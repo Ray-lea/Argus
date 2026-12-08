@@ -903,12 +903,17 @@ pub fn gauges(
                     // budget.
                     Some(gpu) if gpu.board_power.is_none() && gpu.power.is_some() => {
                         let share = finite(gpu.power.map(f64::from)).filter(|share| *share > 0.);
+                        let power_limit = finite(gpu.board_power_limit.map(f64::from))
+                            .filter(|limit| *limit > 0.);
+                        let watts = share
+                            .zip(power_limit)
+                            .map(|(share, limit)| share / 100. * limit);
                         single(
                             share.map(|share| crate::regional::number!("{share:.0}% TDP")),
                             crate::regional::number!("{:.0}% TDP", 100.),
                             None,
                             false,
-                            None,
+                            watts,
                             None,
                         )
                     }
@@ -2041,6 +2046,37 @@ mod tests {
         assert_eq!(measured(79.96, &bounds(80., Some(90.5), false)), 80.);
         assert_eq!(measured(79.6, &bounds(80., Some(90.), false)), 80.);
         assert_eq!(measured(1234.56, &bounds(1000.5, None, true)), 1234.56);
+    }
+
+    #[test]
+    fn gpu_power_share_uses_a_reported_budget_for_watt_thresholds() {
+        let mut snap = snapshot();
+        snap.hardware.gpus.truncate(1);
+        let gpu = &mut snap.hardware.gpus[0];
+        gpu.board_power = None;
+        gpu.power = Some(75.);
+        gpu.board_power_limit = Some(120.);
+        let configured = Thresholds(
+            [(
+                "gpuPower".into(),
+                Limit {
+                    high: Some(80.),
+                    ..Limit::default()
+                },
+            )]
+            .into(),
+        );
+        let readings = plain(&[Metric::GpuPower]);
+        let measured = super::gauges(Some(&snap), &readings, false, &configured);
+        assert_eq!(measured[0].value, Some(90.));
+        assert_eq!(measured[0].level, Level::High);
+        assert_eq!(texts(&measured[0]), ["75% TDP"]);
+
+        snap.hardware.gpus[0].board_power_limit = None;
+        let unknown = super::gauges(Some(&snap), &readings, false, &configured);
+        assert_eq!(unknown[0].value, None);
+        assert_eq!(unknown[0].level, Level::Normal);
+        assert_eq!(texts(&unknown[0]), ["75% TDP"]);
     }
 
     #[test]
