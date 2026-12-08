@@ -2088,9 +2088,9 @@ impl Desktop {
                     }
                 });
                 let ending = desktop.clone();
-                window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
+                window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
                     if phase == DispatchPhase::Capture && event.button == MouseButton::Left {
-                        let _ = ending.update(cx, |this, cx| this.end_drag(cx));
+                        let _ = ending.update(cx, |this, cx| this.end_drag(window, cx));
                     }
                 });
             },
@@ -2099,7 +2099,8 @@ impl Desktop {
         .size_0()
     }
     /// Ends a splitter drag and keeps the width it left.
-    fn end_drag(&mut self, cx: &mut Context<Self>) {
+    fn end_drag(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.commit_picker_drag(window, cx);
         if let Some((kind, _, _)) = self.nav.drag.take() {
             if kind == "details" {
                 self.prefs.set("detailsWidth", self.process.details_width);
@@ -2117,10 +2118,18 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if let Some(drag) = self.overlay.color_picker.and_then(|open| open.drag) {
+            if event.pressed_button != Some(MouseButton::Left) {
+                self.commit_picker_drag(window, cx);
+            } else {
+                self.update_from_pointer(drag, event.position, window, cx);
+            }
+            return;
+        }
         // A release can come before the listeners above are painted (a click
         // within one frame); a move without the button means it came.
         if self.nav.drag.is_some() && event.pressed_button != Some(MouseButton::Left) {
-            self.end_drag(cx);
+            self.end_drag(window, cx);
             return;
         }
         if let Some((kind, origin, start)) = &self.nav.drag {

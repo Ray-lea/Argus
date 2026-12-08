@@ -196,7 +196,7 @@ impl Desktop {
         input
     }
 
-    fn update_from_pointer(
+    pub(in crate::frontend) fn update_from_pointer(
         &mut self,
         drag: ColorDrag,
         position: gpui_kit::gpui::Point<Pixels>,
@@ -233,7 +233,11 @@ impl Desktop {
         cx.notify();
     }
 
-    fn commit_picker_drag(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(in crate::frontend) fn commit_picker_drag(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(open) = self.overlay.color_picker.as_mut() else {
             return;
         };
@@ -493,29 +497,6 @@ impl Desktop {
                         .w(viewport.width)
                         .h(viewport.height)
                         .occlude()
-                        .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, window, cx| {
-                            let Some(drag) = this.overlay.color_picker.and_then(|open| open.drag)
-                            else {
-                                return;
-                            };
-                            if event.pressed_button != Some(MouseButton::Left) {
-                                this.commit_picker_drag(window, cx);
-                                return;
-                            }
-                            this.update_from_pointer(drag, event.position, window, cx);
-                        }))
-                        .on_mouse_up(
-                            MouseButton::Left,
-                            cx.listener(|this, _, window, cx| {
-                                this.commit_picker_drag(window, cx);
-                            }),
-                        )
-                        .on_mouse_up_out(
-                            MouseButton::Left,
-                            cx.listener(|this, _, window, cx| {
-                                this.commit_picker_drag(window, cx);
-                            }),
-                        )
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(|this, _, _, cx| {
