@@ -434,7 +434,7 @@ impl Desktop {
                 .flex()
                 .flex_shrink_0()
                 .items_center()
-                .rounded(px(4.))
+                .rounded(px(if theme::mac() { 6. } else { 4. }))
                 .px(px(spacing))
                 .text_color(if chosen { p.ink } else { p.muted })
                 // The chosen page keeps its fill while hovered or pressed
@@ -692,7 +692,9 @@ impl Desktop {
             }
             items = items.child(entry(index, *page, glyph));
         }
-        if let Some(marker_y) = marker {
+        // macOS marks the chosen page with the filled entry alone, without
+        // the Windows navigation bar beside it.
+        if let Some(marker_y) = marker.filter(|_| !theme::mac()) {
             items = items.child(
                 div()
                     .absolute()
@@ -801,25 +803,30 @@ impl Desktop {
         let text = text.into();
         let id: SharedString = id.into();
         let p = self.nav.palette;
+        let mac = theme::mac();
+        let size = px(if mac { 28. } else { 32. });
         let color = if pressed { p.accent } else { p.ink };
         Button::new(id.clone())
             .relative()
-            .h(px(32.))
+            .h(size)
             .flex_shrink_0()
             .flex()
             .items_center()
             .justify_center()
             .gap(px(6.))
-            .when(text.is_empty(), |b| b.w(px(32.)))
+            .when(text.is_empty(), |b| b.w(size))
             .when(!text.is_empty(), |b| b.px(px(12.)))
-            .rounded(px(4.))
+            .rounded(px(if mac { 6. } else { 4. }))
             .border_1()
             .border_color(p.stroke)
             .bg(p.control_face)
             .text_color(color)
             .hover(move |s| s.bg(p.control_hover))
-            .active(move |s| s.bg(p.press).text_color(p.muted))
-            .child(widgets::control_edge(&p))
+            .active(move |s| {
+                let s = s.bg(p.press);
+                if mac { s } else { s.text_color(p.muted) }
+            })
+            .when(!mac, |b| b.child(widgets::control_edge(&p)))
             .accessibility_label(text.clone())
             .when_some(glyph, |b, name| {
                 b.child(self.moving_icon(&id, name, Some(color), None))
@@ -877,12 +884,14 @@ impl Desktop {
             .child(
                 self.title_row(
                     div()
-                        // Exactly the room before the caption buttons.
+                        // Exactly the room before the caption buttons; on
+                        // macOS the native traffic lights sit at the start, so
+                        // the brand starts after them.
                         .size_full()
                         .overflow_hidden()
                         .flex()
                         .items_center()
-                        .pl(px(12.))
+                        .pl(px(if theme::mac() { 82. } else { 12. }))
                         .pr(px(4.))
                         .child(start)
                         .on_prepaint(track_title(2, self.nav.toolbar_regions.clone(), owner)),
@@ -927,6 +936,7 @@ impl Desktop {
                 // stronger bottom edge; focused, a 2 px accent bottom on the raised
                 // layer; while it filters the list, it wears the accent.
                 let hover = p.control_hover;
+                let mac = theme::mac();
                 let (border, background) = if filled {
                     (
                         p.accent.opacity(0.55),
@@ -934,12 +944,15 @@ impl Desktop {
                         theme::mix(p.control_face, p.accent, 0.09),
                     )
                 } else if focused {
-                    (p.stroke, p.layer_strong)
+                    (if mac { p.accent } else { p.stroke }, p.layer_strong)
                 } else {
                     (p.stroke, p.control_face)
                 };
                 // The accent bottom: 2 px while focused, 1 px while filtering.
-                let edge = if focused {
+                // macOS marks focus with the accent around the whole field.
+                let edge = if mac {
+                    None
+                } else if focused {
                     Some(px(2.))
                 } else {
                     filled.then_some(px(1.))
@@ -949,12 +962,14 @@ impl Desktop {
                     .size_full()
                     .flex()
                     .items_center()
-                    .rounded(px(4.))
+                    .rounded(px(if mac { 6. } else { 4. }))
                     .border_1()
                     .border_color(border)
                     .bg(background)
                     .when(!filled && !focused, |d| d.hover(move |s| s.bg(hover)))
-                    .when(edge.is_none(), |d| d.child(widgets::control_edge(&p)))
+                    .when(edge.is_none() && !mac, |d| {
+                        d.child(widgets::control_edge(&p))
+                    })
                     // The icon 10 px from the edge and the text 34 px inside it
                     // (`.process.search > svg`, `padding-left: 34px`).
                     .when(empty, |d| {
@@ -1004,7 +1019,7 @@ impl Desktop {
                 let search = div()
                     .id("toolbar-search")
                     .relative()
-                    .h(px(32.))
+                    .h(px(if mac { 28. } else { 32. }))
                     .occlude()
                     .child(face)
                     .when_some(edge, |d, width| {
@@ -1020,7 +1035,7 @@ impl Desktop {
                     )
                     .absolute()
                     .left(centered.max(left).min(right - width))
-                    .top((height - px(32.)) / 2.)
+                    .top((height - px(if mac { 28. } else { 32. })) / 2.)
                     .w(width);
                 toolbar = toolbar.child(search);
             }

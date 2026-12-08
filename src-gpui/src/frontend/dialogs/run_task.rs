@@ -1274,13 +1274,14 @@ impl Desktop {
 }
 
 fn checkbox_box(checked: bool, p: theme::Palette) -> Div {
+    let mac = theme::mac();
     div()
-        .size(px(17.))
+        .size(px(if mac { 16. } else { 17. }))
         .flex_shrink_0()
         .flex()
         .items_center()
         .justify_center()
-        .rounded(px(4.))
+        .rounded(px(if mac { 3. } else { 4. }))
         .border_1()
         .border_color(if checked { p.accent } else { p.muted })
         .bg(if checked {
@@ -1289,7 +1290,7 @@ fn checkbox_box(checked: bool, p: theme::Palette) -> Div {
             p.background.opacity(0.)
         })
         .when(checked, |d| {
-            d.child(icon("CheckIcon", p.on_accent).size(px(12.)))
+            d.child(icon("CheckIcon", p.on_accent).size(px(if mac { 10. } else { 12. })))
         })
 }
 

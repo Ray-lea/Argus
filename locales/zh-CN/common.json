@@ -39,6 +39,8 @@
     "temperature": "温度"
   },
   "languageSystem": "跟随系统",
+  "followSystem": "跟随系统",
+  "systemFont": "系统字体",
   "keys": {
     "space": "空格"
   },

@@ -41,3 +41,5 @@ Argus 是 Windows（x64 与 ARM64）原生应用。`argus-core` 读取系统数�
 | 安装更新 | 更新包与安装程序面向 Windows |
 
 采集口径与 Windows 不同。内存占用按活动监视器的口径：内部页减去可清除页，加上 wired 页与压缩页。登录会话的编号由用户编号推出；网络适配器只列 `en*` 与 `utun*`；磁盘只列物理卷，不列磁盘映像。GPU 利用率取自 IOAccelerator 的 `PerformanceStatistics`。
+
+界面沿用同一套布局，控件改用 macOS 的样式：系统字体、系统蓝、6 px 圆角，开关与分段控件按 macOS 的尺寸绘制。主题底色取自 `resources/theme.json`，控件与强调色在 `theme.rs` 中按平台替换，Windows 构建保持 Fluent 外观。标题栏左侧是系统交通灯，右侧只保留置顶按钮。

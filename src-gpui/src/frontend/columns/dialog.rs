@@ -421,20 +421,22 @@ impl Desktop {
     /// when checked, a stroked one when not; quieter for a fixed choice.
     pub(in crate::frontend) fn check_box(&self, checked: bool, fixed: bool) -> Div {
         let p = self.nav.palette;
+        // macOS's small square with a tighter radius; Windows keeps 18 px.
+        let mac = theme::mac();
         let base = div()
-            .size(px(18.))
+            .size(px(if mac { 16. } else { 18. }))
             .flex_shrink_0()
             .flex()
             .items_center()
             .justify_center()
-            .rounded(px(4.));
+            .rounded(px(if mac { 3. } else { 4. }));
         if checked {
             base.bg(if fixed {
                 p.accent.opacity(0.45)
             } else {
                 p.accent
             })
-            .child(icon("CheckIcon", p.on_accent).size(px(12.)))
+            .child(icon("CheckIcon", p.on_accent).size(px(if mac { 10. } else { 12. })))
         } else {
             base.border_1()
                 .border_color(p.stroke_strong)

@@ -114,6 +114,11 @@ impl FontTarget {
             Self::Taskbar => crate::shell::taskbar_default_family().into(),
         }
     }
+
+    /// The default family's name as the dialog shows it.
+    fn default_shown(self) -> SharedString {
+        theme::font_display(&self.default_family())
+    }
 }
 
 std::thread_local! {
@@ -247,7 +252,10 @@ impl Desktop {
             _ => {
                 let default = target.default_family();
                 (
-                    tr!("settings.appearance.fontDefault", name = default),
+                    tr!(
+                        "settings.appearance.fontDefault",
+                        name = target.default_shown()
+                    ),
                     default,
                 )
             }
@@ -421,7 +429,7 @@ impl Desktop {
                 name: None,
                 shown: tr!(
                     "settings.appearance.fontDefault",
-                    name = target.default_family()
+                    name = target.default_shown()
                 )
                 .into(),
             });
@@ -779,7 +787,7 @@ impl Desktop {
             (None, Some(name)) => (target.default_family(), name.to_owned()),
             (None, None) => {
                 let default = target.default_family();
-                (default.clone(), default.to_string())
+                (default, target.default_shown().to_string())
             }
         };
         let mut notes = Vec::new();
