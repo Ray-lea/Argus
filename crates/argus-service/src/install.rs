@@ -698,6 +698,9 @@ mod tests {
         /// Whether the SCM holds failure actions: Some(true) after they are
         /// written, Some(false) after they are cleared, None when untouched.
         failure_actions: Option<bool>,
+        /// `failure_actions` at each start: what a start that fails is
+        /// measured against.
+        started_with: Vec<Option<bool>>,
         /// The calls that fail: the nth of a step, counted from one.
         refused: Vec<(&'static str, usize)>,
         calls: std::collections::HashMap<&'static str, usize>,
@@ -733,6 +736,7 @@ mod tests {
                 running: false,
                 held: false,
                 failure_actions: None,
+                started_with: Vec::new(),
                 refused: Vec::new(),
                 calls: Default::default(),
                 steps: Vec::new(),
@@ -811,6 +815,7 @@ mod tests {
             Ok(())
         }
         fn start(&mut self) -> Result<()> {
+            self.started_with.push(self.failure_actions);
             self.step("start", &[])?;
             // An image that is not there cannot start.
             match &self.scm {
@@ -966,10 +971,12 @@ mod tests {
         // The registration never changed.
         assert_eq!(world.disk, vec![Some(PathBuf::from(IMAGE))]);
 
-        // A service that was stopped is started by its update, as before.
+        // A service that was stopped is started by its update, as before,
+        // without failure actions until it has started.
         let mut world = World::installed(IMAGE, true);
         assert_eq!(install_or_update(&mut world, ACCOUNT), Ok(()));
         assert!(world.running);
+        assert_eq!(world.started_with, [Some(false)]);
         assert_eq!(world.failure_actions, Some(true));
     }
 
@@ -997,12 +1004,16 @@ mod tests {
         assert_eq!(world.files(), [IMAGE]);
         assert_eq!(world.build(), Some("old"));
         assert!(world.running);
+        assert_eq!(world.failure_actions, Some(true));
 
-        // Stopped before: stopped after, with nothing left to restart it.
+        // Stopped before: stopped after. The replacement failed with no
+        // failure actions, so none queued a restart of the image put back,
+        // and the registration has them again.
         let mut world = World::installed(IMAGE, true).refusing("start", 1);
         assert_eq!(install_or_update(&mut world, ACCOUNT), Err(REFUSED));
         assert_eq!((world.build(), world.running), (Some("old"), false));
-        assert_eq!(world.failure_actions, Some(false));
+        assert_eq!(world.started_with, [Some(false)]);
+        assert_eq!(world.failure_actions, Some(true));
 
         // The image could not be kept aside, or not be replaced: it is as
         // it was, and runs again.
