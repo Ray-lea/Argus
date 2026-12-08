@@ -639,6 +639,7 @@ impl ValueFormat {
 pub enum ColorMode {
     #[default]
     System,
+    Style,
     Device,
     Custom,
 }
@@ -646,7 +647,8 @@ pub enum ColorMode {
 impl From<String> for ColorMode {
     fn from(name: String) -> Self {
         match name.as_str() {
-            "style" | "device" => ColorMode::Device,
+            "style" => ColorMode::Style,
+            "device" => ColorMode::Device,
             "custom" => ColorMode::Custom,
             _ => ColorMode::System,
         }
@@ -657,6 +659,7 @@ impl From<ColorMode> for String {
     fn from(mode: ColorMode) -> Self {
         match mode {
             ColorMode::System => "system",
+            ColorMode::Style => "style",
             ColorMode::Device => "device",
             ColorMode::Custom => "custom",
         }
@@ -718,7 +721,7 @@ pub struct TaskbarMonitor {
     /// One row of labels or two on a horizontal taskbar; the other styles
     /// need two rows and ignore it.
     pub rows: u8,
-    /// Legacy flag kept for backward compatibility; superseded by `value_color_mode`.
+    /// Legacy device colours for values in the labels style.
     pub colored: bool,
     /// How taskbar labels are colored (`style`, `system`, `device`, `custom`).
     #[serde(deserialize_with = "lenient_monitor")]
@@ -726,7 +729,7 @@ pub struct TaskbarMonitor {
     /// Custom `#RRGGBB` color for labels when `label_color_mode` is `custom`.
     #[serde(deserialize_with = "lenient_monitor")]
     pub label_color: String,
-    /// How normal values are colored (`system`, `device`, `custom`).
+    /// How normal values are colored (`style`, `system`, `device`, `custom`).
     #[serde(deserialize_with = "lenient_monitor")]
     pub value_color_mode: ColorMode,
     /// Custom `#RRGGBB` color for normal values when `value_color_mode` is `custom`.
@@ -831,9 +834,9 @@ impl Default for TaskbarMonitor {
             font_weight: 0,
             rows: 2,
             colored: false,
-            label_color_mode: ColorMode::Device,
+            label_color_mode: ColorMode::Style,
             label_color: DEFAULT_LABEL_COLOR.to_owned(),
-            value_color_mode: ColorMode::System,
+            value_color_mode: ColorMode::Style,
             value_color: DEFAULT_VALUE_COLOR.to_owned(),
             opacity: 100,
             display: String::new(),

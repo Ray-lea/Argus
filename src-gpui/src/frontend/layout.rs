@@ -2253,11 +2253,7 @@ impl Render for Desktop {
             // Before any text input, which then takes over from it.
             .children(composer)
             .when(
-                self.nav.drag.is_some()
-                    || self
-                        .overlay
-                        .color_picker
-                        .is_some_and(|open| open.drag.is_some()),
+                self.nav.drag.is_some() || self.overlay.color_picker.is_some(),
                 |d| d.child(self.drag_capture(cx)),
             )
             // First, so its press and wheel listeners precede the page's.

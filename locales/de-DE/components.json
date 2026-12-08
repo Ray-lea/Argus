@@ -258,7 +258,7 @@
     },
     "labelColor": {
       "title": "Beschriftungsfarbe",
-      "desc": "Farbe für Gerätenamen wie CPU, RAM und GPU. Schwellenwerte ändern ihre Farbe nicht.",
+      "desc": "Farbe für Gerätenamen wie CPU, RAM und GPU. Schwellenwerte ändern ihre Farbe nicht. Ohne Auswahl gilt die Farbe des Stils.",
       "system": "Einfarbig",
       "device": "Gerätefarben",
       "custom": "Benutzerdefiniert",

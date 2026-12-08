@@ -713,6 +713,8 @@ mod tests {
         assert_eq!(sized.taskbar_monitor.size, TaskbarSize::Large);
         assert_eq!(sized.taskbar_monitor.rows, 1);
         assert!(sized.taskbar_monitor.colored);
+        assert_eq!(sized.taskbar_monitor.label_color_mode, ColorMode::Style);
+        assert_eq!(sized.taskbar_monitor.value_color_mode, ColorMode::Style);
         assert_eq!(sized.taskbar_monitor.opacity, 70);
         let unnamed: Settings =
             serde_json::from_str(r#"{"taskbarMonitor": {"size": "huge"}}"#).unwrap();

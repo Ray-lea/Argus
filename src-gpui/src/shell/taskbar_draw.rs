@@ -77,7 +77,7 @@ struct Colors {
 fn colors(light: bool) -> Colors {
     if light {
         Colors {
-            ink: hex(0x000000),
+            ink: hex(0x1a1a1a),
             high: hex(0xc27a00),
             critical: hex(0xc42b1c),
             name: 0.72,
@@ -121,6 +121,7 @@ impl Colors {
     fn paint(&self, paint: Paint) -> Rgb {
         match paint {
             Paint::Ink => self.ink,
+            Paint::Monochrome => hex(if self.light { 0x000000 } else { 0xffffff }),
             Paint::Custom([r, g, b]) => [
                 f32::from(r) / 255.,
                 f32::from(g) / 255.,

@@ -1600,10 +1600,10 @@ impl Desktop {
                 cx,
             )
         });
-        let value_mode = if monitor.colored && monitor.value_color_mode == ColorMode::System {
-            ColorMode::Device
-        } else {
-            monitor.value_color_mode
+        let value_mode = match monitor.value_color_mode {
+            ColorMode::Style if labels && monitor.colored => ColorMode::Device,
+            ColorMode::Style => ColorMode::System,
+            mode => mode,
         };
         let colored = self.segments(
             "setting-taskbarColor",

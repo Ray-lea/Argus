@@ -250,6 +250,14 @@ impl Desktop {
         cx.notify();
     }
 
+    fn close_color_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(picker) = self.overlay.color_picker.take() {
+            self.focus_for(anchor_id(picker.target), cx)
+                .focus(window, cx);
+            cx.notify();
+        }
+    }
+
     pub(super) fn color_swatch_button(
         &self,
         target: ColorTarget,
@@ -266,8 +274,9 @@ impl Desktop {
             .map(rgba_from_rgb)
             .unwrap_or(p.control_face);
         let id = anchor_id(target);
-        div()
-            .id(id)
+        gpui_kit::base::Button::new(id)
+            .track_focus(&self.focus_for(id, cx))
+            .relative()
             .size(px(24.))
             .flex_none()
             .rounded_full()
@@ -275,7 +284,7 @@ impl Desktop {
             .border_color(if active { p.accent } else { p.stroke_strong })
             .bg(swatch_bg)
             .cursor_pointer()
-            .aria_label(aria)
+            .accessibility_label(aria)
             .hover(move |style| style.border_color(p.accent))
             .child(anchor_probe(id, self.nav.anchors.clone()))
             .on_click(cx.listener(move |this, _, window, cx| {
@@ -284,23 +293,25 @@ impl Desktop {
                     .color_picker
                     .is_some_and(|open| open.target == target)
                 {
-                    this.overlay.color_picker = None;
-                } else {
-                    let (hue, sat, val) = parse_hex_color(this.target_hex(target))
-                        .map(rgb_to_hsv)
-                        .unwrap_or((145., 0.8, 0.62));
-                    this.overlay.color_picker = Some(ColorPickerState {
-                        target,
-                        hue,
-                        sat,
-                        val,
-                        drag: None,
-                    });
-                    let current = this.target_hex(target).to_owned();
-                    if let Some(input) = this.overlay.inputs.get(HEX_INPUT_KEY).cloned() {
-                        input.update(cx, |s, cx| s.set_value(current, window, cx));
-                    }
+                    this.close_color_picker(window, cx);
+                    return;
                 }
+                let current = this.target_hex(target).to_owned();
+                let (hue, sat, val) = parse_hex_color(&current)
+                    .map(rgb_to_hsv)
+                    .unwrap_or((145., 0.8, 0.62));
+                this.overlay.color_picker = Some(ColorPickerState {
+                    target,
+                    hue,
+                    sat,
+                    val,
+                    drag: None,
+                });
+                let input = this.hex_input(&current, window, cx);
+                input.update(cx, |state, cx| {
+                    state.set_value(current, window, cx);
+                    state.focus(window, cx);
+                });
                 cx.notify();
             }))
             .into_any_element()
@@ -478,10 +489,9 @@ impl Desktop {
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
             .on_scroll(|_, _, cx| cx.stop_propagation())
-            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 if event.keystroke.key == "escape" {
-                    this.overlay.color_picker = None;
-                    cx.notify();
+                    this.close_color_picker(window, cx);
                     cx.stop_propagation();
                 }
             }))
@@ -499,16 +509,14 @@ impl Desktop {
                         .occlude()
                         .on_mouse_down(
                             MouseButton::Left,
-                            cx.listener(|this, _, _, cx| {
-                                this.overlay.color_picker = None;
-                                cx.notify();
+                            cx.listener(|this, _, window, cx| {
+                                this.close_color_picker(window, cx);
                             }),
                         )
                         .on_mouse_down(
                             MouseButton::Right,
-                            cx.listener(|this, _, _, cx| {
-                                this.overlay.color_picker = None;
-                                cx.notify();
+                            cx.listener(|this, _, window, cx| {
+                                this.close_color_picker(window, cx);
                             }),
                         )
                         .on_scroll(|_, _, cx| cx.stop_propagation())
