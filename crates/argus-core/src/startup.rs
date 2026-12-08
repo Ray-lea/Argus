@@ -46,6 +46,49 @@ pub fn is_task_id(id: &str) -> bool {
         .is_some_and(|(location, _)| TASK_LOCATIONS.contains(&location))
 }
 
+/// Whether a Run value's text can name a program. Windows runs the value as a
+/// command line whose first token is the program, so a value holding only data
+/// (a number or a GUID some installer saved there) is not a startup item: it
+/// would be listed as a program that does not exist.
+#[cfg(any(windows, test))]
+fn run_value_is_program(command: &str) -> bool {
+    let Some(token) = program_token(command) else {
+        return false;
+    };
+    if token.contains(['\\', '/', ':']) {
+        return true; // a path, whether or not the file is there
+    }
+    // A bare name needs letters to be a program; numbers are data.
+    token.bytes().any(|b| b.is_ascii_alphabetic()) && !is_guid(token)
+}
+
+/// The program a command line starts with: its first quoted argument, or its
+/// first word.
+#[cfg(any(windows, test))]
+fn program_token(command: &str) -> Option<&str> {
+    let command = command.trim();
+    if let Some(rest) = command.strip_prefix('"') {
+        return rest.split('"').next().filter(|token| !token.is_empty());
+    }
+    command
+        .split([' ', '\t'])
+        .next()
+        .filter(|token| !token.is_empty())
+}
+
+/// A GUID written with dashes, in braces or not.
+#[cfg(any(windows, test))]
+fn is_guid(token: &str) -> bool {
+    let token = token.trim_matches(['{', '}']);
+    let lengths = [8, 4, 4, 4, 12];
+    let mut groups = token.split('-');
+    lengths.iter().all(|length| {
+        groups.next().is_some_and(|group| {
+            group.len() == *length && group.bytes().all(|b| b.is_ascii_hexdigit())
+        })
+    }) && groups.next().is_none()
+}
+
 #[derive(Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 struct StartupItemWire {
@@ -317,7 +360,7 @@ mod native {
                 std::slice::from_raw_parts(data.as_ptr() as *const u16, data_len as usize / 2)
             });
             let command = expand(value.trim());
-            if command.is_empty() {
+            if command.is_empty() || !run_value_is_program(&command) {
                 continue;
             }
             let path = exe_from_command(&command);
@@ -972,5 +1015,34 @@ mod tests {
             }
         }
         assert_eq!(found, 1, "the file is in the Recycle Bin, once");
+    }
+}
+
+#[cfg(test)]
+mod command_tests {
+    use super::*;
+
+    /// Run values that only hold data are not startup items; commands are.
+    #[test]
+    fn run_values_that_only_hold_data_are_not_programs() {
+        for data in [
+            "0",
+            " 0 ",
+            "{B4B1F9A0-1C2D-4E3F-8A9B-0C1D2E3F4A5B}",
+            "B4B1F9A0-1C2D-4E3F-8A9B-0C1D2E3F4A5B",
+        ] {
+            assert!(!run_value_is_program(data), "{data}");
+        }
+        for program in [
+            r"C:\Program Files\Contoso\app.exe",
+            r#""C:\Program Files\Contoso\app.exe" --minimized"#,
+            r"C:\Windows\System32\rundll32.exe shell32.dll",
+            "cmd /c start",
+            "FanControl",
+            "powershell -NoProfile",
+            "7z",
+        ] {
+            assert!(run_value_is_program(program), "{program}");
+        }
     }
 }
