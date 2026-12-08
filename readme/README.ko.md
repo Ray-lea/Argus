@@ -69,7 +69,7 @@ Argus는 Rust에서 Windows 네이티브 API를 직접 호출하고 GPUI Kit 네
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/ports-ko-dark.svg"><img src="../docs/images/features/ports-ko-light.svg" width="390" alt="연결 페이지에서 8080을 검색해 포트를 수신 대기 중인 프로세스와 연결된 프로세스를 찾고 연결을 끊습니다"></picture><br><b>연결 및 포트</b>: 포트 번호로 연결과 소유 프로세스를 찾고 바로 연결 끊기</td>
 </tr>
 <tr>
-<td colspan="2" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/ai-ko-dark.svg"><img src="../docs/images/features/ai-ko-light.svg" width="806" alt="AI 클라이언트가 어제 오후에 PC가 느려진 이유를 묻고, MCP로 Argus 도구 두 개를 호출한 뒤 답합니다. 옆의 Argus 기록 페이지는 15:05–15:20 구간을 표시하고 그 시간에 가장 바빴던 프로세스를 보여 줍니다"></picture><br><b>AI 액세스</b>: 이 컴퓨터의 AI 클라이언트가 MCP를 통해 프로세스, 성능, 기록, 서비스, 시작 프로그램을 읽기 전용으로 조회할 수 있으며, 기본값은 꺼짐입니다(<a href="../docs/guide/settings/ai-access.md">사용 설명</a>, 중국어)</td>
+<td colspan="2" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/ai-ko-dark.svg"><img src="../docs/images/features/ai-ko-light.svg" width="806" alt="AI 클라이언트가 어제 오후에 PC가 느려진 이유를 묻고, MCP로 Argus 도구 두 개를 호출한 뒤 답합니다. 옆의 Argus 기록 페이지는 15:05–15:20 구간을 표시하고 그 시간에 가장 바빴던 프로세스를 보여 줍니다"></picture><br><b>AI 액세스</b>: 이 컴퓨터의 AI 클라이언트가 MCP를 통해 프로세스, 성능, 기록, 서비스, 시작 프로그램을 읽기 전용으로 조회할 수 있으며, 기본값은 꺼짐입니다(<a href="../docs-en/guide/settings/ai-access.md">사용 설명</a>, 영어)</td>
 </tr>
 </table>
 
@@ -79,7 +79,7 @@ Argus는 Rust에서 Windows 네이티브 API를 직접 호출하고 GPUI Kit 네
 <td width="50%" valign="top"><b>시스템 트레이 및 모니터</b><br>트레이 아이콘에 실시간 CPU 사용률을 표시하고 데스크톱·작업 표시줄 모니터에 측정값을 상시 표시. <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd>로 언제든 창 표시·숨기기</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><b>작업 관리자 대체</b><br><a href="../docs/architecture/task-manager.md">Windows 작업 관리자 대체</a>(문서는 중국어) 후 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd>로 열기, 새 작업 실행 및 Windows 탐색기 다시 시작. ‘새 작업 실행’에서 다섯 가지 실행 계정 옵션 중 하나를 선택할 수 있습니다.</td>
+<td width="50%" valign="top"><b>작업 관리자 대체</b><br><a href="../docs-en/architecture/task-manager.md">Windows 작업 관리자 대체</a>(문서는 영어) 후 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd>로 열기, 새 작업 실행 및 Windows 탐색기 다시 시작. ‘새 작업 실행’에서 다섯 가지 실행 계정 옵션 중 하나를 선택할 수 있습니다.</td>
 <td width="50%" valign="top"><b>모양 및 언어</b><br>Mica 배경, 시스템 강조색과 밝은·어두운 테마 연동, 9개 인터페이스 언어 지원</td>
 </tr>
 <tr>
@@ -107,7 +107,7 @@ Argus는 Rust에서 Windows 네이티브 API를 직접 호출하고 GPUI Kit 네
 }
 ```
 
-AI 클라이언트는 데이터를 읽기만 할 수 있으며 프로세스를 끝내거나 설정을 변경할 수 없습니다. 명령줄, 창 제목, 계정 이름, 네트워크 연결과 주소는 제공되지 않습니다. AI 클라이언트가 조회 결과를 사용하는 모델 서비스로 보낼 수 있으므로, 켜기 전에 해당 클라이언트의 개인정보 처리 방침을 확인하세요. 자세한 내용은 [AI 액세스](../docs/guide/settings/ai-access.md)(중국어)를 참고하세요.
+AI 클라이언트는 데이터를 읽기만 할 수 있으며 프로세스를 끝내거나 설정을 변경할 수 없습니다. 명령줄, 창 제목, 계정 이름, 네트워크 연결과 주소는 제공되지 않습니다. AI 클라이언트가 조회 결과를 사용하는 모델 서비스로 보낼 수 있으므로, 켜기 전에 해당 클라이언트의 개인정보 처리 방침을 확인하세요. 자세한 내용은 [AI 액세스](../docs-en/guide/settings/ai-access.md)(영어)를 참고하세요.
 
 </details>
 
@@ -134,7 +134,7 @@ AI 클라이언트는 데이터를 읽기만 할 수 있으며 프로세스를 �
 - **운영 체제**: Windows 10 22H2(빌드 19045) 이상 및 Windows 11, x64 및 ARM64 아키텍처 지원
 - **그래픽**: DirectX 11을 지원하는 그래픽 장치 및 드라이버
 
-검증된 Windows 버전, 기능 차이와 권한 요구 사항은 [호환 범위](../docs/guide/hardware-data.md#系统兼容范围)(중국어)를 참고하세요.
+검증된 Windows 버전, 기능 차이와 권한 요구 사항은 [호환 범위](../docs-en/guide/hardware-data.md#system-compatibility)(영어)를 참고하세요.
 
 <a id="build-from-source"></a>
 
@@ -153,7 +153,7 @@ AI 클라이언트는 데이터를 읽기만 할 수 있으며 프로세스를 �
 .\start.bat build     # 릴리스 빌드: target\release\argus.exe 생성
 ```
 
-코드 검사, 설치 프로그램 패키징, 캐시 정리 등 자세한 명령은 [개발 가이드](../docs/development/README.md)(중국어)를 참고하세요.
+코드 검사, 설치 프로그램 패키징, 캐시 정리 등 자세한 명령은 [개발 가이드](../docs-en/development/README.md)(영어)를 참고하세요.
 
 <a id="keyboard-shortcuts"></a>
 
@@ -169,22 +169,22 @@ AI 클라이언트는 데이터를 읽기만 할 수 있으며 프로세스를 �
 | 작업 끝내기 | <kbd>Alt</kbd>+<kbd>E</kbd> 또는 <kbd>Delete</kbd>(<kbd>Shift</kbd>+<kbd>Delete</kbd>는 확인 생략) |
 | 창 표시 또는 숨기기(전역) | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> |
 
-전체 목록은 **설정 → 바로 가기 키 → 바로 가기 키 보기**에서 확인할 수 있으며, 자세한 조작 방법은 [사용 가이드](../docs/guide/README.md)(중국어)를 참고하세요.
+전체 목록은 **설정 → 바로 가기 키 → 바로 가기 키 보기**에서 확인할 수 있으며, 자세한 조작 방법은 [사용 가이드](../docs-en/guide/README.md)(영어)를 참고하세요.
 
 <a id="documentation"></a>
 
 ## 📚 문서
 
-상세 문서는 중국어로 작성되어 있으며, [온라인 문서](https://argustask.com/docs/)에서 안정 버전과 개발 버전 문서를 볼 수 있습니다.
+상세 문서는 영어로 작성되어 있으며, [온라인 문서](https://argustask.com/en/docs/)에서 안정 버전과 개발 버전 문서를 볼 수 있습니다.
 
 | 문서 | 내용 요약 |
 | --- | --- |
-| [시작하기](../docs/start/quick-start.md) | 빠른 시작, Argus 소개, 설치 및 업데이트, Windows 작업 관리자와의 비교 |
-| [사용 가이드](../docs/guide/README.md) | 화면과 조작, 트레이 상주와 바로 가기 키, 설정 안내, 하드웨어 데이터 출처와 제한 |
-| [개발 가이드](../docs/development/README.md) | 개발 환경과 명령, 빌드와 캐시 구조, 성능 기준선과 측정 방법 |
-| [아키텍처](../docs/architecture/README.md) | 시스템 계층과 데이터 흐름, 기술 스택 선택, 모듈별 역할 |
-| [디자인](../docs/design/README.md) | 디자인 원칙, 그래프 애니메이션 구현, 창 모양과 재질 |
-| [알려진 문제](../docs/known-issues.md) | 현재 버전의 알려진 제한 사항 |
+| [시작하기](../docs-en/start/quick-start.md) | 빠른 시작, Argus 소개, 설치 및 업데이트, Windows 작업 관리자와의 비교 |
+| [사용 가이드](../docs-en/guide/README.md) | 화면과 조작, 트레이 상주와 바로 가기 키, 설정 안내, 하드웨어 데이터 출처와 제한 |
+| [개발 가이드](../docs-en/development/README.md) | 개발 환경과 명령, 빌드와 캐시 구조, 성능 기준선과 측정 방법 |
+| [아키텍처](../docs-en/architecture/README.md) | 시스템 계층과 데이터 흐름, 기술 스택 선택, 모듈별 역할 |
+| [디자인](../docs-en/design/README.md) | 디자인 원칙, 그래프 애니메이션 구현, 창 모양과 재질 |
+| [알려진 문제](../docs-en/known-issues.md) | 현재 버전의 알려진 제한 사항 |
 | [업데이트 기록](../changelog/ko-KR.md) | 버전별 상세 변경 사항 |
 
 <a id="community"></a>
@@ -205,9 +205,9 @@ AI 클라이언트는 데이터를 읽기만 할 수 있으며 프로세스를 �
 
 ## 🧭 로드맵
 
-출시된 변경 사항은 [업데이트 기록](../changelog/ko-KR.md)에서, 향후 계획은 [로드맵](../docs/roadmap.md)(중국어)에서 확인할 수 있습니다. 현재 주요 계획은 다음과 같습니다.
+출시된 변경 사항은 [업데이트 기록](../changelog/ko-KR.md)에서, 향후 계획은 [로드맵](../docs-en/roadmap.md)(영어)에서 확인할 수 있습니다. 현재 주요 계획은 다음과 같습니다.
 
-- [ ] **하드웨어 센서 확장**: 공식 PawnIO 드라이버를 바탕으로 일반 소비자용 하드웨어의 센서 지원 범위 확대([현재 지원 범위](../docs/guide/hardware-data.md)(중국어) 참고)
+- [ ] **하드웨어 센서 확장**: 공식 PawnIO 드라이버를 바탕으로 일반 소비자용 하드웨어의 센서 지원 범위 확대([현재 지원 범위](../docs-en/guide/hardware-data.md)(영어) 참고)
 - [ ] **바로 가기 키 확장**: 왼쪽·오른쪽 보조 키 구분, 보조 키만으로 이루어진 조합 또는 일반 키 두 개 조합 지원
 
 <a id="code-signing-policy"></a>

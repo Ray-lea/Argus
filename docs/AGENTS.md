@@ -10,12 +10,19 @@
 - README 特性区的七段操作演示由 `node scripts/readme-features.mjs` 生成（绘制代码在 `scripts/lib/feature-demos.mjs`）：每段是只用 CSS 关键帧的独立 SVG，界面文字按键名取自 `locales/`，用无头浏览器按演示所用字体测量后排版。演示涉及的界面文案、菜单或页面结构变化时重新生成，并按语言逐张核对长文案是否截断；演示数据为虚构值，远程地址用文档保留网段。AI 访问的演示占整行（910 × 260），其中 AI 客户端的问答不在 `locales/` 中，按语言写在绘制代码的 `ASK` 里。
 - README 顶部的官网链接由 `node scripts/site-badge.mjs` 生成（绘制代码在 `scripts/lib/site-badge.mjs`）：按性能页图表的画法（6 × 4 网格、系列色边框、单调三次曲线与向下渐隐的填充）画一个小图表窗口，CPU 曲线连续向左流动，旁边是文案与域名。每种语言浅色与深色各一个 SVG，README 用 `<picture>` 随 GitHub 主题选用；脚本同时改写各 README 中这一行链接。磁贴上的文案即该链接的替代文字，写在绘制代码的 `labels` 里，改动后重新生成。
 - 九份 README 内容对应：根目录的 `README.md` 为简体中文（GitHub 首页显示的默认版本），其余八份放在 `readme/` 目录：`README.zh-TW.md` 为繁体中文，`README.en.md`、`README.es.md`、`README.de.md`、`README.ja.md`、`README.ko.md`、`README.fr.md`、`README.ru.md` 分别为英文、西班牙文、德文、日文、韩文、法文和俄文。修改公共内容时同步各版；顶部语言导航互相链接，当前语言加粗，不加“阅读语言”之类的前缀；不设单独的语言说明章节。`readme/` 里的相对链接以该目录为起点（`../docs/…`、`../LICENSE`），译文之间直接互链。
-- 英文截图（`screenshot-en-*.png`）用测试标识下的英文设置与模拟快照截取，模拟数据里的进程与服务描述随之换成英文。其他语言复用英文截图时注明图片语言；链接到中文 `docs/` 页面时注明。各版保留 `code-signing-policy` 锚点、签名状态、责任人、隐私策略入口和 SignPath 英文致谢原文。
-- `docs/`：给用户和开发者看的详细信息。`AGENTS.md`（根目录与各子目录）：只给 AI 代理看的规则与经验。约束代理行为的内容（征得同意的范围、回复里要说明的事项、代理工具的用法）不写进 `docs/`，面向人的说明也不要只写在 `AGENTS.md` 里。
+- `README.md` 与 `readme/README.zh-TW.md` 链接到中文文档 `docs/`；`readme/README.en.md` 与其余非中文 README 链接到英文文档 `docs-en/`（其他语言链接到英文 `docs-en/` 页面时注明）。各版保留 `code-signing-policy` 锚点、签名状态、责任人、隐私策略入口和 SignPath 英文致谢原文。
+- `docs/`：给用户和开发者看的中文源文档。`docs-en/`：与 `docs/` 目录结构与文件名一一对应的官方英文文档，图片共用 `docs/images/`（指南英文截图为 `docs/images/guide/*-en-{light,dark}.png`）。`AGENTS.md`（根目录与各子目录）：只给 AI 代理看的规则与经验。约束代理行为的内容（征得同意的范围、回复里要说明的事项、代理工具的用法）不写进 `docs/` 或 `docs-en/`，面向人的说明也不要只写在 `AGENTS.md` 里。
+
+## 英文文档（`docs-en/`）的同步规则
+
+- **发版前不自动同步**：`docs/` 是唯一源文档。日常开发修改代码或更新 `docs/` 时，**不要**自动同步修改 `docs-en/`，避免在开发周期内反复翻译尚未定稿的内容。
+- **何时同步**：仅在发布前准备阶段（见 `docs/development/release.md#发布前准备`）或用户明确要求时，对照上次同步以来的 `docs/` 改动集中同步 `docs-en/`。
+- **翻译口径**：界面元素、固定缩写与单位以 `locales/en-US/` 与 `docs/development/i18n.md#术语表` 为准；界面路径仍用加粗与 ` → `（如 `**Settings → Permissions → Privileged service**`）。指南页面截图引用 `docs/images/guide/*-en-{light,dark}.png`，改动界面后运行 `node scripts/guide-shots.mjs` 一并生成中英文截图。
+- **页面结构与链接**：`docs-en/` 内的站内链接指向 `docs-en/` 下的相对 `.md` 路径与英文标题锚点；仅当目标文件不在 `docs-en/` 内时指向仓库根目录或 `docs/images/`。`pnpm docs:lint` 会检查 `docs-en/` 的 Markdown 结构、告警块、界面路径与链接，不运行仅限中文的 AutoCorrect 与中文字数/用词规则。
 
 ## 改动文档
 
-- 改完运行 `pnpm docs:lint <改动的文件…>`。它同时检查仓库中所有指向 `docs/` 的路径与锚点（README、更新日志、`.github/`、脚本注释和各 `AGENTS.md`），移动页面或改动标题后按提示更新这些引用。
+- 改完运行 `pnpm docs:lint <改动的文件…>`。它同时检查仓库中所有指向 `docs/` 与 `docs-en/` 的路径与锚点（README、更新日志、`.github/`、脚本注释和各 `AGENTS.md`），移动页面或改动标题后按提示更新这些引用。
 - 更新日志与已发布的 Release 链接到 `docs/` 的锚点（如 `guide/README.md#历史`、`guide/hardware-data.md#消费级硬件兼容范围`），这些链接无法再改：对应标题保留原名；内容移到其他页面时，原页面保留同名标题，用一两句概括并链接到新位置。
 - 重写或拆分页面时保留原有的全部事实，只改组织与措辞；发现与代码不符的内容，核对代码后改正，并在回复里说明。
 - 不写验收清单，也不写“待验收”“尚未实测”之类的说明：需要用户在特定环境检查的事项直接在回复里告诉用户。

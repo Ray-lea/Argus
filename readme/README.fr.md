@@ -69,7 +69,7 @@ Si Argus facilite le travail au quotidien, une étoile sur GitHub est une façon
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/ports-fr-dark.svg"><img src="../docs/images/features/ports-fr-light.svg" width="390" alt="Une recherche de 8080 dans la page Connexions trouve le processus à l’écoute sur ce port et celui qui y est connecté, puis la connexion est fermée"></picture><br><b>Connexions et ports</b> : trouver les connexions et leurs processus par port, et les fermer</td>
 </tr>
 <tr>
-<td colspan="2" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/ai-fr-dark.svg"><img src="../docs/images/features/ai-fr-light.svg" width="806" alt="Un client IA demande pourquoi le PC a ralenti hier après-midi et répond après avoir appelé deux outils d’Argus via MCP ; à côté, la page Historique d’Argus marque 15:05–15:20 et liste les processus les plus actifs sur cette plage"></picture><br><b>Accès IA</b> : les clients IA de cet ordinateur peuvent consulter en lecture seule les processus, les performances, l’historique, les services et les éléments de démarrage via MCP ; désactivé par défaut (<a href="../docs/guide/settings/ai-access.md">guide</a>, en chinois)</td>
+<td colspan="2" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/ai-fr-dark.svg"><img src="../docs/images/features/ai-fr-light.svg" width="806" alt="Un client IA demande pourquoi le PC a ralenti hier après-midi et répond après avoir appelé deux outils d’Argus via MCP ; à côté, la page Historique d’Argus marque 15:05–15:20 et liste les processus les plus actifs sur cette plage"></picture><br><b>Accès IA</b> : les clients IA de cet ordinateur peuvent consulter en lecture seule les processus, les performances, l’historique, les services et les éléments de démarrage via MCP ; désactivé par défaut (<a href="../docs-en/guide/settings/ai-access.md">guide</a>, en anglais)</td>
 </tr>
 </table>
 
@@ -79,7 +79,7 @@ Si Argus facilite le travail au quotidien, une étoile sur GitHub est une façon
 <td width="50%" valign="top"><b>Zone de notification et moniteurs</b><br>L’icône de la zone de notification affiche l’utilisation du CPU en direct, les moniteurs de bureau et de barre des tâches gardent les mesures à l’écran ; <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> affiche ou masque la fenêtre</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><b>Remplacement du Gestionnaire des tâches</b><br>Peut <a href="../docs/architecture/task-manager.md">remplacer le Gestionnaire des tâches Windows</a> —documentation en chinois— et s’ouvrir avec <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd> ; lance de nouvelles tâches et redémarre l’Explorateur Windows. « Exécuter une nouvelle tâche » propose cinq options sous « Exécuter en tant que ».</td>
+<td width="50%" valign="top"><b>Remplacement du Gestionnaire des tâches</b><br>Peut <a href="../docs-en/architecture/task-manager.md">remplacer le Gestionnaire des tâches Windows</a> —documentation en anglais— et s’ouvrir avec <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd> ; lance de nouvelles tâches et redémarre l’Explorateur Windows. « Exécuter une nouvelle tâche » propose cinq options sous « Exécuter en tant que ».</td>
 <td width="50%" valign="top"><b>Aspect et langues</b><br>Arrière-plan Mica, couleur d’accentuation et thème clair ou sombre selon Windows ; 9 langues d’interface</td>
 </tr>
 <tr>
@@ -107,7 +107,7 @@ Activez **Autoriser les clients IA** dans le groupe **Accès IA** des paramètre
 }
 ```
 
-Les clients IA peuvent seulement lire les données : ils ne peuvent ni arrêter de processus ni modifier les paramètres, et ne reçoivent ni lignes de commande, ni titres de fenêtre, ni noms de compte, ni connexions réseau ou adresses. Un client IA peut transmettre les résultats des requêtes au service de modèles qu’il utilise ; vérifiez ses règles de confidentialité avant d’activer cette option. Voir [Accès IA](../docs/guide/settings/ai-access.md), en chinois.
+Les clients IA peuvent seulement lire les données : ils ne peuvent ni arrêter de processus ni modifier les paramètres, et ne reçoivent ni lignes de commande, ni titres de fenêtre, ni noms de compte, ni connexions réseau ou adresses. Un client IA peut transmettre les résultats des requêtes au service de modèles qu’il utilise ; vérifiez ses règles de confidentialité avant d’activer cette option. Voir [Accès IA](../docs-en/guide/settings/ai-access.md), en anglais.
 
 </details>
 
@@ -134,7 +134,7 @@ La dernière version stable et ses sommes de contrôle SHA-256 sont disponibles 
 - **Système** : Windows 10 22H2, build 19045, ou version ultérieure, y compris Windows 11 ; architectures x64 et ARM64.
 - **Graphiques** : périphérique graphique et pilote compatibles avec DirectX 11.
 
-Les versions de Windows vérifiées, les différences fonctionnelles et les autorisations nécessaires sont décrites dans la [documentation de compatibilité](../docs/guide/hardware-data.md#系统兼容范围), en chinois.
+Les versions de Windows vérifiées, les différences fonctionnelles et les autorisations nécessaires sont décrites dans la [documentation de compatibilité](../docs-en/guide/hardware-data.md#system-compatibility), en anglais.
 
 <a id="build-from-source"></a>
 
@@ -153,7 +153,7 @@ Exécuter dans PowerShell à la racine du dépôt :
 .\start.bat build     # Compilation de distribution : produit target\release\argus.exe
 ```
 
-Le [guide de développement](../docs/development/README.md), en chinois, détaille les vérifications du code, la création de l’installateur et le nettoyage des caches.
+Le [guide de développement](../docs-en/development/README.md), en anglais, détaille les vérifications du code, la création de l’installateur et le nettoyage des caches.
 
 <a id="keyboard-shortcuts"></a>
 
@@ -169,22 +169,22 @@ Le [guide de développement](../docs/development/README.md), en chinois, détail
 | Terminer une tâche | <kbd>Alt</kbd>+<kbd>E</kbd> ou <kbd>Delete</kbd> ; <kbd>Shift</kbd>+<kbd>Delete</kbd> ignore la confirmation |
 | Afficher ou masquer la fenêtre, globalement | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> |
 
-La liste complète se trouve dans **Paramètres → Raccourcis clavier → Voir les raccourcis**. Le [guide d’utilisation](../docs/guide/README.md), en chinois, fournit d’autres explications.
+La liste complète se trouve dans **Paramètres → Raccourcis clavier → Voir les raccourcis**. Le [guide d’utilisation](../docs-en/guide/README.md), en anglais, fournit d’autres explications.
 
 <a id="documentation"></a>
 
 ## 📚 Documentation
 
-La documentation détaillée est en chinois. La [documentation en ligne](https://argustask.com/docs/) propose une édition stable et une édition de développement.
+La documentation détaillée est en anglais. La [documentation en ligne](https://argustask.com/en/docs/) propose une édition stable et une édition de développement.
 
 | Document | Contenu |
 | --- | --- |
-| [Prise en main](../docs/start/quick-start.md) | Démarrage rapide, présentation d’Argus, installation et mises à jour, comparaison avec le Gestionnaire des tâches Windows |
-| [Guide d’utilisation](../docs/guide/README.md) | Interface et opérations, zone de notification et raccourcis, paramètres, sources et limites des données matérielles |
-| [Guide de développement](../docs/development/README.md) | Environnement et commandes, compilation et caches, références et mesures de performances |
-| [Architecture](../docs/architecture/README.md) | Couches du système, flux de données, technologies et responsabilités des modules |
-| [Conception](../docs/design/README.md) | Principes de conception, animations des graphiques, apparence et matériaux des fenêtres |
-| [Problèmes connus](../docs/known-issues.md) | Limites de la version actuelle |
+| [Prise en main](../docs-en/start/quick-start.md) | Démarrage rapide, présentation d’Argus, installation et mises à jour, comparaison avec le Gestionnaire des tâches Windows |
+| [Guide d’utilisation](../docs-en/guide/README.md) | Interface et opérations, zone de notification et raccourcis, paramètres, sources et limites des données matérielles |
+| [Guide de développement](../docs-en/development/README.md) | Environnement et commandes, compilation et caches, références et mesures de performances |
+| [Architecture](../docs-en/architecture/README.md) | Couches du système, flux de données, technologies et responsabilités des modules |
+| [Conception](../docs-en/design/README.md) | Principes de conception, animations des graphiques, apparence et matériaux des fenêtres |
+| [Problèmes connus](../docs-en/known-issues.md) | Limites de la version actuelle |
 | [Journal des modifications](../changelog/fr-FR.md) | Détail des changements de chaque version |
 
 <a id="community"></a>
@@ -205,9 +205,9 @@ Les signalements de problèmes et les pull requests sont les bienvenus. Consulte
 
 ## 🧭 Feuille de route
 
-Les changements publiés figurent dans le [journal des modifications](../changelog/fr-FR.md). La [feuille de route](../docs/roadmap.md) (en chinois) présente les travaux prévus, dont les deux points suivants.
+Les changements publiés figurent dans le [journal des modifications](../changelog/fr-FR.md). La [feuille de route](../docs-en/roadmap.md) (en anglais) présente les travaux prévus, dont les deux points suivants.
 
-- [ ] **Davantage de capteurs matériels** : élargir la prise en charge du matériel grand public à l’aide du pilote officiel PawnIO ; voir le [matériel pris en charge](../docs/guide/hardware-data.md), en chinois.
+- [ ] **Davantage de capteurs matériels** : élargir la prise en charge du matériel grand public à l’aide du pilote officiel PawnIO ; voir le [matériel pris en charge](../docs-en/guide/hardware-data.md), en anglais.
 - [ ] **Raccourcis étendus** : distinguer les modificateurs gauches et droits et accepter les combinaisons composées uniquement de modificateurs ou de deux touches ordinaires.
 
 <a id="code-signing-policy"></a>
