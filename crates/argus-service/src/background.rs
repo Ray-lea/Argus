@@ -736,6 +736,7 @@ mod tests {
             timestamp: 0,
             system: Default::default(),
             hardware: Default::default(),
+            wsl_processes: Vec::new(),
             processes: vec![process(42, 10)],
             sessions: Vec::new(),
             leaks: Vec::new(),

@@ -12,6 +12,7 @@
 mod graphics;
 mod monitors;
 mod store;
+mod wsl;
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -25,6 +26,9 @@ use serde::{Deserialize, Serialize};
 #[cfg(test)]
 use store::saved;
 pub use store::{SettingsStore, SettingsView, Unsaved};
+pub use wsl::{
+    WslDistroSettings, WslProcessDisplay, WslServiceDisplay, WslServiceProbe, WslSettings,
+};
 
 pub const DEFAULT_HOTKEY: &str = "Ctrl+Alt+Escape";
 /// The cadences on offer while minimized or in the tray, ms (Settings and the
@@ -277,6 +281,9 @@ pub struct Settings {
     /// Which graphics card draws the interface while `hardware_acceleration` is on.
     #[serde(deserialize_with = "lenient_monitor")]
     pub graphics_adapter: GraphicsAdapter,
+    /// WSL process and service penetration preferences.
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub wsl: WslSettings,
 }
 
 impl Default for Settings {
@@ -315,6 +322,7 @@ impl Default for Settings {
             whats_new: true,
             hardware_acceleration: true,
             graphics_adapter: GraphicsAdapter::default(),
+            wsl: WslSettings::default(),
         }
     }
 }

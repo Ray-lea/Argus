@@ -6,7 +6,9 @@
     "stopPending": "Durduruluyor",
     "paused": "Duraklatıldı",
     "pausePending": "Duraklatılıyor",
-    "continuePending": "Sürdürülüyor"
+    "continuePending": "Sürdürülüyor",
+    "failed": "Başarısız",
+    "unknown": "Bilinmiyor"
   },
   "startType": {
     "auto": "Otomatik",

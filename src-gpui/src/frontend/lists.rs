@@ -38,7 +38,10 @@ impl ServiceList {
     fn new(list: Vec<Arc<ServiceInfo>>) -> Self {
         let mut hosted: HashMap<u64, Vec<String>> = HashMap::new();
         for service in &list {
-            if service.pid != 0 {
+            // WSL service PIDs belong to a distro namespace and would
+            // collide with Windows PIDs, so they never mark a process row.
+            if service.pid != 0 && argus_core::wsl::parse_wsl_service_name(&service.name).is_none()
+            {
                 hosted
                     .entry(u64::from(service.pid))
                     .or_default()

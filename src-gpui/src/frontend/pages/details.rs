@@ -280,8 +280,12 @@ impl Desktop {
         let rows = if columns::Preferences::load(&self.prefs).needs_extra_counters() {
             ExtraCounters::All
         } else if self.nav.page == Page::Processes && self.details_shown() {
+            // A WSL process's PID is its distro's, not a Windows process's.
             let pids = |members: &mut dyn Iterator<Item = &argus_core::ProcessRow>| {
-                members.map(|member| member.pid).collect()
+                members
+                    .filter(|member| member.wsl_distro.is_none())
+                    .map(|member| member.pid)
+                    .collect()
             };
             // Rows picked together: the pane adds up all of their processes.
             let picked = self.picked_rows();
@@ -322,6 +326,9 @@ impl Desktop {
         let target = self
             .details_pick(key)
             .and_then(|picked| picked.process)
+            // A WSL PID names a process in its distro: querying Windows for
+            // it would show an unrelated process's details.
+            .filter(|p| p.wsl_distro.is_none())
             .map(|p| (p.pid, p.path.as_deref().map(str::to_owned)));
         if let Some((pid, path)) = target {
             // Past the latest few, only this row's details stay.
@@ -721,6 +728,7 @@ impl Desktop {
                 .child(self.details_members(&picked.members, cx));
         }
         if !sheet.paths.is_empty() {
+            let wsl_distro = picked.process.and_then(|p| p.wsl_distro.as_deref());
             body = body.child(self.details_section_title(label("details.section.location")));
             for (index, path) in sheet.paths.iter().enumerate() {
                 let id = if picked.group {
@@ -729,7 +737,7 @@ impl Desktop {
                     "process-path".into()
                 };
                 body = body.child(
-                    self.details_path_row(&id, path, &mono, cx)
+                    self.details_path_row(&id, path, wsl_distro, &mono, cx)
                         .when(index > 0, |row| row.mt(px(4.))),
                 );
             }
@@ -1297,9 +1305,16 @@ impl Desktop {
         &self,
         id: &str,
         path: &str,
+        wsl_distro: Option<&str>,
         mono: &SharedString,
         cx: &Context<Self>,
     ) -> Div {
+        // A Linux path is shown and copied as is, and opens through the
+        // distribution's network share.
+        let location = match wsl_distro {
+            Some(distro) => argus_core::wsl::windows_path(distro, path),
+            None => Some(path.to_owned()),
+        };
         div()
             .flex()
             .items_start()
@@ -1310,16 +1325,18 @@ impl Desktop {
                     .flex()
                     .flex_col()
                     .gap(px(4.))
-                    .child(self.details_icon_button(
-                        format!("{id}-reveal"),
-                        "FolderIcon",
-                        label("common.openFileLocation"),
-                        FrontendAction::Invoke(crate::app_command::UiCommand::RevealInExplorer {
-                            path: path.to_owned(),
-                        }),
-                        px(14.),
-                        cx,
-                    ))
+                    .children(location.map(|location| {
+                        self.details_icon_button(
+                            format!("{id}-reveal"),
+                            "FolderIcon",
+                            label("common.openFileLocation"),
+                            FrontendAction::Invoke(
+                                crate::app_command::UiCommand::RevealInExplorer { path: location },
+                            ),
+                            px(14.),
+                            cx,
+                        )
+                    }))
                     .child(self.details_icon_button(
                         format!("{id}-copy"),
                         "CopyIcon",

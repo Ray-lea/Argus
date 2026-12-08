@@ -412,9 +412,19 @@ impl Desktop {
         let target_pid = value["pid"].as_u64().and_then(|v| u32::try_from(v).ok());
         let target_create = value["createTime"].as_i64();
         let history_frame = value["historyFrame"].as_i64();
+        // A Linux PID only names a process within its distribution: a WSL
+        // target is looked up there, never among the Windows processes.
+        let wsl_distro = value["wslDistro"].as_str();
         let found = target_pid.and_then(|pid| {
-            self.snapshot
-                .as_ref()?
+            let snapshot = self.snapshot.as_ref()?;
+            if let Some(distro) = wsl_distro {
+                return snapshot
+                    .wsl_processes
+                    .iter()
+                    .find(|p| p.pid == pid && p.wsl_distro.as_deref() == Some(distro))
+                    .cloned();
+            }
+            snapshot
                 .processes
                 .iter()
                 .find(|p| {
@@ -725,12 +735,33 @@ impl Desktop {
         self.process
             .search
             .update(cx, |s, cx| s.set_value("", window, cx));
+        let identity = model::identity(process);
+        // A Linux process shown under `vmmemWSL` opens its distribution's
+        // group, and the rows above it are opened for the host process.
+        let host = process.wsl_distro.as_deref().and_then(|distro| {
+            let group = format!("wsl-distro:{distro}");
+            self.process.expanded.insert(group.clone());
+            self.process.tree_expanded.insert(group);
+            self.snapshot
+                .as_ref()?
+                .processes
+                .iter()
+                .find(|p| {
+                    p.name.eq_ignore_ascii_case("vmmemWSL") || p.name.eq_ignore_ascii_case("vmmem")
+                })
+                .cloned()
+        });
+        if let Some(host) = &host {
+            let host_identity = model::identity(host);
+            self.process.expanded.insert(host_identity.clone());
+            self.process.tree_expanded.insert(host_identity);
+        }
+        let process = host.as_ref().unwrap_or(process);
         if let Some(users) = self.user_groups() {
             let group = users.id_of(process).to_owned();
             self.fold_user(&group, false);
         }
         let app = self.app_row_key(process);
-        let identity = model::identity(process);
         if self.process.view == ProcessView::Apps {
             self.process.expanded.insert(app);
         } else if self.process.view == ProcessView::Tree

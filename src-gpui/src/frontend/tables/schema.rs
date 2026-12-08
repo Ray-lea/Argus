@@ -226,6 +226,8 @@ pub(super) fn cell_labels(kind: CellKind) -> (&'static str, &'static [&'static s
                 "paused",
                 "pausePending",
                 "continuePending",
+                "failed",
+                "unknown",
             ],
             14.,
         ),

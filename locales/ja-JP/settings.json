@@ -7,6 +7,7 @@
     "motion": "アニメーション",
     "data": "データと履歴",
     "ai": "AI アクセス",
+    "wsl": "WSL",
     "rules": "ルール",
     "update": "アップデート"
   },
@@ -732,5 +733,66 @@
   "search": {
     "placeholder": "設定を検索",
     "noMatch": "一致する設定がありません"
+  },
+  "wsl": {
+    "inherit": "既定に従う",
+    "processDisplay": {
+      "title": "プロセスの表示方法",
+      "desc": "ディストリビューション内のプロセスをプロセスページにどう表示するかを設定します。",
+      "vmmemOnly": "vmmemWSL のみ表示",
+      "underVmmem": "vmmemWSL 配下にディストリビューション別で表示",
+      "standalone": "独立したプロセスとして一覧表示"
+    },
+    "serviceDisplay": {
+      "title": "サービスの表示方法",
+      "desc": "ディストリビューション内のサービスをサービスページに含めるか設定します。",
+      "hidden": "含めない",
+      "listed": "サービスに含める"
+    },
+    "serviceProbe": {
+      "title": "サービスの検出方法",
+      "desc": "ディストリビューション内のサービス検出方式を選択します。既定は systemd です。",
+      "systemd": "systemd",
+      "sysv": "SysV (init.d)",
+      "openrc": "OpenRC",
+      "disabled": "検出しない"
+    },
+    "distros": {
+      "title": "ディストリビューションとデーモン",
+      "desc": "ディストリビューションごとに表示と検出を設定し、デーモンを管理します。",
+      "checking": "インストール済みのディストリビューションを確認しています…",
+      "empty": "インストール済みのディストリビューションは見つかりませんでした。",
+      "default": "既定",
+      "wsl1Note": "WSL 1 のプロセスは Windows が直接管理しているため、デーモンのインストールは不要です。"
+    },
+    "daemon": {
+      "install": "デーモンをインストール",
+      "update": "デーモンを更新",
+      "reinstall": "再インストール",
+      "uninstall": "アンインストール",
+      "busy": "インストール中…",
+      "notInstalled": "未インストール",
+      "installed": "インストール済み",
+      "installedVersion": "インストール済み {version}",
+      "outdated": "更新が必要",
+      "unavailable": "対象外",
+      "installPath": "デーモンは各ディストリビューションのシステムパス {path} にインストールされ、Argus のアンインストール時に削除されます。",
+      "installedToast": "WSL デーモンをインストールしました。",
+      "uninstalledToast": "WSL デーモンをアンインストールしました。"
+    },
+    "error": {
+      "save": "WSL 設定を保存できませんでした: {error}",
+      "unsupported": "このプラットフォームでは WSL がサポートされていません。",
+      "distroNotFound": "指定された WSL ディストリビューションが見つかりません。",
+      "wsl1Unsupported": "WSL 1 ディストリビューションはデーモンのインストールに対応していません。",
+      "daemonUnavailable": "このビルドにはまだ WSL デーモン本体が含まれていません。",
+      "installFailed": "WSL デーモンのインストールに失敗しました（終了コード: {code}）。",
+      "uninstallFailed": "WSL デーモンのアンインストールに失敗しました（終了コード: {code}）。",
+      "verifyFailed": "WSL デーモンは書き込まれましたが、バージョン確認に失敗しました。",
+      "daemonUnreachable": "ディストリビューション内の WSL デーモンに接続できないか、時間内に応答しませんでした。",
+      "invalidServiceName": "WSL サービス名が無効です。",
+      "actionFailed": "ディストリビューションの init システムが操作を完了できませんでした。",
+      "startTypeUnsupported": "WSL サービスのスタートアップの種類の変更にはまだ対応していません。"
+    }
   }
 }

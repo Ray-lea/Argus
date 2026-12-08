@@ -6,7 +6,9 @@
     "stopPending": "Wird beendet",
     "paused": "Angehalten",
     "pausePending": "Wird angehalten",
-    "continuePending": "Wird fortgesetzt"
+    "continuePending": "Wird fortgesetzt",
+    "failed": "Fehlgeschlagen",
+    "unknown": "Unbekannt"
   },
   "startType": {
     "auto": "Automatisch",

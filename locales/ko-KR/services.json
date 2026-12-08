@@ -6,7 +6,9 @@
     "stopPending": "중지 중",
     "paused": "일시 중지됨",
     "pausePending": "일시 중지 중",
-    "continuePending": "재개 중"
+    "continuePending": "재개 중",
+    "failed": "실패",
+    "unknown": "알 수 없음"
   },
   "startType": {
     "auto": "자동",

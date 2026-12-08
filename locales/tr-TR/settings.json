@@ -7,6 +7,7 @@
     "motion": "Animasyonlar",
     "data": "Veriler ve geçmiş",
     "ai": "Yapay zekâ erişimi",
+    "wsl": "WSL",
     "rules": "Kurallar",
     "update": "Güncellemeler"
   },
@@ -747,5 +748,66 @@
   "search": {
     "placeholder": "Ayarlarda ara",
     "noMatch": "Eşleşen ayar yok"
+  },
+  "wsl": {
+    "inherit": "Varsayılanı kullan",
+    "processDisplay": {
+      "title": "İşlem görünümü",
+      "desc": "Dağıtımlardaki işlemlerin İşlemler sayfasında nasıl gösterileceğini seçin.",
+      "vmmemOnly": "Yalnızca vmmemWSL göster",
+      "underVmmem": "vmmemWSL altında dağıtıma göre grupla",
+      "standalone": "Ayrı işlemler olarak listele"
+    },
+    "serviceDisplay": {
+      "title": "Hizmet görünümü",
+      "desc": "Dağıtımlardaki hizmetlerin Hizmetler sayfasında listelenip listelenmeyeceğini belirler.",
+      "hidden": "Listeleme",
+      "listed": "Hizmetlerde listele"
+    },
+    "serviceProbe": {
+      "title": "Hizmet algılama yöntemi",
+      "desc": "Dağıtımlardaki hizmetlerin nasıl algılanacağını seçin; varsayılan systemd'dir.",
+      "systemd": "systemd",
+      "sysv": "SysV (init.d)",
+      "openrc": "OpenRC",
+      "disabled": "Algılama"
+    },
+    "distros": {
+      "title": "Dağıtımlar ve arka plan hizmeti",
+      "desc": "Her dağıtım için görünüm ve algılamayı yapılandırın ve arka plan hizmetini yönetin.",
+      "checking": "Yüklü dağıtımlar denetleniyor…",
+      "empty": "Yüklü dağıtım bulunamadı.",
+      "default": "Varsayılan",
+      "wsl1Note": "WSL 1 işlemleri doğrudan Windows tarafından yönetildiğinden arka plan hizmeti gerekmez."
+    },
+    "daemon": {
+      "install": "Arka plan hizmetini kur",
+      "update": "Arka plan hizmetini güncelle",
+      "reinstall": "Yeniden kur",
+      "uninstall": "Kaldır",
+      "busy": "Kuruluyor…",
+      "notInstalled": "Kurulu değil",
+      "installed": "Kurulu",
+      "installedVersion": "Kurulu {version}",
+      "outdated": "Güncelleme gerekli",
+      "unavailable": "Geçerli değil",
+      "installPath": "Arka plan hizmeti her dağıtımda {path} sistem yoluna kurulur ve Argus kaldırılırken silinir.",
+      "installedToast": "WSL arka plan hizmeti kuruldu.",
+      "uninstalledToast": "WSL arka plan hizmeti kaldırıldı."
+    },
+    "error": {
+      "save": "WSL ayarları kaydedilemedi: {error}",
+      "unsupported": "WSL bu platformda desteklenmiyor.",
+      "distroNotFound": "Seçilen WSL dağıtımı bulunamadı.",
+      "wsl1Unsupported": "WSL 1 dağıtımları arka plan hizmeti kurulumunu desteklemez.",
+      "daemonUnavailable": "WSL arka plan hizmeti ikili dosyası bu sürümde henüz yer almıyor.",
+      "installFailed": "WSL arka plan hizmeti kurulamadı (çıkış kodu: {code}).",
+      "uninstallFailed": "WSL arka plan hizmeti kaldırılamadı (çıkış kodu: {code}).",
+      "verifyFailed": "WSL arka plan hizmeti yazıldı ancak sürüm doğrulaması başarısız oldu.",
+      "daemonUnreachable": "Dağıtımdaki WSL arka plan programına ulaşılamadı veya zamanında yanıt vermedi.",
+      "invalidServiceName": "WSL hizmeti adı geçerli değil.",
+      "actionFailed": "Dağıtımın başlatma sistemi işlemi tamamlayamadı.",
+      "startTypeUnsupported": "WSL hizmetlerinin başlangıç türünü değiştirme henüz desteklenmiyor."
+    }
   }
 }

@@ -57,6 +57,7 @@ pub mod units;
 mod util;
 pub mod watch;
 mod webview;
+pub mod wsl;
 
 #[cfg(windows)]
 pub use collector::Collector;

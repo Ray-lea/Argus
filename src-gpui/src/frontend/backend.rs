@@ -1867,11 +1867,17 @@ impl Desktop {
             }
             _ => {
                 if let Some(pid) = row.pid().filter(|&pid| pid != 0) {
-                    self.act(
-                        FrontendAction::RevealProcess(json!({"pid": pid})),
-                        window,
-                        cx,
-                    );
+                    let mut reveal = json!({"pid": pid});
+                    if let Some((distro, _)) = row
+                        .service_info()
+                        .and_then(|s| argus_core::wsl::parse_wsl_service_name(&s.name))
+                    {
+                        if !self.wsl_processes_listed(distro) {
+                            return;
+                        }
+                        reveal["wslDistro"] = json!(distro);
+                    }
+                    self.act(FrontendAction::RevealProcess(reveal), window, cx);
                 }
             }
         }

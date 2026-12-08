@@ -19,7 +19,8 @@ pub struct ServiceInfo {
     pub name: String,
     pub display_name: String,
     pub description: Option<Arc<str>>,
-    /// `stopped` | `startPending` | `stopPending` | `running` | `continuePending` | `pausePending` | `paused`
+    /// `stopped` | `startPending` | `stopPending` | `running` | `continuePending` | `pausePending` | `paused`;
+    /// WSL services also report `failed` and `unknown` (state not observed).
     pub state: &'static str,
     /// `boot` | `system` | `auto` | `autoDelayed` | `manual` | `disabled`
     pub start_type: Option<&'static str>,
@@ -53,6 +54,14 @@ struct ServiceInfoWire {
     account: Option<Arc<str>>,
     can_stop: bool,
     shared: bool,
+}
+
+impl ServiceInfo {
+    /// Start is offered unless the service runs, is changing state, or its
+    /// state was not observed.
+    pub fn can_start(&self) -> bool {
+        !matches!(self.state, "running" | "unknown") && !self.state.ends_with("Pending")
+    }
 }
 
 impl<'de> serde::Deserialize<'de> for ServiceInfo {

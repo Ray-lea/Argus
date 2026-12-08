@@ -36,6 +36,7 @@ fn main() {
                 system: Default::default(),
                 hardware: Default::default(),
                 processes: vec![],
+                wsl_processes: Vec::new(),
                 sessions: Vec::new(),
                 leaks: Vec::new(),
                 process_network: false,

@@ -6,7 +6,9 @@
     "stopPending": "Останавливается",
     "paused": "Приостановлена",
     "pausePending": "Приостанавливается",
-    "continuePending": "Возобновляется"
+    "continuePending": "Возобновляется",
+    "failed": "Сбой",
+    "unknown": "Неизвестно"
   },
   "startType": {
     "auto": "Автоматически",

@@ -1,5 +1,5 @@
 use std::cmp::Ordering;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
 use argus_core::{ProcessRow, Snapshot};
@@ -46,7 +46,9 @@ pub fn process_rows(snapshot: &Arc<Snapshot>, options: ProcessOptions<'_>) -> Ve
             if row.section.is_some() || row.member_count() > 1 {
                 continue;
             }
-            let Some(p) = row.primary_process() else {
+            // `hosted` is keyed by Windows PIDs; a WSL PID is a different
+            // namespace and must not borrow a Windows service host's names.
+            let Some(p) = row.primary_process().filter(|p| p.wsl_distro.is_none()) else {
                 continue;
             };
             let Some(names) = options.hosted.get(&u64::from(p.pid)) else {
@@ -587,6 +589,332 @@ fn append_groups(
     }
 }
 
+/// How penetrated WSL 2 processes for a distribution are displayed.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum WslDisplayMode {
+    #[default]
+    VmmemOnly,
+    UnderVmmem,
+    Standalone,
+}
+
+/// Effective WSL process display policy derived from user settings.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WslViewPolicy {
+    pub default: WslDisplayMode,
+    pub overrides: HashMap<String, WslDisplayMode>,
+}
+
+impl WslViewPolicy {
+    pub fn mode_for(&self, distro: &str) -> WslDisplayMode {
+        self.overrides.get(distro).copied().unwrap_or(self.default)
+    }
+
+    pub fn any_visible(&self) -> bool {
+        self.default != WslDisplayMode::VmmemOnly
+            || self
+                .overrides
+                .values()
+                .any(|&mode| mode != WslDisplayMode::VmmemOnly)
+    }
+}
+
+fn is_vmmem_row(row: &Row) -> bool {
+    row.section.is_none()
+        && row.primary_process().is_some_and(|p| {
+            p.wsl_distro.is_none()
+                && (p.name.eq_ignore_ascii_case("vmmemWSL") || p.name.eq_ignore_ascii_case("vmmem"))
+        })
+}
+
+fn wsl_matches_query(p: &ProcessRow, query: &str) -> bool {
+    if query.is_empty() {
+        return true;
+    }
+    super::contains_folded(&p.name, query)
+        || p.description
+            .as_deref()
+            .is_some_and(|d| super::contains_folded(d, query))
+        || p.path
+            .as_deref()
+            .is_some_and(|path| super::contains_folded(path, query))
+        || p.facts
+            .command_line
+            .as_deref()
+            .is_some_and(|cmd| super::contains_folded(cmd, query))
+        || p.wsl_distro
+            .as_deref()
+            .is_some_and(|d| super::contains_folded(d, query))
+        || super::pid_starts_with(p.pid, query)
+}
+
+fn build_wsl_process_row(snapshot: &Arc<Snapshot>, idx: u32, depth: usize, nested: bool) -> Row {
+    let p = snapshot
+        .process_at(idx)
+        .expect("wsl process index out of bounds");
+    let title = p.name.as_ref().to_owned();
+    let detail = p
+        .description
+        .as_deref()
+        .map(ToOwned::to_owned)
+        .unwrap_or_default();
+    let sort_name = collation::key(&title);
+    let mut row = Row::new_process(Arc::clone(snapshot), idx, depth, title, detail, sort_name);
+    row.nested = nested;
+    row
+}
+
+fn build_wsl_tree_rows(
+    snapshot: &Arc<Snapshot>,
+    indices: &[u32],
+    base_depth: usize,
+    nested: bool,
+    compare: &impl Fn(&Row, &Row) -> Ordering,
+    out: &mut Vec<Row>,
+) {
+    let mut pid_to_idx: HashMap<u32, u32> = HashMap::with_capacity(indices.len());
+    for &idx in indices {
+        if let Some(p) = snapshot.process_at(idx) {
+            pid_to_idx.insert(p.pid, idx);
+        }
+    }
+    let mut children_map: HashMap<u32, Vec<u32>> = HashMap::new();
+    let mut roots: Vec<u32> = Vec::new();
+    for &idx in indices {
+        let Some(p) = snapshot.process_at(idx) else {
+            continue;
+        };
+        if p.ppid != 0 && p.ppid != p.pid && pid_to_idx.contains_key(&p.ppid) {
+            children_map.entry(p.ppid).or_default().push(idx);
+        } else {
+            roots.push(idx);
+        }
+    }
+
+    struct Walk<'a, C> {
+        snapshot: &'a Arc<Snapshot>,
+        nested: bool,
+        children_map: &'a HashMap<u32, Vec<u32>>,
+        compare: &'a C,
+        visited: HashSet<u32>,
+    }
+
+    impl<C: Fn(&Row, &Row) -> Ordering> Walk<'_, C> {
+        fn emit(&mut self, list: &[u32], depth: usize, out: &mut Vec<Row>) {
+            let mut rows: Vec<(u32, Row)> = list
+                .iter()
+                .filter_map(|&idx| {
+                    let p = self.snapshot.process_at(idx)?;
+                    if !self.visited.insert(p.pid) {
+                        return None;
+                    }
+                    let row = build_wsl_process_row(self.snapshot, idx, depth, self.nested);
+                    Some((p.pid, row))
+                })
+                .collect();
+            rows.sort_by(|a, b| (self.compare)(&a.1, &b.1));
+            for (pid, row) in rows {
+                out.push(row);
+                if let Some(kids) = self.children_map.get(&pid) {
+                    self.emit(kids, depth + 1, out);
+                }
+            }
+        }
+    }
+
+    Walk {
+        snapshot,
+        nested,
+        children_map: &children_map,
+        compare,
+        visited: HashSet::with_capacity(indices.len()),
+    }
+    .emit(&roots, base_depth, out);
+}
+
+fn is_expanded(key: &str, options: &ProcessOptions<'_>, searching: bool) -> bool {
+    options.open
+        || searching
+        || options.expanded.contains(key)
+        || options.tree_expanded.contains(key)
+}
+
+/// What every distro group of one `apply_wsl_rows` pass shares.
+struct DistroGroups<'a, 'o, C> {
+    snapshot: &'a Arc<Snapshot>,
+    options: &'a ProcessOptions<'o>,
+    searching: bool,
+    compare: &'a C,
+}
+
+impl<C: Fn(&Row, &Row) -> Ordering> DistroGroups<'_, '_, C> {
+    fn emit(
+        &self,
+        under_vmmem: &BTreeMap<String, Vec<u32>>,
+        base_depth: usize,
+        nested: bool,
+        out: &mut Vec<Row>,
+    ) {
+        let Self {
+            snapshot,
+            options,
+            searching,
+            compare,
+        } = *self;
+        for (distro, indices) in under_vmmem {
+            let key = format!("wsl-distro:{distro}");
+            let expanded = is_expanded(&key, options, searching);
+            let mut group = Row::process_group(
+                snapshot,
+                indices.clone(),
+                GroupKind::App,
+                key,
+                distro.clone(),
+                "WSL".to_owned(),
+            );
+            group.depth = base_depth;
+            group.nested = nested;
+            group.expandable = true;
+            group.expanded = expanded;
+            out.push(group);
+
+            if expanded {
+                if options.mode == ProcessView::Tree && !searching {
+                    build_wsl_tree_rows(snapshot, indices, base_depth + 1, nested, compare, out);
+                } else {
+                    let mut rows: Vec<Row> = indices
+                        .iter()
+                        .map(|&idx| build_wsl_process_row(snapshot, idx, base_depth + 1, nested))
+                        .collect();
+                    rows.sort_by(compare);
+                    out.extend(rows);
+                }
+            }
+        }
+    }
+}
+
+/// Integrates penetrated WSL 2 processes into the already-built Windows
+/// process rows according to `policy`, without modifying Windows section or
+/// host totals.
+pub fn apply_wsl_rows(
+    rows: Vec<Row>,
+    snapshot: &Arc<Snapshot>,
+    options: &ProcessOptions<'_>,
+    policy: &WslViewPolicy,
+) -> Vec<Row> {
+    if snapshot.wsl_processes.is_empty() || !policy.any_visible() {
+        return rows;
+    }
+
+    let query = crate::search_fold::fold(options.query.trim());
+    let searching = !query.is_empty();
+    let base = snapshot.processes.len() as u32;
+    let mut under_vmmem: BTreeMap<String, Vec<u32>> = BTreeMap::new();
+    let mut standalone: Vec<u32> = Vec::new();
+
+    for (offset, p) in snapshot.wsl_processes.iter().enumerate() {
+        let Some(distro) = p.wsl_distro.as_deref() else {
+            continue;
+        };
+        if !wsl_matches_query(p, &query) {
+            continue;
+        }
+        let idx = base + offset as u32;
+        match policy.mode_for(distro) {
+            WslDisplayMode::VmmemOnly => {}
+            WslDisplayMode::UnderVmmem => {
+                under_vmmem.entry(distro.to_owned()).or_default().push(idx);
+            }
+            WslDisplayMode::Standalone => standalone.push(idx),
+        }
+    }
+
+    if under_vmmem.is_empty() && standalone.is_empty() {
+        return rows;
+    }
+
+    let compare = |a: &Row, b: &Row| compare_rows(a, b, options.sort, options.descending);
+    let has_sections = rows.iter().any(|r| r.section.is_some());
+    let groups = DistroGroups {
+        snapshot,
+        options,
+        searching,
+        compare: &compare,
+    };
+
+    let mut out = Vec::with_capacity(rows.len() + standalone.len() + under_vmmem.len() * 4);
+    let mut attached_vmmem = false;
+
+    for mut row in rows {
+        if !attached_vmmem && !under_vmmem.is_empty() && is_vmmem_row(&row) {
+            attached_vmmem = true;
+            let expanded = is_expanded(&row.key, options, searching);
+            let child_depth = row.depth + 1;
+            let nested = row.nested;
+            row.expandable = true;
+            row.expanded = expanded;
+            out.push(row);
+            if expanded {
+                groups.emit(&under_vmmem, child_depth, nested, &mut out);
+            }
+        } else {
+            out.push(row);
+        }
+    }
+
+    // When searching for a Linux process, `vmmemWSL` itself may not match the
+    // query; still surface the matching distro groups.
+    if !attached_vmmem && !under_vmmem.is_empty() && searching {
+        groups.emit(&under_vmmem, 0, false, &mut out);
+    }
+
+    if !standalone.is_empty() {
+        let mut extra: Vec<Row> = standalone
+            .iter()
+            .map(|&idx| build_wsl_process_row(snapshot, idx, 0, false))
+            .collect();
+        extra.sort_by(&compare);
+        if !has_sections && options.mode != ProcessView::Tree {
+            // Merge into the flat order when no category/user sections exist.
+            // Only top-level rows take part: an unfolded row keeps the rows
+            // drawn under it (an app's processes, `vmmemWSL`'s distro groups).
+            out = merge_top_level(out, extra, &compare);
+        } else {
+            out.extend(extra);
+        }
+    }
+
+    out
+}
+
+/// Merges the sorted top-level `extra` rows into `rows`, moving each top-level
+/// row of `rows` together with the deeper rows that follow it.
+fn merge_top_level(
+    rows: Vec<Row>,
+    extra: Vec<Row>,
+    compare: &impl Fn(&Row, &Row) -> Ordering,
+) -> Vec<Row> {
+    let mut out = Vec::with_capacity(rows.len() + extra.len());
+    let mut extra = extra.into_iter().peekable();
+    let mut rows = rows.into_iter().peekable();
+    while let Some(head) = rows.next() {
+        while extra
+            .peek()
+            .is_some_and(|row| compare(row, &head) == Ordering::Less)
+        {
+            out.extend(extra.next());
+        }
+        let depth = head.depth;
+        out.push(head);
+        while let Some(child) = rows.next_if(|row| row.depth > depth) {
+            out.push(child);
+        }
+    }
+    out.extend(extra);
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::{HashMap, HashSet};
@@ -597,7 +925,7 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::super::{ProcessOptions, Row, UserGroups, application_key};
-    use super::process_rows;
+    use super::{WslDisplayMode, WslViewPolicy, apply_wsl_rows, process_rows};
     use crate::columns::ProcessColumn;
     use crate::views::ProcessView;
 
@@ -907,5 +1235,76 @@ mod tests {
             ["u:user:pc\\alice", "20:1", "21:1", "u:system", "10:1"]
         );
         assert_eq!(headings(&kept), headings(&fresh));
+    }
+
+    #[test]
+    fn standalone_wsl_rows_merge_without_splitting_an_unfolded_vmmem_row() {
+        let wsl = |pid: u32, distro: &str, cpu: f64| {
+            json!({"pid": pid, "ppid": 0, "createTime": -1, "name": format!("p{pid}"),
+                "instanceKey": format!("wsl:{distro}:{pid}:1"), "wslDistro": distro, "cpu": cpu})
+        };
+        let mut snap = Snapshot {
+            processes: [
+                process(10, 0, 1, "big", 9.),
+                json!({"pid": 20, "ppid": 0, "createTime": 1, "name": "vmmemWSL", "cpu": 5.}),
+                process(30, 0, 1, "small", 1.),
+            ]
+            .iter()
+            .map(|p| serde_json::from_value::<ProcessRow>(p.clone()).unwrap())
+            .collect(),
+            ..Default::default()
+        };
+        snap.wsl_processes = [
+            wsl(1, "Under", 8.),
+            wsl(2, "Under", 0.5),
+            wsl(3, "Alone", 4.),
+            wsl(4, "Alone", 0.1),
+        ]
+        .iter()
+        .map(|p| serde_json::from_value::<ProcessRow>(p.clone()).unwrap())
+        .collect();
+        let snap = Arc::new(snap);
+        let open = HashSet::from(["20:1".to_owned(), "wsl-distro:Under".to_owned()]);
+        let none = HashSet::new();
+        let hosted = HashMap::new();
+        let options = ProcessOptions {
+            mode: ProcessView::List,
+            query: "",
+            sort: ProcessColumn::Cpu,
+            descending: true,
+            expanded: &open,
+            tree_expanded: &open,
+            sections: &none,
+            hosted: &hosted,
+            visibility: None,
+            users: None,
+            user_folds: &none,
+            open: false,
+        };
+        let policy = WslViewPolicy {
+            default: WslDisplayMode::VmmemOnly,
+            overrides: HashMap::from([
+                ("Under".to_owned(), WslDisplayMode::UnderVmmem),
+                ("Alone".to_owned(), WslDisplayMode::Standalone),
+            ]),
+        };
+        let rows = apply_wsl_rows(process_rows(&snap, options), &snap, &options, &policy);
+        assert_eq!(
+            keys(&rows),
+            [
+                "10:1",
+                "20:1",
+                "wsl-distro:Under",
+                "wsl:Under:1:1",
+                "wsl:Under:2:1",
+                "wsl:Alone:3:1",
+                "30:1",
+                "wsl:Alone:4:1",
+            ]
+        );
+        let parents = parents(&rows);
+        assert_eq!(parents["wsl-distro:Under"], Some("20:1"));
+        assert_eq!(parents["wsl:Under:1:1"], Some("wsl-distro:Under"));
+        assert_eq!(parents["wsl:Alone:3:1"], None);
     }
 }

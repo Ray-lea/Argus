@@ -87,6 +87,8 @@ pub(crate) const SERVICE_STATES: &[&str] = &[
     "continuePending",
     "pausePending",
     "paused",
+    "failed",
+    "unknown",
 ];
 pub(crate) const SERVICE_START_TYPES: &[&str] = &[
     "boot",

@@ -21,12 +21,16 @@ CI 的 `check.yml` 运行同一项检查；`pnpm verify` 在这三个包有改�
 
 `scripts/build.mjs` 先构建任务管理器启动器与恢复程序，再将它们嵌入 `argus.exe`。`scripts/bundle.mjs` 调用 NSIS 生成安装包，并校验主程序 PE 架构，以及主程序从 `comctl32.dll` 导入的函数在系统自带的 5.82 版中均存在（原因见[程序资源与图标](#程序资源与图标)）。
 
+`build.mjs` 还会构建 WSL 守护进程 `crates/argus-wsl-daemon`，供 `argus-core` 嵌入。目标为对应架构的 musl（`x86_64-unknown-linux-musl` 或 `aarch64-unknown-linux-musl`），输出到 `target/wsl-daemon/<triple>/release`。缺少该目标时脚本自动运行 `rustup target add`，链接使用工具链自带的 `rust-lld`。
+
+直接运行 `cargo build` 而找不到守护进程文件时，程序不含 WSL 进程与服务功能。
+
 两个脚本的参数：
 
 | 参数 | 适用的脚本 | 作用 |
 | --- | --- | --- |
 | `--arch x64`、`--arch arm64` | `build.mjs`、`bundle.mjs` | 指定目标架构，不指定时跟随当前 Windows 架构 |
-| `--skip-helpers` | `build.mjs` | 复用已签名的辅助程序，供签名流水线使用 |
+| `--skip-helpers` | `build.mjs` | 复用已签名的辅助程序与已构建的 WSL 守护进程，供签名流水线使用 |
 | `--quick` | `build.mjs` | 以 `quick` 配置构建，见 [quick 构建](#quick-构建) |
 
 交叉指定其他架构时，`build.mjs` 输出到 `target/<triple>/release`。`bundle.mjs` 生成对应架构的安装包。

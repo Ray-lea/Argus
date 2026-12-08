@@ -7,6 +7,7 @@
     "motion": "動畫",
     "data": "資料與歷程",
     "ai": "AI 存取",
+    "wsl": "WSL",
     "rules": "規則",
     "update": "更新"
   },
@@ -726,5 +727,66 @@
   "search": {
     "placeholder": "搜尋設定",
     "noMatch": "沒有相符的設定"
+  },
+  "wsl": {
+    "inherit": "跟隨預設",
+    "processDisplay": {
+      "title": "處理程序顯示方式",
+      "desc": "選擇發行版內處理程序在處理程序頁中的顯示方式。",
+      "vmmemOnly": "僅顯示 vmmemWSL",
+      "underVmmem": "依發行版作為 vmmemWSL 子項",
+      "standalone": "直接列為獨立處理程序"
+    },
+    "serviceDisplay": {
+      "title": "服務顯示方式",
+      "desc": "控制是否將發行版內的服務列入服務頁。",
+      "hidden": "不列入",
+      "listed": "列入"
+    },
+    "serviceProbe": {
+      "title": "服務偵測方式",
+      "desc": "選擇偵測發行版內服務所使用的機制；預設使用 systemd。",
+      "systemd": "systemd",
+      "sysv": "SysV (init.d)",
+      "openrc": "OpenRC",
+      "disabled": "不偵測"
+    },
+    "distros": {
+      "title": "發行版與守護程序",
+      "desc": "為每個發行版單獨設定顯示與偵測方式，並管理守護程序。",
+      "checking": "正在檢查已安裝的發行版…",
+      "empty": "未偵測到已安裝的發行版。",
+      "default": "預設",
+      "wsl1Note": "WSL 1 的處理程序已由 Windows 直接管理，無需安裝守護程序。"
+    },
+    "daemon": {
+      "install": "安裝守護程序",
+      "update": "更新守護程序",
+      "reinstall": "重新安裝",
+      "uninstall": "解除安裝",
+      "busy": "正在安裝…",
+      "notInstalled": "未安裝",
+      "installed": "已安裝",
+      "installedVersion": "已安裝 {version}",
+      "outdated": "需要更新",
+      "unavailable": "不適用",
+      "installPath": "守護程序將安裝至發行版系統目錄 {path}，解除安裝 Argus 時一併移除。",
+      "installedToast": "已安裝 WSL 守護程序。",
+      "uninstalledToast": "已解除安裝 WSL 守護程序。"
+    },
+    "error": {
+      "save": "無法儲存 WSL 設定：{error}",
+      "unsupported": "目前平台不支援 WSL。",
+      "distroNotFound": "找不到指定的 WSL 發行版。",
+      "wsl1Unsupported": "WSL 1 發行版不支援安裝守護程序。",
+      "daemonUnavailable": "目前版本尚未包含 WSL 守護程序。",
+      "installFailed": "安裝 WSL 守護程序失敗（結束碼：{code}）。",
+      "uninstallFailed": "解除安裝 WSL 守護程序失敗（結束碼：{code}）。",
+      "verifyFailed": "WSL 守護程序已寫入，但版本驗證失敗。",
+      "daemonUnreachable": "無法連線發行版內的 WSL 守護程序，或其未及時回應。",
+      "invalidServiceName": "WSL 服務名稱無效。",
+      "actionFailed": "發行版的初始化系統未能完成此操作。",
+      "startTypeUnsupported": "WSL 服務暫不支援變更啟動類型。"
+    }
   }
 }

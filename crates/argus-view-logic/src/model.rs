@@ -19,7 +19,10 @@ mod sensor_layout;
 mod timeline;
 mod user_groups;
 pub use core_grid::{CoreArrangement, CoreCaption, CoreGrid, core_grid_columns};
-pub use process_rows::{process_rows, scoped_key, split_scope, summarize_services};
+pub use process_rows::{
+    WslDisplayMode, WslViewPolicy, apply_wsl_rows, process_rows, scoped_key, split_scope,
+    summarize_services,
+};
 pub use process_tree::tree_parents;
 pub use sensor_layout::{PresentedCpuSensors, PresentedLimit, PresentedMetric, SensorFieldMask};
 pub use timeline::{CPU_TEMPERATURE_SERIES, SeriesKey, Timeline, cpu_temperature};
@@ -316,7 +319,7 @@ pub enum RowKind {
 }
 
 pub struct RowMembers<'a> {
-    processes: &'a [ProcessRow],
+    snapshot: Option<&'a Snapshot>,
     indices: &'a [u32],
     pos: usize,
 }
@@ -325,9 +328,9 @@ impl<'a> Iterator for RowMembers<'a> {
     type Item = &'a ProcessRow;
 
     fn next(&mut self) -> Option<Self::Item> {
-        let idx = *self.indices.get(self.pos)? as usize;
+        let idx = *self.indices.get(self.pos)?;
         self.pos += 1;
-        self.processes.get(idx)
+        self.snapshot?.process_at(idx)
     }
 
     fn size_hint(&self) -> (usize, Option<usize>) {
@@ -364,7 +367,7 @@ pub struct Row {
 }
 
 impl Row {
-    fn new_process(
+    pub(super) fn new_process(
         snapshot: Arc<Snapshot>,
         index: u32,
         depth: usize,
@@ -372,7 +375,9 @@ impl Row {
         detail: String,
         sort_name: SortKey,
     ) -> Self {
-        let p = &snapshot.processes[index as usize];
+        let p = snapshot
+            .process_at(index)
+            .expect("process index out of bounds");
         Self {
             key: identity(p),
             kind: RowKind::Process { snapshot, index },
@@ -445,7 +450,9 @@ impl Row {
     }
 
     pub fn process_row(snapshot: Arc<Snapshot>, index: u32, depth: usize) -> Self {
-        let p = &snapshot.processes[index as usize];
+        let p = snapshot
+            .process_at(index)
+            .expect("process index out of bounds");
         let title = title(p);
         let detail = if title != p.name.as_ref() {
             p.name.as_ref().to_owned()
@@ -546,15 +553,13 @@ impl Row {
 
     pub fn primary_process(&self) -> Option<&ProcessRow> {
         match &self.kind {
-            RowKind::Process { snapshot, index } => snapshot.processes.get(*index as usize),
+            RowKind::Process { snapshot, index } => snapshot.process_at(*index),
             RowKind::ProcessGroup {
                 snapshot,
                 indices,
                 group: GroupKind::App,
                 ..
-            } => indices
-                .first()
-                .and_then(|&idx| snapshot.processes.get(idx as usize)),
+            } => indices.first().and_then(|&idx| snapshot.process_at(idx)),
             _ => None,
         }
     }
@@ -583,19 +588,19 @@ impl Row {
     pub fn members(&self) -> RowMembers<'_> {
         match &self.kind {
             RowKind::Process { snapshot, index } => RowMembers {
-                processes: &snapshot.processes,
+                snapshot: Some(snapshot.as_ref()),
                 indices: std::slice::from_ref(index),
                 pos: 0,
             },
             RowKind::ProcessGroup {
                 snapshot, indices, ..
             } => RowMembers {
-                processes: &snapshot.processes,
+                snapshot: Some(snapshot.as_ref()),
                 indices,
                 pos: 0,
             },
             _ => RowMembers {
-                processes: &[],
+                snapshot: None,
                 indices: &[],
                 pos: 0,
             },
@@ -605,7 +610,7 @@ impl Row {
     pub fn visible_members(&self) -> RowMembers<'_> {
         match &self.kind {
             RowKind::Process { snapshot, index } => RowMembers {
-                processes: &snapshot.processes,
+                snapshot: Some(snapshot.as_ref()),
                 indices: std::slice::from_ref(index),
                 pos: 0,
             },
@@ -615,12 +620,12 @@ impl Row {
                 visible,
                 ..
             } => RowMembers {
-                processes: &snapshot.processes,
+                snapshot: Some(snapshot.as_ref()),
                 indices: visible.as_deref().unwrap_or(indices),
                 pos: 0,
             },
             _ => RowMembers {
-                processes: &[],
+                snapshot: None,
                 indices: &[],
                 pos: 0,
             },
@@ -770,6 +775,7 @@ impl Row {
     }
 }
 
+#[derive(Clone, Copy)]
 pub struct ProcessOptions<'a> {
     pub mode: ProcessView,
     pub query: &'a str,

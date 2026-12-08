@@ -71,6 +71,11 @@ impl TaskError {
         };
         Self { kind, code, stage }
     }
+
+    /// The step that failed, for the diagnostic log.
+    pub fn stage(&self) -> &'static str {
+        self.stage
+    }
 }
 
 #[cfg(any(windows, test))]
@@ -156,13 +161,21 @@ pub fn run_mode() -> Option<i32> {
     None
 }
 
+#[cfg(not(windows))]
+pub fn run_self_as_desktop_user(
+    _args: &[&str],
+    _timeout: std::time::Duration,
+) -> Result<u32, TaskError> {
+    Err(TaskError::code("unsupported", 50))
+}
+
 #[cfg(windows)]
 mod native {
     use std::path::Path;
     use std::sync::atomic::{AtomicBool, Ordering};
 
     use windows::Win32::Foundation::{
-        E_ACCESSDENIED, GENERIC_ALL, HANDLE, HLOCAL, HWND, LocalFree,
+        E_ACCESSDENIED, GENERIC_ALL, HANDLE, HLOCAL, HWND, LocalFree, WAIT_OBJECT_0,
     };
     use windows::Win32::Security::Authorization::{
         ConvertStringSidToSidW, EXPLICIT_ACCESS_W, GRANT_ACCESS, SetEntriesInAclW, TRUSTEE_IS_SID,
@@ -187,7 +200,8 @@ mod native {
         CREATE_NO_WINDOW, CREATE_UNICODE_ENVIRONMENT, CreateProcessAsUserW, CreateProcessW,
         EXTENDED_STARTUPINFO_PRESENT, GetCurrentProcess, GetCurrentProcessId, GetExitCodeProcess,
         INFINITE, OpenProcess, OpenProcessToken, PROCESS_CREATE_PROCESS, PROCESS_INFORMATION,
-        PROCESS_QUERY_LIMITED_INFORMATION, STARTUPINFOEXW, STARTUPINFOW, WaitForSingleObject,
+        PROCESS_QUERY_LIMITED_INFORMATION, STARTUPINFOEXW, STARTUPINFOW, TerminateProcess,
+        WaitForSingleObject,
     };
     use windows::Win32::UI::Shell::{
         SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
@@ -697,6 +711,42 @@ mod native {
         })
     }
 
+    /// Runs this executable with `args` as the account that owns the desktop,
+    /// with the shell's standard token, and waits up to `timeout` for its exit
+    /// code; a run that misses it is terminated. Elevated maintenance modes use
+    /// it for work that belongs to that account, such as its WSL distributions.
+    /// Under an elevated shell (UAC off, the built-in Administrator) the child
+    /// is elevated as well: that account has no standard rights to return to.
+    pub fn run_self_as_desktop_user(
+        args: &[&str],
+        timeout: std::time::Duration,
+    ) -> Result<u32, TaskError> {
+        let parent = shell_process(Shell::DesktopAccount)
+            .map_err(|(stage, code)| TaskError::code(stage, code))?;
+        let exe = std::env::current_exe().map_err(|e| {
+            TaskError::code("current executable", e.raw_os_error().unwrap_or(2) as u32)
+        })?;
+        let exe = exe.to_string_lossy();
+        let mut line = quote(&exe);
+        for arg in args {
+            line.push(' ');
+            line.push_str(&quote(arg));
+        }
+        let mut line = wide(&line);
+        let process = spawn_under(parent.0, &wide(&exe), &mut line)?;
+        let handle = Handle(process.hProcess);
+        drop(Handle(process.hThread));
+        let millis = u32::try_from(timeout.as_millis()).unwrap_or(INFINITE - 1);
+        if unsafe { WaitForSingleObject(handle.0, millis) } != WAIT_OBJECT_0 {
+            let _ = unsafe { TerminateProcess(handle.0, 1460) };
+            return Err(TaskError::code("desktop user run", 1460));
+        }
+        let mut code = 0;
+        unsafe { GetExitCodeProcess(handle.0, &mut code) }
+            .map_err(|e| TaskError::win("desktop user run result", e))?;
+        Ok(code)
+    }
+
     pub fn launch(owner: usize, command: String, elevated: bool) -> Result<(), TaskError> {
         if !valid(&command) {
             return Err(TaskError::code("validate", 87));
@@ -835,7 +885,7 @@ mod native {
 #[cfg(windows)]
 use native::{activate, environment_block, environment_entries, run_worker, standard};
 #[cfg(windows)]
-pub use native::{launch, launch_installed, run_mode};
+pub use native::{launch, launch_installed, run_mode, run_self_as_desktop_user};
 #[cfg(windows)]
 pub(crate) use tokens::ParentAttribute;
 #[cfg(windows)]

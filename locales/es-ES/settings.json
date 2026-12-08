@@ -7,6 +7,7 @@
     "motion": "Animaciones",
     "data": "Datos e historial",
     "ai": "Acceso de IA",
+    "wsl": "WSL",
     "rules": "Reglas",
     "update": "Actualizaciones"
   },
@@ -754,5 +755,66 @@
   "search": {
     "placeholder": "Buscar configuración",
     "noMatch": "No hay opciones coincidentes"
+  },
+  "wsl": {
+    "inherit": "Usar predeterminado",
+    "processDisplay": {
+      "title": "Visualización de procesos",
+      "desc": "Elige cómo se muestran los procesos de las distribuciones en la página Procesos.",
+      "vmmemOnly": "Mostrar solo vmmemWSL",
+      "underVmmem": "Agrupar por distribución bajo vmmemWSL",
+      "standalone": "Listar como procesos independientes"
+    },
+    "serviceDisplay": {
+      "title": "Visualización de servicios",
+      "desc": "Controla si los servicios de las distribuciones se incluyen en la página Servicios.",
+      "hidden": "No incluir",
+      "listed": "Incluir en Servicios"
+    },
+    "serviceProbe": {
+      "title": "Detección de servicios",
+      "desc": "Elige el método para detectar servicios en las distribuciones; por defecto systemd.",
+      "systemd": "systemd",
+      "sysv": "SysV (init.d)",
+      "openrc": "OpenRC",
+      "disabled": "No detectar"
+    },
+    "distros": {
+      "title": "Distribuciones y demonio",
+      "desc": "Configura la visualización y detección por distribución y gestiona el demonio.",
+      "checking": "Comprobando distribuciones instaladas…",
+      "empty": "No se encontraron distribuciones instaladas.",
+      "default": "Predeterminada",
+      "wsl1Note": "Los procesos de WSL 1 ya los gestiona Windows directamente y no requieren el demonio."
+    },
+    "daemon": {
+      "install": "Instalar demonio",
+      "update": "Actualizar demonio",
+      "reinstall": "Reinstalar",
+      "uninstall": "Desinstalar",
+      "busy": "Instalando…",
+      "notInstalled": "No instalado",
+      "installed": "Instalado",
+      "installedVersion": "Instalado {version}",
+      "outdated": "Requiere actualización",
+      "unavailable": "No aplicable",
+      "installPath": "El demonio se instala en la ruta del sistema {path} dentro de cada distribución y se elimina al desinstalar Argus.",
+      "installedToast": "Demonio de WSL instalado.",
+      "uninstalledToast": "Demonio de WSL desinstalado."
+    },
+    "error": {
+      "save": "No se pudieron guardar los ajustes de WSL: {error}",
+      "unsupported": "WSL no es compatible con esta plataforma.",
+      "distroNotFound": "No se encontró la distribución WSL seleccionada.",
+      "wsl1Unsupported": "Las distribuciones WSL 1 no admiten la instalación del demonio.",
+      "daemonUnavailable": "El binario del demonio de WSL aún no está incluido en esta compilación.",
+      "installFailed": "No se pudo instalar el demonio de WSL (código de salida: {code}).",
+      "uninstallFailed": "No se pudo desinstalar el demonio de WSL (código de salida: {code}).",
+      "verifyFailed": "El demonio de WSL se escribió, pero falló la comprobación de versión.",
+      "daemonUnreachable": "No se pudo contactar con el daemon de WSL de la distribución o no respondió a tiempo.",
+      "invalidServiceName": "El nombre del servicio de WSL no es válido.",
+      "actionFailed": "El sistema de inicio de la distribución no pudo completar la operación.",
+      "startTypeUnsupported": "Aún no se admite cambiar el tipo de inicio de los servicios de WSL."
+    }
   }
 }

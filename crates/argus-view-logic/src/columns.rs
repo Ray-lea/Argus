@@ -306,6 +306,31 @@ impl ProcessColumn {
         }
     }
 
+    /// Whether a WSL row carries this column's value: Linux has no Windows
+    /// session, priority class, commit charge or transfer counters, and the
+    /// daemon reports no GPU, network or power figures per process.
+    fn measured_in_wsl(self, p: &ProcessRow) -> bool {
+        use argus_core::process::Unmeasured;
+        match self {
+            Self::Cpu => !p.unmeasured.contains(Unmeasured::CPU),
+            Self::Io | Self::IoRead | Self::IoWrite => !p.unmeasured.contains(Unmeasured::IO),
+            Self::Handles => !p.unmeasured.contains(Unmeasured::HANDLES),
+            Self::Pid
+            | Self::Ppid
+            | Self::CreateTime
+            | Self::Threads
+            | Self::Suspended
+            | Self::CpuTime
+            | Self::CpuUserTime
+            | Self::CpuKernelTime
+            | Self::Mem
+            | Self::WorkingSet
+            | Self::DiskRead
+            | Self::DiskWrite => true,
+            _ => false,
+        }
+    }
+
     /// Reads the numeric metric for this column directly from a [`ProcessRow`].
     pub fn process_metric(self, p: &ProcessRow) -> Option<f64> {
         if matches!(
@@ -322,6 +347,9 @@ impl ProcessColumn {
                 | Self::IoPriority
                 | Self::GpuEngine
         ) {
+            return None;
+        }
+        if p.wsl_distro.is_some() && !self.measured_in_wsl(p) {
             return None;
         }
         match self {
@@ -1306,6 +1334,33 @@ mod tests {
         network: false,
         gpu: true,
     };
+
+    #[test]
+    fn wsl_rows_leave_unmeasured_columns_empty() {
+        use argus_core::process::Unmeasured;
+        let mut row = argus_core::ProcessRow {
+            wsl_distro: Some("Contoso".into()),
+            working_set: 4096,
+            handles: 0,
+            ..Default::default()
+        };
+        row.unmeasured.insert(Unmeasured::CPU);
+        row.unmeasured.insert(Unmeasured::HANDLES);
+        assert_eq!(ProcessColumn::WorkingSet.process_metric(&row), Some(4096.0));
+        assert_eq!(ProcessColumn::IoRead.process_metric(&row), Some(0.0));
+        for column in [
+            ProcessColumn::Cpu,
+            ProcessColumn::Handles,
+            ProcessColumn::Commit,
+            ProcessColumn::SessionId,
+            ProcessColumn::BasePriority,
+            ProcessColumn::Gpu,
+        ] {
+            assert_eq!(column.process_metric(&row), None, "{column:?}");
+        }
+        row.wsl_distro = None;
+        assert_eq!(ProcessColumn::Commit.process_metric(&row), Some(0.0));
+    }
 
     #[test]
     fn selection_keeps_name_and_rejects_unknown_duplicate_and_invalid_widths() {

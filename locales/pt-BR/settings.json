@@ -7,6 +7,7 @@
     "motion": "Animações",
     "data": "Dados e histórico",
     "ai": "Acesso de IA",
+    "wsl": "WSL",
     "rules": "Regras",
     "update": "Atualizações"
   },
@@ -754,5 +755,66 @@
   "search": {
     "placeholder": "Pesquisar ajustes",
     "noMatch": "Nenhuma configuração correspondente"
+  },
+  "wsl": {
+    "inherit": "Usar padrão",
+    "processDisplay": {
+      "title": "Exibição de processos",
+      "desc": "Escolha como os processos das distribuições aparecem na página Processos.",
+      "vmmemOnly": "Mostrar apenas vmmemWSL",
+      "underVmmem": "Agrupar por distribuição sob vmmemWSL",
+      "standalone": "Listar como processos separados"
+    },
+    "serviceDisplay": {
+      "title": "Exibição de serviços",
+      "desc": "Define se os serviços das distribuições aparecem na página Serviços.",
+      "hidden": "Não listar",
+      "listed": "Listar em Serviços"
+    },
+    "serviceProbe": {
+      "title": "Detecção de serviços",
+      "desc": "Escolha como os serviços nas distribuições são detectados; padrão systemd.",
+      "systemd": "systemd",
+      "sysv": "SysV (init.d)",
+      "openrc": "OpenRC",
+      "disabled": "Não detectar"
+    },
+    "distros": {
+      "title": "Distribuições e daemon",
+      "desc": "Configure exibição e detecção por distribuição e gerencie o daemon.",
+      "checking": "Verificando distribuições instaladas…",
+      "empty": "Nenhuma distribuição instalada foi encontrada.",
+      "default": "Padrão",
+      "wsl1Note": "Os processos do WSL 1 já são gerenciados diretamente pelo Windows e não precisam do daemon."
+    },
+    "daemon": {
+      "install": "Instalar daemon",
+      "update": "Atualizar daemon",
+      "reinstall": "Reinstalar",
+      "uninstall": "Desinstalar",
+      "busy": "Instalando…",
+      "notInstalled": "Não instalado",
+      "installed": "Instalado",
+      "installedVersion": "Instalado {version}",
+      "outdated": "Atualização necessária",
+      "unavailable": "Não aplicável",
+      "installPath": "O daemon é instalado no caminho do sistema {path} em cada distribuição e removido ao desinstalar o Argus.",
+      "installedToast": "Daemon do WSL instalado.",
+      "uninstalledToast": "Daemon do WSL desinstalado."
+    },
+    "error": {
+      "save": "Não foi possível salvar as configurações do WSL: {error}",
+      "unsupported": "O WSL não é suportado nesta plataforma.",
+      "distroNotFound": "A distribuição WSL selecionada não foi encontrada.",
+      "wsl1Unsupported": "Distribuições WSL 1 não suportam a instalação do daemon.",
+      "daemonUnavailable": "O binário do daemon do WSL ainda não está incluído nesta compilação.",
+      "installFailed": "Falha ao instalar o daemon do WSL (código de saída: {code}).",
+      "uninstallFailed": "Falha ao desinstalar o daemon do WSL (código de saída: {code}).",
+      "verifyFailed": "O daemon do WSL foi gravado, mas a verificação de versão falhou.",
+      "daemonUnreachable": "Não foi possível contatar o daemon do WSL na distribuição, ou ele não respondeu a tempo.",
+      "invalidServiceName": "O nome do serviço do WSL não é válido.",
+      "actionFailed": "O sistema de inicialização da distribuição não conseguiu concluir a operação.",
+      "startTypeUnsupported": "Ainda não é possível alterar o tipo de inicialização de serviços do WSL."
+    }
   }
 }

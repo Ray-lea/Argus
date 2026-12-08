@@ -623,6 +623,8 @@ impl ProcessTracker {
                 version: meta.and_then(|m| m.version.clone()),
                 facts: entry.facts.clone(),
                 icon: meta.and_then(|m| m.icon),
+                wsl_distro: None,
+                unmeasured: Default::default(),
                 web_view: None,
                 cpu,
                 cpu_time: (totals.cpu_ticks.max(0) / 10_000) as u64,

@@ -24,6 +24,7 @@ pub fn run_mode() -> Option<i32> {
             env!("CARGO_PKG_VERSION"),
             args.get(1).map(String::as_str),
         )),
+        Some(argus_core::wsl::UNINSTALL_ARG) => Some(remove_wsl_daemons(&args[1..])),
         Some("--argus-refresh-icons") => Some(if args.len() == 1 {
             refresh_icons();
             0
@@ -119,6 +120,38 @@ fn links_in(folder: &std::path::Path) -> Vec<std::path::PathBuf> {
                 .is_some_and(|extension| extension.eq_ignore_ascii_case("lnk"))
         })
         .collect()
+}
+
+/// The uninstaller's WSL cleanup. The distributions, and the records of the
+/// daemons Argus installed in them, belong to the account at the desktop, but
+/// the uninstaller runs elevated, possibly with another administrator's
+/// credentials. So the elevated run hands the cleanup to a child of the
+/// desktop shell, which runs with that account's standard token, and waits
+/// for it. Without a desktop shell nothing runs: distribution code is never
+/// launched from an elevated process. Never blocks the uninstall.
+fn remove_wsl_daemons(rest: &[String]) -> i32 {
+    use argus_core::wsl::{UNINSTALL_ARG, UNINSTALL_AS_USER_ARG};
+    match rest {
+        [flag] if flag == UNINSTALL_AS_USER_ARG => argus_core::wsl::remove_installed_daemons(),
+        [] if !argus_core::privilege::is_elevated() => argus_core::wsl::remove_installed_daemons(),
+        [] => {
+            // Each distribution's removal is bounded by its own timeout; this
+            // bounds the whole run when several stop responding.
+            let timeout = std::time::Duration::from_secs(300);
+            if let Err(error) = argus_app::tasks::run_self_as_desktop_user(
+                &[UNINSTALL_ARG, UNINSTALL_AS_USER_ARG],
+                timeout,
+            ) {
+                log::warn!(
+                    "wsl daemon cleanup did not run as the desktop user at {}; code={}",
+                    error.stage(),
+                    error.code
+                );
+            }
+        }
+        _ => return 87,
+    }
+    0
 }
 
 fn compare_version(current: &str, installed: Option<&str>) -> i32 {

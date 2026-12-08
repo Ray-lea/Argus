@@ -1,0 +1,15 @@
+[package]
+name = "argus-wsl-daemon"
+version = "0.8.0"
+edition = "2024"
+license = "AGPL-3.0-or-later"
+description = "Zero-dependency Linux probe daemon for Argus WSL process and service inspection"
+
+[dependencies]
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

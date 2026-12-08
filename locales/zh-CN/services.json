@@ -6,7 +6,9 @@
     "stopPending": "正在停止",
     "paused": "已暂停",
     "pausePending": "正在暂停",
-    "continuePending": "正在继续"
+    "continuePending": "正在继续",
+    "failed": "失败",
+    "unknown": "未知"
   },
   "startType": {
     "auto": "自动",

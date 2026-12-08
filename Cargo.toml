@@ -2,7 +2,7 @@
 resolver = "3"
 members = ["crates/argus-core", "crates/argus-service", "crates/argus-app", "crates/argus-view-logic", "src-gpui", "tools/window-probe", "tools/update-signer", "crates/argus-update-signature"]
 default-members = ["src-gpui"]
-exclude = ["vendor/gpui-pre", "vendor/gpui-pre-windows"]
+exclude = ["vendor/gpui-pre", "vendor/gpui-pre-windows", "crates/argus-wsl-daemon"]
 
 [patch.crates-io]
 gpui-pre = { path = "vendor/gpui-pre" }

@@ -223,6 +223,16 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
         AppCommand::AiAccessStatus => {
             Ok(AppReply::AiAccessStatus(commands::ai_access_status(host)))
         }
+        AppCommand::SetWslSettings { wsl } => {
+            Ok(AppReply::Settings(commands::set_wsl_settings(host, wsl)?))
+        }
+        AppCommand::WslStatus => Ok(AppReply::WslStatus(commands::wsl_status())),
+        AppCommand::InstallWslDaemon { distro } => {
+            Ok(AppReply::WslStatus(commands::install_wsl_daemon(&distro)?))
+        }
+        AppCommand::UninstallWslDaemon { distro } => Ok(AppReply::WslStatus(
+            commands::uninstall_wsl_daemon(&distro)?,
+        )),
         AppCommand::SetTray { icon, card, menu } => Ok(AppReply::Settings(commands::set_tray(
             host, icon, card, menu,
         )?)),
@@ -383,13 +393,13 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
             commands::open_log_dir(host)?;
             Ok(AppReply::Unit)
         }
-        AppCommand::ListServices => Ok(AppReply::Services(commands::list_services(app)?)),
+        AppCommand::ListServices => Ok(AppReply::Services(commands::list_services(host)?)),
         AppCommand::ControlService { name, action } => {
-            commands::control_service(app, name, action)?;
+            commands::control_service(host, name, action)?;
             Ok(AppReply::Unit)
         }
         AppCommand::SetServiceStartType { name, start_type } => {
-            commands::set_service_start_type(app, name, start_type)?;
+            commands::set_service_start_type(host, name, start_type)?;
             Ok(AppReply::Unit)
         }
         AppCommand::DeleteService { name } => Ok(AppReply::ServiceDeletion(

@@ -788,6 +788,18 @@ pub fn set_ai_access(
     Ok(())
 }
 
+/// Saves the WSL process and service settings, pruning empty per-distro entries.
+pub fn set_wsl_settings(
+    store: &SettingsStore,
+    mut wsl: crate::settings::WslSettings,
+) -> Result<(), String> {
+    wsl.prune();
+    store
+        .update(|s| s.wsl = wsl)
+        .map_err(|e| os_message::io_error(&e))?;
+    Ok(())
+}
+
 pub fn set_tray(
     store: &SettingsStore,
     shell: &dyn ShellPort,

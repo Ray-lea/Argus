@@ -24,11 +24,12 @@ mod rules;
 mod shortcuts;
 mod startup;
 mod update;
+mod wsl;
 
 pub(in crate::frontend) use animation::AdapterListing;
 pub(in crate::frontend) use cards::BODY_INDENT;
 
-pub(super) const SECTIONS: [&str; 9] = [
+pub(super) const SECTIONS: [&str; 10] = [
     "language",
     "startup",
     "hotkey",
@@ -36,6 +37,7 @@ pub(super) const SECTIONS: [&str; 9] = [
     "motion",
     "data",
     "ai",
+    "wsl",
     "rules",
     "update",
 ];
@@ -48,6 +50,7 @@ fn section_icon(section: &str) -> &'static str {
         "motion" => "SparkleIcon",
         "data" => "HistoryIcon",
         "ai" => "BotIcon",
+        "wsl" => "RunTaskIcon",
         "rules" => "BoltIcon",
         "update" => "UpdateIcon",
         _ => "InfoIcon",
@@ -112,6 +115,13 @@ impl Desktop {
             self.request(
                 AppCommand::UpdateStatus,
                 Some(Answer::Updates),
+                RequestMeta::default(),
+                window,
+                cx,
+            );
+            self.request(
+                AppCommand::WslStatus,
+                Some(Answer::Wsl),
                 RequestMeta::default(),
                 window,
                 cx,
@@ -486,6 +496,7 @@ impl Desktop {
             }
             "data" => self.data_cards(&mut cards, window, cx),
             "ai" => self.ai_cards(&mut cards, window, cx),
+            "wsl" => self.wsl_cards(&mut cards, cx),
             "rules" => self.rule_cards(&mut cards, window, cx),
             "update" => self.update_cards(&mut cards, window, cx),
             _ => {}

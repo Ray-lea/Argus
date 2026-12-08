@@ -42,12 +42,13 @@ pub use services::{
 };
 pub use settings::{
     administrator_status, ai_access_status, apply_administrator_mode, complete_onboarding,
-    finish_hotkey, get_settings, manage_privileged_service, note_version_seen,
+    finish_hotkey, get_settings, install_wsl_daemon, manage_privileged_service, note_version_seen,
     privileged_service_status, resume_hotkey, rule_stats, save_change, set_administrator_mode,
     set_ai_access, set_autostart, set_background_intervals, set_close_to_tray, set_desktop_monitor,
     set_graphics_adapter, set_hardware_acceleration, set_hotkey, set_hotkey_enabled,
     set_kernel_sensors, set_language, set_rules, set_taskbar_monitor, set_theme, set_thresholds,
-    set_tray, set_update_notify, set_whats_new, suspend_hotkey,
+    set_tray, set_update_notify, set_whats_new, set_wsl_settings, suspend_hotkey,
+    uninstall_wsl_daemon, wsl_status,
 };
 pub use updates::{
     check_update, install_update, open_channel, open_community, open_download_page, open_homepage,
@@ -344,6 +345,7 @@ mod tests {
                 },
                 hardware: Default::default(),
                 processes: Vec::new(),
+                wsl_processes: Vec::new(),
                 sessions: Vec::new(),
                 leaks: Vec::new(),
                 process_network: false,

@@ -11,7 +11,8 @@ use crate::hotkey::HotkeyError;
 use crate::native_runtime::{Host, HostEvent};
 use crate::settings::{
     DesktopMonitorPatch, GraphicsAdapter, HostGraphicsPort, Language, SettingsView,
-    TaskbarMonitorPatch, Theme, ThresholdsPatch, TrayIcon, TrayMenu, Unsaved, graphics_adapter_log,
+    TaskbarMonitorPatch, Theme, ThresholdsPatch, TrayIcon, TrayMenu, Unsaved, WslSettings,
+    graphics_adapter_log,
 };
 use crate::shell::hotkey::{HotkeyChange, HotkeyFinish};
 
@@ -160,6 +161,28 @@ pub fn note_version_seen(app: &Host) -> Result<SettingsView, String> {
 pub fn set_close_to_tray(app: &Host, value: bool) -> Result<SettingsView, String> {
     app_commands::set_close_to_tray(app.settings(), value)?;
     Ok(settings_view(app))
+}
+
+pub fn set_wsl_settings(app: &Host, wsl: WslSettings) -> Result<SettingsView, String> {
+    app_commands::set_wsl_settings(app.settings(), wsl)?;
+    app.app()
+        .sampler
+        .send(crate::sampler::Control::SetWslPolicy(
+            app.settings().get().wsl.collect_policy(),
+        ));
+    Ok(settings_view(app))
+}
+
+pub fn wsl_status() -> argus_core::wsl::WslStatus {
+    argus_core::wsl::status()
+}
+
+pub fn install_wsl_daemon(distro: &str) -> Result<argus_core::wsl::WslStatus, String> {
+    argus_core::wsl::install_daemon(distro).map_err(|err| crate::errors::format_wsl_error(&err))
+}
+
+pub fn uninstall_wsl_daemon(distro: &str) -> Result<argus_core::wsl::WslStatus, String> {
+    argus_core::wsl::uninstall_daemon(distro).map_err(|err| crate::errors::format_wsl_error(&err))
 }
 
 /// Turns AI access on or off: the pipe opens or closes at once.

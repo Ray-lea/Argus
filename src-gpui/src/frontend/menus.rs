@@ -1684,15 +1684,21 @@ impl Desktop {
             items.push(window_menu);
         }
         let path = primary.path.as_deref().filter(|p| !p.is_empty());
+        // A Linux path opens through the distribution's network share.
+        let location = match (&primary.wsl_distro, path) {
+            (Some(distro), Some(path)) => argus_core::wsl::windows_path(distro, path),
+            (None, path) => path.map(str::to_owned),
+            (_, None) => None,
+        };
         items.push(
             MenuItem::new(
                 label("common.openFileLocation"),
                 FrontendAction::Invoke(crate::app_command::UiCommand::RevealInExplorer {
-                    path: path.unwrap_or_default().to_owned(),
+                    path: location.clone().unwrap_or_default(),
                 }),
             )
             .icon("FolderIcon")
-            .disabled(path.is_none()),
+            .disabled(location.is_none()),
         );
         // What a process's row can copy; the details come together as
         // the pane lists them.
@@ -1949,10 +1955,11 @@ impl Desktop {
             .or(service.start_type)
             .unwrap_or("");
         let registry_allowed = service.registry_start_type_allowed;
+        let wsl_distro = argus_core::wsl::parse_wsl_service_name(name).map(|(distro, _)| distro);
         let mut items = vec![
             MenuItem::new(label("common.start"), control(ServiceAction::Start))
                 .icon("PlayIcon")
-                .disabled(state == "running" || pending),
+                .disabled(!service.can_start()),
             MenuItem::new(label("common.stop"), control(ServiceAction::Stop))
                 .icon("StopIcon")
                 .disabled(!service.can_stop || pending),
@@ -1961,12 +1968,19 @@ impl Desktop {
                 .disabled(!service.can_stop || pending),
             MenuItem::separator(),
         ];
-        for (start_key, start_type) in [
-            ("auto", StartType::Auto),
-            ("autoDelayed", StartType::AutoDelayed),
-            ("manual", StartType::Manual),
-            ("disabled", StartType::Disabled),
-        ] {
+        // WSL init systems have no counterpart to the four Windows start
+        // types, so WSL services offer none.
+        let start_types = if wsl_distro.is_some() {
+            &[][..]
+        } else {
+            &[
+                ("auto", StartType::Auto),
+                ("autoDelayed", StartType::AutoDelayed),
+                ("manual", StartType::Manual),
+                ("disabled", StartType::Disabled),
+            ][..]
+        };
+        for &(start_key, start_type) in start_types {
             items.push(
                 MenuItem::new(
                     // `type` is a keyword, so the placeholder is passed by name.
@@ -1989,22 +2003,36 @@ impl Desktop {
             );
         }
         let pid = service.pid;
+        // A WSL service PID lives in its distro's namespace, so the distro
+        // travels along to keep the lookup off unrelated Windows processes.
+        let mut reveal = json!({"pid": pid});
+        if let Some(distro) = wsl_distro {
+            reveal["wslDistro"] = json!(distro);
+        }
+        if wsl_distro.is_none() {
+            items.push(MenuItem::separator());
+        }
+        // A distribution shown only as its VM process has no rows to go to.
+        let process_listed = wsl_distro.is_none_or(|distro| self.wsl_processes_listed(distro));
+        let location = match wsl_distro {
+            Some(distro) => binary.and_then(|path| argus_core::wsl::windows_path(distro, path)),
+            None => binary.map(str::to_owned),
+        };
         items.extend([
-            MenuItem::separator(),
             MenuItem::new(
                 label("common.goToProcess"),
-                FrontendAction::RevealProcess(json!({"pid": pid})),
+                FrontendAction::RevealProcess(reveal),
             )
             .icon("GoToIcon")
-            .disabled(pid == 0),
+            .disabled(pid == 0 || !process_listed),
             MenuItem::new(
                 label("common.openFileLocation"),
                 FrontendAction::Invoke(crate::app_command::UiCommand::RevealInExplorer {
-                    path: binary.unwrap_or_default().to_owned(),
+                    path: location.clone().unwrap_or_default(),
                 }),
             )
             .icon("FolderIcon")
-            .disabled(binary.is_none()),
+            .disabled(location.is_none()),
             MenuItem::new(
                 label("common.name"),
                 FrontendAction::Copy(name.into(), "services.copied.name"),
@@ -2026,7 +2054,7 @@ impl Desktop {
             )
             .icon("TrashIcon")
             .danger()
-            .disabled(argus_service::is_own_service(name)),
+            .disabled(argus_service::is_own_service(name) || wsl_distro.is_some()),
             MenuItem::separator(),
         ]);
         items

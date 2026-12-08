@@ -6,7 +6,9 @@
     "stopPending": "停止中",
     "paused": "一時停止",
     "pausePending": "一時停止中",
-    "continuePending": "再開中"
+    "continuePending": "再開中",
+    "failed": "失敗",
+    "unknown": "不明"
   },
   "startType": {
     "auto": "自動",

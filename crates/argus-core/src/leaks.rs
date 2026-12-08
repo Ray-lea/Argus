@@ -820,6 +820,7 @@ mod tests {
             timestamp: START,
             system: Default::default(),
             hardware: Default::default(),
+            wsl_processes: Vec::new(),
             processes: Vec::new(),
             leaks: Vec::new(),
             sessions: Vec::new(),

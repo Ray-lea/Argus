@@ -73,6 +73,7 @@ pub enum Control {
         tray: Duration,
     },
     SetKernelSensors(bool),
+    SetWslPolicy(argus_core::wsl::WslCollectPolicy),
     /// Which process rows carry the counters only optional columns and the
     /// details pane show. With `fill`, rows that join are sampled at once
     /// rather than after an interval.
@@ -454,6 +455,7 @@ impl Sampler {
                 let mut paused = false;
                 let mut schedule = Schedule::new(Instant::now(), interval);
                 let mut last_cache_sweep = Instant::now();
+                let wsl = argus_core::wsl::WslProcessCollector::start();
                 // Both immediately sampled and deferred actions need an
                 // accepted post-action process query before their refresh ends.
                 let mut owed = None;
@@ -468,6 +470,10 @@ impl Sampler {
                                 sensors.disable();
                             }
                             true
+                        }
+                        Ok(Control::SetWslPolicy(policy)) => {
+                            wsl.set_policy(policy);
+                            false
                         }
                         Ok(Control::SetExtraCounters { rows, fill }) => {
                             let added = fill && rows.adds_to(&extra_counters);
@@ -582,8 +588,15 @@ impl Sampler {
 
                     let stale_after = schedule.taken(now, forced, period);
                     collector.set_background(state != WindowState::Shown);
+                    wsl.set_background(state != WindowState::Shown);
                     let mut builder = collector.sample_unsealed();
                     let snapshot = builder.snapshot_mut();
+                    let has_vmmem = snapshot.processes.iter().any(|p| {
+                        p.name.eq_ignore_ascii_case("vmmemWSL")
+                            || p.name.eq_ignore_ascii_case("vmmem")
+                    });
+                    wsl.sync_host_state(has_vmmem, snapshot.system.logical_cpus);
+                    snapshot.wsl_processes = wsl.latest();
                     sensors.enrich(snapshot, kernel_sensors, period, stale_after);
                     network.enrich(snapshot, stale_after);
                     disk.enrich(snapshot, stale_after);

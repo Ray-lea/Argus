@@ -811,13 +811,22 @@ impl Desktop {
         &self,
         members: &[&argus_core::ProcessRow],
     ) -> Vec<&argus_core::services::ServiceInfo> {
-        let pids: HashSet<u32> = members.iter().map(|m| m.pid).collect();
+        // A PID only identifies a process together with its namespace: WSL
+        // services match members of the same distro, Windows services match
+        // Windows members.
+        let pids: HashSet<(Option<&str>, u32)> = members
+            .iter()
+            .map(|m| (m.wsl_distro.as_deref(), m.pid))
+            .collect();
         self.net_lists
             .services
             .as_deref()
             .into_iter()
             .flatten()
-            .filter(|s| pids.contains(&s.pid))
+            .filter(|s| {
+                let distro = argus_core::wsl::parse_wsl_service_name(&s.name).map(|(d, _)| d);
+                pids.contains(&(distro, s.pid))
+            })
             .map(|s| s.as_ref())
             .collect()
     }

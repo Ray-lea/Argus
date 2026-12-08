@@ -6,7 +6,9 @@
     "stopPending": "Arrêt en cours",
     "paused": "En pause",
     "pausePending": "Mise en pause",
-    "continuePending": "Reprise"
+    "continuePending": "Reprise",
+    "failed": "Échec",
+    "unknown": "Inconnu"
   },
   "startType": {
     "auto": "Automatique",

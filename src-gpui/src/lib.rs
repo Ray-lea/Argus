@@ -363,6 +363,9 @@ pub fn run() -> anyhow::Result<()> {
                 .sampler
                 .send(Control::SetKernelSensors(saved.kernel_sensors));
         }
+        state
+            .sampler
+            .send(Control::SetWslPolicy(saved.wsl.collect_policy()));
     }
     state.sampler.send(saved.background_intervals());
     state.sampler.send(Control::Subscribe(Channel::new({

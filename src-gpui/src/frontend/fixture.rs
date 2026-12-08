@@ -245,6 +245,7 @@ fn answer(answer: Answer, given: &Value) -> Result<Entry, Refused> {
         Answer::Taskmgr => answered(answer, given, AppReply::TaskManagerStatus),
         Answer::Administrator => answered(answer, given, AppReply::AdministratorStatus),
         Answer::AiAccess => answered(answer, given, AppReply::AiAccessStatus),
+        Answer::Wsl => answered(answer, given, AppReply::WslStatus),
         Answer::ProcessWatch => {
             answered::<Option<WatchView>>(answer, given, AppReply::WatchProcess)
         }

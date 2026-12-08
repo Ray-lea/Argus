@@ -779,6 +779,8 @@ impl NativeTable {
                         p.network
                     } else if state.ends_with("Pending") {
                         p.io
+                    } else if state == "failed" {
+                        p.danger
                     } else {
                         faint
                     }))

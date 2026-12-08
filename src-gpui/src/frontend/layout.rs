@@ -1634,7 +1634,7 @@ impl Desktop {
                 argus_core::services::ServiceAction::Start,
                 "start",
                 "common.start",
-                pending || selected.is_some_and(|s| s.state == "running"),
+                !selected.is_some_and(argus_core::services::ServiceInfo::can_start),
             ),
             (
                 "svc-stop",

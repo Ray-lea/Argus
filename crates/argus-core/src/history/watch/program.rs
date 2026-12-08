@@ -612,6 +612,7 @@ mod tests {
             sessions: Vec::new(),
             leaks: Vec::new(),
             process_network: false,
+            wsl_processes: Vec::new(),
             processes: vec![crate::ProcessRow {
                 pid: std::process::id(),
                 create_time: ProcessBirthMs::from_raw(1),
@@ -632,6 +633,7 @@ mod tests {
             sessions: Vec::new(),
             leaks: Vec::new(),
             process_network: false,
+            wsl_processes: Vec::new(),
             processes: Vec::new(),
         };
         watch.record(&snapshot).unwrap();
@@ -685,6 +687,7 @@ mod tests {
                 sessions: vec![],
                 leaks: vec![],
                 process_network: false,
+                wsl_processes: Vec::new(),
                 processes: vec![crate::ProcessRow {
                     pid,
                     create_time: birth.into(),
@@ -742,6 +745,7 @@ mod tests {
             sessions: Vec::new(),
             leaks: Vec::new(),
             process_network: false,
+            wsl_processes: Vec::new(),
             processes: keys
                 .iter()
                 .map(|&(pid, created)| crate::ProcessRow {

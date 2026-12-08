@@ -11,6 +11,7 @@ use crate::hotkey::HotkeyError;
 use crate::settings::{
     DesktopMonitorPatch, GraphicsAdapter, HistoryOptionsPatch, Language, SettingsView,
     TaskbarMonitorPatch, Theme, ThresholdsPatch, TrayIcon, TrayMenu, UpdateChannel, UpdateRoute,
+    WslSettings,
 };
 use crate::tasks::{TaskError, TaskOptions};
 use crate::updater::{InstallError, UpdateStatus};
@@ -582,6 +583,16 @@ pub enum AppCommand {
         enabled: bool,
     },
     AiAccessStatus,
+    SetWslSettings {
+        wsl: WslSettings,
+    },
+    WslStatus,
+    InstallWslDaemon {
+        distro: String,
+    },
+    UninstallWslDaemon {
+        distro: String,
+    },
     SetTray {
         icon: Option<TrayIcon>,
         card: Option<bool>,
@@ -822,6 +833,7 @@ pub enum AppReply {
     PrivilegedServiceStatus(ServiceStatus),
     AdministratorStatus(argus_service::admin::Status),
     AiAccessStatus(argus_app::automation::AccessStatus),
+    WslStatus(argus_core::wsl::WslStatus),
     RuleStats(HashMap<String, RuleStats>),
     HistoryRange(Option<(i64, i64)>),
     Series(history::HistorySeries),
@@ -869,6 +881,7 @@ impl AppReply {
             Self::AiAccessStatus(v) => {
                 serde_json::to_value(v).expect("serializable AI access status")
             }
+            Self::WslStatus(v) => serde_json::to_value(v).expect("serializable WSL status"),
             Self::RuleStats(v) => serde_json::to_value(v).expect("serializable rule stats"),
             Self::HistoryRange(v) => serde_json::to_value(v).expect("serializable history range"),
             Self::Series(v) => serde_json::to_value(v).expect("serializable history series"),
@@ -939,6 +952,7 @@ impl AppReply {
             | "note_version_seen"
             | "set_close_to_tray"
             | "set_ai_access"
+            | "set_wsl_settings"
             | "set_tray"
             | "set_desktop_monitor"
             | "set_taskbar_monitor"
@@ -968,6 +982,11 @@ impl AppReply {
             "ai_access_status" => serde_json::from_value(value)
                 .map(Self::AiAccessStatus)
                 .map_err(|_| decode_err()),
+            "wsl_status" | "install_wsl_daemon" | "uninstall_wsl_daemon" => {
+                serde_json::from_value(value)
+                    .map(Self::WslStatus)
+                    .map_err(|_| decode_err())
+            }
             "task_manager_status" | "manage_task_manager" => serde_json::from_value(value)
                 .map(Self::TaskManagerStatus)
                 .map_err(|_| decode_err()),
@@ -1068,6 +1087,10 @@ impl AppCommand {
             Self::SetCloseToTray { .. } => "set_close_to_tray",
             Self::SetAiAccess { .. } => "set_ai_access",
             Self::AiAccessStatus => "ai_access_status",
+            Self::SetWslSettings { .. } => "set_wsl_settings",
+            Self::WslStatus => "wsl_status",
+            Self::InstallWslDaemon { .. } => "install_wsl_daemon",
+            Self::UninstallWslDaemon { .. } => "uninstall_wsl_daemon",
             Self::SetTray { .. } => "set_tray",
             Self::SetDesktopMonitor(_) => "set_desktop_monitor",
             Self::SetTaskbarMonitor(_) => "set_taskbar_monitor",
@@ -1334,6 +1357,7 @@ impl AppCommand {
                 | Self::TaskManagerStatus
                 | Self::PrivilegedServiceStatus
                 | Self::AiAccessStatus
+                | Self::WslStatus
                 | Self::UpdateStatus
                 | Self::RuleStats
         )
@@ -1494,6 +1518,10 @@ impl AppCommand {
             }
             Self::SetHotkey { hotkey } => json!({ "hotkey": hotkey }),
             Self::SetRules { rules } => json!({ "rules": rules }),
+            Self::SetWslSettings { wsl } => json!({ "wsl": wsl }),
+            Self::InstallWslDaemon { distro } | Self::UninstallWslDaemon { distro } => {
+                json!({ "distro": distro })
+            }
             Self::HistoryPoints {
                 from,
                 to,

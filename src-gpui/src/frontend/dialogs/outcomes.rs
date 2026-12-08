@@ -223,7 +223,10 @@ impl Desktop {
                 self.notify_toast(ToastKind::Success, label("services.packaged.done"));
                 self.poll_page(window, cx);
             }
-            _ => self.settings_completed(pending.command_name(), reply, window, cx),
+            _ => {
+                self.end_wsl_daemon_busy(pending.command_name(), meta);
+                self.settings_completed(pending.command_name(), reply, window, cx)
+            }
         }
     }
 
@@ -336,6 +339,7 @@ impl Desktop {
                 );
             }
             _ => {
+                self.end_wsl_daemon_busy(pending.command_name(), meta);
                 if !self.settings_failed(pending.command_name(), error, &message, window, cx) {
                     self.notify_toast(ToastKind::Error, message);
                 }

@@ -51,6 +51,14 @@ pub struct ProcessRow {
     pub icon: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub web_view: Option<Arc<WebViewInfo>>,
+    /// Set when this row represents a Linux process penetrated from a WSL 2
+    /// distribution (`None` for native Windows processes).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wsl_distro: Option<Arc<str>>,
+    /// Counters the source did not measure for this row, as [`Unmeasured`]
+    /// flags: shown as missing rather than as zero.
+    #[serde(skip_serializing_if = "Unmeasured::is_empty")]
+    pub unmeasured: Unmeasured,
     /// Percent of total machine capacity, 0–100.
     pub cpu: f32,
     /// Total CPU time consumed, ms.
@@ -134,6 +142,8 @@ impl Clone for ProcessRow {
             facts: self.facts.clone(),
             icon: self.icon,
             web_view: self.web_view.clone(),
+            wsl_distro: self.wsl_distro.clone(),
+            unmeasured: self.unmeasured,
             cpu: self.cpu,
             cpu_time: self.cpu_time,
             counters: self.counters.clone(),
@@ -198,6 +208,8 @@ impl Clone for ProcessRow {
                 },
             icon,
             web_view,
+            wsl_distro,
+            unmeasured,
             cpu,
             cpu_time,
             counters,
@@ -252,6 +264,8 @@ impl Clone for ProcessRow {
         self.facts.elevated = *elevated;
         self.icon = *icon;
         clone_arc_opt(&mut self.web_view, web_view);
+        clone_arc_opt(&mut self.wsl_distro, wsl_distro);
+        self.unmeasured = *unmeasured;
         self.cpu = *cpu;
         self.cpu_time = *cpu_time;
         self.counters.clone_from(counters);
@@ -314,6 +328,8 @@ struct ProcessRowWire {
     facts: Facts,
     icon: Option<u32>,
     web_view: Option<Arc<WebViewInfo>>,
+    wsl_distro: Option<Arc<str>>,
+    unmeasured: Unmeasured,
     cpu: f32,
     #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     cpu_time: u64,
@@ -468,6 +484,8 @@ impl<'de> Deserialize<'de> for ProcessRow {
             facts: w.facts,
             icon: w.icon,
             web_view: w.web_view,
+            wsl_distro: w.wsl_distro,
+            unmeasured: w.unmeasured,
             cpu: w.cpu,
             cpu_time: w.cpu_time,
             counters: w.counters,
@@ -501,6 +519,34 @@ impl<'de> Deserialize<'de> for ProcessRow {
             windows_process: w.windows_process,
             extra,
         })
+    }
+}
+
+/// Counters a row's source did not measure. Native rows measure all of
+/// them; a WSL row lacks a rate until its second sample and counters the
+/// distribution did not expose.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Unmeasured(u8);
+
+impl Unmeasured {
+    /// `cpu`, the processor share over the last interval.
+    pub const CPU: Self = Self(1);
+    /// `io_read` and `io_write`.
+    pub const IO: Self = Self(1 << 1);
+    /// `handles`.
+    pub const HANDLES: Self = Self(1 << 2);
+
+    pub fn is_empty(&self) -> bool {
+        self.0 == 0
+    }
+
+    pub fn contains(self, other: Self) -> bool {
+        self.0 & other.0 == other.0
+    }
+
+    pub fn insert(&mut self, other: Self) {
+        self.0 |= other.0;
     }
 }
 
@@ -684,7 +730,7 @@ pub struct Found {
 mod tests {
     use std::sync::Arc;
 
-    use super::{Facts, ProcessCounters, ProcessExtra, ProcessRow};
+    use super::{Facts, ProcessCounters, ProcessExtra, ProcessRow, Unmeasured};
     use crate::gpu_process::GpuEngineUsage;
     use crate::identity::ProcessBirthMs;
     use crate::process::{IoPriority, MemoryPriority};
@@ -762,6 +808,8 @@ mod tests {
             memory_priority: Some(MemoryPriority::BelowNormal),
             app_window: true,
             windows_process: true,
+            wsl_distro: Some("Contoso".into()),
+            unmeasured: Unmeasured::IO,
             extra: Some(Box::new(ProcessExtra {
                 cpu_kernel: 1.5,
                 cpu_user: 11.0,

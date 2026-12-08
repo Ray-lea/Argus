@@ -7,6 +7,7 @@
     "motion": "动画",
     "data": "数据与历史",
     "ai": "AI 访问",
+    "wsl": "WSL",
     "rules": "规则",
     "update": "更新"
   },
@@ -726,5 +727,66 @@
   "search": {
     "placeholder": "搜索设置",
     "noMatch": "没有匹配的设置"
+  },
+  "wsl": {
+    "inherit": "跟随默认",
+    "processDisplay": {
+      "title": "进程显示方式",
+      "desc": "选择发行版内进程在进程页中的显示方式。",
+      "vmmemOnly": "仅显示 vmmemWSL",
+      "underVmmem": "按发行版作为 vmmemWSL 子项",
+      "standalone": "直接列为单独进程"
+    },
+    "serviceDisplay": {
+      "title": "服务显示方式",
+      "desc": "控制是否将发行版内的服务列入服务页。",
+      "hidden": "不列入",
+      "listed": "列入"
+    },
+    "serviceProbe": {
+      "title": "服务探测方式",
+      "desc": "选择探测发行版内服务所使用的机制；默认使用 systemd。",
+      "systemd": "systemd",
+      "sysv": "SysV (init.d)",
+      "openrc": "OpenRC",
+      "disabled": "不探测"
+    },
+    "distros": {
+      "title": "发行版与守护进程",
+      "desc": "为每个发行版单独配置显示与探测方式，并管理守护进程。",
+      "checking": "正在检查已安装的发行版…",
+      "empty": "未检测到已安装的发行版。",
+      "default": "默认",
+      "wsl1Note": "WSL 1 的进程已由 Windows 直接管理，无需安装守护进程。"
+    },
+    "daemon": {
+      "install": "安装守护进程",
+      "update": "更新守护进程",
+      "reinstall": "重新安装",
+      "uninstall": "卸载",
+      "busy": "正在安装…",
+      "notInstalled": "未安装",
+      "installed": "已安装",
+      "installedVersion": "已安装 {version}",
+      "outdated": "需要更新",
+      "unavailable": "不适用",
+      "installPath": "守护进程将安装至发行版系统目录 {path}，卸载 Argus 时一并移除。",
+      "installedToast": "已安装 WSL 守护进程。",
+      "uninstalledToast": "已卸载 WSL 守护进程。"
+    },
+    "error": {
+      "save": "无法保存 WSL 设置：{error}",
+      "unsupported": "当前平台不支持 WSL。",
+      "distroNotFound": "未找到指定的 WSL 发行版。",
+      "wsl1Unsupported": "WSL 1 发行版不支持安装守护进程。",
+      "daemonUnavailable": "当前版本尚未包含 WSL 守护进程程序。",
+      "installFailed": "安装 WSL 守护进程失败（退出码：{code}）。",
+      "uninstallFailed": "卸载 WSL 守护进程失败（退出码：{code}）。",
+      "verifyFailed": "WSL 守护进程已写入，但版本校验失败。",
+      "daemonUnreachable": "无法连接发行版内的 WSL 守护进程，或其未及时响应。",
+      "invalidServiceName": "WSL 服务名称无效。",
+      "actionFailed": "发行版的初始化系统未能完成该操作。",
+      "startTypeUnsupported": "WSL 服务暂不支持更改启动类型。"
+    }
   }
 }

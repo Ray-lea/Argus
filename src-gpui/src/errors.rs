@@ -451,6 +451,33 @@ pub(crate) fn format_taskmgr_error(error: &taskmgr::Error) -> String {
     }
 }
 
+pub(crate) fn format_wsl_error(error: &argus_core::wsl::WslError) -> String {
+    match error {
+        argus_core::wsl::WslError::Unsupported => tr!("settings.wsl.error.unsupported"),
+        argus_core::wsl::WslError::DistroNotFound => tr!("settings.wsl.error.distroNotFound"),
+        argus_core::wsl::WslError::Wsl1Unsupported => tr!("settings.wsl.error.wsl1Unsupported"),
+        argus_core::wsl::WslError::DaemonUnavailable => tr!("settings.wsl.error.daemonUnavailable"),
+        argus_core::wsl::WslError::InstallFailed { code } => tr!(
+            "settings.wsl.error.installFailed",
+            code = code.map_or_else(|| "—".to_owned(), |c| c.to_string())
+        ),
+        argus_core::wsl::WslError::UninstallFailed { code } => tr!(
+            "settings.wsl.error.uninstallFailed",
+            code = code.map_or_else(|| "—".to_owned(), |c| c.to_string())
+        ),
+        argus_core::wsl::WslError::VerifyFailed => tr!("settings.wsl.error.verifyFailed"),
+    }
+}
+
+pub(crate) fn format_wsl_action_error(error: argus_core::wsl::WslActionError) -> String {
+    use argus_core::wsl::WslActionError;
+    match error {
+        WslActionError::Unreachable => tr!("settings.wsl.error.daemonUnreachable"),
+        WslActionError::InvalidServiceName => tr!("settings.wsl.error.invalidServiceName"),
+        WslActionError::Failed => tr!("settings.wsl.error.actionFailed"),
+    }
+}
+
 pub(crate) fn format_taskmgr_detail(detail: &TaskmgrDetail) -> String {
     match detail {
         TaskmgrDetail::Native => tr!("taskManager.status.native"),

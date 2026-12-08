@@ -126,6 +126,7 @@ fn full_ring_open_expiry_and_active_ticks_avoid_whole_ring_copies() {
         timestamp: 0,
         hardware: Default::default(),
         system: Default::default(),
+        wsl_processes: Vec::new(),
         processes: Vec::new(),
         leaks: Vec::new(),
         sessions: Vec::new(),

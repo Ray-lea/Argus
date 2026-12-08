@@ -22,7 +22,7 @@ mod roster;
 pub use facts::Facts;
 #[cfg(windows)]
 pub(crate) use handles::frozen;
-pub use model::{ExtraCounters, Found, ProcessCounters, ProcessExtra, ProcessRow};
+pub use model::{ExtraCounters, Found, ProcessCounters, ProcessExtra, ProcessRow, Unmeasured};
 #[cfg(windows)]
 pub(crate) use on_demand::{Suspension, list_lineage, suspension};
 #[cfg(windows)]

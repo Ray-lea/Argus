@@ -198,6 +198,11 @@ pub struct Snapshot {
     pub system: SystemStats,
     pub hardware: Hardware,
     pub processes: Vec<ProcessRow>,
+    /// Penetrated Linux processes from running WSL 2 distributions.
+    /// Kept separate from `processes` so host totals, history, leaks, and rules
+    /// never double-count `vmmemWSL` workloads.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub wsl_processes: Vec<ProcessRow>,
     /// Processes that appear to leak handles or processes (`leaks.rs`).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub leaks: Vec<Leak>,
@@ -206,6 +211,20 @@ pub struct Snapshot {
     pub sessions: Vec<LogonSession>,
     /// Per-process network traffic is measured, locally or by the service.
     pub process_network: bool,
+}
+
+impl Snapshot {
+    /// Looks up a process by unified row index: `0..processes.len()` are native
+    /// Windows processes, and indices at or beyond `processes.len()` address
+    /// `wsl_processes`.
+    pub fn process_at(&self, index: u32) -> Option<&ProcessRow> {
+        let i = index as usize;
+        if i < self.processes.len() {
+            self.processes.get(i)
+        } else {
+            self.wsl_processes.get(i - self.processes.len())
+        }
+    }
 }
 
 /// Snapshot in progress whose integrated-GPU supplement is deferred until
@@ -384,6 +403,7 @@ where
             system,
             hardware,
             processes,
+            wsl_processes: Vec::new(),
             leaks: self.leaks.findings().to_vec(),
             sessions,
             process_network,

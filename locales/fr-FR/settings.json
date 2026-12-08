@@ -7,6 +7,7 @@
     "motion": "Animations",
     "data": "Données et historique",
     "ai": "Accès IA",
+    "wsl": "WSL",
     "rules": "Règles",
     "update": "Mises à jour"
   },
@@ -754,5 +755,66 @@
   "search": {
     "placeholder": "Rechercher un paramètre",
     "noMatch": "Aucun paramètre correspondant"
+  },
+  "wsl": {
+    "inherit": "Utiliser la valeur par défaut",
+    "processDisplay": {
+      "title": "Affichage des processus",
+      "desc": "Choisissez comment les processus des distributions apparaissent dans la page Processus.",
+      "vmmemOnly": "Afficher uniquement vmmemWSL",
+      "underVmmem": "Regrouper par distribution sous vmmemWSL",
+      "standalone": "Afficher comme processus distincts"
+    },
+    "serviceDisplay": {
+      "title": "Affichage des services",
+      "desc": "Détermine si les services des distributions sont listés dans la page Services.",
+      "hidden": "Ne pas lister",
+      "listed": "Lister dans Services"
+    },
+    "serviceProbe": {
+      "title": "Détection des services",
+      "desc": "Choisissez la méthode de détection des services ; systemd par défaut.",
+      "systemd": "systemd",
+      "sysv": "SysV (init.d)",
+      "openrc": "OpenRC",
+      "disabled": "Ne pas détecter"
+    },
+    "distros": {
+      "title": "Distributions et démon",
+      "desc": "Configurez l'affichage et la détection par distribution et gérez le démon.",
+      "checking": "Vérification des distributions installées…",
+      "empty": "Aucune distribution installée n'a été détectée.",
+      "default": "Par défaut",
+      "wsl1Note": "Les processus WSL 1 sont déjà gérés directement par Windows et ne nécessitent pas le démon."
+    },
+    "daemon": {
+      "install": "Installer le démon",
+      "update": "Mettre à jour le démon",
+      "reinstall": "Réinstaller",
+      "uninstall": "Désinstaller",
+      "busy": "Installation…",
+      "notInstalled": "Non installé",
+      "installed": "Installé",
+      "installedVersion": "Installé {version}",
+      "outdated": "Mise à jour requise",
+      "unavailable": "Non applicable",
+      "installPath": "Le démon est installé dans le chemin système {path} de chaque distribution et supprimé lors de la désinstallation d'Argus.",
+      "installedToast": "Démon WSL installé.",
+      "uninstalledToast": "Démon WSL désinstallé."
+    },
+    "error": {
+      "save": "Impossible d'enregistrer les paramètres WSL : {error}",
+      "unsupported": "WSL n'est pas pris en charge sur cette plateforme.",
+      "distroNotFound": "La distribution WSL sélectionnée est introuvable.",
+      "wsl1Unsupported": "Les distributions WSL 1 ne prennent pas en charge l'installation du démon.",
+      "daemonUnavailable": "Le binaire du démon WSL n'est pas encore inclus dans cette version.",
+      "installFailed": "Échec de l'installation du démon WSL (code de sortie : {code}).",
+      "uninstallFailed": "Échec de la désinstallation du démon WSL (code de sortie : {code}).",
+      "verifyFailed": "Le démon WSL a été écrit, mais la vérification de version a échoué.",
+      "daemonUnreachable": "Impossible de joindre le démon WSL de la distribution, ou il n'a pas répondu à temps.",
+      "invalidServiceName": "Le nom du service WSL n'est pas valide.",
+      "actionFailed": "Le système d'initialisation de la distribution n'a pas pu terminer l'opération.",
+      "startTypeUnsupported": "La modification du type de démarrage des services WSL n'est pas encore prise en charge."
+    }
   }
 }

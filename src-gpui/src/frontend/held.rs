@@ -115,6 +115,7 @@ pub(in crate::frontend) struct Held {
     pub(in crate::frontend) taskmgr: Heard<argus_service::taskmgr::Status>,
     pub(in crate::frontend) administrator: Heard<argus_service::admin::Status>,
     pub(in crate::frontend) ai_access: Heard<argus_app::automation::AccessStatus>,
+    pub(in crate::frontend) wsl: Heard<argus_core::wsl::WslStatus>,
     /// The process watch; nothing while no process is watched.
     pub(in crate::frontend) process_watch: Heard<WatchView>,
     pub(in crate::frontend) lockers: Heard<LockReport>,
@@ -146,6 +147,7 @@ impl Held {
             taskmgr: Heard::NotYet,
             administrator: Heard::NotYet,
             ai_access: Heard::NotYet,
+            wsl: Heard::NotYet,
             process_watch: Heard::NotYet,
             lockers: Heard::NotYet,
             desktop_shell: Heard::NotYet,
@@ -202,6 +204,9 @@ impl Held {
             (Answer::AiAccess, AppReply::AiAccessStatus(told)) => {
                 self.ai_access = Heard::Told(told.clone());
             }
+            (Answer::Wsl, AppReply::WslStatus(told)) => {
+                self.wsl = Heard::Told(told.clone());
+            }
             (Answer::ProcessWatch, AppReply::WatchProcess(told)) => {
                 self.process_watch = told.clone().into();
             }
@@ -246,6 +251,7 @@ impl Held {
             Answer::Taskmgr => self.taskmgr = Heard::NotYet,
             Answer::Administrator => self.administrator = Heard::NotYet,
             Answer::AiAccess => self.ai_access = Heard::NotYet,
+            Answer::Wsl => self.wsl = Heard::NotYet,
             Answer::ProcessWatch => self.process_watch = Heard::NotYet,
             Answer::Lockers => self.lockers = Heard::NotYet,
             Answer::DesktopShell => self.desktop_shell = Heard::NotYet,
@@ -276,6 +282,7 @@ impl Held {
             Answer::Taskmgr => self.taskmgr.came(),
             Answer::Administrator => self.administrator.came(),
             Answer::AiAccess => self.ai_access.came(),
+            Answer::Wsl => self.wsl.came(),
             Answer::ProcessWatch => self.process_watch.came(),
             Answer::Lockers => self.lockers.came(),
             Answer::DesktopShell => self.desktop_shell.came(),

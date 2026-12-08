@@ -116,6 +116,11 @@
     ; then the empty folders. Never blocks the uninstall.
     ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" --argus-sensor-setup-remove'
     ClearErrors
+
+    ; Remove the WSL daemons Argus installed, as the desktop user (the
+    ; distributions are that account's). Never blocks the uninstall.
+    ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" --argus-wsl-daemon-remove'
+    ClearErrors
   ${EndIf}
 !endif
 !macroend

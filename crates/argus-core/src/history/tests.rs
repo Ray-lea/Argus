@@ -46,6 +46,7 @@ pub(super) fn snapshot(ts: i64, cpu: f32, procs: Vec<ProcessRow>) -> Snapshot {
             ..Default::default()
         },
         hardware: Hardware::default(),
+        wsl_processes: Vec::new(),
         processes: procs,
         sessions: Vec::new(),
         leaks: Vec::new(),

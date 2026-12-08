@@ -42,6 +42,34 @@ impl Desktop {
     pub(in crate::frontend) fn rebuild_rows(&mut self, hold: bool, cx: &mut Context<Self>) {
         self.rebuild_rows_prepared(hold, None, cx);
     }
+    /// Whether a distribution's processes are collected and listed: one shown
+    /// only as its VM process has no rows to go to.
+    pub(in crate::frontend) fn wsl_processes_listed(&self, distro: &str) -> bool {
+        let wsl = &self.held.settings.wsl;
+        let mode = wsl
+            .distros
+            .get(distro)
+            .and_then(|cfg| cfg.process_display)
+            .unwrap_or(wsl.process_display);
+        mode != crate::settings::WslProcessDisplay::VmmemOnly
+    }
+    pub(in crate::frontend) fn wsl_view_policy(&self) -> model::WslViewPolicy {
+        let map = |mode: crate::settings::WslProcessDisplay| match mode {
+            crate::settings::WslProcessDisplay::VmmemOnly => model::WslDisplayMode::VmmemOnly,
+            crate::settings::WslProcessDisplay::UnderVmmem => model::WslDisplayMode::UnderVmmem,
+            crate::settings::WslProcessDisplay::Standalone => model::WslDisplayMode::Standalone,
+        };
+        let wsl = &self.held.settings.wsl;
+        model::WslViewPolicy {
+            default: map(wsl.process_display),
+            overrides: wsl
+                .distros
+                .iter()
+                .filter_map(|(name, cfg)| cfg.process_display.map(|mode| (name.clone(), map(mode))))
+                .collect(),
+        }
+    }
+
     pub(in crate::frontend) fn rebuild_rows_prepared(
         &mut self,
         hold: bool,
@@ -50,27 +78,51 @@ impl Desktop {
     ) {
         let started = Instant::now();
         let mut rows = if let Some(rows) = prepared {
-            rows
+            if self.nav.page == Page::Processes
+                && let Some(snapshot) = self.snapshot.as_ref()
+            {
+                let users = self.user_groups();
+                let hosted = self.hosted_services();
+                let visibility = self.visibility_rules(Page::Processes);
+                let options = model::ProcessOptions {
+                    mode: self.process.view,
+                    query: &self.process.query,
+                    sort: self.process.sorts.processes.0,
+                    descending: self.process.sorts.processes.1,
+                    expanded: &self.process.expanded,
+                    tree_expanded: &self.process.tree_expanded,
+                    sections: &self.process.sections,
+                    hosted: &hosted,
+                    visibility: visibility.as_ref(),
+                    users: users.as_ref(),
+                    user_folds: &self.process.user_folds,
+                    open: false,
+                };
+                model::apply_wsl_rows(rows, snapshot, &options, &self.wsl_view_policy())
+            } else {
+                rows
+            }
         } else if self.nav.page == Page::Processes {
             if let Some(snapshot) = self.snapshot.as_ref() {
                 let users = self.user_groups();
-                model::process_rows(
-                    snapshot,
-                    model::ProcessOptions {
-                        mode: self.process.view,
-                        query: &self.process.query,
-                        sort: self.process.sorts.processes.0,
-                        descending: self.process.sorts.processes.1,
-                        expanded: &self.process.expanded,
-                        tree_expanded: &self.process.tree_expanded,
-                        sections: &self.process.sections,
-                        hosted: &self.hosted_services(),
-                        visibility: self.visibility_rules(Page::Processes).as_ref(),
-                        users: users.as_ref(),
-                        user_folds: &self.process.user_folds,
-                        open: false,
-                    },
-                )
+                let hosted = self.hosted_services();
+                let visibility = self.visibility_rules(Page::Processes);
+                let options = model::ProcessOptions {
+                    mode: self.process.view,
+                    query: &self.process.query,
+                    sort: self.process.sorts.processes.0,
+                    descending: self.process.sorts.processes.1,
+                    expanded: &self.process.expanded,
+                    tree_expanded: &self.process.tree_expanded,
+                    sections: &self.process.sections,
+                    hosted: &hosted,
+                    visibility: visibility.as_ref(),
+                    users: users.as_ref(),
+                    user_folds: &self.process.user_folds,
+                    open: false,
+                };
+                let rows = model::process_rows(snapshot, options);
+                model::apply_wsl_rows(rows, snapshot, &options, &self.wsl_view_policy())
             } else {
                 Vec::new()
             }
