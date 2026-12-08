@@ -22,7 +22,7 @@ import { SiteFrame } from "@/components/site/SiteFrame";
 import { SiteLink } from "@/components/site/SiteLink";
 import { differences, docs, fastest, latency, questions } from "@/lib/home-content";
 import { pageMetadata } from "@/lib/page";
-import { about, localized, mebibytes, origin, releases, site, softwareSchema, stable, text, type Language } from "@/lib/site";
+import { about, docsBaseFor, localized, mebibytes, origin, releases, site, softwareSchema, text, type Language } from "@/lib/site";
 
 const r = site.release,
   installer = r.files.installer,
@@ -569,8 +569,8 @@ export function Home({ lang, demo }: { lang: Language; demo: ReactNode }) {
           <p className="fine">
             {/* "Windows 11" stays on one line. */}
             {r.tag} · {site.translations[lang].operatingSystem.replace(/Windows (\d)/g, "Windows $1")} ·{" "}
-            <SiteLink lang={lang} href={stable.base}>
-              {localize(lang, en ? "Documentation (Chinese)" : "使用文档")}
+            <SiteLink lang={lang} href={docsBaseFor(lang)}>
+              {localize(lang, en ? "Documentation" : "使用文档")}
             </SiteLink>
           </p>
         </div>

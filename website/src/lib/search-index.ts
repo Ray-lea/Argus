@@ -2,9 +2,9 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Node, Root } from "fumadocs-core/page-tree";
 import GithubSlugger from "github-slugger";
-import { development, stable, type Edition as SiteEdition } from "@/lib/site";
+import { development, developmentEn, stable, stableEn, type Edition as SiteEdition } from "@/lib/site";
 
-export type Edition = "stable" | "dev";
+export type Edition = "stable" | "dev" | "en-stable" | "en-dev";
 
 // [headingId, headingTitle, paragraphs[]]
 export type CompactSearchSection = [string, string, string[]];
@@ -17,7 +17,11 @@ export type CompactSearchIndex = {
   pages: CompactSearchPage[];
 };
 
-export const editionOf = (slugs: string[]): Edition => (slugs[0] === "dev" ? "dev" : "stable");
+export const editionOf = (slugs: string[], docsLang: "zh" | "en" = "zh"): Edition => {
+  const isDev = slugs[0] === "dev";
+  if (docsLang === "en") return isDev ? "en-dev" : "en-stable";
+  return isDev ? "dev" : "stable";
+};
 
 // A table's rule row ("| --- | :--: |").
 const TABLE_RULE = /\|(?:\s*:?-+:?\s*\|)+/;
@@ -163,9 +167,11 @@ function devBreadcrumbs(ed: SiteEdition): Map<string, string[]> {
 // Lightweight raw-Markdown indexer used only in `next dev` without importing
 // `@/lib/source` (fumadocs-mdx), avoiding spawning 10-20 esbuild/Node workers.
 async function buildDevEditionIndex(edition: Edition): Promise<CompactSearchIndex> {
-  const ed = edition === "dev" ? development : stable;
+  const isEn = edition.startsWith("en-");
+  const isDev = edition.endsWith("dev");
+  const ed = isEn ? (isDev ? developmentEn : stableEn) : isDev ? development : stable;
   const crumbs = devBreadcrumbs(ed);
-  const rootDir = join(process.cwd(), "content", "docs", ed.folder);
+  const rootDir = join(process.cwd(), "content", isEn ? "docs-en" : "docs", ed.folder);
   const entries = await readdir(rootDir, { recursive: true });
   const mdFiles = entries.filter((f) => f.endsWith(".md")).sort();
   const pages: CompactSearchPage[] = [];
@@ -227,13 +233,16 @@ export function editionIndex(edition: Edition) {
       return Response.json(payload);
     }
 
-    const { pathOf, source } = await import("@/lib/source");
-    const crumbs = breadcrumbsMap(source.getPageTree());
-    const editionPages = source.getPages().filter((page) => editionOf(page.slugs) === edition);
+    const { pathOf, source, sourceEn } = await import("@/lib/source");
+    const isEn = edition.startsWith("en-");
+    const docsLang = isEn ? "en" : "zh";
+    const activeSource = isEn ? sourceEn : source;
+    const crumbs = breadcrumbsMap(activeSource.getPageTree());
+    const editionPages = activeSource.getPages().filter((page) => editionOf(page.slugs, docsLang) === edition);
     const pages: CompactSearchPage[] = [];
 
     for (const page of editionPages) {
-      const url = pathOf(page);
+      const url = pathOf(page, docsLang);
       const data = await page.data.structuredData();
       const headingTitles = new Map<string, string>();
       const sectionOrder: string[] = [];

@@ -36,7 +36,7 @@ const SEARCH_COPY = {
     open: "打开",
   },
   en: {
-    search: "Search documentation in Simplified Chinese",
+    search: "Search docs, e.g. privileged service, shortcuts, VRAM",
     stable: "Stable",
     dev: "Development",
     select: "Select",
@@ -113,7 +113,18 @@ export default function DocsSearch({ standalone, ...props }: DocsSearchProps) {
     [lang, messages],
   );
   const path = usePathname();
-  const current: Edition = path === "/docs/dev" || path.startsWith("/docs/dev/") ? "dev" : "stable";
+  const useEnDocs =
+    path === "/en/docs" ||
+    path.startsWith("/en/docs/") ||
+    (!path.startsWith("/docs/") && lang !== "zh" && lang !== "zh-TW");
+  const isDev =
+    path === "/docs/dev" ||
+    path.startsWith("/docs/dev/") ||
+    path === "/en/docs/dev" ||
+    path.startsWith("/en/docs/dev/");
+  const stableId: Edition = useEnDocs ? "en-stable" : "stable";
+  const devId: Edition = useEnDocs ? "en-dev" : "dev";
+  const current: Edition = isDev ? devId : stableId;
   const [edition, setEdition] = useState<string | undefined>(current);
   const [search, setSearch] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -172,11 +183,11 @@ export default function DocsSearch({ standalone, ...props }: DocsSearchProps) {
     if (!trimmed) return;
     const seq = ++seqRef.current;
     const order: Edition[] =
-      edition === "stable" || edition === "dev"
+      edition === stableId || edition === devId
         ? [edition]
-        : current === "dev"
-          ? ["dev", "stable"]
-          : ["stable", "dev"];
+        : current === devId
+          ? [devId, stableId]
+          : [stableId, devId];
     setIsLoading(true);
     setError(undefined);
     queryWorker(trimmed, order)
@@ -211,8 +222,8 @@ export default function DocsSearch({ standalone, ...props }: DocsSearchProps) {
         <SearchDialogList />
         <SearchDialogFooter className="flex flex-row items-center gap-2">
           <TagsList tag={edition} onTagChange={setEdition} allowClear>
-            <TagsListItem value="stable">{words.stable}</TagsListItem>
-            <TagsListItem value="dev">{words.dev}</TagsListItem>
+            <TagsListItem value={stableId}>{words.stable}</TagsListItem>
+            <TagsListItem value={devId}>{words.dev}</TagsListItem>
           </TagsList>
           <span className="ms-auto text-xs text-fd-muted-foreground">
             <kbd>↑</kbd> <kbd>↓</kbd> {words.select} · <kbd>Enter</kbd> {words.open}
