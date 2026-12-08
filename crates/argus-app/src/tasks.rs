@@ -466,9 +466,30 @@ mod native {
         Ok(process)
     }
 
+    /// The environment Windows builds for the account `process` runs as, or
+    /// the machine's alone when its token cannot be read: never this process's
+    /// own, which may hold what another account's process must not see.
+    fn environment_of(process: HANDLE) -> Result<Environment, TaskError> {
+        let mut token = HANDLE::default();
+        let token = unsafe { OpenProcessToken(process, TOKEN_QUERY | TOKEN_DUPLICATE, &mut token) }
+            .ok()
+            .map(|()| Handle(token));
+        let mut block = std::ptr::null_mut();
+        let built = token.as_ref().is_some_and(|token| {
+            unsafe { CreateEnvironmentBlock(&mut block, Some(token.0), false) }.is_ok()
+        });
+        if !built {
+            block = std::ptr::null_mut();
+            unsafe { CreateEnvironmentBlock(&mut block, None, false) }
+                .map_err(|e| TaskError::win("CreateEnvironmentBlock", e))?;
+        }
+        Ok(Environment(block))
+    }
+
     /// Starts the helper as a child of `parent`: it runs with that process's
-    /// token, in its logon session. It still inherits this process's environment,
-    /// which the helper replaces itself (`adopt_account_environment`).
+    /// token, in its logon session, and with that account's environment from
+    /// the start, not this process's. A helper still adopts the environment
+    /// of its own token (`adopt_account_environment`).
     pub(super) fn spawn_under(
         parent: HANDLE,
         exe: &[u16],
@@ -484,6 +505,7 @@ mod native {
         let mut startup = STARTUPINFOEXW::default();
         startup.StartupInfo.cb = size_of::<STARTUPINFOEXW>() as u32;
         startup.lpAttributeList = attribute.pointer();
+        let environment = environment_of(parent)?;
         let mut process = PROCESS_INFORMATION::default();
         unsafe {
             CreateProcessW(
@@ -492,8 +514,8 @@ mod native {
                 None,
                 None,
                 false,
-                CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT,
-                None,
+                CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT | CREATE_UNICODE_ENVIRONMENT,
+                Some(environment.0.cast_const()),
                 PCWSTR(directory.as_ptr()),
                 &startup.StartupInfo,
                 &mut process,
