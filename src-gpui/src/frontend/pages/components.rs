@@ -1674,7 +1674,6 @@ impl Desktop {
                     None,
                     FrontendAction::Invoke(crate::app_command::UiCommand::SetTaskbarMonitor(
                         TaskbarMonitorPatch {
-                            colored: Some(mode == ColorMode::Device),
                             value_color_mode: Some(mode),
                             ..Default::default()
                         },

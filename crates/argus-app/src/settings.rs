@@ -1161,6 +1161,34 @@ mod tests {
     }
 
     #[test]
+    fn explicit_taskbar_value_color_mode_overrides_the_legacy_flag() {
+        let mut monitor = TaskbarMonitor::default();
+        TaskbarMonitorPatch {
+            colored: Some(true),
+            ..Default::default()
+        }
+        .apply(&mut monitor);
+        assert!(monitor.colored);
+
+        TaskbarMonitorPatch {
+            colored: Some(true),
+            value_color_mode: Some(ColorMode::System),
+            ..Default::default()
+        }
+        .apply(&mut monitor);
+        assert_eq!(monitor.value_color_mode, ColorMode::System);
+        assert!(!monitor.colored);
+
+        TaskbarMonitorPatch {
+            value_color_mode: Some(ColorMode::Device),
+            ..Default::default()
+        }
+        .apply(&mut monitor);
+        assert_eq!(monitor.value_color_mode, ColorMode::Device);
+        assert!(monitor.colored);
+    }
+
+    #[test]
     fn threshold_patches_set_put_back_and_reset_limits() {
         let hot = Limit {
             high: Some(85.),

@@ -288,6 +288,7 @@ impl TaskbarMonitorPatch {
         }
         if let Some(mode) = self.value_color_mode {
             monitor.value_color_mode = mode;
+            monitor.colored = mode == ColorMode::Device;
         }
         if let Some(color) = self.value_color {
             let norm = normalize_hex_color(&color);

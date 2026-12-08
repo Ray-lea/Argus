@@ -434,7 +434,9 @@ impl DeskMonitor {
             |s: &DesktopMonitor| (s.locked, s.opacity, s.click_through, s.topmost, s.position);
         let restyled = window_attrs(&settings) != window_attrs(&self.settings);
         let look = |s: &DesktopMonitor| (s.layout, s.style, s.grouping);
-        let relooked = look(&settings) != look(&self.settings);
+        let relooked = look(&settings) != look(&self.settings)
+            || settings.value_color_mode != self.settings.value_color_mode
+            || settings.value_color != self.settings.value_color;
         let drawn_changed = relooked
             || !gauges_visually_equal(&gauges, &self.gauges, settings.layout, settings.style)
             || !curves_visually_equal(&curves, &self.curves, settings.layout, settings.style);
