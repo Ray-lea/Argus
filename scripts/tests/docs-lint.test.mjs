@@ -232,6 +232,17 @@ test("anchors as GitHub and the website make them", () => {
   assert.equal(decodeFragment("user-content-custom"), "custom");
 });
 
+test("named anchors inside a code fence with an info string on a fence-like line are ignored", () => {
+  const markdown = ["```markdown", "```html", '<a id="example"></a>', "```", '<a name="real"></a>'].join("\n");
+  assert.deepEqual([...anchorsOf(markdown)], ["real"]);
+});
+
+test("links after a fence-like line with an info string are ignored until the actual closing fence", () => {
+  const markdown = ["~~~markdown", "~~~text", "[示例](missing.md)", "  ~~~~\t", "[正文](real.md#real)"].join("\r\n");
+  const references = findReferences(markdown, { path: "docs/source.md", root: "/repo" });
+  assert.deepEqual(references.map(({ target }) => target.fragment), ["real"]);
+});
+
 test("references to docs/ from other files: paths, GitHub addresses and relative links", () => {
   const found = (text, path) => findReferences(text, { path, root: "/repo" }).map((reference) => [reference.kind, reference.target.fragment]);
   assert.deepEqual(found("见 [规范](../docs/x.md#y) 与 docs/a.md#b。", ".github/CONTRIBUTING.md"), [["link", "y"], ["path", "b"]]);
