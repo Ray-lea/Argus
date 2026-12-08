@@ -201,9 +201,14 @@ fn swap<S: ScmControl + ImageStore>(
     was_running: bool,
 ) -> Result<()> {
     system.stop()?;
-    // The registration is the one the update keeps, and an in-place update
-    // never reaches `point`, so the failure actions are written here as well.
-    system.set_failure_actions();
+    // A service stopped before the update stays stopped if it fails, so its
+    // restart policy goes first: a replacement that dies while starting would
+    // otherwise queue a restart the SCM runs after the rollback, bringing back
+    // the image the rollback restores. A running one keeps the policy, and the
+    // update starts it either way.
+    if !was_running {
+        system.clear_failure_actions();
+    }
     let swapped = (|| {
         let backup = if system.present(image) {
             Some(system.backup(image)?)
@@ -233,6 +238,10 @@ fn swap<S: ScmControl + ImageStore>(
         }
         return Err(error);
     }
+    // The registration is the one the update keeps, and an in-place update
+    // never reaches `point`, so the failure actions are written here as well:
+    // only a replacement that started gets them.
+    system.set_failure_actions();
     Ok(())
 }
 

@@ -5,7 +5,7 @@ use argus_core::tr;
 use windows::Win32::System::Registry::HKEY_LOCAL_MACHINE;
 use windows::Win32::System::Services::*;
 use windows::Win32::System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject};
-use windows::core::{PCWSTR, PWSTR};
+use windows::core::{BOOL, PCWSTR, PWSTR};
 
 use super::tx::{IMAGE, image_name, same_path};
 use crate::registration::{SERVICES_KEY, Service, flush_key, note_state, open, orphaned};
@@ -25,6 +25,11 @@ pub(super) trait ScmControl {
     /// Writes the SCM failure actions (`write_failure_actions`) to the
     /// registration an update keeps.
     fn set_failure_actions(&mut self);
+    /// Removes them (`clear_failure_actions`). An update that replaces the
+    /// image of a service it found stopped clears them first, so the
+    /// replacement cannot leave a restart queued for the image a failed
+    /// update puts back.
+    fn clear_failure_actions(&mut self);
     /// Deletes the registration. It may outlast the call, marked for
     /// deletion, while another program holds a handle to it.
     fn delete(&mut self) -> Result<()>;
@@ -161,7 +166,13 @@ pub(super) fn start(service: &Service) -> Result<()> {
     let started = retry_denied(
         tries,
         || std::thread::sleep(DENIED_RETRY),
-        || unsafe { StartServiceW(service.0, None) }.map_err(win),
+        || match unsafe { StartServiceW(service.0, None) }.map_err(win) {
+            // 1056: something started the service between the check above and
+            // this call, such as a restart the SCM had queued. What has to run
+            // is starting, so this is not a failure.
+            Err(1056) => Ok(()),
+            other => other,
+        },
     );
     crate::util::stage("service StartServiceW", started)?;
     wait(service, SERVICE_RUNNING)
@@ -274,6 +285,10 @@ fn set_binary(service: &Service, path: &Path) -> Result<()> {
 /// and is not counted as a failure, so the service stays stopped. A refused
 /// policy leaves the service running without it, which is never worth failing
 /// an installation over, so the refusal is only recorded.
+///
+/// The failure-actions flag is written too: without it the SCM runs the
+/// actions only after a crash. A service that fails to start serving reports
+/// `SERVICE_STOPPED` with the error as its exit code, and that has to count.
 fn write_failure_actions(service: &Service) {
     let mut actions = [
         SC_ACTION {
@@ -299,6 +314,50 @@ fn write_failure_actions(service: &Service) {
         lpCommand: PWSTR(std::ptr::null_mut()),
         cActions: actions.len() as u32,
         lpsaActions: actions.as_mut_ptr(),
+    };
+    let result = unsafe {
+        ChangeServiceConfig2W(
+            service.0,
+            SERVICE_CONFIG_FAILURE_ACTIONS,
+            Some((&failure as *const SERVICE_FAILURE_ACTIONSW).cast()),
+        )
+    };
+    if let Err(error) = result {
+        argus_core::diagnostics::warn(
+            "service ChangeServiceConfig2W",
+            argus_core::diagnostics::code(win(error)),
+        );
+    }
+    let flag = SERVICE_FAILURE_ACTIONS_FLAG {
+        fFailureActionsOnNonCrashFailures: BOOL::from(true),
+    };
+    let result = unsafe {
+        ChangeServiceConfig2W(
+            service.0,
+            SERVICE_CONFIG_FAILURE_ACTIONS_FLAG,
+            Some((&flag as *const SERVICE_FAILURE_ACTIONS_FLAG).cast()),
+        )
+    };
+    if let Err(error) = result {
+        argus_core::diagnostics::warn(
+            "service ChangeServiceConfig2W",
+            argus_core::diagnostics::code(win(error)),
+        );
+    }
+}
+
+/// Removes the failure actions. An update that replaces the image of a service
+/// it found stopped clears them first: a replacement that dies while starting
+/// would otherwise leave the SCM a restart it runs after the rollback, on the
+/// image the rollback restores. The clear happens before the replacement runs,
+/// so no failure of its own is ever measured against a policy.
+fn clear_failure_actions(service: &Service) {
+    let failure = SERVICE_FAILURE_ACTIONSW {
+        dwResetPeriod: 0,
+        lpRebootMsg: PWSTR(std::ptr::null_mut()),
+        lpCommand: PWSTR(std::ptr::null_mut()),
+        cActions: 0,
+        lpsaActions: std::ptr::null_mut(),
     };
     let result = unsafe {
         ChangeServiceConfig2W(
@@ -415,6 +474,12 @@ impl ScmControl for Machine<'_> {
     fn set_failure_actions(&mut self) {
         if let Some(service) = self.service.as_ref() {
             write_failure_actions(service);
+        }
+    }
+
+    fn clear_failure_actions(&mut self) {
+        if let Some(service) = self.service.as_ref() {
+            clear_failure_actions(service);
         }
     }
 
