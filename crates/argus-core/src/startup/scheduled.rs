@@ -328,6 +328,7 @@ fn inspect_task(
         publisher,
         description,
         icon,
+        possible_duplicate_of: None,
     })
 }
 

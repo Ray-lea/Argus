@@ -2,6 +2,8 @@
 //! startup tasks and non-system scheduled tasks. Each source retains its own
 //! identity and Windows enabled/disabled state.
 
+#[cfg(any(windows, test))]
+mod duplicates;
 #[cfg(windows)]
 mod packaged;
 #[cfg(windows)]
@@ -32,6 +34,8 @@ pub struct StartupItem {
     pub publisher: Option<String>,
     pub description: Option<String>,
     pub icon: Option<u32>,
+    /// `id` of another item that is probably the same program.
+    pub possible_duplicate_of: Option<String>,
 }
 
 /// Locations of scheduled tasks, as opposed to Run keys, Startup folders and
@@ -62,6 +66,7 @@ struct StartupItemWire {
     publisher: Option<String>,
     description: Option<String>,
     icon: Option<u32>,
+    possible_duplicate_of: Option<String>,
 }
 
 impl<'de> serde::Deserialize<'de> for StartupItem {
@@ -87,6 +92,7 @@ impl<'de> serde::Deserialize<'de> for StartupItem {
             publisher: w.publisher,
             description: w.description,
             icon: w.icon,
+            possible_duplicate_of: w.possible_duplicate_of,
         })
     }
 }
@@ -253,12 +259,33 @@ mod native {
                     publisher,
                     description,
                     icon,
+                    possible_duplicate_of: None,
                 });
             }
         }
         out.extend(packaged::list(meta));
         out.extend(scheduled::list(meta));
+        mark_probable_duplicates(&mut out);
         out
+    }
+
+    /// Points each item that is probably the same program as another at that
+    /// one: the same name and publisher, or the same executable once version
+    /// folders are left out of its path.
+    fn mark_probable_duplicates(items: &mut [StartupItem]) {
+        let entries: Vec<_> = items
+            .iter()
+            .map(|item| super::duplicates::Entry {
+                name: &item.name,
+                path: item.path.as_deref(),
+                publisher: item.publisher.as_deref(),
+            })
+            .collect();
+        let links = super::duplicates::probable_duplicates(&entries);
+        let ids: Vec<String> = items.iter().map(|item| item.id.clone()).collect();
+        for (item, link) in items.iter_mut().zip(links) {
+            item.possible_duplicate_of = link.map(|index| ids[index].clone());
+        }
     }
 
     pub(super) fn display_name(
