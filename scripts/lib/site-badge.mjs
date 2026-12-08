@@ -25,7 +25,11 @@ const labels = {
   ko: "공식 웹 사이트 및 라이브 데모",
   fr: "Site web et démo",
   ru: "Сайт и демо",
+  "pt-BR": "Site e demonstração",
 };
+
+// Languages without a dedicated website edition fall back to the English site.
+const siteFolder = (lang) => (lang === "zh-CN" ? "" : lang === "pt-BR" ? "en/" : `${lang}/`);
 
 // One entry per README, with the page of the website in its language.
 export const readmes = supporterReadmes.map(({ lang, file, cjk }) => ({
@@ -33,7 +37,7 @@ export const readmes = supporterReadmes.map(({ lang, file, cjk }) => ({
   file,
   cjk,
   label: labels[lang],
-  href: lang === "zh-CN" ? "https://argustask.com/" : `https://argustask.com/${lang}/`,
+  href: `https://argustask.com/${siteFolder(lang)}`,
 }));
 
 export const DOMAIN = "argustask.com";

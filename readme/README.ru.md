@@ -6,7 +6,7 @@
 
 **Быстрый, современный и информативный диспетчер задач для Windows**
 
-[简体中文](../README.md) · [繁體中文](README.zh-TW.md) · [English](README.en.md) · [Español](README.es.md) · [Deutsch](README.de.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Français](README.fr.md) · **Русский**
+[简体中文](../README.md) · [繁體中文](README.zh-TW.md) · [English](README.en.md) · [Español](README.es.md) · [Deutsch](README.de.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Français](README.fr.md) · **Русский** · [Português (Brasil)](README.pt-BR.md)
 
 <a href="https://argustask.com/ru/"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/website/ru-dark.svg"><img src="../docs/images/website/ru-light.svg" alt="Сайт и демо"></picture></a>
 
@@ -80,7 +80,7 @@ Argus обращается к нативным API Windows напрямую из
 </tr>
 <tr>
 <td width="50%" valign="top"><b>Замена Диспетчера задач</b><br>Можно <a href="../docs-en/architecture/task-manager.md">заменить Диспетчер задач Windows</a> —описание на английском— и открывать Argus по <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd>; запуск новых задач и перезапуск Проводника. В окне «Запустить новую задачу» доступны пять вариантов в поле «Запуск от имени».</td>
-<td width="50%" valign="top"><b>Внешний вид и языки</b><br>Фон Mica, цвет акцента и светлая или тёмная тема по Windows; 9 языков интерфейса</td>
+<td width="50%" valign="top"><b>Внешний вид и языки</b><br>Фон Mica, цвет акцента и светлая или тёмная тема по Windows; 11 языков интерфейса</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>Обновления в приложении</b><br>Стабильный и бета-каналы, загрузка в фоне, список изменений в приложении</td>
