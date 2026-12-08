@@ -21,7 +21,7 @@ mod user_groups;
 pub use core_grid::{CoreArrangement, CoreCaption, CoreGrid, core_grid_columns};
 pub use process_rows::{
     WslDisplayMode, WslViewPolicy, apply_wsl_rows, process_rows, scoped_key, split_scope,
-    summarize_services,
+    summarize_services, wsl_group_distro, wsl_group_key,
 };
 pub use process_tree::tree_parents;
 pub use sensor_layout::{PresentedCpuSensors, PresentedLimit, PresentedMetric, SensorFieldMask};
@@ -726,7 +726,12 @@ impl Row {
         if col == ProcessColumn::Io {
             return self
                 .members()
-                .filter(|p| !p.counters_pending)
+                // A Linux process's first sample has no rate yet: unknown,
+                // not zero.
+                .filter(|p| {
+                    !p.counters_pending
+                        && !p.unmeasured.contains(argus_core::process::Unmeasured::IO)
+                })
                 .map(|p| (p.io_read + p.io_write + p.io_other) as f64)
                 .reduce(|sum, value| sum + value);
         }

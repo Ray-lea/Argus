@@ -770,13 +770,14 @@
       "installedVersion": "已安裝 {version}",
       "outdated": "需要更新",
       "unavailable": "不適用",
-      "installPath": "守護程序將安裝至發行版系統目錄 {path}，解除安裝 Argus 時一併移除。",
+      "installPath": "守護程序將安裝至發行版系統目錄 {path}。經安裝程式解除安裝 Argus 時一併移除；免安裝版（含經 Scoop 安裝者）不會自動移除，刪除 Argus 前請先在此解除安裝。",
       "installedToast": "已安裝 WSL 守護程序。",
       "uninstalledToast": "已解除安裝 WSL 守護程序。"
     },
     "error": {
       "save": "無法儲存 WSL 設定：{error}",
       "unsupported": "目前平台不支援 WSL。",
+      "elevated": "Argus 以系統管理員權限執行，而桌面本身也具有系統管理員權限（已關閉 UAC 或使用內建 Administrator 帳戶）或屬於其他帳戶時，不讀取發行版內的處理程序與服務，也不能安裝或解除安裝守護程序。",
       "distroNotFound": "找不到指定的 WSL 發行版。",
       "wsl1Unsupported": "WSL 1 發行版不支援安裝守護程序。",
       "daemonUnavailable": "目前版本尚未包含 WSL 守護程序。",

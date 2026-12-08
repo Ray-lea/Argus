@@ -724,10 +724,34 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self
-            .visibility_rules(Page::Processes)
-            .is_some_and(|rules| rules.hides_process(process))
-        {
+        // A Linux process shown under `vmmemWSL` opens its distribution's
+        // group, and the rows above it are opened for the host process. One
+        // listed on its own does not depend on the host's row.
+        let host = process
+            .wsl_distro
+            .as_deref()
+            .filter(|distro| {
+                self.wsl_view_policy().mode_for(distro) == model::WslDisplayMode::UnderVmmem
+            })
+            .and_then(|distro| {
+                let group = model::wsl_group_key(distro);
+                self.process.expanded.insert(group.clone());
+                self.process.tree_expanded.insert(group);
+                self.snapshot
+                    .as_ref()?
+                    .processes
+                    .iter()
+                    .find(|p| {
+                        p.name.eq_ignore_ascii_case("vmmemWSL")
+                            || p.name.eq_ignore_ascii_case("vmmem")
+                    })
+                    .cloned()
+            });
+        // The hiding rules must hide neither the process nor the host row
+        // its distribution's group hangs under.
+        if self.visibility_rules(Page::Processes).is_some_and(|rules| {
+            rules.hides_process(process) || host.as_ref().is_some_and(|h| rules.hides_process(h))
+        }) {
             self.prefs
                 .set(visibility::preference(Page::Processes), false);
         }
@@ -736,21 +760,6 @@ impl Desktop {
             .search
             .update(cx, |s, cx| s.set_value("", window, cx));
         let identity = model::identity(process);
-        // A Linux process shown under `vmmemWSL` opens its distribution's
-        // group, and the rows above it are opened for the host process.
-        let host = process.wsl_distro.as_deref().and_then(|distro| {
-            let group = format!("wsl-distro:{distro}");
-            self.process.expanded.insert(group.clone());
-            self.process.tree_expanded.insert(group);
-            self.snapshot
-                .as_ref()?
-                .processes
-                .iter()
-                .find(|p| {
-                    p.name.eq_ignore_ascii_case("vmmemWSL") || p.name.eq_ignore_ascii_case("vmmem")
-                })
-                .cloned()
-        });
         if let Some(host) = &host {
             let host_identity = model::identity(host);
             self.process.expanded.insert(host_identity.clone());
@@ -765,6 +774,8 @@ impl Desktop {
         if self.process.view == ProcessView::Apps {
             self.process.expanded.insert(app);
         } else if self.process.view == ProcessView::Tree
+            // A Linux parent PID names no Windows process.
+            && process.wsl_distro.is_none()
             && let Some(snapshot) = self.snapshot.as_ref()
         {
             let mut child = process;

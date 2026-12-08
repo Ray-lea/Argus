@@ -739,7 +739,11 @@ impl Desktop {
             .collect();
         self.process
             .tree_expanded
-            .retain(|key| self.process.first_seen.contains_key(key));
+            // A distribution's group is no process that exits, and its rows
+            // are away while the window is hidden: its key stays.
+            .retain(|key| {
+                self.process.first_seen.contains_key(key) || model::wsl_group_distro(key).is_some()
+            });
         self.history_learn_kinds();
         // A group gains and loses members, a selected process exits.
         self.sync_extra_counters(false);

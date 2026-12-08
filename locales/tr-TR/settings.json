@@ -791,13 +791,14 @@
       "installedVersion": "Kurulu {version}",
       "outdated": "Güncelleme gerekli",
       "unavailable": "Geçerli değil",
-      "installPath": "Arka plan hizmeti her dağıtımda {path} sistem yoluna kurulur ve Argus kaldırılırken silinir.",
+      "installPath": "Arka plan hizmeti her dağıtımda {path} sistem yoluna kurulur. Argus yükleyicisiyle kaldırılırken silinir; Scoop ile kurulan dahil taşınabilir sürüm onu silmez: Argus'u kaldırmadan önce arka plan hizmetlerini buradan kaldırın.",
       "installedToast": "WSL arka plan hizmeti kuruldu.",
       "uninstalledToast": "WSL arka plan hizmeti kaldırıldı."
     },
     "error": {
       "save": "WSL ayarları kaydedilemedi: {error}",
       "unsupported": "WSL bu platformda desteklenmiyor.",
+      "elevated": "Argus yönetici olarak çalışıyor ve masaüstünün kendisi de yönetici haklarına sahip (UAC kapalı veya yerleşik Administrator hesabı kullanılıyor) ya da başka bir hesaba ait. Bu durumda Argus dağıtımlardaki işlemleri ve hizmetleri okumaz ve arka plan hizmetini kuramaz veya kaldıramaz.",
       "distroNotFound": "Seçilen WSL dağıtımı bulunamadı.",
       "wsl1Unsupported": "WSL 1 dağıtımları arka plan hizmeti kurulumunu desteklemez.",
       "daemonUnavailable": "WSL arka plan hizmeti ikili dosyası bu sürümde henüz yer almıyor.",

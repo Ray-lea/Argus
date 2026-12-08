@@ -8,6 +8,8 @@ mod options;
 mod tokens;
 #[cfg(windows)]
 mod uac_pipe;
+#[cfg(windows)]
+mod wsl_relay;
 
 pub use options::{SecretString, TaskIdentity, TaskOptions, requires_danger_warning};
 pub use tokens::{quote, wide};
@@ -159,6 +161,13 @@ pub fn launch(_owner: usize, _command: String, _elevated: bool) -> Result<(), Ta
 #[cfg(not(windows))]
 pub fn run_mode() -> Option<i32> {
     None
+}
+
+/// Lets an elevated Argus read from WSL distributions: `wsl.exe` then runs
+/// with standard rights, under the desktop shell.
+pub fn enable_standard_wsl() {
+    #[cfg(windows)]
+    wsl_relay::install();
 }
 
 #[cfg(not(windows))]
@@ -856,6 +865,12 @@ mod native {
         let args: Vec<_> = std::env::args().collect();
         if let Some(code) = uac_pipe::run_elevated_helper_mode(&args) {
             return Some(code);
+        }
+        if args
+            .get(1)
+            .is_some_and(|s| s == super::wsl_relay::RELAY_ARG)
+        {
+            return Some(super::wsl_relay::run_relay(&args[2..]));
         }
         if args.get(1).is_none_or(|s| s != HELPER_ARG) {
             return None;

@@ -12,6 +12,9 @@ use std::time::{Duration, Instant};
 use crate::json;
 
 const SYSV_TIMEOUT: Duration = Duration::from_millis(800);
+/// Longest all the SysV status scripts take together: within the 15 s the
+/// Windows side waits for a service list.
+const SYSV_DEADLINE: Duration = Duration::from_secs(10);
 
 pub struct ServiceRow {
     pub name: String,
@@ -35,7 +38,12 @@ pub fn probe_services_json(probe: &str, out: &mut String) {
     out.push_str("{\"ok\":true,\"probe\":");
     json::push_str(out, backend);
     out.push_str(",\"services\":[");
-    for (idx, row) in rows.iter().enumerate() {
+    // Only what `actions::control_service` accepts is listed, so the list
+    // never offers a service whose every action would be refused.
+    let rows = rows
+        .iter()
+        .filter(|row| valid_service_name(backend, &row.name));
+    for (idx, row) in rows.enumerate() {
         if idx > 0 {
             out.push(',');
         }
@@ -54,35 +62,84 @@ pub fn probe_services_json(probe: &str, out: &mut String) {
     out.push_str("]}");
 }
 
+/// The name a service is listed and controlled by, per backend: the list
+/// (`probe_services_json`) and the actions (`actions::control_service`) share
+/// this contract.
+pub fn valid_service_name(probe: &str, name: &str) -> bool {
+    if name.is_empty() || name.len() > 255 || name.starts_with('-') || name.contains("..") {
+        return false;
+    }
+    match probe {
+        // A script directly in /etc/init.d, run by its path without a shell:
+        // any file name that stays in that directory.
+        "sysv" => {
+            !name.starts_with('.') && !name.chars().any(|c| c == '/' || c.is_control())
+        }
+        // systemd's unit name characters; OpenRC names pass as an argument.
+        _ => name.bytes().all(|b| {
+            b.is_ascii_alphanumeric() || matches!(b, b'@' | b'.' | b'_' | b'-' | b':' | b'\\')
+        }),
+    }
+}
+
+/// The standard output of `systemctl` with `args`, when it succeeded.
+fn systemctl(args: &[&str]) -> Option<String> {
+    let output = Command::new("systemctl")
+        .args(args)
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .ok()?;
+    output
+        .status
+        .success()
+        .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+/// The service units named in the first column of a `systemctl list-units`
+/// or `list-unit-files` table. Templates (`name@.service`) are not units.
+fn listed_units(table: &str) -> impl Iterator<Item = &str> {
+    table
+        .lines()
+        .filter_map(|line| line.split_whitespace().next())
+        .filter(|unit| unit.ends_with(".service") && !unit.ends_with("@.service"))
+}
+
 fn probe_systemd() -> Vec<ServiceRow> {
     if !Path::new("/run/systemd/system").exists() {
         return Vec::new();
     }
-    // Without a unit argument `systemctl show` describes the manager itself,
-    // so pass a pattern: it expands to every loaded service unit, one block
-    // per unit, in a single invocation. No shell is involved, so the glob
-    // reaches systemctl literally.
-    let Ok(output) = Command::new("systemctl")
-        .args([
-            "show",
-            "--type=service",
-            "--all",
-            "--no-pager",
-            "--property=Id,LoadState,Description,ActiveState,SubState,UnitFileState,MainPID",
-            "*.service",
-        ])
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .output()
-    else {
-        return Vec::new();
-    };
-    if !output.status.success() {
+    // Installed unit files that systemd has not loaded (disabled services
+    // that never ran) are in no unit list, and loaded or transient units may
+    // have no unit file: the names of both are queried together.
+    const LIST: [&str; 4] = ["--type=service", "--all", "--no-legend", "--no-pager"];
+    let loaded = systemctl(&[&["list-units", "--plain"][..], &LIST[..]].concat());
+    let installed = systemctl(&[&["list-unit-files"][..], &LIST[..]].concat());
+    let mut names: Vec<&str> = [&loaded, &installed]
+        .into_iter()
+        .flatten()
+        .flat_map(|table| listed_units(table))
+        .filter(|unit| valid_service_name("systemd", unit))
+        .collect();
+    names.sort_unstable();
+    names.dedup();
+    if names.is_empty() {
         return Vec::new();
     }
-    let text = String::from_utf8_lossy(&output.stdout);
+    // One block per unit, in a single invocation. No shell is involved.
+    let mut args = vec![
+        "show",
+        "--no-pager",
+        "--property=Id,LoadState,Description,ActiveState,SubState,UnitFileState,MainPID",
+    ];
+    args.extend(names);
+    let Some(text) = systemctl(&args) else {
+        return Vec::new();
+    };
     let mut rows = parse_systemd_show(&text);
     rows.sort_by_cached_key(|row| row.name.to_lowercase());
+    // An alias among the unit files describes the unit it names.
+    rows.dedup_by(|a, b| a.name == b.name);
     rows
 }
 
@@ -174,9 +231,18 @@ fn probe_sysv() -> Vec<ServiceRow> {
     }
     names.sort_by_cached_key(|name| name.to_lowercase());
 
+    // The scripts are asked one after another, and one that hangs takes its
+    // whole timeout. Past the deadline the rest are listed with their state
+    // unknown, rather than the caller giving up on the whole list.
+    let deadline = Instant::now() + SYSV_DEADLINE;
     let mut out = Vec::with_capacity(names.len());
     for name in names {
-        let state = query_sysv_status(&name);
+        let left = deadline.saturating_duration_since(Instant::now());
+        let state = if left.is_zero() {
+            "unknown"
+        } else {
+            query_sysv_status(&name, left.min(SYSV_TIMEOUT))
+        };
         out.push(ServiceRow {
             display_name: name.clone(),
             name,
@@ -208,7 +274,7 @@ fn is_ignored_init_script(name: &str) -> bool {
         || name.ends_with('~')
 }
 
-fn query_sysv_status(name: &str) -> &'static str {
+fn query_sysv_status(name: &str, timeout: Duration) -> &'static str {
     let script = format!("/etc/init.d/{name}");
     let Ok(mut child) = Command::new(&script)
         .arg("status")
@@ -231,7 +297,7 @@ fn query_sysv_status(name: &str) -> &'static str {
                     _ => "unknown",
                 };
             }
-            Ok(None) if start.elapsed() < SYSV_TIMEOUT => {
+            Ok(None) if start.elapsed() < timeout => {
                 std::thread::sleep(Duration::from_millis(15));
             }
             _ => {
@@ -291,7 +357,38 @@ fn probe_openrc() -> Vec<ServiceRow> {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_systemd_show;
+    use super::{listed_units, parse_systemd_show, valid_service_name};
+
+    #[test]
+    fn listed_and_controlled_names_share_one_contract_per_backend() {
+        for probe in ["systemd", "sysv", "openrc"] {
+            assert!(valid_service_name(probe, "ssh.service"));
+            assert!(!valid_service_name(probe, "../etc/passwd"));
+            assert!(!valid_service_name(probe, "a/b"));
+            assert!(!valid_service_name(probe, "-flag"));
+            assert!(!valid_service_name(probe, ""));
+        }
+        assert!(valid_service_name("systemd", "user@1000.service"));
+        assert!(!valid_service_name("systemd", "ssh;rm -rf /"));
+        // An init script is run by its path: its file name needs no escaping.
+        assert!(valid_service_name("sysv", "agent+helper"));
+        assert!(!valid_service_name("openrc", "agent+helper"));
+        assert!(!valid_service_name("sysv", ".hidden"));
+    }
+
+    #[test]
+    fn unit_tables_give_service_units_without_templates() {
+        let table = "\
+ssh.service        loaded active running OpenBSD Secure Shell server
+getty@.service     static   -
+getty@tty1.service loaded active running Getty on tty1
+dbus.socket        loaded active running D-Bus socket
+";
+        assert_eq!(
+            listed_units(table).collect::<Vec<_>>(),
+            ["ssh.service", "getty@tty1.service"]
+        );
+    }
 
     #[test]
     fn parses_systemd_show_blocks() {

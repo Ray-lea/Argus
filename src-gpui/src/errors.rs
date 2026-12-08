@@ -466,6 +466,7 @@ pub(crate) fn format_wsl_error(error: &argus_core::wsl::WslError) -> String {
             code = code.map_or_else(|| "—".to_owned(), |c| c.to_string())
         ),
         argus_core::wsl::WslError::VerifyFailed => tr!("settings.wsl.error.verifyFailed"),
+        argus_core::wsl::WslError::Elevated => tr!("settings.wsl.error.elevated"),
     }
 }
 

@@ -798,13 +798,14 @@
       "installedVersion": "Instalado {version}",
       "outdated": "Requiere actualización",
       "unavailable": "No aplicable",
-      "installPath": "El demonio se instala en la ruta del sistema {path} dentro de cada distribución y se elimina al desinstalar Argus.",
+      "installPath": "El demonio se instala en la ruta del sistema {path} dentro de cada distribución. Se elimina al desinstalar Argus con su instalador; la versión portátil, incluida la instalada con Scoop, no lo elimina: desinstale aquí los demonios antes de quitar Argus.",
       "installedToast": "Demonio de WSL instalado.",
       "uninstalledToast": "Demonio de WSL desinstalado."
     },
     "error": {
       "save": "No se pudieron guardar los ajustes de WSL: {error}",
       "unsupported": "WSL no es compatible con esta plataforma.",
+      "elevated": "Argus se ejecuta como administrador y el propio escritorio tiene derechos de administrador (UAC desactivado o cuenta Administrador integrada) o pertenece a otra cuenta. En este caso Argus no lee los procesos ni los servicios de las distribuciones y no puede instalar ni desinstalar el demonio.",
       "distroNotFound": "No se encontró la distribución WSL seleccionada.",
       "wsl1Unsupported": "Las distribuciones WSL 1 no admiten la instalación del demonio.",
       "daemonUnavailable": "El binario del demonio de WSL aún no está incluido en esta compilación.",

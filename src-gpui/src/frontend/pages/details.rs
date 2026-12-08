@@ -67,7 +67,8 @@ struct Picked<'a> {
 impl<'a> Picked<'a> {
     /// A row the list shows: its members are already there.
     fn of_row(row: &'a Row) -> Self {
-        let group = row.key.starts_with("g:");
+        // An app's group or a WSL distribution's; headings are not picked.
+        let group = matches!(row.kind, model::RowKind::ProcessGroup { .. });
         Picked {
             process: if group {
                 row.members().next()
@@ -256,14 +257,33 @@ impl Desktop {
                 group: true,
             });
         }
+        // A distribution's group folded away under `vmmemWSL`.
+        if let Some(distro) = model::wsl_group_distro(key) {
+            let members: Vec<&argus_core::ProcessRow> = snapshot
+                .wsl_processes
+                .iter()
+                .filter(|p| p.wsl_distro.as_deref() == Some(distro))
+                .collect();
+            return Some(Picked {
+                process: members.first().copied(),
+                members,
+                group: true,
+            });
+        }
         let pid = key
             .split_once(':')
             .and_then(|(pid, _)| pid.parse::<u32>().ok());
-        let process = pid.and_then(|pid| {
-            processes
+        let process = match pid {
+            Some(pid) => processes
                 .iter()
-                .find(|p| p.pid == pid && model::identity(p) == key)
-        });
+                .find(|p| p.pid == pid && model::identity(p) == key),
+            // A Linux process is named by its whole identity, which starts
+            // with no PID.
+            None => snapshot
+                .wsl_processes
+                .iter()
+                .find(|p| p.wsl_distro.is_some() && model::identity(p) == key),
+        };
         Some(Picked {
             process,
             members: process.into_iter().collect(),
@@ -633,7 +653,11 @@ impl Desktop {
             }));
         let head = self.details_head(
             self.details_process_icon(process, window, cx),
-            model::title(process),
+            // A distribution's group is named after it, not its first process.
+            match model::wsl_group_distro(key) {
+                Some(distro) => distro.to_owned(),
+                None => model::title(process),
+            },
             Some(subtitle),
             controls.into_any_element(),
         );
@@ -987,7 +1011,11 @@ impl Desktop {
         for member in sorted {
             let pid = member.pid;
             let tip = tr!("details.group.open", pid = pid);
-            let target = json!({"pid": pid, "createTime": member.create_time.0});
+            // A Linux PID names a process only within its distribution.
+            let target = match member.wsl_distro.as_deref() {
+                Some(distro) => json!({"pid": pid, "wslDistro": distro}),
+                None => json!({"pid": pid, "createTime": member.create_time.0}),
+            };
             list = list.child(
                 Button::new(SharedString::from(format!(
                     "group-member-{}",

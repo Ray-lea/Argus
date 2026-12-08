@@ -6,6 +6,7 @@ use argus_core::wsl::{DAEMON_INSTALL_PATH, WslDaemonState, WslDistroInfo};
 use super::super::section_rail::SectionCard;
 use super::*;
 use crate::app_command::{AppCommand, RequestMeta};
+use crate::frontend::backend::settings_edit::{Held, SettingsEdit};
 use crate::frontend::widgets::{ButtonExt, Tone};
 use crate::settings::{
     WslDistroSettings, WslProcessDisplay, WslServiceDisplay, WslServiceProbe, WslSettings,
@@ -87,22 +88,53 @@ impl Desktop {
         }
     }
 
+    /// Saves the WSL settings with `mutate` applied. The command carries the
+    /// whole group, so it is made as it is sent, from the settings the
+    /// commands before it answered with: a choice made while another still
+    /// waits does not put that one back.
     fn save_wsl_settings(
         &mut self,
-        mutate: impl FnOnce(&mut WslSettings),
+        mutate: impl FnOnce(&mut WslSettings) + 'static,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let mut next = self.held.settings.wsl.clone();
-        mutate(&mut next);
-        next.prune();
-        self.request(
-            AppCommand::SetWslSettings { wsl: next },
-            Some(Answer::Settings),
-            RequestMeta::default(),
-            window,
-            cx,
-        );
+        let edit: SettingsEdit = Box::new(move |held| {
+            let mut next = held.wsl.clone();
+            mutate(&mut next);
+            next.prune();
+            if next == held.wsl {
+                return Err(Held::Same);
+            }
+            Ok(AppCommand::SetWslSettings { wsl: next })
+        });
+        self.edit_settings(edit, window, cx);
+    }
+
+    /// Starts a daemon install or removal and marks its distribution busy.
+    /// Not while the status is being asked for: the request would be dropped
+    /// for the answer on its way, and the mark would never be cleared.
+    fn manage_wsl_daemon(
+        &mut self,
+        distro: &str,
+        install: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.awaits(&Answer::Wsl) {
+            return;
+        }
+        self.overlay.busy.insert(daemon_busy_key(distro));
+        let distro = distro.to_owned();
+        let meta = RequestMeta {
+            target_name: Some(distro.clone()),
+            ..RequestMeta::default()
+        };
+        let command = if install {
+            AppCommand::InstallWslDaemon { distro }
+        } else {
+            AppCommand::UninstallWslDaemon { distro }
+        };
+        self.request(command, Some(Answer::Wsl), meta, window, cx);
     }
 
     pub(super) fn wsl_cards(&self, cards: &mut Vec<SectionCard>, cx: &mut Context<Self>) {
@@ -121,7 +153,7 @@ impl Desktop {
             false,
             move |this, index, window, cx| {
                 let mode = PROCESS_MODES[index];
-                this.save_wsl_settings(|s| s.process_display = mode, window, cx);
+                this.save_wsl_settings(move |s| s.process_display = mode, window, cx);
             },
             cx,
         );
@@ -159,7 +191,7 @@ impl Desktop {
             false,
             move |this, index, window, cx| {
                 let mode = SERVICE_MODES[index];
-                this.save_wsl_settings(|s| s.service_display = mode, window, cx);
+                this.save_wsl_settings(move |s| s.service_display = mode, window, cx);
             },
             cx,
         );
@@ -198,7 +230,7 @@ impl Desktop {
             false,
             move |this, index, window, cx| {
                 let probe = SERVICE_PROBES[index];
-                this.save_wsl_settings(|s| s.service_probe = probe, window, cx);
+                this.save_wsl_settings(move |s| s.service_probe = probe, window, cx);
             },
             cx,
         );
@@ -280,6 +312,14 @@ impl Desktop {
                     .flex()
                     .flex_col()
                     .gap(px(10.))
+                    .when(status.is_some_and(|s| s.elevated), |d| {
+                        d.child(
+                            div()
+                                .text_size(theme::font(12.))
+                                .text_color(p.muted)
+                                .child(label("settings.wsl.error.elevated")),
+                        )
+                    })
                     .children(rows)
                     .child(
                         div()
@@ -310,8 +350,12 @@ impl Desktop {
 
     fn wsl_distro_row(&self, distro: &WslDistroInfo, cx: &mut Context<Self>) -> AnyElement {
         let p = self.nav.palette;
-        let busy_key = daemon_busy_key(&distro.name);
-        let busy = self.overlay.busy.contains(&busy_key);
+        let busy = self.overlay.busy.contains(&daemon_busy_key(&distro.name));
+        // A status request or another distribution's operation is in flight,
+        // or an elevated Argus has no standard rights to start anything
+        // inside a distribution with.
+        let held_back =
+            self.awaits(&Answer::Wsl) || self.held.wsl.get().is_some_and(|status| status.elevated);
         let (state_text, tone) = daemon_state_pill(distro, busy);
         let is_wsl2 = distro.version >= 2;
 
@@ -323,7 +367,6 @@ impl Desktop {
             }
         };
         let distro_for_install = distro.name.clone();
-        let busy_for_install = busy_key.clone();
         let install_btn = self
             .btn(
                 format!("wsl-install-{}", distro.name),
@@ -335,21 +378,9 @@ impl Desktop {
                     Tone::Plain
                 },
             )
-            .inert(!is_wsl2 || busy)
+            .inert(!is_wsl2 || busy || held_back)
             .on_click(cx.listener(move |this, _, window, cx| {
-                this.overlay.busy.insert(busy_for_install.clone());
-                this.request(
-                    AppCommand::InstallWslDaemon {
-                        distro: distro_for_install.clone(),
-                    },
-                    Some(Answer::Wsl),
-                    RequestMeta {
-                        target_name: Some(distro_for_install.clone()),
-                        ..RequestMeta::default()
-                    },
-                    window,
-                    cx,
-                );
+                this.manage_wsl_daemon(&distro_for_install, true, window, cx);
             }));
 
         let can_uninstall = is_wsl2
@@ -358,7 +389,6 @@ impl Desktop {
                 WslDaemonState::Installed | WslDaemonState::Outdated
             );
         let distro_for_uninstall = distro.name.clone();
-        let busy_for_uninstall = busy_key.clone();
         let uninstall_btn = self
             .btn(
                 format!("wsl-uninstall-{}", distro.name),
@@ -366,21 +396,9 @@ impl Desktop {
                 Some("TrashIcon"),
                 Tone::Plain,
             )
-            .inert(!can_uninstall || busy)
+            .inert(!can_uninstall || busy || held_back)
             .on_click(cx.listener(move |this, _, window, cx| {
-                this.overlay.busy.insert(busy_for_uninstall.clone());
-                this.request(
-                    AppCommand::UninstallWslDaemon {
-                        distro: distro_for_uninstall.clone(),
-                    },
-                    Some(Answer::Wsl),
-                    RequestMeta {
-                        target_name: Some(distro_for_uninstall.clone()),
-                        ..RequestMeta::default()
-                    },
-                    window,
-                    cx,
-                );
+                this.manage_wsl_daemon(&distro_for_uninstall, false, window, cx);
             }));
 
         let version_badge = div()
@@ -473,7 +491,7 @@ impl Desktop {
                     let chosen = (index > 0).then(|| PROCESS_MODES[index - 1]);
                     let name = name_proc.clone();
                     this.save_wsl_settings(
-                        |s| {
+                        move |s| {
                             s.distros
                                 .entry(name)
                                 .or_insert_with(WslDistroSettings::default)
@@ -506,7 +524,7 @@ impl Desktop {
                     let chosen = (index > 0).then(|| SERVICE_MODES[index - 1]);
                     let name = name_svc.clone();
                     this.save_wsl_settings(
-                        |s| {
+                        move |s| {
                             s.distros
                                 .entry(name)
                                 .or_insert_with(WslDistroSettings::default)
@@ -539,7 +557,7 @@ impl Desktop {
                     let chosen = (index > 0).then(|| SERVICE_PROBES[index - 1]);
                     let name = name_probe.clone();
                     this.save_wsl_settings(
-                        |s| {
+                        move |s| {
                             s.distros
                                 .entry(name)
                                 .or_insert_with(WslDistroSettings::default)

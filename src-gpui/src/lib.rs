@@ -156,6 +156,7 @@ pub fn run() -> anyhow::Result<()> {
     if let Some(code) = argus_service::run_mode() {
         std::process::exit(code);
     }
+    argus_app::tasks::enable_standard_wsl();
     let mut options = Options::parse();
     anyhow::ensure!(
         !options.test

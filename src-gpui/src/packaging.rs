@@ -130,23 +130,37 @@ fn links_in(folder: &std::path::Path) -> Vec<std::path::PathBuf> {
 /// for it. Without a desktop shell nothing runs: distribution code is never
 /// launched from an elevated process. Never blocks the uninstall.
 fn remove_wsl_daemons(rest: &[String]) -> i32 {
+    /// The refusal's exit code (ERROR_ACCESS_DENIED): not an invalid
+    /// argument (87).
+    const REFUSED_ELEVATED: i32 = 5;
     use argus_core::wsl::{UNINSTALL_ARG, UNINSTALL_AS_USER_ARG};
+    let elevated = argus_core::privilege::is_elevated();
     match rest {
+        // Under an elevated shell (UAC off, the built-in Administrator) the
+        // desktop user's run is elevated as well: refused, as nothing in a
+        // distribution is started with elevated rights. The daemons stay,
+        // with their records, and the uninstall goes on.
+        [flag] if flag == UNINSTALL_AS_USER_ARG && elevated => {
+            log::warn!("wsl daemon cleanup skipped: the desktop user's run is elevated");
+            return REFUSED_ELEVATED;
+        }
         [flag] if flag == UNINSTALL_AS_USER_ARG => argus_core::wsl::remove_installed_daemons(),
-        [] if !argus_core::privilege::is_elevated() => argus_core::wsl::remove_installed_daemons(),
+        [] if !elevated => argus_core::wsl::remove_installed_daemons(),
         [] => {
             // Each distribution's removal is bounded by its own timeout; this
             // bounds the whole run when several stop responding.
             let timeout = std::time::Duration::from_secs(300);
-            if let Err(error) = argus_app::tasks::run_self_as_desktop_user(
+            match argus_app::tasks::run_self_as_desktop_user(
                 &[UNINSTALL_ARG, UNINSTALL_AS_USER_ARG],
                 timeout,
             ) {
-                log::warn!(
+                Ok(0) => {}
+                Ok(code) => log::warn!("wsl daemon cleanup as the desktop user; code={code}"),
+                Err(error) => log::warn!(
                     "wsl daemon cleanup did not run as the desktop user at {}; code={}",
                     error.stage(),
                     error.code
-                );
+                ),
             }
         }
         _ => return 87,

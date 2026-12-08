@@ -770,13 +770,14 @@
       "installedVersion": "已安装 {version}",
       "outdated": "需要更新",
       "unavailable": "不适用",
-      "installPath": "守护进程将安装至发行版系统目录 {path}，卸载 Argus 时一并移除。",
+      "installPath": "守护进程将安装至发行版系统目录 {path}。经安装程序卸载 Argus 时一并移除；免安装版（含经 Scoop 安装的）不会自动移除，删除 Argus 前请先在此卸载。",
       "installedToast": "已安装 WSL 守护进程。",
       "uninstalledToast": "已卸载 WSL 守护进程。"
     },
     "error": {
       "save": "无法保存 WSL 设置：{error}",
       "unsupported": "当前平台不支持 WSL。",
+      "elevated": "Argus 以管理员权限运行，而桌面本身也具有管理员权限（已关闭 UAC 或使用内置 Administrator 账户）或属于其他账户时，不读取发行版内的进程与服务，也不能安装或卸载守护进程。",
       "distroNotFound": "未找到指定的 WSL 发行版。",
       "wsl1Unsupported": "WSL 1 发行版不支持安装守护进程。",
       "daemonUnavailable": "当前版本尚未包含 WSL 守护进程程序。",

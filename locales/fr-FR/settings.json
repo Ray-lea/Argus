@@ -798,13 +798,14 @@
       "installedVersion": "Installé {version}",
       "outdated": "Mise à jour requise",
       "unavailable": "Non applicable",
-      "installPath": "Le démon est installé dans le chemin système {path} de chaque distribution et supprimé lors de la désinstallation d'Argus.",
+      "installPath": "Le démon est installé dans le chemin système {path} de chaque distribution. La désinstallation d’Argus par son programme d’installation le supprime ; la version portable, y compris installée avec Scoop, ne le supprime pas : désinstallez les démons ici avant de supprimer Argus.",
       "installedToast": "Démon WSL installé.",
       "uninstalledToast": "Démon WSL désinstallé."
     },
     "error": {
       "save": "Impossible d'enregistrer les paramètres WSL : {error}",
       "unsupported": "WSL n'est pas pris en charge sur cette plateforme.",
+      "elevated": "Argus s’exécute en tant qu’administrateur et le bureau lui-même dispose des droits d’administrateur (UAC désactivé ou compte Administrateur intégré) ou appartient à un autre compte. Dans ce cas, Argus ne lit ni les processus ni les services des distributions et ne peut ni installer ni désinstaller le démon.",
       "distroNotFound": "La distribution WSL sélectionnée est introuvable.",
       "wsl1Unsupported": "Les distributions WSL 1 ne prennent pas en charge l'installation du démon.",
       "daemonUnavailable": "Le binaire du démon WSL n'est pas encore inclus dans cette version.",

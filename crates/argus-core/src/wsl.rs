@@ -50,6 +50,11 @@ pub struct WslDistroInfo {
 #[serde(default, rename_all = "camelCase")]
 pub struct WslStatus {
     pub supported: bool,
+    /// Argus runs elevated with no standard rights to start `wsl.exe` with,
+    /// so it reads nothing from the distributions and cannot manage their
+    /// daemons.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub elevated: bool,
     pub distros: Vec<WslDistroInfo>,
 }
 
@@ -69,6 +74,9 @@ pub enum WslError {
     InstallFailed { code: Option<i32> },
     /// Removing the daemon binary from the distribution failed.
     UninstallFailed { code: Option<i32> },
+    /// Argus runs elevated with no standard rights to start `wsl.exe` with:
+    /// it starts nothing inside a distribution then.
+    Elevated,
     /// The installed daemon failed its `--version` verification check.
     VerifyFailed,
 }
@@ -296,10 +304,7 @@ pub fn status() -> WslStatus {
 /// Non-Windows platforms do not have WSL.
 #[cfg(not(windows))]
 pub fn status() -> WslStatus {
-    WslStatus {
-        supported: false,
-        distros: Vec::new(),
-    }
+    WslStatus::default()
 }
 
 /// Installs the Argus WSL daemon into `distro` at [`DAEMON_INSTALL_PATH`].
@@ -333,24 +338,34 @@ pub fn remove_installed_daemons() {
 }
 
 #[cfg(windows)]
-pub use native::{WslDaemonClient, WslProcessCollector};
+pub use native::{
+    RELAY_FAILED, StandardChild, StandardLauncher, WslDaemonClient, WslProcessCollector,
+    set_standard_launcher,
+};
 
 #[cfg(windows)]
 mod native {
     use std::borrow::Cow;
     use std::collections::{HashMap, HashSet};
+    use std::fs::File;
     use std::io::{BufRead, BufReader, Read, Write};
+    use std::os::windows::io::{AsRawHandle, OwnedHandle};
     use std::os::windows::process::CommandExt;
-    use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
+    use std::process::{Child, Command, Stdio};
     use std::sync::mpsc;
     use std::time::{Duration, Instant};
 
-    use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS};
+    use windows::Win32::Foundation::{
+        ERROR_FILE_NOT_FOUND, ERROR_NO_MORE_ITEMS, ERROR_SUCCESS, HANDLE, WAIT_OBJECT_0,
+    };
     use windows::Win32::System::Registry::{
         HKEY, HKEY_CURRENT_USER, KEY_READ, KEY_SET_VALUE, KEY_WRITE, REG_DWORD,
         REG_OPTION_NON_VOLATILE, REG_SZ, REG_VALUE_TYPE, RegCloseKey, RegCreateKeyExW,
         RegDeleteKeyW, RegDeleteValueW, RegEnumKeyExW, RegEnumValueW, RegOpenKeyExW,
         RegQueryValueExW, RegSetValueExW,
+    };
+    use windows::Win32::System::Threading::{
+        GetExitCodeProcess, TerminateProcess, WaitForSingleObject,
     };
     use windows::core::{PCWSTR, PWSTR};
 
@@ -375,6 +390,166 @@ mod native {
     const SERVICES_TIMEOUT: Duration = Duration::from_secs(15);
     /// Longest wait for installing, removing or controlling a service.
     const ACTION_TIMEOUT: Duration = Duration::from_secs(60);
+    /// Largest answer taken from a distribution: a process list of tens of
+    /// thousands of rows fits. A distribution that sends more is cut off, so
+    /// what it writes cannot exhaust the memory of the Argus process.
+    const MAX_RESPONSE: usize = 16 * 1024 * 1024;
+
+    /// A `wsl.exe` started with standard Windows rights for an elevated Argus:
+    /// the process that stands for it, and its standard input and output.
+    pub struct StandardChild {
+        /// Exits with the exit code of `wsl.exe`, or with [`RELAY_FAILED`]
+        /// when it could not run it. Terminating it ends `wsl.exe` as well.
+        pub process: OwnedHandle,
+        pub stdin: File,
+        pub stdout: File,
+    }
+
+    /// How the host starts `wsl.exe` with standard rights while it runs
+    /// elevated (`argus_app::tasks`).
+    pub struct StandardLauncher {
+        /// Whether standard rights exist to start it with: not under an
+        /// elevated desktop shell (UAC off, the built-in Administrator) or
+        /// one of another account.
+        pub available: fn() -> bool,
+        /// Starts `wsl.exe` with these arguments.
+        pub spawn: fn(&[String]) -> std::io::Result<StandardChild>,
+    }
+
+    /// The exit code of a [`StandardChild::process`] that did not run `wsl.exe`.
+    pub const RELAY_FAILED: u32 = 0xA127_0001;
+
+    static LAUNCHER: std::sync::OnceLock<StandardLauncher> = std::sync::OnceLock::new();
+
+    /// Lets an elevated Argus read from distributions: without a launcher it
+    /// starts nothing inside them.
+    pub fn set_standard_launcher(launcher: StandardLauncher) {
+        let _ = LAUNCHER.set(launcher);
+    }
+
+    fn elevated() -> bool {
+        static ELEVATED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *ELEVATED.get_or_init(crate::privilege::is_elevated)
+    }
+
+    /// The launcher an elevated Argus starts code inside a distribution with.
+    fn standard_launcher() -> Option<&'static StandardLauncher> {
+        LAUNCHER.get().filter(|launcher| (launcher.available)())
+    }
+
+    /// Whether Argus may start code inside a distribution: only with standard
+    /// Windows rights. Started from an elevated process, a distribution's root
+    /// could use those rights through WSL's Windows interop.
+    fn launch_allowed() -> bool {
+        !elevated() || standard_launcher().is_some()
+    }
+
+    /// What a `wsl.exe` reaches.
+    #[derive(Clone, Copy, PartialEq)]
+    enum Reach {
+        /// The WSL service on the host only (`--list`).
+        Host,
+        /// Code inside a distribution: never with elevated rights.
+        Inside,
+    }
+
+    enum Process {
+        Direct(Child),
+        Standard(OwnedHandle),
+    }
+
+    /// The exit code of a `wsl.exe`.
+    struct Exit(u32);
+
+    impl Exit {
+        fn success(&self) -> bool {
+            self.0 == 0
+        }
+
+        fn code(&self) -> Option<i32> {
+            Some(self.0 as i32)
+        }
+    }
+
+    /// A running `wsl.exe` (stderr closed, no console window).
+    struct Wsl {
+        process: Process,
+        stdin: Option<File>,
+        stdout: Option<File>,
+    }
+
+    impl Wsl {
+        /// Starts `wsl.exe` with `args`; `stdin` keeps its standard input
+        /// open for the caller, which is closed otherwise.
+        fn spawn(args: &[&str], reach: Reach, stdin: bool) -> std::io::Result<Self> {
+            if reach == Reach::Inside && elevated() {
+                let launcher = standard_launcher().ok_or_else(|| {
+                    std::io::Error::new(
+                        std::io::ErrorKind::PermissionDenied,
+                        "nothing inside a distribution is started with elevated rights",
+                    )
+                })?;
+                let args: Vec<String> = args.iter().map(|arg| (*arg).to_owned()).collect();
+                let child = (launcher.spawn)(&args)?;
+                return Ok(Self {
+                    process: Process::Standard(child.process),
+                    stdin: stdin.then_some(child.stdin),
+                    stdout: Some(child.stdout),
+                });
+            }
+            let mut child = Command::new("wsl.exe")
+                .args(args)
+                .creation_flags(CREATE_NO_WINDOW)
+                .stdin(if stdin { Stdio::piped() } else { Stdio::null() })
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null())
+                .spawn()?;
+            Ok(Self {
+                stdin: child
+                    .stdin
+                    .take()
+                    .map(|pipe| OwnedHandle::from(pipe).into()),
+                stdout: child
+                    .stdout
+                    .take()
+                    .map(|pipe| OwnedHandle::from(pipe).into()),
+                process: Process::Direct(child),
+            })
+        }
+
+        fn try_wait(&mut self) -> std::io::Result<Option<Exit>> {
+            match &mut self.process {
+                Process::Direct(child) => Ok(child
+                    .try_wait()?
+                    .map(|status| Exit(status.code().unwrap_or(1) as u32))),
+                Process::Standard(process) => {
+                    let process = HANDLE(process.as_raw_handle());
+                    if unsafe { WaitForSingleObject(process, 0) } != WAIT_OBJECT_0 {
+                        return Ok(None);
+                    }
+                    let mut code = 0;
+                    unsafe { GetExitCodeProcess(process, &mut code) }
+                        .map_err(std::io::Error::other)?;
+                    if code == RELAY_FAILED {
+                        return Err(std::io::Error::other("wsl.exe was not started"));
+                    }
+                    Ok(Some(Exit(code)))
+                }
+            }
+        }
+
+        fn kill(&mut self) {
+            match &mut self.process {
+                Process::Direct(child) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                }
+                Process::Standard(process) => {
+                    let _ = unsafe { TerminateProcess(HANDLE(process.as_raw_handle()), 1) };
+                }
+            }
+        }
+    }
 
     #[cfg(has_embedded_wsl_daemon)]
     const EMBEDDED_DAEMON: &[u8] = include_bytes!(env!("ARGUS_WSL_DAEMON_BIN"));
@@ -482,28 +657,91 @@ mod native {
         Some(u32::from_le_bytes(data))
     }
 
-    fn record_version(record: &str, distro: &str, version: &str) {
-        let Some(key) = create_key(HKEY_CURRENT_USER, record) else {
-            return;
-        };
-        let name = wide(distro);
-        let val = wide(version);
-        let bytes = unsafe { std::slice::from_raw_parts(val.as_ptr().cast::<u8>(), val.len() * 2) };
-        unsafe {
-            let _ = RegSetValueExW(key.0, PCWSTR(name.as_ptr()), None, REG_SZ, Some(bytes));
-        }
+    /// One registered distribution, as its `Lxss` key describes it.
+    struct Registration {
+        /// The key's name, in lower case: what the daemon records are kept
+        /// under. A distribution registered later under the same name is
+        /// another registration, and inherits no record.
+        guid: String,
+        name: String,
+        version: u32,
+        default: bool,
     }
 
-    fn forget_version(record: &str, distro: &str) {
+    /// The registered distributions, read without starting any.
+    fn registrations() -> Vec<Registration> {
+        let Some(lxss) = open_key(HKEY_CURRENT_USER, LXSS_KEY, KEY_READ) else {
+            return Vec::new();
+        };
+        let default_guid = read_string(&lxss, "DefaultDistribution");
+        let mut found = Vec::new();
+        let mut index = 0u32;
+        loop {
+            let mut subkey = [0u16; 256];
+            let mut len = subkey.len() as u32;
+            let code = unsafe {
+                RegEnumKeyExW(
+                    lxss.0,
+                    index,
+                    Some(PWSTR(subkey.as_mut_ptr())),
+                    &mut len,
+                    None,
+                    None,
+                    None,
+                    None,
+                )
+            };
+            index += 1;
+            if code != ERROR_SUCCESS {
+                break;
+            }
+            let guid = String::from_utf16_lossy(&subkey[..len as usize]);
+            let Some(entry) = open_key(lxss.0, &guid, KEY_READ) else {
+                continue;
+            };
+            let Some(name) = read_string(&entry, "DistributionName") else {
+                continue;
+            };
+            if name.is_empty() {
+                continue;
+            }
+            found.push(Registration {
+                default: default_guid
+                    .as_deref()
+                    .is_some_and(|d| d.eq_ignore_ascii_case(&guid)),
+                guid: guid.to_ascii_lowercase(),
+                name,
+                version: read_dword(&entry, "Version").unwrap_or(1),
+            });
+        }
+        found
+    }
+
+    /// Records the daemon `version` of the registration `guid`; whether the
+    /// record was written.
+    fn record_version(record: &str, guid: &str, version: &str) -> bool {
+        let Some(key) = create_key(HKEY_CURRENT_USER, record) else {
+            return false;
+        };
+        let name = wide(guid);
+        let val = wide(version);
+        let bytes = unsafe { std::slice::from_raw_parts(val.as_ptr().cast::<u8>(), val.len() * 2) };
+        let code =
+            unsafe { RegSetValueExW(key.0, PCWSTR(name.as_ptr()), None, REG_SZ, Some(bytes)) };
+        code == ERROR_SUCCESS
+    }
+
+    fn forget_version(record: &str, guid: &str) {
         let Some(key) = open_key(HKEY_CURRENT_USER, record, KEY_SET_VALUE) else {
             return;
         };
-        let name = wide(distro);
+        let name = wide(guid);
         unsafe {
             let _ = RegDeleteValueW(key.0, PCWSTR(name.as_ptr()));
         }
     }
 
+    /// The daemon versions in `record`, by registration (`Registration::guid`).
     fn recorded_daemons(record: &str) -> HashMap<String, String> {
         let Some(key) = open_key(HKEY_CURRENT_USER, record, KEY_READ) else {
             return HashMap::new();
@@ -535,7 +773,8 @@ mod native {
             if code != ERROR_SUCCESS || kind != REG_SZ.0 {
                 continue;
             }
-            let name = String::from_utf16_lossy(&name_buf[..name_len as usize]);
+            let name =
+                String::from_utf16_lossy(&name_buf[..name_len as usize]).to_ascii_lowercase();
             let units: Vec<u16> = data_buf[..data_len as usize]
                 .as_chunks::<2>()
                 .0
@@ -551,11 +790,19 @@ mod native {
         out
     }
 
-    /// Every distribution with a known daemon, installed by Argus or not.
-    fn known_daemons() -> HashMap<String, String> {
+    /// The names of the distributions with a known daemon, installed by Argus
+    /// or not.
+    fn known_daemons() -> HashSet<String> {
         let mut known = recorded_daemons(SEEN_KEY);
         known.extend(recorded_daemons(TRACK_KEY));
-        known
+        if known.is_empty() {
+            return HashSet::new();
+        }
+        registrations()
+            .into_iter()
+            .filter(|registration| known.contains_key(&registration.guid))
+            .map(|registration| registration.name)
+            .collect()
     }
 
     fn decode_wsl_output(bytes: &[u8]) -> String {
@@ -579,77 +826,63 @@ mod native {
     }
 
     /// Waits for `child` until `deadline`, killing it when the deadline passes.
-    fn wait_until(child: &mut Child, deadline: Instant) -> Option<ExitStatus> {
+    fn wait_until(child: &mut Wsl, deadline: Instant) -> Option<Exit> {
         loop {
             match child.try_wait() {
-                Ok(Some(status)) => return Some(status),
+                Ok(Some(exit)) => return Some(exit),
                 Ok(None) if Instant::now() < deadline => {
                     std::thread::sleep(Duration::from_millis(10));
                 }
                 _ => {
-                    let _ = child.kill();
-                    let _ = child.wait();
+                    child.kill();
                     return None;
                 }
             }
         }
     }
 
-    /// Runs `command` (stdin and stderr closed, no console window) and
-    /// collects its exit status and standard output, or kills it after
-    /// `timeout`: a distribution that stops responding must not hold up the
-    /// caller.
+    /// Runs `wsl.exe` with `args` (stdin closed) and collects its exit code
+    /// and standard output, or kills it after `timeout`: a distribution that
+    /// stops responding must not hold up the caller.
     fn output_with_timeout(
-        mut command: Command,
+        args: &[&str],
+        reach: Reach,
         timeout: Duration,
-    ) -> Option<(ExitStatus, Vec<u8>)> {
+    ) -> Option<(Exit, Vec<u8>)> {
         let deadline = Instant::now() + timeout;
-        let mut child = command
-            .creation_flags(CREATE_NO_WINDOW)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .ok()?;
-        let mut stdout = child.stdout.take()?;
+        let mut child = Wsl::spawn(args, reach, false).ok()?;
+        let Some(mut stdout) = child.stdout.take() else {
+            child.kill();
+            return None;
+        };
         let (tx, rx) = mpsc::channel();
         let reader = std::thread::Builder::new()
             .name("argus-wsl-output".into())
             .spawn(move || {
                 let mut buf = Vec::new();
-                let _ = stdout.read_to_end(&mut buf);
-                let _ = tx.send(buf);
+                let _ = (&mut stdout)
+                    .take(MAX_RESPONSE as u64 + 1)
+                    .read_to_end(&mut buf);
+                let _ = tx.send((buf.len() <= MAX_RESPONSE).then_some(buf));
             });
         if reader.is_err() {
-            let _ = child.kill();
-            let _ = child.wait();
+            child.kill();
             return None;
         }
         let remaining = deadline.saturating_duration_since(Instant::now());
-        let Ok(buf) = rx.recv_timeout(remaining) else {
-            let _ = child.kill();
-            let _ = child.wait();
+        let Ok(Some(buf)) = rx.recv_timeout(remaining) else {
+            child.kill();
             return None;
         };
-        let status = wait_until(&mut child, deadline)?;
-        Some((status, buf))
-    }
-
-    /// `wsl.exe` with `args`, ready for [`output_with_timeout`].
-    fn wsl_command<I, S>(args: I) -> Command
-    where
-        I: IntoIterator<Item = S>,
-        S: AsRef<std::ffi::OsStr>,
-    {
-        let mut command = Command::new("wsl.exe");
-        command.args(args);
-        command
+        let exit = wait_until(&mut child, deadline)?;
+        Some((exit, buf))
     }
 
     /// Queries currently running WSL distributions without waking stopped ones.
     fn running_distros() -> HashSet<String> {
         let Some((status, stdout)) = output_with_timeout(
-            wsl_command(["--list", "--running", "--quiet"]),
+            &["--list", "--running", "--quiet"],
+            Reach::Host,
             LIST_TIMEOUT,
         ) else {
             return HashSet::new();
@@ -677,8 +910,12 @@ mod native {
 
     /// Probes the installed daemon version inside an already-running distribution.
     fn query_live_daemon_version(distro: &str) -> LiveProbe {
+        if !launch_allowed() {
+            return LiveProbe::Unknown;
+        }
         let Some((status, stdout)) = output_with_timeout(
-            wsl_command(["-d", distro, "--exec", DAEMON_INSTALL_PATH, "--version"]),
+            &["-d", distro, "--exec", DAEMON_INSTALL_PATH, "--version"],
+            Reach::Inside,
             LIST_TIMEOUT,
         ) else {
             return LiveProbe::Unknown;
@@ -717,53 +954,19 @@ mod native {
     }
 
     pub(super) fn status() -> WslStatus {
-        let Some(lxss) = open_key(HKEY_CURRENT_USER, LXSS_KEY, KEY_READ) else {
-            return WslStatus {
-                supported: true,
-                distros: Vec::new(),
-            };
-        };
-        let default_guid = read_string(&lxss, "DefaultDistribution");
         let running = running_distros();
         let owned = recorded_daemons(TRACK_KEY);
         let seen = recorded_daemons(SEEN_KEY);
         let mut distros = Vec::new();
-        let mut index = 0u32;
-        loop {
-            let mut subkey = [0u16; 256];
-            let mut len = subkey.len() as u32;
-            let code = unsafe {
-                RegEnumKeyExW(
-                    lxss.0,
-                    index,
-                    Some(PWSTR(subkey.as_mut_ptr())),
-                    &mut len,
-                    None,
-                    None,
-                    None,
-                    None,
-                )
-            };
-            index += 1;
-            if code == ERROR_NO_MORE_ITEMS || code != ERROR_SUCCESS {
-                break;
-            }
-            let guid = String::from_utf16_lossy(&subkey[..len as usize]);
-            let Some(entry) = open_key(lxss.0, &guid, KEY_READ) else {
-                continue;
-            };
-            let Some(name) = read_string(&entry, "DistributionName") else {
-                continue;
-            };
-            if name.is_empty() {
-                continue;
-            }
-            let version = read_dword(&entry, "Version").unwrap_or(1);
-            let default = default_guid
-                .as_deref()
-                .is_some_and(|d| d.eq_ignore_ascii_case(&guid));
+        for Registration {
+            guid,
+            name,
+            version,
+            default,
+        } in registrations()
+        {
             let is_running = running.contains(&name);
-            let recorded = owned.get(&name).or_else(|| seen.get(&name));
+            let recorded = owned.get(&guid).or_else(|| seen.get(&guid));
             let reported = if version < 2 {
                 None
             } else if is_running {
@@ -772,21 +975,21 @@ mod native {
                         if recorded != Some(&line) {
                             // A daemon found without a record was not installed
                             // by Argus, so uninstalling Argus leaves it in place.
-                            let record = if owned.contains_key(&name) {
+                            let record = if owned.contains_key(&guid) {
                                 TRACK_KEY
                             } else {
                                 SEEN_KEY
                             };
-                            record_version(record, &name, &line);
+                            record_version(record, &guid, &line);
                         }
                         Some(line)
                     }
                     LiveProbe::Missing => {
-                        if owned.contains_key(&name) {
-                            forget_version(TRACK_KEY, &name);
+                        if owned.contains_key(&guid) {
+                            forget_version(TRACK_KEY, &guid);
                         }
-                        if seen.contains_key(&name) {
-                            forget_version(SEEN_KEY, &name);
+                        if seen.contains_key(&guid) {
+                            forget_version(SEEN_KEY, &guid);
                         }
                         None
                     }
@@ -822,13 +1025,16 @@ mod native {
         });
         WslStatus {
             supported: true,
+            elevated: !launch_allowed(),
             distros,
         }
     }
 
     pub(super) fn install_daemon(distro: &str) -> Result<WslStatus, WslError> {
-        let current = status();
-        let Some(found) = current.distros.iter().find(|d| d.name == distro) else {
+        if !launch_allowed() {
+            return Err(WslError::Elevated);
+        }
+        let Some(found) = registrations().into_iter().find(|r| r.name == distro) else {
             return Err(WslError::DistroNotFound);
         };
         if found.version < 2 {
@@ -839,8 +1045,8 @@ mod native {
         let install_cmd = format!(
             "mkdir -p -m 755 '{DAEMON_INSTALL_DIR}' && cat > '{DAEMON_INSTALL_PATH}.tmp' && chmod 755 '{DAEMON_INSTALL_PATH}.tmp' && mv -f '{DAEMON_INSTALL_PATH}.tmp' '{DAEMON_INSTALL_PATH}'"
         );
-        let mut child = Command::new("wsl.exe")
-            .args([
+        let mut child = Wsl::spawn(
+            &[
                 "-d",
                 distro,
                 "-u",
@@ -849,13 +1055,13 @@ mod native {
                 "/bin/sh",
                 "-c",
                 &install_cmd,
-            ])
-            .creation_flags(CREATE_NO_WINDOW)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|_| WslError::InstallFailed { code: None })?;
+            ],
+            Reach::Inside,
+            true,
+        )
+        .map_err(|_| WslError::InstallFailed { code: None })?;
+        // The command prints nothing: its output is closed.
+        child.stdout = None;
         let deadline = Instant::now() + ACTION_TIMEOUT;
         // Write from another thread: a distribution that stops reading must
         // not block this call past the deadline.
@@ -875,37 +1081,56 @@ mod native {
             return Err(WslError::InstallFailed { code: exit.code() });
         }
 
-        let LiveProbe::Reported(verified) = query_live_daemon_version(distro) else {
-            return Err(WslError::VerifyFailed);
-        };
-        record_version(TRACK_KEY, distro, &verified);
-        forget_version(SEEN_KEY, distro);
-        // `verified` passed parse_daemon_version: a short printable token.
-        log::info!("wsl daemon installed; version={verified}");
-        Ok(status())
+        // The file is Argus's from here on, whatever its verification says:
+        // recorded first, so that one that cannot be verified now is still
+        // removed with Argus, and never taken for a daemon found in place.
+        if !record_version(TRACK_KEY, &found.guid, env!("CARGO_PKG_VERSION")) {
+            // Without the record the file would be left behind for good.
+            let _ = remove_daemon_files(distro);
+            return Err(WslError::InstallFailed { code: None });
+        }
+        forget_version(SEEN_KEY, &found.guid);
+        match query_live_daemon_version(distro) {
+            LiveProbe::Reported(verified) => {
+                record_version(TRACK_KEY, &found.guid, &verified);
+                // `verified` passed parse_daemon_version: a short printable token.
+                log::info!("wsl daemon installed; version={verified}");
+                Ok(status())
+            }
+            // The distribution answered and the file does not run there: it
+            // is taken out again.
+            LiveProbe::Missing => {
+                if remove_daemon_files(distro).is_ok() {
+                    forget_version(TRACK_KEY, &found.guid);
+                }
+                Err(WslError::VerifyFailed)
+            }
+            // No answer in time: the next status refresh verifies the file.
+            LiveProbe::Unknown => Err(WslError::VerifyFailed),
+        }
     }
 
     pub(super) fn uninstall_daemon(distro: &str) -> Result<WslStatus, WslError> {
-        let current = status();
-        if !current.distros.iter().any(|d| d.name == distro) {
-            forget_version(TRACK_KEY, distro);
-            forget_version(SEEN_KEY, distro);
+        let Some(found) = registrations().into_iter().find(|r| r.name == distro) else {
             return Err(WslError::DistroNotFound);
-        }
+        };
         remove_daemon_files(distro)?;
-        forget_version(TRACK_KEY, distro);
-        forget_version(SEEN_KEY, distro);
+        forget_version(TRACK_KEY, &found.guid);
+        forget_version(SEEN_KEY, &found.guid);
         Ok(status())
     }
 
     fn remove_daemon_files(distro: &str) -> Result<(), WslError> {
+        if !launch_allowed() {
+            return Err(WslError::Elevated);
+        }
         // Only a failed `rm` (or a file still present afterwards) fails the
         // removal; the shared directory may stay when it holds other files.
         let remove_cmd = format!(
             "rm -f '{DAEMON_INSTALL_PATH}' '{DAEMON_INSTALL_PATH}.tmp' && test ! -e '{DAEMON_INSTALL_PATH}' && {{ rmdir '{DAEMON_INSTALL_DIR}' 2>/dev/null; true; }}"
         );
         let (exit, _) = output_with_timeout(
-            wsl_command([
+            &[
                 "-d",
                 distro,
                 "-u",
@@ -914,7 +1139,8 @@ mod native {
                 "/bin/sh",
                 "-c",
                 &remove_cmd,
-            ]),
+            ],
+            Reach::Inside,
             ACTION_TIMEOUT,
         )
         .ok_or(WslError::UninstallFailed { code: None })?;
@@ -934,10 +1160,18 @@ mod native {
             let _ = RegDeleteKeyW(HKEY_CURRENT_USER, PCWSTR(seen_path.as_ptr()));
         }
         let recorded = recorded_daemons(TRACK_KEY);
+        let registered = registrations();
         let mut failed = 0usize;
-        for distro in recorded.keys() {
-            match remove_daemon_files(distro) {
-                Ok(()) => forget_version(TRACK_KEY, distro),
+        for guid in recorded.keys() {
+            // A record is of one registration: a distribution registered since
+            // under the same name holds no daemon of Argus's. With the
+            // registration gone, so are its files.
+            let Some(found) = registered.iter().find(|r| &r.guid == guid) else {
+                forget_version(TRACK_KEY, guid);
+                continue;
+            };
+            match remove_daemon_files(&found.name) {
+                Ok(()) => forget_version(TRACK_KEY, guid),
                 Err(err) => {
                     failed += 1;
                     log::warn!("wsl daemon removal failed: {err:?}");
@@ -955,7 +1189,7 @@ mod native {
     pub(super) fn list_services(
         policy: &super::WslServicePolicy,
     ) -> Vec<crate::services::ServiceInfo> {
-        if !policy.any_possible() {
+        if !policy.any_possible() || !launch_allowed() {
             return Vec::new();
         }
         let running = running_distros();
@@ -966,7 +1200,7 @@ mod native {
         let mut out = Vec::new();
         let mut targets: Vec<(&String, &str)> = running
             .iter()
-            .filter(|d| recorded.contains_key(*d))
+            .filter(|d| recorded.contains(*d))
             .filter_map(|d| policy.probe_for(d).map(|probe| (d, probe)))
             .collect();
         targets.sort_by_key(|t| t.0.to_lowercase());
@@ -982,7 +1216,7 @@ mod native {
                         distro,
                         scope.spawn(move || {
                             let (status, stdout) = output_with_timeout(
-                                wsl_command([
+                                &[
                                     "-d",
                                     distro.as_str(),
                                     "-u",
@@ -991,7 +1225,8 @@ mod native {
                                     DAEMON_INSTALL_PATH,
                                     "--once-services",
                                     probe,
-                                ]),
+                                ],
+                                Reach::Inside,
                                 SERVICES_TIMEOUT,
                             )?;
                             if !status.success() {
@@ -1100,37 +1335,43 @@ mod native {
     /// most its timeout; a daemon that misses it is killed and the client
     /// refuses further requests.
     pub struct WslDaemonClient {
-        child: Child,
-        stdin: ChildStdin,
+        child: Wsl,
+        stdin: File,
         lines: mpsc::Receiver<std::io::Result<String>>,
         broken: bool,
     }
 
     impl WslDaemonClient {
         pub fn connect(distro: &str) -> std::io::Result<Self> {
-            let mut child = Command::new("wsl.exe")
-                .args(["-d", distro, "-u", "root", "--exec", DAEMON_INSTALL_PATH])
-                .creation_flags(CREATE_NO_WINDOW)
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::null())
-                .spawn()?;
+            let mut child = Wsl::spawn(
+                &["-d", distro, "-u", "root", "--exec", DAEMON_INSTALL_PATH],
+                Reach::Inside,
+                true,
+            )?;
             let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
-                let _ = child.kill();
-                let _ = child.wait();
+                child.kill();
                 return Err(std::io::Error::other("missing wsl daemon pipe"));
             };
-            let (tx, lines) = mpsc::channel();
+            // One answer at a time: a daemon that keeps writing waits here
+            // rather than filling a queue.
+            let (tx, lines) = mpsc::sync_channel(1);
             let reader = std::thread::Builder::new()
                 .name("argus-wsl-daemon-reader".into())
                 .spawn(move || {
                     let mut stdout = BufReader::new(stdout);
                     loop {
                         let mut line = String::new();
-                        let result = match stdout.read_line(&mut line) {
+                        let read = (&mut stdout)
+                            .take(MAX_RESPONSE as u64 + 1)
+                            .read_line(&mut line);
+                        let result = match read {
                             Ok(0) => Err(std::io::Error::new(
                                 std::io::ErrorKind::UnexpectedEof,
                                 "wsl daemon closed stdout",
+                            )),
+                            Ok(_) if line.len() > MAX_RESPONSE => Err(std::io::Error::new(
+                                std::io::ErrorKind::InvalidData,
+                                "wsl daemon answer too long",
                             )),
                             Ok(_) => Ok(line),
                             Err(err) => Err(err),
@@ -1142,8 +1383,7 @@ mod native {
                     }
                 });
             if let Err(err) = reader {
-                let _ = child.kill();
-                let _ = child.wait();
+                child.kill();
                 return Err(err);
             }
             Ok(Self {
@@ -1165,7 +1405,7 @@ mod native {
             if result.is_err() {
                 // A late answer must never be taken for the next request's.
                 self.broken = true;
-                let _ = self.child.kill();
+                self.child.kill();
             }
             result
         }
@@ -1210,8 +1450,7 @@ mod native {
                 let _ = self.stdin.write_all(b"{\"cmd\":\"quit\"}\n");
                 let _ = self.stdin.flush();
             }
-            let _ = self.child.kill();
-            let _ = self.child.wait();
+            self.child.kill();
         }
     }
 
@@ -1372,6 +1611,19 @@ mod native {
                 }
             };
 
+            // Elevated, with no standard rights to start the daemons with.
+            if !launch_allowed() {
+                workers.clear();
+                let (lock, cvar) = &*shared;
+                let mut guard = lock.lock().unwrap();
+                guard.rows.clear();
+                if guard.shutdown {
+                    return;
+                }
+                let _ = cvar.wait_timeout(guard, DISCOVER_INTERVAL).unwrap();
+                continue;
+            }
+
             let now = Instant::now();
             if generation != seen_gen
                 || last_discover.is_none_or(|t| now.duration_since(t) >= DISCOVER_INTERVAL)
@@ -1384,7 +1636,7 @@ mod native {
             let recorded = known_daemons();
             let targets: Vec<&String> = cached_running
                 .iter()
-                .filter(|d| policy.is_active(d) && recorded.contains_key(*d))
+                .filter(|d| policy.is_active(d) && recorded.contains(*d))
                 .collect();
             {
                 let (lock, _) = &*shared;
@@ -1442,6 +1694,21 @@ mod native {
                 continue;
             }
             if client.is_none() {
+                // A tick may still wait here after discovery retired this
+                // worker, and a distribution may have stopped since discovery
+                // last looked: connecting would start it again.
+                let current = {
+                    let (lock, _) = &*shared;
+                    let guard = lock.lock().unwrap();
+                    !guard.shutdown && guard.rows.get(&distro).is_some_and(|slot| slot.0 == id)
+                };
+                if !current {
+                    return;
+                }
+                if !running_distros().contains(&distro) {
+                    backoff_until = Some(Instant::now() + RETRY_BACKOFF);
+                    continue;
+                }
                 match WslDaemonClient::connect(&distro) {
                     Ok(connected) => client = Some(connected),
                     Err(_) => {
@@ -1639,6 +1906,7 @@ mod tests {
     fn wsl_status_round_trips_json() {
         let status = WslStatus {
             supported: true,
+            elevated: false,
             distros: vec![WslDistroInfo {
                 name: "Ubuntu".into(),
                 version: 2,

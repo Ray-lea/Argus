@@ -770,13 +770,14 @@
       "installedVersion": "설치됨 {version}",
       "outdated": "업데이트 필요",
       "unavailable": "해당 없음",
-      "installPath": "데몬은 각 배포판의 시스템 경로 {path}에 설치되며 Argus 제거 시 함께 삭제됩니다.",
+      "installPath": "데몬은 각 배포판의 시스템 경로 {path}에 설치됩니다. 설치 프로그램으로 Argus를 제거하면 함께 삭제됩니다. 포터블 버전(Scoop으로 설치한 경우 포함)은 자동으로 삭제하지 않으므로 Argus를 삭제하기 전에 여기에서 제거하세요.",
       "installedToast": "WSL 데몬을 설치했습니다.",
       "uninstalledToast": "WSL 데몬을 제거했습니다."
     },
     "error": {
       "save": "WSL 설정을 저장하지 못했습니다: {error}",
       "unsupported": "이 플랫폼에서는 WSL을 지원하지 않습니다.",
+      "elevated": "Argus를 관리자 권한으로 실행 중이고 바탕 화면 자체도 관리자 권한을 가지거나(UAC 해제 또는 기본 제공 Administrator 계정 사용) 다른 계정에 속한 경우, 배포판 내부의 프로세스와 서비스를 읽지 않으며 데몬을 설치하거나 제거할 수 없습니다.",
       "distroNotFound": "선택한 WSL 배포판을 찾을 수 없습니다.",
       "wsl1Unsupported": "WSL 1 배포판은 데몬 설치를 지원하지 않습니다.",
       "daemonUnavailable": "이 빌드에는 아직 WSL 데몬 바이너리가 포함되어 있지 않습니다.",

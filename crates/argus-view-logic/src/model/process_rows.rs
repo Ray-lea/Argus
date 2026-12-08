@@ -619,6 +619,18 @@ impl WslViewPolicy {
     }
 }
 
+/// The row key of a distribution's group under `vmmemWSL`.
+pub fn wsl_group_key(distro: &str) -> String {
+    format!("{WSL_GROUP_PREFIX}{distro}")
+}
+
+/// The distribution a row key names the group of.
+pub fn wsl_group_distro(key: &str) -> Option<&str> {
+    key.strip_prefix(WSL_GROUP_PREFIX)
+}
+
+const WSL_GROUP_PREFIX: &str = "wsl-distro:";
+
 fn is_vmmem_row(row: &Row) -> bool {
     row.section.is_none()
         && row.primary_process().is_some_and(|p| {
@@ -762,7 +774,7 @@ impl<C: Fn(&Row, &Row) -> Ordering> DistroGroups<'_, '_, C> {
             compare,
         } = *self;
         for (distro, indices) in under_vmmem {
-            let key = format!("wsl-distro:{distro}");
+            let key = wsl_group_key(distro);
             let expanded = is_expanded(&key, options, searching);
             let mut group = Row::process_group(
                 snapshot,
@@ -818,6 +830,14 @@ pub fn apply_wsl_rows(
             continue;
         };
         if !wsl_matches_query(p, &query) {
+            continue;
+        }
+        // The hiding rules, while they are on, hide Linux processes by name
+        // like any other, listed on their own or in a distribution's group.
+        if options
+            .visibility
+            .is_some_and(|rules| rules.hides_process(p))
+        {
             continue;
         }
         let idx = base + offset as u32;
@@ -1235,6 +1255,77 @@ mod tests {
             ["u:user:pc\\alice", "20:1", "21:1", "u:system", "10:1"]
         );
         assert_eq!(headings(&kept), headings(&fresh));
+    }
+
+    #[test]
+    fn hiding_rules_and_unmeasured_rates_apply_to_wsl_rows() {
+        let wsl = |pid: u32, distro: &str, unmeasured: u8| {
+            json!({"pid": pid, "ppid": 0, "createTime": -1, "name": format!("p{pid}"),
+                "instanceKey": format!("wsl:{distro}:{pid}:1"), "wslDistro": distro,
+                "ioRead": 4096, "unmeasured": unmeasured})
+        };
+        let mut snap = Snapshot {
+            processes: vec![
+                serde_json::from_value(json!({"pid": 20, "createTime": 1, "name": "vmmemWSL"}))
+                    .unwrap(),
+            ],
+            ..Default::default()
+        };
+        // I/O (flag 2) is unmeasured on the first sample of process 2.
+        snap.wsl_processes = [wsl(1, "Under", 0), wsl(2, "Under", 2), wsl(3, "Alone", 0)]
+            .iter()
+            .map(|p| serde_json::from_value::<ProcessRow>(p.clone()).unwrap())
+            .collect();
+        let snap = Arc::new(snap);
+        let open = HashSet::from(["20:1".to_owned(), super::wsl_group_key("Under")]);
+        let none = HashSet::new();
+        let hosted = HashMap::new();
+        let rules = crate::visibility::Rules {
+            keep: Default::default(),
+            hide: ["p1".to_owned(), "p3".to_owned()].into(),
+        };
+        let policy = WslViewPolicy {
+            default: WslDisplayMode::UnderVmmem,
+            overrides: HashMap::from([("Alone".to_owned(), WslDisplayMode::Standalone)]),
+        };
+        let build = |visibility| {
+            let options = ProcessOptions {
+                mode: ProcessView::List,
+                query: "",
+                sort: ProcessColumn::Cpu,
+                descending: true,
+                expanded: &open,
+                tree_expanded: &open,
+                sections: &none,
+                hosted: &hosted,
+                visibility,
+                users: None,
+                user_folds: &none,
+                open: false,
+            };
+            apply_wsl_rows(process_rows(&snap, options), &snap, &options, &policy)
+        };
+        let all = build(None);
+        assert_eq!(
+            keys(&all),
+            [
+                "wsl:Alone:3:1",
+                "20:1",
+                "wsl-distro:Under",
+                "wsl:Under:1:1",
+                "wsl:Under:2:1"
+            ]
+        );
+        assert_eq!(all[3].metric(ProcessColumn::Io), Some(4096.));
+        assert_eq!(all[4].metric(ProcessColumn::Io), None);
+        // The group adds up what was measured.
+        assert_eq!(all[2].metric(ProcessColumn::Io), Some(4096.));
+        assert_eq!(
+            keys(&build(Some(&rules))),
+            ["20:1", "wsl-distro:Under", "wsl:Under:2:1"]
+        );
+        assert_eq!(super::wsl_group_distro(&all[2].key), Some("Under"));
+        assert_eq!(super::wsl_group_distro("20:1"), None);
     }
 
     #[test]

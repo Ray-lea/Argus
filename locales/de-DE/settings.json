@@ -791,13 +791,14 @@
       "installedVersion": "Installiert {version}",
       "outdated": "Aktualisierung erforderlich",
       "unavailable": "Nicht zutreffend",
-      "installPath": "Der Daemon wird im Systempfad {path} der Distribution installiert und bei der Deinstallation von Argus entfernt.",
+      "installPath": "Der Daemon wird im Systempfad {path} der Distribution installiert. Die Deinstallation von Argus über das Installationsprogramm entfernt ihn; die portable Version, auch über Scoop installiert, entfernt ihn nicht: Deinstallieren Sie die Daemons hier, bevor Sie Argus entfernen.",
       "installedToast": "WSL-Daemon wurde installiert.",
       "uninstalledToast": "WSL-Daemon wurde deinstalliert."
     },
     "error": {
       "save": "WSL-Einstellungen konnten nicht gespeichert werden: {error}",
       "unsupported": "WSL wird auf dieser Plattform nicht unterstützt.",
+      "elevated": "Argus wird als Administrator ausgeführt, und der Desktop selbst hat Administratorrechte (UAC deaktiviert oder integriertes Administratorkonto) oder gehört zu einem anderen Konto. In diesem Fall liest Argus keine Prozesse oder Dienste in Distributionen und kann den Daemon weder installieren noch deinstallieren.",
       "distroNotFound": "Die ausgewählte WSL-Distribution wurde nicht gefunden.",
       "wsl1Unsupported": "WSL-1-Distributionen unterstützen die Installation des Daemons nicht.",
       "daemonUnavailable": "Die WSL-Daemon-Datei ist in diesem Build noch nicht enthalten.",
