@@ -30,7 +30,7 @@ CI 的 `check.yml` 运行同一项检查；`pnpm verify` 在这三个包有改�
 | 参数 | 适用的脚本 | 作用 |
 | --- | --- | --- |
 | `--arch x64`、`--arch arm64` | `build.mjs`、`bundle.mjs` | 指定目标架构，不指定时跟随当前 Windows 架构 |
-| `--skip-helpers` | `build.mjs` | 复用已签名的辅助程序与已构建的 WSL 守护进程，供签名流水线使用 |
+| `--skip-helpers` | `build.mjs` | 复用已签名的辅助程序，仍构建并嵌入 WSL 守护进程，供签名流水线使用 |
 | `--quick` | `build.mjs` | 以 `quick` 配置构建，见 [quick 构建](#quick-构建) |
 
 交叉指定其他架构时，`build.mjs` 输出到 `target/<triple>/release`。`bundle.mjs` 生成对应架构的安装包。

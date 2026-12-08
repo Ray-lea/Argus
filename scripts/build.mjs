@@ -62,11 +62,12 @@ function buildWslDaemon() {
 }
 
 if (!args.has("--bundle-only")) {
-  let env = process.env;
-  if (!args.has("--skip-helpers")) {
+  // --skip-helpers keeps the Windows helpers as they are (signed already).
+  // The Linux daemon is not signed and is always built, so that the
+  // application embeds it on that path too.
+  if (!args.has("--skip-helpers"))
     run("cargo", ["build", "--locked", ...targetArgs, ...profile, "-p", "argus-service", "--bins"]);
-    env = { ...process.env, ARGUS_WSL_DAEMON_BIN: buildWslDaemon() };
-  }
+  const env = { ...process.env, ARGUS_WSL_DAEMON_BIN: buildWslDaemon() };
   run("cargo", ["build", "--locked", ...targetArgs, ...profile, "-p", "argus", "--bin", "argus"], env);
 }
 if (args.has("--installer") || args.has("--bundle-only"))
