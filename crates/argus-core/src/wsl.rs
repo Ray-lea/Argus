@@ -363,7 +363,7 @@ mod native {
         HKEY, HKEY_CURRENT_USER, KEY_READ, KEY_SET_VALUE, KEY_WRITE, REG_DWORD,
         REG_OPTION_NON_VOLATILE, REG_SZ, REG_VALUE_TYPE, RegCloseKey, RegCreateKeyExW,
         RegDeleteKeyW, RegDeleteValueW, RegEnumKeyExW, RegEnumValueW, RegOpenKeyExW,
-        RegQueryValueExW, RegSetValueExW,
+        RegQueryInfoKeyW, RegQueryValueExW, RegSetValueExW,
     };
     use windows::Win32::System::Threading::{
         GetExitCodeProcess, TerminateProcess, WaitForSingleObject,
@@ -833,6 +833,29 @@ mod native {
         (out, whole)
     }
 
+    /// How many values `record` holds now.
+    fn records_left(record: &str) -> Option<u32> {
+        let key = open_key(HKEY_CURRENT_USER, record, KEY_READ)?;
+        let mut values = 0u32;
+        let code = unsafe {
+            RegQueryInfoKeyW(
+                key.0,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                Some(&mut values),
+                None,
+                None,
+                None,
+                None,
+            )
+        };
+        (code == ERROR_SUCCESS).then_some(values)
+    }
+
     /// The names of the distributions with a known daemon, installed by Argus
     /// or not.
     fn known_daemons() -> HashSet<String> {
@@ -1251,8 +1274,9 @@ mod native {
             }
         }
         // The key goes only with every record in it accounted for: one that
-        // could not be read stays for another attempt.
-        if failed == 0 && all_records {
+        // could not be read stays for another attempt, and so does one an
+        // install wrote meanwhile, which leaves the key with a value.
+        if failed == 0 && all_records && records_left(TRACK_KEY) == Some(0) {
             let key_path = wide(TRACK_KEY);
             unsafe {
                 let _ = RegDeleteKeyW(HKEY_CURRENT_USER, PCWSTR(key_path.as_ptr()));
