@@ -744,11 +744,15 @@ fn build_wsl_tree_rows(
     .emit(&roots, base_depth, out);
 }
 
+/// Whether the row `key` is unfolded: by the set of the view shown, the one
+/// folding the row changes.
 fn is_expanded(key: &str, options: &ProcessOptions<'_>, searching: bool) -> bool {
-    options.open
-        || searching
-        || options.expanded.contains(key)
-        || options.tree_expanded.contains(key)
+    let unfolded = if options.mode == ProcessView::Tree {
+        options.tree_expanded
+    } else {
+        options.expanded
+    };
+    options.open || searching || unfolded.contains(key)
 }
 
 /// What every distro group of one `apply_wsl_rows` pass shares.
@@ -1324,6 +1328,24 @@ mod tests {
             keys(&build(Some(&rules))),
             ["20:1", "wsl-distro:Under", "wsl:Under:2:1"]
         );
+        // Unfolded in the tree view only: the list view, whose own set
+        // folding changes, shows the host row folded.
+        let options = ProcessOptions {
+            mode: ProcessView::List,
+            query: "",
+            sort: ProcessColumn::Cpu,
+            descending: true,
+            expanded: &none,
+            tree_expanded: &open,
+            sections: &none,
+            hosted: &hosted,
+            visibility: None,
+            users: None,
+            user_folds: &none,
+            open: false,
+        };
+        let folded = apply_wsl_rows(process_rows(&snap, options), &snap, &options, &policy);
+        assert_eq!(keys(&folded), ["wsl:Alone:3:1", "20:1"]);
         assert_eq!(super::wsl_group_distro(&all[2].key), Some("Under"));
         assert_eq!(super::wsl_group_distro("20:1"), None);
     }

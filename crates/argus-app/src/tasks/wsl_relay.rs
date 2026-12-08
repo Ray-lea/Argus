@@ -232,16 +232,17 @@ fn spawn_with(exe: &str, args: &[String]) -> io::Result<StandardChild> {
     })
 }
 
-/// Ends every process the relay starts when the relay exits or is terminated.
-fn end_children_with_relay() {
+/// Ends every process the relay starts when the relay exits or is terminated;
+/// whether that is in place.
+fn end_children_with_relay() -> bool {
     let Ok(job) = (unsafe { CreateJobObjectW(None, None) }) else {
-        return;
+        return false;
     };
     let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
     limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
     // The job's handle is kept until the process ends: closing it is what
     // ends the job.
-    let _ = unsafe {
+    unsafe {
         SetInformationJobObject(
             job,
             JobObjectExtendedLimitInformation,
@@ -249,11 +250,13 @@ fn end_children_with_relay() {
             size_of_val(&limits) as u32,
         )
     }
-    .and_then(|()| unsafe { AssignProcessToJobObject(job, GetCurrentProcess()) });
+    .and_then(|()| unsafe { AssignProcessToJobObject(job, GetCurrentProcess()) })
+    .is_ok()
 }
 
 /// The relay itself: `args` are the pipe name and the arguments of `wsl.exe`.
-/// Refuses to run elevated, as under an elevated shell.
+/// Refuses to run elevated, as under an elevated shell, or when `wsl.exe`
+/// would not end with it.
 pub(super) fn run_relay(args: &[String]) -> i32 {
     let failed = RELAY_FAILED as i32;
     let [base, wsl_args @ ..] = args else {
@@ -262,7 +265,9 @@ pub(super) fn run_relay(args: &[String]) -> i32 {
     if !base.starts_with(PIPE_PREFIX) || argus_core::privilege::is_elevated() {
         return failed;
     }
-    end_children_with_relay();
+    if !end_children_with_relay() {
+        return failed;
+    }
     let (Ok(stdin), Ok(stdout)) = (
         File::open(format!("{base}.in")),
         OpenOptions::new().write(true).open(format!("{base}.out")),

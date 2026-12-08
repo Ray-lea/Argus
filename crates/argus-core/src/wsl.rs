@@ -670,9 +670,30 @@ mod native {
 
     /// The registered distributions, read without starting any.
     fn registrations() -> Vec<Registration> {
-        let Some(lxss) = open_key(HKEY_CURRENT_USER, LXSS_KEY, KEY_READ) else {
-            return Vec::new();
+        registered().0
+    }
+
+    /// The registered distributions, and whether the list is whole: not when
+    /// the registry or one of its registrations could not be read, so that a
+    /// registration missing from it is not taken for one that is gone.
+    fn registered() -> (Vec<Registration>, bool) {
+        let path = wide(LXSS_KEY);
+        let mut handle = HKEY::default();
+        let code = unsafe {
+            RegOpenKeyExW(
+                HKEY_CURRENT_USER,
+                PCWSTR(path.as_ptr()),
+                None,
+                KEY_READ,
+                &mut handle,
+            )
         };
+        if code != ERROR_SUCCESS {
+            // Without the key, WSL holds no distribution of this account.
+            return (Vec::new(), code == ERROR_FILE_NOT_FOUND);
+        }
+        let lxss = Key(handle);
+        let mut whole = true;
         let default_guid = read_string(&lxss, "DefaultDistribution");
         let mut found = Vec::new();
         let mut index = 0u32;
@@ -693,18 +714,18 @@ mod native {
             };
             index += 1;
             if code != ERROR_SUCCESS {
+                whole &= code == ERROR_NO_MORE_ITEMS;
                 break;
             }
             let guid = String::from_utf16_lossy(&subkey[..len as usize]);
-            let Some(entry) = open_key(lxss.0, &guid, KEY_READ) else {
+            let name = open_key(lxss.0, &guid, KEY_READ).and_then(|entry| {
+                let name = read_string(&entry, "DistributionName")?;
+                (!name.is_empty()).then_some((entry, name))
+            });
+            let Some((entry, name)) = name else {
+                whole = false;
                 continue;
             };
-            let Some(name) = read_string(&entry, "DistributionName") else {
-                continue;
-            };
-            if name.is_empty() {
-                continue;
-            }
             found.push(Registration {
                 default: default_guid
                     .as_deref()
@@ -714,7 +735,7 @@ mod native {
                 version: read_dword(&entry, "Version").unwrap_or(1),
             });
         }
-        found
+        (found, whole)
     }
 
     /// Records the daemon `version` of the registration `guid`; whether the
@@ -914,7 +935,16 @@ mod native {
             return LiveProbe::Unknown;
         }
         let Some((status, stdout)) = output_with_timeout(
-            &["-d", distro, "--exec", DAEMON_INSTALL_PATH, "--version"],
+            // As root, like every other use of the daemon.
+            &[
+                "-d",
+                distro,
+                "-u",
+                "root",
+                "--exec",
+                DAEMON_INSTALL_PATH,
+                "--version",
+            ],
             Reach::Inside,
             LIST_TIMEOUT,
         ) else {
@@ -928,6 +958,20 @@ mod native {
             Some(_) => LiveProbe::Reported(text.trim().to_owned()),
             None => LiveProbe::Missing,
         }
+    }
+
+    /// Whether the distribution answered that no daemon file is there. A
+    /// daemon that failed to report its version may still be on disk.
+    fn daemon_file_absent(distro: &str) -> bool {
+        let check = format!("[ -e '{DAEMON_INSTALL_PATH}' ] && echo present || echo absent");
+        output_with_timeout(
+            &[
+                "-d", distro, "-u", "root", "--exec", "/bin/sh", "-c", &check,
+            ],
+            Reach::Inside,
+            LIST_TIMEOUT,
+        )
+        .is_some_and(|(_, stdout)| String::from_utf8_lossy(&stdout).trim() == "absent")
     }
 
     fn load_daemon_binary() -> Option<Cow<'static, [u8]>> {
@@ -984,11 +1028,12 @@ mod native {
                         }
                         Some(line)
                     }
+                    // No working daemon. Its record goes only once its file
+                    // is known to be gone: a daemon that failed this once is
+                    // still the one Argus installed.
                     LiveProbe::Missing => {
-                        if owned.contains_key(&guid) {
+                        if recorded.is_some() && daemon_file_absent(&name) {
                             forget_version(TRACK_KEY, &guid);
-                        }
-                        if seen.contains_key(&guid) {
                             forget_version(SEEN_KEY, &guid);
                         }
                         None
@@ -1160,14 +1205,19 @@ mod native {
             let _ = RegDeleteKeyW(HKEY_CURRENT_USER, PCWSTR(seen_path.as_ptr()));
         }
         let recorded = recorded_daemons(TRACK_KEY);
-        let registered = registrations();
+        let (registered, whole) = registered();
         let mut failed = 0usize;
         for guid in recorded.keys() {
             // A record is of one registration: a distribution registered since
             // under the same name holds no daemon of Argus's. With the
-            // registration gone, so are its files.
+            // registration gone, so are its files; one that only could not
+            // be read keeps its record.
             let Some(found) = registered.iter().find(|r| &r.guid == guid) else {
-                forget_version(TRACK_KEY, guid);
+                if whole {
+                    forget_version(TRACK_KEY, guid);
+                } else {
+                    failed += 1;
+                }
                 continue;
             };
             match remove_daemon_files(&found.name) {

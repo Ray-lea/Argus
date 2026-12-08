@@ -72,9 +72,7 @@ pub fn valid_service_name(probe: &str, name: &str) -> bool {
     match probe {
         // A script directly in /etc/init.d, run by its path without a shell:
         // any file name that stays in that directory.
-        "sysv" => {
-            !name.starts_with('.') && !name.chars().any(|c| c == '/' || c.is_control())
-        }
+        "sysv" => !name.starts_with('.') && !name.chars().any(|c| c == '/' || c.is_control()),
         // systemd's unit name characters; OpenRC names pass as an argument.
         _ => name.bytes().all(|b| {
             b.is_ascii_alphanumeric() || matches!(b, b'@' | b'.' | b'_' | b'-' | b':' | b'\\')
@@ -224,7 +222,9 @@ fn probe_sysv() -> Vec<ServiceRow> {
         let Some(name) = entry.file_name().to_str().map(ToOwned::to_owned) else {
             continue;
         };
-        if is_ignored_init_script(&name) {
+        // A name no action accepts is not listed: its status script takes
+        // none of the time the others share.
+        if is_ignored_init_script(&name) || !valid_service_name("sysv", &name) {
             continue;
         }
         names.push(name);
