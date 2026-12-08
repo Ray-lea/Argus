@@ -22,8 +22,9 @@ pub(super) trait ScmControl {
     fn create(&mut self, image: &Path) -> Result<()>;
     /// Makes the registration name `image`.
     fn point(&mut self, image: &Path) -> Result<()>;
-    /// Re-applies the recovery policy to the registration the update keeps.
-    fn recover(&mut self);
+    /// Writes the SCM failure actions (`write_failure_actions`) to the
+    /// registration an update keeps.
+    fn set_failure_actions(&mut self);
     /// Deletes the registration. It may outlast the call, marked for
     /// deletion, while another program holds a handle to it.
     fn delete(&mut self) -> Result<()>;
@@ -242,7 +243,7 @@ fn command(path: &Path) -> Vec<u16> {
 }
 
 fn set_binary(service: &Service, path: &Path) -> Result<()> {
-    set_failure_actions(service);
+    write_failure_actions(service);
     crate::util::file_stage(
         "service ChangeServiceConfigW",
         path,
@@ -273,7 +274,7 @@ fn set_binary(service: &Service, path: &Path) -> Result<()> {
 /// and is not counted as a failure, so the service stays stopped. A refused
 /// policy leaves the service running without it, which is never worth failing
 /// an installation over, so the refusal is only recorded.
-fn set_failure_actions(service: &Service) {
+fn write_failure_actions(service: &Service) {
     let mut actions = [
         SC_ACTION {
             Type: SC_ACTION_RESTART,
@@ -402,7 +403,7 @@ impl ScmControl for Machine<'_> {
                 Some((&desc as *const SERVICE_DESCRIPTIONW).cast()),
             );
         }
-        set_failure_actions(&service);
+        write_failure_actions(&service);
         self.service = Some(service);
         Ok(())
     }
@@ -411,9 +412,9 @@ impl ScmControl for Machine<'_> {
         set_binary(self.service()?, image)
     }
 
-    fn recover(&mut self) {
+    fn set_failure_actions(&mut self) {
         if let Some(service) = self.service.as_ref() {
-            set_failure_actions(service);
+            write_failure_actions(service);
         }
     }
 

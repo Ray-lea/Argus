@@ -828,8 +828,8 @@ mod tests {
             self.register(Some(image.into()));
             Ok(())
         }
-        fn recover(&mut self) {
-            // The policy lives in the SCM, which the world does not model:
+        fn set_failure_actions(&mut self) {
+            // They live in the SCM, which the world does not model:
             // nothing on disk changes and no later step depends on it.
         }
         fn delete(&mut self) -> Result<()> {

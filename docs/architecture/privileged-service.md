@@ -43,6 +43,8 @@
 
 助手把自身程序复制为 `argus-service.exe`，放在系统已知文件夹 Program Files 下的 `Argus Privileged` 中，开发版为 `Argus Privileged Dev`。随后以带引号的绝对路径注册自动启动的 LocalSystem 服务。服务副本不依赖安装目录或免安装版所在的位置。
 
+安装与每次更新都为服务写入失败恢复动作，较早版本注册的服务在更新后补齐。服务进程意外退出后，SCM 依次在 5、15、60 秒后重新启动服务，第四次失败起不再启动。24 小时内没有再次失败时，失败次数归零。正常停止不计为失败，更新与卸载停止的服务不会被重新启动。恢复动作写入失败时只记录诊断日志，不中止安装或更新。
+
 目录、可执行文件和 `owner.sid` 的所有者为 Administrators，只有 Administrators 与 SYSTEM 可写。校验拒绝目录重解析点、不可信所有者和其他账户的写入权限。
 
 受保护路径与注册表的所有者、可写 ACE 按固定 SID 校验，仅信任 SYSTEM、Administrators 和 TrustedInstaller。管理员启动的受保护目录共用此校验。
