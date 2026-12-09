@@ -374,6 +374,26 @@
       "title": "Police",
       "desc": "Police du texte du moniteur de barre des tâches, distincte de la police de l’interface, pour les quatre styles. Les caractères absents de la police s’affichent avec les polices du système.",
       "unsuitable": "La police {name} ne peut pas afficher les mesures. La police par défaut est utilisée."
+    },
+    "offset": {
+      "title": "Décalage",
+      "trayDesc": "Espace entre le moniteur et la zone de notification, pour laisser de la place aux widgets que d’autres applications placent dans la barre des tâches ; mesuré à l’échelle 100 %.",
+      "startDesc": "Espace entre le moniteur et le bord gauche de la barre des tâches, pour laisser de la place aux widgets que d’autres applications y placent ; mesuré à l’échelle 100 %.",
+      "topDesc": "Espace entre le moniteur et le haut de la barre des tâches, pour laisser de la place aux widgets que d’autres applications y placent ; mesuré à l’échelle 100 %.",
+      "unit": "px",
+      "pixels": "Pixels",
+      "reset": "Rétablir",
+      "roomLeft": "Encore {count} px vers la gauche sans masquer de mesure ; le repère indique la position la plus éloignée.",
+      "roomRight": "Encore {count} px vers la droite sans masquer de mesure ; le repère indique la position la plus éloignée.",
+      "roomUp": "Encore {count} px vers le haut sans masquer de mesure ; le repère indique la position la plus éloignée.",
+      "roomDown": "Encore {count} px vers le bas sans masquer de mesure ; le repère indique la position la plus éloignée.",
+      "farthest": "À la position la plus éloignée où toutes les mesures s’affichent.",
+      "cut": {
+        "one": "Pas assez de place : {count} mesure n’est pas affichée et apparaît comme +{count} dans la barre des tâches.",
+        "many": "Pas assez de place : {count} mesures ne sont pas affichées et apparaissent comme +{count} dans la barre des tâches.",
+        "other": "Pas assez de place : {count} mesures ne sont pas affichées et apparaissent comme +{count} dans la barre des tâches."
+      },
+      "unknown": "Une fois le moniteur de barre des tâches affiché, la position la plus éloignée où toutes les mesures s’affichent est indiquée ici."
     }
   },
   "planned": {

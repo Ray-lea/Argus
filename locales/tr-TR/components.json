@@ -371,6 +371,25 @@
       "title": "Yazı tipi",
       "desc": "Dört stilin tümünde, arayüz yazı tipinden ayrı olarak görev çubuğu izleyicisi metninin yazı tipi. Yazı tipinde bulunmayan karakterler için sistem yazı tipleri kullanılır.",
       "unsuitable": "{name} yazı tipi değerleri gösteremiyor. Varsayılan yazı tipi kullanılıyor."
+    },
+    "offset": {
+      "title": "Uzaklık",
+      "trayDesc": "İzleyici ile sistem tepsisi arasında bırakılan uzaklık; diğer uygulamaların görev çubuğuna yerleştirdiği pencere öğelerine yer açar. %100 ölçekte hesaplanır.",
+      "startDesc": "İzleyici ile görev çubuğunun sol kenarı arasında bırakılan uzaklık; diğer uygulamaların görev çubuğuna yerleştirdiği pencere öğelerine yer açar. %100 ölçekte hesaplanır.",
+      "topDesc": "İzleyici ile görev çubuğunun üst kenarı arasında bırakılan uzaklık; diğer uygulamaların görev çubuğuna yerleştirdiği pencere öğelerine yer açar. %100 ölçekte hesaplanır.",
+      "unit": "px",
+      "pixels": "Piksel",
+      "reset": "Varsayılana dön",
+      "roomLeft": "Tüm değerler gösterilmeye devam ederken {count} px daha sola taşınabilir; çentik en uzak konumu gösterir.",
+      "roomRight": "Tüm değerler gösterilmeye devam ederken {count} px daha sağa taşınabilir; çentik en uzak konumu gösterir.",
+      "roomUp": "Tüm değerler gösterilmeye devam ederken {count} px daha yukarı taşınabilir; çentik en uzak konumu gösterir.",
+      "roomDown": "Tüm değerler gösterilmeye devam ederken {count} px daha aşağı taşınabilir; çentik en uzak konumu gösterir.",
+      "farthest": "Tüm değerlerin gösterildiği en uzak konumda.",
+      "cut": {
+        "one": "Yeterli yer yok: {count} değer gösterilmiyor ve görev çubuğunda +{count} olarak görünüyor.",
+        "other": "Yeterli yer yok: {count} değer gösterilmiyor ve görev çubuğunda +{count} olarak görünüyor."
+      },
+      "unknown": "Görev çubuğu izleyicisi göründüğünde, tüm değerlerin gösterildiği en uzak konum burada işaretlenir."
     }
   },
   "planned": {

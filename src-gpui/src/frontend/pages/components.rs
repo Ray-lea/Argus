@@ -5,6 +5,7 @@
 //! (`thresholds`); a planned one is listed with what it will be. A list of
 //! the sections on the left follows the scroll (`section_rail`).
 mod names;
+mod offset;
 mod swap;
 mod thresholds;
 mod value_format;
@@ -1665,13 +1666,7 @@ impl Desktop {
                 "components.taskbar.opacity.desc",
                 vec![opacity],
             ),
-            self.setting_text(
-                "taskbarPlace",
-                "FitWidthIcon",
-                "components.taskbar.place.title",
-                "components.taskbar.place.desc",
-                vec![place],
-            ),
+            self.taskbar_place_card(place, window, cx),
             self.setting_text(
                 "taskbarDisplay",
                 "DisplayIcon",

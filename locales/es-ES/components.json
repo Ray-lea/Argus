@@ -374,6 +374,26 @@
       "title": "Fuente",
       "desc": "Fuente del texto del monitor en la barra de tareas, independiente de la fuente de la interfaz, en los cuatro estilos. Los caracteres que faltan en la fuente se muestran con las fuentes del sistema.",
       "unsuitable": "La fuente {name} no puede mostrar las lecturas. Se usa la fuente predeterminada."
+    },
+    "offset": {
+      "title": "Desplazamiento",
+      "trayDesc": "Espacio entre el monitor y la bandeja para dejar sitio a los widgets que otras aplicaciones colocan en la barra de tareas; medido a escala del 100 %.",
+      "startDesc": "Espacio entre el monitor y el borde izquierdo de la barra de tareas para dejar sitio a los widgets que otras aplicaciones colocan en ella; medido a escala del 100 %.",
+      "topDesc": "Espacio entre el monitor y la parte superior de la barra de tareas para dejar sitio a los widgets que otras aplicaciones colocan en ella; medido a escala del 100 %.",
+      "unit": "px",
+      "pixels": "Píxeles",
+      "reset": "Restablecer",
+      "roomLeft": "Puede moverse {count} px más a la izquierda sin ocultar ninguna lectura; la marca indica el punto más lejano.",
+      "roomRight": "Puede moverse {count} px más a la derecha sin ocultar ninguna lectura; la marca indica el punto más lejano.",
+      "roomUp": "Puede moverse {count} px más arriba sin ocultar ninguna lectura; la marca indica el punto más lejano.",
+      "roomDown": "Puede moverse {count} px más abajo sin ocultar ninguna lectura; la marca indica el punto más lejano.",
+      "farthest": "En el punto más lejano en el que se muestran todas las lecturas.",
+      "cut": {
+        "one": "No hay espacio suficiente: {count} lectura no se muestra y aparece como +{count} en la barra de tareas.",
+        "many": "No hay espacio suficiente: {count} lecturas no se muestran y aparecen como +{count} en la barra de tareas.",
+        "other": "No hay espacio suficiente: {count} lecturas no se muestran y aparecen como +{count} en la barra de tareas."
+      },
+      "unknown": "Cuando se muestre el monitor en la barra de tareas, aquí se marcará el punto más lejano en el que se ven todas las lecturas."
     }
   },
   "planned": {

@@ -1,5 +1,6 @@
 //! Space borrowed from Explorer's classic task-button window.
 
+use super::offset::{Placed, counted, reach};
 use super::{Geometry, Layout, Room, rect_of};
 use windows::Win32::Foundation::HWND;
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -103,13 +104,18 @@ pub(super) struct ClassicSpace {
 }
 
 impl ClassicSpace {
+    /// Narrows the task buttons for a monitor in `room`, `offset` from the
+    /// room's end (where the room ends first, as near it as a reading still
+    /// fits: `offset::reach`), and says where the monitor lies; none where
+    /// no reading fits.
     pub(super) fn place(
         &mut self,
         (strip, tasks): (HWND, HWND),
         geometry: &Geometry,
         room: Room,
+        offset: i32,
         mut fit: impl FnMut(i32) -> Option<Layout>,
-    ) -> Option<(Layout, i32)> {
+    ) -> Option<Placed> {
         let axis = usize::from(geometry.vertical());
         let band = Band { strip, tasks, axis };
         if self
@@ -138,9 +144,9 @@ impl ClassicSpace {
         // Normally one layout suffices. If Explorer imposes a minimum, fit the
         // readings once more within the space it actually granted.
         for _ in 0..2 {
-            let available = end - room.start.max(start + saved.minimum + gap);
-            let layout = fit(available)?;
-            let at = end - [layout.width, layout.height][axis];
+            let length = end - room.start.max(start + saved.minimum + gap);
+            let (layout, offset) = reach(length, offset, &mut fit, counted)?;
+            let at = end - offset - [layout.width, layout.height][axis];
             let wanted = at - gap - start;
             // Buttons at most a gap shorter than asked still clear the
             // monitor: asked again, Explorer would only lay them out so again.
@@ -153,7 +159,12 @@ impl ClassicSpace {
                 saved.applied = bounds.end(axis);
             }
             if bounds.size[axis] <= wanted {
-                return Some((layout, at));
+                return Some(Placed {
+                    layout,
+                    at,
+                    length,
+                    offset,
+                });
             }
             saved.minimum = bounds.size[axis];
         }

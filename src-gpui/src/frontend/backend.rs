@@ -452,6 +452,8 @@ impl Desktop {
                 // The card of the readings with no room and the monitor's
                 // panel list them anew.
                 HostEvent::TaskbarCut => self.refresh_tray(cx),
+                // The settings page offers the offset anew.
+                HostEvent::TaskbarReach => changed = true,
                 HostEvent::TrayWarm { soon } => self.schedule_tray_warm(soon, window, cx),
                 HostEvent::FilesDropped(paths) => {
                     changed = true;

@@ -172,9 +172,9 @@ impl From<TrayMenu> for String {
 
 pub use argus_core::monitors::{
     Decimals, DeskGrouping, DeskLayout, DeskStyle, DesktopMonitor, LIMIT_HOLDS, Limit, MAX_AVERAGE,
-    MAX_TASKBAR_NAME, MONITOR_OPACITIES, Metric, Reading, TaskbarMonitor, TaskbarPlace,
-    TaskbarSize, TaskbarStyle, Thresholds, ValueFormat, font_family, lenient_metrics,
-    lenient_monitor, lenient_order, taskbar_name, taskbar_names, taskbar_swapped,
+    MAX_TASKBAR_NAME, MAX_TASKBAR_OFFSET, MONITOR_OPACITIES, Metric, Reading, TaskbarMonitor,
+    TaskbarOffsets, TaskbarPlace, TaskbarSize, TaskbarStyle, Thresholds, ValueFormat, font_family,
+    lenient_metrics, lenient_monitor, lenient_order, taskbar_name, taskbar_names, taskbar_swapped,
 };
 
 /// Which releases count as updates.
@@ -788,6 +788,10 @@ mod tests {
                 ],
                 order: vec![Metric::Network, Metric::Memory],
                 place: TaskbarPlace::Start,
+                offsets: TaskbarOffsets {
+                    tray: 24,
+                    start: 112,
+                },
                 style: TaskbarStyle::Curves,
                 size: TaskbarSize::Large,
                 rows: 1,
@@ -1102,6 +1106,34 @@ mod tests {
         assert_eq!(tb_state.font, "Contoso Sans");
         font("", &mut tb_state);
         assert_eq!(tb_state.font, "");
+    }
+
+    #[test]
+    fn taskbar_offsets_change_one_side_at_a_time_and_save_only_when_set() {
+        let mut state = TaskbarMonitor::default();
+        let mut patch = TaskbarMonitorPatch::offset(TaskbarPlace::Start, 112);
+        patch.merge(TaskbarMonitorPatch::offset(TaskbarPlace::Tray, 24));
+        patch.apply(&mut state);
+        assert_eq!((state.offsets.start, state.offsets.tray), (112, 24));
+        // One side changed keeps the other; past the most, the most.
+        TaskbarMonitorPatch::offset(TaskbarPlace::Tray, u16::MAX).apply(&mut state);
+        assert_eq!(state.offsets.start, 112);
+        assert_eq!(state.offsets.of(TaskbarPlace::Tray), MAX_TASKBAR_OFFSET);
+        // Saved, only the side set shows; none set, nothing does.
+        let mut settings = Settings::default();
+        settings.taskbar_monitor.offsets = TaskbarOffsets::default().with(TaskbarPlace::Tray, 24);
+        let file: serde_json::Value = serde_json::from_slice(&saved(&settings).unwrap()).unwrap();
+        assert_eq!(
+            file["taskbarMonitor"],
+            serde_json::json!({"offsets": {"tray": 24}})
+        );
+        settings.taskbar_monitor.offsets = TaskbarOffsets::default();
+        let file: serde_json::Value = serde_json::from_slice(&saved(&settings).unwrap()).unwrap();
+        assert!(file.get("taskbarMonitor").is_none());
+        // Offsets that do not read are none, the rest kept.
+        let read: TaskbarMonitor =
+            serde_json::from_str(r#"{"offsets": {"tray": -5}, "rows": 1}"#).unwrap();
+        assert_eq!((read.offsets, read.rows), (TaskbarOffsets::default(), 1));
     }
 
     #[test]

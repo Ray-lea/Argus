@@ -423,6 +423,7 @@ pub fn apply_taskbar_monitor(app: &Host, monitor: &TaskbarMonitor) {
     if let Some(running) = running.as_ref() {
         running.place(
             monitor.place,
+            monitor.offsets,
             look,
             monitor.display.clone(),
             monitor.font.clone(),
@@ -436,6 +437,7 @@ pub fn apply_taskbar_monitor(app: &Host, monitor: &TaskbarMonitor) {
     match taskbar::Monitor::spawn(
         main,
         monitor.place,
+        monitor.offsets,
         look,
         monitor.display.clone(),
         monitor.font.clone(),
@@ -483,6 +485,19 @@ pub fn set_test_taskbar_length(length: Option<i32>) {
 /// on a taskbar.
 pub fn taskbar_cut() -> Vec<String> {
     taskbar::cut()
+}
+
+/// Where the taskbar monitor lies, as the settings page offers its offset;
+/// asked, the monitor keeps working it out for a few seconds more (the page
+/// asks each time it is drawn) and says when it changes
+/// (`HostEvent::TaskbarReach`). None while the monitor shows nowhere or has
+/// not worked it out yet.
+pub fn taskbar_reach() -> Option<taskbar::Reach> {
+    let (reach, watched) = taskbar::watch_reach();
+    if !watched && let Some(monitor) = RUNTIME.taskbar.lock().unwrap().as_ref() {
+        monitor.wake();
+    }
+    reach
 }
 
 /// New readings for the taskbar monitor, one group per metric it shows.

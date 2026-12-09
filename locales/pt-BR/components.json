@@ -374,6 +374,26 @@
       "title": "Fonte",
       "desc": "Fonte do texto do monitor da barra de tarefas, definida separadamente da fonte da interface, nos quatro estilos. Caracteres ausentes na fonte usam as fontes do sistema.",
       "unsuitable": "A fonte {name} não consegue exibir as leituras. A fonte padrão está em uso."
+    },
+    "offset": {
+      "title": "Deslocamento",
+      "trayDesc": "Espaço entre o monitor e a bandeja, para abrir lugar para widgets que outros aplicativos colocam na barra de tarefas; medido na escala de 100%.",
+      "startDesc": "Espaço entre o monitor e a borda esquerda da barra de tarefas, para abrir lugar para widgets que outros aplicativos colocam nela; medido na escala de 100%.",
+      "topDesc": "Espaço entre o monitor e o topo da barra de tarefas, para abrir lugar para widgets que outros aplicativos colocam nela; medido na escala de 100%.",
+      "unit": "px",
+      "pixels": "Pixels",
+      "reset": "Restaurar padrão",
+      "roomLeft": "Pode mover mais {count} px para a esquerda sem ocultar leituras; a marca indica a posição mais distante.",
+      "roomRight": "Pode mover mais {count} px para a direita sem ocultar leituras; a marca indica a posição mais distante.",
+      "roomUp": "Pode mover mais {count} px para cima sem ocultar leituras; a marca indica a posição mais distante.",
+      "roomDown": "Pode mover mais {count} px para baixo sem ocultar leituras; a marca indica a posição mais distante.",
+      "farthest": "Na posição mais distante em que todas as leituras são exibidas.",
+      "cut": {
+        "one": "Espaço insuficiente: {count} leitura não é exibida e aparece como +{count} na barra de tarefas.",
+        "many": "Espaço insuficiente: {count} leituras não são exibidas e aparecem como +{count} na barra de tarefas.",
+        "other": "Espaço insuficiente: {count} leituras não são exibidas e aparecem como +{count} na barra de tarefas."
+      },
+      "unknown": "Quando o monitor da barra de tarefas for exibido, a posição mais distante em que todas as leituras aparecem será marcada aqui."
     }
   },
   "planned": {

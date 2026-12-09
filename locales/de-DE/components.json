@@ -371,6 +371,25 @@
       "title": "Schriftart",
       "desc": "Schriftart der Taskleistenanzeige, unabhängig von der Schriftart der Oberfläche, für alle vier Stile. Fehlende Zeichen werden in den Systemschriftarten angezeigt.",
       "unsuitable": "Die Schriftart {name} kann die Werte nicht darstellen. Die Standardschriftart wird verwendet."
+    },
+    "offset": {
+      "title": "Abstand",
+      "trayDesc": "Abstand zwischen der Anzeige und dem Infobereich, um Platz für Widgets anderer Programme auf der Taskleiste zu lassen; bei 100 % Skalierung gemessen.",
+      "startDesc": "Abstand zwischen der Anzeige und dem linken Rand der Taskleiste, um Platz für Widgets anderer Programme auf der Taskleiste zu lassen; bei 100 % Skalierung gemessen.",
+      "topDesc": "Abstand zwischen der Anzeige und dem oberen Ende der Taskleiste, um Platz für Widgets anderer Programme auf der Taskleiste zu lassen; bei 100 % Skalierung gemessen.",
+      "unit": "px",
+      "pixels": "Pixel",
+      "reset": "Zurücksetzen",
+      "roomLeft": "Noch {count} px weiter nach links, ohne dass Werte ausgeblendet werden; die Markierung zeigt die weiteste Position.",
+      "roomRight": "Noch {count} px weiter nach rechts, ohne dass Werte ausgeblendet werden; die Markierung zeigt die weiteste Position.",
+      "roomUp": "Noch {count} px weiter nach oben, ohne dass Werte ausgeblendet werden; die Markierung zeigt die weiteste Position.",
+      "roomDown": "Noch {count} px weiter nach unten, ohne dass Werte ausgeblendet werden; die Markierung zeigt die weiteste Position.",
+      "farthest": "An der weitesten Position, an der alle Werte angezeigt werden.",
+      "cut": {
+        "one": "Zu wenig Platz: {count} Wert wird nicht angezeigt und erscheint auf der Taskleiste als +{count}.",
+        "other": "Zu wenig Platz: {count} Werte werden nicht angezeigt und erscheinen auf der Taskleiste als +{count}."
+      },
+      "unknown": "Sobald die Taskleistenanzeige erscheint, wird hier die weiteste Position markiert, an der alle Werte angezeigt werden."
     }
   },
   "planned": {

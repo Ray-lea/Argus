@@ -197,6 +197,7 @@
 - `desktopMonitor`、`taskbarMonitor`：经组件页使用的 `set_desktop_monitor`、`set_taskbar_monitor` 修改设置。值如 `{ "enabled": true }`、`{ "metrics": ["cpu", "network"] }`、`{ "opacity": 70 }`。模拟快照下同样执行，只改变测试实例自身的设置与窗口。
 - `taskbarMonitor` 的 `format` 整体替换任务栏监控的数值格式，未写的项取默认值，如 `{ "format": { "brief": true, "average": 3 } }`。
 - `taskbarMonitor` 的 `names` 整体替换各读数在任务栏上的名称，按读数的保存写法为键，如 `{ "names": { "cpuTemperature": "核心" } }`。名称与在名称框中输入时同样整理：去掉首尾空白，最多 12 个字符；空名称与无法识别的读数被舍去。
+- `taskbarMonitor` 的 `trayOffset`、`startOffset` 分别设定托盘旁与任务栏左侧的偏移，100% 缩放下的像素，最大 4000，如 `{ "trayOffset": 120 }`。
 - `thresholds`：如同在组件页的阈值表中修改，经 `set_thresholds` 保存，表中的输入框随之显示新值。值如 `{ "limits": { "cpu": { "high": 30, "critical": 60, "hold": 3 } } }`；某项读数的值为 `null` 时恢复其默认值，`{ "reset": true }` 恢复全部默认值。`hold` 只能取 0、3、5 或 10，读数名称或取值无效时测试实例中止。模拟快照下同样执行。
 - `desktopMonitorMenu`：`topmost`、`locked`、`hide` 或 `look:list`、`look:curves`、`look:gauges`、`look:strip`。
 - `desktopCard`：组的第一项读数的保存写法（如 `cpu`、`memory`），如同指针停在桌面监控的该组上，在小窗口旁打开其设备的读数卡片。其余与 `taskbarCard` 相同：不取得前台，已有监控的卡片时就地换为新的，没有卡片的组使卡片关闭。`false` 如同在小窗口上按下鼠标按键，关闭卡片。监控未显示该组时测试实例中止。
@@ -333,15 +334,25 @@
 
 ### 监控与托盘的字段
 
+`monitors` 为桌面监控与任务栏监控的字段，`tray` 为托盘浮层的字段。
+
+#### 监控
+
 `monitors` 中的 `taskbarFormat` 为任务栏监控的数值格式，`taskbarValues` 为按它写出、交给任务栏监控的各项数值，每项读数一组。`taskbarFont` 为保存的任务栏监控字体，默认时为空字符串；字体对话框以 `dialog` 控制的 `{"role":"taskbar"}` 打开。
 
 `monitors.taskbarNames` 为各读数在任务栏上的名称，`taskbarSwapped` 为在任务栏上交换了上下位置的成对速率（读数的保存写法）。`taskbarLabels` 为最近交给任务栏监控的名称，每项读数一组，每个数值一对：标签与参数名称（无参数名称时为空）。`naming` 为组件页打开的名称框：读数 `reading`、标题 `title` 与框中已输入的文字 `typed`，未打开时为 `null`。
 
 `monitors.taskbarCut` 为任务栏监控因空间不足未显示的读数，按读数的顺序，全部显示时为空数组。`monitors.taskbarPanel` 中各读数选项的 `cut` 表示该项已选而未显示。`monitors.desktop.spots` 为桌面监控交给宿主、指针可停留的组数，绘制后应与 `groups` 相同。
 
+`monitors.taskbarOffsets` 为保存的偏移（`tray`、`start`）。
+
+`monitors.taskbarReach` 为组件页偏移行读到的监控位置，像素均按 100% 缩放计算。其中 `side` 为所在的一侧（`tray` 或 `start`），`vertical` 表示在垂直任务栏上，`offset` 为所在的偏移。`whole` 为读数全部显示的最远偏移，偏移为 0 时也放不下全部读数则为 `null`；`most` 为仍显示一项读数的最远偏移。读取它与组件页绘制偏移行一样，让监控在此后 5 秒内计算这些值，因此首次读取可能为 `null` 或沿用之前的值，经过一次刷新后才是当前的位置；监控不在任务栏上时为 `null`。
+
 `monitors.taskbarLit` 为任务栏监控上次绘制时点亮的部分，未点亮时为 `null`。`target` 为所在块第一项读数的保存写法（“+N”为 `true`），如 CPU 的占用、温度与功耗相邻时停在温度上也为 `cpu`。`rect` 为点亮的范围在监控窗口中的物理像素（左、上、右、下），`parts` 为组成它的各个矩形（两行标签的各行及其间的空隙）。
 
 名称框的输入框在 `formValues` 中为 `taskbarName`。⋯ 的锚点是读数选项的锚点加 `-name`，如 `taskbarMetrics-cpu-cpuTemperature-name`；“恢复默认名称”为 `taskbarName-reset`。
+
+#### 托盘浮层
 
 `tray.cut` 表示列出未显示读数的卡片是否显示，`tray.detailMenu` 表示读数卡片中应用的菜单是否打开。`tray.detail` 为读数卡片的内容，未显示时为 `null`。其中有读数 `reading`、设备 `device`、主数值 `figure`、数据项数 `stats`、列出的应用 `listed` 与其余进程数 `rest`。`unknown` 表示缺少进程的磁盘或网络读数，`page` 为**在性能页打开**所转到的设备，指定的网卡未连接时为空，卡片不显示该按钮。
 

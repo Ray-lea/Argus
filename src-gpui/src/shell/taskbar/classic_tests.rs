@@ -86,6 +86,7 @@ impl Fixture {
         let shared = Arc::new(Shared {
             state: Mutex::new(State {
                 place: TaskbarPlace::Tray,
+                offsets: TaskbarOffsets::default(),
                 look: Look {
                     style: TaskbarStyle::Curves,
                     ..Default::default()
@@ -347,4 +348,27 @@ fn classic_bar_follows_the_tray_and_restores_within_the_strip() {
     bar.refresh();
     bar.worker.detach();
     assert_eq!(rect_of(bar.buttons).unwrap()[2], rect_of(strip).unwrap()[2]);
+}
+
+#[test]
+fn classic_bar_keeps_the_offset_from_the_tray_and_stops_where_the_room_ends() {
+    let mut bar = Fixture::new(false);
+    bar.refresh();
+    let monitor = rect_of(bar.worker.window.unwrap()).unwrap();
+    let scale = unsafe { GetDpiForWindow(bar.host) }.max(96) as f32 / 96.;
+    bar.worker.shared.state.lock().unwrap().offsets = TaskbarOffsets { tray: 20, start: 0 };
+    bar.refresh();
+    let moved = rect_of(bar.worker.window.unwrap()).unwrap();
+    assert_eq!(moved[2], monitor[2] - (20. * scale).round() as i32);
+    assert!(rect_of(bar.buttons).unwrap()[2] < moved[0]);
+    // Past the room, the monitor stops at its end with a reading.
+    bar.worker.shared.state.lock().unwrap().offsets.tray = 4000;
+    bar.refresh();
+    let far = rect_of(bar.worker.window.unwrap()).unwrap();
+    assert!(far[2] < moved[2]);
+    assert_eq!(bar.worker.layout.tiles.len(), 1);
+    assert!(!bar.worker.layout.cut.is_empty());
+    assert!(rect_of(bar.buttons).unwrap()[2] < far[0]);
+    bar.worker.detach();
+    assert_eq!(bar.button_length(), 196);
 }

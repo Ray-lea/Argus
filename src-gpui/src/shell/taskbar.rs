@@ -42,6 +42,9 @@ mod classic;
 #[cfg(test)]
 mod classic_tests;
 mod flags;
+mod offset;
+
+pub(crate) use offset::{Reach, watch as watch_reach};
 
 use super::taskbar_draw::{
     Glow, Group, Layout, Look, PaintScratch, Painter, Reserve, Spot, block_of, lay_out_column,
@@ -49,7 +52,7 @@ use super::taskbar_draw::{
 };
 // The drawing has a `Target` of its own: what it draws into.
 use super::tray_anchor::Edge;
-use crate::settings::{TaskbarPlace, ValueFormat};
+use crate::settings::{TaskbarOffsets, TaskbarPlace, ValueFormat};
 use argus_view_logic::reading_card::Device;
 use argus_view_logic::taskbar_layout::Target;
 use classic::ClassicSpace;
@@ -103,6 +106,9 @@ pub(crate) enum Action {
     Leave = 6,
     /// The readings the monitor has no room for changed (`cut`).
     Cut = 7,
+    /// Where the monitor lies changed while the settings page asks
+    /// (`watch_reach`).
+    Reach = 8,
 }
 
 impl Action {
@@ -115,6 +121,7 @@ impl Action {
             5 => Action::Rest,
             6 => Action::Leave,
             7 => Action::Cut,
+            8 => Action::Reach,
             _ => return None,
         })
     }
@@ -218,6 +225,7 @@ pub(crate) fn shown_on() -> Option<(String, bool)> {
 #[derive(Clone)]
 struct State {
     place: TaskbarPlace,
+    offsets: TaskbarOffsets,
     look: Look,
     /// The display chosen, by its key (`displays::Display::key`); empty
     /// for the primary display.
@@ -265,6 +273,7 @@ impl Monitor {
     pub fn spawn(
         main: HWND,
         place: TaskbarPlace,
+        offsets: TaskbarOffsets,
         look: Look,
         display: String,
         font: String,
@@ -273,6 +282,7 @@ impl Monitor {
         let shared = Arc::new(Shared {
             state: Mutex::new(State {
                 place,
+                offsets,
                 look,
                 display,
                 font,
@@ -296,6 +306,7 @@ impl Monitor {
                 *SHOWN.lock().unwrap() = None;
                 *ON.lock().unwrap() = None;
                 CUT.lock().unwrap().clear();
+                offset::note(None);
                 *LIT.lock().unwrap() = None;
                 *worker.done.0.lock().unwrap() = true;
                 worker.done.1.notify_all();
@@ -313,9 +324,17 @@ impl Monitor {
         self.shared.post(CHANGED);
     }
 
-    pub fn place(&self, place: TaskbarPlace, look: Look, display: String, font: String) {
+    pub fn place(
+        &self,
+        place: TaskbarPlace,
+        offsets: TaskbarOffsets,
+        look: Look,
+        display: String,
+        font: String,
+    ) {
         self.update(|state| {
             state.place = place;
+            state.offsets = offsets;
             state.look = look;
             state.display = display;
             state.font = font;
@@ -326,6 +345,12 @@ impl Monitor {
     /// check.
     pub fn look(&self) {
         self.update(|_| {});
+    }
+
+    /// Has the monitor lay itself out again now, as it is: it works out
+    /// where it lies once the settings page began to ask (`watch_reach`).
+    pub fn wake(&self) {
+        self.shared.post(CHANGED);
     }
 
     /// A test's pointer on `target` of the monitor, or off it for none: it
@@ -1380,12 +1405,12 @@ impl Worker {
         };
         // The first room along the taskbar that holds a reading, with the
         // readings that fit it.
-        let mut fit = |length| {
+        let mut lay = |groups: &[Group], length| {
             if length <= 0 {
                 return None;
             }
-            let (groups, look) = (&state.groups, state.look);
             let reserve = Some((self.reserve.for_format(state.format), now));
+            let look = state.look;
             let layout = if vertical {
                 lay_out_column(groups, width, scale, look, painter, reserve, length)
             } else {
@@ -1393,25 +1418,67 @@ impl Worker {
             };
             (layout.width > 0 && layout.height > 0).then_some(layout)
         };
-        let found = rooms(&geometry, state.place).into_iter().find_map(|room| {
-            if room.narrows
-                && let Some(buttons) = geometry.classic_buttons
-            {
-                let (layout, at) = self.classic.place(buttons, &geometry, room, &mut fit)?;
-                return Some((layout, at, room.at_end));
-            }
-            let layout = fit(room.end - room.start)?;
-            // Free space: the classic buttons, narrowed for another room
-            // before, get their length back.
-            self.classic.clear();
-            let at = room.at(if vertical {
+        let mut fit = |length| lay(&state.groups, length);
+        let along = |layout: &Layout| {
+            if vertical {
                 layout.height
             } else {
                 layout.width
-            });
-            Some((layout, at, room.at_end))
+            }
+        };
+        let pixels = |offset: u16| (f32::from(offset) * scale).round() as i32;
+        let found = rooms(&geometry, state.place).into_iter().find_map(|room| {
+            let offset = pixels(state.offsets.of(room.side()));
+            if room.narrows
+                && let Some(buttons) = geometry.classic_buttons
+            {
+                let placed = self
+                    .classic
+                    .place(buttons, &geometry, room, offset, &mut fit)?;
+                return Some((placed, room));
+            }
+            let length = room.end - room.start;
+            let (layout, offset) = offset::reach(length, offset, &mut fit, offset::counted)?;
+            // Free space: the classic buttons, narrowed for another room
+            // before, get their length back.
+            self.classic.clear();
+            let at = room.at(along(&layout), offset);
+            Some((
+                offset::Placed {
+                    layout,
+                    at,
+                    length,
+                    offset,
+                },
+                room,
+            ))
         });
-        let Some((layout, at, at_end)) = found else {
+        // How far the monitor may go, while the settings page asks: the
+        // length of all the readings, laid out again only where some are
+        // cut and the offset may be why, and the farthest the first reading
+        // and the mark still fit, found as an offset past the room is.
+        let reach = found
+            .as_ref()
+            .filter(|_| offset::watched(now))
+            .map(|(placed, room)| {
+                let cut = !placed.layout.cut.is_empty();
+                let whole = match (cut, placed.offset > 0) {
+                    (false, _) => Some(along(&placed.layout)),
+                    (true, false) => None,
+                    (true, true) => lay(&state.groups, i32::MAX).map(|layout| along(&layout)),
+                };
+                let fit = |length| lay(&state.groups, length);
+                let most = offset::reach(placed.length, i32::MAX, fit, offset::counted)
+                    .map_or(0, |(_, most)| most);
+                let side = room.side();
+                let lengths = offset::Lengths { whole, most };
+                let asked = state.offsets.of(side);
+                offset::Reach::of(side, vertical, placed, lengths, asked, scale)
+            });
+        if (reach.is_some() || found.is_none()) && offset::note(reach) {
+            self.ask(Action::Reach);
+        }
+        let Some((offset::Placed { layout, at, .. }, Room { at_end, .. })) = found else {
             // No room for a reading: every one is cut.
             let all = state
                 .groups
@@ -1867,12 +1934,23 @@ pub(crate) struct Room {
 }
 
 impl Room {
-    /// Where a monitor `length` long starts in it.
-    fn at(&self, length: i32) -> i32 {
+    /// Where a monitor `length` long starts in it, `offset` from the end
+    /// it lies at.
+    fn at(&self, length: i32, offset: i32) -> i32 {
         if self.at_end {
-            self.end - length
+            self.end - offset - length
         } else {
-            self.start
+            self.start + offset
+        }
+    }
+
+    /// The side whose offset a monitor in it takes (`TaskbarOffsets`): the
+    /// tray's at the room's end, the taskbar's start at its start.
+    fn side(&self) -> TaskbarPlace {
+        if self.at_end {
+            TaskbarPlace::Tray
+        } else {
+            TaskbarPlace::Start
         }
     }
 }
@@ -2028,7 +2106,9 @@ mod tests {
 
     #[test]
     fn new_readings_leave_a_missing_taskbar_to_be_looked_for_every_two_seconds() {
-        use super::{CHECK, Group, Look, Monitor, Shared, Sought, State, ValueFormat, Wake};
+        use super::{
+            CHECK, Group, Look, Monitor, Shared, Sought, State, TaskbarOffsets, ValueFormat, Wake,
+        };
         use argus_view_logic::taskbar_layout::Cell;
         use std::sync::atomic::AtomicIsize;
         use std::sync::{Arc, Condvar, Mutex};
@@ -2038,6 +2118,7 @@ mod tests {
             shared: Arc::new(Shared {
                 state: Mutex::new(State {
                     place: TaskbarPlace::default(),
+                    offsets: TaskbarOffsets::default(),
                     look: Look::default(),
                     display: String::new(),
                     font: String::new(),
@@ -2076,7 +2157,14 @@ mod tests {
             }
             if half == 5 {
                 let (display, font) = (String::new(), String::new());
-                monitor.place(TaskbarPlace::default(), Look::default(), display, font);
+                let offsets = TaskbarOffsets::default();
+                monitor.place(
+                    TaskbarPlace::default(),
+                    offsets,
+                    Look::default(),
+                    display,
+                    font,
+                );
                 wakes.push(Wake::Changed);
             }
             if half == 11 {
@@ -2191,7 +2279,7 @@ mod tests {
         rooms(geometry, place)
             .into_iter()
             .find(|room| room.end - room.start >= length)
-            .map(|room| room.at(length))
+            .map(|room| room.at(length, 0))
     }
 
     #[test]
@@ -2401,8 +2489,15 @@ mod tests {
         };
         let above = rooms(&few, TaskbarPlace::Tray)[0];
         assert_eq!((above.start, above.end), (844, 920));
-        assert_eq!(above.at(60), 860);
-        assert_eq!(top.at(60), 4);
+        assert_eq!(above.at(60, 0), 860);
+        assert_eq!(top.at(60, 0), 4);
+        // An offset keeps it from the tray, or from the top.
+        assert_eq!(above.at(60, 16), 844);
+        assert_eq!(top.at(60, 16), 20);
+        assert_eq!(
+            (above.side(), top.side()),
+            (TaskbarPlace::Tray, TaskbarPlace::Start)
+        );
         // On the right, the same in the taskbar's own pixels; the widgets
         // button, a button high, takes the top.
         let right = Geometry {

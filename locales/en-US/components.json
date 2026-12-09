@@ -371,6 +371,25 @@
       "title": "Font",
       "desc": "Font for the taskbar monitor's text, set apart from the interface font, across all four styles. Characters the font lacks use the system fonts.",
       "unsuitable": "The font {name} cannot show the readings. The default font is in use."
+    },
+    "offset": {
+      "title": "Offset",
+      "trayDesc": "The space between the monitor and the tray, to make room for widgets other apps place on the taskbar; measured at 100% scale.",
+      "startDesc": "The space between the monitor and the left edge of the taskbar, to make room for widgets other apps place on the taskbar; measured at 100% scale.",
+      "topDesc": "The space between the monitor and the top of the taskbar, to make room for widgets other apps place on the taskbar; measured at 100% scale.",
+      "unit": "px",
+      "pixels": "Pixels",
+      "reset": "Restore default",
+      "roomLeft": "{count} px more to the left still shows every reading; the tick marks the farthest point.",
+      "roomRight": "{count} px more to the right still shows every reading; the tick marks the farthest point.",
+      "roomUp": "{count} px further up still shows every reading; the tick marks the farthest point.",
+      "roomDown": "{count} px further down still shows every reading; the tick marks the farthest point.",
+      "farthest": "At the farthest point that still shows every reading.",
+      "cut": {
+        "one": "Not enough room: {count} reading is not shown and appears as +{count} on the taskbar.",
+        "other": "Not enough room: {count} readings are not shown and appear as +{count} on the taskbar."
+      },
+      "unknown": "Once the taskbar monitor shows, the farthest point that still shows every reading is marked here."
     }
   },
   "planned": {

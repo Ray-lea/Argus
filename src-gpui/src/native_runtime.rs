@@ -138,6 +138,9 @@ pub enum HostEvent {
     /// The readings the taskbar monitor has no room for changed
     /// (`shell::taskbar_cut`).
     TaskbarCut,
+    /// Where the taskbar monitor lies changed while the settings page
+    /// asks (`shell::taskbar_reach`).
+    TaskbarReach,
     FilesDropped(Vec<String>),
     TaskManagerReady,
     WindowPicked(WindowPickOutcome),
@@ -174,6 +177,7 @@ impl HostEvent {
             Self::TaskbarMonitor(_) => "argus-taskbar-monitor",
             Self::TaskbarCard(_) => "argus-taskbar-card",
             Self::TaskbarCut => "argus-taskbar-cut",
+            Self::TaskbarReach => "argus-taskbar-reach",
             Self::FilesDropped(_) => "argus-files-dropped",
             Self::TaskManagerReady => "argus-taskmgr-ready",
             Self::WindowPicked(_) => "argus-window-picked",
@@ -191,6 +195,7 @@ impl HostEvent {
                 | (Self::ThemeChanged { .. }, Self::ThemeChanged { .. })
                 | (Self::LanguageChanged, Self::LanguageChanged)
                 | (Self::TaskbarCut, Self::TaskbarCut)
+                | (Self::TaskbarReach, Self::TaskbarReach)
                 | (Self::HistoryNotSaved(_), Self::HistoryNotSaved(_))
                 | (Self::HistorySavingChanged, Self::HistorySavingChanged)
         )
