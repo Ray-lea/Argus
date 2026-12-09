@@ -58,6 +58,8 @@ pnpm commitlint origin/main..HEAD
 
 AI의 도움을 받아 작성한 Issue와 Pull Request는 본문에 AI 보조 작성 사실을 명시하고 사용한 정확한 모델명과 버전을 기재해야 합니다. 본문 정리든 코드·문서 작성이든 단순히 "AI"나 도구 이름만 적지 말고 구체적인 모델명과 버전 번호를 명시해 주세요.
 
+맥락이나 사람의 검토, 구체적인 상황에 대한 명확한 설명 없이 AI만으로 생성된 Issue는 바로 닫힙니다.
+
 ## 라이선스
 
 이 저장소에 제출되는 기여는 프로젝트와 동일한 [GNU Affero General Public License v3.0 이상](../../LICENSE)(`AGPL-3.0-or-later`)으로 라이선스됩니다.

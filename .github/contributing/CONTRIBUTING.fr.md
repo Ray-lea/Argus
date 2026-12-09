@@ -58,6 +58,8 @@ Voir [commits et publications](../../docs/development/release.md#提交信息) (
 
 Les tickets et pull requests rédigés avec l’assistance d’une IA doivent le mentionner dans le corps du texte en indiquant précisément le nom et la version du modèle utilisé. Qu’il s’agisse de rédaction de texte, de code ou de documentation, préciser le nom concret du modèle et son numéro de version plutôt que d’écrire simplement « AI » ou le nom d’un outil.
 
+Les tickets générés uniquement par IA, sans contexte, sans relecture humaine ni description claire de la situation concrète, seront fermés directement.
+
 ## Licence
 
 Les contributions soumises à ce dépôt sont placées sous la même licence que le projet : [GNU Affero General Public License version 3 ou ultérieure](../../LICENSE) (`AGPL-3.0-or-later`).
