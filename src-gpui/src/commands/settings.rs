@@ -34,6 +34,7 @@ fn settings_view_with(app: &Host, refresh_gpus: bool) -> SettingsView {
         default_hotkey: crate::settings::DEFAULT_HOTKEY,
         graphics_adapters: crate::settings::list_graphics_adapters(refresh_gpus),
         unread: store.unread(),
+        history_left_behind: None,
     }
 }
 

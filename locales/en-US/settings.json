@@ -433,7 +433,11 @@
         "pause": "Recording pauses during the move and resumes afterwards.",
         "moveAndChange": "Move and change",
         "changeOnly": "Change location",
-        "moved": "The history location has been changed."
+        "moved": "The history location has been changed.",
+        "leftBehind": {
+          "one": "The history location has been changed. {count} file could not be deleted from the previous location and can be deleted manually: {dir}",
+          "other": "The history location has been changed. {count} files could not be deleted from the previous location and can be deleted manually: {dir}"
+        }
       },
       "part": "{name} {size}",
       "parts": {

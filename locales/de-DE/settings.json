@@ -433,7 +433,11 @@
         "pause": "Während des Verschiebens wird die Aufzeichnung angehalten und danach fortgesetzt.",
         "moveAndChange": "Verschieben und ändern",
         "changeOnly": "Speicherort ändern",
-        "moved": "Der Speicherort des Verlaufs wurde geändert."
+        "moved": "Der Speicherort des Verlaufs wurde geändert.",
+        "leftBehind": {
+          "one": "Der Speicherort des Verlaufs wurde geändert. {count} Datei am bisherigen Speicherort konnte nicht gelöscht werden und kann manuell gelöscht werden: {dir}",
+          "other": "Der Speicherort des Verlaufs wurde geändert. {count} Dateien am bisherigen Speicherort konnten nicht gelöscht werden und können manuell gelöscht werden: {dir}"
+        }
       },
       "part": "{name} {size}",
       "parts": {

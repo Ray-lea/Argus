@@ -7,7 +7,16 @@ use super::super::settings::short_time;
 use super::*;
 use crate::frontend::widgets::{ButtonExt, Tone};
 use argus_app::commands::HistoryUsageView;
-use argus_core::history::{HistoryDetail, RecordGroups};
+use argus_core::history::{HistoryDetail, RecordGroups, WriteFailure};
+
+/// What keeps the records from their folder, as the notice and the card say it.
+fn not_saved_key(failure: WriteFailure) -> &'static str {
+    match failure {
+        WriteFailure::Denied => "history.notSaved.denied",
+        WriteFailure::Full => "history.notSaved.full",
+        WriteFailure::Other => "history.notSaved.other",
+    }
+}
 
 /// The time limits offered, in days, and the size limits, in MiB; 0 is none.
 const KEEP_DAYS: [u64; 7] = [7, 14, 30, 90, 180, 365, 0];
@@ -72,6 +81,50 @@ fn days_in(bytes: u64, per_day: f64, merge: Option<u64>) -> u64 {
 }
 
 impl Desktop {
+    /// The recorder has started failing to write its folder: a notice that
+    /// leads to where the folder is changed, which says it too until the
+    /// records reach a folder again.
+    pub(in crate::frontend) fn history_not_saved(
+        &mut self,
+        failure: WriteFailure,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::frontend::widgets::{Handler, ToastKind};
+        let locate: Handler = std::rc::Rc::new(
+            |this: &mut Desktop, window: &mut Window, cx: &mut Context<Desktop>| {
+                this.locate_setting("data", "historyPlace", window, cx)
+            },
+        );
+        self.toast_with(
+            ToastKind::Error,
+            label(not_saved_key(failure)),
+            15000,
+            vec![(label("history.notSaved.locate"), locate)],
+        );
+        self.history_saving_changed(window, cx);
+    }
+
+    /// Whether the records reach their folder has changed: the settings read
+    /// it again, if they have read it at all (opening them reads it anyway).
+    pub(in crate::frontend) fn history_saving_changed(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::app_command::{AppCommand, RequestMeta};
+        if self.held.history_usage.came() {
+            self.request(
+                AppCommand::HistoryUsage,
+                Some(Answer::HistoryUsage),
+                RequestMeta::default(),
+                window,
+                cx,
+            );
+        }
+        cx.notify();
+    }
+
     /// The history's cards, in the order the settings list them.
     pub(in crate::frontend) fn history_cards(
         &self,
@@ -511,6 +564,7 @@ impl Desktop {
         let p = self.nav.palette;
         let dir = usage.map(|u| u.dir.clone()).unwrap_or_default();
         let custom = usage.is_some_and(|u| u.custom);
+        let not_saved = usage.and_then(|u| u.not_saved).map(not_saved_key);
         let busy = self.overlay.busy.contains("historyMove");
         let desc = div()
             .flex()
@@ -524,6 +578,9 @@ impl Desktop {
                         .text_color(p.faint)
                         .child(label("settings.data.history.place.default")),
                 )
+            })
+            .when_some(not_saved, |d, key| {
+                d.child(div().w_full().text_color(p.danger).child(label(key)))
             })
             .into_any_element();
         let open = self

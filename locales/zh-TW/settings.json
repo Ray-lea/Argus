@@ -402,7 +402,8 @@
         "pause": "移動期間暫停記錄，完成後自動繼續。",
         "moveAndChange": "移動並變更",
         "changeOnly": "變更位置",
-        "moved": "已變更歷程記錄的儲存位置。"
+        "moved": "已變更歷程記錄的儲存位置。",
+        "leftBehind": "已變更歷程記錄的儲存位置。原位置中有 {count} 個檔案無法刪除，可手動刪除：{dir}"
       },
       "part": "{name} {size}",
       "parts": {

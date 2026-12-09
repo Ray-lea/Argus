@@ -306,6 +306,7 @@
   },
   "error": {
     "directory": "Tam yoluyla belirtilen yazılabilir bir klasör seçin; yeni ve geçerli konum birbirini içeremez.",
+    "standardRights": "Standart izinlerle çalışan Argus bu klasöre yazamaz; standart izinlerle başlatıldığında geçmiş kaydedilemez. Başka bir klasör seçin.",
     "move": "Geçmiş taşınamadı. Hedefte aynı adlı dosyalar olup olmadığını ve iki klasörün erişim haklarını denetleyin.",
     "save": "Geçmiş ayarları kaydedilemedi.",
     "open": "Geçmiş klasörü Dosya Gezgini'nde açılamadı.",
@@ -397,5 +398,11 @@
   },
   "page": {
     "system": "Sistem geçmişi"
+  },
+  "notSaved": {
+    "denied": "Geçmiş kaydedilmiyor: Argus geçmiş klasörüne yazamıyor.",
+    "full": "Geçmiş kaydedilmiyor: geçmiş klasörünün bulunduğu sürücü dolu.",
+    "other": "Geçmiş kaydedilmiyor: geçmiş klasörüne yazılamadı. Ayrıntılar için tanılama günlüğüne bakın.",
+    "locate": "Konumu değiştir"
   }
 }

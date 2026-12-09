@@ -4,6 +4,10 @@
 use super::*;
 use std::time::{Duration, Instant};
 
+/// Failures in a row after which the interface hears that the records are
+/// not being saved.
+const FAILING_AFTER: u32 = 2;
+
 #[derive(Default)]
 pub(super) struct ProcAcc {
     pub(super) disk_read: Mean,
@@ -201,8 +205,7 @@ impl HistoryRecorder {
         self.live = Live::default();
         self.catalog = Catalog::default();
         self.shared.store(Arc::default());
-        self.retry_after = None;
-        self.io_failures = 0;
+        self.note_io_success();
         clear(&self.dir)
     }
 
@@ -248,7 +251,7 @@ impl HistoryRecorder {
             && self.can_retry_io()
             && let Err(error) = self.open(s.timestamp, boot, unbiased_ms())
         {
-            self.note_io_failure();
+            self.note_io_failure(&error);
             crate::diagnostics::file_failure(
                 "history open",
                 &day_path(&self.dir, slot.div_euclid(DAY_MS)),
@@ -443,7 +446,10 @@ impl HistoryRecorder {
         self.retry_after.is_none_or(|at| Instant::now() >= at)
     }
 
-    fn note_io_failure(&mut self) {
+    /// Backs off, and from the second failure in a row on (the first retry
+    /// comes five seconds later, past most brief locks) tells the interface
+    /// that the records are not being saved (`health`).
+    pub(super) fn note_io_failure(&mut self, error: &io::Error) {
         let backoff = match self.io_failures {
             0 => Duration::from_secs(5),
             1 => Duration::from_secs(15),
@@ -452,9 +458,15 @@ impl HistoryRecorder {
         };
         self.io_failures = self.io_failures.saturating_add(1);
         self.retry_after = Some(Instant::now() + backoff);
+        if self.io_failures >= FAILING_AFTER {
+            health::failed(&self.dir, WriteFailure::of(error));
+        }
     }
 
-    fn note_io_success(&mut self) {
+    pub(super) fn note_io_success(&mut self) {
+        if self.io_failures >= FAILING_AFTER {
+            health::cleared(&self.dir);
+        }
         self.io_failures = 0;
         self.retry_after = None;
     }
@@ -483,7 +495,7 @@ impl HistoryRecorder {
         rec.boot = Some(boot);
         rec.clock_is_live = true;
         if let Err(e) = rec.open(ts, boot, unbiased_ms()) {
-            rec.note_io_failure();
+            rec.note_io_failure(&e);
             crate::diagnostics::file_failure(
                 "history start marker",
                 &day_path(&rec.dir, ts.div_euclid(DAY_MS)),
@@ -518,7 +530,7 @@ impl HistoryRecorder {
             }
             Err(error) => {
                 self.file = None;
-                self.note_io_failure();
+                self.note_io_failure(&error);
                 crate::diagnostics::file_failure(
                     "history frame write",
                     &day_path(&self.dir, w.start.div_euclid(DAY_MS)),
@@ -567,6 +579,8 @@ impl HistoryRecorder {
             }
             entries
         });
+        // A failure told goes with the recorder; the next one tells its own.
+        self.note_io_success();
         if let Some(file) = &self.file {
             self.measurement.save(&self.dir, file.day);
         }

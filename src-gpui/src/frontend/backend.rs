@@ -472,6 +472,10 @@ impl Desktop {
                 HostEvent::SettingsNotSaved { command, error } => {
                     self.settings_not_saved(command, error, window, cx);
                 }
+                HostEvent::HistoryNotSaved(failure) => {
+                    self.history_not_saved(failure, window, cx);
+                }
+                HostEvent::HistorySavingChanged => self.history_saving_changed(window, cx),
             }
             super::trace_work(trace_name, what.as_deref(), started);
         }

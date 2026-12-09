@@ -136,10 +136,27 @@ impl Desktop {
             "history_move" | "history_reset_dir" => {
                 self.overlay.busy.remove("historyMove");
                 self.perf.history_move_to = None;
-                self.notify_toast(
-                    ToastKind::Success,
-                    label("settings.data.history.place.moved"),
-                );
+                // Copies the folder given up could not delete are left to
+                // the user, who needs to hear where they are.
+                let left = match reply {
+                    AppReply::Settings(view) => view.history_left_behind.as_ref(),
+                    _ => None,
+                };
+                match left {
+                    Some(left) => self.notify_toast_for(
+                        ToastKind::Info,
+                        theme::counted(
+                            "settings.data.history.place.leftBehind",
+                            left.files as u64,
+                            &[("dir", &left.dir)],
+                        ),
+                        15000,
+                    ),
+                    None => self.notify_toast(
+                        ToastKind::Success,
+                        label("settings.data.history.place.moved"),
+                    ),
+                }
                 self.request(
                     AppCommand::HistoryUsage,
                     Some(Answer::HistoryUsage),

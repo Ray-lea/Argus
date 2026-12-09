@@ -43,14 +43,14 @@ include!(concat!(env!("OUT_DIR"), "/taskmgr-assets.rs"));
 
 use argus_core::{Collector, MetaStore, Snapshot, services::ServiceCatalog};
 use argus_service::RuleRunner;
-use native_runtime::{Channel, Host};
+use native_runtime::{Channel, Host, HostEvent};
 use sampler::{Control, Sampler};
 use settings::SettingsStore;
 use std::{
     path::PathBuf,
     sync::{
         Arc, OnceLock, RwLock,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
 };
 static TASKMGR_COMPLETED: AtomicBool = AtomicBool::new(false);
@@ -370,6 +370,10 @@ pub fn run() -> anyhow::Result<()> {
     state.sampler.send(Control::Subscribe(Channel::new({
         let host = host.clone();
         let test = options.test;
+        // Failures the window has heard of: the sampler records history
+        // before it sends the sample on, so a new one shows here.
+        let failures_heard = AtomicU64::new(argus_core::history::write_failures_begun());
+        let failure_changes_heard = AtomicU64::new(argus_core::history::write_failures_changed());
         move |snapshot: Snapshot| {
             diagnostics::log_hardware_once(&snapshot);
             if !test || shell::test_tray_delay().is_some() {
@@ -378,6 +382,15 @@ pub fn run() -> anyhow::Result<()> {
                 shell::set_tray_reading(f64::from(snapshot.system.cpu), mem);
             }
             *host.latest().0.write().unwrap() = Some(Arc::new(snapshot));
+            let begun = argus_core::history::write_failures_begun();
+            let changed = argus_core::history::write_failures_changed();
+            let began = failures_heard.swap(begun, Ordering::AcqRel) != begun;
+            let moved = failure_changes_heard.swap(changed, Ordering::AcqRel) != changed;
+            match argus_core::history::latest_write_failure() {
+                Some(failure) if began => host.emit(HostEvent::HistoryNotSaved(failure)),
+                _ if began || moved => host.emit(HostEvent::HistorySavingChanged),
+                _ => {}
+            }
             host.wake();
             Ok(())
         }

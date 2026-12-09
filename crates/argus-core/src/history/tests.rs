@@ -4,6 +4,7 @@ mod adapters;
 mod damage;
 mod events;
 mod retention;
+mod storage;
 use super::*;
 use crate::hardware::Hardware;
 use crate::process::ProcessRow;

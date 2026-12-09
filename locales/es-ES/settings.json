@@ -436,7 +436,12 @@
         "pause": "El registro se pausa durante el traslado y se reanuda después.",
         "moveAndChange": "Mover y cambiar",
         "changeOnly": "Cambiar ubicación",
-        "moved": "Se cambió la ubicación del historial."
+        "moved": "Se cambió la ubicación del historial.",
+        "leftBehind": {
+          "one": "Se cambió la ubicación del historial. No se pudo eliminar {count} archivo de la ubicación anterior; se puede eliminar manualmente: {dir}",
+          "many": "Se cambió la ubicación del historial. No se pudieron eliminar {count} archivos de la ubicación anterior; se pueden eliminar manualmente: {dir}",
+          "other": "Se cambió la ubicación del historial. No se pudieron eliminar {count} archivos de la ubicación anterior; se pueden eliminar manualmente: {dir}"
+        }
       },
       "part": "{name} {size}",
       "parts": {

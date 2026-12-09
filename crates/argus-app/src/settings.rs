@@ -24,7 +24,7 @@ pub use monitors::{DesktopMonitorPatch, TaskbarMonitorPatch, ThresholdsPatch};
 use serde::{Deserialize, Serialize};
 #[cfg(test)]
 use store::saved;
-pub use store::{SettingsStore, SettingsView, Unsaved};
+pub use store::{HistoryLeftBehind, SettingsStore, SettingsView, Unsaved};
 
 pub const DEFAULT_HOTKEY: &str = "Ctrl+Alt+Escape";
 /// The cadences on offer while minimized or in the tray, ms (Settings and the

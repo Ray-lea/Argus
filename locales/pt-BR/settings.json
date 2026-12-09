@@ -436,7 +436,12 @@
         "pause": "A gravação é pausada durante a movimentação e retomada automaticamente ao concluir.",
         "moveAndChange": "Mover e alterar",
         "changeOnly": "Alterar local",
-        "moved": "O local do histórico foi alterado."
+        "moved": "O local do histórico foi alterado.",
+        "leftBehind": {
+          "one": "O local do histórico foi alterado. Não foi possível excluir {count} arquivo do local anterior; ele pode ser excluído manualmente: {dir}",
+          "many": "O local do histórico foi alterado. Não foi possível excluir {count} arquivos do local anterior; eles podem ser excluídos manualmente: {dir}",
+          "other": "O local do histórico foi alterado. Não foi possível excluir {count} arquivos do local anterior; eles podem ser excluídos manualmente: {dir}"
+        }
       },
       "part": "{name} {size}",
       "parts": {

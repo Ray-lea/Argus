@@ -164,13 +164,19 @@ fn probe_suffix() -> io::Result<String> {
     }
 }
 
+/// Checks that the records can go to `destination`: by writing a probe file
+/// there and, when this run is elevated, by asking whether Argus started
+/// with standard rights could keep it too (`standard_access`).
 pub fn validate_directory(current: &Path, destination: &Path) -> io::Result<()> {
     distinct(current, destination)?;
     let _owner = owned_directory(destination)?;
     let id = probe_suffix()?;
     let probe = destination.join(format!(".argus-write-{id}"));
     let mut file = fs::File::create_new(&probe)?;
-    let result = file.write_all(b"Argus").and_then(|()| file.sync_all());
+    let result = file
+        .write_all(b"Argus")
+        .and_then(|()| file.sync_all())
+        .and_then(|()| super::standard_access::check(destination, &file));
     drop(file);
     let cleanup = fs::remove_file(probe);
     result.and(cleanup)

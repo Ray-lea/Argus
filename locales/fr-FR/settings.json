@@ -436,7 +436,12 @@
         "pause": "L’enregistrement est suspendu pendant le déplacement puis reprend.",
         "moveAndChange": "Déplacer et modifier",
         "changeOnly": "Modifier l’emplacement",
-        "moved": "L’emplacement de l’historique a été modifié."
+        "moved": "L’emplacement de l’historique a été modifié.",
+        "leftBehind": {
+          "one": "L’emplacement de l’historique a été modifié. {count} fichier n’a pas pu être supprimé de l’ancien emplacement et peut être supprimé manuellement : {dir}",
+          "many": "L’emplacement de l’historique a été modifié. {count} fichiers n’ont pas pu être supprimés de l’ancien emplacement et peuvent être supprimés manuellement : {dir}",
+          "other": "L’emplacement de l’historique a été modifié. {count} fichiers n’ont pas pu être supprimés de l’ancien emplacement et peuvent être supprimés manuellement : {dir}"
+        }
       },
       "part": "{name} {size}",
       "parts": {

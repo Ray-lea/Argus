@@ -4,7 +4,8 @@ use windows::Win32::Foundation::{HANDLE, LUID};
 use windows::Win32::Security::{
     AdjustTokenPrivileges, GetTokenInformation, LUID_AND_ATTRIBUTES, LookupPrivilegeValueW,
     SE_DEBUG_NAME, SE_PRIVILEGE_ENABLED, TOKEN_ADJUST_PRIVILEGES, TOKEN_ELEVATION,
-    TOKEN_PRIVILEGES, TOKEN_QUERY, TokenElevation,
+    TOKEN_ELEVATION_TYPE, TOKEN_LINKED_TOKEN, TOKEN_PRIVILEGES, TOKEN_QUERY, TokenElevation,
+    TokenElevationType, TokenElevationTypeFull, TokenLinkedToken,
 };
 use windows::Win32::System::Threading::{
     GetCurrentProcess, GetCurrentThread, HIGH_PRIORITY_CLASS, OpenProcessToken, SetPriorityClass,
@@ -33,6 +34,43 @@ pub fn is_elevated() -> bool {
         )
         .is_ok()
             && elevation.TokenIsElevated != 0
+    }
+}
+
+/// The account's standard token while this process runs elevated with a split
+/// token (an administrator who accepted UAC): what Argus started without
+/// elevation would hold. Without `SeTcbPrivilege` Windows hands it out at the
+/// identification level, enough for `AccessCheck` but not to act as. `None`
+/// when the process is not elevated or has no linked token (UAC off, the
+/// built-in Administrator, another account's credentials).
+pub(crate) fn standard_token() -> Option<OwnedHandle> {
+    unsafe {
+        let mut token = HANDLE::default();
+        OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).ok()?;
+        let token = OwnedHandle(token);
+        let mut kind = TOKEN_ELEVATION_TYPE::default();
+        let mut len = 0u32;
+        GetTokenInformation(
+            token.0,
+            TokenElevationType,
+            Some((&mut kind as *mut TOKEN_ELEVATION_TYPE).cast()),
+            std::mem::size_of::<TOKEN_ELEVATION_TYPE>() as u32,
+            &mut len,
+        )
+        .ok()?;
+        if kind != TokenElevationTypeFull {
+            return None;
+        }
+        let mut linked = TOKEN_LINKED_TOKEN::default();
+        GetTokenInformation(
+            token.0,
+            TokenLinkedToken,
+            Some((&mut linked as *mut TOKEN_LINKED_TOKEN).cast()),
+            std::mem::size_of::<TOKEN_LINKED_TOKEN>() as u32,
+            &mut len,
+        )
+        .ok()?;
+        Some(OwnedHandle(linked.LinkedToken))
     }
 }
 

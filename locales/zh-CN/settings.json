@@ -424,7 +424,8 @@
         "pause": "移动期间暂停记录，完成后自动继续。",
         "moveAndChange": "移动并更改",
         "changeOnly": "更改位置",
-        "moved": "已更改历史记录的保存位置。"
+        "moved": "已更改历史记录的保存位置。",
+        "leftBehind": "已更改历史记录的保存位置。原位置中有 {count} 个文件无法删除，可手动删除：{dir}"
       },
       "part": "{name} {size}",
       "parts": {

@@ -38,8 +38,9 @@ use crate::ports::{
 };
 use crate::sampler::{ClearHistoryError, Control, Sampler, StorageController};
 use crate::settings::{
-    BACKGROUND_INTERVALS, DesktopMonitorPatch, GraphicsAdapter, HistoryOptionsPatch, Language,
-    SettingsStore, TaskbarMonitorPatch, Theme, ThresholdsPatch, TrayIcon, TrayMenu, Unsaved,
+    BACKGROUND_INTERVALS, DesktopMonitorPatch, GraphicsAdapter, HistoryLeftBehind,
+    HistoryOptionsPatch, Language, SettingsStore, TaskbarMonitorPatch, Theme, ThresholdsPatch,
+    TrayIcon, TrayMenu, Unsaved,
 };
 use crate::tasks::TaskError;
 
@@ -143,6 +144,9 @@ pub struct HistoryUsageView {
     pub dir: String,
     pub default_dir: String,
     pub custom: bool,
+    /// Why the records do not reach the folder, while the recorder keeps
+    /// failing to write there.
+    pub not_saved: Option<history::WriteFailure>,
 }
 
 pub struct HistoryLocation<'a> {
@@ -1012,6 +1016,7 @@ pub fn history_usage(store: &SettingsStore, location: &HistoryLocation<'_>) -> H
         dir: path.display().to_string(),
         default_dir: location.default.display().to_string(),
         custom: path != location.default,
+        not_saved: history::write_failure(&path),
     }
 }
 
@@ -1030,6 +1035,9 @@ pub enum HistoryCommandError {
     SamplerStalled,
     Save,
     Directory,
+    /// This run is elevated and can write the folder, but Argus started with
+    /// the account's standard rights could not (GitHub issue 327).
+    StandardRights,
     Move,
     Open,
     Clear,
@@ -1115,13 +1123,15 @@ pub fn set_history_options(
     Ok(())
 }
 
+/// Changes the history folder, moving the records along when asked. What
+/// the folder given up kept of them is told back.
 pub fn history_move(
     store: &SettingsStore,
     sampler: &Sampler,
     location: &HistoryLocation<'_>,
     dir: String,
     move_records: bool,
-) -> Result<(), HistoryCommandError> {
+) -> Result<Option<HistoryLeftBehind>, HistoryCommandError> {
     // The folder in use stands in for the one the unread settings name:
     // nothing moves from it.
     if store.unread() {
@@ -1138,13 +1148,23 @@ pub fn history_move(
         store
             .update(|s| s.history_dir = None)
             .map_err(|_| HistoryCommandError::Save)?;
-        return Ok(());
+        return Ok(None);
     }
     let destination = history::select_directory(&current, location.default, requested.as_deref())
         .map_err(|e| {
-        argus_core::diagnostics::file_failure("history validate directory", &destination, &e);
-        HistoryCommandError::Directory
+        if history::denied_to_standard_rights(&e) {
+            argus_core::diagnostics::file_failure(
+                "history directory denied to standard rights",
+                &destination,
+                &e,
+            );
+            HistoryCommandError::StandardRights
+        } else {
+            argus_core::diagnostics::file_failure("history validate directory", &destination, &e);
+            HistoryCommandError::Directory
+        }
     })?;
+    let previous = current.clone();
     StorageController::pause_history(
         sampler,
         &current,
@@ -1161,9 +1181,9 @@ pub fn history_move(
             .inspect_err(|_| save_failed = true)
     };
     let result = if move_records {
-        history::move_records(&current, &destination, save)
+        history::move_records(&current, &destination, save).map(|moved| moved.left_behind)
     } else {
-        save()
+        save().map(|_| 0)
     };
     if result.is_ok() {
         *current = destination;
@@ -1176,7 +1196,7 @@ pub fn history_move(
         saved.history_options(),
         move_records || result.is_err(),
     );
-    result.map_err(|e| {
+    let left_behind = result.map_err(|e| {
         argus_core::diagnostics::file_failure("history move", &current, &e);
         if save_failed {
             HistoryCommandError::Save
@@ -1184,7 +1204,10 @@ pub fn history_move(
             HistoryCommandError::Move
         }
     })?;
-    Ok(())
+    Ok((left_behind > 0).then(|| HistoryLeftBehind {
+        dir: previous.display().to_string(),
+        files: left_behind,
+    }))
 }
 
 pub fn history_open_dir(shell: &dyn ShellPort, dir: &Path) -> Result<(), HistoryCommandError> {
@@ -2246,6 +2269,85 @@ mod tests {
         assert!(!history_recorder_started.load(Ordering::SeqCst));
         assert!(!moved_dir.join(FILE_NAME).exists());
 
+        sampler.shutdown();
+        worker.join().unwrap();
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// Moving away from a folder this run may read but not change (GitHub
+    /// issue 327) goes through and says what stayed there, and where.
+    #[cfg(windows)]
+    #[test]
+    fn a_folder_move_tells_the_records_left_in_the_old_folder() {
+        use std::os::windows::fs::OpenOptionsExt;
+        use std::sync::mpsc;
+        use windows::Win32::Storage::FileSystem::FILE_SHARE_READ;
+
+        let root = std::env::temp_dir().join(format!(
+            "argus-history-left-behind-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let default_dir = root.join("default-history");
+        let moved_dir = root.join("moved-history");
+        history::prepare_directory(&default_dir, None).unwrap();
+        for name in ["2026-01-01.hist", "2026-01-02.hist"] {
+            std::fs::write(default_dir.join(name), name).unwrap();
+        }
+        let held = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(FILE_SHARE_READ.0)
+            .open(default_dir.join("2026-01-01.hist"))
+            .unwrap();
+
+        let store = SettingsStore::load(root.join("settings.json"));
+        let path_lock = RwLock::new(default_dir.clone());
+        let (tx, rx) = mpsc::channel::<Control>();
+        let worker = std::thread::spawn(move || {
+            while let Ok(control) = rx.recv() {
+                match control {
+                    Control::PauseHistory(reply) => {
+                        let _ = reply.send(());
+                    }
+                    Control::Shutdown(reply) => {
+                        let _ = reply.send(());
+                        break;
+                    }
+                    _ => {}
+                }
+            }
+        });
+        let sampler = Sampler::from_sender(tx);
+        let loc = HistoryLocation {
+            path: &path_lock,
+            default: &default_dir,
+            recording_allowed: false,
+        };
+        let left = history_move(
+            &store,
+            &sampler,
+            &loc,
+            moved_dir.to_string_lossy().into_owned(),
+            true,
+        )
+        .unwrap();
+        assert_eq!(
+            left,
+            Some(HistoryLeftBehind {
+                dir: default_dir.display().to_string(),
+                files: 1,
+            })
+        );
+        assert_eq!(*path_lock.read().unwrap(), moved_dir);
+        assert!(moved_dir.join("2026-01-01.hist").exists());
+        assert!(moved_dir.join("2026-01-02.hist").exists());
+
+        drop(held);
         sampler.shutdown();
         worker.join().unwrap();
         std::fs::remove_dir_all(root).unwrap();

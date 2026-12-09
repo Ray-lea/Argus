@@ -433,7 +433,11 @@
         "pause": "Taşıma sırasında kayıt duraklar ve ardından sürer.",
         "moveAndChange": "Taşı ve değiştir",
         "changeOnly": "Konumu değiştir",
-        "moved": "Geçmiş konumu değiştirildi."
+        "moved": "Geçmiş konumu değiştirildi.",
+        "leftBehind": {
+          "one": "Geçmiş konumu değiştirildi. Önceki konumdaki {count} dosya silinemedi; elle silinebilir: {dir}",
+          "other": "Geçmiş konumu değiştirildi. Önceki konumdaki {count} dosya silinemedi; elle silinebilir: {dir}"
+        }
       },
       "part": "{name} {size}",
       "parts": {
