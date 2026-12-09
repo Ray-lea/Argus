@@ -167,56 +167,136 @@ pub fn path(value: &Path) -> String {
 /// `value` with an account's profile folder named `<user>`: any folder right
 /// under `Users` on a drive or share but the shared ones, and `own` (this
 /// account's profile, which can have been moved elsewhere) wherever it is.
+///
+/// Paths are read as Windows writes them on every platform, `\` and `/` both
+/// separating parts. `std::path` only parses them that way on Windows, while
+/// the portable crates also build for macOS (where a Windows path would be
+/// one name and nothing would be redacted).
 pub fn without_account<'a>(value: &'a Path, own: Option<&Path>) -> Cow<'a, Path> {
-    use std::path::{Component, PathBuf};
     const SHARED: [&str; 4] = ["Public", "Default", "Default User", "All Users"];
-    let parts: Vec<Component> = value.components().collect();
-    let under_users = match parts.as_slice() {
-        [
-            Component::Prefix(_),
-            Component::RootDir,
-            Component::Normal(users),
-            Component::Normal(name),
-            ..,
-        ] => {
-            users.eq_ignore_ascii_case("Users")
-                && !SHARED
-                    .iter()
-                    .any(|shared| name.eq_ignore_ascii_case(shared))
-        }
-        _ => false,
-    };
+    let text = value.to_string_lossy();
+    let parts = Parts::of(&text);
+    let root = parts.after_root();
+    let under_users = root.is_some_and(|root| {
+        parts
+            .get(root)
+            .is_some_and(|users| users.eq_ignore_ascii_case("Users"))
+            && parts.get(root + 1).is_some_and(|name| {
+                !matches!(name, "." | "..")
+                    && !SHARED
+                        .iter()
+                        .any(|shared| name.eq_ignore_ascii_case(shared))
+            })
+    });
     // The system profile (a service's) names no person.
-    let own = own
-        .map(|own| own.components().collect::<Vec<_>>())
-        .filter(|own| {
-            own.len() >= 3
-                && !own
-                    .iter()
-                    .any(|part| part.as_os_str().eq_ignore_ascii_case("system32"))
-        });
+    let own_text = own.map(|own| own.to_string_lossy());
+    let own = own_text.as_ref().map(|text| Parts::of(text)).filter(|own| {
+        own.after_root().is_some_and(|root| own.len() > root)
+            && !own
+                .parts()
+                .any(|part| part.eq_ignore_ascii_case("system32"))
+    });
     let at = if under_users {
-        3
-    } else if let Some(own) = own.filter(|own| {
-        parts.len() >= own.len()
-            && own
-                .iter()
-                .zip(&parts)
-                .all(|(a, b)| a.as_os_str().eq_ignore_ascii_case(b.as_os_str()))
-    }) {
-        own.len() - 1
+        root.map(|root| root + 1)
     } else {
+        own.filter(|own| {
+            parts.after_root().is_some()
+                && parts.len() >= own.len()
+                && (0..own.len()).all(|index| {
+                    parts
+                        .get(index)
+                        .zip(own.get(index))
+                        .is_some_and(|(a, b)| a.eq_ignore_ascii_case(b))
+                })
+        })
+        .map(|own| own.len() - 1)
+    };
+    let Some(at) = at else {
         return Cow::Borrowed(value);
     };
-    let mut redacted = PathBuf::new();
-    for (index, part) in parts.iter().enumerate() {
-        redacted.push(if index == at {
-            std::ffi::OsStr::new("<user>")
-        } else {
-            part.as_os_str()
-        });
+    let (start, end) = parts.span(at);
+    Cow::Owned(std::path::PathBuf::from(format!(
+        "{}<user>{}",
+        &text[..start],
+        &text[end..]
+    )))
+}
+
+/// A path's parts, split on both separators as Windows reads them, each with
+/// its byte range in the text.
+struct Parts<'a> {
+    text: &'a str,
+    spans: Vec<(usize, usize)>,
+}
+
+impl<'a> Parts<'a> {
+    fn of(text: &'a str) -> Self {
+        let mut spans = Vec::new();
+        let mut start = None;
+        for (index, byte) in text.bytes().enumerate() {
+            if matches!(byte, b'\\' | b'/') {
+                if let Some(from) = start.take() {
+                    spans.push((from, index));
+                }
+            } else if start.is_none() {
+                start = Some(index);
+            }
+        }
+        if let Some(from) = start {
+            spans.push((from, text.len()));
+        }
+        Self { text, spans }
     }
-    Cow::Owned(redacted)
+
+    fn len(&self) -> usize {
+        self.spans.len()
+    }
+
+    fn get(&self, index: usize) -> Option<&'a str> {
+        let &(from, to) = self.spans.get(index)?;
+        Some(&self.text[from..to])
+    }
+
+    fn parts(&self) -> impl Iterator<Item = &'a str> {
+        self.spans.iter().map(|&(from, to)| &self.text[from..to])
+    }
+
+    fn span(&self, index: usize) -> (usize, usize) {
+        self.spans[index]
+    }
+
+    /// How many parts a path's prefix and root take, as `std::path` counts
+    /// them on Windows: `C:` in `C:\…`, `server\share` in `\\server\share\…`,
+    /// `?\C:` in `\\?\C:\…`, `?\UNC\server\share` in `\\?\UNC\server\share\…`.
+    /// None without a root (a relative path) or without a prefix (the root
+    /// alone, `\Users`).
+    fn after_root(&self) -> Option<usize> {
+        let first = self.get(0)?;
+        let separated = |index: usize| {
+            self.spans
+                .get(index)
+                .is_some_and(|&(from, _)| matches!(self.text.as_bytes()[from - 1], b'\\' | b'/'))
+        };
+        // `C:\`: a bare `C:` is relative to that drive.
+        if first.len() == 2 && first.as_bytes()[0].is_ascii_alphabetic() && first.ends_with(':') {
+            return separated(1).then_some(1);
+        }
+        if !matches!(self.text.as_bytes().first(), Some(b'\\' | b'/'))
+            || !matches!(self.text.as_bytes().get(1), Some(b'\\' | b'/'))
+        {
+            return None;
+        }
+        if matches!(first, "?" | ".") {
+            if self
+                .get(1)
+                .is_some_and(|second| second.eq_ignore_ascii_case("UNC"))
+            {
+                return (self.len() >= 4 && separated(4)).then_some(4);
+            }
+            return (self.len() >= 2 && separated(2)).then_some(2);
+        }
+        (self.len() >= 2 && separated(2)).then_some(2)
+    }
 }
 
 #[track_caller]
@@ -606,16 +686,28 @@ mod tests {
                 r"C:\Users\<user>\AppData\Local\x\settings.json",
             ),
             (r"c:\users\Someone", r"c:\users\<user>"),
+            (r"C:/Users/Someone/a", r"C:/Users/<user>/a"),
             (r"\\?\D:\Users\Someone\a", r"\\?\D:\Users\<user>\a"),
+            (
+                r"\\?\UNC\Contoso\Apps\Users\Someone\tool.exe",
+                r"\\?\UNC\Contoso\Apps\Users\<user>\tool.exe",
+            ),
             (
                 r"C:\Users\Public\Documents\a",
                 r"C:\Users\Public\Documents\a",
+            ),
+            (
+                r"\\Contoso\Apps\Users\Public\tool.exe",
+                r"\\Contoso\Apps\Users\Public\tool.exe",
             ),
             (
                 r"C:\Users\Default\NTUSER.DAT",
                 r"C:\Users\Default\NTUSER.DAT",
             ),
             (r"C:\Users", r"C:\Users"),
+            (r"C:\Users\.\Someone\a", r"C:\Users\.\Someone\a"),
+            (r"\Users\Someone\a", r"\Users\Someone\a"),
+            (r"C:Users\Someone\a", r"C:Users\Someone\a"),
             (r"C:\Program Files\Argus\a", r"C:\Program Files\Argus\a"),
             (r"Users\Someone\a", r"Users\Someone\a"),
         ] {
@@ -626,6 +718,13 @@ mod tests {
         assert_eq!(
             shown(r"E:\profiles\someone\AppData\x", own),
             r"E:\profiles\<user>\AppData\x"
+        );
+        assert_eq!(
+            shown(
+                r"E:/profiles/someone/AppData/x",
+                Some(r"E:/Profiles/Someone")
+            ),
+            r"E:/profiles/<user>/AppData/x"
         );
         assert_eq!(shown(r"E:\Profiles\Other\x", own), r"E:\Profiles\Other\x");
         let system = Some(r"C:\Windows\system32\config\systemprofile");
