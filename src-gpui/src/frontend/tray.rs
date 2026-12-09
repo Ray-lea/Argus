@@ -17,8 +17,11 @@
 //! A card that follows the pointer along a monitor glides from beside one
 //! reading to beside the next (`Glide`), and a card of another device fades
 //! its content in on the way; without window motion it moves at once.
+mod adjust;
 mod detail;
 mod monitor;
+
+pub(in crate::frontend) use adjust::{AdjustAsk, inspect_adjusted};
 
 use super::monitors::{TaskbarPanel, TaskbarRow};
 use super::pages::components::TaskbarChoice;
@@ -40,6 +43,9 @@ pub(in crate::frontend) enum Kind {
     /// A reading of the taskbar monitor, while the pointer rests on it
     /// (`detail`).
     Detail,
+    /// The strip over the taskbar monitor while it is moved along the
+    /// taskbar (`adjust`).
+    Adjust,
 }
 
 impl Kind {
@@ -49,6 +55,7 @@ impl Kind {
             Kind::Panel => 360.,
             Kind::Monitor => 380.,
             Kind::Detail => 320.,
+            Kind::Adjust => 420.,
         }
     }
     /// The height before the content was first laid out.
@@ -59,6 +66,7 @@ impl Kind {
             Kind::Monitor => 560.,
             Kind::Cut => 120.,
             Kind::Detail => 440.,
+            Kind::Adjust => 84.,
         }
     }
     fn index(self) -> usize {
@@ -194,6 +202,8 @@ pub(in crate::frontend) struct Readings {
     /// The reading of the taskbar monitor the pointer rests on
     /// (`Kind::Detail`).
     detail: Option<detail::Detail>,
+    /// The taskbar monitor being moved (`Kind::Adjust`).
+    adjust: Option<crate::shell::TaskbarAdjusted>,
 }
 
 /// What the flyouts can ask of the desktop.
@@ -278,7 +288,7 @@ pub(in crate::frontend) struct Flyout {
     placed: f32,
     /// Each kind's height as last laid out: a flyout opens at it, so it
     /// usually needs no second placement.
-    heights: [Option<f32>; 5],
+    heights: [Option<f32>; 6],
     /// The list of the card of readings left out, where it is taller than
     /// the card has room for (`cut_card`); from the top each time it opens.
     cut_scroll: ScrollHandle,
@@ -290,6 +300,12 @@ pub(in crate::frontend) struct Flyout {
     /// processes' key; and where each application's row lies, for its menu.
     detail_menu: Option<String>,
     detail_rows: Rc<RefCell<HashMap<String, Bounds<Pixels>>>>,
+    /// Whether the strip over the taskbar monitor being moved, as it goes,
+    /// keeps the place (done) or goes back (cancelled); unsaid, it keeps it.
+    adjust_keep: Option<bool>,
+    /// The taskbar whose taking the foreground leaves the strip over the
+    /// monitor being moved open (`watch_adjust`), once watched.
+    adjust_watch: Option<isize>,
     /// Laid out off screen once after the window was made, so the first
     /// panel finds its text shaped, its glyphs drawn and its height known.
     priming: bool,
@@ -330,6 +346,9 @@ impl Flyout {
                 && !this.passive
                 && !window.is_window_active()
                 && matches!(this.phase, Phase::Entering(_) | Phase::Shown)
+                // The strip over the monitor being moved closes on a change
+                // of the foreground window instead (`watch_adjust`).
+                && this.kind != Kind::Adjust
             {
                 this.close(window, cx);
             }
@@ -359,12 +378,14 @@ impl Flyout {
             passive: true,
             measured: Rc::new(Cell::new(0.)),
             placed: 0.,
-            heights: [None; 5],
+            heights: [None; 6],
             cut_scroll: ScrollHandle::new(),
             glide: None,
             refill: None,
             detail_menu: None,
             detail_rows: Rc::default(),
+            adjust_keep: None,
+            adjust_watch: None,
             priming: false,
             focus: cx.focus_handle(),
             _activation: activation,
@@ -407,6 +428,10 @@ impl Flyout {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // Another flyout in place of the strip over the monitor being moved.
+        if kind != Kind::Adjust {
+            self.leave_adjust(cx);
+        }
         self.kind = kind;
         self.anchor = anchor;
         self.readings = readings;
@@ -597,6 +622,7 @@ impl Flyout {
     pub(in crate::frontend) fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         // A drag the panel had begun ends with it, arranging nothing.
         self.order.drop_lift();
+        self.leave_adjust(cx);
         if matches!(
             self.phase,
             Phase::Placing | Phase::Entering(_) | Phase::Shown
@@ -621,6 +647,7 @@ impl Flyout {
         self.refill = None;
         crate::shell::set_card_open(false);
         crate::shell::flyout::dismiss_on_foreground(None);
+        self.adjust_watch = None;
         crate::shell::flyout::set_alpha(self.hwnd, Some(0));
         let hwnd = self.hwnd;
         // Shown again before the deferred steps ran: without a fade, a right
@@ -1387,6 +1414,7 @@ impl Render for Flyout {
             Kind::Monitor => self.monitor_panel(p, window, cx),
             Kind::Cut => self.cut_card(p, window),
             Kind::Detail => self.detail_card(p, cx),
+            Kind::Adjust => self.adjust_strip(p, cx),
         };
         let content = match self.refilled() {
             Some(shown) => content.opacity(shown),
@@ -1402,6 +1430,7 @@ impl Render for Flyout {
                 .map(detail::Detail::title)
                 .unwrap_or_default(),
             Kind::Card | Kind::Panel => label("components.panel.label"),
+            Kind::Adjust => label("components.taskbar.adjust.title"),
         };
         div()
             .id("tray-flyout")
@@ -1409,6 +1438,9 @@ impl Render for Flyout {
             .aria_label(name)
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if this.kind == Kind::Adjust && this.adjust_key(event, window, cx) {
+                    return;
+                }
                 if event.keystroke.key == "escape" {
                     this.close(window, cx);
                 }
@@ -1491,6 +1523,7 @@ impl Desktop {
             "visible": crate::shell::flyout::visible(flyout.hwnd),
             "panel":flyout.showing(Some(Kind::Panel)),
             "monitor":flyout.showing(Some(Kind::Monitor)),
+            "adjust":flyout.showing(Some(Kind::Adjust)),
             "card":flyout.showing(Some(Kind::Card)),
             "cut":flyout.showing(Some(Kind::Cut)),
             "detail":detail,
@@ -1675,6 +1708,7 @@ impl Desktop {
             menu,
             cut: Vec::new(),
             detail: None,
+            adjust: None,
         }
     }
 
@@ -1797,7 +1831,7 @@ impl Desktop {
         let readings = match kind {
             Kind::Card => self.tray_readings(false),
             Kind::Panel => self.tray_readings(true),
-            Kind::Monitor | Kind::Detail => Readings::default(),
+            Kind::Monitor | Kind::Detail | Kind::Adjust => Readings::default(),
             Kind::Cut => self.cut_readings(),
         };
         self.show_tray(kind, anchor, readings, window, cx);
@@ -1884,6 +1918,9 @@ impl Desktop {
     pub(in crate::frontend) fn close_tray_panel(&mut self, cx: &mut Context<Self>) {
         self.close_tray(Some(Kind::Panel), cx);
         self.close_tray(Some(Kind::Monitor), cx);
+        // The strip over the monitor being moved, once a press on the
+        // monitor gave the taskbar the foreground (`watch_adjust`).
+        self.close_tray(Some(Kind::Adjust), cx);
     }
 
     /// The pointer rests on the tray icon, or left it.
@@ -2026,6 +2063,11 @@ impl Desktop {
             return;
         }
         let kind = flyout.kind;
+        // The strip over the monitor being moved follows the monitor alone
+        // (`taskbar_adjusted`).
+        if kind == Kind::Adjust {
+            return;
+        }
         // A reading's list holds still while one of its menus is open.
         if kind == Kind::Detail && flyout.detail_menu.is_some() {
             return;

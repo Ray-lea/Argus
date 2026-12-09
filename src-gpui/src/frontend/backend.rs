@@ -454,6 +454,8 @@ impl Desktop {
                 HostEvent::TaskbarCut => self.refresh_tray(cx),
                 // The settings page offers the offset anew.
                 HostEvent::TaskbarReach => changed = true,
+                // The strip over the monitor being moved follows it.
+                HostEvent::TaskbarAdjust => self.taskbar_adjusted(window, cx),
                 HostEvent::TrayWarm { soon } => self.schedule_tray_warm(soon, window, cx),
                 HostEvent::FilesDropped(paths) => {
                     changed = true;

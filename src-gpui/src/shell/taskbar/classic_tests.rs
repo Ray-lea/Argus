@@ -102,6 +102,7 @@ impl Fixture {
             control: AtomicIsize::new(0),
             done: (Mutex::new(false), Condvar::new()),
             test_hover: Mutex::new(None),
+            adjust: Mutex::new(Vec::new()),
         });
         let mut worker = Worker::new(shared, host, true);
         worker.host = Some(Host {
@@ -371,4 +372,38 @@ fn classic_bar_keeps_the_offset_from_the_tray_and_stops_where_the_room_ends() {
     assert!(rect_of(bar.buttons).unwrap()[2] < far[0]);
     bar.worker.detach();
     assert_eq!(bar.button_length(), 196);
+}
+
+/// How many times the monitor asked the main window (here: its taskbar) to
+/// show or hide the window, since asked last.
+fn toggles(host: HWND) -> usize {
+    let mut message = MSG::default();
+    let mut toggles = 0;
+    while unsafe { PeekMessageW(&mut message, Some(host), MESSAGE, MESSAGE, PM_REMOVE) }.as_bool() {
+        toggles += usize::from(message.wParam.0 == Action::Toggle as usize);
+    }
+    toggles
+}
+
+#[test]
+fn a_click_begun_on_the_monitor_being_moved_lets_the_pointer_go_and_shows_nothing() {
+    let mut bar = Fixture::new(false);
+    bar.worker.adjusting = Some(adjust::Adjusting::default());
+    bar.refresh();
+    let window = bar.worker.window.unwrap();
+    toggles(bar.host);
+    // Pressed, as the window procedure does: it takes hold of the monitor.
+    bar.worker.pressed_adjusting = true;
+    assert!(bar.worker.grab(window, [4, 4]));
+    unsafe { SetCapture(window) };
+    assert_eq!(adjusted().map(|adjusted| adjusted.held), Some(true));
+    // The moving ends before the button goes up (the strip lost the
+    // foreground): the pointer goes free, and the release opens nothing.
+    bar.worker.end_adjusting(true);
+    assert_ne!(unsafe { GetCapture() }, window);
+    bar.worker.released();
+    assert_eq!(toggles(bar.host), 0);
+    // A click on the monitor no longer moved shows or hides the window.
+    bar.worker.released();
+    assert_eq!(toggles(bar.host), 1);
 }

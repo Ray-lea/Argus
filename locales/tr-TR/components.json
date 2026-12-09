@@ -233,6 +233,7 @@
     },
     "panel": {
       "settings": "Bileşen ayarları…",
+      "adjust": "Konumu ayarla",
       "hide": "Görev çubuğu izleyicisini kapat"
     },
     "rows": {
@@ -390,6 +391,14 @@
         "other": "Yeterli yer yok: {count} değer gösterilmiyor ve görev çubuğunda +{count} olarak görünüyor."
       },
       "unknown": "Görev çubuğu izleyicisi göründüğünde, tüm değerlerin gösterildiği en uzak konum burada işaretlenir."
+    },
+    "adjust": {
+      "title": "Görev çubuğu izleyicisinin konumunu ayarla",
+      "fromTray": "Sistem tepsisinden",
+      "fromStart": "Sol kenardan",
+      "fromTop": "Üst kenardan",
+      "hint": "Taşımak için izleyiciyi sürükleyin; kenara ve tüm değerlerin göründüğü en uzak noktaya yapışır. Başka bir yere tıklamak da işlemi bitirir.",
+      "done": "Bitti"
     }
   },
   "planned": {

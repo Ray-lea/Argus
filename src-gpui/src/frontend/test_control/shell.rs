@@ -225,6 +225,28 @@ impl Desktop {
             ),
             None => {}
         }
+        // The monitor moved along the taskbar by hand, its panel's button
+        // used ("taskbarPanel": "adjust"): the strip's controls as if used
+        // ("reset", "cancel", "done", or {"by": pixels} as arrow keys), or a
+        // drag along the taskbar ({"drag": pixels at 100 %, toward its end
+        // above zero}), as test instances receive no pointer of the system's.
+        if let Some(adjust) = control.get("taskbarAdjust") {
+            use super::tray::AdjustAsk;
+            let ask = match adjust.as_str() {
+                Some("reset") => Some(AdjustAsk::Reset),
+                Some("cancel") => Some(AdjustAsk::Cancel),
+                Some("done") => Some(AdjustAsk::Done),
+                Some(other) => panic!("no taskbarAdjust {other}"),
+                None => adjust["by"].as_i64().map(|by| AdjustAsk::By(by as i32)),
+            };
+            match (ask, adjust["drag"].as_i64()) {
+                (Some(ask), _) => assert!(self.adjust_in_strip(ask, cx), "no adjust strip"),
+                (None, Some(drag)) => {
+                    crate::shell::taskbar_adjust(crate::shell::TaskbarAdjust::TestDrag(drag as i32))
+                }
+                (None, None) => panic!("no taskbarAdjust {adjust}"),
+            }
+        }
         // A drag in that panel, from one part to another ([list, part,
         // item] each, then a fraction of the second's height); with a
         // fixture only, as other presses.

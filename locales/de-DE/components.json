@@ -233,6 +233,7 @@
     },
     "panel": {
       "settings": "Komponenteneinstellungen…",
+      "adjust": "Position anpassen",
       "hide": "Taskleistenanzeige ausschalten"
     },
     "rows": {
@@ -390,6 +391,14 @@
         "other": "Zu wenig Platz: {count} Werte werden nicht angezeigt und erscheinen auf der Taskleiste als +{count}."
       },
       "unknown": "Sobald die Taskleistenanzeige erscheint, wird hier die weiteste Position markiert, an der alle Werte angezeigt werden."
+    },
+    "adjust": {
+      "title": "Position der Taskleistenanzeige anpassen",
+      "fromTray": "Vom Infobereich",
+      "fromStart": "Vom linken Rand",
+      "fromTop": "Vom oberen Rand",
+      "hint": "Ziehen Sie die Anzeige, um sie zu verschieben; sie rastet am Rand und an der entferntesten Stelle ein, an der alle Werte sichtbar sind. Ein Klick an eine andere Stelle schließt ebenfalls ab.",
+      "done": "Fertig"
     }
   },
   "planned": {

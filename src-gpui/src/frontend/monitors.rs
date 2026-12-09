@@ -1555,6 +1555,11 @@ impl Desktop {
                 self.open_components("taskbar", window, cx);
                 crate::shell::show_main(&self.host);
             }
+            // The strip takes the panel's place once the monitor reports
+            // where it lies (`taskbar_adjusted`).
+            TaskbarChoice::Adjust => {
+                crate::shell::taskbar_adjust(crate::shell::TaskbarAdjust::Start)
+            }
             TaskbarChoice::Hide => self.request(
                 crate::app_command::AppCommand::SetTaskbarMonitor(
                     crate::settings::TaskbarMonitorPatch {
@@ -1679,6 +1684,8 @@ impl Desktop {
             // The readings it has no room for, by their keys.
             "taskbarCut": crate::shell::taskbar_cut(),
             "taskbarOffsets": taskbar.offsets,
+            // The monitor being moved along the taskbar by hand.
+            "taskbarAdjust": super::tray::inspect_adjusted(crate::shell::taskbar_adjusted()),
             // Where it lies, as the components page offers its offset
             // (`shell::taskbar_reach`), pixels at 100 % scale.
             "taskbarReach": crate::shell::taskbar_reach().map(|reach| json!({

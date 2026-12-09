@@ -183,12 +183,24 @@ impl Flyout {
                     .border_t_1()
                     .border_color(p.stroke)
                     .bg(p.layer)
-                    .child(footer_button(
-                        "monitor-settings",
-                        "SettingsIcon",
-                        label("components.taskbar.panel.settings"),
-                        TaskbarChoice::Settings,
-                    ))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(2.))
+                            .child(footer_button(
+                                "monitor-settings",
+                                "SettingsIcon",
+                                label("components.taskbar.panel.settings"),
+                                TaskbarChoice::Settings,
+                            ))
+                            .child(footer_button(
+                                "monitor-adjust",
+                                "FitWidthIcon",
+                                label("components.taskbar.panel.adjust"),
+                                TaskbarChoice::Adjust,
+                            )),
+                    )
                     .child(footer_button(
                         "monitor-hide",
                         "PowerIcon",

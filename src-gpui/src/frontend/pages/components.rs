@@ -124,6 +124,9 @@ pub(in crate::frontend) enum TaskbarChoice {
     Display(String),
     /// The components page in the window.
     Settings,
+    /// The monitor moved along the taskbar by hand: the strip over it in
+    /// place of the panel (`tray::Kind::Adjust`).
+    Adjust,
     Hide,
 }
 
@@ -654,6 +657,7 @@ impl Desktop {
         }
         match key {
             "settings" => Some(TaskbarChoice::Settings),
+            "adjust" => Some(TaskbarChoice::Adjust),
             "hide" => Some(TaskbarChoice::Hide),
             _ => None,
         }

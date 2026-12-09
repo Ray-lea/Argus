@@ -44,9 +44,9 @@ impl PaintScratch {
     }
 }
 
-type Rgb = [f32; 3];
+pub(super) type Rgb = [f32; 3];
 
-fn hex(value: u32) -> Rgb {
+pub(super) fn hex(value: u32) -> Rgb {
     [
         ((value >> 16) & 255) as f32 / 255.,
         ((value >> 8) & 255) as f32 / 255.,
@@ -137,7 +137,7 @@ impl Colors {
 }
 
 /// How much of the pixel at (x, y) a rounded rectangle covers.
-fn rounded(x: f32, y: f32, rect: [f32; 4], radius: f32) -> f32 {
+pub(super) fn rounded(x: f32, y: f32, rect: [f32; 4], radius: f32) -> f32 {
     let [left, top, right, bottom] = rect;
     let (hw, hh) = ((right - left) / 2., (bottom - top) / 2.);
     let radius = radius.min(hw).min(hh).max(0.);
@@ -149,7 +149,14 @@ fn rounded(x: f32, y: f32, rect: [f32; 4], radius: f32) -> f32 {
 }
 
 /// Fills `rect` of premultiplied `pixels`, `width` wide, rounded.
-fn fill(pixels: &mut [[f32; 4]], width: i32, rect: [f32; 4], radius: f32, color: Rgb, alpha: f32) {
+pub(super) fn fill(
+    pixels: &mut [[f32; 4]],
+    width: i32,
+    rect: [f32; 4],
+    radius: f32,
+    color: Rgb,
+    alpha: f32,
+) {
     let height = pixels.len() as i32 / width.max(1);
     let [left, top, right, bottom] = rect;
     for y in (top.floor() as i32).max(0)..(bottom.ceil() as i32).min(height) {
@@ -802,7 +809,7 @@ impl Fonts for Painter {
 }
 
 /// Paints `color` at `a` over a premultiplied pixel.
-fn blend(pixel: &mut [f32; 4], color: Rgb, a: f32) {
+pub(super) fn blend(pixel: &mut [f32; 4], color: Rgb, a: f32) {
     if a <= 0. {
         return;
     }

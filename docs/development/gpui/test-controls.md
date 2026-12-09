@@ -180,6 +180,7 @@
 | `desktopCard` | 打开或关闭桌面监控某组读数的读数卡片 |
 | `taskbarPanel` | 打开、关闭或操作任务栏监控的面板 |
 | `taskbarPanelDrag` | 在任务栏监控的面板中拖动一项；仅模拟快照 |
+| `taskbarAdjust` | 操作调整位置时的浮动条，或在任务栏上拖动监控 |
 | `taskbarDisplays` | 以测试自己的显示器代替系统的显示器 |
 | `taskbarEdge` | 把替身任务栏放到主显示器的某一边 |
 | `taskbarLength` | 改变替身任务栏的长度 |
@@ -216,16 +217,26 @@
 - `restoreWindow`：`{ "rect": [左, 上, 右, 下], "maximized" }`，主窗口须仍处于隐藏。
 - `pickWindow`：`start`（或 `true`）、`cancel`（或 `false`）、`clicked`，或 `{ "pid", "createTime"? }`。模拟快照不启用原生鼠标捕获与窗口置底，由此核对准星按钮状态、单击提示及跨页定位行为。
 
+### 任务栏监控的面板
+
 `taskbarPanelDrag` 中，类别名称写作 `["kinds", "name", <类别>]`，类别整行写作 `["kinds", "", <类别>]`，读数写作 `["chips/<类别>", <设备标签序号>, <读数>]`。
 
 `taskbarPanel` 的取值：
 
 - `open`：在替身任务栏的任务栏监控上方打开其面板，不取得前台；`close` 关闭面板。
-- `style:<样式>`、`reading:<读数>`、`settings` 或 `hide`：如同在面板中单击对应的控件。
+- `style:<样式>`、`reading:<读数>`、`settings`、`adjust` 或 `hide`：如同在面板中单击对应的控件。`adjust` 使监控进入调整位置的状态，浮动条在监控报告位置后取代面板。
 - `kinds:<类别>,…`、`metrics:<读数>,…`：如同在面板中把类别或一个类别的读数拖成该顺序。
 - `display:<显示器>`：如同在面板中选择该显示器，为空时为主显示器。
 
 任务栏监控未显示时发送 `open`，或发送面板中不存在的控件，测试实例会中止。
+
+### 调整位置
+
+`taskbarAdjust` 的取值（浮动条须已显示，否则测试实例中止）：
+
+- `reset`、`cancel`、`done`：如同单击浮动条的**恢复默认**、**取消**、**完成**。
+- `{ "by": 像素 }`：如同按方向键，100% 缩放下的像素，正数使偏移增大。
+- `{ "drag": 像素 }`：如同在任务栏上按住监控拖动这段距离，100% 缩放下的像素，正数向右（垂直任务栏上向下），同样吸附。测试实例不接收系统的指针，真实的拖动须手动检查。
 
 ## 检查与诊断
 
@@ -344,7 +355,7 @@
 
 `monitors.taskbarCut` 为任务栏监控因空间不足未显示的读数，按读数的顺序，全部显示时为空数组。`monitors.taskbarPanel` 中各读数选项的 `cut` 表示该项已选而未显示。`monitors.desktop.spots` 为桌面监控交给宿主、指针可停留的组数，绘制后应与 `groups` 相同。
 
-`monitors.taskbarOffsets` 为保存的偏移（`tray`、`start`）。
+`monitors.taskbarOffsets` 为保存的偏移（`tray`、`start`）。`monitors.taskbarAdjust` 为正在调整位置的监控，未在调整时为 `null`。其中 `side`、`whole`、`most` 与 `taskbarReach` 相同，`offset` 为调整中的偏移而非保存的偏移；`cut` 为未显示的读数项数，`moved` 表示调整后偏移已改变。
 
 `monitors.taskbarReach` 为组件页偏移行读到的监控位置，像素均按 100% 缩放计算。其中 `side` 为所在的一侧（`tray` 或 `start`），`vertical` 表示在垂直任务栏上，`offset` 为所在的偏移。`whole` 为读数全部显示的最远偏移，偏移为 0 时也放不下全部读数则为 `null`；`most` 为仍显示一项读数的最远偏移。读取它与组件页绘制偏移行一样，让监控在此后 5 秒内计算这些值，因此首次读取可能为 `null` 或沿用之前的值，经过一次刷新后才是当前的位置；监控不在任务栏上时为 `null`。
 
@@ -354,7 +365,7 @@
 
 #### 托盘浮层
 
-`tray.cut` 表示列出未显示读数的卡片是否显示，`tray.detailMenu` 表示读数卡片中应用的菜单是否打开。`tray.detail` 为读数卡片的内容，未显示时为 `null`。其中有读数 `reading`、设备 `device`、主数值 `figure`、数据项数 `stats`、列出的应用 `listed` 与其余进程数 `rest`。`unknown` 表示缺少进程的磁盘或网络读数，`page` 为**在性能页打开**所转到的设备，指定的网卡未连接时为空，卡片不显示该按钮。
+`tray.adjust` 表示调整位置时的浮动条是否显示。`tray.cut` 表示列出未显示读数的卡片是否显示，`tray.detailMenu` 表示读数卡片中应用的菜单是否打开。`tray.detail` 为读数卡片的内容，未显示时为 `null`。其中有读数 `reading`、设备 `device`、主数值 `figure`、数据项数 `stats`、列出的应用 `listed` 与其余进程数 `rest`。`unknown` 表示缺少进程的磁盘或网络读数，`page` 为**在性能页打开**所转到的设备，指定的网卡未连接时为空，卡片不显示该按钮。
 
 `tray.gliding` 表示卡片正从一块滑向另一块，`tray.rect` 为卡片此刻在屏幕上的位置（物理像素，左、上、右、下）；在动画途中检查时配合 `settle: false`。
 

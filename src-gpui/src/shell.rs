@@ -44,6 +44,7 @@ pub(crate) use foreground::{ignored_pointer, ignores_pointer};
 pub(crate) use gdi_icon::{TaskbarGroup, TaskbarLook, clear_preview_painter};
 pub use gdi_icon::{taskbar_color, taskbar_preview};
 pub use main_wndproc::{mark_right_press, right_press, sample_anchor, tray_hover};
+pub(crate) use taskbar::{Adjust as TaskbarAdjust, Adjusted as TaskbarAdjusted};
 pub(crate) use taskbar_draw::default_family as taskbar_default_family;
 pub(crate) use tray_anchor::Anchor;
 
@@ -498,6 +499,20 @@ pub fn taskbar_reach() -> Option<taskbar::Reach> {
         monitor.wake();
     }
     reach
+}
+
+/// Asks something of the taskbar monitor being moved along the taskbar by
+/// hand: to begin, move or end (`HostEvent::TaskbarAdjust` follows).
+pub fn taskbar_adjust(ask: TaskbarAdjust) {
+    if let Some(monitor) = RUNTIME.taskbar.lock().unwrap().as_ref() {
+        monitor.adjust(ask);
+    }
+}
+
+/// The taskbar monitor being moved along the taskbar, as last laid out;
+/// none while it is not being moved.
+pub fn taskbar_adjusted() -> Option<TaskbarAdjusted> {
+    taskbar::adjusted()
 }
 
 /// New readings for the taskbar monitor, one group per metric it shows.

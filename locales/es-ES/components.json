@@ -233,6 +233,7 @@
     },
     "panel": {
       "settings": "Configuración de componentes…",
+      "adjust": "Ajustar posición",
       "hide": "Desactivar el monitor en la barra de tareas"
     },
     "rows": {
@@ -394,6 +395,14 @@
         "other": "No hay espacio suficiente: {count} lecturas no se muestran y aparecen como +{count} en la barra de tareas."
       },
       "unknown": "Cuando se muestre el monitor en la barra de tareas, aquí se marcará el punto más lejano en el que se ven todas las lecturas."
+    },
+    "adjust": {
+      "title": "Ajustar la posición del monitor en la barra de tareas",
+      "fromTray": "Desde la bandeja",
+      "fromStart": "Desde el borde izquierdo",
+      "fromTop": "Desde el borde superior",
+      "hint": "Arrastre el monitor para moverlo; se ajusta al borde y al punto más lejano que muestra todas las lecturas. Hacer clic en otro lugar también termina.",
+      "done": "Listo"
     }
   },
   "planned": {

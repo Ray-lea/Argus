@@ -233,6 +233,7 @@
     },
     "panel": {
       "settings": "Paramètres des composants…",
+      "adjust": "Ajuster la position",
       "hide": "Désactiver le moniteur de barre des tâches"
     },
     "rows": {
@@ -394,6 +395,14 @@
         "other": "Pas assez de place : {count} mesures ne sont pas affichées et apparaissent comme +{count} dans la barre des tâches."
       },
       "unknown": "Une fois le moniteur de barre des tâches affiché, la position la plus éloignée où toutes les mesures s’affichent est indiquée ici."
+    },
+    "adjust": {
+      "title": "Ajuster la position du moniteur de barre des tâches",
+      "fromTray": "Depuis la zone de notification",
+      "fromStart": "Depuis le bord gauche",
+      "fromTop": "Depuis le bord supérieur",
+      "hint": "Faites glisser le moniteur pour le déplacer ; il s’aimante au bord et au point le plus éloigné qui affiche toutes les valeurs. Un clic ailleurs termine aussi.",
+      "done": "Terminé"
     }
   },
   "planned": {

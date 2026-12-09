@@ -233,6 +233,7 @@
     },
     "panel": {
       "settings": "Component settings…",
+      "adjust": "Adjust position",
       "hide": "Turn off taskbar monitor"
     },
     "rows": {
@@ -390,6 +391,14 @@
         "other": "Not enough room: {count} readings are not shown and appear as +{count} on the taskbar."
       },
       "unknown": "Once the taskbar monitor shows, the farthest point that still shows every reading is marked here."
+    },
+    "adjust": {
+      "title": "Adjust the taskbar monitor's position",
+      "fromTray": "From the tray",
+      "fromStart": "From the taskbar's left edge",
+      "fromTop": "From the taskbar's top",
+      "hint": "Drag the monitor to move it; it snaps to the edge and to the farthest point that shows every reading. Clicking elsewhere also finishes.",
+      "done": "Done"
     }
   },
   "planned": {

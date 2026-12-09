@@ -38,12 +38,14 @@
 //! activation (`--test`); for displays a test names (`displays::set_test`),
 //! one stand-in each, stacked in from the edge of the primary display that
 //! the test puts them on (`set_test_edge`, the bottom unless it says).
+mod adjust;
 mod classic;
 #[cfg(test)]
 mod classic_tests;
 mod flags;
 mod offset;
 
+pub(crate) use adjust::{Adjust, Adjusted};
 pub(crate) use offset::{Reach, watch as watch_reach};
 
 use super::taskbar_draw::{
@@ -67,7 +69,7 @@ use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Controls::{HOVER_DEFAULT, WM_MOUSEHOVER, WM_MOUSELEAVE};
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    TME_HOVER, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
+    GetCapture, ReleaseCapture, SetCapture, TME_HOVER, TME_LEAVE, TRACKMOUSEEVENT, TrackMouseEvent,
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{PCWSTR, w};
@@ -81,6 +83,9 @@ const CHANGED: u32 = WM_APP + 1;
 const CLOSE: u32 = WM_APP + 2;
 /// A test's pointer moved on the monitor or off it (`Monitor::test_hover`).
 const TEST_HOVER: u32 = WM_APP + 3;
+/// The interface asked something of the monitor being moved
+/// (`Monitor::adjust`).
+const ADJUST: u32 = WM_APP + 4;
 /// How often the taskbar's geometry and the shell's window are checked.
 const CHECK: Duration = Duration::from_millis(500);
 const TIMER: usize = 1;
@@ -109,6 +114,9 @@ pub(crate) enum Action {
     /// Where the monitor lies changed while the settings page asks
     /// (`watch_reach`).
     Reach = 8,
+    /// The monitor being moved changed, or stopped being moved
+    /// (`adjusted`).
+    Adjust = 9,
 }
 
 impl Action {
@@ -122,6 +130,7 @@ impl Action {
             6 => Action::Leave,
             7 => Action::Cut,
             8 => Action::Reach,
+            9 => Action::Adjust,
             _ => return None,
         })
     }
@@ -159,6 +168,15 @@ pub(crate) fn set_test_length(length: Option<i32>) {
 /// The readings the monitor has no room for (`CUT`).
 pub(crate) fn cut() -> Vec<String> {
     CUT.lock().unwrap().clone()
+}
+
+/// The monitor being moved along the taskbar, as last laid out; none while
+/// it is not being moved.
+static ADJUSTED: Mutex<Option<Adjusted>> = Mutex::new(None);
+
+/// The monitor being moved (`ADJUSTED`).
+pub(crate) fn adjusted() -> Option<Adjusted> {
+    *ADJUSTED.lock().unwrap()
 }
 
 /// What the pointer rests on: a block of readings (by its first) or the
@@ -250,6 +268,9 @@ struct Shared {
     /// What a test's pointer is on: test instances receive no pointer of
     /// the system's (`Monitor::test_hover`).
     test_hover: Mutex<Option<Target>>,
+    /// What the interface asked of the monitor being moved, in order
+    /// (`Monitor::adjust`).
+    adjust: Mutex<Vec<Adjust>>,
 }
 
 impl Shared {
@@ -295,6 +316,7 @@ impl Monitor {
             control: AtomicIsize::new(0),
             done: (Mutex::new(false), Condvar::new()),
             test_hover: Mutex::new(None),
+            adjust: Mutex::new(Vec::new()),
         });
         let worker = shared.clone();
         let main = main.0 as isize;
@@ -307,6 +329,7 @@ impl Monitor {
                 *ON.lock().unwrap() = None;
                 CUT.lock().unwrap().clear();
                 offset::note(None);
+                *ADJUSTED.lock().unwrap() = None;
                 *LIT.lock().unwrap() = None;
                 *worker.done.0.lock().unwrap() = true;
                 worker.done.1.notify_all();
@@ -351,6 +374,13 @@ impl Monitor {
     /// where it lies once the settings page began to ask (`watch_reach`).
     pub fn wake(&self) {
         self.shared.post(CHANGED);
+    }
+
+    /// Asks something of the monitor being moved along the taskbar: to
+    /// begin, move or end (`Adjust`).
+    pub fn adjust(&self, ask: Adjust) {
+        self.shared.adjust.lock().unwrap().push(ask);
+        self.shared.post(ADJUST);
     }
 
     /// A test's pointer on `target` of the monitor, or off it for none: it
@@ -473,6 +503,15 @@ struct Worker {
     shell_flags: ShellFlags,
     /// Where the log last said the monitor lies (`note_place`).
     noted: Option<String>,
+    /// The monitor being moved along the taskbar, and the room its window
+    /// covers meanwhile, with the image drawn there.
+    adjusting: Option<adjust::Adjusting>,
+    band: Option<adjust::Band>,
+    composed: Vec<u8>,
+    /// Whether the left button went down while the monitor was being moved:
+    /// going up, it shows or hides no window even when the moving ended
+    /// meanwhile.
+    pressed_adjusting: bool,
     /// State revision and geometry of the last full layout pass.
     applied_revision: Option<u64>,
     distinct_revisions: u64,
@@ -657,6 +696,10 @@ unsafe extern "system" fn control_procedure(
             with_worker(Worker::test_hover);
             LRESULT(0)
         }
+        ADJUST => {
+            with_worker(Worker::adjust);
+            LRESULT(0)
+        }
         WM_SETTINGCHANGE | WM_DISPLAYCHANGE => {
             if message == WM_DISPLAYCHANGE {
                 super::displays::forget();
@@ -710,21 +753,64 @@ unsafe extern "system" fn window_procedure(
             with_worker(|worker| worker.rested(hwnd, point(l)));
             LRESULT(0)
         }
-        WM_LBUTTONUP => {
-            with_worker(|worker| worker.ask(Action::Toggle));
+        // While the monitor is being moved: a resize pointer over its room.
+        WM_SETCURSOR => match with_worker(|worker| worker.adjust_cursor()).flatten() {
+            Some(cursor) => {
+                unsafe { SetCursor(LoadCursorW(None, cursor).ok()) };
+                LRESULT(1)
+            }
+            None => unsafe { DefWindowProcW(hwnd, message, w, l) },
+        },
+        // While the monitor is being moved, a press on its room takes hold
+        // of it until the button goes up; capture is taken and let go
+        // outside the worker, whose window hears of it at once.
+        WM_LBUTTONDOWN => {
+            let grabbed = with_worker(|worker| {
+                worker.pressed_adjusting = worker.adjusting.is_some();
+                worker.grab(hwnd, point(l))
+            });
+            if grabbed == Some(true) {
+                unsafe { SetCapture(hwnd) };
+            }
             LRESULT(0)
         }
+        WM_LBUTTONUP => {
+            with_worker(|worker| worker.released());
+            // Whatever ended meanwhile, the pointer goes free with the
+            // button: held on, every later click on the taskbar would come
+            // here.
+            unsafe {
+                if GetCapture() == hwnd {
+                    let _ = ReleaseCapture();
+                }
+            }
+            LRESULT(0)
+        }
+        WM_CAPTURECHANGED => {
+            with_worker(|worker| worker.let_go());
+            LRESULT(0)
+        }
+        // A right click opens the panel, but not while the monitor is
+        // being moved (the strip over it shows then).
         WM_RBUTTONUP => {
-            with_worker(|worker| worker.ask(Action::Context));
+            with_worker(|worker| {
+                if worker.adjusting.is_none() {
+                    worker.ask(Action::Context);
+                }
+            });
             LRESULT(0)
         }
         WM_RBUTTONDOWN => {
-            with_worker(|worker| worker.ask(Action::Press));
+            with_worker(|worker| {
+                if worker.adjusting.is_none() {
+                    worker.ask(Action::Press);
+                }
+            });
             LRESULT(0)
         }
         // Handled here: passed on, they would reach the taskbar and open
         // its own menu.
-        WM_LBUTTONDOWN | WM_LBUTTONDBLCLK | WM_RBUTTONDBLCLK | WM_CONTEXTMENU => LRESULT(0),
+        WM_LBUTTONDBLCLK | WM_RBUTTONDBLCLK | WM_CONTEXTMENU => LRESULT(0),
         WM_DESTROY => {
             with_worker(|worker| {
                 if worker.window == Some(hwnd) {
@@ -847,6 +933,10 @@ impl Worker {
             reserve: WidthReserve::default(),
             shell_flags: ShellFlags::default(),
             noted: None,
+            adjusting: None,
+            pressed_adjusting: false,
+            band: None,
+            composed: Vec::new(),
             applied_revision: None,
             distinct_revisions: 0,
             reserve_dirty_until: None,
@@ -1214,7 +1304,27 @@ impl Worker {
         *HOVERED.lock().unwrap() = None;
         *LIT.lock().unwrap() = None;
         SPOTS.lock().unwrap().clear();
+        // Gone from the taskbar, it stops being moved.
+        self.pressed_adjusting = false;
+        self.band = None;
+        self.composed = Vec::new();
+        if self.adjusting.take().is_some() {
+            log::info!(target: "argus_taskbar", "taskbar monitor adjusting ended; hidden");
+            self.note_adjusted(None);
+        }
         self.shown(None);
+    }
+
+    /// Where the readings lie on screen while the monitor's window shows:
+    /// the window, or the part of it they take while the monitor is being
+    /// moved and the window covers its room.
+    fn readings_rect(&self, window: HWND) -> Option<[i32; 4]> {
+        let rect = rect_of(window)?;
+        let Some(band) = self.band else {
+            return Some(rect);
+        };
+        let [x, y] = [rect[0] + band.inner[0], rect[1] + band.inner[1]];
+        Some([x, y, x + self.layout.width, y + self.layout.height])
     }
 
     fn shown(&mut self, rect: Option<[i32; 4]>) {
@@ -1343,7 +1453,7 @@ impl Worker {
                             );
                         }
                     }
-                    self.shown(rect_of(window));
+                    self.shown(self.readings_rect(window));
                     return;
                 }
                 if self.reserve_dirty_until.is_some_and(|until| now >= until) {
@@ -1427,8 +1537,15 @@ impl Worker {
             }
         };
         let pixels = |offset: u16| (f32::from(offset) * scale).round() as i32;
+        // Being moved, the monitor lies at the offset it was moved to, on
+        // the side it lay on as it began.
+        let adjusting = self.adjusting.as_ref().map(|adjusting| adjusting.side);
+        let offsets = match (adjusting, &self.adjusting) {
+            (Some(Some(side)), Some(moved)) => state.offsets.with(side, moved.offset),
+            _ => state.offsets,
+        };
         let found = rooms(&geometry, state.place).into_iter().find_map(|room| {
-            let offset = pixels(state.offsets.of(room.side()));
+            let offset = pixels(offsets.of(room.side()));
             if room.narrows
                 && let Some(buttons) = geometry.classic_buttons
             {
@@ -1453,13 +1570,15 @@ impl Worker {
                 room,
             ))
         });
-        // How far the monitor may go, while the settings page asks: the
-        // length of all the readings, laid out again only where some are
-        // cut and the offset may be why, and the farthest the first reading
-        // and the mark still fit, found as an offset past the room is.
+        // How far the monitor may go, while the settings page asks or while
+        // it is being moved: the length of all the readings, laid out again
+        // only where some are cut and the offset may be why, and the
+        // farthest the first reading and the mark still fit, found as an
+        // offset past the room is.
+        let page = offset::watched(now);
         let reach = found
             .as_ref()
-            .filter(|_| offset::watched(now))
+            .filter(|_| page || adjusting.is_some())
             .map(|(placed, room)| {
                 let cut = !placed.layout.cut.is_empty();
                 let whole = match (cut, placed.offset > 0) {
@@ -1472,13 +1591,23 @@ impl Worker {
                     .map_or(0, |(_, most)| most);
                 let side = room.side();
                 let lengths = offset::Lengths { whole, most };
-                let asked = state.offsets.of(side);
+                let asked = offsets.of(side);
                 offset::Reach::of(side, vertical, placed, lengths, asked, scale)
             });
-        if (reach.is_some() || found.is_none()) && offset::note(reach) {
+        let noted = reach.filter(|_| page);
+        if (noted.is_some() || found.is_none()) && offset::note(noted) {
             self.ask(Action::Reach);
         }
-        let Some((offset::Placed { layout, at, .. }, Room { at_end, .. })) = found else {
+        let Some((
+            offset::Placed {
+                layout,
+                at,
+                length,
+                offset: lies,
+            },
+            Room { at_end, .. },
+        )) = found
+        else {
             // No room for a reading: every one is cut.
             let all = state
                 .groups
@@ -1506,38 +1635,102 @@ impl Worker {
         }
         self.last_layout_at = Some(now);
         self.last_geometry = Some(geometry);
-        let (x, y) = if vertical { (0, at) } else { (at, 0) };
-        let placed = (x, y, layout.width, layout.height);
+        // Being moved: where it may go now, told to the interface, and the
+        // room its window covers.
+        let extent = along(&layout);
+        let band = match (&mut self.adjusting, reach) {
+            (Some(adjusting), Some(reach)) => {
+                adjusting.side = Some(reach.side);
+                adjusting.offset = reach.offset;
+                adjusting.reach = Some(reach);
+                let (start, long) = adjust::band(at, length, lies, at_end, extent);
+                Some(if vertical {
+                    adjust::Band {
+                        size: [layout.width, long],
+                        inner: [0, at - start],
+                    }
+                } else {
+                    adjust::Band {
+                        size: [long, layout.height],
+                        inner: [at - start, 0],
+                    }
+                })
+            }
+            _ => None,
+        };
+        if let Some(adjusting) = &self.adjusting
+            && let Some(reach) = adjusting.reach
+        {
+            self.note_adjusted(Some(Adjusted {
+                reach,
+                cut: layout.cut.len(),
+                moved: adjusting.moved,
+                held: adjusting.grab.is_some(),
+                taskbar: self.taskbar_root(),
+            }));
+        }
+        let (x, y, width, height) = match band {
+            Some(band) if vertical => (0, at - band.inner[1], band.size[0], band.size[1]),
+            Some(band) => (at - band.inner[0], 0, band.size[0], band.size[1]),
+            None if vertical => (0, at, layout.width, layout.height),
+            None => (at, 0, layout.width, layout.height),
+        };
+        let placed = (x, y, width, height);
         let on_top = unsafe { GetWindow(host, GW_CHILD) }.ok() == Some(window);
+        let moved = self.band != band;
+        self.band = band;
+        let changed = layout != self.layout || self.image.is_empty() || moved;
+        if changed {
+            self.layout = layout;
+            *SPOTS.lock().unwrap() = self.layout.spots.clone();
+        }
+        let mut drawn = false;
         if self.placed != Some(placed) || !on_top {
+            // The room coming or going moves the window and changes its
+            // image at once, in one update: moved first, the window would
+            // show its old image where it went for a moment. A child
+            // window's place is in its taskbar's pixels, as for
+            // `SetWindowPos`.
+            let carried = moved && self.draw_at(window, scale, Some(POINT { x, y }));
+            drawn = carried;
+            let flags = if carried {
+                SWP_NOMOVE | SWP_NOSIZE
+            } else {
+                SET_WINDOW_POS_FLAGS(0)
+            };
             unsafe {
                 let _ = SetWindowPos(
                     window,
                     Some(HWND_TOP),
                     x,
                     y,
-                    layout.width,
-                    layout.height,
-                    SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                    width,
+                    height,
+                    SWP_NOACTIVATE | SWP_SHOWWINDOW | flags,
                 );
             }
             self.placed = Some(placed);
         }
         pass_pointer(window, tucked_away(host, bar));
-        if layout != self.layout || self.image.is_empty() {
-            self.layout = layout;
-            *SPOTS.lock().unwrap() = self.layout.spots.clone();
+        if changed && !drawn {
             self.draw(window, scale);
         }
-        self.shown(rect_of(window));
+        self.shown(self.readings_rect(window));
     }
 
     /// Draws the layout into the window, unless it shows that already.
     fn draw(&mut self, window: HWND, scale: f32) {
+        self.draw_at(window, scale, None);
+    }
+
+    /// Draws the layout into the window, moving the window to `at` (its
+    /// taskbar's pixels) with the same update; whether it did, which it does
+    /// not when it shows that already.
+    fn draw_at(&mut self, window: HWND, scale: f32, at: Option<POINT>) -> bool {
         let lit = self.lit();
         *LIT.lock().unwrap() = lit.clone();
         let Some(painter) = &self.painter else {
-            return;
+            return false;
         };
         if !painter.paint_into(
             &self.layout,
@@ -1547,29 +1740,59 @@ impl Worker {
             &mut self.scratch,
             &mut self.candidate,
         ) {
-            return;
+            return false;
         }
+        // Being moved: drawn in the room its window covers.
+        let size = [self.layout.width, self.layout.height];
+        let size = match self.band {
+            Some(band) => {
+                let vertical = self.layout.vertical;
+                let (monitor, light) = (&self.candidate, self.light);
+                adjust::compose(
+                    &mut self.composed,
+                    band,
+                    vertical,
+                    monitor,
+                    size,
+                    light,
+                    scale,
+                );
+                std::mem::swap(&mut self.candidate, &mut self.composed);
+                band.size
+            }
+            None => size,
+        };
         if self.candidate == self.image {
-            return;
+            return false;
         }
-        let (width, height) = (self.layout.width, self.layout.height);
-        if self.surface.present(window, &self.candidate, width, height) {
+        if self
+            .surface
+            .present(window, &self.candidate, size[0], size[1], at)
+        {
             std::mem::swap(&mut self.image, &mut self.candidate);
-        } else if !std::mem::replace(&mut self.failed, true) {
-            argus_core::diagnostics::warn("taskbar monitor drawing", "layered update failed");
+            true
+        } else {
+            if !std::mem::replace(&mut self.failed, true) {
+                argus_core::diagnostics::warn("taskbar monitor drawing", "layered update failed");
+            }
+            false
         }
     }
 
     fn redraw(&mut self) {
         if let Some(window) = self.window {
-            let scale = self
-                .host
-                .as_ref()
-                .map_or(96, |host| unsafe { GetDpiForWindow(host.window) })
-                .max(96) as f32
-                / 96.;
+            let scale = self.scale();
             self.draw(window, scale);
         }
+    }
+
+    /// The scale of the taskbar the monitor sits on.
+    fn scale(&self) -> f32 {
+        self.host
+            .as_ref()
+            .map_or(96, |host| unsafe { GetDpiForWindow(host.window) })
+            .max(96) as f32
+            / 96.
     }
 
     /// What lights up under the pointer: the block of readings it is on
@@ -1597,6 +1820,12 @@ impl Worker {
     /// shows that one's card at once; moving among the readings of one
     /// block (`Layout::at`) changes nothing.
     fn pointer_moved(&mut self, window: HWND, at: [i32; 2]) {
+        // Being moved, it lights nothing up and opens nothing; held, it
+        // follows the pointer.
+        if self.adjusting.is_some() {
+            self.drag(window, at);
+            return;
+        }
         let under = self.layout.at(at[0], at[1]).cloned();
         if under != self.under {
             self.under = under;
@@ -1627,6 +1856,9 @@ impl Worker {
 
     /// The pointer rested at `at` for the system's hover time.
     fn rested(&mut self, window: HWND, at: [i32; 2]) {
+        if self.adjusting.is_some() {
+            return;
+        }
         self.under = self.layout.at(at[0], at[1]).cloned();
         self.resting = true;
         self.note_hovered(window);
@@ -1674,6 +1906,223 @@ impl Worker {
         self.hover = target.is_some();
         self.under = target.map(|target| self.layout.block(&target).cloned().unwrap_or(target));
         self.redraw();
+    }
+
+    /// What the interface asked of the monitor being moved
+    /// (`Monitor::adjust`): it begins, moves or ends, and is laid out again
+    /// at once.
+    fn adjust(&mut self) {
+        let asks = std::mem::take(&mut *self.shared.adjust.lock().unwrap());
+        for ask in asks {
+            match ask {
+                Adjust::Start => {
+                    if self.adjusting.is_none() {
+                        log::info!(target: "argus_taskbar", "taskbar monitor adjusting began");
+                        self.adjusting = Some(adjust::Adjusting::default());
+                        self.hover = false;
+                        self.resting = false;
+                        self.under = None;
+                        *HOVERED.lock().unwrap() = None;
+                    }
+                }
+                Adjust::End { keep } => self.end_adjusting(keep),
+                Adjust::To(offset) => self.move_to(|_, reach| offset.min(reach.most)),
+                Adjust::By(by) => self.move_to(|offset, reach| adjust::nudged(offset, by, reach)),
+                Adjust::TestDrag(moved) if self.test => {
+                    let scale = self.scale();
+                    let moved = (moved as f32 * scale).round() as i32;
+                    self.move_to(|offset, reach| adjust::dragged(offset, moved, scale, reach));
+                }
+                Adjust::TestDrag(_) => {}
+            }
+        }
+        self.applied_revision = None;
+        self.refresh(Wake::Changed);
+    }
+
+    /// Moves the monitor being moved to the offset `to` gives for where it
+    /// lies and how far it may go, once it was laid out so.
+    fn move_to(&mut self, to: impl FnOnce(u16, &Reach) -> u16) {
+        let Some(adjusting) = &mut self.adjusting else {
+            return;
+        };
+        let Some(reach) = adjusting.reach else {
+            return;
+        };
+        let offset = to(adjusting.offset, &reach);
+        if offset != adjusting.offset {
+            adjusting.offset = offset;
+            adjusting.moved = true;
+        }
+    }
+
+    /// The monitor stops being moved: kept, it stays at the offset it was
+    /// moved to until the settings bring that offset (the interface saves
+    /// it), rather than going back for a moment.
+    fn end_adjusting(&mut self, keep: bool) {
+        let Some(adjusting) = self.adjusting.take() else {
+            return;
+        };
+        log::info!(
+            target: "argus_taskbar",
+            "taskbar monitor adjusting ended; keep={keep}; moved={}",
+            adjusting.moved
+        );
+        if keep
+            && adjusting.moved
+            && let Some(side) = adjusting.side
+        {
+            let mut state = self.shared.state.lock().unwrap();
+            state.offsets = state.offsets.with(side, adjusting.offset);
+        }
+        // The band stays until the next layout, which sees it go and draws
+        // the readings alone in its place.
+        self.composed = Vec::new();
+        self.release_pointer();
+        self.note_adjusted(None);
+    }
+
+    /// The left button went up over the monitor's window, or anywhere while
+    /// the monitor held the pointer: a click shows or hides the window,
+    /// unless it began while the monitor was being moved; the monitor being
+    /// moved is let go.
+    fn released(&mut self) {
+        let pressed = std::mem::take(&mut self.pressed_adjusting);
+        if self.adjusting.is_some() {
+            self.let_go();
+        } else if !pressed {
+            self.ask(Action::Toggle);
+        }
+    }
+
+    /// The pointer no longer holds the monitor being moved; the interface
+    /// hears of it (and takes the foreground back from the taskbar).
+    fn let_go(&mut self) {
+        let Some(adjusting) = &mut self.adjusting else {
+            return;
+        };
+        if adjusting.grab.take().is_some() {
+            self.note_adjusting();
+        }
+    }
+
+    /// Lets the pointer go, when the monitor's window holds it.
+    fn release_pointer(&self) {
+        if let Some(window) = self.window
+            && unsafe { GetCapture() } == window
+        {
+            unsafe {
+                let _ = ReleaseCapture();
+            }
+        }
+    }
+
+    /// Tells the interface where the monitor being moved lies, as last laid
+    /// out, and whether the pointer holds it.
+    fn note_adjusting(&self) {
+        let Some(adjusting) = &self.adjusting else {
+            return;
+        };
+        let Some(reach) = adjusting.reach else {
+            return;
+        };
+        self.note_adjusted(Some(Adjusted {
+            reach,
+            cut: self.layout.cut.len(),
+            moved: adjusting.moved,
+            held: adjusting.grab.is_some(),
+            taskbar: self.taskbar_root(),
+        }));
+    }
+
+    /// The top-level window of the taskbar the monitor sits on.
+    fn taskbar_root(&self) -> isize {
+        self.host.as_ref().map_or(0, |host| {
+            let root = unsafe { GetAncestor(host.window, GA_ROOT) };
+            if root.is_invalid() { host.window } else { root }.0 as isize
+        })
+    }
+
+    /// Tells the interface where the monitor being moved lies, when that
+    /// changed.
+    fn note_adjusted(&self, adjusted: Option<Adjusted>) {
+        let mut held = ADJUSTED.lock().unwrap();
+        if *held == adjusted {
+            return;
+        }
+        *held = adjusted;
+        drop(held);
+        self.ask(Action::Adjust);
+    }
+
+    /// The pointer for the monitor's window while it is being moved: one
+    /// that resizes along the taskbar.
+    fn adjust_cursor(&self) -> Option<PCWSTR> {
+        self.adjusting.as_ref()?;
+        Some(if self.layout.vertical {
+            IDC_SIZENS
+        } else {
+            IDC_SIZEWE
+        })
+    }
+
+    /// The left button went down at `at` in the window of the monitor being
+    /// moved: the pointer takes hold of the monitor, first bringing the
+    /// monitor's middle there when pressed beside it. Whether it took hold.
+    fn grab(&mut self, window: HWND, at: [i32; 2]) -> bool {
+        let axis = usize::from(self.layout.vertical);
+        let extent = [self.layout.width, self.layout.height][axis];
+        let scale = self.scale();
+        let (Some(band), Some(origin)) = (self.band, rect_of(window)) else {
+            return false;
+        };
+        let Some(adjusting) = &mut self.adjusting else {
+            return false;
+        };
+        let Some(reach) = adjusting.reach else {
+            return false;
+        };
+        let start = band.inner[axis];
+        let beside = at[axis] < start || at[axis] >= start + extent;
+        let before = adjusting.offset;
+        if beside {
+            let middle = start + extent / 2;
+            let offset = adjust::dragged(before, at[axis] - middle, scale, &reach);
+            adjusting.moved |= offset != before;
+            adjusting.offset = offset;
+        }
+        adjusting.grab = Some((origin[axis] + at[axis], adjusting.offset));
+        if adjusting.offset != before {
+            self.applied_revision = None;
+            self.refresh(Wake::Changed);
+        }
+        self.note_adjusting();
+        true
+    }
+
+    /// The pointer holding the monitor being moved went to `at` in its
+    /// window: the monitor follows along the taskbar, snapping
+    /// (`adjust::dragged`).
+    fn drag(&mut self, window: HWND, at: [i32; 2]) {
+        let axis = usize::from(self.layout.vertical);
+        let scale = self.scale();
+        let Some(origin) = rect_of(window) else {
+            return;
+        };
+        let Some(adjusting) = &mut self.adjusting else {
+            return;
+        };
+        let (Some((from, offset)), Some(reach)) = (adjusting.grab, adjusting.reach) else {
+            return;
+        };
+        let to = adjust::dragged(offset, origin[axis] + at[axis] - from, scale, &reach);
+        if to == adjusting.offset {
+            return;
+        }
+        adjusting.offset = to;
+        adjusting.moved = true;
+        self.applied_revision = None;
+        self.refresh(Wake::Changed);
     }
 
     /// Passes what the pointer asks for to the main window's thread.
@@ -1734,7 +2183,16 @@ impl LayeredSurface {
     }
 
     /// Gives a layered window `image` (premultiplied BGRA) at its size.
-    fn present(&mut self, window: HWND, image: &[u8], width: i32, height: i32) -> bool {
+    /// Shows `image` in `window`, moved to `at` with it: for this child
+    /// window, its taskbar's pixels, as for `SetWindowPos`.
+    fn present(
+        &mut self,
+        window: HWND,
+        image: &[u8],
+        width: i32,
+        height: i32,
+        at: Option<POINT>,
+    ) -> bool {
         if width <= 0 || height <= 0 || image.len() != (width * height * 4) as usize {
             return false;
         }
@@ -1797,7 +2255,7 @@ impl LayeredSurface {
             let shown = UpdateLayeredWindow(
                 window,
                 Some(screen),
-                None,
+                at.as_ref().map(std::ptr::from_ref),
                 Some(&size),
                 Some(self.dc),
                 Some(&origin),
@@ -2131,6 +2589,7 @@ mod tests {
                 control: AtomicIsize::new(0),
                 done: (Mutex::new(false), Condvar::new()),
                 test_hover: Mutex::new(None),
+                adjust: Mutex::new(Vec::new()),
             }),
         };
         // The taskbar missing, the timer refreshes the monitor each half
