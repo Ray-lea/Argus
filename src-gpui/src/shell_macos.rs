@@ -6,10 +6,10 @@
 //! shares with the Windows host exist so the interface compiles and runs;
 //! those that would change something outside the main window do nothing and
 //! report it as unavailable rather than pretending to have worked.
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::time::Duration;
 
-use crate::native_runtime::{HWND, Host};
+use crate::native_runtime::{HWND, Host, HostEvent};
 use crate::sampler::WindowState;
 use crate::settings::{Settings, TaskbarMonitor, Theme, Thresholds, ValueFormat};
 
@@ -26,6 +26,11 @@ pub(crate) struct WindowHandle(pub(crate) isize);
 static FLYOUT_OPEN: AtomicBool = AtomicBool::new(false);
 static DESK_SHOWN: AtomicBool = AtomicBool::new(false);
 static MOTION: AtomicBool = AtomicBool::new(true);
+/// The system appearance the main window last reported, for the host paths
+/// that answer the theme without a window of their own.
+static SYSTEM_DARK: AtomicBool = AtomicBool::new(false);
+/// The appearance the interface last applied: 0 unknown, 1 light, 2 dark.
+static APPLIED_DARK: AtomicU8 = AtomicU8::new(0);
 
 pub mod displays {
     //! Displays, as far as the interface lists them. Reading the real ones
@@ -245,16 +250,41 @@ pub fn supports_mica() -> bool {
     false
 }
 
+/// Records whether the system is in its dark appearance, as the main window
+/// reports it through AppKit's effective appearance.
+pub(crate) fn note_system_dark(dark: bool) {
+    SYSTEM_DARK.store(dark, Ordering::Release);
+}
+
 pub fn dark(theme: Theme) -> bool {
     match theme {
         Theme::Light => false,
         Theme::Dark => true,
-        // No AppKit appearance query yet: light.
-        Theme::System => false,
+        // Light until a window reports the system's appearance.
+        Theme::System => SYSTEM_DARK.load(Ordering::Acquire),
     }
 }
 
-pub fn apply_theme(_app: &Host, _theme: Theme) {}
+pub fn apply_theme(app: &Host, theme: Theme) {
+    let is_dark = dark(theme);
+    APPLIED_DARK.store(if is_dark { 2 } else { 1 }, Ordering::Relaxed);
+    // The interface rebuilds its palette from the event, as on Windows.
+    app.emit(HostEvent::ThemeChanged { dark: is_dark });
+}
+
+/// Re-applies the system theme after AppKit reported a new appearance,
+/// skipping the wakeup when the interface already draws it.
+pub(crate) fn sync_system_theme(app: &Host) {
+    if app.settings().get().theme != Theme::System {
+        return;
+    }
+    let is_dark = dark(Theme::System);
+    let code = if is_dark { 2 } else { 1 };
+    if APPLIED_DARK.load(Ordering::Relaxed) == code {
+        return;
+    }
+    apply_theme(app, Theme::System);
+}
 
 pub fn apply_language(_app: &Host) {}
 

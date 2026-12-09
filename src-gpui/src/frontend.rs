@@ -879,8 +879,9 @@ pub fn run(host: Host, options: Options) -> anyhow::Result<()> {
                 appearance::apply_scale(appearance::SCALE.load(&prefs), window, cx);
                 units::ByteUnit::load(&prefs).apply();
                 let saved = host.settings().get();
+                let dark = crate::platform::is_dark(saved.theme, cx);
                 theme::apply(
-                    if crate::platform::is_dark(saved.theme) {
+                    if dark {
                         ThemeMode::Dark
                     } else {
                         ThemeMode::Light
@@ -888,7 +889,7 @@ pub fn run(host: Host, options: Options) -> anyhow::Result<()> {
                     window,
                     cx,
                 );
-                scrollbar::style_library(crate::platform::is_dark(saved.theme), cx);
+                scrollbar::style_library(dark, cx);
                 // Test instances stay at the bottom of the desktop (`keep_on_top`).
                 let on_top = prefs.get(caption::KEEP_ON_TOP, false) && !options.test;
                 let view =

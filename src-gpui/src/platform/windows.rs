@@ -100,7 +100,7 @@ pub(crate) fn keep_on_top(host: &Host, on: bool) {
 pub(crate) fn supports_backdrop() -> bool {
     crate::shell::supports_mica()
 }
-pub(crate) fn is_dark(theme: crate::settings::Theme) -> bool {
+pub(crate) fn is_dark(theme: crate::settings::Theme, _cx: &App) -> bool {
     crate::shell::dark(theme)
 }
 pub(crate) fn system_motion() -> bool {

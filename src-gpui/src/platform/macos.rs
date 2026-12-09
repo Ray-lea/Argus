@@ -4,18 +4,44 @@
 //! the settings that need the platform. Tray, taskbar monitor and global
 //! hotkey are not implemented for macOS yet: the calls that would set them up
 //! do nothing here rather than pretending they succeeded.
+use std::cell::RefCell;
+
 use crate::{
     Options,
     native_runtime::{HWND, Host},
     sampler::{Control, WindowState},
 };
+use gpui_kit::gpui::{Subscription, WindowAppearance};
 use gpui_kit::{App, Window};
 
-pub(crate) fn attach_window(host: &Host, options: &Options, _window: &mut Window, _cx: &mut App) {
+thread_local! {
+    /// The main window's appearance observer. GPUI cancels an observer when
+    /// its subscription drops, so the handle stays alive for the window.
+    static APPEARANCE: RefCell<Option<Subscription>> = const { RefCell::new(None) };
+}
+
+/// Whether an appearance AppKit reports is one of its dark ones.
+fn follows_dark(appearance: WindowAppearance) -> bool {
+    matches!(
+        appearance,
+        WindowAppearance::Dark | WindowAppearance::VibrantDark
+    )
+}
+
+pub(crate) fn attach_window(host: &Host, options: &Options, window: &mut Window, cx: &mut App) {
     // The host's `NativeWindow` only needs a non-zero identity to report that
     // the main window exists. Nothing on macOS drives it through a handle.
     host.bind_window(HWND(1));
+    crate::shell::note_system_dark(follows_dark(cx.window_appearance()));
     crate::shell::apply_theme(host, host.settings().get().theme);
+    // AppKit reports the new appearance after the system's light or dark
+    // setting changes: follow it while the theme is `System`.
+    let follower = host.clone();
+    let subscription = window.observe_window_appearance(move |_window, cx| {
+        crate::shell::note_system_dark(follows_dark(cx.window_appearance()));
+        crate::shell::sync_system_theme(&follower);
+    });
+    APPEARANCE.with(|slot| *slot.borrow_mut() = Some(subscription));
     host.app()
         .sampler
         .send(Control::SetWindowProbe(Box::new(|| WindowState::Shown)));
@@ -32,7 +58,9 @@ pub(crate) fn supports_backdrop() -> bool {
     false
 }
 
-pub(crate) fn is_dark(theme: crate::settings::Theme) -> bool {
+pub(crate) fn is_dark(theme: crate::settings::Theme, cx: &App) -> bool {
+    // Keep the host's answer current for the paths that have no app handle.
+    crate::shell::note_system_dark(follows_dark(cx.window_appearance()));
     crate::shell::dark(theme)
 }
 
