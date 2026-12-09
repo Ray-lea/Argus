@@ -39,6 +39,8 @@
     "temperature": "Температура"
   },
   "languageSystem": "Как в Windows",
+  "followSystem": "Как в системе",
+  "systemFont": "Системный шрифт",
   "keys": {
     "space": "Пробел"
   },

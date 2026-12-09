@@ -1,0 +1,17 @@
+[package]
+name = "argus-service-mac"
+description = "macOS stand-in for the Windows privileged service: reports that it is not available"
+version = "0.8.0"
+edition = "2024"
+rust-version = "1.100.0"
+license = "AGPL-3.0-or-later"
+
+[lib]
+name = "argus_service"
+
+[dependencies]
+argus-core = { path = "../argus-core" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[workspace]

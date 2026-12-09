@@ -101,6 +101,8 @@ mod tests {
         assert_eq!(build_kind("0.4.0", true), BuildKind::Development);
     }
 
+    // Development profiles are named after Windows workspace paths.
+    #[cfg(windows)]
     #[test]
     fn development_profiles_are_stable_and_isolated_by_workspace() {
         let one = super::development_identifier("D:/Projects/Argus/src-gpui");

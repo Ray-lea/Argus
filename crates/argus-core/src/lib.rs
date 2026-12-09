@@ -28,6 +28,8 @@ pub mod history;
 pub mod i18n;
 pub mod identity;
 pub mod leaks;
+#[cfg(target_os = "macos")]
+pub mod mac;
 pub mod meta;
 pub mod monitors;
 #[cfg(windows)]
@@ -42,7 +44,7 @@ mod paths;
 #[cfg(windows)]
 mod pdh;
 pub mod power;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 pub mod privilege;
 pub mod process;
 pub mod rules;
@@ -65,6 +67,8 @@ pub use collector::{
     SystemSource,
 };
 pub use identity::{BirthTime, NtBirthTicks, ProcessBirthMs, UnixBirthMs};
+#[cfg(target_os = "macos")]
+pub use mac::Collector;
 pub use meta::MetaStore;
 pub use process::{ExtraCounters, ProcessExtra, ProcessRow};
 pub use system::SystemStats;

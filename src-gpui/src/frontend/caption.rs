@@ -6,7 +6,9 @@
 //! (`WindowControlArea`): Windows hit-tests them as its own buttons, so the
 //! maximize button keeps its snap layouts flyout, and their clicks go
 //! through the platform window rather than through GPUI. Keeping on top is
-//! an ordinary control of the client area.
+//! an ordinary control of the client area. macOS draws only that control:
+//! minimize, maximize and close are the window's traffic lights, and the
+//! brand leaves room for them at the start of the row.
 use super::*;
 use gpui_kit::component::{ActiveTheme, GlobalState, Icon, IconName, Sizable};
 
@@ -16,13 +18,19 @@ const BUTTON_HEIGHT: f32 = 32.;
 /// Keep on top, minimize, maximize and close.
 const BUTTONS: f32 = 4.;
 const MIN_TITLE_WIDTH: f32 = 96.;
+/// The room macOS's traffic lights take at the start of the title row.
+const MAC_INSET: f32 = 82.;
 /// The preference that keeps the main window above other windows.
 pub(super) const KEEP_ON_TOP: &str = "alwaysOnTop";
 /// The keep-on-top button, and its test anchor.
 pub(super) const KEEP_ON_TOP_BUTTON: &str = "caption-on-top";
 
 pub(super) fn compact(window: &Window) -> bool {
-    f32::from(window.viewport_size().width) < BUTTON_WIDTH * BUTTONS + MIN_TITLE_WIDTH
+    // macOS draws only the keep-on-top button here; its other caption buttons
+    // are the native traffic lights.
+    let buttons = if theme::mac() { 1. } else { BUTTONS };
+    let reserved = if theme::mac() { MAC_INSET } else { 0. };
+    f32::from(window.viewport_size().width) < BUTTON_WIDTH * buttons + MIN_TITLE_WIDTH + reserved
 }
 
 impl Desktop {
@@ -92,24 +100,37 @@ impl Desktop {
 
     /// Keep on top, minimize, maximize (restore while maximized) and close.
     /// Their colours are the component library's caption roles: the
-    /// secondary fill, and Windows red under a white glyph for close.
+    /// secondary fill, and Windows red under a white glyph for close. macOS
+    /// keeps only the pin: minimize, maximize and close are the native
+    /// traffic lights at the start of the title row.
     fn caption_buttons(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let compact = compact(window);
+        let mac = theme::mac();
         let theme = cx.theme();
         let ink = theme.foreground;
-        let plain = (
-            theme.secondary_hover,
-            theme.secondary_active,
-            theme.secondary_foreground,
-        );
+        let plain = if mac {
+            (self.nav.palette.hover, self.nav.palette.press, ink)
+        } else {
+            (
+                theme.secondary_hover,
+                theme.secondary_active,
+                theme.secondary_foreground,
+            )
+        };
         let close = (theme.danger, theme.danger_active, theme.danger_foreground);
+        let (side, high) = if mac {
+            (28., 28.)
+        } else {
+            (BUTTON_WIDTH, BUTTON_HEIGHT)
+        };
         let button = move |id: &'static str, (hover, press, hover_ink): (Hsla, Hsla, Hsla)| {
             div()
                 .id(id)
                 .relative()
                 .flex_shrink_0()
-                .w(px(BUTTON_WIDTH))
-                .h(px(BUTTON_HEIGHT))
+                .w(px(side))
+                .h(px(high))
+                .when(mac, |d| d.rounded(px(6.)))
                 .flex()
                 .items_center()
                 .justify_center()
@@ -155,6 +176,14 @@ impl Desktop {
                     cx,
                 )
             }));
+        if mac {
+            return div()
+                .flex()
+                // 28 px in the 48 px title row: the pin sits on the same centre
+                // line as the brand and the native traffic lights.
+                .pt(px(10.))
+                .when(!compact, |buttons| buttons.child(keep));
+        }
         div()
             .flex()
             .h(px(BUTTON_HEIGHT))

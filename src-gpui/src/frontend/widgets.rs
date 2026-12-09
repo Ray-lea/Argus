@@ -616,6 +616,7 @@ impl Desktop {
     ) -> AnyElement {
         let id: SharedString = id.into();
         let p = self.nav.palette;
+        let mac = theme::mac();
         let selected = choices.iter().position(|choice| choice.3).unwrap_or(0);
         let anchors = self.nav.anchors.clone();
         let item_key = |index: usize| SharedString::from(format!("seg:{id}:{index}"));
@@ -678,7 +679,11 @@ impl Desktop {
                             // The pill is the option's box plus its 1 px ring.
                             stepped.set(LiveTransformValue {
                                 offset: point(px(left - x), px(0.)),
-                                scale_x: (wide + 2.) / (width + 2.),
+                                scale_x: if mac {
+                                    (wide / width).max(0.01)
+                                } else {
+                                    (wide + 2.) / (width + 2.)
+                                },
                                 ..LiveTransformValue::default()
                             });
                         },
@@ -705,9 +710,14 @@ impl Desktop {
             .p(px(2.))
             .flex_shrink_0()
             .border_1()
-            .border_color(p.stroke)
-            .rounded(px(6.))
-            .bg(p.layer)
+            // macOS's segmented control: a gray track without a border, and a
+            // raised white selection inside it.
+            .when(mac, |d| {
+                d.border_color(gpui_kit::gpui::transparent_black())
+                    .bg(p.hover_strong)
+            })
+            .when(!mac, |d| d.border_color(p.stroke).bg(p.layer))
+            .rounded(px(if mac { 7. } else { 6. }))
             // The track's padding box, the frame the sliding selection is placed
             // in: `on_prepaint` would measure from where its probe happens to sit.
             .child({
@@ -720,31 +730,46 @@ impl Desktop {
                 .inset_0()
             });
         if let Some((x, width)) = to {
-            // The option's box plus the interface's 1 px `--stroke` ring around
-            // it. The ring is a border of its own, with the face inside it: GPUI
-            // paints a shadow, and a background, under the whole box, where they
-            // would show through the translucent dark-theme face and ring.
-            // Positions are inside the track's stroke, as the track is measured.
-            let x = x - 1.;
+            // The option's box, plus on Windows the interface's 1 px
+            // `--stroke` ring around it. The ring is a border of its own, with
+            // the face inside it: GPUI paints a shadow, and a background, under
+            // the whole box, where they would show through the translucent
+            // dark-theme face and ring. macOS draws the face itself, raised by
+            // a shadow. Positions are inside the track's stroke, as measured.
+            let (x, width) = if mac {
+                (x, width)
+            } else {
+                (x - 1., width + 2.)
+            };
             let pill = div()
                 .absolute()
                 .top(px(1.))
                 .bottom(px(1.))
                 .left(px(x))
-                .w(px(width + 2.))
-                .rounded(px(5.))
-                .border_1()
-                .border_color(p.stroke)
-                .child(div().size_full().rounded(px(4.)).bg(p.control_checked))
-                .when(p.control_checked.a >= 1., |pill| {
-                    pill.shadow(vec![BoxShadow {
-                        color: hsla(0., 0., 0., 0.08),
-                        offset: point(px(0.), px(1.)),
-                        blur_radius: px(2.),
-                        spread_radius: px(0.),
-                        inset: false,
-                    }])
-                });
+                .w(px(width))
+                .rounded(px(5.));
+            let pill = if mac {
+                pill.bg(p.control_checked).shadow(vec![BoxShadow {
+                    color: hsla(0., 0., 0., if p.dark { 0.32 } else { 0.14 }),
+                    offset: point(px(0.), px(1.)),
+                    blur_radius: px(3.),
+                    spread_radius: px(0.),
+                    inset: false,
+                }])
+            } else {
+                pill.border_1()
+                    .border_color(p.stroke)
+                    .child(div().size_full().rounded(px(4.)).bg(p.control_checked))
+                    .when(p.control_checked.a >= 1., |pill| {
+                        pill.shadow(vec![BoxShadow {
+                            color: hsla(0., 0., 0., 0.08),
+                            offset: point(px(0.), px(1.)),
+                            blur_radius: px(2.),
+                            spread_radius: px(0.),
+                            inset: false,
+                        }])
+                    })
+            };
             track = track.child(match live {
                 Some(live) => super::shift::live(
                     pill,
@@ -781,13 +806,13 @@ impl Desktop {
                     index as u64,
                 ))
                 .relative()
-                .h(px(26.))
+                .h(px(if mac { 22. } else { 26. }))
                 .px(px(if icon_only { 8. } else { 10. }))
                 .flex()
                 .items_center()
                 .justify_center()
                 .gap(px(6.))
-                .rounded(px(4.))
+                .rounded(px(if mac { 5. } else { 4. }))
                 .text_size(theme::font(13.))
                 .whitespace_nowrap()
                 .text_color(color)
@@ -841,12 +866,13 @@ impl Desktop {
         cx: &App,
     ) -> Div {
         let p = self.nav.palette;
+        let mac = theme::mac();
         let state = state.read(cx);
         let focused = enabled && state.focus_handle(cx).is_focused(window);
         let empty = state.value().is_empty();
         let (height, pad) = match field {
-            Field::Boxed => (px(32.), px(10.)),
-            Field::Bare => (px(36.), px(11.)),
+            Field::Boxed => (px(if mac { 28. } else { 32. }), px(10.)),
+            Field::Bare => (px(if mac { 32. } else { 36. }), px(11.)),
         };
         let face = div()
             .relative()
@@ -856,10 +882,10 @@ impl Desktop {
             .items_center()
             .when(field == Field::Boxed, |d| {
                 d.border_1()
-                    .border_color(p.stroke)
-                    .rounded(px(4.))
+                    .border_color(if mac && focused { p.accent } else { p.stroke })
+                    .rounded(px(if mac { 6. } else { 4. }))
                     .bg(p.control_face)
-                    .when(!focused, |d| d.child(control_edge(&p)))
+                    .when(!focused && !mac, |d| d.child(control_edge(&p)))
             })
             .when(empty, |d| {
                 d.child(placeholder(placeholder_text.clone(), pad, pad, &p))
@@ -874,6 +900,7 @@ impl Desktop {
             );
         div().relative().h(height).child(face).when(focused, |d| {
             d.child(match field {
+                Field::Boxed if mac => focus_ring(p.accent.opacity(0.35), px(1.)),
                 Field::Boxed => accent_edge(p.accent, px(2.)),
                 Field::Bare => focus_ring(p.accent, px(0.)),
             })
@@ -934,6 +961,7 @@ impl Desktop {
         glyph_size: Option<Pixels>,
     ) -> gpui_kit::base::Button {
         let p = self.nav.palette;
+        let mac = theme::mac();
         let clear = p.background.opacity(0.);
         let (bg, fg, border) = match tone {
             Tone::Plain => (p.control_face, p.ink, p.stroke),
@@ -942,7 +970,13 @@ impl Desktop {
             Tone::Ghost => (clear, p.ink, clear),
         };
         let icon_only = text.is_empty() && glyph.is_some() && glyph_size.is_none();
-        let height = if small { px(24.) } else { px(32.) };
+        // macOS push buttons are 28 px (22 small) with 6 px corners and no
+        // bottom edge; Windows keeps the Fluent 32/24 px, 4 px radius.
+        let height = if small {
+            px(if mac { 22. } else { 24. })
+        } else {
+            px(if mac { 28. } else { 32. })
+        };
         gpui_kit::base::Button::new(id.clone())
             .relative()
             .h(height)
@@ -950,13 +984,22 @@ impl Desktop {
             .when(!icon_only, |b| b.px(if small { px(8.) } else { px(12.) }))
             .flex_shrink_0()
             .gap(px(6.))
-            .rounded(px(4.))
+            .rounded(px(if mac { 6. } else { 4. }))
             .border_1()
             .border_color(border)
             .bg(bg)
             .text_color(fg)
             .text_size(theme::font(13.))
             .whitespace_nowrap()
+            .when(mac && tone == Tone::Plain, |b| {
+                b.shadow(vec![BoxShadow {
+                    color: hsla(0., 0., 0., if p.dark { 0.24 } else { 0.08 }),
+                    offset: point(px(0.), px(1.)),
+                    blur_radius: px(2.),
+                    spread_radius: px(0.),
+                    inset: false,
+                }])
+            })
             .hover(move |s| match tone {
                 Tone::Plain => s.bg(p.control_hover),
                 Tone::Ghost => s.bg(p.hover),
@@ -964,11 +1007,14 @@ impl Desktop {
                 Tone::Danger => s.bg(brighter(p.danger)),
             })
             .active(move |s| match tone {
-                Tone::Plain | Tone::Ghost => s.bg(p.press).text_color(p.muted),
+                Tone::Plain | Tone::Ghost => {
+                    let s = s.bg(p.press);
+                    if mac { s } else { s.text_color(p.muted) }
+                }
                 Tone::Accent => s.bg(p.accent.opacity(0.9)),
                 Tone::Danger => s.bg(p.danger.opacity(0.9)),
             })
-            .when(tone == Tone::Plain, |b| b.child(control_edge(&p)))
+            .when(tone == Tone::Plain && !mac, |b| b.child(control_edge(&p)))
             .accessibility_label(text.clone())
             .when_some(glyph, |b, name| {
                 b.child(self.moving_icon(&id, name, Some(fg), glyph_size))
@@ -988,8 +1034,9 @@ impl Desktop {
             .clone()
     }
 
-    /// The toggle itself: 40×20, outline only when off, accent when on; the
-    /// thumb grows under the pointer and slides on Fluent's move curve.
+    /// The toggle itself. Windows draws Fluent's: 40×20, outline only when
+    /// off, accent when on; the thumb grows under the pointer. macOS draws its
+    /// switch: 38×22, a filled track, a white thumb and no On/Off text.
     #[allow(clippy::too_many_arguments)]
     pub(in crate::frontend) fn toggle(
         &self,
@@ -1003,23 +1050,34 @@ impl Desktop {
     ) -> AnyElement {
         let id: SharedString = id.into();
         let p = self.nav.palette;
+        let mac = theme::mac();
+        let (track, thumb_at) = if mac {
+            let inset = 2.;
+            let travel = 38. - 18. - inset * 2.;
+            (38f32, if value { inset + travel } else { inset })
+        } else {
+            (40f32, if value { 20f32 } else { 0. })
+        };
         let offset = gpui_kit::base::motion::transition(
             (ElementId::Name(id.clone()), "thumb"),
-            if value { 20f32 } else { 0. },
-            theme::fluent(167, theme::ease_move),
+            thumb_at,
+            theme::fluent(if mac { 170 } else { 167 }, theme::ease_move),
             window,
             cx,
         );
         let group: SharedString = format!("switch-{id}").into();
-        let thumb = if value { p.on_accent } else { p.muted };
+        let thumb = if mac {
+            gpui_kit::gpui::white()
+        } else if value {
+            p.on_accent
+        } else {
+            p.muted
+        };
         let anchors = self.nav.anchors.clone();
         let anchor_id = id.clone();
-        div()
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .flex_shrink_0()
-            .child(
+        let mut row = div().flex().items_center().gap(px(8.)).flex_shrink_0();
+        if !mac {
+            row = row.child(
                 div()
                     .min_w(px(26.))
                     .flex()
@@ -1030,48 +1088,77 @@ impl Desktop {
                     } else {
                         "settings.toggle.off"
                     })),
-            )
-            .child(
-                gpui_kit::base::Button::new(ElementId::Name(id.clone()))
-                    .group(group.clone())
-                    .role(Role::Switch)
-                    .accessibility_label(name.into())
-                    .relative()
-                    .when(self.options.test, |button| {
-                        button.child(
-                            canvas(
-                                move |bounds, _, _| {
-                                    anchors.borrow_mut().insert(anchor_id.clone(), bounds);
-                                },
-                                |_, _, _, _| {},
-                            )
-                            .absolute()
-                            .inset_0(),
+            );
+        }
+        row.child(
+            gpui_kit::base::Button::new(ElementId::Name(id.clone()))
+                .group(group.clone())
+                .role(Role::Switch)
+                .accessibility_label(name.into())
+                .relative()
+                .when(self.options.test, |button| {
+                    button.child(
+                        canvas(
+                            move |bounds, _, _| {
+                                anchors.borrow_mut().insert(anchor_id.clone(), bounds);
+                            },
+                            |_, _, _, _| {},
                         )
-                    })
-                    .w(px(40.))
-                    .h(px(20.))
-                    .flex_shrink_0()
-                    .rounded(px(10.))
-                    .border_1()
-                    .border_color(if value { p.accent } else { p.muted })
-                    .bg(if value {
-                        p.accent
-                    } else {
-                        p.background.opacity(0.)
-                    })
-                    .when(value, |b| b.hover(move |s| s.bg(brighter(p.accent))))
-                    .child(
-                        div()
-                            .absolute()
-                            .top_0()
-                            .bottom_0()
-                            .left(px(offset))
-                            .w(px(18.))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .child(
+                        .absolute()
+                        .inset_0(),
+                    )
+                })
+                .w(px(track))
+                .h(px(if mac { 22. } else { 20. }))
+                .flex_shrink_0()
+                .rounded_full()
+                .border_1()
+                .when(mac, |b| {
+                    b.border_color(gpui_kit::gpui::transparent_black())
+                        .bg(if value { p.accent } else { p.hover_strong })
+                })
+                .when(!mac, |b| {
+                    b.border_color(if value { p.accent } else { p.muted })
+                        .bg(if value {
+                            p.accent
+                        } else {
+                            p.background.opacity(0.)
+                        })
+                })
+                .when(value && !mac, |b| {
+                    b.hover(move |s| s.bg(brighter(p.accent)))
+                })
+                .when(mac, |b| {
+                    b.when(value, |b| b.active(move |s| s.bg(p.accent.opacity(0.85))))
+                })
+                .child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .bottom_0()
+                        .left(px(offset))
+                        .w(px(18.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .when(mac, |d| {
+                            d.child(
+                                div()
+                                    .id("switch-thumb")
+                                    .size(px(18.))
+                                    .rounded_full()
+                                    .bg(thumb)
+                                    .shadow(vec![BoxShadow {
+                                        color: hsla(0., 0., 0., 0.3),
+                                        offset: point(px(0.), px(0.5)),
+                                        blur_radius: px(2.),
+                                        spread_radius: px(0.),
+                                        inset: false,
+                                    }]),
+                            )
+                        })
+                        .when(!mac, |d| {
+                            d.child(
                                 div()
                                     .id("switch-thumb")
                                     .size(px(12.))
@@ -1079,16 +1166,17 @@ impl Desktop {
                                     .bg(thumb)
                                     .group_hover(group.clone(), |s| s.size(px(14.)))
                                     .group_active(group, |s| s.w(px(17.)).h(px(14.))),
-                            ),
-                    )
-                    .inert(disabled)
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        on_change(this, !value, window, cx);
-                        cx.notify();
-                    }))
-                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()),
-            )
-            .into_any_element()
+                            )
+                        }),
+                )
+                .inert(disabled)
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    on_change(this, !value, window, cx);
+                    cx.notify();
+                }))
+                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()),
+        )
+        .into_any_element()
     }
 
     /// Keycaps (`.keycaps`): one bordered key per part, dashed when `off`;
@@ -1320,6 +1408,7 @@ impl Desktop {
     ) -> AnyElement {
         let id: SharedString = id.into();
         let p = self.nav.palette;
+        let mac = theme::mac();
         let open = self.overlay.select.as_ref().is_some_and(|s| s.id == id);
         let focus = self.focus_for(&id, cx);
         let pick: Pick = Rc::new(pick);
@@ -1363,7 +1452,7 @@ impl Desktop {
             .relative()
             .flex_shrink_0()
             .justify_start()
-            .rounded(px(4.))
+            .rounded(px(if mac { 6. } else { 4. }))
             .border_1()
             .hover(move |s| {
                 let s = s.bg(p.control_hover);
@@ -1391,7 +1480,7 @@ impl Desktop {
                         )
                 } else {
                     button
-                        .h(px(32.))
+                        .h(px(if mac { 28. } else { 32. }))
                         .pl(px(11.))
                         .pr(px(10.))
                         .gap(px(10.))
@@ -1403,8 +1492,11 @@ impl Desktop {
                         })
                         .text_color(p.ink)
                         .text_size(theme::font(13.))
-                        .active(move |s| s.text_color(p.muted))
-                        .child(control_edge(&p))
+                        .active(move |s| {
+                            let s = s.bg(p.press);
+                            if mac { s } else { s.text_color(p.muted) }
+                        })
+                        .when(!mac, |b| b.child(control_edge(&p)))
                         .child(
                             // Every label in one column, the others without
                             // height: the button is as wide as the longest.

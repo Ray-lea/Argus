@@ -137,7 +137,7 @@ pub fn described_family(role: FontRole) -> String {
         theme::Chosen::Default => {
             tr!(
                 "settings.appearance.fontDefault",
-                name = theme::theme_font(role)
+                name = theme::font_display(&theme::theme_font(role))
             )
         }
         theme::Chosen::Applied(name) => name.to_string(),

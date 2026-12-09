@@ -14,13 +14,24 @@ use std::sync::{LazyLock, Mutex};
 
 use serde::{Deserialize, Serialize};
 
+#[cfg(windows)]
 mod input;
+#[cfg(windows)]
 pub(crate) use input::install_key_context;
 
+#[cfg(windows)]
 pub(crate) fn recording_key(down: bool) -> Option<(&'static str, [bool; 4])> {
     let event = input::current(down)?;
     let key = TABLE.keys.iter().find(|key| key.vk == event.vk)?;
     Some((&key.code, [event.ctrl, event.alt, event.shift, event.win]))
+}
+
+/// macOS has no global hotkey registration, so the key that went down is not
+/// named for the hotkey table; the recorded keystroke stands for it.
+#[cfg(not(windows))]
+pub(crate) fn recording_key(down: bool) -> Option<(&'static str, [bool; 4])> {
+    let _ = down;
+    None
 }
 
 // RegisterHotKey's modifier bits.
@@ -54,6 +65,7 @@ static TABLE: LazyLock<Table> = LazyLock::new(|| {
 /// Maps the active keyboard layout's character back to RegisterHotKey's VK.
 /// The UI receives characters, so US punctuation tables would misrecord AZERTY
 /// digits, German OEM keys and Cyrillic letters.
+#[cfg(windows)]
 pub(crate) fn character_key(text: &str) -> Option<(String, bool)> {
     use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_SHIFT, VkKeyScanW};
     let mut chars = text.chars();
@@ -78,6 +90,13 @@ pub(crate) fn character_key(text: &str) -> Option<(String, bool)> {
     Some((code, shifted))
 }
 
+/// macOS has no global hotkey registration; characters name no key there yet.
+#[cfg(not(windows))]
+pub(crate) fn character_key(_text: &str) -> Option<(String, bool)> {
+    None
+}
+
+#[cfg(windows)]
 fn layout_key(mapped: i16) -> Option<(String, bool)> {
     if mapped == -1 {
         return None;
@@ -93,14 +112,27 @@ fn layout_key(mapped: i16) -> Option<(String, bool)> {
 
 /// A printable VK label from the current layout; stored accelerator codes stay stable.
 pub(crate) fn character_label(code: &str) -> Option<String> {
-    use windows::Win32::UI::Input::KeyboardAndMouse::{MAPVK_VK_TO_CHAR, MapVirtualKeyW};
     let key = TABLE.keys.iter().find(|key| key.code == code)?;
     if !matches!(key.group.as_str(), "letter" | "digit" | "symbol") {
         return None;
     }
-    mapped_label(unsafe { MapVirtualKeyW(key.vk as u32, MAPVK_VK_TO_CHAR) })
+    #[cfg(windows)]
+    {
+        use windows::Win32::UI::Input::KeyboardAndMouse::{MAPVK_VK_TO_CHAR, MapVirtualKeyW};
+        return mapped_label(unsafe { MapVirtualKeyW(key.vk as u32, MAPVK_VK_TO_CHAR) });
+    }
+    #[cfg(not(windows))]
+    {
+        // No global hotkey is registered on macOS, so the label only has to
+        // name the key: letters and digits come from their stable code.
+        if key.group == "letter" || key.group == "digit" {
+            return key.code.chars().last().map(|c| c.to_string());
+        }
+        None
+    }
 }
 
+#[cfg(windows)]
 fn mapped_label(mapped: u32) -> Option<String> {
     // The high bit marks a dead key; the low word still names its printed glyph.
     char::from_u32(mapped & 0xffff)

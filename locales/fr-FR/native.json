@@ -70,7 +70,8 @@
     "pickTask": "Choisissez une application ou un fichier à exécuter",
     "pickFailed": "Impossible d’ouvrir la boîte de dialogue de sélection d’un fichier ou d’un dossier.",
     "invalidInterval": "Cet intervalle d’actualisation n’est pas pris en charge",
-    "autostartNotInstalled": "Cette fenêtre a été ouverte par le remplacement du Gestionnaire des tâches, mais aucune installation d’Argus n’a été trouvée. Le lancement à l’ouverture de session ne peut pas être activé ici. Quittez Argus, lancez-le directement, puis activez cette option."
+    "autostartNotInstalled": "Cette fenêtre a été ouverte par le remplacement du Gestionnaire des tâches, mais aucune installation d’Argus n’a été trouvée. Le lancement à l’ouverture de session ne peut pas être activé ici. Quittez Argus, lancez-le directement, puis activez cette option.",
+    "noHomeFolder": "Le dossier personnel est introuvable ; le démarrage à l'ouverture de session ne peut pas être modifié."
   },
   "updater": {
     "devBuild": "Les versions de développement ne vérifient pas les mises à jour.",
@@ -92,6 +93,7 @@
     "downloadFailed": "Impossible de télécharger la mise à jour : {error}",
     "nothingReady": "Aucune mise à jour n’est prête à être installée.",
     "installerFailed": "Impossible de démarrer le programme d’installation : {error}",
+    "unsupported": "L'installation des mises à jour n'est pas encore prise en charge sous macOS.",
     "invalidVersion": "Numéro de version invalide",
     "noDataFolder": "Impossible de trouver le dossier des mises à jour téléchargées",
     "saveFailed": "Impossible d’enregistrer la mise à jour téléchargée : {error}",

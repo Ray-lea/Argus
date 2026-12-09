@@ -88,8 +88,51 @@ fn remainder(under: Hsla, over: Hsla) -> Hsla {
         ..over
     }
 }
+/// Whether the interface follows macOS's controls and system colours.
+pub fn mac() -> bool {
+    cfg!(target_os = "macos")
+}
+/// The macOS values of the design tokens that differ from the Windows theme:
+/// the system accent, the control faces and the strokes of its buttons and
+/// fields. Mac-only; `None` everywhere else.
+fn platform_token(name: &str, dark: bool) -> Option<Hsla> {
+    if !mac() {
+        return None;
+    }
+    let color = match (name, dark) {
+        ("accent", false) => Hsla::from(rgb(0x007aff)),
+        ("accent", true) => Hsla::from(rgb(0x0a84ff)),
+        ("on-accent", _) => Hsla::from(rgb(0xffffff)),
+        ("danger", false) => Hsla::from(rgb(0xff3b30)),
+        ("danger", true) => Hsla::from(rgb(0xff453a)),
+        ("on-danger", _) => Hsla::from(rgb(0xffffff)),
+        // Opaque faces: macOS controls sit on white and gray surfaces without
+        // the translucency that lets the window's backdrop through on Windows.
+        ("control", false) => Hsla::from(rgb(0xffffff)),
+        ("control", true) => Hsla::from(rgb(0x3a3a3c)),
+        ("control-hover", false) => Hsla::from(rgb(0xf5f5f7)),
+        ("control-hover", true) => Hsla::from(rgb(0x48484a)),
+        ("control-checked", false) => Hsla::from(rgb(0xffffff)),
+        ("control-checked", true) => Hsla::from(rgb(0x636366)),
+        ("stroke", false) => parse_color("rgb(0 0 0 / 0.12)"),
+        ("stroke", true) => parse_color("rgb(255 255 255 / 0.14)"),
+        ("stroke-strong", false) => parse_color("rgb(0 0 0 / 0.22)"),
+        ("stroke-strong", true) => parse_color("rgb(255 255 255 / 0.22)"),
+        ("press", false) => parse_color("rgb(0 0 0 / 0.10)"),
+        ("press", true) => parse_color("rgb(255 255 255 / 0.05)"),
+        ("hover", false) => parse_color("rgb(0 0 0 / 0.05)"),
+        ("hover", true) => parse_color("rgb(255 255 255 / 0.06)"),
+        ("hover-strong", false) => parse_color("rgb(0 0 0 / 0.08)"),
+        ("hover-strong", true) => parse_color("rgb(255 255 255 / 0.10)"),
+        _ => return None,
+    };
+    Some(color)
+}
 /// A colour token of the active mode, falling back to the light value.
 pub fn token(name: &str, dark: bool) -> Hsla {
+    if let Some(color) = platform_token(name, dark) {
+        return color;
+    }
     let design = design();
     parse_color(
         design[if dark { "dark" } else { "light" }][name]
@@ -215,6 +258,9 @@ pub fn apply(mode: ThemeMode, window: &mut Window, cx: &mut App) {
         "light"
     }];
     let color = |key: &str| {
+        if let Some(color) = platform_token(key, mode == ThemeMode::Dark) {
+            return color;
+        }
         parse_color(
             colors[key]
                 .as_str()
@@ -270,11 +316,17 @@ pub fn apply(mode: ThemeMode, window: &mut Window, cx: &mut App) {
     theme.colors.table_active = theme.colors.primary.opacity(0.15);
     theme.colors.table_active_border = theme.colors.primary.opacity(0.);
     theme.list.active_highlight = true;
-    // The library's danger role colours the caption close button: Windows red, white glyph.
-    theme.colors.danger = rgb(0xc42b1c).into();
-    theme.colors.danger_hover = rgb(0xc42b1c).into();
-    theme.colors.danger_active = Hsla::from(rgb(0xc42b1c)).opacity(0.9);
-    theme.colors.danger_foreground = gpui_kit::gpui::white();
+    // The library's danger role colours the caption close button: Windows red,
+    // white glyph. macOS keeps its system red, which its own buttons use.
+    let (danger, danger_foreground) = if mac() {
+        (color("danger"), color("on-danger"))
+    } else {
+        (rgb(0xc42b1c).into(), gpui_kit::gpui::white())
+    };
+    theme.colors.danger = danger;
+    theme.colors.danger_hover = danger;
+    theme.colors.danger_active = Hsla { a: 0.9, ..danger };
+    theme.colors.danger_foreground = danger_foreground;
     theme.colors.tab_foreground = color("ink-2");
     theme.colors.tab_active_foreground = color("ink");
     theme.colors.tab_active = color("control-checked");
@@ -451,6 +503,16 @@ pub fn theme_font(role: FontRole) -> SharedString {
         .unwrap_or_else(|| listed(kind))
 }
 
+/// A family's name as the interface shows it: the system UI font's internal
+/// names are not for people.
+pub fn font_display(name: &SharedString) -> SharedString {
+    if matches!(name.as_ref(), ".SystemUIFont" | ".AppleSystemUIFont") {
+        SharedString::from(label("common.systemFont"))
+    } else {
+        name.clone()
+    }
+}
+
 /// A number that changes whenever the families in use do: measurements
 /// kept across frames (column widths, toolbar levels) compare it, as they
 /// compare the font size.
@@ -475,8 +537,42 @@ fn listed(kind: Kind) -> SharedString {
     SharedString::new_static(theme_list(kind.key()).first().copied().unwrap_or_default())
 }
 
-/// The names of a `fonts` list of the theme.
+/// The names of a `fonts` list of the theme. macOS uses its own system faces:
+/// the theme's Windows families are absent there, and leaving the lists to
+/// resolve to a default would make the interface fall back to Helvetica.
 fn theme_list(key: &str) -> Vec<&'static str> {
+    if mac() {
+        // `.SystemUIFont` is GPUI's name for the system UI font, SF on macOS.
+        return match key {
+            "sans" | "display" | "tooltip" => vec![".SystemUIFont"],
+            "mono" => vec!["Menlo", "SF Mono", "Monaco"],
+            "fallback" => vec![
+                "PingFang SC",
+                "Hiragino Sans",
+                "Apple SD Gothic Neo",
+                "Apple Symbols",
+            ],
+            "japanese" => vec![
+                "Hiragino Sans",
+                "Hiragino Kaku Gothic ProN",
+                "PingFang SC",
+                "Apple Symbols",
+            ],
+            "korean" => vec![
+                "Apple SD Gothic Neo",
+                "PingFang SC",
+                "Hiragino Sans",
+                "Apple Symbols",
+            ],
+            "traditionalChinese" => vec![
+                "PingFang TC",
+                "PingFang SC",
+                "Hiragino Sans",
+                "Apple Symbols",
+            ],
+            _ => vec![],
+        };
+    }
     design()["fonts"][key]
         .as_array()
         .into_iter()
@@ -528,7 +624,12 @@ fn resolve_families(cx: &App) {
     }
     let system = cx.text_system();
     // Resolved to itself and not to a fallback: the family is installed.
+    // GPUI resolves `.SystemUIFont` to macOS's system UI font, whose family is
+    // the internal `.AppleSystemUIFont`: it is installed by definition.
     let installed = |name: &str| {
+        if name == ".SystemUIFont" {
+            return true;
+        }
         let id = system.resolve_font(&gpui_kit::font(name.to_string()));
         system
             .get_font_for_id(id)

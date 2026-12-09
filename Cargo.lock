@@ -318,6 +318,7 @@ dependencies = [
  "argus-app",
  "argus-core",
  "argus-service",
+ "argus-service-mac",
  "argus-update-signature",
  "argus-view-logic",
  "base64 0.23.1",
@@ -353,6 +354,7 @@ dependencies = [
  "anyhow",
  "argus-core",
  "argus-service",
+ "argus-service-mac",
  "log",
  "serde",
  "serde_json",
@@ -385,6 +387,15 @@ dependencies = [
  "serde_json",
  "sha2 0.11.3",
  "windows 0.101.0",
+]
+
+[[package]]
+name = "argus-service-mac"
+version = "0.8.0"
+dependencies = [
+ "argus-core",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -1,6 +1,6 @@
 //! Fixed, read-only Windows/ATA/SAT/SCSI health queries. No command bytes or
 //! device paths come from IPC; callers supply only a PhysicalDrive number.
-#[cfg(any(windows, test))]
+#[cfg(windows)]
 use std::mem::{offset_of, size_of};
 #[cfg(windows)]
 use std::time::{Duration, Instant};
@@ -25,8 +25,6 @@ use super::{DiskResult, Failure};
 
 #[cfg(any(windows, test))]
 type Result<T> = DiskResult<T>;
-#[cfg(all(test, not(windows)))]
-use super::DiskQueryState;
 #[cfg(windows)]
 use super::{DiskDetails, DiskQuery, DiskQueryState, ata, scsi};
 #[cfg(windows)]
@@ -600,6 +598,8 @@ fn get_size(data: &[u8], at: usize) -> usize {
 
 #[cfg(test)]
 mod tests {
+    // Storage IOCTLs and their layouts, exercised on Windows.
+    #![cfg(windows)]
     use super::*;
 
     #[test]

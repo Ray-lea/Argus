@@ -499,8 +499,13 @@ impl Desktop {
                     ]
                     .into_iter()
                     .map(|(name, value)| {
+                        let key = if name == "system" && theme::mac() {
+                            "common.followSystem".to_owned()
+                        } else {
+                            format!("settings.theme.{name}")
+                        };
                         (
-                            label(&format!("settings.theme.{name}")),
+                            label(&key),
                             None,
                             FrontendAction::Invoke(crate::app_command::UiCommand::SetTheme {
                                 theme: value,

@@ -39,6 +39,8 @@
     "temperature": "温度"
   },
   "languageSystem": "Windows に合わせる",
+  "followSystem": "システムに合わせる",
+  "systemFont": "システムフォント",
   "keys": {
     "space": "スペース"
   },

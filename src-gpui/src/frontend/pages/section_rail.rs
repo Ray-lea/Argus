@@ -384,6 +384,7 @@ impl Desktop {
         cx: &App,
     ) -> AnyElement {
         let p = self.nav.palette;
+        let mac = theme::mac();
         let state = input.read(cx);
         let value = state.value();
         let empty = value.is_empty();
@@ -397,11 +398,13 @@ impl Desktop {
                 theme::mix(p.control_face, p.accent, 0.09),
             )
         } else if focused {
-            (p.stroke, p.layer_strong)
+            (if mac { p.accent } else { p.stroke }, p.layer_strong)
         } else {
             (p.stroke, p.control_face)
         };
-        let edge = if focused {
+        let edge = if mac {
+            None
+        } else if focused {
             Some(px(2.))
         } else {
             filled.then_some(px(1.))
@@ -411,12 +414,14 @@ impl Desktop {
             .size_full()
             .flex()
             .items_center()
-            .rounded(px(4.))
+            .rounded(px(if mac { 6. } else { 4. }))
             .border_1()
             .border_color(border)
             .bg(background)
             .when(!filled && !focused, |d| d.hover(move |s| s.bg(hover)))
-            .when(edge.is_none(), |d| d.child(widgets::control_edge(&p)))
+            .when(edge.is_none() && !mac, |d| {
+                d.child(widgets::control_edge(&p))
+            })
             .when(empty, |d| {
                 d.child(widgets::placeholder(
                     placeholder.clone(),
@@ -442,7 +447,7 @@ impl Desktop {
             .id(anchor.clone())
             .relative()
             .w_full()
-            .h(px(32.))
+            .h(px(if mac { 28. } else { 32. }))
             .child(face)
             .when_some(edge, |d, width| {
                 d.child(widgets::accent_edge(p.accent, width))
@@ -745,19 +750,31 @@ impl Desktop {
                         .top(px(mark))
                         .h(px(36.))
                         .rounded(px(6.))
+                        // macOS marks the chosen section with the filled entry
+                        // alone; Windows adds the 1 px ring and accent bar.
                         .border_1()
-                        .border_color(p.stroke)
-                        .bg(p.layer_strong)
-                        .child(
-                            div()
-                                .absolute()
-                                .left_0()
-                                .top(px(8.))
-                                .w(px(3.))
-                                .h(px(18.))
-                                .rounded(px(2.))
-                                .bg(p.accent),
-                        ),
+                        .border_color(if theme::mac() {
+                            gpui_kit::gpui::transparent_black()
+                        } else {
+                            p.stroke
+                        })
+                        .bg(if theme::mac() {
+                            p.hover_strong
+                        } else {
+                            p.layer_strong
+                        })
+                        .when(!theme::mac(), |d| {
+                            d.child(
+                                div()
+                                    .absolute()
+                                    .left_0()
+                                    .top(px(8.))
+                                    .w(px(3.))
+                                    .h(px(18.))
+                                    .rounded(px(2.))
+                                    .bg(p.accent),
+                            )
+                        }),
                 )
                 .children(rail_entries.into_iter().enumerate().map(
                     |(index, (entry, match_count))| {

@@ -69,7 +69,8 @@
     "pickTask": "Wählen Sie eine App oder Datei zum Ausführen aus",
     "pickFailed": "Das Dialogfeld zum Auswählen einer Datei oder eines Ordners konnte nicht geöffnet werden.",
     "invalidInterval": "Dieses Aktualisierungsintervall wird nicht unterstützt",
-    "autostartNotInstalled": "Dieses Fenster wurde durch den Task-Manager-Ersatz geöffnet und es wurde kein installiertes Argus gefunden, daher kann „Starten bei der Anmeldung“ hier nicht aktiviert werden. Beenden Sie Argus, führen Sie es direkt aus und schalten Sie es dann ein."
+    "autostartNotInstalled": "Dieses Fenster wurde durch den Task-Manager-Ersatz geöffnet und es wurde kein installiertes Argus gefunden, daher kann „Starten bei der Anmeldung“ hier nicht aktiviert werden. Beenden Sie Argus, führen Sie es direkt aus und schalten Sie es dann ein.",
+    "noHomeFolder": "Der Benutzerordner wurde nicht gefunden; der Start bei der Anmeldung lässt sich nicht ändern."
   },
   "updater": {
     "devBuild": "Dev-Builds suchen nicht nach Updates.",
@@ -91,6 +92,7 @@
     "downloadFailed": "Das Update konnte nicht heruntergeladen werden: {error}",
     "nothingReady": "Es ist kein Update zur Installation bereit.",
     "installerFailed": "Das Installationsprogramm konnte nicht gestartet werden: {error}",
+    "unsupported": "Das Installieren von Updates wird unter macOS noch nicht unterstützt.",
     "invalidVersion": "Ungültige Versionsnummer",
     "noDataFolder": "Der Ordner für heruntergeladene Updates konnte nicht gefunden werden",
     "saveFailed": "Das heruntergeladene Update konnte nicht gespeichert werden: {error}",

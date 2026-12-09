@@ -25,7 +25,11 @@ impl Desktop {
             languages
                 .iter()
                 .map(|language| match language {
-                    Language::System => label("common.languageSystem"),
+                    Language::System => label(if crate::frontend::theme::mac() {
+                        "common.followSystem"
+                    } else {
+                        "common.languageSystem"
+                    }),
                     Language::Locale(locale) => label(&format!(
                         "common.languageName.{}",
                         locale.tag().replace('-', "")
@@ -114,7 +118,11 @@ impl Desktop {
                     .items_center()
                     .border_1()
                     .border_color(p.stroke)
-                    .rounded(px(4.))
+                    .rounded(px(if crate::frontend::theme::mac() {
+                        6.
+                    } else {
+                        4.
+                    }))
                     .bg(p.control_face)
                     .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
                         let up = match event.keystroke.key.as_str() {
@@ -151,8 +159,18 @@ impl Desktop {
                             ),
                     )
                     .child(self.spin_button(setting, id, &group, focused || held, window, cx))
-                    // `:focus-visible`: the 2 px ring in the text colour.
-                    .when(focused, |d| d.child(widgets::focus_ring(p.ink, px(1.)))),
+                    // `:focus-visible`: the 2 px ring in the text colour;
+                    // macOS uses its accent around the box.
+                    .when(focused, |d| {
+                        d.child(widgets::focus_ring(
+                            if crate::frontend::theme::mac() {
+                                p.accent.opacity(0.35)
+                            } else {
+                                p.ink
+                            },
+                            px(1.),
+                        ))
+                    }),
             )
             .child(div().text_color(p.ink).child(unit))
             .into_any_element();

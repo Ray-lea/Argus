@@ -1,3 +1,7 @@
+// Retention opens files with Windows sharing modes to prove a live writer
+// keeps its files; the cases here are written against those semantics.
+#![cfg(windows)]
+
 use super::*;
 
 const DAY: i64 = 20_737;

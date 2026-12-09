@@ -39,6 +39,8 @@
     "temperature": "Temperature"
   },
   "languageSystem": "Same as Windows",
+  "followSystem": "Same as System",
+  "systemFont": "System Font",
   "keys": {
     "space": "Space"
   },

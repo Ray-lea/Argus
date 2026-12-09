@@ -208,6 +208,8 @@ mod tests {
         assert_eq!(path(outside, &ascii), outside);
     }
 
+    // Windows paths: the redaction rules here are written for them.
+    #[cfg(windows)]
     #[test]
     fn known_folders_hide_the_account_in_paths() {
         let folders = vec![
@@ -244,6 +246,7 @@ mod tests {
         );
     }
 
+    #[cfg(windows)]
     #[test]
     fn shared_paths_keep_the_share_and_hide_private_profile_names() {
         for (input, expected) in [
