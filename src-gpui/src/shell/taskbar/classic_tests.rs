@@ -211,21 +211,57 @@ fn classic_bar_remembers_the_minimum_and_refits_when_the_shell_changes_the_band(
     bar.worker.detach();
     assert_eq!(bar.button_length(), 420);
 
+    // Explorer lays the narrowed buttons out anew, near a length of their
+    // own: theirs to keep.
     bar.refresh();
+    assert!(bar.button_length() < 300);
     unsafe {
         SetWindowPos(
             bar.buttons,
             None,
             0,
             0,
-            300,
+            400,
             48,
             SWP_NOMOVE | SWP_NOACTIVATE | SWP_NOZORDER,
         )
         .unwrap();
     }
     bar.worker.detach();
-    assert_eq!(bar.button_length(), 300);
+    assert_eq!(bar.button_length(), 400);
+}
+
+#[test]
+fn classic_bar_holds_its_place_while_the_shell_nudges_the_narrowed_buttons() {
+    let mut bar = Fixture::new(false);
+    bar.refresh();
+    let monitor = rect_of(bar.worker.window.unwrap()).unwrap();
+    let narrowed = rect_of(bar.buttons).unwrap();
+    let strip = unsafe { GetParent(bar.buttons) }.unwrap();
+    let origin = rect_of(strip).unwrap()[0];
+    // Explorer lays the narrowed buttons out a few pixels shorter, longer or
+    // further along: still the monitor's narrowing, not a new full length.
+    for (shift, change) in [(0, -3), (0, 3), (2, -2), (0, -6), (-1, 1)] {
+        unsafe {
+            SetWindowPos(
+                bar.buttons,
+                None,
+                narrowed[0] - origin + shift,
+                0,
+                narrowed[2] - narrowed[0] + change,
+                48,
+                SWP_NOACTIVATE | SWP_NOZORDER,
+            )
+            .unwrap();
+        }
+        for _ in 0..3 {
+            bar.refresh();
+            assert_eq!(rect_of(bar.worker.window.unwrap()).unwrap(), monitor);
+            assert!(rect_of(bar.buttons).unwrap()[2] < monitor[0]);
+        }
+    }
+    bar.worker.detach();
+    assert_eq!(rect_of(bar.buttons).unwrap()[2], rect_of(strip).unwrap()[2]);
 }
 
 #[test]
