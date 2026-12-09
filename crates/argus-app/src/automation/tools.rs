@@ -48,7 +48,7 @@ fn range_arguments() -> Vec<(&'static str, Value)> {
 const TOOLS: &[Tool] = &[
     Tool {
         name: "get_overview",
-        description: "Current state of this Windows computer as Argus measures it: CPU, memory, disks, network adapters, GPUs, batteries, process counts, suspected handle or process leaks, and the time range of recorded history. Call it first: it also gives the computer's current local time, which the history tools take times in.",
+        description: "Current state of this Windows computer as Argus measures it: CPU, memory, disks, network adapters, GPUs, batteries, process counts, suspected handle or process leaks, the time range of recorded history, and the five processes using the most CPU, memory and disk. Call it first: it also gives the computer's current local time, which the history tools take times in.",
         arguments: Vec::new,
         required: &[],
     },

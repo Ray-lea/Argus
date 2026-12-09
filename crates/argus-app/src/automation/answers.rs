@@ -317,6 +317,23 @@ fn overview(sources: &dyn Sources) -> Result<Value, Refused> {
             "threads": system.thread_count,
             "handles": system.handle_count,
         },
+        // The busiest by each resource, so that one call says what is using
+        // the machine; the full rows are list_processes.
+        "topProcesses": {
+            "cpu": busiest_processes(&snapshot, ProcessSort::Cpu, |p| json!({
+                "cpuPercent": round1(f64::from(p.cpu)),
+            })),
+            "memory": busiest_processes(&snapshot, ProcessSort::Memory, |p| json!({
+                "memoryMiB": mib(p.private_ws),
+            })),
+            "disk": busiest_processes(&snapshot, ProcessSort::Disk, |p| {
+                let (read, write) = disk_rates(p);
+                json!({
+                    "diskReadKiBps": read.map(|v| kibps(v as f64)),
+                    "diskWriteKiBps": write.map(|v| kibps(v as f64)),
+                })
+            }),
+        },
         "perProcessNetwork": snapshot.process_network,
         "suspectedLeaks": leaks,
         "history": {
@@ -386,6 +403,30 @@ fn process_row(p: &ProcessRow, network: bool, time: &Times<'_>) -> Value {
         row["flags"] = json!(flags);
     }
     row
+}
+
+/// The five busiest processes by one resource, each with the value it was
+/// ranked by: the overview's short form of `list_processes`.
+fn busiest_processes(
+    snapshot: &Snapshot,
+    sort: ProcessSort,
+    value: impl Fn(&ProcessRow) -> Value,
+) -> Vec<Value> {
+    let network = snapshot.process_network;
+    let mut rows: Vec<&ProcessRow> = snapshot.processes.iter().collect();
+    rows.sort_by(|a, b| sort_value(b, sort, network).total_cmp(&sort_value(a, sort, network)));
+    rows.into_iter()
+        .take(5)
+        .map(|p| {
+            let mut row = json!({"pid": p.pid, "name": p.name});
+            if let Value::Object(fields) = value(p) {
+                row.as_object_mut()
+                    .expect("a row is an object")
+                    .extend(fields);
+            }
+            row
+        })
+        .collect()
 }
 
 fn processes(

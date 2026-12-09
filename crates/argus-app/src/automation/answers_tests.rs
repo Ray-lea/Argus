@@ -700,3 +700,50 @@ fn an_empty_history_folder_answers_with_nothing_recorded() {
     );
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn the_overview_lists_the_busiest_processes() {
+    let mut fake = machine();
+    {
+        let snapshot = Arc::get_mut(fake.snapshot.as_mut().unwrap()).unwrap();
+        let editor = snapshot
+            .processes
+            .iter_mut()
+            .find(|p| p.pid == 200)
+            .unwrap();
+        editor.disk_read = Some(10 * 1024);
+        editor.disk_write = Some(2 * 1024);
+    }
+    let overview = ask(&fake, Query::Overview).unwrap();
+    let top = &overview["topProcesses"];
+    let names = |list: &Value| {
+        list.as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p["name"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    // CPU: 30, 20, 10, 5 and 1, ties in the sample's order.
+    assert_eq!(
+        names(&top["cpu"]),
+        [
+            "browser.exe",
+            "editor.exe",
+            "browser.exe",
+            "browser.exe",
+            "System"
+        ]
+    );
+    assert_eq!(top["cpu"][0]["pid"], 100);
+    assert_eq!(top["cpu"][0]["cpuPercent"].as_f64(), Some(30.0));
+    assert_eq!(top["cpu"].as_array().unwrap().len(), 5);
+    // Memory: the editor's 2000 MiB, then each browser process.
+    assert_eq!(top["memory"][0]["pid"], 200);
+    assert_eq!(top["memory"][0]["memoryMiB"].as_f64(), Some(2000.0));
+    // Disk: the editor is the only one with I/O; the others are unknown,
+    // which is null, not 0.
+    assert_eq!(top["disk"][0]["pid"], 200);
+    assert_eq!(top["disk"][0]["diskReadKiBps"].as_f64(), Some(10.0));
+    assert_eq!(top["disk"][0]["diskWriteKiBps"].as_f64(), Some(2.0));
+    assert!(top["disk"][1]["diskReadKiBps"].is_null());
+}
