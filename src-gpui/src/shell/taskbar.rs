@@ -756,6 +756,41 @@ fn rect_of(window: HWND) -> Option<[i32; 4]> {
     Some([rect.left, rect.top, rect.right, rect.bottom])
 }
 
+/// Whether the taskbar `bar` (its rect, `rect`) reaches past its display:
+/// hidden automatically, it lies off the display but for a strip at the
+/// edge, where the pointer brings it back.
+fn tucked_away(bar: HWND, rect: [i32; 4]) -> bool {
+    let display = unsafe { MonitorFromWindow(bar, MONITOR_DEFAULTTONEAREST) };
+    let mut info = MONITORINFO {
+        cbSize: size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    if !unsafe { GetMonitorInfoW(display, &mut info) }.as_bool() {
+        return false;
+    }
+    let whole = info.rcMonitor;
+    rect[0] < whole.left || rect[1] < whole.top || rect[2] > whole.right || rect[3] > whole.bottom
+}
+
+/// Lets the pointer through the monitor's window (`through`) while the
+/// taskbar is tucked away: on the strip it leaves at the display's edge, the
+/// window would take the pointer meant to bring the taskbar back. Its pixels
+/// all answer the pointer, and a hit test answered `HTTRANSPARENT` passes it
+/// on only to windows of the same thread; a transparent layered window lets
+/// it through to the taskbar's.
+fn pass_pointer(window: HWND, through: bool) {
+    let style = unsafe { GetWindowLongPtrW(window, GWL_EXSTYLE) };
+    let transparent = WS_EX_TRANSPARENT.0 as isize;
+    if (style & transparent != 0) != through {
+        let style = if through {
+            style | transparent
+        } else {
+            style & !transparent
+        };
+        unsafe { SetWindowLongPtrW(window, GWL_EXSTYLE, style) };
+    }
+}
+
 fn alive(window: HWND) -> bool {
     unsafe { IsWindow(Some(window)) }.as_bool()
 }
@@ -1420,6 +1455,7 @@ impl Worker {
             }
             self.placed = Some(placed);
         }
+        pass_pointer(window, tucked_away(host, bar));
         if layout != self.layout || self.image.is_empty() {
             self.layout = layout;
             *SPOTS.lock().unwrap() = self.layout.spots.clone();
