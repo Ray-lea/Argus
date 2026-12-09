@@ -1243,12 +1243,13 @@ impl Worker {
         };
         let noted = format!(
             "taskbar={taskbar}; vertical={}; centred={}; widgets={}; start_button={}; \
-             tray={}; place={asked}; placed={side}",
+             tray={}; feeds={}; place={asked}; placed={side}",
             geometry.vertical(),
             geometry.centred,
             geometry.widgets,
             geometry.start.is_some(),
             geometry.tray.is_some(),
+            geometry.feeds.is_some(),
         );
         if self.noted.as_deref() != Some(noted.as_str()) {
             log::info!(target: "argus_taskbar", "taskbar monitor layout: {noted}");
@@ -1751,6 +1752,9 @@ pub(crate) struct Geometry {
     pub bar: [i32; 4],
     /// The notification area, screen pixels.
     pub tray: Option<[i32; 4]>,
+    /// Windows 10's news and interests button before the tray, screen
+    /// pixels, while it shows.
+    pub feeds: Option<[i32; 4]>,
     /// The container and task buttons of a classic taskbar.
     classic_buttons: Option<(HWND, HWND)>,
     /// The native Windows 11 layout, also used by the test stand-in.
@@ -1787,6 +1791,19 @@ impl Geometry {
                 .filter(|rect| rect[axis] >= bar[axis] && rect[axis] < bar[axis + 2])
         };
         let tray = child(w!("TrayNotifyWnd")).filter(|tray| tray[axis] > bar[axis]);
+        // A window of the taskbar's own (`DynamicContent2`, build 19045),
+        // laid out after the task buttons' strip. When it comes or widens,
+        // the shell may leave the strip reaching under it.
+        let feeds =
+            unsafe { FindWindowExW(Some(host), None, w!("DynamicContent2"), PCWSTR::null()) }
+                .ok()
+                .filter(|window| unsafe { IsWindowVisible(*window) }.as_bool())
+                .and_then(rect_of)
+                .filter(|rect| {
+                    rect[axis] > bar[axis]
+                        && rect[axis + 2] > rect[axis]
+                        && tray.is_none_or(|tray| rect[axis] < tray[axis])
+                });
         let on_windows11 = !stand_in && windows11();
         let native_content = on_windows11
             && unsafe {
@@ -1809,6 +1826,7 @@ impl Geometry {
         Self {
             bar,
             tray,
+            feeds,
             classic_buttons,
             windows11: shell || stand_in,
             centred: stand_in || (shell && shell_centred),
@@ -1880,13 +1898,18 @@ pub(crate) fn rooms(geometry: &Geometry, place: TaskbarPlace) -> Vec<Room> {
     let from = geometry.bar[axis];
     let length = geometry.bar[axis + 2] - from;
     let gap = px(4.);
-    // Where the room by the tray ends: a gap before it, or, on another
-    // display's taskbar, before the clock (with a few icons beside it along
-    // a horizontal taskbar, its two lines and the desktop button down a
-    // vertical one).
+    // Where the room by the tray ends: a gap before it (or before the news
+    // and interests button that comes first), or, on another display's taskbar,
+    // before the clock (with a few icons beside it along a horizontal
+    // taskbar, its two lines and the desktop button down a vertical one).
     let tray = geometry.tray.map_or_else(
         || length - if vertical { px(72.) } else { px(160.) },
-        |tray| tray[axis] - from - gap,
+        |tray| {
+            let ends = geometry
+                .feeds
+                .map_or(tray[axis], |feeds| feeds[axis].min(tray[axis]));
+            ends - from - gap
+        },
     );
     // The widgets button: the weather beside it along a horizontal
     // taskbar, a button high down a vertical one; at the start of a
@@ -2152,6 +2175,7 @@ mod tests {
         Geometry {
             bar: [0, 1392, 2560, 1440],
             tray: Some([2047, 1392, 2560, 1440]),
+            feeds: None,
             classic_buttons: None,
             windows11: true,
             centred: true,
@@ -2303,6 +2327,39 @@ mod tests {
             rooms(&unknown, TaskbarPlace::Start),
             [Room {
                 narrows: false,
+                ..by_tray
+            }]
+        );
+    }
+
+    #[test]
+    fn on_windows_10_the_room_by_the_tray_ends_before_news_and_interests() {
+        // As build 19045 lays its taskbar out: the strip of task buttons,
+        // the news and interests button, then the tray.
+        let classic = HWND(std::ptr::dangling_mut());
+        let g = Geometry {
+            bar: [0, 728, 1024, 768],
+            tray: Some([835, 728, 1024, 768]),
+            feeds: Some([779, 728, 827, 768]),
+            windows11: false,
+            centred: false,
+            classic_buttons: Some((classic, classic)),
+            start: Some([0, 728, 48, 768]),
+            ..geometry()
+        };
+        let by_tray = Room {
+            start: 52,
+            end: 775,
+            at_end: true,
+            narrows: true,
+        };
+        assert_eq!(rooms(&g, TaskbarPlace::Tray), [by_tray]);
+        // Without it, the room reaches the tray.
+        let off = Geometry { feeds: None, ..g };
+        assert_eq!(
+            rooms(&off, TaskbarPlace::Tray),
+            [Room {
+                end: 831,
                 ..by_tray
             }]
         );
