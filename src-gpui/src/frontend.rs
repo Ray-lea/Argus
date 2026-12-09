@@ -76,6 +76,21 @@ use std::{
 };
 use theme::{Palette, icon, label};
 use units::ByteUnitExt as _;
+
+/// The desktop shell's name in the restart texts: Explorer on Windows,
+/// Finder on macOS.
+pub(in crate::frontend) const SHELL_TEXT: &str = if cfg!(target_os = "macos") {
+    "tasks.finder"
+} else {
+    "tasks.explorer"
+};
+
+/// A text of the desktop shell's restart flow, named by the part after
+/// `tasks.explorer.` or `tasks.finder.` (`restart`, `error.stale`, …).
+pub(in crate::frontend) fn shell_label(part: &str) -> String {
+    label(&format!("{SHELL_TEXT}.{part}"))
+}
+
 /// The preference for SMART raw values in hexadecimal (default decimal).
 const DISK_RAW_HEX: &str = "diskRawHex";
 /// Minutes hidden before the window gives its memory back; 0 for never.

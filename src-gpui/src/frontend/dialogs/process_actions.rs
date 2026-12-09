@@ -622,7 +622,7 @@ impl Desktop {
         }
     }
 
-    /// Restarts Explorer with a pending notice, then says how it went.
+    /// Restarts the desktop shell with a pending notice, then says how it went.
     pub(super) fn restart_explorer(
         &mut self,
         shell: Value,
@@ -636,12 +636,7 @@ impl Desktop {
         if boolean(&shell, "locker") {
             self.overlay.explorer_locker = true;
         }
-        let pending = self.toast_with(
-            ToastKind::Info,
-            label("tasks.explorer.restarting"),
-            60000,
-            vec![],
-        );
+        let pending = self.toast_with(ToastKind::Info, shell_label("restarting"), 60000, vec![]);
         self.overlay.explorer_toast = Some(pending);
         // A fixture shows the restart under way but never asks for it; a
         // test control (`resolve`) answers in its place.
@@ -669,7 +664,7 @@ impl Desktop {
             self.dismiss_toast(id);
         }
         let Some(error) = error else {
-            self.notify_toast(ToastKind::Success, label("tasks.explorer.done"));
+            self.notify_toast(ToastKind::Success, shell_label("done"));
             return;
         };
         let (kind_key, code, shell_missing) = match error {
@@ -685,14 +680,14 @@ impl Desktop {
                     ErrorKind::Busy => "busy",
                 };
                 (
-                    format!("tasks.explorer.error.{suffix}"),
+                    shell_label(&format!("error.{suffix}")),
                     Some(err.code).filter(|&c| c != 0),
                     err.shell_missing,
                 )
             }
-            _ => ("tasks.explorer.error.prepare".to_owned(), None, false),
+            _ => (shell_label("error.prepare"), None, false),
         };
-        let mut message = label(&kind_key);
+        let mut message = kind_key;
         if let Some(code) = code {
             message = tr!(
                 "tasks.explorer.errorCode",
@@ -701,24 +696,41 @@ impl Desktop {
             );
         }
         let actions: Vec<(String, Handler)> = if shell_missing {
-            vec![(
-                label("tasks.explorer.recover"),
-                Rc::new(
-                    |this: &mut Desktop, window: &mut Window, cx: &mut Context<Desktop>| {
-                        this.open_dialog(
-                            "task",
-                            json!({"command":"%WINDIR%\\explorer.exe"}),
-                            window,
-                            cx,
-                        )
-                    },
-                ),
-            )]
+            vec![(shell_label("recover"), Rc::new(recover_shell))]
         } else {
             vec![]
         };
         self.toast_with(ToastKind::Error, message, 15000, actions);
     }
+}
+
+/// Opens the desktop shell again after a restart left it closed.
+#[cfg(windows)]
+fn recover_shell(this: &mut Desktop, window: &mut Window, cx: &mut Context<Desktop>) {
+    this.open_dialog(
+        "task",
+        json!({"command":"%WINDIR%\\explorer.exe"}),
+        window,
+        cx,
+    );
+}
+
+#[cfg(target_os = "macos")]
+fn recover_shell(_this: &mut Desktop, _window: &mut Window, _cx: &mut Context<Desktop>) {
+    if let Err(error) = std::process::Command::new("/usr/bin/open")
+        .args(["-a", "Finder"])
+        .spawn()
+    {
+        argus_core::diagnostics::warn(
+            "open Finder after restart",
+            format_args!("error={:?}", error.kind()),
+        );
+    }
+}
+
+#[cfg(all(not(windows), not(target_os = "macos")))]
+fn recover_shell(this: &mut Desktop, window: &mut Window, cx: &mut Context<Desktop>) {
+    this.open_dialog("task", json!({"command":"explorer.exe"}), window, cx);
 }
 
 /// The process instance a dump is written of.

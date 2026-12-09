@@ -75,5 +75,22 @@
     "rule3": "Un grand pouvoir implique de grandes responsabilités.",
     "identityWithPrivileges": "{identity} · Tous les privilèges",
     "confirm": "Exécuter malgré tout"
+  },
+  "finder": {
+    "title": "Redémarrer le Finder",
+    "restart": "Redémarrer",
+    "confirm": "Le Finder va quitter et se rouvrir automatiquement ; les icônes du bureau et les fenêtres du Finder disparaîtront brièvement.",
+    "restarting": "Redémarrage du Finder…",
+    "done": "Le Finder a redémarré.",
+    "recover": "Ouvrir le Finder",
+    "error": {
+      "stale": "Le Finder a quitté ou changé ; actualisez la liste et réessayez.",
+      "unsupported": "Ce Finder ne peut pas être redémarré en toute sécurité ; il n'a pas été fermé.",
+      "permission": "Impossible de fermer le Finder de cet utilisateur ; rien n'a été redémarré.",
+      "prepare": "Le redémarrage du Finder n'a pas pu être préparé ; il n'a pas été fermé.",
+      "shutdown": "Le Finder n'a pas fini de quitter ; réessayez dans un instant.",
+      "restore": "Le Finder n'est pas revenu ; utilisez « Ouvrir le Finder » pour l'ouvrir.",
+      "busy": "Le Finder redémarre ; réessayez dans un instant."
+    }
   }
 }

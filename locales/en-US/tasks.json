@@ -75,5 +75,22 @@
     "rule3": "With great power comes great responsibility.",
     "identityWithPrivileges": "{identity} · All privileges",
     "confirm": "Run anyway"
+  },
+  "finder": {
+    "title": "Restart Finder",
+    "restart": "Restart",
+    "confirm": "Finder will quit and reopen automatically; desktop icons and Finder windows disappear briefly.",
+    "restarting": "Restarting Finder…",
+    "done": "Finder restarted.",
+    "recover": "Open Finder",
+    "error": {
+      "stale": "Finder has quit or changed; refresh the list and try again.",
+      "unsupported": "This Finder cannot be restarted safely; it was left running.",
+      "permission": "Finder of this user cannot be ended; nothing was restarted.",
+      "prepare": "Finder could not be prepared for a restart; it was left running.",
+      "shutdown": "Finder did not finish quitting; try again shortly.",
+      "restore": "Finder has not come back; use “Open Finder” to open it.",
+      "busy": "Finder is restarting; try again shortly."
+    }
   }
 }

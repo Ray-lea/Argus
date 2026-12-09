@@ -122,12 +122,33 @@ fn helper_path(mut args: impl Iterator<Item = OsString>) -> Option<Option<String
     })
 }
 
-#[cfg(not(windows))]
+/// Finder shows the file selected in its folder (`open -R`).
+#[cfg(target_os = "macos")]
+pub fn reveal(path: &str) -> std::io::Result<()> {
+    let status = std::process::Command::new("/usr/bin/open")
+        .arg("-R")
+        .arg(path)
+        .status()?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(std::io::Error::other(format!(
+            "open -R exited with {status}"
+        )))
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub fn run_mode() -> Option<i32> {
+    None
+}
+
+#[cfg(all(not(windows), not(target_os = "macos")))]
 pub fn reveal(_path: &str) -> std::io::Result<()> {
     Err(std::io::ErrorKind::Unsupported.into())
 }
 
-#[cfg(not(windows))]
+#[cfg(all(not(windows), not(target_os = "macos")))]
 pub fn run_mode() -> Option<i32> {
     None
 }

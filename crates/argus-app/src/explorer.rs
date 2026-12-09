@@ -56,7 +56,7 @@ pub struct Identity {
     pub create_time: ProcessBirthMs,
 }
 
-#[cfg(not(windows))]
+#[cfg(all(not(windows), not(target_os = "macos")))]
 impl RestartError {
     pub fn unsupported() -> Self {
         Self {
@@ -68,12 +68,12 @@ impl RestartError {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(all(not(windows), not(target_os = "macos")))]
 pub fn system_explorer() -> Result<String, RestartError> {
     Err(RestartError::unsupported())
 }
 
-#[cfg(not(windows))]
+#[cfg(all(not(windows), not(target_os = "macos")))]
 pub fn current() -> Option<Identity> {
     None
 }
@@ -81,19 +81,124 @@ pub fn current() -> Option<Identity> {
 /// No process is the Windows desktop shell here, so none is held back by
 /// this check; ending one is refused where it would be carried out
 /// (`commands::terminate`).
-#[cfg(not(windows))]
+#[cfg(all(not(windows), not(target_os = "macos")))]
 pub fn check_termination(_pid: u32) -> Result<(), argus_core::actions::ActionError> {
     Ok(())
 }
 
-#[cfg(not(windows))]
+#[cfg(all(not(windows), not(target_os = "macos")))]
 pub fn restart(_pid: u32, _create_time: ProcessBirthMs) -> Result<(), RestartError> {
     Err(RestartError::unsupported())
 }
 
-#[cfg(not(windows))]
+#[cfg(all(not(windows), not(target_os = "macos")))]
 pub fn run_mode() -> Option<i32> {
     None
+}
+
+/// macOS's desktop shell is Finder. Ending it is refused like ending
+/// Explorer: the shell comes back only by being restarted.
+#[cfg(target_os = "macos")]
+mod finder {
+    use super::{ErrorKind, Identity, RestartError, Stage};
+    use argus_core::ProcessBirthMs;
+    use argus_core::actions::ActionError;
+    use std::ffi::c_int;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::{Duration, Instant};
+
+    const FINDER: &str = "/System/Library/CoreServices/Finder.app/Contents/MacOS/Finder";
+    const SIGKILL: c_int = 9;
+
+    const EPERM: i32 = 1;
+    const ESRCH: i32 = 3;
+    const EACCES: i32 = 13;
+
+    static RESTARTING: AtomicBool = AtomicBool::new(false);
+
+    unsafe extern "C" {
+        fn kill(pid: c_int, signal: c_int) -> c_int;
+    }
+
+    impl RestartError {
+        fn mac(kind: ErrorKind, code: u32) -> Self {
+            Self {
+                kind,
+                code,
+                shell_missing: current().is_none(),
+                stage: Stage::Validate,
+            }
+        }
+    }
+
+    pub fn system_explorer() -> Result<String, RestartError> {
+        Ok(FINDER.into())
+    }
+
+    /// The Finder of this user, if it is running.
+    pub fn current() -> Option<Identity> {
+        let me = argus_core::mac_proc::process_identity(std::process::id())?;
+        argus_core::mac_proc::process_lineage()
+            .into_iter()
+            .find_map(|process| {
+                (process.uid == me.uid
+                    && process.name == "Finder"
+                    && argus_core::mac_proc::process_path(process.pid).as_deref() == Some(FINDER))
+                .then_some(Identity {
+                    pid: process.pid,
+                    create_time: ProcessBirthMs::from_raw(process.birth_ms),
+                })
+            })
+    }
+
+    pub fn check_termination(pid: u32) -> Result<(), ActionError> {
+        if pid != 0 && current().is_some_and(|finder| finder.pid == pid) {
+            return Err(ActionError::DesktopShell);
+        }
+        Ok(())
+    }
+
+    pub fn restart(pid: u32, create_time: ProcessBirthMs) -> Result<(), RestartError> {
+        struct Guard;
+        impl Drop for Guard {
+            fn drop(&mut self) {
+                RESTARTING.store(false, Ordering::Release);
+            }
+        }
+        if RESTARTING.swap(true, Ordering::AcqRel) {
+            return Err(RestartError::mac(ErrorKind::Busy, 0));
+        }
+        let _guard = Guard;
+        let finder = current().ok_or_else(|| RestartError::mac(ErrorKind::Stale, 0))?;
+        if finder != (Identity { pid, create_time }) {
+            return Err(RestartError::mac(ErrorKind::Stale, 0));
+        }
+        if unsafe { kill(pid as c_int, SIGKILL) } != 0 {
+            let code = std::io::Error::last_os_error()
+                .raw_os_error()
+                .unwrap_or_default();
+            let kind = match code {
+                EPERM | EACCES => ErrorKind::Permission,
+                ESRCH => ErrorKind::Stale,
+                _ => ErrorKind::Shutdown,
+            };
+            return Err(RestartError::mac(kind, code.max(0) as u32));
+        }
+        // launchd starts Finder again when it goes; wait for the new
+        // process so the notice is not shown before the desktop is back.
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while Instant::now() < deadline {
+            if current().is_some_and(|now| now != finder) {
+                return Ok(());
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+        Err(RestartError::mac(ErrorKind::Restore, 0))
+    }
+
+    pub fn run_mode() -> Option<i32> {
+        None
+    }
 }
 
 #[cfg(windows)]
@@ -817,6 +922,8 @@ mod tests {
     }
 }
 
+#[cfg(target_os = "macos")]
+pub use finder::{check_termination, current, restart, run_mode, system_explorer};
 #[cfg(windows)]
 use native::{Shell, token, token_data, verify_replacement_token, verify_shell_token};
 #[cfg(windows)]

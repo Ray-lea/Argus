@@ -1,10 +1,12 @@
 //! Operations that change process state.
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 use std::collections::HashMap;
 #[cfg(windows)]
 use std::time::{Duration, Instant};
 
+#[cfg(target_os = "macos")]
+use crate::identity::ProcessBirthMs;
 use serde::{Deserialize, Serialize};
 #[cfg(windows)]
 use windows::Wdk::System::Threading::{NtQueryInformationProcess, ProcessIoPriority};
@@ -164,7 +166,7 @@ pub(crate) fn criticality(handle: &OwnedHandle) -> Result<bool, ActionError> {
     Ok(critical.as_bool())
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 fn permit_termination(critical: Result<bool, ActionError>, allow: bool) -> Result<(), ActionError> {
     match critical? {
         true if !allow => Err(ActionError::Critical),
@@ -493,6 +495,183 @@ pub fn set_suspended(
     }
 }
 
+/// The process state changes BSD signals carry out: SIGKILL ends a process,
+/// SIGSTOP and SIGCONT suspend and resume it, and `setpriority` sets the
+/// priority. Without root only the same user's processes can be changed; a
+/// refusal comes back as [`ActionError::AccessDenied`], as a denied handle
+/// does on Windows.
+#[cfg(target_os = "macos")]
+mod signals {
+    use super::{ActionError, Priority, ProcessBirthMs};
+    use crate::identity::BirthTime;
+    use std::ffi::c_int;
+
+    const SIGKILL: c_int = 9;
+    const SIGSTOP: c_int = 17;
+    const SIGCONT: c_int = 19;
+    const PRIO_PROCESS: c_int = 0;
+
+    const EPERM: i32 = 1;
+    const ESRCH: i32 = 3;
+    const EACCES: i32 = 13;
+
+    /// Images whose end takes the login session with it or needs the machine
+    /// restarted: the window server and the login window.
+    const CRITICAL: [&str; 2] = ["/WindowServer", "/loginwindow"];
+
+    unsafe extern "C" {
+        fn kill(pid: c_int, signal: c_int) -> c_int;
+        fn setpriority(which: c_int, who: u32, priority: c_int) -> c_int;
+    }
+
+    /// The error the failing call set, logged with the call that failed.
+    fn failure(event: &'static str) -> ActionError {
+        let code = std::io::Error::last_os_error().raw_os_error();
+        let error = match code {
+            Some(EPERM | EACCES) => ActionError::AccessDenied,
+            Some(ESRCH) => ActionError::NotFound,
+            _ => ActionError::Failed,
+        };
+        crate::diagnostics::warn(event, format!("{}; errno={code:?}", error.diagnostic()));
+        error
+    }
+
+    /// Confirms that the live PID is the instance the snapshot named.
+    fn verified(pid: u32, create_time: ProcessBirthMs) -> Result<(), ActionError> {
+        let BirthTime::Verified(birth) = create_time.birth() else {
+            return Err(ActionError::NotFound);
+        };
+        let identity = crate::mac_proc::process_identity(pid).ok_or(ActionError::NotFound)?;
+        if identity.birth_ms != birth.get() {
+            return Err(ActionError::NotFound);
+        }
+        Ok(())
+    }
+
+    fn criticality(pid: u32) -> Result<bool, ActionError> {
+        let path = crate::mac_proc::process_path(pid).ok_or(ActionError::CriticalityUnknown)?;
+        Ok(CRITICAL.iter().any(|image| path.ends_with(image)))
+    }
+
+    fn permitted(pid: u32, allow_critical: bool) -> Result<(), ActionError> {
+        super::permit_termination(criticality(pid), allow_critical)
+    }
+
+    fn signal(pid: u32, signal: c_int) -> Result<(), ActionError> {
+        if unsafe { kill(pid as c_int, signal) } == 0 {
+            Ok(())
+        } else {
+            Err(failure("process action kill"))
+        }
+    }
+
+    pub(super) fn terminate(
+        pid: u32,
+        create_time: ProcessBirthMs,
+        allow_critical: bool,
+    ) -> Result<(), ActionError> {
+        if pid <= 1 || pid == std::process::id() {
+            return Err(ActionError::Refused);
+        }
+        verified(pid, create_time)?;
+        permitted(pid, allow_critical)?;
+        signal(pid, SIGKILL)
+    }
+
+    pub(super) fn set_priority(
+        pid: u32,
+        create_time: ProcessBirthMs,
+        priority: Priority,
+    ) -> Result<Priority, ActionError> {
+        if pid <= 1 || pid == std::process::id() {
+            return Err(ActionError::Refused);
+        }
+        verified(pid, create_time)?;
+        if unsafe { setpriority(PRIO_PROCESS, pid, nice(priority)) } != 0 {
+            return Err(failure("process action setpriority"));
+        }
+        Ok(crate::mac_proc::process_identity(pid)
+            .and_then(|identity| class(identity.nice))
+            .unwrap_or(priority))
+    }
+
+    pub(super) fn set_suspended(
+        pid: u32,
+        create_time: ProcessBirthMs,
+        suspend: bool,
+    ) -> Result<(), ActionError> {
+        if pid <= 1 || pid == std::process::id() {
+            return Err(ActionError::Refused);
+        }
+        verified(pid, create_time)?;
+        // Resuming must always be possible, including a critical process
+        // some other tool suspended; suspending them is what needs the check.
+        if suspend {
+            permitted(pid, false)?;
+        }
+        signal(pid, if suspend { SIGSTOP } else { SIGCONT })
+    }
+
+    /// The nice value each class stands for: raising priority takes root, as
+    /// raising a class takes elevation on Windows.
+    fn nice(priority: Priority) -> c_int {
+        match priority {
+            Priority::Idle => 19,
+            Priority::BelowNormal => 10,
+            Priority::Normal => 0,
+            Priority::AboveNormal => -5,
+            Priority::High => -10,
+            Priority::Realtime => -20,
+        }
+    }
+
+    /// The class the process's nice value ended up in.
+    fn class(nice: i32) -> Option<Priority> {
+        match crate::mac_proc::base_priority_of_nice(nice) {
+            4 => Some(Priority::Idle),
+            6 => Some(Priority::BelowNormal),
+            8 => Some(Priority::Normal),
+            10 => Some(Priority::AboveNormal),
+            13 => Some(Priority::High),
+            24 => Some(Priority::Realtime),
+            _ => None,
+        }
+    }
+}
+
+/// Terminates the process instance identified by `pid` + `create_time`.
+#[cfg(target_os = "macos")]
+pub fn terminate(
+    pid: u32,
+    create_time: ProcessBirthMs,
+    allow_critical: bool,
+) -> Result<(), ActionError> {
+    signals::terminate(pid, create_time, allow_critical)
+}
+
+/// Sets the priority class of a process instance and returns the class it
+/// ended up with.
+#[cfg(target_os = "macos")]
+pub fn set_priority(
+    pid: u32,
+    create_time: ProcessBirthMs,
+    priority: Priority,
+) -> Result<Priority, ActionError> {
+    signals::set_priority(pid, create_time, priority)
+}
+
+/// Suspends or resumes a process instance. A process is stopped and
+/// continued as a whole, as `kill -STOP` and `kill -CONT` do; the suspend
+/// count of Windows does not exist here.
+#[cfg(target_os = "macos")]
+pub fn set_suspended(
+    pid: u32,
+    create_time: ProcessBirthMs,
+    suspend: bool,
+) -> Result<(), ActionError> {
+    signals::set_suspended(pid, create_time, suspend)
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct TreeKillReport {
@@ -505,7 +684,7 @@ pub struct TreeKillReport {
     pub service_outdated: bool,
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 impl TreeKillReport {
     /// Counts how ending one descendant went.
     fn note_outcome(&mut self, ok: bool, criticality_unknown: bool, service_outdated: bool) {
@@ -522,7 +701,7 @@ impl TreeKillReport {
 /// Terminates a process and all of its descendants, deepest first.
 /// Enumerates locally while allowing the host to route individual operations
 /// through its privileged service. Every target retains its creation time.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 pub fn terminate_tree_with<E: From<ActionError>>(
     pid: u32,
     create_time: ProcessBirthMs,
@@ -532,7 +711,13 @@ pub fn terminate_tree_with<E: From<ActionError>>(
     if create_time.is_pending() {
         return Err(ActionError::NotFound.into());
     }
+    #[cfg(windows)]
     let procs = list_lineage();
+    #[cfg(target_os = "macos")]
+    let procs: Vec<(u32, u32, ProcessBirthMs)> = crate::mac_proc::process_lineage()
+        .into_iter()
+        .map(|info| (info.pid, info.ppid, ProcessBirthMs::from_raw(info.birth_ms)))
+        .collect();
     let mut children: HashMap<u32, Vec<(u32, ProcessBirthMs)>> = HashMap::new();
     let created: HashMap<u32, ProcessBirthMs> = procs.iter().map(|&(p, _, c)| (p, c)).collect();
     for &(p, parent, c) in &procs {
@@ -574,6 +759,139 @@ pub fn terminate_tree_with<E: From<ActionError>>(
     terminate_one(root.0, root.1)?;
     report.terminated += 1;
     Ok(report)
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod mac_tests {
+    use super::{Priority, ProcessBirthMs, set_priority, set_suspended, terminate};
+    use std::process::{Child, Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    /// Ends the child however the test ends: a suspended one would never
+    /// finish on its own.
+    struct KillOnDrop(Child);
+
+    impl Drop for KillOnDrop {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    fn spawn() -> (KillOnDrop, u32, ProcessBirthMs) {
+        let child = KillOnDrop(
+            Command::new("/bin/sleep")
+                .arg("30")
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap(),
+        );
+        let pid = child.0.id();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let info = loop {
+            if let Some(info) = crate::mac_proc::process_identity(pid) {
+                break info;
+            }
+            assert!(Instant::now() < deadline, "child {pid} did not appear");
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        assert_eq!(info.ppid, std::process::id());
+        (child, pid, ProcessBirthMs::from_raw(info.birth_ms))
+    }
+
+    fn wait_suspended(pid: u32, want: bool) -> bool {
+        let deadline = Instant::now() + Duration::from_secs(2);
+        loop {
+            if crate::mac_proc::process_suspended(pid) == Some(want) {
+                return true;
+            }
+            if Instant::now() >= deadline {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    #[test]
+    fn the_instance_is_suspended_and_resumed_after_its_identity_is_verified() {
+        let (_child, pid, created) = spawn();
+        let wrong = ProcessBirthMs::from_raw(created.raw() + 1);
+        assert!(matches!(
+            set_suspended(pid, wrong, true),
+            Err(super::ActionError::NotFound)
+        ));
+        assert!(matches!(
+            set_suspended(std::process::id(), ProcessBirthMs::from_raw(1), true),
+            Err(super::ActionError::Refused)
+        ));
+        set_suspended(pid, created, true).unwrap();
+        assert!(wait_suspended(pid, true));
+        set_suspended(pid, created, false).unwrap();
+        assert!(wait_suspended(pid, false));
+    }
+
+    #[test]
+    fn the_instance_is_terminated_only_under_its_own_identity() {
+        let (mut child, pid, created) = spawn();
+        let wrong = ProcessBirthMs::from_raw(created.raw() - 1);
+        assert!(matches!(
+            terminate(pid, wrong, false),
+            Err(super::ActionError::NotFound)
+        ));
+        terminate(pid, created, false).unwrap();
+        let deadline = Instant::now() + Duration::from_secs(2);
+        loop {
+            if child.0.try_wait().unwrap().is_some() {
+                break;
+            }
+            assert!(Instant::now() < deadline, "child {pid} survived SIGKILL");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    #[test]
+    fn the_priority_class_follows_the_nice_value_and_raising_it_needs_root() {
+        let (_child, pid, created) = spawn();
+        assert_eq!(
+            set_priority(pid, created, Priority::BelowNormal).unwrap(),
+            Priority::BelowNormal
+        );
+        assert_eq!(
+            set_priority(pid, created, Priority::Idle).unwrap(),
+            Priority::Idle
+        );
+        let me = crate::mac_proc::process_identity(std::process::id()).unwrap();
+        if me.uid != 0 {
+            // Raising priority takes root, as raising a class takes
+            // elevation on Windows.
+            assert!(matches!(
+                set_priority(pid, created, Priority::High),
+                Err(super::ActionError::AccessDenied)
+            ));
+        }
+        assert!(matches!(
+            set_priority(
+                pid,
+                ProcessBirthMs::from_raw(created.raw() + 1),
+                Priority::Idle
+            ),
+            Err(super::ActionError::NotFound)
+        ));
+    }
+
+    #[test]
+    fn the_lineage_lists_this_process_with_its_identity() {
+        let me = crate::mac_proc::process_identity(std::process::id()).unwrap();
+        let found = crate::mac_proc::process_lineage()
+            .into_iter()
+            .find(|process| process.pid == std::process::id())
+            .unwrap();
+        assert_eq!(found, me);
+        assert!(!found.name.is_empty());
+        assert!(found.birth_ms > 0);
+    }
 }
 
 #[cfg(all(test, windows))]

@@ -1602,7 +1602,7 @@ impl Desktop {
         if let Some(shell) = desktop_shell_member(&members, self.held.desktop_shell.get()) {
             items.push(
                 MenuItem::new(
-                    label("tasks.explorer.restart"),
+                    shell_label("restart"),
                     FrontendAction::Dialog("restartExplorer".into(), json!(shell)),
                 )
                 .icon("RestartIcon"),

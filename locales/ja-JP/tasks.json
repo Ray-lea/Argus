@@ -75,5 +75,22 @@
     "rule3": "大いなる力には、大いなる責任が伴うこと。",
     "identityWithPrivileges": "{identity} · 全特権有効",
     "confirm": "リスクを承知して実行"
+  },
+  "finder": {
+    "title": "Finderを再起動",
+    "restart": "再起動",
+    "confirm": "Finder は終了して自動的に再起動します。デスクトップのアイコンと Finder ウインドウが一時的に消えます。",
+    "restarting": "Finderを再起動しています…",
+    "done": "Finder を再起動しました。",
+    "recover": "Finderを開く",
+    "error": {
+      "stale": "Finder は終了したか変更されました。一覧を更新してから再試行してください。",
+      "unsupported": "この Finder は安全に再起動できないため、終了していません。",
+      "permission": "このユーザーの Finder を終了できないため、再起動していません。",
+      "prepare": "Finder の再起動を準備できなかったため、終了していません。",
+      "shutdown": "Finder の終了が完了しませんでした。しばらくしてから再試行してください。",
+      "restore": "Finder がまだ戻っていません。「Finderを開く」から開けます。",
+      "busy": "Finder を再起動しています。しばらくしてから再試行してください。"
+    }
   }
 }

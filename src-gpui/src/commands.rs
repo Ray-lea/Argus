@@ -274,15 +274,27 @@ impl PrivilegeRouter for ServicePrivilegeRouter {
 
 fn open_folder(dir: &std::path::Path) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| os_message::io_error(&e))?;
-    let explorer = argus_app::explorer::system_explorer().map_err(|_| tr!("host.fileMissing"))?;
-    let quote = argus_app::tasks::quote;
-    let command = format!(
-        "{} {}",
-        quote(&explorer),
-        quote(dir.to_str().ok_or_else(|| tr!("host.fileMissing"))?)
-    );
-    argus_app::tasks::launch(0, command, false)
-        .map_err(|e| os_message::io_error(&std::io::Error::from_raw_os_error(e.code as i32)))
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("/usr/bin/open")
+            .arg(dir)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| os_message::io_error(&e))
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let explorer =
+            argus_app::explorer::system_explorer().map_err(|_| tr!("host.fileMissing"))?;
+        let quote = argus_app::tasks::quote;
+        let command = format!(
+            "{} {}",
+            quote(&explorer),
+            quote(dir.to_str().ok_or_else(|| tr!("host.fileMissing"))?)
+        );
+        argus_app::tasks::launch(0, command, false)
+            .map_err(|e| os_message::io_error(&std::io::Error::from_raw_os_error(e.code as i32)))
+    }
 }
 
 pub fn quit(app: &Host) {

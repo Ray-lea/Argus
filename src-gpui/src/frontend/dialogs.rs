@@ -261,9 +261,9 @@ impl Desktop {
                 Some((label("actions.suspend.confirm"), true)),
             ),
             "restartExplorer" => (
-                label("tasks.explorer.title"),
-                label("tasks.explorer.confirm"),
-                Some((label("tasks.explorer.restart"), false)),
+                shell_label("title"),
+                shell_label("confirm"),
+                Some((shell_label("restart"), false)),
             ),
             // Task Manager warns before attaching, too.
             "debug" => (

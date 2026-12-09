@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 use argus_core::actions;
 use argus_core::actions::{ActionError, IoPriority, MemoryPriority, Priority, TreeKillReport};
 #[cfg(windows)]
@@ -366,11 +366,11 @@ fn terminate(
         PrivilegedOperation::Terminate { pid, create_time },
         done,
         || {
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "macos"))]
             {
                 actions::terminate(pid, create_time, force)
             }
-            #[cfg(not(windows))]
+            #[cfg(not(any(windows, target_os = "macos")))]
             {
                 let _ = (pid, create_time, force);
                 unsupported()
@@ -406,7 +406,7 @@ pub fn kill_process_tree(
     create_time: i64,
 ) -> Result<TreeKillReport, AppActionError> {
     explorer::check_termination(pid).map_err(AppActionError::from)?;
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     let result = actions::terminate_tree_with(
         pid,
         ProcessBirthMs::from_raw(create_time),
@@ -418,7 +418,7 @@ pub fn kill_process_tree(
             )
         },
     );
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "macos")))]
     let result = {
         let _ = (elevated, router, pid, create_time);
         unsupported().map_err(AppActionError::from)
@@ -449,11 +449,11 @@ pub fn set_priority(
             _ => None,
         },
         || {
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "macos"))]
             {
                 actions::set_priority(pid, create_time, priority)
             }
-            #[cfg(not(windows))]
+            #[cfg(not(any(windows, target_os = "macos")))]
             {
                 let _ = (pid, create_time, priority);
                 unsupported()
@@ -585,11 +585,11 @@ pub fn set_suspended(
         },
         done,
         || {
-            #[cfg(windows)]
+            #[cfg(any(windows, target_os = "macos"))]
             {
                 actions::set_suspended(pid, create_time, suspend)
             }
-            #[cfg(not(windows))]
+            #[cfg(not(any(windows, target_os = "macos")))]
             {
                 let _ = (pid, create_time, suspend);
                 unsupported()

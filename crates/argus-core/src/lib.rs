@@ -30,6 +30,8 @@ pub mod identity;
 pub mod leaks;
 #[cfg(target_os = "macos")]
 pub mod mac;
+#[cfg(target_os = "macos")]
+pub mod mac_proc;
 pub mod meta;
 pub mod monitors;
 #[cfg(windows)]

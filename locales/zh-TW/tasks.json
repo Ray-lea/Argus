@@ -75,5 +75,22 @@
     "rule3": "權力越大，責任越大。",
     "identityWithPrivileges": "{identity} · 啟用全部特權",
     "confirm": "知悉風險，繼續執行"
+  },
+  "finder": {
+    "title": "重新啟動 Finder",
+    "restart": "重新啟動",
+    "confirm": "Finder 將結束並自動重新開啟，桌面上的圖示與 Finder 視窗會暫時消失。",
+    "restarting": "正在重新啟動 Finder…",
+    "done": "Finder 已重新啟動。",
+    "recover": "開啟 Finder",
+    "error": {
+      "stale": "Finder 已結束或發生變化，請重新整理清單後重試。",
+      "unsupported": "目前的 Finder 無法安全重新啟動，未執行關閉。",
+      "permission": "無法結束目前使用者的 Finder，未執行重新啟動。",
+      "prepare": "無法準備 Finder 的重新啟動，未執行關閉。",
+      "shutdown": "Finder 未完成結束，請稍後再試。",
+      "restore": "Finder 尚未重新出現，可透過「開啟 Finder」重新開啟。",
+      "busy": "Finder 正在重新啟動，請稍後再試。"
+    }
   }
 }

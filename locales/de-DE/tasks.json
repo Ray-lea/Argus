@@ -75,5 +75,22 @@
     "rule3": "Mit großer Macht geht große Verantwortung einher.",
     "identityWithPrivileges": "{identity} · Alle Berechtigungen",
     "confirm": "Trotzdem ausführen"
+  },
+  "finder": {
+    "title": "Finder neu starten",
+    "restart": "Neu starten",
+    "confirm": "Finder wird beendet und automatisch neu geöffnet; Schreibtischsymbole und Finder-Fenster verschwinden kurz.",
+    "restarting": "Finder wird neu gestartet…",
+    "done": "Finder wurde neu gestartet.",
+    "recover": "Finder öffnen",
+    "error": {
+      "stale": "Finder wurde beendet oder hat sich geändert; aktualisieren Sie die Liste und versuchen Sie es erneut.",
+      "unsupported": "Dieser Finder kann nicht sicher neu gestartet werden; er wurde nicht beendet.",
+      "permission": "Der Finder dieses Benutzers kann nicht beendet werden; es wurde nichts neu gestartet.",
+      "prepare": "Der Neustart des Finders konnte nicht vorbereitet werden; er wurde nicht beendet.",
+      "shutdown": "Finder wurde nicht vollständig beendet; versuchen Sie es gleich erneut.",
+      "restore": "Finder ist nicht zurückgekehrt; öffnen Sie ihn über „Finder öffnen“.",
+      "busy": "Finder wird neu gestartet; versuchen Sie es gleich erneut."
+    }
   }
 }

@@ -29,11 +29,14 @@ use crate::{
     system::{CompressionStore, CycleUsage, SystemStats},
 };
 
+use crate::mac_proc::{
+    PROC_STATUS_SSTOP, ProcBsdInfo, all_pids, base_priority_of_nice, bsd_info, c_array,
+    proc_pidinfo, proc_pidpath, start_ms,
+};
+
 // ---------------------------------------------------------------------------
 // libproc and Mach FFI
 
-const PROC_ALL_PIDS: u32 = 1;
-const PROC_PIDTBSDINFO: c_int = 3;
 const PROC_PIDTASKINFO: c_int = 4;
 const RUSAGE_INFO_V4: c_int = 4;
 
@@ -45,9 +48,6 @@ const CPU_STATE_SYSTEM: usize = 1;
 const CPU_STATE_IDLE: usize = 2;
 const CPU_STATE_NICE: usize = 3;
 
-/// `SSTOP`, from `sys/proc.h`: the process is stopped (suspended).
-const PROC_STATUS_SSTOP: u32 = 4;
-
 const MAX_STRING: usize = 512;
 
 const IFF_LOOPBACK: u32 = 0x8;
@@ -55,33 +55,6 @@ const IFF_LOOPBACK: u32 = 0x8;
 const AF_INET: i32 = 2;
 const AF_LINK: i32 = 18;
 const AF_INET6: i32 = 30;
-
-#[repr(C)]
-#[derive(Clone, Copy, Default)]
-struct ProcBsdInfo {
-    flags: u32,
-    status: u32,
-    xstatus: u32,
-    pid: u32,
-    ppid: u32,
-    uid: u32,
-    gid: u32,
-    ruid: u32,
-    rgid: u32,
-    svuid: u32,
-    svgid: u32,
-    rfu_1: u32,
-    comm: [u8; 16],
-    name: [u8; 32],
-    nfiles: u32,
-    pgid: u32,
-    pjobc: u32,
-    e_tdev: u32,
-    e_tpgid: u32,
-    nice: i32,
-    start_tvsec: u64,
-    start_tvusec: u64,
-}
 
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
@@ -103,6 +76,9 @@ struct ProcTaskInfo {
     csw: i32,
     threadnum: i32,
     numrunning: i32,
+    /// The scheduled priority; the interface shows the nice-based class
+    /// instead, so this only keeps the struct's layout.
+    #[allow(dead_code)]
     priority: i32,
 }
 
@@ -321,15 +297,6 @@ unsafe extern "C" {
 
 #[link(name = "proc")]
 unsafe extern "C" {
-    fn proc_listpids(t: u32, typeinfo: u32, buffer: *mut c_void, buffersize: c_int) -> c_int;
-    fn proc_pidinfo(
-        pid: c_int,
-        flavor: c_int,
-        arg: u64,
-        buffer: *mut c_void,
-        buffersize: c_int,
-    ) -> c_int;
-    fn proc_pidpath(pid: c_int, buffer: *mut c_void, buffersize: u32) -> c_int;
     fn proc_pid_rusage(pid: c_int, flavor: c_int, buffer: *mut RusageInfoV4) -> c_int;
 }
 
@@ -442,11 +409,6 @@ fn now_ms() -> i64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or_default()
-}
-
-fn c_array(bytes: &[u8]) -> Option<String> {
-    let end = bytes.iter().position(|b| *b == 0).unwrap_or(bytes.len());
-    (end > 0).then(|| String::from_utf8_lossy(&bytes[..end]).into_owned())
 }
 
 // ---------------------------------------------------------------------------
@@ -733,48 +695,8 @@ impl MacProcesses {
         }
     }
 
-    fn pids(&self) -> Vec<u32> {
-        let bytes = unsafe { proc_listpids(PROC_ALL_PIDS, 0, std::ptr::null_mut(), 0) };
-        if bytes <= 0 {
-            return Vec::new();
-        }
-        // Processes can start between the size query and the listing.
-        let mut buffer = vec![0u8; bytes as usize + 64 * std::mem::size_of::<u32>()];
-        let written = unsafe {
-            proc_listpids(
-                PROC_ALL_PIDS,
-                0,
-                buffer.as_mut_ptr().cast(),
-                buffer.len() as c_int,
-            )
-        };
-        if written <= 0 {
-            return Vec::new();
-        }
-        let count = written as usize / std::mem::size_of::<u32>();
-        buffer[..count * 4]
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .map(|chunk| u32::from_ne_bytes(*chunk))
-            .filter(|pid| *pid != 0)
-            .collect()
-    }
-
     fn sample_one(&mut self, pid: u32, now: Instant) -> Option<ProcessRow> {
-        let mut bsd = ProcBsdInfo::default();
-        let got = unsafe {
-            proc_pidinfo(
-                pid as c_int,
-                PROC_PIDTBSDINFO,
-                0,
-                (&raw mut bsd).cast(),
-                std::mem::size_of::<ProcBsdInfo>() as c_int,
-            )
-        };
-        if got <= 0 {
-            return None;
-        }
+        let bsd = bsd_info(pid)?;
         let mut task = ProcTaskInfo::default();
         unsafe {
             proc_pidinfo(
@@ -787,10 +709,7 @@ impl MacProcesses {
         }
         let mut usage = RusageInfoV4::default();
         let usage_got = unsafe { proc_pid_rusage(pid as c_int, RUSAGE_INFO_V4, &mut usage) } == 0;
-        let birth_ms = bsd
-            .start_tvsec
-            .saturating_mul(1000)
-            .saturating_add(bsd.start_tvusec / 1000) as i64;
+        let birth_ms = start_ms(&bsd);
         let (name, path) = self.names(pid, birth_ms, &bsd);
         let previous = self
             .prev
@@ -877,7 +796,9 @@ impl MacProcesses {
             disk_write,
             threads: task.threadnum.max(0) as u32,
             session_id: session_id(bsd.uid),
-            base_priority: task.priority,
+            // The interface names classes by the Windows base priorities;
+            // the BSD nice value stands for the same classes here.
+            base_priority: base_priority_of_nice(bsd.nice),
             suspended: bsd.status == PROC_STATUS_SSTOP,
             app_window: self.app_windows.contains(&pid),
             ..ProcessRow::default()
@@ -1016,7 +937,7 @@ impl ProcessSource for MacProcesses {
         self.logical_cpus = logical_cpus.max(1);
         let started = Instant::now();
         self.started = Some(started);
-        let mut pids = self.pids();
+        let mut pids = all_pids();
         pids.sort_unstable();
         self.scan_windows(started);
         let mut rows = Vec::with_capacity(pids.len());
