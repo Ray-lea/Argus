@@ -62,13 +62,13 @@ mod webview;
 
 #[cfg(windows)]
 pub use collector::Collector;
-#[cfg(target_os = "macos")]
-pub use mac::Collector;
 pub use collector::{
     CollectorWith, GpuSource, HardwareSource, ProcessSource, Snapshot, SnapshotBuilder,
     SystemSource,
 };
 pub use identity::{BirthTime, NtBirthTicks, ProcessBirthMs, UnixBirthMs};
+#[cfg(target_os = "macos")]
+pub use mac::Collector;
 pub use meta::MetaStore;
 pub use process::{ExtraCounters, ProcessExtra, ProcessRow};
 pub use system::SystemStats;
