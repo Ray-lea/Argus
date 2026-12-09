@@ -8,6 +8,8 @@
 
 连接配置默认位于用户目录的 `.config/argus-lab/config.json`，同目录保存 `pve-token.json` 和 PVE CA 证书 `pve-root-ca.pem`。`ARGUS_LAB_CONFIG` 可指定另一配置位置。凭据保存在本机的私有目录，HTTPS 使用 CA 校验。
 
+`set-display` 设置虚拟机的显示适配器（`std`、`qxl`、`virtio`），`qxl2`–`qxl4` 为客户机提供 2–4 个显示器，用于测试副屏任务栏等多显示器场景；改动在虚拟机下次冷启动后生效。
+
 宿主与客户机使用不同的时区时，`utc-clock` 操作同时设置 Windows 的 `RealTimeIsUniversal` 与 PVE 的 UTC RTC，正常关机再启动后生效。时区的显示仍由客户机的设置决定。
 
 ## 准备测量工具与桌面任务
