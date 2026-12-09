@@ -52,7 +52,8 @@
     "show": "Afficher Argus",
     "quit": "Quitter",
     "update": "Mise à jour vers {version}…",
-    "tooltip": "CPU {cpu} % Mémoire {memory} %"
+    "tooltip": "CPU {cpu} % Mémoire {memory} %",
+    "title": "CPU {cpu}%"
   },
   "startup": {
     "managed": "Cette application n’autorise pas les modifications manuelles de cette tâche de démarrage.",
@@ -293,5 +294,17 @@
     "notReady": "L’autorisation de démarrage de l’administrateur n’est pas prête.",
     "taskRejected": "Le Planificateur de tâches Windows n’a pas pu créer la tâche de démarrage en tant qu’administrateur ; ce démarrage n’est donc pas activé. La protection des tâches planifiées dans un logiciel de sécurité tel que 360 peut en être responsable. Vérifiez le journal de blocage correspondant ; s’il identifie une opération d’Argus, autorisez cette modification et réessayez. Si aucun enregistrement correspondant n’existe, fournissez le journal de diagnostic Argus.",
     "revokedRestartFailed": "L’autorisation de démarrage en tant qu’administrateur a été révoquée. Ce processus conserve ses droits d’administrateur ; quittez puis rouvrez Argus pour l’exécuter avec des droits standard."
+  },
+  "menu": {
+    "about": "À propos de {app}",
+    "settings": "Réglages…",
+    "hide": "Masquer {app}",
+    "hideOthers": "Masquer les autres",
+    "showAll": "Tout afficher",
+    "quit": "Quitter {app}",
+    "edit": "Édition",
+    "minimize": "Réduire",
+    "zoom": "Zoom",
+    "close": "Fermer la fenêtre"
   }
 }

@@ -48,7 +48,8 @@
     "show": "Argus 표시",
     "quit": "종료",
     "update": "{version} 버전으로 업데이트…",
-    "tooltip": "CPU {cpu}%  메모리 {memory}%"
+    "tooltip": "CPU {cpu}%  메모리 {memory}%",
+    "title": "CPU {cpu}%"
   },
   "startup": {
     "managed": "이 앱에서는 시작 작업을 직접 변경할 수 없습니다.",
@@ -289,5 +290,17 @@
     "notReady": "관리자 권한으로 실행할 준비가 되지 않았습니다.",
     "taskRejected": "Windows 작업 스케줄러에서 관리자 권한 시작 작업을 만들지 못해 관리자 권한 실행을 켜지 않았습니다. 360 같은 보안 소프트웨어의 예약 작업 보호 기능이 원인일 수 있습니다. 차단 기록에서 Argus의 작업인지 확인한 뒤 이번 변경을 허용하고 다시 시도하세요. 관련 기록이 없으면 Argus 진단 로그를 제공하세요.",
     "revokedRestartFailed": "관리자 권한으로 실행할 수 있는 승인이 취소되었습니다. 현재 프로세스는 여전히 관리자 권한으로 실행 중입니다. 표준 사용자 권한으로 실행하려면 Argus를 종료한 뒤 다시 여세요."
+  },
+  "menu": {
+    "about": "{app} 정보",
+    "settings": "설정…",
+    "hide": "{app} 가리기",
+    "hideOthers": "기타 가리기",
+    "showAll": "모두 보기",
+    "quit": "{app} 종료",
+    "edit": "편집",
+    "minimize": "최소화",
+    "zoom": "확대/축소",
+    "close": "윈도우 닫기"
   }
 }

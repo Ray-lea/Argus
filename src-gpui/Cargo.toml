@@ -50,6 +50,25 @@ windows-core = "0.101"
 # service exists on macOS, so the shared interface compiles unchanged.
 argus-service-mac = { path = "../crates/argus-service-mac" }
 
+[target.'cfg(target_os = "macos")'.dependencies]
+# The menu bar item, the window level and Reduce Motion are AppKit only;
+# GPUI's macOS backend does not expose them.
+objc2 = "0.6"
+objc2-foundation = { version = "0.3.2", features = ["NSGeometry", "NSString", "objc2-core-foundation"] }
+objc2-app-kit = { version = "0.3.2", features = [
+    "NSAccessibility",
+    "NSApplication",
+    "NSButton",
+    "NSControl",
+    "NSStatusBar",
+    "NSStatusBarButton",
+    "NSStatusItem",
+    "NSView",
+    "NSWindow",
+    "NSWorkspace",
+    "objc2-core-foundation",
+] }
+
 [dev-dependencies]
 argus-update-signature = { path = "../crates/argus-update-signature", features = ["sign"] }
 gpui_test = { package = "gpui-pre", version = "=0.3.15", features = ["test-support"] }

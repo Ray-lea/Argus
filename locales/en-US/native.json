@@ -51,7 +51,8 @@
     "show": "Show Argus",
     "quit": "Exit",
     "update": "Update to {version}…",
-    "tooltip": "CPU {cpu}%  Memory {memory}%"
+    "tooltip": "CPU {cpu}%  Memory {memory}%",
+    "title": "CPU {cpu}%"
   },
   "startup": {
     "managed": "This app does not allow manual changes to this startup task.",
@@ -292,5 +293,17 @@
     "notReady": "Administrator startup authorization is not ready.",
     "taskRejected": "Windows Task Scheduler could not create the administrator startup task, so administrator startup is not enabled. Scheduled task protection in security software such as 360 may be responsible. Check the corresponding block log; if it identifies an Argus operation, allow this change and retry. If no matching record exists, provide the Argus diagnostic log.",
     "revokedRestartFailed": "Administrator startup authorization was revoked. This process still has administrator permissions; exit and reopen Argus to run with standard permissions."
+  },
+  "menu": {
+    "about": "About {app}",
+    "settings": "Settings…",
+    "hide": "Hide {app}",
+    "hideOthers": "Hide Others",
+    "showAll": "Show All",
+    "quit": "Quit {app}",
+    "edit": "Edit",
+    "minimize": "Minimize",
+    "zoom": "Zoom",
+    "close": "Close Window"
   }
 }

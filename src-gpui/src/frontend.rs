@@ -835,145 +835,150 @@ pub fn run(host: Host, options: Options) -> anyhow::Result<()> {
     let open_error: Arc<std::sync::Mutex<Option<anyhow::Error>>> =
         Arc::new(std::sync::Mutex::new(None));
     let run_open_error = open_error.clone();
-    gpui_kit::application()
-        .with_assets(assets::Assets)
-        .run(move |cx| {
-            gpui_kit::init(cx);
-            // GPUI Base takes the layout direction from the system's preferred
-            // language: on an Arabic or Hebrew system the components laid out
-            // with logical sides (table rows, menus) would mirror while the rest
-            // stays left to right. Argus follows its own language setting, and
-            // all of its languages read left to right.
-            gpui_kit::base::LayoutDirection::Ltr.set_global(cx);
-            theme::install_surface(cx);
-            let manifest = argus_app::config::manifest();
-            let minimum = size(
-                px(manifest["window"]["minWidth"]
-                    .as_f64()
-                    .expect("minimum width") as f32),
-                px(manifest["window"]["minHeight"]
-                    .as_f64()
-                    .expect("minimum height") as f32),
-            );
-            // Keep the minimum within the work area on small or high-DPI displays.
-            let minimum = cx.primary_display().map_or(minimum, |display| {
-                minimum.min(&display.visible_bounds().size)
-            });
-            let mut opts = WindowOptions {
-                window_bounds: Some(WindowBounds::centered(
-                    None,
-                    size(px(options.width), px(options.height)),
-                    cx,
-                )),
-                focus: !options.hidden && !options.test,
-                show: !options.hidden,
-                app_id: Some(options.identifier.clone()),
-                window_min_size: Some(minimum),
-                inactive_frame_interval: None,
-                window_background: if crate::platform::supports_backdrop() {
-                    WindowBackgroundAppearance::MicaBackdrop
-                } else {
-                    WindowBackgroundAppearance::Opaque
-                },
-                ..TitleBar::window_options()
-            };
-            // The traffic lights share the title row's centre line with the
-            // brand and the pin, and sit as far from the window's left edge as
-            // from its top.
-            if theme::mac()
-                && let Some(titlebar) = opts.titlebar.as_mut()
-            {
-                titlebar.traffic_light_position = Some(gpui_kit::gpui::point(px(17.), px(17.)));
-            }
-            let owner = host.clone();
-            if let Err(error) = gpui_kit::open_window(opts, cx, move |window, cx| {
-                window.set_window_title(&argus_app::config::app_title());
-                let mut prefs = prefs::Prefs::load(
-                    host.path()
-                        .app_config_dir()
-                        .expect("application config")
-                        .join("preferences.json"),
-                );
-                prefs.migrate();
-                // Before the theme and the first layout: text sizes and the
-                // viewport depend on them.
-                appearance::apply_font_size(appearance::FONT_SIZE.load(&prefs));
-                appearance::apply_font_families(&prefs);
-                appearance::apply_scale(appearance::SCALE.load(&prefs), window, cx);
-                units::ByteUnit::load(&prefs).apply();
-                let saved = host.settings().get();
-                let dark = crate::platform::is_dark(saved.theme, cx);
-                theme::apply(
-                    if dark {
-                        ThemeMode::Dark
-                    } else {
-                        ThemeMode::Light
-                    },
-                    window,
-                    cx,
-                );
-                scrollbar::style_library(dark, cx);
-                // Test instances stay at the bottom of the desktop (`keep_on_top`).
-                let on_top = prefs.get(caption::KEEP_ON_TOP, false) && !options.test;
-                let view =
-                    cx.new(|cx| Desktop::new(host.clone(), options.clone(), prefs, window, cx));
-                // The rows carry the counters of the saved columns from the start.
-                view.read(cx).sync_extra_counters(true);
-                // Apply platform integration after the component root is constructed.
-                window.defer(cx, move |window, cx| {
-                    crate::platform::attach_window(&host, &options, window, cx);
-                    if on_top {
-                        crate::platform::keep_on_top(&host, true);
-                    }
-                });
-                let placements = view.read(cx).charts.placements.clone();
-                let clock = view.read(cx).charts.clock.clone();
-                let active = view.read(cx).charts.active.clone();
-                let shift = view.read(cx).charts.page_shift.clone();
-                let pane = view.read(cx).charts.pane_motion.clone();
-                let motions = view.read(cx).charts.live_motions.clone();
-                let charts = cx.new(|_| {
-                    charts::ChartLayer::new(placements, clock, active, shift, pane, motions)
-                });
-                view.update(cx, |desktop, _| desktop.charts.layer = Some(charts.clone()));
-                let place = view.read(cx).perf.hundred_place.clone();
-                let shift = view.read(cx).charts.page_shift.clone();
-                let owner = view.downgrade();
-                let hundred = cx.new(|_| hundred::HundredLayer::new(owner, place, shift));
-                let state = view.read(cx).overlay.scrim.clone();
-                let scrim = cx.new(|_| dialogs::Scrim { state });
-                view.update(cx, |desktop, _| {
-                    desktop.overlay.scrim_view = Some(scrim.clone())
-                });
-                cx.new(|_| DesktopRoot {
-                    desktop: view,
-                    charts,
-                    hundred,
-                    scrim,
-                })
-            }) {
-                argus_core::diagnostics::warn(
-                    "native window creation",
-                    argus_core::diagnostics::error_chain(error.as_ref()),
-                );
-                *run_open_error.lock().unwrap_or_else(|e| e.into_inner()) = Some(error);
-                owner.exit(1);
-                cx.quit();
-                return;
-            }
-            cx.on_app_quit(move |_| {
-                owner.exit(0);
-                // A quit and the end of the Windows session both come here.
-                crate::disk_reads::finish();
-                crate::window_state::flush();
-                // Preferences are written in the background: finish before exit.
-                prefs::flush(Duration::from_secs(2));
-                // So are the settings changed on the interface thread.
-                crate::flush_settings(&owner);
-                async {}
-            })
-            .detach();
+    let application = gpui_kit::application();
+    // A second opening of the running application (a Dock icon click or a
+    // LaunchServices launch) asks for the window; macOS sends no activation
+    // to the window itself.
+    #[cfg(target_os = "macos")]
+    {
+        let host = host.clone();
+        application.on_reopen(move |_cx| host.emit(crate::native_runtime::HostEvent::ShowMain));
+    }
+    application.with_assets(assets::Assets).run(move |cx| {
+        gpui_kit::init(cx);
+        // GPUI Base takes the layout direction from the system's preferred
+        // language: on an Arabic or Hebrew system the components laid out
+        // with logical sides (table rows, menus) would mirror while the rest
+        // stays left to right. Argus follows its own language setting, and
+        // all of its languages read left to right.
+        gpui_kit::base::LayoutDirection::Ltr.set_global(cx);
+        theme::install_surface(cx);
+        let manifest = argus_app::config::manifest();
+        let minimum = size(
+            px(manifest["window"]["minWidth"]
+                .as_f64()
+                .expect("minimum width") as f32),
+            px(manifest["window"]["minHeight"]
+                .as_f64()
+                .expect("minimum height") as f32),
+        );
+        // Keep the minimum within the work area on small or high-DPI displays.
+        let minimum = cx.primary_display().map_or(minimum, |display| {
+            minimum.min(&display.visible_bounds().size)
         });
+        let mut opts = WindowOptions {
+            window_bounds: Some(WindowBounds::centered(
+                None,
+                size(px(options.width), px(options.height)),
+                cx,
+            )),
+            focus: !options.hidden && !options.test,
+            show: !options.hidden,
+            app_id: Some(options.identifier.clone()),
+            window_min_size: Some(minimum),
+            inactive_frame_interval: None,
+            window_background: if crate::platform::supports_backdrop() {
+                WindowBackgroundAppearance::MicaBackdrop
+            } else {
+                WindowBackgroundAppearance::Opaque
+            },
+            ..TitleBar::window_options()
+        };
+        // The traffic lights share the title row's centre line with the
+        // brand and the pin, and sit as far from the window's left edge as
+        // from its top.
+        if theme::mac()
+            && let Some(titlebar) = opts.titlebar.as_mut()
+        {
+            titlebar.traffic_light_position = Some(gpui_kit::gpui::point(px(17.), px(17.)));
+        }
+        let owner = host.clone();
+        if let Err(error) = gpui_kit::open_window(opts, cx, move |window, cx| {
+            window.set_window_title(&argus_app::config::app_title());
+            let mut prefs = prefs::Prefs::load(
+                host.path()
+                    .app_config_dir()
+                    .expect("application config")
+                    .join("preferences.json"),
+            );
+            prefs.migrate();
+            // Before the theme and the first layout: text sizes and the
+            // viewport depend on them.
+            appearance::apply_font_size(appearance::FONT_SIZE.load(&prefs));
+            appearance::apply_font_families(&prefs);
+            appearance::apply_scale(appearance::SCALE.load(&prefs), window, cx);
+            units::ByteUnit::load(&prefs).apply();
+            let saved = host.settings().get();
+            let dark = crate::platform::is_dark(saved.theme, cx);
+            theme::apply(
+                if dark {
+                    ThemeMode::Dark
+                } else {
+                    ThemeMode::Light
+                },
+                window,
+                cx,
+            );
+            scrollbar::style_library(dark, cx);
+            // Test instances stay at the bottom of the desktop (`keep_on_top`).
+            let on_top = prefs.get(caption::KEEP_ON_TOP, false) && !options.test;
+            let view = cx.new(|cx| Desktop::new(host.clone(), options.clone(), prefs, window, cx));
+            // The rows carry the counters of the saved columns from the start.
+            view.read(cx).sync_extra_counters(true);
+            // Apply platform integration after the component root is constructed.
+            window.defer(cx, move |window, cx| {
+                crate::platform::attach_window(&host, &options, window, cx);
+                if on_top {
+                    crate::platform::keep_on_top(&host, true);
+                }
+            });
+            let placements = view.read(cx).charts.placements.clone();
+            let clock = view.read(cx).charts.clock.clone();
+            let active = view.read(cx).charts.active.clone();
+            let shift = view.read(cx).charts.page_shift.clone();
+            let pane = view.read(cx).charts.pane_motion.clone();
+            let motions = view.read(cx).charts.live_motions.clone();
+            let charts = cx
+                .new(|_| charts::ChartLayer::new(placements, clock, active, shift, pane, motions));
+            view.update(cx, |desktop, _| desktop.charts.layer = Some(charts.clone()));
+            let place = view.read(cx).perf.hundred_place.clone();
+            let shift = view.read(cx).charts.page_shift.clone();
+            let owner = view.downgrade();
+            let hundred = cx.new(|_| hundred::HundredLayer::new(owner, place, shift));
+            let state = view.read(cx).overlay.scrim.clone();
+            let scrim = cx.new(|_| dialogs::Scrim { state });
+            view.update(cx, |desktop, _| {
+                desktop.overlay.scrim_view = Some(scrim.clone())
+            });
+            cx.new(|_| DesktopRoot {
+                desktop: view,
+                charts,
+                hundred,
+                scrim,
+            })
+        }) {
+            argus_core::diagnostics::warn(
+                "native window creation",
+                argus_core::diagnostics::error_chain(error.as_ref()),
+            );
+            *run_open_error.lock().unwrap_or_else(|e| e.into_inner()) = Some(error);
+            owner.exit(1);
+            cx.quit();
+            return;
+        }
+        cx.on_app_quit(move |_| {
+            owner.exit(0);
+            // A quit and the end of the Windows session both come here.
+            crate::disk_reads::finish();
+            crate::window_state::flush();
+            // Preferences are written in the background: finish before exit.
+            prefs::flush(Duration::from_secs(2));
+            // So are the settings changed on the interface thread.
+            crate::flush_settings(&owner);
+            async {}
+        })
+        .detach();
+    });
     if let Some(error) = open_error.lock().unwrap_or_else(|e| e.into_inner()).take() {
         return Err(error.context("create native window"));
     }

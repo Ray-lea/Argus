@@ -272,7 +272,10 @@ impl Desktop {
                 .unwrap()
                 .join("preferences.json");
             argus_app::preferences::save_window(&file, saved).expect("test window placement");
+            #[cfg(windows)]
             crate::window_state::install(native.hwnd().unwrap(), file);
+            #[cfg(target_os = "macos")]
+            crate::window_state::install(window, cx, file);
         }
         if self.options.fixture.is_some()
             && let Some(dimensions) = control["nativeResize"].as_array().filter(|a| a.len() == 2)

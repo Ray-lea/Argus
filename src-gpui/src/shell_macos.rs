@@ -1,14 +1,19 @@
 //! The shell surface the interface uses on macOS.
 //!
-//! macOS has no taskbar, tray icon protocol or window-station handles like
-//! Windows, and this build does not implement the menu bar item, the desktop
-//! monitor or global hotkey registration yet. The functions the interface
-//! shares with the Windows host exist so the interface compiles and runs;
-//! those that would change something outside the main window do nothing and
-//! report it as unavailable rather than pretending to have worked.
-use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+//! The menu bar item stands in for the Windows tray: it shows the processor
+//! load, brings the main window forward and hides it again. The desktop and
+//! taskbar monitors, the flyouts and the global hotkey have no macOS
+//! implementation in this build; the functions the interface shares with the
+//! Windows host exist so the interface compiles and runs, and those that
+//! would change something outside the main window do nothing rather than
+//! pretending to have worked.
+use std::sync::{
+    Mutex, OnceLock,
+    atomic::{AtomicBool, AtomicU8, Ordering},
+};
 use std::time::Duration;
 
+use crate::macos_native;
 use crate::native_runtime::{HWND, Host, HostEvent};
 use crate::sampler::WindowState;
 use crate::settings::{Settings, TaskbarMonitor, Theme, Thresholds, ValueFormat};
@@ -31,6 +36,15 @@ static MOTION: AtomicBool = AtomicBool::new(true);
 static SYSTEM_DARK: AtomicBool = AtomicBool::new(false);
 /// The appearance the interface last applied: 0 unknown, 1 light, 2 dark.
 static APPLIED_DARK: AtomicU8 = AtomicU8::new(0);
+/// The last reading, kept so the menu bar item can be rewritten when the
+/// language or the update notice changes without waiting for a sample.
+static TRAY_CPU: AtomicU8 = AtomicU8::new(0);
+static TRAY_MEMORY: AtomicU8 = AtomicU8::new(0);
+static TRAY_READY: AtomicBool = AtomicBool::new(false);
+/// Set when the menu bar item exists, so the sampling thread hands text
+/// updates to the main thread through the host.
+static TRAY_HOST: OnceLock<Host> = OnceLock::new();
+static TRAY_UPDATE: Mutex<Option<String>> = Mutex::new(None);
 
 pub mod displays {
     //! Displays, as far as the interface lists them. Reading the real ones
@@ -193,23 +207,41 @@ pub fn open_url(url: &str) -> Result<(), String> {
 }
 
 pub fn show_main(app: &Host) {
-    if let Some(window) = app.get_window("main") {
-        let _ = window.set_focus();
-    }
+    // The interface restores the window: only it can order the GPUI window
+    // front on the main thread.
+    app.emit(HostEvent::ShowMain);
 }
 
-pub fn hide_main(_window: &crate::native_runtime::NativeWindow) {}
+pub fn hide_main(_window: &crate::native_runtime::NativeWindow) {
+    macos_native::hide_main_window();
+}
 
 pub fn toggle_main(app: &Host) {
     show_main(app);
 }
 
+/// A click on the menu bar item: hides the window when it is in use in front,
+/// and brings it forward otherwise (also from the Dock and a second launch).
 pub fn toggle_main_by_click(app: &Host) {
-    show_main(app);
+    let (visible, minimized) = macos_native::main_window_state();
+    if visible && !minimized && macos_native::app_active() {
+        if let Some(window) = app.get_window("main") {
+            hide_main(&window);
+        }
+    } else {
+        show_main(app);
+    }
 }
 
 pub fn window_state(_hwnd: HWND) -> WindowState {
-    WindowState::Shown
+    let (visible, minimized) = macos_native::main_window_state();
+    if minimized {
+        WindowState::Minimized
+    } else if visible {
+        WindowState::Shown
+    } else {
+        WindowState::Hidden
+    }
 }
 
 pub fn started_hidden(_shown_when_ready: bool) {}
@@ -286,13 +318,54 @@ pub(crate) fn sync_system_theme(app: &Host) {
     apply_theme(app, Theme::System);
 }
 
-pub fn apply_language(_app: &Host) {}
+pub fn apply_language(app: &Host) {
+    // The menu bar item's reading and tooltip, and the app menu built by the
+    // platform.
+    refresh_tray_text();
+    app.emit(HostEvent::LanguageChanged);
+}
 
-pub fn build_tray(_app: &Host) -> anyhow::Result<()> {
+/// The menu bar item's text: the processor load, and a tooltip with the same
+/// readings the Windows tray shows.
+fn refresh_tray_text() {
+    let cpu = TRAY_CPU.load(Ordering::Acquire);
+    let memory = TRAY_MEMORY.load(Ordering::Acquire);
+    let title = argus_core::tr!("tray.title", cpu = cpu);
+    let mut tooltip = if TRAY_READY.load(Ordering::Acquire) {
+        format!(
+            "{}\n{}",
+            app_title(),
+            argus_core::tr!("tray.tooltip", cpu = cpu, memory = memory)
+        )
+    } else {
+        app_title()
+    };
+    if let Some(version) = TRAY_UPDATE.lock().unwrap().clone() {
+        tooltip.push('\n');
+        tooltip.push_str(&argus_core::tr!("tray.update", version = version));
+    }
+    macos_native::update_status_item(&title, &tooltip);
+}
+
+pub fn build_tray(app: &Host) -> anyhow::Result<()> {
+    if app.exit_code().is_some() {
+        return Ok(());
+    }
+    let _ = TRAY_HOST.set(app.clone());
+    let clicked = {
+        let app = app.clone();
+        Box::new(move || toggle_main_by_click(&app))
+    };
+    let cpu = TRAY_CPU.load(Ordering::Acquire);
+    let title = argus_core::tr!("tray.title", cpu = cpu);
+    macos_native::install_status_item(clicked, &title, &app_title())?;
+    refresh_tray_text();
     Ok(())
 }
 
-pub fn shutdown(_app: &Host) {}
+pub fn shutdown(_app: &Host) {
+    macos_native::remove_status_item();
+}
 
 pub fn apply_taskbar_monitor(_app: &Host, _monitor: &TaskbarMonitor) {}
 
@@ -300,11 +373,25 @@ pub fn apply_tray(_settings: &Settings) {}
 
 pub fn apply_thresholds(_thresholds: &Thresholds) {}
 
-pub fn set_tray_reading(_cpu: f64, _memory: f64) {}
+pub fn set_tray_reading(cpu: f64, memory: f64) {
+    let cpu = cpu.round().clamp(0., 100.) as u8;
+    let memory = memory.round().clamp(0., 100.) as u8;
+    TRAY_CPU.store(cpu, Ordering::Release);
+    TRAY_MEMORY.store(memory, Ordering::Release);
+    TRAY_READY.store(true, Ordering::Release);
+    // The sample runs on the sampling thread; AppKit is touched only on the
+    // main thread.
+    if let Some(app) = TRAY_HOST.get() {
+        let _ = app.run_on_main_thread(refresh_tray_text);
+    }
+}
 
 pub fn set_tray_tooltip(_app: &Host, _text: &str) {}
 
-pub fn set_tray_update(_app: &Host, _version: Option<&str>) {}
+pub fn set_tray_update(app: &Host, version: Option<&str>) {
+    *TRAY_UPDATE.lock().unwrap() = version.map(str::to_owned);
+    let _ = app.run_on_main_thread(refresh_tray_text);
+}
 
 pub fn notify_update(_title: &str, _text: &str) {}
 
@@ -334,8 +421,8 @@ pub fn set_desktop_monitor_shown(shown: bool) {
     DESK_SHOWN.store(shown, Ordering::Release);
 }
 
-pub fn sampling_state(_hwnd: HWND) -> WindowState {
-    WindowState::Shown
+pub fn sampling_state(hwnd: HWND) -> WindowState {
+    window_state(hwnd)
 }
 
 pub fn cursor() -> [i32; 2] {

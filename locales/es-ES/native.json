@@ -52,7 +52,8 @@
     "show": "Mostrar Argus",
     "quit": "Salir",
     "update": "Actualizar a {version}…",
-    "tooltip": "CPU {cpu} % Memoria {memory} %"
+    "tooltip": "CPU {cpu} % Memoria {memory} %",
+    "title": "CPU {cpu}%"
   },
   "startup": {
     "managed": "Esta aplicación no permite cambios manuales en esta tarea de inicio.",
@@ -293,5 +294,17 @@
     "notReady": "La autorización para iniciar como administrador aún no está preparada.",
     "taskRejected": "El Programador de tareas de Windows no ha podido crear la tarea de inicio como administrador, por lo que este inicio no está activado. Puede deberse a la protección de tareas programadas de un programa de seguridad como 360. Revise el registro de bloqueos; si corresponde a una operación de Argus, permita el cambio y vuelva a intentarlo. Si no encuentra una entrada correspondiente, facilite el registro de diagnóstico de Argus.",
     "revokedRestartFailed": "Se ha revocado la autorización de inicio como administrador. Este proceso conserva los permisos de administrador; cierre y vuelva a abrir Argus para ejecutarlo con permisos estándar."
+  },
+  "menu": {
+    "about": "Acerca de {app}",
+    "settings": "Ajustes…",
+    "hide": "Ocultar {app}",
+    "hideOthers": "Ocultar otras",
+    "showAll": "Mostrar todo",
+    "quit": "Salir de {app}",
+    "edit": "Edición",
+    "minimize": "Minimizar",
+    "zoom": "Zoom",
+    "close": "Cerrar ventana"
   }
 }
