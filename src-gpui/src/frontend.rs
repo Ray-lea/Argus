@@ -844,7 +844,7 @@ pub fn run(host: Host, options: Options) -> anyhow::Result<()> {
             let minimum = cx.primary_display().map_or(minimum, |display| {
                 minimum.min(&display.visible_bounds().size)
             });
-            let opts = WindowOptions {
+            let mut opts = WindowOptions {
                 window_bounds: Some(WindowBounds::centered(
                     None,
                     size(px(options.width), px(options.height)),
@@ -862,6 +862,14 @@ pub fn run(host: Host, options: Options) -> anyhow::Result<()> {
                 },
                 ..TitleBar::window_options()
             };
+            // The traffic lights share the title row's centre line with the
+            // brand and the pin, and sit as far from the window's left edge as
+            // from its top.
+            if theme::mac()
+                && let Some(titlebar) = opts.titlebar.as_mut()
+            {
+                titlebar.traffic_light_position = Some(gpui_kit::gpui::point(px(17.), px(17.)));
+            }
             let owner = host.clone();
             if let Err(error) = gpui_kit::open_window(opts, cx, move |window, cx| {
                 window.set_window_title(&argus_app::config::app_title());

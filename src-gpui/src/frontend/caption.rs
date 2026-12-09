@@ -179,7 +179,9 @@ impl Desktop {
         if mac {
             return div()
                 .flex()
-                .pt(px(8.))
+                // 28 px in the 48 px title row: the pin sits on the same centre
+                // line as the brand and the native traffic lights.
+                .pt(px(10.))
                 .when(!compact, |buttons| buttons.child(keep));
         }
         div()
