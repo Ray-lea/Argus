@@ -1,0 +1,17 @@
+{
+  "missing": "—",
+  "uptime": {
+    "days": "{days} д {hours} год",
+    "hours": "{hours} год {minutes} хв",
+    "minutes": "{minutes} хв {seconds} с"
+  },
+  "uptimeExact": "{days}<u>д</u> {clock}",
+  "sinceBoot": "Під час запуску системи",
+  "monthDay": "{day} {month}",
+  "monthNames": "січ лют бер кві тра чер лип сер вер жов лис гру",
+  "dateTime": "{date}, {time}",
+  "range": {
+    "times": "{from} – {to}",
+    "dates": "{from} – {to}"
+  }
+}

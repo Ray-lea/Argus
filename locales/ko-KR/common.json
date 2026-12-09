@@ -70,7 +70,8 @@
     "frFR": "Français",
     "ruRU": "Русский",
     "trTR": "Türkçe",
-    "ptBR": "Português (Brasil)"
+    "ptBR": "Português (Brasil)",
+    "ukUA": "Українська"
   },
   "build": {
     "development": "개발 빌드",

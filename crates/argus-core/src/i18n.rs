@@ -38,13 +38,15 @@ pub enum Locale {
     TrTr,
     #[serde(rename = "pt-BR")]
     PtBr,
+    #[serde(rename = "uk-UA")]
+    UkUa,
 }
 
 impl Locale {
     /// The catalog every other one is translated from, and the fallback for a
     /// missing key.
     pub const SOURCE: Locale = Locale::ZhCn;
-    pub const ALL: [Locale; 11] = [
+    pub const ALL: [Locale; 12] = [
         Self::ZhCn,
         Self::ZhTw,
         Self::EnUs,
@@ -56,6 +58,7 @@ impl Locale {
         Self::RuRu,
         Self::TrTr,
         Self::PtBr,
+        Self::UkUa,
     ];
 
     pub fn tag(self) -> &'static str {
@@ -71,6 +74,7 @@ impl Locale {
             Locale::RuRu => "ru-RU",
             Locale::TrTr => "tr-TR",
             Locale::PtBr => "pt-BR",
+            Locale::UkUa => "uk-UA",
         }
     }
 
@@ -122,6 +126,7 @@ impl Locale {
             0x19 => Some(Self::RuRu),
             0x1f => Some(Self::TrTr),
             0x16 => Some(Self::PtBr),
+            0x22 => Some(Self::UkUa),
             _ => None,
         }
     }
@@ -184,6 +189,7 @@ impl Locale {
                 Locale::RuRu => include_str!("../../../locales/ru-RU/native.json"),
                 Locale::TrTr => include_str!("../../../locales/tr-TR/native.json"),
                 Locale::PtBr => include_str!("../../../locales/pt-BR/native.json"),
+                Locale::UkUa => include_str!("../../../locales/uk-UA/native.json"),
             };
             let mut map = HashMap::new();
             // The catalogs are checked by scripts/i18n.mjs; a broken one only
@@ -369,7 +375,7 @@ fn plural(locale: Locale, count: &str) -> &'static str {
         .is_some_and(|(_, digits)| !digits.is_empty());
     match locale {
         Locale::ZhCn | Locale::ZhTw | Locale::JaJp | Locale::KoKr => "other",
-        Locale::RuRu if !fraction && n.fract() == 0. => match (integer % 10, integer % 100) {
+        Locale::RuRu | Locale::UkUa if !fraction && n.fract() == 0. => match (integer % 10, integer % 100) {
             (1, last) if last != 11 => "one",
             (2..=4, last) if !(12..=14).contains(&last) => "few",
             _ => "many",
@@ -485,6 +491,8 @@ mod tests {
             ("tr-CY", Locale::TrTr),
             ("pt", Locale::PtBr),
             ("pt-PT", Locale::PtBr),
+            ("uk-UA", Locale::UkUa),
+            ("uk", Locale::UkUa),
             ("zh-Hant-TW", Locale::ZhTw),
             ("zh_HK", Locale::ZhTw),
             ("zh-MO", Locale::ZhTw),
@@ -514,6 +522,7 @@ mod tests {
             (0x041f, Locale::TrTr),
             (0x0416, Locale::PtBr),
             (0x0816, Locale::PtBr),
+            (0x0422, Locale::UkUa),
             (0x0404, Locale::ZhTw),
             (0x0c04, Locale::ZhTw),
             (0x1404, Locale::ZhTw),
@@ -547,6 +556,7 @@ mod tests {
             ("-22", "few"),
         ] {
             assert_eq!(plural(Locale::RuRu, count), form, "{count}");
+            assert_eq!(plural(Locale::UkUa, count), form, "{count}");
         }
         for locale in [Locale::ZhCn, Locale::ZhTw, Locale::JaJp, Locale::KoKr] {
             for count in ["0", "1", "2", "1.5"] {

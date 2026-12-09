@@ -10,7 +10,8 @@
     { "locale": "fr-FR", "name": "Français", "title": "Journal des modifications" },
     { "locale": "ru-RU", "name": "Русский", "title": "История изменений" },
     { "locale": "tr-TR", "name": "Türkçe", "title": "Değişiklik günlüğü" },
-    { "locale": "pt-BR", "name": "Português (Brasil)", "title": "Registro de alterações" }
+    { "locale": "pt-BR", "name": "Português (Brasil)", "title": "Registro de alterações" },
+    { "locale": "uk-UA", "name": "Українська", "title": "Журнал змін" }
   ],
   "sections": {
     "breaking": {
@@ -24,7 +25,8 @@
       "fr-FR": ["Changements incompatibles"],
       "ru-RU": ["Несовместимые изменения"],
       "tr-TR": ["Uyumsuz değişiklikler"],
-      "pt-BR": ["Alterações incompatíveis"]
+      "pt-BR": ["Alterações incompatíveis"],
+      "uk-UA": ["Несумісні зміни"]
     },
     "feature": {
       "zh-CN": ["新功能", "功能"],
@@ -37,7 +39,8 @@
       "fr-FR": ["Nouvelles fonctionnalités"],
       "ru-RU": ["Новые возможности"],
       "tr-TR": ["Yeni özellikler"],
-      "pt-BR": ["Novos recursos"]
+      "pt-BR": ["Novos recursos"],
+      "uk-UA": ["Нові можливості", "Функції"]
     },
     "fix": {
       "zh-CN": ["修复"],
@@ -50,7 +53,8 @@
       "fr-FR": ["Corrections"],
       "ru-RU": ["Исправления"],
       "tr-TR": ["Düzeltmeler"],
-      "pt-BR": ["Correções"]
+      "pt-BR": ["Correções"],
+      "uk-UA": ["Виправлення"]
     },
     "performance": {
       "zh-CN": ["性能"],
@@ -63,7 +67,8 @@
       "fr-FR": ["Performances"],
       "ru-RU": ["Производительность"],
       "tr-TR": ["Performans"],
-      "pt-BR": ["Desempenho"]
+      "pt-BR": ["Desempenho"],
+      "uk-UA": ["Продуктивність"]
     },
     "upgrade": {
       "zh-CN": ["升级提示"],
@@ -76,7 +81,8 @@
       "fr-FR": ["Remarques sur la mise à jour"],
       "ru-RU": ["Примечания к обновлению"],
       "tr-TR": ["Yükseltme notları"],
-      "pt-BR": ["Notas de atualização"]
+      "pt-BR": ["Notas de atualização"],
+      "uk-UA": ["Оновлення", "Примітки щодо оновлення"]
     },
     "known": {
       "zh-CN": ["已知限制", "已知问题"],
@@ -89,7 +95,8 @@
       "fr-FR": ["Limitations connues", "Problèmes connus"],
       "ru-RU": ["Известные ограничения", "Известные проблемы"],
       "tr-TR": ["Bilinen sınırlamalar", "Bilinen sorunlar"],
-      "pt-BR": ["Limitações conhecidas", "Problemas conhecidos"]
+      "pt-BR": ["Limitações conhecidas", "Problemas conhecidos"],
+      "uk-UA": ["Відомі обмеження", "Відомі проблеми"]
     },
     "revert": {
       "zh-CN": ["回退"],
@@ -102,7 +109,8 @@
       "fr-FR": ["Annulations"],
       "ru-RU": ["Отмены"],
       "tr-TR": ["Geri alınan değişiklikler"],
-      "pt-BR": ["Alterações revertidas"]
+      "pt-BR": ["Alterações revertidas"],
+      "uk-UA": ["Скасовані зміни"]
     },
     "other": {
       "zh-CN": ["其他", "包含的更新"],
@@ -115,7 +123,8 @@
       "fr-FR": ["Autres changements", "Changements inclus"],
       "ru-RU": ["Прочее", "Включённые изменения"],
       "tr-TR": ["Diğer", "Dahil edilen değişiklikler"],
-      "pt-BR": ["Outras alterações", "Alterações incluídas"]
+      "pt-BR": ["Outras alterações", "Alterações incluídas"],
+      "uk-UA": ["Інше", "Додаткові зміни"]
     }
   }
 }
