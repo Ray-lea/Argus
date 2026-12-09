@@ -109,5 +109,29 @@
     "action": "Copiar detalhes (Ctrl+Shift+C)",
     "heading": "[{name}]",
     "field": "{name}: {value}"
+  },
+  "inspector": {
+    "title": "Inspecionar processo",
+    "handles": "Identificadores",
+    "modules": "DLL / módulos",
+    "threads": "Threads",
+    "refresh": "Atualizar",
+    "loading": "Lendo…",
+    "unavailable": "Não foi possível ler este processo.",
+    "incomplete": "Resultados parciais: tempo esgotado, limite atingido ou dados inacessíveis.",
+    "entries": "Entradas",
+    "value": "Identificador",
+    "type": "Tipo",
+    "name": "Nome",
+    "access": "Máscara de acesso",
+    "address": "Endereço",
+    "size": "Tamanho (bytes)",
+    "path": "Caminho",
+    "tid": "TID",
+    "priority": "Prioridade",
+    "state": "Código de estado",
+    "wait": "Código de espera",
+    "cpu": "Tempo de CPU (ms)",
+    "switches": "Trocas de contexto"
   }
 }

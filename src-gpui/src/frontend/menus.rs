@@ -1610,6 +1610,10 @@ impl Desktop {
         }
         items.push(MenuItem::separator());
         items.extend(Self::batch_items(&members, &args, identity_ready));
+        if members.len() == 1 && identity_ready {
+            items.push(MenuItem::new(label("details.inspector.title"),
+                FrontendAction::Dialog("inspector".into(), json!({"pid": members[0].pid, "createTime": members[0].create_time, "name": members[0].name}))));
+        }
         items.push(MenuItem::new(
             label("processes.menu.addRule"),
             FrontendAction::Dialog("ruleScope".into(), json!({"name": primary.name})),

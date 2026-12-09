@@ -1,0 +1,17 @@
+{
+  "about": "检查进程检查对话框的句柄、模块与线程页、空结果、部分结果、窄窗口和关闭。使用模拟快照与 data 控制，不读取其他进程。",
+  "window": [1024, 768],
+  "steps": [
+    {"control":{"dialog":"inspector","args":{"pid":1234,"createTime":123456,"name":"Contoso.exe"}},"inspect":"layout","label":"loading","expect":{"dialog.kind":"inspector","dialog.ready":true},"capture":"loading"},
+    {"control":{"data":{"inspector":{"request":{"pid":1234,"createTime":123456,"kind":"handles"},"entries":[{"kind":"handle","value":128,"object_type":"File","name":"\\Device\\HarddiskVolume3\\Contoso\\logs\\application.log","access":1179785},{"kind":"handle","value":132,"object_type":"Event","name":"\\Sessions\\1\\BaseNamedObjects\\ContosoReady","access":2031619}]}}},"inspect":"layout","label":"handles","expect":{"dialog.ready":true},"capture":"handles"},
+    {"control":{"hold":{"command":"inspect_process","cache":"inspector","args":{"generation":1,"request":{"pid":1234,"createTime":123456,"kind":"handles"}}}}},
+    {"control":{"clickAnchor":"inspect-modules"},"inspect":"layout","label":"modules-pending","expect":{"skippedRequest.command":"inspect_process","skippedRequest.args.request.kind":"handles"}},
+    {"control":{"resolve":{"command":"inspect_process","cache":"inspector","ok":true,"value":{"request":{"pid":1234,"createTime":123456,"kind":"handles"},"entries":[]}}},"inspect":"layout","label":"modules-loading","expect":{"skippedRequest.args.request.kind":"modules"}},
+    {"control":{"data":{"inspector":{"request":{"pid":1234,"createTime":123456,"kind":"modules"},"entries":[{"kind":"module","base":140700000000000,"size":262144,"path":"C:\\Windows\\System32\\kernel32.dll"}]}}},"capture":"modules"},
+    {"control":{"clickAnchor":"inspect-threads"},"inspect":"layout","label":"threads-loading","expect":{"skippedRequest.args.request.kind":"threads"}},
+    {"control":{"data":{"inspector":{"request":{"pid":1234,"createTime":123456,"kind":"threads"},"entries":[{"kind":"thread","tid":100,"start":140700000000000,"priority":8,"state":5,"wait_reason":6,"cpu_ms":1520,"switches":32000}]}}},"capture":"threads"},
+    {"control":{"data":{"inspector":{"request":{"pid":1234,"createTime":123456,"kind":"threads"},"entries":[],"incomplete":true}}},"capture":"partial-empty"},
+    {"probe":"size 640 480","inspect":"layout","label":"small","expect":{"dialog.ready":true},"capture":"small"},
+    {"control":{"keys":["escape"]},"inspect":"layout","label":"closed","expect":{"dialog":null}}
+  ]
+}

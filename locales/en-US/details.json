@@ -106,5 +106,29 @@
     "action": "Copy details (Ctrl+Shift+C)",
     "heading": "[{name}]",
     "field": "{name}: {value}"
+  },
+  "inspector": {
+    "title": "Inspect process",
+    "handles": "Handles",
+    "modules": "DLLs / modules",
+    "threads": "Threads",
+    "refresh": "Refresh",
+    "loading": "Reading…",
+    "unavailable": "This process could not be read.",
+    "incomplete": "Partial results: the query timed out, reached its limit, or could not read some data.",
+    "entries": "Entries",
+    "value": "Handle",
+    "type": "Type",
+    "name": "Name",
+    "access": "Access mask",
+    "address": "Address",
+    "size": "Size (bytes)",
+    "path": "Path",
+    "tid": "TID",
+    "priority": "Priority",
+    "state": "State code",
+    "wait": "Wait reason code",
+    "cpu": "CPU time (ms)",
+    "switches": "Context switches"
   }
 }

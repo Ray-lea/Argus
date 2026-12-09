@@ -97,5 +97,29 @@
     "action": "复制详细信息（Ctrl+Shift+C）",
     "heading": "【{name}】",
     "field": "{name}：{value}"
+  },
+  "inspector": {
+    "title": "进程检查",
+    "handles": "句柄",
+    "modules": "DLL / 模块",
+    "threads": "线程",
+    "refresh": "刷新",
+    "loading": "正在读取…",
+    "unavailable": "无法读取此进程。",
+    "incomplete": "结果不完整：查询超时、达到数量限制或部分数据无法读取。",
+    "entries": "条目",
+    "value": "句柄值",
+    "type": "类型",
+    "name": "名称",
+    "access": "访问掩码",
+    "address": "地址",
+    "size": "大小（字节）",
+    "path": "路径",
+    "tid": "TID",
+    "priority": "优先级",
+    "state": "状态码",
+    "wait": "等待原因码",
+    "cpu": "CPU 时间（毫秒）",
+    "switches": "上下文切换"
   }
 }

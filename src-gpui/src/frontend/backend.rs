@@ -1,4 +1,5 @@
 use super::command_backend::DispatchOutcome;
+use super::dialogs::ModalKind;
 use super::*;
 use crate::app_command::{
     AppCommand, AppReply, HostActionError, PendingCommand, RequestMeta, UiCommand,
@@ -255,6 +256,29 @@ impl Desktop {
         let Some(pending) = self.pending.remove(&id) else {
             return;
         };
+        if pending.cache == Some(Answer::Inspector)
+            && (pending.meta.generation != Some(self.overlay.inspector_generation)
+                || !self
+                    .overlay
+                    .modal
+                    .as_ref()
+                    .is_some_and(|m| m.kind == ModalKind::Inspector))
+        {
+            return;
+        }
+        if pending.cache == Some(Answer::Inspector)
+            && let Some(modal) = self.overlay.modal.as_ref()
+            && let Ok(AppReply::Inspection(report)) = &result
+        {
+            let kind = serde_json::from_value(modal.args["tab"].clone()).unwrap_or_default();
+            if report.request.kind != kind
+                || modal.args["pid"].as_u64() != Some(report.request.pid as u64)
+                || modal.args["createTime"].as_i64() != Some(report.request.create_time.0)
+            {
+                self.read_inspector(kind, window, cx);
+                return;
+            }
+        }
         if pending.cache == Some(Answer::Lockers)
             && !self.accept_locker_reply(pending.meta.generation, window, cx)
         {

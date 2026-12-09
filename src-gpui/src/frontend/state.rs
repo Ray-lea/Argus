@@ -305,6 +305,7 @@ pub(in crate::frontend) struct OverlayModalState {
     pub dumps: HashMap<String, u64>,
     /// File-lock searches started.
     pub lock_searches: u64,
+    pub inspector_generation: u64,
     /// Error messages surfaced on settings cards and inline controls.
     pub errors: HashMap<String, String>,
     /// Whether the active Explorer restart was triggered from file-lock detection.

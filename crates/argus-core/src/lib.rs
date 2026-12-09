@@ -29,6 +29,7 @@ pub mod hardware;
 pub mod history;
 pub mod i18n;
 pub mod identity;
+pub mod inspector;
 pub mod leaks;
 pub mod meta;
 pub mod monitors;

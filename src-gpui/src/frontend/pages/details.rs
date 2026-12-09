@@ -684,6 +684,13 @@ impl Desktop {
             .children(leak)
             .child(charts);
 
+        if !picked.group && process.create_time.0 > 0 {
+            body = body.child(self.details_icon_button(
+                "process-inspector", "EyeIcon", label("details.inspector.title"),
+                FrontendAction::Dialog("inspector".into(), json!({"pid": process.pid, "createTime": process.create_time, "name": process.name})),
+                px(14.), cx));
+        }
+
         let hosted = self.hosted_service_list(&picked.members);
         if !hosted.is_empty() {
             body = body

@@ -97,5 +97,29 @@
     "action": "세부 정보 복사 (Ctrl+Shift+C)",
     "heading": "[{name}]",
     "field": "{name}: {value}"
+  },
+  "inspector": {
+    "title": "프로세스 검사",
+    "handles": "핸들",
+    "modules": "DLL / 모듈",
+    "threads": "스레드",
+    "refresh": "새로 고침",
+    "loading": "읽는 중…",
+    "unavailable": "이 프로세스를 읽을 수 없습니다.",
+    "incomplete": "일부 결과: 시간 초과, 개수 제한 또는 데이터 읽기 실패가 발생했습니다.",
+    "entries": "항목",
+    "value": "핸들 값",
+    "type": "유형",
+    "name": "이름",
+    "access": "접근 마스크",
+    "address": "주소",
+    "size": "크기 (바이트)",
+    "path": "경로",
+    "tid": "TID",
+    "priority": "우선순위",
+    "state": "상태 코드",
+    "wait": "대기 이유 코드",
+    "cpu": "CPU 시간 (ms)",
+    "switches": "컨텍스트 전환"
   }
 }

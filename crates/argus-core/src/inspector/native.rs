@@ -1,0 +1,300 @@
+use super::{Entry, Event, Kind, MAX_ENTRIES, Request};
+use crate::{
+    NtBirthTicks,
+    actions::ActionError,
+    nt,
+    util::{AlignedBuf, OwnedHandle, filetime_ticks},
+};
+use windows::Wdk::Foundation::{NtQueryObject, OBJECT_INFORMATION_CLASS};
+use windows::Win32::Foundation::{DUPLICATE_SAME_ACCESS, DuplicateHandle, HANDLE, HMODULE};
+use windows::Win32::System::ProcessStatus::{
+    EnumProcessModulesEx, GetModuleFileNameExW, GetModuleInformation, LIST_MODULES_ALL, MODULEINFO,
+};
+use windows::Win32::System::Threading::{
+    GetCurrentProcess, GetProcessTimes, OpenProcess, PROCESS_ACCESS_RIGHTS, PROCESS_DUP_HANDLE,
+    PROCESS_QUERY_INFORMATION, PROCESS_VM_READ,
+};
+
+fn open(request: Request, rights: PROCESS_ACCESS_RIGHTS) -> Result<OwnedHandle, ActionError> {
+    if request.create_time.0 <= 0 {
+        return Err(ActionError::NotFound);
+    }
+    let process = OwnedHandle(unsafe { OpenProcess(rights, false, request.pid) }?);
+    let (mut c, mut e, mut k, mut u) = Default::default();
+    unsafe { GetProcessTimes(process.0, &mut c, &mut e, &mut k, &mut u) }?;
+    if NtBirthTicks(filetime_ticks(c)).to_birth_ms() != request.create_time {
+        return Err(ActionError::NotFound);
+    }
+    Ok(process)
+}
+
+fn nt_error(code: i32) -> ActionError {
+    match code as u32 {
+        0xc0000022 => ActionError::AccessDenied,
+        _ => ActionError::Failed,
+    }
+}
+
+/// Only the helper process may call this function. No source handle is closed.
+pub fn scan(request: Request, mut emit: impl FnMut(Event) -> bool) -> Result<(), ActionError> {
+    scan_after(request, None, &mut emit)
+}
+
+pub fn scan_after(
+    request: Request,
+    after: Option<u64>,
+    mut emit: impl FnMut(Event) -> bool,
+) -> Result<(), ActionError> {
+    match request.kind {
+        Kind::Threads => threads(request, &mut emit)?,
+        Kind::Modules => modules(request, &mut emit)?,
+        Kind::Handles => handles(request, after, &mut emit)?,
+    }
+    emit(Event::Done);
+    Ok(())
+}
+
+fn threads(request: Request, emit: &mut impl FnMut(Event) -> bool) -> Result<(), ActionError> {
+    nt::with_system_processes(|mut processes| {
+        let process = processes
+            .find(|p| {
+                p.info.unique_process_id.0 as usize == request.pid as usize
+                    && NtBirthTicks(p.info.create_time).to_birth_ms() == request.create_time
+            })
+            .ok_or(ActionError::NotFound)?;
+        for t in process.threads {
+            if !emit(Event::Entry(Entry::Thread {
+                tid: t.unique_thread.0 as usize as u32,
+                start: t.start_address as u64,
+                priority: t.priority,
+                state: t.thread_state,
+                wait_reason: t.wait_reason,
+                cpu_ms: (t.kernel_time.max(0) as u64 + t.user_time.max(0) as u64) / 10_000,
+                switches: t.context_switches,
+            })) {
+                break;
+            }
+        }
+        Ok(())
+    })
+    .map_err(nt_error)?
+}
+
+fn modules(request: Request, emit: &mut impl FnMut(Event) -> bool) -> Result<(), ActionError> {
+    let process = open(request, PROCESS_QUERY_INFORMATION | PROCESS_VM_READ)?;
+    let mut modules = vec![HMODULE::default(); 256];
+    let mut complete = false;
+    for _ in 0..4 {
+        let mut needed = 0;
+        unsafe {
+            EnumProcessModulesEx(
+                process.0,
+                modules.as_mut_ptr(),
+                std::mem::size_of_val(modules.as_slice()) as u32,
+                &mut needed,
+                LIST_MODULES_ALL,
+            )
+        }?;
+        let count = needed as usize / size_of::<HMODULE>();
+        if count <= modules.len() {
+            modules.truncate(count);
+            complete = true;
+            break;
+        }
+        if count > MAX_ENTRIES {
+            return Err(ActionError::Failed);
+        }
+        modules.resize(count, HMODULE::default());
+    }
+    if !complete {
+        return Err(ActionError::Failed);
+    }
+    for module in modules {
+        let mut path = vec![0u16; 32768];
+        let n = unsafe { GetModuleFileNameExW(Some(process.0), Some(module), &mut path) } as usize;
+        let path = (n > 0 && n < path.len()).then(|| String::from_utf16_lossy(&path[..n]));
+        let mut info = MODULEINFO::default();
+        let size = unsafe {
+            GetModuleInformation(process.0, module, &mut info, size_of::<MODULEINFO>() as u32)
+        }
+        .ok()
+        .map(|()| info.SizeOfImage);
+        if !emit(Event::Entry(Entry::Module {
+            base: module.0 as u64,
+            size,
+            path,
+        })) {
+            break;
+        }
+    }
+    Ok(())
+}
+
+fn object_text(handle: HANDLE, class: i32) -> Option<String> {
+    let mut buffer = AlignedBuf::with_capacity(1024);
+    for _ in 0..3 {
+        let mut needed = 0;
+        let status = unsafe {
+            NtQueryObject(
+                Some(handle),
+                OBJECT_INFORMATION_CLASS(class),
+                Some(buffer.as_mut_ptr()),
+                buffer.len() as u32,
+                Some(&mut needed),
+            )
+        };
+        if matches!(
+            status.0,
+            nt::STATUS_INFO_LENGTH_MISMATCH
+                | nt::STATUS_BUFFER_TOO_SMALL
+                | nt::STATUS_BUFFER_OVERFLOW
+        ) {
+            if needed as usize <= buffer.len() || needed > 128 * 1024 {
+                return None;
+            }
+            buffer.grow_to(needed as usize);
+            continue;
+        }
+        if status.0 < 0 {
+            return None;
+        }
+        let text = unsafe { *buffer.as_ptr().cast::<nt::UnicodeString>() };
+        if text.length == 0 {
+            return Some(String::new());
+        }
+        let start = text.buffer as usize;
+        let base = buffer.as_ptr() as usize;
+        if !text.length.is_multiple_of(2)
+            || !start.is_multiple_of(2)
+            || start < base
+            || start.checked_add(text.length as usize)? > base + buffer.len()
+        {
+            return None;
+        }
+        return Some(unsafe { text.to_string_lossy() });
+    }
+    None
+}
+
+fn handles(
+    request: Request,
+    after: Option<u64>,
+    emit: &mut impl FnMut(Event) -> bool,
+) -> Result<(), ActionError> {
+    let process = open(request, PROCESS_QUERY_INFORMATION | PROCESS_DUP_HANDLE)?;
+    let mut buffer = AlignedBuf::with_capacity(64 * 1024);
+    let entries = nt::process_handles(process.0, 0, 32 * 1024 * 1024, &mut buffer)
+        .map_err(|e| nt_error(e.0))?;
+    let mut entries = entries.iter().collect::<Vec<_>>();
+    entries.sort_unstable_by_key(|h| h.handle);
+    if entries.len() > MAX_ENTRIES {
+        entries.truncate(MAX_ENTRIES);
+        if !emit(Event::Partial) {
+            return Ok(());
+        }
+    }
+    // Publish the table before resolving names, so one blocking object does not
+    // hide all subsequent handles. A restarted helper only fills missing names.
+    if after.is_none() {
+        for h in &entries {
+            if !emit(Event::Entry(Entry::Handle {
+                value: h.handle as u64,
+                object_type: None,
+                name: None,
+                access: h.granted_access,
+            })) {
+                return Ok(());
+            }
+        }
+    }
+    for h in entries
+        .into_iter()
+        .filter(|h| after.is_none_or(|a| h.handle as u64 > a))
+    {
+        if !emit(Event::Progress(h.handle as u64)) {
+            return Ok(());
+        }
+        let mut local = HANDLE::default();
+        let (object_type, name) = if unsafe {
+            DuplicateHandle(
+                process.0,
+                HANDLE(h.handle as *mut _),
+                GetCurrentProcess(),
+                &mut local,
+                0,
+                false,
+                DUPLICATE_SAME_ACCESS,
+            )
+        }
+        .is_ok()
+        {
+            let local = OwnedHandle(local);
+            let kind = object_text(local.0, 2);
+            let name = object_text(local.0, 1);
+            (kind, name)
+        } else {
+            (None, None)
+        };
+        if !emit(Event::Resolved(Entry::Handle {
+            value: h.handle as u64,
+            object_type,
+            name,
+            access: h.granted_access,
+        })) {
+            break;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Event, Kind, Request, scan};
+    use crate::{NtBirthTicks, actions::ActionError, nt};
+
+    fn current(kind: Kind) -> Request {
+        let pid = std::process::id();
+        let create_time = nt::with_system_processes(|mut rows| {
+            NtBirthTicks(
+                rows.find(|p| p.info.unique_process_id.0 as usize == pid as usize)
+                    .unwrap()
+                    .info
+                    .create_time,
+            )
+            .to_birth_ms()
+        })
+        .unwrap();
+        Request {
+            pid,
+            create_time,
+            kind,
+        }
+    }
+
+    #[test]
+    fn own_threads_and_modules_are_readable() {
+        for kind in [Kind::Threads, Kind::Modules] {
+            let mut count = 0;
+            scan(current(kind), |e| {
+                if matches!(e, Event::Entry(_)) {
+                    count += 1;
+                }
+                true
+            })
+            .unwrap();
+            assert!(count > 0);
+        }
+    }
+
+    #[test]
+    fn reused_pid_is_rejected() {
+        for kind in [Kind::Threads, Kind::Modules, Kind::Handles] {
+            let mut request = current(kind);
+            request.create_time.0 -= 1;
+            assert_eq!(
+                scan(request, |_| panic!("stale process emitted data")),
+                Err(ActionError::NotFound)
+            );
+        }
+    }
+}

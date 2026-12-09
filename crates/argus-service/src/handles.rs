@@ -116,7 +116,7 @@ pub(crate) fn worker(argument: &str) -> u32 {
     0
 }
 
-struct Worker {
+pub(crate) struct Worker {
     child: Child,
     output: ChildStdout,
     _job: Handle,
@@ -124,7 +124,7 @@ struct Worker {
 }
 
 impl Worker {
-    fn spawn(mut command: Command) -> Result<Self, u32> {
+    pub(crate) fn spawn(mut command: Command) -> Result<Self, u32> {
         let job = Handle(unsafe { CreateJobObjectW(None, None) }.map_err(win)?);
         let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
         limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
@@ -176,7 +176,7 @@ impl Worker {
         Ok(worker)
     }
 
-    fn read(&mut self) -> Result<Vec<ScanEvent>, u32> {
+    pub(crate) fn read<T: serde::de::DeserializeOwned>(&mut self) -> Result<Vec<T>, u32> {
         let mut available = 0;
         unsafe {
             PeekNamedPipe(

@@ -32,6 +32,7 @@ pub(in crate::frontend) enum ModalKind {
     Task,
     TaskDanger,
     FileLock,
+    Inspector,
     Columns,
     Visibility,
     Note,
@@ -63,6 +64,7 @@ impl ModalKind {
             "task" => Some(Self::Task),
             "taskDanger" => Some(Self::TaskDanger),
             "filelock" => Some(Self::FileLock),
+            "inspector" => Some(Self::Inspector),
             "columns" => Some(Self::Columns),
             "visibility" => Some(Self::Visibility),
             "note" => Some(Self::Note),
@@ -95,6 +97,7 @@ impl ModalKind {
             Self::Task => "task",
             Self::TaskDanger => "taskDanger",
             Self::FileLock => "filelock",
+            Self::Inspector => "inspector",
             Self::Columns => "columns",
             Self::Visibility => "visibility",
             Self::Note => "note",
@@ -424,6 +427,9 @@ impl Desktop {
         }
         if closed.kind == ModalKind::HistoryRange {
             self.history_picker_closed();
+        }
+        if closed.kind == ModalKind::Inspector {
+            self.held.forget(&Answer::Inspector);
         }
         if !self
             .overlay
@@ -920,6 +926,10 @@ impl Desktop {
             ModalKind::FileLock => {
                 let dialog = self.surface(dialog, id, 620., 16., window, cx);
                 self.filelock_dialog(dialog, &modal, window, cx)
+            }
+            ModalKind::Inspector => {
+                let dialog = self.surface(dialog, id, 960., 16., window, cx);
+                self.inspector_dialog(dialog, &modal, cx)
             }
             ModalKind::Update | ModalKind::WhatsNew => {
                 let dialog = self.surface(dialog, id, 620., 32., window, cx);

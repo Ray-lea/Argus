@@ -513,6 +513,7 @@ pub enum AppCommand {
         create_time: Option<i64>,
         path: Option<String>,
     },
+    InspectProcess(argus_core::inspector::Request),
     DiskDetails {
         index: u32,
     },
@@ -816,6 +817,7 @@ pub enum AppReply {
     DesktopShell(Option<crate::explorer::Identity>),
     TaskManagerStatus(argus_service::taskmgr::Status),
     ProcessDetails(ProcessDetails),
+    Inspection(argus_core::inspector::Report),
     DiskDetails(Box<DiskDetails>),
     Text(String),
     OptionalText(Option<String>),
@@ -857,6 +859,7 @@ impl AppReply {
             Self::ProcessDetails(v) => {
                 serde_json::to_value(v).expect("serializable process details")
             }
+            Self::Inspection(v) => serde_json::to_value(v).expect("serializable inspection"),
             Self::DiskDetails(v) => serde_json::to_value(v).expect("serializable disk details"),
             Self::Text(v) | Self::SensorDriverForeign(v) => Value::String(v),
             Self::OptionalText(v) => serde_json::to_value(v).expect("serializable optional text"),
@@ -914,6 +917,9 @@ impl AppReply {
     pub fn from_resolve(command: &str, value: Value) -> Result<Self, HostActionError> {
         let decode_err = || HostActionError::Message(argus_core::tr!("app.invalidRequest"));
         match command {
+            "inspect_process" => serde_json::from_value(value)
+                .map(Self::Inspection)
+                .map_err(|_| decode_err()),
             "desktop_shell" => serde_json::from_value(value)
                 .map(Self::DesktopShell)
                 .map_err(|_| decode_err()),
@@ -1045,6 +1051,7 @@ impl AppCommand {
             Self::SetInterval { .. } => "set_interval",
             Self::SetPaused { .. } => "set_paused",
             Self::ProcessDetails { .. } => "process_details",
+            Self::InspectProcess(_) => "inspect_process",
             Self::DiskDetails { .. } => "disk_details",
             Self::KillProcess { .. } => "kill_process",
             Self::CreateDump { .. } => "create_dump",
@@ -1478,6 +1485,7 @@ impl AppCommand {
                 }
                 None => json!({ "pid": pid, "path": path }),
             },
+            Self::InspectProcess(request) => json!({ "request": request }),
             Self::DiskDetails { index } => json!({ "index": index }),
             Self::RevealInExplorer { path } => json!({ "path": path }),
             Self::SetAdministratorMode {
@@ -1598,6 +1606,7 @@ impl AppCommand {
         }
         let meta = RequestMeta::from_json(args);
         let cmd = match command {
+            "inspect_process" => Self::InspectProcess(arg_or_default(args, "request")),
             "run_task" => Self::RunTask(arg_or_default(args, "options")),
             "sign_out_user" => Self::SignOutUser {
                 user: arg_or_default(args, "user"),

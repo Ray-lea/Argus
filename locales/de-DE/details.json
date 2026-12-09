@@ -106,5 +106,29 @@
     "action": "Details kopieren (Ctrl+Shift+C)",
     "heading": "[{name}]",
     "field": "{name}: {value}"
+  },
+  "inspector": {
+    "title": "Prozess untersuchen",
+    "handles": "Handles",
+    "modules": "DLLs / Module",
+    "threads": "Threads",
+    "refresh": "Aktualisieren",
+    "loading": "Wird gelesen…",
+    "unavailable": "Dieser Prozess konnte nicht gelesen werden.",
+    "incomplete": "Unvollständige Ergebnisse: Zeitlimit, Mengenlimit oder nicht lesbare Daten.",
+    "entries": "Einträge",
+    "value": "Handle",
+    "type": "Typ",
+    "name": "Name",
+    "access": "Zugriffsmaske",
+    "address": "Adresse",
+    "size": "Größe (Bytes)",
+    "path": "Pfad",
+    "tid": "TID",
+    "priority": "Priorität",
+    "state": "Statuscode",
+    "wait": "Warteursachencode",
+    "cpu": "CPU-Zeit (ms)",
+    "switches": "Kontextwechsel"
   }
 }
