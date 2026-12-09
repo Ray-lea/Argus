@@ -6,11 +6,12 @@ import ja from "../locales/ja.json";
 import ko from "../locales/ko.json";
 import fr from "../locales/fr.json";
 import ru from "../locales/ru.json";
+import uk from "../locales/uk.json";
 import { languages, type Language } from "./languages";
 import { translateValue, type Messages } from "./translate";
 import { chineseDocsLabels } from "./document-labels";
 
-const catalogs: Partial<Record<Language, Messages>> = { "zh-TW": tw, es, de, ja, ko, fr, ru };
+const catalogs: Partial<Record<Language, Messages>> = { "zh-TW": tw, es, de, ja, ko, fr, ru, uk };
 const empty: Messages = {};
 export const messagesFor = (lang: Language): Messages => catalogs[lang] ?? empty;
 // Marketing and policy text render on the server; client islands receive only

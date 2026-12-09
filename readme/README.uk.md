@@ -23,9 +23,9 @@
 </p>
 <!-- languages:end -->
 
-<a href="https://argustask.com/en/"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/website/uk-dark.svg"><img src="../docs/images/website/uk-light.svg" alt="Офіційний вебсайт та інтерактивна демонстрація"></picture></a>
+<a href="https://argustask.com/uk/"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/website/uk-dark.svg"><img src="../docs/images/website/uk-light.svg" alt="Офіційний сайт та інтерактивна демонстрація"></picture></a>
 
-На [офіційному сайті](https://argustask.com/en/) можна випробувати інтерактивний інтерфейс і ознайомитися з функціями без завантаження та встановлення програми. Наразі сайт доступний, зокрема, англійською мовою.
+На [офіційному сайті](https://argustask.com/uk/) можна випробувати інтерактивний інтерфейс і ознайомитися з функціями без завантаження та встановлення програми. Сайт містить інтерактивну демонстрацію та відомості про можливості програми.
 
 [![Остання версія](https://img.shields.io/github/v/release/Ray-lea/Argus?include_prereleases&sort=semver&label=версія&color=2f80ed)](https://github.com/Ray-lea/Argus/releases)
 [![Завантаження](https://img.shields.io/github/downloads/Ray-lea/Argus/total?label=завантаження&color=2ea44f)](https://github.com/Ray-lea/Argus/releases)
@@ -124,7 +124,7 @@ Argus безпосередньо звертається до нативних AP
 
 ## 📦 Завантаження
 
-Завантаж останню стабільну версію та контрольні суми SHA-256 на [офіційній сторінці завантаження](https://argustask.com/en/download/). Усі випуски доступні в [GitHub Releases](https://github.com/Ray-lea/Argus/releases).
+Завантаж останню стабільну версію та контрольні суми SHA-256 на [офіційній сторінці завантаження](https://argustask.com/uk/download/). Усі випуски доступні в [GitHub Releases](https://github.com/Ray-lea/Argus/releases).
 
 | Файл | Опис |
 | --- | --- |
@@ -175,7 +175,7 @@ Argus безпосередньо звертається до нативних AP
 
 ## 📚 Документація
 
-Офіційну документацію підготовлено англійською (`docs-en/`) та китайською (`docs/`). Доступна також [онлайн-документація](https://argustask.com/en/docs/) для стабільної та розробницької версій.
+Офіційну документацію підготовлено англійською (`docs-en/`) та китайською (`docs/`). Доступна також [онлайн-документація](https://argustask.com/en/docs/) (англійською) для стабільної та розробницької версій.
 
 | Документ | Зміст |
 | --- | --- |

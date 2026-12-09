@@ -26,11 +26,11 @@ const labels = {
   fr: "Site web et démo",
   ru: "Сайт и демо",
   "pt-BR": "Site e demonstração",
-  uk: "Офіційний вебсайт та інтерактивна демонстрація",
+  uk: "Офіційний сайт та інтерактивна демонстрація",
 };
 
 // Languages without a dedicated website edition fall back to the English site.
-const siteFolder = (lang) => (lang === "zh-CN" ? "" : ["pt-BR", "uk"].includes(lang) ? "en/" : `${lang}/`);
+const siteFolder = (lang) => (lang === "zh-CN" ? "" : lang === "pt-BR" ? "en/" : `${lang}/`);
 
 // One entry per README, with the page of the website in its language.
 export const readmes = supporterReadmes.map(({ lang, file, cjk }) => ({
