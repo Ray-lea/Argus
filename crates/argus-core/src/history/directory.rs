@@ -52,9 +52,12 @@ pub(super) fn mark(dir: &Path) -> io::Result<()> {
 }
 
 /// A nonempty custom folder keeps its other files outside Argus storage.
+/// The folder must be writable: a read-only one is an error, not a place
+/// where records silently stop.
 pub fn prepare_directory(default: &Path, selected: Option<&Path>) -> io::Result<PathBuf> {
     let actual = choose_directory(default, selected)?;
     migration::recover(&actual)?;
+    writable(&actual)?;
     Ok(actual)
 }
 fn choose_directory(default: &Path, selected: Option<&Path>) -> io::Result<PathBuf> {
@@ -166,9 +169,15 @@ fn probe_suffix() -> io::Result<String> {
 
 pub fn validate_directory(current: &Path, destination: &Path) -> io::Result<()> {
     distinct(current, destination)?;
-    let _owner = owned_directory(destination)?;
+    writable(destination)
+}
+
+/// Whether records may be written here: the marker stays pinned while a
+/// probe file is written and removed.
+fn writable(dir: &Path) -> io::Result<()> {
+    let _owner = owned_directory(dir)?;
     let id = probe_suffix()?;
-    let probe = destination.join(format!(".argus-write-{id}"));
+    let probe = dir.join(format!(".argus-write-{id}"));
     let mut file = fs::File::create_new(&probe)?;
     let result = file.write_all(b"Argus").and_then(|()| file.sync_all());
     drop(file);

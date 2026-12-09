@@ -1113,6 +1113,55 @@ pub fn history_move(
     Ok(())
 }
 
+/// The history folder this run uses, decided at startup.
+pub struct StartupHistory {
+    /// The folder to read and record in.
+    pub directory: PathBuf,
+    /// The saved folder is the one in use, possibly its history child:
+    /// the caller persists the normalized path.
+    pub saved: bool,
+    /// The folder can be written: history is recorded this run.
+    pub recording: bool,
+}
+
+/// Prepares the history folder without letting an unwritable saved folder
+/// silently stop recording: while recording, it falls back to the default
+/// folder, and it says when no folder can be prepared at all.
+pub fn startup_history(default: &Path, selected: Option<&Path>, recording: bool) -> StartupHistory {
+    let chosen = selected.unwrap_or(default);
+    match history::prepare_directory(default, selected) {
+        Ok(directory) => StartupHistory {
+            directory,
+            saved: true,
+            recording: true,
+        },
+        Err(e) => {
+            argus_core::diagnostics::file_failure("history prepare directory", chosen, &e);
+            if recording && selected.is_some() {
+                match history::prepare_directory(default, None) {
+                    Ok(directory) => {
+                        return StartupHistory {
+                            directory,
+                            saved: false,
+                            recording: true,
+                        };
+                    }
+                    Err(e) => argus_core::diagnostics::file_failure(
+                        "history prepare directory",
+                        default,
+                        &e,
+                    ),
+                }
+            }
+            StartupHistory {
+                directory: chosen.to_owned(),
+                saved: false,
+                recording: false,
+            }
+        }
+    }
+}
+
 pub fn history_open_dir(shell: &dyn ShellPort, dir: &Path) -> Result<(), HistoryCommandError> {
     shell
         .open_folder(dir)
@@ -1820,6 +1869,73 @@ mod tests {
             create_time: ProcessBirthMs::from_raw(ticks / 10_000 - 11_644_473_600_000),
             name: "watch-race-self.exe".into(),
         }
+    }
+
+    fn scratch(tag: &str) -> PathBuf {
+        let root = std::env::temp_dir().join(format!(
+            "argus-history-startup-{tag}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        root
+    }
+
+    #[test]
+    fn an_unusable_saved_folder_falls_back_to_the_default_one_while_recording() {
+        let root = scratch("fallback");
+        let default = root.join("default");
+        let saved = root.join("saved");
+        history::prepare_directory(&default, None).unwrap();
+        // A file where the saved folder should be cannot be prepared.
+        std::fs::write(&saved, b"not a folder").unwrap();
+        let startup = startup_history(&default, Some(&saved), true);
+        assert!(startup.recording);
+        assert!(!startup.saved);
+        assert_eq!(startup.directory, default);
+        // Without recording, the saved location stays in use for reading.
+        let startup = startup_history(&default, Some(&saved), false);
+        assert!(!startup.recording);
+        assert!(!startup.saved);
+        assert_eq!(startup.directory, saved);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_read_only_saved_folder_falls_back_instead_of_recording_nothing() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let root = scratch("read-only");
+        let default = root.join("default");
+        let saved = root.join("saved");
+        history::prepare_directory(&default, None).unwrap();
+        history::prepare_directory(&default, Some(&saved)).unwrap();
+        std::fs::set_permissions(&saved, std::fs::Permissions::from_mode(0o555)).unwrap();
+        let startup = startup_history(&default, Some(&saved), true);
+        std::fs::set_permissions(&saved, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(startup.recording);
+        assert!(!startup.saved);
+        assert_eq!(startup.directory, default);
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn with_no_usable_folder_history_is_not_recorded() {
+        let root = scratch("none");
+        let default = root.join("default");
+        let saved = root.join("saved");
+        std::fs::write(&default, b"not a folder").unwrap();
+        std::fs::write(&saved, b"not a folder").unwrap();
+        let startup = startup_history(&default, Some(&saved), true);
+        assert!(!startup.recording);
+        assert!(!startup.saved);
+        assert_eq!(startup.directory, saved);
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[cfg(windows)]

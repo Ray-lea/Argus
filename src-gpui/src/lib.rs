@@ -309,25 +309,24 @@ pub fn run() -> anyhow::Result<()> {
     // is recorded: nothing is this run, and no folder is made for the
     // defaults standing in.
     let unread = settings.unread();
-    let history = if unread {
-        configured.to_owned()
-    } else {
-        match argus_core::history::prepare_directory(&default, saved.history_dir.as_deref()) {
-            Ok(actual) => {
-                if actual != configured
-                    && let Err(e) = settings.update(|s| s.history_dir = Some(actual.clone()))
-                {
-                    argus_core::diagnostics::file_failure("history save directory", &actual, &e);
-                }
-                actual
-            }
-            Err(e) => {
-                argus_core::diagnostics::file_failure("history prepare directory", configured, &e);
-                configured.to_owned()
-            }
+    let startup = if unread {
+        argus_app::commands::StartupHistory {
+            directory: configured.to_owned(),
+            saved: false,
+            recording: false,
         }
+    } else {
+        argus_app::commands::startup_history(&default, saved.history_dir.as_deref(), saved.history)
     };
+    let history = startup.directory;
+    if startup.saved
+        && history.as_path() != configured
+        && let Err(e) = settings.update(|s| s.history_dir = Some(history.clone()))
+    {
+        argus_core::diagnostics::file_failure("history save directory", &history, &e);
+    }
     let record_history = !unread
+        && startup.recording
         && (!options.test || std::env::var_os("ARGUS_TEST_HISTORY").is_some_and(|v| v == "1"));
     // Before the interface restores a disk's details page and reads for it.
     disk_reads::install(&local_data);
