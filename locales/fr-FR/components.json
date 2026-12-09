@@ -161,6 +161,13 @@
   "desktop": {
     "title": "Moniteur de bureau",
     "desc": "Affiche les mesures choisies dans une petite fenêtre sur le bureau. Double-cliquez pour ouvrir Argus et cliquez avec le bouton droit pour ouvrir le menu.",
+    "color": {
+      "title": "Couleur des valeurs",
+      "desc": "Couleur des valeurs normales. Les valeurs élevées sont en ambre et les valeurs critiques en rouge.",
+      "default": "Monochrome",
+      "custom": "Personnalisé",
+      "pick": "Couleur"
+    },
     "layout": {
       "title": "Disposition",
       "desc": "Un panneau empile les groupes de périphériques ; une bande les dispose horizontalement et passe à la ligne entre les groupes si la place manque.",
@@ -243,9 +250,19 @@
     },
     "color": {
       "title": "Couleur des valeurs",
-      "desc": "Dans Étiquettes, les valeurs prennent par défaut la couleur du texte de la barre, ou celle de l’appareil ; les valeurs élevées restent ambre, et les valeurs critiques rouges.",
-      "ink": "Unie",
-      "tone": "Couleur"
+      "desc": "Couleur des valeurs normales. Les valeurs élevées sont en ambre et les valeurs critiques en rouge.",
+      "ink": "Monochrome",
+      "tone": "Par périphérique",
+      "custom": "Personnalisé",
+      "pick": "Couleur"
+    },
+    "labelColor": {
+      "title": "Couleur des libellés",
+      "desc": "Couleur des libellés comme CPU, RAM et GPU. Les seuils ne changent pas leur couleur.",
+      "system": "Monochrome",
+      "device": "Par périphérique",
+      "custom": "Personnalisé",
+      "pick": "Couleur"
     },
     "size": {
       "title": "Taille du texte",
@@ -374,6 +391,12 @@
       "title": "Police",
       "desc": "Police du texte du moniteur de barre des tâches, distincte de la police de l’interface, pour les quatre styles. Les caractères absents de la police s’affichent avec les polices du système.",
       "unsuitable": "La police {name} ne peut pas afficher les mesures. La police par défaut est utilisée."
+    },
+    "fontWeight": {
+      "title": "Graisse du texte",
+      "desc": "Standard utilise des libellés de graisse normale et des valeurs de graisse moyenne. Gras s’applique à tout le texte du moniteur.",
+      "standard": "Standard",
+      "bold": "Gras"
     }
   },
   "planned": {

@@ -434,7 +434,9 @@ impl DeskMonitor {
             |s: &DesktopMonitor| (s.locked, s.opacity, s.click_through, s.topmost, s.position);
         let restyled = window_attrs(&settings) != window_attrs(&self.settings);
         let look = |s: &DesktopMonitor| (s.layout, s.style, s.grouping);
-        let relooked = look(&settings) != look(&self.settings);
+        let relooked = look(&settings) != look(&self.settings)
+            || settings.value_color_mode != self.settings.value_color_mode
+            || settings.value_color != self.settings.value_color;
         let drawn_changed = relooked
             || !gauges_visually_equal(&gauges, &self.gauges, settings.layout, settings.style)
             || !curves_visually_equal(&curves, &self.curves, settings.layout, settings.style);
@@ -545,7 +547,18 @@ impl Render for DeskMonitor {
                 let room = self.room(scale);
                 (
                     room,
-                    desk::strip(&self.gauges, room, extent.clone(), &spots, &p, window, cx),
+                    desk::strip(
+                        &self.gauges,
+                        room,
+                        extent.clone(),
+                        &spots,
+                        (settings.value_color_mode == crate::settings::ColorMode::Custom)
+                            .then(|| crate::settings::parse_hex_color(&settings.value_color))
+                            .flatten(),
+                        &p,
+                        window,
+                        cx,
+                    ),
                 )
             }
             DeskLayout::Panel => {
@@ -555,6 +568,9 @@ impl Render for DeskMonitor {
                     curves: &self.curves,
                     style: settings.style,
                     grouping: settings.grouping,
+                    value_color: (settings.value_color_mode == crate::settings::ColorMode::Custom)
+                        .then(|| crate::settings::parse_hex_color(&settings.value_color))
+                        .flatten(),
                     spots: Some(spots.clone()),
                 };
                 (width, desk::panel(&shown, Some(width), &p, window, cx))
@@ -1029,13 +1045,14 @@ impl Desktop {
             thresholds.clone().apply(&mut settings.thresholds);
         }
         if let Some(patch) = self.monitors.queued.take_next() {
-            self.request(
-                patch.into_command(),
-                Some(Answer::Settings),
-                crate::app_command::RequestMeta::default(),
-                window,
-                cx,
-            );
+            let command = patch.into_command();
+            let meta = crate::app_command::RequestMeta::default();
+            if self.settings_queue.waiting() > 0 {
+                // A patch moved here earlier must be saved first.
+                self.settings_queue.push(command, meta);
+            } else {
+                self.request(command, Some(Answer::Settings), meta, window, cx);
+            }
         }
     }
 
@@ -1217,9 +1234,14 @@ impl Desktop {
             readings,
             String::from(monitor.size),
             monitor.rows,
-            monitor.colored,
+            (
+                monitor.label_color_mode,
+                &monitor.label_color,
+                monitor.value_color_mode,
+                &monitor.value_color,
+            ),
             monitor.opacity,
-            monitor.font.clone(),
+            (&monitor.font, monitor.font_weight),
             light,
             scale.to_bits(),
         ));
@@ -1271,9 +1293,14 @@ impl Desktop {
             String::from(look.style),
             String::from(look.size),
             look.rows,
-            look.colored,
+            (
+                look.label_color_mode,
+                look.label_color,
+                look.value_color_mode,
+                look.value_color,
+            ),
             look.opacity,
-            family,
+            (family, look.font_weight),
             light,
             scale.to_bits(),
         ));
@@ -1325,14 +1352,19 @@ impl Desktop {
         let swapped = monitor.swapped.clone();
         let key = super::charts::hash_of((
             String::from(monitor.size),
-            monitor.colored,
+            (
+                monitor.label_color_mode,
+                &monitor.label_color,
+                monitor.value_color_mode,
+                &monitor.value_color,
+            ),
             monitor.opacity,
             light,
             scale.to_bits(),
             bits,
             ByteUnit::current().key(),
             swapped.clone(),
-            monitor.font.clone(),
+            (&monitor.font, monitor.font_weight),
         ));
         if let Some((drawn, previews)) = &self.monitors.format_previews
             && *drawn == key
@@ -1415,9 +1447,14 @@ impl Desktop {
             format!("{:?}", group.cells),
             look.rows,
             String::from(look.size),
-            look.colored,
+            (
+                look.label_color_mode,
+                look.label_color,
+                look.value_color_mode,
+                look.value_color,
+            ),
             look.opacity,
-            &family,
+            (&family, look.font_weight),
             light,
             scale.to_bits(),
         ));
@@ -1597,6 +1634,9 @@ impl Desktop {
             curves: &curves,
             style,
             grouping: desktop.grouping,
+            value_color: (desktop.value_color_mode == crate::settings::ColorMode::Custom)
+                .then(|| crate::settings::parse_hex_color(&desktop.value_color))
+                .flatten(),
             spots: None,
         };
         div()
@@ -1662,7 +1702,7 @@ impl Desktop {
             "taskbarStyle": taskbar.style,
             "taskbarSize": String::from(taskbar.size),
             "taskbarRows": taskbar.rows,
-            "taskbarColored": taskbar.colored,
+            "taskbarValueColorMode": taskbar.value_color_mode,
             "taskbarOpacity": taskbar.opacity,
             "taskbarFormat": taskbar.format,
             // The values it was last given, in its format: a list per

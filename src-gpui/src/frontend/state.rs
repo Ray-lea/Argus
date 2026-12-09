@@ -299,6 +299,7 @@ pub(in crate::frontend) struct OverlayModalState {
     pub proxy_draft: Option<String>,
     pub spin: Option<widgets::Spin>,
     pub spin_hover: Option<(&'static str, bool)>,
+    pub color_picker: Option<ColorPickerState>,
     pub hotkey: widgets::HotkeyCard,
     pub busy: HashSet<String>,
     /// Memory dumps being written, keyed by process instance (`pid:createTime`).
@@ -332,6 +333,33 @@ pub(in crate::frontend) struct OverlayModalState {
     pub privilege_acted_at: Option<i64>,
     /// The installed families the font dialog lists.
     pub fonts: FontCatalog,
+}
+
+/// Which monitor colour field is being edited in the colour picker popover.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::frontend) enum ColorTarget {
+    DesktopValue,
+    TaskbarLabel,
+    TaskbarValue,
+}
+
+/// Active mouse drag inside the colour picker popover.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::frontend) enum ColorDrag {
+    Sv,
+    Hue,
+}
+
+/// Open state and HSV working coordinates of the colour picker popover.
+#[derive(Debug, Clone, Copy)]
+pub(in crate::frontend) struct ColorPickerState {
+    pub target: ColorTarget,
+    pub hue: f32,
+    pub sat: f32,
+    pub val: f32,
+    pub drag: Option<ColorDrag>,
+    /// Whether the hex field has a user edit not yet submitted.
+    pub hex_dirty: bool,
 }
 
 /// The installed font families the font dialog lists, read off the

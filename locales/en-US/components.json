@@ -161,6 +161,13 @@
   "desktop": {
     "title": "Desktop monitor",
     "desc": "Shows the chosen readings in a small window on the desktop. Double-click it to open Argus, or right-click it to open the menu.",
+    "color": {
+      "title": "Value color",
+      "desc": "Color for normal values; high values turn amber and critical ones red.",
+      "default": "Monochrome",
+      "custom": "Custom",
+      "pick": "Color"
+    },
     "layout": {
       "title": "Layout",
       "desc": "A panel stacks the device groups vertically; a strip lines them up horizontally and wraps between groups when space runs out.",
@@ -243,9 +250,19 @@
     },
     "color": {
       "title": "Value color",
-      "desc": "Values in Labels match the taskbar text by default, or use each device's color; high values still turn amber, and critical ones red.",
-      "ink": "Plain",
-      "tone": "Colored"
+      "desc": "Color for normal values; high values turn amber and critical ones red.",
+      "ink": "Monochrome",
+      "tone": "Colored",
+      "custom": "Custom",
+      "pick": "Color"
+    },
+    "labelColor": {
+      "title": "Label color",
+      "desc": "Color for device labels only (CPU, RAM, GPU, etc.); unaffected by thresholds.",
+      "system": "Monochrome",
+      "device": "Colored",
+      "custom": "Custom",
+      "pick": "Color"
     },
     "size": {
       "title": "Text size",
@@ -371,6 +388,12 @@
       "title": "Font",
       "desc": "Font for the taskbar monitor's text, set apart from the interface font, across all four styles. Characters the font lacks use the system fonts.",
       "unsuitable": "The font {name} cannot show the readings. The default font is in use."
+    },
+    "fontWeight": {
+      "title": "Font weight",
+      "desc": "Standard uses regular labels and medium values; Bold makes all taskbar monitor text bold.",
+      "standard": "Standard",
+      "bold": "Bold"
     }
   },
   "planned": {

@@ -394,6 +394,12 @@ pub struct DesktopMonitor {
     pub locked: bool,
     /// Clicks pass through it to the windows below.
     pub click_through: bool,
+    /// Normal value color mode (`system` or `custom`).
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub value_color_mode: ColorMode,
+    /// Custom `#RRGGBB` color for normal values when `value_color_mode` is `custom`.
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub value_color: String,
     /// Percent; one of `MONITOR_OPACITIES`.
     pub opacity: u8,
     /// Its top-left corner on the virtual screen, physical pixels; none
@@ -422,6 +428,8 @@ impl Default for DesktopMonitor {
             topmost: true,
             locked: false,
             click_through: false,
+            value_color_mode: ColorMode::System,
+            value_color: DEFAULT_VALUE_COLOR.to_owned(),
             opacity: 100,
             position: None,
         }
@@ -625,6 +633,63 @@ impl ValueFormat {
     }
 }
 
+/// How a monitor colors its labels or normal values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(from = "String", into = "String")]
+pub enum ColorMode {
+    #[default]
+    System,
+    Device,
+    Custom,
+}
+
+impl From<String> for ColorMode {
+    fn from(name: String) -> Self {
+        match name.as_str() {
+            "device" => ColorMode::Device,
+            "custom" => ColorMode::Custom,
+            _ => ColorMode::System,
+        }
+    }
+}
+
+impl From<ColorMode> for String {
+    fn from(mode: ColorMode) -> Self {
+        match mode {
+            ColorMode::System => "system",
+            ColorMode::Device => "device",
+            ColorMode::Custom => "custom",
+        }
+        .into()
+    }
+}
+
+/// Default custom color for labels (pure black) and values (status green).
+pub const DEFAULT_LABEL_COLOR: &str = "#000000";
+pub const DEFAULT_VALUE_COLOR: &str = "#1F9D55";
+
+pub const TASKBAR_FONT_WEIGHTS: [u16; 2] = [0, 700];
+
+/// Parses `#RRGGBB` or `RRGGBB` into `[r, g, b]`.
+pub fn parse_hex_color(text: &str) -> Option<[u8; 3]> {
+    let raw = text.trim().strip_prefix('#').unwrap_or(text.trim());
+    if raw.len() != 6 || !raw.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let r = u8::from_str_radix(&raw[0..2], 16).ok()?;
+    let g = u8::from_str_radix(&raw[2..4], 16).ok()?;
+    let b = u8::from_str_radix(&raw[4..6], 16).ok()?;
+    Some([r, g, b])
+}
+
+/// Normalizes a `#RRGGBB` color string, returning empty string when invalid.
+pub fn normalize_hex_color(text: &str) -> String {
+    match parse_hex_color(text) {
+        Some([r, g, b]) => format!("#{r:02X}{g:02X}{b:02X}"),
+        None => String::new(),
+    }
+}
+
 /// The taskbar monitor: live readings on the primary display's taskbar.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -647,13 +712,24 @@ pub struct TaskbarMonitor {
     /// value that does not read (a hand edit) is the default too.
     #[serde(deserialize_with = "lenient_monitor")]
     pub font: String,
+    /// Text weight, with zero keeping the default weights for names and values.
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub font_weight: u16,
     /// One row of labels or two on a horizontal taskbar; the other styles
     /// need two rows and ignore it.
     pub rows: u8,
-    /// Values in their device's colour rather than the taskbar's own, in the
-    /// labels style (`false` by default, matching the taskbar text as the
-    /// other styles do).
-    pub colored: bool,
+    /// How taskbar labels are colored (`system`, `device`, `custom`).
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub label_color_mode: ColorMode,
+    /// Custom `#RRGGBB` color for labels when `label_color_mode` is `custom`.
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub label_color: String,
+    /// How normal values are colored (`system`, `device`, `custom`).
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub value_color_mode: ColorMode,
+    /// Custom `#RRGGBB` color for normal values when `value_color_mode` is `custom`.
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub value_color: String,
     /// How opaque the monitor is, percent; one of `MONITOR_OPACITIES`. The
     /// taskbar's own background always shows through.
     pub opacity: u8,
@@ -750,8 +826,12 @@ impl Default for TaskbarMonitor {
             style: TaskbarStyle::default(),
             size: TaskbarSize::default(),
             font: String::new(),
+            font_weight: 0,
             rows: 2,
-            colored: false,
+            label_color_mode: ColorMode::Device,
+            label_color: DEFAULT_LABEL_COLOR.to_owned(),
+            value_color_mode: ColorMode::System,
+            value_color: DEFAULT_VALUE_COLOR.to_owned(),
             opacity: 100,
             display: String::new(),
             format: ValueFormat::default(),

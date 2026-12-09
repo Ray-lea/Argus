@@ -161,6 +161,13 @@
   "desktop": {
     "title": "Monitor de escritorio",
     "desc": "Muestra las lecturas elegidas en una pequeña ventana del escritorio. Haga doble clic para abrir Argus o clic derecho para abrir el menú.",
+    "color": {
+      "title": "Color de los valores",
+      "desc": "Color de los valores normales. Los valores altos aparecen en ámbar y los críticos en rojo.",
+      "default": "Monocromo",
+      "custom": "Personalizado",
+      "pick": "Color"
+    },
     "layout": {
       "title": "Disposición",
       "desc": "Un panel apila los grupos de dispositivos; una franja los dispone en horizontal y salta de línea entre grupos si falta espacio.",
@@ -243,9 +250,19 @@
     },
     "color": {
       "title": "Color de los valores",
-      "desc": "En Etiquetas, los valores usan el color del texto de la barra de forma predeterminada o el color de cada dispositivo; los valores altos siguen en ámbar y los críticos, en rojo.",
-      "ink": "Un color",
-      "tone": "Color"
+      "desc": "Color de los valores normales. Los valores altos aparecen en ámbar y los críticos en rojo.",
+      "ink": "Monocromo",
+      "tone": "Por dispositivo",
+      "custom": "Personalizado",
+      "pick": "Color"
+    },
+    "labelColor": {
+      "title": "Color de las etiquetas",
+      "desc": "Color de las etiquetas de dispositivos como CPU, RAM y GPU. Los umbrales no cambian su color.",
+      "system": "Monocromo",
+      "device": "Por dispositivo",
+      "custom": "Personalizado",
+      "pick": "Color"
     },
     "size": {
       "title": "Tamaño del texto",
@@ -374,6 +391,12 @@
       "title": "Fuente",
       "desc": "Fuente del texto del monitor en la barra de tareas, independiente de la fuente de la interfaz, en los cuatro estilos. Los caracteres que faltan en la fuente se muestran con las fuentes del sistema.",
       "unsuitable": "La fuente {name} no puede mostrar las lecturas. Se usa la fuente predeterminada."
+    },
+    "fontWeight": {
+      "title": "Grosor del texto",
+      "desc": "Estándar usa etiquetas de grosor normal y valores de grosor medio. Negrita aplica ese grosor a todo el texto del monitor.",
+      "standard": "Estándar",
+      "bold": "Negrita"
     }
   },
   "planned": {

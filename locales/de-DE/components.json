@@ -161,6 +161,13 @@
   "desktop": {
     "title": "Desktopanzeige",
     "desc": "Zeigt die ausgewählten Werte in einem kleinen Fenster auf dem Desktop. Ein Doppelklick öffnet Argus, ein Rechtsklick das Menü.",
+    "color": {
+      "title": "Wertfarbe",
+      "desc": "Farbe für normale Werte. Hohe Werte werden bernsteinfarben, kritische rot.",
+      "default": "Einfarbig",
+      "custom": "Benutzerdefiniert",
+      "pick": "Farbe"
+    },
     "layout": {
       "title": "Darstellung",
       "desc": "Ein Bereich zeigt die Gerätegruppen untereinander; eine Leiste ordnet sie nebeneinander an und bricht bei Platzmangel zwischen den Gruppen um.",
@@ -242,10 +249,20 @@
       "one": "Eine Zeile"
     },
     "color": {
-      "title": "Wertefarbe",
-      "desc": "Werte bei Beschriftungen nutzen standardmäßig die Textfarbe der Taskleiste oder die Gerätefarbe; hohe Werte bleiben bernsteinfarben, kritische rot.",
+      "title": "Wertfarbe",
+      "desc": "Farbe für normale Werte. Hohe Werte werden bernsteinfarben, kritische rot.",
       "ink": "Einfarbig",
-      "tone": "Farbig"
+      "tone": "Gerätefarben",
+      "custom": "Benutzerdefiniert",
+      "pick": "Farbe"
+    },
+    "labelColor": {
+      "title": "Beschriftungsfarbe",
+      "desc": "Farbe für Gerätenamen wie CPU, RAM und GPU. Schwellenwerte ändern ihre Farbe nicht.",
+      "system": "Einfarbig",
+      "device": "Gerätefarben",
+      "custom": "Benutzerdefiniert",
+      "pick": "Farbe"
     },
     "size": {
       "title": "Textgröße",
@@ -371,6 +388,12 @@
       "title": "Schriftart",
       "desc": "Schriftart der Taskleistenanzeige, unabhängig von der Schriftart der Oberfläche, für alle vier Stile. Fehlende Zeichen werden in den Systemschriftarten angezeigt.",
       "unsuitable": "Die Schriftart {name} kann die Werte nicht darstellen. Die Standardschriftart wird verwendet."
+    },
+    "fontWeight": {
+      "title": "Schriftstärke",
+      "desc": "Standard nutzt normale Beschriftungen und mittlere Werte. Fett setzt den gesamten Text der Taskleistenanzeige fett.",
+      "standard": "Standard",
+      "bold": "Fett"
     }
   },
   "planned": {

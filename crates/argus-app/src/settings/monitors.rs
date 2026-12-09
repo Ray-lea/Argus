@@ -1,9 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use argus_core::monitors::{
-    DeskGrouping, DeskLayout, DeskStyle, DesktopMonitor, Limit, MAX_AVERAGE, MONITOR_OPACITIES,
-    Metric, Reading, TaskbarMonitor, TaskbarPlace, TaskbarSize, TaskbarStyle, Thresholds,
-    ValueFormat, font_family, taskbar_names, taskbar_swapped,
+    ColorMode, DEFAULT_LABEL_COLOR, DEFAULT_VALUE_COLOR, DeskGrouping, DeskLayout, DeskStyle,
+    DesktopMonitor, Limit, MAX_AVERAGE, MONITOR_OPACITIES, Metric, Reading, TASKBAR_FONT_WEIGHTS,
+    TaskbarMonitor, TaskbarPlace, TaskbarSize, TaskbarStyle, Thresholds, ValueFormat, font_family,
+    normalize_hex_color, taskbar_names, taskbar_swapped,
 };
 use serde::{Deserialize, Serialize};
 
@@ -31,6 +32,8 @@ pub struct DesktopMonitorPatch {
     pub topmost: Option<bool>,
     pub locked: Option<bool>,
     pub click_through: Option<bool>,
+    pub value_color_mode: Option<ColorMode>,
+    pub value_color: Option<String>,
     pub opacity: Option<u8>,
     pub position: Option<[i32; 2]>,
 }
@@ -69,6 +72,12 @@ impl DesktopMonitorPatch {
         if newer.click_through.is_some() {
             self.click_through = newer.click_through;
         }
+        if newer.value_color_mode.is_some() {
+            self.value_color_mode = newer.value_color_mode;
+        }
+        if newer.value_color.is_some() {
+            self.value_color = newer.value_color;
+        }
         if newer.opacity.is_some() {
             self.opacity = newer.opacity;
         }
@@ -105,6 +114,17 @@ impl DesktopMonitorPatch {
         if let Some(click_through) = self.click_through {
             monitor.click_through = click_through;
         }
+        if let Some(mode) = self.value_color_mode {
+            monitor.value_color_mode = mode;
+        }
+        if let Some(color) = self.value_color {
+            let norm = normalize_hex_color(&color);
+            monitor.value_color = if norm.is_empty() {
+                DEFAULT_VALUE_COLOR.to_owned()
+            } else {
+                norm
+            };
+        }
         if let Some(opacity) = self.opacity {
             monitor.opacity = opacity;
         }
@@ -125,7 +145,10 @@ pub struct TaskbarMonitorPatch {
     pub style: Option<TaskbarStyle>,
     pub size: Option<TaskbarSize>,
     pub rows: Option<u8>,
-    pub colored: Option<bool>,
+    pub label_color_mode: Option<ColorMode>,
+    pub label_color: Option<String>,
+    pub value_color_mode: Option<ColorMode>,
+    pub value_color: Option<String>,
     pub opacity: Option<u8>,
     pub display: Option<String>,
     pub format: Option<ValueFormat>,
@@ -142,12 +165,16 @@ pub struct TaskbarMonitorPatch {
     pub swap: Option<BTreeMap<String, bool>>,
     /// The family to set the text in; empty for the default.
     pub font: Option<String>,
+    pub font_weight: Option<u16>,
 }
 
 impl TaskbarMonitorPatch {
     pub fn valid(&self) -> bool {
         self.opacity
             .is_none_or(|value| MONITOR_OPACITIES.contains(&value))
+            && self
+                .font_weight
+                .is_none_or(|value| TASKBAR_FONT_WEIGHTS.contains(&value))
             && self
                 .format
                 .is_none_or(|format| (1..=MAX_AVERAGE).contains(&format.average))
@@ -175,8 +202,17 @@ impl TaskbarMonitorPatch {
         if newer.rows.is_some() {
             self.rows = newer.rows;
         }
-        if newer.colored.is_some() {
-            self.colored = newer.colored;
+        if newer.label_color_mode.is_some() {
+            self.label_color_mode = newer.label_color_mode;
+        }
+        if newer.label_color.is_some() {
+            self.label_color = newer.label_color;
+        }
+        if newer.value_color_mode.is_some() {
+            self.value_color_mode = newer.value_color_mode;
+        }
+        if newer.value_color.is_some() {
+            self.value_color = newer.value_color;
         }
         if newer.opacity.is_some() {
             self.opacity = newer.opacity;
@@ -205,6 +241,9 @@ impl TaskbarMonitorPatch {
         if newer.font.is_some() {
             self.font = newer.font;
         }
+        if newer.font_weight.is_some() {
+            self.font_weight = newer.font_weight;
+        }
     }
 
     pub fn apply(self, monitor: &mut TaskbarMonitor) {
@@ -229,8 +268,27 @@ impl TaskbarMonitorPatch {
         if let Some(rows) = self.rows {
             monitor.rows = rows.clamp(1, 2);
         }
-        if let Some(colored) = self.colored {
-            monitor.colored = colored;
+        if let Some(mode) = self.label_color_mode {
+            monitor.label_color_mode = mode;
+        }
+        if let Some(color) = self.label_color {
+            let norm = normalize_hex_color(&color);
+            monitor.label_color = if norm.is_empty() {
+                DEFAULT_LABEL_COLOR.to_owned()
+            } else {
+                norm
+            };
+        }
+        if let Some(mode) = self.value_color_mode {
+            monitor.value_color_mode = mode;
+        }
+        if let Some(color) = self.value_color {
+            let norm = normalize_hex_color(&color);
+            monitor.value_color = if norm.is_empty() {
+                DEFAULT_VALUE_COLOR.to_owned()
+            } else {
+                norm
+            };
         }
         if let Some(opacity) = self.opacity {
             monitor.opacity = opacity;
@@ -274,6 +332,9 @@ impl TaskbarMonitorPatch {
         }
         if let Some(font) = self.font {
             monitor.font = font_family(&font).unwrap_or_default();
+        }
+        if let Some(weight) = self.font_weight {
+            monitor.font_weight = weight;
         }
     }
 }

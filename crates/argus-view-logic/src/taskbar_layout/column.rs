@@ -21,8 +21,8 @@
 //! taskbar narrower than 32 px (at 100 %) shows nothing.
 use super::{
     Cell, Fonts, Group, Layout, Lit, Look, Mark, Paint, Pill, Reserve, Run, Shade, Shape, Spot,
-    Style, Target, Tile, Tone, curve_paint, figure, figure_width, font_size, held, keys,
-    label_value_paint, size_scale, split, value_paint,
+    Style, Target, Tile, curve_paint, figure, figure_width, font_size, held, keys, label_paint,
+    size_scale, split, value_paint,
 };
 use std::time::Instant;
 
@@ -72,7 +72,7 @@ pub fn lay_out_column(
         fonts,
         reserve,
         scale,
-        colored: look.colored && style == Style::Labels,
+        look,
         key,
         width,
         left: 0,
@@ -220,7 +220,7 @@ struct Column<'a, F: Fonts> {
     fonts: &'a F,
     reserve: Option<(&'a mut Reserve, Instant)>,
     scale: f32,
-    colored: bool,
+    look: Look,
     /// The style, where a value keeps its room (`Cell::kept`).
     key: &'static str,
     /// The column's whole width; its lines lie between `left` and `right`.
@@ -520,24 +520,19 @@ impl<F: Fonts> Column<'_, F> {
     /// A pair of rates, each under its arrow in its device's colour, a
     /// little apart.
     fn rates(&mut self, group: &Group, sizes: Sizes) {
-        let colored = self.colored;
         for (row, cell) in group.cells.iter().enumerate() {
             if row > 0 {
                 self.y += self.px(3.);
             }
+            let (lbl_paint, lbl_shade) = label_paint(self.look, group.tone);
             let name = Name {
                 text: &cell.label,
                 value: true,
-                paint: Paint::Tone(group.tone),
-                shade: Shade::Full,
+                paint: lbl_paint,
+                shade: lbl_shade,
                 dot: None,
             };
-            self.reading(
-                cell,
-                name,
-                label_value_paint(cell, group.tone, colored),
-                sizes,
-            );
+            self.reading(cell, name, value_paint(cell, group.tone, self.look), sizes);
         }
     }
 
@@ -590,10 +585,7 @@ impl<F: Fonts> Column<'_, F> {
                 [cell] => {
                     // A reading of no device (an uptime) has no colour to
                     // take: its name stays a plain one's quieter ink.
-                    let (paint, shade) = match group.tone {
-                        Tone::Plain => (Paint::Ink, Shade::Name),
-                        tone => (Paint::Tone(tone), Shade::Full),
-                    };
+                    let (paint, shade) = label_paint(self.look, group.tone);
                     let name = Name {
                         text: cell.tag_after(before),
                         value: false,
@@ -601,12 +593,7 @@ impl<F: Fonts> Column<'_, F> {
                         shade,
                         dot: None,
                     };
-                    self.reading(
-                        cell,
-                        name,
-                        label_value_paint(cell, group.tone, self.colored),
-                        sizes,
-                    );
+                    self.reading(cell, name, value_paint(cell, group.tone, self.look), sizes);
                 }
                 _ => self.rates(group, sizes),
             }
@@ -641,14 +628,15 @@ impl<F: Fonts> Column<'_, F> {
             match group.cells.as_slice() {
                 [cell] => {
                     // In its device's colour even when the value is amber.
+                    let (lbl_paint, lbl_shade) = label_paint(self.look, group.tone);
                     let name = Name {
                         text: cell.tag(),
                         value: false,
-                        paint: Paint::Tone(group.tone),
-                        shade: Shade::Full,
+                        paint: lbl_paint,
+                        shade: lbl_shade,
                         dot: None,
                     };
-                    self.reading(cell, name, value_paint(cell), large);
+                    self.reading(cell, name, value_paint(cell, group.tone, self.look), large);
                 }
                 _ => self.rates(group, body),
             }
@@ -686,14 +674,15 @@ impl<F: Fonts> Column<'_, F> {
             self.y += self.px(4.);
             match group.cells.as_slice() {
                 [cell] => {
+                    let (lbl_paint, lbl_shade) = label_paint(self.look, group.tone);
                     let name = Name {
                         text: cell.tag(),
                         value: false,
-                        paint: Paint::Ink,
-                        shade: Shade::Name,
+                        paint: lbl_paint,
+                        shade: lbl_shade,
                         dot: None,
                     };
-                    self.reading(cell, name, value_paint(cell), sizes);
+                    self.reading(cell, name, value_paint(cell, group.tone, self.look), sizes);
                 }
                 _ => self.rates(group, sizes),
             }
@@ -742,14 +731,15 @@ impl<F: Fonts> Column<'_, F> {
             let paint = Paint::Tone(group.tone);
             let dot = match group.cells.as_slice() {
                 [cell] => {
+                    let (lbl_paint, lbl_shade) = label_paint(self.look, group.tone);
                     let name = Name {
                         text: cell.tag(),
                         value: false,
-                        paint: Paint::Ink,
-                        shade: Shade::Name,
+                        paint: lbl_paint,
+                        shade: lbl_shade,
                         dot: Some(paint),
                     };
-                    self.reading(cell, name, value_paint(cell), sizes)
+                    self.reading(cell, name, value_paint(cell, group.tone, self.look), sizes)
                 }
                 _ => {
                     self.rates(group, sizes);
@@ -1247,7 +1237,7 @@ mod tests {
         let value = run(&layout, "5 d 14 h");
         // "99 d 23 h" is 9 characters: 7 px fit 37 of 40, kept at 8.
         assert_eq!(value.size, 8);
-        assert_eq!(run(&layout, "Up").paint, Paint::Ink);
+        assert_eq!(run(&layout, "Up").paint, Paint::Monochrome);
         assert_eq!(
             lay_out_column(&[uptime], 30, 1., Style::Labels, &Scaled, None).width,
             0
@@ -1276,7 +1266,7 @@ mod tests {
             1.,
             Look {
                 size: TaskbarSize::Large,
-                colored: true,
+                value_color_mode: argus_core::monitors::ColorMode::Device,
                 opacity: 70,
                 ..look(Style::Labels)
             },
@@ -1286,7 +1276,7 @@ mod tests {
         );
         assert!(large.font > medium.font);
         assert_eq!(large.opacity, 70);
-        assert_eq!(run(&medium, "41").paint, Paint::Ink);
+        assert_eq!(run(&medium, "41").paint, Paint::Monochrome);
         assert_eq!(run(&large, "41").paint, Paint::Tone(Tone::Cpu));
         assert_eq!(run(&large, "12.4").paint, Paint::Tone(Tone::Network));
     }

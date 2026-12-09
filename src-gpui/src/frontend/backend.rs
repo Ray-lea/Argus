@@ -348,6 +348,8 @@ impl Desktop {
                 // The monitors follow their settings wherever those changed,
                 // with changes made meanwhile still shown and sent next.
                 if settings {
+                    self.settings_queue
+                        .apply_monitor_patches(&mut self.held.settings.settings);
                     self.send_queued_monitor_changes(window, cx);
                     self.sync_monitors(Some(window), cx);
                 }
@@ -362,7 +364,25 @@ impl Desktop {
             }
             Err(error) => {
                 if pending.cache == Some(Answer::Settings) {
+                    let restored_monitor = match pending.command.command_name() {
+                        "set_desktop_monitor" => {
+                            self.held.settings.settings.desktop_monitor =
+                                self.host.settings().get().desktop_monitor;
+                            true
+                        }
+                        "set_taskbar_monitor" => {
+                            self.held.settings.settings.taskbar_monitor =
+                                self.host.settings().get().taskbar_monitor;
+                            true
+                        }
+                        _ => false,
+                    };
+                    self.settings_queue
+                        .apply_monitor_patches(&mut self.held.settings.settings);
                     self.send_queued_monitor_changes(window, cx);
+                    if restored_monitor {
+                        self.sync_monitors(Some(window), cx);
+                    }
                 }
                 let message = match &error {
                     HostActionError::Message(msg) => msg.clone(),

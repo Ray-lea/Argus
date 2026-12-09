@@ -90,6 +90,22 @@ impl SettingsQueue {
         })
     }
 
+    /// Keep monitor changes already moved here visible over a settings reply
+    /// or a failed monitor save, without taking them out of the queue.
+    pub(in crate::frontend) fn apply_monitor_patches(&self, settings: &mut Settings) {
+        for queued in &self.0 {
+            match queued {
+                Queued::Command(AppCommand::SetDesktopMonitor(patch), _) => {
+                    patch.clone().apply(&mut settings.desktop_monitor);
+                }
+                Queued::Command(AppCommand::SetTaskbarMonitor(patch), _) => {
+                    patch.clone().apply(&mut settings.taskbar_monitor);
+                }
+                _ => {}
+            }
+        }
+    }
+
     /// How many wait their turn.
     pub(in crate::frontend) fn waiting(&self) -> usize {
         self.0.len()
@@ -519,6 +535,48 @@ mod tests {
                 "set_close_to_tray"
             ]
         );
+    }
+
+    #[test]
+    fn queued_monitor_patches_survive_rollback_in_order() {
+        use crate::settings::{DesktopMonitorPatch, TaskbarMonitorPatch};
+
+        let mut held = Settings::default();
+        let mut queue = SettingsQueue::default();
+        for color in ["#112233", "#445566"] {
+            queue.push(
+                AppCommand::SetTaskbarMonitor(TaskbarMonitorPatch {
+                    value_color: Some(color.into()),
+                    ..Default::default()
+                }),
+                RequestMeta::default(),
+            );
+        }
+        queue.push(
+            AppCommand::SetDesktopMonitor(DesktopMonitorPatch {
+                value_color: Some("#778899".into()),
+                ..Default::default()
+            }),
+            RequestMeta::default(),
+        );
+        queue.apply_monitor_patches(&mut held);
+        assert_eq!(held.taskbar_monitor.value_color, "#445566");
+        assert_eq!(held.desktop_monitor.value_color, "#778899");
+        assert_eq!(queue.waiting(), 3);
+
+        // A newer patch still in the monitor queue wins over both.
+        TaskbarMonitorPatch {
+            value_color: Some("#AABBCC".into()),
+            ..Default::default()
+        }
+        .apply(&mut held.taskbar_monitor);
+        assert_eq!(held.taskbar_monitor.value_color, "#AABBCC");
+
+        // With no newer patches, the restored host value stays restored.
+        let mut restored = Settings::default();
+        let baseline = restored.taskbar_monitor.value_color.clone();
+        SettingsQueue::default().apply_monitor_patches(&mut restored);
+        assert_eq!(restored.taskbar_monitor.value_color, baseline);
     }
 
     /// A quit waits while the settings changes made before it are saved: the

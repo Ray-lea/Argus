@@ -4,6 +4,7 @@
 //! settings, and the limits that colour their readings one of their own
 //! (`thresholds`); a planned one is listed with what it will be. A list of
 //! the sections on the left follows the scroll (`section_rail`).
+mod color_picker;
 mod names;
 mod swap;
 mod thresholds;
@@ -19,6 +20,7 @@ use crate::frontend::monitors::{
 };
 use crate::frontend::reorder::{Flow, Lift, Lifted, Unseen};
 use crate::frontend::shift;
+use crate::frontend::state::ColorTarget;
 use crate::frontend::widgets::Tone;
 use crate::settings::{
     DeskLayout, DeskStyle, MONITOR_OPACITIES, Metric, Reading, TaskbarStyle, TrayIcon, TrayMenu,
@@ -221,13 +223,18 @@ impl Desktop {
             section("thresholds", thresholds, Vec::new()),
             section("planned", planned, Vec::new()),
         ];
-        self.section_page(
+        let page = self.section_page(
             "components",
             |this| &mut this.nav.components_rail,
             sections,
             window,
             cx,
-        )
+        );
+        div()
+            .size_full()
+            .child(page)
+            .children(self.color_picker_layer(window, cx))
+            .into_any_element()
     }
 
     /// Opens the page at a section (`SECTIONS`), as the tray's and the
@@ -1225,6 +1232,38 @@ impl Desktop {
                 .collect(),
             cx,
         );
+        use crate::settings::ColorMode;
+        let desk_color = self.segments(
+            "setting-desktopColor",
+            [
+                (ColorMode::System, "default"),
+                (ColorMode::Custom, "custom"),
+            ]
+            .iter()
+            .map(|&(mode, name)| {
+                (
+                    label(&format!("components.desktop.color.{name}")),
+                    None,
+                    FrontendAction::Invoke(crate::app_command::UiCommand::SetDesktopMonitor(
+                        DesktopMonitorPatch {
+                            value_color_mode: Some(mode),
+                            ..Default::default()
+                        },
+                    )),
+                    monitor.value_color_mode == mode,
+                )
+            })
+            .collect(),
+            cx,
+        );
+        let desk_color_pick = (monitor.value_color_mode == ColorMode::Custom).then(|| {
+            self.color_swatch_button(
+                ColorTarget::DesktopValue,
+                label("components.desktop.color.pick"),
+                &monitor.value_color,
+                cx,
+            )
+        });
         let panel = monitor.layout == DeskLayout::Panel;
         let style = panel.then(|| self.desk_style_card(monitor.style, window, cx));
         // Gauges are tiles: set apart already.
@@ -1290,6 +1329,16 @@ impl Desktop {
         cards.extend(style);
         cards.extend(grouping);
         cards.extend([
+            self.setting_text(
+                "desktopColor",
+                "ThemeIcon",
+                "components.desktop.color.title",
+                "components.desktop.color.desc",
+                desk_color_pick
+                    .into_iter()
+                    .chain(std::iter::once(desk_color))
+                    .collect(),
+            ),
             {
                 let title = label("components.desktop.topmost.title");
                 SectionCard::new(
@@ -1523,26 +1572,71 @@ impl Desktop {
                 .collect(),
             cx,
         );
-        let colored = self.segments(
-            "setting-taskbarColor",
-            [(false, "ink"), (true, "tone")]
-                .iter()
-                .map(|&(value, name)| {
-                    (
-                        label(&format!("components.taskbar.color.{name}")),
-                        None,
-                        FrontendAction::Invoke(crate::app_command::UiCommand::SetTaskbarMonitor(
-                            TaskbarMonitorPatch {
-                                colored: Some(value),
-                                ..Default::default()
-                            },
-                        )),
-                        monitor.colored == value,
-                    )
-                })
-                .collect(),
+        use crate::settings::ColorMode;
+        let label_color_mode = self.segments(
+            "setting-taskbarLabelColor",
+            [
+                (ColorMode::System, "system"),
+                (ColorMode::Device, "device"),
+                (ColorMode::Custom, "custom"),
+            ]
+            .iter()
+            .map(|&(mode, name)| {
+                (
+                    label(&format!("components.taskbar.labelColor.{name}")),
+                    None,
+                    FrontendAction::Invoke(crate::app_command::UiCommand::SetTaskbarMonitor(
+                        TaskbarMonitorPatch {
+                            label_color_mode: Some(mode),
+                            ..Default::default()
+                        },
+                    )),
+                    monitor.label_color_mode == mode,
+                )
+            })
+            .collect(),
             cx,
         );
+        let label_color_pick = (monitor.label_color_mode == ColorMode::Custom).then(|| {
+            self.color_swatch_button(
+                ColorTarget::TaskbarLabel,
+                label("components.taskbar.labelColor.pick"),
+                &monitor.label_color,
+                cx,
+            )
+        });
+        let value_color_mode = self.segments(
+            "setting-taskbarColor",
+            [
+                (ColorMode::System, "ink"),
+                (ColorMode::Device, "tone"),
+                (ColorMode::Custom, "custom"),
+            ]
+            .iter()
+            .map(|&(mode, name)| {
+                (
+                    label(&format!("components.taskbar.color.{name}")),
+                    None,
+                    FrontendAction::Invoke(crate::app_command::UiCommand::SetTaskbarMonitor(
+                        TaskbarMonitorPatch {
+                            value_color_mode: Some(mode),
+                            ..Default::default()
+                        },
+                    )),
+                    monitor.value_color_mode == mode,
+                )
+            })
+            .collect(),
+            cx,
+        );
+        let value_color_pick = (monitor.value_color_mode == ColorMode::Custom).then(|| {
+            self.color_swatch_button(
+                ColorTarget::TaskbarValue,
+                label("components.taskbar.color.pick"),
+                &monitor.value_color,
+                cx,
+            )
+        });
         let size = self.segments(
             "setting-taskbarSize",
             [
@@ -1565,6 +1659,27 @@ impl Desktop {
                 )
             })
             .collect(),
+            cx,
+        );
+        let weight_chosen = if monitor.font_weight >= 600 { 700 } else { 0 };
+        let font_weight = self.segments(
+            "setting-taskbarFontWeight",
+            [("standard", 0u16), ("bold", 700u16)]
+                .iter()
+                .map(|&(name, weight)| {
+                    (
+                        label(&format!("components.taskbar.fontWeight.{name}")),
+                        None,
+                        FrontendAction::Invoke(crate::app_command::UiCommand::SetTaskbarMonitor(
+                            TaskbarMonitorPatch {
+                                font_weight: Some(weight),
+                                ..Default::default()
+                            },
+                        )),
+                        weight_chosen == weight,
+                    )
+                })
+                .collect(),
             cx,
         );
         let opacity = self.select(
@@ -1629,9 +1744,8 @@ impl Desktop {
             style,
         ];
         // The box asking a reading's name, over the page: it takes no room.
-        let overlays: Vec<AnyElement> = self.naming_layer(window, cx).into_iter().collect();
-        // One row or two on a horizontal taskbar, and device-coloured values,
-        // belong to the labels style alone.
+        let overlays = self.naming_layer(window, cx).into_iter().collect();
+        // Only labels have a choice of row count.
         if labels {
             cards.push(self.setting_text(
                 "taskbarRows",
@@ -1640,14 +1754,31 @@ impl Desktop {
                 "components.taskbar.rows.desc",
                 vec![rows],
             ));
-            cards.push(self.setting_text(
+        }
+        cards.push(
+            self.setting_text(
+                "taskbarLabelColor",
+                "ThemeIcon",
+                "components.taskbar.labelColor.title",
+                "components.taskbar.labelColor.desc",
+                label_color_pick
+                    .into_iter()
+                    .chain(std::iter::once(label_color_mode))
+                    .collect(),
+            ),
+        );
+        cards.push(
+            self.setting_text(
                 "taskbarColor",
                 "ThemeIcon",
                 "components.taskbar.color.title",
                 "components.taskbar.color.desc",
-                vec![colored],
-            ));
-        }
+                value_color_pick
+                    .into_iter()
+                    .chain(std::iter::once(value_color_mode))
+                    .collect(),
+            ),
+        );
         cards.push(format);
         cards.extend([
             self.setting_text(
@@ -1658,6 +1789,13 @@ impl Desktop {
                 vec![size],
             ),
             self.taskbar_font_setting(cx),
+            self.setting_text(
+                "taskbarFontWeight",
+                "FontSizeIcon",
+                "components.taskbar.fontWeight.title",
+                "components.taskbar.fontWeight.desc",
+                vec![font_weight],
+            ),
             self.setting_text(
                 "taskbarOpacity",
                 "EyeIcon",
