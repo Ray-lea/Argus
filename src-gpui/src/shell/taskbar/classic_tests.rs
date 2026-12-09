@@ -374,6 +374,63 @@ fn classic_bar_keeps_the_offset_from_the_tray_and_stops_where_the_room_ends() {
     assert_eq!(bar.button_length(), 196);
 }
 
+#[test]
+fn classic_bar_leaves_buttons_another_program_narrowed_beside_it() {
+    let mut bar = Fixture::new(false);
+    let scale = unsafe { GetDpiForWindow(bar.host) }.max(96) as f32 / 96.;
+    {
+        // One reading: the buttons keep most of their length.
+        let mut state = bar.worker.shared.state.lock().unwrap();
+        state.groups.truncate(1);
+        state.offsets = TaskbarOffsets { tray: 20, start: 0 };
+    }
+    bar.refresh();
+    let monitor = rect_of(bar.worker.window.unwrap()).unwrap();
+    // TrafficMonitor narrows the buttons once more for its own window
+    // whenever their length is not the one it set last.
+    let other = bar.button_length() / 3;
+    assert!(other > (8. * scale).round() as i32);
+    let narrow_further = |bar: &Fixture| {
+        let strip = unsafe { GetParent(bar.buttons) }.unwrap();
+        let origin = rect_of(strip).unwrap()[0];
+        let buttons = rect_of(bar.buttons).unwrap();
+        unsafe {
+            SetWindowPos(
+                bar.buttons,
+                None,
+                buttons[0] - origin,
+                0,
+                buttons[2] - buttons[0] - other,
+                48,
+                SWP_NOACTIVATE | SWP_NOZORDER,
+            )
+            .unwrap();
+        }
+        bar.button_length()
+    };
+    let shared = narrow_further(&bar);
+    let resizes = RESIZES.get();
+    for _ in 0..3 {
+        bar.refresh();
+        assert_eq!(bar.button_length(), shared);
+        assert_eq!(rect_of(bar.worker.window.unwrap()).unwrap(), monitor);
+    }
+    assert_eq!(RESIZES.get(), resizes);
+    // Wanting more room, the monitor gives the buttons back what it took,
+    // and leaves the other program's narrowing after that too.
+    bar.worker.shared.state.lock().unwrap().offsets.tray = 0;
+    bar.refresh();
+    let given_back = bar.button_length();
+    assert!(given_back > shared);
+    let shared = narrow_further(&bar);
+    let resizes = RESIZES.get();
+    bar.refresh();
+    assert_eq!(bar.button_length(), shared);
+    assert_eq!(RESIZES.get(), resizes);
+    bar.worker.detach();
+    assert_eq!(bar.button_length(), 196);
+}
+
 /// How many times the monitor asked the main window (here: its taskbar) to
 /// show or hide the window, since asked last.
 fn toggles(host: HWND) -> usize {

@@ -84,6 +84,9 @@ struct Reservation {
     applied: i32,
     /// The shortest length Explorer has let the buttons take.
     minimum: i32,
+    /// The length the monitor last wanted the buttons to take; none before
+    /// it narrowed them, and once it gave the space back.
+    asked: Option<i32>,
 }
 
 impl Reservation {
@@ -134,6 +137,7 @@ impl ClassicSpace {
             natural: ends,
             applied: ends,
             minimum: 1,
+            asked: None,
         }));
         saved.applied = ends;
         let origin = bounds.origin - geometry.bar[axis];
@@ -148,9 +152,17 @@ impl ClassicSpace {
             let (layout, offset) = reach(length, offset, &mut fit, counted)?;
             let at = end - offset - [layout.width, layout.height][axis];
             let wanted = at - gap - start;
+            // Shorter still though the monitor wants no more length than
+            // before: another program narrowed them for a window of its own
+            // beside them, as TrafficMonitor does whenever their length
+            // changes (#176). Left so: lengthened back, they would be
+            // narrowed again at once, and flicker between the two.
+            let claimed = bounds.size[axis] < wanted - gap
+                && saved.asked.is_some_and(|asked| wanted <= asked);
+            saved.asked = Some(wanted);
             // Buttons at most a gap shorter than asked still clear the
             // monitor: asked again, Explorer would only lay them out so again.
-            if !(wanted - gap..=wanted).contains(&bounds.size[axis]) {
+            if !claimed && !(wanted - gap..=wanted).contains(&bounds.size[axis]) {
                 let held = bounds.start;
                 bounds = band.resize(bounds, wanted)?;
                 if bounds.start != held {
@@ -198,6 +210,7 @@ impl ClassicSpace {
             }
             saved.natural = saved.applied;
         }
+        saved.asked = None;
         self.reservation = Some(saved);
     }
 
