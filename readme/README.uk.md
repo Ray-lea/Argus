@@ -23,7 +23,7 @@
 </p>
 <!-- languages:end -->
 
-<a href="https://argustask.com/en/"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/website/en-dark.svg"><img src="../docs/images/website/en-light.svg" alt="Офіційний вебсайт та інтерактивна демонстрація"></picture></a>
+<a href="https://argustask.com/en/"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/website/uk-dark.svg"><img src="../docs/images/website/uk-light.svg" alt="Офіційний вебсайт та інтерактивна демонстрація"></picture></a>
 
 На [офіційному сайті](https://argustask.com/en/) можна випробувати інтерактивний інтерфейс і ознайомитися з функціями без завантаження та встановлення програми. Наразі сайт доступний, зокрема, англійською мовою.
 

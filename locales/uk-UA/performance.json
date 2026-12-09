@@ -419,7 +419,7 @@
     "feature": {
       "smart": "SMART",
       "trim": "TRIM",
-      "writeCache": "Енергонезалежний кеш запису",
+      "writeCache": "Енергозалежний кеш запису",
       "ncq": "NCQ"
     },
     "smart": "Атрибути SMART",
