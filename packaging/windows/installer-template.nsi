@@ -471,6 +471,11 @@ Section Uninstall
 
   !insertmacro CheckIfAppIsRunning "$INSTDIR\${MAINBINARYNAME}.exe" "${PRODUCTNAME}"
 
+  ; Argus: the check above is the last point where the uninstall can stop.
+  !ifmacrodef ARGUS_HOOK_UNINSTALL_COMMITTED
+    !insertmacro ARGUS_HOOK_UNINSTALL_COMMITTED
+  !endif
+
   ; Close verified task manager interface copies before removing their files.
   ${If} $DeleteAppDataCheckboxState = 1
   ${AndIf} $UpdateMode <> 1

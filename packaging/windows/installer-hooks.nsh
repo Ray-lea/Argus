@@ -116,7 +116,17 @@
     ; then the empty folders. Never blocks the uninstall.
     ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" --argus-sensor-setup-remove'
     ClearErrors
+  ${EndIf}
+!endif
+!macroend
 
+; Runs once the uninstall can no longer be cancelled: after the user agreed to
+; close Argus and it was closed. Cleanup that the uninstaller cannot undo goes
+; here, so an uninstall abandoned at that question leaves Argus complete.
+!macro ARGUS_HOOK_UNINSTALL_COMMITTED
+!if "${BUNDLEID}" == "dev.argus.taskmanager"
+  ; A real uninstall only, as in NSIS_HOOK_PREUNINSTALL.
+  ${If} $EXEDIR != $INSTDIR
     ; Remove the WSL daemons Argus installed, as the desktop user (the
     ; distributions are that account's). Never blocks the uninstall.
     ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" --argus-wsl-daemon-remove'
