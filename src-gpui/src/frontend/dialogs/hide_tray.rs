@@ -60,19 +60,15 @@ pub(in crate::frontend) fn lost(view: &SettingsView) -> Vec<(&'static str, &'sta
 
 impl Desktop {
     /// The tray's settings page note while the icon is hidden: a warning
-    /// when only starting Argus again opens the window, otherwise that the
-    /// tray settings wait for the icon.
-    pub(in crate::frontend) fn tray_hidden_note(&self) -> AnyElement {
-        let p = self.nav.palette;
-        if Reopen::of(&self.held.settings).only_relaunch() {
+    /// when only starting Argus again opens the window.
+    pub(in crate::frontend) fn tray_hidden_note(&self) -> Option<AnyElement> {
+        Reopen::of(&self.held.settings).only_relaunch().then(|| {
             self.setting_note(
                 "WarningIcon",
-                p.heat,
+                self.nav.palette.heat,
                 label("components.tray.show.onlyRelaunch"),
             )
-        } else {
-            self.setting_note("InfoIcon", p.accent, label("components.tray.show.hidden"))
-        }
+        })
     }
 
     /// The question before the tray icon is hidden: a badge and the title,

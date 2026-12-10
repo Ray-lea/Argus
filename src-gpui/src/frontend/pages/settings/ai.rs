@@ -75,9 +75,10 @@ impl Desktop {
                 "MCP".to_owned(),
             ],
         ));
-        cards.push(self.ai_status_card(on));
-        cards.push(self.ai_prompt_card(cx));
-        cards.push(self.ai_client_card(cx));
+        // How it stands and how a client is set up matter only while it is on.
+        cards.push(self.ai_status_card(on).folded("aiAccessStatus", on));
+        cards.push(self.ai_prompt_card(cx).folded("aiAccessPrompt", on));
+        cards.push(self.ai_client_card(cx).folded("aiAccessClient", on));
     }
 
     /// A button that copies `text`, named `what` in the toast; inert until

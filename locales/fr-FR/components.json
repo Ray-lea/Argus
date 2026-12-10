@@ -34,7 +34,6 @@
     "show": {
       "title": "Afficher l’icône dans la zone de notification",
       "desc": "Désactivé, Argus continue de s’exécuter en arrière-plan ; l’échantillonnage, l’historique et les règles se poursuivent.",
-      "hidden": "L’icône est masquée. Les réglages ci-dessous s’appliquent dès qu’elle est de nouveau affichée.",
       "onlyRelaunch": "Le raccourci global, le moniteur de barre des tâches et le moniteur de bureau sont désactivés : une fois la fenêtre fermée, seul un nouveau lancement d’Argus la rouvre."
     },
     "hide": {

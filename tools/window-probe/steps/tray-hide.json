@@ -1,5 +1,5 @@
 {
-  "about": "检查组件页的“显示托盘图标”开关：关闭时先弹出隐藏托盘图标的对话框（`inspectLayout.dialog`），列出隐藏期间不可用的功能与仍可打开窗口的方式，Esc 取消后开关不变，Enter 确认后发出 `set_tray` 且 `visible` 为 false（`inspectLayout.skippedRequest`）；全局快捷键停用时对话框改为琥珀色警告。再以 `data` 给出隐藏后的设置，截取托盘分组的淡化设置与说明、仅能再次启动时的警告，以及“更新”分组中新版本通知的说明。使用模拟快照，不创建真实托盘图标。",
+  "about": "检查组件页的“显示托盘图标”开关：关闭时先弹出隐藏托盘图标的对话框（`inspectLayout.dialog`），列出隐藏期间不可用的功能与仍可打开窗口的方式，Esc 取消后开关不变，Enter 确认后发出 `set_tray` 且 `visible` 为 false（`inspectLayout.skippedRequest`）；全局快捷键停用时对话框改为琥珀色警告。再以 `data` 给出隐藏后的设置，截取托盘分组收起依赖图标的设置、仅能再次启动时的警告，以及“更新”分组中新版本通知的说明。使用模拟快照，不创建真实托盘图标。",
   "window": [1100, 760],
   "steps": [
     {"control":{"page":"components","pointerOutside":true},"capture":"tray-shown-dark"},
@@ -11,8 +11,8 @@
     {"control":{"data":{"settings":{"hotkeyEnabled":false}}}},
     {"control":{"clickAnchor":"trayVisible"},"inspect":"layout","label":"hide-relaunch-only","expect":{"dialog.kind":"hideTray"},"capture":"hide-dialog-relaunch-dark"},
     {"control":{"keys":["escape"]}},
-    {"note":"Hidden: the tray settings are faded under a note."},
-    {"control":{"data":{"settings":{"trayVisible":false}},"pointerOutside":true},"capture":"tray-hidden-dark"},
+    {"note":"Hidden: the settings that go with the icon fold away."},
+    {"control":{"data":{"settings":{"trayVisible":false}},"pointerOutside":true},"inspect":"layout","label":"tray-hidden","expect":{"sections.folded.components.0":"trayIcon","sections.folded.components.2":"trayMenu"},"capture":"tray-hidden-dark"},
     {"control":{"data":{"settings":{"trayVisible":false,"hotkeyEnabled":false}}},"capture":"tray-hidden-relaunch-dark"},
     {"note":"Shown again at once, without asking."},
     {"control":{"clickAnchor":"trayVisible"},"inspect":"layout","label":"show-again","expect":{"dialog":null,"skippedRequest.command":"set_tray","skippedRequest.args.visible":true}},
