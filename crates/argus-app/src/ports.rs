@@ -117,6 +117,9 @@ pub struct KernelSensorError {
     /// Other software registered the shared driver outside its official
     /// folders: asked first, the official setup may replace it.
     pub replaceable: bool,
+    /// The name the interface gives the guide's section that tells how to
+    /// resolve the error, where there is one.
+    pub help: Option<&'static str>,
 }
 
 impl From<String> for KernelSensorError {
@@ -124,6 +127,7 @@ impl From<String> for KernelSensorError {
         Self {
             message,
             replaceable: false,
+            help: None,
         }
     }
 }

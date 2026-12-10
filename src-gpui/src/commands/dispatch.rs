@@ -324,7 +324,10 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
                 Ok(view) => Ok(AppReply::Settings(view)),
                 // The card asks whether to replace it, not only shows it.
                 Err(error) if error.replaceable => Ok(AppReply::SensorDriverForeign(error.message)),
-                Err(error) => Err(error.message.into()),
+                Err(error) => Err(HostActionError::guided(
+                    error.message,
+                    error.help.and_then(crate::help::Help::from_name),
+                )),
             }
         }
         AppCommand::ClearHistory => {
@@ -371,6 +374,10 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
         }
         AppCommand::OpenProjectPage { page } => {
             commands::open_project_page(page)?;
+            Ok(AppReply::Unit)
+        }
+        AppCommand::OpenHelp { help } => {
+            commands::open_help(help)?;
             Ok(AppReply::Unit)
         }
         AppCommand::OpenLatestRelease => {

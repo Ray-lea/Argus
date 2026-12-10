@@ -15,6 +15,7 @@
     "off": "Off"
   },
   "refreshStatus": "Refresh status",
+  "errorHelp": "How to fix",
   "vitals": {
     "title": "Process overview band",
     "desc": "Automatic mode collapses the overview band when the window runs out of room.",

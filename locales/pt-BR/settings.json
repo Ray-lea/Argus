@@ -15,6 +15,7 @@
     "off": "Desativado"
   },
   "refreshStatus": "Atualizar status",
+  "errorHelp": "Como resolver",
   "vitals": {
     "title": "Faixa de resumo de processos",
     "desc": "O modo automático recolhe a faixa de resumo quando não há espaço suficiente na janela.",

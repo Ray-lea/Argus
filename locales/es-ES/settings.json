@@ -15,6 +15,7 @@
     "off": "Desactivado"
   },
   "refreshStatus": "Actualizar estado",
+  "errorHelp": "Cómo solucionarlo",
   "vitals": {
     "title": "Resumen de recursos",
     "desc": "El modo automático oculta el resumen si falta espacio en la ventana.",

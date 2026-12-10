@@ -202,7 +202,9 @@ impl Desktop {
                 self.glyph("PulseIcon"),
                 label("settings.ai.status.title"),
                 Some(said.clone().into_any_element()),
-                failure.map(|code| tr!("settings.ai.status.failed", code = code.to_string())),
+                failure.map(|code| {
+                    tr!("settings.ai.status.failed", code = code.to_string()).into_any_element()
+                }),
                 vec![self.state_pill(label(state), tone)],
             ),
             [label("settings.ai.status.title"), said, label(state)],

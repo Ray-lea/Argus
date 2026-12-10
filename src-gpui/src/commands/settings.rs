@@ -7,6 +7,7 @@ use argus_service::ServiceStatus;
 use super::{HostShellPort, ServicePrivilegeRouter};
 use crate::AppState;
 use crate::autostart;
+use crate::help::Guided;
 use crate::hotkey::HotkeyError;
 use crate::native_runtime::{Host, HostEvent};
 use crate::settings::{
@@ -42,14 +43,14 @@ pub fn get_settings(app: &Host) -> SettingsView {
     settings_view_with(app, true)
 }
 
-pub fn privileged_service_status() -> Result<ServiceStatus, String> {
-    argus_service::status().map_err(|issue| crate::errors::format_service_issue(&issue))
+pub fn privileged_service_status() -> Result<ServiceStatus, Guided> {
+    argus_service::status().map_err(|issue| crate::errors::service_failure(&issue))
 }
 
 pub fn manage_privileged_service(
     state: &AppState,
     action: argus_service::ManageServiceAction,
-) -> Result<ServiceStatus, String> {
+) -> Result<ServiceStatus, Guided> {
     let status = argus_service::manage(action)
         .inspect_err(|issue| {
             log::warn!(
@@ -58,7 +59,7 @@ pub fn manage_privileged_service(
                 issue.diagnostic()
             );
         })
-        .map_err(|issue| crate::errors::format_service_issue(&issue))?;
+        .map_err(|issue| crate::errors::service_failure(&issue))?;
     if matches!(
         action,
         argus_service::ManageServiceAction::Start | argus_service::ManageServiceAction::Install
@@ -109,12 +110,12 @@ pub fn set_administrator_mode(
     enabled: bool,
     defer: bool,
     repair: Option<bool>,
-) -> Result<argus_service::admin::Status, String> {
+) -> Result<argus_service::admin::Status, Guided> {
     crate::admin::set_mode(app, enabled, defer, repair)
 }
 
 /// Applies a deferred administrator start change.
-pub fn apply_administrator_mode(app: &Host) -> Result<(), String> {
+pub fn apply_administrator_mode(app: &Host) -> Result<(), Guided> {
     crate::admin::apply_mode(app)
 }
 

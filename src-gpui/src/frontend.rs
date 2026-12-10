@@ -67,6 +67,7 @@ use gpui_kit::*;
 use model::{Row, boolean, number, text, values};
 use prefs::PrefsFileExt as _;
 use serde_json::{Value, json};
+use state::CardError;
 use std::{
     cell::{Cell, RefCell},
     collections::{HashMap, HashSet},

@@ -12,6 +12,7 @@ mod disk_reads;
 mod errors;
 mod explorer;
 mod frontend;
+mod help;
 mod hotkey;
 mod installer;
 mod instance;

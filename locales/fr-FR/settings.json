@@ -15,6 +15,7 @@
     "off": "Désactivé"
   },
   "refreshStatus": "Actualiser l’état",
+  "errorHelp": "Comment résoudre",
   "vitals": {
     "title": "Vue d’ensemble des ressources",
     "desc": "Le mode automatique replie la vue d’ensemble quand la fenêtre manque de place.",

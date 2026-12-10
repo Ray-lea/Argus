@@ -218,7 +218,13 @@ impl Desktop {
         let error = status
             .filter(|status| matches!(status.state, UpdatePhase::Error | UpdatePhase::Ready))
             .and_then(|status| status.error.clone())
-            .or_else(|| self.overlay.errors.get("install").cloned());
+            .or_else(|| {
+                self.overlay
+                    .errors
+                    .get("install")
+                    .map(|error| error.text.clone())
+            })
+            .map(IntoElement::into_any_element);
         cards.push(SectionCard::new(
             self.setting(
                 "update",

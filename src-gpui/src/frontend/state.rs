@@ -4,6 +4,26 @@
 
 use super::*;
 
+/// A failure shown on a card, with the section of the guide that tells how to
+/// resolve it, where there is one.
+#[derive(Clone, Debug, PartialEq)]
+pub(in crate::frontend) struct CardError {
+    pub text: String,
+    pub help: Option<crate::help::Help>,
+}
+
+impl CardError {
+    pub fn new(text: String, help: Option<crate::help::Help>) -> Self {
+        Self { text, help }
+    }
+}
+
+impl From<String> for CardError {
+    fn from(text: String) -> Self {
+        Self { text, help: None }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq)]
 pub(in crate::frontend) struct ProcessChromeMeasurement {
     pub bar_width: Pixels,
@@ -306,7 +326,7 @@ pub(in crate::frontend) struct OverlayModalState {
     /// File-lock searches started.
     pub lock_searches: u64,
     /// Error messages surfaced on settings cards and inline controls.
-    pub errors: HashMap<String, String>,
+    pub errors: HashMap<String, CardError>,
     /// Whether the active Explorer restart was triggered from file-lock detection.
     pub explorer_locker: bool,
     /// Pending "restarting Explorer" toast ID while the operation runs.
