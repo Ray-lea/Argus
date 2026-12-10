@@ -200,7 +200,9 @@ Shell 报告 `NIN_POPUPOPEN` 后，主窗口的原生计时器（`SetTimer`）�
 
 ## 任务栏监控
 
-任务栏监控（`shell/taskbar.rs`）是所选显示器任务栏的分层子窗口，运行在独立线程 `argus-taskbar` 的消息循环中。跨线程的父子窗口共用输入队列，单独的线程使界面线程繁忙时不阻塞任务栏，Explorer 卡顿也只影响这个线程。窗口带 `WS_EX_NOPARENTNOTIFY`，创建与销毁不向 Explorer 发送通知。
+任务栏监控（`shell/taskbar.rs`）是所选显示器任务栏的分层子窗口，运行在独立线程 `argus-taskbar` 的消息循环中。单独的线程使界面线程繁忙时不阻塞任务栏，Explorer 卡顿也只影响这个线程。窗口带 `WS_EX_NOPARENTNOTIFY`，创建与销毁不向 Explorer 发送通知。
+
+创建其他线程窗口的子窗口时，系统把两个线程的输入状态关联在一起（同 `AttachThreadInput`）。Argus 以管理员身份运行时，任务栏随之不再接受普通权限程序以 `SendInput` 发来的输入（UIPI 将其丢弃）：鼠标手势、按键映射等工具重发的右键打不开任务栏菜单，单击也无效（#398）。监控的线程创建窗口后随即解除这一关联（`taskbar/input.rs`），监控自身照常接收指针消息。
 
 ### 多显示器
 

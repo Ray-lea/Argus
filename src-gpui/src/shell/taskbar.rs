@@ -11,11 +11,13 @@
 //! primary, so after the displays change the monitor also looks again when
 //! the display chosen became primary or stopped being primary.
 //!
-//! A child window of another thread's window shares that thread's input
-//! queue, and the taskbar's thread belongs to the shell. The monitor's window
-//! therefore lives on a thread of its own with a message loop of its own:
-//! a busy interface never holds up the taskbar, and a shell that stops
-//! answering holds up only this thread. The window is made with
+//! The taskbar's thread belongs to the shell. The monitor's window lives on a
+//! thread of its own with a message loop of its own: a busy interface never
+//! holds up the taskbar, and a shell that stops answering holds up only this
+//! thread. Making a child window of the taskbar ties this thread's input to
+//! the shell's; the thread unties it at once (`input`), or an elevated Argus
+//! would keep the taskbar from taking input that programs without elevation
+//! send it. The window is made with
 //! `WS_EX_NOPARENTNOTIFY`, so that making and closing it sends nothing to the
 //! shell, and what a click asks for is posted to the main window, whose
 //! thread acts on it: a click shows or hides Argus, as on the tray icon; a
@@ -43,6 +45,7 @@ mod classic;
 #[cfg(test)]
 mod classic_tests;
 mod flags;
+mod input;
 mod offset;
 mod parts;
 
@@ -1242,6 +1245,7 @@ impl Worker {
         };
         match window {
             Ok(window) => {
+                input::untie(host);
                 self.window = Some(window);
                 self.placed = None;
                 self.image.clear();
