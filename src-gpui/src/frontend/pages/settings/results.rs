@@ -191,6 +191,40 @@ impl Desktop {
                     }
                 }
             }
+            "export_config" => {
+                self.overlay.busy.remove("configTransfer");
+                self.notify_toast(ToastKind::Success, label("settings.transfer.exported"));
+            }
+            "read_config_import" => {
+                self.overlay.busy.remove("configTransfer");
+                if let AppReply::ImportedConfig(imported) = reply {
+                    self.confirm_import_config((**imported).clone(), window, cx);
+                }
+            }
+            "apply_imported_settings" => {
+                let (AppReply::SettingsBackup(previous_settings), Some(prefs)) =
+                    (reply, self.overlay.pending_import_prefs.take())
+                else {
+                    self.overlay.busy.remove("configTransfer");
+                    self.overlay.import_prefs_backup = None;
+                    return;
+                };
+                let prefs_write = self.prefs.replace(prefs);
+                self.request(
+                    AppCommand::FinishConfigImport {
+                        previous_settings: previous_settings.clone(),
+                        prefs_write,
+                    },
+                    None,
+                    RequestMeta::default(),
+                    window,
+                    cx,
+                );
+            }
+            "finish_config_import" => {
+                self.overlay.busy.remove("configTransfer");
+                self.overlay.import_prefs_backup = None;
+            }
             _ => {}
         }
     }
@@ -393,6 +427,28 @@ impl Desktop {
             ),
             "set_graphics_adapter" => {
                 self.notify_toast(ToastKind::Error, wrapped("settings.motion.gpu.error"))
+            }
+            "export_config" | "read_config_import" | "apply_imported_settings" => {
+                self.overlay.busy.remove("configTransfer");
+                self.overlay.pending_import_prefs = None;
+                self.overlay.import_prefs_backup = None;
+                self.notify_toast(ToastKind::Error, message.to_owned());
+            }
+            "finish_config_import" => {
+                self.overlay.busy.remove("configTransfer");
+                self.overlay.pending_import_prefs = None;
+                if let Some(backup) = self.overlay.import_prefs_backup.take()
+                    && matches!(
+                        error,
+                        HostActionError::Transfer {
+                            op: argus_app::settings::transfer::TransferOp::ImportApply,
+                            ..
+                        }
+                    )
+                {
+                    self.prefs.restore_in_memory(backup);
+                }
+                self.notify_toast(ToastKind::Error, message.to_owned());
             }
             _ => return false,
         }

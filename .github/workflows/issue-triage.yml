@@ -1,0 +1,81 @@
+# Deterministic issue and pull request triage: status labels, maintainer slash
+# commands, author reply transitions, missing UI screenshot notices, duplicate
+# added-file warnings, and merge conflict checks.
+#
+# Why `pull_request_target` is safe here: `actions/checkout` checks out only
+# three triage scripts from the default branch (`persist-credentials: false`,
+# no `ref` override) and never checks out or runs any code from the pull
+# request itself. The script only reads pull request metadata and file lists
+# from the event JSON file and the GitHub API, and user-supplied text is never
+# interpolated into shell commands.
+name: Issue triage
+
+on:
+  issue_comment:
+    types: [created]
+  issues:
+    types: [opened, edited, labeled, closed]
+  pull_request_target:
+    types: [opened, reopened, ready_for_review, edited, synchronize]
+
+permissions: {}
+
+concurrency:
+  group: issue-triage-${{ github.event.issue.number || github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  triage:
+    # Starts a runner only for events the script can act on: an author's reply while waiting on them,
+    # a maintainer's comment that may hold a command, and label changes that move needs-triage.
+    if: >-
+      github.event.sender.type != 'Bot' && (
+        (
+          github.event_name == 'issue_comment' &&
+          github.event.comment.user.type != 'Bot' && (
+            (
+              github.event.comment.user.login == github.event.issue.user.login && (
+                contains(github.event.issue.labels.*.name, 'needs-info') ||
+                contains(github.event.issue.labels.*.name, 'waiting-for-author')
+              )
+            ) || (
+              contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association) &&
+              (startsWith(github.event.comment.body, '/') || contains(github.event.comment.body, fromJSON('"\n/"')))
+            )
+          )
+        ) || (
+          github.event_name == 'issues' && (
+            (github.event.action == 'opened' && !contains(github.event.issue.labels.*.name, 'needs-triage')) ||
+            (
+              github.event.action == 'edited' &&
+              github.event.sender.login == github.event.issue.user.login &&
+              contains(github.event.issue.labels.*.name, 'needs-info')
+            ) || (
+              github.event.action == 'labeled' &&
+              contains(github.event.issue.labels.*.name, 'needs-triage') &&
+              contains(fromJSON('["confirmed","planned","needs-info","out-of-scope","wontfix","duplicate"]'), github.event.label.name)
+            ) ||
+            (github.event.action == 'closed' && contains(github.event.issue.labels.*.name, 'needs-triage'))
+          )
+        ) ||
+        github.event_name == 'pull_request_target'
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/issue-triage.mjs
+            scripts/lib/issue-triage.mjs
+            scripts/lib/console-language.mjs
+          sparse-checkout-cone-mode: false
+      - name: Triage issue or pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/issue-triage.mjs event

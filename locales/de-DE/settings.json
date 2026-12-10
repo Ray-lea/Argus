@@ -8,7 +8,8 @@
     "data": "Daten und Verlauf",
     "ai": "KI-Zugriff",
     "rules": "Regeln",
-    "update": "Updates"
+    "update": "Updates",
+    "transfer": "Import und Export"
   },
   "toggle": {
     "on": "Ein",
@@ -753,5 +754,30 @@
   "search": {
     "placeholder": "Einstellungen suchen",
     "noMatch": "Keine passenden Einstellungen"
+  },
+  "transfer": {
+    "title": "Konfigurationsdatei",
+    "desc": "Einstellungen und Oberflächeneinstellungen in eine Datei exportieren, um sie auf einem anderen Computer oder nach einer Neuinstallation zu importieren. Argus wird nach dem Import neu gestartet.",
+    "excluded": "Nicht enthalten sind aufgezeichneter Verlauf, Autostart bei der Anmeldung, Ausführung als Administrator, Kernelsensoren, KI-Zugriff, der Verlaufsordner, Hardwarebeschleunigung und Grafikkartenauswahl sowie die Bildschirmpositionen von Fenster und Desktop-Monitor.",
+    "export": "Exportieren…",
+    "import": "Importieren…",
+    "filter": "Argus-Konfiguration",
+    "fileStem": "Argus-Konfiguration",
+    "exported": "Konfigurationsdatei wurde exportiert.",
+    "confirm": {
+      "title": "Konfiguration importieren",
+      "body": "Dadurch werden die aktuellen Einstellungen und Oberflächeneinstellungen ersetzt, anschließend wird Argus neu gestartet.\n\nExportiert aus Argus {version}, {time}",
+      "action": "Importieren und neu starten"
+    },
+    "error": {
+      "export": "Konfigurationsdatei konnte nicht exportiert werden: {error}",
+      "read": "Konfigurationsdatei konnte nicht gelesen werden: {error}",
+      "tooLarge": "Die Konfigurationsdatei überschreitet 4 MiB und kann nicht importiert werden.",
+      "notConfig": "Die ausgewählte Datei ist keine Argus-Konfigurationsdatei.",
+      "newerVersion": "Diese Konfigurationsdatei wurde von einer neueren Version von Argus exportiert. Aktualisieren Sie zuerst Argus.",
+      "corrupt": "Die Konfigurationsdatei ist beschädigt und kann nicht importiert werden.",
+      "apply": "Konfiguration konnte nicht importiert werden: {error}",
+      "restart": "Die Konfiguration wurde importiert, aber Argus konnte nicht neu gestartet werden: {error}"
+    }
   }
 }

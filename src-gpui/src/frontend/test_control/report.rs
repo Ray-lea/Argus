@@ -274,6 +274,12 @@ impl Desktop {
                     .as_ref()
                     .and(self.trace.table_csv.as_ref())
             );
+            layout["configTransfer"] = json!(
+                self.options
+                    .fixture
+                    .as_ref()
+                    .and(self.trace.config_transfer.as_ref())
+            );
             layout["caption"] = json!({"keepOnTop":self.keeps_on_top(),"keepOnTopIsClient":keep_on_top_is_client,"underCaptionsDrags":under_captions_drags});
             let (level, tab_icons) = self.bar_state(window);
             let anchors = self.nav.anchors.borrow();

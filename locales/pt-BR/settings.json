@@ -8,7 +8,8 @@
     "data": "Dados e histórico",
     "ai": "Acesso de IA",
     "rules": "Regras",
-    "update": "Atualizações"
+    "update": "Atualizações",
+    "transfer": "Importação e exportação"
   },
   "toggle": {
     "on": "Ativado",
@@ -761,5 +762,30 @@
   "search": {
     "placeholder": "Pesquisar ajustes",
     "noMatch": "Nenhuma configuração correspondente"
+  },
+  "transfer": {
+    "title": "Arquivo de configuração",
+    "desc": "Exporta as configurações e preferências da interface para um arquivo para importar em outro computador ou após reinstalar. O Argus será reiniciado após a importação.",
+    "excluded": "Não inclui o histórico gravado, a inicialização ao entrar, a execução como administrador, os sensores do kernel, o acesso de IA, a pasta de histórico, a aceleração de hardware e a seleção de placa gráfica, nem a posição na tela da janela e do monitor da área de trabalho.",
+    "export": "Exportar…",
+    "import": "Importar…",
+    "filter": "Configuração do Argus",
+    "fileStem": "Configuracao do Argus",
+    "exported": "Arquivo de configuração exportado.",
+    "confirm": {
+      "title": "Importar configuração",
+      "body": "Isso substituirá as configurações e preferências atuais da interface e reiniciará o Argus.\n\nExportado do Argus {version}, {time}",
+      "action": "Importar e reiniciar"
+    },
+    "error": {
+      "export": "Não foi possível exportar o arquivo de configuração: {error}",
+      "read": "Não foi possível ler o arquivo de configuração: {error}",
+      "tooLarge": "O arquivo de configuração excede 4 MiB e não pode ser importado.",
+      "notConfig": "O arquivo selecionado não é um arquivo de configuração do Argus.",
+      "newerVersion": "Este arquivo de configuração foi exportado por uma versão mais recente do Argus. Atualize o Argus primeiro.",
+      "corrupt": "O conteúdo do arquivo de configuração está corrompido e não pode ser importado.",
+      "apply": "Não foi possível importar a configuração: {error}",
+      "restart": "A configuração foi importada, mas não foi possível reiniciar o Argus: {error}"
+    }
   }
 }

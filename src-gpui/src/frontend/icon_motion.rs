@@ -71,7 +71,9 @@ impl Motion {
             "UpdateIcon" | "DownloadIcon" | "TrayIcon" | "SortDescendingIcon" | "ChevronDown" => {
                 Self::Nudge(0., 2.)
             }
-            "SortAscendingIcon" | "ChevronUp" | "TransferIcon" => Self::Nudge(0., -2.),
+            "UploadIcon" | "SortAscendingIcon" | "ChevronUp" | "TransferIcon" => {
+                Self::Nudge(0., -2.)
+            }
             "ExternalIcon" | "ExternalLinkIcon" => Self::Nudge(1.5, -1.5),
             // Drawn pointing left in a right-to-left interface (`theme::glyph`).
             "ChevronRight" | "GoToIcon" | "ArrowRightIcon"

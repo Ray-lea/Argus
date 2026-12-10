@@ -5,7 +5,7 @@
 # collector tests, and the interface checks with real windows. Hosted runners
 # are thrown away after each job. Pushes stay unchecked (see check.yml); when
 # main has not changed since the last successful nightly, only the security
-# audits and the external link check run. What each job covers:
+# audits, the external link check, and issue triage run. What each job covers:
 # docs/development/release.md#nightly.
 name: Nightly
 
@@ -108,6 +108,31 @@ jobs:
           path: target/nightly/links
           if-no-files-found: ignore
           retention-days: 7
+
+  # Issue timeouts, old-thread locking, conflict checks, and Monday's digest
+  # advance on wall-clock time, so they run every night even without new commits.
+  triage:
+    name: Issue triage
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+      discussions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/issue-triage.mjs
+            scripts/lib/issue-triage.mjs
+            scripts/lib/console-language.mjs
+          sparse-checkout-cone-mode: false
+      - name: Triage issues and pull requests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/issue-triage.mjs nightly
 
   package:
     needs: changes
@@ -337,7 +362,7 @@ jobs:
 
   summary:
     name: Summary
-    needs: [changes, check, audit, links, package, upgrade, privileged, live, arm64, ui]
+    needs: [changes, check, audit, links, triage, package, upgrade, privileged, live, arm64, ui]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

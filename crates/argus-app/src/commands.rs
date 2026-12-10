@@ -36,11 +36,13 @@ use crate::ports::{
     GraphicsPort, KernelSensorError, PrivilegeRouter, PrivilegedOperation, PrivilegedReply,
     PrivilegedRoute, ShellPort,
 };
+use crate::preferences::Preferences;
 use crate::sampler::{ClearHistoryError, Control, Sampler, StorageController};
+use crate::settings::transfer::{self, ImportedConfig, TransferError, TransferOp};
 use crate::settings::{
     BACKGROUND_INTERVALS, DesktopMonitorPatch, GraphicsAdapter, HistoryLeftBehind,
-    HistoryOptionsPatch, Language, SettingsStore, TaskbarMonitorPatch, Theme, ThresholdsPatch,
-    TrayPatch, Unsaved,
+    HistoryOptionsPatch, Language, Settings, SettingsStore, TaskbarMonitorPatch, Theme,
+    ThresholdsPatch, TrayPatch, Unsaved,
 };
 use crate::tasks::TaskError;
 
@@ -851,6 +853,50 @@ pub fn set_close_to_tray(store: &SettingsStore, value: bool) -> Result<(), Strin
         .update(|s| s.close_to_tray = value)
         .map_err(|e| os_message::io_error(&e))?;
     Ok(())
+}
+
+/// Exports current in-memory settings and preferences to `path`.
+pub fn export_config(
+    store: &SettingsStore,
+    preferences: &Preferences,
+    app_version: &str,
+    now: time::OffsetDateTime,
+    path: &Path,
+) -> Result<(), (TransferOp, TransferError)> {
+    let settings = store.get();
+    let bytes = transfer::export(&settings, preferences, app_version, now).map_err(|error| {
+        (
+            TransferOp::Export,
+            TransferError::from(std::io::Error::other(error)),
+        )
+    })?;
+    transfer::write_file(path, &bytes).map_err(|error| (TransferOp::Export, error))
+}
+
+/// Reads and validates a configuration file from `path` without modifying state.
+pub fn read_config_import(path: &Path) -> Result<ImportedConfig, (TransferOp, TransferError)> {
+    transfer::read_file(path).map_err(|error| (TransferOp::ImportRead, error))
+}
+
+/// Merges `imported` over `store`'s local-only fields and persists atomically,
+/// returning the pre-import settings snapshot for rollback if a later step fails.
+pub fn apply_imported_settings(
+    store: &SettingsStore,
+    imported: &Settings,
+) -> Result<Settings, (TransferOp, TransferError)> {
+    let mut previous = None;
+    store
+        .update(|current| {
+            previous = Some(current.clone());
+            *current = transfer::merge_settings(imported, current);
+        })
+        .map_err(|error| (TransferOp::ImportApply, TransferError::from(error)))?;
+    Ok(previous.expect("captured before update"))
+}
+
+/// Restores `previous` settings after a post-settings import step failed.
+pub fn rollback_imported_settings(store: &SettingsStore, previous: Settings) {
+    let _ = store.update(|current| *current = previous);
 }
 
 /// Saves whether AI clients are answered; `apply` opens or closes the pipe.

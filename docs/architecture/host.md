@@ -465,6 +465,28 @@ v0.5.0 及更早版本写下的完整文件在下次保存时精简；新版本�
 
 第 1 步移除历史页的时间范围：v0.5.0 及更早版本保存单击所选的范围，打开历史页时却总是显示最近 1 小时。
 
+### 配置导入与导出
+
+`crates/argus-app/src/settings/transfer.rs` 负责配置文件的写出、校验与合并。文件为带缩进的 UTF-8 JSON，顶层包含格式版本 `argusConfig`（当前为 `1`）、应用版本 `appVersion`、带时区偏移的导出时间 `exportedAt`，以及两部分内容：
+
+- `settings`：与 `settings.json` 相同，仅含与默认值不同的项，取自 `SettingsStore` 内存中的当前值（含尚未落盘的修改）。
+- `preferences`：前端 `Prefs` 内存中的全部偏好，含迁移计数 `migrations`；不含窗口位置 `window`。
+
+与本机、本次安装或安全相关的设置不导出，导入时保留本机现值，导出与导入共用 `keep_local` 决定这些项：
+
+- 引导与版本状态：`onboarding`、`seenVersion`
+- 本机路径与显卡：`historyDir`、`hardwareAcceleration`、`graphicsAdapter`
+- 需要显式开启的驱动与隐私开关：`kernelSensors`、`aiAccess`
+- 屏幕坐标：`desktopMonitor.position`
+
+导入在后台线程读取文件，拒绝超过 4 MiB、缺少 `argusConfig` 或其版本高于当前支持版本的文件。文件中未出现的设置恢复默认值，偏好键经 `FilePreferenceStore::valid_key` 过滤。
+
+确认导入后，宿主先经 `SettingsStore::update` 写入合并后的设置（`unread` 状态下照常拒绝保存），再由 `Prefs::replace` 整体替换 `preferences.json` 中的偏好；偏好写入失败时，设置回滚为导入前的副本。重启后 `Prefs::migrate` 补跑旧文件缺少的迁移步骤。
+
+写入后经 `src-gpui/src/restart.rs` 重新启动生效。旧进程以自身程序启动新进程，再按正常退出路径保存并退出。新进程只带身份参数（`--test`、`--identifier`）、窗口隐藏时的 `--hidden` 与 `--after-exit <旧进程 PID>`，不转发其他一次性参数。
+
+新进程继承旧进程的权限级别，不经计划任务或特权服务启动，也跳过管理员运行的转交。获取单实例锁之前，它等待 `--after-exit` 指定的进程退出，最多 20 秒，以免把激活转交给正在退出的旧进程。
+
 ## 数据目录与标识
 
 配置目录保存 `settings.json` 与 `preferences.json`，本地数据目录保存更新文件、诊断日志和磁盘详情的读取标记。

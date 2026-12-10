@@ -160,6 +160,8 @@ pub(in crate::frontend) struct FixtureTrace {
     pub last_copy: Option<String>,
     /// The CSV an export would have written, with its suggested name.
     pub table_csv: Option<Value>,
+    /// The configuration JSON an export or import would have written or read.
+    pub config_transfer: Option<Value>,
     /// The last command a fixture did not carry out, with its arguments.
     pub skipped_request: Option<Value>,
     /// The last process watch action sent.
@@ -350,6 +352,10 @@ pub(in crate::frontend) struct OverlayModalState {
     pub privilege_stop_check: Option<smol::Task<bool>>,
     /// Sample timestamp when the last privileged service action finished.
     pub privilege_acted_at: Option<i64>,
+    /// Imported preferences waiting for settings persistence before replacement.
+    pub pending_import_prefs: Option<argus_app::preferences::Preferences>,
+    /// Pre-import in-memory preferences kept for rollback if writing fails.
+    pub import_prefs_backup: Option<argus_app::preferences::Preferences>,
     /// The installed families the font dialog lists.
     pub fonts: FontCatalog,
 }
