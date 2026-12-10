@@ -1301,6 +1301,7 @@ pub fn website_page(homepage: &str, locale: Locale, path: &str) -> String {
         Locale::FrFr => "/fr",
         Locale::RuRu => "/ru",
         Locale::TrTr => "/tr",
+        Locale::UkUa => "/uk",
         Locale::PtBr | Locale::HeIl => "/en",
     };
     format!("{}{folder}{path}", homepage.trim_end_matches('/'))
@@ -1876,6 +1877,10 @@ mod tests {
         assert_eq!(
             website_page("https://argustask.com", Locale::TrTr, "/download/"),
             "https://argustask.com/tr/download/"
+        );
+        assert_eq!(
+            website_page("https://argustask.com", Locale::UkUa, "/download/"),
+            "https://argustask.com/uk/download/"
         );
     }
 

@@ -71,7 +71,8 @@
     "ruRU": "Русский",
     "trTR": "Türkçe",
     "ptBR": "Português (Brasil)",
-    "heIL": "עברית"
+    "heIL": "עברית",
+    "ukUA": "Українська"
   },
   "build": {
     "development": "Versión de desarrollo",

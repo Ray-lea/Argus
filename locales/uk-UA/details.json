@@ -1,0 +1,116 @@
+{
+  "deselect": "Зняти виділення",
+  "resize": "Змінити розмір панелі відомостей",
+  "overview": {
+    "title": "Цей ПК",
+    "hide": "Приховати характеристики ПК",
+    "show": "Показати характеристики ПК",
+    "copy": "Копіювати характеристики ПК як текст",
+    "copyWhat": "Характеристики ПК",
+    "copyPart": "{kind}: {name}",
+    "selectTip": "Виберіть програму або процес, щоб побачити його відомості. Виберіть повторно, щоб зняти виділення.",
+    "closeTip": "Використайте {icon} на панелі інструментів сторінки, щоб згорнути панель.",
+    "tips": "Підказки",
+    "tipsCollapse": "Згорнути підказки",
+    "tipsExpand": "Розгорнути підказки",
+    "cpu": "Процесор",
+    "cores": {
+      "one": "{count} ядро",
+      "few": "{count} ядра",
+      "many": "{count} ядер",
+      "other": "{count} ядра"
+    },
+    "hybrid": " ({performance} продуктивних ядер + {efficiency} енергоефективних ядер)",
+    "hybridLp": " ({performance} P-ядер + {efficiency} E-ядер + {lowPower} енергоощадних LP E-ядер)",
+    "hybridLpOnly": " ({performance} P-ядер + {lowPower} енергоощадних LP E-ядер)",
+    "threads": {
+      "one": "{count} потік",
+      "few": "{count} потоки",
+      "many": "{count} потоків",
+      "other": "{count} потоку"
+    },
+    "base": "Базова частота {speed}",
+    "slots": "Використано слотів: {used} із {total}",
+    "disk": "Накопичувачі",
+    "gpu": "Графіка",
+    "vram": "{size} виділеної пам’яті",
+    "sharedMemory": "Використовує спільну пам’ять",
+    "battery": "Акумулятор",
+    "designed": "Проєктна ємність {capacity}",
+    "health": "Стан {percent}%"
+  },
+  "exited": {
+    "title": "Процес завершився"
+  },
+  "group": {
+    "count": {
+      "one": "{count} процес",
+      "few": "{count} процеси",
+      "many": "{count} процесів",
+      "other": "{count} процесу"
+    },
+    "earliest": "Запущено найраніше",
+    "members": "Процеси ({count})",
+    "open": "Показати відомості про PID {pid}"
+  },
+  "services": "Запущені служби ({count})",
+  "section": {
+    "process": "Процес",
+    "resources": "Ресурси",
+    "totals": "Підсумки",
+    "location": "Розташування файлу",
+    "commandLine": "Командний рядок",
+    "version": "Версія файлу"
+  },
+  "parent": "Батьківський процес",
+  "parentLink": "{name} ({pid})",
+  "noParent": "Немає (PID {pid})",
+  "started": "Запущено",
+  "cpuTime": "Процесорний час",
+  "user": "Ім’я користувача",
+  "integrity": "Рівень цілісності",
+  "integrityLevel": {
+    "untrusted": "Ненадійний",
+    "low": "Низький",
+    "medium": "Середній",
+    "mediumPlus": "Вище середнього",
+    "high": "Високий (підвищений)",
+    "system": "Системний",
+    "protected": "Захищений"
+  },
+  "architecture": "Архітектура",
+  "arch": {
+    "x64": "64-бітна (x64)",
+    "x86": "32-бітна (x86)",
+    "arm64": "ARM64",
+    "arm": "ARM"
+  },
+  "priority": "Пріоритет",
+  "session": "Сеанс",
+  "privateWs": "Приватний робочий набір",
+  "workingSet": "Робочий набір",
+  "commit": "Обсяг виділеної пам’яті",
+  "peak": " (пік: {value})",
+  "contextSwitches": "Перемикання контексту",
+  "pageFaults": "Помилки сторінок",
+  "eventRate": "{value}/с",
+  "hardFaultRate": " (жорсткі: {value}/с)",
+  "hardFaults": " (жорсткі: {value})",
+  "operationRate": " ({value} операцій/с)",
+  "operations": " ({value} операцій)",
+  "gpuEngine": " ({engine})",
+  "gpuDedicated": "Виділена пам’ять GPU",
+  "gpuShared": "Спільна пам’ять GPU",
+  "powerTrend": "{level} · тенденція: {trend}",
+  "netNeedsAdmin": "Щоб переглянути, запустіть Argus від імені адміністратора",
+  "threads": "Потоки",
+  "handles": "Дескриптори",
+  "noAccess": "Відомості про командний рядок і користувача недоступні з поточними правами. Спробуйте запустити Argus від імені адміністратора.",
+  "product": "Продукт",
+  "version": "Версія",
+  "copy": {
+    "action": "Копіювати відомості (Ctrl+Shift+C)",
+    "heading": "[{name}]",
+    "field": "{name}: {value}"
+  }
+}
