@@ -5,6 +5,7 @@ use argus_core::{
     inspector::{Entry, Kind, Request},
 };
 use windows::Win32::Foundation::CloseHandle;
+use windows::Win32::System::JobObjects::CreateJobObjectW;
 use windows::Win32::System::Threading::{
     CreateEventW, GetCurrentProcess, GetCurrentThreadId, GetProcessTimes,
 };
@@ -28,6 +29,7 @@ fn main() {
         NtBirthTicks(((created.dwHighDateTime as u64) << 32 | created.dwLowDateTime as u64) as i64)
             .to_birth_ms();
     let tid = unsafe { GetCurrentThreadId() };
+    let job = unsafe { CreateJobObjectW(None, None) }.unwrap();
     let event = unsafe {
         CreateEventW(
             None,
@@ -51,7 +53,11 @@ fn main() {
         }
         assert!(!report.entries.is_empty());
         match kind {
-            Kind::Handles => assert!(report.entries.iter().any(|row| matches!(row, Entry::Handle { name: Some(name), .. } if name.ends_with("ArgusInspectorSmoke")))),
+            Kind::Handles => {
+                assert!(report.entries.iter().any(|row| matches!(row, Entry::Handle { name: Some(name), .. } if name.ends_with("ArgusInspectorSmoke"))));
+                assert!(report.entries.iter().any(|row| matches!(row, Entry::Handle { value, object_type: Some(_), name: None, .. } if *value == job.0 as u64)));
+                assert!(report.incomplete);
+            },
             Kind::Modules => assert!(report.entries.iter().any(|row| matches!(row, Entry::Module { path: Some(p), .. } if p.to_lowercase().ends_with("kernel32.dll")))),
             Kind::Threads => assert!(report.entries.iter().any(|row| matches!(row, Entry::Thread { tid: got, .. } if *got == tid))),
         }
@@ -71,4 +77,5 @@ fn main() {
         assert!(report.entries.is_empty());
     }
     unsafe { CloseHandle(event) }.unwrap();
+    unsafe { CloseHandle(job) }.unwrap();
 }

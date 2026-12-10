@@ -7,6 +7,7 @@ use crate::{
 };
 use windows::Wdk::Foundation::{NtQueryObject, OBJECT_INFORMATION_CLASS};
 use windows::Win32::Foundation::{DUPLICATE_SAME_ACCESS, DuplicateHandle, HANDLE, HMODULE};
+use windows::Win32::System::JobObjects::CreateJobObjectW;
 use windows::Win32::System::ProcessStatus::{
     EnumProcessModulesEx, GetModuleFileNameExW, GetModuleInformation, LIST_MODULES_ALL, MODULEINFO,
 };
@@ -201,12 +202,48 @@ fn resolved_handle(value: u64, local: HANDLE) -> Option<Entry> {
     })
 }
 
+fn emit_resolved(entry: Option<Entry>, emit: &mut impl FnMut(Event) -> bool) -> bool {
+    let Some(entry) = entry else {
+        return emit(Event::Partial);
+    };
+    if matches!(
+        &entry,
+        Entry::Handle {
+            object_type: None,
+            ..
+        } | Entry::Handle { name: None, .. }
+    ) && !emit(Event::Partial)
+    {
+        return false;
+    }
+    emit(Event::Resolved(entry))
+}
+
+// Identify Job entries without opening or duplicating any target Job. The
+// empty probe belongs to this helper and never has processes assigned to it.
+fn job_type() -> Option<(u32, String)> {
+    let probe = OwnedHandle(unsafe { CreateJobObjectW(None, None) }.ok()?);
+    let name = object_text(probe.0, 2)?;
+    let mut buffer = AlignedBuf::with_capacity(64 * 1024);
+    let own = nt::process_handles(
+        unsafe { GetCurrentProcess() },
+        64,
+        8 * 1024 * 1024,
+        &mut buffer,
+    )
+    .ok()?;
+    own.iter()
+        .find(|entry| entry.handle == probe.0.0 as usize)
+        .map(|entry| (entry.object_type, name))
+}
+
 fn handles(
     request: Request,
     after: Option<u64>,
     emit: &mut impl FnMut(Event) -> bool,
 ) -> Result<(), ActionError> {
     let process = open(request, PROCESS_QUERY_INFORMATION | PROCESS_DUP_HANDLE)?;
+    let job = job_type();
     let mut buffer = AlignedBuf::with_capacity(64 * 1024);
     let entries = nt::process_handles(process.0, 0, 32 * 1024 * 1024, &mut buffer)
         .map_err(|e| nt_error(e.0))?;
@@ -225,7 +262,10 @@ fn handles(
         for h in &entries {
             if !emit(Event::Entry(Entry::Handle {
                 value: h.handle as u64,
-                object_type: None,
+                object_type: job
+                    .as_ref()
+                    .filter(|(kind, _)| *kind == h.object_type)
+                    .map(|(_, name)| name.clone()),
                 name: None,
                 access: h.granted_access,
             })) {
@@ -233,10 +273,22 @@ fn handles(
             }
         }
     }
+    // Fail closed if the Job type could not be classified: publish the table,
+    // but do not blindly duplicate foreign objects.
+    let Some((job_kind, _)) = job else {
+        emit(Event::Partial);
+        return Ok(());
+    };
     for h in entries
         .into_iter()
         .filter(|h| after.is_none_or(|a| h.handle as u64 > a))
     {
+        if h.object_type == job_kind {
+            if !emit(Event::Partial) {
+                break;
+            }
+            continue;
+        }
         if !emit(Event::Progress(h.handle as u64)) {
             return Ok(());
         }
@@ -259,8 +311,7 @@ fn handles(
         } else {
             None
         };
-        let event = resolved.map_or(Event::Partial, Event::Resolved);
-        if !emit(event) {
+        if !emit_resolved(resolved, emit) {
             break;
         }
     }
@@ -271,6 +322,56 @@ fn handles(
 mod tests {
     use super::{Event, Kind, Request, scan};
     use crate::{NtBirthTicks, actions::ActionError, nt};
+
+    #[test]
+    fn failed_text_queries_are_partial_but_unnamed_objects_are_complete() {
+        use super::{Entry, emit_resolved};
+        for (kind, name, partial) in [
+            (Some("Event"), Some(""), false),
+            (Some("Event"), None, true),
+            (None, Some("known"), true),
+        ] {
+            let mut events = Vec::new();
+            assert!(emit_resolved(
+                Some(Entry::Handle {
+                    value: 1,
+                    object_type: kind.map(str::to_owned),
+                    name: name.map(str::to_owned),
+                    access: 2
+                }),
+                &mut |event| {
+                    events.push(event);
+                    true
+                }
+            ));
+            assert_eq!(
+                events.iter().any(|event| matches!(event, Event::Partial)),
+                partial
+            );
+            assert!(matches!(events.last(), Some(Event::Resolved(_))));
+        }
+    }
+
+    #[test]
+    fn known_job_entries_are_skipped_before_duplication() {
+        use super::CreateJobObjectW;
+        use crate::util::OwnedHandle;
+        let job = OwnedHandle(unsafe { CreateJobObjectW(None, None) }.unwrap());
+        let mut events = Vec::new();
+        super::scan_after(current(Kind::Handles), Some(job.0.0 as u64 - 1), |event| {
+            events.push(event);
+            false
+        })
+        .unwrap();
+        // Progress is emitted immediately before duplication for eligible
+        // entries. Job entries instead report an intentional partial result.
+        assert!(matches!(events.first(), Some(Event::Partial)));
+        assert!(
+            !events
+                .iter()
+                .any(|event| matches!(event, Event::Progress(_)))
+        );
+    }
 
     #[test]
     fn resolved_access_comes_from_the_retained_duplicate() {
