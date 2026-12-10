@@ -1443,6 +1443,17 @@ impl DirectXRenderer {
                         local.monochrome_sprites.push(item);
                     }
                 }
+                // Over opaque ink of this surface only (`foreground::plan`):
+                // their blend leaves the surface's alpha as it is.
+                PrimitiveBatch::SubpixelSprites { range, .. } => {
+                    for item in &scene.subpixel_sprites[range.clone()] {
+                        let mut item = *item;
+                        item.transformation.translation[0] += offset.x.0;
+                        item.transformation.translation[1] += offset.y.0;
+                        item.content_mask.bounds = item.content_mask.bounds + offset;
+                        local.subpixel_sprites.push(item);
+                    }
+                }
                 PrimitiveBatch::PolychromeSprites { range, .. } => copy!(polychrome_sprites, range),
                 _ => anyhow::bail!("unsupported cached foreground batch"),
             }
@@ -1505,6 +1516,7 @@ impl DirectXRenderer {
                     PrimitiveBatch::Quads(_)
                         | PrimitiveBatch::Underlines(_)
                         | PrimitiveBatch::MonochromeSprites { .. }
+                        | PrimitiveBatch::SubpixelSprites { .. }
                         | PrimitiveBatch::PolychromeSprites { .. }
                 )),
                 "unsupported cached foreground batch"

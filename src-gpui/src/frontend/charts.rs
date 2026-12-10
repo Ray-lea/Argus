@@ -871,6 +871,60 @@ fn layered_text<R>(cx: &mut App, paint: impl FnOnce(&mut App) -> R) -> R {
     cx.set_text_rendering_mode(mode);
     result
 }
+/// `child` painted with [`layered_text`]: for text over the curves that the
+/// chart layer does not paint itself. The hover readout is a deferred draw,
+/// and its translucent box lets the curves through.
+fn layered(child: impl IntoElement) -> Layered {
+    Layered(child.into_any_element())
+}
+struct Layered(AnyElement);
+impl Element for Layered {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
+        (self.0.request_layout(window, cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.0.prepaint(window, cx);
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        layered_text(cx, |cx| self.0.paint(window, cx));
+    }
+}
 fn chart_group(id: &str) -> &'static str {
     if id.starts_with("vital-") {
         "vitals"
@@ -1413,7 +1467,7 @@ impl Plot for TimePlot {
                     .bg(ink.opacity(0.3)),
             )
             .child(dots)
-            .child(tip);
+            .child(layered(tip));
         Some(overlay.into_any_element())
     }
 }
