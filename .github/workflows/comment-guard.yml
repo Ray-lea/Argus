@@ -1,0 +1,40 @@
+# Folds comments that tell people to run a command which downloads code and runs it: bots post them as
+# "fixes" under new issues within a minute (#297). What counts is in scripts/lib/comment-guard.mjs. Only
+# main is checked out, and the comment is read from the event file as text, never put into a command.
+name: Comment guard
+
+on:
+  issue_comment:
+    types: [created, edited]
+  discussion_comment:
+    types: [created, edited]
+
+permissions: {}
+
+jobs:
+  guard:
+    # The people scripts/lib/comment-guard.mjs leaves alone, so that their comments start no runner.
+    if: >-
+      github.event.comment.user.type != 'Bot' &&
+      !contains(fromJSON('["OWNER","MEMBER","COLLABORATOR","CONTRIBUTOR"]'), github.event.comment.author_association) &&
+      github.event.comment.user.login != (github.event.issue.user.login || github.event.discussion.user.login)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+      discussions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/comment-guard.mjs
+            scripts/lib/comment-guard.mjs
+            scripts/lib/console-language.mjs
+          sparse-checkout-cone-mode: false
+      - name: Fold a command that downloads code and runs it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/comment-guard.mjs

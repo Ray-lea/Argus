@@ -4,7 +4,7 @@
 
 ## 持续集成
 
-以下 GitHub Actions 工作流分别负责检查、发布和官网部署。Windows 构建与测试使用 stable MSVC Rust。另有独立的 [SignPath 测试签名流程](signing.md#测试工作流)。
+以下 GitHub Actions 工作流分别负责检查、发布、官网部署和评论区防护。Windows 构建与测试使用 stable MSVC Rust。另有独立的 [SignPath 测试签名流程](signing.md#测试工作流)。
 
 | 工作流 | 触发方式 | 作用 |
 | --- | --- | --- |
@@ -14,6 +14,7 @@
 | [`release.yml`](#release) | 推送 `v*` 标签 | 核对标签，构建、签名并发布 GitHub Release |
 | [`website.yml`](#website) | 手动运行、发布完成后调用 | 以已发布的稳定版构建并部署官网 |
 | [`winget.yml`](#winget) | 手动运行、稳定版发布完成后调用 | 生成、校验并向 `microsoft/winget-pkgs` 提交 WinGet 清单 |
+| [`comment-guard.yml`](#comment-guard) | 发表或编辑 issue、拉取请求与讨论的评论 | 折叠要求运行“下载并直接执行”命令的评论，并在该处警告 |
 
 日常提交与普通分支推送前，按改动范围完成相关验证；已覆盖当前改动的结果可复用，纯文档修改核对内容与相关链接即可。正式发布前运行 `start.bat check`，并用 `node scripts/notices.mjs --check` 核对第三方许可声明。
 
@@ -131,6 +132,23 @@ node scripts/live-tests.mjs [组名…]   # --list 列出各组
 [`winget.yml`](../../.github/workflows/winget.yml) 可手动运行（支持 `dry_run` 仅生成与校验），也在正式稳定版发布完成后、且仓库变量 `ARGUS_WINGET_PUBLISH=true` 时由 `release.yml` 调用；预发布版本不触发该任务。
 
 工作流从已发布的 GitHub Release 读取 `SHA256SUMS.txt` 与发布日期，调用 `scripts/packages.mjs` 生成 1.28.0 多文件清单。随后在 `windows-latest` 上运行 `winget validate` 校验，通过后由专用 Bot 账号的 fork 向 `microsoft/winget-pkgs` 提交或更新拉取请求。配置见[发布到 WinGet](#发布到-winget)。
+
+### comment-guard
+
+[`comment-guard.yml`](../../.github/workflows/comment-guard.yml) 在评论发表或编辑时运行，只检查与仓库无关的账号在他人的 issue、拉取请求或讨论下发表的评论；所有者、成员、协作者、贡献者、机器人与 issue 作者本人的评论不检查。这类评论由机器人账号在新 issue 发出后几十秒内发表，伪装成排查建议，要求运行 `iex (irm …)` 一类的命令，从网络下载脚本并直接执行，见 [#297](https://github.com/Ray-lea/Argus/issues/297)。
+
+判断规则在 `scripts/lib/comment-guard.mjs`，宁可漏判，不误判他人的正常评论：
+
+- 只认完整的命令：下载的内容被直接执行（`irm … | iex`、`iex (irm …)` 及其变形），下载的程序随即被启动，由 `mshta`、`msiexec` 等程序直接运行网址，或 PowerShell 的编码命令。仅提到 `iex`、`irm`，或省略了地址的写法不算。
+- 引用他人的行（以 `>` 开头）与 HTML 注释不检查。代码块之外的文字明确提醒不要运行，或指出这是恶意评论时，视为警告。
+- Scoop、uv 与 Chocolatey 的官方安装命令不算。
+- 判断前先还原 PowerShell 与 cmd 的转义（`` i`ex ``、`i^ex`）、全角字符、弯引号、不可见字符与 HTML 实体。
+
+命中后以垃圾信息为由折叠该评论，并在同一 issue 或讨论下发出一条中英文警告，每处仅发一次；不删除评论，也不封禁账号。误判时在该评论的菜单中单击 **Unhide** 即可恢复。要检查一段评论是否会被折叠，将其保存为文件后运行：
+
+```powershell
+node scripts/comment-guard.mjs <文件>
+```
 
 ## 提交信息
 
