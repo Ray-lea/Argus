@@ -114,7 +114,7 @@
       "many": "Núcleos alterados em {count} processos; não foi possível alterar {failed}: {error}",
       "other": "Núcleos alterados em {count} processos; não foi possível alterar {failed}: {error}"
     },
-    "done": "{name} agora usa: {priority}."
+    "done": "Os núcleos padrão de {name} foram definidos como “{priority}”."
   },
   "efficiency": {
     "on": {
@@ -288,9 +288,9 @@
     "cpuSets": {
       "failed": "Não foi possível alterar os núcleos usados pelos processos selecionados. {error}",
       "done": {
-        "one": "{count} processo agora usa: {priority}.",
-        "many": "{count} processos agora usam: {priority}.",
-        "other": "{count} processos agora usam: {priority}."
+        "one": "Os núcleos padrão de {count} processo foram definidos como “{priority}”.",
+        "many": "Os núcleos padrão de {count} processos foram definidos como “{priority}”.",
+        "other": "Os núcleos padrão de {count} processos foram definidos como “{priority}”."
       }
     },
     "efficiency": {

@@ -105,7 +105,7 @@
       "one": "{count} işlemin çekirdekleri değiştirildi; {failed} tanesi değiştirilemedi: {error}",
       "other": "{count} işlemin çekirdekleri değiştirildi; {failed} tanesi değiştirilemedi: {error}"
     },
-    "done": "{name} artık şu çekirdekleri kullanıyor: {priority}."
+    "done": "{name} işleminin varsayılan çekirdekleri “{priority}” olarak ayarlandı."
   },
   "efficiency": {
     "on": {
@@ -265,8 +265,8 @@
     "cpuSets": {
       "failed": "Seçili işlemlerin kullandığı çekirdekler değiştirilemedi. {error}",
       "done": {
-        "one": "{count} işlem artık şu çekirdekleri kullanıyor: {priority}.",
-        "other": "{count} işlem artık şu çekirdekleri kullanıyor: {priority}."
+        "one": "{count} işlemin varsayılan çekirdekleri “{priority}” olarak ayarlandı.",
+        "other": "{count} işlemin varsayılan çekirdekleri “{priority}” olarak ayarlandı."
       }
     },
     "efficiency": {

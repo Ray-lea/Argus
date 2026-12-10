@@ -96,7 +96,7 @@
     "partial": {
       "other": "{count} 件のプロセスのコアを変更しました。{failed} 件は変更できませんでした：{error}"
     },
-    "done": "{name} は現在 {priority} で動作しています。"
+    "done": "{name} の既定のコアを「{priority}」に設定しました。"
   },
   "efficiency": {
     "on": {
@@ -223,7 +223,7 @@
     },
     "cpuSets": {
       "failed": "選択したプロセスが使用するコアを変更できませんでした。{error}",
-      "done": "{count} 件のプロセスは現在 {priority} で動作しています。"
+      "done": "{count} 件のプロセスの既定のコアを「{priority}」に設定しました。"
     },
     "efficiency": {
       "on": {

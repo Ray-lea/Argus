@@ -78,7 +78,7 @@
       "notFound": "{name} 已经退出。"
     },
     "partial": "已更改 {count} 个进程使用的核心，{failed} 个未能更改：{error}",
-    "done": "{name} 现在使用：{priority}。"
+    "done": "{name} 的默认核心已设为“{priority}”。"
   },
   "efficiency": {
     "on": {
@@ -195,7 +195,7 @@
     },
     "cpuSets": {
       "failed": "无法更改所选进程使用的核心。{error}",
-      "done": "{count} 个进程现在使用：{priority}。"
+      "done": "已将 {count} 个进程的默认核心设为“{priority}”。"
     },
     "efficiency": {
       "on": {

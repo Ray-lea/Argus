@@ -78,7 +78,7 @@
       "notFound": "‘{name}’ 프로세스는 이미 종료되었습니다."
     },
     "partial": "프로세스 {count}개의 코어를 변경했습니다. 변경하지 못한 프로세스: {failed}개 ({error})",
-    "done": "‘{name}’ 프로세스가 이제 다음 코어를 사용합니다: {priority}."
+    "done": "‘{name}’ 프로세스의 기본 코어를 ‘{priority}’(으)로 설정했습니다."
   },
   "efficiency": {
     "on": {
@@ -195,7 +195,7 @@
     },
     "cpuSets": {
       "failed": "선택한 프로세스가 사용하는 코어를 변경하지 못했습니다. {error}",
-      "done": "프로세스 {count}개가 이제 다음 코어를 사용합니다: {priority}."
+      "done": "프로세스 {count}개의 기본 코어를 ‘{priority}’(으)로 설정했습니다."
     },
     "efficiency": {
       "on": {

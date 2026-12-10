@@ -105,7 +105,7 @@
       "one": "Changed the cores of {count} process; {failed} couldn't be changed: {error}",
       "other": "Changed the cores of {count} processes; {failed} couldn't be changed: {error}"
     },
-    "done": "{name} now runs on: {priority}."
+    "done": "The default cores of {name} have been set to “{priority}”."
   },
   "efficiency": {
     "on": {
@@ -265,8 +265,8 @@
     "cpuSets": {
       "failed": "Couldn't change the cores the selected processes run on. {error}",
       "done": {
-        "one": "{count} process now runs on: {priority}.",
-        "other": "{count} processes now run on: {priority}."
+        "one": "The default cores of {count} process have been set to “{priority}”.",
+        "other": "The default cores of {count} processes have been set to “{priority}”."
       }
     },
     "efficiency": {

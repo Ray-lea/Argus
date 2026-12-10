@@ -114,7 +114,7 @@
       "many": "Cœurs modifiés pour {count} processus ; non modifiés : {failed}. {error}",
       "other": "Cœurs modifiés pour {count} processus ; non modifiés : {failed}. {error}"
     },
-    "done": "{name} utilise désormais : {priority}."
+    "done": "Les cœurs par défaut de {name} sont désormais « {priority} »."
   },
   "efficiency": {
     "on": {
@@ -288,9 +288,9 @@
     "cpuSets": {
       "failed": "Impossible de modifier les cœurs utilisés par les processus sélectionnés. {error}",
       "done": {
-        "one": "{count} processus utilise désormais : {priority}.",
-        "many": "{count} processus utilisent désormais : {priority}.",
-        "other": "{count} processus utilisent désormais : {priority}."
+        "one": "Les cœurs par défaut de {count} processus sont désormais « {priority} ».",
+        "many": "Les cœurs par défaut de {count} processus sont désormais « {priority} ».",
+        "other": "Les cœurs par défaut de {count} processus sont désormais « {priority} »."
       }
     },
     "efficiency": {

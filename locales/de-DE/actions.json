@@ -105,7 +105,7 @@
       "one": "Kerne von {count} Prozess geändert; nicht geändert: {failed}. {error}",
       "other": "Kerne von {count} Prozessen geändert; nicht geändert: {failed}. {error}"
     },
-    "done": "{name} läuft jetzt auf: {priority}."
+    "done": "Die Standardkerne von {name} wurden auf „{priority}“ gesetzt."
   },
   "efficiency": {
     "on": {
@@ -265,8 +265,8 @@
     "cpuSets": {
       "failed": "Die Kerne der ausgewählten Prozesse konnten nicht geändert werden. {error}",
       "done": {
-        "one": "{count} Prozess läuft jetzt auf: {priority}.",
-        "other": "{count} Prozesse laufen jetzt auf: {priority}."
+        "one": "Die Standardkerne von {count} Prozess wurden auf „{priority}“ gesetzt.",
+        "other": "Die Standardkerne von {count} Prozessen wurden auf „{priority}“ gesetzt."
       }
     },
     "efficiency": {
