@@ -27,6 +27,7 @@ const labels = {
   ru: "Сайт и демо",
   tr: "Web sitesi ve canlı demo",
   "pt-BR": "Site e demonstração",
+  uk: "Офіційний сайт та інтерактивна демонстрація",
   ar: "الموقع الرسمي والتجربة المباشرة",
 };
 

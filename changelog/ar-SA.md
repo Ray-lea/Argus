@@ -1,6 +1,6 @@
 # سجل التغييرات
 
-[简体中文](zh-CN.md) · [繁體中文](zh-TW.md) · [English](en-US.md) · [Español](es-ES.md) · [Deutsch](de-DE.md) · [日本語](ja-JP.md) · [한국어](ko-KR.md) · [Français](fr-FR.md) · [Русский](ru-RU.md) · [Türkçe](tr-TR.md) · [Português (Brasil)](pt-BR.md) · [עברית](he-IL.md) · **العربية**
+[简体中文](zh-CN.md) · [繁體中文](zh-TW.md) · [English](en-US.md) · [Español](es-ES.md) · [Deutsch](de-DE.md) · [日本語](ja-JP.md) · [한국어](ko-KR.md) · [Français](fr-FR.md) · [Русский](ru-RU.md) · [Türkçe](tr-TR.md) · [Português (Brasil)](pt-BR.md) · [עברית](he-IL.md) · [Українська](uk-UA.md) · **العربية**
 
 التغييرات المرئية للمستخدم في كل إصدار من Argus. تتبع الإصدارات [الترقيم الدلالي](https://semver.org/lang/ar/). تُرجم هذا الملف من [سجل التغييرات بالصينية المبسطة](zh-CN.md)، بندًا ببند.
 

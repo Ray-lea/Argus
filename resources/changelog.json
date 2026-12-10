@@ -12,6 +12,7 @@
     { "locale": "tr-TR", "name": "Türkçe", "title": "Değişiklik günlüğü" },
     { "locale": "pt-BR", "name": "Português (Brasil)", "title": "Registro de alterações" },
     { "locale": "he-IL", "name": "עברית", "title": "היסטוריית שינויים" },
+    { "locale": "uk-UA", "name": "Українська", "title": "Журнал змін" },
     { "locale": "ar-SA", "name": "العربية", "title": "سجل التغييرات" }
   ],
   "sections": {
@@ -28,6 +29,7 @@
       "tr-TR": ["Uyumsuz değişiklikler"],
       "pt-BR": ["Alterações incompatíveis"],
       "he-IL": ["שינויים שוברי תאימות"],
+      "uk-UA": ["Несумісні зміни"],
       "ar-SA": ["تغييرات غير متوافقة"]
     },
     "feature": {
@@ -43,6 +45,7 @@
       "tr-TR": ["Yeni özellikler"],
       "pt-BR": ["Novos recursos"],
       "he-IL": ["תכונות חדשות"],
+      "uk-UA": ["Нові можливості", "Функції"],
       "ar-SA": ["ميزات جديدة"]
     },
     "fix": {
@@ -58,6 +61,7 @@
       "tr-TR": ["Düzeltmeler"],
       "pt-BR": ["Correções"],
       "he-IL": ["תיקונים"],
+      "uk-UA": ["Виправлення"],
       "ar-SA": ["إصلاحات"]
     },
     "performance": {
@@ -73,6 +77,7 @@
       "tr-TR": ["Performans"],
       "pt-BR": ["Desempenho"],
       "he-IL": ["ביצועים"],
+      "uk-UA": ["Продуктивність"],
       "ar-SA": ["الأداء"]
     },
     "upgrade": {
@@ -88,6 +93,7 @@
       "tr-TR": ["Yükseltme notları"],
       "pt-BR": ["Notas de atualização"],
       "he-IL": ["הערות שדרוג"],
+      "uk-UA": ["Оновлення", "Примітки щодо оновлення"],
       "ar-SA": ["ملاحظات التحديث"]
     },
     "known": {
@@ -103,6 +109,7 @@
       "tr-TR": ["Bilinen sınırlamalar", "Bilinen sorunlar"],
       "pt-BR": ["Limitações conhecidas", "Problemas conhecidos"],
       "he-IL": ["מגבלות ידועות", "בעיות ידועות"],
+      "uk-UA": ["Відомі обмеження", "Відомі проблеми"],
       "ar-SA": ["قيود معروفة", "مشكلات معروفة"]
     },
     "revert": {
@@ -118,6 +125,7 @@
       "tr-TR": ["Geri alınan değişiklikler"],
       "pt-BR": ["Alterações revertidas"],
       "he-IL": ["ביטולים"],
+      "uk-UA": ["Скасовані зміни"],
       "ar-SA": ["التراجعات"]
     },
     "other": {
@@ -133,6 +141,7 @@
       "tr-TR": ["Diğer", "Dahil edilen değişiklikler"],
       "pt-BR": ["Outras alterações", "Alterações incluídas"],
       "he-IL": ["שונות", "שינויים כלולים"],
+      "uk-UA": ["Інше", "Додаткові зміни"],
       "ar-SA": ["أخرى", "تغييرات مضمّنة"]
     }
   }

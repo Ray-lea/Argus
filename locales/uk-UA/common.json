@@ -1,0 +1,83 @@
+{
+  "cancel": "Скасувати",
+  "close": "Закрити",
+  "enable": "Увімкнути",
+  "disable": "Вимкнути",
+  "delete": "Видалити",
+  "enabled": "Увімкнено",
+  "disabled": "Вимкнено",
+  "on": "Увімк.",
+  "off": "Вимк.",
+  "start": "Запустити",
+  "stop": "Зупинити",
+  "restart": "Перезапустити",
+  "expand": "Розгорнути",
+  "collapse": "Згорнути",
+  "none": "Немає",
+  "name": "Назва",
+  "status": "Стан",
+  "filterColumn": "Фільтрувати за стовпцем «{column}»",
+  "command": "Команда",
+  "copyName": "Копіювати назву",
+  "copyPath": "Копіювати шлях",
+  "openFileLocation": "Відкрити розташування файлу",
+  "openFileLocationFailed": "Не вдалося відкрити розташування файлу: {error}",
+  "goToProcess": "Перейти до процесу",
+  "endProcess": "Завершити завдання",
+  "endProcessTree": "Завершити дерево процесів",
+  "efficiencyMode": "Режим ефективності",
+  "privilegedService": "Привілейована служба",
+  "listSeparator": ", ",
+  "resource": {
+    "cpu": "CPU",
+    "memory": "Пам’ять",
+    "disk": "Диск",
+    "network": "Мережа",
+    "gpu": "GPU",
+    "npu": "NPU",
+    "battery": "Акумулятор",
+    "temperature": "Температура"
+  },
+  "languageSystem": "Як у Windows",
+  "keys": {
+    "space": "Пробіл"
+  },
+  "edit": {
+    "cut": "Вирізати",
+    "copy": "Копіювати",
+    "paste": "Вставити",
+    "selectAll": "Вибрати все"
+  },
+  "marks": {
+    "pin": "Закріпити вгорі",
+    "unpin": "Відкріпити",
+    "pinned": "Закріплено",
+    "addNote": "Додати примітку",
+    "editNote": "Редагувати примітку",
+    "deleteNote": "Видалити примітку",
+    "note": "Примітка",
+    "placeholder": "Коротко опишіть призначення",
+    "save": "Зберегти"
+  },
+  "languageName": {
+    "zhCN": "简体中文",
+    "zhTW": "繁體中文",
+    "enUS": "English",
+    "esES": "Español",
+    "deDE": "Deutsch",
+    "jaJP": "日本語",
+    "koKR": "한국어",
+    "frFR": "Français",
+    "ruRU": "Русский",
+    "trTR": "Türkçe",
+    "ptBR": "Português (Brasil)",
+    "heIL": "עברית",
+    "ukUA": "Українська",
+    "arSA": "العربية"
+  },
+  "build": {
+    "development": "Тестова збірка",
+    "test": "Бета",
+    "stable": "Стабільна"
+  }
+}

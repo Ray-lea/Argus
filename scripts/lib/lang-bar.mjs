@@ -30,6 +30,7 @@ const names = {
   ru: "Русский",
   tr: "Türkçe",
   "pt-BR": "Português (Brasil)",
+  uk: "Українська",
   ar: "العربية",
 };
 

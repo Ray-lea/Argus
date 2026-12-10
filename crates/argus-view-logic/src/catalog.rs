@@ -43,6 +43,7 @@ pub fn register() {
     register!(TrTr, "tr-TR");
     register!(PtBr, "pt-BR");
     register!(HeIl, "he-IL");
+    register!(UkUa, "uk-UA");
     register!(ArSa, "ar-SA");
 }
 

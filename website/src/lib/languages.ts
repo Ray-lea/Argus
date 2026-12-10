@@ -10,6 +10,7 @@ export const languages = [
   { id: "fr", tag: "fr-FR", name: "Français", readme: "readme/README.fr.md", requirements: "Configuration requise" },
   { id: "ru", tag: "ru-RU", name: "Русский", readme: "readme/README.ru.md", requirements: "Системные требования" },
   { id: "tr", tag: "tr-TR", name: "Türkçe", readme: "readme/README.tr.md", requirements: "Sistem gereksinimleri" },
+  { id: "uk", tag: "uk-UA", name: "Українська", readme: "readme/README.uk.md", requirements: "Системні вимоги" },
 ] as const;
 export type Language = typeof languages[number]["id"];
 export type SourceLanguage = "zh" | "en";
@@ -54,6 +55,7 @@ export const offers: Record<Language, { text: string; action: string; close: str
   fr: { text: "Cette page est également disponible en *français*.", action: "Afficher en français", close: "Fermer" },
   ru: { text: "Эта страница доступна и на *русском* языке.", action: "Открыть на русском", close: "Закрыть" },
   tr: { text: "Bu sayfa *Türkçe* olarak da mevcuttur.", action: "Türkçe görüntüle", close: "Kapat" },
+  uk: { text: "Цю сторінку також можна переглянути *українською*.", action: "Переглянути українською", close: "Закрити" },
 };
 
 /*
