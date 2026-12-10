@@ -475,14 +475,19 @@ impl Desktop {
                     "settings.motion.acceleration.desc",
                     vec![acceleration],
                 ));
+                // Which graphics card draws matters only while one does; the
+                // choice is kept for when it does again.
                 let gpu = self.gpu_select(!acceleration_on, cx);
-                cards.push(self.setting_text(
-                    "graphicsAdapter",
-                    "GpuIcon",
-                    "settings.motion.gpu.title",
-                    "settings.motion.gpu.desc",
-                    vec![gpu],
-                ));
+                cards.push(
+                    self.setting_text(
+                        "graphicsAdapter",
+                        "GpuIcon",
+                        "settings.motion.gpu.title",
+                        "settings.motion.gpu.desc",
+                        vec![gpu],
+                    )
+                    .folded("graphicsAdapter", acceleration_on),
+                );
             }
             "data" => self.data_cards(&mut cards, window, cx),
             "ai" => self.ai_cards(&mut cards, window, cx),

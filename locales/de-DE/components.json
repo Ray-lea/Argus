@@ -34,7 +34,6 @@
     "show": {
       "title": "Symbol im Infobereich anzeigen",
       "desc": "Ausgeschaltet läuft Argus im Hintergrund weiter; Messung, Verlauf und Regeln bleiben aktiv.",
-      "hidden": "Das Symbol ist ausgeblendet. Die folgenden Einstellungen gelten, sobald es wieder angezeigt wird.",
       "onlyRelaunch": "Globale Tastenkombination, Taskleistenanzeige und Desktopanzeige sind aus: Nach dem Schließen öffnet nur ein erneuter Start von Argus das Fenster."
     },
     "hide": {

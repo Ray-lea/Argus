@@ -34,7 +34,6 @@
     "show": {
       "title": "Sistem tepsisi simgesini göster",
       "desc": "Kapalıyken Argus arka planda çalışmaya devam eder; örnekleme, geçmiş ve kurallar sürer.",
-      "hidden": "Sistem tepsisi simgesi gizli. Aşağıdaki ayarlar simge yeniden gösterildiğinde geçerli olur.",
       "onlyRelaunch": "Genel kısayol, görev çubuğu izleyicisi ve masaüstü izleyicisi kapalı: pencere kapatıldıktan sonra yalnızca Argus yeniden başlatılarak açılabilir."
     },
     "hide": {
