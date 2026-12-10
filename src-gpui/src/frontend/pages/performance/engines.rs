@@ -741,7 +741,7 @@ impl Desktop {
                             cx,
                         )),
                 )
-                .child(
+                .child(left_to_right(
                     div()
                         .flex_none()
                         .flex()
@@ -757,7 +757,7 @@ impl Desktop {
                                 .text_color(p.muted)
                                 .child("%"),
                         ),
-                );
+                ));
             let tile = div()
                 .absolute()
                 .overflow_hidden()

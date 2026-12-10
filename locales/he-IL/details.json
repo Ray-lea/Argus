@@ -1,0 +1,113 @@
+{
+  "deselect": "בטל בחירה",
+  "resize": "שנה את גודל חלונית הפרטים",
+  "overview": {
+    "title": "מחשב זה",
+    "hide": "הסתר את מפרט המחשב",
+    "show": "הצג את מפרט המחשב",
+    "copy": "העתק את מפרט המחשב כטקסט",
+    "copyWhat": "מפרט המחשב",
+    "copyPart": "{kind}: {name}",
+    "selectTip": "יש לבחור אפליקציה או תהליך כדי להציג את פרטיהם. בחירה נוספת מבטלת את הבחירה.",
+    "closeTip": "ניתן לכווץ את החלונית באמצעות {icon} בסרגל הכלים של הדף.",
+    "tips": "עצות",
+    "tipsCollapse": "כווץ עצות",
+    "tipsExpand": "הרחב עצות",
+    "cpu": "מעבד",
+    "cores": {
+      "one": "{count} ליבה",
+      "two": "{count} ליבות",
+      "other": "{count} ליבות"
+    },
+    "hybrid": " ({performance} ליבות P + {efficiency} ליבות E)",
+    "hybridLp": " ({performance} ליבות P + {efficiency} ליבות E + {lowPower} ליבות LP E)",
+    "hybridLpOnly": " ({performance} ליבות P + {lowPower} ליבות LP E)",
+    "threads": {
+      "one": "{count} הליך משנה",
+      "two": "{count} הליכי משנה",
+      "other": "{count} הליכי משנה"
+    },
+    "base": "בסיס {speed}",
+    "slots": "{used} מתוך {total} חריצים בשימוש",
+    "disk": "אחסון",
+    "gpu": "גרפיקה",
+    "vram": "{size} זיכרון ייעודי",
+    "sharedMemory": "משתמש בזיכרון משותף",
+    "battery": "סוללה",
+    "designed": "קיבולת מתוכננת {capacity}",
+    "health": "תקינות {percent}%"
+  },
+  "exited": {
+    "title": "התהליך הסתיים"
+  },
+  "group": {
+    "count": {
+      "one": "{count} תהליך",
+      "two": "{count} תהליכים",
+      "other": "{count} תהליכים"
+    },
+    "earliest": "הופעל לראשונה",
+    "members": "תהליכים ({count})",
+    "open": "הצג את הפרטים של PID {pid}"
+  },
+  "services": "שירותים פועלים ({count})",
+  "section": {
+    "process": "תהליך",
+    "resources": "משאבים",
+    "totals": "סיכומים",
+    "location": "מיקום הקובץ",
+    "commandLine": "שורת פקודה",
+    "version": "גרסת הקובץ"
+  },
+  "parent": "תהליך אב",
+  "parentLink": "{name} ({pid})",
+  "noParent": "אין (PID {pid})",
+  "started": "הופעל",
+  "cpuTime": "זמן CPU",
+  "user": "שם משתמש",
+  "integrity": "רמת שלמות",
+  "integrityLevel": {
+    "untrusted": "לא מהימנה",
+    "low": "נמוכה",
+    "medium": "בינונית",
+    "mediumPlus": "בינונית פלוס",
+    "high": "גבוהה (עם הרשאות מוגבהות)",
+    "system": "מערכת",
+    "protected": "מוגנת"
+  },
+  "architecture": "ארכיטקטורה",
+  "arch": {
+    "x64": "64 סיביות (x64)",
+    "x86": "32 סיביות (x86)",
+    "arm64": "ARM64",
+    "arm": "ARM"
+  },
+  "priority": "עדיפות",
+  "session": "הפעלה",
+  "privateWs": "ערכת עבודה פרטית",
+  "workingSet": "ערכת עבודה",
+  "commit": "גודל הקצאה",
+  "peak": " (שיא {value})",
+  "contextSwitches": "החלפות הקשר",
+  "pageFaults": "שגיאות דף",
+  "eventRate": "{value}/s",
+  "hardFaultRate": " (קשות: {value}/s)",
+  "hardFaults": " (קשות: {value})",
+  "operationRate": " ({value} פעולות/שנ׳)",
+  "operations": " ({value} פעולות)",
+  "gpuEngine": " ({engine})",
+  "gpuDedicated": "זיכרון GPU ייעודי",
+  "gpuShared": "זיכרון GPU משותף",
+  "powerTrend": "{level} · מגמה: {trend}",
+  "netNeedsAdmin": "יש להפעיל את Argus כמנהל מערכת כדי להציג",
+  "threads": "הליכי משנה",
+  "handles": "ידיות",
+  "noAccess": "שורת הפקודה ופרטי המשתמש אינם זמינים בהרשאות הנוכחיות. ניתן לנסות להפעיל את Argus כמנהל מערכת.",
+  "product": "מוצר",
+  "version": "גרסה",
+  "copy": {
+    "action": "העתק פרטים (Ctrl+Shift+C)",
+    "heading": "[{name}]",
+    "field": "{name}: {value}"
+  }
+}

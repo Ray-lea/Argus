@@ -316,7 +316,7 @@ impl Desktop {
             .items_center()
             .gap(px(8.))
             .child(pill)
-            .child(track)
+            .child(physical(track))
             .into_any_element()
     }
 

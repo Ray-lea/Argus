@@ -604,7 +604,7 @@ impl Desktop {
                     .text_ellipsis()
                     .child(name),
             )
-            .child(
+            .child(left_to_right(
                 div()
                     .mt(px(2.))
                     .flex()
@@ -618,7 +618,7 @@ impl Desktop {
                             .text_color(self.nav.palette.muted)
                             .child(unit.to_owned()),
                     ),
-            )
+            ))
     }
     /// Readings in columns at least 125 px wide.
     pub(super) fn reading_grid(&self, readings: Vec<AnyElement>, width: f32) -> AnyElement {

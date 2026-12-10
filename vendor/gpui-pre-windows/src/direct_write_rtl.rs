@@ -2,6 +2,20 @@
 //! draws them, and its clusters in visual order.
 use super::*;
 
+/// Makes a finished layout a right-to-left paragraph. Such a paragraph lines
+/// up at the right edge of its layout box, and an unbounded box draws
+/// nothing: the box is first narrowed to the text, measured left to right,
+/// so runs start at its left edge, 0, as in a left-to-right paragraph.
+pub(super) fn make_right_to_left(layout: &IDWriteTextLayout) -> windows::core::Result<()> {
+    let mut metrics = DWRITE_TEXT_METRICS::default();
+    unsafe {
+        layout.GetMetrics(&mut metrics)?;
+        layout.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
+        layout.SetMaxWidth(metrics.widthIncludingTrailingWhitespace)?;
+        layout.SetReadingDirection(DWRITE_READING_DIRECTION_RIGHT_TO_LEFT)
+    }
+}
+
 /// Places the next glyph of a run whose pen is at `pen` and returns the x of
 /// the glyph's origin, as DirectWrite draws the run. In a right-to-left run
 /// (odd bidi level), given the glyph's design advance, the pen moves leftward

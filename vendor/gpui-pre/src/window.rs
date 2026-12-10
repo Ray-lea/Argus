@@ -77,6 +77,7 @@ mod argus_a11y;
 mod argus_frames;
 mod argus_hover;
 mod argus_paint;
+pub(crate) mod argus_mirror;
 mod argus_platform;
 mod argus_replay;
 mod argus_retained;

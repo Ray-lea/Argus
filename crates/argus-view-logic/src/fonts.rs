@@ -178,6 +178,7 @@ pub fn script_sample(locale: Locale) -> &'static str {
         Locale::JaJp => "あア設定",     // i18n-ignore
         Locale::KoKr => "한글설정",
         Locale::RuRu => "ЖжЯяЁё",
+        Locale::HeIl => "אבגשת",
         Locale::UkUa => "ІіЇїЄєҐґ",
         Locale::DeDe => "ÄÖÜäöüß",
         Locale::FrFr => "éèêàçœ",

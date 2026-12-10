@@ -362,7 +362,16 @@ impl TableDelegate for NativeTable {
         _window: &mut Window,
         _cx: &mut Context<TableState<Self>>,
     ) -> impl IntoElement {
-        div().w(px(ROW_INSET * 2.)).h_full().flex_shrink_0()
+        div()
+            .w(px(ROW_INSET * 2.))
+            .h_full()
+            .flex_shrink_0()
+            // The row's mirrored cells end here (`render_tr`).
+            .child(
+                canvas(|_, window, _| window.mirror_roots_in(None), |_, _, _, _| {})
+                    .absolute()
+                    .size_0(),
+            )
     }
     fn render_empty(
         &mut self,
@@ -759,11 +768,36 @@ impl TableDelegate for NativeTable {
                 }
             }
         });
+        // The component places this row's scrolled cells from the left of
+        // their lane, which layout does not mirror: from here to the empty
+        // column after them (`render_last_empty_col`), GPUI mirrors them.
+        // The cells' lane is the scrolled columns' less the empty column
+        // after them, which a mirrored row puts on the left.
+        let mirror_lane = (!self.own_rows)
+            .then(|| self.horizontal.as_ref().map(|handle| handle.bounds()))
+            .flatten()
+            .map(|lane| {
+                let inset = px(ROW_INSET * 2.);
+                Bounds::new(
+                    lane.origin + point(inset, px(0.)),
+                    size(lane.size.width - inset, lane.size.height),
+                )
+            });
         let tr = div()
             .id(("native-row", index))
             .relative()
             .border_b_0()
-            .rounded(px(4.));
+            .rounded(px(4.))
+            .when_some(mirror_lane, |d, lane| {
+                d.child(
+                    canvas(
+                        move |_, window, _| window.mirror_roots_in(Some(lane)),
+                        |_, _, _, _| {},
+                    )
+                    .absolute()
+                    .size_0(),
+                )
+            });
         let tr = match locked {
             Some(hint) => self
                 .tips
