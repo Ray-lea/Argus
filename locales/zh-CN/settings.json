@@ -8,7 +8,8 @@
     "data": "数据与历史",
     "ai": "AI 访问",
     "rules": "规则",
-    "update": "更新"
+    "update": "更新",
+    "transfer": "导入与导出"
   },
   "toggle": {
     "on": "开",
@@ -729,5 +730,30 @@
   "search": {
     "placeholder": "搜索设置",
     "noMatch": "没有匹配的设置"
+  },
+  "transfer": {
+    "title": "配置文件",
+    "desc": "将设置与界面偏好导出为文件，可在其他电脑或重新安装后导入。导入后 Argus 将重新启动。",
+    "excluded": "不包含历史记录、登录启动、管理员运行、内核传感器、AI 访问、历史记录文件夹、硬件加速与显卡选择，以及窗口和桌面监控在屏幕上的位置。",
+    "export": "导出…",
+    "import": "导入…",
+    "filter": "Argus 配置",
+    "fileStem": "Argus 配置",
+    "exported": "已导出配置文件。",
+    "confirm": {
+      "title": "导入配置",
+      "body": "将替换当前的设置与界面偏好，导入后 Argus 将重新启动。\n\n导出自 Argus {version}，{time}",
+      "action": "导入并重新启动"
+    },
+    "error": {
+      "export": "无法导出配置文件：{error}",
+      "read": "无法读取配置文件：{error}",
+      "tooLarge": "配置文件超过 4 MiB，无法导入。",
+      "notConfig": "所选文件不是 Argus 配置文件。",
+      "newerVersion": "此配置文件由较新版本的 Argus 导出，请先更新 Argus。",
+      "corrupt": "配置文件内容已损坏，无法导入。",
+      "apply": "无法导入配置：{error}",
+      "restart": "配置已导入，但无法重新启动 Argus：{error}"
+    }
   }
 }

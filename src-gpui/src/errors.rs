@@ -1,6 +1,7 @@
 //! Translates structured core and service errors into localized UI strings at
 //! the host/frontend boundary.
 
+use argus_app::settings::transfer::{TransferError, TransferOp};
 use argus_core::actions::ActionError;
 use argus_core::filelock::RestartManagerError;
 use argus_core::handles::{HandleFailure, HandleScanIssue};
@@ -136,6 +137,29 @@ fn join_local(note: String, local: Option<&HandleFailure>) -> String {
 pub(crate) fn format_restart_manager_error(error: &RestartManagerError) -> String {
     match error {
         RestartManagerError::Failed => tr!("core.fileLock.restartManagerFailed"),
+    }
+}
+
+pub(crate) fn format_transfer_error(op: TransferOp, error: &TransferError) -> String {
+    let io_text = || {
+        error
+            .to_io_error()
+            .map(|err| os_message::io_error(&err))
+            .unwrap_or_else(|| tr!("app.failed"))
+    };
+    match (op, error) {
+        (TransferOp::Export, _) => tr!("settings.transfer.error.export", error = io_text()),
+        (_, TransferError::TooLarge) => tr!("settings.transfer.error.tooLarge"),
+        (_, TransferError::NotArgusConfig) => tr!("settings.transfer.error.notConfig"),
+        (_, TransferError::NewerVersion { .. }) => tr!("settings.transfer.error.newerVersion"),
+        (_, TransferError::Corrupt) => tr!("settings.transfer.error.corrupt"),
+        (TransferOp::ImportRead, TransferError::Io { .. }) => {
+            tr!("settings.transfer.error.read", error = io_text())
+        }
+        (TransferOp::ImportApply, TransferError::Io { .. }) => {
+            tr!("settings.transfer.error.apply", error = io_text())
+        }
+        (TransferOp::Restart, _) => tr!("settings.transfer.error.restart", error = io_text()),
     }
 }
 

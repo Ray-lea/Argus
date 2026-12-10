@@ -2,6 +2,7 @@
 //! `commands::execute` carries a command out.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -9,11 +10,13 @@ use serde_json::{Value, json};
 use crate::explorer::RestartError;
 use crate::hotkey::HotkeyError;
 use crate::settings::{
-    DesktopMonitorPatch, GraphicsAdapter, HistoryOptionsPatch, Language, SettingsView,
+    DesktopMonitorPatch, GraphicsAdapter, HistoryOptionsPatch, Language, Settings, SettingsView,
     TaskbarMonitorPatch, Theme, ThresholdsPatch, TrayPatch, UpdateChannel, UpdateRoute,
 };
 use crate::tasks::{TaskError, TaskOptions};
 use crate::updater::{InstallError, UpdateStatus};
+use argus_app::preferences::Preferences;
+use argus_app::settings::transfer::{ImportedConfig, TransferError, TransferOp};
 use argus_core::actions::{ActionError, IoPriority, MemoryPriority, Priority, TreeKillReport};
 use argus_core::app_windows::WindowAction;
 use argus_core::connections::Connection;
@@ -38,6 +41,10 @@ pub enum HostActionError {
     Hotkey(HotkeyError),
     Restart(RestartError),
     Install(InstallError),
+    Transfer {
+        op: TransferOp,
+        error: TransferError,
+    },
     /// The privileged service could not be asked: why, in the host's words.
     Routing(String),
     Message(String),
@@ -168,6 +175,13 @@ impl HostActionError {
             Self::Hotkey(HotkeyError::Taken { .. }) => "taken",
             Self::Hotkey(HotkeyError::Failed { .. }) => "failed",
             Self::Hotkey(HotkeyError::SaveFailed) => "saveFailed",
+            Self::Transfer { error, .. } => match error {
+                TransferError::TooLarge => "tooLarge",
+                TransferError::NotArgusConfig => "notArgusConfig",
+                TransferError::NewerVersion { .. } => "newerVersion",
+                TransferError::Corrupt => "corrupt",
+                TransferError::Io { .. } => "io",
+            },
             Self::Install(_) | Self::Restart(_) | Self::Message(_) | Self::Guided { .. } => {
                 "failed"
             }
@@ -180,6 +194,9 @@ impl HostActionError {
                 crate::errors::format_action_error(error).map(std::borrow::Cow::Owned)
             }
             Self::Install(error) => Some(std::borrow::Cow::Borrowed(error.message.as_str())),
+            Self::Transfer { op, error } => Some(std::borrow::Cow::Owned(
+                crate::errors::format_transfer_error(*op, error),
+            )),
             Self::Routing(message) | Self::Message(message) | Self::Guided { message, .. } => {
                 Some(std::borrow::Cow::Borrowed(message.as_str()))
             }
@@ -212,6 +229,7 @@ impl HostActionError {
             Self::Hotkey(error) => serde_json::to_value(error).unwrap_or(Value::Null),
             Self::Restart(error) => serde_json::to_value(error).unwrap_or(Value::Null),
             Self::Install(error) => serde_json::to_value(error).unwrap_or(Value::Null),
+            Self::Transfer { op, .. } => json!({ "kind": self.kind(), "op": op }),
             Self::Routing(message) => json!({ "kind": "routing", "message": message }),
             Self::Message(message) => Value::String(message.clone()),
             Self::Guided { message, help } => {
@@ -781,6 +799,20 @@ pub enum AppCommand {
         folder: bool,
         task: Option<bool>,
     },
+    ExportConfig {
+        path: PathBuf,
+        preferences: Preferences,
+    },
+    ReadConfigImport {
+        path: PathBuf,
+    },
+    ApplyImportedSettings {
+        settings: Box<Settings>,
+    },
+    FinishConfigImport {
+        previous_settings: Box<Settings>,
+        prefs_write: std::sync::mpsc::Receiver<std::io::Result<()>>,
+    },
     ProcessBatch(ProcessBatchRequest),
 }
 
@@ -892,6 +924,8 @@ pub enum AppReply {
     /// software made outside the official folders: the message, and the card
     /// asks whether to replace it.
     SensorDriverForeign(String),
+    ImportedConfig(Box<ImportedConfig>),
+    SettingsBackup(Box<Settings>),
 }
 
 impl AppReply {
@@ -938,6 +972,10 @@ impl AppReply {
             Self::Startup(v) => serde_json::to_value(v).expect("serializable startup items"),
             Self::Connections(v) => serde_json::to_value(v).expect("serializable connections"),
             Self::LockReport(v) => serde_json::to_value(v).expect("serializable lock report"),
+            Self::ImportedConfig(v) => json!({ "appVersion": v.app_version }),
+            Self::SettingsBackup(v) => {
+                serde_json::to_value(*v).expect("serializable settings backup")
+            }
             Self::Batch(v) => json!({
                 "kind": v.kind,
                 "command": v.command,
@@ -1175,6 +1213,10 @@ impl AppCommand {
             Self::CloseConnection { .. } => "close_connection",
             Self::FindLockers { .. } => "find_lockers",
             Self::PickPath { .. } => "pick_path",
+            Self::ExportConfig { .. } => "export_config",
+            Self::ReadConfigImport { .. } => "read_config_import",
+            Self::ApplyImportedSettings { .. } => "apply_imported_settings",
+            Self::FinishConfigImport { .. } => "finish_config_import",
             Self::ProcessBatch(_) => "batch",
         }
     }

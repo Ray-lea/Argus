@@ -30,6 +30,8 @@ product_icons! {
     "ServicesIcon" => Puzzle,
     "PowerIcon" => Power,
     "DownloadIcon" | "UpdateIcon" => Download,
+    "UploadIcon" => Upload,
+    "ArchiveIcon" => Archive,
     "GlobeIcon" | "LanguageIcon" => Globe,
     "HistoryIcon" | "DataIcon" => RotateCcwClock,
     "SettingsIcon" => Settings,

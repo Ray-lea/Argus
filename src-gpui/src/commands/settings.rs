@@ -1,17 +1,23 @@
 use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::time::Duration;
 
 use argus_app::commands as app_commands;
+use argus_app::preferences::Preferences;
+use argus_app::settings::transfer::{ImportedConfig, TransferError, TransferOp};
 use argus_core::rules::{ProcessRule, RuleStats};
 use argus_service::ServiceStatus;
 
 use super::{HostShellPort, ServicePrivilegeRouter};
 use crate::AppState;
+use crate::app_command::HostActionError;
 use crate::autostart;
 use crate::help::Guided;
 use crate::hotkey::HotkeyError;
 use crate::native_runtime::{Host, HostEvent};
 use crate::settings::{
-    DesktopMonitorPatch, GraphicsAdapter, HostGraphicsPort, Language, SettingsView,
+    DesktopMonitorPatch, GraphicsAdapter, HostGraphicsPort, Language, Settings, SettingsView,
     TaskbarMonitorPatch, Theme, ThresholdsPatch, TrayPatch, Unsaved, graphics_adapter_log,
 };
 use crate::shell::hotkey::{HotkeyChange, HotkeyFinish};
@@ -299,4 +305,66 @@ pub fn set_kernel_sensors(
         replace,
     )?;
     Ok(settings_view(app))
+}
+
+/// Serializes current in-memory settings and preferences to `path`.
+pub fn export_config(
+    app: &Host,
+    path: PathBuf,
+    preferences: Preferences,
+) -> Result<(), HostActionError> {
+    let now = time::OffsetDateTime::now_local().unwrap_or_else(|_| time::OffsetDateTime::now_utc());
+    app_commands::export_config(
+        app.settings(),
+        &preferences,
+        env!("CARGO_PKG_VERSION"),
+        now,
+        &path,
+    )
+    .map_err(|(op, error)| HostActionError::Transfer { op, error })
+}
+
+/// Reads and validates a configuration file off the UI thread.
+pub fn read_config_import(path: PathBuf) -> Result<ImportedConfig, HostActionError> {
+    app_commands::read_config_import(&path)
+        .map_err(|(op, error)| HostActionError::Transfer { op, error })
+}
+
+/// Applies imported settings while keeping local-only fields, returning the
+/// pre-import copy for rollback if preference persistence subsequently fails.
+pub fn apply_imported_settings(
+    app: &Host,
+    imported: Settings,
+) -> Result<Settings, HostActionError> {
+    crate::flush_settings(app);
+    app_commands::apply_imported_settings(app.settings(), &imported)
+        .map_err(|(op, error)| HostActionError::Transfer { op, error })
+}
+
+/// Waits for queued preference replacement to reach disk (rolling back
+/// `previous_settings` if it fails), then relaunches Argus.
+pub fn finish_config_import(
+    app: &Host,
+    previous_settings: Settings,
+    prefs_write: Receiver<std::io::Result<()>>,
+) -> Result<(), HostActionError> {
+    let outcome = match prefs_write.recv_timeout(Duration::from_secs(10)) {
+        Ok(result) => result,
+        Err(RecvTimeoutError::Timeout) => Err(std::io::Error::from(std::io::ErrorKind::TimedOut)),
+        Err(RecvTimeoutError::Disconnected) => {
+            Err(std::io::Error::other("preference writer disconnected"))
+        }
+    };
+    argus_view_logic::prefs::flush(Duration::from_secs(2));
+    if let Err(error) = outcome {
+        app_commands::rollback_imported_settings(app.settings(), previous_settings);
+        return Err(HostActionError::Transfer {
+            op: TransferOp::ImportApply,
+            error: TransferError::from(error),
+        });
+    }
+    crate::restart::relaunch(app).map_err(|error| HostActionError::Transfer {
+        op: TransferOp::Restart,
+        error: TransferError::from(error),
+    })
 }

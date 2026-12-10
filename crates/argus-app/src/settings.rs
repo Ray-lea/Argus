@@ -12,6 +12,7 @@
 mod graphics;
 mod monitors;
 mod store;
+pub mod transfer;
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -442,7 +443,7 @@ impl Settings {
     /// Brings settings saved by an older version up to date, in memory; they
     /// are written back with the next change. It runs with every load, so it
     /// only puts right what no version saves on purpose.
-    fn migrate(&mut self) {
+    pub(super) fn migrate(&mut self) {
         if !matches!(self.history_processes, 0 | 20 | 40) {
             self.history_processes = 20;
         }

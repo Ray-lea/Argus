@@ -333,6 +333,7 @@
 | `skippedRequest` | 仅模拟快照：最近一次被跳过的命令及其参数，不含定时轮询的读取 |
 | `lastCopy` | 仅模拟快照：最近一次复制的文字 |
 | `tableCsv` | 仅模拟快照：选择导出时的默认文件名 `name` 与完整 CSV 文本 `content` |
+| `configTransfer` | 仅模拟快照：配置导出或导入的动作 `action`、文件名或版本与配置 JSON `content` |
 
 </details>
 

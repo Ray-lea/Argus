@@ -8,7 +8,8 @@
     "data": "資料與歷程",
     "ai": "AI 存取",
     "rules": "規則",
-    "update": "更新"
+    "update": "更新",
+    "transfer": "匯入與匯出"
   },
   "toggle": {
     "on": "開",
@@ -729,5 +730,30 @@
   "search": {
     "placeholder": "搜尋設定",
     "noMatch": "沒有相符的設定"
+  },
+  "transfer": {
+    "title": "設定檔",
+    "desc": "將設定與介面偏好匯出為檔案，可在其他電腦或重新安裝後匯入。匯入後 Argus 將重新啟動。",
+    "excluded": "不包含歷程記錄、登入啟動、系統管理員執行、核心感測器、AI 存取、歷程記錄資料夾、硬體加速與顯示卡選擇，以及視窗與桌面監控在螢幕上的位置。",
+    "export": "匯出…",
+    "import": "匯入…",
+    "filter": "Argus 設定",
+    "fileStem": "Argus 設定",
+    "exported": "已匯出設定檔。",
+    "confirm": {
+      "title": "匯入設定",
+      "body": "將取代目前的設定與介面偏好，匯入後 Argus 將重新啟動。\n\n匯出自 Argus {version}，{time}",
+      "action": "匯入並重新啟動"
+    },
+    "error": {
+      "export": "無法匯出設定檔：{error}",
+      "read": "無法讀取設定檔：{error}",
+      "tooLarge": "設定檔超過 4 MiB，無法匯入。",
+      "notConfig": "所選檔案不是 Argus 設定檔。",
+      "newerVersion": "此設定檔由較新版本的 Argus 匯出，請先更新 Argus。",
+      "corrupt": "設定檔內容已損毀，無法匯入。",
+      "apply": "無法匯入設定：{error}",
+      "restart": "設定已匯入，但無法重新啟動 Argus：{error}"
+    }
   }
 }
