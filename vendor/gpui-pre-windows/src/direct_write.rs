@@ -29,7 +29,9 @@ mod direct_write_fonts;
 use direct_write_fonts::{rasterizing_mode, variable_weight, weight_axis};
 #[path = "direct_write_rtl.rs"]
 mod direct_write_rtl;
-use direct_write_rtl::{clusters_in_visual_order, design_advances, make_right_to_left, place_glyph};
+use direct_write_rtl::{
+    clusters_in_visual_order, design_advances, make_right_to_left, place_glyph,
+};
 
 #[derive(Debug)]
 struct FontInfo {
@@ -251,7 +253,6 @@ impl DirectWriteState {
                 (w - font_weight_from_dwrite(unsafe { font_face.GetWeight() }).0).abs() > 0.5
             }),
         });
-        self.font_to_font_id.insert(font.clone(), font_id);
         Some(font_id)
     }
 
@@ -1442,13 +1443,12 @@ impl IDWriteTextRenderer_Impl for TextRenderer_Impl {
                 || {
                     let font = font_face_to_font(font_face, &self.locale)
                         .ok_or_else(|| Error::new(DWRITE_E_NOFONT, "Failed to create font"))?;
-                    let font_id = match context.text_system.font_to_font_id.get(&font) {
-                        Some(&font_id) => font_id,
-                        None => context
-                            .text_system
-                            .cache_font_face(context.components, &font, font_face)
-                            .ok_or_else(|| Error::new(DWRITE_E_NOFONT, "Failed to create font"))?,
-                    };
+                    // Glyph indices belong to this face. A fallback can report
+                    // the same family name as a different, already listed font.
+                    let font_id = context
+                        .text_system
+                        .cache_font_face(context.components, &font, font_face)
+                        .ok_or_else(|| Error::new(DWRITE_E_NOFONT, "Failed to create font"))?;
                     context
                         .text_system
                         .font_info_cache

@@ -1,5 +1,7 @@
 # Argus patches
 
+DirectWrite fallback faces that share a family name with a listed face keep their own font ID. Glyph indices are drawn with the face that produced them, including Hebrew text displayed with a monospace font.
+
 When stationary foreground ink lies apart from a moving chart band, the
 compositor copies that disjoint rectangle from the completed frame into the
 background during its existing surface update. Only foreground near the band
