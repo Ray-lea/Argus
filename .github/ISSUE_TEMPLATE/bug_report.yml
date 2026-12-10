@@ -1,6 +1,7 @@
 name: 缺陷报告 / Bug report
 description: 功能失效、崩溃、卡死、显示异常或 Argus 资源占用过高 / A feature fails, Argus crashes or hangs, the display is wrong, or Argus uses too many resources
-labels: ["bug"]
+labels: ["bug", "needs-triage"]
+type: Bug
 body:
   - type: markdown
     attributes:

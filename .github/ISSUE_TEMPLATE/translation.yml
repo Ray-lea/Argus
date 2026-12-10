@@ -1,6 +1,6 @@
 name: 翻译问题 / Translation issue
 description: 译文错误、未翻译、文字截断，或请求新增语言 / Text is translated wrongly, not translated or cut off, or a new language is necessary
-labels: ["translation"]
+labels: ["translation", "needs-triage"]
 body:
   - type: markdown
     attributes:
