@@ -33,6 +33,18 @@ impl Bounds {
     fn end(&self, axis: usize) -> i32 {
         self.start + self.size[axis]
     }
+
+    /// Whether buttons laid out as `self`, asked shorter and read back as
+    /// `after`, were kept longer than asked by a minimum of Explorer's own:
+    /// shorter, though not as short as asked, in a strip as long as before.
+    /// Otherwise Explorer laid them out anew meanwhile (as it does again and
+    /// again while it starts, the tray filling in and the strip shortening
+    /// as it does), or would not change them at all: asked once more before
+    /// that is taken for its minimum, which leaves the monitor no room until
+    /// the settings change.
+    fn kept_shorter(&self, after: &Bounds, axis: usize) -> bool {
+        after.strip == self.strip && after.size[axis] < self.size[axis]
+    }
 }
 
 impl Band {
@@ -223,13 +235,15 @@ impl ClassicSpace {
         let axis = band.axis;
         let mut bounds = band.bounds()?;
         let saved = self.reserve(band, &bounds, true);
-        let origin = bounds.origin - geometry.bar[axis];
-        let start = origin + bounds.start;
-        let end = room.end.min(origin + saved.natural.min(bounds.strip));
+        let mut retried = false;
 
         // Normally one layout suffices. If Explorer imposes a minimum, fit the
-        // readings once more within the space it actually granted.
-        for _ in 0..2 {
+        // readings once more within the space it actually granted; if it laid
+        // the buttons out anew meanwhile, ask once more first.
+        for _ in 0..3 {
+            let origin = bounds.origin - geometry.bar[axis];
+            let start = origin + bounds.start;
+            let end = room.end.min(origin + saved.natural.min(bounds.strip));
             let length = end - room.start.max(start + saved.minimum + gap);
             let (layout, offset) = reach(length, offset, &mut fit, counted)?;
             let at = end - offset - [layout.width, layout.height][axis];
@@ -244,6 +258,7 @@ impl ClassicSpace {
             saved.asked = Some(wanted);
             // Buttons at most a gap shorter than asked still clear the
             // monitor: asked again, Explorer would only lay them out so again.
+            let before = bounds;
             if !claimed && !(wanted - gap..=wanted).contains(&bounds.size[axis]) {
                 let held = bounds.start;
                 bounds = band.resize(bounds, wanted)?;
@@ -259,6 +274,10 @@ impl ClassicSpace {
                     length,
                     offset,
                 });
+            }
+            if !retried && !before.kept_shorter(&bounds, axis) {
+                retried = true;
+                continue;
             }
             saved.minimum = bounds.size[axis];
         }
@@ -282,12 +301,13 @@ impl ClassicSpace {
         let ends = bounds.end(axis);
         let saved = self.reserve(band, &bounds, false);
         saved.far = saved.far.max(ends);
-        let far = saved.far.min(bounds.strip);
-        let origin = bounds.origin - geometry.bar[axis];
-        let start = room.start.max(origin + saved.natural + gap);
-        let end = room.end.min(origin + far);
+        let mut retried = false;
 
-        for _ in 0..2 {
+        for _ in 0..3 {
+            let far = saved.far.min(bounds.strip);
+            let origin = bounds.origin - geometry.bar[axis];
+            let start = room.start.max(origin + saved.natural + gap);
+            let end = room.end.min(origin + far);
             let length = end - saved.minimum - gap - start;
             let (layout, offset) = reach(length, offset, &mut fit, counted)?;
             let at = start + offset;
@@ -301,8 +321,12 @@ impl ClassicSpace {
                 bounds.start > wanted + gap && saved.asked.is_some_and(|asked| wanted >= asked);
             saved.asked = Some(wanted);
             // Buttons starting at most a gap later than asked still clear
-            // the monitor.
-            let moved = !claimed && !(wanted..=wanted + gap).contains(&bounds.start);
+            // the monitor. Reaching past their strip, they hide their last
+            // buttons: Explorer shortens the strip under them as the tray
+            // fills in while it starts, and may leave them so.
+            let moved = !claimed
+                && (!(wanted..=wanted + gap).contains(&bounds.start) || bounds.end(axis) > far);
+            let before = bounds;
             if moved {
                 bounds = band.span(bounds, wanted, far)?;
                 saved.applied = bounds.start;
@@ -315,6 +339,10 @@ impl ClassicSpace {
                     length,
                     offset,
                 });
+            }
+            if !retried && !before.kept_shorter(&bounds, axis) {
+                retried = true;
+                continue;
             }
             saved.minimum = bounds.size[axis];
         }

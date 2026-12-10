@@ -4,6 +4,10 @@ use argus_view_logic::taskbar_layout::Cell;
 
 thread_local! {
     static RESIZES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// Explorer lays the buttons out anew while the monitor resizes them,
+    /// once (along a horizontal taskbar): their strip shortened by so much,
+    /// as the tray fills in, and the buttons from their start to its end.
+    static RELAID: std::cell::Cell<Option<i32>> = const { std::cell::Cell::new(None) };
 }
 
 unsafe extern "system" fn button_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
@@ -11,6 +15,26 @@ unsafe extern "system" fn button_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM
         let position = unsafe { &mut *(l.0 as *mut WINDOWPOS) };
         if !position.flags.contains(SWP_NOSIZE) {
             RESIZES.set(RESIZES.get() + 1);
+            if let Some(shorter) = RELAID.take() {
+                let strip = unsafe { GetParent(hwnd) }.unwrap();
+                let [left, top, right, bottom] = rect_of(strip).unwrap();
+                let length = right - left - shorter;
+                unsafe {
+                    SetWindowPos(
+                        strip,
+                        None,
+                        0,
+                        0,
+                        length,
+                        bottom - top,
+                        SWP_NOMOVE | SWP_NOACTIVATE | SWP_NOZORDER,
+                    )
+                    .unwrap();
+                }
+                let start = rect_of(hwnd).unwrap()[0] - left;
+                position.x = start;
+                position.cx = length - start;
+            }
             let minimum = unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) } as i32;
             position.cx = position.cx.max(minimum);
         }
@@ -607,6 +631,78 @@ fn classic_bar_at_the_start_remembers_the_minimum_explorer_keeps() {
     assert_eq!(RESIZES.get(), attempts);
     bar.worker.detach();
     assert_eq!(bar.span(), longer);
+}
+
+#[test]
+fn classic_bar_asks_again_when_explorer_lays_the_buttons_out_anew_meanwhile() {
+    // Laid out anew as they were, or in a strip the tray shortened: not a
+    // minimum of Explorer's, which would leave the monitor no room.
+    for at_start in [false, true] {
+        for shorter in [0, 48] {
+            let mut bar = Fixture::new(false);
+            if at_start {
+                bar.place_at_start();
+            }
+            let natural = bar.span();
+            let strip = natural.1 - shorter;
+            RELAID.set(Some(shorter));
+            bar.refresh();
+            assert_eq!(RELAID.get(), None);
+            assert!(bar.worker.window.is_some());
+            let (start, end) = bar.span();
+            if at_start {
+                assert!(start > bar.monitor().1);
+                assert_eq!(end, strip);
+            } else {
+                assert_eq!(start, natural.0);
+                assert!(end < bar.monitor().0);
+                assert!(bar.monitor().1 <= strip);
+            }
+            let resizes = RESIZES.get();
+            bar.refresh();
+            assert_eq!(RESIZES.get(), resizes);
+            bar.worker.detach();
+            assert_eq!(bar.span(), (natural.0, strip));
+        }
+    }
+}
+
+#[test]
+fn classic_bar_at_the_start_brings_buttons_left_past_their_strip_back_within_it() {
+    let mut bar = Fixture::new(false);
+    bar.place_at_start();
+    bar.worker.shared.state.lock().unwrap().groups.truncate(1);
+    let natural = bar.span();
+    bar.refresh();
+    let monitor = bar.monitor();
+    let narrowed = bar.span();
+    assert_eq!(narrowed.1, natural.1);
+    // Explorer shortens the strip under them, as the tray fills in while it
+    // starts, and leaves them reaching past its end, their last buttons
+    // hidden.
+    let strip = unsafe { GetParent(bar.buttons) }.unwrap();
+    let [left, top, right, bottom] = rect_of(strip).unwrap();
+    unsafe {
+        SetWindowPos(
+            strip,
+            None,
+            0,
+            0,
+            right - left - 48,
+            bottom - top,
+            SWP_NOMOVE | SWP_NOACTIVATE | SWP_NOZORDER,
+        )
+        .unwrap();
+    }
+    assert_eq!(bar.span(), narrowed);
+    bar.refresh();
+    assert_eq!(bar.monitor(), monitor);
+    assert_eq!(bar.span(), (narrowed.0, natural.1 - 48));
+    let resizes = RESIZES.get();
+    bar.refresh();
+    assert_eq!(RESIZES.get(), resizes);
+    bar.worker.detach();
+    assert_eq!(bar.span(), (natural.0, natural.1 - 48));
 }
 
 #[test]
