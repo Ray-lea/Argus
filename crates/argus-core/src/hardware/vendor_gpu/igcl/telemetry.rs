@@ -93,8 +93,10 @@ impl Telemetry {
         }
     }
 
-    pub(super) fn reading(&self, previous: &mut Option<(f64, f64)>) -> Reading {
-        let watts = self.power(previous);
+    /// `chip` keeps the previous GPU-chip energy sample; without one, where the
+    /// chip is more than the GPU, no power is derived.
+    pub(super) fn reading(&self, chip: Option<&mut Option<(f64, f64)>>) -> Reading {
+        let watts = chip.and_then(|previous| self.power(previous));
         Reading {
             watts,
             source: watts.map(|_| GpuPowerSource::IgclChip),
@@ -185,7 +187,7 @@ mod tests {
     #[test]
     fn supported_idle_readings_survive_without_fabricating_unsupported_fields() {
         let mut telemetry = Telemetry::new(1);
-        let empty = telemetry.reading(&mut None);
+        let empty = telemetry.reading(Some(&mut None));
         assert_eq!(
             (empty.temperature, empty.clock, empty.voltage),
             (None, None, None)
@@ -194,7 +196,7 @@ mod tests {
         telemetry.gpu_clock = item(MHZ, 349.4);
         telemetry.gpu_voltage = item(VOLTS, 0.8);
         telemetry.vram_clock = item(MHZ, 1797.0);
-        let active = telemetry.reading(&mut None);
+        let active = telemetry.reading(Some(&mut None));
         assert_eq!(
             (active.temperature, active.clock, active.voltage),
             (Some(35.0), Some(349), Some(800))
@@ -202,11 +204,11 @@ mod tests {
         assert_eq!(active.memory_clock, Some(1797));
         telemetry.gpu_clock = item(MHZ, 0.0);
         telemetry.gpu_voltage = item(VOLTS, 0.0);
-        let idle = telemetry.reading(&mut None);
+        let idle = telemetry.reading(Some(&mut None));
         assert_eq!((idle.clock, idle.voltage), (Some(0), Some(0)));
         telemetry.gpu_clock.supported = 0;
         telemetry.gpu_voltage = item(MILLIVOLTS, 725.0);
-        let partial = telemetry.reading(&mut None);
+        let partial = telemetry.reading(Some(&mut None));
         assert_eq!((partial.clock, partial.voltage), (None, Some(725)));
     }
 
@@ -251,7 +253,7 @@ mod tests {
         telemetry.gpu_temperature = item(CELSIUS, 1000.0);
         telemetry.gpu_clock = item(MHZ, -1.0);
         telemetry.gpu_voltage = item(VOLTS, 10.0);
-        let invalid = telemetry.reading(&mut None);
+        let invalid = telemetry.reading(Some(&mut None));
         assert_eq!(
             (invalid.temperature, invalid.clock, invalid.voltage),
             (None, None, None)
@@ -340,14 +342,17 @@ mod tests {
             telemetry: Some(read),
             ..Default::default()
         };
-        let mut device = Device {
-            pci: (0, 2, 0),
+        let device = |chip_energy| Device {
+            pci: if chip_energy { (3, 0, 0) } else { (0, 2, 0) },
             handle: (&raw const driver).cast_mut().cast(),
             domain: None,
             telemetry_query: Retry::default(),
             telemetry_version: 1,
+            chip_energy,
             previous: None,
         };
+        let mut integrated = device(false);
+        let mut device = device(true);
         let now = Instant::now();
         let first = queries.sample(&mut device, now);
         assert_eq!(
@@ -383,5 +388,16 @@ mod tests {
                 .watts,
             Some(0.0)
         );
+        // Processor graphics keeps its telemetry but not the package energy.
+        for second in 9..12 {
+            driver.energy.set(driver.energy.get() + 20.0);
+            driver.time.set(driver.time.get() + 1.0);
+            let reading = queries.sample(&mut integrated, now + Duration::from_secs(second));
+            assert_eq!(
+                (reading.temperature, reading.clock, reading.watts),
+                (Some(35.0), Some(0), None)
+            );
+            assert!(reading.source.is_none());
+        }
     }
 }
