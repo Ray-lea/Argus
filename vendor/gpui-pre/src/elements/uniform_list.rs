@@ -15,6 +15,9 @@ use std::{cell::RefCell, cmp, ops::Range, rc::Rc};
 
 use super::ListHorizontalSizingBehavior;
 
+#[path = "uniform_list/argus_mirror.rs"]
+mod argus_mirror;
+
 /// uniform_list provides lazy rendering for a set of items that are of uniform height.
 /// When rendered into a container with overflow-y: hidden and a fixed (or max) height,
 /// uniform_list will only render the visible subset of items.
@@ -348,13 +351,8 @@ impl Element for UniformList {
         let mut padding = style
             .padding
             .to_pixels(bounds.size.into(), window.rem_size());
-        // Argus patch: the rows are placed here rather than by layout, so in a
-        // mirrored box they take its sides the way layout mirrors a `Div`'s
-        // (`crate::style`'s `argus_mirror`): a start padding lands on the right.
-        if window.mirrors_box(frame_state.layout_id) {
-            std::mem::swap(&mut border.left, &mut border.right);
-            std::mem::swap(&mut padding.left, &mut padding.right);
-        }
+        // Argus patch: see `argus_mirror`.
+        argus_mirror::mirror_insets(window, frame_state.layout_id, &mut border, &mut padding);
 
         let padded_bounds = Bounds::from_corners(
             bounds.origin + point(border.left + padding.left, border.top + padding.top),
