@@ -2478,10 +2478,11 @@ impl Room {
 /// buttons lie about the taskbar's middle as far as the tray lets them, as
 /// long a space after them as before them from the start button on, none
 /// once the tray pushes them. Otherwise by the tray, past the start button
-/// (classic task buttons are narrowed within this room); on a classic
-/// taskbar whose start button lies away from the taskbar's start (as
-/// StartAllBack centres it with the buttons), `TaskbarPlace::Start` tries
-/// the free space before the start button first.
+/// (classic task buttons are narrowed within this room). On a classic
+/// taskbar, `TaskbarPlace::Start` takes the same room at its start, the
+/// buttons narrowed from theirs; where the start button lies away from the
+/// taskbar's start (as StartAllBack centres it with the buttons), it tries
+/// the free space before the start button first, then the room by the tray.
 /// Without the start button known, a room reaches the tray, or the
 /// taskbar's start. Once the shell's parts of a Windows 11 taskbar were
 /// read (`Geometry::parts`), the rooms keep clear of where they truly lie:
@@ -2544,8 +2545,10 @@ pub(crate) fn rooms(geometry: &Geometry, place: TaskbarPlace) -> Vec<Room> {
                 tray
             };
         }
+        if !(classic && place == TaskbarPlace::Start) {
+            return vec![by_tray];
+        }
         let before_start = start
-            .filter(|_| classic && place == TaskbarPlace::Start)
             .map(|(start, _)| Room {
                 start: gap,
                 end: start - gap,
@@ -2553,7 +2556,16 @@ pub(crate) fn rooms(geometry: &Geometry, place: TaskbarPlace) -> Vec<Room> {
                 narrows: false,
             })
             .filter(|room| room.end > room.start);
-        return before_start.into_iter().chain([by_tray]).collect();
+        // The start button at the taskbar's start: the same room, the
+        // buttons giving up their start. Only this one is tried: by the
+        // tray, they would give up as much.
+        let Some(before_start) = before_start else {
+            return vec![Room {
+                at_end: false,
+                ..by_tray
+            }];
+        };
+        return vec![before_start, by_tray];
     }
     let mut before = Room {
         start: gap + widgets,
@@ -2937,10 +2949,26 @@ mod tests {
             at_end: true,
             narrows: true,
         };
-        // The start button at the taskbar's start: by the tray whatever the
-        // place, in room the buttons give up.
+        // The start button at the taskbar's start: the room the buttons give
+        // up, by the tray or at its start.
         assert_eq!(rooms(&g, TaskbarPlace::Tray), [by_tray]);
-        assert_eq!(rooms(&g, TaskbarPlace::Start), [by_tray]);
+        assert_eq!(
+            rooms(&g, TaskbarPlace::Start),
+            [Room {
+                at_end: false,
+                ..by_tray
+            }]
+        );
+        // Without the start button found, the same.
+        let unseen = Geometry { start: None, ..g };
+        assert_eq!(
+            rooms(&unseen, TaskbarPlace::Start),
+            [Room {
+                start: 0,
+                at_end: false,
+                ..by_tray
+            }]
+        );
         // Centred with the buttons (StartAllBack): the space before it is
         // free, tried first when the place asks for the start.
         let centred = Geometry {

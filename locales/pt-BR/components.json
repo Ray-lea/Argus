@@ -211,7 +211,7 @@
     "desc": "Exibe as leituras escolhidas na barra de tarefas. Clique para exibir ou ocultar a janela; clique com o botão direito para abrir um painel e ajustar o estilo e as leituras exibidas.",
     "place": {
       "title": "Posição",
-      "desc": "“Lado esquerdo” aplica-se apenas à barra de tarefas do Windows 11 com botões centralizados, e corresponde ao topo em barras verticais. Nos demais casos, o monitor aparece ao lado da bandeja.",
+      "desc": "“Lado esquerdo” corresponde ao topo em barras de tarefas verticais. Se os botões da barra de tarefas nativa do Windows 11 estiverem alinhados à esquerda, o monitor continua aparecendo ao lado da bandeja.",
       "tray": "Ao lado da bandeja",
       "start": "Lado esquerdo"
     },
