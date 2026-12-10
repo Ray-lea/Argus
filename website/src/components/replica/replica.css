@@ -6525,12 +6525,14 @@ button.a-th:active {
 .a-settings .w-setting.is-wide:has(.w-styles) > .a-setting-controls {
   padding-left: 36px;
 }
-/* A rail wider than 180 px hides sooner (SectionPage sets data-narrow). */
+/* A rail wider than 180 px hides sooner (SectionPage sets data-narrow). It
+   stays laid out, at its own width, for SectionPage to measure. */
 .a-settings[data-narrow] .a-settings-inner {
   width: 100%;
 }
 .a-settings[data-narrow] .a-settings-rail {
-  display: none;
+  position: absolute;
+  visibility: hidden;
 }
 @container argus (max-width: 930px) {
   .a-settings-inner {
