@@ -21,7 +21,7 @@
 | `process/roster.rs` | 轻量名单：只含 PID、父 PID、实例序号与名称的身份快照 | [轻量名单](core/process.md#轻量名单) |
 | `process/facts.rs` | 在采样线程之外读取可选列所需的命令行、架构与提升状态 | [查询句柄与按需读取](core/process.md#查询句柄与按需读取) |
 | `process/priority.rs` | `IoPriority` 与 `MemoryPriority` 值类型，以及经查询句柄读取两者；进程操作以 `actions::IoPriority` 等名称引用 | [查询句柄与按需读取](core/process.md#查询句柄与按需读取) |
-| `process/cpu_sets.rs` | `CpuSets` 值类型与经查询句柄读取；混合架构处理器的性能核与能效核按 `hardware::cpu_info` 的核心类型与 `GetSystemCpuSetInformation` 的组和逻辑处理器对应，其他处理器不读取 | [查询句柄与按需读取](core/process.md#查询句柄与按需读取) |
+| `process/cpu_sets.rs` | `CpuSets` 值类型与经查询句柄读取；性能核与能效核的划分只在混合架构处理器上读取一次 | [查询句柄与按需读取](core/process.md#查询句柄与按需读取) |
 | `process/disk.rs` | `#[cfg(windows)]` 把磁盘计数写入进程行（`fill` 与 `DiskRates`） | [磁盘读写](core/process.md#磁盘读写) |
 | `cycles.rs` | `CycleUsage`：按周期计数得出的 CPU 占用，系统统计、周期读取与进程采集共用 | [CPU 占用](core/process.md#cpu-占用) |
 | `cpu.rs` | `#[cfg(windows)]` 读取空闲计数与周期计数，校验处理器时钟 | [CPU 占用](core/process.md#cpu-占用) |
