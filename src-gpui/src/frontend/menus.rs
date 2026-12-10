@@ -971,12 +971,18 @@ impl Desktop {
             return;
         };
         let in_sub = popup.in_sub();
-        // Left and right follow the side the open submenu was placed on,
-        // which is the other one when only that side had room; otherwise the
-        // side the interface reads to.
-        let key = match popup.sub.as_ref().and_then(|sub| sub.on_left.get()) {
+        // Inside the open submenu or on its owner, left and right follow the
+        // side it was placed on, which is the other one when only that side
+        // had room; elsewhere the side the interface reads to, as another
+        // owner's submenu may open on either.
+        let placed = popup.sub.as_ref().and_then(|sub| {
+            (in_sub || popup.focus == MenuFocus::Top(sub.owner))
+                .then(|| sub.on_left.get())
+                .flatten()
+        });
+        let key = match placed {
             Some(on_left) => submenu_key(key, on_left),
-            _ => mirror::logical_key(key),
+            None => mirror::logical_key(key),
         };
         match key {
             "escape" if in_sub => {
