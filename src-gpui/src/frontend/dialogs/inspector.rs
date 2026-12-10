@@ -148,9 +148,11 @@ impl Desktop {
                                     lines.extend(
                                         report.entries.iter().map(|entry| cells(entry).join("\t")),
                                     );
-                                    cx.write_to_clipboard(ClipboardItem::new_string(
+                                    this.copy_text(
                                         lines.join("\n"),
-                                    ));
+                                        label("details.inspector.title"),
+                                        cx,
+                                    );
                                 }
                             })),
                     )
