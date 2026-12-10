@@ -21,7 +21,7 @@
 | `disk/volume_probe.rs` | 按盘符隔离的卷映射探测：以 `QueryDosDeviceW` 检测变更，并提供有界并发卷查询 | [盘符的归属](#盘符的归属) |
 | `disk/volumes.rs` | 物理计数接口不支持时读取卷层计数 | [卷层计数](#卷层计数) |
 | `disk_details.rs`、`disk_details/` | 磁盘详情的单次只读查询 | [磁盘详情接口](disk-details.md) |
-| `net.rs` | 网络适配器：`GetIfTable2` 的接口表取吞吐量，`GetAdaptersAddresses` 取地址 | 无 |
+| `net.rs` | 网络适配器：`GetIfTable2` 的接口表取吞吐量与两个方向的链路速度，`GetAdaptersAddresses` 取地址 | 无 |
 | `gpu.rs` | 经 D3DKMT 查询显卡的节点计时、显存和性能数据 | [显卡](#显卡) |
 | `gpu/metadata.rs` | 枚举时读取驱动版本、INF 驱动日期、位置标志和 DirectX 能力 | [显卡](#显卡) |
 | `gpu/power.rs` | 决定每次采样是否访问显卡驱动 | [显卡的电源状态](#显卡的电源状态) |
