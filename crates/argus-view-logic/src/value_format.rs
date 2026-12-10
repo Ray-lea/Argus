@@ -116,7 +116,9 @@ fn rate(bytes: f64, bits: bool, format: &ValueFormat, units: ByteUnit) -> String
         return match (bits, bytes < 1.) {
             (true, true) => format!("0 {}", BIT_RATES[KILO]),
             (true, false) => {
-                let (amount, power) = scaled(bytes * 8., 1000., 0, BIT_RATES.len() - 1, false);
+                let top = BIT_RATES.len() - 1;
+                let scaled = scaled(bytes * 8., 1000., 0, top, false);
+                let (amount, power) = promoted(scaled, 1000., top, |_| 1);
                 number!("{amount:.1} {}", BIT_RATES[power])
             }
             (false, true) => units.rate_shown(0.),
@@ -131,11 +133,27 @@ fn rate(bytes: f64, bits: bool, format: &ValueFormat, units: ByteUnit) -> String
     } else {
         0
     };
-    let (amount, power) = if bits {
-        scaled(bytes * 8., 1000., floor, BIT_RATES.len() - 1, format.brief)
+    let (base, top) = if bits {
+        (1000., BIT_RATES.len() - 1)
     } else {
-        scaled(bytes, units.multiple(KILO), floor, TERA, format.brief)
+        (units.multiple(KILO), TERA)
     };
+    let amount = if bits { bytes * 8. } else { bytes };
+    let mut scaled = scaled(amount, base, floor, top, format.brief);
+    if !format.brief {
+        // Written briefly, it moves on at 999.5 already.
+        scaled = promoted(scaled, base, top, |power| match format.decimals {
+            Decimals::None => 0,
+            Decimals::One => 1,
+            Decimals::Auto if bits => 1,
+            Decimals::Auto => match power {
+                KILO => 0,
+                MEGA => 1,
+                _ => 2,
+            },
+        });
+    }
+    let (amount, power) = scaled;
     let number = match format.decimals {
         Decimals::None => number!("{amount:.0}"),
         Decimals::One => number!("{amount:.1}"),
@@ -182,6 +200,22 @@ fn scaled(mut amount: f64, base: f64, floor: usize, top: usize, brief: bool) -> 
         power += 1;
     }
     (amount, power)
+}
+
+/// `scaled` in the next multiple when, written with the `digits` its
+/// multiple takes, it would round up to `base` ("1000.0 Kbps" is "1.0 Mbps").
+fn promoted(
+    (amount, power): (f64, usize),
+    base: f64,
+    top: usize,
+    digits: impl Fn(usize) -> i32,
+) -> (f64, usize) {
+    let scale = 10_f64.powi(digits(power));
+    if power < top && (amount * scale).round() / scale >= base {
+        (amount / base, power + 1)
+    } else {
+        (amount, power)
+    }
 }
 
 /// A number with its unit, or with the unit's first letter alone ("1.2M")
@@ -365,6 +399,31 @@ mod tests {
             "100.0 °C"
         );
         assert_eq!(widest(bytes, &none, ByteUnit::Traditional), "999 MB/s");
+    }
+
+    #[test]
+    fn rates_that_round_up_to_the_next_multiple_take_it() {
+        let plain = ValueFormat::default();
+        let none = format(|f| f.decimals = Decimals::None);
+        let one = format(|f| f.decimals = Decimals::One);
+        let mega = format(|f| f.megabytes = true);
+        let bytes = Unit::Rate { bits: false };
+        let bits = Unit::Rate { bits: true };
+        for (unit, value, format, text) in [
+            // 999.96 Kbps, rather than "1000.0 Kbps".
+            (bits, 124_995., &plain, "1.0 Mbps"),
+            (bits, 124_950., &none, "1 Mbps"),
+            (bits, 124_995., &one, "1.0 Mbps"),
+            (bytes, 1023.6 * 1024., &none, "1 MB/s"),
+            (bytes, 1023.96 * 1024., &one, "1.0 MB/s"),
+            (bytes, 1023.97 * MIB, &mega, "1.00 GB/s"),
+            // Just below, the unit holds.
+            (bits, 124_990., &plain, "999.9 Kbps"),
+            (bytes, 1023.4 * 1024., &none, "1023 KB/s"),
+            (bytes, 1023.94 * 1024., &one, "1023.9 KB/s"),
+        ] {
+            assert_eq!(written(unit, value, format), text, "{unit:?} {value}");
+        }
     }
 
     #[test]
