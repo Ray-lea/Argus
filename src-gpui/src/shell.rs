@@ -379,6 +379,7 @@ pub fn build_tray(app: &Host) -> anyhow::Result<()> {
     apply_thresholds(&settings.thresholds);
     let initial = tray::Update {
         title: app_title(),
+        hidden: !settings.tray_visible,
         look: settings.tray_icon,
         tip: !settings.tray_card,
         light: taskbar_light(),
@@ -751,12 +752,17 @@ pub fn set_tray_reading(cpu: f64, memory: f64) {
     }
 }
 
-/// The tray icon's look, its hover card and what a right click opens.
+/// Whether the tray icon shows, its look, its hover card and what a right
+/// click opens.
 pub fn apply_tray(settings: &Settings) {
     if let Some(worker) = RUNTIME.tray.lock().unwrap().clone() {
-        worker.style(settings.tray_icon, !settings.tray_card);
+        worker.style(
+            settings.tray_visible,
+            settings.tray_icon,
+            !settings.tray_card,
+        );
     }
-    if !settings.tray_card
+    if (!settings.tray_card || !settings.tray_visible)
         && RUNTIME.card_open.swap(false, Ordering::Relaxed)
         && let Some(app) = RUNTIME.host.get()
     {

@@ -325,7 +325,9 @@ impl Desktop {
             visible,
             active: visible && window.is_window_active(),
         };
-        let notify = self.held.settings.update_notify;
+        // The Windows notification comes from the tray icon: with the icon
+        // hidden, the window says it once shown.
+        let notify = self.held.settings.update_notify && self.held.settings.tray_visible;
         let Some(notice) = update_notice::notice(offer, shown, notify) else {
             return;
         };

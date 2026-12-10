@@ -40,7 +40,7 @@ use crate::sampler::{ClearHistoryError, Control, Sampler, StorageController};
 use crate::settings::{
     BACKGROUND_INTERVALS, DesktopMonitorPatch, GraphicsAdapter, HistoryLeftBehind,
     HistoryOptionsPatch, Language, SettingsStore, TaskbarMonitorPatch, Theme, ThresholdsPatch,
-    TrayIcon, TrayMenu, Unsaved,
+    TrayPatch, Unsaved,
 };
 use crate::tasks::TaskError;
 
@@ -866,22 +866,24 @@ pub fn set_ai_access(
     Ok(())
 }
 
+/// Saves the tray's settings `patch` gives; the icon follows at once.
 pub fn set_tray(
     store: &SettingsStore,
     shell: &dyn ShellPort,
-    icon: Option<TrayIcon>,
-    card: Option<bool>,
-    menu: Option<TrayMenu>,
+    patch: TrayPatch,
 ) -> Result<(), String> {
     let saved = store
         .update(|s| {
-            if let Some(icon) = icon {
+            if let Some(visible) = patch.visible {
+                s.tray_visible = visible;
+            }
+            if let Some(icon) = patch.icon {
                 s.tray_icon = icon;
             }
-            if let Some(card) = card {
+            if let Some(card) = patch.card {
                 s.tray_card = card;
             }
-            if let Some(menu) = menu {
+            if let Some(menu) = patch.menu {
                 s.tray_menu = menu;
             }
         })

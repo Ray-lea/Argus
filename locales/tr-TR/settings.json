@@ -562,7 +562,8 @@
     },
     "notify": {
       "title": "Güncelleme olduğunda bana bildir",
-      "desc": "Pencere sistem tepsisinde gizliyken veya önde değilken yeni sürümleri bir Windows bildirimi duyurur. Yenilikleri görmek için tıklayın. Kapalıyken bildirimi yalnızca pencere gösterir."
+      "desc": "Pencere sistem tepsisinde gizliyken veya önde değilken yeni sürümleri bir Windows bildirimi duyurur. Yenilikleri görmek için tıklayın. Kapalıyken bildirimi yalnızca pencere gösterir.",
+      "trayHidden": "Sistem tepsisi simgesi gizli: yeni sürümler pencere açıldığında duyurulur."
     }
   },
   "about": {

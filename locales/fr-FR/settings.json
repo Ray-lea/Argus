@@ -569,7 +569,8 @@
     },
     "notify": {
       "title": "Signaler les nouvelles versions",
-      "desc": "Lorsque la fenêtre est masquée dans la zone de notification ou n’est pas au premier plan, une notification Windows signale les nouvelles versions. Cliquez dessus pour voir les nouveautés. Désactivé, seule la fenêtre affiche l’avis."
+      "desc": "Lorsque la fenêtre est masquée dans la zone de notification ou n’est pas au premier plan, une notification Windows signale les nouvelles versions. Cliquez dessus pour voir les nouveautés. Désactivé, seule la fenêtre affiche l’avis.",
+      "trayHidden": "L’icône de la zone de notification est masquée : les nouvelles versions sont signalées dans la fenêtre à son ouverture."
     }
   },
   "about": {

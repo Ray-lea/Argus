@@ -3,7 +3,8 @@ use super::super::*;
 use super::configuration;
 use crate::hotkey::HotkeyError;
 use crate::settings::{
-    DesktopMonitorPatch, TaskbarMonitorPatch, Theme, TrayIcon, UpdateChannel, UpdateRoute,
+    DesktopMonitorPatch, TaskbarMonitorPatch, Theme, TrayIcon, TrayPatch, UpdateChannel,
+    UpdateRoute,
 };
 use crate::updater::UpdatePhase;
 use argus_service::ServiceState;
@@ -691,11 +692,10 @@ impl Desktop {
                     false,
                     move |this, index, window, cx| {
                         this.request(
-                            crate::app_command::AppCommand::SetTray {
+                            crate::app_command::AppCommand::SetTray(TrayPatch {
                                 icon: Some(looks[index].1),
-                                card: None,
-                                menu: None,
-                            },
+                                ..TrayPatch::default()
+                            }),
                             Some(Answer::Settings),
                             crate::app_command::RequestMeta::default(),
                             window,

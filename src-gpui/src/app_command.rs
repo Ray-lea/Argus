@@ -10,7 +10,7 @@ use crate::explorer::RestartError;
 use crate::hotkey::HotkeyError;
 use crate::settings::{
     DesktopMonitorPatch, GraphicsAdapter, HistoryOptionsPatch, Language, SettingsView,
-    TaskbarMonitorPatch, Theme, ThresholdsPatch, TrayIcon, TrayMenu, UpdateChannel, UpdateRoute,
+    TaskbarMonitorPatch, Theme, ThresholdsPatch, TrayPatch, UpdateChannel, UpdateRoute,
 };
 use crate::tasks::{TaskError, TaskOptions};
 use crate::updater::{InstallError, UpdateStatus};
@@ -632,11 +632,7 @@ pub enum AppCommand {
         enabled: bool,
     },
     AiAccessStatus,
-    SetTray {
-        icon: Option<TrayIcon>,
-        card: Option<bool>,
-        menu: Option<TrayMenu>,
-    },
+    SetTray(TrayPatch),
     SetDesktopMonitor(DesktopMonitorPatch),
     SetTaskbarMonitor(TaskbarMonitorPatch),
     SetThresholds(ThresholdsPatch),
@@ -1122,7 +1118,7 @@ impl AppCommand {
             Self::SetCloseToTray { .. } => "set_close_to_tray",
             Self::SetAiAccess { .. } => "set_ai_access",
             Self::AiAccessStatus => "ai_access_status",
-            Self::SetTray { .. } => "set_tray",
+            Self::SetTray(_) => "set_tray",
             Self::SetDesktopMonitor(_) => "set_desktop_monitor",
             Self::SetTaskbarMonitor(_) => "set_taskbar_monitor",
             Self::SetThresholds(_) => "set_thresholds",
@@ -1248,11 +1244,7 @@ pub enum UiCommand {
     SetTheme {
         theme: Theme,
     },
-    SetTray {
-        icon: Option<TrayIcon>,
-        card: Option<bool>,
-        menu: Option<TrayMenu>,
-    },
+    SetTray(TrayPatch),
     SetDesktopMonitor(DesktopMonitorPatch),
     SetTaskbarMonitor(TaskbarMonitorPatch),
 }
@@ -1345,10 +1337,7 @@ impl UiCommand {
             ),
             Self::OpenUserAccounts => (AppCommand::OpenUserAccounts, RequestMeta::default()),
             Self::SetTheme { theme } => (AppCommand::SetTheme { theme }, RequestMeta::default()),
-            Self::SetTray { icon, card, menu } => (
-                AppCommand::SetTray { icon, card, menu },
-                RequestMeta::default(),
-            ),
+            Self::SetTray(patch) => (AppCommand::SetTray(patch), RequestMeta::default()),
             Self::SetDesktopMonitor(patch) => {
                 (AppCommand::SetDesktopMonitor(patch), RequestMeta::default())
             }
@@ -1550,9 +1539,7 @@ impl AppCommand {
             Self::SetKernelSensors { enabled, replace } => {
                 json!({ "enabled": enabled, "replace": replace })
             }
-            Self::SetTray { icon, card, menu } => {
-                json!({ "icon": icon, "card": card, "menu": menu })
-            }
+            Self::SetTray(patch) => json!(patch),
             Self::SetBackgroundIntervals { minimized, tray } => {
                 json!({ "minimized": minimized, "tray": tray })
             }

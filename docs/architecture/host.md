@@ -88,6 +88,8 @@ GPUI 上下文正在更新时，窗口将显示器变更通知合并并延后处
 
 `shell.rs` 以静态 `ShellRuntime` 集中管理外壳状态，并与 `shell/{gdi_icon,foreground,main_wndproc,flyout}.rs` 分工处理窗口过程、前台跟踪、GDI 图标绘制和弹出层行为。托盘的创建、提示与图标更新由 `shell/tray.rs` 在独立线程调用 Windows Shell，采样线程和界面只提交最新状态。Explorer 卡顿期间不累积旧提示，恢复后应用最新状态；`TaskbarCreated` 通知与后续更新负责重建托盘图标。
 
+关闭**显示托盘图标**时，托盘线程保留运行，以 `NIM_DELETE` 删除图标并释放图标句柄，此后的读数只更新状态、不唤醒线程；重新显示时按最新状态 `NIM_ADD`。
+
 退出时给予删除请求最多 100 ms 的等待时间，托盘故障不会阻止窗口退出。
 
 ### 托盘 GUID
@@ -649,7 +651,7 @@ v0.5.0 及更早版本写下的完整文件在下次保存时精简；新版本�
 
 ## 新版本通知
 
-新版本的 Windows 通知由托盘图标发出（`Shell_NotifyIcon` 的 `NIF_INFO`，`shell::notify_update`）。发送时机由界面决定（`argus-view-logic` 的 `update_notice`）：每个版本一次，窗口处于前台时改为右下角提示。
+新版本的 Windows 通知由托盘图标发出（`Shell_NotifyIcon` 的 `NIF_INFO`，`shell::notify_update`）。发送时机由界面决定（`argus-view-logic` 的 `update_notice`）：每个版本一次，窗口处于前台时改为右下角提示。托盘图标隐藏时界面不发送通知，改为右下角提示；托盘线程同样丢弃隐藏期间收到的通知，重新显示图标后不补发。
 
 托盘线程只保留最近一条通知并编号，随下一次写入图标交给 Shell，Shell 接受后不再重复。通知不带正文图标，标题栏显示程序自身的名称与图标，并设置 `NIIF_RESPECT_QUIET_TIME`。
 

@@ -30,6 +30,45 @@
       "title": "Sistem tepsisi ve bileşenler",
       "desc": "Sistem tepsisi simgesi, hızlı panel, pencereyi kapatmanın ne yaptığı ve sistem tepsisindeki yenileme hızı.",
       "open": "Bileşenler'i aç"
+    },
+    "show": {
+      "title": "Sistem tepsisi simgesini göster",
+      "desc": "Kapalıyken Argus arka planda çalışmaya devam eder; örnekleme, geçmiş ve kurallar sürer.",
+      "hidden": "Sistem tepsisi simgesi gizli. Aşağıdaki ayarlar simge yeniden gösterildiğinde geçerli olur.",
+      "onlyRelaunch": "Genel kısayol, görev çubuğu izleyicisi ve masaüstü izleyicisi kapalı: pencere kapatıldıktan sonra yalnızca Argus yeniden başlatılarak açılabilir."
+    },
+    "hide": {
+      "title": "Sistem tepsisi simgesi gizlensin mi?",
+      "intro": "Argus arka planda çalışmaya devam eder; örnekleme, geçmiş ve kurallar her zamanki gibi sürer.",
+      "lost": "Gizliyken kullanılamaz",
+      "icon": {
+        "title": "Sistem tepsisi simgesi",
+        "desc": "Argus bildirim alanında artık görünmez; simgeye tıklayarak pencereyi gösterme veya gizleme de kullanılamaz."
+      },
+      "card": {
+        "title": "Üzerine gelme kartı",
+        "desc": "İşaretçi simgenin üzerinde dururken gösterilen canlı değerler."
+      },
+      "panel": {
+        "title": "Hızlı panel",
+        "desc": "Simgeye sağ tıklayınca açılan canlı değerler, en yoğun işlemler ve sık kullanılan eylemler."
+      },
+      "menu": {
+        "title": "Sistem tepsisi menüsü",
+        "desc": "Simgeye sağ tıklayınca açılan sık kullanılan eylemler."
+      },
+      "notify": {
+        "title": "Yeni sürüm bildirimleri",
+        "desc": "Windows bildirimi gönderilmez; bildirim pencere açıldığında gösterilir."
+      },
+      "ways": "Pencere hâlâ şu yollarla açılır",
+      "way": {
+        "taskbar": "Görev çubuğu izleyicisine tıklama",
+        "desktop": "Masaüstü izleyicisine çift tıklama",
+        "relaunch": "Argus'u yeniden başlatma"
+      },
+      "later": "Sistem tepsisi simgesi Bileşenler sayfasından istediğiniz zaman yeniden gösterilebilir.",
+      "confirm": "Simgeyi gizle"
     }
   },
   "metrics": {

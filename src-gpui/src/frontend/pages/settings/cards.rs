@@ -289,6 +289,24 @@ impl Desktop {
         SectionCard::new(element, [title, desc])
     }
 
+    /// A note under a setting's description, with its icon in `color`: why
+    /// the setting does not apply for now, or what to mind.
+    pub(in crate::frontend) fn setting_note(
+        &self,
+        glyph: &str,
+        color: Hsla,
+        text: String,
+    ) -> AnyElement {
+        div()
+            .mt(px(6.))
+            .flex()
+            .gap(px(6.))
+            .text_color(self.nav.palette.ink)
+            .child(div().flex_shrink_0().mt(px(1.)).child(icon(glyph, color)))
+            .child(div().flex_1().min_w_0().child(text))
+            .into_any_element()
+    }
+
     /// One feature, one card (FeatureCard): what it is and its state on top;
     /// below a divider, what it reports beside what can be done.
     #[allow(clippy::too_many_arguments)]

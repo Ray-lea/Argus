@@ -1255,6 +1255,27 @@ impl Desktop {
         )
     }
 
+    /// Any other control of a setting that another one overrides for now,
+    /// as `select_superseded` draws a drop-down: faded while `superseded`,
+    /// at full strength under the pointer, and still taking a choice.
+    pub(in crate::frontend) fn superseded(
+        &self,
+        id: impl Into<SharedString>,
+        control: AnyElement,
+        superseded: bool,
+    ) -> AnyElement {
+        if !superseded {
+            return control;
+        }
+        let id: SharedString = id.into();
+        div()
+            .id(SharedString::from(format!("{id}-superseded")))
+            .opacity(SUPERSEDED_OPACITY)
+            .hover(|s| s.opacity(1.))
+            .child(control)
+            .into_any_element()
+    }
+
     /// `select_superseded` for options that may change while the list is
     /// closed: `opening` lists them again as it opens and holds it
     /// (`OpenSelect::listing`) until they take the place of those shown

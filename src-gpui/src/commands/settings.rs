@@ -12,7 +12,7 @@ use crate::hotkey::HotkeyError;
 use crate::native_runtime::{Host, HostEvent};
 use crate::settings::{
     DesktopMonitorPatch, GraphicsAdapter, HostGraphicsPort, Language, SettingsView,
-    TaskbarMonitorPatch, Theme, ThresholdsPatch, TrayIcon, TrayMenu, Unsaved, graphics_adapter_log,
+    TaskbarMonitorPatch, Theme, ThresholdsPatch, TrayPatch, Unsaved, graphics_adapter_log,
 };
 use crate::shell::hotkey::{HotkeyChange, HotkeyFinish};
 
@@ -176,15 +176,10 @@ pub fn ai_access_status(app: &Host) -> argus_app::automation::AccessStatus {
     crate::automation::status(app)
 }
 
-/// The tray icon's look, its hover card and what a right click opens; each
-/// one given changes, and the icon follows at once.
-pub fn set_tray(
-    app: &Host,
-    icon: Option<TrayIcon>,
-    card: Option<bool>,
-    menu: Option<TrayMenu>,
-) -> Result<SettingsView, String> {
-    app_commands::set_tray(app.settings(), &HostShellPort(Some(app)), icon, card, menu)?;
+/// Whether the tray icon shows, its look, its hover card and what a right
+/// click opens; each one given changes, and the icon follows at once.
+pub fn set_tray(app: &Host, patch: TrayPatch) -> Result<SettingsView, String> {
+    app_commands::set_tray(app.settings(), &HostShellPort(Some(app)), patch)?;
     Ok(settings_view(app))
 }
 

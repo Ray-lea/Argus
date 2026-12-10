@@ -229,9 +229,7 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
         AppCommand::AiAccessStatus => {
             Ok(AppReply::AiAccessStatus(commands::ai_access_status(host)))
         }
-        AppCommand::SetTray { icon, card, menu } => Ok(AppReply::Settings(commands::set_tray(
-            host, icon, card, menu,
-        )?)),
+        AppCommand::SetTray(patch) => Ok(AppReply::Settings(commands::set_tray(host, patch)?)),
         AppCommand::SetDesktopMonitor(patch) => Ok(AppReply::Settings(
             commands::set_desktop_monitor(host, patch)?,
         )),

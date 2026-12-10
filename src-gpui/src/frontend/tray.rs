@@ -1723,11 +1723,11 @@ impl Desktop {
     }
 
     /// Whether a flyout is used at all: the tray's hover card, the quick
-    /// panel on a right click, or the taskbar monitor's panel.
+    /// panel on a right click (both only while the icon shows), or the
+    /// taskbar monitor's panel.
     fn tray_flyouts_used(&self) -> bool {
         let settings = &self.held.settings;
-        settings.tray_card
-            || settings.tray_menu == TrayMenu::Panel
+        (settings.tray_visible && (settings.tray_card || settings.tray_menu == TrayMenu::Panel))
             || settings.taskbar_monitor.enabled
     }
 

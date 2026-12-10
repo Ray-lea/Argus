@@ -23,6 +23,7 @@ use crate::frontend::shift;
 use crate::frontend::widgets::Tone;
 use crate::settings::{
     DeskLayout, DeskStyle, MONITOR_OPACITIES, Metric, Reading, TaskbarStyle, TrayIcon, TrayMenu,
+    TrayPatch,
 };
 
 /// A component of the page: its key (`components.*` texts), its icon and
@@ -252,15 +253,43 @@ impl Desktop {
         cx.notify();
     }
 
-    /// The tray's look, its hover card, what a right click opens, and how
-    /// Argus stays in the tray.
+    /// Whether the tray icon shows, its look, its hover card, what a right
+    /// click opens, and how Argus stays in the tray. Hiding the icon asks
+    /// first (`hideTray`); while it is hidden the settings that go with it
+    /// are faded, yet still take a choice for when it shows again.
     fn tray_cards(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Vec<SectionCard> {
         let settings = &self.held.settings;
-        let (look, menu, card, close) = (
+        let (visible, look, menu, card, close) = (
+            settings.tray_visible,
             settings.tray_icon,
             settings.tray_menu,
             settings.tray_card,
             settings.close_to_tray,
+        );
+        let hidden = !visible;
+        let shown = self.toggle(
+            "trayVisible",
+            label("components.tray.show.title"),
+            visible,
+            false,
+            |this, on, window, cx| {
+                if on {
+                    this.request(
+                        crate::app_command::AppCommand::SetTray(TrayPatch {
+                            visible: Some(true),
+                            ..TrayPatch::default()
+                        }),
+                        Some(Answer::Settings),
+                        crate::app_command::RequestMeta::default(),
+                        window,
+                        cx,
+                    );
+                } else {
+                    this.open_dialog("hideTray", json!({}), window, cx);
+                }
+            },
+            window,
+            cx,
         );
         let looks = [
             ("logo", TrayIcon::Logo),
@@ -269,7 +298,7 @@ impl Desktop {
             ("number", TrayIcon::Number),
             ("runner", TrayIcon::Runner),
         ];
-        let icon = self.select(
+        let icon = self.select_superseded(
             "setting-trayIcon",
             label("components.tray.icon.title"),
             looks
@@ -277,14 +306,13 @@ impl Desktop {
                 .map(|(name, _)| label(&format!("components.tray.icon.{name}")))
                 .collect(),
             looks.iter().position(|(_, value)| *value == look),
-            false,
+            hidden,
             move |this, index, window, cx| {
                 this.request(
-                    crate::app_command::AppCommand::SetTray {
+                    crate::app_command::AppCommand::SetTray(TrayPatch {
                         icon: Some(looks[index].1),
-                        card: None,
-                        menu: None,
-                    },
+                        ..TrayPatch::default()
+                    }),
                     Some(Answer::Settings),
                     crate::app_command::RequestMeta::default(),
                     window,
@@ -301,29 +329,31 @@ impl Desktop {
                     (
                         label(&format!("components.tray.menu.{name}")),
                         None,
-                        FrontendAction::Invoke(crate::app_command::UiCommand::SetTray {
-                            icon: None,
-                            card: None,
+                        FrontendAction::Invoke(crate::app_command::UiCommand::SetTray(TrayPatch {
                             menu: Some(value),
-                        }),
+                            ..TrayPatch::default()
+                        })),
                         menu == value,
                     )
                 })
                 .collect(),
             cx,
         );
+        let menu = self.superseded("setting-trayMenu", menu, hidden);
         let card = self.setting_toggle(
             "trayCard",
             "components.tray.card.title",
             card,
-            |card| crate::app_command::AppCommand::SetTray {
-                icon: None,
-                card: Some(card),
-                menu: None,
+            |card| {
+                crate::app_command::AppCommand::SetTray(TrayPatch {
+                    card: Some(card),
+                    ..TrayPatch::default()
+                })
             },
             window,
             cx,
         );
+        let card = self.superseded("setting-trayCard", card, hidden);
         let close = self.setting_toggle(
             "closeToTray",
             "settings.startup.closeToTray.title",
@@ -336,7 +366,26 @@ impl Desktop {
         let icon_terms = looks
             .iter()
             .map(|(name, _)| label(&format!("components.tray.icon.{name}")));
+        let shown_title = label("components.tray.show.title");
+        let shown_desc = label("components.tray.show.desc");
+        let shown = SectionCard::new(
+            self.setting(
+                "trayVisible",
+                self.glyph(if visible { "EyeIcon" } else { "EyeOffIcon" }),
+                shown_title.clone(),
+                Some(
+                    div()
+                        .child(shown_desc.clone())
+                        .when(hidden, |d| d.child(self.tray_hidden_note()))
+                        .into_any_element(),
+                ),
+                None,
+                vec![shown],
+            ),
+            [shown_title, shown_desc],
+        );
         vec![
+            shown,
             self.setting_text(
                 "trayIcon",
                 "TrayIcon",

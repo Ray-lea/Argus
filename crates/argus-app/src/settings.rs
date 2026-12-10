@@ -170,6 +170,18 @@ impl From<TrayMenu> for String {
     }
 }
 
+/// A change to the tray's settings (`commands::set_tray`): each one given
+/// changes.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrayPatch {
+    /// Whether the icon shows (`Settings::tray_visible`).
+    pub visible: Option<bool>,
+    pub icon: Option<TrayIcon>,
+    pub card: Option<bool>,
+    pub menu: Option<TrayMenu>,
+}
+
 pub use argus_core::monitors::{
     Decimals, DeskGrouping, DeskLayout, DeskStyle, DesktopMonitor, LIMIT_HOLDS, Limit, MAX_AVERAGE,
     MAX_TASKBAR_NAME, MAX_TASKBAR_OFFSET, MONITOR_OPACITIES, Metric, Reading, TaskbarMonitor,
@@ -216,6 +228,10 @@ pub struct Settings {
     pub seen_version: String,
     /// Closing the window keeps Argus running in the tray.
     pub close_to_tray: bool,
+    /// Whether the tray icon shows. Off, Argus still runs in the
+    /// background; its hover card, quick panel, menu and Windows
+    /// notifications go with the icon.
+    pub tray_visible: bool,
     /// What the tray icon shows.
     pub tray_icon: TrayIcon,
     /// Hovering the tray icon shows a card of live readings; off, the
@@ -287,6 +303,7 @@ impl Default for Settings {
             onboarding: 0,
             seen_version: String::new(),
             close_to_tray: true,
+            tray_visible: true,
             tray_icon: TrayIcon::default(),
             tray_card: true,
             tray_menu: TrayMenu::default(),
@@ -578,9 +595,17 @@ mod tests {
     fn tray_choices_round_trip_and_unknown_names_read_as_defaults() {
         // Settings saved before the tray choices existed.
         let settings: Settings = serde_json::from_str(r#"{"closeToTray": false}"#).unwrap();
+        assert!(settings.tray_visible);
         assert_eq!(settings.tray_icon, TrayIcon::Logo);
         assert!(settings.tray_card);
         assert_eq!(settings.tray_menu, TrayMenu::Panel);
+        let hidden = Settings {
+            tray_visible: false,
+            ..Settings::default()
+        };
+        let read: Settings =
+            serde_json::from_str(&serde_json::to_string(&hidden).unwrap()).unwrap();
+        assert!(!read.tray_visible);
         // Names from a newer version keep the other settings.
         let settings: Settings = serde_json::from_str(
             r#"{"trayIcon": "sparkline", "trayMenu": "wheel", "closeToTray": false}"#,
