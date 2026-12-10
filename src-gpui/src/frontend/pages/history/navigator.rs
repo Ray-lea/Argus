@@ -299,7 +299,7 @@ impl Desktop {
                         .rounded_full()
                         .cursor_pointer()
                         .hover(move |s| s.bg(p.hover))
-                        .child(icon("ArrowRightIcon", p.accent).size(px(13.)))
+                        .child(icon("LatestIcon", p.accent).size(px(13.)))
                         .tooltip(|window, cx| {
                             widgets::tooltip(label("history.live.offTitle"), window, cx)
                         })

@@ -72,6 +72,8 @@ pub struct UniformList {
 pub struct UniformListFrameState {
     items: SmallVec<[AnyElement; 32]>,
     decorations: SmallVec<[AnyElement; 2]>,
+    // Argus patch: whether the list is mirrored as a box (`prepaint`).
+    layout_id: LayoutId,
 }
 
 /// A handle for controlling the scroll position of a uniform list.
@@ -325,6 +327,7 @@ impl Element for UniformList {
             UniformListFrameState {
                 items: SmallVec::new(),
                 decorations: SmallVec::new(),
+                layout_id,
             },
         )
     }
@@ -341,10 +344,17 @@ impl Element for UniformList {
         let style = self
             .interactivity
             .compute_style(global_id, None, window, cx);
-        let border = style.border_widths.to_pixels(window.rem_size());
-        let padding = style
+        let mut border = style.border_widths.to_pixels(window.rem_size());
+        let mut padding = style
             .padding
             .to_pixels(bounds.size.into(), window.rem_size());
+        // Argus patch: the rows are placed here rather than by layout, so in a
+        // mirrored box they take its sides the way layout mirrors a `Div`'s
+        // (`crate::style`'s `argus_mirror`): a start padding lands on the right.
+        if window.mirrors_box(frame_state.layout_id) {
+            std::mem::swap(&mut border.left, &mut border.right);
+            std::mem::swap(&mut padding.left, &mut padding.right);
+        }
 
         let padded_bounds = Bounds::from_corners(
             bounds.origin + point(border.left + padding.left, border.top + padding.top),

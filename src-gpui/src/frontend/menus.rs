@@ -50,6 +50,8 @@ struct Submenu {
     viewport_origin: Cell<Option<Point<Pixels>>>,
     retained_origin: Option<Point<Pixels>>,
     parent_scroll_at_refresh: Cell<Option<Pixels>>,
+    /// Whether it was placed left of its owner, once drawn.
+    on_left: Cell<Option<bool>>,
 }
 
 impl Submenu {
@@ -60,6 +62,7 @@ impl Submenu {
             viewport_origin: Cell::new(None),
             retained_origin: None,
             parent_scroll_at_refresh: Cell::new(None),
+            on_left: Cell::new(None),
         }
     }
 
@@ -410,6 +413,16 @@ fn submenu_origin(
         viewport,
         gpui_kit::gpui::is_right_to_left_interface(),
     )
+}
+
+/// `key` inside a submenu placed `on_left` of its owner or not, named the
+/// way a submenu on the right reads them: "right" goes in, "left" goes back.
+fn submenu_key(key: &str, on_left: bool) -> &str {
+    match key {
+        "left" if on_left => "right",
+        "right" if on_left => "left",
+        other => other,
+    }
 }
 
 /// `submenu_origin` in an interface read right to left or not.
@@ -954,12 +967,17 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        // Right to left, submenus open to the left.
-        let key = mirror::logical_key(key);
         let Some(popup) = &mut self.overlay.popup else {
             return;
         };
         let in_sub = popup.in_sub();
+        // Left and right follow the side the open submenu was placed on,
+        // which is the other one when only that side had room; otherwise the
+        // side the interface reads to.
+        let key = match popup.sub.as_ref().and_then(|sub| sub.on_left.get()) {
+            Some(on_left) => submenu_key(key, on_left),
+            _ => mirror::logical_key(key),
+        };
         match key {
             "escape" if in_sub => {
                 popup.timer = None;
@@ -1134,6 +1152,7 @@ impl Desktop {
                 viewport,
             );
             let sub_origin = sub.place(beside_owner, parent_scroll, sub_layout.size, viewport);
+            sub.on_left.set(Some(sub_origin.x < origin.x));
             let sub_opacity = entered(sub.opened, reduce);
             *animating |= sub_opacity < 1.;
             surfaces.push(
@@ -2324,7 +2343,8 @@ mod tests {
     use super::{
         FrontendAction, MenuItem, MenuLayout, ROW, Submenu, constrain_menu_layout,
         desktop_shell_member, menu_needs_scroll, menu_origin, menu_origin_in, replacement_submenu,
-        same_item_sequence, submenu_origin, submenu_origin_in, tidy, window_submenu, window_target,
+        same_item_sequence, submenu_key, submenu_origin, submenu_origin_in, tidy, window_submenu,
+        window_target,
     };
     use argus_core::app_windows::{ProcessWindow, WindowState};
     use gpui_kit::{point, px, size};
@@ -2424,6 +2444,17 @@ mod tests {
             ),
             point(px(100.), px(8.))
         );
+    }
+
+    #[test]
+    fn submenu_keys_follow_the_side_it_was_placed_on() {
+        // On the right: Right goes in, Left goes back.
+        assert_eq!(submenu_key("left", false), "left");
+        assert_eq!(submenu_key("right", false), "right");
+        // On the left: the other way round.
+        assert_eq!(submenu_key("right", true), "left");
+        assert_eq!(submenu_key("left", true), "right");
+        assert_eq!(submenu_key("enter", true), "enter");
     }
 
     #[test]

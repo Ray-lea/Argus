@@ -2169,7 +2169,7 @@ impl Desktop {
                 self.btn(
                     "history-live",
                     label("history.live.off"),
-                    Some("ArrowRightIcon"),
+                    Some("LatestIcon"),
                     widgets::Tone::Plain,
                 )
                 .tooltip(|window, cx| widgets::tooltip(label("history.live.offTitle"), window, cx))
