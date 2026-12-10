@@ -1,6 +1,6 @@
 "use client";
 import { useSiteCopy } from "@/components/site/LocaleProvider";
-import { dateLocale, type Language } from "@/lib/languages";
+import type { Language } from "@/lib/languages";
 import { useEffect, useRef, useState } from "react";
 
 export interface Latency {
@@ -38,63 +38,94 @@ const ticks = [0, 500, 1000, 1500];
  * Every row draws both medians on one time scale. When the board comes into
  * view the bars grow in real time, so the wait for each tool is felt rather
  * than read; it replays on its own until the visitor asks for a replay.
+ * Playback writes the bars' widths and the figures straight to the DOM, so a
+ * frame re-renders nothing in React. The width (not scaleX) keeps the bars'
+ * rounded ends round; each bar is absolutely placed, so a frame lays out only
+ * the bars themselves.
  */
-export default function LatencyBoard({ rows, lang }: Props) {
+export default function LatencyBoard({ rows }: Props) {
   const t = useSiteCopy(text);
   const board = useRef<HTMLDivElement>(null);
   const scale = Math.max(1500, ...rows.map((r) => r.native));
-  const [elapsed, setElapsed] = useState(scale);
   const [visible, setVisible] = useState(false);
   const [run, setRun] = useState(0);
   const [auto, setAuto] = useState(true);
 
+  const argusFills = useRef<(HTMLSpanElement | null)[]>([]);
+  const nativeFills = useRef<(HTMLSpanElement | null)[]>([]);
+  const argusVals = useRef<(HTMLSpanElement | null)[]>([]);
+  const nativeVals = useRef<(HTMLSpanElement | null)[]>([]);
+  const savedRefs = useRef<(HTMLSpanElement | null)[]>([]);
+
   useEffect(() => {
     const el = board.current;
     if (!el) return;
+    // Only the viewport decides: turning visible starts a new race, so a
+    // background tab or an unfocused window must not count as leaving.
     const io = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), {
       threshold: 0.3,
     });
     io.observe(el);
     return () => io.disconnect();
   }, []);
-  // The first sight of the board starts a race; while untouched it repeats every few seconds.
+
   const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
   useEffect(() => {
     if (visible && !still()) setRun((r) => r + 1);
   }, [visible]);
   useEffect(() => {
     if (!visible || !auto || still()) return;
-    const id = setInterval(() => setRun((r) => r + 1), 7000);
+    const id = setInterval(() => {
+      if (!document.hidden) setRun((r) => r + 1);
+    }, 7000);
     return () => clearInterval(id);
   }, [visible, auto]);
+
   useEffect(() => {
     if (!run) return;
     let frame = 0;
     const start = performance.now();
-    setElapsed(0);
+    const lastText = new Int32Array(rows.length * 2).fill(-1);
+    const apply = (elapsed: number) => {
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i];
+        const aShown = Math.min(elapsed, row.argus);
+        const nShown = Math.min(elapsed, row.native);
+        const af = argusFills.current[i];
+        if (af) af.style.width = `${(aShown / scale) * 100}%`;
+        const nf = nativeFills.current[i];
+        if (nf) nf.style.width = `${(nShown / scale) * 100}%`;
+        const aRound = Math.round(aShown);
+        if (lastText[i * 2] !== aRound) {
+          lastText[i * 2] = aRound;
+          const av = argusVals.current[i];
+          if (av) {
+            if (av.firstChild) av.firstChild.nodeValue = String(aRound);
+            av.classList.toggle("is-done", elapsed >= row.argus);
+          }
+        }
+        const nRound = Math.round(nShown);
+        if (lastText[i * 2 + 1] !== nRound) {
+          lastText[i * 2 + 1] = nRound;
+          const nv = nativeVals.current[i];
+          if (nv) {
+            if (nv.firstChild) nv.firstChild.nodeValue = String(nRound);
+            nv.classList.toggle("is-done", elapsed >= row.native);
+          }
+        }
+        savedRefs.current[i]?.classList.toggle("is-done", elapsed >= row.native);
+      }
+    };
+    apply(0);
     const step = (now: number) => {
-      const e = now - start;
-      setElapsed(Math.min(e, scale));
+      const e = Math.min(now - start, scale);
+      apply(e);
       if (e < scale) frame = requestAnimationFrame(step);
     };
     frame = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frame);
-  }, [run, scale]);
+  }, [run, rows, scale]);
 
-  const bar = (ms: number, own: boolean) => {
-    const shown = Math.min(elapsed, ms);
-    return (
-      <span className={"latency-bar" + (own ? " is-own" : "")}>
-        <span className="latency-track">
-          <span className="latency-fill" style={{ width: `${(shown / scale) * 100}%` }} />
-        </span>
-        <span className={"latency-value figures" + (elapsed >= ms ? " is-done" : "")}>
-          {Math.round(shown)}
-          <small> ms</small>
-        </span>
-      </span>
-    );
-  };
   return (
     <div className="latency" ref={board}>
       <div className="latency-key" aria-hidden="true">
@@ -113,7 +144,7 @@ export default function LatencyBoard({ rows, lang }: Props) {
           <em>{t.scale}</em>
         </span>
       </div>
-      {rows.map((row) => (
+      {rows.map((row, i) => (
         <button
           type="button"
           className="latency-row"
@@ -126,10 +157,53 @@ export default function LatencyBoard({ rows, lang }: Props) {
         >
           <span className="latency-op">{row.label}</span>
           <span className="latency-bars">
-            {bar(row.argus, true)}
-            {bar(row.native, false)}
+            <span className="latency-bar is-own">
+              <span className="latency-track">
+                <span
+                  className="latency-fill"
+                  ref={(el) => {
+                    argusFills.current[i] = el;
+                  }}
+                  style={{ width: `${(row.argus / scale) * 100}%` }}
+                />
+              </span>
+              <span
+                className="latency-value figures is-done"
+                ref={(el) => {
+                  argusVals.current[i] = el;
+                }}
+              >
+                {row.argus}
+                <small> ms</small>
+              </span>
+            </span>
+            <span className="latency-bar">
+              <span className="latency-track">
+                <span
+                  className="latency-fill"
+                  ref={(el) => {
+                    nativeFills.current[i] = el;
+                  }}
+                  style={{ width: `${(row.native / scale) * 100}%` }}
+                />
+              </span>
+              <span
+                className="latency-value figures is-done"
+                ref={(el) => {
+                  nativeVals.current[i] = el;
+                }}
+              >
+                {row.native}
+                <small> ms</small>
+              </span>
+            </span>
           </span>
-          <span className={"latency-saved figures" + (elapsed >= row.native ? " is-done" : "")}>
+          <span
+            className="latency-saved figures is-done"
+            ref={(el) => {
+              savedRefs.current[i] = el;
+            }}
+          >
             {t.saved(row.native - row.argus)}
           </span>
         </button>

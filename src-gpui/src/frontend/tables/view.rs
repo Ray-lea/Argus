@@ -1,0 +1,774 @@
+//! The table's view: the frame around the component's table, the region the
+//! desktop draws it in, and the selection the table mirrors.
+use super::*;
+
+pub(in crate::frontend) struct TableFrame {
+    state: Entity<TableState<NativeTable>>,
+}
+impl TableFrame {
+    /// What a key that moves the selected row does (`NativeTable::step`).
+    fn step<A: 'static>(&self, step: body::Step) -> impl Fn(&A, &mut Window, &mut App) + 'static {
+        let state = self.state.clone();
+        move |_, _, cx| {
+            cx.stop_propagation();
+            state.update(cx, |state, cx| NativeTable::step(state, step, cx));
+        }
+    }
+}
+impl Render for TableFrame {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // Columns on their way to a new width take a step each frame. Not
+        // while a header is dragged: the table's widths are the drag's then,
+        // and nothing steps, so no frames are asked for. The drag draws the
+        // window again as the pointer moves and once more when it ends, which
+        // takes the glides up again.
+        let now = Instant::now();
+        // Who draws this frame's rows (`body`), settled before the table
+        // counts them. A new theme draws the table without configuring its
+        // columns: the cells' styles follow it here, before anything of this
+        // frame shows a cell (the held headings below among them).
+        let own_rows = self.state.update(cx, |state, cx| {
+            let delegate = state.delegate_mut();
+            delegate.cell_values.prepare(cx);
+            delegate.own_rows = delegate.draws_rows(now, window);
+            delegate.own_rows && !delegate.rows.is_empty()
+        });
+        let gliding = self.state.update(cx, |state, cx| {
+            if cx.has_active_drag() {
+                // A list's last column follows a dragged edge as it moves.
+                if NativeTable::follow_list_drag(state, window.scale_factor()) {
+                    state.refresh(cx);
+                }
+                return false;
+            }
+            let (changed, gliding) = state.delegate_mut().glide_widths(now);
+            if changed {
+                state.refresh(cx);
+                cx.notify();
+            }
+            gliding
+        });
+        if gliding {
+            window.request_animation_frame();
+        }
+        // The process list's held headings and its groups beside the scrollbar
+        // (`groups`): planned before the table renders, from where it is
+        // scrolled. The rows Argus draws come with their own (`body`).
+        let groups = self.state.update(cx, |state, cx| {
+            let delegate = state.delegate_mut();
+            if own_rows || delegate.page != Page::Processes {
+                return None;
+            }
+            delegate.plan_groups(window, cx);
+            delegate.group_overlay(process_header_band(), window, cx)
+        });
+        // Process headers carry a total above the label; the other tables use the
+        // 34 px header cell. Both sit in a 4 px padded header row.
+        let state = self.state.read(cx);
+        let rows = state.vertical_scroll_handle.0.borrow().base_handle.clone();
+        let table = self.state.entity_id();
+        let dark = cx.theme().mode == ThemeMode::Dark;
+        let processes = state.delegate().page == Page::Processes;
+        let columns = state.horizontal_scroll_handle.as_ref().clone();
+        use gpui_kit::base::actions::{
+            SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectUp,
+        };
+        let bottom = if processes { scrollbar::SIZE } else { 0. };
+        div()
+            .relative()
+            .size_full()
+            // The process table keeps a rail for sideways scrolling below its
+            // rows, even when the columns fit (`.hscroll`).
+            .when(processes, |d| d.pb(px(scrollbar::SIZE)))
+            // The keys that move the selection among rows the component's
+            // table does not have, taken before it sees them (`body`).
+            .when(own_rows, |d| {
+                d.capture_action::<SelectUp>(self.step(body::Step::Up))
+                    .capture_action::<SelectDown>(self.step(body::Step::Down))
+                    .capture_action::<SelectFirst>(self.step(body::Step::First))
+                    .capture_action::<SelectLast>(self.step(body::Step::Last))
+                    .capture_action::<SelectPageDown>(self.step(body::Step::PageDown))
+            })
+            .child(scrollbar::wheel_glide(&rows, &columns, table))
+            .child(
+                DataTable::new(&self.state)
+                    .small()
+                    .header_row_height(if processes {
+                        process_header_band()
+                    } else {
+                        px(34.) + theme::text_growth(12., 1.4)
+                    })
+                    .bordered(false)
+                    .fixed_cols_border(false)
+                    .stripe(false)
+                    // The interface's scrollbars are drawn below.
+                    .scrollbar_visible(false, false),
+            )
+            // The component's table takes the wheel all over itself for its
+            // rows, which keeps it from an ancestor's scrolling; with the
+            // rows Argus draws it has none to do that for.
+            .when(own_rows, |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .left_0()
+                        .right_0()
+                        .bottom(px(bottom))
+                        .child(gpui_kit::base::ScrollableMask::new(Axis::Vertical, &rows)),
+                )
+            })
+            .children(groups)
+            // The process page draws the list's bar itself (`Desktop::table_scrollbar`).
+            .when(!processes && !own_rows, |d| {
+                d.child(scrollbar::scrollbar("table-scrollbar", &rows, dark).view(table))
+            })
+            .when(processes, |d| {
+                d.child(
+                    scrollbar::scrollbar("table-columns-scrollbar", &columns, dark)
+                        .rail_below(&rows)
+                        .view(table),
+                )
+            })
+    }
+}
+/// Shows the desktop's selection in the table without the side effects of a
+/// click: no select event back to the desktop (which would toggle it off) and no
+/// scroll to the row, which would pull the list back whenever rows reorder.
+fn mirror_selection(
+    state: &mut TableState<NativeTable>,
+    index: usize,
+    cx: &mut Context<TableState<NativeTable>>,
+) {
+    state.delegate_mut().echo.push_back(index);
+    state.set_selected_row(index, cx);
+}
+/// The pointer is off the list (`Desktop::leave_watch`): if the desktop still
+/// counts it there, it no longer does.
+fn pointer_gone(owner: &WeakEntity<Desktop>, window: &mut Window, cx: &mut App) {
+    let Some(desktop) = owner.upgrade() else {
+        return;
+    };
+    if !desktop.read(cx).table_chrome.pointer_in_table {
+        return;
+    }
+    desktop.update(cx, |this, cx| this.pointer_left_table(window, cx));
+    window.request_view_redraw(desktop.entity_id());
+}
+impl Desktop {
+    /// Lays the current page's table out for its rows and the column widths.
+    pub(super) fn configure_table(&mut self, cx: &mut Context<Self>) {
+        // Apply data before rendering. Updating TableState from table_view
+        // invalidates its parent during paint and rebuilds Desktop twice per sample.
+        if let Some(table) = &self.table_chrome.table {
+            let rows = self.process.rows.clone();
+            let page = self.nav.page;
+            let sources = self
+                .snapshot
+                .as_deref()
+                .map(columns::Sources::of)
+                .unwrap_or_default();
+            // The header of the column the list is ordered by shows the direction.
+            let (sorted_by, descending) = self.sort_report();
+            let sort = (sorted_by.unwrap_or_default(), descending);
+            let column_preferences = columns::Preferences::load(&self.prefs);
+            let totals = self.process_column_totals(&column_preferences);
+            let bits = self.prefs.get::<String>("netUnit", "bytes".into()) == "bits";
+            let scope = (self.process.view.as_str(), self.process.query.as_str());
+            let measured = self
+                .process
+                .width_rows
+                .as_ref()
+                .map(|built| built.rows.clone());
+            let leaks = self.process.leaks.clone();
+            let entries = self.list_entries(page);
+            let list_widths = self.list_widths(page);
+            let selected = self
+                .process
+                .selected
+                .get(&page)
+                .and_then(|key| rows.iter().position(|row| &row.key == key));
+            let picked = self.picked_indices();
+            table.update(cx, |state, cx| {
+                let available = state.delegate().available;
+                if available <= px(0.) {
+                    return;
+                }
+                if *state.delegate().picked != picked {
+                    state.delegate_mut().picked = Rc::new(picked);
+                }
+                if state.delegate_mut().configure(
+                    page,
+                    rows,
+                    sources,
+                    TableLayout {
+                        available,
+                        columns: &column_preferences,
+                        totals,
+                        bits,
+                        scope,
+                        measured,
+                        leaks: &leaks,
+                        entries,
+                        list_widths,
+                    },
+                    sort,
+                    cx,
+                ) {
+                    state.refresh(cx);
+                }
+                if selected != state.selected_row() {
+                    if let Some(index) = selected {
+                        mirror_selection(state, index, cx);
+                    } else {
+                        state.clear_selection(cx);
+                    }
+                }
+                cx.notify();
+            });
+        }
+        if let Some(frame) = &self.table_chrome.table_frame {
+            frame.update(cx, |_, cx| cx.notify());
+        }
+    }
+    /// The list's vertical scrollbar for a page that draws it beside the table:
+    /// the process page, whose list is drawn narrower than it is laid out while
+    /// the details pane opens or closes.
+    pub(in crate::frontend) fn table_scrollbar(&self, cx: &App) -> Option<scrollbar::Scrollbar> {
+        let table = self.table_chrome.table.as_ref()?;
+        let rows = table
+            .read(cx)
+            .vertical_scroll_handle
+            .0
+            .borrow()
+            .base_handle
+            .clone();
+        Some(
+            scrollbar::scrollbar("table-scrollbar", &rows, self.nav.palette.dark)
+                .view(table.entity_id()),
+        )
+    }
+    /// Scrolls the list to the row `key` as `strategy` says, once the table
+    /// shows the selection. Resolve the key after any pending row reorder.
+    pub(in crate::frontend) fn bring_into_view(
+        &mut self,
+        key: String,
+        strategy: ScrollStrategy,
+        cx: &mut Context<Self>,
+    ) {
+        self.table_chrome.reveal = Some((key, strategy));
+        cx.notify();
+    }
+    /// Whether the selected row shows whole in the list, scrolled as it is
+    /// (`inspectLayout`). Measured as the list measures it when asked to
+    /// scroll to a row: its rows are laid out to the device pixel, so at a
+    /// fractional scale they are not `ROW_HEIGHT` apart exactly.
+    pub(in crate::frontend) fn selected_row_in_view(&self, cx: &App) -> Option<bool> {
+        let index = self
+            .process
+            .selected
+            .get(&self.nav.page)
+            .and_then(|key| self.process.rows.iter().position(|row| &row.key == key))?;
+        let table = self.table_chrome.table.as_ref()?.read(cx);
+        let scroll = table.vertical_scroll_handle.0.borrow();
+        let size = scroll.last_item_size?;
+        let rows = self.process.rows.len() as f32;
+        let height = size.contents.height / rows;
+        let top = height * index as f32;
+        let scrolled = -scroll.base_handle.offset().y;
+        // Half a pixel either way for the sums' rounding.
+        let slack = px(0.5);
+        Some(top + slack >= scrolled && top + height <= scrolled + size.item.height + slack)
+    }
+    /// Where the list draws the row at `index`, scrolled as it is: where a
+    /// test presses on it (see `Tips::row_under` for the same measure).
+    pub(in crate::frontend) fn row_bounds(&self, index: usize, cx: &App) -> Option<Bounds<Pixels>> {
+        let list = self
+            .table_chrome
+            .table
+            .as_ref()?
+            .read(cx)
+            .delegate()
+            .list
+            .clone()?;
+        let viewport = list.bounds();
+        (index < self.process.rows.len()).then(|| {
+            Bounds::new(
+                point(
+                    viewport.left(),
+                    viewport.top() + list.offset().y + px(ROW_HEIGHT * index as f32),
+                ),
+                size(viewport.size.width, px(ROW_HEIGHT)),
+            )
+        })
+    }
+    pub(in crate::frontend) fn table_view(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        if self.table_chrome.table.is_none() {
+            let owner = cx.entity().downgrade();
+            let tips = self.table_chrome.tips.clone();
+            let table = cx.new(|cx| {
+                let mut state = TableState::new(NativeTable::new(owner, tips), window, cx)
+                    .col_selectable(false)
+                    .sortable(false)
+                    // Process headers are dragged by the table itself (`HeaderDrag`).
+                    .col_movable(false);
+                let list = state.vertical_scroll_handle.0.borrow().base_handle.clone();
+                let horizontal = state.horizontal_scroll_handle.as_ref().clone();
+                // A wheel glide draws only the table frame (the nearest cached
+                // view around the rows) in each frame; the regions and the
+                // desktop around it replay. What reads the offsets outside
+                // the frame asks for its own frames (`scrollbar::Scrollbar`).
+                list.isolate_glides();
+                horizontal.isolate_glides();
+                state.delegate_mut().vertical = Some(state.vertical_scroll_handle.clone());
+                state.delegate_mut().list = Some(list);
+                state.delegate_mut().horizontal = Some(horizontal);
+                state
+            });
+            self.subscriptions.push(cx.subscribe_in(
+                &table,
+                window,
+                |this, source, event, window, cx| match event {
+                    TableEvent::MoveColumn(_, to) => {
+                        let state = source.read(cx);
+                        if state.delegate().page != Page::Processes {
+                            return;
+                        }
+                        let fields = &state.delegate().fields;
+                        let Some(moved) = fields.get(*to) else {
+                            return;
+                        };
+                        let mut preferences = columns::Preferences::load(&this.prefs);
+                        if preferences
+                            .move_before(moved.key, fields.get(to + 1).map(|field| field.key))
+                        {
+                            this.set_process_columns(preferences, cx);
+                        }
+                    }
+                    TableEvent::ColumnWidthsChanged(widths) => {
+                        // A list column let go after a drag keeps its width.
+                        let dragged = source.update(cx, |state, _| {
+                            let delegate = state.delegate_mut();
+                            let key = delegate.list_dragged.take()?;
+                            let index = delegate.fields.iter().position(|f| f.key == key)?;
+                            Some((delegate.page, key, f32::from(*widths.get(index)?)))
+                        });
+                        if let Some((page, key, width)) = dragged {
+                            let mut saved = this.list_widths(page);
+                            saved.insert(key.into(), width.round().clamp(48., 1200.));
+                            this.prefs.set(&list_widths_preference(page), saved);
+                            cx.notify();
+                            return;
+                        }
+                        let source = source.read(cx);
+                        let delegate = source.delegate();
+                        // Not a drag: a double-click just fitted a column.
+                        if delegate.page != Page::Processes || delegate.edge_fitted.is_some() {
+                            return;
+                        }
+                        let mut preferences = columns::Preferences::load(&this.prefs);
+                        for ((field, column), width) in
+                            delegate.fields.iter().zip(&delegate.columns).zip(widths)
+                        {
+                            let width = f32::from(*width).clamp(48., 1200.);
+                            if !preferences.auto_width {
+                                preferences.widths.insert(field.key.into(), width);
+                            } else if crate::frontend::state::measurement_changed(
+                                column.width,
+                                px(width),
+                                window.scale_factor(),
+                            ) {
+                                // Only the column dragged: the others keep
+                                // following their contents.
+                                preferences.overrides.insert(field.key.into(), width);
+                            }
+                        }
+                        this.prefs.set(columns::PREFERENCE, preferences);
+                        cx.notify();
+                    }
+                    TableEvent::SelectRow(index) => {
+                        // The events come in the order the desktop showed the
+                        // rows; one that is not the next shown ends the wait.
+                        let echo = this.table_chrome.table.as_ref().is_some_and(|table| {
+                            table.update(cx, |state, _| {
+                                let echo = &mut state.delegate_mut().echo;
+                                let next = echo.pop_front() == Some(*index);
+                                if !next {
+                                    echo.clear();
+                                }
+                                next
+                            })
+                        });
+                        if echo {
+                            return;
+                        }
+                        if let Some(row) = this.process.rows.get(*index).cloned() {
+                            // Ctrl or Shift with the click picks process rows
+                            // together (`picks`).
+                            let m = window.modifiers();
+                            let pick = (this.nav.page == Page::Processes && !m.alt && !m.platform)
+                                .then(|| {
+                                    if m.shift {
+                                        Some(picks::Pick::Range(row.key.clone(), m.control))
+                                    } else if m.control {
+                                        Some(picks::Pick::Toggle(row.key.clone()))
+                                    } else {
+                                        None
+                                    }
+                                })
+                                .flatten();
+                            if row.section.is_some() {
+                                this.act(FrontendAction::Fold(row.key.clone()), window, cx);
+                                this.sync_table_selection(cx);
+                            } else if let Some(pick) = pick {
+                                this.act(FrontendAction::Pick(pick), window, cx);
+                                this.sync_table_selection(cx);
+                            } else {
+                                this.act(FrontendAction::Select(row.key.clone()), window, cx);
+                            }
+                        }
+                    }
+                    TableEvent::DoubleClickedRow(index) => {
+                        if let Some(row) = this.process.rows.get(*index) {
+                            let row = row.clone();
+                            if this.nav.page == Page::Processes {
+                                // A heading already folded on this press (`SelectRow`).
+                                if row.expandable && row.section.is_none() {
+                                    this.act(FrontendAction::Fold(row.key.clone()), window, cx);
+                                }
+                            } else {
+                                this.activate_row(&row, window, cx);
+                            }
+                        }
+                    }
+                    TableEvent::RightClickedRow(Some(index)) => {
+                        this.open_row_menu(*index, window, cx);
+                    }
+                    TableEvent::ClearSelection => {
+                        // A selection the current filter or folding hides stays
+                        // selected; only clearing a visible row deselects it.
+                        if this
+                            .process
+                            .selected
+                            .get(&this.nav.page)
+                            .is_some_and(|key| this.process.rows.iter().any(|row| &row.key == key))
+                        {
+                            this.process.selected.remove(&this.nav.page);
+                            if this.nav.page == Page::Processes {
+                                this.end_picks(None);
+                            }
+                        }
+                        cx.notify();
+                    }
+                    _ => {}
+                },
+            ));
+            let body = cx.new(|_| body::TableBody::new(table.downgrade()));
+            table.update(cx, |state, _| state.delegate_mut().body = Some(body));
+            self.table_chrome.table = Some(table);
+            let state = self
+                .table_chrome
+                .table
+                .as_ref()
+                .expect("table created")
+                .clone();
+            self.table_chrome.table_frame = Some(cx.new(|_| TableFrame { state }));
+            self.table_chrome.tables.insert(
+                self.nav.page,
+                (
+                    self.table_chrome.table.as_ref().unwrap().clone(),
+                    self.table_chrome.table_frame.as_ref().unwrap().clone(),
+                ),
+            );
+        }
+        let table = self
+            .table_chrome
+            .table
+            .as_ref()
+            .expect("table initialized")
+            .clone();
+        let rows = self.process.rows.clone();
+        let page = self.nav.page;
+        let sources = self
+            .snapshot
+            .as_deref()
+            .map(columns::Sources::of)
+            .unwrap_or_default();
+        // The header of the column the list is ordered by shows the direction.
+        let (sorted_by, descending) = self.sort_report();
+        let sort = (sorted_by.unwrap_or_default(), descending);
+        let column_preferences = columns::Preferences::load(&self.prefs);
+        let bits = self.prefs.get::<String>("netUnit", "bytes".into()) == "bits";
+        let scope = (self.process.view.as_str(), self.process.query.as_str());
+        let measured = self
+            .process
+            .width_rows
+            .as_ref()
+            .map(|built| built.rows.clone());
+        let leaks = self.process.leaks.clone();
+        let list_widths = self.list_widths(page);
+        let available = window.viewport_size().width
+            - px(24.)
+            - px(
+                if self.nav.page == Page::Processes && self.details_shown() {
+                    self.details_display_width(window)
+                } else {
+                    0.
+                },
+            )
+            - px(if self.navigation_at_top(window) {
+                0.
+            } else {
+                self.visible_side_nav_width(window)
+            });
+        let selected = self
+            .process
+            .selected
+            .get(&page)
+            .and_then(|key| rows.iter().position(|r| &r.key == key));
+        let picked = self.picked_indices();
+        let reveal =
+            self.table_chrome.reveal.take().and_then(|(key, strategy)| {
+                Some((rows.iter().position(|r| r.key == key)?, strategy))
+            });
+        // Whether the table is laid out anew. The column totals read every
+        // process and only that uses them: a frame that scrolls the list or
+        // moves a highlight leaves them alone.
+        let stale = {
+            let state = table.read(cx);
+            let delegate = state.delegate();
+            !Arc::ptr_eq(&delegate.rows, &rows)
+                || delegate.available != available
+                || (page == Page::Processes && delegate.process_columns != column_preferences)
+                || delegate.list_widths != list_widths
+                || delegate.font_size != theme::font(12.)
+                || delegate.font_epoch != theme::font_epoch()
+                || delegate.bits != bits
+                || delegate.locale != argus_core::i18n::locale()
+                || delegate.byte_unit != ByteUnit::current()
+        };
+        let totals = if stale {
+            self.process_column_totals(&column_preferences)
+        } else {
+            HashMap::new()
+        };
+        let entries = self.list_entries(page);
+        let changed = table.update(cx, |state, cx| {
+            let mut changed = false;
+            // A column dragged to a width is drawn at it already: a glide to
+            // the saved width starts there, not where the drag began.
+            if !cx.has_active_drag() {
+                for index in 0..state.delegate().columns.len() {
+                    if let Some(width) = state.col_width(index) {
+                        state.delegate_mut().columns[index].width = width;
+                    }
+                }
+            }
+            if stale {
+                if state.delegate_mut().configure(
+                    page,
+                    rows,
+                    sources,
+                    TableLayout {
+                        available,
+                        columns: &column_preferences,
+                        totals,
+                        bits,
+                        scope,
+                        measured,
+                        leaks: &leaks,
+                        entries,
+                        list_widths,
+                    },
+                    sort,
+                    cx,
+                ) {
+                    state.refresh(cx);
+                }
+                changed = true;
+            }
+            if selected != state.selected_row() {
+                changed = true;
+                if let Some(index) = selected {
+                    mirror_selection(state, index, cx);
+                } else {
+                    state.clear_selection(cx);
+                }
+            }
+            if let Some((index, strategy)) = reveal {
+                changed = true;
+                state.vertical_scroll_handle.scroll_to_item(index, strategy);
+            }
+            if *state.delegate().picked != picked {
+                changed = true;
+                state.delegate_mut().picked = Rc::new(picked);
+            }
+            if changed {
+                cx.notify();
+            }
+            changed
+        });
+        if changed && let Some(frame) = &self.table_chrome.table_frame {
+            frame.update(cx, |_, cx| cx.notify());
+        }
+        let tips = self.table_chrome.tips.clone();
+        div()
+            .id("table-region")
+            .size_full()
+            // A row under the pointer takes its fill in place: the list does
+            // not render for the pointer moving over it. What a row shows for
+            // the pointer otherwise asks for its own render (`tips`).
+            .hover_fills_in_place()
+            .on_hover(cx.listener(|this, hovered, window, cx| {
+                if *hovered {
+                    this.table_chrome.pointer_in_table = true;
+                } else if this.overlay.popup.is_some() || this.overlay.modal.is_some() {
+                    // A menu or dialog opened over the pointer ends the hover
+                    // without the pointer leaving the list: the rows stay held
+                    // under it and after it closes. Where the pointer goes
+                    // meanwhile, `leave_watch` follows.
+                    this.table_chrome.tips.dismiss(window, cx);
+                } else {
+                    this.pointer_left_table(window, cx);
+                }
+                // Outside the list, only the status bar says the order is
+                // held: the desktop draws its own tree again. Rows put back
+                // in order told the list themselves (`install_rows`).
+                window.request_view_redraw(cx.entity_id());
+            }))
+            // Cell hints follow the pointer here, one listener for the table.
+            .on_mouse_move(move |event, window, cx| tips.moved(event, window, cx))
+            .child(self.table_touch(cx))
+            .child(
+                self.table_chrome
+                    .table_frame
+                    .as_ref()
+                    .expect("table frame")
+                    .clone()
+                    .cached(StyleRefinement::default().size_full()),
+            )
+            .child(self.leave_watch(cx))
+            .into_any_element()
+    }
+    /// Sees the pointer leave the list where the list's hover cannot: once a
+    /// menu or dialog has covered the pointer, the hover has ended already,
+    /// and the pointer can then move off the list, or out of the window,
+    /// with nothing said.
+    fn leave_watch(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let owner = cx.entity().downgrade();
+        canvas(
+            |_, _, _| {},
+            move |bounds, _, window, _| {
+                // The part of the list on screen: the details pane covers the
+                // rest while it slides open (`shift::clipped`).
+                let shown = bounds.intersect(&window.content_mask().bounds);
+                let moved = owner.clone();
+                window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
+                    if phase == DispatchPhase::Capture && !shown.contains(&event.position) {
+                        pointer_gone(&moved, window, cx);
+                    }
+                });
+                let exited = owner.clone();
+                window.on_mouse_event(move |_: &MouseExitEvent, phase, window, cx| {
+                    if phase == DispatchPhase::Capture {
+                        pointer_gone(&exited, window, cx);
+                    }
+                });
+            },
+        )
+        .absolute()
+        .inset_0()
+    }
+    /// Puts the table's own selection back on the selected row (or none), after
+    /// a click the desktop did not turn into a selection.
+    pub(in crate::frontend) fn sync_table_selection(&self, cx: &mut Context<Self>) {
+        let selected = self
+            .process
+            .selected
+            .get(&self.nav.page)
+            .and_then(|key| self.process.rows.iter().position(|row| &row.key == key));
+        if let Some(table) = &self.table_chrome.table {
+            table.update(cx, |state, cx| {
+                match selected {
+                    Some(index) => mirror_selection(state, index, cx),
+                    None => state.clear_selection(cx),
+                }
+                state.set_right_clicked_row(None, cx);
+            });
+        }
+    }
+    /// The column a right press on a row was over, once: the menu it opens
+    /// takes it.
+    pub(in crate::frontend) fn take_context_column(&self, cx: &mut App) -> Option<&'static str> {
+        self.table_chrome
+            .table
+            .as_ref()?
+            .update(cx, |state, _| state.delegate_mut().context_column.take())
+    }
+    /// The column whose header is at `at`, among those the header drew last
+    /// (`header_bounds`).
+    pub(in crate::frontend) fn header_column_at(&self, at: Point<Pixels>) -> Option<String> {
+        self.table_chrome
+            .header_bounds
+            .borrow()
+            .iter()
+            .find(|(_, bounds)| bounds.contains(&at))
+            .map(|(key, _)| key.clone())
+    }
+    /// Whether the process list shows `key` as one of its columns now.
+    pub(in crate::frontend) fn shows_process_column(&self, key: &str, cx: &App) -> bool {
+        self.table_chrome.table.as_ref().is_some_and(|table| {
+            let delegate = table.read(cx).delegate();
+            delegate.page == Page::Processes && delegate.fields.iter().any(|field| field.key == key)
+        })
+    }
+    /// What an empty table says, and the label of the button that clears its filter.
+    pub(in crate::frontend) fn empty_message(&self) -> (String, Option<String>) {
+        let query = self.process.query.trim();
+        if matches!(self.nav.page, Page::Processes | Page::Network)
+            && self.prefs.get(visibility::preference(self.nav.page), false)
+        {
+            return (
+                label("processes.visibility.empty"),
+                Some(label("processes.visibility.clear")),
+            );
+        }
+        match self.nav.page {
+            Page::Processes => (
+                tr!("processes.noMatch", query = query),
+                Some(label("shell.search.clear")),
+            ),
+            Page::Services
+                if self
+                    .net_lists
+                    .services
+                    .as_deref()
+                    .is_none_or(|s| s.is_empty()) =>
+            {
+                (label("services.loading"), None)
+            }
+            Page::Services => (
+                label("services.noMatch"),
+                Some(label("services.clearFilter")),
+            ),
+            Page::Startup if self.net_lists.startup.is_none() => (label("startup.loading"), None),
+            Page::Startup => (label("startup.noMatch"), None),
+            Page::Network if self.net_lists.connections.is_none() => {
+                (label("connections.loading"), None)
+            }
+            Page::Network => (
+                if !query.is_empty() && query.bytes().all(|b| b.is_ascii_digit()) {
+                    tr!("connections.noMatchPort", port = query)
+                } else {
+                    label("connections.noMatch")
+                },
+                Some(label("connections.clearFilter")),
+            ),
+            _ => (String::new(), None),
+        }
+    }
+}

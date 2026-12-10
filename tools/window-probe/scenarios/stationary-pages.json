@@ -1,0 +1,35 @@
+[
+  {"name":"processes-apps","seconds":8,"state":{"page":"processes","view":"apps","details":"closed","motion":"fluid"},"repeat":[
+    {"app":{"sample":{"at":0,"set":{}}},"waitMs":1000}
+  ]},
+  {"name":"processes-list","seconds":8,"state":{"page":"processes","view":"list","details":"open","selectRow":1,"motion":"fluid"},"repeat":[
+    {"app":{"sample":{"at":0,"set":{}}},"waitMs":1000}
+  ]},
+  {"name":"cpu-overall","seconds":8,"state":{"page":"performance","device":"cpu","cpuMode":"overall","motion":"fluid"},"repeat":[
+    {"app":{"sample":{"at":0,"set":{}}},"waitMs":1000}
+  ]},
+  {"name":"cpu-logical","seconds":8,"state":{"page":"performance","device":"cpu","cpuMode":"logical","motion":"fluid"},"repeat":[
+    {"app":{"sample":{"at":0,"set":{}}},"waitMs":1000}
+  ]},
+  {"name":"gpu-overview","seconds":8,"state":{"page":"performance","deviceKind":"gpu","motion":"fluid"},"repeat":[
+    {"app":{"sample":{"at":0,"set":{}}},"waitMs":1000}
+  ]},
+  {"name":"memory-overview","seconds":8,"state":{"page":"performance","device":"memory","motion":"fluid"},"repeat":[
+    {"app":{"sample":{"at":0,"set":{}}},"waitMs":1000}
+  ]},
+  {"name":"disk-overview","seconds":8,"state":{"page":"performance","deviceKind":"disk","motion":"fluid"},"repeat":[
+    {"app":{"sample":{"at":0,"set":{}}},"waitMs":1000}
+  ]},
+  {"name":"network-overview","seconds":8,"state":{"page":"performance","deviceKind":"network","motion":"fluid"},"repeat":[
+    {"app":{"sample":{"at":0,"set":{}}},"waitMs":1000}
+  ]},
+  {"name":"history-stationary","seconds":8,"state":{"page":"history","historyRange":"5m","motion":"fluid"},"repeat":[
+    {"app":{"sample":{"at":0,"set":{}}},"waitMs":1000}
+  ]},
+  {"name":"services-stationary","seconds":8,"state":{"page":"services","motion":"off"},"repeat":[
+    {"app":{"sample":{"at":0,"set":{}}},"waitMs":1000}
+  ]},
+  {"name":"settings-stationary","seconds":8,"state":{"page":"settings","motion":"off"},"repeat":[
+    {"app":{"sample":{"at":0,"set":{}}},"waitMs":1000}
+  ]}
+]

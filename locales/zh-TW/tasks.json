@@ -5,8 +5,8 @@
   "placeholder": "explorer.exe 或程式路徑",
   "browse": "瀏覽…",
   "administrator": "以系統管理員身分執行",
-  "administratorHint": "需要 Windows 授權；取消授權後不會執行。",
-  "standardHint": "未勾選時，以一般權限執行。",
+  "administratorHint": "啟動前需經 Windows 授權。",
+  "standardHint": "新工作將以標準權限執行。",
   "run": "執行",
   "running": "正在啟動…",
   "waiting": "正在等待 Windows 完成啟動或授權。",
@@ -19,6 +19,7 @@
     "restarting": "正在重新啟動檔案總管…",
     "done": "檔案總管已重新啟動，桌面和工作列已恢復。",
     "recover": "執行檔案總管",
+    "errorCode": "{error}（{code}）",
     "error": {
       "stale": "檔案總管已結束或發生變化，請重新整理清單後重試。",
       "unsupported": "目前檔案總管不支援安全重新啟動，未執行關閉。",
@@ -31,13 +32,48 @@
   },
   "error": {
     "invalid": "請輸入有效的程式名稱、路徑或命令，最多 8192 個字元。",
+    "emptyUser": "請輸入有效的目標使用者名稱（如 DOMAIN\\User 或本機使用者名稱）。",
     "cancelled": "已取消 Windows 授權，工作未啟動。",
     "notFound": "找不到指定的程式或路徑，請檢查輸入或透過「瀏覽」選取。",
     "accessDenied": "Windows 拒絕了本次啟動，請檢查存取權限。",
+    "logonFailed": "使用者名稱或密碼不正確，或目標帳戶目前不允許互動式登入。",
+    "identityUnavailable": "無法取得所選系統身分的權杖，請確認相關系統服務未被停用。",
     "standardUnavailable": "無法準備一般權限的啟動環境。",
     "elevationRequired": "此程式需要系統管理員權限，可勾選「以系統管理員身分執行」後重試。",
     "noAssociation": "沒有可開啟此項目的關聯應用程式。",
     "busy": "另一項啟動請求仍在進行中，請稍後再試。",
     "os": "Windows 未能啟動此工作。"
+  },
+  "identity": {
+    "label": "執行身分",
+    "standard": "目前使用者（一般權限）",
+    "administrator": "目前使用者（系統管理員）",
+    "otherUser": "其他使用者…",
+    "system": "SYSTEM",
+    "trustedInstaller": "TrustedInstaller"
+  },
+  "allPrivileges": "啟用全部特權",
+  "allPrivilegesHint": "啟用目標權杖中的全部系統特權（偵錯、備份、還原與取得擁有權等）。",
+  "administratorReadyHint": "將以目前的系統管理員權限直接啟動。",
+  "otherUser": {
+    "user": "使用者名稱",
+    "userPlaceholder": "DOMAIN\\User 或本機使用者名稱",
+    "pickSession": "選擇已登入帳戶",
+    "password": "密碼",
+    "passwordPlaceholder": "帳戶密碼（無密碼可留空）",
+    "showPassword": "顯示密碼",
+    "hidePassword": "隱藏密碼",
+    "hint": "使用所填帳戶認證在目前桌面啟動。",
+    "elevatedHint": "將以目標帳戶的系統管理員權杖啟動；目前為標準權限時需先經 Windows 授權。"
+  },
+  "danger": {
+    "hint": "屬於系統高風險權限，按一下「執行」後須先確認風險說明。",
+    "title": "高風險權限警告",
+    "intro": "工作將以所選身分和特權執行，可變更受保護的系統資源。錯誤操作可能損壞 Windows 或造成資料遺失。繼續前請遵循以下準則：",
+    "rule1": "尊重他人隱私。",
+    "rule2": "執行前審慎核對命令與參數。",
+    "rule3": "權力越大，責任越大。",
+    "identityWithPrivileges": "{identity} · 啟用全部特權",
+    "confirm": "知悉風險，繼續執行"
   }
 }

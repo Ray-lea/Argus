@@ -17,12 +17,18 @@ const transferLimit = 256 * 1024 * 1024;
 const versionPattern =
   /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?$/;
 
-export function filenames(version) {
+export function filenames(version, hasArm64 = false) {
   if (!versionPattern.test(version))
     throw Error(`Invalid release version: ${version}`);
-  return {
+  const base = {
     installer: `Argus_${version}_x64-setup.exe`,
     portable: `Argus_${version}_x64.exe`,
+  };
+  if (!hasArm64) return base;
+  return {
+    ...base,
+    installerArm64: `Argus_${version}_arm64-setup.exe`,
+    portableArm64: `Argus_${version}_arm64.exe`,
   };
 }
 
@@ -111,6 +117,8 @@ async function artifact(url, path, expected) {
   }
 }
 
+// The ML-DSA signature, where the manifest has one, is checked from `${path}.pqsig`;
+// manifests of releases signed before it have none.
 function verify(root, version, path, signature) {
   execFileSync(
     process.execPath,
@@ -120,6 +128,7 @@ function verify(root, version, path, signature) {
       version,
       path,
       signature,
+      "--pq-optional",
     ],
     { cwd: root, stdio: ["ignore", "pipe", "inherit"] },
   );
@@ -180,17 +189,32 @@ export async function buildRelease(root, cache, downloads, feeds) {
   const versions = new Map();
   for (const [channel, manifest] of Object.entries(manifests)) {
     const version = manifest.version;
-    const names = filenames(version);
+    const hasArm64 = Boolean(
+      manifest.platforms?.["windows-aarch64"] ||
+        manifest.platforms?.["windows-aarch64-nsis"],
+    );
+    const names = filenames(version, hasArm64);
     const upstream = `${repo}/releases/download/v${version}`;
-    const windows = ["windows-x86_64", "windows-x86_64-nsis"].map(
+    const windowsX64 = ["windows-x86_64", "windows-x86_64-nsis"].map(
       (key) => manifest.platforms?.[key],
     );
     if (
-      windows.some(
+      windowsX64.some(
         (p) => p?.url !== `${upstream}/${names.installer}` || !p.signature,
       )
     )
-      throw Error(`Invalid installer in ${channel} channel`);
+      throw Error(`Invalid x64 installer in ${channel} channel`);
+    const windowsArm64 = hasArm64
+      ? ["windows-aarch64", "windows-aarch64-nsis"].map(
+          (key) => manifest.platforms?.[key],
+        )
+      : [];
+    if (
+      windowsArm64.some(
+        (p) => p?.url !== `${upstream}/${names.installerArm64}` || !p.signature,
+      )
+    )
+      throw Error(`Invalid arm64 installer in ${channel} channel`);
     const versionCache = join(cache, `v${version}`);
     const output = join(downloads, `v${version}`);
     await Promise.all([
@@ -225,26 +249,41 @@ export async function buildRelease(root, cache, downloads, feeds) {
       versions.set(version, { version, files });
     }
     const sigPath = join(versionCache, `${channel}.sig`);
-    for (const sig of new Set(windows.map((p) => p.signature))) {
-      await writeFile(sigPath, sig);
-      verify(root, version, join(versionCache, names.installer), sigPath);
-    }
+    // A file against one entry's signatures.
+    const check = async (path, { signature, pqSignature }) => {
+      if (pqSignature !== undefined && typeof pqSignature !== "string")
+        throw Error(`Invalid post-quantum signature in ${channel} channel`);
+      await writeFile(sigPath, signature);
+      if (pqSignature === undefined) await rm(`${path}.pqsig`, { force: true });
+      else await writeFile(`${path}.pqsig`, pqSignature);
+      verify(root, version, path, sigPath);
+    };
+    const distinct = (entries) => [
+      ...new Map(entries.map((p) => [`${p.signature}\n${p.pqSignature}`, p])).values(),
+    ];
+    for (const p of distinct(windowsX64))
+      await check(join(versionCache, names.installer), p);
+    for (const p of distinct(windowsArm64))
+      await check(join(versionCache, names.installerArm64), p);
     if (manifest.argus) {
-      const { releaseNotes, signature } = manifest.argus;
+      const { releaseNotes, signature, pqSignature } = manifest.argus;
       if (
         typeof releaseNotes !== "string" ||
         typeof signature !== "string" ||
         JSON.parse(releaseNotes).version !== version
       )
         throw Error("Invalid signed release notes");
-      const notesPath = join(versionCache, `${channel}-notes.json`);
-      await Promise.all([
-        writeFile(notesPath, releaseNotes),
-        writeFile(sigPath, signature),
-      ]);
-      verify(root, version, notesPath, sigPath);
+      // Under the release workflow's name, which tells the check what the
+      // post-quantum signature covers.
+      const notesDir = join(versionCache, `${channel}-notes`);
+      await mkdir(notesDir, { recursive: true });
+      const notesPath = join(notesDir, "release-notes.json");
+      await writeFile(notesPath, releaseNotes);
+      await check(notesPath, { signature, pqSignature });
     }
-    for (const p of windows) p.url = versions.get(version).files.installer.url;
+    const builtFiles = versions.get(version).files;
+    for (const p of windowsX64) p.url = builtFiles.installer.url;
+    for (const p of windowsArm64) p.url = builtFiles.installerArm64.url;
     await writeFile(
       join(feeds, `${channel}.json`),
       JSON.stringify(manifest) + "\n",

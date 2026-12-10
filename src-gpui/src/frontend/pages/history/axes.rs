@@ -251,7 +251,7 @@ impl Desktop {
         height: f32,
     ) -> Axes {
         let end = self.history_clock();
-        let banded = bucket >= BANDED && self.history.band;
+        let banded = bucket >= BANDED && self.perf.history.band;
         let reading = self.history_reading(&lane.reading);
         let empty = Points::default();
         let points = points.unwrap_or(&empty);

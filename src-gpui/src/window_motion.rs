@@ -15,9 +15,7 @@ mod native_tests;
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Graphics::Dwm::{DWMWA_TRANSITIONS_FORCEDISABLED, DwmSetWindowAttribute};
 use windows::Win32::System::Threading::GetCurrentThreadId;
-use windows::Win32::UI::Shell::{
-    DefSubclassProc, GetWindowSubclass, RemoveWindowSubclass, SetWindowSubclass,
-};
+use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
     GWL_EXSTYLE, GetWindowLongPtrW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, LWA_ALPHA,
     PostMessageW, SC_MINIMIZE, SC_RESTORE, STYLESTRUCT, SW_HIDE, SW_MINIMIZE, SW_RESTORE,
@@ -129,6 +127,8 @@ struct Motion {
     /// Whether DWM transitions are currently suppressed for this window.
     suppressed: Cell<bool>,
     ticker: RefCell<Option<Arc<Ticker>>>,
+    /// Told once a change of visibility made here has ended.
+    changed: fn(HWND),
 }
 
 impl Motion {
@@ -166,7 +166,7 @@ impl Motion {
         drop(guard);
         if !changing_visibility() {
             self.shown.set(shown(hwnd));
-            crate::shell::resync_visibility(hwnd);
+            (self.changed)(hwnd);
         }
     }
 
@@ -313,7 +313,9 @@ fn apply(hwnd: HWND, target: Target) {
 }
 
 /// Installed on the window's thread before it can be minimized or restored.
-pub fn install(hwnd: HWND) {
+/// `changed` hears of each change of visibility made here once it has ended:
+/// the window's own messages are not acted on while one is under way.
+pub fn install(hwnd: HWND, changed: fn(HWND)) {
     unsafe {
         let motion = Box::into_raw(Box::new(Motion {
             id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
@@ -325,6 +327,7 @@ pub fn install(hwnd: HWND) {
             shown: Cell::new(shown(hwnd)),
             suppressed: Cell::new(false),
             ticker: RefCell::new(None),
+            changed,
         }));
         if !SetWindowSubclass(hwnd, Some(procedure), SUBCLASS, motion as usize).as_bool() {
             drop(Box::from_raw(motion));
@@ -387,10 +390,8 @@ fn dispatch(hwnd: HWND, op: Op) {
 }
 
 fn perform(hwnd: HWND, op: Op) {
-    let mut data = 0;
-    let found =
-        unsafe { GetWindowSubclass(hwnd, Some(procedure), SUBCLASS, Some(&mut data)) }.as_bool();
-    let motion = found.then(|| unsafe { &*(data as *const Motion) });
+    let motion = crate::subclass::data(hwnd, Some(procedure), SUBCLASS)
+        .map(|data| unsafe { &*(data as *const Motion) });
     match (motion, op) {
         (Some(motion), Op::Enable(enabled)) => {
             motion.set_enabled(hwnd, enabled);

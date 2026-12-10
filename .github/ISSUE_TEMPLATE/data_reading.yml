@@ -5,6 +5,8 @@ body:
   - type: markdown
     attributes:
       value: |
+        **读数异常报告必须附上诊断日志，未提供日志的 Issue 将直接关闭。/ Diagnostic logs are required. Issues without logs will be closed directly.**
+
         用于 Argus 显示的数值错误、缺失或与对照工具不一致。功能失效、显示错位或 Argus 自身占用过高请使用“缺陷报告”。提交前请搜索已有的 Issue。可使用中文或英文。
 
         Use this form when a value in Argus is wrong, missing or different from a reference tool. For a failure, a layout problem or high resource use by Argus, use "Bug report". Search the existing issues first. Write in Chinese or English.
@@ -33,16 +35,18 @@ body:
     validations:
       required: true
   - type: textarea
+    id: attachments
+    attributes:
+      label: 日志与截图 / Logs and screenshots
+      description: |
+        在“关于”页单击“打开日志文件夹”，或打开 `%LOCALAPPDATA%\dev.argus.taskmanager\logs\diagnostics`。附上涵盖问题时间的 `argus.log` 和相关的 `argus.1.log` 至 `argus.3.log`，注明问题时间和时区；未提供日志的 Issue 将直接关闭。同时附上同一时刻 Argus 与对照工具的截图，文件可直接拖入此处。提交前请删除无关的账户名、设备标识和路径，保留错误码和时间。
+        On the About page, click "Open log folder", or open `%LOCALAPPDATA%\dev.argus.taskmanager\logs\diagnostics`. Attach `argus.log` and the `argus.1.log` to `argus.3.log` files that include the time of the problem, and give the time and the time zone. Issues without logs will be closed directly. Also attach screenshots of Argus and the reference tool from the same time. Drag files here. Before you submit, remove unrelated account names, device identifiers and paths. Keep the error codes and times.
+    validations:
+      required: true
+  - type: textarea
     id: hardware
     attributes:
       label: 相关硬件（选填）/ Related hardware (optional)
       description: |
         填写诊断信息未包含的型号，例如主板或笔记本型号、BIOS 版本、网卡或电池。旧版本可在“进程”页取消选中，在详细信息面板单击“复制配置为文字”。请删除设备 ID、产品 ID 和序列号。
         Give the models that the diagnostic information does not include, for example the motherboard or laptop model, the BIOS version, the network adapter or the battery. In older versions, clear the selection on the Processes page. Then click "Copy PC specifications as text" in the details pane. Remove device IDs, product IDs and serial numbers.
-  - type: textarea
-    id: attachments
-    attributes:
-      label: 截图与日志（选填）/ Screenshots and logs (optional)
-      description: |
-        附上同一时刻 Argus 与对照工具的截图。读数缺失或不可用时，在“关于”页单击“打开日志文件夹”，附上 `argus.log`。
-        Attach screenshots of Argus and the reference tool from the same time. If a value is missing or unavailable, click "Open log folder" on the About page and attach `argus.log`.

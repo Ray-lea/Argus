@@ -1,0 +1,358 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use argus_core::monitors::{
+    DeskGrouping, DeskLayout, DeskStyle, DesktopMonitor, Limit, MAX_AVERAGE, MONITOR_OPACITIES,
+    Metric, Reading, TaskbarMonitor, TaskbarPlace, TaskbarSize, TaskbarStyle, Thresholds,
+    ValueFormat, font_family, taskbar_names, taskbar_swapped,
+};
+use serde::{Deserialize, Serialize};
+
+/// Kept in the order given, each entry at most once.
+fn distinct<T: PartialEq>(items: Vec<T>) -> Vec<T> {
+    let mut kept = Vec::with_capacity(items.len());
+    for item in items {
+        if !kept.contains(&item) {
+            kept.push(item);
+        }
+    }
+    kept
+}
+
+/// Partial update to [`DesktopMonitor`].
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DesktopMonitorPatch {
+    pub enabled: Option<bool>,
+    pub metrics: Option<Vec<Reading>>,
+    pub order: Option<Vec<Metric>>,
+    pub layout: Option<DeskLayout>,
+    pub style: Option<DeskStyle>,
+    pub grouping: Option<DeskGrouping>,
+    pub topmost: Option<bool>,
+    pub locked: Option<bool>,
+    pub click_through: Option<bool>,
+    pub opacity: Option<u8>,
+    pub position: Option<[i32; 2]>,
+}
+
+impl DesktopMonitorPatch {
+    pub fn valid(&self) -> bool {
+        self.opacity
+            .is_none_or(|value| MONITOR_OPACITIES.contains(&value))
+    }
+
+    pub fn merge(&mut self, newer: Self) {
+        if newer.enabled.is_some() {
+            self.enabled = newer.enabled;
+        }
+        if newer.metrics.is_some() {
+            self.metrics = newer.metrics;
+        }
+        if newer.order.is_some() {
+            self.order = newer.order;
+        }
+        if newer.layout.is_some() {
+            self.layout = newer.layout;
+        }
+        if newer.style.is_some() {
+            self.style = newer.style;
+        }
+        if newer.grouping.is_some() {
+            self.grouping = newer.grouping;
+        }
+        if newer.topmost.is_some() {
+            self.topmost = newer.topmost;
+        }
+        if newer.locked.is_some() {
+            self.locked = newer.locked;
+        }
+        if newer.click_through.is_some() {
+            self.click_through = newer.click_through;
+        }
+        if newer.opacity.is_some() {
+            self.opacity = newer.opacity;
+        }
+        if newer.position.is_some() {
+            self.position = newer.position;
+        }
+    }
+
+    pub fn apply(self, monitor: &mut DesktopMonitor) {
+        if let Some(enabled) = self.enabled {
+            monitor.enabled = enabled;
+        }
+        if let Some(metrics) = self.metrics {
+            monitor.metrics = distinct(metrics);
+        }
+        if let Some(order) = self.order {
+            monitor.order = distinct(order);
+        }
+        if let Some(layout) = self.layout {
+            monitor.layout = layout;
+        }
+        if let Some(style) = self.style {
+            monitor.style = style;
+        }
+        if let Some(grouping) = self.grouping {
+            monitor.grouping = grouping;
+        }
+        if let Some(topmost) = self.topmost {
+            monitor.topmost = topmost;
+        }
+        if let Some(locked) = self.locked {
+            monitor.locked = locked;
+        }
+        if let Some(click_through) = self.click_through {
+            monitor.click_through = click_through;
+        }
+        if let Some(opacity) = self.opacity {
+            monitor.opacity = opacity;
+        }
+        if let Some(position) = self.position {
+            monitor.position = Some(position);
+        }
+    }
+}
+
+/// Partial update to [`TaskbarMonitor`].
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct TaskbarMonitorPatch {
+    pub enabled: Option<bool>,
+    pub metrics: Option<Vec<Reading>>,
+    pub order: Option<Vec<Metric>>,
+    pub place: Option<TaskbarPlace>,
+    /// The offset beside the tray, pixels at 100 % scale, the other side's
+    /// kept.
+    pub tray_offset: Option<u16>,
+    /// The offset at the taskbar's start, the other side's kept.
+    pub start_offset: Option<u16>,
+    pub style: Option<TaskbarStyle>,
+    pub size: Option<TaskbarSize>,
+    pub rows: Option<u8>,
+    pub colored: Option<bool>,
+    pub opacity: Option<u8>,
+    pub display: Option<String>,
+    pub format: Option<ValueFormat>,
+    /// Every reading's own name, in place of those saved.
+    pub names: Option<BTreeMap<String, String>>,
+    /// Readings' own names changed one by one over those saved, by reading:
+    /// a name, or none for the usual one. A change that failed to save is
+    /// then not saved with the next.
+    pub rename: Option<BTreeMap<String, Option<String>>>,
+    /// Every pair of rates shown the other way up, in place of those saved.
+    pub swapped: Option<BTreeSet<String>>,
+    /// Pairs of rates turned the other way up (true) or back, one by one
+    /// over those saved, as `rename` changes names.
+    pub swap: Option<BTreeMap<String, bool>>,
+    /// The family to set the text in; empty for the default.
+    pub font: Option<String>,
+}
+
+impl TaskbarMonitorPatch {
+    /// Sets `side`'s offset alone.
+    pub fn offset(side: TaskbarPlace, offset: u16) -> Self {
+        match side {
+            TaskbarPlace::Tray => Self {
+                tray_offset: Some(offset),
+                ..Self::default()
+            },
+            TaskbarPlace::Start => Self {
+                start_offset: Some(offset),
+                ..Self::default()
+            },
+        }
+    }
+
+    pub fn valid(&self) -> bool {
+        self.opacity
+            .is_none_or(|value| MONITOR_OPACITIES.contains(&value))
+            && self
+                .format
+                .is_none_or(|format| (1..=MAX_AVERAGE).contains(&format.average))
+    }
+
+    pub fn merge(&mut self, newer: Self) {
+        if newer.enabled.is_some() {
+            self.enabled = newer.enabled;
+        }
+        if newer.metrics.is_some() {
+            self.metrics = newer.metrics;
+        }
+        if newer.order.is_some() {
+            self.order = newer.order;
+        }
+        if newer.place.is_some() {
+            self.place = newer.place;
+        }
+        if newer.tray_offset.is_some() {
+            self.tray_offset = newer.tray_offset;
+        }
+        if newer.start_offset.is_some() {
+            self.start_offset = newer.start_offset;
+        }
+        if newer.style.is_some() {
+            self.style = newer.style;
+        }
+        if newer.size.is_some() {
+            self.size = newer.size;
+        }
+        if newer.rows.is_some() {
+            self.rows = newer.rows;
+        }
+        if newer.colored.is_some() {
+            self.colored = newer.colored;
+        }
+        if newer.opacity.is_some() {
+            self.opacity = newer.opacity;
+        }
+        if newer.display.is_some() {
+            self.display = newer.display;
+        }
+        if newer.format.is_some() {
+            self.format = newer.format;
+        }
+        if newer.names.is_some() {
+            self.names = newer.names;
+            // In place of the names changed one by one before.
+            self.rename = None;
+        }
+        if let Some(rename) = newer.rename {
+            self.rename.get_or_insert_default().extend(rename);
+        }
+        if newer.swapped.is_some() {
+            self.swapped = newer.swapped;
+            self.swap = None;
+        }
+        if let Some(swap) = newer.swap {
+            self.swap.get_or_insert_default().extend(swap);
+        }
+        if newer.font.is_some() {
+            self.font = newer.font;
+        }
+    }
+
+    pub fn apply(self, monitor: &mut TaskbarMonitor) {
+        if let Some(enabled) = self.enabled {
+            monitor.enabled = enabled;
+        }
+        if let Some(metrics) = self.metrics {
+            monitor.metrics = distinct(metrics);
+        }
+        if let Some(order) = self.order {
+            monitor.order = distinct(order);
+        }
+        if let Some(place) = self.place {
+            monitor.place = place;
+        }
+        if let Some(offset) = self.tray_offset {
+            monitor.offsets = monitor.offsets.with(TaskbarPlace::Tray, offset);
+        }
+        if let Some(offset) = self.start_offset {
+            monitor.offsets = monitor.offsets.with(TaskbarPlace::Start, offset);
+        }
+        if let Some(style) = self.style {
+            monitor.style = style;
+        }
+        if let Some(size) = self.size {
+            monitor.size = size;
+        }
+        if let Some(rows) = self.rows {
+            monitor.rows = rows.clamp(1, 2);
+        }
+        if let Some(colored) = self.colored {
+            monitor.colored = colored;
+        }
+        if let Some(opacity) = self.opacity {
+            monitor.opacity = opacity;
+        }
+        if let Some(display) = self.display {
+            monitor.display = display;
+        }
+        if let Some(format) = self.format {
+            monitor.format = format.sanitized();
+        }
+        if let Some(names) = self.names {
+            monitor.names = taskbar_names(&names);
+        }
+        if let Some(rename) = self.rename {
+            for (reading, name) in rename {
+                let Some(key) = Reading::parse(&reading).map(|reading| reading.text()) else {
+                    continue;
+                };
+                match name {
+                    Some(name) => monitor.names.insert(key, name),
+                    None => monitor.names.remove(&key),
+                };
+            }
+            monitor.names = taskbar_names(&monitor.names);
+        }
+        if let Some(swapped) = self.swapped {
+            monitor.swapped = taskbar_swapped(&swapped);
+        }
+        if let Some(swap) = self.swap {
+            for (pair, on) in swap {
+                let Some(key) = Reading::parse(&pair).map(|reading| reading.text()) else {
+                    continue;
+                };
+                if on {
+                    monitor.swapped.insert(key);
+                } else {
+                    monitor.swapped.remove(&key);
+                }
+            }
+            monitor.swapped = taskbar_swapped(&monitor.swapped);
+        }
+        if let Some(font) = self.font {
+            monitor.font = font_family(&font).unwrap_or_default();
+        }
+    }
+}
+
+/// Changes to the limits: those of a metric (`Metric::name`) set, or put
+/// back to the built-in ones (none); `reset` first puts back all of them.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct ThresholdsPatch {
+    pub reset: bool,
+    pub limits: BTreeMap<String, Option<Limit>>,
+}
+
+impl ThresholdsPatch {
+    /// Only metrics with limits, and limits that can be used as given.
+    pub fn valid(&self) -> bool {
+        self.limits
+            .keys()
+            .all(|name| Metric::LIMITED.iter().any(|metric| metric.name() == *name))
+            && self
+                .limits
+                .values()
+                .flatten()
+                .all(|limit| limit.sanitized() == *limit)
+    }
+
+    pub fn merge(&mut self, newer: Self) {
+        if newer.reset {
+            // Putting all back makes the changes before it moot.
+            *self = newer;
+        } else {
+            self.limits.extend(newer.limits);
+        }
+    }
+
+    pub fn apply(self, thresholds: &mut Thresholds) {
+        if self.reset {
+            thresholds.0.clear();
+        }
+        for (name, limit) in self.limits {
+            match limit.filter(|limit| *limit != Limit::default()) {
+                Some(limit) => {
+                    thresholds.0.insert(name, limit);
+                }
+                None => {
+                    thresholds.0.remove(&name);
+                }
+            }
+        }
+    }
+}

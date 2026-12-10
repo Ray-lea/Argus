@@ -1,0 +1,219 @@
+{
+  "about": "检查“运行新任务”的多身份下拉框、其他用户凭据展开面板、启用全部特权及高危权限红色警告弹窗：核对五项运行身份菜单（当前用户普通权限、当前用户管理员、其他用户、SYSTEM、TrustedInstaller）；选择其他用户时展开用户名、已登录会话快捷选择、密码显隐与以管理员身份运行，核对提交请求且密码不落入记录；勾选启用全部特权时由普通权限自动切换为管理员并弹出类 sudo 三准则红色高危警告层，取消返回原表单、确认后提交 SYSTEM 与 TrustedInstaller 请求，并核对深浅主题与错误提示（窗口较矮、表单需要滚动时，启动失败后表单滚动到末尾的错误提示）。",
+  "window": [1180, 820],
+  "steps": [
+    {
+      "control": {
+        "motion": "off",
+        "dialog": "task",
+        "args": { "command": "cmd.exe /k whoami /all" }
+      },
+      "inspect": "layout",
+      "label": "task-default",
+      "expect": {
+        "dialog.kind": "task",
+        "dialog.ready": true,
+        "dialog.identity": "standard"
+      },
+      "capture": "run-task-default"
+    },
+    {
+      "control": { "clickSelect": "task-identity" },
+      "capture": "run-task-identities"
+    },
+    {
+      "control": { "keys": ["down", "down", "enter"] },
+      "inspect": "layout",
+      "label": "other-user-expanded",
+      "expect": {
+        "dialog.kind": "task",
+        "dialog.identity": "otherUser"
+      }
+    },
+    {
+      "control": {
+        "formValues": {
+          "taskUser": "CONTOSO\\Operator",
+          "taskPassword": "ExamplePassword!1"
+        },
+        "clickAnchor": "task-other-elevated"
+      },
+      "inspect": "layout",
+      "label": "other-user-filled",
+      "expect": { "dialog.identity": "otherUser" },
+      "capture": "run-task-other-user"
+    },
+    {
+      "control": { "clickAnchor": "task-run" },
+      "inspect": "layout",
+      "label": "other-user-dispatched",
+      "expect": {
+        "skippedRequest.command": "run_task",
+        "skippedRequest.args.options.identity": "otherUser",
+        "skippedRequest.args.options.user": "CONTOSO\\Operator",
+        "skippedRequest.args.options.otherElevated": true,
+        "skippedRequest.args.options.allPrivileges": false,
+        "skippedRequest.args.options.hasPassword": true
+      }
+    },
+    {
+      "control": {
+        "resolve": {
+          "command": "run_task",
+          "ok": false,
+          "value": { "kind": "logonFailed", "code": 1326 }
+        }
+      },
+      "inspect": "layout",
+      "label": "other-user-logon-failed",
+      "expect": {
+        "dialog.kind": "task",
+        "dialog.failureKind": "logonFailed"
+      },
+      "capture": "run-task-logon-error"
+    },
+    {
+      "control": { "clickSelect": "task-identity" }
+    },
+    {
+      "control": { "keys": ["home", "enter"] },
+      "inspect": "layout",
+      "label": "back-to-standard",
+      "expect": { "dialog.identity": "standard" }
+    },
+    {
+      "control": { "clickSelect": "task-identity" }
+    },
+    {
+      "control": { "keys": ["down", "down", "enter"] },
+      "inspect": "layout",
+      "label": "other-user-again",
+      "expect": { "dialog.identity": "otherUser" }
+    },
+    {
+      "probe": "size 1016 560",
+      "wait": 700,
+      "inspect": "layout",
+      "label": "other-user-small",
+      "expect": { "dialog.identity": "otherUser", "dialog.scrollY": 0 }
+    },
+    {
+      "control": { "clickAnchor": "task-run" },
+      "inspect": "layout",
+      "label": "other-user-small-dispatched",
+      "expect": {
+        "skippedRequest.command": "run_task",
+        "skippedRequest.args.options.identity": "otherUser"
+      }
+    },
+    {
+      "control": {
+        "resolve": {
+          "command": "run_task",
+          "ok": false,
+          "value": { "kind": "logonFailed", "code": 1326 }
+        }
+      },
+      "inspect": "layout",
+      "label": "other-user-small-logon-failed",
+      "expect": { "dialog.failureKind": "logonFailed" },
+      "expectNot": { "dialog.scrollY": 0 },
+      "capture": "run-task-logon-error-small"
+    },
+    {
+      "control": { "clickSelect": "task-identity" }
+    },
+    {
+      "control": { "keys": ["home", "enter"] },
+      "inspect": "layout",
+      "label": "back-to-standard-small",
+      "expect": { "dialog.identity": "standard", "dialog.scrollY": 0 }
+    },
+    {
+      "probe": "size 1180 820",
+      "wait": 700,
+      "inspect": "layout",
+      "label": "back-to-standard-full-size",
+      "expect": { "dialog.identity": "standard", "dialog.scrollY": 0 },
+      "expectSame": { "dialog.top": "back-to-standard" }
+    },
+    {
+      "control": { "clickAnchor": "task-all-privileges" },
+      "inspect": "layout",
+      "label": "all-privileges-upgrades-identity",
+      "expect": {
+        "dialog.identity": "administrator",
+        "dialog.allPrivileges": true
+      }
+    },
+    {
+      "control": { "clickAnchor": "task-run" },
+      "inspect": "layout",
+      "label": "danger-modal-from-all-privileges",
+      "expect": {
+        "dialog.kind": "taskDanger",
+        "dialog.title": "高危权限警告",
+        "dialog.identitySummary": "当前用户（管理员） · 启用全部特权"
+      },
+      "capture": "run-task-danger-dark"
+    },
+    {
+      "control": { "keys": ["escape"] },
+      "inspect": "layout",
+      "label": "danger-cancelled-returns-to-form",
+      "expect": {
+        "dialog.kind": "task",
+        "dialog.identity": "administrator",
+        "dialog.allPrivileges": true
+      }
+    },
+    {
+      "control": { "clickSelect": "task-identity" }
+    },
+    {
+      "control": { "keys": ["end", "enter"] },
+      "inspect": "layout",
+      "label": "trusted-installer-selected",
+      "expect": { "dialog.identity": "trustedInstaller" },
+      "capture": "run-task-trusted-installer"
+    },
+    {
+      "control": { "theme": "light", "clickAnchor": "task-run" },
+      "wait": 800,
+      "inspect": "layout",
+      "label": "danger-modal-trusted-installer-light",
+      "expect": {
+        "dialog.kind": "taskDanger",
+        "dialog.identitySummary": "TrustedInstaller · 启用全部特权"
+      },
+      "capture": "run-task-danger-light"
+    },
+    {
+      "control": { "clickAnchor": "task-danger-confirm" },
+      "inspect": "layout",
+      "label": "trusted-installer-confirmed",
+      "expect": {
+        "dialog.kind": "task",
+        "skippedRequest.command": "run_task",
+        "skippedRequest.args.options.identity": "trustedInstaller",
+        "skippedRequest.args.options.allPrivileges": true,
+        "skippedRequest.args.options.command": "cmd.exe /k whoami /all"
+      }
+    },
+    {
+      "control": {
+        "resolve": {
+          "command": "run_task",
+          "ok": true,
+          "value": null
+        }
+      },
+      "inspect": "layout",
+      "label": "task-started-closed",
+      "expect": {
+        "dialog": null,
+        "toasts.0": "已提交新任务。"
+      }
+    }
+  ]
+}

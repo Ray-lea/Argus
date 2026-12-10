@@ -1,0 +1,567 @@
+# Privileged Service
+
+`crates/argus-service` provides an optional Windows service that runs in the background as LocalSystem. This page documents its modules, installation and authorization scope, protected directory, IPC boundary, request implementations, verification, and diagnostics. For the user-facing setting, see [Privileged Service](../guide/settings/permissions.md#privileged-service).
+
+## Modules
+
+The service executes authorized process actions, automatic rules, service control, and IPv4 TCP disconnects, and serves on-demand handle queries, per-process network and disk counters, and kernel sensor readings. Each module's responsibility is listed below:
+
+| Module | Responsibility |
+| --- | --- |
+| `lib.rs` | Startup dispatch for service and installer helpers, host entry points, dev/release isolation, and wiring for the shared `VerifiedService` instance |
+| `install.rs`, `install/` | Service status and health checks (`health.rs`), SCM registration creation and updates (`scm.rs`), transactional updates (`tx.rs`), and the UAC helper (`uac.rs`) |
+| `registration.rs` | Read-only service registration queries: SCM and service handles, registry keys, and detection of delete-pending or externally deleted services |
+| `owner.rs` | Reading the `owner.sid` authorization record; writes and deletions are handled by `install/` |
+| `layout.rs` | Protected directory location and layout: component paths and fixed filenames, protected file creation, legacy 0.5 and earlier names/directories, and step-aside replacement |
+| `folder.rs` | Directory access helpers that pin real directory handles level by level, rejecting reparse points and concurrent replacements |
+| `server.rs` | SCM entry point, running/stopped state, stop events, and exit cleanup |
+| `pipe.rs` | Shared transport and client for both pipe ends: length-bounded messages, async I/O and cancellation, server identity verification, and diagnostic probes |
+| `pipe_server.rs` | Pipe server: listening instances, caller identity verification, worker threads, and per-request dispatch |
+| `verified.rs` | `VerifiedService` caching verified service PID and synchronization handle (5-second TTL) to avoid repeated SCM queries |
+| `poller.rs`, `poller/` | `HostSnapshotPoller<T>`: non-blocking worker thread and double-buffered cache shared by network, disk, and sensor clients; `cadence.rs` runs the periodic read loop |
+| `snapshot.rs` | Coalesced refreshes, bounded-TTL cache, and idle leases for periodic snapshots; at most one cold-read waiter per data class to preserve pipe capacity |
+| `protocol.rs` | Wire format: versioned operation allowlist, requests and replies, and parameter validation; does not import execution modules |
+| `operations.rs` | Server-side execution of operations: cross-request state and calls into `argus-core` |
+| `security.rs` | SIDs, pipe ACLs, caller tokens, and file/directory permission checks |
+| `cleanup.rs` | Post-revocation file cleanup: pins each directory level and opens the next by name inside the pinned parent, rejecting directory links (including junctions created after pinning), deleting only known files without granting execute rights |
+| `diagnostics.rs` | Reading and writing the service's in-memory failure ring and elevation helpers' protected failure reports |
+| `pe_version.rs`, `uac.rs` | PE version resource parsing and standalone UAC helper process invocation wrapper |
+| `network.rs` | Server-side ETW leases, cumulative byte counts, counter sources, and generations |
+| `disk.rs` | Server-side full process info disk snapshots (PID, creation time, and cumulative bytes only); read asynchronously on the host via `HostSnapshotPoller` |
+| `sensors/` | Server-side PawnIO modules, fixed CPU register profiles, and temperature/power conversions; async host reads and stale cache cleanup |
+| `driver/` | Driver probing (`probe.rs`), execution planning (`plan.rs`), installer package verification (`package.rs`), device verification (`device.rs`), and 2.0 migration (`legacy.rs`) |
+| `background.rs` | Host-side rule thread and network reader thread; hands only the latest results to the sampling thread |
+| `handles.rs` | Handle-query helper launch, Job management, timeout resume, partial result collection, and local fallback |
+| `admin/` | Protected directory, scheduled task, launch tickets, and legacy directory migration for administrator startup |
+| `taskmgr/` | System Task Manager replacement, recovery state machine, standalone launcher, and UI readiness handshake |
+
+## Installation and Authorization
+
+The service is named `ArgusPrivileged` (`ArgusPrivilegedDev` for development builds). The host requests administrator permission via `ShellExecuteExW` with `runas` only after an explicit action in Settings; canceling UAC neither exits the UI nor modifies the service. Helper arguments are parsed before native window and single-instance handling so an already running UI cannot swallow them.
+
+### Service Copy and Permission Verification
+
+The helper copies itself to `argus-service.exe` under `Argus Privileged` in the known Program Files folder (`Argus Privileged Dev` for development builds), then registers an auto-start LocalSystem service with the quoted absolute path. The service copy does not depend on the installation directory or the portable build's location.
+
+The directory, executable, and `owner.sid` are owned by Administrators and writable only by Administrators and SYSTEM. Verification rejects directory reparse points, untrusted owners, and write access granted to any other account.
+
+Protected paths and registry keys verify owners and writable ACEs against fixed SIDs, trusting only SYSTEM, Administrators, and TrustedInstaller. Administrator startup's protected directory shares this verification.
+
+Program Files's TrustedInstaller owner uses the [fixed Windows Resource Protection SID](https://learn.microsoft.com/en-us/archive/msdn-magazine/2008/november/access-control-understanding-windows-file-and-registry-permissions) `S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464`. Verification compares SIDs directly so it still recognizes the owner even if account-name lookup is unavailable. Other service accounts or standard users as owner, effective write permissions granted to them, and NULL DACLs are all rejected.
+
+If Program Files or the protected directory or its contents fail verification, the return code encodes both the directory level and specific reason so the UI can identify the top-level directory and how to recover.
+
+The copy source is the currently elevated `argus.exe`, and write-protection on the target directory takes effect after copying. Installed builds default to Program Files. The installer checks permissions on the chosen install directory and its ancestors to determine whether write access can be restricted to Administrators and SYSTEM; when it cannot (for example, an ancestor lets other accounts rename or change permissions, or the path is on a USB drive or network share), the installer warns before installing—see [Commits and Releases](../development/release.md#installer).
+
+> [!CAUTION]
+> Keep the portable build in a location writable only by administrators, or use the installed build: if placed in a folder writable by a standard user, malicious software on the PC could replace the executable before authorization, causing the replacement to run as administrator and register as a SYSTEM service. The portable build does not verify its origin; this is a known and accepted risk documented for users.
+
+### Authorized Account and Scope
+
+`owner.sid` records the Windows account of the UI process that initiated installation, even if another administrator's credentials are entered in the UAC prompt. Only a user account SID (`S-1-5-21-…` or Microsoft Entra `S-1-12-1-…`) is accepted; group and built-in SIDs are rejected.
+
+The service validates callers by account and token. Other local programs running under the same account at Medium or higher integrity can also invoke the fixed administrative operations continuously. Other accounts, Low-integrity processes, restricted tokens, and AppContainer tokens (sandboxed processes of the same account) are rejected.
+
+These administrative operations apply machine-wide:
+
+- End, suspend, or resume any non-critical process
+- Change priority, I/O priority, and memory priority of any process
+- Start, stop, delete, or change the startup type of any service (protecting only Argus's own service)
+- Close any IPv4 TCP connection
+- Query file locks as SYSTEM
+
+Authorization therefore grants that account a subset of administrator capabilities, which the installation confirmation dialog lists item by item.
+
+The authorized account cannot use the service to execute arbitrary programs, write arbitrary files, change service binary paths, or load drivers. Registry writes are limited strictly to `Start` and `DelayedAutostart` under an MSIX packaged service's own registry key: before writing, the service confirms via SCM that the target belongs to an app package and has no Windows launch protection, then commits the configuration in a single transaction.
+
+## Updates, Repair, and Uninstallation
+
+Both updates and uninstallation stop the service first, waiting for both SCM's stopped state and the service process to exit so mapped executables are never replaced or deleted while still in use.
+
+### Replacing the Service Executable
+
+Updates replace the service binary in this order without changing SCM registration:
+
+1. Write the new binary completely to `argus-service.new.exe`.
+2. Stop the service.
+3. Hard-link `argus-service.exe` to `argus-service.old.exe` (or `.old-2.exe` upward if that file cannot be removed).
+4. Atomically rename the new binary to `argus-service.exe`.
+
+If the new binary fails to start, the service is stopped, `.old` is atomically renamed back to `argus-service.exe`, and the previous running state is restored. If the original service binary was already missing, there is no version to roll back to and the new binary is kept.
+
+Installation, updates, repairs, and starting from Settings all share one start helper. Because these flows hold full service access rights, `ERROR_ACCESS_DENIED` from `StartServiceW` means Windows denied launching the service binary itself (denying SYSTEM execute access in a test VM likewise makes SCM return error 5 immediately and log Event 7000). This denial often comes from security software and may be transient: in one report on a machine with Kaspersky, a denied start succeeded on reinstall 22 seconds later.
+
+Accordingly, `ERROR_ACCESS_DENIED` on start retries every 2 seconds for up to 30 seconds before rolling back. If still denied, it returns `START_DENIED` and the UI notes that security software may be blocking it, showing the service directory so the user can add an exclusion.
+
+If SCM still points to a 0.5 or earlier filename, the first update writes the new binary as `argus-service.exe`, stops the service, and updates the SCM path; on config or start failure, it restores the old path and previous running state.
+
+### Flushing Registration and Cleanup
+
+SCM changes enter the registry immediately, but the registry flushes to disk lazily: after power loss or a blue screen, disk state could still hold the prior registration. Before deleting any service binary, the helper re-reads the binary path currently referenced by SCM and calls `RegFlushKey` on `HKLM\SYSTEM\CurrentControlSet\Services` to commit it to disk. If flushing fails, no files are deleted.
+
+Once flushed, unreferenced binaries in the directory are cleaned up, including leftovers from earlier failed deletions or interrupted updates: `argus-service.new.exe`, `argus-service.old.exe`, and legacy `argus-service-<PID>-<timestamp>.exe`.
+
+Once SCM points to `argus-service.exe`, `argus-service.exe` is only ever replaced atomically, so at any instant of power loss the binary referenced by the on-disk registration exists.
+
+### Uninstallation
+
+Uninstallation proceeds in this order:
+
+1. Confirm that the same-named service indeed points to Argus's dedicated directory.
+2. Restore Windows Task Manager.
+3. Stop and delete the service.
+4. Close the helper's service handle and wait for registration to disappear.
+5. Flush the deletion to disk.
+6. Only after flushing, delete files: remove the authorization record first, then all service binaries and lock files, and remove the directory if empty.
+
+Uninstallation never deletes directories recursively. If a file cannot be deleted, cleanup continues with the remaining files and reports the error.
+
+If another program still holds a handle to the service, registration stays marked for deletion: SCM sets `DeleteFlag`, refuses future starts, and removes the registration once handles close or Windows restarts. Files are still deleted, and status queries return `deletePending`.
+
+If installation finds no service registration yet sees a leftover authorization record or service binary, those files come from an incomplete uninstall or install: the authorization record is rewritten for the installing account and leftover binaries are cleaned up.
+
+### Damaged Installations and Repair
+
+When the service is registered, status checks inspect the service directory, authorization record, and the binary referenced by SCM in order. If the directory is missing, the authorization record is missing or does not contain an account SID, or the binary is missing, status returns `broken`.
+
+`broken` includes the missing item (`damage`), raw error code, and available repair action (`repair`), and the diagnostic log records the missing item and path. The repair action depends on the authorization record:
+
+- **Still points to the current account**: repair is `update`.
+- **Missing**: repair is `repair`. The UI shows the same authorization confirmation as installation; after elevation, the helper recreates the service directory, restores Task Manager, writes the authorization record for the initiating account, and runs the update flow.
+- **Points to another account**: no repair is offered; uninstall remains available.
+
+`update` and `start` require the authorization record to exist and match the initiating account, stopping before modifying the service otherwise. If the service is running while its authorization record is unusable, the host treats it as disconnected.
+
+### Services Deleted from the Registry
+
+When SCM can still open the service by name yet its key under `HKLM\SYSTEM\CurrentControlSet\Services` no longer exists, another program (such as security software cleanup, a registry cleaner, or an uninstaller) deleted the registry key directly. SCM keeps the ghost entry until Windows restarts: querying config and starting fail with `ERROR_FILE_NOT_FOUND`, while creating a service with the same name fails with `ERROR_SERVICE_EXISTS`.
+
+Status queries treat this as `notInstalled`—matching post-reboot state—and log the condition. The host does not connect to such a service, and the installer's service refresh skips it.
+
+Install and uninstall delete the leftover SCM entry first; if the service is stopped, it vanishes immediately without rebooting. If the service is still running, its config cannot be checked for ownership: it is stopped only if its running process is the binary inside Argus's service directory; otherwise the operation refuses and leaves it running. Remaining steps match a clean state: install rewrites the authorization record for the current account, and uninstall deletes files in the service directory.
+
+### Ownership or Permission Anomalies
+
+If the directory or authorization record's owner or permissions were altered, or a same-named service does not belong to Argus, status returns `unavailable` with the error reason while keeping uninstall available.
+
+Uninstallation verifies ownership using SCM's fixed service name, service type, account, and binary path, restores Task Manager, stops and deletes the service, and removes known files via the isolated cleanup path. Uninstall hooks always invoke the currently installed `argus.exe` for recovery checks.
+
+Install, update, repair, start, and service connections continue enforcing owner and ACL checks. Revocation never alters system directory permissions and never executes binaries from a damaged runtime directory.
+
+### Installing and Uninstalling Along with Argus
+
+The service is installed separately from the GUI. When the installer's post-install hook detects the service's registry key, it runs `argus.exe --argus-service-refresh` under the installer's existing administrator rights to update the service, keeping the authorized account recorded in `owner.sid`; failures do not block installation.
+
+If the service binary is missing while `owner.sid` is intact, this refresh repairs the service as well. If `owner.sid` is missing, the installer leaves the service untouched because it cannot know which account should be authorized; when Argus starts and sees `broken`, it shows a bottom-right notice and offers Repair and Uninstall in Settings.
+
+This step uses the same helper as **Update service** in Settings. If Task Manager replacement is enabled, the launcher, recovery tool, and UI copy are updated to the new version first before updating the service; the IFEO value stays unchanged and replacement remains on—see [Task Manager Replacement](task-manager.md#updates-and-uninstallation). If the update fails, the GUI detects the version mismatch on first launch and asks whether to update the service.
+
+When uninstalling the GUI, if the NSIS uninstaller detects the service's registry key, it asks whether to uninstall the service as well. If confirmed, it runs `argus.exe --argus-service-remove` through the same UAC helper as Settings, restoring Task Manager first; if authorization is canceled or fails, the user chooses whether to continue uninstalling the GUI or abort.
+
+If no service registration exists yet the service directory still holds an authorization record or service binary (for example, after security software deleted the registry key), the uninstaller removes those files quietly via the same helper without prompting, and failures do not block uninstallation. In-place uninstalls performed during an upgrade skip this step.
+
+## Protected Directory
+
+All Argus executables that run as administrator or SYSTEM live in one directory with fixed filenames so security software can trust paths and identify processes reliably:
+
+```text
+Program Files\Argus Privileged\
+├─ argus-service.exe            Privileged service
+├─ owner.sid, install.lock
+├─ argus-taskmgr-launcher.exe   Target of taskmgr.exe's IFEO Debugger
+├─ argus-taskmgr-recover.exe    Standalone recovery tool
+├─ argus-taskmgr-ui.exe         UI copy launched by Task Manager replacement
+├─ argus-taskmgr-probe.exe      Self-test binary during enable; deleted afterward
+├─ taskmgr-recovery.json, taskmgr-recovery.txt, and other replacement records
+├─ runtime\<AppID>\<Account SID>\   Run as administrator
+│    argus-launcher.exe, argus-admin.exe, argus.ico, launch.json, grant.json
+└─ setup\                       PawnIO install staging, install lock, and elevation helper failure reports
+```
+
+For administrator startup files under `runtime`, see [Administrator Startup](administrator-startup.md). PawnIO is a shared third-party driver installed in its own `Program Files\PawnIO` directory and is not listed here.
+
+The directory may exist solely for administrator startup or kernel sensors. The service, administrator startup, and sensor setup each delete only their own files, and whichever operation empties the directory last removes it. Task Manager replacement's launcher, recovery tool, and records are deleted with service uninstallation, provided replacement has been restored and no other program has taken over the entry point (see [Updates and Uninstallation](task-manager.md#updates-and-uninstallation)).
+
+### Replacing Running Executables
+
+A running executable cannot be overwritten or deleted, but it can be given another name. When updating a running copy (`layout::swap_in`), Argus first creates a hard link `<name>.old.exe` (trying `.old-2.exe` through `.old-9.exe` if occupied), then atomically renames the fully written new file to the fixed name.
+
+The fixed name points to a complete file at every instant, so power loss leaves either the old or new version intact. The old process keeps running, and the `.old` file is removed on the next maintenance pass after it exits. If renaming hits access denied or a sharing violation (security software scanning the newly written file), it retries for up to 1 second.
+
+### Legacy Filenames
+
+Version 0.5 and earlier generated unique names per copy:
+
+- `argus-service-<PID>-<timestamp>.exe`
+- `argus-taskmgr-ui-<GUID>.exe`
+- `argus-admin-<GUID>.exe`
+- `ArgusTaskmgrProbe-<GUID>.exe`
+
+Administrator startup and sensor setup also used separate `Program Files\Argus Runtime` and `Program Files\Argus Sensor Setup` directories. Newer versions still recognize these names and directories and migrate them during post-install hooks or corresponding Settings actions:
+
+- **Service and replacement copies**: switched to fixed names on the next service update.
+- **Administrator runtime directory**: moved into `runtime` on the next maintenance or authorization.
+- **Sensor setup directory**: temporary files in `Argus Sensor Setup` are deleted by the post-install hook.
+
+The schemas of `taskmgr-recovery.json`, `grant.json`, and `launch.json` remain unchanged; `image` is rewritten to the fixed name while legacy names continue to be read. Record format versions are not bumped.
+
+> [!IMPORTANT]
+> Before downgrading to 0.5 or earlier, turn off Task Manager replacement and **Run as administrator** in the newer version first. Older versions only accept GUID-suffixed copy names and read administrator startup records only from `Argus Runtime`, so they cannot use migrated records.
+
+## IPC Boundary
+
+The service accepts requests only over a local named pipe: `\\.\pipe\Argus.Privileged.v1` (`\\.\pipe\Argus.Privileged.Dev.v1` for development builds), rejecting remote connections.
+
+### Pipe Instances and Connections
+
+The first pipe instance is created exclusively; each next listening instance is created before handing off the current connection so the pipe name can never be hijacked.
+
+If a client disconnects before connecting completes, the server disconnects and reuses the current listening instance for subsequent requests; pipe-closed errors on connect (109, 232, 233) are treated as single-connection ends. When the connection cap is reached, the listening instance is likewise reused to keep the pipe name claimed and enforce the instance limit.
+
+The pipe reuses 8 worker threads, deferring thread-local and DLL cleanup until service shutdown. The listener thread does not wait for threads of completed replies to exit. Connection slots return once the server-side pipe handle closes, capping queued plus active requests at 8.
+
+### Access Control and Caller Identity
+
+The pipe ACL grants access only to SYSTEM, elevated Administrators, and the authorized account. The authorized account receives read/write data, read attributes, and synchronize rights—never `FILE_CREATE_PIPE_INSTANCE`; see Microsoft's [Named Pipe Security and Access Rights](https://learn.microsoft.com/en-us/windows/win32/ipc/named-pipe-security-and-access-rights).
+
+Clients verify the pipe server PID against SCM's service PID and cache the verified PID plus a `PROCESS_SYNCHRONIZE` handle in `VerifiedService` (5-second TTL, invalidated immediately if the process exits or pipe identity mismatches) to avoid hitting SCM on every poll or action. The service grants the authorized account only query and synchronize rights on its own process. Clients connect at Identification impersonation level so the server cannot borrow their token to act on their behalf.
+
+The server impersonates the caller over the pipe to verify account SID and integrity level from the actual token, then reverts to self. If reverting fails, the service terminates.
+
+Because impersonation requires reading a request first, after accepting a connection and before handing it to a worker thread, the server checks the client process's own token for integrity level and sandboxing (disconnecting immediately without checking if slots are full). Processes below Medium integrity (the pipe's mandatory label allows read-only opens from such processes but blocks writes) or holding restricted or AppContainer tokens are disconnected immediately without consuming a connection slot or worker thread.
+
+If the client has already exited or its process/token cannot be queried by the service, the connection is handed off normally and decided by post-impersonation verification. Because this pre-check inspects the process token rather than a thread impersonation token, it complements rather than replaces post-impersonation verification: a restricted process is disconnected here even if it connects with a qualifying token. Argus's own clients never impersonate another token when connecting.
+
+### Protocol Version and Limits
+
+The protocol is version 13 (`PROTOCOL = 13`), adding `Reply::ProtocolMismatch { protocol }`, I/O and memory priority actions, service deletion, and registry startup-type writes for packaged services. The pipe name and version 1 Ping envelope stay unchanged so older services can be discovered and prompted for update. All other requests reject mismatched versions, unknown operations, and unknown fields.
+
+Error replies carry no localized text. System call failures return an HRESULT via `ActionError::Os { code }`, and the UI looks up the Windows system message preferring the UI language and falling back to the account's display language if that language pack is not installed (see [System Messages](../development/i18n.md#system-messages)). Other server-side failures return `ActionError::Failed`, recording the cause in service diagnostics.
+
+Requests are capped at 16 KiB and replies at 1 MiB (to accommodate cumulative network counters and handle results), with up to 8 concurrent requests. Timeouts are:
+
+| Timeout | Duration |
+| --- | --- |
+| Read | 5 seconds |
+| Manual action request | 30 seconds |
+| Background rules, network, disk, and sensor requests | 2 seconds |
+| Handle request | 20 seconds, plus a separate 1-second connect timeout |
+
+Canceled I/O waits for completion before releasing buffers.
+
+### Read Caching and Coalescing
+
+Native network, disk, and sensor reads each run on their own worker thread. Valid caches return immediately. When expired or empty, at most one request per data class waits for a fresh sample (up to 1.5 seconds); other concurrent requests immediately receive a pending status or empty snapshot. Concurrent requests coalesce into a single refresh.
+
+Refresh and cache parameters:
+
+| Parameter | Network and Disk | Sensors |
+| --- | --- | --- |
+| Minimum refresh interval | 250 ms | 500 ms |
+| Cache TTL | 2 seconds | 3 seconds |
+| Idle release of source and cache | 15 seconds | 65 seconds, see [Readings and Counter Baselines](#readings-and-counter-baselines) |
+
+Reading from the cache does not extend its TTL. Before idle release, refreshes happen only on demand so low-frequency background sampling keeps its cadence. Cumulative network and disk counters retain their actual collection timestamps so reading the same frame twice preserves the original rate.
+
+### Process Action Protections
+
+Process actions must supply both a PID and a positive creation time, reusing verification from `actions::open_verified` and `actions::open_with_policy` (`InstancePolicy`). Additional per-action limits:
+
+- **End**: does not accept a `force` parameter to bypass critical-process checks, and never lets a client end itself or the service.
+- **Suspend and Resume** (`Suspend`): rejects PIDs 0 and 4, the service itself, and the calling client. Suspend also rejects critical system processes, `dwm.exe`, and privileged service processes; Windows-frozen processes are rejected in both directions. Resume undoes only one suspend count, so multiple stacked suspends from other tools require multiple resumes.
+- **I/O priority** (`IoPriority`): accepts only Very low, Low, and Normal; High and Critical are reserved by Windows.
+- **Memory priority** (`MemoryPriority`): accepts levels 1 through 5.
+- **Service control**: cannot stop or modify the Argus privileged service itself.
+
+Termination calls `IsProcessCritical` on the same identity-verified process handle (requiring only `PROCESS_QUERY_LIMITED_INFORMATION`). If the check fails, it returns `criticalityUnknown` without terminating; group actions, process trees, and install cleanup paths likewise skip targets whose safety cannot be confirmed.
+
+Services speaking older protocols reject requests before execution so the host falls back to local permissions via its existing compatibility path rather than letting older checks bypass new protections.
+
+### Lost Replies and Older Protocols
+
+If a reply is lost after sending a process action, rule, or service control request, the outcome is unknown and the host forbids replaying it.
+
+When a non-Ping request has a mismatched protocol version, the service must reject it before executing: clients speaking version 13 or newer receive `Reply::ProtocolMismatch { protocol }` and detect incompatibility in a single round-trip, while older clients have their pipe closed so they follow up with a version 1 Ping. Only after confirming an older protocol does the host fall back to local permissions; if local permissions are insufficient, it returns `AppActionError::ServiceOutdated` (`HostActionError::ServiceOutdated` in the UI) and prompts **Update service**. Rules also fall back to local execution until that service process exits.
+
+Periodic network, disk, and sensor reads do not send a follow-up Ping on every error. When a read disconnects (errors 109, 232, 233) and the service process's protocol is not yet determined, `VerifiedService` sends one Ping and remembers the protocol version returned in Pong for that service process; pure timeouts (1460) do not trigger a Ping. Services with a different protocol thereafter receive only Ping while other requests immediately report incompatibility, keeping the verified PID and handle cached until the process exits or the service is updated from Settings.
+
+Once a definite conclusion is reached, no more follow-up Pings are sent. If a Ping times out or disconnects, no conclusion is recorded, and no further follow-up Pings are sent to the same service process for 10 seconds—multiple simultaneous disconnects coalesce into one Ping—retrying only if another disconnect happens after the cooldown expires.
+
+Periodic collection, read-only handle queries, and idempotent Task Manager recovery are handled as described below. `pipe_server.rs` uses a child process to test rejection of wrong-version requests.
+
+## Disk Details
+
+`DiskDetails { index }` accepts only a physical disk index from 0 to 4095, from which the service constructs the `PhysicalDrive` path. Requests accept no paths, IOCTLs, command bytes, or write payloads. The service issues only these fixed commands:
+
+- ATA IDENTIFY
+- SMART READ DATA, READ THRESHOLDS, and RETURN STATUS
+- Read-only 16-byte and 12-byte SAT commands
+- SCSI VPD 80h, plus LOG SENSE queries for health, temperature, and error counters
+
+Reads preserve SMART enablement state, never run self-tests, and never modify media or firmware.
+
+Disk details are read only when opening the Details tab or manually refreshing. Each pass-through command times out after 2 seconds, stopping remaining commands once the 20-second budget expires; the service runs at most one disk-details query at a time and immediately rejects concurrent requests. Extended query failures preserve generic properties and per-query statuses.
+
+The host connects only to an already running service; if the service is absent or its protocol is outdated, standard-permission results are kept with an explanation. For response fields, see [Disk Details Return Fields](core/disk-details.md#return-fields).
+
+## System Task Manager Replacement
+
+The service exposes only a fixed restore action for Task Manager replacement; enabling goes through the administrator maintenance helper. Uninstalling the service restores the system entry point first; updating the service updates an enabled, intact replacement in place while restoring any other state first. For the state machine, standalone binaries, and verification boundaries, see [Task Manager Replacement](task-manager.md).
+
+## Handle Queries
+
+`FindHandles` is a read-only request using the service's account and integrity verification. When the service is unavailable or the query fails, the host retries under the current account's permissions while preserving the service error. If the protocol version is outdated, Settings offers to update the service.
+
+### Helper Process
+
+Each scan launches the executable in helper mode, branching before native window, single-instance, and sampler initialization. The child waits for a start byte so the parent can assign it to a kill-on-close Job capped at 1 process and 256 MiB private memory before releasing it. The child creates no window and pins its working directory to the system directory so it never locks the folder being queried.
+
+Handle duplication, name queries, file info, and handle closing all happen inside the helper. The helper emits a progress cursor before querying and streams matches as found; the parent reads available bytes via `PeekNamedPipe` to avoid spawning a reader thread that could block indefinitely.
+
+If a single cursor makes no progress for 500 ms, the helper is terminated, matches found so far are kept, and scanning resumes after that cursor, up to 4 restarts. Preparation is capped at 3 seconds, the controller total budget is 15 seconds, and the helper itself has a 12-second budget. Timeouts and early exits return whatever results were collected; process creation and resource cleanup time are excluded from the scan budget.
+
+### Reading the Handle Table
+
+`argus-core::handles` reads the handle table via `NtQuerySystemInformation(SystemExtendedHandleInformation)`. The `File` object type index is detected dynamically from the helper's own `NUL` handle. Struct layouts follow [phnt](https://github.com/winsiderss/phnt/blob/master/ntexapi.h), validating returned length and entry count before reading.
+
+When the system handle table exceeds 64 MiB, the scan switches to opening processes individually and calling `NtQueryInformationProcess(ProcessHandleInformation)`. A process leaking millions of handles can inflate the global table to hundreds of megabytes at 40 bytes per entry. Per-process enumeration requires `PROCESS_QUERY_INFORMATION` and `PROCESS_DUP_HANDLE`; inaccessible processes are skipped and each process's table is capped at 128 MiB.
+
+After opening a source process and verifying its creation time, each handle is duplicated with `DuplicateHandle`. After re-checking type and skipping pipes and devices, `NtQueryObject` queries the name. Only the duplicate is closed, never the source handle.
+
+### Matching Rules
+
+Files compare volume serial and file ID first to detect hard links, falling back to name matching when file IDs are unavailable. Directories match themselves and descendants on path-separator boundaries so `folder-other` never matches `folder`.
+
+Results include PID, creation time, process name, first matching path, and handle count; Restart Manager results still supplement loaded modules and similar references.
+
+### Scope and Limits
+
+Each parent process runs at most one handle scan at a time. Checked and skipped candidates are capped at 200,000 combined, at most 128 processes are returned, and long names or paths are truncated for display.
+
+Scans reject network paths, device paths, relative paths, alternate data streams, and path traversal. Targets must resolve to `\Device\HarddiskVolume…` and are opened with `OBJ_DONT_REPARSE` so directory junctions cannot redirect SYSTEM to a remote share. Link targets can be selected separately, and the UI retains Restart Manager results and limitation notices.
+
+Scans reflect file references at query time, including handles opened with delete sharing. Protected processes, insufficient permissions, closing or recycled handles, and section-only memory mappings can all make results incomplete. The UI merges sources by PID and creation time and passes the queried instance identity to process termination.
+
+## Automatic Rules and Network Sampling
+
+The rule thread and network reader thread in `background.rs` run in the background on the host, handing only the latest results to the sampling thread.
+
+### Rule Thread
+
+The host's `RuleRunner` thread matches rules by PID, creation time, and name. When no enabled rules with actions exist, an atomic flag lets the sampling thread skip target construction and worker wakeups altogether; when enabled rules exist and the thread is busy, only the latest snapshot is retained, and RPCs run after releasing config and stats locks. When rules are edited, already-sent actions may complete while unsent legacy actions and old-version stats are discarded.
+
+Each match sends one `ApplyRule` request: efficiency mode first, then explicit priority, verifying process instance identity on both steps. After a transport failure, remaining targets in that batch are marked failed without waiting on repeated timeouts against the same service, and uncertain actions are never replayed automatically. The next rule save or a change in service PID or availability re-evaluates existing processes and resets previous stats.
+
+### Network Counters
+
+On its first `NetworkSnapshot` request, the service starts its own ETW session—`Argus Service Network` in release builds and `Argus Service Network (dev)` in development builds. Startup cleans up any leftover same-named session, 15 consecutive seconds without reads closes the session, and shutdown waits for the consumer thread to exit. If ETW fails to start or the consumer exits, the service returns unavailable with at least a 30-second retry cooldown.
+
+Network replies carry the source epoch, source clock (microseconds), cumulative sent/received bytes for up to 8192 PIDs, and counter generations. Only the service's network thread drains raw deltas from the tracker; multiple clients read the same cumulative counters without consuming each other's data. Entries idle for 30 seconds are reclaimed and get a new generation if they reappear; exceeding capacity or overflowing counters shuts down the source and returns unavailable.
+
+The host's `NetworkClient` keeps at most one pending read and one completed result. Local ETW takes precedence when available; otherwise the sampling thread reads the background cache, computes rates using the source clock, and passes them to the UI and history. A source change or a changed PID creation time resets the baseline, and reading the same snapshot twice does not double-count bytes.
+
+Background IPC and service caching add latency, so rates preserve actual source timestamps. Host cache entries expire after two sampling intervals plus 2 seconds (using the longer of the current and previous interval). If the service disconnects and returns empty results, network columns hide, and the first sample after recovery serves only as a baseline to avoid false spikes.
+
+## Per-Process Disk Read and Write
+
+`DiskSnapshot {}` takes no parameters. Replies contain only the source monotonic clock plus PID, creation time, and cumulative read/write bytes for up to 8192 processes—never paths, command lines, or account fields from full process info. Query failures reply with `DiskFailed`, carrying only the failure category and NTSTATUS.
+
+The fallback source is the disk-counter extension of `SystemFullProcessInformation`, separate from generic I/O. The service creates no trace sessions, loads no drivers, and changes no system accounting flags.
+
+### Rate Calculation
+
+When regular process queries already provide valid disk counters, the host uses them directly without calling the service. Otherwise, `DiskClient` reads on a dedicated thread: querying full process info directly when elevated, or through the authorized service when standard. The sampling thread reads only the cache and computes rates.
+
+Old values are never reused when the cache exceeds two sampling intervals plus 2 seconds, the service is unavailable, counters move backward, or process identity changes. The sampling interval is the longer of the current and previous intervals, so the first tick after returning to the foreground still accepts the snapshot fetched on the last background tick.
+
+First observations and long gaps establish a fresh baseline. A long gap is more than 35 seconds—the maximum 30-second background interval plus sampling jitter.
+
+Processes absent from the previous snapshot whose creation time is later than that snapshot's timestamp start from a zero baseline, converting the `GetTickCount64` source clock against local wall time. New processes therefore report rates on the very next snapshot, matching regular process queries.
+
+Header and app-group totals sum only processes with readings, showing missing only when all are missing rather than treating missing values as zero.
+
+### Failure Logging
+
+The host logs the failure source, NTSTATUS or Win32 error code, and categories such as record-bounds or response-type errors, once per cause per running instance (up to 8 entries). The service includes the failure reason in its reply. Without the service or administrator rights, privileged queries are marked unavailable. The service validates record bounds before reading fixed-size fields from extended records.
+
+## CPU Kernel Sensors
+
+`SensorSnapshot {}` uses the same protocol version and token verification and rejects extra fields. The service returns fixed-schema temperature, voltage, current, power, clock, limit status, per-core readings, fan speeds, and motherboard sensor readings. Modules, registers, and IOCTLs are fixed server-side.
+
+### PawnIO Modules
+
+Modules are pinned to PawnIO.Modules 0.2.11: `IntelMSR`, `IntelMCHBAR`, `AMDFamily10`, `AMDFamily17`, `RyzenSMU`, and `LpcIO`, with signed binaries embedded at compile time. The [PawnIO modules directory](../../crates/argus-service/vendor/pawnio) holds pinned SHA-256 digests, upstream version, full corresponding source, and LGPL license; the notices script checks file digests as well.
+
+CPU calls are limited to register reads and fixed SMU table locate/refresh/read operations. SMN and SMU accesses coordinate with other monitoring tools via `Global\Access_PCI`, waiting at most 20 ms. Other entry points exposed by the modules are never opened over IPC.
+
+AMD SMN temperatures retain the last valid reading per register. If waiting on the PCI lock times out or a read is invalid, the service may reuse that reading for up to 3 seconds. Package temperature is computed by subtracting the model's offset from control temperature.
+
+### Comet Lake Integrated GPU Registers
+
+`IntelMCHBAR` is used only on single-socket Comet Lake S/H (Family 6, Model A5h) following Intel 615212-003, reading only these fixed registers:
+
+| Register | Content |
+| --- | --- |
+| `5948h` | Frequency and VID |
+| `5980h` | GT temperature |
+| `5998h` | Frequency capabilities |
+| `5918h` | Shared memory clock |
+| `5848h` | GT activity counter |
+| `5858h` | Media activity counter |
+| `5900h` | Limit status |
+
+The service never substitutes CPU temperature for GPU temperature, never writes registers, never clears latched flags, and never wakes the GPU. Activity counters use the 24 MHz timebase specified in sections 9.8/9.9 divided by elapsed sample time, resetting baselines after failures, counter resets, or long gaps.
+
+Integrated GPU fields return as optional `CpuSensors.integratedGpu` data; older services omitting it are treated as unavailable without changing the request. The host matches readings by Intel vendor ID, PCI `0:2:0`, and sole matching adapter, never applying them to discrete GPUs or multi-socket systems.
+
+### Comet Lake Integrated GPU Clocks and Power
+
+The GPU page separates current clock fields from capability ranges. When the frequency field reads zero, both core clock and unslice clock display 0 MHz (RC6 sleep and slice gating can both produce zero). Current ratios convert using the nominal 16.666 MHz step from section 9.32, and capability ranges use the 50 MHz step from section 9.38.
+
+In `5918h`, the QCLK ratio is `[6:0]` and reference select is bit 7. Configured memory clock displays `DCLK = QCLK / 2` per section 9.41, with DDR transfer rate at roughly twice DCLK. Because this layout has no confirmed measured base-clock source, `5F60h` is not read and other generations' `[9:2]`/bit 10 bitfields are not applied.
+
+GT/media activity rates do not overwrite Windows engine utilization. Integrated GPU RAPL power prefers valid PP1 energy deltas read directly by the service, falling back to Windows counters when absent; valid direct readings still take precedence when Windows reports zero, while native vendor readings keep their higher priority.
+
+### Readings and Counter Baselines
+
+**Kernel sensors** is off by default. On the first request, the service opens an already-installed PawnIO device; the collection thread never installs or starts the driver. Module-load failures retry after 30 seconds—or immediately if driver presence or version changes—and modules are released after 65 seconds without requests.
+
+Delta baselines for energy, APERF/MPERF, and integrated GPU activity counters stay valid across gaps up to 65 seconds. That 65-second window covers the host's longest background interval (30 seconds) missing one tick plus request jitter, so readings while minimized or in the tray still report power and effective clocks. Longer gaps (such as sleep) reset baselines.
+
+During refreshes, a still-valid full snapshot is reused; without one, `Pending` is returned while underlying `NoData` and error states pass through unchanged. GUI reads run on a dedicated thread so the sampling thread never waits on RPC.
+
+### Processor Coverage
+
+Both vendors support up to 256 logical processors per pass. The AMD collection thread sets and restores affinity per processor group within a 500 ms loop budget, reading node 0 on single-socket systems only without guessing unknown CCD or voltage layouts.
+
+Intel package temperature, power, power limits, and Ring metrics are read by a dedicated thread pinned to logical processor 0 in group 0. Each logical processor uses its own worker thread that binds on first read and keeps its affinity across subsequent reads, covering up to 256 logical processors. Worker threads refresh on demand, release modules and affinity after 65 seconds of inactivity, and clear stale readings after 3 seconds.
+
+Aggregation groups data by physical core; SMT effective clock and C0 activity average only when all sibling threads have valid readings. If one thread's initial affinity migration stalls, the remaining cores and package readings keep refreshing.
+
+### Host Polling
+
+Host sensor polling runs independently on the active sampling interval so slow regular process/device collection never pauses service requests; turning off **Kernel sensors** or exiting the client stops polling.
+
+On the first sample after returning to the foreground, polling switches to the foreground interval and triggers an immediate request. That tick still evaluates cache staleness against the previous background interval so it displays the latest background reading, and the next tick shows the fresh reading. If lock contention occurs between sampling and cache publication, the last obtained snapshot and its original receive time are reused, still expiring on timeout.
+
+### SMU and Motherboard Sensors
+
+SMU tables are parsed only against embedded exact-version layouts, validating fields for finiteness and unit ranges; transient bus contention reuses readings up to 3 seconds old, and raw tables or physical addresses never cross IPC. Layout sources and licenses live in the [CPU layouts directory](../../crates/argus-service/vendor/cpu-layouts). Per-core energy is counted per physical core while APERF/MPERF are sampled per logical processor and merged; counter resets, unit changes, and long gaps reset baselines so SMT-shared power is never double-counted.
+
+Nuvoton sensor access coordinates via `Global\Access_ISABUS.HTP.Method`, waiting at most 20 ms. Chip ID, BAR, vendor ID, and fixed registers are verified before reading; only configuration selectors, bank selectors, and monitoring I/O gates are temporarily adjusted and then restored. No PWM, fan-curve, or arbitrary port writes are exposed.
+
+Fans are reported by hardware channel index. Motherboard voltages and temperatures are reported only when board vendor, model, and chip ID match: voltages apply their divider ratios, and temperatures verify multiplexer sources before reading fixed fallback registers. Battery monitoring leaves firmware's existing enablement state untouched.
+
+## Preparing the PawnIO Driver
+
+When the user enables the switch, the host confirms the privileged service is running and authorized before checking PawnIO. If installation or startup is needed, it launches a standalone UAC helper with `--argus-sensor-driver-manage`, or `--argus-sensor-driver-replace` after the user agrees to replace another program's registration (see [Replacing Another Program's Registration](#replacing-another-programs-registration)). Neither mode accepts extra arguments, custom install paths, download URLs, or custom service names.
+
+### Package Download and Verification
+
+The pinned package is [PawnIO 2.2.0](https://github.com/namazso/PawnIO.Setup/releases/tag/2.2.0), with URL, size, and SHA-256 stored in the [installer manifest](../../crates/argus-service/vendor/pawnio/installer.json). Downloads allow only HTTPS on fixed GitHub release domains; after size and full digest match, WinVerifyTrust verifies the Authenticode signature and certificate revocation status.
+
+### Installation and Startup
+
+The installer is written into a staging folder under the protected `setup` directory writable only by Administrators and SYSTEM, holding a read-only file handle before execution to prevent tampering. Arguments are fixed to `-install -silent`.
+
+Multiple Argus instances share an install lock. After waiting for the installer to exit, only files and folders created for this run are cleaned up without ever terminating a driver installation early; the install lock is then deleted, removing `setup` and the protected directory if empty.
+
+Startup accepts only the `PawnIO` kernel service, verifying its protected official driver location and minimum version without overwriting a different service type of the same name. Compatible versions also verify the service's PnP device: both the service and device must be healthy to be considered ready; if the device is disabled, Argus prompts the user to enable it in Device Manager and retry.
+
+Because the driver creates `\Device\PawnIO` only inside `AddDevice` for the `Root\PawnIO` device node, starting the service after that node has been deleted will not recreate the device, and the official installer exits with code 183 without recreating the node if the same version is already registered.
+
+Therefore, when the installed driver version is not newer than the pinned installer, the helper runs `-uninstall -silent` with the pinned installer first and then `-install -silent` to rebuild the node, re-checking state once after downloading. Uninstall clears the registration while leaving the service and driver package intact, returns 0 even if unregistered, and can be retried if interrupted. Newer driver versions are never downgraded and report not ready instead.
+
+If another program deleted the `PawnIO` service or repointed it to its own driver while leaving the official uninstall entry behind, the installer likewise exits with 183 without making changes. Whenever any install returns 183 and the uninstall registration (`DisplayVersion` under `Uninstall\PawnIO`) is not newer than the pinned package, Argus runs uninstall and then install once; if the registered version is newer or absent, error 183 is preserved.
+
+Device enumeration passes `CM_GETIDLIST_DONOTGENERATE` to inspect only existing device nodes. After startup completes, a fixed version IOCTL confirms device accessibility. The enabled setting is saved only after readiness is confirmed.
+
+Turning off the switch or uninstalling Argus leaves the shared PawnIO driver installed on the system. For sensor semantics, see [Hardware Data](../guide/hardware-data.md).
+
+### Replacing Another Program's Registration
+
+Because PawnIO's device name and service name are fixed, only one copy can exist on a system. Peripheral or hardware utilities may register `PawnIO` directly via `sc create` pointing to a bundled driver file (often 2.0 or 2.1) with no INF, device node, or uninstall entry. If the service type or filename does not match, or the version cannot be verified, the check reports the specific reason without touching the service.
+
+Only when the driver resides outside supported directories (`ForeignDriverReason::ThirdPartyLocation`) does Settings explain the situation and ask whether to replace it with the official version. After user confirmation, the helper downloads and verifies the package, re-checks that the same registration is still present, requests the driver to stop (waiting up to 10 seconds), and runs the official installer. The installer repoints the service to the official driver in the driver store and creates the `Root\PawnIO` node and uninstall entry, leaving the third-party driver file untouched.
+
+- If the driver stopped, the installer returns 0 and the driver can start immediately.
+- If the driver is still held open by another app or loaded by PnP and cannot stop, the installer returns 3010 and prompts to restart Windows.
+- If the other program later repoints or deletes the service again, re-enabling prompts once more and recovers via the 183 handling above.
+
+At no point is the other program's driver file started, modified, or deleted. Official modules behave identically across PawnIO 2.0.1, 2.1.0, and 2.2.0, and 2.2.0 also exposes the legacy `\\.\PawnIO` path, so software using official modules normally keeps working after replacement.
+
+### Reusing an Already Running Driver
+
+An already running PawnIO driver is verified first against the live device via the fixed version IOCTL: if it meets the minimum version, its PnP device is healthy, and re-checking confirms the service is still running, it is reused directly. Standard-permission hosts obtain the optional `sensor_driver_version` from the authenticated privileged service's `Ping` reply; older services omitting that field fall back to on-disk driver pre-checks, keeping replies compatible.
+
+Reuse neither reads nor loads driver files from disk and never changes system directory permissions; logs record device version and file version separately. Disabled devices, reboot-pending states, or services that stopped by re-check preserve their respective errors.
+
+Upgrading an existing driver or starting it from disk validates paths across the file and every ancestor directory, holding the verified path handle open until startup completes. If any ancestor allows standard-user modification, the operation stops with distinct errors for writable driver store, unsafe driver path, or unsafe install staging directory. Live-device reuse results apply only to readiness checks; startup flows always re-verify on-disk paths.
+
+### Migrating from PawnIO 2.0
+
+The signed driver in the official 2.0.1 installer lacks a `VERSIONINFO` resource. `driver/legacy.rs` identifies known official x64 and ARM64 binaries by file size and full SHA-256, rejecting any other binary without version info. Migration also requires the driver to live in the default `Program Files\PawnIO`, all uninstall entries present in both registry views to point there with a 2.0 version, and trusted registry key owners.
+
+Default Windows uninstall-key permissions can include write access for Terminal Server User. Before running the legacy uninstaller, the helper temporarily renames the original key, creates a replacement writable only by Administrators and SYSTEM at the original path, copies and re-verifies all values, and removes the old key. Swapping key objects prevents pre-existing write handles from modifying the new copy; if copying fails, the original key is restored, and if the backup name is taken, migration stops while preserving the backup. Unexpected subkeys, registry symlinks, or a competing key created at the original path abort migration without recursively deleting unknown registry content.
+
+Because the [official 2.2.0 installer](https://github.com/namazso/PawnIO.Setup/releases/tag/2.2.0) supports direct upgrades only from 2.1.0, migrating from 2.0 prepares and verifies both the legacy and new packages, re-checks the installation, and runs `-uninstall -silent` with the pinned 2.0.1 installer rather than executing the registry's uninstall command.
+
+The legacy installer's URL, size, and digest are pinned in `legacy-installer.json` and likewise verified for Windows signatures. The child's `TEMP`/`TMP` point to the protected staging directory so cross-volume moves cannot fail. Legacy NTSTATUS return codes map to Win32 errors. Version 2.2.0 is installed only after uninstall succeeds and the old service is gone; if the service is still in use or pending deletion, migration stops and prompts for a restart without killing other monitoring tools or force-deleting the service.
+
+### Enable Failure Diagnostics
+
+When enabling fails, the host appends one read-only diagnostic snapshot to `argus.log` containing:
+
+- Current privilege level, privileged service status, and authorization result
+- PawnIO service type, state, and startup type
+- Driver path category and permission-check depth
+- Numeric version, version resource size and language/codepage, and whether the original filename matches
+- Whether the binary matches an official legacy digest, plus file size and SHA-256 when version resources are missing
+- PnP device count, started count, problem code, and reboot-pending flag
+- Failing verification stage and error code
+
+When version resources are missing, digests are computed only for files up to 1 MiB (larger files are rejected), and matching digests must still pass path and uninstall checks. If a device is marked reboot-pending, a reboot is required even if the service is still running.
+
+The snapshot never loads or starts drivers. It records the actual driver path, rejected parent directory or file, failing API, owner class, and ACE index, type, flags, and access mask, omitting device instance IDs, account names, and free-form resource strings. Paths are length-capped and escaped.
+
+The failure captured during the operation and the state queried afterward are logged separately so re-querying never masks the root cause.
+
+While the switch stays on, if live readings transition to driver-unavailable or module-rejected (for example, the shared driver was stopped, uninstalled, or lost its PnP device), the host's sensor thread appends this snapshot once as well, logging again only after readings recover so background retries never spam the log.
+
+## Verification
+
+`cargo test -p argus-service` uses temporary named pipes and self-spawned child processes to test IPC, identity and parameter validation, process-instance protection, rule ordering, large replies, disconnects, and cancellation. Tests also simulate slow executors and cumulative counters to verify concurrency, rule re-evaluation, PID reuse, and expired caches.
+
+### Testing Installation Steps
+
+Installation, update, repair, and uninstallation steps run through the `ScmControl`, `ImageStore`, and `OwnerStore` traits in `install/{scm,tx,health}.rs`. Tests replace SCM and the service directory with in-memory fakes that model file contents and retain every registration seen since the last flush. After every step, tests assert that all binaries referenced by those registrations still exist, since power loss could recover any of them.
+
+Tests cover migrating from legacy names to fixed names, in-place replacement, rollback on start failure, double failure on rollback, flush failure, and registration held open by another handle. Additional tests inject failures at every step to verify that registration always points to an existing binary.
+
+Step-aside replacement is tested with a real running executable in a temporary directory: directly overwriting the running binary fails, replacing it after hard-linking aside succeeds, and the old file can be deleted only after the process exits. Damaged-installation classification is verified in temporary directories, and `DeleteFlag` reads and `RegFlushKey` are verified against temporary keys under `HKCU`.
+
+### Example Programs
+
+`cargo run -p argus-service --example sampling_bridge --release` measures the queue submission and cache read overhead added on top of real sampling without configuring rules or installing the service.
+
+`cargo run -p argus-service --example handle_lockers --release -- <absolute path>` prints handle-query results through the same isolated workflow without installing the service or requesting elevation. Regression tests cover helper termination, timeout resume, partial result retention, and per-instance merging.
+
+## Diagnostic Propagation
+
+The host logs abnormal service stops and exit codes as observed state transitions. Repeated queries of the same stop keep the recorded state, logging the next fault only after the service restarts, stops cleanly, or is removed. Falling back from local network ETW to the privileged service under standard permissions due to insufficient privileges logs at `INFO`, while ETW startup failures in the service or elevated sessions log as warnings.
+
+### Service Failure Records
+
+The service keeps the latest 32 failure records in memory, up to 4096 characters each. `Ping` replies carry these records in an optional field, and the host deduplicates them by service process identity and sequence number before writing them to `argus.log`. Older services may omit the field and older hosts ignore it without bumping the protocol version.
+
+When network or sensor reads fail, background clients poll diagnostics at most once per minute; normal sampling adds no extra requests. Driver open, module load, and ETW failures preserve raw error codes, and optional module register reads log only their first failure.
+
+### Elevation Helper Failure Reports
+
+Because elevation helpers run before GUI logging initializes, failure details are written to administrator-protected reports under `setup` in the protected directory (creating the protected directory if absent). Using the process handle obtained at launch, the host verifies PID, creation time, and exit code, checks directory and file permissions, and reads the report; if the report is unavailable, both the helper exit code and the report read error are preserved. Reports are capped at 256 KiB, keeping at most the latest 16.
+
+When uninstalling Argus, the uninstall hook runs `argus.exe --argus-sensor-setup-remove` after other helpers to delete these reports, the install lock, and leftover staging folders by name, then removes empty `setup` and protected directories. Legacy `Program Files\Argus Sensor Setup` from 0.5 and earlier is cleaned up under the same rules, as well as by the post-install hook `--argus-admin-refresh` and the PawnIO setup helper.
+
+Cleanup preserves unknown files, makes no changes if a PawnIO installation in another session still holds the install lock, and never blocks uninstallation on failure. Cleanup never creates an install lock, opens the lock file directly as itself, and skips changes if the lock file is a reparse point or hard link.
+
+Settings and the main app still require only the regular diagnostic log. Diagnostic reports and operation outcomes are handled independently, and drivers and directories always undergo the same verification rules.

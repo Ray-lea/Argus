@@ -24,8 +24,9 @@ use windows::core::{PCWSTR, w};
 /// One line about the system Argus runs on.
 pub fn log_environment(elevated: bool) {
     log::info!(
-        "environment: {}, renderer {}, {} ({}), language {}",
+        "environment: {}, arch {}, renderer {}, {} ({}), language {}",
         windows_version().unwrap_or("unknown"),
+        std::env::consts::ARCH,
         "GPUI",
         if elevated {
             "administrator"
@@ -166,11 +167,6 @@ pub fn log_hardware_once(s: &Snapshot) {
         return;
     }
     let hw = &s.hardware;
-    let temperature = if hw.thermal.is_empty() {
-        "none (no ACPI thermal zone)".to_string()
-    } else {
-        format!("ACPI thermal zones {}", hw.thermal.len())
-    };
     let power = match (hw.power.package, hw.power.cores) {
         (Some(_), Some(_)) => "package and cores",
         (Some(_), None) => "package",
@@ -182,7 +178,7 @@ pub fn log_hardware_once(s: &Snapshot) {
         .map_or_else(|| "unavailable".to_owned(), |mhz| format!("{mhz} MHz"));
     let clocks_read = hw.core_mhz.iter().filter(|mhz| **mhz > 0).count();
     log::info!(
-        "cpu: model=\"{}\"; family={}; model_id={}; stepping={}; {} logical; temperature: {temperature}; RAPL power: {power}; clock: {clock}; per-processor clocks: {clocks_read}/{}",
+        "cpu: model=\"{}\"; family={}; model_id={}; stepping={}; {} logical; CPU power: {power}; clock: {clock}; per-processor clocks: {clocks_read}/{}",
         hardware_label(&hw.cpu.name),
         hw.cpu.family,
         hw.cpu.model,
@@ -268,6 +264,7 @@ fn executable_fingerprint() -> std::io::Result<String> {
 /// them at start. Both checks can take a moment, so this runs on its own thread.
 pub fn log_privileged_state() {
     std::thread::spawn(|| {
+        argus_core::privilege::lower_current_thread_priority();
         // Test packages can share a release number. Hash the running image,
         // including a task-manager copy, off the UI and sampling threads.
         match executable_fingerprint() {
@@ -300,16 +297,13 @@ pub fn log_privileged_state() {
                     .map(|issue| format!(", error: {issue}"))
                     .unwrap_or_default(),
             ),
-            Err(e) => log::warn!(
-                "privileged service status unavailable: {}",
-                argus_core::diagnostics::failure(&e)
-            ),
+            Err(e) => log::warn!("privileged service status unavailable: {}", e.diagnostic()),
         }
         match argus_service::taskmgr::status() {
             Ok(s) => log::info!("task manager replacement: {}", s.summary()),
             Err(e) => log::warn!(
                 "task manager replacement status unavailable: {}",
-                argus_core::diagnostics::failure(&e)
+                e.diagnostic()
             ),
         }
     });

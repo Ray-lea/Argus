@@ -42,13 +42,6 @@ impl Shifted {
     }
 }
 
-impl IntoElement for Shifted {
-    type Element = Self;
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
-
 impl Element for Shifted {
     type RequestLayoutState = ();
     type PrepaintState = ();
@@ -138,13 +131,6 @@ pub(super) struct Clipped {
     child: AnyElement,
     left: Pixels,
     right: Pixels,
-}
-
-impl IntoElement for Clipped {
-    type Element = Self;
-    fn into_element(self) -> Self::Element {
-        self
-    }
 }
 
 impl Element for Clipped {
@@ -243,13 +229,6 @@ impl Live {
             Anchor::TopLeft => bounds.origin,
             Anchor::Center => bounds.center(),
         }
-    }
-}
-
-impl IntoElement for Live {
-    type Element = Self;
-    fn into_element(self) -> Self::Element {
-        self
     }
 }
 

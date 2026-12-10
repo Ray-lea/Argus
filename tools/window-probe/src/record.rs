@@ -3,6 +3,7 @@
 //! the capture thread and kept in memory; PNGs are written on the recording's
 //! own thread once it ends, so the probe keeps forwarding commands meanwhile.
 use std::{
+    io::Write,
     path::PathBuf,
     sync::{
         Arc, Mutex,
@@ -34,6 +35,11 @@ use windows::{
 
 /// At most this many frames are kept, whatever the requested span.
 const MAX_FRAMES: usize = 1200;
+const FIRST_FRAME_TIMEOUT: Duration = Duration::from_secs(5);
+
+fn recording_deadline(session: Instant, active_since: Option<Instant>, span: Duration) -> Instant {
+    active_since.map_or(session + FIRST_FRAME_TIMEOUT, |active| active + span)
+}
 
 #[derive(Clone, Copy)]
 pub struct Crop {
@@ -59,13 +65,26 @@ pub struct Recorder {
 }
 
 impl Recorder {
-    pub fn start(hwnd: HWND, dir: PathBuf, span: Duration, crop: Option<Crop>) -> Self {
+    pub fn start(
+        hwnd: HWND,
+        dir: PathBuf,
+        span: Duration,
+        crop: Option<Crop>,
+        from_first_frame: bool,
+    ) -> Self {
         let handle = hwnd.0 as usize;
         let stop = Arc::new(AtomicBool::new(false));
         let worker_stop = stop.clone();
         let thread = std::thread::spawn(move || {
             let frames = Arc::new(Mutex::new(Vec::new()));
-            let result = record(HWND(handle as *mut _), span, crop, &frames, &worker_stop);
+            let result = record(
+                HWND(handle as *mut _),
+                span,
+                crop,
+                &frames,
+                &worker_stop,
+                from_first_frame.then_some(dir.as_path()),
+            );
             let frames = std::mem::take(&mut *frames.lock().unwrap());
             let mut summary = serde_json::json!({
                 "event": "recorded",
@@ -146,6 +165,7 @@ fn record(
     crop: Option<Crop>,
     frames: &Arc<Mutex<Vec<Frame>>>,
     stop: &AtomicBool,
+    notify_first: Option<&std::path::Path>,
 ) -> windows::core::Result<()> {
     unsafe { RoInitialize(RO_INIT_MULTITHREADED)? };
     let (mut device, mut context) = (None, None);
@@ -188,7 +208,7 @@ fn record(
     )?;
     let session = pool.CreateCaptureSession(&item)?;
     session.SetIsCursorCaptureEnabled(false)?;
-    session.SetMinUpdateInterval(TimeSpan { Duration: 0 })?;
+    session.SetMinUpdateInterval(TimeSpan::from_ticks(0))?;
     let sink = frames.clone();
     let closing = Arc::new(AtomicBool::new(false));
     let closed = closing.clone();
@@ -209,7 +229,7 @@ fn record(
             return Ok(());
         };
         while let Ok(frame) = pool.TryGetNextFrame() {
-            let time = frame.SystemRelativeTime()?.Duration;
+            let time = frame.SystemRelativeTime()?.ticks();
             let content = frame.ContentSize()?;
             let access: IDirect3DDxgiInterfaceAccess = frame.Surface()?.cast()?;
             let texture: ID3D11Texture2D = unsafe { access.GetInterface()? };
@@ -308,7 +328,26 @@ fn record(
     }))?;
     session.StartCapture()?;
     let started = Instant::now();
-    while !stop.load(Ordering::Relaxed) && started.elapsed() < span {
+    // Ordinary recordings keep their session-relative duration. A transition
+    // recording needs an actual captured baseline before the switch is sent.
+    let mut active_since = notify_first.is_none().then_some(started);
+    while !stop.load(Ordering::Relaxed) {
+        if active_since.is_none()
+            && let Some(dir) = notify_first
+            && let Some(time) = frames.lock().unwrap().first().map(|f| f.time)
+        {
+            active_since = Some(Instant::now());
+            let mut output = std::io::stdout().lock();
+            let _ = writeln!(
+                output,
+                "{}",
+                serde_json::json!({"event":"recording-ready","dir":dir,"qpc100ns":time})
+            );
+            let _ = output.flush();
+        }
+        if Instant::now() >= recording_deadline(started, active_since, span) {
+            break;
+        }
         std::thread::sleep(Duration::from_millis(5));
     }
     {
@@ -319,4 +358,22 @@ fn record(
     session.Close()?;
     pool.Close()?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Duration, FIRST_FRAME_TIMEOUT, Instant, recording_deadline};
+
+    #[test]
+    fn delayed_readback_preserves_the_armed_recording_span() {
+        let start = Instant::now();
+        let span = Duration::from_secs(2);
+        let first = start + Duration::from_secs(3);
+        assert_eq!(
+            recording_deadline(start, None, span),
+            start + FIRST_FRAME_TIMEOUT
+        );
+        assert_eq!(recording_deadline(start, Some(first), span), first + span);
+        assert_eq!(recording_deadline(start, Some(start), span), start + span);
+    }
 }

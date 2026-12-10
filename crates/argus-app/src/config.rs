@@ -6,7 +6,7 @@ pub const PROXY_PRESETS: [&str; 3] = [
 ];
 static MANIFEST: std::sync::OnceLock<serde_json::Value> = std::sync::OnceLock::new();
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum BuildKind {
     Development,

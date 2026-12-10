@@ -5,7 +5,11 @@
     "hklmRun32": "Registro (todos los usuarios, 32 bits)",
     "userFolder": "Carpeta de inicio (usuario actual)",
     "commonFolder": "Carpeta de inicio (todos los usuarios)",
-    "package": "Paquete de aplicación (usuario actual)"
+    "package": "Paquete de aplicación (usuario actual)",
+    "userTask": "Tarea programada (usuario actual)",
+    "commonTask": "Tarea programada (todos los usuarios)",
+    "systemTask": "Tarea programada (SYSTEM)",
+    "otherTask": "Tarea programada (otro usuario)"
   },
   "menu": {
     "copyCommand": "Copiar comando"
@@ -14,10 +18,14 @@
     "title": "¿Eliminar la aplicación de inicio {name}?",
     "registry": "Se quitará «{entry}» de {location}. Esta acción no se puede deshacer; el programa se conserva.",
     "file": "«{entry}» de {location} se moverá a la Papelera de reciclaje; el programa se conserva.",
+    "program": "«{entry}» de {location} se moverá a la Papelera de reciclaje. Este archivo es el programa o script que se ejecuta al iniciar.",
+    "task": "Se quitará la tarea programada «{entry}» del Programador de tareas. Esta acción no se puede deshacer; el programa se conserva.",
     "done": "Se eliminó la aplicación de inicio {name}.",
     "error": {
       "accessDenied": "Acceso denegado: no se pudo eliminar la aplicación de inicio {name}. Los elementos para todos los usuarios requieren ejecutar Argus como administrador; los demás pueden estar protegidos por permisos de archivo o del registro.",
-      "notFound": "La aplicación de inicio {name} ya no existe; puede que ya se haya eliminado.",
+      "taskAccessDenied": "Acceso denegado: no se pudo eliminar la tarea programada {name}. Ejecute Argus como administrador e inténtelo de nuevo.",
+      "taskAccessDeniedElevated": "Acceso denegado: no se pudo eliminar la tarea programada {name}, ni siquiera con Argus ejecutándose como administrador.",
+      "notFound": "No se encontró el elemento de inicio {name}.",
       "refused": "No se puede eliminar la aplicación de inicio {name}. Las tareas de inicio de los paquetes de aplicación solo se pueden desactivar.",
       "generic": "No se pudo eliminar la aplicación de inicio {name}: {error}"
     },
@@ -37,7 +45,14 @@
   },
   "toggle": {
     "enable": "Habilitar {name}",
-    "disable": "Desactivar {name}"
+    "disable": "Desactivar {name}",
+    "error": {
+      "accessDenied": "Acceso denegado: no se pudo cambiar el elemento de inicio {name}. Los elementos y tareas programadas de todos los usuarios, otras cuentas o SYSTEM requieren ejecutar Argus como administrador.",
+      "taskAccessDenied": "Acceso denegado: no se pudo cambiar la tarea programada {name}. Ejecute Argus como administrador e inténtelo de nuevo.",
+      "taskAccessDeniedElevated": "Acceso denegado: no se pudo cambiar la tarea programada {name}, ni siquiera con Argus ejecutándose como administrador.",
+      "notFound": "No se encontró el elemento de inicio {name}.",
+      "refused": "No se puede cambiar el elemento de inicio {name}."
+    }
   },
   "blocked": {
     "managed": "Esta aplicación no permite cambios manuales en esta tarea de inicio.",
@@ -47,5 +62,12 @@
   "loading": "Leyendo aplicaciones de inicio…",
   "noMatch": "No hay aplicaciones coincidentes",
   "summary": "Habilitados: {enabled} de {total}",
-  "note": "La desactivación utiliza el mismo interruptor que las aplicaciones de inicio en Administrador de tareas y se puede deshacer. Los elementos para todos los usuarios necesitan derechos de administrador."
+  "note": "Los elementos deshabilitados pueden volver a habilitarse. Cambiar los elementos de inicio de todos los usuarios requiere permisos de administrador.",
+  "locationFilter": {
+    "all": "Todos",
+    "registry": "Registro",
+    "folder": "Carpeta de inicio",
+    "package": "Paquete de aplicación",
+    "task": "Tarea programada"
+  }
 }

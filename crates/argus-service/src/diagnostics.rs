@@ -9,13 +9,11 @@ use std::time::Instant;
 use argus_core::diagnostics as log;
 use serde::{Deserialize, Serialize};
 use windows::Win32::Foundation::{FILETIME, HANDLE};
-use windows::Win32::Storage::FileSystem::CreateDirectoryW;
 use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessId, GetProcessTimes};
-use windows::core::PCWSTR;
 
 use crate::{
     security,
-    util::{Handle, Result, io, wide, win},
+    util::{Handle, Result, io, win},
 };
 
 const LIMIT: u64 = 256 * 1024;
@@ -96,30 +94,6 @@ pub(crate) fn import(report: &ServiceDiagnostics, expected_pid: u32) {
     }
 }
 
-/// Only failing background reads request a diagnostic Ping, at most once per
-/// minute. Normal sampling never makes an extra round trip.
-#[derive(Default)]
-pub(crate) struct Probe {
-    last: Option<(u32, Instant)>,
-}
-
-impl Probe {
-    pub fn collect(&mut self, pid: u32) {
-        if self.last.is_some_and(|(previous, at)| {
-            previous == pid && at.elapsed() < std::time::Duration::from_secs(60)
-        }) {
-            return;
-        }
-        self.last = Some((pid, Instant::now()));
-        let _ = crate::pipe::request_with_timeout(
-            crate::PIPE_NAME,
-            pid,
-            crate::Operation::Ping,
-            std::time::Duration::from_secs(2),
-        );
-    }
-}
-
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Report {
@@ -146,11 +120,11 @@ fn identity(process: HANDLE) -> Result<(u32, u64)> {
     ))
 }
 
+/// Beside the sensor driver's setup, in the protected folder. Argus 0.5 and
+/// earlier kept them in `Argus Sensor Setup` beside it in Program Files,
+/// which only the uninstaller and an installer's maintenance still clean up.
 fn root() -> Result<PathBuf> {
-    Ok(crate::install::directory()?
-        .parent()
-        .ok_or(87u32)?
-        .join(crate::driver::SETUP_DIR))
+    crate::layout::setup()
 }
 
 fn filename(pid: u32, created: u64) -> String {
@@ -170,31 +144,23 @@ pub(crate) fn report_name(name: &str) -> bool {
     pid.parse::<u32>().is_ok() && created.parse::<u64>().is_ok()
 }
 
-fn pin_root(path: &Path, create: bool) -> Result<(Handle, Handle)> {
-    let parent = security::protect_directory(path.parent().ok_or(87u32)?)?;
+fn pin_root(path: &Path, install_dir: &Path, create: bool) -> Result<(Handle, Handle)> {
     if create {
-        let sd = security::directory_descriptor()?;
-        if let Err(error) = unsafe {
-            CreateDirectoryW(
-                PCWSTR(wide(&path.to_string_lossy()).as_ptr()),
-                Some(&sd.attributes()),
-            )
-        } {
-            let code = win(error);
-            if code != 183 {
-                return Err(code);
-            }
-        }
+        // The protected folder, which a helper may make before the service does.
+        let (_programs, parent) = crate::layout::ensure_root()?;
+        return Ok((parent, crate::layout::create_protected(path)?));
     }
-    Ok((parent, security::protect_directory(path)?))
+    let parent = security::protect_directory(path.parent().ok_or(87u32)?, install_dir)?;
+    Ok((parent, security::protect_directory(path, install_dir)?))
 }
 
 fn save(report: &Report) -> Result<()> {
     if !argus_core::privilege::is_elevated() {
         return Err(5);
     }
+    let install_dir = crate::layout::root()?;
     let root = root()?;
-    let _pins = pin_root(&root, true)?;
+    let _pins = pin_root(&root, &install_dir, true)?;
     // Only our bounded report files are pruned; installer files and lock files
     // belong to other operations and are never touched here.
     let mut old: Vec<_> = fs::read_dir(&root)
@@ -212,7 +178,7 @@ fn save(report: &Report) -> Result<()> {
         .collect();
     old.sort_by_key(|(modified, _)| *modified);
     for (_, path) in old.iter().take(old.len().saturating_sub(15)) {
-        if let Ok(pin) = security::protect_directory(path) {
+        if let Ok(pin) = security::protect_directory(path, &install_dir) {
             drop(pin);
             let _ = fs::remove_file(path);
         }
@@ -222,7 +188,7 @@ fn save(report: &Report) -> Result<()> {
         return Err(13);
     }
     let path = root.join(filename(report.pid, report.created));
-    let mut file = crate::install::new_protected_file(&path)?;
+    let mut file = crate::layout::new_protected_file(&path)?;
     file.write_all(&bytes)
         .and_then(|_| file.sync_all())
         .map_err(io)
@@ -254,7 +220,8 @@ pub(crate) fn helper(action: &'static str, run: impl FnOnce() -> Result<()>) -> 
 }
 
 fn read_report(path: &Path, pid: u32, created: u64, code: u32) -> Result<Report> {
-    let _pin = security::protect_directory(path)?;
+    let install_dir = crate::layout::root()?;
+    let _pin = security::protect_directory(path, &install_dir)?;
     let mut bytes = Vec::new();
     fs::File::open(path)
         .map_err(io)?
@@ -290,7 +257,8 @@ pub(crate) fn collect(action: &'static str, process: HANDLE, code: u32) {
         if !path.try_exists().map_err(io)? {
             return if code == 0 { Ok(None) } else { Err(2) };
         }
-        let _pins = pin_root(&root, false)?;
+        let install_dir = crate::layout::root()?;
+        let _pins = pin_root(&root, &install_dir, false)?;
         read_report(&path, pid, created, code).map(Some)
     })();
     match read {
@@ -321,6 +289,8 @@ pub(crate) fn collect(action: &'static str, process: HANDLE, code: u32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::util::wide;
+    use windows::core::PCWSTR;
 
     #[test]
     fn service_reports_deduplicate_sequences_and_reject_malformed_batches() {
@@ -492,7 +462,8 @@ mod tests {
         let (pid, created, code): (u32, u64, u32) =
             serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
         let root = root().unwrap();
-        let _pins = pin_root(&root, false).unwrap();
+        let install_dir = crate::layout::root().unwrap();
+        let _pins = pin_root(&root, &install_dir, false).unwrap();
         let report = read_report(&root.join(filename(pid, created)), pid, created, code).unwrap();
         assert!(
             report

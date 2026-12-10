@@ -5,8 +5,8 @@
   "placeholder": "explorer.exe ou un chemin d’accès à une application",
   "browse": "Parcourir…",
   "administrator": "Exécuter en tant qu’administrateur",
-  "administratorHint": "Nécessite l’autorisation Windows. Son annulation laisse la tâche non démarrée.",
-  "standardHint": "Lorsque cette case n’est pas cochée, la tâche s’exécute avec les autorisations standard.",
+  "administratorHint": "Une autorisation Windows est requise avant le lancement.",
+  "standardHint": "La nouvelle tâche s’exécutera avec des droits standard.",
   "run": "Exécuter",
   "running": "Démarrage…",
   "waiting": "En attente de la fin du démarrage ou de l’autorisation par Windows.",
@@ -19,6 +19,7 @@
     "restarting": "Redémarrage de l’explorateur Windows…",
     "done": "L’Explorateur Windows a redémarré. Le bureau et la barre des tâches sont restaurés.",
     "recover": "Exécuter l’Explorateur Windows",
+    "errorCode": "{error} ({code})",
     "error": {
       "stale": "L’Explorateur Windows a été fermé ou modifié. Actualisez la liste et réessayez.",
       "unsupported": "Cette instance de l’Explorateur ne permet pas un redémarrage sécurisé. Elle n’a pas été fermée.",
@@ -31,13 +32,48 @@
   },
   "error": {
     "invalid": "Saisissez un nom d’application, un chemin ou une commande valide, jusqu’à 8 192 caractères.",
+    "emptyUser": "Saisissez un nom d’utilisateur cible valide (tel que DOMAINE\\Utilisateur ou un compte local).",
     "cancelled": "L’autorisation Windows a été annulée. La tâche n’a pas été démarrée.",
     "notFound": "L’application ou le chemin d’accès est introuvable. Vérifiez l’entrée ou choisissez Parcourir.",
     "accessDenied": "Windows a refusé le lancement. Vérifiez les autorisations d’accès.",
+    "logonFailed": "Le nom d’utilisateur ou le mot de passe est incorrect, ou le compte ne peut pas ouvrir de session interactive.",
+    "identityUnavailable": "Impossible d’obtenir un jeton pour l’identité système sélectionnée. Vérifiez que le service Windows associé n’est pas désactivé.",
     "standardUnavailable": "L’environnement de lancement avec autorisation standard n’a pas pu être préparé.",
     "elevationRequired": "Cette application nécessite des autorisations d’administrateur. Sélectionnez Exécuter en tant qu’administrateur et réessayez.",
     "noAssociation": "Aucune application n’est associée à cet élément.",
     "busy": "Une autre demande de lancement est toujours en cours. Réessayez sous peu.",
     "os": "Windows n’a pas pu démarrer cette tâche."
+  },
+  "identity": {
+    "label": "Exécuter en tant que",
+    "standard": "Utilisateur actuel (standard)",
+    "administrator": "Utilisateur actuel (administrateur)",
+    "otherUser": "Autre utilisateur…",
+    "system": "SYSTEM",
+    "trustedInstaller": "TrustedInstaller"
+  },
+  "allPrivileges": "Activer tous les privilèges",
+  "allPrivilegesHint": "Active tous les privilèges présents dans le jeton cible (débogage, sauvegarde, restauration, prise de possession, etc.).",
+  "administratorReadyHint": "Démarre directement avec les privilèges d’administrateur actuels.",
+  "otherUser": {
+    "user": "Nom d’utilisateur",
+    "userPlaceholder": "DOMAINE\\Utilisateur ou compte local",
+    "pickSession": "Choisir un compte connecté",
+    "password": "Mot de passe",
+    "passwordPlaceholder": "Mot de passe du compte (laisser vide s’il n’y en a pas)",
+    "showPassword": "Afficher le mot de passe",
+    "hidePassword": "Masquer le mot de passe",
+    "hint": "Démarre sur le bureau actuel avec les identifiants fournis.",
+    "elevatedHint": "Démarre avec le jeton administrateur du compte cible ; demande d’abord l’autorisation de Windows en mode standard."
+  },
+  "danger": {
+    "hint": "Privilèges système à haut risque ; une confirmation sera demandée avant l’exécution.",
+    "title": "Avertissement de privilèges élevés",
+    "intro": "La tâche s’exécutera avec l’identité et les privilèges sélectionnés. Elle pourra modifier des ressources système protégées. Une commande incorrecte peut endommager Windows ou entraîner une perte de données. Gardez ces principes à l’esprit :",
+    "rule1": "Respectez la vie privée d’autrui.",
+    "rule2": "Vérifiez attentivement la commande et ses arguments avant d’exécuter.",
+    "rule3": "Un grand pouvoir implique de grandes responsabilités.",
+    "identityWithPrivileges": "{identity} · Tous les privilèges",
+    "confirm": "Exécuter malgré tout"
   }
 }

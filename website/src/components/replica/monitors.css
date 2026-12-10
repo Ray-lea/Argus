@@ -1,0 +1,1373 @@
+/* The monitors and the tray (src-gpui/src/frontend/monitors, tray; shell/taskbar_draw.rs):
+   their faces in the window's style previews, on the demo desktop and on its taskbar. */
+.w-setting.is-wide {
+  flex-direction: column;
+  align-items: stretch;
+}
+.w-setting.is-wide .a-setting-controls {
+  width: 100%;
+  display: block;
+}
+/* The devices' colours: the window's palette, the taskbar's own on the taskbar. */
+:is(.w-face, .w-readings) {
+  --w-cpu: var(--a-cpu);
+  --w-mem: var(--a-mem);
+  --w-gpu: var(--a-gpu);
+  --w-io: var(--a-io);
+  --w-net: var(--a-net);
+  --w-bat: var(--a-bat);
+  --w-ink: var(--a-ink);
+  --w-high: rgb(var(--a-heat, 244 170 60));
+}
+
+/* The style cards (components.rs `desk_style_card`, `style_card`): a preview over a radio mark. */
+.w-styles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.w-styles > button {
+  display: flex;
+  flex: 1 1 150px;
+  min-width: 0;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 4px;
+  overflow: hidden;
+  border: 1px solid var(--a-stroke-strong);
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  text-align: start;
+}
+.w-styles > button:hover {
+  background: var(--a-hover);
+}
+.w-styles > button[aria-pressed="true"] {
+  border-color: var(--a-accent);
+  background: color-mix(in srgb, var(--a-accent) 8%, transparent);
+}
+.w-styles:has([data-kind="desktop"]) > button {
+  flex-basis: 180px;
+}
+.w-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: var(--tb-ground);
+}
+.w-preview:has([data-kind="desktop"]) {
+  display: block;
+  height: 128px;
+  padding: 8px;
+  background: var(--a-layer);
+}
+.w-preview .w-face[data-kind="taskbar"] {
+  transform-origin: center;
+  scale: 0.86;
+}
+.w-preview .w-face[data-kind="desktop"] {
+  width: 100%;
+}
+.w-styles strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 20px;
+  padding: 0 2px;
+  font-size: calc(13px * var(--a-text, 1));
+  font-weight: 400;
+}
+.w-styles strong i {
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border: 1px solid var(--a-stroke-strong);
+  border-radius: 50%;
+}
+.w-styles > button[aria-pressed="true"] strong i {
+  border-color: var(--a-accent);
+}
+.w-styles > button[aria-pressed="true"] strong i::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--a-accent);
+}
+
+/* A value: figures semibold, the unit smaller, medium and quieter; amber when high. */
+.w-face {
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+}
+.w-value {
+  display: inline-grid;
+  flex: none;
+  justify-items: end;
+  white-space: nowrap;
+}
+.w-value > span {
+  grid-area: 1 / 1;
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+}
+.w-value > span[aria-hidden] {
+  visibility: hidden;
+}
+.w-fig {
+  font-weight: 600;
+  color: var(--w-ink);
+}
+.w-unit {
+  font-weight: 500;
+  color: var(--a-ink-2);
+}
+.w-unit + .w-fig {
+  margin-left: 2px;
+}
+.w-value[data-high] :is(.w-fig, .w-unit) {
+  color: var(--w-high);
+}
+.w-rate {
+  display: inline-flex;
+  flex: none;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.w-rate em {
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 600;
+}
+.w-name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--a-ink-2);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The desktop monitor's panel (monitors/desk.rs): 264, 280 or 320 px. */
+.w-face[data-kind="desktop"] {
+  display: flex;
+  flex-direction: column;
+  width: 264px;
+}
+.w-face[data-kind="desktop"][data-style="curve"] {
+  width: 280px;
+}
+.w-face[data-kind="desktop"][data-style="gauge"] {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 320px;
+  padding: 6px;
+}
+.w-face[data-grouping="cards"]:not([data-style="gauge"]) {
+  gap: 6px;
+  padding: 6px;
+}
+.w-face[data-grouping="stripes"]:not([data-style="gauge"]) {
+  gap: 12px;
+  padding: 10px 12px 10px 10px;
+}
+.w-face[data-grouping="rules"]:not([data-style="gauge"]) {
+  padding: 0 12px;
+}
+.w-group-box {
+  position: relative;
+  flex: none;
+  overflow: hidden;
+}
+[data-grouping="cards"] > .w-group-box {
+  border: 1px solid var(--a-stroke);
+  border-radius: 6px;
+  background: var(--a-layer-strong);
+}
+[data-grouping="cards"][data-style="list"] > .w-group-box {
+  padding: 8px 10px;
+}
+[data-grouping="stripes"] > .w-group-box {
+  padding-left: 11px;
+}
+[data-grouping="stripes"] > .w-group-box::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 2px;
+  bottom: 2px;
+  width: 3px;
+  border-radius: 1.5px;
+  background: var(--stripe);
+}
+[data-grouping="rules"][data-style="list"] > .w-group-box {
+  padding: 8px 0;
+}
+[data-grouping="rules"] > .w-group-box + .w-group-box {
+  border-top: 1px solid var(--a-stroke-strong);
+}
+.w-list {
+  display: flex;
+  flex-direction: column;
+}
+.w-line {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(28px, 1fr) minmax(64px, max-content);
+  align-items: center;
+  gap: 10px;
+  height: 22px;
+}
+.w-line.is-head {
+  height: 28px;
+}
+.w-list:has(.w-line:nth-child(2)) .w-line {
+  grid-template-columns: minmax(0, 72px) minmax(28px, 1fr) minmax(64px, max-content);
+}
+.w-line.is-head:has(.w-rate) {
+  display: flex;
+}
+.w-line.is-head:has(.w-rate) .w-name {
+  flex: 1;
+}
+.w-line:not(.is-head) .w-name {
+  font-size: 12px;
+}
+.w-end {
+  display: flex;
+  justify-content: flex-end;
+}
+.w-bar {
+  display: block;
+  min-width: 28px;
+  overflow: hidden;
+  background: var(--a-stroke-strong);
+}
+.w-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+}
+.w-fill {
+  display: block;
+}
+.w-stats {
+  display: grid;
+  gap: 6px;
+  margin: 4px 0 2px;
+}
+.w-tile .w-stats {
+  margin: 0;
+}
+.w-stats > div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.w-stats small {
+  overflow: hidden;
+  color: var(--a-ink-2);
+  font-size: 12px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.w-stats > div > span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 19px;
+}
+.w-stats .w-value {
+  justify-items: start;
+}
+.w-curves {
+  display: flex;
+  min-height: 52px;
+}
+.w-curve-text {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  justify-content: center;
+  width: 148px;
+  min-width: 0;
+  padding-right: 10px;
+}
+[data-grouping="cards"] .w-curve-text {
+  padding: 8px 10px;
+}
+[data-grouping="rules"] .w-curve-text {
+  padding: 8px 10px 8px 0;
+}
+.w-curves:not(:has(.w-curve-box)) .w-curve-text {
+  flex: 1;
+  width: auto;
+}
+.w-curve-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+}
+.w-curve-head .w-name {
+  flex: 1;
+}
+.w-curve-head.is-pair {
+  align-items: flex-start;
+  height: auto;
+}
+.w-curve-head.is-pair .w-name {
+  line-height: 28px;
+}
+.w-curve-head.is-pair > span:last-child {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.w-curve-head.is-pair .w-rate {
+  height: 22px;
+  align-items: center;
+}
+.w-curve-head.is-pair .w-rate:first-child {
+  height: 28px;
+}
+.w-keyed {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 19px;
+}
+.w-keyed .w-name {
+  font-size: 12px;
+}
+.w-keyed > span:last-child {
+  display: flex;
+  gap: 6px;
+}
+.w-curve-box {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  border-left: 1px solid var(--a-stroke);
+}
+.w-plot {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.w-tile {
+  display: flex;
+  flex: 1 1 140px;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--a-stroke);
+  border-radius: 6px;
+  background: var(--a-layer-strong);
+}
+.w-tile-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.w-ring {
+  flex: none;
+}
+.w-tile-top > div,
+.w-tile-pair {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.w-big {
+  display: flex;
+  align-items: center;
+  height: 26px;
+}
+.w-big .w-value {
+  justify-items: start;
+}
+.w-tile-pair > div {
+  display: flex;
+  flex-direction: column;
+}
+.w-tile[data-wide] .w-tile-pair > div {
+  flex-direction: row;
+  gap: 24px;
+}
+.w-tile-pair > div > span {
+  display: flex;
+  align-items: center;
+  height: 24px;
+}
+/* The strip along a screen edge: a meter, then a name over a value for each reading. */
+.w-face[data-style="strip"] {
+  width: max-content;
+  max-width: 1880px;
+}
+.w-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 8px 0;
+  padding: 8px 2px;
+}
+.w-strip-group {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 16px;
+}
+.w-strip-group + .w-strip-group {
+  border-left: 1px solid var(--a-stroke-strong);
+}
+.w-meter {
+  position: relative;
+  display: block;
+  width: 6px;
+  height: 36px;
+  flex: none;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--a-stroke-strong);
+}
+.w-meter > i {
+  position: absolute;
+  inset: auto 0 0;
+  border-radius: 3px;
+}
+.w-cell {
+  display: flex;
+  flex-direction: column;
+}
+.w-cell small {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 16px;
+  color: var(--a-ink-2);
+  font-size: 12px;
+}
+.w-cell small em {
+  font-style: normal;
+  font-weight: 600;
+}
+.w-cell .w-value {
+  height: 22px;
+  align-items: center;
+  justify-items: start;
+}
+
+/* The taskbar monitor's faces (taskbar_draw.rs), sized for the 48 px taskbar. */
+.w-face[data-kind="taskbar"] {
+  --w-cpu: var(--series-cpu);
+  --w-mem: var(--series-mem);
+  --w-gpu: var(--series-gpu);
+  --w-io: var(--series-io);
+  --w-net: var(--series-net);
+  --w-bat: #4f8a10;
+  --w-ink: #1a1a1a;
+  --w-high: #c27a00;
+  --tb-name: rgb(26 26 26 / 0.72);
+  --tb-unit: rgb(26 26 26 / 0.6);
+  --tb-tile: rgb(0 0 0 / 0.045);
+  --tb-pill: rgb(0 0 0 / 0.06);
+  display: flex;
+  align-items: center;
+  height: 48px;
+  padding: 0 8px;
+  color: var(--w-ink);
+  font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  white-space: nowrap;
+}
+:root[data-theme="dark"] .w-face[data-kind="taskbar"] {
+  --w-bat: #a3d65c;
+  --w-ink: #ffffff;
+  --w-high: #f4b446;
+  --tb-name: rgb(255 255 255 / 0.78);
+  --tb-unit: rgb(255 255 255 / 0.6);
+  --tb-tile: rgb(255 255 255 / 0.06);
+  --tb-pill: rgb(255 255 255 / 0.085);
+}
+:root {
+  --tb-ground: rgb(238 240 244);
+}
+:root[data-theme="dark"] {
+  --tb-ground: rgb(28 28 30);
+}
+.w-face[data-kind="taskbar"] .w-fig {
+  font-weight: 500;
+}
+.w-face[data-kind="taskbar"] .w-unit {
+  margin-left: 0.25em;
+  color: var(--tb-unit);
+}
+.w-face[data-kind="taskbar"] .w-value[data-high] :is(.w-fig, .w-unit) {
+  color: var(--w-high);
+}
+.w-face[data-kind="taskbar"] .w-tb-row[style*="--tb-val"] .w-value:not([data-high]) :is(.w-fig, .w-unit) {
+  color: var(--tb-val);
+}
+.w-face[data-kind="taskbar"] .w-value > span {
+  gap: 0;
+}
+.w-tb-name {
+  color: var(--tb-name);
+}
+.w-face[data-kind="taskbar"] em {
+  color: var(--tone);
+  font-style: normal;
+  font-weight: 500;
+}
+.w-tb-column {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.w-tb-column + .w-tb-column {
+  margin-left: 12px;
+}
+.w-tb-column .w-tb-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 7px;
+  height: min(22px, round(20px * var(--tb-scale, 1), 1px));
+  font-size: round(15px * var(--tb-scale, 1), 1px);
+  line-height: min(22px, round(20px * var(--tb-scale, 1), 1px));
+}
+.w-tb-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: min(44px, round(40px * var(--tb-scale, 1), 1px));
+  padding: 0 9px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--tb-tile);
+}
+.w-tb-tile + .w-tb-tile {
+  margin-left: 6px;
+}
+.w-tb-tile .w-tb-row {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 9px;
+  height: 20px;
+  padding-top: 2px;
+  font-size: 12px;
+}
+.w-tb-tile[data-pair] .w-tb-row {
+  gap: 6px;
+  height: 13px;
+  padding-top: 1px;
+  line-height: 13px;
+}
+.w-tb-tile[data-pair] .w-tb-row:first-child {
+  margin-top: 2px;
+}
+.w-tb-curve {
+  position: absolute;
+  left: 1px;
+  right: 1px;
+  top: 20px;
+  bottom: 1px;
+  width: calc(100% - 2px);
+  height: calc(100% - 21px);
+}
+.w-tb-tile[data-pair] .w-tb-curve {
+  top: 29px;
+  height: calc(100% - 30px);
+}
+.w-tb-pill {
+  display: flex;
+  align-items: center;
+  height: round(30px * var(--tb-scale, 1), 1px);
+  padding: 0 9px;
+  border-radius: 17px;
+  background: var(--tb-pill);
+  font-size: round(13px * var(--tb-scale, 1), 1px);
+}
+.w-tb-pill + .w-tb-pill {
+  margin-left: 5px;
+}
+.w-tb-pill > i {
+  width: 7px;
+  height: 7px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--tone);
+}
+.w-tb-pill .w-tb-name {
+  margin-right: 5px;
+}
+.w-tb-rate {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+.w-tb-rate + .w-tb-rate {
+  margin-left: 8px;
+}
+.w-tb-pill .w-value {
+  justify-items: start;
+}
+.w-tb-figure {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.w-tb-figure + .w-tb-figure {
+  margin-left: 9px;
+}
+.w-tb-figure > em {
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 15px;
+}
+.w-tb-figure > .w-value {
+  justify-items: start;
+  line-height: 24px;
+}
+.w-tb-figure[data-pair] .w-tb-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px;
+  height: 17px;
+  font-size: 14px;
+}
+
+/* The readings checklist (components.rs `metric_card`): a grip in the icon
+   column, the kind's name in a 240 px column, then a grid of three options. */
+.a-settings .w-readings {
+  padding: 0;
+}
+.a-settings .w-group {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 0;
+  border: 0;
+}
+.a-settings .w-group > .w-row {
+  display: grid;
+  grid-template-columns: 20px 256px minmax(0, 1fr);
+  align-items: start;
+  gap: 0;
+}
+.a-settings .w-group + .w-group::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 36px;
+  right: 0;
+  height: 1px;
+  background: var(--a-stroke);
+}
+.a-settings .w-group[data-lifted] {
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--a-accent) 8%, transparent);
+}
+.w-grip {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 32px;
+  color: var(--a-ink-3);
+  cursor: grab;
+}
+.w-readings .w-name {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 0 0 16px;
+  overflow: visible;
+  color: var(--a-ink);
+  white-space: normal;
+}
+.w-readings .w-name b {
+  font-weight: 400;
+}
+.w-readings .w-name small {
+  color: var(--a-ink-2);
+  font-size: 12px;
+}
+.a-settings .w-row > .w-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2px 4px;
+  margin-left: 12px;
+}
+.a-settings .w-options label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 8px;
+  border-radius: 4px;
+}
+.a-settings .w-options label[draggable="true"] {
+  cursor: grab;
+}
+.a-settings .w-options label[data-lifted] {
+  outline: 1px solid color-mix(in srgb, var(--a-accent) 60%, transparent);
+  background: color-mix(in srgb, var(--a-accent) 8%, transparent);
+}
+.a-settings .w-options input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--a-accent);
+}
+
+/* The surfaces outside the window: the desktop monitor, the taskbar monitor and the tray's flyouts. */
+.w-popup,
+.w-desktop-monitor,
+.w-task-monitor {
+  --a-accent: var(--accent);
+  --a-cpu: #168fb9;
+  --a-mem: #8e74da;
+  --a-net: #2eaa76;
+  --a-gpu: #df6093;
+  --a-io: #cc912a;
+  --a-bat: #87a441;
+  --a-layer: var(--surface);
+  --a-stroke: var(--stroke-2);
+  --a-control: var(--surface-solid);
+  --a-ink: var(--ink);
+  --a-text: 1;
+  --a-stroke-strong: var(--stroke-2);
+}
+.w-desktop-monitor,
+.w-popup {
+  color: var(--ink);
+  background: var(--surface-solid);
+  border: 1px solid var(--stroke-2);
+  border-radius: 9px;
+  box-shadow: 0 6px 20px #0002;
+  padding: 12px;
+  font-size: 13px;
+}
+.w-popup {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.w-popup > button {
+  color: inherit;
+  background: transparent;
+  text-align: left;
+  border: 0;
+}
+.w-desktop-monitor {
+  position: absolute;
+  right: 24px;
+  top: 24px;
+  user-select: none;
+  touch-action: none;
+  max-width: 100%;
+}
+.w-desktop-monitor .w-popup {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  min-width: 150px;
+}
+.w-task-monitor {
+  position: relative;
+  margin-left: auto;
+}
+.w-task-monitor + .tb-tray {
+  margin-left: 5px;
+}
+.w-task-monitor.at-start {
+  position: absolute;
+  left: 130px;
+}
+.w-task-monitor.at-start + .tb-tray {
+  margin-left: auto;
+}
+.w-task-monitor > button {
+  display: flex;
+  align-items: stretch;
+  height: 48px;
+  color: inherit;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  padding: 0;
+}
+.w-task-monitor > button:hover {
+  background: rgb(0 0 0 / 0.05);
+}
+:root[data-theme="dark"] .w-task-monitor > button:hover {
+  background: rgb(255 255 255 / 0.08);
+}
+.w-task-panel,
+.w-tray-popup {
+  position: absolute;
+  z-index: 3;
+  bottom: calc(100% + 6px);
+  right: 0;
+  width: max-content;
+  max-width: 680px;
+}
+.w-task-monitor.at-start .w-task-panel {
+  left: 0;
+  right: auto;
+}
+.w-tray-popup {
+  width: 340px;
+}
+.w-tiles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+}
+.w-tiles button {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  text-align: left;
+  border: 1px solid var(--stroke-2);
+  background: var(--surface);
+  color: inherit;
+  border-radius: 5px;
+  padding: 6px;
+}
+.w-popup-actions {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.w-popup.w-tray-popup {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  border: 1px solid var(--a-stroke-strong, var(--stroke-2));
+  border-radius: 8px;
+  box-shadow: none;
+  color: var(--a-ink);
+  background: var(--w-floor);
+  font-family: "Segoe UI Variable Text", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  font-size: 13px;
+}
+.desk {
+  --w-floor: #fafafc;
+  --w-monitor-floor: #ececef;
+  --w-control: rgb(0 0 0 / 0.035);
+  --w-stroke: rgb(0 0 0 / 0.09);
+  --w-text: #1b1c22;
+  --w-muted: #5b5f6d;
+  --w-accent: #0067c0;
+}
+:root[data-theme="dark"] .desk:not(:has(> .window > .argus-app[data-mode="light"])),
+.desk:has(> .window > .argus-app[data-mode="dark"]) {
+  --w-floor: #282930;
+  --w-monitor-floor: #1d1e21;
+  --w-control: rgb(255 255 255 / 0.055);
+  --w-stroke: rgb(255 255 255 / 0.1);
+  --w-text: #f1f2f6;
+  --w-muted: #a9adbb;
+  --w-accent: #4cc2ff;
+}
+.w-popup,
+.w-desktop-monitor,
+.w-task-monitor {
+  --a-ink: var(--w-text);
+  --a-ink-2: var(--w-muted);
+  --a-accent: var(--w-accent);
+  --a-stroke: var(--w-stroke);
+  --a-stroke-strong: var(--w-stroke);
+  --a-layer: var(--w-control);
+  --a-layer-strong: var(--w-control);
+  --a-control: var(--w-control);
+  --a-on-accent: #fff;
+}
+:root[data-theme="dark"] .desk:not(:has(> .window > .argus-app[data-mode="light"])) :is(.w-popup, .w-desktop-monitor, .w-task-monitor),
+.desk:has(> .window > .argus-app[data-mode="dark"]) :is(.w-popup, .w-desktop-monitor, .w-task-monitor) {
+  --a-on-accent: #00213b;
+  --a-cpu: #46cff4;
+  --a-mem: #a58cff;
+  --a-net: #4ad691;
+  --a-gpu: #ff79a7;
+  --a-io: #f5b944;
+  --a-bat: #b9da42;
+}
+/* The desktop monitor's window: the panel's floor under cards and tiles, a flyout's otherwise. */
+.w-desktop-monitor {
+  width: auto;
+  padding: 0;
+  overflow: hidden;
+  border-color: var(--w-stroke);
+  background: var(--w-floor);
+  color: var(--w-text);
+}
+.w-desktop-monitor:has(.w-face:is([data-grouping="cards"]:not([data-style="strip"]), [data-style="gauge"])) {
+  background: var(--w-monitor-floor);
+}
+.w-desktop-monitor:has(.w-popup) {
+  overflow: visible;
+}
+.w-tray-popup.is-panel {
+  width: 362px;
+  height: auto;
+  min-height: 450px;
+  padding: 0;
+}
+.w-tray-popup header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.w-tray-popup.is-panel header {
+  padding: 14px 16px 12px;
+}
+.w-tray-popup header b,
+.w-tray-popup header small {
+  display: block;
+}
+.w-tray-popup header small,
+.w-busy-title,
+.w-card-readings span,
+.w-tray-popup footer {
+  color: var(--w-muted);
+  font-size: 12px;
+}
+.w-tiles {
+  padding: 0 12px;
+  gap: 8px;
+}
+.w-tiles button {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  height: 92px;
+  padding: 10px;
+  background: var(--w-control);
+  border: 1px solid var(--w-stroke);
+  color: var(--w-text);
+}
+.w-tiles button > span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  font-size: 12px;
+  color: var(--w-muted);
+}
+.w-tiles .ico {
+  color: var(--metric);
+}
+.w-tiles small {
+  margin-left: auto;
+}
+.w-tiles b {
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 24px;
+}
+.w-mini {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: var(--metric, var(--accent));
+  opacity: 0.55;
+  z-index: -1;
+}
+.w-tiles .w-mini {
+  inset: auto 8px 5px;
+  width: calc(100% - 16px);
+  height: 26px;
+  opacity: 1;
+}
+.w-busy-title,
+.w-busy-process {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+}
+.w-busy-title {
+  padding: 14px 16px 6px;
+}
+.w-busy-process {
+  flex: none;
+  margin: 0 12px;
+  height: 32px;
+  padding: 0 5px;
+  border-radius: 4px;
+}
+.w-busy-process span {
+  margin-right: auto;
+}
+.w-busy-process:hover {
+  background: var(--w-control);
+}
+.w-tray-popup.is-panel footer {
+  margin-top: auto;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-top: 1px solid var(--w-stroke);
+  background: var(--w-control);
+}
+.w-tray-popup.is-panel footer button:first-child {
+  margin-right: auto;
+}
+.w-tray-popup.is-panel footer button:not(:first-child) {
+  width: 32px;
+  background: transparent;
+  border: 0;
+}
+.w-tray-popup.is-card {
+  width: 254px;
+  min-height: 204px;
+  padding: 12px;
+  gap: 12px;
+}
+.w-card-readings {
+  display: grid;
+  gap: 8px;
+}
+.w-card-readings > div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.w-card-readings span {
+  min-width: max(40px, 4em);
+}
+.w-card-readings > div > b {
+  margin-left: auto;
+  font-size: 12px;
+}
+.w-card-readings i {
+  display: block;
+  height: 4px;
+  border-radius: 4px;
+}
+.w-card-readings > div > i {
+  flex: 1;
+  background: var(--w-stroke);
+}
+.w-card-readings i > i {
+  background: var(--metric);
+}
+.w-tray-popup.is-card footer {
+  border-top: 1px solid var(--w-stroke);
+  padding-top: 8px;
+  line-height: 20px;
+}
+.w-tray-popup.is-menu {
+  min-width: 160px;
+  padding: 4px;
+  gap: 0;
+}
+.w-tray-popup.is-menu > button {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 4px;
+}
+.w-tray-popup.is-menu > button:hover {
+  background: var(--w-control);
+}
+.w-tray-popup.is-menu > hr {
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--w-stroke);
+}
+
+/* The taskbar monitor's panel (tray/monitor.rs). */
+.w-task-panel {
+  width: 384px;
+  max-height: 820px;
+  overflow: auto;
+  padding: 0;
+  gap: 0;
+  background: var(--w-floor);
+  color: var(--w-text);
+}
+.w-task-panel > div:first-child {
+  display: flex;
+  flex-direction: column;
+  padding: 12px 14px 9px;
+}
+.w-task-panel h4 {
+  margin: 0 0 8px;
+  color: var(--w-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.w-task-panel h4 + .w-readings {
+  margin-top: -3px;
+}
+.w-task-panel h4:not(:first-child) {
+  margin-top: 14px;
+}
+.w-task-panel .w-styles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.w-task-panel .w-styles > button {
+  gap: 5px;
+}
+.w-task-panel .w-preview {
+  height: 38px;
+}
+.w-task-panel .w-styles strong {
+  min-height: 18px;
+  font-size: 12.5px;
+}
+.w-task-panel .w-readings {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.w-task-panel .w-group {
+  display: flex;
+  align-items: flex-start;
+  gap: 0;
+  margin: 0 -6px;
+  padding: 3px 6px;
+  border-radius: 6px;
+}
+.w-task-panel .w-group[data-lifted] {
+  background: color-mix(in srgb, var(--w-accent) 8%, transparent);
+}
+.w-task-panel .w-grip {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 7px;
+  width: 60px;
+  height: 28px;
+  flex: none;
+  color: inherit;
+}
+.w-task-panel .w-grip > i {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--tone);
+}
+.w-task-panel .w-grip > b {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.w-task-panel .w-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.w-task-panel .w-options label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px 0 7px;
+  border: 1px solid var(--w-stroke);
+  border-radius: 6px;
+  background: var(--w-control);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.w-task-panel .w-options label[data-on] {
+  border-color: color-mix(in srgb, var(--tone) 50%, transparent);
+  background: color-mix(in srgb, var(--tone) 15%, transparent);
+}
+.w-task-panel .w-options input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.w-chip-box {
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border: 1px solid var(--w-stroke);
+  border-radius: 4px;
+  color: transparent;
+}
+label[data-on] > .w-chip-box {
+  border-color: transparent;
+  background: var(--tone);
+  color: var(--w-floor);
+}
+.w-task-panel > footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 8px;
+  border-top: 1px solid var(--w-stroke);
+  background: var(--w-control);
+}
+.w-task-panel > footer button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font-size: 12.5px;
+}
+.w-task-panel > footer button:hover {
+  background: var(--w-control);
+}
+.w-task-panel > footer .ico {
+  color: var(--w-muted);
+}
+
+/* The desktop monitor's menu, as the app's popup menus. */
+.w-popup.w-desk-menu {
+  min-width: 180px;
+  padding: 4px;
+  gap: 0;
+}
+.w-desk-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 32px;
+  padding: 0 12px 0 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  text-align: start;
+  white-space: nowrap;
+}
+.w-desk-menu button:hover {
+  background: var(--w-control);
+}
+.w-desk-menu button > .ico:last-child {
+  margin-left: auto;
+  color: var(--w-muted);
+}
+.w-desk-menu hr {
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--w-stroke);
+}
+.w-mark {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  flex: none;
+}
+.w-desk-menu > button:not(:has(.w-mark)) {
+  padding-left: 32px;
+}
+.w-desk-menu [aria-checked="true"] > .w-mark:empty::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.w-desk-sub {
+  position: relative;
+}
+.w-desk-sub > .w-popup {
+  position: absolute;
+  top: -5px;
+  right: calc(100% + 4px);
+  display: none;
+}
+.w-desk-sub:hover > .w-popup,
+.w-desk-sub:focus-within > .w-popup {
+  display: flex;
+}
+/* The tray icon's colours (tray_icon.rs `colors`), by the taskbar's theme. */
+.w-tray-glyph {
+  --tg-accent: #0067c0;
+  --tg-load: #0a8bbd;
+  --tg-high: #c27a00;
+  --tg-critical: #c42b1c;
+  overflow: visible;
+}
+:root[data-theme="dark"] .w-tray-glyph {
+  --tg-accent: #4cc2ff;
+  --tg-load: #46cff4;
+  --tg-high: #f4b446;
+  --tg-critical: #ff6b6b;
+}
+
+/* The panel's kinds of several devices: a tab per device, a dot on those with readings chosen. */
+.w-kind {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.w-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 2px;
+  border: 1px solid var(--w-stroke);
+  border-radius: 6px;
+  background: var(--w-control);
+}
+.w-tabs button {
+  position: relative;
+  max-width: 120px;
+  height: 22px;
+  padding: 0 8px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--w-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.w-tabs button:hover {
+  background: var(--w-control);
+}
+.w-tabs button[aria-selected="true"] {
+  background: var(--w-stroke);
+  color: var(--w-text);
+}
+.w-tabs button[data-chosen]::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  right: 2px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--tone);
+}

@@ -1,8 +1,7 @@
 //! Native interface preferences, stored atomically alongside application settings.
 //!
-//! `preferences.json` keeps the layout releases up to 0.3.4 wrote, so an
-//! update carries the preferences over: `{"values": {key: value}, "window":
-//! placement}`. Other top-level fields are kept.
+//! `preferences.json` stores `{"values": {key: value}, "window": placement}`
+//! and preserves other top-level fields.
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::{
@@ -68,12 +67,21 @@ fn save(path: &Path, root: &Map<String, Value>) -> io::Result<()> {
         .ok_or_else(|| io::Error::other("preference directory missing"))?;
     fs::create_dir_all(parent)?;
     let temp = path.with_extension("json.tmp");
-    {
+    let write = (|| -> io::Result<()> {
         let mut file = fs::File::create(&temp)?;
         file.write_all(&serde_json::to_vec_pretty(root)?)?;
         file.sync_all()?;
+        Ok(())
+    })();
+    if let Err(error) = write {
+        let _ = fs::remove_file(&temp);
+        return Err(error);
     }
-    fs::rename(temp, path)
+    if let Err(error) = fs::rename(&temp, path) {
+        let _ = fs::remove_file(&temp);
+        return Err(error);
+    }
+    Ok(())
 }
 
 /// Reads, changes and replaces the file under the write lock. Malformed data
@@ -100,11 +108,66 @@ pub fn valid_key(key: &str) -> bool {
 /// Stores several preferences with one atomic replacement, in order: a later
 /// entry for the same key wins.
 pub fn set_many(path: &Path, entries: Vec<(String, Value)>) -> io::Result<()> {
+    apply(
+        path,
+        entries
+            .into_iter()
+            .map(|(key, value)| (key, Some(value)))
+            .collect(),
+    )
+}
+/// Stores and removes preferences with one atomic replacement, in order: a
+/// later entry for the same key wins, and `None` removes the key, so that it
+/// reads as its default again.
+pub fn apply(path: &Path, entries: Vec<(String, Option<Value>)>) -> io::Result<()> {
     if entries.iter().any(|(key, _)| !valid_key(key)) {
         return Err(io::Error::other("invalid preference key"));
     }
-    update(path, |values, _| values.extend(entries))
+    update(path, |values, _| {
+        for (key, value) in entries {
+            match value {
+                Some(value) => values.insert(key, value),
+                None => values.remove(&key),
+            };
+        }
+    })
 }
+/// File-backed store for `preferences.json` on desktop hosts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FilePreferenceStore {
+    path: std::path::PathBuf,
+}
+
+impl FilePreferenceStore {
+    pub fn new(path: std::path::PathBuf) -> Self {
+        Self { path }
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub fn load(&self) -> io::Result<Preferences> {
+        load(&self.path)
+    }
+
+    pub fn apply(&self, entries: Vec<(String, Option<Value>)>) -> io::Result<()> {
+        apply(&self.path, entries)
+    }
+
+    pub fn window(&self) -> Option<WindowPlacement> {
+        window(&self.path)
+    }
+
+    pub fn save_window(&self, placement: WindowPlacement) -> io::Result<()> {
+        save_window(&self.path, placement)
+    }
+
+    pub fn valid_key(key: &str) -> bool {
+        valid_key(key)
+    }
+}
+
 /// Saves the window placement, keeping the values.
 pub fn save_window(path: &Path, placement: WindowPlacement) -> io::Result<()> {
     if !placement.valid() || window(path) == Some(placement) {
@@ -135,6 +198,29 @@ mod tests {
         )
         .unwrap();
         assert_eq!(load(&file).unwrap()["navPosition"], "side");
+        fs::remove_file(file).unwrap();
+    }
+    #[test]
+    fn removed_preferences_leave_the_others() {
+        let file = path("remove");
+        let _ = fs::remove_file(&file);
+        set(&file, "navPosition".into(), "side".into()).unwrap();
+        set(&file, "historyRange".into(), "7d".into()).unwrap();
+        apply(
+            &file,
+            vec![
+                ("historyRange".into(), None),
+                ("missing".into(), None),
+                ("view".into(), Some("list".into())),
+            ],
+        )
+        .unwrap();
+        let values = load(&file).unwrap();
+        assert!(!values.contains_key("historyRange") && !values.contains_key("missing"));
+        assert_eq!(
+            (&values["navPosition"], &values["view"]),
+            (&"side".into(), &"list".into())
+        );
         fs::remove_file(file).unwrap();
     }
     #[test]

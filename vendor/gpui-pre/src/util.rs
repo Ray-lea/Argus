@@ -1,3 +1,5 @@
+pub mod argus_layout;
+
 use crate::{BackgroundExecutor, Task};
 use std::{
     future::Future,

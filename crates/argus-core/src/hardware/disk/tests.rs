@@ -1,4 +1,6 @@
 use super::*;
+use crate::util::wide;
+use windows::core::PCWSTR;
 
 pub(super) struct FileFixture {
     pub(super) path: std::path::PathBuf,
@@ -71,10 +73,7 @@ fn invalid_function_uses_volume_counters_and_preserves_primary_recovery() {
     Arc::make_mut(&mut d.info).volumes = vec!["E:".into()];
     d.handle = Some(DeviceHandle::fixture(&file.path));
     d.temperature_supported = false;
-    let mut tracker = DiskTracker {
-        disks: vec![d],
-        scanned_at: Instant::now(),
-    };
+    let mut tracker = SyncDisks { disks: vec![d] };
     let volume = |second, bytes| {
         let mut value = counters(second, bytes);
         value
@@ -122,10 +121,7 @@ fn removal_and_volume_failures_do_not_read_other_sources_or_reuse_old_rates() {
     let mut d = disk(0);
     Arc::make_mut(&mut d.info).volumes = vec!["E:".into()];
     d.handle = Some(DeviceHandle::fixture(&file.path));
-    let mut tracker = DiskTracker {
-        disks: vec![d],
-        scanned_at: Instant::now(),
-    };
+    let mut tracker = SyncDisks { disks: vec![d] };
     let missing = tracker.collect_with_fallback(|_| Err(1), |_, _| Err(1));
     assert!(missing[0].read.is_none());
     assert!(missing[0].active.is_none());
@@ -145,9 +141,8 @@ fn removal_and_volume_failures_do_not_read_other_sources_or_reuse_old_rates() {
 }
 #[test]
 fn unsupported_performance_keeps_both_disks_and_independent_temperature() {
-    let mut tracker = DiskTracker {
+    let mut tracker = SyncDisks {
         disks: vec![disk(0), disk(1)],
-        scanned_at: Instant::now(),
     };
     tracker.collect(|d| (d.info.index == 1).then(|| counters(1, 100)));
     let readings = tracker.collect(|d| (d.info.index == 1).then(|| counters(2, 300)));
@@ -169,9 +164,8 @@ fn unsupported_performance_keeps_both_disks_and_independent_temperature() {
 }
 #[test]
 fn a_counter_outage_or_reset_reprimes_without_cross_gap_rates() {
-    let mut tracker = DiskTracker {
+    let mut tracker = SyncDisks {
         disks: vec![disk(0)],
-        scanned_at: Instant::now(),
     };
     assert_eq!(tracker.collect(|_| Some(counters(1, 100)))[0].read, None);
     assert_eq!(
@@ -196,10 +190,7 @@ fn removal_and_cancellation_between_samples_reset_the_rate_baseline() {
     let file = FileFixture::new();
     let mut d = disk(42);
     d.handle = Some(DeviceHandle::fixture(&file.path));
-    let mut tracker = DiskTracker {
-        disks: vec![d],
-        scanned_at: Instant::now(),
-    };
+    let mut tracker = SyncDisks { disks: vec![d] };
     tracker.collect(|d| d.sample_with(|_| Ok(counters(1, 100))));
     let handle = tracker.disks[0].handle.as_ref().unwrap();
     handle.notify(CM_NOTIFY_ACTION_DEVICEQUERYREMOVE);
@@ -212,32 +203,52 @@ fn removal_and_cancellation_between_samples_reset_the_rate_baseline() {
 
 #[test]
 fn enumeration_pauses_during_query_remove_and_retirement_drops_the_disk() {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
     use windows::Win32::Devices::DeviceAndDriverInstallation::{
         CM_NOTIFY_ACTION_DEVICEQUERYREMOVE, CM_NOTIFY_ACTION_DEVICEREMOVEPENDING,
     };
     let file = FileFixture::new();
-    let mut d = disk(42);
-    d.handle = Some(DeviceHandle::fixture(&file.path));
-    let mut tracker = DiskTracker {
-        disks: vec![d],
-        scanned_at: Instant::now() - RESCAN_EVERY * 2,
-    };
-    tracker.disks[0]
-        .handle
-        .as_ref()
-        .unwrap()
-        .notify(CM_NOTIFY_ACTION_DEVICEQUERYREMOVE);
-    let sample = tracker.sample();
-    assert_eq!(sample.len(), 1);
-    assert_eq!(sample[0].info.index, 42);
-    assert!(sample[0].read.is_none());
-    tracker.disks[0]
-        .handle
-        .as_ref()
-        .unwrap()
-        .notify(CM_NOTIFY_ACTION_DEVICEREMOVEPENDING);
+    let handle = DeviceHandle::fixture(&file.path);
+    let phase = handle.phase_watch();
+    let scans = Arc::new(AtomicUsize::new(0));
+    let vol_scans = Arc::new(AtomicUsize::new(0));
+    let info = (*disk(42).info).clone();
+    let mut tracker = DiskTracker::with_sources(
+        Box::new(FakeTopology::single_with_phase(info, phase, scans.clone())),
+        volume_probe::VolumeMapper::with_backends(
+            Box::new({
+                let vol_scans = vol_scans.clone();
+                move || {
+                    vol_scans.fetch_add(1, Ordering::SeqCst);
+                    std::array::from_fn(|_| None)
+                }
+            }),
+            Arc::new(|_| volume_probe::LetterOutcome::NotLocal),
+        ),
+        None,
+        Duration::from_millis(200),
+        Duration::from_millis(50),
+    );
+    let initial = tracker.sample();
+    assert_eq!(initial.len(), 1);
+    assert_eq!(initial[0].info.index, 42);
+    let scans_before = scans.load(Ordering::SeqCst);
+    let vol_scans_before = vol_scans.load(Ordering::SeqCst);
+    tracker.reconciled_at = Instant::now() - TOPOLOGY_RECONCILE_EVERY * 2;
+    handle.notify(CM_NOTIFY_ACTION_DEVICEQUERYREMOVE);
+    let paused = tracker.sample();
+    assert_eq!(paused.len(), 1);
+    assert_eq!(paused[0].info.index, 42);
+    assert!(paused[0].read.is_none());
+    assert!(paused[0].temperature.is_none());
+    assert_eq!(scans.load(Ordering::SeqCst), scans_before);
+    assert_eq!(vol_scans.load(Ordering::SeqCst), vol_scans_before);
+    handle.notify(CM_NOTIFY_ACTION_DEVICEREMOVEPENDING);
     assert!(tracker.sample().is_empty());
-    assert!(tracker.scanned_at.elapsed() < RESCAN_EVERY);
+    assert!(tracker.reconciled_at.elapsed() < TOPOLOGY_RECONCILE_EVERY);
 }
 #[test]
 fn temperature_is_queried_only_on_buses_the_inbox_miniports_serve() {
@@ -489,10 +500,12 @@ fn an_idle_hard_disk_keeps_its_reading_and_is_asked_after_transfers() {
 #[ignore = "read-only power state of the physical disks; sends nothing to a drive"]
 fn live_power_state() {
     use windows::Win32::System::Power::GetDevicePowerState;
-    let tracker = DiskTracker::new();
-    for disk in &tracker.disks {
-        let Some(handle) = &disk.handle else { continue };
-        let report = handle.read(|raw, _| {
+    for (index, found) in discovery::disks() {
+        let (info, _) = found
+            .handle
+            .read(|raw, _| Ok(describe(raw, index, Vec::new())))
+            .unwrap();
+        let report = found.handle.read(|raw, _| {
             let mut on = windows::core::BOOL(0);
             let started = Instant::now();
             let rounds = 1000;
@@ -500,11 +513,9 @@ fn live_power_state() {
             for _ in 0..rounds {
                 answered = unsafe { GetDevicePowerState(raw, &mut on) }.as_bool();
             }
-            Ok(
-                serde_json::json!({"disk": disk.info.index, "bus": disk.info.bus,
+            Ok(serde_json::json!({"disk": info.index, "bus": info.bus,
                 "answered": answered, "on": on.as_bool(), "working": working(raw),
-                "queryMicros": started.elapsed().as_secs_f64() * 1e6 / f64::from(rounds)}),
-            )
+                "queryMicros": started.elapsed().as_secs_f64() * 1e6 / f64::from(rounds)}))
         });
         println!("{report:?}");
     }
@@ -555,8 +566,8 @@ fn live_inventory() {
     for round in 0..3 {
         if round == 2 {
             let at = Instant::now();
-            tracker.rescan();
-            println!("disk rescan: {:?}", at.elapsed());
+            tracker.reconcile_interfaces(Instant::now(), false);
+            println!("disk reconcile: {:?}", at.elapsed());
         }
         let at = Instant::now();
         let sample = tracker.sample();
@@ -614,10 +625,26 @@ fn live_performance_paths() {
     }
 }
 
+fn live_sync_disks() -> SyncDisks {
+    let volumes = volume_map();
+    let mut disks = Vec::new();
+    for (index, found) in discovery::disks() {
+        let vols = volumes.get(&index).cloned().unwrap_or_default();
+        let handle =
+            DeviceHandle::open(&format!(r"\\.\PhysicalDrive{index}")).unwrap_or(found.handle);
+        let (info, _) = handle
+            .read(|raw, _| Ok(describe(raw, index, vols.clone())))
+            .unwrap_or_else(|_| (unknown_disk(index, vols), None));
+        disks.push(Disk::new(Some(handle), info, found.controller));
+    }
+    disks.sort_by_key(|d| d.info.index);
+    SyncDisks { disks }
+}
+
 #[test]
 #[ignore = "read-only volume compatibility probe with simulated physical counter rejection"]
 fn live_volume_fallback() {
-    let mut tracker = DiskTracker::new();
+    let mut tracker = live_sync_disks();
     let before = tracker.collect_with_fallback(|_| Err(1), volumes::read);
     std::thread::sleep(Duration::from_millis(600));
     let start = Instant::now();
@@ -653,7 +680,7 @@ fn live_removal_cancellation() {
     use windows::Win32::Devices::DeviceAndDriverInstallation::{
         CM_NOTIFY_ACTION_DEVICEQUERYREMOVE, CM_NOTIFY_ACTION_DEVICEQUERYREMOVEFAILED,
     };
-    let mut tracker = DiskTracker::new();
+    let mut tracker = live_sync_disks();
     let registered: Vec<_> = tracker
         .disks
         .iter()
@@ -661,7 +688,7 @@ fn live_removal_cancellation() {
         .map(|d| d.info.index)
         .collect();
     assert!(!registered.is_empty());
-    tracker.sample();
+    tracker.collect_with_fallback(performance, volumes::read);
     for disk in &tracker.disks {
         if registered.contains(&disk.info.index) {
             disk.handle
@@ -670,7 +697,7 @@ fn live_removal_cancellation() {
                 .notify(CM_NOTIFY_ACTION_DEVICEQUERYREMOVE);
         }
     }
-    let paused = tracker.sample();
+    let paused = tracker.collect_with_fallback(performance, volumes::read);
     assert!(
         paused
             .iter()
@@ -685,7 +712,7 @@ fn live_removal_cancellation() {
                 .notify(CM_NOTIFY_ACTION_DEVICEQUERYREMOVEFAILED);
         }
     }
-    let resumed = tracker.sample();
+    let resumed = tracker.collect_with_fallback(performance, volumes::read);
     assert!(
         resumed
             .iter()
@@ -693,11 +720,1104 @@ fn live_removal_cancellation() {
             .all(|d| d.read.is_none())
     );
     std::thread::sleep(Duration::from_millis(100));
-    let next = tracker.sample();
+    let next = tracker.collect_with_fallback(performance, volumes::read);
     assert_eq!(next.len(), paused.len());
     println!(
         "registered disks: {}; resumed counter streams: {}",
         registered.len(),
         next.iter().filter(|d| d.read.is_some()).count()
+    );
+}
+
+type WorkerFactory = Box<dyn FnMut(&worker::DiskTarget) -> Box<dyn worker::DiskWorkerOps> + Send>;
+
+struct FakeTopology {
+    interfaces: std::sync::Arc<std::sync::Mutex<Vec<discovery::InterfaceEntry>>>,
+    dos: std::sync::Arc<std::sync::Mutex<Vec<(u32, String)>>>,
+    scans: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    factory: WorkerFactory,
+}
+
+impl FakeTopology {
+    fn single_with_phase(
+        info: DiskInfo,
+        phase: access::PhaseWatch,
+        scans: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    ) -> Self {
+        let key = format!("fake-{}", info.index);
+        let interfaces =
+            std::sync::Arc::new(std::sync::Mutex::new(vec![discovery::InterfaceEntry {
+                key: key.clone(),
+                path: key,
+                controller: Some("stornvme".into()),
+            }]));
+        let dos = std::sync::Arc::new(std::sync::Mutex::new(vec![(
+            info.index,
+            format!(r"\Device\Harddisk{}\DR{}", info.index, info.index),
+        )]));
+        Self {
+            interfaces,
+            dos,
+            scans,
+            factory: Box::new(move |_| {
+                Box::new(MockOps {
+                    info: info.clone(),
+                    phase: Some(phase.clone()),
+                    init_gate: None,
+                    init_outcome: None,
+                    describe_outcomes: None,
+                    sample_gate: None,
+                    sample_count: std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+                    baseline_resets: std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+                })
+            }),
+        }
+    }
+}
+
+impl TopologySource for FakeTopology {
+    fn interfaces(&mut self) -> Option<Vec<discovery::InterfaceEntry>> {
+        self.scans.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Some(self.interfaces.lock().unwrap().clone())
+    }
+
+    fn dos_physical_drives(&mut self) -> Vec<(u32, String)> {
+        self.dos.lock().unwrap().clone()
+    }
+
+    fn make_worker(&mut self, target: &worker::DiskTarget) -> Box<dyn worker::DiskWorkerOps> {
+        (self.factory)(target)
+    }
+}
+
+struct MockOps {
+    info: DiskInfo,
+    phase: Option<access::PhaseWatch>,
+    init_gate: Option<std::sync::mpsc::Receiver<Option<u32>>>,
+    init_outcome: Option<worker::InitOutcome>,
+    describe_outcomes: Option<std::sync::mpsc::Receiver<worker::DescribeOutcome>>,
+    sample_gate: Option<std::sync::mpsc::Receiver<Option<u32>>>,
+    sample_count: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    baseline_resets: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+}
+
+impl MockOps {
+    fn simple(info: DiskInfo) -> Self {
+        Self {
+            info,
+            phase: None,
+            init_gate: None,
+            init_outcome: None,
+            describe_outcomes: None,
+            sample_gate: None,
+            sample_count: std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+            baseline_resets: std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+        }
+    }
+}
+
+impl worker::DiskWorkerOps for MockOps {
+    fn init(&mut self) -> worker::InitOutcome {
+        let mut geometry_error = None;
+        if let Some(gate) = self.init_gate.take() {
+            geometry_error = gate.recv().ok().flatten();
+        }
+        if let Some(outcome) = self.init_outcome.take() {
+            return outcome;
+        }
+        worker::InitOutcome::Ready(worker::InitSuccess {
+            index: self.info.index,
+            info: self.info.clone(),
+            geometry_error,
+            phase: self.phase.clone(),
+            controller: Some("stornvme".into()),
+            temperature_supported: false,
+        })
+    }
+
+    fn refresh_describe(&mut self) -> worker::DescribeOutcome {
+        if let Some(rx) = &self.describe_outcomes
+            && let Ok(outcome) = rx.recv()
+        {
+            if let worker::DescribeOutcome::Updated { ref info, .. } = outcome {
+                self.info = info.clone();
+            }
+            return outcome;
+        }
+        worker::DescribeOutcome::Updated {
+            info: self.info.clone(),
+            geometry_error: None,
+            temperature_supported: false,
+        }
+    }
+
+    fn sample(
+        &mut self,
+        _fallback_volumes: Option<&[String]>,
+        _arm_temperature: bool,
+    ) -> worker::SampleOutput {
+        let n = self
+            .sample_count
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+            + 1;
+        if let Some(gate) = &self.sample_gate
+            && let Ok(Some(err)) = gate.recv()
+        {
+            return worker::SampleOutput {
+                error: Some(err),
+                ..Default::default()
+            };
+        }
+        worker::SampleOutput {
+            active: Some(10.0),
+            read: Some(n as u64 * 1024),
+            write: Some(n as u64 * 512),
+            response_ms: Some(0.5),
+            temperature: Some(40.0),
+            temperature_warning: None,
+            performance_volumes: None,
+            error: None,
+        }
+    }
+
+    fn reset_baseline(&mut self) {
+        self.baseline_resets
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+fn empty_volumes() -> volume_probe::VolumeMapper {
+    volume_probe::VolumeMapper::with_backends(
+        Box::new(|| std::array::from_fn(|_| None)),
+        Arc::new(|_| volume_probe::LetterOutcome::NotLocal),
+    )
+}
+
+#[test]
+fn stalled_disk_init_does_not_delay_healthy_disks_or_exceed_budget() {
+    use std::sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+        mpsc,
+    };
+    let (release_usb, usb_gate) = mpsc::channel::<Option<u32>>();
+    let usb_gate = Arc::new(Mutex::new(Some(usb_gate)));
+    let usb_samples = Arc::new(AtomicUsize::new(0));
+    let usb_samples_factory = usb_samples.clone();
+    let nvme_info = (*disk(2).info).clone();
+    let mut usb_info = (*disk(3).info).clone();
+    usb_info.bus = "usb";
+    usb_info.size = 0;
+
+    let interfaces = Arc::new(Mutex::new(vec![
+        discovery::InterfaceEntry {
+            key: "nvme-2".into(),
+            path: "nvme-2".into(),
+            controller: Some("stornvme".into()),
+        },
+        discovery::InterfaceEntry {
+            key: "usb-3".into(),
+            path: "usb-3".into(),
+            controller: Some("USBSTOR".into()),
+        },
+    ]));
+    let dos = Arc::new(Mutex::new(vec![
+        (2, r"\Device\Harddisk2\DR2".into()),
+        (3, r"\Device\Harddisk3\DR3".into()),
+    ]));
+    let mut tracker = DiskTracker::with_sources(
+        Box::new(FakeTopology {
+            interfaces,
+            dos,
+            scans: Arc::new(AtomicUsize::new(0)),
+            factory: Box::new(move |target| match target {
+                worker::DiskTarget::Interface { key, .. } if key == "nvme-2" => {
+                    Box::new(MockOps::simple(nvme_info.clone()))
+                }
+                _ => Box::new(MockOps {
+                    info: usb_info.clone(),
+                    phase: None,
+                    init_gate: usb_gate.lock().unwrap().take(),
+                    init_outcome: None,
+                    describe_outcomes: None,
+                    sample_gate: None,
+                    sample_count: usb_samples_factory.clone(),
+                    baseline_resets: Arc::new(AtomicUsize::new(0)),
+                }),
+            }),
+        }),
+        empty_volumes(),
+        None,
+        Duration::from_millis(80),
+        Duration::from_millis(30),
+    );
+    let started = Instant::now();
+    let first = tracker.sample();
+    assert!(
+        started.elapsed() < Duration::from_millis(400),
+        "first sample exceeded bounded init budget: {:?}",
+        started.elapsed()
+    );
+    assert_eq!(
+        first.iter().map(|d| d.info.index).collect::<Vec<_>>(),
+        vec![2]
+    );
+    assert_eq!(first[0].read, Some(1024));
+
+    // Steady-state sample stays fast while disk 3 is still hung.
+    let tick = Instant::now();
+    let second = tracker.sample();
+    assert!(tick.elapsed() < Duration::from_millis(100));
+    assert_eq!(second[0].read, Some(2048));
+
+    // Unblock disk 3 with ERROR_SEM_TIMEOUT (121): it enters backoff rather
+    // than immediately being hammered by a performance sample.
+    release_usb.send(Some(ERROR_SEM_TIMEOUT)).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        let snap = tracker.sample();
+        if snap.iter().any(|d| d.info.index == 3) {
+            let usb = snap.iter().find(|d| d.info.index == 3).unwrap();
+            assert!(usb.read.is_none());
+            assert_eq!(usb_samples.load(Ordering::SeqCst), 0);
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "usb disk never reported after release"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn stalled_disk_sample_does_not_block_healthy_disks_and_clears_stale_rates() {
+    use std::sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+        mpsc,
+    };
+    let (gate_tx, gate_rx) = mpsc::channel::<Option<u32>>();
+    let gate_rx = Arc::new(Mutex::new(Some(gate_rx)));
+    let resets = Arc::new(AtomicUsize::new(0));
+    let resets_factory = resets.clone();
+    let healthy_info = (*disk(0).info).clone();
+    let slow_info = (*disk(1).info).clone();
+    let interfaces = Arc::new(Mutex::new(vec![
+        discovery::InterfaceEntry {
+            key: "d0".into(),
+            path: "d0".into(),
+            controller: Some("stornvme".into()),
+        },
+        discovery::InterfaceEntry {
+            key: "d1".into(),
+            path: "d1".into(),
+            controller: Some("USBSTOR".into()),
+        },
+    ]));
+    let mut tracker = DiskTracker::with_sources(
+        Box::new(FakeTopology {
+            interfaces,
+            dos: Arc::new(Mutex::new(vec![])),
+            scans: Arc::new(AtomicUsize::new(0)),
+            factory: Box::new(move |target| match target {
+                worker::DiskTarget::Interface { key, .. } if key == "d0" => {
+                    Box::new(MockOps::simple(healthy_info.clone()))
+                }
+                _ => Box::new(MockOps {
+                    info: slow_info.clone(),
+                    phase: None,
+                    init_gate: None,
+                    init_outcome: None,
+                    describe_outcomes: None,
+                    sample_gate: gate_rx.lock().unwrap().take(),
+                    sample_count: Arc::new(AtomicUsize::new(0)),
+                    baseline_resets: resets_factory.clone(),
+                }),
+            }),
+        }),
+        empty_volumes(),
+        None,
+        Duration::from_millis(80),
+        Duration::from_millis(30),
+    );
+    // Allow first sample on disk 1 to succeed so it has a live reading.
+    gate_tx.send(None).unwrap();
+    let first = tracker.sample();
+    assert_eq!(first.len(), 2);
+    assert_eq!(first[0].read, Some(1024));
+    assert_eq!(first[1].read, Some(1024));
+
+    // Next sample blocks disk 1; disk 0 advances and disk 1 retains its fresh reading.
+    let started = Instant::now();
+    let delayed = tracker.sample();
+    assert!(started.elapsed() < Duration::from_millis(200));
+    assert_eq!(delayed[0].read, Some(2048));
+    assert_eq!(delayed[1].read, Some(1024));
+
+    // Age disk 1 past STALE_AFTER: rates and temperature clear while disk 1 stays listed.
+    let slot1 = tracker
+        .slots
+        .iter_mut()
+        .find(|s| s.index == Some(1))
+        .unwrap();
+    slot1.last_observed = Some(Instant::now() - worker::STALE_AFTER - Duration::from_secs(1));
+    let stale = tracker.sample();
+    assert_eq!(stale[0].read, Some(3072));
+    assert!(stale[1].read.is_none() && stale[1].temperature.is_none());
+
+    // Release disk 1 with ERROR_SEM_TIMEOUT: baseline resets and cooldown engages.
+    gate_tx.send(Some(ERROR_SEM_TIMEOUT)).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        let _ = tracker.sample();
+        let slot1 = tracker.slots.iter().find(|s| s.index == Some(1)).unwrap();
+        if slot1.backoff.active(Instant::now()) {
+            assert!(resets.load(Ordering::SeqCst) >= 1);
+            break;
+        }
+        assert!(Instant::now() < deadline, "timeout backoff never engaged");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn stalled_volume_letter_does_not_block_healthy_volumes_or_disks() {
+    use std::sync::{Arc, Mutex, atomic::AtomicUsize, mpsc};
+    let (release_d, d_gate) = mpsc::channel::<()>();
+    let d_gate = Arc::new(Mutex::new(Some(d_gate)));
+    let prober: volume_probe::LetterProber = Arc::new(move |letter| match letter {
+        "C:" => volume_probe::LetterOutcome::Disks(vec![0]),
+        "D:" => {
+            if let Some(rx) = d_gate.lock().unwrap().take() {
+                let _ = rx.recv();
+            }
+            volume_probe::LetterOutcome::Disks(vec![1])
+        }
+        _ => volume_probe::LetterOutcome::NotLocal,
+    });
+    let targets = || {
+        let mut arr: [Option<String>; 26] = std::array::from_fn(|_| None);
+        arr[2] = Some(r"\Device\HarddiskVolume1".into()); // C:
+        arr[3] = Some(r"\Device\HarddiskVolume2".into()); // D:
+        arr
+    };
+    let d0 = (*disk(0).info).clone();
+    let d1 = (*disk(1).info).clone();
+    let interfaces = Arc::new(Mutex::new(vec![
+        discovery::InterfaceEntry {
+            key: "d0".into(),
+            path: "d0".into(),
+            controller: Some("stornvme".into()),
+        },
+        discovery::InterfaceEntry {
+            key: "d1".into(),
+            path: "d1".into(),
+            controller: Some("USBSTOR".into()),
+        },
+    ]));
+    let mut tracker = DiskTracker::with_sources(
+        Box::new(FakeTopology {
+            interfaces,
+            dos: Arc::new(Mutex::new(vec![])),
+            scans: Arc::new(AtomicUsize::new(0)),
+            factory: Box::new(move |target| {
+                let info = match target {
+                    worker::DiskTarget::Interface { key, .. } if key == "d0" => d0.clone(),
+                    _ => d1.clone(),
+                };
+                Box::new(MockOps::simple(info))
+            }),
+        }),
+        volume_probe::VolumeMapper::with_backends(Box::new(targets), prober.clone()),
+        None,
+        Duration::from_millis(80),
+        Duration::from_millis(30),
+    );
+    let started = Instant::now();
+    let snap = tracker.sample();
+    assert!(started.elapsed() < Duration::from_millis(400));
+    assert_eq!(snap.len(), 2);
+    assert_eq!(snap[0].info.volumes, vec!["C:"]);
+    assert!(snap[1].info.volumes.is_empty());
+
+    // Bounded one-shot volume_map also returns C: without hanging on D:.
+    let (b_tx, b_rx) = mpsc::channel::<()>();
+    let b_rx = Arc::new(Mutex::new(Some(b_rx)));
+    let bounded_started = Instant::now();
+    let bounded = volume_probe::volume_map_bounded_with(
+        Duration::from_millis(60),
+        (1 << 2) | (1 << 3),
+        Arc::new(move |letter| match letter {
+            "C:" => volume_probe::LetterOutcome::Disks(vec![0]),
+            "D:" => {
+                if let Some(rx) = b_rx.lock().unwrap().take() {
+                    let _ = rx.recv();
+                }
+                volume_probe::LetterOutcome::Disks(vec![1])
+            }
+            _ => volume_probe::LetterOutcome::NotLocal,
+        }),
+        None,
+    );
+    assert!(bounded_started.elapsed() < Duration::from_millis(400));
+    assert_eq!(
+        bounded.get(&0).map(Vec::as_slice),
+        Some(["C:".into()].as_slice())
+    );
+    assert!(!bounded.contains_key(&1));
+    let _ = b_tx.send(());
+
+    // Once D: unblocks, it attaches asynchronously to disk 1.
+    release_d.send(()).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        let snap = tracker.sample();
+        if snap[1].info.volumes == vec!["D:"] {
+            break;
+        }
+        assert!(Instant::now() < deadline, "D: never attached after release");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn backoff_escalates_on_timeout_and_resets_on_spinup_or_recovery() {
+    let mut backoff = Backoff::default();
+    let t0 = Instant::now();
+    // 3s successful HDD spin-up must not lock out the drive.
+    assert_eq!(backoff.observe(t0, Duration::from_secs(3), None), None);
+    assert!(!backoff.active(t0));
+
+    // Timeout (code 121) escalates 30s -> 60s -> 120s -> 120s.
+    assert_eq!(
+        backoff.observe(t0, Duration::from_millis(50), Some(ERROR_SEM_TIMEOUT)),
+        Some(Duration::from_secs(30))
+    );
+    assert!(backoff.active(t0 + Duration::from_secs(29)));
+    assert!(!backoff.active(t0 + Duration::from_secs(30)));
+    assert_eq!(
+        backoff.observe(t0, Duration::from_secs(3), Some(433)),
+        Some(Duration::from_secs(60))
+    );
+    assert_eq!(
+        backoff.observe(t0, worker::STALE_AFTER, None),
+        Some(Duration::from_secs(120))
+    );
+    assert_eq!(
+        backoff.observe(t0, Duration::from_secs(1), Some(ERROR_SEM_TIMEOUT)),
+        Some(Duration::from_secs(120))
+    );
+
+    // Fast non-timeout failure does not arm stall backoff.
+    let mut fast = Backoff::default();
+    assert_eq!(fast.observe(t0, Duration::from_millis(5), Some(21)), None);
+    assert!(!fast.active(t0));
+
+    // Normal success clears backoff.
+    assert_eq!(backoff.observe(t0, Duration::from_millis(2), None), None);
+    assert!(!backoff.active(t0));
+}
+
+#[test]
+fn pigeonhole_skips_legacy_probe_while_setupdi_disk_is_hung() {
+    use std::sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+        mpsc,
+    };
+    let (release_hung, hung_gate) = mpsc::channel::<Option<u32>>();
+    let hung_gate = Arc::new(Mutex::new(Some(hung_gate)));
+    let legacy_spawns = Arc::new(AtomicUsize::new(0));
+    let legacy_spawns_factory = legacy_spawns.clone();
+    let d0 = (*disk(0).info).clone();
+    let d1 = (*disk(1).info).clone();
+    let d2 = (*disk(2).info).clone();
+    let interfaces = Arc::new(Mutex::new(vec![
+        discovery::InterfaceEntry {
+            key: "i0".into(),
+            path: "i0".into(),
+            controller: Some("stornvme".into()),
+        },
+        discovery::InterfaceEntry {
+            key: "i1".into(),
+            path: "i1".into(),
+            controller: Some("USBSTOR".into()),
+        },
+    ]));
+    let dos = Arc::new(Mutex::new(vec![
+        (0, r"\Device\Harddisk0\DR0".into()),
+        (1, r"\Device\Harddisk1\DR1".into()),
+    ]));
+    let dos_handle = dos.clone();
+    let mut tracker = DiskTracker::with_sources(
+        Box::new(FakeTopology {
+            interfaces,
+            dos,
+            scans: Arc::new(AtomicUsize::new(0)),
+            factory: Box::new(move |target| match target {
+                worker::DiskTarget::Interface { key, .. } if key == "i0" => {
+                    Box::new(MockOps::simple(d0.clone()))
+                }
+                worker::DiskTarget::Interface { .. } => Box::new(MockOps {
+                    info: d1.clone(),
+                    phase: None,
+                    init_gate: hung_gate.lock().unwrap().take(),
+                    init_outcome: None,
+                    describe_outcomes: None,
+                    sample_gate: None,
+                    sample_count: Arc::new(AtomicUsize::new(0)),
+                    baseline_resets: Arc::new(AtomicUsize::new(0)),
+                }),
+                worker::DiskTarget::Legacy { index, .. } => {
+                    legacy_spawns_factory.fetch_add(1, Ordering::SeqCst);
+                    let mut info = d2.clone();
+                    info.index = *index;
+                    Box::new(MockOps::simple(info))
+                }
+            }),
+        }),
+        empty_volumes(),
+        None,
+        Duration::from_millis(60),
+        Duration::from_millis(30),
+    );
+    let _ = tracker.sample();
+    tracker.reconcile_legacy(false);
+    // 1 unclaimed DOS drive (1) <= 1 unresolved SetupDi interface (i1): no duplicate probe.
+    assert_eq!(legacy_spawns.load(Ordering::SeqCst), 0);
+
+    // Adding a genuine non-PnP virtual disk (PhysicalDrive2) triggers legacy discovery.
+    dos_handle
+        .lock()
+        .unwrap()
+        .push((2, r"\Device\RamDisk2".into()));
+    tracker.reconcile_legacy(false);
+    assert!(legacy_spawns.load(Ordering::SeqCst) >= 1);
+
+    let _ = release_hung.send(None);
+}
+
+#[test]
+fn dropping_tracker_returns_immediately_while_workers_are_blocked() {
+    use std::sync::{Arc, Mutex, atomic::AtomicUsize, mpsc};
+    let (disk_tx, disk_rx) = mpsc::channel::<Option<u32>>();
+    let (vol_tx, vol_rx) = mpsc::channel::<()>();
+    let disk_rx = Arc::new(Mutex::new(Some(disk_rx)));
+    let vol_rx = Arc::new(Mutex::new(Some(vol_rx)));
+    let d3 = (*disk(3).info).clone();
+    let mut tracker = DiskTracker::with_sources(
+        Box::new(FakeTopology {
+            interfaces: Arc::new(Mutex::new(vec![discovery::InterfaceEntry {
+                key: "hung".into(),
+                path: "hung".into(),
+                controller: Some("USBSTOR".into()),
+            }])),
+            dos: Arc::new(Mutex::new(vec![])),
+            scans: Arc::new(AtomicUsize::new(0)),
+            factory: Box::new(move |_| {
+                Box::new(MockOps {
+                    info: d3.clone(),
+                    phase: None,
+                    init_gate: disk_rx.lock().unwrap().take(),
+                    init_outcome: None,
+                    describe_outcomes: None,
+                    sample_gate: None,
+                    sample_count: Arc::new(AtomicUsize::new(0)),
+                    baseline_resets: Arc::new(AtomicUsize::new(0)),
+                })
+            }),
+        }),
+        volume_probe::VolumeMapper::with_backends(
+            Box::new(|| {
+                let mut arr: [Option<String>; 26] = std::array::from_fn(|_| None);
+                arr[3] = Some(r"\Device\HarddiskVolume9".into());
+                arr
+            }),
+            Arc::new(move |_| {
+                if let Some(rx) = vol_rx.lock().unwrap().take() {
+                    let _ = rx.recv();
+                }
+                volume_probe::LetterOutcome::NotLocal
+            }),
+        ),
+        None,
+        Duration::from_millis(50),
+        Duration::from_millis(20),
+    );
+    let _ = tracker.sample();
+    let started = Instant::now();
+    drop(tracker);
+    assert!(started.elapsed() < Duration::from_millis(100));
+    let _ = disk_tx.send(None);
+    let _ = vol_tx.send(());
+}
+
+#[test]
+fn startup_with_mixed_setupdi_and_legacy_disks_avoids_double_probing() {
+    use std::sync::{Arc, Mutex, atomic::AtomicUsize};
+    let legacy_probed: Arc<Mutex<Vec<u32>>> = Arc::new(Mutex::new(Vec::new()));
+    let legacy_probed_factory = legacy_probed.clone();
+    let d0 = (*disk(0).info).clone();
+    let mut d5 = (*disk(5).info).clone();
+    d5.model = "Virtual RAMDisk".into();
+    let interfaces = Arc::new(Mutex::new(vec![discovery::InterfaceEntry {
+        key: "i0".into(),
+        path: "i0".into(),
+        controller: Some("stornvme".into()),
+    }]));
+    let dos = Arc::new(Mutex::new(vec![
+        (0, r"\Device\Harddisk0\DR0".into()),
+        (5, r"\Device\RamDisk5".into()),
+    ]));
+    let mut tracker = DiskTracker::with_sources(
+        Box::new(FakeTopology {
+            interfaces,
+            dos,
+            scans: Arc::new(AtomicUsize::new(0)),
+            factory: Box::new(move |target| match target {
+                worker::DiskTarget::Interface { .. } => Box::new(MockOps::simple(d0.clone())),
+                worker::DiskTarget::Legacy { index, .. } => {
+                    legacy_probed_factory.lock().unwrap().push(*index);
+                    let mut info = d5.clone();
+                    info.index = *index;
+                    Box::new(MockOps::simple(info))
+                }
+            }),
+        }),
+        empty_volumes(),
+        None,
+        Duration::from_millis(200),
+        Duration::from_millis(50),
+    );
+    // Construction must not eagerly spawn legacy probes before SetupDi resolves.
+    assert!(legacy_probed.lock().unwrap().is_empty());
+
+    let snap = tracker.sample();
+    assert_eq!(
+        snap.iter().map(|d| d.info.index).collect::<Vec<_>>(),
+        vec![0, 5]
+    );
+    // Only the genuine non-PnP disk 5 was probed via Legacy; SetupDi disk 0 was not double-probed.
+    assert_eq!(*legacy_probed.lock().unwrap(), vec![5]);
+}
+
+#[test]
+fn transient_describe_failure_keeps_retry_and_recovers_metadata_and_temperature() {
+    use std::sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+        mpsc,
+    };
+    let (desc_tx, desc_rx) = mpsc::channel::<worker::DescribeOutcome>();
+    let desc_rx = Arc::new(Mutex::new(Some(desc_rx)));
+    let sample_count = Arc::new(AtomicUsize::new(0));
+    let sample_count_factory = sample_count.clone();
+
+    let mut initial_info = unknown_disk(4, Vec::new());
+    initial_info.history_id = "d4".into();
+    let mut recovered = (*disk(4).info).clone();
+    recovered.history_id = "d4".into();
+    recovered.model = "Recovered NVMe".into();
+    recovered.size = 512_000_000_000;
+    recovered.bus = "nvme";
+
+    let interfaces = Arc::new(Mutex::new(vec![discovery::InterfaceEntry {
+        key: "d4".into(),
+        path: "d4".into(),
+        controller: Some("stornvme".into()),
+    }]));
+    let mut tracker = DiskTracker::with_sources(
+        Box::new(FakeTopology {
+            interfaces,
+            dos: Arc::new(Mutex::new(vec![])),
+            scans: Arc::new(AtomicUsize::new(0)),
+            factory: Box::new(move |_| {
+                Box::new(MockOps {
+                    info: initial_info.clone(),
+                    phase: None,
+                    init_gate: None,
+                    init_outcome: Some(worker::InitOutcome::Ready(worker::InitSuccess {
+                        index: 4,
+                        info: initial_info.clone(),
+                        geometry_error: Some(1167),
+                        phase: None,
+                        controller: Some("stornvme".into()),
+                        temperature_supported: false,
+                    })),
+                    describe_outcomes: desc_rx.lock().unwrap().take(),
+                    sample_gate: None,
+                    sample_count: sample_count_factory.clone(),
+                    baseline_resets: Arc::new(AtomicUsize::new(0)),
+                })
+            }),
+        }),
+        empty_volumes(),
+        None,
+        Duration::from_millis(150),
+        Duration::from_millis(50),
+    );
+
+    let first = tracker.sample();
+    assert_eq!(first.len(), 1);
+    assert_eq!(first[0].info.size, 0);
+    assert!(tracker.slots[0].needs_describe);
+    assert_eq!(sample_count.load(Ordering::SeqCst), 0);
+
+    // Transient RefreshDescribe failure must NOT clear needs_describe or geometry_error.
+    desc_tx
+        .send(worker::DescribeOutcome::Failed { code: 1167 })
+        .unwrap();
+    tracker.slots[0].next_retry = Some(Instant::now() - Duration::from_secs(1));
+    let _ = tracker.sample();
+    assert!(tracker.slots[0].needs_describe);
+    assert_eq!(tracker.slots[0].geometry_error, Some(1167));
+    assert_eq!(sample_count.load(Ordering::SeqCst), 0);
+
+    // Subsequent successful RefreshDescribe restores metadata, temperature flag, and sampling.
+    desc_tx
+        .send(worker::DescribeOutcome::Updated {
+            info: recovered.clone(),
+            geometry_error: None,
+            temperature_supported: true,
+        })
+        .unwrap();
+    tracker.slots[0].next_retry = Some(Instant::now() - Duration::from_secs(1));
+    let after_describe = tracker.sample();
+    assert_eq!(after_describe[0].info.size, recovered.size);
+    assert_eq!(after_describe[0].info.model, "Recovered NVMe");
+    assert!(!tracker.slots[0].needs_describe);
+    assert!(tracker.slots[0].temperature_supported);
+
+    let sampled = tracker.sample();
+    assert_eq!(sampled[0].read, Some(1024));
+    assert_eq!(sample_count.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn pnp_change_during_query_remove_is_preserved_until_resume() {
+    use std::sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+    };
+    use windows::Win32::Devices::DeviceAndDriverInstallation::{
+        CM_NOTIFY_ACTION_DEVICEQUERYREMOVE, CM_NOTIFY_ACTION_DEVICEQUERYREMOVEFAILED,
+    };
+    let file = FileFixture::new();
+    let handle = DeviceHandle::fixture(&file.path);
+    let phase = handle.phase_watch();
+    let scans = Arc::new(AtomicUsize::new(0));
+    let d0 = (*disk(0).info).clone();
+    let d1 = (*disk(1).info).clone();
+    let interfaces = Arc::new(Mutex::new(vec![discovery::InterfaceEntry {
+        key: "d0".into(),
+        path: "d0".into(),
+        controller: Some("stornvme".into()),
+    }]));
+    let interfaces_handle = interfaces.clone();
+    let watcher = discovery::InterfaceWatcher::fixture();
+
+    let mut tracker = DiskTracker::with_sources(
+        Box::new(FakeTopology {
+            interfaces,
+            dos: Arc::new(Mutex::new(vec![])),
+            scans: scans.clone(),
+            factory: Box::new(move |target| match target {
+                worker::DiskTarget::Interface { key, .. } if key == "d0" => Box::new(MockOps {
+                    info: d0.clone(),
+                    phase: Some(phase.clone()),
+                    ..MockOps::simple(d0.clone())
+                }),
+                _ => Box::new(MockOps::simple(d1.clone())),
+            }),
+        }),
+        empty_volumes(),
+        Some(watcher),
+        Duration::from_millis(150),
+        Duration::from_millis(50),
+    );
+    let _ = tracker.sample();
+    let scans_before = scans.load(Ordering::SeqCst);
+
+    // Enter QueryRemove, then signal a PnP arrival of disk 1 while paused.
+    handle.notify(CM_NOTIFY_ACTION_DEVICEQUERYREMOVE);
+    interfaces_handle
+        .lock()
+        .unwrap()
+        .push(discovery::InterfaceEntry {
+            key: "d1".into(),
+            path: "d1".into(),
+            controller: Some("USBSTOR".into()),
+        });
+    tracker.watcher.as_ref().unwrap().signal();
+
+    let paused = tracker.sample();
+    assert_eq!(paused.len(), 1);
+    assert_eq!(scans.load(Ordering::SeqCst), scans_before);
+
+    // Once QueryRemove is cancelled, the preserved PnP signal triggers immediate discovery.
+    handle.notify(CM_NOTIFY_ACTION_DEVICEQUERYREMOVEFAILED);
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        let resumed = tracker.sample();
+        if resumed.len() == 2 {
+            assert_eq!(
+                resumed.iter().map(|d| d.info.index).collect::<Vec<_>>(),
+                vec![0, 1]
+            );
+            assert!(scans.load(Ordering::SeqCst) > scans_before);
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "preserved PnP arrival was never reconciled after resume"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn thread_label_handles_multibyte_controller_names() {
+    let target = worker::DiskTarget::Interface {
+        key: "k".into(),
+        path: "p".into(),
+        controller: Some("存储控制器驱动名称超过十二字节".into()), // i18n-ignore
+    };
+    let label = target.thread_label();
+    assert!(label.starts_with("argus-disk-"));
+    assert!(label.is_ascii());
+    assert!(label.len() <= "argus-disk-".len() + 12);
+}
+
+#[test]
+fn removable_media_ejection_and_insertion_update_visibility() {
+    use std::sync::{Arc, Mutex, atomic::AtomicUsize, mpsc};
+    let (sample_tx, sample_rx) = mpsc::channel::<Option<u32>>();
+    let (desc_tx, desc_rx) = mpsc::channel::<worker::DescribeOutcome>();
+    let sample_rx = Arc::new(Mutex::new(Some(sample_rx)));
+    let desc_rx = Arc::new(Mutex::new(Some(desc_rx)));
+
+    let mut with_card = (*disk(2).info).clone();
+    with_card.removable = true;
+    with_card.size = 64_000_000_000;
+    let mut empty_reader = with_card.clone();
+    empty_reader.size = 0;
+
+    let interfaces = Arc::new(Mutex::new(vec![discovery::InterfaceEntry {
+        key: "card".into(),
+        path: "card".into(),
+        controller: Some("RTSPER".into()),
+    }]));
+    let mut tracker = DiskTracker::with_sources(
+        Box::new(FakeTopology {
+            interfaces,
+            dos: Arc::new(Mutex::new(vec![])),
+            scans: Arc::new(AtomicUsize::new(0)),
+            factory: Box::new(move |_| {
+                Box::new(MockOps {
+                    info: with_card.clone(),
+                    phase: None,
+                    init_gate: None,
+                    init_outcome: None,
+                    describe_outcomes: desc_rx.lock().unwrap().take(),
+                    sample_gate: sample_rx.lock().unwrap().take(),
+                    sample_count: Arc::new(AtomicUsize::new(0)),
+                    baseline_resets: Arc::new(AtomicUsize::new(0)),
+                })
+            }),
+        }),
+        empty_volumes(),
+        None,
+        Duration::from_millis(150),
+        Duration::from_millis(50),
+    );
+
+    // Card inserted: visible with live rates.
+    sample_tx.send(None).unwrap();
+    let initial = tracker.sample();
+    assert_eq!(initial.len(), 1);
+    assert_eq!(initial[0].read, Some(1024));
+
+    // Card ejected: Sample fails with ERROR_NOT_READY (21), scheduling RefreshDescribe.
+    sample_tx.send(Some(21)).unwrap();
+    let after_err = tracker.sample();
+    assert!(tracker.slots[0].needs_describe);
+    assert!(after_err[0].read.is_none());
+
+    // RefreshDescribe sees size=0 + code 21 (no_media): reader hides cleanly.
+    desc_tx
+        .send(worker::DescribeOutcome::Updated {
+            info: empty_reader.clone(),
+            geometry_error: Some(21),
+            temperature_supported: false,
+        })
+        .unwrap();
+    let ejected = tracker.sample();
+    assert!(ejected.is_empty());
+
+    // Card re-inserted: RefreshDescribe restores size > 0 and visibility.
+    let mut reinserted = empty_reader;
+    reinserted.size = 128_000_000_000;
+    desc_tx
+        .send(worker::DescribeOutcome::Updated {
+            info: reinserted,
+            geometry_error: None,
+            temperature_supported: false,
+        })
+        .unwrap();
+    tracker.slots[0].next_retry = Some(Instant::now() - Duration::from_secs(1));
+    let restored = tracker.sample();
+    assert_eq!(restored.len(), 1);
+    assert_eq!(restored[0].info.size, 128_000_000_000);
+}
+
+#[test]
+fn legacy_target_replacement_respawns_worker_and_volume_only_fallback_works() {
+    use std::sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+    };
+    let spawns = Arc::new(AtomicUsize::new(0));
+    let spawns_factory = spawns.clone();
+    let dos = Arc::new(Mutex::new(vec![
+        (5, r"\Device\RamDiskA".into()),
+        (7, r"\Device\ProtectedDisk7".into()),
+    ]));
+    let dos_handle = dos.clone();
+
+    let mut tracker = DiskTracker::with_sources(
+        Box::new(FakeTopology {
+            interfaces: Arc::new(Mutex::new(vec![])),
+            dos,
+            scans: Arc::new(AtomicUsize::new(0)),
+            factory: Box::new(move |target| match target {
+                worker::DiskTarget::Legacy {
+                    index: 5,
+                    dos_target,
+                } => {
+                    spawns_factory.fetch_add(1, Ordering::SeqCst);
+                    let mut info = (*disk(5).info).clone();
+                    info.model = dos_target.clone();
+                    Box::new(MockOps::simple(info))
+                }
+                _ => {
+                    let info = (*disk(7).info).clone();
+                    Box::new(MockOps {
+                        init_outcome: Some(worker::InitOutcome::Failed {
+                            index: Some(7),
+                            stage: "disk.open",
+                            code: 5,
+                        }),
+                        ..MockOps::simple(info)
+                    })
+                }
+            }),
+        }),
+        volume_probe::VolumeMapper::with_backends(
+            Box::new(|| {
+                let mut arr: [Option<String>; 26] = std::array::from_fn(|_| None);
+                arr[6] = Some(r"\Device\HarddiskVolume7".into()); // G:
+                arr
+            }),
+            Arc::new(|letter| match letter {
+                "G:" => volume_probe::LetterOutcome::Disks(vec![7]),
+                _ => volume_probe::LetterOutcome::NotLocal,
+            }),
+        ),
+        None,
+        Duration::from_millis(150),
+        Duration::from_millis(50),
+    );
+
+    let first = tracker.sample();
+    assert_eq!(spawns.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        first.iter().map(|d| d.info.index).collect::<Vec<_>>(),
+        vec![5, 7]
+    );
+    assert_eq!(first[0].info.model, r"\Device\RamDiskA");
+    // Disk 7 failed physical open but remains listed via volume-only fallback.
+    assert_eq!(first[1].info.volumes, vec!["G:"]);
+
+    // Replacing PhysicalDrive5's DOS target must respawn its worker with fresh metadata.
+    dos_handle.lock().unwrap()[0].1 = r"\Device\RamDiskB".into();
+    tracker.reconcile_legacy(false);
+    assert_eq!(spawns.load(Ordering::SeqCst), 2);
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        let next = tracker.sample();
+        if next.iter().any(|d| d.info.model == r"\Device\RamDiskB") {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "replaced legacy disk never reported updated metadata"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn volume_mapper_ignores_stale_replies_and_caps_in_flight_probes() {
+    use std::sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+        mpsc,
+    };
+    let current_target: Arc<Mutex<Option<String>>> =
+        Arc::new(Mutex::new(Some(r"\Device\HarddiskVolume1".into())));
+    let current_target_scan = current_target.clone();
+    let probe_calls = Arc::new(AtomicUsize::new(0));
+    let probe_calls_cb = probe_calls.clone();
+    let (gate_tx, gate_rx) = mpsc::channel::<()>();
+    let gate_rx = Arc::new(Mutex::new(gate_rx));
+
+    let mut mapper = volume_probe::VolumeMapper::with_backends(
+        Box::new(move || {
+            let mut arr: [Option<String>; 26] = std::array::from_fn(|_| None);
+            arr[4] = current_target_scan.lock().unwrap().clone(); // E:
+            arr
+        }),
+        Arc::new(move |_| {
+            probe_calls_cb.fetch_add(1, Ordering::SeqCst);
+            let _ = gate_rx.lock().unwrap().recv();
+            volume_probe::LetterOutcome::Disks(vec![9])
+        }),
+    );
+
+    let (tx, rx) = mpsc::channel();
+    let t0 = Instant::now();
+    // Target v1 -> spawns probe #1 (blocked).
+    assert_eq!(mapper.sync(t0, false, false, &tx, |r| r), 1);
+    // Target v2 -> spawns probe #2 (blocked), reaching MAX_IN_FLIGHT_PER_LETTER (2).
+    *current_target.lock().unwrap() = Some(r"\Device\HarddiskVolume2".into());
+    assert_eq!(mapper.sync(t0, false, false, &tx, |r| r), 1);
+    // Target v3 -> capped at 2 in-flight probes; must NOT spawn a 3rd thread.
+    *current_target.lock().unwrap() = Some(r"\Device\HarddiskVolume3".into());
+    assert_eq!(mapper.sync(t0, false, false, &tx, |r| r), 0);
+
+    // Wait for both spawned threads to enter the prober, then release the stale probes.
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while probe_calls.load(Ordering::SeqCst) < 2 {
+        assert!(Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    gate_tx.send(()).unwrap();
+    gate_tx.send(()).unwrap();
+    let r1 = rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    let r2 = rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    // Both replies belong to older generations (v1/v2) while slot is at v3: both must be ignored.
+    assert!(!mapper.apply(r1));
+    assert!(!mapper.apply(r2));
+    assert!(mapper.volumes().is_empty());
+
+    // Now that in-flight dropped back to 0, v3 dispatches and populates disk 9.
+    assert_eq!(mapper.sync(t0, false, false, &tx, |r| r), 1);
+    gate_tx.send(()).unwrap();
+    let r3 = rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    assert!(mapper.apply(r3));
+    assert_eq!(
+        mapper.volumes().get(&9).map(Vec::as_slice),
+        Some(["E:".into()].as_slice())
     );
 }

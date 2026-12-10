@@ -37,20 +37,25 @@
     "autostartHint": "Startet ohne Fenster im Infobereich.",
     "closeToTray": "Beim Schließen im Infobereich behalten",
     "closeToTrayHint": "Wenn deaktiviert, wird Argus beim Schließen des Fensters beendet.",
-    "minimizedInterval": "Intervall bei minimiertem Fenster",
-    "minimizedIntervalHint": "Standard: 5 Sekunden. Kürzere Intervalle erhöhen den Ressourcenbedarf im Hintergrund.",
-    "trayInterval": "Intervall im Infobereich",
-    "trayIntervalHint": "Bei ausgeblendetem Fenster werden Daten in diesem Intervall erfasst. Über 5 Sekunden wird der Verlauf in größeren Abständen aufgezeichnet.",
     "hotkey": "Mit {hotkey} lässt sich Argus jederzeit ein- oder ausblenden. Die Tastenkombination kann in den Einstellungen geändert werden.",
     "hotkeyOff": "Die Tastenkombination zum Ein- und Ausblenden von Argus ist deaktiviert. Sie kann in den Einstellungen wieder aktiviert werden.",
     "hotkeyTaken": "{shortcut} wird von Windows oder einer anderen Anwendung verwendet, möglicherweise von einer weiteren Argus-Instanz. In den Einstellungen eine andere Kombination wählen.",
     "hotkeyProblem": "{problem} Die Tastenkombination kann in den Einstellungen geändert werden."
+  },
+  "components": {
+    "title": "Infobereich und Anzeigen",
+    "body": "Den Systemzustand im Blick behalten, ohne das Fenster zu öffnen: Infobereich, Taskleiste und Desktop können Werte live anzeigen.",
+    "trayHint": "Alle Stile außer dem App-Symbol zeigen die CPU-Auslastung live.",
+    "taskbarHint": "Zeigt CPU, Arbeitsspeicher und weitere Werte dauerhaft in der Taskleiste.",
+    "desktopHint": "Zeigt Werte in einem kleinen Fenster auf dem Desktop.",
+    "more": "Werte, Stile und Schwellenwerte lassen sich auf der Seite Komponenten festlegen."
   },
   "update": {
     "title": "Aktuell bleiben",
     "body": "Argus bezieht neue Versionen aus GitHub Releases. Installationspakete müssen die Signaturprüfung bestehen und werden erst nach Bestätigung installiert.",
     "check": "Automatisch nach Updates suchen",
     "checkHint": "Etwa eine Minute nach dem Start, danach einmal täglich.",
+    "notifyHint": "Per Windows-Benachrichtigung, wenn Argus im Hintergrund ist.",
     "channel": "Updatekanal",
     "stable": "Stabil",
     "beta": "Beta",
@@ -59,24 +64,24 @@
     "routeAuto": "Automatisch",
     "routeDirect": "Nur GitHub",
     "routeProxy": "Nur über GitHub-Proxy",
-    "proxyNotice": "GitHub-Proxys werden von Dritten betrieben. Sie können die IP-Adresse dieses PCs und die heruntergeladenen Dateien sehen. Die Signaturprüfung schützt vor manipulierten Updates.",
+    "proxyNotice": "GitHub-Proxys werden von Dritten betrieben. Sie können die IP-Adresse dieses PCs und die heruntergeladenen Dateien sehen. Installationspakete müssen die Signatur- und Versionsprüfung bestehen.",
     "unavailable": "Diese Version kann sich nicht selbst aktualisieren."
   },
   "privilege": {
     "title": "Privilegierter Dienst (optional)",
     "body": "Argus läuft mit Standardrechten. Einige Systemprozesse lassen sich damit nicht auslesen, beenden oder anpassen. Der optionale privilegierte Dienst läuft im Hintergrund als SYSTEM und ermöglicht:",
+    "bodyElevated": "Argus läuft als Administrator und benötigt den privilegierten Dienst nicht zur Prozessverwaltung, wohl aber für Kernelsensoren und die Task-Manager-Ersetzung. Der optionale privilegierte Dienst läuft im Hintergrund als SYSTEM und ermöglicht:",
     "features": {
       "end": "Prozesse anderer Benutzer beenden, anhalten oder fortsetzen, ausgenommen kritische Systemprozesse",
-      "tune": "Priorität und Effizienzmodus festlegen, auch automatisch über Regeln",
-      "inspect": "Dateisperren, Netzwerkverkehr sowie Datenträgerzugriffe aller Prozesse anzeigen",
-      "control": "Windows-Dienste steuern und Netzwerkverbindungen schließen",
+      "tune": "CPU-, I/O- und Speicherpriorität sowie Effizienzmodus setzen, auch per Regel",
+      "inspect": "Dateisperren, Netzwerkverkehr sowie Datenträgerzugriffe aller Prozesse und SMART-Daten der Datenträger anzeigen",
+      "control": "Windows-Dienste steuern und löschen sowie Netzwerkverbindungen schließen",
       "sensors": "Zugriff auf Kernelsensoren bereitstellen; der Treiber wird separat aktiviert"
     },
     "risk": "Die Berechtigung gilt für das aktuelle Windows-Konto. Jedes unter diesem Konto ausgeführte Programm kann diese Funktionen nutzen und erhält damit einen Teil der Administratorrechte. Den Dienst nur für ein selbst genutztes Konto installieren.",
     "later": "Die Installation erfordert Administratorrechte. Der Dienst kann später unter Einstellungen → Berechtigungen installiert oder deinstalliert werden.",
     "replace": "In den nächsten Schritten können Kernelsensoren und die Task-Manager-Ersetzung eingerichtet werden.",
-    "manage": "Details anzeigen oder den Dienst aktualisieren bzw. neu installieren unter Einstellungen → Berechtigungen.",
-    "elevated": "Argus läuft als Administrator und benötigt den privilegierten Dienst daher nicht zur Prozessverwaltung. Kernelsensoren und die Task-Manager-Ersetzung benötigen den Dienst weiterhin."
+    "manage": "Details anzeigen oder den Dienst aktualisieren bzw. neu installieren unter Einstellungen → Berechtigungen."
   },
   "sensors": {
     "title": "Kernelsensoren (optional)",
@@ -102,10 +107,12 @@
   "tips": {
     "title": "Einrichtung abgeschlossen",
     "body": "Einige Möglichkeiten für die schnelle Bedienung:",
-    "pages": "{keys} wechselt die Seite, {search} öffnet die Prozesssuche",
-    "menu": "Ein Rechtsklick auf einen Prozess bietet Beenden, Priorität, Effizienzmodus und Regeln an",
+    "pages": "{keys} oder {cycle} wechselt die Seite, {search} durchsucht die aktuelle Seite",
+    "menu": "Ein Rechtsklick auf einen Prozess bietet Beenden, Priorität, Effizienzmodus und Regeln an; mit Strg + Klick oder Umschalt + Klick lassen sich mehrere Prozesse gemeinsam bearbeiten",
+    "pick": "Das Fadenkreuz oben rechts auf ein beliebiges Fenster ziehen, um dessen Prozess zu finden",
     "drop": "Eine Datei oder einen Ordner auf das Fenster ziehen, um die verwendenden Prozesse zu finden",
-    "history": "Der Verlauf enthält die Ressourcennutzung und die jeweils aktivsten Prozesse",
+    "history": "Der Verlauf enthält die Ressourcennutzung und die jeweils aktivsten Prozesse; „Prozess beobachten“ im Kontextmenü eines Prozesses zeichnet dessen Werte laufend auf",
+    "ai": "Unter Einstellungen → KI-Zugriff lässt sich KI-Clients auf diesem Computer erlauben, Prozesse, Leistung und Verlauf über MCP zu lesen",
     "reopen": "Diese Einführung lässt sich jederzeit auf der Seite Info erneut öffnen."
   },
   "administrator": "Argus automatisch als Administrator ausführen, um Prozesse und Autostart-Einträge anderer Benutzer zu verwalten. Standardmäßig deaktiviert; bei der ersten Aktivierung fordert Windows eine Freigabe an."

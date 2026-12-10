@@ -22,7 +22,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
       - name: Tag matches the version files, the changelog and the update key
@@ -38,19 +38,21 @@ jobs:
     needs: verify
     uses: ./.github/workflows/check.yml
 
-  publish:
-    name: Build and publish
+  build:
+    name: Build (${{ matrix.arch }})
     needs: check
-    # Stable releases and prereleases share beta.json. Keep every pending tag;
-    # the publisher also checks SemVer because jobs can reach this queue out of order.
-    concurrency:
-      group: release-publication
-      queue: max
-      cancel-in-progress: false
-    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-latest
+            toolchain: stable-x86_64-pc-windows-msvc
+          - arch: arm64
+            runner: windows-11-arm
+            toolchain: stable-aarch64-pc-windows-msvc
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
-    permissions:
-      contents: write
     defaults:
       run:
         shell: bash
@@ -58,62 +60,73 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
       # No dependency or build caches: release binaries come from a clean build.
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
-          version: 12.18.0
+          version: 12.26.0
       - name: Install Rust
         run: |
-          rustup toolchain install stable-x86_64-pc-windows-msvc --profile minimal --no-self-update
-          rustup default stable-x86_64-pc-windows-msvc
+          rustup toolchain install ${{ matrix.toolchain }} --profile minimal --no-self-update
+          rustup default ${{ matrix.toolchain }}
       - run: pnpm install --frozen-lockfile
       - name: Version
         run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
 
-      # Builds the embedded task manager helpers, the native argus.exe and the
-      # NSIS installer, and signs the installer for the in-app updater. Local
-      # builds leave the updater artifacts off, so they need no key.
+      # Builds the embedded task manager helpers, the native argus.exe, the
+      # NSIS installer and the signer, without the signing keys: the build
+      # scripts of every dependency and the packaging run here. Local builds
+      # leave the updater artifacts off, so they need no key either.
       - name: Install NSIS
-        run: choco install nsis --version=3.13 -y --no-progress
+        shell: pwsh
+        run: ./scripts/install-nsis.ps1
       # A release shows its version alone; other builds name their commit
       # (build-support/build-version.rs).
       - name: Build
         env:
           ARGUS_BUILD_METADATA: ""
-          ARGUS_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          ARGUS_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
-          node scripts/build.mjs --installer
-          setup=$(ls target/release/bundle/nsis/*-setup.exe)
-          cargo run --locked -p argus-update-signer -- "$VERSION" "$setup"
-
-      # A secret that does not match the public key would ship an update that
-      # every installed copy rejects.
-      - name: Check the update signature
-        run: |
-          setup=$(ls target/release/bundle/nsis/*-setup.exe)
-          node scripts/release.mjs check-signature "$VERSION" "$setup" "$setup.sig"
+          node scripts/build.mjs --installer --arch "${{ matrix.arch }}"
+          cargo build --locked -p argus-update-signer
 
       # The update dialog shows only notes signed with the same key, bound to
-      # the version like the installer.
-      - name: Sign the release notes
+      # the version like the installer; the next step signs them.
+      - name: Release notes
+        if: matrix.arch == 'x64'
+        run: node scripts/release.mjs release-notes "$VERSION" release-notes.json
+
+      # The keys reach the signer built above and nothing else. With
+      # ARGUS_PQ_SIGNING_KEY set it also writes the ML-DSA signature (.pqsig),
+      # which releases need once resources/app.json lists post-quantum keys.
+      - name: Sign the installer and the release notes
         env:
           ARGUS_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           ARGUS_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          ARGUS_PQ_SIGNING_KEY: ${{ secrets.ARGUS_PQ_SIGNING_KEY }}
         run: |
-          node scripts/release.mjs release-notes "$VERSION" release-notes.json
-          cargo run --locked -p argus-update-signer -- "$VERSION" release-notes.json
-          node scripts/release.mjs check-signature "$VERSION" release-notes.json release-notes.json.sig
+          target/debug/argus-update-signer.exe "$VERSION" "target/release/bundle/nsis/Argus_${VERSION}_${{ matrix.arch }}-setup.exe"
+          if [[ "${{ matrix.arch }}" == "x64" ]]; then
+            target/debug/argus-update-signer.exe "$VERSION" release-notes.json
+          fi
+
+      # A secret that does not match the public key would ship an update that
+      # every installed copy rejects.
+      - name: Check the update signatures
+        run: |
+          setup="target/release/bundle/nsis/Argus_${VERSION}_${{ matrix.arch }}-setup.exe"
+          node scripts/release.mjs check-signature "$VERSION" "$setup" "$setup.sig"
+          if [[ "${{ matrix.arch }}" == "x64" ]]; then
+            node scripts/release.mjs check-signature "$VERSION" release-notes.json release-notes.json.sig
+          fi
 
       # PowerShell, not bash: Git Bash rewrites /S and /D=... into paths.
       - name: Install and uninstall silently
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $setup = (Get-ChildItem target/release/bundle/nsis/*-setup.exe | Select-Object -First 1).FullName
+          $setup = (Resolve-Path "target/release/bundle/nsis/Argus_${env:VERSION}_${{ matrix.arch }}-setup.exe").Path
           $dir = Join-Path $env:RUNNER_TEMP "argus-smoke"
           # Installed for all users (the runner is an administrator), so the entry is under HKLM.
           $key = "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Argus"
@@ -152,17 +165,137 @@ jobs:
           node scripts/uninstall-smoke.mjs $dir
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Collect assets
+      - name: Stage release artifacts
         run: |
-          mkdir assets
-          setup=$(ls target/release/bundle/nsis/*-setup.exe)
-          cp "$setup" assets/
-          cp target/release/argus.exe "assets/Argus_${VERSION}_x64.exe"
-          (cd assets && sha256sum -- * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          mkdir staged
+          setup="target/release/bundle/nsis/Argus_${VERSION}_${{ matrix.arch }}-setup.exe"
+          cp "$setup" "$setup.sig" staged/
+          if [[ -f "$setup.pqsig" ]]; then cp "$setup.pqsig" staged/; fi
+          cp target/release/argus.exe "staged/Argus_${VERSION}_${{ matrix.arch }}.exe"
+          if [[ "${{ matrix.arch }}" == "x64" ]]; then
+            cp release-notes.json release-notes.json.sig staged/
+            if [[ -f release-notes.json.pqsig ]]; then cp release-notes.json.pqsig staged/; fi
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ matrix.arch }}
+          path: staged/*
+          if-no-files-found: error
+          retention-days: 1
+
+  # The release files and the update manifest, made once for the checks
+  # below and the release itself.
+  manifest:
+    name: Update manifest
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - name: Version
+        run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+      - name: Collect and verify artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p incoming/x64 incoming/arm64 publication/assets
+          gh run download "$GITHUB_RUN_ID" -n release-x64 -D incoming/x64
+          gh run download "$GITHUB_RUN_ID" -n release-arm64 -D incoming/arm64
+          x64_setup="incoming/x64/Argus_${VERSION}_x64-setup.exe"
+          arm64_setup="incoming/arm64/Argus_${VERSION}_arm64-setup.exe"
+          node scripts/release.mjs check-signature "$VERSION" "$x64_setup" "$x64_setup.sig"
+          node scripts/release.mjs check-signature "$VERSION" "$arm64_setup" "$arm64_setup.sig"
+          node scripts/release.mjs check-signature "$VERSION" incoming/x64/release-notes.json incoming/x64/release-notes.json.sig
+          cp "$x64_setup" "incoming/x64/Argus_${VERSION}_x64.exe" publication/assets/
+          cp "$arm64_setup" "incoming/arm64/Argus_${VERSION}_arm64.exe" publication/assets/
+          (cd publication/assets && sha256sum -- * > SHA256SUMS.txt && cat SHA256SUMS.txt)
           # Update manifests; the beta channel also offers stable releases.
-          node scripts/release.mjs manifest "$VERSION" "$setup" "$setup.sig" \
-            release-notes.json release-notes.json.sig > manifest.json
-          cat manifest.json
+          node scripts/release.mjs manifest "$VERSION" \
+            "$x64_setup" "$x64_setup.sig" \
+            --arm64 "$arm64_setup" "$arm64_setup.sig" \
+            incoming/x64/release-notes.json incoming/x64/release-notes.json.sig > publication/manifest.json
+          cat publication/manifest.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-publication
+          path: publication/
+          if-no-files-found: error
+          retention-days: 1
+
+  # Installed copies check an update with the keys built into them. The new
+  # build and the builds the update channels offer now (where they have the
+  # check) must accept this release before it goes out, each on its own
+  # architecture.
+  accept:
+    name: Updaters accept the release (${{ matrix.arch }})
+    needs: manifest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-latest
+          - arch: arm64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - name: Version
+        run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-publication
+          path: publication
+      - name: The new and the published updaters accept the release
+        run: node scripts/update-acceptance.mjs "$VERSION" "${{ matrix.arch }}" publication/manifest.json publication/assets
+
+  publish:
+    name: Publish release
+    needs: accept
+    # Stable releases and prereleases share beta.json. Keep every pending tag;
+    # the publisher also checks SemVer because jobs can reach this queue out of order.
+    concurrency:
+      group: release-publication
+      queue: max
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - name: Version
+        run: echo "VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+      - name: Collect the release files and the manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" -n release-publication -D publication
+          mv publication/assets assets
+          mv publication/manifest.json manifest.json
 
       - name: Publish release
         env:
@@ -173,7 +306,7 @@ jobs:
 
           ---
 
-          [代码签名策略（Code signing policy）](https://github.com/Ray-lea/Argus/blob/main/README.md#code-signing-policy) · [Code signing policy (English)](https://github.com/Ray-lea/Argus/blob/main/README.en.md#code-signing-policy)
+          [代码签名策略（Code signing policy）](https://github.com/Ray-lea/Argus/blob/main/README.md#code-signing-policy) · [Code signing policy (English)](https://github.com/Ray-lea/Argus/blob/main/readme/README.en.md#code-signing-policy)
           POLICY
           if [[ "$VERSION" == *-* ]]; then
             gh release create "$GITHUB_REF_NAME" assets/* --verify-tag --prerelease \
@@ -193,3 +326,12 @@ jobs:
     uses: ./.github/workflows/website.yml
     secrets:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+  winget:
+    needs: publish
+    if: ${{ !contains(github.ref_name, '-') && vars.ARGUS_WINGET_PUBLISH == 'true' }}
+    uses: ./.github/workflows/winget.yml
+    with:
+      version: ${{ github.ref_name }}
+    secrets:
+      WINGET_GITHUB_TOKEN: ${{ secrets.WINGET_GITHUB_TOKEN }}

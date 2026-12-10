@@ -7,9 +7,10 @@
 //! workflow), fetched from GitHub, the official mirror, or a GitHub proxy. The
 //! installer must carry a signature from the key in resources/app.json that also
 //! covers its version (the trusted comment's `version:`), so a proxy can
-//! withhold an update but not alter or downgrade one. The release notes the
-//! update dialog shows are signed the same way; notes that fail the check are
-//! not shown.
+//! withhold an update but not alter or downgrade one. Builds that list
+//! post-quantum keys also check the ML-DSA signature beside it
+//! (update_signature.rs). The release notes the update dialog shows are signed
+//! the same way; notes that fail the check are not shown.
 //!
 //! A downloaded installer is kept in the app's local data folder together
 //! with what the dialog shows about it, so it survives a restart. It is
@@ -17,18 +18,21 @@
 //! its version is installed.
 
 use std::borrow::Cow;
-use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use crate::native_runtime::{Host, Url};
+use crate::native_runtime::{Host, HostEvent, Url};
+use crate::update_signature::{SIGNATURE, Signatures, TrustedKeys, verify_update};
+use crate::update_state::{Inner, Ready};
+pub use crate::update_state::{InstallError, ReleaseEntry, UpdatePhase, UpdateStatus, Updates};
 use crate::update_transport::{Error, Update};
 use argus_core::tr;
+use argus_update_signature::{Arch, Artifact};
 use serde::{Deserialize, Serialize};
 
-use crate::settings::{SettingsStore, UpdateChannel, UpdateRoute};
+use crate::settings::{UpdateChannel, UpdateRoute};
 
 /// The upstream repository and its official release distribution hosts.
 pub(crate) const REPO: &str = "https://github.com/Ray-lea/Argus";
@@ -57,55 +61,15 @@ const PROGRESS_EVERY: Duration = Duration::from_millis(250);
 const MAX_NOTES_BYTES: usize = 512 * 1024;
 const MAX_RELEASES: usize = 50;
 
-/// One changelog entry, as changelog/zh-CN.md has it.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct ReleaseEntry {
-    pub version: String,
-    /// `YYYY-MM-DD`.
-    pub date: String,
-    /// The entry's Markdown.
-    pub notes: String,
-    /// The entry in other languages, by locale (`de-DE`: changelog/de-DE.md).
-    /// Notes signed before 0.3 have none, those up to 0.4.0 English only.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub translations: BTreeMap<String, String>,
-}
-
-#[derive(Debug, Clone, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct UpdateStatus {
-    /// `disabled`, `idle`, `checking`, `upToDate`, `available` (only for the
-    /// standalone exe), `downloading`, `ready`, `installing` or `error`.
-    pub state: &'static str,
-    pub version: Option<String>,
-    /// Signed changelog entries of `version` and the releases before it,
-    /// newest first.
-    pub releases: Option<Vec<ReleaseEntry>>,
-    /// Plain-text notes of a manifest without signed ones (releases before
-    /// 0.2). Not signed; not set when signed notes failed the check.
-    pub notes: Option<String>,
-    /// Release date, Unix ms.
-    pub date: Option<i64>,
-    pub received: u64,
-    /// The installer's size once known.
-    pub total: Option<u64>,
-    /// Why the last check failed, or why updates are disabled.
-    pub error: Option<String>,
-    /// Last finished check, Unix ms.
-    pub checked_at: Option<i64>,
-    /// Where the last answer came from: "GitHub" or the proxy's host.
-    pub source: Option<String>,
-    /// Not an installation (the standalone exe): updates are downloaded by hand.
-    pub portable: bool,
-}
-
 /// Release notes as a manifest carries them (`argus` in latest.json): the
-/// exact text that was signed, and its signature.
+/// exact text that was signed, and its signatures.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct SignedNotes {
+pub(crate) struct SignedNotes {
     release_notes: String,
     signature: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pq_signature: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -123,134 +87,12 @@ struct Pending {
     /// The installer's file name in the updates folder.
     file: String,
     signature: String,
+    /// Kept by releases that check post-quantum signatures; older records have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pq_signature: Option<String>,
     date: Option<i64>,
-    notes: Option<String>,
     signed_notes: Option<SignedNotes>,
     source: Option<String>,
-}
-
-/// The verified installer of `version`, on disk.
-#[derive(Clone)]
-struct Ready {
-    version: String,
-    path: PathBuf,
-    signature: String,
-}
-
-struct Inner {
-    status: UpdateStatus,
-    ready: Option<Ready>,
-    next_check: i64,
-    /// A check is running (`check`); there is never more than one.
-    checking: bool,
-    /// Bumped by `reset`: what a running check finds after that belongs to
-    /// the channel before, so it drops it and looks again.
-    generation: u64,
-}
-
-impl Inner {
-    fn new(status: UpdateStatus) -> Self {
-        Self {
-            status,
-            ready: None,
-            next_check: 0,
-            checking: false,
-            generation: 0,
-        }
-    }
-
-    /// Forgets the downloaded update (another channel), unless an installer
-    /// is starting. A check under way looks again once it ends, so meanwhile
-    /// the state says checking. Returns whether it forgot.
-    fn reset(&mut self) -> bool {
-        if matches!(self.status.state, "disabled" | "installing") {
-            return false;
-        }
-        self.generation += 1;
-        self.ready = None;
-        self.next_check = 0;
-        self.status = UpdateStatus {
-            state: if self.checking { "checking" } else { "idle" },
-            portable: self.status.portable,
-            ..Default::default()
-        };
-        true
-    }
-
-    /// Starts a check unless one is running: its generation.
-    fn begin_check(&mut self) -> Option<u64> {
-        if self.checking {
-            return None;
-        }
-        self.checking = true;
-        Some(self.generation)
-    }
-
-    /// Ends a check of `generation`, or returns the generation to check again
-    /// for when a reset came meanwhile. Under the same lock as `reset`, so a
-    /// reset either reaches this check or finds none running and the caller
-    /// starts one.
-    fn end_check(&mut self, generation: u64) -> Option<u64> {
-        if self.generation != generation {
-            return Some(self.generation);
-        }
-        self.checking = false;
-        None
-    }
-
-    /// Whether what a check of `generation` found still applies: not after a
-    /// reset, and never while an installer is starting, whose state only the
-    /// install itself ends.
-    fn current(&self, generation: u64) -> bool {
-        self.generation == generation && self.status.state != "installing"
-    }
-
-    /// Hands out the ready installer to run, now installing.
-    fn start_install(&mut self) -> Option<Ready> {
-        let ready = self
-            .ready
-            .clone()
-            .filter(|_| self.status.state == "ready")?;
-        self.status.state = "installing";
-        self.status.error = None;
-        Some(ready)
-    }
-
-    /// The installer did not start: offered again, with `error` unless the
-    /// administrator prompt was declined; or, `changed` on disk, dropped.
-    fn install_failed(&mut self, changed: bool, error: Option<String>) {
-        if self.status.state != "installing" {
-            return;
-        }
-        if changed {
-            self.ready = None;
-            self.next_check = 0;
-            self.status.state = "error";
-        } else {
-            self.status.state = "ready";
-        }
-        self.status.error = error;
-    }
-}
-
-pub struct Updates(Mutex<Inner>);
-
-/// Why an update was not installed. `cancelled`: the administrator prompt
-/// was declined, which is no failure.
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct InstallError {
-    cancelled: bool,
-    message: String,
-}
-
-impl InstallError {
-    fn failed(message: String) -> Self {
-        Self {
-            cancelled: false,
-            message,
-        }
-    }
 }
 
 fn now_ms() -> i64 {
@@ -259,12 +101,8 @@ fn now_ms() -> i64 {
         .map_or(0, |d| d.as_millis() as i64)
 }
 
-fn pubkey(_app: &Host) -> String {
-    argus_app::config::manifest()["updater"]["pubkey"]
-        .as_str()
-        .unwrap_or_default()
-        .to_string()
-}
+/// What this machine's installer is signed as.
+const INSTALLER: Artifact = Artifact::Installer(Arch::current());
 
 /// Whether this image is a portable download rather than the installation:
 /// the installed argus.exe, or a copy made from it (an administrator start's,
@@ -275,7 +113,7 @@ fn is_portable(id: &str) -> bool {
     let Ok(exe) = std::env::current_exe() else {
         return true;
     };
-    let installed = crate::commands::autostart::installed(argus_app::config::product_name());
+    let installed = crate::autostart::installed(argus_app::config::product_name());
     let admin_source = argus_service::admin::is_copy(&exe, id)
         .then(|| argus_service::admin::source(id))
         .flatten();
@@ -323,63 +161,105 @@ pub fn run_mode() -> Option<i32> {
         })
 }
 
-pub fn init(app: &Host) {
-    let portable = is_portable(&app.config().identifier);
-    let disabled = if cfg!(debug_assertions) {
-        Some(tr!("updater.devBuild"))
-    } else if pubkey(app).is_empty() {
-        Some(tr!("updater.noPublicKey"))
-    } else {
-        None
-    };
+/// The updates of this run, and whether they are checked for (`start`).
+/// `settings_unread`: the saved settings could not be read at start
+/// (`SettingsStore::unread`).
+pub fn init_updates(identifier: &str, settings_unread: bool) -> (Updates, bool) {
+    let portable = is_portable(identifier);
+    let key_empty = argus_app::config::manifest()["updater"]["pubkey"]
+        .as_str()
+        .unwrap_or_default()
+        .is_empty();
+    let disabled = disabled_reason(cfg!(debug_assertions), key_empty, settings_unread);
     let status = UpdateStatus {
         state: if disabled.is_some() {
-            "disabled"
+            UpdatePhase::Disabled
         } else {
-            "idle"
+            UpdatePhase::Idle
         },
         error: disabled.clone(),
         portable,
         ..Default::default()
     };
-    app.manage(Updates(Mutex::new(Inner::new(status))));
-    if disabled.is_some() {
-        return;
+    // Only an installation that checks for updates has a kept installer to
+    // read back first (`start`).
+    let restored = tokio::sync::watch::Sender::new(disabled.is_some() || portable);
+    (
+        Updates(Mutex::new(Inner::new(status)), restored),
+        disabled.is_none(),
+    )
+}
+
+/// Why this run looks for no update, as the updates card says it; None when
+/// it does. Settings that could not be read say whether to look, where from
+/// and through what: neither the checks nor the restoring of an installer
+/// an update kept (`restore`) go by the defaults, but wait for a later
+/// start to read them.
+fn disabled_reason(dev_build: bool, key_empty: bool, settings_unread: bool) -> Option<String> {
+    if settings_unread {
+        Some(tr!("app.settingsUnread"))
+    } else if dev_build {
+        Some(tr!("updater.devBuild"))
+    } else if key_empty {
+        Some(tr!("updater.noPublicKey"))
+    } else {
+        None
     }
-    let app = app.clone();
-    let _ = std::thread::Builder::new()
-        .name("argus-updates".into())
-        .spawn(move || {
+}
+
+pub fn start(app: &Host) {
+    let portable = app.updates().0.lock().unwrap().status.portable;
+    let host = app.clone();
+    spawn_worker(
+        std::thread::Builder::new().name("argus-updates".into()),
+        app.updates(),
+        move || {
+            let app = host;
             if !portable {
                 restore(&app);
+                app.updates().1.send_replace(true);
             }
             std::thread::sleep(FIRST_CHECK);
             loop {
-                let due = app.state::<SettingsStore>().get().update_check
-                    && now_ms() >= app.state::<Updates>().0.lock().unwrap().next_check;
+                let due = app.settings().get().update_check
+                    && now_ms() >= app.updates().0.lock().unwrap().next_check;
                 if due {
                     crate::async_runtime::block_on(check(&app));
                 }
                 std::thread::sleep(TICK);
             }
-        });
+        },
+    );
+}
+
+/// Runs `work` on a thread from `builder`. Without that thread nothing reads
+/// the installer kept from the last run back (`restore`), so checks must not
+/// wait for it (`restored`).
+fn spawn_worker(
+    builder: std::thread::Builder,
+    updates: &Updates,
+    work: impl FnOnce() + Send + 'static,
+) {
+    if builder.spawn(work).is_err() {
+        updates.1.send_replace(true);
+    }
 }
 
 pub fn status(app: &Host) -> UpdateStatus {
-    app.state::<Updates>().0.lock().unwrap().status.clone()
+    app.updates().0.lock().unwrap().status.clone()
 }
 
 fn publish(app: &Host, status: &UpdateStatus) {
-    let _ = app.emit("update-status", status);
+    app.emit(HostEvent::UpdateStatus(status.clone()));
     let offered = status
         .version
         .as_deref()
-        .filter(|_| matches!(status.state, "ready" | "available"));
+        .filter(|_| matches!(status.state, UpdatePhase::Ready | UpdatePhase::Available));
     crate::shell::set_tray_update(app, offered);
 }
 
 fn update_status(app: &Host, f: impl FnOnce(&mut Inner)) {
-    let updates = app.state::<Updates>();
+    let updates = app.updates();
     let status = {
         let mut inner = updates.0.lock().unwrap();
         f(&mut inner);
@@ -391,7 +271,7 @@ fn update_status(app: &Host, f: impl FnOnce(&mut Inner)) {
 /// Applies what a check of `generation` found, unless that no longer applies
 /// (`Inner::current`). Returns whether it did.
 fn update_found(app: &Host, generation: u64, f: impl FnOnce(&mut Inner)) -> bool {
-    let updates = app.state::<Updates>();
+    let updates = app.updates();
     let status = {
         let mut inner = updates.0.lock().unwrap();
         if !inner.current(generation) {
@@ -449,7 +329,11 @@ impl ReleaseSource {
     }
 
     fn artifact(&self, original: &Url, version: &str) -> Result<Url, String> {
-        let file = file_name(version).ok_or_else(|| tr!("updater.invalidVersion"))?;
+        self.artifact_for(original, version, crate::platform::INSTALLER_ARCH)
+    }
+
+    fn artifact_for(&self, original: &Url, version: &str, arch: &str) -> Result<Url, String> {
+        let file = file_name_for(version, arch).ok_or_else(|| tr!("updater.invalidVersion"))?;
         let upstream = format!("{REPO}/releases/download/v{version}/{file}");
         let mirror = format!("{OFFICIAL_DOWNLOADS}/v{version}/{file}");
         let github_url = if original.as_str() == mirror {
@@ -458,12 +342,22 @@ impl ReleaseSource {
             original.as_str()
         };
         match self {
-            Self::GitHub => via(github_url, None),
+            // Direct requests go to GitHub alone: another host a manifest
+            // names would learn this computer's address. A proxy's own host
+            // stays the one asked.
+            Self::GitHub => via(github_url, None)
+                .ok()
+                .filter(on_github)
+                .ok_or_else(|| tr!("updater.addressInvalid")),
             Self::Proxy(prefix) => via(github_url, Some(prefix)),
             Self::Official if github_url == upstream => via(&mirror, None),
             Self::Official => Err(tr!("updater.notFound")),
         }
     }
+}
+
+fn on_github(url: &Url) -> bool {
+    Url::parse(REPO).is_ok_and(|repo| repo.origin() == url.origin())
 }
 
 fn sources(route: UpdateRoute, proxy: &str) -> Vec<ReleaseSource> {
@@ -487,8 +381,14 @@ fn sources(route: UpdateRoute, proxy: &str) -> Vec<ReleaseSource> {
     }
 }
 
+/// `url`, through the proxy prefix `source` if there is one. A prefix that
+/// makes no address was written into the settings by hand: Argus saves only
+/// those `normalize_proxy` accepts.
 fn via(url: &str, source: Option<&str>) -> Result<Url, String> {
-    Url::parse(&format!("{}{url}", source.unwrap_or_default())).map_err(|e| e.to_string())
+    Url::parse(&format!("{}{url}", source.unwrap_or_default())).map_err(|_| match source {
+        Some(_) => tr!("updater.proxyInvalid"),
+        None => tr!("updater.addressInvalid"),
+    })
 }
 
 /// Checks that a proxy prefix is an https URL the GitHub URL can follow.
@@ -513,15 +413,60 @@ fn describe(e: &Error) -> String {
         Error::Minisign | Error::MissingSignedVersion => {
             tr!("updater.signatureFailed")
         }
-        Error::ReleaseNotFound => tr!("updater.notFound"),
-        Error::Reqwest(e) if e.is_timeout() => tr!("updater.timeout"),
-        Error::Reqwest(e) if e.is_connect() => tr!("updater.connectFailed"),
-        other => other.to_string(),
+        Error::ReleaseNotFound | Error::Prerelease => tr!("updater.notFound"),
+        Error::Reqwest(e) => RequestFailure::of(e).text(),
     }
 }
 
-/// What the diagnostic log records for a failed signature check.
-const SIGNATURE: &str = "signature or certificate validation failed";
+/// What kept a request to a release source from its answer, as far as
+/// reqwest tells it: said in the interface's words, never in reqwest's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RequestFailure {
+    Timeout,
+    /// The server's name did not resolve.
+    Dns,
+    /// No connection, a failed TLS handshake included: reqwest tells the
+    /// two apart only through the TLS crate's own error type.
+    Connect,
+    /// The server answered with an error status.
+    Status(u16),
+    /// The answer broke off or could not be read.
+    Interrupted,
+    Redirects,
+    Other,
+}
+
+impl RequestFailure {
+    fn of(e: &reqwest::Error) -> Self {
+        if e.is_timeout() {
+            Self::Timeout
+        } else if e.is_dns() {
+            Self::Dns
+        } else if e.is_connect() {
+            Self::Connect
+        } else if let Some(status) = e.status() {
+            Self::Status(status.as_u16())
+        } else if e.is_body() || e.is_decode() {
+            Self::Interrupted
+        } else if e.is_redirect() {
+            Self::Redirects
+        } else {
+            Self::Other
+        }
+    }
+
+    fn text(self) -> String {
+        match self {
+            Self::Timeout => tr!("updater.timeout"),
+            Self::Dns => tr!("updater.dnsFailed"),
+            Self::Connect => tr!("updater.connectFailed"),
+            Self::Status(code) => tr!("updater.httpStatus", code = code),
+            Self::Interrupted => tr!("updater.interrupted"),
+            Self::Redirects => tr!("updater.redirects"),
+            Self::Other => tr!("updater.requestFailed"),
+        }
+    }
+}
 
 /// What the log records about an updater error: fixed English words, never
 /// the interface text from `describe` (in Chinese it classifies as nothing
@@ -530,6 +475,7 @@ fn cause(e: &Error) -> Cow<'static, str> {
     match e {
         _ if signature_error(e) => SIGNATURE.into(),
         Error::ReleaseNotFound => "not found".into(),
+        Error::Prerelease => "a prerelease for the stable channel".into(),
         Error::Reqwest(e) => format!(
             "http_status={:?}; timeout={}; connect={}; body={}; causes={}",
             e.status().map(|s| s.as_u16()),
@@ -557,7 +503,8 @@ impl Failed {
         }
     }
 
-    /// A source address that does not parse (a proxy written into the settings by hand).
+    /// A source address that does not parse (a proxy written into the settings
+    /// by hand), or a download address the source does not fetch.
     fn address(shown: String) -> Self {
         Self {
             shown,
@@ -579,60 +526,57 @@ fn signature_error(e: &Error) -> bool {
     matches!(e, Error::Minisign | Error::MissingSignedVersion)
 }
 
-/// Checks a minisign signature and the version it was signed for (the
-/// trusted comment's `version:`), as releases up to 0.3.4 do. The error is
-/// for the log only.
-pub(crate) fn verify_signed(
-    data: &[u8],
-    signature: &str,
-    pubkey: &str,
-    version: &str,
-) -> Result<(), &'static str> {
-    use base64::Engine;
-    use minisign_verify::{PublicKey, Signature};
-    let failed = || SIGNATURE;
-    // Tauri stores both as base64 of the minisign text files.
-    let text = |base64: &str| {
-        base64::engine::general_purpose::STANDARD
-            .decode(base64.trim())
-            .ok()
-            .and_then(|bytes| String::from_utf8(bytes).ok())
-            .ok_or_else(failed)
-    };
-    let key = PublicKey::decode(&text(pubkey)?).map_err(|_| failed())?;
-    let signature = Signature::decode(&text(signature)?).map_err(|_| failed())?;
-    key.verify(data, &signature, true).map_err(|_| failed())?;
-    // Only now is the trusted comment, and the version in it, known to be signed.
-    let signed = signature
-        .trusted_comment()
-        .split('\t')
-        .find_map(|field| field.strip_prefix("version:"));
-    match signed {
-        Some(v) if v.trim_start_matches('v') == version.trim_start_matches('v') => Ok(()),
-        _ => Err(failed()),
+/// The signed release notes a manifest carries, if any. A post-quantum
+/// signature that is not text counts as none, as an installer's does
+/// (`PlatformEntry::read`): the keys decide whether the notes may show
+/// without one.
+pub(crate) fn signed_notes(raw: &serde_json::Value) -> Option<SignedNotes> {
+    let mut notes = raw.get("argus")?.clone();
+    if let Some(fields) = notes.as_object_mut()
+        && let Some(kind) = fields.get("pqSignature").and_then(not_text)
+    {
+        fields.remove("pqSignature");
+        // Each check of the same manifest finds it again.
+        argus_core::diagnostics::warn(
+            "update release notes",
+            format_args!("pqSignature is {kind}; taken as none"),
+        );
+    }
+    serde_json::from_value(notes).ok()
+}
+
+/// What a JSON value that should be text is instead, for the log; `None`
+/// for text and null.
+fn not_text(value: &serde_json::Value) -> Option<&'static str> {
+    use serde_json::Value;
+    match value {
+        Value::Bool(_) => Some("a boolean"),
+        Value::Number(_) => Some("a number"),
+        Value::Array(_) => Some("an array"),
+        Value::Object(_) => Some("an object"),
+        Value::String(_) | Value::Null => None,
     }
 }
 
-/// The signed release notes a manifest carries, if any.
-fn signed_notes(raw: &serde_json::Value) -> Option<SignedNotes> {
-    raw.get("argus")
-        .and_then(|value| serde_json::from_value(value.clone()).ok())
-}
-
-/// The changelog entries in signed notes, once they pass the signature. The
+/// The changelog entries in signed notes, once they pass the signatures. The
 /// error is for the log only.
-fn open_notes(
+pub(crate) fn open_notes(
     notes: &SignedNotes,
-    pubkey: &str,
+    keys: &TrustedKeys,
     version: &str,
 ) -> Result<Vec<ReleaseEntry>, &'static str> {
     if notes.release_notes.len() > MAX_NOTES_BYTES {
         return Err(SIGNATURE);
     }
-    verify_signed(
+    let signatures = Signatures {
+        minisign: &notes.signature,
+        pq: notes.pq_signature.as_deref(),
+    };
+    verify_update(
         notes.release_notes.as_bytes(),
-        &notes.signature,
-        pubkey,
+        signatures,
+        keys,
+        Artifact::ReleaseNotes,
         version,
     )?;
     let payload: NotesPayload =
@@ -645,39 +589,42 @@ fn open_notes(
     Ok(releases)
 }
 
-/// What the dialog may show about `version`: the signed entries, or plain
-/// notes from a manifest that has none. Notes that fail the signature are
-/// dropped along with the plain ones beside them.
+/// What the dialog may show about `version`: the signed entries, once they
+/// pass the signature.
 fn notes_for(
     signed: Option<&SignedNotes>,
-    plain: Option<String>,
-    pubkey: &str,
+    keys: &TrustedKeys,
     version: &str,
-) -> (Option<Vec<ReleaseEntry>>, Option<String>) {
-    match signed {
-        None => (None, plain),
-        Some(signed) => match open_notes(signed, pubkey, version) {
-            Ok(releases) => (Some(releases), plain),
-            Err(e) => {
-                log::warn!("release notes rejected: {e}");
-                (None, None)
-            }
-        },
+) -> Option<Vec<ReleaseEntry>> {
+    let signed = signed?;
+    match open_notes(signed, keys, version) {
+        Ok(releases) => Some(releases),
+        Err(e) => {
+            log::warn!("release notes rejected: {e}");
+            None
+        }
     }
 }
 
-async fn find(
-    app: &Host,
-    channel: UpdateChannel,
-    source: &ReleaseSource,
-) -> Result<Option<Update>, Failed> {
+/// The release `source` offers in `channel`. A prerelease the stable
+/// channel's manifest names fails the source (`Error::Prerelease`): the next
+/// one is asked, and an installer kept meanwhile stays.
+async fn find(channel: UpdateChannel, source: &ReleaseSource) -> Result<Option<Update>, Failed> {
     crate::update_transport::check(
         source.manifest(channel).map_err(Failed::address)?,
-        &pubkey(app),
+        &TrustedKeys::embedded(),
         MANIFEST_TIMEOUT,
+        channel == UpdateChannel::Beta,
     )
     .await
     .map_err(|e| Failed::of(&e))
+}
+
+/// Whether `channel` offers `version`: the stable channel releases alone,
+/// the beta channel prereleases as well.
+fn offers(channel: UpdateChannel, version: &str) -> bool {
+    channel == UpdateChannel::Beta
+        || semver::Version::parse(version).is_ok_and(|version| version.pre.is_empty())
 }
 
 /// Checks the chosen channel and downloads a newer release. Does nothing while
@@ -686,25 +633,31 @@ async fn find(
 /// newer one replaces it. What it finds after a reset (another channel) is
 /// dropped, and it looks again; nothing it finds changes a starting install.
 pub async fn check(app: &Host) {
+    restored(app.updates()).await;
     // A quiet check leaves the state as it is, so the state alone cannot keep
     // two checks from running at once. Release builds abort on a panic, so
     // `checking` needs no guard against unwinding.
-    let Some(mut generation) = app.state::<Updates>().0.lock().unwrap().begin_check() else {
+    let Some(mut generation) = app.updates().0.lock().unwrap().begin_check() else {
         return;
     };
     loop {
         check_once(app, generation).await;
-        let again = app
-            .state::<Updates>()
-            .0
-            .lock()
-            .unwrap()
-            .end_check(generation);
+        let again = app.updates().0.lock().unwrap().end_check(generation);
         match again {
             Some(next) => generation = next,
             None => break,
         }
     }
+}
+
+/// Waits until the installer kept from the last run has been read back
+/// (`start`). What a check finds decides about that installer: a check
+/// before it would not see it, so could not withdraw it, and `restore`,
+/// finding that check under way, would leave it on disk to be offered at
+/// the next start.
+async fn restored(updates: &Updates) {
+    // The sender lives as long as `updates`.
+    let _ = updates.1.subscribe().wait_for(|done| *done).await;
 }
 
 async fn check_once(app: &Host, generation: u64) {
@@ -713,11 +666,14 @@ async fn check_once(app: &Host, generation: u64) {
     update_status(app, |inner| {
         // `checking` (a reset during the last pass) and `downloading` are this
         // check's own: `begin_check` lets only one run.
-        busy = matches!(inner.status.state, "disabled" | "installing");
+        busy = matches!(
+            inner.status.state,
+            UpdatePhase::Disabled | UpdatePhase::Installing
+        );
         quiet = inner.ready.is_some();
         if !busy && !quiet {
             inner.status = UpdateStatus {
-                state: "checking",
+                state: UpdatePhase::Checking,
                 portable: inner.status.portable,
                 checked_at: inner.status.checked_at,
                 ..Default::default()
@@ -728,14 +684,14 @@ async fn check_once(app: &Host, generation: u64) {
         return;
     }
 
-    let settings = app.state::<SettingsStore>().get();
+    let settings = app.settings().get();
     let sources = sources(settings.update_route, &settings.update_proxy);
     // What each source said: for the dialog, and (`causes`) for the log.
     let mut failures = Vec::new();
     let mut causes = Vec::new();
     let mut found = None;
     for (index, source) in sources.iter().enumerate() {
-        match find(app, settings.update_channel, source).await {
+        match find(settings.update_channel, source).await {
             Ok(update) => {
                 found = Some((index, update));
                 break;
@@ -758,7 +714,7 @@ async fn check_once(app: &Host, generation: u64) {
             inner.next_check = now + RETRY_AFTER_MS;
             // A downloaded update can still be installed.
             if inner.ready.is_none() {
-                inner.status.state = "error";
+                inner.status.state = UpdatePhase::Error;
                 inner.status.error = Some(join(&failures));
                 inner.status.checked_at = Some(now);
             }
@@ -774,7 +730,7 @@ async fn check_once(app: &Host, generation: u64) {
             had = inner.ready.take().is_some();
             inner.next_check = now + CHECK_EVERY_MS;
             inner.status = UpdateStatus {
-                state: "upToDate",
+                state: UpdatePhase::UpToDate,
                 checked_at: Some(now),
                 source: Some(source),
                 portable: inner.status.portable,
@@ -788,46 +744,35 @@ async fn check_once(app: &Host, generation: u64) {
     };
 
     log::info!("update available");
-    let key = pubkey(app);
     let signed = signed_notes(&update.raw_json);
-    let (releases, notes) = notes_for(signed.as_ref(), update.body.clone(), &key, &update.version);
+    let releases = notes_for(signed.as_ref(), &TrustedKeys::embedded(), &update.version);
     let date = update.date.map(|d| d.unix_timestamp() * 1000);
-    let mut already = false;
-    let mut portable = false;
-    // The offer a failed download of a newer release falls back to.
-    let mut previous = None;
-    let applies = update_found(app, generation, |inner| {
+    let found = UpdateStatus {
+        version: Some(update.version.clone()),
+        releases: releases.clone(),
+        date,
+        checked_at: Some(now),
+        source: Some(source),
+        ..Default::default()
+    };
+    let mut taken = None;
+    update_found(app, generation, |inner| {
         inner.next_check = now + CHECK_EVERY_MS;
-        portable = inner.status.portable;
-        already = inner
-            .ready
-            .as_ref()
-            .is_some_and(|r| r.version == update.version && r.signature == update.signature);
-        if inner.ready.is_some() && !already && inner.status.state == "ready" {
-            previous = Some(inner.status.clone());
-        }
-        let size = if already { inner.status.total } else { None };
-        inner.status = UpdateStatus {
-            state: if already {
-                "ready"
-            } else if inner.status.portable {
-                "available"
-            } else {
-                "downloading"
-            },
-            version: Some(update.version.clone()),
-            releases: releases.clone(),
-            notes: notes.clone(),
-            date,
-            received: size.unwrap_or_default(),
-            total: size,
-            checked_at: Some(now),
-            source: Some(source),
-            portable: inner.status.portable,
-            ..Default::default()
-        };
+        taken = Some(take_up(inner, found, &update.signature));
     });
-    if !applies || already || portable {
+    let Some(TakenUp {
+        download,
+        previous,
+        withdrawn,
+    }) = taken
+    else {
+        return;
+    };
+    // Gone before the download, so that a restart cannot offer it again.
+    if withdrawn {
+        discard(app);
+    }
+    if !download {
         return;
     }
 
@@ -878,8 +823,8 @@ async fn check_once(app: &Host, generation: u64) {
                     channel: settings.update_channel,
                     file: String::new(),
                     signature: update.signature.clone(),
+                    pq_signature: update.pq_signature.clone(),
                     date,
-                    notes: notes.clone(),
                     signed_notes: signed.clone().filter(|_| releases.is_some()),
                     source: Some(host.clone()),
                 };
@@ -887,15 +832,14 @@ async fn check_once(app: &Host, generation: u64) {
                     Ok(ready) => {
                         let kept = update_found(app, generation, |inner| {
                             inner.ready = Some(ready);
-                            inner.status.state = "ready";
+                            inner.status.state = UpdatePhase::Ready;
                             inner.status.received = bytes.len() as u64;
                             inner.status.total = Some(bytes.len() as u64);
                             inner.status.source = Some(host);
                         });
                         if kept {
                             log::info!("update downloaded");
-                        } else if app.state::<Updates>().0.lock().unwrap().generation != generation
-                        {
+                        } else if app.updates().0.lock().unwrap().generation != generation {
                             // Of the channel before a reset, which removed
                             // the folder already; only this check wrote it
                             // since, and it runs again (`check`).
@@ -929,16 +873,75 @@ async fn check_once(app: &Host, generation: u64) {
         }
     }
     log::warn!("update download failed: {}", causes.join("; "));
+    let error = tr!("updater.downloadFailed", error = join(&failures));
     update_found(app, generation, |inner| {
         inner.next_check = now + RETRY_AFTER_MS;
-        match previous.take().filter(|_| inner.ready.is_some()) {
-            Some(offer) => inner.status = offer,
-            None => {
-                inner.status.state = "error";
-                inner.status.error = Some(tr!("updater.downloadFailed", error = join(&failures)));
-            }
-        }
+        download_failed(inner, previous, error);
     });
+}
+
+/// What offering a release a check found leaves to do.
+struct TakenUp {
+    /// Download its installer: not the one kept already, and this is an
+    /// installation.
+    download: bool,
+    /// The offer a failed download falls back to: the installer kept for an
+    /// older release.
+    previous: Option<UpdateStatus>,
+    /// The installer kept was of a newer release, withdrawn since: it is no
+    /// longer offered, and its files go.
+    withdrawn: bool,
+}
+
+/// Offers the release a check found: `found` has its version, notes and
+/// source, `signature` is its installer's.
+fn take_up(inner: &mut Inner, found: UpdateStatus, signature: &str) -> TakenUp {
+    let withdrawn = inner.ready.as_ref().is_some_and(|r| {
+        found
+            .version
+            .as_deref()
+            .is_some_and(|version| ranks_above(&r.version, version))
+    });
+    if withdrawn {
+        inner.ready = None;
+    }
+    let kept = inner.ready.as_ref().is_some_and(|r| {
+        found.version.as_deref() == Some(r.version.as_str()) && r.signature == signature
+    });
+    let previous = (inner.ready.is_some() && !kept && inner.status.state == UpdatePhase::Ready)
+        .then(|| inner.status.clone());
+    let size = if kept { inner.status.total } else { None };
+    let portable = inner.status.portable;
+    inner.status = UpdateStatus {
+        state: if kept {
+            UpdatePhase::Ready
+        } else if portable {
+            UpdatePhase::Available
+        } else {
+            UpdatePhase::Downloading
+        },
+        received: size.unwrap_or_default(),
+        total: size,
+        portable,
+        ..found
+    };
+    TakenUp {
+        download: !kept && !portable,
+        previous,
+        withdrawn,
+    }
+}
+
+/// The found release's installer did not download: the installer kept for an
+/// older release stays offered, or the check failed with `error`.
+fn download_failed(inner: &mut Inner, previous: Option<UpdateStatus>, error: String) {
+    match previous.filter(|_| inner.ready.is_some()) {
+        Some(offer) => inner.status = offer,
+        None => {
+            inner.status.state = UpdatePhase::Error;
+            inner.status.error = Some(error);
+        }
+    }
 }
 
 fn updates_dir(app: &Host) -> Option<PathBuf> {
@@ -950,11 +953,15 @@ fn updates_dir(app: &Host) -> Option<PathBuf> {
 
 /// A version is only ever part of a file name; anything else stays out.
 fn file_name(version: &str) -> Option<String> {
+    file_name_for(version, crate::platform::INSTALLER_ARCH)
+}
+
+fn file_name_for(version: &str, arch: &str) -> Option<String> {
     (!version.is_empty()
         && version
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+')))
-    .then(|| format!("Argus_{version}_x64-setup.exe"))
+    .then(|| format!("Argus_{version}_{arch}-setup.exe"))
 }
 
 /// Saves a verified installer for later. An older one stays until the new one
@@ -964,7 +971,7 @@ fn keep(app: &Host, mut pending: Pending, bytes: &[u8]) -> Result<Ready, String>
     let name = file_name(&pending.version).ok_or_else(|| tr!("updater.invalidVersion"))?;
     fs::create_dir_all(&dir).map_err(|e| {
         argus_core::diagnostics::file_failure("update cache directory creation", &dir, &e);
-        e.to_string()
+        argus_core::os_message::io_error(&e)
     })?;
     let path = dir.join(&name);
     write_new(&path, bytes)?;
@@ -984,6 +991,7 @@ fn keep(app: &Host, mut pending: Pending, bytes: &[u8]) -> Result<Ready, String>
         version: pending.version,
         path,
         signature: pending.signature,
+        pq_signature: pending.pq_signature,
     })
 }
 
@@ -1007,7 +1015,7 @@ fn write_new(path: &Path, bytes: &[u8]) -> Result<(), String> {
                 ),
             );
             let _ = fs::remove_file(&partial);
-            e.to_string()
+            argus_core::os_message::io_error(&e)
         })
 }
 
@@ -1032,37 +1040,61 @@ fn newer(version: &str, than: &str) -> bool {
     }
 }
 
+/// Whether release `version` ranks above `than` by SemVer precedence, which
+/// leaves build metadata out: of two builds of one release, neither was
+/// withdrawn for the other.
+fn ranks_above(version: &str, than: &str) -> bool {
+    match (
+        semver::Version::parse(version),
+        semver::Version::parse(than),
+    ) {
+        (Ok(a), Ok(b)) => a.cmp_precedence(&b).is_gt(),
+        _ => false,
+    }
+}
+
+/// Whether an installer kept from an earlier run may still be offered in
+/// `channel`, once it passes its signatures again.
+fn restorable(pending: &Pending, channel: UpdateChannel) -> bool {
+    pending.channel == channel
+        && offers(channel, &pending.version)
+        && newer(&pending.version, env!("CARGO_PKG_VERSION"))
+        && file_name(&pending.version).as_deref() == Some(pending.file.as_str())
+}
+
 /// Offers an installer kept from an earlier run after checking it again, or
 /// removes it once its version is installed or no longer belongs to the
 /// chosen channel.
 fn restore(app: &Host) {
     let Some(dir) = updates_dir(app) else { return };
-    let generation = app.state::<Updates>().0.lock().unwrap().generation;
+    let generation = app.updates().0.lock().unwrap().generation;
     let Ok(text) = fs::read_to_string(dir.join(PENDING)) else {
         if dir.exists() {
             discard(app);
         }
         return;
     };
-    let channel = app.state::<SettingsStore>().get().update_channel;
-    let kept = serde_json::from_str::<Pending>(&text).ok().filter(|p| {
-        p.channel == channel
-            && newer(&p.version, env!("CARGO_PKG_VERSION"))
-            && file_name(&p.version).as_deref() == Some(p.file.as_str())
-    });
+    let channel = app.settings().get().update_channel;
+    let kept = serde_json::from_str::<Pending>(&text)
+        .ok()
+        .filter(|p| restorable(p, channel));
     let Some(pending) = kept else {
         discard(app);
         return;
     };
     let path = dir.join(&pending.file);
-    let key = pubkey(app);
+    let keys = TrustedKeys::embedded();
+    let signatures = Signatures {
+        minisign: &pending.signature,
+        pq: pending.pq_signature.as_deref(),
+    };
     let size = match fs::read(&path)
         .map_err(|e| {
             argus_core::diagnostics::file_failure("kept update read", &path, &e);
             Cow::Owned(argus_core::diagnostics::io(&e))
         })
         .and_then(|bytes| {
-            verify_signed(&bytes, &pending.signature, &key, &pending.version)
+            verify_update(&bytes, signatures, &keys, INSTALLER, &pending.version)
                 .map(|_| bytes.len() as u64)
                 .map_err(Cow::from)
         }) {
@@ -1073,28 +1105,23 @@ fn restore(app: &Host) {
             return;
         }
     };
-    let (releases, notes) = notes_for(
-        pending.signed_notes.as_ref(),
-        pending.notes.clone(),
-        &key,
-        &pending.version,
-    );
+    let releases = notes_for(pending.signed_notes.as_ref(), &keys, &pending.version);
     update_status(app, |inner| {
-        // A check that already got further wins, and a reset (another
-        // channel) meanwhile removed the installer.
-        if inner.status.state != "idle" || inner.generation != generation {
+        // No check runs before this (`restored`); a reset (another channel)
+        // meanwhile removed the installer.
+        if inner.status.state != UpdatePhase::Idle || inner.generation != generation {
             return;
         }
         inner.ready = Some(Ready {
             version: pending.version.clone(),
             path,
             signature: pending.signature.clone(),
+            pq_signature: pending.pq_signature.clone(),
         });
         inner.status = UpdateStatus {
-            state: "ready",
+            state: UpdatePhase::Ready,
             version: Some(pending.version),
             releases,
-            notes,
             date: pending.date,
             received: size,
             total: Some(size),
@@ -1108,7 +1135,7 @@ fn restore(app: &Host) {
 /// Starts the downloaded installer, which exits Argus and relaunches it.
 /// Returns only when it did not start. Must not run on the main thread.
 pub fn install(app: &Host) -> Result<(), InstallError> {
-    let updates = app.state::<Updates>();
+    let updates = app.updates();
     let ready = {
         let mut inner = updates.0.lock().unwrap();
         let ready = inner
@@ -1182,19 +1209,21 @@ enum Failure {
 }
 
 impl Failure {
-    /// An io error's text carries its code ("(os error 5)") in any language.
+    /// Rust's text for an io error carries its code ("(os error 5)") in any
+    /// language. What it shows is looked up in the interface language where Windows has
+    /// it; what it logs keeps only the code.
     fn io(e: &std::io::Error) -> Self {
-        let shown = e.to_string();
         Self::Other {
-            logged: argus_core::diagnostics::failure(&shown),
-            shown,
+            logged: argus_core::diagnostics::failure(&e.to_string()),
+            shown: argus_core::os_message::io_error(e),
         }
     }
 
     /// A Windows error's message is in the system's language; its code is not.
     fn system(e: &windows::core::Error) -> Self {
+        let code = e.code().0 as u32;
         Self::Other {
-            shown: e.message(),
+            shown: argus_core::os_message::hresult_text(code),
             logged: argus_core::diagnostics::failure(&format!("{:#010x}", e.code().0 as u32)),
         }
     }
@@ -1234,12 +1263,24 @@ fn launch(app: &Host, ready: &Ready) -> Failure {
         argus_core::diagnostics::file_failure("update installer read", &ready.path, &e);
         return Failure::io(&e);
     }
-    if verify_signed(&bytes, &ready.signature, &pubkey(app), &ready.version).is_err() {
+    let signatures = Signatures {
+        minisign: &ready.signature,
+        pq: ready.pq_signature.as_deref(),
+    };
+    let keys = TrustedKeys::embedded();
+    if verify_update(&bytes, signatures, &keys, INSTALLER, &ready.version).is_err() {
         return Failure::Changed;
     }
     drop(bytes);
+    let held = match Held::new(file, &ready.path) {
+        Ok(held) => held,
+        Err(e) => {
+            argus_core::diagnostics::file_failure("update installer path", &ready.path, &e);
+            return Failure::io(&e);
+        }
+    };
 
-    let path = HSTRING::from(ready.path.as_os_str());
+    let path = HSTRING::from(held.path.as_os_str());
     let parameters = HSTRING::from(format!("/P /UPDATE /R /ARGS {UPDATED_ARG}"));
     let mut info = SHELLEXECUTEINFOW {
         cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
@@ -1259,21 +1300,153 @@ fn launch(app: &Host, ready: &Ready) -> Failure {
                 format!(
                     "{}; path={}",
                     argus_core::diagnostics::code(e.code().0 as u32),
+                    // The cache path, which the filter redacts; the real
+                    // one may hold an account name it does not know.
                     argus_core::diagnostics::path(&ready.path)
                 ),
             );
             Failure::system(&e)
         };
     }
-    drop(file);
-    // std::process::exit skips RunEvent::Exit.
-    crate::window_state::flush();
-    crate::disk_reads::finish();
-    app.state::<crate::AppState>().sampler.shutdown();
-    crate::stop_network_session();
-    crate::frontend::flush_preferences();
-    log::logger().flush();
-    std::process::exit(0);
+    drop(held);
+    crate::exit_now(app)
+}
+
+/// The kept installer, from its signature check until it has started. The
+/// file stays open without write or delete sharing: it cannot be written,
+/// renamed or replaced meanwhile, and no folder above it can be renamed
+/// while it is open; a folder with something in it cannot become a
+/// junction either. The installer starts from that real path rather than
+/// the one it was opened by, where a link (the junction that moving AppData
+/// to another drive leaves, say) can be pointed elsewhere at any time.
+///
+/// Not covered: after the last look (`Held::new`) and before the shell opens
+/// the path, the file itself can still be made a reparse point, through a
+/// handle that only writes attributes (share modes do not keep that out).
+/// One that sends the open elsewhere, a symbolic link, takes the privilege
+/// to create symbolic links or developer mode. Closing that gap would mean
+/// starting the installer from a place the user cannot write, which only a
+/// privileged helper could provide.
+struct Held {
+    _file: fs::File,
+    /// The real path, in the form the shell is given.
+    path: PathBuf,
+}
+
+impl Held {
+    /// Holds `file`, opened by the path `opened`. Fails with
+    /// ERROR_STOPPED_ON_SYMLINK where the real path passes a reparse point
+    /// (a link's target can change while the file is open), or the file is
+    /// no longer what that path leads to.
+    fn new(file: fs::File, opened: &Path) -> std::io::Result<Self> {
+        let real = final_path(&file)?;
+        no_links_on(&real)?;
+        let path = opened
+            .file_name()
+            .and_then(|name| launch_path(&real, name))
+            .ok_or_else(linked)?;
+        // Again, right before the installer starts.
+        if final_path(&file)? != real || reparse_point(&file)? {
+            return Err(linked());
+        }
+        Ok(Self { _file: file, path })
+    }
+}
+
+/// Where an open file is, every link on the way resolved: `\\?\C:\…`, or
+/// `\\?\UNC\…` on a network share.
+fn final_path(file: &fs::File) -> std::io::Result<PathBuf> {
+    use std::os::windows::ffi::OsStringExt;
+    use std::os::windows::io::AsRawHandle;
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::Storage::FileSystem::{
+        FILE_NAME_NORMALIZED, GETFINALPATHNAMEBYHANDLE_FLAGS, GetFinalPathNameByHandleW,
+        VOLUME_NAME_DOS,
+    };
+    let mut buffer = vec![0u16; 512];
+    loop {
+        let length = unsafe {
+            GetFinalPathNameByHandleW(
+                HANDLE(file.as_raw_handle()),
+                &mut buffer,
+                GETFINALPATHNAMEBYHANDLE_FLAGS(FILE_NAME_NORMALIZED.0 | VOLUME_NAME_DOS.0),
+            )
+        } as usize;
+        if length == 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+        // A buffer too small gets the length it needs, the null included.
+        if length < buffer.len() {
+            buffer.truncate(length);
+            return Ok(PathBuf::from(std::ffi::OsString::from_wide(&buffer)));
+        }
+        buffer.resize(length, 0);
+    }
+}
+
+/// Fails where a folder on the real path `real` is a reparse point, a link
+/// or a volume mounted on a folder say: the open file keeps the folders from
+/// being renamed, not a link's target from changing. Only attributes are
+/// read, which takes no access a folder could deny and no handle that could
+/// get in another program's way.
+fn no_links_on(real: &Path) -> std::io::Result<()> {
+    use std::os::windows::fs::MetadataExt;
+    use windows::Win32::Storage::FileSystem::{
+        FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_REPARSE_POINT,
+    };
+    for folder in real.ancestors().skip(1) {
+        let attributes = fs::symlink_metadata(folder)?.file_attributes();
+        if attributes & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0
+            || attributes & FILE_ATTRIBUTE_DIRECTORY.0 == 0
+        {
+            return Err(linked());
+        }
+    }
+    Ok(())
+}
+
+/// Whether `file` is a reparse point. One set after the file was opened,
+/// through a handle that only writes attributes (share modes do not keep
+/// that out), can make its path lead elsewhere.
+fn reparse_point(file: &fs::File) -> std::io::Result<bool> {
+    use std::os::windows::fs::MetadataExt;
+    use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
+    Ok(file.metadata()?.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT.0 != 0)
+}
+
+/// The real path `real` (`\\?\…`) in the usual form the shell is given:
+/// only if that form leads to the same place (it drops the trailing dot of
+/// a folder's name, for one) and the file is still called `name`, whose
+/// type decides what the shell does with it.
+fn launch_path(real: &Path, name: &std::ffi::OsStr) -> Option<PathBuf> {
+    use std::path::{Component, Prefix};
+    let mut parts = real.components();
+    let Some(Component::Prefix(prefix)) = parts.next() else {
+        return None;
+    };
+    let mut path = match prefix.kind() {
+        Prefix::VerbatimDisk(drive) => PathBuf::from(format!("{}:", char::from(drive))),
+        Prefix::VerbatimUNC(server, share) => {
+            let mut unc = std::ffi::OsString::from(r"\\");
+            unc.push(server);
+            unc.push(r"\");
+            unc.push(share);
+            PathBuf::from(unc)
+        }
+        _ => return None,
+    };
+    path.extend(parts);
+    let same = std::path::absolute(&path).is_ok_and(|usual| usual == path);
+    let named = path
+        .file_name()
+        .is_some_and(|own| own.eq_ignore_ascii_case(name));
+    (same && named).then_some(path)
+}
+
+/// Why a checked installer is not started: the way to it passes a link.
+fn linked() -> std::io::Error {
+    use windows::Win32::Foundation::ERROR_STOPPED_ON_SYMLINK;
+    std::io::Error::from_raw_os_error(ERROR_STOPPED_ON_SYMLINK.0 as i32)
 }
 
 /// Whether the app was relaunched by an update started from the tray; clears the marker.
@@ -1328,6 +1501,22 @@ mod tests {
         assert!(installed_image(copy, None, None, true));
     }
 
+    /// Settings that could not be read at start keep a release build from
+    /// looking for updates this run, and say so before any other reason.
+    #[test]
+    fn settings_unread_hold_back_the_update_checks() {
+        assert!(disabled_reason(false, false, false).is_none());
+        assert!(disabled_reason(false, false, true).is_some());
+        assert_eq!(
+            disabled_reason(true, true, true),
+            disabled_reason(false, false, true)
+        );
+        assert_ne!(
+            disabled_reason(true, false, false),
+            disabled_reason(false, false, true)
+        );
+    }
+
     #[test]
     fn sources_follow_the_route() {
         let proxy = "https://example.org/";
@@ -1364,33 +1553,116 @@ mod tests {
         assert_eq!(ReleaseSource::GitHub.label(), "GitHub");
     }
 
+    /// A proxy written into the settings by hand that makes no address is
+    /// told in the interface's words, not the URL parser's.
+    #[test]
+    fn a_proxy_that_makes_no_address_is_told_as_such() {
+        crate::catalog::register();
+        let source = ReleaseSource::Proxy("contoso proxy/".into());
+        let error = source.manifest(UpdateChannel::Stable).unwrap_err();
+        assert_eq!(error, tr!("updater.proxyInvalid"));
+        assert_ne!(error, "updater.proxyInvalid");
+        assert_eq!(source.label(), "proxy");
+    }
+
+    /// Every kind of failed request has a text of its own in the interface's
+    /// words, an error status with its code, never reqwest's English.
+    #[test]
+    fn a_failed_request_is_told_in_the_interfaces_words() {
+        crate::catalog::register();
+        let kinds = [
+            RequestFailure::Timeout,
+            RequestFailure::Dns,
+            RequestFailure::Connect,
+            RequestFailure::Status(404),
+            RequestFailure::Interrupted,
+            RequestFailure::Redirects,
+            RequestFailure::Other,
+        ];
+        let texts = kinds.map(RequestFailure::text);
+        for (i, (kind, text)) in kinds.iter().zip(&texts).enumerate() {
+            assert!(!text.starts_with("updater."), "{kind:?} has no text");
+            assert!(!texts[..i].contains(text), "{kind:?} is told like another");
+        }
+        assert!(RequestFailure::Status(503).text().contains("503"));
+        // A request that cannot be built fails at once, offline.
+        let error = reqwest::Client::new()
+            .get("not an address")
+            .build()
+            .unwrap_err();
+        assert_eq!(RequestFailure::of(&error), RequestFailure::Other);
+        let error = Error::Reqwest(error);
+        assert_ne!(describe(&error), error.to_string());
+    }
+
+    /// An error status from the server, as a proxy that lacks a file
+    /// answers, is told by its code.
+    #[test]
+    fn an_error_status_is_told_by_its_code() {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut request = [0u8; 1024];
+            let _ = stream.read(&mut request);
+            stream
+                .write_all(
+                    b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                )
+                .unwrap();
+        });
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        let error = runtime.block_on(async {
+            reqwest::Client::builder()
+                .no_proxy()
+                .build()
+                .unwrap()
+                .get(format!("http://{address}/"))
+                .send()
+                .await
+                .unwrap()
+                .error_for_status()
+                .unwrap_err()
+        });
+        server.join().unwrap();
+        assert_eq!(RequestFailure::of(&error), RequestFailure::Status(404));
+    }
+
     #[test]
     fn mirrored_manifests_and_installers_fall_back_to_the_same_upstream_version() {
         let version = "1.2.3-beta.1";
-        let upstream = Url::parse(&format!(
-            "{REPO}/releases/download/v{version}/Argus_{version}_x64-setup.exe"
-        ))
-        .unwrap();
-        let mirror = ReleaseSource::Official
-            .artifact(&upstream, version)
+        for arch in ["x64", "arm64"] {
+            let upstream = Url::parse(&format!(
+                "{REPO}/releases/download/v{version}/Argus_{version}_{arch}-setup.exe"
+            ))
             .unwrap();
-        assert_eq!(mirror.host_str(), Some("dl.argustask.com"));
-        assert_eq!(
-            ReleaseSource::GitHub.artifact(&mirror, version).unwrap(),
-            upstream
-        );
-        assert_eq!(
-            ReleaseSource::Proxy("https://example.org/".into())
-                .artifact(&mirror, version)
-                .unwrap()
-                .as_str(),
-            format!("https://example.org/{upstream}")
-        );
-        assert!(
-            ReleaseSource::Official
-                .artifact(&upstream, "1.2.2")
-                .is_err()
-        );
+            let mirror = ReleaseSource::Official
+                .artifact_for(&upstream, version, arch)
+                .unwrap();
+            assert_eq!(mirror.host_str(), Some("dl.argustask.com"));
+            assert_eq!(
+                ReleaseSource::GitHub
+                    .artifact_for(&mirror, version, arch)
+                    .unwrap(),
+                upstream
+            );
+            assert_eq!(
+                ReleaseSource::Proxy("https://example.org/".into())
+                    .artifact_for(&mirror, version, arch)
+                    .unwrap()
+                    .as_str(),
+                format!("https://example.org/{upstream}")
+            );
+            assert!(
+                ReleaseSource::Official
+                    .artifact_for(&upstream, "1.2.2", arch)
+                    .is_err()
+            );
+        }
         for (channel, file) in [
             (UpdateChannel::Stable, "latest.json"),
             (UpdateChannel::Beta, "beta.json"),
@@ -1403,6 +1675,48 @@ mod tests {
                 ReleaseSource::GitHub.manifest(channel).unwrap().as_str(),
                 format!("{REPO}/releases/latest/download/{file}")
             );
+        }
+    }
+
+    /// The direct route connects to GitHub alone. A manifest that names
+    /// another host (one a proxy answered with, say) fails on it, before any
+    /// request; proxies keep their own host.
+    #[test]
+    fn a_direct_download_goes_to_github_only() {
+        let (version, arch) = ("1.2.3", "x64");
+        let file = format!("Argus_{version}_{arch}-setup.exe");
+        let upstream = Url::parse(&format!("{REPO}/releases/download/v{version}/{file}")).unwrap();
+        let mirror = Url::parse(&format!("{OFFICIAL_DOWNLOADS}/v{version}/{file}")).unwrap();
+        for original in [&upstream, &mirror] {
+            assert_eq!(
+                ReleaseSource::GitHub
+                    .artifact_for(original, version, arch)
+                    .unwrap(),
+                upstream
+            );
+        }
+        let foreign = [
+            format!("https://downloads.example.net/v{version}/{file}"),
+            format!("https://github.com.example.net/v{version}/{file}"),
+            // The mirror, but not this release's entry there.
+            format!("{OFFICIAL_DOWNLOADS}/v1.2.2/{file}"),
+        ];
+        for original in foreign.map(|url| Url::parse(&url).unwrap()) {
+            assert!(
+                ReleaseSource::GitHub
+                    .artifact_for(&original, version, arch)
+                    .is_err(),
+                "{original}"
+            );
+            assert!(
+                ReleaseSource::Official
+                    .artifact_for(&original, version, arch)
+                    .is_err()
+            );
+            let proxied = ReleaseSource::Proxy("https://example.org/".into())
+                .artifact_for(&original, version, arch)
+                .unwrap();
+            assert_eq!(proxied.host_str(), Some("example.org"));
         }
     }
 
@@ -1424,19 +1738,21 @@ mod tests {
     #[test]
     fn kept_installers_have_plain_names() {
         assert_eq!(
-            file_name("0.2.0-beta.1").as_deref(),
+            file_name_for("0.2.0-beta.1", "x64").as_deref(),
             Some("Argus_0.2.0-beta.1_x64-setup.exe")
+        );
+        assert_eq!(
+            file_name_for("0.2.0-beta.1", "arm64").as_deref(),
+            Some("Argus_0.2.0-beta.1_arm64-setup.exe")
         );
         assert_eq!(file_name("../x"), None);
         assert_eq!(file_name("1.0\\x"), None);
         assert_eq!(file_name(""), None);
     }
 
-    // Signed with a throwaway key (`tauri signer generate`), never a release key.
-    const TEST_KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDJDNkMyMzZCOTYwN0Q2MTAKUldRUTFnZVdheU5zTElwbGNISW5BM004RDlaYWhmZ1ZRNkFONXFqdmI0YnY1dnZTMnFhWWdiU3gK";
-    const DATA: &[u8] = b"argus signed data";
-    /// `DATA`, signed for version 1.2.3.
-    const DATA_SIG: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRUTFnZVdheU5zTExIN1c3aUMxUE10KzNRblg5eWwvb1J3aFUyZ1VTR1AvdVdTVkxKU1NvL2VRSldYd1FuMjFOUCt6V1dZRmNMNllOM3dwOWdWM3Y2SDRFY2tPekxTM0FVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzkyMTg2NDc3CWZpbGU6ZGF0YS5iaW4JdmVyc2lvbjoxLjIuMwpqVW1oV3FjNEMvSnFqdHJ3bjFYOVVEMlQ3RnY4TVE4eUg2WVN4YXhQeGtTSWhkWXk5SkZ6cFlVaU1LQUNpSGZyYmUwLy9YWHRjYWFOYmhuM0Ixd2hBdz09Cg==";
+    // Signed with throwaway keys, never a release key.
+    use crate::update_signature::tests::{DATA, DATA_SIG, TEST_KEY, keys, pq_key};
+    use crate::update_signature::verify_signed;
     /// `DATA`, signed without a version.
     const DATA_SIG_UNVERSIONED: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRUTFnZVdheU5zTEUvbURUZlN0SGlaRGdENVVoNkhHR0N2WDhFeTNQTXc4d2w1YWowTER1QmpvL0pNck51L3YxTmkwOUtid0ZWa0tmL1JxRFA2MlFXR3pBU3IwNGhXUWd3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzkyMTg2NDgwCWZpbGU6ZGF0YS5iaW4KMW56UFRSTUlyNC9wcFI5aS8wd09xcVZPemp5K2c2VFVwU09CMWRpelpEMlFlSG0yc1ZEMnoxanNYcmROUUd4VFhKeTM2YkxhRTRyMjQyOUFuM0lHRGc9PQo=";
     const NOTES: &str = r####"{"version":"1.2.3","releases":[{"version":"1.2.3","date":"2026-10-20","notes":"### Fixes\n\n- A fix"},{"version":"1.2.2","date":"2026-10-01","notes":"- Older"}]}"####;
@@ -1454,32 +1770,29 @@ mod tests {
         assert!(verify_signed(DATA, "not base64", TEST_KEY, "1.2.3").is_err());
     }
 
+    fn notes(text: &str, pq_signature: Option<String>) -> SignedNotes {
+        SignedNotes {
+            release_notes: text.into(),
+            signature: NOTES_SIG.into(),
+            pq_signature,
+        }
+    }
+
     #[test]
     fn release_notes_show_only_when_signed() {
-        let signed = SignedNotes {
-            release_notes: NOTES.into(),
-            signature: NOTES_SIG.into(),
-        };
-        let releases = open_notes(&signed, TEST_KEY, "1.2.3").unwrap();
+        let keys = keys(None, false);
+        let signed = notes(NOTES, None);
+        let releases = open_notes(&signed, &keys, "1.2.3").unwrap();
         assert_eq!(releases.len(), 2);
         assert_eq!(releases[0].version, "1.2.3");
         assert_eq!(releases[1].notes, "- Older");
-        assert!(open_notes(&signed, TEST_KEY, "1.2.4").is_err());
+        assert!(open_notes(&signed, &keys, "1.2.4").is_err());
 
-        let altered = SignedNotes {
-            release_notes: NOTES.replace("A fix", "A fiX"),
-            signature: NOTES_SIG.into(),
-        };
-        assert!(open_notes(&altered, TEST_KEY, "1.2.3").is_err());
-        // Altered notes take the unsigned text beside them down too.
-        assert_eq!(
-            notes_for(Some(&altered), Some("plain".into()), TEST_KEY, "1.2.3"),
-            (None, None)
-        );
-        assert_eq!(
-            notes_for(None, Some("plain".into()), TEST_KEY, "1.2.3"),
-            (None, Some("plain".into()))
-        );
+        let altered = notes(&NOTES.replace("A fix", "A fiX"), None);
+        assert!(open_notes(&altered, &keys, "1.2.3").is_err());
+        assert!(notes_for(Some(&signed), &keys, "1.2.3").is_some());
+        assert!(notes_for(Some(&altered), &keys, "1.2.3").is_none());
+        assert!(notes_for(None, &keys, "1.2.3").is_none());
 
         let manifest = serde_json::json!({
             "version": "1.2.3",
@@ -1487,7 +1800,85 @@ mod tests {
         });
         let found = signed_notes(&manifest).unwrap();
         assert_eq!(found.release_notes, NOTES);
+        assert_eq!(found.pq_signature, None);
         assert!(signed_notes(&serde_json::json!({ "version": "1.2.3" })).is_none());
+    }
+
+    #[test]
+    fn release_notes_carry_their_post_quantum_signature() {
+        let pq = pq_key();
+        let required = keys(Some(&pq), true);
+        let signature = pq
+            .sign(Artifact::ReleaseNotes, "1.2.3", NOTES.as_bytes())
+            .unwrap();
+        let manifest = serde_json::json!({
+            "version": "1.2.3",
+            "argus": { "releaseNotes": NOTES, "signature": NOTES_SIG, "pqSignature": signature },
+        });
+        let found = signed_notes(&manifest).unwrap();
+        assert!(open_notes(&found, &required, "1.2.3").is_ok());
+        // An installer's signature does not vouch for the notes.
+        let installer = pq.sign(INSTALLER, "1.2.3", NOTES.as_bytes()).unwrap();
+        assert!(open_notes(&notes(NOTES, Some(installer)), &required, "1.2.3").is_err());
+        assert!(open_notes(&notes(NOTES, None), &required, "1.2.3").is_err());
+        // Until they are required, notes without one still show.
+        assert!(open_notes(&notes(NOTES, None), &keys(Some(&pq), false), "1.2.3").is_ok());
+    }
+
+    /// A post-quantum signature that is not text counts as none, as an
+    /// installer's does: the notes still show while such signatures are
+    /// optional, and not once they are required. The notes and their
+    /// minisign signature must still be text.
+    #[test]
+    fn a_malformed_optional_post_quantum_signature_leaves_the_notes() {
+        use serde_json::json;
+        let pq = pq_key();
+        for wrong in [json!(true), json!(1), json!(["x"]), json!({}), json!(null)] {
+            let manifest = json!({
+                "version": "1.2.3",
+                "argus": { "releaseNotes": NOTES, "signature": NOTES_SIG, "pqSignature": wrong },
+            });
+            let found = signed_notes(&manifest);
+            assert!(
+                found
+                    .as_ref()
+                    .is_some_and(|notes| notes.pq_signature.is_none()),
+                "{wrong}"
+            );
+            assert!(notes_for(found.as_ref(), &keys(Some(&pq), false), "1.2.3").is_some());
+            assert!(notes_for(found.as_ref(), &keys(Some(&pq), true), "1.2.3").is_none());
+        }
+        for argus in [
+            json!({ "releaseNotes": 1, "signature": NOTES_SIG }),
+            json!({ "releaseNotes": NOTES, "signature": true }),
+            json!({ "releaseNotes": NOTES }),
+            json!("notes"),
+        ] {
+            let manifest = json!({ "version": "1.2.3", "argus": argus });
+            assert!(signed_notes(&manifest).is_none(), "{argus}");
+        }
+    }
+
+    #[test]
+    fn kept_installer_records_keep_their_signatures() {
+        // Written by a release before post-quantum signatures: still read.
+        let old: Pending = serde_json::from_str(
+            r#"{"version":"1.2.3","channel":"stable","file":"Argus_1.2.3_x64-setup.exe","signature":"s","date":null,"signedNotes":null,"source":null}"#,
+        )
+        .unwrap();
+        assert_eq!(old.pq_signature, None);
+        assert!(!serde_json::to_string(&old).unwrap().contains("pqSignature"));
+        let kept = Pending {
+            pq_signature: Some("pq".into()),
+            signed_notes: Some(notes(NOTES, Some("notes pq".into()))),
+            ..old
+        };
+        let again: Pending = serde_json::from_str(&serde_json::to_string(&kept).unwrap()).unwrap();
+        assert_eq!(again.pq_signature.as_deref(), Some("pq"));
+        assert_eq!(
+            again.signed_notes.unwrap().pq_signature.as_deref(),
+            Some("notes pq")
+        );
     }
 
     #[test]
@@ -1516,6 +1907,7 @@ mod tests {
             (Error::MissingSignedVersion, SIGNATURE),
             (Error::Minisign, SIGNATURE),
             (Error::ReleaseNotFound, "not found"),
+            (Error::Prerelease, "a prerelease for the stable channel"),
         ] {
             assert_eq!(cause(&error), logged);
         }
@@ -1523,12 +1915,9 @@ mod tests {
             verify_signed(DATA, DATA_SIG, TEST_KEY, "1.2.4"),
             Err(SIGNATURE)
         );
-        let altered = SignedNotes {
-            release_notes: NOTES.replace("A fix", "A fiX"),
-            signature: NOTES_SIG.into(),
-        };
+        let altered = notes(&NOTES.replace("A fix", "A fiX"), None);
         assert_eq!(
-            open_notes(&altered, TEST_KEY, "1.2.3").err(),
+            open_notes(&altered, &keys(None, false), "1.2.3").err(),
             Some(SIGNATURE)
         );
 
@@ -1548,7 +1937,7 @@ mod tests {
 
     fn ready(version: &str) -> Inner {
         let mut inner = Inner::new(UpdateStatus {
-            state: "ready",
+            state: UpdatePhase::Ready,
             version: Some(version.into()),
             ..Default::default()
         });
@@ -1556,6 +1945,7 @@ mod tests {
             version: version.into(),
             path: PathBuf::from(version),
             signature: String::new(),
+            pq_signature: None,
         });
         inner
     }
@@ -1569,7 +1959,7 @@ mod tests {
         // check's result for the old channel no longer applies.
         assert!(inner.reset());
         assert!(inner.ready.is_none());
-        assert_eq!(inner.status.state, "checking");
+        assert_eq!(inner.status.state, UpdatePhase::Checking);
         assert!(!inner.current(first));
         // It runs again for the new channel, then ends.
         let second = inner.end_check(first).unwrap();
@@ -1579,7 +1969,7 @@ mod tests {
         assert_eq!(inner.end_check(second), None);
         // With no check running, a reset just goes idle.
         assert!(inner.reset());
-        assert_eq!(inner.status.state, "idle");
+        assert_eq!(inner.status.state, UpdatePhase::Idle);
     }
 
     #[test]
@@ -1588,7 +1978,7 @@ mod tests {
         let generation = inner.begin_check().unwrap();
         let installing = inner.start_install().unwrap();
         assert_eq!(installing.version, "0.2.0");
-        assert_eq!(inner.status.state, "installing");
+        assert_eq!(inner.status.state, UpdatePhase::Installing);
         assert!(inner.start_install().is_none(), "installing already");
         // A newer release found by the quiet check meanwhile is not applied,
         // nor taken as the offer to fall back to.
@@ -1597,16 +1987,109 @@ mod tests {
         assert_eq!(inner.end_check(generation), None);
         // The administrator prompt declined: the same update offered again.
         inner.install_failed(false, None);
-        assert_eq!(inner.status.state, "ready");
+        assert_eq!(inner.status.state, UpdatePhase::Ready);
         assert_eq!(inner.status.version.as_deref(), Some("0.2.0"));
         assert_eq!(inner.ready.as_ref().unwrap().version, "0.2.0");
         // Only an installing state is ended by the install.
         inner.install_failed(true, Some("changed".into()));
-        assert_eq!(inner.status.state, "ready");
+        assert_eq!(inner.status.state, UpdatePhase::Ready);
         inner.start_install().unwrap();
         inner.install_failed(true, Some("changed".into()));
-        assert_eq!(inner.status.state, "error");
+        assert_eq!(inner.status.state, UpdatePhase::Error);
         assert!(inner.ready.is_none());
+    }
+
+    /// A check that finds an older release than the installer kept, still
+    /// newer than this copy (the manifest went back: the kept release was
+    /// withdrawn), offers the kept one no more, even when the older release
+    /// then fails to download. A newer release's failed download leaves the
+    /// kept one offered.
+    #[test]
+    fn a_withdrawn_release_is_not_offered_again() {
+        let found = |version: &str| UpdateStatus {
+            version: Some(version.into()),
+            ..Default::default()
+        };
+        let mut inner = ready("0.9.0");
+        let taken = take_up(&mut inner, found("0.8.0"), "");
+        assert!(taken.download);
+        assert!(taken.withdrawn, "its files go too");
+        download_failed(&mut inner, taken.previous, "failed".into());
+        assert_eq!(
+            (inner.status.state, inner.status.version.as_deref()),
+            (UpdatePhase::Error, Some("0.8.0"))
+        );
+        assert!(inner.ready.is_none());
+        assert!(inner.start_install().is_none());
+
+        let mut inner = ready("0.8.0");
+        let taken = take_up(&mut inner, found("0.9.0"), "");
+        assert!(taken.download);
+        assert!(!taken.withdrawn);
+        download_failed(&mut inner, taken.previous, "failed".into());
+        assert_eq!(
+            (inner.status.state, inner.status.version.as_deref()),
+            (UpdatePhase::Ready, Some("0.8.0"))
+        );
+        assert_eq!(inner.start_install().unwrap().version, "0.8.0");
+
+        // The kept release found again: nothing to download.
+        let mut inner = ready("0.8.0");
+        let taken = take_up(&mut inner, found("0.8.0"), "");
+        assert!(!taken.download && !taken.withdrawn);
+        assert_eq!(inner.status.state, UpdatePhase::Ready);
+
+        // Another build of the kept release, which ranks the same: not a
+        // withdrawal, so the kept one stays offered should it fail.
+        let mut inner = ready("0.9.0+2");
+        let taken = take_up(&mut inner, found("0.9.0+1"), "");
+        assert!(taken.download);
+        assert!(!taken.withdrawn);
+        download_failed(&mut inner, taken.previous, "failed".into());
+        assert_eq!(
+            (inner.status.state, inner.status.version.as_deref()),
+            (UpdatePhase::Ready, Some("0.9.0+2"))
+        );
+    }
+
+    /// A check waits until the installer kept from the last run is read
+    /// back (`start`), so that it can withdraw that installer as well.
+    #[test]
+    fn checks_wait_for_the_kept_installer() {
+        use futures_util::FutureExt;
+        let updates = Updates(
+            Mutex::new(Inner::new(UpdateStatus::default())),
+            tokio::sync::watch::Sender::new(false),
+        );
+        let mut waiting = Box::pin(restored(&updates));
+        assert!(waiting.as_mut().now_or_never().is_none());
+        *updates.0.lock().unwrap() = ready("0.9.0");
+        updates.1.send_replace(true);
+        assert!(waiting.now_or_never().is_some());
+        let mut inner = updates.0.lock().unwrap();
+        let found = UpdateStatus {
+            version: Some("0.8.0".into()),
+            ..Default::default()
+        };
+        assert!(take_up(&mut inner, found, "").withdrawn);
+        drop(inner);
+        // Later checks do not wait.
+        assert!(Box::pin(restored(&updates)).now_or_never().is_some());
+    }
+
+    /// Without the updater's thread (none could be made), nothing reads the
+    /// kept installer back, so checks do not wait for it.
+    #[test]
+    fn checks_do_not_wait_without_the_updater_thread() {
+        use futures_util::FutureExt;
+        let updates = Updates(
+            Mutex::new(Inner::new(UpdateStatus::default())),
+            tokio::sync::watch::Sender::new(false),
+        );
+        // No thread can reserve a stack this large.
+        let builder = std::thread::Builder::new().stack_size(1 << 62);
+        spawn_worker(builder, &updates, || {});
+        assert!(Box::pin(restored(&updates)).now_or_never().is_some());
     }
 
     #[test]
@@ -1617,5 +2100,231 @@ mod tests {
         assert!(!newer("0.1.0", "0.1.0"));
         assert!(!newer("0.1.0", "0.2.0"));
         assert!(!newer("x", "0.1.0"));
+    }
+
+    /// The stable channel offers releases alone: an installer kept for a
+    /// prerelease is not offered there either (a manifest naming one fails
+    /// its source, `update_transport`). The beta channel takes both.
+    #[test]
+    fn the_stable_channel_takes_no_prereleases() {
+        let (stable, beta) = (UpdateChannel::Stable, UpdateChannel::Beta);
+        assert!(offers(stable, "1.2.3"));
+        assert!(offers(stable, "1.2.3+583.g4c638d7"));
+        assert!(!offers(stable, "1.2.3-beta.1"));
+        assert!(!offers(stable, "1.2.3-583"));
+        assert!(offers(beta, "1.2.3-beta.1"));
+        assert!(offers(beta, "1.2.3"));
+
+        let kept = |version: &str, channel| Pending {
+            version: version.into(),
+            channel,
+            file: file_name(version).unwrap(),
+            signature: String::new(),
+            pq_signature: None,
+            date: None,
+            signed_notes: None,
+            source: None,
+        };
+        assert!(restorable(&kept("999.0.0", stable), stable));
+        assert!(!restorable(&kept("999.0.0-beta.1", stable), stable));
+        assert!(restorable(&kept("999.0.0-beta.1", beta), beta));
+        assert!(restorable(&kept("999.0.0", beta), beta));
+        // Kept in the other channel, or no newer than this copy.
+        assert!(!restorable(&kept("999.0.0", beta), stable));
+        assert!(!restorable(&kept("0.0.1", stable), stable));
+    }
+
+    /// A folder of its own for one test, removed with what is in it.
+    struct Scratch(PathBuf);
+
+    impl Scratch {
+        fn new(test: &str) -> Self {
+            let root = std::env::temp_dir().join(format!("argus-{test}-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&root);
+            fs::create_dir_all(&root).unwrap();
+            Self(root)
+        }
+
+        /// `<folder>\updates\<name>`, written with `content`.
+        fn installer(&self, folder: &str, name: &str, content: &[u8]) -> PathBuf {
+            let updates = self.0.join(folder).join("updates");
+            fs::create_dir_all(&updates).unwrap();
+            let path = updates.join(name);
+            fs::write(&path, content).unwrap();
+            path
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            // Links are removed, never followed.
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn set_reparse_point(path: &Path, access: u32, data: &[u8]) {
+        use std::os::windows::fs::OpenOptionsExt;
+        use std::os::windows::io::AsRawHandle;
+        use windows::Win32::Foundation::HANDLE;
+        use windows::Win32::System::IO::DeviceIoControl;
+        let handle = fs::OpenOptions::new()
+            .access_mode(access)
+            // FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT
+            .custom_flags(0x0220_0000)
+            .open(path)
+            .unwrap();
+        let mut returned = 0;
+        unsafe {
+            DeviceIoControl(
+                HANDLE(handle.as_raw_handle()),
+                // FSCTL_SET_REPARSE_POINT
+                0x0009_00a4,
+                Some(data.as_ptr().cast()),
+                data.len() as u32,
+                None,
+                0,
+                Some(&mut returned),
+                None,
+            )
+        }
+        .unwrap();
+    }
+
+    /// Makes `link` a directory junction to `target`, or points it there
+    /// again: a junction needs no privilege, unlike a symbolic link.
+    fn junction(link: &Path, target: &Path) {
+        let _ = fs::create_dir(link);
+        let substitute: Vec<u16> = format!(r"\??\{}", target.display())
+            .encode_utf16()
+            .collect();
+        let length = (substitute.len() * 2) as u16;
+        // IO_REPARSE_TAG_MOUNT_POINT, then the name offsets and lengths.
+        let mut data = 0xa000_0003u32.to_le_bytes().to_vec();
+        for value in [length + 12, 0, 0, length, length + 2, 0] {
+            data.extend_from_slice(&value.to_le_bytes());
+        }
+        for value in substitute.into_iter().chain([0, 0]) {
+            data.extend_from_slice(&value.to_le_bytes());
+        }
+        // GENERIC_WRITE
+        set_reparse_point(link, 0x4000_0000, &data);
+    }
+
+    /// Opens the installer as `launch` does.
+    fn open_installer(path: &Path) -> fs::File {
+        use std::os::windows::fs::OpenOptionsExt;
+        fs::OpenOptions::new()
+            .read(true)
+            .share_mode(windows::Win32::Storage::FileSystem::FILE_SHARE_READ.0)
+            .open(path)
+            .unwrap()
+    }
+
+    /// The installer starts from where the checked file is: a link on the
+    /// way there (the junction that moving AppData leaves, say) can be
+    /// pointed elsewhere after the check. The open file keeps itself and
+    /// the folders on its real path in place, with no handle on them.
+    #[test]
+    fn the_installer_that_starts_is_the_one_checked() {
+        let scratch = Scratch::new("update-launch");
+        let name = "Argus_1.2.3_x64-setup.exe";
+        scratch.installer("real", name, b"checked");
+        scratch.installer("other", name, b"swapped");
+        let link = scratch.0.join("link");
+        junction(&link, &scratch.0.join("real"));
+        let opened = link.join("updates").join(name);
+        let held = Held::new(open_installer(&opened), &opened).unwrap();
+
+        junction(&link, &scratch.0.join("other"));
+        assert_eq!(fs::read(&opened).unwrap(), b"swapped");
+        assert_eq!(fs::read(&held.path).unwrap(), b"checked");
+        assert!(fs::rename(scratch.0.join("real"), scratch.0.join("moved")).is_err());
+        let updates = held.path.parent().unwrap();
+        assert!(fs::rename(updates, updates.with_file_name("moved")).is_err());
+        assert!(
+            fs::OpenOptions::new()
+                .append(true)
+                .open(&held.path)
+                .is_err()
+        );
+    }
+
+    /// A folder on the real path that is a link fails: its target could
+    /// change while the file is open.
+    #[test]
+    fn folders_that_are_links_are_refused() {
+        let scratch = Scratch::new("update-folders");
+        let name = "Argus_1.2.3_x64-setup.exe";
+        let real = fs::canonicalize(scratch.installer("real", name, b"checked")).unwrap();
+        no_links_on(&real).unwrap();
+        junction(&scratch.0.join("link"), &scratch.0.join("real"));
+        let through = fs::canonicalize(&scratch.0)
+            .unwrap()
+            .join("link")
+            .join("updates")
+            .join(name);
+        assert_eq!(
+            no_links_on(&through).unwrap_err().raw_os_error(),
+            linked().raw_os_error()
+        );
+    }
+
+    /// The shell gets the real path in its usual form, as long as that form
+    /// leads to the same place and still names the installer.
+    #[test]
+    fn the_shell_gets_the_real_path_in_its_usual_form() {
+        let name = std::ffi::OsStr::new("Argus_1.2.3_x64-setup.exe");
+        let usual = |real: &str| launch_path(Path::new(real), name);
+        for (real, expected) in [
+            (
+                r"\\?\C:\Users\a\AppData\Local\dev.argus.taskmanager\updates\Argus_1.2.3_x64-setup.exe",
+                r"C:\Users\a\AppData\Local\dev.argus.taskmanager\updates\Argus_1.2.3_x64-setup.exe",
+            ),
+            // AppData moved to another drive, or kept on a network share.
+            (
+                r"\\?\D:\Local\updates\Argus_1.2.3_x64-setup.exe",
+                r"D:\Local\updates\Argus_1.2.3_x64-setup.exe",
+            ),
+            (
+                r"\\?\UNC\server\share\Local\updates\Argus_1.2.3_x64-setup.exe",
+                r"\\server\share\Local\updates\Argus_1.2.3_x64-setup.exe",
+            ),
+            (
+                r"\\?\C:\updates\argus_1.2.3_X64-SETUP.EXE",
+                r"C:\updates\argus_1.2.3_X64-SETUP.EXE",
+            ),
+        ] {
+            assert_eq!(usual(real).as_deref(), Some(Path::new(expected)), "{real}");
+        }
+        for real in [
+            // Another name: the shell would take it for another type of file.
+            r"\\?\C:\updates\Argus_1.2.3_x64-setup.scr",
+            // In the usual form the folder "a." is "a", another folder.
+            r"\\?\C:\a.\updates\Argus_1.2.3_x64-setup.exe",
+            // No usual form.
+            r"\\?\Volume{6ec3ebe2-0000-0000-0000-100000000000}\updates\Argus_1.2.3_x64-setup.exe",
+            r"C:\updates\Argus_1.2.3_x64-setup.exe",
+        ] {
+            assert_eq!(usual(real), None, "{real}");
+        }
+    }
+
+    /// A file that became a reparse point after it was opened may lead
+    /// elsewhere by its path: it is not started.
+    #[test]
+    fn an_installer_turned_into_a_link_is_not_started() {
+        let scratch = Scratch::new("update-tagged");
+        let path = scratch.installer("real", "Argus_1.2.3_x64-setup.exe", b"checked");
+        let file = open_installer(&path);
+        // A third-party tag no filter handles, set through a handle that
+        // only writes attributes: share modes do not keep that out.
+        let mut data = 0x0000_1234u32.to_le_bytes().to_vec();
+        data.extend_from_slice(&4u16.to_le_bytes());
+        data.extend_from_slice(&0u16.to_le_bytes());
+        data.extend_from_slice(&[0x41; 16]);
+        data.extend_from_slice(b"test");
+        // FILE_WRITE_ATTRIBUTES
+        set_reparse_point(&path, 0x0100, &data);
+        assert!(Held::new(file, &path).is_err());
     }
 }

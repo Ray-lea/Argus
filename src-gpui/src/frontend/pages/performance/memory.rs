@@ -1,0 +1,306 @@
+//! Memory performance view and physical/compressed composition breakdown.
+use super::super::super::units::{ByteUnit, ByteUnitExt, GIGA, MEGA, TERA};
+use super::super::super::*;
+use super::{MAIN_MIN, gb, gb_symbol, missing};
+use charts::{ChartHeight, Line, Look, MetricFormat, Scale};
+
+/// Memory parts that do not overlap; standby and the rest are unknown without the page lists.
+fn memory_composition(
+    sys: &argus_core::SystemStats,
+) -> (f64, Option<f64>, Option<f64>, Option<f64>) {
+    let total = (sys.mem_total as f64).max(0.);
+    let Some(lists) = sys.memory_lists.as_ref() else {
+        return ((sys.mem_used as f64).clamp(0., total), None, None, None);
+    };
+    let free = (lists.free as f64).clamp(0., total);
+    let standby = (lists.standby as f64).clamp(0., total - free);
+    let modified = (lists.modified as f64).clamp(0., total - free - standby);
+    (
+        total - free - standby - modified,
+        Some(modified),
+        Some(standby),
+        Some(free),
+    )
+}
+
+impl Desktop {
+    pub(super) fn memory_view(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let p = self.nav.palette;
+        let Some(snapshot) = self.snapshot.as_deref() else {
+            return Vec::new();
+        };
+        let sys = &snapshot.system;
+        let memory = &snapshot.hardware.memory;
+        let total = sys.mem_total as f64;
+        let installed = memory.installed as f64;
+        let units = ByteUnit::current();
+        let display_bytes = if installed > 0. { installed } else { total };
+        let capacity = if display_bytes >= units.multiple(TERA) {
+            units.figure(display_bytes, TERA, 1)
+        } else {
+            units.figure(display_bytes, GIGA, 0)
+        };
+        let model = format!(
+            "{}{}",
+            capacity,
+            memory
+                .kind
+                .as_deref()
+                .map(|kind| format!(" {kind}"))
+                .unwrap_or_default()
+        );
+        let (used, modified, standby, free) = memory_composition(sys);
+        let compression = sys
+            .memory_compression
+            .as_ref()
+            .map(|c| (c.resident as f64, c.stored as f64));
+        // Compressed memory is part of the memory in use: the in-use fill in
+        // stripes, at its end next to the modified part. The pattern is laid
+        // out in device pixels.
+        let stripe = 2. * window.scale_factor();
+        let hatch = gpui_kit::gpui::pattern_slash(p.memory.opacity(0.55), stripe, stripe * 1.5);
+        let squeezed = compression.map_or(0., |(resident, _)| resident.clamp(0., used));
+        let fraction = |bytes: f64| (bytes / total.max(1.)).clamp(0., 1.) as f32;
+        let segment = |start: f64, length: f64, fill: gpui_kit::gpui::Background| {
+            div()
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .left(relative(fraction(start)))
+                .w(relative(fraction(length)))
+                .bg(fill)
+        };
+        let reading = |bytes: Option<f64>| bytes.map(theme::memory).unwrap_or_else(missing);
+        let bar = div()
+            .relative()
+            .flex_shrink_0()
+            .h(px(28.))
+            .mt(px(14.))
+            .overflow_hidden()
+            .border_1()
+            .border_color(p.memory.opacity(0.45))
+            .rounded(px(4.))
+            .child(segment(0., used - squeezed, p.memory.opacity(0.55).into()))
+            .when(squeezed > 0., |d| {
+                d.child(segment(used - squeezed, squeezed, hatch))
+            })
+            .child(segment(
+                used,
+                modified.unwrap_or(0.),
+                p.memory.opacity(0.9).into(),
+            ))
+            .child(segment(
+                used + modified.unwrap_or(0.),
+                standby.unwrap_or(0.),
+                p.memory.opacity(0.2).into(),
+            ));
+        let legend_item =
+            |id: &'static str, swatch: Div, description: &'static str, text: String| {
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(
+                        swatch
+                            .id(id)
+                            .size(px(10.))
+                            .rounded(px(2.))
+                            .flex_shrink_0()
+                            .tooltip(move |window, cx| {
+                                widgets::tooltip(label(description), window, cx)
+                            }),
+                    )
+                    .child(text)
+            };
+        let legend = div()
+            .flex()
+            .flex_wrap()
+            .flex_shrink_0()
+            .gap_x(px(18.))
+            .mt(px(6.))
+            .text_size(theme::font(12.))
+            .text_color(p.muted)
+            .child(legend_item(
+                "memory-legend-used",
+                div().bg(p.memory.opacity(0.55)),
+                "performance.memory.inUseDescription",
+                tr!(
+                    "performance.memory.legendInUse",
+                    value = theme::memory(used)
+                ),
+            ))
+            .when_some(compression, |d, (resident, _)| {
+                d.child(legend_item(
+                    "memory-legend-compressed",
+                    div().bg(hatch),
+                    "performance.memory.compressedDescription",
+                    tr!(
+                        "performance.memory.legendCompressed",
+                        value = theme::memory(resident)
+                    ),
+                ))
+            })
+            .child(legend_item(
+                "memory-legend-modified",
+                div().bg(p.memory.opacity(0.9)),
+                "performance.memory.modifiedDescription",
+                tr!(
+                    "performance.memory.legendModified",
+                    value = reading(modified)
+                ),
+            ))
+            .child(legend_item(
+                "memory-legend-standby",
+                div().bg(p.memory.opacity(0.2)),
+                "performance.memory.standbyDescription",
+                tr!("performance.memory.legendStandby", value = reading(standby)),
+            ))
+            .child(legend_item(
+                "memory-legend-free",
+                div().border_1().border_color(p.stroke_strong),
+                "performance.memory.freeDescription",
+                tr!("performance.memory.legendFree", value = reading(free)),
+            ));
+        let units = ByteUnit::current();
+        let gb_stat =
+            |key: &str, bytes: f64| self.stat(label(key), gb(bytes), Some(gb_symbol()), None);
+        let in_use = if let Some((resident, stored)) = compression {
+            // "39.5 GB (3.4 GB)", as Task Manager's "In use (Compressed)".
+            let unit = |unit: String| {
+                div()
+                    .ml(px(2.))
+                    .text_size(theme::font(13.))
+                    .text_color(p.muted)
+                    .child(unit)
+            };
+            let (part, part_unit) = if resident >= units.multiple(GIGA) {
+                (gb(resident), units.symbol(GIGA))
+            } else {
+                (
+                    format!("{}", (resident / units.multiple(MEGA)).round()),
+                    units.symbol(MEGA),
+                )
+            };
+            let value = div()
+                .flex()
+                .items_baseline()
+                .child(gb(used))
+                .child(unit(gb_symbol()))
+                .child(div().ml(px(6.)).child(format!("({part}")))
+                .child(unit(part_unit.into()))
+                .child(")")
+                .into_any_element();
+            let hint = [
+                tr!(
+                    "performance.memory.legendInUse",
+                    value = theme::memory(used)
+                ),
+                label("performance.memory.inUseDescription"),
+                String::new(),
+                tr!(
+                    "performance.memory.legendCompressed",
+                    value = theme::memory(resident)
+                ),
+                tr!(
+                    "performance.memory.compressedSaving",
+                    stored = theme::memory(stored),
+                    saved = theme::memory((stored - resident).max(0.))
+                ),
+            ]
+            .join("\n");
+            self.hinted(
+                "memory-stat-in-use",
+                Some(hint),
+                self.stat_element(label("performance.memory.inUseCompressed"), value, None),
+            )
+        } else {
+            gb_stat("performance.memory.inUse", used)
+        };
+        let stats = vec![
+            in_use,
+            gb_stat("performance.memory.available", sys.mem_available as f64),
+            self.stat(
+                label("performance.memory.committed"),
+                format!(
+                    "{} / {}",
+                    gb(sys.commit_used as f64),
+                    gb(sys.commit_limit as f64)
+                ),
+                Some(gb_symbol()),
+                None,
+            ),
+            gb_stat("performance.memory.cached", sys.cached as f64),
+            self.stat_parts(
+                label("performance.memory.pagedPool"),
+                theme::memory(sys.kernel_paged as f64),
+            ),
+            self.stat_parts(
+                label("performance.memory.nonPagedPool"),
+                theme::memory(sys.kernel_nonpaged as f64),
+            ),
+        ];
+        let plain = |value: String| div().child(value).into_any_element();
+        let reserved = (installed - total).max(0.);
+        let form_factor = memory.form_factor.as_deref();
+        let mut rows = vec![
+            (
+                label("performance.memory.speed"),
+                plain(
+                    memory
+                        .speed
+                        .map(f64::from)
+                        .filter(|v| *v > 0.)
+                        .map(|v| format!("{v} MT/s"))
+                        .unwrap_or_else(missing),
+                ),
+            ),
+            (
+                label("performance.memory.slotsUsed"),
+                plain(if memory.slots_total > 0 {
+                    format!("{} / {}", memory.slots_used, memory.slots_total)
+                } else {
+                    missing()
+                }),
+            ),
+            (
+                label("performance.memory.formFactor"),
+                plain(match form_factor {
+                    Some("onboard") => label("performance.memory.onboard"),
+                    Some(value) => value.into(),
+                    None => missing(),
+                }),
+            ),
+            (
+                label("performance.memory.type"),
+                plain(memory.kind.clone().unwrap_or_else(missing)),
+            ),
+        ];
+        if reserved > 0. {
+            rows.push((
+                label("performance.memory.reserved"),
+                plain(units.figure(reserved, MEGA, 0)),
+            ));
+        }
+        vec![
+            self.perf_head(label("common.resource.memory"), Some(model), None),
+            self.chart_view(
+                "memory-usage",
+                &[Line::new("system.memUsed", p.memory)],
+                Some(Scale::Fixed(total.max(1.))),
+                ChartHeight::Fill,
+                Look::boxed(label("performance.memory.usage"))
+                    .top(format!("{} {}", gb(total), gb_symbol()))
+                    .format(MetricFormat::Gigabytes)
+                    .min_height(px(MAIN_MIN)),
+                cx,
+            ),
+            bar.into_any_element(),
+            legend.into_any_element(),
+            self.perf_stats(stats, rows, false, window),
+        ]
+    }
+}

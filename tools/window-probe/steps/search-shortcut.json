@@ -1,0 +1,68 @@
+{
+  "about": "检查各页面的搜索快捷键（Ctrl+F 与 /）及搜索框聚焦后切页的焦点交还：服务、启动、连接页留在当前页聚焦标题栏搜索框（服务页另测 / 键），历史页系统历史聚焦进程表搜索框、进程观察子页无搜索框时回退到进程页，设置页与组件页聚焦左侧分组搜索框，性能页与关于页转到进程页并聚焦标题栏搜索框；进程页聚焦搜索框后按 Ctrl+2 切到性能页时焦点交回页面本身、再按 Ctrl+1 仍可切回进程页，设置页分组搜索框聚焦后按 Ctrl+Tab 切页同样交回焦点并保持快捷键可用。依赖 `page`、`preference`、`keys` 控制及 `inspectLayout` 的 `page`、`keyboardFocus`（`titleSearch`、`settingsSearch`、`componentsSearch`、`historySearch`、`page`、`other` 或 `null`）字段。",
+  "window": [1200, 760],
+  "steps": [
+    { "control": { "page": "services", "pointerOutside": true }, "wait": 300 },
+    { "inspect": "layout", "label": "services-ready", "expect": { "page": "services", "keyboardFocus": "page" } },
+    { "control": { "keys": ["/"] }, "wait": 300 },
+    { "inspect": "layout", "label": "services-slash", "expect": { "page": "services", "keyboardFocus": "titleSearch" } },
+    { "control": { "keys": ["escape"] }, "wait": 300 },
+    { "inspect": "layout", "label": "services-escaped", "expect": { "page": "services", "keyboardFocus": "page" } },
+    { "control": { "keys": ["ctrl-f"] }, "wait": 300 },
+    { "inspect": "layout", "label": "services-ctrl-f", "expect": { "page": "services", "keyboardFocus": "titleSearch" } },
+
+    { "control": { "keys": ["escape"] }, "wait": 300 },
+    { "control": { "page": "startup" }, "wait": 300 },
+    { "inspect": "layout", "label": "startup-ready", "expect": { "page": "startup", "keyboardFocus": "page" } },
+    { "control": { "keys": ["ctrl-f"] }, "wait": 300 },
+    { "inspect": "layout", "label": "startup-ctrl-f", "expect": { "page": "startup", "keyboardFocus": "titleSearch" } },
+
+    { "control": { "keys": ["escape"] }, "wait": 300 },
+    { "control": { "page": "network" }, "wait": 300 },
+    { "inspect": "layout", "label": "network-ready", "expect": { "page": "network", "keyboardFocus": "page" } },
+    { "control": { "keys": ["ctrl-f"] }, "wait": 300 },
+    { "inspect": "layout", "label": "network-ctrl-f", "expect": { "page": "network", "keyboardFocus": "titleSearch" } },
+
+    { "control": { "page": "history" }, "wait": 300 },
+    { "inspect": "layout", "label": "history-ready", "expect": { "page": "history", "keyboardFocus": "page" } },
+    { "control": { "keys": ["ctrl-f"] }, "wait": 300 },
+    { "inspect": "layout", "label": "history-ctrl-f", "expect": { "page": "history", "keyboardFocus": "historySearch" } },
+
+    { "control": { "preference": { "historyPage": "watch" } }, "wait": 300 },
+    { "inspect": "layout", "label": "history-watch-ready", "expect": { "page": "history", "history.page": "watch", "keyboardFocus": "page" } },
+    { "control": { "keys": ["ctrl-f"] }, "wait": 300 },
+    { "inspect": "layout", "label": "history-watch-fallback", "expect": { "page": "processes", "keyboardFocus": "titleSearch" } },
+    { "control": { "preference": { "historyPage": "system" } }, "wait": 300 },
+
+    { "control": { "page": "settings" }, "wait": 300 },
+    { "inspect": "layout", "label": "settings-ready", "expect": { "page": "settings", "keyboardFocus": "page" } },
+    { "control": { "keys": ["ctrl-f"] }, "wait": 300 },
+    { "inspect": "layout", "label": "settings-ctrl-f", "expect": { "page": "settings", "keyboardFocus": "settingsSearch" } },
+    { "control": { "keys": ["ctrl-tab"] }, "wait": 300 },
+    { "inspect": "layout", "label": "settings-ctrl-tab", "expect": { "page": "about", "keyboardFocus": "page" } },
+    { "control": { "keys": ["ctrl-7"] }, "wait": 300 },
+    { "inspect": "layout", "label": "after-ctrl-tab-shortcut", "expect": { "page": "components", "keyboardFocus": "page" } },
+
+    { "control": { "keys": ["ctrl-f"] }, "wait": 300 },
+    { "inspect": "layout", "label": "components-ctrl-f", "expect": { "page": "components", "keyboardFocus": "componentsSearch" } },
+
+    { "control": { "page": "about" }, "wait": 300 },
+    { "inspect": "layout", "label": "about-ready", "expect": { "page": "about", "keyboardFocus": "page" } },
+    { "control": { "keys": ["ctrl-f"] }, "wait": 300 },
+    { "inspect": "layout", "label": "about-ctrl-f", "expect": { "page": "processes", "keyboardFocus": "titleSearch" } },
+
+    { "control": { "page": "performance" }, "wait": 300 },
+    { "inspect": "layout", "label": "performance-ready", "expect": { "page": "performance", "keyboardFocus": "page" } },
+    { "control": { "keys": ["ctrl-f"] }, "wait": 300 },
+    { "inspect": "layout", "label": "performance-ctrl-f", "expect": { "page": "processes", "keyboardFocus": "titleSearch" } },
+
+    { "control": { "keys": ["escape"] }, "wait": 300 },
+    { "inspect": "layout", "label": "processes-ready", "expect": { "page": "processes", "keyboardFocus": "page" } },
+    { "control": { "keys": ["ctrl-f"] }, "wait": 300 },
+    { "inspect": "layout", "label": "processes-ctrl-f", "expect": { "page": "processes", "keyboardFocus": "titleSearch" } },
+    { "control": { "keys": ["ctrl-2"] }, "wait": 300 },
+    { "inspect": "layout", "label": "processes-to-performance", "expect": { "page": "performance", "keyboardFocus": "page" } },
+    { "control": { "keys": ["ctrl-1"] }, "wait": 300 },
+    { "inspect": "layout", "label": "performance-to-processes", "expect": { "page": "processes", "keyboardFocus": "page" } }
+  ]
+}

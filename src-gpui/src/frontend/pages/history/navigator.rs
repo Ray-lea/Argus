@@ -13,16 +13,17 @@ const EDGE: f32 = 7.;
 
 impl Desktop {
     fn history_range_name(&self) -> String {
-        if let Some(name) = self.history.range_name {
+        if let Some(name) = self.perf.history.range_name {
             return label(name);
         }
-        match self.history.range {
+        match self.perf.history.range {
             Range::Last(length) => match PRESETS.iter().find(|(_, l)| *l == length) {
                 Some((id, _)) => label(&format!("history.range.{id}")),
                 None => duration_label(length),
             },
             Range::All => label("history.range.all"),
-            Range::Fixed(..) => label("history.range.custom"),
+            Range::Today => label("history.picker.today"),
+            Range::Since(_) | Range::Fixed(..) => label("history.range.custom"),
         }
     }
 
@@ -32,15 +33,14 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let p = self.palette;
-        let geometry = self.history.geometry.clone();
+        let p = self.nav.palette;
+        let geometry = self.perf.history.geometry.clone();
         let now = self.history_now();
         // The range as drawn: easing with the window on a range switch.
-        let (start, stop) = self.history.extent_shown();
-        let easing = (start, stop) != (self.history.extent.0 as f64, self.history.extent.1 as f64);
+        let (start, stop) = self.perf.history.extent_shown();
         let (a, b) = (start.floor() as i64, stop.ceil() as i64);
         let length = (b - a).max(1);
-        let follow = self.history.follow;
+        let follow = self.perf.history.follow;
         let pill = div()
             .relative()
             .flex_shrink_0()
@@ -66,14 +66,14 @@ impl Desktop {
                         cx.listener(|this, _, window, cx| this.history_toggle_ranges(window, cx)),
                     ),
             )
-            .child(layout::anchor_probe(RANGES, self.ui.anchors.clone()));
+            .child(layout::anchor_probe(RANGES, self.nav.anchors.clone()));
         // The track: the reading over the range, the window as a box.
         let reading = self
-            .history_reading(&self.history.active_lane().reading.clone())
+            .history_reading(&self.perf.history.active_lane().reading.clone())
             .cloned();
         let source = drawn
             .filter(|points| points.from <= a && points.to >= b)
-            .or(self.history.overview.as_ref());
+            .or(self.perf.history.overview.as_ref());
         let mut strip = div()
             .id("history-track")
             .relative()
@@ -90,8 +90,8 @@ impl Desktop {
                 .absolute()
                 .inset_0()
             });
-        let fading = self.history.fading;
-        let generation = self.history.drawn_generation();
+        let fading = self.perf.history.fading;
+        let generation = self.perf.history.drawn_generation();
         if let Some(reading) = &reading {
             let mut track = div()
                 .absolute()
@@ -106,6 +106,7 @@ impl Desktop {
                     let (from, to) = fade.extent_from;
                     let was = (from.floor() as i64, to.ceil() as i64);
                     if let Some(old) = self
+                        .perf
                         .history
                         .previous
                         .as_ref()
@@ -127,13 +128,14 @@ impl Desktop {
                                 .child(curve),
                         );
                     }
-                    let (ea, eb) = self.history.extent;
+                    let (ea, eb) = self.perf.history.extent;
                     let arriving = self
+                        .perf
                         .history
                         .points
                         .as_ref()
                         .filter(|points| points.from <= ea && points.to >= eb)
-                        .or(self.history.overview.as_ref());
+                        .or(self.perf.history.overview.as_ref());
                     if let Some(points) = arriving {
                         let curve = self.history_navigator_curve(
                             format!("history-navigator-{generation}"),
@@ -155,20 +157,18 @@ impl Desktop {
                             points,
                             (a, b),
                             (start, stop),
-                            (
-                                self.history
-                                    .flow_origin
-                                    .filter(|_| !easing)
-                                    .map_or(start, |(_, navigator)| navigator),
-                                None,
-                            ),
+                            self.perf
+                                .history
+                                .flow_windows
+                                .map_or((start, None), |(_, nav)| nav.raster()),
                         );
-                        if self.history.flow_origin.is_some() && !easing {
+                        if let Some((_, nav)) = self.perf.history.flow_windows {
                             // The plot fills the box: its bounds are the box's.
                             let bounds = Rc::new(Cell::new(Bounds::default()));
-                            self.history.glides.push(Glide {
+                            self.perf.history.glides.push(Glide {
                                 plot: curve.clone(),
                                 bounds: bounds.clone(),
+                                start: nav.start,
                             });
                             track = track.child(
                                 canvas(move |laid, _, _| bounds.set(laid), |_, _, _, _| {})
@@ -182,7 +182,7 @@ impl Desktop {
             }
             strip = strip.child(track);
         }
-        let (va, vb) = self.history.shown_now();
+        let (va, vb) = self.perf.history.shown_now();
         let range = (stop - start).max(1.);
         let fa = ((va - start) / range).clamp(0., 1.) as f32;
         let fb = ((vb - start) / range).clamp(0., 1.) as f32;
@@ -244,8 +244,8 @@ impl Desktop {
                 MouseButton::Left,
                 cx.listener(|this, event: &MouseDownEvent, window, cx| {
                     if event.click_count >= 2 {
-                        this.history.reset_zoom();
-                        this.history.drag = None;
+                        this.perf.history.reset_zoom();
+                        this.perf.history.drag = None;
                         this.load_history(window, cx);
                         cx.notify();
                         return;
@@ -256,7 +256,9 @@ impl Desktop {
                 }),
             );
         let left = edge_label(a, length, now);
-        let right = if follow {
+        // An observed run that ended ends at its last record, not now.
+        let ended = self.perf.history.run.is_some_and(|run| !run.live);
+        let right = if follow && !ended {
             label("history.now")
         } else {
             edge_label(b, length, now)
@@ -331,7 +333,7 @@ impl Desktop {
         drawn: (f64, Option<f64>),
     ) -> charts::TimePlot {
         let key = navigator_key(reading, points);
-        let end = self.history_clock();
+        let end = self.history_curve_end(points);
         let top = points.highest(&key, Part::Mean, a, b, end).unwrap_or(0.);
         let (low, high) = match reading.axis {
             readings::Axis::Percent => (0., series::nice_top(top, true).max(10.)),
@@ -360,8 +362,12 @@ impl Desktop {
             grid: false,
             fill: true,
             background_separate: false,
+            large_chart_layer: false,
+            dense_grid: false,
+            curve_fade: None,
             smooth: false,
             ticks: None,
+            hatch: None,
             geometry_start: drawn.0,
             measured_width: Rc::new(Cell::new(1.)),
             live_clock: None,
@@ -379,14 +385,14 @@ impl Desktop {
     /// A press on the track: an edge of the box resizes it, inside moves it,
     /// elsewhere centres it there and moves it from there on.
     fn history_brush_down(&mut self, at: Point<Pixels>) {
-        let track = self.history.geometry.borrow().track;
+        let track = self.perf.history.geometry.borrow().track;
         let width = f32::from(track.size.width).max(1.);
         let x = f32::from(at.x - track.left());
-        let extent = self.history.extent;
+        let extent = self.perf.history.extent;
         let length = (extent.1 - extent.0).max(1) as f64;
         let x_of = |t: f64| ((t - extent.0 as f64) / length) as f32 * width;
         let time_of = |x: f32| extent.0 + (f64::from(x / width) * length).round() as i64;
-        let (va, vb) = self.history.shown_now();
+        let (va, vb) = self.perf.history.shown_now();
         let (x0, x1) = (x_of(va), x_of(vb));
         let mode = if (x - x0).abs() < EDGE {
             Brush::Start
@@ -397,15 +403,15 @@ impl Desktop {
                 grab: time_of(x) - va.round() as i64,
             }
         } else {
-            let span = self.history.span();
+            let span = self.perf.history.span();
             let middle = time_of(x);
             let from = (middle - span / 2).clamp(extent.0, (extent.1 - span).max(extent.0));
-            self.history.set_window(from, from + span, state::SLOW);
+            self.perf.history.set_window(from, from + span, state::SLOW);
             Brush::Move {
                 grab: middle - from,
             }
         };
-        self.history.drag = Some(Drag::Brush { mode, extent });
+        self.perf.history.drag = Some(Drag::Brush { mode, extent });
     }
 
     /// The box follows the pointer over the range held since the press. The
@@ -417,35 +423,41 @@ impl Desktop {
         extent: (i64, i64),
         at: Point<Pixels>,
     ) {
-        let track = self.history.geometry.borrow().track;
+        let track = self.perf.history.geometry.borrow().track;
         let width = f32::from(track.size.width).max(1.);
         let length = (extent.1 - extent.0).max(1);
         let f = (f32::from(at.x - track.left()) / width).clamp(0., 1.);
         let t = extent.0 + (f64::from(f) * length as f64).round() as i64;
         let narrowest = min_span(length);
-        let (a, b) = self.history.view;
+        let (a, b) = self.perf.history.view;
         let span = b - a;
         match mode {
-            Brush::Start if self.history.follow => {
-                self.history.set_span(
-                    (b - t.min(b - narrowest)).max(narrowest),
-                    std::time::Duration::ZERO,
-                );
+            Brush::Start if self.perf.history.follow => {
+                let length = self.perf.history.length();
+                let span = if f == 0. {
+                    length
+                } else {
+                    (b - t).clamp(narrowest.min(length), length)
+                };
+                self.perf.history.set_span(span, std::time::Duration::ZERO);
             }
             Brush::Start => {
-                self.history.extent = extent;
-                self.history
+                self.perf.history.extent = extent;
+                self.perf
+                    .history
                     .set_window(t.min(b - narrowest), b, std::time::Duration::ZERO);
             }
             Brush::End => {
-                self.history.extent = extent;
-                self.history
+                self.perf.history.extent = extent;
+                self.perf
+                    .history
                     .set_window(a, t.max(a + narrowest), std::time::Duration::ZERO);
             }
             Brush::Move { grab } => {
-                self.history.extent = extent;
+                self.perf.history.extent = extent;
                 let from = (t - grab).clamp(extent.0, (extent.1 - span).max(extent.0));
-                self.history
+                self.perf
+                    .history
                     .set_window(from, from + span, std::time::Duration::ZERO);
             }
         }
@@ -465,30 +477,40 @@ fn navigator_key(reading: &readings::Reading, points: &Points) -> String {
 /// The ranges the pill's drop-down offers, and "Custom…" opening the dialog
 /// for any other.
 const QUICK: [&str; 5] = ["5m", "3h", "1d", "3d", "custom"];
+/// The observation's: one run's records, all of it the longest.
+const WATCH_QUICK: [&str; 5] = ["5m", "1h", "3h", "1d", "all"];
 /// The pill's anchor, and its drop-down's `OpenSelect::id`.
 pub(super) const RANGES: &str = "history-range";
-/// The cache keys of the ranges read ahead while the drop-down is open,
-/// before each range's id.
-pub(super) const AHEAD: &str = "historyAhead.";
 
 impl Desktop {
+    /// The drop-down's ranges for the page's source.
+    fn history_quick(&self) -> &'static [&'static str] {
+        if self.perf.history.source == super::state::Source::Watch {
+            &WATCH_QUICK
+        } else {
+            &QUICK
+        }
+    }
+
     /// The range in force among the drop-down's, else "Custom…" (another
     /// length, all of it, today, yesterday or ends of its own).
     fn history_quick_current(&self) -> usize {
         let id = self
+            .perf
             .history
             .range
             .id()
-            .filter(|_| self.history.range_name.is_none());
-        QUICK
+            .filter(|_| self.perf.history.range_name.is_none());
+        let quick = self.history_quick();
+        quick
             .iter()
-            .position(|quick| Some(*quick) == id)
-            .unwrap_or(QUICK.len() - 1)
+            .position(|q| Some(*q) == id)
+            .unwrap_or(quick.len() - 1)
     }
 
     /// Whether the pill's drop-down is open.
     pub(super) fn history_ranges_open(&self) -> bool {
-        self.ui
+        self.overlay
             .select
             .as_ref()
             .is_some_and(|open| open.id == RANGES)
@@ -496,7 +518,7 @@ impl Desktop {
 
     /// The drop-down's option the keys are on, while it is open.
     pub(super) fn history_ranges_active(&self) -> Option<usize> {
-        self.ui
+        self.overlay
             .select
             .as_ref()
             .filter(|open| open.id == RANGES)
@@ -511,7 +533,8 @@ impl Desktop {
         if self.history_ranges_open() {
             self.close_select();
         } else {
-            let options = QUICK
+            let quick = self.history_quick();
+            let options = quick
                 .iter()
                 .map(|id| match *id {
                     "custom" => label("history.range.customMenu"),
@@ -522,7 +545,7 @@ impl Desktop {
                 RANGES,
                 options,
                 Some(self.history_quick_current()),
-                Some(QUICK.len() - 1),
+                Some(quick.len() - 1),
                 Rc::new(Self::history_choose_range),
             );
             self.history_read_ahead(window, cx);
@@ -535,7 +558,9 @@ impl Desktop {
     /// chosen zooms in with its points at once: what each would ask for,
     /// unless kept already.
     fn history_read_ahead(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.options.fixture.is_some() {
+        if self.options.fixture.is_some()
+            || self.perf.history.source != super::state::Source::System
+        {
             return;
         }
         let width = self.history_plot_width(window);
@@ -550,17 +575,26 @@ impl Desktop {
             let from = now - span;
             let covers =
                 |points: &Points| points.matches(bucket, origin, &keys) && points.from <= from;
-            if self.history.points.as_ref().is_some_and(covers)
-                || self.history.stash.iter().any(covers)
+            if self.perf.history.points.as_ref().is_some_and(covers)
+                || self.perf.history.stash.iter().any(covers)
             {
                 continue;
             }
             let margin = span / 4 + bucket;
             self.request(
-                "history_points",
-                json!({"from": from - margin, "to": now + bucket, "bucket": bucket,
-                    "origin": origin, "keys": keys, "part": "main", "incremental": false}),
-                Some(&format!("{AHEAD}{id}")),
+                crate::app_command::AppCommand::HistoryPoints {
+                    from: from - margin,
+                    to: now + bucket,
+                    bucket,
+                    origin,
+                    keys: keys.clone(),
+                },
+                Some(Answer::HistoryAhead(id.to_string())),
+                crate::app_command::RequestMeta {
+                    history_part: crate::app_command::HistoryPart::Points,
+                    history_incremental: false,
+                    ..Default::default()
+                },
                 window,
                 cx,
             );
@@ -568,7 +602,7 @@ impl Desktop {
     }
 
     fn history_choose_range(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
-        match QUICK.get(index) {
+        match self.history_quick().get(index) {
             Some(&"custom") => self.history_command(Command::Picker, window, cx),
             Some(id) => self.history_command(Command::Range(id), window, cx),
             None => {}

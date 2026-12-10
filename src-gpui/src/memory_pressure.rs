@@ -78,19 +78,19 @@ fn job_headroom() -> usize {
             .saturating_sub(memory.PrivateUsage);
     }
     if flags.contains(JOB_OBJECT_LIMIT_JOB_MEMORY) {
-        let used = job_usage().unwrap_or(limits.PeakJobMemoryUsed);
+        let used = job_usage(memory.PrivateUsage).unwrap_or(limits.PeakJobMemoryUsed);
         available = available.min(limits.JobMemoryLimit.saturating_sub(used));
     }
     available
 }
 
-fn job_usage() -> Option<usize> {
+fn job_usage(self_private: usize) -> Option<usize> {
     use windows::Win32::{
         Foundation::CloseHandle,
         System::{
             JobObjects::*,
             ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX},
-            Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION},
+            Threading::{GetCurrentProcessId, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION},
         },
     };
     #[repr(C)]
@@ -114,8 +114,13 @@ fn job_usage() -> Option<usize> {
         )
     }
     .ok()?;
+    let self_pid = unsafe { GetCurrentProcessId() };
     let mut total = 0usize;
     for pid in members.pids.get(..members.count as usize)? {
+        if *pid as u32 == self_pid {
+            total = total.saturating_add(self_private);
+            continue;
+        }
         let process =
             unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, *pid as u32) }.ok()?;
         let mut memory = PROCESS_MEMORY_COUNTERS_EX::default();
@@ -135,21 +140,28 @@ fn job_usage() -> Option<usize> {
     Some(total)
 }
 
-/// Decommits unused LFH caches, then trims the resident working set once.
-/// Allocations still in use remain committed and return as they are touched.
-pub(crate) fn release_process_memory() {
+/// Coalesces free blocks in the default process heap and decommits unused heap
+/// and LFH pages across the process without touching private heap handles owned
+/// by other components.
+pub(crate) fn decommit_unused_heaps() {
     use windows::Win32::System::{
-        Memory::{HeapOptimizeResources, HeapSetInformation},
+        Memory::{
+            GetProcessHeap, HEAP_FLAGS, HeapCompact, HeapOptimizeResources, HeapSetInformation,
+        },
         SystemServices::{
             HEAP_OPTIMIZE_RESOURCES_CURRENT_VERSION, HEAP_OPTIMIZE_RESOURCES_INFORMATION,
         },
-        Threading::{GetCurrentProcess, SetProcessWorkingSetSize},
-    };
-    let info = HEAP_OPTIMIZE_RESOURCES_INFORMATION {
-        Version: HEAP_OPTIMIZE_RESOURCES_CURRENT_VERSION,
-        Flags: 0,
     };
     unsafe {
+        if let Ok(heap) = GetProcessHeap()
+            && !heap.is_invalid()
+        {
+            let _ = HeapCompact(heap, HEAP_FLAGS(0));
+        }
+        let info = HEAP_OPTIMIZE_RESOURCES_INFORMATION {
+            Version: HEAP_OPTIMIZE_RESOURCES_CURRENT_VERSION,
+            Flags: 0,
+        };
         if let Err(error) = HeapSetInformation(
             None,
             HeapOptimizeResources,
@@ -158,6 +170,16 @@ pub(crate) fn release_process_memory() {
         ) {
             argus_core::diagnostics::windows_failure("hidden heap optimization", &error);
         }
+    }
+}
+
+/// Decommits unused LFH caches, then trims the resident working set once.
+/// Allocations still in use remain committed and return as they are touched,
+/// so the caller first drops what it caches and can make again.
+pub(crate) fn release_process_memory() {
+    use windows::Win32::System::Threading::{GetCurrentProcess, SetProcessWorkingSetSize};
+    decommit_unused_heaps();
+    unsafe {
         if let Err(error) = SetProcessWorkingSetSize(GetCurrentProcess(), usize::MAX, usize::MAX) {
             argus_core::diagnostics::windows_failure("hidden working set trim", &error);
         }
@@ -170,7 +192,7 @@ pub(crate) fn reduced(headroom: usize, was_reduced: bool) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::reduced;
+    use super::{decommit_unused_heaps, reduced};
 
     #[test]
     fn recovery_keeps_a_margin_to_avoid_rebuilding_under_pressure() {
@@ -178,6 +200,48 @@ mod tests {
         assert!(reduced(48 << 20, true));
         assert!(!reduced(48 << 20, false));
         assert!(!reduced(64 << 20, true));
+    }
+
+    #[test]
+    fn decommitting_unused_heaps_compacts_default_heap_while_private_heaps_churn() {
+        use std::sync::{
+            Arc,
+            atomic::{AtomicBool, Ordering},
+        };
+        use windows::Win32::System::Memory::{HEAP_FLAGS, HeapAlloc, HeapCreate, HeapDestroy};
+
+        let stop = Arc::new(AtomicBool::new(false));
+        let workers: Vec<_> = (0..4)
+            .map(|_| {
+                let stop = stop.clone();
+                std::thread::spawn(move || {
+                    while !stop.load(Ordering::Relaxed) {
+                        unsafe {
+                            if let Ok(heap) = HeapCreate(HEAP_FLAGS(0), 4096, 0) {
+                                let ptr = HeapAlloc(heap, HEAP_FLAGS(0), 1024);
+                                if !ptr.is_null() {
+                                    std::ptr::write_bytes(ptr.cast::<u8>(), 0xA5, 1024);
+                                }
+                                let _ = HeapDestroy(heap);
+                            }
+                        }
+                    }
+                })
+            })
+            .collect();
+
+        // Allocate and drop default-heap blocks while private heaps are created
+        // and destroyed concurrently on worker threads.
+        for _ in 0..64 {
+            let transient = vec![0x5Au8; 64 * 1024];
+            std::hint::black_box(&transient);
+            drop(transient);
+            decommit_unused_heaps();
+        }
+        stop.store(true, Ordering::Relaxed);
+        for worker in workers {
+            worker.join().unwrap();
+        }
     }
 
     #[test]

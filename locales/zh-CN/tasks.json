@@ -5,8 +5,8 @@
   "placeholder": "explorer.exe 或程序路径",
   "browse": "浏览…",
   "administrator": "以管理员身份运行",
-  "administratorHint": "需要 Windows 授权；取消授权后不会运行。",
-  "standardHint": "未勾选时，以普通权限运行。",
+  "administratorHint": "启动前需经 Windows 授权。",
+  "standardHint": "新任务将以普通权限运行。",
   "run": "运行",
   "running": "正在启动…",
   "waiting": "正在等待 Windows 完成启动或授权。",
@@ -19,6 +19,7 @@
     "restarting": "正在重新启动资源管理器…",
     "done": "资源管理器已重新启动，桌面和任务栏已恢复。",
     "recover": "运行资源管理器",
+    "errorCode": "{error}（{code}）",
     "error": {
       "stale": "资源管理器已退出或发生变化，请刷新列表后重试。",
       "unsupported": "当前资源管理器不支持安全重启，未执行关闭。",
@@ -31,13 +32,48 @@
   },
   "error": {
     "invalid": "请输入有效的程序名称、路径或命令，最多 8192 个字符。",
+    "emptyUser": "请输入有效的目标用户名（如 DOMAIN\\User 或本地用户名）。",
     "cancelled": "已取消 Windows 授权，任务未启动。",
     "notFound": "找不到指定的程序或路径，请检查输入或通过“浏览”选择。",
     "accessDenied": "Windows 拒绝了本次启动，请检查访问权限。",
+    "logonFailed": "用户名或密码不正确，或目标账户当前不允许交互登录。",
+    "identityUnavailable": "无法获取所选系统身份的令牌，请确认相关系统服务未被禁用。",
     "standardUnavailable": "无法准备普通权限的启动环境。",
     "elevationRequired": "此程序需要管理员权限，可勾选“以管理员身份运行”后重试。",
     "noAssociation": "没有可打开此项目的关联应用。",
     "busy": "另一项启动请求仍在进行，请稍后再试。",
     "os": "Windows 未能启动此任务。"
+  },
+  "identity": {
+    "label": "运行身份",
+    "standard": "当前用户（普通权限）",
+    "administrator": "当前用户（管理员）",
+    "otherUser": "其他用户…",
+    "system": "SYSTEM",
+    "trustedInstaller": "TrustedInstaller"
+  },
+  "allPrivileges": "启用全部特权",
+  "allPrivilegesHint": "启用目标令牌中的全部系统特权（调试、备份、还原与取得所有权等）。",
+  "administratorReadyHint": "将以当前管理员权限直接启动。",
+  "otherUser": {
+    "user": "用户名",
+    "userPlaceholder": "DOMAIN\\User 或本地用户名",
+    "pickSession": "选择已登录账户",
+    "password": "密码",
+    "passwordPlaceholder": "账户密码（无密码可留空）",
+    "showPassword": "显示密码",
+    "hidePassword": "隐藏密码",
+    "hint": "使用所填账户凭据在当前桌面启动。",
+    "elevatedHint": "将以目标账户的管理员令牌启动；当前为标准权限时需先经 Windows 授权。"
+  },
+  "danger": {
+    "hint": "属于系统高危权限，单击“运行”后须先确认风险说明。",
+    "title": "高危权限警告",
+    "intro": "任务将以所选身份和特权运行，可更改受保护的系统资源。错误操作可能损坏 Windows 或导致数据丢失。继续前请遵循以下准则：",
+    "rule1": "尊重他人隐私。",
+    "rule2": "执行前审慎核对命令与参数。",
+    "rule3": "权力越大，责任越大。",
+    "identityWithPrivileges": "{identity} · 启用全部特权",
+    "confirm": "知晓风险，继续运行"
   }
 }

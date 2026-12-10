@@ -1,0 +1,167 @@
+# Frame Trace and Resource Counters
+
+This page documents the measurement result format, frame trace and diagnostic event fields, and diagnostic switches used on the same binary to isolate frame-rate drops and rendering overhead.
+
+## Result format
+
+The current result format is `measurementVersion: 3`. Phase boundaries use each frame's own QPC timestamp, and layout inspections run during the pre-timing stabilization wait. The probe calibrates the window against actual client-area dimensions, and scripts also verify the renderer viewport. When comparing runs, keep the format, actual dimensions, and display cadence identical.
+
+`uiThreadCpuMsPerSecond` records cumulative CPU time of the window thread to pinpoint UI-thread overhead before and after optimizations; whole-app CPU continues to use the aggregated Job value. `missedRefreshes` estimates missed refresh intervals from actual capture intervals while preserving maximum interval and frame rate.
+
+The probe forwards application diagnostics as complete lines so they never interleave with frame samples. If an unparseable structured record appears, the measurement script preserves the raw output and fails the run rather than treating a missing sample as a long frame.
+
+## Frame trace records
+
+When investigating frame-rate drops, set `ARGUS_GPUI_FRAME_TRACE=1` to record timestamps for display sync, paint, present, texture upload, and text layout, along with per-phase durations of full paints. These records contain no UI content.
+
+`ARGUS_GPUI_VIEW_TRACE=1` additionally enables detailed view profiling to trace call paths; disable the profiler during formal A/B runs to avoid its overhead. The display queue may drop submitted frames, so actual presentation remains authoritative from window capture.
+
+Frame tracing emits the following records:
+
+| Record | Contents |
+| --- | --- |
+| `gpu-frame-trace` | Timestamps for display sync, paint, present, and other stages; see [Frame trace stages](#frame-trace-stages) |
+| `frame-phases` | Microsecond durations of each full-paint stage, paint completion timestamp, and per-view timings |
+| `frame-present` | Timestamp and duration of each present call |
+| `ui-work-slice` | Non-paint work on the UI thread exceeding 0.3 ms, such as command results, sample handling, test controls, and row rebuilds |
+| `chart-raster` | Physical dimensions, worker thread count, and duration of each chart texture rasterization |
+| `chart-wait` | Time spent waiting for a texture during paint on a newly shown chart, and whether the texture completed before that frame |
+| `layout-work` | Layout node count, root layout count, measure callback count, and durations for layout calculation (including measurement), measurement, bounds queries, and cleanup |
+
+Fields in `frame-phases`:
+
+- `atQpc`: performance counter timestamp at paint completion in 100 ns units, on the same clock as window capture.
+- `renderUs`: total duration of view `render` calls.
+- `reused`: number of cached views replayed.
+- `rendered`: views re-rendered in this frame.
+- `views`: self time of each view per stage, recorded by unqualified type name. Common regions are `Region<Page>`, `Region<Details>`, `Region<Vitals>`, `Region<Toolbar>`, `Region<Navigation>`, and `Region<Header>`. The History page also has `Region<HistoryChart>` and `Region<HistoryTable>`.
+
+Aligning these records with window-capture presentation timestamps by `atQpc` distinguishes whether a slowdown occurred in a specific paint stage, a specific view, or outside painting.
+
+## Frame trace stages
+
+Each entry in `gpu-frame-trace` is `[stage, qpc_100ns, extra]`, with stages defined as follows:
+
+| Stage | Meaning |
+| --- | --- |
+| 0 | Sync signal |
+| 1, 2 | Paint request start, end |
+| 3, 4 | Present start, end |
+| 6 | Encoding start |
+| 7 | Cached tree commit |
+| 8 | Full frame committed through the same root node |
+| 9 | Per-frame updated pixels of partial-redraw surfaces |
+| 10, 11 | Texture upload |
+| 12, 13 | Text layout |
+| 14 | New scene reused unchanged composition tree |
+| 15 | Background updated pixels outside chart bounds |
+| 16 | Client dimensions pre-painted during `WM_NCCALCSIZE` |
+| 17 | `WM_SIZE` |
+
+For sync entries, the extra value is wait duration in microseconds multiplied by two, with the lowest bit indicating whether sleep fallback was used.
+
+## Display sync and window surface
+
+`gpu-frame-clock` records the active sync source: `compositor` by default on Windows 11, and `dwm-flush` on Windows 10. If the compositor clock falls back after consecutive wait timeouts, it emits another event with `source: "dwm-flush"` and `reason: "compositor-timeout"`. For diagnostics, set `ARGUS_GPUI_USE_DWM_FLUSH=1` to compare `DwmFlush` cadence; on debug `--test` instances, set `ARGUS_GPUI_TEST_STALL_COMPOSITOR_CLOCK=1` to exercise the timeout fallback path.
+
+Per-second GPU fluctuations can be sampled using `probe: "mark tick"` with one-second waits in [scenario files](../performance.md#scenario-files), computed from adjacent QPC timestamps and cumulative engine time while keeping GPU clocks and DWM counters.
+
+`gpu-window-surface` records the created swap-chain type, format, and alpha mode. After window resizes, `gpu-flip-buffers` records physical client dimensions and actual swap-chain buffer count.
+
+## Chart composition layers
+
+When inspecting Windows chart composition, set `ARGUS_GPUI_DISABLE_CHART_LAYERS=1` on the same release binary to measure the swap-chain path. With diagnostics enabled, `gpu-chart-policy` records device capability queries and active HAGS state, and `gpu-chart-layers` records committed curves and layer counts.
+
+In supported SDR environments, pass `--retained --require-chart-layers` to `scripts/ui-smoke.mjs` to verify rendered output on the layer path. `--require-chart-layers` asserts that layers are actually enabled in every scenario. Turn diagnostics off for formal resource measurements and record app GPU engine, DWM, GPU clock, and actual presented frame rate separately.
+
+On HAGS-capable Windows 11 devices, chart composition caching is enabled by default under both scheduling modes after checking SDR output and VRAM budget. Actual driver allocations are captured by the probe's per-process dedicated VRAM counter.
+
+Fields in `gpu-chart-layers`:
+
+| Field | Contents |
+| --- | --- |
+| `images` | Number of visible curve images |
+| `opaqueImages` | Number of images already composited with their backdrop |
+| `opaqueStrips` | Number of strips already composited with their backdrop |
+| `imageSheets` | Number of texture surfaces holding those curves |
+| `imageBytes` | Trimmed curve surface bytes |
+| `untrimmedImageBytes` | Untrimmed full-image curve surface bytes |
+| `groupBytes` | Intermediate buffer for chart composition regions, estimated at 8 bytes per pixel and counted toward budget |
+| `sparseImages` | Number of curves using virtual surfaces to patch local backgrounds |
+| `foregroundBytes` | Foreground cache bytes |
+| `foregroundGrouped` | Indicates the grouped foreground composition path |
+
+## Foreground and surface reclamation
+
+Both `ARGUS_GPUI_CHART_DECISIONS=1` and full renderer diagnostics emit `gpu-chart-admission`. On state changes, `reason` reports motion detection, scrolling, prefix readiness, background scan, budget rejection, or successful installation. `installed` and `tree-budget` include the full-tree estimate and device budget in bytes. `gpu-chart-charge` logs per-stage DXGI local and non-local usage (bytes) for this process on adapter node 0.
+
+In full diagnostics, `gpu-chart-scan-rows` reports the vertical span and horizontal column transitions of complex background rows. `gpu-chart-row-bands` reports the adopted band count and surface bytes. `stage` in `gpu-chart-window-copy` distinguishes swapping into layers from returning a full frame, `full` marks a whole-window copy, and `pixels` reports background pixels updated.
+
+`rect` in `gpu-chart-static-island` is the static foreground rectangle copied from the full frame into the background (client device pixels), and `revision` matches that frame's layer record.
+
+When hardware rendering compares the two foreground layouts, `gpu-chart-foreground-cost` records the in-strip composition estimate `inlineBytes`, the separate foreground-layer estimate `overlayBytes`, `budget`, and the choice `preferOverlay`. Setting `ARGUS_GPUI_TEST_MAX_CHART_BUDGET=1` on an isolated test instance applies a 256 MiB budget to retest scenarios where both layouts fit.
+
+During window resizes, `create`, `release`, and `submitted` in `gpu-chart-surface-pool` record chart surface-factory creation, app reference release, and commit of the release transaction. `separate` indicates whether a dedicated factory was obtained, and `oldFrameAttached` records whether the old frame was still attached to the window when releasing the factory reference. `gpu-chart-detached` records committing the return to the swap-chain frame. `gpu-scroll-texture` records creation and idle expiration of the full-window scroll backup. Correlating these events with the window probe's local VRAM residency timestamps for the same process shows when resources are returned.
+
+Set `ARGUS_GPUI_DISABLE_CHART_BACKDROP_CACHE=1` to compare per-frame in-window compositing cost for filled curves. Compare on the same release binary in both default mode and `--opaque-window`. Keep window capture and tracing disabled for resource comparisons, and measure actual frame rate separately with window capture. Enable `ARGUS_GPUI_FRAME_TRACE=1` alone to compare paint counts and Present1 counts for the same scenario.
+
+## Chart composition diagnostic switches
+
+The following switches can be set on the same executable for diagnostic comparisons. They are for investigation only; formal cross-version comparisons should record switch state and use defaults.
+
+| Switch | Purpose |
+| --- | --- |
+| `ARGUS_GPUI_DISABLE_PREFIX_COMPOSITION=1` | Disable chart background composition |
+| `ARGUS_GPUI_DISABLE_LINEAR_AREA=1` | Switch premultiplied chart textures to per-texel area sampling to compare hardware linear sampling cost and pixels |
+| `ARGUS_GPUI_DIAGNOSTICS=1` | Emit `gpu-composition-reject` detailing why composition fell back |
+
+## GPU timestamps
+
+`ARGUS_GPUI_GPU_TIMING=1` enables D3D11 GPU timestamp sampling: one sample every 17 operations, read back at least 4 operations later using `DONOTFLUSH` queries, leaving unfinished queries for later reads. The query pool and log queue have fixed capacities and drop samples when full.
+
+Primary fields in `gpu-timing`:
+
+| Field | Contents |
+| --- | --- |
+| `kind` | `kind=render` for render samples; `kind=atlas-upload` for texture allocation and upload |
+| `gpuUs` | For `kind=render`: background restore, instance upload, static prefix draw and cache, dynamic suffix draw |
+| `totalGpuUs` | Sum of all segments |
+| `presentCpuUs` | CPU time spent in Present1 |
+| `valid` | `valid=false` when frequency is disjoint or counters are discontinuous |
+| `path` | Rendering path; see [Rendering paths and partial redraws](#rendering-paths-and-partial-redraws) |
+| `repairedPixels` | Area of partial redraw |
+| `suffix` | Whether the dynamic suffix was redrawn on this frame |
+| `localPrimitives`, `scenePrimitives` | Primitives uploaded and drawn by partial redraw versus total scene primitives |
+| `cpuStepsUs` | Cumulative CPU microseconds at the end of each render-function step (primitive diff, culling, upload, draw) |
+
+Each timestamp set is converted using its own query's `Frequency`. Timestamps are paired with [TIMESTAMP_DISJOINT](https://learn.microsoft.com/en-us/windows/win32/api/d3d11/ns-d3d11-d3d11_query_data_timestamp_disjoint) and should be interpreted separately from presented FPS.
+
+Render samples also record draw, background-copy, and clear call counts and pixel totals, instance and texture upload bytes, dirty area, and cache branch. Texture counts are deltas between adjacent render calls, including resources prepared before the frame; texture uploads are sampled independently.
+
+The first segment includes render-target and pipeline-state preparation. Timestamp spans include GPU queue stalls and resource dependency waits and must be analyzed alongside command counts and engine busy time—for example, a long first segment with zero copies and zero clears points to swap-chain or scheduling waits.
+
+Disable `ARGUS_GPUI_GPU_TIMING` when diagnostics are done before running formal resource comparisons.
+
+## Rendering paths and partial redraws
+
+`gpu-timing.path` distinguishes two rendering paths:
+
+- `whole`: used on pages without an animated suffix; diffs all primitives against the previous frame and clears/redraws only changed rectangles.
+- `cached`: used on pages with curves or animated bars; caches the static prefix in a texture and patches it locally.
+
+Both paths also replay changes missed by the current swap-chain buffer since its last paint. Set `ARGUS_GPUI_DISABLE_PREFIX_REPAIR=1` on the same build to compare full static redraws, or `ARGUS_GPUI_DISABLE_SCENE_CACHE=1` to disable both caching and partial redraws.
+
+Process selection changes, continuous pointer movement across the list, header, and details pane, details scrolling, and chart scale transitions are measured separately. When a fixed snapshot updates readings via `sample.set`, keep the one-second sampling cadence. Scale-transition tests include the steady phase after the transition ends to verify composition-layer recovery, actual presented frame rate, and memory.
+
+`gpu-chart-dynamic` records the count, space, and budget-fallback status of partial-redraw surfaces, while per-frame updated pixels appear in frame-trace stage 9. Isolated `--test` instances can set `ARGUS_GPUI_TEST_DYNAMIC_CHARTS=1` to force this path while still enforcing backdrop, opacity, and budget checks. Compare against full redraws using fixed data, then measure actual frame rate and resource overhead separately.
+
+## Stale frames during resize
+
+Stale-frame retention after resizing is measured with `ui-shots`: record the title-bar band (`crop` to the top few dozen rows of the window) while stepping width via `probe: "size W H"`. Recorded frame timestamps reflect display time, one refresh later than composition time.
+
+Interpret recorded frames by these signs:
+
+- Frame width is already the new size, while the close button's distance from the right edge differs from steady state: new size with stale content.
+- Frame width is still the old size, while button positions have moved: new content shown ahead of the new size.
+
+Frame-trace stage 16 records client dimensions pre-painted in `WM_NCCALCSIZE`, and stage 17 records `WM_SIZE`. Set `ARGUS_GPUI_DEFER_RESIZE_PAINT=1` on the same executable to defer painting the new size until after `WM_SIZE` for comparison.

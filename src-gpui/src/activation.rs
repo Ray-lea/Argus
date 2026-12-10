@@ -15,7 +15,7 @@ use windows::{
         },
         UI::{
             Input::KeyboardAndMouse::SetFocus,
-            Shell::{DefSubclassProc, GetWindowSubclass, RemoveWindowSubclass, SetWindowSubclass},
+            Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass},
             WindowsAndMessaging::*,
         },
     },
@@ -29,10 +29,7 @@ struct State {
 }
 
 fn state(hwnd: HWND) -> Option<*const State> {
-    let mut value = 0;
-    unsafe { GetWindowSubclass(hwnd, Some(procedure), SUBCLASS, Some(&mut value)) }
-        .as_bool()
-        .then_some(value as *const State)
+    crate::subclass::data(hwnd, Some(procedure), SUBCLASS).map(|value| value as *const State)
 }
 
 pub(crate) fn install(hwnd: HWND) {
@@ -180,6 +177,27 @@ fn raise_if_obstructed(hwnd: HWND) {
                 (*state).raised.set(false);
             }
         }
+    }
+}
+
+/// Whether `hwnd` is currently in a temporary obstruction-driven topmost
+/// elevation (rather than pinned on top by the user).
+pub(crate) fn temporarily_raised(hwnd: HWND) -> bool {
+    state(hwnd).is_some_and(|state| unsafe { (*state).raised.get() })
+}
+
+/// Clears any temporary topmost flag before another subsystem lowers `hwnd`.
+pub(crate) fn clear_temporary(hwnd: HWND) {
+    if let Some(state) = state(hwnd) {
+        unsafe { (*state).raised.set(false) };
+    }
+}
+
+/// Re-applies temporary topmost elevation if `hwnd` is the foreground window
+/// and obstructed by another topmost window.
+pub(crate) fn refresh_obstruction(hwnd: HWND) {
+    if unsafe { GetForegroundWindow() } == hwnd {
+        raise_if_obstructed(hwnd);
     }
 }
 

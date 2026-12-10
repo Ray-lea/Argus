@@ -2,7 +2,20 @@
   "app": {
     "invalidRequest": "The request parameters are invalid.",
     "devTitle": "Argus Dev",
-    "join": "{first}; {second}"
+    "join": "{first}; {second}",
+    "osError": "{error} ({code})",
+    "osCode": "Error code {code}",
+    "sentences": "{first} {second}",
+    "unexplained": "The cause is unknown.",
+    "failed": "The operation couldn't be completed; the cause is unknown.",
+    "settingsUnread": "The settings file couldn't be read, so this feature is paused until Argus is restarted.",
+    "io": {
+      "notFound": "The file or folder wasn't found.",
+      "permissionDenied": "Access is denied.",
+      "invalidData": "The data is invalid.",
+      "unexpectedEof": "The data is incomplete.",
+      "timedOut": "The operation timed out."
+    }
   },
   "installer": {
     "title": "Argus Setup",
@@ -12,6 +25,7 @@
     "mappedFile": "The Argus program file is still memory-mapped. Exit the program using it, or save your work and restart the PC before retrying.",
     "diskFull": "There is not enough free disk space to write the program file. Free up space and retry.",
     "copyFailed": "The program file could not be updated. Check the files and installation directory using the error code and diagnostic log.",
+    "folderFailed": "The installation folder could not be prepared. Check the install location using the error code and diagnostic log.",
     "unsafeTarget": "The program file path points to a link or folder. The update was stopped. Check the installation location and retry.",
     "restartRequired": "Windows cannot release the program file at this time. Save your work and restart the PC before installing.",
     "checkFailed": "Windows could not complete the program file check. The failed step was recorded in the log.",
@@ -23,7 +37,15 @@
     "retryHint": "Release the file or resolve the cause above, then click Retry to continue. Click Cancel to exit setup.",
     "errorCode": "Error code: {code}",
     "logPath": "Diagnostic log: {path}",
-    "logFailed": "The log could not be written. Error code: {code}"
+    "logFailed": "The log could not be written. Error code: {code}",
+    "locationRisk": "Setup cannot make sure that only administrators can change the install location “{path}”:",
+    "locationDrive": "The drive does not keep file permissions or is not a fixed drive of this computer (for example, a USB drive, a network location or a FAT partition).",
+    "locationParent": "Other accounts can rename the parent folder “{path}” or change its permissions.",
+    "locationShared": "The folder already contains other files, and Setup does not change their permissions.",
+    "locationEffect": "Installing, updating and uninstalling Argus, and installing the privileged service, run programs from this location as an administrator. Other accounts could replace them there to gain administrator rights.",
+    "locationAdvice": "Installing to the default location, {default}, or to a new folder in the root of a drive, such as {example}, is recommended.",
+    "locationAdviceDefault": "Installing to the default location, {default}, is recommended.",
+    "locationContinue": "Install to this location anyway?"
   },
   "tray": {
     "show": "Show Argus",
@@ -38,12 +60,14 @@
   },
   "host": {
     "desktopShellTerminate": "Desktop Explorer cannot be ended directly. Use Restart instead.",
-    "serviceReply": "The privileged service returned an unrecognized result; update the service",
-    "fileMissing": "The file doesn't exist",
-    "samplerStalled": "The sampling thread isn't responding",
+    "serviceReply": "The privileged service returned an unrecognized result; update the service.",
+    "fileMissing": "The file doesn't exist.",
+    "noLogFolder": "Couldn't find the log folder.",
+    "samplerStalled": "The sampling thread isn't responding.",
     "pickFolder": "Select a folder to check",
     "pickFile": "Select a file to check",
     "pickTask": "Choose an app or file to run",
+    "pickFailed": "Couldn't open the dialog for choosing a file or folder.",
     "invalidInterval": "This refresh interval isn't supported",
     "autostartNotInstalled": "This window was opened by the Task Manager replacement and no installed Argus was found, so starting at sign-in can't be turned on here. Quit Argus, run it directly, then turn this on."
   },
@@ -53,26 +77,32 @@
     "proxyInvalid": "Invalid proxy address",
     "proxyNotHttps": "The proxy address must start with https://",
     "proxyQuery": "The proxy address can't contain ? or #",
+    "addressInvalid": "Invalid update address",
     "signatureFailed": "The update failed signature verification and was discarded",
     "notFound": "No update information found",
     "timeout": "Connection timed out",
     "connectFailed": "Couldn't connect",
+    "dnsFailed": "Couldn't resolve the server address",
+    "httpStatus": "The server returned an error (HTTP {code})",
+    "interrupted": "The transfer was interrupted",
+    "redirects": "Too many redirects",
+    "requestFailed": "The request couldn't be completed",
     "sourceFailed": "{source}: {error}",
     "downloadFailed": "Couldn't download the update: {error}",
-    "nothingReady": "No update is ready to install",
+    "nothingReady": "No update is ready to install.",
     "installerFailed": "Couldn't start the installer: {error}",
     "invalidVersion": "Invalid version number",
     "noDataFolder": "Couldn't find the folder for downloaded updates",
     "saveFailed": "Couldn't save the downloaded update: {error}",
-    "keptChanged": "The downloaded update was changed or removed; it will be downloaded again",
-    "cancelled": "Administrator permission was declined; the update wasn't installed"
+    "keptChanged": "The downloaded update was changed or removed; it will be downloaded again.",
+    "cancelled": "Administrator permission was declined; the update wasn't installed."
   },
   "core": {
     "connections": {
-      "ipv4Only": "Only IPv4 TCP connections can be closed"
+      "ipv4Only": "Only IPv4 TCP connections can be closed."
     },
     "fileLock": {
-      "restartManagerFailed": "Restart Manager couldn't check the target; the results below come from a handle search"
+      "restartManagerFailed": "Couldn't finish checking the files; the results come only from a handle search"
     },
     "handles": {
       "tooMany": "Up to 32 paths can be checked at a time, with a total length of at most 8 KiB",
@@ -86,6 +116,9 @@
     },
     "services": {
       "stopTimeout": "The service didn't stop within 20 seconds"
+    },
+    "debugger": {
+      "unregistered": "No debugger is registered."
     }
   },
   "service": {
@@ -93,7 +126,15 @@
     "displayNameDev": "Argus Privileged Service (Dev)",
     "description": "Provides Argus process and service management operations to an authorized local account.",
     "busy": "Another service operation is in progress",
-    "unsafePath": "The owner, permissions or links of the service folder are unsafe; the operation was stopped",
+    "unsafePath": "The owner, permissions or links of the protected folder are unsafe; the operation was stopped",
+    "unsafePathWritable": "The folder “{path}” allows non-administrator accounts to write or modify it; the operation was stopped. Restore the folder's default permissions, then try again",
+    "unsafePathOwner": "The owner of “{path}” isn't SYSTEM, Administrators or TrustedInstaller; the operation was stopped. Restore the folder's default owner, then try again",
+    "unsafePathLink": "The path “{path}” is a symbolic link or directory junction; the operation was stopped",
+    "unsafePathPermissions": "The folder “{path}” lacks a valid security permissions configuration; the operation was stopped. Ask an administrator to restore its permissions, then try again",
+    "unsafePathItemWritable": "A file or subfolder in “{path}” allows non-administrator accounts to write or modify it; the operation was stopped. Ask an administrator to restore the permissions of this folder and its contents, then try again",
+    "unsafePathItemOwner": "A file or subfolder in “{path}” isn't owned by SYSTEM, Administrators or TrustedInstaller; the operation was stopped. Ask an administrator to restore its owner, then try again",
+    "unsafePathItemLink": "The folder “{path}” contains a symbolic link or directory junction; the operation was stopped",
+    "unsafePathItemPermissions": "A file or subfolder in “{path}” lacks a valid security permissions configuration; the operation was stopped. Ask an administrator to restore its permissions, then try again",
     "otherOwner": "The privileged service is authorized for another Windows account; uninstall it before installing",
     "incompatible": "The privileged service version is incompatible; update the service in Settings",
     "foreignService": "A service with the same name isn't configured by Argus; the operation was stopped",
@@ -102,7 +143,7 @@
     "taskManagerFollow": "Couldn't update the files used by “Replace Task Manager”, so the service wasn't updated; try again later. If it keeps failing, restore Windows Task Manager first, then update",
     "canceled": "Administrator permission was canceled; the service wasn't changed",
     "timeout": "The privileged service didn't respond in time; refresh the status to confirm the result",
-    "osError": "{error} ({code})",
+    "startDenied": "Windows refused to start the privileged service, usually because security software blocked it. Add “{path}” to the security software’s trusted list or exclusions, then try again",
     "damaged": {
       "directory": "The privileged service is still registered in Windows, but its folder no longer exists, so it can't start",
       "owner": "The privileged service is still registered in Windows, but its authorization record is missing or unreadable, so the authorized account can't be confirmed",
@@ -159,7 +200,6 @@
     "invalidDirectory": "Invalid folder",
     "launcherKept": "The recovery record of the Argus replacement is missing; the launcher wasn't deleted",
     "restoreNeedsAdmin": "Restoring requires administrator rights",
-    "everythingMissing": "The recovery record and launcher folder are missing; use the emergency recovery instructions",
     "devBuild": "Dev builds can't enable the replacement",
     "enableNeedsAdmin": "Enabling requires administrator rights",
     "ownerMismatch": "The service is authorized for a different account",
@@ -167,13 +207,13 @@
     "prepareFailed": "Couldn't prepare the replacement's files: {error}",
     "selfTestFailed": "The startup self-test failed: {error}",
     "uiStartFailed": "Couldn't start the window check as the account that asked for it: {error}",
+    "programBusy": "{error}. The program file stayed in use, possibly because security software is still checking the newly written program. Try again later, or check the security software blocking reports",
     "uiNotReady": "The standard-user Argus window failed its readiness check; the replacement wasn't enabled. The reason is in taskmgr.log in the log folder",
     "uiExited": "The interface child process exited before completing the readiness handshake, with exit code {code}",
     "probeNameTaken": "The startup self-test name is already in use",
     "probeUnexpectedExit": "The launcher's self-test didn't exit successfully",
     "probeFallbackFailed": "The native fallback self-test failed",
     "probeRecordInvalid": "The startup self-test's recovery record is invalid",
-    "probeModified": "The self-test configuration was changed externally; the entry was kept for inspection",
     "probeTimeout": "The startup self-test timed out",
     "probeLeftoverFailed": "Temporary files or registry entries from an earlier startup self-test couldn't be removed: {error}",
     "probeFilesFailed": "The startup self-test couldn't prepare its temporary files: {error}",
@@ -227,13 +267,30 @@
     "packageInvalid": "The PawnIO installer size or SHA-256 did not match. Installation was stopped.",
     "signatureInvalid": "Windows could not verify the PawnIO installer signature. Installation was stopped.",
     "foreignDriver": "The existing PawnIO service type, driver location or version identity failed validation. The service was not changed. The failed check and driver details are in the diagnostic log; repair the installation with the official installer and retry.",
+    "foreignDriverServiceType": "The existing PawnIO service is not configured as a kernel driver, so the service was not changed. Driver details are in the diagnostic log; check what installed this service before removing it and installing the official driver.",
+    "foreignDriverPath": "The existing PawnIO service driver path syntax or filename failed validation, so the service was not changed. Driver details are in the diagnostic log; check the service configuration, then repair with the official installer and retry.",
+    "foreignDriverThirdParty": "The existing PawnIO service points to a driver outside the official installation directories, probably installed by peripheral or hardware software, so the service was not changed. Replace it with the official version to enable sensors. The driver path is in the diagnostic log.",
+    "replaceTitle": "Replace with the official PawnIO?",
+    "replaceBody": "The existing PawnIO was registered by other software, with its driver outside the official installation directories. Replacing it switches to the officially signed PawnIO and leaves the original driver file untouched; software that uses the official modules usually keeps working. That software's hardware readings may stop during the replacement, and Windows may need to restart. If the software later switches back to its own driver, replace it again.",
+    "replaceConfirm": "Replace",
+    "foreignDriverIdentity": "The existing PawnIO driver file failed version identity validation, so the service was not changed. Version details are in the diagnostic log; verify its source, then repair with the official installer and retry.",
     "legacyLayout": "An older PawnIO driver was found, but its location or uninstall information does not match the official default installation. Automatic migration was stopped. Uninstall the old version using Windows Apps, then install the latest version from the PawnIO website.",
     "driverInUse": "PawnIO cannot stop right now or is still in use by another application. The upgrade was stopped. Close other applications that use hardware sensors and retry; if it still fails, restart Windows and retry.",
     "unsafeDriverPath": "The PawnIO driver path failed its ownership, permissions or link check. Enabling was stopped. Ask an administrator to check the driver file and its parent directories.",
+    "unsafeDriverPathWritable": "The folder “{path}” in the PawnIO driver path grants write access to accounts other than SYSTEM, Administrators or TrustedInstaller. Enabling was stopped. Restore the folder's default permissions, then try again.",
+    "unsafeDriverPathOwner": "The owner of “{path}” in the PawnIO driver path isn't SYSTEM, Administrators or TrustedInstaller. Enabling was stopped. Restore the folder's default owner, then try again.",
+    "unsafeDriverPathLink": "The path “{path}” in the PawnIO driver path is a symbolic link or directory junction. Enabling was stopped.",
+    "unsafeDriverPathPermissions": "The folder “{path}” in the PawnIO driver path lacks a valid security permissions configuration. Enabling was stopped. Ask an administrator to restore its permissions, then try again.",
+    "unsafeDriverPathItemWritable": "A file or subfolder in the PawnIO driver folder “{path}” grants write access to accounts other than SYSTEM, Administrators or TrustedInstaller. Enabling was stopped. Ask an administrator to restore the permissions of this folder and its contents, then try again.",
+    "unsafeDriverPathItemOwner": "A file or subfolder in the PawnIO driver folder “{path}” isn't owned by SYSTEM, Administrators or TrustedInstaller. Enabling was stopped. Ask an administrator to restore its owner, then try again.",
+    "unsafeDriverPathItemLink": "The PawnIO driver folder “{path}” contains a symbolic link or directory junction. Enabling was stopped.",
+    "unsafeDriverPathItemPermissions": "A file or subfolder in the PawnIO driver folder “{path}” lacks a valid security permissions configuration. Enabling was stopped. Ask an administrator to restore its permissions, then try again.",
     "writableDriverStore": "The Windows driver store directory DriverStore\\FileRepository allows standard users to write. PawnIO was not enabled. Ask an administrator to restore this directory's permissions, then try again.",
-    "unsafeSetupPath": "The PawnIO installer staging directory failed its ownership, permissions or link check. The operation was stopped. Ask an administrator to check Program Files\\Argus Sensor Setup and its parent directory.",
+    "unsafeSetupPath": "The PawnIO installer staging directory failed its ownership, permissions or link check. The operation was stopped. Ask an administrator to check Program Files\\Argus Privileged\\setup and its parent directory.",
     "notReady": "PawnIO is not running correctly. Kernel sensors remain off. Check the driver status or system messages and try again.",
     "deviceDisabled": "The PawnIO device is disabled in Windows. Kernel sensors remain off. Enable PawnIO in Device Manager and try again.",
+    "missingDriverImage": "The driver file registered for the PawnIO service does not exist. Enabling was stopped. Security software may have quarantined the file, or another program may have deleted it; restore the file in security software, or uninstall and reinstall PawnIO with the official installer, then enable kernel sensors again.",
+    "missingDriverImagePath": "The driver file “{path}” registered for the PawnIO service does not exist. Enabling was stopped. Security software may have quarantined the file, or another program may have deleted it; restore the file in security software, or uninstall and reinstall PawnIO with the official installer, then enable kernel sensors again.",
     "cancelled": "Administrator permission was canceled; kernel sensors remain off.",
     "startTimeout": "Timed out waiting for PawnIO to become ready. Kernel sensors remain off. Check the driver device status or system messages and try again.",
     "reboot": "A Windows restart is required to finish configuring the PawnIO device. Restart Windows, then enable kernel sensors again."
@@ -244,6 +301,7 @@
     "standardAccount": "This account has no administrator identity, so automatic administrator startup is unavailable. The privileged service can perform supported administrative actions.",
     "fallback": "Automatic administrator startup did not finish. Argus is running with standard permissions. Repair authorization in Settings.",
     "notReady": "Administrator startup authorization is not ready.",
+    "taskRejected": "Windows Task Scheduler could not create the administrator startup task, so administrator startup is not enabled. Scheduled task protection in security software such as 360 may be responsible. Check the corresponding block log; if it identifies an Argus operation, allow this change and retry. If no matching record exists, provide the Argus diagnostic log.",
     "revokedRestartFailed": "Administrator startup authorization was revoked. This process still has administrator permissions; exit and reopen Argus to run with standard permissions."
   }
 }

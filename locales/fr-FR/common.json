@@ -21,6 +21,7 @@
   "copyName": "Copier le nom",
   "copyPath": "Copier le chemin",
   "openFileLocation": "Ouvrir l’emplacement du fichier",
+  "openFileLocationFailed": "Impossible d’ouvrir l’emplacement du fichier : {error}",
   "goToProcess": "Accéder au processus",
   "endProcess": "Fin de tâche",
   "endProcessTree": "Terminer l’arborescence",
@@ -65,8 +66,11 @@
     "esES": "Español",
     "deDE": "Deutsch",
     "jaJP": "日本語",
+    "koKR": "한국어",
     "frFR": "Français",
-    "ruRU": "Русский"
+    "ruRU": "Русский",
+    "trTR": "Türkçe",
+    "ptBR": "Português (Brasil)"
   },
   "build": {
     "development": "Version de développement",

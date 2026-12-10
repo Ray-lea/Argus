@@ -200,14 +200,47 @@ UninstPage custom un.ArgusPageDone
 !insertmacro MUI_LANGUAGE "Spanish"
 !insertmacro MUI_LANGUAGE "German"
 !insertmacro MUI_LANGUAGE "Japanese"
+!insertmacro MUI_LANGUAGE "Korean"
 !insertmacro MUI_LANGUAGE "French"
 !insertmacro MUI_LANGUAGE "Russian"
+!insertmacro MUI_LANGUAGE "Turkish"
+!insertmacro MUI_LANGUAGE "PortugueseBR"
 !insertmacro MUI_RESERVEFILE_LANGDLL
 !include "installer-locales.nsh"
 ; Argus: the pages; ARGUS_DIR is defined by installer-hooks.nsh.
 !include "${ARGUS_DIR}\installer-ui.nsh"
 
 Function .onInit
+  !if "${ARCH}" == "arm64"
+    ${IfNot} ${IsNativeARM64}
+      ${If} ${Silent}
+        System::Call 'kernel32::AttachConsole(i -1)i.r0'
+        ${If} $0 <> 0
+          System::Call 'kernel32::GetStdHandle(i -12)i.r0'
+          FileWrite $0 "$(ArgusWrongArchArm64)$\r$\n"
+        ${EndIf}
+      ${Else}
+        MessageBox MB_OK|MB_ICONSTOP "$(ArgusWrongArchArm64)"
+      ${EndIf}
+      SetErrorLevel 216
+      Abort
+    ${EndIf}
+  !else if "${ARCH}" == "x64"
+    ${IfNot} ${IsNativeAMD64}
+      ${If} ${Silent}
+        System::Call 'kernel32::AttachConsole(i -1)i.r0'
+        ${If} $0 <> 0
+          System::Call 'kernel32::GetStdHandle(i -12)i.r0'
+          FileWrite $0 "$(ArgusWrongArchX64)$\r$\n"
+        ${EndIf}
+      ${Else}
+        MessageBox MB_OK|MB_ICONSTOP "$(ArgusWrongArchX64)"
+      ${EndIf}
+      SetErrorLevel 216
+      Abort
+    ${EndIf}
+  !endif
+
   InitPluginsDir
   File "/oname=$PLUGINSDIR\argus-version.exe" "${MAINBINARYSRCPATH}"
   ${GetOptions} $CMDLINE "/P" $PassiveMode
@@ -288,20 +321,17 @@ FunctionEnd
 
 
 Section Install
-  SetOutPath $INSTDIR
-
-  !ifmacrodef NSIS_HOOK_PREINSTALL
-    !insertmacro NSIS_HOOK_PREINSTALL
-  !endif
-
-  ; Argus: diagnose file holders and retry before modifying installed files.
+  ; Argus: before anything creates or writes $INSTDIR. The helper makes a
+  ; folder outside Program Files as only administrators may change it (or an
+  ; earlier installation's folder so), then copies the executable, diagnosing
+  ; file holders with retry. It runs from $PLUGINSDIR, the working folder too:
+  ; a process whose working folder is $INSTDIR keeps it from being replaced.
   !insertmacro ARGUS_TEXT $2 ArgusPreparing
   DetailPrint "$2"
   SetDetailsPrint none
   InitPluginsDir
   SetOutPath "$PLUGINSDIR"
   File "/oname=argus-installer.exe" "${MAINBINARYSRCPATH}"
-  SetOutPath "$INSTDIR"
   StrCpy $1 "interactive"
   IfSilent 0 +2
     StrCpy $1 "silent"
@@ -329,6 +359,11 @@ Section Install
     ${EndIf}
 
   ; Argus: the installer helper has copied the executable, with retry and native error logging.
+  SetOutPath $INSTDIR
+
+  !ifmacrodef NSIS_HOOK_PREINSTALL
+    !insertmacro NSIS_HOOK_PREINSTALL
+  !endif
 
   ; Create uninstaller
   WriteUninstaller "$INSTDIR\uninstall.exe"
@@ -444,6 +479,8 @@ Section Uninstall
 
   ; Delete the app directory and its content from disk
   Delete "$INSTDIR\${MAINBINARYNAME}.exe"
+  ; Argus: a new program the installer helper was still writing when it stopped.
+  Delete "$INSTDIR\${MAINBINARYNAME}.exe.partial"
 
   ; Delete uninstaller
   Delete "$INSTDIR\uninstall.exe"

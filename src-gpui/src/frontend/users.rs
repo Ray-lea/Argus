@@ -13,11 +13,12 @@ impl Desktop {
     /// The users the process list is grouped by, if the choice groups it for
     /// the users signed in now.
     pub(in crate::frontend) fn user_groups(&self) -> Option<UserGroups> {
-        UserGroups::grouping(values(&self.snapshot["sessions"]), self.user_grouping())
+        let sessions = self.snapshot.as_ref().map_or(&[][..], |s| &s.sessions);
+        UserGroups::grouping(sessions, self.user_grouping())
     }
 
     /// The key of the row that stands for a process's app in the apps view.
-    pub(in crate::frontend) fn app_row_key(&self, process: &Value) -> String {
+    pub(in crate::frontend) fn app_row_key(&self, process: &argus_core::ProcessRow) -> String {
         let key = model::application_key(process);
         match self.user_groups() {
             Some(users) => model::scoped_key(&key, users.id_of(process)),
@@ -28,12 +29,12 @@ impl Desktop {
     /// Folds or unfolds a user's group and keeps the choice.
     pub(in crate::frontend) fn fold_user(&mut self, group: &str, folded: bool) {
         let changed = if folded {
-            self.user_folds.insert(group.to_owned())
+            self.process.user_folds.insert(group.to_owned())
         } else {
-            self.user_folds.remove(group)
+            self.process.user_folds.remove(group)
         };
         if changed {
-            let mut folds = self.user_folds.iter().collect::<Vec<_>>();
+            let mut folds = self.process.user_folds.iter().collect::<Vec<_>>();
             folds.sort();
             self.prefs.set(model::USER_FOLDS, folds);
         }
@@ -51,24 +52,27 @@ impl Desktop {
         };
         let sessions = users.sessions_of(row.key.strip_prefix("u:").unwrap_or(&row.key));
         // The account behind the group: all of its sessions name it.
-        let Some(account) = values(&self.snapshot["sessions"]).iter().find(|session| {
-            session["id"]
-                .as_u64()
-                .is_some_and(|id| sessions.contains(&id))
-        }) else {
+        let Some(snapshot) = self.snapshot.as_ref() else {
+            return Vec::new();
+        };
+        let Some(account) = snapshot
+            .sessions
+            .iter()
+            .find(|session| sessions.contains(&session.id))
+        else {
             return Vec::new();
         };
         // Windows lets a user end their own session; another user's takes
         // administrator rights, which only an elevated Argus has.
-        let allowed = heading.current || boolean(&self.data["info"], "elevated");
+        let allowed = heading.current || self.held.info.elevated;
         let mut sign_out = MenuItem::new(
             label("processes.user.signOut.action"),
-            Action::Dialog(
+            FrontendAction::Dialog(
                 "signOut".into(),
                 json!({
                     "name": row.title,
-                    "user": account["user"],
-                    "domain": account["domain"],
+                    "user": account.user,
+                    "domain": account.domain,
                     "sessions": sessions,
                     "current": heading.current,
                 }),
@@ -87,7 +91,7 @@ impl Desktop {
             MenuItem::separator(),
             MenuItem::new(
                 label("processes.user.manage"),
-                Action::Invoke("open_user_accounts".into(), json!({})),
+                FrontendAction::Invoke(crate::app_command::UiCommand::OpenUserAccounts),
             )
             .icon("AccountsIcon"),
             sign_out,
@@ -102,20 +106,32 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.ui.busy.contains("signOut") {
+        if self.overlay.busy.contains("signOut") {
             return;
         }
-        self.ui.busy.insert("signOut".into());
-        self.ui
-            .errors
-            .insert("signOutName".into(), text(&args, "name").to_owned());
+        self.overlay.busy.insert("signOut".into());
+        self.overlay.sign_out_name = Some(text(&args, "name").to_owned());
         if self.options.fixture.is_some() {
             return;
         }
+        let user = text(&args, "user").to_owned();
+        let domain = text(&args, "domain").to_owned();
+        let sessions = args["sessions"]
+            .as_array()
+            .map(|list| {
+                list.iter()
+                    .filter_map(|v| v.as_u64().and_then(|n| u32::try_from(n).ok()))
+                    .collect()
+            })
+            .unwrap_or_default();
         self.request(
-            "sign_out_user",
-            json!({"user": args["user"], "domain": args["domain"], "sessions": args["sessions"]}),
+            crate::app_command::AppCommand::SignOutUser {
+                user,
+                domain,
+                sessions,
+            },
             None,
+            crate::app_command::RequestMeta::default(),
             window,
             cx,
         );
@@ -123,9 +139,12 @@ impl Desktop {
 
     /// The answer to signing a user out: a notice either way. Signing the
     /// own user out ends Argus with the session, usually before it shows.
-    pub(in crate::frontend) fn signed_out(&mut self, failure: Option<(&Value, &str)>) {
-        self.ui.busy.remove("signOut");
-        let name = self.ui.errors.remove("signOutName").unwrap_or_default();
+    pub(in crate::frontend) fn signed_out(
+        &mut self,
+        failure: Option<(&crate::app_command::HostActionError, &str)>,
+    ) {
+        self.overlay.busy.remove("signOut");
+        let name = self.overlay.sign_out_name.take().unwrap_or_default();
         match failure {
             None => self.notify_toast_for(
                 ToastKind::Success,
@@ -133,11 +152,7 @@ impl Desktop {
                 2500,
             ),
             Some((error, message)) => {
-                let kind = error
-                    .as_str()
-                    .or_else(|| error.get("kind").and_then(Value::as_str))
-                    .unwrap_or_default();
-                let text = match kind {
+                let text = match error.kind() {
                     "accessDenied" => tr!("processes.user.signOut.denied", name = name),
                     "notFound" => tr!("processes.user.signOut.gone", name = name),
                     _ => tr!(

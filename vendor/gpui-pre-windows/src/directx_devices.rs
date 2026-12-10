@@ -15,12 +15,111 @@ use windows::Win32::{
             D3D11_SDK_VERSION, D3D11CreateDevice, ID3D11Device, ID3D11DeviceContext,
         },
         Dxgi::{
-            CreateDXGIFactory2, DXGI_ADAPTER_FLAG_SOFTWARE, DXGI_CREATE_FACTORY_DEBUG,
-            DXGI_CREATE_FACTORY_FLAGS, IDXGIAdapter1, IDXGIFactory6,
+            CreateDXGIFactory2, DXGI_ADAPTER_DESC1, DXGI_ADAPTER_FLAG_SOFTWARE,
+            DXGI_CREATE_FACTORY_DEBUG, DXGI_CREATE_FACTORY_FLAGS, IDXGIAdapter1, IDXGIFactory6,
         },
     },
 };
 use windows::core::Interface;
+
+#[path = "adapter_selection.rs"]
+mod adapter_selection;
+pub(crate) use adapter_selection::{adapter_target, list_hardware_adapters, log_renderer_change};
+#[path = "device_fallback.rs"]
+pub(crate) mod device_fallback;
+
+thread_local! {
+    static QUIET_RECOVERY_LOGS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub(crate) fn recovery_logs_quiet() -> bool {
+    QUIET_RECOVERY_LOGS.with(std::cell::Cell::get)
+}
+
+pub(crate) struct QuietRecoveryLogsGuard(bool);
+
+impl QuietRecoveryLogsGuard {
+    pub(crate) fn enter(quiet: bool) -> Self {
+        let prev = QUIET_RECOVERY_LOGS.with(|flag| flag.replace(quiet));
+        Self(prev)
+    }
+}
+
+impl Drop for QuietRecoveryLogsGuard {
+    fn drop(&mut self) {
+        QUIET_RECOVERY_LOGS.with(|flag| flag.set(self.0));
+    }
+}
+
+const DEVICE_RECOVERY_DELAYS_MS: &[u64] = &[0, 150, 200, 300, 400, 500, 600, 750, 900, 1000];
+
+/// Sleeps for `duration` in short slices, returning `false` promptly when `stop`
+/// is set so shutdown never waits on a multi-second GPU recovery backoff.
+pub(crate) fn sleep_interruptible(
+    duration: std::time::Duration,
+    stop: &std::sync::atomic::AtomicBool,
+) -> bool {
+    let deadline = std::time::Instant::now() + duration;
+    loop {
+        if stop.load(std::sync::atomic::Ordering::Acquire) {
+            return false;
+        }
+        let Some(remaining) = deadline.checked_duration_since(std::time::Instant::now()) else {
+            return true;
+        };
+        std::thread::sleep(remaining.min(std::time::Duration::from_millis(50)));
+    }
+}
+
+pub(crate) fn try_to_recover_devices<T>(
+    stop: &std::sync::atomic::AtomicBool,
+    mut f: impl FnMut() -> Result<T>,
+) -> Result<T> {
+    let mut last = None;
+    for &delay_ms in DEVICE_RECOVERY_DELAYS_MS {
+        if delay_ms > 0 && !sleep_interruptible(std::time::Duration::from_millis(delay_ms), stop) {
+            return Err(anyhow::anyhow!(
+                "DirectXDevices recovery interrupted by shutdown"
+            ));
+        }
+        if stop.load(std::sync::atomic::Ordering::Acquire) {
+            return Err(anyhow::anyhow!(
+                "DirectXDevices recovery interrupted by shutdown"
+            ));
+        }
+        match f() {
+            Ok(value) => return Ok(value),
+            Err(err) => last = Some(err),
+        }
+    }
+    Err(last.unwrap())
+        .context("DirectXDevices failed to recover from lost device after progressive backoff")
+}
+
+pub(crate) fn try_to_recover_from_device_lost_until<T>(
+    stop: &std::sync::atomic::AtomicBool,
+    mut f: impl FnMut() -> Result<T>,
+) -> Result<T> {
+    let mut last = None;
+    for i in 0..5u64 {
+        if i > 0 && !sleep_interruptible(std::time::Duration::from_millis(100 + i * 10), stop) {
+            return Err(anyhow::anyhow!(
+                "DirectXDevices recovery interrupted by shutdown"
+            ));
+        }
+        if stop.load(std::sync::atomic::Ordering::Acquire) {
+            return Err(anyhow::anyhow!(
+                "DirectXDevices recovery interrupted by shutdown"
+            ));
+        }
+        match f() {
+            Ok(value) => return Ok(value),
+            Err(err) => last = Some(err),
+        }
+    }
+    Err(last.unwrap())
+        .context("DirectXRenderer failed to recover from lost device after multiple attempts")
+}
 
 pub(crate) fn try_to_recover_from_device_lost<T>(mut f: impl FnMut() -> Result<T>) -> Result<T> {
     (0..5)
@@ -42,35 +141,45 @@ pub(crate) struct DirectXDevices {
     pub(crate) dxgi_factory: IDXGIFactory6,
     pub(crate) device: ID3D11Device,
     pub(crate) device_context: ID3D11DeviceContext,
-    /// Whether the software rasterizer was asked for when this was created.
-    /// It is what the request is compared with, not what was found: a system
-    /// without that adapter keeps its hardware device instead of looking again
-    /// on every frame.
-    pub(crate) software: bool,
+    /// The adapter request this device was created for. It is what the live
+    /// request is compared with, not what was found: a system without the
+    /// requested adapter keeps its fallback device instead of looking again on
+    /// every frame.
+    pub(crate) request: gpui::WindowsGraphicsRequest,
 }
 
 impl DirectXDevices {
     pub(crate) fn new() -> Result<Self> {
-        Self::create(gpui::windows_software_rendering_requested())
+        Self::create_for_request(gpui::windows_graphics_request())
     }
 
-    /// Devices on the software rasterizer when `software` is set and the
-    /// system lists it, on the first usable adapter otherwise.
+    #[cfg(test)]
     pub(crate) fn create(software: bool) -> Result<Self> {
+        Self::create_for_request(if software {
+            gpui::WindowsGraphicsRequest::Software
+        } else {
+            gpui::WindowsGraphicsRequest::Auto
+        })
+    }
+
+    pub(crate) fn create_for_request(request: gpui::WindowsGraphicsRequest) -> Result<Self> {
+        Self::create_avoiding(request, &device_fallback::excluded_adapters())
+    }
+
+    /// Devices for `request` on none of the `excluded` adapters (LUIDs).
+    pub(crate) fn create_avoiding(
+        request: gpui::WindowsGraphicsRequest,
+        excluded: &[u64],
+    ) -> Result<Self> {
         let debug_layer_available = check_debug_layer_available();
         let dxgi_factory =
             get_dxgi_factory(debug_layer_available).context("Creating DXGI factory")?;
-        let selected = if software {
-            get_adapter(&dxgi_factory, debug_layer_available, true).or_else(|_| {
-                log::warn!(
-                    target: "argus::graphics",
-                    "DirectX software adapter unavailable; using the hardware adapters",
-                );
-                get_adapter(&dxgi_factory, debug_layer_available, false)
-            })
-        } else {
-            get_adapter(&dxgi_factory, debug_layer_available, false)
-        };
+        let selected = adapter_selection::select_adapter(
+            &dxgi_factory,
+            debug_layer_available,
+            request,
+            excluded,
+        );
         let (adapter, device, device_context, feature_level) =
             selected.context("Getting DXGI adapter")?;
         match feature_level {
@@ -91,7 +200,7 @@ impl DirectXDevices {
             dxgi_factory,
             device,
             device_context,
-            software,
+            request,
         })
     }
 }
@@ -127,10 +236,11 @@ fn get_dxgi_factory(debug_layer_available: bool) -> Result<IDXGIFactory6> {
 }
 
 #[inline]
-fn get_adapter(
+pub(super) fn get_adapter(
     dxgi_factory: &IDXGIFactory6,
     debug_layer_available: bool,
     software_only: bool,
+    excluded: &[u64],
 ) -> Result<(
     IDXGIAdapter1,
     ID3D11Device,
@@ -147,36 +257,72 @@ fn get_adapter(
         if software_only && !software {
             continue;
         }
-        if let Ok(desc) = desc {
-            log::info!(
-                target: "argus::graphics",
-                "DirectX adapter initialization; index={adapter_index}; vendor_id=0x{:04X}; device_id=0x{:04X}; software={software}",
-                desc.VendorId,
-                desc.DeviceId,
-            );
-        }
-        // Check to see whether the adapter supports Direct3D 11 and create
-        // the device if it does.
-        let mut context: Option<ID3D11DeviceContext> = None;
-        let mut feature_level = D3D_FEATURE_LEVEL::default();
-        log::info!(target: "argus_startup", "phase=graphics.device; instance={adapter_index}; begin");
-        let result = get_device(
-            &adapter,
-            Some(&mut context),
-            Some(&mut feature_level),
-            debug_layer_available,
-        );
-        log::info!(target: "argus_startup", "phase=graphics.device; instance={adapter_index}; end; success={}", result.is_ok());
-        match result {
-            Ok(device) => {
+        if adapter_selection::is_excluded(desc.as_ref().ok(), excluded) {
+            if !recovery_logs_quiet() {
                 log::info!(
                     target: "argus::graphics",
-                    "DirectX adapter selected; index={adapter_index}; feature_level=0x{:04X}",
-                    feature_level.0 as u32,
+                    "DirectX adapter skipped; index={adapter_index}; excluded after a failed window",
                 );
-                return Ok((adapter, device, context.unwrap(), feature_level));
             }
-            Err(error) => {
+            continue;
+        }
+        if let Ok(selected) =
+            try_adapter(adapter_index, adapter, desc, software, debug_layer_available)
+        {
+            return Ok(selected);
+        }
+    }
+
+    unreachable!()
+}
+
+pub(super) fn try_adapter(
+    adapter_index: u32,
+    adapter: IDXGIAdapter1,
+    desc: windows::core::Result<DXGI_ADAPTER_DESC1>,
+    software: bool,
+    debug_layer_available: bool,
+) -> Result<(
+    IDXGIAdapter1,
+    ID3D11Device,
+    ID3D11DeviceContext,
+    D3D_FEATURE_LEVEL,
+)> {
+    let quiet = recovery_logs_quiet();
+    if !quiet && let Ok(desc) = desc {
+        log::info!(
+            target: "argus::graphics",
+            "DirectX adapter initialization; index={adapter_index}; vendor_id=0x{:04X}; device_id=0x{:04X}; software={software}",
+            desc.VendorId,
+            desc.DeviceId,
+        );
+    }
+    // Check to see whether the adapter supports Direct3D 11 and create
+    // the device if it does.
+    let mut context: Option<ID3D11DeviceContext> = None;
+    let mut feature_level = D3D_FEATURE_LEVEL::default();
+    log::info!(target: "argus_startup", "phase=graphics.device; instance={adapter_index}; begin");
+    let result = get_device(
+        &adapter,
+        Some(&mut context),
+        Some(&mut feature_level),
+        debug_layer_available,
+    );
+    log::info!(target: "argus_startup", "phase=graphics.device; instance={adapter_index}; end; success={}", result.is_ok());
+    match result {
+        Ok(device) => {
+            if !quiet {
+                log::info!(
+                    target: "argus::graphics",
+                    "DirectX adapter selected; index={adapter_index}; feature_level=0x{:04X}; display_outputs={}",
+                    feature_level.0 as u32,
+                    device_fallback::display_outputs(&adapter),
+                );
+            }
+            Ok((adapter, device, context.unwrap(), feature_level))
+        }
+        Err(error) => {
+            if !quiet {
                 if let Some(error) = error.downcast_ref::<windows::core::Error>() {
                     log::warn!(
                         target: "argus::graphics",
@@ -190,10 +336,9 @@ fn get_adapter(
                     );
                 }
             }
+            Err(error)
         }
     }
-
-    unreachable!()
 }
 
 #[inline]
@@ -257,10 +402,13 @@ mod tests {
     #[test]
     fn a_software_request_takes_the_software_adapter() {
         let devices = DirectXDevices::create(true).expect("software devices");
-        assert!(devices.software);
+        assert_eq!(devices.request, gpui::WindowsGraphicsRequest::Software);
         let desc = unsafe { devices.adapter.GetDesc1() }.expect("adapter description");
         assert_ne!(desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32, 0);
         // The request is kept as made, whatever adapter the system offers first.
-        assert!(!DirectXDevices::create(false).expect("devices").software);
+        assert_eq!(
+            DirectXDevices::create(false).expect("devices").request,
+            gpui::WindowsGraphicsRequest::Auto
+        );
     }
 }

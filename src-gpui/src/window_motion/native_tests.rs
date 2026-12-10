@@ -5,7 +5,7 @@ use windows::{
     Win32::{
         Foundation::*,
         System::{LibraryLoader::GetModuleHandleW, StationsAndDesktops::*},
-        UI::{Shell::GetWindowSubclass, WindowsAndMessaging::*},
+        UI::WindowsAndMessaging::*,
     },
     core::{PCWSTR, w},
 };
@@ -22,7 +22,14 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM
     unsafe { DefWindowProcW(hwnd, msg, w, l) }
 }
 
+/// Whether a change of visibility is under way, and the placement to save,
+/// are the process's, as is the name of the desktop: one window at a time.
+static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 fn with_window(test: impl FnOnce(HWND) + Send + 'static) {
+    let _alone = ONE_AT_A_TIME
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     let name: Vec<u16> = format!("ArgusWindowMotion-{}", std::process::id())
         .encode_utf16()
         .chain(Some(0))
@@ -100,7 +107,7 @@ fn with_window(test: impl FnOnce(HWND) + Send + 'static) {
 #[ignore = "creates windows on an inactive desktop"]
 fn disabling_window_motion_releases_native_commands_and_cleans_an_active_fade() {
     with_window(|hwnd| unsafe {
-        install(hwnd);
+        install(hwnd, crate::shell::resync_visibility);
         perform(hwnd, Op::Enable(false));
         SetWindowPos(
             hwnd,
@@ -112,8 +119,7 @@ fn disabling_window_motion_releases_native_commands_and_cleans_an_active_fade() 
             SWP_SHOWWINDOW | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE,
         )
         .unwrap();
-        let mut raw = 0;
-        assert!(GetWindowSubclass(hwnd, Some(procedure), SUBCLASS, Some(&mut raw)).as_bool());
+        let raw = crate::subclass::data(hwnd, Some(procedure), SUBCLASS).unwrap();
         let state = &*(raw as *const Motion);
         for command in [SC_MINIMIZE, SC_RESTORE] {
             SendMessageW(
@@ -253,7 +259,7 @@ fn window_placement_survives_hiding_and_reopening() {
                 .unwrap();
             }
             window_state::install(hwnd, file.clone());
-            install(hwnd);
+            install(hwnd, crate::shell::resync_visibility);
             perform(hwnd, Op::Enable(false));
             assert_eq!(IsWindowVisible(hwnd).as_bool(), visible_start);
             window_state::prepare_show(hwnd);

@@ -8,5 +8,10 @@
   "uptimeExact": "{days}<u>T</u> {clock}",
   "sinceBoot": "Beim Systemstart",
   "monthDay": "{day}. {month}",
-  "monthNames": "Jan. Feb. März Apr. Mai Juni Juli Aug. Sept. Okt. Nov. Dez."
+  "monthNames": "Jan. Feb. März Apr. Mai Juni Juli Aug. Sept. Okt. Nov. Dez.",
+  "dateTime": "{date}, {time}",
+  "range": {
+    "times": "{from}–{to}",
+    "dates": "{from} – {to}"
+  }
 }

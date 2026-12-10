@@ -3,16 +3,18 @@
     "tray": "Bandeja del sistema",
     "desktop": "Monitor de escritorio",
     "taskbar": "Monitor en la barra de tareas",
+    "thresholds": "Umbrales",
     "planned": "Más componentes"
   },
   "tray": {
     "icon": {
       "title": "Icono de la bandeja",
-      "desc": "Tendencia muestra las últimas muestras de CPU en columnas, Proporción ilumina una cuadrícula de puntos según el uso actual y Cifra muestra el porcentaje. A partir del 80 % se vuelven ámbar.",
+      "desc": "Tendencia muestra las últimas muestras de CPU en columnas, Proporción ilumina una cuadrícula de puntos según el uso actual y Cifra muestra el porcentaje; las tres se vuelven ámbar o rojas según los umbrales de uso de CPU, ámbar a partir del 80 % de forma predeterminada. Corredor mueve el gato al ritmo del uso de CPU y lo colorea según el uso de memoria: ámbar a partir del 70 % y rojo a partir del 90 %.",
       "logo": "Icono de la aplicación",
       "load": "Tendencia",
       "share": "Proporción",
-      "number": "Cifra"
+      "number": "Cifra",
+      "runner": "Corredor"
     },
     "card": {
       "title": "Tarjeta al pasar el puntero",
@@ -26,13 +28,52 @@
     },
     "moved": {
       "title": "Bandeja y componentes",
-      "desc": "El icono de la bandeja, el panel rápido, lo que ocurre al cerrar la ventana y la actualización en la bandeja están ahora en la página Componentes.",
+      "desc": "El icono de la bandeja, el panel rápido, lo que ocurre al cerrar la ventana y la actualización en la bandeja.",
       "open": "Abrir Componentes"
+    },
+    "show": {
+      "title": "Mostrar el icono de la bandeja",
+      "desc": "Desactivado, Argus sigue ejecutándose en segundo plano; el muestreo, el historial y las reglas continúan.",
+      "onlyRelaunch": "El atajo global, el monitor en la barra de tareas y el monitor de escritorio están desactivados: tras cerrar la ventana, solo se podrá abrir iniciando Argus de nuevo."
+    },
+    "hide": {
+      "title": "¿Ocultar el icono de la bandeja?",
+      "intro": "Argus seguirá ejecutándose en segundo plano; el muestreo, el historial y las reglas continúan como siempre.",
+      "lost": "No disponible mientras esté oculto",
+      "icon": {
+        "title": "Icono de la bandeja",
+        "desc": "Argus deja de aparecer en el área de notificación, por lo que no se puede mostrar u ocultar la ventana haciendo clic en el icono."
+      },
+      "card": {
+        "title": "Tarjeta al pasar el puntero",
+        "desc": "Las lecturas en tiempo real que aparecen con el puntero sobre el icono."
+      },
+      "panel": {
+        "title": "Panel rápido",
+        "desc": "Lecturas en tiempo real, los procesos más activos y acciones habituales, al hacer clic derecho en el icono."
+      },
+      "menu": {
+        "title": "Menú de la bandeja",
+        "desc": "Acciones habituales, al hacer clic derecho en el icono."
+      },
+      "notify": {
+        "title": "Notificaciones de nuevas versiones",
+        "desc": "No se envía ninguna notificación de Windows; la ventana muestra el aviso al abrirse."
+      },
+      "ways": "La ventana sigue abriéndose con",
+      "way": {
+        "taskbar": "Clic en el monitor en la barra de tareas",
+        "desktop": "Doble clic en el monitor de escritorio",
+        "relaunch": "Iniciar Argus de nuevo"
+      },
+      "later": "El icono de la bandeja puede volver a mostrarse en cualquier momento desde la página Componentes.",
+      "confirm": "Ocultar icono"
     }
   },
   "metrics": {
     "title": "Lecturas mostradas",
-    "desc": "Las lecturas elegidas se muestran en el orden siguiente, que puede cambiarse arrastrando una categoría o una lectura. Con varias GPU, discos o adaptadores de red, se pueden elegir para cada dispositivo. Si no se elige ningún dispositivo, las lecturas de GPU corresponden a la GPU con más memoria dedicada; las velocidades de disco y de red son totales, y la actividad y la temperatura de disco muestran el valor más alto de todos los discos.",
+    "desc": "Arrastre una categoría o una lectura para cambiar el orden. Con varias GPU, discos o adaptadores de red, se pueden elegir para cada dispositivo.",
+    "taskbarDesc": "Arrastre una categoría o una lectura para cambiar el orden. Con varias GPU, discos o adaptadores de red, se pueden elegir para cada dispositivo. Para cambiar el nombre de una lectura elegida en la barra de tareas, pase el puntero sobre ella y haga clic en ⋯ a su lado. En las velocidades de disco y de red, ⇅ intercambia cuál de las dos va arriba.",
     "group": {
       "cpu": "CPU",
       "memory": "Memoria",
@@ -42,7 +83,7 @@
       "other": "Otros"
     },
     "all": {
-      "disk": "Todos los discos",
+      "disk": "Discos (inteligente)",
       "diskDetail": "Suma, actividad/temp. máximas",
       "network": "Todos los adaptadores de red",
       "networkDetail": "Velocidad total"
@@ -157,16 +198,15 @@
   },
   "desktop": {
     "title": "Monitor de escritorio",
-    "desc": "Muestra las lecturas elegidas en una pequeña ventana del escritorio. Arrástrela para moverla, haga doble clic para abrir Argus o clic derecho para abrir el menú. Mientras está visible, utiliza la «Frecuencia de actualización».",
+    "desc": "Muestra las lecturas elegidas en una pequeña ventana del escritorio. Haga doble clic para abrir Argus o clic derecho para abrir el menú.",
     "layout": {
       "title": "Disposición",
-      "desc": "Un panel muestra las lecturas agrupadas por dispositivo, una debajo de otra; una franja las muestra todas en una fila junto a un borde de la pantalla y salta de línea entre grupos si es demasiado ancha.",
+      "desc": "Un panel apila los grupos de dispositivos; una franja los dispone en horizontal y salta de línea entre grupos si falta espacio.",
       "panel": "Panel",
       "strip": "Franja"
     },
     "style": {
       "title": "Estilo",
-      "desc": "Vista previa de cada estilo del panel con las lecturas elegidas; haga clic en uno para usarlo.",
       "list": "Lista",
       "curves": "Curvas",
       "gauges": "Indicadores"
@@ -179,20 +219,17 @@
       "rules": "Divisores"
     },
     "topmost": {
-      "title": "Siempre visible",
-      "desc": "Se muestra por encima de las demás ventanas."
+      "title": "Siempre visible"
     },
     "locked": {
-      "title": "Bloquear posición",
-      "desc": "Al bloquearla, no se puede arrastrar."
+      "title": "Bloquear posición"
     },
     "clickThrough": {
       "title": "Dejar pasar los clics",
       "desc": "Los clics y arrastres llegan a la ventana de debajo. Una vez activada, esta opción solo se puede desactivar en esta página."
     },
     "opacity": {
-      "title": "Opacidad",
-      "desc": "Opacidad de toda la ventana."
+      "title": "Opacidad"
     },
     "menu": {
       "open": "Abrir Argus",
@@ -209,16 +246,16 @@
   },
   "taskbar": {
     "title": "Monitor en la barra de tareas",
-    "desc": "Muestra las lecturas elegidas en la barra de tareas. Un clic muestra u oculta la ventana; un clic derecho abre un panel para cambiar el estilo y las lecturas mostradas. Mientras está visible, utiliza la «Frecuencia de actualización».",
+    "desc": "Muestra las lecturas elegidas en la barra de tareas. Un clic muestra u oculta la ventana; un clic derecho abre un panel para cambiar el estilo y las lecturas mostradas.",
     "place": {
       "title": "Posición",
-      "desc": "«Lado izquierdo» solo se aplica a la barra de tareas de Windows 11 con los botones centrados. En otros casos, el monitor aparece junto a la bandeja.",
+      "desc": "«Lado izquierdo» corresponde a la parte superior en una barra de tareas vertical. Si los botones de la barra de tareas nativa de Windows 11 están alineados a la izquierda, el monitor sigue apareciendo junto a la bandeja.",
       "tray": "Junto a la bandeja",
       "start": "Lado izquierdo"
     },
     "display": {
       "title": "Pantalla",
-      "desc": "La pantalla en cuya barra de tareas aparece el monitor. Si la pantalla elegida no está conectada o no muestra la barra de tareas, el monitor aparece en la pantalla principal.",
+      "desc": "Si la pantalla elegida no está conectada o no muestra la barra de tareas, el monitor aparece en la pantalla principal.",
       "primary": "Pantalla principal",
       "item": "{name} ({width} × {height})",
       "unnamed": "Pantalla {index}",
@@ -226,7 +263,7 @@
     },
     "style": {
       "title": "Estilo",
-      "desc": "Vista previa de cada estilo en la barra de tareas con las dos primeras lecturas elegidas; haga clic en uno para usarlo. Las curvas, las cápsulas y las cifras grandes necesitan espacio para dos filas de texto; en una barra de tareas más baja se muestran como etiquetas.",
+      "desc": "Las curvas, las cápsulas y las cifras grandes necesitan espacio para dos filas de texto; en una barra de tareas más baja se muestran como etiquetas.",
       "labels": "Etiquetas",
       "curves": "Curvas",
       "capsules": "Cápsulas",
@@ -234,7 +271,176 @@
     },
     "panel": {
       "settings": "Configuración de componentes…",
+      "adjust": "Ajustar posición",
       "hide": "Desactivar el monitor en la barra de tareas"
+    },
+    "rows": {
+      "title": "Filas",
+      "desc": "Dispone las etiquetas en dos filas o una en una barra de tareas horizontal; una barra baja siempre muestra una.",
+      "two": "Dos filas",
+      "one": "Una fila"
+    },
+    "color": {
+      "title": "Color de los valores",
+      "desc": "En Etiquetas, los valores usan el color del texto de la barra de forma predeterminada o el color de cada dispositivo; los valores altos siguen en ámbar y los críticos, en rojo.",
+      "ink": "Un color",
+      "tone": "Color"
+    },
+    "size": {
+      "title": "Tamaño del texto",
+      "desc": "Tamaño del texto, las tarjetas de curva y las cápsulas en la barra de tareas, en los cuatro estilos.",
+      "small": "Pequeño",
+      "medium": "Mediano",
+      "large": "Grande"
+    },
+    "opacity": {
+      "title": "Opacidad",
+      "desc": "Opacidad del texto y las tarjetas del monitor; la ventana no dibuja fondo, así que la barra de tareas siempre se ve detrás."
+    },
+    "format": {
+      "title": "Formato de los valores",
+      "desc": "Cómo escribe los valores el monitor en la barra de tareas; el monitor de escritorio no cambia.",
+      "standard": {
+        "title": "Estándar",
+        "desc": "Como en el monitor de escritorio"
+      },
+      "compact": {
+        "title": "Compacto",
+        "desc": "Velocidades solo con la inicial de la unidad"
+      },
+      "steady": {
+        "title": "Estable",
+        "desc": "Media de las 3 últimas muestras"
+      },
+      "custom": "Personalizado",
+      "unfold": "Mostrar opciones",
+      "fold": "Ocultar opciones",
+      "brief": {
+        "title": "Escritura de las velocidades",
+        "desc": "La forma breve omite B y /s y deja solo la inicial de la unidad."
+      },
+      "megabytes": {
+        "title": "Unidad mínima de velocidad",
+        "desc": "Con {unit}, las velocidades inferiores a 1 {unit} también se muestran en {unit}.",
+        "auto": "Automática"
+      },
+      "decimals": {
+        "title": "Decimales",
+        "desc": "Decimales de porcentajes, temperaturas y velocidades; Automático coincide con el monitor de escritorio.",
+        "auto": "Automático",
+        "none": "0",
+        "one": "1"
+      },
+      "percent": {
+        "title": "Signo de porcentaje",
+        "desc": "Si se oculta, los porcentajes se muestran solo como números.",
+        "show": "Mostrar",
+        "hide": "Ocultar"
+      },
+      "average": {
+        "title": "Suavizado",
+        "desc": "Muestra la media de las últimas muestras; el muestreo, los umbrales y el historial no cambian.",
+        "off": "Desactivado",
+        "two": "Media de 2",
+        "three": "Media de 3"
+      },
+      "summary": {
+        "brief": "Velocidades breves",
+        "megabytes": "Al menos {unit}",
+        "whole": "Números enteros",
+        "tenths": "1 decimal",
+        "bare": "Sin signo %"
+      }
+    },
+    "name": {
+      "open": "Cambiar el nombre en la barra de tareas",
+      "label": "Nombre en la barra de tareas",
+      "hint": "Solo para el monitor en la barra de tareas; hasta {max} caracteres. Déjelo vacío para usar el nombre predeterminado.",
+      "preview": "Vista previa",
+      "reset": "Restablecer nombre predeterminado",
+      "shown": "«{name}»"
+    },
+    "cut": {
+      "title": {
+        "one": "No hay espacio en la barra de tareas para {count} lectura más",
+        "many": "No hay espacio en la barra de tareas para {count} lecturas más",
+        "other": "No hay espacio en la barra de tareas para {count} lecturas más"
+      },
+      "hint": "Clic derecho para reordenar o quitar lecturas",
+      "note": {
+        "one": "No hay espacio en la barra de tareas: {count} lectura con borde discontinuo no se muestra",
+        "many": "No hay espacio en la barra de tareas: {count} lecturas con borde discontinuo no se muestran",
+        "other": "No hay espacio en la barra de tareas: {count} lecturas con borde discontinuo no se muestran"
+      },
+      "tag": "No se muestra"
+    },
+    "detail": {
+      "stat": {
+        "temperature": "Temperatura",
+        "clock": "Frecuencia",
+        "power": "Potencia",
+        "used": "En uso",
+        "available": "Disponible",
+        "committed": "Confirmada",
+        "memory": "Memoria",
+        "read": "Lectura",
+        "write": "Escritura",
+        "connection": "Conexión",
+        "kind": "Tipo",
+        "link": "Velocidad"
+      },
+      "received": "Recepción",
+      "sent": "Envío",
+      "busiestDisk": "Más activo: {disk}",
+      "rest": {
+        "one": "{count} proceso más",
+        "many": "{count} procesos más",
+        "other": "{count} procesos más"
+      },
+      "idle": "Ningún proceso lo está usando",
+      "allDiskRates": "Las tasas por aplicación son la suma de todos los discos.",
+      "allNetworkRates": "Las tasas por aplicación son la suma de todos los adaptadores de red.",
+      "networkUnavailable": "Los datos de tráfico de red por proceso no están disponibles.",
+      "more": "Más acciones",
+      "performance": "Abrir en Rendimiento",
+      "history": "Ver historial"
+    },
+    "swap": {
+      "label": "Intercambiar el orden",
+      "undo": "Restablecer el orden predeterminado"
+    },
+    "font": {
+      "title": "Fuente",
+      "desc": "Fuente del texto del monitor en la barra de tareas, independiente de la fuente de la interfaz, en los cuatro estilos. Los caracteres que faltan en la fuente se muestran con las fuentes del sistema.",
+      "unsuitable": "La fuente {name} no puede mostrar las lecturas. Se usa la fuente predeterminada."
+    },
+    "offset": {
+      "title": "Desplazamiento",
+      "trayDesc": "Espacio entre el monitor y la bandeja para dejar sitio a los widgets que otras aplicaciones colocan en la barra de tareas; medido a escala del 100 %.",
+      "startDesc": "Espacio entre el monitor y el borde izquierdo de la barra de tareas para dejar sitio a los widgets que otras aplicaciones colocan en ella; medido a escala del 100 %.",
+      "topDesc": "Espacio entre el monitor y la parte superior de la barra de tareas para dejar sitio a los widgets que otras aplicaciones colocan en ella; medido a escala del 100 %.",
+      "unit": "px",
+      "pixels": "Píxeles",
+      "reset": "Restablecer",
+      "roomLeft": "Puede moverse {count} px más a la izquierda sin ocultar ninguna lectura; la marca indica el punto más lejano.",
+      "roomRight": "Puede moverse {count} px más a la derecha sin ocultar ninguna lectura; la marca indica el punto más lejano.",
+      "roomUp": "Puede moverse {count} px más arriba sin ocultar ninguna lectura; la marca indica el punto más lejano.",
+      "roomDown": "Puede moverse {count} px más abajo sin ocultar ninguna lectura; la marca indica el punto más lejano.",
+      "farthest": "En el punto más lejano en el que se muestran todas las lecturas.",
+      "cut": {
+        "one": "No hay espacio suficiente: {count} lectura no se muestra y aparece como +{count} en la barra de tareas.",
+        "many": "No hay espacio suficiente: {count} lecturas no se muestran y aparecen como +{count} en la barra de tareas.",
+        "other": "No hay espacio suficiente: {count} lecturas no se muestran y aparecen como +{count} en la barra de tareas."
+      },
+      "unknown": "Cuando se muestre el monitor en la barra de tareas, aquí se marcará el punto más lejano en el que se ven todas las lecturas."
+    },
+    "adjust": {
+      "title": "Ajustar la posición del monitor en la barra de tareas",
+      "fromTray": "Desde la bandeja",
+      "fromStart": "Desde el borde izquierdo",
+      "fromTop": "Desde el borde superior",
+      "hint": "Arrastre el monitor para moverlo; se ajusta al borde y al punto más lejano que muestra todas las lecturas. Hacer clic en otro lugar también termina.",
+      "done": "Listo"
     }
   },
   "planned": {
@@ -259,5 +465,20 @@
     "rightPanel": "Clic derecho: abrir el panel rápido",
     "rightMenu": "Clic derecho: abrir el menú",
     "update": "Versión {version}"
+  },
+  "thresholds": {
+    "title": "Alto y crítico",
+    "desc": "Los valores se vuelven ámbar en Alto y rojos en Crítico, igual en el monitor de escritorio y en el de la barra de tareas; el icono de la bandeja sigue la fila de uso de CPU. Duración: un valor cambia de color solo tras superar un umbral durante ese tiempo, y vuelve a su color al bajar un poco de él.",
+    "reading": "Lectura",
+    "now": "Actual",
+    "high": "Alto",
+    "critical": "Crítico",
+    "hold": "Duración",
+    "atOnce": "Al instante",
+    "seconds": "{seconds} s",
+    "reported": "Auto",
+    "reset": "Restablecer valores predeterminados",
+    "resetAll": "Restablecer todo",
+    "note": "La temperatura del disco sigue la temperatura de advertencia que informa el disco, o 70 °C si no informa ninguna; la carga de la batería solo cuenta con batería; las velocidades de red no tienen umbral salvo que se establezca uno."
   }
 }

@@ -3,58 +3,37 @@
   interpolate-size: allow-keywords;
 }
 
-/* First screen */
+/* First screen: the copy kept close together, so that a laptop's screen shows
+   much of the demo under it. In steps of 4 px, so that the room for the
+   language offer below closes by whole device pixels at every display scale
+   in steps of 25 % (100, 125, 150 % …): out of sight, the page is then
+   scrolled by exactly as much and nothing in view moves. */
 .hero {
-  padding-top: clamp(48px, 7vw, 96px);
+  padding-top: round(clamp(24px, 3vw, 48px), 4px);
+}
+/* For a visitor who will be offered the page in another language (languages.ts,
+   offerMark), the title starts under the offer's tab, which slides out from
+   under the header once the page has arrived: from the first frame, so that
+   nothing moves when it does. Once the offer goes without taking the visitor
+   to the other page, the room closes after it, at once where it is out of
+   sight (LanguageSwitch.tsx, closeRoom). */
+:root[data-language-offer] .hero {
+  padding-top: 60px;
+}
+@media (max-width: 640px) {
+  :root[data-language-offer] .hero {
+    padding-top: 120px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-language-offer-fold]) .hero {
+    transition: padding-top 220ms var(--ease);
+  }
 }
 .hero-copy {
   display: grid;
   justify-items: center;
   text-align: center;
-}
-/* What the latest release is, above the title. */
-.hero-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  height: 32px;
-  margin-bottom: 26px;
-  padding: 0 6px 0 4px;
-  border: 1px solid var(--stroke-2);
-  border-radius: 999px;
-  background: var(--surface);
-  backdrop-filter: blur(20px);
-  color: var(--ink-2);
-  font-size: 0.8125rem;
-  text-decoration: none;
-  transition:
-    border-color 160ms ease,
-    background-color 160ms ease;
-}
-.hero-pill:hover {
-  border-color: color-mix(in srgb, var(--accent) 50%, var(--stroke-2));
-  background: var(--surface-2);
-}
-.hero-pill b {
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-  color: var(--accent-text);
-  font-weight: 600;
-}
-.hero-pill-more {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0 4px 0 10px;
-  border-left: 1px solid var(--stroke);
-  color: var(--ink);
-}
-.hero-pill-more svg {
-  transition: translate 200ms var(--ease);
-}
-.hero-pill:hover .hero-pill-more svg {
-  translate: 3px 0;
 }
 /* Under the title: Argus can take Task Manager's place, and its shortcut. */
 .hero-replace {
@@ -63,7 +42,7 @@
   align-items: center;
   justify-content: center;
   gap: 10px 18px;
-  margin-top: 22px;
+  margin-top: 14px;
   font-size: clamp(1rem, 0.95rem + 0.3vw, 1.1875rem);
 }
 .hero-replace-what {
@@ -100,14 +79,18 @@
 .hero-replace kbd:last-of-type {
   margin-right: 4px;
 }
+/* One line where the title fits, else broken between its two parts. */
 .hero h1 {
-  display: grid;
   font-size: clamp(2.25rem, 1.45rem + 2.3vw, 3.5rem);
   line-height: 1.12;
+  text-wrap: balance;
+}
+.hero h1 span {
+  display: inline-block;
 }
 .lead {
   max-width: 34em;
-  margin-top: 22px;
+  margin-top: 12px;
   color: var(--ink-2);
   font-size: clamp(1.0625rem, 1rem + 0.25vw, 1.25rem);
   line-height: 1.6;
@@ -119,30 +102,90 @@
   gap: 12px;
   margin-top: 32px;
 }
-.facts {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px 22px;
+.hero .button-row {
+  align-items: center;
   margin-top: 22px;
-  padding: 0;
-  list-style: none;
+}
+/* The latest release and what it needs, in two lines beside the buttons. Short
+   of room, it narrows down to 18rem and its requirements take another line. */
+.hero-meta {
+  display: grid;
+  flex: 1 1 18rem;
+  gap: 3px;
+  max-width: max-content;
+  margin-left: 8px;
+  padding-left: 20px;
+  border-left: 1px solid var(--stroke-2);
   color: var(--ink-3);
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  text-align: left;
+}
+.hero-meta a {
+  color: var(--ink-2);
+  text-decoration: none;
+}
+.hero-meta a:hover {
+  color: var(--ink);
+}
+.hero-meta b {
+  margin-right: 6px;
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.hero-meta-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.hero-meta-more svg {
+  transition: translate 200ms var(--ease);
+}
+.hero-meta a:hover .hero-meta-more svg {
+  translate: 2px 0;
+}
+.hero-meta span {
+  white-space: nowrap;
+}
+.hero-meta p {
+  margin: 0;
+}
+/* Under the buttons, centred, below the width at which every language has room
+   for it beside them (Russian, the longest, from about 1180 px at its widest;
+   narrowed, from 1100 px). */
+@media (max-width: 1100px) {
+  .hero-meta {
+    flex-basis: 100%;
+    max-width: none;
+    margin: 6px 0 0;
+    padding: 0;
+    border: 0;
+    text-align: center;
+  }
 }
 
-/* The desktop: a 1920 × 1080 Windows 11 screen drawn at the width of the page.
-   --k turns the stage's width into the scale (tan(atan2(a, b)) is a / b as a
-   number). The window opens at 1600 × 900 in the middle of the work area above
-   the 48 px taskbar, resizes from its edges down to the app's minimum and
-   maximizes over the work area (DeskWindow.tsx). The demo's controls sit under
-   the stage; full screen, the stage fills the screen. */
+/* The desktop: a 16:9 Windows 11 screen as wide as the page, drawn at the scale
+   a 1920 × 1080 screen has on a wide page (the stage at its widest, 1600 px):
+   its resolution (--dw wide) follows the stage down to 1024 × 576, so a laptop
+   shows the demo at the size a wide screen does, and only a narrower stage
+   draws it smaller. --k turns the stage's width into that scale (tan(atan2(a,
+   b)) is a / b as a number). The window opens at five sixths of the desktop's
+   width in the middle of the work area above the 48 px taskbar, resizes from
+   its edges down to the app's minimum and maximizes over the work area
+   (DeskWindow.tsx). The demo's controls sit under the stage; full screen, the
+   stage fills the screen with a 1920 × 1080 desktop. */
+/* Registered, so that it computes to pixels on .desk, against the stage. */
+@property --dw {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 1920px;
+}
 .stage {
-  --k: tan(atan2(100cqw, 1920px));
+  --k: tan(atan2(100cqw, max(1024px, 120cqw)));
   position: relative;
   width: min(100% - 2 * var(--pad), 1600px);
   aspect-ratio: 16 / 9;
-  margin: clamp(48px, 6vw, 80px) auto 64px;
+  margin: clamp(28px, 3vw, 40px) auto 64px;
   container-type: inline-size;
   border: 1px solid var(--stroke);
   border-radius: 16px;
@@ -150,12 +193,13 @@
   box-shadow: 0 40px 120px rgb(0 0 0 / 0.25);
 }
 .desk {
+  --dw: max(1024px, 120cqw);
   position: absolute;
   top: 0;
   left: 0;
-  width: 1920px;
-  height: 1080px;
-  overflow: hidden;
+  width: var(--dw);
+  height: calc(var(--dw) * 9 / 16);
+  overflow: clip;
   border-radius: calc(15px / var(--k));
   transform: scale(var(--k));
   transform-origin: 0 0;
@@ -176,19 +220,20 @@
   animation: none;
 }
 .stage.is-full .desk {
+  --dw: 1920px;
   border-radius: 0;
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%) scale(var(--k));
   transform-origin: 50% 50%;
 }
-:root:has(.stage.is-full) {
+:root.is-stage-full {
   overflow: hidden;
 }
 .wallpaper {
   position: absolute;
   inset: 0;
-  overflow: hidden;
+  overflow: clip;
   background: var(--wall);
   pointer-events: none;
 }
@@ -221,13 +266,35 @@
   transform: translate(-50%, -60%) scale(1.3, 0.5);
   opacity: 0.6;
 }
+/* Where the window opens (1600 × 900 on a 1920 × 1080 desktop); once moved or
+   resized, DeskWindow.tsx sets these on the element itself. */
 .window {
+  --wx: calc(var(--dw) / 12);
+  --wy: calc(var(--dw) * 3 / 64 - 24px);
+  --ww: calc(var(--dw) * 5 / 6);
+  --wh: calc(var(--dw) * 15 / 32);
   position: absolute;
   top: var(--wy);
   left: var(--wx);
   z-index: 1;
   width: var(--ww);
   height: var(--wh);
+}
+/* While the tour has the window, a clear sheet over it holds the pointer: no
+   hover inside, and the wheel scrolls the page. A press hands the window over
+   and is passed on to what is under the sheet (HeroTour.tsx). */
+.stage[data-touring] .window::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+}
+/* Unopened while it waits for the demo to come alive (windowWait.ts). What it
+   holds is hidden rather than the window itself: Chrome gives a hidden element
+   none of the layers its opening animates, and then plays the opening on the
+   main thread even once it shows, where long tasks hold it. */
+:root[data-window-wait] .window > * {
+  visibility: hidden;
 }
 /* Resize borders: 8 px wide, mostly outside the frame, corners on top. */
 .win-edge {
@@ -288,21 +355,68 @@
   bottom: -6px;
   cursor: nwse-resize;
 }
-.window:has(.is-max, .is-tray) .win-edge {
+.window:has(> .argus-app.is-max, > .argus-app.is-tray) .win-edge {
   display: none;
 }
-.window:has(.is-max) {
+.window:has(> .argus-app.is-max) {
   top: 0;
   left: 0;
-  width: 1920px;
-  height: 1032px;
+  width: var(--dw);
+  height: calc(var(--dw) * 9 / 16 - 48px);
 }
-/* Mica in the window's own theme: Argus can be light on a dark desktop. */
+/* The app's window surface follows its own theme on the simulated desktop. */
 .window .a-window {
   border-color: var(--a-frame);
-  background: var(--a-glass);
-  backdrop-filter: blur(60px) saturate(1.5);
+  background: var(--a-window);
   box-shadow: var(--a-frame-shadow);
+}
+/* Mica samples the desktop wallpaper. Its colour field stays fixed in desktop
+   coordinates while only the frame and its content move. Inactive windows
+   cross-fade to the theme surface, as DWMSBT_MAINWINDOW does. */
+.window .a-window {
+  isolation: isolate;
+}
+.window .a-window::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background-image:
+    radial-gradient(ellipse at 57% 65%, var(--mica-petal), transparent 63%),
+    linear-gradient(135deg, var(--mica-wall), var(--mica-base) 50%, var(--mica-wall));
+  background-size: var(--dw) calc(var(--dw) * 9 / 16);
+  background-position: calc(0px - var(--wx)) calc(0px - var(--wy));
+  opacity: 0;
+  transition: opacity 200ms ease;
+}
+.window .argus-app[data-active="true"] .a-window::before {
+  opacity: 1;
+}
+.window .is-max .a-window::before {
+  background-position: 0 0;
+}
+.window .argus-app {
+  --mica-base: #f6f6f6;
+  --mica-wall: color-mix(in srgb, var(--wall) 6%, var(--mica-base));
+  --mica-petal: color-mix(in srgb, var(--petal-b) 10%, var(--mica-base));
+}
+:root[data-theme="dark"] .window .argus-app:not([data-mode="light"]),
+.window .argus-app[data-mode="dark"] {
+  --mica-base: #1f2021;
+  --mica-wall: color-mix(in srgb, var(--wall) 5%, var(--mica-base));
+  --mica-petal: color-mix(in srgb, var(--petal-b) 5%, var(--mica-base));
+}
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .window .argus-app[data-active="true"] .a-window::before {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .window .a-window::before {
+    transition: none;
+  }
 }
 .window .is-max .a-window {
   box-shadow: none;
@@ -390,18 +504,18 @@
     margin 200ms var(--ease-fluent),
     background-color 200ms;
 }
-.stage:has([data-window="normal"], [data-window="maximized"]) .tb-argus {
+.stage:has(> .desk > .window > .argus-app:is([data-window="normal"], [data-window="maximized"])) .tb-argus {
   background: rgb(255 255 255 / 0.06);
 }
-:root[data-theme="light"] .stage:has([data-window="normal"], [data-window="maximized"]) .tb-argus {
+:root[data-theme="light"] .stage:has(> .desk > .window > .argus-app:is([data-window="normal"], [data-window="maximized"])) .tb-argus {
   background: rgb(0 0 0 / 0.05);
 }
-.stage:has([data-window="normal"], [data-window="maximized"]) .tb-argus::after {
+.stage:has(> .desk > .window > .argus-app:is([data-window="normal"], [data-window="maximized"])) .tb-argus::after {
   width: 16px;
   margin-left: -8px;
   background: var(--accent);
 }
-.stage:has([data-window="exited"]) .tb-argus {
+.stage:has(> .desk > .window > .argus-app[data-window="exited"]) .tb-argus {
   display: none;
 }
 .tb-folder,
@@ -482,29 +596,125 @@
   border-left: 1px solid var(--stroke-2);
 }
 
-/* Narrow portrait screens show the desktop too small to use. */
-.rotate-hint {
+/* Narrow portrait screens would show the desktop too small to read: the
+   README's feature demos take its place (FeatureCards.tsx), one to the page's
+   width with the next one's edge in view, swiped sideways. Hidden, the desktop
+   holds still (replica/sight.ts). Drawn 440 × 260, a demo's text keeps about
+   nine tenths of its size on a 390 px phone. */
+.feature-cards {
   display: none;
 }
 @media (orientation: portrait) and (max-width: 760px) {
-  .rotate-hint {
-    position: absolute;
-    inset: 0;
-    z-index: 6;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    margin: 0;
-    background: rgb(0 0 0 / 0.35);
-    backdrop-filter: blur(2px);
-    color: #fff;
-    font-size: 0.875rem;
-    text-align: center;
-  }
-  .stage .tour {
+  .stage:has(+ .feature-cards) {
     display: none;
   }
+  .feature-cards {
+    display: block;
+    margin: 36px 0 56px;
+  }
+}
+.fc-track {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  margin: 0;
+  padding: 0 var(--pad) 4px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: var(--pad);
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  list-style: none;
+}
+.fc-track::-webkit-scrollbar {
+  display: none;
+}
+.fc-card {
+  flex: 0 0 100%;
+  min-width: 0;
+  scroll-snap-align: start;
+}
+.fc-card img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--stroke);
+  border-radius: var(--radius);
+  background: var(--surface-solid);
+}
+.fc-dark {
+  display: none !important;
+}
+:root[data-theme="dark"] .fc-light {
+  display: none !important;
+}
+:root[data-theme="dark"] .fc-dark {
+  display: block !important;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .fc-light {
+    display: none !important;
+  }
+  :root:not([data-theme]) .fc-dark {
+    display: block !important;
+  }
+}
+.fc-card p {
+  margin: 12px 2px 0;
+  color: var(--ink-2);
+  font-size: 0.9375rem;
+  line-height: 1.55;
+}
+.fc-card b {
+  color: var(--ink);
+  font-weight: 600;
+}
+/* Each dot is a 32 px target around a 6 px mark; the one on show widens. */
+.fc-dots {
+  display: flex;
+  justify-content: center;
+  margin-top: 6px;
+}
+.fc-dots button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.fc-dots button::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--ink-3);
+  opacity: 0.5;
+  transition:
+    width 220ms var(--ease),
+    opacity 220ms var(--ease);
+}
+.fc-dots button[aria-current="true"]::before {
+  width: 18px;
+  background: var(--accent);
+  opacity: 1;
+}
+.fc-dots button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -4px;
+  border-radius: 8px;
+}
+.fc-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 10px var(--pad) 0;
+  color: var(--ink-3);
+  font-size: 0.875rem;
+  text-align: center;
 }
 
 /* Guided demo, and the controls under the stage. In full screen they take the
@@ -570,11 +780,19 @@
   display: none;
 }
 .stage.is-full .tour-bar {
+  right:auto;
+  width:max-content;
+  max-width:calc(40% - 16px);
+  flex-wrap:nowrap;
+  justify-content:flex-start;
   top: auto;
   bottom: calc((100cqh - 1080px * var(--k)) / 2 + (48px * var(--k) - 34px) / 2);
   left: calc((100cqw - 1920px * var(--k)) / 2 + 12px * var(--k));
   transform: none;
 }
+.stage.is-full .tour-chip {min-width:0}
+.stage.is-full .tour-text {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stage.is-full:has(.w-task-monitor.at-start) .tour-bar {bottom:calc((100cqh - 1080px * var(--k))/2 + 48px * var(--k) + 6px)}
 .stage.is-full .tb-weather {
   visibility: hidden;
 }
@@ -601,6 +819,43 @@
   inset: 0;
   z-index: 5;
   pointer-events: none;
+}
+/* How to take the window: beside the visitor's own pointer for a moment, as
+   it moves on the window while the tour plays (HeroTour.tsx places it). */
+.tour-tip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border: 1px solid var(--stroke-2);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--surface-solid) 90%, transparent);
+  backdrop-filter: blur(20px);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.28);
+  color: var(--ink);
+  font-size: 0.8125rem;
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 180ms ease,
+    visibility 0s linear 180ms;
+}
+.tour-tip.is-on {
+  opacity: 1;
+  visibility: visible;
+  transition:
+    opacity 180ms ease,
+    visibility 0s;
+}
+.tour-tip i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
 }
 .tour-cursor {
   position: absolute;
@@ -785,14 +1040,51 @@
     visibility 0s;
 }
 
-/* Entrance: the copy rises, the window opens the way Windows 11 opens one. */
+/* Entrance: the copy rises out of a blur, the window opens the way Windows 11
+   opens one. All of it plays on the compositor, which the main thread's long
+   tasks while the page hydrates cannot hold up: a filter animation plays on
+   the main thread, where the copy and its blur stopped mid-rise and then
+   jumped. So each part of the copy only moves, and over it two layers fade out
+   on the part's own delay: the page's colour, for its fade-in, and a backdrop
+   blur of what is under it. The part itself stays opaque: one that is not is
+   its own backdrop root, and a blur inside it would see only its text, on
+   nothing, and leave it sharp under a glow. The veil can be the page's colour
+   because the copy stands on the plain page. */
 @media (prefers-reduced-motion: no-preference) {
   .hero h1 span,
   .lead,
   .hero .button-row,
-  .hero-replace,
-  .facts {
+  .hero-replace {
+    position: relative;
     animation: hero-rise 800ms var(--ease) both;
+  }
+  :is(.hero h1 span, .lead, .hero .button-row, .hero-replace)::before,
+  :is(.hero h1 span, .lead, .hero .button-row, .hero-replace)::after {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    opacity: 0;
+    pointer-events: none;
+    animation: hero-clear 800ms var(--ease) backwards;
+    animation-delay: inherit;
+  }
+  /* Over the part's ink: the title's descenders reach below its 1.12 lines. */
+  :is(.hero h1 span, .lead, .hero .button-row, .hero-replace)::before {
+    inset: 0 -0.06em -0.1em;
+    background: var(--bg);
+  }
+  /* Over most of the blur's spread around the part. A blurred and a sharp
+     image cross-faded read sharper than one blur of the same weight, so the
+     blur clears over a little longer than the part takes to rise. */
+  :is(.hero h1 span, .lead, .hero .button-row, .hero-replace)::after {
+    inset: -12px;
+    backdrop-filter: blur(6px);
+    animation-duration: 1000ms;
+  }
+  /* Small text loses its shape to the blur sooner and regains it later than
+     the title: its blur holds longer, then clears as fast. */
+  :is(.lead, .hero .button-row, .hero-replace)::after {
+    animation-timing-function: cubic-bezier(0.3, 0.3, 0.2, 1);
   }
   .hero h1 span:nth-child(2) {
     animation-delay: 70ms;
@@ -803,11 +1095,8 @@
   .hero .button-row {
     animation-delay: 210ms;
   }
-  .facts {
-    animation-delay: 280ms;
-  }
   .stage {
-    animation: hero-rise 900ms var(--ease) 200ms both;
+    animation: stage-rise 900ms var(--ease) 200ms both;
   }
   .window {
     animation: window-open 520ms var(--ease-fluent) 760ms both;
@@ -815,8 +1104,9 @@
   .taskbar {
     animation: taskbar-up 600ms var(--ease-fluent) 520ms both;
   }
+  /* Each keyframe interval of breathe steps 24 times: 12 moves a second. */
   .wallpaper {
-    animation: breathe 18s ease-in-out infinite alternate;
+    animation: breathe 18s steps(24, end) infinite alternate;
   }
   @supports (animation-timeline: view()) {
     .wallpaper .petal {
@@ -828,9 +1118,18 @@
 }
 @keyframes hero-rise {
   from {
+    transform: translateY(24px);
+  }
+}
+@keyframes hero-clear {
+  from {
+    opacity: 1;
+  }
+}
+@keyframes stage-rise {
+  from {
     opacity: 0;
     transform: translateY(24px);
-    filter: blur(6px);
   }
 }
 @keyframes window-open {
@@ -844,7 +1143,41 @@
     transform: translateY(100%);
   }
 }
+/* The wallpaper breathes by at most 7 px a second, at the corners of a
+   1920×1080 desk where it shows only its plain colour, and by about half
+   that where the petals are, under their 36 px blur. Moved 12 times a second
+   it looks as smooth as on every frame, while the desk and every backdrop
+   blur over it are composited a fraction as often: moved on every frame, the
+   drift alone kept the compositor and the GPU busy while the demo was in
+   view. The keyframes follow ease-in-out every 2 seconds. */
 @keyframes breathe {
+  from {
+    transform: scale(1) rotate(0deg);
+  }
+  11.111% {
+    transform: scale(1.00147) rotate(0.0367deg);
+  }
+  22.222% {
+    transform: scale(1.00608) rotate(0.1521deg);
+  }
+  33.333% {
+    transform: scale(1.01391) rotate(0.3477deg);
+  }
+  44.444% {
+    transform: scale(1.0243) rotate(0.6074deg);
+  }
+  55.556% {
+    transform: scale(1.0357) rotate(0.8926deg);
+  }
+  66.667% {
+    transform: scale(1.04609) rotate(1.1523deg);
+  }
+  77.778% {
+    transform: scale(1.05392) rotate(1.3479deg);
+  }
+  88.889% {
+    transform: scale(1.05853) rotate(1.4633deg);
+  }
   to {
     transform: scale(1.06) rotate(1.5deg);
   }
@@ -924,6 +1257,17 @@
 .intro span,
 .section-head p span {
   color: var(--ink-3);
+}
+/* Centred text breaks between phrases (at punctuation and spaces) rather than
+   inside a Chinese word, in lines of about equal length. */
+.lead,
+.intro p,
+.section-head p,
+.cta-inner > p,
+.fine {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 /* Sections */
@@ -1575,6 +1919,10 @@
 .cell-community {
   grid-column: span 5;
 }
+/* As tall as the chart beside it: the rows share the extra height. */
+.cell-repo {
+  justify-content: space-between;
+}
 .cell-activity,
 .cell-build {
   grid-column: span 7;
@@ -1650,7 +1998,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-  margin-top: auto;
   padding-top: 18px;
 }
 .commit-bars {
@@ -2257,14 +2604,27 @@
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;
 }
-/* The nickname as script outlines; its box holds the loops and tails. */
+/* The nickname as script outlines, painted through the outline file as a mask
+   (one request instead of the path twice in the HTML and its RSC payload). */
 .thanks-signature {
   display: block;
   max-width: 100%;
   height: auto;
   margin-top: 2px;
   font-size: 3.75rem;
-  fill: currentColor;
+  background: currentColor;
+  mask-size: 100% 100%;
+  -webkit-mask-size: 100% 100%;
+  mask-repeat: no-repeat;
+  -webkit-mask-repeat: no-repeat;
+}
+/* Forced colours would paint the background as Canvas, the page's own colour,
+   and the name would vanish; draw it in the text colour instead. */
+@media (forced-colors: active) {
+  .thanks-signature {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
 }
 .thanks-note {
   margin-top: 10px;
@@ -2397,7 +2757,7 @@
   display: grid;
   justify-items: center;
   gap: 14px;
-  overflow: hidden;
+  overflow: clip;
   padding: clamp(48px, 7vw, 96px) 24px;
   border: 1px solid var(--stroke);
   border-radius: 20px;
@@ -2514,7 +2874,7 @@
   height: 10px;
   border-radius: 5px;
   background: var(--surface-2);
-  overflow: hidden;
+  overflow: clip;
 }
 .latency-fill {
   position: absolute;
@@ -2629,11 +2989,17 @@
   color: var(--ink-2);
   font-size: 0.875rem;
 }
+/* The swatches follow the text; the sample keeps to the foot of the card, level
+   with its neighbour's chart. */
 .accent {
   display: grid;
+  flex: 1;
+  grid-template-rows: auto 1fr;
   gap: 16px;
-  margin-top: auto;
   padding-top: 8px;
+}
+.accent > .accent-sample {
+  align-self: end;
 }
 .accent-swatches {
   display: flex;
@@ -2767,6 +3133,387 @@
   100% {
     opacity: 0;
     transform: translate(-60px, 34px) scale(0.6);
+  }
+}
+
+/* AI access: sample conversations beside the limits and the setup. The
+   client's window is generic, not any product's. */
+.cell-ask {
+  grid-column: span 7;
+}
+.cell-guard {
+  grid-column: span 5;
+}
+/* The setup takes the row below: what to do on the left, what to copy on the right. */
+.cell-setup {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-areas:
+    "title code"
+    "text code"
+    "ways code"
+    "note code";
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  grid-template-rows: auto auto auto 1fr;
+  gap: 10px 32px;
+}
+.cell-setup > h3 {
+  grid-area: title;
+}
+.cell-setup > p:not(.note) {
+  grid-area: text;
+}
+.cell-setup .ai-ways {
+  grid-area: ways;
+  align-self: start;
+}
+.cell-setup .ai-code {
+  grid-area: code;
+  align-self: start;
+}
+.cell-setup > .note {
+  grid-area: note;
+  align-self: end;
+}
+.ask {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 6px;
+}
+.ask-window {
+  flex: 1;
+  border: 1px solid var(--stroke-2);
+  border-radius: 10px;
+  background: var(--surface-solid);
+  font-size: 0.9375rem;
+  line-height: 1.55;
+}
+.ask-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--stroke);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.ask-top svg {
+  color: var(--ink-2);
+}
+.ask-server {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  padding: 0 10px;
+  border: 1px solid var(--stroke-2);
+  border-radius: 99px;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+.ask-server::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--series-net);
+}
+/* The conversations share one cell: the tallest sets the height. */
+.ask-body {
+  display: grid;
+  padding: 12px 14px 14px;
+}
+.ask-chat {
+  display: flex;
+  grid-area: 1 / 1;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.ask-chat:not([data-current]) {
+  visibility: hidden;
+}
+.ask-msg,
+.ask-tool,
+.ask-result,
+.ask-figure {
+  opacity: 0;
+  transform: translateY(4px);
+  transition:
+    opacity 350ms ease,
+    transform 350ms var(--ease-fluent);
+}
+:is(.ask-msg, .ask-tool, .ask-result, .ask-figure).on {
+  opacity: 1;
+  transform: none;
+}
+.ask-msg.is-me {
+  align-self: flex-end;
+  max-width: 86%;
+  padding: 6px 12px;
+  border-radius: 12px 12px 4px 12px;
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+}
+.ask-msg.is-ai b {
+  font-weight: 600;
+}
+.ask-tool {
+  padding: 6px 10px;
+  border: 1px solid var(--stroke);
+  border-radius: 8px;
+  background: var(--surface-2);
+  font-size: 0.8125rem;
+}
+.ask-tool-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+}
+.ask-tool-head code {
+  font-family: var(--mono);
+  font-size: 0.75rem;
+}
+.ask-tool-head svg {
+  flex: none;
+  color: var(--series-net);
+}
+.ask-tool-head .ask-args {
+  min-width: 0;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.ask-spin {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--accent);
+  border-right-color: transparent;
+  border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ask-spin {
+    animation: ask-turn 0.8s linear infinite;
+  }
+}
+@keyframes ask-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.ask-result {
+  margin-top: 2px;
+  color: var(--ink-2);
+}
+.ask-figure {
+  padding: 10px 12px;
+  border: 1px solid var(--stroke);
+  border-radius: 8px;
+  background: var(--surface-2);
+  font-size: 0.8125rem;
+}
+.ask-curve {
+  display: grid;
+  gap: 4px;
+  color: var(--ink-3);
+  font-size: 0.75rem;
+}
+.ask-band-label {
+  justify-self: start;
+  margin-left: 53.5%;
+  transform: translateX(-50%);
+  color: var(--accent-text);
+  font-weight: 600;
+}
+.ask-plot {
+  position: relative;
+  height: 88px;
+}
+.ask-plot svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.ask-band {
+  position: absolute;
+  top: -6px;
+  bottom: 0;
+  left: 50.8%;
+  width: 5.3%;
+  border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.ask-area {
+  fill: var(--series-cpu);
+  fill-opacity: 0.16;
+}
+.ask-line {
+  fill: none;
+  stroke: var(--series-cpu);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+.ask-axis {
+  display: flex;
+  justify-content: space-between;
+}
+.ask-bar {
+  display: grid;
+  grid-template-columns: 8.5em minmax(0, 1fr) 4.5em;
+  align-items: center;
+  gap: 10px;
+  height: 26px;
+}
+.ask-bar i {
+  height: 8px;
+  border-radius: 3px;
+  background: var(--series-mem);
+  transform-origin: left;
+}
+.ask-bar span:last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.ask-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  height: 26px;
+  align-items: center;
+}
+.ask-row em {
+  color: var(--series-net);
+  font-style: normal;
+}
+.ask-row em.is-off {
+  color: var(--ink-3);
+}
+.ask-chips,
+.ai-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+:is(.ask-chips, .ai-ways) button {
+  min-height: 34px;
+  padding: 5px 14px;
+  border: 1px solid var(--stroke);
+  border-radius: 99px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  cursor: pointer;
+  transition:
+    color 150ms ease,
+    border-color 150ms ease,
+    background-color 150ms ease;
+}
+:is(.ask-chips, .ai-ways) button:hover {
+  color: var(--ink);
+}
+:is(.ask-chips, .ai-ways) button[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+  color: var(--accent-text);
+}
+.ai-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.ai-facts li {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 2px 12px;
+}
+.ai-facts svg {
+  margin-top: 2px;
+  color: var(--accent-text);
+}
+.ai-facts b {
+  font-weight: 600;
+}
+.ai-facts p {
+  grid-column: 2;
+  color: var(--ink-2);
+  font-size: 0.875rem;
+}
+.cell-guard .note {
+  padding-top: 6px;
+}
+/* Its parts are placed by the cell's grid. */
+.ai-setup {
+  display: contents;
+}
+.ai-code {
+  position: relative;
+  padding: 12px 12px 48px;
+  border: 1px solid var(--stroke);
+  border-radius: 8px;
+  background: var(--surface-2);
+  font-size: 0.8125rem;
+}
+/* The instruction and the configuration share one cell: the taller sets the height. */
+.ai-code-body {
+  display: grid;
+}
+.ai-code-body > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.ai-code-body > :not([data-current]) {
+  visibility: hidden;
+}
+.ai-code pre {
+  margin: 0;
+  font: 0.75rem / 1.55 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ai-copy {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid var(--stroke-2);
+  border-radius: 6px;
+  background: var(--surface-solid);
+  color: var(--ink);
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+.ai-copy:hover {
+  border-color: var(--accent);
+}
+.cell-setup .demo-link {
+  display: inline;
+  margin: 0;
+}
+@media (max-width: 960px) {
+  .cell-setup {
+    grid-template-areas: "title" "text" "ways" "code" "note";
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+}
+@media (max-width: 640px) {
+  .ask-window {
+    font-size: 0.875rem;
+  }
+  .ask-msg.is-me {
+    max-width: 94%;
   }
 }
 

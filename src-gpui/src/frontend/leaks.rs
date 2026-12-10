@@ -4,7 +4,9 @@
 //! under the header's mark and explains each in the details pane.
 use super::layout::Side;
 use super::*;
-use std::borrow::Borrow;
+pub(in crate::frontend) use argus_core::leaks::LeakKind;
+use argus_core::leaks::{Leak, LeakEvidence};
+use argus_core::{ProcessBirthMs, ProcessRow, Snapshot};
 use std::collections::BTreeSet;
 use widgets::{Handler, ToastKind, Tone};
 
@@ -16,7 +18,7 @@ pub(super) const IGNORED: &str = "leakIgnored";
 /// Where the header's mark is recorded, for its menu.
 pub(super) const MARK: &str = "leak-mark";
 /// Kinds in the order a row with several shows them.
-const KINDS: [&str; 3] = ["handles", "children", "orphans"];
+const KINDS: [LeakKind; 3] = [LeakKind::Handles, LeakKind::Children, LeakKind::Orphans];
 const MAX_IGNORED: usize = 256;
 
 /// Which findings are shown.
@@ -26,197 +28,229 @@ pub(super) struct Filter {
     pub ignored: BTreeSet<String>,
 }
 
-/// The key a finding is ignored by: its program.
-pub(super) fn program(leak: &Value) -> String {
-    leak["path"]
-        .as_str()
-        .filter(|path| !path.is_empty())
-        .unwrap_or(text(leak, "name"))
-        .to_lowercase()
+/// Immutable side-table computed from `Snapshot::leaks` and `Filter`.
+#[derive(Clone, Debug, Default)]
+pub(super) struct LeakAnnotations {
+    pub by_process: HashMap<(u32, ProcessBirthMs), LeakKind>,
+    pub alerts: Vec<Leak>,
 }
 
-fn kind(leak: &Value) -> Option<&'static str> {
-    KINDS.into_iter().find(|kind| text(leak, "kind") == *kind)
-}
-
-fn instance(value: &Value) -> Option<(u64, i64)> {
-    Some((value["pid"].as_u64()?, value["createTime"].as_i64()?))
-}
-
-/// Writes the findings to show as `leakAlerts` and marks each process they
-/// concern with `leak`, its kind: the leaking process, the parent whose
-/// children pile up, every leftover instance. It starts again from the
-/// sampler's `leaks` each time, so a changed filter applies to the same sample.
-pub(super) fn annotate(model: &mut Value, filter: &Filter) {
-    if !model.is_object() {
-        return;
-    }
-    let shown: Vec<Value> = if filter.enabled {
-        values(&model["leaks"])
-            .iter()
-            .filter(|leak| kind(leak).is_some() && !filter.ignored.contains(&program(leak)))
-            .cloned()
-            .collect()
-    } else {
-        Vec::new()
-    };
-    let mut marks: HashMap<(u64, i64), &'static str> = HashMap::new();
-    for kind in KINDS {
-        for leak in shown.iter().filter(|leak| text(leak, "kind") == kind) {
-            let concerned: Vec<&Value> = if kind == "orphans" {
-                values(&leak["members"]).iter().collect()
-            } else {
-                vec![leak]
-            };
-            for process in concerned.into_iter().filter_map(instance) {
-                marks.entry(process).or_insert(kind);
-            }
+impl LeakAnnotations {
+    pub(super) fn compute(snapshot: &Snapshot, filter: &Filter) -> Self {
+        if !filter.enabled || snapshot.leaks.is_empty() {
+            return Self::default();
         }
-    }
-    if let Some(processes) = model["processes"].as_array_mut() {
-        for process in processes {
-            let mark = instance(process).and_then(|key| marks.get(&key).copied());
-            if let Some(object) = process.as_object_mut() {
-                match mark {
-                    Some(kind) => {
-                        object.insert("leak".into(), json!(kind));
+        let alerts: Vec<Leak> = if filter.ignored.is_empty() {
+            snapshot.leaks.clone()
+        } else {
+            snapshot
+                .leaks
+                .iter()
+                .filter(|leak| !filter.ignored.contains(&program(leak)))
+                .cloned()
+                .collect()
+        };
+        if alerts.is_empty() {
+            return Self::default();
+        }
+        let mut by_process: HashMap<(u32, ProcessBirthMs), LeakKind> =
+            HashMap::with_capacity(alerts.len());
+        for kind in KINDS {
+            for leak in alerts.iter().filter(|leak| leak.kind == kind) {
+                if kind == LeakKind::Orphans {
+                    for member in &leak.members {
+                        by_process
+                            .entry((member.pid, member.create_time))
+                            .or_insert(kind);
                     }
-                    None => {
-                        object.remove("leak");
-                    }
+                } else {
+                    by_process
+                        .entry((leak.pid, leak.create_time))
+                        .or_insert(kind);
                 }
             }
         }
+        Self { by_process, alerts }
     }
-    model["leakAlerts"] = Value::Array(shown);
+
+    pub(super) fn process_kind(&self, p: &ProcessRow) -> Option<LeakKind> {
+        self.by_process.get(&(p.pid, p.create_time)).copied()
+    }
+
+    /// The kind a row shows: the first of its processes' marks, in `KINDS` order.
+    pub(super) fn row_kind(&self, row: &Row) -> Option<LeakKind> {
+        self.members_kind(row.members())
+    }
+
+    pub(super) fn members_kind<'a>(
+        &self,
+        members: impl IntoIterator<Item = &'a ProcessRow>,
+    ) -> Option<LeakKind> {
+        let mut best: Option<usize> = None;
+        for member in members {
+            if let Some(kind) = self.process_kind(member)
+                && let Some(pos) = KINDS.iter().position(|&k| k == kind)
+            {
+                best = Some(best.map_or(pos, |prev| prev.min(pos)));
+            }
+        }
+        best.map(|pos| KINDS[pos])
+    }
 }
 
-/// The kind a row shows: the first of its processes' marks, in `KINDS` order.
-pub(super) fn row_kind<V: Borrow<Value>>(members: &[V]) -> Option<&'static str> {
-    KINDS.into_iter().find(|kind| {
-        members
-            .iter()
-            .any(|member| text(member.borrow(), "leak") == *kind)
-    })
+pub(super) fn kind_str(kind: LeakKind) -> &'static str {
+    match kind {
+        LeakKind::Handles => "handles",
+        LeakKind::Children => "children",
+        LeakKind::Orphans => "orphans",
+    }
+}
+
+/// The key a finding is ignored by: its program.
+pub(super) fn program(leak: &Leak) -> String {
+    leak.path
+        .as_deref()
+        .filter(|path| !path.is_empty())
+        .unwrap_or(&leak.name)
+        .to_lowercase()
 }
 
 /// The tag a marked row carries.
-pub(super) fn tag_label(kind: &str) -> String {
-    label(&format!("processes.leak.kind.{kind}"))
+pub(super) fn tag_label(kind: LeakKind) -> String {
+    label(&format!("processes.leak.kind.{}", kind_str(kind)))
 }
 
-fn kind_icon(kind: &str) -> &'static str {
+fn kind_icon(kind: LeakKind) -> &'static str {
     match kind {
-        "handles" => "HandleLeakIcon",
-        "children" => "ChildLeakIcon",
-        _ => "OrphanIcon",
+        LeakKind::Handles => "HandleLeakIcon",
+        LeakKind::Children => "ChildLeakIcon",
+        LeakKind::Orphans => "OrphanIcon",
     }
 }
 
-fn minutes(leak: &Value) -> String {
-    let minutes = (number(leak, "spanMs") / 60_000.).round().max(1.);
+fn minutes(leak: &Leak) -> String {
+    let minutes = (leak.span_ms as f64 / 60_000.).round().max(1.);
     theme::quantity("performance.span.minutes", minutes)
 }
 
 /// What the finding rests on, in one sentence.
-pub(super) fn describe(leak: &Value) -> String {
-    let count = theme::count(number(leak, "count"));
-    let growth = theme::count(number(leak, "growth"));
+pub(super) fn describe(leak: &Leak) -> String {
+    let count = theme::count(leak.count as f64);
+    let growth = theme::count(leak.growth as f64);
     let span = minutes(leak);
-    match (text(leak, "kind"), text(leak, "evidence")) {
-        ("handles", "extreme") if number(leak, "growth") > 0. => tr!(
+    match (leak.kind, leak.evidence) {
+        (LeakKind::Handles, LeakEvidence::Extreme) if leak.growth > 0 => tr!(
             "processes.leak.handlesExtremeGrowing",
             handles = count,
             growth = growth,
             span = span
         ),
-        ("handles", "extreme") => tr!("processes.leak.handlesExtreme", handles = count),
-        ("handles", _) => tr!(
+        (LeakKind::Handles, LeakEvidence::Extreme) => {
+            tr!("processes.leak.handlesExtreme", handles = count)
+        }
+        (LeakKind::Handles, _) => tr!(
             "processes.leak.handlesGrowing",
             handles = count,
             growth = growth,
             span = span
         ),
-        ("children", _) => tr!(
+        (LeakKind::Children, _) => tr!(
             "processes.leak.childrenGrowing",
             children = count,
             growth = growth,
             span = span
         ),
-        _ => tr!(
+        (LeakKind::Orphans, _) => tr!(
             "processes.leak.orphansIdle",
             instances = count,
-            name = text(leak, "name"),
+            name = leak.name,
             span = span
         ),
     }
 }
 
 /// The figure a menu entry ends with.
-fn brief(leak: &Value) -> String {
-    let count = theme::count(number(leak, "count"));
-    match text(leak, "kind") {
-        "handles" => tr!("processes.leak.brief.handles", handles = count),
-        "children" => tr!("processes.leak.brief.children", children = count),
-        _ => tr!("processes.leak.brief.orphans", instances = count),
+fn brief(leak: &Leak) -> String {
+    let count = theme::count(leak.count as f64);
+    match leak.kind {
+        LeakKind::Handles => tr!("processes.leak.brief.handles", handles = count),
+        LeakKind::Children => tr!("processes.leak.brief.children", children = count),
+        LeakKind::Orphans => tr!("processes.leak.brief.orphans", instances = count),
     }
 }
 
 impl Desktop {
     pub(super) fn leak_filter(&self) -> Filter {
+        let enabled = self.prefs.get(ALERTS, true);
+        if !enabled {
+            return Filter::default();
+        }
         Filter {
-            enabled: self.prefs.get(ALERTS, true),
+            enabled,
             ignored: self.prefs.get(IGNORED, BTreeSet::new()),
         }
     }
 
     /// The findings shown with the sample on screen.
-    pub(super) fn leak_alerts(&self) -> &[Value] {
-        values(&self.snapshot["leakAlerts"])
+    pub(super) fn leak_alerts(&self) -> &[Leak] {
+        &self.process.leaks.alerts
     }
 
     /// The finding that marked `process`.
-    pub(super) fn leak_of(&self, process: &Value) -> Option<&Value> {
-        let kind = process["leak"].as_str()?;
-        let key = instance(process)?;
+    pub(super) fn leak_of(&self, process: &ProcessRow) -> Option<&Leak> {
+        let kind = self.process.leaks.process_kind(process)?;
+        let key = (process.pid, process.create_time);
         self.leak_alerts().iter().find(|leak| {
-            text(leak, "kind") == kind
-                && if kind == "orphans" {
-                    values(&leak["members"])
+            leak.kind == kind
+                && if kind == LeakKind::Orphans {
+                    leak.members
                         .iter()
-                        .any(|member| instance(member) == Some(key))
+                        .any(|member| (member.pid, member.create_time) == key)
                 } else {
-                    instance(leak) == Some(key)
+                    (leak.pid, leak.create_time) == key
                 }
         })
     }
 
     /// The first finding among a row's processes, as `row_kind` picks it.
-    pub(super) fn row_leak<V: Borrow<Value>>(&self, members: &[V]) -> Option<&Value> {
-        let kind = row_kind(members)?;
+    pub(super) fn row_leak(&self, row: &Row) -> Option<&Leak> {
+        let kind = self.process.leaks.row_kind(row)?;
+        row.members()
+            .filter(|member| self.process.leaks.process_kind(member) == Some(kind))
+            .find_map(|member| self.leak_of(member))
+    }
+
+    pub(super) fn members_leak(&self, members: &[&ProcessRow]) -> Option<&Leak> {
+        let kind = self.process.leaks.members_kind(members.iter().copied())?;
         members
             .iter()
-            .map(Borrow::borrow)
-            .filter(|member| text(member, "leak") == kind)
+            .copied()
+            .filter(|member| self.process.leaks.process_kind(member) == Some(kind))
             .find_map(|member| self.leak_of(member))
     }
 
     /// The name a finding goes by: its process's, as the list shows it.
-    fn leak_title(&self, leak: &Value) -> String {
-        let key = instance(leak);
-        values(&self.snapshot["processes"])
+    fn leak_title(&self, leak: &Leak) -> String {
+        let key = (leak.pid, leak.create_time);
+        self.snapshot
+            .as_deref()
+            .map(|s| s.processes.as_slice())
+            .unwrap_or_default()
             .iter()
-            .find(|process| instance(process) == key)
+            .find(|process| (process.pid, process.create_time) == key)
             .map(model::title)
             .filter(|title| !title.is_empty())
-            .unwrap_or_else(|| text(leak, "name").to_owned())
+            .unwrap_or_else(|| leak.name.to_string())
     }
 
     /// Applies the filter to the sample on screen at once.
     fn refresh_leaks(&mut self, cx: &mut Context<Self>) {
         let filter = self.leak_filter();
-        annotate(&mut self.snapshot, &filter);
-        if self.page == "processes" {
+        self.process.leaks = Arc::new(match self.snapshot.as_deref() {
+            Some(snapshot) => LeakAnnotations::compute(snapshot, &filter),
+            None => LeakAnnotations::default(),
+        });
+        if self.nav.page == Page::Processes {
             self.rebuild_rows(false, cx);
         }
         cx.notify();
@@ -237,9 +271,9 @@ impl Desktop {
     }
 
     /// Stops showing `leak`'s program, with a notice that can take it back.
-    pub(super) fn ignore_leak(&mut self, leak: &Value, cx: &mut Context<Self>) {
+    pub(super) fn ignore_leak(&mut self, leak: &Leak, cx: &mut Context<Self>) {
         let program = program(leak);
-        let mut ignored = self.leak_filter().ignored;
+        let mut ignored: BTreeSet<String> = self.prefs.get(IGNORED, BTreeSet::new());
         if ignored.len() >= MAX_IGNORED {
             return;
         }
@@ -247,7 +281,7 @@ impl Desktop {
         let name = self.leak_title(leak);
         self.set_ignored_leaks(ignored, cx);
         let undo: Handler = Rc::new(move |this, _, cx| {
-            let mut ignored = this.leak_filter().ignored;
+            let mut ignored: BTreeSet<String> = this.prefs.get(IGNORED, BTreeSet::new());
             ignored.remove(&program);
             this.set_ignored_leaks(ignored, cx);
         });
@@ -268,12 +302,11 @@ impl Desktop {
             .map(|leak| {
                 MenuItem::new(
                     self.leak_title(leak),
-                    Action::Preference(
-                        "revealProcess".into(),
-                        json!({"pid": leak["pid"], "createTime": leak["createTime"]}),
+                    FrontendAction::RevealProcess(
+                        json!({"pid": leak.pid, "createTime": leak.create_time}),
                     ),
                 )
-                .icon(kind_icon(text(leak, "kind")))
+                .icon(kind_icon(leak.kind))
                 .detail(brief(leak))
             })
             .collect();
@@ -284,7 +317,7 @@ impl Desktop {
         items.push(
             MenuItem::new(
                 label("processes.leak.settings"),
-                Action::Preference("settingsSection".into(), json!("language")),
+                FrontendAction::SettingsSection("language".into()),
             )
             .icon("SettingsIcon"),
         );
@@ -293,24 +326,33 @@ impl Desktop {
 
     /// The details pane's notice for a process the alerts mark: what was seen,
     /// how the count went, what can be done, and the way to stop the alert.
-    pub(super) fn leak_card<V: Borrow<Value>>(
+    pub(super) fn leak_card(
         &self,
-        members: &[V],
+        members: &[&ProcessRow],
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let leak = self.row_leak(members)?.clone();
-        let kind = kind(&leak)?;
-        let p = self.palette;
-        let trend: Vec<Option<f64>> = values(&leak["trend"])
-            .iter()
-            .map(|value| value.as_f64())
-            .collect();
-        let chart = (trend.iter().flatten().count() >= 2).then(|| {
-            let top = trend.iter().flatten().copied().fold(0., f64::max).max(1.);
-            let low = trend.iter().flatten().copied().fold(f64::MAX, f64::min);
-            let last = trend.iter().flatten().last().copied().unwrap_or(top);
+        let leak = self.members_leak(members)?.clone();
+        let kind = kind_str(leak.kind);
+        let p = self.nav.palette;
+        let chart = (leak.trend.len() >= 2).then(|| {
+            let top = leak
+                .trend
+                .iter()
+                .copied()
+                .map(|v| v as f64)
+                .fold(0., f64::max)
+                .max(1.);
+            let low = leak
+                .trend
+                .iter()
+                .copied()
+                .map(|v| v as f64)
+                .fold(f64::MAX, f64::min);
+            let last = leak.trend.last().map_or(top, |&v| v as f64);
+            // Precomputed once per render rather than reallocated inside `canvas` paint.
+            let rise: Vec<Option<f64>> = leak.trend.iter().map(|&v| Some(v as f64 - low)).collect();
             let span = minutes(&leak);
-            let caption = if kind == "handles" {
+            let caption = if leak.kind == LeakKind::Handles {
                 tr!("processes.leak.trend.handles", span = span)
             } else {
                 tr!("processes.leak.trend.children", span = span)
@@ -344,9 +386,6 @@ impl Desktop {
                                 if size.0 == 0 || size.1 == 0 {
                                     return;
                                 }
-                                // From the lowest reading, so the rise fills the box.
-                                let rise: Vec<Option<f64>> =
-                                    trend.iter().map(|v| v.map(|v| v - low)).collect();
                                 if let Some(image) = charts::sparkline_image(
                                     &rise,
                                     (top - low).max(1.),
@@ -420,23 +459,28 @@ impl Desktop {
     }
 
     /// The setting: whether to point leaks out, and the programs set aside.
-    pub(super) fn leak_setting(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let filter = self.leak_filter();
+    pub(super) fn leak_setting(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> pages::section_rail::SectionCard {
+        let enabled = self.prefs.get(ALERTS, true);
+        let ignored: BTreeSet<String> = self.prefs.get(IGNORED, BTreeSet::new());
         let mut controls = vec![self.toggle(
             "leakAlerts",
             label("settings.leaks.title"),
-            filter.enabled,
+            enabled,
             false,
             |this, on, _, cx| this.set_leak_alerts(on, cx),
             window,
             cx,
         )];
-        if !filter.ignored.is_empty() {
+        if !ignored.is_empty() {
             controls.insert(
                 0,
                 self.btn_small(
                     "leak-restore",
-                    theme::counted("settings.leaks.restore", filter.ignored.len() as u64, &[]),
+                    theme::counted("settings.leaks.restore", ignored.len() as u64, &[]),
                     None,
                     Tone::Ghost,
                 )
@@ -456,91 +500,173 @@ impl Desktop {
 
 #[cfg(test)]
 mod tests {
-    use super::{Filter, annotate, program, row_kind};
-    use serde_json::json;
+    use super::{Filter, LeakAnnotations, program};
+    use argus_core::leaks::{Leak, LeakEvidence, LeakKind, LeakMember};
+    use argus_core::{ProcessBirthMs, ProcessRow, Snapshot};
 
-    fn sample() -> serde_json::Value {
-        json!({
-            "processes": [
-                {"pid": 10, "createTime": 1, "name": "agent.exe", "path": "C:\\Contoso\\Agent.exe"},
-                {"pid": 11, "createTime": 2, "name": "launcher.exe", "path": "C:\\Contoso\\Launcher.exe"},
-                {"pid": 12, "createTime": 3, "name": "bash.exe", "path": "C:\\Tools\\bash.exe"},
-                {"pid": 13, "createTime": 4, "name": "bash.exe", "path": "C:\\Tools\\bash.exe"},
-                {"pid": 10, "createTime": 9, "name": "agent.exe", "path": "C:\\Contoso\\Agent.exe"},
-                {"pid": 14, "createTime": 5, "name": "other.exe", "leak": "handles"}
+    fn sample() -> Snapshot {
+        Snapshot {
+            processes: vec![
+                ProcessRow {
+                    pid: 10,
+                    create_time: ProcessBirthMs(1),
+                    name: "agent.exe".into(),
+                    path: Some("C:\\Contoso\\Agent.exe".into()),
+                    ..Default::default()
+                },
+                ProcessRow {
+                    pid: 11,
+                    create_time: ProcessBirthMs(2),
+                    name: "launcher.exe".into(),
+                    path: Some("C:\\Contoso\\Launcher.exe".into()),
+                    ..Default::default()
+                },
+                ProcessRow {
+                    pid: 12,
+                    create_time: ProcessBirthMs(3),
+                    name: "bash.exe".into(),
+                    path: Some("C:\\Tools\\bash.exe".into()),
+                    ..Default::default()
+                },
+                ProcessRow {
+                    pid: 13,
+                    create_time: ProcessBirthMs(4),
+                    name: "bash.exe".into(),
+                    path: Some("C:\\Tools\\bash.exe".into()),
+                    ..Default::default()
+                },
+                ProcessRow {
+                    pid: 10,
+                    create_time: ProcessBirthMs(9),
+                    name: "agent.exe".into(),
+                    path: Some("C:\\Contoso\\Agent.exe".into()),
+                    ..Default::default()
+                },
+                ProcessRow {
+                    pid: 14,
+                    create_time: ProcessBirthMs(5),
+                    name: "other.exe".into(),
+                    ..Default::default()
+                },
             ],
-            "leaks": [
-                {"kind": "handles", "evidence": "extreme", "pid": 10, "createTime": 1, "name": "agent.exe", "path": "C:\\Contoso\\Agent.exe", "count": 250000, "members": []},
-                {"kind": "children", "evidence": "growing", "pid": 11, "createTime": 2, "name": "launcher.exe", "path": "C:\\Contoso\\Launcher.exe", "count": 30, "members": []},
-                {"kind": "orphans", "evidence": "idle", "pid": 12, "createTime": 3, "name": "bash.exe", "path": "C:\\Tools\\bash.exe", "count": 2,
-                 "members": [{"pid": 12, "createTime": 3}, {"pid": 13, "createTime": 4}]},
-                {"kind": "future", "pid": 1, "createTime": 1}
-            ]
-        })
+            leaks: vec![
+                Leak {
+                    kind: LeakKind::Handles,
+                    evidence: LeakEvidence::Extreme,
+                    pid: 10,
+                    create_time: ProcessBirthMs(1),
+                    name: "agent.exe".into(),
+                    path: Some("C:\\Contoso\\Agent.exe".into()),
+                    count: 250000,
+                    ..Default::default()
+                },
+                Leak {
+                    kind: LeakKind::Children,
+                    evidence: LeakEvidence::Growing,
+                    pid: 11,
+                    create_time: ProcessBirthMs(2),
+                    name: "launcher.exe".into(),
+                    path: Some("C:\\Contoso\\Launcher.exe".into()),
+                    count: 30,
+                    ..Default::default()
+                },
+                Leak {
+                    kind: LeakKind::Orphans,
+                    evidence: LeakEvidence::Idle,
+                    pid: 12,
+                    create_time: ProcessBirthMs(3),
+                    name: "bash.exe".into(),
+                    path: Some("C:\\Tools\\bash.exe".into()),
+                    count: 2,
+                    members: vec![
+                        LeakMember {
+                            pid: 12,
+                            create_time: ProcessBirthMs(3),
+                        },
+                        LeakMember {
+                            pid: 13,
+                            create_time: ProcessBirthMs(4),
+                        },
+                    ],
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        }
     }
 
-    fn marks(model: &serde_json::Value) -> Vec<Option<&str>> {
-        model["processes"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|p| p["leak"].as_str())
-            .collect()
+    fn marks(snap: &Snapshot, ann: &LeakAnnotations) -> Vec<Option<LeakKind>> {
+        snap.processes.iter().map(|p| ann.process_kind(p)).collect()
     }
 
     #[test]
     fn marks_the_instances_each_finding_concerns() {
-        let mut model = sample();
-        annotate(
-            &mut model,
+        let snap = sample();
+        let ann = LeakAnnotations::compute(
+            &snap,
             &Filter {
                 enabled: true,
                 ..Default::default()
             },
         );
-        // A reused PID is another instance; a stale mark goes; an unknown kind is left out.
+        // A reused PID is another instance.
         assert_eq!(
-            marks(&model),
+            marks(&snap, &ann),
             [
-                Some("handles"),
-                Some("children"),
-                Some("orphans"),
-                Some("orphans"),
+                Some(LeakKind::Handles),
+                Some(LeakKind::Children),
+                Some(LeakKind::Orphans),
+                Some(LeakKind::Orphans),
                 None,
-                None
+                None,
             ]
         );
-        assert_eq!(model["leakAlerts"].as_array().unwrap().len(), 3);
+        assert_eq!(ann.alerts.len(), 3);
     }
 
     #[test]
     fn ignored_programs_and_the_switch_hide_findings_again_and_again() {
-        let mut model = sample();
+        let snap = sample();
         let mut filter = Filter {
             enabled: true,
             ..Default::default()
         };
-        filter.ignored.insert(program(&model["leaks"][0]));
-        annotate(&mut model, &filter);
-        assert_eq!(marks(&model)[0], None);
-        assert_eq!(model["leakAlerts"].as_array().unwrap().len(), 2);
+        filter.ignored.insert(program(&snap.leaks[0]));
+        let ann = LeakAnnotations::compute(&snap, &filter);
+        assert_eq!(marks(&snap, &ann)[0], None);
+        assert_eq!(ann.alerts.len(), 2);
         // The same sample with another filter: it starts again from `leaks`.
         filter.ignored.clear();
-        annotate(&mut model, &filter);
-        assert_eq!(marks(&model)[0], Some("handles"));
-        annotate(&mut model, &Filter::default());
-        assert!(marks(&model).iter().all(Option::is_none));
-        assert!(model["leakAlerts"].as_array().unwrap().is_empty());
+        let ann = LeakAnnotations::compute(&snap, &filter);
+        assert_eq!(marks(&snap, &ann)[0], Some(LeakKind::Handles));
+        let ann = LeakAnnotations::compute(&snap, &Filter::default());
+        assert!(marks(&snap, &ann).iter().all(Option::is_none));
+        assert!(ann.alerts.is_empty());
     }
 
     #[test]
     fn a_row_shows_the_first_kind_among_its_processes() {
-        let members = [
-            json!({"leak": "orphans"}),
-            json!({}),
-            json!({"leak": "handles"}),
-        ];
-        assert_eq!(row_kind(&members), Some("handles"));
-        assert_eq!(row_kind(&[json!({})]), None);
+        let p1 = ProcessRow {
+            pid: 1,
+            create_time: ProcessBirthMs(1),
+            ..Default::default()
+        };
+        let p2 = ProcessRow {
+            pid: 2,
+            create_time: ProcessBirthMs(2),
+            ..Default::default()
+        };
+        let p3 = ProcessRow {
+            pid: 3,
+            create_time: ProcessBirthMs(3),
+            ..Default::default()
+        };
+        let mut ann = LeakAnnotations::default();
+        ann.by_process
+            .insert((1, ProcessBirthMs(1)), LeakKind::Orphans);
+        ann.by_process
+            .insert((3, ProcessBirthMs(3)), LeakKind::Handles);
+        assert_eq!(ann.members_kind([&p1, &p2, &p3]), Some(LeakKind::Handles));
+        assert_eq!(ann.members_kind([&p2]), None);
     }
 }

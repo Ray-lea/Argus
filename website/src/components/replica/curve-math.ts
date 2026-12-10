@@ -32,7 +32,7 @@ export function tangents(ys: number[]) {
 }
 
 export function pathOf(ys: number[], m: number[]) {
-  const f = (v: number) => +v.toFixed(2);
+  const f = (v: number) => Math.round(v * 10) / 10;
   let path = `M0 ${f(ys[0])}`;
   for (let i = 0; i < ys.length - 1; i++)
     path += `C${f(i + 1 / 3)} ${f(ys[i] + m[i] / 3)} ${f(i + 2 / 3)} ${f(ys[i + 1] - m[i + 1] / 3)} ${i + 1} ${f(ys[i + 1])}`;
@@ -90,6 +90,7 @@ export interface Frame {
   interval: number;
   /** When the latest sample's scroll began; null while the curve rests at the end of its step. */
   at: number | null;
+  phase:number;mode:"smooth"|"balanced"|"pixel"|"step";
   tick: number;
   /** Colour of the readout dots' ring. */
   ring: number[];
@@ -115,4 +116,5 @@ export type Message =
   | { kind: "frame"; id: number; frame: Frame }
   | { kind: "pointer"; id: number; at: number | null }
   | { kind: "visible"; id: number; visible: boolean }
+  | { kind: "pageActive"; active: boolean }
   | { kind: "remove"; id: number };

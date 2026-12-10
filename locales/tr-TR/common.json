@@ -1,0 +1,80 @@
+{
+  "cancel": "İptal",
+  "close": "Kapat",
+  "enable": "Etkinleştir",
+  "disable": "Devre dışı bırak",
+  "delete": "Sil",
+  "enabled": "Etkin",
+  "disabled": "Devre dışı",
+  "on": "Açık",
+  "off": "Kapalı",
+  "start": "Başlat",
+  "stop": "Durdur",
+  "restart": "Yeniden başlat",
+  "expand": "Genişlet",
+  "collapse": "Daralt",
+  "none": "Yok",
+  "name": "Ad",
+  "status": "Durum",
+  "filterColumn": "{column} ölçütüne göre filtrele",
+  "command": "Komut",
+  "copyName": "Adı kopyala",
+  "copyPath": "Yolu kopyala",
+  "openFileLocation": "Dosya konumunu aç",
+  "openFileLocationFailed": "Dosya konumu açılamadı: {error}",
+  "goToProcess": "İşleme git",
+  "endProcess": "Görevi sonlandır",
+  "endProcessTree": "İşlem ağacını sonlandır",
+  "efficiencyMode": "Verimlilik modu",
+  "privilegedService": "Ayrıcalıklı hizmet",
+  "listSeparator": ", ",
+  "resource": {
+    "cpu": "CPU",
+    "memory": "Bellek",
+    "disk": "Disk",
+    "network": "Ağ",
+    "gpu": "GPU",
+    "npu": "NPU",
+    "battery": "Pil",
+    "temperature": "Sıcaklık"
+  },
+  "languageSystem": "Windows ile aynı",
+  "keys": {
+    "space": "Boşluk"
+  },
+  "edit": {
+    "cut": "Kes",
+    "copy": "Kopyala",
+    "paste": "Yapıştır",
+    "selectAll": "Tümünü seç"
+  },
+  "marks": {
+    "pin": "En üste sabitle",
+    "unpin": "Sabitlemeyi kaldır",
+    "pinned": "Sabitlendi",
+    "addNote": "Not ekle",
+    "editNote": "Notu düzenle",
+    "deleteNote": "Notu sil",
+    "note": "Not",
+    "placeholder": "Ne işe yaradığını birkaç sözcükle yazın",
+    "save": "Kaydet"
+  },
+  "languageName": {
+    "zhCN": "简体中文",
+    "zhTW": "繁體中文",
+    "enUS": "English",
+    "esES": "Español",
+    "deDE": "Deutsch",
+    "jaJP": "日本語",
+    "koKR": "한국어",
+    "frFR": "Français",
+    "ruRU": "Русский",
+    "trTR": "Türkçe",
+    "ptBR": "Português (Brasil)"
+  },
+  "build": {
+    "development": "Geliştirme derlemesi",
+    "test": "Beta",
+    "stable": "Kararlı"
+  }
+}

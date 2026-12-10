@@ -3,7 +3,17 @@
   "end": {
     "title": "結束 {name}？",
     "body": "PID {pid}。未儲存的資料將會遺失。",
-    "done": "已結束 {name}。"
+    "done": "已結束 {name}。",
+    "failed": "無法結束 {name}。{error}",
+    "error": {
+      "accessDenied": "沒有權限。請在設定中啟用特殊權限服務，或以系統管理員身分執行 Argus；受保護的處理程序仍可能無法結束。",
+      "accessDeniedPrivileged": "即使以系統管理員權限執行，Windows 仍拒絕了此操作。該處理程序可能受到系統或安全性軟體保護。",
+      "notFound": "該處理程序已經結束。",
+      "critical": "該處理程序是系統關鍵處理程序，結束它會導致系統當機，操作已封鎖。",
+      "refused": "Argus 不允許結束此處理程序。",
+      "serviceOutdated": "沒有權限。特殊權限服務版本不相容，請更新服務後重試。",
+      "criticalityUnknown": "未能確認該處理程序是否為系統關鍵處理程序，操作已封鎖。"
+    }
   },
   "endGroup": {
     "body": "將結束 {name} 的全部 {count} 個處理程序，未儲存的資料將會遺失。",
@@ -16,32 +26,31 @@
     "bodyAlone": "PID {pid} 沒有子處理程序，僅結束該處理程序。",
     "done": "已結束 {count} 個處理程序。",
     "partial": "已結束 {count} 個處理程序，{failed} 個沒有權限或已結束。",
-    "unchecked": "已結束 {count} 個處理程序；{failed} 個未結束，其中 {unchecked} 個無法檢查關鍵處理程序狀態。"
-  },
-  "error": {
-    "accessDenied": "沒有權限結束 {name}。可在設定中啟用特殊權限服務，或以系統管理員身分執行 Argus；受保護的處理程序仍可能無法結束。",
-    "notFound": "{name} 已經結束。",
-    "critical": "{name} 是系統關鍵處理程序，結束該處理程序會導致系統當機，操作已封鎖。",
-    "refused": "無法結束 {name}。",
-    "serviceOutdated": "沒有權限結束 {name}。特殊權限服務版本不相容，更新服務後可重試。",
-    "generic": "無法結束 {name}：{error}",
-    "criticalityUnknown": "無法確認 {name} 是否為系統關鍵處理程序；已阻止結束。"
+    "unchecked": "已結束 {count} 個處理程序；{failed} 個未結束，其中 {unchecked} 個無法檢查關鍵處理程序狀態。",
+    "failed": "無法結束 {name} 的處理程序樹。{error}"
   },
   "priority": {
     "confirmTitle": "將 {name} 設為即時優先順序？",
     "confirmBody": "即時優先順序的處理程序會優先於系統工作執行，佔滿處理器時滑鼠和鍵盤可能會失去回應。",
     "confirm": "設為即時",
-    "failed": "無法變更 {name} 的優先順序",
+    "failed": "無法變更 {name} 的優先順序。{error}",
     "downgraded": "即時優先順序需要系統管理員權限，已改為「高」。",
     "partial": "已變更 {count} 個處理程序的優先順序，{failed} 個沒有權限或已結束。",
-    "done": "{name} 的優先順序已設為「{priority}」。"
+    "done": "{name} 的優先順序已設為「{priority}」。",
+    "error": {
+      "accessDenied": "沒有權限。請在設定中啟用特殊權限服務，或以系統管理員身分執行 Argus；受保護的處理程序仍可能無法變更優先順序。",
+      "accessDeniedPrivileged": "即使以系統管理員權限執行，Windows 仍拒絕了這項變更。該處理程序可能受到系統或安全性軟體保護。",
+      "refused": "Argus 不允許對此處理程序執行這項變更。",
+      "serviceOutdated": "沒有權限。特殊權限服務版本不相容，請更新服務後重試。"
+    }
   },
   "ioPriority": {
     "failed": "無法變更 {name} 的 I/O 優先順序。{error}",
     "error": {
       "accessDenied": "沒有權限。請在設定中啟用特殊權限服務，或以系統管理員身分執行 Argus；受保護的處理程序仍可能無法變更 I/O 優先順序。",
-      "refused": "無法變更 {name} 的 I/O 優先順序。",
-      "serviceOutdated": "沒有權限。特權服務版本不相容，請更新服務後重試。",
+      "accessDeniedPrivileged": "即使以系統管理員權限執行，Windows 仍拒絕了這項變更。該處理程序可能受到系統或安全性軟體保護。",
+      "refused": "Argus 不允許對此處理程序執行這項變更。",
+      "serviceOutdated": "沒有權限。特殊權限服務版本不相容，請更新服務後重試。",
       "notFound": "{name} 已經結束。"
     },
     "partial": "已變更 {count} 個處理程序的 I/O 優先順序，{failed} 個未能變更：{error}",
@@ -51,8 +60,9 @@
     "failed": "無法變更 {name} 的記憶體優先順序。{error}",
     "error": {
       "accessDenied": "沒有權限。請在設定中啟用特殊權限服務，或以系統管理員身分執行 Argus；受保護的處理程序仍可能無法變更記憶體優先順序。",
-      "refused": "無法變更 {name} 的記憶體優先順序。",
-      "serviceOutdated": "沒有權限。特權服務版本不相容，請更新服務後重試。",
+      "accessDeniedPrivileged": "即使以系統管理員權限執行，Windows 仍拒絕了這項變更。該處理程序可能受到系統或安全性軟體保護。",
+      "refused": "Argus 不允許對此處理程序執行這項變更。",
+      "serviceOutdated": "沒有權限。特殊權限服務版本不相容，請更新服務後重試。",
       "notFound": "{name} 已經結束。"
     },
     "partial": "已變更 {count} 個處理程序的記憶體優先順序，{failed} 個未能變更：{error}",
@@ -62,8 +72,9 @@
     "failed": "無法變更 {name} 使用的核心。{error}",
     "error": {
       "accessDenied": "沒有權限。請在設定中啟用特殊權限服務，或以系統管理員身分執行 Argus；受保護的處理程序仍可能無法變更。",
-      "refused": "無法變更 {name} 使用的核心。",
-      "serviceOutdated": "沒有權限。特權服務版本不相容，請更新服務後重試。",
+      "accessDeniedPrivileged": "即使以系統管理員權限執行，Windows 仍拒絕了這項變更。該處理程序可能受到系統或安全性軟體保護。",
+      "refused": "Argus 不允許對此處理程序執行這項變更。",
+      "serviceOutdated": "沒有權限。特殊權限服務版本不相容，請更新服務後重試。",
       "notFound": "{name} 已經結束。"
     },
     "partial": "已變更 {count} 個處理程序使用的核心，{failed} 個未能變更：{error}",
@@ -71,14 +82,20 @@
   },
   "efficiency": {
     "on": {
-      "failed": "無法為 {name} 開啟效率模式",
+      "failed": "無法為 {name} 開啟效率模式。{error}",
       "partial": "已為 {count} 個處理程序開啟效率模式，{failed} 個沒有權限或已結束。",
       "done": "已為 {name} 開啟效率模式。"
     },
     "off": {
-      "failed": "無法為 {name} 關閉效率模式",
+      "failed": "無法為 {name} 關閉效率模式。{error}",
       "partial": "已為 {count} 個處理程序關閉效率模式，{failed} 個沒有權限或已結束。",
       "done": "已為 {name} 關閉效率模式。"
+    },
+    "error": {
+      "accessDenied": "沒有權限。請在設定中啟用特殊權限服務，或以系統管理員身分執行 Argus；受保護的處理程序仍可能無法變更效率模式。",
+      "accessDeniedPrivileged": "即使以系統管理員權限執行，Windows 仍拒絕了這項變更。該處理程序可能受到系統或安全性軟體保護。",
+      "refused": "Argus 不允許對此處理程序執行這項變更。",
+      "serviceOutdated": "沒有權限。特殊權限服務版本不相容，請更新服務後重試。"
     }
   },
   "suspend": {
@@ -88,18 +105,19 @@
     "confirm": "暫停",
     "error": {
       "accessDenied": "沒有權限。請在設定中啟用特殊權限服務，或以系統管理員身分執行 Argus；受保護的處理程序仍可能無法暫停或繼續。",
-      "refused": "{name} 無法暫停或繼續。",
-      "serviceOutdated": "沒有權限。特權服務版本不相容，請更新服務後重試。",
+      "accessDeniedPrivileged": "即使以系統管理員權限執行，Windows 仍拒絕了此操作。該處理程序可能受到系統或安全性軟體保護。",
+      "refused": "此處理程序為系統處理程序、已由 Windows 凍結，或暫停後畫面或 Argus 會停止回應。",
+      "serviceOutdated": "沒有權限。特殊權限服務版本不相容，請更新服務後重試。",
       "critical": "{name} 是系統關鍵處理程序，暫停該處理程序會使 Windows 停止回應，操作已封鎖。",
       "stillSuspended": "{name} 可能仍處於暫停狀態：部分執行緒未能繼續，或無法讀取其狀態。請重試。"
     },
     "on": {
-      "failed": "無法暫停 {name}",
+      "failed": "無法暫停 {name}。{error}",
       "partial": "已暫停 {count} 個處理程序，{failed} 個未能暫停：{error}",
       "done": "已暫停 {name}。"
     },
     "off": {
-      "failed": "無法繼續 {name}",
+      "failed": "無法繼續 {name}。{error}",
       "partial": "已繼續 {count} 個處理程序，{failed} 個未能繼續：{error}",
       "done": "已繼續 {name}。"
     }
@@ -114,6 +132,90 @@
   "copyWhat": {
     "path": "路徑",
     "name": "名稱",
+    "imageName": "映像名稱",
+    "commandLine": "命令列",
+    "details": "詳細資料",
     "version": "版本號"
+  },
+  "dump": {
+    "writing": "正在為 {name} 建立記憶體傾印檔案…",
+    "done": "已建立 {name} 的記憶體傾印檔案",
+    "failed": "無法為 {name} 建立記憶體傾印檔案。{error}",
+    "error": {
+      "accessDenied": "沒有權限為 {name} 建立記憶體傾印檔案。可改為以系統管理員身分執行 Argus；受保護的處理程序仍無法傾印。",
+      "accessDeniedPrivileged": "{name} 受系統保護，無法建立記憶體傾印檔案。",
+      "notFound": "{name} 已經結束。",
+      "refused": "無法為 {name} 建立記憶體傾印檔案。"
+    }
+  },
+  "debug": {
+    "title": "偵錯 {name}？",
+    "body": "{debugger} 將附加到 PID {pid}。偵錯期間該處理程序可能暫停執行；結束偵錯時處理程序可能隨之結束，未儲存的資料會遺失。",
+    "started": "已為 {name} 啟動 {debugger}。",
+    "failed": "無法偵錯 {name}。{error}",
+    "error": {
+      "accessDenied": "沒有權限偵錯 {name}。可改為以系統管理員身分執行 Argus；受保護的處理程序仍無法偵錯。",
+      "accessDeniedPrivileged": "{name} 受系統保護，無法偵錯。",
+      "notFound": "{name} 已經結束。",
+      "refused": "無法偵錯 {name}：該處理程序暫停時，畫面或 Argus 會停止回應。",
+      "critical": "{name} 是系統關鍵處理程序，結束偵錯時該處理程序若隨之結束會導致系統當機，操作已封鎖。",
+      "criticalityUnknown": "無法確認 {name} 是否為系統關鍵處理程序；已阻止偵錯。"
+    }
+  },
+  "selection": {
+    "end": {
+      "title": "結束所選的 {count} 個處理程序？",
+      "body": "包括 {names}。未儲存的資料將會遺失。",
+      "done": "已結束 {count} 個處理程序。"
+    },
+    "suspend": {
+      "title": "暫停所選的 {count} 個處理程序？",
+      "body": "包括 {names}。這些處理程序將停止執行，直到繼續。其視窗會停止回應，網路連線可能逾時；部分程式（如遊戲、具有防作弊或自我保護機制的軟體）可能因此出錯。",
+      "on": {
+        "failed": "無法暫停所選的處理程序。{error}",
+        "done": "已暫停 {count} 個處理程序。"
+      },
+      "off": {
+        "failed": "無法繼續所選的處理程序。{error}",
+        "done": "已繼續 {count} 個處理程序。"
+      }
+    },
+    "priority": {
+      "confirmTitle": "將所選的 {count} 個處理程序設為即時優先順序？",
+      "failed": "無法變更所選處理程序的優先順序。{error}",
+      "done": "已將 {count} 個處理程序的優先順序設為「{priority}」。"
+    },
+    "ioPriority": {
+      "failed": "無法變更所選處理程序的 I/O 優先順序。{error}",
+      "done": "已將 {count} 個處理程序的 I/O 優先順序設為「{priority}」。"
+    },
+    "memoryPriority": {
+      "failed": "無法變更所選處理程序的記憶體優先順序。{error}",
+      "done": "已將 {count} 個處理程序的記憶體優先順序設為「{priority}」。"
+    },
+    "cpuSets": {
+      "failed": "無法變更所選處理程序使用的核心。{error}",
+      "done": "{count} 個處理程序現在使用：{priority}。"
+    },
+    "efficiency": {
+      "on": {
+        "failed": "無法為所選的處理程序開啟效率模式。{error}",
+        "done": "已為 {count} 個處理程序開啟效率模式。"
+      },
+      "off": {
+        "failed": "無法為所選的處理程序關閉效率模式。{error}",
+        "done": "已為 {count} 個處理程序關閉效率模式。"
+      }
+    }
+  },
+  "window": {
+    "failed": "無法操作 {name} 的視窗。{error}",
+    "error": {
+      "accessDenied": "沒有權限。請以系統管理員身分執行 Argus 後重試。",
+      "accessDeniedPrivileged": "即使以系統管理員權限執行，目標視窗仍拒絕了此操作。",
+      "windowRejected": "目標視窗拒絕了此操作。",
+      "notFound": "視窗已關閉或處理程序已經結束。",
+      "refused": "Argus 不允許操作此視窗。"
+    }
   }
 }

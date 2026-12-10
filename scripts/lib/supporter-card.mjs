@@ -21,17 +21,20 @@ export const H = 240;
 const SC = "'PingFang SC','Microsoft YaHei UI','Microsoft YaHei','Noto Sans CJK SC','Noto Sans SC'";
 const TC = "'PingFang TC','Microsoft JhengHei UI','Microsoft JhengHei','Noto Sans CJK TC','Noto Sans TC'";
 const JA = "'Hiragino Sans','Yu Gothic UI','Meiryo','Noto Sans CJK JP','Noto Sans JP'";
+const KO = "'Apple SD Gothic Neo','Malgun Gothic','Noto Sans CJK KR','Noto Sans KR'";
 
 // One entry per README, in the order of the language links at their top.
 export const readmes = [
   { lang: "zh-CN", file: "README.md", tier: "项目支持 & 特别致谢", thanks: "感谢对 Argus 持续开发的支持", cjk: SC },
-  { lang: "zh-TW", file: "README.zh-TW.md", tier: "專案支持 & 特別致謝", thanks: "感謝對 Argus 持續開發的支持", cjk: TC },
-  { lang: "en", file: "README.en.md", tier: "Project support & special thanks", thanks: "Thank you for supporting the ongoing work on Argus", cjk: SC },
-  { lang: "es", file: "README.es.md", tier: "Apoyo al proyecto & agradecimiento especial", thanks: "Gracias por apoyar el desarrollo continuo de Argus", cjk: SC },
-  { lang: "de", file: "README.de.md", tier: "Projektunterstützung & besonderer Dank", thanks: "Danke für die Unterstützung der Weiterentwicklung von Argus", cjk: SC },
-  { lang: "ja", file: "README.ja.md", tier: "プロジェクト支援 & スペシャルサンクス", thanks: "Argus の継続的な開発へのご支援に感謝します", cjk: JA },
-  { lang: "fr", file: "README.fr.md", tier: "Soutien au projet & remerciements particuliers", thanks: "Merci de soutenir le développement continu d’Argus", cjk: SC },
-  { lang: "ru", file: "README.ru.md", tier: "Поддержка проекта & особая благодарность", thanks: "Спасибо за поддержку развития Argus", cjk: SC },
+  { lang: "zh-TW", file: "readme/README.zh-TW.md", tier: "專案支持 & 特別致謝", thanks: "感謝對 Argus 持續開發的支持", cjk: TC },
+  { lang: "en", file: "readme/README.en.md", tier: "Project support & special thanks", thanks: "Thank you for supporting the ongoing work on Argus", cjk: SC },
+  { lang: "es", file: "readme/README.es.md", tier: "Apoyo al proyecto & agradecimiento especial", thanks: "Gracias por apoyar el desarrollo continuo de Argus", cjk: SC },
+  { lang: "de", file: "readme/README.de.md", tier: "Projektunterstützung & besonderer Dank", thanks: "Danke für die Unterstützung der Weiterentwicklung von Argus", cjk: SC },
+  { lang: "ja", file: "readme/README.ja.md", tier: "プロジェクト支援 & スペシャルサンクス", thanks: "Argus の継続的な開発へのご支援に感謝します", cjk: JA },
+  { lang: "ko", file: "readme/README.ko.md", tier: "프로젝트 후원 & 특별 감사", thanks: "Argus의 지속적인 개발을 후원해 주셔서 감사합니다", cjk: KO },
+  { lang: "fr", file: "readme/README.fr.md", tier: "Soutien au projet & remerciements particuliers", thanks: "Merci de soutenir le développement continu d’Argus", cjk: SC },
+  { lang: "ru", file: "readme/README.ru.md", tier: "Поддержка проекта & особая благодарность", thanks: "Спасибо за поддержку развития Argus", cjk: SC },
+  { lang: "pt-BR", file: "readme/README.pt-BR.md", tier: "Apoio ao projeto & agradecimento especial", thanks: "Obrigado por apoiar o desenvolvimento contínuo do Argus", cjk: SC },
 ];
 export const themes = ["light", "dark"];
 
@@ -45,12 +48,14 @@ const n = (v) => Math.round(v * 100) / 100;
 // The block between the markers in each README. White space inside a link
 // is underlined as link text on GitHub, so each picture stays on one line.
 // GitHub drops target from README links; renderers that keep it open a tab.
+// The cards are linked relative to the README's own folder (the translations live in readme/).
 export function readmeBlock(lang, supporters) {
-  const { tier } = readmes.find((r) => r.lang === lang);
+  const { tier, file } = readmes.find((r) => r.lang === lang);
+  const up = "../".repeat(file.split("/").length - 1);
   const colon = /^(zh|ja)/.test(lang) ? "：" : ": ";
   const cards = supporters.map(
     (s) =>
-      `<p align="center">\n  <a href="${esc(s.url)}" target="_blank" rel="noopener"><picture><source media="(prefers-color-scheme: dark)" srcset="${cardPath(s.id, lang, "dark")}"><img src="${cardPath(s.id, lang, "light")}" width="${W}" alt="${esc(tier + colon + s.name)}"></picture></a>\n</p>`,
+      `<p align="center">\n  <a href="${esc(s.url)}" target="_blank" rel="noopener"><picture><source media="(prefers-color-scheme: dark)" srcset="${up}${cardPath(s.id, lang, "dark")}"><img src="${up}${cardPath(s.id, lang, "light")}" width="${W}" alt="${esc(tier + colon + s.name)}"></picture></a>\n</p>`,
   );
   return [MARK_START, ...cards, MARK_END].join("\n");
 }

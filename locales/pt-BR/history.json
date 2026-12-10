@@ -1,0 +1,414 @@
+{
+  "metric": {
+    "peak": "Pico {value}"
+  },
+  "copied": {
+    "name": "nome",
+    "namePid": "nome e PID"
+  },
+  "noRecordAt": "Sem registros neste momento",
+  "earliest": "Registro mais antigo",
+  "note": "Normalmente registrado a cada 5 segundos, ou com menos frequência se a amostragem em segundo plano for mais lenta. Todas as amostras dos últimos 10 minutos ficam disponíveis.",
+  "off": "O registro de histórico está desativado. <link>Abrir Configurações</link>",
+  "watch": {
+    "title": "Observação de processo",
+    "empty": "Escolha “Observar processo” no menu de contexto ou nos detalhes de um processo para registrar continuamente as leituras de memória, CPU, GPU, disco e rede desse programa, mesmo fora do topo da lista.",
+    "openProcesses": "Ir para Processos",
+    "start": "Observar processo",
+    "stop": "Parar registro",
+    "delete": "Excluir registro",
+    "note": "Cada execução do mesmo caminho é registrada separadamente. Os dados são mantidos por até 7 dias e os mais antigos são limpos antes se o armazenamento encher. Parar mantém os dados; excluir encerra a observação e apaga o registro. Inicie a observação novamente após reiniciar o Argus.",
+    "metric": {
+      "memory": "Conjunto de trabalho privado",
+      "commit": "Confirmação privada"
+    },
+    "state": {
+      "recording": "Registrando",
+      "gap": "Sem amostra válida",
+      "exited": "Esta instância foi encerrada",
+      "stopped": "Registro interrompido",
+      "interrupted": "Registro interrompido; não retomado",
+      "limit": "Limite de registro atingido"
+    },
+    "error": {
+      "unavailable": "O amostrador não respondeu a tempo. O resultado é desconhecido; verifique o status do registro antes de tentar novamente.",
+      "identity": "Não foi possível confirmar a instância selecionada. Atualize e tente novamente.",
+      "access": "Não é possível ler esta instância com as permissões atuais.",
+      "existing": "Já existe uma observação. Pare e exclua o registro anterior antes de iniciar outro.",
+      "missing": "Não há nenhuma observação registrada.",
+      "storage": "Não foi possível ler ou gravar o registro. A gravação foi interrompida.",
+      "invalid": "O registro está corrompido ou usa um formato sem suporte. Ele pode ser excluído."
+    },
+    "runSummary": "Exibindo {shown}/{total} execuções; {points} pontos salvos nesta execução",
+    "damaged": "Alguns registros estão corrompidos. Os intervalos afetados ficam em branco.",
+    "earlierRuns": "Execuções anteriores",
+    "latestRuns": "Execuções mais recentes",
+    "waiting": "Aguardando outra execução",
+    "liveCount": "{count} em execução",
+    "unconfirmed": "Não foi possível confirmar {count} instâncias com o mesmo nome; tentando novamente a cada minuto.",
+    "column": {
+      "pid": "PID",
+      "started": "Início",
+      "last": "Último registro",
+      "duration": "Duração",
+      "points": "Registros",
+      "state": "Status"
+    }
+  },
+  "instanceUnavailable": "A instância registrada de {name} (PID {pid}) foi encerrada ou sua identidade não pode ser confirmada.",
+  "range": {
+    "5m": "5 minutos",
+    "1h": "1 hora",
+    "3h": "3 horas",
+    "6h": "6 horas",
+    "1d": "1 dia",
+    "3d": "3 dias",
+    "7d": "7 dias",
+    "30d": "30 dias",
+    "all": "Tudo",
+    "custom": "Personalizado",
+    "customMenu": "Personalizado…"
+  },
+  "now": "Agora",
+  "withOffset": "{time} ({offset})",
+  "live": {
+    "on": "Ao vivo",
+    "onTitle": "Pausar o acompanhamento das leituras mais recentes",
+    "off": "Voltar ao mais recente",
+    "offTitle": "Retomar o acompanhamento das leituras mais recentes (clique com o botão direito no gráfico ou pressione End)"
+  },
+  "toast": {
+    "latest": "De volta ao mais recente",
+    "paused": "Atualizações pausadas"
+  },
+  "menu": {
+    "band": "Mostrar intervalo do mínimo ao máximo",
+    "settings": "Configurações de histórico…",
+    "needsService": "Requer o serviço privilegiado",
+    "notRecorded": "Não registrado",
+    "curve": "Mostrar curva no gráfico",
+    "curveOff": "Remover curva do gráfico",
+    "copy": "Copiar nome e PID",
+    "none": "Nenhuma",
+    "showTitle": "Mostrar na faixa atual",
+    "addTitle": "Adicionar faixa",
+    "overlayTitle": "Sobrepor uma segunda leitura (eixo direito)",
+    "byService": "Fornecido pelo serviço privilegiado"
+  },
+  "group": {
+    "cpu": "Processador",
+    "memory": "Memória",
+    "disk": "Armazenamento",
+    "network": "Rede",
+    "gpu": "Gráficos",
+    "battery": "Bateria",
+    "system": "Sistema"
+  },
+  "reading": {
+    "long": {
+      "cpu": "Utilização da CPU",
+      "memUsed": "Memória em uso",
+      "disk": "Leitura e gravação em disco",
+      "network": "Envio e recebimento de rede",
+      "gpu": "Utilização da GPU",
+      "battery": "Carga da bateria",
+      "cpuKernel": "Tempo de kernel da CPU",
+      "cpuClock": "Frequência da CPU",
+      "cpuPower": "Potência do pacote da CPU",
+      "cpuTemp": "Temperatura da CPU",
+      "cpuVoltage": "Tensão dos núcleos da CPU",
+      "commitUsed": "Memória confirmada",
+      "memCached": "Memória em cache",
+      "memCompressed": "Memória compactada",
+      "pagedPool": "Pool paginado",
+      "nonpagedPool": "Pool não paginado",
+      "batteryRate": "Potência de carga e descarga da bateria",
+      "batteryVoltage": "Tensão da bateria",
+      "batteryTemp": "Temperatura da bateria",
+      "processes": "Processos",
+      "threads": "Threads",
+      "handles": "Identificadores"
+    },
+    "short": {
+      "cpuKernel": "Tempo de kernel",
+      "cpuClock": "Frequência da CPU",
+      "cpuPower": "Potência da CPU",
+      "cpuTemp": "Temp. da CPU",
+      "cpuVoltage": "Tensão da CPU",
+      "commitUsed": "Confirmada",
+      "memCached": "Em cache",
+      "memCompressed": "Compactada",
+      "pagedPool": "Pool paginado",
+      "nonpagedPool": "Pool não paginado",
+      "batteryRate": "Potência da bateria",
+      "batteryVoltage": "Tensão da bateria",
+      "batteryTemp": "Temp. da bateria"
+    }
+  },
+  "device": {
+    "fan": "Ventoinha {name}",
+    "diskOf": "Leitura e gravação de {name}",
+    "nicOf": "Envio e recebimento de {name}",
+    "diskActive": "Tempo de atividade de {name}",
+    "diskResponse": "Tempo médio de resposta de {name}",
+    "deviceTemp": "Temperatura de {name}",
+    "gpuUtil": "Utilização de {name}",
+    "gpuDedicated": "Memória GPU dedicada de {name}",
+    "gpuShared": "Memória GPU compartilhada de {name}",
+    "gpuPower": "Potência de {name}",
+    "gpuClock": "Frequência de {name}",
+    "gpuFan": "Ventoinha de {name}"
+  },
+  "part": {
+    "read": "Leitura",
+    "write": "Gravação",
+    "receive": "Recebimento",
+    "send": "Envio"
+  },
+  "gap": {
+    "sleep": "Suspensão",
+    "shutdown": "Desligamento ou reinicialização",
+    "notRunning": "Argus não estava em execução",
+    "off": "Registro desativado",
+    "unknown": "Sem registros",
+    "tip": "Sem registros: {reason}",
+    "missing": "Sem amostra válida"
+  },
+  "duration": {
+    "seconds": {
+      "one": "{count} segundo",
+      "many": "{count} segundos",
+      "other": "{count} segundos"
+    },
+    "minutes": {
+      "one": "{count} minuto",
+      "many": "{count} minutos",
+      "other": "{count} minutos"
+    },
+    "hoursMinutes": "{hours} h {minutes} min",
+    "daysHours": "{days} d {hours} h"
+  },
+  "drop": {
+    "overlay": "Sobrepor nesta faixa (eixo direito)",
+    "lane": "Nova faixa",
+    "move": "Mover para cá"
+  },
+  "lane": {
+    "add": "Faixa",
+    "addTitle": "Adicionar faixa",
+    "grip": "Arraste para reordenar",
+    "remove": "Remover esta faixa"
+  },
+  "overlay": {
+    "add": "Sobrepor",
+    "addTitle": "Sobrepor uma segunda leitura no eixo direito",
+    "shared": "Compartilha o eixo esquerdo",
+    "right": "Eixo direito",
+    "remove": "Remover sobreposição",
+    "change": "Alterar leitura sobreposta"
+  },
+  "unrecorded": {
+    "title": "Sem registros de {name}",
+    "hint": "O dispositivo ou contador necessário pode estar indisponível.",
+    "serviceTitle": "{name} requer o serviço privilegiado",
+    "serviceHint": "O registro começa na próxima amostra após a ativação do serviço. Os intervalos anteriores ficam em branco.",
+    "install": "Instalar serviço privilegiado…",
+    "sensorsState": "Sensores de kernel: {state}",
+    "sensorsOff": "Os sensores de kernel estão desativados",
+    "permissions": "Ir para Permissões"
+  },
+  "tip": {
+    "second": "Leitura por segundo",
+    "every": "Leitura a cada {seconds} s",
+    "frame": "Registro de 5 segundos",
+    "average": "Média",
+    "allGpus": "Uso em todas as GPUs (não registrado por GPU)",
+    "hint": "Clique para fixar · Clique direito para o mais recente · Esc para limpar",
+    "otherPrograms": {
+      "one": "Mais {count} programa",
+      "many": "Mais {count} programas",
+      "other": "Mais {count} programas"
+    }
+  },
+  "tab": {
+    "add": "Mostrar em uma nova faixa",
+    "title": "Clique para mostrar na faixa atual; arraste para o gráfico para sobrepor ou adicionar uma faixa",
+    "more": "Mais leituras"
+  },
+  "table": {
+    "latest": "Processos às {time} (mais recente)",
+    "moment": "Processos às {time}",
+    "range": "Processos em {range}",
+    "pid": "PID {pid}",
+    "loading": "Lendo…",
+    "modeMoment": "Momento",
+    "modeRange": "Intervalo",
+    "columns": "Colunas",
+    "chooser": {
+      "moment": "Colunas de “Momento”",
+      "range": "Colunas de “Intervalo”"
+    },
+    "trend": "Minigráficos de tendência",
+    "resetColumns": "Restaurar colunas padrão",
+    "rest": {
+      "one": "Mais {count} processo",
+      "many": "Mais {count} processos",
+      "other": "Mais {count} processos"
+    },
+    "search": "Pesquisar processos",
+    "emptyRange": "Nenhum processo registrado neste intervalo",
+    "netService": "Com permissões padrão, registrar o uso de rede por processo requer o serviço privilegiado.",
+    "live": "Processos mais recentes"
+  },
+  "column": {
+    "moment": {
+      "cpu": "CPU",
+      "mem": "Memória",
+      "disk": "Disco",
+      "diskRead": "Leitura de disco",
+      "diskWrite": "Gravação de disco",
+      "io": "I/O",
+      "net": "Rede",
+      "gpu": "GPU",
+      "gpuMem": "Memória GPU dedicada",
+      "power": "Uso de energia",
+      "threads": "Threads",
+      "handles": "Identificadores"
+    },
+    "range": {
+      "cpu": "CPU média",
+      "cpuMax": "Pico de CPU",
+      "mem": "Pico de memória",
+      "disk": "Disco lido e gravado",
+      "diskRead": "Disco lido",
+      "diskWrite": "Disco gravado",
+      "io": "I/O transferido",
+      "net": "Rede transferida",
+      "gpu": "GPU média",
+      "gpuMem": "Pico de memória GPU dedicada",
+      "power": "Uso de energia",
+      "seen": "Tempo registrado",
+      "threads": "Threads",
+      "handles": "Identificadores"
+    },
+    "trend": "Tendência · {name}",
+    "trendTitle": "Variação no intervalo selecionado, conforme a leitura da faixa superior"
+  },
+  "trend": {
+    "cpu": "CPU",
+    "mem": "Memória",
+    "disk": "Disco",
+    "net": "Rede",
+    "gpu": "GPU"
+  },
+  "clearCursor": "Limpar cursor (Esc)",
+  "selection": {
+    "zoom": "Ampliar seleção"
+  },
+  "copy": {
+    "text": "{name} (PID {pids})"
+  },
+  "error": {
+    "directory": "Escolha uma pasta gravável indicada pelo caminho completo; o novo local e o atual não podem conter um ao outro.",
+    "standardRights": "Com permissões padrão, o Argus não consegue gravar nesta pasta, e o histórico não seria salvo ao iniciar com permissões padrão. Escolha outra pasta.",
+    "move": "Não foi possível mover o histórico. Verifique se há arquivos com o mesmo nome no destino e as permissões de acesso de ambas as pastas.",
+    "save": "Não foi possível salvar as configurações de histórico.",
+    "open": "Não foi possível abrir a pasta de histórico no Explorador de Arquivos.",
+    "clear": "Não foi possível limpar o histórico. Verifique as permissões da pasta e se algum arquivo está em uso."
+  },
+  "picker": {
+    "title": "Intervalo personalizado",
+    "last5m": "Últimos 5 minutos",
+    "last15m": "Últimos 15 minutos",
+    "last1h": "Última hora",
+    "last6h": "Últimas 6 horas",
+    "last24h": "Últimas 24 horas",
+    "today": "Hoje",
+    "yesterday": "Ontem",
+    "last7d": "Últimos 7 dias",
+    "last30d": "Últimos 30 dias",
+    "all": "Todos os registros",
+    "month": "{month} de {year}",
+    "weekdays": "Seg Ter Qua Qui Sex Sáb Dom",
+    "start": "Início",
+    "end": "Fim",
+    "apply": "Aplicar",
+    "follow": "Acompanhar os registros mais recentes quando terminar agora",
+    "overview": "Mostrar resumo de 30 dias e eventos",
+    "dayTip": {
+      "one": "{date} · {count} hora registrada · média de CPU {cpu}",
+      "many": "{date} · {count} horas registradas · média de CPU {cpu}",
+      "other": "{date} · {count} horas registradas · média de CPU {cpu}"
+    },
+    "error": {
+      "format": "Insira os horários no formato {example}",
+      "order": "O fim deve ser posterior ao início",
+      "none": "Não há registros nesse período (o primeiro registro é de {first})",
+      "empty": "Ainda não há registros"
+    },
+    "heatTitle": "Resumo de 30 dias",
+    "heatHint": "Uma célula por hora",
+    "noRecord": "Sem registros",
+    "heat": {
+      "cpu": "Uso da CPU",
+      "gpu": "Uso da GPU",
+      "mem": "Uso de memória",
+      "temp": "Temperatura da CPU",
+      "net": "Recebimento de rede"
+    },
+    "eventsTitle": "Eventos",
+    "eventsCount": {
+      "one": "{range} · {count} evento",
+      "many": "{range} · {count} eventos",
+      "other": "{range} · {count} eventos"
+    },
+    "noEvents": "Nenhum evento nos dias selecionados",
+    "eventsLoading": "Procurando eventos…",
+    "filter": {
+      "all": "Todos",
+      "cpu": "CPU",
+      "temp": "Temperatura",
+      "mem": "Memória",
+      "gpu": "GPU",
+      "net": "Rede",
+      "disk": "Disco",
+      "gap": "Sem registros"
+    },
+    "event": {
+      "cpu": "Carga alta da CPU",
+      "temp": "CPU muito quente",
+      "mem": "Pressão de memória",
+      "gpu": "Carga alta prolongada da GPU",
+      "net": "Download intenso",
+      "disk": "Disco ocupado"
+    },
+    "eventPeak": "{time} · pico {peak}"
+  },
+  "chooser": {
+    "search": "Pesquisar leituras",
+    "all": "Todas",
+    "empty": "Nenhuma leitura correspondente"
+  },
+  "devicePart": {
+    "diskOf": "Leitura e gravação",
+    "diskActive": "Tempo de atividade",
+    "diskResponse": "Tempo médio de resposta",
+    "deviceTemp": "Temperatura",
+    "nicOf": "Envio e recebimento",
+    "gpuUtil": "Utilização",
+    "gpuDedicated": "Memória GPU dedicada",
+    "gpuShared": "Memória GPU compartilhada",
+    "gpuPower": "Potência",
+    "gpuClock": "Frequência",
+    "gpuFan": "Ventoinha"
+  },
+  "page": {
+    "system": "Histórico do sistema"
+  },
+  "notSaved": {
+    "denied": "O histórico não está sendo salvo: o Argus não consegue gravar na pasta do histórico.",
+    "full": "O histórico não está sendo salvo: a unidade da pasta do histórico está cheia.",
+    "other": "O histórico não está sendo salvo: falha ao gravar na pasta do histórico. Consulte o log de diagnóstico para mais detalhes.",
+    "locate": "Alterar local"
+  }
+}

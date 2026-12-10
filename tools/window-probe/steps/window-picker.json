@@ -1,0 +1,149 @@
+{
+  "about": "检查页面栏三点按钮左侧的“拾取窗口定位进程”准星按钮：在顶部与侧边导航及不同页面均位于“更多操作”左侧；悬停显示说明提示，按下点亮准星图标，按 Esc 取消；未拖动直接单击弹出按住拖动提示；在其他页面且开启搜索、隐藏系统进程与折叠时完成拾取后，自动切换到进程页、清除筛选、展开分组或父进程并定位目标进程；PID 已退出或创建时间不符时给出退出提示而不误选；随后在进程页连续拾取位于列表下方与上方的进程时，选中行每次都滚入可见范围（`processTree.selectedInView`），拾取后按 End、Home 移动选中行同样如此。",
+  "window": [1100, 720],
+  "steps": [
+    {
+      "control": { "page": "processes", "view": "apps", "details": "closed", "motion": "off" },
+      "inspect": "layout",
+      "label": "bar-processes",
+      "expect": {
+        "pageBar.pickingWindow": false,
+        "pageBar.pickWindowLeftOfMore": true
+      },
+      "capture": "toolbar-dark"
+    },
+    {
+      "control": { "hoverAnchor": "toolbar-pick-window" },
+      "wait": 650,
+      "capture": "picker-tooltip"
+    },
+    {
+      "control": { "pointer": { "at": "toolbar-pick-window", "event": "down" } },
+      "inspect": "layout",
+      "label": "held-active",
+      "expect": { "pageBar.pickingWindow": true },
+      "capture": "picker-active"
+    },
+    {
+      "control": { "keys": ["escape"], "pointerOutside": true },
+      "inspect": "layout",
+      "label": "escaped",
+      "expect": { "pageBar.pickingWindow": false, "toasts": [] }
+    },
+    {
+      "control": { "clickAnchor": "toolbar-pick-window" },
+      "inspect": "layout",
+      "label": "clicked-without-drag",
+      "expect": {
+        "pageBar.pickingWindow": false,
+        "toasts": ["按住并拖动准星到目标窗口，松开后定位所属进程。"]
+      },
+      "capture": "picker-click-notice"
+    },
+    {
+      "control": { "page": "performance", "details": "closed" },
+      "inspect": "layout",
+      "label": "on-performance",
+      "expect": { "page": "performance", "pageBar.pickWindowLeftOfMore": true }
+    },
+    {
+      "control": { "pickWindow": { "pid": 12602, "createTime": 1792249536394 } },
+      "inspect": "layout",
+      "label": "picked-app",
+      "expect": {
+        "page": "processes",
+        "pageBar.pickingWindow": false,
+        "pageBar.pickWindowLeftOfMore": true,
+        "selectedRow": "Code.exe",
+        "toasts": []
+      },
+      "capture": "picked-app"
+    },
+    {
+      "control": {
+        "page": "processes",
+        "view": "tree",
+        "query": "no-such-process",
+        "preference": { "hideSystem.processes": true }
+      },
+      "inspect": "layout",
+      "label": "filtered-before-pick",
+      "expect": {
+        "processTree.searching": true,
+        "visibility.enabled": true
+      }
+    },
+    {
+      "control": {
+        "page": "settings",
+        "navPosition": "side",
+        "theme": "light"
+      },
+      "inspect": "layout",
+      "label": "side-nav-light",
+      "expect": { "pageBar.pickWindowLeftOfMore": true },
+      "capture": "toolbar-side-light"
+    },
+    {
+      "control": {
+        "pickWindow": { "pid": 1468, "createTime": 1792249470772 }
+      },
+      "inspect": "layout",
+      "label": "picked-hidden-tree-child",
+      "expect": {
+        "page": "processes",
+        "processTree.searching": false,
+        "visibility.enabled": false,
+        "selectedRow": "服务和控制器应用"
+      },
+      "capture": "picked-tree-light"
+    },
+    {
+      "control": {
+        "pickWindow": { "pid": 12602, "createTime": 1 }
+      },
+      "inspect": "layout",
+      "label": "reused-pid-rejected",
+      "expect": {
+        "selectedRow": "服务和控制器应用",
+        "toasts": ["PID 12602 已经退出。"]
+      }
+    },
+    {
+      "control": { "view": "apps", "navPosition": "top", "theme": "dark" },
+      "inspect": "layout",
+      "label": "apps-before-picks"
+    },
+    {
+      "control": { "pickWindow": { "pid": 15944, "createTime": 1792249562778 } },
+      "inspect": "layout",
+      "label": "picked-far-row",
+      "expect": { "selectedRow": "steamwebhelper.exe", "processTree.selectedInView": true },
+      "capture": "picked-far-row"
+    },
+    {
+      "control": { "pickWindow": { "pid": 4, "createTime": 1792249465120 } },
+      "inspect": "layout",
+      "label": "picked-back-up",
+      "expect": { "selectedRow": "System", "processTree.selectedInView": true }
+    },
+    {
+      "control": { "pickWindow": { "pid": 15944, "createTime": 1792249562778 } },
+      "inspect": "layout",
+      "label": "picked-far-again",
+      "expect": { "selectedRow": "steamwebhelper.exe", "processTree.selectedInView": true }
+    },
+    {
+      "control": { "keys": ["end"] },
+      "inspect": "layout",
+      "label": "end-after-pick",
+      "expect": { "processTree.selectedInView": true }
+    },
+    {
+      "control": { "keys": ["home"] },
+      "inspect": "layout",
+      "label": "home-after-pick",
+      "expect": { "processTree.selectedInView": true }
+    }
+  ]
+}

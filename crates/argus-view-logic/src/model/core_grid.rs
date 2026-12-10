@@ -1,0 +1,175 @@
+/// The processors' grid: the room it has and what a card needs.
+pub struct CoreGrid {
+    pub count: usize,
+    pub width: f32,
+    /// The height the grid has before the page scrolls.
+    pub height: f32,
+    /// The narrowest card with its whole caption on one line, and with its
+    /// caption short of the frequency.
+    pub caption_width: f32,
+    pub short_caption_width: f32,
+    /// The narrowest card, its caption hidden.
+    pub plot_width: f32,
+    /// The lowest plot before the page scrolls.
+    pub plot_height: f32,
+    /// The caption's row above the plot.
+    pub header_height: f32,
+    pub gap: f32,
+}
+
+/// What a card's caption shows, from the most to the least.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum CoreCaption {
+    /// Number, frequency and load.
+    Full,
+    /// Number and load.
+    Short,
+    /// None: the plot takes the caption's row.
+    Hidden,
+}
+
+/// The cards in so many columns and rows, what their captions show, and the
+/// lowest the rows go before the page scrolls.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CoreArrangement {
+    pub columns: usize,
+    pub rows: usize,
+    pub caption: CoreCaption,
+    pub row_min: f32,
+}
+
+impl CoreGrid {
+    /// A card's width in `columns`.
+    pub fn card_width(&self, columns: usize) -> f32 {
+        let columns = columns.max(1) as f32;
+        (self.width - (columns - 1.) * self.gap) / columns
+    }
+
+    /// The lowest plot `width` wide before the page scrolls: no lower than
+    /// `plot_height`, and no flatter than `CORE_PLOT_FLATTEST` until it is
+    /// tall enough to read.
+    fn plot_min(&self, width: f32) -> f32 {
+        self.plot_height
+            .max((width / CORE_PLOT_FLATTEST).min(CORE_PLOT_TALL_ENOUGH))
+    }
+
+    /// The cards in `columns`. The caption shows where the card is wide
+    /// enough for it and the room leaves its row above a plot of readable
+    /// shape; otherwise the plot takes the row.
+    pub fn arrangement(&self, columns: usize) -> CoreArrangement {
+        let columns = columns.max(1);
+        let rows = self.count.div_ceil(columns).max(1);
+        let width = self.card_width(columns);
+        let share = (self.height - (rows - 1) as f32 * self.gap) / rows as f32;
+        let plot = self.plot_min(width);
+        let caption = if width >= self.short_caption_width && share >= self.header_height + plot {
+            if width >= self.caption_width {
+                CoreCaption::Full
+            } else {
+                CoreCaption::Short
+            }
+        } else {
+            CoreCaption::Hidden
+        };
+        let header = if caption == CoreCaption::Hidden {
+            0.
+        } else {
+            self.header_height
+        };
+        CoreArrangement {
+            columns,
+            rows,
+            caption,
+            row_min: header + plot,
+        }
+    }
+
+    /// How readable `arrangement` is: its plots' size, less for text it
+    /// hides, empty slots and scrolling.
+    fn score(&self, arrangement: &CoreArrangement) -> f32 {
+        let CoreArrangement {
+            columns,
+            rows,
+            caption,
+            row_min,
+        } = *arrangement;
+        let header = row_min - self.plot_min(self.card_width(columns));
+        let share = (self.height - (rows - 1) as f32 * self.gap) / rows as f32;
+        let plot = share.max(row_min) - header;
+        let mut score = (self.card_width(columns) / CORE_PLOT_BALANCED).min(plot);
+        score *= match caption {
+            CoreCaption::Full => 1.,
+            CoreCaption::Short => CORE_CAPTION_SHORT,
+            CoreCaption::Hidden => CORE_CAPTION_HIDDEN,
+        };
+        let empty = rows * columns - self.count;
+        if empty > 0 {
+            // A last row of a few cards keeps less than one with a single gap.
+            score *= CORE_GRID_GAPPED * (1. - 0.5 * empty as f32 / columns as f32);
+        }
+        let needed = rows as f32 * (row_min + self.gap) - self.gap;
+        if needed > self.height {
+            // Scrolling hides part of the grid: the more, the worse.
+            score *= (self.height.max(0.) / needed).powi(3);
+        }
+        score
+    }
+}
+
+/// A plot this many times as wide as it is tall is as readable as it gets
+/// for its height: wider ones count by their height, taller ones by their
+/// width (the native task manager's are about as wide).
+const CORE_PLOT_BALANCED: f32 = 1.4;
+/// The flattest a plot gets before the page scrolls: past it, curves read as
+/// lines.
+#[cfg(test)]
+pub(super) const CORE_PLOT_FLATTEST: f32 = 2.8;
+#[cfg(not(test))]
+const CORE_PLOT_FLATTEST: f32 = 2.8;
+/// A plot this tall reads well however wide it is.
+const CORE_PLOT_TALL_ENOUGH: f32 = 64.;
+/// What a card keeps of its plot size when its caption leaves out the
+/// frequency, or hides: a caption hides only for much larger plots.
+const CORE_CAPTION_SHORT: f32 = 0.93;
+const CORE_CAPTION_HIDDEN: f32 = 0.72;
+/// What a grid with empty slots keeps of its plot size when compared with a
+/// full one: a full grid is chosen unless its plots are much smaller.
+const CORE_GRID_GAPPED: f32 = 0.8;
+
+/// Prefer full rows of readable plots; keep a near-equal layout while
+/// resizing. Cards go narrower than their caption, leaving out the frequency
+/// and then the whole caption, so that a small area takes more columns of
+/// plots of a readable shape (as the native task manager's) rather than
+/// fewer columns of flat strips. Empty slots remain where no full grid fits
+/// with plots of a readable shape (a prime count, or one whose divisors are
+/// all too wide or too tall), or where its plots would be much smaller.
+/// Where nothing fits the height, the grid that needs the least scrolling.
+pub fn core_grid_columns(size: &CoreGrid, previous: usize) -> CoreArrangement {
+    if size.count <= 1 || size.width <= 0. {
+        return size.arrangement(1);
+    }
+    let limit = (((size.width + size.gap) / (size.plot_width + size.gap)).floor() as usize)
+        .max(1)
+        .min(size.count);
+    let mut best = size.arrangement(limit);
+    let mut best_score = 0.;
+    for columns in 1..=limit {
+        let arrangement = size.arrangement(columns);
+        let score = size.score(&arrangement);
+        if score > best_score {
+            best = arrangement;
+            best_score = score;
+        }
+    }
+    if previous > 0 && previous <= limit {
+        let current = size.arrangement(previous);
+        let score = size.score(&current);
+        // A small dead band prevents one-pixel drags from repeatedly moving
+        // cores, but does not keep captions hidden that the best shows.
+        if score > 0. && best_score <= score * 1.08 && current.caption <= best.caption {
+            return current;
+        }
+    }
+    // With no room at all, the fewest rows.
+    best
+}

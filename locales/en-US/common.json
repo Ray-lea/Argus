@@ -21,6 +21,7 @@
   "copyName": "Copy name",
   "copyPath": "Copy path",
   "openFileLocation": "Open file location",
+  "openFileLocationFailed": "Couldn't open the file location: {error}",
   "goToProcess": "Go to process",
   "endProcess": "End task",
   "endProcessTree": "End process tree",
@@ -65,8 +66,11 @@
     "esES": "Español",
     "deDE": "Deutsch",
     "jaJP": "日本語",
+    "koKR": "한국어",
     "frFR": "Français",
-    "ruRU": "Русский"
+    "ruRU": "Русский",
+    "trTR": "Türkçe",
+    "ptBR": "Português (Brasil)"
   },
   "build": {
     "development": "Development build",

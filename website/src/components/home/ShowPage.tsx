@@ -13,6 +13,7 @@ const places: Record<string, Omit<Request, "at">> = {
   "disk-details": { page: "performance", device: "disk", details: true },
   gpu: { page: "performance", device: "gpu" },
   battery: { page: "performance", device: "battery" },
+  ai: { page: "settings", section: "ai" },
 };
 
 // The comparison rows open the matching place in the window above.

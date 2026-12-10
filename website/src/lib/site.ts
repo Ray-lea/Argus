@@ -21,7 +21,12 @@ export interface DocLink {
   file: string;
   path: string;
   note: string;
+  /** The page's own pages, a folder in the sidebar (scripts/content.mjs). */
+  children?: DocLink[];
 }
+
+/** A chapter's pages in reading order, each followed by its own pages. */
+export const chapterPages = (items: DocLink[]) => items.flatMap((item) => [item, ...(item.children ?? [])]);
 interface Snapshot {
   softwareLanguages: string[];
   release: {
@@ -29,7 +34,12 @@ interface Snapshot {
     tag: string;
     published: string;
     beta: string;
-    files: { installer: Download; portable: Download };
+    files: {
+      installer: Download;
+      portable: Download;
+      installerArm64?: Download;
+      portableArm64?: Download;
+    };
   };
   translations: Record<
     Language,
@@ -38,9 +48,13 @@ interface Snapshot {
       requirements: string;
       signing: string;
       privacy: string;
+      // The README's feature demos that fit a phone's width, with their
+      // captions; absent from a site.json written before they were read.
+      features?: FeatureDemo[];
     }
   >;
   editions: Edition[];
+  editionsEn?: Edition[];
   contact: boolean;
   // Each language that has release notes; the others fall back to changelogLanguage.
   changelog: Partial<Record<Language, ReleaseNote[]>>;
@@ -48,6 +62,17 @@ interface Snapshot {
   activity: { total: number; first: string; days: [string, number][] };
   // GitHub's figures, absent when they could not be fetched.
   repository: { stars: number; forks: number; releases: number; downloads: number; checked: string } | null;
+}
+// One animated demo of the README's feature table (docs/images/features/),
+// as the README shows it: an image per theme, its description, and the
+// caption as the title, the language's colon and the text.
+export interface FeatureDemo {
+  light: string;
+  dark: string;
+  alt: string;
+  title: string;
+  separator: string;
+  text: string;
 }
 // One release of the changelog: plain text for summaries, HTML (links kept) for the full notes.
 export interface ReleaseNote {
@@ -89,6 +114,12 @@ export const site = {
   translations: Object.fromEntries(languages.map(({ id }) => [id, snapshot.translations[id] ?? snapshot.translations[notesLanguage(id)]])) as Snapshot["translations"],
 };
 export const [stable, development] = site.editions;
+export const [stableEn, developmentEn] = site.editionsEn ?? site.editions;
+export const docsEditionsFor = (lang: Language) =>
+  lang === "zh" || lang === "zh-TW"
+    ? { stable, development }
+    : { stable: stableEn, development: developmentEn };
+export const docsBaseFor = (lang: Language) => docsEditionsFor(lang).stable.base;
 // The first native release documents the interface demonstrated on the home page.
 const [releaseMajor, releaseMinor] = site.release.version.split(".").map(Number);
 export const nativeStable = releaseMajor > 0 || (releaseMajor === 0 && releaseMinor >= 4);
@@ -140,13 +171,13 @@ export const about = withLanguages({
   zh: {
     title: "Argus · 快速、现代、信息丰富的 Windows 任务管理器",
     description:
-      "Argus 是开源的 Windows 任务管理器：原生 GPU 绘制界面，曲线随刷新率流动，可查端口、文件占用、每进程磁盘读写、磁盘健康和最近 7 天的历史。",
+      "Argus 是开源的 Windows 任务管理器：原生 GPU 绘制界面，曲线随刷新率流动，可查端口、文件占用、每进程磁盘读写、磁盘健康和最近 30 天的历史。",
     lead: "Argus 用 Rust 直接读取 Windows 原生接口，界面由 GPU 绘制。进程、性能、服务、启动项、网络连接与文件占用，集中在一个流畅的窗口里。",
   },
   en: {
     title: "Argus · A fast, modern, information-rich Windows task manager",
     description:
-      "Argus is an open-source task manager for Windows: a native GPU-drawn interface, curves at the display's refresh rate, ports, file locks, per-process disk I/O, disk health and seven days of history.",
+      "Argus is an open-source task manager for Windows: a native GPU-drawn interface, curves at the display's refresh rate, ports, file locks, per-process disk I/O, disk health and 30 days of history.",
     lead: "Argus reads Windows directly in Rust and draws its window on the GPU. Processes, performance, services, startup apps, network connections and file locks share one fluid window.",
   },
 });
@@ -178,7 +209,7 @@ export function softwareSchema(lang: Language, features?: string[]) {
     installUrl: origin + localized(lang, "/download/"),
     fileSize: mebibytes(release.files.installer.size) + " MiB",
     releaseNotes: origin + localized(lang, "/changelog/"),
-    softwareHelp: { "@type": "CreativeWork", url: origin + stable.base },
+    softwareHelp: { "@type": "CreativeWork", url: origin + docsBaseFor(lang) },
     featureList: features,
     license: repo + "/blob/" + release.tag + "/LICENSE",
     isAccessibleForFree: true,

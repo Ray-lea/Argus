@@ -1,13 +1,10 @@
 //! The rows of a table, with their cells drawn by Argus itself.
 //!
-//! The component's table builds every visible cell out of two wrappers and
-//! lays each scrolled cell out as a layout root of its own, a horizontal
-//! virtual list in every row: some forty layout nodes a row, on every frame
-//! that touches the list. Here a row is the same row element (its fill, its
-//! hover, its marks and its listeners) around one element that draws the
-//! cells: the name cell's elements, laid out once, and every other cell's
-//! line of text placed and painted directly (`cell_text`). Cells with marks
-//! or a switch keep their elements.
+//! The component's `TableRowCells` wraps each visible scrolled cell and
+//! lays it out as a separate root. Argus keeps the component row's fill,
+//! hover, marks and listeners around one element that draws all its cells.
+//! It lays out the name cell's elements once and paints ordinary text
+//! directly (`cell_text`). Cells with marks or a switch keep their elements.
 //!
 //! The header stays the component's. The table tells it that it has no rows
 //! and hands it this body as what an empty table shows (`rows_count`,
@@ -18,11 +15,12 @@
 //!
 //! The geometry is the component's, to the device pixel: where its layout
 //! puts the name cell, the scrolled columns' viewport and each cell in it,
-//! with the same sums in the same order (`gpui::taffy`, `VirtualList`).
-use super::cell_text::{CellText, Placed, round_half_toward_zero};
+//! with the same sums in the same order (`gpui::taffy`, `TableRowCells`).
+use super::cell_text::{CellText, Placed};
 use super::cells::Content;
 use super::*;
 use gpui_kit::base::StyledExt as _;
+use gpui_kit::gpui::round_half_toward_zero;
 use std::ops::Range;
 
 /// The rows the component's table draws itself, whatever else would have
@@ -62,7 +60,7 @@ impl NativeTable {
     ) -> Option<AnyElement> {
         let vertical = self.vertical.clone()?;
         let list = self.list.clone()?;
-        let processes = self.page == "processes";
+        let processes = self.page == Page::Processes;
         // The rows render here, also in frames that draw them alone: the
         // first one settles which reports its hints (`render_tr`).
         self.near_due = self.tips.begin(window);
@@ -166,14 +164,6 @@ impl Render for TableBody {
 /// top, every edge lies where it lies in the frame's layout.
 struct FromFrameTop {
     child: Option<AnyElement>,
-}
-
-impl IntoElement for FromFrameTop {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
 }
 
 impl Element for FromFrameTop {
@@ -280,13 +270,15 @@ pub(super) struct Frame {
     horizontal: ScrollHandle,
     rows: usize,
     selection: gpui_kit::component::table::TableSelection,
+    /// The rows picked together with the selected one.
+    picked: Rc<HashSet<usize>>,
     right_clicked: Option<usize>,
     /// Whether the rows fill the list's height (the component's `is_filled`).
     filled: bool,
     /// The name column's width, which stays in place.
     name: Pixels,
     /// The scrolled columns: their widths, where each starts and what they
-    /// add up to, summed as the component's virtual list sums them.
+    /// add up to, derived from the component's column prefix sums.
     widths: Vec<Pixels>,
     origins: Vec<Pixels>,
     total: Pixels,
@@ -315,12 +307,13 @@ impl Frame {
         let columns = delegate.fields.len().min(delegate.columns.len());
         let width = |column: usize| state.col_width(column).unwrap_or_default();
         let widths: Vec<Pixels> = (1..columns).map(width).collect();
-        let mut total = px(0.);
+        let fixed_width = if columns > 0 { width(0) } else { px(0.) };
+        let mut end = fixed_width;
         let origins = widths
             .iter()
             .map(|width| {
-                let origin = total;
-                total += *width;
+                let origin = end - fixed_width;
+                end += *width;
                 origin
             })
             .collect();
@@ -334,12 +327,13 @@ impl Frame {
             horizontal: state.horizontal_scroll_handle.as_ref().clone(),
             rows,
             selection: state.selection(),
+            picked: delegate.picked.clone(),
             right_clicked: state.right_clicked_row(),
             filled: height > px(0.) && height <= px(ROW_HEIGHT) * rows as f32,
-            name: if columns > 0 { width(0) } else { px(0.) },
+            name: fixed_width,
             widths,
             origins,
-            total,
+            total: end - fixed_width,
             ends: delegate
                 .fields
                 .iter()
@@ -351,11 +345,8 @@ impl Frame {
         }
     }
 
-    /// The scrolled columns in a row whose virtual list would have `content`
-    /// for its viewport: the offset within what there is to scroll, kept on
-    /// the handle as each of the component's rows keeps it, and the columns
-    /// in view.
-    fn lane(&self, row: Bounds<Pixels>, content: Bounds<Pixels>) -> Lane {
+    /// The horizontal header viewport determines which body cells are visible.
+    fn lane(&self, row: Bounds<Pixels>) -> Lane {
         if let Some(lane) = self
             .lane
             .get()
@@ -363,17 +354,24 @@ impl Frame {
         {
             return lane;
         }
-        // As each row's virtual list clamps it: its cells have no height of
-        // their own, which leaves the list nothing to scroll down.
-        let offset = self
+        let header = self.horizontal.bounds().size.width;
+        let width = if header > px(0.) {
+            header
+        } else {
+            (row.size.width - self.name).max(px(0.))
+        };
+        let max_scroll = self
             .horizontal
-            .offset()
-            .max(&point(content.size.width - self.total, content.size.height))
-            .min(&point(px(0.), px(0.)));
+            .max_offset()
+            .x
+            .max(self.total - width)
+            .max(px(0.));
+        let mut offset = self.horizontal.offset();
+        offset.x = offset.x.clamp(-max_scroll, px(0.));
         if offset != self.horizontal.offset() {
             self.horizontal.set_offset(offset);
         }
-        let viewport = -offset.x..-offset.x + content.size.width;
+        let viewport = -offset.x..-offset.x + width;
         // The first column that ends past either edge of the viewport: the
         // columns' ends grow with their place.
         let ends_past = |edge: Pixels| {
@@ -383,10 +381,11 @@ impl Frame {
                 .position(|(origin, width)| *origin + *width > edge)
                 .unwrap_or(self.widths.len())
         };
-        // Up to the column the viewport ends in; the component draws one
-        // more past it, which its clip hides.
+        // Up to the column the viewport ends in, and one more past it as the
+        // component draws: that one shows in the empty column's space after
+        // the list (`render_last_empty_col`) when it starts there.
         let first = ends_past(viewport.start);
-        let last = (ends_past(viewport.end) + 1)
+        let last = (ends_past(viewport.end) + 2)
             .min(self.widths.len())
             .max(first);
         let lane = Lane {
@@ -399,6 +398,44 @@ impl Frame {
         self.lane.set(Some(lane));
         lane
     }
+
+    /// The field at `x` across the rows as this frame laid them out: the
+    /// name column, or the scrolled column in view there; None past the
+    /// last column or before any row was laid out.
+    fn column_at(&self, x: Pixels) -> Option<usize> {
+        let lane = self.lane.get()?;
+        column_at(
+            &self.origins,
+            &self.widths,
+            self.name,
+            x - lane.left,
+            lane.offset.x,
+        )
+    }
+}
+
+/// The field at `x` from a row's left edge: 0 for the name column `name`
+/// wide, else one past the scrolled column (starting at `origins`,
+/// `widths` wide, scrolled by `offset`) that holds it.
+fn column_at(
+    origins: &[Pixels],
+    widths: &[Pixels],
+    name: Pixels,
+    x: Pixels,
+    offset: Pixels,
+) -> Option<usize> {
+    if x < px(0.) {
+        return None;
+    }
+    if x < name {
+        return Some(0);
+    }
+    let along = x - name - offset;
+    origins
+        .iter()
+        .zip(widths)
+        .position(|(origin, width)| along >= *origin && along < *origin + *width)
+        .map(|scrolled| scrolled + 1)
 }
 
 /// A row of the table: the row the component builds around the delegate's
@@ -411,7 +448,8 @@ fn row(
     cx: &mut Context<TableState<NativeTable>>,
 ) -> AnyElement {
     use gpui_kit::component::table::TableSelection;
-    let selected = frame.selection == TableSelection::Row(index);
+    // Rows picked together are drawn as the selected one (`picks`).
+    let selected = frame.selection == TableSelection::Row(index) || frame.picked.contains(&index);
     let right_clicked = frame.right_clicked == Some(index);
     let bordered = selected || index + 1 != frame.rows || !frame.filled;
     let mut tr = state.delegate_mut().render_tr(index, window, cx);
@@ -457,21 +495,45 @@ fn row(
                     .border_color(outline),
             )
         })
-        .on_mouse_down(
-            MouseButton::Right,
-            cx.listener(move |state, _: &MouseDownEvent, _, cx| {
+        .on_mouse_down(MouseButton::Right, {
+            let frame = frame.clone();
+            cx.listener(move |state, event: &MouseDownEvent, _, cx| {
+                // The menu offers to copy the cell under the pointer.
+                let column = frame.column_at(event.position.x);
+                let delegate = state.delegate_mut();
+                delegate.context_column = column
+                    .and_then(|column| delegate.fields.get(column))
+                    .map(|field| field.key);
                 state.set_right_clicked_row(Some(index), cx);
                 cx.emit(TableEvent::RightClickedRow(Some(index)));
-            }),
-        )
+            })
+        })
         .on_click(cx.listener(move |state, event: &ClickEvent, _, cx| {
             cx.stop_propagation();
-            state.set_selected_row(index, cx);
+            select_row(state, index, cx);
             if event.click_count() == 2 {
                 cx.emit(TableEvent::DoubleClickedRow(index));
             }
         }))
         .into_any_element()
+}
+
+fn select_row(
+    state: &mut TableState<NativeTable>,
+    index: usize,
+    cx: &mut Context<TableState<NativeTable>>,
+) {
+    let strategy = if state
+        .selected_row()
+        .or(state.delegate().selected_row)
+        .is_none_or(|previous| index > previous)
+    {
+        ScrollStrategy::Bottom
+    } else {
+        ScrollStrategy::Top
+    };
+    state.set_selected_row(index, cx);
+    state.vertical_scroll_handle.scroll_to_item(index, strategy);
 }
 
 /// The cells of a row.
@@ -499,14 +561,6 @@ enum DrawnCell {
         placed: Option<Placed>,
     },
     Element(AnyElement),
-}
-
-impl IntoElement for Cells {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
 }
 
 impl Element for Cells {
@@ -558,8 +612,10 @@ impl Element for Cells {
         let rest = snapped(px(ROW_INSET * 2.));
         let list_right = (row_width - rest).max(name_width);
         let after_name = point(px(name_width / scale), px(0.)) + bounds.origin;
-        // Where the row's virtual list of cells would be, and what its cells
-        // would be clipped to as they prepaint.
+        // The bounds of TableRowCells in the component: the viewport the
+        // columns scroll in. Its cells take their height and place from these
+        // bounds as they are; the virtual list before it went through its
+        // corners, whose float error can tip a centred element's half pixel.
         let list = Bounds::new(
             after_name,
             size(
@@ -567,8 +623,14 @@ impl Element for Cells {
                 px(row_height / scale),
             ),
         );
-        let content = Bounds::from_corners(list.origin, list.bottom_right());
-        let lane = frame.lane(bounds, content);
+        let lane = frame.lane(bounds);
+        // What the cells are clipped to: the component's list does not clip
+        // them, the box around it and the empty column after it does, so the
+        // column the list ends in shows on into that column's space.
+        let clip = Bounds::new(
+            after_name,
+            size(px((row_width - name_width) / scale), px(row_height / scale)),
+        );
 
         let table = frame.table.clone();
         let (mut name, cells) = table.update(cx, |state, cx| {
@@ -579,10 +641,12 @@ impl Element for Cells {
             let name = (!delegate.fields.is_empty())
                 .then(|| delegate.name_root(row, size(frame.name, bounds.size.height), cx));
             let columns = delegate.fields.len();
-            let cells = (lane.first..lane.last)
-                .filter(|scrolled| scrolled + 1 < columns)
-                .map(|scrolled| (scrolled, delegate.cell(row, scrolled + 1, window, cx)))
-                .collect::<Vec<_>>();
+            let mut cells = Vec::with_capacity(lane.last.saturating_sub(lane.first));
+            for scrolled in lane.first..lane.last {
+                if scrolled + 1 < columns {
+                    cells.push((scrolled, delegate.cell(row, scrolled + 1, window, cx)));
+                }
+            }
             (name, cells)
         });
         if let Some(name) = name.as_mut() {
@@ -600,69 +664,69 @@ impl Element for Cells {
         // Each cell is a layout root of its own in the component: its place
         // snaps to the device pixels by itself, and it is as wide as its
         // column's width snaps to.
-        let cell_height = round_half_toward_zero(f32::from(content.size.height) * scale);
+        let cell_height = round_half_toward_zero(f32::from(list.size.height) * scale);
+        // The component prepaints its cells inside the list's bounds, so their
+        // hit areas and tooltips end where the list does, short of `clip`;
+        // only their paint reaches into the empty column.
         let cells = window.with_content_mask(Some(ContentMask { bounds: list }), |window| {
-            cells
-                .into_iter()
-                .map(|(scrolled, cell)| {
-                    let origin = content.origin
-                        + point(frame.origins[scrolled] + lane.offset.x, lane.offset.y);
-                    match cell {
-                        Content::Text(mut cell) => {
-                            let bounds = Bounds::new(
-                                window.pixel_snap_point(origin),
-                                size(
-                                    px(snapped(frame.widths[scrolled]) / scale),
-                                    px(cell_height / scale),
-                                ),
-                            );
-                            // Of what the cell's box gives its content
-                            // (`cell_box`), the text reads the alignment.
-                            if text_right(frame.ends[scrolled], cx) {
-                                cell.align(TextAlign::Right);
-                            }
-                            let placed = window
-                                .with_content_mask(Some(ContentMask { bounds }), |window| {
-                                    cell.settle(bounds, 0., window, cx)
-                                });
-                            DrawnCell::Text {
-                                cell,
-                                bounds,
-                                placed,
-                            }
-                        }
-                        Content::Element(content_element) => {
-                            // The component's two boxes around the content.
-                            let mut element = div()
-                                .h_flex()
-                                .h_full()
-                                .child(
-                                    cell_box(frame.widths[scrolled], frame.ends[scrolled], cx)
-                                        .h_full()
-                                        .child(content_element),
-                                )
-                                .into_any_element();
-                            element.layout_as_root(
-                                size(
-                                    AvailableSpace::Definite(frame.widths[scrolled]),
-                                    AvailableSpace::Definite(content.size.height),
-                                ),
-                                window,
-                                cx,
-                            );
-                            element.prepaint_at(origin, window, cx);
-                            DrawnCell::Element(element)
-                        }
+            let mut drawn = Vec::with_capacity(cells.len());
+            for (scrolled, cell) in cells {
+                let origin = list.origin + point(frame.origins[scrolled] + lane.offset.x, px(0.));
+                match cell {
+                    Content::Text(mut cell) => {
+                        let bounds = Bounds::new(
+                            window.pixel_snap_point(origin),
+                            size(
+                                px(snapped(frame.widths[scrolled]) / scale),
+                                px(cell_height / scale),
+                            ),
+                        );
+                        // Of what the cell's box gives its content
+                        // (`cell_box`), the text reads the alignment.
+                        cell.align(if text_right(frame.ends[scrolled], cx) {
+                            TextAlign::Right
+                        } else {
+                            TextAlign::Left
+                        });
+                        let placed = window
+                            .with_content_mask(Some(ContentMask { bounds }), |window| {
+                                cell.settle(bounds, 0., window, cx)
+                            });
+                        drawn.push(DrawnCell::Text {
+                            cell,
+                            bounds,
+                            placed,
+                        });
                     }
-                })
-                .collect()
+                    Content::Element(content_element) => {
+                        // The component's two boxes around the content.
+                        let mut element = div()
+                            .h_flex()
+                            .h_full()
+                            .child(
+                                cell_box(frame.widths[scrolled], frame.ends[scrolled], cx)
+                                    .h_full()
+                                    .child(content_element),
+                            )
+                            .into_any_element();
+                        element.layout_as_root(
+                            size(
+                                AvailableSpace::Definite(frame.widths[scrolled]),
+                                AvailableSpace::Definite(list.size.height),
+                            ),
+                            window,
+                            cx,
+                        );
+                        element.prepaint_at(origin, window, cx);
+                        drawn.push(DrawnCell::Element(element));
+                    }
+                }
+            }
+            drawn
         });
         Drawn {
             name,
-            lane: Bounds::new(
-                after_name,
-                size(px((row_width - name_width) / scale), px(row_height / scale)),
-            ),
+            lane: clip,
             cells,
         }
     }
@@ -738,14 +802,16 @@ impl NativeTable {
         let row_mode = matches!(selection, TableSelection::Row(_) | TableSelection::None);
         match step {
             Step::Up | Step::Down if rows == 0 => {}
-            Step::Up => state.set_selected_row(
+            Step::Up => select_row(
+                state,
                 match selected {
                     Some(row) if row > 0 => row - 1,
                     _ => rows - 1,
                 },
                 cx,
             ),
-            Step::Down => state.set_selected_row(
+            Step::Down => select_row(
+                state,
                 match selected {
                     Some(row) if row + 1 < rows => row + 1,
                     _ => 0,
@@ -754,16 +820,23 @@ impl NativeTable {
             ),
             Step::First if row_mode => {
                 if rows > 0 {
-                    state.set_selected_row(0, cx);
+                    select_row(state, 0, cx);
                 }
             }
-            Step::First => state.set_selected_col(0, cx),
+            Step::First => {
+                state.set_selected_col(0, cx);
+                state.scroll_to_col(0, cx);
+            }
             Step::Last if row_mode => {
                 if rows > 0 {
-                    state.set_selected_row(rows - 1, cx);
+                    select_row(state, rows - 1, cx);
                 }
             }
-            Step::Last => state.set_selected_col(columns.saturating_sub(1), cx),
+            Step::Last => {
+                let last = columns.saturating_sub(1);
+                state.set_selected_col(last, cx);
+                state.scroll_to_col(last, cx);
+            }
             Step::PageDown => {
                 if rows == 0 {
                     return;
@@ -771,7 +844,7 @@ impl NativeTable {
                 // The rows a page holds: the table's height below its header
                 // row, as the component counts them.
                 let delegate = state.delegate();
-                let header = if delegate.page == "processes" {
+                let header = if delegate.page == Page::Processes {
                     process_header_band()
                 } else {
                     px(34.) + theme::text_growth(12., 1.4)
@@ -783,8 +856,36 @@ impl NativeTable {
                         .map_or(px(0.), |list| list.bounds().size.height);
                 let page =
                     (((table - header).max(px(0.)) / px(ROW_HEIGHT)).floor() as usize).max(1);
-                state.set_selected_row((selected.unwrap_or(0) + page).min(rows - 1), cx);
+                select_row(state, (selected.unwrap_or(0) + page).min(rows - 1), cx);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::column_at;
+    use gpui_kit::gpui::{Pixels, px};
+
+    fn at(x: f32, offset: f32) -> Option<usize> {
+        let widths: Vec<Pixels> = vec![px(70.), px(100.), px(50.)];
+        let origins: Vec<Pixels> = vec![px(0.), px(70.), px(170.)];
+        column_at(&origins, &widths, px(200.), px(x), px(offset))
+    }
+
+    #[test]
+    fn the_pointer_finds_the_name_or_the_scrolled_column_under_it() {
+        assert_eq!(at(-1., 0.), None);
+        assert_eq!(at(0., 0.), Some(0));
+        assert_eq!(at(199., -40.), Some(0));
+        assert_eq!(at(200., 0.), Some(1));
+        assert_eq!(at(269., 0.), Some(1));
+        assert_eq!(at(270., 0.), Some(2));
+        assert_eq!(at(419., 0.), Some(3));
+        assert_eq!(at(420., 0.), None);
+        // Scrolled 80 px to the left: the second column shows first.
+        assert_eq!(at(200., -80.), Some(2));
+        assert_eq!(at(339., -80.), Some(3));
+        assert_eq!(at(340., -80.), None);
     }
 }

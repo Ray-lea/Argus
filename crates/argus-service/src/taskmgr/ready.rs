@@ -1,9 +1,10 @@
-use super::{launch, state::Result};
+mod foreground;
+
+use super::{errors::TaskmgrError, launch, state::Result};
 use crate::{
     security,
     util::{Handle, wide},
 };
-use argus_core::tr;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HANDLE, WAIT_FAILED, WAIT_OBJECT_0};
@@ -108,7 +109,7 @@ pub fn complete() -> Vec<Completion> {
 fn complete_one(request: Request) -> Result<Completion> {
     let expected = checked(
         "interface handshake: launcher directory",
-        crate::install::directory().map_err(crate::util::message),
+        crate::layout::root().map_err(|code| TaskmgrError::service_code(code, None)),
     )?
     .join(super::LAUNCHER);
     complete_with(request, &expected)
@@ -124,7 +125,7 @@ fn complete_with(request: Request, expected: &std::path::Path) -> Result<Complet
                 request.pid,
             )
         }
-        .map_err(|e| e.to_string()),
+        .map_err(TaskmgrError::win),
     )?);
     if checked(
         "interface handshake: GetProcessTimes",
@@ -135,7 +136,9 @@ fn complete_with(request: Request, expected: &std::path::Path) -> Result<Complet
             "interface handshake rejected",
             "reason=parent identity mismatch",
         );
-        return Err("expired request".into());
+        return Err(TaskmgrError::Text {
+            message: "expired request".into(),
+        });
     }
     let mut image = [0u16; 32768];
     let mut len = image.len() as u32;
@@ -149,7 +152,7 @@ fn complete_with(request: Request, expected: &std::path::Path) -> Result<Complet
                 &mut len,
             )
         }
-        .map_err(|e| e.to_string()),
+        .map_err(TaskmgrError::win),
     )?;
     if !String::from_utf16_lossy(&image[..len as usize])
         .eq_ignore_ascii_case(&expected.to_string_lossy())
@@ -158,7 +161,9 @@ fn complete_with(request: Request, expected: &std::path::Path) -> Result<Complet
             "interface handshake rejected",
             "reason=unexpected launcher image",
         );
-        return Err("unexpected launcher".into());
+        return Err(TaskmgrError::Text {
+            message: "unexpected launcher".into(),
+        });
     }
     let open = |suffix, operation| -> Result<Handle> {
         Ok(Handle(checked(
@@ -170,15 +175,19 @@ fn complete_with(request: Request, expected: &std::path::Path) -> Result<Complet
                     PCWSTR(event_name(&request.id, suffix).as_ptr()),
                 )
             }
-            .map_err(|e| e.to_string()),
+            .map_err(TaskmgrError::win),
         )?))
     };
     let ready = open("ready", "interface handshake: OpenEventW ready")?;
     let commit = open("commit", "interface handshake: OpenEventW commit")?;
     let done = open("done", "interface handshake: OpenEventW done")?;
+    // Hold the connection through commit. Older launchers have only the events.
+    let _foreground = (!request.probe)
+        .then(|| foreground::connect(&request.id))
+        .flatten();
     checked(
         "interface handshake: SetEvent ready",
-        unsafe { SetEvent(ready.0) }.map_err(|e| e.to_string()),
+        unsafe { SetEvent(ready.0) }.map_err(TaskmgrError::win),
     )?;
     if !launch::wait(commit.0, parent.0, Duration::from_secs(2)) {
         super::log_fixed(
@@ -188,7 +197,9 @@ fn complete_with(request: Request, expected: &std::path::Path) -> Result<Complet
                 unsafe { WaitForSingleObject(parent.0, 0) } == WAIT_OBJECT_0
             ),
         );
-        return Err("expired request".into());
+        return Err(TaskmgrError::Text {
+            message: "expired request".into(),
+        });
     }
     Ok(Completion {
         show: !request.probe,
@@ -234,24 +245,23 @@ pub fn activate(image: &std::path::Path, owner: &str, probe: bool) -> Result<()>
     let started = Instant::now();
     let mut phase = "verify account";
     let mut child = None;
-    let result = (|| {
-        if security::current_sid().map_err(crate::util::message)? != owner {
-            return Err(tr!("taskManager.wrongAccount"));
+    let result = (|| -> Result<()> {
+        let install_dir = crate::layout::root().ok();
+        let map_code = |code| TaskmgrError::service_code(code, install_dir.as_deref());
+        if security::current_sid().map_err(map_code)? != owner {
+            return Err(TaskmgrError::WrongAccount);
         }
         let id = super::id()?;
-        let sd = security::pipe_descriptor(owner).map_err(crate::util::message)?;
+        let sd = security::pipe_descriptor(owner).map_err(map_code)?;
         let event = |suffix| -> Result<Handle> {
-            Ok(Handle(
-                unsafe {
-                    CreateEventW(
-                        Some(&sd.attributes()),
-                        true,
-                        false,
-                        PCWSTR(event_name(&id, suffix).as_ptr()),
-                    )
-                }
-                .map_err(|e| e.to_string())?,
-            ))
+            Ok(Handle(unsafe {
+                CreateEventW(
+                    Some(&sd.attributes()),
+                    true,
+                    false,
+                    PCWSTR(event_name(&id, suffix).as_ptr()),
+                )
+            }?))
         };
         phase = "CreateEventW ready";
         let ready = event("ready")?;
@@ -259,6 +269,7 @@ pub fn activate(image: &std::path::Path, owner: &str, probe: bool) -> Result<()>
         let commit = event("commit")?;
         phase = "CreateEventW done";
         let done = event("done")?;
+        let foreground = (!probe).then(|| foreground::listen(&id, &sd)).flatten();
         let parent = unsafe { GetCurrentProcess() };
         phase = "create interface process";
         child = Some(launch::standard_spawn(
@@ -272,20 +283,21 @@ pub fn activate(image: &std::path::Path, owner: &str, probe: bool) -> Result<()>
             ],
         )?);
         phase = "wait for interface ready";
-        match wait_for_ready(ready.0, child.as_ref().unwrap().0, Duration::from_secs(10))
-            .map_err(|e| e.to_string())?
-        {
+        match wait_for_ready(ready.0, child.as_ref().unwrap().0, Duration::from_secs(10))? {
             ReadyWait::Ready => {}
-            ReadyWait::TimedOut => return Err(tr!("taskManager.uiTimeout")),
+            ReadyWait::TimedOut => return Err(TaskmgrError::UiTimeout),
             ReadyWait::ChildExited(code) => {
-                return Err(tr!("taskManager.uiExited", code = format!("{code:#010x}")));
+                return Err(TaskmgrError::UiExited { code });
             }
         }
         phase = "SetEvent commit";
-        unsafe { SetEvent(commit.0) }.map_err(|e| e.to_string())?;
+        if let Some(pipe) = foreground.as_ref() {
+            foreground::grant(pipe);
+        }
+        unsafe { SetEvent(commit.0) }?;
         phase = "wait for interface completion";
         if unsafe { WaitForSingleObject(done.0, 2000) } != WAIT_OBJECT_0 {
-            return Err(tr!("taskManager.uiNoResponse"));
+            return Err(TaskmgrError::UiNoResponse);
         }
         Ok(())
     })();
@@ -307,7 +319,7 @@ pub fn activate(image: &std::path::Path, owner: &str, probe: bool) -> Result<()>
             "interface activation failed",
             &format!(
                 "stage={phase}; reason={}; probe={probe}; launcher_elevated={}; child=({child_state}); elapsed_ms={}",
-                argus_core::diagnostics::failure(error),
+                error.diagnostic(),
                 argus_core::privilege::is_elevated(),
                 started.elapsed().as_millis()
             ),
@@ -390,21 +402,29 @@ mod tests {
     fn ready_fixture() {
         let value = std::env::var("ARGUS_READY_FIXTURE").unwrap();
         let parts: Vec<_> = value.split('|').collect();
+        let probe = parts[3] == "probe";
         let request = Request {
             id: parts[0].into(),
             pid: parts[1].parse().unwrap(),
             created: parts[2].parse().unwrap(),
-            probe: true,
+            probe,
         };
         let expected =
             std::path::PathBuf::from(std::env::var_os("ARGUS_READY_FIXTURE_LAUNCHER").unwrap());
         let completion = complete_with(request, &expected).unwrap();
-        assert!(!completion.should_show());
+        assert_eq!(completion.should_show(), !probe);
         completion.acknowledge();
     }
 
     #[test]
     fn readiness_handshake_requires_commit() {
+        handshake("probe", true);
+        handshake("show", true);
+        // A launcher from before foreground handoff uses just the three events.
+        handshake("show", false);
+    }
+
+    fn handshake(mode: &str, with_pipe: bool) {
         let id = super::super::id().unwrap();
         let sd = security::pipe_descriptor(&security::current_sid().unwrap()).unwrap();
         let create = |suffix| {
@@ -423,6 +443,7 @@ mod tests {
         let ready = create("ready");
         let commit = create("commit");
         let done = create("done");
+        let foreground = with_pipe.then(|| foreground::listen(&id, &sd).unwrap());
         // A Cargo target directory may be a junction. Use the parent's reported
         // image name, not the child's launch spelling of the same executable.
         let mut image = [0u16; 32768];
@@ -449,7 +470,7 @@ mod tests {
             .env(
                 "ARGUS_READY_FIXTURE",
                 format!(
-                    "{id}|{}|{}",
+                    "{id}|{}|{}|{mode}",
                     std::process::id(),
                     launch::identity(unsafe { GetCurrentProcess() }).unwrap()
                 ),
@@ -459,6 +480,7 @@ mod tests {
             .unwrap();
         let arrived = unsafe { WaitForSingleObject(ready.0, 5000) };
         let premature = unsafe { WaitForSingleObject(done.0, 0) };
+        let recipient = foreground.as_ref().and_then(foreground::client);
         unsafe {
             SetEvent(commit.0).unwrap();
         }
@@ -471,5 +493,9 @@ mod tests {
         assert_ne!(premature, WAIT_OBJECT_0);
         assert_eq!(completed, WAIT_OBJECT_0);
         assert!(exit.success());
+        assert_eq!(
+            recipient,
+            (with_pipe && mode == "show").then_some(child.id())
+        );
     }
 }

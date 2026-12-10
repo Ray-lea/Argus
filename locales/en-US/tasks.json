@@ -5,8 +5,8 @@
   "placeholder": "explorer.exe or an app path",
   "browse": "Browse…",
   "administrator": "Run as administrator",
-  "administratorHint": "Requires Windows authorization. Canceling it leaves the task unstarted.",
-  "standardHint": "When unchecked, the task runs with standard permissions.",
+  "administratorHint": "Windows authorization is required before launch.",
+  "standardHint": "The new task will run with standard permissions.",
   "run": "Run",
   "running": "Starting…",
   "waiting": "Waiting for Windows to finish starting the task or request authorization.",
@@ -19,6 +19,7 @@
     "restarting": "Restarting Windows Explorer…",
     "done": "Windows Explorer restarted. The desktop and taskbar are ready.",
     "recover": "Run Windows Explorer",
+    "errorCode": "{error} ({code})",
     "error": {
       "stale": "Windows Explorer has exited or changed. Refresh the list and try again.",
       "unsupported": "This Explorer instance does not support a safe restart. It was not closed.",
@@ -31,13 +32,48 @@
   },
   "error": {
     "invalid": "Enter a valid app name, path or command, up to 8192 characters.",
+    "emptyUser": "Enter a valid target user name (such as DOMAIN\\User or a local account).",
     "cancelled": "Windows authorization was canceled. The task was not started.",
     "notFound": "The app or path could not be found. Check the input or choose Browse.",
     "accessDenied": "Windows denied the launch. Check the access permissions.",
+    "logonFailed": "The user name or password is incorrect, or the account cannot sign in interactively.",
+    "identityUnavailable": "Could not obtain a token for the selected system identity. Make sure its Windows service is not disabled.",
     "standardUnavailable": "The standard-permission launch environment could not be prepared.",
     "elevationRequired": "This app requires administrator permissions. Select Run as administrator and retry.",
     "noAssociation": "No application is associated with this item.",
     "busy": "Another launch request is still in progress. Try again shortly.",
     "os": "Windows could not start this task."
+  },
+  "identity": {
+    "label": "Run as",
+    "standard": "Current user (standard)",
+    "administrator": "Current user (administrator)",
+    "otherUser": "Other user…",
+    "system": "SYSTEM",
+    "trustedInstaller": "TrustedInstaller"
+  },
+  "allPrivileges": "Enable all privileges",
+  "allPrivilegesHint": "Enable all privileges present in the target token (debug, backup, restore, take ownership, and others).",
+  "administratorReadyHint": "Starts directly with current administrator privileges.",
+  "otherUser": {
+    "user": "User name",
+    "userPlaceholder": "DOMAIN\\User or local account",
+    "pickSession": "Choose signed-in account",
+    "password": "Password",
+    "passwordPlaceholder": "Account password (leave blank if none)",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "hint": "Starts on the current desktop with the provided credentials.",
+    "elevatedHint": "Starts with the target account’s administrator token; asks Windows for permission first when running with standard rights."
+  },
+  "danger": {
+    "hint": "High-risk system privileges; running asks for confirmation first.",
+    "title": "High-privilege warning",
+    "intro": "This task will run with the selected identity and privileges. It may change protected system resources. An incorrect command can damage Windows or cause data loss. Keep the classic rules in mind:",
+    "rule1": "Respect the privacy of others.",
+    "rule2": "Think before running, and verify the command and arguments.",
+    "rule3": "With great power comes great responsibility.",
+    "identityWithPrivileges": "{identity} · All privileges",
+    "confirm": "Run anyway"
   }
 }

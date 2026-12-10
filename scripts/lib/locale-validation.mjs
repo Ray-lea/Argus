@@ -24,7 +24,7 @@ export function textErrors(source, text, context = {}) {
 }
 
 export function technicalLiterals(source) {
-  const fixed = ["before.debugger", "Program Files\\Argus Sensor Setup",
+  const fixed = ["before.debugger", "Program Files\\Argus Privileged\\setup",
     "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\taskmgr.exe"];
   return new Set([
     ...fixed.filter(value => source.includes(value)),
@@ -34,8 +34,8 @@ export function technicalLiterals(source) {
   ]);
 }
 export function maySpellOne(locale) {
-  // French includes zero; Russian includes 21, 31, etc. in category "one".
-  return ["en-US", "de-DE", "es-ES"].includes(locale);
+  // French and Brazilian Portuguese include zero; Russian includes 21, 31, etc. in category "one".
+  return ["en-US", "de-DE", "es-ES", "tr-TR"].includes(locale);
 }
 
 const PLURAL_FORM = /\.(?:zero|one|two|few|many|other)$/;

@@ -6,6 +6,7 @@
     "privilege": "Autorisations",
     "motion": "Animations",
     "data": "Données et historique",
+    "ai": "Accès IA",
     "rules": "Règles",
     "update": "Mises à jour"
   },
@@ -14,9 +15,10 @@
     "off": "Désactivé"
   },
   "refreshStatus": "Actualiser l’état",
+  "errorHelp": "Comment résoudre",
   "vitals": {
     "title": "Vue d’ensemble des ressources",
-    "desc": "Le mode automatique réserve la place de la vue d’ensemble et de 10 lignes de processus. La vue se replie si l’espace manque. La réduction des groupes et les filtres n’influencent pas ce calcul.",
+    "desc": "Le mode automatique replie la vue d’ensemble quand la fenêtre manque de place.",
     "auto": "Automatique",
     "show": "Toujours afficher",
     "hide": "Masquée"
@@ -27,38 +29,36 @@
   },
   "userGroups": {
     "title": "Grouper les processus par utilisateur",
-    "desc": "Regroupe la liste des processus par utilisateur connecté ; les vues, les catégories, le tri et la recherche fonctionnent de la même façon dans chaque groupe. Le mode automatique ne regroupe que lorsque plusieurs utilisateurs sont connectés, sessions déconnectées comprises. Les sessions sans utilisateur, comme celle des services système, figurent sous « Système ».",
+    "desc": "Le mode automatique ne regroupe que lorsque plusieurs utilisateurs sont connectés, sessions déconnectées comprises.",
     "auto": "Automatique",
     "on": "Toujours grouper",
     "off": "Ne jamais grouper"
   },
   "holdOrder": {
     "title": "Suspendre le tri au survol",
-    "desc": "Tant que le pointeur est sur la liste des processus, les lignes restent en place et les valeurs continuent d’être actualisées ; elles sont triées de nouveau quand le pointeur quitte la liste. Option désactivée, la liste est triée à chaque actualisation. Les lignes restent en place tant qu’un menu contextuel ou une boîte de dialogue est ouvert."
+    "desc": "Les valeurs continuent d’être actualisées ; les lignes sont triées de nouveau quand le pointeur quitte la liste."
   },
   "language": {
     "title": "Langue d’affichage",
-    "desc": "S’applique immédiatement, y compris aux menus de la zone de notification et aux messages. « Comme Windows » suit la langue d’affichage de Windows.",
-    "error": "Impossible de changer la langue : {error}"
+    "notSaved": "La langue a été changée, mais le paramètre n’a pas pu être enregistré ; Argus reviendra peut-être à la langue précédente au prochain démarrage. {error}"
   },
   "theme": {
     "title": "Thème",
-    "desc": "« Comme Windows » suit le mode des applications Windows et bascule entre clair et sombre avec le système.",
     "system": "Comme Windows",
     "light": "Clair",
     "dark": "Sombre",
-    "error": "Impossible de changer le thème : {error}"
+    "notSaved": "Le thème a été changé, mais le paramètre n’a pas pu être enregistré ; Argus reviendra peut-être au thème précédent au prochain démarrage. {error}"
   },
   "navigation": {
     "title": "Position de navigation",
-    "desc": "Le volet latéral affiche uniquement les icônes par défaut ; le bouton ☰ dans son coin supérieur gauche le développe pour afficher les noms des pages. La navigation supérieure affiche les pages sous forme d’onglets sous la barre d’outils.",
+    "desc": "Le volet latéral affiche uniquement les icônes par défaut ; le bouton ☰ dans son coin supérieur gauche le développe.",
     "side": "Latérale",
     "top": "En haut"
   },
   "startup": {
     "autostart": {
       "title": "Lancer à l’ouverture de session Windows",
-      "desc": "Démarre dans la zone de notification. Ouvrez la fenêtre avec le raccourci clavier ou l’icône de notification.",
+      "desc": "Démarre dans la zone de notification.",
       "error": "Impossible de modifier le paramètre de démarrage : {error}"
     },
     "startPage": {
@@ -67,19 +67,18 @@
     },
     "trayPage": {
       "title": "Réouverture depuis la zone de notification",
-      "desc": "S’applique à la réouverture depuis la zone de notification ou avec un raccourci clavier. La restauration d’une fenêtre réduite conserve la page actuelle.",
+      "desc": "S’applique à la réouverture depuis la zone de notification ou avec un raccourci clavier.",
       "current": "Conserver la page actuelle",
       "default": "Ouvrir la page par défaut"
     },
     "closeToTray": {
       "title": "Conserver dans la zone de notification à la fermeture",
-      "desc": "Argus reste actif pour se rouvrir rapidement. Lorsqu’il est masqué, il utilise la fréquence de la zone de notification et continue d’enregistrer l’historique et d’appliquer les règles.",
+      "desc": "Lorsqu’il est masqué, Argus continue d’enregistrer l’historique et d’appliquer les règles.",
       "error": "Impossible d’enregistrer le paramètre : {error}"
     }
   },
   "shortcuts": {
     "title": "Raccourcis clavier",
-    "desc": "Afficher les raccourcis de navigation, de suspension de l’actualisation et de gestion des processus.",
     "view": "Voir les raccourcis",
     "scope": "Actions quotidiennes, raccourcis de navigation et de liste.",
     "global": "Global",
@@ -87,11 +86,12 @@
     "inputHint": "Les raccourcis intégrés à l’application n’affectent pas les autres applications. Les raccourcis de fin de processus sont inactifs dans les champs de texte, les boîtes de dialogue et les menus.",
     "disabled": "Non activé",
     "navigation": "Changer de page",
+    "cyclePages": "Page suivante / précédente",
     "pauseTitle": "Suspendre pendant l’appui",
-    "searchTitle": "Rechercher des processus",
-    "search": "Accédez à la recherche de processus. La touche / fonctionne également lorsque vous ne tapez pas, et sur la page Processus, la saisie d’une lettre ou d’un chiffre lance une recherche.",
+    "searchTitle": "Rechercher",
+    "search": "Rechercher dans la page actuelle, ou accéder à la recherche de processus lorsque la page n’a pas de champ de recherche. La touche / fonctionne également lorsque vous ne tapez pas, et sur la page Processus, la saisie d’une lettre ou d’un chiffre lance une recherche.",
     "runTask": "Lancez un programme ou ouvrez un fichier ou un dossier depuis n’importe quelle page. Inactif pendant la saisie.",
-    "pause": "Maintenez la touche enfoncée pour suspendre l’actualisation sur Processus ou Performances, puis relâchez-la pour reprendre. Une pause manuelle reste active.",
+    "pause": "Maintenez la touche enfoncée pour suspendre l’actualisation sur Processus ou Performances ; relâchez-la pour revenir à l’état précédent.",
     "end": "Terminez le processus ou le groupe d’applications sélectionné, avec confirmation.",
     "taskManager": "Ouvrez Argus lorsque le remplacement de Gestionnaire des tâches est activé.",
     "close": "Fermer l’aide",
@@ -99,11 +99,18 @@
     "select": "Sélectionnez l’élément précédent/suivant",
     "page": "Sélectionnez une page vers le haut/vers le bas",
     "ends": "Sélectionnez le premier/dernier élément",
+    "selectRange": "Processus : étendre la sélection vers le haut/le bas",
+    "selectAll": "Processus : tout sélectionner",
+    "pickRow": "Processus : ajouter l’élément à la sélection ou l’en retirer",
+    "pickRange": "Processus : sélectionner tous les éléments depuis le dernier élément cliqué jusqu’à celui-ci",
     "expand": "Processus : réduire/développer un groupe ou une catégorie, ou sélectionner un parent/enfant",
     "details": "Processus : ouvrir les détails",
+    "copyName": "Copier le nom de la sélection",
+    "copyDetails": "Copier les détails de la sélection",
     "endTable": "Processus : terminer la sélection, avec confirmation",
     "endDirect": "Processus : terminer la sélection sans confirmation",
     "clear": "Effacer la sélection ; effacez d’abord la recherche de processus si elle est active.",
+    "scrollSideways": "Le pointeur sur une liste, faire défiler horizontalement vers les autres colonnes",
     "history": "Lorsque le graphique historique a le focus",
     "time": "Sélectionnez le moment précédent/suivant",
     "timeJump": "Reculer/avancer davantage",
@@ -128,6 +135,8 @@
       "wheelText": "Zoomer sur la plage ; en suivant les dernières mesures, le bord droit reste en place",
       "shiftWheel": "Maj + molette",
       "shiftWheelText": "Faire défiler la plage et suspendre la mise à jour",
+      "ctrlClick": "Ctrl + clic",
+      "shiftClick": "Maj + clic",
       "double": "Double-clic sur le graphique",
       "doubleText": "Afficher toute la plage",
       "navigator": "Faire glisser le navigateur",
@@ -142,7 +151,7 @@
   },
   "hotkey": {
     "title": "Afficher ou masquer Argus",
-    "desc": "Fonctionne dans la plupart des programmes. Une combinaison comporte généralement Ctrl, Alt ou Win plus une touche ordinaire ; chaque côté d’un modificateur fonctionne.",
+    "desc": "Fonctionne dans la plupart des programmes.",
     "help": "Appuyez et relâchez une combinaison de touches pour l’enregistrer. Esc annule ; Retour arrière désactive le raccourci.",
     "recording": "Appuyez sur une nouvelle combinaison de touches…",
     "change": "Modifier",
@@ -152,12 +161,12 @@
     "rerecord": "Enregistrer à nouveau",
     "done": {
       "saved": "Enregistré. Le raccourci est maintenant {keys}",
-      "off": "Le raccourci est désactivé. La combinaison est conservée ; rallumez-le avec l’interrupteur."
+      "off": "Le raccourci est désactivé ; rallumez-le avec l’interrupteur."
     },
     "unknownKey": "Cette touche",
     "hint": {
       "order": "Maintenez d’abord les modificateurs (Ctrl, Alt, Shift ou Win), puis appuyez sur l’autre touche.",
-      "multipleKeys": "Une seule touche ordinaire : un raccourci global est Ctrl, Alt, Shift ou Win plus une seule autre touche, donc deux touches ordinaires ne peuvent pas être combinées.",
+      "multipleKeys": "Un raccourci global ne peut comporter qu’une seule touche ordinaire.",
       "lockKey": "Le verrouillage des majuscules, le verrouillage numérique et le verrouillage du défilement ne font pas partie d’une combinaison et sont ignorés.",
       "maybeTaken": "Si rien ne se passe après avoir appuyé sur une combinaison, Windows ou une autre application l’utilise peut-être."
     },
@@ -176,7 +185,7 @@
     },
     "issue": {
       "invalid": "La combinaison n’est pas reconnue.",
-      "noKey": "Un raccourci global ne peut pas être composé uniquement de touches de modification ; ajoutez une touche ordinaire. Windows ne distingue pas les touches Ctrl, Alt, Shift et Win gauches et droites.",
+      "noKey": "Un raccourci global ne peut pas être composé uniquement de touches de modification ; ajoutez une touche ordinaire.",
       "unsupported": "{key} ne peut pas être utilisé dans un raccourci global.",
       "lockKey": "Le verrouillage des majuscules, le verrouillage numérique et le verrouillage du défilement ne peuvent pas faire partie d’une combinaison.",
       "needsModifier": "Une combinaison nécessite Ctrl, Alt ou Win (sauf F13–F24 et Shift+F1–F11). D’autres combinaisons Shift uniquement interféreraient avec la saisie dans chaque application.",
@@ -186,8 +195,8 @@
     }
   },
   "privilege": {
-    "desc": "Permet à Argus exécuté en tant qu’utilisateur standard de gérer les processus système, d’appliquer automatiquement des règles, de collecter le trafic réseau par processus et les lectures et écritures de disque, de rechercher les verrous de fichiers, de lire les informations du disque SMART, de contrôler les services et de fermer les connexions IPv4 TCP. L’installation et la désinstallation nécessitent l’autorisation de l’administrateur.",
-    "statusDesc": "Argus se connecte automatiquement au service pendant son exécution. Les colonnes réseau sont masquées lorsque la collecte réseau n’est pas disponible ; chaque règle affiche ses résultats en dessous.",
+    "desc": "Permet à Argus exécuté en tant qu’utilisateur standard de gérer les processus et services système, et de collecter les données qui nécessitent des droits d’administrateur.",
+    "statusDesc": "Argus se connecte automatiquement au service pendant son exécution.",
     "state": {
       "busy": "En attente de l’autorisation de l’administrateur ou travail sur le service…",
       "checking": "Vérification de l’état du service…",
@@ -212,7 +221,10 @@
     },
     "uninstall": {
       "title": "Désinstaller le service privilégié ?",
-      "body": "Le Gestionnaire des tâches Windows est d’abord restauré, puis le service en arrière-plan est arrêté et supprimé. Si la restauration échoue, la désinstallation s’arrête. Argus continue de fonctionner et les opérations sur les processus et services système sont de nouveau limitées par les droits actuels. La désinstallation nécessite une autorisation d’administrateur.",
+      "body": "Le Gestionnaire des tâches Windows est d’abord restauré, puis le service en arrière-plan est arrêté et supprimé. Les opérations sur les processus et services système sont ensuite limitées par les droits actuels. La désinstallation nécessite une autorisation d’administrateur.",
+      "bodyNative": "Le service en arrière-plan est arrêté et supprimé. Les opérations sur les processus et services système sont ensuite limitées par les droits actuels. La désinstallation nécessite une autorisation d’administrateur.",
+      "bodyOther": "Le service en arrière-plan est arrêté et supprimé. La configuration des accès au Gestionnaire des tâches effectuée par un autre programme reste inchangée. Les opérations sur les processus et services système sont ensuite limitées par les droits actuels. La désinstallation nécessite une autorisation d’administrateur.",
+      "bodyUnknown": "Si le Gestionnaire des tâches a été remplacé par Argus, le Gestionnaire des tâches Windows est d’abord restauré, puis le service en arrière-plan est arrêté et supprimé. Les opérations sur les processus et services système sont ensuite limitées par les droits actuels. La désinstallation nécessite une autorisation d’administrateur.",
       "confirm": "Désinstaller le service",
       "action": "Désinstaller"
     },
@@ -226,7 +238,8 @@
       "notice": "Le service privilégié est endommagé et ne peut pas démarrer. Consultez Paramètres → Autorisations.",
       "view": "Voir"
     },
-    "deletePending": "Le service a été désinstallé. Windows supprimera son inscription lorsque les autres programmes auront fermé leurs handles sur ce service. Fermez les programmes qui l’affichent, comme la console Services, puis actualisez l’état ; un redémarrage de Windows termine également la suppression.",
+    "stopped": "Le service privilégié s’est arrêté ; les mesures des capteurs du noyau sont indisponibles. Redémarrez-le dans Paramètres → Autorisations.",
+    "deletePending": "Le service a été désinstallé. Windows termine la suppression une fois fermés les programmes qui l’affichent, comme la console Services ; actualisez l’état pour vérifier. Un redémarrage de Windows la termine également.",
     "repair": {
       "title": "Réparer le service privilégié ?",
       "body": "L’enregistrement d’autorisation est perdu ; le compte pour lequel le service était autorisé ne peut pas être confirmé. La réparation réinstalle les fichiers du service et autorise le service pour le compte Windows actuel ; si le remplacement du Gestionnaire des tâches est activé, le Gestionnaire des tâches Windows est d’abord restauré.",
@@ -236,7 +249,7 @@
   },
   "taskManager": {
     "title": "Remplacer le Gestionnaire des tâches",
-    "desc": "Permet à Ctrl+Shift+Esc et à d’autres raccourcis Gestionnaire des tâches d’ouvrir Argus. Désactivé par défaut ; l’outil de récupération autonome ne dépend pas de l’interface ou du service. La mise à jour du service privilégié met également à jour le remplacement et le maintient activé ; la désinstallation du service restaure Gestionnaire des tâches Windows.",
+    "desc": "Permet à Ctrl+Shift+Esc et aux autres raccourcis du Gestionnaire des tâches d’ouvrir Argus.",
     "confirm": {
       "title": "Remplacer le Gestionnaire des tâches ?",
       "body": "Ctrl+Shift+Esc et les autres accès au Gestionnaire des tâches ouvriront Argus. La modification concerne tout le PC ; les autres comptes continueront à ouvrir le Gestionnaire des tâches Windows. L’activation nécessite une autorisation d’administrateur. Si Argus ne démarre pas, une tentative d’ouverture du Gestionnaire des tâches Windows est effectuée. Conservez l’outil de récupération autonome pour pouvoir restaurer le réglage si l’interface ou le service ne fonctionne plus."
@@ -265,7 +278,7 @@
   "motion": {
     "window": {
       "title": "Transitions de fenêtres",
-      "desc": "Estompez la fenêtre lors de son affichage, de son masquage, de sa réduction ou de sa restauration. Désactivez-la pour laisser Windows ou un autre gestionnaire de fenêtres gérer les transitions. Suit le paramètre d’effets d’animation Windows par défaut."
+      "desc": "Estompez la fenêtre lors de son affichage, de son masquage, de sa réduction ou de sa restauration. Suit le paramètre d’effets d’animation Windows par défaut."
     },
     "ui": {
       "title": "Animations de l’interface",
@@ -273,7 +286,7 @@
     },
     "chart": {
       "title": "Animations des graphiques",
-      "desc": "Une fréquence d’images plus élevée améliore la fluidité mais utilise plus de ressources : « Fluide » occupe environ 10 %–15 % d’un cœur et « Équilibré » environ la moitié. « Économie d’énergie » déplace la courbe d’un pixel entier à la fois ; les petits graphiques avancent donc par à-coups.",
+      "desc": "Une fréquence d’images plus élevée améliore la fluidité mais utilise plus de ressources.",
       "fluid": "Fluide ({fps} fps)",
       "balanced": "Équilibré ({fps} fps)",
       "pixel": "Économie d’énergie (pas de pixel)",
@@ -281,36 +294,51 @@
     },
     "acceleration": {
       "title": "Accélération matérielle",
-      "desc": "Par défaut, le GPU dessine l’interface. Une fois l’option désactivée, le CPU la dessine et Argus n’utilise plus le GPU. Utile si l’interface saccade lorsque le GPU est saturé, ou pour éviter qu’Argus sollicite le GPU. L’utilisation du CPU augmente ; si nécessaire, les animations des graphiques peuvent être réduites. S’applique immédiatement, sans redémarrage.",
+      "desc": "Une fois l’option désactivée, le CPU dessine l’interface à la place du GPU et son utilisation augmente.",
       "error": "Impossible de changer l’accélération matérielle : {error}"
+    },
+    "gpu": {
+      "title": "GPU de rendu",
+      "desc": "Choisissez le GPU qui dessine l’interface lorsque l’accélération matérielle est activée. Suit le choix du système par défaut et bascule sur un autre GPU disponible si le GPU choisi est indisponible.",
+      "auto": "Automatique",
+      "numbered": "{name} #{index}",
+      "unavailable": "{name} (indisponible)",
+      "error": "Impossible de changer le GPU de rendu : {error}"
     }
   },
   "data": {
     "intervalDesc": "Des intervalles plus courts donnent des graphiques plus fins mais font que Argus lui-même utilise plus de ressources.",
     "minimized": {
       "title": "Actualisation lorsque la fenêtre est réduite",
-      "desc": "Intervalle de collecte lorsque la fenêtre est réduite. Un intervalle plus long réduit la consommation en arrière-plan, mais peut retarder l’application des règles aux nouveaux programmes d’un intervalle au maximum. Au-delà de 5 secondes, l’historique est aussi enregistré moins souvent."
+      "desc": "Un intervalle plus long réduit la consommation en arrière-plan, mais peut retarder l’application des règles aux nouveaux programmes d’un intervalle au maximum. Au-delà de 5 secondes, l’historique est aussi enregistré moins souvent. Tant que le moniteur de bureau ou de barre des tâches est affiché, l’échantillonnage suit la fréquence d’actualisation."
     },
     "tray": {
       "title": "Actualisation dans la zone de notification",
-      "desc": "Intervalle de collecte lorsque la fenêtre est masquée dans la zone de notification ; l’icône et son infobulle suivent le même rythme. Un intervalle plus long réduit la consommation en arrière-plan, mais peut retarder les règles pour les nouveaux programmes d’un intervalle au maximum. Au-delà de 5 secondes, l’historique est aussi enregistré moins souvent."
+      "desc": "Un intervalle plus long réduit la consommation en arrière-plan, mais peut retarder l’application des règles aux nouveaux programmes d’un intervalle au maximum. Au-delà de 5 secondes, l’historique est aussi enregistré moins souvent. Tant que le moniteur de bureau ou de barre des tâches est affiché, l’échantillonnage suit la fréquence d’actualisation."
     },
     "background": {
       "error": "Impossible d’enregistrer le taux de rafraîchissement : {error}"
     },
     "releaseHidden": {
       "title": "Libérer la mémoire lorsque la fenêtre est masquée",
-      "desc": "Lorsque la fenêtre reste réduite ou masquée dans la zone de notification pendant cette durée, Argus libère les images des graphiques et rend la mémoire inutilisée à Windows. L’échantillonnage et l’historique continuent. À la réouverture, les graphiques sont d’abord redessinés, ce qui peut prendre un instant.",
+      "desc": "Lorsque la fenêtre reste réduite ou masquée dans la zone de notification pendant cette durée, Argus libère la mémoire des graphiques. La réouverture peut alors prendre un instant.",
       "option": "Après {minutes} min",
       "never": "Jamais"
     },
+    "byteUnit": {
+      "title": "Unités d’octets",
+      "desc": "Les unités de la mémoire, de la capacité de stockage, des débits de transfert et des autres quantités en octets. Les débits en bits comptent toujours en multiples de 1000.",
+      "iec": "Binaire IEC (1 MiB = 1024 KiB)",
+      "si": "Décimal SI (1 MB = 1000 KB)",
+      "traditional": "Traditionnel (1 MB = 1024 KB)"
+    },
     "netUnit": {
       "title": "Unité de vitesse réseau",
-      "desc": "Les octets correspondent à l’unité de vitesse du disque ; les bits correspondent aux vitesses de liaison de l’adaptateur réseau et aux forfaits haut débit. La vue réseau sur la page Performances affiche les deux."
+      "desc": "Les octets correspondent à l’unité de vitesse du disque ; les bits correspondent aux vitesses de liaison de l’adaptateur réseau et aux forfaits haut débit."
     },
     "history": {
       "title": "Enregistrer l’historique",
-      "on": "Enregistre les ressources utilisées et les processus les plus chargés toutes les 5 secondes, ou selon l’intervalle de la fenêtre réduite ou de la zone de notification s’il est plus long. Les données restent uniquement sur ce PC et sont consultables dans Historique.",
+      "on": "Enregistre normalement toutes les 5 secondes les ressources utilisées et les processus les plus chargés. Les données restent uniquement sur ce PC.",
       "off": "Désactivé. Les enregistrements existants sont toujours supprimés selon les limites de conservation, ou peuvent être effacés maintenant.",
       "error": "Impossible de modifier le paramètre d’historique : {error}",
       "saved": "Historique enregistré",
@@ -327,7 +355,7 @@
       "clearError": "Impossible d’effacer l’historique : {error}",
       "record": {
         "title": "Éléments enregistrés",
-        "desc": "Tout ce qui peut être enregistré est activé par défaut ; les mesures qui nécessitent le service privilégié sont enregistrées dès qu’il est disponible.",
+        "desc": "Les mesures qui nécessitent le service privilégié sont enregistrées dès qu’il est disponible.",
         "always": "Mesures du système",
         "alwaysDesc": "Totaux du CPU, de la mémoire, des disques, du réseau, du GPU et de la batterie",
         "alwaysBadge": "Toujours enregistré",
@@ -358,7 +386,7 @@
         "processes20": "Environ 20 (par défaut)",
         "processes40": "Environ 40",
         "processes0": "Tous les processus actifs",
-        "estimate": "Avec cette sélection, une journée complète d’enregistrement occupe environ {size} ; rien n’est enregistré lorsqu’Argus n’est pas lancé ou que le PC est en veille."
+        "estimate": "Avec cette sélection, une journée complète d’enregistrement occupe environ {size}."
       },
       "limit": {
         "title": "Limites de conservation",
@@ -389,8 +417,7 @@
         "full": "Conserver tous les enregistrements de 5 secondes",
         "minute7": "Une par minute après 7 jours",
         "minute30": "Une par minute après 30 jours",
-        "fullDesc": "Chaque image de 5 secondes est conservée.",
-        "mergedDesc": "Les jours regroupés conservent la moyenne, le maximum et les processus les plus actifs de chaque minute, pour environ un huitième de la taille ; les variations brèves au sein d’une minute ne sont plus conservées.",
+        "mergedDesc": "Les jours regroupés conservent la moyenne, le maximum et les processus les plus actifs de chaque minute, pour environ un huitième de la taille.",
         "confirmTitle": "Regrouper les enregistrements anciens ?",
         "confirmBody": {
           "one": "Les enregistrements de plus de {count} jour seront regroupés en une image par minute, en ne conservant que les moyennes, les maximums et les processus les plus actifs. Cette action est irréversible.",
@@ -410,7 +437,12 @@
         "pause": "L’enregistrement est suspendu pendant le déplacement puis reprend.",
         "moveAndChange": "Déplacer et modifier",
         "changeOnly": "Modifier l’emplacement",
-        "moved": "L’emplacement de l’historique a été modifié."
+        "moved": "L’emplacement de l’historique a été modifié.",
+        "leftBehind": {
+          "one": "L’emplacement de l’historique a été modifié. {count} fichier n’a pas pu être supprimé de l’ancien emplacement et peut être supprimé manuellement : {dir}",
+          "many": "L’emplacement de l’historique a été modifié. {count} fichiers n’ont pas pu être supprimés de l’ancien emplacement et peuvent être supprimés manuellement : {dir}",
+          "other": "L’emplacement de l’historique a été modifié. {count} fichiers n’ont pas pu être supprimés de l’ancien emplacement et peuvent être supprimés manuellement : {dir}"
+        }
       },
       "part": "{name} {size}",
       "parts": {
@@ -418,6 +450,11 @@
         "processes": "Processus",
         "watch": "Observations"
       }
+    },
+    "monitorPace": {
+      "desktop": "Le moniteur de bureau est activé : cet intervalle ne s’applique pas, l’échantillonnage a lieu toutes les {seconds} s.",
+      "taskbar": "Le moniteur de barre des tâches est activé : cet intervalle ne s’applique pas, l’échantillonnage a lieu toutes les {seconds} s.",
+      "both": "Les moniteurs de bureau et de barre des tâches sont activés : cet intervalle ne s’applique pas, l’échantillonnage a lieu toutes les {seconds} s."
     }
   },
   "rules": {
@@ -481,7 +518,7 @@
     },
     "current": "Version actuelle {version} · {build}",
     "detail": {
-      "ready": "L’installation nécessite l’autorisation de l’administrateur. Argus se ferme pendant l’installation ; le programme d’installation affiche uniquement sa progression et redémarre Argus une fois l’opération terminée.",
+      "ready": "L’installation nécessite l’autorisation de l’administrateur. Argus se ferme pendant l’installation et redémarre une fois l’opération terminée.",
       "portable": "La version portable ne se met pas à jour automatiquement. Téléchargez la nouvelle version depuis la page de publication.",
       "downloaded": "Téléchargé {received} depuis {source}.",
       "downloadedOf": "Téléchargé {received} de {total} à partir de {source}.",
@@ -494,11 +531,11 @@
     "check": "Rechercher des mises à jour",
     "auto": {
       "title": "Rechercher automatiquement les mises à jour",
-      "desc": "Vérifie environ 1 minute après le démarrage, puis une fois par jour. Les nouvelles versions sont téléchargées en arrière-plan et ne sont installées qu’après confirmation."
+      "desc": "Vérifie une fois par jour. Les nouvelles versions sont téléchargées en arrière-plan et ne sont installées qu’après confirmation."
     },
     "whatsNew": {
       "title": "Afficher les nouveautés après la mise à jour",
-      "desc": "Affiche les nouveautés lors de la première ouverture après une mise à jour, une fois par version. Si cette option est désactivée, seul un avis en bas à droite indique la fin de la mise à jour.",
+      "desc": "Si cette option est désactivée, seul un avis en bas à droite indique la fin de la mise à jour.",
       "view": "Voir les changements de cette version"
     },
     "channel": {
@@ -509,7 +546,7 @@
     },
     "route": {
       "label": "Source de téléchargement",
-      "desc": "Les proxys GitHub sont gérés par des tiers et peuvent voir l’adresse IP de ce PC et les fichiers qu’il télécharge. Les signatures de l’installateur couvrent également le numéro de version, de sorte qu’un proxy ne peut pas falsifier une mise à jour ou faire passer une ancienne version pour une nouvelle.",
+      "desc": "Les proxys GitHub sont exploités par des tiers, qui peuvent voir l’adresse IP de ce PC et les fichiers téléchargés. Les programmes d’installation doivent passer la vérification de signature et de version.",
       "auto": "Automatique (GitHub, miroir officiel, puis proxys)",
       "direct": "GitHub uniquement",
       "proxy": "Via le proxy GitHub uniquement"
@@ -528,7 +565,12 @@
     },
     "star": {
       "title": "Rappel d’étoile",
-      "desc": "Affiche une fois par jour, en bas à droite de la fenêtre, une carte invitant à attribuer une étoile sur GitHub. L’option se désactive automatiquement après l’ouverture de GitHub depuis la carte ou le choix de « Ne plus rappeler »."
+      "desc": "Affiche une fois par jour, en bas à droite de la fenêtre, une carte invitant à attribuer une étoile sur GitHub."
+    },
+    "notify": {
+      "title": "Signaler les nouvelles versions",
+      "desc": "Lorsque la fenêtre est masquée dans la zone de notification ou n’est pas au premier plan, une notification Windows signale les nouvelles versions. Cliquez dessus pour voir les nouveautés. Désactivé, seule la fenêtre affiche l’avis.",
+      "trayHidden": "L’icône de la zone de notification est masquée : les nouvelles versions sont signalées dans la fenêtre à son ouverture."
     }
   },
   "about": {
@@ -585,12 +627,12 @@
     },
     "log": {
       "title": "Journal",
-      "desc": "Enregistre l’environnement d’exécution, l’état des fonctionnalités, les étapes ayant échoué, les codes d’erreur et les chemins réels des fichiers ou dossiers associés. Stocké localement, avec jusqu’à 1 MB par fichier et 3 journaux précédents. Les lignes de commande, les informations d’identification et le contenu des fichiers sont exclus. Utilisez cette entrée pour localiser les journaux de diagnostic pour les rapports de bogues.",
+      "desc": "Les journaux de diagnostic restent sur ce PC et ne contiennent ni lignes de commande, ni informations d’identification, ni contenu de fichiers. Joignez le journal à tout rapport de problème ; avant de le publier, vérifiez si ses chemins contiennent des noms d’utilisateur.",
       "open": "Ouvrir le dossier des journaux"
     },
     "diagnostics": {
       "title": "Informations de diagnostic",
-      "desc": "Copie la version actuelle, l’état d’exécution, le matériel et les paramètres d’affichage pour les coller dans un rapport de problème. Les informations manquantes sont indiquées comme inconnues.",
+      "desc": "Copie la version actuelle, l’état d’exécution, le matériel et les paramètres d’affichage pour les coller dans un rapport de problème.",
       "copy": "Copier les informations de diagnostic",
       "unknown": "Inconnu",
       "version": "Version complète d’Argus",
@@ -618,7 +660,7 @@
   },
   "sensors": {
     "title": "Capteurs du noyau",
-    "desc": "L’activation de cette option vérifie PawnIO, installe le pilote officiel s’il est manquant ou obsolète et le démarre si nécessaire. L’autorisation d’administrateur est requise. Installez et démarrez d’abord le service privilégié Argus. La désactivation de cette option arrête uniquement la collecte du capteur Argus.",
+    "desc": "Activez d’abord le service privilégié. L’installation, la mise à jour ou le démarrage du pilote PawnIO nécessite une autorisation d’administrateur. La désactivation arrête la lecture des capteurs du noyau par Argus ; le pilote reste installé.",
     "off": "Désactivé ; Les capteurs Windows restent disponibles.",
     "driver": "Site Web PawnIO",
     "preparing": "Préparation du pilote. Confirmez la demande d’autorisation d’administrateur si elle apparaît ; la première installation nécessite le téléchargement de fichiers."
@@ -640,19 +682,84 @@
   },
   "appearance": {
     "scaleTitle": "Échelle de l’interface",
-    "scaleDesc": "Redimensionnez le texte, les icônes et les contrôles de 80 % à 150 % (par défaut : 100 %). Les modifications s’appliquent immédiatement et sont enregistrées automatiquement.",
+    "scaleDesc": "Redimensionnez le texte, les icônes et les contrôles de 80 % à 150 %.",
     "fontTitle": "Taille de la police",
-    "fontDesc": "Taille de police de base : 11 à 20 px (par défaut : 13 px). Les titres et le texte secondaire sont mis à l’échelle proportionnellement. Se combine avec la mise à l’échelle de l’interface.",
+    "fontDesc": "Taille de police de base : 11 à 20 px. Les titres et le texte secondaire sont mis à l’échelle proportionnellement.",
+    "familyTitle": "Police de l’interface",
+    "familyDesc": "Utilisée pour tout le texte de l’interface. Les caractères absents de la police s’affichent avec les polices du système.",
+    "monoTitle": "Police à chasse fixe",
+    "monoDesc": "Utilisée pour les chemins, les lignes de commande, les adresses réseau et les ports.",
+    "fontDefault": "Par défaut ({name})",
+    "fontMissing": "La police {name} n’est pas installée. La police par défaut est utilisée.",
+    "fontUnsuitable": "La police {name} ne peut pas afficher le texte de l’interface. La police par défaut est utilisée.",
     "reset": "Réinitialiser",
     "saveFailed": "Impossible d’enregistrer les préférences d’interface. Vérifiez que le dossier de configuration est accessible en écriture."
   },
   "leaks": {
     "title": "Alertes de fuites de ressources",
-    "desc": "Surveille le nombre de handles et de processus enfants de chaque processus, et signale sur la page Processus les programmes qui semblent perdre des handles ou des processus.",
+    "desc": "Signale sur la page Processus les programmes qui semblent perdre des handles ou des processus.",
     "restore": {
       "one": "Rétablir {count} programme ignoré",
       "many": "Rétablir {count} programmes ignorés",
       "other": "Rétablir {count} programmes ignorés"
     }
+  },
+  "ai": {
+    "title": "Autoriser les clients IA",
+    "desc": "Les clients IA de cet ordinateur peuvent lire les processus, les performances, l’historique, les services et les éléments de démarrage via MCP. Ils ne peuvent ni arrêter de processus ni modifier les paramètres.",
+    "scope": "Les lignes de commande, titres de fenêtre, noms de compte, connexions réseau et adresses ne sont pas fournis ; les dossiers utilisateur des chemins apparaissent sous forme de variables d’environnement.",
+    "guide": "Guide",
+    "error": "Impossible d’enregistrer le paramètre : {error}",
+    "state": {
+      "on": "Activé",
+      "off": "Désactivé",
+      "failed": "Échec",
+      "checking": "Vérification"
+    },
+    "status": {
+      "title": "État de l’accès",
+      "off": "Désactivé ; les clients IA ne peuvent pas se connecter.",
+      "waiting": "En attente de la connexion d’un client IA.",
+      "last": "Dernier accès : {client}, {time}",
+      "unknownClient": "client IA",
+      "failed": "Impossible de créer le canal local (erreur {code}). Désactivez puis réactivez l’option pour réessayer."
+    },
+    "client": {
+      "title": "Configuration du client",
+      "desc": "Ajoutez cette commande aux paramètres MCP du client IA (stdio). Argus doit être en cours d’exécution pendant que le client lit les données.",
+      "copyConfig": "Copier la configuration",
+      "copyCommand": "Copier la commande",
+      "config": "configuration MCP",
+      "command": "commande"
+    },
+    "prompt": {
+      "title": "Configuration par le client IA",
+      "desc": "Copiez cette instruction et envoyez-la à un client IA capable d’exécuter des commandes ou de modifier des fichiers ; le client ajoute Argus à sa propre configuration MCP.",
+      "copy": "Copier l’instruction",
+      "what": "instruction",
+      "text": "Ajoutez Argus comme serveur MCP local (nom argus, transport stdio, commande `{program}`, arguments `{args}`) à la configuration MCP de ce client IA, puis expliquez comment la recharger pour que la modification prenne effet."
+    }
+  },
+  "fonts": {
+    "interfaceDesc": "Choisissez la police du texte de l’interface. Elle s’applique dès que vous cliquez sur Appliquer.",
+    "monoDesc": "Choisissez la police des chemins, des lignes de commande et des adresses réseau. Seules les polices à chasse fixe sont proposées.",
+    "taskbarDesc": "Choisissez la police du texte du moniteur de barre des tâches. Elle s’applique dès que vous cliquez sur Appliquer.",
+    "search": "Rechercher des polices",
+    "loading": "Lecture des polices installées…",
+    "noMatch": "Aucune police correspondante",
+    "sampleTitle": "Processus et performances",
+    "sample": "Suivez en temps réel les processus, les performances et l’historique, et repérez les programmes qui consomment des ressources.",
+    "lacksScript": "Il manque à cette police certains caractères de la langue de l’interface. Ils s’affichent avec les polices du système.",
+    "proportionalDigits": "Les chiffres de cette police n’ont pas tous la même largeur : les valeurs qui changent peuvent se décaler.",
+    "notMonospaced": "Cette police n’est pas à chasse fixe : les caractères des chemins et des adresses ne s’alignent pas en colonnes.",
+    "apply": "Appliquer"
+  },
+  "unread": {
+    "title": "Impossible de lire le fichier de paramètres",
+    "notice": "Cette session utilise les paramètres par défaut et n’enregistre pas les modifications ; l’historique, le raccourci clavier et la recherche de mises à jour sont suspendus. Fermez le programme qui utilise le fichier, puis redémarrez Argus pour retrouver vos paramètres."
+  },
+  "search": {
+    "placeholder": "Rechercher un paramètre",
+    "noMatch": "Aucun paramètre correspondant"
   }
 }

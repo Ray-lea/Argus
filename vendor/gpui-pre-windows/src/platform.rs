@@ -14,7 +14,7 @@ use anyhow::{Context as _, Result, anyhow};
 use futures::channel::oneshot::Receiver;
 use gpui_util::{ResultExt, get_powershell, new_std_command};
 use itertools::Itertools;
-use parking_lot::{Condvar, Mutex, RwLock};
+use parking_lot::RwLock;
 use smallvec::SmallVec;
 use windows::{
     UI::ViewManagement::UISettings,
@@ -36,6 +36,7 @@ use windows::{
     core::*,
 };
 
+use crate::frame_clock::{FrameDemand, FrameWake};
 use crate::*;
 use gpui::*;
 
@@ -43,45 +44,14 @@ use gpui::*;
 struct TrackedWindow {
     handle: SafeHwnd,
     frame_signal: Arc<PlatformFrameSignal>,
-}
-
-/// Visibility changes wake an idle frame clock. An epoch preserves a wake
-/// delivered between checking the window list and entering the wait.
-#[derive(Default)]
-struct FrameWake {
-    epoch: Mutex<u64>,
-    changed: Condvar,
-}
-
-impl FrameWake {
-    fn epoch(&self) -> u64 {
-        *self.epoch.lock()
-    }
-
-    fn wake(&self) {
-        let mut epoch = self.epoch.lock();
-        *epoch = epoch.wrapping_add(1);
-        self.changed.notify_all();
-    }
-
-    fn wait_since(&self, epoch: u64, stop: &AtomicBool, timeout: std::time::Duration) -> bool {
-        let mut current = self.epoch.lock();
-        !self
-            .changed
-            .wait_while_for(
-                &mut current,
-                |current| *current == epoch && !stop.load(Ordering::Acquire),
-                timeout,
-            )
-            .timed_out()
-    }
+    /// Whether the window was presentable at the last vsync. Only the vsync
+    /// thread uses it.
+    presentable: Arc<AtomicBool>,
+    frame_demand: Arc<FrameDemand>,
 }
 
 #[cfg(test)]
 mod recovery_tests;
-
-#[cfg(test)]
-mod idle_tests;
 
 fn for_each_recovery_window(
     windows: &RwLock<SmallVec<[TrackedWindow; 4]>>,
@@ -98,6 +68,11 @@ fn for_each_recovery_window(
 impl TrackedWindow {
     fn as_raw(&self) -> HWND {
         self.handle.as_raw()
+    }
+
+    /// Shown and not minimized: the frame clock serves only these.
+    fn is_presented(&self) -> bool {
+        self.presentable.load(Ordering::Relaxed)
     }
 }
 
@@ -149,6 +124,7 @@ pub(crate) struct WindowsPlatformState {
     /// thread; see [`DrawCoordinator`].
     pub(crate) draw_coordinator: Rc<DrawCoordinator>,
     frame_wake: Arc<FrameWake>,
+    refresh_interval_dirty: Arc<AtomicBool>,
     directx_devices: RefCell<Option<DirectXDevices>>,
     low_power_mode_enabled: Cell<bool>,
 }
@@ -181,6 +157,7 @@ impl WindowsPlatformState {
             cursor_visible: Arc::new(AtomicBool::new(true)),
             draw_coordinator: Rc::new(DrawCoordinator::new()),
             frame_wake: Arc::new(FrameWake::default()),
+            refresh_interval_dirty: Arc::new(AtomicBool::new(false)),
             directx_devices: RefCell::new(directx_devices),
             low_power_mode_enabled: Cell::new(false),
             menus: RefCell::new(Vec::new()),
@@ -238,6 +215,7 @@ impl WindowsPlatform {
         unsafe {
             OleInitialize(None).context("unable to initialize Windows OLE")?;
         }
+        gpui::register_windows_graphics_enumerator(crate::directx_devices::list_hardware_adapters);
         // A platform that can become windowed needs the real text system from the start: the app
         // keeps the one it's created with.
         let text_system: Arc<dyn PlatformTextSystem> = if !headless {
@@ -370,6 +348,7 @@ impl WindowsPlatform {
             directx_devices: self.inner.state.directx_devices.borrow().clone().unwrap(),
             invalidate_devices: self.invalidate_devices.clone(),
             draw_coordinator: self.inner.state.draw_coordinator.clone(),
+            frame_wake: self.inner.state.frame_wake.clone(),
         }
     }
 
@@ -469,6 +448,21 @@ impl WindowsPlatform {
         Ok(())
     }
 
+    /// Makes the devices a window moved to (`device_fallback`) those of the
+    /// next windows, and has the frame clock move every window to a device
+    /// chosen the same way, as after a device loss: the clock's own device
+    /// may be the one that failed.
+    fn adopt_replacement_devices(&self, devices: DirectXDevices) {
+        let mut current = self.inner.state.directx_devices.borrow_mut();
+        if current.is_none() {
+            return;
+        }
+        *current = Some(devices);
+        drop(current);
+        self.invalidate_devices.store(true, Ordering::Release);
+        self.inner.state.frame_wake.wake();
+    }
+
     /// Stops vsync and releases the DirectX devices. No window may be open.
     fn detach_gpu(&self) {
         if let Some(stop) = self.vsync_stop.borrow_mut().take() {
@@ -492,48 +486,168 @@ impl WindowsPlatform {
         let all_windows = Arc::downgrade(&self.raw_window_handles);
         let invalidate_devices = self.invalidate_devices.clone();
         let frame_wake = self.inner.state.frame_wake.clone();
+        let refresh_interval_dirty = self.inner.state.refresh_interval_dirty.clone();
+        crate::frame_clock::wake_on_cloaking(&frame_wake);
 
         std::thread::Builder::new()
             .name("VSyncProvider".to_owned())
             .spawn(move || {
-                let vsync_provider = VSyncProvider::new();
+                let mut vsync_provider = VSyncProvider::new();
+                // Whether the last vblank invalidated a window. The clock then
+                // waits for the next one too: the window paints in between and
+                // usually asks for its next frame, so a running animation keeps
+                // the clock on its vblank wait instead of sleeping on `frame_wake`
+                // and being woken by every paint.
+                let mut invalidated = false;
+                let mut last_requested = directx_device.request;
+                let mut next_recovery_at: Option<std::time::Instant> = None;
+                let mut recovery_failures: u32 = 0;
+                let mut busy_retries: u32 = 0;
+                let mut last_recovery_error: Option<(Option<u32>, std::time::Instant)> = None;
                 loop {
                     if stop.load(Ordering::Acquire) {
                         break;
                     }
-                    let lost = check_device_lost(&directx_device.device)
-                        || invalidate_devices.fetch_and(false, Ordering::Acquire);
-                    // The application asked for the other kind of renderer
-                    // (`gpui::set_windows_software_rendering`): the windows
-                    // move to a new device as they do after a loss.
-                    let switched =
-                        directx_device.software != gpui::windows_software_rendering_requested();
+                    if refresh_interval_dirty.swap(false, Ordering::AcqRel) {
+                        vsync_provider.refresh_interval();
+                    }
+                    let lost = frame_clock::device_needs_recovery(&invalidate_devices, || {
+                        check_device_lost(&directx_device.device)
+                    });
+                    // The application asked for another graphics adapter or
+                    // software rendering (`gpui::set_windows_graphics_request`):
+                    // the windows move to a new device as they do after a loss.
+                    let requested = gpui::windows_graphics_request();
+                    let request_changed = requested != last_requested;
+                    if request_changed {
+                        last_requested = requested;
+                        next_recovery_at = None;
+                        recovery_failures = 0;
+                        busy_retries = 0;
+                    }
+                    let switched = directx_device.request != requested;
                     if lost || switched {
-                        if let Err(err) = handle_gpu_device_lost(
+                        if !request_changed
+                            && let Some(until) = next_recovery_at
+                            && let Some(rem) =
+                                until.checked_duration_since(std::time::Instant::now())
+                        {
+                            if lost {
+                                invalidate_devices.store(true, Ordering::Release);
+                            }
+                            let retry_epoch = frame_wake.epoch();
+                            frame_wake.wait_since(retry_epoch, &stop, rem);
+                            continue;
+                        }
+                        let verbose_log = recovery_failures == 0
+                            || last_recovery_error.is_none_or(|(_, at)| {
+                                at.elapsed() >= std::time::Duration::from_secs(60)
+                            });
+                        match handle_gpu_device_lost(
                             &mut directx_device,
                             platform_window.as_raw(),
                             validation_number,
                             &all_windows,
                             lost,
+                            verbose_log,
+                            &stop,
                         ) {
-                            panic!("Device lost: {err}");
+                            RecoveryOutcome::Recovered => {
+                                next_recovery_at = None;
+                                recovery_failures = 0;
+                                busy_retries = 0;
+                                last_recovery_error = None;
+                            }
+                            RecoveryOutcome::Busy => {
+                                if stop.load(Ordering::Acquire) {
+                                    break;
+                                }
+                                const BUSY_BACKOFF_MS: &[u64] = &[50, 100, 250, 1000];
+                                let delay = std::time::Duration::from_millis(
+                                    BUSY_BACKOFF_MS
+                                        [(busy_retries as usize).min(BUSY_BACKOFF_MS.len() - 1)],
+                                );
+                                busy_retries = busy_retries.saturating_add(1);
+                                next_recovery_at = Some(std::time::Instant::now() + delay);
+                                if lost {
+                                    invalidate_devices.store(true, Ordering::Release);
+                                }
+                                let retry_epoch = frame_wake.epoch();
+                                frame_wake.wait_since(retry_epoch, &stop, delay);
+                                continue;
+                            }
+                            RecoveryOutcome::Failed(err) => {
+                                if stop.load(Ordering::Acquire) {
+                                    break;
+                                }
+                                const BACKOFF_SECS: &[u64] = &[1, 2, 5, 15];
+                                let delay = std::time::Duration::from_secs(
+                                    BACKOFF_SECS[(recovery_failures as usize)
+                                        .min(BACKOFF_SECS.len() - 1)],
+                                );
+                                recovery_failures = recovery_failures.saturating_add(1);
+                                busy_retries = 0;
+                                next_recovery_at = Some(std::time::Instant::now() + delay);
+                                let code = crate::device_fallback::hresult_of(&err);
+                                let should_log = last_recovery_error.is_none_or(|(last_code, at)| {
+                                    last_code != code
+                                        || at.elapsed() >= std::time::Duration::from_secs(60)
+                                });
+                                if should_log {
+                                    last_recovery_error =
+                                        Some((code, std::time::Instant::now()));
+                                    log::error!(
+                                        target: "argus::graphics",
+                                        "DirectX device recovery failed; code={}; backoff_s={}; scheduling retry",
+                                        code.map_or_else(|| "none".into(), |c| format!("0x{c:08X}")),
+                                        delay.as_secs(),
+                                    );
+                                }
+                                log::error!("DirectX device recovery failed: {err:#}");
+                                if lost {
+                                    invalidate_devices.store(true, Ordering::Release);
+                                }
+                                let retry_epoch = frame_wake.epoch();
+                                frame_wake.wait_since(retry_epoch, &stop, delay);
+                                continue;
+                            }
                         }
                     }
+                    // Read before the demand: a request or paint after this
+                    // point ends the wait below at once (see `frame_clock`).
                     let epoch = frame_wake.epoch();
                     let Some(windows) = all_windows.upgrade() else {
                         break;
                     };
-                    let visible = windows.read().iter().any(|window| unsafe {
-                        IsWindowVisible(window.as_raw()).as_bool()
-                            && !IsIconic(window.as_raw()).as_bool()
-                    });
-                    if !visible {
+                    for window in windows.read().iter() {
+                        let shown = is_window_presentable(window.as_raw());
+                        if window.presentable.swap(shown, Ordering::Relaxed) != shown {
+                            unsafe {
+                                PostMessageW(
+                                    Some(window.as_raw()),
+                                    WM_GPUI_PRESENTABILITY_CHANGED,
+                                    WPARAM(validation_number),
+                                    LPARAM(0),
+                                )
+                            }
+                            .log_err();
+                        }
+                    }
+                    let demand = invalidated
+                        || windows.read().iter().any(|window| {
+                            window.is_presented() && window.frame_demand.is_pending()
+                        });
+                    if !demand {
                         for window in windows.read().iter() {
-                            window.frame_signal.take();
+                            if !window.is_presented() {
+                                window.frame_signal.take();
+                            }
                         }
                         drop(windows);
-                        // Keep device-loss checks bounded while idle. Restoring,
-                        // opening a window or shutting down wakes this at once.
+                        // No shown window has anything to draw. A frame
+                        // request, a paint, restoring or opening a window and
+                        // shutting down wake this at once; the timeout keeps
+                        // device-loss checks bounded while idle.
                         frame_wake.wait_since(epoch, &stop, std::time::Duration::from_secs(1));
                         continue;
                     }
@@ -542,17 +656,20 @@ impl WindowsPlatform {
                     if stop.load(Ordering::Acquire) {
                         break;
                     }
+                    invalidated = false;
                     for hwnd in windows.read().iter() {
+                        if !hwnd.is_presented() {
+                            hwnd.frame_signal.take();
+                            continue;
+                        }
+                        if !hwnd.frame_demand.take_at_vblank() {
+                            continue;
+                        }
+                        invalidated = true;
+                        if let Some(signal_at) = signal_at {
+                            hwnd.frame_signal.record(signal_at, signal_source);
+                        }
                         unsafe {
-                            if !IsWindowVisible(hwnd.as_raw()).as_bool()
-                                || IsIconic(hwnd.as_raw()).as_bool()
-                            {
-                                hwnd.frame_signal.take();
-                                continue;
-                            }
-                            if let Some(signal_at) = signal_at {
-                                hwnd.frame_signal.record(signal_at, signal_source);
-                            }
                             RedrawWindow(Some(hwnd.as_raw()), None, None, RDW_INVALIDATE)
                                 .ok()
                                 .log_err();
@@ -825,12 +942,23 @@ impl Platform for WindowsPlatform {
         if !self.is_windowed() {
             return Err(anyhow!("cannot open windows while headless"));
         }
-        let window = WindowsWindow::new(handle, options, self.generate_creation_info())?;
+        let window = WindowsWindow::new(handle, options, self.generate_creation_info());
+        let replaced = crate::device_fallback::take_replacement();
+        let window = window.inspect_err(|_| {
+            if let Some(devices) = replaced.clone() {
+                self.adopt_replacement_devices(devices);
+            }
+        })?;
         let handle = window.get_raw_handle();
         self.raw_window_handles.write().push(TrackedWindow {
             handle: handle.into(),
             frame_signal: window.state.frame_signal.clone(),
+            frame_demand: window.state.frame_demand.clone(),
+            presentable: Arc::new(AtomicBool::new(false)),
         });
+        if let Some(devices) = replaced {
+            self.adopt_replacement_devices(devices);
+        }
         self.inner.state.frame_wake.wake();
 
         Ok(Box::new(window))
@@ -1006,8 +1134,9 @@ impl Platform for WindowsPlatform {
             .log_err();
     }
 
-    fn dismiss_system_notification(&self, tag: &str) {
+    fn dismiss_system_notification(&self, tag: &str) -> Task<()> {
         self.system_notifications.borrow_mut().dismiss(tag);
+        Task::ready(())
     }
 
     fn on_system_notification_response(
@@ -1296,8 +1425,9 @@ impl WindowsPlatformInner {
             | WM_GPUI_DISPLAYS_CHANGED
             | WM_GPUI_GPU_DEVICE_LOST
             | WM_GPUI_TRIM_IDLE_DEVICE
-            | WM_GPUI_VISIBILITY_CHANGED => self.handle_gpui_events(msg, wparam, lparam),
-            WM_POWERBROADCAST => self.handle_power_broadcast(wparam, lparam),
+            | WM_GPUI_VISIBILITY_CHANGED
+            | WM_GPUI_POWER_BROADCAST => self.handle_gpui_events(msg, wparam, lparam),
+            WM_POWERBROADCAST => self.handle_power_broadcast(handle, wparam, lparam),
             WM_DISPLAYCHANGE => self.handle_display_change(handle),
             WM_QUERYENDSESSION => Some(1),
             WM_ENDSESSION if wparam.0 != 0 => self.handle_end_session(),
@@ -1333,6 +1463,7 @@ impl WindowsPlatformInner {
                 self.state.frame_wake.wake();
                 Some(0)
             }
+            WM_GPUI_POWER_BROADCAST => self.handle_deferred_power_broadcast(lparam),
             _ => unreachable!(),
         }
     }
@@ -1343,30 +1474,33 @@ impl WindowsPlatformInner {
         let Some(windows) = self.raw_window_handles.upgrade() else {
             return;
         };
-        if windows.read().iter().any(|window| unsafe {
-            IsWindowVisible(window.as_raw()).as_bool() && !IsIconic(window.as_raw()).as_bool()
-        }) {
+        if windows
+            .read()
+            .iter()
+            .any(|window| is_window_presentable(window.as_raw()))
+        {
             return;
         }
-        let device = self
-            .state
-            .directx_devices
-            .borrow()
-            .as_ref()
-            .and_then(|devices| {
-                devices
+        let devices = self.state.directx_devices.borrow();
+        if let Some(devices) = devices.as_ref() {
+            unsafe {
+                // Flush pending release packets in the immediate context so
+                // `IDXGIDevice3::Trim` can reclaim freed textures and buffers.
+                devices.device_context.Flush();
+                if let Ok(dxgi) = devices
                     .device
                     .cast::<windows::Win32::Graphics::Dxgi::IDXGIDevice3>()
-                    .ok()
-            });
-        if let Some(device) = device {
-            unsafe {
-                device.Trim();
+                {
+                    dxgi.Trim();
+                }
             }
         }
     }
 
     fn handle_display_change(&self, handle: HWND) -> Option<isize> {
+        self.state
+            .refresh_interval_dirty
+            .store(true, Ordering::Release);
         // Broadcasts can be delivered while the app is mid-update, e.g. inside a
         // COM call, so report the change from the message loop instead.
         unsafe {
@@ -1449,8 +1583,13 @@ impl WindowsPlatformInner {
                     if peek_msg(&mut msg, PM_QS_PAINT) {
                         process_message(&msg);
                     }
-                    while peek_msg(&mut msg, PM_QS_INPUT) {
+                    // Cap input draining per turn so 4-8 kHz pointers cannot
+                    // starve foreground tasks, paints, or quit handling.
+                    const MAX_DRAINED_INPUT_MESSAGES: usize = 64;
+                    let mut drained = 0;
+                    while drained < MAX_DRAINED_INPUT_MESSAGES && peek_msg(&mut msg, PM_QS_INPUT) {
                         process_message(&msg);
+                        drained += 1;
                     }
                     // Allow the main loop to process other gpui events before going back into `run_foreground_task`
                     unsafe {
@@ -1516,27 +1655,66 @@ impl WindowsPlatformInner {
         Some(0)
     }
 
-    fn handle_power_broadcast(&self, wparam: WPARAM, lparam: LPARAM) -> Option<isize> {
-        match wparam.0 as u32 {
-            PBT_APMSUSPEND => {
+    fn handle_power_broadcast(
+        &self,
+        handle: HWND,
+        wparam: WPARAM,
+        lparam: LPARAM,
+    ) -> Option<isize> {
+        // Broadcasts can be delivered synchronously inside a COM call while
+        // GPUI's AppCell is borrowed. Read any `lparam` payload immediately
+        // and defer callback dispatch to the message loop.
+        let encoded = match wparam.0 as u32 {
+            PBT_APMSUSPEND => Some(POWER_BROADCAST_SUSPEND),
+            PBT_APMRESUMEAUTOMATIC => {
+                self.state
+                    .refresh_interval_dirty
+                    .store(true, Ordering::Release);
+                Some(POWER_BROADCAST_RESUME)
+            }
+            PBT_POWERSETTINGCHANGE => unsafe { power_saving_status(lparam) }.map(|enabled| {
+                if enabled {
+                    POWER_BROADCAST_LOW_POWER_ON
+                } else {
+                    POWER_BROADCAST_LOW_POWER_OFF
+                }
+            }),
+            _ => None,
+        };
+        if let Some(kind) = encoded {
+            unsafe {
+                PostMessageW(
+                    Some(handle),
+                    WM_GPUI_POWER_BROADCAST,
+                    WPARAM(self.validation_number),
+                    LPARAM(kind),
+                )
+                .log_err();
+            }
+        }
+        Some(1)
+    }
+
+    fn handle_deferred_power_broadcast(&self, lparam: LPARAM) -> Option<isize> {
+        match lparam.0 {
+            POWER_BROADCAST_SUSPEND => {
                 self.with_callback(|callbacks| &callbacks.system_sleep, |callback| callback());
             }
-            PBT_APMRESUMEAUTOMATIC => {
+            POWER_BROADCAST_RESUME => {
                 self.with_callback(|callbacks| &callbacks.system_wake, |callback| callback());
             }
-            PBT_POWERSETTINGCHANGE => {
-                if let Some(enabled) = unsafe { power_saving_status(lparam) } {
-                    if self.state.low_power_mode_enabled.replace(enabled) != enabled {
-                        self.with_callback(
-                            |callbacks| &callbacks.low_power_mode_change,
-                            |callback| callback(),
-                        );
-                    }
+            POWER_BROADCAST_LOW_POWER_OFF | POWER_BROADCAST_LOW_POWER_ON => {
+                let enabled = lparam.0 == POWER_BROADCAST_LOW_POWER_ON;
+                if self.state.low_power_mode_enabled.replace(enabled) != enabled {
+                    self.with_callback(
+                        |callbacks| &callbacks.low_power_mode_change,
+                        |callback| callback(),
+                    );
                 }
             }
             _ => {}
         }
-        Some(1)
+        Some(0)
     }
 
     fn handle_device_lost(&self, lparam: LPARAM) -> Option<isize> {
@@ -1607,6 +1785,8 @@ pub(crate) struct WindowCreationInfo {
     pub(crate) invalidate_devices: Arc<AtomicBool>,
     /// Shared with [`WindowsPlatformState::draw_coordinator`] and every other window.
     pub(crate) draw_coordinator: Rc<DrawCoordinator>,
+    /// Wakes the frame clock when the window asks for a frame.
+    pub(crate) frame_wake: Arc<FrameWake>,
 }
 
 struct PlatformWindowCreateContext {
@@ -1879,71 +2059,160 @@ fn is_window_station_visible() -> bool {
     result.is_ok() && flags.dwFlags & WSF_VISIBLE as u32 != 0
 }
 
+const POWER_BROADCAST_SUSPEND: isize = 1;
+const POWER_BROADCAST_RESUME: isize = 2;
+const POWER_BROADCAST_LOW_POWER_OFF: isize = 3;
+const POWER_BROADCAST_LOW_POWER_ON: isize = 4;
+
+const MAX_RUNTIME_FALLBACK_ATTEMPTS: usize = 4;
+pub(crate) const DEVICE_LOST_BUSY: isize = 2;
+
+enum RecoveryOutcome {
+    Recovered,
+    Busy,
+    Failed(anyhow::Error),
+}
+
 fn handle_gpu_device_lost(
     directx_devices: &mut DirectXDevices,
     platform_window: HWND,
     validation_number: usize,
     all_windows: &std::sync::Weak<RwLock<SmallVec<[TrackedWindow; 4]>>>,
     lost: bool,
-) -> Result<()> {
+    verbose_log: bool,
+    stop: &AtomicBool,
+) -> RecoveryOutcome {
+    let _quiet = crate::directx_devices::QuietRecoveryLogsGuard::enter(!verbose_log);
     let started = std::time::Instant::now();
     if lost {
-        log::info!(target: "argus::graphics", "DirectX device recovery started");
+        if verbose_log {
+            log::info!(target: "argus::graphics", "DirectX device recovery started");
+        }
         // Here we wait a bit to ensure the system has time to recover from the device lost state.
         // If we don't wait, the final drawing result will be blank.
-        std::thread::sleep(std::time::Duration::from_millis(350));
-    } else {
+        if !crate::directx_devices::sleep_interruptible(
+            std::time::Duration::from_millis(350),
+            stop,
+        ) {
+            return RecoveryOutcome::Failed(anyhow!(
+                "DirectX device recovery interrupted by shutdown"
+            ));
+        }
+    } else if verbose_log {
         // A requested change of renderer: the old device still works, and the
         // windows show nothing between giving it up and their next frame.
-        log::info!(
-            target: "argus::graphics",
-            "DirectX renderer change started; software={}",
-            gpui::windows_software_rendering_requested(),
-        );
+        crate::directx_devices::log_renderer_change(gpui::windows_graphics_request());
     }
 
-    *directx_devices = try_to_recover_from_device_lost(|| {
-        DirectXDevices::new().context("Failed to recreate new DirectX devices after device lost")
-    })?;
-    log::info!(target: "argus::graphics", "DirectX replacement device created");
+    let mut last_error: Option<anyhow::Error> = None;
+    for attempt in 0..MAX_RUNTIME_FALLBACK_ATTEMPTS {
+        if stop.load(Ordering::Acquire) {
+            return RecoveryOutcome::Failed(anyhow!(
+                "DirectX device recovery interrupted by shutdown"
+            ));
+        }
+        let create_result = if lost && attempt == 0 {
+            try_to_recover_devices(stop, || {
+                DirectXDevices::new()
+                    .context("Failed to recreate new DirectX devices after device lost")
+            })
+        } else {
+            try_to_recover_from_device_lost_until(stop, || {
+                DirectXDevices::new()
+                    .context("Failed to recreate new DirectX devices after device lost")
+            })
+        };
+        let replacement = match create_result {
+            Ok(devices) => devices,
+            Err(err) => {
+                // Do not exclude `directx_devices.adapter` on `DirectXDevices::new()`
+                // failure: `new()` may have failed transiently or on a different adapter.
+                last_error = Some(err);
+                break;
+            }
+        };
+        if verbose_log {
+            log::info!(target: "argus::graphics", "DirectX replacement device created");
+        }
 
-    let lparam = LPARAM(directx_devices as *const _ as _);
-    unsafe {
-        SendMessageW(
-            platform_window,
-            WM_GPUI_GPU_DEVICE_LOST,
-            Some(WPARAM(validation_number)),
-            Some(lparam),
-        );
-    }
+        let candidate_lparam = LPARAM(&replacement as *const _ as _);
+        let mut any_window_failed = false;
+        let mut any_window_busy = false;
+        if let Some(all_windows) = all_windows.upgrade() {
+            for_each_recovery_window(&all_windows, |window| {
+                if any_window_busy || any_window_failed {
+                    return;
+                }
+                let res = unsafe {
+                    SendMessageW(
+                        window.as_raw(),
+                        WM_GPUI_GPU_DEVICE_LOST,
+                        Some(WPARAM(validation_number)),
+                        Some(candidate_lparam),
+                    )
+                };
+                if res.0 == DEVICE_LOST_BUSY {
+                    any_window_busy = true;
+                } else if res.0 != 0 {
+                    any_window_failed = true;
+                }
+            });
+            if any_window_busy {
+                return RecoveryOutcome::Busy;
+            }
+            if any_window_failed {
+                last_error = Some(anyhow!("Window DirectX recovery failed on replacement device"));
+                if crate::device_fallback::exclude_adapter(&replacement.adapter) {
+                    continue;
+                }
+                break;
+            }
+        }
 
-    if let Some(all_windows) = all_windows.upgrade() {
-        for_each_recovery_window(&all_windows, |window| unsafe {
+        // Only publish the replacement to the platform state once every window
+        // accepted it cleanly.
+        *directx_devices = replacement;
+        let committed_lparam = LPARAM(directx_devices as *const _ as _);
+        unsafe {
             SendMessageW(
-                window.as_raw(),
+                platform_window,
                 WM_GPUI_GPU_DEVICE_LOST,
                 Some(WPARAM(validation_number)),
-                Some(lparam),
+                Some(committed_lparam),
             );
-        });
-        if lost {
-            std::thread::sleep(std::time::Duration::from_millis(200));
         }
-        for_each_recovery_window(&all_windows, |window| unsafe {
-            SendMessageW(
-                window.as_raw(),
-                WM_GPUI_FORCE_UPDATE_WINDOW,
-                Some(WPARAM(validation_number)),
-                None,
-            );
-        });
+
+        if let Some(all_windows) = all_windows.upgrade() {
+            if lost
+                && !crate::directx_devices::sleep_interruptible(
+                    std::time::Duration::from_millis(200),
+                    stop,
+                )
+            {
+                return RecoveryOutcome::Failed(anyhow!(
+                    "DirectX device recovery interrupted by shutdown"
+                ));
+            }
+            for_each_recovery_window(&all_windows, |window| unsafe {
+                SendMessageW(
+                    window.as_raw(),
+                    WM_GPUI_FORCE_UPDATE_WINDOW,
+                    Some(WPARAM(validation_number)),
+                    None,
+                );
+            });
+        }
+        log::info!(
+            target: "argus::graphics",
+            "DirectX window recovery completed; elapsed_ms={}",
+            started.elapsed().as_millis()
+        );
+        return RecoveryOutcome::Recovered;
     }
-    log::info!(
-        target: "argus::graphics",
-        "DirectX window recovery completed; elapsed_ms={}",
-        started.elapsed().as_millis()
-    );
-    Ok(())
+
+    RecoveryOutcome::Failed(
+        last_error.unwrap_or_else(|| anyhow!("DirectX device recovery exhausted all adapters")),
+    )
 }
 
 const PLATFORM_WINDOW_CLASS_NAME: PCWSTR = w!("Zed::PlatformWindow");
@@ -2055,6 +2324,7 @@ unsafe fn username_and_password(credential: &CREDENTIALW) -> Result<(String, Vec
 mod tests {
     use std::ffi::{OsStr, OsString};
 
+    use crate::clipboard::read_raw_clipboard_text;
     use crate::{read_from_clipboard, write_to_clipboard};
     use gpui::ClipboardItem;
     use windows::Win32::Security::Credentials::{
@@ -2157,6 +2427,23 @@ mod tests {
             Some(ClipboardItem::new_string_with_json_metadata(
                 "before after".to_string(),
                 vec![12],
+            )),
+        );
+
+        let item = ClipboardItem::new_string_with_json_metadata("a\nb\nc".to_string(), vec![5]);
+        write_to_clipboard(item.clone());
+        assert_eq!(read_raw_clipboard_text().as_deref(), Some("a\r\nb\r\nc"));
+        assert_eq!(read_from_clipboard(), Some(item));
+
+        let item =
+            ClipboardItem::new_string_with_json_metadata("a\r\nb\nc\rd".to_string(), vec![6]);
+        write_to_clipboard(item);
+        assert_eq!(read_raw_clipboard_text().as_deref(), Some("a\r\nb\r\nc\rd"));
+        assert_eq!(
+            read_from_clipboard(),
+            Some(ClipboardItem::new_string_with_json_metadata(
+                "a\nb\nc\rd".to_string(),
+                vec![6],
             )),
         );
     }

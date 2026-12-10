@@ -1,11 +1,15 @@
 //! Disk snapshots run on a worker; a slow or unavailable broker cannot stall
 //! process sampling. Local elevated hosts use the same read-only query.
-use std::sync::{Arc, Mutex, mpsc};
-use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
+use std::sync::Arc;
+#[cfg(test)]
+use std::sync::mpsc;
+use std::time::Duration;
 
 use argus_core::Snapshot;
-use argus_core::disk_process::{DiskFailure, DiskQuery, DiskRates, DiskSnapshot};
+use argus_core::disk_process::{DiskFailure, DiskQuery, DiskSnapshot};
+use argus_core::process::disk::DiskRates;
+
+use crate::poller::HostSnapshotPoller;
 
 const TIMEOUT: Duration = Duration::from_secs(2);
 /// At most this many distinct failures are handed to the host's log per run.
@@ -34,6 +38,10 @@ impl DiskMonitor {
     /// (`DiskClient::new_failure`). None without a query.
     pub fn snapshot(&self) -> Option<Result<DiskSnapshot, DiskFailure>> {
         self.reader.snapshot().map(|frame| (*frame).clone())
+    }
+
+    pub fn shutdown(&self) {
+        self.reader.stop();
     }
 
     #[cfg(test)]
@@ -120,19 +128,12 @@ fn from_service(reply: crate::util::Result<crate::Reply>) -> Read {
     }
 }
 
-#[derive(Clone, Default)]
-struct Cache {
-    frame: Option<Arc<DiskSnapshot>>,
-    failure: Option<DiskUnavailable>,
-    received: Option<Instant>,
-}
+type CachedDisk = Result<Arc<DiskSnapshot>, Option<DiskUnavailable>>;
 
 pub struct DiskClient {
-    tx: Option<mpsc::SyncSender<()>>,
-    cache: Arc<Mutex<Cache>>,
-    last: Cache,
-    thread: Option<JoinHandle<()>>,
+    poller: HostSnapshotPoller<CachedDisk>,
     rates: DiskRates,
+    last_failure: Option<DiskUnavailable>,
     /// Failures already handed out by `new_failure`.
     reported: Vec<DiskUnavailable>,
 }
@@ -144,44 +145,22 @@ impl DiskClient {
             if let Some(query) = &mut local {
                 return query.read().map_err(|e| Some(DiskUnavailable::Local(e)));
             }
-            let Ok(Some(pid)) = crate::install::running_pid() else {
-                return Err(None);
-            };
-            from_service(crate::pipe::request_with_timeout(
-                crate::PIPE_NAME,
-                pid,
-                crate::Operation::DiskSnapshot {},
-                TIMEOUT,
-            ))
+            match crate::service().call(crate::PIPE_NAME, crate::protocol::DiskSnapshotOp, TIMEOUT)
+            {
+                Ok(Some(reply)) => from_service(Ok(reply)),
+                Ok(None) => Err(None),
+                Err(code) => from_service(Err(code)),
+            }
         })
     }
 
     fn with_reader(mut read: impl FnMut() -> Read + Send + 'static) -> Self {
-        let (tx, rx) = mpsc::sync_channel(1);
-        let cache: Arc<Mutex<Cache>> = Arc::default();
-        let shared = cache.clone();
-        let thread = std::thread::Builder::new()
-            .name("argus-disk-client".into())
-            .spawn(move || {
-                while rx.recv().is_ok() {
-                    let (frame, failure) = match read() {
-                        Ok(frame) => (Some(Arc::new(frame)), None),
-                        Err(failure) => (None, failure),
-                    };
-                    *shared.lock().unwrap() = Cache {
-                        frame,
-                        failure,
-                        received: Some(Instant::now()),
-                    };
-                }
-            })
-            .expect("spawn disk client");
         Self {
-            tx: Some(tx),
-            cache,
-            last: Cache::default(),
-            thread: Some(thread),
+            poller: HostSnapshotPoller::spawn_triggered("argus-disk-client", move || {
+                read().map(Arc::new)
+            }),
             rates: DiskRates::default(),
+            last_failure: None,
             reported: Vec::new(),
         }
     }
@@ -190,7 +169,7 @@ impl DiskClient {
     /// comes up (and only a few of them per run), for the host to log once:
     /// otherwise the disk columns would just stay empty without a trace.
     pub fn new_failure(&mut self) -> Option<DiskUnavailable> {
-        let failure = self.last.failure?;
+        let failure = self.last_failure?;
         if self.reported.len() >= MAX_REPORTED || self.reported.contains(&failure) {
             return None;
         }
@@ -199,38 +178,31 @@ impl DiskClient {
     }
 
     pub fn enrich(&mut self, snapshot: &mut Snapshot, interval: Duration) {
-        if snapshot.processes.iter().any(|p| p.disk_read.is_some()) {
+        // Native counters: rates from the second sample on, and totals from
+        // the first while the optional columns' counters are on.
+        let native = |p: &argus_core::ProcessRow| {
+            p.disk_read.is_some()
+                || p.extra
+                    .as_ref()
+                    .is_some_and(|extra| extra.disk_read_total.is_some())
+        };
+        if snapshot.processes.iter().any(native) {
             self.rates = DiskRates::default();
             return;
         }
-        if let Some(tx) = &self.tx {
-            let _ = tx.try_send(());
-        }
-        if let Ok(cache) = self.cache.try_lock() {
-            self.last = cache.clone();
-        }
-        let frame = self
-            .last
-            .received
-            .filter(|at| at.elapsed() <= interval * 2 + TIMEOUT)
-            .and(self.last.frame.as_deref());
+        self.poller.trigger();
+        let cached = self.poller.poll_latest();
+        self.last_failure = cached.and_then(|c| c.value.as_ref().err().copied().flatten());
+        let frame = cached
+            .filter(|c| c.received.elapsed() <= interval * 2 + TIMEOUT)
+            .and_then(|c| c.value.as_deref().ok());
         if let Some(frame) = frame {
             self.rates.apply(frame, &mut snapshot.processes);
         } else {
             self.rates = DiskRates::default();
             for process in &mut snapshot.processes {
-                process.disk_read = None;
-                process.disk_write = None;
+                argus_core::process::disk::fill(process, None, None);
             }
-        }
-    }
-}
-
-impl Drop for DiskClient {
-    fn drop(&mut self) {
-        self.tx = None;
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
         }
     }
 }
@@ -271,55 +243,19 @@ mod tests {
 
     fn process(pid: u32, disk: Option<u64>) -> argus_core::ProcessRow {
         argus_core::ProcessRow {
-            listed_by_roster: false,
-            counters_pending: false,
-            sequence_number: None,
-            instance_key: None,
-            stale: false,
-            sample_reused: false,
-            counters: Default::default(),
             pid,
-            ppid: 0,
-            create_time: 10,
+            create_time: argus_core::ProcessBirthMs::from_raw(10),
             name: "example.exe".into(),
-            path: None,
-            description: None,
-            company: None,
-            version: None,
-            facts: Default::default(),
-            icon: None,
-            web_view: None,
-            windows_process: false,
-            cpu: 0.0,
-            cpu_time: 0,
-            private_ws: 0,
-            working_set: 0,
-            commit: 0,
-            io_read: 0,
-            io_write: 0,
-            io_other: 0,
             disk_read: disk,
             disk_write: disk,
-            gpu: 0.0,
-            gpu_engine: None,
-            gpu_engines: Vec::new(),
             gpu_dedicated: Some(0),
             gpu_shared: Some(0),
-            net_sent: 0,
-            net_received: 0,
-            power: None,
-            power_trend: None,
             threads: 1,
             handles: 1,
             session_id: 1,
             base_priority: 8,
-            suspended: false,
-            frozen: false,
-            efficiency: false,
-            io_priority: None,
-            memory_priority: None,
-            cpu_sets: None,
-            app_window: false,
+            extra: Some(Box::default()),
+            ..Default::default()
         }
     }
 
@@ -350,22 +286,23 @@ mod tests {
     }
 
     fn cache(client: &DiskClient, sampled_at_ms: u64, bytes: u64, age: Duration) {
-        *client.cache.lock().unwrap() = Cache {
-            frame: Some(Arc::new(DiskSnapshot {
+        use std::time::Instant;
+        *client.poller.cache().lock().unwrap() = Some(crate::poller::CachedSnapshot {
+            value: Ok(Arc::new(DiskSnapshot {
                 sampled_at_ms,
-                counters: vec![(17, 10, bytes, bytes)],
+                counters: vec![(17, argus_core::ProcessBirthMs::from_raw(10), bytes, bytes)],
+                operations: vec![(bytes / 4096, bytes / 4096)],
             })),
-            failure: None,
-            received: Instant::now().checked_sub(age),
-        };
+            received: Instant::now().checked_sub(age).unwrap_or_else(Instant::now),
+        });
     }
 
     fn fail(client: &DiskClient, failure: DiskUnavailable) {
-        *client.cache.lock().unwrap() = Cache {
-            frame: None,
-            failure: Some(failure),
-            received: Some(Instant::now()),
-        };
+        use std::time::Instant;
+        *client.poller.cache().lock().unwrap() = Some(crate::poller::CachedSnapshot {
+            value: Err(Some(failure)),
+            received: Instant::now(),
+        });
     }
 
     #[test]
@@ -411,9 +348,9 @@ mod tests {
     #[test]
     fn service_replies_map_to_snapshots_or_reasons() {
         let failure = DiskFailure::Query(0xC000_0022_u32 as i32);
-        let reply = crate::protocol::execute(
+        let reply = crate::operations::execute(
             crate::Operation::DiskSnapshot {},
-            &crate::protocol::Context::testing(),
+            &crate::operations::Context::testing(),
             1,
         );
         assert_eq!(
@@ -434,12 +371,17 @@ mod tests {
         );
         let frame = DiskSnapshot {
             sampled_at_ms: 5,
-            counters: vec![(17, 10, 1, 2)],
+            counters: vec![(17, argus_core::ProcessBirthMs::from_raw(10), 1, 2)],
+            operations: vec![(3, 4)],
         };
         let Ok(back) = from_service(Ok(crate::Reply::Disk(Some(frame)))) else {
             panic!("a snapshot is a snapshot");
         };
-        assert_eq!(back.counters, [(17, 10, 1, 2)]);
+        assert_eq!(
+            back.counters,
+            [(17, argus_core::ProcessBirthMs::from_raw(10), 1, 2)]
+        );
+        assert_eq!(back.operations, [(3, 4)]);
     }
 
     #[test]
@@ -449,6 +391,15 @@ mod tests {
         client.enrich(&mut rows, Duration::from_secs(1));
         assert_eq!(rows.processes[0].disk_read, Some(4096));
         assert_eq!(rows.processes[1].disk_read, None);
+        // The first native sample has totals but no rates yet.
+        let mut first = process(19, None);
+        first.extra.as_mut().unwrap().disk_read_total = Some(0);
+        let mut rows = snapshot(vec![first]);
+        client.enrich(&mut rows, Duration::from_secs(1));
+        assert_eq!(
+            rows.processes[0].extra.as_ref().unwrap().disk_read_total,
+            Some(0)
+        );
         assert!(calls.recv_timeout(Duration::from_millis(100)).is_err());
         drop(gate);
     }
@@ -460,17 +411,27 @@ mod tests {
         let sample = |client: &mut DiskClient| {
             let mut rows = snapshot(vec![process(17, None)]);
             client.enrich(&mut rows, Duration::from_secs(1));
-            (rows.processes[0].disk_read, rows.processes[0].disk_write)
+            let p = &rows.processes[0];
+            let extra = p.extra.as_ref().unwrap();
+            (
+                p.disk_read,
+                p.disk_write,
+                extra.disk_read_ops,
+                extra.disk_read_total,
+            )
         };
-        // The first snapshot is only a baseline.
+        // The first snapshot is only a baseline for the rates.
         cache(&client, 1000, 0, Duration::ZERO);
-        assert_eq!(sample(&mut client), (None, None));
+        assert_eq!(sample(&mut client), (None, None, None, Some(0)));
         calls.recv_timeout(Duration::from_secs(2)).unwrap();
         cache(&client, 2000, 4096, Duration::ZERO);
-        assert_eq!(sample(&mut client), (Some(4096), Some(4096)));
+        assert_eq!(
+            sample(&mut client),
+            (Some(4096), Some(4096), Some(1), Some(4096))
+        );
         // Older than two intervals plus the request timeout: not reused.
         cache(&client, 3000, 8192, Duration::from_secs(5));
-        assert_eq!(sample(&mut client), (None, None));
+        assert_eq!(sample(&mut client), (None, None, None, None));
         drop(gate);
     }
 }

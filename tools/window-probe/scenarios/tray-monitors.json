@@ -1,0 +1,15 @@
+[
+  {"name":"fg-monitors-off","seconds":10,"state":{"page":"processes","view":"apps","details":"closed","motion":"fluid","preference":{"memory.releaseHidden":1}}},
+  {"name":"minimized-monitors-off","seconds":10,"minimized":true,"state":{}},
+  {"name":"tray-initial-off","seconds":10,"hidden":true,"state":{}},
+  {"name":"tray-release-wait","seconds":55,"hidden":true,"state":{}},
+  {"name":"tray-reclaimed-off","seconds":12,"hidden":true,"state":{}},
+  {"name":"fg-restored-off","seconds":8,"state":{"page":"processes","view":"apps","details":"closed","motion":"fluid"}},
+  {"name":"fg-desktop-on","seconds":10,"state":{"page":"processes","motion":"fluid","desktopMonitor":{"enabled":true,"style":"curves","metrics":["cpu","memory","gpu","disk","network"]}}},
+  {"name":"tray-desktop-on","seconds":12,"hidden":true,"state":{}},
+  {"name":"fg-both-monitors-on","seconds":10,"state":{"page":"processes","motion":"fluid","taskbarMonitor":{"enabled":true,"metrics":["cpu","memory","gpu","network"]}}},
+  {"name":"tray-both-monitors-on","seconds":12,"hidden":true,"state":{}},
+  {"name":"fg-taskbar-only","seconds":10,"state":{"page":"processes","motion":"fluid","desktopMonitor":{"enabled":false}}},
+  {"name":"tray-taskbar-only","seconds":12,"hidden":true,"state":{}},
+  {"name":"fg-monitors-teardown","seconds":10,"state":{"page":"processes","motion":"fluid","taskbarMonitor":{"enabled":false}}}
+]

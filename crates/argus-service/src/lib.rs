@@ -7,27 +7,42 @@ mod cleanup;
 mod diagnostics;
 mod disk;
 pub mod driver;
+pub mod folder;
 mod handles;
+mod holders;
 mod install;
+mod layout;
 mod network;
+mod operations;
+mod owner;
+mod pe_version;
 mod pipe;
+mod pipe_server;
+mod poller;
 mod protocol;
+mod registration;
 mod security;
 mod sensors;
 mod server;
 mod snapshot;
 pub mod taskmgr;
+mod uac;
+pub mod user_pipe;
 mod util;
+mod verified;
 
-use argus_core::tr;
-
+pub use admin::AdminError;
 pub use background::{NetworkClient, RuleRunner};
 pub use diagnostics::ServiceDiagnostics;
 pub use disk::DiskClient;
-pub use install::{Damage, ServiceStatus, manage, status};
+pub use driver::{DriverError, ForeignDriverReason};
+pub use install::{
+    Damage, ManageServiceAction, RepairAction, ServiceState, ServiceStatus, manage, status,
+};
 pub use network::NetworkFrame;
-pub use protocol::{Operation, Reply};
-pub use sensors::SensorClient;
+pub use protocol::{Operation, Reply, RpcOperation};
+pub use sensors::{MAX_SENSOR_POLL, SensorClient};
+pub use util::{ServiceIssue, UnsafeReason, issue_for_path};
 
 pub const SERVICE_NAME: &str = if cfg!(debug_assertions) {
     "ArgusPrivilegedDev"
@@ -53,16 +68,22 @@ const REMOVE_ARG: &str = "--argus-service-remove";
 /// installed service in the same elevation.
 const REFRESH_ARG: &str = "--argus-service-refresh";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
-const PROTOCOL: u32 = 12;
+const PROTOCOL: u32 = 13;
 
 /// Handle service/helper modes before starting the native UI, its singleton or sampler.
 pub fn run_mode() -> Option<i32> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
-        Some(driver::MANAGE_ARG) if args.len() == 1 => Some(diagnostics::helper(
-            "sensor driver helper",
-            driver::run_helper,
-        )),
+        Some(driver::MANAGE_ARG) if args.len() == 1 => {
+            Some(diagnostics::helper("sensor driver helper", || {
+                driver::run_helper(false)
+            }))
+        }
+        Some(driver::REPLACE_ARG) if args.len() == 1 => {
+            Some(diagnostics::helper("sensor driver helper", || {
+                driver::run_helper(true)
+            }))
+        }
         Some(handles::WORKER_ARG) if args.len() == 2 => Some(handles::worker(&args[1]) as i32),
         Some(SERVICE_ARG) if args.len() == 1 => {
             argus_core::diagnostics::capture_helper_failures();
@@ -89,6 +110,7 @@ pub fn run_mode() -> Option<i32> {
             | REFRESH_ARG
             | handles::WORKER_ARG
             | driver::MANAGE_ARG
+            | driver::REPLACE_ARG
             | driver::CLEANUP_ARG,
         ) => Some(87),
         _ => None,
@@ -100,58 +122,73 @@ pub fn run_mode() -> Option<i32> {
 /// installed; the uninstaller asks the user what to do otherwise.
 fn remove_for_uninstall() -> i32 {
     match status() {
-        Ok(s) if s.state == "notInstalled" => 0,
-        _ => match manage("uninstall") {
+        // Nothing registered, though files may be left: another program (a
+        // security product, say) deleted the registration. They go without a
+        // question, and never hold up the uninstall: the uninstaller already
+        // runs elevated, and a removal deletes only by name.
+        Ok(s) if s.state == ServiceState::NotInstalled => {
+            let _ = crate::util::stage(
+                "privileged service leftover removal",
+                install::run_helper("uninstall", ""),
+            );
+            0
+        }
+        _ => match manage(ManageServiceAction::Uninstall) {
             // Deleted, with its files: a registration that another program's
             // handle still keeps goes when that closes.
-            Ok(s) if matches!(s.state, "notInstalled" | "deletePending") => 0,
+            Ok(s)
+                if matches!(
+                    s.state,
+                    ServiceState::NotInstalled | ServiceState::DeletePending
+                ) =>
+            {
+                0
+            }
             _ => 1,
         },
     }
 }
 
+/// The running service this host talks to, verified and pinned for as long
+/// as the cache keeps it (`verified`). Wired here, so that the cache does
+/// not name the installation whose check it runs.
+pub(crate) fn service() -> &'static verified::VerifiedService {
+    static SERVICE: std::sync::OnceLock<verified::VerifiedService> = std::sync::OnceLock::new();
+    SERVICE.get_or_init(|| verified::VerifiedService::new(verified::TTL, install::running_pid))
+}
+
 /// Handle queries are read-only, so a failed service query can safely fall
 /// back to the current account. Keep its failure visible with partial results.
 pub fn find_handle_lockers(paths: Vec<String>) -> argus_core::handles::HandleReport {
-    let service = install::running_pid()
-        .map_err(util::message)
-        .and_then(|pid| {
-            pid.map(|pid| {
-                pipe::request_with_timeout(
-                    PIPE_NAME,
-                    pid,
-                    Operation::FindHandles {
-                        paths: paths.clone(),
-                    },
-                    std::time::Duration::from_secs(20),
-                )
-                .map_err(util::message)
-            })
-            .transpose()
-        });
+    use argus_core::actions::ActionError;
+    use argus_core::handles::HandleFailure;
+    let service = service().request(
+        PIPE_NAME,
+        Operation::FindHandles {
+            paths: paths.clone(),
+        },
+        std::time::Duration::from_secs(20),
+    );
     let fallback = match service {
         Ok(Some(Reply::Handles(mut report))) if report.summary.available => {
             report.summary.via_service = true;
             return report;
         }
-        Ok(Some(Reply::Handles(report))) => Fallback::ServiceFailed(
-            report
-                .summary
-                .error
-                .unwrap_or_else(|| tr!("service.handles.unavailable")),
-        ),
+        Ok(Some(Reply::Handles(report))) => Fallback::ServiceFailed(Box::new(
+            report.summary.error.unwrap_or(HandleFailure::Unavailable),
+        )),
         Ok(None) => Fallback::NoService,
-        Ok(Some(Reply::Error(argus_core::actions::ActionError::Os(message)))) => {
-            Fallback::ServiceFailed(message)
+        Ok(Some(Reply::Error(error @ ActionError::Os { .. }))) => {
+            Fallback::ServiceFailed(Box::new(HandleFailure::from_action_error(error)))
         }
-        Ok(Some(Reply::Error(_))) => Fallback::Note(tr!("service.handles.serviceIncompleteLocal")),
-        Ok(_) => Fallback::Note(tr!("service.handles.serviceOutdated")),
-        Err(error) => Fallback::Note(tr!("service.handles.serviceUnavailable", error = error)),
+        Ok(Some(Reply::Error(_))) => Fallback::IncompleteLocal,
+        Ok(_) => Fallback::Outdated,
+        Err(code) => Fallback::Unavailable {
+            code,
+            path: util::error_path(code, install::directory().ok().as_deref()),
+        },
     };
     let mut report = handles::scan_local(paths);
-    // The message explains the service; the interface does not also suggest
-    // enabling it.
-    report.summary.service_asked = !matches!(fallback, Fallback::NoService);
     report.summary.error = fallback.error(report.summary.error.take());
     report
 }
@@ -159,29 +196,44 @@ pub fn find_handle_lockers(paths: Vec<String>) -> argus_core::handles::HandleRep
 /// Why handles were scanned locally rather than by the service.
 enum Fallback {
     NoService,
-    /// Shown with the local results.
-    Note(String),
+    IncompleteLocal,
+    Outdated,
+    Unavailable {
+        code: u32,
+        path: Option<String>,
+    },
     /// The service's scan failed with this error.
-    ServiceFailed(String),
+    ServiceFailed(Box<argus_core::handles::HandleFailure>),
 }
 
 impl Fallback {
-    /// The message for a local scan that ended with `local`.
-    fn error(self, local: Option<String>) -> Option<String> {
-        let note = match self {
-            Self::NoService => return local,
-            Self::Note(note) => note,
-            // Both scans read the same system tables, so they often fail the
-            // same way: say it once.
-            Self::ServiceFailed(error) if local.as_ref() == Some(&error) => {
-                return Some(tr!("service.handles.bothIncomplete", error = error));
+    /// The structured failure for a local scan that ended with `local`.
+    fn error(
+        self,
+        local: Option<argus_core::handles::HandleFailure>,
+    ) -> Option<argus_core::handles::HandleFailure> {
+        use argus_core::handles::HandleFailure;
+        match self {
+            Self::NoService => local,
+            Self::IncompleteLocal => Some(HandleFailure::ServiceIncompleteLocal {
+                local: local.map(Box::new),
+            }),
+            Self::Outdated => Some(HandleFailure::ServiceOutdated {
+                local: local.map(Box::new),
+            }),
+            Self::Unavailable { code, path } => Some(HandleFailure::ServiceUnavailable {
+                code,
+                path,
+                local: local.map(Box::new),
+            }),
+            Self::ServiceFailed(error) if local.as_ref() == Some(error.as_ref()) => {
+                Some(HandleFailure::BothIncomplete { error })
             }
-            Self::ServiceFailed(error) => tr!("service.handles.serviceIncomplete", error = error),
-        };
-        Some(match local {
-            Some(local) => tr!("app.join", first = note, second = local),
-            None => note,
-        })
+            Self::ServiceFailed(service) => Some(HandleFailure::ServiceIncomplete {
+                service,
+                local: local.map(Box::new),
+            }),
+        }
     }
 }
 
@@ -216,18 +268,13 @@ pub fn disk_details(index: u32) -> argus_core::hardware::disk_details::DiskDetai
 
 /// None means no service is installed. Once connected, never retry a mutation
 /// locally: a lost reply does not tell us whether the operation already ran.
-pub fn request(operation: Operation) -> Result<Option<Reply>, String> {
-    let Some(pid) = util::stage(
-        "privileged operation service lookup",
-        install::running_pid(),
+pub fn request(operation: Operation) -> Result<Option<Reply>, ServiceIssue> {
+    let install_dir = install::directory().ok();
+    util::stage(
+        "privileged operation service request",
+        service().request(PIPE_NAME, operation, pipe::REQUEST_TIMEOUT),
     )
-    .map_err(util::message)?
-    else {
-        return Ok(None);
-    };
-    pipe::request(PIPE_NAME, pid, operation)
-        .map(Some)
-        .map_err(util::message)
+    .map_err(|code| util::issue(code, install_dir.as_deref()))
 }
 
 /// How the privileged service took an operation of the host.
@@ -243,87 +290,97 @@ pub enum Routed {
 
 /// Like `request`, telling an outdated service from a failed one. The only
 /// error after which the host may still act itself is `Outdated`.
-pub fn route(operation: Operation) -> Result<Routed, String> {
-    let Some(pid) = install::running_pid().map_err(util::message)? else {
-        return Ok(Routed::Absent);
-    };
-    match pipe::request(PIPE_NAME, pid, operation) {
-        Ok(reply) => Ok(Routed::Replied(Box::new(reply))),
+pub fn route(operation: Operation) -> Result<Routed, ServiceIssue> {
+    let install_dir = install::directory().ok();
+    match service().request(PIPE_NAME, operation, pipe::REQUEST_TIMEOUT) {
+        Ok(None) => Ok(Routed::Absent),
+        Ok(Some(reply)) => Ok(Routed::Replied(Box::new(reply))),
         Err(util::INCOMPATIBLE) => Ok(Routed::Outdated),
-        Err(e) => Err(util::message(e)),
+        Err(code) => Err(util::issue(code, install_dir.as_deref())),
     }
 }
 
 /// What went wrong according to `status`, in fixed words for the diagnostic
-/// log (its error is translated). None without an error, and when the only
-/// one is that another account owns the service, which the log says anyway.
-/// Prefer the original numeric result over localized text. The text fallback
-/// supports callers that construct a status without a native result.
+/// log. None without an error, and when the only one is that another account
+/// owns the service, which the log says anyway.
 pub fn status_issue(status: &ServiceStatus) -> Option<std::borrow::Cow<'static, str>> {
-    if let Some(code) = status.error_code {
-        return (code != util::OTHER_OWNER).then(|| argus_core::diagnostics::code(code).into());
-    }
-    let error = status.error.as_deref()?;
-    if error == util::message(util::OTHER_OWNER) {
-        None
-    } else if error == util::message(util::INCOMPATIBLE) {
-        Some("incompatible protocol".into())
-    } else if error == util::message(1460) {
-        Some("timeout".into())
-    } else {
-        Some(argus_core::diagnostics::failure(error))
+    match status.error.as_ref()? {
+        ServiceIssue::OtherOwner => None,
+        issue => Some(issue.diagnostic()),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use argus_core::handles::HandleFailure;
 
     #[test]
     fn status_issue_names_the_cause_in_fixed_words() {
-        let issue = |error: Option<String>| {
+        let issue = |error: Option<ServiceIssue>| {
             status_issue(&ServiceStatus {
                 authorized: true,
                 error,
-                ..ServiceStatus::new("running")
+                ..ServiceStatus::new(ServiceState::Running)
             })
             .map(|s| s.into_owned())
         };
         assert_eq!(issue(None), None);
-        assert_eq!(issue(Some(util::message(util::OTHER_OWNER))), None);
+        assert_eq!(issue(Some(ServiceIssue::OtherOwner)), None);
         assert_eq!(
-            issue(Some(util::message(util::INCOMPATIBLE))).as_deref(),
+            issue(Some(ServiceIssue::Incompatible)).as_deref(),
             Some("incompatible protocol")
         );
-        assert_eq!(issue(Some(util::message(1460))).as_deref(), Some("timeout"));
         assert_eq!(
-            issue(Some(util::message(109))).as_deref(),
-            Some("pipe closed (os error 109)")
+            issue(Some(ServiceIssue::Timeout)).as_deref(),
+            Some("timeout")
         );
         assert_eq!(
-            issue(Some(util::message(5))).as_deref(),
-            Some("access denied (os error 5)")
+            issue(Some(ServiceIssue::Os { code: 109 })),
+            Some(argus_core::diagnostics::code(109))
+        );
+        assert_eq!(
+            issue(Some(ServiceIssue::Os { code: 5 })),
+            Some(argus_core::diagnostics::code(5))
         );
     }
 
     #[test]
     fn a_failure_shared_by_the_service_and_the_local_scan_is_shown_once() {
-        let error = "0xC0000004".to_owned();
-        let once = Fallback::ServiceFailed(error.clone())
+        let error = HandleFailure::Action {
+            error: argus_core::actions::ActionError::Os { code: 0xC000_0004 },
+        };
+        let once = Fallback::ServiceFailed(Box::new(error.clone()))
             .error(Some(error.clone()))
             .unwrap();
-        assert_eq!(once.matches(&error).count(), 1);
-        let both = Fallback::ServiceFailed(error.clone())
-            .error(Some("0xC0000022".into()))
-            .unwrap();
-        assert!(both.contains(&error) && both.contains("0xC0000022"));
         assert_eq!(
-            Fallback::ServiceFailed(error.clone())
-                .error(None)
-                .unwrap()
-                .matches(&error)
-                .count(),
-            1
+            once,
+            HandleFailure::BothIncomplete {
+                error: Box::new(error.clone())
+            }
+        );
+        let local = HandleFailure::Action {
+            error: argus_core::actions::ActionError::Os { code: 0xC000_0022 },
+        };
+        let both = Fallback::ServiceFailed(Box::new(error.clone()))
+            .error(Some(local.clone()))
+            .unwrap();
+        assert_eq!(
+            both,
+            HandleFailure::ServiceIncomplete {
+                service: Box::new(error.clone()),
+                local: Some(Box::new(local)),
+            }
+        );
+        let only_service = Fallback::ServiceFailed(Box::new(error.clone()))
+            .error(None)
+            .unwrap();
+        assert_eq!(
+            only_service,
+            HandleFailure::ServiceIncomplete {
+                service: Box::new(error.clone()),
+                local: None,
+            }
         );
         assert_eq!(Fallback::NoService.error(None), None);
         assert_eq!(Fallback::NoService.error(Some(error.clone())), Some(error));

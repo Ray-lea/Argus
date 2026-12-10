@@ -1,0 +1,906 @@
+import assert from "node:assert/strict";
+import { readFile, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+
+/** In the page: the demo has hydrated and its window has opened, which it does only then (windowWait.ts). */
+export const demoOpen = () => {
+  const app = document.querySelector(".argus-app");
+  return (
+    !!app &&
+    Object.keys(app).some((key) => key.startsWith("__reactFiber")) &&
+    getComputedStyle(app).visibility === "visible"
+  );
+};
+
+async function clickAt(page, point, clickCount = 1) {
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: point.x, y: point.y });
+  await page.send("Input.dispatchMouseEvent", {
+    type: "mousePressed",
+    x: point.x,
+    y: point.y,
+    button: "left",
+    buttons: 1,
+    clickCount,
+  });
+  await page.send("Input.dispatchMouseEvent", {
+    type: "mouseReleased",
+    x: point.x,
+    y: point.y,
+    button: "left",
+    buttons: 0,
+    clickCount,
+  });
+}
+
+async function waitForPointerTarget(page, selector) {
+  await page.waitFor((targetSelector) => {
+    const target = document.querySelector(targetSelector);
+    if (!target || !target.getClientRects().length) return false;
+    const bounds = target.getBoundingClientRect();
+    const hit = document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2);
+    return hit === target || target.contains(hit);
+  }, selector);
+}
+
+async function clickSelector(page, selector, clickCount = 1) {
+  await waitForPointerTarget(page, selector);
+  const point = await page.eval((targetSelector) => {
+    const target = document.querySelector(targetSelector);
+    if (!target) return null;
+    const bounds = target.getBoundingClientRect();
+    return { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 };
+  }, selector);
+  assert(point, `Missing visible control: ${selector}`);
+  await clickAt(page, point, clickCount);
+}
+
+// The bar under the stage wraps where its chapters run long (Russian at
+// 1920 px), and the button then sits below a stage centred on the screen:
+// it is brought into view before the click.
+async function clickFullScreen(page) {
+  await page.eval(() => document.querySelector(".tour-full")?.scrollIntoView({ block: "nearest", behavior: "instant" }));
+  await clickSelector(page, ".tour-full");
+}
+
+async function activateFocusedButtonWithEnter(page) {
+  await page.send("Input.dispatchKeyEvent", {
+    type: "keyDown",
+    key: "Enter",
+    code: "Enter",
+    windowsVirtualKeyCode: 13,
+    text: "\r",
+    unmodifiedText: "\r",
+  });
+  await page.send("Input.dispatchKeyEvent", {
+    type: "keyUp",
+    key: "Enter",
+    code: "Enter",
+    windowsVirtualKeyCode: 13,
+  });
+}
+
+async function rightClickSelector(page, selector) {
+  const point = await page.eval((targetSelector) => {
+    const target = document.querySelector(targetSelector);
+    if (!target) return null;
+    const bounds = target.getBoundingClientRect();
+    return { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 };
+  }, selector);
+  assert(point, `Missing visible control: ${selector}`);
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: point.x, y: point.y });
+  await page.send("Input.dispatchMouseEvent", {
+    type: "mousePressed",
+    x: point.x,
+    y: point.y,
+    button: "right",
+    buttons: 2,
+    clickCount: 1,
+  });
+  await page.send("Input.dispatchMouseEvent", {
+    type: "mouseReleased",
+    x: point.x,
+    y: point.y,
+    button: "right",
+    buttons: 0,
+    clickCount: 1,
+  });
+}
+
+async function menuEntryChecked(page, label) {
+  return page.eval((entryLabel) => {
+    const entry = [...document.querySelectorAll(".a-menu[role='menu'] [role='menuitemcheckbox']")].find(
+      (candidate) => candidate.getClientRects().length && candidate.textContent.trim().startsWith(entryLabel),
+    );
+    return entry?.getAttribute("aria-checked") ?? null;
+  }, label);
+}
+
+async function clickMenuEntry(page, label) {
+  await page.waitFor((entryLabel) => {
+    const entry = [...document.querySelectorAll(".a-menu[role='menu'] [role='menuitemcheckbox']")].find(
+      (candidate) => candidate.textContent.trim().startsWith(entryLabel),
+    );
+    if (!entry) return false;
+    entry.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const bounds = entry.getBoundingClientRect();
+    const hit = document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2);
+    return hit === entry || entry.contains(hit);
+  }, label);
+  const point = await page.eval((entryLabel) => {
+    const entry = [...document.querySelectorAll(".a-menu[role='menu'] [role='menuitemcheckbox']")].find(
+      (candidate) => candidate.textContent.trim().startsWith(entryLabel),
+    );
+    if (!entry) return null;
+    entry.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const bounds = entry.getBoundingClientRect();
+    return { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 };
+  }, label);
+  assert(point, `Missing visibility menu entry: ${label}`);
+  await clickAt(page, point);
+}
+
+async function dismissDeviceMenu(page) {
+  const point = await page.eval(() => {
+    const frame = document.querySelector(".stage .window").getBoundingClientRect();
+    const x = frame.right + 12, y = frame.top + 16;
+    const hit = document.elementFromPoint(x, y);
+    return hit?.closest(".stage") && !hit.closest(".window, button, a") ? { x, y } : null;
+  });
+  assert(point, "The compact window has desktop space beside it");
+  await clickAt(page, point);
+  await page.waitFor(() => !document.querySelector(".a-menu[role='menu']"));
+}
+
+async function dragPointer(page, start, end) {
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: start.x, y: start.y });
+  await page.send("Input.dispatchMouseEvent", {
+    type: "mousePressed",
+    x: start.x,
+    y: start.y,
+    button: "left",
+    buttons: 1,
+    clickCount: 1,
+  });
+  await page.send("Input.dispatchMouseEvent", {
+    type: "mouseMoved",
+    x: end.x,
+    y: end.y,
+    button: "left",
+    buttons: 1,
+  });
+  await page.send("Input.dispatchMouseEvent", {
+    type: "mouseReleased",
+    x: end.x,
+    y: end.y,
+    button: "left",
+    buttons: 0,
+    clickCount: 1,
+  });
+}
+
+async function resizeWindow(page, targetWidth, targetHeight) {
+  const start = await page.eval(() => {
+    const frame = document.querySelector(".stage .window");
+    const desk = frame.parentElement;
+    const handle = frame.querySelector(".win-edge.is-se");
+    const bounds = handle.getBoundingClientRect();
+    return {
+      width: frame.offsetWidth,
+      height: frame.offsetHeight,
+      scale: desk.getBoundingClientRect().width / desk.offsetWidth,
+      x: bounds.left + bounds.width / 2,
+      y: bounds.top + bounds.height / 2,
+    };
+  });
+  await dragPointer(page, { x: start.x, y: start.y }, {
+    x: start.x + (targetWidth - start.width) * start.scale,
+    y: start.y + (targetHeight - start.height) * start.scale,
+  });
+  await page.waitFor(({ width, height }) => {
+    const frame = document.querySelector(".stage .window");
+    return frame.offsetWidth === width && frame.offsetHeight === height;
+  }, { width: targetWidth, height: targetHeight });
+}
+
+async function captureWindow(page, output, filename) {
+  const clip = await page.eval(() => {
+    const bounds = document.querySelector(".stage .window").getBoundingClientRect();
+    return { x: bounds.left + window.scrollX, y: bounds.top + window.scrollY, width: bounds.width, height: bounds.height, scale: 1 };
+  });
+  const { data } = await page.send("Page.captureScreenshot", {
+    format: "png",
+    captureBeyondViewport: false,
+    clip,
+  });
+  const painted = await page.eval(async (encoded) => {
+    const bytes = Uint8Array.from(atob(encoded), (byte) => byte.charCodeAt(0));
+    const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+    const canvas = new OffscreenCanvas(24, 24);
+    const context = canvas.getContext("2d");
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    const { data: pixels } = context.getImageData(0, 0, canvas.width, canvas.height);
+    return pixels.some((channel, index) => index % 4 !== 3 && Math.abs(channel - pixels[index % 4]) > 24);
+  }, data);
+  assert(painted, `The window capture contains visible content: ${filename}`);
+  const path = join(output, filename);
+  await writeFile(path, Buffer.from(data, "base64"));
+  const image = await readFile(path);
+  return { path, width: image.readUInt32BE(16), height: image.readUInt32BE(20) };
+}
+
+const picker = '[data-tour="performance-device-picker"]';
+const cpuButton = '[data-tour="compact-device-cpu"]';
+const memoryButton = '[data-tour="compact-device-memory"]';
+const rootMenu = '.a-menu[role="menu"]';
+const visibilityOwner = rootMenu + ' button:enabled[aria-haspopup="menu"]';
+const deviceSubmenu = rootMenu + " + .a-menu";
+
+async function openPreview(page, url) {
+  await page.goto(url);
+  await page.waitFor(demoOpen);
+  await page.eval(() => document.querySelector(".stage").scrollIntoView({ block: "center", behavior: "instant" }));
+  await clickFullScreen(page);
+  await page.waitFor(() => document.querySelector(".stage").classList.contains("is-full"));
+}
+
+async function revealAndClick(page, selector) {
+  await page.eval((target) => document.querySelector(target).scrollIntoView({ block: "nearest", inline: "nearest" }), selector);
+  await clickSelector(page, selector);
+}
+
+async function heading(page, label) {
+  await page.waitFor((expected) => document.querySelector(".a-perf-body h2")?.textContent.trim() === expected, label);
+}
+
+export async function checkPerformanceCompact(browser, base, output) {
+  const page = await browser.newPage({ width: 1920, height: 1080, reducedMotion: true });
+  try {
+    await openPreview(page, base + "/en/");
+    await clickSelector(page, '[data-tour="nav-performance"]');
+    await waitForPointerTarget(page, '[data-tour="device-battery"]');
+    await rightClickSelector(page, '[data-tour="device-battery"]');
+    await clickSelector(page, rootMenu + ' [data-entry="0"]');
+    await page.waitFor(() => !document.querySelector('[data-tour="device-battery"]'));
+
+    await resizeWindow(page, 309, 312);
+    await waitForPointerTarget(page, picker);
+    const quickControls = await page.eval(() => [...document.querySelectorAll('[data-tour^="compact-device-"], [data-tour="performance-device-picker"]')]
+      .map((button) => [button.title, button.getAttribute("aria-label"), button.getAttribute("aria-pressed")]));
+    assert.deepEqual(quickControls, [["CPU", "CPU", "true"], ["Memory", "Memory", "false"], ["Switch device", "Switch device", null]]);
+    assert.equal(await page.eval(() => getComputedStyle(document.querySelector(".a-rail")).display), "none");
+    assert.equal(await page.eval(() => getComputedStyle(document.querySelector(".a-perf-gap")).display), "none");
+    await captureWindow(page, output, "performance-cpu-309x312.png");
+    await clickSelector(page, memoryButton);
+    await heading(page, "Memory");
+    await captureWindow(page, output, "performance-memory-309x312.png");
+    await clickSelector(page, cpuButton);
+    await heading(page, "CPU");
+
+    await clickSelector(page, picker);
+    await page.waitFor(() => document.querySelector('[data-tour="performance-device-picker"]')?.getAttribute("aria-expanded") === "true");
+    const devices = await page.eval(() => [...document.querySelectorAll(".a-menu [role='menuitemcheckbox']")].map((row) => row.textContent.trim()));
+    assert(devices.includes("CPU") && devices.includes("Memory") && !devices.includes("Battery"));
+    await revealAndClick(page, visibilityOwner);
+    const battery = deviceSubmenu + ' [role="menuitemcheckbox"]:last-child';
+    await page.waitFor((selector) => document.querySelector(selector)?.getAttribute("aria-checked") === "false", battery);
+    await revealAndClick(page, battery);
+    await page.waitFor((selector) => document.querySelector(selector)?.getAttribute("aria-checked") === "true", battery);
+    await page.key("Home", { code: "Home", keyCode: 36 });
+    await page.waitFor(() => document.querySelector(".a-menu + .a-menu .is-lit")?.textContent.trim() === "CPU");
+    await page.key("ArrowLeft", { code: "ArrowLeft", keyCode: 37 });
+    await page.waitFor(() => !document.querySelector(".a-menu + .a-menu") && document.activeElement?.matches(".a-menu"));
+    await dismissDeviceMenu(page);
+    await clickSelector(page, picker);
+    const batteryOption = rootMenu + ' button[data-entry="' + devices.length + '"]';
+    await page.waitFor((selector) => document.querySelector(selector)?.textContent.trim() === "Battery", batteryOption);
+    await revealAndClick(page, batteryOption);
+    await heading(page, "Battery");
+    await clickSelector(page, picker);
+    await revealAndClick(page, visibilityOwner);
+    await revealAndClick(page, battery);
+    await page.waitFor((selector) => document.querySelector(selector)?.getAttribute("aria-checked") === "false", battery);
+    assert.notEqual(await page.eval(() => document.querySelector(".a-perf-body h2").textContent.trim()), "Battery");
+    await revealAndClick(page, battery);
+    await dismissDeviceMenu(page);
+
+    await page.eval((selector) => document.querySelector(selector).focus({ preventScroll: true }), picker);
+    await activateFocusedButtonWithEnter(page);
+    await page.waitFor(() => document.activeElement?.matches(".a-menu[role='menu']"));
+    await page.key("Home", { code: "Home", keyCode: 36 });
+    await page.key("ArrowDown", { code: "ArrowDown", keyCode: 40 });
+    await page.key("Enter", { code: "Enter", keyCode: 13 });
+    await heading(page, "Memory");
+
+    await resizeWindow(page, 1600, 900);
+    await page.waitFor(() => !document.querySelector('[data-tour="performance-device-picker"]'));
+    assert.equal(await page.eval(() => document.querySelector(".a-rail-item[aria-current='true']").dataset.tour), "device-memory");
+    await waitForPointerTarget(page, '[data-tour="device-battery"]');
+    const chart = await page.eval(() => document.querySelector(".a-chart-frame").getBoundingClientRect().width);
+    assert(chart > 100);
+    const expanded = await captureWindow(page, output, "performance-expanded-1600x900.png");
+    const missing = await page.eval(() => [...(globalThis.__argusMissing ?? [])]);
+    assert.deepEqual(missing, [], "The English device controls and menu translate in full");
+    assert.deepEqual(page.consoleErrors, []);
+    return { quickControls, devices, expanded };
+  } finally {
+    await page.close();
+  }
+}
+
+async function visibilityMenuLayout(page) {
+  return page.eval(() => {
+    const menu = [...document.querySelectorAll(".a-menu[role='menu']")].at(-1);
+    const frame = menu.closest(".a-window");
+    const windowBounds = frame.getBoundingClientRect();
+    const menuBounds = menu.getBoundingClientRect();
+    const zoom = windowBounds.width / frame.offsetWidth;
+    const inset = 8 * zoom;
+    const arrow = menu.querySelector("button:enabled .a-menu-more");
+    const arrowBounds = arrow?.getBoundingClientRect();
+    const ellipsized = [...menu.querySelectorAll(".a-menu-label")].some((label) =>
+      label.scrollWidth > label.clientWidth && getComputedStyle(label).textOverflow === "ellipsis");
+    return {
+      width: menu.offsetWidth,
+      insideWindow: menuBounds.left >= windowBounds.left + inset - 1 && menuBounds.right <= windowBounds.right - inset + 1,
+      horizontalOverflow: menu.scrollWidth - menu.clientWidth,
+      arrowWidth: arrowBounds && arrowBounds.width / zoom,
+      ellipsized,
+    };
+  });
+}
+
+async function checkVisibilityMenuScroll(page) {
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
+  await page.eval(() => document.querySelector('[data-tour="performance-device-picker"]').focus({ preventScroll: true }));
+  await activateFocusedButtonWithEnter(page);
+  await page.waitFor(() => document.activeElement?.matches(".a-menu[role='menu']"));
+  const rootLayout = await visibilityMenuLayout(page);
+  assert(rootLayout.insideWindow, `The visibility menu fits the scaled window: ${JSON.stringify(rootLayout)}`);
+  assert(rootLayout.arrowWidth >= 11.5, "The submenu chevron retains its 12px width");
+  assert(rootLayout.ellipsized, "Long localized labels use an ellipsis in the compact menu");
+  const choices = await page.eval(() => document.querySelectorAll(".a-menu [role='menuitemcheckbox']").length);
+  for (let index = 0; index < choices; index++) await page.key("ArrowDown", { code: "ArrowDown", keyCode: 40 });
+  await page.key("ArrowRight", { code: "ArrowRight", keyCode: 39 });
+  await page.waitFor(() => !!document.querySelector(".a-menu + .a-menu [role='menuitemcheckbox'].is-lit"));
+  const submenuLayout = await visibilityMenuLayout(page);
+  assert(submenuLayout.insideWindow, `The device submenu fits the scaled window: ${JSON.stringify(submenuLayout)}`);
+  assert([rootLayout, submenuLayout].every((menu) => menu.horizontalOverflow <= 1), "Both menus fit their contents without horizontal scrolling");
+  const measure = () => page.eval(() => {
+    const root = document.querySelector(".a-menu[role='menu']");
+    const submenu = root.nextElementSibling;
+    const entries = [...submenu.querySelectorAll("button:enabled")];
+    const index = entries.findIndex((entry) => entry.classList.contains("is-lit"));
+    const bounds = entries[index].getBoundingClientRect();
+    const menuBounds = submenu.getBoundingClientRect();
+    const zoom = menuBounds.height / submenu.offsetHeight;
+    const top = menuBounds.top + submenu.clientTop * zoom;
+    const bottom = top + submenu.clientHeight * zoom;
+    return {
+      label: entries[index].textContent.trim(), index, count: entries.length,
+      visible: bounds.top >= top - 1 && bounds.bottom <= bottom + 1,
+      submenuScroll: submenu.scrollTop, rootScroll: root.scrollTop, pageScroll: window.scrollY,
+    };
+  });
+  const initial = await measure();
+  await page.key("End", { code: "End", keyCode: 35 });
+  await page.waitFor(() => !!document.querySelector(".a-menu + .a-menu button:last-child.is-lit"));
+  const end = await measure();
+  assert.equal(end.index, end.count - 1);
+  assert(end.visible && end.submenuScroll > initial.submenuScroll, `End should reveal the last device: ${JSON.stringify(end)}`);
+  await page.key("Home", { code: "Home", keyCode: 36 });
+  await page.waitFor(() => !!document.querySelector(".a-menu + .a-menu button:first-child.is-lit"));
+  const home = await measure();
+  assert.equal(home.index, 0);
+  assert(home.visible && home.submenuScroll < end.submenuScroll, "Home should reveal the first device");
+  for (const position of [end, home]) {
+    assert.equal(position.rootScroll, initial.rootScroll);
+    assert.equal(position.pageScroll, initial.pageScroll);
+  }
+  const firstDevice = ".a-menu + .a-menu [role='menuitemcheckbox']:first-child";
+  await clickSelector(page, firstDevice + "[aria-checked='true']");
+  await page.waitFor((selector) => document.querySelector(selector)?.getAttribute("aria-checked") === "false", firstDevice);
+  return { initial, end, home, rootLayout, submenuLayout };
+}
+
+export async function checkPickerZoom(browser, base) {
+  const page = await browser.newPage({ width: 1920, height: 1080, reducedMotion: true });
+  try {
+    await page.goto(base + "/ru/");
+    await page.waitFor(demoOpen);
+    await page.eval(() => document.querySelector(".stage").scrollIntoView({ block: "center", behavior: "instant" }));
+    await clickFullScreen(page);
+    await page.waitFor(() => document.querySelector(".stage").classList.contains("is-full"));
+    const measurements = [];
+    for (const scale of [100, 150]) {
+      if (scale === 150) {
+        await resizeWindow(page, 1600, 900);
+        await clickSelector(page, '[data-tour="nav-settings"]');
+        await page.waitFor(() => !!document.querySelector('input[aria-label="Масштаб интерфейса"]'));
+        await page.eval(() => {
+          const input = document.querySelector('input[aria-label="Масштаб интерфейса"]');
+          input.scrollIntoView({ block: "center" });
+          input.focus();
+          input.select();
+        });
+        await page.type("150");
+        await page.key("Enter", { code: "Enter", keyCode: 13 });
+        await page.waitFor(() => Number(getComputedStyle(document.querySelector(".a-window")).zoom) === 1.5);
+      }
+      await clickSelector(page, '[data-tour="nav-performance"]');
+      if (scale === 150) {
+        await rightClickSelector(page, '[data-tour="device-cpu"]');
+        await page.waitFor(() => !!document.querySelector(".a-menu[role='menu']"));
+        const wideMenu = await visibilityMenuLayout(page);
+        assert(wideMenu.width >= 220 && !wideMenu.ellipsized, "The wide menu fits the complete localized labels");
+        await dismissDeviceMenu(page);
+      }
+      await resizeWindow(page, 309, 312);
+      await clickSelector(page, picker);
+      await page.waitFor(() => !!document.querySelector(".a-menu [role='menuitemcheckbox']"));
+      const layout = await visibilityMenuLayout(page);
+      assert(layout.insideWindow);
+      measurements.push(await page.eval(() => {
+        const row = document.querySelector(".a-menu [role='menuitemcheckbox']");
+        const text = document.createRange();
+        text.selectNodeContents(row.querySelector(".a-menu-label"));
+        return { rowHeight: row.getBoundingClientRect().height, textHeight: text.getBoundingClientRect().height };
+      }));
+      await clickSelector(page, rootMenu + ' [data-entry="1"]');
+      await heading(page, "Память");
+    }
+    const [normal, enlarged] = measurements;
+    assert(Math.abs(enlarged.rowHeight - normal.rowHeight * 1.5) <= 1, "Device rows follow interface zoom");
+    assert(Math.abs(enlarged.textHeight - normal.textHeight * 1.5) <= 2, "Device labels follow interface zoom");
+    const visibilityMenuScroll = await checkVisibilityMenuScroll(page);
+    assert.deepEqual(page.consoleErrors, []);
+    return { normal, enlarged, visibilityMenuScroll };
+  } finally {
+    await page.close();
+  }
+}
+
+async function setVitalsModeToShow(page) {
+  await clickSelector(page, '[data-tour="nav-settings"]');
+  await page.waitFor(() => [...document.querySelectorAll(".a-setting")].some((candidate) => {
+    const combo = candidate.querySelector('button[role="combobox"]');
+    const label = combo?.getAttribute("aria-label") ?? "";
+    const text = candidate.innerText ?? candidate.textContent ?? "";
+    return !!combo && /process overview|overview band|vitals|\u8fdb\u7a0b\u6982\u51b5\u5e26/i.test(label + " " + text);
+  }));
+  const control = await page.eval(() => {
+    const setting = [...document.querySelectorAll(".a-setting")].find((candidate) => {
+      const combo = candidate.querySelector('button[role="combobox"]');
+      const label = combo?.getAttribute("aria-label") ?? "";
+      const text = candidate.innerText ?? candidate.textContent ?? "";
+      return !!combo && /process overview|overview band|vitals|\u8fdb\u7a0b\u6982\u51b5\u5e26/i.test(label + " " + text);
+    });
+    const combo = setting?.querySelector('button[role="combobox"]');
+    if (!combo) return null;
+    const bounds = combo.getBoundingClientRect();
+    return { label: combo.getAttribute("aria-label"), point: { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 } };
+  });
+  assert(control, "The Processes overview setting is visible");
+  await clickAt(page, control.point);
+  await page.waitFor((label) => [...document.querySelectorAll('.a-listbox[role="listbox"]')].some((listbox) => listbox.getAttribute("aria-label") === label), control.label);
+  const menu = await page.eval((label) => {
+    const listbox = [...document.querySelectorAll('.a-listbox[role="listbox"]')].find((candidate) => candidate.getAttribute("aria-label") === label);
+    const options = [...listbox.querySelectorAll('[role="option"]')];
+    return {
+      selectedIndex: options.findIndex((option) => option.getAttribute("aria-selected") === "true"),
+      showIndex: options.findIndex((option) => /always show|\u59cb\u7ec8\u663e\u793a/i.test(option.textContent)),
+      options: options.map((option) => option.textContent.trim()),
+    };
+  }, control.label);
+  assert(menu.showIndex >= 0, "The overview menu has an Always show option");
+  for (let activeIndex = menu.selectedIndex; activeIndex < menu.showIndex; activeIndex++)
+    await page.key("ArrowDown", { code: "ArrowDown", keyCode: 40 });
+  for (let activeIndex = menu.selectedIndex; activeIndex > menu.showIndex; activeIndex--)
+    await page.key("ArrowUp", { code: "ArrowUp", keyCode: 38 });
+  await page.key("Enter", { code: "Enter", keyCode: 13 });
+  await page.waitFor((label) => ![...document.querySelectorAll('.a-listbox[role="listbox"]')].some((listbox) => listbox.getAttribute("aria-label") === label), control.label);
+  const selectedMode = await page.eval((label) => {
+    const combo = [...document.querySelectorAll('button[role="combobox"]')].find((candidate) => candidate.getAttribute("aria-label") === label);
+    const selected = [...(combo?.querySelectorAll(".a-select-labels span") ?? [])].find((choice) => !choice.hasAttribute("aria-hidden"));
+    return selected?.textContent.trim() ?? null;
+  }, control.label);
+  assert.match(selectedMode ?? "", /Always show|\u59cb\u7ec8\u663e\u793a/);
+  return { label: selectedMode, menu: menu.options };
+}
+
+async function setInterfaceScaleFromSettings(page, scalePercent) {
+  const input = await page.eval(() => {
+    const setting = [...document.querySelectorAll(".a-setting")].find((candidate) => /interface scale|\u754c\u9762\u7f29\u653e/i.test(candidate.innerText ?? candidate.textContent ?? ""));
+    const field = setting?.querySelector("input");
+    if (!field) return false;
+    field.scrollIntoView({ block: "center" });
+    field.focus();
+    field.select();
+    return true;
+  });
+  assert(input, "The interface scale control is visible");
+  await page.type(String(scalePercent));
+  await page.key("Enter", { code: "Enter", keyCode: 13 });
+  await page.waitFor((expected) => Math.abs((Number(getComputedStyle(document.querySelector(".a-window")).zoom) || 1) - expected / 100) < 0.001, scalePercent);
+}
+
+async function processOverviewRowState(page, selectedKey = null) {
+  return page.eval((requestedKey) => {
+    const frame = document.querySelector(".stage .window");
+    const body = document.querySelector(".a-tbody");
+    const appGroup = [...(body?.querySelectorAll('[role="row"][data-group]') ?? [])].find((row) => row.getAttribute("data-group") === "g:app");
+    const appGroupIndex = Number(appGroup?.getAttribute("data-row") ?? -1);
+    const firstAppProcess = [...(body?.querySelectorAll('[role="row"][data-key]') ?? [])].find((row) => Number(row.getAttribute("data-row")) > appGroupIndex);
+    const selectedProcess = requestedKey
+      ? [...(body?.querySelectorAll('[role="row"][data-key]') ?? [])].find((row) => row.getAttribute("data-key") === requestedKey)
+      : firstAppProcess;
+    const band = document.querySelector(".a-vitals-band");
+    const groupBounds = appGroup?.getBoundingClientRect();
+    const processBounds = selectedProcess?.getBoundingClientRect();
+    const nameCell = selectedProcess?.querySelector(".a-col-name");
+    const nameBounds = nameCell?.getBoundingClientRect();
+    const bodyBounds = body?.getBoundingClientRect();
+    const frameBounds = frame?.getBoundingClientRect();
+    const visibleArea = (bounds) => {
+      if (!bounds) return { width: 0, height: 0, point: null };
+      const left = Math.max(bounds.left, bodyBounds?.left ?? bounds.left, frameBounds?.left ?? bounds.left, 0);
+      const right = Math.min(bounds.right, bodyBounds?.right ?? bounds.right, frameBounds?.right ?? bounds.right, innerWidth);
+      const top = Math.max(bounds.top, bodyBounds?.top ?? bounds.top, frameBounds?.top ?? bounds.top, 0);
+      const bottom = Math.min(bounds.bottom, bodyBounds?.bottom ?? bounds.bottom, frameBounds?.bottom ?? bounds.bottom, innerHeight);
+      const width = Math.max(0, right - left);
+      const height = Math.max(0, bottom - top);
+      return { width, height, point: width > 0 && height > 0 ? { x: left + width / 2, y: top + height / 2 } : null };
+    };
+    const groupVisible = visibleArea(groupBounds);
+    const processVisible = visibleArea(processBounds);
+    const nameVisible = visibleArea(nameBounds);
+    const nameHit = nameVisible.point ? document.elementFromPoint(nameVisible.point.x, nameVisible.point.y) : null;
+    const header = groupVisible.point ? document.elementFromPoint(groupVisible.point.x, groupVisible.point.y) : null;
+    const app = document.querySelector(".argus-app");
+    const layoutBox = (selector) => {
+      const element = document.querySelector(selector);
+      const bounds = element?.getBoundingClientRect();
+      return {
+        clientHeight: element?.clientHeight ?? null,
+        offsetHeight: element?.offsetHeight ?? null,
+        renderedHeight: bounds?.height ?? null,
+        top: bounds?.top ?? null,
+        bottom: bounds?.bottom ?? null,
+      };
+    };
+    return {
+      window: { width: frame?.offsetWidth ?? null, height: frame?.offsetHeight ?? null },
+      zoom: Number(getComputedStyle(document.querySelector(".a-window")).zoom) || 1,
+      processPageHeight: document.querySelector(".a-processes")?.clientHeight ?? null,
+      layout: {
+        body: layoutBox(".a-body"),
+        pageBar: layoutBox(".a-page-bar"),
+        content: layoutBox(".a-content"),
+        processPage: layoutBox(".a-processes"),
+        tableHeader: layoutBox(".a-thead"),
+        firstRow: processBounds ? {
+          key: selectedProcess?.getAttribute("data-key") ?? null,
+          clientHeight: selectedProcess?.clientHeight ?? null,
+          offsetHeight: selectedProcess?.offsetHeight ?? null,
+          renderedHeight: processBounds.height,
+          visibleHeight: processVisible.height,
+        } : null,
+      },
+      groupHeaders: [...(body?.querySelectorAll('[role="row"][data-group]') ?? [])].map((groupRow) => ({
+        key: groupRow.getAttribute("data-group"),
+        label: groupRow.querySelector(".a-group-name")?.textContent.trim() ?? "",
+        expanded: groupRow.getAttribute("aria-expanded") === "true",
+        dataRow: groupRow.getAttribute("data-row"),
+      })),
+      groupHeader: appGroup ? {
+        key: appGroup.getAttribute("data-group"),
+        label: appGroup.querySelector(".a-group-name")?.textContent.trim() ?? "",
+        expanded: appGroup.getAttribute("aria-expanded") === "true",
+        rowHeight: groupBounds?.height ?? 0,
+        visibleHeight: groupVisible.height,
+        hitTarget: !!header && (header === appGroup || appGroup.contains(header)),
+      } : null,
+      processRow: selectedProcess ? {
+        key: selectedProcess.getAttribute("data-key"),
+        label: selectedProcess.querySelector(".a-name")?.textContent.trim() ?? "",
+        groupKey: appGroup?.getAttribute("data-group") ?? null,
+        selected: selectedProcess.getAttribute("aria-selected") === "true",
+        rowHeight: processBounds?.height ?? 0,
+        visibleHeight: processVisible.height,
+        nameWidth: nameVisible.width,
+        nameHeight: nameVisible.height,
+        nameHitTarget: !!nameHit && !!nameCell?.contains(nameHit),
+        namePoint: nameVisible.point,
+      } : null,
+      vitals: band ? {
+        folded: band.classList.contains("is-folded"),
+        height: band.offsetHeight,
+        fullCardHeight: band.querySelector(".a-vitals")?.offsetHeight ?? 0,
+        cardCount: band.querySelectorAll(".a-vital").length,
+      } : null,
+    };
+  }, selectedKey);
+}
+
+async function selectAppGroupProcessRow(page, rowState) {
+  assert(rowState.groupHeader?.key === "g:app", "The real row is under the Apps group");
+  assert(rowState.groupHeader.expanded, "The Apps group is expanded");
+  assert(rowState.groupHeader.visibleHeight >= rowState.groupHeader.rowHeight - 1, "The Apps group heading is visible: " + JSON.stringify({ groupHeader: rowState.groupHeader, layout: rowState.layout }));
+  assert(rowState.groupHeader.hitTarget, "The Apps group heading receives pointer hits: " + JSON.stringify({ groupHeader: rowState.groupHeader, layout: rowState.layout }));
+  const processRow = rowState.processRow;
+  assert(processRow?.key, "An actual process row exists under the Apps group: " + JSON.stringify({ groupHeader: rowState.groupHeader, layout: rowState.layout }));
+  assert(processRow.visibleHeight >= processRow.rowHeight - 1, "The actual process row is fully visible by height: " + JSON.stringify({ processRow, layout: rowState.layout }));
+  assert(processRow.nameWidth >= 44 && processRow.nameHeight >= processRow.rowHeight - 1 && processRow.nameHitTarget, "The process name has a visible clickable area: " + JSON.stringify({ processRow, layout: rowState.layout }));
+  await clickAt(page, processRow.namePoint);
+  await page.waitFor((processKey) => {
+    const row = [...document.querySelectorAll('.a-tbody [role="row"][data-key]')].find((candidate) => candidate.getAttribute("data-key") === processKey);
+    return row?.getAttribute("aria-selected") === "true";
+  }, processRow.key);
+  const selected = await processOverviewRowState(page, processRow.key);
+  assert.equal(selected.processRow.key, processRow.key);
+  assert(selected.processRow.selected, "Pointer selection marks the actual process row");
+  return selected;
+}
+
+export async function checkProcessOverviewCompact(browser, base, output) {
+  const runs = [];
+  for (const scalePercent of [100, 150]) {
+    const page = await browser.newPage({ width: 1920, height: 1080, reducedMotion: true });
+    const run = { scalePercent, requestedWindow: { width: 309, height: 312 } };
+    try {
+      await page.goto(base + "/");
+      await page.waitFor(demoOpen);
+      await page.eval(() => document.querySelector(".stage").scrollIntoView({ block: "center", behavior: "instant" }));
+      await clickFullScreen(page);
+      await page.waitFor(() => document.querySelector(".stage")?.classList.contains("is-full"));
+      run.overviewMode = await setVitalsModeToShow(page);
+      await setInterfaceScaleFromSettings(page, scalePercent);
+      await clickSelector(page, '[data-tour="nav-processes"]');
+      await resizeWindow(page, 309, 312);
+      await page.waitFor(() => {
+        const band = document.querySelector(".a-vitals-band.is-folded:not(.is-moving)");
+        return band?.offsetHeight === 0 && !band.querySelector(".a-vital");
+      });
+      run.small = await processOverviewRowState(page);
+      run.smallScreenshot = await captureWindow(page, output, "process-vitals-" + scalePercent + "-309x312.png");
+      run.selection = await selectAppGroupProcessRow(page, run.small);
+      run.selectedScreenshot = await captureWindow(page, output, "process-vitals-" + scalePercent + "-309x312-selected.png");
+      if (scalePercent === 150)
+        await page.send("Emulation.setDeviceMetricsOverride", { width: 3200, height: 1800, deviceScaleFactor: 1, mobile: false });
+      await resizeWindow(page, 1600, 900);
+      await page.waitFor(() => {
+        const band = document.querySelector(".a-vitals-band:not(.is-folded):not(.is-moving)");
+        return band?.offsetHeight >= 138 && !!band.querySelector(".a-vital");
+      });
+      run.expanded = await processOverviewRowState(page, run.selection.processRow.key);
+      run.expandedScreenshot = await captureWindow(page, output, "process-vitals-" + scalePercent + "-expanded-1600x900.png");
+      assert(run.expanded.vitals.height >= 138, "The full overview returns after the window expands");
+      assert.equal(run.expanded.processRow.key, run.selection.processRow.key, "The selected process key survives expansion");
+      assert(run.expanded.processRow.selected, "The process remains selected after expansion");
+      assert(run.expanded.groupHeader.expanded, "The Apps group remains expanded after expansion");
+      assert.deepEqual(page.consoleErrors, [], "The process overview flow completes without browser errors");
+      run.passed = true;
+    } catch (error) {
+      run.passed = false;
+      run.error = error.message;
+    } finally {
+      await page.close();
+    }
+    runs.push(run);
+  }
+  return { requestedMode: "show", passed: runs.every((run) => run.passed), runs };
+}
+
+export async function checkWindowCaptionWithExpandedSideNavigation(browser, base, output) {
+  const scenarios = [];
+  for (const [scalePercent, fontSize] of [[100, 13], [150, 13], [150, 20]]) {
+    const page = await browser.newPage({ width: 1920, height: 1080, reducedMotion: true });
+    const scenario = { scalePercent, fontSize, requestedWindow: { width: 309, height: 312 } };
+    const screenshotScale = fontSize === 13 ? String(scalePercent) : `${scalePercent}-font${fontSize}`;
+    try {
+      await page.goto(base + "/");
+      await page.waitFor(demoOpen);
+      await page.eval(() => document.querySelector(".stage")?.scrollIntoView({ block: "center", behavior: "instant" }));
+      await clickFullScreen(page);
+      await page.waitFor(() => document.querySelector(".stage")?.classList.contains("is-full"));
+      scenario.pinBefore = await page.eval(() => document.querySelector('.a-caption button[aria-pressed]')?.getAttribute("aria-pressed"));
+      await clickSelector(page, '.a-caption button[aria-pressed="false"]');
+      scenario.pinAfter = await page.eval(() => document.querySelector('.a-caption button[aria-pressed]')?.getAttribute("aria-pressed"));
+      await page.waitFor(() => !!document.querySelector('.a-caption button[aria-pressed="true"]'));
+      await clickSelector(page, '[data-tour="nav-settings"]');
+      await page.waitFor(() => !!document.querySelector('[role="radiogroup"][aria-label="导航栏位置"]'));
+      const selectedSideNavigation = await page.eval(() => {
+        const group = document.querySelector('[role="radiogroup"][aria-label="导航栏位置"]');
+        const side = [...(group?.querySelectorAll('[role="radio"]') ?? [])].find((option) => option.textContent.trim().startsWith("侧边"));
+        if (!side) return false;
+        side.click();
+        return true;
+      });
+      assert(selectedSideNavigation, "The settings page offers side navigation");
+      await page.waitFor(() => document.querySelector(".argus-app")?.classList.contains("is-nav-left"));
+      if (fontSize !== 13) {
+        await page.eval(() => {
+          const fontInput = document.querySelector('input[aria-label="字体大小"]');
+          fontInput.scrollIntoView({ block: "center" });
+          fontInput.focus();
+          fontInput.select();
+        });
+        await page.type(String(fontSize));
+        await page.key("Enter", { keyCode: 13 });
+        await page.waitFor((size) => Math.abs(parseFloat(getComputedStyle(document.querySelector(".argus-app")).fontSize) - size) < 0.01, fontSize);
+      }
+      await setInterfaceScaleFromSettings(page, scalePercent);
+      await clickSelector(page, ".a-nav-toggle");
+      await page.waitFor(() => document.querySelector(".argus-app")?.classList.contains("is-nav-open"));
+      await resizeWindow(page, 309, 312);
+      await page.waitFor((compact) =>
+        document.querySelector(".argus-app").classList.contains("is-caption-compact") === compact
+        && getComputedStyle(document.querySelector(".a-brand")).minWidth === "0px",
+        scalePercent === 150,
+      );
+      scenario.narrow = await page.eval(() => {
+        const app = document.querySelector(".argus-app");
+        const appWindow = app.querySelector(".a-window");
+        const windowFrame = document.querySelector(".stage .window");
+        const windowBounds = windowFrame.getBoundingClientRect();
+        const appWindowBounds = appWindow.getBoundingClientRect();
+        const titleBrand = app.querySelector(".a-brand");
+        const caption = app.querySelector(".a-caption");
+        const appScale = appWindowBounds.width / appWindow.offsetWidth;
+        const visibleCaptionButtons = [...caption.querySelectorAll("button")]
+          .filter((button) => getComputedStyle(button).display !== "none" && button.getClientRects().length)
+          .map((button) => {
+            const bounds = button.getBoundingClientRect();
+            return {
+              pressed: button.getAttribute("aria-pressed"),
+              close: button.classList.contains("is-close"),
+              width: bounds.width / appScale,
+              height: bounds.height / appScale,
+              insideWindow: bounds.left >= windowBounds.left - 1 && bounds.right <= windowBounds.right + 1 &&
+                bounds.top >= windowBounds.top - 1 && bounds.bottom <= windowBounds.bottom + 1,
+              hit: button.contains(document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2)),
+            };
+          });
+        const pinButton = caption.querySelector("button[aria-pressed]");
+        const closeButton = caption.querySelector(".is-close");
+        const closeBounds = closeButton.getBoundingClientRect();
+        return {
+          windowWidth: windowFrame.offsetWidth,
+          windowHeight: windowFrame.offsetHeight,
+          appScale,
+          brandMinWidth: Number.parseFloat(getComputedStyle(titleBrand).minWidth),
+          brandTextVisible: getComputedStyle(titleBrand.querySelector("span")).display !== "none",
+          brandLogoVisible: getComputedStyle(titleBrand.querySelector("img")).display !== "none",
+          pinVisible: !!pinButton.getClientRects().length && getComputedStyle(pinButton).display !== "none",
+          pinPressed: pinButton.getAttribute("aria-pressed"),
+          statusControls: [...app.querySelectorAll(".a-status button, .a-privilege")].map((control) => {
+            const bounds = control.getBoundingClientRect();
+            return { label: control.getAttribute("aria-label") ?? control.title, insideWindow: bounds.left >= windowBounds.left && bounds.right <= windowBounds.right };
+          }),
+          closeInsideWindow:
+            closeBounds.left >= windowBounds.left - 1 && closeBounds.right <= windowBounds.right + 1 &&
+            closeButton.getClientRects().length > 0,
+          allCaptionButtonsInsideWindow: visibleCaptionButtons.every((button) => button.insideWindow),
+          captionButtons: visibleCaptionButtons,
+          navLeft: app.classList.contains("is-nav-left"),
+          navOpen: app.classList.contains("is-nav-open"),
+          navDirection: getComputedStyle(app.querySelector(".a-frame")).flexDirection,
+          appWindowWidth: appWindowBounds.width,
+        };
+      });
+      if (scalePercent === 150) {
+        assert(scenario.narrow.statusControls.every((control) => control.label && control.insideWindow), "The compact status controls fit and keep their accessible names");
+      }
+      assert.equal(scenario.narrow.windowWidth, 309, "The compact window keeps the 309px minimum width");
+      assert.equal(scenario.narrow.windowHeight, 312, "The compact window keeps the 312px minimum height");
+      assert(Math.abs(scenario.narrow.appScale - scalePercent / 100) < 0.001, "The selected interface scale reaches the window");
+      assert.equal(scenario.narrow.brandMinWidth, 0, "The top navigation releases its saved rail width from the title brand");
+      assert(scenario.narrow.navLeft && scenario.narrow.navOpen, "The selected and expanded side navigation stays saved while stacked");
+      assert.equal(scenario.narrow.navDirection, "column", "The narrow window places its saved side navigation at the top");
+      assert(scenario.narrow.closeInsideWindow, "The close button stays fully inside the window");
+      assert(scenario.narrow.allCaptionButtonsInsideWindow, "Every visible caption button stays inside the window");
+      assert(scenario.narrow.captionButtons.every((button) => button.hit), "Every visible caption button can receive a pointer click");
+      assert.equal(scenario.narrow.pinPressed, "true", "The pin state stays enabled through the narrow layout");
+      assert.equal(scenario.narrow.pinVisible, scalePercent === 100, "The pin follows the native 280px compact-caption threshold");
+      assert.equal(scenario.narrow.captionButtons.length, scalePercent === 100 ? 4 : 3, "The compact caption keeps native button count");
+      assert(
+        scenario.narrow.captionButtons.every((button) => Math.abs(button.width - 46) < 0.5 && Math.abs(button.height - 32) < 0.5),
+        "Native caption controls stay 46×32 logical pixels",
+      );
+      assert(scenario.narrow.brandTextVisible, "The compact title keeps the app name visible");
+      assert.equal(scenario.narrow.brandLogoVisible, scalePercent === 100, "The compact title hides its logo only below the native threshold");
+      scenario.narrowScreenshot = await captureWindow(page, output, `window-caption-side-nav-${screenshotScale}-309x312.png`);
+      await clickSelector(page, '[data-tour="more"]');
+      await page.waitFor(() => !!document.querySelector('.a-menu[role="menu"]'));
+      scenario.narrow.morePinChecked = await menuEntryChecked(page, "置顶显示");
+      assert.equal(scenario.narrow.morePinChecked, scalePercent === 150 ? "true" : null, "More offers the pin when its caption button is hidden");
+      if (scalePercent === 150) {
+        await clickMenuEntry(page, "置顶显示");
+        await page.waitFor(() => !!document.querySelector('.a-caption button[aria-pressed="false"]') && !document.querySelector('.a-menu[role="menu"]'));
+        await clickSelector(page, '[data-tour="more"]');
+        await page.waitFor(() => !!document.querySelector('.a-menu[role="menu"]'));
+        scenario.narrow.morePinAfterClick = await menuEntryChecked(page, "置顶显示");
+        assert.equal(scenario.narrow.morePinAfterClick, "false", "Reopening More shows the new pin state");
+      }
+      await dismissDeviceMenu(page);
+      if (scalePercent === 150)
+        await page.send("Emulation.setDeviceMetricsOverride", { width: 3200, height: 1800, deviceScaleFactor: 1, mobile: false });
+      await resizeWindow(page, 1200, 600);
+      await page.waitFor(() => getComputedStyle(document.querySelector(".a-brand")).minWidth === "176px");
+      scenario.wide = await page.eval(() => {
+        const app = document.querySelector(".argus-app");
+        const appWindow = app.querySelector(".a-window");
+        const windowFrame = document.querySelector(".stage .window");
+        const windowBounds = windowFrame.getBoundingClientRect();
+        const appWindowBounds = appWindow.getBoundingClientRect();
+        const titleBrand = app.querySelector(".a-brand");
+        const caption = app.querySelector(".a-caption");
+        const appScale = appWindowBounds.width / appWindow.offsetWidth;
+        const visibleCaptionButtons = [...caption.querySelectorAll("button")]
+          .filter((button) => getComputedStyle(button).display !== "none" && button.getClientRects().length)
+          .map((button) => {
+            const bounds = button.getBoundingClientRect();
+            return {
+              close: button.classList.contains("is-close"),
+              width: bounds.width / appScale,
+              height: bounds.height / appScale,
+              insideWindow: bounds.left >= windowBounds.left - 1 && bounds.right <= windowBounds.right + 1,
+            };
+          });
+        const pinButton = caption.querySelector("button[aria-pressed]");
+        return {
+          windowWidth: windowFrame.offsetWidth,
+          windowHeight: windowFrame.offsetHeight,
+          appScale,
+          brandMinWidth: Number.parseFloat(getComputedStyle(titleBrand).minWidth),
+          pinVisible: !!pinButton.getClientRects().length && getComputedStyle(pinButton).display !== "none",
+          pinPressed: pinButton.getAttribute("aria-pressed"),
+          allCaptionButtonsInsideWindow: visibleCaptionButtons.every((button) => button.insideWindow),
+          captionButtons: visibleCaptionButtons,
+          navLeft: app.classList.contains("is-nav-left"),
+          navOpen: app.classList.contains("is-nav-open"),
+          navDirection: getComputedStyle(app.querySelector(".a-frame")).flexDirection,
+          navWidth: getComputedStyle(app).getPropertyValue("--a-rail").trim(),
+          railWidth: app.querySelector(".a-nav-pane").getBoundingClientRect().width / appScale,
+        };
+      });
+      assert.equal(scenario.wide.windowWidth, 1200, "The expanded window reaches 1200px");
+      assert.equal(scenario.wide.windowHeight, 600, "The expanded window reaches 600px");
+      assert.equal(scenario.wide.brandMinWidth, 176, "The title restores the expanded rail's native 176px minimum");
+      assert(scenario.wide.navLeft && scenario.wide.navOpen, "The expanded window restores the saved side navigation state");
+      assert.equal(scenario.wide.navDirection, "row", "The expanded window restores the left navigation layout");
+      assert.equal(scenario.wide.navWidth, "184px", "The expanded navigation restores its saved 184px width");
+      assert(Math.abs(scenario.wide.railWidth - 184) < 0.5, "The restored rail occupies its saved width");
+      assert(scenario.wide.pinVisible, "The expanded caption restores its pin button");
+      assert.equal(scenario.wide.pinPressed, scalePercent === 150 ? "false" : "true", "The restored button reflects the last pin choice");
+      assert(scenario.wide.allCaptionButtonsInsideWindow, "The expanded caption buttons stay inside the window");
+      assert.equal(scenario.wide.captionButtons.length, 4, "The expanded caption restores all four buttons");
+      assert(
+        scenario.wide.captionButtons.every((button) => Math.abs(button.width - 46) < 0.5 && Math.abs(button.height - 32) < 0.5),
+        "The expanded caption keeps the native 46×32 logical pixel dimensions",
+      );
+      scenario.wideScreenshot = await captureWindow(page, output, `window-caption-side-nav-${screenshotScale}-1200x600.png`);
+      await clickSelector(page, '[data-tour="more"]');
+      await page.waitFor(() => !!document.querySelector('.a-menu[role="menu"]'));
+      scenario.wide.morePinChecked = await menuEntryChecked(page, "置顶显示");
+      assert.equal(scenario.wide.morePinChecked, null, "More does not duplicate the visible pin button");
+      if (scalePercent === 100) {
+        await dismissDeviceMenu(page);
+        await setInterfaceScaleFromSettings(page, 147);
+        for (const [width, compact] of [[411, true], [412, false]]) {
+          await resizeWindow(page, width, 312);
+          await page.waitFor((expected) => document.querySelector(".argus-app").classList.contains("is-caption-compact") === expected, compact);
+        }
+      }
+      assert.deepEqual(page.consoleErrors, [], "The side navigation and caption flow completes without browser errors");
+      scenario.passed = true;
+    } catch (error) {
+      scenario.passed = false;
+      scenario.error = error.message;
+    } finally {
+      await page.close();
+    }
+    scenarios.push(scenario);
+  }
+  return { passed: scenarios.every((scenario) => scenario.passed), scenarios };
+}

@@ -1,12 +1,24 @@
 //! What a table cell shows: values, marks and the name column's icon and
 //! detail, and the hints the row under the pointer reports.
 use super::*;
-use crate::frontend::plain::{Plain, Prepainted, plain, plain_text};
+use crate::frontend::plain::{Plain, PlainStyled as _, Prepainted, plain, plain_text};
+
+struct SavedNameLayouts {
+    title: SharedString,
+    detail: SharedString,
+    title_layout: cell_text::CachedTextLayout,
+    detail_layout: cell_text::CachedTextLayout,
+}
 
 /// A name's data-dependent marks, shared by every frame of the same row list.
 /// Page-specific visibility remains in `name_cell`; these facts have no theme
 /// or language dependencies and contain no process-image handles.
 pub(super) struct NameFacts {
+    pub key: String,
+    pub title: SharedString,
+    pub detail: SharedString,
+    pub title_layout: cell_text::CachedTextLayout,
+    pub detail_layout: cell_text::CachedTextLayout,
     /// Members in efficiency mode, including those hidden by a folded group.
     pub efficiency_count: usize,
     /// Every member is suspended. An empty list preserves `Iterator::all`.
@@ -25,38 +37,100 @@ pub(super) struct NameFacts {
     /// Startup name dimming and the missing-target badge, respectively.
     pub startup_disabled: bool,
     pub startup_missing: bool,
-    /// The leak alert the row carries (`leaks::row_kind`).
-    pub leak: Option<&'static str>,
+    /// The leak alert the row carries (`LeakAnnotations::row_kind`).
+    pub leak: Option<crate::frontend::leaks::LeakKind>,
 }
 
 impl NameFacts {
-    fn of(row: &Row) -> Self {
-        let mut efficiency_count = 0;
+    fn of(
+        row: &Row,
+        leaks: &crate::frontend::leaks::LeakAnnotations,
+        owners: Option<&HashMap<u32, crate::frontend::lists::Owner>>,
+        saved: Option<(String, SavedNameLayouts)>,
+    ) -> Self {
+        let mut efficiency_count = 0usize;
         let mut all_suspended = true;
-        for member in &row.members {
-            efficiency_count += usize::from(boolean(member, "efficiency"));
-            all_suspended &= boolean(member, "suspended");
+        let mut proc_count = 0usize;
+        for member in row.members() {
+            proc_count += 1;
+            efficiency_count += usize::from(member.efficiency);
+            all_suspended &= member.suspended;
         }
+        let members = match &row.kind {
+            model::RowKind::ConnectionGroup { count, .. } => *count,
+            _ => proc_count,
+        };
+        let primary = row.primary_process();
+        let startup = row.startup_info();
+        let (key, title, detail, title_layout, detail_layout) = match saved {
+            Some((prev_key, prev)) => {
+                let key = if prev_key == row.key {
+                    prev_key
+                } else {
+                    row.key.clone()
+                };
+                let (title, title_layout) = if prev.title.as_ref() == row.title.as_str() {
+                    (prev.title, prev.title_layout)
+                } else {
+                    (row.title.clone().into(), Default::default())
+                };
+                let (detail, detail_layout) = if prev.detail.as_ref() == row.detail.as_str() {
+                    (prev.detail, prev.detail_layout)
+                } else {
+                    let detail = if row.detail.is_empty() {
+                        SharedString::new_static("")
+                    } else {
+                        row.detail.clone().into()
+                    };
+                    (detail, Default::default())
+                };
+                (key, title, detail, title_layout, detail_layout)
+            }
+            None => (
+                row.key.clone(),
+                row.title.clone().into(),
+                if row.detail.is_empty() {
+                    SharedString::new_static("")
+                } else {
+                    row.detail.clone().into()
+                },
+                Default::default(),
+                Default::default(),
+            ),
+        };
         Self {
+            key,
+            title,
+            detail,
+            title_layout,
+            detail_layout,
             efficiency_count,
             all_suspended,
-            suspended: boolean(&row.raw, "suspended"),
-            kernel: !boolean(&row.raw, "countersPending")
-                && row.raw["path"].is_null()
-                && row.members.len() <= 1,
-            icon_id: icon_id(&row.raw),
-            members: row.members.len(),
-            member_count: row.members.len().to_string().into(),
-            entry_count: row.raw["entryCount"].to_string().into(),
-            startup_disabled: !boolean(&row.raw, "enabled"),
-            startup_missing: !boolean(&row.raw, "exists") && !row.raw["path"].is_null(),
-            leak: crate::frontend::leaks::row_kind(&row.members),
+            suspended: primary.is_some_and(|p| p.suspended),
+            kernel: primary.is_some_and(|p| !p.counters_pending && p.path.is_none())
+                && proc_count <= 1,
+            icon_id: row_icon_id(row, owners),
+            members,
+            member_count: match members {
+                0 => SharedString::new_static("0"),
+                1 => SharedString::new_static("1"),
+                _ => members.to_string().into(),
+            },
+            entry_count: match row.entry_count() {
+                None => SharedString::new_static("null"),
+                Some(0) => SharedString::new_static("0"),
+                Some(c) => c.to_string().into(),
+            },
+            startup_disabled: startup.is_some_and(|s| !s.enabled),
+            startup_missing: startup.is_some_and(|s| !s.exists && s.path.is_some()),
+            leak: leaks.row_kind(row),
         }
     }
 }
 
-/// Everything that can change the cell palette or the font overrides.
-/// The first four fields match `Palette::current`'s dependency key.
+/// Everything that can change the cell palette, the font overrides or the
+/// way figures are written. The first four fields match `Palette::current`'s
+/// dependency key.
 #[derive(PartialEq)]
 struct StyleKey {
     mode: ThemeMode,
@@ -68,6 +142,7 @@ struct StyleKey {
     font_family: SharedString,
     mono_font: SharedString,
     locale: argus_core::i18n::Locale,
+    byte_unit: ByteUnit,
 }
 
 impl StyleKey {
@@ -81,8 +156,9 @@ impl StyleKey {
             font_size: theme.font_size,
             small_font: theme::font(12.),
             font_family: theme.font_family.clone(),
-            mono_font: theme::mono_font(cx),
+            mono_font: theme::mono_font(),
             locale: argus_core::i18n::locale(),
+            byte_unit: ByteUnit::current(),
         }
     }
 }
@@ -102,8 +178,9 @@ enum HintArea {
     SectionMemory,
 }
 
-/// Compact display specification: no layout state or `TextStyleRefinement`.
-/// Unset colors/families retain the text style inherited from the cell's box.
+/// Compact display specification: no `TextStyleRefinement` per scroll frame.
+/// Unset colors/families retain the text style inherited from the cell's box,
+/// and `shape` caches the shaped `WrappedLine` across scroll frames.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct CellSpec {
     pub text: SharedString,
@@ -117,7 +194,14 @@ pub(super) struct CellSpec {
 }
 
 impl CellSpec {
-    fn of(row: &Row, field: &Field, bits: bool, processes: bool, style: &CellStyle) -> Self {
+    fn of(
+        row: &Row,
+        field: &Field,
+        bits: bool,
+        processes: bool,
+        style: &CellStyle,
+        leaks: &crate::frontend::leaks::LeakAnnotations,
+    ) -> Self {
         let p = &style.palette;
         let mut spec = Self {
             text: display_cell(row, field, bits).into(),
@@ -163,7 +247,12 @@ impl CellSpec {
                 spec.hint_area = HintArea::Text;
             }
             CellKind::StartType => {
-                spec.color = match text(&row.raw, "startType") {
+                // A start type pending a restart shows as what it will be.
+                let start = row
+                    .service_info()
+                    .and_then(|s| s.pending_start_type.or(s.start_type))
+                    .unwrap_or("");
+                spec.color = match start {
                     "manual" => Some(p.faint),
                     "disabled" => Some(p.io),
                     _ => None,
@@ -171,23 +260,28 @@ impl CellSpec {
             }
             _ => {
                 spec.hint_area = HintArea::Whole;
+                let col = columns::ProcessColumn::from_key(field.key);
                 // Reuse this reading for both the idle tone and the heat fill.
-                let reading = row.metric(field.key);
+                let reading = col.and_then(|c| row.metric(c));
                 let dim = match field.kind {
                     CellKind::Percent => reading.is_none_or(|v| v < 0.05),
-                    CellKind::Rate | CellKind::NetworkRate => reading.is_none_or(|v| v < 1.),
+                    CellKind::Rate | CellKind::NetworkRate | CellKind::EventRate => {
+                        reading.is_none_or(|v| v < 1.)
+                    }
                     CellKind::Power => reading.is_none_or(|v| columns::power_level(v) == 0),
                     _ => false,
                 };
-                let delayed = row.native_pending(field.key)
-                    && row.members.iter().any(|member| boolean(member, "stale"));
+                let delayed = col.is_some_and(|c| row.native_pending(c))
+                    && row.members().any(|member| member.stale);
                 if dim || delayed {
                     spec.color = Some(p.faint);
                 }
                 // The count a handle leak alert is about, in its amber.
                 if processes
                     && field.key == "handles"
-                    && row.members.iter().any(|m| text(m, "leak") == "handles")
+                    && row.members().any(|m| {
+                        leaks.process_kind(m) == Some(argus_core::leaks::LeakKind::Handles)
+                    })
                 {
                     spec.color = Some(p.io);
                 }
@@ -209,9 +303,10 @@ impl CellSpec {
         spec
     }
 
-    fn cell(&self) -> cell_text::CellText {
-        let mut cell =
-            cell_text::cell_text(self.text.clone(), self.font_size, px(CELL_PADDING)).end(self.end);
+    fn cell(&self, pool: cell_text::ShapePoolHandle) -> cell_text::CellText {
+        let mut cell = cell_text::cell_text(self.text.clone(), self.font_size, px(CELL_PADDING))
+            .end(self.end)
+            .with_pool(pool);
         if let Some(color) = self.color {
             cell = cell.color(color);
         }
@@ -228,28 +323,151 @@ impl CellSpec {
     }
 }
 
+struct ColumnCells {
+    key: &'static str,
+    cells: Vec<(u64, Option<CellSpec>)>,
+}
+
 /// Display values shared by drawing and automatic widths. Row identity owns
 /// the name facts; units, page, locale and style also invalidate cell specs.
-#[derive(Default)]
+/// Indexed by column slot and row index with generation stamps so snapshots
+/// invalidate in O(1) while reusing shaped text across frames and snapshots.
 pub(super) struct CellValues {
     source: std::sync::Weak<Vec<Row>>,
-    page: String,
+    pub(super) leaks: Arc<crate::frontend::leaks::LeakAnnotations>,
+    page: Page,
     bits: bool,
     style: Option<CellStyle>,
-    values: HashMap<(usize, &'static str), CellSpec>,
-    names: HashMap<usize, NameFacts>,
+    pub(super) style_epoch: u64,
+    value_gen: u64,
+    name_gen: u64,
+    row_count: usize,
+    columns: Vec<ColumnCells>,
+    names: Vec<(u64, Option<NameFacts>)>,
+    prev_names_by_key: HashMap<String, SavedNameLayouts>,
+    pub(super) shape_pool: cell_text::ShapePoolHandle,
+}
+
+impl Default for CellValues {
+    fn default() -> Self {
+        Self {
+            source: std::sync::Weak::new(),
+            leaks: Arc::default(),
+            page: Page::default(),
+            bits: false,
+            style: None,
+            style_epoch: 1,
+            value_gen: 1,
+            name_gen: 1,
+            row_count: 0,
+            columns: Vec::new(),
+            names: Vec::new(),
+            prev_names_by_key: HashMap::new(),
+            shape_pool: cell_text::ShapePoolHandle::default(),
+        }
+    }
 }
 
 impl CellValues {
-    pub(super) fn configure(&mut self, rows: &Arc<Vec<Row>>, page: &str, bits: bool, cx: &App) {
-        if !std::ptr::eq(self.source.as_ptr(), Arc::as_ptr(rows)) {
-            self.values.clear();
-            self.names.clear();
+    fn bump_gen(stamp: &mut u64) {
+        *stamp = stamp.wrapping_add(1);
+        if *stamp == 0 {
+            *stamp = 1;
+        }
+    }
+
+    fn clear_values(&mut self) {
+        Self::bump_gen(&mut self.value_gen);
+        let cap_limit = self.row_count.saturating_mul(2).max(64);
+        for column in &mut self.columns {
+            if column.cells.len() > self.row_count {
+                column.cells.truncate(self.row_count);
+            }
+            if column.cells.capacity() > cap_limit {
+                column.cells.shrink_to(self.row_count);
+            }
+        }
+    }
+
+    /// Releases cached cell specs, shaped lines, and name facts back to the allocator.
+    pub(super) fn release(&mut self) {
+        self.source = std::sync::Weak::new();
+        self.row_count = 0;
+        Self::bump_gen(&mut self.value_gen);
+        Self::bump_gen(&mut self.name_gen);
+        self.columns.clear();
+        self.columns.shrink_to_fit();
+        self.names.clear();
+        self.names.shrink_to_fit();
+        self.prev_names_by_key.clear();
+        self.prev_names_by_key.shrink_to_fit();
+        self.shape_pool.release();
+    }
+
+    pub(super) fn configure(
+        &mut self,
+        rows: &Arc<Vec<Row>>,
+        page: Page,
+        bits: bool,
+        leaks: &Arc<crate::frontend::leaks::LeakAnnotations>,
+        cx: &App,
+    ) {
+        if !std::ptr::eq(self.source.as_ptr(), Arc::as_ptr(rows))
+            || !Arc::ptr_eq(&self.leaks, leaks)
+        {
+            self.row_count = rows.len();
+            self.clear_values();
+            let old_name_gen = self.name_gen;
+            self.prev_names_by_key.clear();
+            for (idx, (slot_gen, slot)) in self.names.iter_mut().enumerate() {
+                if *slot_gen == old_name_gen {
+                    let stationary = rows
+                        .get(idx)
+                        .is_some_and(|row| slot.as_ref().is_some_and(|facts| facts.key == row.key));
+                    if stationary {
+                        // Stationary row keeps its `NameFacts` in place at `idx` so
+                        // `prepare_name` reuses its `String`, `SharedString`s, and
+                        // `CachedTextLayout`s without touching `prev_names_by_key`.
+                        *slot_gen = 0;
+                    } else if let Some(facts) = slot.take() {
+                        self.prev_names_by_key.insert(
+                            facts.key,
+                            SavedNameLayouts {
+                                title: facts.title,
+                                detail: facts.detail,
+                                title_layout: facts.title_layout,
+                                detail_layout: facts.detail_layout,
+                            },
+                        );
+                    }
+                } else {
+                    *slot = None;
+                }
+            }
+            let prev_cap_limit = self.prev_names_by_key.len().saturating_mul(2).max(64);
+            if self.prev_names_by_key.capacity() > prev_cap_limit {
+                self.prev_names_by_key
+                    .shrink_to(self.prev_names_by_key.len().max(32));
+            }
+            Self::bump_gen(&mut self.name_gen);
+            if self.names.len() > self.row_count {
+                self.names.truncate(self.row_count);
+            }
+            let cap_limit = self.row_count.saturating_mul(2).max(64);
+            if self.names.capacity() > cap_limit {
+                self.names.shrink_to(self.row_count);
+            }
             self.source = Arc::downgrade(rows);
+            self.leaks = Arc::clone(leaks);
         }
         if self.page != page || self.bits != bits {
-            self.values.clear();
-            self.page = page.into();
+            if self.page != page {
+                self.columns.clear();
+                self.prev_names_by_key.clear();
+                self.page = page;
+            } else {
+                self.clear_values();
+            }
             self.bits = bits;
         }
         self.prepare(cx);
@@ -259,7 +477,9 @@ impl CellValues {
     pub(super) fn prepare(&mut self, cx: &App) {
         let key = StyleKey::current(cx);
         if self.style.as_ref().is_none_or(|style| style.key != key) {
-            self.values.clear();
+            self.clear_values();
+            self.style_epoch = self.style_epoch.wrapping_add(1);
+            self.shape_pool.clear();
             self.style = Some(CellStyle {
                 key,
                 palette: Palette::current(cx),
@@ -274,20 +494,125 @@ impl CellValues {
     }
 
     pub(super) fn get(&mut self, index: usize, row: &Row, field: &Field) -> &CellSpec {
+        self.slot_mut(None, index, row, field)
+    }
+
+    pub(super) fn get_column(
+        &mut self,
+        column: usize,
+        index: usize,
+        row: &Row,
+        field: &Field,
+    ) -> &CellSpec {
+        self.slot_mut(Some(column), index, row, field)
+    }
+
+    fn slot_mut(
+        &mut self,
+        column_hint: Option<usize>,
+        index: usize,
+        row: &Row,
+        field: &Field,
+    ) -> &CellSpec {
+        let col_idx = column_hint
+            .and_then(|hint| hint.checked_sub(1))
+            .filter(|&slot| {
+                self.columns
+                    .get(slot)
+                    .is_some_and(|col| col.key == field.key)
+            })
+            .or_else(|| self.columns.iter().position(|col| col.key == field.key))
+            .unwrap_or_else(|| {
+                self.columns.push(ColumnCells {
+                    key: field.key,
+                    cells: Vec::new(),
+                });
+                self.columns.len() - 1
+            });
         let style = self
             .style
             .as_ref()
             .expect("cell styles prepared before rows");
-        self.values
-            .entry((index, field.key))
-            .or_insert_with(|| CellSpec::of(row, field, self.bits, self.page == "processes", style))
+        let leaks = &self.leaks;
+        let bits = self.bits;
+        let processes = self.page == Page::Processes;
+        let stamp = self.value_gen;
+        let column = &mut self.columns[col_idx];
+        if index >= column.cells.len() {
+            column.cells.resize_with(index + 1, || (0, None));
+        }
+        let slot = &mut column.cells[index];
+        if slot.0 != stamp || slot.1.is_none() {
+            *slot = (
+                stamp,
+                Some(CellSpec::of(row, field, bits, processes, style, leaks)),
+            );
+        }
+        slot.1.as_ref().expect("cell spec initialized")
     }
 
     /// Initialize after the row list is installed, once even for large groups.
-    fn prepare_name(&mut self, index: usize, row: &Row) {
+    fn prepare_name(
+        &mut self,
+        index: usize,
+        row: &Row,
+        owners: Option<&HashMap<u32, crate::frontend::lists::Owner>>,
+    ) -> &NameFacts {
+        if index >= self.names.len() {
+            self.names.resize_with(index + 1, || (0, None));
+        }
+        let stamp = self.name_gen;
+        let leaks = &self.leaks;
+        let slot = &mut self.names[index];
+        if slot.0 != stamp || slot.1.is_none() {
+            let saved = slot
+                .1
+                .take()
+                .filter(|facts| facts.key == row.key)
+                .map(|facts| {
+                    (
+                        facts.key,
+                        SavedNameLayouts {
+                            title: facts.title,
+                            detail: facts.detail,
+                            title_layout: facts.title_layout,
+                            detail_layout: facts.detail_layout,
+                        },
+                    )
+                })
+                .or_else(|| {
+                    if self.prev_names_by_key.is_empty() {
+                        None
+                    } else {
+                        self.prev_names_by_key.remove_entry(&row.key)
+                    }
+                });
+            *slot = (stamp, Some(NameFacts::of(row, leaks, owners, saved)));
+        }
+        slot.1.as_ref().expect("name facts initialized")
+    }
+
+    #[cfg(test)]
+    fn value_count(&self) -> usize {
+        let stamp = self.value_gen;
+        self.columns
+            .iter()
+            .map(|col| {
+                col.cells
+                    .iter()
+                    .filter(|(slot_gen, spec)| *slot_gen == stamp && spec.is_some())
+                    .count()
+            })
+            .sum()
+    }
+
+    #[cfg(test)]
+    fn name_count(&self) -> usize {
+        let stamp = self.name_gen;
         self.names
-            .entry(index)
-            .or_insert_with(|| NameFacts::of(row));
+            .iter()
+            .filter(|(slot_gen, facts)| *slot_gen == stamp && facts.is_some())
+            .count()
     }
 }
 
@@ -299,6 +624,38 @@ impl CellValues {
 pub(super) enum Content {
     Text(cell_text::CellText),
     Element(AnyElement),
+}
+
+impl Desktop {
+    pub(in crate::frontend) fn table_memory(&self, cx: &App) -> serde_json::Value {
+        let tables = &self.table_chrome.tables;
+        let (mut active, mut active_slots, mut warm, mut warm_slots) = (0, 0, 0, 0);
+        let (mut cell_slots, mut name_slots) = (0, 0);
+        let mut shapes = std::collections::HashSet::new();
+        let mut shaped_bytes = 0;
+        for (table, _) in tables.values() {
+            let values = &table.read(cx).delegate().cell_values;
+            let [a, w] = values.shape_pool.generation_sizes();
+            shaped_bytes += values.shape_pool.run_buffer_bytes(&mut shapes);
+            active += a.0;
+            active_slots += a.1;
+            warm += w.0;
+            warm_slots += w.1;
+            cell_slots += values
+                .columns
+                .iter()
+                .map(|column| column.cells.capacity())
+                .sum::<usize>();
+            name_slots += values.names.capacity();
+        }
+        serde_json::json!({
+            "tables":tables.len(), "shapeActiveEntries":active, "shapeActiveCapacity":active_slots,
+            "shapeWarmEntries":warm, "shapeWarmCapacity":warm_slots, "uniqueLineLayouts":shapes.len(),
+            "shapeRunAndGlyphCapacityBytes":shaped_bytes, "cellSlots":cell_slots, "nameSlots":name_slots,
+            "cellAndNameCapacityBytes":cell_slots * size_of::<(u64, Option<CellSpec>)>()
+                + name_slots * size_of::<(u64, Option<NameFacts>)>()
+        })
+    }
 }
 
 impl NativeTable {
@@ -333,8 +690,9 @@ impl NativeTable {
                 | CellKind::Protocol
         );
         if column > 0 && (row.section.is_some() || !marked) {
-            let spec = self.cell_values.get(row_index, row, field);
-            let cell = spec.cell();
+            let pool = self.cell_values.shape_pool.clone();
+            let spec = self.cell_values.get_column(column, row_index, row, field);
+            let cell = spec.cell(pool);
             let hint_area = spec.hint_area;
             return Content::Text(self.text_cell(row_index, row, field, cell, hint_area, cx));
         }
@@ -360,28 +718,36 @@ impl NativeTable {
             .flatten();
         match field.kind {
             CellKind::Enabled => {
-                let enabled = boolean(&row.raw, "enabled");
-                let blocked = !row.raw["blocked"].is_null();
-                let id = row.raw["id"].clone();
+                let Some(item) = row.startup_info() else {
+                    return Content::Element(element.into_any_element());
+                };
+                let enabled = item.enabled;
+                let blocked = item.blocked.is_some();
+                let id = item.id.clone();
+                let item_name = item.name.clone();
                 let switch =
                     gpui_kit::component::switch::Switch::new(("startup-toggle", row_index))
                         .checked(enabled)
                         .disabled(blocked)
                         .small()
                         .accessibility_label(if enabled {
-                            tr!("startup.toggle.disable", name = text(&row.raw, "name"))
+                            tr!("startup.toggle.disable", name = &item_name)
                         } else {
-                            tr!("startup.toggle.enable", name = text(&row.raw, "name"))
+                            tr!("startup.toggle.enable", name = &item_name)
                         })
                         .on_click(move |_, window, cx| {
                             let owner = owner.clone();
                             let id = id.clone();
+                            let item_name = item_name.clone();
                             window.defer(cx, move |window, cx| {
                                 let _ = owner.update(cx, |this, cx| {
                                     this.act(
-                                        Action::Invoke(
-                                            "set_startup_enabled".into(),
-                                            json!({"id": id, "enabled": !enabled}),
+                                        FrontendAction::Invoke(
+                                            crate::app_command::UiCommand::SetStartupEnabled {
+                                                id,
+                                                name: Some(item_name),
+                                                enabled: !enabled,
+                                            },
                                         ),
                                         window,
                                         cx,
@@ -406,7 +772,7 @@ impl NativeTable {
                 };
             }
             CellKind::ServiceState => {
-                let state = text(&row.raw, "state");
+                let state = row.service_info().map_or("", |s| s.state);
                 element = element
                     .gap(px(7.))
                     .child(dot(if state == "running" {
@@ -418,8 +784,10 @@ impl NativeTable {
                     }))
                     .child(value);
             }
+            // A program's heading has no state of its own.
+            CellKind::ConnectionState if row.expandable => {}
             CellKind::ConnectionState => {
-                let state = text(&row.raw, "state");
+                let state = row.connection_info().and_then(|c| c.state).unwrap_or("");
                 element = element.gap(px(7.)).child(dot(match state {
                     "established" => p.network,
                     "listen" => p.cpu,
@@ -430,12 +798,11 @@ impl NativeTable {
                 }
             }
             CellKind::Protocol => {
+                let ipv6 = row.connection_info().is_some_and(|c| c.ipv6);
                 element = element
                     .gap(px(6.))
                     .child(value)
-                    .when(boolean(&row.raw, "ipv6"), |d| {
-                        d.child(tag("v6", p.stroke_strong, p.muted))
-                    });
+                    .when(ipv6, |d| d.child(tag("v6", p.stroke_strong, p.muted)));
             }
             // Every other kind is text (`text_cell`).
             _ => element = element.child(value),
@@ -443,11 +810,21 @@ impl NativeTable {
         Content::Element(element.into_any_element())
     }
 }
-fn icon_id(raw: &Value) -> Option<u32> {
-    raw["webView"]["hostIcon"]
-        .as_u64()
-        .or_else(|| raw["icon"].as_u64())
-        .map(|id| id as u32)
+fn row_icon_id(
+    row: &Row,
+    owners: Option<&HashMap<u32, crate::frontend::lists::Owner>>,
+) -> Option<u32> {
+    match &row.kind {
+        model::RowKind::Process { .. } | model::RowKind::ProcessGroup { .. } => row
+            .primary_process()
+            .and_then(|p| p.web_view.as_ref().and_then(|w| w.host_icon).or(p.icon)),
+        model::RowKind::Startup(item) => item.icon,
+        model::RowKind::Connection(conn) => (conn.pid != 0)
+            .then(|| owners.and_then(|o| o.get(&conn.pid)).and_then(|o| o.icon))
+            .flatten(),
+        model::RowKind::ConnectionGroup { icon, .. } => *icon,
+        model::RowKind::Service(_) => None,
+    }
 }
 /// A small outlined label, with the shared tag style.
 fn tag(text: impl Into<SharedString>, border: Hsla, color: Hsla) -> Plain {
@@ -559,119 +936,147 @@ impl NativeTable {
     }
     /// The hover hint for a cell other than the first, if any.
     pub(super) fn cell_hint(&self, row: &Row, field: &Field, cx: &App) -> Option<String> {
-        let raw = &row.raw;
+        let col = columns::ProcessColumn::from_key(field.key);
         // A text column (the sampled priority levels) has its value as text.
-        let present = row.metric(field.key).is_some()
-            || (field.kind == CellKind::ProcessText && row.column_text(field.key).is_some());
-        if self.page == "processes"
-            && row.native_pending(field.key)
+        let present = col.is_some_and(|c| row.metric(c).is_some())
+            || (field.kind == CellKind::ProcessText
+                && col.is_some_and(|c| row.column_text(c).is_some()));
+        if self.page == Page::Processes
+            && col.is_some_and(|c| row.native_pending(c))
             && !present
-            && row.members.iter().any(|p| boolean(p, "countersPending"))
+            && row.members().any(|p| p.counters_pending)
         {
             return Some(label("processes.countersPending"));
         }
-        if self.page == "processes" && row.native_pending(field.key) && present {
+        if self.page == Page::Processes && col.is_some_and(|c| row.native_pending(c)) && present {
             return Some(label("processes.refreshPending"));
         }
-        match (self.page.as_str(), field.key) {
+        match (self.page, field.key) {
             // Why a process has no disk reading. Working it out reads every
             // process, so once a sample, as the interface's memo.
-            ("processes", "diskRead" | "diskWrite") if row.metric(field.key).is_none() => {
-                let owner = self.owner.upgrade()?;
-                let app = owner.read(cx);
-                let mut cached = self.disk_hint.borrow_mut();
-                if cached
-                    .as_ref()
-                    .is_none_or(|(sample, _)| *sample != app.sequence)
-                {
-                    *cached = Some((app.sequence, app.missing_disk_hint()));
-                }
-                cached.as_ref().map(|(_, hint)| hint.clone())
-            }
-            // Keep the full class name available when a manual width truncates it;
-            // custom values instead explain where they sit between the classes.
-            ("processes", "basePriority") if row.metric(field.key).is_some() => {
-                super::base_priority_hint(&row.members[0])
-                    .or_else(|| super::base_priority(&row.members[0]))
-            }
-            // The busiest engine, which the figure is the share of.
-            ("processes", "gpu") => row.gpu_usage().engine.clone().filter(|e| !e.is_empty()),
-            // Why the count is in amber.
-            ("processes", "handles")
-                if row.members.iter().any(|m| text(m, "leak") == "handles") =>
+            (Page::Processes, key)
+                if columns::disk(key) && col.is_none_or(|c| row.metric(c).is_none()) =>
             {
                 let owner = self.owner.upgrade()?;
                 let app = owner.read(cx);
-                app.row_leak(&row.members)
-                    .filter(|leak| text(leak, "kind") == "handles")
-                    .map(crate::frontend::leaks::describe)
+                let requests = columns::disk_requests(key);
+                let mut cached = self.disk_hint.borrow_mut();
+                let memo = &mut cached[usize::from(requests)];
+                if memo
+                    .as_ref()
+                    .is_none_or(|(sample, _)| *sample != app.sequence)
+                {
+                    *memo = Some((app.sequence, app.missing_disk_hint(requests)));
+                }
+                memo.as_ref().map(|(_, hint)| hint.clone())
             }
-            ("processes", "net") => {
+            // Keep the full class name available when a manual width truncates it;
+            // custom values instead explain where they sit between the classes.
+            (Page::Processes, "basePriority") if col.is_some_and(|c| row.metric(c).is_some()) => {
+                let first = row.primary_process()?;
+                super::base_priority_hint(first).or_else(|| super::base_priority(first))
+            }
+            // The busiest engine, which the figure is the share of.
+            (Page::Processes, "gpu") => row.gpu_usage().engine.clone().filter(|e| !e.is_empty()),
+            // Why the count is in amber.
+            (Page::Processes, "handles") => {
+                let owner = self.owner.upgrade()?;
+                let app = owner.read(cx);
+                if row.members().any(|m| {
+                    app.process.leaks.process_kind(m) == Some(argus_core::leaks::LeakKind::Handles)
+                }) {
+                    app.row_leak(row)
+                        .filter(|leak| leak.kind == argus_core::leaks::LeakKind::Handles)
+                        .map(crate::frontend::leaks::describe)
+                } else {
+                    None
+                }
+            }
+            (Page::Processes, "net") => {
                 let owner = self.owner.upgrade()?;
                 let bits = owner
                     .read(cx)
                     .prefs
                     .get::<String>("netUnit", "bytes".into())
                     == "bits";
-                let rate = |key| charts::net_rate(row.metric(key).unwrap_or(0.), bits);
+                let rate = |col| charts::net_rate(row.metric(col).unwrap_or(0.), bits);
                 Some(tr!(
                     "processes.netRates",
-                    sent = rate("netSent"),
-                    received = rate("netReceived")
+                    sent = rate(columns::ProcessColumn::NetSent),
+                    received = rate(columns::ProcessColumn::NetReceived)
                 ))
             }
             // The process a running service lives in.
-            ("services", "pid") => {
-                let pid = raw["pid"].as_u64().filter(|pid| *pid != 0)?;
+            (Page::Services, "pid") => {
+                let pid = row.service_info()?.pid;
+                if pid == 0 {
+                    return None;
+                }
                 let owner = self.owner.upgrade()?;
                 let app = owner.read(cx);
-                Some(text(app.process(pid)?, "name").to_owned()).filter(|name| !name.is_empty())
+                let name = &app.process(pid)?.name;
+                (!name.is_empty()).then(|| name.to_string())
             }
-            ("services", "description") | ("startup", "command") => {
-                Some(text(raw, field.key).to_owned()).filter(|hint| !hint.is_empty())
+            (Page::Services, "description") => row
+                .service_info()?
+                .description
+                .as_deref()
+                .filter(|hint| !hint.is_empty())
+                .map(str::to_owned),
+            (Page::Startup, "command") => {
+                let cmd = &row.startup_info()?.command;
+                (!cmd.is_empty()).then(|| cmd.clone())
             }
             // What the cell shows, localized levels included.
-            ("processes", _) if field.kind == CellKind::ProcessText => row
-                .column_text(field.key)
+            (Page::Processes, _) if field.kind == CellKind::ProcessText => col
+                .and_then(|c| row.column_text(c))
                 .map(|value| columns::shown(field.key, value).into_owned()),
-            ("startup", "enabled") => raw["blocked"]
-                .as_str()
+            (Page::Startup, "enabled") => row
+                .startup_info()?
+                .blocked
                 .map(|reason| label(&format!("startup.blocked.{reason}"))),
             _ => None,
         }
     }
     /// The `title` of the first cell's name: the whole name and what it runs.
     pub(super) fn name_hint(&self, row: &Row, cx: &App) -> Option<String> {
-        let raw = &row.raw;
-        let hint = match self.page.as_str() {
-            "processes" => format!(
-                "{}\n{}",
-                row.title,
-                raw["path"].as_str().unwrap_or(text(raw, "name"))
-            ),
-            "services" => row.title.clone(),
-            "startup" => [text(raw, "name"), text(raw, "entry")]
-                .into_iter()
-                .filter(|part| !part.is_empty())
-                .collect::<Vec<_>>()
-                .join("\n"),
+        let hint = match self.page {
+            Page::Processes => {
+                let p = row.primary_process()?;
+                let detail = p.path.as_deref().unwrap_or(&p.name);
+                format!("{}\n{}", row.title, detail)
+            }
+            Page::Services => row.title.clone(),
+            Page::Startup => {
+                let item = row.startup_info()?;
+                [item.name.as_str(), item.entry.as_str()]
+                    .into_iter()
+                    .filter(|part| !part.is_empty())
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            }
             // The executable of the connection's process.
-            "network" => {
+            Page::Network => {
+                let pid = row.connection_info()?.pid;
                 let owner = self.owner.upgrade()?;
                 let app = owner.read(cx);
-                app.process(raw["pid"].as_u64()?)?["path"]
-                    .as_str()?
-                    .to_owned()
+                app.process(pid)?.path.as_deref()?.to_owned()
             }
             _ => return None,
         };
         (!hint.is_empty()).then_some(hint)
     }
     /// Stable row facts for either element-based or directly drawn names.
-    pub(super) fn name_facts(&mut self, row_index: usize) -> &NameFacts {
+    pub(super) fn name_facts(&mut self, row_index: usize, cx: &App) -> &NameFacts {
+        let owners = if self.page == Page::Network {
+            self.owner.upgrade()
+        } else {
+            None
+        };
+        let app = owners.as_ref().map(|o| o.read(cx));
+        let owner_map = app.as_ref().map(|a| &*a.net_lists.owners);
         self.cell_values
-            .prepare_name(row_index, &self.rows[row_index]);
-        &self.cell_values.names[&row_index]
+            .prepare_name(row_index, &self.rows[row_index], owner_map)
     }
     /// The first cell: fold control, icon, name and the marks that follow it.
     pub(super) fn name_cell(
@@ -680,11 +1085,17 @@ impl NativeTable {
         element: Plain,
         cx: &mut Context<TableState<Self>>,
     ) -> Plain {
-        self.name_facts(row_index);
+        self.name_facts(row_index, cx);
         let row = &self.rows[row_index];
-        let facts = &self.cell_values.names[&row_index];
+        let facts = self.cell_values.names[row_index]
+            .1
+            .as_ref()
+            .expect("name facts prepared");
+        let style_epoch = self.cell_values.style_epoch;
         let p = &self.cell_values.style().palette;
         let owner = self.owner.clone();
+        let owner_entity = self.owner.upgrade();
+        let app = owner_entity.as_ref().map(|entity| entity.read(cx));
         let near = self.is_near(row_index);
         let fold = |expanded: bool, key: String, owner: WeakEntity<Desktop>| {
             let hover = p.hover;
@@ -711,8 +1122,9 @@ impl NativeTable {
                     let owner = owner.clone();
                     let key = key.clone();
                     window.defer(cx, move |window, cx| {
-                        let _ =
-                            owner.update(cx, |this, cx| this.act(Action::Fold(key), window, cx));
+                        let _ = owner.update(cx, |this, cx| {
+                            this.act(FrontendAction::Fold(key), window, cx)
+                        });
                     });
                 })
         };
@@ -723,10 +1135,7 @@ impl NativeTable {
             .tone(row_index)
             .map_or(p.accent, |tone| tone.color(p));
         if let Some(user) = row.user {
-            let locked = self
-                .owner
-                .upgrade()
-                .is_some_and(|owner| !owner.read(cx).query.trim().is_empty());
+            let locked = app.is_some_and(|desktop| !desktop.process.query.trim().is_empty());
             return element
                 .pl(px(6.))
                 .gap_2()
@@ -758,27 +1167,32 @@ impl NativeTable {
                         ),
                 )
                 .child(
-                    plain_text(row.title.clone())
-                        .flex_shrink(1.)
-                        .min_w_0()
-                        .truncate()
-                        .text_size(theme::font(14.))
-                        .font_weight(theme::LABEL_WEIGHT)
-                        .text_color(p.ink),
+                    cell_text::cached_inline_text(
+                        facts.title.clone(),
+                        style_epoch,
+                        facts.title_layout.clone(),
+                    )
+                    .flex_shrink(1.)
+                    .min_w_0()
+                    .truncate()
+                    .text_size(theme::font(14.))
+                    .font_weight(theme::LABEL_WEIGHT)
+                    .text_color(p.ink),
                 )
                 // How many processes, and whether the user is disconnected.
                 .child(
-                    plain_text(row.detail.clone())
-                        .flex_shrink_0()
-                        .text_size(theme::font(12.))
-                        .text_color(p.faint),
+                    cell_text::cached_inline_text(
+                        facts.detail.clone(),
+                        style_epoch,
+                        facts.detail_layout.clone(),
+                    )
+                    .flex_shrink_0()
+                    .text_size(theme::font(12.))
+                    .text_color(p.faint),
                 );
         }
         if let Some(section) = &row.section {
-            let locked = self
-                .owner
-                .upgrade()
-                .is_some_and(|owner| !owner.read(cx).query.trim().is_empty());
+            let locked = app.is_some_and(|desktop| !desktop.process.query.trim().is_empty());
             let _ = section;
             return element
                 .pl(px(6. + inset))
@@ -796,13 +1210,17 @@ impl NativeTable {
                         .bg(tone),
                 )
                 .child(
-                    plain_text(row.title.clone())
-                        .flex_shrink(1.)
-                        .min_w_0()
-                        .truncate()
-                        .text_size(theme::font(14.))
-                        .font_weight(theme::LABEL_WEIGHT)
-                        .text_color(p.ink),
+                    cell_text::cached_inline_text(
+                        facts.title.clone(),
+                        style_epoch,
+                        facts.title_layout.clone(),
+                    )
+                    .flex_shrink(1.)
+                    .min_w_0()
+                    .truncate()
+                    .text_size(theme::font(14.))
+                    .font_weight(theme::LABEL_WEIGHT)
+                    .text_color(p.ink),
                 )
                 .child(
                     plain()
@@ -827,10 +1245,14 @@ impl NativeTable {
                     ),
                 ));
         }
-        let processes = self.page == "processes";
+        let processes = self.page == Page::Processes;
+        // Connections gathered under their programs fold as process groups do.
+        let grouped = self.page == Page::Network
+            && app.is_some_and(|desktop| desktop.net_lists.connection_view == ConnectionView::Apps);
         let mut element = element.gap_2();
-        if processes {
-            element = element.pl(px(6. + inset + row.depth as f32 * 20.));
+        if processes || grouped {
+            let visual_depth = row.depth.min(super::widths::MAX_VISUAL_TREE_DEPTH);
+            element = element.pl(px(6. + inset + visual_depth as f32 * 20.));
             element = if row.expandable {
                 // The button carries the margin itself: a wrapper for it would
                 // be one more node in every row, laid out on every frame.
@@ -839,10 +1261,10 @@ impl NativeTable {
                 element.child(plain().w(px(14.)).flex_shrink_0())
             };
         }
-        if self.page != "services" {
+        if self.page != Page::Services {
             let image = facts
                 .icon_id
-                .and_then(|id| self.owner.upgrade()?.read(cx).process_image(id));
+                .and_then(|id| app.and_then(|desktop| desktop.process_image(id)));
             let kernel = processes && facts.kernel;
             // An image is the flex item itself, where the box around the
             // fallback icon gives that icon its place.
@@ -857,15 +1279,19 @@ impl NativeTable {
                     .into_any_element()
             });
         }
-        let group = processes && facts.members > 1;
-        let off = self.page == "startup" && facts.startup_disabled;
-        let name = plain_text(row.title.clone())
-            .min_w_0()
-            .flex_shrink(1.)
-            .truncate()
-            .when(group, |d| d.font_weight(theme::LABEL_WEIGHT))
-            .when(processes && facts.suspended, |d| d.text_color(p.muted))
-            .when(off, |d| d.text_color(p.muted));
+        let group = (processes || grouped) && facts.members > 1;
+        let off = self.page == Page::Startup && facts.startup_disabled;
+        let name = cell_text::cached_inline_text(
+            facts.title.clone(),
+            style_epoch,
+            facts.title_layout.clone(),
+        )
+        .min_w_0()
+        .flex_shrink(1.)
+        .truncate()
+        .when(group, |d| d.font_weight(theme::LABEL_WEIGHT))
+        .when(processes && facts.suspended, |d| d.text_color(p.muted))
+        .when(off, |d| d.text_color(p.muted));
         // The name and the marks after it carry their own `title`s.
         element = element.child(if near {
             self.hint_text(name, row, "name", self.name_hint(row, cx))
@@ -921,13 +1347,17 @@ impl NativeTable {
         // The image name gives way first in a narrow column, cut short with
         // an ellipsis before the name is; it does not fill the column, so the
         // marks after it stay beside the text however wide the column is.
-        if processes && !row.detail.is_empty() {
+        if processes && !facts.detail.is_empty() {
             element = element.child(
-                plain_text(row.detail.clone())
-                    .flex_shrink(1000.)
-                    .min_w_0()
-                    .truncate()
-                    .text_color(p.faint),
+                cell_text::cached_inline_text(
+                    facts.detail.clone(),
+                    style_epoch,
+                    facts.detail_layout.clone(),
+                )
+                .flex_shrink(1000.)
+                .min_w_0()
+                .truncate()
+                .text_color(p.faint),
             );
         }
         if processes {
@@ -963,14 +1393,13 @@ impl NativeTable {
                     .then(|| {
                         let owner = self.owner.upgrade()?;
                         let app = owner.read(cx);
-                        app.row_leak(&row.members)
-                            .map(crate::frontend::leaks::describe)
+                        app.row_leak(row).map(crate::frontend::leaks::describe)
                     })
                     .flatten();
                 element = element.child(hint(mark, "leak", why));
             }
         }
-        if self.page == "startup" && facts.startup_missing {
+        if self.page == Page::Startup && facts.startup_missing {
             let missing = tag(label("startup.missing.label"), p.io.opacity(0.55), p.io);
             element = element.child(hint(
                 missing,
@@ -1002,12 +1431,16 @@ impl NativeTable {
 #[cfg(test)]
 mod tests {
     use super::{
-        CellKind, CellSpec, CellValues, Field, HintArea, NameFacts, Row, Track, display_cell,
+        CellKind, CellSpec, CellValues, Field, HintArea, NameFacts, Page, Row, Track, display_cell,
+    };
+    use crate::frontend::leaks::LeakAnnotations;
+    use argus_core::{
+        ProcessBirthMs, ProcessRow, Snapshot, WebViewInfo, services::ServiceInfo,
+        startup::StartupItem,
     };
     use gpui_kit::component::{Theme, ThemeMode};
     use gpui_kit::{px, rgb};
     use gpui_test::TestAppContext;
-    use serde_json::json;
     use std::sync::Arc;
 
     fn field(key: &'static str, kind: CellKind) -> Field {
@@ -1025,41 +1458,94 @@ mod tests {
         let cx = TestAppContext::single();
         cx.update(|cx| {
             cx.set_global(Theme::default());
+            let snap = Arc::new(Snapshot {
+                processes: vec![
+                    ProcessRow {
+                        pid: 42,
+                        create_time: ProcessBirthMs(1),
+                        net_received: 2048,
+                        net_sent: 1024,
+                        ..Default::default()
+                    },
+                    ProcessRow::default(),
+                ],
+                ..Default::default()
+            });
             let rows = Arc::new(vec![Row::process(
-                json!({"pid": 42, "createTime": 1, "netReceived": 2048, "netSent": 1024}),
+                &snap,
                 0,
+                "42:1".into(),
+                String::new(),
+                String::new(),
             )]);
+            let leaks = Arc::new(LeakAnnotations::default());
             let field = field("net", CellKind::NetworkRate);
             let mut cache = CellValues::default();
-            cache.configure(&rows, "processes", false, cx);
+            cache.configure(&rows, Page::Processes, false, &leaks, cx);
             let original = cache.get(0, &rows[0], &field).clone();
-            cache.prepare_name(0, &rows[0]);
-            cache.configure(&rows.clone(), "processes", false, cx);
-            assert_eq!(cache.values.len(), 1);
-            assert_eq!(cache.names.len(), 1);
-            // A hit must not consult the supplied JSON, even for tone or heat.
-            let empty = Row::process(json!({}), 0);
+            cache.prepare_name(0, &rows[0], None);
+            cache.configure(&rows.clone(), Page::Processes, false, &leaks, cx);
+            assert_eq!(cache.value_count(), 1);
+            assert_eq!(cache.name_count(), 1);
+            // A hit must not consult the supplied row, even for tone or heat.
+            let empty = Row::process(&snap, 1, "0:0".into(), String::new(), String::new());
             assert_eq!(cache.get(0, &empty, &field), &original);
+            let pool = cache.shape_pool.clone();
+            let _ = cache.get_column(1, 0, &empty, &field).cell(pool);
+            assert_eq!(cache.get_column(1, 0, &empty, &field), &original);
 
-            cache.configure(&rows, "processes", true, cx);
-            assert!(cache.values.is_empty());
-            assert_eq!(cache.names.len(), 1);
+            cache.configure(&rows, Page::Processes, true, &leaks, cx);
+            assert_eq!(cache.value_count(), 0);
+            assert_eq!(cache.name_count(), 1);
             assert_eq!(
                 cache.get(0, &rows[0], &field).text,
                 display_cell(&rows[0], &field, true)
             );
 
-            cache.configure(&rows, "network", true, cx);
-            assert!(cache.values.is_empty());
+            cache.configure(&rows, Page::Network, true, &leaks, cx);
+            assert_eq!(cache.value_count(), 0);
             assert!(cache.get(0, &rows[0], &field).background.is_none());
             assert!(original.background.is_some());
 
             // A new allocation at the same row index/key replaces every fact.
             let replacement = Arc::new(vec![empty]);
-            cache.configure(&replacement, "processes", false, cx);
-            assert!(cache.values.is_empty());
-            assert!(cache.names.is_empty());
+            cache.configure(&replacement, Page::Processes, false, &leaks, cx);
+            assert_eq!(cache.value_count(), 0);
+            assert_eq!(cache.name_count(), 0);
             assert_ne!(cache.get(0, &replacement[0], &field), &original);
+
+            // Large row sets shrink back down when replaced by small lists or released.
+            let large_snap = Arc::new(Snapshot {
+                processes: (0..256)
+                    .map(|pid| ProcessRow {
+                        pid,
+                        ..Default::default()
+                    })
+                    .collect(),
+                ..Default::default()
+            });
+            let large_rows = Arc::new(
+                (0..256)
+                    .map(|idx| {
+                        Row::process(
+                            &large_snap,
+                            idx,
+                            format!("{idx}:0"),
+                            String::new(),
+                            String::new(),
+                        )
+                    })
+                    .collect::<Vec<_>>(),
+            );
+            cache.configure(&large_rows, Page::Processes, false, &leaks, cx);
+            cache.get_column(1, 255, &large_rows[255], &field);
+            cache.prepare_name(255, &large_rows[255], None);
+            assert!(cache.names.capacity() >= 256);
+            cache.configure(&replacement, Page::Processes, false, &leaks, cx);
+            assert!(cache.names.capacity() < 256);
+            cache.release();
+            assert_eq!(cache.columns.capacity(), 0);
+            assert_eq!(cache.names.capacity(), 0);
         });
     }
 
@@ -1068,15 +1554,30 @@ mod tests {
         let cx = TestAppContext::single();
         cx.update(|cx| {
             cx.set_global(Theme::default());
-            let rows = Arc::new(vec![Row::process(json!({"pid": 42, "cpu": 15}), 0)]);
+            let snap = Arc::new(Snapshot {
+                processes: vec![ProcessRow {
+                    pid: 42,
+                    cpu: 15.0,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            });
+            let rows = Arc::new(vec![Row::process(
+                &snap,
+                0,
+                "42:0".into(),
+                String::new(),
+                String::new(),
+            )]);
+            let leaks = Arc::new(LeakAnnotations::default());
             let field = field("cpu", CellKind::Percent);
             let mut cache = CellValues::default();
-            cache.configure(&rows, "processes", false, cx);
-            cache.prepare_name(0, &rows[0]);
+            cache.configure(&rows, Page::Processes, false, &leaks, cx);
+            cache.prepare_name(0, &rows[0], None);
             for change in 0..7 {
                 cache.get(0, &rows[0], &field);
                 cache.prepare(cx);
-                assert_eq!(cache.values.len(), 1);
+                assert_eq!(cache.value_count(), 1);
                 match change {
                     0 => Theme::global_mut(cx).colors.primary = rgb(0x765432).into(),
                     1 => Theme::global_mut(cx).mode = ThemeMode::Dark,
@@ -1095,8 +1596,8 @@ mod tests {
                     }
                 }
                 cache.prepare(cx);
-                assert!(cache.values.is_empty());
-                assert_eq!(cache.names.len(), 1);
+                assert_eq!(cache.value_count(), 0);
+                assert_eq!(cache.name_count(), 1);
                 assert_eq!(cache.style().key.font_size, Theme::global(cx).font_size);
             }
         });
@@ -1110,11 +1611,20 @@ mod tests {
             let mut cache = CellValues::default();
             cache.prepare(cx);
             let style = cache.style();
+            let leaks = LeakAnnotations::default();
             let cpu = field("cpu", CellKind::Percent);
-            for (reading, dim) in [(0.049, true), (0.05, false), (19., false)] {
+            for (reading, dim) in [(0.049f32, true), (0.05, false), (19., false)] {
                 for stale in [false, true] {
-                    let row = Row::process(json!({"cpu": reading, "stale": stale}), 0);
-                    let spec = CellSpec::of(&row, &cpu, false, true, style);
+                    let snap = Arc::new(Snapshot {
+                        processes: vec![ProcessRow {
+                            cpu: reading,
+                            stale,
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    });
+                    let row = Row::process(&snap, 0, "0:0".into(), String::new(), String::new());
+                    let spec = CellSpec::of(&row, &cpu, false, true, style, &leaks);
                     assert_eq!(spec.color, (dim || stale).then_some(style.palette.faint));
                     assert!(spec.background.is_some());
                     assert!(spec.end && !spec.truncate);
@@ -1122,12 +1632,18 @@ mod tests {
                     assert_eq!(spec.text, display_cell(&row, &cpu, false));
                 }
             }
-            let mut heading = Row::process(json!({"privateWs": 4096}), 0);
-            heading.section = Some("apps".into());
+            let heading_snap = Arc::new(Snapshot {
+                processes: vec![ProcessRow {
+                    private_ws: 4096,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            });
+            let mut heading = Row::section(&heading_snap, vec![0], "apps", String::new());
             let memory = field("mem", CellKind::Memory);
             for expanded in [false, true] {
                 heading.expanded = expanded;
-                let spec = CellSpec::of(&heading, &memory, false, true, style);
+                let spec = CellSpec::of(&heading, &memory, false, true, style, &leaks);
                 assert_eq!(
                     spec.color,
                     Some(if expanded {
@@ -1140,28 +1656,41 @@ mod tests {
                 assert!(spec.background.is_none());
                 assert_eq!(spec.hint_area, HintArea::SectionMemory);
             }
-            let row = Row::item(
-                json!({"startType": "disabled", "localPort": 80}),
+            let conn = Row::connection(
+                Arc::new(argus_core::connections::Connection {
+                    local_port: 80,
+                    ..Default::default()
+                }),
                 "item".into(),
                 String::new(),
             );
             let port = CellSpec::of(
-                &row,
+                &conn,
                 &field("localPort", CellKind::PortDim),
                 false,
                 false,
                 style,
+                &leaks,
             );
             assert_eq!(port.font_family.as_ref(), Some(&style.key.mono_font));
             assert!(port.truncate);
             assert_eq!(port.color, Some(style.palette.faint));
             assert_eq!(port.hint_area, HintArea::Text);
+            let svc = Row::service(
+                Arc::new(ServiceInfo {
+                    start_type: Some("disabled"),
+                    ..Default::default()
+                }),
+                "svc".into(),
+                String::new(),
+            );
             let start = CellSpec::of(
-                &row,
+                &svc,
                 &field("startType", CellKind::StartType),
                 false,
                 false,
                 style,
+                &leaks,
             );
             assert_eq!(start.color, Some(style.palette.io));
             assert_eq!(start.hint_area, HintArea::None);
@@ -1170,32 +1699,164 @@ mod tests {
 
     #[test]
     fn name_facts_preserve_representative_group_and_startup_distinctions() {
-        let mut row = Row::process(
-            json!({"icon": 7, "webView": {"hostIcon": 11}, "suspended": true}),
-            0,
+        let leaks = LeakAnnotations::default();
+        let group_snap = Arc::new(Snapshot {
+            processes: vec![
+                ProcessRow {
+                    icon: Some(7),
+                    web_view: Some(Arc::new(WebViewInfo {
+                        host_icon: Some(11),
+                        ..Default::default()
+                    })),
+                    suspended: true,
+                    ..Default::default()
+                },
+                ProcessRow {
+                    efficiency: true,
+                    suspended: false,
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        });
+        let row = Row::process_group(
+            &group_snap,
+            vec![0, 1],
+            crate::frontend::model::GroupKind::App,
+            "g:app".into(),
+            String::new(),
+            String::new(),
         );
-        row.members
-            .push(json!({"efficiency": true, "suspended": false}));
-        let facts = NameFacts::of(&row);
+        let facts = NameFacts::of(&row, &leaks, None, None);
         assert_eq!(facts.icon_id, Some(11));
         assert_eq!(facts.efficiency_count, 1);
         assert!(facts.suspended && !facts.all_suspended && !facts.kernel);
         assert_eq!(facts.members, 2);
-        assert_eq!(facts.member_count, row.members.len().to_string());
-        row.members.pop();
-        row.raw["webView"] = json!(null);
-        assert_eq!(NameFacts::of(&row).icon_id, Some(7));
-        assert!(NameFacts::of(&row).kernel);
-        assert!(NameFacts::of(&row).all_suspended);
-        row.raw["countersPending"] = json!(true);
-        assert!(!NameFacts::of(&row).kernel);
-        let item = Row::item(
-            json!({"path": "missing.exe", "exists": false, "enabled": false, "entryCount": null}),
+        assert_eq!(facts.member_count, "2");
+
+        let mut p_only = group_snap.processes[0].clone();
+        p_only.web_view = None;
+        let single_snap = Arc::new(Snapshot {
+            processes: vec![p_only],
+            ..Default::default()
+        });
+        let single = Row::process(&single_snap, 0, "0:0".into(), String::new(), String::new());
+        assert_eq!(NameFacts::of(&single, &leaks, None, None).icon_id, Some(7));
+        assert!(NameFacts::of(&single, &leaks, None, None).kernel);
+        assert!(NameFacts::of(&single, &leaks, None, None).all_suspended);
+
+        let mut pending = single_snap.processes[0].clone();
+        pending.counters_pending = true;
+        let pending_snap = Arc::new(Snapshot {
+            processes: vec![pending],
+            ..Default::default()
+        });
+        let pending_row =
+            Row::process(&pending_snap, 0, "0:0".into(), String::new(), String::new());
+        assert!(!NameFacts::of(&pending_row, &leaks, None, None).kernel);
+
+        let item = Row::startup(
+            Arc::new(StartupItem {
+                path: Some("missing.exe".into()),
+                exists: false,
+                enabled: false,
+                ..Default::default()
+            }),
             "item".into(),
             String::new(),
         );
-        let facts = NameFacts::of(&item);
+        let facts = NameFacts::of(&item, &leaks, None, None);
         assert!(facts.startup_disabled && facts.startup_missing && facts.all_suspended);
-        assert_eq!(facts.entry_count, item.raw["entryCount"].to_string());
+        assert_eq!(facts.entry_count, "null");
+    }
+
+    #[test]
+    fn stationary_and_reordered_rows_reuse_name_strings_without_rebuilding_hashmap() {
+        let cx = TestAppContext::single();
+        cx.update(|cx| {
+            cx.set_global(Theme::default());
+            let leaks = Arc::new(LeakAnnotations::default());
+            let snap_a = Arc::new(Snapshot {
+                processes: vec![
+                    ProcessRow {
+                        pid: 10,
+                        create_time: ProcessBirthMs(1),
+                        efficiency: false,
+                        ..Default::default()
+                    },
+                    ProcessRow {
+                        pid: 20,
+                        create_time: ProcessBirthMs(2),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            });
+            let title_0 = "Contoso Diagnostic Host Service Process";
+            let title_1 = "Contoso Telemetry Aggregation Worker";
+            let detail_0 = "C:\\Program Files\\Contoso\\AlphaServiceHost.exe";
+            let detail_1 = "C:\\Program Files\\Contoso\\BetaTelemetryWorker.exe";
+            let rows_a = Arc::new(vec![
+                Row::process(&snap_a, 0, "10:1".into(), title_0.into(), detail_0.into()),
+                Row::process(&snap_a, 1, "20:2".into(), title_1.into(), detail_1.into()),
+            ]);
+            let mut cache = CellValues::default();
+            cache.configure(&rows_a, Page::Processes, false, &leaks, cx);
+            let (title_ptr_0, detail_ptr_0, layout_0) = {
+                let f = cache.prepare_name(0, &rows_a[0], None);
+                (f.title.as_ptr(), f.detail.as_ptr(), f.title_layout.clone())
+            };
+            let (title_ptr_1, layout_1) = {
+                let f = cache.prepare_name(1, &rows_a[1], None);
+                (f.title.as_ptr(), f.title_layout.clone())
+            };
+
+            // Next stationary sample at identical indices: `prev_names_by_key` stays
+            // empty while `SharedString` allocations and layouts are reused in place,
+            // and scalar facts (`efficiency_count`) refresh from the new snapshot.
+            let snap_b = Arc::new(Snapshot {
+                processes: vec![
+                    ProcessRow {
+                        pid: 10,
+                        create_time: ProcessBirthMs(1),
+                        efficiency: true,
+                        ..Default::default()
+                    },
+                    ProcessRow {
+                        pid: 20,
+                        create_time: ProcessBirthMs(2),
+                        ..Default::default()
+                    },
+                ],
+                ..Default::default()
+            });
+            let rows_b = Arc::new(vec![
+                Row::process(&snap_b, 0, "10:1".into(), title_0.into(), detail_0.into()),
+                Row::process(&snap_b, 1, "20:2".into(), title_1.into(), detail_1.into()),
+            ]);
+            cache.configure(&rows_b, Page::Processes, false, &leaks, cx);
+            assert!(cache.prev_names_by_key.is_empty());
+            let refreshed = cache.prepare_name(0, &rows_b[0], None);
+            assert_eq!(refreshed.title.as_ptr(), title_ptr_0);
+            assert_eq!(refreshed.detail.as_ptr(), detail_ptr_0);
+            assert!(refreshed.title_layout.ptr_eq(&layout_0));
+            assert_eq!(refreshed.efficiency_count, 1);
+            let _ = cache.prepare_name(1, &rows_b[1], None);
+
+            // Reordered rows fall back to `prev_names_by_key` and still reuse allocations.
+            let rows_swapped = Arc::new(vec![
+                Row::process(&snap_b, 1, "20:2".into(), title_1.into(), detail_1.into()),
+                Row::process(&snap_b, 0, "10:1".into(), title_0.into(), detail_0.into()),
+            ]);
+            cache.configure(&rows_swapped, Page::Processes, false, &leaks, cx);
+            assert_eq!(cache.prev_names_by_key.len(), 2);
+            let swapped_0 = cache.prepare_name(0, &rows_swapped[0], None);
+            assert_eq!(swapped_0.title.as_ptr(), title_ptr_1);
+            assert!(swapped_0.title_layout.ptr_eq(&layout_1));
+            let swapped_1 = cache.prepare_name(1, &rows_swapped[1], None);
+            assert_eq!(swapped_1.title.as_ptr(), title_ptr_0);
+            assert!(swapped_1.title_layout.ptr_eq(&layout_0));
+            assert!(cache.prev_names_by_key.is_empty());
+        });
     }
 }

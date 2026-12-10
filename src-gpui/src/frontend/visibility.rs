@@ -1,107 +1,31 @@
 //! Display-only process filtering. Collection and system totals remain complete.
+//! The rules are in `argus_view_logic::visibility` (no GPUI); their editor is here.
 use super::dialogs::Modal;
 use super::*;
+use argus_view_logic::visibility::normalize;
+pub(super) use argus_view_logic::visibility::{RULES, Rules, preference};
 use gpui_kit::component::dialog::Dialog;
-use std::collections::BTreeSet;
 use widgets::{Field, Tone};
 
-pub(super) const RULES: &str = "processVisibility";
-pub(super) fn preference(page: &str) -> &'static str {
-    if page == "network" {
-        "hideSystem.network"
-    } else {
-        "hideSystem.processes"
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(default)]
-pub(super) struct Rules {
-    pub keep: BTreeSet<String>,
-    pub hide: BTreeSet<String>,
-}
-impl Default for Rules {
-    fn default() -> Self {
-        Self {
-            keep: [
-                "explorer.exe",
-                "cmd.exe",
-                "conhost.exe",
-                "openconsole.exe",
-                "powershell.exe",
-                "pwsh.exe",
-            ]
-            .into_iter()
-            .map(str::to_owned)
-            .collect(),
-            hide: BTreeSet::new(),
-        }
-    }
-}
-impl Rules {
-    pub fn load(prefs: &prefs::Prefs) -> Self {
-        let saved: Self = prefs.get(RULES, Self::default());
-        Self {
-            keep: normalize(&saved.keep.into_iter().collect::<Vec<_>>().join(","))
-                .unwrap_or_else(|_| Self::default().keep),
-            hide: normalize(&saved.hide.into_iter().collect::<Vec<_>>().join(","))
-                .unwrap_or_default(),
-        }
-    }
-    pub fn hides(&self, name: &str, windows: bool) -> bool {
-        let name = name.to_lowercase();
-        !self.keep.contains(&name) && (windows || self.hide.contains(&name))
-    }
-    pub fn hides_process(&self, process: &Value) -> bool {
-        self.hides(text(process, "name"), boolean(process, "windowsProcess"))
-    }
-}
-
-/// Exact executable names, never paths or wildcard patterns.
-fn normalize(value: &str) -> Result<BTreeSet<String>, ()> {
-    let mut names = BTreeSet::new();
-    if value.len() > 32_768 {
-        return Err(());
-    }
-    for name in value
-        .split([',', ';', '\n', '\r', '，', '；'])
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        if name.len() > 260
-            || name
-                .chars()
-                .any(|c| c.is_control() || "\\/:*?\"<>|".contains(c))
-        {
-            return Err(());
-        }
-        names.insert(name.to_lowercase());
-        if names.len() > 128 {
-            return Err(());
-        }
-    }
-    Ok(names)
-}
-
 impl Desktop {
-    pub(in crate::frontend) fn visibility_rules(&self, page: &str) -> Option<Rules> {
-        (matches!(page, "processes" | "network") && self.prefs.get(preference(page), false))
+    pub(in crate::frontend) fn visibility_rules(&self, page: Page) -> Option<Rules> {
+        (matches!(page, Page::Processes | Page::Network) && self.prefs.get(preference(page), false))
             .then(|| Rules::load(&self.prefs))
     }
 
     pub(in crate::frontend) fn visibility_controls(&self, cx: &Context<Self>) -> AnyElement {
-        let active = self.prefs.get(preference(&self.page), false);
-        let key = preference(&self.page);
-        let p = self.palette;
+        let active = self.prefs.get(preference(self.nav.page), false);
+        let key = preference(self.nav.page);
+        let p = self.nav.palette;
         let title = label("processes.visibility.toggle");
         let hint = label(if active {
             "processes.visibility.show"
-        } else if self.page == "network" {
+        } else if self.nav.page == Page::Network {
             "processes.visibility.networkHint"
         } else {
             "processes.visibility.processHint"
         });
-        let anchors = self.ui.anchors.clone();
+        let anchors = self.nav.anchors.clone();
         div()
             .flex()
             .items_center()
@@ -114,7 +38,7 @@ impl Desktop {
                             "hide-system",
                             "",
                             Some("EyeOffIcon"),
-                            Action::Preference(key.into(), json!(!active)),
+                            FrontendAction::Preference(key.into(), json!(!active)),
                             active,
                             cx,
                         )
@@ -147,7 +71,7 @@ impl Desktop {
     }
 
     pub(in crate::frontend) fn visibility_editor_button(&self, cx: &Context<Self>) -> AnyElement {
-        let anchors = self.ui.anchors.clone();
+        let anchors = self.nav.anchors.clone();
         div()
             .relative()
             .child(
@@ -187,13 +111,13 @@ impl Desktop {
             ("visibilityHide", &rules.hide),
         ] {
             let value = names.iter().cloned().collect::<Vec<_>>().join(", ");
-            if let Some(input) = self.forms.get(key).cloned() {
+            if let Some(input) = self.overlay.forms.get(key).cloned() {
                 input.update(cx, |state, cx| state.set_value(value, window, cx));
             } else {
                 self.form(key, &value, window, cx);
             }
         }
-        if let Some(modal) = &mut self.modal {
+        if let Some(modal) = &mut self.overlay.modal {
             modal.error = None;
         }
     }
@@ -204,7 +128,8 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         let read = |key| {
-            self.forms
+            self.overlay
+                .forms
                 .get(key)
                 .map(|s| s.read(cx).value().to_string())
                 .unwrap_or_default()
@@ -213,7 +138,7 @@ impl Desktop {
             normalize(&read("visibilityKeep")),
             normalize(&read("visibilityHide")),
         ) else {
-            if let Some(modal) = &mut self.modal {
+            if let Some(modal) = &mut self.overlay.modal {
                 modal.error = Some(label("processes.visibility.invalid"));
             }
             cx.notify();
@@ -231,7 +156,7 @@ impl Desktop {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Dialog {
-        let p = self.palette;
+        let p = self.nav.palette;
         let mut body = div()
             .p(px(24.))
             .flex()
@@ -255,7 +180,7 @@ impl Desktop {
                 "processes.visibility.hideHint",
             ),
         ] {
-            if let Some(input) = self.forms.get(key) {
+            if let Some(input) = self.overlay.forms.get(key) {
                 body = body.child(
                     div()
                         .flex()
@@ -330,36 +255,5 @@ impl Desktop {
                     ),
             ),
         )
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{Rules, normalize};
-    #[test]
-    fn windows_components_hide_but_interactive_tools_and_other_publishers_remain() {
-        let rules = Rules::default();
-        assert!(rules.hides("svchost.exe", true));
-        assert!(rules.hides("System", true));
-        for name in ["CMD.EXE", "conhost.exe", "explorer.exe", "powershell.exe"] {
-            assert!(!rules.hides(name, true));
-        }
-        for name in ["msedge.exe", "code.exe", "svchost.exe"] {
-            assert!(!rules.hides(name, false));
-        }
-    }
-    #[test]
-    fn exact_name_overrides_are_case_insensitive_and_keep_wins() {
-        let rules = Rules {
-            keep: normalize("CMD.exe;helper.exe").unwrap(),
-            hide: normalize("HELPER.exe, worker.exe").unwrap(),
-        };
-        assert!(!rules.hides("helper.exe", false));
-        assert!(rules.hides("WORKER.exe", false));
-        assert!(!rules.hides("other-worker.exe", false));
-        assert_eq!(normalize("a.exe，A.exe; b.exe\n").unwrap().len(), 2);
-        for input in ["C:\\Windows\\app.exe", "*.exe", "a\0.exe", "x/y"] {
-            assert!(normalize(input).is_err());
-        }
     }
 }

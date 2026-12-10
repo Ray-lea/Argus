@@ -1,0 +1,317 @@
+# Development Guide
+
+This page lists development environment requirements and common commands, explains how development builds run, and describes tools for verifying collected data and analyzing crash dumps.
+
+## Environment Requirements
+
+Developing on Windows requires the following tools:
+
+- Visual Studio C++ Build Tools.
+- Rust: stable MSVC toolchain; see [Cargo.toml](../../Cargo.toml) for the minimum version.
+- Node.js: see [.node-version](../../.node-version) for the version.
+- pnpm: see [package.json](../../package.json) for the version.
+- NSIS 3.13: required for building installers. Install to the default directory, or point `ARGUS_NSIS` to `makensis.exe`.
+
+Set the MSVC toolchain override in the repository directory:
+
+```powershell
+rustup override set stable-x86_64-pc-windows-msvc
+```
+
+Build artifacts and verification outputs are stored in `target/`; see [Build Directory and Cache](build.md#build-directory-and-cache).
+
+## Common Commands
+
+The table below lists commands used in daily development, all run from the repository root:
+
+| Command | Purpose |
+| --- | --- |
+| `start.bat`, `start.bat dev` | Launch the native GPUI development build and watch Rust and resource changes |
+| `start-website.bat` | Start the website dev server for live preview of pages, components, styles, and dev docs |
+| `start.bat check` | Full check: locales, formatting, docs, script tests, Clippy, and Rust tests |
+| `pnpm verify [files...]` | Run only checks affected by changes; see [Running Checks by Changed Files](#running-checks-by-changed-files) |
+| `pnpm docs:lint [files...]` | Lint documentation; see [Linting Tools](docs-style.md#linting-tools) |
+| `start.bat build` | Build the native release executable `target/release/argus.exe` with embedded Task Manager helpers |
+| `start.bat build installer` | Build the native release executable and generate the NSIS installer |
+| `start.bat clean` | Clean application outputs while keeping the dependency cache |
+| `start.bat clean all` | Clear the entire Cargo build cache |
+| `node scripts/vendor-patches.mjs init` | Run once after a fresh clone or on a new machine to create the vendored GPUI upstream branch |
+
+`node scripts/vendor-patches.mjs init` creates the local `vendor-upstream` branch containing pristine upstream packages for vendored GPUI, used for inspecting and upgrading GPUI patches. This branch is not fetched on clone; see [New clones and switching machines](gpui/vendor.md#new-clones-and-switching-machines).
+
+## Running Checks by Changed Files
+
+`pnpm verify` runs only the checks relevant to the specified files. When no files are passed, it inspects all workspace changes, including untracked files.
+
+Checks mapped by file type:
+
+- Locales: Biome and translation checks.
+- Scripts: Syntax checks and script tests.
+- Rust: Formatting, Clippy, and tests. Clippy includes crates depending on modified crates; tests run under the same English locale as CI. When `argus-core`, `argus-view-logic`, or `argus-app` changes, Clippy also runs against the macOS target; see [Toolchain and Release Profile](build.md#toolchain-and-release-profile).
+- UI: Affected UI step files.
+- Docs: Documentation lint.
+
+Arguments for `pnpm verify`:
+
+| Argument | Purpose |
+| --- | --- |
+| `--since <commit>` | Also include commits since `<commit>` |
+| `--no-ui` | Skip running UI step files |
+| `--plan` | List the checks to run without executing them |
+
+Path-to-check mappings are defined in `scripts/lib/verify.mjs`.
+
+## Module Dependency Cycles
+
+`node scripts/module-cycles.mjs` lists dependency cycles among top-level modules in each crate, along with the files and lines forming each cycle. Currently no crate has cycles and the baseline `scripts/module-cycles.json` is empty. Script tests enforce this baseline, and `pnpm verify` runs the check whenever source files in those crates change.
+
+When a module introduces a cycle, the check fails and prints the offending references. Break one direction of the cycle instead of adding it to the baseline, typically in one of three ways:
+
+- Move shared types into a module both sides already depend on, keeping re-exports at the original path (for example, `error.rs` in `argus-core`).
+- When a lower layer needs to notify an upper layer, pass a callback from the upper layer at installation time (such as `window_motion::install`); place multi-module flows at the crate root (such as `exit_now` in the host).
+- Keep the top-level state owner referencing only state types that do not depend back on it: the host's `Host` references `hotkey.rs` and `update_state.rs`, while system integrations that need `Host` live in `shell/hotkey.rs` and `updater.rs`.
+
+The script scans source text for `crate::` and `super::` paths, excluding test-only code. Names used directly after `use super::*` are not counted, so the report is a lower bound on actual dependencies.
+
+## Development Build
+
+The development build is started with `start.bat`. After each successful build, the dev script copies the EXE into an isolated directory and requests the previous dev instance to exit; if compilation fails, the running instance remains usable. Separate workspaces use separate settings and single-instance locks.
+
+The terminal displays the PID, build result, and exit status while continuing to watch source files. The dev build shows the main window by default, or starts hidden when passed `--hidden`. Press Ctrl+C to end the development session.
+
+### Pausing Automatic Rebuilds
+
+When a change spans multiple files or leaves source code temporarily uncompilable, pause automatic rebuilds and resume once finished:
+
+```powershell
+node scripts/dev-hold.mjs on [--minutes N] [reason]   # Pause automatic rebuilds
+node scripts/dev-hold.mjs off                         # Resume automatic rebuilds
+node scripts/dev-hold.mjs                             # Show current hold status
+```
+
+The dev script coalesces all edits made during the hold into a single rebuild so the dev instance restarts only once. Holds expire automatically after 20 minutes by default (up to 120 minutes). Builds already in progress are not affected.
+
+### Prompt Language
+
+The dev script selects its prompt language in this order:
+
+1. `ARGUS_LOCALE`, if set.
+2. Otherwise the Windows display language, with user settings taking precedence over the system default.
+
+Chinese locales display Simplified Chinese; all other locales display English. For example, to use Chinese prompts on an English Windows installation, run the corresponding command in PowerShell or cmd first:
+
+```powershell tab="PowerShell"
+$env:ARGUS_LOCALE = "zh-CN"
+```
+
+```bat tab="cmd"
+set ARGUS_LOCALE=zh-CN
+```
+
+This variable does not change the application UI language, which comes from settings or falls back to the Windows display language. Generated files—such as third-party notices, README cards, and demos—are also unaffected. Batch scripts restore the original console code page upon exit.
+
+### Clearing Development Data
+
+Data format and protocol version numbers change at most once since the previous release tag, and subsequent breaking changes within the same release cycle reuse that version number. Files written by earlier dev builds may therefore become unreadable. The dev script clears these files rather than the application deleting them.
+
+How the dev script clears development data:
+
+- `scripts/dev-data.json` records a revision number for each data category.
+- Before launching a new build, the script compares revisions against `dev-data.json` in the dev config directory and deletes files in the history directory for any category whose revision changed (`history` covers daily files and sidecars; `watch` covers process-watch files).
+- The script operates only on dev identifiers prefixed with the release identifier and never deletes when the history directory matches an installed Argus instance.
+
+Outside the dev script, `node scripts/dev-data.mjs` performs the same check, and `node scripts/dev-data.mjs clear <category>` clears a category immediately.
+
+> [!IMPORTANT]
+> Exit any Argus instance using that identifier before running `node scripts/dev-data.mjs clear <category>`.
+
+## README Assets
+
+The following commands generate images used in all language READMEs (root `README.md` and `readme/`):
+
+| Command | Generated output |
+| --- | --- |
+| `node scripts/readme-previews.mjs` | Light and dark Processes page screenshots for Chinese and English READMEs from the current release build |
+| `node scripts/readme-features.mjs` | Light and dark animated feature demos for every language README, pulling UI strings from `locales/` |
+| `node scripts/supporters.mjs` | Per-language supporters and acknowledgments cards from `website/src/data/supporters.json` |
+| `node scripts/site-badge.mjs` | Light and dark website badge tiles for the top of each language README, with copy from `scripts/lib/site-badge.mjs` |
+
+Feature demos are saved to `docs/images/features/` and website badges to `docs/images/website/`. `supporters.mjs` also updates the card blocks in each README, and `site-badge.mjs` rewrites the website link line in each README.
+
+## User Guide Screenshots
+
+`node scripts/guide-shots.mjs` uses a `quick` build and the README preview mock desktop to capture light and dark user-guide screenshots into `docs/images/guide/`. The window is 1280 × 800 logical pixels (physical dimensions scale with display DPI); captured pages and actions are defined in `scripts/lib/guide-shots.mjs`. For markup conventions, see [Screenshots](docs-style.md#screenshots).
+
+## How README Previews Are Generated
+
+README preview screenshots are generated on Windows 11 with transparency effects enabled. The probe keeps the test window at the bottom of the Z-order and sends `WM_NCACTIVATE` so Windows renders active Mica, comparing it against an inactive capture of the same theme while keyboard focus stays in the active app.
+
+On export, the probe samples the window in 16-bit float to preserve the Mica backdrop gradient and writes sRGB PNGs with ordered dithering. The backdrop color is anchored to native SDR readings, while all other regions use raw window pixels directly.
+
+The five curves replay 60 consecutive ~1-second samples from `tools/window-probe/fixtures/readme-trace.json`, preserving relative sample timestamps, CPU and GPU usage, memory ratio, disk read/write rates, and network send/receive rates. Memory ratio scales to the mock machine's capacity, and the process table distributes load according to mock process shares. Application icons are extracted from the corresponding Windows executable icon resources.
+
+After UI updates, rerunning the same command produces directly comparable before-and-after previews from the exact same dataset.
+
+## Verifying Collected Data
+
+`argus-core` and `argus-service` include example binaries that print collected data directly to verify collection behavior and timing:
+
+```powershell
+cargo run -p argus-core --example dump --release                                # Processes sorted by CPU
+cargo run -p argus-core --example cpu_idle --release -- 30                      # Second-by-second comparison of CPU usage vs. legacy idle counters, % Processor Time, Utility, process totals, and idle cycles
+cargo run -p argus-core --example process_columns --release                     # Extra process counters and sampling duration
+cargo run -p argus-core --example sampling_cadence -- 120 --trace               # Snapshot intervals, per-stage durations, and stale process counts
+cargo build -p argus-core --example process_sources --release                   # Build standard-user process source comparison tool
+node scripts/process-sources.mjs comparison --samples 60 --interval 1000        # Alternating 3-way collection and value verification
+cargo run -p argus-core --example gpu_memory --release -- <PID>                 # Per-process GPU memory vs. native budget usage
+cargo run -p argus-core --example hardware --release                            # CPU, sensors, memory, disks, network, GPU, NPU, battery, plus all energy meters and thermal zones (sensor sources line)
+cargo run -p argus-core --example disk_details --release -- 0                   # Single-shot details and query latency for disk 0
+cargo run -p argus-service --example network_cadence --release -- 500           # Half-second network rate comparison via existing service
+cargo run -p argus-service --example sensor_cadence -- 60                       # Sensor status, readings, and sampling latency via existing dev service
+cargo run -p argus-core --example m3 --release                                  # Services, startup items, connections, and one file-lock query
+cargo run -p argus-core --example lockers -- C:\Windows\System32\ntdll.dll      # Processes locking a specific file
+cargo run -p argus-core --example gpu_processes --release                       # Per-process GPU usage and collection duration
+cargo run -p argus-core --example gpu_diagnostics --release -- <PID> 10         # Continuous comparison of a process's GPU engines, overall timing, and NVML
+cargo run -p argus-core --example gpu_compute --release                         # NVIDIA Turing and newer: bounded CUDA test workload
+cargo run -p argus-core --example app_windows --release                         # Processes grouped under Apps (with taskbar windows) and lookup duration
+cargo run -p argus-core --example sessions --release                            # Signed-in user sessions, process counts per session, and enumeration duration
+cargo run -p argus-core --example history --release -- 60                       # Record 60 seconds of history: per-sample cost, frame size, query latency
+cargo run -p argus-core --example history_switch --release -- <history-copy>    # Query latency across History page ranges (5 min to 7 days) at chart width
+cargo run -p argus-core --example cpu_identity --release                        # CPU model, base clock and source, processor counts, and Windows idle-state residency
+cargo run -p argus-core --example process_watch --release                       # Live process observation test using a self-spawned helper process
+cargo run -p argus-service --example sensor_bridge --release                    # Sensor snapshot serialization latency, bridge overhead with kernel sensors off, and GPU vendor library readings
+cargo run -p argus-service --example pawnio_package --release -- <installer>    # Verify PawnIO installer digest and Windows signature without running it
+```
+
+Passing `--download-check` to `pawnio_package` verifies the official downloaded installer. For descriptions of each example, see [Examples](../architecture/core.md#examples).
+
+The subsections below detail arguments and outputs for selected examples.
+
+### Process Collection
+
+`sampling_cadence` samples once per second for `<count>` iterations (1–300). `--trace` logs start, end, and duration of fixed collection stages, outputting only timestamps, sequence numbers, and counts so native query latency can be separated from UI refresh issues. Native queries and snapshot collection may run on different threads, so stage records are paired by name.
+
+`process_sources` compares three collection paths: full `SystemProcessInformation` snapshots, identity-only `SystemBasicProcessInformation` enumeration, and a lightweight roster plus cached-handle per-process counters. `process-sources.mjs` runs forward and reverse rounds, discarding three warm-up samples per leg, and records wall-clock time, thread and process CPU time, permission coverage, memory, and handle overhead. On timeout, it terminates only the collector process it spawned.
+
+Results are written to `target/process-source-validation/<tag>/report.html` and JSONL in the same directory; append `--report-only` to regenerate the report from existing logs. The tool runs with standard privileges, adjusts only its own power throttling, makes no system configuration changes, and does not contact the privileged service.
+
+Coverage differs across the three paths:
+
+- The lightweight roster provides only PID, parent PID, and instance sequence.
+- The per-process path collects cumulative CPU time, EX2 private working set, working set, commit, generic I/O, and handle count. Disk-specific bytes, cycle-based CPU usage, thread count, and suspended state still require other sources.
+- A separate `compare` phase brackets per-process readings between two full snapshots, matching instances by creation time to check cumulative CPU/I/O counter bounds and memory deltas; the test process itself is excluded from numerical checks.
+
+Each path's capability is determined from actual call outcomes, preserving raw error codes when an API is unsupported.
+
+`node scripts/test-process-roster.mjs <tag> target/debug/argus.exe` launches an isolated, non-activated development test window and delays full-counter replies. It creates and terminates only its own idle Node child processes to verify prompt roster additions and removals, selection persistence once counters arrive, that late replies never resurrect exited processes, and that system curves keep updating. The test-delay hook is exposed only in debug `--test` instances; window captures and results go to `target/native-validation/<tag>`, and test config is cleaned up on exit.
+
+### Disks and Sessions
+
+`disk_details` runs once with standard privileges for a physical disk index, prints JSON along with each query's status and latency, and exits. It is independent of the application and background sampling and never alters device settings.
+
+- Serial numbers are redacted by default; pass `--include-serial` when verifying device identity.
+- `--extended` executes the fixed read-only ATA, SAT, and SCSI queries used by the privileged service under the current process's privileges, returning the corresponding status when permissions are insufficient.
+
+`sessions` replaces account names with letters by default so output can be attached directly to bug reports; pass `--names` to display `DOMAIN\Account`.
+
+### Sensors
+
+`sensor_cadence` reads once per second by default via the non-blocking client for `<count>` iterations (1–300). It queries only an already-running, authorized service—debug builds connect to the dev service and release builds connect to the production service—and never installs, starts, or updates the service or driver.
+
+Output includes sensor status, package temperature, valid counts per core field, core indices, metric kinds, and request latency. Arguments for `sensor_cadence`:
+
+| Argument | Purpose |
+| --- | --- |
+| `--direct` | Compare against raw service replies |
+| `--collector` | Include full process and device collection on the client path to test the impact of long queries |
+| `--pause` | Pause consumption mid-run for 20 seconds to verify independent polling |
+
+### Network
+
+Running `network_cadence` with no arguments launches the native diagnostics entry point, writing `network-launcher.log` and a `network-results-*` directory alongside the executable (or in the system temp directory if the program directory is read-only). It sequentially compares the existing service, local full snapshots, half-second refreshes, and raw ETW byte counts using loopback-only traffic with a 60-second timeout per test. Local ETW collection requires appropriate permissions.
+
+Single-test arguments are `<interval-ms> <duration-s>`, and automated runs can pass `--suite --no-wait`. Additional arguments for `network_cadence`:
+
+| Argument | Purpose |
+| --- | --- |
+| `--collector` | Re-collect a full process snapshot on every round |
+| `--local` | Use an independent ETW session |
+| `--local --raw-local` | Print raw byte counts |
+| `--local --dual-local` | Start two independent sessions simultaneously, stop one at second 8, and verify the other keeps collecting |
+| `--alternating` | Alternate test traffic every 500 ms to verify rates are recalculated on each refresh |
+
+Low-latency event delivery uses the [ControlTrace FLUSH operation](https://learn.microsoft.com/en-us/windows/win32/api/evntrace/nf-evntrace-controltracew) on a dedicated thread.
+
+The `network_provider` example compares raw manifest-provider subscriptions, synchronous enablement, full filtering, and private system network channels, logging event metadata, lost-event counts, and test-process send/receive bytes:
+
+```powershell
+cargo run -p argus-service --example network_provider --release -- --no-wait
+```
+
+For system channel isolation, see [Configuring and Starting a SystemTraceProvider Session](https://learn.microsoft.com/en-us/windows/win32/etw/configuring-and-starting-a-systemtraceprovider-session).
+
+### GPU
+
+`gpu_diagnostics` outputs timestamped JSONL containing the target process's engine identities, counter intervals, system-wide utilization, and available NVIDIA core readings. Keep the workload constant when comparing, and verify matching adapters, engines, and sampling intervals.
+
+`gpu_compute` repeatedly submits 40 ms CUDA bursts over 12 seconds with 160 ms pauses between bursts. Actual GPU utilization is governed by the hardware counters.
+
+### Startup Diagnostics
+
+The standalone startup diagnostics tool reuses the host's static VC runtime configuration. Build the helper binaries required by release host builds first, then build the diagnostics tool:
+
+```powershell
+cargo build -p argus-service --bins --release
+cargo build -p argus --example startup_diagnostics --release
+```
+
+Specify `--stage collector|gpu-windows|nvml --output <new-log-file>` when running; each invocation runs a single branch:
+
+- `collector`: Create the full collector and take one snapshot.
+- `gpu-windows`: Run Windows GPU queries without loading NVML, ADL, or IGCL.
+- `nvml`: Initialize only the NVIDIA SDK and run its existing queries.
+
+The tool creates no UI, does not contact the privileged service, and does not enable network ETW. Stage entries flush synchronously to disk; it refuses to overwrite an existing output file and skips collection if required arguments are missing. For isolated UI-side graphics checks, see `--fixture` and `--startup-trace` in [Startup arguments](gpui/verification.md#startup-arguments).
+
+## Analyzing Crash Dumps
+
+When a user reports a BSOD or GSOD, ask for the dump file from `C:\Windows\Minidump` and analyze it with `triage-dump.mjs`. The script requires no debugger and only reads the dump file:
+
+```powershell
+node scripts/triage-dump.mjs <dump-file>
+```
+
+> [!CAUTION]
+> Output contains driver and process names from the reporter's machine and is for triage only. Never paste it verbatim into public issues or commits, and never commit dump files or triage output to the repository.
+
+### Output Contents
+
+The output includes:
+
+- Stop code and parameters
+- System time and uptime
+- Image name of the faulting thread's process
+- Processor context and trap frame location
+- Addresses on the faulting thread's stack pointing into loaded drivers, formatted as `module+offset` from inner to outer, with consecutive addresses in the same module collapsed onto one line
+
+Stack values can contain stale data, so read the overall driver chain rather than treating every entry as an active call frame. Without symbols, only module names and offsets are available, not function names.
+
+### Subcommands
+
+Additional subcommands support deeper inspection:
+
+| Subcommand | Purpose |
+| --- | --- |
+| `drivers [regex]` | List loaded drivers and their address ranges |
+| `stamps [regex]` | Print driver link timestamps and checksums to identify driver versions |
+| `trap` | Read the trap frame and exception record for stop code 0x139 |
+| `mem <address> [length]` | Read memory saved in the dump |
+| `blocks`, `find`, `scan`, `tail` | Inspect the raw dump layout |
+
+### Storage Controller Drivers
+
+Storage-related crashes also require the reporter's storage controller driver info. Ask the reporter to run this in a standard-privilege PowerShell window:
+
+```powershell
+Get-PnpDevice -PresentOnly | ? { $_.Class -in 'DiskDrive','SCSIAdapter','HDC' -or $_.Service -match 'nvme|stor|vmd' } | ft Class, FriendlyName, Service
+```

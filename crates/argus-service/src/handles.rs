@@ -9,9 +9,9 @@ use std::process::{Child, ChildStdout, Command, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use argus_core::actions::ActionError;
-use argus_core::handles::{self, Cursor, HandleLocker, HandleReport, HandleSummary, ScanEvent};
-use argus_core::tr;
+use argus_core::handles::{
+    self, Cursor, HandleFailure, HandleLocker, HandleReport, HandleSummary, ScanEvent,
+};
 use serde::{Deserialize, Serialize};
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::System::JobObjects::{
@@ -42,20 +42,11 @@ pub(crate) struct WorkerRequest {
     after: Option<Cursor>,
 }
 
-fn error_text(error: ActionError) -> String {
-    match error {
-        ActionError::AccessDenied => tr!("service.handles.accessDenied"),
-        ActionError::NotFound => tr!("service.handles.targetGone"),
-        ActionError::Os(message) => message,
-        _ => tr!("service.handles.failed"),
-    }
-}
-
-fn unavailable(message: String) -> HandleReport {
+fn unavailable(error: HandleFailure) -> HandleReport {
     HandleReport {
         summary: HandleSummary {
             elevated: argus_core::privilege::is_elevated(),
-            error: Some(message),
+            error: Some(error),
             ..Default::default()
         },
         ..Default::default()
@@ -65,13 +56,13 @@ fn unavailable(message: String) -> HandleReport {
 /// Local fallback, also used inside the privileged service. Never invokes UAC.
 pub fn scan_local(paths: Vec<String>) -> HandleReport {
     if let Err(error) = handles::validate_paths(&paths) {
-        return unavailable(error_text(error));
+        return unavailable(HandleFailure::from_action_error(error.into()));
     }
     let Ok(_guard) = SCANNING.try_lock() else {
-        return unavailable(tr!("service.handles.busy"));
+        return unavailable(HandleFailure::Busy);
     };
     let Ok(exe) = std::env::current_exe() else {
-        return unavailable(tr!("service.handles.noHelper"));
+        return unavailable(HandleFailure::NoHelper);
     };
     run(
         paths,
@@ -244,7 +235,7 @@ fn run(
     let deadline = Instant::now() + budget;
     let mut report = HandleReport::default();
     report.summary.elevated = argus_core::privilege::is_elevated();
-    let mut found: BTreeMap<(u32, i64), HandleLocker> = BTreeMap::new();
+    let mut found: BTreeMap<(u32, argus_core::ProcessBirthMs), HandleLocker> = BTreeMap::new();
     let mut after = None;
     'restart: for attempt in 0..=MAX_RESTARTS {
         let mut worker = match Worker::spawn(command(&WorkerRequest {
@@ -253,10 +244,10 @@ fn run(
         })) {
             Ok(worker) => worker,
             Err(error) => {
-                report.summary.error = Some(tr!(
-                    "service.handles.startFailed",
-                    error = crate::util::message(error)
-                ));
+                report.summary.error = Some(HandleFailure::StartFailed {
+                    code: error,
+                    path: crate::util::error_path(error, crate::layout::root().ok().as_deref()),
+                });
                 break;
             }
         };
@@ -287,7 +278,7 @@ fn run(
                     after = Some(current);
                     continue 'restart;
                 }
-                report.summary.error = Some(tr!("service.handles.timeLimit"));
+                report.summary.error = Some(HandleFailure::TimeLimit);
                 break 'restart;
             }
             match worker.read() {
@@ -335,7 +326,8 @@ fn run(
                                 report.summary.checked += checked;
                                 report.summary.denied_processes += denied;
                                 report.summary.skipped += skipped;
-                                report.summary.error = Some(error_text(error));
+                                report.summary.error =
+                                    Some(HandleFailure::from_action_error(error));
                                 break 'restart;
                             }
                         }
@@ -345,7 +337,7 @@ fn run(
                     report.summary.checked += checked;
                     report.summary.denied_processes += denied;
                     report.summary.skipped += skipped;
-                    report.summary.error = Some(tr!("service.handles.helperExited"));
+                    report.summary.error = Some(HandleFailure::HelperExited);
                     break 'restart;
                 }
             }
@@ -409,7 +401,7 @@ mod tests {
             });
             emit(ScanEvent::Found(HandleLocker {
                 pid: 10,
-                create_time: 20,
+                create_time: argus_core::ProcessBirthMs::from_raw(20),
                 name: "fixture".into(),
                 path: r"C:\fixture".into(),
                 count: 1,
@@ -425,7 +417,7 @@ mod tests {
             assert_eq!(request.after, Some(Cursor { pid: 10, handle: 2 }));
             emit(ScanEvent::Found(HandleLocker {
                 pid: 10,
-                create_time: 20,
+                create_time: argus_core::ProcessBirthMs::from_raw(20),
                 name: "fixture".into(),
                 path: r"C:\other".into(),
                 count: 1,

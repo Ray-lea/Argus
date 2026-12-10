@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState, type ReactNode } from "react";
+import { detectDevice, type Device } from "@/lib/device";
 
 // A button that downloads a release file. Under the pointer its arrow dips
 // toward the tray and a light passes over it; once clicked, the arrow drops
@@ -8,6 +9,8 @@ import { useEffect, useState, type ReactNode } from "react";
 // button keeps its width. The browser downloads the file as for any link.
 export function DownloadButton({
   href,
+  arm64,
+  page,
   primary = false,
   className,
   started,
@@ -16,6 +19,10 @@ export function DownloadButton({
   extra,
 }: {
   href: string;
+  /** The same file built for ARM64, offered in its place on ARM64 Windows. */
+  arm64?: string;
+  /** The download page, opened instead on a device other than Windows. */
+  page?: string;
   primary?: boolean;
   className?: string;
   /** The label once clicked. */
@@ -33,13 +40,24 @@ export function DownloadButton({
     const id = setTimeout(() => setState(state === "done" ? "back" : "idle"), state === "done" ? 2600 : 600);
     return () => clearTimeout(id);
   }, [state]);
+  // The page is built with the x64 file; the device is known only in the browser.
+  const [device, setDevice] = useState<Device>();
+  useEffect(() => {
+    if (!arm64 && !page) return;
+    let live = true;
+    detectDevice().then((found) => live && setDevice(found));
+    return () => {
+      live = false;
+    };
+  }, [arm64, page]);
+  const target = device === "other" && page ? page : device === "arm64" && arm64 ? arm64 : href;
   return (
     <a
       className={"btn dl-button" + (primary ? " is-primary" : "") + (className ? " " + className : "")}
-      href={href}
+      href={target}
       data-state={state === "idle" ? undefined : state}
       onClick={(event) => {
-        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || target === page) return;
         setState("done");
       }}
     >

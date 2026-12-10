@@ -2,11 +2,11 @@
 //! axis, and which recorded channels it is drawn from. The base readings are
 //! always there; the rest come from what was recorded (`history_channels`).
 use super::series::{Part, Points, nice_top};
-use crate::frontend::charts::{self, GIB, KIB, MIB};
+use crate::frontend::charts;
 use crate::frontend::theme::{self, Palette, label};
+use crate::frontend::units::{ByteUnit, GIGA, KILO, MEGA, TERA};
 use argus_core::tr;
 use gpui_kit::gpui::Hsla;
-use serde_json::Value;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Unit {
@@ -36,6 +36,8 @@ pub(super) enum Axis {
     Auto,
     /// 30 °C to a round ten above the highest (60 … 110).
     Temperature,
+    /// 0.6 V to 1.4 V, widened in 0.2 V steps when readings reach past either end.
+    Voltage,
     /// Around zero, as far either way as the furthest value.
     Signed,
     /// From a round value below the lowest count.
@@ -105,6 +107,10 @@ pub(super) struct Reading {
     pub(super) service: bool,
     /// The per-process value the table's trend column follows for it.
     pub(super) process: Option<&'static str>,
+    /// An adapter's utilization where the history has two or more adapters:
+    /// its id (`gpu.<id>.util`), by which the tooltip ranks the processes'
+    /// use of that adapter rather than of any.
+    pub(super) adapter: Option<String>,
     /// Recorded in the history at hand, or one of the base readings.
     pub(super) recorded: bool,
     /// A device's reading: the device's name, and the reading's own short
@@ -147,6 +153,7 @@ impl Reading {
             total: None,
             service: false,
             process: None,
+            adapter: None,
             recorded: false,
             device: None,
             part: None,
@@ -276,6 +283,7 @@ impl Reading {
                 let top = (((high.max(50.) + 4.) / 10.).ceil() * 10.).clamp(60., 110.);
                 (30_f64.min(lowest.unwrap_or(30.)).max(0.), top)
             }
+            Axis::Voltage => voltage_axis_range(lowest, highest),
             Axis::Signed => {
                 let far = high.abs().max(lowest.unwrap_or(0.).abs()).max(1.);
                 let top = self.round_top(far);
@@ -295,14 +303,27 @@ impl Reading {
         nice_top(value / unit, false) * unit
     }
 
+    /// The multiple a byte reading's axis value is labelled in.
+    fn byte_power(&self, value: f64) -> Option<usize> {
+        let units = ByteUnit::current();
+        match self.unit {
+            Unit::Rate | Unit::NetworkRate if value >= units.multiple(TERA) => Some(TERA),
+            Unit::Rate | Unit::NetworkRate if value >= units.multiple(GIGA) => Some(GIGA),
+            Unit::Rate | Unit::NetworkRate if value >= units.multiple(MEGA) => Some(MEGA),
+            Unit::Rate | Unit::NetworkRate => Some(KILO),
+            Unit::Bytes if value >= units.multiple(TERA) => Some(TERA),
+            Unit::Bytes if value >= units.multiple(GIGA) => Some(GIGA),
+            Unit::Bytes => Some(MEGA),
+            _ => None,
+        }
+    }
+
     /// The size of the unit an axis value is labelled in.
     pub(super) fn label_unit(&self, value: f64) -> f64 {
+        if let Some(power) = self.byte_power(value) {
+            return ByteUnit::current().multiple(power);
+        }
         match self.unit {
-            Unit::Rate | Unit::NetworkRate if value >= GIB => GIB,
-            Unit::Rate | Unit::NetworkRate if value >= MIB => MIB,
-            Unit::Rate | Unit::NetworkRate => KIB,
-            Unit::Bytes if value >= GIB => GIB,
-            Unit::Bytes => MIB,
             Unit::Megahertz => 1000.,
             Unit::Milliwatts => 1000.,
             _ => 1.,
@@ -317,7 +338,9 @@ impl Reading {
     /// An axis label: as short as the axis allows (no decimals where the rows
     /// are whole).
     pub(super) fn axis_label(&self, value: f64, top: f64, bits: bool) -> String {
-        let unit = self.label_unit(top.abs().max(value.abs()));
+        let far = top.abs().max(value.abs());
+        let unit = self.label_unit(far);
+        let power = self.byte_power(far).unwrap_or(0);
         let scaled = value / unit;
         let number = if (scaled - scaled.round()).abs() < 0.05 {
             format!("{}", scaled.round())
@@ -330,25 +353,17 @@ impl Reading {
                 charts::bit_rate(value)
             }
             Unit::Rate | Unit::NetworkRate => {
-                let name = if unit >= GIB {
-                    "GB/s"
-                } else if unit >= MIB {
-                    "MB/s"
-                } else {
-                    "KB/s"
-                };
                 if value == 0. {
                     "0".into()
                 } else {
-                    format!("{number} {name}")
+                    format!("{number} {}", ByteUnit::current().rate_symbol(power))
                 }
             }
             Unit::Bytes => {
-                let name = if unit >= GIB { "GB" } else { "MB" };
                 if value == 0. {
                     "0".into()
                 } else {
-                    format!("{number} {name}")
+                    format!("{number} {}", ByteUnit::current().symbol(power))
                 }
             }
             Unit::Celsius => format!("{number}°C"),
@@ -364,21 +379,38 @@ impl Reading {
     /// Values as wide as this reading's widest, for a slot that keeps its width
     /// while the value changes.
     pub(super) fn widest_samples(&self, bits: bool) -> Vec<String> {
-        let values: &[f64] = match self.unit {
-            Unit::Percent => &[100., 88.8],
-            Unit::Bytes => &[88.8 * GIB, 8.88 * GIB, 888.8 * MIB],
-            Unit::Rate | Unit::NetworkRate => &[888. * KIB, 88.8 * MIB, 888.8 * MIB, 8.88 * GIB],
-            Unit::Celsius => &[100.],
-            Unit::Megahertz => &[8888.],
-            Unit::Watts => &[888.8, 88.8],
-            Unit::Milliwatts => &[-188_000., 88_800.],
-            Unit::Volts => &[8.888],
-            Unit::Rpm => &[8888.],
-            Unit::Count => &[888_888.],
-            Unit::Milliseconds => &[888.8],
+        let units = ByteUnit::current();
+        let (kilo, mega, giga) = (
+            units.multiple(KILO),
+            units.multiple(MEGA),
+            units.multiple(GIGA),
+        );
+        let values: Vec<f64> = match self.unit {
+            Unit::Percent => vec![100., 88.8],
+            Unit::Bytes => vec![88.8 * giga, 8.88 * giga, 888.8 * mega],
+            Unit::Rate | Unit::NetworkRate => {
+                vec![888. * kilo, 88.8 * mega, 888.8 * mega, 8.88 * giga]
+            }
+            Unit::Celsius => vec![100.],
+            Unit::Megahertz => vec![8888.],
+            Unit::Watts => vec![888.8, 88.8],
+            Unit::Milliwatts => vec![-188_000., 88_800.],
+            Unit::Volts => vec![8.888],
+            Unit::Rpm => vec![8888.],
+            Unit::Count => vec![888_888.],
+            Unit::Milliseconds => vec![888.8],
         };
         values.iter().map(|v| self.format(*v, bits)).collect()
     }
+}
+
+/// Core voltage spans 0.6–1.4 V by default and widens in 0.2 V steps when a
+/// processor idles lower or boosts higher.
+fn voltage_axis_range(lowest: Option<f64>, highest: Option<f64>) -> (f64, f64) {
+    let low = lowest.map_or(0.6, |v| ((v.min(0.6) * 5.).floor() / 5.).max(0.));
+    let high = highest.unwrap_or(0.);
+    let top = (((high.max(1.3) + 0.04) * 5.).ceil() / 5.).clamp(1.4, 2.5);
+    (low, top.max(low + 0.2))
 }
 
 /// The larger of two values either of which may be unknown.
@@ -424,24 +456,16 @@ pub(super) struct Channel {
     pub(super) service: bool,
 }
 
-pub(super) fn parse_channels(answer: &Value) -> Vec<Channel> {
+/// What the page keeps of the channels `history_channels` answers with.
+pub(super) fn channels(answer: &[argus_core::history::HistoryChannel]) -> Vec<Channel> {
     answer
-        .as_array()
-        .map(|list| {
-            list.iter()
-                .filter_map(|channel| {
-                    Some(Channel {
-                        key: channel["key"].as_str()?.to_owned(),
-                        label: channel["label"]
-                            .as_str()
-                            .filter(|l| !l.is_empty())
-                            .map(str::to_owned),
-                        service: channel["service"].as_bool().unwrap_or(false),
-                    })
-                })
-                .collect()
+        .iter()
+        .map(|channel| Channel {
+            key: channel.key.clone(),
+            label: (!channel.label.is_empty()).then(|| channel.label.clone()),
+            service: channel.service,
         })
-        .unwrap_or_default()
+        .collect()
 }
 
 /// The device part of a per-device key (`gpu.<id>.util` → `<id>`), whose ids
@@ -485,7 +509,7 @@ pub(super) fn catalogue(channels: &[Channel], p: &Palette) -> Vec<Reading> {
         ("cpuClock", p.cpu_e, Unit::Megahertz, Axis::Auto),
         ("cpuPower", p.group_users[0], Unit::Watts, Axis::Auto),
         ("cpuTemp", p.temperature, Unit::Celsius, Axis::Temperature),
-        ("cpuVoltage", p.cpu_e, Unit::Volts, Axis::Fixed(0.6, 1.4)),
+        ("cpuVoltage", p.cpu_e, Unit::Volts, Axis::Voltage),
     ] {
         let mut reading =
             Reading::new(key, short(key), long(key), Group::Cpu, color, unit, axis).process("cpu");
@@ -806,6 +830,7 @@ pub(super) fn catalogue(channels: &[Channel], p: &Palette) -> Vec<Reading> {
                 text.trim_start_matches("history.device."),
             );
             reading.total = total.map(&key);
+            reading.adapter = (part == "util" && gpus.len() > 1).then(|| (*id).to_owned());
             reading.recorded = true;
             out.push(reading);
         }
@@ -871,6 +896,140 @@ pub(super) fn catalogue(channels: &[Channel], p: &Palette) -> Vec<Reading> {
 
 /// The tabs: CPU, memory, disk, network, GPU (each adapter when there are
 /// several), battery when recorded.
+/// What an observed process's run records (`argus_core::watch::WatchPoint`),
+/// as readings: memory, processor, graphics, I/O and counts, in that order.
+pub(super) fn watch_catalogue(p: &Palette) -> Vec<Reading> {
+    let column = |id: &str| label(&format!("history.column.moment.{id}"));
+    let long = |id: &str| label(&format!("history.reading.long.{id}"));
+    let reading = |id: &str, name: String, long: String, group, color, unit, axis| {
+        let mut reading = Reading::new(id, name, long, group, color, unit, axis);
+        reading.recorded = true;
+        reading
+    };
+    let memory = label("history.watch.metric.memory");
+    let commit = label("history.watch.metric.commit");
+    let working = label("details.workingSet");
+    vec![
+        reading(
+            "memory",
+            memory.clone(),
+            memory,
+            Group::Memory,
+            p.memory,
+            Unit::Bytes,
+            Axis::Auto,
+        ),
+        reading(
+            "commit",
+            commit.clone(),
+            commit,
+            Group::Memory,
+            p.cpu,
+            Unit::Bytes,
+            Axis::Auto,
+        ),
+        reading(
+            "workingSet",
+            working.clone(),
+            working,
+            Group::Memory,
+            p.cpu_e,
+            Unit::Bytes,
+            Axis::Auto,
+        ),
+        reading(
+            "cpu",
+            column("cpu"),
+            long("cpu"),
+            Group::Cpu,
+            p.cpu,
+            Unit::Percent,
+            Axis::Percent,
+        ),
+        reading(
+            "gpu",
+            column("gpu"),
+            long("gpu"),
+            Group::Gpu,
+            p.gpu,
+            Unit::Percent,
+            Axis::Percent,
+        ),
+        reading(
+            "gpuMemory",
+            column("gpuMem"),
+            column("gpuMem"),
+            Group::Gpu,
+            p.npu,
+            Unit::Bytes,
+            Axis::Auto,
+        ),
+        reading(
+            "disk",
+            column("disk"),
+            long("disk"),
+            Group::Disk,
+            p.io,
+            Unit::Rate,
+            Axis::Auto,
+        )
+        .pair(
+            "diskRead",
+            "diskWrite",
+            ("history.part.read", "history.part.write"),
+        ),
+        reading(
+            "io",
+            column("io"),
+            column("io"),
+            Group::Disk,
+            p.battery,
+            Unit::Rate,
+            Axis::Auto,
+        )
+        .pair(
+            "ioRead",
+            "ioWrite",
+            ("history.part.read", "history.part.write"),
+        ),
+        reading(
+            "net",
+            column("net"),
+            long("network"),
+            Group::Network,
+            p.network,
+            Unit::NetworkRate,
+            Axis::Auto,
+        )
+        .pair(
+            "netReceived",
+            "netSent",
+            ("history.part.receive", "history.part.send"),
+        ),
+        reading(
+            "threads",
+            column("threads"),
+            long("threads"),
+            Group::System,
+            p.accent,
+            Unit::Count,
+            Axis::Count,
+        ),
+        reading(
+            "handles",
+            column("handles"),
+            long("handles"),
+            Group::System,
+            p.temperature,
+            Unit::Count,
+            Axis::Count,
+        ),
+    ]
+}
+
+/// The observation's tabs; its other readings are in the chooser.
+pub(super) const WATCH_TABS: [&str; 6] = ["memory", "commit", "cpu", "gpu", "disk", "net"];
+
 pub(super) fn tab_ids(readings: &[Reading]) -> Vec<String> {
     let mut ids = vec![
         "cpu".to_owned(),
@@ -894,9 +1053,79 @@ pub(super) fn tab_ids(readings: &[Reading]) -> Vec<String> {
     ids
 }
 
+/// Why the kernel sensors give no readings now: what a lane of one of their
+/// readings says when its window has none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum SensorsDown {
+    /// Turned off in the settings.
+    Off,
+    /// On, but not giving readings: the state's key under
+    /// `performance.cpu.sensorState` (the privileged service stopped or
+    /// missing, the driver unavailable).
+    State(&'static str),
+    /// The sensor subsystem is ready, yet this specific metric is unavailable
+    /// on the current processor.
+    ReadingUnavailable,
+}
+
+/// What keeps the kernel sensors from giving readings, from whether this
+/// build can read them, the setting and the snapshot's sensor state. None
+/// while they give readings or are about to (the first request on its way),
+/// and for a state this build does not know.
+pub(super) fn sensors_down(
+    supported: bool,
+    enabled: bool,
+    state: Option<&str>,
+) -> Option<SensorsDown> {
+    if !supported {
+        return None;
+    }
+    if !enabled {
+        return Some(SensorsDown::Off);
+    }
+    let state = match state? {
+        "serviceUnavailable" => "serviceUnavailable",
+        "driverUnavailable" => "driverUnavailable",
+        "moduleRejected" => "moduleRejected",
+        "unsupported" => "unsupported",
+        "noData" => "noData",
+        _ => return None,
+    };
+    Some(SensorsDown::State(state))
+}
+
 #[cfg(test)]
 mod tests {
-    use super::device_of;
+    use super::{SensorsDown, device_of, sensors_down, voltage_axis_range};
+
+    #[test]
+    fn voltage_axis_defaults_to_core_band_and_widens_for_idle_and_boost() {
+        assert_eq!(voltage_axis_range(None, None), (0.6, 1.4));
+        assert_eq!(voltage_axis_range(Some(0.78), Some(1.32)), (0.6, 1.4));
+        assert_eq!(voltage_axis_range(Some(0.78), Some(1.45)), (0.6, 1.6));
+        assert_eq!(voltage_axis_range(Some(0.51), Some(1.25)), (0.4, 1.4));
+        assert_eq!(voltage_axis_range(Some(0.51), Some(1.48)), (0.4, 1.6));
+    }
+
+    #[test]
+    fn sensors_are_down_when_off_or_failing_but_not_while_coming() {
+        assert_eq!(sensors_down(false, false, None), None);
+        assert_eq!(
+            sensors_down(true, false, Some("ready")),
+            Some(SensorsDown::Off)
+        );
+        assert_eq!(
+            sensors_down(true, true, Some("serviceUnavailable")),
+            Some(SensorsDown::State("serviceUnavailable"))
+        );
+        assert_eq!(
+            sensors_down(true, true, Some("driverUnavailable")),
+            Some(SensorsDown::State("driverUnavailable"))
+        );
+        for state in [None, Some("ready"), Some("pending"), Some("later")] {
+            assert_eq!(sensors_down(true, true, state), None);
+        }
+    }
 
     #[test]
     fn device_ids_may_contain_dots() {

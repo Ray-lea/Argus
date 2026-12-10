@@ -54,5 +54,13 @@
   "noMatch": "Keine passenden Verbindungen",
   "noMatchPort": "Keine passenden Verbindungen: Kein Programm verwendet Port {port}",
   "clearFilter": "Filter zurücksetzen",
-  "note": "Aktualisierungen alle 2 Sekunden. Doppelklicken Sie auf eine Zeile, um zu ihrem Prozess zu gelangen."
+  "note": "Doppelklick auf eine Verbindung öffnet den zugehörigen Prozess in der Liste.",
+  "close": {
+    "failed": "Die Verbindung {local} → {remote} konnte nicht geschlossen werden. {error}",
+    "error": {
+      "accessDenied": "Zugriff verweigert. Aktivieren Sie den privilegierten Dienst in den Einstellungen oder führen Sie Argus als Administrator aus.",
+      "accessDeniedPrivileged": "Windows hat den Vorgang auch mit Administratorrechten abgelehnt.",
+      "serviceOutdated": "Zugriff verweigert. Die Version des privilegierten Dienstes ist nicht kompatibel; aktualisieren Sie den Dienst und versuchen Sie es erneut."
+    }
+  }
 }

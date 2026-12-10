@@ -7,6 +7,7 @@ import { createInterface } from "node:readline";
 import { availableParallelism } from "node:os";
 import { createHash } from "node:crypto";
 import { cleanupTestProfile, panics, testDirectories } from "./lib/owned-test.mjs";
+import { outdatedSize } from "./lib/window-probe.mjs";
 import { summarizeFrames } from "./perf-frames.mjs";
 
 process.chdir(resolve(import.meta.dirname, ".."));
@@ -322,7 +323,9 @@ async function phase(name, loadArgs, limited = false) {
 }
 try {
   await waitFor(() => report.events.some((e) => e.event === "shown"));
-  send("size 1240 800");
+  const outdated = outdatedSize(report.events.find((e) => e.event === "started"), probe);
+  assert(!outdated, outdated);
+  send("size 1240 800 px");
   send("watch");
   app({ page: "performance", deviceKind: "cpu", cpuMode: "logical", motion: "fluid" });
   await sleep(12000);

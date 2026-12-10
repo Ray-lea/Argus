@@ -3,9 +3,11 @@
 //! hundreds of processes and bursts of new ones.
 
 use std::sync::Arc;
+#[cfg(windows)]
 use std::sync::mpsc::{self, Receiver, SyncSender};
 
 use serde::Serialize;
+#[cfg(windows)]
 use windows::Win32::Foundation::HANDLE;
 
 /// What stays fixed for a process instance.
@@ -18,29 +20,55 @@ pub struct Facts {
     pub elevated: Option<bool>,
 }
 
+#[derive(Default, serde::Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct FactsWire {
+    command_line: Option<Arc<str>>,
+    architecture: Option<String>,
+    elevated: Option<bool>,
+}
+
+impl<'de> serde::Deserialize<'de> for Facts {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let w = FactsWire::deserialize(deserializer)?;
+        Ok(Self {
+            command_line: w.command_line,
+            architecture: w
+                .architecture
+                .map(|s| crate::serde_intern::intern(&s, crate::serde_intern::ARCHITECTURES)),
+            elevated: w.elevated,
+        })
+    }
+}
+
 /// Reads of an instance's facts, one per sample at most. A process that has
 /// only just started may not have its command line in place yet; what is
 /// still missing after these stays unknown.
+#[cfg(windows)]
 pub(super) const READS: u8 = 3;
 
 /// Requests waiting for the reader; more wait for a later sample.
+#[cfg(windows)]
 const QUEUE: usize = 256;
 
 impl Facts {
+    #[cfg(any(windows, test))]
     pub(super) fn complete(&self) -> bool {
         self.command_line.is_some() && self.architecture.is_some() && self.elevated.is_some()
     }
 
     /// Reads what is still missing.
+    #[cfg(windows)]
     pub(super) fn fill(&mut self, process: HANDLE) {
         self.fill_with(
             || crate::details::command_line(process).map(Into::into),
-            || crate::details::architecture(process),
+            || crate::details::architecture(process).map(crate::details::Architecture::as_str),
             || crate::details::elevated(process),
         );
     }
 
     /// Takes what is still missing from `other`.
+    #[cfg(any(windows, test))]
     pub(super) fn merge(&mut self, other: Facts) {
         self.fill_with(
             || other.command_line,
@@ -49,6 +77,7 @@ impl Facts {
         );
     }
 
+    #[cfg(any(windows, test))]
     fn fill_with(
         &mut self,
         command_line: impl FnOnce() -> Option<Arc<str>>,
@@ -67,9 +96,14 @@ impl Facts {
     }
 }
 
-/// An instance by PID and creation time in FILETIME ticks.
-pub(super) type Key = (u32, i64);
+#[cfg(windows)]
+use crate::identity::NtBirthTicks;
 
+/// An instance by PID and creation time in FILETIME ticks.
+#[cfg(windows)]
+pub(super) type Key = (u32, NtBirthTicks);
+
+#[cfg(windows)]
 struct Request {
     key: Key,
     known: Facts,
@@ -77,11 +111,13 @@ struct Request {
 
 /// A thread that opens each requested instance again, checking its creation
 /// time, and reads the facts it is still missing.
+#[cfg(windows)]
 pub(super) struct Reader {
     requests: SyncSender<Request>,
     answers: Receiver<(Key, Facts)>,
 }
 
+#[cfg(windows)]
 impl Reader {
     pub(super) fn new() -> Option<Self> {
         let (requests, queue) = mpsc::sync_channel::<Request>(QUEUE);
@@ -90,7 +126,7 @@ impl Reader {
             .name("argus-process-facts".into())
             .spawn(move || {
                 while let Ok(Request { key, mut known }) = queue.recv() {
-                    if let Some(handle) = super::query_handle(key.0, key.1) {
+                    if let Some(handle) = super::handles::query_handle(key.0, key.1) {
                         known.fill(handle.0);
                     }
                     if reply.send((key, known)).is_err() {
@@ -122,10 +158,8 @@ impl Reader {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::util::filetime_ticks;
-    use windows::Win32::Foundation::FILETIME;
-    use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
 
+    #[cfg(windows)]
     fn expected_architecture() -> &'static str {
         if cfg!(target_arch = "aarch64") {
             "arm64"
@@ -156,8 +190,12 @@ mod tests {
         assert_eq!(seeded.architecture, Some("x64"));
     }
 
+    #[cfg(windows)]
     #[test]
     fn the_reader_answers_for_a_live_instance_and_serializes_as_columns() {
+        use crate::util::filetime_ticks;
+        use windows::Win32::Foundation::FILETIME;
+        use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
         let (mut created, mut exited, mut kernel, mut user) = (
             FILETIME::default(),
             FILETIME::default(),
@@ -174,11 +212,11 @@ mod tests {
             )
         }
         .unwrap();
-        let key = (std::process::id(), filetime_ticks(created));
+        let key = (std::process::id(), NtBirthTicks(filetime_ticks(created)));
         let reader = Reader::new().unwrap();
         assert!(reader.request(key, Facts::default()));
         // A creation time that doesn't match is another instance: nothing is read.
-        assert!(reader.request((key.0, key.1 + 1), Facts::default()));
+        assert!(reader.request((key.0, NtBirthTicks(key.1.0 + 1)), Facts::default()));
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         let mut answers = Vec::new();
         while answers.len() < 2 && std::time::Instant::now() < deadline {

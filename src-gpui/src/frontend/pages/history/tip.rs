@@ -28,6 +28,33 @@ pub(super) enum TipList {
     Nothing,
 }
 
+/// What the tooltip's list was answered with for its point.
+#[derive(Clone)]
+pub(super) enum TipAnswer {
+    /// The frame of a moment.
+    Frame(Rc<argus_core::history::HistoryFrame>),
+    /// The range table over a bucket.
+    Table(Rc<argus_core::history::HistoryTable>),
+    /// No frame is recorded there.
+    Nothing,
+}
+
+/// The sampling cadence a sample `span` after the one before it shows, to
+/// the half second, so that a sampler waking a little early or late reads
+/// as its cadence: 1 s, or a background one of 5 s.
+fn cadence_ms(span: i64) -> u64 {
+    ((span as f64 / 500.).round() as u64).max(1) * 500
+}
+
+/// What the tooltip calls one sample: a per-second reading, or one taken
+/// every so many seconds (minimized or in the tray, say).
+fn sample_kind(span: i64) -> String {
+    match cadence_ms(span) {
+        1000 => label("history.tip.second"),
+        ms => tr!("history.tip.every", seconds = crate::regional::seconds(ms)),
+    }
+}
+
 impl Desktop {
     /// The trend column follows the topmost lane's reading.
     /// The process value that goes with a lane's reading (the tooltip ranks by it).
@@ -49,39 +76,68 @@ impl Desktop {
     /// under the pointer, or while they are asked for, the last point's. The
     /// list keeps its rows as the pointer moves, rather than emptying for a
     /// moment at every point.
-    fn history_tip_ranking(&self, key: &str) -> Vec<(String, f64)> {
-        let Some((_, answer)) = &self.history.tip else {
-            return Vec::new();
+    ///
+    /// For an adapter's lane (`adapter`), by each process's use of that
+    /// adapter; where some of it was recorded without its adapter (by an
+    /// earlier version), by the use of any adapter instead, which the second
+    /// value says.
+    fn history_tip_ranking(&self, key: &str, adapter: Option<&str>) -> (Vec<(String, f64)>, bool) {
+        let Some((_, answer)) = &self.perf.history.tip else {
+            return (Vec::new(), false);
         };
-        // A range answer holds totals over the time recorded.
-        let seconds = answer["recorded"].as_f64().map(|ms| ms / 1000.);
+        let (processes, seconds): (Vec<&dyn table::Recorded>, _) = match answer {
+            TipAnswer::Frame(frame) => (
+                frame
+                    .processes
+                    .iter()
+                    .map(|p| p as &dyn table::Recorded)
+                    .collect(),
+                None,
+            ),
+            // A range answer holds totals over the time recorded.
+            TipAnswer::Table(table) => (
+                table
+                    .processes
+                    .iter()
+                    .map(|p| p as &dyn table::Recorded)
+                    .collect(),
+                Some(table.recorded as f64 / 1000.),
+            ),
+            TipAnswer::Nothing => (Vec::new(), None),
+        };
+        let by_adapter =
+            adapter.filter(|id| processes.iter().all(|process| process.gpu_on(id).is_some()));
         let mut by_name: Vec<(String, f64)> = Vec::new();
-        for process in values(&answer["processes"]) {
-            let Some(value) = table::process_value(process, key, seconds) else {
+        for process in processes {
+            let value = match by_adapter {
+                Some(id) => process.gpu_on(id),
+                None => table::process_value(process, key, seconds),
+            };
+            let Some(value) = value else {
                 continue;
             };
-            let name = text(process, "name").to_owned();
+            let name = process.name();
             match by_name
                 .iter_mut()
-                .find(|(n, _)| n.eq_ignore_ascii_case(&name))
+                .find(|(n, _)| n.eq_ignore_ascii_case(name))
             {
                 Some((_, sum)) => *sum += value,
-                None => by_name.push((name, value)),
+                None => by_name.push((name.to_owned(), value)),
             }
         }
         by_name.retain(|(_, v)| *v > 0.);
         by_name.sort_by(|a, b| b.1.total_cmp(&a.1));
         by_name.truncate(TIP_PROCESSES);
-        by_name
+        (by_name, adapter.is_some() && by_adapter.is_none())
     }
 
     /// Asks for the processes of the point under the pointer: its frame, or for
     /// a bucket the range table over it.
     pub(super) fn history_ask_tip(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(hover) = self.history.hover else {
+        let Some(hover) = self.perf.history.hover else {
             return;
         };
-        let Some(points) = self.history.points.as_ref() else {
+        let Some(points) = self.perf.history.points.as_ref() else {
             return;
         };
         let Some(index) = points.index_at(hover.at) else {
@@ -89,44 +145,55 @@ impl Desktop {
         };
         let point = (points.ts[index], points.span[index]);
         let list = self
+            .perf
             .history
             .lanes
             .iter()
             .find(|l| l.id == hover.lane)
             .map_or(TipList::Nothing, |lane| self.history_tip_list(lane));
-        if self.history.tip_for == Some(point) && self.history.tip_kind == list {
+        // Buckets use a range table, except when the list counts processes by program.
+        let frame_of = point.1 <= FRAME || points.single(index) || list == TipList::Programs;
+        let frame = points.frame[index];
+        let Some(generation) = self.perf.history.request_tip(point, list) else {
             return;
-        }
-        self.history.tip_for = Some(point);
-        self.history.tip_kind = list;
+        };
         if list == TipList::Nothing {
             return;
         }
-        // The programs' processes are counted in each frame: a bucket shows
-        // those of a frame inside it.
-        let frame_of = point.1 <= FRAME || list == TipList::Programs;
-        let frame = points.frame[index];
         if self.options.fixture.is_some() {
             // A fixture holds one frame and one range table.
+            let given = &self.held.history_given;
             let answer = if frame_of {
-                self.data.get("historyFrame")
+                match &given.frame {
+                    Heard::NotYet => None,
+                    Heard::Nothing => Some(TipAnswer::Nothing),
+                    Heard::Told(frame) => Some(TipAnswer::Frame(frame.clone())),
+                }
             } else {
-                self.data.get("historyTable")
+                given
+                    .table
+                    .as_ref()
+                    .map(|given| TipAnswer::Table(given.table.clone()))
             };
-            self.history.tip = answer.map(|answer| (point, answer.clone()));
+            self.perf.history.tip = answer.map(|answer| (point, answer));
             return;
         }
         if frame_of {
             let ts = if frame > 0 { frame } else { point.0 };
             self.request(
-                "history_frame",
-                json!({"ts": ts, "tip": [point.0, point.1]}),
-                Some("historyTip"),
+                crate::app_command::AppCommand::HistoryFrame { ts },
+                Some(Answer::HistoryTip),
+                crate::app_command::RequestMeta {
+                    history_tip: Some(point),
+                    generation: Some(generation),
+                    ..Default::default()
+                },
                 window,
                 cx,
             );
         } else {
             let lane = self
+                .perf
                 .history
                 .lanes
                 .iter()
@@ -134,10 +201,18 @@ impl Desktop {
                 .cloned();
             let trend = lane.map_or("cpu", |lane| self.history_trend_of(&lane));
             self.request(
-                "history_table",
-                json!({"from": point.0, "to": point.0 + point.1, "trend": trend, "points": 1,
-                    "tip": [point.0, point.1]}),
-                Some("historyTip"),
+                crate::app_command::AppCommand::HistoryTable {
+                    from: point.0,
+                    to: point.0 + point.1,
+                    trend: trend.to_owned(),
+                    points: 1,
+                },
+                Some(Answer::HistoryTip),
+                crate::app_command::RequestMeta {
+                    history_tip: Some(point),
+                    generation: Some(generation),
+                    ..Default::default()
+                },
                 window,
                 cx,
             );
@@ -151,13 +226,18 @@ impl Desktop {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let p = self.palette;
-        let hover = self.history.hover?;
-        if self.history.drag.is_some() {
+        let p = self.nav.palette;
+        let hover = self.perf.history.hover?;
+        if self.perf.history.drag.is_some() {
             return None;
         }
-        let points = self.history.points.as_ref()?;
-        let lane = self.history.lanes.iter().find(|l| l.id == hover.lane)?;
+        let points = self.perf.history.points.as_ref()?;
+        let lane = self
+            .perf
+            .history
+            .lanes
+            .iter()
+            .find(|l| l.id == hover.lane)?;
         let mut rows: Vec<AnyElement> = Vec::new();
         let head = |time: String, kind: Option<String>| {
             div()
@@ -197,7 +277,14 @@ impl Desktop {
             Some(index) => {
                 let start = points.ts[index];
                 let length = points.span[index];
-                let (time, kind) = if length <= FRAME {
+                let (time, kind, split) = if points.single(index) {
+                    let cadence = self.perf.history.run.is_none_or(|run| start != run.first);
+                    (
+                        moment_label(start, true),
+                        cadence.then(|| sample_kind(length)),
+                        false,
+                    )
+                } else if length <= FRAME && self.perf.history.source == Source::System {
                     (
                         moment_label(start, true),
                         Some(label(if length < FRAME {
@@ -205,15 +292,17 @@ impl Desktop {
                         } else {
                             "history.tip.frame"
                         })),
+                        false,
                     )
                 } else {
-                    (
-                        range_label(start, start + length, length < MINUTE),
-                        Some(label("history.tip.average")),
-                    )
+                    let (time, split) = span_label(start, start + length, length < MINUTE);
+                    (time, Some(label("history.tip.average")), split)
                 };
+                // A span across the change of the offset gives each end its
+                // own (`span_label`); other times carry the start's while
+                // the chart spans such a change.
                 rows.push(head(
-                    with_offset(time, start, self.history_offsets_differ()),
+                    with_offset(time, start, self.history_offsets_differ() && !split),
                     kind,
                 ));
                 let mut readings = vec![self.history_reading(&lane.reading)];
@@ -273,7 +362,7 @@ impl Desktop {
                                 .into_any_element(),
                         );
                     }
-                    if length > FRAME
+                    if points.aggregated(index)
                         && let Some(peak) = reading.peak_value(points, index)
                     {
                         rows.push(
@@ -295,10 +384,10 @@ impl Desktop {
                 // for the process count the programs with the most processes.
                 // The rows stay while fewer are known, and a long name ends in
                 // an ellipsis. Readings no process adds to list nothing.
-                let live = values(&self.snapshot["processes"]);
+                let live = self.snapshot.as_ref().map_or(&[][..], |s| &s.processes);
                 let icon_of = |name: &str| {
                     live.iter()
-                        .find(|process| text(process, "name").eq_ignore_ascii_case(name))
+                        .find(|process| process.name.eq_ignore_ascii_case(name))
                 };
                 let list = || {
                     div()
@@ -335,8 +424,22 @@ impl Desktop {
                 };
                 match self.history_tip_list(lane) {
                     TipList::Processes(key) => {
-                        let ranked = self.history_tip_ranking(key);
+                        let adapter = self
+                            .history_reading(&lane.reading)
+                            .and_then(|reading| reading.adapter.as_deref());
+                        let (ranked, all_adapters) = self.history_tip_ranking(key, adapter);
                         let mut column = list();
+                        if all_adapters {
+                            // An adapter's lane over records that did not
+                            // tell the adapters apart.
+                            column = column.child(
+                                div()
+                                    .truncate()
+                                    .text_size(theme::font(11.))
+                                    .text_color(p.faint)
+                                    .child(label("history.tip.allGpus")),
+                            );
+                        }
                         for slot in 0..TIP_PROCESSES {
                             column = column.child(match ranked.get(slot) {
                                 Some((name, value)) => {
@@ -352,22 +455,16 @@ impl Desktop {
                         // while the one for this point is on its way, as the
                         // processes' ranking is, so the rows do not empty and
                         // fill again with every step of the pointer.
-                        let answer = self
-                            .history
-                            .tip
-                            .as_ref()
-                            .map(|(_, answer)| answer)
-                            .filter(|answer| answer["system"].is_object());
+                        let answer = match &self.perf.history.tip {
+                            Some((_, TipAnswer::Frame(frame))) => Some(frame),
+                            _ => None,
+                        };
                         let programs: Vec<(String, u64)> = answer
-                            .map(|answer| {
-                                values(&answer["programs"])
+                            .map(|frame| {
+                                frame
+                                    .programs
                                     .iter()
-                                    .filter_map(|program| {
-                                        Some((
-                                            text(program, "name").to_owned(),
-                                            program["count"].as_u64()?,
-                                        ))
-                                    })
+                                    .map(|program| (program.name.clone(), u64::from(program.count)))
                                     .collect()
                             })
                             .unwrap_or_default();
@@ -386,9 +483,15 @@ impl Desktop {
                             // The other programs, and the processes they have:
                             // a row of its own, kept while not known, so the
                             // tooltip keeps its height.
-                            let rest = answer.and_then(|answer| {
-                                let distinct = answer["programCount"].as_u64().unwrap_or(0);
-                                let total = answer["system"]["processes"].as_f64().unwrap_or(0.);
+                            let rest = answer.and_then(|frame| {
+                                let distinct = u64::from(frame.program_count);
+                                let total = frame
+                                    .system
+                                    .get("processes")
+                                    .copied()
+                                    .flatten()
+                                    .filter(|processes| processes.is_finite())
+                                    .unwrap_or(0.);
                                 let listed: u64 = programs[..shown].iter().map(|(_, n)| n).sum();
                                 (distinct > shown as u64).then(|| {
                                     (distinct - shown as u64, (total - listed as f64).max(0.))
@@ -471,5 +574,26 @@ impl Desktop {
             .with_priority(1)
             .into_any_element(),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::cadence_ms;
+
+    #[test]
+    fn a_sample_reads_as_its_cadence_however_early_or_late() {
+        for (span, cadence) in [
+            (1002, 1000),
+            (1180, 1000),
+            (520, 500),
+            (100, 500),
+            (4998, 5000),
+            (5003, 5000),
+            (10_004, 10_000),
+            (30_010, 30_000),
+        ] {
+            assert_eq!(cadence_ms(span), cadence, "{span} ms");
+        }
     }
 }

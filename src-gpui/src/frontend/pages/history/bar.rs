@@ -4,7 +4,6 @@
 //! change. Clicked, a tab shows its reading in the active lane; its + adds a
 //! lane; dragged onto a lane it overlays it there, between lanes it adds one.
 use super::lanes::slot_width;
-use super::readings::tab_ids;
 use super::state::Drag;
 use super::*;
 
@@ -30,13 +29,13 @@ pub(super) struct ReadingMenu<'a> {
 
 impl Desktop {
     pub(super) fn history_bar(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let p = self.palette;
+        let p = self.nav.palette;
         let bits = self.history_bits();
-        let points = self.history.points.as_ref();
+        let points = self.perf.history.points.as_ref();
         let index = self.history_read_index();
-        let lanes = self.history.live_lanes().collect::<Vec<_>>();
+        let lanes = self.perf.history.live_lanes().collect::<Vec<_>>();
         let multi = lanes.len() > 1;
-        let active = self.history.active_lane().reading.clone();
+        let active = self.perf.history.active_lane().reading.clone();
         let value_size = theme::font(13.);
         // One line however narrow the window: the tabs that do not fit scroll
         // sideways (the wheel scrolls them there), "More readings" stays at
@@ -46,7 +45,7 @@ impl Desktop {
             .read(cx)
             .clone();
         let mut row = div().flex().flex_none().items_center().gap(px(4.));
-        let ids = tab_ids(&self.history.readings);
+        let ids = self.history_tab_ids();
         let tabs_shown = ids
             .iter()
             .filter_map(|id| self.history_reading(id))
@@ -169,7 +168,7 @@ impl Desktop {
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, event: &MouseDownEvent, _, cx| {
-                            this.history.drag = Some(Drag::Reading {
+                            this.perf.history.drag = Some(Drag::Reading {
                                 id: reading_id.clone(),
                                 start: event.position,
                                 at: event.position,
@@ -191,9 +190,15 @@ impl Desktop {
             .track_scroll(&tabs_scroll)
             .overflow_x_scroll()
             .on_scroll(cx.listener(move |this, event: &ScrollEvent, window, cx| {
-                // An upright wheel moves the tabs along while they overflow.
+                // An upright wheel moves the tabs along while they overflow,
+                // a page at a time by the strip's width.
                 let max = wheel_scroll.max_offset().x;
-                let delta = event.delta.pixel_delta(window.line_height());
+                let width = wheel_scroll.bounds().size.width;
+                let delta = event.delta.pixel_delta_in(
+                    window.line_height(),
+                    size(width, width),
+                    window.scale_factor(),
+                );
                 if max <= px(0.) || delta.y == px(0.) || delta.x != px(0.) {
                     return;
                 }
@@ -231,10 +236,10 @@ impl Desktop {
                 .child(icon("ChevronDown", p.muted).size(px(13.)))
                 .child(layout::anchor_probe(
                     "history-tab-more",
-                    self.ui.anchors.clone(),
+                    self.nav.anchors.clone(),
                 ))
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    let current = this.history.active_lane().reading.clone();
+                    let current = this.perf.history.active_lane().reading.clone();
                     let menu = ReadingMenu {
                         title: Some("history.menu.showTitle"),
                         current: Some(&current),

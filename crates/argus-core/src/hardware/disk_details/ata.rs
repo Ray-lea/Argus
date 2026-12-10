@@ -34,6 +34,7 @@ pub struct AtaAttribute {
     pub failing: bool,
 }
 
+#[cfg(any(windows, test))]
 pub(super) fn identify(data: &[u8]) -> Option<AtaIdentity> {
     let data = sector(data)?;
     if data[510] == 0xa5 && checksum(data) != 0 {
@@ -106,6 +107,7 @@ pub(super) fn identify(data: &[u8]) -> Option<AtaIdentity> {
     })
 }
 
+#[cfg(any(windows, test))]
 pub(super) fn attributes(data: &[u8]) -> Option<Vec<AtaAttribute>> {
     let data = smart_sector(data)?;
     let mut seen = [false; 256];
@@ -131,6 +133,7 @@ pub(super) fn attributes(data: &[u8]) -> Option<Vec<AtaAttribute>> {
     (!attributes.is_empty()).then_some(attributes)
 }
 
+#[cfg(any(windows, test))]
 pub(super) fn thresholds(data: &[u8], attributes: &mut [AtaAttribute]) -> Option<()> {
     let data = smart_sector(data)?;
     let mut entries = [None; 256];
@@ -148,15 +151,18 @@ pub(super) fn thresholds(data: &[u8], attributes: &mut [AtaAttribute]) -> Option
     Some(())
 }
 
+#[cfg(any(windows, test))]
 fn sector(data: &[u8]) -> Option<&[u8]> {
     let data = data.get(..512)?;
     (!data.iter().all(|b| *b == 0) && !data.iter().all(|b| *b == 255)).then_some(data)
 }
 
+#[cfg(any(windows, test))]
 fn checksum(data: &[u8]) -> u8 {
     data.iter().fold(0u8, |sum, byte| sum.wrapping_add(*byte))
 }
 
+#[cfg(any(windows, test))]
 fn smart_sector(data: &[u8]) -> Option<&[u8]> {
     let data = sector(data)?;
     let revision = u16::from_le_bytes([data[0], data[1]]);

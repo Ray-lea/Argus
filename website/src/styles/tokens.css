@@ -39,11 +39,15 @@
   --stroke: rgb(0 0 0 / 0.08);
   --stroke-2: rgb(0 0 0 / 0.14);
   --ink: #1b1c22;
+  /* Text without a colour of its own (body): Fumadocs' neutral foreground,
+     which the site has always shown, on every page. */
+  --ink-body: hsl(0 0% 3.9%);
   --ink-2: #555a68;
-  --ink-3: #6c7080;
+  /* At least 4.5:1 on --bg; --accent-text also on the accent's 16% tint (badges). */
+  --ink-3: #666a7a;
   --accent: #0067c0;
   --accent-hover: #1975c5;
-  --accent-text: #0062b6;
+  --accent-text: #005eaf;
   --on-accent: #ffffff;
   --glow: rgb(0 103 192 / 0.12);
   --shadow: 0 10px 30px rgb(20 40 80 / 0.1);
@@ -69,6 +73,7 @@
   --stroke: rgb(255 255 255 / 0.08);
   --stroke-2: rgb(255 255 255 / 0.14);
   --ink: #f1f2f6;
+  --ink-body: hsl(0 0% 92%);
   --ink-2: #a9adbb;
   --ink-3: #868a98;
   --accent: #4cc2ff;

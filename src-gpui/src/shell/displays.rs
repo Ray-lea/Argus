@@ -5,6 +5,7 @@
 //! again after the displays change; a test instance may name displays of
 //! its own (`set_test`).
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 use windows::Win32::Devices::Display::*;
 use windows::Win32::Foundation::*;
@@ -42,6 +43,8 @@ impl Display {
 
 static READ: Mutex<Option<(Instant, Vec<Display>)>> = Mutex::new(None);
 static TEST: Mutex<Option<Vec<Display>>> = Mutex::new(None);
+/// How often the displays were heard to change (`forget`, `set_test`).
+static CHANGES: AtomicU64 = AtomicU64::new(0);
 
 /// The displays, the primary one first, then as Windows lists them.
 pub fn displays() -> Vec<Display> {
@@ -62,12 +65,23 @@ pub fn displays() -> Vec<Display> {
 /// The displays changed: the next look reads them again.
 pub fn forget() {
     *READ.lock().unwrap() = None;
+    CHANGES.fetch_add(1, Ordering::AcqRel);
+}
+
+/// How often the displays were heard to change: what was found on a
+/// display before a change may no longer be there.
+pub fn changes() -> u64 {
+    CHANGES.load(Ordering::Acquire)
 }
 
 /// A test instance's displays in place of the system's; none to use the
 /// system's again.
 pub fn set_test(displays: Option<Vec<Display>>) {
     *TEST.lock().unwrap() = displays;
+    CHANGES.fetch_add(1, Ordering::AcqRel);
+    if let Some(monitor) = super::RUNTIME.taskbar.lock().unwrap().as_ref() {
+        monitor.look();
+    }
 }
 
 /// Whether a test instance names displays of its own.

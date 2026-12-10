@@ -1,0 +1,353 @@
+//! Remember available sensor fields, never their numeric readings. Missing
+//! samples retain their layout with unknown values until sensors are disabled.
+
+use argus_core::hardware::{
+    BoardMetric, CcdTemperature, CoreTemperature, CpuCoreSensors, CpuFanReading, CpuInfo,
+    CpuLimitReason, CpuMetricKind, CpuSensorSource, CpuSensors, Hardware, IntegratedGpuSensors,
+    SensorState, SmuState,
+};
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct CpuIdentity {
+    name: String,
+    vendor: String,
+    family: u32,
+    model: u32,
+    stepping: u32,
+    cores: u32,
+}
+
+impl CpuIdentity {
+    fn from_info(cpu: &CpuInfo) -> Self {
+        Self {
+            name: cpu.name.clone(),
+            vendor: cpu.vendor.clone(),
+            family: cpu.family,
+            model: cpu.model,
+            stepping: cpu.stepping,
+            cores: cpu.cores,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+struct CoreTemplate {
+    core: u32,
+    group: u16,
+    processor: u8,
+    efficient: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct PresentedMetric {
+    pub kind: CpuMetricKind,
+    pub value: Option<f32>,
+    pub source: CpuSensorSource,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct PresentedLimit {
+    pub reason: CpuLimitReason,
+    pub active: Option<bool>,
+    pub occurred: Option<bool>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct PresentedCpuSensors {
+    pub state: SensorState,
+    pub package_celsius: Option<f32>,
+    pub control_celsius: Option<f32>,
+    pub core_temperatures: Vec<CoreTemperature>,
+    pub ccd_temperatures: Vec<CcdTemperature>,
+    pub core_voltage: Option<f32>,
+    pub core_vid: Option<f32>,
+    pub package_watts: Option<f32>,
+    pub integrated_gpu: Option<IntegratedGpuSensors>,
+    pub metrics: Vec<PresentedMetric>,
+    pub cores: Vec<CpuCoreSensors>,
+    pub smu_state: Option<SmuState>,
+    pub smu_table_version: Option<u32>,
+    pub thermal_throttling: Option<bool>,
+    pub board_sensor: Option<String>,
+    pub board_fans: Vec<CpuFanReading>,
+    pub board_metrics: Vec<BoardMetric>,
+    pub limits: Vec<PresentedLimit>,
+}
+
+#[derive(Default)]
+pub struct SensorFieldMask {
+    cpu: Option<CpuIdentity>,
+    presented: Option<PresentedCpuSensors>,
+    metrics: BTreeMap<CpuMetricKind, CpuSensorSource>,
+    cores: BTreeMap<u32, CoreTemplate>,
+    core_fields: BTreeSet<&'static str>,
+    fields: BTreeSet<&'static str>,
+    limits: BTreeSet<CpuLimitReason>,
+}
+
+impl SensorFieldMask {
+    pub fn observe(&mut self, hardware: &Hardware) {
+        let id = CpuIdentity::from_info(&hardware.cpu);
+        let Some(sensors) = hardware.cpu_sensors.as_ref() else {
+            *self = Self {
+                cpu: Some(id),
+                ..Default::default()
+            };
+            return;
+        };
+        if self.cpu.as_ref() != Some(&id) {
+            *self = Self {
+                cpu: Some(id),
+                ..Default::default()
+            };
+        }
+        if sensors.core_voltage.is_some() {
+            self.fields.insert("coreVoltage");
+        }
+        if sensors.core_vid.is_some() {
+            self.fields.insert("coreVid");
+        }
+        if sensors.control_celsius.is_some() {
+            self.fields.insert("controlCelsius");
+        }
+        for metric in &sensors.metrics {
+            self.metrics.insert(metric.kind, metric.source);
+        }
+        for core in &sensors.cores {
+            self.cores.insert(
+                core.core,
+                CoreTemplate {
+                    core: core.core,
+                    group: core.group,
+                    processor: core.processor,
+                    efficient: core.efficient,
+                },
+            );
+            if !core.limits.is_empty() {
+                self.core_fields.insert("limits");
+            }
+            if core.celsius.is_some() {
+                self.core_fields.insert("celsius");
+            }
+            if core.distance_to_limit.is_some() {
+                self.core_fields.insert("distanceToLimit");
+            }
+            if core.clock_mhz.is_some() {
+                self.core_fields.insert("clockMhz");
+            }
+            if core.effective_mhz.is_some() {
+                self.core_fields.insert("effectiveMhz");
+            }
+            if core.watts.is_some() {
+                self.core_fields.insert("watts");
+            }
+            if core.vid.is_some() {
+                self.core_fields.insert("vid");
+            }
+            if core.multiplier.is_some() {
+                self.core_fields.insert("multiplier");
+            }
+            if core.c0_percent.is_some() {
+                self.core_fields.insert("c0Percent");
+            }
+            if core.thermal_throttling.is_some() {
+                self.core_fields.insert("thermalThrottling");
+            }
+            if core.voltage.is_some() {
+                self.core_fields.insert("voltage");
+            }
+            if core.smu_c0_percent.is_some() {
+                self.core_fields.insert("smuC0Percent");
+            }
+            if core.c1_percent.is_some() {
+                self.core_fields.insert("c1Percent");
+            }
+            if core.c6_percent.is_some() {
+                self.core_fields.insert("c6Percent");
+            }
+            if core.os_c1_percent.is_some() {
+                self.core_fields.insert("osC1Percent");
+            }
+            if core.os_c2_percent.is_some() {
+                self.core_fields.insert("osC2Percent");
+            }
+            if core.os_c3_percent.is_some() {
+                self.core_fields.insert("osC3Percent");
+            }
+        }
+        for limit in &sensors.limits {
+            self.limits.insert(limit.reason);
+        }
+        self.presented = self.present(Some(sensors));
+    }
+
+    pub fn current(&self) -> Option<&PresentedCpuSensors> {
+        self.presented.as_ref()
+    }
+
+    pub fn has_field(&self, name: &str) -> bool {
+        self.fields.contains(name)
+    }
+
+    pub fn has_core_field(&self, name: &str) -> bool {
+        self.core_fields.contains(name)
+    }
+
+    pub fn present(&self, current: Option<&CpuSensors>) -> Option<PresentedCpuSensors> {
+        let current = current?;
+        let metrics = self
+            .metrics
+            .iter()
+            .map(|(&kind, &source)| {
+                current
+                    .metrics
+                    .iter()
+                    .find(|m| m.kind == kind)
+                    .map(|m| PresentedMetric {
+                        kind: m.kind,
+                        value: Some(m.value),
+                        source: m.source,
+                    })
+                    .unwrap_or(PresentedMetric {
+                        kind,
+                        value: None,
+                        source,
+                    })
+            })
+            .collect();
+        let limits = self
+            .limits
+            .iter()
+            .map(|&reason| {
+                current
+                    .limits
+                    .iter()
+                    .find(|l| l.reason == reason)
+                    .map(|l| PresentedLimit {
+                        reason: l.reason,
+                        active: Some(l.active),
+                        occurred: Some(l.occurred),
+                    })
+                    .unwrap_or(PresentedLimit {
+                        reason,
+                        active: None,
+                        occurred: None,
+                    })
+            })
+            .collect();
+        let cores = self
+            .cores
+            .values()
+            .map(|tpl| {
+                current
+                    .cores
+                    .iter()
+                    .find(|c| c.core == tpl.core)
+                    .cloned()
+                    .unwrap_or(CpuCoreSensors {
+                        core: tpl.core,
+                        group: tpl.group,
+                        processor: tpl.processor,
+                        efficient: tpl.efficient,
+                        ..Default::default()
+                    })
+            })
+            .collect();
+        Some(PresentedCpuSensors {
+            state: current.state,
+            package_celsius: current.package_celsius,
+            control_celsius: current.control_celsius,
+            core_temperatures: current.core_temperatures.clone(),
+            ccd_temperatures: current.ccd_temperatures.clone(),
+            core_voltage: current.core_voltage,
+            core_vid: current.core_vid,
+            package_watts: current.package_watts,
+            integrated_gpu: current.integrated_gpu.clone(),
+            metrics,
+            cores,
+            smu_state: current.smu_state,
+            smu_table_version: current.smu_table_version,
+            thermal_throttling: current.thermal_throttling,
+            board_sensor: current.board_sensor.clone(),
+            board_fans: current.board_fans.clone(),
+            board_metrics: current.board_metrics.clone(),
+            limits,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::SensorFieldMask;
+    use argus_core::hardware::{
+        CpuCoreSensors, CpuInfo, CpuLimitReason, CpuLimitStatus, CpuMetric, CpuMetricKind,
+        CpuSensorSource, CpuSensors, Hardware, SensorState,
+    };
+    use std::sync::Arc;
+
+    #[test]
+    fn missing_reads_preserve_fields_and_rows_without_preserving_values() {
+        let mut mask = SensorFieldMask::default();
+        let mut cpu_info = CpuInfo::default();
+        cpu_info.model = 191;
+        let cpu = Arc::new(cpu_info);
+        let ready = Hardware {
+            cpu: Arc::clone(&cpu),
+            cpu_sensors: Some(CpuSensors {
+                state: SensorState::Ready,
+                core_vid: Some(1.2),
+                metrics: vec![CpuMetric {
+                    kind: CpuMetricKind::RingMhz,
+                    source: CpuSensorSource::Msr,
+                    value: 3600.0,
+                }],
+                cores: vec![CpuCoreSensors {
+                    core: 0,
+                    group: 0,
+                    processor: 0,
+                    clock_mhz: Some(4200.0),
+                    ..Default::default()
+                }],
+                limits: vec![CpuLimitStatus {
+                    reason: CpuLimitReason::Thermal,
+                    active: false,
+                    occurred: true,
+                }],
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        mask.observe(&ready);
+
+        let unavailable = Hardware {
+            cpu: Arc::clone(&cpu),
+            cpu_sensors: Some(CpuSensors::unavailable(SensorState::Pending)),
+            ..Default::default()
+        };
+        mask.observe(&unavailable);
+        let shown = mask
+            .present(unavailable.cpu_sensors.as_ref())
+            .expect("presented sensors");
+        assert_eq!(shown.metrics[0].kind, CpuMetricKind::RingMhz);
+        assert!(shown.metrics[0].value.is_none());
+        assert_eq!(shown.cores[0].core, 0);
+        assert!(shown.cores[0].clock_mhz.is_none());
+        assert!(mask.has_core_field("clockMhz"));
+        assert!(shown.limits[0].active.is_none());
+        assert!(mask.has_field("coreVid"));
+
+        mask.observe(&Hardware {
+            cpu,
+            cpu_sensors: None,
+            ..Default::default()
+        });
+        assert!(!mask.has_field("coreVid"));
+        assert!(
+            mask.present(unavailable.cpu_sensors.as_ref())
+                .unwrap()
+                .metrics
+                .is_empty()
+        );
+    }
+}

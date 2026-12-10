@@ -15,14 +15,14 @@ const BUTTON_WIDTH: f32 = 46.;
 const BUTTON_HEIGHT: f32 = 32.;
 /// Keep on top, minimize, maximize and close.
 const BUTTONS: f32 = 4.;
+const MIN_TITLE_WIDTH: f32 = 96.;
 /// The preference that keeps the main window above other windows.
 pub(super) const KEEP_ON_TOP: &str = "alwaysOnTop";
 /// The keep-on-top button, and its test anchor.
 pub(super) const KEEP_ON_TOP_BUTTON: &str = "caption-on-top";
 
-/// The width of the caption buttons at the end of the title row.
-pub(super) fn width() -> Pixels {
-    px(BUTTON_WIDTH * BUTTONS)
+pub(super) fn compact(window: &Window) -> bool {
+    f32::from(window.viewport_size().width) < BUTTON_WIDTH * BUTTONS + MIN_TITLE_WIDTH
 }
 
 impl Desktop {
@@ -78,7 +78,9 @@ impl Desktop {
                     .flex_shrink_0()
                     .flex()
                     .flex_col()
-                    .child(self.caption_buttons(window, cx))
+                    // Keep the glyphs above the same dim that covers the page
+                    // and the transparent space between the caption buttons.
+                    .child(deferred(self.caption_buttons(window, cx)))
                     .child(
                         div()
                             .w_full()
@@ -92,6 +94,7 @@ impl Desktop {
     /// Their colours are the component library's caption roles: the
     /// secondary fill, and Windows red under a white glyph for close.
     fn caption_buttons(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let compact = compact(window);
         let theme = cx.theme();
         let ink = theme.foreground;
         let plain = (
@@ -126,7 +129,7 @@ impl Desktop {
         } else {
             "shell.window.onTop"
         });
-        let p = self.palette;
+        let p = self.nav.palette;
         let keep = button(KEEP_ON_TOP_BUTTON, plain)
             .role(Role::Button)
             .aria_label(label("shell.window.onTop"))
@@ -147,7 +150,7 @@ impl Desktop {
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.act(
-                    Action::Preference(KEEP_ON_TOP.into(), json!(!on_top)),
+                    FrontendAction::Preference(KEEP_ON_TOP.into(), json!(!on_top)),
                     window,
                     cx,
                 )
@@ -155,7 +158,7 @@ impl Desktop {
         div()
             .flex()
             .h(px(BUTTON_HEIGHT))
-            .child(keep)
+            .when(!compact, |buttons| buttons.child(keep))
             .child(native(
                 "minimize",
                 WindowControlArea::Min,

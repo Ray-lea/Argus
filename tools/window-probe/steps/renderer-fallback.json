@@ -1,0 +1,13 @@
+{
+  "about": "以 `ARGUS_GPUI_TEST_FAIL_RENDERER=hardware`（仅开发构建的测试实例）让窗口在任何硬件显卡上都无法创建渲染器，如同设备刚创建即被移除（issue 266），核对窗口仍能打开：同一显卡重试一次后排除该显卡，改用下一块显卡，最终落到软件渲染设备；随后打开的快捷面板直接使用替代设备。`inspectLayout.graphics` 应为未请求软件渲染、请求“自动”、实际使用软件渲染设备。诊断日志依次记录失败阶段、重试、排除与替代设备。",
+  "window": [1240, 900],
+  "run": { "env": { "ARGUS_GPUI_TEST_FAIL_RENDERER": "hardware" } },
+  "steps": [
+    {"note":"The renderer recovery that follows a fallback waits about half a second before the window is redrawn."},
+    {"control":{"page":"performance","pointerOutside":true},"wait":1500,"inspect":"layout","label":"fallback",
+      "expect":{"graphics.softwareRequested":false,"graphics.software":true,"graphics.requestedAdapter":"auto"},"capture":"fallback-performance"},
+    {"control":{"page":"processes","pointerOutside":true},"wait":600,"capture":"fallback-processes"},
+    {"control":{"trayFlyout":"panel"},"wait":900,"captureFlyout":"fallback-panel"},
+    {"control":{"trayFlyout":"close"},"wait":500}
+  ]
+}

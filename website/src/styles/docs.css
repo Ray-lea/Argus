@@ -11,6 +11,18 @@
   --color-fd-ring: #4cc2ff;
 }
 
+/* Shortened Shiki token variables (rewritten in source.ts) with fallback to default names. */
+.shiki:not(.not-fumadocs-codeblock *) code span,
+code.shiki:not(.not-fumadocs-code *) span {
+  color: var(--sl, var(--shiki-light));
+  font-style: var(--slf, var(--shiki-light-font-style));
+}
+.dark .shiki:not(.not-fumadocs-codeblock *) code span,
+.dark code.shiki:not(.not-fumadocs-code *) span {
+  color: var(--sd, var(--shiki-dark));
+  font-style: var(--sdf, var(--shiki-dark-font-style));
+}
+
 /* Chinese text reads better a little looser than Fumadocs' Latin defaults. */
 .docs-prose {
   line-height: 1.85;

@@ -1,21 +1,25 @@
 {
   "name": "CPU sensor register layouts",
-  "version": "869b7e825723+cd60f10f3290+def79d66d543",
-  "license": "GPL-3.0-only AND MPL-2.0 AND MIT",
+  "version": "869b7e825723+63ffcf07f1eb+cd60f10f3290+def79d66d543+44438e1ba2bd+ffd12bf1ec5e",
+  "license": "GPL-3.0-only AND LGPL-3.0-only AND MPL-2.0 AND MIT",
   "url": "https://github.com/irusanov/ZenStates-Core",
-  "copyright": "Register layout data adapted from ZenStates-Core, LibreHardwareMonitor and GNR-SMU contributors.",
+  "copyright": "Register layout data adapted from ZenStates-Core, SMUDebugTool, LibreHardwareMonitor, GNR-SMU, RyzenAdj and TuxTimings contributors.",
   "sources": [
     "https://github.com/irusanov/ZenStates-Core/blob/869b7e82572337e5a673e92230edc92bddf0e44b/Hardware/PowerTable.cs",
+    "https://github.com/irusanov/ZenStates-Core/blob/869b7e82572337e5a673e92230edc92bddf0e44b/Cpu.cs",
+    "https://github.com/irusanov/SMUDebugTool/blob/63ffcf07f1ebc376e82aeb9b022691510c086d06/Utils/PowerLimitMap.cs",
     "https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/cd60f10f3290ff9b706e0f489b27ba9a50c1f9fa/LibreHardwareMonitorLib/Hardware/RyzenSMU.cs",
     "https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/cd60f10f3290ff9b706e0f489b27ba9a50c1f9fa/LibreHardwareMonitorLib/Hardware/Cpu/Amd17Cpu.cs",
     "https://github.com/Kyworn/gnr-smu/blob/def79d66d5431dfc4b6fc773f0b99fb99c8e378d/gnr_smu/profiles.py",
     "https://github.com/Kyworn/gnr-smu/blob/def79d66d5431dfc4b6fc773f0b99fb99c8e378d/docs/architectures/granite_ridge/9950X3D.md",
     "https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/cd60f10f3290ff9b706e0f489b27ba9a50c1f9fa/LibreHardwareMonitorLib/Hardware/Motherboard/SuperIOHardware.cs",
-    "https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/cd60f10f3290ff9b706e0f489b27ba9a50c1f9fa/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/Nct677X.cs"
+    "https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/cd60f10f3290ff9b706e0f489b27ba9a50c1f9fa/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/Nct677X.cs",
+    "https://github.com/FlyGoat/RyzenAdj/blob/44438e1ba2bd5882b7ce68b6d2cfae9599fcf2b8/lib/api.c",
+    "https://github.com/Death4two/TuxTimings/blob/ffd12bf1ec5e9c2fbd31bde5a0208b9b4a9fd816/Linux/src/pm_table.c"
   ],
-  "notes": "Exact table versions and bounded named fields only. GNR-SMU 0x620205/0x620105 mappings override the earlier unverified ZenStates candidates. Their per-core blocks also require family/model, core count and CoreId checks. EDC-live, FIT-as-frequency, ambiguous SVI3/VRM and L3 candidates are excluded. NCT6799D X670E-A board rails and temperature source routing follow the pinned motherboard profile; known-wrong Vcore/termination labels and unknown fan connector names are excluded. Granite Ridge d[83] is a SoC voltage setpoint, and unconfirmed d[18] is not exposed as a VID limit.",
+  "notes": "Exact table versions and bounded named fields only. GNR-SMU 0x620205/0x620105 mappings override the earlier unverified ZenStates candidates, and Raphael single-CCD 0x540104 adds corroborated SVI3, clock, limit and 8-lane per-core fields. Their package fields require the family/model; per-core blocks also require a verified lane for every core (CoreId on full CCDs, the ZenStates-Core topology fuses on partial CCDs). APU and Raphael Tctl limits follow RyzenAdj write-back-verified table versions only (Strix Point untested limits and unverified desktop constant pools remain excluded). EDC-live, FIT-as-frequency, ambiguous SVI3/VRM and L3 candidates are excluded. NCT6799D X670E-A board rails and temperature source routing follow the pinned motherboard profile; known-wrong Vcore/termination labels and unknown fan connector names are excluded. Granite Ridge d[83] is a SoC voltage setpoint, and unconfirmed d[18] is not exposed as a VID limit.",
   "sha256": {
-    "amd-smu.json": "017a52c09b8dfee1685aeb77832965e04ae768abdbddda355db3bdd4b2779f48",
+    "amd-smu.json": "a9869e5879ed79d466ec048993b4d5b2954498814b15455a18db04b7be00b220",
     "fixtures/vermeer-idle_01.bin": "1dedcfa0408fbc4d885b8ece44ac9f7b8059b2e309ba2a425d6599fe473d7fa1",
     "fixtures/vermeer-core0_load.bin": "eff7a0fd6b272a965c9b8f94c77c5d79ff7ebe744cce0ef9d49cd51b22765f75"
   }

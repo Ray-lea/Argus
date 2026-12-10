@@ -2,12 +2,14 @@
 
 mod ata;
 mod ata_health;
+#[cfg(windows)]
 mod io;
 mod legacy;
 mod nvme;
 mod pcie;
 mod scsi;
 
+#[cfg(windows)]
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize, Serializer};
@@ -38,8 +40,8 @@ impl Serialize for DiskCounter {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct DiskDetails {
     pub index: u32,
     /// Unix milliseconds when this explicit query started.
@@ -64,8 +66,8 @@ pub struct DiskDetails {
     pub queries: Vec<DiskQueryStatus>,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct DiskIdentity {
     pub model: Option<String>,
     /// Returned only by this detail API; never added to periodic snapshots/logs.
@@ -114,15 +116,70 @@ pub enum DiskQueryState {
     ServiceUnavailable,
 }
 
+impl DiskQueryState {
+    /// The state's name, as it is serialized.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Ready => "ready",
+            Self::Unsupported => "unsupported",
+            Self::AccessDenied => "accessDenied",
+            Self::Unavailable => "unavailable",
+            Self::InvalidData => "invalidData",
+            Self::ServiceOutdated => "serviceOutdated",
+            Self::ServiceUnavailable => "serviceUnavailable",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DiskQueryStatus {
     pub query: DiskQuery,
     pub state: DiskQueryState,
+    #[serde(default)]
     pub win32_error: Option<u32>,
 }
 
+#[cfg(any(windows, test))]
+#[derive(Debug)]
+pub(super) struct Failure {
+    pub state: DiskQueryState,
+    pub code: Option<u32>,
+}
+
+#[cfg(any(windows, test))]
+impl Failure {
+    #[cfg(windows)]
+    pub fn native(error: windows::core::Error) -> Self {
+        let hresult = error.code().0 as u32;
+        let code = if hresult >> 16 == 0x8007 {
+            hresult & 0xffff
+        } else {
+            hresult
+        };
+        Self {
+            state: match code {
+                1 | 50 => DiskQueryState::Unsupported,
+                5 | 1314 => DiskQueryState::AccessDenied,
+                _ => DiskQueryState::Unavailable,
+            },
+            code: Some(code),
+        }
+    }
+
+    pub fn invalid() -> Self {
+        Self {
+            state: DiskQueryState::InvalidData,
+            code: None,
+        }
+    }
+}
+
+#[cfg(any(windows, test))]
+pub(super) type DiskResult<T> = std::result::Result<T, Failure>;
+
 impl DiskDetails {
+    #[cfg(windows)]
     fn empty(index: u32) -> Self {
         Self {
             index,
@@ -154,6 +211,7 @@ impl DiskDetails {
 /// Missing devices and unsupported properties are represented in `queries`.
 /// Each call reads fresh data exactly once and closes every handle on return.
 /// Call on a worker. No cache, polling thread, timer, or sampler integration.
+#[cfg(windows)]
 pub fn query(index: u32) -> DiskDetails {
     let mut details = io::query(index);
     details.refresh_ata_health();
@@ -163,6 +221,7 @@ pub fn query(index: u32) -> DiskDetails {
 /// Fixed read-only ATA/SAT/SCSI queries, called by the existing service.
 /// Opening the device with read/write access grants IOCTL access only: every
 /// command below is an identity or health read. No settings or media are written.
+#[cfg(windows)]
 pub fn query_privileged(index: u32) -> DiskDetails {
     let mut details = query(index);
     legacy::supplement(&mut details);

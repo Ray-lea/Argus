@@ -150,7 +150,8 @@ fn foreground_boundary_keeps_static_quads_after_animated_bars() {
         })
         .to_vec();
     let animated = split_batches(&scene, Some(2));
-    let batches = super::split_primitive_batches(&scene, animated.into_iter(), Some(3));
+    let batches =
+        super::scene_split::split_primitive_batches(&scene, animated.into_iter(), Some(3));
     assert_eq!(batches.len(), 3);
     assert!(matches!(&batches[0], PrimitiveBatch::Quads(range) if *range == (0..2)));
     assert!(matches!(&batches[1], PrimitiveBatch::Quads(range) if *range == (2..4)));
@@ -198,6 +199,7 @@ fn damage_restores_the_mask_when_a_bar_shrinks_to_zero() {
         },
         ..Default::default()
     });
+    mark_bar(&mut scene, 0);
     let rects = suffix_damage(&scene, &[PrimitiveBatch::Quads(0..1)], 100, 80).unwrap();
     assert_eq!(rects.len(), 1);
     let rect = rects[0];
@@ -205,6 +207,60 @@ fn damage_restores_the_mask_when_a_bar_shrinks_to_zero() {
         (rect.left, rect.top, rect.right, rect.bottom),
         (9, 14, 91, 76)
     );
+}
+
+fn mark_bar(scene: &mut Scene, index: usize) {
+    let q = &scene.quads[index];
+    scene.retained_bars.insert(
+        index,
+        gpui::RetainedBar {
+            bounds: q.bounds,
+            ceiling: q.content_mask.bounds.top(),
+            color: gpui::white(),
+        },
+    );
+}
+
+#[test]
+fn suffix_damage_covers_a_transformed_glyph_at_its_painted_position() {
+    let mut scene = Scene::default();
+    let ink = sprite(0., 0., 12., 8.);
+    let mask = ContentMask {
+        bounds: sprite(60., 18., 23., 27.).bounds,
+    };
+    let transform = gpui::TransformationMatrix {
+        rotation_scale: [[0., -1.], [1., 0.]],
+        translation: [70., 22.],
+    };
+    scene.monochrome_sprites.push(gpui::MonochromeSprite {
+        order: 1,
+        animation: Default::default(),
+        tile: ink.tile,
+        bounds: ink.bounds,
+        content_mask: mask,
+        color: gpui::white(),
+        transformation: transform,
+    });
+    scene.subpixel_sprites.push(gpui::SubpixelSprite {
+        order: 2,
+        pad: 0,
+        tile: ink.tile,
+        bounds: ink.bounds,
+        content_mask: mask,
+        color: gpui::white(),
+        transformation: transform,
+    });
+    for batch in scene.batches() {
+        assert_eq!(
+            suffix_damage(&scene, &[batch], 100, 80),
+            Some(vec![RECT {
+                left: 61,
+                top: 21,
+                right: 71,
+                bottom: 35
+            }])
+        );
+    }
 }
 
 #[test]
@@ -288,6 +344,7 @@ fn sprite(x: f32, y: f32, width: f32, height: f32) -> gpui::PolychromeSprite {
         order: 0,
         pad: 0,
         grayscale: false.into(),
+        coverage_tint: 0,
         opacity: 1.,
         bounds,
         content_mask: ContentMask { bounds },
@@ -302,6 +359,40 @@ fn sprite(x: f32, y: f32, width: f32, height: f32) -> gpui::PolychromeSprite {
             bounds: Default::default(),
         },
     }
+}
+
+#[test]
+fn same_order_ink_precedes_a_moving_image_but_not_a_moving_bar() {
+    use super::ChartBoundary;
+    use gpui::{PolychromeSprite, RetainedBar};
+    let mut scene = Scene::default();
+    let mut image = sprite(4., 0., 80., 60.);
+    image.pad = PolychromeSprite::IN_SCENE_AREA_FILTER;
+    image.order = 3;
+    scene.polychrome_sprites.push(image);
+    let quad = Quad {
+        order: 3,
+        bounds: image.bounds,
+        ..Default::default()
+    };
+    scene.quads.push(quad);
+    let batches = split_batches(&scene, Some(3));
+    let image_first = ChartBoundary::for_scene(&scene).unwrap();
+    assert!(!image_first.starts_suffix(&scene, &batches[0]));
+    assert!(image_first.starts_suffix(&scene, &batches[1]));
+    scene.retained_bars.insert(
+        0,
+        RetainedBar {
+            bounds: quad.bounds,
+            ceiling: ScaledPixels(0.),
+            color: gpui::white(),
+        },
+    );
+    let bar_first = ChartBoundary::for_scene(&scene).unwrap();
+    assert_ne!(image_first, bar_first);
+    assert!(bar_first.starts_suffix(&scene, &batches[0]));
+    scene.quads[0].order = 1;
+    assert_eq!(ChartBoundary::for_scene(&scene).unwrap().order, 1);
 }
 
 #[test]
@@ -363,6 +454,7 @@ fn later_bars_reuse_the_background_restored_by_an_enclosing_image() {
         },
         ..Default::default()
     });
+    mark_bar(&mut scene, 0);
     let plan =
         independent_sprite_regions(&scene, &scene.batches().collect::<Vec<_>>(), 100, 80).unwrap();
     assert!(plan.restore.is_empty());
@@ -391,6 +483,11 @@ fn a_later_bar_copies_only_background_outside_the_chart() {
         },
         ..Default::default()
     });
+    // Without bar motion only the ink above the image needs restoring.
+    let fixed =
+        independent_sprite_regions(&scene, &scene.batches().collect::<Vec<_>>(), 100, 80).unwrap();
+    assert_eq!(fixed.restore[0].top, 4);
+    mark_bar(&mut scene, 0);
     let plan =
         independent_sprite_regions(&scene, &scene.batches().collect::<Vec<_>>(), 100, 80).unwrap();
     assert_eq!(

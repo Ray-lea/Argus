@@ -3,45 +3,52 @@
 mod device;
 mod legacy;
 mod package;
+mod plan;
+mod probe;
 
+use std::borrow::Cow;
+use std::fmt;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::process::CommandExt;
-use std::path::{Component, Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use argus_core::tr;
-use windows::Win32::Foundation::{
-    ERROR_SERVICE_DOES_NOT_EXIST, GENERIC_READ, GENERIC_WRITE, GetLastError, HANDLE, NTSTATUS,
-    RtlNtStatusToDosError, SetLastError, WAIT_OBJECT_0, WIN32_ERROR,
-};
-use windows::Win32::Storage::FileSystem::{
-    CreateDirectoryW, CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_DELETE, FILE_SHARE_READ,
-    FILE_SHARE_WRITE, GetFileVersionInfoSizeW, GetFileVersionInfoW, OPEN_EXISTING,
-    VS_FIXEDFILEINFO, VerQueryValueW,
-};
-use windows::Win32::System::Com::{CoCreateGuid, CoTaskMemFree};
-use windows::Win32::System::IO::DeviceIoControl;
+use serde::{Deserialize, Serialize};
+use windows::Win32::Storage::FileSystem::CreateDirectoryW;
+use windows::Win32::System::Com::CoCreateGuid;
 use windows::Win32::System::Services::*;
-use windows::Win32::System::Threading::{GetExitCodeProcess, INFINITE, WaitForSingleObject};
-use windows::Win32::UI::Shell::{
-    FOLDERID_Windows, KF_FLAG_DEFAULT, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS,
-    SHELLEXECUTEINFOW, SHGetKnownFolderPath, ShellExecuteExW,
-};
-use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;
-use windows::core::{PCWSTR, w};
+use windows::Win32::System::Threading::INFINITE;
+use windows::core::PCWSTR;
 
 use crate::util::{Handle, Result, io, wide, win};
 use crate::{security, util};
+use plan::{
+    Plan, current_plan, finish_preparation, install_or_repair, installer_exit,
+    migrate_then_install, normalize_installer_exit, package_version, reinstall, start_precheck,
+};
+use probe::{Inspection, inspect_with_trace, open, program_files, protect_setup_path, state};
+
+pub use probe::diagnostic_status;
+pub(crate) use probe::{cached_running_device_version, device_version};
+
+/// Embedded PawnIO sensor modules target x86_64 MSR/SMU/LPC interfaces only.
+/// The PawnIO driver itself ships ARM64 builds, but each embedded module's
+/// `main()` returns `STATUS_NOT_SUPPORTED` unless `get_arch()` is x64. The only
+/// official ARM64 module (ARMMSR, as of PawnIO.Modules 0.2.12) allows reading
+/// just `MIDR_EL1`, the CPU identity the registry already provides.
+pub const SUPPORTED: bool = cfg!(target_arch = "x86_64");
 
 pub(crate) const MANAGE_ARG: &str = "--argus-sensor-driver-manage";
+/// As `MANAGE_ARG`, after the user agreed to replace a PawnIO registration
+/// other software made outside the official folders (`ensure_ready`).
+pub(crate) const REPLACE_ARG: &str = "--argus-sensor-driver-replace";
 /// Run by the NSIS uninstaller after the other helpers; see `remove_setup_folder`.
 pub(crate) const CLEANUP_ARG: &str = "--argus-sensor-setup-remove";
 /// Under Program Files: this setup's lock and staging folders, and the
 /// failure reports of every elevated helper (`diagnostics`).
-pub(crate) const SETUP_DIR: &str = "Argus Sensor Setup";
 const SETUP_LOCK: &str = "install.lock";
 const INSTALLER: &str = "PawnIO_setup.exe";
 const LEGACY_INSTALLER: &str = "PawnIO_legacy_setup.exe";
@@ -49,727 +56,253 @@ const DOWNLOAD_FAILED: u32 = 0x2000_0101;
 const PACKAGE_INVALID: u32 = 0x2000_0102;
 const SIGNATURE_INVALID: u32 = 0x2000_0103;
 const FOREIGN_DRIVER: u32 = 0x2000_0104;
+const FOREIGN_DRIVER_SERVICE_TYPE: u32 = 0x2000_0110;
+const FOREIGN_DRIVER_DRIVER_PATH: u32 = 0x2000_0111;
+const FOREIGN_DRIVER_THIRD_PARTY_LOCATION: u32 = 0x2000_0112;
+const FOREIGN_DRIVER_IDENTITY: u32 = 0x2000_0113;
 const NOT_READY: u32 = 0x2000_0105;
 const UNSAFE_DRIVER_PATH: u32 = 0x2000_0106;
 const WRITABLE_DRIVER_STORE: u32 = 0x2000_0107;
 const UNSAFE_SETUP_PATH: u32 = 0x2000_0108;
 const LEGACY_LAYOUT: u32 = 0x2000_0109;
 const DEVICE_DISABLED: u32 = 0x2000_010a;
+const MISSING_DRIVER_IMAGE: u32 = 0x2000_010b;
+const UNSAFE_DRIVER_PATH_BASE: u32 = 0x2000_0120;
 const REBOOT_REQUIRED: u32 = 3010;
 const MIN_VERSION: (u32, u32, u32, u32) = (2, 2, 0, 0);
 const MIN_DEVICE_VERSION: u32 = (MIN_VERSION.0 << 16) | (MIN_VERSION.1 << 8) | MIN_VERSION.2;
 const INSTALL_ARGS: [&str; 2] = ["-install", "-silent"];
+const UNINSTALL_ARGS: [&str; 2] = ["-uninstall", "-silent"];
 
-struct Service(SC_HANDLE);
-impl Drop for Service {
-    fn drop(&mut self) {
-        unsafe {
-            let _ = CloseServiceHandle(self.0);
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ForeignDriverReason {
+    ServiceType,
+    DriverPath,
+    ThirdPartyLocation,
+    VersionIdentity,
+}
+
+impl ForeignDriverReason {
+    fn code(self) -> u32 {
+        match self {
+            Self::ServiceType => FOREIGN_DRIVER_SERVICE_TYPE,
+            Self::DriverPath => FOREIGN_DRIVER_DRIVER_PATH,
+            Self::ThirdPartyLocation => FOREIGN_DRIVER_THIRD_PARTY_LOCATION,
+            Self::VersionIdentity => FOREIGN_DRIVER_IDENTITY,
         }
     }
 }
 
-#[derive(Debug, PartialEq, Eq)]
-enum Plan {
-    Ready,
-    Start,
-    Install,
-    MigrateLegacy,
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum DriverError {
+    Unsupported,
+    ServiceRequired,
+    Download,
+    PackageInvalid,
+    SignatureInvalid,
+    ForeignDriver {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<ForeignDriverReason>,
+    },
+    NotReady,
+    UnsafeDriverPath {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<util::UnsafeReason>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        item: Option<bool>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        path: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        code: Option<u32>,
+    },
+    WritableDriverStore,
+    UnsafeSetupPath,
+    LegacyLayout,
+    DeviceDisabled,
+    MissingDriverImage {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        path: Option<String>,
+    },
+    Cancelled,
+    StartTimeout,
+    DriverInUse {
+        code: u32,
+    },
+    Reboot {
+        code: Option<u32>,
+    },
+    Service {
+        issue: util::ServiceIssue,
+    },
+    Text {
+        message: String,
+    },
 }
 
-#[derive(Default)]
-struct Inspection {
-    stage: &'static str,
-    service_type: Option<u32>,
-    service_state: Option<u32>,
-    start_type: Option<u32>,
-    image_location: &'static str,
-    path_component: &'static str,
-    version: Option<(u32, u32, u32, u32)>,
-    translations: Vec<u32>,
-    original_name_matches: Option<bool>,
-    version_info_bytes: Option<u32>,
-    native_error: Option<u32>,
-    legacy_driver: bool,
-    legacy_image_bytes: Option<u64>,
-    legacy_image_sha256: Option<String>,
-    device: Option<device::State>,
-    device_version: Option<u32>,
-    image_path: Option<PathBuf>,
-    failed_path: Option<PathBuf>,
-    path_check: Option<security::PathInspection>,
-}
-
-impl Inspection {
-    fn summary(&self, result: &Result<Plan>) -> String {
-        let outcome = match result {
-            Ok(Plan::Ready) => "ready".into(),
-            Ok(Plan::Start) => "start required".into(),
-            Ok(Plan::Install) => "install/update required".into(),
-            Ok(Plan::MigrateLegacy) => "legacy migration required".into(),
-            Err(code) => format!("error {code:#010x}"),
-        };
-        let version = self
-            .version
-            .map(|(a, b, c, d)| format!("{a}.{b}.{c}.{d}"))
-            .unwrap_or_else(|| "unavailable".into());
-        let translations = self
-            .translations
-            .iter()
-            .map(|pair| format!("{pair:08x}"))
-            .collect::<Vec<_>>()
-            .join(",");
-        let mut summary = format!(
-            "stage={}; result={outcome}; native_error={:?}; service_type={:?}; service_state={:?}; start_type={:?}; image_location={}; path_component={}; file_version={version}; version_info_bytes={:?}; version_translations=[{translations}]; original_name_matches={:?}; official_legacy_driver={}; legacy_image_bytes={:?}; legacy_image_sha256={:?}; pnp={:?}; device_version={:?}",
-            self.stage,
-            self.native_error,
-            self.service_type,
-            self.service_state,
-            self.start_type,
-            self.image_location,
-            self.path_component,
-            self.version_info_bytes,
-            self.original_name_matches,
-            self.legacy_driver,
-            self.legacy_image_bytes,
-            self.legacy_image_sha256,
-            self.device,
-            self.device_version
-        );
-        if let Some(path) = &self.image_path {
-            summary += &format!("; image_path={}", argus_core::diagnostics::path(path));
-        }
-        if let Some(path) = &self.failed_path {
-            summary += &format!("; failed_path={}", argus_core::diagnostics::path(path));
-        }
-        if let Some(check) = &self.path_check {
-            summary += &format!("; path_check={check:?}");
-        }
-        summary
-    }
-}
-
-fn plan(installed: bool, compatible: bool, running: bool) -> Plan {
-    if !installed || !compatible {
-        Plan::Install
-    } else if running {
-        Plan::Ready
-    } else {
-        Plan::Start
-    }
-}
-
-fn finish_preparation(
-    plan: Plan,
-    install: impl FnOnce() -> Result<()>,
-    start: impl FnOnce() -> Result<()>,
-) -> Result<()> {
-    if plan == Plan::Ready {
-        return Ok(());
-    }
-    if matches!(plan, Plan::Install | Plan::MigrateLegacy) {
-        install()?;
-    }
-    start()
-}
-
-fn installer_exit(code: Option<i32>) -> Result<()> {
-    match code.map(|code| code as u32) {
-        Some(0) => Ok(()),
-        Some(code) => Err(code),
-        None => Err(31),
-    }
-}
-
-fn message(code: u32) -> String {
-    match code {
-        DOWNLOAD_FAILED => tr!("sensorSetup.download"),
-        PACKAGE_INVALID => tr!("sensorSetup.packageInvalid"),
-        SIGNATURE_INVALID => tr!("sensorSetup.signatureInvalid"),
-        FOREIGN_DRIVER => tr!("sensorSetup.foreignDriver"),
-        NOT_READY => tr!("sensorSetup.notReady"),
-        UNSAFE_DRIVER_PATH => tr!("sensorSetup.unsafeDriverPath"),
-        WRITABLE_DRIVER_STORE => tr!("sensorSetup.writableDriverStore"),
-        UNSAFE_SETUP_PATH => tr!("sensorSetup.unsafeSetupPath"),
-        LEGACY_LAYOUT => tr!("sensorSetup.legacyLayout"),
-        DEVICE_DISABLED => tr!("sensorSetup.deviceDisabled"),
-        1223 => tr!("sensorSetup.cancelled"),
-        1460 => tr!("sensorSetup.startTimeout"),
-        1061 | 1062 => format!("{} {}", tr!("sensorSetup.driverInUse"), util::message(code)),
-        1072 => format!("{} {}", tr!("sensorSetup.reboot"), util::message(code)),
-        REBOOT_REQUIRED | 1641 => tr!("sensorSetup.reboot"),
-        _ => util::message(code),
-    }
-}
-
-fn program_files() -> Result<PathBuf> {
-    Ok(crate::install::directory()?
-        .parent()
-        .ok_or(87u32)?
-        .to_owned())
-}
-fn windows_dir() -> Result<PathBuf> {
-    let raw =
-        unsafe { SHGetKnownFolderPath(&FOLDERID_Windows, KF_FLAG_DEFAULT, None) }.map_err(win)?;
-    let value = unsafe { raw.to_string() }.map_err(|_| 87u32);
-    unsafe {
-        CoTaskMemFree(Some(raw.0.cast()));
-    }
-    value.map(PathBuf::from)
-}
-
-fn image_path(
-    raw: &str,
-    windows: &Path,
-    programs: &Path,
-    trace: &mut Inspection,
-) -> Result<PathBuf> {
-    trace.stage = "driver image path syntax";
-    let raw = raw.trim();
-    let raw = raw
-        .strip_prefix('"')
-        .and_then(|s| s.strip_suffix('"'))
-        .unwrap_or(raw);
-    if raw.contains(['"', '\0', '\n', '\r']) {
-        return Err(FOREIGN_DRIVER);
-    }
-    let lower = raw.to_ascii_lowercase();
-    let path = if lower.starts_with(r"\systemroot\") {
-        windows.join(&raw[12..])
-    } else if lower.starts_with(r"%systemroot%\") {
-        windows.join(&raw[13..])
-    } else if lower.starts_with(r"system32\") {
-        windows.join(raw)
-    } else {
-        PathBuf::from(
-            raw.strip_prefix(r"\??\")
-                .or_else(|| raw.strip_prefix(r"\\?\"))
-                .unwrap_or(raw),
-        )
-    };
-    if !path.is_absolute() {
-        trace.image_location = "relative or unsupported prefix";
-        return Err(FOREIGN_DRIVER);
-    }
-    if path
-        .components()
-        .any(|c| matches!(c, Component::ParentDir | Component::CurDir))
-    {
-        trace.image_location = "path traversal";
-        return Err(FOREIGN_DRIVER);
-    }
-    if path
-        .file_name()
-        .is_none_or(|n| !n.eq_ignore_ascii_case("PawnIO.sys"))
-    {
-        trace.image_location = "unexpected driver filename";
-        return Err(FOREIGN_DRIVER);
-    }
-    let path_text = path.to_string_lossy().to_ascii_lowercase();
-    trace.image_path = Some(path.clone());
-    let allowed = [
-        windows.join(r"System32\drivers"),
-        windows.join(r"System32\DriverStore\FileRepository"),
-        programs.join("PawnIO"),
-    ];
-    let location = allowed.iter().position(|dir| {
-        path_text.starts_with(&format!("{}\\", dir.to_string_lossy().to_ascii_lowercase()))
-    });
-    trace.stage = "driver image location policy";
-    trace.image_location = match location {
-        Some(0) => "System32 drivers",
-        Some(1) => "DriverStore FileRepository",
-        Some(2) => "Program Files PawnIO",
-        _ if path_text.starts_with(&format!(
-            "{}\\",
-            programs.to_string_lossy().to_ascii_lowercase()
-        )) =>
-        {
-            "other Program Files location"
-        }
-        _ => "outside supported roots",
-    };
-    if location.is_none() {
-        return Err(FOREIGN_DRIVER);
-    }
-    Ok(path)
-}
-
-/// Keep every directory below the known protected root pinned while reading
-/// the version and, for a stopped driver, until StartService finishes.
-fn pin_image(
-    path: &Path,
-    windows: &Path,
-    programs: &Path,
-    trace: &mut Inspection,
-) -> Result<Vec<Handle>> {
-    let root = if path
-        .to_string_lossy()
-        .to_ascii_lowercase()
-        .starts_with(&windows.to_string_lossy().to_ascii_lowercase())
-    {
-        windows
-    } else {
-        programs
-    };
-    let root_depth = root.components().count();
-    let mut chain: Vec<_> = path
-        .ancestors()
-        .filter(|p| p.components().count() >= root_depth)
-        .collect();
-    chain.reverse();
-    chain
-        .into_iter()
-        .map(|part| {
-            trace.stage = "driver path owner/ACL/reparse validation";
-            trace.path_component = if part == path {
-                "driver file"
-            } else if part == root {
-                "protected root"
-            } else if part.as_os_str().eq_ignore_ascii_case(
-                windows
-                    .join(r"System32\DriverStore\FileRepository")
-                    .as_os_str(),
-            ) {
-                "FileRepository directory"
-            } else {
-                "ancestor directory"
-            };
-            let mut check = security::PathInspection::default();
-            security::inspect_path_with(part, &mut check).map_err(|error| {
-                trace.failed_path = Some(part.to_owned());
-                trace.path_check = Some(check);
-                driver_path_error(part, windows, error)
-            })
-        })
-        .collect()
-}
-
-fn driver_path_error(path: &Path, windows: &Path, error: security::PathError) -> u32 {
-    if let security::PathError::Os(code) = error {
-        return code;
-    }
-    if error == security::PathError::Writable
-        && path.as_os_str().eq_ignore_ascii_case(
-            windows
-                .join(r"System32\DriverStore\FileRepository")
-                .as_os_str(),
-        )
-    {
-        WRITABLE_DRIVER_STORE
-    } else {
-        UNSAFE_DRIVER_PATH
-    }
-}
-
-fn protect_setup_path(path: &Path) -> Result<Handle> {
-    security::protect_directory(path).map_err(|code| {
-        if code == util::UNSAFE_PATH {
-            UNSAFE_SETUP_PATH
-        } else {
-            code
-        }
-    })
-}
-
-fn image_version(path: &Path, trace: &mut Inspection) -> Result<Option<(u32, u32, u32, u32)>> {
-    match file_version(path, trace) {
-        Ok(version) => Ok(Some(version)),
-        Err(FOREIGN_DRIVER) if trace.version_info_bytes == Some(0) => {
-            trace.stage = "legacy driver SHA-256 identity check";
-            legacy::verify_image(path, trace)?;
-            trace.legacy_driver = true;
-            Ok(None)
-        }
-        Err(error) => Err(error),
-    }
-}
-
-fn file_version(path: &Path, trace: &mut Inspection) -> Result<(u32, u32, u32, u32)> {
-    trace.stage = "GetFileVersionInfoSizeW";
-    let path = wide(&path.to_string_lossy());
-    let size = unsafe {
-        SetLastError(WIN32_ERROR(0));
-        GetFileVersionInfoSizeW(PCWSTR(path.as_ptr()), None)
-    };
-    trace.version_info_bytes = Some(size);
-    if size == 0 {
-        trace.native_error = Some(unsafe { GetLastError() }.0);
-    }
-    if !(52..=1024 * 1024).contains(&size) {
-        return Err(FOREIGN_DRIVER);
-    }
-    let mut data = vec![0u64; (size as usize).div_ceil(8)];
-    trace.stage = "GetFileVersionInfoW";
-    unsafe { GetFileVersionInfoW(PCWSTR(path.as_ptr()), None, size, data.as_mut_ptr().cast()) }
-        .map_err(win)?;
-    let mut pointer = std::ptr::null_mut();
-    let mut len = 0;
-    trace.stage = "VerQueryValueW fixed version block";
-    if !unsafe { VerQueryValueW(data.as_ptr().cast(), w!(r"\"), &mut pointer, &mut len) }.as_bool()
-        || len < size_of::<VS_FIXEDFILEINFO>() as u32
-        || pointer.is_null()
-    {
-        return Err(FOREIGN_DRIVER);
-    }
-    let start = data.as_ptr() as usize;
-    if (pointer as usize) < start
-        || (pointer as usize)
-            .checked_add(size_of::<VS_FIXEDFILEINFO>())
-            .is_none_or(|end| end > start + size as usize)
-    {
-        return Err(FOREIGN_DRIVER);
-    }
-    let info = unsafe { std::ptr::read_unaligned(pointer.cast::<VS_FIXEDFILEINFO>()) };
-    if info.dwSignature != 0xfeef04bd {
-        return Err(FOREIGN_DRIVER);
-    }
-    trace.version = Some((
-        info.dwFileVersionMS >> 16,
-        info.dwFileVersionMS & 0xffff,
-        info.dwFileVersionLS >> 16,
-        info.dwFileVersionLS & 0xffff,
-    ));
-    let mut translation = std::ptr::null_mut();
-    let mut translation_bytes = 0;
-    if unsafe {
-        VerQueryValueW(
-            data.as_ptr().cast(),
-            w!(r"\VarFileInfo\Translation"),
-            &mut translation,
-            &mut translation_bytes,
-        )
-    }
-    .as_bool()
-        && !translation.is_null()
-        && translation_bytes <= 64
-        && translation_bytes % 4 == 0
-        && (translation as usize) >= start
-        && (translation as usize)
-            .checked_add(translation_bytes as usize)
-            .is_some_and(|end| end <= start + size as usize)
-    {
-        for index in 0..translation_bytes as usize / 4 {
-            let pair = unsafe { std::ptr::read_unaligned(translation.cast::<u32>().add(index)) };
-            trace.translations.push(pair.rotate_left(16));
-        }
-    }
-    let mut original = std::ptr::null_mut();
-    let mut characters = 0;
-    trace.stage = "VerQueryValueW OriginalFilename (040904b0)";
-    if !unsafe {
-        VerQueryValueW(
-            data.as_ptr().cast(),
-            w!(r"\StringFileInfo\040904b0\OriginalFilename"),
-            &mut original,
-            &mut characters,
-        )
-    }
-    .as_bool()
-        || !(1..=256).contains(&characters)
-        || original.is_null()
-        || (original as usize) < start
-        || (original as usize)
-            .checked_add(characters as usize * 2)
-            .is_none_or(|end| end > start + size as usize)
-    {
-        return Err(FOREIGN_DRIVER);
-    }
-    let original =
-        unsafe { std::slice::from_raw_parts(original.cast::<u16>(), characters as usize) };
-    let name = String::from_utf16_lossy(original)
-        .trim_end_matches('\0')
-        .to_owned();
-    trace.original_name_matches = Some(name.eq_ignore_ascii_case("PawnIO.sys"));
-    trace.stage = "OriginalFilename identity check";
-    if trace.original_name_matches == Some(false) {
-        return Err(FOREIGN_DRIVER);
-    }
-    Ok((
-        info.dwFileVersionMS >> 16,
-        info.dwFileVersionMS & 0xffff,
-        info.dwFileVersionLS >> 16,
-        info.dwFileVersionLS & 0xffff,
-    ))
-}
-
-fn open(access: u32) -> Result<Option<Service>> {
-    let manager = Service(unsafe { OpenSCManagerW(None, None, SC_MANAGER_CONNECT) }.map_err(win)?);
-    match unsafe { OpenServiceW(manager.0, w!("PawnIO"), access) } {
-        Ok(value) => Ok(Some(Service(value))),
-        Err(error) if error.code() == ERROR_SERVICE_DOES_NOT_EXIST.to_hresult() => Ok(None),
-        Err(error) => Err(win(error)),
-    }
-}
-
-fn state(service: &Service) -> Result<SERVICE_STATUS_PROCESS> {
-    let mut value = SERVICE_STATUS_PROCESS::default();
-    let mut needed = 0;
-    unsafe {
-        QueryServiceStatusEx(
-            service.0,
-            SC_STATUS_PROCESS_INFO,
-            Some(std::slice::from_raw_parts_mut(
-                (&mut value as *mut SERVICE_STATUS_PROCESS).cast(),
-                size_of::<SERVICE_STATUS_PROCESS>(),
-            )),
-            &mut needed,
-        )
-    }
-    .map_err(win)?;
-    if value.dwServiceType != SERVICE_KERNEL_DRIVER {
-        return Err(FOREIGN_DRIVER);
-    }
-    Ok(value)
-}
-
-fn inspect(service: &Service) -> Result<(Plan, Vec<Handle>)> {
-    inspect_with_trace(service, &mut Inspection::default())
-}
-
-/// Reusing a loaded device never loads the SCM image from disk. Keep this
-/// separate from `inspect`, which must pin and validate the image before start.
-fn inspect_current_with_trace(service: &Service, trace: &mut Inspection) -> Result<Plan> {
-    trace.stage = "QueryServiceStatusEx for running driver";
-    let status = state(service)?;
-    trace.service_type = Some(status.dwServiceType.0);
-    trace.service_state = Some(status.dwCurrentState.0);
-    if status.dwCurrentState == SERVICE_RUNNING {
-        trace.stage = "running driver version IOCTL";
-        trace.device_version = if argus_core::privilege::is_elevated() {
-            device_version()
-        } else {
-            service_device_version().ok().flatten()
-        };
-    }
-    reuse_or_inspect(
-        status.dwCurrentState == SERVICE_RUNNING,
-        trace.device_version,
-        trace,
-        |trace| {
-            trace.stage = "running driver PnP device state";
-            trace.device = Some(device::inspect()?);
-            trace.device.as_ref().unwrap().check(true)?;
-            trace.stage = "running driver service recheck";
-            let status = state(service)?;
-            trace.service_state = Some(status.dwCurrentState.0);
-            if status.dwCurrentState != SERVICE_RUNNING {
-                return Err(NOT_READY);
-            }
-            trace.stage = "running driver ready";
-            Ok(())
-        },
-        |trace| inspect_with_trace(service, trace).map(|(plan, _)| plan),
-    )
-}
-
-/// Use the authenticated service for the same fixed version query when the
-/// GUI cannot open the admin-only device. Older services omit this optional
-/// Ping field, so they retain the existing protected-image preflight.
-fn service_device_version() -> Result<Option<u32>> {
-    let pid = crate::install::running_pid()?.ok_or(NOT_READY)?;
-    match crate::pipe::request(crate::PIPE_NAME, pid, crate::Operation::Ping)? {
-        crate::Reply::Pong {
-            sensor_driver_version,
-            ..
-        } => Ok(sensor_driver_version),
-        _ => Err(NOT_READY),
-    }
-}
-
-/// Ping metadata only: never start a service or load a sensor module.
-pub(crate) fn running_device_version() -> Option<u32> {
-    // Only the service/elevated helper may open the admin-only device.
-    if !argus_core::privilege::is_elevated() {
-        return None;
-    }
-    let service = open(SERVICE_QUERY_STATUS).ok()??;
-    (state(&service).ok()?.dwCurrentState == SERVICE_RUNNING)
-        .then(device_version)
-        .flatten()
-}
-
-fn reuse_or_inspect(
-    running: bool,
-    version: Option<u32>,
-    trace: &mut Inspection,
-    check_running: impl FnOnce(&mut Inspection) -> Result<()>,
-    inspect_image: impl FnOnce(&mut Inspection) -> Result<Plan>,
-) -> Result<Plan> {
-    if running && version.is_some_and(|version| version >= MIN_DEVICE_VERSION) {
-        check_running(trace)?;
-        Ok(Plan::Ready)
-    } else {
-        let plan = inspect_image(trace)?;
-        // An updated image on disk cannot replace the still-loaded old code.
-        if plan == Plan::Ready && version.is_some_and(|version| version < MIN_DEVICE_VERSION) {
-            return Err(REBOOT_REQUIRED);
-        }
-        Ok(plan)
-    }
-}
-
-fn inspect_with_trace(service: &Service, trace: &mut Inspection) -> Result<(Plan, Vec<Handle>)> {
-    trace.service_state = state(service).ok().map(|status| status.dwCurrentState.0);
-    trace.stage = "QueryServiceConfigW buffer size";
-    let mut size = 0;
-    unsafe {
-        let _ = QueryServiceConfigW(service.0, None, 0, &mut size);
-    }
-    if size == 0 || size > 64 * 1024 {
-        return Err(FOREIGN_DRIVER);
-    }
-    let mut data = vec![0u64; (size as usize).div_ceil(8)];
-    let config = data.as_mut_ptr().cast::<QUERY_SERVICE_CONFIGW>();
-    trace.stage = "QueryServiceConfigW";
-    unsafe { QueryServiceConfigW(service.0, Some(config), size, &mut size) }.map_err(win)?;
-    let config = unsafe { &*config };
-    trace.service_type = Some(config.dwServiceType.0);
-    trace.start_type = Some(config.dwStartType.0);
-    trace.stage = "service type validation";
-    if config.dwServiceType != SERVICE_KERNEL_DRIVER {
-        return Err(FOREIGN_DRIVER);
-    }
-    trace.stage = "service image path decoding";
-    let raw = unsafe { config.lpBinaryPathName.to_string() }.map_err(|_| FOREIGN_DRIVER)?;
-    let windows = windows_dir()?;
-    let programs = program_files()?;
-    let path = image_path(&raw, &windows, &programs, trace)?;
-    let pins = pin_image(&path, &windows, &programs, trace)?;
-    let Some(version) = image_version(&path, trace)? else {
-        trace.stage = "legacy installation layout validation";
-        if !path
-            .as_os_str()
-            .eq_ignore_ascii_case(programs.join(r"PawnIO\PawnIO.sys").as_os_str())
-        {
-            return Err(LEGACY_LAYOUT);
-        }
-        legacy::validate_installation(&programs)?;
-        trace.stage = "inspection complete";
-        return Ok((Plan::MigrateLegacy, pins));
-    };
-    let compatible = version >= MIN_VERSION;
-    trace.stage = "QueryServiceStatusEx";
-    let running = state(service)?.dwCurrentState == SERVICE_RUNNING;
-    if compatible {
-        trace.stage = "PnP device state";
-        trace.device = Some(device::inspect()?);
-        trace.device.as_ref().unwrap().check(running)?;
-    }
-    trace.stage = "inspection complete";
-    Ok((plan(true, compatible, running), pins))
-}
-
-/// A fresh, read-only failure snapshot. Text is a fixed category or hexadecimal
-/// image identity; paths, accounts and version-resource strings stay private.
-pub fn diagnostic_status() -> String {
-    let mut trace = Inspection {
-        stage: "OpenSCManagerW/OpenServiceW",
-        ..Default::default()
-    };
-    let result =
-        open(SERVICE_QUERY_CONFIG | SERVICE_QUERY_STATUS).and_then(|service| match service {
-            Some(service) => inspect_current_with_trace(&service, &mut trace),
-            None => {
-                trace.stage = "service not installed";
-                Ok(Plan::Install)
-            }
-        });
-    let service = match crate::status() {
-        Ok(status) => format!(
-            "privileged_service={}; authorized={}; service_issue={}",
-            status.state,
-            status.authorized,
-            crate::status_issue(&status).unwrap_or_else(|| "none".into())
-        ),
-        Err(error) => format!(
-            "privileged_service_query={}",
-            argus_core::diagnostics::failure(&error)
-        ),
-    };
-    format!(
-        "elevated={}; {service}; {}",
-        argus_core::privilege::is_elevated(),
-        trace.summary(&result)
-    )
-}
-
-fn current_plan() -> Result<Plan> {
-    let Some(service) = util::stage(
-        "PawnIO OpenServiceW",
-        open(SERVICE_QUERY_CONFIG | SERVICE_QUERY_STATUS),
-    )?
-    else {
-        return Ok(Plan::Install);
-    };
-    let mut trace = Inspection::default();
-    let result = inspect_current_with_trace(&service, &mut trace);
-    if let Err(code) = &result {
-        argus_core::diagnostics::warn(
-            "PawnIO precheck failed",
-            format!(
-                "{}; {}",
-                argus_core::diagnostics::code(*code),
-                trace.summary(&Err(*code))
-            ),
-        );
-    }
-    result
-}
-
-/// A fixed version IOCTL only: this neither loads a module nor starts a driver.
-pub(crate) fn device_version() -> Option<u32> {
-    let handle = Handle(
-        unsafe {
-            CreateFileW(
-                w!(r"\\?\GLOBALROOT\Device\PawnIO"),
-                GENERIC_READ.0 | GENERIC_WRITE.0,
-                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                None,
-                OPEN_EXISTING,
-                FILE_ATTRIBUTE_NORMAL,
-                None,
+impl DriverError {
+    pub fn diagnostic(&self) -> Cow<'static, str> {
+        match self {
+            Self::Unsupported => "kernel sensor driver unsupported on this architecture".into(),
+            Self::ServiceRequired => "privileged service required for kernel sensor driver".into(),
+            Self::Download => argus_core::diagnostics::code(DOWNLOAD_FAILED).into(),
+            Self::PackageInvalid => argus_core::diagnostics::code(PACKAGE_INVALID).into(),
+            Self::SignatureInvalid => argus_core::diagnostics::code(SIGNATURE_INVALID).into(),
+            Self::ForeignDriver { reason } => argus_core::diagnostics::code(
+                reason.map_or(FOREIGN_DRIVER, ForeignDriverReason::code),
             )
+            .into(),
+            Self::NotReady => argus_core::diagnostics::code(NOT_READY).into(),
+            Self::UnsafeDriverPath {
+                code: Some(code), ..
+            } => argus_core::diagnostics::code(*code).into(),
+            Self::UnsafeDriverPath { .. } => {
+                argus_core::diagnostics::code(UNSAFE_DRIVER_PATH).into()
+            }
+            Self::WritableDriverStore => {
+                argus_core::diagnostics::code(WRITABLE_DRIVER_STORE).into()
+            }
+            Self::UnsafeSetupPath => argus_core::diagnostics::code(UNSAFE_SETUP_PATH).into(),
+            Self::LegacyLayout => argus_core::diagnostics::code(LEGACY_LAYOUT).into(),
+            Self::DeviceDisabled => argus_core::diagnostics::code(DEVICE_DISABLED).into(),
+            Self::MissingDriverImage { .. } => {
+                argus_core::diagnostics::code(MISSING_DRIVER_IMAGE).into()
+            }
+            Self::Cancelled => argus_core::diagnostics::code(1223).into(),
+            Self::StartTimeout => argus_core::diagnostics::code(1460).into(),
+            Self::DriverInUse { code } => argus_core::diagnostics::code(*code).into(),
+            Self::Reboot { code } => {
+                argus_core::diagnostics::code(code.unwrap_or(REBOOT_REQUIRED)).into()
+            }
+            Self::Service { issue } => issue.diagnostic(),
+            Self::Text { .. } => "external error".into(),
         }
-        .inspect_err(|error| {
-            argus_core::diagnostics::windows_failure("PawnIO version device open", error)
-        })
-        .ok()?,
-    );
-    let mut version = 0u32;
-    let mut returned = 0;
-    unsafe {
-        DeviceIoControl(
-            handle.0,
-            (41394 << 16) | (0x861 << 2),
-            None,
-            0,
-            Some((&mut version as *mut u32).cast()),
-            4,
-            Some(&mut returned),
-            None,
+    }
+
+    /// Other software registered PawnIO outside the official folders: the
+    /// user may have the official setup replace it (`ensure_ready(true)`).
+    pub fn replaceable(&self) -> bool {
+        matches!(
+            self,
+            Self::ForeignDriver {
+                reason: Some(ForeignDriverReason::ThirdPartyLocation)
+            }
         )
     }
-    .inspect_err(|error| {
-        argus_core::diagnostics::windows_failure("PawnIO version DeviceIoControl", error)
-    })
-    .ok()?;
-    if returned != 4 {
-        argus_core::diagnostics::warn(
-            "PawnIO version response",
-            format!("expected_bytes=4; returned_bytes={returned}"),
-        );
+}
+
+impl fmt::Display for DriverError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.diagnostic())
     }
-    (returned == 4).then_some(version)
+}
+
+fn error_from_code(code: u32, install_dir: Option<&Path>) -> DriverError {
+    let windows = probe::windows_dir().ok();
+    let missing_image = (code == MISSING_DRIVER_IMAGE)
+        .then(|| {
+            let windows = windows.as_deref()?;
+            let programs = install_dir
+                .and_then(Path::parent)
+                .map(Path::to_path_buf)
+                .or_else(|| probe::program_files().ok())?;
+            probe::registered_image_path(windows, &programs)
+        })
+        .flatten();
+    error_from_code_with_context(
+        code,
+        windows.as_deref(),
+        install_dir,
+        missing_image.as_deref(),
+    )
+}
+
+#[cfg(test)]
+fn error_from_code_with_roots(
+    code: u32,
+    windows: Option<&Path>,
+    install_dir: Option<&Path>,
+) -> DriverError {
+    error_from_code_with_context(code, windows, install_dir, None)
+}
+
+fn error_from_code_with_context(
+    code: u32,
+    windows: Option<&Path>,
+    install_dir: Option<&Path>,
+    missing_image: Option<&Path>,
+) -> DriverError {
+    if let Some((target, reason)) = probe::decode_unsafe_driver_path(code) {
+        let programs = install_dir.and_then(Path::parent);
+        let path = target
+            .display_path(windows, programs)
+            .map(|path| path.display().to_string());
+        return DriverError::UnsafeDriverPath {
+            reason: Some(reason),
+            item: Some(target.is_item()),
+            path,
+            code: Some(code),
+        };
+    }
+    match code {
+        DOWNLOAD_FAILED => DriverError::Download,
+        PACKAGE_INVALID => DriverError::PackageInvalid,
+        SIGNATURE_INVALID => DriverError::SignatureInvalid,
+        FOREIGN_DRIVER => DriverError::ForeignDriver { reason: None },
+        FOREIGN_DRIVER_SERVICE_TYPE => DriverError::ForeignDriver {
+            reason: Some(ForeignDriverReason::ServiceType),
+        },
+        FOREIGN_DRIVER_DRIVER_PATH => DriverError::ForeignDriver {
+            reason: Some(ForeignDriverReason::DriverPath),
+        },
+        FOREIGN_DRIVER_THIRD_PARTY_LOCATION => DriverError::ForeignDriver {
+            reason: Some(ForeignDriverReason::ThirdPartyLocation),
+        },
+        FOREIGN_DRIVER_IDENTITY => DriverError::ForeignDriver {
+            reason: Some(ForeignDriverReason::VersionIdentity),
+        },
+        NOT_READY => DriverError::NotReady,
+        UNSAFE_DRIVER_PATH => DriverError::UnsafeDriverPath {
+            reason: None,
+            item: None,
+            path: None,
+            code: Some(UNSAFE_DRIVER_PATH),
+        },
+        WRITABLE_DRIVER_STORE => DriverError::WritableDriverStore,
+        UNSAFE_SETUP_PATH => DriverError::UnsafeSetupPath,
+        LEGACY_LAYOUT => DriverError::LegacyLayout,
+        DEVICE_DISABLED => DriverError::DeviceDisabled,
+        MISSING_DRIVER_IMAGE => DriverError::MissingDriverImage {
+            path: missing_image.map(|path| path.display().to_string()),
+        },
+        1223 => DriverError::Cancelled,
+        1460 => DriverError::StartTimeout,
+        1061 | 1062 => DriverError::DriverInUse { code },
+        1072 => DriverError::Reboot { code: Some(code) },
+        REBOOT_REQUIRED | 1641 => DriverError::Reboot { code: None },
+        _ => DriverError::Service {
+            issue: util::issue(code, install_dir),
+        },
+    }
 }
 
 fn start() -> Result<()> {
     let service =
         open(SERVICE_QUERY_CONFIG | SERVICE_QUERY_STATUS | SERVICE_START)?.ok_or(NOT_READY)?;
-    let (plan, _pins) = util::stage("PawnIO startup precheck", inspect(&service))?;
-    if matches!(plan, Plan::Install | Plan::MigrateLegacy) {
-        return Err(NOT_READY);
-    }
+    let mut trace = Inspection::default();
+    let _pins = inspect_with_trace(&service, &mut trace)
+        .and_then(|(plan, pins)| start_precheck(plan).map(|()| pins))
+        .inspect_err(|code| {
+            argus_core::diagnostics::warn(
+                "PawnIO startup precheck",
+                format!(
+                    "{}; {}",
+                    argus_core::diagnostics::code(*code),
+                    trace.summary(&Err(*code))
+                ),
+            );
+        })?;
     let deadline = Instant::now() + Duration::from_secs(30);
     let mut attempted = false;
     loop {
@@ -838,7 +371,7 @@ fn stage_package(path: &Path, bytes: &[u8], manifest: &package::Manifest) -> Res
     let mut file = util::file_stage(
         "PawnIO staging file creation",
         path,
-        crate::install::new_protected_file(path),
+        crate::layout::new_protected_file(path),
     )?;
     util::file_stage(
         "PawnIO staging write/sync",
@@ -888,30 +421,39 @@ fn run_installer(path: &Path, args: &[&str], legacy: bool) -> Result<()> {
     result
 }
 
-fn normalize_installer_exit(code: Option<i32>, legacy: bool) -> Option<i32> {
-    // 2.0.1 returns NTSTATUS, whereas 2.2.0 returns DOS errors.
-    code.map(|value| {
-        if legacy && value < 0 {
-            unsafe { RtlNtStatusToDosError(NTSTATUS(value)) as i32 }
-        } else {
-            value
+/// Stops a driver other software registered before the official setup takes
+/// its registration over, so that the official driver loads without a
+/// restart. One that cannot stop (still in use, or loaded for a PnP node) is
+/// left to the setup, which then asks for a restart (3010). Its file is never
+/// started, changed or removed.
+fn stop_for_replacement() {
+    let Ok(Some(service)) = open(SERVICE_STOP | SERVICE_QUERY_STATUS) else {
+        return;
+    };
+    let mut status = SERVICE_STATUS::default();
+    if let Err(error) = unsafe { ControlService(service.0, SERVICE_CONTROL_STOP, &mut status) } {
+        let code = win(error);
+        // 1062: not running.
+        if code != 1062 {
+            argus_core::diagnostics::warn(
+                "PawnIO replacement stop",
+                argus_core::diagnostics::code(code),
+            );
         }
-    })
-}
-
-fn migrate_then_install(
-    uninstall: impl FnOnce() -> Result<()>,
-    removed: impl FnOnce() -> Result<bool>,
-    install: impl FnOnce() -> Result<()>,
-) -> Result<()> {
-    uninstall()?;
-    if !removed()? {
-        return Err(REBOOT_REQUIRED);
+        return;
     }
-    install()
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline {
+        match state(&service) {
+            Ok(status) if status.dwCurrentState != SERVICE_STOPPED => {}
+            _ => return,
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    argus_core::diagnostics::warn("PawnIO replacement stop", "still stopping after 10 s");
 }
 
-fn install_package(root: &Path, migrate: bool) -> Result<()> {
+fn install_package(root: &Path, migrate: bool, replace: bool) -> Result<()> {
     // Acquire both payloads before touching a working legacy installation.
     let bytes = package::download(package::manifest())?;
     let legacy_bytes = migrate
@@ -924,7 +466,15 @@ fn install_package(root: &Path, migrate: bool) -> Result<()> {
     let legacy_installer = directory.join(LEGACY_INSTALLER);
     let result = (|| {
         let _verified = stage_package(&installer, &bytes, package::manifest())?;
-        let install = || run_installer(&installer, &INSTALL_ARGS, false);
+        let uninstall = || run_installer(&installer, &UNINSTALL_ARGS, false);
+        let install = || {
+            install_or_repair(
+                || run_installer(&installer, &INSTALL_ARGS, false),
+                uninstall,
+                legacy::registered_version,
+                package_version(),
+            )
+        };
         if let Some(bytes) = legacy_bytes {
             let _legacy_verified =
                 stage_package(&legacy_installer, &bytes, package::legacy_manifest())?;
@@ -936,7 +486,7 @@ fn install_package(root: &Path, migrate: bool) -> Result<()> {
             }
             legacy::protect_installation(&program_files()?)?;
             migrate_then_install(
-                || run_installer(&legacy_installer, &["-uninstall", "-silent"], true),
+                || run_installer(&legacy_installer, &UNINSTALL_ARGS, true),
                 || match open(SERVICE_QUERY_STATUS) {
                     Ok(service) => Ok(service.is_none()),
                     Err(1072) => Ok(false),
@@ -945,10 +495,18 @@ fn install_package(root: &Path, migrate: bool) -> Result<()> {
                 install,
             )
         } else {
-            match current_plan()? {
-                Plan::Install => install(),
-                Plan::Ready | Plan::Start => Ok(()),
-                Plan::MigrateLegacy => Err(LEGACY_LAYOUT),
+            // Rechecked: other software may have repaired the node meanwhile.
+            match current_plan() {
+                Err(FOREIGN_DRIVER_THIRD_PARTY_LOCATION) if replace => {
+                    stop_for_replacement();
+                    install()
+                }
+                plan => match plan? {
+                    Plan::Install | Plan::RepairMissingImage => install(),
+                    Plan::Reinstall => reinstall(uninstall, install),
+                    Plan::Ready | Plan::Start => Ok(()),
+                    Plan::MigrateLegacy => Err(LEGACY_LAYOUT),
+                },
             }
         }
     })();
@@ -959,7 +517,9 @@ fn install_package(root: &Path, migrate: bool) -> Result<()> {
     result
 }
 
-pub(crate) fn run_helper() -> Result<()> {
+/// `replace`: the user agreed to replace a registration other software made
+/// outside the official folders (`REPLACE_ARG`).
+pub(crate) fn run_helper(replace: bool) -> Result<()> {
     if !argus_core::privilege::is_elevated() {
         return Err(5);
     }
@@ -969,7 +529,10 @@ pub(crate) fn run_helper() -> Result<()> {
         &programs,
         protect_setup_path(&programs),
     )?;
-    let root = programs.join(SETUP_DIR);
+    // The protected folder, which the setup may make before the service does.
+    let base = crate::layout::root()?;
+    let _base = util::file_stage("PawnIO setup parent", &base, protected_dir(&base))?;
+    let root = crate::layout::setup()?;
     let pin = util::file_stage("PawnIO setup directory", &root, protected_dir(&root))?;
     let lock = util::file_stage(
         "PawnIO setup lock",
@@ -982,36 +545,70 @@ pub(crate) fn run_helper() -> Result<()> {
             .open(root.join(SETUP_LOCK))
             .map_err(io),
     )?;
-    let result = current_plan().and_then(|plan| {
+    // What the setups of Argus 0.5 and earlier left (a portable Argus never
+    // runs the installer's maintenance that removes it otherwise).
+    let _ = retire_legacy_setup();
+    let plan = match current_plan() {
+        Err(FOREIGN_DRIVER_THIRD_PARTY_LOCATION) if replace => Ok(Plan::Install),
+        plan => plan,
+    };
+    let result = plan.and_then(|plan| {
         let migrate = plan == Plan::MigrateLegacy;
-        finish_preparation(plan, || install_package(&root, migrate), start)
+        finish_preparation(plan, || install_package(&root, migrate, replace), start)
     });
     drop(lock);
     drop(pin);
+    drop(_base);
     release_setup_folder(&root);
     result
 }
 
-/// Leaves no folder behind once a setup is over. Another Argus that took the
-/// lock meanwhile, a staging folder an interrupted setup left or a report the
-/// host has yet to read keeps it; the uninstaller removes those.
+/// Leaves no folder behind once a setup is over, nor the protected folder
+/// when the setup alone made it. Another Argus that took the lock meanwhile,
+/// a staging folder an interrupted setup left or a report the host has yet to
+/// read keeps it; the uninstaller removes those.
 fn release_setup_folder(root: &Path) {
     if let Ok(Some(directory)) = crate::cleanup::Directory::open(root)
         && directory.remove_file(SETUP_LOCK).is_ok()
+        && directory.remove_empty().is_ok()
     {
-        let _ = directory.remove_empty();
+        remove_empty_parent(root);
+    }
+}
+
+fn remove_empty_parent(root: &Path) {
+    if let Some(parent) = root.parent()
+        && let Ok(Some(parent)) = crate::cleanup::Directory::open(parent)
+    {
+        let _ = parent.remove_empty();
     }
 }
 
 /// For the uninstaller, after every other helper: once Argus is gone nothing
 /// reads the failure reports or an interrupted setup's staging folder. Removes
-/// those and the lock by name, then the folder if empty; unknown files stay,
-/// and a setup still running in another session keeps everything.
+/// those and the lock by name, then the folder if empty, here and where Argus
+/// 0.5 and earlier kept them, then the protected folder if nothing else is
+/// left in it; unknown files stay, and a setup still running in another
+/// session keeps everything.
 pub(crate) fn remove_setup_folder() -> Result<()> {
     if !argus_core::privilege::is_elevated() {
         return Err(5);
     }
-    remove_setup_folder_in(&program_files()?.join(SETUP_DIR))
+    let setup = crate::layout::setup()?;
+    let result = remove_setup_folder_in(&setup);
+    remove_empty_parent(&setup);
+    result.and(retire_legacy_setup())
+}
+
+/// Removes what the setups of Argus 0.5 and earlier left in
+/// `Program Files\Argus Sensor Setup`, as `remove_setup_folder` does: this
+/// version keeps it in the protected folder. An installer's maintenance and
+/// the uninstaller run it.
+pub(crate) fn retire_legacy_setup() -> Result<()> {
+    if !argus_core::privilege::is_elevated() {
+        return Err(5);
+    }
+    remove_setup_folder_in(&crate::layout::legacy_setup()?)
 }
 
 fn remove_setup_folder_in(root: &Path) -> Result<()> {
@@ -1050,21 +647,37 @@ fn remove_setup_folder_in(root: &Path) -> Result<()> {
 
 /// Called only when the settings switch is explicitly turned on. Only this
 /// action may migrate a shared driver; saved preferences never trigger UAC.
-pub fn ensure_ready() -> std::result::Result<(), String> {
-    require_service()?;
-    if current_plan().map_err(message)? == Plan::Ready {
-        return Ok(());
+/// `replace` only after the user agreed to replace the registration that
+/// `DriverError::replaceable` reported; the official setup then takes it over.
+pub fn ensure_ready(replace: bool) -> std::result::Result<(), DriverError> {
+    if !SUPPORTED {
+        return Err(DriverError::Unsupported);
     }
-    elevate_and_prepare()?;
-    if current_plan().map_err(message)? != Plan::Ready {
-        return Err(message(NOT_READY));
+    require_service()?;
+    let install_dir = crate::layout::root().ok();
+    let map_code = |code| error_from_code(code, install_dir.as_deref());
+    match current_plan() {
+        Ok(Plan::Ready) => return Ok(()),
+        Err(FOREIGN_DRIVER_THIRD_PARTY_LOCATION) if replace => {}
+        plan => {
+            plan.map_err(map_code)?;
+        }
+    }
+    elevate_and_prepare(install_dir.as_deref(), replace)?;
+    if current_plan().map_err(map_code)? != Plan::Ready {
+        return Err(DriverError::NotReady);
     }
     require_service()
 }
 
-fn require_service() -> std::result::Result<(), String> {
-    let service = crate::status()?;
-    if service.state != "running" || !service.authorized || service.error.is_some() {
+fn require_service() -> std::result::Result<(), DriverError> {
+    let install_dir = crate::layout::root().ok();
+    let service = crate::status().map_err(|issue| DriverError::Service { issue })?;
+    let _ = install_dir;
+    if service.state != crate::ServiceState::Running
+        || !service.authorized
+        || service.error.is_some()
+    {
         argus_core::diagnostics::warn(
             "kernel sensor service prerequisite",
             format!(
@@ -1074,73 +687,70 @@ fn require_service() -> std::result::Result<(), String> {
                 crate::status_issue(&service).as_deref().unwrap_or("none")
             ),
         );
-        return Err(tr!("sensorSetup.serviceRequired"));
+        return Err(DriverError::ServiceRequired);
     }
     Ok(())
 }
 
-fn elevate_and_prepare() -> std::result::Result<(), String> {
+fn elevate_and_prepare(
+    install_dir: Option<&Path>,
+    replace: bool,
+) -> std::result::Result<(), DriverError> {
+    let map_code = |code| error_from_code(code, install_dir);
     if argus_core::privilege::is_elevated() {
-        run_helper().map_err(message)?;
+        run_helper(replace).map_err(map_code)?;
     } else {
-        let executable = wide(
-            &std::env::current_exe()
-                .map_err(|e| e.to_string())?
-                .to_string_lossy(),
-        );
-        let directory = wide(&program_files().map_err(message)?.to_string_lossy());
-        let parameters = wide(MANAGE_ARG);
-        let mut info = SHELLEXECUTEINFOW {
-            cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
-            fMask: SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC,
-            lpVerb: w!("runas"),
-            lpFile: PCWSTR(executable.as_ptr()),
-            lpParameters: PCWSTR(parameters.as_ptr()),
-            lpDirectory: PCWSTR(directory.as_ptr()),
-            nShow: SW_HIDE.0,
-            ..Default::default()
-        };
-        util::stage(
-            "PawnIO ShellExecuteExW (UAC)",
-            unsafe { ShellExecuteExW(&mut info) }.map_err(win),
-        )
-        .map_err(message)?;
-        if info.hProcess == HANDLE::default() {
-            return Err(message(6));
-        }
-        let process = Handle(info.hProcess);
-        if unsafe { WaitForSingleObject(process.0, INFINITE) } != WAIT_OBJECT_0 {
-            return Err(message(6));
-        }
-        let mut code = 0;
-        util::stage(
-            "PawnIO GetExitCodeProcess",
-            unsafe { GetExitCodeProcess(process.0, &mut code) }.map_err(win),
-        )
-        .map_err(message)?;
-        crate::diagnostics::collect("PawnIO elevated preparation", process.0, code);
+        let executable = std::env::current_exe().map_err(|error| DriverError::Service {
+            issue: util::ServiceIssue::Os {
+                code: error.raw_os_error().map_or(87, |code| code as u32),
+            },
+        })?;
+        let directory = program_files().map_err(map_code)?;
+        let code = crate::uac::run(&crate::uac::Request {
+            exe: &executable,
+            parameters: if replace { REPLACE_ARG } else { MANAGE_ARG },
+            directory: Some(&directory),
+            timeout_ms: INFINITE,
+            shell_stage: "PawnIO ShellExecuteExW (UAC)",
+            exit_stage: Some("PawnIO GetExitCodeProcess"),
+            collect_label: Some("PawnIO elevated preparation"),
+        })
+        .map_err(|err| match err {
+            crate::uac::Error::Shell(code) | crate::uac::Error::ExitCode(code) => map_code(code),
+            crate::uac::Error::NoProcessHandle | crate::uac::Error::Timeout => map_code(6),
+        })?;
         if code != 0 {
-            return Err(message(code));
+            return Err(map_code(code));
         }
     }
     Ok(())
 }
 
 /// Read-only verification for the developer probe; never launches the file.
-pub fn verify_installer(path: &Path) -> std::result::Result<&'static str, String> {
-    package::verify(path, package::manifest()).map_err(message)?;
+pub fn verify_installer(path: &Path) -> std::result::Result<&'static str, DriverError> {
+    package::verify(path, package::manifest()).map_err(|code| error_from_code(code, None))?;
     Ok(package::version())
 }
 
 /// Exercises the real HTTPS download and digest check without writing or running it.
-pub fn verify_installer_download() -> std::result::Result<&'static str, String> {
-    package::download(package::manifest()).map_err(message)?;
+pub fn verify_installer_download() -> std::result::Result<&'static str, DriverError> {
+    package::download(package::manifest()).map_err(|code| error_from_code(code, None))?;
     Ok(package::version())
 }
 
 #[cfg(test)]
 mod tests {
+    use super::plan::{
+        missing_image_plan, missing_node_plan, package_version, parse_version, plan,
+        reuse_or_inspect, start_precheck,
+    };
+    use super::probe::{
+        DriverPathTarget, Inspection, PinnedImage, check_original_filename, check_service_type,
+        decode_unsafe_driver_path, driver_path_error, image_path, image_version, pin_image_with,
+        protect_setup_path, service_device_version, unsafe_driver_path_code,
+    };
     use super::*;
+    use std::path::PathBuf;
 
     #[test]
     #[ignore = "Read-only check of the locally installed PawnIO driver"]
@@ -1267,7 +877,7 @@ mod tests {
         let unsigned = Path::new(&root).join("2.0.1/files/11/PawnIO.sys");
         assert_eq!(
             image_version(&unsigned, &mut Inspection::default()),
-            Err(FOREIGN_DRIVER)
+            Err(FOREIGN_DRIVER_IDENTITY)
         );
         package::verify(
             &Path::new(&root).join("2.0.1/PawnIO_setup.exe"),
@@ -1279,6 +889,99 @@ mod tests {
             package::manifest(),
         )
         .unwrap();
+    }
+
+    #[test]
+    fn a_repeated_install_uninstalls_its_own_registration_first() {
+        let pinned = Some((2, 2, 0, 0));
+        let run = |first: u32, registered: Option<(u32, u32, u32, u32)>| {
+            let order = std::cell::RefCell::new(Vec::new());
+            let result = install_or_repair(
+                || {
+                    let mut order = order.borrow_mut();
+                    order.push("install");
+                    if order.len() == 1 && first != 0 {
+                        Err(first)
+                    } else {
+                        Ok(())
+                    }
+                },
+                || {
+                    order.borrow_mut().push("uninstall");
+                    Ok(())
+                },
+                || registered,
+                pinned,
+            );
+            (result, order.into_inner())
+        };
+        // The service was deleted or pointed at another driver while the
+        // pinned version stayed registered.
+        for registered in [(2, 2, 0, 0), (2, 1, 0, 0)] {
+            assert_eq!(
+                run(183, Some(registered)),
+                (Ok(()), vec!["install", "uninstall", "install"])
+            );
+        }
+        // A newer registration belongs to other software; none at all leaves
+        // nothing to uninstall.
+        for registered in [Some((2, 3, 0, 0)), None] {
+            assert_eq!(run(183, registered), (Err(183), vec!["install"]));
+        }
+        assert_eq!(run(0, Some((2, 2, 0, 0))), (Ok(()), vec!["install"]));
+        assert_eq!(run(3010, Some((2, 2, 0, 0))), (Err(3010), vec!["install"]));
+        assert_eq!(
+            install_or_repair(|| Err(183), || Err(5), || Some((2, 2, 0, 0)), pinned),
+            Err(5)
+        );
+    }
+
+    #[test]
+    fn missing_device_node_is_reinstalled_without_downgrading() {
+        let pinned = package_version();
+        assert!(pinned.is_some_and(|version| version >= MIN_VERSION));
+        assert_eq!(missing_node_plan(MIN_VERSION, pinned), Ok(Plan::Reinstall));
+        assert_eq!(
+            missing_node_plan((2, 1, 9, 0), Some((2, 2, 0, 0))),
+            Ok(Plan::Reinstall)
+        );
+        assert_eq!(missing_node_plan((3, 0, 0, 0), pinned), Err(NOT_READY));
+        assert_eq!(missing_node_plan(MIN_VERSION, None), Err(NOT_READY));
+        assert_eq!(parse_version("2.2.0"), Some((2, 2, 0, 0)));
+        assert_eq!(parse_version("2.2.0.7"), Some((2, 2, 0, 7)));
+        for text in ["2.2", "2.x.0", "", "1.2.3.4.5"] {
+            assert_eq!(parse_version(text), None);
+        }
+
+        for code in [1223, 5, 1641] {
+            assert_eq!(
+                reinstall(|| Err(code), || panic!("uninstall failed")),
+                Err(code)
+            );
+        }
+        let order = std::cell::RefCell::new(Vec::new());
+        finish_preparation(
+            Plan::Reinstall,
+            || {
+                reinstall(
+                    || {
+                        order.borrow_mut().push("uninstall");
+                        Ok(())
+                    },
+                    || {
+                        order.borrow_mut().push("install");
+                        Ok(())
+                    },
+                )
+            },
+            || {
+                order.borrow_mut().push("start");
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(*order.borrow(), ["uninstall", "install", "start"]);
+        assert_eq!(UNINSTALL_ARGS, ["-uninstall", "-silent"]);
     }
 
     #[test]
@@ -1349,65 +1052,157 @@ mod tests {
             Path::new(r"C:\Program Files"),
             &mut trace,
         );
-        assert!(result.is_err());
-        let line = trace.summary(&Err(FOREIGN_DRIVER));
+        assert_eq!(result, Err(FOREIGN_DRIVER_THIRD_PARTY_LOCATION));
+        let line = trace.summary(&result.map(|_| Plan::Start));
         assert!(line.contains("image location policy") && line.contains("outside supported roots"));
-        assert!(line.contains("Private Person") && line.contains("Secret Folder"));
+        // The rejected path is kept, with the account's profile folder named
+        // `<user>` as every logged path is (`diagnostics::path`).
+        assert!(
+            line.contains("<user>") && line.contains("Secret Folder"),
+            "{line}"
+        );
+        assert!(!line.contains("Private Person"), "{line}");
         assert!(line.contains("image_path="));
         let mut trace = Inspection::default();
-        assert!(
-            image_path(
-                r"C:\Program Files\Other Monitor\PawnIO.sys",
-                Path::new(r"C:\Windows"),
-                Path::new(r"C:\Program Files"),
-                &mut trace
-            )
-            .is_err()
+        let result = image_path(
+            r"C:\Program Files\Other Monitor\PawnIO.sys",
+            Path::new(r"C:\Windows"),
+            Path::new(r"C:\Program Files"),
+            &mut trace,
         );
-        let line = trace.summary(&Err(FOREIGN_DRIVER));
+        assert_eq!(result, Err(FOREIGN_DRIVER_THIRD_PARTY_LOCATION));
+        let line = trace.summary(&result.map(|_| Plan::Start));
         assert!(line.contains("other Program Files location"));
         assert!(line.contains("Other Monitor"));
         let mut trace = Inspection::default();
-        assert!(
-            image_path(
-                r#""C:\Program Files\PawnIO\PawnIO.sys" --password secret"#,
-                Path::new(r"C:\Windows"),
-                Path::new(r"C:\Program Files"),
-                &mut trace
-            )
-            .is_err()
+        let result = image_path(
+            r#""C:\Program Files\PawnIO\PawnIO.sys" --password secret"#,
+            Path::new(r"C:\Windows"),
+            Path::new(r"C:\Program Files"),
+            &mut trace,
         );
-        assert!(!trace.summary(&Err(FOREIGN_DRIVER)).contains("secret"));
+        assert_eq!(result, Err(FOREIGN_DRIVER_DRIVER_PATH));
+        assert!(
+            !trace
+                .summary(&result.map(|_| Plan::Start))
+                .contains("secret")
+        );
     }
 
     #[test]
     fn unsafe_driver_paths_report_the_driver_instead_of_the_argus_service() {
         let windows = Path::new(r"C:\Windows");
+        let programs = Path::new(r"C:\Program Files");
+        let install_dir = programs.join("Argus Privileged");
+        let driver_store = Path::new(r"C:\WINDOWS\System32\DriverStore");
         let repository = Path::new(r"C:\WINDOWS\System32\DriverStore\FileRepository");
-        assert_eq!(
-            driver_path_error(repository, windows, security::PathError::Writable),
-            WRITABLE_DRIVER_STORE
+
+        // Regression for Issue #315: a writable grant on System32\DriverStore
+        // itself names System32\DriverStore and its exact cause.
+        let code = driver_path_error(
+            driver_store,
+            windows,
+            programs,
+            security::PathError::Writable,
         );
-        for error in [
-            security::PathError::Owner,
-            security::PathError::Permissions,
-            security::PathError::ReparsePoint,
+        assert_eq!(
+            error_from_code_with_roots(code, Some(windows), Some(&install_dir)),
+            DriverError::UnsafeDriverPath {
+                reason: Some(util::UnsafeReason::Writable),
+                item: Some(false),
+                path: Some(r"C:\Windows\System32\DriverStore".into()),
+                code: Some(code),
+            }
+        );
+
+        for target in DriverPathTarget::ALL {
+            let expected_path = target
+                .display_path(Some(windows), Some(programs))
+                .unwrap()
+                .display()
+                .to_string();
+            for reason in util::UnsafeReason::ALL {
+                let code = unsafe_driver_path_code(target, reason);
+                assert_eq!(decode_unsafe_driver_path(code), Some((target, reason)));
+                assert!(
+                    argus_core::diagnostics::code(code).starts_with("unsafe driver "),
+                    "missing diagnostic label for 0x{code:08x}"
+                );
+                let parsed = error_from_code_with_roots(code, Some(windows), Some(&install_dir));
+                assert_eq!(
+                    parsed,
+                    DriverError::UnsafeDriverPath {
+                        reason: Some(reason),
+                        item: Some(target.is_item()),
+                        path: Some(expected_path.clone()),
+                        code: Some(code),
+                    }
+                );
+                assert!(parsed.diagnostic().starts_with("unsafe driver "));
+            }
+        }
+
+        for (sample, expected_target) in [
+            (r"C:\Windows", DriverPathTarget::Windows),
+            (r"c:\windows\system32", DriverPathTarget::System32),
+            (
+                r"C:\Windows\System32\drivers",
+                DriverPathTarget::System32Drivers,
+            ),
+            (
+                r"C:\Windows\System32\drivers\PawnIO.sys",
+                DriverPathTarget::System32DriversItem,
+            ),
+            (
+                r"C:\WINDOWS\System32\DriverStore",
+                DriverPathTarget::DriverStore,
+            ),
+            (
+                r"C:\WINDOWS\System32\DriverStore\FileRepository",
+                DriverPathTarget::FileRepository,
+            ),
+            (
+                r"C:\Windows\System32\DriverStore\FileRepository\pawnio.inf_amd64_a\PawnIO.sys",
+                DriverPathTarget::FileRepositoryItem,
+            ),
+            (r"C:\Program Files", DriverPathTarget::ProgramFiles),
+            (r"C:\Program Files\PawnIO", DriverPathTarget::PawnIoDir),
+            (
+                r"C:\Program Files\PawnIO\PawnIO.sys",
+                DriverPathTarget::PawnIoItem,
+            ),
         ] {
             assert_eq!(
-                driver_path_error(repository, windows, error),
-                UNSAFE_DRIVER_PATH
+                DriverPathTarget::classify(Path::new(sample), windows, programs),
+                Some(expected_target),
+                "{sample}"
             );
         }
+
         assert_eq!(
             driver_path_error(
-                &repository.join("PawnIO.sys"),
+                Path::new(r"D:\Other\PawnIO.sys"),
                 windows,
+                programs,
                 security::PathError::Writable
             ),
             UNSAFE_DRIVER_PATH
         );
         assert_eq!(
-            driver_path_error(repository, windows, security::PathError::Os(5)),
+            error_from_code_with_roots(UNSAFE_DRIVER_PATH, Some(windows), Some(&install_dir)),
+            DriverError::UnsafeDriverPath {
+                reason: None,
+                item: None,
+                path: None,
+                code: Some(UNSAFE_DRIVER_PATH),
+            }
+        );
+        assert_eq!(
+            error_from_code_with_roots(WRITABLE_DRIVER_STORE, Some(windows), Some(&install_dir)),
+            DriverError::WritableDriverStore
+        );
+        assert_eq!(
+            driver_path_error(repository, windows, programs, security::PathError::Os(5)),
             5
         );
         assert_eq!(
@@ -1452,6 +1247,7 @@ mod tests {
         .unwrap();
         assert_eq!(*order.borrow(), ["install", "start"]);
     }
+
     #[test]
     fn reuses_running_driver_and_never_downgrades_newer_versions() {
         assert_eq!(plan(false, false, false), Plan::Install);
@@ -1461,6 +1257,7 @@ mod tests {
         assert!((3, 0, 0, 0) > MIN_VERSION);
         assert_eq!(INSTALL_ARGS, ["-install", "-silent"]);
     }
+
     #[test]
     fn only_fixed_driver_locations_are_eligible_for_start() {
         let windows = Path::new(r"C:\Windows");
@@ -1484,12 +1281,375 @@ mod tests {
         }
     }
 
+    #[test]
+    fn foreign_driver_checks_report_distinct_reasons() {
+        let windows = Path::new(r"C:\Windows");
+        let programs = Path::new(r"C:\Program Files");
+
+        let mut third_party_trace = Inspection::default();
+        let third_party_code = image_path(
+            r"\??\G:\Tools\Flydigi Space Station\Driver\PawnIO.sys",
+            windows,
+            programs,
+            &mut third_party_trace,
+        )
+        .unwrap_err();
+
+        let mut bad_name_trace = Inspection::default();
+        let bad_name_code = image_path(
+            r"C:\Windows\System32\drivers\Other.sys",
+            windows,
+            programs,
+            &mut bad_name_trace,
+        )
+        .unwrap_err();
+
+        let dummy_path = std::env::temp_dir().join(format!(
+            "argus-foreign-identity-{:?}.sys",
+            unsafe { CoCreateGuid() }.unwrap()
+        ));
+        fs::write(&dummy_path, b"not-a-valid-pawnio-driver").unwrap();
+        let mut identity_trace = Inspection::default();
+        let identity_code = legacy::verify_image(&dummy_path, &mut identity_trace).unwrap_err();
+        let _ = fs::remove_file(&dummy_path);
+
+        assert_ne!(third_party_code, bad_name_code);
+        assert_ne!(third_party_code, identity_code);
+        assert_ne!(bad_name_code, identity_code);
+        assert_ne!(
+            error_from_code(third_party_code, None),
+            error_from_code(bad_name_code, None)
+        );
+        assert_ne!(
+            error_from_code(third_party_code, None),
+            error_from_code(identity_code, None)
+        );
+        assert!(argus_core::diagnostics::code(third_party_code).contains("third-party"));
+        assert!(argus_core::diagnostics::code(bad_name_code).contains("driver path"));
+        assert!(argus_core::diagnostics::code(identity_code).contains("version identity"));
+    }
+
+    #[test]
+    fn foreign_driver_service_type_and_original_filename_checks() {
+        assert_eq!(check_service_type(SERVICE_KERNEL_DRIVER), Ok(()));
+        assert_eq!(
+            check_service_type(SERVICE_WIN32_OWN_PROCESS),
+            Err(FOREIGN_DRIVER_SERVICE_TYPE)
+        );
+        assert_eq!(
+            check_service_type(SERVICE_FILE_SYSTEM_DRIVER),
+            Err(FOREIGN_DRIVER_SERVICE_TYPE)
+        );
+
+        let mut trace = Inspection::default();
+        assert_eq!(
+            check_original_filename(Some("PawnIO.sys"), &mut trace),
+            Ok(())
+        );
+        assert_eq!(trace.original_name_matches, Some(true));
+
+        let mut trace = Inspection::default();
+        assert_eq!(
+            check_original_filename(Some("OtherDriver.sys"), &mut trace),
+            Err(FOREIGN_DRIVER_IDENTITY)
+        );
+        assert_eq!(trace.original_name_matches, Some(false));
+
+        let mut trace = Inspection::default();
+        assert_eq!(
+            check_original_filename(None, &mut trace),
+            Err(FOREIGN_DRIVER_IDENTITY)
+        );
+        assert_eq!(trace.original_name_matches, None);
+
+        let windows = Path::new(r"C:\Windows");
+        let programs = Path::new(r"C:\Program Files");
+        for path in [
+            r"\??\G:\Tools\Flydigi Space Station\Driver\PawnIO.sys",
+            r"C:\Program Files\Other Monitor\PawnIO.sys",
+            r"C:\Users\Public\PawnIO.sys",
+        ] {
+            assert_eq!(
+                image_path(path, windows, programs, &mut Inspection::default()),
+                Err(FOREIGN_DRIVER_THIRD_PARTY_LOCATION),
+                "{path}"
+            );
+        }
+        for path in [
+            r"C:\Windows\System32\drivers\Other.sys",
+            r"C:\Windows\System32\drivers\..\PawnIO.sys",
+            r"\\server\share\PawnIO.sys",
+            r"relative\PawnIO.sys",
+            r#""C:\Program Files\PawnIO\PawnIO.sys" --arg"#,
+        ] {
+            assert_eq!(
+                image_path(path, windows, programs, &mut Inspection::default()),
+                Err(FOREIGN_DRIVER_DRIVER_PATH),
+                "{path}"
+            );
+        }
+
+        for (code, expected) in [
+            (FOREIGN_DRIVER, None),
+            (
+                FOREIGN_DRIVER_SERVICE_TYPE,
+                Some(ForeignDriverReason::ServiceType),
+            ),
+            (
+                FOREIGN_DRIVER_DRIVER_PATH,
+                Some(ForeignDriverReason::DriverPath),
+            ),
+            (
+                FOREIGN_DRIVER_THIRD_PARTY_LOCATION,
+                Some(ForeignDriverReason::ThirdPartyLocation),
+            ),
+            (
+                FOREIGN_DRIVER_IDENTITY,
+                Some(ForeignDriverReason::VersionIdentity),
+            ),
+        ] {
+            let err = error_from_code(code, None);
+            assert_eq!(err, DriverError::ForeignDriver { reason: expected });
+            assert!(err.diagnostic().contains(&format!("0x{code:08x}")));
+        }
+    }
+
+    #[test]
+    fn only_a_third_party_location_is_offered_for_replacement() {
+        assert!(error_from_code(FOREIGN_DRIVER_THIRD_PARTY_LOCATION, None).replaceable());
+        for code in [
+            FOREIGN_DRIVER,
+            FOREIGN_DRIVER_SERVICE_TYPE,
+            FOREIGN_DRIVER_DRIVER_PATH,
+            FOREIGN_DRIVER_IDENTITY,
+            LEGACY_LAYOUT,
+            MISSING_DRIVER_IMAGE,
+            NOT_READY,
+        ] {
+            assert!(!error_from_code(code, None).replaceable(), "{code:#x}");
+        }
+    }
+
+    #[test]
+    fn missing_registered_driver_image_plans_repair_only_when_stopped_and_ancestors_pass() {
+        let windows = Path::new(r"C:\Windows");
+        let programs = Path::new(r"C:\Program Files");
+        let install_dir = programs.join("Argus Privileged");
+        let system32_image = Path::new(r"C:\Windows\System32\drivers\PawnIO.sys");
+        let store_dir =
+            Path::new(r"C:\Windows\System32\DriverStore\FileRepository\pawnio.inf_amd64_a");
+        let store_image = store_dir.join("PawnIO.sys");
+
+        // Missing driver file under safe existing directories -> Missing + diagnostic stage.
+        let mut trace = Inspection::default();
+        let path = image_path(
+            r"C:\Windows\System32\drivers\PawnIO.sys",
+            windows,
+            programs,
+            &mut trace,
+        )
+        .unwrap();
+        let outcome = pin_image_with(&path, windows, programs, &mut trace, |part, check| {
+            if part == system32_image {
+                check.stage =
+                    "CreateFileW (READ_CONTROL | FILE_READ_ATTRIBUTES, open reparse point)";
+                check.reason = Some(security::PathError::Os(2));
+                Err(security::PathError::Os(2))
+            } else {
+                Ok(())
+            }
+        });
+        assert_eq!(outcome, Ok(PinnedImage::Missing));
+        assert_eq!(trace.stage, "registered image missing");
+        assert_eq!(trace.path_component, "driver file");
+        assert_eq!(trace.failed_path.as_deref(), Some(system32_image));
+        assert_eq!(
+            missing_image_plan(SERVICE_STOPPED),
+            Ok(Plan::RepairMissingImage)
+        );
+        let summary = trace.summary(&Ok(Plan::RepairMissingImage));
+        assert!(
+            summary.contains("stage=registered image missing"),
+            "{summary}"
+        );
+        assert!(
+            summary.contains("result=reinstall required (registered image missing)"),
+            "{summary}"
+        );
+
+        // Missing intermediate package directory (code 2 or 3) stops at the first missing segment.
+        for missing_code in [2, 3] {
+            let mut visited = Vec::new();
+            let mut trace = Inspection::default();
+            let outcome = pin_image_with(&store_image, windows, programs, &mut trace, |part, _| {
+                visited.push(part.to_path_buf());
+                if part == store_dir {
+                    Err(security::PathError::Os(missing_code))
+                } else {
+                    Ok(())
+                }
+            });
+            assert_eq!(outcome, Ok(PinnedImage::Missing));
+            assert_eq!(trace.failed_path.as_deref(), Some(store_dir));
+            assert!(!visited.contains(&store_image));
+        }
+
+        // RepairMissingImage runs the installer before startup precheck.
+        let order = std::cell::RefCell::new(Vec::new());
+        finish_preparation(
+            Plan::RepairMissingImage,
+            || {
+                order.borrow_mut().push("install");
+                Ok(())
+            },
+            || {
+                order.borrow_mut().push("start");
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(*order.borrow(), ["install", "start"]);
+
+        // Still missing when running in memory, or still missing at post-install start precheck.
+        for active in [
+            SERVICE_RUNNING,
+            SERVICE_START_PENDING,
+            SERVICE_STOP_PENDING,
+            SERVICE_PAUSED,
+        ] {
+            assert_eq!(missing_image_plan(active), Err(MISSING_DRIVER_IMAGE));
+        }
+        assert_eq!(start_precheck(Plan::Ready), Ok(()));
+        assert_eq!(start_precheck(Plan::Start), Ok(()));
+        assert_eq!(
+            start_precheck(Plan::RepairMissingImage),
+            Err(MISSING_DRIVER_IMAGE)
+        );
+        for unready in [Plan::Install, Plan::Reinstall, Plan::MigrateLegacy] {
+            assert_eq!(start_precheck(unready), Err(NOT_READY));
+        }
+
+        // Access denied, protected-root failure, unsafe ACLs and dangling reparse points keep
+        // their original error codes instead of entering the repair path.
+        for os_code in [5, 32] {
+            assert_eq!(
+                pin_image_with(
+                    system32_image,
+                    windows,
+                    programs,
+                    &mut Inspection::default(),
+                    |part, _| {
+                        if part == system32_image {
+                            Err(security::PathError::Os(os_code))
+                        } else {
+                            Ok(())
+                        }
+                    },
+                ),
+                Err(os_code)
+            );
+        }
+        assert_eq!(
+            pin_image_with(
+                system32_image,
+                windows,
+                programs,
+                &mut Inspection::default(),
+                |part, _| {
+                    if part == windows {
+                        Err(security::PathError::Os(2))
+                    } else {
+                        Ok(())
+                    }
+                },
+            ),
+            Err(2)
+        );
+        let drivers_dir = Path::new(r"C:\Windows\System32\drivers");
+        assert_eq!(
+            pin_image_with(
+                system32_image,
+                windows,
+                programs,
+                &mut Inspection::default(),
+                |part, _| {
+                    if part == drivers_dir {
+                        Err(security::PathError::Writable)
+                    } else if part == system32_image {
+                        Err(security::PathError::Os(2))
+                    } else {
+                        Ok(())
+                    }
+                },
+            ),
+            Err(unsafe_driver_path_code(
+                DriverPathTarget::System32Drivers,
+                util::UnsafeReason::Writable
+            ))
+        );
+        assert_eq!(
+            pin_image_with(
+                system32_image,
+                windows,
+                programs,
+                &mut Inspection::default(),
+                |part, _| {
+                    if part == system32_image {
+                        Err(security::PathError::ReparsePoint)
+                    } else {
+                        Ok(())
+                    }
+                },
+            ),
+            Err(unsafe_driver_path_code(
+                DriverPathTarget::System32DriversItem,
+                util::UnsafeReason::ReparsePoint
+            ))
+        );
+
+        // Error code round-trip and JSON compatibility (both with and without path).
+        assert_eq!(decode_unsafe_driver_path(MISSING_DRIVER_IMAGE), None);
+        let with_path = error_from_code_with_context(
+            MISSING_DRIVER_IMAGE,
+            Some(windows),
+            Some(&install_dir),
+            Some(system32_image),
+        );
+        assert_eq!(
+            with_path,
+            DriverError::MissingDriverImage {
+                path: Some(r"C:\Windows\System32\drivers\PawnIO.sys".into()),
+            }
+        );
+        assert!(!with_path.replaceable());
+        assert!(
+            with_path
+                .diagnostic()
+                .contains("registered driver image missing")
+        );
+        assert!(with_path.diagnostic().contains("0x2000010b"));
+        assert_eq!(
+            error_from_code_with_roots(MISSING_DRIVER_IMAGE, Some(windows), Some(&install_dir)),
+            DriverError::MissingDriverImage { path: None }
+        );
+        let encoded = serde_json::to_string(&with_path).unwrap();
+        assert_eq!(
+            serde_json::from_str::<DriverError>(&encoded).unwrap(),
+            with_path
+        );
+        assert_eq!(
+            serde_json::from_str::<DriverError>(r#"{"kind":"missingDriverImage"}"#).unwrap(),
+            DriverError::MissingDriverImage { path: None }
+        );
+    }
+
     fn scratch_setup_folder() -> PathBuf {
         let id = unsafe { CoCreateGuid() }.unwrap();
         let root = std::env::temp_dir().join(format!("argus-setup-{id:?}"));
         fs::create_dir(&root).unwrap();
         root
     }
+
     fn names(dir: &Path) -> Vec<String> {
         let mut names: Vec<_> = fs::read_dir(dir)
             .unwrap()

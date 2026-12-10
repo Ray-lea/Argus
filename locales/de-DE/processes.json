@@ -5,11 +5,11 @@
     "processHint": "Windows-Komponenten und -Prozesse in der zusätzlichen Ausblendliste ausblenden und die immer angezeigte Liste beibehalten. Ändert nur die angezeigte Liste.",
     "networkHint": "Versteckt Verbindungen, die Systemprozessen gehören, und Einträge ohne besitzenden Prozess (PID 0). Ändert nur die angezeigte Liste.",
     "edit": "Ausblendregeln bearbeiten",
-    "description": "Systemprozesse werden anhand der Windows-Komponenteninformationen identifiziert. Beide Seiten teilen sich diese Regeln und speichern ihre Ausblendungsschalter separat.",
+    "description": "Prozesse und Verbindungen verwenden dieselben Regeln. Jede Seite hat einen eigenen Schalter.",
     "keep": "Immer anzeigen",
-    "keepHint": "Halten Sie diese Programme sichtbar, einschließlich Systemprozesse. Diese Liste hat Vorrang vor zusätzlichem Verstecken.",
+    "keepHint": "Hat Vorrang vor dem Systemprozessfilter und der zusätzlichen Ausblendliste.",
     "hide": "Auch ausblenden",
-    "hideHint": "Diese Programme ausblenden, wenn das Ausblenden aktiviert ist. Leer lassen, um nur Systemprozesse auszublenden.",
+    "hideHint": "Gilt nur, wenn „Systemprozesse ausblenden“ aktiviert ist.",
     "namesHint": "Geben Sie die Namen ausführbarer Dateien durch Kommas oder Semikolons getrennt ein, bis zu 128 pro Liste. Bei Namen wird die Groß-/Kleinschreibung nicht beachtet.",
     "invalid": "Geben Sie gültige ausführbare Namen ohne Pfade oder Platzhalter ein, bis zu 128 pro Liste.",
     "reset": "Standardregeln wiederherstellen",
@@ -20,12 +20,13 @@
   "countersPending": "Ressourcenzähler für diesen Prozess werden erfasst.",
   "refreshPending": "Prozessdaten aktualisieren. Zeigt den letzten erfolgreich erfassten Messwert an.",
   "diskUnavailable": {
-    "pending": "Noch keine Datenträgermesswerte: Neu hinzugekommene Prozesse erhalten Werte bei der nächsten Aktualisierung.",
-    "enable": "Keine Datenträgermesswerte: Windows stellt diese Daten nicht direkt bereit. Aktivieren Sie in den Einstellungen den privilegierten Dienst, um sie zu erfassen.",
-    "update": "Keine Datenträgermesswerte: Die Dienstversion stimmt nicht mit Argus überein. Aktualisieren Sie den Dienst in den Einstellungen.",
-    "start": "Keine Datenträgermesswerte: Der privilegierte Dienst ist beendet. Starten Sie ihn in den Einstellungen.",
-    "service": "Datenträgermesswerte konnten nicht vom privilegierten Dienst gelesen werden. Prüfen Sie seinen Status in den Einstellungen.",
-    "unavailable": "Keine Datenträgermesswerte: Die Zähler je Prozess können vorübergehend nicht gelesen werden."
+    "pending": "Datenträgerwerte neuer Prozesse erscheinen in der Regel nach der nächsten Aktualisierung.",
+    "enable": "Für Datenträgerwerte pro Prozess den privilegierten Dienst in den Einstellungen aktivieren.",
+    "update": "Die Version des privilegierten Dienstes ist inkompatibel. Für Datenträgerwerte den Dienst in den Einstellungen aktualisieren.",
+    "start": "Der privilegierte Dienst ist beendet. Für Datenträgerwerte den Dienst in den Einstellungen starten.",
+    "service": "Datenträgerwerte konnten nicht gelesen werden. Den Status des privilegierten Dienstes in den Einstellungen prüfen.",
+    "unavailable": "Für diesen Prozess sind keine Datenträgerwerte verfügbar.",
+    "requests": "Der privilegierte Dienst ist zu alt, um Lese- und Schreibvorgänge auf Datenträgern zu melden. Aktualisieren Sie ihn in den Einstellungen, um sie anzuzeigen."
   },
   "serviceHost": "Diensthost: {names}",
   "webView": {
@@ -50,7 +51,7 @@
     "other": "{total} ({count} ausgeblendet)"
   },
   "filtered": "Die Liste wird durch die Suche gefiltert",
-  "orderHeld": "Sortierung angehalten: Die Zeilen bleiben an ihrem Platz, die Werte werden weiter aktualisiert. Sie werden neu sortiert, sobald der Zeiger die Liste verlässt oder das Menü bzw. der Dialog geschlossen wird.",
+  "orderHeld": "Die Sortierung pausiert, die Werte werden weiter aktualisiert. Zum Fortsetzen den Zeiger wegbewegen oder das Menü bzw. den Dialog schließen.",
   "groupIn": "{user} · {group}",
   "groupPlace": "{index} / {total}",
   "column": {
@@ -128,7 +129,7 @@
     },
     "elevated": {
       "label": "Erhöht",
-      "title": "Ob der Prozess mit Administratorrechten (erhöhtem Token) ausgeführt wird."
+      "title": "Gibt an, ob der Prozess mit Administratorrechten läuft."
     },
     "commandLine": {
       "label": "Befehlszeile",
@@ -172,7 +173,7 @@
     },
     "basePriority": {
       "label": "Basispriorität",
-      "title": "Von Windows gemeldete Basispriorität des Prozesses als Prioritätsklasse. Ein Wert zwischen den Klassen, den Windows manchen Systemprozessen gibt, wird als Zahl angezeigt."
+      "title": "Üblicherweise wird die Prioritätsklasse angezeigt. Basisprioritäten zwischen zwei Klassen erscheinen als Zahlen."
     },
     "workingSet": {
       "label": "Arbeitssatz",
@@ -245,6 +246,114 @@
     "gpuShared": {
       "label": "Gemeinsamer GPU-Speicher",
       "title": "Aktueller residenter gemeinsam genutzter GPU-Speicher, der dem Prozess zugeordnet ist. Gruppen summieren die Mitgliederzähler."
+    },
+    "peakThreads": {
+      "label": "Maximale Threads",
+      "title": "Höchste gleichzeitige Threadanzahl eines Prozesses seit dem Start. Erweitern Sie eine App-Gruppe, um ihre Prozesse anzuzeigen."
+    },
+    "children": {
+      "label": "Untergeordnete Prozesse",
+      "title": "Laufende Prozesse, die von diesem Prozess gestartet wurden. Erweitern Sie eine App-Gruppe, um ihre Prozesse anzuzeigen."
+    },
+    "runtime": {
+      "label": "Laufzeit",
+      "title": "Zeit seit dem Start eines Prozesses. Erweitern Sie eine App-Gruppe, um ihre Prozesse anzuzeigen."
+    },
+    "cpuKernel": {
+      "label": "Kernel-CPU",
+      "title": "Kernelmodus-Anteil der CPU-Auslastung, aufgeteilt nach dem Verhältnis von Kernel- zu Benutzer-CPU-Zeit im letzten Aktualisierungsintervall; Gruppen zeigen die Summe ihrer Mitglieder."
+    },
+    "cpuUser": {
+      "label": "Benutzer-CPU",
+      "title": "Benutzermodus-Anteil der CPU-Auslastung, aufgeteilt nach dem Verhältnis von Kernel- zu Benutzer-CPU-Zeit im letzten Aktualisierungsintervall; Gruppen zeigen die Summe ihrer Mitglieder."
+    },
+    "contextSwitchRate": {
+      "label": "Kontextwechsel/s",
+      "title": "Kontextwechsel der Threads des Prozesses pro Sekunde; Gruppen zeigen die Summe ihrer Mitglieder."
+    },
+    "contextSwitches": {
+      "label": "Kontextwechsel",
+      "title": "Kumulierte Kontextwechsel der aktuellen Threads des Prozesses, ohne beendete Threads; Gruppen zeigen die Summe ihrer Mitglieder."
+    },
+    "sharedWs": {
+      "label": "Freigegebener Arbeitssatz",
+      "title": "Der Teil des Arbeitssatzes, den andere Prozesse mitnutzen können: Arbeitssatz abzüglich des privaten Arbeitssatzes. Gruppen summieren ihre Mitglieder."
+    },
+    "peakCommit": {
+      "label": "Maximale zugesicherte Größe",
+      "title": "Höchster privater zugesicherter Speicher eines Prozesses seit dem Start. Erweitern Sie eine App-Gruppe, um ihre Prozesse anzuzeigen."
+    },
+    "peakVirtualSize": {
+      "label": "Maximaler virtueller Adressraum",
+      "title": "Höchstwert der reservierten und zugesicherten Adressbereiche eines Prozesses seit dem Start. Erweitern Sie eine App-Gruppe, um ihre Prozesse anzuzeigen."
+    },
+    "pagedPool": {
+      "label": "Ausgelagerter Pool",
+      "title": "Dem Prozess zugerechneter Speicher im ausgelagerten Kernelpool; Gruppen zeigen die Summe ihrer Mitglieder."
+    },
+    "nonPagedPool": {
+      "label": "Nicht ausgelagerter Pool",
+      "title": "Dem Prozess zugerechneter Speicher im nicht ausgelagerten Kernelpool, stets im physischen Speicher; Gruppen zeigen die Summe ihrer Mitglieder."
+    },
+    "pageFaultRate": {
+      "label": "Seitenfehler/s",
+      "title": "Seitenfehler pro Sekunde, einschließlich Soft- und Hard-Fehler; Gruppen zeigen die Summe ihrer Mitglieder."
+    },
+    "hardFaults": {
+      "label": "Hard-Seitenfehler",
+      "title": "Kumulierte Hard-Seitenfehler: Seitenfehler, für die vom Datenträger gelesen wird. Gruppen zeigen die Summe ihrer Mitglieder."
+    },
+    "hardFaultRate": {
+      "label": "Hard-Seitenfehler/s",
+      "title": "Vom Datenträger aufgelöste Seitenfehler pro Sekunde. Dauerhaft hohe Werte deuten meist auf zu wenig physischen Speicher hin. Gruppen zeigen die Summe ihrer Mitglieder."
+    },
+    "diskReadOps": {
+      "label": "Datenträger-Lesevorgänge/s",
+      "title": "Leseanforderungen an Datenträger pro Sekunde, ohne Netzwerk- und sonstige Geräte-I/O."
+    },
+    "diskWriteOps": {
+      "label": "Datenträger-Schreibvorgänge/s",
+      "title": "Schreibanforderungen an Datenträger pro Sekunde, ohne Netzwerk- und sonstige Geräte-I/O."
+    },
+    "diskReadTotal": {
+      "label": "Insgesamt vom Datenträger gelesen",
+      "title": "Während der Prozesslaufzeit insgesamt vom Datenträger gelesene Bytes."
+    },
+    "diskWriteTotal": {
+      "label": "Insgesamt auf Datenträger geschrieben",
+      "title": "Während der Prozesslaufzeit insgesamt auf Datenträger geschriebene Bytes."
+    },
+    "diskReadOpsTotal": {
+      "label": "Datenträger-Lesevorgänge gesamt",
+      "title": "Während der Prozesslaufzeit insgesamt gestellte Leseanforderungen an Datenträger."
+    },
+    "diskWriteOpsTotal": {
+      "label": "Datenträger-Schreibvorgänge gesamt",
+      "title": "Während der Prozesslaufzeit insgesamt gestellte Schreibanforderungen an Datenträger."
+    },
+    "ioReadOps": {
+      "label": "I/O-Lesevorgänge/s",
+      "title": "I/O-Lesevorgänge pro Sekunde, einschließlich Dateien, Netzwerk und Geräte."
+    },
+    "ioWriteOps": {
+      "label": "I/O-Schreibvorgänge/s",
+      "title": "I/O-Schreibvorgänge pro Sekunde, einschließlich Dateien, Netzwerk und Geräte."
+    },
+    "ioOtherOps": {
+      "label": "Sonstige I/O-Vorgänge/s",
+      "title": "I/O-Vorgänge außer Lesen und Schreiben pro Sekunde, etwa Gerätesteuerungsanforderungen."
+    },
+    "ioReadOpsTotal": {
+      "label": "I/O-Lesevorgänge gesamt",
+      "title": "Während der Prozesslaufzeit insgesamt ausgeführte I/O-Lesevorgänge."
+    },
+    "ioWriteOpsTotal": {
+      "label": "I/O-Schreibvorgänge gesamt",
+      "title": "Während der Prozesslaufzeit insgesamt ausgeführte I/O-Schreibvorgänge."
+    },
+    "ioOtherOpsTotal": {
+      "label": "Sonstige I/O-Vorgänge gesamt",
+      "title": "Während der Prozesslaufzeit insgesamt ausgeführte sonstige I/O-Vorgänge."
     }
   },
   "noMatch": "Keine Prozesse stimmen mit „{query}“ überein.",
@@ -326,8 +435,13 @@
     "suspend": "Prozess anhalten",
     "resume": "Prozess fortsetzen",
     "addRule": "Regel hinzufügen",
+    "debug": "Debuggen",
+    "createDump": "Speicherabbilddatei erstellen",
+    "dumpCredentials": "Enthält Anmeldeinformationen",
     "copyPid": "PID kopieren",
     "copyPidWhat": "PID",
+    "copyColumn": "„{column}“ kopieren",
+    "columnWhat": "„{column}“",
     "details": "Details"
   },
   "tree": {
@@ -338,13 +452,12 @@
     "open": "{device} unter Leistung anzeigen",
     "diskActive": "Aktiv {value} %",
     "netTitle": "R: empfangen, S: gesendet",
-    "netRates": "R: {received} S: {sent}",
-    "acpiTemperature": "ACPI Temperatur der thermischen Zone"
+    "netRates": "R: {received} S: {sent}"
   },
   "memoryScope": {
-    "vital": "Belegter physischer Speicher des gesamten Systems: Gesamtspeicher abzüglich verfügbarem Speicher, einschließlich verwendeter und geänderter Seiten. Prozesszeilen zeigen ihren eigenen privaten Arbeitssatz, der in Summe kleiner ist. Die ausführliche Aufschlüsselung steht im Benutzerhandbuch docs/guide/README.md (auf Chinesisch).",
-    "header": "Der Prozentwert oben ist der Anteil des belegten physischen Speichers des gesamten Systems. Die Zeilen zeigen den privaten Arbeitssatz: physischen Speicher, den der Prozess allein nutzt; App-Gruppen und Kategorien summieren ihn. Die ausführliche Aufschlüsselung steht im Benutzerhandbuch docs/guide/README.md (auf Chinesisch).",
-    "section": "Summe der privaten Arbeitssätze der Prozesse dieser Kategorie. Die Systembelegung umfasst zusätzlich gemeinsam genutzte Seiten, Kernel und Treiber, Seitentabellen, den genutzten Systemcache und geänderte Seiten und liegt daher über der Summe der Kategorien. Die ausführliche Aufschlüsselung steht im Benutzerhandbuch docs/guide/README.md (auf Chinesisch)."
+    "vital": "Der belegte physische Speicher entspricht dem Gesamtspeicher abzüglich des verfügbaren Speichers. Er umfasst verwendeten und geänderten Speicher.",
+    "header": "Der Prozentwert zeigt die systemweite physische Speicherauslastung. Prozesszeilen zeigen private Arbeitssätze, Gruppen deren Summe.",
+    "section": "Summe der privaten Arbeitssätze in dieser Kategorie. Gemeinsamer Speicher und Systemspeicher werden separat gezählt."
   },
   "columns": {
     "choose": "Spalten auswählen",
@@ -360,7 +473,7 @@
     "sortAscending": "Aufsteigend sortieren",
     "sortDescending": "Absteigend sortieren",
     "hide": "{name}-Spalte ausblenden",
-    "description": "Markieren Sie die anzuzeigenden Spalten. Verschieben Sie Einträge in der rechten Liste oder ziehen Sie die Spaltenüberschriften, um die Reihenfolge zu ändern.",
+    "description": "Zum Ändern der Spaltenreihenfolge Einträge in der rechten Liste oder die Spaltenköpfe ziehen.",
     "networkUnavailable": "Ausgewählte Netzwerkspalten werden angezeigt, wenn Verkehrsdaten verfügbar sind.",
     "gpuUnavailable": "Keine GPU erkannt. Ausgewählte GPU-Spalten sind ausgeblendet.",
     "category": {
@@ -384,8 +497,8 @@
     "selectionSummary": "{count} ausgewählt",
     "virtualAliases": "Virtueller Speicher virtuelle Bytes Adressreservierung"
   },
-  "basePriorityBetween": "Keine Prioritätsklasse. Windows gibt manchen Systemprozessen diese Basispriorität direkt; sie liegt zwischen {below} und {above}.",
-  "basePriorityCustom": "Keine Prioritätsklasse. Windows gibt manchen Systemprozessen diese Basispriorität direkt.",
+  "basePriorityBetween": "Von Windows festgelegte Basispriorität zwischen {below} und {above}.",
+  "basePriorityCustom": "Von Windows festgelegte Basispriorität dieses Prozesses.",
   "leak": {
     "kind": {
       "handles": "Handle-Leck",
@@ -393,8 +506,8 @@
       "orphans": "Zurückgebliebener Prozess"
     },
     "mark": {
-      "one": "{count} mögliches Ressourcenleck. Zum Anzeigen klicken.",
-      "other": "{count} mögliche Ressourcenlecks. Zum Anzeigen klicken."
+      "one": "{count} mögliches Ressourcenleck",
+      "other": "{count} mögliche Ressourcenlecks"
     },
     "handlesExtreme": "Hält {handles} Handles, weit mehr als Prozesse üblicherweise",
     "handlesExtremeGrowing": "Hält {handles} Handles, weit mehr als Prozesse üblicherweise, und kam in {span} auf {growth} weitere",
@@ -424,5 +537,28 @@
     "ignored": "Ressourcenlecks in {name} werden nicht mehr angezeigt. In den Einstellungen wiederherstellbar.",
     "undo": "Rückgängig",
     "settings": "Einstellungen für Leckhinweise"
+  },
+  "selection": {
+    "end": {
+      "one": "{count} ausgewählten Prozess beenden",
+      "other": "{count} ausgewählte Prozesse beenden"
+    },
+    "names": {
+      "one": "{names} ({count} Element)",
+      "other": "{names} und weitere, insgesamt {count} Elemente"
+    },
+    "count": {
+      "one": "{count} Element ausgewählt",
+      "other": "{count} Elemente ausgewählt"
+    },
+    "items": "Ausgewählte Elemente ({count})",
+    "only": "Nur dieses Element auswählen"
+  },
+  "window": {
+    "label": "Fenster",
+    "bringToFront": "In den Vordergrund",
+    "restore": "Wiederherstellen",
+    "minimize": "Minimieren",
+    "maximize": "Maximieren"
   }
 }

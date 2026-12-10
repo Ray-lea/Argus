@@ -5,7 +5,11 @@
     "hklmRun32": "Registre (tous les utilisateurs, 32 bits)",
     "userFolder": "Dossier de démarrage (utilisateur actuel)",
     "commonFolder": "Dossier de démarrage (tous les utilisateurs)",
-    "package": "Package d’application (utilisateur actuel)"
+    "package": "Package d’application (utilisateur actuel)",
+    "userTask": "Tâche planifiée (utilisateur actuel)",
+    "commonTask": "Tâche planifiée (tous les utilisateurs)",
+    "systemTask": "Tâche planifiée (SYSTEM)",
+    "otherTask": "Tâche planifiée (autre utilisateur)"
   },
   "menu": {
     "copyCommand": "Copier la commande"
@@ -14,10 +18,14 @@
     "title": "Supprimer l’application de démarrage {name} ?",
     "registry": "« {entry} » sera supprimé de {location}. Cette action est irréversible ; le programme lui-même est conservé.",
     "file": "« {entry} » dans {location} sera placé dans la Corbeille ; le programme lui-même est conservé.",
+    "program": "« {entry} » dans {location} sera placé dans la Corbeille. Ce fichier est le programme ou le script exécuté au démarrage.",
+    "task": "La tâche planifiée « {entry} » sera supprimée du Planificateur de tâches. Cette action est irréversible ; le programme lui-même est conservé.",
     "done": "L’application de démarrage {name} a été supprimée.",
     "error": {
       "accessDenied": "Accès refusé : impossible de supprimer l’application de démarrage {name}. Les éléments destinés à tous les utilisateurs nécessitent d’exécuter Argus en tant qu’administrateur ; les autres peuvent être protégés par des autorisations de fichier ou de registre.",
-      "notFound": "L’application de démarrage {name} n’existe plus ; elle a peut-être déjà été supprimée.",
+      "taskAccessDenied": "Accès refusé : impossible de supprimer la tâche planifiée {name}. Exécutez Argus en tant qu’administrateur et réessayez.",
+      "taskAccessDeniedElevated": "Accès refusé : impossible de supprimer la tâche planifiée {name}, même avec Argus exécuté en tant qu’administrateur.",
+      "notFound": "L’élément de démarrage {name} est introuvable.",
       "refused": "L’application de démarrage {name} ne peut pas être supprimée. Les tâches de démarrage des packages d’application peuvent seulement être désactivées.",
       "generic": "Impossible de supprimer l’application de démarrage {name} : {error}"
     },
@@ -37,7 +45,14 @@
   },
   "toggle": {
     "enable": "Activer {name}",
-    "disable": "Désactiver {name}"
+    "disable": "Désactiver {name}",
+    "error": {
+      "accessDenied": "Accès refusé : impossible de modifier l’élément de démarrage {name}. Les éléments et tâches planifiées pour tous les utilisateurs, d’autres comptes ou SYSTEM nécessitent d’exécuter Argus en tant qu’administrateur.",
+      "taskAccessDenied": "Accès refusé : impossible de modifier la tâche planifiée {name}. Exécutez Argus en tant qu’administrateur et réessayez.",
+      "taskAccessDeniedElevated": "Accès refusé : impossible de modifier la tâche planifiée {name}, même avec Argus exécuté en tant qu’administrateur.",
+      "notFound": "L’élément de démarrage {name} est introuvable.",
+      "refused": "L’élément de démarrage {name} ne peut pas être modifié."
+    }
   },
   "blocked": {
     "managed": "Cette application n’autorise pas les modifications manuelles de cette tâche de démarrage.",
@@ -47,5 +62,12 @@
   "loading": "Lecture des applications de démarrage…",
   "noMatch": "Aucune application correspondante",
   "summary": "Activés : {enabled} sur {total}",
-  "note": "La désactivation utilise le même commutateur que les applications de démarrage dans Gestionnaire des tâches et peut être annulée. Les éléments destinés à tous les utilisateurs nécessitent des droits d’administrateur."
+  "note": "Les éléments désactivés peuvent être réactivés. Modifier un élément de démarrage pour tous les utilisateurs nécessite des droits d’administrateur.",
+  "locationFilter": {
+    "all": "Tous",
+    "registry": "Registre",
+    "folder": "Dossier de démarrage",
+    "package": "Package d’application",
+    "task": "Tâche planifiée"
+  }
 }

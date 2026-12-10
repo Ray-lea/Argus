@@ -11,8 +11,8 @@ import {
 import { Icon, type UiIcon } from "./icons";
 import { playIcon } from "./iconMotion";
 
-// The window may be drawn scaled: the home page shows a 1920 × 1080 desktop at
-// the width of the page, and the interface scale zooms the window's content.
+// The window may be drawn scaled: the home page draws its desktop scaled to the
+// width of the page, and the interface scale zooms the window's content.
 // The browser measures in screen pixels; these convert a measurement to the
 // window's own. A zoomed element's offset size is in its own pixels.
 export function scaleOf(el: Element) {
@@ -27,6 +27,29 @@ export function localRect(el: Element) {
 
 // Layout effects only run in the browser; the server render skips them quietly.
 export const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
+
+// The screen's refresh rate, from the median of 16 frames (60 until measured):
+// the curve choices name their frame rates with it (settings/animation.rs `chart_select`).
+export function useRefreshRate() {
+  const [hz, setHz] = useState(60);
+  useEffect(() => {
+    let frame = 0,
+      previous = 0;
+    const periods: number[] = [];
+    const measure = (time: number) => {
+      if (previous) periods.push(time - previous);
+      previous = time;
+      if (periods.length < 16) frame = requestAnimationFrame(measure);
+      else {
+        periods.sort((a, b) => a - b);
+        setHz(Math.max(1, Math.round(1000 / periods[8])));
+      }
+    };
+    frame = requestAnimationFrame(measure);
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  return hz;
+}
 
 // The interface's entrance curve (--a-ease, cubic-bezier(0.1, 0.9, 0.2, 1)) at time t.
 function enterEase(t: number) {
@@ -50,8 +73,11 @@ function enterEase(t: number) {
  * settles with a jump. These keyframes hold each step on a whole screen
  * pixel; the compositor plays them as it plays a CSS animation.
  */
+const activeSlide = new WeakMap<HTMLElement, Animation>();
+
 export function slideIn(el: HTMLElement | null, { x = 0, y = 0, duration = 250, fade = false }) {
-  if (!el || (!x && !y && !fade) || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  if (!el || el.closest("[data-motion-off]") || (!x && !y && !fade) || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  activeSlide.get(el)?.cancel();
   const box = el.getBoundingClientRect(),
     s = el.offsetWidth ? (box.width * devicePixelRatio) / el.offsetWidth : devicePixelRatio;
   const steps = Math.max(1, Math.round(duration / 4)),
@@ -66,9 +92,21 @@ export function slideIn(el: HTMLElement | null, { x = 0, y = 0, duration = 250, 
     if (fade) frame.opacity = 1 - left;
     frames.push(frame);
   }
-  el.animate(frames, { duration, easing: "linear" });
+  activeSlide.set(el, el.animate(frames, { duration, easing: "linear" }));
 }
 
+// Roll away the existing pixels while releasing focus and invoking the command.
+export function rollAway(el:HTMLElement,up=false){
+  const frame=el.closest<HTMLElement>(".a-window");
+  if(!frame||!el.isConnected||el.closest("[data-motion-off]")||matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+  const rect=localRect(el),parent=localRect(frame),copy=el.cloneNode(true) as HTMLElement;
+  copy.inert=true;copy.setAttribute("aria-hidden","true");copy.removeAttribute("role");
+  copy.removeAttribute("id");copy.querySelectorAll("[role],[id]").forEach(n=>n.removeAttribute("id"));
+  Object.assign(copy.style,{position:"absolute",top:rect.top-parent.top+"px",left:rect.left-parent.left+"px",bottom:"auto",width:rect.width+"px",height:rect.height+"px",minWidth:"0",zIndex:"39",pointerEvents:"none",animation:"none"});
+  frame.append(copy);
+  const animation=copy.animate([{clipPath:"inset(0)"},{clipPath:up?"inset(100% 0 0 0)":"inset(0 0 100% 0)"}],{duration:83,easing:"linear",fill:"forwards"});
+  animation.onfinish=()=>copy.remove();
+}
 export interface SegItem<T extends string> {
   value: T;
   label?: string;
@@ -89,6 +127,7 @@ export function Segments<T extends string>({
   label,
   className,
   iconsOnly,
+  i18n,
 }: {
   items: SegItem<T>[];
   value: T;
@@ -96,6 +135,7 @@ export function Segments<T extends string>({
   label: string;
   className?: string;
   iconsOnly?: boolean;
+  i18n?: string;
 }) {
   const track = useRef<HTMLDivElement>(null);
   const [pill, setPill] = useState<{ x: number; w: number; moving: boolean } | null>(null);
@@ -132,6 +172,7 @@ export function Segments<T extends string>({
       className={"a-seg" + (iconsOnly ? " is-icons" : "") + (className ? " " + className : "")}
       role="radiogroup"
       aria-label={label}
+      data-i18n={i18n}
       data-ready={pill ? "" : undefined}
     >
       {pill && (
@@ -150,12 +191,13 @@ export function Segments<T extends string>({
           aria-label={iconsOnly ? item.label : undefined}
           tabIndex={item.value === value ? 0 : -1}
           title={item.title ?? (iconsOnly ? item.label : undefined)}
+          data-i18n={i18n}
           data-tour={item.tour}
           onClick={() => onChange(item.value)}
           onKeyDown={(event) => keys(event, index)}
         >
           {item.icon && <Icon name={item.icon} />}
-          {item.label && <span>{item.label}</span>}
+          {item.label && <span data-i18n={i18n}>{item.label}</span>}
         </button>
       ))}
     </div>
@@ -165,6 +207,15 @@ export function Segments<T extends string>({
 export interface Choice<T extends string | number> {
   value: T;
   label: string;
+}
+
+export function revealMenuRow(list: HTMLElement | null, index: number) {
+  const row = list?.children[index];
+  if (!list || !(row instanceof HTMLElement)) return;
+  const top = row.offsetTop;
+  const bottom = top + row.offsetHeight;
+  if (top < list.scrollTop) list.scrollTop = top;
+  else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
 }
 
 /*
@@ -180,6 +231,8 @@ export function Select<T extends string | number>({
   className,
   title,
   context,
+  displayLabel,
+  reselect,
 }: {
   value: T;
   options: Choice<T>[];
@@ -189,6 +242,8 @@ export function Select<T extends string | number>({
   title?: string;
   /** Where a choice reads differently here than elsewhere (the translations' data-i18n). */
   context?: string;
+  displayLabel?: string;
+  reselect?: boolean;
 }) {
   const wrap = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState<null | { up: boolean }>(null);
@@ -216,9 +271,13 @@ export function Select<T extends string | number>({
     setActive(selected);
     setOpen({ up: below < wanted && above > below });
   };
+  useIsoLayoutEffect(()=>{
+    const list=wrap.current?.querySelector<HTMLElement>(".a-listbox");
+    if(list&&open)return ()=>rollAway(list,open.up);
+  },[open]);
   const pick = (index: number) => {
     setOpen(null);
-    if (options[index] && index !== selected) onChange(options[index].value);
+    if (options[index] && (reselect || index !== selected)) onChange(options[index].value);
     wrap.current?.querySelector<HTMLElement>(".a-select")?.focus();
   };
   const keys = (event: KeyboardEvent) => {
@@ -257,9 +316,12 @@ export function Select<T extends string | number>({
         onClick={() => (open ? setOpen(null) : show())}
         onKeyDown={keys}
       >
-        <span className="a-select-labels">
+        {displayLabel && <span>{displayLabel}</span>}
+        <span className="a-select-labels" hidden={!!displayLabel}>
+          {/* The others take room across, not up: the button is as wide as the
+              longest choice. Not `hidden`, which the site's base styles force out. */}
           {options.map((o, i) => (
-            <span key={String(o.value)} hidden={i !== selected} data-i18n={context}>
+            <span key={String(o.value)} data-off={i !== selected || undefined} aria-hidden={i !== selected || undefined} data-i18n={context}>
               {o.label}
             </span>
           ))}
@@ -269,6 +331,7 @@ export function Select<T extends string | number>({
       {open && (
         <div
           className="a-listbox"
+          data-up={open.up||undefined}
           role="listbox"
           aria-label={label}
           style={open.up ? { bottom: "calc(100% + 4px)" } : { top: "calc(100% + 4px)" }}
@@ -288,6 +351,51 @@ export function Select<T extends string | number>({
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+/*
+ * One feature, one card (settings/cards.rs `feature`): what it is and its state on
+ * top; below a hairline, what it reports beside what can be done, stacked
+ * where the buttons need the width.
+ */
+export function FeatureCard({
+  icon,
+  title,
+  desc,
+  state,
+  tone = "off",
+  note,
+  controls,
+  footer,
+  stacked,
+}: {
+  icon: UiIcon;
+  title: string;
+  desc: string;
+  state: string;
+  tone?: "ok" | "warn" | "off";
+  note: ReactNode;
+  controls?: ReactNode;
+  footer?: string;
+  stacked?: boolean;
+}) {
+  return (
+    <div className="a-feature">
+      <div className="a-feature-head">
+        <Icon name={icon} size={20} />
+        <div className="a-setting-text">
+          <div>{title}</div>
+          <span>{desc}</span>
+        </div>
+        <span className={"a-pill is-" + tone}>{state}</span>
+      </div>
+      <div className={"a-feature-foot" + (stacked ? " is-stacked" : "")}>
+        <div className="a-feature-note">{note}</div>
+        {controls && <div className="a-feature-controls">{controls}</div>}
+      </div>
+      {footer && <p className="a-feature-footer">{footer}</p>}
     </div>
   );
 }
@@ -386,7 +494,8 @@ export function Button({
       aria-label={label ?? (iconOnly ? title : undefined)}
       data-tour={tour}
     >
-      {icon && <Icon name={icon} size={small ? 14 : 16} />}
+      {/* A small button keeps the 16 px glyph (widgets.rs `btn_small`). */}
+      {icon && <Icon name={icon} size={16} />}
       {children}
     </button>
   );

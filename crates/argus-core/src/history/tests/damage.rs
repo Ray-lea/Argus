@@ -78,8 +78,6 @@ fn exercise(dir: &Path) {
     std::hint::black_box(table(dir, TS, TS + ROLL_MS, "cpu", 1));
     std::hint::black_box(usage(dir));
     std::hint::black_box(range(dir));
-    std::hint::black_box(legacy_series(dir, TS, TS + ROLL_MS, 4));
-    std::hint::black_box(moment(dir, TS));
 }
 
 #[test]
@@ -171,14 +169,12 @@ fn rejects_extreme_query_arguments_and_preserves_negative_dates() {
     }
     assert!(channels(&dir, base + 1, base).is_empty());
     assert!(frame(&dir, i64::MIN).is_none());
-    assert!(moment(&dir, i64::MAX).is_none());
+    assert!(frame(&dir, i64::MAX).is_none());
     assert!(
         table(&dir, i64::MIN, i64::MAX, "cpu", usize::MAX)
             .processes
             .is_empty()
     );
-    assert!(legacy_series(&dir, i64::MIN, i64::MAX, usize::MAX).is_empty());
-    assert_eq!(legacy_series(&dir, i64::MIN, i64::MAX, 1)[0].cpu, 7.);
     assert_eq!(
         table(&dir, i64::MIN, i64::MAX, "cpu", 4096).processes[0]
             .trend
@@ -419,7 +415,12 @@ fn damaged_files_through_queries_and_reopen() {
                             file.set_len(0).unwrap();
                             file.write_all(&bytes).unwrap();
                         }
-                        INDEXES.lock().unwrap().remove(&path);
+                        // The cache is the process's: another test's panic
+                        // must not fail this one.
+                        INDEXES
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .remove(&path);
                         exercise(&dir);
                         // This is the same repairing open used by HistoryRecorder::open.
                         drop(open_day(&dir, DAY));

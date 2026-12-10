@@ -1,15 +1,17 @@
 {
-  "about": "检查关于页在 150% 界面缩放、大字号及窗口尺寸变化后的滚动范围与底部可达性，`inspectLayout` 的 `aboutScroll` 字段记录滚动位置和边界。",
+  "about": "检查关于页在 150% 界面缩放、大字号及窗口尺寸变化后的滚动范围与底部可达性，`inspectLayout` 的 `aboutScroll` 字段记录滚动位置和边界。滚轮设为“一次滚动一个屏幕”时一格翻一页（可见高度的 87.5%），不应直接到底，反向一格回到顶部。",
   "window": [1240, 800],
   "steps": [
     {"note":"A 150% interface scale reduces the content viewport without changing desktop settings."},
     {"control":{"page":"about","theme":"light","preference":{"uiScale":150}},"wait":700,"inspect":"layout","label":"light-top","expect":{"page":"about","aboutScroll.canScroll":true,"aboutScroll.offset":0,"aboutScroll.atEnd":false},"capture":"light-top"},
-    {"control":{"wheel":{"x":420,"y":250,"lines":-100}},"wait":600,"inspect":"layout","label":"light-bottom","expect":{"aboutScroll.atEnd":true},"capture":"light-bottom"},
-    {"control":{"wheel":{"x":420,"y":250,"lines":100}},"wait":600,"inspect":"layout","label":"light-restored","expect":{"aboutScroll.offset":0,"aboutScroll.atEnd":false}},
+    {"control":{"wheel":{"x":420,"y":250,"lines":-100}},"inspect":"layout","label":"light-bottom","expect":{"aboutScroll.atEnd":true},"capture":"light-bottom"},
+    {"control":{"wheel":{"x":420,"y":250,"lines":100}},"inspect":"layout","label":"light-restored","expect":{"aboutScroll.offset":0,"aboutScroll.atEnd":false}},
+    {"control":{"wheel":{"x":420,"y":250,"pages":-1}},"inspect":"layout","label":"light-page-down","expect":{"aboutScroll.atEnd":false},"expectNot":{"aboutScroll.offset":0}},
+    {"control":{"wheel":{"x":420,"y":250,"pages":1}},"inspect":"layout","label":"light-page-up","expect":{"aboutScroll.offset":0}},
     {"control":{"theme":"dark","preference":{"fontSize":20}},"wait":600,"inspect":"layout","label":"dark-large-font-top","expect":{"aboutScroll.canScroll":true,"aboutScroll.offset":0}},
-    {"control":{"wheel":{"x":420,"y":250,"lines":-100}},"wait":600,"inspect":"layout","label":"dark-large-font-bottom","expect":{"aboutScroll.atEnd":true},"capture":"dark-large-font-bottom"},
+    {"control":{"wheel":{"x":420,"y":250,"lines":-100}},"inspect":"layout","label":"dark-large-font-bottom","expect":{"aboutScroll.atEnd":true},"capture":"dark-large-font-bottom"},
     {"control":{"preference":{"uiScale":100,"fontSize":13}},"probe":"size 1240 1200","wait":600,"inspect":"layout","label":"tall-window","expect":{"height":1200,"aboutScroll.canScroll":false,"aboutScroll.offset":0},"capture":"tall-window"},
     {"probe":"size 1240 800","control":{"preference":{"uiScale":150}},"wait":600,"inspect":"layout","label":"short-again","expect":{"aboutScroll.canScroll":true,"aboutScroll.offset":0}},
-    {"control":{"wheel":{"x":420,"y":250,"lines":-100}},"wait":600,"inspect":"layout","label":"short-again-bottom","expect":{"aboutScroll.atEnd":true},"capture":"short-again-bottom"}
+    {"control":{"wheel":{"x":420,"y":250,"lines":-100}},"inspect":"layout","label":"short-again-bottom","expect":{"aboutScroll.atEnd":true},"capture":"short-again-bottom"}
   ]
 }

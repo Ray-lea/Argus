@@ -37,20 +37,25 @@
     "autostartHint": "Démarre dans la zone de notification sans ouvrir de fenêtre.",
     "closeToTray": "Conserver dans la zone de notification à la fermeture",
     "closeToTrayHint": "Si cette option est désactivée, fermer la fenêtre quitte Argus.",
-    "minimizedInterval": "Actualisation lorsque la fenêtre est réduite",
-    "minimizedIntervalHint": "Valeur par défaut : 5 secondes. Des intervalles plus courts utilisent davantage de ressources en arrière-plan.",
-    "trayInterval": "Actualisation dans la zone de notification",
-    "trayIntervalHint": "Les données sont collectées à cet intervalle lorsque la fenêtre est masquée dans la zone de notification. Au-delà de 5 secondes, les enregistrements de l’historique sont plus espacés.",
     "hotkey": "Appuyez sur {hotkey} pour afficher ou masquer Argus. Ce raccourci peut être modifié dans les paramètres.",
     "hotkeyOff": "Le raccourci permettant d’afficher ou de masquer Argus est désactivé. Vous pouvez le réactiver dans les paramètres.",
     "hotkeyTaken": "{shortcut} est utilisé par Windows ou une autre application, éventuellement une autre instance d’Argus. Choisissez une autre combinaison dans les paramètres.",
     "hotkeyProblem": "{problem} Le raccourci peut être modifié dans Paramètres."
   },
+  "components": {
+    "title": "Zone de notification et moniteurs",
+    "body": "Suivez l’état du système sans ouvrir la fenêtre : la zone de notification, la barre des tâches et le bureau peuvent afficher les mesures en direct.",
+    "trayHint": "Tous les styles, sauf l’icône de l’application, affichent l’utilisation du CPU en direct.",
+    "taskbarHint": "Affiche en permanence le CPU, la mémoire et d’autres mesures dans la barre des tâches.",
+    "desktopHint": "Affiche des mesures dans une petite fenêtre sur le bureau.",
+    "more": "Les mesures, les styles et les seuils se règlent sur la page Composants."
+  },
   "update": {
     "title": "Rester à jour",
-    "body": "Argus récupère les nouvelles versions depuis GitHub Releases. Les programmes d’installation doivent passer la vérification de signature et sont installés après confirmation.",
+    "body": "Argus récupère les nouvelles versions sur GitHub Releases. Leur signature est vérifiée et rien n’est installé sans confirmation.",
     "check": "Rechercher automatiquement les mises à jour",
     "checkHint": "Environ une minute après le démarrage, puis une fois par jour.",
+    "notifyHint": "Par notification Windows quand Argus est en arrière-plan.",
     "channel": "Canal de mise à jour",
     "stable": "Stable",
     "beta": "Bêta",
@@ -59,24 +64,24 @@
     "routeAuto": "Automatique",
     "routeDirect": "GitHub uniquement",
     "routeProxy": "Via le proxy GitHub uniquement",
-    "proxyNotice": "Les proxys GitHub sont exploités par des tiers, qui peuvent voir l’adresse IP de ce PC et les fichiers téléchargés. La vérification de signature protège contre les mises à jour modifiées.",
+    "proxyNotice": "Les proxys GitHub sont exploités par des tiers, qui peuvent voir l’adresse IP de ce PC et les fichiers téléchargés. Les programmes d’installation doivent passer la vérification de signature et de version.",
     "unavailable": "Cette version ne peut pas se mettre à jour."
   },
   "privilege": {
     "title": "Service privilégié (facultatif)",
     "body": "Argus fonctionne avec des droits standard, qui limitent la lecture, l’arrêt ou le réglage de certains processus système. Le service privilégié facultatif s’exécute en arrière-plan sous SYSTEM et permet de :",
+    "bodyElevated": "Lancé en tant qu’administrateur, Argus gère les processus sans le service privilégié ; seuls les capteurs du noyau et le remplacement du Gestionnaire des tâches l’exigent. Ce service s’exécute sous SYSTEM et permet de :",
     "features": {
       "end": "Terminer, suspendre ou reprendre les processus d’autres utilisateurs, sauf les processus système critiques",
-      "tune": "Régler la priorité et le mode d’efficacité, y compris automatiquement par des règles",
-      "inspect": "Afficher les fichiers utilisés, le trafic réseau et les lectures et écritures disque de chaque processus",
-      "control": "Contrôler les services Windows et fermer les connexions réseau",
+      "tune": "Régler la priorité et le mode d’efficacité (y compris par des règles), ainsi que les priorités d’I/O et mémoire",
+      "inspect": "Afficher les fichiers utilisés, le trafic réseau et les lectures et écritures disque de chaque processus, ainsi que les données SMART des disques",
+      "control": "Contrôler et supprimer les services Windows, et fermer les connexions réseau",
       "sensors": "Accéder aux capteurs du noyau ; le pilote est activé séparément"
     },
     "risk": "L’autorisation est accordée au compte Windows actuel. Tout programme exécuté sous ce compte peut utiliser ces fonctions, qui donnent une partie des droits d’administrateur. Installez ce service uniquement sur un compte que vous utilisez personnellement.",
     "later": "L’installation nécessite une autorisation d’administrateur. Le service peut être installé ou désinstallé plus tard dans Paramètres → Autorisations.",
     "replace": "Les étapes suivantes proposent les capteurs du noyau et le remplacement du Gestionnaire des tâches.",
-    "manage": "Consultez les détails, mettez à jour ou réinstallez le service dans Paramètres → Autorisations.",
-    "elevated": "Argus s’exécute en tant qu’administrateur et peut gérer les processus sans le service privilégié. Les capteurs du noyau et le remplacement du Gestionnaire des tâches nécessitent ce service."
+    "manage": "Consultez les détails, mettez à jour ou réinstallez le service dans Paramètres → Autorisations."
   },
   "sensors": {
     "title": "Capteurs du noyau (facultatif)",
@@ -102,10 +107,12 @@
   "tips": {
     "title": "Configuration terminée",
     "body": "Quelques raccourcis pour gagner du temps :",
-    "pages": "{keys} change de page ; {search} recherche des processus",
-    "menu": "Faites un clic droit sur un processus pour le terminer, changer sa priorité, activer le mode d’efficacité ou ajouter une règle",
+    "pages": "{keys} ou {cycle} change de page ; {search} recherche dans la page actuelle",
+    "menu": "Faites un clic droit sur un processus pour le terminer, changer sa priorité, activer le mode d’efficacité ou ajouter une règle ; Ctrl + clic ou Maj + clic en sélectionne plusieurs pour agir sur tous à la fois",
+    "pick": "Faites glisser le réticule, en haut à droite, sur une fenêtre pour trouver son processus",
     "drop": "Déposez un fichier ou un dossier sur la fenêtre pour trouver les processus qui l’utilisent",
-    "history": "La page Historique conserve l’utilisation des ressources et les processus les plus actifs à chaque instant",
+    "history": "La page Historique conserve l’utilisation des ressources et les processus les plus actifs à chaque instant ; Observer le processus, dans le menu contextuel d’un processus, enregistre en continu les mesures de ce programme",
+    "ai": "Une fois Paramètres → Accès IA activé, les clients IA de cet ordinateur peuvent lire les processus, les performances et l’historique via MCP",
     "reopen": "Ce guide peut être rouvert à tout moment depuis la page À propos."
   },
   "administrator": "Autoriser l’exécution automatique d’Argus en tant qu’administrateur pour gérer les processus et éléments de démarrage d’autres utilisateurs. Désactivé par défaut ; Windows demande une autorisation lors de la première activation."

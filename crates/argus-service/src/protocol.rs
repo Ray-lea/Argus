@@ -1,53 +1,14 @@
-use argus_core::actions::{self, ActionError, CpuSets, IoPriority, MemoryPriority, Priority};
-use argus_core::connections;
-use argus_core::rules::{self, ProcessRule};
-use argus_core::services::{ServiceAction, ServiceCatalog, StartType};
+//! What travels over the service's pipe: requests, replies and the typed
+//! pairs of the two that clients use. Carrying a request out is in
+//! `operations`.
+
+use argus_core::actions::{ActionError, CpuSets, IoPriority, MemoryPriority, Priority};
+use argus_core::services::{ServiceAction, StartType};
+use argus_core::{BirthTime, ProcessBirthMs};
 use serde::{Deserialize, Serialize};
 
 pub const MAX_FRAME: usize = 16 * 1024;
 pub const MAX_REPLY: usize = 1024 * 1024;
-
-pub(crate) struct Context {
-    services: ServiceCatalog,
-    network: crate::network::NetworkMonitor,
-    sensors: crate::sensors::SensorMonitor,
-    disk: crate::disk::DiskMonitor,
-}
-
-impl Context {
-    pub fn new() -> Self {
-        Self {
-            services: ServiceCatalog::default(),
-            network: crate::network::NetworkMonitor::spawn(),
-            sensors: crate::sensors::SensorMonitor::spawn(),
-            disk: crate::disk::DiskMonitor::new(),
-        }
-    }
-
-    #[cfg(test)]
-    pub fn testing() -> Self {
-        Self {
-            services: ServiceCatalog::default(),
-            network: crate::network::NetworkMonitor::disabled(),
-            sensors: crate::sensors::SensorMonitor::disabled(),
-            disk: crate::disk::DiskMonitor::disabled(),
-        }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn with_readers(
-        network: crate::network::NetworkMonitor,
-        sensors: crate::sensors::SensorMonitor,
-        disk: crate::disk::DiskMonitor,
-    ) -> Self {
-        Self {
-            services: ServiceCatalog::default(),
-            network,
-            sensors,
-            disk,
-        }
-    }
-}
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "camelCase", deny_unknown_fields)]
@@ -65,42 +26,42 @@ pub enum Operation {
     },
     ApplyRule {
         pid: u32,
-        create_time: i64,
+        create_time: ProcessBirthMs,
         priority: Option<Priority>,
         efficiency: Option<bool>,
     },
     Terminate {
         pid: u32,
-        create_time: i64,
+        create_time: ProcessBirthMs,
     },
     Priority {
         pid: u32,
-        create_time: i64,
+        create_time: ProcessBirthMs,
         priority: Priority,
     },
     Efficiency {
         pid: u32,
-        create_time: i64,
+        create_time: ProcessBirthMs,
         on: bool,
     },
     IoPriority {
         pid: u32,
-        create_time: i64,
+        create_time: ProcessBirthMs,
         priority: IoPriority,
     },
     MemoryPriority {
         pid: u32,
-        create_time: i64,
+        create_time: ProcessBirthMs,
         priority: MemoryPriority,
     },
     CpuSets {
         pid: u32,
-        create_time: i64,
+        create_time: ProcessBirthMs,
         sets: CpuSets,
     },
     Suspend {
         pid: u32,
-        create_time: i64,
+        create_time: ProcessBirthMs,
         suspend: bool,
     },
     ControlService {
@@ -114,6 +75,12 @@ pub enum Operation {
     /// Removes a service; a running one goes once it has stopped.
     DeleteService {
         name: String,
+    },
+    /// Writes `Start` in the registry key of a packaged service whose SCM
+    /// security descriptor refuses the change.
+    ServiceStartTypeRegistry {
+        name: String,
+        start_type: StartType,
     },
     CloseConnection {
         local_address: String,
@@ -151,6 +118,98 @@ pub enum Reply {
     Handles(argus_core::handles::HandleReport),
     Priority(Priority),
     Error(ActionError),
+    ProtocolMismatch {
+        protocol: u32,
+    },
+}
+
+/// Typed binding between a wire `Operation` and the `Reply` variant expected
+/// from the service (`PROTOCOL = 13`).
+pub trait RpcOperation {
+    type Output;
+    fn into_operation(self) -> Operation;
+    fn parse_reply(reply: Reply) -> crate::util::Result<Self::Output>;
+}
+
+pub(crate) struct PingOp;
+impl RpcOperation for PingOp {
+    type Output = Option<u32>;
+    fn into_operation(self) -> Operation {
+        Operation::Ping
+    }
+    fn parse_reply(reply: Reply) -> crate::util::Result<Self::Output> {
+        match reply {
+            Reply::Pong {
+                sensor_driver_version,
+                ..
+            } => Ok(sensor_driver_version),
+            _ => Err(crate::util::INCOMPATIBLE),
+        }
+    }
+}
+
+pub(crate) struct NetworkSnapshotOp;
+impl RpcOperation for NetworkSnapshotOp {
+    type Output = Option<crate::NetworkFrame>;
+    fn into_operation(self) -> Operation {
+        Operation::NetworkSnapshot
+    }
+    fn parse_reply(reply: Reply) -> crate::util::Result<Self::Output> {
+        match reply {
+            Reply::Network(frame) => Ok(frame),
+            _ => Err(crate::util::INCOMPATIBLE),
+        }
+    }
+}
+
+pub(crate) struct SensorSnapshotOp;
+impl RpcOperation for SensorSnapshotOp {
+    type Output = Box<argus_core::hardware::CpuSensors>;
+    fn into_operation(self) -> Operation {
+        Operation::SensorSnapshot {}
+    }
+    fn parse_reply(reply: Reply) -> crate::util::Result<Self::Output> {
+        match reply {
+            Reply::Sensors(frame) => Ok(frame),
+            _ => Err(crate::util::INCOMPATIBLE),
+        }
+    }
+}
+
+pub(crate) struct DiskSnapshotOp;
+impl RpcOperation for DiskSnapshotOp {
+    type Output = Reply;
+    fn into_operation(self) -> Operation {
+        Operation::DiskSnapshot {}
+    }
+    fn parse_reply(reply: Reply) -> crate::util::Result<Self::Output> {
+        Ok(reply)
+    }
+}
+
+pub(crate) struct ApplyRuleOp {
+    pub pid: u32,
+    pub create_time: ProcessBirthMs,
+    pub priority: Option<Priority>,
+    pub efficiency: Option<bool>,
+}
+impl RpcOperation for ApplyRuleOp {
+    type Output = Result<(), ActionError>;
+    fn into_operation(self) -> Operation {
+        Operation::ApplyRule {
+            pid: self.pid,
+            create_time: self.create_time,
+            priority: self.priority,
+            efficiency: self.efficiency,
+        }
+    }
+    fn parse_reply(reply: Reply) -> crate::util::Result<Self::Output> {
+        match reply {
+            Reply::Done => Ok(Ok(())),
+            Reply::Error(e) => Ok(Err(e)),
+            _ => Err(crate::util::INCOMPATIBLE),
+        }
+    }
 }
 
 impl Operation {
@@ -178,7 +237,10 @@ impl Operation {
             | Self::Suspend {
                 pid, create_time, ..
             } => {
-                if *pid <= 4 || *pid == std::process::id() || *create_time <= 0 {
+                if *pid <= 4
+                    || *pid == std::process::id()
+                    || !matches!(create_time.birth(), BirthTime::Verified(_))
+                {
                     return Err(ActionError::Refused);
                 }
             }
@@ -188,7 +250,10 @@ impl Operation {
                 create_time,
                 sets,
             } => {
-                if *pid <= 4 || *pid == std::process::id() || *create_time <= 0 || !sets.settable()
+                if *pid <= 4
+                    || *pid == std::process::id()
+                    || !matches!(create_time.birth(), BirthTime::Verified(_))
+                    || !sets.settable()
                 {
                     return Err(ActionError::Refused);
                 }
@@ -201,7 +266,7 @@ impl Operation {
             } => {
                 if *pid <= 4
                     || *pid == std::process::id()
-                    || *create_time <= 0
+                    || !matches!(create_time.birth(), BirthTime::Verified(_))
                     || !priority.settable()
                 {
                     return Err(ActionError::Refused);
@@ -209,7 +274,8 @@ impl Operation {
             }
             Self::ControlService { name, .. }
             | Self::ServiceStartType { name, .. }
-            | Self::DeleteService { name } => {
+            | Self::DeleteService { name }
+            | Self::ServiceStartTypeRegistry { name, .. } => {
                 if name.is_empty()
                     || name.len() > 256
                     || name.contains(['\0', '/', '\\'])
@@ -239,119 +305,35 @@ impl Operation {
     }
 }
 
-pub fn execute(operation: Operation, context: &Context, client_pid: u32) -> Reply {
-    if let Err(e) = operation.validate() {
-        return Reply::Error(e);
-    }
-    let result = match operation {
-        Operation::DiskDetails { index } => {
-            // Bound hardware work across clients; a blocked storage driver must
-            // not consume every connection or start concurrent reads of a disk.
-            static READING: std::sync::Mutex<()> = std::sync::Mutex::new(());
-            let Ok(_reading) = READING.try_lock() else {
-                return Reply::Error(ActionError::Refused);
-            };
-            return Reply::DiskDetails(Box::new(
-                argus_core::hardware::disk_details::query_privileged(index),
-            ));
-        }
-        Operation::RestoreTaskManager => crate::taskmgr::restore().map_err(ActionError::Os),
-        Operation::FindHandles { paths } => {
-            return Reply::Handles(crate::handles::scan_local(paths));
-        }
-        Operation::NetworkSnapshot => return Reply::Network(context.network.snapshot()),
-        Operation::SensorSnapshot {} => {
-            return Reply::Sensors(Box::new(context.sensors.snapshot()));
-        }
-        Operation::DiskSnapshot {} => {
-            return match context.disk.snapshot() {
-                Some(Ok(frame)) => Reply::Disk(Some(frame)),
-                Some(Err(failure)) => Reply::DiskFailed(failure),
-                None => Reply::Disk(None),
-            };
-        }
-        Operation::ApplyRule {
-            pid,
-            create_time,
-            priority,
-            efficiency,
-        } => rules::apply_rule(
-            &ProcessRule {
-                id: String::new(),
-                name: String::new(),
-                enabled: true,
-                priority,
-                efficiency,
-            },
-            pid,
-            create_time,
-        ),
-        Operation::Ping => {
-            return Reply::Pong {
-                version: crate::VERSION.into(),
-                protocol: crate::PROTOCOL,
-                diagnostics: crate::diagnostics::snapshot(),
-                sensor_driver_version: crate::driver::running_device_version(),
-            };
-        }
-        // A client cannot ask the broker to bypass the host's self-protection.
-        Operation::Terminate { pid, .. } if pid == client_pid => Err(ActionError::Refused),
-        Operation::Terminate { pid, create_time } => actions::terminate(pid, create_time, false),
-        Operation::Priority {
-            pid,
-            create_time,
-            priority,
-        } => {
-            return match actions::set_priority(pid, create_time, priority) {
-                Ok(p) => Reply::Priority(p),
-                Err(e) => Reply::Error(e),
-            };
-        }
-        Operation::Efficiency {
-            pid,
-            create_time,
-            on,
-        } => actions::set_efficiency_mode(pid, create_time, on),
-        Operation::IoPriority {
-            pid,
-            create_time,
-            priority,
-        } => actions::set_io_priority(pid, create_time, priority).map(|_| ()),
-        Operation::MemoryPriority {
-            pid,
-            create_time,
-            priority,
-        } => actions::set_memory_priority(pid, create_time, priority).map(|_| ()),
-        Operation::CpuSets {
-            pid,
-            create_time,
-            sets,
-        } => actions::set_cpu_sets(pid, create_time, sets).map(|_| ()),
-        // Suspending the host would freeze the window that asked.
-        Operation::Suspend { pid, .. } if pid == client_pid => Err(ActionError::Refused),
-        Operation::Suspend {
-            pid,
-            create_time,
-            suspend,
-        } => actions::set_suspended(pid, create_time, suspend),
-        Operation::ControlService { name, action } => context.services.control(&name, action),
-        Operation::ServiceStartType { name, start_type } => {
-            context.services.set_start_type(&name, start_type)
-        }
-        Operation::DeleteService { name } => context.services.delete(&name),
-        Operation::CloseConnection {
-            local_address,
-            local_port,
-            remote_address,
-            remote_port,
-        } => connections::close_tcp(&local_address, local_port, &remote_address, remote_port),
-    };
-    result.map_or_else(Reply::Error, |_| Reply::Done)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn registry_start_type_guards_the_name_like_the_scm_operation() {
+        let op = |name: &str| Operation::ServiceStartTypeRegistry {
+            name: name.into(),
+            start_type: StartType::Manual,
+        };
+        for name in [
+            "",
+            "ArgusPrivileged",
+            "argusprivilegeddev",
+            r"Foo\..\Bar",
+            "a/b",
+            "x\0",
+        ] {
+            assert!(
+                matches!(op(name).validate(), Err(ActionError::Refused)),
+                "{name}"
+            );
+        }
+        assert!(op("CoworkVMService").validate().is_ok());
+        let json =
+            r#"{"op":"serviceStartTypeRegistry","name":"CoworkVMService","start_type":"manual"}"#;
+        assert!(serde_json::from_str::<Operation>(json).is_ok());
+        assert!(serde_json::from_str::<Operation>(&json.replace("manual", "boot")).is_err());
+    }
 
     #[test]
     fn disk_details_accept_only_a_bounded_disk_number() {
@@ -367,38 +349,15 @@ mod tests {
     }
 
     #[test]
-    fn suspend_refuses_system_service_unresolved_and_client_targets() {
-        let suspend = |pid, create_time| Operation::Suspend {
-            pid,
-            create_time,
-            suspend: true,
-        };
-        for (pid, create_time) in [(0, 1), (4, 1), (std::process::id(), 1), (1234, 0)] {
-            assert!(matches!(
-                suspend(pid, create_time).validate(),
-                Err(ActionError::Refused)
-            ));
-        }
-        assert!(suspend(1234, 1).validate().is_ok());
-        assert!(matches!(
-            execute(suspend(1234, 1), &Context::testing(), 1234),
-            Reply::Error(ActionError::Refused)
-        ));
-        let valid = r#"{"op":"suspend","pid":1234,"create_time":1,"suspend":true"#;
-        assert!(serde_json::from_str::<Operation>(&format!("{valid}}}")).is_ok());
-        assert!(serde_json::from_str::<Operation>(&format!(r#"{valid},"tree":true}}"#)).is_err());
-    }
-
-    #[test]
     fn io_and_memory_priority_refuse_reserved_levels_and_protected_targets() {
         let io = |pid, create_time, priority| Operation::IoPriority {
             pid,
-            create_time,
+            create_time: ProcessBirthMs::from_raw(create_time),
             priority,
         };
         let memory = |pid, create_time| Operation::MemoryPriority {
             pid,
-            create_time,
+            create_time: ProcessBirthMs::from_raw(create_time),
             priority: MemoryPriority::VeryLow,
         };
         for (pid, create_time) in [(0, 1), (4, 1), (std::process::id(), 1), (1234, 0)] {
@@ -438,7 +397,7 @@ mod tests {
     fn cpu_sets_refuse_custom_sets_and_protected_targets() {
         let sets = |pid, create_time, sets| Operation::CpuSets {
             pid,
-            create_time,
+            create_time: ProcessBirthMs::from_raw(create_time),
             sets,
         };
         for (pid, create_time) in [(0, 1), (4, 1), (std::process::id(), 1), (1234, 0)] {
@@ -492,46 +451,6 @@ mod tests {
         assert_eq!(health.predict_failure, None);
         assert_eq!(health.attributes[0].raw, [1, 2, 3, 4, 5, 6]);
         assert_eq!(health.attributes[0].threshold, None);
-    }
-
-    #[test]
-    fn disk_snapshot_is_fixed_and_fits_the_reply_budget() {
-        assert!(serde_json::from_str::<Operation>(r#"{"op":"diskSnapshot","pid":42}"#).is_err());
-        let reply = Reply::Disk(Some(argus_core::disk_process::DiskSnapshot {
-            sampled_at_ms: u64::MAX,
-            counters: vec![
-                (u32::MAX, i64::MAX, u64::MAX, u64::MAX);
-                argus_core::disk_process::MAX_PROCESSES
-            ],
-        }));
-        let bytes = serde_json::to_vec(&reply).unwrap();
-        assert!(bytes.len() < MAX_REPLY);
-        assert!(serde_json::from_slice::<Reply>(&bytes).is_ok());
-        assert!(matches!(
-            execute(Operation::DiskSnapshot {}, &Context::testing(), 123),
-            Reply::Disk(None)
-        ));
-        // A failure crosses as its category and code, nothing else.
-        use argus_core::disk_process::DiskFailure;
-        for failure in [
-            DiskFailure::Query(0xC000_0022_u32 as i32),
-            DiskFailure::Length,
-            DiskFailure::Misaligned,
-            DiskFailure::Truncated,
-            DiskFailure::ProcessId,
-            DiskFailure::TooMany,
-        ] {
-            let bytes = serde_json::to_vec(&Reply::DiskFailed(failure)).unwrap();
-            assert!(matches!(
-                serde_json::from_slice::<Reply>(&bytes).unwrap(),
-                Reply::DiskFailed(back) if back == failure
-            ));
-        }
-        assert_eq!(
-            serde_json::to_string(&Reply::DiskFailed(DiskFailure::Query(-1073741790))).unwrap(),
-            r#"{"kind":"diskFailed","value":{"query":-1073741790}}"#
-        );
-        assert!(serde_json::from_str::<Reply>(r#"{"kind":"diskFailed","value":"path"}"#).is_err());
     }
 
     #[test]
@@ -627,7 +546,7 @@ mod tests {
             lockers: (0..argus_core::handles::MAX_LOCKERS)
                 .map(|pid| argus_core::handles::HandleLocker {
                     pid: pid as u32,
-                    create_time: i64::MAX,
+                    create_time: ProcessBirthMs::from_raw(i64::MAX),
                     name: "\u{0001}".repeat(256),
                     path: "\u{0001}".repeat(1024),
                     count: usize::MAX,
@@ -655,7 +574,7 @@ mod tests {
         assert!(
             Operation::Terminate {
                 pid: 100,
-                create_time: 0
+                create_time: ProcessBirthMs::KERNEL_BOOT
             }
             .validate()
             .is_err()
@@ -663,7 +582,7 @@ mod tests {
         assert!(
             Operation::Terminate {
                 pid: 4,
-                create_time: 1
+                create_time: ProcessBirthMs::from_raw(1)
             }
             .validate()
             .is_err()

@@ -1,114 +1,1242 @@
-//! Which processes own an app window: the test Task Manager uses to list a
-//! process under "Apps" rather than "Background processes".
+//! Which processes own an app window (the test Task Manager uses to list a
+//! process under "Apps" rather than "Background processes"), the window state
+//! and actions offered on a foreground process's context menu, and Z-order
+//! window hit-testing for the crosshair window picker.
 
-use std::collections::HashSet;
+use serde::{Deserialize, Serialize};
 
-use windows::Win32::Foundation::{HWND, LPARAM, RECT};
-use windows::Win32::Graphics::Dwm::{DWM_CLOAKED_SHELL, DWMWA_CLOAKED, DwmGetWindowAttribute};
-use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, FindWindowExW, GW_OWNER, GWL_EXSTYLE, GetClassNameW, GetWindow, GetWindowLongPtrW,
-    GetWindowRect, GetWindowThreadProcessId, IsWindowVisible, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
-};
-use windows::core::{BOOL, w};
+use crate::identity::ProcessBirthMs;
 
-/// Shell surfaces that are visible top-level windows but not apps.
-const SHELL_CLASSES: [&str; 4] = [
-    "Progman",
-    "WorkerW",
-    "Shell_TrayWnd",
-    "Shell_SecondaryTrayWnd",
-];
-
-/// IDs of the processes that own at least one window shown on the taskbar.
-pub fn owners() -> HashSet<u32> {
-    let mut pids = HashSet::new();
-    unsafe {
-        let _ = EnumWindows(Some(visit), LPARAM(&raw mut pids as isize));
-    }
-    pids
+/// Current placement state of a process's main window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum WindowState {
+    Normal,
+    Minimized,
+    Maximized,
 }
 
-unsafe extern "system" fn visit(hwnd: HWND, lparam: LPARAM) -> BOOL {
-    // SAFETY: `owners` passes its set and outlives the enumeration.
-    let pids = unsafe { &mut *(lparam.0 as *mut HashSet<u32>) };
-    if let Some(pid) = app_window_owner(hwnd) {
-        pids.insert(pid);
-    }
-    true.into()
+/// Window management operation for a foreground process, following System
+/// Informer's `Window` submenu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum WindowAction {
+    BringToFront,
+    Restore,
+    Minimize,
+    Maximize,
+    Close,
 }
 
-fn class_name(hwnd: HWND) -> String {
-    let mut buf = [0u16; 64];
-    let len = unsafe { GetClassNameW(hwnd, &mut buf) } as usize;
-    String::from_utf16_lossy(&buf[..len])
+/// A process's front-most taskbar window as a "Window" submenu shows it: the
+/// handle that names the window to the action chosen from the menu, and its
+/// placement.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProcessWindow {
+    /// The window handle (`HWND`) as an integer.
+    pub handle: isize,
+    pub state: WindowState,
 }
 
-fn process_id(hwnd: HWND) -> u32 {
-    let mut pid = 0;
-    unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
-    pid
+/// A visible window hit at a screen point, resolved to its owning process
+/// instance and visible frame bounds `[left, top, right, bottom]`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PickedWindow {
+    pub pid: u32,
+    pub create_time: Option<ProcessBirthMs>,
+    pub bounds: [i32; 4],
 }
 
-fn cloaked(hwnd: HWND) -> u32 {
-    let mut value = 0u32;
-    let ok = unsafe {
-        DwmGetWindowAttribute(
-            hwnd,
-            DWMWA_CLOAKED,
-            (&raw mut value).cast(),
-            size_of::<u32>() as u32,
-        )
+#[cfg(windows)]
+mod native {
+    use std::collections::HashSet;
+    use std::sync::OnceLock;
+
+    use windows::Win32::Foundation::{
+        ERROR_ACCESS_DENIED, ERROR_INVALID_WINDOW_HANDLE, FILETIME, GetLastError, HWND, LPARAM,
+        NTSTATUS, RECT, SetLastError, WIN32_ERROR, WPARAM,
     };
-    if ok.is_ok() { value } else { 0 }
-}
+    use windows::Win32::Graphics::Dwm::{
+        DWM_CLOAKED_SHELL, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute,
+    };
+    use windows::Win32::Graphics::Gdi::{
+        CreateRectRgn, DeleteObject, GetWindowRgn, PtInRegion, RGN_ERROR,
+    };
+    use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
+    use windows::Win32::System::Threading::{
+        GetProcessTimes, OpenProcess, PROCESS_ACCESS_RIGHTS, PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, FindWindowExW, GA_ROOT, GW_OWNER, GWL_EXSTYLE, GetAncestor, GetClassNameW,
+        GetWindow, GetWindowLongPtrW, GetWindowPlacement, GetWindowRect, GetWindowThreadProcessId,
+        IsIconic, IsWindow, IsWindowVisible, PostMessageW, SHOW_WINDOW_CMD, SW_MAXIMIZE,
+        SW_MINIMIZE, SW_RESTORE, SW_SHOWMAXIMIZED, SW_SHOWMINIMIZED, SW_SHOWMINNOACTIVE,
+        SetForegroundWindow, ShowWindowAsync, WINDOWPLACEMENT, WM_CLOSE, WS_EX_APPWINDOW,
+        WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+    };
+    use windows::core::{BOOL, s, w};
 
-/// The process a taskbar window belongs to; None for every other window.
-fn app_window_owner(hwnd: HWND) -> Option<u32> {
-    unsafe {
-        if !IsWindowVisible(hwnd).as_bool() {
+    use super::{PickedWindow, ProcessWindow, WindowAction, WindowState};
+    use crate::actions::{self, ActionError};
+    use crate::identity::{BirthTime, NtBirthTicks, ProcessBirthMs};
+    use crate::util::{OwnedHandle, filetime_ticks};
+
+    fn eq_ascii(wide: &[u16], ascii: &[u8]) -> bool {
+        wide.len() == ascii.len() && wide.iter().zip(ascii).all(|(&w, &b)| w == u16::from(b))
+    }
+
+    /// Shell surfaces that are visible top-level windows but not apps.
+    fn is_shell_class(class: &[u16]) -> bool {
+        eq_ascii(class, b"Progman")
+            || eq_ascii(class, b"WorkerW")
+            || eq_ascii(class, b"Shell_TrayWnd")
+            || eq_ascii(class, b"Shell_SecondaryTrayWnd")
+    }
+
+    fn is_application_frame(class: &[u16]) -> bool {
+        eq_ascii(class, b"ApplicationFrameWindow")
+    }
+
+    fn is_core_window(class: &[u16]) -> bool {
+        eq_ascii(class, b"Windows.UI.Core.CoreWindow")
+    }
+
+    /// IDs of the processes that own at least one window shown on the taskbar.
+    pub fn owners() -> HashSet<u32> {
+        let mut pids = HashSet::new();
+        unsafe {
+            let _ = EnumWindows(Some(visit), LPARAM(&raw mut pids as isize));
+        }
+        pids
+    }
+
+    /// `pid`'s front-most taskbar window and its placement, or `None` when the
+    /// process has no controllable taskbar window (background processes, services,
+    /// or processes whose window has closed).
+    pub fn window(pid: u32) -> Option<ProcessWindow> {
+        if pid == 0 || pid == 4 {
             return None;
         }
-        // Same rule as the taskbar: unowned and not a tool window, unless the
-        // window asks for a taskbar button.
-        let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
-        let owned = GetWindow(hwnd, GW_OWNER).is_ok_and(|owner| !owner.is_invalid());
-        if ex & WS_EX_APPWINDOW.0 == 0 && (ex & WS_EX_TOOLWINDOW.0 != 0 || owned) {
+        let hwnd = find_window(pid)?;
+        Some(ProcessWindow {
+            handle: hwnd.0 as isize,
+            state: placement_state(hwnd)?,
+        })
+    }
+
+    /// Placement state of `pid`'s front-most taskbar window (see `window`).
+    pub fn state(pid: u32) -> Option<WindowState> {
+        window(pid).map(|found| found.state)
+    }
+
+    /// Performs `action` on a taskbar window of the process instance identified
+    /// by `pid` + `create_time`: the window `window` names (the one a menu
+    /// showed), or without one the process's front-most taskbar window.
+    /// Verifying the instance first prevents acting on a reused PID.
+    pub fn control(
+        pid: u32,
+        create_time: ProcessBirthMs,
+        window: Option<isize>,
+        action: WindowAction,
+    ) -> Result<(), ActionError> {
+        if pid == 0 || pid == 4 {
+            return Err(ActionError::Refused);
+        }
+        let BirthTime::Verified(birth) = create_time.birth() else {
+            return Err(ActionError::NotFound);
+        };
+        // Keep the verified handle open across window lookup so the PID cannot be
+        // recycled in between. A process this account may not open is checked
+        // against a snapshot taken after the lookup instead (`instance_confirmed`);
+        // UIPI then decides whether its window takes the operation.
+        let verified = match actions::open_verified(pid, birth, PROCESS_ACCESS_RIGHTS(0)) {
+            Ok(handle) => Some(handle),
+            Err(ActionError::AccessDenied) => None,
+            Err(error) => return Err(error),
+        };
+        let hwnd = target_window(
+            pid,
+            window.map(|raw| HWND(raw as _)),
+            // Taskbar windows are top-level ones, the only kind `EnumWindows`
+            // lists: one the app has since put inside another window is no
+            // longer the window the menu showed.
+            |named| unsafe {
+                IsWindow(Some(named)).as_bool() && GetAncestor(named, GA_ROOT) == named
+            },
+            app_window_owner,
+            || find_window(pid),
+        )?;
+        instance_confirmed(verified.is_some(), || {
+            crate::process::suspension(pid, birth).map(|found| found.is_some())
+        })?;
+        drop(verified);
+
+        match action {
+            WindowAction::BringToFront => {
+                if placement_state(hwnd) == Some(WindowState::Minimized) {
+                    show_async(hwnd, SW_RESTORE)?;
+                }
+                let accepted = unsafe { SetForegroundWindow(hwnd) }.as_bool();
+                foreground_outcome(accepted, || unsafe { IsWindow(Some(hwnd)) }.as_bool())
+            }
+            WindowAction::Restore => show_async(hwnd, SW_RESTORE),
+            WindowAction::Minimize => show_async(hwnd, SW_MINIMIZE),
+            WindowAction::Maximize => show_async(hwnd, SW_MAXIMIZE),
+            WindowAction::Close => post_close(hwnd),
+        }
+    }
+
+    /// The window an action goes to. A window the caller names (the one a
+    /// menu showed when it opened) is used only while it still exists as a
+    /// top-level window and is still a taskbar window of `pid` by the rule that
+    /// found it, a packaged app's frame counting as the app's. Otherwise the
+    /// action fails rather than going to another of the process's windows,
+    /// which nobody chose. Without a named window, the process's front-most
+    /// taskbar window is used.
+    pub(super) fn target_window<W: Copy>(
+        pid: u32,
+        named: Option<W>,
+        exists: impl FnOnce(W) -> bool,
+        owner: impl FnOnce(W) -> Option<u32>,
+        front: impl FnOnce() -> Option<W>,
+    ) -> Result<W, ActionError> {
+        let Some(window) = named else {
+            return front().ok_or(ActionError::NotFound);
+        };
+        if exists(window) && owner(window) == Some(pid) {
+            Ok(window)
+        } else {
+            Err(ActionError::NotFound)
+        }
+    }
+
+    /// Whether the window found for a PID belongs to the instance the action
+    /// names. An open, verified handle proves it: the PID cannot be reused
+    /// while the handle is held. A process this account cannot open (another
+    /// account's, a protected one) needs a snapshot taken after the lookup
+    /// (`listed`): an instance born before the lookup and still running after
+    /// it owned the PID throughout. Without that proof nothing is sent, since
+    /// the window may belong to whichever process has the PID now.
+    pub(super) fn instance_confirmed(
+        opened: bool,
+        listed: impl FnOnce() -> Result<bool, NTSTATUS>,
+    ) -> Result<(), ActionError> {
+        if opened {
+            return Ok(());
+        }
+        match listed() {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(ActionError::NotFound),
+            Err(_) => Err(ActionError::AccessDenied),
+        }
+    }
+
+    /// What came of asking Windows to bring a window to the front. While
+    /// another application holds the foreground (the user moved to it before
+    /// the action ran), Windows refuses and gives no error code; a window that
+    /// closed since it was found is reported as gone.
+    pub(super) fn foreground_outcome(
+        accepted: bool,
+        exists: impl FnOnce() -> bool,
+    ) -> Result<(), ActionError> {
+        if accepted {
+            Ok(())
+        } else if exists() {
+            Err(ActionError::WindowRejected)
+        } else {
+            Err(ActionError::NotFound)
+        }
+    }
+
+    struct WindowSearch {
+        pid: u32,
+        found: Option<HWND>,
+    }
+
+    /// Finds the first taskbar window of `pid` in Z-order (front to back).
+    fn find_window(pid: u32) -> Option<HWND> {
+        let mut search = WindowSearch { pid, found: None };
+        unsafe {
+            let _ = EnumWindows(Some(visit_first), LPARAM(&raw mut search as isize));
+        }
+        search.found
+    }
+
+    unsafe extern "system" fn visit(hwnd: HWND, lparam: LPARAM) -> BOOL {
+        // SAFETY: `owners` passes its set and outlives the enumeration.
+        let pids = unsafe { &mut *(lparam.0 as *mut HashSet<u32>) };
+        if let Some(pid) = app_window_owner(hwnd) {
+            pids.insert(pid);
+        }
+        true.into()
+    }
+
+    unsafe extern "system" fn visit_first(hwnd: HWND, lparam: LPARAM) -> BOOL {
+        // SAFETY: `find_window` passes `search` on the stack and outlives the enumeration.
+        let search = unsafe { &mut *(lparam.0 as *mut WindowSearch) };
+        if app_window_owner(hwnd) == Some(search.pid) {
+            search.found = Some(hwnd);
+            return false.into();
+        }
+        true.into()
+    }
+
+    fn placement_state(hwnd: HWND) -> Option<WindowState> {
+        let mut placement = WINDOWPLACEMENT {
+            length: size_of::<WINDOWPLACEMENT>() as u32,
+            ..Default::default()
+        };
+        unsafe { GetWindowPlacement(hwnd, &mut placement) }.ok()?;
+        Some(match placement.showCmd {
+            cmd if cmd == SW_SHOWMINIMIZED.0 as u32
+                || cmd == SW_MINIMIZE.0 as u32
+                || cmd == SW_SHOWMINNOACTIVE.0 as u32 =>
+            {
+                WindowState::Minimized
+            }
+            cmd if cmd == SW_SHOWMAXIMIZED.0 as u32 => WindowState::Maximized,
+            _ => WindowState::Normal,
+        })
+    }
+
+    fn window_error(hwnd: HWND, error: WIN32_ERROR) -> ActionError {
+        if error == ERROR_ACCESS_DENIED {
+            ActionError::AccessDenied
+        } else if error == ERROR_INVALID_WINDOW_HANDLE || !unsafe { IsWindow(Some(hwnd)) }.as_bool()
+        {
+            ActionError::NotFound
+        } else if error.0 == 0 {
+            ActionError::WindowRejected
+        } else {
+            windows::core::Error::from_hresult(error.to_hresult()).into()
+        }
+    }
+
+    fn show_async(hwnd: HWND, cmd: SHOW_WINDOW_CMD) -> Result<(), ActionError> {
+        unsafe { SetLastError(WIN32_ERROR(0)) };
+        if unsafe { ShowWindowAsync(hwnd, cmd) }.as_bool() {
+            return Ok(());
+        }
+        let error = unsafe { GetLastError() };
+        Err(window_error(hwnd, error))
+    }
+
+    fn post_close(hwnd: HWND) -> Result<(), ActionError> {
+        unsafe { PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0)) }.map_err(|error| {
+            if error.code() == ERROR_INVALID_WINDOW_HANDLE.to_hresult()
+                || !unsafe { IsWindow(Some(hwnd)) }.as_bool()
+            {
+                ActionError::NotFound
+            } else {
+                ActionError::from(error)
+            }
+        })
+    }
+
+    fn class_name_wide(hwnd: HWND, buf: &mut [u16; 64]) -> &[u16] {
+        let len = (unsafe { GetClassNameW(hwnd, buf) } as usize).min(buf.len());
+        &buf[..len]
+    }
+
+    fn process_id(hwnd: HWND) -> u32 {
+        let mut pid = 0;
+        unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
+        pid
+    }
+
+    fn cloaked(hwnd: HWND) -> u32 {
+        let mut value = 0u32;
+        let ok = unsafe {
+            DwmGetWindowAttribute(
+                hwnd,
+                DWMWA_CLOAKED,
+                (&raw mut value).cast(),
+                size_of::<u32>() as u32,
+            )
+        };
+        if ok.is_ok() { value } else { 0 }
+    }
+
+    /// The process a taskbar window belongs to; None for every other window.
+    fn app_window_owner(hwnd: HWND) -> Option<u32> {
+        unsafe {
+            if !IsWindowVisible(hwnd).as_bool() {
+                return None;
+            }
+            // Same rule as the taskbar: unowned and not a tool window, unless the
+            // window asks for a taskbar button.
+            let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
+            let owned = GetWindow(hwnd, GW_OWNER).is_ok_and(|owner| !owner.is_invalid());
+            if ex & WS_EX_APPWINDOW.0 == 0 && (ex & WS_EX_TOOLWINDOW.0 != 0 || owned) {
+                return None;
+            }
+            let mut rect = RECT::default();
+            if GetWindowRect(hwnd, &mut rect).is_err()
+                || rect.right <= rect.left
+                || rect.bottom <= rect.top
+            {
+                return None;
+            }
+        }
+        let mut class_buf = [0u16; 64];
+        let class = class_name_wide(hwnd, &mut class_buf);
+        if is_shell_class(class) {
             return None;
+        }
+        let cloak = cloaked(hwnd);
+        if is_application_frame(class) {
+            // A packaged app's frame belongs to ApplicationFrameHost; the app is
+            // the process behind the core window inside it. A cloaked frame is a
+            // suspended app that is no longer on screen.
+            if cloak != 0 {
+                return None;
+            }
+            let core =
+                unsafe { FindWindowExW(Some(hwnd), None, w!("Windows.UI.Core.CoreWindow"), None) }
+                    .ok()?;
+            let pid = process_id(core);
+            return (pid != 0 && pid != process_id(hwnd)).then_some(pid);
+        }
+        // DWM hides shell surfaces and background windows by cloaking them; the
+        // shell also cloaks windows on other virtual desktops, which still count.
+        // A packaged app's core window shows inside a frame, so one at the top
+        // level that the shell cloaks is not on screen (a suspended Settings, the
+        // input experience host).
+        if cloak != 0 && (cloak != DWM_CLOAKED_SHELL || is_core_window(class)) {
+            return None;
+        }
+        let pid = process_id(hwnd);
+        (pid != 0).then_some(pid)
+    }
+
+    struct PointSearch {
+        x: i32,
+        y: i32,
+        exclude_pid: Option<u32>,
+        found: Option<PickedWindow>,
+    }
+
+    /// Finds the front-most visible, non-cloaked, non-click-through window at
+    /// screen coordinates `(x, y)` and resolves its owning process instance.
+    ///
+    /// If the front-most solid window at `(x, y)` belongs to `exclude_pid`, returns
+    /// `None` rather than piercing through it to windows behind it (matching System
+    /// Informer's window targeting).
+    pub fn pick_at(x: i32, y: i32, exclude_pid: Option<u32>) -> Option<PickedWindow> {
+        let mut search = PointSearch {
+            x,
+            y,
+            exclude_pid,
+            found: None,
+        };
+        unsafe {
+            let _ = EnumWindows(Some(visit_point), LPARAM(&raw mut search as isize));
+        }
+        search.found
+    }
+
+    unsafe extern "system" fn visit_point(hwnd: HWND, lparam: LPARAM) -> BOOL {
+        // SAFETY: `pick_at` passes `search` on the stack and outlives the enumeration.
+        let search = unsafe { &mut *(lparam.0 as *mut PointSearch) };
+        unsafe {
+            if !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() {
+                return true.into();
+            }
+            let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
+            if ex & (WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0)
+                == (WS_EX_LAYERED.0 | WS_EX_TRANSPARENT.0)
+            {
+                return true.into();
+            }
+        }
+        if cloaked(hwnd) != 0 {
+            return true.into();
+        }
+        let Some(rect) = visible_bounds(hwnd) else {
+            return true.into();
+        };
+        if search.x < rect.left
+            || search.x >= rect.right
+            || search.y < rect.top
+            || search.y >= rect.bottom
+            || !point_in_window_region(hwnd, search.x, search.y)
+        {
+            return true.into();
+        }
+        if search.exclude_pid == Some(process_id(hwnd)) {
+            return false.into();
+        }
+        if let Some(pid) = resolve_picked_owner(hwnd)
+            && search.exclude_pid != Some(pid)
+        {
+            search.found = Some(PickedWindow {
+                pid,
+                create_time: process_create_time(pid),
+                bounds: [rect.left, rect.top, rect.right, rect.bottom],
+            });
+        }
+        false.into()
+    }
+
+    fn visible_bounds(hwnd: HWND) -> Option<RECT> {
+        let mut extended = RECT::default();
+        let dwm_ok = unsafe {
+            DwmGetWindowAttribute(
+                hwnd,
+                DWMWA_EXTENDED_FRAME_BOUNDS,
+                (&raw mut extended).cast(),
+                size_of::<RECT>() as u32,
+            )
+        }
+        .is_ok()
+            && extended.right > extended.left
+            && extended.bottom > extended.top;
+        if dwm_ok {
+            return Some(extended);
         }
         let mut rect = RECT::default();
-        if GetWindowRect(hwnd, &mut rect).is_err()
-            || rect.right <= rect.left
-            || rect.bottom <= rect.top
+        unsafe { GetWindowRect(hwnd, &mut rect) }.ok()?;
+        (rect.right > rect.left && rect.bottom > rect.top).then_some(rect)
+    }
+
+    fn point_in_window_region(hwnd: HWND, x: i32, y: i32) -> bool {
+        let rgn = unsafe { CreateRectRgn(0, 0, 0, 0) };
+        if rgn.is_invalid() {
+            return true;
+        }
+        let kind = unsafe { GetWindowRgn(hwnd, rgn) };
+        let inside = if kind == RGN_ERROR {
+            true
+        } else {
+            let mut win_rect = RECT::default();
+            unsafe { GetWindowRect(hwnd, &mut win_rect) }.is_err()
+                || unsafe { PtInRegion(rgn, x - win_rect.left, y - win_rect.top) }.as_bool()
+        };
+        let _ = unsafe { DeleteObject(rgn.into()) };
+        inside
+    }
+
+    fn hung_window_from_ghost(hwnd: HWND) -> Option<HWND> {
+        type HungWindowFromGhostWindowFn = unsafe extern "system" fn(HWND) -> HWND;
+        static FN: OnceLock<Option<HungWindowFromGhostWindowFn>> = OnceLock::new();
+        let resolve = *FN.get_or_init(|| unsafe {
+            let user32 = GetModuleHandleW(w!("user32.dll")).ok()?;
+            let proc = GetProcAddress(user32, s!("HungWindowFromGhostWindow"))?;
+            Some(std::mem::transmute::<
+                unsafe extern "system" fn() -> isize,
+                HungWindowFromGhostWindowFn,
+            >(proc))
+        });
+        let real = unsafe { resolve?(hwnd) };
+        (!real.is_invalid() && !real.0.is_null() && unsafe { IsWindow(Some(real)) }.as_bool())
+            .then_some(real)
+    }
+
+    fn resolve_picked_owner(hwnd: HWND) -> Option<u32> {
+        let target = hung_window_from_ghost(hwnd).unwrap_or(hwnd);
+        let mut class_buf = [0u16; 64];
+        if is_application_frame(class_name_wide(target, &mut class_buf))
+            && let Ok(core) =
+                unsafe { FindWindowExW(Some(target), None, w!("Windows.UI.Core.CoreWindow"), None) }
         {
-            return None;
+            let core_pid = process_id(core);
+            if core_pid != 0 && core_pid != process_id(target) {
+                return Some(core_pid);
+            }
+        }
+        let pid = process_id(target);
+        (pid != 0).then_some(pid)
+    }
+
+    fn process_create_time(pid: u32) -> Option<ProcessBirthMs> {
+        let raw = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok()?;
+        let handle = OwnedHandle(raw);
+        let (mut created, mut exited, mut kernel, mut user) = (
+            FILETIME::default(),
+            FILETIME::default(),
+            FILETIME::default(),
+            FILETIME::default(),
+        );
+        unsafe { GetProcessTimes(handle.0, &mut created, &mut exited, &mut kernel, &mut user) }
+            .ok()?;
+        Some(NtBirthTicks(filetime_ticks(created)).to_birth_ms())
+    }
+}
+
+#[cfg(windows)]
+pub use native::*;
+
+#[cfg(all(test, windows))]
+mod tests {
+    use super::{
+        PickedWindow, ProcessWindow, WindowAction, WindowState, control, owners, pick_at, state,
+        window,
+    };
+    use crate::actions::ActionError;
+    use crate::identity::{NtBirthTicks, ProcessBirthMs};
+    use crate::util::filetime_ticks;
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::sync::{Mutex, OnceLock, mpsc};
+    use std::time::{Duration, Instant};
+    use windows::Win32::Foundation::{FILETIME, HWND, LPARAM, LRESULT, WPARAM};
+    use windows::Win32::Graphics::Gdi::{CreateRectRgn, SetWindowRgn};
+    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows::Win32::System::StationsAndDesktops::{
+        CloseDesktop, CreateDesktopW, DESKTOP_CREATEWINDOW, DESKTOP_ENUMERATE, DESKTOP_READOBJECTS,
+        DESKTOP_WRITEOBJECTS, HDESK, SetThreadDesktop,
+    };
+    use windows::Win32::System::Threading::{
+        GetCurrentProcess, GetCurrentThreadId, GetProcessTimes,
+    };
+    use windows::Win32::UI::HiDpi::{
+        DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetThreadDpiAwarenessContext,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetForegroundWindow,
+        GetMessageW, GetWindowThreadProcessId, HWND_BOTTOM, HWND_TOPMOST, IsWindow, MSG, PM_REMOVE,
+        PeekMessageW, PostThreadMessageW, RegisterClassW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+        SetWindowPos, TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WM_QUIT, WNDCLASSW,
+        WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
+        WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE,
+    };
+    use windows::core::{PCWSTR, w};
+
+    /// Creates a desktop for one test, so windows that a failed test leaves open cannot turn up
+    /// in the window lookups of the tests after it. Each desktop gets a new name: one still in
+    /// use when closed lives on, and creating a desktop under its name would open it again.
+    fn create_isolated_desktop() -> HDESK {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let name: Vec<u16> = format!(
+            "ArgusAppWindows-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::Relaxed)
+        )
+        .encode_utf16()
+        .chain(Some(0))
+        .collect();
+        unsafe {
+            CreateDesktopW(
+                PCWSTR(name.as_ptr()),
+                PCWSTR::null(),
+                None,
+                Default::default(),
+                DESKTOP_CREATEWINDOW.0
+                    | DESKTOP_ENUMERATE.0
+                    | DESKTOP_READOBJECTS.0
+                    | DESKTOP_WRITEOBJECTS.0,
+                None,
+            )
+        }
+        .expect("create isolated desktop")
+    }
+
+    /// Binds the calling thread to the test desktop and makes it per-monitor DPI aware, like
+    /// every thread of the app (its manifest declares PerMonitorV2). The test executable has no
+    /// manifest; left DPI unaware, its windows would be scaled by the system and placed in
+    /// logical units, while `pick_at` reports DWM bounds in physical pixels, so the expected
+    /// bounds would only match at 100 % scaling.
+    fn enter_isolated_desktop(desktop: usize) {
+        unsafe {
+            SetThreadDesktop(HDESK(desktop as _)).expect("bind thread to isolated desktop");
+            assert!(
+                !SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)
+                    .0
+                    .is_null(),
+                "make thread per-monitor DPI aware"
+            );
         }
     }
-    let class = class_name(hwnd);
-    if SHELL_CLASSES.contains(&class.as_str()) {
-        return None;
+
+    fn on_isolated_desktop(body: impl FnOnce(usize) + Send + 'static) {
+        static SERIAL: Mutex<()> = Mutex::new(());
+        let _guard = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
+        let desktop = create_isolated_desktop();
+        let raw = desktop.0 as usize;
+        let (done_tx, done_rx) = mpsc::channel();
+        let monitor = std::thread::spawn(move || {
+            while done_rx.recv_timeout(Duration::from_millis(25)).is_err() {
+                let mut fg_pid = 0;
+                unsafe {
+                    GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut fg_pid));
+                }
+                assert_ne!(
+                    fg_pid,
+                    std::process::id(),
+                    "isolated window test touched the interactive foreground"
+                );
+            }
+        });
+        let result = std::thread::spawn(move || {
+            enter_isolated_desktop(raw);
+            body(raw);
+        })
+        .join();
+        let _ = done_tx.send(());
+        monitor.join().unwrap();
+        // Fails while the window threads of a failed test still use the desktop; it then stays
+        // until the test process exits, out of the other tests' way.
+        let _ = unsafe { CloseDesktop(desktop) };
+        result.unwrap();
     }
-    let cloak = cloaked(hwnd);
-    if class == "ApplicationFrameWindow" {
-        // A packaged app's frame belongs to ApplicationFrameHost; the app is
-        // the process behind the core window inside it. A cloaked frame is a
-        // suspended app that is no longer on screen.
-        if cloak != 0 {
-            return None;
+
+    fn own_create_time() -> ProcessBirthMs {
+        let (mut created, mut exited, mut kernel, mut user) = (
+            FILETIME::default(),
+            FILETIME::default(),
+            FILETIME::default(),
+            FILETIME::default(),
+        );
+        unsafe {
+            GetProcessTimes(
+                GetCurrentProcess(),
+                &mut created,
+                &mut exited,
+                &mut kernel,
+                &mut user,
+            )
+            .expect("own process times");
         }
-        let core =
-            unsafe { FindWindowExW(Some(hwnd), None, w!("Windows.UI.Core.CoreWindow"), None) }
-                .ok()?;
-        let pid = process_id(core);
-        return (pid != 0 && pid != process_id(hwnd)).then_some(pid);
+        NtBirthTicks(filetime_ticks(created)).to_birth_ms()
     }
-    // DWM hides shell surfaces and background windows by cloaking them; the
-    // shell also cloaks windows on other virtual desktops, which still count.
-    // A packaged app's core window shows inside a frame, so one at the top
-    // level that the shell cloaks is not on screen (a suspended Settings, the
-    // input experience host).
-    if cloak != 0 && (cloak != DWM_CLOAKED_SHELL || class == "Windows.UI.Core.CoreWindow") {
-        return None;
+
+    unsafe extern "system" fn test_wndproc(
+        hwnd: HWND,
+        msg: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+    ) -> LRESULT {
+        unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
     }
-    let pid = process_id(hwnd);
-    (pid != 0).then_some(pid)
+
+    fn spawn_window_thread(
+        desktop: usize,
+        ex_style: WINDOW_EX_STYLE,
+        style: WINDOW_STYLE,
+    ) -> (isize, u32, std::thread::JoinHandle<()>) {
+        let (ready_tx, ready_rx) = mpsc::channel();
+        let handle = std::thread::spawn(move || unsafe {
+            enter_isolated_desktop(desktop);
+            static CLASS: OnceLock<()> = OnceLock::new();
+            let hinstance = GetModuleHandleW(None).unwrap();
+            CLASS.get_or_init(|| {
+                let wc = WNDCLASSW {
+                    lpfnWndProc: Some(test_wndproc),
+                    hInstance: hinstance.into(),
+                    lpszClassName: w!("ArgusTestAppWindow"),
+                    ..Default::default()
+                };
+                let _ = RegisterClassW(&wc);
+            });
+            let hwnd = CreateWindowExW(
+                ex_style,
+                w!("ArgusTestAppWindow"),
+                w!("Test Window"),
+                style,
+                40,
+                40,
+                480,
+                320,
+                None,
+                None,
+                Some(hinstance.into()),
+                None,
+            )
+            .expect("create test window");
+            let mut msg = MSG::default();
+            while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+                let _ = TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+            let tid = GetCurrentThreadId();
+            ready_tx.send((hwnd.0 as isize, tid)).unwrap();
+
+            while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+                let _ = TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+            if IsWindow(Some(hwnd)).as_bool() {
+                let _ = DestroyWindow(hwnd);
+            }
+        });
+        let (hwnd, tid) = ready_rx.recv().unwrap();
+        (hwnd, tid, handle)
+    }
+
+    fn stop_window_thread(tid: u32, join: std::thread::JoinHandle<()>) {
+        unsafe {
+            let _ = PostThreadMessageW(tid, WM_QUIT, WPARAM(0), LPARAM(0));
+        }
+        join.join().unwrap();
+    }
+
+    fn wait_until(mut check: impl FnMut() -> bool) -> bool {
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while Instant::now() < deadline {
+            if check() {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        check()
+    }
+
+    #[test]
+    fn a_window_windows_will_not_bring_to_the_front_is_reported() {
+        use super::native::foreground_outcome;
+        // The foreground lock: the user moved to another application before
+        // the action ran, and Windows kept it in front.
+        assert!(matches!(
+            foreground_outcome(false, || true),
+            Err(ActionError::WindowRejected)
+        ));
+        assert!(matches!(
+            foreground_outcome(false, || false),
+            Err(ActionError::NotFound)
+        ));
+        assert!(foreground_outcome(true, || panic!("an accepted request is not checked")).is_ok());
+    }
+
+    #[test]
+    fn an_instance_that_cannot_be_opened_is_acted_on_only_once_a_snapshot_lists_it() {
+        use super::native::instance_confirmed;
+        use windows::Win32::Foundation::{NTSTATUS, STATUS_INSUFFICIENT_RESOURCES};
+        let no_snapshot =
+            || -> Result<bool, NTSTATUS> { panic!("an open handle needs no snapshot") };
+        assert!(instance_confirmed(true, no_snapshot).is_ok());
+        assert!(instance_confirmed(false, || Ok(true)).is_ok());
+        // Not listed after the window lookup: the instance has exited, and the
+        // window found may be its PID's next owner's.
+        assert!(matches!(
+            instance_confirmed(false, || Ok(false)),
+            Err(ActionError::NotFound)
+        ));
+        // Nothing proves whose window it is.
+        assert!(matches!(
+            instance_confirmed(false, || Err(STATUS_INSUFFICIENT_RESOURCES)),
+            Err(ActionError::AccessDenied)
+        ));
+    }
+
+    #[test]
+    fn background_and_tool_windows_report_no_controllable_window() {
+        on_isolated_desktop(|desktop| {
+            let me = std::process::id();
+            assert_eq!(state(0), None);
+            assert_eq!(state(4), None);
+            assert!(matches!(
+                control(0, ProcessBirthMs::KERNEL_BOOT, None, WindowAction::Minimize),
+                Err(ActionError::Refused)
+            ));
+            assert_eq!(state(me), None);
+            assert!(matches!(
+                control(me, own_create_time(), None, WindowAction::Minimize),
+                Err(ActionError::NotFound)
+            ));
+
+            // Invisible window: stays a background process, and naming it
+            // does not make it a window the menu acts on.
+            let (hidden, tid, join) =
+                spawn_window_thread(desktop, WINDOW_EX_STYLE::default(), WS_OVERLAPPEDWINDOW);
+            assert_eq!(state(me), None);
+            assert!(!owners().contains(&me));
+            assert!(matches!(
+                control(me, own_create_time(), Some(hidden), WindowAction::Minimize),
+                Err(ActionError::NotFound)
+            ));
+            stop_window_thread(tid, join);
+
+            // Visible tool window: excluded from taskbar windows and the menu.
+            let (tool, tid, join) =
+                spawn_window_thread(desktop, WS_EX_TOOLWINDOW, WS_OVERLAPPEDWINDOW | WS_VISIBLE);
+            assert_eq!(state(me), None);
+            assert!(!owners().contains(&me));
+            assert!(matches!(
+                control(me, own_create_time(), Some(tool), WindowAction::Minimize),
+                Err(ActionError::NotFound)
+            ));
+            stop_window_thread(tid, join);
+        });
+    }
+
+    #[test]
+    fn a_window_the_menu_showed_is_acted_on_only_while_it_is_still_the_processs() {
+        use super::native::target_window;
+        // The menu showed window 1 of process 7, which has closed since: the
+        // action fails, and window 2, now the process's front-most, is not
+        // taken in its place.
+        assert!(matches!(
+            target_window(7, Some(1), |_| false, |_| Some(7), || Some(2)),
+            Err(ActionError::NotFound)
+        ));
+        // Still a window, but no longer a taskbar window of the process: it
+        // was hidden, or its handle now names another process's window.
+        for owner in [None, Some(8)] {
+            assert!(matches!(
+                target_window(7, Some(1), |_| true, |_| owner, || Some(2)),
+                Err(ActionError::NotFound)
+            ));
+        }
+        // Still the process's: the action goes to it, with no new lookup.
+        let no_lookup = || -> Option<u32> { panic!("a named window is not looked up again") };
+        assert_eq!(
+            target_window(7, Some(1), |_| true, |_| Some(7), no_lookup).ok(),
+            Some(1)
+        );
+        // No window named (a test control): the process's front-most one.
+        assert_eq!(
+            target_window(7, None, |_| panic!(), |_| panic!(), || Some(2)).ok(),
+            Some(2)
+        );
+        assert!(matches!(
+            target_window::<u32>(7, None, |_| true, |_| Some(7), || None),
+            Err(ActionError::NotFound)
+        ));
+    }
+
+    #[test]
+    fn an_action_for_a_window_that_closed_leaves_the_processs_other_windows_alone() {
+        on_isolated_desktop(|desktop| {
+            let me = std::process::id();
+            let created = own_create_time();
+            let (first, first_tid, first_join) = spawn_window_thread(
+                desktop,
+                WINDOW_EX_STYLE::default(),
+                WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+            );
+            let (second, second_tid, second_join) = spawn_window_thread(
+                desktop,
+                WINDOW_EX_STYLE::default(),
+                WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+            );
+
+            // The menu opens on the front-most of the two windows.
+            let shown = window(me).expect("a taskbar window");
+            assert!([first, second].contains(&shown.handle), "{shown:?}");
+            let other = if shown.handle == first { second } else { first };
+
+            // That window closes while the menu is open.
+            control(me, created, Some(shown.handle), WindowAction::Close).expect("close");
+            assert!(wait_until(|| {
+                !unsafe { IsWindow(Some(HWND(shown.handle as _))) }.as_bool()
+            }));
+
+            // The item chosen afterwards fails instead of reaching the other
+            // window, which keeps its placement.
+            assert!(matches!(
+                control(me, created, Some(shown.handle), WindowAction::Minimize),
+                Err(ActionError::NotFound)
+            ));
+            assert_eq!(
+                window(me),
+                Some(ProcessWindow {
+                    handle: other,
+                    state: WindowState::Normal,
+                })
+            );
+
+            // Without a named window, the front-most one takes the action.
+            control(me, created, None, WindowAction::Minimize).expect("minimize");
+            assert!(wait_until(|| state(me) == Some(WindowState::Minimized)));
+
+            stop_window_thread(first_tid, first_join);
+            stop_window_thread(second_tid, second_join);
+        });
+    }
+
+    #[test]
+    fn a_window_docked_into_another_since_the_menu_showed_it_is_left_alone() {
+        use windows::Win32::UI::WindowsAndMessaging::{
+            GWL_STYLE, GetWindowLongPtrW, IsIconic, IsWindowVisible, SetParent, SetWindowLongPtrW,
+            WS_CHILD,
+        };
+        on_isolated_desktop(|desktop| {
+            let me = std::process::id();
+            let created = own_create_time();
+            let (floating, floating_tid, floating_join) = spawn_window_thread(
+                desktop,
+                WINDOW_EX_STYLE::default(),
+                WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+            );
+            let (main, main_tid, main_join) = spawn_window_thread(
+                desktop,
+                WINDOW_EX_STYLE::default(),
+                WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+            );
+
+            // While the menu is open, the app docks the floating window it
+            // showed into its main window, where it stays visible: still this
+            // process's, unowned and with no style that hides taskbar windows.
+            let docked = HWND(floating as _);
+            unsafe {
+                let style = GetWindowLongPtrW(docked, GWL_STYLE) as u32;
+                SetWindowLongPtrW(
+                    docked,
+                    GWL_STYLE,
+                    ((style & !WS_POPUP.0) | WS_CHILD.0) as isize,
+                );
+                SetParent(docked, Some(HWND(main as _))).expect("dock the window");
+                assert!(IsWindowVisible(docked).as_bool());
+            }
+
+            // No longer a taskbar window, it does not take the action.
+            let result = control(me, created, Some(floating), WindowAction::Minimize);
+            assert!(matches!(result, Err(ActionError::NotFound)), "{result:?}");
+            assert!(!unsafe { IsIconic(docked) }.as_bool());
+            assert_eq!(
+                window(me),
+                Some(ProcessWindow {
+                    handle: main,
+                    state: WindowState::Normal,
+                })
+            );
+
+            stop_window_thread(floating_tid, floating_join);
+            stop_window_thread(main_tid, main_join);
+        });
+    }
+
+    #[test]
+    fn window_actions_follow_placement_and_guard_against_pid_reuse() {
+        on_isolated_desktop(|desktop| {
+            let me = std::process::id();
+            let created = own_create_time();
+            let (raw_hwnd, tid, join) = spawn_window_thread(
+                desktop,
+                WINDOW_EX_STYLE::default(),
+                WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+            );
+
+            assert!(owners().contains(&me));
+            assert_eq!(state(me), Some(WindowState::Normal));
+
+            // Mismatched creation time (reused PID) is rejected without
+            // touching the window, whether or not the window is named.
+            for named in [None, Some(raw_hwnd)] {
+                assert!(matches!(
+                    control(
+                        me,
+                        ProcessBirthMs::from_raw(created.raw() + 1_000),
+                        named,
+                        WindowAction::Minimize
+                    ),
+                    Err(ActionError::NotFound)
+                ));
+            }
+            assert_eq!(state(me), Some(WindowState::Normal));
+
+            // The window named as the menu names it. Maximize -> BringToFront
+            // keeps it maximized -> Restore returns to normal.
+            let shown = Some(raw_hwnd);
+            control(me, created, shown, WindowAction::Maximize).expect("maximize");
+            assert!(wait_until(|| state(me) == Some(WindowState::Maximized)));
+
+            // A desktop without input may not take a foreground window; that
+            // is reported, and the placement is left alone either way.
+            let front = control(me, created, shown, WindowAction::BringToFront);
+            assert!(
+                matches!(front, Ok(()) | Err(ActionError::WindowRejected)),
+                "{front:?}"
+            );
+            assert_eq!(state(me), Some(WindowState::Maximized));
+
+            control(me, created, shown, WindowAction::Restore).expect("restore from maximized");
+            assert!(wait_until(|| state(me) == Some(WindowState::Normal)));
+
+            // Minimize -> BringToFront restores the minimized window back onto the desktop.
+            control(me, created, shown, WindowAction::Minimize).expect("minimize");
+            assert!(wait_until(|| state(me) == Some(WindowState::Minimized)));
+
+            let front = control(me, created, shown, WindowAction::BringToFront);
+            assert!(
+                matches!(front, Ok(()) | Err(ActionError::WindowRejected)),
+                "{front:?}"
+            );
+            assert!(wait_until(|| state(me) == Some(WindowState::Normal)));
+
+            // Close posts WM_CLOSE, destroying the window cleanly.
+            control(me, created, shown, WindowAction::Close).expect("close window");
+            assert!(wait_until(|| {
+                !unsafe { IsWindow(Some(HWND(raw_hwnd as _))) }.as_bool()
+            }));
+            assert_eq!(state(me), None);
+            for named in [None, shown] {
+                assert!(matches!(
+                    control(me, created, named, WindowAction::Restore),
+                    Err(ActionError::NotFound)
+                ));
+            }
+
+            stop_window_thread(tid, join);
+        });
+    }
+
+    fn spawn_positioned_window(
+        desktop: usize,
+        ex_style: WINDOW_EX_STYLE,
+        style: WINDOW_STYLE,
+        bounds: [i32; 4],
+    ) -> (isize, u32, std::thread::JoinHandle<()>) {
+        let (ready_tx, ready_rx) = mpsc::channel();
+        let handle = std::thread::spawn(move || unsafe {
+            enter_isolated_desktop(desktop);
+            static CLASS: OnceLock<()> = OnceLock::new();
+            let hinstance = GetModuleHandleW(None).unwrap();
+            CLASS.get_or_init(|| {
+                let wc = WNDCLASSW {
+                    lpfnWndProc: Some(test_wndproc),
+                    hInstance: hinstance.into(),
+                    lpszClassName: w!("ArgusTestPickerWindow"),
+                    ..Default::default()
+                };
+                let _ = RegisterClassW(&wc);
+            });
+            let hwnd = CreateWindowExW(
+                ex_style,
+                w!("ArgusTestPickerWindow"),
+                w!("Picker Target"),
+                style,
+                bounds[0],
+                bounds[1],
+                bounds[2] - bounds[0],
+                bounds[3] - bounds[1],
+                None,
+                None,
+                Some(hinstance.into()),
+                None,
+            )
+            .expect("create positioned test window");
+            let mut msg = MSG::default();
+            while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+                let _ = TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+            let tid = GetCurrentThreadId();
+            ready_tx.send((hwnd.0 as isize, tid)).unwrap();
+
+            while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+                let _ = TranslateMessage(&msg);
+                DispatchMessageW(&msg);
+            }
+            if IsWindow(Some(hwnd)).as_bool() {
+                let _ = DestroyWindow(hwnd);
+            }
+        });
+        let (hwnd, tid) = ready_rx.recv().unwrap();
+        (hwnd, tid, handle)
+    }
+
+    #[test]
+    fn pick_at_follows_z_order_regions_and_skips_click_through_overlays() {
+        on_isolated_desktop(|desktop| {
+            let me = std::process::id();
+            let created = own_create_time();
+
+            // Empty desktop returns None.
+            assert_eq!(pick_at(200, 200, None), None);
+
+            // Invisible window is ignored.
+            let (_, hidden_tid, hidden_join) = spawn_positioned_window(
+                desktop,
+                WINDOW_EX_STYLE::default(),
+                WS_POPUP,
+                [100, 100, 400, 300],
+            );
+            assert_eq!(pick_at(200, 200, None), None);
+            stop_window_thread(hidden_tid, hidden_join);
+
+            // Back window at [100, 100, 500, 400], front window overlapping [150, 150, 350, 300].
+            let (back_raw, back_tid, back_join) = spawn_positioned_window(
+                desktop,
+                WS_EX_NOACTIVATE,
+                WS_POPUP | WS_VISIBLE,
+                [100, 100, 500, 400],
+            );
+            let (front_raw, front_tid, front_join) = spawn_positioned_window(
+                desktop,
+                WS_EX_NOACTIVATE,
+                WS_POPUP | WS_VISIBLE,
+                [150, 150, 350, 300],
+            );
+            unsafe {
+                let _ = SetWindowPos(
+                    HWND(back_raw as _),
+                    Some(HWND_BOTTOM),
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                );
+            }
+
+            // Overlap hits the front window; uncovered margin hits the back window.
+            assert_eq!(
+                pick_at(200, 200, None),
+                Some(PickedWindow {
+                    pid: me,
+                    create_time: Some(created),
+                    bounds: [150, 150, 350, 300],
+                })
+            );
+            assert_eq!(
+                pick_at(450, 350, None),
+                Some(PickedWindow {
+                    pid: me,
+                    create_time: Some(created),
+                    bounds: [100, 100, 500, 400],
+                })
+            );
+            assert_eq!(pick_at(50, 50, None), None);
+
+            // Excluding the front-most window's PID returns None rather than piercing through it.
+            assert_eq!(pick_at(200, 200, Some(me)), None);
+
+            // A click-through topmost layered overlay (such as the picker's highlight frame)
+            // is skipped, still hitting the target window underneath.
+            let (overlay_raw, overlay_tid, overlay_join) = spawn_positioned_window(
+                desktop,
+                WS_EX_LAYERED
+                    | WS_EX_TRANSPARENT
+                    | WS_EX_TOOLWINDOW
+                    | WS_EX_TOPMOST
+                    | WS_EX_NOACTIVATE,
+                WS_POPUP | WS_VISIBLE,
+                [140, 140, 360, 310],
+            );
+            unsafe {
+                let _ = SetWindowPos(
+                    HWND(overlay_raw as _),
+                    Some(HWND_TOPMOST),
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                );
+            }
+            assert_eq!(
+                pick_at(200, 200, None).map(|w| w.bounds),
+                Some([150, 150, 350, 300])
+            );
+            stop_window_thread(overlay_tid, overlay_join);
+
+            // A shaped window with a region cutout lets points outside its region hit the window behind.
+            unsafe {
+                let rgn = CreateRectRgn(0, 0, 80, 80);
+                assert_ne!(SetWindowRgn(HWND(front_raw as _), Some(rgn), false), 0);
+            }
+            assert_eq!(
+                pick_at(180, 180, None).map(|w| w.bounds),
+                Some([150, 150, 350, 300])
+            );
+            assert_eq!(
+                pick_at(280, 260, None).map(|w| w.bounds),
+                Some([100, 100, 500, 400])
+            );
+
+            stop_window_thread(front_tid, front_join);
+            stop_window_thread(back_tid, back_join);
+        });
+    }
 }

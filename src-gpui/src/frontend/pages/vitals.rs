@@ -3,12 +3,13 @@
 //!
 //! The curve fills its card under a headroom that holds the top of its scale,
 //! and fades out to the left under the card's text. The chart layer draws
-//! curves over the page, so it also draws that text and the scrim that fades
-//! the curve out under it (`charts::Overlay`); the page lays the same text out
-//! with transparent ink, for its tooltips and test anchors.
+//! curves over the page, so it also draws the text above them (`charts::Overlay`).
+//! The page lays the same text out with transparent ink for its tooltips and test anchors.
 use super::*;
+use crate::frontend::state::ProcessChromeMeasurement;
+use crate::frontend::units::{ByteUnit, ByteUnitExt, GIGA};
 use charts::{Line, Look, Overlay, Scale};
-use gpui_kit::gpui::transparent_black;
+use gpui_kit::gpui::{linear_color_stop, linear_gradient, transparent_black};
 
 /// Where a card's tooltip wraps, as the table's own tips do: a sentence
 /// or two stays inside a window that isn't maximized.
@@ -28,16 +29,22 @@ impl BandMode {
             _ => Self::Auto,
         }
     }
-    /// Whether the band shows over a process page `page` tall, where it
-    /// needs `minimum` (the band, the header and ten rows). Before the page
-    /// was first laid out (`None`), Automatic counts on the room it has in
-    /// most windows.
-    fn visible(self, page: Option<Pixels>, minimum: Pixels) -> bool {
+    /// The table rows the band leaves room for: ten for Automatic, and
+    /// always the rows down to the first process (group headings included).
+    fn minimum_rows(self, rows_through_first_process: usize) -> usize {
         match self {
-            Self::Auto => page.is_none_or(|page| page >= minimum),
-            Self::Show => true,
-            Self::Hide => false,
+            Self::Auto => 10.max(rows_through_first_process),
+            Self::Show | Self::Hide => rows_through_first_process,
         }
+    }
+
+    /// Whether the band shows over a process page `page` tall, where it
+    /// needs `minimum` (the band, the header and `minimum_rows`). Always
+    /// shown gives way only while the window leaves no room for a process.
+    /// Before the page was first laid out (`None`), the band counts on the
+    /// room it has in most windows.
+    fn visible(self, page: Option<Pixels>, minimum: Pixels) -> bool {
+        self != Self::Hide && page.is_none_or(|height| height >= minimum)
     }
 }
 
@@ -52,28 +59,74 @@ fn band_transition(measured: bool) -> (&'static str, &'static str) {
 }
 
 impl Desktop {
-    fn vitals_page_minimum() -> Pixels {
-        theme::dimension("vitalsHeight") + px(10.) + tables::process_table_height(10)
+    fn vitals_mode(&self) -> BandMode {
+        BandMode::parse(&self.prefs.get::<String>("vitalsMode", "auto".into()))
+    }
+
+    fn table_height_below_vitals(&self, mode: BandMode) -> Pixels {
+        let rows_through_first_process = self
+            .process
+            .rows
+            .iter()
+            .position(|row| row.section.is_none())
+            .map_or(1, |index| index + 1);
+        tables::process_table_height(mode.minimum_rows(rows_through_first_process))
+    }
+
+    fn vitals_page_minimum(&self, mode: BandMode) -> Pixels {
+        theme::dimension("vitalsHeight") + px(10.) + self.table_height_below_vitals(mode)
+    }
+
+    /// The process table's least height: its header and the rows down to
+    /// the first process.
+    pub(in crate::frontend) fn minimum_process_table_height(&self) -> Pixels {
+        self.table_height_below_vitals(BandMode::Show)
     }
 
     /// Measures the page area, which the process page fills, on every page
     /// and while the processes load: the process page's first render then
     /// already knows whether the band fits.
-    pub(in crate::frontend) fn page_height_observer(&self, cx: &Context<Self>) -> AnyElement {
-        let height = self.process_page_height.clone();
-        let minimum = Self::vitals_page_minimum();
+    pub(in crate::frontend) fn page_height_observer(
+        &self,
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> AnyElement {
+        let height = self.process.page_height.clone();
+        let minimum = self.vitals_page_minimum(self.vitals_mode());
+        let measure_regular =
+            self.nav.page == Page::Processes && !self.compact_process_toolbar(window);
+        let regular_chrome = self.process.regular_chrome.clone();
+        let top_navigation = self.navigation_at_top(window);
+        let bar_width = self.page_bar_width(window);
+        let minimum_table = self.minimum_process_table_height();
         let owner = cx.entity().downgrade();
         canvas(
             move |bounds, window, cx| {
                 let fits = |page: Option<Pixels>| page.map(|page| page >= minimum);
                 let previous = height.replace(Some(bounds.size.height));
-                if fits(previous) != fits(Some(bounds.size.height)) {
+                let needs_compact_toolbar = if measure_regular {
+                    let viewport = window.viewport_size();
+                    let chrome = ProcessChromeMeasurement {
+                        bar_width,
+                        reserved_height: viewport.height - bounds.size.height,
+                        top_navigation,
+                    };
+                    regular_chrome.replace(Some(chrome)) != Some(chrome)
+                        && bounds.size.height < minimum_table
+                } else {
+                    false
+                };
+                if needs_compact_toolbar || fits(previous) != fits(Some(bounds.size.height)) {
+                    if needs_compact_toolbar {
+                        window.defer_presentation_until_layout();
+                    }
                     let owner = owner.clone();
                     // Observe the full page, never the table enlarged by hiding the
-                    // band. Only crossing the fixed budget needs a new page render.
+                    // band. Only crossing the budget, or a regular bar that leaves
+                    // no process row, needs a new page render.
                     window.defer(cx, move |_, cx| {
                         let _ = owner.update(cx, |this, cx| {
-                            if this.page == "processes" {
+                            if this.nav.page == Page::Processes {
                                 cx.notify();
                             }
                         });
@@ -88,8 +141,11 @@ impl Desktop {
     }
 
     fn show_vitals_band(&self) -> bool {
-        BandMode::parse(&self.prefs.get::<String>("vitalsMode", "auto".into()))
-            .visible(self.process_page_height.get(), Self::vitals_page_minimum())
+        let mode = self.vitals_mode();
+        mode.visible(
+            self.process.page_height.get(),
+            self.vitals_page_minimum(mode),
+        )
     }
 
     pub(in crate::frontend) fn vitals_band(
@@ -100,19 +156,22 @@ impl Desktop {
         // Keep the charts at their full size while revealing their viewport;
         // raster dimensions and history never shrink with the accordion.
         let full = theme::dimension("vitalsHeight") + px(10.);
+        let available = self.process.page_height.get().map_or(full, |height| {
+            (height - self.minimum_process_table_height()).clamp(px(0.), full)
+        });
         let target = if self.show_vitals_band() {
             full
         } else {
             px(0.)
         };
         let height = gpui_kit::base::motion::transition(
-            band_transition(self.process_page_height.get().is_some()),
+            band_transition(self.process.page_height.get().is_some()),
             target,
             theme::transition_slow(cx),
             window,
             cx,
         )
-        .clamp(px(0.), full);
+        .clamp(px(0.), available);
         let content = (height > px(0.)).then(|| {
             self.region(
                 regions::RegionKind::Vitals,
@@ -123,7 +182,7 @@ impl Desktop {
                 cx,
             )
         });
-        let anchors = self.ui.anchors.clone();
+        let anchors = self.nav.anchors.clone();
         div()
             .relative()
             .w_full()
@@ -148,10 +207,14 @@ impl Desktop {
             .into_any_element()
     }
 
-    pub(in crate::frontend) fn vitals_band_state(&self) -> Value {
-        let shown = self.page == "processes" && self.show_vitals_band();
-        let height = if self.page == "processes" {
-            self.ui
+    /// `inspectLayout.vitals`. `scale` is the window's scale factor: layout
+    /// puts the band's edges on whole device pixels, so at a fractional scale
+    /// its height comes to rest up to one device pixel from the target (138
+    /// reads 137.6 at 125 %), and the band counts as settled within that.
+    pub(in crate::frontend) fn vitals_band_state(&self, scale: f32) -> Value {
+        let shown = self.nav.page == Page::Processes && self.show_vitals_band();
+        let height = if self.nav.page == Page::Processes {
+            self.nav
                 .anchors
                 .borrow()
                 .get("vitals-band")
@@ -164,16 +227,15 @@ impl Desktop {
         } else {
             0.
         };
-        json!({"targetVisible":shown,"items":self.rows.iter().filter(|row|row.section.is_none()).count(),"height":height,
-            "pageHeight":self.process_page_height.get().map(f32::from),"requiredHeight":f32::from(Self::vitals_page_minimum()),
-            "settled":(height-target).abs()<0.1,
-            "activeCharts":self.active_charts.borrow().iter().filter(|key|key.starts_with("vital-")).count()})
+        json!({"targetVisible":shown,"items":self.process.rows.iter().filter(|row|row.section.is_none()).count(),"height":height,"target":target,
+            "pageHeight":self.process.page_height.get().map(f32::from),"requiredHeight":f32::from(self.vitals_page_minimum(self.vitals_mode())),
+            "settled":(height-target).abs()<1./scale,
+            "activeCharts":self.charts.active.borrow().iter().filter(|key|key.starts_with("vital-")).count()})
     }
 }
 
-/// Across the card, where the scrim over the curve begins to fade and where
-/// it has faded out.
-const SCRIM: (f32, f32) = (0.22, 0.66);
+/// Fractions of the card where the curve and scale rule start and finish fading in.
+const CURVE_FADE: (f32, f32) = (0.22, 0.66);
 /// The plot's bottom over the card's: the band's rounded bottom corners
 /// leave the window's backdrop showing, where curves would stand out of the
 /// band and Windows would draw them again with every frame. The curves meet
@@ -212,8 +274,6 @@ enum Readings {
 /// A vital card's text, laid out alike by the page and by the chart layer.
 struct Face {
     index: usize,
-    first: bool,
-    last: bool,
     name: String,
     color: Hsla,
     figure: String,
@@ -362,7 +422,11 @@ impl Face {
                     .left_0()
                     .right_0()
                     .h(px(1.))
-                    .bg(self.color.opacity(SCALE_LINE)),
+                    .bg(linear_gradient(
+                        90.,
+                        linear_color_stop(self.color.opacity(0.), CURVE_FADE.0),
+                        linear_color_stop(self.color.opacity(SCALE_LINE), CURVE_FADE.1),
+                    )),
             )
             .child(
                 div()
@@ -378,52 +442,6 @@ impl Face {
                     .child(self.scale.clone()),
             )
     }
-    /// What the chart layer draws over the curve: the scrim that fades the
-    /// curve out under the text (only as far as it is not yet clear), the
-    /// card's hover and press tints, and the text.
-    fn overlay(&self) -> AnyElement {
-        let p = self.palette;
-        let group = SharedString::from(format!("vital-face-{}", self.index));
-        let (first, last) = (self.first, self.last);
-        let round = move |on: bool| if on { px(CORNER) } else { px(0.) };
-        let scrim = canvas(
-            |_, _, _| {},
-            move |card, _, window, _| {
-                let piece = Bounds::new(
-                    card.origin,
-                    size(card.size.width * SCRIM.1, card.size.height),
-                );
-                let corners = Corners {
-                    top_left: round(first),
-                    bottom_left: round(first),
-                    ..Corners::default()
-                };
-                charts::paint_fade(window, card, piece, corners, p.chart_surface, SCRIM);
-            },
-        )
-        .absolute()
-        .inset_0();
-        div()
-            .id(group.clone())
-            .group(group.clone())
-            .relative()
-            .size_full()
-            .child(scrim)
-            // Over the curve and the scrim alike, so that the whole card takes
-            // one tint (the page leaves its own out).
-            .child(
-                div()
-                    .id("vital-tint")
-                    .absolute()
-                    .inset_0()
-                    .when(first, |d| d.rounded_l(px(CORNER)))
-                    .when(last, |d| d.rounded_r(px(CORNER)))
-                    .group_hover(group.clone(), move |s| s.bg(p.hover))
-                    .group_active(group, move |s| s.bg(p.press)),
-            )
-            .child(self.body(None))
-            .into_any_element()
-    }
 }
 impl Desktop {
     pub(in crate::frontend) fn vitals(
@@ -431,15 +449,18 @@ impl Desktop {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let p = self.palette;
-        let sys = &self.snapshot["system"];
-        let hw = &self.snapshot["hardware"];
+        let Some(snapshot) = self.snapshot.as_ref() else {
+            return div().into_any_element();
+        };
+        let p = self.nav.palette;
+        let sys = &snapshot.system;
+        let hw = &snapshot.hardware;
         let cpu_metrics = [
             (
                 "vital-cpu-frequency",
-                hw["cpuMhz"].as_f64().map(|v| {
+                hw.cpu_mhz.map(|v| {
                     (
-                        crate::regional::number!("{:.2} GHz", v / 1000.),
+                        crate::regional::number!("{:.2} GHz", f64::from(v) / 1000.),
                         label("performance.cpu.speed"),
                     )
                 }),
@@ -449,50 +470,39 @@ impl Desktop {
                 performance::cpu_temperature(hw).map(|v| {
                     (
                         crate::regional::number!("{v:.0} °C"),
-                        label(if performance::has_die_temperature(hw) {
-                            "common.resource.temperature"
-                        } else {
-                            "processes.vitals.acpiTemperature"
-                        }),
+                        label("common.resource.temperature"),
                     )
                 }),
             ),
             (
                 "vital-cpu-power",
-                performance::cpu_power(&hw["power"])
+                performance::cpu_power(&hw.power)
                     .map(|(v, source)| (format!("{} W", charts::watts(v)), label(source))),
             ),
         ];
-        let disk = model::disk_rate(values(&hw["disks"]));
-        let busiest = values(&hw["disks"])
+        let disk = model::disk_rate(&hw.disks);
+        let busiest = hw
+            .disks
             .iter()
-            .filter(|disk| disk["active"].is_number())
-            .max_by(|a, b| number(a, "active").total_cmp(&number(b, "active")));
+            .filter(|disk| disk.active.is_some())
+            .max_by(|a, b| a.active.unwrap_or(0.).total_cmp(&b.active.unwrap_or(0.)));
         // The busiest GPU; the first one listed while they are equally busy.
-        let gpu = values(&hw["gpus"])
-            .iter()
-            .fold(None::<&Value>, |busiest, g| match busiest {
-                Some(b) if number(g, "util") <= number(b, "util") => Some(b),
-                _ => Some(g),
-            });
-        let rx = values(&hw["nics"])
-            .iter()
-            .map(|n| number(n, "rx"))
-            .sum::<f64>();
-        let tx = values(&hw["nics"])
-            .iter()
-            .map(|n| number(n, "tx"))
-            .sum::<f64>();
+        let gpu =
+            hw.gpus.iter().fold(
+                None::<&argus_core::hardware::GpuStats>,
+                |busiest, g| match busiest {
+                    Some(b) if g.util <= b.util => Some(b),
+                    _ => Some(g),
+                },
+            );
+        let rx = hw.nics.iter().map(|n| n.rx as f64).sum::<f64>();
+        let tx = hw.nics.iter().map(|n| n.tx as f64).sum::<f64>();
         let bits = self.prefs.get::<String>("netUnit", "bytes".into()) == "bits";
         // Overview charts share throughput steps with device and history charts.
-        let peak = |key: &str| {
-            self.timeline
-                .samples
-                .get(key)
-                .map(|s| s.iter().filter_map(|(_, v)| *v).fold(0., f64::max))
-                .unwrap_or(0.)
-        };
-        let gb = |bytes: f64| crate::regional::number!("{:.1}", bytes / 1073741824.);
+        let peak = |key: &model::SeriesKey| self.charts.timeline.max_value(key);
+        let units = ByteUnit::current();
+        let gb = |bytes: f64| units.gigabytes(bytes);
+        let gb_symbol = units.symbol(GIGA);
         let split = |value: String| -> (String, String) {
             value
                 .split_once(' ')
@@ -500,29 +510,23 @@ impl Desktop {
                 .unwrap_or((value, String::new()))
         };
         let disk_value = split(
-            disk.map(|value| {
-                if value < 1. {
-                    "0 KB/s".into()
-                } else {
-                    theme::bytes(value, true)
-                }
-            })
-            .unwrap_or_else(|| label("format.missing")),
+            disk.map(charts::byte_rate)
+                .unwrap_or_else(|| label("format.missing")),
         );
         let net_value = split(if rx + tx < 1. {
-            if bits {
-                "0 Kbps".into()
-            } else {
-                "0 KB/s".into()
-            }
+            theme::idle_rate(bits)
         } else {
             theme::network(rx + tx, bits)
         });
-        let mem_total = number(sys, "memTotal").max(1.);
-        let mem_percent = (number(sys, "memUsed") / mem_total * 100.).round();
-        let disk_top = charts::rate_ceiling(peak("totals.disk"), charts::RateScale::Disk);
-        let net_top =
-            charts::rate_ceiling(peak("totals.network"), charts::RateScale::Network(bits));
+        let mem_total = (sys.mem_total as f64).max(1.);
+        let mem_used = sys.mem_used as f64;
+        let mem_percent = (mem_used / mem_total * 100.).round();
+        let disk_top =
+            charts::rate_ceiling(peak(&model::SeriesKey::TotalsDisk), charts::RateScale::Disk);
+        let net_top = charts::rate_ceiling(
+            peak(&model::SeriesKey::TotalsNetwork),
+            charts::RateScale::Network(bits),
+        );
         let known = |metrics: Vec<(&'static str, Option<(String, String)>)>| {
             Readings::Metrics(
                 metrics
@@ -540,7 +544,7 @@ impl Desktop {
                 color: p.cpu,
                 top: 100.,
                 scale: "100%".into(),
-                figure: format!("{}", number(sys, "cpu").round()),
+                figure: format!("{}", f64::from(sys.cpu).round()),
                 unit: "%".into(),
                 readings: known(cpu_metrics.into()),
                 figure_tip: None,
@@ -551,9 +555,9 @@ impl Desktop {
                 key: "system.memUsed",
                 color: p.memory,
                 top: mem_total,
-                scale: format!("{} GB", gb(mem_total)),
-                figure: gb(number(sys, "memUsed")),
-                unit: format!("/ {} GB", gb(mem_total)),
+                scale: format!("{} {gb_symbol}", gb(mem_total)),
+                figure: gb(mem_used),
+                unit: format!("/ {} {gb_symbol}", gb(mem_total)),
                 // Whole-system usage, unlike the process rows' private working sets.
                 readings: Readings::Detail(
                     format!("{mem_percent}%"),
@@ -566,9 +570,8 @@ impl Desktop {
                 device: format!(
                     "disk:{}",
                     busiest
-                        .or_else(|| values(&hw["disks"]).first())
-                        .map(|d| d["info"]["index"].clone())
-                        .unwrap_or(json!(0))
+                        .or_else(|| hw.disks.first())
+                        .map_or(0, |d| d.info.index)
                 ),
                 key: "totals.disk",
                 color: p.io,
@@ -578,10 +581,11 @@ impl Desktop {
                 unit: disk_value.1,
                 readings: Readings::Detail(
                     busiest
-                        .map(|d| {
+                        .and_then(|d| d.active)
+                        .map(|active| {
                             tr!(
                                 "processes.vitals.diskActive",
-                                value = number(d, "active").round() as u64
+                                value = f64::from(active).round() as u64
                             )
                         })
                         .unwrap_or_default(),
@@ -593,9 +597,9 @@ impl Desktop {
                 id: "network",
                 device: format!(
                     "nic:{}",
-                    values(&hw["nics"])
+                    hw.nics
                         .first()
-                        .map(|n| text(&n["info"], "id"))
+                        .map(|n| n.info.id.as_str())
                         .unwrap_or_default()
                 ),
                 key: "totals.network",
@@ -616,33 +620,32 @@ impl Desktop {
             },
         ];
         if let Some(gpu) = gpu {
-            let power = gpu["boardPower"]
-                .as_f64()
-                .map(|v| format!("{} W", charts::watts(v)))
+            let power = gpu
+                .board_power
+                .map(|v| format!("{} W", charts::watts(f64::from(v))))
                 .or_else(|| {
-                    gpu["power"]
-                        .as_f64()
+                    gpu.power
                         .filter(|v| *v > 0.)
-                        .map(|v| crate::regional::number!("{v:.0}% TDP"))
+                        .map(|v| crate::regional::number!("{:.0}% TDP", f64::from(v)))
                 })
                 .map(|v| (v, label("performance.gpu.power")));
             // Where the GPU figure comes from: Windows engines, process engines or NVML.
-            let source = gpu["utilSource"].as_str().unwrap_or("windows");
+            let source = gpu.util_source.as_str();
             cards.push(Card {
                 id: "gpu",
-                device: format!("gpu:{}", text(&gpu["info"], "id")),
+                device: format!("gpu:{}", gpu.info.id),
                 key: "totals.gpu",
                 color: p.gpu,
                 top: 100.,
                 scale: "100%".into(),
-                figure: format!("{}", number(gpu, "util").round()),
+                figure: format!("{}", f64::from(gpu.util).round()),
                 unit: "%".into(),
                 readings: known(vec![
                     (
                         "vital-gpu-temperature",
-                        gpu["temperature"].as_f64().map(|v| {
+                        gpu.temperature.map(|v| {
                             (
-                                crate::regional::number!("{v:.0} °C"),
+                                crate::regional::number!("{:.0} °C", f64::from(v)),
                                 label("performance.gpu.temperature"),
                             )
                         }),
@@ -657,10 +660,10 @@ impl Desktop {
         // narrow: `clamp(16px, 33cqw, 34rem / 13)` of the card's content width,
         // the unit `clamp(9px, 15cqw, 15rem / 13)`. The band spans the page
         // inside its margins and border; the CPU card is 1.3 parts.
-        let navigation = if self.nav_top {
+        let navigation = if self.navigation_at_top(window) {
             px(0.)
         } else {
-            px(self.side_nav_width())
+            px(self.visible_side_nav_width(window))
         };
         let band_width = window.viewport_size().width - navigation - px(2. * 12. + 2.);
         let parts = cards
@@ -687,7 +690,10 @@ impl Desktop {
         let stretch = f64::from(f32::from(height - stroke / 2.))
             / f64::from(f32::from(height - headroom).max(1.));
         let family = cx.theme().font_family.clone();
-        let display = theme::display_font(cx);
+        let display = theme::display_font();
+        // Paint interaction colors on the opaque card, in both full and composited frames.
+        let hover = p.chart_surface.blend(p.hover);
+        let press = p.chart_surface.blend(p.press);
         let mut band = div()
             .flex()
             .flex_shrink_0()
@@ -733,8 +739,6 @@ impl Desktop {
             };
             let face = Rc::new(Face {
                 index,
-                first: index == 0,
-                last: index + 1 == count,
                 name: name.clone(),
                 color,
                 figure,
@@ -754,10 +758,10 @@ impl Desktop {
                     bottom: px(BASELINE),
                     ..Edges::default()
                 },
-                covers: SCRIM.0,
+                curve_fade: CURVE_FADE,
                 build: Box::new({
                     let face = face.clone();
-                    move || face.overlay()
+                    move || face.body(None).into_any_element()
                 }),
             });
             let plot = self.chart_view(
@@ -779,6 +783,8 @@ impl Desktop {
                     .when(id == "cpu", |b| b.flex_grow(1.3))
                     .min_w_0()
                     .h_full()
+                    .hover(move |s| s.bg(hover))
+                    .active(move |s| s.bg(press))
                     .when(index == 0, |b| b.rounded_l(px(CORNER)))
                     .when(index + 1 == count, |b| b.rounded_r(px(CORNER)))
                     .when(index > 0, |d| d.border_l_1().border_color(p.stroke))
@@ -796,7 +802,7 @@ impl Desktop {
                     .child(face.scale())
                     .child(face.body(Some(self)))
                     .on_click(cx.listener(move |this, _, window, cx| {
-                        this.act(Action::Device(device.clone()), window, cx)
+                        this.act(FrontendAction::Device(device.clone()), window, cx)
                     })),
             );
         }
@@ -819,7 +825,7 @@ impl Desktop {
         (value, hint): (String, String),
         font: Pixels,
     ) -> Stateful<Div> {
-        let anchors = self.ui.anchors.clone();
+        let anchors = self.nav.anchors.clone();
         let key: SharedString = id.to_owned().into();
         let hint = format!("{hint}\n{value}");
         div()
@@ -854,12 +860,19 @@ mod band_tests {
     use gpui_kit::px;
 
     #[test]
-    fn automatic_band_depends_only_on_room_and_overrides_are_explicit() {
-        let minimum = px(480.);
-        for (page, room) in [(px(479.), false), (px(480.), true), (px(900.), true)] {
-            assert_eq!(BandMode::Auto.visible(Some(page), minimum), room);
-            assert!(BandMode::Show.visible(Some(page), minimum));
-            assert!(!BandMode::Hide.visible(Some(page), minimum));
+    fn the_overview_reserves_a_process_row_including_its_group_headings() {
+        assert_eq!(BandMode::Show.minimum_rows(1), 1);
+        assert_eq!(BandMode::Show.minimum_rows(3), 3);
+        assert_eq!(BandMode::Auto.minimum_rows(3), 10);
+        for (height, show, auto) in [
+            (229., false, false),
+            (230., true, false),
+            (499., true, false),
+            (500., true, true),
+        ] {
+            assert_eq!(BandMode::Show.visible(Some(px(height)), px(230.)), show);
+            assert_eq!(BandMode::Auto.visible(Some(px(height)), px(500.)), auto);
+            assert!(!BandMode::Hide.visible(Some(px(height)), px(230.)));
         }
         assert_eq!(BandMode::parse("show"), BandMode::Show);
         assert_eq!(BandMode::parse("hide"), BandMode::Hide);

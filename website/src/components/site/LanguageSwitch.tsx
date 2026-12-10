@@ -1,6 +1,6 @@
 "use client";
-import { useEffect, useId, useRef, useState, type MouseEvent, type CSSProperties } from "react";
-import { choiceKeys, languages, languageInfo, localized, offeredLanguage, offers, rememberLanguage, type Language } from "@/lib/languages";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent, type CSSProperties } from "react";
+import { choiceKeys, languages, languageInfo, localized, offeredLanguage, offerMarkKey, offers, rememberLanguage, type Language } from "@/lib/languages";
 import { Icon } from "./Icon";
 
 /*
@@ -48,6 +48,52 @@ const typeable = languages.map((item) => [item.name, item.id, item.tag].map((tex
 // moving on to its other pages does not bring it back.
 let offered = false;
 
+// The home page keeps room for the offer from its first frame (layout.tsx,
+// home.css). On the pages after the one it was made on there is none to keep
+// room for.
+const unmark = () => delete document.documentElement.dataset[offerMarkKey];
+// Gone without taking the visitor to the other page (closed, passed by, or
+// replaced by the menu), the offer leaves its room. Near the top the room
+// closes as the offer slides away. Further down it is out of sight: it closes
+// at once and the page scrolls up by as much, so that nothing in view moves
+// (Safari has no scroll anchoring, and the other browsers' is held off for
+// it), once the page has stopped scrolling, as a scroll of the page's own
+// during the visitor's would stop it on iOS.
+let folding = 0;
+function closeRoom() {
+  const html = document.documentElement;
+  const near = () => scrollY < innerHeight / 4;
+  if (folding || !(offerMarkKey in html.dataset)) return;
+  if (near()) {
+    unmark();
+    return;
+  }
+  const fold = () => {
+    removeEventListener("scroll", wait);
+    folding = 0;
+    if (!(offerMarkKey in html.dataset)) return;
+    if (near()) {
+      unmark();
+      return;
+    }
+    const height = html.scrollHeight;
+    html.style.overflowAnchor = "none";
+    html.dataset.languageOfferFold = "";
+    unmark();
+    scrollBy({ top: html.scrollHeight - height, behavior: "instant" });
+    requestAnimationFrame(() => {
+      html.style.removeProperty("overflow-anchor");
+      delete html.dataset.languageOfferFold;
+    });
+  };
+  const wait = () => {
+    clearTimeout(folding);
+    folding = window.setTimeout(fold, 250);
+  };
+  wait();
+  addEventListener("scroll", wait, { passive: true });
+}
+
 // One disclosure at every viewport, with native names and keyboard navigation.
 // One row is lit at a time: the keyboard's, or the one under the pointer,
 // which takes the keyboard's place. A chosen language shows in the button at
@@ -78,6 +124,9 @@ export function LanguageSwitch({ lang, path, label }: { lang: Language; path: st
     const timer = setTimeout(() => setLeaving(false), 150);
     return () => clearTimeout(timer);
   }, [leaving]);
+  useLayoutEffect(() => {
+    if (offered) unmark();
+  }, []);
   useEffect(() => {
     if (offered) return;
     const wanted = (() => {
@@ -101,6 +150,23 @@ export function LanguageSwitch({ lang, path, label }: { lang: Language; path: st
     const timer = setTimeout(() => setOffer(null), 240);
     return () => clearTimeout(timer);
   }, [offer]);
+  // Scrolled on by half a screen, the visitor has passed the offer by: it is
+  // put away, and the top of a phone's screen is the page's again. Not taken
+  // as a refusal, so another visit offers it again.
+  const shown = offer?.open === true;
+  useEffect(() => {
+    if (!shown) return;
+    const from = scrollY;
+    const passed = () => {
+      if (scrollY - from < innerHeight / 2) return;
+      removeEventListener("scroll", passed);
+      withdraw();
+      setPointed(true);
+      closeRoom();
+    };
+    addEventListener("scroll", passed, { passive: true });
+    return () => removeEventListener("scroll", passed);
+  }, [shown]);
   useEffect(() => {
     if (!pointed) return;
     const timer = setTimeout(() => setPointed(false), 1300);
@@ -127,6 +193,7 @@ export function LanguageSwitch({ lang, path, label }: { lang: Language; path: st
       // It is not offered again while the site stays loaded.
     }
     withdraw();
+    closeRoom();
     setPointed(true);
     if (restore) trigger.current?.focus({ preventScroll: true });
   };
@@ -158,6 +225,7 @@ export function LanguageSwitch({ lang, path, label }: { lang: Language; path: st
     if (!open) return;
     // The menu takes the offer's place.
     withdraw();
+    if (shown) closeRoom();
     setPointed(false);
     root.current?.querySelector<HTMLElement>('[aria-checked="true"]')?.focus({ preventScroll: true });
     const outside = (event: PointerEvent) => {

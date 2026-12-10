@@ -61,8 +61,8 @@ impl Line {
     }
 }
 
-/// Whether `reading` answers a search for `query` (lower case): its names,
-/// its device's, or its group's.
+/// Whether `reading` answers a search for `query` (folded with
+/// `search_fold::fold`): its names, its device's, or its group's.
 fn found(reading: &Reading, query: &str) -> bool {
     let group = reading.group.label();
     [
@@ -74,7 +74,7 @@ fn found(reading: &Reading, query: &str) -> bool {
     ]
     .into_iter()
     .flatten()
-    .any(|text| text.to_lowercase().contains(query))
+    .any(|text| argus_view_logic::search_fold::contains(text, query))
 }
 
 impl Desktop {
@@ -93,7 +93,7 @@ impl Desktop {
             state.set_value("", window, cx);
             state.focus(window, cx);
         });
-        self.history.chooser = Some(Chooser {
+        self.perf.history.chooser = Some(Chooser {
             title: menu.title,
             current: menu.current.map(str::to_owned),
             exclude: menu.exclude.to_vec(),
@@ -110,7 +110,7 @@ impl Desktop {
     }
 
     pub(super) fn history_close_chooser(&mut self, cx: &mut Context<Self>) {
-        if self.history.chooser.take().is_some() {
+        if self.perf.history.chooser.take().is_some() {
             cx.notify();
         }
     }
@@ -122,7 +122,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Entity<InputState> {
-        if let Some(input) = self.ui.inputs.get(SEARCH).cloned() {
+        if let Some(input) = self.overlay.inputs.get(SEARCH).cloned() {
             return input;
         }
         let input = cx.new(|cx| InputState::new(window, cx));
@@ -132,7 +132,7 @@ impl Desktop {
             |this, input, event, window, cx| match event {
                 InputEvent::Change => {
                     let typed = !input.read(cx).value().trim().is_empty();
-                    if let Some(chooser) = &mut this.history.chooser {
+                    if let Some(chooser) = &mut this.perf.history.chooser {
                         chooser.highlight = typed.then_some(0);
                     }
                     cx.notify();
@@ -141,21 +141,22 @@ impl Desktop {
                 _ => {}
             },
         ));
-        self.ui.inputs.insert(SEARCH.into(), input.clone());
+        self.overlay.inputs.insert(SEARCH.into(), input.clone());
         input
     }
 
     fn history_chooser_query(&self, cx: &App) -> String {
-        self.ui
+        self.overlay
             .inputs
             .get(SEARCH)
-            .map(|input| input.read(cx).value().trim().to_lowercase())
+            .map(|input| argus_view_logic::search_fold::fold(input.read(cx).value().trim()))
             .unwrap_or_default()
     }
 
     /// The readings that may be chosen, by group, before any search.
     fn history_chooser_readings(&self, chooser: &Chooser) -> Vec<&Reading> {
-        self.history
+        self.perf
+            .history
             .readings
             .iter()
             .filter(|r| !chooser.exclude.contains(&r.id))
@@ -243,7 +244,7 @@ impl Desktop {
     /// Up or Down: the next choice that way, brought into view.
     pub(super) fn history_chooser_step(&mut self, by: isize, cx: &mut Context<Self>) {
         let query = self.history_chooser_query(cx);
-        let Some(chooser) = self.history.chooser.as_ref() else {
+        let Some(chooser) = self.perf.history.chooser.as_ref() else {
             return;
         };
         let lines = self.history_chooser_lines(chooser, &query);
@@ -262,7 +263,7 @@ impl Desktop {
         {
             chooser.scroll.scroll_to_item(position);
         }
-        if let Some(chooser) = &mut self.history.chooser {
+        if let Some(chooser) = &mut self.perf.history.chooser {
             chooser.highlight = Some(next);
         }
         cx.notify();
@@ -271,7 +272,7 @@ impl Desktop {
     /// Enter: the choice the keys are on.
     pub(super) fn history_chooser_enter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let query = self.history_chooser_query(cx);
-        let Some(chooser) = self.history.chooser.as_ref() else {
+        let Some(chooser) = self.perf.history.chooser.as_ref() else {
             return;
         };
         let lines = self.history_chooser_lines(chooser, &query);
@@ -289,7 +290,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(chooser) = self.history.chooser.take() else {
+        let Some(chooser) = self.perf.history.chooser.take() else {
             return;
         };
         let command = match line {
@@ -310,9 +311,9 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
-        let chooser = self.history.chooser.as_ref()?;
-        let input = self.ui.inputs.get(SEARCH).cloned()?;
-        let p = self.palette;
+        let chooser = self.perf.history.chooser.as_ref()?;
+        let input = self.overlay.inputs.get(SEARCH).cloned()?;
+        let p = self.nav.palette;
         let query = self.history_chooser_query(cx);
         let searching = !query.is_empty();
         let lines = self.history_chooser_lines(chooser, &query);
@@ -320,7 +321,7 @@ impl Desktop {
         let viewport = window.viewport_size();
         let margin = px(8.);
         let anchor = self
-            .ui
+            .nav
             .anchors
             .borrow()
             .get(chooser.anchor.as_str())
@@ -372,7 +373,7 @@ impl Desktop {
             .min(viewport.width - width - margin)
             .max(margin);
         // Under the control when it fits there, else over it.
-        let tall = px(LIST_MAX + 130.);
+        let tall = px(LIST_MAX + 90.);
         let below = anchor.bottom() + px(4.) + tall <= viewport.height - margin
             || anchor.top() - px(4.) - tall < margin;
 
@@ -417,10 +418,10 @@ impl Desktop {
                 )
                 .on_click(cx.listener(move |this, _, window, cx| {
                     // A group chosen while searching shows it whole.
-                    if let Some(input) = this.ui.inputs.get(SEARCH).cloned() {
+                    if let Some(input) = this.overlay.inputs.get(SEARCH).cloned() {
                         input.update(cx, |state, cx| state.set_value("", window, cx));
                     }
-                    if let Some(chooser) = &mut this.history.chooser {
+                    if let Some(chooser) = &mut this.perf.history.chooser {
                         chooser.group = group;
                         chooser.highlight = None;
                         chooser.scroll.set_offset(point(px(0.), px(0.)));
@@ -636,16 +637,6 @@ impl Desktop {
                 window,
                 cx,
             ));
-        let foot = chooser.add.then(|| {
-            div()
-                .px(px(12.))
-                .py(px(7.))
-                .border_t_1()
-                .border_color(p.stroke)
-                .text_size(theme::font(12.))
-                .text_color(p.faint)
-                .child(label("history.menu.foot"))
-        });
         let panel = div()
             .id("history-chooser")
             .absolute()
@@ -676,8 +667,7 @@ impl Desktop {
                     .min_h(px(200.))
                     .child(rail)
                     .child(list.child(div().h(px(4.)).flex_shrink_0())),
-            )
-            .children(foot);
+            );
         Some(
             deferred(
                 anchored().position(point(px(0.), px(0.))).child(
@@ -706,7 +696,7 @@ impl Desktop {
 
     /// What the tests read of the chooser.
     pub(super) fn history_chooser_state(&self, cx: &App) -> Value {
-        let Some(chooser) = self.history.chooser.as_ref() else {
+        let Some(chooser) = self.perf.history.chooser.as_ref() else {
             return Value::Null;
         };
         let query = self.history_chooser_query(cx);

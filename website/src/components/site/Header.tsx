@@ -1,5 +1,5 @@
 import { ViewTransition } from "react";
-import { localized, repo, site, text, type Language } from "@/lib/site";
+import { docsBaseFor, localized, repo, site, text, type Language } from "@/lib/site";
 import { compact } from "@/components/home/OpenSource";
 import { DownloadButton } from "./DownloadButton";
 import { LanguageSwitch } from "./LanguageSwitch";
@@ -19,7 +19,7 @@ export function Header({ lang, path, alternate = true, wide = false }: Props) {
   const t = text[lang],
     en = lang !== "zh";
   const links = [
-    { href: "/docs/", label: t.docs, current: path.startsWith("/docs/") },
+    { href: docsBaseFor(lang), label: t.docs, current: path.startsWith("/docs/") || path.startsWith("/en/docs/") },
     { href: localized(lang, "/download/"), label: t.download, current: path === "/download/" },
     { href: localized(lang, "/changelog/"), label: t.changelog, current: path === "/changelog/" },
     { href: localized(lang, "/#faq"), label: t.questions, current: false },
@@ -87,7 +87,15 @@ export function Header({ lang, path, alternate = true, wide = false }: Props) {
               />
             </>
           )}
-          <DownloadButton primary quiet className="is-small mast-get" href={site.release.files.installer.url} started={t.started}>
+          <DownloadButton
+            primary
+            quiet
+            className="is-small mast-get"
+            href={site.release.files.installer.url}
+            arm64={site.release.files.installerArm64?.url}
+            page={localized(lang, "/download/")}
+            started={t.started}
+          >
             {t.download}
           </DownloadButton>
           <MastMenu label={menu}>

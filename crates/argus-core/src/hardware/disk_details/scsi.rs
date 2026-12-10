@@ -15,6 +15,7 @@ pub struct ScsiCounter {
     pub value: u64,
 }
 
+#[cfg(any(windows, test))]
 pub(super) fn serial(data: &[u8]) -> Option<ScsiIdentity> {
     if data.get(1) != Some(&0x80) {
         return None;
@@ -25,6 +26,7 @@ pub(super) fn serial(data: &[u8]) -> Option<ScsiIdentity> {
     })
 }
 
+#[cfg(any(windows, test))]
 fn parameters(data: &[u8], page: u8) -> Option<Vec<(u16, &[u8])>> {
     if data.first()? & 0x7f != page || *data.get(1)? != 0 {
         return None;
@@ -44,6 +46,7 @@ fn parameters(data: &[u8], page: u8) -> Option<Vec<(u16, &[u8])>> {
     Some(result)
 }
 
+#[cfg(any(windows, test))]
 pub(super) fn health(data: &[u8]) -> Option<(u8, u8, Option<f32>)> {
     let parameters = parameters(data, 0x2f)?;
     let (_, value) = parameters.iter().find(|(code, _)| *code == 0)?;
@@ -54,6 +57,7 @@ pub(super) fn health(data: &[u8]) -> Option<(u8, u8, Option<f32>)> {
     ))
 }
 
+#[cfg(any(windows, test))]
 pub(super) fn temperatures(data: &[u8]) -> Option<(Option<f32>, Option<f32>)> {
     let parameters = parameters(data, 0x0d)?;
     let reading = |code| {
@@ -66,10 +70,12 @@ pub(super) fn temperatures(data: &[u8]) -> Option<(Option<f32>, Option<f32>)> {
     Some((reading(0), reading(1)))
 }
 
+#[cfg(any(windows, test))]
 fn temperature(value: u8) -> Option<f32> {
     (value != 255).then_some(value as f32)
 }
 
+#[cfg(any(windows, test))]
 pub(super) fn counters(data: &[u8], write: bool) -> Option<Vec<ScsiCounter>> {
     let mut result = Vec::new();
     for (parameter, value) in parameters(data, if write { 2 } else { 3 })? {

@@ -21,6 +21,7 @@
   "copyName": "复制名称",
   "copyPath": "复制路径",
   "openFileLocation": "打开文件位置",
+  "openFileLocationFailed": "无法打开文件位置：{error}",
   "goToProcess": "转到进程",
   "endProcess": "结束进程",
   "endProcessTree": "结束进程树",
@@ -65,8 +66,11 @@
     "esES": "Español",
     "deDE": "Deutsch",
     "jaJP": "日本語",
+    "koKR": "한국어",
     "frFR": "Français",
-    "ruRU": "Русский"
+    "ruRU": "Русский",
+    "trTR": "Türkçe",
+    "ptBR": "Português (Brasil)"
   },
   "build": {
     "development": "开发版",

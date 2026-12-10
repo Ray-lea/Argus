@@ -1,0 +1,2743 @@
+//! What the taskbar monitor shows, laid out in one of four styles
+//! (`TaskbarStyle`):
+//!
+//! - labels: short readings in columns of two rows (one on a taskbar too low
+//!   for two), each a name in its device's colour on the left and its value
+//!   on the right;
+//! - curves: a tile per reading, its name and value over its recent curve in
+//!   its device's colour;
+//! - capsules: a rounded capsule per reading in one row, a dot in its
+//!   device's colour before its name and value;
+//! - figures: a small name in its device's colour over a large figure.
+//!
+//! On the taskbar a value keeps the room of the widest it took within the
+//! last minute (`Reserve`), so that changing values seldom move the
+//! readings or resize the window, without the room of a value it hardly
+//! ever takes; a curve's tile, and every value laid out without a reserve
+//! (the panel's previews), keep the room of the widest it may get
+//! (`Cell::widest`). The sizes follow the taskbar's height (`size_scale`).
+//! Curves, capsules and figures need two rows of text; a lower taskbar
+//! shows labels.
+//!
+//! A vertical taskbar stacks the readings down its width instead, in each
+//! of the four styles (`lay_out_column`, in `column`). Where the taskbar
+//! has less room than the readings take, only the first ones that fit show
+//! (`lay_out_within`, and the room `lay_out_column` takes), each whole, and
+//! after them a mark counting the others ("+3", `More`) where it fits too.
+//! The layout names the readings cut (`Layout::cut`), for the interface to
+//! list.
+//!
+//! Readings next to one another that open one card, a device's, make a
+//! block (`Spot::target`): the pointer anywhere on it rests on the block,
+//! which lights up as one (`Layout::lit`).
+//!
+//! The layout measures text through `Fonts`; the interface sets and draws it
+//! with DirectWrite (`shell/taskbar_draw.rs` in `src-gpui`, its `Painter`).
+use argus_core::monitors::{Reading, TaskbarMonitor, TaskbarSize, TaskbarStyle as Style};
+use std::collections::{HashMap, VecDeque};
+use std::time::{Duration, Instant};
+
+pub use crate::heat::Level;
+
+mod column;
+pub use column::lay_out_column;
+
+/// One reading on the taskbar.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Cell {
+    /// Its short name: "CPU", or an arrow for a rate.
+    pub label: String,
+    /// Its parameter's name ("Temp") when it follows a reading of the same
+    /// device, which names the device; empty otherwise. It stands for
+    /// `label` where the device shows anyway: by colour, or by that
+    /// reading beside it (`Cell::tag`).
+    pub name: String,
+    /// Readings of one device in a row share this; others differ.
+    pub run: usize,
+    /// The reading it shows, as saved ("memory", "disk@…"): where it keeps
+    /// its room, wherever it moves among the others.
+    pub key: String,
+    pub value: String,
+    /// The widest value it takes, so that it keeps its room.
+    pub widest: String,
+    /// High enough to show amber, or critical: red.
+    pub level: Level,
+}
+
+impl Cell {
+    /// What it is called where its device's colour marks it: its
+    /// parameter's name after a reading of its device, else its short name.
+    fn tag(&self) -> &str {
+        if self.name.is_empty() {
+            &self.label
+        } else {
+            &self.name
+        }
+    }
+
+    /// Where it keeps its room in `style`: its reading and its mark (a
+    /// pair's two rates differ by theirs), not its place, which another
+    /// reading takes when one is added, removed or moved; and the widest
+    /// value it takes, so that its values written another way (another
+    /// format or unit) start afresh, without the room of the old ones.
+    fn kept(&self, style: &str) -> String {
+        format!("{style}:{}:{}:{}", self.key, self.label, self.widest)
+    }
+
+    /// What it is called in plain text after `before` (the cell above it,
+    /// or to its left in a single row): its parameter's name only next to
+    /// a reading of its device.
+    fn tag_after(&self, before: Option<&Cell>) -> &str {
+        if before.is_some_and(|before| before.run == self.run) {
+            self.tag()
+        } else {
+            &self.label
+        }
+    }
+}
+
+/// The device a reading is of, for its colour.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Tone {
+    #[default]
+    Plain,
+    Cpu,
+    Memory,
+    Gpu,
+    Disk,
+    Network,
+    Battery,
+}
+
+impl Tone {
+    /// Whether its readings open a card about their device, as
+    /// `reading_card::Device::of` has it: a battery's charge and the time
+    /// since Windows started have none.
+    fn carded(self) -> bool {
+        !matches!(self, Tone::Plain | Tone::Battery)
+    }
+}
+
+/// What one metric shows: one cell, or the two of a pair of rates (disk,
+/// network), which keep together; its device, and its recent values for a
+/// curve (0–1, oldest first; empty without a history).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Group {
+    pub cells: Vec<Cell>,
+    pub tone: Tone,
+    pub history: Vec<f32>,
+}
+
+/// The card a reading opens: its device's kind (by its tone) and which one
+/// of that kind it is (`Reading::device`).
+type Card = (Tone, Option<String>);
+
+impl Group {
+    /// The card its reading opens; none for a battery's charge and the time
+    /// since Windows started.
+    fn card(&self) -> Option<Card> {
+        if !self.tone.carded() {
+            return None;
+        }
+        let key = &self.cells.first()?.key;
+        let device = Reading::parse(key).and_then(|reading| reading.device);
+        Some((self.tone, device))
+    }
+}
+
+/// Arranges the groups in columns of `rows` cells, each cell with the group
+/// it is of: a group's cells stay together, and single cells share a column
+/// in order.
+fn columns(groups: &[Group], rows: usize) -> Vec<Vec<(&Cell, usize)>> {
+    let mut columns: Vec<Vec<(&Cell, usize)>> = Vec::new();
+    // The column a single cell opened, which the next single cell fills.
+    let mut open: Option<usize> = None;
+    for (place, group) in groups.iter().enumerate() {
+        if rows < 2 {
+            columns.extend(group.cells.iter().map(|cell| vec![(cell, place)]));
+            continue;
+        }
+        match group.cells.as_slice() {
+            [] => {}
+            [cell] => match open.take() {
+                Some(index) => columns[index].push((cell, place)),
+                None => {
+                    open = Some(columns.len());
+                    columns.push(vec![(cell, place)]);
+                }
+            },
+            cells => columns.extend(
+                cells
+                    .chunks(rows)
+                    .map(|chunk| chunk.iter().map(|cell| (cell, place)).collect()),
+            ),
+        }
+    }
+    columns
+}
+
+/// What a layout measures text with.
+pub trait Fonts {
+    /// The width of `text` set `size` pixels high, in a value's weight or a
+    /// name's.
+    fn width(&self, text: &str, size: i32, value: bool) -> i32;
+    /// The capitals' height at `size`.
+    fn cap(&self, size: i32) -> f32;
+}
+
+/// The colour of a run: the text's own, amber, or its device's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Paint {
+    Ink,
+    High,
+    Critical,
+    Tone(Tone),
+}
+
+impl Paint {
+    /// The colour of a value at `level`: none while normal.
+    pub fn of(level: Level) -> Option<Paint> {
+        match level {
+            Level::Normal => None,
+            Level::High => Some(Paint::High),
+            Level::Critical => Some(Paint::Critical),
+        }
+    }
+}
+
+/// How strongly a run shows: a value in full, a name quieter, a unit
+/// quieter still.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Shade {
+    Full,
+    Name,
+    Unit,
+}
+
+/// Where a text goes, in pixels of the image.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Run {
+    pub text: String,
+    pub x: i32,
+    pub baseline: i32,
+    /// Its size, pixels.
+    pub size: i32,
+    /// Set in the value's weight rather than the name's.
+    pub value: bool,
+    pub paint: Paint,
+    pub shade: Shade,
+}
+
+/// A tile behind a reading, with its curve.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Tile {
+    pub rect: [i32; 4],
+    /// Where its curve goes.
+    pub curve: [i32; 4],
+    pub history: Vec<f32>,
+    pub paint: Paint,
+}
+
+/// A capsule behind a reading, and the dot that marks its device.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pill {
+    pub rect: [i32; 4],
+    /// The dot's centre and radius, none for a rate (its arrow marks it).
+    pub dot: Option<([f32; 2], f32)>,
+    pub paint: Paint,
+}
+
+/// The mark after the readings that fit, counting those that do not
+/// ("+3"): a rounded fill, its text in the middle.
+#[derive(Clone, Debug, PartialEq)]
+pub struct More {
+    pub rect: [i32; 4],
+    pub run: Run,
+}
+
+/// What lies at a point of the monitor: a reading, by its key
+/// (`Cell::key`), or the mark counting those cut.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Target {
+    Reading(String),
+    More,
+}
+
+/// The room of a reading or of the mark, sharing the space between it and
+/// the next: where the pointer resting opens its card.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Spot {
+    /// What the pointer rests on here: the block of the reading, by its
+    /// first reading (the reading itself, alone or first), or the mark.
+    /// Readings next to one another that open one card make a block.
+    pub target: Target,
+    /// The reading here, or the mark.
+    pub reading: Target,
+    /// Left, top, right and bottom, in pixels of the image.
+    pub rect: [i32; 4],
+}
+
+/// What lights up of a reading or of the mark while the pointer is on its
+/// block, as a taskbar button does under the pointer: a part of the block's
+/// `Glow`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Lit {
+    /// The block it is of (`Spot::target`).
+    pub target: Target,
+    /// Left, top, right and bottom, in pixels of the image.
+    pub rect: [i32; 4],
+    pub shape: Shape,
+}
+
+/// What lights up of a block of readings, or of the mark, while the pointer
+/// is on it (`Layout::lit`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Glow {
+    /// The block, by its first reading, or the mark.
+    pub target: Target,
+    /// Left, top, right and bottom, in pixels of the image: the lines,
+    /// figures, tiles or capsules of its readings. A button's parts also
+    /// span the gaps between those that face one another, so that they
+    /// touch and fill as one shape; tiles and capsules keep apart.
+    pub rects: Vec<[i32; 4]>,
+    pub shape: Shape,
+}
+
+impl Glow {
+    /// The smallest rectangle holding all of it.
+    pub fn bounds(&self) -> [i32; 4] {
+        self.rects.iter().copied().reduce(union).unwrap_or_default()
+    }
+}
+
+/// The fill that lights a reading up: its own tile or capsule, or, for the
+/// text of labels and figures and for the mark, a button's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shape {
+    /// A button's rounded fill, kept clear of the taskbar's edges across
+    /// it as the taskbar's own buttons' are.
+    Button,
+    /// A curve's tile.
+    Tile,
+    /// A capsule.
+    Pill,
+}
+
+/// The monitor laid out at one size.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Layout {
+    pub width: i32,
+    pub height: i32,
+    pub runs: Vec<Run>,
+    pub tiles: Vec<Tile>,
+    pub pills: Vec<Pill>,
+    /// The labels' text size, pixels.
+    pub font: i32,
+    /// How much of the text and tiles shows, percent; the taskbar's own
+    /// background shows through the rest.
+    pub opacity: u8,
+    /// Laid out down a vertical taskbar (`lay_out_column`), its width the
+    /// taskbar's, rather than along a horizontal one.
+    pub vertical: bool,
+    /// The readings with no room, by their keys (`Cell::key`), in their
+    /// order: all of them when none fits, none when all fit.
+    pub cut: Vec<String>,
+    /// After the readings that fit, the mark counting those cut; none when
+    /// none are cut or the mark has no room either.
+    pub more: Option<More>,
+    /// Where each reading shown lies, and the mark, together covering the
+    /// whole monitor: two readings in one column of labels share it, one
+    /// over the other. In reading order, each with its block.
+    pub spots: Vec<Spot>,
+    /// What lights up of each reading shown, and of the mark: a reading's
+    /// text in each row it takes, or its tile or capsule, under its block.
+    pub lit: Vec<Lit>,
+}
+
+impl Default for Layout {
+    fn default() -> Self {
+        Self {
+            width: 0,
+            height: 0,
+            runs: Vec::new(),
+            tiles: Vec::new(),
+            pills: Vec::new(),
+            font: 0,
+            opacity: 100,
+            vertical: false,
+            cut: Vec::new(),
+            more: None,
+            spots: Vec::new(),
+            lit: Vec::new(),
+        }
+    }
+}
+
+impl Layout {
+    /// What the pointer rests on at `x`, `y`, in pixels of the image: the
+    /// block of the reading there (`Spot::target`), or the mark.
+    pub fn at(&self, x: i32, y: i32) -> Option<&Target> {
+        self.spots
+            .iter()
+            .find(|spot| {
+                let [left, top, right, bottom] = spot.rect;
+                (left..right).contains(&x) && (top..bottom).contains(&y)
+            })
+            .map(|spot| &spot.target)
+    }
+
+    /// The block `target` (any reading of it, or the mark) is in, by its
+    /// first reading; none for a reading not shown.
+    pub fn block(&self, target: &Target) -> Option<&Target> {
+        block_of(&self.spots, target)
+    }
+
+    /// All the room the block of `target` takes: its readings' spots, and
+    /// a pair of rates in one row of labels takes two columns.
+    pub fn span(&self, target: &Target) -> Option<[i32; 4]> {
+        span_of(&self.spots, target)
+    }
+
+    /// What lights up of the block of `target` while the pointer is on it:
+    /// each of its readings' lines, figures, tiles or capsules, a pair of
+    /// rates' across its two rows or columns; a button's joined into one
+    /// shape across the gaps between them.
+    pub fn lit(&self, target: &Target) -> Option<Glow> {
+        let block = self.block(target)?;
+        let parts = self.lit.iter().filter(|lit| &lit.target == block);
+        let shape = parts.clone().next()?.shape;
+        let rects = parts.map(|lit| lit.rect).collect::<Vec<_>>();
+        Some(Glow {
+            target: block.clone(),
+            rects: match shape {
+                Shape::Button => joined(rects),
+                Shape::Tile | Shape::Pill => rects,
+            },
+            shape,
+        })
+    }
+
+    /// Notes what lights up of the reading `key` shows.
+    fn light(&mut self, key: &str, rect: [i32; 4], shape: Shape) {
+        self.lit.push(Lit {
+            target: Target::Reading(key.to_owned()),
+            rect,
+            shape,
+        });
+    }
+
+    /// Keeps what lights up of the readings with a spot and adds the
+    /// mark's: the readings cut light up no more. Then makes blocks of the
+    /// readings of `groups` shown (`join`).
+    fn light_shown(&mut self, groups: &[Group]) {
+        let spots = &self.spots;
+        self.lit
+            .retain(|lit| spots.iter().any(|spot| spot.reading == lit.target));
+        if let Some(more) = &self.more {
+            self.lit.push(Lit {
+                target: Target::More,
+                rect: more.rect,
+                shape: Shape::Button,
+            });
+        }
+        self.join(groups);
+    }
+
+    /// Makes one block of each run of readings next to one another (in
+    /// reading order, as the spots go) that open one card (`Group::card`):
+    /// the pointer anywhere on them rests on the same, and they light up
+    /// together. Each spot and light takes the first reading of its block
+    /// for its target.
+    fn join(&mut self, groups: &[Group]) {
+        let card = |target: &Target| match target {
+            Target::Reading(key) => groups
+                .iter()
+                .find(|group| group.cells.first().is_some_and(|cell| &cell.key == key))
+                .and_then(Group::card),
+            Target::More => None,
+        };
+        let mut last: Option<(Card, Target)> = None;
+        for spot in &mut self.spots {
+            let card = card(&spot.reading);
+            spot.target = match (&last, &card) {
+                (Some((before, first)), Some(card)) if before == card => first.clone(),
+                _ => spot.reading.clone(),
+            };
+            last = card.map(|card| (card, spot.target.clone()));
+        }
+        for lit in &mut self.lit {
+            if let Some(spot) = self.spots.iter().find(|spot| spot.reading == lit.target) {
+                lit.target = spot.target.clone();
+            }
+        }
+    }
+}
+
+/// The smallest rectangle holding `a` and `b`.
+fn union(a: [i32; 4], b: [i32; 4]) -> [i32; 4] {
+    [
+        a[0].min(b[0]),
+        a[1].min(b[1]),
+        a[2].max(b[2]),
+        a[3].max(b[3]),
+    ]
+}
+
+/// `rects` and the stretches of the gaps between those that face one
+/// another across a gap (a column's line and the next column's in the same
+/// row, a reading and the next down a vertical taskbar), so that together
+/// they make one shape. A block's readings are next to one another, so no
+/// other reading lies in such a gap.
+fn joined(rects: Vec<[i32; 4]>) -> Vec<[i32; 4]> {
+    let mut joined = rects.clone();
+    for (index, a) in rects.iter().enumerate() {
+        for b in &rects[index + 1..] {
+            // Side by side: the gap where both rows run.
+            let (left, right) = if a[2] <= b[0] { (a, b) } else { (b, a) };
+            let (top, bottom) = (a[1].max(b[1]), a[3].min(b[3]));
+            if left[2] < right[0] && top < bottom {
+                joined.push([left[2], top, right[0], bottom]);
+            }
+            // One over the other: the gap where both columns run.
+            let (upper, lower) = if a[3] <= b[1] { (a, b) } else { (b, a) };
+            let (start, end) = (a[0].max(b[0]), a[2].min(b[2]));
+            if upper[3] < lower[1] && start < end {
+                joined.push([start, upper[3], end, lower[1]]);
+            }
+        }
+    }
+    joined
+}
+
+/// The block `target` (any reading of it, or the mark) is in among
+/// `spots`, by its first reading (`Layout::block`).
+pub fn block_of<'a>(spots: &'a [Spot], target: &Target) -> Option<&'a Target> {
+    spots
+        .iter()
+        .find(|spot| &spot.reading == target || &spot.target == target)
+        .map(|spot| &spot.target)
+}
+
+/// All the room the block of `target` takes among `spots`
+/// (`Layout::span`).
+pub fn span_of(spots: &[Spot], target: &Target) -> Option<[i32; 4]> {
+    let block = block_of(spots, target)?;
+    spots
+        .iter()
+        .filter(|spot| &spot.target == block)
+        .map(|spot| spot.rect)
+        .reduce(union)
+}
+
+/// The spots of the readings in `ends` (a column of labels each, or a
+/// reading), each reaching halfway into the gaps beside it, the first from
+/// the left edge and the last to the right edge at `width`, or to the mark
+/// after it where `more`, whose spot takes the rest. Two readings in a
+/// column of labels take its upper and lower half; a pair of rates, the
+/// whole column.
+fn spots_along(
+    groups: &[Group],
+    ends: &[End],
+    gap: i32,
+    [width, height]: [i32; 2],
+    more: bool,
+) -> Vec<Spot> {
+    let mut spots: Vec<Spot> = Vec::new();
+    let mut before: &[usize] = &[];
+    let mut left = 0;
+    for (index, end) in ends.iter().enumerate() {
+        let right = if index + 1 == ends.len() && !more {
+            width
+        } else {
+            end.x + gap / 2
+        };
+        let mut rows: Vec<&str> = Vec::new();
+        for (place, group) in groups.iter().enumerate() {
+            let now = end.laid.get(place).copied().unwrap_or(0);
+            let was = before.get(place).copied().unwrap_or(0);
+            if let Some(cell) = group.cells.first() {
+                rows.extend(std::iter::repeat_n(
+                    cell.key.as_str(),
+                    now.saturating_sub(was),
+                ));
+            }
+        }
+        rows.dedup();
+        let count = rows.len().max(1) as i32;
+        for (row, key) in rows.into_iter().enumerate() {
+            let row = row as i32;
+            let rect = [
+                left,
+                height * row / count,
+                right,
+                height * (row + 1) / count,
+            ];
+            let target = Target::Reading(key.to_owned());
+            // A pair of rates in one row of labels: its two columns as one.
+            match spots.last_mut() {
+                Some(last)
+                    if last.reading == target
+                        && last.rect[2] == left
+                        && last.rect[1] == rect[1]
+                        && last.rect[3] == rect[3] =>
+                {
+                    last.rect[2] = right;
+                }
+                _ => spots.push(Spot {
+                    reading: target.clone(),
+                    target,
+                    rect,
+                }),
+            }
+        }
+        before = &end.laid;
+        left = right;
+    }
+    if more {
+        spots.push(Spot {
+            target: Target::More,
+            reading: Target::More,
+            rect: [left, 0, width, height],
+        });
+    }
+    spots
+}
+
+/// How the monitor shows its readings: the style, the text's size, the
+/// labels' own choices (one row or two on a horizontal taskbar, values in
+/// their devices' colours), and its opacity.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Look {
+    pub style: Style,
+    pub size: TaskbarSize,
+    /// One row of labels or two on a horizontal taskbar; the other styles
+    /// ignore it.
+    pub rows: u8,
+    /// Labels' values in their device's colour rather than the taskbar's.
+    pub colored: bool,
+    /// How much of the text and tiles shows, percent; one of the
+    /// interface's monitor opacities.
+    pub opacity: u8,
+}
+
+impl Default for Look {
+    fn default() -> Self {
+        Self {
+            style: Style::default(),
+            size: TaskbarSize::default(),
+            rows: 2,
+            colored: false,
+            opacity: 100,
+        }
+    }
+}
+
+impl From<&TaskbarMonitor> for Look {
+    fn from(monitor: &TaskbarMonitor) -> Self {
+        Self {
+            style: monitor.style,
+            size: monitor.size,
+            rows: monitor.rows,
+            colored: monitor.colored,
+            opacity: monitor.opacity,
+        }
+    }
+}
+
+/// The labels' text size, pixels, at `scale` as `size_scale` gives it:
+/// 15 px on Windows 11's 48 px taskbar, where two rows of it fill the
+/// height but its margins; 13 px, the interface's own, on Windows 10's
+/// 40 px one. At the clock's 12 px the readings were hard to make out.
+pub fn font_size(scale: f32) -> i32 {
+    (15. * scale).round().max(8.) as i32
+}
+
+/// How large the readings are set on a taskbar `height` pixels high at
+/// `scale`: the styles' sizes are for Windows 11's 48 px taskbar, and
+/// follow a lower or higher one within bounds, so that they fill its
+/// height rather than leave it empty around small text.
+pub fn size_scale(height: i32, scale: f32) -> f32 {
+    scale * (height as f32 / (48. * scale)).clamp(0.85, 1.25)
+}
+
+/// A value's figure and its unit: "12.4" and " MB/s", the unit drawn
+/// smaller and quieter. A value with more figures after its first unit (an
+/// uptime) stays whole; an unknown value's dash counts as a figure.
+fn split(value: &str) -> (&str, &str) {
+    let at = value
+        .find(|c: char| !(c.is_ascii_digit() || matches!(c, '.' | ',' | '—')))
+        .unwrap_or(value.len());
+    let (figure, unit) = value.split_at(at);
+    if unit.chars().any(|c| c.is_ascii_digit()) {
+        (value, "")
+    } else {
+        (figure, unit)
+    }
+}
+
+/// The room a value takes as `figure` lays it out.
+fn figure_width(fonts: &impl Fonts, value: &str, size: i32, unit: i32) -> i32 {
+    let (figure, rest) = split(value);
+    fonts.width(figure, size, true) + fonts.width(rest, unit, true)
+}
+
+/// Lays out a value ending at `right`: its figure `size` pixels high, its
+/// unit `unit` pixels high and quieter.
+#[allow(clippy::too_many_arguments)]
+fn figure(
+    runs: &mut Vec<Run>,
+    fonts: &impl Fonts,
+    value: &str,
+    right: i32,
+    baseline: i32,
+    size: i32,
+    unit: i32,
+    paint: Paint,
+) {
+    let (figure, rest) = split(value);
+    let rest_width = fonts.width(rest, unit, true);
+    if !rest.is_empty() {
+        runs.push(Run {
+            text: rest.into(),
+            x: right - rest_width,
+            baseline,
+            size: unit,
+            value: true,
+            paint,
+            shade: Shade::Unit,
+        });
+    }
+    runs.push(Run {
+        text: figure.into(),
+        x: right - rest_width - fonts.width(figure, size, true),
+        baseline,
+        size,
+        value: true,
+        paint,
+        shade: Shade::Full,
+    });
+}
+
+/// Lays out a value from `left`: its figure `size` pixels high, then its
+/// unit `unit` pixels high and quieter.
+#[allow(clippy::too_many_arguments)]
+fn figure_from(
+    runs: &mut Vec<Run>,
+    fonts: &impl Fonts,
+    value: &str,
+    left: i32,
+    baseline: i32,
+    size: i32,
+    unit: i32,
+    paint: Paint,
+) {
+    let (figure, rest) = split(value);
+    runs.push(Run {
+        text: figure.into(),
+        x: left,
+        baseline,
+        size,
+        value: true,
+        paint,
+        shade: Shade::Full,
+    });
+    if !rest.is_empty() {
+        runs.push(Run {
+            text: rest.into(),
+            x: left + fonts.width(figure, size, true),
+            baseline,
+            size: unit,
+            value: true,
+            paint,
+            shade: Shade::Unit,
+        });
+    }
+}
+
+fn value_paint(cell: &Cell) -> Paint {
+    Paint::of(cell.level).unwrap_or(Paint::Ink)
+}
+
+pub(super) fn label_value_paint(cell: &Cell, tone: Tone, colored: bool) -> Paint {
+    if let Some(paint) = Paint::of(cell.level) {
+        paint
+    } else if colored && tone != Tone::Plain {
+        Paint::Tone(tone)
+    } else {
+        Paint::Ink
+    }
+}
+
+/// The colour of a tile's curve: its device's, or its most pressing value's.
+pub(super) fn curve_paint(group: &Group) -> Paint {
+    group
+        .cells
+        .iter()
+        .map(|cell| cell.level)
+        .max()
+        .and_then(Paint::of)
+        .unwrap_or(Paint::Tone(group.tone))
+}
+
+/// How wide each capsule's values have been lately: a capsule keeps the
+/// room its value took within the last minute, widening at once for a wider
+/// value and narrowing a minute after it, rather than the room of the
+/// widest value it may ever take.
+#[derive(Default)]
+pub struct Reserve {
+    font: i32,
+    widths: HashMap<String, VecDeque<(Instant, i32)>>,
+}
+
+/// How long a value's width holds its room.
+const KEEP: Duration = Duration::from_secs(60);
+
+impl Reserve {
+    /// Drops widths measured at another font size (a change of text size,
+    /// DPI or taskbar thickness), and those of values no longer shown for a
+    /// minute: of a reading removed, renamed or written another way.
+    pub(super) fn start(&mut self, font: i32, now: Instant) {
+        if self.font != font {
+            self.font = font;
+            self.widths.clear();
+        }
+        self.widths.retain(|_, seen| {
+            seen.back()
+                .is_some_and(|(at, _)| now.saturating_duration_since(*at) <= KEEP)
+        });
+    }
+
+    /// The room for the value `key` names, `width` wide `now`.
+    fn room(&mut self, key: String, width: i32, now: Instant) -> i32 {
+        let seen = self.widths.entry(key).or_default();
+        match seen.back_mut() {
+            Some(last) if last.1 == width => last.0 = now,
+            _ => seen.push_back((now, width)),
+        }
+        seen.retain(|(at, _)| now.saturating_duration_since(*at) <= KEEP);
+        seen.iter().map(|(_, width)| *width).max().unwrap_or(width)
+    }
+}
+
+/// The room for a value that is `width` wide and may get `widest` wide:
+/// the room it took lately, kept in `reserve` under `key` when given one,
+/// its widest without.
+fn held(
+    reserve: &mut Option<(&mut Reserve, Instant)>,
+    key: String,
+    width: i32,
+    widest: i32,
+) -> i32 {
+    match reserve.as_mut() {
+        Some((reserve, now)) => reserve.room(key, width, *now),
+        None => width.max(widest),
+    }
+}
+
+/// Lays out `groups` in `look` in a window `height` pixels high at
+/// `scale`, its sizes following the height (`size_scale`); labels,
+/// capsules and figures keep their recent room in `reserve` when given
+/// one, at the time given with it, and the room of their widest values
+/// without.
+pub fn lay_out(
+    groups: &[Group],
+    height: i32,
+    scale: f32,
+    look: Look,
+    fonts: &impl Fonts,
+    reserve: Option<(&mut Reserve, Instant)>,
+) -> Layout {
+    lay_out_within(groups, height, scale, look, fonts, reserve, i32::MAX)
+}
+
+/// Lays out `groups` as `lay_out` does, showing only the first readings
+/// that fit in `room` pixels along the taskbar, each whole, and a mark
+/// counting the rest. None fitting leaves the layout empty (no width).
+pub fn lay_out_within(
+    groups: &[Group],
+    height: i32,
+    scale: f32,
+    look: Look,
+    fonts: &impl Fonts,
+    mut reserve: Option<(&mut Reserve, Instant)>,
+    room: i32,
+) -> Layout {
+    let low = height < (36. * scale).round() as i32;
+    let style = if low { Style::Labels } else { look.style };
+    let bar_scale = scale;
+    let scale = size_scale(height, scale) * look.size.factor();
+    // Lays out `laid`, noting where each reading (each column of labels)
+    // ends.
+    let mut pass = |laid: &[Group]| {
+        let mut layout = Layout {
+            height,
+            font: font_size(scale),
+            opacity: look.opacity.clamp(60, 100),
+            ..Layout::default()
+        };
+        if let Some((reserve, now)) = reserve.as_mut() {
+            reserve.start(layout.font, *now);
+        }
+        let reserve = reserve
+            .as_mut()
+            .map(|(reserve, now)| (&mut **reserve, *now));
+        let mut ends = Ends::default();
+        layout.width = match style {
+            Style::Labels => labels(
+                &mut layout,
+                &mut ends,
+                laid,
+                scale,
+                bar_scale,
+                low,
+                look,
+                fonts,
+                reserve,
+            ),
+            Style::Curves => curves(&mut layout, &mut ends, laid, scale, fonts),
+            Style::Capsules => capsules(&mut layout, &mut ends, laid, scale, fonts, reserve),
+            Style::Figures => figures(&mut layout, &mut ends, laid, scale, fonts, reserve),
+        };
+        (layout, ends)
+    };
+    let (mut layout, ends) = pass(groups);
+    // The padding after the last reading, as after any.
+    let Some(last) = ends.list.last() else {
+        return layout;
+    };
+    let pad = layout.width - last.x;
+    if last.x + pad <= room {
+        layout.spots = spots_along(groups, &ends.list, ends.gap, [layout.width, height], false);
+        layout.light_shown(groups);
+        return layout;
+    }
+    // The first readings shown, in their order: the most that fit with the
+    // mark after them counting the rest; where the mark leaves room for
+    // none, the most that fit without it.
+    let mark = Mark::at(scale, height);
+    let cut_after = |layout, ends: &Ends, laid: &[Group], index, cut, more| {
+        CutShort {
+            layout,
+            ends,
+            laid,
+            groups,
+            index,
+            cut,
+            more,
+            mark,
+        }
+        .lay_out(fonts)
+    };
+    if style == Style::Labels && !low && look.rows >= 2 {
+        let mut width = 2 * pad;
+        let mut plain = None;
+        let mut marked = None;
+        for (i, growth) in ends.label_growth.iter().enumerate() {
+            width += growth;
+            if width > room {
+                break;
+            }
+            if plain.is_none() && groups[i].cells.is_empty() {
+                continue;
+            }
+            let shown = i + 1;
+            plain = Some((shown, None));
+            let more = mark.measure(fonts, groups.len() - shown);
+            if width + ends.gap + more.1 <= room {
+                marked = Some((shown, Some(more)));
+            }
+        }
+        let Some((shown, more)) = marked.or(plain) else {
+            return nothing_fits(layout, groups);
+        };
+        let laid = &groups[..shown];
+        let (layout, ends) = pass(laid);
+        return cut_after(layout, &ends, laid, ends.list.len() - 1, Vec::new(), more);
+    }
+    // Elsewhere a reading ends where it ends among all of them: the ends of
+    // the whole layout say where each prefix would.
+    let marked = ends.list.iter().enumerate().rev().find_map(|(index, end)| {
+        let cut = left_out(groups, &end.laid)?;
+        if cut.is_empty() {
+            return None;
+        }
+        let (text, width) = mark.measure(fonts, cut.len());
+        (end.x + ends.gap + width + pad <= room).then_some((index, cut, Some((text, width))))
+    });
+    let fit = marked.or_else(|| {
+        ends.list.iter().enumerate().rev().find_map(|(index, end)| {
+            let cut = left_out(groups, &end.laid)?;
+            (end.x + pad <= room).then_some((index, cut, None))
+        })
+    });
+    match fit {
+        Some((index, cut, more)) => cut_after(layout, &ends, groups, index, cut, more),
+        None => nothing_fits(layout, groups),
+    }
+}
+
+/// The layout of `laid` (the first of `groups`) cut short after the reading
+/// or column of labels that ends at `index`: those it leaves out (`cut`, by
+/// their places) and the readings after `laid` go, counted by the mark
+/// (`more`: its text and width) where there is one.
+struct CutShort<'a> {
+    layout: Layout,
+    ends: &'a Ends,
+    laid: &'a [Group],
+    groups: &'a [Group],
+    index: usize,
+    cut: Vec<usize>,
+    more: Option<(String, i32)>,
+    mark: Mark,
+}
+
+impl CutShort<'_> {
+    fn lay_out(self, fonts: &impl Fonts) -> Layout {
+        let Self {
+            mut layout,
+            ends,
+            laid,
+            groups,
+            index,
+            cut,
+            more,
+            mark,
+        } = self;
+        let height = layout.height;
+        // The padding after the last reading, as after any.
+        let pad = layout.width - ends.list.last().map_or(0, |last| last.x);
+        let end = &ends.list[index];
+        layout.runs.truncate(end.runs);
+        layout.tiles.truncate(end.tiles);
+        layout.pills.truncate(end.pills);
+        layout.cut = keys(groups, cut.into_iter().chain(laid.len()..groups.len()));
+        layout.width = end.x + pad;
+        if let Some((text, width)) = more {
+            let x = end.x + ends.gap;
+            layout.more = Some(mark.place(fonts, text, [x, (height - mark.tall) / 2], width));
+            layout.width = x + width + pad;
+        }
+        layout.spots = spots_along(
+            laid,
+            &ends.list[..=index],
+            ends.gap,
+            [layout.width, height],
+            layout.more.is_some(),
+        );
+        layout.light_shown(laid);
+        layout
+    }
+}
+
+/// No reading fits: an empty layout (no width), all of them left out.
+fn nothing_fits(mut layout: Layout, groups: &[Group]) -> Layout {
+    layout.runs.clear();
+    layout.tiles.clear();
+    layout.pills.clear();
+    layout.lit.clear();
+    layout.width = 0;
+    layout.cut = keys(groups, 0..groups.len());
+    layout
+}
+
+/// Where the columns of labels, or the readings in the other styles, end
+/// along the taskbar as they are laid out, and the space between two.
+#[derive(Default)]
+struct Ends {
+    /// Extra width contributed by each group in a two-row label layout.
+    label_growth: Vec<i32>,
+    list: Vec<End>,
+    /// How many cells of each group (by its place) were laid out so far.
+    laid: Vec<usize>,
+    gap: i32,
+}
+
+/// Where a column of labels, or a reading in the other styles, ends: how
+/// many runs, tiles and capsules were laid out by then, and how many cells
+/// of each group.
+struct End {
+    x: i32,
+    runs: usize,
+    tiles: usize,
+    pills: usize,
+    laid: Vec<usize>,
+}
+
+impl Ends {
+    /// Notes that a column or a reading ends at `x`, with a cell of each
+    /// group `cells` names (by its place) in it.
+    fn ended(&mut self, x: i32, layout: &Layout, cells: impl IntoIterator<Item = usize>) {
+        for place in cells {
+            if self.laid.len() <= place {
+                self.laid.resize(place + 1, 0);
+            }
+            self.laid[place] += 1;
+        }
+        self.list.push(End {
+            x,
+            runs: layout.runs.len(),
+            tiles: layout.tiles.len(),
+            pills: layout.pills.len(),
+            laid: self.laid.clone(),
+        });
+    }
+
+    /// Notes that the reading of the group at `place` ends at `x`, whole.
+    fn whole(&mut self, x: i32, layout: &Layout, place: usize, group: &Group) {
+        self.ended(x, layout, std::iter::repeat_n(place, group.cells.len()));
+    }
+}
+
+/// The groups (by their places) not laid out whole when `laid` cells of
+/// each are, in order; none where one is laid out in part (one of a pair's
+/// rates, in one row of labels), which is no place to cut.
+fn left_out(groups: &[Group], laid: &[usize]) -> Option<Vec<usize>> {
+    let mut left = Vec::new();
+    for (place, group) in groups.iter().enumerate() {
+        match laid.get(place).copied().unwrap_or(0) {
+            done if done >= group.cells.len() => {}
+            0 => left.push(place),
+            _ => return None,
+        }
+    }
+    Some(left)
+}
+
+/// The keys of the groups at `places`.
+fn keys(groups: &[Group], places: impl IntoIterator<Item = usize>) -> Vec<String> {
+    places
+        .into_iter()
+        .filter_map(|place| groups.get(place)?.cells.first())
+        .map(|cell| cell.key.clone())
+        .collect()
+}
+
+/// The mark counting the readings cut: its text's size, its fill's height
+/// and the room either side of its text, in pixels.
+#[derive(Clone, Copy)]
+struct Mark {
+    size: i32,
+    tall: i32,
+    inside: i32,
+}
+
+impl Mark {
+    /// The mark at `scale` (as the styles' sizes), no taller than `room`.
+    fn at(scale: f32, room: i32) -> Self {
+        let px = |logical: f32| (logical * scale).round() as i32;
+        Self {
+            size: px(13.),
+            tall: px(22.).min(room),
+            inside: px(6.),
+        }
+    }
+
+    /// Its text counting `count` readings, and its width.
+    fn measure(&self, fonts: &impl Fonts, count: usize) -> (String, i32) {
+        let text = format!("+{count}");
+        let width = fonts.width(&text, self.size, true) + 2 * self.inside;
+        (text, width)
+    }
+
+    /// The mark `width` wide (`measure`) with its top left corner at `at`.
+    fn place(&self, fonts: &impl Fonts, text: String, at: [i32; 2], width: i32) -> More {
+        let [x, y] = at;
+        More {
+            rect: [x, y, x + width, y + self.tall],
+            run: Run {
+                text,
+                x: x + self.inside,
+                // The capitals' middle on the fill's.
+                baseline: y + ((self.tall as f32 + fonts.cap(self.size)) / 2.).round() as i32,
+                size: self.size,
+                value: true,
+                paint: Paint::Ink,
+                shade: Shade::Name,
+            },
+        }
+    }
+}
+
+/// Labels: names and values in columns of two rows (or one); the layout's
+/// width.
+#[allow(clippy::too_many_arguments)]
+fn labels(
+    layout: &mut Layout,
+    ends: &mut Ends,
+    groups: &[Group],
+    scale: f32,
+    bar_scale: f32,
+    low: bool,
+    look: Look,
+    fonts: &impl Fonts,
+    mut reserve: Option<(&mut Reserve, Instant)>,
+) -> i32 {
+    let px = |logical: f32| (logical * scale).round() as i32;
+    let (font, height) = (layout.font, layout.height);
+    let rows = if low {
+        1
+    } else {
+        look.rows.clamp(1, 2) as usize
+    };
+    let margin = (4. * bar_scale).round() as i32;
+    let line =
+        ((font as f32 * 4. / 3.).round() as i32).min((height - margin).max(font) / rows as i32);
+    // The capitals' middle on the row's middle.
+    let baseline = ((line as f32 + fonts.cap(font)) / 2.).round() as i32;
+    // A row lights up `around` beyond its column, short of halfway to the
+    // next.
+    let (pad, inner, gap) = (px(8.), px(7.), px(12.));
+    let around = px(4.).min(gap / 2);
+    ends.gap = gap;
+    let mut x = pad;
+    let columns = columns(groups, rows);
+    if rows == 2 {
+        ends.label_growth.resize(groups.len(), 0);
+    }
+    for (index, column) in columns.iter().enumerate() {
+        if index > 0 {
+            x += gap;
+        }
+        // A parameter goes by its own name only under (or in one row,
+        // after) a reading of its device: a column's first name names its
+        // device.
+        let tags = column
+            .iter()
+            .enumerate()
+            .map(|(row, (cell, _))| {
+                let before = match row {
+                    0 if rows == 1 && index > 0 => columns[index - 1].last().map(|(cell, _)| *cell),
+                    0 => None,
+                    row => Some(column[row - 1].0),
+                };
+                cell.tag_after(before).to_owned()
+            })
+            .collect::<Vec<_>>();
+        let names = tags
+            .iter()
+            .map(|tag| fonts.width(tag, font, false))
+            .collect::<Vec<_>>();
+        let values = column
+            .iter()
+            .map(|(cell, _)| fonts.width(&cell.value, font, true))
+            .collect::<Vec<_>>();
+        let mut width = 0;
+        for (row, (((cell, place), name), value)) in
+            column.iter().zip(&names).zip(&values).enumerate()
+        {
+            let room = held(
+                &mut reserve,
+                cell.kept("labels"),
+                *value,
+                fonts.width(&cell.widest, font, true),
+            );
+            let row_width = if tags[row].is_empty() {
+                room
+            } else {
+                name + inner + room
+            };
+            if rows == 2 {
+                // The second row can widen an earlier column without opening a new one.
+                ends.label_growth[*place] += (row_width - width).max(0);
+                if row == 0 && index > 0 {
+                    ends.label_growth[*place] += gap;
+                }
+            }
+            width = width.max(row_width);
+        }
+        // A lone cell sits in the middle of the column's height.
+        let top = (height - column.len() as i32 * line) / 2;
+        for (row, (((cell, place), tag), value)) in
+            column.iter().zip(&tags).zip(&values).enumerate()
+        {
+            let group = &groups[*place];
+            // Under the pointer, the row's line lights up across the
+            // column and a little beyond it.
+            if let Some(first) = group.cells.first() {
+                let line_top = top + row as i32 * line;
+                let rect = [x - around, line_top, x + width + around, line_top + line];
+                layout.light(&first.key, rect, Shape::Button);
+            }
+            let y = top + row as i32 * line + baseline;
+            if !tag.is_empty() {
+                // In its device's colour even when the value is amber, as a
+                // figure's name. A reading of no device (an uptime) has no
+                // colour to take: its name stays a plain one's quieter ink,
+                // apart from its value of the same size.
+                let (paint, shade) = match group.tone {
+                    Tone::Plain => (Paint::Ink, Shade::Name),
+                    tone => (Paint::Tone(tone), Shade::Full),
+                };
+                layout.runs.push(Run {
+                    text: tag.clone(),
+                    x,
+                    baseline: y,
+                    size: font,
+                    value: false,
+                    paint,
+                    shade,
+                });
+            }
+            layout.runs.push(Run {
+                text: cell.value.clone(),
+                x: x + width - value,
+                baseline: y,
+                size: font,
+                value: true,
+                paint: label_value_paint(cell, group.tone, look.colored),
+                shade: Shade::Full,
+            });
+        }
+        x += width;
+        // The places of the column's groups, one per cell.
+        let places = column.iter().map(|(_, place)| *place);
+        ends.ended(x, layout, places);
+    }
+    if columns.is_empty() { 0 } else { x + pad }
+}
+
+/// Curves: a tile per reading, its name and value over its recent curve; a
+/// pair of rates in two rows over theirs. The layout's width.
+fn curves(
+    layout: &mut Layout,
+    ends: &mut Ends,
+    groups: &[Group],
+    scale: f32,
+    fonts: &impl Fonts,
+) -> i32 {
+    let px = |logical: f32| (logical * scale).round() as i32;
+    let (small, body) = (px(12.), px(14.));
+    let tall = px(40.).min(layout.height);
+    let top = (layout.height - tall) / 2;
+    let bottom = top + tall;
+    let (pad, inside, gap) = (px(8.), px(9.), px(6.));
+    ends.gap = gap;
+    let mut x = pad;
+    for (place, group) in groups.iter().enumerate() {
+        if group.cells.is_empty() {
+            continue;
+        }
+        if !layout.tiles.is_empty() {
+            x += gap;
+        }
+        let paint = curve_paint(group);
+        let (width, curve) = match group.cells.as_slice() {
+            [cell] => {
+                let name = fonts.width(cell.tag(), small, false);
+                let room = figure_width(fonts, &cell.widest, body, small).max(figure_width(
+                    fonts,
+                    &cell.value,
+                    body,
+                    small,
+                ));
+                let width = inside + name + px(9.) + room + inside;
+                let baseline = top + px(15.);
+                layout.runs.push(Run {
+                    text: cell.tag().to_owned(),
+                    x: x + inside,
+                    baseline,
+                    size: small,
+                    value: false,
+                    paint: Paint::Ink,
+                    shade: Shade::Name,
+                });
+                figure(
+                    &mut layout.runs,
+                    fonts,
+                    &cell.value,
+                    x + width - inside,
+                    baseline,
+                    body,
+                    small,
+                    value_paint(cell),
+                );
+                (width, top + px(20.))
+            }
+            cells => {
+                let marks = cells
+                    .iter()
+                    .map(|cell| fonts.width(&cell.label, small, true))
+                    .max()
+                    .unwrap_or(0);
+                let room = cells
+                    .iter()
+                    .map(|cell| {
+                        figure_width(fonts, &cell.widest, small, small).max(figure_width(
+                            fonts,
+                            &cell.value,
+                            small,
+                            small,
+                        ))
+                    })
+                    .max()
+                    .unwrap_or(0);
+                let width = inside + marks + px(6.) + room + inside;
+                for (row, cell) in cells.iter().take(2).enumerate() {
+                    let baseline = top + [px(13.), px(26.)][row];
+                    layout.runs.push(Run {
+                        text: cell.label.clone(),
+                        x: x + inside,
+                        baseline,
+                        size: small,
+                        value: true,
+                        paint: Paint::Tone(group.tone),
+                        shade: Shade::Full,
+                    });
+                    figure(
+                        &mut layout.runs,
+                        fonts,
+                        &cell.value,
+                        x + width - inside,
+                        baseline,
+                        small,
+                        small,
+                        value_paint(cell),
+                    );
+                }
+                (width, top + px(29.))
+            }
+        };
+        layout.tiles.push(Tile {
+            rect: [x, top, x + width, bottom],
+            curve: [x + 1, curve, x + width - 1, bottom - 1],
+            history: group.history.clone(),
+            paint,
+        });
+        layout.light(
+            &group.cells[0].key,
+            [x, top, x + width, bottom],
+            Shape::Tile,
+        );
+        x += width;
+        ends.whole(x, layout, place, group);
+    }
+    if layout.tiles.is_empty() { 0 } else { x + pad }
+}
+
+/// Capsules: a rounded capsule per reading, side by side: a dot in its
+/// device's colour, its name and its value right after it; a pair of rates
+/// share one, each right after its arrow in its device's colour. The
+/// layout's width.
+fn capsules(
+    layout: &mut Layout,
+    ends: &mut Ends,
+    groups: &[Group],
+    scale: f32,
+    fonts: &impl Fonts,
+    mut reserve: Option<(&mut Reserve, Instant)>,
+) -> i32 {
+    let px = |logical: f32| (logical * scale).round() as i32;
+    let (name_size, value_size, unit) = (px(13.), px(14.), px(12.));
+    let tall = px(30.).min(layout.height - px(4.));
+    let y = (layout.height - tall) / 2;
+    let baseline = y + ((tall as f32 + fonts.cap(value_size)) / 2.).round() as i32;
+    let (pad, inside, dot, gap) = (px(8.), px(9.), px(7.), px(5.));
+    ends.gap = gap;
+    let mut room = |key: String, cell: &Cell| {
+        held(
+            &mut reserve,
+            key,
+            figure_width(fonts, &cell.value, value_size, unit),
+            figure_width(fonts, &cell.widest, value_size, unit),
+        )
+    };
+    let mut x = pad;
+    for (place, group) in groups.iter().enumerate() {
+        if group.cells.is_empty() {
+            continue;
+        }
+        if !layout.pills.is_empty() {
+            x += gap;
+        }
+        let start = x;
+        x += inside;
+        let dot_at = match group.cells.as_slice() {
+            [cell] => {
+                let centre = [x as f32 + dot as f32 / 2., y as f32 + tall as f32 / 2.];
+                x += dot + px(5.);
+                layout.runs.push(Run {
+                    text: cell.tag().to_owned(),
+                    x,
+                    baseline,
+                    size: name_size,
+                    value: false,
+                    paint: Paint::Ink,
+                    shade: Shade::Name,
+                });
+                x += fonts.width(cell.tag(), name_size, false) + px(5.);
+                // The value right after its name, as rates follow their
+                // arrows: room held for a wider one lies after it.
+                figure_from(
+                    &mut layout.runs,
+                    fonts,
+                    &cell.value,
+                    x,
+                    baseline,
+                    value_size,
+                    unit,
+                    value_paint(cell),
+                );
+                x += room(cell.kept("capsules"), cell);
+                Some((centre, dot as f32 / 2.))
+            }
+            cells => {
+                for (row, cell) in cells.iter().enumerate() {
+                    if row > 0 {
+                        x += px(8.);
+                    }
+                    layout.runs.push(Run {
+                        text: cell.label.clone(),
+                        x,
+                        baseline,
+                        size: name_size,
+                        value: true,
+                        paint: Paint::Tone(group.tone),
+                        shade: Shade::Full,
+                    });
+                    x += fonts.width(&cell.label, name_size, true) + px(4.);
+                    // The rate right after its arrow; room for a wider one
+                    // follows it, so the next arrow keeps its place.
+                    figure_from(
+                        &mut layout.runs,
+                        fonts,
+                        &cell.value,
+                        x,
+                        baseline,
+                        value_size,
+                        unit,
+                        value_paint(cell),
+                    );
+                    x += room(cell.kept("capsules"), cell);
+                }
+                None
+            }
+        };
+        x += inside;
+        // The dot marks the device, as a name does: in its colour even
+        // when the value is amber.
+        layout.pills.push(Pill {
+            rect: [start, y, x, y + tall],
+            dot: dot_at,
+            paint: Paint::Tone(group.tone),
+        });
+        layout.light(&group.cells[0].key, [start, y, x, y + tall], Shape::Pill);
+        ends.whole(x, layout, place, group);
+    }
+    if layout.pills.is_empty() { 0 } else { x + pad }
+}
+
+/// Figures: a small name in its device's colour over a large figure, both
+/// from the column's left edge; a pair of rates in two rows. Each column
+/// keeps the room its values took lately, as capsules do. The layout's
+/// width.
+fn figures(
+    layout: &mut Layout,
+    ends: &mut Ends,
+    groups: &[Group],
+    scale: f32,
+    fonts: &impl Fonts,
+    mut reserve: Option<(&mut Reserve, Instant)>,
+) -> i32 {
+    let px = |logical: f32| (logical * scale).round() as i32;
+    let (name_size, large, unit, body) = (px(12.), px(20.), px(12.), px(14.));
+    let middle = layout.height / 2;
+    let (pad, gap) = (px(8.), px(9.));
+    let around = px(4.).min(gap / 2);
+    ends.gap = gap;
+    let mut x = pad;
+    let mut any = false;
+    for (place, group) in groups.iter().enumerate() {
+        if group.cells.is_empty() {
+            continue;
+        }
+        if any {
+            x += gap;
+        }
+        any = true;
+        let start = x;
+        match group.cells.as_slice() {
+            [cell] => {
+                let room = held(
+                    &mut reserve,
+                    cell.kept("figures"),
+                    figure_width(fonts, &cell.value, large, unit),
+                    figure_width(fonts, &cell.widest, large, unit),
+                );
+                let width = fonts.width(cell.tag(), name_size, false).max(room);
+                // In its device's colour even when the value is amber.
+                layout.runs.push(Run {
+                    text: cell.tag().to_owned(),
+                    x,
+                    baseline: middle - px(5.),
+                    size: name_size,
+                    value: false,
+                    paint: Paint::Tone(group.tone),
+                    shade: Shade::Full,
+                });
+                // The figure starts under its name: room left over for a
+                // wider value lies after it, not between the columns' text.
+                figure_from(
+                    &mut layout.runs,
+                    fonts,
+                    &cell.value,
+                    x,
+                    middle + px(14.),
+                    large,
+                    unit,
+                    value_paint(cell),
+                );
+                x += width;
+            }
+            cells => {
+                let marks = cells
+                    .iter()
+                    .map(|cell| fonts.width(&cell.label, body, true))
+                    .max()
+                    .unwrap_or(0);
+                let room = cells
+                    .iter()
+                    .map(|cell| {
+                        held(
+                            &mut reserve,
+                            cell.kept("figures"),
+                            figure_width(fonts, &cell.value, body, unit),
+                            figure_width(fonts, &cell.widest, body, unit),
+                        )
+                    })
+                    .max()
+                    .unwrap_or(0);
+                let width = marks + px(4.) + room;
+                for (row, cell) in cells.iter().take(2).enumerate() {
+                    let baseline = middle + [-px(3.), px(14.)][row];
+                    layout.runs.push(Run {
+                        text: cell.label.clone(),
+                        x,
+                        baseline,
+                        size: body,
+                        value: true,
+                        paint: Paint::Tone(group.tone),
+                        shade: Shade::Full,
+                    });
+                    figure(
+                        &mut layout.runs,
+                        fonts,
+                        &cell.value,
+                        x + width,
+                        baseline,
+                        body,
+                        unit,
+                        value_paint(cell),
+                    );
+                }
+                x += width;
+            }
+        }
+        // Under the pointer, the taskbar's height lights up behind the
+        // name and the figure, a little wider than they are.
+        let rect = [start - around, 0, x + around, layout.height];
+        layout.light(&group.cells[0].key, rect, Shape::Button);
+        ends.whole(x, layout, place, group);
+    }
+    if any { x + pad } else { 0 }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        Cell, Fonts, Group, Layout, Level, Look, Paint, Run, Shade, Tone, columns, font_size,
+        lay_out, lay_out_within, size_scale, split,
+    };
+    use argus_core::monitors::{TaskbarSize, TaskbarStyle as Style};
+
+    fn look(style: Style) -> Look {
+        Look {
+            style,
+            ..Look::default()
+        }
+    }
+
+    /// Every character 10 px wide whatever its size; capitals 9 px high at
+    /// 13 px.
+    struct Even;
+
+    impl Fonts for Even {
+        fn width(&self, text: &str, _size: i32, _value: bool) -> i32 {
+            text.chars().count() as i32 * 10
+        }
+
+        fn cap(&self, size: i32) -> f32 {
+            size as f32 * 9. / 13.
+        }
+    }
+
+    fn cell(label: &str, value: &str) -> Cell {
+        Cell {
+            label: label.into(),
+            value: value.into(),
+            widest: "100%".into(),
+            ..Cell::default()
+        }
+    }
+
+    /// A reading of the device `run` names, after another of it.
+    fn after(run: usize, label: &str, name: &str, value: &str) -> Group {
+        let mut group = single(label, value);
+        group.cells[0].name = name.into();
+        group.cells[0].run = run;
+        group
+    }
+
+    fn first(run: usize, label: &str, value: &str) -> Group {
+        let mut group = single(label, value);
+        group.cells[0].run = run;
+        group
+    }
+
+    fn texts(runs: &[Run]) -> Vec<&str> {
+        runs.iter().map(|run| run.text.as_str()).collect()
+    }
+
+    fn single(label: &str, value: &str) -> Group {
+        Group {
+            cells: vec![cell(label, value)],
+            tone: Tone::Cpu,
+            history: vec![0.2, 0.6, 0.4],
+        }
+    }
+
+    fn rates(down: &str, up: &str) -> Group {
+        let rate = |label: &str, value: &str| Cell {
+            label: label.into(),
+            value: value.into(),
+            widest: "999.9 MB/s".into(),
+            ..Cell::default()
+        };
+        Group {
+            cells: vec![rate("↓", down), rate("↑", up)],
+            tone: Tone::Network,
+            history: vec![0.1, 0.3],
+        }
+    }
+
+    fn names(columns: &[Vec<(&Cell, usize)>]) -> Vec<Vec<String>> {
+        columns
+            .iter()
+            .map(|column| column.iter().map(|(cell, _)| cell.label.clone()).collect())
+            .collect()
+    }
+
+    fn values(runs: &[Run]) -> Vec<&Run> {
+        runs.iter()
+            .filter(|run| run.value && run.shade == Shade::Full)
+            .collect()
+    }
+
+    #[test]
+    fn only_the_first_readings_that_fit_the_room_show() {
+        let groups = vec![
+            single("CPU", "1%"),
+            single("MEM", "3%"),
+            rates("1 KB/s", "2 KB/s"),
+        ];
+        for style in [
+            Style::Labels,
+            Style::Curves,
+            Style::Capsules,
+            Style::Figures,
+        ] {
+            let whole = lay_out(&groups, 48, 1., look(style), &Even, None);
+            // A pixel short: the rates go, with their tile or capsule, and
+            // the padding stays.
+            let short = lay_out_within(&groups, 48, 1., look(style), &Even, None, whole.width - 1);
+            assert!(short.width > 0 && short.width < whole.width, "{style:?}");
+            assert_eq!(short.runs, whole.runs[..short.runs.len()], "{style:?}");
+            assert!(short.runs.iter().all(|run| run.text != "↓"), "{style:?}");
+            assert!(short.runs.iter().any(|run| run.text == "MEM"), "{style:?}");
+            assert_eq!(short.tiles.len(), whole.tiles.len().min(2), "{style:?}");
+            assert_eq!(short.pills.len(), whole.pills.len().min(2), "{style:?}");
+            // Its own width holds it all; too little for one, none.
+            assert_eq!(
+                lay_out_within(&groups, 48, 1., look(style), &Even, None, whole.width),
+                whole
+            );
+            let none = lay_out_within(&groups, 48, 1., look(style), &Even, None, 20);
+            assert!(none.width == 0 && none.runs.is_empty(), "{style:?}");
+        }
+        // Labels keep a column whole: CPU and MEM go together.
+        let labels = lay_out(&groups, 48, 1., look(Style::Labels), &Even, None);
+        let first = lay_out_within(
+            &groups,
+            48,
+            1.,
+            look(Style::Labels),
+            &Even,
+            None,
+            8 + 77 + 8,
+        );
+        assert_eq!((first.width, first.runs.len()), (8 + 77 + 8, 4));
+        assert!(labels.width > first.width);
+    }
+
+    /// `group` as the reading `key` shows it, in its device's tone.
+    fn keyed(mut group: Group, key: &str) -> Group {
+        for cell in &mut group.cells {
+            cell.key = key.into();
+        }
+        if let Some(reading) = argus_core::monitors::Reading::parse(key) {
+            group.tone = crate::monitor_projection::tone(reading.metric);
+        }
+        group
+    }
+
+    #[test]
+    fn after_the_readings_that_fit_a_mark_counts_the_others() {
+        let groups = vec![
+            keyed(single("CPU", "1%"), "cpu"),
+            keyed(single("MEM", "3%"), "memory"),
+            keyed(rates("1 KB/s", "2 KB/s"), "network"),
+            keyed(single("GPU", "4%"), "gpu"),
+        ];
+        for style in [
+            Style::Labels,
+            Style::Curves,
+            Style::Capsules,
+            Style::Figures,
+        ] {
+            let whole = lay_out(&groups, 48, 1., look(style), &Even, None);
+            assert!(whole.cut.is_empty() && whole.more.is_none(), "{style:?}");
+            // A pixel short: the GPU goes (in labels, its column of its
+            // own after the rates'), and the mark takes its place.
+            let room = whole.width - 1;
+            let short = lay_out_within(&groups, 48, 1., look(style), &Even, None, room);
+            assert_eq!(short.cut, ["gpu"], "{style:?}");
+            assert_eq!(short.runs, whole.runs[..short.runs.len()], "{style:?}");
+            let more = short.more.as_ref().expect("a mark");
+            assert_eq!(more.run.text, "+1");
+            let [left, top, right, bottom] = more.rect;
+            let last = short.runs.iter().map(|run| run.x).max().unwrap_or(0);
+            assert!(last < left && right + 8 == short.width, "{style:?}");
+            assert!(short.width <= room, "{style:?}");
+            // In the middle of the height.
+            assert_eq!(top + bottom, 48, "{style:?}");
+        }
+        // Room for nothing but the first column: it shows without the mark,
+        // which would leave room for none; for none, every reading is cut.
+        let labels = look(Style::Labels);
+        let first = lay_out_within(&groups, 48, 1., labels, &Even, None, 8 + 77 + 8);
+        assert_eq!((first.width, first.more.as_ref()), (8 + 77 + 8, None));
+        assert_eq!(first.cut, ["network", "gpu"]);
+        let none = lay_out_within(&groups, 48, 1., labels, &Even, None, 20);
+        assert_eq!(none.cut, ["cpu", "memory", "network", "gpu"]);
+    }
+
+    #[test]
+    fn overflow_keeps_the_configured_prefix_when_a_pair_separates_two_singles() {
+        let groups = [
+            keyed(single("CPU", "1%"), "cpu"),
+            keyed(rates("1 KB/s", "2 KB/s"), "network"),
+            keyed(single("MEM", "3%"), "memory"),
+        ];
+        // In full, MEM shares the CPU's column ahead of the rates; cut short,
+        // it does not show while the rates before it are left out.
+        let whole = lay_out(&groups, 48, 1., look(Style::Labels), &Even, None);
+        assert!(whole.runs.iter().any(|run| run.text == "MEM"));
+        let layout = lay_out_within(&groups, 48, 1., look(Style::Labels), &Even, None, 150);
+        assert_eq!(layout.cut, ["network", "memory"]);
+        assert_eq!(
+            layout.more.as_ref().map(|more| more.run.text.as_str()),
+            Some("+2")
+        );
+        assert!(layout.runs.iter().any(|run| run.text == "CPU"));
+        assert!(layout.runs.iter().all(|run| run.text != "MEM"));
+        assert!(layout.width <= 150);
+    }
+
+    #[test]
+    fn a_narrow_taskbar_does_not_remeasure_every_hidden_prefix() {
+        struct Count(std::cell::Cell<usize>);
+        impl Fonts for Count {
+            fn width(&self, text: &str, size: i32, value: bool) -> i32 {
+                self.0.set(self.0.get() + 1);
+                Even.width(text, size, value)
+            }
+            fn cap(&self, size: i32) -> f32 {
+                Even.cap(size)
+            }
+        }
+        let fonts = Count(std::cell::Cell::new(0));
+        let groups: Vec<_> = (0..98)
+            .map(|i| keyed(single("CPU", "5%"), &i.to_string()))
+            .collect();
+        let layout = lay_out_within(&groups, 48, 1., look(Style::Labels), &fonts, None, 250);
+        assert_eq!(layout.cut.len(), 94);
+        assert_eq!(layout.more.unwrap().run.text, "+94");
+        assert!(
+            fonts.0.get() < 10 * groups.len(),
+            "{} measurements",
+            fonts.0.get()
+        );
+    }
+
+    /// A later single may widen an earlier column. Leaving it out gives
+    /// the preceding readings the space they would have on their own.
+    #[test]
+    fn overflow_measures_each_prefix_on_its_own() {
+        let groups = [
+            keyed(single("CPU", "1%"), "cpu"),
+            keyed(rates("1 KB/s", "2 KB/s"), "network"),
+            keyed(single("MemoryLong", "3%"), "memory"),
+        ];
+        let labels = look(Style::Labels);
+        let shown = |layout: &Layout, text: &str| layout.runs.iter().any(|run| run.text == text);
+        let mark = |layout: &Layout| layout.more.as_ref().map(|more| more.run.text.clone());
+        // The CPU and the rates with "+1" fit in 270, all three do not.
+        assert!(lay_out(&groups, 48, 1., labels, &Even, None).width > 270);
+        let layout = lay_out_within(&groups, 48, 1., labels, &Even, None, 270);
+        assert_eq!(layout.cut, ["memory"]);
+        assert_eq!(mark(&layout).as_deref(), Some("+1"));
+        assert!(shown(&layout, "CPU") && shown(&layout, "1 KB/s"));
+        assert!(!shown(&layout, "MemoryLong"));
+        assert!(layout.width <= 270);
+        // In 150 the CPU's column with the long name in it does not fit,
+        // the CPU's alone does, with "+2".
+        let layout = lay_out_within(&groups, 48, 1., labels, &Even, None, 150);
+        assert_eq!(layout.cut, ["network", "memory"]);
+        assert_eq!(mark(&layout).as_deref(), Some("+2"));
+        assert!(shown(&layout, "CPU") && !shown(&layout, "MemoryLong"));
+        assert!(layout.width <= 150);
+    }
+
+    #[test]
+    fn spots_share_the_monitor_among_the_readings_and_the_mark() {
+        use super::Target;
+        let groups = vec![
+            keyed(single("CPU", "1%"), "cpu"),
+            keyed(single("MEM", "3%"), "memory"),
+            keyed(rates("1 KB/s", "2 KB/s"), "network"),
+            keyed(single("GPU", "4%"), "gpu"),
+        ];
+        let reading = |key: &str| Some(Target::Reading(key.into()));
+        for style in [
+            Style::Labels,
+            Style::Curves,
+            Style::Capsules,
+            Style::Figures,
+        ] {
+            let whole = lay_out(&groups, 48, 1., look(style), &Even, None);
+            // Every point of the monitor lies in one, the first from the
+            // left edge and the last to the right.
+            for x in 0..whole.width {
+                for y in [0, 23, 24, 47] {
+                    assert!(whole.at(x, y).is_some(), "{style:?} {x} {y}");
+                }
+            }
+            assert_eq!(whole.at(0, 0).cloned(), reading("cpu"), "{style:?}");
+            let last = whole.at(whole.width - 1, 47).cloned();
+            assert_eq!(last, reading("gpu"), "{style:?}");
+            assert_eq!(whole.at(whole.width, 0), None);
+            // A pixel short: the mark's spot takes the end, from halfway
+            // into the gap before it.
+            let room = whole.width - 1;
+            let short = lay_out_within(&groups, 48, 1., look(style), &Even, None, room);
+            assert_eq!(short.at(short.width - 1, 24), Some(&Target::More));
+            let mark = short.span(&Target::More).unwrap();
+            assert!(mark[0] < short.more.as_ref().unwrap().rect[0], "{style:?}");
+        }
+        // Labels: the processor over the memory in the first column, the
+        // rates in the whole of the next.
+        let labels = lay_out(&groups, 48, 1., look(Style::Labels), &Even, None);
+        assert_eq!(labels.at(0, 23).cloned(), reading("cpu"));
+        assert_eq!(labels.at(0, 24).cloned(), reading("memory"));
+        let network = labels.span(&Target::Reading("network".into())).unwrap();
+        assert_eq!((network[1], network[3]), (0, 48));
+        // In one row of labels the rates' two columns make one spot.
+        let low = lay_out(&groups, 30, 1., look(Style::Labels), &Even, None);
+        let network = Target::Reading("network".into());
+        let spots = low.spots.iter().filter(|spot| spot.target == network);
+        assert_eq!(spots.count(), 1);
+    }
+
+    #[test]
+    fn a_reading_lights_up_its_own_line_tile_or_capsule_and_the_mark_its_fill() {
+        use super::{Shape, Target};
+        let groups = vec![
+            keyed(single("CPU", "1%"), "cpu"),
+            keyed(single("MEM", "3%"), "memory"),
+            keyed(rates("1 KB/s", "2 KB/s"), "network"),
+            keyed(single("GPU", "4%"), "gpu"),
+        ];
+        let reading = |key: &str| Target::Reading(key.into());
+        // Two rows of labels: the processor's line over the memory's, each
+        // across its column and 4 px beyond it, within its spot; the rates'
+        // two lines as one, and the GPU's alone in the middle.
+        let labels = lay_out(&groups, 48, 1., look(Style::Labels), &Even, None);
+        let lit = |key: &str| labels.lit(&reading(key)).unwrap();
+        let (cpu, memory) = (lit("cpu"), lit("memory"));
+        assert_eq!((cpu.shape, memory.shape), (Shape::Button, Shape::Button));
+        let (cpu, memory) = (cpu.bounds(), memory.bounds());
+        assert_eq!((cpu[0], cpu[2]), (memory[0], memory[2]));
+        assert_eq!(cpu[0], 8 - 4);
+        assert_eq!(cpu[3], memory[1]);
+        assert_eq!(cpu[3] - cpu[1], memory[3] - memory[1]);
+        assert_eq!(cpu[1] + memory[3], 48);
+        let network = lit("network").bounds();
+        assert_eq!((network[1], network[3]), (cpu[1], memory[3]));
+        let gpu = lit("gpu").bounds();
+        assert_eq!(gpu[1] + gpu[3], 48);
+        assert_eq!(gpu[3] - gpu[1], cpu[3] - cpu[1]);
+        for key in ["cpu", "memory", "network", "gpu"] {
+            let [left, _, right, _] = lit(key).bounds();
+            let spot = labels.span(&reading(key)).unwrap();
+            assert!(spot[0] < left && right < spot[2], "{key}");
+        }
+        // In one row the rates' two columns light up as one, the gap
+        // between them too.
+        let low = lay_out(&groups, 30, 1., look(Style::Labels), &Even, None);
+        let pair = low
+            .lit
+            .iter()
+            .filter(|lit| lit.target == reading("network"));
+        assert_eq!(pair.count(), 2);
+        let network = low.lit(&reading("network")).unwrap();
+        assert_eq!(network.rects.len(), 3);
+        let [down, up, gap] = [network.rects[0], network.rects[1], network.rects[2]];
+        assert_eq!([gap[0], gap[2]], [down[2], up[0]]);
+        let network = network.bounds();
+        let spot = low.span(&reading("network")).unwrap();
+        assert!(spot[0] < network[0] && network[2] < spot[2]);
+        // A curve's tile, a capsule, the taskbar's height behind a figure.
+        let curves = lay_out(&groups, 48, 1., look(Style::Curves), &Even, None);
+        let tile = curves.lit(&reading("memory")).unwrap();
+        assert_eq!(
+            (tile.rects, tile.shape),
+            (vec![curves.tiles[1].rect], Shape::Tile)
+        );
+        let capsules = lay_out(&groups, 48, 1., look(Style::Capsules), &Even, None);
+        let pill = capsules.lit(&reading("network")).unwrap();
+        assert_eq!(
+            (pill.rects, pill.shape),
+            (vec![capsules.pills[2].rect], Shape::Pill)
+        );
+        let figures = lay_out(&groups, 48, 1., look(Style::Figures), &Even, None);
+        let figure = figures.lit(&reading("gpu")).unwrap();
+        assert_eq!((figure.bounds()[1], figure.bounds()[3]), (0, 48));
+        assert_eq!(figure.shape, Shape::Button);
+        // A pixel short: the GPU is cut and lights up no more; the mark
+        // lights up its own fill.
+        for style in [
+            Style::Labels,
+            Style::Curves,
+            Style::Capsules,
+            Style::Figures,
+        ] {
+            let whole = lay_out(&groups, 48, 1., look(style), &Even, None);
+            let room = whole.width - 1;
+            let short = lay_out_within(&groups, 48, 1., look(style), &Even, None, room);
+            assert_eq!(short.lit(&reading("gpu")), None, "{style:?}");
+            assert!(short.lit(&reading("network")).is_some(), "{style:?}");
+            let mark = short.lit(&Target::More).unwrap();
+            let more = short.more.as_ref().unwrap().rect;
+            assert_eq!(
+                (mark.rects, mark.shape),
+                (vec![more], Shape::Button),
+                "{style:?}"
+            );
+        }
+        // No room for any: nothing lights up.
+        let none = lay_out_within(&groups, 48, 1., look(Style::Labels), &Even, None, 20);
+        assert!(none.lit.is_empty());
+    }
+
+    #[test]
+    fn readings_of_one_device_next_to_one_another_make_a_block() {
+        use super::{Shape, Target};
+        let reading = |key: &str| Target::Reading(key.into());
+        let parameter = |name: &str, key: &str| keyed(after(1, "CPU", name, "50%"), key);
+        // Two rows of labels: CPU over its temperature, its power over the
+        // memory, then the GPU over its temperature and the battery alone.
+        let groups = vec![
+            keyed(single("CPU", "1%"), "cpu"),
+            parameter("T", "cpuTemperature"),
+            parameter("W", "cpuPower"),
+            keyed(single("MEM", "3%"), "memory"),
+            keyed(single("GPU", "4%"), "gpu@1"),
+            keyed(after(2, "GPU", "T", "60"), "gpuTemperature@1"),
+            keyed(single("BAT", "90%"), "battery"),
+        ];
+        let labels = lay_out(&groups, 48, 1., look(Style::Labels), &Even, None);
+        let spot = |key: &str| {
+            let spot = labels
+                .spots
+                .iter()
+                .find(|spot| spot.reading == reading(key));
+            spot.unwrap().rect
+        };
+        // Its first reading stands for the block wherever the pointer is.
+        for key in ["cpu", "cpuTemperature", "cpuPower"] {
+            let [left, top, ..] = spot(key);
+            assert_eq!(labels.at(left, top), Some(&reading("cpu")), "{key}");
+            assert_eq!(labels.block(&reading(key)), Some(&reading("cpu")), "{key}");
+        }
+        let [left, top, ..] = spot("memory");
+        assert_eq!(labels.at(left, top), Some(&reading("memory")));
+        assert_eq!(
+            labels.at(spot("gpuTemperature@1")[0], 47),
+            Some(&reading("gpu@1"))
+        );
+        assert_eq!(labels.at(spot("battery")[0], 0), Some(&reading("battery")));
+        // Its room: both rows of the first column and the top of the next.
+        let room = labels.span(&reading("cpuPower")).unwrap();
+        assert_eq!(room, [0, 0, spot("cpuPower")[2], 48]);
+        // It lights up as one shape: the first column whole, and the top
+        // row across into the next, the gap between them too, but not the
+        // memory under it.
+        let glow = labels.lit(&reading("cpuTemperature")).unwrap();
+        assert_eq!(
+            (glow.target.clone(), glow.shape),
+            (reading("cpu"), Shape::Button)
+        );
+        let lit = |x: i32, y: i32| {
+            glow.rects.iter().any(|[left, top, right, bottom]| {
+                (*left..*right).contains(&x) && (*top..*bottom).contains(&y)
+            })
+        };
+        let memory = labels.lit(&reading("memory")).unwrap().bounds();
+        let power = labels.lit.iter().filter(|lit| lit.target == reading("cpu"));
+        let power = power
+            .map(|lit| lit.rect)
+            .max_by_key(|rect| rect[0])
+            .unwrap();
+        assert!(lit(power[0] - 1, power[1]) && lit(power[0] - 3, power[3] - 1));
+        assert!(!lit(memory[0], memory[1]) && !lit(memory[0] - 3, memory[1]));
+        let gpu = labels.lit(&reading("gpu@1")).unwrap();
+        assert_eq!(gpu.rects.len(), 2);
+        // Another device of a kind, or a reading of the device apart from
+        // the others, makes a block of its own.
+        let apart = vec![
+            keyed(single("CPU", "1%"), "cpu"),
+            keyed(single("MEM", "3%"), "memory"),
+            parameter("T", "cpuTemperature"),
+            keyed(single("GPU", "4%"), "gpu@1"),
+            keyed(single("GPU", "5%"), "gpu@2"),
+        ];
+        let apart = lay_out(&apart, 48, 1., look(Style::Labels), &Even, None);
+        for key in ["cpu", "memory", "cpuTemperature", "gpu@1", "gpu@2"] {
+            assert_eq!(apart.block(&reading(key)), Some(&reading(key)), "{key}");
+        }
+        // Capsules and tiles keep apart, and light up together.
+        let capsules = lay_out(&groups, 48, 1., look(Style::Capsules), &Even, None);
+        let pills = capsules.lit(&reading("cpuPower")).unwrap();
+        let shown = capsules.pills[..3].iter().map(|pill| pill.rect);
+        assert_eq!((pills.rects, pills.shape), (shown.collect(), Shape::Pill));
+    }
+
+    #[test]
+    fn a_reading_opens_a_card_where_its_device_does() {
+        use crate::monitor_projection::tone;
+        use crate::reading_card::Device;
+        use argus_core::monitors::Metric;
+        let mut devices: Vec<(Tone, Device)> = Vec::new();
+        for metric in Metric::ALL {
+            let (tone, device) = (tone(metric), Device::of(metric));
+            assert_eq!(tone.carded(), device.is_some(), "{metric:?}");
+            // One tone, one kind of card.
+            if let Some(device) = device {
+                match devices.iter().find(|(known, _)| *known == tone) {
+                    Some((_, known)) => assert_eq!(*known, device, "{metric:?}"),
+                    None => devices.push((tone, device)),
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn one_row_of_labels_shows_both_rates_of_a_pair_or_neither() {
+        let groups = vec![
+            keyed(single("CPU", "1%"), "cpu"),
+            keyed(rates("1 KB/s", "2 KB/s"), "network"),
+        ];
+        let look = Look {
+            rows: 1,
+            ..look(Style::Labels)
+        };
+        let whole = lay_out(&groups, 48, 1., look, &Even, None);
+        // Room for CPU's column and the received rate's but not the sent
+        // rate's: both go.
+        let short = lay_out_within(&groups, 48, 1., look, &Even, None, whole.width - 1);
+        assert_eq!(short.cut, ["network"]);
+        assert_eq!(texts(&short.runs), ["CPU", "1%"]);
+        assert_eq!(short.more.map(|more| more.run.text), Some("+1".into()));
+    }
+
+    #[test]
+    fn single_readings_pair_up_and_rates_keep_their_own_column() {
+        let groups = vec![
+            single("CPU", "1%"),
+            rates("1 KB/s", "2 KB/s"),
+            single("MEM", "3%"),
+            single("GPU", "4%"),
+        ];
+        assert_eq!(
+            names(&columns(&groups, 2)),
+            [vec!["CPU", "MEM"], vec!["↓", "↑"], vec!["GPU"]]
+        );
+        // One row: every reading in a column of its own, in order.
+        assert_eq!(
+            names(&columns(&groups, 1)),
+            [vec!["CPU"], vec!["↓"], vec!["↑"], vec!["MEM"], vec!["GPU"]]
+        );
+        assert!(columns(&[], 2).is_empty());
+    }
+
+    #[test]
+    fn labels_keep_the_width_of_their_widest_value_and_rows_centre() {
+        let groups = vec![single("CPU", "1%"), single("MEM", "45%")];
+        let layout = lay_out(&groups, 48, 1., look(Style::Labels), &Even, None);
+        // Padding 8, name 30, gap 7, the widest value "100%" 40, padding 8.
+        assert_eq!(layout.width, 8 + 30 + 7 + 40 + 8);
+        assert_eq!(layout.font, 15);
+        assert!(layout.tiles.is_empty());
+        // Two rows of 20 px in the middle of 48, the capitals centred.
+        let shown = values(&layout.runs);
+        assert_eq!((shown[0].x, shown[0].baseline), (8 + 77 - 20, 4 + 15));
+        assert_eq!((shown[1].x, shown[1].baseline), (8 + 77 - 30, 24 + 15));
+        // The same readings with other values keep the size.
+        let busier = vec![single("CPU", "100%"), single("MEM", "99%")];
+        assert_eq!(
+            lay_out(&busier, 48, 1., look(Style::Labels), &Even, None).width,
+            layout.width
+        );
+        // On the taskbar a column keeps only the room its values took
+        // lately: "45%" 30, not the widest "100%".
+        let mut reserve = super::Reserve::default();
+        let held = lay_out(
+            &groups,
+            48,
+            1.,
+            look(Style::Labels),
+            &Even,
+            Some((&mut reserve, std::time::Instant::now())),
+        );
+        assert_eq!(held.width, layout.width - 10);
+        // A taskbar too low for two rows sets them side by side, everything
+        // smaller: 13 px text, padding 7, gap 6, 10 between columns.
+        let low = lay_out(&groups, 30, 1., look(Style::Labels), &Even, None);
+        assert_eq!(low.font, 13);
+        assert_eq!(low.width, 7 + 76 + 10 + 76 + 7);
+        assert!(low.runs.iter().all(|run| run.baseline == 6 + 13));
+        // Windows 10's 40 px taskbar still takes two rows of 13 px.
+        let lower = lay_out(&groups, 40, 1., look(Style::Labels), &Even, None);
+        assert_eq!(lower.font, 13);
+        assert_eq!(
+            values(&lower.runs)[1].baseline - values(&lower.runs)[0].baseline,
+            17
+        );
+        // At 150 % everything grows with the scale, and a taller taskbar
+        // grows it too, within bounds.
+        assert_eq!(font_size(1.5), 23);
+        assert_eq!(size_scale(72, 1.5), 1.5);
+        assert_eq!(size_scale(56, 1.), 56. / 48.);
+        assert_eq!(size_scale(100, 1.), 1.25);
+    }
+
+    #[test]
+    fn labels_follow_their_row_size_and_colour_settings() {
+        let mut uptime = single("Up", "5 d 14 h");
+        uptime.tone = Tone::Plain;
+        let groups = vec![single("CPU", "1%"), single("MEM", "45%")];
+        let two = lay_out(&groups, 48, 1., look(Style::Labels), &Even, None);
+        let one = lay_out(
+            &groups,
+            48,
+            1.,
+            Look {
+                rows: 1,
+                ..look(Style::Labels)
+            },
+            &Even,
+            None,
+        );
+        // Two rows put the second reading under the first; one row sets
+        // them side by side.
+        assert_ne!(values(&two.runs)[0].baseline, values(&two.runs)[1].baseline);
+        assert_eq!(values(&one.runs)[0].baseline, values(&one.runs)[1].baseline);
+        // Values match the taskbar ink by default, or take their device's
+        // colour when enabled; uptime has no device colour and stays ink,
+        // and a high value stays amber either way.
+        assert_eq!(values(&two.runs)[0].paint, Paint::Ink);
+        let colored = lay_out(
+            &[groups[0].clone(), uptime],
+            48,
+            1.,
+            Look {
+                colored: true,
+                ..look(Style::Labels)
+            },
+            &Even,
+            None,
+        );
+        assert_eq!(values(&colored.runs)[0].paint, Paint::Tone(Tone::Cpu));
+        assert_eq!(values(&colored.runs)[1].paint, Paint::Ink);
+        let mut high = groups.clone();
+        high[0].cells[0].level = Level::High;
+        for colored in [false, true] {
+            let amber = lay_out(
+                &high,
+                48,
+                1.,
+                Look {
+                    colored,
+                    ..look(Style::Labels)
+                },
+                &Even,
+                None,
+            );
+            assert_eq!(values(&amber.runs)[0].paint, Paint::High);
+        }
+        let mut critical = groups.clone();
+        critical[0].cells[0].level = Level::Critical;
+        let red = lay_out(&critical, 48, 1., look(Style::Labels), &Even, None);
+        assert_eq!(values(&red.runs)[0].paint, Paint::Critical);
+        // Large text keeps two rows on Windows 11's 48 px and Windows 10's
+        // 40 px taskbars when two rows are chosen, and falls back to one row
+        // on a low 30 px taskbar.
+        for height in [48, 40] {
+            let large = lay_out(
+                &groups,
+                height,
+                1.,
+                Look {
+                    size: TaskbarSize::Large,
+                    ..look(Style::Labels)
+                },
+                &Even,
+                None,
+            );
+            let medium = lay_out(&groups, height, 1., look(Style::Labels), &Even, None);
+            assert!(large.font > medium.font, "{height}");
+            assert_ne!(
+                values(&large.runs)[0].baseline,
+                values(&large.runs)[1].baseline,
+                "{height}"
+            );
+        }
+        let large_low = lay_out(
+            &groups,
+            30,
+            1.,
+            Look {
+                size: TaskbarSize::Large,
+                ..look(Style::Labels)
+            },
+            &Even,
+            None,
+        );
+        assert_eq!(
+            values(&large_low.runs)[0].baseline,
+            values(&large_low.runs)[1].baseline
+        );
+        let small = lay_out(
+            &groups,
+            48,
+            1.,
+            Look {
+                size: TaskbarSize::Small,
+                ..look(Style::Labels)
+            },
+            &Even,
+            None,
+        );
+        assert!(small.font < two.font);
+        // The tile styles grow with the size too.
+        let tiles = lay_out(
+            &groups,
+            48,
+            1.,
+            Look {
+                size: TaskbarSize::Large,
+                ..look(Style::Curves)
+            },
+            &Even,
+            None,
+        );
+        let medium_tiles = lay_out(&groups, 48, 1., look(Style::Curves), &Even, None);
+        assert!(
+            tiles.tiles[0].rect[3] - tiles.tiles[0].rect[1]
+                > medium_tiles.tiles[0].rect[3] - medium_tiles.tiles[0].rect[1]
+        );
+    }
+
+    #[test]
+    fn curves_set_each_reading_on_a_tile_over_its_curve() {
+        let groups = vec![single("CPU", "1%"), rates("1 KB/s", "2 KB/s")];
+        let layout = lay_out(&groups, 48, 1., look(Style::Curves), &Even, None);
+        assert_eq!(layout.tiles.len(), 2);
+        // Name 30 and the widest figure "100" with its unit "%", 40, inside
+        // 9 px either side and 9 apart; tiles 40 px high in the middle.
+        assert_eq!(layout.tiles[0].rect, [8, 4, 8 + 97, 44]);
+        assert_eq!(layout.tiles[0].curve, [9, 24, 104, 43]);
+        assert_eq!(layout.tiles[0].paint, Paint::Tone(Tone::Cpu));
+        assert_eq!(layout.tiles[0].history, [0.2, 0.6, 0.4]);
+        // A pair of rates: its marks, then the widest "999.9 MB/s".
+        assert_eq!(layout.tiles[1].rect, [111, 4, 111 + 134, 44]);
+        assert_eq!(layout.tiles[1].curve[1], 4 + 29);
+        assert_eq!(layout.width, 245 + 8);
+        // The unit is smaller and quieter than its figure.
+        let unit = layout.runs.iter().find(|run| run.text == "%").unwrap();
+        assert_eq!((unit.size, unit.shade), (12, Shade::Unit));
+        // Other values keep the tiles where they are; a high one turns the
+        // tile's curve amber.
+        let mut busier = vec![single("CPU", "100%"), rates("999.9 MB/s", "0 KB/s")];
+        busier[0].cells[0].level = Level::High;
+        let again = lay_out(&busier, 48, 1., look(Style::Curves), &Even, None);
+        assert_eq!(
+            again.tiles.iter().map(|tile| tile.rect).collect::<Vec<_>>(),
+            layout
+                .tiles
+                .iter()
+                .map(|tile| tile.rect)
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(again.tiles[0].paint, Paint::High);
+    }
+
+    #[test]
+    fn figures_set_a_large_figure_under_a_name_in_its_colour() {
+        let layout = lay_out(
+            &[single("CPU", "41%")],
+            48,
+            1.,
+            look(Style::Figures),
+            &Even,
+            None,
+        );
+        let name = &layout.runs[0];
+        assert_eq!((name.size, name.baseline), (12, 24 - 5));
+        assert_eq!(name.paint, Paint::Tone(Tone::Cpu));
+        let figure = values(&layout.runs)[0];
+        assert_eq!(
+            (figure.text.as_str(), figure.size, figure.baseline),
+            ("41", 20, 24 + 14)
+        );
+        // The figure starts under its name.
+        assert_eq!(figure.x, name.x);
+        assert_eq!(layout.width, 8 + 40 + 8);
+        // On the taskbar a column keeps only the room its values took
+        // lately: "41%" 30, not the widest "100%".
+        let mut reserve = super::Reserve::default();
+        let now = std::time::Instant::now();
+        let held = lay_out(
+            &[single("CPU", "41%"), single("GPU", "7%")],
+            48,
+            1.,
+            look(Style::Figures),
+            &Even,
+            Some((&mut reserve, now)),
+        );
+        // Padding 8, "41%" 30, gap 9, the name "GPU" 30 over "7%" 20,
+        // padding 8.
+        assert_eq!(held.width, 8 + 30 + 9 + 30 + 8);
+        // A taskbar too low for two rows shows labels instead.
+        let low = lay_out(
+            &[single("CPU", "41%")],
+            30,
+            1.,
+            look(Style::Figures),
+            &Even,
+            None,
+        );
+        assert!(low.runs.iter().all(|run| run.size == 13));
+    }
+
+    #[test]
+    fn a_parameter_goes_by_its_name_where_its_device_shows() {
+        // CPU, its temperature, the memory, then the GPU's temperature
+        // after the GPU.
+        let groups = vec![
+            first(1, "CPU", "41%"),
+            after(1, "CPU", "Temp", "59 °C"),
+            first(3, "RAM", "40%"),
+            first(4, "GPU", "94%"),
+            after(4, "GPU", "Temp", "48 °C"),
+        ];
+        // In colour, each after its device's reading.
+        for style in [Style::Figures, Style::Capsules, Style::Curves] {
+            let layout = lay_out(&groups, 48, 1., look(style), &Even, None);
+            assert_eq!(
+                texts(&layout.runs)
+                    .into_iter()
+                    .filter(|text| text.chars().all(char::is_alphabetic))
+                    .collect::<Vec<_>>(),
+                ["CPU", "Temp", "RAM", "GPU", "Temp"],
+                "{style:?}"
+            );
+        }
+        // In labels, two rows: only under its device's reading; the GPU's
+        // temperature opens a column of its own and names the GPU.
+        let labels = lay_out(&groups, 48, 1., look(Style::Labels), &Even, None);
+        let names = labels
+            .runs
+            .iter()
+            .filter(|run| !run.value)
+            .map(|run| run.text.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(names, ["CPU", "Temp", "RAM", "GPU", "GPU"]);
+        // In one row, right after it.
+        let low = lay_out(&groups, 30, 1., look(Style::Labels), &Even, None);
+        let names = low
+            .runs
+            .iter()
+            .filter(|run| !run.value)
+            .map(|run| run.text.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(names, ["CPU", "Temp", "RAM", "GPU", "Temp"]);
+    }
+
+    #[test]
+    fn a_high_value_turns_amber_and_its_name_keeps_its_colour() {
+        let mut busy = single("GPU", "94%");
+        busy.tone = Tone::Gpu;
+        busy.cells[0].level = Level::High;
+        let figures = lay_out(&[busy.clone()], 48, 1., look(Style::Figures), &Even, None);
+        assert_eq!(figures.runs[0].paint, Paint::Tone(Tone::Gpu));
+        assert!(
+            values(&figures.runs)
+                .iter()
+                .all(|run| run.paint == Paint::High)
+        );
+        let capsules = lay_out(&[busy.clone()], 48, 1., look(Style::Capsules), &Even, None);
+        assert_eq!(capsules.pills[0].paint, Paint::Tone(Tone::Gpu));
+        assert!(
+            values(&capsules.runs)
+                .iter()
+                .all(|run| run.paint == Paint::High)
+        );
+        // Labels name it in its colour too, as strongly as figures do.
+        let labels = lay_out(&[busy], 48, 1., look(Style::Labels), &Even, None);
+        assert_eq!(
+            (labels.runs[0].paint, labels.runs[0].shade),
+            (Paint::Tone(Tone::Gpu), Shade::Full)
+        );
+        assert!(
+            values(&labels.runs)
+                .iter()
+                .all(|run| run.paint == Paint::High)
+        );
+    }
+
+    #[test]
+    fn labels_name_a_reading_in_its_colour_and_one_of_no_device_plainly() {
+        let mut uptime = single("Up", "5 d 14 h");
+        uptime.tone = Tone::Plain;
+        let groups = vec![single("CPU", "41%"), rates("1 KB/s", "2 KB/s"), uptime];
+        // Two rows, and one on a low taskbar.
+        for height in [48, 30] {
+            let layout = lay_out(&groups, height, 1., look(Style::Labels), &Even, None);
+            let mut names = layout
+                .runs
+                .iter()
+                .filter(|run| !run.value)
+                .map(|run| (run.text.as_str(), run.paint, run.shade))
+                .collect::<Vec<_>>();
+            names.sort_by_key(|(text, ..)| *text);
+            assert_eq!(
+                names,
+                [
+                    ("CPU", Paint::Tone(Tone::Cpu), Shade::Full),
+                    ("Up", Paint::Ink, Shade::Name),
+                    ("↑", Paint::Tone(Tone::Network), Shade::Full),
+                    ("↓", Paint::Tone(Tone::Network), Shade::Full),
+                ],
+                "{height}"
+            );
+            // The values keep the text's own colour by default.
+            assert!(
+                values(&layout.runs)
+                    .iter()
+                    .all(|run| run.paint == Paint::Ink)
+            );
+        }
+    }
+
+    #[test]
+    fn capsules_line_up_in_one_row_and_keep_their_width() {
+        let groups = vec![single("CPU", "1%"), rates("1 KB/s", "2 KB/s")];
+        let layout = lay_out(&groups, 48, 1., look(Style::Capsules), &Even, None);
+        assert_eq!(layout.pills.len(), 2);
+        // 30 px high in the middle of 48. Inside 9, a dot of 7 and 5, the
+        // name 30 and 5, the widest "100%" 40, inside 9: 105.
+        assert_eq!(layout.pills[0].rect, [8, 9, 8 + 105, 39]);
+        assert_eq!(layout.pills[0].dot, Some(([20.5, 24.], 3.5)));
+        assert_eq!(layout.pills[0].paint, Paint::Tone(Tone::Cpu));
+        let (name, value) = (&layout.runs[0], values(&layout.runs)[0]);
+        assert_eq!(value.x, name.x + 30 + 5);
+        // Rates share one: each arrow 10 and 4 before the widest
+        // "999.9 MB/s" 100, 8 between them.
+        assert_eq!(
+            layout.pills[1].rect,
+            [118, 9, 118 + 9 + 114 + 8 + 114 + 9, 39]
+        );
+        assert!(layout.pills[1].dot.is_none());
+        // Other values keep the capsules where they are.
+        let busier = vec![single("CPU", "100%"), rates("999.9 MB/s", "0 KB/s")];
+        assert_eq!(
+            lay_out(&busier, 48, 1., look(Style::Capsules), &Even, None).pills,
+            layout.pills
+        );
+    }
+
+    #[test]
+    fn a_reading_keeps_its_own_room_when_another_takes_its_place() {
+        use super::Reserve;
+        use std::time::{Duration, Instant};
+        let reading = |key: &str, value: &str| {
+            let mut group = single("RAM", value);
+            group.cells[0].key = key.into();
+            group
+        };
+        let (share, used) = (reading("memory", "73%"), reading("memoryUsed", "23.3 GB"));
+        let start = Instant::now();
+        let later = start + Duration::from_secs(1);
+        for style in [Style::Figures, Style::Capsules, Style::Labels] {
+            // The amount in use alone, then its share added before it: the
+            // share, where the amount was, keeps only its own room.
+            let mut reserve = Reserve::default();
+            lay_out(
+                std::slice::from_ref(&used),
+                48,
+                1.,
+                look(style),
+                &Even,
+                Some((&mut reserve, start)),
+            );
+            let both = [share.clone(), used.clone()];
+            let after = lay_out(
+                &both,
+                48,
+                1.,
+                look(style),
+                &Even,
+                Some((&mut reserve, later)),
+            );
+            let fresh = lay_out(
+                &both,
+                48,
+                1.,
+                look(style),
+                &Even,
+                Some((&mut Reserve::default(), later)),
+            );
+            assert_eq!(after.width, fresh.width, "{style:?}");
+        }
+    }
+
+    #[test]
+    fn values_written_another_way_drop_the_room_of_the_old_writing() {
+        use super::Reserve;
+        use std::time::{Duration, Instant};
+        let rate = |value: &str, widest: &str| {
+            let mut group = single("↓", value);
+            group.cells[0].key = "network".into();
+            group.cells[0].widest = widest.into();
+            group
+        };
+        let plain = [rate("12.4 MB/s", "999.9 MB/s")];
+        let brief = [rate("12M", "999M")];
+        let start = Instant::now();
+        let later = start + Duration::from_secs(1);
+        for style in [Style::Figures, Style::Capsules, Style::Labels] {
+            // Rates written briefly a second after plain ones take the room
+            // of the brief at once, not of the plain for a minute.
+            let mut reserve = Reserve::default();
+            let at = |reserve: &mut Reserve, now: Instant, groups: &[Group]| {
+                lay_out(groups, 48, 1., look(style), &Even, Some((reserve, now))).width
+            };
+            let wide = at(&mut reserve, start, &plain);
+            let after = at(&mut reserve, later, &brief);
+            assert!(after < wide, "{style:?}");
+            assert_eq!(
+                after,
+                at(&mut Reserve::default(), later, &brief),
+                "{style:?}"
+            );
+            // The plain writing's widths are dropped a minute after it last
+            // showed, not kept until the text size changes.
+            at(&mut reserve, start + Duration::from_secs(62), &brief);
+            assert_eq!(reserve.widths.len(), 1, "{style:?}");
+        }
+    }
+
+    #[test]
+    fn capsules_keep_the_room_their_values_took_within_a_minute() {
+        use super::Reserve;
+        use std::time::{Duration, Instant};
+        let mut reserve = Reserve::default();
+        let start = Instant::now();
+        let mut width = |value: &str, seconds: u64| {
+            let layout = lay_out(
+                &[single("CPU", value)],
+                48,
+                1.,
+                look(Style::Capsules),
+                &Even,
+                Some((&mut reserve, start + Duration::from_secs(seconds))),
+            );
+            layout.pills[0].rect[2] - layout.pills[0].rect[0]
+        };
+        // Only as wide as the value: inside 9, dot 7 and 5, name 30 and 5,
+        // "1%" 20, inside 9.
+        let narrow = width("1%", 0);
+        assert_eq!(narrow, 85);
+        // A wider value widens it at once…
+        assert_eq!(width("100%", 5), narrow + 20);
+        // …and its room holds for a minute after it.
+        assert_eq!(width("1%", 30), narrow + 20);
+        assert_eq!(width("1%", 64), narrow + 20);
+        assert_eq!(width("1%", 66), narrow);
+        // Changing the text size drops widths measured for the old size at
+        // once rather than holding them for a minute.
+        lay_out(
+            &[single("CPU", "100%")],
+            48,
+            1.,
+            Look {
+                size: TaskbarSize::Large,
+                ..look(Style::Capsules)
+            },
+            &Even,
+            Some((&mut reserve, start + Duration::from_secs(70))),
+        );
+        let small = lay_out(
+            &[single("CPU", "1%")],
+            48,
+            1.,
+            Look {
+                size: TaskbarSize::Small,
+                ..look(Style::Capsules)
+            },
+            &Even,
+            Some((&mut reserve, start + Duration::from_secs(71))),
+        );
+        let fresh_small = lay_out(
+            &[single("CPU", "1%")],
+            48,
+            1.,
+            Look {
+                size: TaskbarSize::Small,
+                ..look(Style::Capsules)
+            },
+            &Even,
+            Some((&mut Reserve::default(), start + Duration::from_secs(71))),
+        );
+        assert_eq!(small.width, fresh_small.width);
+    }
+
+    #[test]
+    fn units_part_from_their_figures() {
+        assert_eq!(split("12.4 MB/s"), ("12.4", " MB/s"));
+        assert_eq!(split("40% TDP"), ("40", "% TDP"));
+        assert_eq!(split("—"), ("—", ""));
+        // An uptime stays whole.
+        assert_eq!(split("5 d 14 h"), ("5 d 14 h", ""));
+    }
+}

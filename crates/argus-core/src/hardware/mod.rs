@@ -3,6 +3,7 @@
 //! GPUs and batteries.
 
 mod battery;
+#[cfg(windows)]
 mod clock;
 mod cpu;
 mod disk;
@@ -12,25 +13,30 @@ mod kernel_sensors;
 mod memory;
 mod net;
 mod npu;
+#[cfg(windows)]
 mod nvml;
+#[cfg(windows)]
 mod query;
-mod registry;
+#[cfg(windows)]
+pub(crate) mod registry;
 mod sensors;
+#[cfg(windows)]
 pub mod startup_probe;
 mod vendor_gpu;
 
+#[cfg(windows)]
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use crate::diagnostics::startup_phase;
+#[cfg(windows)]
 use crate::gpu_process::GpuAdapters;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 pub use battery::{BatteryInfo, BatteryStats};
+#[cfg(windows)]
 pub use cpu::cpu_info;
 pub use cpu::{CpuInfo, CpuThread};
 pub use disk::{DiskInfo, DiskStats};
-pub(crate) use gpu::pretty_engine;
 pub use gpu::{DirectXInfo, GpuInfo, GpuStats, GpuUtilSource};
 pub use kernel_sensors::{
     BoardMetric, BoardMetricKind, CcdTemperature, CoreTemperature, CpuCoreSensors, CpuFanReading,
@@ -40,19 +46,20 @@ pub use kernel_sensors::{
 pub use memory::MemoryInfo;
 pub use net::{NicInfo, NicStats};
 pub use npu::NpuStats;
-pub use sensors::{CpuIdle, CpuPower, ThermalZone};
+pub use sensors::{CpuIdle, CpuPower, MeterPowerOrigin};
 pub use vendor_gpu::GpuPowerSource;
 
 /// The adapters the performance page lists and those it leaves out, as
 /// `GpuProcessTracker::new` takes them. For diagnostics; the collector reuses
 /// its own adapter list.
+#[cfg(windows)]
 pub fn gpu_adapters() -> GpuAdapters {
     let npus = npu::NpuTracker::new();
     gpu::GpuTracker::new_with_vendor(false, &npus.luids()).adapters()
 }
 
-#[derive(Debug, Clone, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct Hardware {
     pub cpu: Arc<CpuInfo>,
     /// Overall clock in MHz; direct Windows readings take priority.
@@ -61,9 +68,10 @@ pub struct Hardware {
     pub core_mhz: Vec<u32>,
     /// Logical-thread idle-state residency reported by Windows, not hardware C6/C10.
     pub cpu_idle: Vec<CpuIdle>,
-    /// ACPI thermal zones; on most laptops one of them tracks the CPU package.
-    pub thermal: Vec<ThermalZone>,
     pub power: CpuPower,
+    /// Source and request time for the meter values consumed by history.
+    #[serde(skip)]
+    pub meter_power_origin: MeterPowerOrigin,
     pub cpu_sensors: Option<CpuSensors>,
     pub memory: Arc<MemoryInfo>,
     pub disks: Vec<DiskStats>,
@@ -155,7 +163,21 @@ impl Hardware {
     }
 }
 
-pub(crate) struct HardwareTracker {
+/// LUIDs of GPUs currently showing positive per-process engine activity.
+#[cfg(windows)]
+#[derive(Copy, Clone, Debug, Default)]
+pub(crate) struct BusyGpuSet<'a>(pub(crate) &'a [u64]);
+
+#[cfg(windows)]
+impl BusyGpuSet<'_> {
+    pub(crate) fn contains(self, luid: u64) -> bool {
+        self.0.contains(&luid)
+    }
+}
+
+#[cfg(windows)]
+#[doc(hidden)]
+pub struct HardwareTracker {
     cpu: Arc<CpuInfo>,
     sensors: sensors::Sensors,
     memory: Arc<MemoryInfo>,
@@ -166,12 +188,16 @@ pub(crate) struct HardwareTracker {
     batteries: battery::BatteryTracker,
 }
 
+#[cfg(windows)]
 impl HardwareTracker {
     pub(crate) fn gpu_node_engine(&self, luid: u64, node: u32) -> Option<usize> {
         self.gpus.node_engine(luid, node)
     }
     pub(crate) fn gpu_adapters(&self) -> GpuAdapters {
         self.gpus.adapters()
+    }
+    pub(crate) fn gpu_needs_refresh(&self) -> bool {
+        self.gpus.needs_refresh()
     }
     /// Enumerates the GPUs again; see `GpuTracker::refresh`.
     pub(crate) fn refresh_gpus(&mut self, unknown: &HashSet<u64>) {
@@ -185,6 +211,7 @@ impl HardwareTracker {
         self.gpus.forget();
     }
     pub fn new() -> Self {
+        use crate::diagnostics::startup_phase;
         let cpu = Arc::new(startup_phase("hardware.cpu-info", cpu::cpu_info));
         let npus = startup_phase("hardware.npus", npu::NpuTracker::new);
         let npu_luids = npus.luids();
@@ -200,24 +227,25 @@ impl HardwareTracker {
             npus,
             batteries: startup_phase("hardware.batteries", battery::BatteryTracker::new),
         };
-        startup_phase("hardware.prime", || t.sample()); // establish baselines for rates
+        startup_phase("hardware.prime", || t.sample(BusyGpuSet(&[]))); // establish baselines for rates
         t
     }
 
-    pub fn sample(&mut self) -> Hardware {
+    pub(crate) fn sample(&mut self, busy_gpus: BusyGpuSet<'_>) -> Hardware {
+        use crate::diagnostics::startup_phase;
         use windows::Win32::System::Threading::{ALL_PROCESSOR_GROUPS, GetActiveProcessorCount};
         if unsafe { GetActiveProcessorCount(ALL_PROCESSOR_GROUPS) } != self.cpu.logical {
             self.cpu = Arc::new(cpu::cpu_info());
             self.sensors = sensors::Sensors::new(self.cpu.clone());
         }
         let sensed = crate::diagnostics::sample_phase("cpu-counters", || self.sensors.sample());
-        let mut hardware = Hardware {
+        Hardware {
             cpu: self.cpu.clone(),
             cpu_mhz: sensed.cpu_mhz,
             core_mhz: sensed.core_mhz,
             cpu_idle: sensed.idle,
-            thermal: sensed.thermal,
             power: sensed.power,
+            meter_power_origin: sensed.meter_power_origin,
             cpu_sensors: None,
             memory: self.memory.clone(),
             disks: crate::diagnostics::sample_phase("disks", || {
@@ -227,7 +255,7 @@ impl HardwareTracker {
                 startup_phase("hardware.network-sample", || self.nics.sample())
             }),
             gpus: crate::diagnostics::sample_phase("gpu", || {
-                startup_phase("hardware.gpu-sample", || self.gpus.sample())
+                startup_phase("hardware.gpu-sample", || self.gpus.sample(busy_gpus))
             }),
             npus: crate::diagnostics::sample_phase("npu", || {
                 startup_phase("hardware.npu-sample", || self.npus.sample())
@@ -235,8 +263,13 @@ impl HardwareTracker {
             batteries: crate::diagnostics::sample_phase("battery", || {
                 startup_phase("hardware.battery-sample", || self.batteries.sample())
             }),
-        };
-        hardware.supplement_integrated_gpu();
-        hardware
+        }
+    }
+}
+
+#[cfg(windows)]
+impl Default for HardwareTracker {
+    fn default() -> Self {
+        Self::new()
     }
 }

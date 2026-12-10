@@ -1,0 +1,856 @@
+//! The selected process's facts: what the details pane shows, and what
+//! "Copy details" (Ctrl+Shift+C) puts on the clipboard as text. Both read
+//! the same list, so the copy never leaves out a fact the pane shows.
+use super::*;
+use argus_core::details::{Architecture, ProcessDetails};
+
+/// How the pane shows a fact's text.
+pub(super) enum Look {
+    Plain,
+    /// Text that can be selected, by its element's id.
+    Selectable(&'static str),
+    /// Quiet text, such as a reading Argus cannot take.
+    Faint,
+    /// Text with a hint, by its element's id.
+    Hinted(String, String),
+    /// A link that selects the process row with this key.
+    Link(String),
+}
+
+pub(super) struct Fact {
+    pub label: String,
+    pub text: String,
+    pub look: Look,
+    /// A quiet part after the text, such as a peak or a count of requests,
+    /// which copies along.
+    pub quiet: Option<String>,
+}
+
+impl Fact {
+    fn new(label: String, text: String, look: Look) -> Self {
+        Self {
+            label,
+            text,
+            look,
+            quiet: None,
+        }
+    }
+    fn plain(label: String, text: String) -> Self {
+        Self::new(label, text, Look::Plain)
+    }
+    fn selectable(id: &'static str, label: String, text: String) -> Self {
+        Self::new(label, text, Look::Selectable(id))
+    }
+    /// Followed by `quiet`, when there is one.
+    fn quiet(mut self, quiet: Option<String>) -> Self {
+        self.quiet = quiet;
+        self
+    }
+    /// The text as it copies: a quiet part follows the reading.
+    fn copied(&self) -> String {
+        match &self.quiet {
+            Some(quiet) if quiet.starts_with([' ', '（', '(']) => {
+                format!("{}{quiet}", self.text)
+            }
+            Some(quiet) => format!("{} {quiet}", self.text),
+            None => self.text.clone(),
+        }
+    }
+}
+
+/// Events per second, with the unit.
+fn event_rate(count: f64) -> String {
+    tr!("details.eventRate", value = theme::count(count))
+}
+
+/// A quiet count of operations: per second, or since the start.
+fn operations(count: f64, rate: bool) -> String {
+    if rate {
+        tr!("details.operationRate", value = theme::count(count))
+    } else {
+        tr!("details.operations", value = theme::count(count))
+    }
+}
+
+/// What the pane lists about the selected row.
+pub(super) struct Sheet {
+    /// A single process's identity and state; none for an app group.
+    pub process: Vec<Fact>,
+    pub resources: Vec<Fact>,
+    /// Counts since the process started.
+    pub totals: Vec<Fact>,
+    pub paths: Vec<String>,
+    pub command_line: Option<String>,
+    pub version: Vec<Fact>,
+}
+
+fn column(key: &str) -> String {
+    label(&format!("processes.column.{key}.label"))
+}
+
+fn title(key: &str) -> String {
+    label(&format!("processes.column.{key}.title"))
+}
+
+/// Text in sections, as "Copy details" puts it: the heading lines, then
+/// each section that has lines under its own heading, a blank line apart.
+pub(super) fn sheet_text(head: &[String], sections: &[(String, Vec<String>)]) -> String {
+    let mut text = head
+        .iter()
+        .filter(|line| !line.is_empty())
+        .cloned()
+        .collect::<Vec<_>>()
+        .join("\n");
+    for (heading, lines) in sections {
+        if lines.is_empty() {
+            continue;
+        }
+        if !text.is_empty() {
+            text.push_str("\n\n");
+        }
+        text.push_str(heading);
+        for line in lines {
+            text.push('\n');
+            text.push_str(line);
+        }
+    }
+    text
+}
+
+impl Desktop {
+    /// The row's facts, with the details asked for it when they have come.
+    pub(super) fn details_sheet(
+        &self,
+        picked: &Picked<'_>,
+        info: Option<&ProcessDetails>,
+    ) -> Sheet {
+        let Some(process) = picked.process else {
+            return Sheet {
+                process: Vec::new(),
+                resources: Vec::new(),
+                totals: Vec::new(),
+                paths: Vec::new(),
+                command_line: None,
+                version: Vec::new(),
+            };
+        };
+        let mut resources = self.details_resource_facts(&picked.members, picked.group);
+        let mut seen_paths: HashSet<&str> = HashSet::new();
+        let mut paths: Vec<String> = Vec::new();
+        for path in picked
+            .members
+            .iter()
+            .filter_map(|m| m.path.as_deref())
+            .filter(|path| !path.is_empty())
+        {
+            if seen_paths.insert(path) {
+                paths.push(path.to_owned());
+            }
+        }
+        let process_facts = if picked.group {
+            let earliest = picked
+                .members
+                .iter()
+                .filter_map(|m| columns::ProcessColumn::CreateTime.process_metric(m))
+                .reduce(f64::min);
+            resources.push(Fact::plain(
+                label("details.group.earliest"),
+                earliest
+                    .map(date_time)
+                    .unwrap_or_else(|| label("format.missing")),
+            ));
+            Vec::new()
+        } else {
+            self.details_process_fact_list(process, info)
+        };
+        // The snapshot reads the command line and file version itself; the
+        // details query adds what it could not, and the product name.
+        let command_line = (!picked.group)
+            .then(|| {
+                info.and_then(|info| info.command_line.as_deref())
+                    .or(process.facts.command_line.as_deref())
+            })
+            .flatten()
+            .filter(|command| !command.is_empty())
+            .map(str::to_owned);
+        let version = info.map(|info| &info.version);
+        let product = version
+            .and_then(|v| v.product_name.as_deref())
+            .filter(|s| !s.is_empty());
+        let file_version = version
+            .and_then(|v| v.file_version.as_deref())
+            .or(process.version.as_deref())
+            .filter(|s| !s.is_empty());
+        let mut version = Vec::new();
+        if let Some(product) = product {
+            version.push(Fact::selectable(
+                "details-product",
+                label("details.product"),
+                product.to_owned(),
+            ));
+        }
+        if let Some(file_version) = file_version {
+            version.push(Fact::selectable(
+                "details-file-version",
+                label("details.version"),
+                file_version.to_owned(),
+            ));
+        }
+        Sheet {
+            process: process_facts,
+            resources,
+            totals: self.details_total_facts(&picked.members),
+            paths,
+            command_line,
+            version,
+        }
+    }
+
+    fn details_process_fact_list(
+        &self,
+        process: &argus_core::ProcessRow,
+        info: Option<&ProcessDetails>,
+    ) -> Vec<Fact> {
+        let missing = || label("format.missing");
+        let parent = self.snapshot.as_ref().and_then(|s| {
+            s.processes.iter().find(|candidate| {
+                candidate.pid != process.pid
+                    && candidate.pid == process.ppid
+                    && model::parent_predates(candidate, process)
+            })
+        });
+        let parent = match parent {
+            Some(parent) => Fact::new(
+                label("details.parent"),
+                tr!(
+                    "details.parentLink",
+                    name = parent.name.as_ref(),
+                    pid = parent.pid
+                ),
+                Look::Link(model::identity(parent)),
+            ),
+            None => Fact::new(
+                label("details.parent"),
+                tr!("details.noParent", pid = process.ppid),
+                Look::Faint,
+            ),
+        };
+        let integrity = info
+            .and_then(|info| info.integrity)
+            .map(|level| label(&format!("details.integrityLevel.{}", level.as_str())))
+            .unwrap_or_else(missing);
+        // The snapshot reads the architecture itself; the details query
+        // stands in until it has.
+        let architecture = process
+            .facts
+            .architecture
+            .or_else(|| {
+                info.and_then(|info| info.architecture)
+                    .map(Architecture::as_str)
+            })
+            .map(|value| label(&format!("details.arch.{value}")))
+            .unwrap_or_else(missing);
+        let priority = tables::base_priority(process).unwrap_or_else(missing);
+        // I/O and memory priority as the menus name them.
+        let level = |key: &str, value: Option<&'static str>| {
+            value
+                .map(|v| label(&format!("processes.{key}.{v}")))
+                .unwrap_or_else(missing)
+        };
+        let reading = |col: columns::ProcessColumn, shown: fn(f64) -> String| {
+            col.process_metric(process)
+                .map(shown)
+                .unwrap_or_else(missing)
+        };
+        let pending = process.counters_pending;
+        let on_off = |flag: bool, on: &'static str, off: &'static str| {
+            if pending {
+                missing()
+            } else {
+                label(if flag { on } else { off })
+            }
+        };
+        vec![
+            Fact::selectable(
+                "details-pid",
+                label("processes.column.pid.label"),
+                process.pid.to_string(),
+            ),
+            parent,
+            Fact::selectable(
+                "details-children",
+                column("children"),
+                reading(columns::ProcessColumn::Children, theme::count),
+            ),
+            Fact::selectable(
+                "details-started",
+                label("details.started"),
+                reading(columns::ProcessColumn::CreateTime, date_time),
+            ),
+            Fact::selectable(
+                "details-runtime",
+                column("runtime"),
+                reading(columns::ProcessColumn::Runtime, cpu_time),
+            ),
+            Fact::selectable(
+                "details-user",
+                label("details.user"),
+                info.and_then(|info| info.user.clone())
+                    .unwrap_or_else(missing),
+            ),
+            Fact::selectable("details-integrity", label("details.integrity"), integrity),
+            Fact::selectable(
+                "details-architecture",
+                label("details.architecture"),
+                architecture,
+            ),
+            Fact::selectable("details-priority", label("details.priority"), priority),
+            Fact::selectable(
+                "details-io-priority",
+                column("ioPriority"),
+                level("ioPriority", process.io_priority.map(|p| p.as_str())),
+            ),
+            Fact::selectable(
+                "details-memory-priority",
+                column("memoryPriority"),
+                level(
+                    "memoryPriority",
+                    process.memory_priority.map(|p| p.as_str()),
+                ),
+            ),
+            Fact::selectable(
+                "details-efficiency",
+                label("common.efficiencyMode"),
+                on_off(process.efficiency, "common.on", "common.off"),
+            ),
+            Fact::selectable(
+                "details-suspended",
+                column("suspended"),
+                on_off(
+                    process.suspended,
+                    "processes.columns.yes",
+                    "processes.columns.no",
+                ),
+            ),
+            Fact::selectable(
+                "details-session",
+                label("details.session"),
+                if pending {
+                    missing()
+                } else {
+                    process.session_id.to_string()
+                },
+            ),
+        ]
+    }
+
+    /// Resource readings of one process, or of an app group's members added up.
+    fn details_resource_facts(
+        &self,
+        members: &[&argus_core::ProcessRow],
+        group: bool,
+    ) -> Vec<Fact> {
+        use columns::ProcessColumn as Col;
+        let missing = || label("format.missing");
+        // Only measured members count; none measured is no reading at all.
+        let measured = |col: Col| {
+            members
+                .iter()
+                .filter_map(|m| col.process_metric(m))
+                .reduce(|a, b| a + b)
+        };
+        let memory = |col: Col| measured(col).map(theme::memory).unwrap_or_else(missing);
+        let bytes = |value: f64| theme::bytes(value, false);
+        let percent = |col: Col| {
+            measured(col)
+                .map(|value| format!("{}%", theme::cpu(value)))
+                .unwrap_or_else(missing)
+        };
+        // Peaks and address ranges are a single process's.
+        let peak = |col: Col, shown: &dyn Fn(f64) -> String| {
+            measured(col)
+                .filter(|_| !group)
+                .map(|value| tr!("details.peak", value = shown(value)))
+        };
+        let mut facts = vec![
+            Fact::plain(column("cpuKernel"), percent(Col::CpuKernel)),
+            Fact::plain(column("cpuUser"), percent(Col::CpuUser)),
+            Fact::plain(
+                label("details.contextSwitches"),
+                measured(Col::ContextSwitchRate)
+                    .map(event_rate)
+                    .unwrap_or_else(missing),
+            ),
+            Fact::plain(label("details.privateWs"), memory(Col::Mem)),
+            Fact::plain(label("details.workingSet"), memory(Col::WorkingSet))
+                .quiet(peak(Col::PeakWorkingSet, &theme::memory)),
+            Fact::plain(column("sharedWs"), memory(Col::SharedWs)),
+            Fact::plain(label("details.commit"), memory(Col::Commit))
+                .quiet(peak(Col::PeakCommit, &theme::memory)),
+        ];
+        if !group {
+            facts.push(
+                Fact::plain(
+                    column("virtualSize"),
+                    measured(Col::VirtualSize)
+                        .map(bytes)
+                        .unwrap_or_else(missing),
+                )
+                .quiet(peak(Col::PeakVirtualSize, &bytes)),
+            );
+        }
+        for (field, col) in [
+            ("pagedPool", Col::PagedPool),
+            ("nonPagedPool", Col::NonPagedPool),
+        ] {
+            facts.push(Fact::plain(
+                column(field),
+                measured(col).map(bytes).unwrap_or_else(missing),
+            ));
+        }
+        facts.push(
+            Fact::plain(
+                label("details.pageFaults"),
+                measured(Col::PageFaultRate)
+                    .map(event_rate)
+                    .unwrap_or_else(missing),
+            )
+            .quiet(
+                measured(Col::HardFaultRate)
+                    .map(|count| tr!("details.hardFaultRate", value = theme::count(count))),
+            ),
+        );
+        facts.extend(self.details_disk_facts(members, false));
+        let io = [Col::IoRead, Col::IoWrite, Col::IoOther]
+            .into_iter()
+            .filter_map(measured)
+            .reduce(|a, b| a + b);
+        facts.push(Fact::new(
+            column("io"),
+            io.map(byte_rate).unwrap_or_else(missing),
+            Look::Hinted("details-io".into(), label("processes.column.io.title")),
+        ));
+        for (field, col, count_col) in [
+            ("ioRead", Col::IoRead, Col::IoReadOps),
+            ("ioWrite", Col::IoWrite, Col::IoWriteOps),
+            ("ioOther", Col::IoOther, Col::IoOtherOps),
+        ] {
+            facts.push(
+                Fact::new(
+                    column(field),
+                    measured(col).map(byte_rate).unwrap_or_else(missing),
+                    Look::Hinted(format!("details-{field}"), title(field)),
+                )
+                .quiet(measured(count_col).map(|count| operations(count, true))),
+            );
+        }
+        if self
+            .snapshot
+            .as_ref()
+            .is_some_and(|s| !s.hardware.gpus.is_empty())
+        {
+            let busiest = members
+                .iter()
+                .copied()
+                .max_by(|a, b| a.gpu.total_cmp(&b.gpu));
+            let engine = busiest
+                .filter(|b| !group || b.gpu > 0.)
+                .and_then(|b| b.gpu_engine.as_deref())
+                .filter(|engine| !engine.is_empty());
+            let usage = format!(
+                "{}%",
+                theme::cpu(
+                    members
+                        .iter()
+                        .map(|m| f64::from(m.gpu))
+                        .sum::<f64>()
+                        .min(100.)
+                )
+            );
+            facts.push(
+                Fact::plain(label("common.resource.gpu"), usage)
+                    .quiet(engine.map(|engine| tr!("details.gpuEngine", engine = engine))),
+            );
+            facts.push(Fact::plain(
+                label("details.gpuDedicated"),
+                members
+                    .iter()
+                    .try_fold(0., |sum, m| m.gpu_dedicated.map(|v| sum + v as f64))
+                    .map(theme::memory)
+                    .unwrap_or_else(missing),
+            ));
+            facts.push(Fact::plain(
+                label("details.gpuShared"),
+                members
+                    .iter()
+                    .try_fold(0., |sum, m| m.gpu_shared.map(|v| sum + v as f64))
+                    .map(theme::memory)
+                    .unwrap_or_else(missing),
+            ));
+        }
+        let network = self.snapshot.as_ref().is_some_and(|s| s.process_network);
+        facts.push(if network && measured(Col::NetSent).is_none() {
+            Fact::plain(label("common.resource.network"), missing())
+        } else if network {
+            let sent = members.iter().map(|m| m.net_sent as f64).sum::<f64>();
+            let recv = members.iter().map(|m| m.net_received as f64).sum::<f64>();
+            Fact::plain(
+                label("common.resource.network"),
+                tr!(
+                    "processes.netRates",
+                    sent = self.network_rate(sent),
+                    received = self.network_rate(recv)
+                ),
+            )
+        } else {
+            Fact::new(
+                label("common.resource.network"),
+                label("details.netNeedsAdmin"),
+                Look::Faint,
+            )
+        });
+        // A group's level is that of its members' estimates added up, as in the table.
+        let power = measured(Col::Power).map(columns::power_label);
+        let trend = measured(Col::PowerTrend).map(columns::power_label);
+        facts.push(Fact::plain(
+            column("power"),
+            match (power, trend) {
+                (Some(level), Some(trend)) => {
+                    tr!("details.powerTrend", level = level, trend = trend)
+                }
+                (Some(level), None) => level,
+                (None, _) => missing(),
+            },
+        ));
+        facts.push(
+            Fact::plain(
+                label("details.threads"),
+                measured(Col::Threads)
+                    .map(theme::count)
+                    .unwrap_or_else(missing),
+            )
+            .quiet(peak(Col::PeakThreads, &theme::count)),
+        );
+        facts.push(Fact::plain(
+            label("details.handles"),
+            measured(Col::Handles)
+                .map(theme::count)
+                .unwrap_or_else(missing),
+        ));
+        facts
+    }
+
+    /// Counts since the start: processor time, context switches, page
+    /// faults, disk and I/O transferred, added up over an app group's members.
+    fn details_total_facts(&self, members: &[&argus_core::ProcessRow]) -> Vec<Fact> {
+        use columns::ProcessColumn as Col;
+        let measured = |col: Col| {
+            members
+                .iter()
+                .filter_map(|m| col.process_metric(m))
+                .reduce(|a, b| a + b)
+        };
+        let reading = |id: &'static str, name: String, col: Col, shown: fn(f64) -> String| {
+            Fact::selectable(
+                id,
+                name,
+                measured(col)
+                    .map(shown)
+                    .unwrap_or_else(|| label("format.missing")),
+            )
+        };
+        let transferred = |value: f64| theme::bytes(value, false);
+        let mut facts = vec![
+            reading(
+                "details-cpu-time",
+                label("details.cpuTime"),
+                Col::CpuTime,
+                cpu_time,
+            ),
+            reading(
+                "details-cpu-user",
+                column("cpuUserTime"),
+                Col::CpuUserTime,
+                cpu_time,
+            ),
+            reading(
+                "details-cpu-kernel",
+                column("cpuKernelTime"),
+                Col::CpuKernelTime,
+                cpu_time,
+            ),
+            reading(
+                "details-context-switches",
+                label("details.contextSwitches"),
+                Col::ContextSwitches,
+                theme::count,
+            ),
+            reading(
+                "details-page-faults",
+                column("pageFaults"),
+                Col::PageFaults,
+                theme::count,
+            )
+            .quiet(
+                measured(Col::HardFaults)
+                    .map(|count| tr!("details.hardFaults", value = theme::count(count))),
+            ),
+        ];
+        facts.extend(self.details_disk_facts(members, true));
+        for (id, field, total_col, ops_col) in [
+            (
+                "details-io-read",
+                "ioRead",
+                Col::IoReadTotal,
+                Col::IoReadOpsTotal,
+            ),
+            (
+                "details-io-write",
+                "ioWrite",
+                Col::IoWriteTotal,
+                Col::IoWriteOpsTotal,
+            ),
+            (
+                "details-io-other",
+                "ioOther",
+                Col::IoOtherTotal,
+                Col::IoOtherOpsTotal,
+            ),
+        ] {
+            facts.push(
+                reading(id, column(field), total_col, transferred)
+                    .quiet(measured(ops_col).map(|count| operations(count, false))),
+            );
+        }
+        facts
+    }
+
+    /// Disk reads and writes, per second or since the start, each with its
+    /// requests; a missing reading tells why in its hint.
+    fn details_disk_facts(&self, members: &[&argus_core::ProcessRow], totals: bool) -> Vec<Fact> {
+        use columns::ProcessColumn as Col;
+        let measured = |col: Col| {
+            members
+                .iter()
+                .filter_map(|m| col.process_metric(m))
+                .reduce(|a, b| a + b)
+        };
+        // The counters these rows carry only on request have come.
+        let requested = measured(Col::ContextSwitches).is_some();
+        [
+            (
+                "diskRead",
+                "diskReadTotal",
+                Col::DiskRead,
+                Col::DiskReadTotal,
+                "diskReadOps",
+                "diskReadOpsTotal",
+                Col::DiskReadOps,
+                Col::DiskReadOpsTotal,
+            ),
+            (
+                "diskWrite",
+                "diskWriteTotal",
+                Col::DiskWrite,
+                Col::DiskWriteTotal,
+                "diskWriteOps",
+                "diskWriteOpsTotal",
+                Col::DiskWriteOps,
+                Col::DiskWriteOpsTotal,
+            ),
+        ]
+        .into_iter()
+        .map(
+            |(
+                field,
+                total_key,
+                live_col,
+                total_col,
+                ops_key,
+                total_ops_key,
+                live_ops_col,
+                total_ops_col,
+            )| {
+                let (bytes_key, bytes_col, count_col) = if totals {
+                    (total_key, total_col, total_ops_col)
+                } else {
+                    (field, live_col, live_ops_col)
+                };
+                let _ = (ops_key, total_ops_key);
+                let (text, tip, quiet) = match (measured(bytes_col), measured(count_col)) {
+                    (Some(value), count) => {
+                        let text = if totals {
+                            theme::bytes(value, false)
+                        } else {
+                            byte_rate(value)
+                        };
+                        let tip = if count.is_none() && requested {
+                            self.missing_disk_hint(true)
+                        } else {
+                            title(bytes_key)
+                        };
+                        (text, tip, count.map(|count| operations(count, !totals)))
+                    }
+                    // Totals not sent yet for a row just selected: no reason to give.
+                    (None, _) if totals && !requested => {
+                        (label("format.missing"), title(bytes_key), None)
+                    }
+                    (None, _) => (label("format.missing"), self.missing_disk_hint(false), None),
+                };
+                Fact::new(
+                    column(field),
+                    text,
+                    Look::Hinted(format!("details-{bytes_key}"), tip),
+                )
+                .quiet(quiet)
+            },
+        )
+        .collect()
+    }
+
+    /// The row's details as text, as the pane lists them ("Copy details").
+    pub(in crate::frontend) fn details_text(&self, key: &str) -> Option<String> {
+        let picked = self.details_pick(key)?;
+        self.picked_text(key, picked)
+    }
+
+    /// The details of a row the list shows, as `details_text` gives them
+    /// for its key: rows picked together are copied without looking each
+    /// one up in the list again.
+    pub(in crate::frontend) fn row_details_text(&self, row: &Row) -> Option<String> {
+        let picked = self.details_pick_row(row)?;
+        self.picked_text(&row.key, picked)
+    }
+
+    /// The details of the row `key`, resolved as `picked`, as text.
+    fn picked_text(&self, key: &str, picked: Picked<'_>) -> Option<String> {
+        let process = picked.process?;
+        let info = self.held.details.get(key);
+        let sheet = self.details_sheet(&picked, info);
+        let missing = label("format.missing");
+        let lines = |facts: &[Fact]| {
+            facts
+                .iter()
+                .filter(|fact| fact.text != missing)
+                .map(|fact| {
+                    tr!(
+                        "details.copy.field",
+                        name = &fact.label,
+                        value = fact.copied()
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        let heading = |name: String| tr!("details.copy.heading", name = name);
+        let name = process.name.to_string();
+        let subtitle = if picked.group {
+            joined([
+                name,
+                tr!("details.group.count", count = picked.members.len()),
+            ])
+        } else {
+            name
+        };
+        let company = process.company.as_deref().unwrap_or_default().to_owned();
+        let head = [model::title(process), joined([subtitle, company])];
+        let mut sections = Vec::new();
+        sections.push((
+            heading(label("details.section.process")),
+            lines(&sheet.process),
+        ));
+        sections.push((
+            heading(label("details.section.resources")),
+            lines(&sheet.resources),
+        ));
+        sections.push((
+            heading(label("details.section.totals")),
+            lines(&sheet.totals),
+        ));
+        let hosted = self.hosted_service_list(&picked.members);
+        sections.push((
+            heading(tr!("details.services", count = hosted.len())),
+            hosted
+                .iter()
+                .map(|service| joined([service.display_name.clone(), service.name.clone()]))
+                .collect(),
+        ));
+        if picked.group {
+            let mut members = picked.members.clone();
+            members.sort_by_key(|m| m.pid);
+            sections.push((
+                heading(tr!("details.group.members", count = members.len())),
+                members
+                    .iter()
+                    .map(|member| {
+                        joined([
+                            format!("{} {}", label("processes.column.pid.label"), member.pid),
+                            columns::ProcessColumn::Cpu
+                                .process_metric(member)
+                                .map(|v| format!("{}%", theme::cpu(v)))
+                                .unwrap_or_default(),
+                            columns::ProcessColumn::Mem
+                                .process_metric(member)
+                                .map(theme::memory)
+                                .unwrap_or_default(),
+                        ])
+                    })
+                    .collect(),
+            ));
+        }
+        sections.push((heading(label("details.section.location")), sheet.paths));
+        sections.push((
+            heading(label("details.section.commandLine")),
+            sheet.command_line.into_iter().collect(),
+        ));
+        sections.push((
+            heading(label("details.section.version")),
+            lines(&sheet.version),
+        ));
+        Some(sheet_text(&head, &sections))
+    }
+
+    /// The services hosted by these processes.
+    pub(super) fn hosted_service_list(
+        &self,
+        members: &[&argus_core::ProcessRow],
+    ) -> Vec<&argus_core::services::ServiceInfo> {
+        let pids: HashSet<u32> = members.iter().map(|m| m.pid).collect();
+        self.net_lists
+            .services
+            .as_deref()
+            .into_iter()
+            .flatten()
+            .filter(|s| pids.contains(&s.pid))
+            .map(|s| s.as_ref())
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sheet_text;
+
+    fn lines(items: &[&str]) -> Vec<String> {
+        items.iter().map(|item| (*item).to_owned()).collect()
+    }
+
+    #[test]
+    fn sections_follow_the_heading_a_blank_line_apart() {
+        let text = sheet_text(
+            &lines(&["Title", "title.exe"]),
+            &[
+                ("[A]".into(), lines(&["a: 1", "b: 2"])),
+                ("[Empty]".into(), Vec::new()),
+                ("[B]".into(), lines(&["c"])),
+            ],
+        );
+        assert_eq!(text, "Title\ntitle.exe\n\n[A]\na: 1\nb: 2\n\n[B]\nc");
+    }
+
+    #[test]
+    fn empty_heading_lines_are_left_out() {
+        let text = sheet_text(&lines(&["Title", ""]), &[("[A]".into(), lines(&["a"]))]);
+        assert_eq!(text, "Title\n\n[A]\na");
+        assert_eq!(sheet_text(&[], &[("[A]".into(), lines(&["a"]))]), "[A]\na");
+    }
+}

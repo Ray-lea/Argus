@@ -1,0 +1,394 @@
+//! Toast notifications, UI background-rate restore notices, and quarter-second UI ticks.
+use super::super::*;
+use widgets::{Handler, Toast, ToastKind, Tone};
+
+impl Desktop {
+    /// Apply tray navigation before the independent background-cadence notice.
+    pub(in crate::frontend) fn restored(
+        &mut self,
+        info: &crate::native_runtime::RestoredInfo,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        // A restore and hide between two visibility polls starts a new hidden period.
+        self.hidden_since = None;
+        // Leave unfinished dialog work in its original page context. Reopening
+        // the current default also keeps its selection, scroll and filter.
+        if self.overlay.modal.is_none()
+            && let Some(page) = tray_page(
+                &self.prefs.get::<String>("trayPage", "current".into()),
+                &self.prefs.get("startPage", Value::Null),
+                info,
+            )
+            && self.nav.page != page
+        {
+            self.act(FrontendAction::Page(page), window, cx);
+        }
+        let tray = info.from == "tray";
+        let quiet = if tray {
+            "notice.trayRate"
+        } else {
+            "notice.minimizedRate"
+        };
+        if self.prefs.get::<bool>(quiet, false) || self.overlay.modal.is_some() {
+            return;
+        }
+        let away = if tray { "tray" } else { "minimized" };
+        let (field, hidden) = if tray {
+            ("trayInterval", self.held.settings.tray_interval)
+        } else {
+            ("minimizedInterval", self.held.settings.minimized_interval)
+        };
+        let hidden = hidden as f64;
+        let shown = self.interval as f64;
+        if hidden <= shown || (info.away_ms as f64) <= shown {
+            return;
+        }
+        self.toast_with(
+            ToastKind::Info,
+            argus_core::i18n::format(
+                &format!("shell.background.notice.{away}"),
+                &[
+                    (
+                        "from",
+                        &crate::regional::numeric((shown / 1000.).to_string()),
+                    ),
+                    (
+                        "to",
+                        &crate::regional::numeric((hidden / 1000.).to_string()),
+                    ),
+                ],
+            ),
+            10000,
+            vec![
+                (
+                    label("shell.background.notice.adjust"),
+                    Rc::new(
+                        move |this: &mut Desktop,
+                              window: &mut Window,
+                              cx: &mut Context<Desktop>| {
+                            let section = if tray { "components" } else { "data" };
+                            this.locate_setting(section, field, window, cx)
+                        },
+                    ),
+                ),
+                (
+                    label("shell.background.notice.quiet"),
+                    Rc::new(
+                        move |this: &mut Desktop, _: &mut Window, _: &mut Context<Desktop>| {
+                            this.prefs.set(quiet, true)
+                        },
+                    ),
+                ),
+            ],
+        );
+    }
+
+    /// Shows a notice for five seconds.
+    pub(in crate::frontend) fn notify_toast(&mut self, kind: ToastKind, text: impl Into<String>) {
+        self.toast_with(kind, text, 5000, vec![]);
+    }
+
+    /// Shows a notice for `ms`.
+    pub(in crate::frontend) fn notify_toast_for(
+        &mut self,
+        kind: ToastKind,
+        text: impl Into<String>,
+        ms: u64,
+    ) {
+        self.toast_with(kind, text, ms, vec![]);
+    }
+
+    /// Shows a notice for `ms` with buttons under its text; at most four at a
+    /// time, the oldest giving way. Returns its id.
+    pub(in crate::frontend) fn toast_with(
+        &mut self,
+        kind: ToastKind,
+        text: impl Into<String>,
+        ms: u64,
+        actions: Vec<(String, Handler)>,
+    ) -> u64 {
+        self.toast_titled(kind, None, text, ms, actions)
+    }
+
+    /// `toast_with` under a heading: the text below it reads as its detail.
+    pub(in crate::frontend) fn toast_titled(
+        &mut self,
+        kind: ToastKind,
+        title: Option<String>,
+        text: impl Into<String>,
+        ms: u64,
+        actions: Vec<(String, Handler)>,
+    ) -> u64 {
+        self.overlay.toast_seq += 1;
+        let id = self.overlay.toast_seq;
+        let now = Instant::now();
+        let live = self
+            .overlay
+            .toasts
+            .iter()
+            .filter(|t| t.leaving.is_none())
+            .count();
+        if live >= 4 {
+            let mut excess = live - 3;
+            for toast in self
+                .overlay
+                .toasts
+                .iter_mut()
+                .filter(|t| t.leaving.is_none())
+            {
+                if excess == 0 {
+                    break;
+                }
+                toast.leaving = Some(now);
+                excess -= 1;
+            }
+        }
+        self.overlay.toasts.push(Toast {
+            id,
+            kind,
+            title,
+            text: text.into(),
+            actions,
+            born: now,
+            expires: Some(now + Duration::from_millis(ms)),
+            hovered: false,
+            leaving: None,
+        });
+        id
+    }
+
+    pub(in crate::frontend) fn dismiss_toast(&mut self, id: u64) {
+        if let Some(toast) = self
+            .overlay
+            .toasts
+            .iter_mut()
+            .find(|t| t.id == id && t.leaving.is_none())
+        {
+            toast.leaving = Some(Instant::now());
+        }
+    }
+
+    /// The quarter-second clock: notices that are due leave, gone ones are
+    /// dropped, and motion follows a system change when not set here.
+    pub(in crate::frontend) fn tick_ui(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let now = Instant::now();
+        let mut changed = false;
+        for toast in &mut self.overlay.toasts {
+            if toast.leaving.is_none() && toast.expires.is_some_and(|at| at <= now) {
+                toast.leaving = Some(now);
+                changed = true;
+            }
+        }
+        let before = self.overlay.toasts.len();
+        self.overlay.toasts.retain(|t| {
+            t.leaving
+                .is_none_or(|at| now.duration_since(at) < Duration::from_millis(170))
+        });
+        changed |= before != self.overlay.toasts.len();
+        self.nav.ticks = self.nav.ticks.wrapping_add(1);
+        if self.nav.ticks.is_multiple_of(4) {
+            let system = crate::platform::system_motion();
+            if self
+                .nav
+                .system_motion
+                .is_some_and(|before| before != system)
+            {
+                self.apply_motion(cx);
+                changed = true;
+            }
+            self.nav.system_motion = Some(system);
+        }
+        if self.nav.ticks.is_multiple_of(4) {
+            self.announce_update(window, cx);
+            changed |= self.announce_portable();
+            changed |= self.announce_star();
+        }
+        changed |= self.tick_star();
+        changed |= self.announce_administrator();
+        changed |= self.tick_hotkey(window, cx);
+        changed |= self.tick_settings();
+        if changed {
+            window.refresh();
+            cx.notify();
+        }
+    }
+
+    pub(super) fn toast_layer(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        // The star request keeps the corner; notices stack above it.
+        let (star, star_moving) = self.star_card(window, cx).unzip();
+        if self.overlay.toasts.is_empty() && star.is_none() {
+            return None;
+        }
+        let p = self.nav.palette;
+        let reduce = cx.reduce_motion();
+        let viewport = window.viewport_size();
+        let width = px(380.).min(viewport.width - px(40.));
+        let mut animating = star_moving.unwrap_or(false);
+        let stack = div()
+            .absolute()
+            .right(px(20.))
+            .bottom(px(40.))
+            .w(width)
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .children(self.overlay.toasts.iter().map(|toast| {
+                let id = toast.id;
+                let enter = if reduce {
+                    1.
+                } else {
+                    (toast.born.elapsed().as_secs_f32() / 0.25).min(1.)
+                };
+                let leave = toast.leaving.map(|at| {
+                    if reduce {
+                        1.
+                    } else {
+                        (at.elapsed().as_secs_f32() / 0.167).min(1.)
+                    }
+                });
+                if enter < 1. || leave.is_some_and(|l| l < 1.) {
+                    animating = true;
+                }
+                let entered = theme::ease_out(enter);
+                let left = leave.map(theme::ease_in).unwrap_or(0.);
+                let (glyph, color) = match toast.kind {
+                    ToastKind::Error => ("WarningIcon", p.danger),
+                    ToastKind::Info => ("InfoIcon", p.accent),
+                    ToastKind::Success => ("CheckIcon", p.accent),
+                };
+                div()
+                    .id(("toast", id))
+                    .occlude()
+                    .relative()
+                    .top(px((1. - entered) * 16.))
+                    .left(px(left * 24.))
+                    .opacity(entered * (1. - left))
+                    .flex()
+                    .items_start()
+                    .gap(px(10.))
+                    .pl(px(12.))
+                    .pr(px(8.))
+                    .py(px(10.))
+                    .border_1()
+                    .border_color(p.stroke_strong)
+                    .rounded(px(8.))
+                    // No shadow, as the interface's toasts (`.toast`).
+                    .bg(widgets::solid(p.flyout))
+                    .text_color(p.ink)
+                    .text_size(theme::font(13.))
+                    .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                        if let Some(toast) = this.overlay.toasts.iter_mut().find(|t| t.id == id) {
+                            toast.hovered = *hovered;
+                            // Held while the pointer is on it; it lingers 2.5 s after.
+                            toast.expires = if *hovered {
+                                None
+                            } else {
+                                Some(Instant::now() + Duration::from_millis(2500))
+                            };
+                        }
+                        cx.notify();
+                    }))
+                    .child(div().mt(px(2.)).child(icon(glyph, color)))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .flex()
+                            .flex_col()
+                            .map(|d| match &toast.title {
+                                Some(title) => d
+                                    .child(
+                                        div().font_weight(theme::LABEL_WEIGHT).child(title.clone()),
+                                    )
+                                    .child(
+                                        div()
+                                            .mt(px(3.))
+                                            .line_height(relative(1.5))
+                                            .text_color(p.muted)
+                                            .child(toast.text.clone()),
+                                    ),
+                                None => d.child(toast.text.clone()),
+                            })
+                            .when(!toast.actions.is_empty(), |d| {
+                                d.child(
+                                    div().flex().flex_wrap().gap(px(6.)).mt(px(8.)).children(
+                                        toast.actions.iter().enumerate().map(
+                                            |(index, (name, run))| {
+                                                let run = run.clone();
+                                                self.btn_small(
+                                                    format!("toast-{id}-{index}"),
+                                                    name.clone(),
+                                                    None,
+                                                    Tone::Plain,
+                                                )
+                                                .when(self.options.test, |button| {
+                                                    let anchors = self.nav.anchors.clone();
+                                                    button.child(
+                                                        canvas(
+                                                            move |bounds, _, _| {
+                                                                anchors.borrow_mut().insert(
+                                                                    format!(
+                                                                        "toast-action-{id}-{index}"
+                                                                    )
+                                                                    .into(),
+                                                                    bounds,
+                                                                );
+                                                            },
+                                                            |_, _, _, _| {},
+                                                        )
+                                                        .absolute()
+                                                        .inset_0(),
+                                                    )
+                                                })
+                                                .on_click(cx.listener(
+                                                    move |this, _, window, cx| {
+                                                        if this.overlay.toasts.iter().any(|t| {
+                                                            t.id == id && t.leaving.is_some()
+                                                        }) {
+                                                            return;
+                                                        }
+                                                        this.dismiss_toast(id);
+                                                        run(this, window, cx);
+                                                        cx.notify();
+                                                    },
+                                                ))
+                                            },
+                                        ),
+                                    ),
+                                )
+                            }),
+                    )
+                    .child(
+                        self.btn_small(
+                            format!("toast-{id}-close"),
+                            "",
+                            Some("DismissIcon"),
+                            Tone::Ghost,
+                        )
+                        .accessibility_label(label("common.close"))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.dismiss_toast(id);
+                            cx.notify();
+                        })),
+                    )
+            }))
+            .children(star);
+        if animating {
+            window.request_animation_frame();
+        }
+        Some(
+            deferred(
+                anchored()
+                    .position(point(px(0.), px(0.)))
+                    .child(div().w(viewport.width).h(viewport.height).child(stack)),
+            )
+            .with_priority(50)
+            .into_any_element(),
+        )
+    }
+}

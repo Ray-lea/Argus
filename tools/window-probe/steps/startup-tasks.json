@@ -1,0 +1,352 @@
+{
+  "about": "检查启动页的计划任务展示、位置列筛选（不区分用户）及权限提示：加载含注册表、启动文件夹、应用包与当前用户／所有用户／SYSTEM／其他用户计划任务的模拟列表；单击位置列表头筛选按钮核对五项菜单（全部、注册表、启动文件夹、应用包、计划任务），依次筛选计划任务与注册表且不按用户拆分；核对计划任务删除确认框文案，以及修改 SYSTEM 计划任务被拒时的管理员权限提示。随后用 `hold` 挂起同名注册表项的删除、计划任务的更改，各在 `data` 换掉启动项列表（只留另一类的同名条目）后以 `resolve` 给出拒绝访问，核对通知仍按发出请求时的条目类别说明原因；最后把 `info.elevated` 设为真，核对计划任务的更改与删除被拒时不再建议以管理员身份运行（`toasts` 为当前显示的通知文字）。",
+  "window": [1180, 740],
+  "steps": [
+    {
+      "control": {
+        "page": "startup",
+        "motion": "off",
+        "data": {
+          "startup": [
+            {
+              "id": "hkcuRun|OneDrive",
+              "name": "Microsoft OneDrive",
+              "entry": "OneDrive",
+              "command": "\"C:\\Users\\Public\\OneDrive\\OneDrive.exe\" /background",
+              "path": "C:\\Users\\Public\\OneDrive\\OneDrive.exe",
+              "location": "hkcuRun",
+              "machine": false,
+              "enabled": true,
+              "blocked": null,
+              "exists": true,
+              "publisher": "Microsoft Corporation",
+              "description": "Microsoft OneDrive",
+              "icon": null
+            },
+            {
+              "id": "hklmRun|ContosoTray",
+              "name": "Contoso Audio Control",
+              "entry": "ContosoTray",
+              "command": "\"C:\\Program Files\\Contoso\\AudioTray.exe\" --tray",
+              "path": "C:\\Program Files\\Contoso\\AudioTray.exe",
+              "location": "hklmRun",
+              "machine": true,
+              "enabled": true,
+              "blocked": null,
+              "exists": true,
+              "publisher": "Contoso Ltd.",
+              "description": "Contoso Audio Control",
+              "icon": null
+            },
+            {
+              "id": "userFolder|Snipaste.lnk",
+              "name": "Snipaste",
+              "entry": "Snipaste.lnk",
+              "command": "\"C:\\Tools\\Snipaste\\Snipaste.exe\"",
+              "path": "C:\\Tools\\Snipaste\\Snipaste.exe",
+              "location": "userFolder",
+              "machine": false,
+              "enabled": true,
+              "blocked": null,
+              "exists": true,
+              "publisher": "Snipaste",
+              "description": "Snipaste",
+              "icon": null
+            },
+            {
+              "id": "package|Contoso.Sync_8wekyb3d8bbwe|SyncStartup",
+              "name": "Contoso Cloud Sync",
+              "entry": "SyncStartup",
+              "command": "\"C:\\Program Files\\WindowsApps\\Contoso.Sync\\Sync.exe\"",
+              "path": "C:\\Program Files\\WindowsApps\\Contoso.Sync\\Sync.exe",
+              "location": "package",
+              "machine": false,
+              "enabled": false,
+              "blocked": null,
+              "exists": true,
+              "publisher": "Contoso Ltd.",
+              "description": null,
+              "icon": null
+            },
+            {
+              "id": "userTask|\\MountNasShare",
+              "name": "MountNasShare",
+              "entry": "\\MountNasShare",
+              "command": "\"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\" -File D:\\Scripts\\mount.ps1",
+              "path": "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe",
+              "location": "userTask",
+              "machine": false,
+              "enabled": true,
+              "blocked": null,
+              "exists": true,
+              "publisher": "Microsoft Corporation",
+              "description": "Windows PowerShell",
+              "icon": null
+            },
+            {
+              "id": "commonTask|\\Contoso\\DesktopHelper",
+              "name": "Contoso Desktop Helper",
+              "entry": "\\Contoso\\DesktopHelper",
+              "command": "\"C:\\Program Files\\Contoso\\Helper.exe\" --logon",
+              "path": "C:\\Program Files\\Contoso\\Helper.exe",
+              "location": "commonTask",
+              "machine": true,
+              "enabled": true,
+              "blocked": null,
+              "exists": true,
+              "publisher": "Contoso Ltd.",
+              "description": "Contoso Desktop Helper",
+              "icon": null
+            },
+            {
+              "id": "systemTask|\\ContosoSystem\\UpdaterBoot",
+              "name": "Contoso System Updater",
+              "entry": "\\ContosoSystem\\UpdaterBoot",
+              "command": "\"C:\\Program Files\\Contoso\\Updater.exe\" /boot",
+              "path": "C:\\Program Files\\Contoso\\Updater.exe",
+              "location": "systemTask",
+              "machine": true,
+              "enabled": true,
+              "blocked": null,
+              "exists": true,
+              "publisher": "Contoso Ltd.",
+              "description": "Contoso System Updater",
+              "icon": null
+            },
+            {
+              "id": "otherTask|\\SecondaryAccountTask",
+              "name": "Fabrikam Backup",
+              "entry": "\\SecondaryAccountTask",
+              "command": "\"C:\\Program Files\\Fabrikam\\Backup.exe\" --quiet",
+              "path": "C:\\Program Files\\Fabrikam\\Backup.exe",
+              "location": "otherTask",
+              "machine": true,
+              "enabled": false,
+              "blocked": null,
+              "exists": true,
+              "publisher": "Fabrikam Inc.",
+              "description": "Fabrikam Backup",
+              "icon": null
+            }
+          ]
+        }
+      },
+      "inspect": "layout",
+      "label": "all-startup",
+      "expect": { "page": "startup", "processTree.visibleRows": 8 },
+      "capture": "startup-all"
+    },
+    {
+      "control": { "clickAnchor": "column-filter.location" },
+      "inspect": "menu",
+      "label": "location-filter-menu",
+      "expect": {
+        "state.open": true,
+        "state.items": ["全部", "注册表", "启动文件夹", "应用包", "计划任务"],
+        "state.checked": [true, false, false, false, false]
+      },
+      "capture": "startup-filter-menu"
+    },
+    {
+      "control": { "keys": ["down", "down", "down", "down", "enter"], "pointerOutside": true },
+      "inspect": "layout",
+      "label": "filtered-tasks",
+      "expect": {
+        "processTree.visibleRows": 4,
+        "processTree.titles": [
+          "Contoso Desktop Helper",
+          "Contoso System Updater",
+          "Fabrikam Backup",
+          "MountNasShare"
+        ]
+      },
+      "capture": "startup-tasks-only"
+    },
+    {
+      "control": { "preference": { "filter.startup.locationFilter": "registry" } },
+      "inspect": "layout",
+      "label": "filtered-registry",
+      "expect": {
+        "processTree.visibleRows": 2,
+        "processTree.titles": ["Contoso Audio Control", "Microsoft OneDrive"]
+      }
+    },
+    {
+      "control": { "preference": { "filter.startup.locationFilter": "all" } },
+      "inspect": "layout",
+      "label": "filter-cleared",
+      "expect": { "processTree.visibleRows": 8 }
+    },
+    {
+      "control": {
+        "dialog": "deleteStartup",
+        "args": {
+          "id": "userTask|\\MountNasShare",
+          "name": "MountNasShare",
+          "entry": "\\MountNasShare",
+          "location": "userTask"
+        }
+      },
+      "inspect": "layout",
+      "label": "delete-task-dialog",
+      "expect": { "dialog.title": "删除启动项 MountNasShare？" },
+      "capture": "startup-delete-task-dialog"
+    },
+    {
+      "control": { "keys": ["escape"] },
+      "inspect": "layout",
+      "label": "dialog-closed",
+      "expect": { "dialog": null }
+    },
+    {
+      "control": {
+        "resolve": {
+          "command": "set_startup_enabled",
+          "args": {
+            "id": "systemTask|\\ContosoSystem\\UpdaterBoot",
+            "name": "Contoso System Updater",
+            "enabled": false
+          },
+          "ok": false,
+          "value": { "kind": "accessDenied" }
+        }
+      },
+      "wait": 300,
+      "inspect": "layout",
+      "label": "toggle-system-denied",
+      "expect": {
+        "toasts": [
+          "没有权限更改计划任务 Contoso System Updater。可以管理员身份运行 Argus 后重试。"
+        ]
+      },
+      "capture": "startup-system-denied"
+    },
+    {
+      "control": { "theme": "light", "preference": { "filter.startup.locationFilter": "task" } },
+      "wait": 1200,
+      "capture": "startup-tasks-light"
+    },
+    {
+      "control": {
+        "preference": { "filter.startup.locationFilter": "all" },
+        "data": {
+          "startup": [
+            {
+              "id": "hkcuRun|ContosoUpdater",
+              "name": "Contoso Updater",
+              "entry": "ContosoUpdater",
+              "command": "\"C:\\Program Files\\Contoso\\Updater.exe\" /tray",
+              "path": "C:\\Program Files\\Contoso\\Updater.exe",
+              "location": "hkcuRun",
+              "enabled": true,
+              "exists": true,
+              "publisher": "Contoso Ltd."
+            }
+          ]
+        },
+        "hold": {
+          "command": "delete_startup_item",
+          "args": { "id": "hkcuRun|ContosoUpdater", "name": "Contoso Updater" }
+        }
+      },
+      "settle": false,
+      "wait": 5300,
+      "inspect": "layout",
+      "label": "run-entry-delete-held",
+      "expect": { "processTree.titles": ["Contoso Updater"], "toasts": [] }
+    },
+    {
+      "control": {
+        "data": {
+          "startup": [
+            {
+              "id": "userTask|\\ContosoUpdater",
+              "name": "Contoso Updater",
+              "entry": "\\ContosoUpdater",
+              "command": "\"C:\\Program Files\\Contoso\\Updater.exe\" /logon",
+              "path": "C:\\Program Files\\Contoso\\Updater.exe",
+              "location": "userTask",
+              "enabled": true,
+              "exists": true,
+              "publisher": "Contoso Ltd."
+            }
+          ]
+        },
+        "resolve": { "command": "delete_startup_item", "ok": false, "value": { "kind": "accessDenied" } }
+      },
+      "inspect": "layout",
+      "label": "run-entry-denied-after-relist",
+      "expect": {
+        "toasts": [
+          "没有权限删除启动项 Contoso Updater。“所有用户”的项需要以管理员身份运行 Argus；其他项可能受文件或注册表权限保护。"
+        ]
+      }
+    },
+    {
+      "control": {
+        "hold": {
+          "command": "set_startup_enabled",
+          "args": { "id": "userTask|\\ContosoUpdater", "name": "Contoso Updater", "enabled": false }
+        }
+      },
+      "settle": false,
+      "inspect": "layout",
+      "label": "task-toggle-held"
+    },
+    {
+      "control": {
+        "data": {
+          "startup": [
+            {
+              "id": "hkcuRun|ContosoUpdater",
+              "name": "Contoso Updater",
+              "entry": "ContosoUpdater",
+              "command": "\"C:\\Program Files\\Contoso\\Updater.exe\" /tray",
+              "path": "C:\\Program Files\\Contoso\\Updater.exe",
+              "location": "hkcuRun",
+              "enabled": true,
+              "exists": true,
+              "publisher": "Contoso Ltd."
+            }
+          ]
+        },
+        "resolve": { "command": "set_startup_enabled", "ok": false, "value": { "kind": "accessDenied" } }
+      },
+      "inspect": "layout",
+      "label": "task-denied-after-relist",
+      "expect": { "toasts.1": "没有权限更改计划任务 Contoso Updater。可以管理员身份运行 Argus 后重试。" }
+    },
+    {
+      "control": {
+        "data": { "info": { "version": "0.1.0", "elevated": true } },
+        "resolve": {
+          "command": "set_startup_enabled",
+          "args": {
+            "id": "systemTask|\\ContosoSystem\\UpdaterBoot",
+            "name": "Contoso System Updater",
+            "enabled": false
+          },
+          "ok": false,
+          "value": { "kind": "accessDenied" }
+        }
+      },
+      "inspect": "layout",
+      "label": "task-denied-elevated",
+      "expect": { "toasts.2": "没有权限更改计划任务 Contoso System Updater，以管理员身份运行时同样被拒绝。" }
+    },
+    {
+      "control": {
+        "resolve": {
+          "command": "delete_startup_item",
+          "args": { "id": "systemTask|\\ContosoSystem\\UpdaterBoot", "name": "Contoso System Updater" },
+          "ok": false,
+          "value": { "kind": "accessDenied" }
+        }
+      },
+      "inspect": "layout",
+      "label": "task-delete-denied-elevated",
+      "expect": { "toasts.3": "没有权限删除计划任务 Contoso System Updater，以管理员身份运行时同样被拒绝。" },
+      "capture": "startup-task-denied-elevated"
+    }
+  ]
+}

@@ -1,0 +1,61 @@
+{
+  "title": "O que está usando o arquivo",
+  "intro": "Arraste um arquivo ou pasta para a janela para verificar.",
+  "dropZone": "Arraste arquivos ou pastas para a janela, ou",
+  "pickFile": "Escolher arquivo",
+  "pickFolder": "Escolher pasta",
+  "recheck": "Verificar novamente",
+  "checking": "Verificando…",
+  "error": {
+    "notFound": "Não foi possível encontrar o arquivo ou a pasta.",
+    "failed": "Falha na verificação: {error}"
+  },
+  "none": "Nenhum processo acessível foi encontrado usando estes arquivos ou pastas.",
+  "found": {
+    "one": "{count} processo encontrado usando estes arquivos ou pastas.",
+    "many": "{count} processos encontrados usando estes arquivos ou pastas.",
+    "other": "{count} processos encontrados usando estes arquivos ou pastas."
+  },
+  "kind": {
+    "service": "Serviço",
+    "explorer": "Explorador de Arquivos",
+    "console": "Console",
+    "critical": "Crítico do sistema"
+  },
+  "service": "Serviço {name}",
+  "handleCount": {
+    "one": "{count} identificador",
+    "many": "{count} identificadores",
+    "other": "{count} identificadores"
+  },
+  "showProcess": "Mostrar em Processos",
+  "end": "Finalizar tarefa",
+  "checked": {
+    "one": "{count} arquivo verificado. {handles}",
+    "many": "{count} arquivos verificados. {handles}",
+    "other": "{count} arquivos verificados. {handles}"
+  },
+  "handles": {
+    "service": {
+      "one": "O serviço privilegiado verificou {count} identificador.",
+      "many": "O serviço privilegiado verificou {count} identificadores.",
+      "other": "O serviço privilegiado verificou {count} identificadores."
+    },
+    "local": {
+      "one": "{count} identificador verificado localmente.",
+      "many": "{count} identificadores verificados localmente.",
+      "other": "{count} identificadores verificados localmente."
+    },
+    "unfinished": "A consulta de identificadores não foi concluída."
+  },
+  "incomplete": "Os resultados estão incompletos. Processos inacessíveis: {denied}; identificadores ilegíveis: {skipped}; consultas expiradas: {timeouts}. {limit}",
+  "limitReached": "O limite de consultas foi atingido.",
+  "serviceHint": "Ative o serviço privilegiado em Configurações para verificar mais processos do sistema.",
+  "unchecked": {
+    "one": "Não foi possível verificar {count} outro arquivo.",
+    "many": "Não foi possível verificar {count} outros arquivos.",
+    "other": "Não foi possível verificar {count} outros arquivos."
+  },
+  "truncated": "A pasta tem arquivos demais; apenas os primeiros {count} foram verificados.",
+  "footerHint": "O uso de arquivos por processos protegidos pode não aparecer nos resultados."
+}

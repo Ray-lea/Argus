@@ -19,12 +19,12 @@ use crate::{
     Action, AnyDrag, AnyElement, AnyTooltip, AnyView, App, BackGestureEvent, Bounds, ClickEvent,
     DispatchPhase, Display, Element, ElementId, Entity, EntityId, ExternalDragPayload,
     ExternalDragPayloadSource, FileDropEvent, FocusHandle, Global, GlobalElementId, Hitbox,
-    HitboxBehavior, HitboxId, InspectorElementId, IntoElement, IsZero, KeyContext, KeyDownEvent,
-    KeyUpEvent, KeyboardButton, KeyboardClickEvent, LayoutId, LongPressEvent,
-    ModifiersChangedEvent, MouseButton, MouseClickEvent, MouseDownEvent, MouseExitEvent,
-    MouseMoveEvent, MousePressureEvent, MouseUpEvent, OngoingScroll, Overflow, ParentElement,
-    PinchEvent, Pixels, Point, Render, ScrollEvent, SharedString, Size, Style, StyleRefinement,
-    Styled, Task, TooltipId, TouchPhase, Visibility, Window, WindowControlArea, point, px, size,
+    HitboxBehavior, HitboxId, InspectorElementId, IsZero, KeyContext, KeyDownEvent, KeyUpEvent,
+    KeyboardButton, KeyboardClickEvent, LayoutId, LongPressEvent, ModifiersChangedEvent,
+    MouseButton, MouseClickEvent, MouseDownEvent, MouseExitEvent, MouseMoveEvent,
+    MousePressureEvent, MouseUpEvent, OngoingScroll, Overflow, ParentElement, PinchEvent, Pixels,
+    Point, Render, ScrollEvent, SharedString, Size, Style, StyleRefinement, Styled, Task,
+    TooltipId, TouchPhase, Visibility, Window, WindowControlArea, point, px, size,
 };
 use collections::HashMap;
 use gpui_util::ResultExt;
@@ -43,6 +43,10 @@ use std::{
 };
 
 use super::ImageCacheProvider;
+
+// Argus patches, in files of their own.
+mod argus_glide;
+mod argus_hover;
 
 #[cfg(feature = "stacker")]
 type StackSafe<T> = stacksafe::StackSafe<T>;
@@ -1854,8 +1858,14 @@ pub(crate) type ActionListener =
 /// Construct a new [`Div`] element
 #[track_caller]
 pub fn div() -> Div {
+    #[allow(unused_mut)]
+    let mut interactivity = InteractivityBox::new();
+    #[cfg(any(feature = "inspector", debug_assertions))]
+    {
+        interactivity.source_location = Some(core::panic::Location::caller());
+    }
     Div {
-        interactivity: Interactivity::new(),
+        interactivity,
         children: SmallVec::default(),
         prepaint_listener: None,
         image_cache: None,
@@ -1863,9 +1873,55 @@ pub fn div() -> Div {
     }
 }
 
+/// Where a [`Div`]'s [`Interactivity`] lives. Divs built while a frame is drawn, which is
+/// nearly all of them, use the element arena so they don't each cost a heap allocation;
+/// the arena outlives every element built during the frame.
+enum InteractivityBox {
+    Arena(crate::ArenaBox<Interactivity>),
+    Heap(Box<Interactivity>),
+}
+
+impl InteractivityBox {
+    /// Builds the `Interactivity` in place, since moving one in would copy over a kilobyte.
+    #[inline]
+    fn new() -> Self {
+        if crate::window::draw_in_progress() {
+            Self::Arena(crate::window::with_element_arena(|arena| {
+                arena.alloc(Interactivity::default)
+            }))
+        } else {
+            Self::Heap(Box::default())
+        }
+    }
+}
+
+impl std::ops::Deref for InteractivityBox {
+    type Target = Interactivity;
+
+    #[inline]
+    fn deref(&self) -> &Interactivity {
+        match self {
+            Self::Arena(interactivity) => interactivity,
+            Self::Heap(interactivity) => interactivity,
+        }
+    }
+}
+
+impl std::ops::DerefMut for InteractivityBox {
+    #[inline]
+    fn deref_mut(&mut self) -> &mut Interactivity {
+        match self {
+            Self::Arena(interactivity) => interactivity,
+            Self::Heap(interactivity) => interactivity,
+        }
+    }
+}
+
 /// A [`Div`] element, the all-in-one element for building complex UIs in GPUI
 pub struct Div {
-    interactivity: Interactivity,
+    // Kept out of line because builder methods move the `Div` by value on every call,
+    // and `Interactivity` is over a kilobyte.
+    interactivity: InteractivityBox,
     children: SmallVec<[StackSafe<AnyElement>; 2]>,
     prepaint_listener: Option<Box<dyn Fn(Vec<Bounds<Pixels>>, &mut Window, &mut App) + 'static>>,
     image_cache: Option<Box<dyn ImageCacheProvider>>,
@@ -2074,9 +2130,6 @@ impl Element for Div {
             (child_max - child_min).into()
         };
 
-        if let Some(scroll_handle) = self.interactivity.tracked_scroll_handle.as_ref() {
-            scroll_handle.scroll_to_active_item();
-        }
         self.interactivity.content_end = (!request_layout.child_layout_ids.is_empty())
             .then(|| point(child_max.x - bounds.origin.x, child_max.y - bounds.origin.y));
 
@@ -2155,14 +2208,6 @@ impl Element for Div {
                 },
             )
         });
-    }
-}
-
-impl IntoElement for Div {
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
     }
 }
 
@@ -2531,14 +2576,22 @@ impl Interactivity {
 
         if let Some(scroll_offset) = self.scroll_offset.as_ref() {
             let mut scroll_to_bottom = false;
-            let mut tracked_scroll_handle = self
+            if let Some(scroll_handle) = self.tracked_scroll_handle.as_ref() {
+                {
+                    let mut scroll_handle_state = scroll_handle.0.borrow_mut();
+                    scroll_handle_state.overflow = style.overflow;
+                    // Scrolling to an item needs this frame's bounds and overflow.
+                    // What the handle remembers is from the last frame, and is
+                    // empty the first time the element is drawn.
+                    scroll_handle_state.bounds = bounds;
+                    scroll_to_bottom = mem::take(&mut scroll_handle_state.scroll_to_bottom);
+                }
+                scroll_handle.scroll_to_active_item();
+            }
+            let tracked_scroll_handle = self
                 .tracked_scroll_handle
                 .as_ref()
                 .map(|handle| handle.0.borrow_mut());
-            if let Some(scroll_handle_state) = tracked_scroll_handle.as_deref_mut() {
-                scroll_handle_state.overflow = style.overflow;
-                scroll_to_bottom = mem::take(&mut scroll_handle_state.scroll_to_bottom);
-            }
 
             let rem_size = window.rem_size();
             // Taffy lays the box out with the padding snapped to the device pixel
@@ -2657,6 +2710,21 @@ impl Interactivity {
                     tab_group = self.tab_index;
                 }
 
+                // Argus patch: a transform carried in the style
+                // (`Styled::paint_transform`) moves, scales and fades the whole
+                // paint (shadows, background, border, children) about the
+                // centre of the bounds, as `Window::with_live_transform` does;
+                // layout and hitboxes stay in place.
+                let live = style.paint_transform.map(|transform| {
+                    window.invalidator.debug_assert_paint();
+                    let scale_factor = window.scale_factor();
+                    window.next_frame.scene.push_live_transform(
+                        crate::LiveTransform::new(transform.0),
+                        bounds.center().scale(scale_factor),
+                        scale_factor,
+                    );
+                });
+
                 window.with_element_opacity(style.opacity, |window| {
                     window.pending_hover_background = hover_background;
                     style.paint(bounds, window, cx, |window: &mut Window, cx: &mut App| {
@@ -2749,6 +2817,9 @@ impl Interactivity {
                         });
                     });
                 });
+                if live.is_some() {
+                    window.next_frame.scene.pop_transform();
+                }
 
                 ((), element_state)
             },
@@ -3511,10 +3582,15 @@ impl Interactivity {
                 {
                     let mut scroll_offset = scroll_offset.borrow_mut();
                     let old_scroll_offset = *scroll_offset;
-                    // Wheel notches move by Chromium's line height, whatever the text size.
+                    // Wheel notches move by Chromium's line height, whatever the text size,
+                    // and a page is the part of the scroller in view.
                     let notch = !event.delta.precise() && event.touch_phase == TouchPhase::Moved;
                     let mut delta = if notch {
-                        event.delta.pixel_delta(px(smooth_scroll::PIXELS_PER_LINE))
+                        event.delta.pixel_delta_in(
+                            px(smooth_scroll::PIXELS_PER_LINE),
+                            hitbox.bounds.intersect(&hitbox.content_mask.bounds).size,
+                            window.scale_factor(),
+                        )
                     } else {
                         event.delta.pixel_delta(line_height)
                     };
@@ -3563,8 +3639,10 @@ impl Interactivity {
                     // The innermost scroller that can move takes the event; at
                     // its edge the wheel goes on to the one around it.
                     if notch {
+                        let delta = point(delta_x, delta_y);
                         let target = smooth_scroll::target(key, old_scroll_offset);
-                        let next = clamp(target + point(delta_x, delta_y));
+                        let base = clamp(smooth_scroll::step_from(key, old_scroll_offset, delta));
+                        let next = clamp(base + delta);
                         if next != clamp(target) {
                             smooth_scroll::glide_to(key, old_scroll_offset, next);
                             smooth_scroll::claim();
@@ -3599,67 +3677,6 @@ impl Interactivity {
                 element_state.map(|element_state| element_state.unwrap_or_default());
             let style = self.compute_style_internal(hitbox, element_state.as_mut(), window, cx);
             (style, element_state)
-        })
-    }
-
-    /// Argus patch: the two fills of this element when its hover style sets a
-    /// solid background and nothing else, for its background to follow the
-    /// pointer in place (`Window::paint_hover_background`). `style` is the
-    /// style just computed for painting. Nothing may lie over the hover style:
-    /// a press or a drag styles the element after it, and then the element is
-    /// painted as before.
-    fn hover_background(
-        &self,
-        hitbox: Option<&Hitbox>,
-        element_state: Option<&mut InteractiveElementState>,
-        style: &Style,
-        in_place: bool,
-        cx: &App,
-    ) -> Option<crate::style::HoverBackground> {
-        let rest = self.rest_background.take();
-        let element_state = element_state?;
-        // Whatever follows, the quad of an earlier frame is not this one's.
-        if let Some(link) = &element_state.hover_quad {
-            link.operation.set(None);
-        }
-        // Only where an element around this one allows it
-        // (`hover_fills_in_place`): elsewhere a hover draws the view again.
-        if !in_place {
-            return None;
-        }
-        hitbox?;
-        let hover = self.hover_style.as_ref()?.background_alone()?;
-        // The hover listener keeps its state here; without it nothing follows.
-        element_state.hover_state.as_ref()?;
-        if cx.has_active_drag()
-            || element_state
-                .clicked_state
-                .as_ref()
-                .is_some_and(|state| state.borrow().is_clicked())
-        {
-            return None;
-        }
-        let (hovered, base) = match rest {
-            Some(base) => (true, base),
-            None => (false, style.background.clone()),
-        };
-        let base = match base {
-            Some(fill) => {
-                let background = fill.color()?;
-                background.as_solid()?;
-                Some(background)
-            }
-            None => None,
-        };
-        let link = element_state
-            .hover_quad
-            .get_or_insert_with(Default::default)
-            .clone();
-        Some(crate::style::HoverBackground {
-            link,
-            base,
-            hover,
-            hovered,
         })
     }
 
@@ -4456,17 +4473,6 @@ where
     }
 }
 
-impl<E> IntoElement for Stateful<E>
-where
-    E: Element,
-{
-    type Element = Self;
-
-    fn into_element(self) -> Self::Element {
-        self
-    }
-}
-
 impl<E> ParentElement for Stateful<E>
 where
     E: ParentElement,
@@ -4681,59 +4687,6 @@ impl ScrollHandle {
         state.scroll_to_bottom = true;
     }
 
-    /// Argus patch: scrolls by wheel lines as a notch does, gliding toward the
-    /// target (see `smooth_scroll`). Returns whether the target moved; the
-    /// caller notifies the view that paints the scrolled element.
-    pub fn scroll_by_lines(&self, lines: Point<f32>) -> bool {
-        let delta = point(
-            px(lines.x * smooth_scroll::PIXELS_PER_LINE),
-            px(lines.y * smooth_scroll::PIXELS_PER_LINE),
-        );
-        self.glide_to(self.wheel_target() + delta)
-    }
-
-    /// Argus patch: glides to an offset, clamped to the scrollable range, with
-    /// the wheel's animation. Returns whether the target moved.
-    pub fn glide_to(&self, to: Point<Pixels>) -> bool {
-        let state = self.0.borrow();
-        let max = state.max_offset;
-        let key = Rc::as_ptr(&state.offset) as usize;
-        let current = *state.offset.borrow();
-        let clamp = |p: Point<Pixels>| point(p.x.clamp(-max.x, px(0.)), p.y.clamp(-max.y, px(0.)));
-        let target = clamp(smooth_scroll::target(key, current));
-        let to = clamp(to);
-        if to == target {
-            return false;
-        }
-        smooth_scroll::glide_to(key, current, to);
-        true
-    }
-
-    /// Argus patch: where the offset is heading: a running glide's target, else the offset.
-    pub fn wheel_target(&self) -> Point<Pixels> {
-        let state = self.0.borrow();
-        let key = Rc::as_ptr(&state.offset) as usize;
-        smooth_scroll::target(key, *state.offset.borrow())
-    }
-
-    /// Argus patch: whether a glide of this handle's offset is running: it
-    /// ends during the prepaint that takes its last step, or, when its
-    /// scroller is no longer drawn, once it would have ended.
-    pub fn gliding(&self) -> bool {
-        let state = self.0.borrow();
-        smooth_scroll::stepping(Rc::as_ptr(&state.offset) as usize)
-    }
-
-    /// Argus patch: from now on, the glides of the scroller tracked by this
-    /// handle ask for isolated frames (`Window::request_isolated_animation_frame`):
-    /// only the nearest cached view around the scroller is drawn again, and
-    /// the cached views around that one replay. Whatever reads the offset
-    /// outside that view while rendering or painting must then ask for its
-    /// own frames while the handle glides (see [`Self::gliding`]).
-    pub fn isolate_glides(&self) {
-        smooth_scroll::isolate(&self.0.borrow().offset);
-    }
-
     /// Set the offset explicitly. The offset is the distance from the top left of the
     /// parent container to the top left of the first child.
     /// As you scroll further down the offset becomes more negative.
@@ -4782,8 +4735,9 @@ impl ScrollHandle {
 mod tests {
     use super::*;
     use crate::{
-        AnyWindowHandle, AppContext as _, Context, GestureTuning, InputEvent, Keystroke,
-        MouseMoveEvent, TestAppContext, TouchEvent, TouchId, canvas, util::FluentBuilder as _,
+        AnyWindowHandle, AppContext as _, Context, GestureTuning, InputEvent, IntoElement,
+        Keystroke, MouseMoveEvent, TestAppContext, TouchEvent, TouchId, canvas,
+        util::FluentBuilder as _,
     };
     use std::{cell::Cell, rc::Weak};
 
@@ -5125,14 +5079,6 @@ mod tests {
     struct TooltipCaptureElement {
         child: AnyElement,
         captured_active_tooltip: CapturedActiveTooltip,
-    }
-
-    impl IntoElement for TooltipCaptureElement {
-        type Element = Self;
-
-        fn into_element(self) -> Self::Element {
-            self
-        }
     }
 
     impl Element for TooltipCaptureElement {
@@ -6031,6 +5977,48 @@ mod tests {
         assert_eq!(scroll_handle.max_offset().y, px(0.));
     }
 
+    #[gpui::test]
+    fn test_scrolls_to_an_item_requested_before_the_first_frame(cx: &mut TestAppContext) {
+        struct Strip {
+            scroll_handle: ScrollHandle,
+        }
+
+        impl Render for Strip {
+            fn render(
+                &mut self,
+                _window: &mut Window,
+                _cx: &mut Context<Self>,
+            ) -> impl IntoElement {
+                div().size_full().child(
+                    div()
+                        .id("strip")
+                        .flex()
+                        .h(px(20.))
+                        .w(px(100.))
+                        .overflow_x_scroll()
+                        .track_scroll(&self.scroll_handle)
+                        .children((0..5).map(|_| div().flex_none().w(px(40.)).h_full())),
+                )
+            }
+        }
+
+        // The handle has never been drawn, so it knows neither its element's
+        // bounds nor that the element scrolls.
+        let scroll_handle = ScrollHandle::new();
+        scroll_handle.scroll_to_item(4);
+        let window: AnyWindowHandle = cx
+            .add_window({
+                let scroll_handle = scroll_handle.clone();
+                move |_, _| Strip { scroll_handle }
+            })
+            .into();
+        cx.update_window(window, |_, window, cx| window.draw(cx).clear(cx))
+            .unwrap();
+
+        // Five 40px items in a 100px strip: the last one ends at 200px.
+        assert_eq!(scroll_handle.offset().x, px(-100.));
+    }
+
     struct ContentSizedGrid;
 
     impl Render for ContentSizedGrid {
@@ -6078,307 +6066,4 @@ mod tests {
 /// the distance grows: 200 ms up to 120 px, 100 ms from 480 px). A notch during
 /// a glide extends its target and keeps the current velocity. Precise
 /// (touchpad) deltas and programmatic scrolls apply directly and end a glide.
-pub mod smooth_scroll {
-    use crate::{Pixels, Point, Window, point, px};
-    use std::{
-        cell::RefCell,
-        collections::HashMap,
-        rc::{Rc, Weak},
-        time::Instant,
-    };
-
-    /// Chromium's pixels per wheel line on Windows (`kScrollbarPixelsPerLine`):
-    /// 100 px per notch at the default three lines.
-    pub const PIXELS_PER_LINE: f32 = 100. / 3.;
-
-    struct Glide {
-        from: Point<Pixels>,
-        to: Point<Pixels>,
-        start: Instant,
-        /// Seconds; `None` until the first frame, which clamps the target to
-        /// the scrollable range and then times the segment.
-        duration: Option<f32>,
-        /// The timing function's initial slope, carrying a retargeted glide's velocity.
-        slope: f32,
-        /// The velocity (px/s along the larger axis) when the segment began.
-        velocity: f32,
-        /// The offset the glide last wrote; anything else means someone else scrolled.
-        written: Point<Pixels>,
-    }
-
-    thread_local! {
-        static GLIDES: RefCell<HashMap<usize, Glide>> = RefCell::new(HashMap::new());
-    }
-
-    /// The segment duration in seconds for a distance (cc's kInverseDelta).
-    fn segment(distance: f32) -> f32 {
-        const RAMP_START: f32 = 120.;
-        const RAMP_END: f32 = 480.;
-        const MIN_FRAMES: f32 = 6.;
-        const MAX_FRAMES: f32 = 12.;
-        let slope = (MIN_FRAMES - MAX_FRAMES) / (RAMP_END - RAMP_START);
-        let frames =
-            (MAX_FRAMES + (distance.abs() - RAMP_START) * slope).clamp(MIN_FRAMES, MAX_FRAMES);
-        frames / 60.
-    }
-
-    /// The larger component of a delta, keeping its sign (cc's MaximumDimension).
-    fn major(delta: Point<Pixels>) -> f32 {
-        let (x, y) = (f32::from(delta.x), f32::from(delta.y));
-        if x.abs() > y.abs() { x } else { y }
-    }
-
-    /// cubic-bezier(0.42, 0.42 * slope, 0.58, 1): progress at `x`, and its slope.
-    fn ease(slope: f32, x: f32) -> (f32, f32) {
-        let (x1, y1, x2, y2) = (0.42f32, 0.42 * slope, 0.58f32, 1f32);
-        let (cx, cy) = (3. * x1, 3. * y1);
-        let (bx, by) = (3. * (x2 - x1) - cx, 3. * (y2 - y1) - cy);
-        let (ax, ay) = (1. - cx - bx, 1. - cy - by);
-        let curve_x = |t: f32| ((ax * t + bx) * t + cx) * t;
-        let speed_x = |t: f32| (3. * ax * t + 2. * bx) * t + cx;
-        let mut t = x;
-        for _ in 0..8 {
-            let error = curve_x(t) - x;
-            let speed = speed_x(t);
-            if error.abs() < 1e-6 || speed.abs() < 1e-6 {
-                break;
-            }
-            t = (t - error / speed).clamp(0., 1.);
-        }
-        if (curve_x(t) - x).abs() > 1e-4 {
-            let (mut low, mut high) = (0f32, 1f32);
-            for _ in 0..32 {
-                t = (low + high) / 2.;
-                if curve_x(t) < x { low = t } else { high = t }
-            }
-        }
-        let y = ((ay * t + by) * t + cy) * t;
-        let dy = (3. * ay * t + 2. * by) * t + cy;
-        let dx = speed_x(t);
-        (y, if dx.abs() < 1e-6 { 0. } else { dy / dx })
-    }
-
-    impl Glide {
-        fn progress(&self, now: Instant) -> f32 {
-            match self.duration {
-                Some(duration) if duration > 0. => {
-                    (now.saturating_duration_since(self.start).as_secs_f32() / duration).min(1.)
-                }
-                _ => 0.,
-            }
-        }
-
-        fn value(&self, now: Instant) -> Point<Pixels> {
-            let (y, _) = ease(self.slope, self.progress(now));
-            self.from + (self.to - self.from) * y
-        }
-
-        /// Velocity in px/s along the larger axis of the segment.
-        fn velocity(&self, now: Instant) -> f32 {
-            match self.duration {
-                Some(duration) if duration > 0. => {
-                    let x = self.progress(now);
-                    if x >= 1. {
-                        return 0.;
-                    }
-                    ease(self.slope, x).1 * major(self.to - self.from) / duration
-                }
-                _ => self.velocity,
-            }
-        }
-    }
-
-    /// Where a running glide is heading, or `current` when none is.
-    pub fn target(key: usize, current: Point<Pixels>) -> Point<Pixels> {
-        GLIDES.with_borrow(|glides| match glides.get(&key) {
-            Some(glide) if glide.written == current => glide.to,
-            _ => current,
-        })
-    }
-
-    /// Glides from `current` to `to`, continuing a running glide's motion.
-    pub fn glide_to(key: usize, current: Point<Pixels>, to: Point<Pixels>) {
-        let now = Instant::now();
-        GLIDES.with_borrow_mut(|glides| {
-            let (from, velocity) = match glides.get(&key) {
-                Some(glide) if glide.written == current => (glide.value(now), glide.velocity(now)),
-                _ => (current, 0.),
-            };
-            glides.insert(
-                key,
-                Glide {
-                    from,
-                    to,
-                    start: now,
-                    duration: None,
-                    slope: 0.,
-                    velocity,
-                    written: current,
-                },
-            );
-        });
-    }
-
-    thread_local! {
-        static CLAIMED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-    }
-
-    /// A wheel event starts its dispatch: no scroller has taken it yet.
-    pub fn new_event() {
-        CLAIMED.set(false);
-    }
-
-    /// A scroller moved for the event being dispatched; outer scrollers leave it.
-    pub fn claim() {
-        CLAIMED.set(true);
-    }
-
-    /// Whether a scroller already moved for the event being dispatched.
-    pub fn claimed() -> bool {
-        CLAIMED.get()
-    }
-
-    /// Ends a running glide where it is.
-    pub fn cancel(key: usize) {
-        GLIDES.with_borrow_mut(|glides| glides.remove(&key));
-    }
-
-    /// Whether a glide is running.
-    pub fn running(key: usize) -> bool {
-        GLIDES.with_borrow(|glides| glides.contains_key(&key))
-    }
-
-    /// Whether a glide is running and not past its end. The scroller's
-    /// prepaint takes the last step and ends the glide; one whose scroller
-    /// is no longer drawn stays in the list, and stops counting here once it
-    /// would have ended (the longest segment, until its first step times it).
-    pub(super) fn stepping(key: usize) -> bool {
-        let now = Instant::now();
-        GLIDES.with_borrow(|glides| {
-            glides.get(&key).is_some_and(|glide| {
-                let length = glide.duration.unwrap_or_else(|| segment(0.));
-                now.saturating_duration_since(glide.start).as_secs_f32() <= length + 0.1
-            })
-        })
-    }
-
-    thread_local! {
-        /// The offsets whose glides ask for isolated frames (`ScrollHandle::isolate_glides`).
-        static ISOLATED: RefCell<Vec<Weak<RefCell<Point<Pixels>>>>> = const { RefCell::new(Vec::new()) };
-    }
-
-    /// The glides of `offset` ask for isolated frames from now on.
-    pub(super) fn isolate(offset: &Rc<RefCell<Point<Pixels>>>) {
-        ISOLATED.with_borrow_mut(|isolated| {
-            isolated.retain(|known| known.strong_count() > 0);
-            if !isolated
-                .iter()
-                .any(|known| std::ptr::eq(known.as_ptr(), Rc::as_ptr(offset)))
-            {
-                isolated.push(Rc::downgrade(offset));
-            }
-        });
-    }
-
-    /// Whether the glides of `offset` ask for isolated frames.
-    pub(super) fn isolated(offset: &Rc<RefCell<Point<Pixels>>>) -> bool {
-        ISOLATED.with_borrow(|isolated| {
-            isolated
-                .iter()
-                .any(|known| std::ptr::eq(known.as_ptr(), Rc::as_ptr(offset)))
-        })
-    }
-
-    /// Moves the offset along a running glide, keeping the target inside the
-    /// scrollable range, and asks for the next frame until the glide ends:
-    /// an isolated one (`Window::request_isolated_animation_frame`) if the
-    /// scroller's handle asked for that.
-    pub(super) fn advance(
-        key: usize,
-        offset: &mut Point<Pixels>,
-        max: Point<Pixels>,
-        isolated: bool,
-        window: &mut Window,
-    ) {
-        GLIDES.with_borrow_mut(|glides| {
-            let Some(glide) = glides.get_mut(&key) else {
-                return;
-            };
-            if *offset != glide.written {
-                glides.remove(&key);
-                return;
-            }
-            let clamp =
-                |p: Point<Pixels>| point(p.x.clamp(-max.x, px(0.)), p.y.clamp(-max.y, px(0.)));
-            let to = clamp(glide.to);
-            if glide.duration.is_none() || to != glide.to {
-                // Time the segment from where it began, toward the reachable target.
-                if glide.duration.is_some() {
-                    let now = Instant::now();
-                    glide.velocity = glide.velocity(now);
-                    glide.from = glide.value(now);
-                    glide.start = now;
-                }
-                glide.to = to;
-                let distance = major(to - glide.from);
-                if distance.abs() < 0.01 {
-                    *offset = to;
-                    glides.remove(&key);
-                    return;
-                }
-                let duration = segment(distance);
-                glide.duration = Some(duration);
-                glide.slope = (glide.velocity * duration / distance).clamp(-1000., 1000.);
-            }
-            let now = Instant::now();
-            // On whole device pixels, each frame of a glide moves the content
-            // by a whole number of them: the renderer can copy it instead of
-            // drawing it again (`ScrollRegion`). An edge off the device grid
-            // (a fractional scale factor, or the scroll max rounded to two
-            // decimals) snaps past itself, so the snapped offset is clamped
-            // again here: the prepaint's own clamp would otherwise move it off
-            // what the glide wrote, the next step would take that for someone
-            // else's scroll and end the glide, and a glide leaving that edge
-            // would never get away from it.
-            *offset = clamp(window.pixel_snap_point(clamp(glide.value(now))));
-            glide.written = *offset;
-            if glide.progress(now) >= 1. {
-                *offset = clamp(window.pixel_snap_point(to));
-                glide.written = *offset;
-                glides.remove(&key);
-            }
-            // Once more after the last step: what reads the offset while
-            // rendering, before this prepaint moves it (a pinned group
-            // header), shows where the glide ended. On whole pixels, the
-            // last step can be a pixel or two.
-            if isolated {
-                window.request_isolated_animation_frame();
-            } else {
-                window.request_animation_frame();
-            }
-        });
-    }
-
-    #[cfg(test)]
-    mod tests {
-        use super::*;
-
-        #[test]
-        fn durations_follow_chromium_inverse_delta() {
-            assert!((segment(100.) - 0.2).abs() < 1e-6);
-            assert!((segment(-120.) - 0.2).abs() < 1e-6);
-            assert!((segment(300.) - 0.15).abs() < 1e-6);
-            assert!((segment(900.) - 0.1).abs() < 1e-6);
-        }
-
-        #[test]
-        fn ease_in_out_matches_css_and_carries_slope() {
-            let (half, slope) = ease(0., 0.5);
-            assert!((half - 0.5).abs() < 1e-4);
-            assert!(slope > 1.5);
-            assert!(ease(0., 0.).1.abs() < 1e-4);
-            assert!((ease(2., 0.).1 - 2.).abs() < 1e-3);
-            assert!((ease(0., 1.).0 - 1.).abs() < 1e-5);
-        }
-    }
-}
+pub mod smooth_scroll;

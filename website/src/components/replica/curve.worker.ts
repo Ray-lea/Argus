@@ -34,12 +34,23 @@ interface Chart {
   held: number | null;
   /** The curve drawn for the current data, and where its sample 0 lies in it. */
   image: OffscreenCanvas | null;
+  imageCtx: OffscreenCanvasRenderingContext2D | null;
   imageX: number;
   /** The data, colours or size changed: draw the image again. */
   stale: boolean;
   /** Draw on the next frame even if nothing moves. */
   dirty: boolean;
+  /** In the pixel motion, the whole device pixel the curve was last drawn at. */
+  pixel: number;
+  /** Drawn once, and the page told so (on the frame after, once the drawing has left the worker). */
   shown: boolean;
+  told: boolean;
+  /** The dash pattern at the geometry's scale, and the colours as canvas styles, made once per change. */
+  dashScale: number;
+  dashPattern: number[];
+  ringCss: string;
+  seriesColors: string[];
+  seriesStrokes: string[];
 }
 
 const scope = self as unknown as {
@@ -53,8 +64,9 @@ const raf = scope.requestAnimationFrame
   ? (callback: (time: number) => void) => scope.requestAnimationFrame!(callback)
   : (callback: (time: number) => void) => setTimeout(() => callback(performance.now()), 16);
 let scheduled = false;
+let pageActive = true;
 const schedule = () => {
-  if (scheduled) return;
+  if (scheduled || !pageActive) return;
   scheduled = true;
   raf(frame);
 };
@@ -66,7 +78,7 @@ const SETTLE = 500;
 const settling = (c: Chart, now: number) => c.offset * Math.max(0, 1 - (now - c.offsetAt) / c.settle);
 // Where the curve is drawn at `now`: its clock's phase, with any difference still evening out.
 const placeAt = (c: Chart, f: Frame, now: number) =>
-  f.at === null ? (c.held ?? 1) : Math.min(1 + OVERRUN, Math.max(-1, phaseAt(f, now) + settling(c, now)));
+  f.at === null ? (c.held ?? f.phase) : Math.min(1 + OVERRUN, Math.max(-1, phaseAt(f, now) + settling(c, now)));
 const moving = (c: Chart, now: number) =>
   !!c.frame && c.frame.at !== null && ((now - c.frame.at) / c.frame.interval < 1 + OVERRUN || settling(c, now) !== 0);
 const rgba = (color: number[], alpha = 1) => `rgba(${color[0]},${color[1]},${color[2]},${(color[3] ?? 1) * alpha})`;
@@ -75,6 +87,19 @@ const rgba = (color: number[], alpha = 1) => `rgba(${color[0]},${color[1]},${col
 const PAD = 2;
 // Image pixels per screen pixel.
 const DENSITY = 2;
+
+// A chart out of sight, or every chart while the page is hidden, gives back
+// its image's memory; it is drawn again when it shows.
+function releaseImage(c: Chart) {
+  if (c.image) {
+    c.image.width = 0;
+    c.image.height = 0;
+    c.image = null;
+    c.imageCtx = null;
+  }
+  c.stale = true;
+}
+
 function paint(c: Chart) {
   const g = c.geometry,
     f = c.frame;
@@ -84,18 +109,28 @@ function paint(c: Chart) {
   // Sample 0 is the sample at tick - drawn; each sample keeps its fraction of an image pixel.
   const first = (f.tick - f.drawn) * sx * DENSITY;
   const x0 = PAD + (first - Math.floor(first)) / DENSITY;
-  const width = Math.ceil((x0 + f.drawn * sx + PAD) * DENSITY),
-    height = g.height * DENSITY;
-  if (!c.image) c.image = new OffscreenCanvas(width, height);
-  if (c.image.width !== width) c.image.width = width;
-  if (c.image.height !== height) c.image.height = height;
-  const ctx = c.image.getContext("2d");
+  // The width leaves room for every x0 (PAD up to a pixel past it), so the
+  // image keeps its size from sample to sample and is not allocated again.
+  const width = Math.max(1, Math.ceil((PAD + 1 + f.drawn * sx + PAD) * DENSITY)),
+    height = Math.max(1, Math.ceil(g.height * DENSITY));
+  if (!c.image) {
+    c.image = new OffscreenCanvas(width, height);
+    c.imageCtx = c.image.getContext("2d");
+  } else if (c.image.width !== width || c.image.height !== height) {
+    c.image.width = width;
+    c.image.height = height;
+  }
+  const ctx = c.imageCtx;
   if (!ctx) return;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, width, height);
   // Drawn in screen pixels, at the image's density.
   ctx.setTransform(DENSITY, 0, 0, DENSITY, 0, 0);
   c.imageX = x0;
+  if (c.dashScale !== g.scale) {
+    c.dashScale = g.scale;
+    c.dashPattern = DASH.map((d) => d * g.scale);
+  }
   const X = (x: number) => x0 + x * sx,
     Y = (y: number) => g.top + y * sy;
   const trace = (ys: number[], m: number[]) => {
@@ -103,9 +138,10 @@ function paint(c: Chart) {
     for (let i = 0; i < ys.length - 1; i++)
       ctx.bezierCurveTo(X(i + 1 / 3), Y(ys[i] + m[i] / 3), X(i + 2 / 3), Y(ys[i + 1] - m[i + 1] / 3), X(i + 1), Y(ys[i + 1]));
   };
-  f.series.forEach((s, i) => {
+  for (let i = 0; i < f.series.length; i++) {
+    const s = f.series[i];
     const line = c.lines[i];
-    if (!line || line.ys.length < 2) return;
+    if (!line || line.ys.length < 2) continue;
     if (s.fill > 0) {
       ctx.beginPath();
       trace(line.ys, line.m);
@@ -122,13 +158,13 @@ function paint(c: Chart) {
     trace(line.ys, line.m);
     ctx.lineWidth = 1.5 * g.scale;
     ctx.lineJoin = "round";
-    ctx.strokeStyle = rgba(s.color, s.faint ? 0.55 : 1);
+    ctx.strokeStyle = c.seriesStrokes[i];
     if (s.dashed) {
-      ctx.setLineDash(DASH.map((d) => d * g.scale));
+      ctx.setLineDash(c.dashPattern);
       ctx.lineDashOffset = c.dashes[i] ?? 0;
     } else ctx.setLineDash([]);
     ctx.stroke();
-  });
+  }
   c.stale = false;
 }
 
@@ -140,9 +176,10 @@ function draw(c: Chart, now: number) {
   if (!c.image) return;
   const { ctx } = c;
   ctx.clearRect(0, 0, g.width, g.height);
-  const phase = placeAt(c, f, now);
+  let phase = placeAt(c, f, now);
   const sx = g.boxWidth / f.shown,
     sy = g.boxHeight / 100;
+  if (f.mode === "pixel") phase = Math.floor(phase * sx) / sx;
   const Y = (y: number) => g.top + y * sy;
   ctx.save();
   ctx.beginPath();
@@ -156,35 +193,60 @@ function draw(c: Chart, now: number) {
   if (c.pointer !== null) {
     const x = f.margin + phase + c.pointer * f.shown;
     const cx = g.left + c.pointer * g.boxWidth + 0.5 * g.scale;
-    f.series.forEach((s, i) => {
+    for (let i = 0; i < f.series.length; i++) {
       const line = c.lines[i];
-      if (!line || line.ys.length < 2) return;
+      if (!line || line.ys.length < 2) continue;
       const cy = Y(heightAt(line.ys, line.m, x));
       ctx.beginPath();
       ctx.arc(cx, cy, 6 * g.scale, 0, Math.PI * 2);
-      ctx.fillStyle = rgba(f.ring);
+      ctx.fillStyle = c.ringCss;
       ctx.fill();
       ctx.beginPath();
       ctx.arc(cx, cy, 4 * g.scale, 0, Math.PI * 2);
-      ctx.fillStyle = rgba(s.color);
+      ctx.fillStyle = c.seriesColors[i];
       ctx.fill();
-    });
+    }
   }
 }
 
+let framePeriod = 16.667,
+  lastFrame = 0,
+  serialFrame = 0;
 function frame(time: number) {
+  const gap = time - lastFrame;
+  if (gap > 3 && gap < 24) framePeriod += 0.08 * (gap - framePeriod);
+  lastFrame = time;
+  serialFrame++;
   scheduled = false;
+  if (!pageActive) return;
   const now = origin + time;
   let again = false;
   for (const [id, c] of charts) {
     if (!c.geometry || !c.frame) continue;
+    if (c.shown && !c.told) {
+      c.told = true;
+      scope.postMessage({ kind: "drawn", id });
+    }
+    // A chart out of sight is not drawn once its first frame is shown.
+    if (!c.visible && c.shown) continue;
     const move = c.visible && moving(c, now);
-    if (c.dirty || move) {
+    // Smooth moves on every display frame, as the app's charts do; balanced
+    // on at most 60 a second; pixel only when the curve reaches the next
+    // whole device pixel.
+    const pixel = Math.floor((placeAt(c, c.frame, now) * c.geometry.boxWidth) / c.frame.shown);
+    const due =
+      c.frame.mode === "balanced"
+        ? serialFrame % Math.max(1, Math.floor(1000 / 60 / framePeriod)) === 0
+        : c.frame.mode === "pixel"
+          ? pixel !== c.pixel
+          : true;
+    if (c.dirty || (move && due)) {
+      c.pixel = pixel;
       draw(c, now);
       c.dirty = false;
       if (!c.shown) {
         c.shown = true;
-        scope.postMessage({ kind: "drawn", id });
+        again = true;
       }
     }
     if (move) again = true;
@@ -201,16 +263,34 @@ function carryDashes(c: Chart, next: Frame, lines: Chart["lines"]) {
   const sx = g.boxWidth / next.shown,
     sy = g.boxHeight / 100,
     period = (DASH[0] + DASH[1]) * g.scale;
-  next.series.forEach((s, i) => {
+  for (let i = 0; i < next.series.length; i++) {
+    const s = next.series[i];
     const old = c.lines[i];
-    if (!s.dashed || !old) return;
+    if (!s.dashed || !old) continue;
     // Measured to the first sample shown, past the ends whose tangents differ.
     const moved = lengthTo(old.ys, old.m, next.margin + 1, sx, sy) - lengthTo(lines[i].ys, lines[i].m, next.margin, sx, sy);
     c.dashes[i] = ((((c.dashes[i] ?? 0) + moved) % period) + period) % period;
-  });
+  }
 }
 
 scope.onmessage = ({ data }) => {
+  if (data.kind === "pageActive") {
+    if (pageActive === data.active) return;
+    pageActive = data.active;
+    if (!pageActive) {
+      for (const c of charts.values()) releaseImage(c);
+      return;
+    }
+    let anyVisible = false;
+    for (const c of charts.values()) {
+      if (c.visible) {
+        c.dirty = true;
+        anyVisible = true;
+      }
+    }
+    if (anyVisible) schedule();
+    return;
+  }
   if (data.kind === "add") {
     const ctx = data.canvas.getContext("2d");
     if (!ctx) return;
@@ -220,6 +300,7 @@ scope.onmessage = ({ data }) => {
       lines: [],
       dashes: [],
       image: null,
+      imageCtx: null,
       imageX: 0,
       stale: true,
       offset: 0,
@@ -229,14 +310,38 @@ scope.onmessage = ({ data }) => {
       pointer: null,
       visible: true,
       dirty: true,
+      pixel: NaN,
       shown: false,
+      told: false,
+      dashScale: 0,
+      dashPattern: [],
+      ringCss: "rgba(0,0,0,1)",
+      seriesColors: [],
+      seriesStrokes: [],
     });
     return;
   }
   const c = charts.get(data.id);
   if (!c) return;
-  if (data.kind === "remove") charts.delete(data.id);
-  else if (data.kind === "geometry") {
+  if (data.kind === "remove") {
+    charts.delete(data.id);
+    releaseImage(c);
+    return;
+  }
+  if (data.kind === "visible") {
+    const wasVisible = c.visible;
+    c.visible = data.visible;
+    if (!c.visible) {
+      releaseImage(c);
+      return;
+    }
+    if (!wasVisible) {
+      c.dirty = true;
+      schedule();
+    }
+    return;
+  }
+  if (data.kind === "geometry") {
     c.geometry = data.geometry;
     c.stale = true;
     if (c.canvas.width !== data.geometry.width) c.canvas.width = data.geometry.width;
@@ -249,7 +354,7 @@ scope.onmessage = ({ data }) => {
       old = c.frame,
       shift = old ? data.frame.tick - old.tick : 0;
     // Held (sampling paused), the curve stays where it is, and carries on from there.
-    if (data.frame.at === null) c.held = old && old.at !== null && shift === 0 ? placeAt(c, old, now) : (c.held ?? null);
+    if (data.frame.at === null) c.held = old && old.at !== null && shift === 0 ? placeAt(c, old, now) : data.frame.phase;
     if (old && data.frame.at !== null && shift >= 0 && shift <= 2) {
       const gap = phaseAt(data.frame, now) + shift - placeAt(c, old, now);
       c.offset = Math.abs(gap) < 1.5 ? -gap : 0;
@@ -261,9 +366,21 @@ scope.onmessage = ({ data }) => {
     carryDashes(c, data.frame, lines);
     c.frame = data.frame;
     c.lines = lines;
+    c.ringCss = rgba(data.frame.ring);
+    c.seriesColors = data.frame.series.map((s) => rgba(s.color));
+    c.seriesStrokes = data.frame.series.map((s) => rgba(s.color, s.faint ? 0.55 : 1));
     c.stale = true;
   } else if (data.kind === "pointer") c.pointer = data.at;
-  else if (data.kind === "visible") c.visible = data.visible;
   c.dirty = true;
-  schedule();
+  // A new chart is drawn at once, not on the next frame: the sooner its
+  // canvas reaches the page, the sooner the server's drawing gives way.
+  if (!c.shown && c.geometry && c.frame) {
+    if (pageActive) {
+      draw(c, origin + performance.now());
+      c.shown = true;
+      schedule();
+    }
+    return;
+  }
+  if (c.visible && pageActive) schedule();
 };

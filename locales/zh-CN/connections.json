@@ -54,5 +54,13 @@
   "noMatch": "没有匹配的连接",
   "noMatchPort": "没有匹配的连接：没有程序在使用端口 {port}",
   "clearFilter": "清除筛选",
-  "note": "每 2 秒刷新一次。双击某行可转到对应进程。"
+  "note": "双击连接可转到对应进程。",
+  "close": {
+    "failed": "无法断开连接 {local} → {remote}。{error}",
+    "error": {
+      "accessDenied": "没有权限。请在设置中启用特权服务，或以管理员身份运行 Argus。",
+      "accessDeniedPrivileged": "即使以管理员权限执行，Windows 仍拒绝了此操作。",
+      "serviceOutdated": "没有权限。特权服务版本不兼容，请更新服务后重试。"
+    }
+  }
 }

@@ -1,11 +1,13 @@
 //! Host integration for the per-account administrator startup grant
 //! (`argus_service::admin`).
+use crate::help::Guided;
 use crate::native_runtime::Host;
+use argus_service::AdminError;
 use std::sync::{Mutex, OnceLock};
 
 static START_ARGS: OnceLock<Vec<String>> = OnceLock::new();
 static DEFERRED: Mutex<Option<bool>> = Mutex::new(None);
-static FAILURE: OnceLock<String> = OnceLock::new();
+static FAILURE: OnceLock<AdminError> = OnceLock::new();
 
 /// Before single-instance ownership and before any window: relaunches through
 /// the grant when it is enabled. Returns whether this process should end.
@@ -15,7 +17,7 @@ pub fn route(id: &str, args: &[String]) -> bool {
         return false;
     }
     if args.iter().any(|a| a == argus_service::admin::FALLBACK) {
-        let _ = FAILURE.set(argus_core::tr!("admin.fallback"));
+        let _ = FAILURE.set(AdminError::Fallback);
         return false;
     }
     if args
@@ -30,9 +32,33 @@ pub fn route(id: &str, args: &[String]) -> bool {
     match argus_service::admin::prepare(id, args, true).and_then(|p| p.commit()) {
         Ok(()) => true,
         Err(error) => {
-            let _ = FAILURE.set(error);
+            let _ = FAILURE.set(AdminError::Service { issue: error });
             false
         }
+    }
+}
+
+/// Once per process, off the window's thread: when an installer running as
+/// another account moved this account's administrator startup folder, its
+/// shortcuts and sign-in entry follow the launcher there
+/// (`argus_service::admin::follow_layout`).
+#[allow(dead_code)]
+pub fn follow_layout_once(id: &str) {
+    static CHECKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !argus_service::admin::supported()
+        || CHECKED.swap(true, std::sync::atomic::Ordering::Relaxed)
+    {
+        return;
+    }
+    let id = id.to_owned();
+    let spawned = std::thread::Builder::new()
+        .name("argus-admin-layout".into())
+        .spawn(move || argus_service::admin::follow_layout(&id));
+    if let Err(error) = spawned {
+        argus_core::diagnostics::warn(
+            "administrator shortcut move thread",
+            argus_core::diagnostics::io(&error),
+        );
     }
 }
 
@@ -58,10 +84,12 @@ pub fn set_mode(
     enabled: bool,
     defer: bool,
     repair: Option<bool>,
-) -> Result<argus_service::admin::Status, String> {
+) -> Result<argus_service::admin::Status, Guided> {
     let id = &app.config().identifier;
     let old_source = argus_service::admin::source(id);
-    let restart = enabled || argus_service::admin::can_drop_elevation()?;
+    let restart = enabled
+        || argus_service::admin::can_drop_elevation()
+            .map_err(|issue| crate::errors::service_failure(&issue))?;
     let pending = if !enabled && restart && !defer {
         Some(argus_service::admin::prepare(id, &restart_args(app), false))
     } else {
@@ -71,15 +99,18 @@ pub fn set_mode(
     let mut status = if enabled && current.ready && !repair.unwrap_or(false) {
         current
     } else {
-        argus_service::admin::manage(id, enabled)?
+        argus_service::admin::manage(id, enabled)
+            .map_err(|error| crate::errors::admin_failure(&error))?
     };
     if status.enabled != enabled || (enabled && !status.ready) {
         return Err(status
             .error
-            .unwrap_or_else(|| argus_core::tr!("admin.notReady")));
+            .as_ref()
+            .map(crate::errors::admin_failure)
+            .unwrap_or_else(|| argus_core::tr!("admin.notReady").into()));
     }
     // Keep the existing Startup Apps toggle; only its target follows the policy.
-    crate::commands::autostart::follow_admin(app, old_source.as_deref());
+    crate::autostart::follow_admin(app, old_source.as_deref());
     if defer {
         *DEFERRED.lock().unwrap() = Some(enabled);
     } else if restart {
@@ -89,14 +120,14 @@ pub fn set_mode(
         };
         if let Err(error) = prepared.and_then(|prepared| prepared.commit()) {
             if enabled {
-                return Err(error);
+                return Err(crate::errors::service_failure(&error));
             }
             // Revocation remains effective when a damaged runtime prevents
             // preparing a standard-user window. Keep this window available.
-            status.error = Some(argus_core::tr!("admin.revokedRestartFailed"));
+            status.error = Some(AdminError::RevokedRestartFailed);
             argus_core::diagnostics::warn(
                 "administrator grant revoked; standard restart failed",
-                argus_core::diagnostics::failure(&error),
+                error.diagnostic(),
             );
             return Ok(status);
         }
@@ -118,13 +149,17 @@ fn restart_args(app: &Host) -> Vec<String> {
 }
 
 /// Applies a change `set_mode` deferred (onboarding finishes first).
-pub fn apply_mode(app: &Host) -> Result<(), String> {
+pub fn apply_mode(app: &Host) -> Result<(), Guided> {
     let desired = DEFERRED.lock().unwrap().take();
     if let Some(enabled) = desired
-        && (enabled || argus_service::admin::can_drop_elevation()?)
+        && (enabled
+            || argus_service::admin::can_drop_elevation()
+                .map_err(|issue| crate::errors::service_failure(&issue))?)
     {
-        argus_service::admin::prepare(&app.config().identifier, &restart_args(app), enabled)?
-            .commit()?;
+        argus_service::admin::prepare(&app.config().identifier, &restart_args(app), enabled)
+            .map_err(|issue| crate::errors::service_failure(&issue))?
+            .commit()
+            .map_err(|issue| crate::errors::service_failure(&issue))?;
         app.exit(0);
     }
     Ok(())

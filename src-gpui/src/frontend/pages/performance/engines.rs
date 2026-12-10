@@ -446,16 +446,18 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let p = self.palette;
-        let gpu = &self.snapshot["hardware"]["gpus"][device.index];
-        let info = &gpu["info"];
+        let p = self.nav.palette;
+        let Some(gpu) = self
+            .snapshot
+            .as_deref()
+            .and_then(|snap| snap.hardware.gpus.get(device.index))
+        else {
+            return Vec::new();
+        };
+        let info = &gpu.info;
         let prefix = format!("hardware.gpus.{}", device.index);
-        let engines = values(&info["engines"])
-            .iter()
-            .filter_map(Value::as_str)
-            .map(String::from)
-            .collect::<Vec<_>>();
-        let model_name = text(info, "name").to_owned();
+        let engines = info.engines.clone();
+        let model_name = info.name.clone();
         let choices = self.engine_choices();
         let choice = EngineChoice::from_json(&choices[&model_name]);
         let busy = |name: &str| {
@@ -463,10 +465,10 @@ impl Desktop {
                 .iter()
                 .position(|e| e == name)
                 .and_then(|index| {
-                    self.timeline.samples.get(&model::series_key(
-                        &self.snapshot,
-                        &format!("{prefix}.engines.{index}"),
-                    ))
+                    self.charts
+                        .timeline
+                        .samples
+                        .get(&model::SeriesKey::GpuEngine(gpu.info.id.clone(), index))
                 })
                 .is_some_and(|samples| {
                     samples
@@ -493,13 +495,12 @@ impl Desktop {
                 map = json!({});
             }
             map[&model_name] = next.to_json();
-            Action::Preference("gpuEngines".into(), map)
+            FrontendAction::Preference("gpuEngines".into(), map)
         };
         let mut out = vec![self.perf_head(
             format!("{} {}", label("common.resource.gpu"), device.index),
             Some(model_name.clone()),
             None,
-            cx,
         )];
         if engines.len() > 1 {
             // The drop-down list opens under the button, not at the pointer.
@@ -548,7 +549,7 @@ impl Desktop {
                         (
                             label(&format!("performance.gpu.layouts.{choice}")),
                             None,
-                            Action::Preference("gpuLayout".into(), json!(choice)),
+                            FrontendAction::Preference("gpuLayout".into(), json!(choice)),
                             layout == choice,
                         )
                     })
@@ -582,7 +583,8 @@ impl Desktop {
             window.use_keyed_state("gpu-engine-grid-size", cx, |_, _| None::<Size<Pixels>>);
         let here = *measured_state.read(cx);
         let measured = here.unwrap_or_else(|| {
-            self.grid_bounds
+            self.perf
+                .grid_bounds
                 .borrow()
                 .get(ENGINE_GRID)
                 .map_or_else(Size::default, |bounds| bounds.size)
@@ -623,11 +625,21 @@ impl Desktop {
             .child(
                 canvas(
                     move |bounds, window, cx| {
-                        let changed = measured_state
-                            .update(cx, |size, _| size.replace(bounds.size))
-                            != Some(bounds.size);
+                        let scale = window.scale_factor();
+                        let previous = measured_state.read(cx).as_ref().copied();
+                        let changed = previous.is_none_or(|prev| {
+                            crate::frontend::state::size_changed(prev, bounds.size, scale)
+                        });
                         if changed {
-                            if first_layout && bounds.size != measured && !bounds.is_empty() {
+                            measured_state.update(cx, |size, _| *size = Some(bounds.size));
+                            if first_layout
+                                && crate::frontend::state::size_changed(
+                                    bounds.size,
+                                    measured,
+                                    scale,
+                                )
+                                && !bounds.is_empty()
+                            {
                                 window.defer_presentation_until_layout();
                             }
                             let owner = owner.clone();
@@ -642,7 +654,8 @@ impl Desktop {
                 .size_full(),
             );
         if let Some(size) = here {
-            self.grid_bounds
+            self.perf
+                .grid_bounds
                 .borrow_mut()
                 .insert(ENGINE_GRID.into(), Bounds::new(Point::default(), size));
         }
@@ -698,7 +711,7 @@ impl Desktop {
                 .iter()
                 .map(|engine| save(with_engine(&engines, choice.as_ref(), slot, engine, &shown)))
                 .collect::<Vec<_>>();
-            let load = gpu["engines"][index].as_f64().unwrap_or(0.);
+            let load = gpu.engines.get(index).copied().map(f64::from).unwrap_or(0.);
             let head = div()
                 .h(header)
                 .flex_shrink_0()
@@ -798,7 +811,7 @@ impl Desktop {
                 Some(Scale::Fixed(if total > 0. { total } else { 1. })),
                 ChartHeight::Fill,
                 Look::boxed(label(caption))
-                    .top(format!("{} GB", gb(total)))
+                    .top(format!("{} {}", gb(total), gb_symbol()))
                     .format(MetricFormat::Gigabytes)
                     .min_height(px(SMALL_MIN)),
                 cx,
@@ -815,13 +828,13 @@ impl Desktop {
                 "gpu-memory-dedicated",
                 "dedicatedUsed",
                 "performance.gpu.dedicatedMemory",
-                number(info, "dedicatedTotal"),
+                info.dedicated_total as f64,
             )))
             .child(div().flex().flex_col().child(memory_chart(
                 "gpu-memory-shared",
                 "sharedUsed",
                 "performance.gpu.sharedMemory",
-                number(info, "sharedTotal"),
+                info.shared_total as f64,
             )));
         let move_state = share_state.clone();
         let drop_state = share_state;
@@ -860,68 +873,62 @@ impl Desktop {
 
         // Live figures and specs. Zero is a valid clock, voltage or power reading;
         // only a missing one is left out.
-        let sensors = &gpu["integratedSensors"];
-        let integrated = boolean(info, "intelIntegrated");
-        let reading = |value: &Value, key: &str| value[key].as_f64();
+        let sensors = gpu.integrated_sensors.as_ref();
+        let integrated = info.intel_integrated;
         let gb_pair = |used: f64, total: f64| format!("{} / {}", gb(used), gb(total));
-        let source = gpu["utilSource"].as_str().unwrap_or("windows");
+        let source = gpu.util_source.as_str();
         let mut stats = vec![
             self.hinted(
                 "gpu-stat-util",
                 Some(label("performance.gpu.utilizationHint")),
                 self.stat(
                     label("performance.gpu.utilization"),
-                    format!("{}", number(gpu, "util").round()),
+                    format!("{}", f64::from(gpu.util).round()),
                     Some("%".into()),
                     Some(label(&format!("performance.gpu.utilSource.{source}"))),
-                    cx,
                 ),
             ),
             self.stat(
                 label("performance.gpu.dedicatedMemory"),
-                gb_pair(number(gpu, "dedicatedUsed"), number(info, "dedicatedTotal")),
-                Some("GB".into()),
+                gb_pair(gpu.dedicated_used as f64, info.dedicated_total as f64),
+                Some(gb_symbol()),
                 None,
-                cx,
             ),
             self.stat(
                 label("performance.gpu.sharedMemory"),
-                gb_pair(number(gpu, "sharedUsed"), number(info, "sharedTotal")),
-                Some("GB".into()),
+                gb_pair(gpu.shared_used as f64, info.shared_total as f64),
+                Some(gb_symbol()),
                 None,
-                cx,
             ),
         ];
-        if let Some(celsius) = reading(gpu, "temperature") {
+        if let Some(celsius) = gpu.temperature.map(f64::from) {
             stats.push(self.stat(
                 label("performance.gpu.temperature"),
                 format!("{}", celsius.round()),
                 Some("°C".into()),
                 None,
-                cx,
             ));
         }
-        if let Some(rpm) = reading(gpu, "fanRpm") {
+        if let Some(rpm) = gpu.fan_rpm.map(f64::from) {
             stats.push(self.stat(
                 label("performance.gpu.fan"),
                 theme::count(rpm),
                 Some("RPM".into()),
                 None,
-                cx,
             ));
         }
         // Figures with an optional explanation: (id, title, value, unit, hint).
         let mut figures: Vec<(&str, &str, String, &str, Option<&str>)> = Vec::new();
-        if let Some(mhz) = reading(gpu, "clockMhz") {
+        if let Some(mhz) = gpu.clock_mhz.map(f64::from) {
             figures.push((
                 "gpu-stat-clock",
                 "performance.gpu.coreClock",
                 clock(mhz),
                 "MHz",
-                (!sensors.is_null()).then_some("performance.gpu.clockHint"),
+                sensors.is_some().then_some("performance.gpu.clockHint"),
             ));
         }
-        if let Some(mhz) = reading(gpu, "memoryClockMhz") {
+        if let Some(mhz) = gpu.memory_clock_mhz.map(f64::from) {
             figures.push(if integrated {
                 (
                     "gpu-stat-memory-clock",
@@ -940,7 +947,7 @@ impl Desktop {
                 )
             });
         }
-        if let Some(mhz) = reading(sensors, "unsliceClockMhz") {
+        if let Some(mhz) = sensors.and_then(|s| s.unslice_clock_mhz).map(f64::from) {
             figures.push((
                 "gpu-stat-unslice-clock",
                 "performance.gpu.unsliceClock",
@@ -949,7 +956,7 @@ impl Desktop {
                 Some("performance.gpu.unsliceClockHint"),
             ));
         }
-        if let Some(millivolts) = reading(gpu, "voltageMv") {
+        if let Some(millivolts) = gpu.voltage_mv.map(f64::from) {
             figures.push((
                 "gpu-stat-voltage",
                 "performance.gpu.coreVoltage",
@@ -958,7 +965,7 @@ impl Desktop {
                 None,
             ));
         }
-        if let Some(millivolts) = reading(gpu, "coreVidMv") {
+        if let Some(millivolts) = gpu.core_vid_mv.map(f64::from) {
             figures.push((
                 "gpu-stat-vid",
                 "performance.gpu.coreVid",
@@ -967,54 +974,51 @@ impl Desktop {
                 Some("performance.gpu.vidHint"),
             ));
         }
-        for (field, id, title) in [
-            (
-                "gtActivityPercent",
+        if let Some(percent) = sensors.and_then(|s| s.gt_activity_percent).map(f64::from) {
+            figures.push((
                 "gpu-stat-gt-activity",
                 "performance.gpu.gtActivity",
-            ),
-            (
-                "mediaActivityPercent",
+                crate::regional::number!("{percent:.1}"),
+                "%",
+                Some("performance.gpu.activityHint"),
+            ));
+        }
+        if let Some(percent) = sensors
+            .and_then(|s| s.media_activity_percent)
+            .map(f64::from)
+        {
+            figures.push((
                 "gpu-stat-media-activity",
                 "performance.gpu.mediaActivity",
-            ),
-        ] {
-            if let Some(percent) = reading(sensors, field) {
-                figures.push((
-                    id,
-                    title,
-                    crate::regional::number!("{percent:.1}"),
-                    "%",
-                    Some("performance.gpu.activityHint"),
-                ));
-            }
+                crate::regional::number!("{percent:.1}"),
+                "%",
+                Some("performance.gpu.activityHint"),
+            ));
         }
         for (id, title, value, unit, hint) in figures {
-            let stat = self.stat(label(title), value, Some(unit.into()), None, cx);
+            let stat = self.stat(label(title), value, Some(unit.into()), None);
             stats.push(self.hinted(id, hint.map(label), stat));
         }
-        if let Some(watts) = reading(gpu, "boardPower") {
+        if let Some(watts) = gpu.board_power.map(f64::from) {
             stats.push(self.stat(
                 label("performance.gpu.power"),
                 charts::watts(watts),
                 Some("W".into()),
                 None,
-                cx,
             ));
-        } else if let Some(percent) = reading(gpu, "power").filter(|v| *v != 0.) {
+        } else if let Some(percent) = gpu.power.map(f64::from).filter(|v| *v != 0.) {
             stats.push(self.stat(
                 label("performance.gpu.power"),
                 format!("{}", percent.round()),
                 Some("% TDP".into()),
                 None,
-                cx,
             ));
         }
         let plain = |value: String| div().child(value).into_any_element();
         let mut rows = Vec::new();
         // A GPU that has powered down is not asked for its sensors, which
         // would wake it: the row says why those figures are missing.
-        if boolean(gpu, "lowPower") {
+        if gpu.low_power {
             rows.push((
                 label("performance.gpu.powerState"),
                 self.hinted(
@@ -1024,14 +1028,14 @@ impl Desktop {
                 ),
             ));
         }
-        if let Some(source) = gpu["powerSource"].as_str() {
+        if let Some(source) = gpu.power_source.map(|s| s.as_str()) {
             rows.push((
                 label("performance.gpu.powerSource"),
                 plain(label(&format!("performance.gpu.sources.{source}"))),
             ));
         }
-        let kernel_supported = boolean(gpu, "kernelSensorSupported");
-        let kernel_state = gpu["kernelSensorState"].as_str();
+        let kernel_supported = gpu.kernel_sensor_supported;
+        let kernel_state = gpu.kernel_sensor_state.map(|s| s.as_str());
         if kernel_supported {
             rows.push((
                 label("performance.gpu.kernelSensors"),
@@ -1041,41 +1045,42 @@ impl Desktop {
                 }),
             ));
         }
-        for (field, title) in [
-            ("driverVersion", "performance.gpu.driverVersion"),
-            ("driverDate", "performance.gpu.driverDate"),
+        for (value, title) in [
+            (
+                info.driver_version.as_deref(),
+                "performance.gpu.driverVersion",
+            ),
+            (info.driver_date.as_deref(), "performance.gpu.driverDate"),
         ] {
             rows.push((
                 label(title),
                 plain(
-                    info[field]
-                        .as_str()
-                        .filter(|value| !value.is_empty())
+                    value
+                        .filter(|v| !v.is_empty())
                         .map(str::to_owned)
                         .unwrap_or_else(missing),
                 ),
             ));
         }
-        let direct_x = &info["directX"];
-        let direct_x = direct_x["version"]
-            .as_u64()
-            .zip(direct_x["featureLevel"].as_str())
-            .map(|(version, level)| {
+        let direct_x = info
+            .direct_x
+            .as_ref()
+            .map(|dx| {
                 tr!(
                     "performance.gpu.directXValue",
-                    version = version,
-                    level = level
+                    version = dx.version,
+                    level = dx.feature_level.as_str()
                 )
             })
             .unwrap_or_else(missing);
         rows.push((label("performance.gpu.directXVersion"), plain(direct_x)));
-        if let Some(limit) = reading(gpu, "boardPowerLimit").filter(|v| *v != 0.) {
+        if let Some(limit) = gpu.board_power_limit.map(f64::from).filter(|v| *v != 0.) {
             rows.push((
                 label("performance.gpu.powerLimit"),
                 plain(format!("{} W", charts::watts(limit))),
             ));
         }
-        if let Some(max) = reading(info, "temperatureMax").filter(|v| *v != 0.) {
+        if let Some(max) = info.temperature_max.map(f64::from).filter(|v| *v != 0.) {
             rows.push((
                 label("performance.gpu.maxTemperature"),
                 plain(format!("{} °C", max.round())),
@@ -1085,33 +1090,27 @@ impl Desktop {
             label("performance.gpu.engines"),
             plain(engines.len().to_string()),
         ));
-        if let Some(max) = reading(gpu, "clockMaxMhz").filter(|v| *v != 0.) {
+        if let Some(max) = gpu.clock_max_mhz.map(f64::from).filter(|v| *v != 0.) {
             rows.push((
                 label("performance.gpu.maxCoreClock"),
                 plain(format!("{} MHz", clock(max))),
             ));
         }
-        if let Some(min) = reading(sensors, "minimumClockMhz") {
+        if let Some(min) = sensors.and_then(|s| s.minimum_clock_mhz).map(f64::from) {
             rows.push((
                 label("performance.gpu.minCoreClock"),
                 plain(format!("{} MHz", clock(min))),
             ));
         }
-        if let Some(reference) = reading(sensors, "referenceClockMhz") {
+        if let Some(reference) = sensors.and_then(|s| s.reference_clock_mhz).map(f64::from) {
             rows.push((
                 label("performance.gpu.referenceClock"),
                 plain(format!("{} MHz", decimal(reference, 3))),
             ));
         }
-        let limits = values(&sensors["limits"]);
+        let limits = sensors.map(|s| s.limits.as_slice()).unwrap_or(&[]);
         if !limits.is_empty() {
-            let reason = |limit: &Value| {
-                label(&format!(
-                    "performance.gpu.limitReasons.{}",
-                    text(limit, "reason")
-                ))
-            };
-            let active = limits.iter().filter(|l| boolean(l, "active")).count();
+            let active = limits.iter().filter(|l| l.active).count();
             let summary = if active > 0 {
                 tr!("performance.gpu.limitsActiveCount", count = active)
             } else {
@@ -1121,17 +1120,29 @@ impl Desktop {
             let details = limits
                 .iter()
                 .map(|limit| {
-                    let state = label(if boolean(limit, "active") {
+                    let state = label(if limit.active {
                         "performance.gpu.limitActive"
                     } else {
                         "performance.gpu.noLimit"
                     });
-                    let occurred = if boolean(limit, "occurred") {
-                        format!(" ({})", label("performance.gpu.limitOccurred"))
+                    let reason = label(&format!(
+                        "performance.gpu.limitReasons.{}",
+                        limit.reason.as_str()
+                    ));
+                    if limit.occurred {
+                        tr!(
+                            "performance.gpu.limitDetailOccurred",
+                            reason = reason,
+                            state = state,
+                            occurred = label("performance.gpu.limitOccurred")
+                        )
                     } else {
-                        String::new()
-                    };
-                    format!("{}: {state}{occurred}", reason(limit))
+                        tr!(
+                            "performance.gpu.limitDetail",
+                            reason = reason,
+                            state = state
+                        )
+                    }
                 })
                 .collect::<Vec<_>>()
                 .join("\n");

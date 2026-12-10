@@ -24,6 +24,13 @@ use windows_numerics::Vector2;
 use crate::*;
 use gpui::*;
 
+#[path = "direct_write_fonts.rs"]
+mod direct_write_fonts;
+use direct_write_fonts::{rasterizing_mode, variable_weight, weight_axis};
+#[path = "direct_write_rtl.rs"]
+mod direct_write_rtl;
+use direct_write_rtl::{clusters_in_visual_order, design_advances, place_glyph};
+
 #[derive(Debug)]
 struct FontInfo {
     font_family_h: HSTRING,
@@ -114,7 +121,7 @@ impl DirectWriteTextSystem {
             let mut result = None;
             components
                 .factory
-                .GetSystemFontCollection(false, &mut result, true)?;
+                .GetSystemFontCollection(false, &mut result, false)?;
             result.context("Failed to get system font collection")?
         };
         let custom_font_set = unsafe { components.builder.CreateFontSet()? };
@@ -661,6 +668,8 @@ impl DirectWriteState {
                 components,
                 index_converter: StringIndexConverter::new(text),
                 runs: &mut runs,
+                run_lefts: SmallVec::new(),
+                bidirectional: false,
                 layout: &text_layout,
                 width: 0.0,
             };
@@ -671,6 +680,18 @@ impl DirectWriteState {
                 0.0,
             )?;
             let width = px(renderer_context.width);
+            // Argus patch: DirectWrite draws a line's runs in logical order.
+            // Once bidirectional text has moved some of them, put them back in
+            // visual order, the order GPUI paints, wraps and hit-tests glyphs in.
+            if renderer_context.bidirectional {
+                let run_lefts = std::mem::take(&mut renderer_context.run_lefts);
+                let mut placed = run_lefts
+                    .into_iter()
+                    .zip(runs.drain(..))
+                    .collect::<Vec<_>>();
+                placed.sort_by(|(left, _), (other, _)| left.total_cmp(other));
+                runs.extend(placed.into_iter().map(|(_, run)| run));
+            }
 
             Ok(LineLayout {
                 font_size,
@@ -1268,6 +1289,10 @@ struct RendererContext<'t, 'a, 'b> {
     components: &'a DirectWriteComponents,
     index_converter: StringIndexConverter<'a>,
     runs: &'b mut Vec<ShapedRun>,
+    /// The left edge of each run in `runs`.
+    run_lefts: SmallVec<[f32; 4]>,
+    /// Whether a run at a nonzero bidi level has been drawn.
+    bidirectional: bool,
     layout: &'b IDWriteTextLayout,
     width: f32,
 }
@@ -1368,7 +1393,7 @@ impl IDWriteTextRenderer_Impl for TextRenderer_Impl {
     fn DrawGlyphRun(
         &self,
         clientdrawingcontext: *const ::core::ffi::c_void,
-        _baselineoriginx: f32,
+        baselineoriginx: f32,
         _baselineoriginy: f32,
         _measuringmode: DWRITE_MEASURING_MODE,
         glyphrun: *const DWRITE_GLYPH_RUN,
@@ -1433,6 +1458,7 @@ impl IDWriteTextRenderer_Impl for TextRenderer_Impl {
             // Tabs have layout advances but no glyph advances. Keep invisible
             // glyphs so LineLayout can map their byte indices to caret positions.
             let mut glyphs = Vec::new();
+            let left = context.width;
             for (offset, &character) in text.iter().enumerate() {
                 if character != u16::from(b'\t') {
                     continue;
@@ -1465,6 +1491,7 @@ impl IDWriteTextRenderer_Impl for TextRenderer_Impl {
             }
             if !glyphs.is_empty() {
                 context.runs.push(ShapedRun { font_id, glyphs });
+                context.run_lefts.push(left);
             }
         } else {
             let color_font = unsafe { font_face.IsColorFont().as_bool() };
@@ -1498,6 +1525,31 @@ impl IDWriteTextRenderer_Impl for TextRenderer_Impl {
                 )?
             };
 
+            // Argus patch: runs at a nonzero bidi level go where DirectWrite
+            // puts them. A right-to-left run starts at its right edge, so its
+            // first glyph, the first character, is the rightmost. A run at
+            // level zero keeps the position the runs before it add up to: in a
+            // left-to-right paragraph, bidirectional reordering never moves it.
+            let right_to_left = glyphrun.bidiLevel % 2 == 1;
+            if glyphrun.bidiLevel != 0 {
+                context.bidirectional = true;
+            }
+            let design_advances = if right_to_left {
+                design_advances(
+                    font_face,
+                    glyphrun.fontEmSize,
+                    glyphrun.isSideways,
+                    glyph_ids,
+                )?
+            } else {
+                SmallVec::new()
+            };
+            let start = if glyphrun.bidiLevel == 0 {
+                context.width
+            } else {
+                baselineoriginx
+            };
+            let mut pen = start;
             let cluster_analyzer = ClusterAnalyzer::new(cluster_map, glyph_count);
             let mut utf16_idx = desc.textPosition as usize;
             let mut glyph_idx = 0;
@@ -1514,20 +1566,34 @@ impl IDWriteTextRenderer_Impl for TextRenderer_Impl {
                     let is_emoji =
                         color_font && is_color_glyph(font_face, id, &context.components.factory);
                     let this_glyph_idx = glyph_idx + cluster_glyph_idx;
+                    let advance = glyph_advances[this_glyph_idx];
+                    let offset = glyph_offsets[this_glyph_idx];
                     glyphs.push(ShapedGlyph {
                         id,
                         position: point(
-                            px(context.width + glyph_offsets[this_glyph_idx].advanceOffset),
-                            px(-glyph_offsets[this_glyph_idx].ascenderOffset),
+                            px(place_glyph(
+                                &mut pen,
+                                advance,
+                                offset.advanceOffset,
+                                design_advances.get(this_glyph_idx).copied(),
+                            )),
+                            px(-offset.ascenderOffset),
                         ),
                         index: context.index_converter.utf8_ix,
                         is_emoji,
                     });
-                    context.width += glyph_advances[this_glyph_idx];
+                    context.width += advance;
                 }
                 glyph_idx += cluster_glyph_count;
             }
+            let left = if right_to_left {
+                glyphs = clusters_in_visual_order(glyphs);
+                pen
+            } else {
+                start
+            };
             context.runs.push(ShapedRun { font_id, glyphs });
+            context.run_lefts.push(left);
         }
         Ok(())
     }
@@ -1628,6 +1694,13 @@ impl<'a> StringIndexConverter<'a> {
     }
 
     fn advance_to_utf16_ix(&mut self, utf16_target: usize) {
+        // Argus patch: DirectWrite draws runs in logical order, but should a
+        // run ever come before one it follows, start over rather than give its
+        // glyphs the indices of the text's end.
+        if utf16_target < self.utf16_ix {
+            self.utf8_ix = 0;
+            self.utf16_ix = 0;
+        }
         for (ix, c) in self.text[self.utf8_ix..].char_indices() {
             if self.utf16_ix >= utf16_target {
                 self.utf8_ix += ix;
@@ -1653,50 +1726,6 @@ fn font_style_from_dwrite(value: DWRITE_FONT_STYLE) -> FontStyle {
         1 => FontStyle::Italic,
         2 => FontStyle::Oblique,
         _ => unreachable!(),
-    }
-}
-
-/// Argus patch: the rendering mode for a glyph run analysis, from the one
-/// DirectWrite recommends for the face, size and scale. The recommendation
-/// follows the font's `gasp` table: a hinted face that asks for horizontal
-/// smoothing only (Microsoft YaHei UI up to 21 pixels per em) is drawn in
-/// `NATURAL`, as Windows and Chromium draw it. Its hints place stroke ends on
-/// whole pixels for that mode; with vertical smoothing as well
-/// (`NATURAL_SYMMETRIC` on the same grid fitting) they moved some by a pixel,
-/// so that the stem of 忄 in 性 stopped above the bottom stroke and 启 reached
-/// a row below the characters beside it. Glyph run analysis does not support
-/// `OUTLINE`, which large sizes get.
-fn rasterizing_mode(recommended: DWRITE_RENDERING_MODE1) -> DWRITE_RENDERING_MODE1 {
-    match recommended {
-        DWRITE_RENDERING_MODE1_OUTLINE => DWRITE_RENDERING_MODE1_NATURAL_SYMMETRIC,
-        mode => mode,
-    }
-}
-
-/// Argus patch: a variable font requested between its named instances is laid
-/// out at exactly that weight, as browsers do, instead of at the nearest instance
-/// (Segoe UI Variable has none between Regular 400 and Semibold 600).
-fn weight_axis(weight: f32) -> [DWRITE_FONT_AXIS_VALUE; 1] {
-    [DWRITE_FONT_AXIS_VALUE {
-        axisTag: DWRITE_FONT_AXIS_TAG_WEIGHT,
-        value: weight,
-    }]
-}
-
-/// The weight axis value of a variable font instance.
-fn variable_weight(font_face: &IDWriteFontFace3) -> Option<f32> {
-    let face = font_face.cast::<IDWriteFontFace5>().ok()?;
-    unsafe {
-        if !face.HasVariations().as_bool() {
-            return None;
-        }
-        let mut values =
-            vec![DWRITE_FONT_AXIS_VALUE::default(); face.GetFontAxisValueCount() as usize];
-        face.GetFontAxisValues(&mut values).ok()?;
-        values
-            .iter()
-            .find(|value| value.axisTag == DWRITE_FONT_AXIS_TAG_WEIGHT)
-            .map(|value| value.value)
     }
 }
 
@@ -1999,6 +2028,12 @@ mod tests {
                             }]
                         };
                         let shaped = text_system.shape_line(text.into(), font_size, &runs, None);
+                        // Hebrew runs right to left: its characters' widths
+                        // still add up to the line's, but their positions do
+                        // not follow byte order (see `right_to_left_runs_*`).
+                        let left_to_right = !text
+                            .chars()
+                            .any(|character| ('\u{590}'..='\u{5ff}').contains(&character));
                         let mut cursor = shaped.cursor();
                         let mut expected_x = px(0.0);
                         for (index, character) in text.char_indices() {
@@ -2021,23 +2056,25 @@ mod tests {
                                         )
                                         .width
                             };
-                            assert!(
-                                (shaped.x_for_index(index) - expected_x).abs() < px(0.001),
-                                "{family}, {font_size:?}, {text:?}, {split_runs}, index={index}: \
-                                 expected {expected_x:?}, got {:?}",
-                                shaped.x_for_index(index)
-                            );
-                            assert_eq!(
-                                shaped.index_for_x(expected_x + px(0.01)),
-                                Some(index),
-                                "{family}, {text:?}, index={index}"
-                            );
                             let piece = cursor.take_until(end);
                             assert_eq!(piece.text.as_ref(), character.to_string());
-                            assert!(
-                                (piece.width - (expected_end - expected_x)).abs() < px(0.001),
-                                "{family}, {text:?}, index={index}"
-                            );
+                            if left_to_right {
+                                assert!(
+                                    (shaped.x_for_index(index) - expected_x).abs() < px(0.001),
+                                    "{family}, {font_size:?}, {text:?}, {split_runs}, index={index}: \
+                                     expected {expected_x:?}, got {:?}",
+                                    shaped.x_for_index(index)
+                                );
+                                assert_eq!(
+                                    shaped.index_for_x(expected_x + px(0.01)),
+                                    Some(index),
+                                    "{family}, {text:?}, index={index}"
+                                );
+                                assert!(
+                                    (piece.width - (expected_end - expected_x)).abs() < px(0.001),
+                                    "{family}, {text:?}, index={index}"
+                                );
+                            }
                             expected_x = expected_end;
                         }
                         assert!((shaped.width - expected_x).abs() < px(0.001));
@@ -2201,152 +2238,5 @@ mod tests {
 
 /// Argus patch: regressions for the rasterization and metrics changes above.
 #[cfg(test)]
-mod argus_tests {
-    use super::{DirectWriteTextSystem, rasterizing_mode};
-    use anyhow::Result;
-    use gpui::{FontRun, PlatformTextSystem, RenderGlyphParams, point, px};
-    use windows::Win32::Graphics::DirectWrite::{
-        DWRITE_RENDERING_MODE1_NATURAL, DWRITE_RENDERING_MODE1_NATURAL_SYMMETRIC,
-        DWRITE_RENDERING_MODE1_OUTLINE,
-    };
-
-    #[test]
-    fn grayscale_diagonals_keep_the_lcd_footprint_and_intermediate_coverage() -> Result<()> {
-        let system = DirectWriteTextSystem::new()?;
-        let font_id = system.font_id(&gpui::font("Segoe UI"))?;
-        let glyph_id = system
-            .glyph_for_char(font_id, 'A')
-            .expect("Segoe UI capital A");
-        let [wr, wg, wb] = system.components.grayscale_weights;
-        let mut levels = [false; 256];
-        for scale in [1.0, 1.25, 1.5] {
-            for x in 0..gpui::SUBPIXEL_VARIANTS_X as u8 {
-                let gray = RenderGlyphParams {
-                    font_id,
-                    glyph_id,
-                    font_size: px(18.),
-                    subpixel_variant: point(x, 0),
-                    scale_factor: scale,
-                    is_emoji: false,
-                    subpixel_rendering: false,
-                    dilation: 0,
-                };
-                let lcd = RenderGlyphParams {
-                    subpixel_rendering: true,
-                    ..gray.clone()
-                };
-                let bounds = system.glyph_raster_bounds(&gray)?;
-                assert_eq!(bounds, system.glyph_raster_bounds(&lcd)?);
-                let (size, alpha) = system.rasterize_glyph(&gray, bounds)?;
-                let (lcd_size, rgba) = system.rasterize_glyph(&lcd, bounds)?;
-                assert_eq!(size, lcd_size);
-                assert_eq!(alpha.len(), (size.width.0 * size.height.0) as usize);
-                assert_eq!(rgba.len(), 4 * alpha.len());
-                for (&a, pixel) in alpha.iter().zip(rgba.chunks_exact(4)) {
-                    let expected = (wr * u16::from(pixel[0])
-                        + wg * u16::from(pixel[1])
-                        + wb * u16::from(pixel[2])
-                        + 128)
-                        >> 8;
-                    assert_eq!(u16::from(a), expected);
-                    levels[a as usize] = true;
-                }
-            }
-        }
-        assert!(levels.into_iter().filter(|used| *used).count() > 32);
-        Ok(())
-    }
-
-    #[test]
-    fn fallback_glyphs_keep_the_requested_fonts_ascent_and_descent() -> Result<()> {
-        let system = DirectWriteTextSystem::new()?;
-        let font_id = system.font_id(&gpui::font("Segoe UI"))?;
-        let metrics = system.font_metrics(font_id);
-        let size = px(14.);
-        let expected_ascent = size * (metrics.ascent / metrics.units_per_em as f32);
-        let expected_descent = size * (-metrics.descent / metrics.units_per_em as f32);
-        // Latin alone, Chinese alone (laid out in a fallback font where the
-        // system has one) and both.
-        for text in [
-            "Argus",
-            "\u{8fdb}\u{7a0b}",
-            "Argus \u{5f00}\u{53d1}\u{7248}",
-        ] {
-            let layout = system.layout_line(
-                text,
-                size,
-                &[FontRun {
-                    len: text.len(),
-                    font_id,
-                }],
-            );
-            assert!(
-                (layout.ascent - expected_ascent).abs() < px(0.001),
-                "{text}"
-            );
-            assert!(
-                (layout.descent - expected_descent).abs() < px(0.001),
-                "{text}"
-            );
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn rendering_follows_the_recommended_smoothing() {
-        assert_eq!(
-            rasterizing_mode(DWRITE_RENDERING_MODE1_NATURAL),
-            DWRITE_RENDERING_MODE1_NATURAL
-        );
-        assert_eq!(
-            rasterizing_mode(DWRITE_RENDERING_MODE1_NATURAL_SYMMETRIC),
-            DWRITE_RENDERING_MODE1_NATURAL_SYMMETRIC
-        );
-        assert_eq!(
-            rasterizing_mode(DWRITE_RENDERING_MODE1_OUTLINE),
-            DWRITE_RENDERING_MODE1_NATURAL_SYMMETRIC
-        );
-    }
-
-    /// Microsoft YaHei UI at 13 px asks for horizontal smoothing only. Drawn
-    /// that way, the stem of 忄 in 性 reaches the row of the bottom stroke of
-    /// 生, as in Windows and Chromium; with vertical smoothing on the same
-    /// hints it stopped a row short. Skipped where the font is not installed.
-    #[test]
-    fn hinted_chinese_strokes_keep_their_length() -> Result<()> {
-        let system = DirectWriteTextSystem::new()?;
-        let Ok(font_id) = system.font_id(&gpui::font("Microsoft YaHei UI")) else {
-            return Ok(());
-        };
-        let Some(glyph_id) = system.glyph_for_char(font_id, '\u{6027}') else {
-            return Ok(());
-        };
-        let params = RenderGlyphParams {
-            font_id,
-            glyph_id,
-            font_size: px(13.),
-            subpixel_variant: point(0, 0),
-            scale_factor: 1.0,
-            is_emoji: false,
-            subpixel_rendering: false,
-            dilation: 0,
-        };
-        let bounds = system.glyph_raster_bounds(&params)?;
-        let (size, alpha) = system.rasterize_glyph(&params, bounds)?;
-        let (width, height) = (size.width.0 as usize, size.height.0 as usize);
-        let inked = |column: usize, row: usize| alpha[row * width + column] >= 128;
-        let last_row = (0..height)
-            .rev()
-            .find(|&row| (0..width).any(|column| inked(column, row)))
-            .expect("inked glyph");
-        // The stem is the tallest column in the left third.
-        let stem = (0..width / 3)
-            .max_by_key(|&column| (0..height).filter(|&row| inked(column, row)).count())
-            .expect("left third");
-        assert!(
-            inked(stem, last_row),
-            "the stem ends above the bottom stroke"
-        );
-        Ok(())
-    }
-}
+#[path = "direct_write_tests.rs"]
+mod argus_tests;

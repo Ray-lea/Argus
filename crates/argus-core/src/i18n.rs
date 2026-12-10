@@ -28,25 +28,34 @@ pub enum Locale {
     DeDe,
     #[serde(rename = "ja-JP")]
     JaJp,
+    #[serde(rename = "ko-KR")]
+    KoKr,
     #[serde(rename = "fr-FR")]
     FrFr,
     #[serde(rename = "ru-RU")]
     RuRu,
+    #[serde(rename = "tr-TR")]
+    TrTr,
+    #[serde(rename = "pt-BR")]
+    PtBr,
 }
 
 impl Locale {
     /// The catalog every other one is translated from, and the fallback for a
     /// missing key.
     pub const SOURCE: Locale = Locale::ZhCn;
-    pub const ALL: [Locale; 8] = [
+    pub const ALL: [Locale; 11] = [
         Self::ZhCn,
         Self::ZhTw,
         Self::EnUs,
         Self::EsEs,
         Self::DeDe,
         Self::JaJp,
+        Self::KoKr,
         Self::FrFr,
         Self::RuRu,
+        Self::TrTr,
+        Self::PtBr,
     ];
 
     pub fn tag(self) -> &'static str {
@@ -57,8 +66,11 @@ impl Locale {
             Locale::EsEs => "es-ES",
             Locale::DeDe => "de-DE",
             Locale::JaJp => "ja-JP",
+            Locale::KoKr => "ko-KR",
             Locale::FrFr => "fr-FR",
             Locale::RuRu => "ru-RU",
+            Locale::TrTr => "tr-TR",
+            Locale::PtBr => "pt-BR",
         }
     }
 
@@ -105,14 +117,18 @@ impl Locale {
             0x0a => Some(Self::EsEs),
             0x07 => Some(Self::DeDe),
             0x11 => Some(Self::JaJp),
+            0x12 => Some(Self::KoKr),
             0x0c => Some(Self::FrFr),
             0x19 => Some(Self::RuRu),
+            0x1f => Some(Self::TrTr),
+            0x16 => Some(Self::PtBr),
             _ => None,
         }
     }
 
     /// The display language, then the user's ordered fallback languages.
     /// Regional formatting and the keyboard layout do not select UI text.
+    #[cfg(windows)]
     pub fn system() -> Locale {
         use windows::Win32::Globalization::{
             GetUserDefaultUILanguage, GetUserPreferredUILanguages, MUI_LANGUAGE_NAME,
@@ -147,6 +163,11 @@ impl Locale {
         Self::EnUs
     }
 
+    #[cfg(not(windows))]
+    pub fn system() -> Locale {
+        Self::EnUs
+    }
+
     fn catalog(self) -> &'static HashMap<String, String> {
         static CATALOGS: [OnceLock<HashMap<String, String>>; Locale::ALL.len()] =
             [const { OnceLock::new() }; Locale::ALL.len()];
@@ -158,8 +179,11 @@ impl Locale {
                 Locale::EsEs => include_str!("../../../locales/es-ES/native.json"),
                 Locale::DeDe => include_str!("../../../locales/de-DE/native.json"),
                 Locale::JaJp => include_str!("../../../locales/ja-JP/native.json"),
+                Locale::KoKr => include_str!("../../../locales/ko-KR/native.json"),
                 Locale::FrFr => include_str!("../../../locales/fr-FR/native.json"),
                 Locale::RuRu => include_str!("../../../locales/ru-RU/native.json"),
+                Locale::TrTr => include_str!("../../../locales/tr-TR/native.json"),
+                Locale::PtBr => include_str!("../../../locales/pt-BR/native.json"),
             };
             let mut map = HashMap::new();
             // The catalogs are checked by scripts/i18n.mjs; a broken one only
@@ -195,20 +219,53 @@ fn flatten(prefix: &str, value: serde_json::Value, out: &mut HashMap<String, Str
 const UNSET: u8 = u8::MAX;
 static CURRENT: AtomicU8 = AtomicU8::new(UNSET);
 
-static APPLICATION_CATALOGS: [OnceLock<HashMap<String, String>>; Locale::ALL.len()] =
+type Entries = HashMap<String, String>;
+type EmbeddedSections = &'static [(&'static str, &'static str)];
+
+enum ApplicationCatalog {
+    Loaded(Entries),
+    Embedded {
+        sections: EmbeddedSections,
+        entries: OnceLock<Entries>,
+    },
+}
+
+impl ApplicationCatalog {
+    fn entries(&self) -> &Entries {
+        match self {
+            Self::Loaded(entries) => entries,
+            Self::Embedded { sections, entries } => {
+                entries.get_or_init(|| parse_sections(sections))
+            }
+        }
+    }
+}
+
+fn parse_sections(sections: &[(&str, &str)]) -> Entries {
+    let mut entries = HashMap::new();
+    for (namespace, json) in sections {
+        if let Ok(value) = serde_json::from_str(json) {
+            flatten(namespace, value, &mut entries);
+        }
+    }
+    entries
+}
+
+static APPLICATION_CATALOGS: [OnceLock<ApplicationCatalog>; Locale::ALL.len()] =
     [const { OnceLock::new() }; Locale::ALL.len()];
 
 /// Registers additional application catalogs without coupling collectors or
 /// service executables to a particular user interface.
 pub fn register_catalog(locale: Locale, sections: &[(&str, &str)]) {
-    APPLICATION_CATALOGS[locale as usize].get_or_init(|| {
-        let mut map = HashMap::new();
-        for (namespace, json) in sections {
-            if let Ok(value) = serde_json::from_str(json) {
-                flatten(namespace, value, &mut map);
-            }
-        }
-        map
+    APPLICATION_CATALOGS[locale as usize]
+        .get_or_init(|| ApplicationCatalog::Loaded(parse_sections(sections)));
+}
+
+/// Registers static resources without parsing languages the application never looks up.
+pub fn register_embedded_catalog(locale: Locale, sections: EmbeddedSections) {
+    APPLICATION_CATALOGS[locale as usize].get_or_init(|| ApplicationCatalog::Embedded {
+        sections,
+        entries: OnceLock::new(),
     });
 }
 
@@ -311,19 +368,19 @@ fn plural(locale: Locale, count: &str) -> &'static str {
         .split_once('.')
         .is_some_and(|(_, digits)| !digits.is_empty());
     match locale {
-        Locale::ZhCn | Locale::ZhTw | Locale::JaJp => "other",
+        Locale::ZhCn | Locale::ZhTw | Locale::JaJp | Locale::KoKr => "other",
         Locale::RuRu if !fraction && n.fract() == 0. => match (integer % 10, integer % 100) {
             (1, last) if last != 11 => "one",
             (2..=4, last) if !(12..=14).contains(&last) => "few",
             _ => "many",
         },
-        Locale::FrFr if integer <= 1 => "one",
-        Locale::FrFr | Locale::EsEs
+        Locale::FrFr | Locale::PtBr if integer <= 1 => "one",
+        Locale::FrFr | Locale::EsEs | Locale::PtBr
             if n != 0. && !fraction && n.fract() == 0. && integer.is_multiple_of(1_000_000) =>
         {
             "many"
         }
-        Locale::EsEs if n == 1. => "one",
+        Locale::EsEs | Locale::TrTr if n == 1. => "one",
         Locale::EnUs | Locale::DeDe if n == 1. && !fraction => "one",
         _ => "other",
     }
@@ -360,7 +417,7 @@ fn entry(locale: Locale, key: &str) -> Option<&'static str> {
         .or_else(|| {
             APPLICATION_CATALOGS[locale as usize]
                 .get()
-                .and_then(|map| map.get(key))
+                .and_then(|catalog| catalog.entries().get(key))
         })
         .map(String::as_str)
 }
@@ -421,7 +478,13 @@ mod tests {
             ("de_AT", Locale::DeDe),
             ("fr-CA", Locale::FrFr),
             ("ja", Locale::JaJp),
+            ("ko", Locale::KoKr),
+            ("KO_kr", Locale::KoKr),
             ("ru-KZ", Locale::RuRu),
+            ("tr", Locale::TrTr),
+            ("tr-CY", Locale::TrTr),
+            ("pt", Locale::PtBr),
+            ("pt-PT", Locale::PtBr),
             ("zh-Hant-TW", Locale::ZhTw),
             ("zh_HK", Locale::ZhTw),
             ("zh-MO", Locale::ZhTw),
@@ -437,7 +500,7 @@ mod tests {
         ] {
             assert_eq!(Locale::from_tag(tag), Some(locale));
         }
-        for tag in ["", "system", "des", "pt-BR"] {
+        for tag in ["", "system", "des", "it-IT"] {
             assert_eq!(Locale::from_tag(tag), None);
         }
         for (id, locale) in [
@@ -446,7 +509,11 @@ mod tests {
             (0x0807, Locale::DeDe),
             (0x0c0c, Locale::FrFr),
             (0x0411, Locale::JaJp),
+            (0x0412, Locale::KoKr),
             (0x0419, Locale::RuRu),
+            (0x041f, Locale::TrTr),
+            (0x0416, Locale::PtBr),
+            (0x0816, Locale::PtBr),
             (0x0404, Locale::ZhTw),
             (0x0c04, Locale::ZhTw),
             (0x1404, Locale::ZhTw),
@@ -481,20 +548,32 @@ mod tests {
         ] {
             assert_eq!(plural(Locale::RuRu, count), form, "{count}");
         }
-        for locale in [Locale::ZhCn, Locale::ZhTw, Locale::JaJp] {
+        for locale in [Locale::ZhCn, Locale::ZhTw, Locale::JaJp, Locale::KoKr] {
             for count in ["0", "1", "2", "1.5"] {
                 assert_eq!(plural(locale, count), "other");
             }
         }
-        for count in ["0", "1", "1.5"] {
-            assert_eq!(plural(Locale::FrFr, count), "one");
+        for locale in [Locale::FrFr, Locale::PtBr] {
+            for count in ["0", "0.5", "1", "1.5"] {
+                assert_eq!(plural(locale, count), "one", "{locale:?}: {count}");
+            }
+            assert_eq!(plural(locale, "2"), "other");
         }
-        for locale in [Locale::FrFr, Locale::EsEs] {
+        for locale in [Locale::FrFr, Locale::EsEs, Locale::PtBr] {
             assert_eq!(plural(locale, "1000000"), "many");
             assert_eq!(plural(locale, "1000000.0"), "other");
         }
         assert_eq!(plural(Locale::RuRu, "9007199254741021"), "one");
         assert_eq!(plural(Locale::EsEs, "1.0"), "one");
+        for (count, form) in [
+            ("0", "other"),
+            ("1", "one"),
+            ("1.0", "one"),
+            ("2", "other"),
+            ("1.5", "other"),
+        ] {
+            assert_eq!(plural(Locale::TrTr, count), form, "{count}");
+        }
         for locale in [Locale::EnUs, Locale::DeDe] {
             assert_eq!(plural(locale, "1.0"), "other");
         }

@@ -8,10 +8,11 @@ import {
   ViewOptionsPopover,
 } from "fumadocs-ui/layouts/spacious/page";
 import defaultMdxComponents from "fumadocs-ui/mdx";
-import { BookOpen, Code, Layers, Map, Palette, TriangleAlert } from "lucide-react";
+import { BookOpen, Code, Compass, Layers, Map, Palette, TriangleAlert } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import type { ComponentProps, FC } from "react";
+import { Children, type ComponentProps, type FC, type ReactNode } from "react";
+import { DocsBlockquote } from "@/components/docs-blockquote";
 import {
   articleSchema,
   breadcrumbSchema,
@@ -36,22 +37,51 @@ const date = (value: string) => {
 
 // The chapters of docs/README.md on the documentation home.
 const chapters: Record<string, { icon: FC; text: string }> = {
-  使用指南: { icon: BookOpen, text: "界面与操作、常驻与快捷键、设置项，以及硬件数据的来源与限制。" },
+  入门: { icon: Compass, text: "Argus 是什么、快速入门、安装与更新，以及与系统任务管理器的对比。" },
+  使用指南: { icon: BookOpen, text: "各页面的用法、常驻与快捷键、设置项，以及读数的口径与来源。" },
   开发指南: { icon: Code, text: "开发环境与命令、构建缓存、性能测量、提交发布与代码签名。" },
   架构: { icon: Layers, text: "采集层、宿主、特权服务与前端等模块的职责和边界。" },
   设计: { icon: Palette, text: "设计原则，以及曲线、窗口和全局快捷键的取舍。" },
 };
 const others: Record<string, FC> = { 路线图: Map, 已知问题: TriangleAlert };
+const Link = defaultMdxComponents.a;
+
+// Headings, code blocks, tables, images and links are Fumadocs' own, as on
+// fumadocs.dev (a copy of their markup measured no smaller and no faster).
+const baseMdxComponents = {
+  ...defaultMdxComponents,
+  blockquote: DocsBlockquote,
+  Callout,
+  Card,
+  Cards,
+  // <picture> in the documents (source.ts): the image for the light
+  // theme, then the one for the dark theme.
+  Picture: ({ children }: { children?: ReactNode }) => {
+    const [light, dark] = Children.toArray(children);
+    return (
+      <>
+        <div className="dark:hidden">{light}</div>
+        <div className="hidden dark:block">{dark}</div>
+      </>
+    );
+  },
+};
 
 export default async function Page({ params }: Props) {
   const page = source.getPage((await params).slug);
   if (!page) notFound();
   const edition = editionOf(page);
   const home = page.data.source === "docs/README.md";
-  const { body: MDX, toc } = await page.data.load();
-  const Link = defaultMdxComponents.a;
+  // The documentation index renders chapter cards rather than the compiled MDX body.
+  const loaded = home ? null : await page.data.load();
+  const MDX = loaded?.body;
+  const toc = loaded?.toc ?? [];
+  // Load @base-ui/react/accordion only on the 6 pages that actually contain <details>.
+  const disclosures =
+    !home && page.data.disclosures ? await import("fumadocs-ui/components/accordion") : null;
+
   return (
-    <DocsPage toc={toc}>
+    <DocsPage toc={toc} className={toc.length > 0 ? "layout:[--fd-toc-width:--spacing(76)]" : undefined}>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(breadcrumbSchema(page)) }} />
       {!home && (
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(articleSchema(page)) }} />
@@ -72,19 +102,23 @@ export default async function Page({ params }: Props) {
       )}
       <DocsBody className="docs-prose flex-1 text-fd-foreground/90">
         {/* The home's introduction only names the chapters the cards show. */}
-        {!home && (
+        {!home && MDX && (
           <MDX
             components={{
-              ...defaultMdxComponents,
+              ...baseMdxComponents,
               a: (props: ComponentProps<"a">) => (
                 <Link {...props} href={resolveHref(edition, page.data.source, props.href)} />
               ),
-              blockquote: Callout as unknown as FC<ComponentProps<"blockquote">>,
+              ...(disclosures && { Accordion: disclosures.Accordion, Accordions: disclosures.Accordions }),
             }}
           />
         )}
         {home && (
           <>
+            {/* Fumadocs' cards title themselves with h3: a heading for each
+                group, for screen readers only, keeps the outline from jumping
+                from the page's h1 while the page looks as on fumadocs.dev. */}
+            <h2 className="sr-only">文档章节</h2>
             <Cards>
               {edition.nav
                 .filter((group) => group.label in chapters)
@@ -110,6 +144,7 @@ export default async function Page({ params }: Props) {
                 </>
               )}
             </Callout>
+            <h2 className="sr-only">更多页面</h2>
             <Cards>
               {edition.nav
                 .filter((group) => !(group.label in chapters))

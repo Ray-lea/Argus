@@ -1,4 +1,5 @@
 use std::mem::{offset_of, size_of};
+use std::time::Duration;
 
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::Storage::FileSystem::{
@@ -18,46 +19,17 @@ use windows::core::PCWSTR;
 
 use crate::util::{OwnedHandle, wide};
 
-use super::{DiskDetails, DiskIdentity, DiskQuery, DiskQueryState, DiskQueryStatus, nvme};
+use super::{
+    DiskDetails, DiskIdentity, DiskQuery, DiskQueryState, DiskQueryStatus, DiskResult, Failure,
+    nvme,
+};
+
+type Result<T> = DiskResult<T>;
 
 const PROPERTY_LIMIT: usize = 4096;
 const PROTOCOL_OFFSET: usize = offset_of!(STORAGE_PROPERTY_QUERY, AdditionalParameters);
 const PROTOCOL_SIZE: usize = size_of::<STORAGE_PROTOCOL_SPECIFIC_DATA>();
 const DESCRIPTOR_SIZE: usize = size_of::<STORAGE_PROTOCOL_DATA_DESCRIPTOR>();
-
-#[derive(Debug)]
-pub(super) struct Failure {
-    pub state: DiskQueryState,
-    pub code: Option<u32>,
-}
-
-impl Failure {
-    pub fn native(error: windows::core::Error) -> Self {
-        let hresult = error.code().0 as u32;
-        let code = if hresult >> 16 == 0x8007 {
-            hresult & 0xffff
-        } else {
-            hresult
-        };
-        Self {
-            state: match code {
-                1 | 50 => DiskQueryState::Unsupported,
-                5 | 1314 => DiskQueryState::AccessDenied,
-                _ => DiskQueryState::Unavailable,
-            },
-            code: Some(code),
-        }
-    }
-
-    pub fn invalid() -> Self {
-        Self {
-            state: DiskQueryState::InvalidData,
-            code: None,
-        }
-    }
-}
-
-pub(super) type Result<T> = std::result::Result<T, Failure>;
 
 pub(super) fn query(index: u32) -> DiskDetails {
     let mut result = DiskDetails::empty(index);
@@ -79,7 +51,7 @@ pub(super) fn query(index: u32) -> DiskDetails {
     let Some(handle) = record(&mut result, DiskQuery::Open, opened) else {
         return result;
     };
-    result.volumes = super::super::disk::volume_map()
+    result.volumes = super::super::disk::volume_map_bounded(Duration::from_millis(500))
         .remove(&index)
         .unwrap_or_default();
     result.volumes.sort();

@@ -2,7 +2,20 @@
   "app": {
     "invalidRequest": "Los parámetros de solicitud no son válidos.",
     "devTitle": "Argus (desarrollo)",
-    "join": "{first}; {second}"
+    "join": "{first}; {second}",
+    "osError": "{error} ({code})",
+    "osCode": "Código de error {code}",
+    "sentences": "{first} {second}",
+    "unexplained": "Se desconoce la causa.",
+    "failed": "No se pudo completar la operación; se desconoce la causa.",
+    "settingsUnread": "No se pudo leer el archivo de configuración, así que esta función queda en pausa hasta que se reinicie Argus.",
+    "io": {
+      "notFound": "No se encontró el archivo o la carpeta.",
+      "permissionDenied": "Acceso denegado.",
+      "invalidData": "Los datos no son válidos.",
+      "unexpectedEof": "Los datos están incompletos.",
+      "timedOut": "Se agotó el tiempo de espera de la operación."
+    }
   },
   "installer": {
     "title": "Instalación de Argus",
@@ -12,6 +25,7 @@
     "mappedFile": "El archivo del programa Argus sigue asignado en memoria. Cierre los programas que lo utilizan o guarde su trabajo y reinicie el equipo antes de volver a intentarlo.",
     "diskFull": "No hay suficiente espacio libre en el disco para escribir el archivo del programa. Libere espacio y vuelva a intentarlo.",
     "copyFailed": "No se pudo actualizar el archivo del programa. Verifique los archivos y el directorio de instalación utilizando el código de error y el registro de diagnóstico.",
+    "folderFailed": "No se pudo preparar la carpeta de instalación. Verifique la ubicación de instalación utilizando el código de error y el registro de diagnóstico.",
     "unsafeTarget": "La ruta del archivo del programa apunta a un enlace o carpeta. La actualización fue detenida. Verifique la ubicación de instalación y vuelva a intentarlo.",
     "restartRequired": "Windows no puede liberar el archivo del programa en este momento. Guarde su trabajo y reinicie el PC antes de instalarlo.",
     "checkFailed": "Windows no pudo completar la verificación del archivo del programa. El paso fallido quedó registrado en el registro.",
@@ -24,7 +38,15 @@
     "retryHint": "Libere el archivo o resuelva la causa anterior, luego haga clic en Reintentar para continuar. Haga clic en Cancelar para salir de la configuración.",
     "errorCode": "Código de error: {code}",
     "logPath": "Registro de diagnóstico: {path}",
-    "logFailed": "No se pudo escribir el registro. Código de error: {code}"
+    "logFailed": "No se pudo escribir el registro. Código de error: {code}",
+    "locationRisk": "No se puede garantizar que solo los administradores puedan modificar la ubicación de instalación «{path}»:",
+    "locationDrive": "La unidad no conserva permisos de archivo o no es una unidad fija de este equipo (por ejemplo, una unidad USB, una ubicación de red o una partición FAT).",
+    "locationParent": "Otras cuentas pueden cambiar el nombre de la carpeta superior «{path}» o modificar sus permisos.",
+    "locationShared": "La carpeta ya contiene otros archivos, y el programa de instalación no modifica sus permisos.",
+    "locationEffect": "La instalación, la actualización y la desinstalación de Argus, así como la instalación del servicio privilegiado, ejecutan programas de esta ubicación como administrador. Otras cuentas podrían reemplazarlos para obtener permisos de administrador.",
+    "locationAdvice": "Se recomienda instalar en la ubicación predeterminada, {default}, o en una carpeta nueva en la raíz de una unidad, como {example}.",
+    "locationAdviceDefault": "Se recomienda instalar en la ubicación predeterminada, {default}.",
+    "locationContinue": "¿Instalar en esta ubicación de todos modos?"
   },
   "tray": {
     "show": "Mostrar Argus",
@@ -39,12 +61,14 @@
   },
   "host": {
     "desktopShellTerminate": "El Explorador que gestiona el escritorio no se puede finalizar directamente. Utilice «Reiniciar».",
-    "serviceReply": "El servicio privilegiado ha devuelto un resultado no reconocido; actualice el servicio",
-    "fileMissing": "El archivo no existe",
-    "samplerStalled": "El subproceso de muestreo no responde",
+    "serviceReply": "El servicio privilegiado ha devuelto un resultado no reconocido; actualice el servicio.",
+    "fileMissing": "El archivo no existe.",
+    "noLogFolder": "No se encontró la carpeta de registro.",
+    "samplerStalled": "El subproceso de muestreo no responde.",
     "pickFolder": "Seleccione una carpeta para verificar",
     "pickFile": "Seleccione un archivo para verificar",
     "pickTask": "Elija una aplicación o archivo para ejecutar",
+    "pickFailed": "No se pudo abrir el cuadro de diálogo para elegir un archivo o una carpeta.",
     "invalidInterval": "Este intervalo de actualización no es compatible",
     "autostartNotInstalled": "Esta ventana se ha abierto mediante la sustitución del Administrador de tareas y no se ha encontrado una instalación de Argus. No se puede activar aquí el inicio automático al iniciar sesión. Cierre Argus, ejecútelo directamente y vuelva a activar esta opción."
   },
@@ -54,26 +78,32 @@
     "proxyInvalid": "Dirección proxy no válida",
     "proxyNotHttps": "La dirección del proxy debe comenzar con https://",
     "proxyQuery": "La dirección del proxy no puede contener «?» ni «#».",
+    "addressInvalid": "Dirección de actualización no válida",
     "signatureFailed": "La actualización falló en la verificación de firma y fue descartada",
     "notFound": "No se encontró información de actualización",
     "timeout": "Se agotó el tiempo de conexión",
     "connectFailed": "No se pudo conectar",
+    "dnsFailed": "No se pudo resolver la dirección del servidor",
+    "httpStatus": "El servidor devolvió un error (HTTP {code})",
+    "interrupted": "Se interrumpió la transferencia",
+    "redirects": "Demasiadas redirecciones",
+    "requestFailed": "No se pudo completar la solicitud",
     "sourceFailed": "{source}: {error}",
     "downloadFailed": "No se pudo descargar la actualización: {error}",
-    "nothingReady": "No hay ninguna actualización lista para instalar",
+    "nothingReady": "No hay ninguna actualización lista para instalar.",
     "installerFailed": "No se pudo iniciar el instalador: {error}",
     "invalidVersion": "Número de versión no válido",
     "noDataFolder": "No se pudo encontrar la carpeta para las actualizaciones descargadas",
     "saveFailed": "No se pudo guardar la actualización descargada: {error}",
-    "keptChanged": "La actualización descargada fue modificada o eliminada; se descargará nuevamente",
-    "cancelled": "Se rechazó el permiso del administrador; la actualización no se instaló"
+    "keptChanged": "La actualización descargada fue modificada o eliminada; se descargará nuevamente.",
+    "cancelled": "Se rechazó el permiso del administrador; la actualización no se instaló."
   },
   "core": {
     "connections": {
-      "ipv4Only": "Solo se pueden cerrar las conexiones IPv4 TCP"
+      "ipv4Only": "Solo se pueden cerrar las conexiones IPv4 TCP."
     },
     "fileLock": {
-      "restartManagerFailed": "Restart Manager no pudo comprobar el destino; a continuación se muestran los resultados de la consulta de identificadores"
+      "restartManagerFailed": "No se pudo completar la comprobación de los archivos; los resultados proceden solo de la consulta de identificadores"
     },
     "handles": {
       "tooMany": "Se pueden comprobar hasta 32 rutas a la vez, con una longitud total de como máximo 8 KiB",
@@ -87,6 +117,9 @@
     },
     "services": {
       "stopTimeout": "El servicio no se detuvo en 20 segundos"
+    },
+    "debugger": {
+      "unregistered": "No hay ningún depurador registrado."
     }
   },
   "service": {
@@ -94,7 +127,15 @@
     "displayNameDev": "Servicio privilegiado de Argus (desarrollo)",
     "description": "Proporciona operaciones de gestión de servicios y procesos Argus a una cuenta local autorizada.",
     "busy": "Hay otra operación del servicio en curso.",
-    "unsafePath": "El propietario, permisos o enlaces de la carpeta del servicio no son seguros; la operación fue detenida",
+    "unsafePath": "El propietario, permisos o enlaces de la carpeta protegida no son seguros; la operación fue detenida",
+    "unsafePathWritable": "La carpeta «{path}» permite la escritura o modificación a cuentas que no son de administrador; se ha detenido la operación. Restaure los permisos predeterminados de la carpeta y vuelva a intentarlo",
+    "unsafePathOwner": "El propietario de «{path}» no es SYSTEM, Administrators ni TrustedInstaller; se ha detenido la operación. Restaure el propietario predeterminado de la carpeta y vuelva a intentarlo",
+    "unsafePathLink": "La ruta «{path}» es un enlace simbólico o una unión de directorios; se ha detenido la operación",
+    "unsafePathPermissions": "La carpeta «{path}» carece de una configuración válida de permisos de seguridad; se ha detenido la operación. Solicite a un administrador que restaure los permisos de la carpeta y vuelva a intentarlo",
+    "unsafePathItemWritable": "Un archivo o una subcarpeta de «{path}» permite la escritura o modificación a cuentas que no son de administrador; se ha detenido la operación. Solicite a un administrador que restaure los permisos de esta carpeta y su contenido y vuelva a intentarlo",
+    "unsafePathItemOwner": "El propietario de un archivo o una subcarpeta de «{path}» no es SYSTEM, Administrators ni TrustedInstaller; se ha detenido la operación. Solicite a un administrador que restaure el propietario y vuelva a intentarlo",
+    "unsafePathItemLink": "La carpeta «{path}» contiene un enlace simbólico o una unión de directorios; se ha detenido la operación",
+    "unsafePathItemPermissions": "Un archivo o una subcarpeta de «{path}» carece de una configuración válida de permisos de seguridad; se ha detenido la operación. Solicite a un administrador que restaure los permisos y vuelva a intentarlo",
     "otherOwner": "El servicio privilegiado está autorizado para otra cuenta de Windows; desinstálelo antes de volver a instalarlo",
     "incompatible": "La versión del servicio privilegiado es incompatible; actualice el servicio en Configuración",
     "foreignService": "La configuración del servicio con el mismo nombre no pertenece a Argus; se ha detenido la operación",
@@ -103,7 +144,7 @@
     "taskManagerFollow": "No se pudieron actualizar los archivos de «Sustituir el Administrador de tareas»; el servicio no se ha actualizado. Vuelva a intentarlo más tarde. Si el error persiste, restaure primero el Administrador de tareas de Windows y después actualice",
     "canceled": "Se ha cancelado la solicitud de autorización de administrador. El servicio no se ha modificado.",
     "timeout": "El servicio privilegiado no respondió a tiempo; actualice el estado para confirmar el resultado",
-    "osError": "{error} ({code})",
+    "startDenied": "Windows se negó a iniciar el servicio privilegiado, normalmente porque un software de seguridad lo bloqueó. Agregue «{path}» a la lista de confianza o a las exclusiones del software de seguridad y vuelva a intentarlo",
     "damaged": {
       "directory": "El servicio privilegiado sigue registrado en Windows, pero su carpeta ya no existe, por lo que no puede iniciarse",
       "owner": "El servicio privilegiado sigue registrado en Windows, pero falta su registro de autorización o no se puede leer, por lo que no es posible confirmar la cuenta autorizada",
@@ -160,7 +201,6 @@
     "invalidDirectory": "Carpeta no válida",
     "launcherKept": "Falta el registro de recuperación del reemplazo Argus; el lanzador no fue eliminado",
     "restoreNeedsAdmin": "La restauración requiere derechos de administrador",
-    "everythingMissing": "Faltan el registro de recuperación y la carpeta del iniciador; utilice las instrucciones de recuperación de emergencia.",
     "devBuild": "Las compilaciones de desarrollo no pueden habilitar el reemplazo",
     "enableNeedsAdmin": "La habilitación requiere derechos de administrador",
     "ownerMismatch": "El servicio está autorizado para una cuenta diferente",
@@ -168,13 +208,13 @@
     "prepareFailed": "No se pudieron preparar los archivos de reemplazo: {error}",
     "selfTestFailed": "La autoprueba de inicio falló: {error}",
     "uiStartFailed": "No se pudo iniciar la autocomprobación de la interfaz con la cuenta que solicitó la operación: {error}",
+    "programBusy": "{error}. El archivo del programa siguió en uso, posiblemente porque el software de seguridad aún está analizando el programa recién escrito. Vuelva a intentarlo más tarde o revise los informes de bloqueo del software de seguridad",
     "uiNotReady": "La interfaz de Argus con permisos estándar no superó la comprobación de disponibilidad; no se ha activado la sustitución. El motivo se ha registrado en taskmgr.log, en la carpeta de registros",
     "uiExited": "El proceso secundario de la interfaz finalizó antes de completar la confirmación de disponibilidad, con el código de salida {code}",
     "probeNameTaken": "El nombre de la autoprueba de inicio ya está en uso",
     "probeUnexpectedExit": "La autocomprobación del iniciador no finalizó correctamente",
     "probeFallbackFailed": "Falló la autocomprobación de la alternativa nativa",
     "probeRecordInvalid": "El registro de recuperación de la autoprueba de inicio no es válido",
-    "probeModified": "La configuración de autoprueba se cambió externamente; la entrada se guardó para inspección",
     "probeTimeout": "Se agotó el tiempo de espera de la autoprueba de inicio",
     "probeLeftoverFailed": "No se pudieron eliminar los archivos temporales o las entradas de registro de una autoprueba de inicio anterior: {error}",
     "probeFilesFailed": "La autoprueba de inicio no pudo preparar sus archivos temporales: {error}",
@@ -228,13 +268,30 @@
     "packageInvalid": "El tamaño o la suma SHA-256 del instalador de PawnIO no coincide con el valor esperado. Se ha detenido la instalación.",
     "signatureInvalid": "Windows no pudo verificar la firma del instalador de PawnIO. Se detuvo la instalación.",
     "foreignDriver": "El tipo de servicio PawnIO existente, la ubicación del controlador o la identidad de la versión fallaron en la validación. El servicio no fue modificado. La verificación fallida y los detalles del controlador se encuentran en el registro de diagnóstico; repare la instalación con el instalador oficial y vuelva a intentarlo.",
+    "foreignDriverServiceType": "El servicio PawnIO existente no está configurado como controlador de núcleo, por lo que el servicio no fue modificado. Los detalles del controlador se encuentran en el registro de diagnóstico; compruebe qué programa instaló este servicio antes de eliminarlo e instalar el controlador oficial.",
+    "foreignDriverPath": "La sintaxis de la ruta o el nombre de archivo del controlador del servicio PawnIO existente fallaron en la validación, por lo que el servicio no fue modificado. Los detalles del controlador se encuentran en el registro de diagnóstico; compruebe la configuración del servicio, repare la instalación con el instalador oficial y vuelva a intentarlo.",
+    "foreignDriverThirdParty": "El servicio PawnIO existente apunta a un controlador fuera de los directorios de instalación oficiales, probablemente instalado por software de periféricos o de hardware, por lo que no se modificó. Reemplácelo por la versión oficial para activar los sensores. La ruta del controlador se registró en el registro de diagnóstico.",
+    "replaceTitle": "¿Reemplazar por el PawnIO oficial?",
+    "replaceBody": "El PawnIO existente lo registró otro software y su controlador está fuera de los directorios de instalación oficiales. Al reemplazarlo se usará el PawnIO con firma oficial y el archivo del controlador original no se modificará; el software que usa los módulos oficiales suele seguir funcionando. Las lecturas de hardware de ese software pueden interrumpirse durante el reemplazo y puede ser necesario reiniciar Windows. Si ese software vuelve después a su propio controlador, será necesario reemplazarlo de nuevo.",
+    "replaceConfirm": "Reemplazar",
+    "foreignDriverIdentity": "El archivo de controlador PawnIO existente falló en la validación de la identidad de versión, por lo que el servicio no fue modificado. Los detalles de la versión se encuentran en el registro de diagnóstico; verifique su origen, repare la instalación con el instalador oficial y vuelva a intentarlo.",
     "legacyLayout": "Se ha encontrado una versión anterior de PawnIO, pero su ubicación o información de desinstalación no coincide con la instalación oficial predeterminada. Se ha detenido la migración automática. Desinstale la versión anterior desde la administración de aplicaciones de Windows e instale la nueva desde el sitio oficial de PawnIO.",
     "driverInUse": "PawnIO no puede detenerse en este momento o todavía está en uso por otra aplicación. La actualización se detuvo. Cierre otras aplicaciones que utilicen sensores de hardware y vuelva a intentarlo; si aún falla, reinicie Windows y vuelva a intentarlo.",
     "unsafeDriverPath": "La ruta del controlador PawnIO falló en la verificación de propiedad, permisos o vínculo. Se detuvo la habilitación. Pídale a un administrador que verifique el archivo del controlador y sus directorios principales.",
+    "unsafeDriverPathWritable": "La carpeta «{path}» de la ruta del controlador PawnIO concede permisos de escritura a cuentas distintas de SYSTEM, Administrators o TrustedInstaller. Se detuvo la habilitación. Restaure los permisos predeterminados de la carpeta y vuelva a intentarlo.",
+    "unsafeDriverPathOwner": "El propietario de «{path}» en la ruta del controlador PawnIO no es SYSTEM, Administrators ni TrustedInstaller. Se detuvo la habilitación. Restaure el propietario predeterminado de la carpeta y vuelva a intentarlo.",
+    "unsafeDriverPathLink": "La ruta «{path}» en la ruta del controlador PawnIO es un enlace simbólico o una unión de directorios. Se detuvo la habilitación.",
+    "unsafeDriverPathPermissions": "La carpeta «{path}» en la ruta del controlador PawnIO carece de una configuración válida de permisos de seguridad. Se detuvo la habilitación. Solicite a un administrador que restaure los permisos de la carpeta y vuelva a intentarlo.",
+    "unsafeDriverPathItemWritable": "Un archivo o una subcarpeta de la carpeta del controlador PawnIO «{path}» concede permisos de escritura a cuentas distintas de SYSTEM, Administrators o TrustedInstaller. Se detuvo la habilitación. Solicite a un administrador que restaure los permisos de esta carpeta y su contenido y vuelva a intentarlo.",
+    "unsafeDriverPathItemOwner": "El propietario de un archivo o una subcarpeta de la carpeta del controlador PawnIO «{path}» no es SYSTEM, Administrators ni TrustedInstaller. Se detuvo la habilitación. Solicite a un administrador que restaure el propietario y vuelva a intentarlo.",
+    "unsafeDriverPathItemLink": "La carpeta del controlador PawnIO «{path}» contiene un enlace simbólico o una unión de directorios. Se detuvo la habilitación.",
+    "unsafeDriverPathItemPermissions": "Un archivo o una subcarpeta de la carpeta del controlador PawnIO «{path}» carece de una configuración válida de permisos de seguridad. Se detuvo la habilitación. Solicite a un administrador que restaure los permisos y vuelva a intentarlo.",
     "writableDriverStore": "El directorio de controladores de Windows DriverStore\\FileRepository permite la escritura a usuarios estándar. No se ha activado PawnIO. Solicite a un administrador que restaure los permisos del directorio y vuelva a intentarlo.",
-    "unsafeSetupPath": "El directorio temporal del instalador de PawnIO no superó la comprobación de propietario, permisos o vínculos. La operación se ha detenido. Un administrador debe revisar Program Files\\Argus Sensor Setup y su directorio superior.",
+    "unsafeSetupPath": "El directorio temporal del instalador de PawnIO no superó la comprobación de propietario, permisos o vínculos. La operación se ha detenido. Un administrador debe revisar Program Files\\Argus Privileged\\setup y su directorio superior.",
     "notReady": "PawnIO no se está ejecutando correctamente. Los sensores del kernel permanecen apagados. Verifique el estado del controlador o los mensajes del sistema y vuelva a intentarlo.",
     "deviceDisabled": "El dispositivo PawnIO está deshabilitado en Windows. Los sensores del kernel permanecen apagados. Habilite PawnIO en el Administrador de dispositivos e inténtelo nuevamente.",
+    "missingDriverImage": "El archivo de controlador registrado para el servicio PawnIO no existe. Se detuvo la habilitación. Es posible que un programa de seguridad lo haya puesto en cuarentena o que otro software lo haya eliminado; restáurelo en el programa de seguridad o desinstale y vuelva a instalar PawnIO con el instalador oficial, y después habilite de nuevo los sensores del kernel.",
+    "missingDriverImagePath": "El archivo de controlador «{path}» registrado para el servicio PawnIO no existe. Se detuvo la habilitación. Es posible que un programa de seguridad lo haya puesto en cuarentena o que otro software lo haya eliminado; restáurelo en el programa de seguridad o desinstale y vuelva a instalar PawnIO con el instalador oficial, y después habilite de nuevo los sensores del kernel.",
     "cancelled": "Se ha cancelado la solicitud de autorización de administrador. Los sensores del kernel permanecen desactivados.",
     "startTimeout": "Se agotó el tiempo de espera a que PawnIO esté listo. Los sensores del kernel permanecen apagados. Verifique el estado del dispositivo del controlador o los mensajes del sistema e inténtelo nuevamente.",
     "reboot": "Se requiere un reinicio de Windows para terminar de configurar el dispositivo PawnIO. Reinicie Windows, luego habilite los sensores del kernel nuevamente."
@@ -245,6 +302,7 @@
     "standardAccount": "Esta cuenta no es de administrador, por lo que no puede activar el inicio automático como administrador. El servicio privilegiado puede realizar las operaciones administrativas compatibles.",
     "fallback": "El inicio automático como administrador no se ha completado. Argus se ejecuta con permisos estándar. Utilice «Reparar autorización» en Configuración.",
     "notReady": "La autorización para iniciar como administrador aún no está preparada.",
+    "taskRejected": "El Programador de tareas de Windows no ha podido crear la tarea de inicio como administrador, por lo que este inicio no está activado. Puede deberse a la protección de tareas programadas de un programa de seguridad como 360. Revise el registro de bloqueos; si corresponde a una operación de Argus, permita el cambio y vuelva a intentarlo. Si no encuentra una entrada correspondiente, facilite el registro de diagnóstico de Argus.",
     "revokedRestartFailed": "Se ha revocado la autorización de inicio como administrador. Este proceso conserva los permisos de administrador; cierre y vuelva a abrir Argus para ejecutarlo con permisos estándar."
   }
 }

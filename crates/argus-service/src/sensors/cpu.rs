@@ -9,14 +9,15 @@ mod igpu;
 mod intel;
 mod intel_threads;
 mod known_smu;
+mod smn;
 mod smu;
 mod telemetry;
 
 use crate::util::Handle;
 use argus_core::hardware::{
-    CcdTemperature, CoreTemperature, CpuMetricKind, CpuSensorSource, CpuSensors, SensorState,
+    CoreTemperature, CpuMetricKind, CpuSensorSource, CpuSensors, SensorState,
 };
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{GENERIC_READ, GENERIC_WRITE, WAIT_ABANDONED, WAIT_OBJECT_0};
 use windows::Win32::Storage::FileSystem::{
     CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
@@ -35,6 +36,7 @@ const EXECUTE: u32 = (41394 << 16) | (0x841 << 2);
 const INTEL: &[u8] = include_bytes!("../../vendor/pawnio/IntelMSR.bin");
 const AMD_OLD: &[u8] = include_bytes!("../../vendor/pawnio/AMDFamily10.bin");
 const AMD_ZEN: &[u8] = include_bytes!("../../vendor/pawnio/AMDFamily17.bin");
+const AMD_READING_MAX_AGE: Duration = Duration::from_secs(3);
 
 struct Module {
     handle: Handle,
@@ -93,9 +95,41 @@ impl Module {
     }
 
     fn call(&self, function: &[u8], input: &[u64], output: &mut [u64]) -> bool {
+        match self.call_once(function, input, output) {
+            Ok(()) => true,
+            Err((error, returned)) => {
+                Self::warn_read_failure(function, output.len(), error, returned);
+                false
+            }
+        }
+    }
+
+    /// Retries once after a brief pause when the SMU mailbox rejects a command
+    /// with `SMU_CmdRejectedPrereq` (`ERROR_INTERNAL_ERROR`, 1359), which AMD
+    /// APUs return transiently on `ioctl_update_pm_table`.
+    fn call_retry_prereq(&self, function: &[u8], input: &[u64], output: &mut [u64]) -> bool {
+        match self.call_once(function, input, output) {
+            Ok(()) => true,
+            Err((Some(code), _)) if retryable_smu_error(code) => {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+                self.call(function, input, output)
+            }
+            Err((error, returned)) => {
+                Self::warn_read_failure(function, output.len(), error, returned);
+                false
+            }
+        }
+    }
+
+    fn call_once(
+        &self,
+        function: &[u8],
+        input: &[u64],
+        output: &mut [u64],
+    ) -> Result<(), (Option<u32>, u32)> {
         // Fixed-size ABI: 32-byte NUL-padded function name, then 64-bit cells.
         if function.len() >= 32 || input.len() > 2 || output.len() > 512 {
-            return false;
+            return Err((None, 0));
         }
         let mut request = [0u64; 6];
         let name = unsafe { std::slice::from_raw_parts_mut(request.as_mut_ptr().cast::<u8>(), 32) };
@@ -114,25 +148,31 @@ impl Module {
                 None,
             )
         };
-        let valid = result.is_ok() && returned as usize == std::mem::size_of_val(output);
+        if result.is_ok() && returned as usize == std::mem::size_of_val(output) {
+            Ok(())
+        } else {
+            Err((result.err().map(crate::util::win), returned))
+        }
+    }
+
+    fn warn_read_failure(
+        function: &[u8],
+        expected_cells: usize,
+        error: Option<u32>,
+        returned: u32,
+    ) {
         // The diagnostic limiter backs off repeats while retaining distinct
         // later failures (an optional MSR must not silence a later SMU error).
-        if !valid {
-            let error = result
-                .err()
-                .map(crate::util::win)
-                .map(argus_core::diagnostics::code);
-            argus_core::diagnostics::warn(
-                "PawnIO module read",
-                format!(
-                    "result={}; function={}; returned_bytes={returned}; expected_bytes={}",
-                    error.as_deref().unwrap_or("unexpected output size"),
-                    String::from_utf8_lossy(function),
-                    std::mem::size_of_val(output)
-                ),
-            );
-        }
-        valid
+        let error = error.map(argus_core::diagnostics::code);
+        argus_core::diagnostics::warn(
+            "PawnIO module read",
+            format!(
+                "result={}; function={}; returned_bytes={returned}; expected_bytes={}",
+                error.as_deref().unwrap_or("unexpected output size"),
+                String::from_utf8_lossy(function),
+                expected_cells * size_of::<u64>()
+            ),
+        );
     }
 
     fn msr(&self, register: u32) -> Option<u64> {
@@ -166,8 +206,8 @@ impl Drop for Affinity {
     }
 }
 
-/// Coordinate the SMN selector with other hardware monitors. Never wait on
-/// another tool's PCI lock for more than 20 ms; a skipped reading is harmless.
+/// Coordinate the SMN selector with other hardware monitors. Skip this
+/// sample's bus access if the mutex is still busy after 20 ms.
 struct PciGuard(Handle);
 impl PciGuard {
     fn acquire() -> Option<Self> {
@@ -195,6 +235,7 @@ struct Identity {
     thermal: u32,
 }
 impl Identity {
+    #[cfg(target_arch = "x86_64")]
     fn current() -> Option<Self> {
         use std::arch::x86_64::__cpuid;
         let vendor = __cpuid(0);
@@ -224,13 +265,18 @@ impl Identity {
             thermal: if vendor.eax >= 6 { __cpuid(6).eax } else { 0 },
         })
     }
+
+    #[cfg(not(target_arch = "x86_64"))]
+    fn current() -> Option<Self> {
+        None
+    }
 }
 
 pub(super) struct CpuReader {
     module: Module,
     id: Identity,
     processors: Vec<(u16, u8)>,
-    amd_offset: f32,
+    smn_temperatures: smn::Temperatures,
     energy: counters::EnergyCounter,
     telemetry: telemetry::Telemetry,
     smu: smu::Smu,
@@ -300,7 +346,7 @@ impl CpuReader {
             module,
             id,
             processors,
-            amd_offset,
+            smn_temperatures: smn::Temperatures::new(id, amd_offset),
             energy: counters::EnergyCounter::default(),
             telemetry,
             smu: smu::Smu::default(),
@@ -410,65 +456,26 @@ impl CpuReader {
                 }
                 // PERF_STATUS[47:32] VID is model specific. Never reinterpret
                 // its frequency fields or use this encoding on future models.
-                if matches!(
-                    self.id.model,
-                    0x2a | 0x2d
-                        | 0x3a
-                        | 0x3c
-                        | 0x3f
-                        | 0x45
-                        | 0x46
-                        | 0x3d
-                        | 0x47
-                        | 0x4f
-                        | 0x56
-                        | 0x4e
-                        | 0x5e
-                        | 0x8e
-                        | 0x9e
-                ) {
-                    frame.core_vid = self
-                        .module
-                        .msr(0x198)
-                        .and_then(|v| valid(((v >> 32) & 0xffff) as f64 / 8192.0, 0.1, 2.0));
-                }
+                frame.core_vid = self
+                    .module
+                    .msr(0x198)
+                    .and_then(|v| counters::intel_vid(self.id, v));
             }
         }
     }
 
-    fn amd(&self, frame: &mut CpuSensors) {
-        let Some(_pci) = PciGuard::acquire() else {
-            return;
-        };
+    fn amd(&mut self, frame: &mut CpuSensors) {
+        let pci = PciGuard::acquire();
         if self.id.family >= 0x17 {
-            frame.control_celsius = self
-                .module
-                .smn(0x59800)
-                .and_then(|v| amd_temperature(v, true));
-            frame.package_celsius = frame
-                .control_celsius
-                .and_then(|v| valid((v - self.amd_offset) as f64, -20.0, 125.0));
-            if let Some((offset, count)) = ccd_profile(self.id.family, self.id.model) {
-                for index in 0..count {
-                    if let Some(celsius) = self
-                        .module
-                        .smn(0x59800 + offset + index as u32 * 4)
-                        .and_then(ccd_temperature)
-                    {
-                        frame
-                            .ccd_temperatures
-                            .push(CcdTemperature { index, celsius });
-                    }
-                }
-            }
+            let read_smn = |register| pci.as_ref().and_then(|_| self.module.smn(register));
+            self.smn_temperatures
+                .sample(frame, Instant::now(), read_smn);
             if let Some(offset) = svi_profile(self.id.family, self.id.model)
-                && let Some(flags) = self.module.smn(0x5a008)
+                && let Some(flags) = read_smn(0x5a008)
                 && flags != u32::MAX
                 && flags & 1 == 0
             {
-                frame.core_voltage = self
-                    .module
-                    .smn(offset)
+                frame.core_voltage = read_smn(offset)
                     .filter(|v| *v != 0 && *v != u32::MAX)
                     .and_then(|v| valid(1.55 - ((v >> 16) & 255) as f64 * 0.00625, 0.1, 1.55));
                 frame.metric(
@@ -483,15 +490,13 @@ impl CpuReader {
                         } else {
                             0x5a010
                         };
-                    let voltage = self
-                        .module
-                        .smn(soc_offset)
+                    let voltage = read_smn(soc_offset)
                         .filter(|v| *v != 0 && *v != u32::MAX)
                         .and_then(|v| valid(1.55 - ((v >> 16) & 255) as f64 * 0.00625, 0.1, 1.55));
                     frame.metric(CpuMetricKind::SocVoltage, voltage, CpuSensorSource::Svi2);
                 }
             }
-        } else {
+        } else if let Some(_pci) = pci {
             let raw = if self.id.family == 0x15 && matches!(self.id.model & 0xf0, 0x60 | 0x70) {
                 self.module.read(b"ioctl_read_smu", &[0xd8200ca4])
             } else {
@@ -540,6 +545,11 @@ fn finish(mut frame: CpuSensors) -> CpuSensors {
 
 fn valid(value: f64, low: f64, high: f64) -> Option<f32> {
     (value.is_finite() && (low..=high).contains(&value)).then_some(value as f32)
+}
+fn retryable_smu_error(code: u32) -> bool {
+    // PawnIO's RyzenSMU maps SMU_CmdRejectedPrereq (0xFD) to STATUS_INTERNAL_ERROR,
+    // which Win32 surfaces as ERROR_INTERNAL_ERROR (1359) or HRESULT_FROM_WIN32(1359).
+    matches!(code, 1359 | 0x8007_054f)
 }
 fn intel_temperature(value: u64, target: u32) -> Option<f32> {
     if value & (1 << 31) == 0 || !(50..=125).contains(&target) {
@@ -592,8 +602,15 @@ fn energy_unit(id: Identity, unit: u32) -> f64 {
         1.0 / (1u64 << exponent) as f64
     }
 }
+/// Whether a counter delta over `seconds` makes a reading. Too short a gap is
+/// noise; one past `COUNTER_GAP` (sleep, a lapsed lease) rebuilds the baseline.
+/// A 32-bit energy counter in 2^-16 J units wraps after 65 536 J, more than a
+/// package draws over this gap below 1 kW.
+fn counter_gap(seconds: f64) -> bool {
+    (0.05..=super::COUNTER_GAP.as_secs_f64()).contains(&seconds)
+}
 fn energy_delta(before: u32, after: u32, seconds: f64, unit: f64) -> Option<f32> {
-    if !(0.05..=30.0).contains(&seconds) {
+    if !counter_gap(seconds) {
         return None;
     }
     valid(
@@ -675,13 +692,18 @@ mod tests {
         assert_eq!(svi_profile(0x19, 0x61), None);
         assert_eq!(svi_profile(0x1a, 0x44), None);
         assert_eq!(svi_profile(0x19, 0x21), Some(0x5a010));
+        assert!(retryable_smu_error(1359));
+        assert!(retryable_smu_error(0x8007_054f));
+        assert!(!retryable_smu_error(5));
     }
     #[test]
     fn energy_counter_wrap_and_sleep_are_bounded() {
         assert_eq!(energy_delta(u32::MAX - 99, 100, 1.0, 0.125), Some(25.0));
         assert_eq!(energy_delta(1, 1, 1.0, 1.0), Some(0.0));
         assert_eq!(energy_delta(1000, 0, 1.0, 0.125), None);
-        assert_eq!(energy_delta(0, 1, 31.0, 1.0), None);
+        let gap = crate::sensors::COUNTER_GAP.as_secs_f64();
+        assert_eq!(energy_delta(0, 31, 31.0, 1.0), Some(1.0));
+        assert_eq!(energy_delta(0, 1, gap + 1.0, 1.0), None);
         let core = Identity {
             intel: true,
             family: 6,

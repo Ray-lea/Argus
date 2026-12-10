@@ -8,7 +8,8 @@ use sha2::{Digest, Sha256};
 use windows::Win32::System::Registry::*;
 use windows::core::{PCWSTR, PWSTR};
 
-use super::{FOREIGN_DRIVER, Inspection, LEGACY_LAYOUT};
+use super::probe::Inspection;
+use super::{FOREIGN_DRIVER_IDENTITY, LEGACY_LAYOUT};
 use crate::security;
 use crate::util::{Result, io, wide};
 
@@ -48,7 +49,7 @@ pub(super) fn verify_image(path: &Path, trace: &mut Inspection) -> Result<()> {
     trace.legacy_image_bytes = Some(size);
     // Bound failure diagnostics too; known official images are below 1 MiB.
     if size > 1024 * 1024 {
-        return Err(FOREIGN_DRIVER);
+        return Err(FOREIGN_DRIVER_IDENTITY);
     }
     let mut bytes = Vec::with_capacity(size as usize);
     file.take(size + 1).read_to_end(&mut bytes).map_err(io)?;
@@ -62,7 +63,7 @@ pub(super) fn verify_image(path: &Path, trace: &mut Inspection) -> Result<()> {
             .iter()
             .any(|(length, expected)| *length == size && *expected == hash)
     {
-        return Err(FOREIGN_DRIVER);
+        return Err(FOREIGN_DRIVER_IDENTITY);
     }
     Ok(())
 }
@@ -372,6 +373,30 @@ pub(super) fn validate_installation(programs: &Path) -> Result<()> {
     if found { Ok(()) } else { Err(LEGACY_LAYOUT) }
 }
 
+/// The version the official setup registered for uninstall, in either view.
+/// Only decides whether its uninstall may run before a repeated install
+/// (`plan::install_or_repair`); nothing else is read from the record.
+pub(super) fn registered_version() -> Option<(u32, u32, u32, u32)> {
+    [KEY_WOW64_64KEY, KEY_WOW64_32KEY]
+        .into_iter()
+        .find_map(|view| {
+            let mut key = HKEY::default();
+            unsafe {
+                RegOpenKeyExW(
+                    HKEY_LOCAL_MACHINE,
+                    PCWSTR(wide(UNINSTALL).as_ptr()),
+                    Some(REG_OPTION_OPEN_LINK.0),
+                    KEY_QUERY_VALUE | view,
+                    &mut key,
+                )
+            }
+            .ok()
+            .ok()?;
+            let key = Key(key);
+            super::plan::parse_version(string(key.0, "DisplayVersion").ok()?.trim())
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -516,7 +541,7 @@ mod tests {
         std::fs::write(&path, vec![0u8; IMAGES[1].0 as usize]).unwrap();
         let result = verify_image(&path, &mut Inspection::default());
         std::fs::remove_file(path).unwrap();
-        assert_eq!(result, Err(FOREIGN_DRIVER));
+        assert_eq!(result, Err(FOREIGN_DRIVER_IDENTITY));
     }
 
     #[test]

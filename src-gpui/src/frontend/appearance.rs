@@ -1,12 +1,19 @@
-//! Interface scale and base font size.
+//! Interface scale, base font size and font families.
 //!
 //! Scaling grows the window's scale factor and shrinks its content viewport.
 //! Layout, painting, pointer coordinates and caption hit testing stay aligned.
 //! Font size scales text from a 13 px baseline; spacing and controls keep their pixels.
+//! The families the user chose take the place of the theme's (`theme::choose_font`).
 use super::{prefs::Prefs, theme};
+use argus_view_logic::fonts::{self, FontRole};
 use gpui_kit::{App, Window};
 use serde_json::Value;
 use std::ops::RangeInclusive;
+
+/// `fontFamily`: the interface's family, absent or null for the theme's.
+pub const FONT_FAMILY: &str = FontRole::Interface.key();
+/// `monoFontFamily`: the family of paths, commands and addresses.
+pub const MONO_FAMILY: &str = FontRole::Mono.key();
 
 /// `uiScale`: percent of the display scale.
 pub static SCALE: Setting = Setting {
@@ -103,6 +110,42 @@ pub fn apply_scale(scale: u32, window: &mut Window, cx: &mut App) {
 /// again and redraws the window.
 pub fn apply_font_size(size: u32) {
     theme::set_font_size(size as f32);
+}
+
+/// The family saved for `role`; a value that names no family (written by
+/// hand or by another version) is the theme's.
+pub fn saved_family(prefs: &Prefs, role: FontRole) -> Option<String> {
+    fonts::saved(&prefs.get(role.key(), Value::Null))
+}
+
+/// Takes up the saved families. The caller applies the theme, which finds
+/// them, or falls back to the theme's where one is missing.
+pub fn apply_font_families(prefs: &Prefs) {
+    for role in FontRole::ALL {
+        theme::choose_font(role, saved_family(prefs, role));
+    }
+}
+
+/// The font dialog's search box (`overlay.forms`).
+pub const FONT_SEARCH: &str = "fontSearch";
+
+/// The family in use for `role` in words: the theme's as the default, the
+/// one chosen, or why the one chosen is not in use.
+pub fn described_family(role: FontRole) -> String {
+    use argus_core::tr;
+    match theme::chosen_font(role) {
+        theme::Chosen::Default => {
+            tr!(
+                "settings.appearance.fontDefault",
+                name = theme::theme_font(role)
+            )
+        }
+        theme::Chosen::Applied(name) => name.to_string(),
+        theme::Chosen::Missing(name) => tr!("settings.appearance.fontMissing", name = name),
+        theme::Chosen::Unsuitable(name) => {
+            tr!("settings.appearance.fontUnsuitable", name = name)
+        }
+    }
 }
 
 #[cfg(test)]

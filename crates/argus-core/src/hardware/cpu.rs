@@ -1,26 +1,34 @@
 //! Processor identity and topology (clock speeds are in sensors.rs).
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+#[cfg(windows)]
 use windows::Win32::System::Power::{
-    CallNtPowerInformation, PROCESSOR_POWER_INFORMATION, PowerInformationInternal,
-    ProcessorInformation, ProcessorInformationEx,
+    PROCESSOR_POWER_INFORMATION, PowerInformationInternal, ProcessorInformation,
+    ProcessorInformationEx,
 };
+#[cfg(windows)]
 use windows::Win32::System::SystemInformation::{
-    GROUP_AFFINITY, GetLogicalProcessorInformationEx, RelationAll, RelationCache, RelationNumaNode,
-    RelationNumaNodeEx, RelationProcessorCore, RelationProcessorPackage,
-    SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX,
+    CACHE_RELATIONSHIP, GROUP_AFFINITY, GetLogicalProcessorInformationEx, NUMA_NODE_RELATIONSHIP,
+    PROCESSOR_RELATIONSHIP, RelationAll, RelationCache, RelationNumaNode, RelationNumaNodeEx,
+    RelationProcessorCore, RelationProcessorPackage, SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX,
 };
+#[cfg(windows)]
 use windows::Win32::System::Threading::{
-    ALL_PROCESSOR_GROUPS, GetActiveProcessorCount, GetActiveProcessorGroupCount, GetCurrentThread,
-    IsProcessorFeaturePresent, PF_VIRT_FIRMWARE_ENABLED, SetThreadGroupAffinity,
+    ALL_PROCESSOR_GROUPS, GetActiveProcessorCount, GetActiveProcessorGroupCount,
+    IsProcessorFeaturePresent, PF_VIRT_FIRMWARE_ENABLED,
 };
+#[cfg(windows)]
 use windows::core::{PCWSTR, w};
 
+#[cfg(windows)]
 use super::registry::reg_string;
+#[cfg(windows)]
+use crate::nt::NtPowerInformation;
+#[cfg(windows)]
 use crate::util::AlignedBuf;
 
-#[derive(Debug, Clone, Default, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CpuInfo {
     /// Empty when the registry does not say.
@@ -56,8 +64,69 @@ pub struct CpuInfo {
     pub(super) counter_threads: BTreeMap<u32, Vec<Option<usize>>>,
 }
 
-#[derive(Debug, Clone, Copy, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct CpuInfoWire {
+    name: String,
+    vendor: String,
+    family: u32,
+    model: u32,
+    stepping: u32,
+    instructions: Vec<String>,
+    microcode: Option<u32>,
+    base_mhz: u32,
+    base_source: Option<String>,
+    sockets: u32,
+    cores: u32,
+    performance_cores: u32,
+    efficiency_cores: u32,
+    low_power_cores: u32,
+    logical: u32,
+    l1: u64,
+    l2: u64,
+    l3: u64,
+    virtualization: bool,
+    threads: Vec<CpuThread>,
+}
+
+impl<'de> serde::Deserialize<'de> for CpuInfo {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let w = <CpuInfoWire as serde::Deserialize>::deserialize(deserializer)?;
+        Ok(Self {
+            name: w.name,
+            vendor: w.vendor,
+            family: w.family,
+            model: w.model,
+            stepping: w.stepping,
+            instructions: w
+                .instructions
+                .into_iter()
+                .map(|s| crate::serde_intern::intern(&s, crate::serde_intern::CPU_INSTRUCTIONS))
+                .collect(),
+            microcode: w.microcode,
+            base_mhz: w.base_mhz,
+            base_source: w
+                .base_source
+                .map(|s| crate::serde_intern::intern(&s, crate::serde_intern::CPU_BASE_SOURCES)),
+            hybrid: false,
+            sockets: w.sockets,
+            cores: w.cores,
+            performance_cores: w.performance_cores,
+            efficiency_cores: w.efficiency_cores,
+            low_power_cores: w.low_power_cores,
+            logical: w.logical,
+            l1: w.l1,
+            l2: w.l2,
+            l3: w.l3,
+            virtualization: w.virtualization,
+            threads: w.threads,
+            counter_threads: BTreeMap::new(),
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct CpuThread {
     pub group: u16,
     pub processor: u8,
@@ -69,6 +138,7 @@ pub struct CpuThread {
     pub low_power: bool,
 }
 
+#[cfg(any(windows, test))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum CoreKind {
     Performance,
@@ -82,6 +152,7 @@ enum CoreKind {
 /// level 3 cache, given for Meteor Lake): LP E-cores stand outside the cache
 /// the other cores share. The cache topology Windows reports gives us that L3
 /// membership. Other vendors' compact cores remain efficiency cores.
+#[cfg(any(windows, test))]
 fn core_kinds(intel: bool, classes: &[u8], l3: &[bool]) -> Vec<CoreKind> {
     let top = classes.iter().copied().max().unwrap_or(0);
     // The L3 tells cores apart only where it serves the performance cores.
@@ -106,8 +177,10 @@ fn core_kinds(intel: bool, classes: &[u8], l3: &[bool]) -> Vec<CoreKind> {
 
 /// Called on a short-lived worker so changing its processor group leaves the
 /// caller's affinity intact, including a default affinity spanning groups.
+#[cfg(all(windows, target_arch = "x86_64"))]
 fn intel_core_type(thread: &CpuThread) -> Option<u8> {
     use std::arch::x86_64::{__cpuid, __cpuid_count};
+    use windows::Win32::System::Threading::{GetCurrentThread, SetThreadGroupAffinity};
     let affinity = GROUP_AFFINITY {
         Group: thread.group,
         Mask: 1usize << thread.processor,
@@ -121,6 +194,12 @@ fn intel_core_type(thread: &CpuThread) -> Option<u8> {
     (__cpuid(0).eax >= 0x1a).then(|| (__cpuid_count(0x1a, 0).eax >> 24) as u8)
 }
 
+#[cfg(all(any(windows, test), not(all(windows, target_arch = "x86_64"))))]
+fn intel_core_type(_thread: &CpuThread) -> Option<u8> {
+    None
+}
+
+#[cfg(any(windows, test))]
 fn intel_core_classes(
     cores: usize,
     threads: &[CpuThread],
@@ -154,6 +233,7 @@ fn intel_core_classes(
 }
 
 impl CpuInfo {
+    #[cfg(any(windows, test))]
     fn classify_cores(
         &mut self,
         mut classes: Vec<u8>,
@@ -206,6 +286,7 @@ impl CpuInfo {
             .ok()
     }
 
+    #[cfg(any(windows, test))]
     pub(super) fn counter_index(&self, name: &str) -> Option<usize> {
         let (node, index) = name.split_once(',')?;
         self.counter_threads
@@ -215,6 +296,7 @@ impl CpuInfo {
             .copied()
     }
 
+    #[cfg(any(windows, test))]
     fn index_numa_threads(&mut self, masks: BTreeMap<(u32, u16), usize>) {
         for ((node, group), mut mask) in masks {
             while mask != 0 {
@@ -226,34 +308,73 @@ impl CpuInfo {
     }
 }
 
+#[cfg(windows)]
 const CPU_KEY: PCWSTR = w!(r"HARDWARE\DESCRIPTION\System\CentralProcessor\0");
 
-fn virtualization_enabled(
-    firmware: bool,
-    cpuid: impl Fn(u32) -> std::arch::x86_64::CpuidResult,
-) -> bool {
+#[cfg(any(windows, test))]
+fn virtualization_enabled(firmware: bool, present: bool, leaf: impl Fn(u32) -> [u32; 4]) -> bool {
     if firmware {
         return true;
     }
     // Hyper-V consumes the extensions in its root partition, where Windows
     // can report PF_VIRT_FIRMWARE_ENABLED as false. The Hv#1 interface's
     // CreatePartitions privilege distinguishes that host from ordinary guests.
-    cpuid(1).ecx & (1 << 31) != 0
-        && cpuid(0x4000_0000).eax >= 0x4000_0003
-        && cpuid(0x4000_0001).eax == u32::from_le_bytes(*b"Hv#1")
-        && cpuid(0x4000_0003).ebx & 1 != 0
+    present
+        && leaf(0x4000_0000)[0] >= 0x4000_0003
+        && leaf(0x4000_0001)[0] == u32::from_le_bytes(*b"Hv#1")
+        && leaf(0x4000_0003)[1] & 1 != 0
 }
 
+#[cfg(windows)]
+fn detect_virtualization() -> bool {
+    let firmware = unsafe { IsProcessorFeaturePresent(PF_VIRT_FIRMWARE_ENABLED) }.as_bool();
+    if firmware {
+        return true;
+    }
+    #[cfg(target_arch = "x86_64")]
+    {
+        use std::arch::x86_64::__cpuid;
+        let present = __cpuid(1).ecx & (1 << 31) != 0;
+        virtualization_enabled(false, present, |id| {
+            let r = __cpuid(id);
+            [r.eax, r.ebx, r.ecx, r.edx]
+        })
+    }
+    #[cfg(not(target_arch = "x86_64"))]
+    {
+        use windows::Wdk::System::SystemInformation::{
+            NtQuerySystemInformation, SYSTEM_INFORMATION_CLASS,
+        };
+        // SYSTEM_HYPERVISOR_DETAIL_INFORMATION: seven 16-byte HV_DETAILS leaves
+        // corresponding to synthetic hypervisor leaves 0x4000_0000..=0x4000_0006.
+        let mut details = [[0u32; 4]; 7];
+        let mut returned = 0u32;
+        let status = unsafe {
+            NtQuerySystemInformation(
+                SYSTEM_INFORMATION_CLASS(159),
+                details.as_mut_ptr().cast(),
+                size_of_val(&details) as u32,
+                &mut returned,
+            )
+        };
+        let present = status.0 >= 0 && returned == size_of_val(&details) as u32;
+        virtualization_enabled(false, present, |id| {
+            details
+                .get(id.wrapping_sub(0x4000_0000) as usize)
+                .copied()
+                .unwrap_or_default()
+        })
+    }
+}
+
+#[cfg(windows)]
 pub fn cpu_info() -> CpuInfo {
     let mut info = CpuInfo {
         name: reg_string(CPU_KEY, w!("ProcessorNameString"))
             .map(|s| s.split_whitespace().collect::<Vec<_>>().join(" "))
             .unwrap_or_default(),
         logical: unsafe { GetActiveProcessorCount(ALL_PROCESSOR_GROUPS) },
-        virtualization: virtualization_enabled(
-            unsafe { IsProcessorFeaturePresent(PF_VIRT_FIRMWARE_ENABLED) }.as_bool(),
-            std::arch::x86_64::__cpuid,
-        ),
+        virtualization: detect_virtualization(),
         ..Default::default()
     };
     identify(&mut info);
@@ -263,15 +384,30 @@ pub fn cpu_info() -> CpuInfo {
 
     let mut len = 0u32;
     let _ = unsafe { GetLogicalProcessorInformationEx(RelationAll, None, &mut len) };
-    if len == 0 {
-        return info;
+    let mut buf = AlignedBuf::with_capacity(0);
+    let mut ok = false;
+    for _ in 0..4 {
+        if len == 0 || len as usize > 16 * 1024 * 1024 {
+            return info;
+        }
+        let Some(fresh) = AlignedBuf::try_with_capacity(len as usize) else {
+            return info;
+        };
+        buf = fresh;
+        match unsafe {
+            GetLogicalProcessorInformationEx(RelationAll, Some(buf.as_mut_ptr().cast()), &mut len)
+        } {
+            Ok(()) => {
+                ok = true;
+                break;
+            }
+            Err(error)
+                if error.code()
+                    == windows::Win32::Foundation::ERROR_INSUFFICIENT_BUFFER.to_hresult() => {}
+            Err(_) => return info,
+        }
     }
-    let mut buf = AlignedBuf::with_capacity(len as usize);
-    if unsafe {
-        GetLogicalProcessorInformationEx(RelationAll, Some(buf.as_mut_ptr().cast()), &mut len)
-    }
-    .is_err()
-    {
+    if !ok {
         return info;
     }
 
@@ -280,31 +416,48 @@ pub fn cpu_info() -> CpuInfo {
     let mut l3_masks: Vec<(u16, usize)> = Vec::new();
     let mut numa_masks = BTreeMap::<(u32, u16), usize>::new();
     let mut offset = 0usize;
-    while offset < len as usize {
-        // SAFETY: records are laid out back to back, each `Size` bytes long.
-        let rec = unsafe {
-            &*(buf.as_ptr().add(offset) as *const SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX)
-        };
-        if rec.Size == 0 || rec.Size as usize > len as usize - offset {
+    let total_len = (len as usize).min(buf.len());
+    let header_size = std::mem::offset_of!(SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX, Anonymous);
+    while offset + header_size <= total_len {
+        let base_ptr = unsafe { buf.as_ptr().add(offset) };
+        let rec_ptr = base_ptr as *const SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX;
+        if !rec_ptr.is_aligned() {
             break;
         }
-        // GroupCount was reserved (zero) on systems reporting one mask per
-        // cache or NUMA node. Bound the variable array by this record.
-        let masks_in_record = |start: *const GROUP_AFFINITY, groups: u16| {
-            let end = std::ptr::from_ref(rec) as usize + rec.Size as usize;
-            let room = end.saturating_sub(start as usize) / size_of::<GROUP_AFFINITY>();
-            unsafe { std::slice::from_raw_parts(start, usize::from(groups.max(1)).min(room)) }
+        // Read the fixed header fields via raw pointers first so a short trailing
+        // record cannot over-read past `total_len` via a full struct reference.
+        let (relationship, rec_size) = unsafe {
+            (
+                std::ptr::addr_of!((*rec_ptr).Relationship).read(),
+                std::ptr::addr_of!((*rec_ptr).Size).read() as usize,
+            )
         };
-        match rec.Relationship {
+        if rec_size < header_size || rec_size > total_len - offset {
+            break;
+        }
+        let rec_end = base_ptr as usize + rec_size;
+        // GroupCount was reserved (zero) on systems reporting one mask per
+        // cache or NUMA node, while ProcessorCore uses exact GroupCount.
+        let masks_in_record = |start: *const GROUP_AFFINITY, groups: u16, min_groups: u16| {
+            let room = rec_end.saturating_sub(start as usize) / size_of::<GROUP_AFFINITY>();
+            unsafe {
+                std::slice::from_raw_parts(start, usize::from(groups.max(min_groups)).min(room))
+            }
+        };
+        match relationship {
             r if r == RelationProcessorCore => {
-                let p = unsafe { &rec.Anonymous.Processor };
+                let p_ptr = unsafe { std::ptr::addr_of!((*rec_ptr).Anonymous.Processor) };
+                if (p_ptr as usize) + size_of::<PROCESSOR_RELATIONSHIP>() > rec_end {
+                    break;
+                }
+                let p = unsafe { &*p_ptr };
                 let core = info.cores;
                 info.cores += 1;
                 core_classes.push(p.EfficiencyClass);
-                // GroupMask is a variable-length array of GroupCount entries.
-                let masks = unsafe {
-                    std::slice::from_raw_parts(p.GroupMask.as_ptr(), p.GroupCount as usize)
-                };
+                // Derive the flexible-array pointer from the raw record pointer so
+                // provenance covers all GroupCount masks, not only `[GROUP_AFFINITY; 1]`.
+                let masks_ptr = unsafe { std::ptr::addr_of!((*p_ptr).GroupMask) }.cast();
+                let masks = masks_in_record(masks_ptr, p.GroupCount, 0);
                 for m in masks {
                     for bit in 0..usize::BITS as usize {
                         if m.Mask & (1usize << bit) != 0 {
@@ -320,16 +473,23 @@ pub fn cpu_info() -> CpuInfo {
             }
             r if r == RelationProcessorPackage => info.sockets += 1,
             r if r == RelationNumaNode || r == RelationNumaNodeEx => {
-                let node = unsafe { &rec.Anonymous.NumaNode };
-                for mask in masks_in_record(
-                    unsafe { node.Anonymous.GroupMasks.as_ptr() },
-                    node.GroupCount,
-                ) {
+                let node_ptr = unsafe { std::ptr::addr_of!((*rec_ptr).Anonymous.NumaNode) };
+                if (node_ptr as usize) + size_of::<NUMA_NODE_RELATIONSHIP>() > rec_end {
+                    break;
+                }
+                let node = unsafe { &*node_ptr };
+                let masks_ptr =
+                    unsafe { std::ptr::addr_of!((*node_ptr).Anonymous.GroupMasks) }.cast();
+                for mask in masks_in_record(masks_ptr, node.GroupCount, 1) {
                     *numa_masks.entry((node.NodeNumber, mask.Group)).or_default() |= mask.Mask;
                 }
             }
             r if r == RelationCache => {
-                let cache = unsafe { &rec.Anonymous.Cache };
+                let cache_ptr = unsafe { std::ptr::addr_of!((*rec_ptr).Anonymous.Cache) };
+                if (cache_ptr as usize) + size_of::<CACHE_RELATIONSHIP>() > rec_end {
+                    break;
+                }
+                let cache = unsafe { &*cache_ptr };
                 let size = cache.CacheSize as u64;
                 match cache.Level {
                     1 => info.l1 += size,
@@ -338,17 +498,16 @@ pub fn cpu_info() -> CpuInfo {
                     _ => {}
                 }
                 if cache.Level == 3 {
-                    for m in masks_in_record(
-                        unsafe { cache.Anonymous.GroupMasks.as_ptr() },
-                        cache.GroupCount,
-                    ) {
+                    let masks_ptr =
+                        unsafe { std::ptr::addr_of!((*cache_ptr).Anonymous.GroupMasks) }.cast();
+                    for m in masks_in_record(masks_ptr, cache.GroupCount, 1) {
                         l3_masks.push((m.Group, m.Mask));
                     }
                 }
             }
             _ => {}
         }
-        offset += rec.Size as usize;
+        offset += rec_size;
     }
 
     let mut served = vec![false; core_classes.len()];
@@ -367,49 +526,102 @@ pub fn cpu_info() -> CpuInfo {
     info
 }
 
-fn base_frequency() -> (u32, Option<&'static str>) {
-    use std::arch::x86_64::__cpuid;
-    let cpuid = (__cpuid(0).eax >= 0x16).then(|| __cpuid(0x16).eax & 0xffff);
-    if let Some(mhz) = cpuid.filter(|v| (100..=12000).contains(v)) {
-        return (mhz, Some("cpuid"));
-    }
-    match processor_power_info(0)
-        .and_then(|info| info.first().map(|p| p.MaxMhz))
-        .filter(|mhz| (100..=12000).contains(mhz))
+#[cfg(any(windows, test))]
+const VALID_MHZ: std::ops::RangeInclusive<u32> = 100..=12000;
+
+#[cfg(windows)]
+fn cpuid_base_frequency() -> Option<u32> {
+    #[cfg(target_arch = "x86_64")]
     {
-        Some(mhz) => (mhz, Some("windows")),
-        None => (0, None),
+        use std::arch::x86_64::__cpuid;
+        (__cpuid(0).eax >= 0x16).then(|| __cpuid(0x16).eax & 0xffff)
+    }
+    #[cfg(not(target_arch = "x86_64"))]
+    {
+        None
     }
 }
 
+#[cfg(any(windows, test))]
+fn max_valid_mhz(values: impl IntoIterator<Item = u32>) -> Option<u32> {
+    values
+        .into_iter()
+        .filter(|mhz| VALID_MHZ.contains(mhz))
+        .max()
+}
+
+#[cfg(any(windows, test))]
+fn select_base_frequency(
+    windows_mhz: Option<u32>,
+    cpuid_mhz: impl FnOnce() -> Option<u32>,
+) -> (u32, Option<&'static str>) {
+    if let Some(mhz) = windows_mhz.filter(|v| VALID_MHZ.contains(v)) {
+        return (mhz, Some("windows"));
+    }
+    if let Some(mhz) = cpuid_mhz().filter(|v| VALID_MHZ.contains(v)) {
+        return (mhz, Some("cpuid"));
+    }
+    (0, None)
+}
+
+#[cfg(windows)]
+fn windows_base_frequency() -> Option<u32> {
+    let groups = unsafe { GetActiveProcessorGroupCount() }.max(1);
+    max_valid_mhz(
+        (0..groups)
+            .filter_map(processor_power_info)
+            .flatten()
+            .map(|p| p.MaxMhz),
+    )
+}
+
+#[cfg(windows)]
+fn base_frequency() -> (u32, Option<&'static str>) {
+    // CPUID.16H reports the silicon's fused reference/non-turbo ratio (e.g.
+    // 2900 MHz on i9-12900H, 3000 MHz on Core Ultra 7 155H) rather than the
+    // configured nominal base clock. Prefer Windows' processor power domain
+    // nominal MHz across active groups, matching Task Manager.
+    select_base_frequency(windows_base_frequency(), cpuid_base_frequency)
+}
+
+#[cfg(windows)]
 fn processor_power_info(group: u16) -> Option<Vec<PROCESSOR_POWER_INFORMATION>> {
     let count = unsafe { GetActiveProcessorCount(group) };
     if !(1..=64).contains(&count) {
         return None;
     }
-    let (level, input, len) = if unsafe { GetActiveProcessorGroupCount() } == 1 {
-        (ProcessorInformation, None, 0)
-    } else {
-        (
-            ProcessorInformationEx,
-            Some(std::ptr::from_ref(&group).cast()),
-            size_of::<u16>() as u32,
-        )
-    };
     let mut info = vec![PROCESSOR_POWER_INFORMATION::default(); count as usize];
+    let out_len = size_of_val(info.as_slice()) as u32;
+    // PowrProf's CallNtPowerInformation rejects ProcessorInformationEx with
+    // STATUS_INVALID_PARAMETER; query ntdll!NtPowerInformation directly.
     let status = unsafe {
-        CallNtPowerInformation(
-            level,
-            input,
-            len,
-            Some(info.as_mut_ptr().cast()),
-            size_of_val(info.as_slice()) as u32,
+        NtPowerInformation(
+            ProcessorInformationEx,
+            std::ptr::from_ref(&group).cast(),
+            size_of::<u16>() as u32,
+            info.as_mut_ptr().cast(),
+            out_len,
         )
     };
-    status.is_ok().then_some(info)
+    if status.is_ok() {
+        return Some(info);
+    }
+    (group == 0
+        && unsafe {
+            NtPowerInformation(
+                ProcessorInformation,
+                std::ptr::null(),
+                0,
+                info.as_mut_ptr().cast(),
+                out_len,
+            )
+        }
+        .is_ok())
+    .then_some(info)
 }
 
 /// The nominal MHz of this processor's Windows performance domain.
+#[cfg(windows)]
 fn branded_frequency(thread: &CpuThread) -> Option<u32> {
     // PowerInternalProcessorBrandedFrequency, version 1. The processor-specific
     // request includes a PROCESSOR_NUMBER after the two header fields.
@@ -428,19 +640,20 @@ fn branded_frequency(thread: &CpuThread) -> Option<u32> {
         processor: thread.processor,
         reserved: 0,
     };
-    let mut reply = [1u32, 0]; // Version, NominalFrequency (MHz).
+    let mut reply = [0u32; 2]; // Version, NominalFrequency (MHz).
     let status = unsafe {
-        CallNtPowerInformation(
+        NtPowerInformation(
             PowerInformationInternal,
-            Some(std::ptr::from_ref(&request).cast()),
+            std::ptr::from_ref(&request).cast(),
             size_of_val(&request) as u32,
-            Some(reply.as_mut_ptr().cast()),
+            reply.as_mut_ptr().cast(),
             size_of_val(&reply) as u32,
         )
     };
-    (status.is_ok() && reply[0] == 1 && (100..=12000).contains(&reply[1])).then_some(reply[1])
+    (status.is_ok() && reply[0] == 1 && VALID_MHZ.contains(&reply[1])).then_some(reply[1])
 }
 
+#[cfg(windows)]
 fn specified_mhz(
     info: &PROCESSOR_POWER_INFORMATION,
     processor: u8,
@@ -448,10 +661,11 @@ fn specified_mhz(
 ) -> Option<u32> {
     let number = info.Number as usize;
     ((number == usize::from(processor) || number == system_index)
-        && (100..=12000).contains(&info.MaxMhz))
+        && VALID_MHZ.contains(&info.MaxMhz))
     .then_some(info.MaxMhz)
 }
 
+#[cfg(windows)]
 pub(super) fn nominal_frequencies(
     threads: &[CpuThread],
     package_mhz: Option<u32>,
@@ -472,97 +686,181 @@ pub(super) fn nominal_frequencies(
     frequencies
 }
 
-fn identify(info: &mut CpuInfo) {
-    use std::arch::x86_64::{__cpuid, __cpuid_count};
-    let vendor = __cpuid(0);
-    let bytes: Vec<_> = [vendor.ebx, vendor.edx, vendor.ecx]
-        .into_iter()
-        .flat_map(u32::to_le_bytes)
-        .collect();
-    info.vendor = String::from_utf8_lossy(&bytes).into_owned();
-    if vendor.eax < 1 {
-        return;
-    }
-    let id = __cpuid(1);
-    let family = (id.eax >> 8) & 15;
-    info.family = family
-        + if family == 15 {
-            (id.eax >> 20) & 255
-        } else {
-            0
-        };
-    info.model = (id.eax >> 4) & 15
-        | if matches!(family, 6 | 15) {
-            (id.eax >> 12) & 0xf0
-        } else {
-            0
-        };
-    info.stepping = id.eax & 15;
-    let mut add = |bits: u32, items: &[(u8, &'static str)]| {
-        info.instructions.extend(
-            items
-                .iter()
-                .filter(|(bit, _)| bits & (1 << bit) != 0)
-                .map(|(_, name)| *name),
-        );
-    };
-    add(id.edx, &[(25, "SSE"), (26, "SSE2")]);
-    add(
-        id.ecx,
-        &[
-            (0, "SSE3"),
-            (9, "SSSE3"),
-            (19, "SSE4.1"),
-            (20, "SSE4.2"),
-            (28, "AVX"),
-            (12, "FMA"),
-            (25, "AES"),
-            (29, "F16C"),
-            (23, "POPCNT"),
-            (1, "PCLMULQDQ"),
-        ],
-    );
-    if vendor.eax >= 7 {
-        let bits = __cpuid_count(7, 0);
-        // CPUID.7.0:EDX[15] also covers systems whose topology API omits classes.
-        info.hybrid = bits.edx & (1 << 15) != 0;
-        add(
-            bits.ebx,
-            &[
-                (5, "AVX2"),
-                (3, "BMI1"),
-                (8, "BMI2"),
-                (19, "ADX"),
-                (29, "SHA"),
-                (16, "AVX-512F"),
-                (17, "AVX-512DQ"),
-                (28, "AVX-512CD"),
-                (30, "AVX-512BW"),
-                (31, "AVX-512VL"),
-            ],
-        );
-        add(
-            bits.ecx,
-            &[(11, "AVX-512VNNI"), (9, "VAES"), (10, "VPCLMULQDQ")],
-        );
-        add(
-            bits.edx,
-            &[
-                (23, "AVX-512FP16"),
-                (24, "AMX-TILE"),
-                (22, "AMX-BF16"),
-                (25, "AMX-INT8"),
-            ],
-        );
-        if bits.eax >= 1 {
-            add(
-                __cpuid_count(7, 1).eax,
-                &[(4, "AVX-VNNI"), (5, "AVX-512BF16")],
-            );
+/// Parses Windows' ARM64 processor `Identifier` string, e.g.
+/// `"ARMv8 (64-bit) Family 8 Model D4B Revision 0"`.
+#[cfg_attr(not(all(windows, target_arch = "aarch64")), allow(dead_code))]
+fn parse_arm64_identifier(text: &str) -> Option<(u32, u32, u32)> {
+    let mut family = None;
+    let mut model = None;
+    let mut revision = None;
+    let mut words = text.split_whitespace();
+    while let Some(word) = words.next() {
+        if word.eq_ignore_ascii_case("Family") {
+            family = words.next().and_then(|v| {
+                v.parse::<u32>()
+                    .ok()
+                    .or_else(|| u32::from_str_radix(v, 16).ok())
+            });
+        } else if word.eq_ignore_ascii_case("Model") {
+            model = words.next().and_then(|v| {
+                u32::from_str_radix(v.trim_start_matches("0x").trim_start_matches("0X"), 16).ok()
+            });
+        } else if word.eq_ignore_ascii_case("Revision") {
+            revision = words.next().and_then(|v| {
+                u32::from_str_radix(v.trim_start_matches("0x").trim_start_matches("0X"), 16).ok()
+            });
         }
     }
-    if __cpuid(0x80000000).eax >= 0x80000001 {
-        add(__cpuid(0x80000001).ecx, &[(5, "LZCNT"), (6, "SSE4a")]);
+    Some((family?, model?, revision?))
+}
+
+#[cfg_attr(not(all(windows, target_arch = "aarch64")), allow(dead_code))]
+fn arm64_instructions(mut has_feature: impl FnMut(u32) -> bool) -> Vec<&'static str> {
+    // WinNT.h PROCESSOR_FEATURE_ID constants for ARMv8/ARMv9 user-mode extensions.
+    const FEATURES: &[(u32, &[&str])] = &[
+        (29, &["ARMv8", "NEON"]), // PF_ARM_V8_INSTRUCTIONS_AVAILABLE
+        (30, &["AES", "SHA"]),    // PF_ARM_V8_CRYPTO_INSTRUCTIONS_AVAILABLE
+        (31, &["CRC32"]),         // PF_ARM_V8_CRC32_INSTRUCTIONS_AVAILABLE
+        (34, &["LSE"]),           // PF_ARM_V81_ATOMIC_INSTRUCTIONS_AVAILABLE
+        (43, &["DotProd"]),       // PF_ARM_V82_DP_INSTRUCTIONS_AVAILABLE
+        (44, &["JSCVT"]),         // PF_ARM_V83_JSCVT_INSTRUCTIONS_AVAILABLE
+        (45, &["LRCPC"]),         // PF_ARM_V83_LRCPC_INSTRUCTIONS_AVAILABLE
+        (46, &["SVE"]),           // PF_ARM_SVE_INSTRUCTIONS_AVAILABLE
+        (47, &["SVE2"]),          // PF_ARM_SVE2_INSTRUCTIONS_AVAILABLE
+        (62, &["LSE2"]),          // PF_ARM_LSE2_AVAILABLE
+        (64, &["SHA3"]),          // PF_ARM_SHA3_INSTRUCTIONS_AVAILABLE
+        (65, &["SHA512"]),        // PF_ARM_SHA512_INSTRUCTIONS_AVAILABLE
+        (67, &["FP16"]),          // PF_ARM_V82_FP16_INSTRUCTIONS_AVAILABLE
+        (68, &["BF16"]),          // PF_ARM_V86_BF16_INSTRUCTIONS_AVAILABLE
+        (69, &["I8MM"]),          // PF_ARM_V86_I8MM_INSTRUCTIONS_AVAILABLE
+    ];
+    let mut out = Vec::new();
+    for &(feature, names) in FEATURES {
+        if has_feature(feature) {
+            out.extend_from_slice(names);
+        }
+    }
+    out
+}
+
+#[cfg(windows)]
+fn identify(info: &mut CpuInfo) {
+    #[cfg(target_arch = "x86_64")]
+    {
+        use std::arch::x86_64::{__cpuid, __cpuid_count};
+        let vendor = __cpuid(0);
+        let bytes: Vec<_> = [vendor.ebx, vendor.edx, vendor.ecx]
+            .into_iter()
+            .flat_map(u32::to_le_bytes)
+            .collect();
+        info.vendor = String::from_utf8_lossy(&bytes).into_owned();
+        if vendor.eax >= 1 {
+            let id = __cpuid(1);
+            let family = (id.eax >> 8) & 15;
+            info.family = family
+                + if family == 15 {
+                    (id.eax >> 20) & 255
+                } else {
+                    0
+                };
+            info.model = (id.eax >> 4) & 15
+                | if matches!(family, 6 | 15) {
+                    (id.eax >> 12) & 0xf0
+                } else {
+                    0
+                };
+            info.stepping = id.eax & 15;
+            let mut add = |bits: u32, items: &[(u8, &'static str)]| {
+                info.instructions.extend(
+                    items
+                        .iter()
+                        .filter(|(bit, _)| bits & (1 << bit) != 0)
+                        .map(|(_, name)| *name),
+                );
+            };
+            add(id.edx, &[(25, "SSE"), (26, "SSE2")]);
+            add(
+                id.ecx,
+                &[
+                    (0, "SSE3"),
+                    (9, "SSSE3"),
+                    (19, "SSE4.1"),
+                    (20, "SSE4.2"),
+                    (28, "AVX"),
+                    (12, "FMA"),
+                    (25, "AES"),
+                    (29, "F16C"),
+                    (23, "POPCNT"),
+                    (1, "PCLMULQDQ"),
+                ],
+            );
+            if vendor.eax >= 7 {
+                let bits = __cpuid_count(7, 0);
+                // CPUID.7.0:EDX[15] also covers systems whose topology API omits classes.
+                info.hybrid = bits.edx & (1 << 15) != 0;
+                add(
+                    bits.ebx,
+                    &[
+                        (5, "AVX2"),
+                        (3, "BMI1"),
+                        (8, "BMI2"),
+                        (19, "ADX"),
+                        (29, "SHA"),
+                        (16, "AVX-512F"),
+                        (17, "AVX-512DQ"),
+                        (28, "AVX-512CD"),
+                        (30, "AVX-512BW"),
+                        (31, "AVX-512VL"),
+                    ],
+                );
+                add(
+                    bits.ecx,
+                    &[(11, "AVX-512VNNI"), (9, "VAES"), (10, "VPCLMULQDQ")],
+                );
+                add(
+                    bits.edx,
+                    &[
+                        (23, "AVX-512FP16"),
+                        (24, "AMX-TILE"),
+                        (22, "AMX-BF16"),
+                        (25, "AMX-INT8"),
+                    ],
+                );
+                if bits.eax >= 1 {
+                    add(
+                        __cpuid_count(7, 1).eax,
+                        &[(4, "AVX-VNNI"), (5, "AVX-512BF16")],
+                    );
+                }
+            }
+            if __cpuid(0x80000000).eax >= 0x80000001 {
+                add(__cpuid(0x80000001).ecx, &[(5, "LZCNT"), (6, "SSE4a")]);
+            }
+        }
+    }
+    #[cfg(target_arch = "aarch64")]
+    {
+        use windows::Win32::System::SystemInformation::{GetNativeSystemInfo, SYSTEM_INFO};
+        use windows::Win32::System::Threading::PROCESSOR_FEATURE_ID;
+        info.vendor = reg_string(CPU_KEY, w!("VendorIdentifier"))
+            .map(|s| s.trim().to_owned())
+            .unwrap_or_default();
+        if let Some((family, model, stepping)) =
+            reg_string(CPU_KEY, w!("Identifier")).and_then(|s| parse_arm64_identifier(&s))
+        {
+            info.family = family;
+            info.model = model;
+            info.stepping = stepping;
+        } else {
+            let mut sys = SYSTEM_INFO::default();
+            unsafe { GetNativeSystemInfo(&mut sys) };
+            info.family = u32::from(sys.wProcessorLevel);
+            info.model = u32::from(sys.wProcessorRevision >> 8);
+            info.stepping = u32::from(sys.wProcessorRevision & 0xff);
+        }
+        info.instructions = arm64_instructions(|feature| {
+            unsafe { IsProcessorFeaturePresent(PROCESSOR_FEATURE_ID(feature)) }.as_bool()
+        });
     }
     use windows::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_BINARY, RegGetValueW};
     let mut data = [0u8; 64];
@@ -619,6 +917,7 @@ mod tests {
         assert_eq!(cpu.counter_index("7,_Total"), None);
     }
 
+    #[cfg(windows)]
     #[test]
     fn legacy_nominal_mhz_uses_the_matching_processors_specified_frequency() {
         let mut info = PROCESSOR_POWER_INFORMATION {
@@ -779,7 +1078,7 @@ mod tests {
 
     #[test]
     fn virtualization_distinguishes_hyper_v_hosts_from_guests() {
-        assert!(virtualization_enabled(true, |_| panic!(
+        assert!(virtualization_enabled(true, false, |_| panic!(
             "firmware already available"
         )));
         for (present, max_leaf, interface, privileges, expected) in [
@@ -801,23 +1100,49 @@ mod tests {
             (true, 0x4000_0001, u32::from_le_bytes(*b"Hv#1"), 1, false),
             (true, 0x4000_000c, 0, 1, false),
         ] {
-            let read = |leaf| {
-                let mut value = std::arch::x86_64::CpuidResult {
-                    eax: 0,
-                    ebx: 0,
-                    ecx: 0,
-                    edx: 0,
-                };
-                match leaf {
-                    1 => value.ecx = u32::from(present) << 31,
-                    0x4000_0000 => value.eax = max_leaf,
-                    0x4000_0001 => value.eax = interface,
-                    0x4000_0003 => value.ebx = privileges,
-                    _ => panic!("unexpected CPUID leaf"),
-                }
-                value
+            let read = |leaf| match leaf {
+                0x4000_0000 => [max_leaf, 0, 0, 0],
+                0x4000_0001 => [interface, 0, 0, 0],
+                0x4000_0003 => [0, privileges, 0, 0],
+                _ => panic!("unexpected hypervisor leaf"),
             };
-            assert_eq!(virtualization_enabled(false, read), expected);
+            assert_eq!(virtualization_enabled(false, present, read), expected);
         }
+    }
+
+    #[test]
+    fn parses_arm64_registry_identifiers_and_feature_sets() {
+        assert_eq!(
+            parse_arm64_identifier("ARMv8 (64-bit) Family 8 Model 001 Revision 100"),
+            Some((8, 0x001, 0x100))
+        );
+        assert_eq!(
+            parse_arm64_identifier("ARMv8 (64-bit) Family 8 Model D4B Revision 0"),
+            Some((8, 0xd4b, 0))
+        );
+        assert_eq!(parse_arm64_identifier("GenuineIntel Family 6"), None);
+        let features = arm64_instructions(|id| matches!(id, 29 | 30 | 34 | 43 | 68));
+        assert_eq!(
+            features,
+            vec!["ARMv8", "NEON", "AES", "SHA", "LSE", "DotProd", "BF16"]
+        );
+    }
+
+    #[test]
+    fn base_frequency_prefers_windows_nominal_mhz_over_cpuid_reference_ratio() {
+        // Core i9-12900H: Windows reports the 2.50 GHz P-core base clock while
+        // CPUID.16H reports the 2900 MHz fused reference ratio.
+        assert_eq!(
+            select_base_frequency(Some(2500), || Some(2900)),
+            (2500, Some("windows"))
+        );
+        assert_eq!(max_valid_mhz([0, 1800, 2500, 20_000]), Some(2500));
+        for missing in [None, Some(0), Some(99), Some(12_001)] {
+            assert_eq!(
+                select_base_frequency(missing, || Some(2900)),
+                (2900, Some("cpuid"))
+            );
+        }
+        assert_eq!(select_base_frequency(None, || Some(0)), (0, None));
     }
 }

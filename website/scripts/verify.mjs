@@ -203,6 +203,16 @@ async function local() {
   const sitemap = await readFile(join(dir, "sitemap.xml"), "utf8");
   for (const edition of editions) {
     const index = pages.get(edition.base.slice(1) + "index.html");
+    // The sidebar lists every chapter's pages; a page with pages of its own is a
+    // folder that opens on its page, so those pages are linked from there.
+    const openedFrom = new Map(
+      edition.nav.flatMap((group) =>
+        group.items.flatMap((item) => (item.children ?? []).map((child) => [child.path, item.path])),
+      ),
+    );
+    const linked = (url) =>
+      index.links.includes(url) ||
+      Boolean(pages.get(openedFrom.get(url)?.slice(1) + "index.html")?.links.includes(url));
     for (const [file, url] of Object.entries(edition.routes)) {
       const page = pages.get(url.slice(1) + "index.html");
       assert(page, "Missing document " + url);
@@ -215,10 +225,7 @@ async function local() {
         canonical === url,
         "Sitemap entry for " + url,
       );
-      assert(
-        index.links.includes(url),
-        "Document missing from navigation: " + url,
-      );
+      assert(linked(url), "Document missing from navigation: " + url);
       assert(page.schemas.some((s) => s["@type"] === "BreadcrumbList"), url);
       // "Copy Markdown" and "View as Markdown" read this file.
       assert(siteFiles.has("llms.mdx" + url + "content.md"), "Missing Markdown for " + url);
@@ -231,12 +238,24 @@ async function local() {
       moved.split("\n").some((line) => line.startsWith(from + " ")),
       "Missing redirect for " + from,
     );
-  // The search dialog filters by edition; both must be in the exported index.
-  const search = await readFile(join(dir, "docs-search.json"), "utf8");
-  assert(
-    search.includes('"stable"') && search.includes('"dev"'),
-    "The search index is missing an edition",
-  );
+  // The search dialog loads one exported compact index per edition.
+  for (const edition of ["stable", "dev"]) {
+    const index = JSON.parse(await readFile(join(dir, "docs-search", edition + ".json"), "utf8"));
+    const pagesList = Array.isArray(index.pages) ? index.pages : [];
+    assert(
+      index.v === 1 &&
+        index.edition === edition &&
+        pagesList.length > 0 &&
+        pagesList.every(
+          ([url, title, , sections]) =>
+            typeof url === "string" &&
+            typeof title === "string" &&
+            Array.isArray(sections) &&
+            (url === "/docs/dev/" || url.startsWith("/docs/dev/")) === (edition === "dev"),
+        ),
+      "Invalid search index for the " + edition + " edition",
+    );
+  }
   const llms = await readFile(join(dir, "llms.txt"), "utf8");
   assert(
     llms.startsWith("# Argus\n\n> ") && llms.includes(release.files.installer.url),
@@ -281,9 +300,16 @@ async function local() {
     const m = JSON.parse(
       await readFile(join(dist, "updates", channel + ".json"), "utf8"),
     );
-    const expected = `${downloadOrigin}/v${m.version}/${filenames(m.version).installer}`;
+    const hasArm64 = Boolean(m.platforms["windows-aarch64"]);
+    const names = filenames(m.version, hasArm64);
+    const expected = `${downloadOrigin}/v${m.version}/${names.installer}`;
     for (const key of ["windows-x86_64", "windows-x86_64-nsis"])
       assert.equal(m.platforms[key].url, expected);
+    if (names.installerArm64) {
+      const expectedArm64 = `${downloadOrigin}/v${m.version}/${names.installerArm64}`;
+      for (const key of ["windows-aarch64", "windows-aarch64-nsis"])
+        assert.equal(m.platforms[key].url, expectedArm64);
+    }
   }
   console.log(
     `Validated ${pages.size} HTML files, ${links} internal links and anchors, verified downloads and Free limits.`,
@@ -301,7 +327,8 @@ async function online(service) {
             ...languages.flatMap(({ id }) => ["/", "/download/", "/changelog/"].map(path => [origin + localized(id, path), null])),
             [origin + "/docs/guide/", null],
             [origin + "/docs/dev/", null],
-            [origin + "/docs-search.json", null],
+            [origin + "/docs-search/stable.json", null],
+            [origin + "/docs-search/dev.json", null],
             [origin + "/.well-known/security.txt", null],
             [origin + "/robots.txt", null],
             [origin + "/en/download/index.md", null],

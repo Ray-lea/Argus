@@ -1,4 +1,4 @@
-use std::{cell::Cell, rc::Rc, sync::OnceLock, sync::atomic::Ordering};
+use std::{cell::Cell, rc::Rc, sync::atomic::Ordering};
 
 use anyhow::Context as _;
 use gpui_util::ResultExt;
@@ -33,52 +33,23 @@ pub(crate) const WM_GPUI_GPU_DEVICE_LOST: u32 = WM_USER + 7;
 pub(crate) const WM_GPUI_DISPLAYS_CHANGED: u32 = WM_USER + 10;
 pub(crate) const WM_GPUI_TRIM_IDLE_DEVICE: u32 = WM_USER + 11;
 pub(crate) const WM_GPUI_VISIBILITY_CHANGED: u32 = WM_USER + 12;
+pub(crate) const WM_GPUI_PRESENTABILITY_CHANGED: u32 = WM_USER + 13;
+pub(crate) const WM_GPUI_POWER_BROADCAST: u32 = WM_USER + 14;
 
 const SIZE_MOVE_LOOP_TIMER_ID: usize = 1;
+pub(crate) const SCROLL_COPY_TIMER_ID: usize = 2;
 
 #[cfg(test)]
 mod paint_tests;
 
-fn is_touch_pointer(pointer: u32, message: u32, flags: u32) -> bool {
-    let mut kind = POINTER_INPUT_TYPE::default();
-    if unsafe { GetPointerType(pointer, &mut kind) }.is_ok() {
-        return kind == PT_TOUCH;
-    }
-    let mut source = INPUT_MESSAGE_SOURCE::default();
-    let _ = unsafe { GetCurrentInputMessageSource(&mut source) };
-    if source.deviceType != IMDT_UNAVAILABLE {
-        return source.deviceType == IMDT_TOUCH;
-    }
-    // A forwarded pointer message can lack both a local pointer ID and a
-    // device type. Only adopt an explicit primary contact performing a left press.
-    const PRIMARY_PRESS: u32 = POINTER_MESSAGE_FLAG_PRIMARY
-        | POINTER_MESSAGE_FLAG_INCONTACT
-        | POINTER_MESSAGE_FLAG_FIRSTBUTTON;
-    const OTHER_BUTTONS: u32 = POINTER_MESSAGE_FLAG_SECONDBUTTON
-        | POINTER_MESSAGE_FLAG_THIRDBUTTON
-        | POINTER_MESSAGE_FLAG_FOURTHBUTTON
-        | POINTER_MESSAGE_FLAG_FIFTHBUTTON;
-    message == WM_POINTERDOWN && flags & (PRIMARY_PRESS | OTHER_BUTTONS) == PRIMARY_PRESS
-}
-
-/// Takes the update region of a hidden window; false for a visible one, which
-/// is drawn as usual. `ValidateRect` succeeds on a hidden window and leaves
-/// its update region in place, so the system generates `WM_PAINT` again each
-/// time the queue runs empty and the UI thread never idles. Setting the
-/// layered attributes of a hidden window without a redirection bitmap leaves
-/// such a region behind (a fade-out restoring the opacity once the window is
-/// gone). `BeginPaint` takes it whatever the visibility.
-pub(crate) fn acknowledge_hidden_paint(handle: HWND) -> bool {
-    unsafe {
-        if IsWindowVisible(handle).as_bool() {
-            return false;
-        }
-        let mut paint = PAINTSTRUCT::default();
-        BeginPaint(handle, &mut paint);
-        let _ = EndPaint(handle, &paint);
-    }
-    true
-}
+#[path = "paint_messages.rs"]
+mod paint_messages;
+use paint_messages::acknowledge_hidden_paint;
+#[path = "pointer_messages.rs"]
+mod pointer_messages;
+use pointer_messages::ignored_pointer_result;
+#[path = "wheel_pages.rs"]
+mod wheel_pages;
 
 /// Coordinates window draws on the UI thread. Owned by the platform and
 /// shared with every window (like `WindowsPlatformState::cursor_visible`),
@@ -134,6 +105,13 @@ impl WindowsWindowInner {
         wparam: WPARAM,
         lparam: LPARAM,
     ) -> LRESULT {
+        // Argus patch: an application that drives its windows with synthetic
+        // input leaves the system's pointer out (`windows_system_pointer_ignored`).
+        if gpui::windows_system_pointer_ignored()
+            && let Some(result) = ignored_pointer_result(msg)
+        {
+            return LRESULT(result);
+        }
         let handled = match msg {
             // `DefWindowProc` answers `MA_NOACTIVATE` for a left click on `HTCAPTION`.
             // The activation is only triggered when `DefWindowProc` handles the following `WM_NCLBUTTONDOWN`.
@@ -237,6 +215,7 @@ impl WindowsWindowInner {
             }
             DM_POINTERHITTEST => self.handle_dm_pointer_hit_test(wparam),
             WM_GETOBJECT => self.handle_wm_getobject(wparam, lparam),
+            WM_GPUI_PRESENTABILITY_CHANGED => self.handle_presentability_changed(wparam),
             WM_GPUI_CURSOR_STYLE_CHANGED
             | WM_GPUI_FORCE_UPDATE_WINDOW
             | WM_GPUI_GPU_DEVICE_LOST => self.handle_gpui_events(handle, msg, wparam, lparam),
@@ -249,7 +228,7 @@ impl WindowsWindowInner {
         }
     }
 
-    fn handle_move_msg(&self, handle: HWND, lparam: LPARAM) -> Option<isize> {
+    fn handle_move_msg(self: &Rc<Self>, handle: HWND, lparam: LPARAM) -> Option<isize> {
         let origin = logical_point(
             lparam.signed_loword() as f32,
             lparam.signed_hiword() as f32,
@@ -379,7 +358,14 @@ impl WindowsWindowInner {
     }
 
     fn handle_timer_msg(&self, handle: HWND, wparam: WPARAM) -> Option<isize> {
-        if wparam.0 == SIZE_MOVE_LOOP_TIMER_ID {
+        if wparam.0 == SCROLL_COPY_TIMER_ID {
+            // A COM call during a frame can pump messages. Leave the timer
+            // armed for its next delivery if the renderer is already in use.
+            if let Ok(mut renderer) = self.state.renderer.try_borrow_mut() {
+                renderer.on_scroll_copy_timer(std::time::Instant::now());
+            }
+            Some(0)
+        } else if wparam.0 == SIZE_MOVE_LOOP_TIMER_ID {
             let mut runnables = self.main_receiver.clone().try_iter();
             while let Some(Ok(runnable)) = runnables.next() {
                 WindowsDispatcher::execute_runnable(runnable);
@@ -589,147 +575,6 @@ impl WindowsWindowInner {
         if handled { Some(0) } else { Some(1) }
     }
 
-    fn dispatch_touch(self: &Rc<Self>, event: TouchEvent) {
-        let cancelled = event.phase == TouchPhase::Cancelled;
-        self.state.pending_touches.borrow_mut().push_back(event);
-        if cancelled {
-            self.defer_touches();
-        } else {
-            self.flush_touches();
-        }
-    }
-
-    fn flush_touches(self: &Rc<Self>) {
-        let Some(mut callback) = self.state.callbacks.input.take() else {
-            return;
-        };
-        let mut released_at = None;
-        loop {
-            let event = self.state.pending_touches.borrow_mut().pop_front();
-            let Some(event) = event else { break };
-            released_at = (event.phase == TouchPhase::Ended).then_some(event.position);
-            callback(PlatformInput::Touch(event));
-        }
-        self.state.callbacks.input.set(Some(callback));
-        if let Some(position) = released_at {
-            self.update_touch_keyboard(position);
-        }
-    }
-
-    fn cancel_touches(self: &Rc<Self>) {
-        let events = self.state.touch.borrow_mut().cancel_all();
-        if events.is_empty() {
-            return;
-        }
-        self.state.pending_touches.borrow_mut().extend(events);
-        // Hiding or disabling a window can synchronously re-enter its window
-        // procedure while GPUI is borrowed. Preserve ordering with later
-        // touches, but deliver cancellation after the current update returns.
-        self.defer_touches();
-    }
-
-    fn defer_touches(self: &Rc<Self>) {
-        let this = self.clone();
-        self.executor
-            .spawn(async move { this.flush_touches() })
-            .detach();
-    }
-
-    fn update_touch_keyboard(&self, position: Point<Pixels>) {
-        // Synthetic/hidden/background input must never show desktop UI.
-        if unsafe { GetForegroundWindow() } != self.hwnd
-            || !unsafe { IsWindowVisible(self.hwnd) }.as_bool()
-        {
-            return;
-        }
-        let editing = self
-            .with_input_handler(|handler| {
-                handler.query_accepts_focused_text_input()
-                    && handler
-                        .element_bounds()
-                        .is_some_and(|bounds| bounds.contains(&position))
-            })
-            .unwrap_or(false);
-        if !editing && !self.state.touch_keyboard_shown.get() {
-            return;
-        }
-        use windows::{UI::ViewManagement::InputPane, Win32::System::WinRT::IInputPaneInterop};
-        let pane = windows::core::factory::<InputPane, IInputPaneInterop>()
-            .and_then(|factory| unsafe { factory.GetForWindow::<InputPane>(self.hwnd) });
-        if let Ok(pane) = pane {
-            if editing {
-                if pane.TryShow().unwrap_or(false) {
-                    self.state.touch_keyboard_shown.set(true);
-                }
-            } else if pane.TryHide().unwrap_or(false) {
-                self.state.touch_keyboard_shown.set(false);
-            }
-        }
-    }
-
-    fn handle_touch_msg(
-        self: &Rc<Self>,
-        handle: HWND,
-        message: u32,
-        wparam: WPARAM,
-        lparam: LPARAM,
-    ) -> Option<isize> {
-        let pointer = wparam.loword() as u32;
-        let flags = u32::from(wparam.hiword());
-        if !self.state.touch.borrow().contains(pointer)
-            && !is_touch_pointer(pointer, message, flags)
-        {
-            return None;
-        }
-        // Consume the entire touch sequence so DefWindowProc does not also
-        // promote it to mouse input. Pen and touchpad retain their own paths.
-        if matches!(message, WM_POINTERLEAVE | WM_POINTERCAPTURECHANGED)
-            || flags & POINTER_MESSAGE_FLAG_CANCELED != 0
-        {
-            let event = self.state.touch.borrow_mut().cancel(pointer);
-            if let Some(event) = event {
-                self.dispatch_touch(event);
-            }
-            return Some(0);
-        }
-        let phase = match message {
-            WM_POINTERDOWN => TouchPhase::Started,
-            WM_POINTERUPDATE => TouchPhase::Moved,
-            WM_POINTERUP => TouchPhase::Ended,
-            _ => return Some(0),
-        };
-        // Detailed pointer data can expire after another message is retrieved.
-        // The message itself still carries the contact's flags and screen point.
-        let mut info = POINTER_INFO::default();
-        let has_info = unsafe { GetPointerInfo(pointer, &mut info) }.is_ok();
-        let mut position = if has_info {
-            info.ptPixelLocation
-        } else {
-            POINT {
-                x: lparam.signed_loword().into(),
-                y: lparam.signed_hiword().into(),
-            }
-        };
-        let cancelled = has_info && info.pointerFlags.contains(POINTER_FLAG_CANCELED);
-        let event = if !cancelled && unsafe { ScreenToClient(handle, &mut position) }.as_bool() {
-            self.state.touch.borrow_mut().update(
-                pointer,
-                phase,
-                logical_point(
-                    position.x as f32,
-                    position.y as f32,
-                    self.state.scale_factor.get(),
-                ),
-            )
-        } else {
-            self.state.touch.borrow_mut().cancel(pointer)
-        };
-        if let Some(event) = event {
-            self.dispatch_touch(event);
-        }
-        Some(0)
-    }
-
     fn handle_mouse_up_msg(
         &self,
         _handle: HWND,
@@ -798,8 +643,7 @@ impl WindowsWindowInner {
                 .get(),
         };
 
-        let wheel_distance =
-            (wparam.signed_hiword() as f32 / WHEEL_DELTA as f32) * wheel_scroll_amount as f32;
+        let notches = wparam.signed_hiword() as f32 / WHEEL_DELTA as f32;
         let mut cursor_point = POINT {
             x: lparam.signed_loword().into(),
             y: lparam.signed_hiword().into(),
@@ -807,16 +651,8 @@ impl WindowsWindowInner {
         unsafe { ScreenToClient(handle, &mut cursor_point).ok().log_err() };
         let input = PlatformInput::Scroll(ScrollEvent {
             position: logical_point(cursor_point.x as f32, cursor_point.y as f32, scale_factor),
-            delta: ScrollDelta::Lines(match modifiers.shift {
-                true => Point {
-                    x: wheel_distance,
-                    y: 0.0,
-                },
-                false => Point {
-                    y: wheel_distance,
-                    x: 0.0,
-                },
-            }),
+            // Argus patch: lines, or pages under "one screen at a time".
+            delta: wheel_pages::wheel_delta(notches, wheel_scroll_amount, modifiers.shift),
             modifiers,
             touch_phase: TouchPhase::Moved,
             source: ScrollSource::Pointer,
@@ -1051,54 +887,6 @@ impl WindowsWindowInner {
         }
     }
 
-    /// Paints and presents the client size the system is about to apply.
-    ///
-    /// The window takes its new rectangle when this message returns, and DWM
-    /// composes that rectangle at its next frame, while `WM_SIZE` arrives only
-    /// at the end of `SetWindowPos` (4–13 ms later when another process
-    /// resized the window). A frame first painted for `WM_SIZE` left the new
-    /// size showing the old content, with the window background in the
-    /// uncovered strip and the caption buttons at their old place, for two or
-    /// three refreshes.
-    fn draw_before_resize(&self, handle: HWND, client: RECT) {
-        static DEFERRED: OnceLock<bool> = OnceLock::new();
-        if *DEFERRED.get_or_init(|| std::env::var_os("ARGUS_GPUI_DEFER_RESIZE_PAINT").is_some()) {
-            return;
-        }
-        let new_size = size(
-            DevicePixels((client.right - client.left).max(1)),
-            DevicePixels((client.bottom - client.top).max(1)),
-        );
-        let mut current = RECT::default();
-        unsafe {
-            if !IsWindowVisible(handle).as_bool()
-                || IsIconic(handle).as_bool()
-                || GetClientRect(handle, &mut current).is_err()
-            {
-                return;
-            }
-        }
-        // A draw in progress may hold the renderer, and a minimized window has
-        // no frame callback until `WM_SIZE` restores it: both keep the
-        // `WM_SIZE` path.
-        if new_size == size(DevicePixels(current.right), DevicePixels(current.bottom))
-            || self.state.draw_coordinator.drawing.get()
-        {
-            return;
-        }
-        let Some(request_frame) = self.state.callbacks.request_frame.take() else {
-            return;
-        };
-        self.state.callbacks.request_frame.set(Some(request_frame));
-        crate::frame_trace::record(
-            16,
-            (new_size.width.0 as u64) << 16 | new_size.height.0 as u64,
-        );
-        self.handle_size_change(new_size, self.state.scale_factor.get());
-        self.state.presized.set(Some(new_size));
-        self.draw_window(handle, false);
-    }
-
     fn handle_activate_msg(self: &Rc<Self>, wparam: WPARAM) -> Option<isize> {
         let activated = wparam.loword() > 0;
 
@@ -1251,7 +1039,7 @@ impl WindowsWindowInner {
         Some(0)
     }
 
-    fn handle_display_change_msg(&self, handle: HWND) -> Option<isize> {
+    fn handle_display_change_msg(self: &Rc<Self>, handle: HWND) -> Option<isize> {
         let new_monitor = unsafe { MonitorFromWindow(handle, MONITOR_DEFAULTTONULL) };
         if new_monitor.is_invalid() {
             log::error!("No monitor detected!");
@@ -1606,6 +1394,17 @@ impl WindowsWindowInner {
         None
     }
 
+    /// The vsync thread saw the window become presentable or stop being so.
+    /// Cloaking, e.g. switching virtual desktops, sends the window no message
+    /// of its own.
+    fn handle_presentability_changed(self: &Rc<Self>, wparam: WPARAM) -> Option<isize> {
+        if wparam.0 != self.validation_number {
+            return None;
+        }
+        self.report_visibility();
+        Some(0)
+    }
+
     // The window procedure can run while GPUI is updating this window (e.g.
     // `ShowWindow` from an action handler), so deliver observers after that
     // update completes, as activation does. The state is read at delivery so
@@ -1627,20 +1426,25 @@ impl WindowsWindowInner {
         self.executor
             .spawn(async move {
                 let visibility = this.visibility();
-                if this.state.last_visibility.get() == Some(visibility) {
+                if !paint_messages::update_visibility(
+                    &this.state.last_visibility,
+                    visibility,
+                    this.state.force_render_pending.get() || this.state.present_retry_pending.get(),
+                    &this.state.frame_demand,
+                ) {
                     return;
                 }
-                this.state.last_visibility.set(Some(visibility));
-                if visibility == WindowVisibility::Hidden
-                    && this
+                if visibility == WindowVisibility::Hidden {
+                    if this
                         .state
                         .renderer
                         .borrow_mut()
                         .release_hidden_chart_layers()
                         .log_err()
                         == Some(true)
-                {
-                    this.state.force_render_pending.set(true);
+                    {
+                        this.state.force_render_pending.set(true);
+                    }
                     unsafe {
                         PostMessageW(
                             Some(this.platform_window_handle),
@@ -1683,18 +1487,28 @@ impl WindowsWindowInner {
         }
         let devices = lparam.0 as *const DirectXDevices;
         let devices = unsafe { &*devices };
-        if let Err(err) = self
-            .state
-            .renderer
-            .borrow_mut()
-            .handle_device_lost(&devices)
-        {
-            panic!("Device lost: {err}");
+        let Ok(mut renderer) = self.state.renderer.try_borrow_mut() else {
+            static LAST_DEFERRED: std::sync::Mutex<Option<std::time::Instant>> =
+                std::sync::Mutex::new(None);
+            let mut last = LAST_DEFERRED.lock().unwrap_or_else(|e| e.into_inner());
+            if last.is_none_or(|at| at.elapsed() >= std::time::Duration::from_secs(60)) {
+                *last = Some(std::time::Instant::now());
+                log::warn!(
+                    target: "argus::graphics",
+                    "DirectX window recovery deferred; renderer currently borrowed"
+                );
+            }
+            return Some(DEVICE_LOST_BUSY);
+        };
+        if let Err(err) = renderer.handle_device_lost(&devices) {
+            crate::device_fallback::log_renderer_failure("device recovery", &err, devices);
+            return Some(1);
         }
         // Make sure the first `draw_window` after recovery (whether it comes
         // from the forced WM_GPUI_FORCE_UPDATE_WINDOW or a stray WM_PAINT in
         // between) is treated as a forced render so it both clears
         // `skip_draws` and bypasses the view cache.
+        self.state.present_retry_pending.set(false);
         self.state.force_render_pending.set(true);
         Some(0)
     }
@@ -1714,16 +1528,19 @@ impl WindowsWindowInner {
             }
             // Validate the region so a nested message pump doesn't keep
             // re-dispatching WM_PAINT for the still-invalid region in a busy
-            // loop until the in-progress draw unwinds. The vsync thread
-            // re-invalidates every window on each vsync (see
-            // `begin_vsync_thread`), so the deferred frame still gets drawn,
-            // at most one vsync late.
+            // loop until the in-progress draw unwinds, and ask the frame clock
+            // to invalidate the window at the next vblank (see `frame_clock`),
+            // so the deferred frame still gets drawn, at most one vblank late.
             unsafe { ValidateRect(Some(handle), None).ok().log_err() };
+            self.state.frame_demand.request();
             return Some(0);
         };
-        // Acknowledge this paint before drawing. A vsync that invalidates the
-        // window during drawing must remain pending for the next WM_PAINT.
+        // Acknowledge this paint before drawing. A vblank that invalidates the
+        // window during drawing must remain pending for the next WM_PAINT;
+        // while painting, the frame clock invalidates the window at each
+        // vblank whether or not it has asked for a frame yet.
         unsafe { ValidateRect(Some(handle), None).ok().log_err() };
+        let _painting = self.state.frame_demand.paint();
         let mut request_frame = self.state.callbacks.request_frame.take()?;
 
         self.state.direct_manipulation.update();
@@ -1738,6 +1555,7 @@ impl WindowsWindowInner {
             }
         }
 
+        let require_presentation = self.state.present_retry_pending.take();
         let force_render = force_render || self.state.force_render_pending.take();
         if force_render {
             // Re-enable drawing after a device loss recovery. The forced render
@@ -1749,7 +1567,7 @@ impl WindowsWindowInner {
             |(at, source)| (Some(at), source),
         );
         request_frame(RequestFrameOptions {
-            require_presentation: false,
+            require_presentation,
             force_render,
             signal_at,
             signal_source,

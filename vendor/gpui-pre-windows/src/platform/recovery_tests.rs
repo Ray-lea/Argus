@@ -1,8 +1,15 @@
 use super::{TrackedWindow, for_each_recovery_window};
+use crate::frame_clock::{FrameDemand, FrameWake, device_needs_recovery};
 use gpui::PlatformFrameSignal;
 use parking_lot::RwLock;
 use smallvec::SmallVec;
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
 use windows::{
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, WPARAM},
@@ -19,6 +26,21 @@ use windows::{
 };
 
 const NOTIFY: u32 = WM_APP + 0x73;
+
+#[test]
+fn simultaneous_device_loss_and_resize_recover_once() {
+    let invalidated = AtomicBool::new(true);
+    assert!(device_needs_recovery(&invalidated, || true));
+    assert!(!device_needs_recovery(&invalidated, || false));
+
+    // A resize reported during the health check belongs to the next tick.
+    assert!(!device_needs_recovery(&invalidated, || {
+        invalidated.store(true, Ordering::Release);
+        false
+    }));
+    assert!(device_needs_recovery(&invalidated, || false));
+    assert!(!device_needs_recovery(&invalidated, || false));
+}
 
 unsafe extern "system" fn lifecycle_callback(
     hwnd: HWND,
@@ -83,6 +105,8 @@ fn synchronous_recovery_allows_window_lifecycle_on_the_receiving_thread() {
     windows.write().push(TrackedWindow {
         handle: HWND(hwnd as _).into(),
         frame_signal: Arc::new(PlatformFrameSignal::new()),
+        presentable: Default::default(),
+        frame_demand: Arc::new(FrameDemand::new(Arc::new(FrameWake::default()))),
     });
     let mut writable_in_callback = false;
     for_each_recovery_window(&windows, |window| {

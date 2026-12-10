@@ -5,6 +5,8 @@ body:
   - type: markdown
     attributes:
       value: |
+        **缺陷报告必须附上诊断日志，未提供日志的 Issue 将直接关闭。/ Diagnostic logs are required. Issues without logs will be closed directly.**
+
         提交前请搜索已有的 Issue，包括已关闭的。每份报告只写一个问题。读数错误或缺失请使用“读数异常”。安全漏洞请按[安全策略](https://github.com/Ray-lea/Argus/security/policy)私下报告。可使用中文或英文。
 
         Search the open and closed issues first. Write one problem in each report. For a wrong or missing value, use "Incorrect reading". Report security vulnerabilities privately as the [security policy](https://github.com/Ray-lea/Argus/security/policy) tells. Write in Chinese or English.
@@ -46,6 +48,18 @@ body:
     validations:
       required: true
   - type: textarea
+    id: logs
+    attributes:
+      label: 日志与附件 / Logs and attachments
+      description: |
+        在“关于”页单击“打开日志文件夹”。Argus 无法启动时，在文件资源管理器地址栏输入 `%LOCALAPPDATA%\dev.argus.taskmanager\logs\diagnostics`。附上涵盖问题时间的 `argus.log` 和 `argus.1.log` 至 `argus.3.log`，注明问题时间和时区；未提供日志的 Issue 将直接关闭。替换系统任务管理器的问题另附 `taskmgr.log`；安装失败请附错误窗口给出的日志。
+        崩溃、冻结或蓝屏请附同一时间的可靠性监视器记录（Win+R → `perfmon /rel`）、事件来源与 ID、停止代码和驱动文件名。截图、录屏和日志可直接拖入此处。提交前请删除无关的账户名、设备标识和路径，保留错误码和时间。
+
+        On the About page, click "Open log folder". If Argus cannot start, enter `%LOCALAPPDATA%\dev.argus.taskmanager\logs\diagnostics` in the File Explorer address bar. Attach `argus.log` and the `argus.1.log` to `argus.3.log` files that include the time of the problem, and give the time and the time zone. Issues without logs will be closed directly. For a Replace Task Manager problem, also attach `taskmgr.log`. For an installation failure, attach the log that the error window shows.
+        For a crash, a freeze or a blue screen, attach the Reliability Monitor records from the same time (Win+R → `perfmon /rel`). Include the event sources and IDs, the stop code and the driver file names. Drag screenshots, recordings and logs here. Before you submit, remove unrelated account names, device identifiers and paths. Keep the error codes and times.
+    validations:
+      required: true
+  - type: textarea
     id: environment
     attributes:
       label: 补充环境（选填）/ Additional environment (optional)
@@ -65,13 +79,3 @@ body:
         - Other software or devices: name, version or model, for example security software or USB devices.
 
         In older versions, clear the selection on the Processes page. Then click "Copy PC specifications as text" in the details pane and paste the hardware details.
-  - type: textarea
-    id: logs
-    attributes:
-      label: 日志与附件（选填）/ Logs and attachments (optional)
-      description: |
-        在“关于”页单击“打开日志文件夹”。Argus 无法启动时，在文件资源管理器地址栏输入 `%LOCALAPPDATA%\dev.argus.taskmanager\logs\diagnostics`。附上涵盖问题时间的 `argus.log` 和 `argus.1.log` 至 `argus.3.log`，注明问题时间和时区。替换系统任务管理器的问题另附 `taskmgr.log`；安装失败请附错误窗口给出的日志。
-        崩溃、冻结或蓝屏请附同一时间的可靠性监视器记录（Win+R → `perfmon /rel`）、事件来源与 ID、停止代码和驱动文件名。截图、录屏和日志可直接拖入此处。提交前请删除无关的账户名、设备标识和路径，保留错误码和时间。
-
-        On the About page, click "Open log folder". If Argus cannot start, enter `%LOCALAPPDATA%\dev.argus.taskmanager\logs\diagnostics` in the File Explorer address bar. Attach `argus.log` and the `argus.1.log` to `argus.3.log` files that include the time of the problem. Give the time and the time zone. For a Replace Task Manager problem, also attach `taskmgr.log`. For an installation failure, attach the log that the error window shows.
-        For a crash, a freeze or a blue screen, attach the Reliability Monitor records from the same time (Win+R → `perfmon /rel`). Include the event sources and IDs, the stop code and the driver file names. Drag screenshots, recordings and logs here. Before you submit, remove unrelated account names, device identifiers and paths. Keep the error codes and times.

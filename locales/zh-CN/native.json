@@ -2,7 +2,20 @@
   "app": {
     "invalidRequest": "请求参数无效。",
     "devTitle": "Argus 开发版",
-    "join": "{first}；{second}"
+    "join": "{first}；{second}",
+    "osError": "{error}（{code}）",
+    "osCode": "错误代码 {code}",
+    "sentences": "{first}{second}",
+    "unexplained": "原因未知。",
+    "failed": "操作未能完成，原因未知。",
+    "settingsUnread": "未能读取设置文件，本次运行暂停此功能，重新启动 Argus 后恢复。",
+    "io": {
+      "notFound": "找不到文件或文件夹。",
+      "permissionDenied": "拒绝访问。",
+      "invalidData": "数据无效。",
+      "unexpectedEof": "数据不完整。",
+      "timedOut": "操作超时。"
+    }
   },
   "installer": {
     "title": "Argus 安装",
@@ -12,6 +25,7 @@
     "mappedFile": "Argus 程序文件仍被内存映射占用。请退出相关程序，或保存工作并重启电脑后重试。",
     "diskFull": "磁盘剩余空间不足，无法写入程序文件。释放空间后可重试。",
     "copyFailed": "程序文件更新失败。可根据错误代码和诊断日志检查文件与安装目录。",
+    "folderFailed": "未能准备安装文件夹。可根据错误代码和诊断日志检查安装位置。",
     "unsafeTarget": "目标程序文件是链接或文件夹，已停止更新。请检查安装位置后重试。",
     "restartRequired": "Windows 暂时无法释放程序文件。可保存工作并重启电脑后安装。",
     "checkFailed": "Windows 未能完成程序文件检查。具体失败步骤已记录到日志。",
@@ -20,7 +34,15 @@
     "retryHint": "释放文件占用或处理上述原因后，单击“重试”继续安装；单击“取消”退出安装。",
     "errorCode": "错误代码：{code}",
     "logPath": "诊断日志：{path}",
-    "logFailed": "日志写入失败，错误代码：{code}"
+    "logFailed": "日志写入失败，错误代码：{code}",
+    "locationRisk": "无法保证只有管理员能修改安装位置“{path}”：",
+    "locationDrive": "该磁盘不保存文件权限，或不是本机的固定磁盘（例如 U 盘、网络位置或 FAT 格式的分区）。",
+    "locationParent": "其他账户可以重命名上层文件夹“{path}”或更改其权限。",
+    "locationShared": "文件夹中已有其他文件，安装程序不会更改它们的权限。",
+    "locationEffect": "安装、更新和卸载 Argus 以及安装特权服务时，会以管理员身份运行该位置的程序。其他账户可借此替换程序，获得管理员权限。",
+    "locationAdvice": "建议安装到默认位置 {default}，或磁盘根目录下的新文件夹，例如 {example}。",
+    "locationAdviceDefault": "建议安装到默认位置 {default}。",
+    "locationContinue": "仍要安装到此位置吗？"
   },
   "tray": {
     "show": "显示 Argus",
@@ -35,12 +57,14 @@
   },
   "host": {
     "desktopShellTerminate": "无法直接结束桌面资源管理器，请使用“重新启动”。",
-    "serviceReply": "特权服务返回了无法识别的结果，请更新服务",
-    "fileMissing": "文件不存在",
-    "samplerStalled": "采样线程没有响应",
+    "serviceReply": "特权服务返回了无法识别的结果，请更新服务。",
+    "fileMissing": "文件不存在。",
+    "noLogFolder": "找不到日志文件夹。",
+    "samplerStalled": "采样线程没有响应。",
     "pickFolder": "选择要检查的文件夹",
     "pickFile": "选择要检查的文件",
     "pickTask": "选择要运行的程序或文件",
+    "pickFailed": "无法打开选择文件或文件夹的对话框。",
     "invalidInterval": "不支持此刷新间隔",
     "autostartNotInstalled": "此窗口由任务管理器替换打开，未找到已安装的 Argus，无法在此开启开机启动。请退出 Argus，直接运行 Argus 后再开启。"
   },
@@ -50,26 +74,32 @@
     "proxyInvalid": "代理地址无效",
     "proxyNotHttps": "代理地址必须以 https:// 开头",
     "proxyQuery": "代理地址不能包含 ? 或 #",
+    "addressInvalid": "更新地址无效",
     "signatureFailed": "更新包签名校验失败，已丢弃",
     "notFound": "未找到更新信息",
     "timeout": "连接超时",
     "connectFailed": "无法连接",
+    "dnsFailed": "无法解析服务器地址",
+    "httpStatus": "服务器返回错误（HTTP {code}）",
+    "interrupted": "传输中断",
+    "redirects": "重定向次数过多",
+    "requestFailed": "请求未能完成",
     "sourceFailed": "{source}：{error}",
     "downloadFailed": "下载失败：{error}",
-    "nothingReady": "没有可安装的更新",
+    "nothingReady": "没有可安装的更新。",
     "installerFailed": "无法启动安装程序：{error}",
     "invalidVersion": "版本号无效",
     "noDataFolder": "找不到保存更新的文件夹",
     "saveFailed": "无法保存下载的更新：{error}",
-    "keptChanged": "已下载的更新包已被修改或删除，将重新下载",
-    "cancelled": "已取消管理员授权，未安装更新"
+    "keptChanged": "已下载的更新包已被修改或删除，将重新下载。",
+    "cancelled": "已取消管理员授权，未安装更新。"
   },
   "core": {
     "connections": {
-      "ipv4Only": "只能关闭 IPv4 TCP 连接"
+      "ipv4Only": "只能断开 IPv4 TCP 连接。"
     },
     "fileLock": {
-      "restartManagerFailed": "Restart Manager 无法检查目标，以下为句柄查询结果"
+      "restartManagerFailed": "未能完成文件检查，结果仅来自句柄查询"
     },
     "handles": {
       "tooMany": "一次最多查询 32 个路径，路径总长度不能超过 8 KiB",
@@ -83,6 +113,9 @@
     },
     "services": {
       "stopTimeout": "服务没有在 20 秒内停止"
+    },
+    "debugger": {
+      "unregistered": "未注册调试器。"
     }
   },
   "service": {
@@ -90,7 +123,15 @@
     "displayNameDev": "Argus 特权服务（开发版）",
     "description": "为授权的本机账户提供 Argus 进程和服务管理操作。",
     "busy": "已有服务操作正在进行",
-    "unsafePath": "服务目录的所有者、权限或链接不安全，已停止操作",
+    "unsafePath": "受保护目录的所有者、权限或链接不安全，已停止操作",
+    "unsafePathWritable": "目录“{path}”允许非管理员账户写入或修改，已停止操作。请恢复该目录的默认权限后重试",
+    "unsafePathOwner": "目录“{path}”的所有者不是 SYSTEM、Administrators 或 TrustedInstaller，已停止操作。请恢复该目录的默认所有者后重试",
+    "unsafePathLink": "路径“{path}”是符号链接或目录联接，已停止操作",
+    "unsafePathPermissions": "目录“{path}”缺少有效的安全权限配置，已停止操作。请由管理员恢复目录权限后重试",
+    "unsafePathItemWritable": "目录“{path}”中的文件或子文件夹允许非管理员账户写入或修改，已停止操作。请由管理员恢复该目录及其内容的权限后重试",
+    "unsafePathItemOwner": "目录“{path}”中的文件或子文件夹所有者不是 SYSTEM、Administrators 或 TrustedInstaller，已停止操作。请由管理员恢复所有者后重试",
+    "unsafePathItemLink": "目录“{path}”中包含符号链接或目录联接，已停止操作",
+    "unsafePathItemPermissions": "目录“{path}”中的文件或子文件夹缺少有效的安全权限配置，已停止操作。请由管理员恢复权限后重试",
     "otherOwner": "特权服务已授权给另一个 Windows 账户，请先卸载再安装",
     "incompatible": "特权服务版本不兼容，请在设置中更新服务",
     "foreignService": "同名服务的配置不属于 Argus，已停止操作",
@@ -99,7 +140,7 @@
     "taskManagerFollow": "无法更新“替换系统任务管理器”所用的文件，服务未更新；请稍后重试，如仍失败，可先恢复 Windows 任务管理器再更新",
     "canceled": "已取消管理员授权，未更改服务",
     "timeout": "特权服务响应超时，请刷新状态后确认操作结果",
-    "osError": "{error}（{code}）",
+    "startDenied": "Windows 拒绝启动特权服务，通常是安全软件拦截了它。可将“{path}”加入安全软件的信任列表或排除项后重试",
     "damaged": {
       "directory": "特权服务仍在 Windows 中注册，但服务目录已不存在，服务无法启动",
       "owner": "特权服务仍在 Windows 中注册，但授权记录缺失或无法读取，无法确认授权账户",
@@ -156,7 +197,6 @@
     "invalidDirectory": "无效目录",
     "launcherKept": "Argus 替换的恢复记录缺失，已阻止删除启动器",
     "restoreNeedsAdmin": "恢复需要管理员权限",
-    "everythingMissing": "恢复记录和启动器目录缺失，请使用应急恢复说明",
     "devBuild": "开发版不允许启用替换",
     "enableNeedsAdmin": "启用需要管理员权限",
     "ownerMismatch": "服务授权账户不匹配",
@@ -164,13 +204,13 @@
     "prepareFailed": "无法准备替换所需的文件：{error}",
     "selfTestFailed": "启动自检失败：{error}",
     "uiStartFailed": "无法以发起操作的账户启动界面自检：{error}",
+    "programBusy": "{error}。程序文件持续被占用，可能是安全软件正在检查新写入的程序。可稍后重试，或查看安全软件的拦截记录",
     "uiNotReady": "标准权限界面的就绪检查失败，未启用替换；原因记录在日志文件夹的 taskmgr.log 中",
     "uiExited": "界面子进程在完成就绪握手前退出，退出码为 {code}",
     "probeNameTaken": "启动自检名称冲突",
     "probeUnexpectedExit": "启动器自检未能正常退出",
     "probeFallbackFailed": "原生回退自检失败",
     "probeRecordInvalid": "启动自检恢复记录异常",
-    "probeModified": "自检配置被外部修改，已保留条目供检查",
     "probeTimeout": "启动自检超时",
     "probeLeftoverFailed": "上次启动自检留下的临时文件或注册表项未能清理：{error}",
     "probeFilesFailed": "无法准备启动自检的临时文件：{error}",
@@ -224,13 +264,30 @@
     "packageInvalid": "PawnIO 安装程序的大小或 SHA-256 校验不符，已停止安装。",
     "signatureInvalid": "PawnIO 安装程序的 Windows 签名验证失败，已停止安装。",
     "foreignDriver": "现有 PawnIO 服务类型、驱动路径或版本标识未通过校验，未更改服务。具体校验项及驱动信息已记录到诊断日志，可通过官方安装程序修复后重试。",
+    "foreignDriverServiceType": "现有 PawnIO 服务的服务类型不是内核驱动，未更改服务。驱动信息已记录到诊断日志，请检查该服务的用途后再决定是否移除并通过官方安装程序安装。",
+    "foreignDriverPath": "现有 PawnIO 服务的驱动路径格式或文件名未通过校验，未更改服务。具体驱动信息已记录到诊断日志，请检查服务配置后通过官方安装程序修复并重试。",
+    "foreignDriverThirdParty": "现有 PawnIO 服务指向官方安装目录之外的驱动，可能由其他外设或硬件软件安装，未更改服务。可替换为官方版本后启用，具体路径已记录到诊断日志。",
+    "replaceTitle": "替换为官方 PawnIO？",
+    "replaceBody": "现有 PawnIO 由其他软件注册，驱动位于官方安装目录之外。替换后将改用官方签名的 PawnIO，原驱动文件保留不动；使用官方模块的软件通常可继续工作。替换期间该软件的硬件读数可能中断，部分情况下需重启 Windows。若该软件之后改回自己的驱动，需再次替换。",
+    "replaceConfirm": "替换",
+    "foreignDriverIdentity": "现有 PawnIO 驱动文件的版本标识未通过校验，未更改服务。具体版本信息已记录到诊断日志，可确认来源后通过官方安装程序修复并重试。",
     "legacyLayout": "检测到旧版 PawnIO，但安装位置或卸载信息不符合官方默认安装，已停止自动迁移。请通过 Windows 的应用管理卸载旧版，再从 PawnIO 官网安装新版。",
     "driverInUse": "PawnIO 暂时无法停止或仍被其他程序使用，升级已停止。请退出使用硬件传感器的其他程序后重试；若仍失败，请重启 Windows 后重试。",
     "unsafeDriverPath": "PawnIO 驱动路径的所有者、权限或链接未通过安全检查，已停止启用。请由管理员检查驱动文件及其父目录的权限。",
+    "unsafeDriverPathWritable": "PawnIO 驱动路径中的目录“{path}”向 SYSTEM、Administrators 或 TrustedInstaller 以外的账户授予了写入权限，已停止启用。请恢复该目录的默认权限后重试。",
+    "unsafeDriverPathOwner": "PawnIO 驱动路径中的目录“{path}”所有者不是 SYSTEM、Administrators 或 TrustedInstaller，已停止启用。请恢复该目录的默认所有者后重试。",
+    "unsafeDriverPathLink": "PawnIO 驱动路径中的“{path}”是符号链接或目录联接，已停止启用。",
+    "unsafeDriverPathPermissions": "PawnIO 驱动路径中的目录“{path}”缺少有效的安全权限配置，已停止启用。请由管理员恢复目录权限后重试。",
+    "unsafeDriverPathItemWritable": "PawnIO 驱动目录“{path}”中的文件或子文件夹向 SYSTEM、Administrators 或 TrustedInstaller 以外的账户授予了写入权限，已停止启用。请由管理员恢复该目录及其内容的权限后重试。",
+    "unsafeDriverPathItemOwner": "PawnIO 驱动目录“{path}”中的文件或子文件夹所有者不是 SYSTEM、Administrators 或 TrustedInstaller，已停止启用。请由管理员恢复所有者后重试。",
+    "unsafeDriverPathItemLink": "PawnIO 驱动目录“{path}”中包含符号链接或目录联接，已停止启用。",
+    "unsafeDriverPathItemPermissions": "PawnIO 驱动目录“{path}”中的文件或子文件夹缺少有效的安全权限配置，已停止启用。请由管理员恢复权限后重试。",
     "writableDriverStore": "Windows 驱动存储目录 DriverStore\\FileRepository 允许普通用户写入，已停止启用 PawnIO。请由管理员恢复此目录的权限后重试。",
-    "unsafeSetupPath": "PawnIO 安装暂存目录的所有者、权限或链接未通过安全检查，已停止操作。请由管理员检查 Program Files\\Argus Sensor Setup 及其父目录的权限。",
+    "unsafeSetupPath": "PawnIO 安装暂存目录的所有者、权限或链接未通过安全检查，已停止操作。请由管理员检查 Program Files\\Argus Privileged\\setup 及其父目录的权限。",
     "notReady": "PawnIO 尚未正常运行，内核传感器保持关闭。请检查驱动状态或系统提示后重试。",
     "deviceDisabled": "PawnIO 设备已在 Windows 中禁用，内核传感器保持关闭。请在设备管理器中启用 PawnIO 后重试。",
+    "missingDriverImage": "PawnIO 服务登记的驱动文件不存在，已停止启用。该文件可能已被安全软件隔离或被其他软件删除；可在安全软件中恢复该文件，或使用 PawnIO 官方安装程序卸载后重新安装，再开启内核传感器。",
+    "missingDriverImagePath": "PawnIO 服务登记的驱动文件“{path}”不存在，已停止启用。该文件可能已被安全软件隔离或被其他软件删除；可在安全软件中恢复该文件，或使用 PawnIO 官方安装程序卸载后重新安装，再开启内核传感器。",
     "cancelled": "已取消管理员授权，内核传感器保持关闭。",
     "startTimeout": "等待 PawnIO 就绪超时，内核传感器保持关闭。请检查驱动设备状态或系统提示后重试。",
     "reboot": "PawnIO 的设备配置需要重启 Windows 才能完成。请重启后再次开启内核传感器。"
@@ -241,6 +298,7 @@
     "standardAccount": "当前账户没有管理员身份，无法开启自动管理员运行。可使用特权服务执行受支持的管理操作。",
     "fallback": "自动管理员启动未完成，当前仍以普通权限运行。可在设置中修复授权。",
     "notReady": "管理员启动授权尚未就绪。",
+    "taskRejected": "Windows 任务计划程序未能创建管理员启动任务，管理员运行未开启。可能受到 360 等安全软件的计划任务防护：可查看对应的拦截记录，确认是 Argus 的操作后允许本次修改，再重试；若无对应记录，请提供 Argus 诊断日志。",
     "revokedRestartFailed": "管理员启动授权已撤销。当前进程仍以管理员权限运行；退出后重新打开 Argus 可按普通权限启动。"
   }
 }

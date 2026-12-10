@@ -19,6 +19,7 @@ export const H = 260;
 const SC = "'PingFang SC','Microsoft YaHei UI','Microsoft YaHei','Noto Sans CJK SC','Noto Sans SC'";
 const TC = "'PingFang TC','Microsoft JhengHei UI','Microsoft JhengHei','Noto Sans CJK TC','Noto Sans TC'";
 const JA = "'Hiragino Sans','Yu Gothic UI','Meiryo UI','Meiryo','Noto Sans CJK JP','Noto Sans JP'";
+const KO = "'Apple SD Gothic Neo','Malgun Gothic','Noto Sans CJK KR','Noto Sans KR'";
 
 // One entry per README. `comma`: decimal comma, as Windows formats figures in
 // that region. `explorer` is how Task Manager names explorer.exe there;
@@ -30,11 +31,13 @@ export const languages = [
   { lang: "es", locale: "es-ES", cjk: SC, comma: true, explorer: "Explorador de Windows", report: "Informe trimestral" },
   { lang: "de", locale: "de-DE", cjk: SC, comma: true, explorer: "Windows-Explorer", report: "Quartalsbericht" },
   { lang: "ja", locale: "ja-JP", cjk: JA, comma: false, explorer: "エクスプローラー", report: "四半期レポート" },
+  { lang: "ko", locale: "ko-KR", cjk: KO, comma: false, explorer: "Windows 탐색기", report: "분기 보고서" },
   { lang: "fr", locale: "fr-FR", cjk: SC, comma: true, explorer: "Explorateur Windows", report: "Rapport trimestriel" },
   { lang: "ru", locale: "ru-RU", cjk: SC, comma: true, explorer: "Проводник", report: "Квартальный отчёт" },
+  { lang: "pt-BR", locale: "pt-BR", cjk: SC, comma: true, explorer: "Explorador de Arquivos", report: "Relatório trimestral" },
 ];
 export const themes = ["light", "dark"];
-export const demos = ["processes", "performance", "history", "files", "rules", "ports"];
+export const demos = ["processes", "performance", "history", "files", "rules", "ports", "ai"];
 export const demoPath = (id, lang, theme) => `docs/images/features/${id}-${lang}-${theme}.svg`;
 
 // Every locale string the demos use, as "file:key.path".
@@ -90,6 +93,8 @@ export const KEYS = [
   "performance:cpu.coreKind.p",
   "performance:cpu.coreKind.e",
   "performance:disk.titleVolumes",
+  "settings:sections.ai",
+  "settings:ai.status.unknownClient",
 ];
 
 // The strings in KEYS for one locale. `read(file)` returns that locale's
@@ -200,10 +205,12 @@ class Motion {
       ]),
     );
   }
-  // An endless scroll with its own period.
-  loop(period, frames) {
+  // An endless scroll with its own period; `origin` turns about the
+  // element's own box.
+  loop(period, frames, origin) {
     const name = `a${this.css.length}`;
-    this.css.push(`@keyframes ${name}{${frames}}.${name}{animation:${name} ${period}s linear infinite}`);
+    const box = origin ? `;transform-box:fill-box;transform-origin:${origin}` : "";
+    this.css.push(`@keyframes ${name}{${frames}}.${name}{animation:${name} ${period}s linear infinite${box}}`);
     return name;
   }
 }
@@ -369,21 +376,21 @@ function context({ lang, theme, palette, strings, measure }) {
 
 // The window frame and the page tabs; `active` indexes the six pages. Long
 // languages first tighten the gaps and the type, then drop tabs after the
-// active one, then before it.
-function chrome(c, active) {
+// active one, then before it. `width` is the window's.
+function chrome(c, active, width = W) {
   const { t, w, tr } = c;
   let tabs = ["processes", "performance", "services", "startup", "network", "history"].map((k, i) => ({ i, label: tr(`shell:page.${k}`) }));
   let size = 12.5;
   let gap = 20;
   const span = () => tabs.reduce((s, it) => s + w(it.label, size, 600), 0) + gap * (tabs.length - 1);
-  while (span() > W - 36 && gap > 14) gap -= 2;
-  while (span() > W - 36 && size > 11.5) size -= 0.5;
-  while (span() > W - 36) {
+  while (span() > width - 36 && gap > 14) gap -= 2;
+  while (span() > width - 36 && size > 11.5) size -= 0.5;
+  while (span() > width - 36) {
     const after = tabs.findLastIndex((it) => it.i > active);
     tabs.splice(after >= 0 ? after : tabs.findLastIndex((it) => it.i !== active), 1);
   }
   let x = 18;
-  const out = [rect(0.5, 0.5, W - 1, H - 1, { rx: 10, fill: t.win, stroke: t.strokeStrong })];
+  const out = [rect(0.5, 0.5, width - 1, H - 1, { rx: 10, fill: t.win, stroke: t.strokeStrong })];
   for (const it of tabs) {
     const on = it.i === active;
     out.push(text(x, 22, it.label, { size, fill: on ? t.ink : t.ink2, weight: on ? 600 : undefined }));
@@ -1298,8 +1305,307 @@ function ports(c, m) {
   return p.join("");
 }
 
+// The AI access demo's conversation per README language: the question, what
+// the first tool returned, and the answer with **bold** runs; {low} is the
+// "Low" priority from locales/. Tool names and arguments are the real ones;
+// the data is invented, as in the other demos.
+const ASK = {
+  "zh-CN": {
+    q: "昨天下午电脑突然变卡，是什么原因？",
+    found: "1 个时段：15:05–15:20，CPU 平均 94%，温度最高 92 °C",
+    a: "昨天 15:05–15:20，CPU 持续高于 90%，主要来自 **HandBrakeCLI.exe**（平均 71%）。可在 Argus 中将其优先级设为{low}。",
+  },
+  "zh-TW": {
+    q: "昨天下午電腦突然變慢，是什麼原因？",
+    found: "1 個時段：15:05–15:20，CPU 平均 94%，溫度最高 92 °C",
+    a: "昨天 15:05–15:20，CPU 持續高於 90%，主要來自 **HandBrakeCLI.exe**（平均 71%）。可在 Argus 中將其優先順序設為{low}。",
+  },
+  en: {
+    q: "Why did the PC suddenly slow down yesterday afternoon?",
+    found: "1 period: 15:05–15:20, CPU 94% on average, up to 92 °C",
+    a: "From 15:05 to 15:20 yesterday, CPU usage stayed above 90%, mostly from **HandBrakeCLI.exe** (71% on average). Its priority can be set to {low} in Argus.",
+  },
+  es: {
+    q: "¿Por qué el equipo se volvió lento ayer por la tarde?",
+    found: "1 periodo: 15:05–15:20, CPU media del 94%, hasta 92 °C",
+    a: "Ayer, de 15:05 a 15:20, la CPU se mantuvo por encima del 90%, sobre todo por **HandBrakeCLI.exe** (71% de media). En Argus se puede establecer su prioridad en «{low}».",
+  },
+  de: {
+    q: "Warum war der PC gestern Nachmittag plötzlich so langsam?",
+    found: "1 Zeitraum: 15:05–15:20, CPU im Mittel 94%, bis 92 °C",
+    a: "Gestern von 15:05 bis 15:20 lag die CPU-Auslastung über 90%, vor allem durch **HandBrakeCLI.exe** (im Mittel 71%). In Argus lässt sich seine Priorität auf „{low}“ setzen.",
+  },
+  ja: {
+    q: "昨日の午後、急に PC が重くなったのはなぜですか？",
+    found: "1 件の時間帯：15:05–15:20、CPU 平均 94%、最高 92 °C",
+    a: "昨日の 15:05–15:20 は CPU 使用率が 90% を超え続けていました。主な原因は **HandBrakeCLI.exe**（平均 71%）です。Argus で優先度を「{low}」に設定できます。",
+  },
+  ko: {
+    q: "어제 오후에 PC가 갑자기 느려진 이유는 무엇인가요?",
+    found: "구간 1개: 15:05–15:20, CPU 평균 94%, 최고 92 °C",
+    a: "어제 15:05–15:20에 CPU 사용률이 계속 90%를 넘었으며, 대부분 **HandBrakeCLI.exe**(평균 71%) 때문입니다. Argus에서 우선 순위를 ‘{low}’으로 설정할 수 있습니다.",
+  },
+  fr: {
+    q: "Pourquoi le PC a-t-il soudain ralenti hier après-midi ?",
+    found: "1 période : 15:05–15:20, CPU à 94% en moyenne, jusqu’à 92 °C",
+    a: "Hier, de 15:05 à 15:20, le CPU est resté au-dessus de 90%, surtout à cause de **HandBrakeCLI.exe** (71% en moyenne). Sa priorité peut être réglée sur « {low} » dans Argus.",
+  },
+  ru: {
+    q: "Почему вчера днём компьютер вдруг стал тормозить?",
+    found: "1 период: 15:05–15:20, CPU в среднем 94%, до 92 °C",
+    a: "Вчера с 15:05 до 15:20 загрузка CPU держалась выше 90%, в основном из-за **HandBrakeCLI.exe** (в среднем 71%). В Argus для него можно задать приоритет «{low}».",
+  },
+  "pt-BR": {
+    q: "Por que o PC ficou lento de repente ontem à tarde?",
+    found: "1 período: 15:05–15:20, CPU em média 94%, até 92 °C",
+    a: "Ontem, das 15:05 às 15:20, o uso de CPU ficou acima de 90%, principalmente por **HandBrakeCLI.exe** (71% em média). Sua prioridade pode ser definida como «{low}» no Argus.",
+  },
+};
+
+// Text with **bold** runs in lines at most `max` wide: words break at
+// spaces (not no-break spaces), CJK text between any two characters, but not
+// before closing or after opening punctuation. Each line is [{s, bold}] with
+// its width.
+function wrap(c, s, max, size) {
+  const close = /^[、。，．：；！？）」』〉》,.:;!?)]/;
+  const words = [];
+  s.split("**").forEach((part, k) => {
+    for (const [m] of part.matchAll(/[　-ヿ㐀-鿿＀-￯]|[^ 　-ヿ㐀-鿿＀-￯]+ *| +/g)) {
+      const prev = words.at(-1);
+      if (prev && (close.test(m) || /[（「『〈《(]$/.test(prev.parts.at(-1).s))) prev.parts.push({ s: m, bold: k % 2 === 1 });
+      else words.push({ parts: [{ s: m, bold: k % 2 === 1 }] });
+    }
+  });
+  const width = (parts) => parts.reduce((sum, p) => sum + c.w(p.s, size, p.bold ? 600 : 400), 0);
+  const lines = [];
+  let line = [];
+  for (const word of words) {
+    if (line.length && width([...line, ...word.parts].map((p, i, a) => (i === a.length - 1 ? { ...p, s: p.s.trimEnd() } : p))) > max) {
+      lines.push(line);
+      line = [];
+    }
+    if (!line.length && !word.parts[0].s.trim()) continue;
+    line.push(...word.parts);
+  }
+  if (line.length) lines.push(line);
+  return lines.map((parts) => {
+    const merged = [];
+    for (const p of parts) {
+      const last = merged.at(-1);
+      if (last && last.bold === p.bold) last.s += p.s;
+      else merged.push({ ...p });
+    }
+    merged.at(-1).s = merged.at(-1).s.trimEnd();
+    return { parts: merged, w: width(merged) };
+  });
+}
+
+const textRuns = (x, y, parts, { size, fill }) =>
+  `<text x="${n(x)}" y="${n(y)}" font-size="${size}" fill="${fill}">${parts.map((p) => (p.bold ? `<tspan font-weight="600">${esc(p.s)}</tspan>` : esc(p.s))).join("")}</text>`;
+
+// Mixes `hex` over `bg` at `k`, both #rrggbb.
+const mix = (hex, bg, k) => {
+  const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const [a, b] = [rgb(hex), rgb(bg)];
+  return `#${a.map((v, i) => Math.round(b[i] + (v - b[i]) * k).toString(16).padStart(2, "0")).join("")}`;
+};
+
+// AI access, on a wide tile: an AI client asks why the PC slowed down
+// yesterday, calls two of Argus's tools over MCP and answers; beside it the
+// Argus history page shows the span found and its busiest processes.
+function ai(c, m) {
+  const { t, tr, w, fit, num, L } = c;
+  const say = ASK[L.lang];
+  const ok = t.dark ? "#6ccb5f" : "#0f7b0f";
+  const paper = t.dark ? "#1c1d21" : "#ffffff";
+  const tint = mix(t.accent, paper, t.dark ? 0.13 : 0.09);
+  m.css.push(".mono{font-family:'Cascadia Mono','Cascadia Code',Consolas,ui-monospace,monospace}");
+  // The question is typed, Argus finds the span and then its processes, each
+  // answer travels back over MCP, the client answers, and the scene fades
+  // back to the empty conversation.
+  const ASKED = 0.35;
+  const TOOL1 = 1.9;
+  const BAND = 2.45;
+  const BACK1 = 3.05;
+  const TOOL2 = 3.6;
+  const ROWS = 4.15;
+  const BACK2 = 4.85;
+  const ANSWER = 5.5;
+  const END = 11.3;
+  const until = (a, b = END) => m.cls([
+    [a - 0.25, { o: 0, y: 4 }, "out"],
+    [a, { o: 1, y: 0 }],
+    [b, { o: 1, y: 0 }, "out"],
+    [b + 0.3, { o: 0, y: 0 }],
+  ]);
+  const p = [];
+
+  // The client: generic, no product's look.
+  const CW = 432;
+  p.push(rect(0.5, 0.5, CW - 1, H - 1, { rx: 10, fill: paper, stroke: t.strokeStrong }));
+  p.push(`<path transform="translate(14 8) scale(.7)" d="M4 4.5h12a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H9l-3.5 3v-3H4A1.5 1.5 0 0 1 2.5 13V6A1.5 1.5 0 0 1 4 4.5z" fill="none" stroke="${t.ink2}" stroke-width="1.9" stroke-linejoin="round"/>`);
+  const client = tr("settings:ai.status.unknownClient");
+  p.push(text(34, 20, client.charAt(0).toLocaleUpperCase(L.locale) + client.slice(1), { size: 12, fill: t.ink, weight: 600 }));
+  const pillW = w("argus", 11) + 27;
+  const pillX = CW - 14 - pillW;
+  p.push(rect(pillX, 7, pillW, 18, { rx: 9, stroke: t.strokeStrong, fill: "none" }), `<circle cx="${n(pillX + 10)}" cy="16" r="3" fill="${ok}"/>`, text(pillX + 17, 20, "argus", { size: 11, fill: t.ink2 }));
+  p.push(`<path d="M1 30.5H${CW - 1}" stroke="${t.stroke}"/>`);
+
+  // The question, right-aligned, typed line by line behind a cover.
+  let y = 40;
+  const qLines = wrap(c, say.q, 330, 12);
+  const bw = Math.max(...qLines.map((l) => l.w)) + 22;
+  const bx = CW - 14 - bw;
+  const bubble = [rect(bx, y, bw, 10 + qLines.length * 17, { rx: 10, fill: tint })];
+  const chars = qLines.reduce((s, l) => s + l.w, 0);
+  let at = ASKED + 0.12;
+  qLines.forEach((l, i) => {
+    const base = y + 18 + i * 17;
+    bubble.push(textRuns(bx + 11, base, l.parts, { size: 12, fill: t.ink }));
+    const span = (l.w / chars) * 1.05;
+    const cover = m.cls(
+      [
+        [0, { o: 1, sx: 1 }],
+        [at, { o: 1, sx: 1 }, "lin"],
+        [at + span, { o: 1, sx: 0 }],
+        [at + span + 0.01, { o: 0, sx: 0 }],
+        [END + 0.3, { o: 0, sx: 0 }],
+        [END + 0.31, { o: 1, sx: 1 }],
+      ],
+      "right",
+    );
+    bubble.push(rect(bx + 10, base - 13, l.w + 3, 17, { fill: tint, cls: cover, opacity: 0 }));
+    at += span;
+  });
+  p.push(group(until(ASKED), bubble.join("")));
+  y += 10 + qLines.length * 17 + 8;
+
+  // The two tool calls: a spinner until Argus answers, then a tick and what
+  // came back.
+  const toolCall = (top, name, result, start, back) => {
+    const spin = m.loop(0.8, "to{transform:rotate(360deg)}", "center");
+    const out = [rect(14, top, CW - 28, 38, { rx: 7, fill: t.layer, stroke: t.stroke })];
+    out.push(group(m.shown([[start, back]], 0.1), `<g transform="translate(27 ${top + 12})"><circle class="${spin}" r="4.6" fill="none" stroke="${t.accent}" stroke-width="1.6" stroke-linecap="round" pathLength="100" stroke-dasharray="68 100"/></g>`, { rest: 0 }));
+    out.push(group(until(back), tick(22, top + 7.5, ok, 1.6) + c.ftext(38, top + 30, result, CW - 66, { size: 11, min: 9.5, fill: t.ink2 })));
+    out.push(text(38, top + 16, `argus · ${name}`, { size: 11, fill: t.ink, cls: "mono" }));
+    return group(until(start), out.join(""));
+  };
+  p.push(toolCall(y, "find_history_events", say.found, TOOL1, BACK1));
+  y += 44;
+  p.push(toolCall(y, "get_history_processes", `HandBrakeCLI.exe ${num("71%")} · Code.exe ${num("9%")} · msedge.exe ${num("4%")}`, TOOL2, BACK2));
+  y += 48;
+
+  // The answer, smaller where a language needs the room.
+  const answer = say.a.replace("{low}", tr("processes:priority.idle"));
+  let size = 12;
+  let lines = wrap(c, answer, CW - 28, size);
+  while (y + lines.length * size * 1.5 > H - 6 && size > 10) lines = wrap(c, answer, CW - 28, (size -= 0.5));
+  if (y + lines.length * size * 1.5 > H - 6) throw Error(`${L.lang}: the AI demo's answer does not fit`);
+  p.push(group(until(ANSWER), lines.map((l, i) => textRuns(14, y + size + i * size * 1.5, l.parts, { size, fill: t.ink })).join("")));
+
+  // MCP between the two: a dot carries each answer back.
+  const FX = CW + 4;
+  const FW = 478 - CW - 8;
+  p.push(text(CW + 23, 121, "MCP", { size: 10, fill: t.ink3, weight: 600, anchor: "middle" }), `<path d="M${FX} 130.5h${FW}" stroke="${t.ink3}" stroke-opacity="0.7" stroke-dasharray="3 3"/>`);
+  const carry = (a) => [
+    [a - 0.01, { o: 0, x: 0 }],
+    [a, { o: 1, x: 0 }, "move"],
+    [a + 0.5, { o: 1, x: -(FW - 8) }],
+    [a + 0.51, { o: 0, x: -(FW - 8) }],
+  ];
+  p.push(`<circle class="${m.cls([...carry(BACK1 - 0.55), ...carry(BACK2 - 0.55)])}" cx="${n(FX + FW - 4)}" cy="130.5" r="3.5" fill="${t.accent}" opacity="0"/>`);
+
+  // The Argus history page: CPU from 12:00 to 18:00 in 5-minute steps, the
+  // span found by the first call, and the busiest processes in it.
+  const g = [chrome(c, 5, 432)];
+  g.push(rect(10, 38, 412, 124, { rx: 6, fill: t.layer, stroke: t.stroke }));
+  g.push(rect(22, 46.5, 7, 7, { rx: 1.5, fill: t.cpu }));
+  const nf = fit(tr("history:reading.long.cpu"), 200, 11, 10, 600);
+  g.push(text(34, 53.5, nf.text, { size: nf.size, fill: t.ink, weight: 600 }));
+  let seed = 11;
+  const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const cpu = Array.from({ length: 73 }, (_, i) => {
+    let v = 13 + 6 * Math.sin(i / 4.3) + r() * 8 + (i >= 18 && i <= 21 ? 16 : 0);
+    if (i >= 37 && i <= 40) v = 90 + r() * 8;
+    if (i === 36 || i === 41) v = 52 + r() * 10;
+    return Math.max(3, Math.min(99, v));
+  });
+  const X0 = 22;
+  const PW = 388;
+  const TOP = 78;
+  const BASE = 140;
+  const px = (i) => X0 + (i / 72) * PW;
+  const py = (v) => BASE - (v / 100) * (BASE - TOP);
+  for (const [i, label, anchor] of [[0, "12:00", "start"], [36, "15:00", "middle"], [72, "18:00", "end"]])
+    g.push(`<path d="M${n(px(i))} ${TOP}V${BASE}" stroke="${t.stroke}"/>`, text(px(i), 153, label, { size: 10, fill: t.ink3, anchor }));
+  const pts = cpu.map((v, i) => `${n(px(i))} ${n(py(v))}`);
+  g.push(`<path d="M${X0} ${BASE}L${pts.join("L")}L${X0 + PW} ${BASE}Z" fill="${t.cpu}" fill-opacity="0.16"/><path d="M${pts.join("L")}" fill="none" stroke="${t.cpu}" stroke-width="1.3" stroke-linejoin="round"/>`);
+  const [a, b] = [px(36.6), px(40.4)];
+  g.push(
+    group(
+      until(BAND),
+      rect(a, 62, b - a, BASE - 62, { fill: t.accent, opacity: 0.12 }) +
+        `<path d="M${n(a + 0.5)} 62V${BASE}M${n(b - 0.5)} 62V${BASE}" stroke="${t.accent}" stroke-opacity="0.7"/>` +
+        text(px(38.5), 72.5, "15:05–15:20", { size: 10.5, fill: t.accent, weight: 600, anchor: "middle" }),
+    ),
+  );
+
+  // The process table: the latest processes, then those of the span.
+  g.push(rect(10, 168, 412, 84, { rx: 6, fill: t.layer, stroke: t.stroke }));
+  const modes = [tr("history:table.modeMoment"), tr("history:table.modeRange")];
+  const seg = { size: 10, h: 18, base: 12.5, pad: 14 };
+  const toggleW = segments(c, 0, 0, modes, seg).w;
+  const head = (title, mode) => {
+    const tf = fit(title, 392 - toggleW - 10, 11.5, 10, 600);
+    const s = segments(c, 22 + w(tf.text, tf.size, 600) + 10, 173, modes, seg);
+    return text(22, 186, tf.text, { size: tf.size, fill: t.ink, weight: 600 }) + s.frame + segLabels(c, s, 173) + segChecked(c, s, mode, 173);
+  };
+  const heat = (v, lo, hi) => Math.max(0, Math.min(1, (v - lo) / (hi - lo)));
+  const row = ([icon, exe, cpuV, mem, mb], i) => {
+    const ry = 194 + i * 18;
+    const out = [];
+    const kc = heat(cpuV, 1, 40);
+    const km = heat(mb, 200, 2048);
+    if (kc > 0) out.push(rect(262, ry + 1, 68, 15, { fill: t.heat(kc) }));
+    if (km > 0) out.push(rect(334, ry + 1, 82, 15, { fill: t.heat(km) }));
+    out.push(`<g transform="translate(22 ${ry + 2.5}) scale(.75) translate(-22 ${-(ry + 2.5)})">${glyph(icon, 22, ry + 2.5, t)}</g>`);
+    out.push(text(40, ry + 12.5, exe, { size: 11, fill: t.ink }), text(326, ry + 12.5, num(`${cpuV.toFixed(1)}%`), { size: 11, fill: t.ink, anchor: "end" }), text(410, ry + 12.5, num(mem), { size: 11, fill: t.ink, anchor: "end" }));
+    return out.join("");
+  };
+  // Shown until the span's rows come, and again after the fade back.
+  const latest = m.cls([
+    [0, { o: 1 }],
+    [ROWS - 0.2, { o: 1 }, "out"],
+    [ROWS, { o: 0 }],
+    [END, { o: 0 }, "out"],
+    [END + 0.3, { o: 1 }],
+  ]);
+  g.push(
+    group(
+      latest,
+      head(tr("history:table.live"), 0) +
+        [
+          ["globe", "msedge.exe", 3.1, "2.67 GB", 2734],
+          ["code", "Code.exe", 1.4, "1.34 GB", 1372],
+          ["folder", "explorer.exe", 0.2, "167.5 MB", 167.5],
+        ]
+          .map(row)
+          .join(""),
+      { rest: 0 },
+    ),
+    group(until(ROWS - 0.05), head(tr("history:table.range", { range: "15:05–15:20" }), 1)),
+    ...[
+      ["film", "HandBrakeCLI.exe", 71.2, "1.82 GB", 1864],
+      ["code", "Code.exe", 9.1, "1.34 GB", 1372],
+      ["globe", "msedge.exe", 4.3, "611.8 MB", 611.8],
+    ].map((it, i) => group(until(ROWS + 0.09 * i), row(it, i))),
+  );
+  p.push(group(null, g.join(""), { x: 478 }));
+  return p.join("");
+}
+
 // Loop lengths and start offsets: the six tiles share a page, so their
-// pointers move at different moments.
+// pointers move at different moments; the wide AI tile has its own row.
 const SCENES = {
   processes: { draw: processes, dur: 10, phase: 0 },
   performance: { draw: performance, dur: 8, phase: 0 },
@@ -1307,7 +1613,11 @@ const SCENES = {
   files: { draw: files, dur: 10, phase: 6.1 },
   rules: { draw: rules, dur: 9, phase: 4.6 },
   ports: { draw: ports, dur: 10, phase: 1.7 },
+  ai: { draw: ai, dur: 12, phase: 0, width: 910 },
 };
+
+// The width a demo is drawn at; the height is always H.
+export const demoWidth = (id) => SCENES[id]?.width ?? W;
 
 // The title each demo carries (screen readers, hover).
 function title(id, c) {
@@ -1323,6 +1633,8 @@ function title(id, c) {
       return tr("fileLock:title");
     case "rules":
       return `${tr("processes:menu.setPriority")} · ${tr("common:efficiencyMode")}`;
+    case "ai":
+      return tr("settings:sections.ai");
     default:
       return tr("shell:page.network");
   }
@@ -1340,5 +1652,6 @@ export function featureDemo({ id, lang, theme, palette, strings, measure }) {
   const m = new Motion(scene.dur, scene.phase);
   const body = scene.draw(c, m);
   const name = esc(`Argus · ${title(id, c)}`);
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${name}"><title>${name}</title><style>text{font-family:${c.family};font-variant-numeric:tabular-nums}${m.css.join("")}@media (prefers-reduced-motion:reduce){*{animation:none!important}}</style>${body}</svg>`;
+  const width = demoWidth(id);
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${H}" viewBox="0 0 ${width} ${H}" role="img" aria-label="${name}"><title>${name}</title><style>text{font-family:${c.family};font-variant-numeric:tabular-nums}${m.css.join("")}@media (prefers-reduced-motion:reduce){*{animation:none!important}}</style>${body}</svg>`;
 }

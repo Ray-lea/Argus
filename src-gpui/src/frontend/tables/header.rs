@@ -76,8 +76,8 @@ impl NativeTable {
     /// list or another list that sizes its columns by their contents: the
     /// column edge within reach is marked. Returns whether the mark changed.
     fn track_edge(state: &mut TableState<Self>, at: Point<Pixels>, band: Bounds<Pixels>) -> bool {
-        let page = &state.delegate().page;
-        if page != "processes" && !fills(page) {
+        let page = state.delegate().page;
+        if page != Page::Processes && !fills(page) {
             return false;
         }
         // While an edge is pressed, it stays the marked one.
@@ -371,16 +371,17 @@ impl NativeTable {
         cx: &mut Context<TableState<Self>>,
     ) -> Option<AnyElement> {
         let field = self.fields.get(index)?;
-        let filter = column_filter(&self.page, field.key)?;
+        let filter = column_filter(self.page, field.key)?;
         let column = field.key;
         let owner = self.owner.upgrade()?;
         let app = owner.read(cx);
         let active = app
+            .table_chrome
             .filters
             .get(filter.preference)
             .is_some_and(|f| f != "all");
         let anchor: SharedString = filter.anchor().into();
-        let anchors = app.ui.anchors.clone();
+        let anchors = app.nav.anchors.clone();
         let p = Palette::current(cx);
         let tip: SharedString = tr!("common.filterColumn", column = field.label.clone()).into();
         let owner = self.owner.clone();
@@ -442,7 +443,7 @@ impl NativeTable {
         window: &mut Window,
         cx: &mut Context<TableState<Self>>,
     ) -> AnyElement {
-        let movable = self.page == "processes"
+        let movable = self.page == Page::Processes
             && self.columns.get(index).is_some_and(|column| column.movable);
         let button = match self.fields.get(index).filter(|_| movable) {
             Some(field) => {

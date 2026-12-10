@@ -4,6 +4,13 @@ import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { Browser } from "./browser.mjs";
+import { checkDemoMotion, checkTourHandOver } from "./check-demo-motion.mjs";
+import {
+  checkPerformanceCompact,
+  checkPickerZoom,
+  checkProcessOverviewCompact,
+  checkWindowCaptionWithExpandedSideNavigation,
+} from "./check-performance-compact.mjs";
 import { workDir } from "./paths.mjs";
 
 const base = new URL(process.argv[2] ?? "http://127.0.0.1:4321").origin;
@@ -34,6 +41,16 @@ async function clean(page, where) {
 }
 
 try {
+  await checkDemoMotion(browser, base);
+  await checkTourHandOver(browser, base);
+  results.push({ performanceCompact: await checkPerformanceCompact(browser, base, output) });
+  results.push({ pickerZoom: await checkPickerZoom(browser, base) });
+  const processOverviewCompact = await checkProcessOverviewCompact(browser, base, output);
+  results.push({ processOverviewCompact });
+  assert(processOverviewCompact.passed, "The Processes overview keeps a selectable Apps row at compact window sizes");
+  const windowCaption = await checkWindowCaptionWithExpandedSideNavigation(browser, base, output);
+  results.push({ windowCaption });
+  assert(windowCaption.passed, "The compact caption and expanded side navigation follow native layout rules");
   for (const [width, height] of [
     [1440, 900],
     [768, 1024],
@@ -49,8 +66,17 @@ try {
     const plain = await still.eval(() => ({
       title: document.querySelector("h1")?.textContent.trim(),
       rows: document.querySelectorAll(".a-tbody .a-tr").length,
+      overviewHeight: document.querySelector(".a-vitals")?.offsetHeight ?? 0,
+      cards: document.querySelector(".feature-cards")?.offsetHeight ?? 0,
     }));
     assert(plain.title && plain.rows > 10, "The first screen renders without scripts");
+    // A phone held upright shows the README's feature demos in place of the
+    // desktop, which is then left out of the layout.
+    if (mobile) assert(plain.cards > 0, "A phone held upright shows the feature demos without scripts");
+    else {
+      assert(plain.overviewHeight > 0, "The regular window renders its overview band before hydration");
+      assert.equal(plain.cards, 0, "Only a phone held upright shows the feature demos");
+    }
     await still.close();
 
     const page = await browser.newPage({ width, height, mobile, reducedMotion: true, scheme: "light" });
@@ -190,8 +216,9 @@ try {
     // Enter opens the highlighted result in place once the list has settled.
     await page.waitFor(() => !!document.querySelector('[role="dialog"] [role="option"][aria-selected="true"]'));
     await new Promise((resolve) => setTimeout(resolve, 400));
-    await page.key("Enter", { code: "Enter", keyCode: 13 });
+    // Read before the key: the result can open before a later read, which would then wait for a change already made.
     const before = await page.eval(() => location.href);
+    await page.key("Enter", { code: "Enter", keyCode: 13 });
     await page.waitFor((href) => location.href !== href && !document.querySelector('[role="dialog"] input'), before);
     assert(await page.eval(() => window.argusSamePage === true), "Search opens results without reloading");
     await clean(page, target);

@@ -1,26 +1,40 @@
-//! Windows CPU clocks from PCW, plus PDH thermal, power and idle readings.
+//! Windows CPU clocks from PCW, plus PDH power and idle readings.
+//!
+//! PDH `\Thermal Zone Information(*)` is intentionally not queried: evaluating
+//! `_TMP` wakes Windows' passive thermal state machine on laptops whose
+//! firmware leaves low reference `_PSV` trip points in dormant event-driven
+//! ACPI thermal zones, latching CPU throttling until reboot.
 
-use serde::Serialize;
-use std::cell::OnceCell;
-use std::sync::Arc;
+#[cfg(windows)]
+mod worker;
+
+use serde::{Deserialize, Serialize};
+#[cfg(windows)]
+use std::{cell::OnceCell, sync::Arc, time::Instant};
+#[cfg(windows)]
 use windows::Win32::System::Performance::PDH_HCOUNTER;
+#[cfg(windows)]
 use windows::core::w;
 
-use super::{CpuInfo, clock};
+#[cfg(any(windows, test))]
+use super::CpuInfo;
+#[cfg(windows)]
+use super::clock;
+#[cfg(windows)]
 use crate::pdh::{self, Query};
+#[cfg(windows)]
 use crate::util::AlignedBuf;
+#[cfg(windows)]
+use worker::{BoundedWorker, SampleOutcome};
 
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ThermalZone {
-    /// ACPI name without the `\_TZ.` prefix, e.g. `TZ01`.
-    pub name: String,
-    pub celsius: f32,
-}
-
-/// RAPL power domains, in watts; None when no valid reading is available.
-#[derive(Debug, Clone, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
+/// CPU power domains, in watts; None when no valid reading is available.
+/// RAPL meters (`RAPL_Package0_PKG` and so on) give every domain. An ARM64 PC,
+/// such as a Snapdragon one, has no RAPL and may name its energy meter rails
+/// after Microsoft's EMI rail taxonomy; its `CPU` rails then give the cores
+/// (see `CPU_RAILS`). Other rails (`GPU`, `NPU`, ...) are not attributed to a
+/// device.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct CpuPower {
     /// The whole package (cores, graphics, uncore).
     pub package: Option<f32>,
@@ -31,125 +45,602 @@ pub struct CpuPower {
     pub memory: Option<f32>,
 }
 
-impl CpuPower {
-    fn add_meter(&mut self, name: &str, milliwatts: f64) {
-        // PDH already checked counter status. Zero is a valid idle reading,
-        // not an absent domain; invalid readings must not turn into zero.
-        if !milliwatts.is_finite() || milliwatts < 0.0 || name == "_Total" {
-            return;
-        }
-        let slot = match name.rsplit('_').next() {
-            Some("PKG") => &mut self.package,
-            Some("PP0") => &mut self.cores,
-            Some("PP1") => &mut self.graphics,
-            Some("DRAM") => &mut self.memory,
-            _ => return,
-        };
-        // Several packages add up.
-        let watts = f64::from(slot.unwrap_or(0.0)) + milliwatts / 1000.0;
-        if watts <= f64::from(f32::MAX) {
-            *slot = Some(watts as f32);
+/// Power domains supplied by the meter, and the request time on first
+/// delivery. History omits these domains on subsequent deliveries and when
+/// the original request belongs to a different frame.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct MeterPowerOrigin {
+    pub first_request_ms: Option<i64>,
+    pub package: bool,
+    pub cores: bool,
+    pub graphics: bool,
+    pub memory: bool,
+}
+
+#[cfg(windows)]
+impl MeterPowerOrigin {
+    /// Every reading in `power`.
+    fn of(power: &CpuPower, first_request_ms: Option<i64>) -> Self {
+        Self {
+            first_request_ms,
+            package: power.package.is_some(),
+            cores: power.cores.is_some(),
+            graphics: power.graphics.is_some(),
+            memory: power.memory.is_some(),
         }
     }
 }
 
-#[derive(Debug, Clone, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
+/// Where `CpuPower` came from, for the diagnostics log.
+#[cfg(any(windows, test))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PowerSource {
+    Rapl,
+    CpuRails,
+    None,
+}
+
+/// Whether `CPU` energy meter rails may stand in for missing RAPL CPU meters.
+/// Not on x64: there the kernel sensors fill a missing Windows RAPL meter from
+/// the RAPL MSRs, and package and core power must come from one measurement.
+#[cfg(any(windows, test))]
+const CPU_RAILS: bool = cfg!(not(target_arch = "x86_64"));
+
+#[cfg(any(windows, test))]
+impl CpuPower {
+    /// One sample of `\Energy Meter(*)\Power`, in milliwatts per instance.
+    #[cfg(test)]
+    fn from_meters(meters: &[(String, f64)], cpu_rails: bool) -> (Self, PowerSource) {
+        let mut iter = meters.iter().map(|(name, mw)| (name.as_str(), *mw));
+        Self::from_each(
+            |f| {
+                for (name, mw) in &mut iter {
+                    f(name, mw);
+                }
+            },
+            cpu_rails,
+        )
+    }
+
+    fn from_each(
+        visit: impl FnOnce(&mut dyn FnMut(&str, f64)),
+        cpu_rails: bool,
+    ) -> (Self, PowerSource) {
+        let mut power = Self::default();
+        // Microsoft's taxonomy: a rail named exactly `CPU` is the whole
+        // component; without one, the `CPU_*` rails add up.
+        let (mut whole, mut parts) = (None, None);
+        let mut rapl_cpu = false;
+        let mut fold = |name: &str, milliwatts: f64| {
+            let rail = cpu_rail(name).filter(|_| cpu_rails);
+            let slot = match (rail, name.rsplit('_').next()) {
+                (Some(true), _) => &mut whole,
+                (Some(false), _) => &mut parts,
+                (None, Some(domain @ ("PKG" | "PP0"))) => {
+                    rapl_cpu = true;
+                    if domain == "PKG" {
+                        &mut power.package
+                    } else {
+                        &mut power.cores
+                    }
+                }
+                (None, Some("PP1")) => &mut power.graphics,
+                (None, Some("DRAM")) => &mut power.memory,
+                _ => return,
+            };
+            add_watts(slot, name, milliwatts);
+        };
+        visit(&mut fold);
+        // A RAPL package or core meter decides, even while its reading is
+        // invalid: CPU power never mixes RAPL with another meter.
+        if rapl_cpu {
+            return (power, PowerSource::Rapl);
+        }
+        power.cores = whole.or(parts);
+        let source = if power.cores.is_some() {
+            PowerSource::CpuRails
+        } else {
+            PowerSource::None
+        };
+        (power, source)
+    }
+}
+
+/// `Some(true)` for a rail named `CPU`, `Some(false)` for `CPU_*`, ignoring case.
+#[cfg(any(windows, test))]
+fn cpu_rail(name: &str) -> Option<bool> {
+    if name.eq_ignore_ascii_case("CPU") {
+        return Some(true);
+    }
+    let prefix = name.get(..4)?;
+    (prefix.eq_ignore_ascii_case("CPU_") && name.len() > 4).then_some(false)
+}
+
+#[cfg(any(windows, test))]
+fn add_watts(slot: &mut Option<f32>, name: &str, milliwatts: f64) {
+    // PDH already checked counter status. Zero is a valid idle reading,
+    // not an absent domain; invalid readings must not turn into zero.
+    if !milliwatts.is_finite() || milliwatts < 0.0 || name == "_Total" {
+        return;
+    }
+    // Several packages or rails add up.
+    let watts = f64::from(slot.unwrap_or(0.0)) + milliwatts / 1000.0;
+    if watts <= f64::from(f32::MAX) {
+        *slot = Some(watts as f32);
+    }
+}
+
+/// One line per process with every energy meter Windows reports, the raw
+/// readings included (`n/a` for one without a valid reading yet), so a
+/// report from an unfamiliar PC shows which rails there are and which ones
+/// were skipped. Meters that appear after a line that listed none get one
+/// more.
+#[cfg(windows)]
+fn log_sources(meters: &[(String, Option<f64>)], source: PowerSource) {
+    static LOGGED: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+    let level = if meters.iter().any(|(name, _)| name != "_Total") {
+        2
+    } else {
+        1
+    };
+    if LOGGED.fetch_max(level, std::sync::atomic::Ordering::Relaxed) >= level {
+        return;
+    }
+    let source = match source {
+        PowerSource::Rapl => "RAPL",
+        PowerSource::CpuRails => "CPU rails",
+        PowerSource::None => "none",
+    };
+    log::info!(
+        target: "argus_diagnostics",
+        "sensor sources: cpu power={source}; energy meters: {}",
+        source_list(meters, |mw| mw.map_or_else(
+            || "n/a".to_owned(),
+            |mw| format!("{mw:.0} mW")
+        )),
+    );
+}
+
+/// `name=value, ...` without `_Total`, at most 64 entries of bounded names.
+#[cfg(any(windows, test))]
+fn source_list<T>(items: &[(String, T)], value: impl Fn(&T) -> String) -> String {
+    const MAX: usize = 64;
+    let items: Vec<_> = items.iter().filter(|(name, _)| name != "_Total").collect();
+    if items.is_empty() {
+        return "none".into();
+    }
+    let mut out = Vec::with_capacity(items.len().min(MAX) + 1);
+    for (raw, v) in items.iter().take(MAX) {
+        // Names come from firmware and drivers: bound and escape them.
+        let mut name = String::new();
+        for c in raw.chars().take(64) {
+            if c.is_control() {
+                name.extend(c.escape_default());
+            } else {
+                name.push(c);
+            }
+        }
+        out.push(format!("{name}={}", value(v)));
+    }
+    if items.len() > MAX {
+        out.push(format!("{} more", items.len() - MAX));
+    }
+    out.join(", ")
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct CpuIdle {
     pub c1: Option<f32>,
     pub c2: Option<f32>,
     pub c3: Option<f32>,
 }
 
+#[cfg(any(windows, test))]
 #[derive(Debug, Clone, Default)]
 pub struct SensorSample {
     /// Overall clock in MHz; direct Windows readings take priority.
     pub cpu_mhz: Option<u32>,
     /// Dense logical-processor order, matching CpuInfo::threads; 0 if unknown.
     pub core_mhz: Vec<u32>,
-    pub thermal: Vec<ThermalZone>,
     pub power: CpuPower,
+    pub meter_power_origin: MeterPowerOrigin,
     pub idle: Vec<CpuIdle>,
 }
 
-pub(crate) struct Sensors {
-    raw_clocks: Option<clock::Query>,
-    query: Option<Query>,
-    buf: AlignedBuf,
-    nominal_mhz: OnceCell<Vec<Option<u32>>>,
+#[cfg(windows)]
+#[derive(Clone, Copy)]
+struct CpuPdhRequest {
+    need_perf: bool,
+}
+
+#[cfg(windows)]
+struct CpuPdhReading {
+    direct_clocks: Option<(Option<u32>, Vec<u32>)>,
+    perf: Vec<(String, f64)>,
+    idle: Vec<CpuIdle>,
+}
+
+#[cfg(windows)]
+struct CpuPdhState {
     cpu: Arc<CpuInfo>,
-    /// Direct MHz readings for logical processors and their total.
+    query: Query,
+    buf: AlignedBuf,
     core_freq: Option<PDH_HCOUNTER>,
-    /// Performance relative to each processor's nominal frequency.
     core_perf: Option<PDH_HCOUNTER>,
-    zones: Option<PDH_HCOUNTER>,
-    /// Zones in tenths of a kelvin (`High Precision Temperature`) rather than kelvin.
-    zones_precise: bool,
-    energy: Option<PDH_HCOUNTER>,
     idle: [Option<PDH_HCOUNTER>; 3],
 }
 
-// PDH handles are process-wide; the sampler uses them from one thread at a time.
-unsafe impl Send for Sensors {}
-
-impl Sensors {
-    pub fn new(cpu: Arc<CpuInfo>) -> Self {
-        let raw_clocks = clock::Query::open(&cpu);
-        let query = Query::open();
-        let add = |path| query.as_ref()?.add(path);
-        let core_freq = if raw_clocks.is_none() {
-            add(w!(r"\Processor Information(*)\Actual Frequency"))
+#[cfg(windows)]
+impl CpuPdhState {
+    fn open(cpu: Arc<CpuInfo>, need_direct_freq: bool) -> Option<Self> {
+        let query = Query::open()?;
+        let core_freq = if need_direct_freq {
+            query.add(w!(r"\Processor Information(*)\Actual Frequency"))
         } else {
             None
         };
-        let core_perf = add(w!(r"\Processor Information(*)\% Processor Performance"));
-        let mut zones_precise = true;
-        let mut zones = add(w!(
-            r"\Thermal Zone Information(*)\High Precision Temperature"
-        ));
-        if zones.is_none() {
-            zones_precise = false;
-            zones = add(w!(r"\Thermal Zone Information(*)\Temperature"));
-        }
-        let energy = add(w!(r"\Energy Meter(*)\Power"));
+        let core_perf = query.add(w!(r"\Processor Information(*)\% Processor Performance"));
         let idle = [
-            add(w!(r"\Processor Information(*)\% C1 Time")),
-            add(w!(r"\Processor Information(*)\% C2 Time")),
-            add(w!(r"\Processor Information(*)\% C3 Time")),
+            query.add(w!(r"\Processor Information(*)\% C1 Time")),
+            query.add(w!(r"\Processor Information(*)\% C2 Time")),
+            query.add(w!(r"\Processor Information(*)\% C3 Time")),
         ];
-        // Rate counters need a first collection to have something to diff against.
-        if let Some(query) = &query {
-            query.collect();
+        if core_freq.is_none() && core_perf.is_none() && idle.iter().all(Option::is_none) {
+            return None;
         }
-        Self {
-            raw_clocks,
+        // Rate counters need a first collection to have something to diff against.
+        query.collect();
+        Some(Self {
+            cpu,
             query,
             buf: AlignedBuf::with_capacity(16 * 1024),
-            nominal_mhz: OnceCell::new(),
-            cpu,
             core_freq,
             core_perf,
-            zones,
-            zones_precise,
-            energy,
             idle,
+        })
+    }
+
+    fn sample(&mut self, req: CpuPdhRequest) -> SampleOutcome<CpuPdhReading> {
+        if !self.query.collect() {
+            return SampleOutcome::keep(None);
+        }
+        let direct_clocks = self.core_freq.map(|c| {
+            let mut cores = vec![0; self.cpu.threads.len()];
+            let mut total = None;
+            pdh::each_uncapped(c, &mut self.buf, |name, value| {
+                if name == "_Total" {
+                    total = valid_mhz(value);
+                } else if let Some(index) = self.cpu.counter_index(name) {
+                    cores[index] = valid_mhz(value).unwrap_or(0);
+                }
+            });
+            (clock_total(total, &cores, self.cpu.logical), cores)
+        });
+        let mut perf = Vec::new();
+        if req.need_perf
+            && let Some(c) = self.core_perf
+        {
+            pdh::each_uncapped(c, &mut self.buf, |name, value| {
+                perf.push((name.to_owned(), value));
+            });
+        }
+        let mut idle = vec![CpuIdle::default(); self.cpu.threads.len()];
+        for (state, counter) in self.idle.iter().enumerate() {
+            let Some(counter) = counter else { continue };
+            pdh::each(*counter, &mut self.buf, |name, value| {
+                let Some(index) = self.cpu.counter_index(name) else {
+                    return;
+                };
+                if !value.is_finite() || !(0.0..=100.01).contains(&value) {
+                    return;
+                }
+                idle.resize_with(idle.len().max(index + 1), CpuIdle::default);
+                let reading = Some(value.min(100.0) as f32);
+                match state {
+                    0 => idle[index].c1 = reading,
+                    1 => idle[index].c2 = reading,
+                    _ => idle[index].c3 = reading,
+                }
+            });
+        }
+        SampleOutcome::keep(Some(CpuPdhReading {
+            direct_clocks,
+            perf,
+            idle,
+        }))
+    }
+}
+
+/// The wait after the first Energy Meter collection that gives no meter to
+/// read; it doubles with each such collection in a row.
+#[cfg(any(windows, test))]
+const METER_RETRY_FIRST: std::time::Duration = std::time::Duration::from_secs(1);
+/// The longest wait between collections that give no meter: no more than
+/// one collection a minute while the provider fails or lists none, never
+/// more often than the sampling interval asks, and meters that come back or
+/// register late are read within a minute.
+#[cfg(any(windows, test))]
+const METER_RETRY_MAX: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// What an Energy Meter collection gave.
+#[cfg(any(windows, test))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MeterListing {
+    /// `PdhCollectQueryData` failed.
+    CollectFailed,
+    /// PDH did not return the instance array.
+    ListFailed,
+    /// The array names no meter, `_Total` aside: none registered yet, or
+    /// none on this machine.
+    Empty,
+    /// At least one meter, its reading valid yet or not.
+    Listed,
+}
+
+/// When the Energy Meter query is collected. A collection that gives no
+/// meter to read, whatever the reason, only means none for now: the next
+/// comes after a backoff. Only an unsupported operation or an invalid fixed
+/// counter path ends the worker during setup.
+#[cfg(any(windows, test))]
+#[derive(Debug, Default)]
+struct MeterWatch {
+    misses: u32,
+    resume_at: Option<std::time::Instant>,
+}
+
+#[cfg(any(windows, test))]
+impl MeterWatch {
+    /// Whether to collect for this sample: not while backing off.
+    fn due(&self, now: std::time::Instant) -> bool {
+        self.resume_at.is_none_or(|at| now >= at)
+    }
+
+    /// What a collection gave. Listed meters end any backoff; anything else
+    /// starts or lengthens one, with no PDH call at all until it is over.
+    fn record(&mut self, now: std::time::Instant, listing: MeterListing) {
+        if listing == MeterListing::Listed {
+            self.misses = 0;
+            self.resume_at = None;
+            return;
+        }
+        self.misses = self.misses.saturating_add(1);
+        let backoff = METER_RETRY_FIRST
+            .saturating_mul(2u32.saturating_pow(self.misses - 1))
+            .min(METER_RETRY_MAX);
+        self.resume_at = Some(now + backoff);
+    }
+}
+
+/// One Energy Meter sample, or `None` while backing off. `collect` and
+/// `list` stand for the PDH calls: `list` passes every instance with its
+/// reading, `None` for one not valid yet, and returns false when PDH did not
+/// return the array. Every instance but `_Total` is a meter, valid yet or
+/// not; the power adds up the valid readings.
+#[cfg(any(windows, test))]
+fn sample_meters(
+    watch: &mut MeterWatch,
+    now: std::time::Instant,
+    collect: impl FnOnce() -> bool,
+    list: impl FnOnce(&mut dyn FnMut(&str, Option<f64>)) -> bool,
+) -> Option<(MeterListing, CpuPower, PowerSource)> {
+    if !watch.due(now) {
+        return None;
+    }
+    let mut listing = MeterListing::CollectFailed;
+    let (mut power, mut source) = (CpuPower::default(), PowerSource::None);
+    if collect() {
+        let (mut returned, mut meters) = (false, false);
+        (power, source) = CpuPower::from_each(
+            |fold| {
+                returned = list(&mut |name: &str, value: Option<f64>| {
+                    meters |= name != "_Total";
+                    if let Some(milliwatts) = value {
+                        fold(name, milliwatts);
+                    }
+                });
+            },
+            CPU_RAILS,
+        );
+        listing = match (returned, meters) {
+            (false, _) => MeterListing::ListFailed,
+            (true, false) => MeterListing::Empty,
+            (true, true) => MeterListing::Listed,
+        };
+    }
+    watch.record(now, listing);
+    if listing != MeterListing::Listed {
+        (power, source) = (CpuPower::default(), PowerSource::None);
+    }
+    Some((listing, power, source))
+}
+
+#[cfg(windows)]
+struct EnergyPdhState {
+    counter: Option<(Query, PDH_HCOUNTER)>,
+    buf: AlignedBuf,
+    watch: MeterWatch,
+    /// Collections that returned the instance array. The meters are logged
+    /// from the second on, the first with a whole sampling interval behind
+    /// its readings.
+    listings: u8,
+    /// Whether the meters have been logged; until then every listing is
+    /// kept for the log.
+    logged: bool,
+}
+
+#[cfg(windows)]
+impl EnergyPdhState {
+    fn open() -> Option<Self> {
+        Self::open_with(Self::open_counter())
+    }
+
+    fn open_counter() -> Result<(Query, PDH_HCOUNTER), u32> {
+        let query = Query::try_open()?;
+        let energy = query.try_add(w!(r"\Energy Meter(*)\Power"))?;
+        query.collect();
+        Ok((query, energy))
+    }
+
+    fn open_with(result: Result<(Query, PDH_HCOUNTER), u32>) -> Option<Self> {
+        let mut state = Self {
+            counter: None,
+            buf: AlignedBuf::with_capacity(16 * 1024),
+            watch: MeterWatch::default(),
+            listings: 0,
+            logged: false,
+        };
+        state.connected(result, Instant::now()).then_some(state)
+    }
+
+    fn connected(&mut self, result: Result<(Query, PDH_HCOUNTER), u32>, now: Instant) -> bool {
+        use windows::Win32::System::Performance::{
+            PDH_CSTATUS_BAD_COUNTERNAME, PDH_NOT_IMPLEMENTED,
+        };
+        match result {
+            Ok(counter) => {
+                self.counter = Some(counter);
+                self.watch = MeterWatch::default();
+            }
+            Err(status) => {
+                log_sources(&[], PowerSource::None);
+                if matches!(status, PDH_CSTATUS_BAD_COUNTERNAME | PDH_NOT_IMPLEMENTED) {
+                    return false;
+                }
+                self.watch.record(now, MeterListing::CollectFailed);
+            }
+        }
+        true
+    }
+
+    fn sample(&mut self) -> SampleOutcome<CpuPower> {
+        let now = Instant::now();
+        if self.counter.is_none()
+            && self.watch.due(now)
+            && !self.connected(Self::open_counter(), now)
+        {
+            return SampleOutcome::stop(None);
+        }
+        let Some((query, energy)) = &self.counter else {
+            return SampleOutcome::keep(None);
+        };
+        let buf = &mut self.buf;
+        let keep = !self.logged;
+        let mut listed = Vec::new();
+        let Some((listing, power, source)) = sample_meters(
+            &mut self.watch,
+            now,
+            || query.collect(),
+            |visit: &mut dyn FnMut(&str, Option<f64>)| {
+                pdh::each_value(*energy, buf, |name, value| {
+                    if keep {
+                        listed.push((name.to_owned(), value));
+                    }
+                    visit(name, value);
+                })
+            },
+        ) else {
+            return SampleOutcome::keep(None);
+        };
+        match listing {
+            MeterListing::CollectFailed => crate::diagnostics::warn(
+                "cpu sensors pdh",
+                "query=energy-meter; stage=collect; failed; retrying after a backoff",
+            ),
+            // PDH may well report a counter without instances this way too,
+            // as on a machine without meters: no warning, the same backoff.
+            MeterListing::ListFailed => {}
+            MeterListing::Empty | MeterListing::Listed => {
+                self.listings = self.listings.saturating_add(1);
+                if keep && self.listings >= 2 {
+                    log_sources(&listed, source);
+                    self.logged = listing == MeterListing::Listed;
+                }
+            }
+        }
+        SampleOutcome::keep((listing == MeterListing::Listed).then_some(power))
+    }
+}
+
+#[cfg(windows)]
+pub(crate) struct Sensors {
+    raw_clocks: Option<clock::Query>,
+    cpu_pdh: Option<BoundedWorker<CpuPdhRequest, CpuPdhReading>>,
+    energy_pdh: Option<BoundedWorker<i64, (i64, CpuPower)>>,
+    nominal_mhz: OnceCell<Vec<Option<u32>>>,
+    cpu: Arc<CpuInfo>,
+    /// The performance percentages the last sample was given, for the live
+    /// test to check its clocks against the same collection.
+    #[cfg(test)]
+    last_perf: Vec<(String, f64)>,
+}
+
+#[cfg(windows)]
+impl Sensors {
+    pub fn new(cpu: Arc<CpuInfo>) -> Self {
+        let raw_clocks = clock::Query::open(&cpu);
+        let need_direct_freq = raw_clocks.is_none();
+        let cpu_for_pdh = cpu.clone();
+        let cpu_pdh = BoundedWorker::spawn(
+            "argus-cpu-pdh",
+            "processor-info",
+            move || CpuPdhState::open(cpu_for_pdh, need_direct_freq),
+            CpuPdhState::sample,
+        );
+        let energy_pdh = BoundedWorker::spawn(
+            "argus-energy-pdh",
+            "energy-meter",
+            EnergyPdhState::open,
+            |state, request_ms| {
+                let reply = state.sample();
+                SampleOutcome {
+                    value: reply.value.map(|power| (request_ms, power)),
+                    stop: reply.stop,
+                }
+            },
+        );
+        Self {
+            raw_clocks,
+            cpu_pdh,
+            energy_pdh,
+            nominal_mhz: OnceCell::new(),
+            cpu,
+            #[cfg(test)]
+            last_perf: Vec::new(),
         }
     }
 
     pub fn sample(&mut self) -> SensorSample {
         let mut out = SensorSample::default();
-        let pdh_ready = self.query.as_ref().is_some_and(Query::collect);
-        let measured = if let Some(raw) = &mut self.raw_clocks {
-            raw.sample(&self.cpu)
-        } else {
-            let actual = self
-                .core_freq
-                .filter(|_| pdh_ready)
-                .map(|c| pdh::array_uncapped(c, &mut self.buf))
-                .unwrap_or_default();
-            pdh_clocks(&self.cpu, &actual)
+        let poll_started = Instant::now();
+        let raw_measured = self.raw_clocks.as_mut().map(|raw| raw.sample(&self.cpu));
+        let need_perf = match &raw_measured {
+            Some((_, cores)) => cores.len() != self.cpu.logical as usize || cores.contains(&0),
+            None => true,
         };
-        (out.cpu_mhz, out.core_mhz) = finish_clocks(
+        let req = CpuPdhRequest { need_perf };
+        if let Some(worker) = &mut self.cpu_pdh {
+            worker.start_poll(req);
+        }
+        if let Some(worker) = &mut self.energy_pdh {
+            worker.start_poll(meter_request_ms());
+        }
+
+        let cpu_reading = self
+            .cpu_pdh
+            .as_mut()
+            .and_then(|worker| worker.finish_poll(poll_started, || req))
+            .map(|reading| reading.value);
+        #[cfg(test)]
+        {
+            self.last_perf = cpu_reading.map_or_else(Vec::new, |reading| reading.perf.clone());
+        }
+        let measured = raw_measured.unwrap_or_else(|| {
+            cpu_reading
+                .and_then(|reading| reading.direct_clocks.clone())
+                .unwrap_or_else(|| (None, vec![0; self.cpu.threads.len()]))
+        });
+        (out.cpu_mhz, out.core_mhz) = finish_clocks_each(
             &self.cpu,
             measured,
             || {
@@ -162,59 +653,56 @@ impl Sensors {
                     })
                     .as_slice()
             },
-            || {
-                self.core_perf
-                    .filter(|_| pdh_ready)
-                    .map(|c| pdh::array_uncapped(c, &mut self.buf))
-                    .unwrap_or_default()
+            |visit| {
+                if let Some(reading) = cpu_reading {
+                    for (name, value) in &reading.perf {
+                        visit(name, *value);
+                    }
+                }
             },
         );
-        if !pdh_ready {
-            return out;
+        if let Some(reading) = cpu_reading {
+            out.idle = reading.idle.clone();
         }
-        out.idle
-            .resize_with(self.cpu.threads.len(), CpuIdle::default);
-        for (state, counter) in self.idle.iter().enumerate() {
-            let Some(counter) = counter else { continue };
-            for (name, value) in pdh::array(*counter, &mut self.buf) {
-                let Some(index) = self.cpu.counter_index(&name) else {
-                    continue;
-                };
-                if !value.is_finite() || !(0.0..=100.01).contains(&value) {
-                    continue;
-                }
-                out.idle
-                    .resize_with(out.idle.len().max(index + 1), CpuIdle::default);
-                let reading = Some(value.min(100.0) as f32);
-                match state {
-                    0 => out.idle[index].c1 = reading,
-                    1 => out.idle[index].c2 = reading,
-                    _ => out.idle[index].c3 = reading,
-                }
-            }
-        }
-
-        if let Some(c) = self.zones {
-            for (name, raw) in pdh::array(c, &mut self.buf) {
-                let kelvin = if self.zones_precise { raw / 10.0 } else { raw };
-                let celsius = (kelvin - 273.15) as f32;
-                // Zero kelvin or 0 °C means "not reported".
-                if celsius > 1.0 && celsius < 150.0 {
-                    let name = name.trim_start_matches(r"\_TZ.").to_string();
-                    out.thermal.push(ThermalZone { name, celsius });
-                }
-            }
-        }
-
-        if let Some(c) = self.energy {
-            for (name, milliwatts) in pdh::array(c, &mut self.buf) {
-                out.power.add_meter(&name, milliwatts);
-            }
+        (out.power, out.meter_power_origin) = meter_power(
+            self.energy_pdh
+                .as_mut()
+                .and_then(|worker| worker.finish_poll(poll_started, meter_request_ms)),
+        );
+        if self
+            .energy_pdh
+            .as_ref()
+            .is_some_and(BoundedWorker::is_stopped)
+        {
+            self.energy_pdh = None;
         }
         out
     }
 }
 
+#[cfg(windows)]
+fn meter_request_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as i64)
+}
+
+/// The display values and the origin of each meter-supplied domain.
+#[cfg(windows)]
+fn meter_power(
+    reading: Option<worker::Reading<'_, (i64, CpuPower)>>,
+) -> (CpuPower, MeterPowerOrigin) {
+    let Some(reading) = reading else {
+        return Default::default();
+    };
+    let (request_ms, power) = reading.value;
+    (
+        power.clone(),
+        MeterPowerOrigin::of(power, reading.new.then_some(*request_ms)),
+    )
+}
+
+#[cfg(any(windows, test))]
 fn performance_reference(cpu: &CpuInfo) -> Option<u32> {
     // A performance percentage has a nominal-performance denominator, not
     // the registry's TSC/reference MHz. Hybrid classes and multiple packages
@@ -250,6 +738,7 @@ fn clock_total(total: Option<u32>, cores: &[u32], logical: u32) -> Option<u32> {
     Some(((sum + cores.len() as u64 / 2) / cores.len() as u64) as u32)
 }
 
+#[cfg(test)]
 fn pdh_clocks(cpu: &CpuInfo, actual: &[(String, f64)]) -> (Option<u32>, Vec<u32>) {
     let mut cores = vec![0; cpu.threads.len()];
     let mut total = None;
@@ -263,11 +752,26 @@ fn pdh_clocks(cpu: &CpuInfo, actual: &[(String, f64)]) -> (Option<u32>, Vec<u32>
     (clock_total(total, &cores, cpu.logical), cores)
 }
 
+#[cfg(test)]
 fn finish_clocks<'a>(
+    cpu: &CpuInfo,
+    measured: (Option<u32>, Vec<u32>),
+    references: impl FnOnce() -> &'a [Option<u32>],
+    performance: impl FnOnce() -> Vec<(String, f64)>,
+) -> (Option<u32>, Vec<u32>) {
+    finish_clocks_each(cpu, measured, references, |visit| {
+        for (name, value) in performance() {
+            visit(&name, value);
+        }
+    })
+}
+
+#[cfg(any(windows, test))]
+fn finish_clocks_each<'a>(
     cpu: &CpuInfo,
     (total, mut cores): (Option<u32>, Vec<u32>),
     references: impl FnOnce() -> &'a [Option<u32>],
-    performance: impl FnOnce() -> Vec<(String, f64)>,
+    performance: impl FnOnce(&mut dyn FnMut(&str, f64)),
 ) -> (Option<u32>, Vec<u32>) {
     let full_topology = !cores.is_empty() && cores.len() == cpu.logical as usize;
     if full_topology && !cores.contains(&0) {
@@ -277,29 +781,35 @@ fn finish_clocks<'a>(
         );
     }
 
-    let percentages = performance();
-    if percentages.is_empty() {
-        return (total, cores);
-    }
-    let nominal_mhz = references();
-    // A system-wide percentage has a MHz denominator only when every
-    // processor reports the same nominal frequency.
-    let common = nominal_mhz.first().copied().flatten().filter(|base| {
-        full_topology
-            && nominal_mhz.len() == cores.len()
-            && nominal_mhz.iter().all(|v| *v == Some(*base))
-    });
+    let mut any = false;
+    let mut references = Some(references);
+    let mut nominal_mhz: Option<&[Option<u32>]> = None;
+    let mut common: Option<u32> = None;
     let mut fallback_total = None;
-    for (name, value) in percentages {
+    let mut apply = |name: &str, value: f64| {
+        let refs = *nominal_mhz.get_or_insert_with(|| {
+            let r = (references.take().unwrap())();
+            // A system-wide percentage has a MHz denominator only when every
+            // processor reports the same nominal frequency.
+            common = r.first().copied().flatten().filter(|base| {
+                full_topology && r.len() == cores.len() && r.iter().all(|v| *v == Some(*base))
+            });
+            r
+        });
+        any = true;
         let scaled = |base: u32| valid_mhz(f64::from(base) * value / 100.0);
         if name == "_Total" {
             fallback_total = common.and_then(scaled);
-        } else if let Some(index) = cpu.counter_index(&name)
+        } else if let Some(index) = cpu.counter_index(name)
             && cores[index] == 0
-            && let Some(base) = nominal_mhz.get(index).copied().flatten()
+            && let Some(base) = refs.get(index).copied().flatten()
         {
             cores[index] = scaled(base).unwrap_or(0);
         }
+    };
+    performance(&mut apply);
+    if !any {
+        return (total, cores);
     }
     (
         total.or_else(|| clock_total(fallback_total, &cores, cpu.logical)),
@@ -631,6 +1141,7 @@ mod tests {
         }
     }
 
+    #[cfg(windows)]
     #[test]
     #[ignore = "read-only CPU clock counters using the current account"]
     fn live_cpu_clocks() {
@@ -640,6 +1151,7 @@ mod tests {
         let named = named_query
             .as_ref()
             .and_then(|q| q.add(w!(r"\Processor Information(*)\Actual Frequency")));
+        let mut buf = AlignedBuf::with_capacity(16 * 1024);
         if let Some(q) = &named_query {
             q.collect();
         }
@@ -652,12 +1164,11 @@ mod tests {
             "performance percentage",
         ] {
             if path == "PCW without PDH" && saved.is_none() {
-                saved = sensors.query.take();
+                saved = sensors.cpu_pdh.take();
             }
             if path == "performance percentage" {
-                sensors.query = saved.take();
+                sensors.cpu_pdh = saved.take();
                 sensors.raw_clocks = None;
-                sensors.core_freq = None;
             }
             std::thread::sleep(std::time::Duration::from_millis(600));
             let started = std::time::Instant::now();
@@ -666,7 +1177,7 @@ mod tests {
             let reference = named
                 .filter(|_| named_query.as_ref().is_some_and(Query::collect))
                 .and_then(|c| {
-                    pdh::array_uncapped(c, &mut sensors.buf)
+                    pdh::array_uncapped(c, &mut buf)
                         .into_iter()
                         .find(|(n, _)| n == "_Total")
                         .and_then(|(_, v)| valid_mhz(v))
@@ -687,9 +1198,11 @@ mod tests {
                 let mhz = ((delta + base / 2) / base) as u32;
                 println!("_Total: delta33={delta} delta34={base} rounded_mhz={mhz}");
                 assert_eq!(sample.cpu_mhz, Some(mhz));
-            } else if let Some(perf) = sensors.core_perf {
-                for (name, percent) in pdh::array_uncapped(perf, &mut sensors.buf) {
-                    if let Some(index) = cpu.counter_index(&name)
+            } else {
+                // The percentages of the collection the sample used: another
+                // query collected at another time averages another interval.
+                for (name, percent) in &sensors.last_perf {
+                    if let Some(index) = cpu.counter_index(name)
                         && let Some(base) = sensors.nominal_mhz.get().and_then(|refs| refs[index])
                     {
                         assert_eq!(
@@ -702,13 +1215,165 @@ mod tests {
         }
     }
 
+    /// What PDH lists after a collection, as `sample_meters` takes it.
+    type Listing = fn(&mut dyn FnMut(&str, Option<f64>)) -> bool;
+
+    #[cfg(windows)]
+    #[test]
+    fn meter_initialization_retries_a_temporary_provider_error() {
+        use windows::Win32::System::Performance::{
+            PDH_MEMORY_ALLOCATION_FAILURE, PDH_NOT_IMPLEMENTED,
+        };
+        let state = EnergyPdhState::open_with(Err(PDH_MEMORY_ALLOCATION_FAILURE))
+            .expect("a temporary PDH error must leave the meter worker alive");
+        assert!(state.watch.resume_at.is_some());
+        assert!(EnergyPdhState::open_with(Err(PDH_NOT_IMPLEMENTED)).is_none());
+    }
+
+    /// A package meter reading 15 W, and `_Total`.
+    fn package_meter(visit: &mut dyn FnMut(&str, Option<f64>)) -> bool {
+        visit("RAPL_Package0_PKG", Some(15_000.0));
+        visit("_Total", Some(15_000.0));
+        true
+    }
+
+    /// A sample at `now` with PDH answering `collects` and `list`: what it
+    /// listed and the package power, or `None` without any PDH call.
+    fn sample_with(
+        watch: &mut MeterWatch,
+        now: std::time::Instant,
+        collects: bool,
+        list: Listing,
+    ) -> Option<(MeterListing, Option<f32>)> {
+        let called = std::cell::Cell::new(false);
+        let sample = sample_meters(
+            watch,
+            now,
+            || {
+                called.set(true);
+                collects
+            },
+            list,
+        );
+        assert_eq!(called.get(), sample.is_some());
+        sample.map(|(listing, power, _)| (listing, power.package))
+    }
+
+    /// A failed collection, an array PDH does not return, an empty one and
+    /// one with only `_Total`: no meter for now, never no meter for good.
+    #[test]
+    fn meters_that_appear_after_misses_are_read() {
+        let misses: [(bool, Listing); 4] = [
+            (false, |_| unreachable!("no listing without a collection")),
+            (true, |_| false),
+            (true, |_| true),
+            (true, |visit| {
+                visit("_Total", Some(0.0));
+                true
+            }),
+        ];
+        let read = Some((MeterListing::Listed, Some(15.0)));
+        for (collects, list) in misses {
+            let mut watch = MeterWatch::default();
+            let start = std::time::Instant::now();
+            // Two in a row, the second where a machine without meters used
+            // to be decided for good.
+            let miss = sample_with(&mut watch, start, collects, list).unwrap();
+            assert_ne!(miss.0, MeterListing::Listed);
+            assert_eq!(miss.1, None);
+            let again = start + METER_RETRY_FIRST;
+            assert_eq!(sample_with(&mut watch, again, collects, list), Some(miss));
+            // Meters registered meanwhile are read once the backoff is over,
+            // and from then on with every sample.
+            let after = again + METER_RETRY_FIRST * 2;
+            let early = after - std::time::Duration::from_millis(1);
+            assert_eq!(sample_with(&mut watch, early, true, package_meter), None);
+            assert_eq!(sample_with(&mut watch, after, true, package_meter), read);
+            assert_eq!(sample_with(&mut watch, after, true, package_meter), read);
+        }
+    }
+
+    /// Meters read at the first collection; the next one, which used to
+    /// decide whether the machine has meters, gets no array from PDH.
+    #[test]
+    fn a_listing_that_fails_after_meters_were_read_only_backs_off() {
+        let mut watch = MeterWatch::default();
+        let start = std::time::Instant::now();
+        let read = Some((MeterListing::Listed, Some(15.0)));
+        assert_eq!(sample_with(&mut watch, start, true, package_meter), read);
+        let next = start + std::time::Duration::from_secs(1);
+        assert_eq!(
+            sample_with(&mut watch, next, true, |_| false),
+            Some((MeterListing::ListFailed, None))
+        );
+        assert_eq!(sample_with(&mut watch, next, true, package_meter), None);
+        let after = next + METER_RETRY_FIRST;
+        assert_eq!(sample_with(&mut watch, after, true, package_meter), read);
+    }
+
+    #[test]
+    fn a_listed_meter_without_a_valid_reading_yet_is_read_with_every_sample() {
+        let mut watch = MeterWatch::default();
+        let now = std::time::Instant::now();
+        let unread: Listing = |visit| {
+            visit("RAPL_Package0_PKG", None);
+            visit("_Total", None);
+            true
+        };
+        for _ in 0..3 {
+            assert_eq!(
+                sample_with(&mut watch, now, true, unread),
+                Some((MeterListing::Listed, None))
+            );
+        }
+    }
+
+    #[test]
+    fn misses_back_off_up_to_a_minute_and_never_give_up() {
+        let mut watch = MeterWatch::default();
+        let mut now = std::time::Instant::now();
+        let listed = Some(MeterListing::Listed);
+        let kind = |sample: Option<(MeterListing, Option<f32>)>| sample.map(|(kind, _)| kind);
+        assert_eq!(
+            kind(sample_with(&mut watch, now, true, package_meter)),
+            listed
+        );
+        // Failed collections, missing arrays and empty ones share one backoff:
+        // without meters, about one collection a minute.
+        let misses: [(bool, Listing); 3] = [
+            (false, |_| unreachable!("no listing without a collection")),
+            (true, |_| false),
+            (true, |_| true),
+        ];
+        let mut waits = Vec::new();
+        for (collects, list) in misses.into_iter().cycle().take(12) {
+            assert!(sample_with(&mut watch, now, collects, list).is_some());
+            let wait = watch.resume_at.expect("backoff") - now;
+            let early = now + wait - std::time::Duration::from_millis(1);
+            assert_eq!(sample_with(&mut watch, early, true, package_meter), None);
+            waits.push(wait.as_secs());
+            now += wait;
+        }
+        assert_eq!(waits, [1, 2, 4, 8, 16, 32, 60, 60, 60, 60, 60, 60]);
+        // Listed meters end the backoff; the next miss starts over.
+        assert_eq!(
+            kind(sample_with(&mut watch, now, true, package_meter)),
+            listed
+        );
+        assert!(watch.due(now));
+        sample_with(&mut watch, now, true, |_| true);
+        assert_eq!(watch.resume_at, Some(now + METER_RETRY_FIRST));
+    }
+
+    /// With `CPU` rails allowed, as on ARM64; RAPL behaves the same either way.
+    fn power(meters: &[(&str, f64)]) -> (CpuPower, PowerSource) {
+        CpuPower::from_meters(&values(meters), true)
+    }
+
     #[test]
     fn idle_power_is_a_reading_and_does_not_toggle_availability() {
-        let values = [0.0, 250.0, 0.0, 125.0, 0.0].map(|milliwatts| {
-            let mut power = CpuPower::default();
-            power.add_meter("0_PP1", milliwatts);
-            power.graphics
-        });
+        let values = [0.0, 250.0, 0.0, 125.0, 0.0]
+            .map(|milliwatts| power(&[("RAPL_Package0_PP1", milliwatts)]).0.graphics);
         assert_eq!(
             values,
             [Some(0.0), Some(0.25), Some(0.0), Some(0.125), Some(0.0)]
@@ -717,14 +1382,15 @@ mod tests {
 
     #[test]
     fn power_domains_sum_valid_meters_without_inventing_missing_data() {
-        let mut power = CpuPower::default();
-        assert_eq!(power.graphics, None);
-        power.add_meter("0_PKG", 12_000.0);
-        power.add_meter("1_PKG", 8_000.0);
-        power.add_meter("0_PP0", 0.0);
-        power.add_meter("0_DRAM", 0.0);
-        power.add_meter("_Total", 999_999.0);
-        power.add_meter("unknown", 123.0);
+        let (power, source) = power(&[
+            ("RAPL_Package0_PKG", 12_000.0),
+            ("RAPL_Package1_PKG", 8_000.0),
+            ("RAPL_Package0_PP0", 0.0),
+            ("RAPL_Package0_DRAM", 0.0),
+            ("_Total", 999_999.0),
+            ("unknown", 123.0),
+        ]);
+        assert_eq!(source, PowerSource::Rapl);
         assert_eq!(power.package, Some(20.0));
         assert_eq!(power.cores, Some(0.0));
         assert_eq!(power.memory, Some(0.0));
@@ -734,13 +1400,98 @@ mod tests {
     #[test]
     fn invalid_power_values_do_not_poison_a_valid_domain() {
         for value in [-1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY, f64::MAX] {
-            let mut power = CpuPower::default();
-            power.add_meter("0_PP1", value);
-            assert_eq!(power.graphics, None);
-            power.add_meter("0_PKG", 10_000.0);
-            power.add_meter("1_PKG", value);
-            assert_eq!(power.package, Some(10.0));
+            let (p, _) = power(&[
+                ("RAPL_Package0_PP1", value),
+                ("RAPL_Package0_PKG", 10_000.0),
+                ("RAPL_Package1_PKG", value),
+            ]);
+            assert_eq!(p.graphics, None);
+            assert_eq!(p.package, Some(10.0));
+            let (p, source) = power(&[("CPU_CLUSTER_0", value), ("CPU_CLUSTER_1", value)]);
+            assert_eq!((p.cores, source), (None, PowerSource::None));
         }
+    }
+
+    #[test]
+    fn cpu_rails_follow_microsofts_rail_taxonomy() {
+        // An exact `CPU` rail is the whole component.
+        let (p, source) = power(&[
+            ("CPU_CLUSTER_0", 1_000.0),
+            ("CPU", 3_000.0),
+            ("GPU", 2_000.0),
+        ]);
+        assert_eq!((p.cores, source), (Some(3.0), PowerSource::CpuRails));
+        // Otherwise the `CPU_*` rails add up, in any case.
+        let (p, _) = power(&[
+            ("cpu_cluster_0", 1_500.0),
+            ("CPU_CLUSTER_1", 0.0),
+            ("CPU_CLUSTER_2", f64::NAN),
+            ("npu", 900.0),
+            ("soc", 900.0),
+            ("system", 9_000.0),
+        ]);
+        assert_eq!(p.cores, Some(1.5));
+        assert_eq!((p.package, p.graphics, p.memory), (None, None, None));
+        assert_eq!(power(&[("CPU_CLUSTER_0", 0.0)]).0.cores, Some(0.0));
+        for name in ["CPU_", "CPUS", "GPU_CPU", "MCPU", "_Total"] {
+            assert_eq!(power(&[(name, 1_000.0)]).1, PowerSource::None, "{name}");
+        }
+    }
+
+    #[test]
+    fn rapl_cpu_meters_keep_other_rails_out() {
+        let (p, source) = power(&[("RAPL_Package0_PKG", 10_000.0), ("CPU", 4_000.0)]);
+        assert_eq!((p.package, p.cores), (Some(10.0), None));
+        assert_eq!(source, PowerSource::Rapl);
+        // A RAPL meter decides the source even while its reading is invalid,
+        // so the source cannot flip from one sample to the next.
+        let (p, source) = power(&[("RAPL_Package0_PP0", f64::NAN), ("CPU", 4_000.0)]);
+        assert_eq!((p.cores, source), (None, PowerSource::Rapl));
+        // Graphics or memory meters alone do not measure the CPU.
+        let (p, source) = power(&[("RAPL_Package0_DRAM", 1_000.0), ("CPU_CLUSTER_0", 2_000.0)]);
+        assert_eq!((p.memory, p.cores), (Some(1.0), Some(2.0)));
+        assert_eq!(source, PowerSource::CpuRails);
+    }
+
+    #[test]
+    fn x64_reads_rapl_suffixes_and_ignores_cpu_rails() {
+        let meters = values(&[
+            ("CPU", 4_000.0),
+            ("CPU_CLUSTER_0", 1_000.0),
+            ("RAPL_Package0_DRAM", 1_000.0),
+        ]);
+        let (p, source) = CpuPower::from_meters(&meters, false);
+        assert_eq!(
+            (p.cores, p.memory, source),
+            (None, Some(1.0), PowerSource::None)
+        );
+        // Any `_PKG` suffix is a package meter here, as before CPU rails.
+        let (p, source) = CpuPower::from_meters(&values(&[("CPU_PKG", 7_000.0)]), false);
+        assert_eq!((p.package, source), (Some(7.0), PowerSource::Rapl));
+        assert_eq!(CPU_RAILS, cfg!(target_arch = "aarch64"));
+    }
+
+    #[test]
+    fn logged_sources_are_bounded_and_escaped() {
+        let none: [(String, f64); 1] = [("_Total".into(), 1.0)];
+        assert_eq!(source_list(&none, |v| v.to_string()), "none");
+        let named = [
+            (r"\_SB.TZ0".to_string(), 41.3_f32),
+            ("bad\nname\u{7}".into(), -40.0),
+            ("x".repeat(100), 1.0),
+        ];
+        let line = source_list(&named, |c| format!("{c:.1} C"));
+        assert_eq!(
+            line,
+            format!(
+                r"\_SB.TZ0=41.3 C, bad\nname\u{{7}}=-40.0 C, {}=1.0 C",
+                "x".repeat(64)
+            )
+        );
+        let many: Vec<(String, f64)> = (0..70).map(|i| (format!("CPU_{i}"), 0.0)).collect();
+        let line = source_list(&many, |_| "0".into());
+        assert!(line.starts_with("CPU_0=0, CPU_1=0"));
+        assert!(line.ends_with("CPU_63=0, 6 more"), "{line}");
     }
     #[test]
     fn idle_instances_use_numa_node_indices_and_ignore_rollups() {
@@ -751,5 +1502,174 @@ mod tests {
         for value in ["_Total", "0,_Total", "0,64", "9999,1", "0,-1"] {
             assert_eq!(cpu.counter_index(value), None);
         }
+    }
+
+    /// An Energy Meter whose reads report 40 W, then 10 W. The second read
+    /// waits for `release`, any third for `hold` (or for either to drop).
+    #[cfg(windows)]
+    fn gated_meter(
+        release: std::sync::mpsc::Receiver<()>,
+        hold: std::sync::mpsc::Receiver<()>,
+    ) -> worker::BoundedWorker<i64, (i64, CpuPower)> {
+        use std::time::Duration;
+        worker::BoundedWorker::spawn_with_limits(
+            "test-energy-history",
+            "energy-history",
+            Duration::from_secs(2),
+            Duration::from_millis(200),
+            Duration::from_secs(10),
+            || Some(0u32),
+            move |reads, request_ms| {
+                *reads += 1;
+                let gate = match *reads {
+                    2 => Some(&release),
+                    3 => Some(&hold),
+                    _ => None,
+                };
+                if let Some(gate) = gate {
+                    let _ = gate.recv_timeout(Duration::from_secs(10));
+                }
+                let package = Some(if *reads == 1 { 40.0 } else { 10.0 });
+                worker::SampleOutcome::keep(Some((
+                    request_ms,
+                    CpuPower {
+                        package,
+                        ..Default::default()
+                    },
+                )))
+            },
+        )
+        .unwrap()
+    }
+
+    /// Polls the meter as a sample at `timestamp` does and records the
+    /// sample in history; returns the package power the view shows.
+    #[cfg(windows)]
+    fn record_meter_sample(
+        meter: &mut worker::BoundedWorker<i64, (i64, CpuPower)>,
+        history: &mut crate::history::HistoryRecorder,
+        timestamp: i64,
+    ) -> Option<f32> {
+        let started = Instant::now();
+        meter.start_poll(timestamp);
+        let (power, meter_power_origin) = meter_power(meter.finish_poll(started, || timestamp));
+        let mut snapshot = crate::collector::Snapshot {
+            timestamp,
+            ..Default::default()
+        };
+        snapshot.hardware.power = power;
+        snapshot.hardware.meter_power_origin = meter_power_origin;
+        history.record(&snapshot);
+        snapshot.hardware.power.package
+    }
+
+    #[cfg(windows)]
+    fn meter_history_dir(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("argus-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        crate::history::prepare_directory(&dir, None).unwrap();
+        dir
+    }
+
+    /// Samples from `from`, `step` apart, until the view shows the 10 W
+    /// reading.
+    #[cfg(windows)]
+    fn record_until_recovered(
+        meter: &mut worker::BoundedWorker<i64, (i64, CpuPower)>,
+        history: &mut crate::history::HistoryRecorder,
+        from: i64,
+        step: i64,
+    ) -> Vec<Option<f32>> {
+        let mut shown = Vec::new();
+        while shown.last() != Some(&Some(10.0)) {
+            assert!(shown.len() < 20, "the provider never recovered: {shown:?}");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            let at = from + shown.len() as i64 * step;
+            shown.push(record_meter_sample(meter, history, at));
+        }
+        shown
+    }
+
+    /// A fast Energy Meter reading, then a provider that blocks for a few
+    /// samples, then a new reading: the view shows the first reading all
+    /// along, and history counts each reading once.
+    #[cfg(windows)]
+    #[test]
+    fn one_meter_reading_counts_once_in_history_while_the_provider_blocks() {
+        use crate::history::{FRAME_MS, HistoryRecorder};
+        let (release, gate) = std::sync::mpsc::channel();
+        let (_hold, held) = std::sync::mpsc::channel();
+        let mut meter = gated_meter(gate, held);
+        let dir = meter_history_dir("meter-history");
+        let mut history = HistoryRecorder::new(dir.clone());
+        // Samples 200 ms apart from the start of a history frame.
+        let start = 20_737 * 86_400_000;
+        let mut shown: Vec<_> = (0..4)
+            .map(|i| record_meter_sample(&mut meter, &mut history, start + i * 200))
+            .collect();
+        release.send(()).unwrap();
+        shown.extend(record_until_recovered(
+            &mut meter,
+            &mut history,
+            start + 800,
+            200,
+        ));
+        // A sample in the next frame closes this one.
+        record_meter_sample(&mut meter, &mut history, start + FRAME_MS);
+        drop(history);
+        assert_eq!(shown[..4], [Some(40.0); 4]);
+        assert!(shown[4..shown.len() - 1].iter().all(|w| *w == Some(40.0)));
+        let frame = crate::history::frame(&dir, start).unwrap();
+        // The mean of the two readings, however long the first one stayed.
+        assert_eq!(frame.system["cpuPower"], Some(25.0));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// At the background cadence a reply that misses its sample is picked
+    /// up in the next history frame. It is visible, but does not contribute
+    /// to the frame it missed or to any later frame.
+    #[cfg(windows)]
+    #[test]
+    fn a_meter_reply_picked_up_a_frame_late_is_only_shown() {
+        use crate::history::{FRAME_MS, HistoryRecorder};
+        let (release, gate) = std::sync::mpsc::channel();
+        let (hold, held) = std::sync::mpsc::channel::<()>();
+        let mut meter = gated_meter(gate, held);
+        let dir = meter_history_dir("meter-late-history");
+        let mut history = HistoryRecorder::new(dir.clone());
+        let start = 20_737 * 86_400_000;
+        let mut shown = vec![
+            record_meter_sample(&mut meter, &mut history, start),
+            // The second read blocks past this sample.
+            record_meter_sample(&mut meter, &mut history, start + FRAME_MS),
+        ];
+        release.send(()).unwrap();
+        shown.extend(record_until_recovered(
+            &mut meter,
+            &mut history,
+            start + 2 * FRAME_MS,
+            200,
+        ));
+        // The third read blocks: the next frames only repeat the second.
+        for frame in 3..5 {
+            shown.push(record_meter_sample(
+                &mut meter,
+                &mut history,
+                start + frame * FRAME_MS,
+            ));
+        }
+        drop(history);
+        drop(hold);
+        assert_eq!(shown[..2], [Some(40.0); 2]);
+        assert_eq!(shown[shown.len() - 3..], [Some(10.0); 3]);
+        let recorded = |frame: i64| {
+            let frame = crate::history::frame(&dir, start + frame * FRAME_MS).unwrap();
+            frame.system.get("cpuPower").copied().flatten()
+        };
+        assert_eq!(
+            (0..4).map(recorded).collect::<Vec<_>>(),
+            [Some(40.0), None, None, None]
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

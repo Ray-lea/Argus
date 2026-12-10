@@ -1,0 +1,480 @@
+{
+  "sections": {
+    "tray": "Sistem tepsisi",
+    "desktop": "Masaüstü izleyicisi",
+    "taskbar": "Görev çubuğu izleyicisi",
+    "thresholds": "Eşikler",
+    "planned": "Diğer bileşenler"
+  },
+  "tray": {
+    "icon": {
+      "title": "Sistem tepsisi simgesi",
+      "desc": "Eğilim, son CPU örneklerini sütunlar olarak gösterir; Pay, geçerli kullanım için bir nokta ızgarasını yakar; Sayı ise yüzdeyi gösterir. Üçü de CPU kullanımı eşiklerinde (varsayılan olarak 80% ve üzerinde) kehribar veya kırmızıya döner. Koşucu, kediyi CPU kullanımına göre belirlenen bir hızda koşturur ve bellek kullanımına göre renklendirir: 70% ve üzerinde kehribar, 90% ve üzerinde kırmızı.",
+      "logo": "Uygulama simgesi",
+      "load": "Eğilim",
+      "share": "Pay",
+      "number": "Sayı",
+      "runner": "Koşucu"
+    },
+    "card": {
+      "title": "Üzerine gelme kartı",
+      "desc": "İşaretçi sistem tepsisi simgesinin üzerinde durduğunda canlı CPU, bellek, GPU ve ağ değerlerini gösterir. Kapalıyken bunun yerine sistem araç ipucu gösterilir."
+    },
+    "menu": {
+      "title": "Sistem tepsisi simgesine sağ tıklama",
+      "desc": "Hızlı panel canlı değerleri, en yoğun işlemleri ve sık kullanılan eylemleri gösterir; menü yalnızca sık kullanılan eylemleri listeler.",
+      "panel": "Hızlı panel",
+      "menu": "Menü"
+    },
+    "moved": {
+      "title": "Sistem tepsisi ve bileşenler",
+      "desc": "Sistem tepsisi simgesi, hızlı panel, pencereyi kapatmanın ne yaptığı ve sistem tepsisindeki yenileme hızı.",
+      "open": "Bileşenler'i aç"
+    },
+    "show": {
+      "title": "Sistem tepsisi simgesini göster",
+      "desc": "Kapalıyken Argus arka planda çalışmaya devam eder; örnekleme, geçmiş ve kurallar sürer.",
+      "onlyRelaunch": "Genel kısayol, görev çubuğu izleyicisi ve masaüstü izleyicisi kapalı: pencere kapatıldıktan sonra yalnızca Argus yeniden başlatılarak açılabilir."
+    },
+    "hide": {
+      "title": "Sistem tepsisi simgesi gizlensin mi?",
+      "intro": "Argus arka planda çalışmaya devam eder; örnekleme, geçmiş ve kurallar her zamanki gibi sürer.",
+      "lost": "Gizliyken kullanılamaz",
+      "icon": {
+        "title": "Sistem tepsisi simgesi",
+        "desc": "Argus bildirim alanında artık görünmez; simgeye tıklayarak pencereyi gösterme veya gizleme de kullanılamaz."
+      },
+      "card": {
+        "title": "Üzerine gelme kartı",
+        "desc": "İşaretçi simgenin üzerinde dururken gösterilen canlı değerler."
+      },
+      "panel": {
+        "title": "Hızlı panel",
+        "desc": "Simgeye sağ tıklayınca açılan canlı değerler, en yoğun işlemler ve sık kullanılan eylemler."
+      },
+      "menu": {
+        "title": "Sistem tepsisi menüsü",
+        "desc": "Simgeye sağ tıklayınca açılan sık kullanılan eylemler."
+      },
+      "notify": {
+        "title": "Yeni sürüm bildirimleri",
+        "desc": "Windows bildirimi gönderilmez; bildirim pencere açıldığında gösterilir."
+      },
+      "ways": "Pencere hâlâ şu yollarla açılır",
+      "way": {
+        "taskbar": "Görev çubuğu izleyicisine tıklama",
+        "desktop": "Masaüstü izleyicisine çift tıklama",
+        "relaunch": "Argus'u yeniden başlatma"
+      },
+      "later": "Sistem tepsisi simgesi Bileşenler sayfasından istediğiniz zaman yeniden gösterilebilir.",
+      "confirm": "Simgeyi gizle"
+    }
+  },
+  "metrics": {
+    "title": "Gösterilen değerler",
+    "desc": "Sırayı değiştirmek için bir kategoriyi veya değeri sürükleyin. Birden fazla GPU, disk veya ağ bağdaştırıcısı varsa değerler her cihaz için ayrı seçilebilir.",
+    "taskbarDesc": "Sırayı değiştirmek için bir kategoriyi veya değeri sürükleyin. Birden fazla GPU, disk veya ağ bağdaştırıcısı varsa değerler her cihaz için ayrı seçilebilir. Görev çubuğunda seçilen bir değeri yeniden adlandırmak için üzerine gelip yanındaki ⋯ simgesine tıklayın. Disk ve ağ hızlarında ⇅, ikisinden hangisinin üstte olacağını değiştirir.",
+    "group": {
+      "cpu": "CPU",
+      "memory": "Bellek",
+      "gpu": "GPU",
+      "disk": "Disk",
+      "network": "Ağ",
+      "other": "Diğer"
+    },
+    "all": {
+      "disk": "Akıllı disk gösterimi",
+      "diskDetail": "Toplam hız, en yüksek etkinlik ve sıcaklık",
+      "network": "Tüm ağ bağdaştırıcıları",
+      "networkDetail": "Toplam hız"
+    },
+    "gpuMemory": "{memory} ayrılmış",
+    "gpuMain": "{memory} · Varsayılan GPU",
+    "diskNumber": "Disk {index}",
+    "absent": "Bağlı değil"
+  },
+  "metric": {
+    "cpu": {
+      "name": "CPU",
+      "short": "CPU",
+      "option": "Kullanım",
+      "tag": "Yük"
+    },
+    "cpuTemperature": {
+      "name": "CPU sıcaklığı",
+      "short": "CPU",
+      "option": "Sıcaklık",
+      "tag": "Sıc"
+    },
+    "cpuClock": {
+      "name": "CPU saat hızı",
+      "short": "CPU",
+      "option": "Saat hızı",
+      "tag": "Saat"
+    },
+    "cpuPower": {
+      "name": "CPU gücü",
+      "short": "CPU",
+      "option": "Güç",
+      "tag": "Güç"
+    },
+    "memory": {
+      "name": "Bellek",
+      "short": "RAM",
+      "option": "Yüzde"
+    },
+    "memoryUsed": {
+      "name": "Kullanılan bellek",
+      "short": "RAM",
+      "option": "Kullanımda"
+    },
+    "gpu": {
+      "name": "GPU",
+      "short": "GPU",
+      "option": "Kullanım",
+      "tag": "Yük"
+    },
+    "gpuTemperature": {
+      "name": "GPU sıcaklığı",
+      "short": "GPU",
+      "option": "Sıcaklık",
+      "tag": "Sıc"
+    },
+    "gpuMemory": {
+      "name": "GPU belleği",
+      "short": "VRAM",
+      "option": "Bellek",
+      "tag": "VRAM"
+    },
+    "gpuClock": {
+      "name": "GPU saat hızı",
+      "short": "GPU",
+      "option": "Saat hızı",
+      "tag": "Saat"
+    },
+    "gpuPower": {
+      "name": "GPU gücü",
+      "short": "GPU",
+      "option": "Güç",
+      "tag": "Güç"
+    },
+    "gpuFan": {
+      "name": "GPU fanı",
+      "short": "Fan",
+      "option": "Fan",
+      "tag": "Fan"
+    },
+    "disk": {
+      "name": "Disk",
+      "option": "Okuma ve yazma"
+    },
+    "diskActive": {
+      "name": "Disk etkin süresi",
+      "short": "Disk",
+      "option": "Etkin süre"
+    },
+    "diskTemperature": {
+      "name": "Disk sıcaklığı",
+      "short": "Disk",
+      "option": "Sıcaklık"
+    },
+    "network": {
+      "name": "Ağ",
+      "option": "Alma ve gönderme"
+    },
+    "battery": {
+      "name": "Pil",
+      "short": "Pil",
+      "option": "Şarj düzeyi"
+    },
+    "uptime": {
+      "name": "Çalışma süresi",
+      "short": "Süre",
+      "option": "Çalışma süresi"
+    },
+    "read": "O",
+    "write": "Y",
+    "onDevice": "{device} {metric}"
+  },
+  "desktop": {
+    "title": "Masaüstü izleyicisi",
+    "desc": "Seçilen değerleri masaüstündeki küçük bir pencerede gösterir. Argus'u açmak için çift tıklayın, menüyü açmak için sağ tıklayın.",
+    "layout": {
+      "title": "Düzen",
+      "desc": "Panel, cihaz gruplarını dikey olarak üst üste dizer; şerit onları yatay olarak sıralar ve yer kalmadığında gruplar arasında alt satıra geçer.",
+      "panel": "Panel",
+      "strip": "Şerit"
+    },
+    "style": {
+      "title": "Stil",
+      "list": "Liste",
+      "curves": "Eğriler",
+      "gauges": "Göstergeler"
+    },
+    "grouping": {
+      "title": "Gruplama",
+      "desc": "Liste ve Eğriler stillerinin her cihazın değerlerini nasıl ayırdığı.",
+      "cards": "Kartlar",
+      "stripes": "Renk şeritleri",
+      "rules": "Ayırıcılar"
+    },
+    "topmost": {
+      "title": "Her zaman üstte"
+    },
+    "locked": {
+      "title": "Konumu kilitle"
+    },
+    "clickThrough": {
+      "title": "Tıklamaları geçir",
+      "desc": "Tıklamalar ve sürüklemeler alttaki pencereye gider. Açıldıktan sonra yalnızca bu sayfadan kapatılabilir."
+    },
+    "opacity": {
+      "title": "Opaklık"
+    },
+    "menu": {
+      "open": "Argus'u aç",
+      "topmost": "Her zaman üstte",
+      "locked": "Konumu kilitle",
+      "settings": "Bileşen ayarları…",
+      "hide": "Masaüstü izleyicisini kapat",
+      "look": "Düzen",
+      "list": "Liste paneli",
+      "curves": "Eğri paneli",
+      "gauges": "Gösterge paneli",
+      "strip": "Şerit"
+    }
+  },
+  "taskbar": {
+    "title": "Görev çubuğu izleyicisi",
+    "desc": "Seçilen değerleri görev çubuğunda gösterir. Tıklama pencereyi gösterir veya gizler; sağ tıklama, stili ve gösterilen değerleri değiştirmek için bir panel açar.",
+    "place": {
+      "title": "Konum",
+      "desc": "“Sol taraf” dikey görev çubuğunda üst kısım anlamına gelir. Yerleşik Windows 11 görev çubuğunun düğmeleri sola hizalıysa izleyici yine sistem tepsisinin yanında görünür.",
+      "tray": "Sistem tepsisinin yanında",
+      "start": "Sol taraf"
+    },
+    "display": {
+      "title": "Ekran",
+      "desc": "Seçilen ekranın bağlantısı kesildiğinde veya ekranda görev çubuğu olmadığında izleyici ana ekranda görünür.",
+      "primary": "Ana ekran",
+      "item": "{name} ({width} × {height})",
+      "unnamed": "Ekran {index}",
+      "absent": "Bağlantısı kesilmiş ekran"
+    },
+    "style": {
+      "title": "Stil",
+      "desc": "Eğriler, kapsüller ve büyük rakamlar iki satır metin için yer ister; daha alçak bir görev çubuğunda etiket olarak gösterilirler.",
+      "labels": "Etiketler",
+      "curves": "Eğriler",
+      "capsules": "Kapsüller",
+      "figures": "Büyük rakamlar"
+    },
+    "panel": {
+      "settings": "Bileşen ayarları…",
+      "adjust": "Konumu ayarla",
+      "hide": "Görev çubuğu izleyicisini kapat"
+    },
+    "rows": {
+      "title": "Satırlar",
+      "desc": "Yatay görev çubuğunda etiketleri iki veya tek satırda düzenler; alçak bir görev çubuğu her zaman tek satır kullanır.",
+      "two": "İki satır",
+      "one": "Tek satır"
+    },
+    "color": {
+      "title": "Değer rengi",
+      "desc": "Etiketler'deki değerler varsayılan olarak görev çubuğu metniyle aynı renktedir ya da her cihazın rengini kullanır; yüksek değerler yine kehribar, kritik olanlar kırmızı olur.",
+      "ink": "Düz",
+      "tone": "Renkli"
+    },
+    "size": {
+      "title": "Metin boyutu",
+      "desc": "Dört stilin tümünde görev çubuğundaki metnin, eğri kutucuklarının ve kapsüllerin boyutu.",
+      "small": "Küçük",
+      "medium": "Orta",
+      "large": "Büyük"
+    },
+    "opacity": {
+      "title": "Opaklık",
+      "desc": "İzleyicinin metin ve kutucuklarının opaklığı. Penceresi arka plan çizmediğinden görev çubuğu her zaman arkadan görünür."
+    },
+    "format": {
+      "title": "Sayı biçimi",
+      "desc": "Görev çubuğu izleyicisinin değerleri nasıl yazdığı; masaüstü izleyicisi etkilenmez.",
+      "standard": {
+        "title": "Standart",
+        "desc": "Masaüstü izleyicisindeki gibi"
+      },
+      "compact": {
+        "title": "Sıkışık",
+        "desc": "Hızlar birimlerinin ilk harfiyle"
+      },
+      "steady": {
+        "title": "Durgun",
+        "desc": "Son 3 örneğin ortalaması"
+      },
+      "custom": "Özel",
+      "unfold": "Seçenekleri göster",
+      "fold": "Seçenekleri gizle",
+      "brief": {
+        "title": "Hız stili",
+        "desc": "Kısa hızlar B ve /s kısımlarını atar, yalnızca birimin ilk harfini tutar."
+      },
+      "megabytes": {
+        "title": "En küçük hız birimi",
+        "desc": "{unit} seçildiğinde 1 {unit} altındaki hızlar da {unit} cinsinden gösterilir.",
+        "auto": "Otomatik"
+      },
+      "decimals": {
+        "title": "Ondalıklar",
+        "desc": "Yüzdelerin, sıcaklıkların ve hızların ondalık basamakları; Otomatik, masaüstü izleyicisine uyar.",
+        "auto": "Otomatik",
+        "none": "0",
+        "one": "1"
+      },
+      "percent": {
+        "title": "Yüzde işareti",
+        "desc": "Gizlendiğinde yüzdeler yalnızca sayı olarak gösterilir.",
+        "show": "Göster",
+        "hide": "Gizle"
+      },
+      "average": {
+        "title": "Yumuşatma",
+        "desc": "Son örneklerin ortalamasını gösterir; örnekleme, eşikler ve geçmiş etkilenmez.",
+        "off": "Kapalı",
+        "two": "2 örneğin ortalaması",
+        "three": "3 örneğin ortalaması"
+      },
+      "summary": {
+        "brief": "Kısa hızlar",
+        "megabytes": "En az {unit}",
+        "whole": "Tam sayılar",
+        "tenths": "1 ondalık",
+        "bare": "% işareti yok"
+      }
+    },
+    "name": {
+      "open": "Görev çubuğunda yeniden adlandır",
+      "label": "Görev çubuğundaki ad",
+      "hint": "Yalnızca görev çubuğu izleyicisi için, en fazla {max} karakter. Varsayılan adı kullanmak için boş bırakın.",
+      "preview": "Görev çubuğu önizlemesi",
+      "reset": "Varsayılan adı geri yükle",
+      "shown": "“{name}”"
+    },
+    "cut": {
+      "title": {
+        "one": "Görev çubuğunda {count} değer daha için yer yok",
+        "other": "Görev çubuğunda {count} değer daha için yer yok"
+      },
+      "hint": "Değerleri yeniden sıralamak veya kaldırmak için sağ tıklayın",
+      "note": {
+        "one": "Görev çubuğunda yer yok: kesik çizgili {count} değer gösterilmiyor",
+        "other": "Görev çubuğunda yer yok: kesik çizgili {count} değer gösterilmiyor"
+      },
+      "tag": "Gösterilmiyor"
+    },
+    "detail": {
+      "stat": {
+        "temperature": "Sıcaklık",
+        "clock": "Saat hızı",
+        "power": "Güç",
+        "used": "Kullanımda",
+        "available": "Kullanılabilir",
+        "committed": "Kaydedilen",
+        "memory": "Bellek",
+        "read": "Okuma",
+        "write": "Yazma",
+        "connection": "Bağlantı",
+        "kind": "Tür",
+        "link": "Bağlantı hızı"
+      },
+      "received": "Alınan",
+      "sent": "Gönderilen",
+      "busiestDisk": "En yoğun: {disk}",
+      "rest": {
+        "one": "{count} işlem daha",
+        "other": "{count} işlem daha"
+      },
+      "idle": "Bunu kullanan işlem yok",
+      "allDiskRates": "Uygulama hızları tüm disklerin toplamıdır.",
+      "allNetworkRates": "Uygulama hızları tüm ağ bağdaştırıcılarının toplamıdır.",
+      "networkUnavailable": "İşlem başına ağ trafiği verisi kullanılamıyor.",
+      "more": "Diğer eylemler",
+      "performance": "Performans'ta aç",
+      "history": "Geçmişi görüntüle"
+    },
+    "swap": {
+      "label": "Sırayı değiştir",
+      "undo": "Varsayılan sırayı geri yükle"
+    },
+    "font": {
+      "title": "Yazı tipi",
+      "desc": "Dört stilin tümünde, arayüz yazı tipinden ayrı olarak görev çubuğu izleyicisi metninin yazı tipi. Yazı tipinde bulunmayan karakterler için sistem yazı tipleri kullanılır.",
+      "unsuitable": "{name} yazı tipi değerleri gösteremiyor. Varsayılan yazı tipi kullanılıyor."
+    },
+    "offset": {
+      "title": "Uzaklık",
+      "trayDesc": "İzleyici ile sistem tepsisi arasında bırakılan uzaklık; diğer uygulamaların görev çubuğuna yerleştirdiği pencere öğelerine yer açar. %100 ölçekte hesaplanır.",
+      "startDesc": "İzleyici ile görev çubuğunun sol kenarı arasında bırakılan uzaklık; diğer uygulamaların görev çubuğuna yerleştirdiği pencere öğelerine yer açar. %100 ölçekte hesaplanır.",
+      "topDesc": "İzleyici ile görev çubuğunun üst kenarı arasında bırakılan uzaklık; diğer uygulamaların görev çubuğuna yerleştirdiği pencere öğelerine yer açar. %100 ölçekte hesaplanır.",
+      "unit": "px",
+      "pixels": "Piksel",
+      "reset": "Varsayılana dön",
+      "roomLeft": "Tüm değerler gösterilmeye devam ederken {count} px daha sola taşınabilir; çentik en uzak konumu gösterir.",
+      "roomRight": "Tüm değerler gösterilmeye devam ederken {count} px daha sağa taşınabilir; çentik en uzak konumu gösterir.",
+      "roomUp": "Tüm değerler gösterilmeye devam ederken {count} px daha yukarı taşınabilir; çentik en uzak konumu gösterir.",
+      "roomDown": "Tüm değerler gösterilmeye devam ederken {count} px daha aşağı taşınabilir; çentik en uzak konumu gösterir.",
+      "farthest": "Tüm değerlerin gösterildiği en uzak konumda.",
+      "cut": {
+        "one": "Yeterli yer yok: {count} değer gösterilmiyor ve görev çubuğunda +{count} olarak görünüyor.",
+        "other": "Yeterli yer yok: {count} değer gösterilmiyor ve görev çubuğunda +{count} olarak görünüyor."
+      },
+      "unknown": "Görev çubuğu izleyicisi göründüğünde, tüm değerlerin gösterildiği en uzak konum burada işaretlenir."
+    },
+    "adjust": {
+      "title": "Görev çubuğu izleyicisinin konumunu ayarla",
+      "fromTray": "Sistem tepsisinden",
+      "fromStart": "Sol kenardan",
+      "fromTop": "Üst kenardan",
+      "hint": "Taşımak için izleyiciyi sürükleyin; kenara ve tüm değerlerin göründüğü en uzak noktaya yapışır. Başka bir yere tıklamak da işlemi bitirir.",
+      "done": "Bitti"
+    }
+  },
+  "planned": {
+    "state": "Planlandı",
+    "lookout": {
+      "title": "Gözcü yuvası",
+      "desc": "Ekranın üst kısmındaki bir kapsülde canlı değerler ve bildirimler."
+    }
+  },
+  "panel": {
+    "label": "Argus hızlı paneli",
+    "open": "Argus'u aç",
+    "busiest": "En yoğun",
+    "update": "{version} sürümü hazır",
+    "updateHint": "Neyin değiştiğini görün ve yükleyin",
+    "install": "Güncelle",
+    "settings": "Sistem tepsisi ayarları",
+    "quit": "Argus'tan çık"
+  },
+  "card": {
+    "click": "Tıklama: pencereyi göster veya gizle",
+    "rightPanel": "Sağ tıklama: hızlı paneli aç",
+    "rightMenu": "Sağ tıklama: menüyü aç",
+    "update": "Sürüm {version}"
+  },
+  "thresholds": {
+    "title": "Yüksek ve kritik",
+    "desc": "Değerler, hem masaüstü hem görev çubuğu izleyicisinde Yüksek'te kehribar, Kritik'te kırmızı olur; sistem tepsisi simgesi CPU kullanımı satırını izler. Bekleme: bir değer ancak bir eşiği bu süre boyunca aştıktan sonra renk değiştirir ve yeniden biraz altına indiğinde eski rengine döner.",
+    "reading": "Değer",
+    "now": "Şimdi",
+    "high": "Yüksek",
+    "critical": "Kritik",
+    "hold": "Bekleme",
+    "atOnce": "Hemen",
+    "seconds": "{seconds} sn",
+    "reported": "Otomatik",
+    "reset": "Varsayılanları geri yükle",
+    "resetAll": "Tüm varsayılanları geri yükle",
+    "note": "Disk sıcaklığı, diskin bildirdiği uyarı sıcaklığını, yoksa 70 °C'yi izler; pil şarjı yalnızca pille çalışırken dikkate alınır; ağ hızları için ayarlanmadıkça eşik yoktur."
+  }
+}

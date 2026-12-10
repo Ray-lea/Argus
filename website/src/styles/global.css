@@ -1,132 +1,10 @@
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
-html {
-  background: var(--bg);
-  color: var(--ink);
-  font-family: var(--font);
-  scroll-padding-block-start: calc(var(--header) + 40px);
-  -webkit-text-size-adjust: 100%;
-  text-size-adjust: 100%;
-}
-html:lang(zh-TW) {
-  --font: "Segoe UI Variable Text", "Segoe UI", "Microsoft JhengHei UI", "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", system-ui, sans-serif;
-  --display: "Segoe UI Variable Display", "Segoe UI", "Microsoft JhengHei UI", "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", system-ui, sans-serif;
-}
-html:lang(ja) {
-  --font: "Segoe UI Variable Text", "Segoe UI", "Yu Gothic UI", "Meiryo", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
-  --display: "Segoe UI Variable Display", "Segoe UI", "Yu Gothic UI", "Meiryo", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
-}
 .release-language { color: var(--ink-3); font-size: 0.875rem; line-height: 1.6; }
-body {
-  margin: 0;
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
-  overflow-x: clip;
-  background: var(--bg);
-  font-size: 16px;
-  line-height: 1.6;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
-main {
-  flex: 1;
-}
+/* The element rules every page shares (body, headings, links, focus) are in
+   shared.css, which the documentation loads too. */
 .page {
   display: flex;
   flex: 1;
   flex-direction: column;
-}
-
-/* Moving between pages (React's ViewTransition around each page, SiteFrame and
-   the docs layout): the page leaves quickly and the next one rises into place
-   once it has gone; the header, outside them, stays, and its mark under the
-   current link slides to the next one. Clicks go through to the new page. */
-::view-transition {
-  pointer-events: none;
-}
-::view-transition-old(.page-exit) {
-  animation: page-out 140ms ease-in both;
-}
-::view-transition-new(.page-enter) {
-  animation: page-in 360ms var(--ease) 100ms both;
-}
-::view-transition-group(.mast-current) {
-  animation-duration: 420ms;
-  animation-timing-function: var(--ease);
-}
-@keyframes page-out {
-  to {
-    opacity: 0;
-    transform: translateY(-6px);
-  }
-}
-@keyframes page-in {
-  from {
-    opacity: 0;
-    transform: translateY(14px);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  ::view-transition-group(*),
-  ::view-transition-old(*),
-  ::view-transition-new(*) {
-    animation: none !important;
-  }
-}
-::selection {
-  background: var(--selection);
-}
-img,
-svg {
-  display: block;
-  max-width: 100%;
-}
-h1,
-h2,
-h3,
-h4,
-p,
-ul,
-ol,
-dl,
-figure,
-blockquote {
-  margin: 0;
-}
-h1,
-h2,
-h3 {
-  font-family: var(--display);
-  font-weight: 600;
-  line-height: 1.15;
-  letter-spacing: -0.02em;
-  text-wrap: balance;
-}
-p {
-  text-wrap: pretty;
-}
-a {
-  color: inherit;
-  text-underline-offset: 0.22em;
-  text-decoration-thickness: 1px;
-}
-button,
-input,
-select {
-  font: inherit;
-  color: inherit;
-}
-button {
-  cursor: pointer;
-}
-:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: 4px;
 }
 .sr-only {
   position: absolute;
@@ -597,32 +475,6 @@ button {
     transition: none;
   }
 }
-/* Between the two languages' pages the old one dissolves and the new one
-   sharpens into place; the header stays, and the thumb glides across. */
-@media (prefers-reduced-motion: no-preference) {
-  html:active-view-transition-type(lang)::view-transition-old(root) {
-    animation: lang-out 200ms ease-in both;
-  }
-  html:active-view-transition-type(lang)::view-transition-new(root) {
-    animation: lang-in 420ms var(--ease) 60ms both;
-  }
-  html:active-view-transition-type(lang)::view-transition-group(lang-trigger) {
-    animation-duration: 420ms;
-    animation-timing-function: var(--ease);
-  }
-}
-@keyframes lang-out {
-  to {
-    opacity: 0;
-    filter: blur(8px);
-  }
-}
-@keyframes lang-in {
-  from {
-    opacity: 0;
-    filter: blur(8px);
-  }
-}
 /* The page in the visitor's own language is offered on a tab that slides out
    from under the middle of the header, where the eye is (LanguageSwitch.tsx).
    It is opaque: it reaches over the page, and inside the header's glass a
@@ -680,6 +532,9 @@ button {
 }
 .language-offer:lang(ja) {
   font-family: "Segoe UI Variable Text", "Segoe UI", "Yu Gothic UI", "Meiryo", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
+}
+.language-offer:lang(ko) {
+  font-family: "Segoe UI Variable Text", "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
 }
 .language-offer-mark {
   display: grid;
@@ -867,16 +722,6 @@ button {
     transform: rotate(-120deg) scale(0.4);
   }
 }
-/* While the theme changes, the new page spreads from the button (HeaderTools.tsx):
-   the header joins the page in it, and no cross-fade plays under the circle. */
-:root.is-theme-change :is(.mast, .lang-trigger) {
-  view-transition-name: none;
-}
-:root.is-theme-change::view-transition-old(root),
-:root.is-theme-change::view-transition-new(root) {
-  animation: none;
-  mix-blend-mode: normal;
-}
 /* The menu drops below its button: the app's flyout look, one row per theme. */
 .theme-menu {
   position: absolute;
@@ -990,6 +835,11 @@ button {
     border-radius: var(--radius);
     background: var(--surface-solid);
     box-shadow: 0 24px 60px rgb(0 0 0 / 0.35);
+  }
+  /* Only while open: in a closed <details> the sheet's style is not kept up to
+     date, and an animation started there never settles, so the page went on
+     asking for frames for as long as it stayed open. */
+  .mast-menu[open] .mast-sheet {
     animation: sheet-in 200ms var(--ease-fluent);
   }
   .mast-sheet a {
@@ -1178,7 +1028,7 @@ button {
 
 /* Loops in a section scrolled out of view hold still (MotionGate). Scroll-linked
    animations are left out: held, they would lose their place on the scroll. */
-[data-still] :is(.wallpaper, .tour-dot, .keys kbd, .keys kbd span, .mini-window, .pipe-line i, .file-hint, .argus-app *, .thanks-light),
+[data-still] :is(.wallpaper, .tour-dot, .keys kbd, .keys kbd span, .mini-window, .pipe-line i, .file-hint, .argus-app *, .thanks-light, .ask-spin),
 [data-still] :is(.keys kbd, .pipe-node b, .cta-mark)::before,
 [data-still] :is(.keys kbd, .pipe-node b, .cta-mark)::after {
   animation-play-state: paused !important;
@@ -1224,6 +1074,7 @@ button {
   border: 1px solid var(--accent);
   border-radius: 28px;
   opacity: 0;
+  will-change: transform, opacity;
 }
 @media (prefers-reduced-motion: no-preference) {
   .cta-mark::before,
@@ -1254,7 +1105,7 @@ button {
 }
 .release-badge.is-muted {
   background: var(--surface-2);
-  color: var(--ink-3);
+  color: var(--ink-2);
 }
 
 /* Preserve every control and statistic; long translations can use another row. */
@@ -1262,7 +1113,6 @@ button {
 .mast-nav, .mast-tools { flex-shrink: 0; }
 .mast-sheet > [data-search-open] { justify-content: flex-start; min-height: 44px; height: auto; border: 0; padding: 10px 14px; }
 @media (max-width: 640px) {
-  :root { --header: 98px; }
   .mast-inner {
     width: calc(100% - 2 * var(--pad));
     display: grid;
@@ -1280,7 +1130,6 @@ button {
   .mast-tools > .mast-get { grid-area: download; }
 }
 @media (max-width: 359px) {
-  :root { --header: 140px; }
   .mast-inner {
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas: "brand brand menu" "github language theme" "search download download";

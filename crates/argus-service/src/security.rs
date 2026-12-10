@@ -22,11 +22,12 @@ use windows::Win32::Storage::FileSystem::{
 };
 use windows::Win32::System::Pipes::{GetNamedPipeClientProcessId, ImpersonateNamedPipeClient};
 use windows::Win32::System::Threading::{
-    GetCurrentProcess, GetCurrentThread, OpenProcessToken, OpenThreadToken,
+    GetCurrentProcess, GetCurrentThread, OpenProcess, OpenProcessToken, OpenThreadToken,
+    PROCESS_QUERY_LIMITED_INFORMATION,
 };
 use windows::core::{PCWSTR, PWSTR};
 
-use crate::util::{Handle, Result, UNSAFE_PATH, wide, win};
+use crate::util::{Handle, Result, UNSAFE_PATH, UnsafeReason, UnsafeTarget, wide, win};
 
 // Windows Resource Protection uses this fixed service SID on every machine.
 // Trust the identity directly: name lookup can fail under a restricted token.
@@ -192,6 +193,68 @@ pub(crate) fn sandboxed(token: HANDLE) -> Result<bool> {
     Ok(app_container != 0)
 }
 
+/// The token's integrity level as its RID: 0x2000 is medium, 0x3000 high;
+/// 0 when the label has none.
+fn integrity(token: HANDLE) -> Result<u32> {
+    let mut data = [0u64; 64];
+    let mut size = 0;
+    unsafe {
+        GetTokenInformation(
+            token,
+            TokenIntegrityLevel,
+            Some(data.as_mut_ptr().cast()),
+            std::mem::size_of_val(&data) as u32,
+            &mut size,
+        )
+    }
+    .map_err(win)?;
+    let sid = unsafe { (*data.as_ptr().cast::<TOKEN_MANDATORY_LABEL>()).Label.Sid };
+    let count = unsafe { *GetSidSubAuthorityCount(sid) };
+    Ok(if count == 0 {
+        0
+    } else {
+        unsafe { *GetSidSubAuthority(sid, u32::from(count) - 1) }
+    })
+}
+
+/// Whether a token is the owner's, not sandboxed, at medium integrity or
+/// above: a process the owner's own pipes deal with, on either end.
+pub(crate) fn owners_peer(token: HANDLE, owner: &str) -> Result<bool> {
+    Ok(token_user(token)? == owner && unconfined(token)?)
+}
+
+/// What `owners_peer` asks beyond the account: not sandboxed, at medium
+/// integrity or above.
+fn unconfined(token: HANDLE) -> Result<bool> {
+    Ok(!sandboxed(token)? && integrity(token)? >= 0x2000)
+}
+
+/// Whether to take the connection at the client end of `pipe` to a worker: no
+/// when the client process's own token, read as the connection arrives, is
+/// sandboxed or below medium integrity. Such a process may open the pipe for
+/// reading, though never for writing a request, and would hold a worker until
+/// the read timed out. What cannot be read (the client gone, or its process or
+/// token kept from the service) is taken: `authenticate` still decides, by the
+/// token the request comes with, as before this check.
+///
+/// This is not that decision. The process's token is not always the one its
+/// connecting thread impersonates: a confined process holding an unconfined
+/// token could connect as it and pass `authenticate`, and is turned away here.
+/// Argus's own clients connect as their process.
+pub(crate) fn may_connect(pipe: HANDLE) -> bool {
+    let confined = || -> Result<bool> {
+        let mut pid = 0;
+        unsafe { GetNamedPipeClientProcessId(pipe, &mut pid) }.map_err(win)?;
+        let process = Handle(
+            unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.map_err(win)?,
+        );
+        let mut token = HANDLE::default();
+        unsafe { OpenProcessToken(process.0, TOKEN_QUERY, &mut token) }.map_err(win)?;
+        Ok(!unconfined(Handle(token).0)?)
+    };
+    !confined().unwrap_or(false)
+}
+
 /// Identification-only impersonation is enough to read the token. Always
 /// revert before executing an operation, including every error path.
 pub fn authenticate(pipe: HANDLE, owner: &str) -> Result<u32> {
@@ -201,24 +264,7 @@ pub fn authenticate(pipe: HANDLE, owner: &str) -> Result<u32> {
         unsafe { OpenThreadToken(GetCurrentThread(), TOKEN_QUERY, true, &mut token) }
             .map_err(win)?;
         let token = Handle(token);
-        if token_user(token.0)? != owner || sandboxed(token.0)? {
-            return Err(5);
-        }
-        let mut data = [0u64; 64];
-        let mut size = 0;
-        unsafe {
-            GetTokenInformation(
-                token.0,
-                TokenIntegrityLevel,
-                Some(data.as_mut_ptr().cast()),
-                std::mem::size_of_val(&data) as u32,
-                &mut size,
-            )
-        }
-        .map_err(win)?;
-        let sid = unsafe { (*data.as_ptr().cast::<TOKEN_MANDATORY_LABEL>()).Label.Sid };
-        let count = unsafe { *GetSidSubAuthorityCount(sid) };
-        if count == 0 || unsafe { *GetSidSubAuthority(sid, u32::from(count) - 1) } < 0x2000 {
+        if !owners_peer(token.0, owner)? {
             return Err(5);
         }
         let mut pid = 0;
@@ -242,6 +288,15 @@ pub fn pipe_descriptor(owner: &str) -> Result<Descriptor> {
 
 pub fn directory_descriptor() -> Result<Descriptor> {
     Descriptor::new("O:BAG:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FRFX;;;BU)")
+}
+
+/// An installation folder outside Program Files: what Program Files hands
+/// down, without TrustedInstaller. Packaged apps (the Start menu among them)
+/// read program icons as they can in Program Files.
+pub(crate) fn installation_descriptor() -> Result<Descriptor> {
+    Descriptor::new(
+        "O:BAG:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FRFX;;;BU)(A;OICI;FRFX;;;AC)(A;OICI;FRFX;;;S-1-15-2-2)",
+    )
 }
 
 /// The standard-permission client pins the SCM-reported process while checking
@@ -274,30 +329,31 @@ pub fn allow_process_query(owner: &str) -> Result<()> {
 
 /// Pin the directory against renaming, reject reparse points, and refuse any
 /// owner/allow ACE that could let an unprivileged account replace service code.
-pub fn protect_directory(path: &Path) -> Result<Handle> {
-    protect(path, true)
+pub fn protect_directory(path: &Path, install_dir: &Path) -> Result<Handle> {
+    protect(path, install_dir, true)
 }
 
 /// `protect_directory` for a path whose absence (2, 3) is the caller's to
 /// report: only the refusal of something that is there is logged as rejected.
-pub fn protect_present(path: &Path) -> Result<Handle> {
-    protect(path, false)
+pub fn protect_present(path: &Path, install_dir: &Path) -> Result<Handle> {
+    protect(path, install_dir, false)
 }
 
-fn protect(path: &Path, report_absent: bool) -> Result<Handle> {
+fn protect(path: &Path, install_dir: &Path, report_absent: bool) -> Result<Handle> {
     let mut trace = PathInspection::default();
     inspect_path_with(path, &mut trace).map_err(|error| {
+        let code = error.code_for(path, install_dir);
         if report_absent || !matches!(error, PathError::Os(2 | 3)) {
             argus_core::diagnostics::warn(
                 "protected path rejected",
                 format!(
                     "{}; path={}; check={trace:?}",
-                    argus_core::diagnostics::code(error.code()),
+                    argus_core::diagnostics::code(code),
                     crate::util::log_path(path)
                 ),
             );
         }
-        error.code()
+        code
     })
 }
 
@@ -348,6 +404,86 @@ impl PathError {
             _ => UNSAFE_PATH,
         }
     }
+
+    pub(crate) fn unsafe_reason(self) -> std::result::Result<UnsafeReason, u32> {
+        match self {
+            Self::Os(code) => Err(code),
+            Self::Writable => Ok(UnsafeReason::Writable),
+            Self::Owner => Ok(UnsafeReason::Owner),
+            Self::ReparsePoint => Ok(UnsafeReason::ReparsePoint),
+            Self::Permissions => Ok(UnsafeReason::Permissions),
+        }
+    }
+
+    pub(crate) fn code_for(self, path: &Path, install_dir: &Path) -> u32 {
+        let reason = match self.unsafe_reason() {
+            Ok(reason) => reason,
+            Err(code) => return code,
+        };
+        match classify_protected_path(path, install_dir) {
+            Some(target) => crate::util::unsafe_path_code(target, reason),
+            None => UNSAFE_PATH,
+        }
+    }
+}
+
+fn classify_protected_path(path: &Path, install_dir: &Path) -> Option<UnsafeTarget> {
+    let legacy = install_dir
+        .parent()
+        .map(|parent| parent.join(crate::util::LEGACY_RUNTIME));
+    classify_protected_path_in(path, install_dir, legacy.as_deref())
+}
+
+fn classify_protected_path_in(
+    path: &Path,
+    root: &Path,
+    legacy: Option<&Path>,
+) -> Option<UnsafeTarget> {
+    match path_relation(path, root) {
+        Some(false) => return Some(UnsafeTarget::ProtectedDir),
+        Some(true) => return Some(UnsafeTarget::ProtectedItem),
+        None => {}
+    }
+    if let Some(legacy) = legacy {
+        match path_relation(path, legacy) {
+            Some(false) => return Some(UnsafeTarget::LegacyRuntimeDir),
+            Some(true) => return Some(UnsafeTarget::LegacyRuntimeItem),
+            None => {}
+        }
+    }
+    if let Some(programs) = root.parent()
+        && path_relation(path, programs) == Some(false)
+    {
+        return Some(UnsafeTarget::ProgramFiles);
+    }
+    None
+}
+
+pub(crate) fn path_relation(path: &Path, base: &Path) -> Option<bool> {
+    let mut parts = path.components();
+    for expected in base.components() {
+        let actual = parts.next()?;
+        if !same_component(actual, expected) {
+            return None;
+        }
+    }
+    Some(parts.next().is_some())
+}
+
+fn same_component(a: std::path::Component<'_>, b: std::path::Component<'_>) -> bool {
+    use std::path::{Component, Prefix};
+    match (a, b) {
+        (Component::Prefix(a), Component::Prefix(b)) => match (a.kind(), b.kind()) {
+            (Prefix::Disk(a), Prefix::Disk(b))
+            | (Prefix::VerbatimDisk(a), Prefix::VerbatimDisk(b)) => a.eq_ignore_ascii_case(&b),
+            _ => a.as_os_str().eq_ignore_ascii_case(b.as_os_str()),
+        },
+        (Component::RootDir, Component::RootDir) => true,
+        (Component::Normal(a), Component::Normal(b)) => {
+            a == b || a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
+        }
+        _ => a == b,
+    }
 }
 
 impl From<u32> for PathError {
@@ -360,13 +496,49 @@ pub(crate) fn inspect_path_with(
     path: &Path,
     trace: &mut PathInspection,
 ) -> std::result::Result<Handle, PathError> {
-    let result = inspect_path_inner(path, trace);
+    inspect_held(path, Hold::Content, trace)
+}
+
+/// What only SYSTEM, Administrators and TrustedInstaller may do to a folder
+/// or file, beyond owning it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Hold {
+    /// A volume root: delete or rename what is in it (FILE_DELETE_CHILD), or
+    /// change its permissions or owner. Creating folders in it stays open.
+    Root,
+    /// A folder above the protected one: the same, and rename it (DELETE).
+    Parent,
+    /// The protected folder or a file in it: write to it in any way.
+    Content,
+}
+
+impl Hold {
+    fn mask(self) -> u32 {
+        // GENERIC_ALL and MAXIMUM_ALLOWED grant all of the specific rights.
+        const ANY: u32 = 0x1000_0000 | 0x0200_0000;
+        const DELETE_CHILD_DAC_OWNER: u32 = 0x40 | 0x4_0000 | 0x8_0000;
+        match self {
+            Self::Root => ANY | DELETE_CHILD_DAC_OWNER,
+            Self::Parent => ANY | DELETE_CHILD_DAC_OWNER | 0x1_0000,
+            Self::Content => 0x520d_0156,
+        }
+    }
+}
+
+/// `inspect_path_with` for what `hold` keeps from other accounts.
+pub(crate) fn inspect_held(
+    path: &Path,
+    hold: Hold,
+    trace: &mut PathInspection,
+) -> std::result::Result<Handle, PathError> {
+    let result = inspect_path_inner(path, hold.mask(), trace);
     trace.reason = result.as_ref().err().copied();
     result
 }
 
 fn inspect_path_inner(
     path: &Path,
+    write_mask: u32,
     trace: &mut PathInspection,
 ) -> std::result::Result<Handle, PathError> {
     let path = wide(&path.to_string_lossy());
@@ -410,7 +582,7 @@ fn inspect_path_inner(
     .ok()
     .map_err(win)?;
     let _sd = Descriptor(sd);
-    check_acl_with(owner, dacl, 0x520d_0156, trace)?;
+    check_acl_with(owner, dacl, write_mask, trace)?;
     Ok(handle)
 }
 
@@ -501,8 +673,69 @@ fn trusted(sid: &str) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+
+    /// A copy of this process's token at low integrity, as a browser sandbox
+    /// or another low-integrity program of the account runs with. Starting a
+    /// process with it needs no privilege.
+    pub(crate) fn low_integrity_token() -> Handle {
+        use windows::Win32::Security::{
+            DuplicateTokenEx, GetLengthSid, SID_AND_ATTRIBUTES, SecurityImpersonation,
+            SetTokenInformation, TOKEN_ADJUST_DEFAULT, TOKEN_ASSIGN_PRIMARY, TOKEN_DUPLICATE,
+            TokenPrimary,
+        };
+        use windows::Win32::System::SystemServices::SE_GROUP_INTEGRITY;
+        let access = TOKEN_QUERY | TOKEN_DUPLICATE | TOKEN_ASSIGN_PRIMARY | TOKEN_ADJUST_DEFAULT;
+        let mut own = HANDLE::default();
+        unsafe { OpenProcessToken(GetCurrentProcess(), access, &mut own) }.unwrap();
+        let own = Handle(own);
+        let mut low = HANDLE::default();
+        unsafe {
+            DuplicateTokenEx(
+                own.0,
+                access,
+                None,
+                SecurityImpersonation,
+                TokenPrimary,
+                &mut low,
+            )
+        }
+        .unwrap();
+        let low = Handle(low);
+        let mut sid = PSID::default();
+        unsafe { ConvertStringSidToSidW(PCWSTR(wide("S-1-16-4096").as_ptr()), &mut sid) }.unwrap();
+        let label = TOKEN_MANDATORY_LABEL {
+            Label: SID_AND_ATTRIBUTES {
+                Sid: sid,
+                Attributes: SE_GROUP_INTEGRITY as u32,
+            },
+        };
+        let lowered = unsafe {
+            SetTokenInformation(
+                low.0,
+                TokenIntegrityLevel,
+                (&raw const label).cast(),
+                size_of::<TOKEN_MANDATORY_LABEL>() as u32 + GetLengthSid(sid),
+            )
+        };
+        unsafe {
+            let _ = LocalFree(Some(HLOCAL(sid.0)));
+        }
+        lowered.unwrap();
+        low
+    }
+
+    #[test]
+    fn only_clients_known_to_be_confined_are_turned_away() {
+        let mut own = HANDLE::default();
+        unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut own) }.unwrap();
+        let own = Handle(own);
+        assert!(unconfined(own.0).unwrap());
+        assert!(!unconfined(low_integrity_token().0).unwrap());
+        // A client that cannot be asked about is left to `authenticate`.
+        assert!(may_connect(HANDLE::default()));
+    }
 
     fn inspect_acl(sddl: &str) -> std::result::Result<(), PathError> {
         inspect_acl_mask(sddl, 0x520d_0156)
@@ -558,6 +791,80 @@ mod tests {
         );
         assert_eq!(trace.owner, "Users");
         assert_eq!(trace.stage, "owner SID validation");
+    }
+
+    #[test]
+    fn inherited_program_files_access_and_explicit_modify_grant() {
+        let inherited = "O:BAG:BAD:AI(A;OICIID;FA;;;BA)(A;OICIID;FA;;;SY)(A;OICIID;FRFX;;;BU)";
+        let writable = "O:BAG:BAD:AI(A;OICI;0x1301bf;;;BU)(A;OICIID;FA;;;BA)(A;OICIID;FA;;;SY)(A;OICIID;FRFX;;;BU)";
+        for hold in [Hold::Parent, Hold::Content] {
+            assert_eq!(inspect_acl_mask(inherited, hold.mask()), Ok(()));
+            assert_eq!(
+                inspect_acl_mask(writable, hold.mask()),
+                Err(PathError::Writable)
+            );
+        }
+    }
+
+    #[test]
+    fn folders_above_an_installation_may_let_others_add_but_not_replace() {
+        let mask = |hold: Hold| hold.mask();
+        // A volume Windows formats: Authenticated Users may modify the root
+        // and create folders in it, but not delete or rename others' folders.
+        let root = "O:SYG:SYD:(A;;FA;;;BA)(A;OICIIO;FA;;;BA)(A;;FA;;;SY)(A;;0x1301bf;;;AU)(A;OICIIO;0x1301bf;;;AU)(A;;0x1200a9;;;BU)";
+        assert_eq!(inspect_acl_mask(root, mask(Hold::Root)), Ok(()));
+        // The same rights on a folder below the root let them rename it.
+        let below = "O:BAG:BAD:AI(A;OICIID;FA;;;BA)(A;OICIID;FA;;;SY)(A;OICIID;0x1301bf;;;AU)";
+        assert_eq!(
+            inspect_acl_mask(below, mask(Hold::Parent)),
+            Err(PathError::Writable)
+        );
+        // C:\ only lets them create folders.
+        let system_root = "O:S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464G:SYD:(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)(A;OICI;0x1200a9;;;BU)(A;OICIIO;SDGXGWGR;;;AU)(A;;0x4;;;AU)";
+        for hold in [Hold::Root, Hold::Parent] {
+            assert_eq!(inspect_acl_mask(system_root, mask(hold)), Ok(()));
+        }
+        for (hold, rights) in [
+            (Hold::Root, "0x40"),
+            (Hold::Root, "WD"),
+            (Hold::Root, "WO"),
+            (Hold::Root, "GA"),
+            (Hold::Parent, "SD"),
+        ] {
+            let sddl = format!("O:SYG:SYD:(A;;FA;;;SY)(A;;{rights};;;AU)");
+            assert_eq!(
+                inspect_acl_mask(&sddl, mask(hold)),
+                Err(PathError::Writable),
+                "{hold:?} {rights}"
+            );
+        }
+        // Owning a folder above is as good as being allowed to re-permit it.
+        assert_eq!(
+            inspect_acl_mask("O:AUG:SYD:(A;;FA;;;SY)", mask(Hold::Root)),
+            Err(PathError::Owner)
+        );
+    }
+
+    #[test]
+    fn a_protected_installation_folder_passes_its_own_check() {
+        let descriptor = installation_descriptor().unwrap();
+        let mut sddl = windows::core::PWSTR::null();
+        unsafe {
+            windows::Win32::Security::Authorization::ConvertSecurityDescriptorToStringSecurityDescriptorW(
+                descriptor.0,
+                1,
+                OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+                &mut sddl,
+                None,
+            )
+        }
+        .unwrap();
+        let text = unsafe { sddl.to_string() }.unwrap();
+        unsafe {
+            let _ = LocalFree(Some(HLOCAL(sddl.0.cast())));
+        }
+        assert_eq!(inspect_acl_mask(&text, Hold::Content.mask()), Ok(()));
+        assert!(text.contains("S-1-15-2-1") || text.contains(";AC)"));
     }
 
     #[test]
@@ -617,7 +924,12 @@ mod tests {
 
     #[test]
     fn path_failures_preserve_the_existing_service_error_codes() {
+        let install_dir = Path::new(r"C:\Program Files\Argus Privileged");
         assert_eq!(PathError::Os(5).code(), 5);
+        assert_eq!(
+            PathError::Os(5).code_for(Path::new(r"C:\Program Files"), install_dir),
+            5
+        );
         for error in [
             PathError::Owner,
             PathError::Permissions,
@@ -625,7 +937,71 @@ mod tests {
             PathError::ReparsePoint,
         ] {
             assert_eq!(error.code(), UNSAFE_PATH);
+            assert_eq!(
+                error.code_for(&std::env::temp_dir(), install_dir),
+                UNSAFE_PATH
+            );
         }
+    }
+
+    #[test]
+    fn protected_paths_encode_their_exact_location_and_failure_reason() {
+        let root = Path::new(r"C:\Program Files\Argus Privileged");
+        let legacy = Path::new(r"C:\Program Files\Argus Runtime");
+        for (path, expected) in [
+            (r"C:\Program Files", Some(UnsafeTarget::ProgramFiles)),
+            (r"c:\program files", Some(UnsafeTarget::ProgramFiles)),
+            (
+                r"C:\Program Files\Argus Privileged",
+                Some(UnsafeTarget::ProtectedDir),
+            ),
+            (
+                r"c:\program files\argus privileged",
+                Some(UnsafeTarget::ProtectedDir),
+            ),
+            (
+                r"C:\Program Files\Argus Privileged\owner.sid",
+                Some(UnsafeTarget::ProtectedItem),
+            ),
+            (
+                r"C:\Program Files\Argus Privileged\runtime\dev.argus\S-1-5-21-1-2-3-1001",
+                Some(UnsafeTarget::ProtectedItem),
+            ),
+            (
+                r"C:\Program Files\Argus Runtime",
+                Some(UnsafeTarget::LegacyRuntimeDir),
+            ),
+            (
+                r"C:\Program Files\Argus Runtime\dev.argus\S-1-5-21-1-2-3-1001",
+                Some(UnsafeTarget::LegacyRuntimeItem),
+            ),
+            (r"C:\Program Files\Other App", None),
+            (r"C:\Program Files\Argus Privileged 2", None),
+            (r"D:\Tools\Argus", None),
+        ] {
+            assert_eq!(
+                classify_protected_path_in(Path::new(path), root, Some(legacy)),
+                expected,
+                "{path}"
+            );
+        }
+
+        let real_root = crate::layout::root().unwrap();
+        let programs = real_root.parent().unwrap();
+        assert_eq!(
+            crate::util::decode_unsafe_path(PathError::Writable.code_for(programs, &real_root)),
+            Some((UnsafeTarget::ProgramFiles, UnsafeReason::Writable))
+        );
+        assert_eq!(
+            crate::util::decode_unsafe_path(PathError::Owner.code_for(&real_root, &real_root)),
+            Some((UnsafeTarget::ProtectedDir, UnsafeReason::Owner))
+        );
+        assert_eq!(
+            crate::util::decode_unsafe_path(
+                PathError::ReparsePoint.code_for(&real_root.join("owner.sid"), &real_root)
+            ),
+            Some((UnsafeTarget::ProtectedItem, UnsafeReason::ReparsePoint))
+        );
     }
 
     #[test]
@@ -698,16 +1074,18 @@ mod tests {
         .unwrap();
         let restricted = Handle(restricted);
         assert!(sandboxed(restricted.0).unwrap());
+        assert!(!unconfined(restricted.0).unwrap());
     }
     #[test]
     fn refuses_user_writable_service_directory() {
-        assert!(protect_directory(&std::env::temp_dir()).is_err());
+        let dir = crate::layout::root().unwrap();
+        assert!(protect_directory(&std::env::temp_dir(), &dir).is_err());
     }
 
     #[test]
     fn system_program_files_is_a_trusted_parent() {
-        let dir = crate::install::directory().unwrap();
-        protect_directory(dir.parent().unwrap()).unwrap();
+        let dir = crate::layout::root().unwrap();
+        protect_directory(dir.parent().unwrap(), &dir).unwrap();
     }
 
     #[test]

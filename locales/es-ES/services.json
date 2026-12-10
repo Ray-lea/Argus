@@ -14,7 +14,8 @@
     "manual": "Manual",
     "disabled": "Deshabilitado",
     "boot": "Arranque",
-    "system": "Sistema"
+    "system": "Sistema",
+    "pending": "{type} tras reiniciar"
   },
   "filter": {
     "all": "Todos",
@@ -36,15 +37,16 @@
     "title": "¿Eliminar el servicio {name}?",
     "body": "Se quitarán el servicio {service} y su configuración. Esta acción no se puede deshacer; los archivos de programa del servicio se conservan.",
     "running": "El servicio aún no se ha detenido; Windows lo quitará cuando se detenga.",
-    "system": "El servicio ejecuta un programa de la carpeta de Windows y puede pertenecer a Windows. Eliminarlo puede hacer que dejen de funcionar funciones relacionadas o incluso impedir que Windows se inicie.",
+    "system": "El ejecutable del servicio está en la carpeta de Windows. Eliminar el servicio puede desactivar funciones del sistema o impedir que Windows se inicie.",
     "done": "Se eliminó el servicio {name}.",
     "pending": "El servicio {name} está marcado para eliminación. Windows lo quitará cuando se detenga y ningún otro programa lo esté usando.",
     "error": {
       "accessDenied": "Acceso denegado: no se pudo eliminar el servicio {name}. Active el servicio privilegiado en Configuración o ejecute Argus como administrador; los servicios protegidos pueden seguir sin estar disponibles.",
-      "notFound": "El servicio {name} no existe; puede que ya se haya eliminado.",
+      "notFound": "No se encontró el servicio {name}.",
       "refused": "No se puede eliminar el servicio {name}.",
       "serviceOutdated": "Acceso denegado: no se pudo eliminar el servicio {name}. La versión del servicio privilegiado no es compatible; actualice el servicio y vuelva a intentarlo.",
-      "generic": "No se pudo eliminar el servicio {name}: {error}"
+      "generic": "No se pudo eliminar el servicio {name}: {error}",
+      "accessDeniedPrivileged": "Windows ha rechazado la eliminación del servicio «{name}». Es posible que Windows o un programa de seguridad protejan este servicio."
     }
   },
   "copied": {
@@ -59,5 +61,31 @@
   "noMatch": "No hay servicios coincidentes",
   "clearFilter": "Borrar filtros",
   "summary": "{running} de {total} ejecutándose",
-  "manageHint": "La mayoría de los servicios solo se pueden administrar con el servicio privilegiado habilitado o con Argus ejecutándose como administrador."
+  "manageHint": "Para gestionar la mayoría de los servicios se requiere el servicio privilegiado o permisos de administrador.",
+  "packaged": {
+    "title": "¿Cambiar el tipo de inicio en el registro?",
+    "body": "Windows ha rechazado el cambio de tipo de inicio del servicio «{name}», instalado por un paquete de aplicación. Argus puede guardar «{type}» en la clave del registro del servicio.\n\nLa lista de servicios indica si es necesario reiniciar Windows. Una actualización de la aplicación puede restaurar el tipo de inicio anterior.",
+    "confirm": "Escribir en el registro",
+    "done": "Tipo de inicio escrito en el registro."
+  },
+  "error": {
+    "accessDenied": "Permisos insuficientes para modificar el servicio «{name}». Active el servicio privilegiado en Configuración o ejecute Argus como administrador.",
+    "notFound": "No se encontró el servicio {name}.",
+    "refused": "Argus no puede cambiar el servicio {name}.",
+    "serviceOutdated": "No se pudo cambiar el servicio {name}: acceso denegado. La versión del servicio privilegiado no es compatible; actualice el servicio e inténtelo de nuevo.",
+    "accessDeniedPrivileged": "Windows ha rechazado el cambio en el servicio «{name}». Es posible que Windows o un programa de seguridad protejan este servicio."
+  },
+  "failed": {
+    "start": "No se pudo iniciar el servicio {name}: {error}",
+    "stop": "No se pudo detener el servicio {name}: {error}",
+    "restart": "No se pudo reiniciar el servicio {name}: {error}",
+    "startType": "No se pudo cambiar el tipo de inicio del servicio {name}: {error}"
+  },
+  "cause": {
+    "accessDenied": "Permisos insuficientes. Active el servicio privilegiado en Configuración o ejecute Argus como administrador.",
+    "notFound": "No se encontró el servicio.",
+    "refused": "Argus no permite esta operación en el servicio.",
+    "serviceOutdated": "Acceso denegado. La versión del servicio privilegiado no es compatible; actualice el servicio e inténtelo de nuevo.",
+    "accessDeniedPrivileged": "Windows ha rechazado la operación. Es posible que Windows o un programa de seguridad protejan este servicio."
+  }
 }

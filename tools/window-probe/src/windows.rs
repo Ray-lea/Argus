@@ -29,7 +29,10 @@ use windows::{
             WindowsProgramming::QueryProcessCycleTime,
         },
         UI::{
-            HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext},
+            HiDpi::{
+                DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForWindow,
+                SetProcessDpiAwarenessContext,
+            },
             Input::KeyboardAndMouse::{EnableWindow, IsWindowEnabled},
             WindowsAndMessaging::*,
         },
@@ -42,6 +45,32 @@ fn wide(s: &str) -> Vec<u16> {
 }
 
 const TEST_JOB_COMMIT_LIMIT: usize = 2 * 1024 * 1024 * 1024;
+
+/// The client size a `size` command asks for, in physical pixels. Dimensions
+/// are logical pixels at the window's `dpi`, like a step file's `window` and
+/// the instance's own layout, rounded up so the window is never smaller than
+/// asked; with a trailing `px` they are physical pixels, for measurements of a
+/// fixed surface.
+fn client_size(value: &str, dpi: u32) -> Result<[i32; 2]> {
+    let mut words: Vec<&str> = value.split_whitespace().collect();
+    let physical = words.last() == Some(&"px");
+    if physical {
+        words.pop();
+    }
+    anyhow::ensure!(words.len() == 2, "size takes a width and a height");
+    let mut size = [0; 2];
+    for (slot, word) in size.iter_mut().zip(words) {
+        let length: u32 = word.parse()?;
+        anyhow::ensure!(length > 0, "size takes positive dimensions");
+        let length = if physical {
+            u64::from(length)
+        } else {
+            (u64::from(length) * u64::from(dpi)).div_ceil(96)
+        };
+        *slot = i32::try_from(length)?;
+    }
+    Ok(size)
+}
 
 /// The child was created suspended. Its only thread can start user code once
 /// the kernel has assigned the process to the limited job.
@@ -876,8 +905,8 @@ pub fn run(args: &[String]) -> Result<()> {
     let timeout = if let Some(option) = args.windows(2).find(|pair| pair[0] == "--stop-after") {
         let seconds: f64 = option[1].parse().context("invalid owned test duration")?;
         anyhow::ensure!(
-            seconds.is_finite() && seconds > 0. && seconds <= 3570.,
-            "owned test duration must fit within one hour"
+            seconds.is_finite() && seconds > 0. && seconds <= 3. * 3600. - 30.,
+            "owned test duration must fit within three hours"
         );
         Duration::from_secs_f64(seconds + 30.)
     } else {
@@ -890,7 +919,8 @@ pub fn run(args: &[String]) -> Result<()> {
     unsafe {
         windows::Win32::System::WinRT::RoInitialize(
             windows::Win32::System::WinRT::RO_INIT_MULTITHREADED,
-        )?;
+        )
+        .context("Windows Runtime")?;
     }
     anyhow::ensure!(
         args.len() >= 2 && args.iter().any(|a| a == "--hidden"),
@@ -899,8 +929,8 @@ pub fn run(args: &[String]) -> Result<()> {
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     }
-    let gpu = Gpu::new()?;
-    let job = Arc::new(Job::limited()?);
+    let gpu = Gpu::new().context("GPU counters")?;
+    let job = Arc::new(Job::limited().context("job object for the owned test")?);
     let mut child = Command::new(&args[0])
         .args(&args[1..])
         .creation_flags((CREATE_NO_WINDOW | CREATE_SUSPENDED).0)
@@ -931,7 +961,7 @@ pub fn run(args: &[String]) -> Result<()> {
     } {
         let _ = child.kill();
         let _ = child.wait();
-        return Err(error.into());
+        return Err(anyhow::Error::from(error).context("owned test into its job object"));
     }
     let monitor = ForegroundMonitor::start(root, job.clone());
     if std::env::var_os("ARGUS_PROBE_HIGH_PRIORITY").is_some() {
@@ -942,7 +972,7 @@ pub fn run(args: &[String]) -> Result<()> {
             )?;
         }
     }
-    resume_owned_child(root)?;
+    resume_owned_child(root).context("resume the owned test")?;
     // Keep the owned background test comparable to a foreground application.
     // An explicit control bit prevents Windows from automatically selecting EcoQoS.
     let power = PROCESS_POWER_THROTTLING_STATE {
@@ -950,31 +980,60 @@ pub fn run(args: &[String]) -> Result<()> {
         ControlMask: PROCESS_POWER_THROTTLING_EXECUTION_SPEED,
         StateMask: 0,
     };
-    unsafe {
+    // Windows Server answers ERROR_INVALID_PARAMETER: it has no EcoQoS to opt
+    // out of, so the run goes on and says so.
+    let throttling = unsafe {
         SetProcessInformation(
             windows::Win32::Foundation::HANDLE(child.as_raw_handle()),
             ProcessPowerThrottling,
             (&power as *const PROCESS_POWER_THROTTLING_STATE).cast(),
             size_of::<PROCESS_POWER_THROTTLING_STATE>() as u32,
-        )?;
-    }
-    let mut actual = PROCESS_POWER_THROTTLING_STATE {
-        Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION,
-        ..Default::default()
+        )
     };
-    unsafe {
-        GetProcessInformation(
-            windows::Win32::Foundation::HANDLE(child.as_raw_handle()),
-            ProcessPowerThrottling,
-            (&mut actual as *mut PROCESS_POWER_THROTTLING_STATE).cast(),
-            size_of::<PROCESS_POWER_THROTTLING_STATE>() as u32,
-        )?;
+    match throttling {
+        Err(error) if error.code() == windows::Win32::Foundation::E_INVALIDARG => {
+            println!(
+                "{}",
+                serde_json::json!({"event":"power-throttling","supported":false})
+            );
+        }
+        Err(error) => {
+            return Err(anyhow::Error::from(error).context("owned process power throttling"));
+        }
+        Ok(()) => {
+            let mut actual = PROCESS_POWER_THROTTLING_STATE {
+                Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION,
+                ..Default::default()
+            };
+            // Reading the state back needs Windows 11 (build 22000): Windows
+            // Server 2022 takes the setting but answers ERROR_INVALID_PARAMETER.
+            let read = unsafe {
+                GetProcessInformation(
+                    windows::Win32::Foundation::HANDLE(child.as_raw_handle()),
+                    ProcessPowerThrottling,
+                    (&mut actual as *mut PROCESS_POWER_THROTTLING_STATE).cast(),
+                    size_of::<PROCESS_POWER_THROTTLING_STATE>() as u32,
+                )
+            };
+            match read {
+                Err(error) if error.code() == windows::Win32::Foundation::E_INVALIDARG => {
+                    println!(
+                        "{}",
+                        serde_json::json!({"event":"power-throttling","supported":true,"verified":false})
+                    );
+                }
+                Err(error) => {
+                    return Err(anyhow::Error::from(error)
+                        .context("reading the owned process power throttling"));
+                }
+                Ok(()) => anyhow::ensure!(
+                    actual.ControlMask & PROCESS_POWER_THROTTLING_EXECUTION_SPEED != 0
+                        && actual.StateMask & PROCESS_POWER_THROTTLING_EXECUTION_SPEED == 0,
+                    "owned process power throttling remains enabled"
+                ),
+            }
+        }
     }
-    anyhow::ensure!(
-        actual.ControlMask & PROCESS_POWER_THROTTLING_EXECUTION_SPEED != 0
-            && actual.StateMask & PROCESS_POWER_THROTTLING_EXECUTION_SPEED == 0,
-        "owned process power throttling remains enabled"
-    );
     let affinity = if std::env::var_os("ARGUS_PROBE_PERFORMANCE_CORES").is_some() {
         let handle = windows::Win32::Foundation::HANDLE(child.as_raw_handle());
         let (mut allowed, mut system) = (0, 0);
@@ -992,12 +1051,12 @@ pub fn run(args: &[String]) -> Result<()> {
     };
     println!(
         "{}",
-        serde_json::json!({"event":"started","pid":root,"unixMs":crate::unix_ms(),"powerThrottling":false,"priorityClass":unsafe { GetPriorityClass(windows::Win32::Foundation::HANDLE(child.as_raw_handle())) },"performanceCoreAffinity":affinity,"jobCommitLimit":TEST_JOB_COMMIT_LIMIT})
+        serde_json::json!({"event":"started","pid":root,"unixMs":crate::unix_ms(),"powerThrottling":false,"priorityClass":unsafe { GetPriorityClass(windows::Win32::Foundation::HANDLE(child.as_raw_handle())) },"performanceCoreAffinity":affinity,"jobCommitLimit":TEST_JOB_COMMIT_LIMIT,"logicalSize":true})
     );
     #[cfg(feature = "capture")]
     {
         use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIFactory1};
-        let factory: IDXGIFactory1 = unsafe { CreateDXGIFactory1()? };
+        let factory: IDXGIFactory1 = unsafe { CreateDXGIFactory1() }.context("DXGI adapters")?;
         let mut adapters = Vec::new();
         let mut index = 0;
         while let Ok(adapter) = unsafe { factory.EnumAdapters1(index) } {
@@ -1121,12 +1180,13 @@ pub fn run(args: &[String]) -> Result<()> {
                         0,
                         0,
                         SWP_SHOWWINDOW | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE,
-                    )?;
+                    )
+                    .context("show the owned window at the bottom")?;
                     let mut rect = RECT::default();
-                    GetClientRect(search.hwnd, &mut rect)?;
+                    GetClientRect(search.hwnd, &mut rect).context("owned window client area")?;
                     println!(
                         "{}",
-                        serde_json::json!({"event":"shown","pid":search.pid,"uiThread":GetWindowThreadProcessId(search.hwnd,None),"hwnd":search.hwnd.0 as usize,"width":rect.right,"height":rect.bottom,"atMs":start.elapsed().as_millis()})
+                        serde_json::json!({"event":"shown","pid":search.pid,"uiThread":GetWindowThreadProcessId(search.hwnd,None),"hwnd":search.hwnd.0 as usize,"width":rect.right,"height":rect.bottom,"dpi":GetDpiForWindow(search.hwnd),"atMs":start.elapsed().as_millis()})
                     );
                 }
             }
@@ -1260,13 +1320,15 @@ pub fn run(args: &[String]) -> Result<()> {
                 if command == "watch" {
                     observer = Some(crate::frames::Observer::start(search.hwnd));
                 }
-                // record DIR MS [X Y W H]: every presented frame (cropped) for MS milliseconds.
+                // record [--from-first-frame] DIR MS [X Y W H]
                 #[cfg(feature = "capture")]
                 if let Some(rest) = command.strip_prefix("record ") {
+                    let from_first_frame = rest.starts_with("--from-first-frame ");
+                    let rest = rest.strip_prefix("--from-first-frame ").unwrap_or(rest);
                     let parts = rest.split_whitespace().collect::<Vec<_>>();
                     anyhow::ensure!(
                         parts.len() == 2 || parts.len() == 6,
-                        "record DIR MS [X Y W H]"
+                        "record [--from-first-frame] DIR MS [X Y W H]"
                     );
                     let numbers = parts[1..]
                         .iter()
@@ -1289,6 +1351,7 @@ pub fn run(args: &[String]) -> Result<()> {
                         parts[0].into(),
                         Duration::from_millis(u64::from(numbers[0])),
                         crop,
+                        from_first_frame,
                     ));
                     println!(
                         "{}",
@@ -1389,10 +1452,9 @@ pub fn run(args: &[String]) -> Result<()> {
                     )?;
                 }
                 if let Some(value) = command.strip_prefix("size ") {
-                    let size: Vec<i32> = value
-                        .split_whitespace()
-                        .map(str::parse)
-                        .collect::<std::result::Result<_, _>>()?;
+                    let dpi = GetDpiForWindow(search.hwnd);
+                    anyhow::ensure!(dpi > 0, "owned window DPI unavailable");
+                    let size = client_size(value, dpi)?;
                     let mut client = RECT::default();
                     let mut outer = RECT::default();
                     // When the window took its new size (SetWindowPos returns
@@ -1428,7 +1490,7 @@ pub fn run(args: &[String]) -> Result<()> {
                     );
                     println!(
                         "{}",
-                        serde_json::json!({"event":"resized","width":client.right,"height":client.bottom,"qpc100ns":set_at})
+                        serde_json::json!({"event":"resized","width":client.right,"height":client.bottom,"dpi":dpi,"qpc100ns":set_at})
                     );
                 }
                 if let Some(value) = command.strip_prefix("move ") {
@@ -1542,88 +1604,107 @@ fn capture_window(
         let _ = EnumWindows(Some(find), LPARAM((&mut search as *mut Search) as isize));
     }
     anyhow::ensure!(!search.hwnd.0.is_null(), "owned Argus window missing");
-    unsafe {
-        RoInitialize(RO_INIT_MULTITHREADED)?;
-    }
-    let (mut device, mut context) = (None, None);
-    unsafe {
-        D3D11CreateDevice(
-            None,
-            D3D_DRIVER_TYPE_WARP,
-            Default::default(),
-            D3D11_CREATE_DEVICE_BGRA_SUPPORT,
-            Some(&[D3D_FEATURE_LEVEL_11_0]),
-            D3D11_SDK_VERSION,
-            Some(&mut device),
-            None,
-            Some(&mut context),
+    let wgc = || -> Result<(usize, usize, Vec<u8>)> {
+        unsafe {
+            RoInitialize(RO_INIT_MULTITHREADED)?;
+        }
+        let (mut device, mut context) = (None, None);
+        unsafe {
+            D3D11CreateDevice(
+                None,
+                D3D_DRIVER_TYPE_WARP,
+                Default::default(),
+                D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                Some(&[D3D_FEATURE_LEVEL_11_0]),
+                D3D11_SDK_VERSION,
+                Some(&mut device),
+                None,
+                Some(&mut context),
+            )?;
+        }
+        let device = device.unwrap();
+        let context = context.unwrap();
+        let dxgi: IDXGIDevice = device.cast()?;
+        let runtime: IDirect3DDevice =
+            unsafe { CreateDirect3D11DeviceFromDXGIDevice(&dxgi)? }.cast()?;
+        let factory: IGraphicsCaptureItemInterop =
+            windows::core::factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()?;
+        let item: GraphicsCaptureItem = unsafe { factory.CreateForWindow(search.hwnd)? };
+        let size = item.Size()?;
+        let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(
+            &runtime,
+            if preview.is_some() {
+                DirectXPixelFormat::R16G16B16A16Float
+            } else {
+                DirectXPixelFormat::B8G8R8A8UIntNormalized
+            },
+            2,
+            size,
         )?;
-    }
-    let device = device.unwrap();
-    let context = context.unwrap();
-    let dxgi: IDXGIDevice = device.cast()?;
-    let runtime: IDirect3DDevice =
-        unsafe { CreateDirect3D11DeviceFromDXGIDevice(&dxgi)? }.cast()?;
-    let factory: IGraphicsCaptureItemInterop =
-        windows::core::factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>()?;
-    let item: GraphicsCaptureItem = unsafe { factory.CreateForWindow(search.hwnd)? };
-    let size = item.Size()?;
-    let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(
-        &runtime,
-        if preview.is_some() {
-            DirectXPixelFormat::R16G16B16A16Float
-        } else {
-            DirectXPixelFormat::B8G8R8A8UIntNormalized
-        },
-        2,
-        size,
-    )?;
-    let session = pool.CreateCaptureSession(&item)?;
-    session.SetIsCursorCaptureEnabled(false)?;
-    session.StartCapture()?;
-    let start = Instant::now();
-    let mut image = None;
-    while start.elapsed() < Duration::from_secs(5) {
-        if let Ok(frame) = pool.TryGetNextFrame() {
-            let size = frame.ContentSize()?;
-            let access: IDirect3DDxgiInterfaceAccess = frame.Surface()?.cast()?;
-            let texture: ID3D11Texture2D = unsafe { access.GetInterface()? };
-            let mut desc = D3D11_TEXTURE2D_DESC::default();
-            unsafe { texture.GetDesc(&mut desc) };
-            desc.Usage = D3D11_USAGE_STAGING;
-            desc.BindFlags = 0;
-            desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ.0 as u32;
-            desc.MiscFlags = 0;
-            let mut staging = None;
-            unsafe { device.CreateTexture2D(&desc, None, Some(&mut staging))? };
-            let staging = staging.unwrap();
-            unsafe { context.CopyResource(&staging, &texture) };
-            let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
-            unsafe { context.Map(&staging, 0, D3D11_MAP_READ, 0, Some(&mut mapped))? };
-            let (w, h) = (size.Width as usize, size.Height as usize);
-            let stride = mapped.RowPitch as usize;
-            let bytes =
-                unsafe { std::slice::from_raw_parts(mapped.pData as *const u8, stride * h) };
-            let mut pixels = Vec::with_capacity(w * h * if preview.is_some() { 8 } else { 3 });
-            for row in bytes.chunks_exact(stride) {
-                if preview.is_some() {
-                    pixels.extend_from_slice(&row[..w * 8]);
-                } else {
-                    for &[b, g, r, _] in row[..w * 4].as_chunks::<4>().0 {
-                        pixels.extend_from_slice(&[r, g, b]);
+        let session = pool.CreateCaptureSession(&item)?;
+        session.SetIsCursorCaptureEnabled(false)?;
+        session.StartCapture()?;
+        let start = Instant::now();
+        let mut image = None;
+        while start.elapsed() < Duration::from_secs(5) {
+            if let Ok(frame) = pool.TryGetNextFrame() {
+                let size = frame.ContentSize()?;
+                let access: IDirect3DDxgiInterfaceAccess = frame.Surface()?.cast()?;
+                let texture: ID3D11Texture2D = unsafe { access.GetInterface()? };
+                let mut desc = D3D11_TEXTURE2D_DESC::default();
+                unsafe { texture.GetDesc(&mut desc) };
+                desc.Usage = D3D11_USAGE_STAGING;
+                desc.BindFlags = 0;
+                desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ.0 as u32;
+                desc.MiscFlags = 0;
+                let mut staging = None;
+                unsafe { device.CreateTexture2D(&desc, None, Some(&mut staging))? };
+                let staging = staging.unwrap();
+                unsafe { context.CopyResource(&staging, &texture) };
+                let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
+                unsafe { context.Map(&staging, 0, D3D11_MAP_READ, 0, Some(&mut mapped))? };
+                let (w, h) = (size.Width as usize, size.Height as usize);
+                let stride = mapped.RowPitch as usize;
+                let bytes =
+                    unsafe { std::slice::from_raw_parts(mapped.pData as *const u8, stride * h) };
+                let mut pixels = Vec::with_capacity(w * h * if preview.is_some() { 8 } else { 3 });
+                for row in bytes.chunks_exact(stride) {
+                    if preview.is_some() {
+                        pixels.extend_from_slice(&row[..w * 8]);
+                    } else {
+                        for &[b, g, r, _] in row[..w * 4].as_chunks::<4>().0 {
+                            pixels.extend_from_slice(&[r, g, b]);
+                        }
                     }
                 }
+                unsafe { context.Unmap(&staging, 0) };
+                frame.Close()?;
+                image = Some((w, h, pixels));
+                break;
             }
-            unsafe { context.Unmap(&staging, 0) };
-            frame.Close()?;
-            image = Some((w, h, pixels));
-            break;
+            std::thread::sleep(Duration::from_millis(10));
         }
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    session.Close()?;
-    pool.Close()?;
-    let (w, h, data) = image.context("window capture timed out")?;
+        session.Close()?;
+        pool.Close()?;
+        image.context("window capture timed out")
+    };
+    // Windows.Graphics.Capture refuses windows in some sessions (hosted CI
+    // runners answer E_INVALIDARG); stills then come from PrintWindow, which
+    // ARGUS_PROBE_CAPTURE=print also forces for a check against WGC.
+    let forced = std::env::var("ARGUS_PROBE_CAPTURE").is_ok_and(|value| value == "print");
+    let (method, (w, h, data)) = if forced && preview.is_none() {
+        ("print", print_window(search.hwnd)?)
+    } else {
+        match wgc() {
+            Ok(image) => ("wgc", image),
+            Err(error) if preview.is_none() => (
+                "print",
+                print_window(search.hwnd)
+                    .with_context(|| format!("window capture: {error}; PrintWindow also failed"))?,
+            ),
+            Err(error) => return Err(error),
+        }
+    };
     let data = if let Some((inactive, active)) = preview {
         crate::preview::background(w, h, &data, inactive, active)?
     } else {
@@ -1636,6 +1717,115 @@ fn capture_window(
         encoder.set_source_srgb(png::SrgbRenderingIntent::RelativeColorimetric);
     }
     encoder.write_header()?.write_image_data(&data)?;
-    println!("{}", serde_json::json!({"width":w,"height":h,"path":path}));
+    println!(
+        "{}",
+        serde_json::json!({"width":w,"height":h,"path":path,"method":method})
+    );
     Ok(())
+}
+
+/// The window drawn by `PrintWindow` with `PW_RENDERFULLCONTENT` (DWM's copy
+/// of its content), cropped to the extended frame bounds as Windows.Graphics.
+/// Capture frames it, as RGB rows.
+#[cfg(feature = "capture")]
+fn print_window(hwnd: HWND) -> Result<(usize, usize, Vec<u8>)> {
+    use windows::Win32::Graphics::Dwm::{DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute};
+    use windows::Win32::Graphics::Gdi::{
+        BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS,
+        DeleteDC, DeleteObject, GetDC, HDC, ReleaseDC, SelectObject,
+    };
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn PrintWindow(hwnd: HWND, dc: HDC, flags: u32) -> i32;
+    }
+    const PW_RENDERFULLCONTENT: u32 = 2;
+    unsafe {
+        let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    }
+    let mut outer = RECT::default();
+    unsafe { GetWindowRect(hwnd, &mut outer) }.context("window bounds")?;
+    let mut frame = outer;
+    let _ = unsafe {
+        DwmGetWindowAttribute(
+            hwnd,
+            DWMWA_EXTENDED_FRAME_BOUNDS,
+            (&mut frame as *mut RECT).cast(),
+            size_of::<RECT>() as u32,
+        )
+    };
+    let (width, height) = (
+        (outer.right - outer.left) as usize,
+        (outer.bottom - outer.top) as usize,
+    );
+    anyhow::ensure!(width > 0 && height > 0, "empty window");
+    let info = BITMAPINFO {
+        bmiHeader: BITMAPINFOHEADER {
+            biSize: size_of::<BITMAPINFOHEADER>() as u32,
+            biWidth: width as i32,
+            biHeight: -(height as i32),
+            biPlanes: 1,
+            biBitCount: 32,
+            biCompression: BI_RGB.0,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let mut bits = std::ptr::null_mut();
+    let pixels = unsafe {
+        let screen = GetDC(None);
+        let dc = CreateCompatibleDC(Some(screen));
+        let bitmap = CreateDIBSection(Some(dc), &info, DIB_RGB_COLORS, &mut bits, None, 0);
+        let result = bitmap.context("bitmap").and_then(|bitmap| {
+            let previous = SelectObject(dc, bitmap.into());
+            let printed = PrintWindow(hwnd, dc, PW_RENDERFULLCONTENT) != 0;
+            let copy = std::slice::from_raw_parts(bits as *const u8, width * height * 4).to_vec();
+            SelectObject(dc, previous);
+            let _ = DeleteObject(bitmap.into());
+            anyhow::ensure!(printed, "PrintWindow failed");
+            Ok(copy)
+        });
+        let _ = DeleteDC(dc);
+        ReleaseDC(None, screen);
+        result?
+    };
+    // The part inside the extended frame, as WGC returns it.
+    let left = (frame.left - outer.left).clamp(0, width as i32) as usize;
+    let top = (frame.top - outer.top).clamp(0, height as i32) as usize;
+    let w = ((frame.right - frame.left) as usize).min(width - left);
+    let h = ((frame.bottom - frame.top) as usize).min(height - top);
+    let mut rgb = Vec::with_capacity(w * h * 3);
+    for row in pixels.chunks_exact(width * 4).skip(top).take(h) {
+        for &[b, g, r, _] in row[left * 4..(left + w) * 4].as_chunks::<4>().0 {
+            rgb.extend_from_slice(&[r, g, b]);
+        }
+    }
+    Ok((w, h, rgb))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::client_size;
+
+    #[test]
+    fn size_takes_logical_pixels_unless_marked_physical() {
+        // 100 % leaves the dimensions as they were.
+        assert_eq!(client_size("720 560", 96).unwrap(), [720, 560]);
+        assert_eq!(client_size("720 560", 120).unwrap(), [900, 700]);
+        assert_eq!(client_size("720 560", 144).unwrap(), [1080, 840]);
+        // 573 × 1.25 = 716.25: never smaller than asked.
+        assert_eq!(client_size("1000 573", 120).unwrap(), [1250, 717]);
+        assert_eq!(client_size("1240 800 px", 120).unwrap(), [1240, 800]);
+        assert_eq!(client_size(" 3840  2160 px ", 144).unwrap(), [3840, 2160]);
+        for bad in [
+            "720",
+            "720 560 480",
+            "720 0",
+            "-720 560",
+            "720 px",
+            "px 720 560",
+            "720 560 dip",
+        ] {
+            assert!(client_size(bad, 120).is_err(), "{bad}");
+        }
+    }
 }

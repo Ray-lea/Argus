@@ -14,8 +14,14 @@ async function fixture(t, version, translated = true, others = {}) {
   });
   const repository = resolve(import.meta.dirname, "../..");
   for (const dir of ["scripts/lib", "resources", "changelog"]) await mkdir(join(root, dir), { recursive: true });
-  for (const file of ["scripts/release.mjs", "scripts/lib/release-notes.ts", "scripts/lib/release-downloads.md", "scripts/lib/console-language.mjs", "resources/changelog.json"])
+  for (const file of ["scripts/release.mjs", "scripts/lib/release-notes.ts", "scripts/lib/release-downloads.md", "scripts/lib/console-language.mjs", "scripts/lib/update-signature.mjs", "resources/changelog.json"])
     await copyFile(join(repository, file), join(root, file));
+  // Without the post-quantum keys, which would also ask for .pqsig files
+  // (release-pq.test.mjs covers them).
+  const app = JSON.parse(await readFile(join(repository, "resources/app.json"), "utf8"));
+  delete app.updater.pqPubkeys;
+  delete app.updater.pqRequired;
+  await writeFile(join(root, "resources/app.json"), JSON.stringify(app, null, 2));
   const zh = `# 更新日志\n\n## ${version} - 2026-11-10\n\n### 修复\n\n- 版本变更示例。\n`;
   const en = translated ? `# Changelog\n\n## ${version} - 2026-11-10\n\n### Fixes\n\n- Example release change.\n` : "# Changelog\n";
   await writeFile(join(root, "changelog/zh-CN.md"), zh);
@@ -35,7 +41,12 @@ test("stable and prerelease GitHub notes include both artifact names and the bil
     assert(body.includes("- 版本变更示例。"));
     assert(body.includes("- Example release change."));
     assert.equal(body.split("## 下载文件说明 / Download files").length - 1, 1);
-    for (const file of [`Argus_${version}_x64-setup.exe`, `Argus_${version}_x64.exe`])
+    for (const file of [
+      `Argus_${version}_x64-setup.exe`,
+      `Argus_${version}_arm64-setup.exe`,
+      `Argus_${version}_x64.exe`,
+      `Argus_${version}_arm64.exe`,
+    ])
       assert.equal(body.split(file).length - 1, 2, file);
     assert(body.includes("安装版（推荐）"));
     assert(body.includes("Installer (recommended)"));
@@ -96,4 +107,25 @@ test("signed in-app notes carry every finished translation and leave drafts out"
   const notes = JSON.parse(await readFile(join(f.root, "notes.json"), "utf8"));
   assert.deepEqual(Object.keys(notes.releases[0].translations).sort(), ["de-DE", "en-US"]);
   assert.equal(notes.releases[0].translations["de-DE"], "### Fehlerbehebungen\n\n- Beispielhafte Änderung.");
+});
+
+test("manifest includes both x64 and arm64 platforms when --arm64 is supplied", async t => {
+  const f = await fixture(t, "1.2.3");
+  await writeFile(join(f.root, "Argus_1.2.3_x64-setup.exe.sig"), "sig-x64\n");
+  await writeFile(join(f.root, "Argus_1.2.3_arm64-setup.exe.sig"), "sig-arm64\n");
+  const out = JSON.parse(
+    f.run(
+      "manifest",
+      "1.2.3",
+      "Argus_1.2.3_x64-setup.exe",
+      "Argus_1.2.3_x64-setup.exe.sig",
+      "--arm64",
+      "Argus_1.2.3_arm64-setup.exe",
+      "Argus_1.2.3_arm64-setup.exe.sig",
+    ),
+  );
+  assert.equal(out.platforms["windows-x86_64-nsis"].signature, "sig-x64");
+  assert.equal(out.platforms["windows-x86_64"].url, "https://github.com/fixture/argus/releases/download/v1.2.3/Argus_1.2.3_x64-setup.exe");
+  assert.equal(out.platforms["windows-aarch64-nsis"].signature, "sig-arm64");
+  assert.equal(out.platforms["windows-aarch64"].url, "https://github.com/fixture/argus/releases/download/v1.2.3/Argus_1.2.3_arm64-setup.exe");
 });

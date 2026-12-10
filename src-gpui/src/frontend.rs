@@ -1,4 +1,5 @@
 //! Native views share the existing sampling and application services.
+mod answers;
 mod appearance;
 mod assets;
 mod backend;
@@ -6,21 +7,26 @@ mod caption;
 mod charts;
 mod collation;
 mod columns;
+mod command_backend;
 mod diagnostic_summary;
 mod dialogs;
+mod fixture;
 mod flip;
 mod gpu_usage;
+mod held;
 mod hundred;
 mod icon_motion;
 mod inline;
 mod layout;
 mod leaks;
+mod list_copy;
 mod lists;
 mod menus;
 mod model;
 mod monitors;
 mod motion;
 mod pages;
+mod picks;
 mod plain;
 mod portable;
 mod prefs;
@@ -32,18 +38,25 @@ mod reorder;
 mod scrollbar;
 mod shift;
 mod star;
+mod state;
 mod tables;
 mod test_control;
 mod theme;
 mod tips;
 mod tray;
 mod type_search;
+mod units;
 mod users;
 mod visibility;
 mod welcome;
 mod widgets;
-use crate::{AppState, Options, native_runtime::Host};
+use crate::{Options, native_runtime::Host};
+use answers::Answer;
 use argus_core::tr;
+pub(in crate::frontend) use argus_view_logic::page::Page;
+pub(in crate::frontend) use argus_view_logic::views::{
+    ConnectionView, CpuMode, DevicePage, ProcessView,
+};
 use gpui_kit::base::Button;
 use gpui_kit::component::{
     ThemeMode, TitleBar,
@@ -52,7 +65,9 @@ use gpui_kit::component::{
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use model::{Row, boolean, number, text, values};
+use prefs::PrefsFileExt as _;
 use serde_json::{Value, json};
+use state::CardError;
 use std::{
     cell::{Cell, RefCell},
     collections::{HashMap, HashSet},
@@ -61,51 +76,54 @@ use std::{
     time::{Duration, Instant},
 };
 use theme::{Palette, icon, label};
+use units::ByteUnitExt as _;
 /// The preference for SMART raw values in hexadecimal (default decimal).
 const DISK_RAW_HEX: &str = "diskRawHex";
 /// Minutes hidden before the window gives its memory back; 0 for never.
 const RELEASE_HIDDEN_MINUTES: [u64; 4] = [0, 1, 10, 30];
 const DEFAULT_RELEASE_HIDDEN_MINUTES: u64 = 10;
-const PAGES: [(&str, &str); 9] = [
-    ("processes", "ProcessesIcon"),
-    ("performance", "PulseIcon"),
-    ("services", "ServicesIcon"),
-    ("startup", "PowerIcon"),
-    ("network", "GlobeIcon"),
-    ("history", "HistoryIcon"),
-    ("components", "ComponentsIcon"),
-    ("settings", "SettingsIcon"),
-    ("about", "InfoIcon"),
+/// The pages in the navigation's order (`Page::ALL`), each with its icon.
+const PAGES: [(Page, &str); 9] = [
+    (Page::Processes, "ProcessesIcon"),
+    (Page::Performance, "PulseIcon"),
+    (Page::Services, "ServicesIcon"),
+    (Page::Startup, "PowerIcon"),
+    (Page::Network, "GlobeIcon"),
+    (Page::History, "HistoryIcon"),
+    (Page::Components, "ComponentsIcon"),
+    (Page::Settings, "SettingsIcon"),
+    (Page::About, "InfoIcon"),
 ];
-/// The pages a start can open on (the `startPage` preference): all but
-/// Components, Settings and About.
-fn start_pages() -> impl Iterator<Item = &'static (&'static str, &'static str)> {
-    PAGES
-        .iter()
-        .filter(|(page, _)| !matches!(*page, "components" | "settings" | "about"))
+/// The pages a start can open on (the `startPage` preference).
+fn start_pages() -> impl Iterator<Item = &'static (Page, &'static str)> {
+    PAGES.iter().filter(|(page, _)| page.opens_at_start())
 }
 /// The page a start opens on: the saved `startPage` when it names one of
 /// `start_pages`, the process page otherwise.
-fn start_page(saved: &Value) -> &'static str {
-    saved
-        .as_str()
-        .and_then(|saved| start_pages().find(|(page, _)| *page == saved))
-        .map_or(PAGES[0].0, |(page, _)| page)
+fn start_page(saved: &Value) -> Page {
+    Page::at_start(saved.as_str())
 }
 /// Only a subsequent return from the tray can override the current page.
 /// The first show keeps startup's choice, including an update's saved page.
-fn tray_page(mode: &str, saved: &Value, restored: &Value) -> Option<&'static str> {
-    (mode == "default"
-        && text(restored, "from") == "tray"
-        && restored["firstShow"].as_bool() == Some(false))
-    .then(|| start_page(saved))
+fn tray_page(
+    mode: &str,
+    saved: &Value,
+    restored: &crate::native_runtime::RestoredInfo,
+) -> Option<Page> {
+    (mode == "default" && restored.from == "tray" && restored.first_show == Some(false))
+        .then(|| start_page(saved))
 }
 #[derive(Clone)]
-enum Action {
-    Sort(String),
-    Page(String),
-    View(String),
+pub(in crate::frontend) enum FrontendAction {
+    /// Orders the list shown by this column of its table, or turns the order
+    /// round when it is ordered by it already.
+    Sort(tables::SortColumn),
+    Page(Page),
+    View(ProcessView),
+    ConnectionView(ConnectionView),
     Select(String),
+    /// Process rows picked with Ctrl or Shift, or all of them (`picks`).
+    Pick(picks::Pick),
     Fold(String),
     TreeExpand(String, bool),
     TreeExpandAll(bool),
@@ -114,13 +132,83 @@ enum Action {
     Pause,
     Interval(u64),
     Device(String),
-    CpuMode(String),
-    Invoke(String, Value),
+    /// What the CPU graphs draw; choosing it returns to the CPU's overview.
+    CpuMode(CpuMode),
+    CpuPage(DevicePage),
+    Invoke(crate::app_command::UiCommand),
     Dialog(String, Value),
     Popup(Vec<MenuItem>),
+    /// Persisted preference key and new value.
     Preference(String, Value),
+    /// Fits a single process column to its contents now.
+    FitProcessColumn(String),
+    /// Resets process columns to defaults.
+    ProcessColumnsReset,
+    /// Orders the process list by a column, in the direction given.
+    ProcessSort {
+        column: columns::ProcessColumn,
+        desc: bool,
+    },
+    /// Toggles visibility of a process column.
+    ToggleProcessColumn(String),
+    /// Hides a process column; one already hidden stays so.
+    HideProcessColumn(String),
+    /// Switches category inside the process-columns dialog.
+    ColumnsCategory(String),
+    /// Completes and closes onboarding.
+    FinishOnboarding,
+    /// Completes onboarding and jumps to privilege settings.
+    ConfigurePrivilege,
+    /// Refreshes SMART/NVMe details for the given disk index.
+    RefreshDiskDetails(u64),
+    /// Dispatches a process-watch operation.
+    WatchProcess(Value),
+    /// Navigates to the Services page and selects a service.
+    GoToService(String),
+    /// Clears the active list search box.
+    ClearSearch,
+    /// Reveals a target process payload (`pid`, optional `createTime`/`historyFrame`).
+    RevealProcess(Value),
+    /// Toggles a saved process rule by id.
+    RuleToggle(Value),
+    /// Deletes a saved process rule by id.
+    RuleDelete(Value),
+    /// Opens the details pane and optionally selects a row key.
+    OpenDetails(Option<String>),
+    /// Deletes a saved mark note for a process key.
+    DeleteNote(String),
+    /// Toggles pin state for a process mark key.
+    Pin(Option<String>),
+    /// Navigates to Settings and selects a section.
+    SettingsSection(String),
+    /// Hides or unhides a performance device in the rail.
+    SetDeviceHidden(Value),
+    /// Restores all hidden performance devices.
+    RestoreDevices,
+    /// Changes the disk ordering in the performance rail.
+    SetDiskOrder(pages::performance::rail::DiskOrder),
+    /// Resets disk/device ordering in the performance rail.
+    ResetDeviceOrder,
+    /// Applies a column filter choice on the active table page.
+    SetFilter {
+        preference: &'static str,
+        choice: String,
+    },
+    /// Switches between system and watch history subpages.
+    HistoryPage(pages::history::Source),
     /// Text to copy and the locale key naming it in the confirmation.
     Copy(String, &'static str),
+    /// Text to copy and its name in the confirmation.
+    CopyAs(String, String),
+    /// The details of the process row with this key, as text (`details_text`).
+    CopyDetails(String),
+    /// The process rows picked together, a line each: their names, or with
+    /// true their details (`picks`), taken when it is chosen.
+    CopyPicked(bool),
+    /// A process dialog for what is selected: the rows picked together, else
+    /// the selected row (`open_selected_action`).
+    SelectedDialog(&'static str),
+    ExportTableCsv,
     /// A command of the history page.
     History(pages::history::Command),
     CloseOverlay,
@@ -137,12 +225,13 @@ enum DetailsMode {
     Closed,
 }
 impl DetailsMode {
-    /// The saved choice; earlier versions saved whether the pane was open.
+    /// The saved choice.
     fn parse(value: &Value) -> Self {
         match value {
-            Value::Bool(false) => Self::Closed,
             Value::String(mode) if mode == "auto" => Self::Auto,
             Value::String(mode) if mode == "closed" => Self::Closed,
+            // Versions 0.5 through 0.7 preserved an older boolean when saving other preferences.
+            Value::Bool(false) => Self::Closed,
             _ => Self::Open,
         }
     }
@@ -163,9 +252,9 @@ impl DetailsMode {
     }
 }
 #[derive(Clone)]
-struct MenuItem {
+pub(in crate::frontend) struct MenuItem {
     label: String,
-    action: Action,
+    action: FrontendAction,
     disabled: bool,
     checked: bool,
     icon: Option<&'static str>,
@@ -173,13 +262,14 @@ struct MenuItem {
     hint: Option<&'static str>,
     /// A quiet figure at the end of the row, such as "4/13".
     detail: Option<String>,
+    scrollable: bool,
     /// A check that toggles in place: the menu stays open for the next one.
     stay: bool,
     separator: bool,
     children: Vec<MenuItem>,
 }
 impl MenuItem {
-    fn new(label: impl Into<String>, action: Action) -> Self {
+    fn new(label: impl Into<String>, action: FrontendAction) -> Self {
         Self {
             label: label.into(),
             action,
@@ -189,6 +279,7 @@ impl MenuItem {
             danger: false,
             hint: None,
             detail: None,
+            scrollable: false,
             stay: false,
             separator: false,
             children: Vec::new(),
@@ -204,9 +295,10 @@ impl MenuItem {
     }
 }
 struct Pending {
-    command: String,
-    cache: Option<String>,
-    args: Value,
+    command: crate::app_command::PendingCommand,
+    /// The answer the reply is held under, if it is held.
+    cache: Option<Answer>,
+    meta: crate::app_command::RequestMeta,
 }
 /// A disk's details page as it was opened: each opening reads once.
 #[derive(Clone, Copy)]
@@ -237,211 +329,76 @@ struct WorkCounters {
     background_list_us: u64,
 }
 struct Desktop {
-    table: Option<Entity<gpui_kit::component::table::TableState<tables::NativeTable>>>,
-    table_frame: Option<Entity<tables::TableFrame>>,
-    tables: HashMap<String, TablePair>,
-    sorts: HashMap<String, (String, bool)>,
-    queries: HashMap<String, String>,
+    // ---- Core runtime, host & sampler -----------------------------------------
     host: Host,
     options: Options,
-    fixture_icons: Vec<Option<Arc<[u8]>>>,
-    sequence: u64,
-    palette: Palette,
-    snapshot: Value,
-    timeline: model::Timeline,
-    sensor_layout: model::SensorLayout,
-    chart_clock: Rc<RefCell<motion::Clock>>,
-    chart_entries: RefCell<HashMap<String, charts::ChartEntry>>,
-    chart_layer: Option<Entity<charts::ChartLayer>>,
-    /// The dim behind dialogs and its layer (over the chart layer).
-    scrim: Rc<dialogs::ScrimState>,
-    scrim_view: Option<Entity<dialogs::Scrim>>,
-    /// Its part behind the caption buttons, in the title row.
-    caption_scrim: Option<Entity<dialogs::Scrim>>,
-    active_charts: Rc<RefCell<HashSet<String>>>,
-    chart_placements: charts::Placements,
-    /// How far the entering page is drawn from its place (the chart layer follows).
-    page_shift: Rc<Cell<Point<Pixels>>>,
-    /// The details pane's drawn motion, for its charts (`details_pane`).
-    pane_motion: Rc<RefCell<charts::PaneMotion>>,
-    /// Device content and its separately painted plots share this entrance.
-    chart_slide: Option<charts::DeviceSlide>,
-    /// Whether the charts being built draw their captions inside the frame
-    /// (a short performance card).
-    chart_captions_inside: Cell<bool>,
-    /// The live transforms the charts being built are drawn inside, outermost
-    /// first: a view or card in motion moves its charts with it (`shift::live`).
-    chart_lives: RefCell<Vec<charts::Live>>,
-    /// Animations of live transforms, stepped by the chart layer in every frame.
-    live_motions: Rc<shift::LiveMotions>,
-    /// The viewport height less the performance card's content height, as
-    /// last laid out: the card's height in a viewport of any height.
-    perf_card_chrome: Rc<Cell<Option<Pixels>>>,
-    chart_tick_queued: bool,
-    /// Where the about page left room for the hundred dots (`hundred`).
-    hundred_place: Rc<RefCell<hundred::Place>>,
-    /// A fixture fed made-up samples (the `sample` test control): its chart
-    /// clock runs as in a live session instead of standing still.
-    fixture_samples: bool,
-    chart_frame: u64,
-    grid_bounds: RefCell<HashMap<String, Bounds<Pixels>>>,
-    /// The room the logical processors' grid last had before the view scrolls,
-    /// and how much of the view showed below its top.
-    core_grid_size: Rc<Cell<(Size<Pixels>, Pixels)>>,
-    /// The columns the logical processors' grid was last arranged in, and
-    /// what its cards' captions showed.
-    core_columns: Cell<usize>,
-    core_caption: Cell<model::CoreCaption>,
-    /// The settings' and the components' sections and the lists of them.
-    settings_rail: pages::section_rail::SectionRail,
-    components_rail: pages::section_rail::SectionRail,
-    about_scroll: ScrollHandle,
-    device_scroll: ScrollHandle,
-    page: String,
-    page_epoch: u64,
-    /// Where the last page change came from: -1, 0 (start-up) or 1.
-    page_direction: f32,
-    /// Start of the page's directional slide.
-    page_switched: Instant,
-    /// The entrance starts with the first frame drawn after a page change.
-    page_enter_pending: bool,
-    /// Set while a frame of the entering page only measures layout and is
-    /// not presented (`hold_entrance`).
-    page_unseen: Rc<Cell<bool>>,
-    render_count: u64,
-    regions: regions::Regions,
-    work: WorkCounters,
-    frame_trace: Option<gpui_kit::gpui::profiler::FrameTimingCollector>,
-    view_trace: Option<gpui_kit::gpui::profiler::journal::ForegroundJournalCollector>,
-    snapshot_pending: bool,
-    rows_epoch: u64,
-    /// The sample each running process first appeared in; 0 for those present at start.
-    first_seen: HashMap<String, u64>,
-    header_bounds: Rc<RefCell<HashMap<String, Bounds<Pixels>>>>,
-    /// Hover hints on table cells, and the view that draws them (`tips`).
-    tips: tips::Tips,
-    tip_layer: Entity<tips::TipLayer>,
-    /// The title row's brand, its search box and the row itself.
-    toolbar_regions: Rc<RefCell<[Bounds<Pixels>; 3]>>,
-    /// The page bar (the tab row on top, the page header beside the side
-    /// navigation): its end controls, the bar, and its drag stretch.
-    bar_regions: Rc<RefCell<[Bounds<Pixels>; 3]>>,
-    /// Set while the page bar looks for a level that fits (another page,
-    /// language or text size): frames drawn at a level that does not fit are
-    /// measured only, never presented (`track_bar`).
-    bar_settling: Rc<Cell<bool>>,
-    navigation_regions: Rc<RefCell<[Bounds<Pixels>; PAGES.len() + 1]>>,
-    query: String,
-    search: Entity<InputState>,
-    /// A composition typed on the process list into the search box (`type_search`).
-    composing: Option<type_search::ComposedSearch>,
-    focus: FocusHandle,
-    subscriptions: Vec<Subscription>,
+    backend: Box<dyn command_backend::CommandBackend>,
     prefs: prefs::Prefs,
-    /// Interface scale (percent) and base font size (px), see `appearance`.
-    ui_scale: u32,
-    font_size: u32,
-    view: String,
-    sort: String,
-    descending: bool,
-    expanded: HashSet<String>,
-    tree_expanded: HashSet<String>,
-    sections: HashSet<String>,
-    /// The folded user groups of the process list (`collapsedUsers`).
-    user_folds: HashSet<String>,
-    rows: Arc<Vec<Row>>,
-    /// The process list as the automatic column widths measure it
-    /// (`tables::WidthRows`).
-    width_rows: Option<tables::WidthRows>,
-    /// A build of `width_rows` is under way off the UI thread.
-    width_pending: bool,
-    /// Full process page height, independent of whether the overview band
-    /// exists; `None` until the page area was first laid out.
-    process_page_height: Rc<Cell<Option<Pixels>>>,
-    list: ListState,
-    selected: HashMap<String, String>,
-    data: HashMap<String, Value>,
-    /// The connection list as last read, shared with row builds off the UI thread.
-    connections: Option<Arc<Value>>,
-    /// Reads of the connection list that changed it.
-    connections_read: u64,
-    /// The owners of the connections in the current snapshot, and how often
-    /// they changed.
-    owners: Arc<lists::Owners>,
-    owners_read: u64,
-    /// The sample and list read the owners were last taken from.
-    owners_sequence: Option<(u64, u64)>,
-    /// The network page's rows as last built, shown or not.
-    connection_rows: Option<lists::ConnectionRows>,
-    /// The latest connection build; a build that is no longer the latest is dropped.
-    connection_build: u64,
-    /// What the build in progress, if any, is built from.
-    connection_building: Option<lists::ConnectionInputs>,
-    /// A desktop render (and connection rows) waiting for the end of a
-    /// list page's entrance (`after_entrance`).
-    entrance_queued: bool,
+    snapshot: Option<Arc<argus_core::Snapshot>>,
+    sequence: u64,
+    fixture_icons: Vec<Option<Arc<[u8]>>>,
+    fixture_raw: Option<Value>,
+    /// A fixture fed made-up samples (`sample` test control): its chart clock
+    /// runs as in a live session instead of standing still.
+    fixture_samples: bool,
+    /// The host's answers the interface holds, each as its type.
+    held: held::Held,
+    trace: state::FixtureTrace,
     pending: HashMap<u64, Pending>,
+    /// Settings commands waiting for the one in flight to answer, in the
+    /// order they were made (`backend::admission`).
+    settings_queue: backend::settings_edit::SettingsQueue,
+    /// When the host asked to quit, if the settings changes made before
+    /// were still being saved (`quit_when_settled`).
+    quit_asked: Option<Instant>,
+    /// The graphics adapters listed again in the background as Settings and
+    /// its rendering GPU list open (`read_graphics_adapters`).
+    adapter_listing: pages::AdapterListing,
     next_request: u64,
-    nav_top: bool,
-    nav_expanded: bool,
-    /// The side navigation's expanded width (`navWidth`), set by dragging its edge.
-    nav_width: f32,
-    details_mode: DetailsMode,
-    details_width: f32,
-    perf_sidebar_width: f32,
-    device: String,
-    cpu_mode: String,
-    cpu_page: String,
-    disk_page: String,
-    /// Whether SMART raw values read in hexadecimal rather than decimal.
-    disk_raw_hex: bool,
-    /// The disk details page that is open, if one is.
-    disk_details_open: Option<DiskDetailsOpen>,
     interval: u64,
     paused: bool,
     control_paused: bool,
-    pointer_in_table: bool,
-    held_order: bool,
-    horizontal: f32,
-    drag: Option<(String, Point<Pixels>, f32)>,
-    popup: Option<menus::Popup>,
-    /// The menu that just closed, fading out (`menus::Popup`).
-    popup_leaving: Option<(menus::Popup, Instant)>,
-    /// The control whose menu a press on it closed, and when (`menu_just_shut`).
-    menu_shut: Option<(String, Instant)>,
-    modal: Option<dialogs::Modal>,
-    ui: widgets::UiState,
+    /// The process rows last asked to carry the optional counters
+    /// (`sync_extra_counters`).
+    extra_counters: RefCell<argus_core::ExtraCounters>,
+    snapshot_pending: bool,
     last_poll: Instant,
     last_privilege: Instant,
     /// Since when the window has been hidden or minimized, and whether its
     /// memory was given back since (`memory.releaseHidden`).
     hidden_since: Option<(Instant, bool)>,
-    last_select: Option<(String, Instant)>,
-    /// The lists' column filters in force, by preference (`tables::ColumnFilter`).
-    filters: HashMap<&'static str, String>,
-    forms: HashMap<String, Entity<InputState>>,
     first_frame: bool,
     /// When the first snapshot was drawn; the other lists are read soon after.
     first_frame_at: Option<Instant>,
     prefetched: bool,
-    welcome_checked: bool,
-    /// The history page (`pages::history`).
-    history: pages::history::HistoryState,
+    subscriptions: Vec<Subscription>,
+    work: WorkCounters,
+    frame_trace: Option<gpui_kit::gpui::profiler::FrameTimingCollector>,
+    view_trace: Option<gpui_kit::gpui::profiler::journal::ForegroundJournalCollector>,
     /// The tray's open flyouts (`tray`).
     tray: tray::Flyouts,
     /// The desktop monitor's window (`monitors`).
     monitors: monitors::Monitors,
+
+    // ---- Seven inline UI sub-structs (zero extra Entity<T> allocations) ----
+    process: state::ProcessPageState,
+    net_lists: state::NetworkListState,
+    perf: state::PerformanceState,
+    charts: state::ChartRuntime,
+    table_chrome: state::TableChromeState,
+    nav: state::NavigationChromeState,
+    overlay: state::OverlayModalState,
 }
 impl Desktop {
     fn process_image(&self, id: u32) -> Option<Arc<Image>> {
-        self.ui.icons.borrow_mut().get(id)
+        self.process.icons.borrow_mut().get(id)
     }
 
     fn icon_png(&self, id: u32) -> Option<Arc<[u8]>> {
         if self.options.fixture.is_some() {
             return self.fixture_icons.get(id as usize)?.clone();
         }
-        self.host.state::<AppState>().meta.icon_png(id)
+        self.host.app().meta.icon_png(id)
     }
 
     fn new(
@@ -452,179 +409,259 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> Self {
         let search = cx.new(|cx| InputState::new(window, cx));
-        let settings =
-            crate::dispatch::invoke(&host, "get_settings", json!({})).unwrap_or(Value::Null);
-        let info = crate::dispatch::invoke(&host, "app_info", json!({})).unwrap_or(Value::Null);
+        let held = held::Held::new(
+            crate::commands::get_settings(&host),
+            crate::commands::app_info(&host),
+        );
+        let backend: Box<dyn command_backend::CommandBackend> = if options.fixture.is_some() {
+            Box::new(command_backend::FixtureCommandBackend {
+                live: command_backend::LiveCommandBackend { host: host.clone() },
+            })
+        } else {
+            Box::new(command_backend::LiveCommandBackend { host: host.clone() })
+        };
         let palette = Palette::current(cx);
-        let saved_sort: Value = prefs.get("sort", json!({"key":"cpu","desc":true}));
+        // Every list opens in its saved order, before its first rows are built.
+        let sorts = tables::Sorts::saved(&prefs);
         let tips = tips::Tips::default();
         let tip_layer = cx.new(|cx| tips::TipLayer::new(tips.clone(), cx));
+        // A name that is no page's, on the command line or saved by another
+        // version, opens the process page.
+        let page = if !options.page.is_empty() {
+            Page::named(&options.page).unwrap_or_default()
+        } else if held.info.updated {
+            Page::named(&prefs.get::<String>("page", String::new())).unwrap_or_default()
+        } else {
+            start_page(&prefs.get("startPage", Value::Null))
+        };
+        let ui_scale = appearance::SCALE.load(&prefs);
+        let font_size = appearance::FONT_SIZE.load(&prefs);
+        let filters = tables::saved_filters(&prefs);
+        let details_mode =
+            DetailsMode::parse(&prefs.get("detailsPanel", Value::String("open".into())));
+        let details_width = prefs
+            .get("detailsWidth", f32::from(theme::dimension("detailsWidth")))
+            .clamp(Self::DETAILS_MIN_WIDTH, Self::DETAILS_MAX_WIDTH);
+        let nav_top = prefs.get::<String>("navPosition", "top".into()) == "top";
+        let nav_expanded = prefs.get("navExpanded", false);
+        let nav_width = Desktop::clamp_nav_width(prefs.get("navWidth", layout::NAV_WIDTH));
+        let sections: HashSet<String> = prefs
+            .get::<Vec<String>>("collapsedSections", vec![])
+            .into_iter()
+            .collect();
+        let user_folds: HashSet<String> = prefs
+            .get::<Vec<String>>(model::USER_FOLDS, vec![])
+            .into_iter()
+            .collect();
+        // A name that is no choice, saved by another version, reads as the
+        // default of each.
+        let saved = |key: &str| prefs.get::<String>(key, String::new());
+        let view = ProcessView::saved(&saved("view"));
+        let connection_view = ConnectionView::saved(&saved("connectionView"));
+        let connection_folds: HashSet<String> = prefs
+            .get::<Vec<String>>("openedConnectionApps", vec![])
+            .into_iter()
+            .collect();
+        let sidebar_width = prefs.get(
+            "perfSideWidth",
+            f32::from(theme::dimension("deviceRailWidth")),
+        );
+        let device = prefs.get("perfDevice", "cpu".into());
+        let cpu_mode = CpuMode::saved(&saved("cpuMode"));
+        let cpu_page = DevicePage::saved(&saved("cpuPage"));
+        let disk_page = DevicePage::saved(&saved("diskPage"));
+        let disk_raw_hex = prefs.get(DISK_RAW_HEX, false);
+        let interval = prefs.get("interval", 1000);
         let mut this = Self {
             host: host.clone(),
             options: options.clone(),
+            backend,
+            prefs,
+            snapshot: None,
             sequence: 0,
             fixture_icons: Vec::new(),
-            palette,
-            snapshot: Value::Null,
-            timeline: model::Timeline::new(),
-            sensor_layout: model::SensorLayout::default(),
-            chart_clock: Rc::new(RefCell::new(motion::Clock::new(motion::Mode::Off))),
-            chart_entries: RefCell::new(HashMap::new()),
-            chart_layer: None,
-            scrim: Rc::new(dialogs::ScrimState::default()),
-            scrim_view: None,
-            caption_scrim: None,
-            active_charts: Rc::new(RefCell::new(HashSet::new())),
-            chart_placements: Rc::new(RefCell::new(HashMap::new())),
-            page_shift: Rc::new(Cell::new(Point::default())),
-            pane_motion: Rc::default(),
-            chart_slide: None,
-            chart_captions_inside: Cell::new(false),
-            chart_lives: RefCell::new(Vec::new()),
-            live_motions: Rc::default(),
-            perf_card_chrome: Rc::new(Cell::new(None)),
-            chart_tick_queued: false,
-            hundred_place: Rc::default(),
+            fixture_raw: None,
             fixture_samples: false,
-            chart_frame: 0,
-            grid_bounds: RefCell::new(HashMap::new()),
-            core_grid_size: Rc::new(Cell::new((size(px(0.), px(0.)), px(0.)))),
-            core_columns: Cell::new(0),
-            core_caption: Cell::new(model::CoreCaption::Full),
-            settings_rail: Default::default(),
-            components_rail: Default::default(),
-            about_scroll: ScrollHandle::new(),
-            device_scroll: ScrollHandle::new(),
-            // A start opens the chosen page, wherever the last run ended; an
-            // update's relaunch returns to the page it left (`page`, kept
-            // as pages change). Later tray restores follow `trayPage`.
-            page: if !options.page.is_empty() {
-                options.page.clone()
-            } else if boolean(&info, "updated") {
-                prefs.get("page", PAGES[0].0.into())
-            } else {
-                start_page(&prefs.get("startPage", Value::Null)).into()
-            },
-            page_epoch: 0,
-            page_direction: 0.,
-            page_switched: Instant::now(),
-            page_enter_pending: false,
-            page_unseen: Rc::new(Cell::new(false)),
-            render_count: 0,
-            regions: regions::Regions::default(),
-            work: WorkCounters::default(),
-            frame_trace: None,
-            view_trace: None,
-            snapshot_pending: false,
-            rows_epoch: 0,
-            first_seen: HashMap::new(),
-            header_bounds: Rc::new(RefCell::new(HashMap::new())),
-            tips,
-            tip_layer,
-            toolbar_regions: Rc::new(RefCell::new([Bounds::default(); 3])),
-            bar_regions: Rc::new(RefCell::new([Bounds::default(); 3])),
-            bar_settling: Rc::new(Cell::new(true)),
-            navigation_regions: Rc::new(RefCell::new([Bounds::default(); PAGES.len() + 1])),
-            query: String::new(),
-            search: search.clone(),
-            composing: None,
-            focus: cx.focus_handle(),
-            subscriptions: Vec::new(),
-            view: prefs.get("view", "apps".into()),
-            sort: saved_sort["key"].as_str().unwrap_or("cpu").into(),
-            descending: saved_sort["desc"].as_bool().unwrap_or(true),
-            expanded: HashSet::new(),
-            tree_expanded: HashSet::new(),
-            sections: prefs
-                .get::<Vec<String>>("collapsedSections", vec![])
-                .into_iter()
-                .collect(),
-            user_folds: prefs
-                .get::<Vec<String>>(model::USER_FOLDS, vec![])
-                .into_iter()
-                .collect(),
-            rows: Arc::new(vec![]),
-            width_rows: None,
-            width_pending: false,
-            process_page_height: Rc::new(Cell::new(None)),
-            table: None,
-            table_frame: None,
-            tables: HashMap::new(),
-            sorts: HashMap::new(),
-            queries: HashMap::new(),
-            list: ListState::new(0, ListAlignment::Top, px(360.)),
-            selected: HashMap::new(),
-            data: HashMap::from([("settings".into(), settings), ("info".into(), info)]),
-            connections: None,
-            connections_read: 0,
-            owners: Arc::default(),
-            owners_read: 0,
-            owners_sequence: None,
-            connection_rows: None,
-            connection_build: 0,
-            connection_building: None,
-            entrance_queued: false,
+            held,
+            trace: Default::default(),
             pending: HashMap::new(),
+            settings_queue: Default::default(),
+            quit_asked: None,
+            adapter_listing: Default::default(),
             next_request: 0,
-            nav_top: prefs.get::<String>("navPosition", "top".into()) == "top",
-            nav_expanded: prefs.get("navExpanded", false),
-            nav_width: Desktop::clamp_nav_width(prefs.get("navWidth", layout::NAV_WIDTH)),
-            details_mode: DetailsMode::parse(&prefs.get("detailsPanel", Value::Bool(true))),
-            details_width: prefs
-                .get("detailsWidth", f32::from(theme::dimension("detailsWidth")))
-                .clamp(Self::DETAILS_MIN_WIDTH, Self::DETAILS_MAX_WIDTH),
-            perf_sidebar_width: prefs.get(
-                "perfSideWidth",
-                f32::from(theme::dimension("deviceRailWidth")),
-            ),
-            device: prefs.get("perfDevice", "cpu".into()),
-            cpu_mode: prefs.get("cpuMode", "overall".into()),
-            cpu_page: prefs.get("cpuPage", "overview".into()),
-            disk_page: prefs.get("diskPage", "overview".into()),
-            disk_raw_hex: prefs.get(DISK_RAW_HEX, false),
-            disk_details_open: None,
-            interval: prefs.get("interval", 1000),
+            interval,
             paused: false,
             control_paused: false,
-            pointer_in_table: false,
-            held_order: false,
-            horizontal: 0.,
-            drag: None,
-            popup: None,
-            popup_leaving: None,
-            menu_shut: None,
-            modal: None,
-            ui: widgets::UiState::default(),
+            extra_counters: RefCell::default(),
+            snapshot_pending: false,
             last_poll: Instant::now() - Duration::from_secs(10),
             last_privilege: Instant::now() - Duration::from_secs(60),
             hidden_since: None,
-            last_select: None,
-            filters: tables::saved_filters(&prefs),
-            forms: HashMap::new(),
             first_frame: false,
             first_frame_at: None,
             prefetched: false,
-            welcome_checked: false,
-            history: Default::default(),
+            subscriptions: Vec::new(),
+            work: WorkCounters::default(),
+            frame_trace: None,
+            view_trace: None,
             tray: tray::Flyouts::default(),
             monitors: monitors::Monitors::default(),
-            ui_scale: appearance::SCALE.load(&prefs),
-            font_size: appearance::FONT_SIZE.load(&prefs),
-            prefs,
+            process: state::ProcessPageState {
+                view,
+                sorts,
+                query: String::new(),
+                queries: HashMap::new(),
+                search: search.clone(),
+                composing: None,
+                expanded: HashSet::new(),
+                tree_expanded: HashSet::new(),
+                sections,
+                user_folds,
+                rows: Arc::new(vec![]),
+                rows_epoch: 0,
+                width_rows: None,
+                width_pending: false,
+                page_height: Rc::new(Cell::new(None)),
+                regular_chrome: Rc::new(Cell::new(None)),
+                selected: HashMap::new(),
+                picks: Default::default(),
+                last_select: None,
+                deselect_due: None,
+                details_mode,
+                details_width,
+                overview_seen: Cell::new(None),
+                first_seen: HashMap::new(),
+                leaks: Arc::default(),
+                icons: RefCell::default(),
+                picking_window: false,
+                pending_window_pick: None,
+            },
+            net_lists: state::NetworkListState {
+                services: None,
+                startup: None,
+                connections: None,
+                connection_counts: (0, 0, 0),
+                connections_read: 0,
+                owners: Arc::default(),
+                owners_read: 0,
+                owners_sequence: None,
+                connection_view,
+                connection_folds,
+                connection_rows: None,
+                connection_build: 0,
+                connection_building: None,
+            },
+            perf: state::PerformanceState {
+                device,
+                cpu_mode,
+                cpu_page,
+                disk_page,
+                disk_raw_hex,
+                disk_details_open: None,
+                sidebar_width,
+                card_chrome: Rc::new(Cell::new(None)),
+                device_scroll: ScrollHandle::new(),
+                grid_bounds: RefCell::new(HashMap::new()),
+                core_grid_size: Rc::new(Cell::new((size(px(0.), px(0.)), px(0.)))),
+                core_columns: Cell::new(0),
+                core_caption: Cell::new(model::CoreCaption::Full),
+                readings_order: Default::default(),
+                history: Default::default(),
+                history_parked: pages::history::HistoryState::watch(),
+                history_glide_queued: false,
+                history_pixel_timer: None,
+                history_move_to: None,
+                history_move_records: true,
+                watch_error: None,
+                watch_generation: None,
+                watch_query_at: None,
+                hundred_place: Rc::default(),
+            },
+            charts: state::ChartRuntime {
+                timeline: model::Timeline::new(),
+                sensor_layout: model::SensorFieldMask::default(),
+                clock: Rc::new(RefCell::new(motion::Clock::new(motion::Mode::Off))),
+                entries: RefCell::new(HashMap::new()),
+                preview_count: Cell::new(0),
+                layer: None,
+                active: Rc::new(RefCell::new(HashSet::new())),
+                placements: Rc::new(RefCell::new(HashMap::new())),
+                page_shift: Rc::new(Cell::new(Point::default())),
+                pane_motion: Rc::default(),
+                slide: None,
+                captions_inside: Default::default(),
+                lives: Default::default(),
+                live_motions: Rc::default(),
+                tick_queued: false,
+                frame: 0,
+            },
+            table_chrome: state::TableChromeState {
+                table: None,
+                table_frame: None,
+                tables: HashMap::new(),
+                list: ListState::new(0, ListAlignment::Top, px(360.)),
+                filters,
+                pointer_in_table: false,
+                held_order: false,
+                reveal: None,
+                horizontal: 0.,
+                header_bounds: Rc::new(RefCell::new(HashMap::new())),
+                touch: Default::default(),
+                tips,
+                tip_layer,
+            },
+            nav: state::NavigationChromeState {
+                palette,
+                ui_scale,
+                font_size,
+                page,
+                page_epoch: 0,
+                page_direction: 0.,
+                page_switched: Instant::now(),
+                page_enter_pending: false,
+                page_unseen: Rc::new(Cell::new(false)),
+                entrance_queued: false,
+                render_count: Default::default(),
+                regions: regions::Regions::default(),
+                nav_top,
+                nav_expanded,
+                nav_width,
+                mark: Default::default(),
+                navigation_regions: Rc::new(RefCell::new([Bounds::default(); PAGES.len() + 1])),
+                toolbar_regions: Rc::new(RefCell::new([Bounds::default(); 3])),
+                bar_regions: Rc::new(RefCell::new([Bounds::default(); 3])),
+                bar_settling: Rc::new(Cell::new(true)),
+                toolbar_fit: Default::default(),
+                search_fit: Default::default(),
+                settings_rail: Default::default(),
+                components_rail: Default::default(),
+                about_scroll: ScrollHandle::new(),
+                focus: cx.focus_handle(),
+                widget_focus: Default::default(),
+                drag: None,
+                anchors: Default::default(),
+                icon_motions: Default::default(),
+                slides: Default::default(),
+                lifts: Default::default(),
+                gesture_origin: Default::default(),
+                system_motion: None,
+                ticks: 0,
+                located: None,
+                focus_rule: None,
+                about_epoch: None,
+                settings_epoch: None,
+            },
+            overlay: state::OverlayModalState::default(),
         };
-        // A list page opens in its saved order, before the first rows are built.
-        if this.page != "processes" {
-            (this.sort, this.descending) = tables::saved_sort(&this.page, &this.prefs);
-        }
         this.subscriptions.push(
             cx.subscribe_in(&search, window, |this, _, event, window, cx| match event {
                 InputEvent::Change => {
-                    this.query = this.search.read(cx).value().to_string();
+                    this.process.query = this.process.search.read(cx).value().to_string();
                     this.rebuild_rows(false, cx);
                     cx.notify();
                 }
                 InputEvent::PressEnter { .. } => {
-                    this.focus.focus(window, cx);
+                    this.nav.focus.focus(window, cx);
                 }
                 _ => {}
             }),
@@ -646,38 +683,52 @@ impl Desktop {
                         .iter()
                         .map(|value| Some(STANDARD.decode(value.as_str()?).ok()?.into()))
                         .collect();
-                    if let Some(data) = fixture.as_object() {
-                        for (key, value) in data {
-                            this.data.insert(key.clone(), value.clone());
+                    for (key, value) in fixture.as_object().into_iter().flatten() {
+                        if matches!(key.as_str(), "snapshot" | "snapshots" | "icons") {
+                            continue;
+                        }
+                        match this.inject(key, value) {
+                            // An entry that is no answer's is for the
+                            // scripts that read the same file.
+                            Ok(()) | Err(fixture::Refused::Name) => {}
+                            Err(refused) => println!("{}", refused.event("fixture", key)),
                         }
                     }
-                    this.take_connections();
-                    for snapshot in values(&fixture["snapshots"]) {
-                        this.accept_snapshot(snapshot.clone(), window, cx);
+                    for raw in values(&fixture["snapshots"]) {
+                        if let Ok(snap) =
+                            serde_json::from_value::<argus_core::Snapshot>(raw.clone())
+                        {
+                            this.fixture_raw = Some(raw.clone());
+                            this.accept_snapshot(Arc::new(snap), window, cx);
+                        }
                     }
-                    if let Some(snapshot) = fixture.get("snapshot") {
-                        this.accept_snapshot(snapshot.clone(), window, cx);
+                    if let Some(raw) = fixture.get("snapshot")
+                        && let Ok(snap) =
+                            serde_json::from_value::<argus_core::Snapshot>(raw.clone())
+                    {
+                        this.fixture_raw = Some(raw.clone());
+                        this.accept_snapshot(Arc::new(snap), window, cx);
                     }
                 }
                 None => log::warn!("fixture unavailable"),
             }
         }
         this.request(
-            "set_interval",
-            json!({"ms":this.interval}),
+            crate::app_command::AppCommand::SetInterval { ms: this.interval },
             None,
+            crate::app_command::RequestMeta::default(),
             window,
             cx,
         );
         // Whether an administrator start fell back to standard permissions.
         this.request(
-            "administrator_status",
-            json!({}),
-            Some("administrator"),
+            crate::app_command::AppCommand::AdministratorStatus,
+            Some(Answer::Administrator),
+            crate::app_command::RequestMeta::default(),
             window,
             cx,
         );
-        if let Some(outcomes) = this.prefs.outcomes() {
+        if let Some(outcomes) = prefs::async_outcomes(&mut this.prefs) {
             cx.spawn_in(window, async move |this, cx| {
                 while let Ok(saved) = outcomes.recv().await {
                     if this
@@ -710,7 +761,7 @@ impl Desktop {
                 if this
                     .update_in(cx, |this, window, cx| {
                         if this.host.exit_code().is_some() {
-                            cx.quit();
+                            this.quit_when_settled(cx);
                             return;
                         }
                         this.tick_ui(window, cx);
@@ -727,14 +778,13 @@ impl Desktop {
                             // An administrator needs no service, but reads its state once:
                             // a damaged registration is reported whoever runs Argus.
                             if this.last_privilege.elapsed() >= Duration::from_secs(30)
-                                && (!boolean(&this.data["info"], "elevated")
-                                    || !this.data.contains_key("privilege"))
+                                && (!this.held.info.elevated || !this.held.privilege.came())
                             {
                                 this.last_privilege = Instant::now();
                                 this.request(
-                                    "privileged_service_status",
-                                    json!({}),
-                                    Some("privilege"),
+                                    crate::app_command::AppCommand::PrivilegedServiceStatus,
+                                    Some(Answer::Privilege),
+                                    crate::app_command::RequestMeta::default(),
                                     window,
                                     cx,
                                 );
@@ -760,7 +810,7 @@ impl Desktop {
                         if value["exit"].as_bool() == Some(true) {
                             host.exit(0);
                         } else if test {
-                            let _ = host.emit("test-control", value);
+                            host.emit(crate::native_runtime::HostEvent::TestControl(value));
                         }
                     }
                 }
@@ -772,6 +822,9 @@ impl Desktop {
     }
 }
 pub fn run(host: Host, options: Options) -> anyhow::Result<()> {
+    let open_error: Arc<std::sync::Mutex<Option<anyhow::Error>>> =
+        Arc::new(std::sync::Mutex::new(None));
+    let run_open_error = open_error.clone();
     gpui_kit::application()
         .with_assets(assets::Assets)
         .run(move |cx| {
@@ -798,6 +851,7 @@ pub fn run(host: Host, options: Options) -> anyhow::Result<()> {
             });
             let opts = WindowOptions {
                 window_bounds: Some(WindowBounds::centered(
+                    None,
                     size(px(options.width), px(options.height)),
                     cx,
                 )),
@@ -814,7 +868,7 @@ pub fn run(host: Host, options: Options) -> anyhow::Result<()> {
                 ..TitleBar::window_options()
             };
             let owner = host.clone();
-            gpui_kit::open_window(opts, cx, move |window, cx| {
+            if let Err(error) = gpui_kit::open_window(opts, cx, move |window, cx| {
                 window.set_window_title(&argus_app::config::app_title());
                 let mut prefs = prefs::Prefs::load(
                     host.path()
@@ -822,12 +876,14 @@ pub fn run(host: Host, options: Options) -> anyhow::Result<()> {
                         .expect("application config")
                         .join("preferences.json"),
                 );
-                prefs.initialize_window_motion();
+                prefs.migrate();
                 // Before the theme and the first layout: text sizes and the
                 // viewport depend on them.
                 appearance::apply_font_size(appearance::FONT_SIZE.load(&prefs));
+                appearance::apply_font_families(&prefs);
                 appearance::apply_scale(appearance::SCALE.load(&prefs), window, cx);
-                let saved = host.state::<crate::settings::SettingsStore>().get();
+                units::ByteUnit::load(&prefs).apply();
+                let saved = host.settings().get();
                 theme::apply(
                     if crate::platform::is_dark(saved.theme) {
                         ThemeMode::Dark
@@ -842,6 +898,8 @@ pub fn run(host: Host, options: Options) -> anyhow::Result<()> {
                 let on_top = prefs.get(caption::KEEP_ON_TOP, false) && !options.test;
                 let view =
                     cx.new(|cx| Desktop::new(host.clone(), options.clone(), prefs, window, cx));
+                // The rows carry the counters of the saved columns from the start.
+                view.read(cx).sync_extra_counters(true);
                 // Apply platform integration after the component root is constructed.
                 window.defer(cx, move |window, cx| {
                     crate::platform::attach_window(&host, &options, window, cx);
@@ -849,40 +907,41 @@ pub fn run(host: Host, options: Options) -> anyhow::Result<()> {
                         crate::platform::keep_on_top(&host, true);
                     }
                 });
-                let placements = view.read(cx).chart_placements.clone();
-                let clock = view.read(cx).chart_clock.clone();
-                let active = view.read(cx).active_charts.clone();
-                let shift = view.read(cx).page_shift.clone();
-                let pane = view.read(cx).pane_motion.clone();
-                let motions = view.read(cx).live_motions.clone();
+                let placements = view.read(cx).charts.placements.clone();
+                let clock = view.read(cx).charts.clock.clone();
+                let active = view.read(cx).charts.active.clone();
+                let shift = view.read(cx).charts.page_shift.clone();
+                let pane = view.read(cx).charts.pane_motion.clone();
+                let motions = view.read(cx).charts.live_motions.clone();
                 let charts = cx.new(|_| {
                     charts::ChartLayer::new(placements, clock, active, shift, pane, motions)
                 });
-                view.update(cx, |desktop, _| desktop.chart_layer = Some(charts.clone()));
-                let place = view.read(cx).hundred_place.clone();
-                let shift = view.read(cx).page_shift.clone();
+                view.update(cx, |desktop, _| desktop.charts.layer = Some(charts.clone()));
+                let place = view.read(cx).perf.hundred_place.clone();
+                let shift = view.read(cx).charts.page_shift.clone();
                 let owner = view.downgrade();
                 let hundred = cx.new(|_| hundred::HundredLayer::new(owner, place, shift));
-                let state = view.read(cx).scrim.clone();
-                let scrim = cx.new(|_| dialogs::Scrim {
-                    state,
-                    captions: false,
+                let state = view.read(cx).overlay.scrim.clone();
+                let scrim = cx.new(|_| dialogs::Scrim { state });
+                view.update(cx, |desktop, _| {
+                    desktop.overlay.scrim_view = Some(scrim.clone())
                 });
-                view.update(cx, |desktop, _| desktop.scrim_view = Some(scrim.clone()));
                 cx.new(|_| DesktopRoot {
                     desktop: view,
                     charts,
                     hundred,
                     scrim,
                 })
-            })
-            .inspect_err(|error| {
+            }) {
                 argus_core::diagnostics::warn(
                     "native window creation",
                     argus_core::diagnostics::error_chain(error.as_ref()),
                 );
-            })
-            .expect("create native window");
+                *run_open_error.lock().unwrap_or_else(|e| e.into_inner()) = Some(error);
+                owner.exit(1);
+                cx.quit();
+                return;
+            }
             cx.on_app_quit(move |_| {
                 owner.exit(0);
                 // A quit and the end of the Windows session both come here.
@@ -890,10 +949,15 @@ pub fn run(host: Host, options: Options) -> anyhow::Result<()> {
                 crate::window_state::flush();
                 // Preferences are written in the background: finish before exit.
                 prefs::flush(Duration::from_secs(2));
+                // So are the settings changed on the interface thread.
+                crate::flush_settings(&owner);
                 async {}
             })
             .detach();
         });
+    if let Some(error) = open_error.lock().unwrap_or_else(|e| e.into_inner()).take() {
+        return Err(error.context("create native window"));
+    }
     Ok(())
 }
 /// Writes the interface preferences still queued (they are saved in the
@@ -940,15 +1004,21 @@ impl Render for DesktopRoot {
 
 #[cfg(test)]
 mod tests {
-    use super::{DetailsMode, PAGES, start_page, start_pages, tray_page};
+    use super::{DetailsMode, PAGES, Page, start_page, start_pages, tray_page};
     use serde_json::{Value, json};
 
     #[test]
+    fn the_navigation_lists_every_page_in_its_own_order() {
+        // Ctrl+1–9 and the tabs count along `PAGES`; `Page::index` and
+        // `Page::cycle` along `Page::ALL`.
+        assert_eq!(PAGES.map(|(page, _)| page), Page::ALL);
+    }
+
+    #[test]
     fn the_details_mode_keeps_an_earlier_choice_and_cycles_through_three() {
-        // Earlier versions saved whether the pane was open.
-        assert_eq!(DetailsMode::parse(&json!(true)), DetailsMode::Open);
-        assert_eq!(DetailsMode::parse(&json!(false)), DetailsMode::Closed);
         assert_eq!(DetailsMode::parse(&Value::Null), DetailsMode::Open);
+        assert_eq!(DetailsMode::parse(&json!(false)), DetailsMode::Closed);
+        assert_eq!(DetailsMode::parse(&json!(true)), DetailsMode::Open);
         for mode in [DetailsMode::Open, DetailsMode::Auto, DetailsMode::Closed] {
             assert_eq!(DetailsMode::parse(&json!(mode.key())), mode);
         }
@@ -964,19 +1034,19 @@ mod tests {
         assert_eq!(
             choices,
             [
-                "processes",
-                "performance",
-                "services",
-                "startup",
-                "network",
-                "history"
+                Page::Processes,
+                Page::Performance,
+                Page::Services,
+                Page::Startup,
+                Page::Network,
+                Page::History
             ]
         );
         for page in &choices {
             assert_eq!(start_page(&json!(page)), *page);
         }
         // Anything else opens the process page.
-        assert_eq!(PAGES[0].0, "processes");
+        assert_eq!(PAGES[0].0, Page::Processes);
         for saved in [
             Value::Null,
             json!("settings"),
@@ -986,13 +1056,17 @@ mod tests {
             json!(2),
             json!({"page": "history"}),
         ] {
-            assert_eq!(start_page(&saved), "processes", "{saved}");
+            assert_eq!(start_page(&saved), Page::Processes, "{saved}");
         }
     }
 
     #[test]
     fn tray_page_is_opt_in_and_uses_the_current_default() {
-        let restored = json!({"from":"tray", "firstShow":false});
+        let restored = crate::native_runtime::RestoredInfo {
+            from: "tray".into(),
+            away_ms: 0,
+            first_show: Some(false),
+        };
         for mode in ["", "current", "unknown"] {
             assert_eq!(tray_page(mode, &json!("processes"), &restored), None);
         }
@@ -1001,18 +1075,38 @@ mod tests {
         }
         assert_eq!(
             tray_page("default", &json!("invalid-page"), &restored),
-            Some("processes")
+            Some(Page::Processes)
         );
     }
 
     #[test]
     fn tray_page_preserves_initial_update_and_minimized_restores() {
         for restored in [
-            json!({"from":"tray", "firstShow":true}),
-            json!({"from":"minimized", "firstShow":false}),
-            json!({"from":"minimized", "firstShow":true}),
-            json!({"from":"tray"}),
-            json!({"from":"unknown", "firstShow":false}),
+            crate::native_runtime::RestoredInfo {
+                from: "tray".into(),
+                away_ms: 0,
+                first_show: Some(true),
+            },
+            crate::native_runtime::RestoredInfo {
+                from: "minimized".into(),
+                away_ms: 0,
+                first_show: Some(false),
+            },
+            crate::native_runtime::RestoredInfo {
+                from: "minimized".into(),
+                away_ms: 0,
+                first_show: Some(true),
+            },
+            crate::native_runtime::RestoredInfo {
+                from: "tray".into(),
+                away_ms: 0,
+                first_show: None,
+            },
+            crate::native_runtime::RestoredInfo {
+                from: "unknown".into(),
+                away_ms: 0,
+                first_show: Some(false),
+            },
         ] {
             assert_eq!(tray_page("default", &json!("processes"), &restored), None);
         }

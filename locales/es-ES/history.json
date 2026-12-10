@@ -8,16 +8,16 @@
   },
   "noRecordAt": "No hay registros en este momento",
   "earliest": "Registro más antiguo",
-  "note": "Las lecturas y los procesos más activos se registran cada 5 segundos, con lecturas por segundo de los últimos 10 minutos; minimizado o en la bandeja, al intervalo de actualización de allí si es más largo.",
-  "off": "El registro del historial está desactivado; no se registran datos nuevos. <link>Abrir Configuración</link>",
+  "note": "Normalmente se registra cada 5 segundos, o con menor frecuencia si el muestreo en segundo plano es más lento. Se conserva cada muestra de los últimos 10 minutos.",
+  "off": "El registro del historial está desactivado. <link>Abrir Configuración</link>",
   "watch": {
     "title": "Observación de proceso",
-    "empty": "Elija «Observar esta instancia» en los detalles de un solo proceso para registrar memoria fuera de la lista principal.",
-    "start": "Observar esta instancia",
-    "target": "Observando {name} (PID {pid})",
+    "empty": "Elija «Observar proceso» en el menú contextual o en los detalles de un proceso para registrar de forma continua la memoria, la CPU, la GPU, el disco y la red del programa, aunque quede fuera de la lista principal.",
+    "openProcesses": "Ir a Procesos",
+    "start": "Observar proceso",
     "stop": "Detener registro",
     "delete": "Eliminar registro",
-    "note": "Solo esta instancia; hasta 1 hora, 720 puntos y 1 MiB. Muestras normalmente cada 5 segundos; un muestreo más lento puede dejar huecos. El crecimiento del conjunto de trabajo no prueba una fuga. Detener conserva datos; Eliminar detiene y borra este registro.",
+    "note": "Cada ejecución desde la misma ruta se registra por separado. Los datos se conservan hasta 7 días. Si se alcanza el límite de almacenamiento, se borran antes los más antiguos. Detener la grabación conserva los datos. Eliminarla finaliza la observación y borra el registro. Tras reiniciar Argus, se debe iniciar otra observación.",
     "metric": {
       "memory": "Conjunto de trabajo privado",
       "commit": "Memoria privada comprometida"
@@ -39,18 +39,21 @@
       "storage": "No se pudo leer o escribir el registro. Se ha detenido.",
       "invalid": "El registro está dañado o su formato no es compatible. Puede eliminarlo."
     },
-    "startProgram": "Observar próximos inicios",
-    "chooseRun": "Elegir un inicio",
-    "run": "{started} · PID {pid} · {state}",
     "runSummary": "Se muestran {shown}/{total} inicios; {points} puntos guardados en este inicio",
-    "earlier": "Puntos anteriores",
-    "latest": "Últimos puntos",
-    "programNote": "Los inicios actuales y futuros de esta ruta de imagen se registran por separado. Hasta 7 días, 131072 puntos y 9 MiB; el primer límite alcanzado elimina los datos más antiguos. Hasta 512 instancias simultáneas. La lista muestra los últimos 256 inicios; cada página hasta 1000 puntos guardados y marcas de huecos. Los puntos anteriores siguen disponibles. Normalmente cada 5 segundos; un muestreo más lento deja huecos. El crecimiento del conjunto de trabajo no demuestra una fuga. Detener conserva los datos; Eliminar los borra. Reiniciar Argus no reanuda la grabación.",
-    "damaged": "Algunos registros no superaron la comprobación de integridad; los intervalos ausentes siguen siendo huecos.",
+    "damaged": "Algunos registros están dañados. Los intervalos afectados quedan en blanco.",
     "earlierRuns": "Inicios anteriores",
     "latestRuns": "Últimos inicios",
     "waiting": "Esperando otro inicio",
-    "unconfirmed": "No se pudieron confirmar {count} instancias con el mismo nombre; se reintenta una vez por minuto."
+    "liveCount": "{count} en ejecución",
+    "unconfirmed": "No se pudieron confirmar {count} instancias con el mismo nombre; se reintenta una vez por minuto.",
+    "column": {
+      "pid": "PID",
+      "started": "Inicio",
+      "last": "Último registro",
+      "duration": "Duración",
+      "points": "Registros",
+      "state": "Estado"
+    }
   },
   "instanceUnavailable": "La instancia registrada de {name} (PID {pid}) ha finalizado o no se puede confirmar su identidad.",
   "range": {
@@ -67,11 +70,12 @@
     "customMenu": "Personalizado…"
   },
   "now": "Ahora",
+  "withOffset": "{time} ({offset})",
   "live": {
     "on": "En directo",
-    "onTitle": "Muestra las lecturas más recientes: cada segundo hasta 6 horas y cada minuto en intervalos más largos. Haga clic para pausar",
+    "onTitle": "Pausar el seguimiento de las últimas lecturas",
     "off": "Volver a lo último",
-    "offTitle": "Volver a las lecturas más recientes y seguir actualizando (también con clic derecho en el gráfico o con Fin)"
+    "offTitle": "Seguir de nuevo las últimas lecturas (clic derecho en el gráfico o tecla End)"
   },
   "toast": {
     "latest": "De vuelta a lo último",
@@ -89,7 +93,6 @@
     "showTitle": "Mostrar en la pista actual",
     "addTitle": "Agregar una pista",
     "overlayTitle": "Superponer una segunda lectura (eje derecho)",
-    "foot": "Haga clic para mostrarla en esta pista; haga clic en + o arrástrela al gráfico para agregar una pista",
     "byService": "Lo proporciona el servicio privilegiado"
   },
   "group": {
@@ -168,7 +171,8 @@
     "notRunning": "Argus no estaba en ejecución",
     "off": "Registro desactivado",
     "unknown": "Sin registros",
-    "tip": "Sin registros: {reason}"
+    "tip": "Sin registros: {reason}",
+    "missing": "Sin muestra válida"
   },
   "duration": {
     "seconds": {
@@ -205,15 +209,20 @@
   },
   "unrecorded": {
     "title": "No hay registros de {name}",
-    "hint": "Esta lectura no se registra en este equipo; puede faltar el dispositivo o el contador que necesita.",
+    "hint": "Es posible que el dispositivo o contador no esté disponible.",
     "serviceTitle": "{name} requiere el servicio privilegiado",
-    "serviceHint": "El servicio privilegiado lee los sensores del procesador mediante los módulos fijos de PawnIO. Tras instalarlo, el registro empieza con la siguiente muestra; los periodos anteriores quedan en blanco.",
-    "install": "Instalar el servicio privilegiado…"
+    "serviceHint": "El registro comienza en la siguiente muestra tras activar el servicio. Los intervalos anteriores quedan en blanco.",
+    "install": "Instalar el servicio privilegiado…",
+    "sensorsState": "Sensores del kernel: {state}",
+    "sensorsOff": "Los sensores del kernel están desactivados",
+    "permissions": "Ir a Permisos"
   },
   "tip": {
     "second": "Lectura por segundo",
+    "every": "Lectura cada {seconds} s",
     "frame": "Registro de 5 segundos",
     "average": "Promedio",
+    "allGpus": "Uso en todas las GPU (no registrado por GPU)",
     "hint": "Clic para fijar · Clic derecho para lo último · Esc para borrar",
     "otherPrograms": {
       "one": "{count} programa más",
@@ -248,7 +257,7 @@
     },
     "search": "Buscar procesos",
     "emptyRange": "No hay procesos registrados en este intervalo",
-    "netService": "Las lecturas de red por proceso requieren el servicio privilegiado; Argus se ejecuta con permisos estándar, así que la columna «Red» no tiene registros.",
+    "netService": "Con permisos estándar, el registro del uso de red por proceso requiere el servicio privilegiado.",
     "live": "Procesos más recientes"
   },
   "column": {
@@ -301,6 +310,7 @@
   },
   "error": {
     "directory": "Elija una carpeta con permiso de escritura indicada con su ruta completa; la ubicación nueva y la actual no pueden contenerse entre sí.",
+    "standardRights": "Argus no puede escribir en esta carpeta cuando se ejecuta con permisos estándar, por lo que el historial no se guardaría al iniciarlo con permisos estándar. Elija otra carpeta.",
     "move": "No se pudo mover el historial. Compruebe si el destino tiene archivos con el mismo nombre y los permisos de acceso de ambas carpetas.",
     "save": "No se pudo guardar la configuración del historial.",
     "open": "No se pudo abrir la carpeta del historial en el Explorador de archivos.",
@@ -391,5 +401,14 @@
     "gpuPower": "Potencia",
     "gpuClock": "Velocidad",
     "gpuFan": "Ventilador"
+  },
+  "page": {
+    "system": "Historial del sistema"
+  },
+  "notSaved": {
+    "denied": "El historial no se está guardando: Argus no puede escribir en la carpeta del historial.",
+    "full": "El historial no se está guardando: la unidad de la carpeta del historial está llena.",
+    "other": "El historial no se está guardando: no se pudo escribir en la carpeta del historial. Consulte el registro de diagnóstico para obtener más detalles.",
+    "locate": "Cambiar ubicación"
   }
 }

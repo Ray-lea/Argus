@@ -1,0 +1,757 @@
+{
+  "sections": {
+    "language": "Dil ve görünüm",
+    "startup": "Başlangıç ve sistem tepsisi",
+    "hotkey": "Klavye kısayolları",
+    "privilege": "İzinler",
+    "motion": "Animasyonlar",
+    "data": "Veriler ve geçmiş",
+    "ai": "Yapay zekâ erişimi",
+    "rules": "Kurallar",
+    "update": "Güncellemeler"
+  },
+  "toggle": {
+    "on": "Açık",
+    "off": "Kapalı"
+  },
+  "refreshStatus": "Durumu yenile",
+  "errorHelp": "Nasıl düzeltilir",
+  "vitals": {
+    "title": "İşlem özeti bandı",
+    "desc": "Otomatik mod, pencerede yer kalmadığında özet bandını daraltır.",
+    "auto": "Otomatik",
+    "show": "Her zaman göster",
+    "hide": "Gizli"
+  },
+  "visibility": {
+    "title": "Sistem işlemi gizleme kuralları",
+    "desc": "Her zaman gösterilecek veya ayrıca gizlenecek programları özelleştirin. İşlemler ve Bağlantılar bu kuralları paylaşır; gizlemeyi etkinleştirmek için araç çubuğu simgesini kullanın."
+  },
+  "userGroups": {
+    "title": "İşlemleri kullanıcıya göre grupla",
+    "desc": "Otomatik mod, yalnızca bağlantısı kesilmiş oturumlar dahil birden fazla kullanıcı oturum açmışken gruplar.",
+    "auto": "Otomatik",
+    "on": "Her zaman grupla",
+    "off": "Hiçbir zaman gruplama"
+  },
+  "holdOrder": {
+    "title": "Üzerine gelindiğinde sıralamayı duraklat",
+    "desc": "Değerler güncellenmeye devam eder; işaretçi listeden ayrılınca satırlar yeniden sıralanır."
+  },
+  "language": {
+    "title": "Görüntüleme dili",
+    "notSaved": "Dil değiştirildi ancak kaydedilemedi; Argus bir sonraki başlangıçta önceki dile dönebilir. {error}"
+  },
+  "theme": {
+    "title": "Tema",
+    "system": "Windows ile aynı",
+    "light": "Açık",
+    "dark": "Koyu",
+    "notSaved": "Tema değiştirildi ancak kaydedilemedi; Argus bir sonraki başlangıçta önceki temaya dönebilir. {error}"
+  },
+  "navigation": {
+    "title": "Gezinme konumu",
+    "desc": "Yan bölme varsayılan olarak yalnızca simgeleri gösterir; sol üst köşesindeki ☰ düğmesi onu genişletir.",
+    "side": "Yan",
+    "top": "Üst"
+  },
+  "startup": {
+    "autostart": {
+      "title": "Windows'ta oturum açılınca başlat",
+      "desc": "Sistem tepsisinde sessizce başlar.",
+      "error": "Başlangıç ayarı değiştirilemedi: {error}"
+    },
+    "startPage": {
+      "title": "Varsayılan sayfa",
+      "desc": "Argus başladıktan sonra pencere ilk açıldığında gösterilen sayfa."
+    },
+    "trayPage": {
+      "title": "Sistem tepsisinden yeniden açma",
+      "desc": "Sistem tepsisinden veya bir kısayolla yeniden açarken uygulanır.",
+      "current": "Geçerli sayfayı koru",
+      "default": "Varsayılan sayfayı aç"
+    },
+    "closeToTray": {
+      "title": "Kapatıldığında sistem tepsisinde tut",
+      "desc": "Gizliyken geçmiş ve kurallar çalışmaya devam eder.",
+      "error": "Ayar kaydedilemedi: {error}"
+    }
+  },
+  "shortcuts": {
+    "title": "Klavye kısayolları",
+    "view": "Kısayolları görüntüle",
+    "scope": "Günlük eylemler, gezinme ve liste kısayolları.",
+    "global": "Genel",
+    "globalHint": "Geçerli ayar. Diğer uygulamaları kullanırken de çalışır.",
+    "inputHint": "Uygulama içi kısayollar diğer uygulamaları etkilemez. İşlem sonlandırma kısayolları metin alanlarında, iletişim kutularında ve menülerde çalışmaz.",
+    "disabled": "Etkin değil",
+    "navigation": "Sayfa değiştir",
+    "cyclePages": "Sonraki / önceki sayfa",
+    "pauseTitle": "Basılı tutarken duraklat",
+    "searchTitle": "Ara",
+    "search": "Geçerli sayfada arayın; sayfada arama kutusu yoksa işlem aramasına gidin. / tuşu yazı yazmıyorken de çalışır; İşlemler sayfasında bir harf veya rakam yazmak aramayı başlatır.",
+    "runTask": "Herhangi bir sayfadan bir program başlatın veya bir dosya ya da klasör açın. Yazı yazarken çalışmaz.",
+    "pause": "İşlemler veya Performans'ta güncellemeleri duraklatmak için basılı tutun; önceki duruma dönmek için bırakın.",
+    "end": "Seçili işlemi veya uygulama grubunu onayla sonlandırın.",
+    "taskManager": "Görev Yöneticisi değiştirmesi etkinken Argus'u açın.",
+    "close": "Başvuruyu kapat",
+    "table": "Bir liste odaktayken",
+    "select": "Önceki / sonraki öğeyi seç",
+    "page": "Bir sayfa yukarı / aşağı seç",
+    "ends": "İlk / son öğeyi seç",
+    "selectRange": "İşlemler: seçimi yukarı / aşağı genişlet",
+    "selectAll": "İşlemler: tümünü seç",
+    "pickRow": "İşlemler: öğeyi seçime ekle veya seçimden çıkar",
+    "pickRange": "İşlemler: son tıklanan öğeden bu öğeye kadar tüm öğeleri seç",
+    "expand": "İşlemler: bir grubu veya kategoriyi daralt / genişlet ya da bir üst / alt öğe seç",
+    "details": "İşlemler: ayrıntıları aç",
+    "copyName": "Seçimin adını kopyala",
+    "copyDetails": "Seçimin ayrıntılarını kopyala",
+    "endTable": "İşlemler: seçimi onayla sonlandır",
+    "endDirect": "İşlemler: seçimi onay olmadan sonlandır",
+    "clear": "Seçimi temizle; etkin bir işlem araması varsa önce onu temizle.",
+    "scrollSideways": "İşaretçi bir listenin üzerindeyken diğer sütunlara yana kaydır",
+    "history": "Geçmiş grafiği odaktayken",
+    "time": "Önceki / sonraki zaman noktasını seç",
+    "timeJump": "Daha büyük adımlarla geri / ileri git",
+    "timeFirst": "Grafikteki en eski noktayı seç",
+    "latest": "En son değerlere dön ve güncellemeye devam et",
+    "zoom": "Yakınlaştır / uzaklaştır",
+    "zoomReset": "Aralığın tamamını göster",
+    "clearCursor": "İmleci ve seçimi temizle",
+    "historyMouse": "Geçmiş grafiğinde fare",
+    "mouse": {
+      "hover": "Üzerine gelme",
+      "hoverText": "O andaki değerleri ve işlemleri göster",
+      "click": "Tıklama",
+      "clickText": "İmleci sabitle; eğri ortalamaları gösterirken tıklanan dilimi seç",
+      "drag": "Grafikte sürükleme",
+      "dragText": "Bir aralık seç",
+      "right": "Grafiğe sağ tıklama",
+      "rightText": "En son değerlere dön ve güncellemeye devam et",
+      "pin": "İmleç işaretine tıklama",
+      "pinText": "İmleci ve seçimi temizle",
+      "wheel": "Tekerlek",
+      "wheelText": "Zaman aralığını yakınlaştır; en son değerler gösterilirken sağ kenar sabit kalır",
+      "shiftWheel": "Shift + tekerlek",
+      "shiftWheelText": "Zaman aralığını kaydır ve güncellemeleri duraklat",
+      "ctrlClick": "Ctrl + tıklama",
+      "shiftClick": "Shift + tıklama",
+      "double": "Grafiğe çift tıklama",
+      "doubleText": "Aralığın tamamını göster",
+      "navigator": "Gezgini sürükleme",
+      "navigatorText": "Kaydır veya yakınlaştır; bu yalnızca güncellemeleri duraklatır ve kendiliğinden en sona dönmez",
+      "divider": "Şeritler arasındaki çizgiyi sürükleme",
+      "dividerText": "Şerit yüksekliklerini değiştir",
+      "grip": "Şerit başlığının solundaki tutamacı sürükleme",
+      "gripText": "Şeritleri yeniden sırala",
+      "reading": "Bir değeri grafiğe sürükleme",
+      "readingText": "Bir şeride bindir veya şerit ekle"
+    }
+  },
+  "hotkey": {
+    "title": "Argus'u göster veya gizle",
+    "desc": "Çoğu programda çalışır.",
+    "help": "Kaydetmek için bir tuş bileşimine basıp bırakın. Esc iptal eder; Backspace kısayolu kapatır.",
+    "recording": "Yeni bir tuş bileşimine basın…",
+    "change": "Değiştir",
+    "reset": "Varsayılanı geri yükle",
+    "retry": "Yeniden dene",
+    "confirmUse": "Yine de kullan",
+    "rerecord": "Yeniden kaydet",
+    "done": {
+      "saved": "Kaydedildi. Kısayol artık {keys}",
+      "off": "Kısayol kapatıldı; anahtarla yeniden açabilirsiniz."
+    },
+    "unknownKey": "Bu tuş",
+    "hint": {
+      "order": "Önce değiştirici tuşları (Ctrl, Alt, Shift veya Win) basılı tutun, ardından diğer tuşa basın.",
+      "multipleKeys": "Genel bir kısayolda yalnızca bir sıradan tuş olabilir.",
+      "lockKey": "Caps Lock, Num Lock ve Scroll Lock bileşimin parçası değildir ve yok sayılır.",
+      "maybeTaken": "Bir bileşime bastıktan sonra hiçbir şey olmuyorsa Windows veya başka bir uygulama onu kullanıyor olabilir."
+    },
+    "warning": {
+      "common": "{shortcut} birçok uygulamada kendi işlevine sahiptir. Genel kısayol olarak ayarlanırsa oralarda çalışmayı bırakır.",
+      "inApp": "{shortcut}, Argus'ta sayfa değiştirir veya arama yapar. Genel kısayol olarak ayarlanırsa artık bunu yapmaz.",
+      "imeSwitch": "Ctrl+Space genellikle giriş yöntemini değiştirir. Genel kısayol olarak ayarlanırsa artık bunu yapmaz.",
+      "numpad": "Sayısal tuş takımındaki rakamlar ve ondalık ayırıcı, kısayolu yalnızca Num Lock açıkken tetikler.",
+      "printScreen": "{shortcut}, Windows ekran görüntüsü veya bir ekran görüntüsü uygulamasıyla çakışabilir."
+    },
+    "error": {
+      "invalid": "{shortcut} kısayol olarak kullanılamaz: {reason}",
+      "taken": "{shortcut}, Windows veya başka bir uygulama (muhtemelen çalışan başka bir Argus) tarafından kullanılıyor. Farklı bir bileşim seçin.",
+      "failed": "{shortcut} kaydedilemedi (hata {code}).",
+      "saveFailed": "Ayar kaydedilemedi. Kısayol değişmedi."
+    },
+    "issue": {
+      "invalid": "Bileşim tanınmadı.",
+      "noKey": "Yalnızca değiştirici tuşlar kısayol olamaz; sıradan bir tuş ekleyin.",
+      "unsupported": "{key} genel bir kısayolda kullanılamaz.",
+      "lockKey": "Caps Lock, Num Lock ve Scroll Lock bir bileşimin parçası olamaz.",
+      "needsModifier": "Bir bileşim Ctrl, Alt veya Win içermelidir (F13–F24 ve Shift+F1–F11 hariç). Yalnızca Shift içeren diğer bileşimler her uygulamada yazmayı engeller.",
+      "reserved": "{shortcut}, Windows veya çoğu uygulama tarafından kullanılıyor.",
+      "taskManager": "Ctrl+Shift+Esc, Görev Yöneticisi'ni açar. Argus'u açması için Ayarlar → İzinler'den “Görev Yöneticisi'ni değiştir”i açın.",
+      "editing": "{shortcut} kopyalama, yapıştırma ve diğer düzenleme işlemleri için kullanılıyor."
+    }
+  },
+  "privilege": {
+    "desc": "Standart kullanıcı olarak çalışan Argus'un sistem işlemlerini ve hizmetlerini yönetmesini ve yönetici izni gerektiren verileri toplamasını sağlar.",
+    "statusDesc": "Argus çalışırken hizmete otomatik olarak bağlanır.",
+    "state": {
+      "busy": "Yönetici izni bekleniyor veya hizmet üzerinde çalışılıyor…",
+      "checking": "Hizmet durumu denetleniyor…",
+      "unknown": "Durum şu anda okunamıyor",
+      "notInstalled": "Yüklü değil",
+      "connected": "Bağlı · {version}",
+      "incompatible": "Çalışıyor, uyumsuz sürüm",
+      "unreachable": "Çalışıyor ancak şu anda bağlanılamıyor",
+      "stopped": "Durduruldu",
+      "startPending": "Başlatılıyor",
+      "stopPending": "Durduruluyor",
+      "unavailable": "Kullanılamıyor",
+      "broken": "Hasarlı",
+      "deletePending": "Kaldırılıyor"
+    },
+    "outdated": "{service} hizmet sürümü Argus {app} ile eşleşmiyor. Hizmeti güncelle'ye tıklayın.",
+    "incompatible": "Argus ile eşleşen sürümü yüklemek için Hizmeti güncelle'ye tıklayın; Argus ardından ona bağlanır.",
+    "install": {
+      "title": "Ayrıcalıklı hizmet etkinleştirilsin mi?",
+      "body": "Yüklendikten sonra geçerli Windows hesabı, yeniden izin istemeden arka plan hizmetini şunlar için kullanabilir:\n· herhangi bir kullanıcının işlemlerini (kritik sistem işlemleri hariç) sonlandırma, askıya alma veya sürdürme ve önceliklerini, I/O önceliklerini, bellek önceliklerini, CPU çekirdeklerini ve verimlilik modlarını ayarlama;\n· güvenlik yazılımlarına ve Windows Update'e ait olanlar dahil herhangi bir Windows hizmetini başlatma, durdurma ve silme ve başlangıç türünü değiştirme;\n· herhangi bir IPv4 TCP bağlantısını kapatma ve her işlemin dosya kilitlerini, ağ trafiğini, disk okuma ve yazmalarını görme;\n· sabit salt okunur komutlarla disk kimliğini, SMART özniteliklerini ve sağlık günlüklerini sorgulama;\n· PawnIO yüklüyse sabit modüller aracılığıyla CPU sensör verilerini ve anakart fan hızlarını okuma.\n\nBu hesap altında standart kullanıcı olarak çalışan diğer programlar da bu işlemleri kullanabilir; bu da hesaba fiilen bazı yönetici hakları verir. Yalnızca kendi kullandığınız bir hesaba yükleyin. Hizmet Windows ile başlar. Yükleme için yönetici izni gerekir; hizmet daha sonra Ayarlar'dan kaldırılabilir.",
+      "action": "Yükle ve etkinleştir"
+    },
+    "uninstall": {
+      "title": "Ayrıcalıklı hizmet kaldırılsın mı?",
+      "body": "Önce Windows Görev Yöneticisi geri yüklenir, ardından arka plan hizmeti durdurulup kaldırılır. Bundan sonra sistem işlemleri ve hizmetleri üzerindeki eylemler Argus'un geçerli izinleriyle sınırlı olur. Kaldırma için yönetici izni gerekir.",
+      "bodyNative": "Arka plan hizmeti durdurulup kaldırılır. Bundan sonra sistem işlemleri ve hizmetleri üzerindeki eylemler Argus'un geçerli izinleriyle sınırlı olur. Kaldırma için yönetici izni gerekir.",
+      "bodyOther": "Arka plan hizmeti durdurulup kaldırılır. Başka bir programın Görev Yöneticisi giriş noktaları için yaptığı yapılandırma değişmeden kalır. Bundan sonra sistem işlemleri ve hizmetleri üzerindeki eylemler Argus'un geçerli izinleriyle sınırlı olur. Kaldırma için yönetici izni gerekir.",
+      "bodyUnknown": "Argus, Görev Yöneticisi'nin yerine geçtiyse önce Windows Görev Yöneticisi geri yüklenir, ardından arka plan hizmeti durdurulup kaldırılır. Bundan sonra sistem işlemleri ve hizmetleri üzerindeki eylemler Argus'un geçerli izinleriyle sınırlı olur. Kaldırma için yönetici izni gerekir.",
+      "confirm": "Hizmeti kaldır",
+      "action": "Kaldır"
+    },
+    "start": "Hizmeti başlat",
+    "update": "Hizmeti güncelle",
+    "ready": "Ayrıcalıklı hizmet hazır.",
+    "uninstalled": "Ayrıcalıklı hizmet kaldırıldı.",
+    "broken": {
+      "repair": "Hizmet dosyalarını yeniden yükleyip yeniden bağlanmak için Hizmeti onar'a, geride kalan hizmet kaydını kaldırmak için Kaldır'a tıklayın. İkisi de yönetici izni gerektirir.",
+      "remove": "Geride kalan hizmet kaydını kaldırmak için Kaldır'a tıklayın; ardından hizmet yeniden yüklenebilir. Kaldırma için yönetici izni gerekir.",
+      "notice": "Ayrıcalıklı hizmet hasarlı ve başlatılamıyor. Ayarlar → İzinler'e bakın.",
+      "view": "Görüntüle"
+    },
+    "stopped": "Ayrıcalıklı hizmet durdu; bu yüzden çekirdek sensörü değerleri kullanılamıyor. Ayarlar → İzinler'den yeniden başlatın.",
+    "deletePending": "Hizmet kaldırıldı. Windows, hizmeti gösteren programlar (ör. Hizmetler konsolu) kapatıldığında kaldırmayı tamamlar; denetlemek için durumu yenileyin. Windows'u yeniden başlatmak da kaldırmayı tamamlar.",
+    "repair": {
+      "title": "Ayrıcalıklı hizmet onarılsın mı?",
+      "body": "Yetkilendirme kaydı kaybolduğu için hizmetin yetkilendirildiği hesap doğrulanamıyor. Onarma, hizmet dosyalarını yeniden yükler ve hizmeti geçerli Windows hesabı için yetkilendirir; etkin bir Görev Yöneticisi değiştirmesi önce Windows Görev Yöneticisi'ne geri döndürülür.",
+      "confirm": "Onar ve etkinleştir",
+      "action": "Hizmeti onar"
+    }
+  },
+  "taskManager": {
+    "title": "Görev Yöneticisi'ni değiştir",
+    "desc": "Ctrl+Shift+Esc ve diğer Görev Yöneticisi kısayollarının Argus'u açmasını sağlar.",
+    "confirm": {
+      "title": "Görev Yöneticisi değiştirilsin mi?",
+      "body": "Ctrl+Shift+Esc ve Görev Yöneticisi'ni açmanın diğer yolları Argus'u açacak. Değişiklik tüm bilgisayara uygulanır; diğer hesaplar yine Windows Görev Yöneticisi'ni açar. Açmak için yönetici izni gerekir. Argus başlatılamazsa yerleşik Görev Yöneticisi açılmaya çalışılır. Arayüz veya hizmet çalışamazsa değişikliğin geri alınabilmesi için bağımsız kurtarma aracını saklayın."
+    },
+    "enable": "Değiştirmeyi etkinleştir",
+    "restore": "Windows Görev Yöneticisi'ni geri yükle",
+    "openNative": "Windows Görev Yöneticisi'ni bir kez aç",
+    "openingNative": "Açılıyor…",
+    "openNativeHint": "Windows Görev Yöneticisi'ni bir kez açar ve geçerli değiştirme ayarını korur.",
+    "openNativeFailed": "Windows Görev Yöneticisi açılamadı: {error}",
+    "enabled": "Görev Yöneticisi değiştirmesi etkinleştirildi.",
+    "restored": "Windows Görev Yöneticisi geri yüklendi.",
+    "busy": "Görev Yöneticisi ayarları uygulanıyor…",
+    "checking": "Görev Yöneticisi ayarları denetleniyor…",
+    "unknown": "Değiştirme durumu okunamadı",
+    "state": {
+      "disabled": "Windows Görev Yöneticisi kullanılıyor",
+      "revoked": "Değiştirme kaldırıldı",
+      "enabled": "Argus ile değiştirildi",
+      "recoveryNeeded": "Geri yüklenmesi gerekiyor",
+      "conflict": "Başka bir şey tarafından yapılandırıldı"
+    },
+    "retry": "Durumu yenileyip tekrar deneyin.",
+    "recovery": "Arayüz açılmazsa bağımsız kurtarma aracını çalıştırın: {path}"
+  },
+  "motion": {
+    "window": {
+      "title": "Pencere geçişleri",
+      "desc": "Pencereyi gösterirken, gizlerken, simge durumuna küçültürken veya geri yüklerken soldurur. Varsayılan olarak Windows Animasyon efektleri ayarını izler."
+    },
+    "ui": {
+      "title": "Arayüz animasyonları",
+      "desc": "Sayfa ve iletişim kutusu geçişleri, kayan seçim işareti ve simge hareketi. Varsayılan olarak Windows Animasyon efektleri ayarını izler."
+    },
+    "chart": {
+      "title": "Grafik animasyonları",
+      "desc": "Yüksek kare hızları grafikleri daha akıcı yapar ancak daha fazla kaynak kullanır.",
+      "fluid": "Akıcı ({fps} fps)",
+      "balanced": "Dengeli ({fps} fps)",
+      "pixel": "Güç tasarrufu (piksel adımları)",
+      "off": "Kapalı (örnek başına bir adım)"
+    },
+    "acceleration": {
+      "title": "Donanım hızlandırma",
+      "desc": "Kapalıyken arayüzü GPU yerine CPU çizer ve CPU kullanımı artar.",
+      "error": "Donanım hızlandırma değiştirilemedi: {error}"
+    },
+    "gpu": {
+      "title": "İşleme GPU'su",
+      "desc": "Donanım hızlandırma açıkken arayüzü hangi GPU'nun çizeceğini seçin. Varsayılan olarak sistemin seçimini izler; seçilen GPU kullanılamıyorsa kullanılabilir başka bir GPU'ya geçer.",
+      "auto": "Otomatik",
+      "numbered": "{name} #{index}",
+      "unavailable": "{name} (kullanılamıyor)",
+      "error": "İşleme GPU'su değiştirilemedi: {error}"
+    }
+  },
+  "data": {
+    "intervalDesc": "Kısa aralıklar daha ayrıntılı grafikler verir ancak Argus'un kendisinin daha fazla kaynak kullanmasına neden olur.",
+    "minimized": {
+      "title": "Simge durumundayken yenileme hızı",
+      "desc": "Uzun aralıklar arka planda daha az maliyetlidir; ancak kuralların yeni başlatılan programlara uygulanması bir aralık kadar sürebilir ve 5 saniyenin üzerinde geçmiş daha seyrek kaydedilir. Masaüstü veya görev çubuğu izleyicisi gösterilirken örnekleme yenileme hızını izler."
+    },
+    "tray": {
+      "title": "Sistem tepsisindeyken yenileme hızı",
+      "desc": "Uzun aralıklar arka planda daha az maliyetlidir; ancak kuralların yeni başlatılan programlara uygulanması bir aralık kadar sürebilir ve 5 saniyenin üzerinde geçmiş daha seyrek kaydedilir. Masaüstü veya görev çubuğu izleyicisi gösterilirken örnekleme yenileme hızını izler."
+    },
+    "background": {
+      "error": "Yenileme hızı kaydedilemedi: {error}"
+    },
+    "releaseHidden": {
+      "title": "Gizliyken belleği boşalt",
+      "desc": "Pencere bu süre boyunca simge durumunda veya sistem tepsisinde kaldıktan sonra Argus, grafiklerinin kullandığı belleği boşaltır. Pencereyi yeniden açmak bu durumda biraz zaman alabilir.",
+      "option": "{minutes} dk sonra",
+      "never": "Hiçbir zaman"
+    },
+    "byteUnit": {
+      "title": "Bayt birimleri",
+      "desc": "Bellek, depolama kapasitesi, aktarım hızları ve bayt cinsinden diğer miktarların birimleri. Bit hızları her zaman 1000'in katlarıyla sayılır.",
+      "iec": "İkili IEC (1 MiB = 1024 KiB)",
+      "si": "Ondalık SI (1 MB = 1000 KB)",
+      "traditional": "Geleneksel (1 MB = 1024 KB)"
+    },
+    "netUnit": {
+      "title": "Ağ hızı birimi",
+      "desc": "Baytlar disk hızlarının birimiyle eşleşir; bitler ağ bağdaştırıcısı bağlantı hızlarıyla ve geniş bant tarifeleriyle eşleşir."
+    },
+    "history": {
+      "title": "Geçmişi kaydet",
+      "on": "Genellikle her 5 saniyede bir kaynak kullanımını ve en yoğun işlemleri kaydeder. Veriler bu bilgisayarda kalır.",
+      "off": "Kapalı. Mevcut kayıtlar yine saklama sınırlarına göre kaldırılır veya şimdi temizlenebilir.",
+      "error": "Geçmiş ayarı değiştirilemedi: {error}",
+      "saved": "Kayıtlı geçmiş",
+      "counting": "Hesaplanıyor…",
+      "size": "{size} kullanılıyor.",
+      "sizeSince": "{size} kullanılıyor; kayıtlar {date} tarihinden beri.",
+      "empty": "Henüz kayıt yok.",
+      "clear": "Temizle",
+      "confirm": {
+        "title": "Geçmiş temizlensin mi?",
+        "body": "Kaydedilen tüm geçmiş ({size}) silinecek. Bu işlem geri alınamaz."
+      },
+      "cleared": "Geçmiş temizlendi.",
+      "clearError": "Geçmiş temizlenemedi: {error}",
+      "record": {
+        "title": "Neler kaydedilsin",
+        "desc": "Ayrıcalıklı hizmet gerektiren değerler, hizmet kullanılabilir olduğunda kaydedilir.",
+        "always": "Sistem değerleri",
+        "alwaysDesc": "CPU, bellek, diskler, ağ, GPU ve pil toplamları",
+        "alwaysBadge": "Her zaman kaydedilir",
+        "cpuExtra": "İşlemci",
+        "cpuExtraDesc": "Çekirdek süresi, hız, paket gücü",
+        "sensors": "Sensörler",
+        "sensorsDesc": "CPU sıcaklığı, çekirdek voltajı, fan hızları ve cihaz sıcaklıkları",
+        "memoryDetail": "Bellek ayrıntıları",
+        "memoryDetailDesc": "Kaydedilen, önbellekteki, sıkıştırılmış, disk belleğine alınan ve alınmayan havuz",
+        "counts": "Sistem sayıları",
+        "countsDesc": "İşlemler, iş parçacıkları, tanıtıcılar",
+        "disks": "Her disk",
+        "disksDesc": "Okuma ve yazma hızları, etkin süre, ortalama yanıt süresi",
+        "nics": "Her ağ bağdaştırıcısı",
+        "nicsDesc": "Alma ve gönderme hızları",
+        "gpus": "Her GPU",
+        "gpusDesc": "Kullanım, ayrılmış GPU belleği, güç",
+        "batteryDetail": "Pil ayrıntıları",
+        "batteryDetailDesc": "Voltaj ve sıcaklık",
+        "processDisk": "İşlemler: disk",
+        "processDiskDesc": "Kaydedilen her işlemin disk okuma ve yazma hızları",
+        "processNetwork": "İşlemler: ağ",
+        "processNetworkDesc": "Kaydedilen her işlemin gönderme ve alma hızları",
+        "processGpu": "İşlemler: GPU belleği ve sayılar",
+        "processGpuDesc": "Ayrılmış GPU belleği, iş parçacıkları, tanıtıcılar",
+        "processes": "Kare başına işlem sayısı",
+        "processesDesc": "Daha fazla işlem, aralık sıralamalarını daha eksiksiz, kayıtları ise daha büyük yapar",
+        "processes20": "Yaklaşık 20 (varsayılan)",
+        "processes40": "Yaklaşık 40",
+        "processes0": "Tüm etkin işlemler",
+        "estimate": "Bu seçimle tam bir günlük kayıt yaklaşık {size} yer kaplar."
+      },
+      "limit": {
+        "title": "Saklama sınırları",
+        "time": "Süre",
+        "space": "Alan",
+        "none": "Sınır yok",
+        "year": "1 yıl",
+        "days": {
+          "one": "{count} gün",
+          "other": "{count} gün"
+        },
+        "desc": "İkisi de ayarlıysa ilk ulaşılan sınır uygulanır; önce en eski günler kaldırılır.",
+        "estimate": {
+          "one": "Geçerli kayıtla yaklaşık {count} gün saklanır ({by}, yaklaşık {size}).",
+          "other": "Geçerli kayıtla yaklaşık {count} gün saklanır ({by}, yaklaşık {size})."
+        },
+        "byTime": "süreyle sınırlı",
+        "bySpace": "alanla sınırlı",
+        "unbounded": "İkisinde de sınır yoksa geçmiş büyümeye devam eder.",
+        "confirmTitle": "Saklama sınırı düşürülsün mü?",
+        "confirmBody": "Yeni sınırın ötesindeki geçmiş, en eski günlerden başlayarak kaldırılacak. Bu işlem geri alınamaz.",
+        "apply": "Uygula"
+      },
+      "detail": {
+        "title": "Eski kayıtların ayrıntısı",
+        "full": "Tüm 5 saniyelik kayıtları sakla",
+        "minute7": "7 günden sonra dakikada bir",
+        "minute30": "30 günden sonra dakikada bir",
+        "mergedDesc": "Birleştirilen günler, her dakikanın ortalamasını, en yüksek değerini ve en yoğun işlemlerini yaklaşık sekizde bir boyutta saklar.",
+        "confirmTitle": "Eski kayıtlar birleştirilsin mi?",
+        "confirmBody": {
+          "one": "{count} günden eski kayıtlar dakikada bir kareye birleştirilecek; yalnızca ortalamalar, en yüksek değerler ve en yoğun işlemler saklanacak. Bu işlem geri alınamaz.",
+          "other": "{count} günden eski kayıtlar dakikada bir kareye birleştirilecek; yalnızca ortalamalar, en yüksek değerler ve en yoğun işlemler saklanacak. Bu işlem geri alınamaz."
+        },
+        "merge": "Birleştir"
+      },
+      "place": {
+        "title": "Konum",
+        "default": "(varsayılan)",
+        "open": "Aç",
+        "change": "Değiştir…",
+        "reset": "Varsayılanı geri yükle",
+        "new": "Yeni konum",
+        "records": "Mevcut kayıtları ({size}) da taşı; aksi halde kayıt yeni konumda sıfırdan başlar",
+        "pause": "Taşıma sırasında kayıt duraklar ve ardından sürer.",
+        "moveAndChange": "Taşı ve değiştir",
+        "changeOnly": "Konumu değiştir",
+        "moved": "Geçmiş konumu değiştirildi.",
+        "leftBehind": {
+          "one": "Geçmiş konumu değiştirildi. Önceki konumdaki {count} dosya silinemedi; elle silinebilir: {dir}",
+          "other": "Geçmiş konumu değiştirildi. Önceki konumdaki {count} dosya silinemedi; elle silinebilir: {dir}"
+        }
+      },
+      "part": "{name} {size}",
+      "parts": {
+        "system": "Sistem değerleri",
+        "processes": "İşlemler",
+        "watch": "Gözlemler"
+      }
+    },
+    "monitorPace": {
+      "desktop": "Masaüstü izleyicisi açık: bu aralık uygulanmaz ve örnekleme her {seconds} sn'de bir yapılır.",
+      "taskbar": "Görev çubuğu izleyicisi açık: bu aralık uygulanmaz ve örnekleme her {seconds} sn'de bir yapılır.",
+      "both": "Masaüstü ve görev çubuğu izleyicileri açık: bu aralık uygulanmaz ve örnekleme her {seconds} sn'de bir yapılır."
+    }
+  },
+  "rules": {
+    "title": "Bir program başladığında öncelik veya verimlilik modu ayarla",
+    "desc": "Kaydedilen kurallar çalışan işlemlere hemen uygulanır. Kurallar, listede bir işleme sağ tıklayıp Kural ekle seçilerek de eklenebilir.",
+    "placeholder": "Program adı, ör. chrome.exe",
+    "add": "Ekle",
+    "exists": "{name} için zaten bir kural var.",
+    "error": "Kurallar kaydedilemedi: {error}",
+    "priority": {
+      "label": "{name} önceliği",
+      "keep": "Önceliği koru",
+      "option": "Öncelik: {priority}"
+    },
+    "efficiency": {
+      "label": "{name} verimlilik modu",
+      "keep": "Verimlilik modunu koru",
+      "on": "Verimlilik modu açık",
+      "off": "Verimlilik modu kapalı"
+    },
+    "toggle": "{name} kuralını etkinleştir",
+    "delete": "Kuralı sil",
+    "deleteLabel": "{name} kuralını sil",
+    "summary": {
+      "noAction": "Uygulanacak bir öncelik veya verimlilik modu seçin.",
+      "disabled": "Devre dışı.",
+      "notSeen": "Program henüz algılanmadı.",
+      "applied": {
+        "one": "{count} işleme uygulandı",
+        "other": "{count} işleme uygulandı"
+      },
+      "denied": {
+        "one": "{count} işlem için erişim reddedildi; ayrıcalıklı hizmeti etkinleştirin, ancak korumalı işlemler yine de kısıtlı olabilir",
+        "other": "{count} işlem için erişim reddedildi; ayrıcalıklı hizmeti etkinleştirin, ancak korumalı işlemler yine de kısıtlı olabilir"
+      },
+      "failed": {
+        "one": "{count} işleme uygulanamadı; ayrıcalıklı hizmetin durumunu denetleyin, ardından kuralları yeniden kaydedin",
+        "other": "{count} işleme uygulanamadı; ayrıcalıklı hizmetin durumunu denetleyin, ardından kuralları yeniden kaydedin"
+      },
+      "separator": ". ",
+      "sentence": "{parts}."
+    }
+  },
+  "update": {
+    "error": "Güncelleme ayarları kaydedilemedi: {error}",
+    "status": {
+      "loading": "Güncelleme durumu okunuyor…",
+      "disabled": "Güncellemeler denetlenmiyor",
+      "idle": "Güncellemeler henüz denetlenmedi",
+      "checking": "Güncellemeler denetleniyor…",
+      "upToDate": "Argus güncel",
+      "available": "Yeni sürüm kullanılabilir: {version}",
+      "downloading": "{version} indiriliyor",
+      "downloadingPercent": "{version} indiriliyor · {percent}%",
+      "ready": "Argus {version} hazır",
+      "installing": "{version} yükleyicisi başlatılıyor…",
+      "error": "Güncelleme başarısız"
+    },
+    "current": "Geçerli sürüm {version} · {build}",
+    "detail": {
+      "ready": "Yükleme için yönetici izni gerekir. Argus yükleme sırasında kapanır ve bittiğinde yeniden başlar.",
+      "portable": "Taşınabilir sürüm otomatik olarak güncellenmez. Yeni sürümü sürüm sayfasından indirin.",
+      "downloaded": "{source} kaynağından {received} indirildi.",
+      "downloadedOf": "{source} kaynağından {total} içinden {received} indirildi.",
+      "checked": "Son denetim: {time}.",
+      "checkedFrom": "Son denetim: {time}, {source} kaynağından.",
+      "source": "Güncellemeler GitHub Releases'ten veya resmi Argus yansısından gelir. Argus, yüklemeden önce yükleyici imzasını doğrular."
+    },
+    "restart": "Yeniden başlat ve güncelle",
+    "download": "İndir",
+    "check": "Güncellemeleri denetle",
+    "auto": {
+      "title": "Güncellemeleri otomatik denetle",
+      "desc": "Günde bir kez denetler. Yeni sürümler arka planda indirilir ve yalnızca onaydan sonra yüklenir."
+    },
+    "whatsNew": {
+      "title": "Güncellemeden sonra yenilikleri göster",
+      "desc": "Kapalıyken yalnızca sağ alt köşedeki bir bildirim Argus'un güncellendiğini söyler.",
+      "view": "Bu sürümün değişikliklerini gör"
+    },
+    "channel": {
+      "label": "Güncelleme kanalı",
+      "desc": "Beta yeni özellikleri daha erken alır ancak Kararlı'dan daha az kararlı olabilir. Beta'dan Kararlı'ya geçtikten sonra Argus, yalnızca geçerli sürümden daha yeni bir kararlı sürüm çıktığında güncellenir.",
+      "stable": "Kararlı",
+      "beta": "Beta"
+    },
+    "route": {
+      "label": "İndirme kaynağı",
+      "desc": "GitHub proxy'leri üçüncü taraflarca işletilir ve bu bilgisayarın IP adresini ve indirdiği dosyaları görebilir. Yükleyiciler imza ve sürüm denetimlerinden geçmek zorundadır.",
+      "auto": "Otomatik (GitHub, resmi yansı, ardından proxy'ler)",
+      "direct": "Yalnızca GitHub",
+      "proxy": "Yalnızca GitHub proxy'si"
+    },
+    "proxy": {
+      "label": "GitHub proxy'si",
+      "fallback": "GitHub ve resmi yansı kullanılamıyorsa Argus önce bu proxy'yi, ardından diğer yerleşik proxy'leri dener.",
+      "only": "Tüm güncelleme istekleri bu proxy üzerinden geçer.",
+      "custom": "Özel…"
+    },
+    "custom": {
+      "title": "Özel proxy",
+      "desc": "GitHub URL'lerinin önüne eklenen bir ön ek. https kullanmalıdır, ör. https://example.com/.",
+      "label": "Özel proxy URL'si",
+      "save": "Kaydet"
+    },
+    "star": {
+      "title": "Yıldız hatırlatıcısı",
+      "desc": "Günde bir kez pencerenin sağ alt köşesinde GitHub'da yıldız isteyen bir kart gösterir."
+    },
+    "notify": {
+      "title": "Güncelleme olduğunda bana bildir",
+      "desc": "Pencere sistem tepsisinde gizliyken veya önde değilken yeni sürümleri bir Windows bildirimi duyurur. Yenilikleri görmek için tıklayın. Kapalıyken bildirimi yalnızca pencere gösterir.",
+      "trayHidden": "Sistem tepsisi simgesi gizli: yeni sürümler pencere açıldığında duyurulur."
+    }
+  },
+  "about": {
+    "tagline": "Hızlı, modern ve bilgi dolu bir Windows görev yöneticisi.",
+    "admin": "Yönetici olarak çalışıyor.",
+    "service": "Standart kullanıcı olarak çalışıyor. Ayrıcalıklı hizmet bağlı ve yönetici hakları gerektiren eylemleri yürütüyor.",
+    "standard": "Standart kullanıcı olarak çalışıyor. Bazı sistem işlemlerine ait bilgiler ve eylemler sınırlı.",
+    "whatsNew": "Yenilikler",
+    "quit": "Argus'tan çık",
+    "support": "Proje ve destek",
+    "links": {
+      "website": {
+        "title": "Argus web sitesi",
+        "download": "İndir",
+        "guide": "Kullanım kılavuzu",
+        "changelog": "Değişiklik günlüğü"
+      },
+      "repository": {
+        "title": "GitHub deposu",
+        "issues": "Sorunlar",
+        "discussions": "Tartışmalar",
+        "releases": "Sürümler"
+      }
+    },
+    "onboarding": {
+      "title": "Karşılama rehberi",
+      "desc": "Temel ayarları ve ipuçlarını yeniden gözden geçirin.",
+      "open": "Rehberi aç"
+    },
+    "community": {
+      "title": "Geri bildirim ve topluluk",
+      "desc": "Sorun bildirmek, özellik önermek veya diğer kullanıcılarla deneyim paylaşmak için {group} QQ grubuna katılın (Çince).",
+      "join": "QQ grubuna katıl",
+      "copy": "Grup numarasını kopyala",
+      "number": "Grup numarası"
+    },
+    "channel": {
+      "title": "Telegram kanalı",
+      "desc": "Sürüm güncellemeleri ve proje haberleri için {channel} Telegram kanalına katılın.",
+      "join": "Kanala katıl",
+      "copy": "Bağlantıyı kopyala",
+      "link": "Kanal bağlantısı"
+    },
+    "license": {
+      "title": "Lisans",
+      "desc": "Argus, GNU Affero Genel Kamu Lisansı sürüm 3 veya daha sonraki bir sürüm (AGPL-3.0-or-later) altında yayımlanan özgür bir yazılımdır. Bu lisansın koşulları altında yeniden dağıtılabilir ve değiştirilebilir. Argus hiçbir garanti olmadan sunulur.",
+      "view": "Lisansı görüntüle"
+    },
+    "notices": {
+      "title": "Üçüncü taraf bileşenleri",
+      "desc": "Argus'a dahil açık kaynak bileşenleri, lisansları ve telif hakkı bildirimleriyle birlikte.",
+      "view": "Bildirimleri görüntüle",
+      "dialog": "Üçüncü taraf bildirimleri"
+    },
+    "log": {
+      "title": "Günlük",
+      "desc": "Tanılama günlükleri bu bilgisayarda kalır; komut satırlarını, kimlik bilgilerini ve dosya içeriklerini içermez. Sorun bildirirken günlüğü ekleyin; herkese açık paylaşmadan önce yollarında kullanıcı adı olup olmadığını denetleyin.",
+      "open": "Günlük klasörünü aç"
+    },
+    "diagnostics": {
+      "title": "Tanılama bilgileri",
+      "desc": "Bir sorun bildirimine yapıştırmak için geçerli sürümü, çalışma durumunu, donanımı ve ekran ayarlarını kopyalayın.",
+      "copy": "Tanılama bilgilerini kopyala",
+      "unknown": "Bilinmiyor",
+      "version": "Tam Argus sürümü",
+      "windows": "Windows sürümü",
+      "build": "Derleme türü",
+      "installation": "Kurulum",
+      "installed": "Yüklü sürüm",
+      "portable": "Taşınabilir sürüm",
+      "source": "Geliştirme derlemesi",
+      "permission": "Geçerli izinler",
+      "administrator": "Yönetici",
+      "standard": "Standart kullanıcı",
+      "sampleTime": "Anlık görüntü zamanı (UTC)",
+      "cpuCores": "CPU çekirdekleri / iş parçacıkları",
+      "display": "Geçerli ekran çözünürlüğü",
+      "window": "Pencere istemci alanı",
+      "systemScale": "Windows ölçeklendirmesi",
+      "fontSize": "Yazı tipi boyutu",
+      "language": "Arayüz dili",
+      "refresh": "Ön plan yenileme aralığı",
+      "paused": "Örnekleme duraklatıldı",
+      "sensorReadings": "Anlık görüntüdeki sensör durumu",
+      "row": "{name}: {value}"
+    }
+  },
+  "sensors": {
+    "title": "Çekirdek sensörleri",
+    "desc": "Önce ayrıcalıklı hizmeti etkinleştirin. PawnIO sürücüsünü yüklemek, güncellemek veya başlatmak için yönetici izni gerekir. Bunu kapatmak, Argus'un çekirdek sensörü toplamasını durdurur ve sürücüyü yüklü bırakır.",
+    "off": "Kapalı; Windows sensörleri kullanılabilir olmaya devam eder.",
+    "driver": "PawnIO web sitesi",
+    "preparing": "Sürücü hazırlanıyor. Gösterilirse yönetici istemini tamamlayın; ilk yükleme bir paket indirir."
+  },
+  "administrator": {
+    "development": "Kalıcı yönetici yetkilendirmesi, geliştirme anında yeniden yüklemesiyle kullanılamaz. Bir sürüm derlemesi kullanın.",
+    "title": "Yönetici olarak çalıştır",
+    "allow": "Yönetici olarak çalışmaya izin ver",
+    "desc": "Argus'un oturum açıldığında, kısayollardan ve Görev Yöneticisi giriş noktalarından yönetici olarak çalışması için bir kez yetkilendirin.",
+    "authorized": "Yetkilendirildi",
+    "off": "Kapalı",
+    "busy": "Çalışıyor",
+    "repair": "Yetkilendirmeyi onar",
+    "currentAdmin": "Geçerli işlem: yönetici",
+    "currentStandard": "Geçerli işlem: standart izinler",
+    "restart": "Argus geçişten sonra ayarları ve geçmişi koruyarak yeniden başlar.",
+    "afterOnboarding": "Yetkilendirdikten sonra kuruluma devam edin. Kurulum bittiğinde Argus seçilen izinlerle yeniden başlar.",
+    "standardAccount": "Bu hesabın yönetici kimliği olmadığından otomatik yönetici başlatması kullanılamıyor. Ayrıcalıklı hizmet desteklenen yönetim eylemlerini gerçekleştirebilir."
+  },
+  "appearance": {
+    "scaleTitle": "Arayüz ölçeği",
+    "scaleDesc": "Metinleri, simgeleri ve denetimleri 80% ile 150% arasında yeniden boyutlandırın.",
+    "fontTitle": "Yazı tipi boyutu",
+    "fontDesc": "Temel yazı tipi boyutu: 11–20 px. Başlıklar ve ikincil metin orantılı olarak ölçeklenir.",
+    "familyTitle": "Arayüz yazı tipi",
+    "familyDesc": "Tüm arayüz metinleri için kullanılır. Yazı tipinde bulunmayan karakterler için sistem yazı tipleri kullanılır.",
+    "monoTitle": "Eş aralıklı yazı tipi",
+    "monoDesc": "Yollar, komut satırları, ağ adresleri ve bağlantı noktaları için kullanılır.",
+    "fontDefault": "Varsayılan ({name})",
+    "fontMissing": "{name} yazı tipi yüklü değil. Varsayılan yazı tipi kullanılıyor.",
+    "fontUnsuitable": "{name} yazı tipi arayüz metnini gösteremiyor. Varsayılan yazı tipi kullanılıyor.",
+    "reset": "Sıfırla",
+    "saveFailed": "Arayüz tercihleri kaydedilemedi. Yapılandırma klasörünün yazılabilir olduğunu denetleyin."
+  },
+  "leaks": {
+    "title": "Kaynak sızıntısı uyarıları",
+    "desc": "İşlemler sayfasında tanıtıcı veya işlem sızdırıyor gibi görünen programları işaretler.",
+    "restore": {
+      "one": "Yok sayılan {count} programı geri yükle",
+      "other": "Yok sayılan {count} programı geri yükle"
+    }
+  },
+  "ai": {
+    "title": "Yapay zekâ istemcilerine izin ver",
+    "desc": "Bu bilgisayardaki yapay zekâ istemcileri MCP üzerinden işlemleri, performansı, geçmişi, hizmetleri ve başlangıç öğelerini okuyabilir. İşlemleri sonlandıramaz veya ayarları değiştiremezler.",
+    "scope": "Komut satırları, pencere başlıkları, hesap adları, ağ bağlantıları ve adresleri dışarıda bırakılır; yollardaki kullanıcı klasörleri ortam değişkeni olarak görünür.",
+    "guide": "Kılavuz",
+    "error": "Ayar kaydedilemedi: {error}",
+    "state": {
+      "on": "Açık",
+      "off": "Kapalı",
+      "failed": "Başarısız",
+      "checking": "Denetleniyor"
+    },
+    "status": {
+      "title": "Erişim durumu",
+      "off": "Kapalı; yapay zekâ istemcileri bağlanamaz.",
+      "waiting": "Bir yapay zekâ istemcisinin bağlanması bekleniyor.",
+      "last": "Son erişim: {client}, {time}",
+      "unknownClient": "Yapay zekâ istemcisi",
+      "failed": "Yerel kanal oluşturulamadı (hata {code}). Yeniden denemek için ayarı kapatıp yeniden açın."
+    },
+    "client": {
+      "title": "İstemci kurulumu",
+      "desc": "Bu komutu yapay zekâ istemcisinin MCP ayarlarına (stdio) ekleyin. İstemci verileri okurken Argus'un çalışıyor olması gerekir.",
+      "copyConfig": "Yapılandırmayı kopyala",
+      "copyCommand": "Komutu kopyala",
+      "config": "MCP yapılandırması",
+      "command": "Komut"
+    },
+    "prompt": {
+      "title": "Yapay zekâ istemcisinin kurmasına izin verin",
+      "desc": "Bu talimatı kopyalayıp komut çalıştırabilen veya dosya düzenleyebilen bir yapay zekâ istemcisine gönderin; istemci Argus'u kendi MCP yapılandırmasına ekler.",
+      "copy": "Talimatı kopyala",
+      "what": "Talimat",
+      "text": "Argus'u yerel bir MCP sunucusu olarak (ad argus, aktarım stdio, komut `{program}`, bağımsız değişkenler `{args}`) bu yapay zekâ istemcisinin MCP yapılandırmasına ekle ve değişikliğin geçerli olması için nasıl yeniden yükleneceğini açıkla."
+    }
+  },
+  "fonts": {
+    "interfaceDesc": "Arayüz metni için yazı tipini seçin. Uygula'ya tıkladığınızda geçerli olur.",
+    "monoDesc": "Yollar, komut satırları ve ağ adresleri için yazı tipini seçin. Yalnızca eş aralıklı yazı tipleri listelenir.",
+    "taskbarDesc": "Görev çubuğu izleyicisinin metni için yazı tipini seçin. Uygula'ya tıkladığınızda geçerli olur.",
+    "search": "Yazı tipi ara",
+    "loading": "Yüklü yazı tipleri okunuyor…",
+    "noMatch": "Eşleşen yazı tipi yok",
+    "sampleTitle": "İşlemler ve performans",
+    "sample": "İşlemleri, performansı ve geçmişi gerçek zamanlı izleyin ve kaynak kullanan programları bulun.",
+    "lacksScript": "Bu yazı tipinde arayüz dilinin bazı karakterleri yok. Bunlar için sistem yazı tipleri kullanılır.",
+    "proportionalDigits": "Bu yazı tipinin rakamlarının genişliği farklı olduğundan değişen değerler yana kayabilir.",
+    "notMonospaced": "Bu yazı tipi eş aralıklı olmadığından yolların ve adreslerin karakterleri sütunlar halinde hizalanmaz.",
+    "apply": "Uygula"
+  },
+  "unread": {
+    "title": "Ayarlar dosyası okunamadı",
+    "notice": "Bu oturumda varsayılan ayarlar kullanılıyor ve değişiklikler kaydedilmiyor; geçmiş, klavye kısayolu ve güncelleme denetimi duraklatıldı. Ayarlarınızı geri yüklemek için dosyayı kullanan programı kapatıp Argus'u yeniden başlatın."
+  },
+  "search": {
+    "placeholder": "Ayarlarda ara",
+    "noMatch": "Eşleşen ayar yok"
+  }
+}

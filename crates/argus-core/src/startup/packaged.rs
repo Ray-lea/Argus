@@ -13,16 +13,16 @@ use windows::Win32::System::Registry::{
     HKEY_CURRENT_USER, KEY_QUERY_VALUE, KEY_SET_VALUE, REG_DWORD, REG_OPTION_NON_VOLATILE,
     REG_VALUE_TYPE, RegCreateKeyExW, RegOpenKeyExW, RegQueryValueExW, RegSetValueExW,
 };
-use windows::Win32::System::WinRT::{
-    RO_INIT_MULTITHREADED, RoActivateInstance, RoInitialize, RoUninitialize,
-};
+use windows::Win32::System::WinRT::{RO_INIT_MULTITHREADED, RoInitialize, RoUninitialize};
 use windows::Win32::UI::Shell::SHLoadIndirectString;
-use windows::core::{HSTRING, Interface, PCWSTR, RuntimeName};
+use windows::core::{HSTRING, PCWSTR};
 
 use super::{Key, StartupItem};
 use crate::actions::ActionError;
 use crate::meta::MetaStore;
-use crate::util::{from_wide, wide};
+// Apartment-local activation: this module's temporary apartments can unload
+// the DLLs a cached factory would point into.
+use crate::util::{activate, from_wide, wide};
 
 const SYSTEM_APP_DATA: &str = r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\SystemAppData";
 
@@ -61,12 +61,6 @@ impl Drop for Apartment {
     }
 }
 
-fn activate<T: Interface + RuntimeName>() -> windows::core::Result<T> {
-    // Projection constructors cache factories for the process, but this module's
-    // temporary apartments can unload their DLLs. Keep activation apartment-local.
-    unsafe { RoActivateInstance(&HSTRING::from(T::NAME)) }?.cast()
-}
-
 #[derive(Debug)]
 struct Task {
     id: String,
@@ -80,7 +74,7 @@ fn attribute(node: &IXmlNode, name: &str) -> String {
     node.Attributes()
         .and_then(|attrs| attrs.GetNamedItem(&HSTRING::from(name)))
         .and_then(|value| value.InnerText())
-        .map(|s| s.to_string())
+        .map(|s| s.to_string_lossy())
         .unwrap_or_default()
 }
 
@@ -114,7 +108,7 @@ fn tasks(xml: &str) -> windows::core::Result<Vec<Task>> {
         let arguments = extension
             .SelectSingleNode(&HSTRING::from("@*[local-name()='Parameters']"))
             .and_then(|value| value.InnerText())
-            .map(|s| s.to_string())
+            .map(|s| s.to_string_lossy())
             .unwrap_or_default();
         let kind = TaskKind {
             enabled_by_default: matches!(attribute(&node, "Enabled").as_str(), "true" | "1"),
@@ -124,12 +118,12 @@ fn tasks(xml: &str) -> windows::core::Result<Vec<Task>> {
                 || !node
                     .SelectSingleNode(&HSTRING::from("@*[local-name()='UserConfigurable']"))
                     .and_then(|value| value.InnerText())
-                    .is_ok_and(|value| matches!(value.to_string().as_str(), "false" | "0")),
+                    .is_ok_and(|value| matches!(value.to_string_lossy().as_str(), "false" | "0")),
             immediate_registration: managed_capability
                 && node
                     .SelectSingleNode(&HSTRING::from("@*[local-name()='ImmediateRegistration']"))
                     .and_then(|value| value.InnerText())
-                    .is_ok_and(|value| matches!(value.to_string().as_str(), "true" | "1")),
+                    .is_ok_and(|value| matches!(value.to_string_lossy().as_str(), "true" | "1")),
         };
         out.push(Task {
             id,
@@ -198,20 +192,20 @@ fn package_tasks(package: &Package) -> windows::core::Result<Vec<PackagedItem>> 
         return Ok(Vec::new());
     }
     let identity = package.Id()?;
-    let family = identity.FamilyName()?.to_string();
-    let full_name = identity.FullName()?.to_string();
-    let name = identity.Name()?.to_string();
+    let family = identity.FamilyName()?.to_string_lossy();
+    let full_name = identity.FullName()?.to_string_lossy();
+    let name = identity.Name()?.to_string_lossy();
     if !valid_component(&family) {
         return Ok(Vec::new());
     }
     let directory = package
         .InstalledPath()
         .or_else(|_| package.InstalledLocation().and_then(|folder| folder.Path()))?
-        .to_string();
+        .to_string_lossy();
     let executable_root = package
         .EffectivePath()
         .or_else(|_| package.EffectiveLocation().and_then(|folder| folder.Path()))
-        .map(|value| value.to_string())
+        .map(|value| value.to_string_lossy())
         .unwrap_or_else(|_| directory.clone());
     let manifest = Path::new(&directory).join("AppxManifest.xml");
     {
@@ -265,7 +259,7 @@ fn package_tasks(package: &Package) -> windows::core::Result<Vec<PackagedItem>> 
                         package
                             .DisplayName()
                             .ok()
-                            .map(|s| s.to_string())
+                            .map(|s| s.to_string_lossy())
                             .filter(|s| !s.is_empty())
                     })
                     .unwrap_or_else(|| name.clone()),
@@ -280,7 +274,7 @@ fn package_tasks(package: &Package) -> windows::core::Result<Vec<PackagedItem>> 
                 publisher: package
                     .PublisherDisplayName()
                     .ok()
-                    .map(|s| s.to_string())
+                    .map(|s| s.to_string_lossy())
                     .filter(|s| !s.is_empty()),
                 description: None,
                 icon: None,
@@ -316,7 +310,7 @@ pub(super) fn list(meta: &MetaStore) -> Vec<StartupItem> {
     let mut out = Vec::new();
     for package in packages {
         if let Ok(name) = package.Id().and_then(|id| id.FullName()) {
-            present.insert(name.to_string());
+            present.insert(name.to_string_lossy());
         }
         for PackagedItem { mut item, kind } in package_tasks(&package)
             .inspect_err(|error| {
@@ -447,7 +441,8 @@ pub(super) fn set_enabled(identity: &str, enabled: bool) -> Result<(), ActionErr
             .and_then(|d| d.Path())
             .ok()
             .and_then(|d| {
-                std::fs::read_to_string(Path::new(&d.to_string()).join("AppxManifest.xml")).ok()
+                std::fs::read_to_string(Path::new(&d.to_string_lossy()).join("AppxManifest.xml"))
+                    .ok()
             })
             .and_then(|xml| tasks(&xml).ok())
             .and_then(|items| items.into_iter().find(|t| t.id == task))
@@ -527,16 +522,16 @@ pub(super) fn set_enabled(identity: &str, enabled: bool) -> Result<(), ActionErr
             "startup package state verification",
             "stored state differs after write",
         );
-        return Err(ActionError::Os(crate::tr!("startup.changed")));
+        return Err(ActionError::StartupChanged);
     }
     Ok(())
 }
 
 fn blocked_error(reason: &str) -> ActionError {
-    ActionError::Os(match reason {
-        "managed" => crate::tr!("startup.managed"),
-        _ => crate::tr!("startup.unavailable"),
-    })
+    match reason {
+        "managed" => ActionError::StartupManaged,
+        _ => ActionError::StartupUnavailable,
+    }
 }
 
 #[cfg(test)]

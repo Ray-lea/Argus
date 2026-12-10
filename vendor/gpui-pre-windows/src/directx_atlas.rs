@@ -19,6 +19,14 @@ const SHARED_PAGE_SIDE: i32 = 1024;
 const MAX_SPARE_PAGES: usize = 8;
 const MAX_SPARE_BYTES: u64 = 16 << 20;
 
+// Both image formats share one index space; each page holds only one format.
+fn image_kind(kind: AtlasTextureKind) -> bool {
+    matches!(
+        kind,
+        AtlasTextureKind::Polychrome | AtlasTextureKind::Coverage
+    )
+}
+
 struct DirectXAtlasTextures {
     // Vertical ink extents of polychrome tiles used to size compositor surfaces.
     chart_rows: Option<std::collections::BTreeMap<(u32, u32), std::ops::Range<u32>>>,
@@ -30,8 +38,8 @@ struct DirectXAtlasTextures {
     monochrome_textures: AtlasTextureList<DirectXAtlasTexture>,
     polychrome_textures: AtlasTextureList<DirectXAtlasTexture>,
     subpixel_textures: AtlasTextureList<DirectXAtlasTexture>,
-    // Empty dedicated color pages, detached from the live atlas until a
-    // replacement upload in this batch needs the same physical dimensions.
+    // Empty image pages, detached from the live atlas until an upload in this
+    // batch needs a page of the same format and physical dimensions.
     spares: Vec<DirectXAtlasTexture>,
     recycle_pages: bool,
     // Tiles uploaded since the renderer last took them. A recycled page or a
@@ -185,11 +193,11 @@ impl AtlasBackend for DirectXAtlasTextures {
                 self.remove(tile);
                 anyhow::bail!("atlas upload has fewer bytes than the tile requires");
             };
-            if kind == AtlasTextureKind::Polychrome
+            if image_kind(kind)
                 && let Some(rows) = &mut self.chart_rows
             {
                 let height = size.height.0 as u32;
-                let ink = ink_rows(&bytes[..uploaded], size.width.0 as usize, height);
+                let ink = ink_rows(&bytes[..uploaded], size.width.0 as usize, height, kind);
                 if ink != (0..height) {
                     rows.insert((tile.texture_id.index, tile.tile_id.0), ink);
                 }
@@ -217,7 +225,7 @@ impl AtlasBackend for DirectXAtlasTextures {
 
     fn remove(&mut self, tile: AtlasTile) {
         let id = tile.texture_id;
-        if id.kind == AtlasTextureKind::Polychrome
+        if image_kind(id.kind)
             && let Some(rows) = &mut self.chart_rows
         {
             rows.remove(&(id.index, tile.tile_id.0));
@@ -225,7 +233,9 @@ impl AtlasBackend for DirectXAtlasTextures {
 
         let textures = match id.kind {
             AtlasTextureKind::Monochrome => &mut self.monochrome_textures,
-            AtlasTextureKind::Polychrome => &mut self.polychrome_textures,
+            AtlasTextureKind::Polychrome | AtlasTextureKind::Coverage => {
+                &mut self.polychrome_textures
+            }
             AtlasTextureKind::Subpixel => &mut self.subpixel_textures,
         };
 
@@ -237,10 +247,10 @@ impl AtlasBackend for DirectXAtlasTextures {
             texture.allocator.deallocate(tile.tile_id.into());
             texture.decrement_ref_count();
             if texture.is_unreferenced() {
-                let size = texture.allocator.size();
+                // Shared pages too: the small curves of a sample all leave
+                // theirs before the next sample's are painted.
                 if self.recycle_pages
-                    && id.kind == AtlasTextureKind::Polychrome
-                    && size.width.max(size.height) > SHARED_PAGE_SIDE
+                    && image_kind(id.kind)
                     && self.spares.len() < MAX_SPARE_PAGES
                     && texture.bytes()
                         + self
@@ -262,14 +272,26 @@ impl AtlasBackend for DirectXAtlasTextures {
     }
 }
 
-// Called only after a validated BGRA upload. Usually only the transparent
+// Called only after a validated image upload. Usually only the transparent
 // margins and the edges of the first/last inked row need to be inspected.
-fn ink_rows(bytes: &[u8], width: usize, height: u32) -> std::ops::Range<u32> {
+fn ink_rows(
+    bytes: &[u8],
+    width: usize,
+    height: u32,
+    kind: AtlasTextureKind,
+) -> std::ops::Range<u32> {
     if width == 0 || height == 0 {
         return 0..0;
     }
-    let mut rows = bytes.chunks_exact(width * 4);
-    let has_ink = |row: &[u8]| row.as_chunks::<4>().0.iter().any(|p| p[3] != 0);
+    let coverage = kind == AtlasTextureKind::Coverage;
+    let mut rows = bytes.chunks_exact(if coverage { width } else { width * 4 });
+    let has_ink = |row: &[u8]| {
+        if coverage {
+            row.iter().any(|&a| a != 0)
+        } else {
+            row.as_chunks::<4>().0.iter().any(|p| p[3] != 0)
+        }
+    };
     let Some(first) = rows.position(has_ink) else {
         return 0..0;
     };
@@ -297,16 +319,24 @@ impl DirectXAtlasTextures {
         if !(1..=16384).contains(&size.width.0) || !(1..=16384).contains(&size.height.0) {
             return None;
         }
-        {
+        let oversized_image = image_kind(texture_kind)
+            && (size.width.0 > SHARED_PAGE_SIDE || size.height.0 > SHARED_PAGE_SIDE);
+        if !oversized_image {
             let textures = match texture_kind {
                 AtlasTextureKind::Monochrome => &mut self.monochrome_textures,
-                AtlasTextureKind::Polychrome => &mut self.polychrome_textures,
+                AtlasTextureKind::Polychrome | AtlasTextureKind::Coverage => {
+                    &mut self.polychrome_textures
+                }
                 AtlasTextureKind::Subpixel => &mut self.subpixel_textures,
             };
 
+            // Keep dedicated wide chart pages exclusive to oversized strips so
+            // small long-lived icons, dots, or sparklines never pin multi-MiB
+            // chart pages across chart revisions or page switches.
             if let Some(tile) = textures
                 .iter_mut()
                 .rev()
+                .filter(|texture| texture.id.kind == texture_kind && !texture.is_dedicated_image())
                 .find_map(|texture| texture.allocate(size))
             {
                 return Some(tile);
@@ -325,7 +355,7 @@ impl DirectXAtlasTextures {
             width: DevicePixels(SHARED_PAGE_SIDE),
             height: DevicePixels(SHARED_PAGE_SIDE),
         };
-        let size = if kind == AtlasTextureKind::Polychrome
+        let size = if image_kind(kind)
             && (min_size.width > DEFAULT_ATLAS_SIZE.width
                 || min_size.height > DEFAULT_ATLAS_SIZE.height)
         {
@@ -335,11 +365,10 @@ impl DirectXAtlasTextures {
         } else {
             min_size.max(&DEFAULT_ATLAS_SIZE)
         };
-        if kind == AtlasTextureKind::Polychrome
-            && let Some(i) = self
-                .spares
-                .iter()
-                .position(|page| page.allocator.size() == device_size_to_etagere(size))
+        if image_kind(kind)
+            && let Some(i) = self.spares.iter().position(|page| {
+                page.id.kind == kind && page.allocator.size() == device_size_to_etagere(size)
+            })
         {
             let mut page = self.spares.swap_remove(i);
             let index = page.id.index as usize;
@@ -354,7 +383,7 @@ impl DirectXAtlasTextures {
         let bind_flag;
         let bytes_per_pixel;
         match kind {
-            AtlasTextureKind::Monochrome => {
+            AtlasTextureKind::Monochrome | AtlasTextureKind::Coverage => {
                 pixel_format = DXGI_FORMAT_R8_UNORM;
                 bind_flag = D3D11_BIND_SHADER_RESOURCE;
                 bytes_per_pixel = 1;
@@ -397,7 +426,9 @@ impl DirectXAtlasTextures {
 
         let texture_list = match kind {
             AtlasTextureKind::Monochrome => &mut self.monochrome_textures,
-            AtlasTextureKind::Polychrome => &mut self.polychrome_textures,
+            AtlasTextureKind::Polychrome | AtlasTextureKind::Coverage => {
+                &mut self.polychrome_textures
+            }
             AtlasTextureKind::Subpixel => &mut self.subpixel_textures,
         };
         let index = texture_list.free_list.last().copied();
@@ -433,14 +464,25 @@ impl DirectXAtlasTextures {
     fn texture(&self, id: AtlasTextureId) -> Option<&DirectXAtlasTexture> {
         let textures = match id.kind {
             AtlasTextureKind::Monochrome => &self.monochrome_textures,
-            AtlasTextureKind::Polychrome => &self.polychrome_textures,
+            AtlasTextureKind::Polychrome | AtlasTextureKind::Coverage => &self.polychrome_textures,
             AtlasTextureKind::Subpixel => &self.subpixel_textures,
         };
-        textures.textures.get(id.index as usize)?.as_ref()
+        textures
+            .textures
+            .get(id.index as usize)?
+            .as_ref()
+            .filter(|texture| texture.id == id)
     }
 }
 
 impl DirectXAtlasTexture {
+    fn is_dedicated_image(&self) -> bool {
+        if !image_kind(self.id.kind) {
+            return false;
+        }
+        let size = self.allocator.size();
+        size.width.max(size.height) > SHARED_PAGE_SIDE
+    }
     fn bytes(&self) -> u64 {
         let size = self.allocator.size();
         size.width as u64 * size.height as u64 * u64::from(self.bytes_per_pixel)
@@ -554,17 +596,6 @@ fn etagere_point_to_device(value: etagere::Point) -> Point<DevicePixels> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn chart_ink_extent_preserves_even_a_single_faint_texel() {
-        let mut pixels = [0; 3 * 6 * 4];
-        pixels[0] = 255; // Transparent RGB makes no contribution.
-        assert_eq!(ink_rows(&pixels, 3, 6), 0..0);
-        pixels[(2 * 3 + 2) * 4 + 3] = 1;
-        assert_eq!(ink_rows(&pixels, 3, 6), 2..3);
-        pixels[5 * 3 * 4 + 3] = 255;
-        assert_eq!(ink_rows(&pixels, 3, 6), 2..6);
-    }
     use gpui::{ImageId, RenderImageParams};
     use std::borrow::Cow;
     use windows::Win32::{
@@ -641,146 +672,7 @@ mod tests {
         assert_eq!(tile_b.texture_id, keeper_tile.texture_id);
     }
 
-    #[test]
-    fn wide_chart_pages_fit_the_ink_rows_and_reject_oversized_tiles() {
-        let Some(atlas) = create_atlas() else { return };
-        let size = |w, h| Size {
-            width: DevicePixels(w),
-            height: DevicePixels(h),
-        };
-        let key = make_image_key(17);
-        let tile = insert_tile(&atlas, key.clone(), size(4080, 114));
-        {
-            let lock = atlas.0.lock();
-            let page = lock.backend.texture(tile.texture_id).unwrap();
-            let mut desc = D3D11_TEXTURE2D_DESC::default();
-            unsafe { page.texture.GetDesc(&mut desc) };
-            assert_eq!((desc.Width, desc.Height), (4096, 128));
-        }
-        atlas.remove(&key);
-        let mut lock = atlas.0.lock();
-        assert!(lock.backend.texture(tile.texture_id).is_none());
-        assert!(
-            lock.backend
-                .allocate(size(2_776_631, 114), AtlasTextureKind::Polychrome)
-                .is_none()
-        );
-        assert_eq!(
-            lock.backend
-                .polychrome_textures
-                .textures
-                .iter()
-                .flatten()
-                .count(),
-            0
-        );
-    }
-
-    #[test]
-    fn chart_revisions_reuse_the_device_page_and_replace_its_ink() {
-        let Some(atlas) = create_atlas() else { return };
-        atlas.0.lock().backend.chart_rows = Some(Default::default());
-        atlas.finish_page_updates(true);
-        let insert = |key: AtlasKey, w, h, ink: usize| {
-            atlas
-                .get_or_insert_with(key, &mut || {
-                    let mut bytes = vec![0; (w * h * 4) as usize];
-                    bytes[ink * w as usize * 4 + 3] = 255;
-                    Ok(Some((
-                        Size {
-                            width: DevicePixels(w),
-                            height: DevicePixels(h),
-                        },
-                        Cow::Owned(bytes),
-                    )))
-                })
-                .unwrap()
-                .unwrap()
-        };
-        let old = make_image_key(20);
-        let a = insert(old.clone(), 1560, 105, 6);
-        let view = atlas.get_texture_view(a.texture_id).unwrap();
-        assert_eq!(atlas.chart_rows(&a), 6..7);
-        atlas.remove(&old);
-        assert!(atlas.get_texture_view(a.texture_id).is_none());
-        let next = make_image_key(21);
-        let b = insert(next.clone(), 1580, 117, 113);
-        assert_eq!(atlas.get_texture_view(b.texture_id).unwrap(), view);
-        assert_eq!(atlas.chart_rows(&b), 113..114);
-        atlas.remove(&next);
-        // A short upload must not expose data from either earlier revision.
-        assert!(
-            atlas
-                .get_or_insert_with(make_image_key(22), &mut || Ok(Some((
-                    Size {
-                        width: DevicePixels(1580),
-                        height: DevicePixels(117)
-                    },
-                    Cow::Borrowed(&[0; 4])
-                ))))
-                .is_err()
-        );
-        assert!(atlas.get_texture_view(b.texture_id).is_none());
-        assert!(
-            atlas
-                .0
-                .lock()
-                .backend
-                .chart_rows
-                .as_ref()
-                .unwrap()
-                .is_empty()
-        );
-        atlas.finish_page_updates(true);
-        assert!(atlas.0.lock().backend.spares.is_empty());
-    }
-
-    #[test]
-    fn spare_pages_are_bounded_and_released_when_the_window_is_inactive() {
-        let Some(atlas) = create_atlas() else { return };
-        atlas.finish_page_updates(true);
-        let mut lock = atlas.0.lock();
-        let backend = &mut lock.backend;
-        let allocate = |backend: &mut DirectXAtlasTextures, w, h| {
-            backend
-                .allocate(
-                    Size {
-                        width: DevicePixels(w),
-                        height: DevicePixels(h),
-                    },
-                    AtlasTextureKind::Polychrome,
-                )
-                .unwrap()
-        };
-        let tiles = (0..MAX_SPARE_PAGES + 2)
-            .map(|_| allocate(backend, 1088, 64))
-            .collect::<Vec<_>>();
-        for t in tiles {
-            backend.remove(t);
-        }
-        assert_eq!(backend.spares.len(), MAX_SPARE_PAGES);
-        backend.finish_page_updates(true);
-        let a = allocate(backend, 4096, 640);
-        let b = allocate(backend, 4096, 640);
-        backend.remove(a);
-        backend.remove(b);
-        assert_eq!(backend.spares.len(), 1);
-        assert!(
-            backend
-                .spares
-                .iter()
-                .map(DirectXAtlasTexture::bytes)
-                .sum::<u64>()
-                <= MAX_SPARE_BYTES
-        );
-        backend.finish_page_updates(false);
-        assert!(backend.spares.is_empty());
-        let inactive = allocate(backend, 4096, 640);
-        backend.remove(inactive);
-        assert!(backend.spares.is_empty());
-        assert_eq!(
-            backend.polychrome_textures.free_list.len(),
-            backend.polychrome_textures.textures.len()
-        );
-    }
+    // Argus patch: its tests, in a file of their own (src/directx_atlas_tests.rs).
+    #[path = "../../directx_atlas_tests.rs"]
+    mod argus_tests;
 }

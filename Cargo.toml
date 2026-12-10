@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/argus-core", "crates/argus-service", "crates/argus-app", "src-gpui", "tools/window-probe", "tools/update-signer"]
+members = ["crates/argus-core", "crates/argus-service", "crates/argus-app", "crates/argus-view-logic", "src-gpui", "tools/window-probe", "tools/update-signer", "crates/argus-update-signature"]
 default-members = ["src-gpui"]
 exclude = ["vendor/gpui-pre", "vendor/gpui-pre-windows"]
 
@@ -9,7 +9,7 @@ gpui-pre = { path = "vendor/gpui-pre" }
 gpui-pre-windows = { path = "vendor/gpui-pre-windows" }
 
 [workspace.package]
-version = "0.5.0"
+version = "0.8.0"
 edition = "2024"
 rust-version = "1.100.0"
 license = "AGPL-3.0-or-later"
@@ -19,7 +19,7 @@ homepage = "https://argustask.com"
 
 [workspace.dependencies]
 # Shared Windows API features used by collection, services and the native host.
-windows = { version = "0.62.2", features = [
+windows = { version = "0.101.0", features = [
   # argus-core and the host
   "ApplicationModel",
   "Data_Xml_Dom",
@@ -69,6 +69,7 @@ windows = { version = "0.62.2", features = [
   "Win32_System_Threading",
   "Win32_System_Time",
   "Win32_UI_Shell",
+  "Win32_UI_Shell_Common",
   "Win32_UI_Shell_PropertiesSystem",
   "Win32_UI_WindowsAndMessaging",
   # Native windowing, accessibility and input
@@ -128,9 +129,19 @@ debug = false
 
 # The interface and collection code run every frame and every sample: at
 # opt-level 0 the dev app scrolled tables at ~85 fps where release reaches
-# ~125. Level 2 keeps a one-line change rebuilding in about 30 s.
+# ~125. At level 2 a one-line change in the interface crate rebuilds in about
+# a minute, nearly all of it code generation of that one crate.
 [profile.dev.package.argus]
 opt-level = 2
+
+# The interface's logic outside GPUI (process rows, columns, formats), which
+# runs every sample as the interface does. Its tests need no speed: at
+# opt-level 0 they rebuild after a change in about 4 s instead of 9.
+[profile.dev.package.argus-view-logic]
+opt-level = 2
+
+[profile.test.package.argus-view-logic]
+opt-level = 0
 
 [profile.dev.package.argus-core]
 opt-level = 2

@@ -1,0 +1,91 @@
+{
+  "state": {
+    "running": "Em execução",
+    "stopped": "Parado",
+    "startPending": "Iniciando",
+    "stopPending": "Parando",
+    "paused": "Pausado",
+    "pausePending": "Pausando",
+    "continuePending": "Retomando"
+  },
+  "startType": {
+    "auto": "Automático",
+    "autoDelayed": "Automático (Atraso na Inicialização)",
+    "manual": "Manual",
+    "disabled": "Desabilitado",
+    "boot": "Boot",
+    "system": "Sistema",
+    "pending": "{type} após reiniciar"
+  },
+  "filter": {
+    "all": "Todos",
+    "running": "Em execução",
+    "stopped": "Parados"
+  },
+  "search": "Pesquisar nome, descrição ou PID",
+  "control": {
+    "start": "Iniciar serviço",
+    "stop": "Parar serviço",
+    "restart": "Reiniciar serviço",
+    "openConsoleTitle": "Abrir o console de Serviços do Windows"
+  },
+  "menu": {
+    "startType": "Tipo de inicialização: {type}",
+    "copyName": "Copiar nome do serviço"
+  },
+  "delete": {
+    "title": "Excluir serviço {name}?",
+    "body": "O serviço {service} e suas configurações serão removidos. Esta ação não pode ser desfeita; os arquivos de programa do serviço serão mantidos.",
+    "running": "O serviço ainda não foi parado; o Windows o removerá assim que ele parar.",
+    "system": "O executável do serviço está na pasta do Windows. Excluir o serviço pode desativar recursos do sistema ou impedir a inicialização do Windows.",
+    "done": "Serviço {name} excluído.",
+    "pending": "O serviço {name} foi marcado para exclusão. O Windows o removerá assim que ele parar e não estiver mais em uso por nenhum outro programa.",
+    "error": {
+      "accessDenied": "Acesso negado: não foi possível excluir o serviço {name}. Ative o serviço privilegiado em Configurações ou execute o Argus como administrador; serviços protegidos ainda podem permanecer inacessíveis.",
+      "notFound": "Serviço {name} não encontrado.",
+      "refused": "Não é possível excluir o serviço {name}.",
+      "serviceOutdated": "Acesso negado: não foi possível excluir o serviço {name}. A versão do serviço privilegiado é incompatível; atualize o serviço e tente novamente.",
+      "generic": "Não foi possível excluir o serviço {name}: {error}",
+      "accessDeniedPrivileged": "O Windows negou a solicitação para excluir o serviço “{name}”. Este serviço pode estar protegido pelo Windows ou por um software de segurança."
+    }
+  },
+  "copied": {
+    "name": "nome do serviço"
+  },
+  "column": {
+    "display": "Serviço",
+    "startType": "Tipo de inicialização",
+    "description": "Descrição"
+  },
+  "loading": "Lendo serviços…",
+  "noMatch": "Nenhum serviço correspondente",
+  "clearFilter": "Limpar filtros",
+  "summary": "{running} de {total} em execução",
+  "manageHint": "O gerenciamento da maioria dos serviços requer o serviço privilegiado ou privilégios de administrador.",
+  "packaged": {
+    "title": "Alterar o tipo de inicialização no Registro?",
+    "body": "O Windows negou a alteração do tipo de inicialização do serviço empacotado “{name}”. O Argus pode gravar “{type}” na chave do Registro desse serviço.\n\nA lista de serviços indicará quando for necessário reiniciar o Windows. Uma atualização do aplicativo pode restaurar o tipo de inicialização anterior.",
+    "confirm": "Gravar no Registro",
+    "done": "Tipo de inicialização gravado no Registro."
+  },
+  "error": {
+    "accessDenied": "Permissão negada para o serviço “{name}”. Ative o serviço privilegiado em Configurações ou execute o Argus como administrador.",
+    "notFound": "Serviço {name} não encontrado.",
+    "refused": "O Argus não pode alterar o serviço {name}.",
+    "serviceOutdated": "Não foi possível alterar o serviço {name}: acesso negado. A versão do serviço privilegiado é incompatível; atualize o serviço e tente novamente.",
+    "accessDeniedPrivileged": "O Windows negou a alteração no serviço “{name}”. Este serviço pode estar protegido pelo Windows ou por um software de segurança."
+  },
+  "failed": {
+    "start": "Não foi possível iniciar o serviço {name}: {error}",
+    "stop": "Não foi possível parar o serviço {name}: {error}",
+    "restart": "Não foi possível reiniciar o serviço {name}: {error}",
+    "startType": "Não foi possível alterar o tipo de inicialização do serviço {name}: {error}"
+  },
+  "cause": {
+    "accessDenied": "Permissão negada. Ative o serviço privilegiado em Configurações ou execute o Argus como administrador.",
+    "notFound": "Serviço não encontrado.",
+    "refused": "O Argus não permite esta operação neste serviço.",
+    "serviceOutdated": "Acesso negado. A versão do serviço privilegiado é incompatível; atualize o serviço e tente novamente.",
+    "accessDeniedPrivileged": "O Windows negou a operação. Este serviço pode estar protegido pelo Windows ou por um software de segurança."
+  }
+}

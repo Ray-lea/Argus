@@ -1,0 +1,2 @@
+/* Marketing site shell styles (header, footer, buttons, inner pages), loaded by SiteFrame only. */
+@import "./global.css" layer(site);

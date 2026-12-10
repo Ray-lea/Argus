@@ -58,6 +58,8 @@ impl Motion {
         match name {
             // The gear has six teeth: a sixth of a turn brings it onto itself.
             "SettingsIcon" => Self::Spin(-60.),
+            // The crosshair has four arms: a quarter turn brings it onto itself.
+            "CrosshairIcon" => Self::Spin(90.),
             "RefreshIcon" | "RestartIcon" => Self::Spin(-360.),
             "ResetIcon" => Self::Spin(360.),
             "HistoryIcon" | "DataIcon" => Self::Swing(-40.),
@@ -184,9 +186,9 @@ impl Desktop {
         color: Option<Hsla>,
         side: Option<Pixels>,
     ) -> AnyElement {
-        let still = self.ui.icon_motions.still.get();
+        let still = self.nav.icon_motions.still.get();
         let (plays, entered, since) = {
-            let mut all = self.ui.icon_motions.plays.borrow_mut();
+            let mut all = self.nav.icon_motions.plays.borrow_mut();
             // Notices and dialogs bring controls under ever new names: start
             // over rather than keep every one of them.
             if all.len() > 512 && !all.contains_key(control) {
@@ -265,7 +267,7 @@ impl Desktop {
     /// with one, which starts the motion, also where the control's own fill
     /// follows the pointer in place (`hover_fills_in_place`).
     pub(in crate::frontend) fn icon_probe(&self, control: &SharedString) -> Stateful<Div> {
-        let plays = self.ui.icon_motions.plays.clone();
+        let plays = self.nav.icon_motions.plays.clone();
         let control = control.clone();
         div()
             .id("icon-probe")
@@ -274,7 +276,7 @@ impl Desktop {
             .hover(|style| style)
             // Where tests take hold of the control, under its own name.
             .when(self.options.test, |probe| {
-                let anchors = self.ui.anchors.clone();
+                let anchors = self.nav.anchors.clone();
                 let control = control.clone();
                 probe.child(
                     canvas(
@@ -399,6 +401,7 @@ mod tests {
     #[test]
     fn icons_get_the_motion_their_shape_asks_for() {
         assert_eq!(Motion::of("SettingsIcon"), Motion::Spin(-60.));
+        assert_eq!(Motion::of("CrosshairIcon"), Motion::Spin(90.));
         assert_eq!(Motion::of("RestartIcon"), Motion::of("RefreshIcon"));
         assert_eq!(Motion::of("EyeOffIcon"), Motion::Blink);
         assert_eq!(Motion::of("UpdateIcon"), Motion::Nudge(0., 2.));

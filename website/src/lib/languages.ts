@@ -1,13 +1,14 @@
 // Routes and native names are shared by metadata, navigation and build checks.
 export const languages = [
   { id: "zh", tag: "zh-CN", name: "简体中文", readme: "README.md", requirements: "系统要求" },
-  { id: "zh-TW", tag: "zh-TW", name: "繁體中文", readme: "README.zh-TW.md", requirements: "系統需求" },
-  { id: "en", tag: "en-US", name: "English", readme: "README.en.md", requirements: "System requirements" },
-  { id: "es", tag: "es-ES", name: "Español", readme: "README.es.md", requirements: "Requisitos del sistema" },
-  { id: "de", tag: "de-DE", name: "Deutsch", readme: "README.de.md", requirements: "Systemanforderungen" },
-  { id: "ja", tag: "ja-JP", name: "日本語", readme: "README.ja.md", requirements: "動作環境" },
-  { id: "fr", tag: "fr-FR", name: "Français", readme: "README.fr.md", requirements: "Configuration requise" },
-  { id: "ru", tag: "ru-RU", name: "Русский", readme: "README.ru.md", requirements: "Системные требования" },
+  { id: "zh-TW", tag: "zh-TW", name: "繁體中文", readme: "readme/README.zh-TW.md", requirements: "系統需求" },
+  { id: "en", tag: "en-US", name: "English", readme: "readme/README.en.md", requirements: "System requirements" },
+  { id: "es", tag: "es-ES", name: "Español", readme: "readme/README.es.md", requirements: "Requisitos del sistema" },
+  { id: "de", tag: "de-DE", name: "Deutsch", readme: "readme/README.de.md", requirements: "Systemanforderungen" },
+  { id: "ja", tag: "ja-JP", name: "日本語", readme: "readme/README.ja.md", requirements: "動作環境" },
+  { id: "ko", tag: "ko-KR", name: "한국어", readme: "readme/README.ko.md", requirements: "시스템 요구 사항" },
+  { id: "fr", tag: "fr-FR", name: "Français", readme: "readme/README.fr.md", requirements: "Configuration requise" },
+  { id: "ru", tag: "ru-RU", name: "Русский", readme: "readme/README.ru.md", requirements: "Системные требования" },
 ] as const;
 export type Language = typeof languages[number]["id"];
 export type SourceLanguage = "zh" | "en";
@@ -48,6 +49,7 @@ export const offers: Record<Language, { text: string; action: string; close: str
   es: { text: "Esta página también está disponible en *español*.", action: "Ver en español", close: "Cerrar" },
   de: { text: "Diese Seite gibt es auch auf *Deutsch*.", action: "Auf Deutsch anzeigen", close: "Schließen" },
   ja: { text: "このページは*日本語*でもご覧いただけます。", action: "日本語で表示", close: "閉じる" },
+  ko: { text: "이 페이지는 *한국어*로도 제공됩니다.", action: "한국어로 보기", close: "닫기" },
   fr: { text: "Cette page est également disponible en *français*.", action: "Afficher en français", close: "Fermer" },
   ru: { text: "Эта страница доступна и на *русском* языке.", action: "Открыть на русском", close: "Закрыть" },
 };
@@ -64,6 +66,15 @@ export function offeredLanguage(page: Language, chosen: string | null, dismissed
   const wanted = chosen && isLanguage(chosen) ? chosen : preferredLanguage(browser);
   return wanted === page || wanted === dismissed ? null : wanted;
 }
+/*
+ * The same choice as offeredLanguage, made before the page is first drawn
+ * (layout.tsx): the root is marked with the language a page will offer, so
+ * that the home page's first screen keeps room for the offer's tab from its
+ * first frame (home.css) and does not move when the tab slides out.
+ */
+export const offerMarkKey = "languageOffer";
+export const offerMark = (page: Language) =>
+  `(()=>{try{const ids=${JSON.stringify(languages.map((item) => item.id))},c=localStorage.getItem(${JSON.stringify(choiceKeys.chosen)}),d=localStorage.getItem(${JSON.stringify(choiceKeys.dismissed)}),tags=navigator.languages||[],chosen=ids.includes(c);if(!chosen&&!tags.length)return;let w=chosen?c:"en";if(!chosen)for(const tag of tags){const[p,...s]=tag.trim().toLowerCase().split(/[-_]/),x=s.findIndex(v=>v.length===1),q=x<0?s:s.slice(0,x);if(p==="zh"){w=q.includes("hant")||q.includes("cht")?"zh-TW":q.includes("hans")||q.includes("chs")?"zh":q.some(v=>["tw","hk","mo"].includes(v))?"zh-TW":"zh";break}if(ids.includes(p)){w=p;break}}if(w!==${JSON.stringify(page)}&&w!==d)document.documentElement.dataset.${offerMarkKey}=w}catch{}})()`;
 export function rememberLanguage(lang: Language) {
   try {
     localStorage.setItem(choiceKeys.chosen, lang);

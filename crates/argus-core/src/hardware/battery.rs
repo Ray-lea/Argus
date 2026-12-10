@@ -3,19 +3,25 @@
 //! Standard users may open battery devices for reading; no WMI involved.
 
 use std::sync::Arc;
+#[cfg(windows)]
 use std::time::{Duration, Instant};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+#[cfg(windows)]
 use windows::Win32::Devices::DeviceAndDriverInstallation::{
     DIGCF_DEVICEINTERFACE, DIGCF_PRESENT, SP_DEVICE_INTERFACE_DATA,
     SP_DEVICE_INTERFACE_DETAIL_DATA_W, SetupDiDestroyDeviceInfoList, SetupDiEnumDeviceInterfaces,
     SetupDiGetClassDevsW, SetupDiGetDeviceInterfaceDetailW,
 };
+#[cfg(windows)]
 use windows::Win32::Foundation::{GENERIC_READ, GENERIC_WRITE};
+#[cfg(windows)]
 use windows::Win32::Storage::FileSystem::{
     CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_READ, FILE_SHARE_WRITE, OPEN_EXISTING,
 };
+#[cfg(windows)]
 use windows::Win32::System::IO::DeviceIoControl;
+#[cfg(windows)]
 use windows::Win32::System::Power::{
     BATTERY_CAPACITY_RELATIVE, BATTERY_CHARGING, BATTERY_CRITICAL, BATTERY_DISCHARGING,
     BATTERY_INFORMATION, BATTERY_MANUFACTURE_DATE, BATTERY_POWER_ON_LINE,
@@ -26,17 +32,30 @@ use windows::Win32::System::Power::{
     IOCTL_BATTERY_QUERY_INFORMATION, IOCTL_BATTERY_QUERY_STATUS, IOCTL_BATTERY_QUERY_TAG,
     SYSTEM_POWER_STATUS,
 };
+#[cfg(windows)]
 use windows::core::PCWSTR;
 
+#[cfg(windows)]
+use crate::bounded_worker::{BoundedWorker, SampleOutcome};
+#[cfg(windows)]
 use crate::util::{AlignedBuf, OwnedHandle};
 
+#[cfg(windows)]
+const INIT_WAIT_BUDGET: Duration = Duration::from_millis(300);
+#[cfg(windows)]
+const WAIT_BUDGET: Duration = Duration::from_millis(50);
+#[cfg(windows)]
+const STALE_AFTER: Duration = Duration::from_secs(15);
+
 /// Capacity and identity change rarely (full charge capacity drifts with wear).
+#[cfg(windows)]
 const INFO_EVERY: Duration = Duration::from_secs(60);
 /// Batteries come and go only on docks and some tablets.
+#[cfg(windows)]
 const RESCAN_EVERY: Duration = Duration::from_secs(30);
 
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct BatteryInfo {
     pub id: String,
     pub name: String,
@@ -52,7 +71,7 @@ pub struct BatteryInfo {
     pub manufactured: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BatteryStats {
     pub info: Arc<BatteryInfo>,
@@ -74,6 +93,44 @@ pub struct BatteryStats {
     pub temperature: Option<f32>,
 }
 
+#[derive(Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+struct BatteryStatsWire {
+    info: Arc<BatteryInfo>,
+    percent: f32,
+    capacity: Option<u32>,
+    rate: Option<i32>,
+    voltage: Option<u32>,
+    state: String,
+    plugged_in: bool,
+    critical: bool,
+    remaining: Option<u32>,
+    temperature: Option<f32>,
+}
+
+impl<'de> serde::Deserialize<'de> for BatteryStats {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let w = <BatteryStatsWire as serde::Deserialize>::deserialize(deserializer)?;
+        Ok(Self {
+            info: w.info,
+            percent: w.percent,
+            capacity: w.capacity,
+            rate: w.rate,
+            voltage: w.voltage,
+            state: if w.state.is_empty() {
+                ""
+            } else {
+                crate::serde_intern::intern(&w.state, crate::serde_intern::BATTERY_STATES)
+            },
+            plugged_in: w.plugged_in,
+            critical: w.critical,
+            remaining: w.remaining,
+            temperature: w.temperature,
+        })
+    }
+}
+
+#[cfg(windows)]
 struct Battery {
     handle: OwnedHandle,
     tag: u32,
@@ -83,19 +140,24 @@ struct Battery {
     has_temperature: bool,
 }
 
-pub(crate) struct BatteryTracker {
+#[cfg(windows)]
+struct InnerBatteryTracker {
     batteries: Vec<Battery>,
     scanned_at: Instant,
 }
 
-impl BatteryTracker {
-    pub fn new() -> Self {
-        let mut t = Self {
-            batteries: Vec::new(),
+#[cfg(windows)]
+impl InnerBatteryTracker {
+    fn new(initial_paths: Vec<Vec<u16>>) -> Self {
+        let batteries = initial_paths
+            .into_iter()
+            .enumerate()
+            .filter_map(|(i, path)| open(i, &path))
+            .collect();
+        Self {
+            batteries,
             scanned_at: Instant::now(),
-        };
-        t.rescan();
-        t
+        }
     }
 
     fn rescan(&mut self) {
@@ -107,7 +169,7 @@ impl BatteryTracker {
         self.scanned_at = Instant::now();
     }
 
-    pub fn sample(&mut self) -> Vec<BatteryStats> {
+    fn sample(&mut self) -> Vec<BatteryStats> {
         if self.scanned_at.elapsed() > RESCAN_EVERY {
             self.rescan();
         }
@@ -174,7 +236,70 @@ impl BatteryTracker {
     }
 }
 
+/// Runs synchronous battery class driver IOCTLs on a bounded worker thread,
+/// spawned lazily only when at least one battery interface is present.
+#[cfg(windows)]
+pub(crate) struct BatteryTracker {
+    worker: Option<BoundedWorker<(), Vec<BatteryStats>>>,
+    scanned_at: Instant,
+}
+
+#[cfg(windows)]
+impl BatteryTracker {
+    pub fn new() -> Self {
+        let mut tracker = Self {
+            worker: None,
+            scanned_at: Instant::now(),
+        };
+        tracker.maybe_spawn();
+        tracker
+    }
+
+    fn maybe_spawn(&mut self) {
+        self.scanned_at = Instant::now();
+        let paths = device_paths();
+        if paths.is_empty() {
+            return;
+        }
+        self.worker = BoundedWorker::spawn_with_context(
+            "argus-battery",
+            "battery ioctl",
+            "battery",
+            INIT_WAIT_BUDGET,
+            WAIT_BUDGET,
+            STALE_AFTER,
+            move || Some(InnerBatteryTracker::new(paths)),
+            |inner, ()| SampleOutcome::keep(Some(inner.sample())),
+        );
+    }
+
+    pub fn sample(&mut self) -> Vec<BatteryStats> {
+        if self.worker.is_none() {
+            if self.scanned_at.elapsed() > RESCAN_EVERY {
+                self.maybe_spawn();
+            }
+            if self.worker.is_none() {
+                return Vec::new();
+            }
+        }
+        let Some(worker) = self.worker.as_mut() else {
+            return Vec::new();
+        };
+        let started = Instant::now();
+        worker.start_poll(());
+        let out = worker
+            .finish_poll(started, || ())
+            .map(|reading| reading.value.clone())
+            .unwrap_or_default();
+        if worker.is_stopped() {
+            self.worker = None;
+        }
+        out
+    }
+}
+
 /// Device interface paths of every present battery.
+#[cfg(windows)]
 fn device_paths() -> Vec<Vec<u16>> {
     let mut paths = Vec::new();
     unsafe {
@@ -220,6 +345,7 @@ fn device_paths() -> Vec<Vec<u16>> {
     paths
 }
 
+#[cfg(windows)]
 fn open(index: usize, path: &[u16]) -> Option<Battery> {
     let handle = unsafe {
         CreateFileW(
@@ -251,109 +377,130 @@ fn open(index: usize, path: &[u16]) -> Option<Battery> {
     })
 }
 
-fn describe(handle: &OwnedHandle, tag: u32, id: &str) -> Option<(BatteryInfo, bool)> {
-    let mut info = BATTERY_INFORMATION::default();
-    ioctl(
-        handle,
-        IOCTL_BATTERY_QUERY_INFORMATION,
-        &query(tag, BatteryInformation),
-        &mut info,
-    )?;
-    let relative = info.Capabilities & BATTERY_CAPACITY_RELATIVE != 0;
-    let mwh = |v: u32| (!relative && v != 0 && v != BATTERY_UNKNOWN_CAPACITY).then_some(v);
-    let mut date = BATTERY_MANUFACTURE_DATE::default();
-    let manufactured = ioctl(
-        handle,
-        IOCTL_BATTERY_QUERY_INFORMATION,
-        &query(tag, BatteryManufactureDate),
-        &mut date,
-    )
-    .filter(|_| date.Year > 1990 && (1..=12).contains(&date.Month))
-    .map(|_| format!("{:04}-{:02}-{:02}", date.Year, date.Month, date.Day));
-    Some((
-        BatteryInfo {
-            id: id.to_string(),
-            name: query_string(handle, tag, BatteryDeviceName),
-            manufacturer: query_string(handle, tag, BatteryManufactureName),
-            serial: query_string(handle, tag, BatterySerialNumber),
-            chemistry: String::from_utf8_lossy(&info.Chemistry)
-                .trim_matches(['\0', ' '])
-                .to_string(),
-            designed_capacity: mwh(info.DesignedCapacity),
-            full_capacity: mwh(info.FullChargedCapacity),
-            cycle_count: (info.CycleCount > 0).then_some(info.CycleCount),
-            manufactured,
-        },
-        relative,
-    ))
-}
+#[cfg(windows)]
+mod ops {
+    use super::*;
 
-fn status(handle: &OwnedHandle, tag: u32) -> Option<BATTERY_STATUS> {
-    // Timeout 0: report the current status instead of waiting for a change.
-    let wait = BATTERY_WAIT_STATUS {
-        BatteryTag: tag,
-        ..Default::default()
-    };
-    let mut status = BATTERY_STATUS::default();
-    ioctl(handle, IOCTL_BATTERY_QUERY_STATUS, &wait, &mut status)?;
-    Some(status)
-}
-
-fn query(tag: u32, level: BATTERY_QUERY_INFORMATION_LEVEL) -> BATTERY_QUERY_INFORMATION {
-    BATTERY_QUERY_INFORMATION {
-        BatteryTag: tag,
-        InformationLevel: level,
-        AtRate: 0,
-    }
-}
-
-fn query_u32(
-    handle: &OwnedHandle,
-    tag: u32,
-    level: BATTERY_QUERY_INFORMATION_LEVEL,
-) -> Option<u32> {
-    let mut v = 0u32;
-    ioctl(
-        handle,
-        IOCTL_BATTERY_QUERY_INFORMATION,
-        &query(tag, level),
-        &mut v,
-    )?;
-    Some(v)
-}
-
-fn query_string(handle: &OwnedHandle, tag: u32, level: BATTERY_QUERY_INFORMATION_LEVEL) -> String {
-    let mut buf = [0u16; 128];
-    match ioctl(
-        handle,
-        IOCTL_BATTERY_QUERY_INFORMATION,
-        &query(tag, level),
-        &mut buf,
-    ) {
-        Some(bytes) => {
-            let chars = &buf[..(bytes as usize / 2).min(buf.len())];
-            let end = chars.iter().position(|&c| c == 0).unwrap_or(chars.len());
-            String::from_utf16_lossy(&chars[..end]).trim().to_string()
-        }
-        None => String::new(),
-    }
-}
-
-/// One fixed-size IOCTL; returns the bytes written.
-fn ioctl<I, O>(handle: &OwnedHandle, code: u32, input: &I, output: &mut O) -> Option<u32> {
-    let mut returned = 0u32;
-    unsafe {
-        DeviceIoControl(
-            handle.0,
-            code,
-            Some((input as *const I).cast()),
-            size_of::<I>() as u32,
-            Some((output as *mut O).cast()),
-            size_of::<O>() as u32,
-            Some(&mut returned),
-            None,
+    pub(super) fn describe(
+        handle: &OwnedHandle,
+        tag: u32,
+        id: &str,
+    ) -> Option<(BatteryInfo, bool)> {
+        let mut info = BATTERY_INFORMATION::default();
+        ioctl(
+            handle,
+            IOCTL_BATTERY_QUERY_INFORMATION,
+            &query(tag, BatteryInformation),
+            &mut info,
+        )?;
+        let relative = info.Capabilities & BATTERY_CAPACITY_RELATIVE != 0;
+        let mwh = |v: u32| (!relative && v != 0 && v != BATTERY_UNKNOWN_CAPACITY).then_some(v);
+        let mut date = BATTERY_MANUFACTURE_DATE::default();
+        let manufactured = ioctl(
+            handle,
+            IOCTL_BATTERY_QUERY_INFORMATION,
+            &query(tag, BatteryManufactureDate),
+            &mut date,
         )
+        .filter(|_| date.Year > 1990 && (1..=12).contains(&date.Month))
+        .map(|_| format!("{:04}-{:02}-{:02}", date.Year, date.Month, date.Day));
+        Some((
+            BatteryInfo {
+                id: id.to_string(),
+                name: query_string(handle, tag, BatteryDeviceName),
+                manufacturer: query_string(handle, tag, BatteryManufactureName),
+                serial: query_string(handle, tag, BatterySerialNumber),
+                chemistry: String::from_utf8_lossy(&info.Chemistry)
+                    .trim_matches(['\0', ' '])
+                    .to_string(),
+                designed_capacity: mwh(info.DesignedCapacity),
+                full_capacity: mwh(info.FullChargedCapacity),
+                cycle_count: (info.CycleCount > 0).then_some(info.CycleCount),
+                manufactured,
+            },
+            relative,
+        ))
     }
-    .ok()
-    .map(|_| returned)
+
+    pub(super) fn status(handle: &OwnedHandle, tag: u32) -> Option<BATTERY_STATUS> {
+        // Timeout 0: report the current status instead of waiting for a change.
+        let wait = BATTERY_WAIT_STATUS {
+            BatteryTag: tag,
+            ..Default::default()
+        };
+        let mut status = BATTERY_STATUS::default();
+        ioctl(handle, IOCTL_BATTERY_QUERY_STATUS, &wait, &mut status)?;
+        Some(status)
+    }
+
+    fn query(tag: u32, level: BATTERY_QUERY_INFORMATION_LEVEL) -> BATTERY_QUERY_INFORMATION {
+        BATTERY_QUERY_INFORMATION {
+            BatteryTag: tag,
+            InformationLevel: level,
+            AtRate: 0,
+        }
+    }
+
+    pub(super) fn query_u32(
+        handle: &OwnedHandle,
+        tag: u32,
+        level: BATTERY_QUERY_INFORMATION_LEVEL,
+    ) -> Option<u32> {
+        let mut v = 0u32;
+        ioctl(
+            handle,
+            IOCTL_BATTERY_QUERY_INFORMATION,
+            &query(tag, level),
+            &mut v,
+        )?;
+        Some(v)
+    }
+
+    fn query_string(
+        handle: &OwnedHandle,
+        tag: u32,
+        level: BATTERY_QUERY_INFORMATION_LEVEL,
+    ) -> String {
+        let mut buf = [0u16; 128];
+        match ioctl(
+            handle,
+            IOCTL_BATTERY_QUERY_INFORMATION,
+            &query(tag, level),
+            &mut buf,
+        ) {
+            Some(bytes) => {
+                let chars = &buf[..(bytes as usize / 2).min(buf.len())];
+                let end = chars.iter().position(|&c| c == 0).unwrap_or(chars.len());
+                String::from_utf16_lossy(&chars[..end]).trim().to_string()
+            }
+            None => String::new(),
+        }
+    }
+
+    /// One fixed-size IOCTL; returns the bytes written.
+    pub(super) fn ioctl<I, O>(
+        handle: &OwnedHandle,
+        code: u32,
+        input: &I,
+        output: &mut O,
+    ) -> Option<u32> {
+        let mut returned = 0u32;
+        unsafe {
+            DeviceIoControl(
+                handle.0,
+                code,
+                Some((input as *const I).cast()),
+                size_of::<I>() as u32,
+                Some((output as *mut O).cast()),
+                size_of::<O>() as u32,
+                Some(&mut returned),
+                None,
+            )
+        }
+        .ok()
+        .map(|_| returned)
+    }
 }
+
+#[cfg(windows)]
+use ops::{describe, ioctl, query_u32, status};

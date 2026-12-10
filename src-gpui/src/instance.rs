@@ -17,16 +17,16 @@ use windows::Win32::Security::{
 use windows::Win32::System::DataExchange::COPYDATASTRUCT;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Threading::{
-    CreateMutexExW, GetCurrentProcess, OpenProcess, OpenProcessToken,
+    CreateMutexExW, GetCurrentProcess, GetCurrentThreadId, OpenProcess, OpenProcessToken,
     PROCESS_QUERY_LIMITED_INFORMATION, ReleaseMutex, SYNCHRONIZATION_SYNCHRONIZE,
     WaitForSingleObject,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, ChangeWindowMessageFilterEx, CreateWindowExW, DefWindowProcW,
     DestroyWindow, FindWindowW, GWLP_USERDATA, GetWindowLongPtrW, GetWindowThreadProcessId,
-    MSGFLT_ALLOW, RegisterClassW, SMTO_ABORTIFHUNG, SMTO_BLOCK, SMTO_ERRORONEXIT,
-    SendMessageTimeoutW, SetWindowLongPtrW, WM_COPYDATA, WM_NCDESTROY, WNDCLASSW, WS_EX_NOACTIVATE,
-    WS_EX_TOOLWINDOW, WS_POPUP,
+    MSGFLT_ALLOW, RegisterClassW, SMTO_ABORTIFHUNG, SMTO_BLOCK, SMTO_ERRORONEXIT, SMTO_NORMAL,
+    SendMessageTimeoutW, SetWindowLongPtrW, WM_CLOSE, WM_COPYDATA, WM_NCDESTROY, WNDCLASSW,
+    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use windows::core::{Error, PCWSTR, Result};
 
@@ -290,7 +290,6 @@ fn decode(bytes: &[u8]) -> Option<Vec<String>> {
 }
 
 type Callback = Box<dyn Fn(Vec<String>)>;
-struct Receiver(isize);
 
 unsafe extern "system" fn receive(
     window: HWND,
@@ -317,6 +316,12 @@ unsafe extern "system" fn receive(
         }
         return LRESULT(0);
     }
+    if message == WM_CLOSE {
+        unsafe {
+            let _ = DestroyWindow(window);
+        }
+        return LRESULT(0);
+    }
     if message == WM_NCDESTROY && !data.is_null() {
         unsafe {
             SetWindowLongPtrW(window, GWLP_USERDATA, 0);
@@ -326,7 +331,15 @@ unsafe extern "system" fn receive(
     unsafe { DefWindowProcW(window, message, wparam, lparam) }
 }
 
-fn receiver(id: &str, callback: Callback) -> Result<Receiver> {
+/// Whether an instance with this identifier runs in this session: its
+/// receiving window exists.
+pub fn running(id: &str) -> bool {
+    let class = wide(&format!("{id}-sic"));
+    let title = wide(&format!("{id}-siw"));
+    unsafe { FindWindowW(PCWSTR(class.as_ptr()), PCWSTR(title.as_ptr())) }.is_ok()
+}
+
+fn receiver(id: &str, callback: Callback) -> Result<isize> {
     let class = wide(&format!("{id}-sic"));
     let title = wide(&format!("{id}-siw"));
     let module = unsafe { GetModuleHandleW(None) }?;
@@ -372,7 +385,7 @@ fn receiver(id: &str, callback: Callback) -> Result<Receiver> {
         }
         return Err(error);
     }
-    Ok(Receiver(window.0 as isize))
+    Ok(window.0 as isize)
 }
 
 pub(crate) fn install(
@@ -384,13 +397,28 @@ pub(crate) fn install(
         &app.config().identifier,
         Box::new(move |args| callback(&handle, args)),
     )?;
-    app.manage(window);
+    app.set_instance_hwnd(window);
     Ok(())
 }
 pub(crate) fn shutdown(app: &Host) {
-    if let Some(receiver) = app.try_state::<Receiver>() {
-        unsafe {
-            let _ = DestroyWindow(HWND(receiver.0 as *mut _));
+    if let Some(hwnd) = app.take_instance_hwnd() {
+        let creator = unsafe { GetWindowThreadProcessId(hwnd, None) };
+        if creator == unsafe { GetCurrentThreadId() } {
+            unsafe {
+                let _ = DestroyWindow(hwnd);
+            }
+        } else {
+            unsafe {
+                let _ = SendMessageTimeoutW(
+                    hwnd,
+                    WM_CLOSE,
+                    WPARAM(0),
+                    LPARAM(0),
+                    SMTO_ABORTIFHUNG | SMTO_NORMAL,
+                    1000,
+                    None,
+                );
+            }
         }
     }
 }
@@ -491,7 +519,7 @@ mod tests {
                 std::thread::sleep(Duration::from_millis(2));
             }
             unsafe {
-                DestroyWindow(HWND(window.0 as *mut _)).unwrap();
+                DestroyWindow(HWND(window as *mut _)).unwrap();
             }
         });
         wait_ready.recv().unwrap();

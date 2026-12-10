@@ -2,7 +2,20 @@
   "app": {
     "invalidRequest": "請求參數無效。",
     "devTitle": "Argus 開發版",
-    "join": "{first}；{second}"
+    "join": "{first}；{second}",
+    "osError": "{error}（{code}）",
+    "osCode": "錯誤碼 {code}",
+    "sentences": "{first}{second}",
+    "unexplained": "原因不明。",
+    "failed": "無法完成操作，原因不明。",
+    "settingsUnread": "無法讀取設定檔，本次執行暫停此功能，重新啟動 Argus 後恢復。",
+    "io": {
+      "notFound": "找不到檔案或資料夾。",
+      "permissionDenied": "存取被拒。",
+      "invalidData": "資料無效。",
+      "unexpectedEof": "資料不完整。",
+      "timedOut": "操作逾時。"
+    }
   },
   "installer": {
     "title": "Argus 安裝",
@@ -12,6 +25,7 @@
     "mappedFile": "Argus 程式檔案仍被記憶體對應鎖定。請結束相關程式，或儲存工作並重新啟動電腦後重試。",
     "diskFull": "磁碟剩餘空間不足，無法寫入程式檔案。釋放空間後可重試。",
     "copyFailed": "程式檔案更新失敗。可根據錯誤碼和診斷記錄檔檢查檔案與安裝目錄。",
+    "folderFailed": "無法準備安裝資料夾。可根據錯誤碼和診斷記錄檔檢查安裝位置。",
     "unsafeTarget": "目標程式檔案為連結或資料夾，已停止更新。請檢查安裝位置後重試。",
     "restartRequired": "Windows 暫時無法釋放程式檔案。可儲存工作並重新啟動電腦後安裝。",
     "checkFailed": "Windows 未能完成程式檔案檢查。具體失敗步驟已記錄至記錄檔。",
@@ -20,7 +34,15 @@
     "retryHint": "解除檔案鎖定或排除上述原因後，按一下「重試」繼續安裝；按一下「取消」結束安裝。",
     "errorCode": "錯誤碼：{code}",
     "logPath": "診斷記錄檔：{path}",
-    "logFailed": "記錄檔寫入失敗，錯誤碼：{code}"
+    "logFailed": "記錄檔寫入失敗，錯誤碼：{code}",
+    "locationRisk": "無法確保只有系統管理員能修改安裝位置「{path}」：",
+    "locationDrive": "該磁碟不保存檔案權限，或不是本機的固定磁碟（例如 USB 隨身碟、網路位置或 FAT 格式的磁碟分割）。",
+    "locationParent": "其他帳戶可以重新命名上層資料夾「{path}」或變更其權限。",
+    "locationShared": "資料夾中已有其他檔案，安裝程式不會變更它們的權限。",
+    "locationEffect": "安裝、更新和解除安裝 Argus 以及安裝特殊權限服務時，會以系統管理員身分執行該位置的程式。其他帳戶可藉此替換程式，取得系統管理員權限。",
+    "locationAdvice": "建議安裝到預設位置 {default}，或磁碟根目錄下的新資料夾，例如 {example}。",
+    "locationAdviceDefault": "建議安裝到預設位置 {default}。",
+    "locationContinue": "仍要安裝到此位置嗎？"
   },
   "tray": {
     "show": "顯示 Argus",
@@ -35,12 +57,14 @@
   },
   "host": {
     "desktopShellTerminate": "無法直接結束桌面檔案總管，請使用「重新啟動」。",
-    "serviceReply": "特殊權限服務傳回了無法識別的結果，請更新服務",
-    "fileMissing": "檔案不存在",
-    "samplerStalled": "取樣執行緒沒有回應",
+    "serviceReply": "特殊權限服務傳回了無法識別的結果，請更新服務。",
+    "fileMissing": "檔案不存在。",
+    "noLogFolder": "找不到記錄檔資料夾。",
+    "samplerStalled": "取樣執行緒沒有回應。",
     "pickFolder": "選取要檢查的資料夾",
     "pickFile": "選取要檢查的檔案",
     "pickTask": "選取要執行的程式或檔案",
+    "pickFailed": "無法開啟選擇檔案或資料夾的對話方塊。",
     "invalidInterval": "不支援此重新整理間隔",
     "autostartNotInstalled": "此視窗透過工作管理員取代功能開啟，找不到已安裝的 Argus，無法在此開啟開機啟動。請結束 Argus，直接執行 Argus 後再開啟。"
   },
@@ -50,26 +74,32 @@
     "proxyInvalid": "Proxy 位址無效",
     "proxyNotHttps": "Proxy 位址必須以 https:// 開頭",
     "proxyQuery": "Proxy 位址不能包含 ? 或 #",
+    "addressInvalid": "更新位址無效",
     "signatureFailed": "更新套件簽章驗證失敗，已捨棄",
     "notFound": "未找到更新資訊",
     "timeout": "連線逾時",
     "connectFailed": "無法連線",
+    "dnsFailed": "無法解析伺服器位址",
+    "httpStatus": "伺服器傳回錯誤（HTTP {code}）",
+    "interrupted": "傳輸中斷",
+    "redirects": "重新導向次數過多",
+    "requestFailed": "要求未能完成",
     "sourceFailed": "{source}：{error}",
     "downloadFailed": "下載失敗：{error}",
-    "nothingReady": "沒有可安裝的更新",
+    "nothingReady": "沒有可安裝的更新。",
     "installerFailed": "無法啟動安裝程式：{error}",
     "invalidVersion": "版本號無效",
     "noDataFolder": "找不到儲存更新的資料夾",
     "saveFailed": "無法儲存下載的更新：{error}",
-    "keptChanged": "已下載的更新套件已被修改或刪除，將重新下載",
-    "cancelled": "已取消系統管理員授權，未安裝更新"
+    "keptChanged": "已下載的更新套件已被修改或刪除，將重新下載。",
+    "cancelled": "已取消系統管理員授權，未安裝更新。"
   },
   "core": {
     "connections": {
-      "ipv4Only": "只能關閉 IPv4 TCP 連線"
+      "ipv4Only": "只能中斷 IPv4 TCP 連線。"
     },
     "fileLock": {
-      "restartManagerFailed": "Restart Manager 無法檢查目標，以下為控制代碼查詢結果"
+      "restartManagerFailed": "未能完成檔案檢查，結果僅來自控制代碼查詢"
     },
     "handles": {
       "tooMany": "一次最多查詢 32 個路徑，路徑總長度不能超過 8 KiB",
@@ -83,6 +113,9 @@
     },
     "services": {
       "stopTimeout": "服務未在 20 秒內停止"
+    },
+    "debugger": {
+      "unregistered": "未註冊偵錯工具。"
     }
   },
   "service": {
@@ -90,7 +123,15 @@
     "displayNameDev": "Argus 特殊權限服務（開發版）",
     "description": "為授權的本機帳戶提供 Argus 處理程序與服務管理操作。",
     "busy": "已有服務操作正在進行中",
-    "unsafePath": "服務目錄的擁有者、權限或連結不安全，已停止操作",
+    "unsafePath": "受保護目錄的擁有者、權限或連結不安全，已停止操作",
+    "unsafePathWritable": "目錄「{path}」允許非系統管理員帳戶寫入或修改，已停止操作。請還原該目錄的預設權限後重試",
+    "unsafePathOwner": "目錄「{path}」的擁有者不是 SYSTEM、Administrators 或 TrustedInstaller，已停止操作。請還原該目錄的預設擁有者後重試",
+    "unsafePathLink": "路徑「{path}」是符號連結或目錄聯結，已停止操作",
+    "unsafePathPermissions": "目錄「{path}」缺少有效的安全性權限設定，已停止操作。請由系統管理員還原目錄權限後重試",
+    "unsafePathItemWritable": "目錄「{path}」中的檔案或子資料夾允許非系統管理員帳戶寫入或修改，已停止操作。請由系統管理員還原該目錄及其內容的權限後重試",
+    "unsafePathItemOwner": "目錄「{path}」中的檔案或子資料夾擁有者不是 SYSTEM、Administrators 或 TrustedInstaller，已停止操作。請由系統管理員還原擁有者後重試",
+    "unsafePathItemLink": "目錄「{path}」中包含符號連結或目錄聯結，已停止操作",
+    "unsafePathItemPermissions": "目錄「{path}」中的檔案或子資料夾缺少有效的安全性權限設定，已停止操作。請由系統管理員還原權限後重試",
     "otherOwner": "特殊權限服務已授權給另一個 Windows 帳戶，請先解除安裝再安裝",
     "incompatible": "特殊權限服務版本不相容，請在設定中更新服務",
     "foreignService": "同名服務的設定不屬於 Argus，已停止操作",
@@ -99,7 +140,7 @@
     "taskManagerFollow": "無法更新「取代系統工作管理員」所用的檔案，服務未更新；請稍後重試，若仍失敗，可先還原 Windows 工作管理員再更新",
     "canceled": "已取消系統管理員授權，未變更服務",
     "timeout": "特殊權限服務回應逾時，請重新整理狀態後確認操作結果",
-    "osError": "{error}（{code}）",
+    "startDenied": "Windows 拒絕啟動特殊權限服務，通常是安全軟體攔截了它。可將「{path}」加入安全軟體的信任清單或排除項目後重試",
     "damaged": {
       "directory": "特殊權限服務仍在 Windows 中登錄，但服務目錄已不存在，服務無法啟動",
       "owner": "特殊權限服務仍在 Windows 中登錄，但授權記錄遺失或無法讀取，無法確認授權帳戶",
@@ -156,7 +197,6 @@
     "invalidDirectory": "無效目錄",
     "launcherKept": "Argus 取代的還原記錄遺失，已封鎖刪除啟動器",
     "restoreNeedsAdmin": "還原需要系統管理員權限",
-    "everythingMissing": "還原記錄和啟動器目錄遺失，請使用緊急還原說明",
     "devBuild": "開發版不允許啟用取代",
     "enableNeedsAdmin": "啟用需要系統管理員權限",
     "ownerMismatch": "服務授權帳戶不符",
@@ -164,13 +204,13 @@
     "prepareFailed": "無法準備取代所需的檔案：{error}",
     "selfTestFailed": "啟動自我檢測失敗：{error}",
     "uiStartFailed": "無法以發起操作的帳戶啟動介面自我檢測：{error}",
+    "programBusy": "{error}。程式檔案持續被占用，可能是安全軟體正在檢查新寫入的程式。可稍後重試，或查看安全軟體的攔截記錄",
     "uiNotReady": "標準權限介面的就緒檢查失敗，未啟用取代；原因記錄在記錄檔資料夾的 taskmgr.log 中",
     "uiExited": "介面子處理程序在完成就緒交握前結束，結束碼為 {code}",
     "probeNameTaken": "啟動自我檢測名稱衝突",
     "probeUnexpectedExit": "啟動器自我檢測未能正常結束",
     "probeFallbackFailed": "原生後備自我檢測失敗",
     "probeRecordInvalid": "啟動自我檢測還原記錄異常",
-    "probeModified": "自我檢測設定被外部修改，已保留項目供檢查",
     "probeTimeout": "啟動自我檢測逾時",
     "probeLeftoverFailed": "上次啟動自我檢測留下的暫存檔案或登錄機碼未能清除：{error}",
     "probeFilesFailed": "無法準備啟動自我檢測的暫存檔案：{error}",
@@ -224,13 +264,30 @@
     "packageInvalid": "PawnIO 安裝程式的大小或 SHA-256 總和檢查碼不符，已停止安裝。",
     "signatureInvalid": "PawnIO 安裝程式的 Windows 簽章驗證失敗，已停止安裝。",
     "foreignDriver": "現有 PawnIO 服務類型、驅動程式路徑或版本識別未通過驗證，未變更服務。具體驗證項目及驅動程式資訊已記錄至診斷記錄，可透過官方安裝程式修復後重試。",
+    "foreignDriverServiceType": "現有 PawnIO 服務的服務類型不是核心驅動程式，未變更服務。驅動程式資訊已記錄至診斷記錄，請先確認該服務的用途，再決定是否移除並透過官方安裝程式安裝。",
+    "foreignDriverPath": "現有 PawnIO 服務的驅動程式路徑格式或檔案名稱未通過驗證，未變更服務。具體驅動程式資訊已記錄至診斷記錄，請檢查服務設定後透過官方安裝程式修復並重試。",
+    "foreignDriverThirdParty": "現有 PawnIO 服務指向官方安裝目錄之外的驅動程式，可能由其他周邊或硬體軟體安裝，未變更服務。可替換為官方版本後啟用，具體路徑已記錄至診斷記錄。",
+    "replaceTitle": "替換為官方 PawnIO？",
+    "replaceBody": "現有 PawnIO 由其他軟體註冊，驅動程式位於官方安裝目錄之外。替換後將改用官方簽署的 PawnIO，原驅動程式檔案保持不變；使用官方模組的軟體通常可繼續運作。替換期間該軟體的硬體讀數可能中斷，部分情況下需重新啟動 Windows。若該軟體之後改回自己的驅動程式，需再次替換。",
+    "replaceConfirm": "替換",
+    "foreignDriverIdentity": "現有 PawnIO 驅動程式檔案的版本識別未通過驗證，未變更服務。具體版本資訊已記錄至診斷記錄，可確認來源後透過官方安裝程式修復並重試。",
     "legacyLayout": "偵測到舊版 PawnIO，但安裝位置或解除安裝資訊不符合官方預設安裝，已停止自動移轉。請透過 Windows 的應用程式管理解除安裝舊版，再從 PawnIO 官網安裝新版。",
     "driverInUse": "PawnIO 暫時無法停止或仍被其他程式使用，升級已停止。請結束使用硬體感測器的其他程式後重試；若仍失敗，請重新啟動 Windows 後重試。",
     "unsafeDriverPath": "PawnIO 驅動程式路徑的擁有者、權限或連結未通過安全檢查，已停止啟用。請由系統管理員檢查驅動程式檔案及其父目錄的權限。",
+    "unsafeDriverPathWritable": "PawnIO 驅動程式路徑中的目錄「{path}」向 SYSTEM、Administrators 或 TrustedInstaller 以外的帳戶授予了寫入權限，已停止啟用。請還原該目錄的預設權限後重試。",
+    "unsafeDriverPathOwner": "PawnIO 驅動程式路徑中的目錄「{path}」擁有者不是 SYSTEM、Administrators 或 TrustedInstaller，已停止啟用。請還原該目錄的預設擁有者後重試。",
+    "unsafeDriverPathLink": "PawnIO 驅動程式路徑中的「{path}」是符號連結或目錄聯結，已停止啟用。",
+    "unsafeDriverPathPermissions": "PawnIO 驅動程式路徑中的目錄「{path}」缺少有效的安全性權限設定，已停止啟用。請由系統管理員還原目錄權限後重試。",
+    "unsafeDriverPathItemWritable": "PawnIO 驅動程式目錄「{path}」中的檔案或子資料夾向 SYSTEM、Administrators 或 TrustedInstaller 以外的帳戶授予了寫入權限，已停止啟用。請由系統管理員還原該目錄及其內容的權限後重試。",
+    "unsafeDriverPathItemOwner": "PawnIO 驅動程式目錄「{path}」中的檔案或子資料夾擁有者不是 SYSTEM、Administrators 或 TrustedInstaller，已停止啟用。請由系統管理員還原擁有者後重試。",
+    "unsafeDriverPathItemLink": "PawnIO 驅動程式目錄「{path}」中包含符號連結或目錄聯結，已停止啟用。",
+    "unsafeDriverPathItemPermissions": "PawnIO 驅動程式目錄「{path}」中的檔案或子資料夾缺少有效的安全性權限設定，已停止啟用。請由系統管理員還原權限後重試。",
     "writableDriverStore": "Windows 驅動程式存放區目錄 DriverStore\\FileRepository 允許一般使用者寫入，已停止啟用 PawnIO。請由系統管理員還原此目錄的權限後重試。",
-    "unsafeSetupPath": "PawnIO 安裝暫存目錄的擁有者、權限或連結未通過安全檢查，已停止操作。請由系統管理員檢查 Program Files\\Argus Sensor Setup 及其父目錄的權限。",
+    "unsafeSetupPath": "PawnIO 安裝暫存目錄的擁有者、權限或連結未通過安全檢查，已停止操作。請由系統管理員檢查 Program Files\\Argus Privileged\\setup 及其父目錄的權限。",
     "notReady": "PawnIO 尚未正常執行，核心感測器保持關閉。請檢查驅動程式狀態或系統提示後重試。",
     "deviceDisabled": "PawnIO 裝置已在 Windows 中停用，核心感測器保持關閉。請在裝置管理員中啟用 PawnIO 後重試。",
+    "missingDriverImage": "PawnIO 服務註冊的驅動程式檔案不存在，已停止啟用。該檔案可能已被安全性軟體隔離或被其他軟體刪除；可在安全性軟體中還原該檔案，或使用 PawnIO 官方安裝程式解除安裝後重新安裝，再開啟核心感測器。",
+    "missingDriverImagePath": "PawnIO 服務註冊的驅動程式檔案「{path}」不存在，已停止啟用。該檔案可能已被安全性軟體隔離或被其他軟體刪除；可在安全性軟體中還原該檔案，或使用 PawnIO 官方安裝程式解除安裝後重新安裝，再開啟核心感測器。",
     "cancelled": "已取消系統管理員授權，核心感測器保持關閉。",
     "startTimeout": "等候 PawnIO 就緒逾時，核心感測器保持關閉。請檢查驅動程式裝置狀態或系統提示後重試。",
     "reboot": "PawnIO 的裝置設定需要重新啟動 Windows 才能完成。請重新啟動後再次開啟核心感測器。"
@@ -241,6 +298,7 @@
     "standardAccount": "目前帳戶沒有系統管理員身分，無法開啟自動以系統管理員身分執行的功能。可使用特殊權限服務執行受支援的管理操作。",
     "fallback": "自動以系統管理員身分啟動未完成，目前仍以一般權限執行。可在設定中修復授權。",
     "notReady": "系統管理員啟動授權尚未就緒。",
+    "taskRejected": "Windows 工作排程器無法建立系統管理員啟動工作，未開啟以系統管理員身分執行。可能受到 360 等安全性軟體的排程工作防護：可檢視對應的攔截記錄，確認為 Argus 的操作後允許本次修改，再重試；若無對應記錄，請提供 Argus 診斷記錄檔。",
     "revokedRestartFailed": "系統管理員啟動授權已撤銷。目前處理程序仍以系統管理員權限執行；結束後重新開啟 Argus 可使用一般權限啟動。"
   }
 }

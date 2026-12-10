@@ -41,14 +41,28 @@ pub(super) fn sequence(handle: HANDLE) -> Option<u64> {
     (status.0 >= 0).then_some(number)
 }
 
+#[cfg(test)]
 fn decode(buffer: &AlignedBuf, returned: usize) -> Option<Vec<Identity>> {
+    let mut seen = HashSet::new();
+    let mut names = HashMap::new();
+    let mut empty = Arc::from("");
+    decode_with(buffer, returned, &mut seen, &mut names, &mut empty)
+}
+
+fn decode_with(
+    buffer: &AlignedBuf,
+    returned: usize,
+    seen: &mut HashSet<u32>,
+    names: &mut HashMap<u32, (u64, Arc<str>)>,
+    empty_name: &mut Arc<str>,
+) -> Option<Vec<Identity>> {
     if returned > buffer.len() {
         return None;
     }
     let base = buffer.as_ptr() as usize;
     let mut offset = 0usize;
-    let mut seen = HashSet::new();
-    let mut entries = Vec::new();
+    seen.clear();
+    let mut entries = Vec::with_capacity(names.len().max(64));
     loop {
         let header_end = offset.checked_add(size_of::<SystemBasicProcessInformation>())?;
         if !offset.is_multiple_of(8) || header_end > returned {
@@ -77,7 +91,7 @@ fn decode(buffer: &AlignedBuf, returned: usize) -> Option<Vec<Identity>> {
                 return None;
             }
             let name = if p.name.length == 0 {
-                Arc::from("")
+                empty_name.clone()
             } else {
                 let start = (p.name.buffer as usize).checked_sub(base)?;
                 if start < header_end
@@ -86,7 +100,18 @@ fn decode(buffer: &AlignedBuf, returned: usize) -> Option<Vec<Identity>> {
                 {
                     return None;
                 }
-                Arc::from(unsafe { p.name.to_string_lossy() })
+                if p.sequence != 0
+                    && let Some((cached_seq, cached_name)) = names.get(&pid)
+                    && *cached_seq == p.sequence
+                {
+                    cached_name.clone()
+                } else {
+                    let fresh: Arc<str> = Arc::from(unsafe { p.name.to_string_lossy() });
+                    if p.sequence != 0 {
+                        names.insert(pid, (p.sequence, fresh.clone()));
+                    }
+                    fresh
+                }
             };
             entries.push(Identity {
                 pid,
@@ -96,6 +121,14 @@ fn decode(buffer: &AlignedBuf, returned: usize) -> Option<Vec<Identity>> {
             });
         }
         if p.next == 0 {
+            names.retain(|pid, _| seen.contains(pid));
+            let reserve = seen.len() + 32;
+            if seen.capacity() > reserve * 2 {
+                seen.shrink_to(reserve);
+            }
+            if names.capacity() > reserve * 2 {
+                names.shrink_to(reserve);
+            }
             return Some(entries);
         }
         offset = end;
@@ -116,11 +149,20 @@ struct Reader {
 impl Reader {
     fn new() -> Option<Self> {
         let mut buffer = AlignedBuf::with_capacity(128 * 1024);
+        let mut last_returned = 0usize;
+        let mut seen = HashSet::new();
+        let mut names = HashMap::new();
+        let mut empty_name: Arc<str> = Arc::from("");
         Self::spawn(move || {
+            if last_returned > 0 && buffer.len() > (last_returned * 4).max(512 * 1024) {
+                buffer.reset_to((last_returned * 2).max(128 * 1024));
+            }
             let returned = crate::diagnostics::sample_phase("process-roster", || {
                 query_system_information(SYSTEM_BASIC_PROCESS_INFORMATION, &mut buffer)
             })?;
-            decode(&buffer, returned).ok_or(NTSTATUS(0xc000_0004u32 as i32))
+            last_returned = returned;
+            decode_with(&buffer, returned, &mut seen, &mut names, &mut empty_name)
+                .ok_or(NTSTATUS(0xc000_0004u32 as i32))
         })
         .inspect_err(|error| {
             crate::diagnostics::warn("process roster worker", crate::diagnostics::io(error))
@@ -200,8 +242,9 @@ impl Reader {
 
 struct Live {
     identity: Identity,
+    seen: bool,
     first_seen: Instant,
-    created: Option<i64>,
+    created: Option<crate::identity::ProcessBirthMs>,
     key: Option<Arc<str>>,
     pending: Option<ProcessRow>,
     counters: Option<(ProcessRow, Instant)>,
@@ -210,6 +253,8 @@ struct Live {
 pub(super) struct Roster {
     reader: Option<Reader>,
     live: HashMap<u32, Live>,
+    counters_by_pid: HashMap<u32, ProcessRow>,
+    generation: bool,
     frame: Option<(Instant, Instant)>,
 }
 
@@ -218,6 +263,8 @@ impl Roster {
         let mut roster = Self {
             reader: Reader::new(),
             live: HashMap::new(),
+            counters_by_pid: HashMap::new(),
+            generation: false,
             frame: None,
         };
         roster.refresh();
@@ -231,20 +278,45 @@ impl Roster {
     }
 
     fn observe(&mut self, frame: Frame) {
-        let mut previous = std::mem::take(&mut self.live);
+        self.generation = !self.generation;
+        let seen = self.generation;
         for identity in frame.entries {
-            let live = previous
-                .remove(&identity.pid)
-                .filter(|old| old.identity.sequence == identity.sequence)
-                .unwrap_or_else(|| Live {
-                    identity: identity.clone(),
-                    first_seen: frame.finished,
-                    created: None,
-                    key: None,
-                    pending: None,
-                    counters: None,
-                });
-            self.live.insert(identity.pid, live);
+            match self.live.entry(identity.pid) {
+                std::collections::hash_map::Entry::Occupied(mut slot)
+                    if slot.get().identity.sequence == identity.sequence =>
+                {
+                    let live = slot.get_mut();
+                    live.identity.parent = identity.parent;
+                    live.seen = seen;
+                }
+                std::collections::hash_map::Entry::Occupied(mut slot) => {
+                    slot.insert(Live {
+                        identity,
+                        seen,
+                        first_seen: frame.finished,
+                        created: None,
+                        key: None,
+                        pending: None,
+                        counters: None,
+                    });
+                }
+                std::collections::hash_map::Entry::Vacant(slot) => {
+                    slot.insert(Live {
+                        identity,
+                        seen,
+                        first_seen: frame.finished,
+                        created: None,
+                        key: None,
+                        pending: None,
+                        counters: None,
+                    });
+                }
+            }
+        }
+        self.live.retain(|_, live| live.seen == seen);
+        let reserve = self.live.len() + 32;
+        if self.live.capacity() > reserve * 2 {
+            self.live.shrink_to(reserve);
         }
         self.frame = Some((frame.started, frame.finished));
     }
@@ -276,27 +348,44 @@ impl Roster {
                 })
                 .collect();
         }
-        let mut counters: HashMap<_, _> = rows.into_iter().map(|row| (row.pid, row)).collect();
+        self.counters_by_pid.clear();
+        let row_reserve = rows.len() + 32;
+        if self.counters_by_pid.capacity() > row_reserve * 2 {
+            self.counters_by_pid.shrink_to(row_reserve);
+        }
+        self.counters_by_pid
+            .extend(rows.into_iter().map(|row| (row.pid, row)));
         let mut out = Vec::with_capacity(self.live.len());
+        let observed_at = counted.map_or(roster_finished, |(_, at)| at);
         for live in self.live.values_mut() {
-            let candidate = counters.remove(&live.identity.pid).filter(|row| {
-                if let Some(sequence) = row.sequence_number {
-                    return sequence == live.identity.sequence;
-                }
-                live.created == Some(row.create_time)
-                    || counted.is_some_and(|(start, end)| {
-                        live.first_seen <= start && roster_started >= end
-                    })
-            });
+            let candidate = self
+                .counters_by_pid
+                .remove(&live.identity.pid)
+                .filter(|row| {
+                    if let Some(sequence) = row.sequence_number {
+                        return sequence == live.identity.sequence;
+                    }
+                    live.created == Some(row.create_time)
+                        || counted.is_some_and(|(start, end)| {
+                            live.first_seen <= start && roster_started >= end
+                        })
+                });
             let mut row = if let Some(row) = candidate {
                 live.pending = None;
                 live.created = Some(row.create_time);
-                live.counters = Some((row.clone(), counted.map_or(roster_finished, |(_, at)| at)));
+                if !row.sample_reused || live.counters.is_none() {
+                    if let Some((saved, saved_at)) = &mut live.counters {
+                        saved.clone_from(&row);
+                        *saved_at = observed_at;
+                    } else {
+                        live.counters = Some((row.clone(), observed_at));
+                    }
+                }
                 row
             } else if let Some((row, at)) = &live.counters {
                 let mut row = row.clone();
                 row.sample_reused = true;
-                row.stale = super::cache_expired(Some(*at), Instant::now());
+                row.stale = super::rates::cache_expired(Some(*at), Instant::now());
                 row
             } else {
                 live.pending
@@ -304,13 +393,16 @@ impl Roster {
                     .clone()
             };
             let key = live.key.get_or_insert_with(|| {
-                format!("{}:seq:{}", row.pid, live.identity.sequence).into()
+                row.instance_key
+                    .clone()
+                    .unwrap_or_else(|| format!("{}:seq:{}", row.pid, live.identity.sequence).into())
             });
             row.instance_key = Some(key.clone());
             row.listed_by_roster = true;
             row.sequence_number = Some(live.identity.sequence);
             out.push(row);
         }
+        self.counters_by_pid.clear();
         out.sort_unstable_by_key(|row| row.pid);
         out
     }
@@ -340,6 +432,8 @@ mod tests {
         Roster {
             reader: None,
             live: HashMap::new(),
+            counters_by_pid: HashMap::new(),
+            generation: false,
             frame: None,
         }
     }
@@ -348,7 +442,7 @@ mod tests {
             pid: id.pid,
             ppid: id.parent,
             name: id.name.clone(),
-            create_time: -1,
+            create_time: crate::identity::ProcessBirthMs::PENDING,
             counters_pending: true,
             sample_reused: true,
             ..Default::default()
@@ -358,7 +452,7 @@ mod tests {
         ProcessRow {
             pid,
             name: "probe.exe".into(),
-            create_time: created,
+            create_time: crate::identity::ProcessBirthMs::from_raw(created),
             sequence_number: sequence,
             cpu: 42.,
             private_ws: 4096,
@@ -409,7 +503,10 @@ mod tests {
         let replacement = roster.merge(vec![counted(10, Some(1), 100)], span, pending);
         assert!(replacement[0].counters_pending);
         assert_ne!(replacement[0].instance_key, old[0].instance_key);
-        assert_eq!(replacement[0].create_time, -1);
+        assert_eq!(
+            replacement[0].create_time,
+            crate::identity::ProcessBirthMs::PENDING
+        );
         assert_eq!(replacement[0].cpu, 0.);
     }
 

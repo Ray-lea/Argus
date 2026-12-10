@@ -3,7 +3,13 @@
 // the regression check for interface changes that the unit tests cannot see.
 //
 //   node scripts/ui-steps.mjs [NAME…] [--release | --executable PATH] [--probe PATH]
-//     [--language TAG] [--theme dark|light] [--list]
+//     [--language TAG] [--theme dark|light] [--skip-recordings] [--parity-tolerance N] [--list]
+//
+// --skip-recordings reports step files that record frames as skipped: where
+// Windows.Graphics.Capture refuses windows (hosted CI runners), stills still
+// come from PrintWindow but nothing can record. --parity-tolerance N lets the
+// parity captures differ by up to N per channel: the software rasterizer of
+// CI runners draws scrolled tables a little differently on every run.
 //
 // NAME is a step file without `.json`; none runs them all. Each run writes
 // target/native-validation/steps-<name>, and the outcome of all of them goes
@@ -14,7 +20,8 @@
 // A step file with `run.parity` is run a second time with those switches set
 // (output in steps-<name>-parity), and every capture of the two runs must be
 // the same pixel for pixel. Captures that differ are taken once more on both
-// sides before the file fails: the real pointer may have rested on a window.
+// sides before the file fails: a run can catch something that varies between
+// runs of the same build.
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -28,11 +35,15 @@ const argv = process.argv.slice(2);
 const PASSED = ["--release", "--executable", "--probe", "--language", "--theme"];
 const passed = [];
 const names = [];
+let parityTolerance = 0;
 for (let i = 0; i < argv.length; i++) {
   if (argv[i] === "--release") passed.push(argv[i]);
   else if (PASSED.includes(argv[i])) passed.push(argv[i], argv[++i]);
-  else if (argv[i] !== "--list") names.push(argv[i]);
+  else if (argv[i] === "--parity-tolerance") parityTolerance = Number(argv[++i]);
+  else if (argv[i] !== "--list" && argv[i] !== "--skip-recordings") names.push(argv[i]);
 }
+assert(Number.isInteger(parityTolerance) && parityTolerance >= 0 && parityTolerance < 255, "--parity-tolerance is a whole channel difference");
+const skipRecordings = argv.includes("--skip-recordings");
 const directory = "tools/window-probe/steps";
 const all = readdirSync(directory).filter((name) => name.endsWith(".json")).map((name) => name.slice(0, -5)).sort();
 for (const name of names) assert(all.includes(name), `${name}: no such step file in ${directory}`);
@@ -54,7 +65,8 @@ const copy = (label) => resolve(folder(label), "argus.exe");
 /** One run of a step file under a label; resolves to the lines of its failure, none when it passed. */
 async function run(label, file, limit, { executable, env = {} } = {}) {
   // An executable given here stands before the caller's own, so that it is the one taken.
-  const args = ["scripts/ui-shots.mjs", label, file, ...(executable ? ["--executable", executable] : []), ...passed];
+  // The copies are kept for the parity runs, which reuse the first, and removed below.
+  const args = ["scripts/ui-shots.mjs", label, file, ...(executable ? ["--executable", executable] : []), "--keep-executable", ...passed];
   const child = spawn(process.execPath, args, { windowsHide: true, stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, ...env } });
   let stderr = "";
   child.stdout.resume();
@@ -86,10 +98,11 @@ async function parity(name, file, limit, switches) {
     const failed = await run(other, file, limit, { executable, env: switches });
     if (failed.length) return [`with ${spelled}:`, ...failed];
     labels.theirs.push(other);
-    const { compared, differ, missing } = parityDifferences(labels.ours.map(folder), labels.theirs.map(folder));
+    const { compared, differ, missing } = parityDifferences(labels.ours.map(folder), labels.theirs.map(folder), parityTolerance);
     if (!differ.length && !missing.length) {
       for (const label of used) rmSync(copy(label), { force: true, maxRetries: 5, retryDelay: 200 });
-      console.log(`    ${compared} captures identical with ${spelled}${attempt > 1 ? " (some only on the second attempt)" : ""}`);
+      const same = parityTolerance ? `within ${parityTolerance}` : "identical";
+      console.log(`    ${compared} captures ${same} with ${spelled}${attempt > 1 ? " (some only on the second attempt)" : ""}`);
       return [];
     }
     if (attempt === 2) {
@@ -109,7 +122,13 @@ const outcomes = [];
 for (const name of chosen) {
   const file = `${directory}/${name}.json`;
   const plan = JSON.parse(readFileSync(file, "utf8"));
-  const limit = (runSeconds(parseSteps(Array.isArray(plan) ? plan : plan.steps)) + 120) * 1000;
+  const steps = parseSteps(Array.isArray(plan) ? plan : plan.steps);
+  if (skipRecordings && steps.some((step) => step.record)) {
+    outcomes.push({ name, result: "skipped", unexpected: false, reason: "records frames" });
+    console.log(`${"skipped".padEnd(14)} ${name} (records frames)`);
+    continue;
+  }
+  const limit = (runSeconds(steps) + 120) * 1000;
   const switches = runOptions(plan).parity;
   const started = Date.now();
   let failures = await run(`steps-${name}`, file, limit);
@@ -125,6 +144,6 @@ const output = resolve("target/native-validation/steps");
 mkdirSync(output, { recursive: true });
 writeFileSync(resolve(output, "summary.json"), JSON.stringify({ arguments: argv, outcomes }, null, 2));
 const count = (result) => outcomes.filter((outcome) => outcome.result === result).length;
-console.log(`${outcomes.length} step files: ${count("passed")} passed, ${count("failed")} failed, ${count("known failure")} known failures, ${count("fixed")} listed as failing but passed`);
+console.log(`${outcomes.length} step files: ${count("passed")} passed, ${count("failed")} failed, ${count("known failure")} known failures, ${count("fixed")} listed as failing but passed${count("skipped") ? `, ${count("skipped")} skipped` : ""}`);
 if (existsSync(resolve(output, "summary.json"))) console.log(`summary: ${resolve(output, "summary.json")}`);
 process.exit(outcomes.some((outcome) => outcome.unexpected) ? 1 : 0);

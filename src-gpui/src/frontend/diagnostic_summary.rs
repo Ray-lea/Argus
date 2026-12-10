@@ -1,9 +1,9 @@
 //! Issue-report text assembled on demand from already available UI data.
 //! Keep the field allowlist explicit: settings and snapshots contain private data.
-use super::{Desktop, model::values, theme, theme::label, widgets};
+use super::held::Held;
+use super::{Desktop, theme, theme::label, widgets};
+use argus_app::config::BuildKind;
 use gpui_kit::{App, Window};
-use serde_json::Value;
-use std::collections::HashMap;
 
 struct ViewState {
     display: Option<(f32, f32)>,
@@ -11,6 +11,8 @@ struct ViewState {
     scale: f32,
     ui_scale: u32,
     font_size: u32,
+    /// The interface and monospaced families in use (`appearance::described_family`).
+    fonts: [String; 2],
     interval: u64,
     paused: bool,
 }
@@ -25,12 +27,13 @@ impl Desktop {
             }),
             viewport: (size.width.into(), size.height.into()),
             scale: window.scale_factor(),
-            ui_scale: self.ui_scale,
-            font_size: self.font_size,
+            ui_scale: self.nav.ui_scale,
+            font_size: self.nav.font_size,
+            fonts: argus_view_logic::fonts::FontRole::ALL.map(super::appearance::described_family),
             interval: self.interval,
             paused: self.paused,
         };
-        summary(&self.data, &self.snapshot, &view)
+        summary(&self.held, self.snapshot.as_deref(), &view)
     }
 }
 
@@ -58,24 +61,19 @@ fn clean(value: &str) -> String {
         .to_owned()
 }
 
-fn string(value: &Value) -> String {
+fn string_opt(value: Option<&str>) -> String {
     value
-        .as_str()
         .map(clean)
         .filter(|s| !s.is_empty())
         .unwrap_or_else(unknown)
 }
 
-fn switch(value: Option<bool>) -> String {
-    value
-        .map(|on| {
-            label(if on {
-                "common.enabled"
-            } else {
-                "common.disabled"
-            })
-        })
-        .unwrap_or_else(unknown)
+fn switch(on: bool) -> String {
+    label(if on {
+        "common.enabled"
+    } else {
+        "common.disabled"
+    })
 }
 
 fn dimension(size: (f32, f32), scale: f32) -> String {
@@ -87,18 +85,18 @@ fn dimension(size: (f32, f32), scale: f32) -> String {
     }
 }
 
-fn milliseconds(value: &Value) -> String {
-    value
-        .as_u64()
-        .filter(|&ms| ms > 0)
-        .map(|ms| format!("{ms} ms"))
-        .unwrap_or_else(unknown)
+fn milliseconds(ms: u64) -> String {
+    if ms > 0 {
+        format!("{ms} ms")
+    } else {
+        unknown()
+    }
 }
 
-fn summary(data: &HashMap<String, Value>, snapshot: &Value, view: &ViewState) -> String {
-    let info = data.get("info").unwrap_or(&Value::Null);
-    let settings = data.get("settings").unwrap_or(&Value::Null);
-    let hardware = &snapshot["hardware"];
+fn summary(held: &Held, snapshot: Option<&argus_core::Snapshot>, view: &ViewState) -> String {
+    let info = &held.info;
+    let settings = &held.settings;
+    let hardware = snapshot.map(|s| &s.hardware);
     let mut lines = Vec::new();
     let mut row = |key: &str, value: String| {
         lines.push(argus_core::tr!(
@@ -107,84 +105,68 @@ fn summary(data: &HashMap<String, Value>, snapshot: &Value, view: &ViewState) ->
             value = clean(&value)
         ));
     };
-    let build = info["build"]
-        .as_str()
-        .filter(|build| !build.trim().is_empty())
-        .map(clean)
-        .unwrap_or_else(|| string(&info["version"]));
+    // The version shown, or the release's when that is blank.
+    let build = if info.build.trim().is_empty() {
+        string_opt(Some(&info.version))
+    } else {
+        clean(&info.build)
+    };
     row("settings.about.diagnostics.version", build);
     row(
         "settings.about.diagnostics.windows",
-        string(&info["windows"]),
+        string_opt(info.windows.as_deref()),
     );
     row(
         "settings.about.diagnostics.build",
-        match info["buildKind"].as_str() {
-            Some("development") => label("common.build.development"),
-            Some("test") => label("common.build.test"),
-            Some("stable") => label("common.build.stable"),
-            _ => unknown(),
-        },
+        label(info.build_kind.label_key()),
     );
     row(
         "settings.about.diagnostics.installation",
-        if info["buildKind"] == "development" {
-            label("settings.about.diagnostics.source")
-        } else {
-            info["portable"]
-                .as_bool()
-                .map(|portable| {
-                    label(if portable {
-                        "settings.about.diagnostics.portable"
-                    } else {
-                        "settings.about.diagnostics.installed"
-                    })
-                })
-                .unwrap_or_else(unknown)
-        },
+        label(match info.build_kind {
+            BuildKind::Development => "settings.about.diagnostics.source",
+            BuildKind::Test | BuildKind::Stable if info.portable => {
+                "settings.about.diagnostics.portable"
+            }
+            BuildKind::Test | BuildKind::Stable => "settings.about.diagnostics.installed",
+        }),
     );
     row(
         "settings.about.diagnostics.permission",
-        info["elevated"]
-            .as_bool()
-            .map(|elevated| {
-                label(if elevated {
-                    "settings.about.diagnostics.administrator"
-                } else {
-                    "settings.about.diagnostics.standard"
-                })
-            })
-            .unwrap_or_else(unknown),
+        label(if info.elevated {
+            "settings.about.diagnostics.administrator"
+        } else {
+            "settings.about.diagnostics.standard"
+        }),
     );
     row(
         "common.privilegedService",
-        widgets::service_state(data.get("privilege").unwrap_or(&Value::Null)),
+        widgets::service_state(held.privilege.get()),
     );
     row(
         "settings.taskManager.title",
-        match data.get("taskmgr").and_then(|v| v["state"].as_str()) {
-            Some(state @ ("enabled" | "disabled" | "revoked" | "conflict" | "recoveryNeeded")) => {
-                label(&format!("settings.taskManager.state.{state}"))
-            }
-            _ => unknown(),
+        match held.taskmgr.get() {
+            Some(status) => label(&format!("settings.taskManager.state.{}", status.state)),
+            None => unknown(),
         },
     );
-    row(
-        "settings.sensors.title",
-        switch(settings["kernelSensors"].as_bool()),
-    );
-    row(
-        "settings.about.diagnostics.sensorReadings",
-        match hardware["cpuSensors"]["state"].as_str() {
-            Some(
-                state @ ("pending" | "serviceUnavailable" | "driverUnavailable" | "moduleRejected"
-                | "unsupported" | "noData" | "ready"),
-            ) => label(&format!("performance.cpu.sensorState.{state}")),
-            _ => unknown(),
-        },
-    );
-    let timestamp = snapshot["timestamp"]
-        .as_i64()
+    if info.kernel_sensors_supported {
+        row("settings.sensors.title", switch(settings.kernel_sensors));
+        row(
+            "settings.about.diagnostics.sensorReadings",
+            match hardware
+                .and_then(|h| h.cpu_sensors.as_ref())
+                .map(|s| s.state.as_str())
+            {
+                Some(
+                    state @ ("pending" | "serviceUnavailable" | "driverUnavailable"
+                    | "moduleRejected" | "unsupported" | "noData" | "ready"),
+                ) => label(&format!("performance.cpu.sensorState.{state}")),
+                _ => unknown(),
+            },
+        );
+    }
+    let timestamp = snapshot
+        .map(|s| s.timestamp)
         .filter(|&t| t > 0)
         .and_then(|ms| {
             time::OffsetDateTime::from_unix_timestamp_nanos(i128::from(ms) * 1_000_000).ok()
@@ -192,49 +174,49 @@ fn summary(data: &HashMap<String, Value>, snapshot: &Value, view: &ViewState) ->
         .map(|t| t.to_string())
         .unwrap_or_else(unknown);
     row("settings.about.diagnostics.sampleTime", timestamp);
-    row("common.resource.cpu", string(&hardware["cpu"]["name"]));
+    row(
+        "common.resource.cpu",
+        string_opt(hardware.map(|h| h.cpu.name.as_str())),
+    );
     row(
         "settings.about.diagnostics.cpuCores",
-        match (
-            hardware["cpu"]["cores"].as_u64(),
-            hardware["cpu"]["logical"].as_u64(),
-        ) {
-            (Some(cores), Some(logical)) if cores > 0 && logical > 0 => {
+        match hardware.map(|h| (h.cpu.cores, h.cpu.logical)) {
+            Some((cores, logical)) if cores > 0 && logical > 0 => {
                 format!("{cores} / {logical}")
             }
             _ => unknown(),
         },
     );
-    let memory = hardware["memory"]["installed"]
-        .as_u64()
+    let memory = hardware
+        .map(|h| h.memory.installed)
         .filter(|&n| n > 0)
-        .or_else(|| snapshot["system"]["memTotal"].as_u64().filter(|&n| n > 0));
+        .or_else(|| snapshot.map(|s| s.system.mem_total).filter(|&n| n > 0));
     row(
         "common.resource.memory",
         memory
             .map(|n| theme::bytes(n as f64, false))
             .unwrap_or_else(unknown),
     );
-    let gpus = values(&hardware["gpus"]);
+    let gpus = hardware.map_or(&[][..], |h| &h.gpus);
     if gpus.is_empty() {
         row("common.resource.gpu", unknown());
     }
     for gpu in gpus.iter().take(32) {
-        row("common.resource.gpu", string(&gpu["info"]["name"]));
+        row("common.resource.gpu", string_opt(Some(&gpu.info.name)));
         row(
             "performance.gpu.driverVersion",
-            string(&gpu["info"]["driverVersion"]),
+            string_opt(gpu.info.driver_version.as_deref()),
         );
     }
-    for disk in values(&hardware["disks"]).iter().take(32) {
+    for disk in hardware.map_or(&[][..], |h| &h.disks).iter().take(32) {
         // Disk model and bus are useful for compatibility reports; omit serials,
         // volume labels, drive letters and device paths.
         row(
             "common.resource.disk",
             format!(
                 "{} ({})",
-                string(&disk["info"]["model"]),
-                string(&disk["info"]["bus"])
+                string_opt(Some(&disk.info.model)),
+                string_opt(Some(disk.info.bus))
             ),
         );
     }
@@ -266,6 +248,9 @@ fn summary(data: &HashMap<String, Value>, snapshot: &Value, view: &ViewState) ->
         "settings.about.diagnostics.fontSize",
         format!("{} px", view.font_size),
     );
+    // The families in use, which reports about text need.
+    row("settings.appearance.familyTitle", view.fonts[0].clone());
+    row("settings.appearance.monoTitle", view.fonts[1].clone());
     row(
         "settings.about.diagnostics.language",
         argus_core::i18n::locale().tag().into(),
@@ -276,16 +261,13 @@ fn summary(data: &HashMap<String, Value>, snapshot: &Value, view: &ViewState) ->
     );
     row(
         "settings.data.minimized.title",
-        milliseconds(&settings["minimizedInterval"]),
+        milliseconds(settings.minimized_interval),
     );
     row(
         "settings.data.tray.title",
-        milliseconds(&settings["trayInterval"]),
+        milliseconds(settings.tray_interval),
     );
-    row(
-        "settings.about.diagnostics.paused",
-        switch(Some(view.paused)),
-    );
+    row("settings.about.diagnostics.paused", switch(view.paused));
     format!(
         "{}\n\n```text\n{}\n```",
         label("settings.about.diagnostics.title"),
@@ -296,8 +278,31 @@ fn summary(data: &HashMap<String, Value>, snapshot: &Value, view: &ViewState) ->
 #[cfg(test)]
 mod tests {
     use super::{ViewState, clean, dimension, summary, switch, unknown};
-    use serde_json::{Value, json};
-    use std::collections::HashMap;
+    use crate::frontend::held::{Heard, Held};
+    use crate::settings::SettingsView;
+    use argus_app::commands::AppInfo;
+    use argus_app::config::BuildKind;
+    use argus_service::taskmgr::{TaskmgrDetail, TaskmgrState};
+    use serde_json::json;
+
+    /// What is held when a test build starts: fresh settings, and no answer
+    /// yet of the privileged service or the task manager replacement.
+    fn held() -> Held {
+        Held::new(
+            SettingsView::default(),
+            AppInfo {
+                version: "0.5.0".into(),
+                build: "0.5.0+800.g123abcd".into(),
+                build_kind: BuildKind::Test,
+                windows: Some("Windows 11 24H2 (26100.4061)".into()),
+                elevated: false,
+                updated: false,
+                task_manager: false,
+                portable: false,
+                kernel_sensors_supported: true,
+            },
+        )
+    }
 
     fn view() -> ViewState {
         ViewState {
@@ -306,6 +311,7 @@ mod tests {
             scale: 1.875,
             ui_scale: 150,
             font_size: 13,
+            fonts: ["Segoe UI Variable Text".into(), "Cascadia Mono".into()],
             interval: 500,
             paused: false,
         }
@@ -314,22 +320,37 @@ mod tests {
     #[test]
     fn report_uses_current_values_and_omits_private_snapshot_and_settings_fields() {
         crate::catalog::register();
-        let data = HashMap::from([
-            (
-                "info".into(),
-                json!({"version":"0.5.0", "build":"0.5.0+800.g123abcd", "windows":"Windows 11 24H2 (26100.4061)", "elevated":false}),
-            ),
-            (
-                "settings".into(),
-                json!({"kernelSensors":false, "minimizedInterval":10000, "trayInterval":5000, "updateProxy":"private-proxy", "rules":["private-rule"]}),
-            ),
-            (
-                "taskmgr".into(),
-                json!({"state":"conflict", "detail":"private-error", "recoveryPath":"private-path"}),
-            ),
-        ]);
-        let mut snapshot = json!({"hardware":{"cpu":{"name":"Example CPU", "cores":14, "logical":20}, "gpus":[{"info":{"name":"Example GPU", "driverVersion":"610.88", "id":"private-id"}}], "disks":[{"info":{"model":"Example SSD", "bus":"nvme", "serial":"private-serial", "volumes":["private-volume"]}}], "nics":[{"name":"private-network"}]}, "processes":[{"name":"private-process", "commandLine":"private-command"}], "sessions":[{"name":"private-account"}]});
-        let first = summary(&data, &snapshot, &view());
+        let mut held = held();
+        let settings = &mut held.settings.settings;
+        settings.minimized_interval = 10000;
+        settings.tray_interval = 5000;
+        settings.update_proxy = "private-proxy".into();
+        settings.rules = vec![argus_core::rules::ProcessRule {
+            id: "private-rule".into(),
+            name: "private-rule.exe".into(),
+            enabled: true,
+            priority: None,
+            efficiency: None,
+        }];
+        let mut replacement = argus_service::taskmgr::Status::default();
+        replacement.state = TaskmgrState::Conflict;
+        replacement.detail = TaskmgrDetail::Text {
+            message: "private-error".into(),
+        };
+        replacement.recovery_path = "private-path".into();
+        held.taskmgr = Heard::Told(replacement);
+        let snapshot: argus_core::Snapshot = serde_json::from_value(json!({
+            "hardware": {
+                "cpu": {"name": "Example CPU", "cores": 14, "logical": 20},
+                "gpus": [{"info": {"name": "Example GPU", "driverVersion": "610.88", "id": "private-id"}}],
+                "disks": [{"info": {"model": "Example SSD", "bus": "nvme", "serial": "private-serial", "volumes": ["private-volume"]}}],
+                "nics": [{"name": "private-network"}]
+            },
+            "processes": [{"name": "private-process", "commandLine": "private-command"}],
+            "sessions": [{"name": "private-account"}]
+        }))
+        .unwrap();
+        let first = summary(&held, Some(&snapshot), &view());
         for expected in [
             "0.5.0+800.g123abcd",
             "26100.4061",
@@ -347,23 +368,38 @@ mod tests {
             assert!(first.contains(expected), "{expected}");
         }
         assert!(!first.contains("private-"));
-        snapshot["hardware"]["cpu"]["name"] = json!("Changed CPU");
-        let second = summary(&data, &snapshot, &view());
+        let mut updated = snapshot.clone();
+        std::sync::Arc::make_mut(&mut updated.hardware.cpu).name = "Changed CPU".into();
+        let second = summary(&held, Some(&updated), &view());
         assert!(second.contains("Changed CPU"));
         assert!(!second.contains("Example CPU"));
+        held.info.kernel_sensors_supported = true;
+        let x64_report = summary(&held, Some(&updated), &view());
+        held.info.kernel_sensors_supported = false;
+        let arm_report = summary(&held, Some(&updated), &view());
+        assert_eq!(arm_report.lines().count() + 2, x64_report.lines().count());
     }
 
     #[test]
     fn missing_states_stay_unknown_instead_of_becoming_disabled_or_zero() {
         crate::catalog::register();
-        assert_eq!(switch(None), unknown());
-        assert_ne!(switch(Some(false)), unknown());
+        assert_ne!(switch(false), unknown());
         assert_eq!(dimension((0., 100.), 1.), unknown());
-        let report = summary(&HashMap::new(), &Value::Null, &view());
+        let mut held = held();
+        let report = summary(&held, None, &view());
         assert!(report.contains(&unknown()));
         assert!(!report.contains("0 / 0"));
         assert!(!report.contains("0 B"));
         assert!(!report.contains("1970-"));
+        // A status that could not be read says as little as one not asked
+        // for yet, and neither reads as the state a status starts from.
+        held.privilege = Heard::Nothing;
+        assert_eq!(summary(&held, None, &view()), report);
+        held.privilege = Heard::Told(argus_service::ServiceStatus::default());
+        assert_ne!(summary(&held, None, &view()), report);
+        held.privilege = Heard::NotYet;
+        held.taskmgr = Heard::Told(argus_service::taskmgr::Status::default());
+        assert_ne!(summary(&held, None, &view()), report);
     }
 
     #[test]
@@ -371,8 +407,9 @@ mod tests {
         crate::catalog::register();
         assert_eq!(clean("  CPU\n\r\t```\u{202e}X  "), "CPU   ''' X");
         assert_eq!(clean(&"x".repeat(512)).len(), 256);
-        let snapshot = json!({"hardware":{"cpu":{"name":"CPU\n```\nInjected"}}});
-        let report = summary(&HashMap::new(), &snapshot, &view());
+        let mut snapshot = argus_core::Snapshot::default();
+        std::sync::Arc::make_mut(&mut snapshot.hardware.cpu).name = "CPU\n```\nInjected".into();
+        let report = summary(&held(), Some(&snapshot), &view());
         assert_eq!(report.matches("```").count(), 2);
         assert!(!report.contains("\nInjected"));
     }
