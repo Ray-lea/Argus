@@ -148,34 +148,53 @@ impl Flyout {
                     .child(icon(glyph, p.muted).size(px(15.)).flex_shrink_0())
                     .child(div().min_w_0().child(name))
             };
+        // No taller than the work area has room for (`Anchor::tallest`):
+        // the styles and readings scroll above the buttons, which stay.
+        let scale = window.scale_factor();
+        let tallest = self.anchor.tallest((GAP * scale).round() as i32) as f32 / scale;
         div()
+            .max_h(px(tallest))
             .flex()
             .flex_col()
             .child(
+                // Its scrollbar goes in the right padding, clear of the chips.
                 div()
-                    .flex()
-                    .flex_col()
-                    .px(px(14.))
-                    .pt(px(12.))
-                    .pb(px(12. - ROW_PAD))
-                    .child(caption(label("components.taskbar.style.title")).mb(px(8.)))
-                    .child(div().grid().grid_cols(2).gap(px(6.)).children(styles))
-                    .when_some(displays, |panel, displays| {
-                        panel
-                            .child(
-                                caption(label("components.taskbar.display.title"))
-                                    .mt(px(14.))
-                                    .mb(px(8.)),
-                            )
-                            .child(div().flex().child(displays))
-                    })
+                    .id("monitor-panel-body")
+                    .relative()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .track_scroll(&self.panel_scroll)
+                    .child(scrollbar::scrollbar(
+                        "monitor-panel-scrollbar",
+                        &self.panel_scroll,
+                        p.dark,
+                    ))
                     .child(
-                        caption(label("components.metrics.title"))
-                            .mt(px(14.))
-                            .mb(px(8. - ROW_PAD)),
-                    )
-                    .children(note)
-                    .child(readings),
+                        div()
+                            .flex()
+                            .flex_col()
+                            .px(px(14.))
+                            .pt(px(12.))
+                            .pb(px(12. - ROW_PAD))
+                            .child(caption(label("components.taskbar.style.title")).mb(px(8.)))
+                            .child(div().grid().grid_cols(2).gap(px(6.)).children(styles))
+                            .when_some(displays, |panel, displays| {
+                                panel
+                                    .child(
+                                        caption(label("components.taskbar.display.title"))
+                                            .mt(px(14.))
+                                            .mb(px(8.)),
+                                    )
+                                    .child(div().flex().child(displays))
+                            })
+                            .child(
+                                caption(label("components.metrics.title"))
+                                    .mt(px(14.))
+                                    .mb(px(8. - ROW_PAD)),
+                            )
+                            .children(note)
+                            .child(readings),
+                    ),
             )
             // The settings and moving the monitor on the left, turning it off
             // on the right. Where the three do not fit in one line, as in
@@ -183,6 +202,7 @@ impl Flyout {
             // on the right.
             .child(
                 div()
+                    .flex_shrink_0()
                     .flex()
                     .flex_wrap()
                     .items_center()
