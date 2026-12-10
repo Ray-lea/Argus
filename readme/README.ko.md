@@ -35,6 +35,8 @@
 <a href="https://trendshift.io/repositories/310031?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-310031" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/310031/daily?language=Rust" alt="Ray-lea/Argus | Trendshift Rust" width="250" height="55"/></a>
 <a href="https://upstar.dev/r/Ray-lea/Argus"><picture><source media="(prefers-color-scheme: dark)" srcset="https://upstar.dev/badge/Ray-lea/Argus/day/windows-dark.svg"><img alt="Upstar: #1 Riser Of The Day in Windows, December 6, 2026" src="https://upstar.dev/badge/Ray-lea/Argus/day/windows.svg" width="250" height="55"></picture></a>
 
+[GPUI Kit 공식 추천 앱](https://gpui-kit.com/apps/)으로 선정되었으며, 루안이펑(阮一峰)의 [《科技爱好者周刊》 제422호](https://www.ruanyifeng.com/blog/2026/12/weekly-issue-422.html)(중국어)에도 소개되었습니다.
+
 [주요 기능](#features) · [다운로드](#download) · [소스에서 빌드](#build-from-source) · [바로 가기 키](#keyboard-shortcuts) · [문서](#documentation) · [커뮤니티](#community)
 
 </div>
