@@ -1,0 +1,229 @@
+//! Only inspection data adapts here. The same DataTable as the main lists owns
+//! virtual rows, headers, column resizing, keyboard selection and accessibility.
+use super::*;
+use argus_core::inspector::{Entry, Report};
+use gpui_kit::component::{
+    Sizable,
+    table::{Column, DataTable, TableDelegate, TableState},
+};
+
+pub(in crate::frontend) struct InspectionTable {
+    kind: Kind,
+    report: Option<Arc<Report>>,
+    columns: Vec<Column>,
+    width: f32,
+    font: Pixels,
+    locale: argus_core::i18n::Locale,
+}
+
+impl InspectionTable {
+    fn value(&self, row: usize, col: usize) -> String {
+        let Some(entry) = self.report.as_ref().and_then(|r| r.entries.get(row)) else {
+            return String::new();
+        };
+        let raw = cells(entry).get(col).cloned().unwrap_or_default();
+        // Format counts regionally; preserve hexadecimal addresses and NT codes.
+        if matches!(
+            (entry, col),
+            (Entry::Module { .. }, 1) | (Entry::Thread { .. }, 5 | 6)
+        ) {
+            raw.parse::<f64>().map(theme::count).unwrap_or(raw)
+        } else {
+            raw
+        }
+    }
+    fn numeric(&self, col: usize) -> bool {
+        match self.kind {
+            Kind::Handles => matches!(col, 0 | 3),
+            Kind::Modules => col < 2,
+            Kind::Threads => true,
+        }
+    }
+}
+
+impl TableDelegate for InspectionTable {
+    fn columns_count(&self, _: &App) -> usize {
+        self.columns.len()
+    }
+    fn rows_count(&self, _: &App) -> usize {
+        self.report.as_ref().map_or(0, |r| r.entries.len())
+    }
+    fn column(&self, col: usize, _: &App) -> Column {
+        self.columns[col].clone()
+    }
+    fn render_th(
+        &mut self,
+        col: usize,
+        _: &mut Window,
+        cx: &mut Context<TableState<Self>>,
+    ) -> impl IntoElement {
+        div()
+            .size_full()
+            .px(px(10.))
+            .flex()
+            .items_center()
+            .text_size(theme::font(12.))
+            .text_color(Palette::current(cx).muted)
+            .when(self.numeric(col), |d| d.justify_end())
+            .child(div().truncate().child(self.columns[col].name.clone()))
+    }
+    fn render_td(
+        &mut self,
+        row: usize,
+        col: usize,
+        _: &mut Window,
+        cx: &mut Context<TableState<Self>>,
+    ) -> impl IntoElement {
+        let text = self.value(row, col);
+        let hint = text.clone();
+        div()
+            .id(("inspection-cell", row * self.columns.len() + col))
+            .size_full()
+            .px(px(10.))
+            .flex()
+            .items_center()
+            .text_size(theme::font(13.))
+            .text_color(Palette::current(cx).ink)
+            .font_features(theme::tabular())
+            .when(self.numeric(col), |d| d.justify_end())
+            .child(div().min_w_0().truncate().child(text))
+            .tooltip(move |window, cx| {
+                widgets::wrapping_tooltip(hint.clone().into(), px(600.), window, cx)
+            })
+    }
+    fn cell_label(&self, row: usize, col: usize, _: &App) -> Option<SharedString> {
+        Some(self.value(row, col).into())
+    }
+    fn render_empty(
+        &mut self,
+        _: &mut Window,
+        cx: &mut Context<TableState<Self>>,
+    ) -> impl IntoElement {
+        div()
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_color(Palette::current(cx).muted)
+            .child(label(if self.report.is_none() {
+                "details.inspector.loading"
+            } else {
+                "common.none"
+            }))
+    }
+}
+
+impl Desktop {
+    pub(super) fn inspection_table(
+        &mut self,
+        kind: Kind,
+        report: Option<Arc<Report>>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let p = self.nav.palette;
+        // Match the modal's width and account for body padding and table rails.
+        let width = (f32::from(window.bounds().size.width) - 80.).clamp(240., 916.);
+        let font = theme::font(13.);
+        let locale = argus_core::i18n::locale();
+        let table = self
+            .overlay
+            .inspector_table
+            .get_or_insert_with(|| {
+                cx.new(|cx| {
+                    TableState::new(
+                        InspectionTable {
+                            kind,
+                            report: None,
+                            columns: Vec::new(),
+                            width: 0.,
+                            font: px(0.),
+                            locale,
+                        },
+                        window,
+                        cx,
+                    )
+                    .col_selectable(false)
+                    .sortable(false)
+                    .col_movable(false)
+                })
+            })
+            .clone();
+        table.update(cx, |state, cx| {
+            let data = state.delegate_mut();
+            let same_report = match (&data.report, &report) {
+                (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+                (None, None) => true,
+                _ => false,
+            };
+            if data.kind != kind
+                || !same_report
+                || data.width != width
+                || data.font != font
+                || data.locale != locale
+                || data.columns.is_empty()
+            {
+                let scale = f32::from(font) / 13.;
+                let widths: &[f32] = match kind {
+                    Kind::Handles => &[84., 150., 0., 112.],
+                    Kind::Modules => &[160., 112., 0.],
+                    Kind::Threads => &[80., 160., 80., 85., 120., 145., 130.],
+                };
+                let fixed: f32 = widths.iter().sum::<f32>() * scale;
+                data.columns = headings(kind)
+                    .iter()
+                    .zip(widths)
+                    .map(|(key, size)| {
+                        let header =
+                            f32::from(theme::text_width(&label(key), theme::font(12.), window, cx))
+                                + 32.;
+                        let sized = if *size == 0. {
+                            (width - fixed - 12.).max(220. * scale)
+                        } else {
+                            size * scale
+                        };
+                        Column::new(*key, label(key))
+                            .width(px(sized.max(header)))
+                            .resizable(true)
+                    })
+                    .collect();
+                data.kind = kind;
+                data.report = report;
+                data.width = width;
+                data.font = font;
+                data.locale = locale;
+                state.refresh(cx);
+            }
+        });
+        let state = table.read(cx);
+        let vertical = state.vertical_scroll_handle.0.borrow().base_handle.clone();
+        let horizontal = state.horizontal_scroll_handle.as_ref().clone();
+        let id = table.entity_id();
+        div()
+            .relative()
+            .w_full()
+            .h(px(330.) + theme::text_growth(13., 1.4) * 10.)
+            .pb(px(scrollbar::SIZE))
+            .overflow_hidden()
+            .border_1()
+            .border_color(p.stroke)
+            .rounded(px(6.))
+            .child(scrollbar::wheel_glide(&vertical, &horizontal, id))
+            .child(
+                DataTable::new(&table)
+                    .small()
+                    .header_row_height(px(34.) + theme::text_growth(12., 1.4))
+                    .bordered(false)
+                    .fixed_cols_border(false)
+                    .stripe(false)
+                    .scrollbar_visible(false, false),
+            )
+            .child(scrollbar::scrollbar("inspection-vertical", &vertical, p.dark).view(id))
+            .child(
+                scrollbar::scrollbar("inspection-horizontal", &horizontal, p.dark)
+                    .horizontal()
+                    .view(id),
+            )
+            .into_any_element()
+    }
+}

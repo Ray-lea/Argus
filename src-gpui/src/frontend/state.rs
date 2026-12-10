@@ -306,7 +306,9 @@ pub(in crate::frontend) struct OverlayModalState {
     /// File-lock searches started.
     pub lock_searches: u64,
     pub inspector_generation: u64,
-    pub inspector_scroll: UniformListScrollHandle,
+    pub inspector_table: Option<
+        Entity<gpui_kit::component::table::TableState<super::dialogs::inspector::InspectionTable>>,
+    >,
     /// Error messages surfaced on settings cards and inline controls.
     pub errors: HashMap<String, String>,
     /// Whether the active Explorer restart was triggered from file-lock detection.

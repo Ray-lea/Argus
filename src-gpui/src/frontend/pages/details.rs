@@ -1198,7 +1198,7 @@ impl Desktop {
             .child(controls)
     }
 
-    fn details_process_icon(
+    pub(in crate::frontend) fn details_process_icon(
         &self,
         process: &argus_core::ProcessRow,
         _window: &mut Window,

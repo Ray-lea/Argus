@@ -430,6 +430,7 @@ impl Desktop {
         }
         if closed.kind == ModalKind::Inspector {
             self.held.forget(&Answer::Inspector);
+            self.overlay.inspector_table = None;
         }
         if !self
             .overlay
@@ -929,7 +930,7 @@ impl Desktop {
             }
             ModalKind::Inspector => {
                 let dialog = self.surface(dialog, id, 960., 16., window, cx);
-                self.inspector_dialog(dialog, &modal, cx)
+                self.inspector_dialog(dialog, &modal, window, cx)
             }
             ModalKind::Update | ModalKind::WhatsNew => {
                 let dialog = self.surface(dialog, id, 620., 32., window, cx);

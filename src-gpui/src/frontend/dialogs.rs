@@ -1,7 +1,7 @@
 use super::*;
 mod file_lock;
 mod frame;
-mod inspector;
+pub(in crate::frontend) mod inspector;
 mod outcomes;
 mod presence;
 mod process_actions;
