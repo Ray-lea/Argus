@@ -211,7 +211,7 @@
     "desc": "Seçilen değerleri görev çubuğunda gösterir. Tıklama pencereyi gösterir veya gizler; sağ tıklama, stili ve gösterilen değerleri değiştirmek için bir panel açar.",
     "place": {
       "title": "Konum",
-      "desc": "“Sol taraf” yalnızca düğmeleri ortalanmış Windows 11 görev çubuğu için geçerlidir ve dikey görev çubuğunda üst kısım anlamına gelir. Diğer durumlarda izleyici sistem tepsisinin yanında görünür.",
+      "desc": "“Sol taraf” dikey görev çubuğunda üst kısım anlamına gelir. Yerleşik Windows 11 görev çubuğunun düğmeleri sola hizalıysa izleyici yine sistem tepsisinin yanında görünür.",
       "tray": "Sistem tepsisinin yanında",
       "start": "Sol taraf"
     },

@@ -211,7 +211,7 @@
     "desc": "Zeigt die ausgewählten Werte in der Taskleiste. Ein Klick zeigt oder verbirgt das Fenster, ein Rechtsklick öffnet einen Bereich, in dem sich Stil und angezeigte Werte ändern lassen.",
     "place": {
       "title": "Position",
-      "desc": "„Linke Seite“ gilt nur für die Taskleiste von Windows 11 mit zentrierten Schaltflächen, bei einer senkrechten Taskleiste für deren oberes Ende. Andernfalls erscheint die Anzeige neben dem Infobereich.",
+      "desc": "„Linke Seite“ bezeichnet bei einer senkrechten Taskleiste deren oberes Ende. Sind die Schaltflächen der nativen Taskleiste von Windows 11 links ausgerichtet, erscheint die Anzeige weiterhin neben dem Infobereich.",
       "tray": "Neben dem Infobereich",
       "start": "Linke Seite"
     },

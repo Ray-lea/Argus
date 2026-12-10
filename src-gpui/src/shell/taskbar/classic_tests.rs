@@ -4,6 +4,10 @@ use argus_view_logic::taskbar_layout::Cell;
 
 thread_local! {
     static RESIZES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// Explorer lays the buttons out anew while the monitor resizes them,
+    /// once (along a horizontal taskbar): their strip shortened by so much,
+    /// as the tray fills in, and the buttons from their start to its end.
+    static RELAID: std::cell::Cell<Option<i32>> = const { std::cell::Cell::new(None) };
 }
 
 unsafe extern "system" fn button_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
@@ -11,6 +15,26 @@ unsafe extern "system" fn button_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM
         let position = unsafe { &mut *(l.0 as *mut WINDOWPOS) };
         if !position.flags.contains(SWP_NOSIZE) {
             RESIZES.set(RESIZES.get() + 1);
+            if let Some(shorter) = RELAID.take() {
+                let strip = unsafe { GetParent(hwnd) }.unwrap();
+                let [left, top, right, bottom] = rect_of(strip).unwrap();
+                let length = right - left - shorter;
+                unsafe {
+                    SetWindowPos(
+                        strip,
+                        None,
+                        0,
+                        0,
+                        length,
+                        bottom - top,
+                        SWP_NOMOVE | SWP_NOACTIVATE | SWP_NOZORDER,
+                    )
+                    .unwrap();
+                }
+                let start = rect_of(hwnd).unwrap()[0] - left;
+                position.x = start;
+                position.cx = length - start;
+            }
             let minimum = unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) } as i32;
             position.cx = position.cx.max(minimum);
         }
@@ -134,6 +158,58 @@ impl Fixture {
     fn button_length(&self) -> i32 {
         let r = rect_of(self.buttons).unwrap();
         r[self.axis + 2] - r[self.axis]
+    }
+
+    fn place_at_start(&self) {
+        self.worker.shared.state.lock().unwrap().place = TaskbarPlace::Start;
+    }
+
+    fn gap(&self) -> i32 {
+        let scale = unsafe { GetDpiForWindow(self.host) }.max(96) as f32 / 96.;
+        (4. * scale).round() as i32
+    }
+
+    /// Where the buttons' strip starts on screen, along the taskbar.
+    fn origin(&self) -> i32 {
+        let strip = unsafe { GetParent(self.buttons) }.unwrap();
+        rect_of(strip).unwrap()[self.axis]
+    }
+
+    /// Where the buttons start and end along their strip, relative to it.
+    fn span(&self) -> (i32, i32) {
+        let r = rect_of(self.buttons).unwrap();
+        let origin = self.origin();
+        (r[self.axis] - origin, r[self.axis + 2] - origin)
+    }
+
+    /// Lays the buttons from `start` to `end` along their strip, as
+    /// Explorer or another program would.
+    fn lay(&self, (start, end): (i32, i32)) {
+        let [x, y, width, height] = if self.axis == 1 {
+            [0, start, 48, end - start]
+        } else {
+            [start, 0, end - start, 48]
+        };
+        unsafe {
+            SetWindowPos(
+                self.buttons,
+                None,
+                x,
+                y,
+                width,
+                height,
+                SWP_NOACTIVATE | SWP_NOZORDER,
+            )
+            .unwrap();
+        }
+    }
+
+    /// The monitor's window along the taskbar, relative to the buttons'
+    /// strip: where it starts and ends.
+    fn monitor(&self) -> (i32, i32) {
+        let r = rect_of(self.worker.window.unwrap()).unwrap();
+        let origin = self.origin();
+        (r[self.axis] - origin, r[self.axis + 2] - origin)
     }
 }
 
@@ -272,6 +348,14 @@ fn classic_bar_takes_the_space_before_a_centred_start_button_without_narrowing()
     bar.worker.shared.state.lock().unwrap().place = TaskbarPlace::Start;
     register(START_CLASS, Some(stand_in_procedure), None);
     let start = window(START_CLASS, Some(bar.host), [400, 0, 45, 48]);
+    // StartAllBack keeps the weather at the taskbar's start, shown (on a
+    // taskbar that is not).
+    let weather_class = w!("SIBTrayButton");
+    register(weather_class, Some(stand_in_procedure), None);
+    let weather = window(weather_class, Some(bar.host), [0, 0, 72, 48]);
+    unsafe {
+        let _ = ShowWindow(weather, SW_SHOWNOACTIVATE);
+    }
     let move_start = |x| unsafe {
         SetWindowPos(
             start,
@@ -286,18 +370,19 @@ fn classic_bar_takes_the_space_before_a_centred_start_button_without_narrowing()
     };
     let before_start = |bar: &Fixture| {
         let monitor = rect_of(bar.worker.window.unwrap()).unwrap();
-        monitor[0] > rect_of(bar.host).unwrap()[0] && monitor[2] < rect_of(start).unwrap()[0]
+        monitor[0] > rect_of(weather).unwrap()[2] && monitor[2] < rect_of(start).unwrap()[0]
     };
     bar.refresh();
     assert!(before_start(&bar));
     assert_eq!(bar.button_length(), 196);
 
-    // The start button at the taskbar's start: by the tray, in room the
-    // buttons give up.
+    // The start button at the taskbar's start: at the buttons' start, in
+    // room they give up there.
     move_start(0);
     bar.refresh();
+    let natural = rect_of(bar.buttons).unwrap()[2] - 196;
     let monitor = rect_of(bar.worker.window.unwrap()).unwrap();
-    assert!(rect_of(bar.buttons).unwrap()[2] < monitor[0]);
+    assert!(monitor[0] > natural && monitor[2] < rect_of(bar.buttons).unwrap()[0]);
     assert!(bar.button_length() < 196);
 
     // Centred again: before it, the buttons given their length back.
@@ -429,6 +514,346 @@ fn classic_bar_leaves_buttons_another_program_narrowed_beside_it() {
     assert_eq!(RESIZES.get(), resizes);
     bar.worker.detach();
     assert_eq!(bar.button_length(), 196);
+}
+
+#[test]
+fn classic_bar_at_the_start_narrows_the_buttons_from_theirs_and_restores_them_on_either_axis() {
+    for vertical in [false, true] {
+        let mut bar = Fixture::new(vertical);
+        bar.place_at_start();
+        let natural = bar.span();
+        bar.refresh();
+        // A gap after where the buttons started, which now start a gap
+        // after it and end where they did.
+        let monitor = bar.monitor();
+        let narrowed = bar.span();
+        assert_eq!(monitor.0, natural.0 + bar.gap());
+        assert_eq!(narrowed.0, monitor.1 + bar.gap());
+        assert_eq!(narrowed.1, natural.1);
+        assert!((1..6).contains(&bar.worker.layout.tiles.len()));
+        let resizes = RESIZES.get();
+        bar.refresh();
+        assert_eq!(RESIZES.get(), resizes);
+
+        unsafe {
+            SetWindowPos(
+                bar.host,
+                None,
+                30,
+                30,
+                0,
+                0,
+                SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOZORDER,
+            )
+            .unwrap();
+        }
+        bar.refresh();
+        assert_eq!(bar.span(), narrowed);
+        assert_eq!(bar.monitor(), monitor);
+        bar.worker.detach();
+        assert_eq!(bar.span(), natural);
+    }
+}
+
+#[test]
+fn classic_bar_gives_the_buttons_one_edge_back_before_it_takes_the_other() {
+    let mut bar = Fixture::new(false);
+    let natural = bar.span();
+    bar.place_at_start();
+    bar.refresh();
+    let at_start = bar.span();
+    assert!(at_start.0 > natural.0);
+    assert_eq!(at_start.1, natural.1);
+
+    bar.worker.shared.state.lock().unwrap().place = TaskbarPlace::Tray;
+    bar.refresh();
+    let by_tray = bar.span();
+    assert_eq!(by_tray.0, natural.0);
+    assert!(by_tray.1 < natural.1);
+    assert_eq!(bar.monitor().0, by_tray.1 + bar.gap());
+
+    bar.place_at_start();
+    bar.refresh();
+    assert_eq!(bar.span(), at_start);
+    bar.worker.detach();
+    assert_eq!(bar.span(), natural);
+}
+
+#[test]
+fn classic_bar_at_the_start_holds_its_place_while_the_shell_nudges_or_lays_out_the_buttons() {
+    let mut bar = Fixture::new(false);
+    bar.place_at_start();
+    let natural = bar.span();
+    bar.refresh();
+    let monitor = bar.monitor();
+    let narrowed = bar.span();
+    // Explorer lays the narrowed buttons out a few pixels sooner, later or
+    // shorter: still the monitor's narrowing, not a new start of their own.
+    for (shift, change) in [(-3, 0), (3, 0), (2, -2), (-6, 0), (-1, 1), (0, -6)] {
+        bar.lay((narrowed.0 + shift, narrowed.1 + change));
+        for _ in 0..3 {
+            bar.refresh();
+            assert_eq!(bar.monitor(), monitor);
+            assert!(bar.span().0 > monitor.1);
+        }
+    }
+    // Laid out anew from their own start: narrowed again, just so.
+    bar.lay(natural);
+    bar.refresh();
+    assert_eq!(bar.span(), narrowed);
+    assert_eq!(bar.monitor(), monitor);
+    let resizes = RESIZES.get();
+    bar.refresh();
+    assert_eq!(RESIZES.get(), resizes);
+    bar.worker.detach();
+    assert_eq!(bar.span(), natural);
+}
+
+#[test]
+fn classic_bar_at_the_start_remembers_the_minimum_explorer_keeps() {
+    let mut bar = Fixture::new(false);
+    bar.place_at_start();
+    let natural = bar.span();
+    unsafe { SetWindowLongPtrW(bar.buttons, GWLP_USERDATA, 160) };
+    bar.refresh();
+    assert!(bar.worker.window.is_none());
+    assert_eq!(bar.span(), natural);
+    let attempts = RESIZES.get();
+    for _ in 0..3 {
+        bar.refresh();
+    }
+    assert_eq!(RESIZES.get(), attempts);
+
+    // Laid out longer: room for some readings, the buttons kept at least as
+    // long as Explorer lets them be.
+    let longer = (natural.1 - 420, natural.1);
+    bar.lay(longer);
+    bar.refresh();
+    assert!(bar.worker.window.is_some());
+    let (start, end) = bar.span();
+    assert_eq!(end, longer.1);
+    assert!((160..420).contains(&(end - start)));
+    assert!(start > bar.monitor().1);
+    let attempts = RESIZES.get();
+    bar.refresh();
+    assert_eq!(RESIZES.get(), attempts);
+    bar.worker.detach();
+    assert_eq!(bar.span(), longer);
+}
+
+#[test]
+fn classic_bar_asks_again_when_explorer_lays_the_buttons_out_anew_meanwhile() {
+    // Laid out anew as they were, or in a strip the tray shortened: not a
+    // minimum of Explorer's, which would leave the monitor no room.
+    for at_start in [false, true] {
+        for shorter in [0, 48] {
+            let mut bar = Fixture::new(false);
+            if at_start {
+                bar.place_at_start();
+            }
+            let natural = bar.span();
+            let strip = natural.1 - shorter;
+            RELAID.set(Some(shorter));
+            bar.refresh();
+            assert_eq!(RELAID.get(), None);
+            assert!(bar.worker.window.is_some());
+            let (start, end) = bar.span();
+            if at_start {
+                assert!(start > bar.monitor().1);
+                assert_eq!(end, strip);
+            } else {
+                assert_eq!(start, natural.0);
+                assert!(end < bar.monitor().0);
+                assert!(bar.monitor().1 <= strip);
+            }
+            let resizes = RESIZES.get();
+            bar.refresh();
+            assert_eq!(RESIZES.get(), resizes);
+            bar.worker.detach();
+            assert_eq!(bar.span(), (natural.0, strip));
+        }
+    }
+}
+
+#[test]
+fn classic_bar_at_the_start_brings_buttons_left_past_their_strip_back_within_it() {
+    let mut bar = Fixture::new(false);
+    bar.place_at_start();
+    bar.worker.shared.state.lock().unwrap().groups.truncate(1);
+    let natural = bar.span();
+    bar.refresh();
+    let monitor = bar.monitor();
+    let narrowed = bar.span();
+    assert_eq!(narrowed.1, natural.1);
+    // Explorer shortens the strip under them, as the tray fills in while it
+    // starts, and leaves them reaching past its end, their last buttons
+    // hidden.
+    let strip = unsafe { GetParent(bar.buttons) }.unwrap();
+    let [left, top, right, bottom] = rect_of(strip).unwrap();
+    unsafe {
+        SetWindowPos(
+            strip,
+            None,
+            0,
+            0,
+            right - left - 48,
+            bottom - top,
+            SWP_NOMOVE | SWP_NOACTIVATE | SWP_NOZORDER,
+        )
+        .unwrap();
+    }
+    assert_eq!(bar.span(), narrowed);
+    bar.refresh();
+    assert_eq!(bar.monitor(), monitor);
+    assert_eq!(bar.span(), (narrowed.0, natural.1 - 48));
+    let resizes = RESIZES.get();
+    bar.refresh();
+    assert_eq!(RESIZES.get(), resizes);
+    bar.worker.detach();
+    assert_eq!(bar.span(), (natural.0, natural.1 - 48));
+}
+
+#[test]
+fn classic_bar_keeps_the_offset_from_the_buttons_start_and_stops_where_the_room_ends() {
+    let mut bar = Fixture::new(false);
+    bar.place_at_start();
+    let natural = bar.span();
+    bar.refresh();
+    let monitor = bar.monitor();
+    let scale = unsafe { GetDpiForWindow(bar.host) }.max(96) as f32 / 96.;
+    bar.worker.shared.state.lock().unwrap().offsets = TaskbarOffsets { tray: 0, start: 20 };
+    bar.refresh();
+    let moved = bar.monitor();
+    assert_eq!(moved.0, monitor.0 + (20. * scale).round() as i32);
+    assert_eq!(bar.span().0, moved.1 + bar.gap());
+    // Past the room, the monitor stops at its end with a reading.
+    bar.worker.shared.state.lock().unwrap().offsets.start = 4000;
+    bar.refresh();
+    let far = bar.monitor();
+    assert!(far.0 > moved.0);
+    assert_eq!(bar.worker.layout.tiles.len(), 1);
+    assert!(!bar.worker.layout.cut.is_empty());
+    assert!(bar.span().0 > far.1);
+    assert_eq!(bar.span().1, natural.1);
+    bar.worker.detach();
+    assert_eq!(bar.span(), natural);
+}
+
+/// Another program narrowing the buttons for a window of its own as
+/// TrafficMonitor does: whenever their length is not the one it set last,
+/// it takes them for whole and takes its window's length off their end (by
+/// the tray) or their start (on its left side).
+struct Other {
+    at_end: bool,
+    own: i32,
+    set: Option<i32>,
+}
+
+impl Other {
+    fn check(&mut self, bar: &Fixture) {
+        let (start, end) = bar.span();
+        if self.set == Some(end - start) {
+            return;
+        }
+        let span = if self.at_end {
+            (start, end - self.own)
+        } else {
+            (start + self.own, end)
+        };
+        bar.lay(span);
+        self.set = Some(span.1 - span.0);
+    }
+}
+
+#[test]
+fn classic_bar_at_the_start_shares_the_buttons_with_another_program_narrowing_them() {
+    for at_end in [true, false] {
+        let mut bar = Fixture::new(false);
+        bar.place_at_start();
+        {
+            // One reading: the buttons keep most of their length.
+            let mut state = bar.worker.shared.state.lock().unwrap();
+            state.groups.truncate(1);
+            state.offsets = TaskbarOffsets { tray: 0, start: 20 };
+        }
+        let natural = bar.span();
+        let mut other = Other {
+            at_end,
+            own: (natural.1 - natural.0) / 6,
+            set: None,
+        };
+        assert!(other.own > 2 * bar.gap());
+        // Both have their way once, then neither moves the buttons again.
+        let settle = |bar: &mut Fixture, other: &mut Other| {
+            for _ in 0..3 {
+                bar.refresh();
+                other.check(bar);
+            }
+            let resizes = RESIZES.get();
+            let (span, monitor) = (bar.span(), bar.monitor());
+            for _ in 0..3 {
+                bar.refresh();
+                other.check(bar);
+                assert_eq!(bar.span(), span);
+                assert_eq!(bar.monitor(), monitor);
+            }
+            assert_eq!(RESIZES.get(), resizes);
+            assert!(span.0 > monitor.1);
+            (span, monitor)
+        };
+        let (first, monitor) = settle(&mut bar, &mut other);
+        let ours = monitor.1 + bar.gap();
+        if at_end {
+            assert_eq!(first, (ours, natural.1 - other.own));
+        } else {
+            assert_eq!(first, (ours + other.own, natural.1));
+        }
+        // Wanting less room, the monitor gives the buttons back their start;
+        // the other program takes its share once more, not more each time.
+        bar.worker.shared.state.lock().unwrap().offsets.start = 0;
+        let (second, monitor) = settle(&mut bar, &mut other);
+        let ours = monitor.1 + bar.gap();
+        assert!(ours < first.0);
+        if at_end {
+            assert_eq!(second, (ours, natural.1 - other.own));
+        } else {
+            assert_eq!(second, (ours + other.own, natural.1));
+        }
+        bar.worker.detach();
+        assert_eq!(bar.span().0, natural.0);
+    }
+}
+
+#[test]
+fn classic_bar_moved_by_hand_at_the_start_lies_where_it_was_moved_to() {
+    let mut bar = Fixture::new(false);
+    bar.place_at_start();
+    // One reading, as long wherever it lies.
+    bar.worker.shared.state.lock().unwrap().groups.truncate(1);
+    let natural = bar.span();
+    bar.worker.adjusting = Some(adjust::Adjusting::default());
+    bar.refresh();
+    let adjusting = bar.worker.adjusting.as_ref().unwrap();
+    assert_eq!(adjusting.side, Some(TaskbarPlace::Start));
+    assert!(adjusting.reach.unwrap().most > 0);
+    // The window covers the room, from a gap after the buttons' own start.
+    assert_eq!(bar.monitor().0, natural.0 + bar.gap());
+    let before = bar.span();
+    let adjusting = bar.worker.adjusting.as_mut().unwrap();
+    adjusting.offset = 10;
+    adjusting.moved = true;
+    bar.refresh();
+    let scale = unsafe { GetDpiForWindow(bar.host) }.max(96) as f32 / 96.;
+    assert_eq!(bar.span().0, before.0 + (10. * scale).round() as i32);
+    bar.worker.end_adjusting(true);
+    assert_eq!(
+        bar.worker.shared.state.lock().unwrap().offsets,
+        TaskbarOffsets { tray: 0, start: 10 }
+    );
+    bar.refresh();
+    assert_eq!(bar.span().0, before.0 + (10. * scale).round() as i32);
+    bar.worker.detach();
+    assert_eq!(bar.span(), natural);
 }
 
 /// How many times the monitor asked the main window (here: its taskbar) to
