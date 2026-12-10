@@ -1540,6 +1540,8 @@ impl Desktop {
             .focus_handle(cx)
             .is_focused(window);
         let section_searching = self.section_searching(window, cx);
+        let history_searching = self.history_searching(window, cx);
+        let typing = searching || section_searching || self.other_input_focused(window, cx);
         if key == "escape" {
             if self.process.picking_window {
                 self.cancel_window_pick(cx);
@@ -1552,6 +1554,13 @@ impl Desktop {
                 && (section_searching || !self.section_search_query(page, cx).is_empty())
             {
                 self.clear_section_search(page, window, cx);
+                self.nav.focus.focus(window, cx);
+                cx.notify();
+            } else if self.nav.page == Page::History
+                && self.history_has_search()
+                && (history_searching || !self.history_search_query(cx).is_empty())
+            {
+                self.clear_history_search(window, cx);
                 self.nav.focus.focus(window, cx);
                 cx.notify();
             } else if searching || !self.process.query.is_empty() {
@@ -1597,14 +1606,12 @@ impl Desktop {
                 return;
             }
             if key == "f" {
-                if !self.focus_section_search(window, cx) {
-                    self.focus_process_search(window, cx);
-                }
+                self.focus_page_search(window, cx);
                 cx.stop_propagation();
                 return;
             }
             // "Run new task" from the page bar's "More", but not while typing.
-            if key == "n" && !searching && !section_searching {
+            if key == "n" && !typing {
                 self.act(FrontendAction::Dialog("task".into(), json!({})), window, cx);
                 cx.stop_propagation();
                 return;
@@ -1628,6 +1635,9 @@ impl Desktop {
                 self.nav.focus.focus(window, cx);
                 cx.stop_propagation();
             }
+            return;
+        }
+        if typing {
             return;
         }
         let list_page = self.nav.page.is_list();
@@ -1785,8 +1795,8 @@ impl Desktop {
             }
             return;
         }
-        if key == "/" && !m.control && !m.alt {
-            self.focus_process_search(window, cx);
+        if key == "/" && !m.control && !m.alt && !m.platform {
+            self.focus_page_search(window, cx);
             cx.stop_propagation();
             return;
         }
@@ -1831,17 +1841,25 @@ impl Desktop {
             1800,
         );
     }
-    /// Ctrl+F and "/": the process search, with its text selected.
-    fn focus_process_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.nav.page != Page::Processes {
-            self.act(FrontendAction::Page(Page::Processes), window, cx);
-        }
-        self.process
-            .search
-            .update(cx, |state, cx| state.focus(window, cx));
+    /// Focuses `input` and selects its existing text.
+    pub(in crate::frontend) fn focus_search_input(
+        input: &Entity<InputState>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        input.update(cx, |state, cx| state.focus(window, cx));
         window.defer(cx, |window, cx| {
             window.dispatch_action(Box::new(gpui_kit::component::input::SelectAll), cx);
         });
+    }
+
+    /// Whether any page or form text input holds keyboard focus.
+    fn other_input_focused(&self, window: &Window, cx: &App) -> bool {
+        self.overlay
+            .inputs
+            .values()
+            .chain(self.overlay.forms.values())
+            .any(|input| input.read(cx).focus_handle(cx).is_focused(window))
     }
 
     /// Whether the input stored under `key` in `overlay.inputs` is drawn in the
@@ -1888,6 +1906,31 @@ impl Desktop {
             .any(|input| input.read(cx).focus_handle(cx).is_focused(window));
         if hidden_title_search || hidden_overlay_input || hidden_form_input {
             self.nav.focus.focus(window, cx);
+        }
+    }
+
+    /// Ctrl+F and `/`: focuses the active page's search box (switching to the
+    /// process page when the active page does not draw one) and selects its text.
+    fn focus_page_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        use argus_view_logic::page::SearchTarget;
+        match self.nav.page.search_target(self.history_has_search()) {
+            SearchTarget::TitleBar => {
+                Self::focus_search_input(&self.process.search.clone(), window, cx);
+                cx.notify();
+            }
+            SearchTarget::SectionRail => {
+                self.focus_section_search(window, cx);
+            }
+            SearchTarget::HistoryTable => {
+                self.focus_history_search(window, cx);
+            }
+            SearchTarget::Processes => {
+                if self.nav.page != Page::Processes {
+                    self.act(FrontendAction::Page(Page::Processes), window, cx);
+                }
+                Self::focus_search_input(&self.process.search.clone(), window, cx);
+                cx.notify();
+            }
         }
     }
     /// Enter or a double click: what the row's page does with it.

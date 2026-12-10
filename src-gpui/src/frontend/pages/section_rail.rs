@@ -335,10 +335,7 @@ impl Desktop {
             return false;
         };
         let input = self.section_search_input(page, window, cx);
-        input.update(cx, |state, cx| state.focus(window, cx));
-        window.defer(cx, |window, cx| {
-            window.dispatch_action(Box::new(gpui_kit::component::input::SelectAll), cx);
-        });
+        Self::focus_search_input(&input, window, cx);
         cx.notify();
         true
     }
