@@ -70,10 +70,33 @@ pub fn link_speed(bits_per_second: f64) -> String {
     }
 }
 
+/// Whether a connection's link speed reads per direction rather than as one
+/// figure: Wi-Fi negotiates each direction's rate separately, so its rows
+/// stay split even while the two happen to match, and so does any other link
+/// whose directions differ.
+pub fn link_speed_per_direction(kind: &str, receive: u64, transmit: u64) -> bool {
+    kind == "wifi" || receive != transmit
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{ByteUnit, ByteUnitExt, link_speed};
+    use super::{ByteUnit, ByteUnitExt, link_speed, link_speed_per_direction};
     use crate::regional::numeric;
+
+    #[test]
+    fn wifi_and_asymmetric_links_read_per_direction() {
+        const MBPS: u64 = 1_000_000;
+        assert!(link_speed_per_direction("wifi", 1201 * MBPS, 648 * MBPS));
+        // Split even while equal, so the rows do not come and go as rates move.
+        assert!(link_speed_per_direction("wifi", 1201 * MBPS, 1201 * MBPS));
+        assert!(link_speed_per_direction("other", 100 * MBPS, 40 * MBPS));
+        assert!(!link_speed_per_direction(
+            "ethernet",
+            1000 * MBPS,
+            1000 * MBPS
+        ));
+        assert!(!link_speed_per_direction("virtual", 0, 0));
+    }
 
     #[test]
     fn link_speeds_drop_a_whole_gigabits_tenth() {

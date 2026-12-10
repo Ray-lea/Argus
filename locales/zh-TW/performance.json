@@ -506,6 +506,8 @@
     "send": "傳送",
     "connectionType": "連線類型",
     "linkSpeed": "連結速度",
+    "receiveLinkSpeed": "接收連結速度",
+    "sendLinkSpeed": "傳送連結速度",
     "ipv4": "IPv4 位址",
     "ipv6": "IPv6 位址",
     "mac": "實體位址",

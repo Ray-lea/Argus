@@ -526,6 +526,8 @@
     "send": "Envío",
     "connectionType": "Tipo de conexión",
     "linkSpeed": "Velocidad de enlace",
+    "receiveLinkSpeed": "Velocidad de enlace (recepción)",
+    "sendLinkSpeed": "Velocidad de enlace (envío)",
     "ipv4": "Dirección IPv4",
     "ipv6": "Dirección IPv6",
     "mac": "Dirección física",

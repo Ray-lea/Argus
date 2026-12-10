@@ -516,6 +516,8 @@
     "send": "送信",
     "connectionType": "接続タイプ",
     "linkSpeed": "リンク速度",
+    "receiveLinkSpeed": "受信リンク速度",
+    "sendLinkSpeed": "送信リンク速度",
     "ipv4": "IPv4アドレス",
     "ipv6": "IPv6アドレス",
     "mac": "物理アドレス",

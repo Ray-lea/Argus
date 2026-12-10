@@ -522,6 +522,8 @@
     "send": "שליחה",
     "connectionType": "סוג חיבור",
     "linkSpeed": "מהירות קישור",
+    "receiveLinkSpeed": "מהירות קישור (קבלה)",
+    "sendLinkSpeed": "מהירות קישור (שליחה)",
     "ipv4": "כתובת IPv4",
     "ipv6": "כתובת IPv6",
     "mac": "כתובת פיזית",
