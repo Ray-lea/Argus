@@ -858,6 +858,19 @@ impl ChartLayer {
         }
     }
 }
+/// Paints text over a curve with grayscale antialiasing. Windows moves the
+/// curves in compositor layers and keeps what stays put over them in a layer
+/// of its own, with one alpha per pixel: that cannot hold the coverage per
+/// colour channel of a subpixel glyph, which a window with an opaque
+/// background draws otherwise, and one such glyph over the curves keeps all
+/// of them out of the compositor. A glyph takes its mode when it is painted.
+fn layered_text<R>(cx: &mut App, paint: impl FnOnce(&mut App) -> R) -> R {
+    let mode = cx.text_rendering_mode();
+    cx.set_text_rendering_mode(TextRenderingMode::Grayscale);
+    let result = paint(cx);
+    cx.set_text_rendering_mode(mode);
+    result
+}
 fn chart_group(id: &str) -> &'static str {
     if id.starts_with("vital-") {
         "vitals"
@@ -1078,7 +1091,7 @@ impl Render for ChartLayer {
                             with_lives(&drawn.lives, drawn.translation, window, |window| {
                                 window.with_content_mask(
                                     Some(ContentMask { bounds: drawn.clip }),
-                                    |window| drawn.element.paint(window, cx),
+                                    |window| layered_text(cx, |cx| drawn.element.paint(window, cx)),
                                 )
                             });
                             if let Some(overlay) = drawn.overlay {
@@ -1096,7 +1109,7 @@ impl Render for ChartLayer {
                                 Some(ContentMask {
                                     bounds: overlay.clip,
                                 }),
-                                |window| overlay.element.paint(window, cx),
+                                |window| layered_text(cx, |cx| overlay.element.paint(window, cx)),
                             )
                         });
                     }
