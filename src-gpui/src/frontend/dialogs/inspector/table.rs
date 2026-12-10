@@ -157,7 +157,6 @@ impl Desktop {
                 _ => false,
             };
             if data.kind != kind
-                || !same_report
                 || data.width != width
                 || data.font != font
                 || data.locale != locale
@@ -193,6 +192,11 @@ impl Desktop {
                 data.font = font;
                 data.locale = locale;
                 state.refresh(cx);
+            } else if !same_report {
+                // DataTable keeps dragged widths in its column groups. A row
+                // refresh only changes data; refreshing columns resets them.
+                state.delegate_mut().report = report;
+                cx.notify();
             }
         });
         let state = table.read(cx);

@@ -21,6 +21,7 @@ impl Desktop {
             return;
         };
         modal.args["tab"] = json!(kind);
+        let opening = modal.id;
         let request = Request {
             pid: modal.args["pid"].as_u64().unwrap_or(0) as u32,
             create_time: argus_core::ProcessBirthMs(
@@ -33,12 +34,21 @@ impl Desktop {
             return;
         }
         self.overlay.inspector_generation += 1;
-        self.held.forget(&Answer::Inspector);
+        if !(self.options.fixture.is_some()
+            && self
+                .held
+                .inspector
+                .as_ref()
+                .is_some_and(|report| report.request == request))
+        {
+            self.held.forget(&Answer::Inspector);
+        }
         self.request(
             crate::app_command::AppCommand::InspectProcess(request),
             Some(Answer::Inspector),
             crate::app_command::RequestMeta {
                 generation: Some(self.overlay.inspector_generation),
+                inspector_opening: Some(opening),
                 ..Default::default()
             },
             window,

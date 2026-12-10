@@ -257,6 +257,18 @@ impl Desktop {
             return;
         };
         if pending.cache == Some(Answer::Inspector)
+            && let Some(modal) = self
+                .overlay
+                .modal
+                .as_ref()
+                .filter(|m| m.kind == ModalKind::Inspector)
+            && pending.meta.inspector_opening != Some(modal.id)
+        {
+            let kind = serde_json::from_value(modal.args["tab"].clone()).unwrap_or_default();
+            self.read_inspector(kind, window, cx);
+            return;
+        }
+        if pending.cache == Some(Answer::Inspector)
             && (pending.meta.generation != Some(self.overlay.inspector_generation)
                 || !self
                     .overlay

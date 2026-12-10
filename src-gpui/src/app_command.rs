@@ -251,6 +251,7 @@ pub struct RequestMeta {
     /// request names is a scheduled task, as its ID said when it was sent.
     pub scheduled_task: bool,
     pub generation: Option<u64>,
+    pub inspector_opening: Option<u64>,
     pub history_tip: Option<(i64, i64)>,
     pub history_part: HistoryPart,
     pub history_incremental: bool,
@@ -309,6 +310,7 @@ impl RequestMeta {
             // Read from a startup request's ID (`startup`), not its arguments.
             scheduled_task: false,
             generation: args.get("generation").and_then(Value::as_u64),
+            inspector_opening: args.get("inspectorOpening").and_then(Value::as_u64),
             history_tip: args
                 .get("tip")
                 .and_then(|tip| Some((tip.get(0)?.as_i64()?, tip.get(1)?.as_i64()?))),

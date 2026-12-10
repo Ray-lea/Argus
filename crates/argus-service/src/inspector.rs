@@ -13,6 +13,9 @@ use std::{
 };
 
 pub(crate) const WORKER_ARG: &str = "--argus-process-inspect";
+// Two maximum-length UTF-16 strings can expand to six JSON bytes per code
+// unit. Leave room for the event envelope without making the pipe unbounded.
+pub(crate) const MAX_EVENT_BYTES: usize = 512 * 1024;
 static READING: Mutex<()> = Mutex::new(());
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -54,7 +57,10 @@ fn read(request: Request, report: &mut Report) -> Result<(), ActionError> {
                 after = progress;
                 continue 'restart;
             }
-            for event in worker.read::<Event>().map_err(ActionError::win32)? {
+            for event in worker
+                .read_bounded::<Event>(MAX_EVENT_BYTES)
+                .map_err(ActionError::win32)?
+            {
                 activity = Instant::now();
                 match event {
                     Event::Progress(handle) => progress = Some(handle),
