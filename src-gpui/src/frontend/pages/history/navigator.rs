@@ -367,6 +367,7 @@ impl Desktop {
             curve_fade: None,
             smooth: false,
             ticks: None,
+            hatch: None,
             geometry_start: drawn.0,
             measured_width: Rc::new(Cell::new(1.)),
             live_clock: None,

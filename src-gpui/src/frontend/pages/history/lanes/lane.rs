@@ -159,9 +159,19 @@ impl Desktop {
             };
             place(nudge, mark, a, 0.)
         };
-        // Gaps the line breaks for: hatched, named where there is room. On a
+        // Gaps the line breaks for: hatched, named where there is room. While
+        // the window glides they go into the curve's texture with the clock
+        // lines (`gaps`): laid out here, they moved over the curve on every
+        // frame, and the renderer rebuilt its composition each time. On a
         // range switch those of the window before it fade out with its curves.
+        let (hatch, named) = clock_lines
+            .and(points)
+            .map(|points| gaps::gap_hatch(points, span, plot_width, p.faint, window, cx))
+            .map_or((None, Vec::new()), |(hatch, named)| {
+                (Some(Arc::new(hatch)), named)
+            });
         let hatched = points
+            .filter(|_| hatch.is_none())
             .map(|points| (points, fade.map_or(1., |(_, _, alpha)| alpha)))
             .into_iter()
             .chain(fade.map(|(old, leaving, _)| (old, leaving.alpha)));
@@ -172,14 +182,18 @@ impl Desktop {
                 if b - a <= 0. {
                     continue;
                 }
-                let wide = (b - a) * plot_width > 58.;
+                let wide = (b - a) * plot_width > gaps::NAMED_WIDTH;
                 plot = plot.child(band(
                     div()
                         .absolute()
                         .top_0()
                         .bottom_0()
                         .when(alpha < 1., |d| d.opacity(alpha))
-                        .bg(gpui_kit::gpui::pattern_slash(p.faint.opacity(0.22), 1., 6.))
+                        .bg(gpui_kit::gpui::pattern_slash(
+                            p.faint.opacity(gaps::HATCH_ALPHA),
+                            1.,
+                            6.,
+                        ))
                         .flex()
                         .items_center()
                         .justify_center()
@@ -187,7 +201,7 @@ impl Desktop {
                         .when(wide, |d| {
                             d.child(
                                 div()
-                                    .text_size(theme::font(11.))
+                                    .text_size(theme::font(gaps::NAME_SIZE))
                                     .text_color(p.faint)
                                     .whitespace_nowrap()
                                     .child(label(gap.reason.key())),
@@ -197,6 +211,35 @@ impl Desktop {
                     b,
                 ));
             }
+        }
+        // The names drawn into the texture, for assistive technology.
+        if !named.is_empty() {
+            plot = plot.child(
+                canvas(
+                    move |bounds, window, _| {
+                        for name in &named {
+                            let x = ((name.at - from) / span) as f32 * plot_width - name.width / 2.;
+                            if x + name.width <= 0. || x >= plot_width {
+                                continue;
+                            }
+                            let line = px(name.line);
+                            window.report_a11y_text(
+                                &name.text,
+                                Bounds {
+                                    origin: point(
+                                        bounds.left() + px(x),
+                                        bounds.center().y - line / 2.,
+                                    ),
+                                    size: gpui_kit::gpui::size(px(name.width), line),
+                                },
+                            );
+                        }
+                    },
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .inset_0(),
+            );
         }
         let recorded = reading.as_ref().is_some_and(|r| r.recorded);
         let generation = self.perf.history.drawn_generation();
@@ -215,6 +258,7 @@ impl Desktop {
                 &leaving.axes,
                 (from, to),
                 (leaving.window.0, Some(leaving.window.1 - leaving.window.0)),
+                None,
                 None,
             );
             plot = plot.child(
@@ -252,6 +296,7 @@ impl Desktop {
                         .map_or((from, None), |(lanes, _)| lanes.raster()),
                 },
                 clock_lines.cloned(),
+                hatch,
             );
             if let Some((_, _, alpha)) = fade {
                 plot = plot.child(div().absolute().inset_0().opacity(alpha).child(curve));

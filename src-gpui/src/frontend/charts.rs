@@ -1,10 +1,12 @@
 //! Time-series adapter for GPUI's native plot primitives. Unknown samples remain gaps.
 use super::*;
 mod geometry;
+mod hatch;
 mod raster;
 mod rate;
 mod sprites;
 mod worker;
+pub(in crate::frontend) use hatch::{Hatch, HatchLabel, label_image};
 pub(in crate::frontend) use raster::{
     memory_snapshot, release_all as release_textures, sparkline_image,
 };
@@ -413,6 +415,9 @@ pub struct TimePlot {
     /// texture under the series: they move with a curve that glides by
     /// moving its texture (history's clock ticks).
     pub ticks: Option<(Arc<Vec<f64>>, Hsla)>,
+    /// Stretches hatched and named in the texture over the ticks and under
+    /// the series, for the same reason (history's gaps).
+    pub(in crate::frontend) hatch: Option<Arc<Hatch>>,
     pub geometry_start: f64,
     pub measured_width: Rc<Cell<f32>>,
     pub live_clock: Option<Rc<RefCell<motion::Clock>>>,
@@ -1950,6 +1955,7 @@ impl Desktop {
             dense_grid: false,
             smooth: true,
             ticks: None,
+            hatch: None,
             geometry_start: start,
             measured_width: width,
             live_clock: Some(self.charts.clock.clone()),
@@ -2367,6 +2373,7 @@ mod tests {
             dense_grid: false,
             smooth: true,
             ticks: None,
+            hatch: None,
             geometry_start: 0.,
             measured_width: Rc::new(Cell::new(100.)),
             live_clock: Some(clock),
