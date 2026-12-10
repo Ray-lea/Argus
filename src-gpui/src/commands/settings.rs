@@ -7,11 +7,12 @@ use argus_service::ServiceStatus;
 use super::{HostShellPort, ServicePrivilegeRouter};
 use crate::AppState;
 use crate::autostart;
+use crate::help::Guided;
 use crate::hotkey::HotkeyError;
 use crate::native_runtime::{Host, HostEvent};
 use crate::settings::{
     DesktopMonitorPatch, GraphicsAdapter, HostGraphicsPort, Language, SettingsView,
-    TaskbarMonitorPatch, Theme, ThresholdsPatch, TrayIcon, TrayMenu, Unsaved, graphics_adapter_log,
+    TaskbarMonitorPatch, Theme, ThresholdsPatch, TrayPatch, Unsaved, graphics_adapter_log,
 };
 use crate::shell::hotkey::{HotkeyChange, HotkeyFinish};
 
@@ -21,12 +22,20 @@ pub(super) fn settings_view(app: &Host) -> SettingsView {
 
 fn settings_view_with(app: &Host, refresh_gpus: bool) -> SettingsView {
     let store = app.settings();
+    let mut settings = store.get();
+    if store.unread() {
+        settings.history = false;
+        settings.hotkey_enabled = false;
+        settings.update_check = false;
+    }
     SettingsView {
-        settings: store.get(),
+        settings,
         autostart: autostart::enabled(&app.package_info().name),
         hotkey_error: crate::shell::hotkey::error(app),
         default_hotkey: crate::settings::DEFAULT_HOTKEY,
         graphics_adapters: crate::settings::list_graphics_adapters(refresh_gpus),
+        unread: store.unread(),
+        history_left_behind: None,
     }
 }
 
@@ -34,14 +43,14 @@ pub fn get_settings(app: &Host) -> SettingsView {
     settings_view_with(app, true)
 }
 
-pub fn privileged_service_status() -> Result<ServiceStatus, String> {
-    argus_service::status().map_err(|issue| crate::errors::format_service_issue(&issue))
+pub fn privileged_service_status() -> Result<ServiceStatus, Guided> {
+    argus_service::status().map_err(|issue| crate::errors::service_failure(&issue))
 }
 
 pub fn manage_privileged_service(
     state: &AppState,
     action: argus_service::ManageServiceAction,
-) -> Result<ServiceStatus, String> {
+) -> Result<ServiceStatus, Guided> {
     let status = argus_service::manage(action)
         .inspect_err(|issue| {
             log::warn!(
@@ -50,7 +59,7 @@ pub fn manage_privileged_service(
                 issue.diagnostic()
             );
         })
-        .map_err(|issue| crate::errors::format_service_issue(&issue))?;
+        .map_err(|issue| crate::errors::service_failure(&issue))?;
     if matches!(
         action,
         argus_service::ManageServiceAction::Start | argus_service::ManageServiceAction::Install
@@ -101,12 +110,12 @@ pub fn set_administrator_mode(
     enabled: bool,
     defer: bool,
     repair: Option<bool>,
-) -> Result<argus_service::admin::Status, String> {
+) -> Result<argus_service::admin::Status, Guided> {
     crate::admin::set_mode(app, enabled, defer, repair)
 }
 
 /// Applies a deferred administrator start change.
-pub fn apply_administrator_mode(app: &Host) -> Result<(), String> {
+pub fn apply_administrator_mode(app: &Host) -> Result<(), Guided> {
     crate::admin::apply_mode(app)
 }
 
@@ -167,15 +176,10 @@ pub fn ai_access_status(app: &Host) -> argus_app::automation::AccessStatus {
     crate::automation::status(app)
 }
 
-/// The tray icon's look, its hover card and what a right click opens; each
-/// one given changes, and the icon follows at once.
-pub fn set_tray(
-    app: &Host,
-    icon: Option<TrayIcon>,
-    card: Option<bool>,
-    menu: Option<TrayMenu>,
-) -> Result<SettingsView, String> {
-    app_commands::set_tray(app.settings(), &HostShellPort(Some(app)), icon, card, menu)?;
+/// Whether the tray icon shows, its look, its hover card and what a right
+/// click opens; each one given changes, and the icon follows at once.
+pub fn set_tray(app: &Host, patch: TrayPatch) -> Result<SettingsView, String> {
+    app_commands::set_tray(app.settings(), &HostShellPort(Some(app)), patch)?;
     Ok(settings_view(app))
 }
 
@@ -280,12 +284,19 @@ pub fn rule_stats(state: &AppState) -> HashMap<String, RuleStats> {
 
 /// The explicit switch action may request UAC; startup never does. Persist
 /// only after the driver is ready, so cancellation/failure leaves it off.
-pub fn set_kernel_sensors(app: &Host, enabled: bool) -> Result<SettingsView, String> {
+/// `replace`: the user agreed to replace a PawnIO registration other software
+/// made, after a replaceable failure.
+pub fn set_kernel_sensors(
+    app: &Host,
+    enabled: bool,
+    replace: bool,
+) -> Result<SettingsView, argus_app::ports::KernelSensorError> {
     app_commands::set_kernel_sensors(
         app.settings(),
         &app.app().sampler,
         &ServicePrivilegeRouter,
         enabled,
+        replace,
     )?;
     Ok(settings_view(app))
 }

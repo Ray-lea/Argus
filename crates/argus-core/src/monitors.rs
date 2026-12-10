@@ -436,8 +436,10 @@ pub enum TaskbarPlace {
     /// Beside the notification area.
     #[default]
     Tray,
-    /// At the start of the taskbar; only on Windows 11 with the taskbar's
-    /// buttons centred, beside the tray otherwise.
+    /// At the start of the taskbar: before the centred buttons of Windows
+    /// 11's own taskbar, after the start button of a classic one, its task
+    /// buttons moving along; beside the tray on Windows 11's own taskbar
+    /// with its buttons on the left.
     Start,
 }
 
@@ -457,6 +459,49 @@ impl From<TaskbarPlace> for String {
             TaskbarPlace::Start => "start",
         }
         .into()
+    }
+}
+
+/// The most the taskbar monitor keeps from where it sits, pixels at 100 %
+/// scale: more than any taskbar is long.
+pub const MAX_TASKBAR_OFFSET: u16 = 4000;
+
+/// How far the taskbar monitor keeps from where it sits on each side,
+/// pixels at 100 % scale, scaled as the taskbar is: beside the tray, from
+/// the tray (from News and interests where that shows beside it); at the
+/// taskbar's start, from its start (after the widgets button). Each side
+/// keeps its own, so the monitor that falls back to the tray takes the
+/// tray's. Where the room ends first, the monitor stops at its end and the
+/// offset stays as saved.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TaskbarOffsets {
+    pub tray: u16,
+    pub start: u16,
+}
+
+impl TaskbarOffsets {
+    /// The offset on `side`.
+    pub fn of(self, side: TaskbarPlace) -> u16 {
+        match side {
+            TaskbarPlace::Tray => self.tray,
+            TaskbarPlace::Start => self.start,
+        }
+    }
+
+    /// These offsets with `side`'s `offset`, at most `MAX_TASKBAR_OFFSET`.
+    pub fn with(self, side: TaskbarPlace, offset: u16) -> Self {
+        let offset = offset.min(MAX_TASKBAR_OFFSET);
+        match side {
+            TaskbarPlace::Tray => Self {
+                tray: offset,
+                ..self
+            },
+            TaskbarPlace::Start => Self {
+                start: offset,
+                ..self
+            },
+        }
     }
 }
 
@@ -637,6 +682,10 @@ pub struct TaskbarMonitor {
     #[serde(deserialize_with = "lenient_order")]
     pub order: Vec<Metric>,
     pub place: TaskbarPlace,
+    /// How far it keeps from where it sits, on each side; offsets that do
+    /// not read (a hand edit) are none.
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub offsets: TaskbarOffsets,
     pub style: TaskbarStyle,
     /// The text's size, for every style.
     pub size: TaskbarSize,
@@ -747,6 +796,7 @@ impl Default for TaskbarMonitor {
                 .to_vec(),
             order: Vec::new(),
             place: TaskbarPlace::default(),
+            offsets: TaskbarOffsets::default(),
             style: TaskbarStyle::default(),
             size: TaskbarSize::default(),
             font: String::new(),

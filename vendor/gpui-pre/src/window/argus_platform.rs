@@ -20,6 +20,15 @@ impl Window {
             .retain(|callback| callback(self, cx));
     }
 
+    /// Whether an update of the App is on this thread's stack, so a platform
+    /// callback cannot reach the App now: a native message sent from within
+    /// it, such as `WM_SHOWWINDOW` from `ShowWindow` in an action handler.
+    pub(super) fn app_borrowed(cx: &crate::AsyncApp) -> bool {
+        cx.app
+            .upgrade()
+            .is_some_and(|app| app.try_borrow_mut().is_err())
+    }
+
     pub(super) fn try_touch_input(
         handle: AnyWindowHandle,
         cx: &crate::AsyncApp,

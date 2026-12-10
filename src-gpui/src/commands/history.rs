@@ -79,15 +79,17 @@ fn watch_error_message(error: app_commands::WatchCommandError) -> String {
     }
 }
 
-fn history_error_message(error: app_commands::HistoryCommandError) -> String {
+pub(super) fn history_error_message(error: app_commands::HistoryCommandError) -> String {
     match error {
         app_commands::HistoryCommandError::InvalidRequest => tr!("app.invalidRequest"),
         app_commands::HistoryCommandError::SamplerStalled => tr!("host.samplerStalled"),
         app_commands::HistoryCommandError::Save => tr!("history.error.save"),
         app_commands::HistoryCommandError::Directory => tr!("history.error.directory"),
+        app_commands::HistoryCommandError::StandardRights => tr!("history.error.standardRights"),
         app_commands::HistoryCommandError::Move => tr!("history.error.move"),
         app_commands::HistoryCommandError::Open => tr!("history.error.open"),
         app_commands::HistoryCommandError::Clear => tr!("history.error.clear"),
+        app_commands::HistoryCommandError::SettingsUnread => tr!("app.settingsUnread"),
     }
 }
 
@@ -96,6 +98,15 @@ pub fn watch_process(
     app: &Host,
     action: argus_core::watch::WatchAction,
 ) -> Result<Option<argus_core::watch::WatchView>, String> {
+    // The settings the start could not read name the folder the records go
+    // to: nothing is watched this run, and the sampler opens no recorder,
+    // not even to say so.
+    if app.settings().unread() {
+        return match action {
+            argus_core::watch::WatchAction::Status => Ok(None),
+            _ => Err(tr!("app.settingsUnread")),
+        };
+    }
     let dir = app.history_dir();
     app_commands::watch_process(&app.app().sampler, &history_location(dir), action)
         .map_err(watch_error_message)
@@ -154,9 +165,11 @@ pub fn set_history_options(
     Ok(settings_view(app))
 }
 
+/// Changes the history folder; the answer tells what the folder given up
+/// kept (`SettingsView::history_left_behind`).
 pub fn history_move(app: &Host, dir: String, move_records: bool) -> Result<SettingsView, String> {
     let location = app.history_dir();
-    app_commands::history_move(
+    let left_behind = app_commands::history_move(
         app.settings(),
         &app.app().sampler,
         &history_location(location),
@@ -164,15 +177,20 @@ pub fn history_move(app: &Host, dir: String, move_records: bool) -> Result<Setti
         move_records,
     )
     .map_err(history_error_message)?;
-    Ok(settings_view(app))
+    let mut view = settings_view(app);
+    view.history_left_behind = left_behind;
+    Ok(view)
 }
 
 pub fn history_reset_dir(app: &Host, move_records: bool) -> Result<SettingsView, String> {
     history_move(app, String::new(), move_records)
 }
 
-pub fn history_open_dir(dir: &HistoryDir) -> Result<(), String> {
-    app_commands::history_open_dir(&HostShellPort(None), &dir.read()).map_err(history_error_message)
+pub fn history_open_dir(app: &Host) -> Result<(), app_commands::HistoryCommandError> {
+    if app.settings().unread() {
+        return Err(app_commands::HistoryCommandError::SettingsUnread);
+    }
+    app_commands::history_open_dir(&HostShellPort(None), &app.history_dir().read())
 }
 
 /// Deletes all recorded history.

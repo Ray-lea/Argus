@@ -234,7 +234,7 @@ fn connection_order(c: &Connection, column: tables::ConnectionSort, owners: &Own
 /// The rows of a service, startup or connection list, in the page's order with
 /// pinned rows first, as the tables show them.
 pub(super) fn list_rows(spec: &ListSpec, source: ListSource<'_>, owners: &Owners) -> Vec<Row> {
-    let query = spec.query.trim().to_lowercase();
+    let query = argus_view_logic::search_fold::fold(spec.query.trim());
     let number_query = query.parse::<u64>().ok();
     let contains = |value: &str| model::contains_folded(value, &query);
     let column = spec.sort.map(|sort| sort.key);
@@ -557,6 +557,20 @@ impl Desktop {
         }) {
             return false;
         }
+        let mut listen = 0usize;
+        let mut established = 0usize;
+        let mut udp = 0usize;
+        for conn in &list {
+            match conn.state {
+                Some("listen") => listen += 1,
+                Some("established") => established += 1,
+                _ => {}
+            }
+            if conn.protocol == "udp" {
+                udp += 1;
+            }
+        }
+        self.net_lists.connection_counts = (listen, established, udp);
         self.net_lists.connections = Some(Arc::new(list));
         self.net_lists.connections_read = self.net_lists.connections_read.wrapping_add(1);
         true

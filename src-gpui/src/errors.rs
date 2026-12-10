@@ -6,7 +6,9 @@ use argus_core::filelock::RestartManagerError;
 use argus_core::handles::{HandleFailure, HandleScanIssue};
 use argus_core::{os_message, tr};
 use argus_service::taskmgr::{self, Cause, ConflictDebugger, ConflictKind, TaskmgrDetail};
-use argus_service::{AdminError, DriverError, ServiceIssue, UnsafeReason};
+use argus_service::{AdminError, DriverError, ForeignDriverReason, ServiceIssue, UnsafeReason};
+
+use crate::help::{Guided, Help};
 
 /// Windows's words for a Win32 code in the interface language where Windows
 /// has them, with the code after them; the code alone where the system has
@@ -214,13 +216,58 @@ pub(crate) fn format_driver_error(error: &DriverError) -> String {
         DriverError::Download => tr!("sensorSetup.download"),
         DriverError::PackageInvalid => tr!("sensorSetup.packageInvalid"),
         DriverError::SignatureInvalid => tr!("sensorSetup.signatureInvalid"),
-        DriverError::ForeignDriver => tr!("sensorSetup.foreignDriver"),
+        DriverError::ForeignDriver { reason } => match reason {
+            Some(ForeignDriverReason::ServiceType) => tr!("sensorSetup.foreignDriverServiceType"),
+            Some(ForeignDriverReason::DriverPath) => tr!("sensorSetup.foreignDriverPath"),
+            Some(ForeignDriverReason::ThirdPartyLocation) => {
+                tr!("sensorSetup.foreignDriverThirdParty")
+            }
+            Some(ForeignDriverReason::VersionIdentity) => {
+                tr!("sensorSetup.foreignDriverIdentity")
+            }
+            None => tr!("sensorSetup.foreignDriver"),
+        },
         DriverError::NotReady => tr!("sensorSetup.notReady"),
-        DriverError::UnsafeDriverPath => tr!("sensorSetup.unsafeDriverPath"),
+        DriverError::UnsafeDriverPath {
+            reason: Some(reason),
+            item: Some(item),
+            path: Some(path),
+            ..
+        } => match (*item, *reason) {
+            (true, UnsafeReason::Writable) => {
+                tr!("sensorSetup.unsafeDriverPathItemWritable", path = path)
+            }
+            (true, UnsafeReason::Owner) => {
+                tr!("sensorSetup.unsafeDriverPathItemOwner", path = path)
+            }
+            (true, UnsafeReason::ReparsePoint) => {
+                tr!("sensorSetup.unsafeDriverPathItemLink", path = path)
+            }
+            (true, UnsafeReason::Permissions) => {
+                tr!("sensorSetup.unsafeDriverPathItemPermissions", path = path)
+            }
+            (false, UnsafeReason::Writable) => {
+                tr!("sensorSetup.unsafeDriverPathWritable", path = path)
+            }
+            (false, UnsafeReason::Owner) => {
+                tr!("sensorSetup.unsafeDriverPathOwner", path = path)
+            }
+            (false, UnsafeReason::ReparsePoint) => {
+                tr!("sensorSetup.unsafeDriverPathLink", path = path)
+            }
+            (false, UnsafeReason::Permissions) => {
+                tr!("sensorSetup.unsafeDriverPathPermissions", path = path)
+            }
+        },
+        DriverError::UnsafeDriverPath { .. } => tr!("sensorSetup.unsafeDriverPath"),
         DriverError::WritableDriverStore => tr!("sensorSetup.writableDriverStore"),
         DriverError::UnsafeSetupPath => tr!("sensorSetup.unsafeSetupPath"),
         DriverError::LegacyLayout => tr!("sensorSetup.legacyLayout"),
         DriverError::DeviceDisabled => tr!("sensorSetup.deviceDisabled"),
+        DriverError::MissingDriverImage { path: Some(path) } => {
+            tr!("sensorSetup.missingDriverImagePath", path = path)
+        }
+        DriverError::MissingDriverImage { path: None } => tr!("sensorSetup.missingDriverImage"),
         DriverError::Cancelled => tr!("sensorSetup.cancelled"),
         DriverError::StartTimeout => tr!("sensorSetup.startTimeout"),
         DriverError::DriverInUse { code } => tr!(
@@ -468,5 +515,238 @@ pub(crate) fn format_taskmgr_detail(detail: &TaskmgrDetail) -> String {
         }
         TaskmgrDetail::Service { issue } => format_service_issue(issue),
         TaskmgrDetail::Text { message } => message.clone(),
+    }
+}
+
+// ---- The guide's section for an error ----------------------------------------
+//
+// Beside each text above, the section of the guide that tells how to resolve
+// the error, for the cards that link to it. Only errors the user can act on
+// have one.
+
+pub(crate) fn service_failure(issue: &ServiceIssue) -> Guided {
+    Guided::new(format_service_issue(issue), service_issue_help(issue))
+}
+
+pub(crate) fn admin_failure(error: &AdminError) -> Guided {
+    Guided::new(format_admin_error(error), admin_error_help(error))
+}
+
+pub(crate) fn taskmgr_failure(error: &taskmgr::Error) -> Guided {
+    Guided::new(format_taskmgr_error(error), taskmgr_error_help(error))
+}
+
+/// A protected folder or something in it that failed the check, and why.
+fn folder_help(reason: Option<UnsafeReason>, item: Option<bool>) -> Help {
+    match (item, reason) {
+        (Some(true), Some(_)) => Help::FolderItems,
+        (Some(false), Some(UnsafeReason::Writable)) => Help::FolderWritable,
+        (Some(false), Some(UnsafeReason::Owner)) => Help::FolderOwner,
+        (Some(false), Some(UnsafeReason::ReparsePoint)) => Help::FolderLink,
+        (Some(false), Some(UnsafeReason::Permissions)) => Help::FolderPermissions,
+        _ => Help::Folders,
+    }
+}
+
+pub(crate) fn service_issue_help(issue: &ServiceIssue) -> Option<Help> {
+    match issue {
+        ServiceIssue::UnsafePath { reason, item, .. } => Some(folder_help(*reason, *item)),
+        ServiceIssue::OtherOwner
+        | ServiceIssue::Damaged {
+            other_owner: true, ..
+        } => Some(Help::OtherOwner),
+        ServiceIssue::Damaged {
+            other_owner: false, ..
+        }
+        | ServiceIssue::DamagedOwner => Some(Help::ServiceDamaged),
+        ServiceIssue::Incompatible => Some(Help::ServiceUpdate),
+        ServiceIssue::ForeignService => Some(Help::ForeignService),
+        ServiceIssue::TaskManagerConflict => Some(Help::TaskmgrConflict),
+        ServiceIssue::AdminOutdated => Some(Help::AdminRepair),
+        ServiceIssue::TaskRejected => Some(Help::TaskRejected),
+        ServiceIssue::StartDenied { .. } => Some(Help::ServiceStart),
+        ServiceIssue::Os { code: 5 } => Some(Help::AccessDenied),
+        ServiceIssue::Busy
+        | ServiceIssue::TaskManagerActive
+        | ServiceIssue::TaskManagerFollow
+        | ServiceIssue::Canceled
+        | ServiceIssue::Timeout
+        | ServiceIssue::Os { .. }
+        | ServiceIssue::Text { .. } => None,
+    }
+}
+
+pub(crate) fn admin_error_help(error: &AdminError) -> Option<Help> {
+    match error {
+        AdminError::StandardAccount => Some(Help::StandardAccount),
+        AdminError::Outdated | AdminError::Fallback => Some(Help::AdminRepair),
+        AdminError::Service { issue } => service_issue_help(issue),
+        AdminError::Development
+        | AdminError::Busy
+        | AdminError::RevokedRestartFailed
+        | AdminError::Text { .. } => None,
+    }
+}
+
+pub(crate) fn driver_error_help(error: &DriverError) -> Option<Help> {
+    match error {
+        DriverError::UnsafeDriverPath { reason, item, .. } => Some(folder_help(*reason, *item)),
+        DriverError::UnsafeSetupPath => Some(Help::Folders),
+        DriverError::WritableDriverStore => Some(Help::FolderWritable),
+        DriverError::DeviceDisabled
+        | DriverError::MissingDriverImage { .. }
+        | DriverError::NotReady => Some(Help::SensorDevice),
+        DriverError::Service { issue } => service_issue_help(issue),
+        _ => None,
+    }
+}
+
+pub(crate) fn taskmgr_error_help(error: &taskmgr::Error) -> Option<Help> {
+    use taskmgr::Error;
+    match error {
+        Error::Conflict | Error::AlreadyReplaced => Some(Help::TaskmgrConflict),
+        Error::ProgramBusy { .. } => Some(Help::TaskmgrBusy),
+        Error::RefusedWithCause {
+            cause: Cause::Blocked,
+            ..
+        } => Some(Help::TaskmgrRegistry),
+        Error::Service { issue } => service_issue_help(issue),
+        // A step that failed because of another error: that error's section.
+        Error::PrepareFailed { error }
+        | Error::UiStartFailed { error }
+        | Error::DetachFailed { error }
+        | Error::SelfTestFailed { error }
+        | Error::ProbeFilesFailed { error }
+        | Error::ProbeStartFailed { error }
+        | Error::EntryChangeFailed { error }
+        | Error::RefusedWithCause { error, .. }
+        | Error::RestoreIncomplete { error, .. }
+        | Error::CommitFailed { error, .. } => taskmgr_error_help(error),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    use argus_service::{AdminError, DriverError, ServiceIssue, UnsafeReason};
+
+    use super::{admin_error_help, driver_error_help, format_driver_error, service_issue_help};
+    use crate::help::Help;
+
+    #[test]
+    fn folder_errors_lead_to_the_section_for_their_reason() {
+        let issue = |reason, item| ServiceIssue::UnsafePath {
+            reason: Some(reason),
+            item: Some(item),
+            path: Some(r"C:\Program Files".into()),
+            code: None,
+        };
+        let mut seen = HashSet::new();
+        for reason in [
+            UnsafeReason::Writable,
+            UnsafeReason::Owner,
+            UnsafeReason::ReparsePoint,
+            UnsafeReason::Permissions,
+        ] {
+            let help = service_issue_help(&issue(reason, false)).unwrap();
+            assert!(seen.insert(help), "{reason:?}");
+            assert_eq!(
+                service_issue_help(&issue(reason, true)),
+                Some(Help::FolderItems)
+            );
+            // The driver's folders are checked the same way and told the same.
+            assert_eq!(
+                driver_error_help(&DriverError::UnsafeDriverPath {
+                    reason: Some(reason),
+                    item: Some(false),
+                    path: None,
+                    code: None,
+                }),
+                Some(help)
+            );
+        }
+        assert_eq!(
+            service_issue_help(&ServiceIssue::UnsafePath {
+                reason: None,
+                item: None,
+                path: None,
+                code: None,
+            }),
+            Some(Help::Folders)
+        );
+        // The administrator card shows the service's issue as its own.
+        assert_eq!(
+            admin_error_help(&AdminError::Service {
+                issue: issue(UnsafeReason::Writable, false)
+            }),
+            Some(Help::FolderWritable)
+        );
+        assert_eq!(
+            service_issue_help(&ServiceIssue::Os { code: 5 }),
+            Some(Help::AccessDenied)
+        );
+        assert_eq!(service_issue_help(&ServiceIssue::Os { code: 2 }), None);
+        assert_eq!(service_issue_help(&ServiceIssue::Canceled), None);
+    }
+
+    #[test]
+    fn driver_path_errors_include_the_rejected_directory_and_distinct_reasons() {
+        crate::catalog::register();
+        let target = r"C:\Windows\System32\DriverStore";
+        let mut seen = HashSet::new();
+        for item in [false, true] {
+            for reason in [
+                UnsafeReason::Writable,
+                UnsafeReason::Owner,
+                UnsafeReason::ReparsePoint,
+                UnsafeReason::Permissions,
+            ] {
+                let text = format_driver_error(&DriverError::UnsafeDriverPath {
+                    reason: Some(reason),
+                    item: Some(item),
+                    path: Some(target.into()),
+                    code: Some(0x2000_0130),
+                });
+                assert!(text.contains(target), "missing path in: {text}");
+                assert!(
+                    !text.contains("sensorSetup."),
+                    "unresolved locale key: {text}"
+                );
+                assert!(
+                    seen.insert(text),
+                    "duplicate message for item={item} {reason:?}"
+                );
+            }
+        }
+        let fallback = format_driver_error(&DriverError::UnsafeDriverPath {
+            reason: None,
+            item: None,
+            path: None,
+            code: Some(0x2000_0106),
+        });
+        assert!(!fallback.contains("sensorSetup."));
+        assert!(seen.insert(fallback));
+
+        let missing_file = r"C:\Windows\System32\drivers\PawnIO.sys";
+        let missing_with_path = format_driver_error(&DriverError::MissingDriverImage {
+            path: Some(missing_file.into()),
+        });
+        assert!(
+            missing_with_path.contains(missing_file),
+            "missing path in: {missing_with_path}"
+        );
+        assert!(
+            !missing_with_path.contains("sensorSetup."),
+            "unresolved locale key: {missing_with_path}"
+        );
+        let missing_without_path =
+            format_driver_error(&DriverError::MissingDriverImage { path: None });
+        assert!(
+            !missing_without_path.contains("sensorSetup."),
+            "unresolved locale key: {missing_without_path}"
+        );
+        assert_ne!(missing_with_path, missing_without_path);
     }
 }

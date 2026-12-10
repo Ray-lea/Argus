@@ -110,6 +110,28 @@ pub enum PrivilegedReply {
     Error(ActionError),
 }
 
+/// Why the kernel sensors could not be prepared.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KernelSensorError {
+    pub message: String,
+    /// Other software registered the shared driver outside its official
+    /// folders: asked first, the official setup may replace it.
+    pub replaceable: bool,
+    /// The name the interface gives the guide's section that tells how to
+    /// resolve the error, where there is one.
+    pub help: Option<&'static str>,
+}
+
+impl From<String> for KernelSensorError {
+    fn from(message: String) -> Self {
+        Self {
+            message,
+            replaceable: false,
+            help: None,
+        }
+    }
+}
+
 /// Routing outcome returned by [`PrivilegeRouter::route`].
 #[derive(Debug, Clone)]
 pub enum PrivilegedRoute {
@@ -124,7 +146,9 @@ pub trait PrivilegeRouter: Send + Sync {
     fn is_own_service(&self, name: &str) -> bool;
     fn validate_operation(&self, op: &PrivilegedOperation) -> Result<(), ActionError>;
     fn route(&self, op: &PrivilegedOperation) -> Result<PrivilegedRoute, String>;
-    fn ensure_kernel_sensors_ready(&self) -> Result<(), String>;
+    /// `replace` only after the user agreed to replace what a replaceable
+    /// [`KernelSensorError`] reported.
+    fn ensure_kernel_sensors_ready(&self, replace: bool) -> Result<(), KernelSensorError>;
     fn kernel_sensors_diagnostic_status(&self) -> String;
     fn find_handle_lockers(&self, paths: Vec<String>) -> HandleReport;
 }

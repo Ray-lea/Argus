@@ -10,7 +10,7 @@ import { autocorrectSupported, maskFences, unmask } from "../lib/docs-lint/autoc
 import { clearListings, existence, globToRegExp } from "../lib/docs-lint/paths.mjs";
 import { checkReferences, findReferences, maskCode } from "../lib/docs-lint/references.mjs";
 import rules from "../lib/docs-lint/rules.mjs";
-import { AUTOCORRECT, EXCLUDED, PAGES, PUBLIC, isAutocorrectTarget, isMarkdownlintTarget, targets } from "../lib/docs-lint/scope.mjs";
+import { AUTOCORRECT, EXCLUDED, PAGES, PAGES_EN, PUBLIC, isAutocorrectTarget, isMarkdownlintTarget, targets } from "../lib/docs-lint/scope.mjs";
 import { sentences } from "../lib/docs-lint/tokens.mjs";
 
 const root = join(import.meta.dirname, "..", "..");
@@ -38,7 +38,7 @@ function repository(files) {
 }
 
 test("the configuration lists the files scope.mjs checks and configures every rule", () => {
-  assert.deepEqual(config.globs, [...PAGES, ...PUBLIC]);
+  assert.deepEqual(config.globs, [...PAGES, ...PAGES_EN, ...PUBLIC]);
   assert.deepEqual(config.ignores, EXCLUDED);
   assert.deepEqual(config.overrides[0].filter, PUBLIC);
   for (const rule of rules) {
@@ -51,9 +51,11 @@ test("the configuration lists the files scope.mjs checks and configures every ru
 
 test("each tool's files: docs pages for everything, public Markdown for structure, AGENTS.md and the changelog for neither", () => {
   assert(isMarkdownlintTarget("docs/guide/settings.md"));
-  assert(isMarkdownlintTarget("readme/README.ja.md") && isMarkdownlintTarget(".github/CONTRIBUTING.md"));
+  assert(isMarkdownlintTarget("docs-en/guide/settings.md") && !isAutocorrectTarget("docs-en/guide/settings.md"));
+  assert(isMarkdownlintTarget("readme/README.ja.md") && isMarkdownlintTarget(".github/CONTRIBUTING.md") && isMarkdownlintTarget(".github/contributing/CONTRIBUTING.ja.md"));
   assert(!isMarkdownlintTarget("docs/AGENTS.md") && !isMarkdownlintTarget("changelog/zh-CN.md") && !isMarkdownlintTarget("crates/argus-core/README.md"));
   assert(isAutocorrectTarget("readme/README.zh-TW.md") && !isAutocorrectTarget("readme/README.ja.md") && !isAutocorrectTarget(".github/AGENTS.md"));
+  assert(isAutocorrectTarget(".github/contributing/CONTRIBUTING.zh-TW.md") && !isAutocorrectTarget(".github/contributing/CONTRIBUTING.ja.md"));
   assert(AUTOCORRECT.every((glob) => !globToRegExp(glob).test("changelog/zh-CN.md")));
   assert(globToRegExp("docs/**/*.md").test("docs/x.md") && globToRegExp("docs/**/*.md").test("docs/a/b/x.md") && !globToRegExp("README*.md").test("docs/README.md"));
   const all = ["docs/a.md", "docs/AGENTS.md", "README.md", "readme/README.en.md", "src/x.rs"];
@@ -210,18 +212,36 @@ test("anchors as GitHub and the website make them", () => {
       "## 🛠️ 构建",
       "## 使用 `pnpm docs:lint` 检查",
       "## [链接](x.md) 与 **加粗**",
+      "## 1 < 2 > 0 与 <em>强调</em>",
+      "## a<b+1>c",
       '<a id="custom"></a> <a name="legacy"></a>',
       "```markdown",
       "## 代码里的标题",
       "```",
     ].join("\n\n"),
   );
-  for (const anchor of ["文档规范", "系统兼容范围", "设置默认", "重复", "重复-1", "-快速开始", "️-构建", "使用-pnpm-docslint-检查", "链接-与-加粗", "custom", "legacy"]) assert(anchors.has(anchor), anchor);
+  for (const anchor of ["文档规范", "系统兼容范围", "设置默认", "重复", "重复-1", "-快速开始", "️-构建", "使用-pnpm-docslint-检查", "链接-与-加粗", "1--2--0-与-强调", "ab1c", "custom", "legacy"]) assert(anchors.has(anchor), anchor);
   assert(!anchors.has("代码里的标题"));
+  // A comparison is text; only `<` that starts a tag, comment or declaration is markup.
+  assert.equal(headingText("1 < 2 > 0 and <em>text</em>"), "1 < 2 > 0 and text");
+  assert.equal(headingText("a </ b> c <!-- note --> d"), "a </ b> c  d");
+  // A tag name ends at a space, `/` or `>`: `<b+1>` is text.
+  assert.equal(headingText("a<b+1>c and <br/>d"), "a<b+1>c and d");
   assert.equal(headingText("C++ 与 `a  b` \\*"), "C++ 与 a  b *");
   assert.deepEqual(headings("标题\n===\n\n正文\n").map((heading) => heading.level), [1]);
   assert.equal(decodeFragment("%E7%B3%BB%E7%BB%9F"), "系统");
   assert.equal(decodeFragment("user-content-custom"), "custom");
+});
+
+test("named anchors inside a code fence with an info string on a fence-like line are ignored", () => {
+  const markdown = ["```markdown", "```html", '<a id="example"></a>', "```", '<a name="real"></a>'].join("\n");
+  assert.deepEqual([...anchorsOf(markdown)], ["real"]);
+});
+
+test("links after a fence-like line with an info string are ignored until the actual closing fence", () => {
+  const markdown = ["~~~markdown", "~~~text", "[示例](missing.md)", "  ~~~~\t", "[正文](real.md#real)"].join("\r\n");
+  const references = findReferences(markdown, { path: "docs/source.md", root: "/repo" });
+  assert.deepEqual(references.map(({ target }) => target.fragment), ["real"]);
 });
 
 test("references to docs/ from other files: paths, GitHub addresses and relative links", () => {

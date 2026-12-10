@@ -43,6 +43,7 @@ pub(in crate::frontend) enum ModalKind {
     Onboarding,
     WhatsNew,
     Fonts,
+    HideTray,
 }
 
 impl ModalKind {
@@ -74,6 +75,7 @@ impl ModalKind {
             "onboarding" => Some(Self::Onboarding),
             "whatsnew" => Some(Self::WhatsNew),
             "fonts" => Some(Self::Fonts),
+            "hideTray" => Some(Self::HideTray),
             _ => None,
         }
     }
@@ -106,6 +108,7 @@ impl ModalKind {
             Self::Onboarding => "onboarding",
             Self::WhatsNew => "whatsnew",
             Self::Fonts => "fonts",
+            Self::HideTray => "hideTray",
         }
     }
 
@@ -563,6 +566,25 @@ impl Desktop {
         }
     }
 
+    /// Scrolls a dialog's body at once so that `bounds`, where an element of
+    /// it was last drawn, is in its middle as far as it scrolls (test only,
+    /// `reveal`). A body that fits is left as it is; false for a dialog with
+    /// no body drawn.
+    pub(in crate::frontend) fn reveal_in_dialog(&self, id: u64, bounds: Bounds<Pixels>) -> bool {
+        let frames = self.overlay.dialog_frames.borrow();
+        let Some(frame) = frames.get(&id) else {
+            return false;
+        };
+        if frame.clip.is_none() {
+            let handle = &frame.scroll;
+            let target = (handle.offset().y - (bounds.center().y - handle.bounds().center().y))
+                .max(-handle.max_offset().y)
+                .min(px(0.));
+            handle.set_offset(point(handle.offset().x, target));
+        }
+        true
+    }
+
     /// Drops what was kept for a dialog that closed.
     pub(super) fn forget_dialog(&self, id: u64) {
         // A card the pointer was on as it closed is not lit when it reopens.
@@ -922,6 +944,10 @@ impl Desktop {
             ModalKind::Fonts => {
                 let dialog = self.surface(dialog, id, 640., 16., window, cx);
                 self.font_dialog(dialog, &modal, window, cx)
+            }
+            ModalKind::HideTray => {
+                let dialog = self.surface(dialog, id, 480., 16., window, cx);
+                self.hide_tray_dialog(dialog, &modal, cx)
             }
             _ => {
                 let dialog = self.surface(dialog, id, 420., 16., window, cx);

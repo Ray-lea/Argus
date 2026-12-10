@@ -47,7 +47,8 @@ pub enum ActionError {
     /// `SHFileOperationW` failed with a code of its own (`DE_*`), which is no
     /// Win32 error and has no system message.
     Shell { code: u32 },
-    /// The window took no part of the operation and gave no error code.
+    /// The window took no part of the operation and gave no error code; also
+    /// when Windows kept another application in front instead of the window.
     WindowRejected,
     /// The desktop's own shell process is restarted, never ended as a process.
     DesktopShell,

@@ -122,6 +122,11 @@ pub struct TaskbarMonitorPatch {
     pub metrics: Option<Vec<Reading>>,
     pub order: Option<Vec<Metric>>,
     pub place: Option<TaskbarPlace>,
+    /// The offset beside the tray, pixels at 100 % scale, the other side's
+    /// kept.
+    pub tray_offset: Option<u16>,
+    /// The offset at the taskbar's start, the other side's kept.
+    pub start_offset: Option<u16>,
     pub style: Option<TaskbarStyle>,
     pub size: Option<TaskbarSize>,
     pub rows: Option<u8>,
@@ -131,13 +136,34 @@ pub struct TaskbarMonitorPatch {
     pub format: Option<ValueFormat>,
     /// Every reading's own name, in place of those saved.
     pub names: Option<BTreeMap<String, String>>,
+    /// Readings' own names changed one by one over those saved, by reading:
+    /// a name, or none for the usual one. A change that failed to save is
+    /// then not saved with the next.
+    pub rename: Option<BTreeMap<String, Option<String>>>,
     /// Every pair of rates shown the other way up, in place of those saved.
     pub swapped: Option<BTreeSet<String>>,
+    /// Pairs of rates turned the other way up (true) or back, one by one
+    /// over those saved, as `rename` changes names.
+    pub swap: Option<BTreeMap<String, bool>>,
     /// The family to set the text in; empty for the default.
     pub font: Option<String>,
 }
 
 impl TaskbarMonitorPatch {
+    /// Sets `side`'s offset alone.
+    pub fn offset(side: TaskbarPlace, offset: u16) -> Self {
+        match side {
+            TaskbarPlace::Tray => Self {
+                tray_offset: Some(offset),
+                ..Self::default()
+            },
+            TaskbarPlace::Start => Self {
+                start_offset: Some(offset),
+                ..Self::default()
+            },
+        }
+    }
+
     pub fn valid(&self) -> bool {
         self.opacity
             .is_none_or(|value| MONITOR_OPACITIES.contains(&value))
@@ -158,6 +184,12 @@ impl TaskbarMonitorPatch {
         }
         if newer.place.is_some() {
             self.place = newer.place;
+        }
+        if newer.tray_offset.is_some() {
+            self.tray_offset = newer.tray_offset;
+        }
+        if newer.start_offset.is_some() {
+            self.start_offset = newer.start_offset;
         }
         if newer.style.is_some() {
             self.style = newer.style;
@@ -182,9 +214,18 @@ impl TaskbarMonitorPatch {
         }
         if newer.names.is_some() {
             self.names = newer.names;
+            // In place of the names changed one by one before.
+            self.rename = None;
+        }
+        if let Some(rename) = newer.rename {
+            self.rename.get_or_insert_default().extend(rename);
         }
         if newer.swapped.is_some() {
             self.swapped = newer.swapped;
+            self.swap = None;
+        }
+        if let Some(swap) = newer.swap {
+            self.swap.get_or_insert_default().extend(swap);
         }
         if newer.font.is_some() {
             self.font = newer.font;
@@ -203,6 +244,12 @@ impl TaskbarMonitorPatch {
         }
         if let Some(place) = self.place {
             monitor.place = place;
+        }
+        if let Some(offset) = self.tray_offset {
+            monitor.offsets = monitor.offsets.with(TaskbarPlace::Tray, offset);
+        }
+        if let Some(offset) = self.start_offset {
+            monitor.offsets = monitor.offsets.with(TaskbarPlace::Start, offset);
         }
         if let Some(style) = self.style {
             monitor.style = style;
@@ -228,8 +275,33 @@ impl TaskbarMonitorPatch {
         if let Some(names) = self.names {
             monitor.names = taskbar_names(&names);
         }
+        if let Some(rename) = self.rename {
+            for (reading, name) in rename {
+                let Some(key) = Reading::parse(&reading).map(|reading| reading.text()) else {
+                    continue;
+                };
+                match name {
+                    Some(name) => monitor.names.insert(key, name),
+                    None => monitor.names.remove(&key),
+                };
+            }
+            monitor.names = taskbar_names(&monitor.names);
+        }
         if let Some(swapped) = self.swapped {
             monitor.swapped = taskbar_swapped(&swapped);
+        }
+        if let Some(swap) = self.swap {
+            for (pair, on) in swap {
+                let Some(key) = Reading::parse(&pair).map(|reading| reading.text()) else {
+                    continue;
+                };
+                if on {
+                    monitor.swapped.insert(key);
+                } else {
+                    monitor.swapped.remove(&key);
+                }
+            }
+            monitor.swapped = taskbar_swapped(&monitor.swapped);
         }
         if let Some(font) = self.font {
             monitor.font = font_family(&font).unwrap_or_default();

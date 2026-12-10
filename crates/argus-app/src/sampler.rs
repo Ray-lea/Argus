@@ -435,6 +435,7 @@ impl Sampler {
         std::thread::Builder::new()
             .name("argus-sampler".into())
             .spawn(move || {
+                argus_core::privilege::lower_current_thread_priority();
                 let mut collector = make_collector();
                 let mut network = NetworkClient::spawn();
                 let mut disk = DiskClient::spawn();
@@ -582,6 +583,7 @@ impl Sampler {
 
                     let stale_after = schedule.taken(now, forced, period);
                     collector.set_background(state != WindowState::Shown);
+                    let tick_started = Instant::now();
                     let mut builder = collector.sample_unsealed();
                     let snapshot = builder.snapshot_mut();
                     sensors.enrich(snapshot, kernel_sensors, period, stale_after);
@@ -607,6 +609,14 @@ impl Sampler {
                         argus_core::diagnostics::warn(
                             "process observation",
                             "recording interrupted",
+                        );
+                    }
+                    // Covers collection, enrichment, and history/watch writes.
+                    // QPC can also jump across standby/resume; rate-limited.
+                    if tick_started.elapsed() >= Duration::from_secs(5) {
+                        argus_core::diagnostics::warn(
+                            "sampler slow tick",
+                            "sample exceeded 5000 ms",
                         );
                     }
                     // A paused view stays as it is, except right after an action.

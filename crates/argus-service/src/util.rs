@@ -107,7 +107,7 @@ impl UnsafeReason {
         Self::Permissions,
     ];
 
-    fn index(self) -> u32 {
+    pub(crate) fn index(self) -> u32 {
         match self {
             Self::Writable => 0,
             Self::Owner => 1,
@@ -116,7 +116,7 @@ impl UnsafeReason {
         }
     }
 
-    fn from_index(index: u32) -> Option<Self> {
+    pub(crate) fn from_index(index: u32) -> Option<Self> {
         Self::ALL.get(index as usize).copied()
     }
 }

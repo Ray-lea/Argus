@@ -40,7 +40,6 @@
     "mono": ["Cascadia Mono", "Cascadia Code", "Consolas"],
     "tooltip": ["Segoe UI", "Microsoft YaHei UI"],
     "fallback": ["Microsoft YaHei UI", "Yu Gothic UI", "Meiryo", "Segoe UI Symbol"],
-    "arabic": ["Segoe UI", "Tahoma", "Microsoft YaHei UI", "Segoe UI Symbol"],
     "japanese": ["Yu Gothic UI", "Meiryo UI", "Meiryo", "Microsoft YaHei UI", "Segoe UI Symbol"],
     "korean": ["Malgun Gothic", "Microsoft YaHei UI", "Yu Gothic UI", "Meiryo", "Segoe UI Symbol"],
     "traditionalChinese": [
@@ -49,7 +48,9 @@
       "Microsoft YaHei UI",
       "Yu Gothic UI",
       "Segoe UI Symbol"
-    ]
+    ],
+    "hebrew": ["Segoe UI", "Arial", "Microsoft YaHei UI", "Yu Gothic UI", "Meiryo", "Segoe UI Symbol"],
+    "arabic": ["Segoe UI", "Tahoma", "Microsoft YaHei UI", "Segoe UI Symbol"]
   },
   "light": {
     "accent": "#0067c0",

@@ -7,9 +7,11 @@ use crate::native_runtime::{HostEvent, WindowPickOutcome};
 
 mod admission;
 mod failure_texts;
+pub(in crate::frontend) mod settings_edit;
 mod settings_reply;
 
 use admission::Admission;
+use settings_edit::{Quit, SettingsEdit};
 
 fn navigation_row<'a>(
     rows: &'a [Row],
@@ -92,7 +94,7 @@ impl Desktop {
         match admission::admit(cache.as_ref(), awaited, command.is_main_thread()) {
             Admission::Send => {}
             Admission::Queue => {
-                self.settings_queue.push_back((command, meta));
+                self.settings_queue.push(command, meta);
                 return;
             }
             Admission::Skip => return,
@@ -161,10 +163,85 @@ impl Desktop {
     /// fixture does not carry out) lets the next go straight away.
     fn send_queued_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         while !self.awaits(&Answer::Settings) {
-            let Some((command, meta)) = self.settings_queue.pop_front() else {
-                return;
-            };
-            self.request(command, Some(Answer::Settings), meta, window, cx);
+            match self.settings_queue.next(&self.held.settings.settings) {
+                None => return,
+                Some(Ok((command, meta))) => {
+                    self.request(command, Some(Answer::Settings), meta, window, cx);
+                }
+                Some(Err(held)) => self.already_held(held, window, cx),
+            }
+        }
+    }
+
+    /// A change to a group of settings found them holding it already as it
+    /// was sent (`settings_edit::Held`): a rule for the program asked for is
+    /// shown in place of a new one. A rule asked for while a command was in
+    /// flight is opened now, from the rules held.
+    fn already_held(
+        &mut self,
+        held: settings_edit::Held,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match held {
+            settings_edit::Held::Same => {}
+            settings_edit::Held::Rule(id) => {
+                self.nav.focus_rule = Some((id, Instant::now()));
+                cx.notify();
+            }
+            settings_edit::Held::Open(name) => self.add_rule_for(&name, window, cx),
+        }
+    }
+
+    /// Saves a change to a group of settings that one command saves as a
+    /// whole (`settings_edit`): the command is made from the settings held
+    /// as it is sent, so that a change to the group still waiting before it
+    /// stays made.
+    pub(in crate::frontend) fn edit_settings(
+        &mut self,
+        edit: SettingsEdit,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let in_flight = self.awaits(&Answer::Settings);
+        match self
+            .settings_queue
+            .ask(edit, &self.held.settings.settings, in_flight)
+        {
+            Some(Ok(command)) => self.request(
+                command,
+                Some(Answer::Settings),
+                RequestMeta::default(),
+                window,
+                cx,
+            ),
+            Some(Err(held)) => self.already_held(held, window, cx),
+            None => {}
+        }
+    }
+
+    /// Quits, as the host asked, once the settings changes made before are
+    /// saved: the command in flight has answered, and so have those that
+    /// waited their turn, each sent as the one before answered. Asked again
+    /// until then (`notifications` and the tick), for `QUIT_WAIT` at most.
+    pub(in crate::frontend) fn quit_when_settled(&mut self, cx: &mut Context<Self>) {
+        let asked = *self.quit_asked.get_or_insert_with(Instant::now);
+        let in_flight = self.awaits(&Answer::Settings);
+        let waiting = self.settings_queue.waiting();
+        match settings_edit::quit(in_flight, waiting, asked.elapsed()) {
+            Quit::Wait => {}
+            Quit::Now => cx.quit(),
+            Quit::Leave => {
+                // Monitor changes wait on their own, merged.
+                let monitors = self.monitor_changes_waiting();
+                argus_core::diagnostics::warn(
+                    "quit before settings were saved",
+                    format!(
+                        "in_flight={in_flight}; waiting={waiting}; monitor_changes_waiting={monitors}"
+                    ),
+                );
+                cx.quit();
+            }
         }
     }
 
@@ -375,6 +452,10 @@ impl Desktop {
                 // The card of the readings with no room and the monitor's
                 // panel list them anew.
                 HostEvent::TaskbarCut => self.refresh_tray(cx),
+                // The settings page offers the offset anew.
+                HostEvent::TaskbarReach => changed = true,
+                // The strip over the monitor being moved follows it.
+                HostEvent::TaskbarAdjust => self.taskbar_adjusted(window, cx),
                 HostEvent::TrayWarm { soon } => self.schedule_tray_warm(soon, window, cx),
                 HostEvent::FilesDropped(paths) => {
                     changed = true;
@@ -395,11 +476,15 @@ impl Desktop {
                 HostEvent::SettingsNotSaved { command, error } => {
                     self.settings_not_saved(command, error, window, cx);
                 }
+                HostEvent::HistoryNotSaved(failure) => {
+                    self.history_not_saved(failure, window, cx);
+                }
+                HostEvent::HistorySavingChanged => self.history_saving_changed(window, cx),
             }
             super::trace_work(trace_name, what.as_deref(), started);
         }
         if self.host.exit_code().is_some() {
-            cx.quit();
+            self.quit_when_settled(cx);
             return;
         }
         if self.options.fixture.is_none() {
@@ -909,7 +994,12 @@ impl Desktop {
         if let Some(texts) = deleting {
             let name = super::dialogs::deleted_name(command, meta);
             let kind = error.kind();
-            let key = format!("{texts}.error.{kind}");
+            let told = if command == "delete_startup_item" {
+                startup_failure_kind(meta.scheduled_task, self.held.info.elevated, kind)
+            } else {
+                kind
+            };
+            let key = format!("{texts}.error.{told}");
             let message = argus_core::i18n::format(&key, &[("name", &name)]);
             if message != key {
                 return message;
@@ -997,7 +1087,12 @@ impl Desktop {
         // Services are changed, not ended.
         let name = if service { service_name(meta) } else { name };
         if let Some(group) = group {
-            let key = format!("{group}.{kind}");
+            let told = if command == "set_startup_enabled" {
+                startup_failure_kind(meta.scheduled_task, self.held.info.elevated, kind)
+            } else {
+                kind
+            };
+            let key = format!("{group}.{told}");
             let result = argus_core::i18n::format(&key, &[("name", &name)]);
             if result != key {
                 return result;
@@ -1064,6 +1159,7 @@ impl Desktop {
                         (page.index() as f32 - self.nav.page.index() as f32).signum();
                     self.nav.page_switched = Instant::now();
                     self.nav.page_enter_pending = true;
+                    self.overlay.drop_select();
                 }
                 self.process
                     .queries
@@ -1104,6 +1200,7 @@ impl Desktop {
                 if self.nav.page == Page::History {
                     self.history_enter();
                 }
+                self.release_hidden_input_focus(window, cx);
                 self.last_poll = Instant::now();
                 self.poll_page(window, cx);
             }
@@ -1345,6 +1442,7 @@ impl Desktop {
             }
             FrontendAction::ProcessSort { column, desc } => self.sort_processes(column, desc, cx),
             FrontendAction::ToggleProcessColumn(key) => self.toggle_process_column(&key, cx),
+            FrontendAction::HideProcessColumn(key) => self.show_process_column(&key, false, cx),
             FrontendAction::ColumnsCategory(category) => {
                 self.column_category(&category, window, cx);
             }
@@ -1379,11 +1477,12 @@ impl Desktop {
             }
             FrontendAction::Copy(value, what) => self.copy_text(value, label(what), cx),
             FrontendAction::CopyAs(value, what) => self.copy_text(value, what, cx),
-            FrontendAction::CopyDetails(key) => {
-                if let Some(details) = self.details_text(&key) {
-                    self.copy_text(details, label("actions.copyWhat.details"), cx);
-                }
-            }
+            FrontendAction::CopyDetails(key) => match self.details_text(&key) {
+                Some(details) => self.copy_text(details, label("actions.copyWhat.details"), cx),
+                // The process exited since its menu or pane offered this: the
+                // clipboard keeps what it holds.
+                None => self.notify_toast(widgets::ToastKind::Error, label("actions.staleProcess")),
+            },
             FrontendAction::CopyPicked(details) => self.copy_picked(details, window, cx),
             FrontendAction::SelectedDialog(kind) => self.open_selected_action(kind, window, cx),
             FrontendAction::ExportTableCsv => self.export_table_csv(window, cx),
@@ -1441,6 +1540,9 @@ impl Desktop {
             .read(cx)
             .focus_handle(cx)
             .is_focused(window);
+        let section_searching = self.section_searching(window, cx);
+        let history_searching = self.history_searching(window, cx);
+        let typing = searching || section_searching || self.other_input_focused(window, cx);
         if key == "escape" {
             if self.process.picking_window {
                 self.cancel_window_pick(cx);
@@ -1449,6 +1551,19 @@ impl Desktop {
             }
             if self.overlay.popup.is_some() || self.overlay.modal.is_some() {
                 self.act(FrontendAction::CloseOverlay, window, cx);
+            } else if let Some(page) = self.section_search_page()
+                && (section_searching || !self.section_search_query(page, cx).is_empty())
+            {
+                self.clear_section_search(page, window, cx);
+                self.nav.focus.focus(window, cx);
+                cx.notify();
+            } else if self.nav.page == Page::History
+                && self.history_has_search()
+                && (history_searching || !self.history_search_query(cx).is_empty())
+            {
+                self.clear_history_search(window, cx);
+                self.nav.focus.focus(window, cx);
+                cx.notify();
             } else if searching || !self.process.query.is_empty() {
                 // Esc in the search box clears it and gives the keyboard back to the list.
                 self.process
@@ -1492,16 +1607,19 @@ impl Desktop {
                 return;
             }
             if key == "f" {
-                self.focus_process_search(window, cx);
+                self.focus_page_search(window, cx);
                 cx.stop_propagation();
                 return;
             }
             // "Run new task" from the page bar's "More", but not while typing.
-            if key == "n" && !searching {
+            if key == "n" && !typing {
                 self.act(FrontendAction::Dialog("task".into(), json!({})), window, cx);
                 cx.stop_propagation();
                 return;
             }
+        }
+        if section_searching {
+            return;
         }
         if searching {
             // ↓ leaves the search box for the list, selecting the first row if none is.
@@ -1518,6 +1636,9 @@ impl Desktop {
                 self.nav.focus.focus(window, cx);
                 cx.stop_propagation();
             }
+            return;
+        }
+        if typing {
             return;
         }
         let list_page = self.nav.page.is_list();
@@ -1675,8 +1796,8 @@ impl Desktop {
             }
             return;
         }
-        if key == "/" && !m.control && !m.alt {
-            self.focus_process_search(window, cx);
+        if key == "/" && !m.control && !m.alt && !m.platform {
+            self.focus_page_search(window, cx);
             cx.stop_propagation();
             return;
         }
@@ -1721,17 +1842,97 @@ impl Desktop {
             1800,
         );
     }
-    /// Ctrl+F and "/": the process search, with its text selected.
-    fn focus_process_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.nav.page != Page::Processes {
-            self.act(FrontendAction::Page(Page::Processes), window, cx);
-        }
-        self.process
-            .search
-            .update(cx, |state, cx| state.focus(window, cx));
+    /// Focuses `input` and selects its existing text.
+    pub(in crate::frontend) fn focus_search_input(
+        input: &Entity<InputState>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        input.update(cx, |state, cx| state.focus(window, cx));
         window.defer(cx, |window, cx| {
             window.dispatch_action(Box::new(gpui_kit::component::input::SelectAll), cx);
         });
+    }
+
+    /// Whether any page or form text input holds keyboard focus.
+    fn other_input_focused(&self, window: &Window, cx: &App) -> bool {
+        self.overlay
+            .inputs
+            .values()
+            .chain(self.overlay.forms.values())
+            .any(|input| input.read(cx).focus_handle(cx).is_focused(window))
+    }
+
+    /// Whether the input stored under `key` in `overlay.inputs` is drawn in the
+    /// window's current page and subpage state.
+    fn overlay_input_drawn(&self, key: &str) -> bool {
+        match key {
+            "historyFrom" | "historyTo" | "historySearch" | "historyReadingSearch" => {
+                self.history_input_drawn(key)
+            }
+            "componentsSearch" | "taskbarOffset" => self.nav.page == Page::Components,
+            pages::components::NAME_BOX => {
+                self.nav.page == Page::Components && self.monitors.naming.is_some()
+            }
+            _ if key.starts_with("limit-") => self.nav.page == Page::Components,
+            // Settings search (`settingsSearch`), appearance boxes, proxy and rule drafts.
+            _ => self.nav.page == Page::Settings,
+        }
+    }
+
+    /// Hands keyboard focus back to `nav.focus` when it rests on a text input
+    /// that the current page does not draw.
+    pub(in crate::frontend) fn release_hidden_input_focus(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.overlay.modal.is_some() {
+            return;
+        }
+        let hidden_title_search = !self.has_search()
+            && self
+                .process
+                .search
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window);
+        let hidden_overlay_input = self.overlay.inputs.iter().any(|(key, input)| {
+            input.read(cx).focus_handle(cx).is_focused(window) && !self.overlay_input_drawn(key)
+        });
+        let hidden_form_input = self
+            .overlay
+            .forms
+            .values()
+            .any(|input| input.read(cx).focus_handle(cx).is_focused(window));
+        if hidden_title_search || hidden_overlay_input || hidden_form_input {
+            self.nav.focus.focus(window, cx);
+        }
+    }
+
+    /// Ctrl+F and `/`: focuses the active page's search box (switching to the
+    /// process page when the active page does not draw one) and selects its text.
+    fn focus_page_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        use argus_view_logic::page::SearchTarget;
+        match self.nav.page.search_target(self.history_has_search()) {
+            SearchTarget::TitleBar => {
+                Self::focus_search_input(&self.process.search.clone(), window, cx);
+                cx.notify();
+            }
+            SearchTarget::SectionRail => {
+                self.focus_section_search(window, cx);
+            }
+            SearchTarget::HistoryTable => {
+                self.focus_history_search(window, cx);
+            }
+            SearchTarget::Processes => {
+                if self.nav.page != Page::Processes {
+                    self.act(FrontendAction::Page(Page::Processes), window, cx);
+                }
+                Self::focus_search_input(&self.process.search.clone(), window, cx);
+                cx.notify();
+            }
+        }
     }
     /// Enter or a double click: what the row's page does with it.
     pub(in crate::frontend) fn activate_row(
@@ -1898,6 +2099,19 @@ impl Desktop {
     }
 }
 
+/// The text a startup entry's `kind` of failure is told with. Task Scheduler
+/// refuses a scheduled task by the task's own security settings, not a file's
+/// or a registry key's. Those may refuse administrators too, so the text
+/// suggests running as administrator only while Argus does not
+/// (`scheduled_task`: the request's ID named a task).
+fn startup_failure_kind(scheduled_task: bool, elevated: bool, kind: &'static str) -> &'static str {
+    match kind {
+        "accessDenied" if scheduled_task && elevated => "taskAccessDeniedElevated",
+        "accessDenied" if scheduled_task => "taskAccessDenied",
+        _ => kind,
+    }
+}
+
 #[cfg(test)]
 mod navigation_tests {
     use super::navigation_row;
@@ -1907,5 +2121,60 @@ mod navigation_tests {
         for key in ["up", "pageup", "end", "down", "pagedown", "home"] {
             assert!(navigation_row(&[], key, None, || 10).is_none(), "{key}");
         }
+    }
+}
+
+#[cfg(test)]
+mod startup_failure_tests {
+    use super::startup_failure_kind;
+    use crate::app_command::RequestMeta;
+    use argus_core::i18n::{Locale, text_in};
+
+    #[test]
+    fn a_scheduled_task_refused_is_told_by_its_own_permissions() {
+        // Not elevated, Argus may suggest running as administrator; elevated,
+        // the refusal stands whatever the rights.
+        assert_eq!(
+            startup_failure_kind(true, false, "accessDenied"),
+            "taskAccessDenied"
+        );
+        assert_eq!(
+            startup_failure_kind(true, true, "accessDenied"),
+            "taskAccessDeniedElevated"
+        );
+        // Other causes, and entries that are no tasks, keep their texts.
+        for elevated in [false, true] {
+            assert_eq!(startup_failure_kind(true, elevated, "notFound"), "notFound");
+            assert_eq!(
+                startup_failure_kind(false, elevated, "accessDenied"),
+                "accessDenied"
+            );
+        }
+        crate::catalog::register();
+        for locale in Locale::ALL {
+            for group in ["startup.delete.error", "startup.toggle.error"] {
+                for told in ["taskAccessDenied", "taskAccessDeniedElevated"] {
+                    let key = format!("{group}.{told}");
+                    assert_ne!(text_in(locale, &key), key, "{locale:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_refusal_is_told_by_the_entry_the_request_named_whatever_is_listed_now() {
+        // A Run key entry and a scheduled task of one name: each request
+        // carries its own entry's kind from when it was sent, so neither the
+        // other entry nor a list refreshed while it waited changes the text.
+        let run = RequestMeta::startup("hkcuRun|Updater", Some("Updater".into()));
+        let task = RequestMeta::startup(r"userTask|\Updater", Some("Updater".into()));
+        assert_eq!(
+            startup_failure_kind(run.scheduled_task, false, "accessDenied"),
+            "accessDenied"
+        );
+        assert_eq!(
+            startup_failure_kind(task.scheduled_task, false, "accessDenied"),
+            "taskAccessDenied"
+        );
     }
 }

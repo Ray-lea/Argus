@@ -11,6 +11,7 @@ use super::*;
 
 mod column;
 mod curves;
+mod gaps;
 mod header;
 mod lane;
 
@@ -183,8 +184,8 @@ impl Desktop {
             // the compositor only over an opaque backdrop, and draws those
             // over the window material again in every frame.
             .bg(p.chart_surface)
-            .child(direction::left_to_right(lanes))
-            .child(direction::left_to_right(navigator))
+            .child(lanes)
+            .child(navigator)
             .into_any_element()
     }
 

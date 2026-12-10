@@ -3,16 +3,16 @@
 
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::Security::{
-    DuplicateTokenEx, GetTokenInformation, LOGON32_LOGON_INTERACTIVE, LOGON32_PROVIDER_DEFAULT,
-    LogonUserW, SecurityImpersonation, TOKEN_ALL_ACCESS, TOKEN_ELEVATION, TOKEN_ELEVATION_TYPE,
-    TOKEN_LINKED_TOKEN, TokenElevation, TokenElevationType, TokenElevationTypeFull,
-    TokenElevationTypeLimited, TokenLinkedToken, TokenPrimary,
+    DuplicateTokenEx, GetTokenInformation, ImpersonateLoggedOnUser, LOGON32_LOGON_INTERACTIVE,
+    LOGON32_PROVIDER_DEFAULT, LogonUserW, RevertToSelf, SecurityImpersonation, TOKEN_ALL_ACCESS,
+    TOKEN_ELEVATION, TOKEN_ELEVATION_TYPE, TOKEN_LINKED_TOKEN, TokenElevation, TokenElevationType,
+    TokenElevationTypeFull, TokenElevationTypeLimited, TokenLinkedToken, TokenPrimary,
 };
+use windows::Win32::System::Environment::CreateEnvironmentBlock;
 use windows::Win32::System::Threading::{
     CREATE_UNICODE_ENVIRONMENT, CreateProcessWithLogonW, LOGON_WITH_PROFILE, PROCESS_INFORMATION,
     STARTF_USESHOWWINDOW, STARTUPINFOW,
 };
-use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use windows::core::{PCWSTR, PWSTR};
 use zeroize::Zeroize;
 
@@ -21,9 +21,10 @@ use super::command_line::{
 };
 use super::options::{TaskIdentity, TaskOptions};
 use super::tokens::{
-    Handle, enable_all_token_privileges, impersonate_system, spawn_with_primary_token, wide,
+    Environment, Handle, enable_all_token_privileges, impersonate_system, spawn_with_primary_token,
+    wide,
 };
-use super::{ErrorKind, TaskError, valid};
+use super::{ErrorKind, TaskError, environment_block, valid};
 
 const MAX_USER_CHARS: usize = 512;
 const MAX_PASSWORD_CHARS: usize = 512;
@@ -89,17 +90,62 @@ pub(super) fn validate_options(options: &TaskOptions) -> Result<(), TaskError> {
     Ok(())
 }
 
+fn account_environment(
+    account: PCWSTR,
+    domain: PCWSTR,
+    password: &WideSecret,
+) -> Result<Environment, TaskError> {
+    let mut token = HANDLE::default();
+    unsafe {
+        LogonUserW(
+            account,
+            domain,
+            password.as_pcwstr(),
+            LOGON32_LOGON_INTERACTIVE,
+            LOGON32_PROVIDER_DEFAULT,
+            &mut token,
+        )
+    }
+    .map_err(|e| TaskError::win("LogonUserW", e))?;
+    let token = Handle(token);
+    // A loaded profile belongs to the target account. Read it on the launch
+    // worker as that account, then restore the caller before Secondary Logon.
+    unsafe { ImpersonateLoggedOnUser(token.0) }
+        .map_err(|e| TaskError::win("ImpersonateLoggedOnUser", e))?;
+    let mut block = std::ptr::null_mut();
+    let environment = unsafe { CreateEnvironmentBlock(&mut block, Some(token.0), false) }
+        .map(|()| Environment(block));
+    unsafe { RevertToSelf() }.map_err(|e| TaskError::win("RevertToSelf", e))?;
+    environment.map_err(|e| TaskError::win("CreateEnvironmentBlock", e))
+}
+
 pub(super) fn launch_other_user_standard(options: &TaskOptions) -> Result<(), TaskError> {
     let (domain, account) = parse_user_account(&options.user)?;
     let sys_dir = system_directory()?;
     let sys_dir_w = wide(&sys_dir.to_string_lossy());
     let expanded = expand_for_token(&options.command, None)?;
     let line = build_process_command_line(&expanded, &sys_dir, &sys_dir, fs_existing)?;
-    let mut line_w = wide(&line);
+    let mut line_w = wide(&line.text);
 
     let account_w = wide(account);
     let domain_w = domain.map(wide);
     let password_w = WideSecret::new(&options.password);
+    // A document or link takes two variables in the account's environment
+    // (`through_association`). Secondary Logon builds that environment only
+    // when given none: build it here from a logon of the same account, as
+    // `launch_other_user_elevated` does for its token.
+    let opening = if line.opens() {
+        let block = account_environment(
+            PCWSTR(account_w.as_ptr()),
+            domain_w
+                .as_ref()
+                .map_or(PCWSTR::null(), |d| PCWSTR(d.as_ptr())),
+            &password_w,
+        )?;
+        line.environment(unsafe { environment_block(block.0.cast()) })
+    } else {
+        None
+    };
     // No desktop named: Secondary Logon then grants the account access to the
     // window station and desktop inherited from this process. It grants none
     // for a named one, even `WinSta0\Default`, and the program then fails to
@@ -107,7 +153,7 @@ pub(super) fn launch_other_user_standard(options: &TaskOptions) -> Result<(), Ta
     let startup = STARTUPINFOW {
         cb: size_of::<STARTUPINFOW>() as u32,
         dwFlags: STARTF_USESHOWWINDOW,
-        wShowWindow: SW_SHOWNORMAL.0 as u16,
+        wShowWindow: line.show(),
         ..Default::default()
     };
     let mut pi = PROCESS_INFORMATION::default();
@@ -122,20 +168,21 @@ pub(super) fn launch_other_user_standard(options: &TaskOptions) -> Result<(), Ta
             PCWSTR::null(),
             Some(PWSTR(line_w.as_mut_ptr())),
             CREATE_UNICODE_ENVIRONMENT,
-            None,
+            opening.as_ref().map(|block| block.as_ptr().cast()),
             PCWSTR(sys_dir_w.as_ptr()),
             &startup,
             &mut pi,
         )
     }
     .map_err(|e| TaskError::win("CreateProcessWithLogonW", e))?;
+    let finished = line.finished(pi.hProcess);
     if !pi.hProcess.is_invalid() {
         drop(Handle(pi.hProcess));
     }
     if !pi.hThread.is_invalid() {
         drop(Handle(pi.hThread));
     }
-    Ok(())
+    finished
 }
 
 pub(super) fn launch_other_user_elevated(
@@ -245,6 +292,32 @@ pub(super) fn launch_other_user_elevated(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Run from a standard account in the lab. Keep a second local test
+    /// account's profile loaded with ARGUS_VM_PROFILE=loaded in its user
+    /// environment. Supply that account's one-time password on standard input.
+    #[test]
+    #[ignore = "requires a disposable Windows VM with two accounts"]
+    fn vm_reads_the_other_accounts_loaded_environment() {
+        use std::io::IsTerminal;
+        assert_eq!(std::env::var("ARGUS_VM_TEST").as_deref(), Ok("1"));
+        assert!(!argus_core::privilege::is_elevated());
+        assert!(!std::io::stdin().is_terminal());
+        let account = wide(&std::env::var("ARGUS_VM_ACCOUNT").unwrap());
+        let domain = wide(".");
+        let mut input = zeroize::Zeroizing::new(String::new());
+        std::io::stdin().read_line(&mut input).unwrap();
+        let password = WideSecret::new(input.trim_end_matches(['\r', '\n']));
+        let block =
+            account_environment(PCWSTR(account.as_ptr()), PCWSTR(domain.as_ptr()), &password)
+                .unwrap();
+        let marker = wide("ARGUS_VM_PROFILE=loaded");
+        let data = unsafe { environment_block(block.0.cast()) };
+        assert!(
+            data.split(|&ch| ch == 0)
+                .any(|entry| entry == &marker[..marker.len() - 1])
+        );
+    }
 
     #[test]
     fn user_account_parser_handles_domain_local_and_upn_formats() {

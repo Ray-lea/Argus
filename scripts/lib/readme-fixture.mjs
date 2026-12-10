@@ -20,6 +20,24 @@ const english = {
   "控制台窗口主进程": "Console Window Host", "画图": "Paint",
 };
 
+const englishServices = {
+  Dnscache: "Caches DNS names and registers the full computer name for this computer.",
+  Dhcp: "Registers and updates IP addresses and DNS records for this computer.",
+  EventLog: "Manages events and event logs.",
+  Schedule: "Enables a user to configure and schedule automated tasks on this computer.",
+  Themes: "Provides user experience theme management.",
+  AudioSrv: "Manages audio for Windows-based programs.",
+  BITS: "Transfers files in the background using idle network bandwidth.",
+  wuauserv: "Enables the detection, download, and installation of updates for Windows.",
+  Spooler: "Queues print jobs and handles interaction with the printer.",
+  WSearch: "Provides content indexing for files, email, and other content.",
+  SysMain: "Maintains and improves system performance over time.",
+  WinDefend: "Helps protect users from malware and other potentially unwanted software.",
+  LanmanServer: "Supports file, print, and named-pipe sharing over the network for this computer.",
+  Netlogon: "Maintains a secure channel for user and service authentication.",
+  RemoteRegistry: "Enables remote users to modify registry settings on this computer.",
+};
+
 // Use the app names and icons of this sample desktop in both languages.
 const replacements = {
   "chrome.exe": ["msedge.exe", "Microsoft Edge", "Microsoft Corporation", "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe"],
@@ -51,6 +69,11 @@ export function previewFixture(language) {
     if (language === "en-US") {
       p.description = english[p.description] ?? p.description;
       if (p.webView) p.webView.hostDescription = english[p.webView.hostDescription] ?? p.webView.hostDescription;
+    }
+  }
+  if (language === "en-US" && Array.isArray(fixture.services)) {
+    for (const svc of fixture.services) {
+      if (englishServices[svc.name]) svc.description = englishServices[svc.name];
     }
   }
   base.hardware.cpu.name = "Intel Core i5-13500HX";

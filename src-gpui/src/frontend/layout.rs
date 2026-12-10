@@ -85,7 +85,12 @@ impl TopTabScroll {
         if self.last_layout.replace(layout) == layout {
             return;
         }
-        let left = tab.left() + self.handle.offset().x;
+        // Mirrored, the offset moves the tabs the other way.
+        let left = if self.handle.is_mirrored() {
+            tab.left() - self.handle.offset().x
+        } else {
+            tab.left() + self.handle.offset().x
+        };
         let last_left = viewport.right() - tab.size.width.min(viewport.size.width);
         if left < viewport.left() || left > last_left {
             self.handle.scroll_to_item(selected);
@@ -220,7 +225,7 @@ impl Desktop {
                 }),
             )
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
-                let width = match event.keystroke.key.as_str() {
+                let width = match mirror::logical_key(event.keystroke.key.as_str()) {
                     "left" => this.nav.nav_width - NAV_KEY_STEP,
                     "right" => this.nav.nav_width + NAV_KEY_STEP,
                     "home" => NAV_MIN_WIDTH,
@@ -358,7 +363,16 @@ impl Desktop {
                     // The morphing tabs keep one row and their widths are
                     // known now: the mark follows the chosen one in the same
                     // frame, not a measured frame behind.
-                    return morph_marker_offset(&widths, selected, marker_width);
+                    let before = widths[..selected]
+                        .iter()
+                        .fold(px(0.), |left, width| left + *width + px(2.));
+                    let x = before + widths[selected] / 2. - marker_width / 2.;
+                    // Right to left, the row starts at the right.
+                    return if gpui_kit::gpui::is_right_to_left_interface() {
+                        regions[0].size.width - x - marker_width
+                    } else {
+                        x
+                    };
                 }
                 let chosen = regions[selected + 1];
                 let (id, target) = if top {
@@ -408,11 +422,11 @@ impl Desktop {
         let container_scroll = entry_scroll.cloned();
         let track_container = track_region(0, self.nav.navigation_regions.clone(), owner.clone());
         let measure_container = move |bounds, window: &mut Window, cx: &mut App| {
-            let offset = container_scroll
-                .as_ref()
-                .map(ScrollHandle::offset)
-                .unwrap_or_default();
-            track_container(navigation_content_bounds(bounds, offset), window, cx);
+            track_container(
+                navigation_content_bounds(bounds, container_scroll.as_ref()),
+                window,
+                cx,
+            );
         };
         let entry = |index: usize, page: Page, glyph: &'static str| {
             let name = &names[index];
@@ -460,13 +474,7 @@ impl Desktop {
                         if let Some((anchors, key)) = &test_anchor {
                             anchors.borrow_mut().insert(key.clone(), bounds);
                         }
-                        let bounds = navigation_content_bounds(
-                            bounds,
-                            scroll
-                                .as_ref()
-                                .map(ScrollHandle::offset)
-                                .unwrap_or_default(),
-                        );
+                        let bounds = navigation_content_bounds(bounds, scroll.as_ref());
                         if morphing {
                             regions.borrow_mut()[index + 1] = bounds;
                         } else {
@@ -643,11 +651,7 @@ impl Desktop {
                                     - px(2.)
                                     - theme::dimension("navigationIndicatorHeight"),
                             )
-                            // Morphing, the mark is counted from the row's start
-                            // (the right edge in a right-to-left layout); at
-                            // rest it is where the chosen tab was measured.
-                            .when(morphing, |mark| mark.left(marker_x))
-                            .when(!morphing, |mark| mark.physical_left(marker_x))
+                            .left_at(marker_x)
                             .w(marker_width)
                             .h(theme::dimension("navigationIndicatorHeight"))
                             .rounded(px(2.))
@@ -894,12 +898,11 @@ impl Desktop {
             );
         if self.has_search() {
             let regions = *self.nav.toolbar_regions.borrow();
-            // The room between the title and the caption buttons, which a
-            // right-to-left layout turns around.
-            let (left, right) = if gpui_kit::gpui::right_to_left() {
+            // The row's 4 px inset before the caption buttons, and 8 px more;
+            // right to left, the brand is on the right and they on the left.
+            let (left, right) = if gpui_kit::gpui::is_right_to_left_interface() {
                 (regions[2].left() + px(12.), regions[0].left() - px(8.))
             } else {
-                // The row's 4 px inset before the caption buttons, and 8 px more.
                 (regions[0].right() + px(8.), regions[2].right() - px(12.))
             };
             if right <= left {
@@ -1025,7 +1028,7 @@ impl Desktop {
                         .inset_0(),
                     )
                     .absolute()
-                    .physical_left(centered.max(left).min(right - width))
+                    .left_at(centered.max(left).min(right - width))
                     .top((height - px(32.)) / 2.)
                     .w(width);
                 toolbar = toolbar.child(search);
@@ -1553,7 +1556,7 @@ impl Desktop {
             && regions[0].size.width > px(0.)
             && regions[1].size.width > px(0.)
         {
-            let overflow = regions[0].right() - (regions[1].right() - px(BAR_INSET));
+            let overflow = trailing_overflow(regions[0], regions[1]);
             if overflow > px(0.5) && state.level < OWN_ROW {
                 let need = room + overflow;
                 let mut level = state.level;
@@ -1618,12 +1621,17 @@ impl Desktop {
         }
     }
     /// What can be done to the selected service, after the services filter.
+    /// The service is looked up among the rows the list shows: a selected
+    /// service that the filter or the search hides stays selected, but, as
+    /// on the process page (`open_selected_action`), nothing acts on a row
+    /// that does not show.
     fn service_actions(&self, cx: &Context<Self>) -> Div {
-        let services = self.net_lists.services.as_ref();
         let selected = self.process.selected.get(&Page::Services).and_then(|name| {
-            services?
+            self.process
+                .rows
                 .iter()
-                .find(|service| service.name == *name)
+                .find(|row| row.key == *name)
+                .and_then(|row| row.service_info())
                 .map(|service| &**service)
         });
         let pending = selected.is_none_or(|s| s.state.ends_with("Pending"));
@@ -2127,17 +2135,17 @@ impl Desktop {
         if let Some((kind, origin, start)) = &self.nav.drag {
             if kind == "details" {
                 self.process.details_width = Self::clamp_details_width(
-                    *start - f32::from(event.position.x - origin.x),
+                    *start - mirror::logical_x(event.position.x - origin.x),
                     window,
                 );
                 cx.notify();
             } else if kind == "perf-sidebar" {
                 self.perf.sidebar_width =
-                    (*start + f32::from(event.position.x - origin.x)).clamp(200., 440.);
+                    (*start + mirror::logical_x(event.position.x - origin.x)).clamp(200., 440.);
                 cx.notify();
             } else if kind == "nav" {
                 self.nav.nav_width =
-                    Self::clamp_nav_width(*start + f32::from(event.position.x - origin.x));
+                    Self::clamp_nav_width(*start + mirror::logical_x(event.position.x - origin.x));
                 cx.notify();
             }
         }
@@ -2281,19 +2289,24 @@ impl Render for Desktop {
     }
 }
 
-/// Where the mark sits across the morphing tabs, counted from the start of
-/// the row to the mark's own start: centred on the chosen tab, whose widths
-/// are known before it is measured, each followed by the 2 px gap.
-fn morph_marker_offset(widths: &[Pixels], selected: usize, marker_width: Pixels) -> Pixels {
-    let before = widths[..selected]
-        .iter()
-        .fold(px(0.), |start, width| start + *width + px(2.));
-    before + widths[selected] / 2. - marker_width / 2.
+fn navigation_content_bounds(
+    entry: Bounds<Pixels>,
+    scroll: Option<&ScrollHandle>,
+) -> Bounds<Pixels> {
+    scroll.map_or(entry, |scroll| {
+        unscrolled(entry, scroll.offset(), scroll.is_mirrored())
+    })
 }
 
-fn navigation_content_bounds(mut entry: Bounds<Pixels>, scroll: Point<Pixels>) -> Bounds<Pixels> {
-    entry.origin.x -= scroll.x;
-    entry.origin.y -= scroll.y;
+/// `entry` where it lies unscrolled, painted at `offset` by a scroller whose
+/// children are `mirrored`: they move the other way then.
+fn unscrolled(mut entry: Bounds<Pixels>, offset: Point<Pixels>, mirrored: bool) -> Bounds<Pixels> {
+    if mirrored {
+        entry.origin.x += offset.x;
+    } else {
+        entry.origin.x -= offset.x;
+    }
+    entry.origin.y -= offset.y;
     entry
 }
 
@@ -2360,6 +2373,17 @@ fn track_title(
     }
 }
 
+/// How far the page bar's end controls `trailing` reach past the bar's end
+/// inset: past its right edge, or its left edge in a right-to-left
+/// interface, where they end the row on the left.
+fn trailing_overflow(trailing: Bounds<Pixels>, bar: Bounds<Pixels>) -> Pixels {
+    if gpui_kit::gpui::is_right_to_left_interface() {
+        bar.left() + px(BAR_INSET) - trailing.left()
+    } else {
+        trailing.right() - (bar.right() - px(BAR_INSET))
+    }
+}
+
 /// Measures the page bar's end controls and the bar (`fit_toolbar`), and its
 /// drag stretch for tests. Another page's controls move them on its first
 /// frame: the bar steps to another level (and the desktop draws again) only
@@ -2386,7 +2410,7 @@ fn track_bar(
             let [trailing, bar, _] = *regions.borrow();
             if trailing.size.width > px(0.)
                 && bar.size.width > px(0.)
-                && trailing.right() - (bar.right() - px(BAR_INSET)) > px(0.5)
+                && trailing_overflow(trailing, bar) > px(0.5)
             {
                 window.defer_presentation_until_layout();
             }
@@ -2432,7 +2456,7 @@ pub(in crate::frontend) fn status_uptime(seconds: f64) -> String {
 
 #[cfg(test)]
 mod navigation_marker_tests {
-    use super::{morph_marker_offset, navigation_content_bounds};
+    use super::unscrolled;
     use gpui_kit::gpui::{Bounds, point, px, size};
 
     #[test]
@@ -2440,26 +2464,6 @@ mod navigation_marker_tests {
         use super::search_fit_key;
         assert_ne!(search_fit_key("Search", 10), search_fit_key("Search", 11));
         assert_ne!(search_fit_key("Search", 11), search_fit_key("Find", 11));
-    }
-
-    #[test]
-    fn the_morphing_mark_is_centred_on_the_chosen_tab_from_the_row_start() {
-        let widths = [px(60.), px(100.), px(40.), px(80.)];
-        let mark = px(16.);
-        // Each tab is followed by the 2 px gap before the next.
-        assert_eq!(morph_marker_offset(&widths, 0, mark), px(22.));
-        assert_eq!(morph_marker_offset(&widths, 1, mark), px(104.));
-        assert_eq!(
-            morph_marker_offset(&widths, 3, mark),
-            px(60. + 100. + 40. + 6. + 40. - 8.)
-        );
-        // The same tabs at another size: the offset follows the widths alone,
-        // not the container's, which is what lets it count from either end.
-        let narrow = [px(30.), px(50.), px(20.), px(40.)];
-        assert_eq!(
-            morph_marker_offset(&narrow, 2, mark),
-            px(30. + 50. + 4. + 10. - 8.)
-        );
     }
 
     #[test]
@@ -2471,9 +2475,15 @@ mod navigation_marker_tests {
             point(px(-45.), px(0.)),
         ] {
             let painted = Bounds::new(fixed.origin + offset, fixed.size);
-            let content = navigation_content_bounds(painted, offset);
+            let content = unscrolled(painted, offset, false);
             assert_eq!(content, fixed);
             assert_eq!(content.center() + offset, painted.center());
+            // Mirrored, the same offset moved it the other way.
+            let painted = Bounds::new(
+                point(fixed.left() - offset.x, fixed.top() + offset.y),
+                fixed.size,
+            );
+            assert_eq!(unscrolled(painted, offset, true), fixed);
         }
     }
 }

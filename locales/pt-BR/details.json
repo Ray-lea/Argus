@@ -1,0 +1,113 @@
+{
+  "deselect": "Desmarcar",
+  "resize": "Redimensionar o painel de detalhes",
+  "overview": {
+    "title": "Este PC",
+    "hide": "Ocultar especificações do PC",
+    "show": "Mostrar especificações do PC",
+    "copy": "Copiar especificações do PC como texto",
+    "copyWhat": "especificações do PC",
+    "copyPart": "{kind}: {name}",
+    "selectTip": "Selecione um aplicativo ou processo para ver seus detalhes. Selecione novamente para limpar a seleção.",
+    "closeTip": "Use {icon} na barra de ferramentas da página para recolher o painel.",
+    "tips": "Dicas",
+    "tipsCollapse": "Recolher dicas",
+    "tipsExpand": "Expandir dicas",
+    "cpu": "Processador",
+    "cores": {
+      "one": "{count} núcleo",
+      "many": "{count} núcleos",
+      "other": "{count} núcleos"
+    },
+    "hybrid": " ({performance} núcleos P + {efficiency} núcleos E)",
+    "hybridLp": " ({performance} núcleos P + {efficiency} núcleos E + {lowPower} núcleos LP E)",
+    "hybridLpOnly": " ({performance} núcleos P + {lowPower} núcleos LP E)",
+    "threads": {
+      "one": "{count} thread",
+      "many": "{count} threads",
+      "other": "{count} threads"
+    },
+    "base": "Base {speed}",
+    "slots": "{used} de {total} slots usados",
+    "disk": "Armazenamento",
+    "gpu": "Gráficos",
+    "vram": "{size} de memória dedicada",
+    "sharedMemory": "Usa memória compartilhada",
+    "battery": "Bateria",
+    "designed": "Capacidade nominal {capacity}",
+    "health": "Saúde {percent}%"
+  },
+  "exited": {
+    "title": "O processo foi encerrado"
+  },
+  "group": {
+    "count": {
+      "one": "{count} processo",
+      "many": "{count} processos",
+      "other": "{count} processos"
+    },
+    "earliest": "Iniciado primeiro",
+    "members": "Processos ({count})",
+    "open": "Mostrar detalhes do PID {pid}"
+  },
+  "services": "Serviços em execução ({count})",
+  "section": {
+    "process": "Processo",
+    "resources": "Recursos",
+    "totals": "Totais",
+    "location": "Local do arquivo",
+    "commandLine": "Linha de comando",
+    "version": "Versão do arquivo"
+  },
+  "parent": "Processo pai",
+  "parentLink": "{name} ({pid})",
+  "noParent": "Nenhum (PID {pid})",
+  "started": "Iniciado",
+  "cpuTime": "Tempo de CPU",
+  "user": "Nome de usuário",
+  "integrity": "Integridade",
+  "integrityLevel": {
+    "untrusted": "Não confiável",
+    "low": "Baixa",
+    "medium": "Média",
+    "mediumPlus": "Média alta",
+    "high": "Alta (elevada)",
+    "system": "Sistema",
+    "protected": "Protegido"
+  },
+  "architecture": "Arquitetura",
+  "arch": {
+    "x64": "64 bits (x64)",
+    "x86": "32 bits (x86)",
+    "arm64": "ARM64",
+    "arm": "ARM"
+  },
+  "priority": "Prioridade",
+  "session": "Sessão",
+  "privateWs": "Conjunto de trabalho privado",
+  "workingSet": "Conjunto de trabalho",
+  "commit": "Tamanho da confirmação",
+  "peak": " (pico {value})",
+  "contextSwitches": "Trocas de contexto",
+  "pageFaults": "Falhas de página",
+  "eventRate": "{value}/s",
+  "hardFaultRate": " (graves: {value}/s)",
+  "hardFaults": " (graves: {value})",
+  "operationRate": " ({value} ops/s)",
+  "operations": " ({value} ops)",
+  "gpuEngine": " ({engine})",
+  "gpuDedicated": "Memória GPU dedicada",
+  "gpuShared": "Memória GPU compartilhada",
+  "powerTrend": "{level} · tendência: {trend}",
+  "netNeedsAdmin": "Execute o Argus como administrador para visualizar",
+  "threads": "Threads",
+  "handles": "Identificadores",
+  "noAccess": "A linha de comando e as informações de usuário não estão disponíveis com as permissões atuais. Tente executar o Argus como administrador.",
+  "product": "Produto",
+  "version": "Versão",
+  "copy": {
+    "action": "Copiar detalhes (Ctrl+Shift+C)",
+    "heading": "[{name}]",
+    "field": "{name}: {value}"
+  }
+}

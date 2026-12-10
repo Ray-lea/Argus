@@ -1,6 +1,7 @@
 use super::*;
 mod file_lock;
 mod frame;
+mod hide_tray;
 mod outcomes;
 mod presence;
 mod process_actions;
@@ -113,6 +114,11 @@ impl Desktop {
     ) {
         self.close_menu(window, cx);
         self.close_select();
+        if self.held.settings.unread && matches!(kind, "onboarding" | "whatsnew") {
+            self.notify_toast(ToastKind::Info, label("app.settingsUnread"));
+            cx.notify();
+            return;
+        }
         if kind == "columns" {
             args = json!({"draft":columns::Preferences::load(&self.prefs),"category":"all","query":""});
             // The order list is laid out anew: nothing glides in from last time.
@@ -361,6 +367,11 @@ impl Desktop {
                 None,
             ),
             "historyRange" => (label("history.picker.title"), String::new(), None),
+            "hideTray" => (
+                label("components.tray.hide.title"),
+                label("components.tray.hide.intro"),
+                Some((label("components.tray.hide.confirm"), false)),
+            ),
             "onboarding" => (
                 label("settings.about.onboarding.title"),
                 String::new(),
@@ -690,6 +701,20 @@ impl Desktop {
                 self.sign_out_user(args.clone(), window, cx);
                 return;
             }
+            ModalKind::HideTray => {
+                self.close_overlay(window, cx);
+                self.request(
+                    crate::app_command::AppCommand::SetTray(crate::settings::TrayPatch {
+                        visible: Some(false),
+                        ..Default::default()
+                    }),
+                    Some(Answer::Settings),
+                    crate::app_command::RequestMeta::default(),
+                    window,
+                    cx,
+                );
+                return;
+            }
             ModalKind::Debug => {
                 self.close_overlay(window, cx);
                 self.request(
@@ -755,10 +780,10 @@ impl Desktop {
                     id: text(args, "id").to_owned(),
                 },
                 None,
-                crate::app_command::RequestMeta {
-                    target_name: Some(text(args, "name").to_owned()),
-                    ..Default::default()
-                },
+                crate::app_command::RequestMeta::startup(
+                    text(args, "id"),
+                    Some(text(args, "name").to_owned()),
+                ),
                 window,
                 cx,
             ),

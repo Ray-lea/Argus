@@ -227,6 +227,7 @@ impl DirectXRenderer {
         }
         result?;
         if attaching {
+            self.restore_root_pending = false;
             comp.charts.deactivate();
             comp.charts
                 .commit_surface_releases(&comp.comp_device, false)?;
@@ -328,9 +329,11 @@ impl DirectXRenderer {
         &mut self,
         scene: &Scene,
         background: WindowBackgroundAppearance,
-    ) -> Result<()> {
+    ) -> Result<PresentOutcome> {
         self.render(scene, background, false, None)?;
-        self.present()?;
+        if self.present()? == PresentOutcome::Busy {
+            return Ok(PresentOutcome::Busy);
+        }
         let comp = self
             .direct_composition
             .as_mut()
@@ -342,7 +345,7 @@ impl DirectXRenderer {
         if chart_composition::diagnostics() {
             println!("{{\"event\":\"gpu-composition-overlay\",\"active\":false}}");
         }
-        Ok(())
+        Ok(PresentOutcome::Presented)
     }
 }
 

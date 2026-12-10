@@ -39,7 +39,13 @@ pub use ticket::{Prepared, acknowledge, handoff_args, prepare, trusted_handoff};
 const IMAGE: &str = "argus-admin.exe";
 const STEM: &str = "argus-admin";
 const LAUNCHER: &str = "argus-launcher.exe";
+const LAUNCHER_STEM: &str = "argus-launcher";
 const ICON: &str = "argus.ico";
+/// How long a grant waits for a file of its own that another process holds.
+/// Security software can scan a program of tens of megabytes just written
+/// into Program Files for longer than `layout::RENAME_WAIT`, and the account
+/// already waits on the grant it asked for.
+const WAIT: std::time::Duration = std::time::Duration::from_secs(10);
 /// A key of the registry hive that holds the Task Scheduler's registrations
 /// (`Schedule\TaskCache`), which reach the disk lazily, as the SCM's do.
 /// Flushing any key writes its whole hive; this one every account may open.
@@ -188,7 +194,7 @@ fn grant(id: &str, sid: &str) -> Result<Option<(PathBuf, Grant)>> {
     let path = dir.join("grant.json");
     let data = match fs::read(&path) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        result => result.map_err(io)?,
+        result => util::file_stage("administrator grant record read", &path, result.map_err(io))?,
     };
     if data.len() > 64 * 1024 {
         return Err(13);
@@ -199,14 +205,33 @@ fn grant(id: &str, sid: &str) -> Result<Option<(PathBuf, Grant)>> {
     }
     Ok(Some((dir, record)))
 }
+/// Whether `name` is `<prefix><GUID><suffix>`, compared without ASCII case.
+fn guid_name(name: &str, prefix: &str, suffix: &str) -> bool {
+    name.is_ascii()
+        && name.len() == prefix.len() + 36 + suffix.len()
+        && name[..prefix.len()].eq_ignore_ascii_case(prefix)
+        && name[prefix.len() + 36..].eq_ignore_ascii_case(suffix)
+        && util::valid_guid(&name[prefix.len()..prefix.len() + 36])
+}
+/// A temporary file written in the account's folder before it is renamed into
+/// place.
+fn staged_file(name: &str) -> bool {
+    [
+        ("launcher-", ".exe"),
+        ("image-", ".exe"),
+        ("icon-", ".ico"),
+        ("grant-", ".json"),
+        ("launch-", ".json"),
+    ]
+    .iter()
+    .any(|(prefix, suffix)| guid_name(name, prefix, suffix))
+}
 /// What a record may name: `IMAGE`, or a copy of Argus 0.5 or earlier.
 fn image_name(name: &str) -> bool {
     name.eq_ignore_ascii_case(IMAGE) || legacy_image_name(name)
 }
 fn legacy_image_name(name: &str) -> bool {
-    name.strip_prefix("argus-admin-")
-        .and_then(|s| s.strip_suffix(".exe"))
-        .is_some_and(util::valid_guid)
+    guid_name(name, "argus-admin-", ".exe")
 }
 /// An administrator copy's file: one a record may name, or the name a
 /// replaced copy keeps while it still runs.
@@ -332,7 +357,9 @@ pub fn status(id: &str) -> Status {
         }
         // Task Scheduler is authoritative even when runtime records are no
         // longer trusted. Keep revocation available for a damaged grant.
-        value.enabled = match task::Scheduler::new().and_then(|s| s.exists(id, &sid)) {
+        value.enabled = match task::Scheduler::new()
+            .and_then(|s| util::stage("administrator task presence query", s.exists(id, &sid)))
+        {
             Ok(enabled) => enabled,
             // Without a grant record the account has revoked administrator
             // startup, or never completed it: a failure has nothing to report.
@@ -419,13 +446,18 @@ fn install_inner(id: &str, sid: &str, enable: bool, maintenance: bool) -> Result
     let dir = directory(id, sid)?;
     let _dir = crate::layout::create_protected(&dir)?;
     use std::os::windows::fs::OpenOptionsExt;
-    let _lock = fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .share_mode(0)
-        .open(dir.join("install.lock"))
-        .map_err(io)?;
+    let lock = dir.join("install.lock");
+    let _lock = util::file_stage(
+        "administrator install lock",
+        &lock,
+        fs::OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .share_mode(0)
+            .open(&lock)
+            .map_err(io),
+    )?;
     // Where the records are until this moves them: Argus 0.5 and earlier
     // kept them in a folder of their own.
     let current_dir = located(id, sid)?;
@@ -481,19 +513,87 @@ fn flush_tasks() -> bool {
     .is_ok()
 }
 
-/// Writes this build's launcher into `dir` in place of the one there.
+/// Writes this build's launcher into `dir` in place of the one there, which
+/// may be running: it keeps an aside name until it exits, as the copy does,
+/// and a later sweep deletes it.
 fn put_launcher(dir: &Path, bytes: &[u8]) -> Result<()> {
     let pending = dir.join(format!("launcher-{}.exe", guid()?));
     let mut file = crate::layout::new_protected_file(&pending)?;
     let written = file.write_all(bytes).and_then(|()| file.sync_all());
     drop(file);
+    let target = dir.join(LAUNCHER);
+    let result = written.map_err(io).and_then(|()| {
+        util::file_stage(
+            "administrator launcher replacement",
+            &target,
+            crate::layout::swap_in_within(&pending, &target, LAUNCHER_STEM, WAIT),
+        )
+    });
+    match result {
+        Ok(swapped) => {
+            swapped.release();
+            Ok(())
+        }
+        Err(code) => {
+            let _ = fs::remove_file(&pending);
+            Err(code)
+        }
+    }
+}
+
+/// Writes this build's icon into `dir` through a staged file and renames it
+/// into place. Removes the staged file if writing, syncing or renaming fails.
+fn put_icon(dir: &Path) -> Result<()> {
+    stage_and_replace(
+        dir,
+        "icon",
+        ".ico",
+        ICON,
+        include_bytes!("../../../../resources/icons/icon.ico"),
+    )
+}
+
+/// Writes `bytes` to a staged file in `dir`, flushes it and renames it over
+/// `target`. Removes the staged file if writing, syncing or renaming fails.
+fn stage_and_replace(
+    dir: &Path,
+    prefix: &str,
+    suffix: &str,
+    target: &str,
+    bytes: &[u8],
+) -> Result<()> {
+    stage_and_replace_with(
+        dir,
+        prefix,
+        suffix,
+        target,
+        bytes,
+        crate::layout::new_protected_file,
+        WAIT,
+    )
+}
+
+fn stage_and_replace_with(
+    dir: &Path,
+    prefix: &str,
+    suffix: &str,
+    target: &str,
+    bytes: &[u8],
+    create: impl FnOnce(&Path) -> Result<fs::File>,
+    wait: std::time::Duration,
+) -> Result<()> {
+    let pending = dir.join(format!("{prefix}-{}{suffix}", guid()?));
+    let mut file = create(&pending)?;
+    let written = file.write_all(bytes).and_then(|()| file.sync_all());
+    drop(file);
     let result = written
         .map_err(io)
-        .and_then(|()| replace(&pending, &dir.join(LAUNCHER)));
-    if result.is_err() {
+        .and_then(|()| replace_within(&pending, &dir.join(target), wait));
+    if let Err(code) = result {
         let _ = fs::remove_file(&pending);
+        return Err(code);
     }
-    result
+    Ok(())
 }
 
 /// Once the account's records are in the protected folder, deletes what
@@ -635,18 +735,13 @@ fn revoke(dir: &Path, mut remove_task: impl FnMut() -> Result<()>) -> Result<()>
     // a trusted record, leave every copy to the next grant or the uninstaller;
     // a running copy stays until a later management operation.
     if let Ok(launch) = read_launch(dir) {
-        sweep(dir, Some(&launch.image));
+        sweep(&directory, Some(&launch.image));
     }
     Ok(())
 }
 fn write_launch(dir: &Path, record: &Grant) -> Result<()> {
-    let path = dir.join(format!("launch-{}.json", guid()?));
-    let mut file = crate::layout::new_protected_file(&path)?;
-    file.write_all(&serde_json::to_vec(record).map_err(|_| 13u32)?)
-        .map_err(io)?;
-    file.sync_all().map_err(io)?;
-    drop(file);
-    replace(&path, &dir.join("launch.json"))
+    let bytes = serde_json::to_vec(record).map_err(|_| 13u32)?;
+    stage_and_replace(dir, "launch", ".json", "launch.json", &bytes)
 }
 fn read_launch(dir: &Path) -> Result<Grant> {
     let install_root = crate::layout::root()?;
@@ -720,24 +815,31 @@ pub fn launcher_mode() -> Option<i32> {
         .unwrap_or(0) as i32,
     )
 }
-/// Deletes the administrator copies in `dir` but `keep`, unless they still run.
-fn sweep(dir: &Path, keep: Option<&str>) {
-    if let Ok(files) = fs::read_dir(dir) {
-        for file in files.flatten() {
-            if let Some(name) = file.file_name().to_str()
-                && copy_name(name)
-                && !keep.is_some_and(|keep| keep.eq_ignore_ascii_case(name))
-            {
-                let _ = fs::remove_file(file.path());
-            }
-        }
+/// Deletes the administrator copies in `dir` but `keep`, unless they still run:
+/// by name in that pinned folder, never along its path again.
+/// A replaced launcher's aside name and leftover staged files go the same way.
+fn sweep(dir: &crate::cleanup::Directory, keep: Option<&str>) {
+    let stale = |name: &str| {
+        (copy_name(name) && !keep.is_some_and(|keep| keep.eq_ignore_ascii_case(name)))
+            || crate::layout::is_aside(LAUNCHER_STEM, name)
+            || staged_file(name)
+    };
+    for name in dir.names(stale).unwrap_or_default() {
+        let _ = dir.remove_file(&name);
     }
 }
 /// Puts the file just written at `from` in place of `to`. Security software
 /// that opened either a moment ago refuses the rename for as long as it
-/// reads: `layout::rename` waits that out, as for the files of the service.
+/// reads: this waits that out for up to `WAIT`.
 fn replace(from: &Path, to: &Path) -> Result<()> {
-    crate::layout::rename(from, to)
+    replace_within(from, to, WAIT)
+}
+fn replace_within(from: &Path, to: &Path, wait: std::time::Duration) -> Result<()> {
+    util::file_stage(
+        "administrator file replacement",
+        to,
+        crate::layout::rename_within(from, to, wait),
+    )
 }
 fn guid() -> Result<String> {
     Ok(format!("{:?}", unsafe { CoCreateGuid() }.map_err(win)?)
@@ -984,23 +1086,11 @@ fn remove_runtime_in(root: &Path) -> Result<()> {
 
 fn runtime_file(name: &str) -> bool {
     copy_name(name)
-        || matches!(
-            name,
-            "grant.json" | "launch.json" | "argus-launcher.exe" | "argus.ico" | "install.lock"
-        )
-        || [
-            ("launcher-", ".exe"),
-            ("image-", ".exe"),
-            ("icon-", ".ico"),
-            ("grant-", ".json"),
-            ("launch-", ".json"),
-        ]
-        .iter()
-        .any(|(prefix, suffix)| {
-            name.strip_prefix(prefix)
-                .and_then(|s| s.strip_suffix(suffix))
-                .is_some_and(util::valid_guid)
-        })
+        || crate::layout::is_aside(LAUNCHER_STEM, name)
+        || ["grant.json", "launch.json", LAUNCHER, ICON, "install.lock"]
+            .iter()
+            .any(|known| name.eq_ignore_ascii_case(known))
+        || staged_file(name)
 }
 fn remove_runtime_files(dir: &Path) -> Result<()> {
     let Some(directory) = crate::cleanup::Directory::open(dir)? else {
@@ -1072,6 +1162,8 @@ mod tests {
             "argus-admin.exe".into(),
             "argus-admin.old.exe".into(),
             "argus-admin.old-2.exe".into(),
+            "argus-launcher.old.exe".into(),
+            "argus-launcher.old-3.exe".into(),
             format!("image-{nonce}.exe"),
             format!("launcher-{nonce}.exe"),
             format!("icon-{nonce}.ico"),
@@ -1256,6 +1348,170 @@ mod tests {
         drop(held);
         remove_runtime_files(&dir).unwrap();
         remove_runtime_files(&dir).unwrap();
+        fs::remove_dir(dir).unwrap();
+    }
+    #[test]
+    fn staged_file_names_match_only_strict_guid_format_case_insensitively() {
+        let lower = "12345678-1234-1234-1234-123456789abc";
+        let upper = "12345678-1234-1234-1234-123456789ABC";
+        for valid in [
+            format!("icon-{lower}.ico"),
+            format!("ICON-{upper}.ICO"),
+            "Icon-12345678-1234-1234-1234-123456789AbC.Ico".into(),
+            format!("launch-{lower}.json"),
+            format!("LAUNCH-{upper}.JSON"),
+            format!("grant-{lower}.json"),
+            format!("GRANT-{upper}.JSON"),
+            format!("launcher-{lower}.exe"),
+            format!("LAUNCHER-{upper}.EXE"),
+            format!("image-{lower}.exe"),
+            format!("IMAGE-{upper}.EXE"),
+        ] {
+            assert!(staged_file(&valid), "{valid}");
+            assert!(runtime_file(&valid), "{valid}");
+        }
+        for fixed in [
+            "argus.ico",
+            "ARGUS.ICO",
+            "launch.json",
+            "GRANT.JSON",
+            "argus-launcher.exe",
+            "argus-admin.exe",
+            "install.lock",
+        ] {
+            assert!(!staged_file(fixed), "{fixed}");
+            assert!(runtime_file(fixed), "{fixed}");
+        }
+        for invalid in [
+            "icon-.ico",
+            "launch-.json",
+            "icon-12345678-1234-1234-1234-123456789ab.ico",
+            "icon-12345678-1234-1234-1234-123456789abcd.ico",
+            "icon-12345678-1234-1234-1234-123456789abg.ico",
+            "icon-12345678123412341234123456789abcdef0.ico",
+            &format!("icon-{{{lower}}}.ico"),
+            &format!("icon-{lower}.ico.bak"),
+            &format!("icon-{lower}.png"),
+            &format!("xicon-{lower}.ico"),
+            &format!("launch-{lower}.json.bak"),
+            "icon-12345678-1234-1234-1234-123456789ab\u{00e9}.ico",
+            "launcher-unknown.exe",
+        ] {
+            assert!(!staged_file(invalid), "{invalid}");
+            assert!(!runtime_file(invalid), "{invalid}");
+        }
+    }
+    #[test]
+    fn sweep_removes_leftover_staged_files_and_keeps_active_and_unknown_files() {
+        let dir = std::env::temp_dir().join(format!("argus-sweep-{}", guid().unwrap()));
+        fs::create_dir(&dir).unwrap();
+        let nonce = guid().unwrap();
+        let upper = guid().unwrap().to_ascii_uppercase();
+        let icon_bak = format!("icon-{nonce}.ico.bak");
+        let legacy_copy = format!("argus-admin-{nonce}.exe");
+        for name in [
+            IMAGE.into(),
+            "argus-admin.old.exe".into(),
+            legacy_copy,
+            LAUNCHER.into(),
+            "argus-launcher.old.exe".into(),
+            ICON.into(),
+            "launch.json".into(),
+            "grant.json".into(),
+            "install.lock".into(),
+            format!("icon-{nonce}.ico"),
+            format!("ICON-{upper}.ICO"),
+            format!("launch-{nonce}.json"),
+            format!("grant-{nonce}.json"),
+            format!("launcher-{nonce}.exe"),
+            format!("image-{nonce}.exe"),
+            "icon-.ico".into(),
+            icon_bak.clone(),
+            "notes.txt".into(),
+        ] {
+            fs::write(dir.join(name), b"x").unwrap();
+        }
+        let directory = crate::cleanup::Directory::open(&dir).unwrap().unwrap();
+        sweep(&directory, Some(IMAGE));
+        let mut remaining: Vec<_> = fs::read_dir(&dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        remaining.sort();
+        let mut expected = vec![
+            IMAGE.to_owned(),
+            LAUNCHER.to_owned(),
+            ICON.to_owned(),
+            "grant.json".to_owned(),
+            "icon-.ico".to_owned(),
+            icon_bak,
+            "install.lock".to_owned(),
+            "launch.json".to_owned(),
+            "notes.txt".to_owned(),
+        ];
+        expected.sort();
+        assert_eq!(remaining, expected);
+        drop(directory);
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn staged_file_is_removed_when_write_or_rename_fails() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let dir = std::env::temp_dir().join(format!("argus-stage-{}", guid().unwrap()));
+        fs::create_dir(&dir).unwrap();
+        let list = || {
+            let mut names: Vec<_> = fs::read_dir(&dir)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+                .collect();
+            names.sort();
+            names
+        };
+        let create = |path: &Path| fs::File::create_new(path).map_err(io);
+        let wait = std::time::Duration::from_millis(100);
+
+        for (prefix, suffix, target) in [("icon", ".ico", ICON), ("launch", ".json", "launch.json")]
+        {
+            let target_path = dir.join(target);
+            fs::write(&target_path, b"old").unwrap();
+            // Open without FILE_SHARE_DELETE, forcing MoveFileExW to fail.
+            let held = fs::OpenOptions::new()
+                .read(true)
+                .share_mode(1)
+                .open(&target_path)
+                .unwrap();
+            let err = stage_and_replace_with(&dir, prefix, suffix, target, b"new", create, wait)
+                .unwrap_err();
+            assert!(matches!(err, 5 | 32), "{target}: {err}");
+            assert_eq!(fs::read(&target_path).unwrap(), b"old");
+            assert_eq!(list(), [target]);
+            drop(held);
+
+            // A write failure also drops the handle and removes the staged file.
+            let read_only_create = |path: &Path| {
+                fs::File::create_new(path).map_err(io)?;
+                fs::File::open(path).map_err(io)
+            };
+            let err = stage_and_replace_with(
+                &dir,
+                prefix,
+                suffix,
+                target,
+                b"new",
+                read_only_create,
+                wait,
+            )
+            .unwrap_err();
+            assert_eq!(err, 5, "{target}: {err}");
+            assert_eq!(fs::read(&target_path).unwrap(), b"old");
+            assert_eq!(list(), [target]);
+
+            // Once released, replacement succeeds with no staged file left.
+            stage_and_replace_with(&dir, prefix, suffix, target, b"new", create, wait).unwrap();
+            assert_eq!(fs::read(&target_path).unwrap(), b"new");
+            assert_eq!(list(), [target]);
+            fs::remove_file(&target_path).unwrap();
+        }
         fs::remove_dir(dir).unwrap();
     }
 }

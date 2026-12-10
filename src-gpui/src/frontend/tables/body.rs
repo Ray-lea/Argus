@@ -404,32 +404,17 @@ impl Frame {
     /// last column or before any row was laid out.
     fn column_at(&self, x: Pixels) -> Option<usize> {
         let lane = self.lane.get()?;
-        let (x, offset) = from_row_start(
-            x,
-            lane.left,
-            lane.width,
+        column_at(
+            &self.origins,
+            &self.widths,
+            self.name,
+            if gpui_kit::gpui::is_right_to_left_interface() {
+                lane.left + lane.width - x
+            } else {
+                x - lane.left
+            },
             lane.offset.x,
-            gpui_kit::gpui::right_to_left(),
-        );
-        column_at(&self.origins, &self.widths, self.name, x, offset)
-    }
-}
-
-/// `x` and the scroll `offset` (both physical) as distances along a row from
-/// its start: the left edge, or the right edge of a right-to-left row, which
-/// lays the name column and then the others out from there. The columns scroll the
-/// other way round in a mirrored row, so the offset changes its sign.
-fn from_row_start(
-    x: Pixels,
-    row_left: Pixels,
-    row_width: Pixels,
-    offset: Pixels,
-    right_to_left: bool,
-) -> (Pixels, Pixels) {
-    if right_to_left {
-        (row_left + row_width - x, -offset)
-    } else {
-        (x - row_left, offset)
+        )
     }
 }
 
@@ -630,44 +615,32 @@ impl Element for Cells {
         let name_width = snapped(frame.name).min(row_width);
         let rest = snapped(px(ROW_INSET * 2.));
         let list_right = (row_width - rest).max(name_width);
-        // A right-to-left row is its left-to-right layout mirrored in the
-        // row's box: the name cell on the right, the columns after it going
-        // leftward, the empty column at the left end.
-        let mirrored = gpui_kit::gpui::right_to_left();
-        let mirror = |from_left: Pixels, width: Pixels| {
-            if mirrored {
-                px(row_width / scale) - from_left - width
-            } else {
-                from_left
-            }
+        // A right-to-left interface mirrors the row (`gpui::taffy`'s
+        // `argus_mirror`): the name on the right, the columns before it.
+        let mirrored = gpui_kit::gpui::is_right_to_left_interface();
+        let after_name = if mirrored {
+            bounds.origin + point(px((row_width - list_right) / scale), px(0.))
+        } else {
+            point(px(name_width / scale), px(0.)) + bounds.origin
         };
-        let after_name = point(px(name_width / scale), px(0.)) + bounds.origin;
         // The bounds of TableRowCells in the component: the viewport the
         // columns scroll in. Its cells take their height and place from these
         // bounds as they are; the virtual list before it went through its
         // corners, whose float error can tip a centred element's half pixel.
-        let list_size = size(
-            px((list_right - name_width) / scale),
-            px(row_height / scale),
-        );
         let list = Bounds::new(
-            point(
-                bounds.origin.x + mirror(px(name_width / scale), list_size.width),
-                after_name.y,
+            after_name,
+            size(
+                px((list_right - name_width) / scale),
+                px(row_height / scale),
             ),
-            list_size,
         );
         let lane = frame.lane(bounds);
         // What the cells are clipped to: the component's list does not clip
         // them, the box around it and the empty column after it does, so the
         // column the list ends in shows on into that column's space.
-        let clip_size = size(px((row_width - name_width) / scale), px(row_height / scale));
         let clip = Bounds::new(
-            point(
-                bounds.origin.x + mirror(px(name_width / scale), clip_size.width),
-                after_name.y,
-            ),
-            clip_size,
+            if mirrored { bounds.origin } else { after_name },
+            size(px((row_width - name_width) / scale), px(row_height / scale)),
         );
 
         let table = frame.table.clone();
@@ -696,11 +669,12 @@ impl Element for Cells {
                 window,
                 cx,
             );
-            name.prepaint_at(
-                bounds.origin + point(mirror(px(0.), px(name_width / scale)), px(0.)),
-                window,
-                cx,
-            );
+            let name_origin = if mirrored {
+                bounds.origin + point(px((row_width - name_width) / scale), px(0.))
+            } else {
+                bounds.origin
+            };
+            name.prepaint_at(name_origin, window, cx);
         }
 
         // Each cell is a layout root of its own in the component: its place
@@ -713,16 +687,12 @@ impl Element for Cells {
         let cells = window.with_content_mask(Some(ContentMask { bounds: list }), |window| {
             let mut drawn = Vec::with_capacity(cells.len());
             for (scrolled, cell) in cells {
-                // From the list's left edge, as laid out left to right.
-                let from_left = frame.origins[scrolled] + lane.offset.x;
-                let origin = point(
-                    if mirrored {
-                        list.origin.x + list.size.width - from_left - frame.widths[scrolled]
-                    } else {
-                        list.origin.x + from_left
-                    },
-                    list.origin.y,
-                );
+                let along = frame.origins[scrolled] + lane.offset.x;
+                let origin = if mirrored {
+                    point(list.right() - along - frame.widths[scrolled], list.origin.y)
+                } else {
+                    list.origin + point(along, px(0.))
+                };
                 match cell {
                     Content::Text(mut cell) => {
                         let bounds = Bounds::new(
@@ -915,7 +885,7 @@ impl NativeTable {
 
 #[cfg(test)]
 mod tests {
-    use super::{column_at, from_row_start};
+    use super::column_at;
     use gpui_kit::gpui::{Pixels, px};
 
     fn at(x: f32, offset: f32) -> Option<usize> {
@@ -938,38 +908,5 @@ mod tests {
         assert_eq!(at(200., -80.), Some(2));
         assert_eq!(at(339., -80.), Some(3));
         assert_eq!(at(340., -80.), None);
-    }
-
-    #[test]
-    fn a_right_to_left_row_is_read_from_its_right_edge() {
-        // A row 600 px wide at 100: the name column covers 500..700 there.
-        let at = |x: f32, offset: f32| {
-            let (x, offset) = from_row_start(px(x), px(100.), px(600.), px(offset), true);
-            column_at(
-                &[px(0.), px(70.), px(170.)],
-                &[px(70.), px(100.), px(50.)],
-                px(200.),
-                x,
-                offset,
-            )
-        };
-        assert_eq!(at(701., 0.), None);
-        assert_eq!(at(700., 0.), Some(0));
-        assert_eq!(at(501., 0.), Some(0));
-        // The boundary between the name and the first column belongs to the
-        // column it starts: the half-open spans run from the start edge.
-        assert_eq!(at(500., 0.), Some(1));
-        assert_eq!(at(431., 0.), Some(1));
-        assert_eq!(at(430., 0.), Some(2));
-        assert_eq!(at(331., 0.), Some(2));
-        assert_eq!(at(330., 0.), Some(3));
-        assert_eq!(at(281., 0.), Some(3));
-        assert_eq!(at(280., 0.), None);
-        // The columns scrolled 80 px, which moves them right in a mirrored row
-        // as -80 moves them left in the other: the second shows first.
-        assert_eq!(at(500., 80.), Some(2));
-        // Left to right is the row read from its left edge, as it was.
-        let (x, offset) = from_row_start(px(300.), px(100.), px(600.), px(-80.), false);
-        assert_eq!((x, offset), (px(200.), px(-80.)));
     }
 }

@@ -3,6 +3,7 @@
 use argus_service::taskmgr::TaskmgrState;
 use argus_service::{ManageServiceAction, RepairAction, ServiceState};
 
+use super::super::section_rail::SectionCard;
 use super::*;
 use crate::frontend::widgets::{ButtonExt, ToastKind, Tone, service_connected, service_state};
 
@@ -85,7 +86,7 @@ pub(in crate::frontend) fn administrator_view(
 impl Desktop {
     // ---- Privileges -----------------------------------------------------------
 
-    pub(super) fn service_card(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn service_card(&self, cx: &mut Context<Self>) -> SectionCard {
         // Nothing once the status could not be read: the card waits no longer.
         let status = self.held.privilege.get();
         let busy = self.overlay.busy.contains("privilege");
@@ -112,11 +113,16 @@ impl Desktop {
             .filter(|v| !app.is_empty() && *v != app)
             .map(|v| tr!("settings.privilege.outdated", service = v, app = app));
         let service_error = match status {
-            Some(status) if status.incompatible => Some(label("settings.privilege.incompatible")),
-            Some(status) => status
-                .error
-                .as_ref()
-                .map(crate::errors::format_service_issue),
+            Some(status) if status.incompatible => Some(CardError::new(
+                label("settings.privilege.incompatible"),
+                Some(crate::help::Help::ServiceUpdate),
+            )),
+            Some(status) => status.error.as_ref().map(|issue| {
+                CardError::new(
+                    crate::errors::format_service_issue(issue),
+                    crate::errors::service_issue_help(issue),
+                )
+            }),
             None => None,
         };
         let error = self
@@ -125,9 +131,10 @@ impl Desktop {
             .get("privilege")
             .cloned()
             .or(service_error)
-            .or(outdated)
+            .or(outdated.map(CardError::from))
             // The state could not be read at all.
             .or_else(|| self.overlay.errors.get("privilegeStatus").cloned());
+        let error = self.card_error_opt("privilegedService", error, cx);
         // What brings a damaged installation back, where this account may:
         // an update, or a repair that authorizes anew and asks first.
         let repair = status
@@ -291,7 +298,9 @@ impl Desktop {
             ),
             argus_service::ManageServiceAction::Uninstall => (
                 label("settings.privilege.uninstall.title"),
-                label("settings.privilege.uninstall.body"),
+                label(uninstall_body(
+                    self.held.taskmgr.get().map(|status| status.state),
+                )),
                 "settings.privilege.uninstall.confirm",
             ),
             argus_service::ManageServiceAction::Update
@@ -436,7 +445,7 @@ impl Desktop {
         );
     }
 
-    pub(super) fn sensors_card(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn sensors_card(&self, window: &mut Window, cx: &mut Context<Self>) -> SectionCard {
         let p = self.nav.palette;
         let enabled = self.held.settings.kernel_sensors;
         let busy = self.overlay.busy.contains("sensors");
@@ -480,7 +489,7 @@ impl Desktop {
             window,
             cx,
         );
-        self.setting(
+        let element = self.setting(
             "kernelSensors",
             self.glyph("BoltIcon"),
             label("settings.sensors.title"),
@@ -489,11 +498,24 @@ impl Desktop {
                     .flex()
                     .flex_col()
                     .child(label("settings.sensors.desc"))
-                    .child(div().text_color(p.muted).child(status))
+                    .child(div().text_color(p.muted).child(status.clone()))
                     .into_any_element(),
             ),
-            self.overlay.errors.get("sensors").cloned(),
+            self.card_error_opt(
+                "kernelSensors",
+                self.overlay.errors.get("sensors").cloned(),
+                cx,
+            ),
             vec![driver, switch],
+        );
+        SectionCard::new(
+            element,
+            [
+                label("settings.sensors.title"),
+                label("settings.sensors.desc"),
+                status,
+                "PawnIO".to_owned(),
+            ],
         )
     }
 
@@ -503,13 +525,33 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.request_sensors(enabled, false, window, cx);
+    }
+
+    /// After the user agreed to replace the PawnIO registration another
+    /// program made (`AppReply::SensorDriverForeign`).
+    pub(in crate::frontend) fn replace_sensor_driver(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.request_sensors(true, true, window, cx);
+    }
+
+    fn request_sensors(
+        &mut self,
+        enabled: bool,
+        replace: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.overlay.busy.contains("sensors") || self.options.fixture.is_some() {
             return;
         }
         self.overlay.busy.insert("sensors".into());
         self.overlay.errors.remove("sensors");
         self.request(
-            crate::app_command::AppCommand::SetKernelSensors { enabled },
+            crate::app_command::AppCommand::SetKernelSensors { enabled, replace },
             None,
             crate::app_command::RequestMeta::default(),
             window,
@@ -517,7 +559,7 @@ impl Desktop {
         );
     }
 
-    pub(super) fn task_manager_card(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn task_manager_card(&self, cx: &mut Context<Self>) -> SectionCard {
         let status = self.held.taskmgr.get();
         let busy = self.overlay.busy.contains("taskmgr");
         let opening = self.overlay.busy.contains("nativeTaskmgr");
@@ -653,7 +695,11 @@ impl Desktop {
             state,
             tone,
             note.into_any_element(),
-            self.overlay.errors.get("taskmgr").cloned(),
+            self.card_error_opt(
+                "taskManager",
+                self.overlay.errors.get("taskmgr").cloned(),
+                cx,
+            ),
             controls,
             restorable
                 .map(|status| tr!("settings.taskManager.recovery", path = status.recovery_path)),
@@ -722,7 +768,7 @@ impl Desktop {
         onboarding: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> AnyElement {
+    ) -> SectionCard {
         let status = self.held.administrator.get();
         let busy = self.overlay.busy.contains("administrator");
         let loading = (!self.held.administrator.came()
@@ -742,9 +788,23 @@ impl Desktop {
             .or_else(|| {
                 status
                     .and_then(|status| status.error.as_ref())
-                    .map(crate::errors::format_admin_error)
+                    .map(|error| {
+                        CardError::new(
+                            crate::errors::format_admin_error(error),
+                            crate::errors::admin_error_help(error),
+                        )
+                    })
             })
             .or_else(|| self.overlay.errors.get("administratorStatus").cloned());
+        let error = self.card_error_opt(
+            if onboarding {
+                "onboarding-administrator"
+            } else {
+                "administrator"
+            },
+            error,
+            cx,
+        );
         let mut controls = vec![];
         if view.repair {
             controls.push(
@@ -818,6 +878,23 @@ impl Desktop {
     }
 }
 
+/// What the removal's confirmation says about the task manager entry, by the
+/// state the card shows: the removal restores Windows Task Manager only where
+/// Argus's value is in the entry, and keeps another program's configuration
+/// as it is. Unread, it says what is done in either case.
+fn uninstall_body(replacement: Option<TaskmgrState>) -> &'static str {
+    match replacement {
+        Some(TaskmgrState::Enabled | TaskmgrState::RecoveryNeeded) => {
+            "settings.privilege.uninstall.body"
+        }
+        Some(TaskmgrState::Disabled | TaskmgrState::Revoked) => {
+            "settings.privilege.uninstall.bodyNative"
+        }
+        Some(TaskmgrState::Conflict) => "settings.privilege.uninstall.bodyOther",
+        None => "settings.privilege.uninstall.bodyUnknown",
+    }
+}
+
 /// How long after a service action of this window's ends the sensors may
 /// still go down because of it: the sensor client asks the service about once
 /// a second, and a removal stops the service before it finishes.
@@ -846,7 +923,36 @@ fn stopped(scm: Option<ServiceState>) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{AdministratorView, administrator_view, stopped};
+    use super::{AdministratorView, administrator_view, stopped, uninstall_body};
+
+    #[test]
+    fn the_removal_says_what_becomes_of_the_task_manager_entry() {
+        use argus_service::taskmgr::TaskmgrState::*;
+        // Argus's value is in the entry: the removal restores it first.
+        for state in [Enabled, RecoveryNeeded] {
+            assert_eq!(
+                uninstall_body(Some(state)),
+                "settings.privilege.uninstall.body"
+            );
+        }
+        // Windows Task Manager opens already: nothing to restore.
+        for state in [Disabled, Revoked] {
+            assert_eq!(
+                uninstall_body(Some(state)),
+                "settings.privilege.uninstall.bodyNative"
+            );
+        }
+        // Another program's configuration, which the removal keeps.
+        assert_eq!(
+            uninstall_body(Some(Conflict)),
+            "settings.privilege.uninstall.bodyOther"
+        );
+        // Not read: what is done in either case.
+        assert_eq!(
+            uninstall_body(None),
+            "settings.privilege.uninstall.bodyUnknown"
+        );
+    }
 
     #[test]
     fn only_the_service_manager_confirms_a_stop() {

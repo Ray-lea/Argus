@@ -23,6 +23,8 @@
     "done": "已刪除啟動項目 {name}。",
     "error": {
       "accessDenied": "沒有權限刪除啟動項目 {name}。「所有使用者」的項目需要以系統管理員身分執行 Argus；其他項目可能受檔案或登錄檔權限保護。",
+      "taskAccessDenied": "沒有權限刪除排程工作 {name}。可以系統管理員身分執行 Argus 後重試。",
+      "taskAccessDeniedElevated": "沒有權限刪除排程工作 {name}，以系統管理員身分執行時同樣被拒絕。",
       "notFound": "找不到啟動項目 {name}。",
       "refused": "無法刪除啟動項目 {name}。應用程式套件的啟動工作只能停用。",
       "generic": "無法刪除啟動項目 {name}：{error}"
@@ -46,6 +48,8 @@
     "disable": "停用 {name}",
     "error": {
       "accessDenied": "沒有權限變更啟動項目 {name}。「所有使用者」、其他帳戶或 SYSTEM 的啟動項目與排程工作需要以系統管理員身分執行 Argus。",
+      "taskAccessDenied": "沒有權限變更排程工作 {name}。可以系統管理員身分執行 Argus 後重試。",
+      "taskAccessDeniedElevated": "沒有權限變更排程工作 {name}，以系統管理員身分執行時同樣被拒絕。",
       "notFound": "找不到啟動項目 {name}。",
       "refused": "無法變更啟動項目 {name}。"
     }

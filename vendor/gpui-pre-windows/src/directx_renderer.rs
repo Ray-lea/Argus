@@ -41,6 +41,9 @@ use composition_overlay::CompositionOverlay;
 mod scene_cache;
 #[path = "scroll_copy.rs"]
 mod scroll_copy;
+#[cfg(debug_assertions)]
+#[path = "shader_cache.rs"]
+mod shader_cache;
 
 #[path = "frame_damage.rs"]
 mod frame_damage;
@@ -65,6 +68,7 @@ mod composed_present;
 use composed_present::{FlatBitmap, composed_present_requested};
 #[path = "argus_renderer.rs"]
 mod argus_renderer;
+pub(crate) use argus_renderer::{PresentOutcome, is_device_lost_error};
 
 const TAKEOVER_PASSES: usize = 4;
 
@@ -119,10 +123,17 @@ pub(crate) struct DirectXRenderer {
     /// Whether the composed swap chain still awaits DirectComposition binding
     /// on its first successful present (`finish_device_change`).
     swapchain_bind_pending: bool,
+    /// Whether the compositor root must be restored to the swap visual after a
+    /// deferred `PresentOutcome::Busy` frame.
+    restore_root_pending: bool,
+    /// Set when composition takeover fails on a healthy device and the window
+    /// needs a recovery pass to switch onto an HWND swap chain.
+    recovery_required: bool,
     /// The scroll containers of earlier scenes, by id, with the frame sequence last prepainted.
     scroll_seen: std::collections::HashMap<usize, (ScrollRegion, u64)>,
     scroll_seq: u64,
     scroll_blocks_charts: bool,
+    scroll_blocks_until: Option<std::time::Instant>,
 }
 
 /// The objects of a replaced device that still works, released in this
@@ -152,6 +163,8 @@ struct DirectXResources {
     prefix: Option<ID3D11Texture2D>,
     prefix_view: Option<ID3D11ShaderResourceView>,
     compose_prefix: bool,
+    /// The window pixel the render target's first pixel stands for.
+    target_origin: [i32; 2],
     prefix_key: Option<(u64, ChartBoundary, bool)>,
     /// Changes only when pixels are written to the prefix texture.
     prefix_generation: u64,
@@ -174,6 +187,9 @@ struct DirectXResources {
     streak: bool,
     frames: Frames,
     present_dirty: Option<Vec<RECT>>,
+    /// Latched false if the driver rejects `DXGI_PRESENT_DO_NOT_WAIT` with
+    /// `DXGI_ERROR_INVALID_CALL` so subsequent frames skip the redundant retry.
+    do_not_wait_supported: bool,
     // Direct3D rendering objects
     swap_chain: IDXGISwapChain1,
     render_target: Option<ID3D11Texture2D>,
@@ -290,23 +306,72 @@ impl DirectXRenderer {
         }
         device_fallback::injected_failure(directx_devices)?;
 
-        let devices = DirectXRendererDevices::new(directx_devices, disable_direct_composition)
+        let mut disable_direct_composition = disable_direct_composition;
+        let mut devices = DirectXRendererDevices::new(directx_devices, disable_direct_composition)
             .map_err(device_fallback::at(Stage::Devices))?;
 
-        let hwnd_swap_chain = disable_direct_composition || windows_opaque_window_requested();
-        let resources = DirectXResources::new(&devices, 1, 1, hwnd, hwnd_swap_chain)
-            .context("Creating DirectX resources")?;
+        let mut hwnd_swap_chain = disable_direct_composition || windows_opaque_window_requested();
+        let mut resources = match DirectXResources::new(&devices, 1, 1, hwnd, hwnd_swap_chain) {
+            Ok(resources) => resources,
+            Err(error)
+                if !hwnd_swap_chain
+                    && device_fallback::is_swap_chain_stage(&error)
+                    && !is_device_lost_error(&error)
+                    && unsafe { devices.device.GetDeviceRemovedReason() }.is_ok() =>
+            {
+                device_fallback::log_renderer_failure(
+                    "swap chain composition fallback",
+                    &error,
+                    directx_devices,
+                );
+                log::warn!(
+                    target: "argus::graphics",
+                    "Falling back to HWND swap chain without DirectComposition"
+                );
+                disable_direct_composition = true;
+                hwnd_swap_chain = true;
+                devices = DirectXRendererDevices::new(directx_devices, true)
+                    .map_err(device_fallback::at(Stage::Devices))?;
+                DirectXResources::new(&devices, 1, 1, hwnd, true)
+                    .context("Creating DirectX resources")?
+            }
+            Err(error) => return Err(error).context("Creating DirectX resources"),
+        };
         let globals = DirectXGlobalElements::new(&devices.device)
             .map_err(device_fallback::at(Stage::Globals))?;
         let pipelines = DirectXRenderPipelines::new(&devices.device)
             .map_err(device_fallback::at(Stage::Pipelines))?;
 
-        let direct_composition = DirectComposition::for_window(
+        let direct_composition = match DirectComposition::for_window(
             &devices,
             hwnd,
             (!hwnd_swap_chain).then_some(&resources.swap_chain),
-        )
-        .map_err(device_fallback::at(Stage::Composition))?;
+        ) {
+            Ok(composition) => composition,
+            Err(error)
+                if !hwnd_swap_chain
+                    && !is_device_lost_error(&error)
+                    && unsafe { devices.device.GetDeviceRemovedReason() }.is_ok() =>
+            {
+                let wrapped = device_fallback::at(Stage::Composition)(error);
+                device_fallback::log_renderer_failure(
+                    "direct composition fallback",
+                    &wrapped,
+                    directx_devices,
+                );
+                log::warn!(
+                    target: "argus::graphics",
+                    "Falling back to HWND swap chain without DirectComposition"
+                );
+                disable_direct_composition = true;
+                devices = DirectXRendererDevices::new(directx_devices, true)
+                    .map_err(device_fallback::at(Stage::Devices))?;
+                resources = DirectXResources::new(&devices, 1, 1, hwnd, true)
+                    .context("Creating DirectX resources")?;
+                None
+            }
+            Err(error) => return Err(device_fallback::at(Stage::Composition)(error)),
+        };
 
         let atlas = Arc::new(DirectXAtlas::new(
             &devices.device,
@@ -343,9 +408,12 @@ impl DirectXRenderer {
             request: directx_devices.request,
             retired: None,
             swapchain_bind_pending: false,
+            restore_root_pending: false,
+            recovery_required: false,
             scroll_seen: Default::default(),
             scroll_seq: 0,
             scroll_blocks_charts: false,
+            scroll_blocks_until: None,
         })
     }
 
@@ -407,6 +475,8 @@ impl DirectXRenderer {
         }
         self.width = width;
         self.height = height;
+        self.scroll_blocks_charts = false;
+        self.scroll_blocks_until = None;
 
         // Clear the render target before resizing
         let devices = self.devices.as_ref().context("devices missing")?;
@@ -634,7 +704,9 @@ impl DirectXRenderer {
     }
 
     pub(crate) fn mark_drawable(&mut self) {
-        self.skip_draws = false;
+        if self.devices.is_some() && self.resources.is_some() {
+            self.skip_draws = false;
+        }
     }
 }
 
@@ -682,6 +754,7 @@ impl DirectXResources {
             prefix: None,
             prefix_view: None,
             compose_prefix: false,
+            target_origin: [0; 2],
             prefix_key: None,
             prefix_generation: 0,
             backdrop_damage: None,
@@ -695,6 +768,7 @@ impl DirectXResources {
             streak: false,
             frames: Frames::new(flip_buffer_count(width, height)),
             present_dirty: None,
+            do_not_wait_supported: true,
             render_target: Some(render_target),
             render_target_view,
             depth_stencil_view: None,
@@ -873,8 +947,11 @@ impl DirectComposition {
             return Ok(None);
         }
         let create = || -> Result<Self> {
-            let comp_device = if swap_chain.is_some() && charts.enabled() {
-                unsafe { DCompositionCreateDevice3(dxgi) }.or_else(|_| {
+            let comp_device = if charts.enabled() {
+                unsafe { DCompositionCreateDevice3(dxgi) }.or_else(|error| {
+                    if swap_chain.is_none() {
+                        return Err(error.into());
+                    }
                     charts.disable();
                     get_comp_device(dxgi)
                 })?
@@ -1003,6 +1080,10 @@ struct GlobalParams {
     depth_scale: f32,
     compose_prefix: u32,
     linear_area_filter: u32,
+    /// Added to target rows where a coverage image's ink dithers by window
+    /// row (the shaders read only `y`; the pair fits the last 16 bytes).
+    target_origin: [i32; 2],
+    _padding: [u32; 2],
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -1650,7 +1731,7 @@ pub(crate) mod shader_resources {
             }
             #[cfg(debug_assertions)]
             {
-                let blob = build_shader_blob(module, target)?;
+                let blob = super::shader_cache::blob(module, target)?;
                 let inner = unsafe {
                     std::slice::from_raw_parts(
                         blob.GetBufferPointer() as *const u8,

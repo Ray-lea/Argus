@@ -22,9 +22,12 @@ use windows::Win32::System::Pipes::{
     PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT,
 };
 use windows::Win32::System::Threading::{
-    OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION, SetEvent, WaitForSingleObject,
+    GetProcessTimes, OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION, SetEvent,
+    WaitForSingleObject,
 };
 use windows::core::PCWSTR;
+
+use argus_core::{NtBirthTicks, ProcessBirthMs};
 
 use crate::pipe::{connect_within, event, transfer, wait_io};
 use crate::security;
@@ -63,6 +66,27 @@ pub struct Listener {
     pipe: Handle,
     owner: String,
     stop: Arc<Handle>,
+}
+
+/// The process asking, as `Listener::serve` gives it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Client {
+    pub pid: u32,
+    /// When it started, read while it was connected; None when it could not
+    /// be. A process list sampled earlier may still show another process
+    /// under the same PID.
+    pub started: Option<ProcessBirthMs>,
+}
+
+/// When the process `pid` started, in the process list's terms.
+fn started(pid: u32) -> Option<ProcessBirthMs> {
+    let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok()?;
+    let process = Handle(process);
+    let (mut created, mut exited, mut kernel, mut user) = Default::default();
+    unsafe { GetProcessTimes(process.0, &mut created, &mut exited, &mut kernel, &mut user) }
+        .ok()?;
+    let ticks = (u64::from(created.dwHighDateTime) << 32) | u64::from(created.dwLowDateTime);
+    Some(NtBirthTicks(ticks as i64).to_birth_ms())
 }
 
 /// Ends `Listener::serve` from another thread.
@@ -115,13 +139,13 @@ impl Listener {
     }
 
     /// Answers one client at a time until stopped: `answer` is given the
-    /// request and the asking process's ID. A client that is refused, sends
-    /// too much or too slowly is disconnected unanswered. Fails only when the
+    /// request and the asking process. A client that is refused, sends too
+    /// much or too slowly is disconnected unanswered. Fails only when the
     /// pipe does.
     pub fn serve(
         &self,
         max_request: usize,
-        mut answer: impl FnMut(&[u8], u32) -> Vec<u8>,
+        mut answer: impl FnMut(&[u8], Client) -> Vec<u8>,
     ) -> Result<()> {
         let (pipe, stop) = (self.pipe.0, self.stop.0);
         loop {
@@ -164,12 +188,18 @@ impl Listener {
     fn exchange(
         &self,
         max_request: usize,
-        answer: &mut impl FnMut(&[u8], u32) -> Vec<u8>,
+        answer: &mut impl FnMut(&[u8], Client) -> Vec<u8>,
     ) -> Result<()> {
         let (pipe, stop) = (self.pipe.0, Some(self.stop.0));
         let pid = security::authenticate(pipe, &self.owner)?;
+        // Read while the client waits for its answer, before its PID can pass
+        // on to another process.
+        let client = Client {
+            pid,
+            started: started(pid),
+        };
         let request = read_frame(pipe, max_request, stop, Instant::now() + EXCHANGE_TIMEOUT)?;
-        let reply = answer(&request, pid);
+        let reply = answer(&request, client);
         write_frame(pipe, &reply, stop, Instant::now() + EXCHANGE_TIMEOUT)?;
         // The client closes its end once it has read the reply; disconnecting
         // before then would throw away what it has not read.
@@ -274,8 +304,11 @@ mod tests {
         let listener = Listener::open(&name).unwrap();
         let stopper = listener.stopper();
         let server = std::thread::spawn(move || {
-            listener.serve(1024, |request, pid| {
-                assert_eq!(pid, std::process::id());
+            listener.serve(1024, |request, client| {
+                // This process, as it started.
+                assert_eq!(client.pid, std::process::id());
+                assert!(client.started.is_some());
+                assert_eq!(client.started, started(std::process::id()));
                 [b"re: ", request].concat()
             })
         });

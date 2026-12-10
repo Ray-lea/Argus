@@ -1,0 +1,557 @@
+{
+  "visibility": {
+    "toggle": "Sistem işlemlerini gizle",
+    "show": "Sistem işlemlerini göster",
+    "processHint": "Windows bileşenlerini ve ek gizleme listesindeki işlemleri gizler, her zaman gösterilecekler listesini korur. Yalnızca görüntülenen listeyi değiştirir.",
+    "networkHint": "Sistem işlemlerine ait bağlantıları ve sahibi olan işlemi olmayan girdileri (PID 0) gizler. Yalnızca görüntülenen listeyi değiştirir.",
+    "edit": "Gizleme kurallarını düzenle",
+    "description": "İşlemler ve Bağlantılar bu kuralları paylaşır. Her sayfanın kendi görünürlük anahtarı vardır.",
+    "keep": "Her zaman göster",
+    "keepHint": "Sistem işlemi filtrelemesinden ve ek gizleme listesinden önceliklidir.",
+    "hide": "Ayrıca gizle",
+    "hideHint": "Yalnızca Sistem işlemlerini gizle açıkken uygulanır.",
+    "namesHint": "Yürütülebilir dosya adlarını virgül veya noktalı virgülle ayırarak girin, liste başına en fazla 128 tane. Adlarda büyük/küçük harf ayrımı yapılmaz.",
+    "invalid": "Yol veya joker karakter içermeyen geçerli yürütülebilir dosya adları girin, liste başına en fazla 128 tane.",
+    "reset": "Varsayılan kuralları geri yükle",
+    "empty": "Geçerli filtrelerle eşleşen öğe yok.",
+    "clear": "Tümünü göster ve filtreleri temizle"
+  },
+  "identityPending": "İşlemin kimliği doğrulanıyor. Biraz sonra tekrar deneyin.",
+  "countersPending": "Bu işlem için kaynak sayaçları toplanıyor.",
+  "refreshPending": "İşlem verileri güncelleniyor. Son başarıyla toplanan değer gösteriliyor.",
+  "diskUnavailable": {
+    "pending": "Yeni bir işlemin disk değerleri genellikle bir sonraki yenilemeden sonra görünür.",
+    "enable": "İşlem başına disk değerleri için Ayarlar'dan ayrıcalıklı hizmeti etkinleştirin.",
+    "update": "Ayrıcalıklı hizmet uyumsuz. Disk değerleri için Ayarlar'dan güncelleyin.",
+    "start": "Ayrıcalıklı hizmet durdurulmuş. Disk değerleri için Ayarlar'dan başlatın.",
+    "service": "Disk verileri okunamadı. Ayarlar'dan ayrıcalıklı hizmeti denetleyin.",
+    "unavailable": "Bu işlem için disk değerleri kullanılamıyor.",
+    "requests": "Ayrıcalıklı hizmet, disk okuma ve yazmalarını bildiremeyecek kadar eski. Bunları görüntülemek için Ayarlar'dan güncelleyin."
+  },
+  "serviceHost": "Hizmet ana bilgisayarı: {names}",
+  "webView": {
+    "host": "WebView2: {name}",
+    "role": {
+      "browser": "Tarayıcı işlemi",
+      "renderer": "İşleyici işlemi",
+      "gpu": "GPU işlemi",
+      "network": "Ağ hizmeti",
+      "storage": "Depolama hizmeti",
+      "audio": "Ses hizmeti",
+      "utility": "Yardımcı işlem",
+      "crashpad": "Çökme işleyicisi"
+    }
+  },
+  "total": {
+    "one": "{count} işlem",
+    "other": "{count} işlem"
+  },
+  "totalHidden": {
+    "one": "{total} ({count} gizli)",
+    "other": "{total} ({count} gizli)"
+  },
+  "filtered": "Liste aramayla filtrelendi",
+  "orderHeld": "Sıralama duraklatıldı. Değerler güncellenmeye devam ediyor. Sıralamayı sürdürmek için işaretçiyi uzaklaştırın veya menüyü ya da iletişim kutusunu kapatın.",
+  "groupIn": "{user} · {group}",
+  "groupPlace": "{index} / {total}",
+  "column": {
+    "name": {
+      "label": "Ad",
+      "title": "Uygulama adı veya dosya açıklaması; ikincil metin yürütülebilir dosya adını gösterir."
+    },
+    "pid": {
+      "label": "PID",
+      "title": "İşlem kimliği"
+    },
+    "cpu": {
+      "label": "CPU",
+      "title": "Toplam işlemci kapasitesindeki pay"
+    },
+    "mem": {
+      "label": "Bellek",
+      "title": "Özel çalışma kümesi: yalnızca bu işlemin kullandığı fiziksel bellek"
+    },
+    "diskRead": {
+      "label": "Disk okuma",
+      "title": "Saniyede diskten okunan bayt; ağ ve diğer cihaz I/O'su hariç"
+    },
+    "diskWrite": {
+      "label": "Disk yazma",
+      "title": "Saniyede diske yazılan bayt; ağ ve diğer cihaz I/O'su hariç"
+    },
+    "io": {
+      "label": "I/O",
+      "title": "Dosyalar, ağ ve cihazlar dahil tüm okuma, yazma ve diğer I/O"
+    },
+    "gpu": {
+      "label": "GPU",
+      "title": "İşlemin en yoğun GPU altyapısını kullandığı zamanın payı"
+    },
+    "net": {
+      "label": "Ağ",
+      "title": "Saniyede gönderilen ve alınan bayt"
+    },
+    "threads": {
+      "label": "İş parçacıkları",
+      "title": "İş parçacığı sayısı"
+    },
+    "handles": {
+      "label": "Tanıtıcılar",
+      "title": "Tanıtıcı sayısı"
+    },
+    "imageName": {
+      "label": "Görüntü adı",
+      "title": "Yürütülebilir dosyanın adı."
+    },
+    "ppid": {
+      "label": "Üst PID",
+      "title": "Oluşturulurken kaydedilen üst işlem kimliği."
+    },
+    "path": {
+      "label": "Görüntü yolu",
+      "title": "İşlemin yürütülebilir dosyasının tam yolu."
+    },
+    "description": {
+      "label": "Açıklama",
+      "title": "Yürütülebilir dosya açıklaması veya paketlenmiş uygulama adı."
+    },
+    "company": {
+      "label": "Şirket",
+      "title": "Yürütülebilir dosya sürüm bilgilerindeki şirket adı."
+    },
+    "version": {
+      "label": "Dosya sürümü",
+      "title": "Yürütülebilir dosya sürüm bilgilerindeki dosya sürümü."
+    },
+    "architecture": {
+      "label": "Mimari",
+      "title": "İşlemin çalıştığı işlemci mimarisi."
+    },
+    "elevated": {
+      "label": "Yükseltilmiş",
+      "title": "İşlemin yönetici haklarıyla çalışıp çalışmadığı."
+    },
+    "commandLine": {
+      "label": "Komut satırı",
+      "title": "İşlemin bağımsız değişkenler dahil başlatıldığı tam komut satırı."
+    },
+    "sessionId": {
+      "label": "Oturum kimliği",
+      "title": "İşlemi içeren Windows oturumu."
+    },
+    "createTime": {
+      "label": "Başlangıç zamanı",
+      "title": "Yerel saat dilimine göre işlemin oluşturulma zamanı."
+    },
+    "suspended": {
+      "label": "Askıda",
+      "title": "İşlemin tüm iş parçacıkları askıya alınmış durumda bekliyor."
+    },
+    "efficiency": {
+      "label": "Verimlilik modu",
+      "title": "İşlemin EcoQoS güç verimliliği durumu."
+    },
+    "power": {
+      "label": "Güç kullanımı",
+      "title": "CPU, GPU ve disk etkinliğinden tahmin edilen geçerli güç kullanımı; gruplar üyelerin toplamını gösterir."
+    },
+    "powerTrend": {
+      "label": "Güç kullanımı eğilimi",
+      "title": "CPU, GPU ve disk etkinliğinden tahmin edilen, yaklaşık son iki dakikadaki ortalama güç kullanımı; gruplar üyelerin toplamını gösterir."
+    },
+    "cpuTime": {
+      "label": "CPU süresi",
+      "title": "Biriken kullanıcı ve çekirdek CPU süresi; gruplar üyelerin toplamını gösterir."
+    },
+    "cpuUserTime": {
+      "label": "Kullanıcı CPU süresi",
+      "title": "Kullanıcı modunda harcanan biriken CPU süresi."
+    },
+    "cpuKernelTime": {
+      "label": "Çekirdek CPU süresi",
+      "title": "Çekirdek modunda harcanan biriken CPU süresi."
+    },
+    "basePriority": {
+      "label": "Temel öncelik",
+      "title": "Genellikle bir öncelik sınıfı olarak gösterilir. Sınıflar arasındaki temel öncelikler sayı olarak görünür."
+    },
+    "workingSet": {
+      "label": "Çalışma kümesi",
+      "title": "Paylaşılan sayfalar dahil, fiziksel bellekte duran bellek. Gruplar üyelerin çalışma kümelerini toplar."
+    },
+    "peakWorkingSet": {
+      "label": "En yüksek çalışma kümesi",
+      "title": "Tek bir işlemin başlangıçtan bu yana en yüksek çalışma kümesi. İşlemlerini görüntülemek için bir uygulama grubunu genişletin."
+    },
+    "commit": {
+      "label": "Kaydetme boyutu",
+      "title": "İşlemin özel kaydedilen belleği."
+    },
+    "virtualSize": {
+      "label": "Sanal adres alanı",
+      "title": "Tek bir işlemin ayrılmış ve kaydedilmiş adres aralıkları. Kaydetme boyutu, kaydedilen özel belleği gösterir."
+    },
+    "pageFaults": {
+      "label": "Sayfa hataları",
+      "title": "Hafif ve sabit hatalar dahil biriken sayfa hataları."
+    },
+    "memoryPriority": {
+      "label": "Bellek önceliği",
+      "title": "Bellek baskısı altında Windows'un işlemin bellek sayfalarını ne kadar erken geri aldığı; düşük olan önce gider."
+    },
+    "ioRead": {
+      "label": "I/O okuma",
+      "title": "Dosyalar, ağ ve cihazlar dahil saniyede okunan I/O baytı."
+    },
+    "ioWrite": {
+      "label": "I/O yazma",
+      "title": "Dosyalar, ağ ve cihazlar dahil saniyede yazılan I/O baytı."
+    },
+    "ioOther": {
+      "label": "Diğer I/O",
+      "title": "Diğer I/O işlemleriyle saniyede aktarılan bayt."
+    },
+    "ioReadTotal": {
+      "label": "Toplam I/O okuma",
+      "title": "İşlem ömrü boyunca okunan toplam I/O baytı."
+    },
+    "ioWriteTotal": {
+      "label": "Toplam I/O yazma",
+      "title": "İşlem ömrü boyunca yazılan toplam I/O baytı."
+    },
+    "ioOtherTotal": {
+      "label": "Toplam diğer I/O",
+      "title": "İşlem ömrü boyunca diğer I/O ile aktarılan toplam bayt."
+    },
+    "ioPriority": {
+      "label": "I/O önceliği",
+      "title": "İşlemin disk ve diğer I/O isteklerine yönelik öncelik ipucu."
+    },
+    "netReceived": {
+      "label": "Ağ alma",
+      "title": "İşlemin saniyede aldığı ağ trafiği."
+    },
+    "netSent": {
+      "label": "Ağ gönderme",
+      "title": "İşlemin saniyede gönderdiği ağ trafiği."
+    },
+    "gpuEngine": {
+      "label": "GPU altyapısı",
+      "title": "İşlemin en yoğun GPU altyapısı."
+    },
+    "gpuDedicated": {
+      "label": "Ayrılmış GPU belleği",
+      "title": "İşleme atfedilen, şu anda yerleşik ayrılmış GPU belleği. Gruplar üyelerin sayaçlarını toplar."
+    },
+    "gpuShared": {
+      "label": "Paylaşılan GPU belleği",
+      "title": "İşleme atfedilen, şu anda yerleşik paylaşılan GPU belleği. Gruplar üyelerin sayaçlarını toplar."
+    },
+    "peakThreads": {
+      "label": "En yüksek iş parçacığı",
+      "title": "Tek bir işlemin başlangıçtan bu yana aynı anda sahip olduğu en fazla iş parçacığı. İşlemlerini görüntülemek için bir uygulama grubunu genişletin."
+    },
+    "children": {
+      "label": "Alt işlemler",
+      "title": "Bu işlemin başlattığı çalışan işlemler. İşlemlerini görüntülemek için bir uygulama grubunu genişletin."
+    },
+    "runtime": {
+      "label": "Çalışma süresi",
+      "title": "Tek bir işlemin başlamasından bu yana geçen süre. İşlemlerini görüntülemek için bir uygulama grubunu genişletin."
+    },
+    "cpuKernel": {
+      "label": "Çekirdek CPU",
+      "title": "CPU kullanımının çekirdek modu kısmı; son yenileme aralığındaki çekirdek ve kullanıcı CPU süresi oranına göre bölünür; gruplar üyelerin toplamını gösterir."
+    },
+    "cpuUser": {
+      "label": "Kullanıcı CPU",
+      "title": "CPU kullanımının kullanıcı modu kısmı; son yenileme aralığındaki çekirdek ve kullanıcı CPU süresi oranına göre bölünür; gruplar üyelerin toplamını gösterir."
+    },
+    "contextSwitchRate": {
+      "label": "Bağlam geçişi/sn",
+      "title": "İşlemin iş parçacıklarının saniyedeki bağlam geçişleri; gruplar üyelerin toplamını gösterir."
+    },
+    "contextSwitches": {
+      "label": "Bağlam geçişleri",
+      "title": "İşlemin geçerli iş parçacıklarının biriken bağlam geçişleri, sonlanmış iş parçacıkları hariç; gruplar üyelerin toplamını gösterir."
+    },
+    "sharedWs": {
+      "label": "Paylaşılan çalışma kümesi",
+      "title": "Çalışma kümesinin diğer işlemlerin paylaşabildiği kısmı: çalışma kümesi eksi özel çalışma kümesi. Gruplar üyelerini toplar."
+    },
+    "peakCommit": {
+      "label": "En yüksek kaydetme boyutu",
+      "title": "Tek bir işlemin başlangıçtan bu yana en yüksek özel kaydedilen belleği. İşlemlerini görüntülemek için bir uygulama grubunu genişletin."
+    },
+    "peakVirtualSize": {
+      "label": "En yüksek sanal adres alanı",
+      "title": "Tek bir işlemin başlangıçtan bu yana en yüksek ayrılmış ve kaydedilmiş adres aralıkları. İşlemlerini görüntülemek için bir uygulama grubunu genişletin."
+    },
+    "pagedPool": {
+      "label": "Disk belleğine alınan havuz",
+      "title": "İşleme yüklenen, çekirdeğin disk belleğine alınan havuz belleği; gruplar üyelerin toplamını gösterir."
+    },
+    "nonPagedPool": {
+      "label": "Disk belleğine alınmayan havuz",
+      "title": "İşleme yüklenen, her zaman fiziksel bellekte duran çekirdeğin disk belleğine alınmayan havuz belleği; gruplar üyelerin toplamını gösterir."
+    },
+    "pageFaultRate": {
+      "label": "Sayfa hatası/sn",
+      "title": "Hafif ve sabit hatalar dahil saniyedeki sayfa hataları; gruplar üyelerin toplamını gösterir."
+    },
+    "hardFaults": {
+      "label": "Sabit hatalar",
+      "title": "Biriken sabit hatalar: diskten okunarak çözülen sayfa hataları. Gruplar üyelerin toplamını gösterir."
+    },
+    "hardFaultRate": {
+      "label": "Sabit hata/sn",
+      "title": "Saniyede diskten çözülen sayfa hataları. Sürekli yüksek değerler genellikle fiziksel belleğin yetersiz olduğu anlamına gelir. Gruplar üyelerin toplamını gösterir."
+    },
+    "diskReadOps": {
+      "label": "Disk okuma işlemi/sn",
+      "title": "Saniyedeki disk okuma istekleri; ağ ve diğer cihaz I/O'su hariç."
+    },
+    "diskWriteOps": {
+      "label": "Disk yazma işlemi/sn",
+      "title": "Saniyedeki disk yazma istekleri; ağ ve diğer cihaz I/O'su hariç."
+    },
+    "diskReadTotal": {
+      "label": "Toplam disk okuma",
+      "title": "İşlem ömrü boyunca diskten okunan toplam bayt."
+    },
+    "diskWriteTotal": {
+      "label": "Toplam disk yazma",
+      "title": "İşlem ömrü boyunca diske yazılan toplam bayt."
+    },
+    "diskReadOpsTotal": {
+      "label": "Toplam disk okuma işlemi",
+      "title": "İşlem ömrü boyunca toplam disk okuma isteği."
+    },
+    "diskWriteOpsTotal": {
+      "label": "Toplam disk yazma işlemi",
+      "title": "İşlem ömrü boyunca toplam disk yazma isteği."
+    },
+    "ioReadOps": {
+      "label": "I/O okuma işlemi/sn",
+      "title": "Dosyalar, ağ ve cihazlar dahil saniyedeki I/O okuma işlemleri."
+    },
+    "ioWriteOps": {
+      "label": "I/O yazma işlemi/sn",
+      "title": "Dosyalar, ağ ve cihazlar dahil saniyedeki I/O yazma işlemleri."
+    },
+    "ioOtherOps": {
+      "label": "Diğer I/O işlemi/sn",
+      "title": "Okuma ve yazma dışındaki saniyedeki I/O işlemleri, ör. cihaz denetim istekleri."
+    },
+    "ioReadOpsTotal": {
+      "label": "Toplam I/O okuma işlemi",
+      "title": "İşlem ömrü boyunca toplam I/O okuma işlemi."
+    },
+    "ioWriteOpsTotal": {
+      "label": "Toplam I/O yazma işlemi",
+      "title": "İşlem ömrü boyunca toplam I/O yazma işlemi."
+    },
+    "ioOtherOpsTotal": {
+      "label": "Toplam diğer I/O işlemi",
+      "title": "İşlem ömrü boyunca toplam diğer I/O işlemi."
+    }
+  },
+  "noMatch": "“{query}” ile eşleşen işlem yok",
+  "efficiencyCount": {
+    "one": "Verimlilik modunda {count} işlem",
+    "other": "Verimlilik modunda {count} işlem"
+  },
+  "suspended": "Askıda",
+  "netRates": "Gönderme {sent}, alma {received}",
+  "section": {
+    "apps": "Uygulamalar",
+    "background": "Arka plan işlemleri",
+    "windows": "Windows işlemleri"
+  },
+  "user": {
+    "system": "Sistem",
+    "disconnected": "Bağlantısı kesik",
+    "manage": "Kullanıcı hesaplarını yönet",
+    "manageFailed": "Denetim Masası'nda Kullanıcı Hesapları açılamadı.",
+    "signOut": {
+      "action": "Oturumu kapat",
+      "title": "{name} oturumu kapatılsın mı?",
+      "body": "Bu kullanıcının çalıştırdığı tüm programlar kapatılacak. Kaydedilmemiş veriler kaybolabilir.",
+      "bodyCurrent": "Geçerli hesapta çalışan Argus dahil tüm programlar kapatılacak. Kaydedilmemiş veriler kaybolabilir.",
+      "needsAdmin": "Yönetici hakları gerekir",
+      "done": "{name} oturumu kapatıldı",
+      "denied": "{name} oturumu kapatılamadı: erişim reddedildi. Argus'u yönetici olarak çalıştırıp tekrar deneyin.",
+      "gone": "{name} artık oturum açmış değil.",
+      "failed": "{name} oturumu kapatılamadı: {error}"
+    }
+  },
+  "sectionSearching": "Arama sırasında tüm eşleşmeler gösterilir; grupları daraltmak için aramayı temizleyin",
+  "servicesSummary": "{names} ve diğerleri ({count} hizmet)",
+  "pidExited": "PID {pid} zaten sonlanmış.",
+  "priority": {
+    "realtime": "Gerçek zamanlı",
+    "high": "Yüksek",
+    "aboveNormal": "Normalin üstünde",
+    "normal": "Normal",
+    "belowNormal": "Normalin altında",
+    "idle": "Düşük"
+  },
+  "ioPriority": {
+    "veryLow": "Çok düşük",
+    "low": "Düşük",
+    "normal": "Normal",
+    "high": "Yüksek",
+    "critical": "Kritik"
+  },
+  "memoryPriority": {
+    "veryLow": "Çok düşük",
+    "low": "Düşük",
+    "medium": "Orta",
+    "belowNormal": "Normalin altında",
+    "normal": "Normal"
+  },
+  "power": {
+    "veryLow": "Çok düşük",
+    "low": "Düşük",
+    "moderate": "Orta",
+    "high": "Yüksek",
+    "veryHigh": "Çok yüksek"
+  },
+  "menu": {
+    "endAll": {
+      "one": "{count} işlemi sonlandır",
+      "other": "{count} işlemin tümünü sonlandır"
+    },
+    "setPriority": "Öncelik ayarla",
+    "ioPriority": "I/O önceliği",
+    "memoryPriority": "Bellek önceliği",
+    "suspend": "İşlemi askıya al",
+    "resume": "İşlemi sürdür",
+    "addRule": "Kural ekle",
+    "debug": "Hata ayıkla",
+    "createDump": "Bellek dökümü dosyası oluştur",
+    "dumpCredentials": "Oturum açma kimlik bilgilerini barındırır",
+    "copyPid": "PID'yi kopyala",
+    "copyPidWhat": "PID",
+    "copyColumn": "“{column}” kopyala",
+    "columnWhat": "“{column}”",
+    "details": "Ayrıntılar"
+  },
+  "tree": {
+    "expandAll": "Tümünü genişlet",
+    "collapseAll": "Tümünü daralt"
+  },
+  "vitals": {
+    "open": "{device} cihazını Performans'ta görüntüle",
+    "diskActive": "Etkin {value}%",
+    "netTitle": "A: alınan, G: gönderilen",
+    "netRates": "A: {received} G: {sent}"
+  },
+  "memoryScope": {
+    "vital": "Sistem genelinde fiziksel bellek kullanımı, toplamdan kullanılabilir belleğin çıkarılmasıdır. Kullanımdaki ve değiştirilmiş belleği içerir.",
+    "header": "Yüzde, sistem genelindeki fiziksel bellek kullanımıdır. Satırlar özel çalışma kümelerini gösterir; gruplar için toplanır.",
+    "section": "Bu kategorideki özel çalışma kümelerinin toplamı. Paylaşılan ve sistem belleği ayrı sayılır."
+  },
+  "columns": {
+    "choose": "Sütunları seç",
+    "autoWidth": "Otomatik genişlikler",
+    "fullWidth": "Tam genişlik",
+    "fitWidth": "Bu sütunu otomatik sığdır",
+    "edgeHint": "Yeniden boyutlandırmak için sürükleyin, otomatik sığdırmak için çift tıklayın",
+    "yes": "Evet",
+    "no": "Hayır",
+    "reset": "Varsayılan sütunları geri yükle",
+    "apply": "Tamam",
+    "chooseMore": "Sütunları seç…",
+    "sortAscending": "Artan sırala",
+    "sortDescending": "Azalan sırala",
+    "hide": "{name} sütununu gizle",
+    "description": "Sütunları yeniden sıralamak için sağdaki listedeki öğeleri veya sütun başlıklarını sürükleyin.",
+    "networkUnavailable": "Seçilen ağ sütunları, trafik verileri kullanılabilir olduğunda görünür.",
+    "gpuUnavailable": "GPU algılanmadı. Seçilen GPU sütunları gizlendi.",
+    "category": {
+      "general": "Genel",
+      "cpu": "CPU",
+      "memory": "Bellek",
+      "io": "Disk ve I/O",
+      "network": "Ağ",
+      "gpu": "GPU",
+      "all": "Tümü"
+    },
+    "order": "Sütun sırası",
+    "moveUp": "Yukarı taşı",
+    "moveDown": "Aşağı taşı",
+    "remove": "Kaldır",
+    "search": "Sütun veya açıklama ara",
+    "selectAll": "Tümünü seç",
+    "clear": "Temizle",
+    "noMatch": "Eşleşen sütun yok",
+    "fixed": "Sabit",
+    "selectionSummary": "{count} seçildi",
+    "virtualAliases": "sanal bellek sanal bayt adres ayırma virtual memory virtual bytes address reservation"
+  },
+  "basePriorityBetween": "Windows tarafından {below} ile {above} arasında ayarlanan temel öncelik.",
+  "basePriorityCustom": "Windows tarafından bu işlem için ayarlanan temel öncelik.",
+  "leak": {
+    "kind": {
+      "handles": "Tanıtıcı sızıntısı",
+      "children": "Biriken alt işlemler",
+      "orphans": "Artakalan işlem"
+    },
+    "mark": {
+      "one": "{count} olası kaynak sızıntısı",
+      "other": "{count} olası kaynak sızıntısı"
+    },
+    "handlesExtreme": "{handles} tanıtıcı tutuyor; bu, işlemlerin genelde tuttuğundan çok daha fazla",
+    "handlesExtremeGrowing": "{handles} tanıtıcı tutuyor; bu, işlemlerin genelde tuttuğundan çok daha fazla ve {span} içinde {growth} tane daha arttı",
+    "handlesGrowing": "Tanıtıcı sayısı {span} boyunca artmaya devam etti; {growth} artarak {handles} oldu",
+    "childrenGrowing": "{span} içinde hiç sonlanmayan {growth} alt işlem başlattı; şu anda {children} tanesi çalışıyor",
+    "orphansIdle": "{instances} {name} işlemi üst işleminden sonra da yaşıyor ve en az {span} boyunca işlemci süresi kullanmadı",
+    "brief": {
+      "handles": "{handles} tanıtıcı",
+      "children": "{children} alt işlem",
+      "orphans": "{instances} artakalan örnek"
+    },
+    "title": {
+      "handles": "Olası tanıtıcı sızıntısı",
+      "children": "Alt işlemler birikmeye devam ediyor",
+      "orphans": "Artakalan işlemler"
+    },
+    "advice": {
+      "handles": "İşlemi sonlandırmak veya yeniden başlatmak bu tanıtıcıları serbest bırakır. Sürekli oluyorsa ait olduğu yazılımı güncelleyin veya kaldırın.",
+      "children": "Alt işlemlerini görmek için işlemi genişletin ve artık gerekmeyenleri sonlandırın. Sürekli oluyorsa ait olduğu yazılımı güncelleyin veya kaldırın.",
+      "orphans": "Bunlar genellikle kapatılan terminallerden veya araçlardan geride kalır. Artık gerekmediklerinden emin olduğunuzda sonlandırın."
+    },
+    "trend": {
+      "handles": "Tanıtıcılar · son {span}",
+      "children": "Alt işlemler · son {span}"
+    },
+    "ignore": "Bu programı yok say",
+    "ignored": "{name} içindeki kaynak sızıntıları artık belirtilmeyecek. Bunu Ayarlar'dan geri alabilirsiniz.",
+    "undo": "Geri al",
+    "settings": "Sızıntı uyarısı ayarları"
+  },
+  "selection": {
+    "end": {
+      "one": "Seçili {count} işlemi sonlandır",
+      "other": "Seçili {count} işlemi sonlandır"
+    },
+    "names": {
+      "one": "{names} ({count} öğe)",
+      "other": "{names} ve diğerleri, toplam {count} öğe"
+    },
+    "count": {
+      "one": "{count} öğe seçildi",
+      "other": "{count} öğe seçildi"
+    },
+    "items": "Seçili öğeler ({count})",
+    "only": "Yalnızca bu öğeyi seç"
+  },
+  "window": {
+    "label": "Pencere",
+    "bringToFront": "Öne getir",
+    "restore": "Geri yükle",
+    "minimize": "Simge durumuna küçült",
+    "maximize": "Ekranı kapla"
+  }
+}

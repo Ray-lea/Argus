@@ -64,6 +64,22 @@ struct Picked<'a> {
     group: bool,
 }
 
+impl<'a> Picked<'a> {
+    /// A row the list shows: its members are already there.
+    fn of_row(row: &'a Row) -> Self {
+        let group = row.key.starts_with("g:");
+        Picked {
+            process: if group {
+                row.members().next()
+            } else {
+                row.primary_process()
+            },
+            members: row.members().collect(),
+            group,
+        }
+    }
+}
+
 /// One computer part in the overview, in the performance page's order.
 struct Part {
     device: String,
@@ -190,9 +206,21 @@ impl Desktop {
         .into_any_element()
     }
 
+    /// Whether the row `key` can stand for processes: a category or user
+    /// heading selected with the keyboard is no process.
+    fn details_key(key: &str) -> bool {
+        !(key.is_empty() || key.starts_with("s:") || key.starts_with("u:"))
+    }
+
+    /// A row the list shows, as `details_pick` resolves its key, without
+    /// looking the row up again.
+    fn details_pick_row<'a>(&'a self, row: &'a Row) -> Option<Picked<'a>> {
+        self.snapshot.as_ref()?;
+        (Self::details_key(&row.key) && row.section.is_none()).then(|| Picked::of_row(row))
+    }
+
     fn details_pick(&self, key: &str) -> Option<Picked<'_>> {
-        // A category or user heading selected with the keyboard is no process.
-        if key.is_empty() || key.starts_with("s:") || key.starts_with("u:") {
+        if !Self::details_key(key) {
             return None;
         }
         let snapshot = self.snapshot.as_ref()?;
@@ -204,16 +232,7 @@ impl Desktop {
             .iter()
             .find(|row| row.section.is_none() && row.key == key)
         {
-            let group = key.starts_with("g:");
-            return Some(Picked {
-                process: if group {
-                    row.members().next()
-                } else {
-                    row.primary_process()
-                },
-                members: row.members().collect(),
-                group,
-            });
+            return Some(Picked::of_row(row));
         }
         let processes = &snapshot.processes;
         if key.starts_with("g:") {
@@ -303,14 +322,18 @@ impl Desktop {
         let target = self
             .details_pick(key)
             .and_then(|picked| picked.process)
-            .map(|p| (p.pid, p.path.as_deref().map(str::to_owned)));
-        if let Some((pid, path)) = target {
+            .map(|p| (p.pid, p.create_time.0, p.path.as_deref().map(str::to_owned)));
+        if let Some((pid, create_time, path)) = target {
             // Past the latest few, only this row's details stay.
             if self.held.details.len() > 8 {
                 self.held.details.retain(|held, _| held == key);
             }
             self.request(
-                crate::app_command::AppCommand::ProcessDetails { pid, path },
+                crate::app_command::AppCommand::ProcessDetails {
+                    pid,
+                    create_time: Some(create_time),
+                    path,
+                },
                 Some(Answer::Details(key.to_owned())),
                 crate::app_command::RequestMeta::default(),
                 window,
@@ -513,7 +536,7 @@ impl Desktop {
             )
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 // The pane sits right of its handle: moving the handle left widens it.
-                let width = match event.keystroke.key.as_str() {
+                let width = match mirror::logical_key(event.keystroke.key.as_str()) {
                     "left" => this.process.details_width + KEY_STEP,
                     "right" => this.process.details_width - KEY_STEP,
                     "home" => Self::DETAILS_MIN_WIDTH,
@@ -949,13 +972,22 @@ impl Desktop {
         members: &[&argus_core::ProcessRow],
         cx: &Context<Self>,
     ) -> AnyElement {
+        const MAX_SHOWN: usize = 50;
         let p = self.nav.palette;
-        let mut sorted = members.to_vec();
-        sorted.sort_by(|a, b| {
+        let cmp = |a: &&argus_core::ProcessRow, b: &&argus_core::ProcessRow| {
             b.cpu
                 .total_cmp(&a.cpu)
                 .then_with(|| b.private_ws.cmp(&a.private_ws))
-        });
+                .then_with(|| a.pid.cmp(&b.pid))
+                .then_with(|| a.create_time.cmp(&b.create_time))
+        };
+        let total = members.len();
+        let mut sorted = members.to_vec();
+        if sorted.len() > MAX_SHOWN {
+            sorted.select_nth_unstable_by(MAX_SHOWN, cmp);
+            sorted.truncate(MAX_SHOWN);
+        }
+        sorted.sort_by(cmp);
         let mut list = div().flex().flex_col().gap(px(2.)).font_features(tabular());
         for member in sorted {
             let pid = member.pid;
@@ -1011,6 +1043,20 @@ impl Desktop {
                     this.act(FrontendAction::RevealProcess(target.clone()), window, cx)
                 }))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()),
+            );
+        }
+        if total > MAX_SHOWN {
+            list = list.child(
+                div()
+                    .px(px(8.))
+                    .py(px(4.))
+                    .text_size(theme::font(12.))
+                    .text_color(p.faint)
+                    .child(theme::counted(
+                        "history.table.rest",
+                        (total - MAX_SHOWN) as u64,
+                        &[],
+                    )),
             );
         }
         list.into_any_element()

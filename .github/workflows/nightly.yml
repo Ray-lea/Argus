@@ -311,6 +311,13 @@ jobs:
           cargo build --locked --release -p argus-window-probe --features capture
       - name: Smoke check
         run: node scripts/ui-smoke.mjs nightly-smoke --dev
+      # Each wheel step compares the frame copied from the last one with a
+      # complete paint. The software rasterizer may draw a glyph moved by whole
+      # pixels up to 2 levels apart from one drawn there: the check allows that
+      # with --software-rendering.
+      - name: Scroll copy
+        if: always()
+        run: node scripts/ui-smoke.mjs nightly-scroll-copy --dev --scroll-copy --software-rendering
       # Windows.Graphics.Capture refuses windows on hosted runners: the probe
       # takes stills with PrintWindow instead, and nothing can record frames.
       # The software rasterizer draws scrolled tables up to 2 levels apart from

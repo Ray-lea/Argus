@@ -4,6 +4,26 @@
 
 use super::*;
 
+/// A failure shown on a card, with the section of the guide that tells how to
+/// resolve it, where there is one.
+#[derive(Clone, Debug, PartialEq)]
+pub(in crate::frontend) struct CardError {
+    pub text: String,
+    pub help: Option<crate::help::Help>,
+}
+
+impl CardError {
+    pub fn new(text: String, help: Option<crate::help::Help>) -> Self {
+        Self { text, help }
+    }
+}
+
+impl From<String> for CardError {
+    fn from(text: String) -> Self {
+        Self { text, help: None }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq)]
 pub(in crate::frontend) struct ProcessChromeMeasurement {
     pub bar_width: Pixels,
@@ -64,6 +84,8 @@ pub(in crate::frontend) struct NetworkListState {
     pub startup: Option<Arc<Vec<Arc<argus_core::startup::StartupItem>>>>,
     /// Connection list as last read, shared with row builds off the UI thread.
     pub connections: Option<Arc<Vec<Arc<argus_core::connections::Connection>>>>,
+    /// Precomputed `(listen, established, udp)` counts for the Network page footer.
+    pub connection_counts: (usize, usize, usize),
     /// Reads of the connection list that changed it.
     pub connections_read: u64,
     /// Owners of the connections in the current snapshot, and how often they changed.
@@ -152,6 +174,7 @@ pub(in crate::frontend) struct ChartRuntime {
     pub sensor_layout: model::SensorFieldMask,
     pub clock: Rc<RefCell<motion::Clock>>,
     pub entries: RefCell<HashMap<String, charts::ChartEntry>>,
+    pub preview_count: Cell<usize>,
     pub layer: Option<Entity<charts::ChartLayer>>,
     pub active: Rc<RefCell<HashSet<String>>>,
     pub placements: charts::Placements,
@@ -282,6 +305,9 @@ pub(in crate::frontend) struct OverlayModalState {
     pub star: star::State,
     pub portable_ready: Option<Instant>,
     pub welcome_checked: bool,
+    /// The notice that the saved settings could not be read has been shown
+    /// (`check_welcome`).
+    pub unread_noticed: bool,
     /// Whether start-up noticed an older privileged service to offer updating once visible.
     pub offer_service: bool,
     pub administrator_announced: bool,
@@ -300,7 +326,7 @@ pub(in crate::frontend) struct OverlayModalState {
     /// File-lock searches started.
     pub lock_searches: u64,
     /// Error messages surfaced on settings cards and inline controls.
-    pub errors: HashMap<String, String>,
+    pub errors: HashMap<String, CardError>,
     /// Whether the active Explorer restart was triggered from file-lock detection.
     pub explorer_locker: bool,
     /// Pending "restarting Explorer" toast ID while the operation runs.

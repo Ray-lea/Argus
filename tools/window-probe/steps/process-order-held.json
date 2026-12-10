@@ -1,5 +1,5 @@
 {
-  "about": "检查指针悬停时进程表的排序暂停：指针停在列表上时用 `sample` 改变 CPU 读数，行序保持不变，在行上右键打开菜单、指针在菜单上移动（菜单盖住列表）及按 Esc 关闭后仍保持；随后双击展开、折叠，以及单击展开按钮，展开的行跟在所属条目之后，其余行不移动；指针移出列表后恢复排序；菜单打开期间指针移出列表，菜单关闭后恢复排序；关闭 `holdOrderOnHover` 偏好后悬停不再保持行序。`inspectLayout.processTree` 的 `titles` 为各行标题，`heldOrder` 表示当前行序与排序结果不同。",
+  "about": "检查指针悬停时进程表的排序暂停：指针停在列表上时用 `sample` 改变 CPU 读数，行序保持不变，在行上右键打开菜单、指针在菜单上移动（菜单盖住列表）及按 Esc 关闭后仍保持；随后双击展开、折叠，以及单击展开按钮，展开的行跟在所属条目之后，其余行不移动；指针移出列表后恢复排序；菜单打开期间指针移出列表，菜单关闭后恢复排序；关闭 `holdOrderOnHover` 偏好后悬停不再保持行序；最后切换到按应用视图，展开有两个进程的应用后悬停，两个进程的读数对调且新出现一个进程时，新进程排在该应用的全部进程之后，不插进两个进程之间，指针移出列表后恢复排序。`inspectLayout.processTree` 的 `titles` 为各行标题，`heldOrder` 表示当前行序与排序结果不同。",
   "window": [1400, 900],
   "steps": [
     {"control":{"page":"processes","view":"tree","details":false,"motion":"off","preference":{"processSort":{"key":"cpu","desc":true}},"sample":{"set":{"/system/processCount":6,"/processes":[
@@ -58,6 +58,21 @@
       {"pid":200,"ppid":0,"createTime":1,"name":"beta.exe","description":"Beta","path":"C:/Examples/beta.exe","cpu":20,"privateWs":83886080,"appWindow":true},
       {"pid":210,"ppid":200,"createTime":2,"name":"task.exe","description":"Task","path":"C:/Examples/task.exe","cpu":1,"privateWs":26214400},
       {"pid":300,"ppid":999,"createTime":3,"name":"orphan.exe","description":"Orphan","path":"C:/Examples/orphan.exe","cpu":0,"privateWs":10485760}
-    ]}}},"wait":300,"inspect":"layout","label":"hover-on","expect":{"processTree.titles.0":"Alpha","processTree.heldOrder":true},"capture":"hover-on"}
+    ]}}},"wait":300,"inspect":"layout","label":"hover-on","expect":{"processTree.titles.0":"Alpha","processTree.heldOrder":true},"capture":"hover-on"},
+    {"control":{"mouse":{"type":"move","x":700,"y":10}},"wait":300},
+    {"control":{"view":"apps","sample":{"set":{"/system/processCount":3,"/processes":[
+      {"pid":400,"ppid":0,"createTime":5,"name":"alpha.exe","description":"Alpha","path":"C:/Examples/alpha.exe","cpu":3,"privateWs":104857600,"appWindow":true},
+      {"pid":401,"ppid":400,"createTime":6,"name":"alpha.exe","description":"Alpha","path":"C:/Examples/alpha.exe","cpu":1,"privateWs":52428800},
+      {"pid":500,"ppid":0,"createTime":5,"name":"beta.exe","description":"Beta","path":"C:/Examples/beta.exe","cpu":0.5,"privateWs":83886080,"appWindow":true}
+    ]}}},"wait":300},
+    {"control":{"foldRow":0},"inspect":"layout","label":"apps-sorted","expect":{"processTree.titles":["Alpha","alpha.exe","alpha.exe","Beta"],"processTree.heldOrder":false}},
+    {"control":{"pointer":{"at":"row:3","event":"hover"}},"wait":100},
+    {"control":{"sample":{"set":{"/system/processCount":4,"/processes":[
+      {"pid":400,"ppid":0,"createTime":5,"name":"alpha.exe","description":"Alpha","path":"C:/Examples/alpha.exe","cpu":1,"privateWs":104857600,"appWindow":true},
+      {"pid":401,"ppid":400,"createTime":6,"name":"alpha.exe","description":"Alpha","path":"C:/Examples/alpha.exe","cpu":3,"privateWs":52428800},
+      {"pid":500,"ppid":0,"createTime":5,"name":"beta.exe","description":"Beta","path":"C:/Examples/beta.exe","cpu":10,"privateWs":83886080,"appWindow":true},
+      {"pid":600,"ppid":0,"createTime":7,"name":"gamma.exe","description":"Gamma","path":"C:/Examples/gamma.exe","cpu":2,"privateWs":31457280}
+    ]}}},"wait":300,"inspect":"layout","label":"apps-new-process-held","expect":{"processTree.titles":["Alpha","alpha.exe","alpha.exe","Gamma","Beta"],"processTree.heldOrder":true},"capture":"apps-new-process-held"},
+    {"control":{"mouse":{"type":"move","x":700,"y":10}},"wait":300,"inspect":"layout","label":"apps-released","expect":{"processTree.titles":["Beta","Alpha","alpha.exe","alpha.exe","Gamma"],"processTree.heldOrder":false}}
   ]
 }

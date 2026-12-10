@@ -193,7 +193,7 @@ impl Desktop {
     /// The picked rows' details as the pane lists each, a blank line apart.
     fn picked_details(&self, rows: &[&Row]) -> String {
         rows.iter()
-            .filter_map(|row| self.details_text(&row.key))
+            .filter_map(|row| self.row_details_text(row))
             .collect::<Vec<_>>()
             .join("\n\n")
     }
@@ -207,16 +207,34 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         let rows = self.picked_rows();
-        let action = if details {
-            FrontendAction::CopyAs(
-                self.picked_details(&rows),
-                label("actions.copyWhat.details"),
-            )
+        let text = if !rows.is_empty() {
+            if details {
+                self.picked_details(&rows)
+            } else {
+                Self::picked_lines(&rows, |row| Some(row.title.clone()))
+            }
+        } else if details {
+            // The menu or the pane that offered this stays open while the
+            // picks follow the list: a picked process that exits leaves one
+            // row selected, whose details copy as Ctrl+Shift+C copies them,
+            // or none (`follow_picks`). As there, only a row the list shows
+            // counts: the selected row may have been folded into an app.
+            self.process_focus()
+                .filter(|key| self.process.rows.iter().any(|row| row.key == *key))
+                .and_then(|key| self.details_text(key))
+                .unwrap_or_default()
         } else {
-            FrontendAction::Copy(
-                Self::picked_lines(&rows, |row| Some(row.title.clone())),
-                "actions.copyWhat.name",
-            )
+            String::new()
+        };
+        if text.is_empty() {
+            // Nothing left to copy: the clipboard keeps what it holds.
+            self.notify_toast(widgets::ToastKind::Error, label("actions.staleProcess"));
+            return;
+        }
+        let action = if details {
+            FrontendAction::CopyAs(text, label("actions.copyWhat.details"))
+        } else {
+            FrontendAction::Copy(text, "actions.copyWhat.name")
         };
         self.act(action, window, cx);
     }

@@ -15,6 +15,7 @@
     "off": "Désactivé"
   },
   "refreshStatus": "Actualiser l’état",
+  "errorHelp": "Comment résoudre",
   "vitals": {
     "title": "Vue d’ensemble des ressources",
     "desc": "Le mode automatique replie la vue d’ensemble quand la fenêtre manque de place.",
@@ -87,8 +88,8 @@
     "navigation": "Changer de page",
     "cyclePages": "Page suivante / précédente",
     "pauseTitle": "Suspendre pendant l’appui",
-    "searchTitle": "Rechercher des processus",
-    "search": "Accédez à la recherche de processus. La touche / fonctionne également lorsque vous ne tapez pas, et sur la page Processus, la saisie d’une lettre ou d’un chiffre lance une recherche.",
+    "searchTitle": "Rechercher",
+    "search": "Rechercher dans la page actuelle, ou accéder à la recherche de processus lorsque la page n’a pas de champ de recherche. La touche / fonctionne également lorsque vous ne tapez pas, et sur la page Processus, la saisie d’une lettre ou d’un chiffre lance une recherche.",
     "runTask": "Lancez un programme ou ouvrez un fichier ou un dossier depuis n’importe quelle page. Inactif pendant la saisie.",
     "pause": "Maintenez la touche enfoncée pour suspendre l’actualisation sur Processus ou Performances ; relâchez-la pour revenir à l’état précédent.",
     "end": "Terminez le processus ou le groupe d’applications sélectionné, avec confirmation.",
@@ -221,6 +222,9 @@
     "uninstall": {
       "title": "Désinstaller le service privilégié ?",
       "body": "Le Gestionnaire des tâches Windows est d’abord restauré, puis le service en arrière-plan est arrêté et supprimé. Les opérations sur les processus et services système sont ensuite limitées par les droits actuels. La désinstallation nécessite une autorisation d’administrateur.",
+      "bodyNative": "Le service en arrière-plan est arrêté et supprimé. Les opérations sur les processus et services système sont ensuite limitées par les droits actuels. La désinstallation nécessite une autorisation d’administrateur.",
+      "bodyOther": "Le service en arrière-plan est arrêté et supprimé. La configuration des accès au Gestionnaire des tâches effectuée par un autre programme reste inchangée. Les opérations sur les processus et services système sont ensuite limitées par les droits actuels. La désinstallation nécessite une autorisation d’administrateur.",
+      "bodyUnknown": "Si le Gestionnaire des tâches a été remplacé par Argus, le Gestionnaire des tâches Windows est d’abord restauré, puis le service en arrière-plan est arrêté et supprimé. Les opérations sur les processus et services système sont ensuite limitées par les droits actuels. La désinstallation nécessite une autorisation d’administrateur.",
       "confirm": "Désinstaller le service",
       "action": "Désinstaller"
     },
@@ -433,7 +437,12 @@
         "pause": "L’enregistrement est suspendu pendant le déplacement puis reprend.",
         "moveAndChange": "Déplacer et modifier",
         "changeOnly": "Modifier l’emplacement",
-        "moved": "L’emplacement de l’historique a été modifié."
+        "moved": "L’emplacement de l’historique a été modifié.",
+        "leftBehind": {
+          "one": "L’emplacement de l’historique a été modifié. {count} fichier n’a pas pu être supprimé de l’ancien emplacement et peut être supprimé manuellement : {dir}",
+          "many": "L’emplacement de l’historique a été modifié. {count} fichiers n’ont pas pu être supprimés de l’ancien emplacement et peuvent être supprimés manuellement : {dir}",
+          "other": "L’emplacement de l’historique a été modifié. {count} fichiers n’ont pas pu être supprimés de l’ancien emplacement et peuvent être supprimés manuellement : {dir}"
+        }
       },
       "part": "{name} {size}",
       "parts": {
@@ -560,7 +569,8 @@
     },
     "notify": {
       "title": "Signaler les nouvelles versions",
-      "desc": "Lorsque la fenêtre est masquée dans la zone de notification ou n’est pas au premier plan, une notification Windows signale les nouvelles versions. Cliquez dessus pour voir les nouveautés. Désactivé, seule la fenêtre affiche l’avis."
+      "desc": "Lorsque la fenêtre est masquée dans la zone de notification ou n’est pas au premier plan, une notification Windows signale les nouvelles versions. Cliquez dessus pour voir les nouveautés. Désactivé, seule la fenêtre affiche l’avis.",
+      "trayHidden": "L’icône de la zone de notification est masquée : les nouvelles versions sont signalées dans la fenêtre à son ouverture."
     }
   },
   "about": {
@@ -743,5 +753,13 @@
     "proportionalDigits": "Les chiffres de cette police n’ont pas tous la même largeur : les valeurs qui changent peuvent se décaler.",
     "notMonospaced": "Cette police n’est pas à chasse fixe : les caractères des chemins et des adresses ne s’alignent pas en colonnes.",
     "apply": "Appliquer"
+  },
+  "unread": {
+    "title": "Impossible de lire le fichier de paramètres",
+    "notice": "Cette session utilise les paramètres par défaut et n’enregistre pas les modifications ; l’historique, le raccourci clavier et la recherche de mises à jour sont suspendus. Fermez le programme qui utilise le fichier, puis redémarrez Argus pour retrouver vos paramètres."
+  },
+  "search": {
+    "placeholder": "Rechercher un paramètre",
+    "noMatch": "Aucun paramètre correspondant"
   }
 }

@@ -13,10 +13,12 @@
 | `kernel_sensors.rs` | 与特权服务共享的固定 CPU 传感器快照 | [内核传感器](#内核传感器) |
 | `battery.rs` | 经电池类驱动 IOCTL 读取电量、充放电功率、电压、设计与完全充电容量和循环次数；标准用户可只读打开电池设备 | 无 |
 | `memory.rs` | 解析 SMBIOS（类型 17）中的内存条：速度、插槽、外形规格、DDR 代数 | 无 |
-| `disk.rs` | 磁盘的型号、容量、介质、卷、温度与性能计数 | [磁盘的计数与温度](#磁盘的计数与温度) |
+| `disk.rs` | 磁盘协调器与纯逻辑：非阻塞汇总型号、容量、介质、卷、温度与性能计数 | [磁盘的计数与温度](#磁盘的计数与温度) |
 | `disk/controller.rs` | 从 PnP 设备树读取磁盘父设备的驱动服务名 | [存储驱动的限定](#存储驱动的限定) |
-| `disk/discovery.rs` | 经 SetupDi 枚举现有的磁盘接口，按物理磁盘编号给出接口路径与驱动服务名 | [磁盘的计数与温度](#磁盘的计数与温度) |
-| `disk/access.rs` | 为缓存的磁盘句柄注册 PnP 移除通知 | [设备移除](#设备移除) |
+| `disk/discovery.rs` | 零 I/O 枚举 PnP 磁盘接口、监听热插拔通知并读取 `\GLOBAL??` 的 `PhysicalDrive` 符号链接 | [磁盘的计数与温度](#磁盘的计数与温度) |
+| `disk/access.rs` | 为缓存的磁盘句柄注册 PnP 移除通知，并提供无锁移除阶段镜像 | [设备移除](#设备移除) |
+| `disk/worker.rs` | 单盘独立后台工作线程：执行打开、几何查询、计数采样、过期清零与超时指数退避 | [磁盘的计数与温度](#磁盘的计数与温度) |
+| `disk/volume_probe.rs` | 按盘符隔离的卷映射探测：以 `QueryDosDeviceW` 检测变更，并提供有界并发卷查询 | [盘符的归属](#盘符的归属) |
 | `disk/volumes.rs` | 物理计数接口不支持时读取卷层计数 | [卷层计数](#卷层计数) |
 | `disk_details.rs`、`disk_details/` | 磁盘详情的单次只读查询 | [磁盘详情接口](disk-details.md) |
 | `net.rs` | 网络适配器：`GetIfTable2` 的接口表取吞吐量，`GetAdaptersAddresses` 取地址 | 无 |
@@ -66,13 +68,17 @@ CPU 基准速度经 `NtPowerInformation` 读取各活跃处理器组的 `MaxMhz`
 
 `sensors.rs` 使用 PDH 采集空闲驻留时间和功耗，不查询 `\Thermal Zone Information(*)`。部分笔记本固件在默认不轮询的 ACPI 热区中保留了较低的参考阈值（如 `_PSV = 323K`、`_CRT = 363K`）；用户态读取会触发 `_TMP` 求值，唤醒内核被动限频循环直至重启。CPU 温度仅由[内核传感器](#内核传感器)提供。功耗按域合计多个封装的有效读数，保留有效零值，过滤缺失、负数和非有限值。
 
+能量计量的 PDH 查询在后台线程执行，每次采样至多等候 50 ms，未及时返回的读数留给下一次采样取走。提供程序迟缓期间，界面沿用最近一次读数，自读数取得起最长 10 秒。历史按请求发起时刻确定所属的 5 秒帧，只接纳在该帧首次交付的读数。跨帧晚到或重复显示的 CPU 功耗和计量器核显功耗在历史中记为缺测。内核传感器补上的功耗照常记录。
+
 核心功耗的来源按以下规则选择：
 
 - 存在 RAPL 封装或核心计量时，只用 RAPL。
 - ARM64 上两者都没有时，按 Microsoft 的 EMI 计量命名规范，以 `CPU` 计量作为核心功耗；没有 `CPU` 计量时取 `CPU_*` 之和。
 - x64 不用上一条规则：缺少 Windows RAPL 计量时，由内核传感器的 RAPL MSR 补齐，两种来源不混用。
 
-每个进程在第二次读到 PDH 数据时记录一行 `sensor sources`，列出全部能量计量的名称和原始读数。
+每个进程在第二次读到 PDH 数据时记录一行 `sensor sources`，列出全部能量计量的名称和原始读数；当时没有列出计量器、之后才出现的，出现时再记一行。
+
+能量计量查询遇到未实现的接口或无效的固定计数器路径时结束。查询暂时无法打开、计数器尚未注册、收集失败、取不到实例列表，或列表中除 `_Total` 外没有计量实例时，该次功耗缺测。下次尝试推迟 1 秒，连续失败时逐次加倍，最长 60 秒，等待期间不调用 PDH。计量实例出现后恢复每次采样读取，读数尚无效的实例也计入。
 
 ## 内核传感器
 
@@ -88,9 +94,13 @@ CPU 基准速度经 `NtPowerInformation` 读取各活跃处理器组的 `MaxMhz`
 
 ## 磁盘的计数与温度
 
-`disk.rs` 以 `FILE_ANY_ACCESS` 的存储 IOCTL 查询型号、容量、介质、卷及温度。活动时间、传输速率和响应时间通过 `IOCTL_DISK_PERFORMANCE` 计算。温度只向由 `stornvme`、`storahci`、`atapi` 管理的 NVMe、SATA 与 ATA 磁盘查询，原因见[存储驱动的限定](#存储驱动的限定)。
+`disk.rs` 与 `disk/worker.rs` 以 `FILE_ANY_ACCESS` 的存储 IOCTL 查询型号、容量、介质、卷及温度。活动时间、传输速率和响应时间通过 `IOCTL_DISK_PERFORMANCE` 计算。温度只向由 `stornvme`、`storahci`、`atapi` 管理的 NVMe、SATA 与 ATA 磁盘查询，原因见[存储驱动的限定](#存储驱动的限定)。
 
-温度查询是周期采样中唯一到达磁盘本身的请求，发送前按磁盘的状态判断：
+每块物理磁盘在独立后台工作线程（`disk/worker.rs`）中完成打开句柄、几何查询与周期采样，避免单块异常或无响应的磁盘阻塞采样线程、延迟首帧或连累其余健康磁盘。拓扑变化由 `disk/discovery.rs` 的零 I/O SetupDi 枚举、`QueryDosDeviceW` 与 `GUID_DEVINTERFACE_DISK` PnP 接口通知驱动。已存活且信息完整的磁盘不再周期重开句柄或重复发送 `IOCTL_DISK_GET_DRIVE_GEOMETRY_EX`。
+
+启动初始化与首轮预热共享 400 ms 有界预算（与显卡和电池初始化重叠），稳态每拍至多等待 50 ms。超时未返回的磁盘进入延迟状态：10 秒内沿用上次读数，超过 10 秒清空实时速率与温度但保留磁盘条目，并在延迟调用最终返回时重置计数基线。发生 `ERROR_SEM_TIMEOUT`、2 秒以上的慢失败或 10 秒以上的严重阻塞时，该磁盘进入 30 s、60 s、120 s 指数退避；PnP 到达事件或未超时的成功读取会重置冷却。
+
+温度查询是稳态周期采样中唯一到达磁盘本身的请求，发送前按磁盘的状态判断：
 
 - `GetDevicePowerState` 报告磁盘不在工作状态时，不发送，并清除读数；磁盘恢复工作后查询一次。
 - 机械硬盘只在 `IOCTL_DISK_PERFORMANCE` 的读写次数较上次查询有变化时发送，空闲时保留上次读数。
@@ -115,11 +125,11 @@ CPU 基准速度经 `NtPowerInformation` 读取各活跃处理器组的 `MaxMhz`
 
 ## 设备移除
 
-`disk/access.rs` 为周期采样缓存的设备句柄，通过 [CM_Register_Notification](https://learn.microsoft.com/en-us/windows/win32/api/cfgmgr32/nf-cfgmgr32-cm_register_notification) 注册 PnP 移除事件。通知不可用时，只在查询期间使用临时句柄。
+`disk/access.rs` 为周期采样缓存的设备句柄，通过 [CM_Register_Notification](https://learn.microsoft.com/en-us/windows/win32/api/cfgmgr32/nf-cfgmgr32-cm_register_notification) 注册 PnP 移除事件，并维护无锁阶段镜像供协调器读取。通知不可用时，只在查询期间使用临时句柄。
 
-收到弹出请求时，回调等待当前查询或重开操作完成，关闭句柄、暂停访问，然后返回成功。取消弹出只更新状态，由采样线程重新打开设备、重置计数基线，并变更采样代次。
+收到弹出请求时，回调等待当前查询或重开操作完成，关闭句柄、暂停访问，然后返回成功；协调器据此暂停新的拓扑与卷探测。取消弹出只更新状态，由该盘的工作线程重新打开设备、重置计数基线，并变更采样代次。
 
-通知的注销在拥有句柄的线程执行，等待回调退出后释放上下文，遵循 [CM_Unregister_Notification](https://learn.microsoft.com/en-us/windows/win32/api/cfgmgr32/nf-cfgmgr32-cm_unregister_notification) 的生命周期要求。
+通知的注销在拥有句柄的工作线程执行，等待回调退出后释放上下文，遵循 [CM_Unregister_Notification](https://learn.microsoft.com/en-us/windows/win32/api/cfgmgr32/nf-cfgmgr32-cm_unregister_notification) 的生命周期要求。
 
 ## 卷层计数
 
@@ -136,7 +146,9 @@ CPU 基准速度经 `NtPowerInformation` 读取各活跃处理器组的 `MaxMhz`
 
 ## 盘符的归属
 
-盘符按 `IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS` 归入磁盘，只查询类型为本地固定或可移动的盘符。含长度为零的区段的卷不归入任何磁盘。
+`disk/volume_probe.rs` 按 `IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS` 将盘符归入物理磁盘，只查询类型为本地固定或可移动的盘符，并全程使用不注册 PnP 移除通知的临时句柄。含长度为零的区段的卷不归入任何磁盘。
+
+`VolumeMapper` 通过 `GetLogicalDrives` 与零 I/O 的 `QueryDosDeviceW` 跟踪盘符的内核目标变化，仅为新增、变更或重试到期的盘符启动独立短生命周期探测线程，并将结果异步合并到各磁盘。按需的磁盘详情接口（`disk_details/io.rs`）通过 `volume_map_bounded` 在 500 ms 预算内并发收集健康盘符，避免无关故障卷阻塞查询。
 
 显示为本地磁盘的虚拟驱动器也应答这一查询。Dokan（Google Drive 的盘符）只报告一个区段，其余字段不填，读出来是磁盘 0 上长度为零的区段。
 
@@ -159,6 +171,8 @@ CPU 基准速度经 `NtPowerInformation` 读取各活跃处理器组的 `MaxMhz`
 - 设备不在 D0 时不查询，驱动读数缺省并置 `low_power`，只有 3D 引擎的最高频率沿用最近一次读到的值；设备回到 D0 后先读取一次，再进入空闲间隔。
 - 节点计时或每进程引擎计数（`BusyGpuSet`）显示本次间隔内有工作量，或驱动上次报告的核心利用率不为零时，每次采样查询。
 - 通电但空闲时每 20 秒查询一次，其间沿用上次读数。
+
+这类适配器的电源状态在每次采样时先读取，再决定是否查询，与采样间隔和节点计时是否显示工作量无关：工作量只说明间隔内某一时刻设备醒着，设备可能在采样前已经断电。每块这类适配器每次采样读取一次，约 0.2–0.3 ms。已断电而这次读不到电源状态时仍按断电处理，不因间隔内的工作量恢复查询。
 
 3D 引擎的最高频率即节点性能数据的 `MaxFrequency`，是适配器的能力上限；查询失败时同样沿用最近一次读到的值。
 

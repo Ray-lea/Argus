@@ -15,6 +15,7 @@
     "off": "Aus"
   },
   "refreshStatus": "Status aktualisieren",
+  "errorHelp": "Lösung anzeigen",
   "vitals": {
     "title": "Ressourcenübersicht",
     "desc": "Der Automatikmodus klappt die Übersicht ein, wenn im Fenster nicht genug Platz ist.",
@@ -87,8 +88,8 @@
     "navigation": "Seiten wechseln",
     "cyclePages": "Nächste / vorherige Seite",
     "pauseTitle": "Anhalten, solange gedrückt",
-    "searchTitle": "Prozesse suchen",
-    "search": "Gehen Sie zur Prozesssuche. Die /-Taste funktioniert auch, wenn Sie nichts eingeben. Wenn Sie auf der Seite „Prozesse“ einen Buchstaben oder eine Ziffer eingeben, wird eine Suche gestartet.",
+    "searchTitle": "Suchen",
+    "search": "Die aktuelle Seite durchsuchen oder auf Seiten ohne Suchfeld zur Prozesssuche wechseln. Die /-Taste funktioniert auch, wenn Sie nichts eingeben. Wenn Sie auf der Seite „Prozesse“ einen Buchstaben oder eine Ziffer eingeben, wird eine Suche gestartet.",
     "runTask": "Starten Sie auf jeder Seite ein Programm oder öffnen Sie eine Datei oder einen Ordner. Nicht während der Texteingabe.",
     "pause": "Halten Sie gedrückt, um Aktualisierungen von Prozessen oder Leistung anzuhalten; beim Loslassen gilt wieder der vorherige Zustand.",
     "end": "Beenden Sie den ausgewählten Prozess oder die ausgewählte App-Gruppe mit Bestätigung.",
@@ -221,6 +222,9 @@
     "uninstall": {
       "title": "Privilegierten Dienst deinstallieren?",
       "body": "Zuerst wird der Windows-Task-Manager wiederhergestellt, dann wird der Hintergrunddienst beendet und entfernt. Aktionen für Systemprozesse und Dienste unterliegen danach wieder den aktuellen Berechtigungen. Die Deinstallation erfordert eine Administratorfreigabe.",
+      "bodyNative": "Der Hintergrunddienst wird beendet und entfernt. Aktionen für Systemprozesse und Dienste unterliegen danach wieder den aktuellen Berechtigungen. Die Deinstallation erfordert eine Administratorfreigabe.",
+      "bodyOther": "Der Hintergrunddienst wird beendet und entfernt. Die Einrichtung der Task-Manager-Aufrufe durch ein anderes Programm bleibt unverändert. Aktionen für Systemprozesse und Dienste unterliegen danach wieder den aktuellen Berechtigungen. Die Deinstallation erfordert eine Administratorfreigabe.",
+      "bodyUnknown": "Ist der Task-Manager durch Argus ersetzt, wird zuerst der Windows-Task-Manager wiederhergestellt, dann wird der Hintergrunddienst beendet und entfernt. Aktionen für Systemprozesse und Dienste unterliegen danach wieder den aktuellen Berechtigungen. Die Deinstallation erfordert eine Administratorfreigabe.",
       "confirm": "Dienst deinstallieren",
       "action": "Deinstallieren"
     },
@@ -430,7 +434,11 @@
         "pause": "Während des Verschiebens wird die Aufzeichnung angehalten und danach fortgesetzt.",
         "moveAndChange": "Verschieben und ändern",
         "changeOnly": "Speicherort ändern",
-        "moved": "Der Speicherort des Verlaufs wurde geändert."
+        "moved": "Der Speicherort des Verlaufs wurde geändert.",
+        "leftBehind": {
+          "one": "Der Speicherort des Verlaufs wurde geändert. {count} Datei am bisherigen Speicherort konnte nicht gelöscht werden und kann manuell gelöscht werden: {dir}",
+          "other": "Der Speicherort des Verlaufs wurde geändert. {count} Dateien am bisherigen Speicherort konnten nicht gelöscht werden und können manuell gelöscht werden: {dir}"
+        }
       },
       "part": "{name} {size}",
       "parts": {
@@ -554,7 +562,8 @@
     },
     "notify": {
       "title": "Bei neuen Versionen benachrichtigen",
-      "desc": "Ist das Fenster im Infobereich ausgeblendet oder nicht im Vordergrund, meldet eine Windows-Benachrichtigung neue Versionen. Ein Klick darauf zeigt die Neuerungen. Ausgeschaltet zeigt nur das Fenster den Hinweis."
+      "desc": "Ist das Fenster im Infobereich ausgeblendet oder nicht im Vordergrund, meldet eine Windows-Benachrichtigung neue Versionen. Ein Klick darauf zeigt die Neuerungen. Ausgeschaltet zeigt nur das Fenster den Hinweis.",
+      "trayHidden": "Das Symbol im Infobereich ist ausgeblendet: Neue Versionen meldet das Fenster beim Öffnen."
     }
   },
   "about": {
@@ -736,5 +745,13 @@
     "proportionalDigits": "Die Ziffern dieser Schriftart sind unterschiedlich breit, daher können sich wechselnde Werte seitlich verschieben.",
     "notMonospaced": "Diese Schriftart ist proportional, daher stehen die Zeichen von Pfaden und Adressen nicht spaltenweise untereinander.",
     "apply": "Übernehmen"
+  },
+  "unread": {
+    "title": "Einstellungsdatei konnte nicht gelesen werden",
+    "notice": "Diese Sitzung verwendet die Standardeinstellungen und speichert keine Änderungen; Verlauf, Tastenkombination und Updatesuche sind angehalten. Schließen Sie das Programm, das die Datei verwendet, und starten Sie Argus neu, um Ihre Einstellungen wiederherzustellen."
+  },
+  "search": {
+    "placeholder": "Einstellungen suchen",
+    "noMatch": "Keine passenden Einstellungen"
   }
 }

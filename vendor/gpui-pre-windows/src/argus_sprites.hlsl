@@ -1,3 +1,17 @@
+// Sample a monochrome or subpixel atlas tile as if surrounded by a transparent
+// border of its own. The shared atlas packs glyphs and SVG icons without
+// padding and wraps at texture edges, so transformed sprites whose outer pixel
+// centers fall within half a source texel of the tile boundary must clamp to
+// the tile's outer texel centers and fade across that half-texel ring.
+// Stationary glyphs and 2x SVGs sample at >= 0.5 texels inside the tile, where
+// `weights == 1` and `clamp` is a no-op.
+float sample_atlas_tile_border(float2 texel, float4 tile_bounds, float2 atlas_size, out float2 uv) {
+    float2 edge = min(texel - tile_bounds.xy, tile_bounds.zw - texel);
+    float2 weights = saturate(edge + 0.5);
+    uv = clamp(texel, tile_bounds.xy + 0.5, tile_bounds.zw - 0.5) / atlas_size;
+    return weights.x * weights.y;
+}
+
 struct PolychromeSprite {
     uint order;
     uint pad;
@@ -47,7 +61,9 @@ float4 over_coverage(float3 ink, float alpha, float4 below) {
     return to_unorm8(result);
 }
 
-// The ink a coverage image blends with on target row `row`, moved so that the
+// The ink a coverage image blends with on window row `row` (a local surface's
+// rows are moved by `target_origin`; a scroll copy moves the ink by whole
+// periods only, `DITHER_ROWS` in scene_cache.rs), moved so that the
 // blend lands up to a level away from its exact value before rounding. A
 // fill's gradient spans a few dozen levels over hundreds of rows, and rounded
 // alike on every row it showed as bands. The thresholds follow the
@@ -79,6 +95,8 @@ cbuffer ChartFilterParams : register(b2) {
     uint chart_precompose;
     int2 chart_foreground_origin;
     uint chart_coverage_tint;
+    // Samples per pixel for uniform strips (`precompose <= 1`); block pitch
+    // (`columns + 2`) for 1:1 phase blocks, or 0 for sparse per-column lanes.
     uint chart_samples_per_pixel;
 };
 
@@ -130,12 +148,19 @@ float4 chart_filter_fragment(float4 position : SV_Position) : SV_Target {
     float center_x;
     float x_scale = round(chart_y_scale);
     if (precompose > 1u) {
-        // Consecutive texels within a lane cover eighth-pixel scroll phases
-        // for one stationary screen column. The visual samples all lanes at
-        // the same phase as the curve moves.
-        int stride = int(precompose);
-        column = pixel.x / stride;
-        center_x = (x_scale / 8.0) * float(chart_first_x + 8 * column + pixel.x % stride);
+        uint px = uint(pixel.x);
+        if (chart_samples_per_pixel != 0u) {
+            // Each eighth-pixel scroll phase is stored as a 1:1 block of all
+            // columns in the strip, padded by one neighbor column per side.
+            column = int(px % chart_samples_per_pixel) - 1;
+            int phase = int(px / chart_samples_per_pixel);
+            center_x = (x_scale / 8.0) * float(chart_first_x + 8 * column + phase);
+        } else {
+            // Sparse virtual-surface corrections store eighth-pixel phases per
+            // column so an isolated exception touches only its own tiles.
+            column = int(px / precompose);
+            center_x = (x_scale / 8.0) * float(chart_first_x + 8 * column + int(px % precompose));
+        }
     } else {
         float phase = chart_samples_per_pixel == 1u ? 0.5 : 0.0;
         center_x = (x_scale / float(chart_samples_per_pixel)) * (float(chart_first_x + pixel.x) + phase);
@@ -162,7 +187,13 @@ float4 chart_filter_fragment(float4 position : SV_Position) : SV_Target {
     float edge_y = min(center_y, float(chart_tile_size.y) - center_y) / chart_y_scale;
     filtered *= saturate(0.5 + min(edge_x, edge_y));
     if (precompose != 0u) {
-        int3 screen = int3(chart_backdrop_x + column, chart_screen_y + pixel.y, 0);
+        uint prefix_width, prefix_height;
+        t_prefix.GetDimensions(prefix_width, prefix_height);
+        int3 screen = int3(
+            clamp(chart_backdrop_x + column, 0, int(prefix_width) - 1),
+            chart_screen_y + pixel.y,
+            0
+        );
         float3 backdrop = t_prefix.Load(screen).rgb;
         // Blend as a complete paint does, so that the two never alternate
         // between differently rounded pixels.
@@ -374,7 +405,7 @@ float4 polychrome_sprite_fragment(PolychromeSpriteFragmentInput input): SV_Targe
         float3 ink = coverage_ink(sprite.coverage_tint);
         if (sprite.grayscale != 0u) ink = dot(ink, GRAYSCALE_FACTORS);
         float alpha = coverage_alpha(color.a);
-        ink = dithered_ink(ink, alpha, uint(input.position.y));
+        ink = dithered_ink(ink, alpha, uint(int(input.position.y) + target_origin.y));
         if (compose_prefix != 0u) return over_coverage(ink, alpha, prefix);
         return float4(ink, alpha);
     }

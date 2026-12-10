@@ -1,7 +1,7 @@
 use super::*;
 use crate::util::valid_guid;
 use std::time::{Duration, Instant};
-use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError};
+use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError, WAIT_TIMEOUT};
 pub(super) const STANDARD: &str = "--argus-admin-standard";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -178,7 +178,12 @@ fn prepare_inner(id: &str, args: &[String], elevated: bool) -> Result<Prepared> 
                 .map_err(|error| launch_failure("administrator standard bootstrap", error))?,
         )
     };
-    if unsafe { WaitForSingleObject(ready.0, 15000) } != WAIT_OBJECT_0 {
+    let ready_wait_ms = if request.task_manager.is_some() {
+        5000
+    } else {
+        15000
+    };
+    if unsafe { WaitForSingleObject(ready.0, ready_wait_ms) } != WAIT_OBJECT_0 {
         return Err(1460);
     }
     Ok(Prepared {
@@ -241,7 +246,24 @@ pub(super) fn standard_mode(id: &str, args: &[String]) -> Option<Result<()>> {
         _ => Err(87),
     })
 }
+fn handshake_alive(handshake: &Handshake) -> bool {
+    let Ok(raw) = (unsafe {
+        OpenProcess(
+            PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE,
+            false,
+            handshake.pid,
+        )
+    }) else {
+        return false;
+    };
+    let process = Handle(raw);
+    identity(process.0).is_ok_and(|created| created == handshake.created)
+        && unsafe { WaitForSingleObject(process.0, 0) } == WAIT_TIMEOUT
+}
+
 fn broker_as(id: &str, token: &str, elevated: bool) -> Result<()> {
+    argus_core::privilege::raise_self_priority();
+    let started = Instant::now();
     let request = Request::decode(token)?;
     if argus_core::privilege::is_elevated() != elevated {
         return Err(5);
@@ -261,7 +283,12 @@ fn broker_as(id: &str, token: &str, elevated: bool) -> Result<()> {
     let commit = event(&request.nonce, "commit", false)?;
     let done = event(&request.nonce, "done", false)?;
     unsafe { SetEvent(ready.0) }.map_err(win)?;
-    let deadline = Instant::now() + Duration::from_secs(20);
+    let commit_budget = if request.task_manager.is_some() {
+        Duration::from_secs(5)
+    } else {
+        Duration::from_secs(20)
+    };
+    let deadline = Instant::now() + commit_budget;
     loop {
         // A fast caller can exit immediately after committing. Observe the
         // commit before checking its lifetime, so that valid request survives.
@@ -271,12 +298,20 @@ fn broker_as(id: &str, token: &str, elevated: bool) -> Result<()> {
         if unsafe { WaitForSingleObject(caller.0, 0) } == WAIT_OBJECT_0
             || Instant::now() >= deadline
         {
+            if unsafe { WaitForSingleObject(commit.0, 0) } == WAIT_OBJECT_0 {
+                break;
+            }
             return Err(1460);
         }
     }
     // Commit means the caller will now save/quit. Wait for actual process exit,
     // not merely its window disappearing or a successful IPC response.
-    if unsafe { WaitForSingleObject(caller.0, 20000) } != WAIT_OBJECT_0 {
+    let exit_wait_ms = if request.task_manager.is_some() {
+        5000
+    } else {
+        20000
+    };
+    if unsafe { WaitForSingleObject(caller.0, exit_wait_ms) } != WAIT_OBJECT_0 {
         return Err(1460);
     }
     let mut args = request.args();
@@ -285,23 +320,45 @@ fn broker_as(id: &str, token: &str, elevated: bool) -> Result<()> {
     }
     let child = crate::taskmgr::launch::spawn(&current, &args, false)
         .map_err(|error| launch_failure("administrator interface spawn", error))?;
-    let deadline = Instant::now() + Duration::from_secs(60);
+    let done_budget = if request.task_manager.is_some() {
+        Duration::from_secs(7)
+            .saturating_sub(started.elapsed())
+            .max(Duration::from_secs(1))
+    } else {
+        Duration::from_secs(60)
+    };
+    let deadline = Instant::now() + done_budget;
+    let mut child_exited_early = false;
     while Instant::now() < deadline {
         if unsafe { WaitForSingleObject(done.0, 50) } == WAIT_OBJECT_0 {
             return Ok(());
         }
         if unsafe { WaitForSingleObject(child.0, 0) } == WAIT_OBJECT_0 {
+            child_exited_early = true;
             break;
         }
     }
+    // A fast single-instance forwarder can signal `done` and exit between the
+    // two waits above; re-check `done` before terminating or spawning fallback.
+    if unsafe { WaitForSingleObject(done.0, 0) } == WAIT_OBJECT_0 {
+        return Ok(());
+    }
     // Do not leave a hung second writer behind before recovering a standard UI.
-    if unsafe { WaitForSingleObject(child.0, 0) } != WAIT_OBJECT_0 {
+    if !child_exited_early && unsafe { WaitForSingleObject(child.0, 0) } != WAIT_OBJECT_0 {
         unsafe { TerminateProcess(child.0, 1460) }.map_err(win)?;
         if unsafe { WaitForSingleObject(child.0, 10000) } != WAIT_OBJECT_0 {
             return Err(1460);
         }
     }
-    if elevated {
+    // For Task Manager replacement, only spawn a standard-token fallback when
+    // the elevated child failed early AND the launcher is still waiting; after
+    // a timeout the launcher may already be opening native Task Manager.
+    if elevated
+        && request
+            .task_manager
+            .as_ref()
+            .is_none_or(|h| child_exited_early && handshake_alive(h))
+    {
         args.insert(0, FALLBACK.into());
         crate::taskmgr::launch::standard_spawn(&current, &args)
             .map_err(|error| launch_failure("administrator fallback spawn", error))?;

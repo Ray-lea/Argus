@@ -135,6 +135,7 @@ impl Desktop {
             };
         };
         let mut resources = self.details_resource_facts(&picked.members, picked.group);
+        let mut seen_paths: HashSet<&str> = HashSet::new();
         let mut paths: Vec<String> = Vec::new();
         for path in picked
             .members
@@ -142,7 +143,7 @@ impl Desktop {
             .filter_map(|m| m.path.as_deref())
             .filter(|path| !path.is_empty())
         {
-            if !paths.iter().any(|known| known == path) {
+            if seen_paths.insert(path) {
                 paths.push(path.to_owned());
             }
         }
@@ -213,7 +214,9 @@ impl Desktop {
         let missing = || label("format.missing");
         let parent = self.snapshot.as_ref().and_then(|s| {
             s.processes.iter().find(|candidate| {
-                candidate.pid == process.ppid && model::parent_predates(candidate, process)
+                candidate.pid != process.pid
+                    && candidate.pid == process.ppid
+                    && model::parent_predates(candidate, process)
             })
         });
         let parent = match parent {
@@ -708,6 +711,19 @@ impl Desktop {
     /// The row's details as text, as the pane lists them ("Copy details").
     pub(in crate::frontend) fn details_text(&self, key: &str) -> Option<String> {
         let picked = self.details_pick(key)?;
+        self.picked_text(key, picked)
+    }
+
+    /// The details of a row the list shows, as `details_text` gives them
+    /// for its key: rows picked together are copied without looking each
+    /// one up in the list again.
+    pub(in crate::frontend) fn row_details_text(&self, row: &Row) -> Option<String> {
+        let picked = self.details_pick_row(row)?;
+        self.picked_text(&row.key, picked)
+    }
+
+    /// The details of the row `key`, resolved as `picked`, as text.
+    fn picked_text(&self, key: &str, picked: Picked<'_>) -> Option<String> {
         let process = picked.process?;
         let info = self.held.details.get(key);
         let sheet = self.details_sheet(&picked, info);

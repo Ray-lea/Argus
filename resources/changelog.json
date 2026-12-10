@@ -9,6 +9,9 @@
     { "locale": "ko-KR", "name": "한국어", "title": "업데이트 기록" },
     { "locale": "fr-FR", "name": "Français", "title": "Journal des modifications" },
     { "locale": "ru-RU", "name": "Русский", "title": "История изменений" },
+    { "locale": "tr-TR", "name": "Türkçe", "title": "Değişiklik günlüğü" },
+    { "locale": "pt-BR", "name": "Português (Brasil)", "title": "Registro de alterações" },
+    { "locale": "he-IL", "name": "עברית", "title": "היסטוריית שינויים" },
     { "locale": "ar-SA", "name": "العربية", "title": "سجل التغييرات" }
   ],
   "sections": {
@@ -22,6 +25,9 @@
       "ko-KR": ["호환성이 깨지는 변경"],
       "fr-FR": ["Changements incompatibles"],
       "ru-RU": ["Несовместимые изменения"],
+      "tr-TR": ["Uyumsuz değişiklikler"],
+      "pt-BR": ["Alterações incompatíveis"],
+      "he-IL": ["שינויים שוברי תאימות"],
       "ar-SA": ["تغييرات غير متوافقة"]
     },
     "feature": {
@@ -34,6 +40,9 @@
       "ko-KR": ["새 기능"],
       "fr-FR": ["Nouvelles fonctionnalités"],
       "ru-RU": ["Новые возможности"],
+      "tr-TR": ["Yeni özellikler"],
+      "pt-BR": ["Novos recursos"],
+      "he-IL": ["תכונות חדשות"],
       "ar-SA": ["ميزات جديدة"]
     },
     "fix": {
@@ -46,6 +55,9 @@
       "ko-KR": ["수정"],
       "fr-FR": ["Corrections"],
       "ru-RU": ["Исправления"],
+      "tr-TR": ["Düzeltmeler"],
+      "pt-BR": ["Correções"],
+      "he-IL": ["תיקונים"],
       "ar-SA": ["إصلاحات"]
     },
     "performance": {
@@ -58,6 +70,9 @@
       "ko-KR": ["성능"],
       "fr-FR": ["Performances"],
       "ru-RU": ["Производительность"],
+      "tr-TR": ["Performans"],
+      "pt-BR": ["Desempenho"],
+      "he-IL": ["ביצועים"],
       "ar-SA": ["الأداء"]
     },
     "upgrade": {
@@ -70,6 +85,9 @@
       "ko-KR": ["업데이트 안내"],
       "fr-FR": ["Remarques sur la mise à jour"],
       "ru-RU": ["Примечания к обновлению"],
+      "tr-TR": ["Yükseltme notları"],
+      "pt-BR": ["Notas de atualização"],
+      "he-IL": ["הערות שדרוג"],
       "ar-SA": ["ملاحظات التحديث"]
     },
     "known": {
@@ -82,6 +100,9 @@
       "ko-KR": ["알려진 제한 사항", "알려진 문제"],
       "fr-FR": ["Limitations connues", "Problèmes connus"],
       "ru-RU": ["Известные ограничения", "Известные проблемы"],
+      "tr-TR": ["Bilinen sınırlamalar", "Bilinen sorunlar"],
+      "pt-BR": ["Limitações conhecidas", "Problemas conhecidos"],
+      "he-IL": ["מגבלות ידועות", "בעיות ידועות"],
       "ar-SA": ["قيود معروفة", "مشكلات معروفة"]
     },
     "revert": {
@@ -94,6 +115,9 @@
       "ko-KR": ["되돌린 변경"],
       "fr-FR": ["Annulations"],
       "ru-RU": ["Отмены"],
+      "tr-TR": ["Geri alınan değişiklikler"],
+      "pt-BR": ["Alterações revertidas"],
+      "he-IL": ["ביטולים"],
       "ar-SA": ["التراجعات"]
     },
     "other": {
@@ -106,6 +130,9 @@
       "ko-KR": ["기타", "포함된 변경 사항"],
       "fr-FR": ["Autres changements", "Changements inclus"],
       "ru-RU": ["Прочее", "Включённые изменения"],
+      "tr-TR": ["Diğer", "Dahil edilen değişiklikler"],
+      "pt-BR": ["Outras alterações", "Alterações incluídas"],
+      "he-IL": ["שונות", "שינויים כלולים"],
       "ar-SA": ["أخرى", "تغييرات مضمّنة"]
     }
   }

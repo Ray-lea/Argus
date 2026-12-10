@@ -6,11 +6,25 @@
 
 **快速、現代、資訊豐富的 Windows 工作管理員**
 
-[简体中文](../README.md) · **繁體中文** · [English](README.en.md) · [Español](README.es.md) · [Deutsch](README.de.md) · [日本語](README.ja.md) · [한국어](README.ko.md) · [Français](README.fr.md) · [Русский](README.ru.md) · [العربية](README.ar.md)
+<!-- languages:start · node scripts/lang-bar.mjs -->
+<p align="center">
+  <a href="../README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/zh-CN-inactive-dark.svg"><img src="../docs/images/languages/zh-CN-inactive-light.svg" alt="简体中文" height="32"></picture></a>
+  <a href="#argus"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/zh-TW-active-dark.svg"><img src="../docs/images/languages/zh-TW-active-light.svg" alt="繁體中文" height="32"></picture></a>
+  <a href="README.en.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/en-inactive-dark.svg"><img src="../docs/images/languages/en-inactive-light.svg" alt="English" height="32"></picture></a>
+  <a href="README.es.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/es-inactive-dark.svg"><img src="../docs/images/languages/es-inactive-light.svg" alt="Español" height="32"></picture></a>
+  <a href="README.de.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/de-inactive-dark.svg"><img src="../docs/images/languages/de-inactive-light.svg" alt="Deutsch" height="32"></picture></a>
+  <a href="README.ja.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/ja-inactive-dark.svg"><img src="../docs/images/languages/ja-inactive-light.svg" alt="日本語" height="32"></picture></a>
+  <br>
+  <a href="README.ko.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/ko-inactive-dark.svg"><img src="../docs/images/languages/ko-inactive-light.svg" alt="한국어" height="32"></picture></a>
+  <a href="README.fr.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/fr-inactive-dark.svg"><img src="../docs/images/languages/fr-inactive-light.svg" alt="Français" height="32"></picture></a>
+  <a href="README.ru.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/ru-inactive-dark.svg"><img src="../docs/images/languages/ru-inactive-light.svg" alt="Русский" height="32"></picture></a>
+  <a href="README.tr.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/tr-inactive-dark.svg"><img src="../docs/images/languages/tr-inactive-light.svg" alt="Türkçe" height="32"></picture></a>
+  <a href="README.pt-BR.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/pt-BR-inactive-dark.svg"><img src="../docs/images/languages/pt-BR-inactive-light.svg" alt="Português (Brasil)" height="32"></picture></a>
+  <a href="README.ar.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/ar-inactive-dark.svg"><img src="../docs/images/languages/ar-inactive-light.svg" alt="العربية" height="32"></picture></a>
+</p>
+<!-- languages:end -->
 
 <a href="https://argustask.com/zh-TW/"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/website/zh-TW-dark.svg"><img src="../docs/images/website/zh-TW-light.svg" alt="官網與線上體驗"></picture></a>
-
-在[官方網站](https://argustask.com/zh-TW/)可直接透過瀏覽器體驗完整介面與功能導覽，無需下載安裝。
 
 [![最新版本](https://img.shields.io/github/v/release/Ray-lea/Argus?include_prereleases&sort=semver&label=Release&color=2f80ed)](https://github.com/Ray-lea/Argus/releases)
 [![下載次數](https://img.shields.io/github/downloads/Ray-lea/Argus/total?label=Downloads&color=2ea44f)](https://github.com/Ray-lea/Argus/releases)
@@ -19,8 +33,9 @@
 
 <a href="https://trendshift.io/repositories/310031?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-310031" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/310031/daily" alt="Ray-lea/Argus | Trendshift" width="250" height="55"/></a>
 <a href="https://trendshift.io/repositories/310031?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-310031" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/310031/daily?language=Rust" alt="Ray-lea/Argus | Trendshift Rust" width="250" height="55"/></a>
+<a href="https://upstar.dev/r/Ray-lea/Argus"><picture><source media="(prefers-color-scheme: dark)" srcset="https://upstar.dev/badge/Ray-lea/Argus/day/windows-dark.svg"><img alt="Upstar: #1 Riser Of The Day in Windows, December 6, 2026" src="https://upstar.dev/badge/Ray-lea/Argus/day/windows.svg" width="250" height="55"></picture></a>
 
-[功能](#features) · [下載](#download) · [從原始碼建置](#build-from-source) · [快速鍵](#keyboard-shortcuts) · [文件](#documentation) · [交流與意見反應](#community)
+[功能](#features) · [比較](#comparison) · [下載](#download) · [文件](#documentation) · [交流與意見反應](#community)
 
 </div>
 
@@ -35,16 +50,18 @@
 
 Argus 以 Rust 直接呼叫 Windows 原生介面，使用 GPUI Kit 原生元件建構介面，圖表折線隨螢幕更新率連續移動。專案名稱取自希臘神話中的百眼巨人阿爾戈斯（Argus Panoptes）。
 
-## ⭐ Star 趨勢
+<a id="comparison"></a>
 
-若 Argus 對日常使用有所幫助，歡迎在 GitHub 上加上星標，支持專案並協助更多使用者發現 Argus。
+## ⚡ 與 Windows 工作管理員比較
 
-<a href="https://www.star-history.com/#Ray-lea/Argus&Date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=Ray-lea/Argus&type=Date&theme=dark">
-    <img src="https://api.star-history.com/svg?repos=Ray-lea/Argus&type=Date" alt="Argus 的 Star 數量變化">
-  </picture>
-</a>
+| | Argus | Windows 工作管理員 |
+| --- | --- | --- |
+| 頁面切換與排序 | 41–232 ms | 458–1475 ms |
+| 資源使用量歷程 | 預設保留 30 天，可回看任一時刻最忙碌的處理程序 | 效能頁折線顯示最近 60 秒 |
+| 硬體讀數 | CPU 溫度（需開啟核心感測器）與功耗、磁碟健康狀態與 SMART 屬性 | 不顯示 CPU 溫度與磁碟健康狀態 |
+| 疑難排解 | 檔案使用狀況、連接埠與連線、資源洩漏提示 | 無；連線與檔案控制代碼需藉助資源監視器 |
+
+表中耗時為同一台電腦上 4 項常用操作從按一下到目標畫面出現的中位數；另有 2 項操作兩者相差不大。完整比較與量測條件見[與 Windows 工作管理員比較](../docs/start/comparison.md)（簡體中文）。
 
 <a id="features"></a>
 
@@ -52,8 +69,8 @@ Argus 以 Rust 直接呼叫 Windows 原生介面，使用 GPUI Kit 原生元件�
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-zh-TW-dark.svg"><img src="../docs/images/features/processes-zh-TW-light.svg" width="390" alt="處理程序頁從依應用程式檢視切換到處理程序樹，再搜尋 code，篩選出 Visual Studio Code 及其子處理程序"></picture><br><b>處理程序</b>：依應用程式、處理程序樹或清單檢視，支援搜尋、排序與結束處理程序樹。可選取多個處理程序，一次結束或調整優先順序。</td>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-zh-TW-dark.svg"><img src="../docs/images/features/performance-zh-TW-light.svg" width="390" alt="效能頁顯示 CPU 使用率、速度、溫度與功耗，以及每個效能核心與效率核心的折線"></picture><br><b>效能</b>：CPU 各核心、時脈、溫度與功耗，以及記憶體、磁碟、網路與 GPU</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-zh-TW-dark.svg"><img src="../docs/images/features/processes-zh-TW-light.svg" width="390" alt="處理程序頁從依應用程式檢視切換到處理程序樹，再搜尋 code，篩選出 Visual Studio Code 及其子處理程序"></picture><br><b>處理程序</b>：依應用程式、處理程序樹或清單檢視，支援搜尋、排序與結束處理程序樹。可選取多個處理程序，一次結束或調整優先順序。可能洩漏控制代碼或處理程序的程式會另外標出。</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-zh-TW-dark.svg"><img src="../docs/images/features/performance-zh-TW-light.svg" width="390" alt="效能頁顯示 CPU 使用率、速度、溫度與功耗，以及每個效能核心與效率核心的折線"></picture><br><b>效能</b>：CPU 各核心、時脈、溫度與功耗，以及記憶體、磁碟（含健康狀態與 SMART 屬性）、網路與 GPU</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/history-zh-TW-dark.svg"><img src="../docs/images/features/history-zh-TW-light.svg" width="390" alt="在歷程記錄頁的時間範圍清單中選擇 3 天，再先後按一下折線上的兩個時段，下方列出各時段最忙碌的處理程序"></picture><br><b>歷程記錄</b>：選擇時間範圍後按一下折線上的任意時刻，檢視當時最忙碌的處理程序</td>
@@ -75,11 +92,11 @@ Argus 以 Rust 直接呼叫 Windows 原生介面，使用 GPUI Kit 原生元件�
 </tr>
 <tr>
 <td width="50%" valign="top"><b>取代工作管理員</b><br>可<a href="../docs/architecture/task-manager.md">取代 Windows 工作管理員</a>並回應 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd>（連結文件為簡體中文）；可執行新工作、重新啟動檔案總管。「執行新工作」提供五種執行身分。</td>
-<td width="50%" valign="top"><b>外觀與語言</b><br>Mica 材質，跟隨系統強調色與淺色、深色佈景主題；支援 9 種介面語言</td>
+<td width="50%" valign="top"><b>外觀與語言</b><br>Mica 材質，跟隨系統強調色與淺色、深色佈景主題；支援 11 種介面語言</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>應用程式內更新</b><br>穩定版與測試版通道，背景下載，可檢視更新內容</td>
-<td width="50%" valign="top"><b>權限</b><br>以標準權限即可檢視全部處理程序；特殊權限服務與系統管理員執行可依需要開啟</td>
+<td width="50%" valign="top"><b>權限與隱私</b><br>以標準權限即可檢視全部處理程序；特殊權限服務與系統管理員執行可依需要開啟。不含使用遙測與自動當機回報（<a href="../PRIVACY.md#简体中文">隱私權政策</a>，簡體中文）</td>
 </tr>
 </table>
 
@@ -106,21 +123,15 @@ AI 用戶端只能讀取資料，無法結束處理程序或變更設定；不�
 
 </details>
 
-<sub>受 README 篇幅與圖片格式所限，以上示範為依據程式介面重新繪製的簡化示意，所示處理程序與資料均為範例，僅供參考；實際介面與功能以程式為準。</sub>
+<sub>受 README 篇幅與圖片格式所限，以上示範為依據程式介面重新繪製的簡化示意，所示處理程序與資料均為範例，僅供參考；實際介面與功能以程式為準。在 [官方網站](https://argustask.com/zh-TW/) 可直接透過瀏覽器體驗完整介面與功能導覽，無需下載安裝。</sub>
 
 <a id="download"></a>
 
 ## 📦 下載
 
-在[官網下載頁](https://argustask.com/zh-TW/download/)取得最新穩定版及 SHA-256 總和檢查碼。全部版本見 [GitHub Releases](https://github.com/Ray-lea/Argus/releases)。
+可在 [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) 或[官網下載頁](https://argustask.com/zh-TW/download/)取得最新版本。
 
-| 檔案 | 說明 |
-| --- | --- |
-| `Argus_<版本>_x64-setup.exe` / `Argus_<版本>_arm64-setup.exe` | **安裝版（建議）**。為所有使用者安裝至 `Program Files`，安裝與更新需要系統管理員授權，支援應用程式內更新。 |
-| `Argus_<版本>_x64.exe` / `Argus_<版本>_arm64.exe` | **免安裝版**。單一檔案直接執行，與安裝版共用設定及歷程資料，不支援自動更新。 |
-| `SHA256SUMS.txt` | 上述發行檔案的 SHA-256 總和檢查碼。 |
-
-[程式碼簽署政策（Code signing policy）](#code-signing-policy) · [隱私權政策（簡體中文）](../PRIVACY.md#简体中文)
+安裝版與免安裝版的差異、下載驗證與更新方式見[安裝與更新](../docs/start/install.md)（簡體中文）。
 
 <a id="system-requirements"></a>
 
@@ -130,25 +141,6 @@ AI 用戶端只能讀取資料，無法結束處理程序或變更設定；不�
 - **圖形**：支援 DirectX 11 的圖形裝置與驅動程式
 
 已驗證的系統版本、功能差異與權限需求詳見[相容範圍](../docs/guide/hardware-data.md#系统兼容范围)（簡體中文）。
-
-<a id="build-from-source"></a>
-
-## 🔧 從原始碼建置
-
-建置前需準備以下環境：
-
-- Rust `stable-x86_64-pc-windows-msvc` 或 `stable-aarch64-pc-windows-msvc` 工具鏈（1.100.0 及以上）
-- Node.js 26.13.1 及以上的 26.x 版本（亦支援 24.22.3 及以上的 24.x LTS）與 pnpm 12.26.0
-- Visual Studio Build Tools（選取「使用 C++ 的桌面開發」工作負載）
-
-在存放庫根目錄使用 PowerShell 執行：
-
-```powershell
-.\start.bat           # 開發模式：修改 Rust 與資源檔案後自動編譯並重新啟動；編譯失敗時保留目前執行個體
-.\start.bat build     # 發行建置：產生 target\release\argus.exe
-```
-
-程式碼檢查、安裝程式封裝與快取清理等命令，詳見[開發指南](../docs/development/README.md)（簡體中文）。
 
 <a id="keyboard-shortcuts"></a>
 
@@ -186,13 +178,32 @@ AI 用戶端只能讀取資料，無法結束處理程序或變更設定；不�
 
 ## 💬 交流與意見反應
 
-[![QQ 群組 453803497](https://img.shields.io/badge/QQ-453803497-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/97YqJAQRNK) [![Telegram 頻道 @argustask](https://img.shields.io/badge/Telegram-%40argustask-26A5E4?logo=telegram&logoColor=white)](https://t.me/argustask)
+[![GitHub 討論區](https://img.shields.io/badge/GitHub-%E8%A8%8E%E8%AB%96%E5%8D%80-181717?logo=github&logoColor=white)](https://github.com/Ray-lea/Argus/discussions) [![QQ 群組 453803497](https://img.shields.io/badge/QQ-453803497-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/97YqJAQRNK) [![Telegram 頻道 @argustask](https://img.shields.io/badge/Telegram-%40argustask-26A5E4?logo=telegram&logoColor=white)](https://t.me/argustask)
 
-歡迎加入 QQ 群組回報問題、提出建議或交流使用心得，或加入 Telegram 頻道取得版本更新與專案動態。也可透過應用程式的「關於 → 加入 QQ 群」或「關於 → 加入頻道」開啟。
+使用問題可在 [GitHub 討論區](https://github.com/Ray-lea/Argus/discussions/categories/q-a)提問。也歡迎加入 QQ 群組回報問題、提出建議或交流使用心得，或加入 Telegram 頻道取得版本更新與專案動態。也可透過應用程式的「關於 → 加入 QQ 群」或「關於 → 加入頻道」開啟。
+
+<a id="build-from-source"></a>
+
+## 🔧 從原始碼建置
+
+建置前需準備以下環境：
+
+- Rust `stable-x86_64-pc-windows-msvc` 或 `stable-aarch64-pc-windows-msvc` 工具鏈（1.100.0 及以上）
+- Node.js 26.13.1 及以上的 26.x 版本（亦支援 24.22.3 及以上的 24.x LTS）與 pnpm 12.26.0
+- Visual Studio Build Tools（選取「使用 C++ 的桌面開發」工作負載）
+
+在存放庫根目錄使用 PowerShell 執行：
+
+```powershell
+.\start.bat           # 開發模式：修改 Rust 與資源檔案後自動編譯並重新啟動；編譯失敗時保留目前執行個體
+.\start.bat build     # 發行建置：產生 target\release\argus.exe
+```
+
+程式碼檢查、安裝程式封裝與快取清理等命令，詳見[開發指南](../docs/development/README.md)（簡體中文）。
 
 ## 🤝 參與貢獻
 
-歡迎提交問題與提取要求，參與前請先閱讀[貢獻指南](../.github/CONTRIBUTING.md)（簡體中文）。安全漏洞請依[安全政策](../.github/SECURITY.md)（簡體中文）私下回報。
+歡迎提交問題與提取要求，參與前請先閱讀[貢獻指南](../.github/contributing/CONTRIBUTING.zh-TW.md)。安全漏洞請依[安全政策](../.github/SECURITY.md)（簡體中文）私下回報。
 
 ## 🧭 路線圖
 
@@ -241,9 +252,18 @@ Argus 建構於以下開放原始碼專案之上，謹致謝忱：
 </p>
 <!-- supporters:end -->
 
-## 📄 授權條款
+## ⭐ Star 趨勢與認可
 
-Argus 為自由軟體，依據 [GNU Affero General Public License](../LICENSE) 第 3 版或任何更新版本（`AGPL-3.0-or-later`）發布。
+若 Argus 對日常使用有所幫助，歡迎在 GitHub 上加上星標，支持專案並協助更多使用者發現 Argus。
+
+<a href="https://www.star-history.com/#Ray-lea/Argus&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=Ray-lea/Argus&type=Date&theme=dark">
+    <img src="https://api.star-history.com/svg?repos=Ray-lea/Argus&type=Date" alt="Argus 的 Star 數量變化">
+  </picture>
+</a>
+
+入選 [GPUI Kit 官方精選應用](https://gpui-kit.com/zh-CN/apps/)，並收錄於阮一峰[《科技愛好者週刊》第 422 期](https://www.ruanyifeng.com/blog/2026/12/weekly-issue-422.html)。
 
 <a href="https://next.ossinsight.io/widgets/official/compose-recent-active-contributors?repo_id=1415551131&limit=30" target="_blank" style="display: block" align="center">
   <picture>
@@ -253,6 +273,10 @@ Argus 為自由軟體，依據 [GNU Affero General Public License](../LICENSE) �
 </a>
 
 <!-- Made with [OSS Insight](https://ossinsight.io/) -->
+
+## 📄 授權條款
+
+Argus 為自由軟體，依據 [GNU Affero General Public License](../LICENSE) 第 3 版或任何更新版本（`AGPL-3.0-or-later`）發布。
 
 <div align="center">
 <br>

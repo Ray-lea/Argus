@@ -28,6 +28,16 @@ pub enum WindowAction {
     Close,
 }
 
+/// A process's front-most taskbar window as a "Window" submenu shows it: the
+/// handle that names the window to the action chosen from the menu, and its
+/// placement.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProcessWindow {
+    /// The window handle (`HWND`) as an integer.
+    pub handle: isize,
+    pub state: WindowState,
+}
+
 /// A visible window hit at a screen point, resolved to its owning process
 /// instance and visible frame bounds `[left, top, right, bottom]`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -45,7 +55,7 @@ mod native {
 
     use windows::Win32::Foundation::{
         ERROR_ACCESS_DENIED, ERROR_INVALID_WINDOW_HANDLE, FILETIME, GetLastError, HWND, LPARAM,
-        RECT, SetLastError, WIN32_ERROR, WPARAM,
+        NTSTATUS, RECT, SetLastError, WIN32_ERROR, WPARAM,
     };
     use windows::Win32::Graphics::Dwm::{
         DWM_CLOAKED_SHELL, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute,
@@ -58,16 +68,16 @@ mod native {
         GetProcessTimes, OpenProcess, PROCESS_ACCESS_RIGHTS, PROCESS_QUERY_LIMITED_INFORMATION,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, FindWindowExW, GW_OWNER, GWL_EXSTYLE, GetClassNameW, GetWindow,
-        GetWindowLongPtrW, GetWindowPlacement, GetWindowRect, GetWindowThreadProcessId, IsIconic,
-        IsWindow, IsWindowVisible, PostMessageW, SHOW_WINDOW_CMD, SW_MAXIMIZE, SW_MINIMIZE,
-        SW_RESTORE, SW_SHOWMAXIMIZED, SW_SHOWMINIMIZED, SW_SHOWMINNOACTIVE, SetForegroundWindow,
-        ShowWindowAsync, WINDOWPLACEMENT, WM_CLOSE, WS_EX_APPWINDOW, WS_EX_LAYERED,
-        WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+        EnumWindows, FindWindowExW, GA_ROOT, GW_OWNER, GWL_EXSTYLE, GetAncestor, GetClassNameW,
+        GetWindow, GetWindowLongPtrW, GetWindowPlacement, GetWindowRect, GetWindowThreadProcessId,
+        IsIconic, IsWindow, IsWindowVisible, PostMessageW, SHOW_WINDOW_CMD, SW_MAXIMIZE,
+        SW_MINIMIZE, SW_RESTORE, SW_SHOWMAXIMIZED, SW_SHOWMINIMIZED, SW_SHOWMINNOACTIVE,
+        SetForegroundWindow, ShowWindowAsync, WINDOWPLACEMENT, WM_CLOSE, WS_EX_APPWINDOW,
+        WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
     };
     use windows::core::{BOOL, s, w};
 
-    use super::{PickedWindow, WindowAction, WindowState};
+    use super::{PickedWindow, ProcessWindow, WindowAction, WindowState};
     use crate::actions::{self, ActionError};
     use crate::identity::{BirthTime, NtBirthTicks, ProcessBirthMs};
     use crate::util::{OwnedHandle, filetime_ticks};
@@ -101,23 +111,33 @@ mod native {
         pids
     }
 
-    /// Placement state of `pid`'s front-most taskbar window, or `None` when the
+    /// `pid`'s front-most taskbar window and its placement, or `None` when the
     /// process has no controllable taskbar window (background processes, services,
     /// or processes whose window has closed).
-    pub fn state(pid: u32) -> Option<WindowState> {
+    pub fn window(pid: u32) -> Option<ProcessWindow> {
         if pid == 0 || pid == 4 {
             return None;
         }
         let hwnd = find_window(pid)?;
-        placement_state(hwnd)
+        Some(ProcessWindow {
+            handle: hwnd.0 as isize,
+            state: placement_state(hwnd)?,
+        })
     }
 
-    /// Performs `action` on the front-most taskbar window of the process instance
-    /// identified by `pid` + `create_time`. Verifying the instance first prevents
-    /// acting on a reused PID.
+    /// Placement state of `pid`'s front-most taskbar window (see `window`).
+    pub fn state(pid: u32) -> Option<WindowState> {
+        window(pid).map(|found| found.state)
+    }
+
+    /// Performs `action` on a taskbar window of the process instance identified
+    /// by `pid` + `create_time`: the window `window` names (the one a menu
+    /// showed), or without one the process's front-most taskbar window.
+    /// Verifying the instance first prevents acting on a reused PID.
     pub fn control(
         pid: u32,
         create_time: ProcessBirthMs,
+        window: Option<isize>,
         action: WindowAction,
     ) -> Result<(), ActionError> {
         if pid == 0 || pid == 4 {
@@ -127,14 +147,29 @@ mod native {
             return Err(ActionError::NotFound);
         };
         // Keep the verified handle open across window lookup so the PID cannot be
-        // recycled in between; if OpenProcess itself is denied on a protected GUI
-        // process, still try the window operation and let UIPI decide.
+        // recycled in between. A process this account may not open is checked
+        // against a snapshot taken after the lookup instead (`instance_confirmed`);
+        // UIPI then decides whether its window takes the operation.
         let verified = match actions::open_verified(pid, birth, PROCESS_ACCESS_RIGHTS(0)) {
             Ok(handle) => Some(handle),
             Err(ActionError::AccessDenied) => None,
             Err(error) => return Err(error),
         };
-        let hwnd = find_window(pid).ok_or(ActionError::NotFound)?;
+        let hwnd = target_window(
+            pid,
+            window.map(|raw| HWND(raw as _)),
+            // Taskbar windows are top-level ones, the only kind `EnumWindows`
+            // lists: one the app has since put inside another window is no
+            // longer the window the menu showed.
+            |named| unsafe {
+                IsWindow(Some(named)).as_bool() && GetAncestor(named, GA_ROOT) == named
+            },
+            app_window_owner,
+            || find_window(pid),
+        )?;
+        instance_confirmed(verified.is_some(), || {
+            crate::process::suspension(pid, birth).map(|found| found.is_some())
+        })?;
         drop(verified);
 
         match action {
@@ -142,18 +177,75 @@ mod native {
                 if placement_state(hwnd) == Some(WindowState::Minimized) {
                     show_async(hwnd, SW_RESTORE)?;
                 }
-                if !unsafe { IsWindow(Some(hwnd)) }.as_bool() {
-                    return Err(ActionError::NotFound);
-                }
-                unsafe {
-                    let _ = SetForegroundWindow(hwnd);
-                }
-                Ok(())
+                let accepted = unsafe { SetForegroundWindow(hwnd) }.as_bool();
+                foreground_outcome(accepted, || unsafe { IsWindow(Some(hwnd)) }.as_bool())
             }
             WindowAction::Restore => show_async(hwnd, SW_RESTORE),
             WindowAction::Minimize => show_async(hwnd, SW_MINIMIZE),
             WindowAction::Maximize => show_async(hwnd, SW_MAXIMIZE),
             WindowAction::Close => post_close(hwnd),
+        }
+    }
+
+    /// The window an action goes to. A window the caller names (the one a
+    /// menu showed when it opened) is used only while it still exists as a
+    /// top-level window and is still a taskbar window of `pid` by the rule that
+    /// found it, a packaged app's frame counting as the app's. Otherwise the
+    /// action fails rather than going to another of the process's windows,
+    /// which nobody chose. Without a named window, the process's front-most
+    /// taskbar window is used.
+    pub(super) fn target_window<W: Copy>(
+        pid: u32,
+        named: Option<W>,
+        exists: impl FnOnce(W) -> bool,
+        owner: impl FnOnce(W) -> Option<u32>,
+        front: impl FnOnce() -> Option<W>,
+    ) -> Result<W, ActionError> {
+        let Some(window) = named else {
+            return front().ok_or(ActionError::NotFound);
+        };
+        if exists(window) && owner(window) == Some(pid) {
+            Ok(window)
+        } else {
+            Err(ActionError::NotFound)
+        }
+    }
+
+    /// Whether the window found for a PID belongs to the instance the action
+    /// names. An open, verified handle proves it: the PID cannot be reused
+    /// while the handle is held. A process this account cannot open (another
+    /// account's, a protected one) needs a snapshot taken after the lookup
+    /// (`listed`): an instance born before the lookup and still running after
+    /// it owned the PID throughout. Without that proof nothing is sent, since
+    /// the window may belong to whichever process has the PID now.
+    pub(super) fn instance_confirmed(
+        opened: bool,
+        listed: impl FnOnce() -> Result<bool, NTSTATUS>,
+    ) -> Result<(), ActionError> {
+        if opened {
+            return Ok(());
+        }
+        match listed() {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(ActionError::NotFound),
+            Err(_) => Err(ActionError::AccessDenied),
+        }
+    }
+
+    /// What came of asking Windows to bring a window to the front. While
+    /// another application holds the foreground (the user moved to it before
+    /// the action ran), Windows refuses and gives no error code; a window that
+    /// closed since it was found is reported as gone.
+    pub(super) fn foreground_outcome(
+        accepted: bool,
+        exists: impl FnOnce() -> bool,
+    ) -> Result<(), ActionError> {
+        if accepted {
+            Ok(())
+        } else if exists() {
+            Err(ActionError::WindowRejected)
+        } else {
+            Err(ActionError::NotFound)
         }
     }
 
@@ -477,7 +569,10 @@ pub use native::*;
 
 #[cfg(all(test, windows))]
 mod tests {
-    use super::{PickedWindow, WindowAction, WindowState, control, owners, pick_at, state};
+    use super::{
+        PickedWindow, ProcessWindow, WindowAction, WindowState, control, owners, pick_at, state,
+        window,
+    };
     use crate::actions::ActionError;
     use crate::identity::{NtBirthTicks, ProcessBirthMs};
     use crate::util::filetime_ticks;
@@ -687,34 +782,217 @@ mod tests {
     }
 
     #[test]
+    fn a_window_windows_will_not_bring_to_the_front_is_reported() {
+        use super::native::foreground_outcome;
+        // The foreground lock: the user moved to another application before
+        // the action ran, and Windows kept it in front.
+        assert!(matches!(
+            foreground_outcome(false, || true),
+            Err(ActionError::WindowRejected)
+        ));
+        assert!(matches!(
+            foreground_outcome(false, || false),
+            Err(ActionError::NotFound)
+        ));
+        assert!(foreground_outcome(true, || panic!("an accepted request is not checked")).is_ok());
+    }
+
+    #[test]
+    fn an_instance_that_cannot_be_opened_is_acted_on_only_once_a_snapshot_lists_it() {
+        use super::native::instance_confirmed;
+        use windows::Win32::Foundation::{NTSTATUS, STATUS_INSUFFICIENT_RESOURCES};
+        let no_snapshot =
+            || -> Result<bool, NTSTATUS> { panic!("an open handle needs no snapshot") };
+        assert!(instance_confirmed(true, no_snapshot).is_ok());
+        assert!(instance_confirmed(false, || Ok(true)).is_ok());
+        // Not listed after the window lookup: the instance has exited, and the
+        // window found may be its PID's next owner's.
+        assert!(matches!(
+            instance_confirmed(false, || Ok(false)),
+            Err(ActionError::NotFound)
+        ));
+        // Nothing proves whose window it is.
+        assert!(matches!(
+            instance_confirmed(false, || Err(STATUS_INSUFFICIENT_RESOURCES)),
+            Err(ActionError::AccessDenied)
+        ));
+    }
+
+    #[test]
     fn background_and_tool_windows_report_no_controllable_window() {
         on_isolated_desktop(|desktop| {
             let me = std::process::id();
             assert_eq!(state(0), None);
             assert_eq!(state(4), None);
             assert!(matches!(
-                control(0, ProcessBirthMs::KERNEL_BOOT, WindowAction::Minimize),
+                control(0, ProcessBirthMs::KERNEL_BOOT, None, WindowAction::Minimize),
                 Err(ActionError::Refused)
             ));
             assert_eq!(state(me), None);
             assert!(matches!(
-                control(me, own_create_time(), WindowAction::Minimize),
+                control(me, own_create_time(), None, WindowAction::Minimize),
                 Err(ActionError::NotFound)
             ));
 
-            // Invisible window: stays a background process.
-            let (_, tid, join) =
+            // Invisible window: stays a background process, and naming it
+            // does not make it a window the menu acts on.
+            let (hidden, tid, join) =
                 spawn_window_thread(desktop, WINDOW_EX_STYLE::default(), WS_OVERLAPPEDWINDOW);
             assert_eq!(state(me), None);
             assert!(!owners().contains(&me));
+            assert!(matches!(
+                control(me, own_create_time(), Some(hidden), WindowAction::Minimize),
+                Err(ActionError::NotFound)
+            ));
             stop_window_thread(tid, join);
 
             // Visible tool window: excluded from taskbar windows and the menu.
-            let (_, tid, join) =
+            let (tool, tid, join) =
                 spawn_window_thread(desktop, WS_EX_TOOLWINDOW, WS_OVERLAPPEDWINDOW | WS_VISIBLE);
             assert_eq!(state(me), None);
             assert!(!owners().contains(&me));
+            assert!(matches!(
+                control(me, own_create_time(), Some(tool), WindowAction::Minimize),
+                Err(ActionError::NotFound)
+            ));
             stop_window_thread(tid, join);
+        });
+    }
+
+    #[test]
+    fn a_window_the_menu_showed_is_acted_on_only_while_it_is_still_the_processs() {
+        use super::native::target_window;
+        // The menu showed window 1 of process 7, which has closed since: the
+        // action fails, and window 2, now the process's front-most, is not
+        // taken in its place.
+        assert!(matches!(
+            target_window(7, Some(1), |_| false, |_| Some(7), || Some(2)),
+            Err(ActionError::NotFound)
+        ));
+        // Still a window, but no longer a taskbar window of the process: it
+        // was hidden, or its handle now names another process's window.
+        for owner in [None, Some(8)] {
+            assert!(matches!(
+                target_window(7, Some(1), |_| true, |_| owner, || Some(2)),
+                Err(ActionError::NotFound)
+            ));
+        }
+        // Still the process's: the action goes to it, with no new lookup.
+        let no_lookup = || -> Option<u32> { panic!("a named window is not looked up again") };
+        assert_eq!(
+            target_window(7, Some(1), |_| true, |_| Some(7), no_lookup).ok(),
+            Some(1)
+        );
+        // No window named (a test control): the process's front-most one.
+        assert_eq!(
+            target_window(7, None, |_| panic!(), |_| panic!(), || Some(2)).ok(),
+            Some(2)
+        );
+        assert!(matches!(
+            target_window::<u32>(7, None, |_| true, |_| Some(7), || None),
+            Err(ActionError::NotFound)
+        ));
+    }
+
+    #[test]
+    fn an_action_for_a_window_that_closed_leaves_the_processs_other_windows_alone() {
+        on_isolated_desktop(|desktop| {
+            let me = std::process::id();
+            let created = own_create_time();
+            let (first, first_tid, first_join) = spawn_window_thread(
+                desktop,
+                WINDOW_EX_STYLE::default(),
+                WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+            );
+            let (second, second_tid, second_join) = spawn_window_thread(
+                desktop,
+                WINDOW_EX_STYLE::default(),
+                WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+            );
+
+            // The menu opens on the front-most of the two windows.
+            let shown = window(me).expect("a taskbar window");
+            assert!([first, second].contains(&shown.handle), "{shown:?}");
+            let other = if shown.handle == first { second } else { first };
+
+            // That window closes while the menu is open.
+            control(me, created, Some(shown.handle), WindowAction::Close).expect("close");
+            assert!(wait_until(|| {
+                !unsafe { IsWindow(Some(HWND(shown.handle as _))) }.as_bool()
+            }));
+
+            // The item chosen afterwards fails instead of reaching the other
+            // window, which keeps its placement.
+            assert!(matches!(
+                control(me, created, Some(shown.handle), WindowAction::Minimize),
+                Err(ActionError::NotFound)
+            ));
+            assert_eq!(
+                window(me),
+                Some(ProcessWindow {
+                    handle: other,
+                    state: WindowState::Normal,
+                })
+            );
+
+            // Without a named window, the front-most one takes the action.
+            control(me, created, None, WindowAction::Minimize).expect("minimize");
+            assert!(wait_until(|| state(me) == Some(WindowState::Minimized)));
+
+            stop_window_thread(first_tid, first_join);
+            stop_window_thread(second_tid, second_join);
+        });
+    }
+
+    #[test]
+    fn a_window_docked_into_another_since_the_menu_showed_it_is_left_alone() {
+        use windows::Win32::UI::WindowsAndMessaging::{
+            GWL_STYLE, GetWindowLongPtrW, IsIconic, IsWindowVisible, SetParent, SetWindowLongPtrW,
+            WS_CHILD,
+        };
+        on_isolated_desktop(|desktop| {
+            let me = std::process::id();
+            let created = own_create_time();
+            let (floating, floating_tid, floating_join) = spawn_window_thread(
+                desktop,
+                WINDOW_EX_STYLE::default(),
+                WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+            );
+            let (main, main_tid, main_join) = spawn_window_thread(
+                desktop,
+                WINDOW_EX_STYLE::default(),
+                WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+            );
+
+            // While the menu is open, the app docks the floating window it
+            // showed into its main window, where it stays visible: still this
+            // process's, unowned and with no style that hides taskbar windows.
+            let docked = HWND(floating as _);
+            unsafe {
+                let style = GetWindowLongPtrW(docked, GWL_STYLE) as u32;
+                SetWindowLongPtrW(
+                    docked,
+                    GWL_STYLE,
+                    ((style & !WS_POPUP.0) | WS_CHILD.0) as isize,
+                );
+                SetParent(docked, Some(HWND(main as _))).expect("dock the window");
+                assert!(IsWindowVisible(docked).as_bool());
+            }
+
+            // No longer a taskbar window, it does not take the action.
+            let result = control(me, created, Some(floating), WindowAction::Minimize);
+            assert!(matches!(result, Err(ActionError::NotFound)), "{result:?}");
+            assert!(!unsafe { IsIconic(docked) }.as_bool());
+            assert_eq!(
+                window(me),
+                Some(ProcessWindow {
+                    handle: main,
+                    state: WindowState::Normal,
+                })
+            );
+
+            stop_window_thread(floating_tid, floating_join);
+            stop_window_thread(main_tid, main_join);
         });
     }
 
@@ -732,44 +1010,62 @@ mod tests {
             assert!(owners().contains(&me));
             assert_eq!(state(me), Some(WindowState::Normal));
 
-            // Mismatched creation time (reused PID) is rejected without touching the window.
-            assert!(matches!(
-                control(
-                    me,
-                    ProcessBirthMs::from_raw(created.raw() + 1_000),
-                    WindowAction::Minimize
-                ),
-                Err(ActionError::NotFound)
-            ));
+            // Mismatched creation time (reused PID) is rejected without
+            // touching the window, whether or not the window is named.
+            for named in [None, Some(raw_hwnd)] {
+                assert!(matches!(
+                    control(
+                        me,
+                        ProcessBirthMs::from_raw(created.raw() + 1_000),
+                        named,
+                        WindowAction::Minimize
+                    ),
+                    Err(ActionError::NotFound)
+                ));
+            }
             assert_eq!(state(me), Some(WindowState::Normal));
 
-            // Maximize -> BringToFront keeps it maximized -> Restore returns to normal.
-            control(me, created, WindowAction::Maximize).expect("maximize");
+            // The window named as the menu names it. Maximize -> BringToFront
+            // keeps it maximized -> Restore returns to normal.
+            let shown = Some(raw_hwnd);
+            control(me, created, shown, WindowAction::Maximize).expect("maximize");
             assert!(wait_until(|| state(me) == Some(WindowState::Maximized)));
 
-            control(me, created, WindowAction::BringToFront).expect("bring maximized to front");
+            // A desktop without input may not take a foreground window; that
+            // is reported, and the placement is left alone either way.
+            let front = control(me, created, shown, WindowAction::BringToFront);
+            assert!(
+                matches!(front, Ok(()) | Err(ActionError::WindowRejected)),
+                "{front:?}"
+            );
             assert_eq!(state(me), Some(WindowState::Maximized));
 
-            control(me, created, WindowAction::Restore).expect("restore from maximized");
+            control(me, created, shown, WindowAction::Restore).expect("restore from maximized");
             assert!(wait_until(|| state(me) == Some(WindowState::Normal)));
 
             // Minimize -> BringToFront restores the minimized window back onto the desktop.
-            control(me, created, WindowAction::Minimize).expect("minimize");
+            control(me, created, shown, WindowAction::Minimize).expect("minimize");
             assert!(wait_until(|| state(me) == Some(WindowState::Minimized)));
 
-            control(me, created, WindowAction::BringToFront).expect("bring minimized to front");
+            let front = control(me, created, shown, WindowAction::BringToFront);
+            assert!(
+                matches!(front, Ok(()) | Err(ActionError::WindowRejected)),
+                "{front:?}"
+            );
             assert!(wait_until(|| state(me) == Some(WindowState::Normal)));
 
             // Close posts WM_CLOSE, destroying the window cleanly.
-            control(me, created, WindowAction::Close).expect("close window");
+            control(me, created, shown, WindowAction::Close).expect("close window");
             assert!(wait_until(|| {
                 !unsafe { IsWindow(Some(HWND(raw_hwnd as _))) }.as_bool()
             }));
             assert_eq!(state(me), None);
-            assert!(matches!(
-                control(me, created, WindowAction::Restore),
-                Err(ActionError::NotFound)
-            ));
+            for named in [None, shown] {
+                assert!(matches!(
+                    control(me, created, named, WindowAction::Restore),
+                    Err(ActionError::NotFound)
+                ));
+            }
 
             stop_window_thread(tid, join);
         });

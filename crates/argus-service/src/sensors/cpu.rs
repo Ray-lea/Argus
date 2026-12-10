@@ -456,28 +456,10 @@ impl CpuReader {
                 }
                 // PERF_STATUS[47:32] VID is model specific. Never reinterpret
                 // its frequency fields or use this encoding on future models.
-                if matches!(
-                    self.id.model,
-                    0x2a | 0x2d
-                        | 0x3a
-                        | 0x3c
-                        | 0x3f
-                        | 0x45
-                        | 0x46
-                        | 0x3d
-                        | 0x47
-                        | 0x4f
-                        | 0x56
-                        | 0x4e
-                        | 0x5e
-                        | 0x8e
-                        | 0x9e
-                ) {
-                    frame.core_vid = self
-                        .module
-                        .msr(0x198)
-                        .and_then(|v| valid(((v >> 32) & 0xffff) as f64 / 8192.0, 0.1, 2.0));
-                }
+                frame.core_vid = self
+                    .module
+                    .msr(0x198)
+                    .and_then(|v| counters::intel_vid(self.id, v));
             }
         }
     }

@@ -3,7 +3,7 @@
 //! framing both ends share are in `pipe`.
 
 use std::sync::{
-    Arc, Mutex,
+    Arc, Condvar, Mutex,
     atomic::{AtomicUsize, Ordering},
     mpsc,
 };
@@ -35,6 +35,9 @@ use crate::security;
 use crate::util::{Handle, INCOMPATIBLE, Result, wide, win};
 
 const CLIENTS: usize = 8;
+/// Upper bound to wait for in-flight IPC workers during service stop so a
+/// stuck kernel IOCTL cannot exceed SCM's 30 s stop timeout.
+const STOP_WORKER_WAIT: Duration = Duration::from_secs(8);
 
 fn create(name: &str, sd: &security::Descriptor, first: bool) -> Result<Handle> {
     let mut mode = PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED;
@@ -91,14 +94,21 @@ fn serve_with_descriptor(
     let active = Arc::new(AtomicUsize::new(0));
     let (tx, rx) = mpsc::sync_channel::<ActiveClient>(CLIENTS);
     let worker_stop = stop.clone();
-    let workers = spawn_workers(CLIENTS, rx, move |client: ActiveClient| {
-        let _ = handle_client(
-            client.pipe.as_ref().unwrap().0,
-            &owner,
-            worker_stop.0,
-            &context,
-        );
-    })?;
+    let remaining = Arc::new((Mutex::new(CLIENTS), Condvar::new()));
+    let shutdown_context = context.clone();
+    let workers = spawn_workers(
+        CLIENTS,
+        rx,
+        remaining.clone(),
+        move |client: ActiveClient| {
+            let _ = handle_client(
+                client.pipe.as_ref().unwrap().0,
+                &owner,
+                worker_stop.0,
+                &context,
+            );
+        },
+    )?;
     ready();
     let result = (|| loop {
         if unsafe { WaitForSingleObject(stop.0, 0) } == WAIT_OBJECT_0 {
@@ -134,7 +144,10 @@ fn serve_with_descriptor(
                 Ok(_) => {}
             }
         }
-        if active.load(Ordering::Acquire) >= CLIENTS {
+        // Past the limit none is taken, and the client is not asked about;
+        // nor is one from a sandboxed or low-integrity process
+        // (`security::may_connect`).
+        if active.load(Ordering::Acquire) >= CLIENTS || !security::may_connect(listener.0) {
             disconnect(listener.0)?;
             continue;
         }
@@ -151,8 +164,42 @@ fn serve_with_descriptor(
     })();
     drop(listener);
     drop(tx);
-    for worker in workers {
-        let _ = worker.join();
+    // Signal periodic snapshot readers to exit even if a detached IPC worker
+    // keeps `Arc<Context>` alive past `STOP_WORKER_WAIT`.
+    shutdown_context.shutdown();
+    let (lock, cv) = &*remaining;
+    let deadline = Instant::now() + STOP_WORKER_WAIT;
+    let mut guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+    while *guard > 0 {
+        let Some(rem) = deadline.checked_duration_since(Instant::now()) else {
+            break;
+        };
+        let (next, _) = cv
+            .wait_timeout(guard, rem)
+            .unwrap_or_else(|e| e.into_inner());
+        guard = next;
+    }
+    let stuck = *guard;
+    drop(guard);
+    if stuck == 0 {
+        for worker in workers {
+            let _ = worker.join();
+        }
+    } else {
+        // Recorded in the service's in-process diagnostic ring (and tests);
+        // the listener is already closed on stop.
+        argus_core::diagnostics::warn(
+            "service stop",
+            format!(
+                "detaching {stuck} IPC worker(s) still blocked after {} ms",
+                STOP_WORKER_WAIT.as_millis()
+            ),
+        );
+        for worker in workers {
+            if worker.is_finished() {
+                let _ = worker.join();
+            }
+        }
     }
     result
 }
@@ -170,19 +217,34 @@ impl Drop for ActiveClient {
     }
 }
 
+struct WorkerExit(Arc<(Mutex<usize>, Condvar)>);
+
+impl Drop for WorkerExit {
+    fn drop(&mut self) {
+        let (lock, cv) = &*self.0;
+        let mut count = lock.lock().unwrap_or_else(|e| e.into_inner());
+        *count = count.saturating_sub(1);
+        if *count == 0 {
+            cv.notify_all();
+        }
+    }
+}
+
 fn spawn_workers<T: Send + 'static>(
     count: usize,
     rx: mpsc::Receiver<T>,
+    remaining: Arc<(Mutex<usize>, Condvar)>,
     run: impl Fn(T) + Send + Sync + 'static,
 ) -> Result<Vec<std::thread::JoinHandle<()>>> {
     let rx = Arc::new(Mutex::new(rx));
     let run = Arc::new(run);
     (0..count)
         .map(|_| {
-            let (rx, run) = (rx.clone(), run.clone());
+            let (rx, run, remaining) = (rx.clone(), run.clone(), remaining.clone());
             std::thread::Builder::new()
                 .name("argus-service-ipc".into())
                 .spawn(move || {
+                    let _exit = WorkerExit(remaining);
                     loop {
                         let work = rx.lock().unwrap().recv();
                         let Ok(work) = work else {
@@ -250,7 +312,8 @@ pub(crate) mod tests {
         let teardown = Mutex::new(Some(DelayedExit(entered, gate)));
         let (tx, rx) = mpsc::sync_channel(8);
         let (answered, replies) = mpsc::channel();
-        let workers = spawn_workers(1, rx, move |()| {
+        let remaining = Arc::new((Mutex::new(1), Condvar::new()));
+        let workers = spawn_workers(1, rx, remaining, move |()| {
             EXIT.with(|exit| {
                 if exit.borrow().is_none() {
                     *exit.borrow_mut() = teardown.lock().unwrap().take();
@@ -295,6 +358,11 @@ pub(crate) mod tests {
         }
 
         fn with_context(owner: String, context: Context) -> Self {
+            Self::labelled(owner, context, "")
+        }
+
+        /// `label` ends the pipe's descriptor: a SACL, or nothing.
+        fn labelled(owner: String, context: Context, label: &'static str) -> Self {
             let name = name();
             let stop = Arc::new(event().unwrap());
             let (tx, rx) = std::sync::mpsc::channel();
@@ -306,7 +374,8 @@ pub(crate) mod tests {
                     // right to create instances, independently of the owner
                     // token the production authenticator is asked to verify.
                     let sid = security::current_sid().unwrap();
-                    let sd = security::Descriptor::new(&format!("D:P(A;;GA;;;{sid})")).unwrap();
+                    let sd =
+                        security::Descriptor::new(&format!("D:P(A;;GA;;;{sid}){label}")).unwrap();
                     serve_with_descriptor(&name, owner, stop, &sd, Arc::new(context), || {
                         tx.send(()).unwrap()
                     })
@@ -507,6 +576,17 @@ pub(crate) mod tests {
         protocol: u32,
         clients: usize,
     ) -> std::thread::JoinHandle<Vec<String>> {
+        losing_server(name, protocol, clients, 0)
+    }
+
+    /// Like `dropping_server`, but the first `lost` Pings go unanswered too,
+    /// as one whose answer is lost to a broken pipe or a timeout.
+    pub(crate) fn losing_server(
+        name: &str,
+        protocol: u32,
+        clients: usize,
+        mut lost: usize,
+    ) -> std::thread::JoinHandle<Vec<String>> {
         let name = name.to_string();
         let (ready, listening) = std::sync::mpsc::channel();
         let server = std::thread::spawn(move || {
@@ -525,6 +605,10 @@ pub(crate) mod tests {
                 let op = format!("{:?}", request.operation);
                 seen.push(op.split([' ', '{']).next().unwrap().to_string());
                 if matches!(request.operation, Operation::Ping) {
+                    if lost > 0 {
+                        lost -= 1;
+                        continue;
+                    }
                     let pong = Reply::Pong {
                         version: "0.0.0".into(),
                         protocol,
@@ -760,6 +844,207 @@ pub(crate) mod tests {
             assert!(start.elapsed() < Duration::from_secs(2));
             std::thread::sleep(Duration::from_millis(10));
         }
+    }
+
+    /// How the names of two events begin: the one `low_integrity_reader` sets
+    /// once it holds its connections, and the one it waits on before letting
+    /// them go.
+    const HOLDING: &str = r"Local\Argus.Test.Holding.";
+    const RELEASE: &str = r"Local\Argus.Test.Release.";
+
+    /// Run at low integrity by `low_integrity_connections_take_no_worker`:
+    /// opens as many connections as the service has workers, for reading
+    /// only, sets the event that says so, holds them until the other event is
+    /// set, and expects each to have been let go.
+    #[test]
+    #[ignore = "child fixture used by low_integrity_connections_take_no_worker"]
+    fn low_integrity_reader() {
+        use windows::Win32::Foundation::{E_ACCESSDENIED, ERROR_PIPE_BUSY};
+        use windows::Win32::Storage::FileSystem::{
+            CreateFileW, FILE_READ_DATA, FILE_WRITE_DATA, OPEN_EXISTING, ReadFile,
+        };
+        use windows::Win32::System::Pipes::WaitNamedPipeW;
+        use windows::Win32::System::Threading::{
+            EVENT_MODIFY_STATE, OpenEventW, SYNCHRONIZATION_SYNCHRONIZE,
+        };
+        // The names come as more test filters, which name no test.
+        let given = |prefix: &str| {
+            let name = std::env::args().find(|arg| arg.starts_with(prefix));
+            wide(&name.unwrap())
+        };
+        let name = given(r"\\.\pipe\");
+        let holding = given(HOLDING);
+        let release = given(RELEASE);
+        let open = |access: u32| loop {
+            let opened = unsafe {
+                CreateFileW(
+                    PCWSTR(name.as_ptr()),
+                    access,
+                    Default::default(),
+                    None,
+                    OPEN_EXISTING,
+                    Default::default(),
+                    None,
+                )
+            };
+            match opened {
+                Err(e) if e.code() == ERROR_PIPE_BUSY.to_hresult() => {
+                    unsafe { WaitNamedPipeW(PCWSTR(name.as_ptr()), 5000) }
+                        .ok()
+                        .unwrap();
+                }
+                opened => break opened,
+            }
+        };
+        // Below the pipe's integrity a process may read it, but never write a
+        // request to it.
+        let denied = open(FILE_READ_DATA.0 | FILE_WRITE_DATA.0 | 0x100080).unwrap_err();
+        assert_eq!(denied.code(), E_ACCESSDENIED);
+        let pipes: Vec<_> = (0..CLIENTS)
+            .map(|_| Handle(open(FILE_READ_DATA.0 | 0x100080).unwrap()))
+            .collect();
+        let holding = unsafe { OpenEventW(EVENT_MODIFY_STATE, false, PCWSTR(holding.as_ptr())) };
+        let holding = Handle(holding.unwrap());
+        let release =
+            unsafe { OpenEventW(SYNCHRONIZATION_SYNCHRONIZE, false, PCWSTR(release.as_ptr())) };
+        let release = Handle(release.unwrap());
+        unsafe { SetEvent(holding.0) }.unwrap();
+        // All held until the owner's request has its answer.
+        assert_eq!(
+            unsafe { WaitForSingleObject(release.0, 30_000) },
+            WAIT_OBJECT_0
+        );
+        for pipe in pipes {
+            let mut byte = [0u8; 1];
+            let mut read = 0;
+            let error = unsafe { ReadFile(pipe.0, Some(&mut byte), Some(&mut read), None) }
+                .map_err(win)
+                .unwrap_err();
+            assert!(matches!(error, 109 | 233), "{error}");
+        }
+    }
+
+    /// A process of the account that reads the pipe from below its integrity,
+    /// as a sandboxed browser tab could, killed when dropped.
+    struct LowIntegrityReader(Handle);
+
+    impl LowIntegrityReader {
+        /// Starts `low_integrity_reader` on `pipe`, which sets the event
+        /// named `holding` once it holds its connections, and lets them go
+        /// once the one named `release` is set.
+        fn spawn(pipe: &str, holding: &str, release: &str) -> Self {
+            use windows::Win32::System::Threading::{
+                CREATE_NO_WINDOW, CreateProcessAsUserW, PROCESS_INFORMATION, STARTUPINFOW,
+            };
+            let token = security::tests::low_integrity_token();
+            let exe = std::env::current_exe().unwrap();
+            let mut command = wide(&format!(
+                "\"{}\" --exact pipe_server::tests::low_integrity_reader --ignored {pipe} \
+                 {holding} {release}",
+                exe.display()
+            ));
+            let startup = STARTUPINFOW {
+                cb: size_of::<STARTUPINFOW>() as u32,
+                ..Default::default()
+            };
+            let mut info = PROCESS_INFORMATION::default();
+            unsafe {
+                CreateProcessAsUserW(
+                    Some(token.0),
+                    PCWSTR(wide(&exe.to_string_lossy()).as_ptr()),
+                    Some(windows::core::PWSTR(command.as_mut_ptr())),
+                    None,
+                    None,
+                    false,
+                    CREATE_NO_WINDOW,
+                    None,
+                    PCWSTR::null(),
+                    &startup,
+                    &mut info,
+                )
+            }
+            .unwrap();
+            drop(Handle(info.hThread));
+            Self(Handle(info.hProcess))
+        }
+
+        fn exit_code(&self, wait: Duration) -> Option<u32> {
+            use windows::Win32::System::Threading::GetExitCodeProcess;
+            if unsafe { WaitForSingleObject(self.0.0, wait.as_millis() as u32) } != WAIT_OBJECT_0 {
+                return None;
+            }
+            let mut code = 0;
+            unsafe { GetExitCodeProcess(self.0.0, &mut code) }.unwrap();
+            Some(code)
+        }
+    }
+
+    impl Drop for LowIntegrityReader {
+        fn drop(&mut self) {
+            unsafe {
+                let _ = windows::Win32::System::Threading::TerminateProcess(self.0.0, 1);
+                WaitForSingleObject(self.0.0, 5000);
+            }
+        }
+    }
+
+    /// A low-integrity process of the account opens as many connections as
+    /// there are workers, none able to send a request. None of them holds a
+    /// worker: while the process still holds them all, the owner's request
+    /// is answered.
+    #[test]
+    fn low_integrity_connections_take_no_worker() {
+        use windows::Win32::System::Threading::{CreateEventW, WaitForMultipleObjects};
+        let deadline = Instant::now() + Duration::from_secs(30);
+        let left = || deadline.saturating_duration_since(Instant::now());
+        // As the production descriptor labels the pipe. Stopped and joined
+        // when dropped, a failing step on the way included.
+        let server = TestServer::labelled(
+            security::current_sid().unwrap(),
+            Context::testing(),
+            "S:(ML;;NW;;;ME)",
+        );
+        // Events the reader may set and wait on from its integrity.
+        let owner = security::current_sid().unwrap();
+        let low =
+            security::Descriptor::new(&format!("D:P(A;;GA;;;{owner})S:(ML;;NW;;;LW)")).unwrap();
+        let named_event = |prefix: &str| {
+            let name = format!(
+                "{prefix}{}.{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            );
+            let event = unsafe {
+                CreateEventW(
+                    Some(&low.attributes()),
+                    true,
+                    false,
+                    PCWSTR(wide(&name).as_ptr()),
+                )
+            };
+            (Handle(event.unwrap()), name)
+        };
+        let (holding, holding_name) = named_event(HOLDING);
+        let (release, release_name) = named_event(RELEASE);
+        let reader = LowIntegrityReader::spawn(&server.name, &holding_name, &release_name);
+        let waited = unsafe {
+            WaitForMultipleObjects(&[holding.0, reader.0.0], false, left().as_millis() as u32)
+        };
+        let reply = (waited == WAIT_OBJECT_0).then(|| {
+            request_with_timeout(
+                &server.name,
+                std::process::id(),
+                Operation::Ping,
+                left().min(Duration::from_secs(2)),
+            )
+        });
+        // Only now may the reader let its connections go.
+        unsafe { SetEvent(release.0) }.unwrap();
+        let code = reader.exit_code(left());
+        drop(server);
+        assert_eq!(waited, WAIT_OBJECT_0, "the reader held no connections");
+        assert!(matches!(reply, Some(Ok(Reply::Pong { .. }))), "{reply:?}");
+        assert_eq!(code, Some(0));
     }
 
     #[test]

@@ -40,6 +40,9 @@ pub fn register() {
     register!(KoKr, "ko-KR");
     register!(FrFr, "fr-FR");
     register!(RuRu, "ru-RU");
+    register!(TrTr, "tr-TR");
+    register!(PtBr, "pt-BR");
+    register!(HeIl, "he-IL");
     register!(ArSa, "ar-SA");
 }
 

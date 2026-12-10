@@ -1653,7 +1653,7 @@ impl Element for List {
 
 fn content_insets(style: &Style, size: Size<Pixels>, rem_size: Pixels) -> Edges<Pixels> {
     let padding = style.padding.to_pixels(size.into(), rem_size);
-    let border = crate::argus_direction::mirrored(&style.border_widths).to_pixels(rem_size);
+    let border = style.border_widths.to_pixels(rem_size);
 
     padding + border
 }

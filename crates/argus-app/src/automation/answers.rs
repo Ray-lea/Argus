@@ -84,7 +84,7 @@ pub fn client_of(snapshot: &Snapshot, bridge: u32) -> Option<String> {
 
 fn client_name(value: &str) -> Option<String> {
     let clean: String = value.chars().filter(|c| {
-        !c.is_control() && !matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+        !c.is_control() && !matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
     }).collect();
     let clean = clean.split_whitespace().collect::<Vec<_>>().join(" ");
     let mut chars = clean.chars();

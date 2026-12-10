@@ -389,7 +389,7 @@ fn client_names_strip_controls_fold_whitespace_and_bound_unicode() {
         ..Default::default()
     };
     let name = |s: &Snapshot| client_of(s, 101);
-    let controls = "\0\u{85}\u{200e}\u{200f}\u{202a}\u{202b}\u{202c}\u{202d}\u{202e}\u{2066}\u{2067}\u{2068}\u{2069}";
+    let controls = "\0\u{85}\u{61c}\u{200e}\u{200f}\u{202a}\u{202b}\u{202c}\u{202d}\u{202e}\u{2066}\u{2067}\u{2068}\u{2069}";
     let (left, right, wide) = ("程", "序", "界"); // i18n-ignore: synthetic descriptions.
     snapshot.processes[0].description =
         Some(format!("  {left}{controls}{right}  \u{2003} Contoso  ").into());

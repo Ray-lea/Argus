@@ -46,7 +46,7 @@ pub use kernel_sensors::{
 pub use memory::MemoryInfo;
 pub use net::{NicInfo, NicStats};
 pub use npu::NpuStats;
-pub use sensors::{CpuIdle, CpuPower};
+pub use sensors::{CpuIdle, CpuPower, MeterPowerOrigin};
 pub use vendor_gpu::GpuPowerSource;
 
 /// The adapters the performance page lists and those it leaves out, as
@@ -69,6 +69,9 @@ pub struct Hardware {
     /// Logical-thread idle-state residency reported by Windows, not hardware C6/C10.
     pub cpu_idle: Vec<CpuIdle>,
     pub power: CpuPower,
+    /// Source and request time for the meter values consumed by history.
+    #[serde(skip)]
+    pub meter_power_origin: MeterPowerOrigin,
     pub cpu_sensors: Option<CpuSensors>,
     pub memory: Arc<MemoryInfo>,
     pub disks: Vec<DiskStats>,
@@ -193,6 +196,9 @@ impl HardwareTracker {
     pub(crate) fn gpu_adapters(&self) -> GpuAdapters {
         self.gpus.adapters()
     }
+    pub(crate) fn gpu_needs_refresh(&self) -> bool {
+        self.gpus.needs_refresh()
+    }
     /// Enumerates the GPUs again; see `GpuTracker::refresh`.
     pub(crate) fn refresh_gpus(&mut self, unknown: &HashSet<u64>) {
         self.npus.refresh();
@@ -239,6 +245,7 @@ impl HardwareTracker {
             core_mhz: sensed.core_mhz,
             cpu_idle: sensed.idle,
             power: sensed.power,
+            meter_power_origin: sensed.meter_power_origin,
             cpu_sensors: None,
             memory: self.memory.clone(),
             disks: crate::diagnostics::sample_phase("disks", || {

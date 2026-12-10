@@ -10,6 +10,10 @@ use std::{
 /// 100 px per notch at the default three lines.
 pub const PIXELS_PER_LINE: f32 = 100. / 3.;
 
+/// Highest initial slope that keeps `cubic-bezier(0.42, 0.42 * slope, 0.58, 1)`
+/// monotonic (`0.42 * slope <= 1`), preventing overshoot and velocity reversal.
+const MAX_SLOPE: f32 = 1. / 0.42;
+
 struct Glide {
     from: Point<Pixels>,
     to: Point<Pixels>,
@@ -114,12 +118,50 @@ pub fn target(key: usize, current: Point<Pixels>) -> Point<Pixels> {
     })
 }
 
-/// Glides from `current` to `to`, continuing a running glide's motion.
+/// Base offset for a wheel step of `delta`: a running glide's target along axes
+/// continuing in the same direction, or the last painted position on reversal.
+pub fn step_from(key: usize, current: Point<Pixels>, delta: Point<Pixels>) -> Point<Pixels> {
+    GLIDES.with_borrow(|glides| match glides.get(&key) {
+        Some(glide) if glide.written == current => {
+            let travel = glide.to - glide.from;
+            let axis = |at: Pixels, to: Pixels, travel: Pixels, step: Pixels| {
+                if f32::from(travel) * f32::from(step) < 0. {
+                    at
+                } else {
+                    to
+                }
+            };
+            point(
+                axis(current.x, glide.to.x, travel.x, delta.x),
+                axis(current.y, glide.to.y, travel.y, delta.y),
+            )
+        }
+        _ => current,
+    })
+}
+
+/// Glides from `current` to `to`, continuing a running glide's motion when it
+/// heads the same way and starting fresh on a direction reversal.
 pub fn glide_to(key: usize, current: Point<Pixels>, to: Point<Pixels>) {
     let now = Instant::now();
     GLIDES.with_borrow_mut(|glides| {
         let (from, velocity) = match glides.get(&key) {
-            Some(glide) if glide.written == current => (glide.value(now), glide.velocity(now)),
+            Some(glide) if glide.written == current => {
+                // Keep inter-frame progress only along the path from the last
+                // paint to the new target. The old curve may have run far past
+                // the visible offset since the last frame.
+                let pos = glide.value(now);
+                let axis = |pos: Pixels, at: Pixels, to: Pixels| pos.clamp(at.min(to), at.max(to));
+                let from = point(axis(pos.x, current.x, to.x), axis(pos.y, current.y, to.y));
+                let velocity = glide.velocity(now);
+                let distance = major(to - from);
+                let velocity = if velocity * distance > 0. {
+                    velocity
+                } else {
+                    0.
+                };
+                (from, velocity)
+            }
             _ => (current, 0.),
         };
         glides.insert(
@@ -233,8 +275,10 @@ pub(super) fn advance(
             if glide.duration.is_some() {
                 let now = Instant::now();
                 glide.velocity = glide.velocity(now);
-                glide.from = glide.value(now);
+                glide.from = clamp(glide.value(now));
                 glide.start = now;
+            } else {
+                glide.from = clamp(glide.from);
             }
             glide.to = to;
             let distance = major(to - glide.from);
@@ -245,7 +289,11 @@ pub(super) fn advance(
             }
             let duration = segment(distance);
             glide.duration = Some(duration);
-            glide.slope = (glide.velocity * duration / distance).clamp(-1000., 1000.);
+            glide.slope = if glide.velocity * distance > 0. {
+                (glide.velocity * duration / distance).clamp(0., MAX_SLOPE)
+            } else {
+                0.
+            };
         }
         let now = Instant::now();
         // On whole device pixels, each frame of a glide moves the content
@@ -302,5 +350,26 @@ mod tests {
         assert!(ease(0., 0.).1.abs() < 1e-4);
         assert!((ease(2., 0.).1 - 2.).abs() < 1e-3);
         assert!((ease(0., 1.).0 - 1.).abs() < 1e-5);
+    }
+
+    #[test]
+    fn clamped_slope_keeps_bezier_strictly_monotonic() {
+        for k in 0..=24 {
+            let slope = MAX_SLOPE * (k as f32 / 24.);
+            let mut prev = 0f32;
+            for step in 0..=100 {
+                let x = step as f32 / 100.;
+                let (y, dy_dx) = ease(slope, x);
+                assert!(
+                    y + 1e-5 >= prev && y <= 1. + 1e-5,
+                    "non-monotonic y={y} after {prev} at x={x}, slope={slope}"
+                );
+                assert!(
+                    dy_dx >= -1e-4,
+                    "negative derivative {dy_dx} at x={x}, slope={slope}"
+                );
+                prev = y;
+            }
+        }
     }
 }

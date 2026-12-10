@@ -34,8 +34,35 @@ pub(super) fn glyph_bounds(
     )
 }
 
+/// When a primitive is drawn: by draw order, then by kind, then by its place
+/// in its kind's sorted list, as `BatchIterator` in gpui's scene.rs batches
+/// them. Since GPUI 0.3.15 a primitive painted over another can share its
+/// draw order when its kind is drawn later at one order
+/// (`PrimitiveKind::max_shared_kind`): the order alone no longer tells which
+/// of two overlapping primitives is drawn first.
+pub(super) type DrawStep = (DrawOrder, u8, usize);
+
+/// Where each kind of primitive comes among those drawn at one draw order:
+/// its place in the declaration of `PrimitiveKind` in gpui's scene.rs, by
+/// which `BatchIterator` sorts them. Paths, surfaces and native views never
+/// compare here.
+pub(super) mod rank {
+    pub const SHADOW: u8 = 0;
+    pub const QUAD: u8 = 1;
+    pub const UNDERLINE: u8 = 3;
+    pub const MONOCHROME: u8 = 4;
+    pub const SUBPIXEL: u8 = 5;
+    pub const POLYCHROME: u8 = 6;
+}
+
 /// A kind of primitive whose instances are compared across frames.
 trait Ink: Copy + PartialEq {
+    /// Where its kind comes at one draw order (`rank`).
+    const KIND: u8;
+    /// When it is drawn, at `index` in its kind's list.
+    fn step(&self, index: usize) -> DrawStep {
+        (self.order(), Self::KIND, index)
+    }
     /// Where it can draw: its bounds within its mask.
     fn ink(&self) -> Bounds<ScaledPixels>;
     /// The atlas tile it shows.
@@ -66,11 +93,16 @@ trait Ink: Copy + PartialEq {
     }
 }
 
+/// The rows of the ordered dither a coverage image's ink is blended with
+/// (`dithered_ink` in argus_sprites.hlsl): its pixels repeat only this far
+/// apart.
+const DITHER_ROWS: i32 = 256;
+
 macro_rules! movable {
     () => {
-        movable!(|_: &Self| true);
+        movable!(|_: &Self, _| true);
     };
-    // `$moves`: whether its pixels move with its bounds.
+    // `$moves`: whether its pixels move with its bounds, moved by `by`.
     ($moves:expr) => {
         fn mask(&self) -> Bounds<ScaledPixels> {
             self.content_mask.bounds
@@ -87,7 +119,7 @@ macro_rules! movable {
             self.order
         }
         fn shifted(&self, by: Point<ScaledPixels>, with_mask: bool) -> Option<Self> {
-            if !($moves)(self) {
+            if !($moves)(self, by) {
                 return None;
             }
             let mut moved = *self;
@@ -132,12 +164,13 @@ macro_rules! movable_glyph {
 }
 
 impl Ink for Quad {
+    const KIND: u8 = rank::QUAD;
     fn ink(&self) -> Bounds<ScaledPixels> {
         self.bounds.intersect(&self.content_mask.bounds)
     }
     // A gradient is dithered by screen position (`gradient_color`): moved,
     // it draws other pixels.
-    movable!(|quad: &Self| quad.background.as_solid().is_some());
+    movable!(|quad: &Self, _| quad.background.as_solid().is_some());
     fn plain_fill(&self) -> Option<(f32, f32, bool)> {
         let w = self.border_widths;
         let r = self.corner_radii;
@@ -158,6 +191,7 @@ impl Ink for Quad {
 }
 
 impl Ink for Underline {
+    const KIND: u8 = rank::UNDERLINE;
     fn ink(&self) -> Bounds<ScaledPixels> {
         self.bounds.intersect(&self.content_mask.bounds)
     }
@@ -165,6 +199,7 @@ impl Ink for Underline {
 }
 
 impl Ink for MonochromeSprite {
+    const KIND: u8 = rank::MONOCHROME;
     fn ink(&self) -> Bounds<ScaledPixels> {
         glyph_bounds(self.bounds, self.transformation).intersect(&self.content_mask.bounds)
     }
@@ -175,6 +210,7 @@ impl Ink for MonochromeSprite {
 }
 
 impl Ink for SubpixelSprite {
+    const KIND: u8 = rank::SUBPIXEL;
     fn ink(&self) -> Bounds<ScaledPixels> {
         glyph_bounds(self.bounds, self.transformation).intersect(&self.content_mask.bounds)
     }
@@ -185,16 +221,24 @@ impl Ink for SubpixelSprite {
 }
 
 impl Ink for PolychromeSprite {
+    const KIND: u8 = rank::POLYCHROME;
     fn ink(&self) -> Bounds<ScaledPixels> {
         self.bounds.intersect(&self.content_mask.bounds)
     }
     fn tile(&self) -> Option<&AtlasTile> {
         Some(&self.tile)
     }
-    movable!();
+    // A coverage image's ink is dithered by screen row: moved by other than
+    // whole periods of the dither, it draws other pixels. Across columns its
+    // pixels move.
+    movable!(
+        |image: &Self, by: Point<ScaledPixels>| image.coverage_tint == 0
+            || (by.y.0 as i32).rem_euclid(DITHER_ROWS) == 0
+    );
 }
 
 impl Ink for Shadow {
+    const KIND: u8 = rank::SHADOW;
     fn ink(&self) -> Bounds<ScaledPixels> {
         self.bounds.intersect(&self.content_mask.bounds)
     }
@@ -449,7 +493,7 @@ pub(super) fn batch_rect_masks(
 
 /// The ink of some batches of a scene, per kind of primitive in draw order.
 /// Equal kinds draw the same pixels: their draw orders decide how the kinds
-/// interleave.
+/// interleave, at one order in a fixed sequence (`DrawStep`).
 #[derive(Clone, Default)]
 pub(super) struct Snapshot {
     shadows: Vec<Shadow>,
@@ -686,7 +730,7 @@ impl Snapshot {
             fresh,
             damage: Vec::new(),
             scratch,
-            lowest_moved: DrawOrder::MAX,
+            first_moved: [(DrawOrder::MAX, u8::MAX, usize::MAX); 2],
             moved: 0,
         };
         // The strip that comes into view first: what lies in it then adds
@@ -702,14 +746,16 @@ impl Snapshot {
         pass.match_kind(&self.subpixel, &previous.subpixel);
         pass.match_kind(&self.images, &previous.images);
         // A fixed draw under the copied pixels must show the same one move
-        // away: one color, without its edges or corners in `clip`, below all
-        // that moved. Anything else there is drawn again.
-        let lowest_moved = pass.lowest_moved;
+        // away: one color, without its edges or corners in `clip`, drawn
+        // before all that moved, this frame and the last. Anything else there
+        // is drawn again.
+        let first_moved = pass.first_moved;
         for index in 0..pass.scratch.fixed.len() {
-            let (order, ink, interior) = pass.scratch.fixed[index];
+            let (steps, ink, interior) = pass.scratch.fixed[index];
+            let below = steps[0] < first_moved[0] && steps[1] < first_moved[1];
             for rect in [ink, offset(ink, by)] {
                 if let Some((uniform, transparent)) = interior
-                    && (transparent || order < lowest_moved)
+                    && (transparent || below)
                 {
                     for edge in subtract_rect(rect, uniform) {
                         pass.include_copied(edge);
@@ -734,10 +780,11 @@ pub(super) struct ScrollScratch {
     matches: Vec<Option<(usize, u8)>>,
     heads: collections::FxHashMap<u64, u32>,
     entries: Vec<(u32, u8, u32)>,
-    /// Draws that stayed in place over the copied pixels: their order,
-    /// bounds, and the copied pixels where source and destination share one
-    /// fill. A transparent interior is safe even above the moving rows.
-    fixed: Vec<(DrawOrder, RECT, Option<(RECT, bool)>)>,
+    /// Draws that stayed in place over the copied pixels: when they are
+    /// drawn this frame and the last, their bounds, and the copied pixels
+    /// where source and destination share one fill. A transparent interior
+    /// is safe even above the moving rows.
+    fixed: Vec<([DrawStep; 2], RECT, Option<(RECT, bool)>)>,
 }
 
 /// The plan for a frame that copies scrolled pixels (`Snapshot::scrolled`).
@@ -759,7 +806,9 @@ struct ScrollPass<'a> {
     fresh: &'a FreshTiles,
     damage: Vec<RECT>,
     scratch: &'a mut ScrollScratch,
-    lowest_moved: DrawOrder,
+    /// When the first of the primitives that moved is drawn, this frame and
+    /// the last.
+    first_moved: [DrawStep; 2],
     moved: usize,
 }
 
@@ -1066,13 +1115,17 @@ impl ScrollPass<'_> {
                             };
                             (uniform, transparent)
                         });
-                        self.scratch.fixed.push((item.order(), rect, interior));
+                        let steps = [item.step(i), old[index].step(index)];
+                        self.scratch.fixed.push((steps, rect, interior));
                     }
                 }
                 Some((index, _)) => {
                     self.scratch.used[index] = true;
                     self.moved += 1;
-                    self.lowest_moved = self.lowest_moved.min(item.order());
+                    let steps = [item.step(i), old[index].step(index)];
+                    for (first, step) in self.first_moved.iter_mut().zip(steps) {
+                        *first = (*first).min(step);
+                    }
                     // The copy brings it only from inside the clip to inside
                     // the clip; any part elsewhere is drawn in both places.
                     for piece in subtract_rect(rect, self.clip) {
@@ -1409,6 +1462,207 @@ mod tests {
         assert!(drawn(&plan).len() > 1);
     }
 
+    /// `list` with a label in each row, all at the card's draw order: since
+    /// GPUI 0.3.15 a primitive painted over another shares its order when
+    /// its kind is drawn later at one order (`PrimitiveKind::max_shared_kind`).
+    fn shared_order_list(offset: f32) -> Snapshot {
+        let mut snapshot = list(offset, card(8.));
+        for quad in &mut snapshot.quads {
+            quad.order = 1;
+        }
+        let mask = snapshot.quads[1].content_mask;
+        snapshot.mono = (0..12u32)
+            .map(|index| MonochromeSprite {
+                order: 1,
+                animation: Default::default(),
+                tile: AtlasTile {
+                    texture_id: AtlasTextureId {
+                        index: 0,
+                        kind: AtlasTextureKind::Monochrome,
+                    },
+                    tile_id: TileId(index),
+                    padding: 0,
+                    bounds: Bounds::new(
+                        point(DevicePixels(0), DevicePixels(0)),
+                        size(DevicePixels(140), DevicePixels(12)),
+                    ),
+                },
+                bounds: Bounds::new(
+                    point(
+                        ScaledPixels(10.),
+                        ScaledPixels(24. + offset + index as f32 * 20.),
+                    ),
+                    size(ScaledPixels(140.), ScaledPixels(12.)),
+                ),
+                content_mask: mask,
+                color: gpui::white(),
+                transformation: TransformationMatrix::unit(),
+            })
+            .collect();
+        snapshot
+    }
+
+    #[::core::prelude::v1::test]
+    fn rows_sharing_the_cards_draw_order_still_move_over_it() {
+        // The card is drawn before its rows all the same: at one order by
+        // kind, then in paint order (`DrawStep`).
+        let none = FreshTiles::default();
+        let clip = rect(0, 20, 200, 120);
+        let plan = shared_order_list(-10.)
+            .scrolled(&shared_order_list(0.), clip, (0, -10), 300, 200, &none)
+            .expect("copied pixels");
+        let strip = rect(0, 110, 200, 120);
+        assert!(
+            drawn(&plan).iter().all(|r| within(*r, strip)),
+            "{:?}",
+            drawn(&plan)
+        );
+        assert!(plan.moved > 0);
+    }
+
+    #[::core::prelude::v1::test]
+    fn a_fill_drawn_after_rows_at_their_order_is_drawn_again() {
+        // A translucent pane painted over the rows at their draw order is
+        // drawn after them: all of it over the copied pixels is drawn again,
+        // as above them. A transparent one shows nothing to draw again.
+        let none = FreshTiles::default();
+        let clip = rect(0, 20, 200, 120);
+        let center = rect(40, 50, 160, 90);
+        let pane_rect = rect(0, 20, 200, 120);
+        let mut pane = card(0.);
+        pane.order = 1;
+        pane.bounds = Bounds::from_corners(
+            point(ScaledPixels(0.), ScaledPixels(20.)),
+            point(ScaledPixels(200.), ScaledPixels(120.)),
+        );
+        for alpha in [0., 0.5] {
+            pane.background = hsla(0., 0., 1., alpha).into();
+            let mut before = shared_order_list(0.);
+            before.quads.push(pane);
+            let mut after = shared_order_list(-10.);
+            after.quads.push(pane);
+            let plan = after
+                .scrolled(&before, clip, (0, -10), 300, 200, &none)
+                .expect("copied pixels");
+            if alpha == 0. {
+                assert!(
+                    !plan.damage.iter().any(|r| overlaps(r, &center)),
+                    "{:?}",
+                    drawn(&plan)
+                );
+                continue;
+            }
+            let over_copy = RECT {
+                left: pane_rect.left.max(plan.copied.left),
+                top: pane_rect.top.max(plan.copied.top),
+                right: pane_rect.right.min(plan.copied.right),
+                bottom: pane_rect.bottom.min(plan.copied.bottom),
+            };
+            assert_eq!(over_copy, rect(0, 20, 200, 110));
+            assert!(covers(&plan.damage, over_copy), "{:?}", drawn(&plan));
+        }
+    }
+
+    /// Whether the union of `rects` covers every pixel of `area`, however
+    /// the damage is split: each cell between the rectangles' edges within
+    /// `area` must lie inside one of them.
+    fn covers(rects: &[RECT], area: RECT) -> bool {
+        fn cuts(low: i32, high: i32, edges: impl Iterator<Item = i32>) -> Vec<i32> {
+            let mut list: Vec<i32> = [low, high]
+                .into_iter()
+                .chain(edges.filter(|&edge| low < edge && edge < high))
+                .collect();
+            list.sort_unstable();
+            list.dedup();
+            list
+        }
+        let xs = cuts(
+            area.left,
+            area.right,
+            rects.iter().flat_map(|r| [r.left, r.right]),
+        );
+        let ys = cuts(
+            area.top,
+            area.bottom,
+            rects.iter().flat_map(|r| [r.top, r.bottom]),
+        );
+        xs.windows(2).all(|x| {
+            ys.windows(2).all(|y| {
+                rects
+                    .iter()
+                    .any(|r| r.left <= x[0] && x[1] <= r.right && r.top <= y[0] && y[1] <= r.bottom)
+            })
+        })
+    }
+
+    #[::core::prelude::v1::test]
+    fn kinds_at_one_draw_order_are_batched_in_their_rank() {
+        // `DrawStep` compares kinds by `rank`: `BatchIterator` must draw
+        // them in that sequence at one order.
+        let quad = Quad {
+            order: 1,
+            ..quad(0., 0.)
+        };
+        let (bounds, content_mask) = (quad.bounds, quad.content_mask);
+        let sprite = coverage_image(0);
+        let mut scene = Scene::default();
+        scene.polychrome_sprites.push(sprite);
+        scene.subpixel_sprites.push(SubpixelSprite {
+            order: 1,
+            pad: 0,
+            tile: sprite.tile,
+            bounds,
+            content_mask,
+            color: gpui::white(),
+            transformation: TransformationMatrix::unit(),
+        });
+        scene.monochrome_sprites.push(MonochromeSprite {
+            order: 1,
+            animation: Default::default(),
+            tile: sprite.tile,
+            bounds,
+            content_mask,
+            color: gpui::white(),
+            transformation: TransformationMatrix::unit(),
+        });
+        scene.underlines.push(Underline {
+            order: 1,
+            pad: 0,
+            bounds,
+            content_mask,
+            color: gpui::white(),
+            thickness: ScaledPixels(1.),
+            wavy: false.into(),
+        });
+        scene.quads.push(quad);
+        scene.shadows.push(Shadow {
+            order: 1,
+            blur_radius: ScaledPixels(2.),
+            bounds,
+            corner_radii: Corners::default(),
+            content_mask,
+            color: gpui::black(),
+            shape_bounds: bounds,
+            shape_corner_radii: Corners::default(),
+            inset: false.into(),
+            pad: 0,
+        });
+        let kinds = scene
+            .batches()
+            .map(|batch| match batch {
+                PrimitiveBatch::Shadows(_) => Shadow::KIND,
+                PrimitiveBatch::Quads(_) => Quad::KIND,
+                PrimitiveBatch::Underlines(_) => Underline::KIND,
+                PrimitiveBatch::MonochromeSprites { .. } => MonochromeSprite::KIND,
+                PrimitiveBatch::SubpixelSprites { .. } => SubpixelSprite::KIND,
+                PrimitiveBatch::PolychromeSprites { .. } => PolychromeSprite::KIND,
+                _ => u8::MAX,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(kinds.len(), 6, "{kinds:?}");
+        assert!(kinds.windows(2).all(|pair| pair[0] < pair[1]), "{kinds:?}");
+    }
+
     /// `list` with a label in each row, clipped to its text box within the
     /// list, which `reach` grows upward, as the snapped clip of truncated
     /// text does from one frame to the next.
@@ -1560,6 +1814,83 @@ mod tests {
             linear_color_stop(gpui::white(), 1.),
         );
         assert!(quad.shifted(by, true).is_none());
+    }
+
+    fn coverage_image(tint: u32) -> PolychromeSprite {
+        PolychromeSprite {
+            order: 1,
+            pad: PolychromeSprite::IN_SCENE_AREA_FILTER,
+            grayscale: false.into(),
+            opacity: 1.,
+            coverage_tint: tint,
+            bounds: Bounds::new(
+                point(ScaledPixels(12.), ScaledPixels(20.)),
+                size(ScaledPixels(32.), ScaledPixels(24.)),
+            ),
+            content_mask: ContentMask {
+                bounds: Bounds::new(
+                    point(ScaledPixels(0.), ScaledPixels(0.)),
+                    size(ScaledPixels(128.), ScaledPixels(600.)),
+                ),
+            },
+            corner_radii: Corners::default(),
+            tile: AtlasTile {
+                texture_id: AtlasTextureId {
+                    index: 0,
+                    kind: AtlasTextureKind::Coverage,
+                },
+                tile_id: TileId(0),
+                padding: 0,
+                bounds: Bounds::new(
+                    point(DevicePixels(0), DevicePixels(0)),
+                    size(DevicePixels(32), DevicePixels(24)),
+                ),
+            },
+        }
+    }
+
+    #[::core::prelude::v1::test]
+    fn vertically_copied_coverage_ink_uses_the_destination_row() {
+        // A one-ink chart's ink is dithered by target row, over 256 rows
+        // (`dithered_ink`): copied a row down, its pixels keep the row above's.
+        let image = coverage_image(0xff404040);
+        let mut moved = image;
+        moved.bounds.origin.y += ScaledPixels(1.);
+        let previous = Snapshot {
+            images: vec![image],
+            ..Default::default()
+        };
+        let current = Snapshot {
+            images: vec![moved],
+            ..Default::default()
+        };
+        // A rejected copy or a pass painting the sampled interior is correct.
+        if let Some(plan) = current.scrolled(
+            &previous,
+            rect(0, 0, 128, 96),
+            (0, 1),
+            128,
+            96,
+            &FreshTiles::default(),
+        ) {
+            assert!(
+                plan.damage
+                    .iter()
+                    .any(|r| r.left <= 24 && 24 < r.right && r.top <= 30 && 30 < r.bottom),
+                "{:?}",
+                drawn(&plan)
+            );
+        }
+        // Across columns, by whole dither periods and without a tint, the
+        // copy shows what a paint would.
+        let shift = |x: f32, y: f32| point(ScaledPixels(x), ScaledPixels(y));
+        for by in [shift(7., 0.), shift(-3., 256.), shift(0., -512.)] {
+            assert!(image.shifted(by, true).is_some(), "{by:?}");
+        }
+        for by in [shift(0., 1.), shift(0., 255.), shift(5., -10.)] {
+            assert!(image.shifted(by, true).is_none(), "{by:?}");
+            assert!(coverage_image(0).shifted(by, true).is_some(), "{by:?}");
+        }
     }
 
     #[::core::prelude::v1::test]
@@ -2416,6 +2747,112 @@ mod tests {
         Ok(())
     }
 
+    #[::core::prelude::v1::test]
+    fn a_local_surface_dithers_as_the_window_does() -> Result<()> {
+        use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
+        struct Com;
+        impl Drop for Com {
+            fn drop(&mut self) {
+                unsafe { CoUninitialize() };
+            }
+        }
+        unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).ok()? };
+        let _com = Com;
+        let devices = DirectXDevices::create_for_request(gpui::WindowsGraphicsRequest::Software)?;
+        let (width, height) = (64, 160);
+        let mut tested = hidden_renderer(&devices, width, height)?;
+        // Partial coverage of many levels on every row, so that each row's
+        // dither threshold settles some of the blends.
+        let (w, h) = (48, 100);
+        let alpha: Vec<u8> = (0..w * h)
+            .map(|i| ((i % w) * 5 + (i / w) * 3) % 250 + 3)
+            .map(|level| level as u8)
+            .collect();
+        let mask = tested
+            .renderer
+            .atlas
+            .get_or_insert_with(
+                AtlasKey::Coverage(RenderImageParams {
+                    image_id: ImageId(51),
+                    frame_index: 0,
+                }),
+                &mut || {
+                    Ok(Some((
+                        size(DevicePixels(w as i32), DevicePixels(h as i32)),
+                        std::borrow::Cow::Borrowed(&alpha),
+                    )))
+                },
+            )?
+            .context("coverage tile")?;
+        let window = Bounds::new(
+            point(ScaledPixels(0.), ScaledPixels(0.)),
+            size(ScaledPixels(width as f32), ScaledPixels(height as f32)),
+        );
+        let mut scene = Scene::default();
+        scene.quads.push(Quad {
+            bounds: window,
+            content_mask: ContentMask { bounds: window },
+            background: gpui::rgb(0x202124).into(),
+            ..Default::default()
+        });
+        scene.polychrome_sprites.push(PolychromeSprite {
+            order: 1,
+            pad: PolychromeSprite::IN_SCENE_AREA_FILTER,
+            tile: mask,
+            grayscale: false.into(),
+            coverage_tint: 0xff4080c0,
+            opacity: 1.,
+            bounds: Bounds::new(
+                point(ScaledPixels(8.), ScaledPixels(29.)),
+                size(ScaledPixels(w as f32), ScaledPixels(h as f32)),
+            ),
+            content_mask: ContentMask { bounds: window },
+            corner_radii: Default::default(),
+        });
+        scene.finish();
+        let painted = tested
+            .renderer
+            .render_to_image(&scene, WindowBackgroundAppearance::Transparent)?;
+        // A dynamic chart, a cached foreground or an overlay patch drawn on
+        // its own surface, from window column 5 and row 3: not a whole
+        // period of the dither away.
+        let rect = RECT {
+            left: 5,
+            top: 3,
+            right: width,
+            bottom: height,
+        };
+        let batches = scene.batches().collect::<Vec<_>>();
+        let texture = tested.renderer.paint_local_test(&scene, &batches, rect)?;
+        let resources = tested.renderer.resources.as_mut().context("resources")?;
+        let target = resources.render_target.replace(texture);
+        let local = tested.renderer.read_render_target();
+        tested
+            .renderer
+            .resources
+            .as_mut()
+            .context("resources")?
+            .render_target = target;
+        let local = local?;
+        let mut differing = Vec::new();
+        for y in rect.top..rect.bottom {
+            for x in rect.left..rect.right {
+                let drawn = local.get_pixel((x - rect.left) as u32, (y - rect.top) as u32);
+                let expected = painted.get_pixel(x as u32, y as u32);
+                if drawn != expected {
+                    differing.push((x, y, drawn.0, expected.0));
+                }
+            }
+        }
+        assert!(
+            differing.is_empty(),
+            "{} pixels differ; the first (x, y, local, window): {:?}",
+            differing.len(),
+            differing.first()
+        );
+        Ok(())
+    }
+
     /// Stands in for the swap chain: `count` distinct render-target textures
     /// used in turn, as a flip-model chain hands back an older buffer.
     struct FlipTargets {
@@ -3156,6 +3593,7 @@ mod tests {
         }
 
         impl Ink for CountedItem {
+            const KIND: u8 = rank::QUAD;
             fn ink(&self) -> Bounds<ScaledPixels> {
                 self.bounds.intersect(&self.content_mask.bounds)
             }
@@ -3380,6 +3818,113 @@ mod tests {
         }
         let rendered = tested.renderer.read_render_target()?;
         assert_eq!(rendered.get_pixel(48, 32).0, [0x24, 0x68, 0xac, 0xff]);
+        Ok(())
+    }
+
+    #[::core::prelude::v1::test]
+    fn overshot_scroll_skips_full_window_copy_while_retaining_pooled_canvas() -> Result<()> {
+        let devices = DirectXDevices::new().context("DirectX unavailable")?;
+        let mut tested = hidden_renderer(&devices, 200, 160)?;
+        let clip_bounds = Bounds::new(
+            point(ScaledPixels(0.), ScaledPixels(20.)),
+            size(ScaledPixels(200.), ScaledPixels(120.)),
+        );
+        let full_mask = ContentMask {
+            bounds: Bounds::new(
+                point(ScaledPixels(0.), ScaledPixels(0.)),
+                size(ScaledPixels(200.), ScaledPixels(160.)),
+            ),
+        };
+        let make_scene = |rev: u64, scroll_y: f32| {
+            let mut s = Scene::default();
+            s.paint_revision = rev;
+            s.scroll_regions.push(ScrollRegion {
+                id: 7,
+                clip: clip_bounds,
+                offset: point(ScaledPixels(0.), ScaledPixels(scroll_y)),
+            });
+            s.quads.push(Quad {
+                order: 1,
+                bounds: full_mask.bounds,
+                content_mask: full_mask,
+                background: gpui::rgb(0x16181e).into(),
+                ..Default::default()
+            });
+            for row in 0..20 {
+                s.quads.push(Quad {
+                    order: 2,
+                    bounds: Bounds::new(
+                        point(ScaledPixels(8.), ScaledPixels(20. + scroll_y + row as f32 * 12.)),
+                        size(ScaledPixels(184.), ScaledPixels(8.)),
+                    ),
+                    content_mask: ContentMask {
+                        bounds: clip_bounds,
+                    },
+                    background: hsla(row as f32 / 20., 0.5, 0.5, 1.).into(),
+                    ..Default::default()
+                });
+            }
+            s
+        };
+
+        // Frame 1 & 2: small scroll allocates and populates `scroll_copy`.
+        tested.renderer.render(
+            &make_scene(1, 0.),
+            WindowBackgroundAppearance::Opaque,
+            true,
+            None,
+        )?;
+        tested.renderer.render(
+            &make_scene(2, -12.),
+            WindowBackgroundAppearance::Opaque,
+            true,
+            None,
+        )?;
+        assert!(
+            tested
+                .renderer
+                .resources
+                .as_ref()
+                .unwrap()
+                .scroll_copy
+                .is_some()
+        );
+
+        // Frame 3: hyper-speed jump (`-100` in a `120 px` clip leaves `< 1/4` reusable)
+        // must skip full-window `CopyResource` while keeping the texture pooled.
+        tested.renderer.render(
+            &make_scene(3, -112.),
+            WindowBackgroundAppearance::Opaque,
+            true,
+            None,
+        )?;
+        assert_eq!(tested.renderer.work.copies, 0);
+        assert!(
+            tested
+                .renderer
+                .resources
+                .as_ref()
+                .unwrap()
+                .scroll_copy
+                .is_some(),
+            "pooled scroll_copy texture should stay allocated across overshot frames"
+        );
+
+        // Frame 4 & 5: slowing back into range refreshes `scroll_copy` and resumes row copies.
+        tested.renderer.render(
+            &make_scene(4, -124.),
+            WindowBackgroundAppearance::Opaque,
+            true,
+            None,
+        )?;
+        assert_eq!(tested.renderer.work.copies, 1);
+        tested.renderer.render(
+            &make_scene(5, -136.),
+            WindowBackgroundAppearance::Opaque,
+            true,
+            None,
+        )?;
+        assert!(tested.renderer.work.copies >= 2);
         Ok(())
     }
 }

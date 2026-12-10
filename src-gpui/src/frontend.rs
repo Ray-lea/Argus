@@ -10,7 +10,6 @@ mod columns;
 mod command_backend;
 mod diagnostic_summary;
 mod dialogs;
-mod direction;
 mod fixture;
 mod flip;
 mod gpu_usage;
@@ -23,6 +22,7 @@ mod leaks;
 mod list_copy;
 mod lists;
 mod menus;
+mod mirror;
 mod model;
 mod monitors;
 mod motion;
@@ -37,6 +37,7 @@ mod regions;
 mod release_notes;
 mod reorder;
 mod scrollbar;
+use mirror::{PlacedAt, left_to_right, physical};
 mod shift;
 mod star;
 mod state;
@@ -58,7 +59,6 @@ pub(in crate::frontend) use argus_view_logic::page::Page;
 pub(in crate::frontend) use argus_view_logic::views::{
     ConnectionView, CpuMode, DevicePage, ProcessView,
 };
-use direction::PhysicalEdge as _;
 use gpui_kit::base::Button;
 use gpui_kit::component::{
     ThemeMode, TitleBar,
@@ -69,6 +69,7 @@ use gpui_kit::*;
 use model::{Row, boolean, number, text, values};
 use prefs::PrefsFileExt as _;
 use serde_json::{Value, json};
+use state::CardError;
 use std::{
     cell::{Cell, RefCell},
     collections::{HashMap, HashSet},
@@ -152,6 +153,8 @@ pub(in crate::frontend) enum FrontendAction {
     },
     /// Toggles visibility of a process column.
     ToggleProcessColumn(String),
+    /// Hides a process column; one already hidden stays so.
+    HideProcessColumn(String),
     /// Switches category inside the process-columns dialog.
     ColumnsCategory(String),
     /// Completes and closes onboarding.
@@ -346,10 +349,13 @@ struct Desktop {
     pending: HashMap<u64, Pending>,
     /// Settings commands waiting for the one in flight to answer, in the
     /// order they were made (`backend::admission`).
-    settings_queue: std::collections::VecDeque<(
-        crate::app_command::AppCommand,
-        crate::app_command::RequestMeta,
-    )>,
+    settings_queue: backend::settings_edit::SettingsQueue,
+    /// When the host asked to quit, if the settings changes made before
+    /// were still being saved (`quit_when_settled`).
+    quit_asked: Option<Instant>,
+    /// The graphics adapters listed again in the background as Settings and
+    /// its rendering GPU list open (`read_graphics_adapters`).
+    adapter_listing: pages::AdapterListing,
     next_request: u64,
     interval: u64,
     paused: bool,
@@ -482,6 +488,8 @@ impl Desktop {
             trace: Default::default(),
             pending: HashMap::new(),
             settings_queue: Default::default(),
+            quit_asked: None,
+            adapter_listing: Default::default(),
             next_request: 0,
             interval,
             paused: false,
@@ -534,6 +542,7 @@ impl Desktop {
                 services: None,
                 startup: None,
                 connections: None,
+                connection_counts: (0, 0, 0),
                 connections_read: 0,
                 owners: Arc::default(),
                 owners_read: 0,
@@ -575,6 +584,7 @@ impl Desktop {
                 sensor_layout: model::SensorFieldMask::default(),
                 clock: Rc::new(RefCell::new(motion::Clock::new(motion::Mode::Off))),
                 entries: RefCell::new(HashMap::new()),
+                preview_count: Cell::new(0),
                 layer: None,
                 active: Rc::new(RefCell::new(HashSet::new())),
                 placements: Rc::new(RefCell::new(HashMap::new())),
@@ -753,7 +763,7 @@ impl Desktop {
                 if this
                     .update_in(cx, |this, window, cx| {
                         if this.host.exit_code().is_some() {
-                            cx.quit();
+                            this.quit_when_settled(cx);
                             return;
                         }
                         this.tick_ui(window, cx);
@@ -814,6 +824,9 @@ impl Desktop {
     }
 }
 pub fn run(host: Host, options: Options) -> anyhow::Result<()> {
+    let open_error: Arc<std::sync::Mutex<Option<anyhow::Error>>> =
+        Arc::new(std::sync::Mutex::new(None));
+    let run_open_error = open_error.clone();
     gpui_kit::application()
         .with_assets(assets::Assets)
         .run(move |cx| {
@@ -857,7 +870,7 @@ pub fn run(host: Host, options: Options) -> anyhow::Result<()> {
                 ..TitleBar::window_options()
             };
             let owner = host.clone();
-            gpui_kit::open_window(opts, cx, move |window, cx| {
+            if let Err(error) = gpui_kit::open_window(opts, cx, move |window, cx| {
                 window.set_window_title(&argus_app::config::app_title());
                 let mut prefs = prefs::Prefs::load(
                     host.path()
@@ -921,14 +934,16 @@ pub fn run(host: Host, options: Options) -> anyhow::Result<()> {
                     hundred,
                     scrim,
                 })
-            })
-            .inspect_err(|error| {
+            }) {
                 argus_core::diagnostics::warn(
                     "native window creation",
                     argus_core::diagnostics::error_chain(error.as_ref()),
                 );
-            })
-            .expect("create native window");
+                *run_open_error.lock().unwrap_or_else(|e| e.into_inner()) = Some(error);
+                owner.exit(1);
+                cx.quit();
+                return;
+            }
             cx.on_app_quit(move |_| {
                 owner.exit(0);
                 // A quit and the end of the Windows session both come here.
@@ -942,6 +957,9 @@ pub fn run(host: Host, options: Options) -> anyhow::Result<()> {
             })
             .detach();
         });
+    if let Some(error) = open_error.lock().unwrap_or_else(|e| e.into_inner()).take() {
+        return Err(error.context("create native window"));
+    }
     Ok(())
 }
 /// Writes the interface preferences still queued (they are saved in the

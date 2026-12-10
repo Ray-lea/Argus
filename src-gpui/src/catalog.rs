@@ -9,6 +9,6 @@ pub use argus_view_logic::catalog::register;
 pub fn set_locale(locale: argus_core::i18n::Locale) {
     argus_core::i18n::set_locale(locale);
     gpui_kit::component::set_locale(locale.tag());
-    // The layout mirrors for a language written from right to left.
-    gpui_kit::gpui::set_right_to_left(locale.is_right_to_left());
+    use argus_core::i18n::Locale;
+    gpui_kit::gpui::set_right_to_left_interface(matches!(locale, Locale::HeIl | Locale::ArSa));
 }

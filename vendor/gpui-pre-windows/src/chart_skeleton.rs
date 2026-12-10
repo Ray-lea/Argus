@@ -16,10 +16,12 @@ pub(super) enum Parent {
 #[derive(Clone, Copy)]
 pub(super) struct Look<'a> {
     pub(super) content: &'a IDCompositionSurface,
-    /// Moving sheets interpolate between texels.
+    /// Moving sheets and scaled phase blocks interpolate between texels.
     pub(super) linear: bool,
     /// `None` leaves the offset to the layer (`Layer::place`).
     pub(super) offset: Option<(f32, f32)>,
+    /// `None` leaves the leaf opacity to the layer (`Layer::place`).
+    pub(super) opacity: Option<f32>,
     pub(super) transform: Option<&'a IDCompositionTransform>,
 }
 
@@ -35,6 +37,8 @@ struct Piece {
     linear: bool,
     /// `None` once something else may have moved the visual.
     offset: Option<(f32, f32)>,
+    /// `None` once a layer manages the leaf visual's opacity.
+    opacity: Option<f32>,
     transform: Option<IDCompositionTransform>,
 }
 
@@ -44,7 +48,7 @@ struct Piece {
 pub(super) struct LayerMotion {
     pub(super) transform: IDCompositionMatrixTransform,
     pub(super) moving: IDCompositionTransform,
-    /// The stride, own matrix and group of the phase visuals.
+    /// The stride, own matrix and group of the sparse phase visuals.
     pub(super) phases: Option<(f32, IDCompositionMatrixTransform, IDCompositionTransform)>,
 }
 
@@ -220,6 +224,7 @@ impl<'a> Visuals<'a> {
                     content: None,
                     linear: false,
                     offset: Some((0., 0.)),
+                    opacity: Some(1.),
                     transform: None,
                 }
             },
@@ -265,6 +270,17 @@ impl<'a> Visuals<'a> {
                 }
                 None => None,
             };
+            piece.opacity = match look.opacity {
+                Some(opacity) => {
+                    if piece.opacity != Some(opacity) {
+                        visual
+                            .cast::<IDCompositionVisual3>()?
+                            .SetOpacity2(opacity)?;
+                    }
+                    Some(opacity)
+                }
+                None => None,
+            };
             if piece.transform.as_ref() != look.transform {
                 visual.SetTransform(look.transform)?;
                 piece.transform = look.transform.cloned();
@@ -275,8 +291,8 @@ impl<'a> Visuals<'a> {
         Ok(visual)
     }
 
-    /// The transforms of the next image layer, its phase visuals moving with
-    /// `stride` when it has them.
+    /// The transforms of the next image layer, its sparse phase visuals moving
+    /// with `stride` when it has them.
     pub(super) fn motion(&mut self, stride: Option<f32>) -> Result<LayerMotion> {
         let spare = self.spare_motions.pop_front();
         let motion = match spare

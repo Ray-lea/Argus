@@ -1,20 +1,47 @@
 //! Deletion-only access to retired runtime files. These handles confer no trust
 //! on file contents and must never be used to authorize or launch a program.
-use std::fs;
+//!
+//! A pin keeps a directory from being renamed or deleted, but not from
+//! becoming a junction: setting a reparse point takes only
+//! FILE_WRITE_ATTRIBUTES, which no sharing mode denies, so whoever may change
+//! a pinned directory can empty it and make it one. Below the volume root,
+//! every name is therefore looked up in the directory pinned before it, never
+//! along a path resolved again.
+use std::ffi::OsStr;
+use std::os::windows::ffi::OsStrExt;
 use std::path::{Component, Path, PathBuf, Prefix};
 
-use windows::Win32::Storage::FileSystem::{
-    BY_HANDLE_FILE_INFORMATION, CreateFileW, FILE_ATTRIBUTE_DIRECTORY, FILE_ATTRIBUTE_NORMAL,
-    FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
-    FILE_LIST_DIRECTORY, FILE_READ_ATTRIBUTES, FILE_READ_DATA, FILE_SHARE_NONE, FILE_SHARE_READ,
-    GetFileInformationByHandle, OPEN_ALWAYS, OPEN_EXISTING,
+use windows::Wdk::Foundation::OBJECT_ATTRIBUTES;
+use windows::Wdk::Storage::FileSystem::{
+    FILE_DIRECTORY_FILE, FILE_NON_DIRECTORY_FILE, FILE_OPEN, FILE_OPEN_FOR_BACKUP_INTENT,
+    FILE_OPEN_IF, FILE_OPEN_REPARSE_POINT, FILE_SYNCHRONOUS_IO_NONALERT,
+    NTCREATEFILE_CREATE_DISPOSITION, NTCREATEFILE_CREATE_OPTIONS, NtCreateFile,
 };
-use windows::core::PCWSTR;
+use windows::Win32::Foundation::{
+    HANDLE, OBJ_CASE_INSENSITIVE, RtlNtStatusToDosError, UNICODE_STRING,
+};
+use windows::Win32::Storage::FileSystem::{
+    BY_HANDLE_FILE_INFORMATION, CreateFileW, DELETE, FILE_ACCESS_RIGHTS, FILE_ATTRIBUTE_DIRECTORY,
+    FILE_ATTRIBUTE_NORMAL, FILE_ATTRIBUTE_REPARSE_POINT, FILE_DISPOSITION_FLAG_DELETE,
+    FILE_DISPOSITION_FLAG_IGNORE_READONLY_ATTRIBUTE, FILE_DISPOSITION_FLAG_POSIX_SEMANTICS,
+    FILE_DISPOSITION_INFO, FILE_DISPOSITION_INFO_EX, FILE_DISPOSITION_INFO_EX_FLAGS,
+    FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_FULL_DIR_INFO,
+    FILE_LIST_DIRECTORY, FILE_READ_ATTRIBUTES, FILE_READ_DATA, FILE_SHARE_DELETE, FILE_SHARE_MODE,
+    FILE_SHARE_NONE, FILE_SHARE_READ, FILE_SHARE_WRITE, FileDispositionInfo, FileDispositionInfoEx,
+    FileFullDirectoryInfo, FileFullDirectoryRestartInfo, GetFileInformationByHandle,
+    GetFileInformationByHandleEx, OPEN_EXISTING, SYNCHRONIZE, SetFileInformationByHandle,
+};
+use windows::Win32::System::IO::IO_STATUS_BLOCK;
+use windows::core::{PCWSTR, PWSTR};
 
-use crate::util::{Handle, Result, UNSAFE_PATH, io, wide, win};
+use crate::util::{Handle, Result, UNSAFE_PATH, wide, win};
+
+const SHARE_ALL: FILE_SHARE_MODE =
+    FILE_SHARE_MODE(FILE_SHARE_READ.0 | FILE_SHARE_WRITE.0 | FILE_SHARE_DELETE.0);
 
 pub(crate) struct Directory {
     path: PathBuf,
+    /// The volume root, then every directory below it down to this one.
     pins: Vec<Handle>,
 }
 
@@ -28,25 +55,35 @@ impl Directory {
         {
             return Err(87);
         }
-        let mut pins = Vec::new();
+        let mut pins: Vec<Handle> = Vec::new();
         for part in path.ancestors().collect::<Vec<_>>().into_iter().rev() {
-            // Pin every ancestor, including the volume root. Denying write and
-            // delete sharing also prevents turning a pinned directory into a
-            // junction between validation and a child-file deletion.
-            let handle = match unsafe {
-                CreateFileW(
-                    PCWSTR(wide(&part.to_string_lossy()).as_ptr()),
-                    FILE_LIST_DIRECTORY.0 | FILE_READ_ATTRIBUTES.0,
+            // Pin every ancestor, including the volume root: none can be
+            // renamed or deleted meanwhile.
+            let opened = match pins.last() {
+                None => unsafe {
+                    CreateFileW(
+                        PCWSTR(wide(&part.to_string_lossy()).as_ptr()),
+                        FILE_LIST_DIRECTORY.0 | FILE_READ_ATTRIBUTES.0,
+                        FILE_SHARE_READ,
+                        None,
+                        OPEN_EXISTING,
+                        FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
+                        None,
+                    )
+                }
+                .map(Handle)
+                .map_err(win),
+                Some(parent) => open_in(
+                    parent,
+                    part.file_name().ok_or(87u32)?,
+                    FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES,
                     FILE_SHARE_READ,
-                    None,
-                    OPEN_EXISTING,
-                    FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
-                    None,
-                )
-            }
-            .map_err(win)
-            {
-                Ok(handle) => Handle(handle),
+                    FILE_OPEN,
+                    FILE_OPEN_FOR_BACKUP_INTENT,
+                ),
+            };
+            let handle = match opened {
+                Ok(handle) => handle,
                 Err(2 | 3) => return Ok(None),
                 Err(code) => return Err(code),
             };
@@ -65,7 +102,13 @@ impl Directory {
         }))
     }
 
-    fn leaf(&self, name: &str) -> Result<PathBuf> {
+    /// The pinned directory itself: `open` pins at least the volume root.
+    fn folder(&self) -> Result<&Handle> {
+        self.pins.last().ok_or(87)
+    }
+
+    /// `name` as a single name in the directory, never a path or a stream.
+    fn leaf(name: &str) -> Result<&OsStr> {
         let mut parts = Path::new(name).components();
         if name.contains([':', '/', '\\', '\0'])
             || !matches!(parts.next(), Some(Component::Normal(_)))
@@ -73,52 +116,128 @@ impl Directory {
         {
             return Err(87);
         }
-        Ok(self.path.join(name))
+        Ok(OsStr::new(name))
     }
 
     /// The names in the directory that `wanted` picks, for `remove_file`.
     /// Nothing is opened: what a name stands for stays unknown.
     pub(crate) fn names(&self, wanted: impl Fn(&str) -> bool) -> Result<Vec<String>> {
-        Ok(fs::read_dir(&self.path)
-            .map_err(io)?
-            .flatten()
-            .filter_map(|entry| entry.file_name().into_string().ok())
-            .filter(|name| wanted(name))
-            .collect())
+        // A handle of its own, so that no two listings share a position.
+        let listing = open_in(
+            self.folder()?,
+            OsStr::new(""),
+            FILE_LIST_DIRECTORY,
+            SHARE_ALL,
+            FILE_OPEN,
+            FILE_DIRECTORY_FILE | FILE_OPEN_FOR_BACKUP_INTENT,
+        )?;
+        let mut buffer = vec![0u64; 8 * 1024];
+        let mut class = FileFullDirectoryRestartInfo;
+        let mut names = Vec::new();
+        loop {
+            if let Err(error) = unsafe {
+                GetFileInformationByHandleEx(
+                    listing.0,
+                    class,
+                    buffer.as_mut_ptr().cast(),
+                    (buffer.len() * 8) as u32,
+                )
+            } {
+                // ERROR_NO_MORE_FILES, or ERROR_FILE_NOT_FOUND for no entry at all.
+                return match win(error) {
+                    2 | 18 => Ok(names),
+                    code => Err(code),
+                };
+            }
+            class = FileFullDirectoryInfo;
+            let mut entry = buffer.as_ptr().cast::<u8>();
+            loop {
+                // SAFETY: the file system fills the buffer with whole entries,
+                // each aligned and linked to the next by its offset.
+                let (next, name) = unsafe {
+                    let info = entry.cast::<FILE_FULL_DIR_INFO>();
+                    let name = std::slice::from_raw_parts(
+                        (&raw const (*info).FileName).cast::<u16>(),
+                        (*info).FileNameLength as usize / 2,
+                    );
+                    ((*info).NextEntryOffset as usize, name)
+                };
+                if let Ok(name) = String::from_utf16(name)
+                    && name != "."
+                    && name != ".."
+                    && wanted(&name)
+                {
+                    names.push(name);
+                }
+                if next == 0 {
+                    break;
+                }
+                entry = unsafe { entry.add(next) };
+            }
+        }
+    }
+
+    fn open_for_removal(&self, name: &str) -> Result<Option<Handle>> {
+        // Like DeleteFile, removes a leaf link itself. Never open or truncate
+        // its target, and never recurse into a directory with a matching
+        // filename.
+        match open_in(
+            self.folder()?,
+            Self::leaf(name)?,
+            DELETE,
+            SHARE_ALL,
+            FILE_OPEN,
+            FILE_NON_DIRECTORY_FILE | FILE_OPEN_FOR_BACKUP_INTENT,
+        ) {
+            Ok(file) => Ok(Some(file)),
+            Err(2 | 3) => Ok(None),
+            Err(code) => Err(code),
+        }
     }
 
     pub(crate) fn remove_file(&self, name: &str) -> Result<()> {
-        // DeleteFile removes a leaf symlink itself. Never open or truncate its
-        // target, and never recurse into a directory with a matching filename.
-        match fs::remove_file(self.leaf(name)?) {
-            Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(io(error)),
-            _ => Ok(()),
+        if let Some(file) = self.open_for_removal(name)? {
+            delete(&file, true)?;
         }
+        Ok(())
+    }
+
+    /// A sharing violation on any old installation file must leave all of
+    /// them available if the user cancels. Keep delete access until removal.
+    pub(crate) fn remove_install_files<'a>(
+        &self,
+        names: &[&'a str],
+    ) -> std::result::Result<(), (&'a str, u32)> {
+        let mut files = Vec::with_capacity(names.len());
+        for &name in names {
+            if let Some(file) = self.open_for_removal(name).map_err(|code| (name, code))? {
+                files.push((name, file));
+            }
+        }
+        for (name, file) in files {
+            delete(&file, true).map_err(|code| (name, code))?;
+        }
+        Ok(())
     }
 
     /// Takes part in a management lock that other helpers hold as an
     /// unshared open of the same file: fails with ERROR_SHARING_VIOLATION
     /// (32) while one of them holds it, and keeps them out while held. The
-    /// leaf is opened itself, never followed; a reparse point, directory or
-    /// hard link is refused with UNSAFE_PATH. An absent lock is `None`, or
-    /// with `create` a new plain file in this pinned directory.
+    /// leaf is opened itself, never followed. A directory is refused; an
+    /// opened file that the check finds to be a link (a reparse point or one
+    /// of several hard links) is refused with UNSAFE_PATH. An absent lock is
+    /// `None`, or with `create` a new plain file in this pinned directory.
     pub(crate) fn lock(&self, name: &str, create: bool) -> Result<Option<Handle>> {
-        let path = self.leaf(name)?;
-        let handle = match unsafe {
-            CreateFileW(
-                PCWSTR(wide(&path.to_string_lossy()).as_ptr()),
-                // Data access takes part in share-mode checks; nothing is written.
-                FILE_READ_DATA.0 | FILE_READ_ATTRIBUTES.0,
-                FILE_SHARE_NONE,
-                None,
-                if create { OPEN_ALWAYS } else { OPEN_EXISTING },
-                FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT,
-                None,
-            )
-        }
-        .map_err(win)
-        {
-            Ok(handle) => Handle(handle),
+        let handle = match open_in(
+            self.folder()?,
+            Self::leaf(name)?,
+            // Data access takes part in share-mode checks; nothing is written.
+            FILE_READ_DATA | FILE_READ_ATTRIBUTES,
+            FILE_SHARE_NONE,
+            if create { FILE_OPEN_IF } else { FILE_OPEN },
+            FILE_NON_DIRECTORY_FILE,
+        ) {
+            Ok(handle) => handle,
             Err(2) if !create => return Ok(None),
             Err(code) => return Err(code),
         };
@@ -132,13 +251,119 @@ impl Directory {
     }
 
     pub(crate) fn remove_empty(mut self) -> Result<()> {
+        // Its own pin would refuse the deletion. All ancestors remain pinned
+        // until this call finishes, and the directory is looked up in its
+        // parent: a junction put in its place is removed itself.
         self.pins.pop();
-        // All ancestors remain pinned until this call finishes.
-        match fs::remove_dir(&self.path) {
-            Err(error) if !matches!(error.raw_os_error(), Some(2 | 3 | 145)) => Err(io(error)),
-            _ => Ok(()),
+        let folder = match open_in(
+            self.folder()?,
+            self.path.file_name().ok_or(87u32)?,
+            DELETE,
+            SHARE_ALL,
+            FILE_OPEN,
+            FILE_DIRECTORY_FILE | FILE_OPEN_FOR_BACKUP_INTENT,
+        ) {
+            Ok(folder) => folder,
+            Err(2 | 3) => return Ok(()),
+            Err(code) => return Err(code),
+        };
+        match delete(&folder, false) {
+            // ERROR_DIR_NOT_EMPTY: what is left in it keeps it.
+            Err(145) => Ok(()),
+            result => result,
         }
     }
+}
+
+/// Opens `name` in the directory `parent` pins: looked up there, not along a
+/// path, and a reparse point opened itself, never followed. An empty name
+/// opens that directory anew. Once the directory itself has become a reparse
+/// point, no name is looked up in it; the status NTFS gives for that,
+/// STATUS_REPARSE_POINT_NOT_RESOLVED, becomes UNSAFE_PATH.
+fn open_in(
+    parent: &Handle,
+    name: &OsStr,
+    access: FILE_ACCESS_RIGHTS,
+    share: FILE_SHARE_MODE,
+    disposition: NTCREATEFILE_CREATE_DISPOSITION,
+    options: NTCREATEFILE_CREATE_OPTIONS,
+) -> Result<Handle> {
+    let mut wide_name: Vec<u16> = name.encode_wide().collect();
+    // ERROR_FILENAME_EXCED_RANGE
+    let length = u16::try_from(wide_name.len() * 2).map_err(|_| 206u32)?;
+    let object_name = UNICODE_STRING {
+        Length: length,
+        MaximumLength: length,
+        Buffer: PWSTR(wide_name.as_mut_ptr()),
+    };
+    let attributes = OBJECT_ATTRIBUTES {
+        Length: size_of::<OBJECT_ATTRIBUTES>() as u32,
+        RootDirectory: parent.0,
+        ObjectName: &object_name,
+        Attributes: OBJ_CASE_INSENSITIVE,
+        ..Default::default()
+    };
+    let mut handle = HANDLE::default();
+    let mut io_status = IO_STATUS_BLOCK::default();
+    let status = unsafe {
+        NtCreateFile(
+            &mut handle,
+            access | SYNCHRONIZE,
+            &attributes,
+            &mut io_status,
+            None,
+            FILE_ATTRIBUTE_NORMAL,
+            share,
+            disposition,
+            options | FILE_OPEN_REPARSE_POINT | FILE_SYNCHRONOUS_IO_NONALERT,
+            None,
+            0,
+        )
+    };
+    match status.0 as u32 {
+        // STATUS_REPARSE_POINT_NOT_RESOLVED
+        0xc000_0280 => Err(UNSAFE_PATH),
+        _ if status.is_err() => Err(unsafe { RtlNtStatusToDosError(status) }),
+        _ => Ok(Handle(handle)),
+    }
+}
+
+/// Deletes what `handle` was opened on, as `fs::remove_file` and
+/// RemoveDirectory do: its name goes at once where the volume supports that,
+/// otherwise once the last handle to it closes. A read-only `file` goes too
+/// where the volume can ignore the attribute; a read-only directory stays.
+fn delete(handle: &Handle, file: bool) -> Result<()> {
+    let mut flags = FILE_DISPOSITION_FLAG_DELETE.0 | FILE_DISPOSITION_FLAG_POSIX_SEMANTICS.0;
+    if file {
+        flags |= FILE_DISPOSITION_FLAG_IGNORE_READONLY_ATTRIBUTE.0;
+    }
+    let posix = FILE_DISPOSITION_INFO_EX {
+        Flags: FILE_DISPOSITION_INFO_EX_FLAGS(flags),
+    };
+    let at_once = unsafe {
+        SetFileInformationByHandle(
+            handle.0,
+            FileDispositionInfoEx,
+            (&raw const posix).cast(),
+            size_of::<FILE_DISPOSITION_INFO_EX>() as u32,
+        )
+    };
+    match at_once.map_err(win) {
+        // ERROR_INVALID_FUNCTION, ERROR_NOT_SUPPORTED, ERROR_INVALID_PARAMETER:
+        // a volume or Windows version without the class or one of the flags.
+        Err(1 | 50 | 87) => {}
+        result => return result,
+    }
+    let disposition = FILE_DISPOSITION_INFO { DeleteFile: 1 };
+    unsafe {
+        SetFileInformationByHandle(
+            handle.0,
+            FileDispositionInfo,
+            (&raw const disposition).cast(),
+            size_of::<FILE_DISPOSITION_INFO>() as u32,
+        )
+    }
+    .map_err(win)
 }
 
 #[cfg(test)]
@@ -163,7 +388,9 @@ pub(crate) mod tests {
         assert!(crate::security::protect_directory(&dir, &install_dir).is_err());
         let pinned = Directory::open(&dir).unwrap().unwrap();
         assert!(fs::rename(&root, root.with_extension("moved")).is_err());
-        // Changing reparse data requires a write handle, which the pin denies.
+        // The pin denies opening it for writing; it cannot deny the
+        // FILE_WRITE_ATTRIBUTES that making it a junction takes (see
+        // `a_pinned_directory_turned_into_a_junction_is_never_followed`).
         let writer = fs::OpenOptions::new()
             .access_mode(0x4000_0000)
             .custom_flags(0x0200_0000)
@@ -187,20 +414,49 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn directory_junctions_are_rejected_at_the_leaf_and_in_ancestors() {
+    fn a_read_only_file_goes_as_fs_remove_file_deletes_one() {
+        let root =
+            std::env::temp_dir().join(format!("argus-cleanup-{}", crate::taskmgr::id().unwrap()));
+        let dir = root.join("runtime");
+        fs::create_dir(&root).unwrap();
+        fs::create_dir(&dir).unwrap();
+        let file = dir.join("grant.json");
+        fs::write(&file, b"retired").unwrap();
+        let read_only = |path: &Path, value: bool| {
+            let mut permissions = fs::metadata(path).unwrap().permissions();
+            permissions.set_readonly(value);
+            fs::set_permissions(path, permissions).unwrap();
+        };
+        // As a backup and restore tool may leave a retired record.
+        read_only(&file, true);
+        read_only(&dir, true);
+        let pinned = Directory::open(&dir).unwrap().unwrap();
+        let removed = pinned.remove_file("grant.json");
+        let left = file.exists();
+        if left {
+            read_only(&file, false);
+            fs::remove_file(&file).unwrap();
+        }
+        let emptied = pinned.remove_empty();
+        if dir.exists() {
+            read_only(&dir, false);
+            fs::remove_dir(&dir).unwrap();
+        }
+        fs::remove_dir(&root).unwrap();
+        assert_eq!((removed, left), (Ok(()), false));
+        // A read-only folder stays, as RemoveDirectory leaves one.
+        assert_eq!(emptied, Err(5));
+    }
+
+    /// Makes the empty folder `path` a junction to `target`. A mount-point
+    /// junction needs no symbolic-link privilege, and setting it takes only
+    /// FILE_WRITE_ATTRIBUTES, which no sharing mode denies: the folder's
+    /// owner can do it while Argus holds the folder open.
+    pub(crate) fn junction(path: &Path, target: &Path) {
         use std::os::windows::io::AsRawHandle;
         use windows::Win32::Foundation::HANDLE;
         use windows::Win32::System::IO::DeviceIoControl;
 
-        let root =
-            std::env::temp_dir().join(format!("argus-cleanup-{}", crate::taskmgr::id().unwrap()));
-        fs::create_dir(&root).unwrap();
-        let target = root.join("target");
-        let junction = root.join("junction");
-        fs::create_dir(&target).unwrap();
-        fs::create_dir(&junction).unwrap();
-        fs::write(target.join("grant.json"), b"keep").unwrap();
-        // A mount-point junction needs no symbolic-link privilege.
         let substitute: Vec<u16> = format!(r"\??\{}", target.display())
             .encode_utf16()
             .collect();
@@ -213,9 +469,9 @@ pub(crate) mod tests {
             data.extend_from_slice(&value.to_le_bytes());
         }
         let file = fs::OpenOptions::new()
-            .access_mode(0x4000_0000)
+            .access_mode(0x100)
             .custom_flags(0x0220_0000)
-            .open(&junction)
+            .open(path)
             .unwrap();
         let mut returned = 0;
         unsafe {
@@ -231,7 +487,19 @@ pub(crate) mod tests {
             )
         }
         .unwrap();
-        drop(file);
+    }
+
+    #[test]
+    fn directory_junctions_are_rejected_at_the_leaf_and_in_ancestors() {
+        let root =
+            std::env::temp_dir().join(format!("argus-cleanup-{}", crate::taskmgr::id().unwrap()));
+        fs::create_dir(&root).unwrap();
+        let target = root.join("target");
+        let junction = root.join("junction");
+        fs::create_dir(&target).unwrap();
+        fs::create_dir(&junction).unwrap();
+        fs::write(target.join("grant.json"), b"keep").unwrap();
+        self::junction(&junction, &target);
         assert!(matches!(
             Directory::open(&junction),
             Err(crate::util::UNSAFE_PATH)
@@ -244,6 +512,48 @@ pub(crate) mod tests {
         fs::remove_dir(junction).unwrap();
         fs::remove_file(target.join("grant.json")).unwrap();
         fs::remove_dir(target).unwrap();
+        fs::remove_dir(root).unwrap();
+    }
+
+    #[test]
+    fn a_pinned_directory_turned_into_a_junction_is_never_followed() {
+        let root =
+            std::env::temp_dir().join(format!("argus-cleanup-{}", crate::taskmgr::id().unwrap()));
+        let dir = root.join("runtime");
+        let other = root.join("other");
+        fs::create_dir(&root).unwrap();
+        fs::create_dir(&dir).unwrap();
+        fs::create_dir(&other).unwrap();
+        fs::write(dir.join("grant.json"), b"planted").unwrap();
+        for name in ["grant.json", "install.lock"] {
+            fs::write(other.join(name), b"keep").unwrap();
+        }
+        let pinned = Directory::open(&dir).unwrap().unwrap();
+        let wanted = |name: &str| name == "grant.json";
+        assert_eq!(pinned.names(wanted).unwrap(), ["grant.json"]);
+        // Its owner empties the folder and makes it a junction to another
+        // folder that holds the same names.
+        fs::remove_file(dir.join("grant.json")).unwrap();
+        junction(&dir, &other);
+        let removed = pinned.remove_file("grant.json");
+        assert_eq!(fs::read(other.join("grant.json")).unwrap(), b"keep");
+        // Nothing is looked up through the link; it is refused as one.
+        assert_eq!(removed, Err(crate::util::UNSAFE_PATH));
+        for create in [false, true] {
+            let held = pinned.lock("install.lock", create);
+            // Not the other folder's lock, which an unshared open would hold.
+            assert_eq!(fs::read(other.join("install.lock")).unwrap(), b"keep");
+            assert!(matches!(held, Err(crate::util::UNSAFE_PATH)));
+        }
+        assert_eq!(pinned.names(wanted).unwrap(), Vec::<String>::new());
+        // The junction itself goes; what it points to stays.
+        pinned.remove_empty().unwrap();
+        assert!(fs::symlink_metadata(&dir).is_err());
+        for name in ["grant.json", "install.lock"] {
+            assert_eq!(fs::read(other.join(name)).unwrap(), b"keep");
+            fs::remove_file(other.join(name)).unwrap();
+        }
+        fs::remove_dir(other).unwrap();
         fs::remove_dir(root).unwrap();
     }
 

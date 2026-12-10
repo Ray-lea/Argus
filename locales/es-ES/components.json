@@ -30,6 +30,44 @@
       "title": "Bandeja y componentes",
       "desc": "El icono de la bandeja, el panel rápido, lo que ocurre al cerrar la ventana y la actualización en la bandeja.",
       "open": "Abrir Componentes"
+    },
+    "show": {
+      "title": "Mostrar el icono de la bandeja",
+      "desc": "Desactivado, Argus sigue ejecutándose en segundo plano; el muestreo, el historial y las reglas continúan.",
+      "onlyRelaunch": "El atajo global, el monitor en la barra de tareas y el monitor de escritorio están desactivados: tras cerrar la ventana, solo se podrá abrir iniciando Argus de nuevo."
+    },
+    "hide": {
+      "title": "¿Ocultar el icono de la bandeja?",
+      "intro": "Argus seguirá ejecutándose en segundo plano; el muestreo, el historial y las reglas continúan como siempre.",
+      "lost": "No disponible mientras esté oculto",
+      "icon": {
+        "title": "Icono de la bandeja",
+        "desc": "Argus deja de aparecer en el área de notificación, por lo que no se puede mostrar u ocultar la ventana haciendo clic en el icono."
+      },
+      "card": {
+        "title": "Tarjeta al pasar el puntero",
+        "desc": "Las lecturas en tiempo real que aparecen con el puntero sobre el icono."
+      },
+      "panel": {
+        "title": "Panel rápido",
+        "desc": "Lecturas en tiempo real, los procesos más activos y acciones habituales, al hacer clic derecho en el icono."
+      },
+      "menu": {
+        "title": "Menú de la bandeja",
+        "desc": "Acciones habituales, al hacer clic derecho en el icono."
+      },
+      "notify": {
+        "title": "Notificaciones de nuevas versiones",
+        "desc": "No se envía ninguna notificación de Windows; la ventana muestra el aviso al abrirse."
+      },
+      "ways": "La ventana sigue abriéndose con",
+      "way": {
+        "taskbar": "Clic en el monitor en la barra de tareas",
+        "desktop": "Doble clic en el monitor de escritorio",
+        "relaunch": "Iniciar Argus de nuevo"
+      },
+      "later": "El icono de la bandeja puede volver a mostrarse en cualquier momento desde la página Componentes.",
+      "confirm": "Ocultar icono"
     }
   },
   "metrics": {
@@ -211,7 +249,7 @@
     "desc": "Muestra las lecturas elegidas en la barra de tareas. Un clic muestra u oculta la ventana; un clic derecho abre un panel para cambiar el estilo y las lecturas mostradas.",
     "place": {
       "title": "Posición",
-      "desc": "«Lado izquierdo» solo se aplica a la barra de tareas de Windows 11 con los botones centrados; en una barra de tareas vertical, corresponde a la parte superior. En otros casos, el monitor aparece junto a la bandeja.",
+      "desc": "«Lado izquierdo» corresponde a la parte superior en una barra de tareas vertical. Si los botones de la barra de tareas nativa de Windows 11 están alineados a la izquierda, el monitor sigue apareciendo junto a la bandeja.",
       "tray": "Junto a la bandeja",
       "start": "Lado izquierdo"
     },
@@ -233,6 +271,7 @@
     },
     "panel": {
       "settings": "Configuración de componentes…",
+      "adjust": "Ajustar posición",
       "hide": "Desactivar el monitor en la barra de tareas"
     },
     "rows": {
@@ -374,6 +413,34 @@
       "title": "Fuente",
       "desc": "Fuente del texto del monitor en la barra de tareas, independiente de la fuente de la interfaz, en los cuatro estilos. Los caracteres que faltan en la fuente se muestran con las fuentes del sistema.",
       "unsuitable": "La fuente {name} no puede mostrar las lecturas. Se usa la fuente predeterminada."
+    },
+    "offset": {
+      "title": "Desplazamiento",
+      "trayDesc": "Espacio entre el monitor y la bandeja para dejar sitio a los widgets que otras aplicaciones colocan en la barra de tareas; medido a escala del 100 %.",
+      "startDesc": "Espacio entre el monitor y el borde izquierdo de la barra de tareas para dejar sitio a los widgets que otras aplicaciones colocan en ella; medido a escala del 100 %.",
+      "topDesc": "Espacio entre el monitor y la parte superior de la barra de tareas para dejar sitio a los widgets que otras aplicaciones colocan en ella; medido a escala del 100 %.",
+      "unit": "px",
+      "pixels": "Píxeles",
+      "reset": "Restablecer",
+      "roomLeft": "Puede moverse {count} px más a la izquierda sin ocultar ninguna lectura; la marca indica el punto más lejano.",
+      "roomRight": "Puede moverse {count} px más a la derecha sin ocultar ninguna lectura; la marca indica el punto más lejano.",
+      "roomUp": "Puede moverse {count} px más arriba sin ocultar ninguna lectura; la marca indica el punto más lejano.",
+      "roomDown": "Puede moverse {count} px más abajo sin ocultar ninguna lectura; la marca indica el punto más lejano.",
+      "farthest": "En el punto más lejano en el que se muestran todas las lecturas.",
+      "cut": {
+        "one": "No hay espacio suficiente: {count} lectura no se muestra y aparece como +{count} en la barra de tareas.",
+        "many": "No hay espacio suficiente: {count} lecturas no se muestran y aparecen como +{count} en la barra de tareas.",
+        "other": "No hay espacio suficiente: {count} lecturas no se muestran y aparecen como +{count} en la barra de tareas."
+      },
+      "unknown": "Cuando se muestre el monitor en la barra de tareas, aquí se marcará el punto más lejano en el que se ven todas las lecturas."
+    },
+    "adjust": {
+      "title": "Ajustar la posición del monitor en la barra de tareas",
+      "fromTray": "Desde la bandeja",
+      "fromStart": "Desde el borde izquierdo",
+      "fromTop": "Desde el borde superior",
+      "hint": "Arrastre el monitor para moverlo; se ajusta al borde y al punto más lejano que muestra todas las lecturas. Hacer clic en otro lugar también termina.",
+      "done": "Listo"
     }
   },
   "planned": {

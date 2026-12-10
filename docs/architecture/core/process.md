@@ -4,7 +4,9 @@
 
 ## 进程快照
 
-进程模块分为无平台依赖的模型（`process/model.rs`）与 Windows 采集实现（`process/{rates,query,roster,handles,facts,on_demand}.rs`）。`ProcessTracker` 经一次 `SystemProcessInformation` 取得全部进程与线程，计算 CPU 占用（见 [CPU 占用](#cpu-占用)）和 I/O 速率，并通过 `last_rows.clone_from` 原地复用行缓冲。按需查询复用 `nt.rs` 的线程局部对齐缓冲。
+进程模块分为无平台依赖的模型（`process/model.rs`）与 Windows 采集实现（`process/{rates,query,roster,handles,facts,on_demand}.rs`）。`ProcessTracker` 经一次 `SystemProcessInformation` 取得全部进程与线程，计算 CPU 占用（见 [CPU 占用](#cpu-占用)）和 I/O 速率，并通过 `last_rows.clone_from` 原地复用行缓冲。
+
+按需查询复用 `nt.rs` 的线程局部对齐缓冲。缓冲不超过 2 MiB 时留给该线程的下一次查询，与采样缓冲不回缩的下限相同；进程突增时扩大到 2 MiB 以上的缓冲在查询结束后缩回 512 KiB，线程此后不再查询也不会一直占用。暂停或恢复进程时，预查与确认状态的轮询接连读取进程表：`nt::ProcessQueries` 让这些查询沿用同一块缓冲，操作结束才按上述规则缩回，进程表常态较大时不必每次轮询都重新扩大。
 
 `collector.rs` 通过 `CollectorWith<S, P, G, H>` 泛化系统、进程、每进程 GPU 与硬件四类数据源端口。每轮采样在读取系统计数后立即调用 `ProcessSource::prefetch`，使后台线程上的内核进程查询与采样线程上的 GPU、硬件查询并行执行。随后将活跃 GPU 的 LUID 整理为 `BusyGpuSet` 传给硬件采样，附上任务栏窗口标记与泄漏检测结果，最后经 `SnapshotBuilder::seal` 在外部内核传感器补充完成后合并单插槽核显读数。
 
@@ -153,6 +155,10 @@
 
 进程拒绝打开时，使用 `GLOBALROOT` 扩展路径供文件接口读取。设备映射查询失败时，记录原始错误码。
 
+路径按 PID 查询。`rates.rs` 在快照中首次见到一个进程时，先按创建时间打开该实例（`handles::open_instance`），持有句柄期间读取路径，PID 不会在读取时转给其他进程；实例已退出（PID 不存在或已属于另一进程）时不读取路径。
+
+当前账户无法打开（受保护或拒绝访问）或打开后读不出创建时间的进程，无从核对读取时 PID 是否仍属于该实例。按 PID 读到的路径先暂存在 `path_candidates`，读取之后开始的快照（通常即下一次）仍列出同一实例（PID 与创建时间均相同）时才归它所有：实例在两次快照中都存在，读取时 PID 不会转给其他进程；不再列出时丢弃。这类进程的路径、描述与图标因此晚一次采样出现。
+
 ### 文件描述与图标
 
 `meta.rs` 在后台线程解析文件描述、公司名和图标（PNG），按路径缓存，不在采样线程重复读取文件。普通路径使用外壳图标，`GLOBALROOT` 等扩展路径通过 `SHDefExtractIconW` 读取可执行文件的资源。Windows 组件结合系统组件目录与版本资源识别。
@@ -177,7 +183,13 @@
 - 排除被 DWM 隐藏的窗口，计入其他虚拟桌面上的窗口。
 - 打包应用的外框窗口归到其中核心窗口所属的进程。
 
-进程右键菜单的**窗口**子菜单复用同一规则定位该进程位于最前的任务栏窗口。`app_windows::state` 用 `GetWindowPlacement` 读取普通、最小化与最大化状态。`app_windows::control` 先校验 PID 与创建时间，再经 `ShowWindowAsync`、`SetForegroundWindow` 或 `PostMessageW(WM_CLOSE)` 执行操作。
+进程右键菜单的**窗口**子菜单复用同一规则定位该进程位于最前的任务栏窗口。菜单打开时，`app_windows::window` 返回该窗口的句柄与 `GetWindowPlacement` 读取的普通、最小化或最大化状态，各项命令都带上这个句柄。
+
+`app_windows::control` 先校验 PID 与创建时间，再定位窗口。命令带有句柄时，仅当该窗口仍然存在、仍是顶层窗口（未被应用嵌入其他窗口），且按上述规则仍是该进程的任务栏窗口时才执行，否则返回 `NotFound`，不改用同一进程的其他窗口；不带句柄时（测试控制）取该进程此刻位于最前的任务栏窗口。
+
+操作经 `ShowWindowAsync`、`SetForegroundWindow` 或 `PostMessageW(WM_CLOSE)` 执行。另一应用占据前台时（命令执行前已切换到其他应用），Windows 拒绝置于前台且不给出错误码，此时返回 `WindowRejected`。
+
+校验时打开的进程句柄保持到定位窗口之后，期间 PID 不会被复用。当前账户无法打开的进程（其他账户或受保护的进程）改为在定位窗口之后读取进程快照，仍列出同一实例时才执行；读取失败时返回 `AccessDenied`，不向窗口发送任何操作。
 
 准星拾取使用的 `app_windows::pick_at` 同样按 Z 序枚举顶层窗口，跳过不可见、最小化、被 DWM 隐藏以及鼠标穿透的分层叠层窗口。命中范围优先取 `DWMWA_EXTENDED_FRAME_BOUNDS` 与窗口自定义裁剪区，并将停止响应的替代窗口（`HungWindowFromGhostWindow`）及 `ApplicationFrameWindow` 解析到实际所属进程实例。
 

@@ -1,0 +1,82 @@
+{
+  "cancel": "Cancelar",
+  "close": "Fechar",
+  "enable": "Ativar",
+  "disable": "Desativar",
+  "delete": "Excluir",
+  "enabled": "Ativado",
+  "disabled": "Desativado",
+  "on": "Ativado",
+  "off": "Desativado",
+  "start": "Iniciar",
+  "stop": "Parar",
+  "restart": "Reiniciar",
+  "expand": "Expandir",
+  "collapse": "Recolher",
+  "none": "Nenhum",
+  "name": "Nome",
+  "status": "Status",
+  "filterColumn": "Filtrar por {column}",
+  "command": "Comando",
+  "copyName": "Copiar nome",
+  "copyPath": "Copiar caminho",
+  "openFileLocation": "Abrir local do arquivo",
+  "openFileLocationFailed": "Não foi possível abrir o local do arquivo: {error}",
+  "goToProcess": "Ir para o processo",
+  "endProcess": "Finalizar tarefa",
+  "endProcessTree": "Finalizar árvore de processos",
+  "efficiencyMode": "Modo de eficiência",
+  "privilegedService": "Serviço privilegiado",
+  "listSeparator": ", ",
+  "resource": {
+    "cpu": "CPU",
+    "memory": "Memória",
+    "disk": "Disco",
+    "network": "Rede",
+    "gpu": "GPU",
+    "npu": "NPU",
+    "battery": "Bateria",
+    "temperature": "Temperatura"
+  },
+  "languageSystem": "Seguir o Windows",
+  "keys": {
+    "space": "Espaço"
+  },
+  "edit": {
+    "cut": "Recortar",
+    "copy": "Copiar",
+    "paste": "Colar",
+    "selectAll": "Selecionar tudo"
+  },
+  "marks": {
+    "pin": "Fixar no topo",
+    "unpin": "Desafixar",
+    "pinned": "Fixado",
+    "addNote": "Adicionar nota",
+    "editNote": "Editar nota",
+    "deleteNote": "Excluir nota",
+    "note": "Nota",
+    "placeholder": "Descreva brevemente para que serve",
+    "save": "Salvar"
+  },
+  "languageName": {
+    "zhCN": "简体中文",
+    "zhTW": "繁體中文",
+    "enUS": "English",
+    "esES": "Español",
+    "deDE": "Deutsch",
+    "jaJP": "日本語",
+    "koKR": "한국어",
+    "frFR": "Français",
+    "ruRU": "Русский",
+    "trTR": "Türkçe",
+    "ptBR": "Português (Brasil)",
+    "heIL": "עברית",
+    "arSA": "العربية"
+  },
+  "build": {
+    "development": "Versão de desenvolvimento",
+    "test": "Beta",
+    "stable": "Estável"
+  }
+}

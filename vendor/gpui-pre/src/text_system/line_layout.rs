@@ -15,6 +15,15 @@ use std::{
 
 use super::LineWrapper;
 
+#[path = "line_layout/argus_rtl_wrap.rs"]
+mod argus_rtl_wrap;
+pub(crate) use argus_rtl_wrap::direction_generation;
+pub use argus_rtl_wrap::{
+    is_right_to_left_interface, is_right_to_left_paragraph, set_right_to_left_interface,
+};
+#[path = "line_layout/argus_bidi_index.rs"]
+mod argus_bidi_index;
+
 /// A laid out and styled line of text
 #[derive(Default, Debug)]
 pub struct LineLayout {
@@ -107,17 +116,6 @@ impl LineLayout {
 
     /// The x position of the character at the given index
     pub fn x_for_index(&self, index: usize) -> Pixels {
-        // Argus patch: right-to-left runs list their glyphs in visual order,
-        // so the first glyph at or after `index` in that order need not be
-        // the one of `index`; the glyph of that very index is preferred.
-        if let Some(glyph) = self
-            .runs
-            .iter()
-            .flat_map(|run| run.glyphs.iter())
-            .find(|glyph| glyph.index == index)
-        {
-            return glyph.position.x;
-        }
         for run in &self.runs {
             for glyph in &run.glyphs {
                 if glyph.index >= index {
@@ -200,103 +198,6 @@ impl LineLayout {
         };
 
         (left, right)
-    }
-
-    /// Whether the glyphs' text indices ascend, as in a layout with no
-    /// right-to-left run.
-    pub(crate) fn is_left_to_right(&self) -> bool {
-        self.runs
-            .iter()
-            .flat_map(|run| run.glyphs.iter())
-            .map(|glyph| glyph.index)
-            .is_sorted()
-    }
-
-    /// Argus patch: wraps a right-to-left layout, whose glyphs are listed in
-    /// visual order, in reading order: the first line is the rightmost part of
-    /// the line, the next one the part left of it, and so on. Returns the lines
-    /// laid end to end in one layout, each in visual order, with the boundary
-    /// of each line after the first; `None` when the line fits.
-    pub(crate) fn wrap_right_to_left(
-        &self,
-        text: &str,
-        wrap_width: Pixels,
-        max_lines: Option<usize>,
-    ) -> Option<(LineLayout, SmallVec<[WrapBoundary; 1]>)> {
-        if self.width <= wrap_width {
-            return None;
-        }
-        let glyphs: Vec<(usize, &ShapedGlyph)> = self
-            .runs
-            .iter()
-            .enumerate()
-            .flat_map(|(run_ix, run)| run.glyphs.iter().map(move |glyph| (run_ix, glyph)))
-            .collect();
-        let x = |ix: usize| {
-            glyphs
-                .get(ix)
-                .map_or(self.width, |(_, glyph)| glyph.position.x)
-        };
-        let is_space = |ix: usize| text.as_bytes().get(glyphs[ix].1.index) == Some(&b' ');
-        // The lines as glyph ranges, rightmost first.
-        let mut lines: Vec<(usize, usize)> = Vec::new();
-        let mut end = glyphs.len();
-        while end > 0 {
-            if max_lines.is_some_and(|max| lines.len() + 1 >= max) || x(end) - x(0) <= wrap_width {
-                lines.push((0, end));
-                break;
-            }
-            // The smallest start that fits, the space after a word counted
-            // out of the width; a word wider than the line is cut.
-            let fitting = (0..end).find(|&start| x(end) - x(start) <= wrap_width);
-            let mut start = (0..end)
-                .find(|&ix| ix + 1 < end && is_space(ix) && x(end) - x(ix + 1) <= wrap_width)
-                .or(fitting)
-                .unwrap_or(end - 1);
-            // A cluster of glyphs for one character stays on a line.
-            while start + 1 < end && glyphs[start].1.index == glyphs[start - 1].1.index {
-                start += 1;
-            }
-            lines.push((start, end));
-            end = start;
-        }
-        if lines.len() < 2 {
-            return None;
-        }
-        let mut runs: Vec<ShapedRun> = Vec::new();
-        let mut boundaries = SmallVec::new();
-        let mut offset = px(0.);
-        for (line_ix, &(start, end)) in lines.iter().enumerate() {
-            if line_ix > 0 {
-                boundaries.push(WrapBoundary {
-                    run_ix: runs.len(),
-                    glyph_ix: 0,
-                });
-            }
-            let mut previous_run = None;
-            for &(run_ix, glyph) in &glyphs[start..end] {
-                if previous_run != Some(run_ix) {
-                    runs.push(ShapedRun {
-                        font_id: self.runs[run_ix].font_id,
-                        glyphs: Vec::new(),
-                    });
-                    previous_run = Some(run_ix);
-                }
-                let mut glyph = glyph.clone();
-                glyph.position.x = glyph.position.x - x(start) + offset;
-                runs.last_mut()?.glyphs.push(glyph);
-            }
-            offset += x(end) - x(start);
-        }
-        let layout = LineLayout {
-            font_size: self.font_size,
-            width: offset,
-            ascent: self.ascent,
-            descent: self.descent,
-            runs,
-            len: self.len,
-        };
-        Some((layout, boundaries))
     }
 
     fn compute_wrap_boundaries(
@@ -553,6 +454,10 @@ impl WrappedLineLayout {
 
     /// Returns the pixel position for the given byte index.
     pub fn position_for_index(&self, index: usize, line_height: Pixels) -> Option<Point<Pixels>> {
+        // Argus patch: see `argus_bidi_index`.
+        if self.unwrapped_layout.goes_backward() {
+            return self.position_for_index_backward(index, line_height);
+        }
         let mut line_start_ix = 0;
         let line_end_indices = self
             .wrap_boundaries
@@ -769,7 +674,6 @@ impl LineLayoutCache {
             wrap_width,
             max_lines,
             force_width: None,
-            right_to_left: crate::text_right_to_left(),
         } as &dyn AsCacheKeyRef;
 
         let state = self.state.borrow();
@@ -790,29 +694,26 @@ impl LineLayoutCache {
         } else {
             drop(state);
             let text = SharedString::from(text);
-            let unwrapped_layout = self.layout_line::<&SharedString>(&text, font_size, runs, None);
-            // Argus patch: a right-to-left layout wraps in reading order.
-            let (unwrapped_layout, rtl_boundaries) = match wrap_width
-                .filter(|_| crate::text_right_to_left())
-                .and_then(|wrap_width| {
-                    unwrapped_layout
-                        .wrap_right_to_left(text.as_ref(), wrap_width, max_lines)
-                        .filter(|_| !unwrapped_layout.is_left_to_right())
-                }) {
-                Some((layout, boundaries)) => (Arc::new(layout), Some(boundaries)),
-                None => (unwrapped_layout, None),
-            };
-            let wrap_boundaries = if let Some(boundaries) = rtl_boundaries {
-                boundaries
-            } else if let Some(wrap_width) = wrap_width {
-                unwrapped_layout.compute_wrap_boundaries(
-                    text.as_ref(),
-                    wrap_width,
-                    max_lines,
-                    &mut self.wrap_scratch.borrow_mut(),
-                )
+            // Argus patch: see `argus_rtl_wrap`.
+            let right_to_left = wrap_width.and_then(|wrap_width| {
+                self.wrap_right_to_left(&text, font_size, runs, wrap_width, max_lines)
+            });
+            let (unwrapped_layout, wrap_boundaries) = if let Some(wrapped) = right_to_left {
+                wrapped
             } else {
-                SmallVec::new()
+                let unwrapped_layout =
+                    self.layout_line::<&SharedString>(&text, font_size, runs, None);
+                let wrap_boundaries = if let Some(wrap_width) = wrap_width {
+                    unwrapped_layout.compute_wrap_boundaries(
+                        text.as_ref(),
+                        wrap_width,
+                        max_lines,
+                        &mut self.wrap_scratch.borrow_mut(),
+                    )
+                } else {
+                    SmallVec::new()
+                };
+                (unwrapped_layout, wrap_boundaries)
             };
             let layout = Arc::new(WrappedLineLayout {
                 unwrapped_layout,
@@ -826,7 +727,6 @@ impl LineLayoutCache {
                 wrap_width,
                 max_lines,
                 force_width: None,
-                right_to_left: crate::text_right_to_left(),
             });
 
             let mut state = self.state.borrow_mut();
@@ -859,7 +759,6 @@ impl LineLayoutCache {
             wrap_width: None,
             max_lines: None,
             force_width,
-            right_to_left: crate::text_right_to_left(),
         } as &dyn AsCacheKeyRef;
 
         let state = self.state.borrow();
@@ -894,7 +793,6 @@ impl LineLayoutCache {
                 wrap_width: None,
                 max_lines: None,
                 force_width,
-                right_to_left: crate::text_right_to_left(),
             });
             let layout = Arc::new(layout);
             current_frame.lines.insert(key.clone(), layout.clone());
@@ -904,7 +802,12 @@ impl LineLayoutCache {
     }
 
     fn clear_if_font_generation_changed(&self) -> usize {
-        let font_generation = self.font_generation.load(Ordering::Acquire);
+        // Argus patch: a change of the interface's direction counts as a
+        // change of fonts (`argus_rtl_wrap::direction_generation`).
+        let font_generation = self
+            .font_generation
+            .load(Ordering::Acquire)
+            .wrapping_add(argus_rtl_wrap::direction_generation());
         if self.cached_font_generation.load(Ordering::Acquire) == font_generation {
             return font_generation;
         }
@@ -971,8 +874,6 @@ struct CacheKey {
     wrap_width: Option<Pixels>,
     max_lines: Option<usize>,
     force_width: Option<Pixels>,
-    /// Argus patch: the paragraph direction the line was shaped in.
-    right_to_left: bool,
 }
 
 #[derive(Copy, Clone, PartialEq, Eq, Hash)]
@@ -983,8 +884,6 @@ struct CacheKeyRef<'a> {
     wrap_width: Option<Pixels>,
     max_lines: Option<usize>,
     force_width: Option<Pixels>,
-    /// Argus patch: the paragraph direction the line was shaped in.
-    right_to_left: bool,
 }
 
 impl PartialEq for dyn AsCacheKeyRef + '_ {
@@ -1010,7 +909,6 @@ impl AsCacheKeyRef for CacheKey {
             wrap_width: self.wrap_width,
             max_lines: self.max_lines,
             force_width: self.force_width,
-            right_to_left: self.right_to_left,
         }
     }
 }
@@ -1060,27 +958,6 @@ mod tests {
         let state = text_system.line_layout_cache.state.borrow();
         let (key, _) = state.current_frame.lines.iter().next().unwrap();
         assert_eq!(key.text.as_ptr(), text.as_ptr());
-    }
-
-    #[test]
-    fn a_line_shaped_in_one_paragraph_direction_is_not_reused_in_the_other() {
-        let key = |right_to_left| CacheKeyRef {
-            text: "مرحبا Argus 123",
-            font_size: px(14.),
-            runs: &[],
-            wrap_width: None,
-            max_lines: None,
-            force_width: None,
-            right_to_left,
-        };
-        let hash = |key: CacheKeyRef| {
-            let mut hasher = std::collections::hash_map::DefaultHasher::new();
-            key.hash(&mut hasher);
-            hasher.finish()
-        };
-        assert_eq!(key(true), key(true));
-        assert_ne!(key(true), key(false));
-        assert_ne!(hash(key(true)), hash(key(false)));
     }
 
     #[test]

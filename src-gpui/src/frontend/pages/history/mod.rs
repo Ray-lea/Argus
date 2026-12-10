@@ -161,9 +161,10 @@ fn local_midnight(ts: i64) -> i64 {
         .unwrap_or(ts - ts.rem_euclid(series::DAY))
 }
 fn month_day(ts: i64) -> String {
-    let Some(t) = local(ts) else {
-        return label("format.missing");
-    };
+    local(ts).map_or_else(|| label("format.missing"), month_day_of)
+}
+/// `month_day` of a local time.
+fn month_day_of(t: time::OffsetDateTime) -> String {
     // The month as the locale names it: a number in Chinese, an abbreviation in English.
     let names = label("format.monthNames");
     let month = names
@@ -174,9 +175,10 @@ fn month_day(ts: i64) -> String {
     tr!("format.monthDay", month = month, day = t.day())
 }
 fn clock(ts: i64, seconds: bool) -> String {
-    let Some(t) = local(ts) else {
-        return label("format.missing");
-    };
+    local(ts).map_or_else(|| label("format.missing"), |t| clock_of(t, seconds))
+}
+/// `clock` of a local time.
+fn clock_of(t: time::OffsetDateTime, seconds: bool) -> String {
     if seconds {
         format!("{:02}:{:02}:{:02}", t.hour(), t.minute(), t.second())
     } else {
@@ -190,15 +192,17 @@ fn same_day(a: i64, b: i64) -> bool {
 /// offset (daylight saving time), where an hour can repeat.
 fn with_offset(text: String, ts: i64, needed: bool) -> String {
     match local(ts) {
-        Some(time) if needed => {
-            tr!(
-                "history.withOffset",
-                time = text,
-                offset = crate::regional::offset_label(time.offset())
-            )
-        }
+        Some(time) if needed => offset_text(text, time.offset()),
         _ => text,
     }
+}
+/// A time followed by its UTC offset.
+fn offset_text(text: String, offset: time::UtcOffset) -> String {
+    tr!(
+        "history.withOffset",
+        time = text,
+        offset = crate::regional::offset_label(offset)
+    )
 }
 /// A date and a time of day, joined as the language writes them.
 fn date_time(date: String, time: String) -> String {
@@ -219,11 +223,50 @@ fn moment_label(ts: i64, seconds: bool) -> String {
 }
 /// A span of time between two moments, the date said once when they share it.
 fn range_label(from: i64, to: i64, seconds: bool) -> String {
-    if same_day(from, to) {
-        times_span(moment_label(from, seconds), clock(to, seconds))
-    } else {
-        dates_span(moment_label(from, seconds), moment_label(to, seconds))
+    span_label(from, to, seconds).0
+}
+/// `range_label`, and whether its ends carry their UTC offsets (`local_span`).
+fn span_label(from: i64, to: i64, seconds: bool) -> (String, bool) {
+    match (local(from), local(to)) {
+        (Some(start), Some(end)) => local_span(start, end, seconds),
+        _ => (label("format.missing"), false),
     }
+}
+/// A span between two local times, the date said once when they share it,
+/// and whether its ends carry their UTC offsets. Across a change of the
+/// offset (daylight saving time) an hour repeats, and the clock alone can
+/// show the end before the start: there each end carries its own, as the
+/// calendar's hours do (`picker`).
+fn local_span(
+    start: time::OffsetDateTime,
+    end: time::OffsetDateTime,
+    seconds: bool,
+) -> (String, bool) {
+    let moment = |t| date_time(month_day_of(t), clock_of(t, seconds));
+    let one_day = start.date() == end.date();
+    let (from, to) = (
+        moment(start),
+        if one_day {
+            clock_of(end, seconds)
+        } else {
+            moment(end)
+        },
+    );
+    let split = start.offset() != end.offset();
+    let (from, to) = if split {
+        (
+            offset_text(from, start.offset()),
+            offset_text(to, end.offset()),
+        )
+    } else {
+        (from, to)
+    };
+    let text = if one_day {
+        times_span(from, to)
+    } else {
+        dates_span(from, to)
+    };
+    (text, split)
 }
 /// A clock tick: the date at midnight or for whole days, else the time.
 fn tick_label(ts: i64, step: i64) -> String {
@@ -572,9 +615,31 @@ impl Desktop {
         if self.perf.history_glide_queued || !shown {
             return;
         }
+        let mode = self.charts.clock.borrow().mode;
+        if !matches!(mode, motion::Mode::Fluid | motion::Mode::Balanced) {
+            self.perf.history.gliding = None;
+            self.perf.history.last_glide_at = None;
+            return;
+        }
+        let refresh = motion::frame_period(motion::Mode::Fluid, window.refresh_interval(cx));
+        let every = (motion::frame_period(mode, Some(refresh)).as_secs_f64()
+            / refresh.as_secs_f64())
+        .round()
+        .clamp(1., 16.) as u8;
+        let vblanks = if every > 1 {
+            self.perf.history.last_glide_at.map_or(1, |last| {
+                let target = refresh * u32::from(every);
+                let remaining = target.saturating_sub(last.elapsed());
+                ((remaining.as_secs_f64() / refresh.as_secs_f64())
+                    .round()
+                    .clamp(1., f64::from(every))) as u8
+            })
+        } else {
+            1
+        };
         self.perf.history_glide_queued = true;
         let owner = cx.entity().downgrade();
-        window.on_next_frame(move |window, cx| {
+        window.on_next_frame_after_vblanks(vblanks, move |window, cx| {
             let _ = owner.update(cx, |this, cx| {
                 this.perf.history_glide_queued = false;
                 this.history_glide(window, cx);
@@ -592,6 +657,7 @@ impl Desktop {
     fn history_glide(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.nav.page != Page::History || !self.history_flowing(cx) {
             self.perf.history.gliding = None;
+            self.perf.history.last_glide_at = None;
             return;
         }
         // While the page slides in, the curves move with it as drawn: every
@@ -600,19 +666,35 @@ impl Desktop {
         if self.nav.page_enter_pending || self.page_entering(cx) {
             return;
         }
-        let Some(gliding) = &mut self.perf.history.gliding else {
+        if self.perf.history.gliding.is_none() {
             return;
-        };
+        }
         let mode = self.charts.clock.borrow().mode;
-        self.perf.history.glide_frames = self.perf.history.glide_frames.wrapping_add(1);
+        if !matches!(mode, motion::Mode::Fluid | motion::Mode::Balanced) {
+            self.perf.history.gliding = None;
+            self.perf.history.last_glide_at = None;
+            return;
+        }
         let refresh = motion::frame_period(motion::Mode::Fluid, window.refresh_interval(cx));
         let every = (motion::frame_period(mode, Some(refresh)).as_secs_f64()
             / refresh.as_secs_f64())
         .round()
-        .max(1.) as u64;
-        if !self.perf.history.glide_frames.is_multiple_of(every) {
-            return;
+        .clamp(1., 16.) as u32;
+        if every > 1 {
+            let now = Instant::now();
+            let due = self.perf.history.last_glide_at.is_none_or(|last| {
+                now.saturating_duration_since(last) + refresh / 2 >= refresh * every
+            });
+            if !due {
+                return;
+            }
+            self.perf.history.last_glide_at = Some(now);
+        } else {
+            self.perf.history.last_glide_at = None;
         }
+        let Some(gliding) = &mut self.perf.history.gliding else {
+            return;
+        };
         let elapsed = gliding.drawn.elapsed();
         let moved = elapsed < gliding.step && {
             let end = gliding.end + elapsed.as_secs_f64() * 1000.;
@@ -646,6 +728,25 @@ impl Desktop {
     /// Whether the window follows the newest readings (the live button says so).
     pub(in crate::frontend) fn history_follows(&self) -> bool {
         self.perf.history.follow
+    }
+
+    /// Whether the history page currently draws its process table search box.
+    pub(in crate::frontend) fn history_has_search(&self) -> bool {
+        self.perf.history.source == Source::System
+    }
+
+    /// Whether a history input stored in `overlay.inputs` is currently drawn.
+    pub(in crate::frontend) fn history_input_drawn(&self, key: &str) -> bool {
+        match key {
+            "historyFrom" | "historyTo" => {
+                self.overlay.modal.is_some() && self.perf.history.picker.is_some()
+            }
+            "historySearch" => self.nav.page == Page::History && self.history_has_search(),
+            "historyReadingSearch" => {
+                self.nav.page == Page::History && self.perf.history.chooser.is_some()
+            }
+            _ => false,
+        }
     }
 
     /// The range chosen through the preference (the test controls' `historyRange`).
@@ -2112,6 +2213,9 @@ impl Desktop {
             "page": h.source.as_str(),
             "follow": h.follow,
             "picker": h.picker.is_some(),
+            "pickerState": h.picker.as_ref().map(|picker| {
+                picker.inspect(self.prefs.get::<bool>("history.overview", false))
+            }),
             "chooser": self.history_chooser_state(cx),
             "ranges": self.history_ranges_active(),
             "axesMoving": h.axes_moving,

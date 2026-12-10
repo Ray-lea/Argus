@@ -10,6 +10,9 @@ use collections::{FxHashMap, FxHashSet};
 use slotmap::{DefaultKey, KeyData, SecondaryMap};
 use smallvec::SmallVec;
 use std::{any::Any, fmt::Debug, ops::Range};
+
+#[path = "taffy/argus_mirror.rs"]
+mod argus_mirror;
 use taffy::{
     TaffyTree, TraversePartialTree as _,
     geometry::{Point as TaffyPoint, Rect as TaffyRect, Size as TaffySize},
@@ -144,6 +147,8 @@ pub struct TaffyLayoutEngine {
     /// Unrounded absolute border-box top-left per-node coordinate in device pixels.
     absolute_outer_origins: FxHashMap<LayoutId, Point<f32>>,
     computed_layouts: FxHashSet<LayoutId>,
+    /// Argus patch: see `argus_mirror`.
+    mirror: argus_mirror::Mirror,
     layout_bounds_scratch_space: Vec<LayoutId>,
 }
 
@@ -209,6 +214,7 @@ impl TaffyLayoutEngine {
             absolute_layout_bounds: FxHashMap::default(),
             absolute_outer_origins: FxHashMap::default(),
             computed_layouts: FxHashSet::default(),
+            mirror: argus_mirror::Mirror::default(),
             layout_bounds_scratch_space: Vec::new(),
         }
     }
@@ -222,6 +228,7 @@ impl TaffyLayoutEngine {
         self.absolute_layout_bounds.clear();
         self.absolute_outer_origins.clear();
         self.computed_layouts.clear();
+        self.mirror.clear();
     }
 
     /// Clears the layout cache when the window's scale factor changes. Taffy stores styles
@@ -251,6 +258,7 @@ impl TaffyLayoutEngine {
         self.absolute_layout_bounds.clear();
         self.absolute_outer_origins.clear();
         self.computed_layouts.clear();
+        self.mirror.clear();
         if let (Some(stats), Some(started)) = (self.stats.as_mut(), started) {
             println!(
                 "{{\"event\":\"layout-work\",\"nodes\":{},\"roots\":{},\"computeUs\":{},\"measureUs\":{},\"measures\":{},\"boundsUs\":{},\"clearUs\":{}}}",
@@ -724,7 +732,18 @@ impl TaffyLayoutEngine {
                     .absolute_outer_origins
                     .get(&parent_id)
                     .expect("parent absolute outer origin should be cached");
-                parent_origin + Point::from(layout_location)
+                // Argus patch: see `argus_mirror`.
+                let mut location = layout_location;
+                if crate::is_right_to_left_interface() {
+                    let parent_width = self
+                        .taffy
+                        .layout(parent_id.into())
+                        .expect(EXPECT_MESSAGE)
+                        .size
+                        .width;
+                    location.x = self.mirror.place(id, parent_id, location.x, layout_size.width, parent_width);
+                }
+                parent_origin + Point::from(location)
             }
             None => Point::from(layout_location),
         };
@@ -844,9 +863,6 @@ macro_rules! layout_style {
         struct LayoutStyle {
             rem_size: Pixels,
             scale_factor: f32,
-            // Argus patch: the direction the style was converted in; a cached
-            // node converted in the other one must be converted again.
-            right_to_left: bool,
             $($field: $field_type,)*
         }
 
@@ -855,7 +871,6 @@ macro_rules! layout_style {
                 Self {
                     rem_size,
                     scale_factor,
-                    right_to_left: crate::argus_direction::right_to_left(),
                     $($field: Clone::clone(&style.$field),)*
                 }
             }
@@ -863,7 +878,6 @@ macro_rules! layout_style {
             fn matches(&self, style: &Style, rem_size: Pixels, scale_factor: f32) -> bool {
                 self.rem_size == rem_size
                     && self.scale_factor == scale_factor
-                    && self.right_to_left == crate::argus_direction::right_to_left()
                     $(&& self.$field == style.$field)*
             }
         }
@@ -950,25 +964,20 @@ impl LayoutStyle {
             overflow: self.overflow.into(),
             scrollbar_width: self.scrollbar_width.to_taffy(rem_size, scale_factor),
             position: self.position.into(),
-            inset: crate::argus_direction::mirrored(&self.inset).to_taffy(rem_size, scale_factor),
+            inset: self.inset.to_taffy(rem_size, scale_factor),
             size: self.size.to_taffy(rem_size, scale_factor),
             min_size: self.min_size.to_taffy(rem_size, scale_factor),
             max_size: self.max_size.to_taffy(rem_size, scale_factor),
             aspect_ratio: self.aspect_ratio,
-            margin: crate::argus_direction::mirrored(&self.margin).to_taffy(rem_size, scale_factor),
-            padding: crate::argus_direction::mirrored(&self.padding)
-                .to_taffy(rem_size, scale_factor),
-            border: border_widths_to_taffy(
-                &crate::argus_direction::mirrored(&self.border_widths),
-                rem_size,
-                scale_factor,
-            ),
+            margin: self.margin.to_taffy(rem_size, scale_factor),
+            padding: self.padding.to_taffy(rem_size, scale_factor),
+            border: border_widths_to_taffy(&self.border_widths, rem_size, scale_factor),
             align_items: self.align_items.map(Into::into).unwrap_or_default(),
             align_self: self.align_self.map(|x| x.into()),
             align_content: self.align_content.map(Into::into).unwrap_or_default(),
             justify_content: self.justify_content.map(Into::into).unwrap_or_default(),
             gap: self.gap.to_taffy(rem_size, scale_factor),
-            flex_direction: crate::argus_direction::flex_direction(self.flex_direction).into(),
+            flex_direction: self.flex_direction.into(),
             flex_wrap: self.flex_wrap.into(),
             flex_basis: self.flex_basis.to_taffy(rem_size, scale_factor),
             flex_grow: self.flex_grow,

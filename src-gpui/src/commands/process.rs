@@ -65,14 +65,14 @@ pub fn open_native_task_manager() -> Result<(), String> {
 
 pub fn manage_task_manager(
     action: argus_service::taskmgr::ManageTaskmgrAction,
-) -> Result<argus_service::taskmgr::Status, String> {
+) -> Result<argus_service::taskmgr::Status, crate::help::Guided> {
     argus_service::taskmgr::manage(action).map_err(|failure| {
         log::warn!(
             "task manager {} failed {}",
             argus_core::diagnostics::action(action.as_str()),
             failure.log()
         );
-        crate::errors::format_taskmgr_error(&failure.error)
+        crate::errors::taskmgr_failure(&failure.error)
     })
 }
 
@@ -101,8 +101,13 @@ pub(crate) fn set_extra_counters(state: &AppState, rows: argus_core::ExtraCounte
     app_commands::set_extra_counters(&state.sampler, rows, fill);
 }
 
-pub fn process_details(pid: u32, path: Option<String>) -> ProcessDetails {
-    app_commands::process_details(pid, path)
+pub fn process_details(pid: u32, create_time: Option<i64>, path: Option<String>) -> ProcessDetails {
+    match create_time {
+        Some(ct) => {
+            app_commands::process_details_instance(pid, argus_core::ProcessBirthMs(ct), path)
+        }
+        None => app_commands::process_details(pid, path),
+    }
 }
 
 /// Reads a disk's details, on the caller's worker thread. The read reaches the
@@ -255,6 +260,7 @@ pub fn control_process_window(
     state: &AppState,
     pid: u32,
     create_time: i64,
+    window: Option<isize>,
     action: WindowAction,
 ) -> Result<(), crate::app_command::HostActionError> {
     app_commands::control_process_window(
@@ -263,6 +269,7 @@ pub fn control_process_window(
         &HostShellPort(None),
         pid,
         create_time,
+        window,
         action,
     )
     .map_err(Into::into)

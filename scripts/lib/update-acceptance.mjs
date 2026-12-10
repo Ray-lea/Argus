@@ -1,6 +1,10 @@
 // What scripts/update-acceptance.mjs decides: which published builds must
 // accept a new release, and what their check reported.
+import { createHash } from "node:crypto";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { t } from "./console-language.mjs";
+import { verifyPeArchitecture } from "./windows-target.mjs";
 
 const CHANNELS = ["latest.json", "beta.json"];
 const FULL_VERSION = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
@@ -25,12 +29,20 @@ async function noStableRelease(listUrl, request) {
   }
 }
 
-export async function readPublishedChannels(releases, listUrl, request) {
+// scripts/publish-beta.mjs renames beta.json away and the new one into place
+// within moments: a manifest counts as missing after three reads 2 s apart.
+export async function readPublishedChannels(releases, listUrl, request, { pause = (ms) => new Promise((resume) => setTimeout(resume, ms)) } = {}) {
   const manifests = [];
   const missing = [];
   for (const channel of CHANNELS) {
     try {
-      const response = await request(`${releases}/latest/download/${channel}`);
+      let response;
+      for (let read = 1; ; read++) {
+        response = await request(`${releases}/latest/download/${channel}`);
+        if (response.status !== 404 || read === 3) break;
+        await response.body?.cancel();
+        await pause(2000);
+      }
       if (response.status === 404) {
         missing.push(channel);
       } else {
@@ -106,6 +118,57 @@ export function checksumOf(sums, name) {
     if (match && match[2] === name) return match[1].toLowerCase();
   }
   return null;
+}
+
+/** The installer a release publishes for an architecture (x64, arm64). */
+export const installerName = (version, arch) => `Argus_${version}_${arch}-setup.exe`;
+
+/** The installer's copy of the program it installs (packaging/windows/installer-template.nsi). */
+export const INSTALLED_PROGRAM = "$PLUGINSDIR\\argus-installer.exe";
+
+/**
+ * The update signature of a build's installer, from a channel manifest that
+ * offers the build: the entry for the architecture, picked as the updater does
+ * (src-gpui/src/platform/windows.rs: the plain key before the -nsis one).
+ */
+export function installerEntry(manifests, version, arch) {
+  const platform = arch === "arm64" ? "windows-aarch64" : "windows-x86_64";
+  for (const manifest of manifests) {
+    if (typeof manifest?.version !== "string" || manifest.version.replace(/^v/, "") !== version) continue;
+    const entry = manifest.platforms?.[platform] ?? manifest.platforms?.[`${platform}-nsis`];
+    if (typeof entry?.signature === "string" && entry.signature) return entry;
+  }
+  throw Error(t(`通道清单中没有 ${version}（${arch}）安装包的签名`, `No channel manifest has the installer signature of ${version} (${arch})`));
+}
+
+/**
+ * Downloads a published build's portable executable into `folder` for the
+ * check to run, once it is known to be the program that release shipped.
+ * SHA256SUMS.txt comes from the same place as the executable and cannot vouch
+ * for it alone: the same version's installer must also pass `checkSignature`
+ * (the update signature by the keys in resources/app.json, bound to the
+ * version), and `extract` must find this very program in it. Returns the
+ * executable's path; throws why not.
+ */
+export async function fetchPublished(version, arch, { manifests, folder, download, checkSignature, extract }) {
+  const name = portableName(version, arch);
+  const image = await download(name);
+  const expected = checksumOf((await download("SHA256SUMS.txt")).toString("utf8"), name);
+  if (createHash("sha256").update(image).digest("hex") !== expected)
+    throw Error(t(`${name} 与发布的 SHA256SUMS.txt 不符`, `${name} does not match the published SHA256SUMS.txt`));
+  const entry = installerEntry(manifests, version, arch);
+  // check-signature finds the signatures beside the installer, by its release name.
+  const setup = join(folder, installerName(version, arch));
+  writeFileSync(setup, await download(installerName(version, arch)));
+  writeFileSync(`${setup}.sig`, entry.signature);
+  if (typeof entry.pqSignature === "string") writeFileSync(`${setup}.pqsig`, entry.pqSignature);
+  checkSignature(version, setup);
+  if (!extract(setup, image.length).equals(image))
+    throw Error(t(`${name} 与已验签的安装包中的程序不同`, `${name} differs from the program in its signed installer`));
+  verifyPeArchitecture(image, arch);
+  const exe = join(folder, name);
+  writeFileSync(exe, image);
+  return exe;
 }
 
 /** The check's JSON report (its last line of output), or an error saying why there is none. */

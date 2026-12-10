@@ -1,0 +1,408 @@
+{
+  "metric": {
+    "peak": "En yüksek {value}"
+  },
+  "copied": {
+    "name": "Ad",
+    "namePid": "Ad ve PID"
+  },
+  "noRecordAt": "Bu anda kayıt yok",
+  "earliest": "En eski kayıt",
+  "note": "Genellikle 5 saniyede bir kaydedilir; arka plan örneklemesi daha yavaşsa daha seyrek. Son 10 dakika için her örnek kullanılabilir.",
+  "off": "Geçmiş kaydı kapalı. <link>Ayarlar'ı aç</link>",
+  "watch": {
+    "title": "İşlem gözlemi",
+    "empty": "Bir programın bellek, CPU, GPU, disk ve ağ değerlerini, en yoğunlar listesinin altına düşse bile kaydetmeye devam etmek için işlemin bağlam menüsünden veya ayrıntılarından “İşlemi izle”yi seçin.",
+    "openProcesses": "İşlemler'e git",
+    "start": "İşlemi izle",
+    "stop": "Kaydı durdur",
+    "delete": "Kaydı sil",
+    "note": "Aynı yoldan yapılan her başlatma ayrı kaydedilir. Veriler en fazla 7 gün tutulur. Depolama dolarsa eski veriler daha erken temizlenir. Durdurmak verileri korur. Silmek gözlemi sonlandırır ve kaydı siler. Argus'u yeniden başlattıktan sonra gözlemi yeniden başlatın.",
+    "metric": {
+      "memory": "Özel çalışma kümesi",
+      "commit": "Özel kaydetme"
+    },
+    "state": {
+      "recording": "Kaydediliyor",
+      "gap": "Geçerli örnek yok",
+      "exited": "Bu örnek sonlandı",
+      "stopped": "Kayıt durduruldu",
+      "interrupted": "Kayıt kesildi; sürdürülmedi",
+      "limit": "Kayıt sınırına ulaşıldı"
+    },
+    "error": {
+      "unavailable": "Örnekleyici zamanında yanıt vermedi. Sonuç bilinmiyor; yeniden denemeden önce kayıt durumunu denetleyin.",
+      "identity": "Seçilen örnek doğrulanamadı. Yenileyip tekrar deneyin.",
+      "access": "Bu örnek geçerli izinlerle okunamıyor.",
+      "existing": "Zaten bir gözlem var. Başka birini başlatmadan önce onu durdurup silin.",
+      "missing": "Gözlem yok.",
+      "storage": "Kayıt okunamadı veya yazılamadı. Kayıt durduruldu.",
+      "invalid": "Kayıt bozuk veya desteklenmeyen bir biçim kullanıyor. Silinebilir."
+    },
+    "runSummary": "{shown}/{total} başlatma gösteriliyor; bu başlatmada {points} kayıtlı nokta",
+    "damaged": "Bazı kayıtlar bozuk. Etkilenen aralıklar boş.",
+    "earlierRuns": "Önceki başlatmalar",
+    "latestRuns": "Son başlatmalar",
+    "waiting": "Başka bir başlatma bekleniyor",
+    "liveCount": "{count} çalışıyor",
+    "unconfirmed": "Aynı adlı {count} örnek doğrulanamadı; dakikada bir yeniden deneniyor.",
+    "column": {
+      "pid": "PID",
+      "started": "Başlangıç",
+      "last": "Son kayıt",
+      "duration": "Süre",
+      "points": "Kayıtlar",
+      "state": "Durum"
+    }
+  },
+  "instanceUnavailable": "{name} işleminin kaydedilen örneği (PID {pid}) sonlandı veya kimliği doğrulanamıyor.",
+  "range": {
+    "5m": "5 dakika",
+    "1h": "1 saat",
+    "3h": "3 saat",
+    "6h": "6 saat",
+    "1d": "1 gün",
+    "3d": "3 gün",
+    "7d": "7 gün",
+    "30d": "30 gün",
+    "all": "Tümü",
+    "custom": "Özel",
+    "customMenu": "Özel…"
+  },
+  "now": "Şimdi",
+  "withOffset": "{time} ({offset})",
+  "live": {
+    "on": "Canlı",
+    "onTitle": "En son değerleri izlemeyi duraklat",
+    "off": "En sona dön",
+    "offTitle": "En son değerleri izlemeyi sürdür (grafiğe sağ tıklayın veya End tuşuna basın)"
+  },
+  "toast": {
+    "latest": "En sona dönüldü",
+    "paused": "Güncellemeler duraklatıldı"
+  },
+  "menu": {
+    "band": "En düşükten en yükseğe aralığı göster",
+    "settings": "Geçmiş ayarları…",
+    "needsService": "Ayrıcalıklı hizmet gerekir",
+    "notRecorded": "Kaydedilmiyor",
+    "curve": "Eğriyi grafikte göster",
+    "curveOff": "Eğriyi grafikten kaldır",
+    "copy": "Adı ve PID'yi kopyala",
+    "none": "Yok",
+    "showTitle": "Geçerli şeritte göster",
+    "addTitle": "Şerit ekle",
+    "overlayTitle": "İkinci bir değeri üst üste bindir (sağ eksen)",
+    "byService": "Ayrıcalıklı hizmet tarafından sağlanır"
+  },
+  "group": {
+    "cpu": "İşlemci",
+    "memory": "Bellek",
+    "disk": "Depolama",
+    "network": "Ağ",
+    "gpu": "Grafik",
+    "battery": "Pil",
+    "system": "Sistem"
+  },
+  "reading": {
+    "long": {
+      "cpu": "CPU kullanımı",
+      "memUsed": "Kullanılan bellek",
+      "disk": "Disk okuma ve yazma",
+      "network": "Ağ gönderme ve alma",
+      "gpu": "GPU kullanımı",
+      "battery": "Pil şarjı",
+      "cpuKernel": "CPU çekirdek süresi",
+      "cpuClock": "CPU hızı",
+      "cpuPower": "CPU paket gücü",
+      "cpuTemp": "CPU sıcaklığı",
+      "cpuVoltage": "CPU çekirdek voltajı",
+      "commitUsed": "Kaydedilen bellek",
+      "memCached": "Önbellekteki bellek",
+      "memCompressed": "Sıkıştırılmış bellek",
+      "pagedPool": "Disk belleğine alınan havuz",
+      "nonpagedPool": "Disk belleğine alınmayan havuz",
+      "batteryRate": "Pil şarj ve deşarj gücü",
+      "batteryVoltage": "Pil voltajı",
+      "batteryTemp": "Pil sıcaklığı",
+      "processes": "İşlemler",
+      "threads": "İş parçacıkları",
+      "handles": "Tanıtıcılar"
+    },
+    "short": {
+      "cpuKernel": "Çekirdek süresi",
+      "cpuClock": "CPU hızı",
+      "cpuPower": "CPU gücü",
+      "cpuTemp": "CPU sıc.",
+      "cpuVoltage": "CPU voltajı",
+      "commitUsed": "Kaydedilen",
+      "memCached": "Önbellekte",
+      "memCompressed": "Sıkıştırılmış",
+      "pagedPool": "Disk bel. havuz",
+      "nonpagedPool": "Disk bel. olmayan havuz",
+      "batteryRate": "Pil gücü",
+      "batteryVoltage": "Pil voltajı",
+      "batteryTemp": "Pil sıc."
+    }
+  },
+  "device": {
+    "fan": "Fan {name}",
+    "diskOf": "{name} okuma ve yazma",
+    "nicOf": "{name} gönderme ve alma",
+    "diskActive": "{name} etkin süresi",
+    "diskResponse": "{name} ortalama yanıt süresi",
+    "deviceTemp": "{name} sıcaklığı",
+    "gpuUtil": "{name} kullanımı",
+    "gpuDedicated": "{name} ayrılmış GPU belleği",
+    "gpuShared": "{name} paylaşılan GPU belleği",
+    "gpuPower": "{name} gücü",
+    "gpuClock": "{name} hızı",
+    "gpuFan": "{name} fanı"
+  },
+  "part": {
+    "read": "Okuma",
+    "write": "Yazma",
+    "receive": "Alma",
+    "send": "Gönderme"
+  },
+  "gap": {
+    "sleep": "Uyku",
+    "shutdown": "Kapatıldı veya yeniden başlatıldı",
+    "notRunning": "Argus çalışmıyordu",
+    "off": "Kayıt kapalı",
+    "unknown": "Kayıt yok",
+    "tip": "Kayıt yok: {reason}",
+    "missing": "Geçerli örnek yok"
+  },
+  "duration": {
+    "seconds": {
+      "one": "{count} saniye",
+      "other": "{count} saniye"
+    },
+    "minutes": {
+      "one": "{count} dakika",
+      "other": "{count} dakika"
+    },
+    "hoursMinutes": "{hours} sa {minutes} dk",
+    "daysHours": "{days} g {hours} sa"
+  },
+  "drop": {
+    "overlay": "Bu şeride bindir (sağ eksen)",
+    "lane": "Yeni şerit",
+    "move": "Buraya taşı"
+  },
+  "lane": {
+    "add": "Şerit",
+    "addTitle": "Şerit ekle",
+    "grip": "Yeniden sıralamak için sürükleyin",
+    "remove": "Bu şeridi kaldır"
+  },
+  "overlay": {
+    "add": "Bindir",
+    "addTitle": "Sağ eksende ikinci bir değeri üst üste bindir",
+    "shared": "Sol ekseni paylaşır",
+    "right": "Sağ eksen",
+    "remove": "Bindirmeyi kaldır",
+    "change": "Bindirilen değeri değiştir"
+  },
+  "unrecorded": {
+    "title": "{name} için kayıt yok",
+    "hint": "Gerekli cihaz veya sayaç kullanılamıyor olabilir.",
+    "serviceTitle": "{name} için ayrıcalıklı hizmet gerekir",
+    "serviceHint": "Kayıt, hizmet etkinleştirildikten sonraki ilk örnekle başlar. Önceki aralıklar boş kalır.",
+    "install": "Ayrıcalıklı hizmeti yükle…",
+    "sensorsState": "Çekirdek sensörleri: {state}",
+    "sensorsOff": "Çekirdek sensörleri kapalı",
+    "permissions": "İzinler'e git"
+  },
+  "tip": {
+    "second": "Saniyelik değer",
+    "every": "Her {seconds} sn'de bir değer",
+    "frame": "5 saniyelik kayıt",
+    "average": "Ortalama",
+    "allGpus": "Tüm GPU'lardaki kullanım (GPU başına kaydedilmez)",
+    "hint": "Sabitlemek için tıklayın · En son için sağ tıklayın · Temizlemek için Esc",
+    "otherPrograms": {
+      "one": "{count} diğer program",
+      "other": "{count} diğer program"
+    }
+  },
+  "tab": {
+    "add": "Yeni şeritte göster",
+    "title": "Geçerli şeritte göstermek için tıklayın; bindirmek veya şerit eklemek için grafiğe sürükleyin",
+    "more": "Diğer değerler"
+  },
+  "table": {
+    "latest": "{time} anındaki işlemler (en son)",
+    "moment": "{time} anındaki işlemler",
+    "range": "{range} aralığındaki işlemler",
+    "pid": "PID {pid}",
+    "loading": "Okunuyor…",
+    "modeMoment": "An",
+    "modeRange": "Aralık",
+    "columns": "Sütunlar",
+    "chooser": {
+      "moment": "“An” sütunları",
+      "range": "“Aralık” sütunları"
+    },
+    "trend": "Eğilim minik grafikleri",
+    "resetColumns": "Varsayılan sütunları geri yükle",
+    "rest": {
+      "one": "{count} işlem daha",
+      "other": "{count} işlem daha"
+    },
+    "search": "İşlem ara",
+    "emptyRange": "Bu aralıkta kaydedilmiş işlem yok",
+    "netService": "Standart izinlerle işlem başına ağ kullanımını kaydetmek için ayrıcalıklı hizmet gerekir.",
+    "live": "En son işlemler"
+  },
+  "column": {
+    "moment": {
+      "cpu": "CPU",
+      "mem": "Bellek",
+      "disk": "Disk",
+      "diskRead": "Disk okuma",
+      "diskWrite": "Disk yazma",
+      "io": "I/O",
+      "net": "Ağ",
+      "gpu": "GPU",
+      "gpuMem": "Ayrılmış GPU belleği",
+      "power": "Güç kullanımı",
+      "threads": "İş parçacıkları",
+      "handles": "Tanıtıcılar"
+    },
+    "range": {
+      "cpu": "Ortalama CPU",
+      "cpuMax": "En yüksek CPU",
+      "mem": "En yüksek bellek",
+      "disk": "Diskten okunan ve yazılan",
+      "diskRead": "Diskten okunan",
+      "diskWrite": "Diske yazılan",
+      "io": "Aktarılan I/O",
+      "net": "Ağda aktarılan",
+      "gpu": "Ortalama GPU",
+      "gpuMem": "En yüksek ayrılmış GPU belleği",
+      "power": "Güç kullanımı",
+      "seen": "Kaydedilen süre",
+      "threads": "İş parçacıkları",
+      "handles": "Tanıtıcılar"
+    },
+    "trend": "Eğilim · {name}",
+    "trendTitle": "Seçilen aralıktaki değişim, en üst şeridin değeriyle"
+  },
+  "trend": {
+    "cpu": "CPU",
+    "mem": "Bellek",
+    "disk": "Disk",
+    "net": "Ağ",
+    "gpu": "GPU"
+  },
+  "clearCursor": "İmleci temizle (Esc)",
+  "selection": {
+    "zoom": "Seçime yakınlaştır"
+  },
+  "copy": {
+    "text": "{name} (PID {pids})"
+  },
+  "error": {
+    "directory": "Tam yoluyla belirtilen yazılabilir bir klasör seçin; yeni ve geçerli konum birbirini içeremez.",
+    "standardRights": "Standart izinlerle çalışan Argus bu klasöre yazamaz; standart izinlerle başlatıldığında geçmiş kaydedilemez. Başka bir klasör seçin.",
+    "move": "Geçmiş taşınamadı. Hedefte aynı adlı dosyalar olup olmadığını ve iki klasörün erişim haklarını denetleyin.",
+    "save": "Geçmiş ayarları kaydedilemedi.",
+    "open": "Geçmiş klasörü Dosya Gezgini'nde açılamadı.",
+    "clear": "Geçmiş temizlenemedi. Klasörün izinlerini ve dosyalarının kullanımda olup olmadığını denetleyin."
+  },
+  "picker": {
+    "title": "Özel zaman aralığı",
+    "last5m": "Son 5 dakika",
+    "last15m": "Son 15 dakika",
+    "last1h": "Son saat",
+    "last6h": "Son 6 saat",
+    "last24h": "Son 24 saat",
+    "today": "Bugün",
+    "yesterday": "Dün",
+    "last7d": "Son 7 gün",
+    "last30d": "Son 30 gün",
+    "all": "Tüm kayıtlar",
+    "month": "{month} {year}",
+    "weekdays": "Pt Sa Ça Pe Cu Ct Pz",
+    "start": "Başlangıç",
+    "end": "Bitiş",
+    "apply": "Uygula",
+    "follow": "Bitiş şimdi olduğunda en son kayıtları izle",
+    "overview": "30 günlük genel bakışı ve olayları göster",
+    "dayTip": {
+      "one": "{date} · {count} saat kaydedildi · CPU ortalaması {cpu}",
+      "other": "{date} · {count} saat kaydedildi · CPU ortalaması {cpu}"
+    },
+    "error": {
+      "format": "Zamanları {example} biçiminde girin",
+      "order": "Bitiş, başlangıçtan sonra olmalı",
+      "none": "O sırada hiçbir şey kaydedilmedi (ilk kayıt {first} tarihinden)",
+      "empty": "Henüz kayıt yok"
+    },
+    "heatTitle": "30 günlük genel bakış",
+    "heatHint": "Her saat için bir hücre",
+    "noRecord": "Kayıt yok",
+    "heat": {
+      "cpu": "CPU kullanımı",
+      "gpu": "GPU kullanımı",
+      "mem": "Bellek kullanımı",
+      "temp": "CPU sıcaklığı",
+      "net": "Ağ alımı"
+    },
+    "eventsTitle": "Olaylar",
+    "eventsCount": {
+      "one": "{range} · {count} olay",
+      "other": "{range} · {count} olay"
+    },
+    "noEvents": "Seçilen günlerde olay yok",
+    "eventsLoading": "Olaylar aranıyor…",
+    "filter": {
+      "all": "Tümü",
+      "cpu": "CPU",
+      "temp": "Sıcaklık",
+      "mem": "Bellek",
+      "gpu": "GPU",
+      "net": "Ağ",
+      "disk": "Disk",
+      "gap": "Kayıt yok"
+    },
+    "event": {
+      "cpu": "Yüksek CPU yükü",
+      "temp": "CPU çok sıcak",
+      "mem": "Bellek baskısı",
+      "gpu": "Uzun süreli yüksek GPU yükü",
+      "net": "Yoğun indirme",
+      "disk": "Yoğun disk"
+    },
+    "eventPeak": "{time} · en yüksek {peak}"
+  },
+  "chooser": {
+    "search": "Değer ara",
+    "all": "Tümü",
+    "empty": "Eşleşen değer yok"
+  },
+  "devicePart": {
+    "diskOf": "Okuma ve yazma",
+    "diskActive": "Etkin süre",
+    "diskResponse": "Ortalama yanıt süresi",
+    "deviceTemp": "Sıcaklık",
+    "nicOf": "Gönderme ve alma",
+    "gpuUtil": "Kullanım",
+    "gpuDedicated": "Ayrılmış GPU belleği",
+    "gpuShared": "Paylaşılan GPU belleği",
+    "gpuPower": "Güç",
+    "gpuClock": "Hız",
+    "gpuFan": "Fan"
+  },
+  "page": {
+    "system": "Sistem geçmişi"
+  },
+  "notSaved": {
+    "denied": "Geçmiş kaydedilmiyor: Argus geçmiş klasörüne yazamıyor.",
+    "full": "Geçmiş kaydedilmiyor: geçmiş klasörünün bulunduğu sürücü dolu.",
+    "other": "Geçmiş kaydedilmiyor: geçmiş klasörüne yazılamadı. Ayrıntılar için tanılama günlüğüne bakın.",
+    "locate": "Konumu değiştir"
+  }
+}

@@ -94,10 +94,7 @@ struct PrincipalSummary {
 }
 
 pub(super) fn is_task_location(loc_id: &str) -> bool {
-    matches!(
-        loc_id,
-        "userTask" | "commonTask" | "systemTask" | "otherTask"
-    )
+    super::TASK_LOCATIONS.contains(&loc_id)
 }
 
 fn connect() -> Result<(Apartment, ITaskService), windows::core::Error> {

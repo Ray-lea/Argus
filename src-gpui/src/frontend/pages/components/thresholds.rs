@@ -5,10 +5,12 @@
 //! monitors colour it at once, its limits and its hold.
 use super::*;
 use crate::frontend::monitors::{Gauge, Level, MonitorPatch, metric_key, pair_level};
+use crate::frontend::pages::settings::BODY_INDENT;
 use crate::frontend::widgets::{ButtonExt, Field};
 use crate::settings::{LIMIT_HOLDS, Limit, ThresholdsPatch};
 use argus_view_logic::heat::{HIGH, LOW_BATTERY};
 use argus_view_logic::units::{ByteUnit, MEGA};
+use gpui_kit::base::ElementExt;
 
 /// The columns' widths beside the reading's name, a limit's box and what
 /// comes before it (a check box, a "≤").
@@ -23,20 +25,25 @@ const LEAD: f32 = 30.;
 const NAME: f32 = 110.;
 /// Between a row's columns, and between its lines once it wraps.
 const GAP: f32 = 8.;
+/// Inside a row (and the header) at either end.
+const SIDE: f32 = 8.;
 /// Before a row's limits: on a line of their own, they start under the
 /// name past its dot.
 const INDENT: f32 = 16.;
 /// The dot of a reading's colour before its name.
 const DOT: f32 = 8.;
 
-/// A row's reading and its value now, `name` wide at least (every row's
-/// the same, see `threshold_table`). Its limits ([`limits_part`]) go on a
-/// line of their own where the row has no room for both.
+/// A row's reading and its value now, with `name_width` for the name (every
+/// row's the same, see `threshold_table`). Its limits ([`limits_part`]) go
+/// on a line of their own where the row has no room for both. Alone on a
+/// line narrower than that (a long name in the smallest window), the name is
+/// cut short rather than the value now being pushed past the table's edge,
+/// where it would be cut off.
 fn reading_part(name: impl IntoElement, now: impl IntoElement, name_width: f32) -> Div {
     div()
         .flex_1()
         .flex_basis(px(name_width + GAP + NOW))
-        .min_w(px(name_width + GAP + NOW))
+        .min_w_0()
         .flex()
         .items_center()
         .gap(px(GAP))
@@ -61,16 +68,58 @@ fn reading_names(metric: Metric) -> (String, String) {
     (device, option)
 }
 
-/// A row's limits, its hold and its reset, kept together.
-fn limits_part(cells: impl IntoIterator<Item = AnyElement>) -> Div {
+/// A row's limits, its hold and its reset, kept together on a line where
+/// it has room, as in the window's default width; in a narrower window
+/// they go on as many lines as they need rather than past its edge, from
+/// the row's start in a compact table.
+fn limits_part(cells: impl IntoIterator<Item = AnyElement>, compact: bool) -> Div {
     div()
-        .flex_none()
-        .ml(px(INDENT))
+        .flex_initial()
+        .min_w_0()
+        .when(!compact, |part| part.ml(px(INDENT)))
         .flex()
+        .flex_wrap()
         .items_center()
         .gap(px(GAP))
         .children(cells)
 }
+
+/// Whether the thresholds' table, `width` logical pixels wide under its
+/// card's title, is laid out compactly: where a limit's cell would not fit
+/// on a line of its own past a row's indent (zoomed in, in the smallest
+/// window). The table then takes the card's indent back, its rows' limits
+/// lose theirs, and the columns' cells shrink to their line (`cell`).
+fn compact_at(width: f32) -> bool {
+    width > 0. && width - 2. * SIDE - INDENT < LIMIT
+}
+
+/// A column's cell `width` wide, as its heading is: narrower where a
+/// compact table's line is (`compact_at`).
+fn cell(width: f32, compact: bool) -> Div {
+    let cell = div().w(px(width));
+    if compact {
+        cell.flex_initial().min_w_0()
+    } else {
+        cell.flex_none()
+    }
+}
+
+/// A row's reading and its value now ([`reading_part`]); in a compact
+/// table (`compact_at`) the value goes on a line of its own where the name
+/// leaves it no room, at the end as beside the name.
+fn row_reading(
+    name: impl IntoElement,
+    now: impl IntoElement,
+    name_width: f32,
+    compact: bool,
+) -> Div {
+    if compact {
+        reading_part(name, div().ml_auto().flex_none().child(now), name_width).flex_wrap()
+    } else {
+        reading_part(name, now, name_width)
+    }
+}
+
 /// A row's height.
 const ROW: f32 = 44.;
 
@@ -187,18 +236,28 @@ impl Desktop {
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Vec<AnyElement> {
+    ) -> Vec<super::super::section_rail::SectionCard> {
         if self.monitors.threshold_rate_scale != Some(rate_scale(self.bits()).0) {
             self.refill_limit_boxes(window, cx);
         }
         let body = self.threshold_table(window, cx);
-        vec![self.setting_with_body(
-            "thresholds",
-            "WarningIcon",
-            "components.thresholds.title",
-            "components.thresholds.desc",
-            body,
-        )]
+        let metric_terms = Metric::LIMITED.iter().flat_map(|&metric| {
+            let (device, option) = reading_names(metric);
+            [
+                label(&format!("components.metric.{}.name", metric_key(metric))),
+                format!("{device} {option}"),
+            ]
+        });
+        vec![
+            self.setting_with_body(
+                "thresholds",
+                "WarningIcon",
+                "components.thresholds.title",
+                "components.thresholds.desc",
+                body,
+            )
+            .with_terms(metric_terms),
+        ]
     }
 
     /// A metric's limits as set: the default (the built-in ones) when none.
@@ -465,6 +524,12 @@ impl Desktop {
         self.change_monitor(MonitorPatch::Thresholds(patch), window, cx);
     }
 
+    /// Whether the thresholds' table is laid out compactly (`compact_at`),
+    /// as wide as it was last laid out.
+    fn thresholds_compact(&self) -> bool {
+        compact_at(self.monitors.threshold_width.get())
+    }
+
     /// The limits' table: a header, a row for each metric with limits, and
     /// a line of notes with the button that puts back every limit.
     fn threshold_table(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -481,11 +546,10 @@ impl Desktop {
                 + theme::text_width(&option, font, window, cx);
             width.max(DOT + 2. * GAP + f32::from(text.ceil()))
         });
+        let compact = self.thresholds_compact();
         // A column's heading, after a dot of its colour where it has one.
         let head = |key: &str, width: f32, dot: Option<Hsla>| {
-            div()
-                .w(px(width))
-                .flex_none()
+            cell(width, compact)
                 .flex()
                 .items_center()
                 .gap(px(6.))
@@ -499,73 +563,100 @@ impl Desktop {
             .items_center()
             .min_h(px(30.))
             .py(px(6.))
-            .px(px(8.))
+            .px(px(SIDE))
             .gap(px(GAP))
             .border_b_1()
             .border_color(p.stroke)
             .text_size(theme::font(12.))
             .text_color(p.faint)
-            .child(reading_part(
+            .child(row_reading(
                 div()
                     .flex_1()
                     .min_w_0()
                     .child(label("components.thresholds.reading")),
                 head("components.thresholds.now", NOW, None).justify_end(),
                 name_width,
+                compact,
             ))
-            .child(limits_part([
-                head("components.thresholds.high", LIMIT, Some(p.heat)).into_any_element(),
-                head("components.thresholds.critical", LIMIT, Some(p.danger)).into_any_element(),
-                head("components.thresholds.hold", HOLD, None).into_any_element(),
-                div().w(px(RESET)).flex_none().into_any_element(),
-            ]));
+            .child(limits_part(
+                [
+                    head("components.thresholds.high", LIMIT, Some(p.heat)).into_any_element(),
+                    head("components.thresholds.critical", LIMIT, Some(p.danger))
+                        .into_any_element(),
+                    head("components.thresholds.hold", HOLD, None).into_any_element(),
+                    cell(RESET, compact).into_any_element(),
+                ],
+                compact,
+            ));
         let rows = Metric::LIMITED
             .iter()
             .zip(&now)
             .map(|(metric, gauge)| self.threshold_row(*metric, gauge, name_width, window, cx))
             .collect::<Vec<_>>();
         let any_set = !self.held.settings.thresholds.0.is_empty();
+        let reset_label = label("components.thresholds.resetAll");
         let reset_all = self
-            .btn_small(
-                "thresholds-reset",
-                label("components.thresholds.resetAll"),
-                None,
-                Tone::Plain,
-            )
+            .btn_small("thresholds-reset", "", None, Tone::Plain)
+            .accessibility_label(reset_label.clone())
+            .child(div().min_w_0().whitespace_normal().child(reset_label))
+            .max_w_full()
+            .whitespace_normal()
+            .min_h(px(24.))
+            .h_auto()
             .inert(!any_set)
             .child(crate::frontend::layout::anchor_probe(
                 "thresholds-reset",
                 self.nav.anchors.clone(),
             ))
             .on_click(cx.listener(|this, _, window, cx| this.reset_limits(None, window, cx)));
+        // The button goes under the note, at the end, where beside it the
+        // note would be left less than this.
+        const NOTE: f32 = 120.;
         let footer = div()
             .flex()
+            .flex_wrap()
             .items_center()
             .justify_between()
-            .gap(px(16.))
+            .gap_x(px(16.))
+            .gap_y(px(8.))
             .pt(px(10.))
             .child(
                 div()
                     .flex_1()
+                    .flex_basis(px(NOTE))
                     .min_w_0()
                     .text_size(theme::font(12.))
                     .text_color(p.faint)
                     .child(label("components.thresholds.note")),
             )
-            .child(reset_all);
+            .child(div().ml_auto().max_w_full().child(reset_all));
+        // Measured as laid out, as wide as under the card's title: where
+        // that calls for the other layout, the page is drawn again.
+        let width = self.monitors.threshold_width.clone();
+        let owner = cx.entity().downgrade();
         div()
             .flex()
             .flex_col()
+            .when(compact, |table| table.ml(px(-BODY_INDENT)))
             .text_size(theme::font(13.))
             .child(header)
             .children(rows)
             .child(footer)
+            .on_prepaint(move |bounds, window, cx| {
+                let laid =
+                    table_width(f32::from(bounds.size.width), compact, window.scale_factor());
+                if width.replace(laid) != laid && compact_at(laid) != compact {
+                    window.defer(cx, move |_, cx| {
+                        let _ = owner.update(cx, |_, cx| cx.notify());
+                    });
+                }
+            })
             .into_any_element()
     }
 
-    /// A metric's row: its name (`name_width` at least), its value now, its
-    /// limits, its hold, and a button to put back its built-in limits once
-    /// any is set.
+    /// A metric's row: its name (`name_width` where it has room), its value
+    /// now, its limits, its hold, and a button to put back its built-in
+    /// limits once any is set.
     fn threshold_row(
         &mut self,
         metric: Metric,
@@ -585,8 +676,16 @@ impl Desktop {
         // A battery is low (high) going down.
         let below = metric == Metric::Battery;
         let (device, option) = reading_names(metric);
-        let name = div()
-            .flex_1()
+        let compact = self.thresholds_compact();
+        // In a compact table the name asks for its whole width: the value
+        // now goes on a line of its own where it has no room beside it
+        // (`reading_part`).
+        let name = if compact {
+            div().flex_auto()
+        } else {
+            div().flex_1()
+        };
+        let name = name
             .min_w_0()
             .flex()
             .items_center()
@@ -687,23 +786,24 @@ impl Desktop {
             .items_center()
             .min_h(px(ROW))
             .py(px(6.))
-            .px(px(8.))
+            .px(px(SIDE))
             .gap(px(GAP))
             .border_b_1()
             .border_color(p.stroke.opacity(0.7))
-            .child(reading_part(name, now, name_width))
-            .child(limits_part([
-                high,
-                critical,
-                div().w(px(HOLD)).flex_none().child(hold).into_any_element(),
-                div()
-                    .w(px(RESET))
-                    .flex_none()
-                    .flex()
-                    .justify_center()
-                    .children(reset)
-                    .into_any_element(),
-            ]))
+            .child(row_reading(name, now, name_width, compact))
+            .child(limits_part(
+                [
+                    high,
+                    critical,
+                    cell(HOLD, compact).child(hold).into_any_element(),
+                    cell(RESET, compact)
+                        .flex()
+                        .justify_center()
+                        .children(reset)
+                        .into_any_element(),
+                ],
+                compact,
+            ))
             .into_any_element()
     }
 
@@ -760,9 +860,10 @@ impl Desktop {
                 .when(!enabled, |sign| sign.opacity(0.45))
                 .child("≤")
         });
-        div()
-            .w(px(LIMIT))
-            .flex_none()
+        // A compact table's cell narrower than its content cuts the unit
+        // short.
+        let compact = self.thresholds_compact();
+        cell(LIMIT, compact)
             .flex()
             .items_center()
             .gap(px(6.))
@@ -783,7 +884,8 @@ impl Desktop {
             )))
             .child(
                 div()
-                    .flex_none()
+                    .when(compact, |text| text.min_w_0())
+                    .when(!compact, |text| text.flex_none())
                     .truncate()
                     .text_color(p.muted)
                     .when(!enabled, |text| text.opacity(0.45))
@@ -793,9 +895,34 @@ impl Desktop {
     }
 }
 
+fn table_width(width: f32, compact: bool, scale: f32) -> f32 {
+    let device = gpui_kit::gpui::round_to_device_pixel;
+    let indent = if compact {
+        device(BODY_INDENT, scale)
+    } else {
+        0.
+    };
+    (device(width, scale) - indent) / scale
+}
+
 #[cfg(test)]
 mod tests {
     use super::{edits, written_limit};
+
+    #[test]
+    fn compact_table_stays_compact_after_reclaiming_the_indent() {
+        let scale = 1.4375;
+        assert!(super::compact_at(super::table_width(
+            250. / scale,
+            false,
+            scale
+        )));
+        assert!(super::compact_at(super::table_width(
+            302. / scale,
+            true,
+            scale
+        )));
+    }
 
     #[test]
     fn a_box_refilled_for_new_rate_units_and_left_saves_nothing() {

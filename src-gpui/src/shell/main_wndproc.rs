@@ -289,6 +289,8 @@ fn taskbar_action(app: &Host, action: taskbar::Action) {
         }
         taskbar::Action::Leave => close_taskbar_card(app),
         taskbar::Action::Cut => app.emit(HostEvent::TaskbarCut),
+        taskbar::Action::Reach => app.emit(HostEvent::TaskbarReach),
+        taskbar::Action::Adjust => app.emit(HostEvent::TaskbarAdjust),
     }
 }
 

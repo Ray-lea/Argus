@@ -32,6 +32,11 @@ pub fn code(value: u32) -> String {
         0x2000_0108 => "unsafe installer staging path",
         0x2000_0109 => "unsupported legacy installation layout",
         0x2000_010a => "driver device disabled",
+        0x2000_010b => "registered driver image missing",
+        0x2000_0110 => "foreign driver (service type)",
+        0x2000_0111 => "foreign driver (driver path)",
+        0x2000_0112 => "foreign driver (third-party location)",
+        0x2000_0113 => "foreign driver (version identity)",
         3010 | 1641 => "restart required",
         _ => unsafe_path_name(value)
             .or_else(|| category(value))
@@ -41,6 +46,53 @@ pub fn code(value: u32) -> String {
 }
 
 fn unsafe_path_name(value: u32) -> Option<&'static str> {
+    const DRIVER_PATHS: [&str; 40] = [
+        "unsafe driver Windows directory (writable)",
+        "unsafe driver Windows directory (owner)",
+        "unsafe driver Windows directory (reparse point)",
+        "unsafe driver Windows directory (permissions)",
+        "unsafe driver System32 directory (writable)",
+        "unsafe driver System32 directory (owner)",
+        "unsafe driver System32 directory (reparse point)",
+        "unsafe driver System32 directory (permissions)",
+        "unsafe driver System32 drivers directory (writable)",
+        "unsafe driver System32 drivers directory (owner)",
+        "unsafe driver System32 drivers directory (reparse point)",
+        "unsafe driver System32 drivers directory (permissions)",
+        "unsafe driver System32 drivers entry (writable)",
+        "unsafe driver System32 drivers entry (owner)",
+        "unsafe driver System32 drivers entry (reparse point)",
+        "unsafe driver System32 drivers entry (permissions)",
+        "unsafe driver DriverStore directory (writable)",
+        "unsafe driver DriverStore directory (owner)",
+        "unsafe driver DriverStore directory (reparse point)",
+        "unsafe driver DriverStore directory (permissions)",
+        "unsafe driver DriverStore FileRepository directory (writable)",
+        "unsafe driver DriverStore FileRepository directory (owner)",
+        "unsafe driver DriverStore FileRepository directory (reparse point)",
+        "unsafe driver DriverStore FileRepository directory (permissions)",
+        "unsafe driver DriverStore FileRepository entry (writable)",
+        "unsafe driver DriverStore FileRepository entry (owner)",
+        "unsafe driver DriverStore FileRepository entry (reparse point)",
+        "unsafe driver DriverStore FileRepository entry (permissions)",
+        "unsafe driver Program Files directory (writable)",
+        "unsafe driver Program Files directory (owner)",
+        "unsafe driver Program Files directory (reparse point)",
+        "unsafe driver Program Files directory (permissions)",
+        "unsafe driver PawnIO directory (writable)",
+        "unsafe driver PawnIO directory (owner)",
+        "unsafe driver PawnIO directory (reparse point)",
+        "unsafe driver PawnIO directory (permissions)",
+        "unsafe driver PawnIO entry (writable)",
+        "unsafe driver PawnIO entry (owner)",
+        "unsafe driver PawnIO entry (reparse point)",
+        "unsafe driver PawnIO entry (permissions)",
+    ];
+    if let Some(index) = value.checked_sub(0x2000_0120)
+        && let Some(label) = DRIVER_PATHS.get(index as usize)
+    {
+        return Some(label);
+    }
     Some(match value {
         0x2000_0020 => "unsafe Program Files directory (writable)",
         0x2000_0021 => "unsafe Program Files directory (owner)",
@@ -587,7 +639,8 @@ mod tests {
     #[test]
     fn numeric_and_chained_failures_keep_codes_without_free_form_messages() {
         for value in [
-            5, 109, 121, 232, 233, 1813, 0x80004005, 0x20000106, 0xc0000022,
+            5, 109, 121, 232, 233, 1813, 0x80004005, 0x20000106, 0x2000010b, 0x20000110,
+            0x20000111, 0x20000112, 0x20000113, 0xc0000022,
         ] {
             let output = code(value);
             assert!(output.contains(&format!("0x{value:08x}")));
@@ -808,5 +861,20 @@ mod tests {
     fn only_fixed_action_names_are_recorded() {
         assert_eq!(action("install"), "install");
         assert_eq!(action(r"C:\Users\Someone\tool"), action("unknown"));
+    }
+
+    #[test]
+    fn unsafe_driver_path_codes_have_unique_labels() {
+        let mut labels = std::collections::HashSet::new();
+        for value in 0x2000_0120..=0x2000_0147 {
+            let formatted = code(value);
+            assert!(
+                formatted.starts_with("unsafe driver "),
+                "unexpected label for 0x{value:08x}: {formatted}"
+            );
+            let label = formatted.split(';').next().unwrap().to_owned();
+            assert!(labels.insert(label), "duplicate label for 0x{value:08x}");
+        }
+        assert!(code(0x2000_0148).starts_with("native failure;"));
     }
 }

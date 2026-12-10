@@ -3,6 +3,15 @@ use super::*;
 use crate::ScrollDelta;
 
 impl ScrollHandle {
+    /// Argus patch: whether the scrolled children are mirrored (a
+    /// right-to-left interface outside a physical part). The offset is then
+    /// logical: it grows negative as the content moves right, bringing in
+    /// what overflows to the left, and child bounds are where the children
+    /// lie unscrolled, mirrored.
+    pub fn is_mirrored(&self) -> bool {
+        self.0.borrow().mirrored
+    }
+
     /// Argus patch: scrolls by wheel lines as a notch does, gliding toward the
     /// target (see `smooth_scroll`). Returns whether the target moved; the
     /// caller notifies the view that paints the scrolled element.
@@ -11,7 +20,7 @@ impl ScrollHandle {
             px(lines.x * smooth_scroll::PIXELS_PER_LINE),
             px(lines.y * smooth_scroll::PIXELS_PER_LINE),
         );
-        self.glide_to(self.wheel_target() + delta)
+        self.glide_by(delta)
     }
 
     /// Argus patch: scrolls by pages of the scroller as a notch does under
@@ -21,7 +30,23 @@ impl ScrollHandle {
     pub fn scroll_by_pages(&self, pages: Point<f32>, scale_factor: f32) -> bool {
         let delta =
             ScrollDelta::Pages(pages).pixel_delta_in(px(0.), self.bounds().size, scale_factor);
-        self.glide_to(self.wheel_target() + delta)
+        self.glide_by(delta)
+    }
+
+    fn glide_by(&self, delta: Point<Pixels>) -> bool {
+        let state = self.0.borrow();
+        let max = state.max_offset;
+        let key = Rc::as_ptr(&state.offset) as usize;
+        let current = *state.offset.borrow();
+        let clamp = |p: Point<Pixels>| point(p.x.clamp(-max.x, px(0.)), p.y.clamp(-max.y, px(0.)));
+        let target = clamp(smooth_scroll::target(key, current));
+        let base = clamp(smooth_scroll::step_from(key, current, delta));
+        let to = clamp(base + delta);
+        if to == target {
+            return false;
+        }
+        smooth_scroll::glide_to(key, current, to);
+        true
     }
 
     /// Argus patch: glides to an offset, clamped to the scrollable range, with

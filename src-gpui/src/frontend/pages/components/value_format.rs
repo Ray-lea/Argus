@@ -59,7 +59,7 @@ impl Desktop {
         format: &ValueFormat,
         previews: &PagePreviews,
         cx: &mut Context<Self>,
-    ) -> AnyElement {
+    ) -> super::super::section_rail::SectionCard {
         let p = self.nav.palette;
         let units = ByteUnit::current();
         let chosen = PRESETS.iter().position(|(_, preset)| preset == format);

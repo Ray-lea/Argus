@@ -1,5 +1,5 @@
 {
-  "about": "逐步截取首次启动引导的每一步（x64 模拟快照，共 10 步），窗口为首次启动的默认尺寸 1000×680。每一步核对 `dialog.step` 与 `dialog.stepScrollY`（当前步骤内容的纵向滚动范围，为 0 时无需滚动），再补免安装版的第一步与以管理员身份运行时的“特权服务”一步。用 Enter 前进，与单击“下一步”相同；更换 `--language` 可复核各语言是否放得下，九种语言均应通过。",
+  "about": "逐步截取首次启动引导的每一步（x64 模拟快照，共 10 步），窗口为首次启动的默认尺寸 1000×680。每一步核对 `dialog.step` 与 `dialog.stepScrollY`（当前步骤内容的纵向滚动范围，为 0 时无需滚动），再补免安装版的第一步与以管理员身份运行时的“特权服务”一步。在最小窗口（309×312）中捕获中间两步，核对页脚换行后各按钮均完整可见。用 Enter 前进，与单击“下一步”相同。更换 `--language` 可复核九种语言。恢复默认尺寸并模拟读不出设置文件，核对手动打开引导和新版本说明后 dialog 仍为空。",
   "window": [1000, 680],
   "steps": [
     { "control": { "page": "processes", "theme": "dark", "pointerOutside": true, "dialog": "onboarding", "args": { "step": 0 } }, "wait": 900,
@@ -34,6 +34,18 @@
     { "control": { "data": { "info": { "version": "0.1.0", "elevated": true, "updated": false, "taskManager": false, "portable": false } },
         "dialog": "onboarding", "args": { "step": 6 } }, "wait": 900,
       "inspect": "layout", "label": "privilege-elevated",
-      "expect": { "dialog.step": 6, "dialog.stepScrollY": 0 }, "capture": "6-privilege-elevated" }
+      "expect": { "dialog.step": 6, "dialog.stepScrollY": 0 }, "capture": "6-privilege-elevated" },
+    { "control": { "dismiss": true } },
+    { "note": "In the smallest window the footer wraps to the available width and every navigation button stays in view." },
+    { "probe": "size 309 312", "wait": 700 },
+    { "control": { "dialog": "onboarding", "args": { "step": 1 } }, "wait": 900,
+      "inspect": "layout", "label": "smallest-display", "expect": { "dialog.step": 1 }, "capture": "1-display-smallest" },
+    { "control": { "keys": ["enter"] }, "wait": 500, "inspect": "layout", "label": "smallest-background",
+      "expect": { "dialog.step": 2 }, "capture": "2-background-smallest" },
+    { "probe": "size 1000 680", "wait": 700 },
+    { "control": { "dismiss": true, "data": { "settings": { "unread": true } } } },
+    { "control": { "dialog": "onboarding" }, "inspect": "layout", "label": "unread-welcome", "expect": { "dialog": null } },
+    { "control": { "dismiss": true } },
+    { "control": { "clickAnchor": "version-badge" }, "inspect": "layout", "label": "unread-release-notes", "expect": { "dialog": null } }
   ]
 }

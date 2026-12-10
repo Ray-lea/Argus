@@ -1112,7 +1112,14 @@ impl NativeTable {
                     icon("ChevronRight", p.muted)
                         .size(px(12.))
                         .when(expanded, |i| {
-                            i.rotate(gpui_kit::gpui::radians(std::f32::consts::FRAC_PI_2))
+                            // Down from either side: the chevron points left
+                            // in a right-to-left interface.
+                            let quarter = if gpui_kit::gpui::is_right_to_left_interface() {
+                                -std::f32::consts::FRAC_PI_2
+                            } else {
+                                std::f32::consts::FRAC_PI_2
+                            };
+                            i.rotate(gpui_kit::gpui::radians(quarter))
                         }),
                 )
                 // Its press never reaches the row: the row's double-click does
@@ -1251,7 +1258,8 @@ impl NativeTable {
             && app.is_some_and(|desktop| desktop.net_lists.connection_view == ConnectionView::Apps);
         let mut element = element.gap_2();
         if processes || grouped {
-            element = element.pl(px(6. + inset + row.depth as f32 * 20.));
+            let visual_depth = row.depth.min(super::widths::MAX_VISUAL_TREE_DEPTH);
+            element = element.pl(px(6. + inset + visual_depth as f32 * 20.));
             element = if row.expandable {
                 // The button carries the margin itself: a wrapper for it would
                 // be one more node in every row, laid out on every frame.

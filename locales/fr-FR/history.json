@@ -310,6 +310,7 @@
   },
   "error": {
     "directory": "Choisissez un dossier accessible en écriture indiqué par son chemin complet ; le nouvel emplacement et l’actuel ne peuvent pas se contenir l’un l’autre.",
+    "standardRights": "Avec des droits standard, Argus ne peut pas écrire dans ce dossier : l’historique ne serait pas enregistré après un démarrage avec des droits standard. Choisissez un autre dossier.",
     "move": "Impossible de déplacer l’historique. Vérifiez si la destination contient des fichiers du même nom, ainsi que les droits d’accès des deux dossiers.",
     "save": "Impossible d’enregistrer les paramètres de l’historique.",
     "open": "Impossible d’ouvrir le dossier de l’historique dans l’Explorateur de fichiers.",
@@ -403,5 +404,11 @@
   },
   "page": {
     "system": "Historique système"
+  },
+  "notSaved": {
+    "denied": "L’historique n’est pas enregistré : Argus ne peut pas écrire dans le dossier de l’historique.",
+    "full": "L’historique n’est pas enregistré : le lecteur du dossier de l’historique est plein.",
+    "other": "L’historique n’est pas enregistré : l’écriture dans le dossier de l’historique a échoué. Consultez le journal de diagnostic pour en savoir plus.",
+    "locate": "Modifier l’emplacement"
   }
 }

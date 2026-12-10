@@ -73,17 +73,13 @@ impl Motion {
             }
             "SortAscendingIcon" | "ChevronUp" | "TransferIcon" => Self::Nudge(0., -2.),
             "ExternalIcon" | "ExternalLinkIcon" => Self::Nudge(1.5, -1.5),
-            "GoToIcon" | "ArrowRightIcon" | "ChevronRight" | "RunTaskIcon" => {
-                // Toward where the arrow points, which a right-to-left layout reverses.
-                Self::Nudge(
-                    if gpui_kit::gpui::right_to_left() {
-                        -2.
-                    } else {
-                        2.
-                    },
-                    0.,
-                )
+            // Drawn pointing left in a right-to-left interface (`theme::glyph`).
+            "ChevronRight" | "GoToIcon" | "ArrowRightIcon"
+                if gpui_kit::gpui::is_right_to_left_interface() =>
+            {
+                Self::Nudge(-2., 0.)
             }
+            "GoToIcon" | "ArrowRightIcon" | "ChevronRight" | "RunTaskIcon" => Self::Nudge(2., 0.),
             "KeyboardIcon" => Self::Nudge(0., 1.),
             "EyeIcon" | "EyeOffIcon" => Self::Blink,
             _ => Self::Pop,

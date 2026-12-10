@@ -7,6 +7,11 @@ use derive_more::{Deref, DerefMut};
 use smallvec::SmallVec;
 use std::{ops::Range, sync::Arc};
 
+#[path = "line/argus_bidi_color.rs"]
+mod argus_bidi_color;
+pub use argus_bidi_color::paint_physical;
+pub(crate) use argus_bidi_color::{mirrored as painted_align, row_offset};
+
 /// Pre-computed glyph data for efficient painting without per-glyph cache lookups.
 ///
 /// This is produced by `ShapedLine::compute_glyph_raster_data` during prepaint
@@ -547,30 +552,9 @@ fn paint_line(
         let padding_top = (line_height - layout.ascent - layout.descent) / 2.;
         let baseline_offset = point(px(0.), padding_top + layout.ascent);
         let underline_y_offset = underline_y_offset(line_height, layout.ascent, layout.descent);
-        // Argus patch: a right-to-left layout lists its glyphs in visual
-        // order, so their text indices do not ascend and the style runs cannot
-        // be consumed in sequence; each glyph then looks its colour up by
-        // index (underlines and strikethroughs are not drawn there).
-        let ascending = layout
-            .runs
-            .iter()
-            .flat_map(|run| run.glyphs.iter())
-            .map(|glyph| glyph.index)
-            .is_sorted();
-        let style_colors: Vec<(usize, Hsla)> = if ascending {
-            Vec::new()
-        } else {
-            decoration_runs
-                .iter()
-                .scan(0, |end, run| {
-                    *end += run.len as usize;
-                    Some((*end, run.color))
-                })
-                .collect()
-        };
-        let mut decoration_runs = decoration_runs.iter();
+        // Argus patch: see `argus_bidi_color`.
+        let mut style_runs = argus_bidi_color::StyleRuns::new(decoration_runs, layout);
         let mut wraps = wrap_boundaries.iter().peekable();
-        let mut run_end = 0;
         let mut color = black();
         let mut current_underline: Option<(Point<Pixels>, UnderlineStyle, Range<usize>)> = None;
         let mut current_strikethrough: Option<(Point<Pixels>, StrikethroughStyle)> = None;
@@ -613,7 +597,7 @@ fn paint_line(
                             underline_style,
                             window,
                         );
-                        if glyph.index < run_end {
+                        if style_runs.holds(glyph.index) {
                             underline_origin.x = origin.x;
                             underline_origin.y += line_height;
                         } else {
@@ -631,7 +615,7 @@ fn paint_line(
                             glyph_origin.x - strikethrough_origin.x,
                             strikethrough_style,
                         );
-                        if glyph.index < run_end {
+                        if style_runs.holds(glyph.index) {
                             strikethrough_origin.x = origin.x;
                             strikethrough_origin.y += line_height;
                         } else {
@@ -647,6 +631,15 @@ fn paint_line(
                         layout,
                         wraps.peek(),
                     );
+                    // Argus patch: the last line ends where its own start puts it,
+                    // and a decoration going on starts where the next row does.
+                    first_glyph_x = glyph_origin.x;
+                    if let Some((underline_origin, _, _)) = current_underline.as_mut() {
+                        underline_origin.x = glyph_origin.x;
+                    }
+                    if let Some((strikethrough_origin, _)) = current_strikethrough.as_mut() {
+                        strikethrough_origin.x = glyph_origin.x;
+                    }
                     glyph_origin.y += line_height;
                 }
                 prev_glyph_position = glyph.position;
@@ -654,32 +647,19 @@ fn paint_line(
                 let mut finished_underline: Option<(Point<Pixels>, UnderlineStyle, Range<usize>)> =
                     None;
                 let mut finished_strikethrough: Option<(Point<Pixels>, StrikethroughStyle)> = None;
-                if !ascending
-                    && let Some((_, style_color)) =
-                        style_colors.iter().find(|(end, _)| glyph.index < *end)
-                {
-                    color = *style_color;
-                }
-                if ascending && glyph.index >= run_end {
-                    let mut style_run = decoration_runs.next();
-
-                    // ignore style runs that apply to a partial glyph
-                    while let Some(run) = style_run {
-                        if glyph.index < run_end + (run.len as usize) {
-                            break;
-                        }
-                        run_end += run.len as usize;
-                        style_run = decoration_runs.next();
-                    }
-
-                    if let Some(style_run) = style_run {
-                        let style_run_start = run_end;
+                match style_runs.step(glyph.index) {
+                    argus_bidi_color::StyleStep::Same => {}
+                    argus_bidi_color::StyleStep::Run(style_run_start, style_run) => {
+                        let style_run_end = style_run_start + style_run.len as usize;
                         if let Some((_, underline_style, underline_range)) = &mut current_underline
                         {
                             if style_run.underline.as_ref() != Some(underline_style) {
                                 finished_underline = current_underline.take();
                             } else {
-                                underline_range.end = style_run_start + style_run.len as usize;
+                                // Argus patch: right-to-left glyphs meet runs
+                                // in falling byte order.
+                                underline_range.start = underline_range.start.min(style_run_start);
+                                underline_range.end = underline_range.end.max(style_run_end);
                             }
                         }
                         if let Some(run_underline) = style_run.underline.as_ref() {
@@ -690,7 +670,7 @@ fn paint_line(
                                     thickness: run_underline.thickness,
                                     wavy: run_underline.wavy,
                                 },
-                                style_run_start..style_run_start + style_run.len as usize,
+                                style_run_start..style_run_end,
                             ));
                         }
                         if let Some((_, strikethrough_style)) = &mut current_strikethrough
@@ -712,10 +692,9 @@ fn paint_line(
                             ));
                         }
 
-                        run_end += style_run.len as usize;
                         color = style_run.color;
-                    } else {
-                        run_end = layout.len;
+                    }
+                    argus_bidi_color::StyleStep::Past => {
                         finished_underline = current_underline.take();
                         finished_strikethrough = current_strikethrough.take();
                     }
@@ -834,9 +813,9 @@ fn paint_line_background(
     cx: &mut App,
 ) -> Result<()> {
     window.paint_layer(|window| {
-        let mut decoration_runs = decoration_runs.iter();
+        // Argus patch: see `argus_bidi_color`.
+        let mut style_runs = argus_bidi_color::StyleRuns::new(decoration_runs, layout);
         let mut wraps = wrap_boundaries.iter().peekable();
-        let mut run_end = 0;
         let mut current_background: Option<(Point<Pixels>, Hsla)> = None;
         let text_system = cx.text_system().clone();
         let mut glyph_origin = point(
@@ -850,9 +829,9 @@ fn paint_line_background(
             ),
             origin.y,
         );
-        // Where the line being painted starts once aligned: its end is measured
-        // from here, as its start is.
-        let mut line_origin_x = glyph_origin.x;
+        // Argus patch: where the current line starts, aligned, for the end of
+        // the last one.
+        let mut line_start_x = glyph_origin.x;
         let mut prev_glyph_position = Point::default();
         let mut max_glyph_size = size(px(0.), px(0.));
         for (run_ix, run) in layout.runs.iter().enumerate() {
@@ -875,7 +854,7 @@ fn paint_line_background(
                             },
                             *background_color,
                         ));
-                        if glyph.index < run_end {
+                        if style_runs.holds(glyph.index) {
                             background_origin.x = origin.x;
                             background_origin.y += line_height;
                         } else {
@@ -891,25 +870,20 @@ fn paint_line_background(
                         layout,
                         wraps.peek(),
                     );
-                    line_origin_x = glyph_origin.x;
+                    line_start_x = glyph_origin.x;
+                    // Argus patch: a background going on starts where the next
+                    // row does.
+                    if let Some((background_origin, _)) = current_background.as_mut() {
+                        background_origin.x = glyph_origin.x;
+                    }
                     glyph_origin.y += line_height;
                 }
                 prev_glyph_position = glyph.position;
 
                 let mut finished_background: Option<(Point<Pixels>, Hsla)> = None;
-                if glyph.index >= run_end {
-                    let mut style_run = decoration_runs.next();
-
-                    // ignore style runs that apply to a partial glyph
-                    while let Some(run) = style_run {
-                        if glyph.index < run_end + (run.len as usize) {
-                            break;
-                        }
-                        run_end += run.len as usize;
-                        style_run = decoration_runs.next();
-                    }
-
-                    if let Some(style_run) = style_run {
+                match style_runs.step(glyph.index) {
+                    argus_bidi_color::StyleStep::Same => {}
+                    argus_bidi_color::StyleStep::Run(_, style_run) => {
                         if let Some((_, background_color)) = &mut current_background
                             && style_run.background_color.as_ref() != Some(background_color)
                         {
@@ -921,9 +895,8 @@ fn paint_line_background(
                                 run_background,
                             ));
                         }
-                        run_end += style_run.len as usize;
-                    } else {
-                        run_end = layout.len;
+                    }
+                    argus_bidi_color::StyleStep::Past => {
                         finished_background = current_background.take();
                     }
                 }
@@ -944,7 +917,7 @@ fn paint_line_background(
             }
         }
 
-        let mut last_line_end_x = line_end_x(line_origin_x, layout.width);
+        let mut last_line_end_x = line_start_x + layout.width;
         if let Some(boundary) = wrap_boundaries.last() {
             let run = &layout.runs[boundary.run_ix];
             let glyph = &run.glyphs[boundary.glyph_ix];
@@ -968,11 +941,6 @@ fn paint_line_background(
     })
 }
 
-/// Where a line ends: its aligned start plus its width.
-fn line_end_x(line_origin_x: Pixels, width: Pixels) -> Pixels {
-    line_origin_x + width
-}
-
 fn aligned_origin_x(
     origin: Point<Pixels>,
     align_width: Pixels,
@@ -989,7 +957,8 @@ fn aligned_origin_x(
 
     let line_width = end_of_line - last_glyph_x;
 
-    match crate::argus_direction::text_align(*align) {
+    // Argus patch: see `argus_bidi_color::mirrored`.
+    match argus_bidi_color::mirrored(align) {
         TextAlign::Left => origin.x,
         TextAlign::Center => (origin.x * 2.0 + align_width - line_width) / 2.0,
         TextAlign::Right => origin.x + align_width - line_width,
@@ -1038,19 +1007,6 @@ mod tests {
             text: SharedString::new(text),
             decoration_runs: SmallVec::from(decorations.to_vec()),
         }
-    }
-
-    #[test]
-    fn a_background_ends_where_the_aligned_line_does() {
-        // A 20 px line right-aligned in 100 px starts at 80 and ends at 100.
-        let layout = LineLayout {
-            width: px(20.),
-            ..LineLayout::default()
-        };
-        let origin = point(px(0.), px(0.));
-        let start = aligned_origin_x(origin, px(100.), px(0.), &TextAlign::Right, &layout, None);
-        let end = line_end_x(start, layout.width);
-        assert_eq!((start, end, end - start), (px(80.), px(100.), px(20.)));
     }
 
     #[gpui::test]

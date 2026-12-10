@@ -41,8 +41,6 @@ use windows::Win32::System::Threading::{
     STARTUPINFOW, UpdateProcThreadAttribute,
 };
 #[cfg(windows)]
-use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-#[cfg(windows)]
 use windows::core::{PCWSTR, PWSTR, w};
 
 #[cfg(windows)]
@@ -542,13 +540,17 @@ pub(super) fn spawn_with_primary_token(
 
     let expanded = expand_for_token(raw_command, Some(env.0))?;
     let line = build_process_command_line(&expanded, &sys_dir, &sys_dir, fs_existing)?;
-    let mut line_w = wide(&line);
+    let mut line_w = wide(&line.text);
+    let opening = line.environment(unsafe { super::environment_block(env.0.cast()) });
+    let env_ptr = opening
+        .as_ref()
+        .map_or(env.0.cast_const(), |block| block.as_ptr().cast());
 
     let startup = STARTUPINFOW {
         cb: size_of::<STARTUPINFOW>() as u32,
         lpDesktop: PWSTR(desktop.as_mut_ptr()),
         dwFlags: STARTF_USESHOWWINDOW,
-        wShowWindow: SW_SHOWNORMAL.0 as u16,
+        wShowWindow: line.show(),
         ..Default::default()
     };
     let mut pi = PROCESS_INFORMATION::default();
@@ -580,7 +582,7 @@ pub(super) fn spawn_with_primary_token(
                 None,
                 false,
                 CREATE_UNICODE_ENVIRONMENT,
-                Some(env.0),
+                Some(env_ptr),
                 PCWSTR(sys_dir_w.as_ptr()),
                 &startup,
                 &mut pi,
@@ -588,8 +590,9 @@ pub(super) fn spawn_with_primary_token(
         };
         match as_user {
             Ok(()) => {
+                let finished = line.finished(pi.hProcess);
                 close_pi(pi);
-                return Ok(());
+                return finished;
             }
             Err(err) => {
                 let mapped = TaskError::win("CreateProcessAsUserW", err);
@@ -615,7 +618,7 @@ pub(super) fn spawn_with_primary_token(
         lpDesktop: PWSTR::null(),
         ..startup
     };
-    let mut line_w = wide(&line);
+    let mut line_w = wide(&line.text);
     unsafe {
         CreateProcessWithTokenW(
             primary,
@@ -623,15 +626,16 @@ pub(super) fn spawn_with_primary_token(
             PCWSTR::null(),
             Some(PWSTR(line_w.as_mut_ptr())),
             CREATE_UNICODE_ENVIRONMENT,
-            Some(env.0),
+            Some(env_ptr),
             PCWSTR(sys_dir_w.as_ptr()),
             &startup,
             &mut pi,
         )
     }
     .map_err(|e| TaskError::win("CreateProcessWithTokenW", e))?;
+    let finished = line.finished(pi.hProcess);
     close_pi(pi);
-    Ok(())
+    finished
 }
 
 #[cfg(windows)]

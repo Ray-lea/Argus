@@ -2,11 +2,21 @@
 //! it records, what it records and how many processes a frame keeps, how long
 //! and how much it keeps, how older days are merged, where the records are
 //! kept, and what they take now.
+use super::super::section_rail::SectionCard;
 use super::super::settings::short_time;
 use super::*;
 use crate::frontend::widgets::{ButtonExt, Tone};
 use argus_app::commands::HistoryUsageView;
-use argus_core::history::{HistoryDetail, RecordGroups};
+use argus_core::history::{HistoryDetail, RecordGroups, WriteFailure};
+
+/// What keeps the records from their folder, as the notice and the card say it.
+fn not_saved_key(failure: WriteFailure) -> &'static str {
+    match failure {
+        WriteFailure::Denied => "history.notSaved.denied",
+        WriteFailure::Full => "history.notSaved.full",
+        WriteFailure::Other => "history.notSaved.other",
+    }
+}
 
 /// The time limits offered, in days, and the size limits, in MiB; 0 is none.
 const KEEP_DAYS: [u64; 7] = [7, 14, 30, 90, 180, 365, 0];
@@ -71,16 +81,77 @@ fn days_in(bytes: u64, per_day: f64, merge: Option<u64>) -> u64 {
 }
 
 impl Desktop {
-    /// The history's cards, in the order the settings list them.
-    pub(in crate::frontend) fn history_cards(
-        &self,
-        cards: &mut Vec<AnyElement>,
+    /// The recorder has started failing to write its folder: a notice that
+    /// leads to where the folder is changed, which says it too until the
+    /// records reach a folder again.
+    pub(in crate::frontend) fn history_not_saved(
+        &mut self,
+        failure: WriteFailure,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        use crate::frontend::widgets::{Handler, ToastKind};
+        let locate: Handler = std::rc::Rc::new(
+            |this: &mut Desktop, window: &mut Window, cx: &mut Context<Desktop>| {
+                this.locate_setting("data", "historyPlace", window, cx)
+            },
+        );
+        self.toast_with(
+            ToastKind::Error,
+            label(not_saved_key(failure)),
+            15000,
+            vec![(label("history.notSaved.locate"), locate)],
+        );
+        self.history_saving_changed(window, cx);
+    }
+
+    /// Whether the records reach their folder has changed: the settings read
+    /// it again, if they have read it at all (opening them reads it anyway).
+    pub(in crate::frontend) fn history_saving_changed(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::app_command::{AppCommand, RequestMeta};
+        if self.held.history_usage.came() {
+            self.request(
+                AppCommand::HistoryUsage,
+                Some(Answer::HistoryUsage),
+                RequestMeta::default(),
+                window,
+                cx,
+            );
+        }
+        cx.notify();
+    }
+
+    /// The history's cards, in the order the settings list them.
+    pub(in crate::frontend) fn history_cards(
+        &self,
+        cards: &mut Vec<SectionCard>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.held.settings.unread {
+            cards.push(self.setting_text(
+                "history",
+                "HistoryIcon",
+                "settings.data.history.title",
+                "app.settingsUnread",
+                vec![],
+            ));
+            return;
+        }
         let usage = self.held.history_usage.get();
+        let on = self.held.settings.history;
         cards.push(self.history_recording_card(window, cx));
-        cards.push(self.history_record_card(usage, cx));
+        // What is recorded matters only while it records. The limits, the
+        // merging and the folder still hold the records kept: maintenance
+        // goes on while it is off.
+        cards.push(
+            self.history_record_card(usage, cx)
+                .folded("historyRecord", on),
+        );
         cards.push(self.history_limit_card(usage, cx));
         cards.push(self.history_detail_card(cx));
         cards.push(self.history_place_card(usage, cx));
@@ -111,7 +182,7 @@ impl Desktop {
         }
     }
 
-    fn history_recording_card(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    fn history_recording_card(&self, window: &mut Window, cx: &mut Context<Self>) -> SectionCard {
         let history = self.held.settings.history;
         let toggle = self.setting_toggle(
             "history",
@@ -140,7 +211,7 @@ impl Desktop {
         &self,
         usage: Option<&HistoryUsageView>,
         cx: &mut Context<Self>,
-    ) -> AnyElement {
+    ) -> SectionCard {
         let p = self.nav.palette;
         let settings = &self.held.settings;
         let ready = self.history_service_ready();
@@ -301,7 +372,7 @@ impl Desktop {
         &self,
         usage: Option<&HistoryUsageView>,
         cx: &mut Context<Self>,
-    ) -> AnyElement {
+    ) -> SectionCard {
         let p = self.nav.palette;
         let settings = &self.held.settings;
         let days = settings.history_keep_days.map(u64::from).filter(|d| *d > 0);
@@ -388,10 +459,11 @@ impl Desktop {
                 .child(label(key))
                 .into_any_element()
         };
-        self.setting(
+        let title = label("settings.data.history.limit.title");
+        let element = self.setting(
             "historyLimit",
             self.glyph("CalendarRangeIcon"),
-            label("settings.data.history.limit.title"),
+            title.clone(),
             Some(desc.into_any_element()),
             None,
             vec![
@@ -399,6 +471,15 @@ impl Desktop {
                 time,
                 caption("settings.data.history.limit.space"),
                 size,
+            ],
+        );
+        SectionCard::new(
+            element,
+            [
+                title,
+                label("settings.data.history.limit.desc"),
+                label("settings.data.history.limit.time"),
+                label("settings.data.history.limit.space"),
             ],
         )
     }
@@ -428,7 +509,7 @@ impl Desktop {
 
     /// How days past a week or a month are kept: every five-second frame, or
     /// one frame a minute.
-    fn history_detail_card(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn history_detail_card(&self, cx: &mut Context<Self>) -> SectionCard {
         let current = self.held.settings.history_detail;
         let merge_now = merged_after(current);
         let select = self.select(
@@ -466,15 +547,17 @@ impl Desktop {
             cx,
         );
         // Keeping every record needs no words beyond the option's own name.
-        self.setting(
+        let title = label("settings.data.history.detail.title");
+        let merged_desc = label("settings.data.history.detail.mergedDesc");
+        let element = self.setting(
             "historyDetail",
             self.glyph("ChartLineIcon"),
-            label("settings.data.history.detail.title"),
-            (current != HistoryDetail::Full)
-                .then(|| label("settings.data.history.detail.mergedDesc").into_any_element()),
+            title.clone(),
+            (current != HistoryDetail::Full).then(|| merged_desc.clone().into_any_element()),
             None,
             vec![select],
-        )
+        );
+        SectionCard::new(element, [title, merged_desc])
     }
 
     /// Where the records are kept: the folder (the default one or another),
@@ -484,23 +567,27 @@ impl Desktop {
         &self,
         usage: Option<&HistoryUsageView>,
         cx: &mut Context<Self>,
-    ) -> AnyElement {
+    ) -> SectionCard {
         let p = self.nav.palette;
         let dir = usage.map(|u| u.dir.clone()).unwrap_or_default();
         let custom = usage.is_some_and(|u| u.custom);
+        let not_saved = usage.and_then(|u| u.not_saved).map(not_saved_key);
         let busy = self.overlay.busy.contains("historyMove");
         let desc = div()
             .flex()
             .flex_wrap()
             .items_center()
             .gap(px(8.))
-            .child(div().min_w_0().text_color(p.ink).child(dir))
+            .child(div().min_w_0().text_color(p.ink).child(dir.clone()))
             .when(!custom && usage.is_some(), |d| {
                 d.child(
                     div()
                         .text_color(p.faint)
                         .child(label("settings.data.history.place.default")),
                 )
+            })
+            .when_some(not_saved, |d, key| {
+                d.child(div().w_full().text_color(p.danger).child(label(key)))
             })
             .into_any_element();
         let open = self
@@ -569,15 +656,17 @@ impl Desktop {
             };
             self.history_move_panel(to, usage, busy, cx)
         });
-        self.setting_card(
+        let title = label("settings.data.history.place.title");
+        let element = self.setting_card(
             "historyPlace",
             self.glyph("FolderIcon"),
-            label("settings.data.history.place.title"),
+            title.clone(),
             Some(desc),
             None,
             controls,
             body,
-        )
+        );
+        SectionCard::new(element, [title, dir])
     }
 
     /// The folder chosen, whether the records go along, and the step itself.
@@ -698,7 +787,7 @@ impl Desktop {
         &self,
         usage: Option<&HistoryUsageView>,
         cx: &mut Context<Self>,
-    ) -> AnyElement {
+    ) -> SectionCard {
         let p = self.nav.palette;
         let bytes = usage.map_or(0., |u| u.usage.bytes as f64);
         let summary = match usage {
@@ -728,7 +817,7 @@ impl Desktop {
             .flex()
             .flex_col()
             .gap(px(6.))
-            .child(summary)
+            .child(summary.clone())
             .when(total > 0., |d| {
                 d.child(
                     div()
@@ -776,13 +865,18 @@ impl Desktop {
             .inert(clearing || bytes <= 0.)
             .on_click(cx.listener(|this, _, window, cx| this.clear_history(window, cx)))
             .into_any_element();
-        self.setting(
+        let title = label("settings.data.history.saved");
+        let element = self.setting(
             "savedHistory",
             self.glyph("StorageIcon"),
-            label("settings.data.history.saved"),
+            title.clone(),
             Some(desc),
             None,
             vec![clear],
+        );
+        SectionCard::new(
+            element,
+            [title, summary, label("settings.data.history.clear")],
         )
     }
 }

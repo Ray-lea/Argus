@@ -67,13 +67,12 @@ impl Desktop {
 
     /// Turns the pair `key` (as saved) the other way up, or back.
     fn swap_pair(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let mut swapped = self.held.settings.taskbar_monitor.swapped.clone();
-        if !swapped.remove(key) {
-            swapped.insert(key.to_owned());
-        }
+        let on = !self.held.settings.taskbar_monitor.swapped.contains(key);
+        // This pair alone: another turned just before and not saved (its
+        // save failed) is not saved with it.
         self.change_monitor(
             MonitorPatch::Taskbar(TaskbarMonitorPatch {
-                swapped: Some(swapped),
+                swap: Some([(key.to_owned(), on)].into()),
                 ..Default::default()
             }),
             window,

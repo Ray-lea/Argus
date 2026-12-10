@@ -9,6 +9,11 @@ cbuffer GlobalParams: register(b0) {
     float depth_scale;
     uint compose_prefix;
     uint linear_area_filter;
+    // The window pixel the target's first pixel stands for, so that a
+    // coverage image's ink dithers by window row on a chart's local surface
+    // too (`dithered_ink`). Only `y` is read; `x` takes no more room in the
+    // last 16-byte register.
+    int2 target_origin;
 };
 
 cbuffer BatchParams: register(b1) {
@@ -1250,6 +1255,8 @@ float4 underline_fragment(UnderlineFragmentInput input): SV_Target {
     return input.color * float4(1., 1., 1., alpha);
 }
 
+#include "argus_sprites.hlsl"
+
 /*
 **
 **              Monochrome sprites
@@ -1271,6 +1278,8 @@ struct MonochromeSpriteFragmentInput {
     float2 tile_position: POSITION;
     nointerpolation float4 color: COLOR;
     nointerpolation uint is_glyph: TEXCOORD0;
+    nointerpolation float4 tile_bounds: TEXCOORD1;
+    nointerpolation float2 atlas_size: TEXCOORD2;
     float4 clip_distance: SV_ClipDistance;
 };
 
@@ -1283,20 +1292,27 @@ MonochromeSpriteFragmentInput monochrome_sprite_vertex(uint vertex_id: SV_Vertex
     float4 device_position =
         to_device_position_transformed(unit_vertex, sprite.bounds, sprite.transformation);
     float4 clip_distance = distance_from_clip_rect_transformed(unit_vertex, sprite.bounds, sprite.content_mask, sprite.transformation);
-    float2 tile_position = to_tile_position(unit_vertex, sprite.tile);
+    float2 atlas_size;
+    t_sprite.GetDimensions(atlas_size.x, atlas_size.y);
+    float2 tile_origin = float2(sprite.tile.bounds.origin);
+    float2 tile_size = float2(sprite.tile.bounds.size);
     float4 color = hsla_to_rgba(sprite.color);
 
     MonochromeSpriteFragmentInput output;
     output.position = device_position;
-    output.tile_position = tile_position;
+    output.tile_position = tile_origin + unit_vertex * tile_size;
     output.color = color;
     output.is_glyph = sprite.animation == 0xfffffffeu;
+    output.tile_bounds = float4(tile_origin, tile_origin + tile_size);
+    output.atlas_size = atlas_size;
     output.clip_distance = clip_distance;
     return output;
 }
 
 float4 monochrome_sprite_fragment(MonochromeSpriteFragmentInput input): SV_Target {
-    float sample = t_sprite.Sample(s_sprite, input.tile_position).r;
+    float2 tile_uv;
+    float border = sample_atlas_tile_border(input.tile_position, input.tile_bounds, input.atlas_size, tile_uv);
+    float sample = t_sprite.Sample(s_sprite, tile_uv).r * border;
     float alpha_corrected;
     if (input.is_glyph != 0) {
         // The font atlas resolved LCD coverage to R8. Use the LCD contrast and
@@ -1314,7 +1330,9 @@ MonochromeSpriteFragmentInput subpixel_sprite_vertex(uint vertex_id: SV_VertexID
 }
 
 SubpixelSpriteFragmentOutput subpixel_sprite_fragment(MonochromeSpriteFragmentInput input) {
-    float3 sample = t_sprite.Sample(s_sprite, input.tile_position).rgb;
+    float2 tile_uv;
+    float border = sample_atlas_tile_border(input.tile_position, input.tile_bounds, input.atlas_size, tile_uv);
+    float3 sample = t_sprite.Sample(s_sprite, tile_uv).rgb * border;
     if (is_bgr) {
         sample = sample.bgr;
     }
@@ -1325,11 +1343,3 @@ SubpixelSpriteFragmentOutput subpixel_sprite_fragment(MonochromeSpriteFragmentIn
     output.alpha = float4(input.color.a * alpha_corrected, 1.0f);
     return output;
 }
-
-/*
-**
-**              Polychrome sprites
-**
-*/
-
-#include "argus_sprites.hlsl"

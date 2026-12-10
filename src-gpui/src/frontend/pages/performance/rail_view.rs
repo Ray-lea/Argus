@@ -34,7 +34,7 @@ const SHORT_CARD: f32 = 640.;
 /// the rail is resized or the user changes the base font size.
 pub(super) fn row_height(title: &str, width: Pixels, window: &Window, cx: &App) -> Pixels {
     type StyleSig = (u32, u32, u32, SharedString);
-    type HeightCache = (Option<StyleSig>, HashMap<(String, u32), Pixels>);
+    type HeightCache = (Option<StyleSig>, HashMap<u32, HashMap<String, Pixels>>);
     thread_local! {
         static HEIGHTS: RefCell<HeightCache> = RefCell::new((None, HashMap::new()));
     }
@@ -54,9 +54,8 @@ pub(super) fn row_height(title: &str, width: Pixels, window: &Window, cx: &App) 
         }
         cache
             .1
-            .iter()
-            .find(|((name, w), _)| *w == width_bits && name == title)
-            .map(|(_, &height)| height)
+            .get(&width_bits)
+            .and_then(|by_title| by_title.get(title).copied())
     }) {
         return cached;
     }
@@ -75,10 +74,15 @@ pub(super) fn row_height(title: &str, width: Pixels, window: &Window, cx: &App) 
         px(ROW_HEIGHT).max(height + line_height(theme::font(12.)) + px(2. * ROW_PADDING + 2.));
     HEIGHTS.with(|cache| {
         let mut cache = cache.borrow_mut();
-        if cache.1.len() >= 64 {
+        let total: usize = cache.1.values().map(HashMap::len).sum();
+        if total >= 256 {
             cache.1.clear();
         }
-        cache.1.insert((title.to_owned(), width_bits), result);
+        cache
+            .1
+            .entry(width_bits)
+            .or_default()
+            .insert(title.to_owned(), result);
     });
     result
 }
@@ -908,6 +912,7 @@ impl Desktop {
         }
         // While a row is dragged, the rows are in the order it arranges.
         let mut devices = self.listed_devices();
+        self.forget_gone_previews(devices.iter().map(|device| device.id.as_str()));
         let dragged = rail.read(cx).drag.clone();
         if let Some(drag) = &dragged {
             devices.sort_by_key(|device| {
@@ -1112,7 +1117,7 @@ impl Desktop {
                 });
                 let (lines, scale) = self.device_lines(device);
                 self.chart_view(
-                    &format!("device-preview-{}", device.id),
+                    &charts::device_preview(&device.id),
                     &lines,
                     Some(scale),
                     px(38.),

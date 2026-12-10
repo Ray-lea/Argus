@@ -1,0 +1,484 @@
+{
+  "sections": {
+    "tray": "Bandeja do sistema",
+    "desktop": "Monitor da área de trabalho",
+    "taskbar": "Monitor da barra de tarefas",
+    "thresholds": "Limites",
+    "planned": "Mais componentes"
+  },
+  "tray": {
+    "icon": {
+      "title": "Ícone da bandeja",
+      "desc": "Tendência exibe as amostras mais recentes da CPU em colunas, Distribuição acende uma grade de pontos para o uso atual e Número exibe a porcentagem; todos os três ficam âmbar ou vermelhos conforme os limites de uso da CPU, âmbar a partir de 80% por padrão. Corrida ajusta a velocidade do gato conforme o uso da CPU e a cor conforme o uso de memória: âmbar a partir de 70%, vermelho a partir de 90%.",
+      "logo": "Ícone do aplicativo",
+      "load": "Tendência",
+      "share": "Distribuição",
+      "number": "Número",
+      "runner": "Corrida"
+    },
+    "card": {
+      "title": "Cartão ao passar o cursor",
+      "desc": "Exibe leituras em tempo real de CPU, memória, GPU e rede enquanto o cursor permanece sobre o ícone da bandeja. Quando desativado, exibe a dica do sistema."
+    },
+    "menu": {
+      "title": "Clique com o botão direito no ícone da bandeja",
+      "desc": "O painel rápido exibe leituras em tempo real, os processos com maior uso e ações comuns; o menu lista apenas as ações comuns.",
+      "panel": "Painel rápido",
+      "menu": "Menu"
+    },
+    "moved": {
+      "title": "Bandeja do sistema e componentes",
+      "desc": "Inclui o ícone da bandeja, o painel rápido, o comportamento ao fechar a janela e a taxa de atualização em segundo plano.",
+      "open": "Abrir Componentes"
+    },
+    "show": {
+      "title": "Mostrar o ícone da bandeja",
+      "desc": "Quando desativado, o Argus continua em execução em segundo plano; a amostragem, o histórico e as regras continuam funcionando.",
+      "onlyRelaunch": "O atalho global, o monitor da barra de tarefas e o monitor da área de trabalho estão desativados: depois de fechar a janela, só será possível abri-la iniciando o Argus novamente."
+    },
+    "hide": {
+      "title": "Ocultar o ícone da bandeja?",
+      "intro": "O Argus continuará em execução em segundo plano; a amostragem, o histórico e as regras seguem normalmente.",
+      "lost": "Indisponível enquanto oculto",
+      "icon": {
+        "title": "Ícone da bandeja",
+        "desc": "O Argus deixa de aparecer na área de notificação, e não é mais possível mostrar ou ocultar a janela clicando no ícone."
+      },
+      "card": {
+        "title": "Cartão ao passar o cursor",
+        "desc": "As leituras em tempo real exibidas enquanto o cursor permanece sobre o ícone."
+      },
+      "panel": {
+        "title": "Painel rápido",
+        "desc": "Leituras em tempo real, os processos mais ativos e ações comuns, abertos ao clicar com o botão direito no ícone."
+      },
+      "menu": {
+        "title": "Menu da bandeja",
+        "desc": "Ações comuns, abertas ao clicar com o botão direito no ícone."
+      },
+      "notify": {
+        "title": "Notificações de nova versão",
+        "desc": "Nenhuma notificação do Windows é enviada; o aviso aparece na janela quando ela for aberta."
+      },
+      "ways": "A janela ainda pode ser aberta por",
+      "way": {
+        "taskbar": "Clique no monitor da barra de tarefas",
+        "desktop": "Clique duplo no monitor da área de trabalho",
+        "relaunch": "Iniciar o Argus novamente"
+      },
+      "later": "O ícone da bandeja pode ser exibido novamente a qualquer momento na página Componentes.",
+      "confirm": "Ocultar ícone"
+    }
+  },
+  "metrics": {
+    "title": "Leituras exibidas",
+    "desc": "Arraste uma categoria ou leitura para alterar a ordem. Quando houver mais de uma GPU, disco ou adaptador de rede, é possível escolher as leituras para cada dispositivo.",
+    "taskbarDesc": "Arraste uma categoria ou leitura para alterar a ordem. Quando houver mais de uma GPU, disco ou adaptador de rede, é possível escolher as leituras para cada dispositivo. Para renomear uma leitura selecionada na barra de tarefas, aponte para ela e clique em ⋯ ao lado. Para taxas de disco e rede, ⇅ inverte qual dos dois valores fica em cima.",
+    "group": {
+      "cpu": "CPU",
+      "memory": "Memória",
+      "gpu": "GPU",
+      "disk": "Disco",
+      "network": "Rede",
+      "other": "Outros"
+    },
+    "all": {
+      "disk": "Exibição inteligente de discos",
+      "diskDetail": "Velocidade total, atividade e temp. máx.",
+      "network": "Todos os adaptadores de rede",
+      "networkDetail": "Taxa total"
+    },
+    "gpuMemory": "{memory} dedicada",
+    "gpuMain": "{memory} · GPU padrão",
+    "diskNumber": "Disco {index}",
+    "absent": "Não conectado"
+  },
+  "metric": {
+    "cpu": {
+      "name": "CPU",
+      "short": "CPU",
+      "option": "Utilização",
+      "tag": "Uso"
+    },
+    "cpuTemperature": {
+      "name": "Temperatura da CPU",
+      "short": "CPU",
+      "option": "Temperatura",
+      "tag": "Temp."
+    },
+    "cpuClock": {
+      "name": "Frequência da CPU",
+      "short": "CPU",
+      "option": "Frequência",
+      "tag": "Freq."
+    },
+    "cpuPower": {
+      "name": "Potência da CPU",
+      "short": "CPU",
+      "option": "Potência",
+      "tag": "Pot."
+    },
+    "memory": {
+      "name": "Memória",
+      "short": "RAM",
+      "option": "Porcentagem"
+    },
+    "memoryUsed": {
+      "name": "Memória em uso",
+      "short": "RAM",
+      "option": "Em uso"
+    },
+    "gpu": {
+      "name": "GPU",
+      "short": "GPU",
+      "option": "Utilização",
+      "tag": "Uso"
+    },
+    "gpuTemperature": {
+      "name": "Temperatura da GPU",
+      "short": "GPU",
+      "option": "Temperatura",
+      "tag": "Temp."
+    },
+    "gpuMemory": {
+      "name": "Memória da GPU",
+      "short": "VRAM",
+      "option": "Memória",
+      "tag": "VRAM"
+    },
+    "gpuClock": {
+      "name": "Frequência da GPU",
+      "short": "GPU",
+      "option": "Frequência",
+      "tag": "Freq."
+    },
+    "gpuPower": {
+      "name": "Potência da GPU",
+      "short": "GPU",
+      "option": "Potência",
+      "tag": "Pot."
+    },
+    "gpuFan": {
+      "name": "Ventoinha da GPU",
+      "short": "Vent.",
+      "option": "Ventoinha",
+      "tag": "Vent."
+    },
+    "disk": {
+      "name": "Disco",
+      "option": "Leitura e gravação"
+    },
+    "diskActive": {
+      "name": "Tempo de atividade do disco",
+      "short": "Disco",
+      "option": "Tempo de atividade"
+    },
+    "diskTemperature": {
+      "name": "Temperatura do disco",
+      "short": "Disco",
+      "option": "Temperatura"
+    },
+    "network": {
+      "name": "Rede",
+      "option": "Recebimento e envio"
+    },
+    "battery": {
+      "name": "Bateria",
+      "short": "Bat.",
+      "option": "Nível de carga"
+    },
+    "uptime": {
+      "name": "Tempo de atividade",
+      "short": "Ativ.",
+      "option": "Tempo de atividade"
+    },
+    "read": "L",
+    "write": "G",
+    "onDevice": "{device} {metric}"
+  },
+  "desktop": {
+    "title": "Monitor da área de trabalho",
+    "desc": "Exibe as leituras escolhidas em uma pequena janela na área de trabalho. Clique duas vezes para abrir o Argus ou clique com o botão direito para abrir o menu.",
+    "layout": {
+      "title": "Disposição",
+      "desc": "O painel empilha os grupos de dispositivos verticalmente; a faixa os alinha na horizontal e quebra entre grupos quando falta espaço.",
+      "panel": "Painel",
+      "strip": "Faixa"
+    },
+    "style": {
+      "title": "Estilo",
+      "list": "Lista",
+      "curves": "Curvas",
+      "gauges": "Medidores"
+    },
+    "grouping": {
+      "title": "Agrupamento",
+      "desc": "Como os estilos Lista e Curvas separam as leituras de cada dispositivo.",
+      "cards": "Cartões",
+      "stripes": "Faixas de cor",
+      "rules": "Divisores"
+    },
+    "topmost": {
+      "title": "Sempre no topo"
+    },
+    "locked": {
+      "title": "Bloquear posição"
+    },
+    "clickThrough": {
+      "title": "Atravessar cliques",
+      "desc": "Cliques e arrastos passam para a janela abaixo. Depois de ativado, só pode ser desativado nesta página."
+    },
+    "opacity": {
+      "title": "Opacidade"
+    },
+    "menu": {
+      "open": "Abrir Argus",
+      "topmost": "Sempre no topo",
+      "locked": "Bloquear posição",
+      "settings": "Configurações de componentes…",
+      "hide": "Desativar monitor da área de trabalho",
+      "look": "Disposição",
+      "list": "Painel em lista",
+      "curves": "Painel de curvas",
+      "gauges": "Painel de medidores",
+      "strip": "Faixa"
+    }
+  },
+  "taskbar": {
+    "title": "Monitor da barra de tarefas",
+    "desc": "Exibe as leituras escolhidas na barra de tarefas. Clique para exibir ou ocultar a janela; clique com o botão direito para abrir um painel e ajustar o estilo e as leituras exibidas.",
+    "place": {
+      "title": "Posição",
+      "desc": "“Lado esquerdo” corresponde ao topo em barras de tarefas verticais. Se os botões da barra de tarefas nativa do Windows 11 estiverem alinhados à esquerda, o monitor continua aparecendo ao lado da bandeja.",
+      "tray": "Ao lado da bandeja",
+      "start": "Lado esquerdo"
+    },
+    "display": {
+      "title": "Monitor",
+      "desc": "Quando o monitor escolhido estiver desconectado ou sem barra de tarefas, o componente aparece no monitor principal.",
+      "primary": "Monitor principal",
+      "item": "{name} ({width} × {height})",
+      "unnamed": "Monitor {index}",
+      "absent": "Monitor desconectado"
+    },
+    "style": {
+      "title": "Estilo",
+      "desc": "Curvas, cápsulas e números grandes exigem altura para duas linhas de texto; em barras de tarefas mais baixas, são exibidos como rótulos.",
+      "labels": "Rótulos",
+      "curves": "Curvas",
+      "capsules": "Cápsulas",
+      "figures": "Números grandes"
+    },
+    "panel": {
+      "settings": "Configurações de componentes…",
+      "adjust": "Ajustar posição",
+      "hide": "Desativar monitor da barra de tarefas"
+    },
+    "rows": {
+      "title": "Linhas",
+      "desc": "Organiza os rótulos em duas linhas ou uma em barras de tarefas horizontais; barras mais baixas usam sempre uma linha.",
+      "two": "Duas linhas",
+      "one": "Uma linha"
+    },
+    "color": {
+      "title": "Cor dos valores",
+      "desc": "No estilo Rótulos, os valores seguem a cor do texto da barra de tarefas por padrão ou usam a cor de cada dispositivo; valores altos continuam âmbar e críticos, vermelhos.",
+      "ink": "Monocromática",
+      "tone": "Colorida"
+    },
+    "size": {
+      "title": "Tamanho do texto",
+      "desc": "Tamanho do texto, dos blocos de curva e das cápsulas na barra de tarefas, nos quatro estilos.",
+      "small": "Pequeno",
+      "medium": "Médio",
+      "large": "Grande"
+    },
+    "opacity": {
+      "title": "Opacidade",
+      "desc": "Opacidade do texto e dos blocos do monitor. A janela não desenha fundo, portanto a barra de tarefas sempre aparece por trás."
+    },
+    "format": {
+      "title": "Formato numérico",
+      "desc": "Como o monitor da barra de tarefas escreve os valores; o monitor da área de trabalho não é afetado.",
+      "standard": {
+        "title": "Padrão",
+        "desc": "Igual ao monitor da área de trabalho"
+      },
+      "compact": {
+        "title": "Compacto",
+        "desc": "Taxas apenas com a inicial da unidade"
+      },
+      "steady": {
+        "title": "Estável",
+        "desc": "Média das 3 amostras mais recentes"
+      },
+      "custom": "Personalizado",
+      "unfold": "Mostrar opções",
+      "fold": "Ocultar opções",
+      "brief": {
+        "title": "Estilo das taxas",
+        "desc": "O formato curto omite B e /s, mantendo apenas a primeira letra da unidade."
+      },
+      "megabytes": {
+        "title": "Menor unidade de taxa",
+        "desc": "Com {unit}, taxas abaixo de 1 {unit} também são exibidas em {unit}.",
+        "auto": "Automático"
+      },
+      "decimals": {
+        "title": "Casas decimais",
+        "desc": "Casas decimais de porcentagens, temperaturas e taxas; Automático segue o monitor da área de trabalho.",
+        "auto": "Automático",
+        "none": "0",
+        "one": "1"
+      },
+      "percent": {
+        "title": "Sinal de porcentagem",
+        "desc": "Quando oculto, as porcentagens aparecem apenas como números.",
+        "show": "Exibir",
+        "hide": "Ocultar"
+      },
+      "average": {
+        "title": "Suavização",
+        "desc": "Exibe a média das amostras mais recentes; amostragem, limites e histórico não são afetados.",
+        "off": "Desativada",
+        "two": "Média de 2",
+        "three": "Média de 3"
+      },
+      "summary": {
+        "brief": "Taxas curtas",
+        "megabytes": "No mínimo {unit}",
+        "whole": "Números inteiros",
+        "tenths": "1 casa decimal",
+        "bare": "Sem sinal %"
+      }
+    },
+    "name": {
+      "open": "Renomear na barra de tarefas",
+      "label": "Nome na barra de tarefas",
+      "hint": "Apenas para o monitor da barra de tarefas, até {max} caracteres. Deixe em branco para usar o nome padrão.",
+      "preview": "Prévia na barra de tarefas",
+      "reset": "Restaurar nome padrão",
+      "shown": "“{name}”"
+    },
+    "cut": {
+      "title": {
+        "one": "Sem espaço na barra de tarefas para mais {count} leitura",
+        "many": "Sem espaço na barra de tarefas para mais {count} leituras",
+        "other": "Sem espaço na barra de tarefas para mais {count} leituras"
+      },
+      "hint": "Clique com o botão direito para reordenar ou remover leituras",
+      "note": {
+        "one": "Sem espaço na barra de tarefas: {count} leitura tracejada não é exibida",
+        "many": "Sem espaço na barra de tarefas: {count} leituras tracejadas não são exibidas",
+        "other": "Sem espaço na barra de tarefas: {count} leituras tracejadas não são exibidas"
+      },
+      "tag": "Não exibida"
+    },
+    "detail": {
+      "stat": {
+        "temperature": "Temperatura",
+        "clock": "Frequência",
+        "power": "Potência",
+        "used": "Em uso",
+        "available": "Disponível",
+        "committed": "Confirmada",
+        "memory": "Memória",
+        "read": "Leitura",
+        "write": "Gravação",
+        "connection": "Conexão",
+        "kind": "Tipo",
+        "link": "Velocidade do link"
+      },
+      "received": "Recebido",
+      "sent": "Enviado",
+      "busiestDisk": "Mais ocupado: {disk}",
+      "rest": {
+        "one": "Mais {count} processo",
+        "many": "Mais {count} processos",
+        "other": "Mais {count} processos"
+      },
+      "idle": "Nenhum processo está usando",
+      "allDiskRates": "As taxas por aplicativo somam todos os discos.",
+      "allNetworkRates": "As taxas por aplicativo somam todos os adaptadores de rede.",
+      "networkUnavailable": "Os dados de tráfego de rede por processo não estão disponíveis.",
+      "more": "Mais ações",
+      "performance": "Abrir em Desempenho",
+      "history": "Ver histórico"
+    },
+    "swap": {
+      "label": "Inverter ordem",
+      "undo": "Restaurar ordem padrão"
+    },
+    "font": {
+      "title": "Fonte",
+      "desc": "Fonte do texto do monitor da barra de tarefas, definida separadamente da fonte da interface, nos quatro estilos. Caracteres ausentes na fonte usam as fontes do sistema.",
+      "unsuitable": "A fonte {name} não consegue exibir as leituras. A fonte padrão está em uso."
+    },
+    "offset": {
+      "title": "Deslocamento",
+      "trayDesc": "Espaço entre o monitor e a bandeja, para abrir lugar para widgets que outros aplicativos colocam na barra de tarefas; medido na escala de 100%.",
+      "startDesc": "Espaço entre o monitor e a borda esquerda da barra de tarefas, para abrir lugar para widgets que outros aplicativos colocam nela; medido na escala de 100%.",
+      "topDesc": "Espaço entre o monitor e o topo da barra de tarefas, para abrir lugar para widgets que outros aplicativos colocam nela; medido na escala de 100%.",
+      "unit": "px",
+      "pixels": "Pixels",
+      "reset": "Restaurar padrão",
+      "roomLeft": "Pode mover mais {count} px para a esquerda sem ocultar leituras; a marca indica a posição mais distante.",
+      "roomRight": "Pode mover mais {count} px para a direita sem ocultar leituras; a marca indica a posição mais distante.",
+      "roomUp": "Pode mover mais {count} px para cima sem ocultar leituras; a marca indica a posição mais distante.",
+      "roomDown": "Pode mover mais {count} px para baixo sem ocultar leituras; a marca indica a posição mais distante.",
+      "farthest": "Na posição mais distante em que todas as leituras são exibidas.",
+      "cut": {
+        "one": "Espaço insuficiente: {count} leitura não é exibida e aparece como +{count} na barra de tarefas.",
+        "many": "Espaço insuficiente: {count} leituras não são exibidas e aparecem como +{count} na barra de tarefas.",
+        "other": "Espaço insuficiente: {count} leituras não são exibidas e aparecem como +{count} na barra de tarefas."
+      },
+      "unknown": "Quando o monitor da barra de tarefas for exibido, a posição mais distante em que todas as leituras aparecem será marcada aqui."
+    },
+    "adjust": {
+      "title": "Ajustar a posição do monitor da barra de tarefas",
+      "fromTray": "Da bandeja",
+      "fromStart": "Da borda esquerda",
+      "fromTop": "Da borda superior",
+      "hint": "Arraste o monitor para movê-lo; ele se ajusta à borda e ao ponto mais distante que mostra todas as leituras. Clicar em outro lugar também conclui.",
+      "done": "Concluir"
+    }
+  },
+  "planned": {
+    "state": "Planejado",
+    "lookout": {
+      "title": "Mirante",
+      "desc": "Leituras em tempo real e notificações em uma cápsula no topo da tela."
+    }
+  },
+  "panel": {
+    "label": "Painel rápido do Argus",
+    "open": "Abrir Argus",
+    "busiest": "Maior uso",
+    "update": "A versão {version} está pronta",
+    "updateHint": "Ver novidades e instalar",
+    "install": "Atualizar",
+    "settings": "Configurações da bandeja",
+    "quit": "Sair do Argus"
+  },
+  "card": {
+    "click": "Clique: exibir ou ocultar a janela",
+    "rightPanel": "Clique direito: abrir o painel rápido",
+    "rightMenu": "Clique direito: abrir o menu",
+    "update": "Versão {version}"
+  },
+  "thresholds": {
+    "title": "Alto e crítico",
+    "desc": "Os valores ficam âmbar em Alto e vermelhos em Crítico, tanto no monitor da área de trabalho quanto no da barra de tarefas; o ícone da bandeja segue a linha de utilização da CPU. Duração: o valor só muda de cor após permanecer acima do limite por esse tempo, e volta ao normal depois de recuar um pouco.",
+    "reading": "Leitura",
+    "now": "Atual",
+    "high": "Alto",
+    "critical": "Crítico",
+    "hold": "Duração",
+    "atOnce": "Imediato",
+    "seconds": "{seconds} s",
+    "reported": "Auto",
+    "reset": "Restaurar padrões",
+    "resetAll": "Restaurar todos os padrões",
+    "note": "A temperatura do disco segue a temperatura de aviso informada pelo disco, ou 70 °C quando não informada; a carga da bateria só conta no modo bateria; taxas de rede não têm limite salvo se configurado."
+  }
+}

@@ -15,6 +15,7 @@
     "off": "Desactivado"
   },
   "refreshStatus": "Actualizar estado",
+  "errorHelp": "Cómo solucionarlo",
   "vitals": {
     "title": "Resumen de recursos",
     "desc": "El modo automático oculta el resumen si falta espacio en la ventana.",
@@ -87,8 +88,8 @@
     "navigation": "Cambiar de página",
     "cyclePages": "Página siguiente / anterior",
     "pauseTitle": "Pausar mientras se mantiene pulsado",
-    "searchTitle": "Buscar procesos",
-    "search": "Ir a búsqueda de procesos. La tecla / también funciona cuando no se escribe y, en la página Procesos, al escribir una letra o un dígito se inicia una búsqueda.",
+    "searchTitle": "Buscar",
+    "search": "Buscar en la página actual, o ir a la búsqueda de procesos cuando la página no tiene cuadro de búsqueda. La tecla / también funciona cuando no se escribe y, en la página Procesos, al escribir una letra o un dígito se inicia una búsqueda.",
     "runTask": "Inicie un programa o abra un archivo o una carpeta desde cualquier página. No funciona mientras escribe.",
     "pause": "Mantenga presionado para pausar las actualizaciones de Procesos o Rendimiento; al soltar se recupera el estado anterior.",
     "end": "Finaliza el proceso o grupo de aplicaciones seleccionado, con confirmación.",
@@ -221,6 +222,9 @@
     "uninstall": {
       "title": "¿Desinstalar el servicio privilegiado?",
       "body": "Primero se restaura el Administrador de tareas de Windows y después se detiene y elimina el servicio en segundo plano. Las operaciones sobre procesos y servicios del sistema vuelven a estar sujetas a los permisos actuales. La desinstalación requiere autorización de administrador.",
+      "bodyNative": "Se detiene y elimina el servicio en segundo plano. Las operaciones sobre procesos y servicios del sistema vuelven a estar sujetas a los permisos actuales. La desinstalación requiere autorización de administrador.",
+      "bodyOther": "Se detiene y elimina el servicio en segundo plano. La configuración de los accesos al Administrador de tareas que estableció otro programa se mantiene sin cambios. Las operaciones sobre procesos y servicios del sistema vuelven a estar sujetas a los permisos actuales. La desinstalación requiere autorización de administrador.",
+      "bodyUnknown": "Si Argus ha sustituido el Administrador de tareas, primero se restaura el Administrador de tareas de Windows y después se detiene y elimina el servicio en segundo plano. Las operaciones sobre procesos y servicios del sistema vuelven a estar sujetas a los permisos actuales. La desinstalación requiere autorización de administrador.",
       "confirm": "Desinstalar servicio",
       "action": "Desinstalar"
     },
@@ -433,7 +437,12 @@
         "pause": "El registro se pausa durante el traslado y se reanuda después.",
         "moveAndChange": "Mover y cambiar",
         "changeOnly": "Cambiar ubicación",
-        "moved": "Se cambió la ubicación del historial."
+        "moved": "Se cambió la ubicación del historial.",
+        "leftBehind": {
+          "one": "Se cambió la ubicación del historial. No se pudo eliminar {count} archivo de la ubicación anterior; se puede eliminar manualmente: {dir}",
+          "many": "Se cambió la ubicación del historial. No se pudieron eliminar {count} archivos de la ubicación anterior; se pueden eliminar manualmente: {dir}",
+          "other": "Se cambió la ubicación del historial. No se pudieron eliminar {count} archivos de la ubicación anterior; se pueden eliminar manualmente: {dir}"
+        }
       },
       "part": "{name} {size}",
       "parts": {
@@ -560,7 +569,8 @@
     },
     "notify": {
       "title": "Notificar las nuevas versiones",
-      "desc": "Mientras la ventana está oculta en la bandeja o no está en primer plano, una notificación de Windows avisa de las nuevas versiones. Haga clic en ella para ver las novedades. Si se desactiva, solo la ventana muestra el aviso."
+      "desc": "Mientras la ventana está oculta en la bandeja o no está en primer plano, una notificación de Windows avisa de las nuevas versiones. Haga clic en ella para ver las novedades. Si se desactiva, solo la ventana muestra el aviso.",
+      "trayHidden": "El icono de la bandeja está oculto: las nuevas versiones se anuncian en la ventana al abrirla."
     }
   },
   "about": {
@@ -743,5 +753,13 @@
     "proportionalDigits": "Los dígitos de esta fuente tienen anchos distintos, por lo que las lecturas pueden desplazarse al cambiar.",
     "notMonospaced": "Esta fuente no es monoespaciada, por lo que los caracteres de rutas y direcciones no se alinean en columnas.",
     "apply": "Aplicar"
+  },
+  "unread": {
+    "title": "No se pudo leer el archivo de configuración",
+    "notice": "Esta sesión usa la configuración predeterminada y no guardará los cambios; el historial, el atajo de teclado y la búsqueda de actualizaciones están en pausa. Cierre el programa que está usando el archivo y reinicie Argus para recuperar la configuración."
+  },
+  "search": {
+    "placeholder": "Buscar configuración",
+    "noMatch": "No hay opciones coincidentes"
   }
 }

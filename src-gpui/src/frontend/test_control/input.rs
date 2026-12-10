@@ -103,22 +103,32 @@ impl Desktop {
             self.open_components(section, window, cx);
         }
         // An element of the settings' or the components' page in view,
-        // wherever its section begins.
+        // wherever its section begins; or of the dialog that is open, in
+        // its body.
         if let Some(anchor) = control["reveal"].as_str() {
             let bounds = self.nav.anchors.borrow().get(anchor).copied();
             let bounds = bounds.unwrap_or_else(|| panic!("reveal: no anchor {anchor}"));
-            let rail = match self.nav.page {
-                Page::Settings => &mut self.nav.settings_rail,
-                Page::Components => &mut self.nav.components_rail,
-                Page::Processes
-                | Page::Performance
-                | Page::Services
-                | Page::Startup
-                | Page::Network
-                | Page::History
-                | Page::About => panic!("reveal: {} has no sections", self.nav.page.as_str()),
-            };
-            rail.reveal(bounds);
+            if let Some(modal) = &self.overlay.modal {
+                assert!(
+                    self.reveal_in_dialog(modal.id, bounds),
+                    "reveal: no dialog body for {anchor}"
+                );
+            } else {
+                let rail = match self.nav.page {
+                    Page::Settings => &mut self.nav.settings_rail,
+                    Page::Components => &mut self.nav.components_rail,
+                    Page::Processes
+                    | Page::Performance
+                    | Page::Services
+                    | Page::Startup
+                    | Page::Network
+                    | Page::History
+                    | Page::About => {
+                        panic!("reveal: {} has no sections", self.nav.page.as_str())
+                    }
+                };
+                rail.reveal(bounds);
+            }
             cx.notify();
         }
         if let (Some(section), Some(item)) = (

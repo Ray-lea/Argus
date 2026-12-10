@@ -679,7 +679,13 @@ Function ArgusPageMain
   ; Bottom line: where it goes and, for a new install, a way to change it.
   IntOp $2 $ArgusHeight - 40
   IntOp $3 $ArgusWidth - 120
-  !insertmacro ArgusControl $ArgusLocationText dialog STATIC ${ARGUS_PATH} 0 24 $2 $3 20 "$(ArgusLocation)" $ArgusFontSmall
+  ; The line holds a path: in a right-to-left language it reads right to
+  ; left (WS_EX_RTLREADING), or the path and the words around it swap.
+  StrCpy $4 0
+  ${If} "$(^RTL)" == "1"
+    StrCpy $4 0x00002000
+  ${EndIf}
+  !insertmacro ArgusControl $ArgusLocationText dialog STATIC ${ARGUS_PATH} $4 24 $2 $3 20 "$(ArgusLocation)" $ArgusFontSmall
   !insertmacro ArgusPaint $ArgusLocationText ink3
   ${If} $ArgusCompare = 2
     IntOp $3 $ArgusWidth - 88

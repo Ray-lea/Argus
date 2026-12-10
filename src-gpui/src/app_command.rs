@@ -10,7 +10,7 @@ use crate::explorer::RestartError;
 use crate::hotkey::HotkeyError;
 use crate::settings::{
     DesktopMonitorPatch, GraphicsAdapter, HistoryOptionsPatch, Language, SettingsView,
-    TaskbarMonitorPatch, Theme, ThresholdsPatch, TrayIcon, TrayMenu, UpdateChannel, UpdateRoute,
+    TaskbarMonitorPatch, Theme, ThresholdsPatch, TrayPatch, UpdateChannel, UpdateRoute,
 };
 use crate::tasks::{TaskError, TaskOptions};
 use crate::updater::{InstallError, UpdateStatus};
@@ -41,6 +41,31 @@ pub enum HostActionError {
     /// The privileged service could not be asked: why, in the host's words.
     Routing(String),
     Message(String),
+    /// A failure the guide tells how to resolve: the host's words, and the
+    /// section the card links to.
+    Guided {
+        message: String,
+        help: crate::help::Help,
+    },
+}
+
+impl HostActionError {
+    /// `message`, with the section of the guide on resolving it where there
+    /// is one.
+    pub fn guided(message: String, help: Option<crate::help::Help>) -> Self {
+        match help {
+            Some(help) => Self::Guided { message, help },
+            None => Self::Message(message),
+        }
+    }
+
+    /// The guide's section on resolving this failure, if it has one.
+    pub fn help(&self) -> Option<crate::help::Help> {
+        match self {
+            Self::Guided { help, .. } => Some(*help),
+            _ => None,
+        }
+    }
 }
 
 impl From<ActionError> for HostActionError {
@@ -76,6 +101,12 @@ impl From<InstallError> for HostActionError {
 impl From<String> for HostActionError {
     fn from(error: String) -> Self {
         Self::Message(error)
+    }
+}
+
+impl From<crate::help::Guided> for HostActionError {
+    fn from(error: crate::help::Guided) -> Self {
+        Self::guided(error.message, error.help)
     }
 }
 
@@ -137,7 +168,9 @@ impl HostActionError {
             Self::Hotkey(HotkeyError::Taken { .. }) => "taken",
             Self::Hotkey(HotkeyError::Failed { .. }) => "failed",
             Self::Hotkey(HotkeyError::SaveFailed) => "saveFailed",
-            Self::Install(_) | Self::Restart(_) | Self::Message(_) => "failed",
+            Self::Install(_) | Self::Restart(_) | Self::Message(_) | Self::Guided { .. } => {
+                "failed"
+            }
         }
     }
 
@@ -147,7 +180,7 @@ impl HostActionError {
                 crate::errors::format_action_error(error).map(std::borrow::Cow::Owned)
             }
             Self::Install(error) => Some(std::borrow::Cow::Borrowed(error.message.as_str())),
-            Self::Routing(message) | Self::Message(message) => {
+            Self::Routing(message) | Self::Message(message) | Self::Guided { message, .. } => {
                 Some(std::borrow::Cow::Borrowed(message.as_str()))
             }
             _ => None,
@@ -181,6 +214,9 @@ impl HostActionError {
             Self::Install(error) => serde_json::to_value(error).unwrap_or(Value::Null),
             Self::Routing(message) => json!({ "kind": "routing", "message": message }),
             Self::Message(message) => Value::String(message.clone()),
+            Self::Guided { message, help } => {
+                json!({ "kind": "guided", "message": message, "help": help.name() })
+            }
         }
     }
 
@@ -197,6 +233,19 @@ impl HostActionError {
             Some("routing") => {
                 if let Some(message) = value["message"].as_str() {
                     return Self::Routing(message.to_owned());
+                }
+            }
+            Some("guided") => {
+                if let (Some(message), Some(help)) = (
+                    value["message"].as_str(),
+                    value["help"]
+                        .as_str()
+                        .and_then(crate::help::Help::from_name),
+                ) {
+                    return Self::Guided {
+                        message: message.to_owned(),
+                        help,
+                    };
                 }
             }
             _ => {}
@@ -247,6 +296,9 @@ pub struct RequestMeta {
     /// The local and remote ends of a connection to close (`endpoint`), for
     /// the notice that names it.
     pub connection: Option<(String, String)>,
+    /// The startup entry a `set_startup_enabled` or `delete_startup_item`
+    /// request names is a scheduled task, as its ID said when it was sent.
+    pub scheduled_task: bool,
     pub generation: Option<u64>,
     pub history_tip: Option<(i64, i64)>,
     pub history_part: HistoryPart,
@@ -264,6 +316,18 @@ pub fn endpoint(address: &str, port: u16) -> String {
 }
 
 impl RequestMeta {
+    /// For a request that changes or deletes the startup entry `id`, named
+    /// `name` in its notices. Whether the entry is a scheduled task is read
+    /// from the ID now: by the time a refusal answers, the list may show
+    /// another entry of the name, or none.
+    pub fn startup(id: &str, name: Option<String>) -> Self {
+        Self {
+            target_name: name,
+            scheduled_task: argus_core::startup::is_task_id(id),
+            ..Default::default()
+        }
+    }
+
     pub fn from_json(args: &Value) -> Self {
         let port = |key: &str| {
             args.get(key)
@@ -291,6 +355,8 @@ impl RequestMeta {
                 .unwrap_or(false),
             service_action: None,
             connection: end("localAddress", "localPort").zip(end("remoteAddress", "remotePort")),
+            // Read from a startup request's ID (`startup`), not its arguments.
+            scheduled_task: false,
             generation: args.get("generation").and_then(Value::as_u64),
             history_tip: args
                 .get("tip")
@@ -493,6 +559,7 @@ pub enum AppCommand {
     },
     ProcessDetails {
         pid: u32,
+        create_time: Option<i64>,
         path: Option<String>,
     },
     DiskDetails {
@@ -515,6 +582,10 @@ pub enum AppCommand {
     ControlProcessWindow {
         pid: u32,
         create_time: i64,
+        /// The window to act on (the one the menu showed), as a handle; a
+        /// test control may leave it out to act on the process's front-most
+        /// taskbar window.
+        window: Option<isize>,
         action: WindowAction,
     },
     RevealInExplorer {
@@ -561,11 +632,7 @@ pub enum AppCommand {
         enabled: bool,
     },
     AiAccessStatus,
-    SetTray {
-        icon: Option<TrayIcon>,
-        card: Option<bool>,
-        menu: Option<TrayMenu>,
-    },
+    SetTray(TrayPatch),
     SetDesktopMonitor(DesktopMonitorPatch),
     SetTaskbarMonitor(TaskbarMonitorPatch),
     SetThresholds(ThresholdsPatch),
@@ -642,6 +709,9 @@ pub enum AppCommand {
     HistoryOpenDir,
     SetKernelSensors {
         enabled: bool,
+        /// The user agreed to replace a PawnIO registration other software
+        /// made (`AppReply::SensorDriverForeign`).
+        replace: bool,
     },
     ClearHistory,
     Quit,
@@ -663,6 +733,10 @@ pub enum AppCommand {
     OpenDownloadPage,
     OpenProjectPage {
         page: String,
+    },
+    /// The guide's section on resolving an error a card shows.
+    OpenHelp {
+        help: crate::help::Help,
     },
     OpenLatestRelease,
     OpenCommunity,
@@ -814,6 +888,10 @@ pub enum AppReply {
     Connections(Vec<Connection>),
     LockReport(LockReport),
     Batch(BatchReply),
+    /// Preparing the kernel sensors stopped at a PawnIO registration other
+    /// software made outside the official folders: the message, and the card
+    /// asks whether to replace it.
+    SensorDriverForeign(String),
 }
 
 impl AppReply {
@@ -829,7 +907,7 @@ impl AppReply {
                 serde_json::to_value(v).expect("serializable process details")
             }
             Self::DiskDetails(v) => serde_json::to_value(v).expect("serializable disk details"),
-            Self::Text(v) => Value::String(v),
+            Self::Text(v) | Self::SensorDriverForeign(v) => Value::String(v),
             Self::OptionalText(v) => serde_json::to_value(v).expect("serializable optional text"),
             Self::Settings(v) => serde_json::to_value(v).expect("serializable settings view"),
             Self::PrivilegedServiceStatus(v) => {
@@ -1040,7 +1118,7 @@ impl AppCommand {
             Self::SetCloseToTray { .. } => "set_close_to_tray",
             Self::SetAiAccess { .. } => "set_ai_access",
             Self::AiAccessStatus => "ai_access_status",
-            Self::SetTray { .. } => "set_tray",
+            Self::SetTray(_) => "set_tray",
             Self::SetDesktopMonitor(_) => "set_desktop_monitor",
             Self::SetTaskbarMonitor(_) => "set_taskbar_monitor",
             Self::SetThresholds(_) => "set_thresholds",
@@ -1079,6 +1157,7 @@ impl AppCommand {
             Self::OpenRepository => "open_repository",
             Self::OpenDownloadPage => "open_download_page",
             Self::OpenProjectPage { .. } => "open_project_page",
+            Self::OpenHelp { .. } => "open_help",
             Self::OpenLatestRelease => "open_latest_release",
             Self::OpenCommunity => "open_community",
             Self::OpenChannel => "open_channel",
@@ -1155,6 +1234,9 @@ pub enum UiCommand {
     ControlProcessWindow {
         pid: u32,
         create_time: i64,
+        /// The handle of the window the menu showed: the action goes to that
+        /// window only, never to another of the process's windows.
+        window: isize,
         action: WindowAction,
         name: Option<String>,
     },
@@ -1162,11 +1244,7 @@ pub enum UiCommand {
     SetTheme {
         theme: Theme,
     },
-    SetTray {
-        icon: Option<TrayIcon>,
-        card: Option<bool>,
-        menu: Option<TrayMenu>,
-    },
+    SetTray(TrayPatch),
     SetDesktopMonitor(DesktopMonitorPatch),
     SetTaskbarMonitor(TaskbarMonitorPatch),
 }
@@ -1208,13 +1286,10 @@ impl UiCommand {
                     ..Default::default()
                 },
             ),
-            Self::SetStartupEnabled { id, enabled, name } => (
-                AppCommand::SetStartupEnabled { id, enabled },
-                RequestMeta {
-                    target_name: name,
-                    ..Default::default()
-                },
-            ),
+            Self::SetStartupEnabled { id, enabled, name } => {
+                let meta = RequestMeta::startup(&id, name);
+                (AppCommand::SetStartupEnabled { id, enabled }, meta)
+            }
             Self::RevealInExplorer { path } => (
                 AppCommand::RevealInExplorer { path },
                 RequestMeta::default(),
@@ -1245,12 +1320,14 @@ impl UiCommand {
             Self::ControlProcessWindow {
                 pid,
                 create_time,
+                window,
                 action,
                 name,
             } => (
                 AppCommand::ControlProcessWindow {
                     pid,
                     create_time,
+                    window: Some(window),
                     action,
                 },
                 RequestMeta {
@@ -1260,10 +1337,7 @@ impl UiCommand {
             ),
             Self::OpenUserAccounts => (AppCommand::OpenUserAccounts, RequestMeta::default()),
             Self::SetTheme { theme } => (AppCommand::SetTheme { theme }, RequestMeta::default()),
-            Self::SetTray { icon, card, menu } => (
-                AppCommand::SetTray { icon, card, menu },
-                RequestMeta::default(),
-            ),
+            Self::SetTray(patch) => (AppCommand::SetTray(patch), RequestMeta::default()),
             Self::SetDesktopMonitor(patch) => {
                 (AppCommand::SetDesktopMonitor(patch), RequestMeta::default())
             }
@@ -1400,6 +1474,7 @@ impl AppCommand {
             Self::ControlProcessWindow {
                 pid,
                 create_time,
+                window,
                 action,
             } => {
                 let mut map = json!({
@@ -1407,6 +1482,9 @@ impl AppCommand {
                     "createTime": create_time,
                     "action": action,
                 });
+                if let Some(window) = window {
+                    map["window"] = json!(window);
+                }
                 if let Some(name) = &meta.target_name {
                     map["name"] = Value::String(name.clone());
                 }
@@ -1433,7 +1511,16 @@ impl AppCommand {
             } => json!({ "user": user, "domain": domain, "sessions": sessions }),
             Self::ManageTaskManager { action } => json!({ "action": action }),
             Self::ManagePrivilegedService { action } => json!({ "action": action }),
-            Self::ProcessDetails { pid, path } => json!({ "pid": pid, "path": path }),
+            Self::ProcessDetails {
+                pid,
+                create_time,
+                path,
+            } => match create_time {
+                Some(create_time) => {
+                    json!({ "pid": pid, "createTime": create_time, "path": path })
+                }
+                None => json!({ "pid": pid, "path": path }),
+            },
             Self::DiskDetails { index } => json!({ "index": index }),
             Self::RevealInExplorer { path } => json!({ "path": path }),
             Self::SetAdministratorMode {
@@ -1448,11 +1535,11 @@ impl AppCommand {
             | Self::SetAiAccess { enabled }
             | Self::SetHotkeyEnabled { enabled }
             | Self::SetAutostart { enabled }
-            | Self::SetHistoryEnabled { enabled }
-            | Self::SetKernelSensors { enabled } => json!({ "enabled": enabled }),
-            Self::SetTray { icon, card, menu } => {
-                json!({ "icon": icon, "card": card, "menu": menu })
+            | Self::SetHistoryEnabled { enabled } => json!({ "enabled": enabled }),
+            Self::SetKernelSensors { enabled, replace } => {
+                json!({ "enabled": enabled, "replace": replace })
             }
+            Self::SetTray(patch) => json!(patch),
             Self::SetBackgroundIntervals { minimized, tray } => {
                 json!({ "minimized": minimized, "tray": tray })
             }
@@ -1502,6 +1589,7 @@ impl AppCommand {
             } => json!({ "check": check, "channel": channel, "route": route, "proxy": proxy }),
             Self::OpenReleasePage { version } => json!({ "version": version }),
             Self::OpenProjectPage { page } => json!({ "page": page }),
+            Self::OpenHelp { help } => json!({ "help": help.name() }),
             Self::ControlService { name, action } => json!({ "name": name, "action": action }),
             Self::SetServiceStartType { name, start_type }
             | Self::SetServiceStartTypeRegistry { name, start_type } => {
@@ -1574,12 +1662,22 @@ impl AppCommand {
             "control_process_window" => Self::ControlProcessWindow {
                 pid: arg_or_default(args, "pid"),
                 create_time: arg_or_default(args, "createTime"),
+                // Left out: the process's front-most taskbar window. A value
+                // that is not a handle is refused, not read as left out.
+                window: arg(args, "window")?,
                 action: args
                     .get("action")
                     .and_then(|v| serde_json::from_value(v.clone()).ok())
                     .unwrap_or(WindowAction::BringToFront),
             },
             "privileged_service_status" => Self::PrivilegedServiceStatus,
+            "manage_privileged_service" => Self::ManagePrivilegedService {
+                action: arg(args, "action")?,
+            },
+            "set_kernel_sensors" => Self::SetKernelSensors {
+                enabled: arg_or_default(args, "enabled"),
+                replace: arg_or_default(args, "replace"),
+            },
             "watch_process" => Self::WatchProcess {
                 action: arg(args, "action")?,
             },
@@ -1615,6 +1713,12 @@ impl AppCommand {
                 )));
             }
         };
+        let meta = match &cmd {
+            Self::SetStartupEnabled { id, .. } | Self::DeleteStartupItem { id } => {
+                RequestMeta::startup(id, meta.target_name)
+            }
+            _ => meta,
+        };
         Ok((cmd, meta))
     }
 }
@@ -1639,6 +1743,41 @@ mod tests {
             }
             _ => {}
         }
+    }
+
+    #[test]
+    fn a_startup_request_tells_a_scheduled_task_by_its_id_not_its_name() {
+        use super::{RequestMeta, UiCommand};
+        // Two entries of one name from different sources.
+        for (id, task) in [
+            (r"userTask|\Contoso\Updater", true),
+            (r"systemTask|\Updater", true),
+            ("hkcuRun|Updater", false),
+            ("userFolder|Updater.lnk", false),
+            ("package|Contoso.Updater_8wekyb3d8bbwe|Updater", false),
+        ] {
+            let (_, toggled) = UiCommand::SetStartupEnabled {
+                id: id.into(),
+                enabled: false,
+                name: Some("Updater".into()),
+            }
+            .into_request();
+            assert_eq!(toggled.scheduled_task, task, "{id}");
+            assert_eq!(toggled.target_name.as_deref(), Some("Updater"));
+            assert_eq!(RequestMeta::startup(id, None).scheduled_task, task, "{id}");
+            for command in ["set_startup_enabled", "delete_startup_item"] {
+                let (_, meta) = AppCommand::from_test_control(
+                    command,
+                    &json!({ "id": id, "name": "Updater", "enabled": false }),
+                )
+                .unwrap();
+                assert_eq!(meta.scheduled_task, task, "{command} {id}");
+            }
+        }
+        // Other requests name no startup entry.
+        let (_, meta) =
+            AppCommand::from_test_control("delete_service", &json!({ "name": "Updater" })).unwrap();
+        assert!(!meta.scheduled_task);
     }
 
     #[test]
@@ -1673,16 +1812,63 @@ mod tests {
     }
 
     #[test]
+    fn a_window_action_names_the_window_the_menu_showed() {
+        use super::UiCommand;
+        use argus_core::app_windows::WindowAction;
+        let (command, meta) = UiCommand::ControlProcessWindow {
+            pid: 300,
+            create_time: 50,
+            window: 0x0004_0a2e,
+            action: WindowAction::Close,
+            name: Some("Editor".into()),
+        }
+        .into_request();
+        assert!(matches!(
+            command,
+            AppCommand::ControlProcessWindow {
+                pid: 300,
+                create_time: 50,
+                window: Some(0x0004_0a2e),
+                action: WindowAction::Close,
+            }
+        ));
+        assert_eq!(command.skipped_args(&meta)["window"], json!(0x0004_0a2e));
+        // A test control may leave the window out, to act on the process's
+        // front-most taskbar window; a value that is not a handle is refused.
+        let read = |args: Value| {
+            AppCommand::from_test_control("control_process_window", &args).map(|(command, _)| {
+                match command {
+                    AppCommand::ControlProcessWindow { window, .. } => window,
+                    _ => panic!("a window action"),
+                }
+            })
+        };
+        assert_eq!(read(json!({"pid": 300, "createTime": 50})).ok(), Some(None));
+        assert_eq!(
+            read(json!({"pid": 300, "createTime": 50, "window": 0x0004_0a2e})).ok(),
+            Some(Some(0x0004_0a2e))
+        );
+        assert!(read(json!({"pid": 300, "createTime": 50, "window": "front"})).is_err());
+    }
+
+    #[test]
     fn a_replayed_failure_reads_back_the_host_s_own_errors() {
         for error in [
             HostActionError::ServiceOutdated,
             HostActionError::AccessDeniedPrivileged,
             HostActionError::Routing("unreachable".into()),
+            HostActionError::guided("stopped".into(), Some(crate::help::Help::FolderWritable)),
         ] {
             let read = HostActionError::from_resolve("delete_service", error.to_value());
             assert_eq!(read.kind(), error.kind());
+            assert_eq!(read.help(), error.help());
             assert!(!matches!(read, HostActionError::Message(_)));
         }
+        // Without a section to open it is a plain message.
+        assert!(matches!(
+            HostActionError::guided("stopped".into(), None),
+            HostActionError::Message(_)
+        ));
         // Errors of the collection layer still come through as themselves.
         assert!(matches!(
             HostActionError::from_resolve("delete_service", json!({"kind": "accessDenied"})),

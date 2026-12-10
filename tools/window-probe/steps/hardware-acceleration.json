@@ -1,5 +1,5 @@
 {
-  "about": "在设置页核对“硬件加速”开关与“渲染 GPU”下拉列表：验证运行中切换软件渲染设备与指定显卡、关闭硬件加速期间保留所选显卡并在重开后恢复、多显卡及不可用显卡的选项展示，并截取设置页、性能页、进程页与托盘快捷面板；两段录制覆盖切换前后的每一帧，用于确认切换期间没有空白画面。`inspectLayout.graphics` 的 `softwareRequested` 与 `requestedAdapter` 为设置所请求的渲染方式与适配器，`software` 与 `adapter` 为窗口实际使用的适配器。步骤需在装有 GPU 的机器上运行。",
+  "about": "在设置页核对“硬件加速”开关与“渲染 GPU”下拉列表：验证运行中切换软件渲染设备与指定显卡、关闭硬件加速期间收起“渲染 GPU”（`inspectLayout.sections.folded`）、保留所选显卡并在重开后恢复、多显卡及不可用显卡的选项展示，并截取设置页、性能页、进程页与托盘快捷面板；两段录制覆盖切换前后的每一帧，用于确认切换期间没有空白画面。`inspectLayout.graphics` 的 `softwareRequested` 与 `requestedAdapter` 为设置所请求的渲染方式与适配器，`software` 与 `adapter` 为窗口实际使用的适配器。步骤需在装有 GPU 的机器上运行。",
   "window": [1240, 900],
   "steps": [
     { "note": "Run on a machine with a graphics card: without one the first device is already the software one." },
@@ -29,9 +29,9 @@
     { "control": { "keys": ["down", "enter"], "pointerOutside": true }, "inspect": "layout", "label": "gpu-explicit",
       "expect": { "graphics.softwareRequested": false, "graphics.software": false } },
     { "control": { "clickAnchor": "hardwareAcceleration" }, "inspect": "layout", "label": "gpu-superseded",
-      "expect": { "graphics.softwareRequested": true, "graphics.software": true, "graphics.requestedAdapter": "software" }, "capture": "gpu-superseded" },
+      "expect": { "graphics.softwareRequested": true, "graphics.software": true, "graphics.requestedAdapter": "software", "sections.folded.settings.0": "graphicsAdapter" }, "capture": "gpu-superseded" },
     { "control": { "clickAnchor": "hardwareAcceleration" }, "inspect": "layout", "label": "gpu-restored",
-      "expect": { "graphics.softwareRequested": false, "graphics.software": false } },
+      "expect": { "graphics.softwareRequested": false, "graphics.software": false, "sections.folded.settings.0": "aiAccessStatus" } },
     { "note": "Verify multi-GPU and disconnected-GPU presentation with fictional adapters, then return to Automatic." },
     { "control": { "data": { "settings": {
         "hardwareAcceleration": true,

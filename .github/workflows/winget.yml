@@ -1,0 +1,103 @@
+# Generates, validates, and submits official WinGet manifests (schema 1.28.0)
+# to microsoft/winget-pkgs for a published stable release.
+name: Publish to WinGet
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Stable release version to publish (e.g. 0.8.0 or v0.8.0)
+        required: true
+        type: string
+      dry_run:
+        description: Generate and validate manifests without opening a pull request
+        required: false
+        default: false
+        type: boolean
+  workflow_call:
+    inputs:
+      version:
+        description: Stable release version to publish (e.g. 0.8.0 or v0.8.0)
+        required: true
+        type: string
+    secrets:
+      WINGET_GITHUB_TOKEN:
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: winget-${{ inputs.version }}
+  cancel-in-progress: false
+
+jobs:
+  winget:
+    name: Submit WinGet manifest
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Check target version and credentials
+        env:
+          RAW_VERSION: ${{ inputs.version }}
+          DRY_RUN: ${{ inputs.dry_run == true }}
+          HAS_TOKEN: ${{ secrets.WINGET_GITHUB_TOKEN != '' }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $version = ($env:RAW_VERSION -replace '^v', '').Trim()
+          if ($version -notmatch '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$') {
+            Write-Error "WinGet 仅发布正式稳定版（X.Y.Z），当前为：$($env:RAW_VERSION)"
+            exit 1
+          }
+          if ($env:DRY_RUN -ne "true" -and $env:HAS_TOKEN -ne "true") {
+            Write-Error "缺少 Secret WINGET_GITHUB_TOKEN"
+            exit 1
+          }
+          "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+
+      - name: Generate WinGet manifests
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          node scripts/packages.mjs generate "$env:VERSION" --from-github --out winget-out
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Validate WinGet manifests
+        run: |
+          $ErrorActionPreference = "Stop"
+          node scripts/packages.mjs validate "winget-out/manifests/r/Ray-lea/Argus/$env:VERSION"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: winget-manifests-${{ env.VERSION }}
+          path: winget-out/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Submit pull request to microsoft/winget-pkgs
+        env:
+          WINGET_GITHUB_TOKEN: ${{ secrets.WINGET_GITHUB_TOKEN }}
+          ARGUS_WINGET_FORK_OWNER: ${{ vars.ARGUS_WINGET_FORK_OWNER }}
+          DRY_RUN: ${{ inputs.dry_run == true }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $manifestDir = "winget-out/manifests/r/Ray-lea/Argus/$env:VERSION"
+          $argsList = @("scripts/packages.mjs", "submit-winget", $env:VERSION, "--manifest-dir", $manifestDir)
+          if ($env:DRY_RUN -eq "true") {
+            $argsList += "--dry-run"
+          }
+          & node @argsList
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

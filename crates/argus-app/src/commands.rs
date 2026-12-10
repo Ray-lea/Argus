@@ -33,12 +33,14 @@ use argus_core::{ProcessBirthMs, os_message, tr};
 use crate::config::{BuildKind, manifest};
 use crate::explorer::{self, RestartError};
 use crate::ports::{
-    GraphicsPort, PrivilegeRouter, PrivilegedOperation, PrivilegedReply, PrivilegedRoute, ShellPort,
+    GraphicsPort, KernelSensorError, PrivilegeRouter, PrivilegedOperation, PrivilegedReply,
+    PrivilegedRoute, ShellPort,
 };
 use crate::sampler::{ClearHistoryError, Control, Sampler, StorageController};
 use crate::settings::{
-    BACKGROUND_INTERVALS, DesktopMonitorPatch, GraphicsAdapter, HistoryOptionsPatch, Language,
-    SettingsStore, TaskbarMonitorPatch, Theme, ThresholdsPatch, TrayIcon, TrayMenu, Unsaved,
+    BACKGROUND_INTERVALS, DesktopMonitorPatch, GraphicsAdapter, HistoryLeftBehind,
+    HistoryOptionsPatch, Language, SettingsStore, TaskbarMonitorPatch, Theme, ThresholdsPatch,
+    TrayPatch, Unsaved,
 };
 use crate::tasks::TaskError;
 
@@ -142,6 +144,9 @@ pub struct HistoryUsageView {
     pub dir: String,
     pub default_dir: String,
     pub custom: bool,
+    /// Why the records do not reach the folder, while the recorder keeps
+    /// failing to write there.
+    pub not_saved: Option<history::WriteFailure>,
 }
 
 pub struct HistoryLocation<'a> {
@@ -182,13 +187,21 @@ pub fn set_extra_counters(sampler: &Sampler, rows: argus_core::ExtraCounters, fi
 }
 
 pub fn process_details(pid: u32, path: Option<String>) -> ProcessDetails {
+    process_details_instance(pid, ProcessBirthMs::PENDING, path)
+}
+
+pub fn process_details_instance(
+    pid: u32,
+    create_time: ProcessBirthMs,
+    path: Option<String>,
+) -> ProcessDetails {
     #[cfg(windows)]
     {
-        details::query(pid, path.as_deref())
+        details::query_instance(pid, create_time, path.as_deref())
     }
     #[cfg(not(windows))]
     {
-        let _ = (pid, path);
+        let _ = (pid, create_time, path);
         let _ = details::ProcessDetails::default();
         ProcessDetails::default()
     }
@@ -349,6 +362,27 @@ fn unsupported<T>() -> Result<T, ActionError> {
     Err(ActionError::UnsupportedPlatform)
 }
 
+fn terminate_local(
+    pid: u32,
+    create_time: ProcessBirthMs,
+    force: bool,
+    quiet_denied: bool,
+) -> Result<(), ActionError> {
+    #[cfg(windows)]
+    {
+        if quiet_denied {
+            actions::terminate_quiet_denied(pid, create_time, force)
+        } else {
+            actions::terminate(pid, create_time, force)
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (pid, create_time, force, quiet_denied);
+        unsupported()
+    }
+}
+
 fn terminate(
     elevated: bool,
     router: &dyn PrivilegeRouter,
@@ -360,20 +394,37 @@ fn terminate(
         return Err(AppActionError::Action(ActionError::Refused));
     }
     explorer::check_termination(pid).map_err(AppActionError::from)?;
+    // When running un-elevated, try terminating ordinary user-owned processes
+    // locally first so a stalled privileged service cannot block ending our own
+    // processes; escalate via the service only when local rights are denied.
+    #[cfg(windows)]
+    let preflight_err = if !elevated {
+        match terminate_local(pid, create_time, force, true) {
+            Ok(()) => return Ok(()),
+            Err(error @ (ActionError::NotFound | ActionError::Refused | ActionError::Critical)) => {
+                return action_result(
+                    "terminate process",
+                    "local",
+                    Err(AppActionError::Action(error)),
+                );
+            }
+            Err(error) => Some(error),
+        }
+    } else {
+        None
+    };
+    #[cfg(not(windows))]
+    let preflight_err: Option<ActionError> = None;
     privileged(
         elevated,
         router,
         PrivilegedOperation::Terminate { pid, create_time },
         done,
         || {
-            #[cfg(windows)]
-            {
-                actions::terminate(pid, create_time, force)
-            }
-            #[cfg(not(windows))]
-            {
-                let _ = (pid, create_time, force);
-                unsupported()
+            if let Some(error) = preflight_err {
+                Err(error)
+            } else {
+                terminate_local(pid, create_time, force, false)
             }
         },
     )
@@ -407,17 +458,45 @@ pub fn kill_process_tree(
 ) -> Result<TreeKillReport, AppActionError> {
     explorer::check_termination(pid).map_err(AppActionError::from)?;
     #[cfg(windows)]
-    let result = actions::terminate_tree_with(
-        pid,
-        ProcessBirthMs::from_raw(create_time),
-        |pid, created| terminate(elevated, router, pid, created, false),
-        |err| {
-            (
-                matches!(err, AppActionError::Action(ActionError::CriticalityUnknown)),
-                matches!(err, AppActionError::ServiceOutdated),
-            )
-        },
-    );
+    let result = {
+        let mut stalled_routing: Option<String> = None;
+        actions::terminate_tree_with(
+            pid,
+            ProcessBirthMs::from_raw(create_time),
+            |pid, created| {
+                if let Some(reason) = &stalled_routing {
+                    if pid == std::process::id() {
+                        return Err(AppActionError::Action(ActionError::Refused));
+                    }
+                    explorer::check_termination(pid).map_err(AppActionError::from)?;
+                    return match terminate_local(pid, created, false, true) {
+                        Ok(()) => Ok(()),
+                        Err(ActionError::AccessDenied) => action_result(
+                            "terminate process",
+                            "service routing",
+                            Err(AppActionError::Routing(reason.clone())),
+                        ),
+                        Err(error) => action_result(
+                            "terminate process",
+                            "local fallback (service stalled)",
+                            Err(AppActionError::from(error)),
+                        ),
+                    };
+                }
+                let res = terminate(elevated, router, pid, created, false);
+                if let Err(AppActionError::Routing(reason)) = &res {
+                    stalled_routing = Some(reason.clone());
+                }
+                res
+            },
+            |err| {
+                (
+                    matches!(err, AppActionError::Action(ActionError::CriticalityUnknown)),
+                    matches!(err, AppActionError::ServiceOutdated),
+                )
+            },
+        )
+    };
     #[cfg(not(windows))]
     let result = {
         let _ = (elevated, router, pid, create_time);
@@ -652,22 +731,25 @@ pub fn debug_process(elevated: bool, pid: u32, create_time: i64) -> Result<(), A
     }
 }
 
+/// Performs `action` on the window `window` names (the one the menu showed),
+/// or without one on the process's front-most taskbar window.
 pub fn control_process_window(
     elevated: bool,
     sampler: &Sampler,
     shell: &dyn ShellPort,
     pid: u32,
     create_time: i64,
+    window: Option<isize>,
     action: WindowAction,
 ) -> Result<(), AppActionError> {
     if shell.windows_system_pointer_ignored() {
         return Err(AppActionError::Action(ActionError::Refused));
     }
     #[cfg(windows)]
-    let raw = app_windows::control(pid, ProcessBirthMs::from_raw(create_time), action);
+    let raw = app_windows::control(pid, ProcessBirthMs::from_raw(create_time), window, action);
     #[cfg(not(windows))]
     let raw = {
-        let _ = (pid, create_time);
+        let _ = (pid, create_time, window);
         unsupported()
     };
     let result = action_result(
@@ -784,22 +866,24 @@ pub fn set_ai_access(
     Ok(())
 }
 
+/// Saves the tray's settings `patch` gives; the icon follows at once.
 pub fn set_tray(
     store: &SettingsStore,
     shell: &dyn ShellPort,
-    icon: Option<TrayIcon>,
-    card: Option<bool>,
-    menu: Option<TrayMenu>,
+    patch: TrayPatch,
 ) -> Result<(), String> {
     let saved = store
         .update(|s| {
-            if let Some(icon) = icon {
+            if let Some(visible) = patch.visible {
+                s.tray_visible = visible;
+            }
+            if let Some(icon) = patch.icon {
                 s.tray_icon = icon;
             }
-            if let Some(card) = card {
+            if let Some(card) = patch.card {
                 s.tray_card = card;
             }
-            if let Some(menu) = menu {
+            if let Some(menu) = patch.menu {
                 s.tray_menu = menu;
             }
         })
@@ -934,6 +1018,7 @@ pub fn history_usage(store: &SettingsStore, location: &HistoryLocation<'_>) -> H
         dir: path.display().to_string(),
         default_dir: location.default.display().to_string(),
         custom: path != location.default,
+        not_saved: history::write_failure(&path),
     }
 }
 
@@ -952,9 +1037,15 @@ pub enum HistoryCommandError {
     SamplerStalled,
     Save,
     Directory,
+    /// This run is elevated and can write the folder, but Argus started with
+    /// the account's standard rights could not (GitHub issue 327).
+    StandardRights,
     Move,
     Open,
     Clear,
+    /// The saved settings could not be read at start
+    /// (`SettingsStore::unread`): the folder they name is unknown.
+    SettingsUnread,
 }
 
 pub fn watch_process(
@@ -1034,13 +1125,20 @@ pub fn set_history_options(
     Ok(())
 }
 
+/// Changes the history folder, moving the records along when asked. What
+/// the folder given up kept of them is told back.
 pub fn history_move(
     store: &SettingsStore,
     sampler: &Sampler,
     location: &HistoryLocation<'_>,
     dir: String,
     move_records: bool,
-) -> Result<(), HistoryCommandError> {
+) -> Result<Option<HistoryLeftBehind>, HistoryCommandError> {
+    // The folder in use stands in for the one the unread settings name:
+    // nothing moves from it.
+    if store.unread() {
+        return Err(HistoryCommandError::SettingsUnread);
+    }
     let mut current = location.write();
     let saved = store.get();
     let requested = (!dir.is_empty()).then(|| PathBuf::from(dir));
@@ -1052,13 +1150,23 @@ pub fn history_move(
         store
             .update(|s| s.history_dir = None)
             .map_err(|_| HistoryCommandError::Save)?;
-        return Ok(());
+        return Ok(None);
     }
     let destination = history::select_directory(&current, location.default, requested.as_deref())
         .map_err(|e| {
-        argus_core::diagnostics::file_failure("history validate directory", &destination, &e);
-        HistoryCommandError::Directory
+        if history::denied_to_standard_rights(&e) {
+            argus_core::diagnostics::file_failure(
+                "history directory denied to standard rights",
+                &destination,
+                &e,
+            );
+            HistoryCommandError::StandardRights
+        } else {
+            argus_core::diagnostics::file_failure("history validate directory", &destination, &e);
+            HistoryCommandError::Directory
+        }
     })?;
+    let previous = current.clone();
     StorageController::pause_history(
         sampler,
         &current,
@@ -1075,9 +1183,9 @@ pub fn history_move(
             .inspect_err(|_| save_failed = true)
     };
     let result = if move_records {
-        history::move_records(&current, &destination, save)
+        history::move_records(&current, &destination, save).map(|moved| moved.left_behind)
     } else {
-        save()
+        save().map(|_| 0)
     };
     if result.is_ok() {
         *current = destination;
@@ -1090,7 +1198,7 @@ pub fn history_move(
         saved.history_options(),
         move_records || result.is_err(),
     );
-    result.map_err(|e| {
+    let left_behind = result.map_err(|e| {
         argus_core::diagnostics::file_failure("history move", &current, &e);
         if save_failed {
             HistoryCommandError::Save
@@ -1098,7 +1206,10 @@ pub fn history_move(
             HistoryCommandError::Move
         }
     })?;
-    Ok(())
+    Ok((left_behind > 0).then(|| HistoryLeftBehind {
+        dir: previous.display().to_string(),
+        files: left_behind,
+    }))
 }
 
 pub fn history_open_dir(shell: &dyn ShellPort, dir: &Path) -> Result<(), HistoryCommandError> {
@@ -1112,9 +1223,10 @@ pub fn set_kernel_sensors(
     sampler: &Sampler,
     router: &dyn PrivilegeRouter,
     enabled: bool,
-) -> Result<(), String> {
+    replace: bool,
+) -> Result<(), KernelSensorError> {
     if SENSOR_CHANGE.swap(true, Ordering::AcqRel) {
-        return Err(tr!("sensorSetup.busy"));
+        return Err(tr!("sensorSetup.busy").into());
     }
     struct Change;
     impl Drop for Change {
@@ -1124,16 +1236,18 @@ pub fn set_kernel_sensors(
     }
     let _change = Change;
     if enabled {
-        router.ensure_kernel_sensors_ready().inspect_err(|error| {
-            argus_core::diagnostics::warn(
-                "kernel sensor preparation failed",
-                format!(
-                    "{}; PawnIO state after failure: {}",
-                    argus_core::diagnostics::failure(error),
-                    router.kernel_sensors_diagnostic_status()
-                ),
-            );
-        })?;
+        router
+            .ensure_kernel_sensors_ready(replace)
+            .inspect_err(|error| {
+                argus_core::diagnostics::warn(
+                    "kernel sensor preparation failed",
+                    format!(
+                        "{}; replace={replace}; PawnIO state after failure: {}",
+                        argus_core::diagnostics::failure(&error.message),
+                        router.kernel_sensors_diagnostic_status()
+                    ),
+                );
+            })?;
     }
     store
         .update(|s| s.kernel_sensors = enabled)
@@ -1147,6 +1261,11 @@ pub fn clear_history(
     sampler: &Sampler,
     location: &HistoryLocation<'_>,
 ) -> Result<(), HistoryCommandError> {
+    // The folder in use stands in for the one the unread settings name:
+    // what it holds is not this history to clear.
+    if store.unread() {
+        return Err(HistoryCommandError::SettingsUnread);
+    }
     let path = location.write();
     let saved = store.get();
     StorageController::clear_history(
@@ -1181,8 +1300,8 @@ pub fn website_page(homepage: &str, locale: Locale, path: &str) -> String {
         Locale::KoKr => "/ko",
         Locale::FrFr => "/fr",
         Locale::RuRu => "/ru",
-        // The website has no Arabic pages (out of scope): English until it does.
-        Locale::ArSa => "/en",
+        Locale::TrTr => "/tr",
+        Locale::PtBr | Locale::HeIl | Locale::ArSa => "/en",
     };
     format!("{}{folder}{path}", homepage.trim_end_matches('/'))
 }
@@ -1612,7 +1731,7 @@ mod tests {
         fn route(&self, _: &PrivilegedOperation) -> Result<PrivilegedRoute, String> {
             Ok(self.0.clone())
         }
-        fn ensure_kernel_sensors_ready(&self) -> Result<(), String> {
+        fn ensure_kernel_sensors_ready(&self, _: bool) -> Result<(), KernelSensorError> {
             Ok(())
         }
         fn kernel_sensors_diagnostic_status(&self) -> String {
@@ -1738,21 +1857,25 @@ mod tests {
             website_page("https://argustask.com/", Locale::ZhTw, "/download/"),
             "https://argustask.com/zh-TW/download/"
         );
-        // Every language has its own address, except Arabic, which has no
-        // website pages yet and shares the English ones.
-        let pages = Locale::ALL
-            .iter()
-            .filter(|locale| **locale != Locale::ArSa)
-            .map(|locale| website_page("https://argustask.com", *locale, "/download/"))
-            .collect::<std::collections::HashSet<_>>();
-        assert_eq!(pages.len(), Locale::ALL.len() - 1);
+        // The website has no Hebrew pages: Hebrew opens the English ones.
         assert_eq!(
-            website_page("https://argustask.com", Locale::ArSa, "/download/"),
+            website_page("https://argustask.com", Locale::HeIl, "/download/"),
             website_page("https://argustask.com", Locale::EnUs, "/download/")
         );
+        // Every language the website offers has its own address.
+        let pages = Locale::ALL
+            .iter()
+            .filter(|locale| !matches!(locale, Locale::PtBr | Locale::HeIl | Locale::ArSa))
+            .map(|locale| website_page("https://argustask.com", *locale, "/download/"))
+            .collect::<std::collections::HashSet<_>>();
+        assert_eq!(pages.len(), Locale::ALL.len() - 3);
         assert_eq!(
             website_page("https://argustask.com", Locale::KoKr, "/download/"),
             "https://argustask.com/ko/download/"
+        );
+        assert_eq!(
+            website_page("https://argustask.com", Locale::TrTr, "/download/"),
+            "https://argustask.com/tr/download/"
         );
     }
 
@@ -2157,6 +2280,85 @@ mod tests {
         assert!(!history_recorder_started.load(Ordering::SeqCst));
         assert!(!moved_dir.join(FILE_NAME).exists());
 
+        sampler.shutdown();
+        worker.join().unwrap();
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    /// Moving away from a folder this run may read but not change (GitHub
+    /// issue 327) goes through and says what stayed there, and where.
+    #[cfg(windows)]
+    #[test]
+    fn a_folder_move_tells_the_records_left_in_the_old_folder() {
+        use std::os::windows::fs::OpenOptionsExt;
+        use std::sync::mpsc;
+        use windows::Win32::Storage::FileSystem::FILE_SHARE_READ;
+
+        let root = std::env::temp_dir().join(format!(
+            "argus-history-left-behind-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        let default_dir = root.join("default-history");
+        let moved_dir = root.join("moved-history");
+        history::prepare_directory(&default_dir, None).unwrap();
+        for name in ["2026-01-01.hist", "2026-01-02.hist"] {
+            std::fs::write(default_dir.join(name), name).unwrap();
+        }
+        let held = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(FILE_SHARE_READ.0)
+            .open(default_dir.join("2026-01-01.hist"))
+            .unwrap();
+
+        let store = SettingsStore::load(root.join("settings.json"));
+        let path_lock = RwLock::new(default_dir.clone());
+        let (tx, rx) = mpsc::channel::<Control>();
+        let worker = std::thread::spawn(move || {
+            while let Ok(control) = rx.recv() {
+                match control {
+                    Control::PauseHistory(reply) => {
+                        let _ = reply.send(());
+                    }
+                    Control::Shutdown(reply) => {
+                        let _ = reply.send(());
+                        break;
+                    }
+                    _ => {}
+                }
+            }
+        });
+        let sampler = Sampler::from_sender(tx);
+        let loc = HistoryLocation {
+            path: &path_lock,
+            default: &default_dir,
+            recording_allowed: false,
+        };
+        let left = history_move(
+            &store,
+            &sampler,
+            &loc,
+            moved_dir.to_string_lossy().into_owned(),
+            true,
+        )
+        .unwrap();
+        assert_eq!(
+            left,
+            Some(HistoryLeftBehind {
+                dir: default_dir.display().to_string(),
+                files: 1,
+            })
+        );
+        assert_eq!(*path_lock.read().unwrap(), moved_dir);
+        assert!(moved_dir.join("2026-01-01.hist").exists());
+        assert!(moved_dir.join("2026-01-02.hist").exists());
+
+        drop(held);
         sampler.shutdown();
         worker.join().unwrap();
         std::fs::remove_dir_all(root).unwrap();

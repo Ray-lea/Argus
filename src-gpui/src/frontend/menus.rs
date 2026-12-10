@@ -356,11 +356,29 @@ fn measure(items: &[MenuItem], window: &Window, cx: &App) -> MenuLayout {
     }
 }
 
-/// The menu at the pointer, opening toward the free side as Windows menus do.
+/// The menu at the pointer, opening toward the free side as Windows menus do:
+/// to the right, or to the left in a right-to-left interface.
 /// `menu` is its size as placed (`MenuLayout::opening_size`).
 fn menu_origin(at: Point<Pixels>, menu: Size<Pixels>, viewport: Size<Pixels>) -> Point<Pixels> {
+    menu_origin_in(
+        at,
+        menu,
+        viewport,
+        gpui_kit::gpui::is_right_to_left_interface(),
+    )
+}
+
+/// `menu_origin` in an interface read right to left or not.
+fn menu_origin_in(
+    at: Point<Pixels>,
+    menu: Size<Pixels>,
+    viewport: Size<Pixels>,
+    right_to_left: bool,
+) -> Point<Pixels> {
     let margin = px(MARGIN);
-    let x = if at.x + menu.width > viewport.width - margin {
+    let fits_right = at.x + menu.width <= viewport.width - margin;
+    let fits_left = at.x - menu.width >= margin;
+    let x = if !fits_right || (right_to_left && fits_left) {
         (at.x - menu.width).max(margin)
     } else {
         at.x
@@ -373,12 +391,29 @@ fn menu_origin(at: Point<Pixels>, menu: Size<Pixels>, viewport: Size<Pixels>) ->
     point(x.max(px(0.)), y.max(px(0.)))
 }
 
-/// A submenu beside its owner, on the side the reading direction opens to
-/// (the right, or the left if `right_to_left`) and else on the free side, its
-/// first item level with the owner. `sub` is its width as placed
-/// (`ENTER_SCALE`) and its height once grown, so that a long one moved up
-/// from the bottom stays inside the window.
+/// A submenu beside its owner, toward the free side, its first item level
+/// with the owner. `sub` is its width as placed (`ENTER_SCALE`) and its
+/// height once grown, so that a long one moved up from the bottom stays
+/// inside the window.
 fn submenu_origin(
+    menu: Point<Pixels>,
+    menu_size: Size<Pixels>,
+    owner_top: f32,
+    sub: Size<Pixels>,
+    viewport: Size<Pixels>,
+) -> Point<Pixels> {
+    submenu_origin_in(
+        menu,
+        menu_size,
+        owner_top,
+        sub,
+        viewport,
+        gpui_kit::gpui::is_right_to_left_interface(),
+    )
+}
+
+/// `submenu_origin` in an interface read right to left or not.
+fn submenu_origin_in(
     menu: Point<Pixels>,
     menu_size: Size<Pixels>,
     owner_top: f32,
@@ -391,13 +426,12 @@ fn submenu_origin(
     let right = menu.x + menu_size.width - px(1. + INSET);
     let top = menu.y + px(owner_top);
     let fits_right = right + sub.width <= viewport.width - margin;
-    let to_left = left - sub.width + px(4.);
-    let x = if right_to_left && to_left >= margin {
-        to_left
-    } else if fits_right {
-        right - px(4.)
+    let fits_left = left - sub.width + px(4.) >= margin;
+    // Toward the side the interface reads to, unless only the other has room.
+    let x = if !fits_right || (right_to_left && fits_left) {
+        (left - sub.width + px(4.)).max(margin)
     } else {
-        to_left.max(margin)
+        right - px(4.)
     };
     let y = (top - px(5.))
         .min(viewport.height - margin - sub.height)
@@ -920,6 +954,8 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // Right to left, submenus open to the left.
+        let key = mirror::logical_key(key);
         let Some(popup) = &mut self.overlay.popup else {
             return;
         };
@@ -1096,7 +1132,6 @@ impl Desktop {
                 layout.tops[sub.owner] + f32::from(parent_scroll),
                 size(sub_layout.size.width * enter_scale, sub_layout.size.height),
                 viewport,
-                gpui_kit::gpui::right_to_left(),
             );
             let sub_origin = sub.place(beside_owner, parent_scroll, sub_layout.size, viewport);
             let sub_opacity = entered(sub.opened, reduce);
@@ -1267,7 +1302,7 @@ impl Desktop {
             })
             .role(Role::Menu)
             .absolute()
-            .physical_left(origin.x)
+            .left_at(origin.x)
             .top(origin.y)
             .w(layout.size.width)
             .flex()
@@ -1774,24 +1809,29 @@ impl Desktop {
     /// no controllable taskbar window is available (background processes,
     /// multi-window groups, or unresolved process identities).
     fn process_window_menu(&self, row: &Row) -> Option<MenuItem> {
-        use argus_core::app_windows::WindowState;
+        use argus_core::app_windows::{ProcessWindow, WindowState};
 
         let target = window_target(row)?;
         let pid = target.pid;
-        let state = if self.options.fixture.is_some() {
+        let shown = if self.options.fixture.is_some() {
             if !target.app_window {
                 return None;
             }
             let raw = self.fixture_raw_process(pid, target.create_time.0);
-            match raw.and_then(|p| p["windowState"].as_str()) {
-                Some("minimized") => WindowState::Minimized,
-                Some("maximized") => WindowState::Maximized,
-                _ => WindowState::Normal,
+            ProcessWindow {
+                // A mock process has no window, and its requests are only
+                // recorded, never sent: no handle names one.
+                handle: 0,
+                state: match raw.and_then(|p| p["windowState"].as_str()) {
+                    Some("minimized") => WindowState::Minimized,
+                    Some("maximized") => WindowState::Maximized,
+                    _ => WindowState::Normal,
+                },
             }
         } else {
-            crate::platform::process_window_state(pid)?
+            crate::platform::process_window(pid)?
         };
-        Some(window_submenu(pid, target.create_time.0, &row.title, state))
+        Some(window_submenu(pid, target.create_time.0, &row.title, shown))
     }
     /// What acts on every one of `members` alike: the priority, I/O and
     /// memory priority submenus (checked where all of them agree), efficiency
@@ -2226,18 +2266,24 @@ fn window_target(row: &Row) -> Option<&argus_core::ProcessRow> {
     (pid != 0 && pid != 4).then_some(target)
 }
 
+/// The "Window" submenu for the window `shown`, as it was when the menu
+/// opened. Each item names that window, so one that closes while the menu is
+/// open fails the action instead of passing it to another of the process's
+/// windows.
 fn window_submenu(
     pid: u32,
     create_time: i64,
     name: &str,
-    state: argus_core::app_windows::WindowState,
+    shown: argus_core::app_windows::ProcessWindow,
 ) -> MenuItem {
     use argus_core::app_windows::{WindowAction, WindowState};
 
+    let state = shown.state;
     let invoke = |action: WindowAction| {
         FrontendAction::Invoke(crate::app_command::UiCommand::ControlProcessWindow {
             pid,
             create_time,
+            window: shown.handle,
             action,
             name: (!name.is_empty()).then(|| name.to_owned()),
         })
@@ -2277,10 +2323,10 @@ mod tests {
     // Named imports keep the glob-imported GPUI `test` macro out of scope.
     use super::{
         FrontendAction, MenuItem, MenuLayout, ROW, Submenu, constrain_menu_layout,
-        desktop_shell_member, menu_needs_scroll, menu_origin, replacement_submenu,
-        same_item_sequence, submenu_origin, tidy, window_submenu, window_target,
+        desktop_shell_member, menu_needs_scroll, menu_origin, menu_origin_in, replacement_submenu,
+        same_item_sequence, submenu_origin, submenu_origin_in, tidy, window_submenu, window_target,
     };
-    use argus_core::app_windows::WindowState;
+    use argus_core::app_windows::{ProcessWindow, WindowState};
     use gpui_kit::{point, px, size};
 
     fn item(label: &str) -> MenuItem {
@@ -2381,6 +2427,48 @@ mod tests {
     }
 
     #[test]
+    fn right_to_left_menus_open_to_the_left_unless_only_the_right_has_room() {
+        let viewport = size(px(800.), px(600.));
+        let menu = size(px(220.), px(300.));
+        // Left of the pointer.
+        assert_eq!(
+            menu_origin_in(point(px(500.), px(100.)), menu, viewport, true),
+            point(px(280.), px(100.))
+        );
+        // No room on the left: right of the pointer.
+        assert_eq!(
+            menu_origin_in(point(px(100.), px(100.)), menu, viewport, true),
+            point(px(100.), px(100.))
+        );
+        let menu_size = size(px(220.), px(300.));
+        let sub = size(px(220.), px(190.));
+        // Over the owner's left edge by 4 px.
+        assert_eq!(
+            submenu_origin_in(
+                point(px(500.), px(100.)),
+                menu_size,
+                74.,
+                sub,
+                viewport,
+                true
+            ),
+            point(px(289.), px(169.))
+        );
+        // No room on the left: on the right, as left to right.
+        assert_eq!(
+            submenu_origin_in(
+                point(px(100.), px(100.)),
+                menu_size,
+                74.,
+                sub,
+                viewport,
+                true
+            ),
+            point(px(311.), px(169.))
+        );
+    }
+
+    #[test]
     fn submenu_sits_beside_its_owner() {
         let viewport = size(px(800.), px(600.));
         let menu = point(px(100.), px(100.));
@@ -2388,76 +2476,19 @@ mod tests {
         let sub = size(px(220.), px(190.));
         // 4 px over the owner's right edge, its first item level with the owner.
         assert_eq!(
-            submenu_origin(menu, menu_size, 74., sub, viewport, false),
+            submenu_origin(menu, menu_size, 74., sub, viewport),
             point(px(311.), px(169.))
         );
         // No room on the right: on the left, overlapping the owner by 4 px.
         assert_eq!(
-            submenu_origin(
-                point(px(500.), px(100.)),
-                menu_size,
-                74.,
-                sub,
-                viewport,
-                false
-            ),
+            submenu_origin(point(px(500.), px(100.)), menu_size, 74., sub, viewport),
             point(px(289.), px(169.))
         );
         // Near the bottom: moved up to stay 8 px inside the window.
         assert_eq!(
-            submenu_origin(
-                point(px(100.), px(400.)),
-                menu_size,
-                74.,
-                sub,
-                viewport,
-                false
-            )
-            .y,
+            submenu_origin(point(px(100.), px(400.)), menu_size, 74., sub, viewport).y,
             px(402.)
         );
-    }
-
-    #[test]
-    fn submenu_opens_toward_the_reading_direction_and_falls_back_to_the_other_side() {
-        let viewport = size(px(800.), px(600.));
-        let menu_size = size(px(220.), px(300.));
-        let sub = size(px(220.), px(190.));
-        let at = |x, right_to_left| {
-            submenu_origin(
-                point(px(x), px(100.)),
-                menu_size,
-                74.,
-                sub,
-                viewport,
-                right_to_left,
-            )
-            .x
-        };
-        // Room on both sides: right to left opens over the owner's left edge
-        // (4 px over it), left to right over its right edge.
-        assert_eq!(at(300., true), px(89.));
-        assert_eq!(at(300., false), px(511.));
-        // The left is the exact fit at x = 219 (8 px inside the window) and
-        // one pixel less no longer fits: it opens on the right instead.
-        assert_eq!(at(219., true), px(8.));
-        assert_eq!(at(218., true), px(429.));
-        // No room on the left in a right-to-left layout and none on the
-        // right either: the left, kept inside the window.
-        assert_eq!(
-            submenu_origin(
-                point(px(20.), px(100.)),
-                size(px(780.), px(300.)),
-                74.,
-                sub,
-                viewport,
-                true
-            )
-            .x,
-            px(8.)
-        );
-        // The mirror of both: left to right falls back to the left.
-        assert_eq!(at(500., false), px(289.));
     }
 
     #[test]
@@ -2586,7 +2617,7 @@ mod tests {
         let beside_owner = |height, owner_top| {
             let parent_size = size(px(220.), px(height));
             let parent = menu_origin(anchor, parent_size, viewport);
-            submenu_origin(parent, parent_size, owner_top, child_size, viewport, false)
+            submenu_origin(parent, parent_size, owner_top, child_size, viewport)
         };
         let above = beside_owner(289., 164.);
         let below = beside_owner(259., 134.);
@@ -2782,9 +2813,36 @@ mod tests {
     }
 
     #[test]
+    fn every_window_item_names_the_window_the_menu_showed() {
+        use crate::app_command::UiCommand;
+        let shown = ProcessWindow {
+            handle: 0x0004_0a2e,
+            state: WindowState::Normal,
+        };
+        let mut named = 0;
+        for item in window_submenu(300, 50, "Editor", shown).children {
+            if item.separator {
+                continue;
+            }
+            let FrontendAction::Invoke(UiCommand::ControlProcessWindow {
+                pid,
+                create_time,
+                window,
+                ..
+            }) = item.action
+            else {
+                panic!("a window item invokes a window action");
+            };
+            assert_eq!((pid, create_time, window), (300, 50, shown.handle));
+            named += 1;
+        }
+        assert_eq!(named, 5);
+    }
+
+    #[test]
     fn window_submenu_disables_the_item_matching_current_placement() {
         let disabled = |state| {
-            window_submenu(300, 50, "Editor", state)
+            window_submenu(300, 50, "Editor", ProcessWindow { handle: 1, state })
                 .children
                 .into_iter()
                 .map(|item| (item.separator, item.disabled))

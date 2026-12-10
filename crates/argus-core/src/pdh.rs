@@ -14,13 +14,22 @@ use crate::util::AlignedBuf;
 // pdh.h; this scaling flag is omitted from the generated Windows bindings.
 const PDH_FMT_NOCAP100: PDH_FMT = PDH_FMT(0x0000_8000);
 const MIN_BUFFER_BYTES: usize = 256 * 1024;
+const MAX_BUFFER_BYTES: usize = 64 * 1024 * 1024;
 /// Spans multiple complete sample ticks across shared counters (`GPU Engine` + up
 /// to three `GPU Process Memory` counters, or `SensorTracker`'s six counters) so
 /// a small counter never shrinks the buffer below its sibling counter's size.
 const SHRINK_WINDOW_READS: u8 = 16;
 
+fn try_prepare_buffer(buf: &mut AlignedBuf, needed: usize) -> Option<bool> {
+    if needed > MAX_BUFFER_BYTES {
+        return None;
+    }
+    buf.try_fit_windowed(needed, MIN_BUFFER_BYTES, SHRINK_WINDOW_READS)
+}
+
+#[cfg(test)]
 fn prepare_buffer(buf: &mut AlignedBuf, needed: usize) -> bool {
-    buf.fit_windowed(needed, MIN_BUFFER_BYTES, SHRINK_WINDOW_READS)
+    try_prepare_buffer(buf, needed).unwrap_or(false)
 }
 
 pub(crate) struct Query(PDH_HQUERY);
@@ -30,14 +39,32 @@ unsafe impl Send for Query {}
 
 impl Query {
     pub fn open() -> Option<Self> {
+        Self::try_open().ok()
+    }
+
+    pub fn try_open() -> Result<Self, u32> {
         let mut query = PDH_HQUERY::default();
-        (unsafe { PdhOpenQueryW(PCWSTR::null(), 0, &mut query) } == 0).then_some(Self(query))
+        let status = unsafe { PdhOpenQueryW(PCWSTR::null(), 0, &mut query) };
+        if status == 0 {
+            Ok(Self(query))
+        } else {
+            Err(status)
+        }
     }
 
     /// Adds a counter by its English path; None if this machine lacks it.
     pub fn add(&self, path: PCWSTR) -> Option<PDH_HCOUNTER> {
+        self.try_add(path).ok()
+    }
+
+    pub fn try_add(&self, path: PCWSTR) -> Result<PDH_HCOUNTER, u32> {
         let mut counter = PDH_HCOUNTER::default();
-        (unsafe { PdhAddEnglishCounterW(self.0, path, 0, &mut counter) } == 0).then_some(counter)
+        let status = unsafe { PdhAddEnglishCounterW(self.0, path, 0, &mut counter) };
+        if status == 0 {
+            Ok(counter)
+        } else {
+            Err(status)
+        }
     }
 
     /// Takes a new reading of every counter; false if PDH failed.
@@ -53,6 +80,7 @@ impl Drop for Query {
 }
 
 /// Every instance of a wildcard counter, as (instance name, value).
+#[cfg(test)]
 pub(crate) fn array(counter: PDH_HCOUNTER, buf: &mut AlignedBuf) -> Vec<(String, f64)> {
     let mut out = Vec::new();
     each(counter, buf, |name, v| out.push((name.to_string(), v)));
@@ -142,11 +170,16 @@ fn formatted_array(
     let (mut size, mut count) = (0u32, 0u32);
     let status =
         unsafe { PdhGetFormattedCounterArrayW(counter, format, &mut size, &mut count, None) };
+    if status == 0 && size == 0 && count == 0 {
+        return true;
+    }
     if status != PDH_MORE_DATA || size == 0 {
         return false;
     }
     // The items are followed by the instance name strings they point into.
-    prepare_buffer(buf, size as usize);
+    if try_prepare_buffer(buf, size as usize).is_none() {
+        return false;
+    }
     let items = buf.as_mut_ptr().cast::<PDH_FMT_COUNTERVALUE_ITEM_W>();
     if unsafe { PdhGetFormattedCounterArrayW(counter, format, &mut size, &mut count, Some(items)) }
         != 0

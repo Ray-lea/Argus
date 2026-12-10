@@ -4,7 +4,7 @@
 
 ## 持续集成
 
-以下 GitHub Actions 工作流分别负责检查、发布和官网部署。Windows 构建与测试使用 stable MSVC Rust。另有独立的 [SignPath 测试签名流程](signing.md#测试工作流)。
+以下 GitHub Actions 工作流分别负责检查、发布、官网部署和评论区防护。Windows 构建与测试使用 stable MSVC Rust。另有独立的 [SignPath 测试签名流程](signing.md#测试工作流)。
 
 | 工作流 | 触发方式 | 作用 |
 | --- | --- | --- |
@@ -13,6 +13,8 @@
 | [`nightly.yml`](#nightly) | 每天 18:23 UTC（北京时间 02:23）、手动运行 | 对 `main` 运行开发机上不能运行的检查 |
 | [`release.yml`](#release) | 推送 `v*` 标签 | 核对标签，构建、签名并发布 GitHub Release |
 | [`website.yml`](#website) | 手动运行、发布完成后调用 | 以已发布的稳定版构建并部署官网 |
+| [`winget.yml`](#winget) | 手动运行、稳定版发布完成后调用 | 生成、校验并向 `microsoft/winget-pkgs` 提交 WinGet 清单 |
+| [`comment-guard.yml`](#comment-guard) | 发表或编辑 issue、拉取请求与讨论的评论 | 折叠要求运行“下载并直接执行”命令的评论，并在该处警告 |
 
 日常提交与普通分支推送前，按改动范围完成相关验证；已覆盖当前改动的结果可复用，纯文档修改核对内容与相关链接即可。正式发布前运行 `start.bat check`，并用 `node scripts/notices.mjs --check` 核对第三方许可声明。
 
@@ -90,6 +92,8 @@ nightly 的任务如下：
 - 窗口捕获（Windows.Graphics.Capture）在运行器上拒绝测试窗口，探针改用 `PrintWindow` 截取静态画面。
 - 录制帧的步骤文件记为跳过（`ui-steps.mjs --skip-recordings`）。
 - 两条绘制路径的逐像素对照允许色差 2（`--parity-tolerance 2`）：软件渲染下，滚动后的表格每次运行都有这样的差异。
+- 列表滚动复制的逐像素对照（`ui-smoke --scroll-copy`）带 `--software-rendering` 运行：软件渲染下，随复制移动的字形与在新位置重绘的字形，边缘可差两个色阶。
+  每次滚动后，检查等待界面空闲且连续两次窗口截图一致，再与同样稳定的完整重绘画面比较。七个场景共保留 112 张截图，做 56 次比较。
 
 #### 在实验虚拟机中运行
 
@@ -122,6 +126,29 @@ node scripts/live-tests.mjs [组名…]   # --list 列出各组
 ### website
 
 [`website.yml`](../../.github/workflows/website.yml) 可对 `main` 手动运行，也在发布完成后由 `release.yml` 调用。工作流以已发布的稳定版构建文档和下载页，同步两条更新清单，再逐项校验公网下载、更新清单、官网页面和域名跳转。配置见[官网与发行镜像](website.md)。
+
+### WinGet
+
+[`winget.yml`](../../.github/workflows/winget.yml) 可手动运行（支持 `dry_run` 仅生成与校验），也在正式稳定版发布完成后、且仓库变量 `ARGUS_WINGET_PUBLISH=true` 时由 `release.yml` 调用；预发布版本不触发该任务。
+
+工作流从已发布的 GitHub Release 读取 `SHA256SUMS.txt` 与发布日期，调用 `scripts/packages.mjs` 生成 1.28.0 多文件清单。随后在 `windows-latest` 上运行 `winget validate` 校验，通过后由专用 Bot 账号的 fork 向 `microsoft/winget-pkgs` 提交或更新拉取请求。配置见[发布到 WinGet](#发布到-winget)。
+
+### comment-guard
+
+[`comment-guard.yml`](../../.github/workflows/comment-guard.yml) 在评论发表或编辑时运行，只检查与仓库无关的账号在他人的 issue、拉取请求或讨论下发表的评论；所有者、成员、协作者、贡献者、机器人与 issue 作者本人的评论不检查。这类评论由机器人账号在新 issue 发出后几十秒内发表，伪装成排查建议，要求运行 `iex (irm …)` 一类的命令，从网络下载脚本并直接执行，见 [#297](https://github.com/Ray-lea/Argus/issues/297)。
+
+判断规则在 `scripts/lib/comment-guard.mjs`，宁可漏判，不误判他人的正常评论：
+
+- 只认完整的命令：下载的内容被直接执行（`irm … | iex`、`iex (irm …)` 及其变形），下载的程序随即被启动，由 `mshta`、`msiexec` 等程序直接运行网址，或 PowerShell 的编码命令。仅提到 `iex`、`irm`，或省略了地址的写法不算。
+- 引用他人的行（以 `>` 开头）与 HTML 注释不检查。代码块之外的文字明确提醒不要运行，或指出这是恶意评论时，视为警告。
+- Scoop、uv 与 Chocolatey 的官方安装命令不算。
+- 判断前先还原 PowerShell 与 cmd 的转义（`` i`ex ``、`i^ex`）、全角字符、弯引号、不可见字符与 HTML 实体。
+
+命中后以垃圾信息为由折叠该评论，并在同一 issue 或讨论下发出一条中英文警告，每处仅发一次；不删除评论，也不封禁账号。误判时在该评论的菜单中单击 **Unhide** 即可恢复。要检查一段评论是否会被折叠，将其保存为文件后运行：
+
+```powershell
+node scripts/comment-guard.mjs <文件>
+```
 
 ## 提交信息
 
@@ -276,7 +303,7 @@ pnpm commitlint --message "feat(ui): 新功能"  # 检查一条信息
 
 ### 各语言的更新日志
 
-`changelog/zh-CN.md` 是简体中文的更新日志。`changelog/` 下其他语言的更新日志按 `locales/` 的语言标签命名：`zh-TW.md`、`en-US.md`、`es-ES.md`、`de-DE.md`、`ja-JP.md`、`ko-KR.md`、`fr-FR.md`、`ru-RU.md`。各语言的文件与中文版逐条对应，发布时由中文条目翻译而来。
+`changelog/zh-CN.md` 是简体中文的更新日志。`changelog/` 下其他语言的更新日志按 `locales/` 的语言标签命名。目前包含 `zh-TW.md`、`en-US.md`、`es-ES.md`、`de-DE.md`、`ja-JP.md`、`ko-KR.md`、`fr-FR.md`、`ru-RU.md`、`tr-TR.md`、`pt-BR.md` 与 `he-IL.md`。各语言的文件与中文版逐条对应，发布时由中文条目翻译而来。
 
 各语言的名称与小节标题在 `resources/changelog.json` 中维护。发布脚本、应用和官网按这份表区分新功能、修复等小节。
 
@@ -294,7 +321,7 @@ pnpm commitlint --message "feat(ui): 新功能"  # 检查一条信息
 按以下顺序准备：
 
 1. 审查代码：逐项查看本周期的改动，找出回归、半途的改动、遗留的调试代码与未同步的文档，修复后按类型分别提交。改动面大时另请一次独立审查。
-2. 更新文档：`docs/guide/` 与 `docs/architecture/` 按本周期的行为变化更新，包括快捷键、设置项、默认值与模块职责；`docs/known-issues.md` 与 `docs/roadmap.md` 去掉已解决的条目。
+2. 更新文档：`docs/guide/` 与 `docs/architecture/` 按本周期的行为变化更新，包括快捷键、设置项、默认值与模块职责；`docs/known-issues.md` 与 `docs/roadmap.md` 去掉已解决的条目。随后对照本周期的 `docs/` 改动集中同步英文文档 `docs-en/`。
 3. 核对 README：九种语言的特性列表、快捷键表与系统要求保持一致。界面有明显变化时，重新生成预览图、特性演示与使用指南截图，并逐张核对各语言：
 
    ```powershell
@@ -515,6 +542,8 @@ GitHub Release 正文还包含中英文[代码签名策略](../../README.md#code
 
 仓库继续使用现有的发布密钥、公钥与 Actions Secrets，迁移不生成新密钥。发布工作流将已有 Secrets 映射为 `ARGUS_SIGNING_PRIVATE_KEY` 与 `ARGUS_SIGNING_PRIVATE_KEY_PASSWORD`，仅在签名工具进程内读取。签名工具接收既有的 Base64 私钥文本，环境变量须保存密钥的 Base64 内容。
 
+签名私钥（包括后量子私钥 `ARGUS_PQ_SIGNING_KEY`）只设在单独的签名步骤上。构建步骤不带私钥，编译应用与签名工具、运行依赖的构建脚本、打包与 NSIS 都在其中进行。签名步骤只运行构建步骤编好的 `target/debug/argus-update-signer.exe`，不编译，也不运行其他程序。`scripts/tests/release-workflow.test.mjs` 核对 `.github/workflows/release.yml` 保持这一安排。
+
 ### 安装包的签名
 
 发布工作流使用 `argus-update-signer` 为最终安装包签名，再用 `node scripts/release.mjs check-signature` 和 `resources/app.json` 中的公钥校验。本地构建安装包使用 `start.bat build installer`。
@@ -523,9 +552,9 @@ GitHub Release 正文还包含中英文[代码签名策略](../../README.md#code
 
 更新对话框显示的更新内容同样签名，发布工作流依次执行：
 
-1. `node scripts/release.mjs release-notes <版本> release-notes.json` 写出更新内容的 JSON。
-2. `cargo run -p argus-update-signer -- <版本> <文件>` 用同一私钥签名，并把版本号写进可信注释。
-3. `check-signature` 校验签名。
+1. `node scripts/release.mjs release-notes <版本> release-notes.json` 写出更新内容的 JSON（不带私钥的步骤）。
+2. 签名步骤运行 `argus-update-signer <版本> <文件>`，与安装包一起用同一私钥签名，并把版本号写进可信注释。
+3. `check-signature` 校验签名（不带私钥的步骤）。
 
 JSON 包含该版本及之前最近 15 个版本的 `changelog/zh-CN.md` 条目。每个条目以 `translations` 按语言标签附上其他语言同一版本的译文：仍是草稿的译文不附。总大小超过应用接受的 512 KiB 时，省略较早的版本。
 
@@ -588,15 +617,23 @@ ML-DSA 的实现 `ml-dsa` 尚未经过审计，固定在确切的版本号上。
 
 发布工作流在上传 Release 之前运行 `node scripts/update-acceptance.mjs`（`accept` 任务，x64 与 ARM64 各一次）。脚本先运行新构建的 `argus.exe --argus-verify-update <清单> <文件夹>`，按程序内置的公钥核对清单中的每个安装包与更新内容。列有后量子公钥时，这项检查要求 ML-DSA 签名通过，与客户端是否只记录结果无关。
 
-随后，脚本读取已发布的 `latest.json` 与 `beta.json`，下载这些版本的免安装 EXE，按该版本的 `SHA256SUMS.txt` 核对后，用它们做同样的检查。0.7.0 及之前的版本没有这条命令，只校验 Minisign 签名，脚本跳过它们，不下载也不运行。任一检查不通过时，工作流不发布 Release。
+随后，脚本读取已发布的 `latest.json` 与 `beta.json`，下载这些版本的免安装 EXE，用它们做同样的检查。0.7.0 及之前的版本没有这条命令，只校验 Minisign 签名，脚本跳过它们，不下载也不运行。任一检查不通过时，工作流不发布 Release。
+
+`SHA256SUMS.txt` 与 EXE 来自同一个 Release，能替换 EXE 的人也能替换它。因此运行已发布的 EXE 之前，脚本还要求以下各项全部成立，否则该版本记为失败，不运行它：
+
+- 同一版本的安装包按 `resources/app.json` 中的公钥通过 `release.mjs check-signature`，签名取自通道清单，绑定版本号。
+- 用 7-Zip 从安装包中取出的 `$PLUGINSDIR\argus-installer.exe` 与 EXE 逐字节相同。
+- EXE 的 PE 机器类型与架构相符。
 
 ## 更新通道
 
 GitHub 上最新稳定版的 Release 提供 `releases/latest/download/latest.json`（稳定版）与同目录的 `beta.json`（测试版）。官网在 `update.argustask.com` 提供对应清单，发布流程校验版本与签名。
 
-发布稳定版时，两份清单都指向这个版本，随 Release 一起上传。发布预发布版本时，只把 `beta.json` 改为指向它，覆盖上传到当前最新的稳定版 Release。
+发布稳定版时，两份清单都指向这个版本，随 Release 一起上传。发布预发布版本时，只把 `beta.json` 改为指向它，替换当前最新的稳定版 Release 上的 `beta.json`，见[测试版清单的写入](#测试版清单的写入)。
 
-**下载线路**为**自动**时，依次尝试 GitHub、Argus 官方镜像和加速代理。代理使用加前缀的 GitHub 地址，官方镜像使用版本化下载地址。见[设置 → 更新](../guide/settings/updates.md)。
+选择稳定版通道的客户端不接受预发布版本：某条线路的 `latest.json` 给出带预发布后缀的版本时（例如误送了测试版清单），无论该版本高于、等于还是低于已安装版本，都视为该线路检查失败，不按“已是最新版本”处理。**下载线路**为**自动**时继续尝试其他线路；已下载的更新不因误送而撤下。启动时也不恢复稳定版通道下缓存的预发布版本。
+
+**下载线路**为**自动**时，依次尝试 GitHub、Argus 官方镜像和加速代理。代理使用加前缀的 GitHub 地址，官方镜像使用版本化下载地址。直接连接 GitHub 时只请求 GitHub 上的地址：清单给出官方镜像的地址时换成同一版本的 GitHub 地址，给出其他主机的地址时视为该线路下载失败。见[设置 → 更新](../guide/settings/updates.md)。
 
 ### 测试版清单的写入
 
@@ -604,7 +641,15 @@ GitHub 上最新稳定版的 Release 提供 `releases/latest/download/latest.jso
 
 该组设为 `queue: max`，等待中的发布任务不会被后到的任务取消。按 GitHub 文档 [Control the concurrency of workflows and jobs](https://docs.github.com/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency) 的说明，这种队列最多保留 100 个等待的任务，超出的任务会被取消。
 
-测试版发布前，工作流从 GitHub asset API 读取当前清单并按 SemVer 比较，仅当版本高于最新稳定版和当前测试版时才覆盖。旧标签晚完成或重跑时，已发布的新版本仍然保留。当前清单缺失、无效或读取失败时，中止发布。
+测试版发布前，工作流从 GitHub asset API 读取当前清单并按 SemVer 比较，仅当版本高于最新稳定版和当前测试版时才覆盖。旧标签晚完成或重跑时，已发布的新版本仍然保留。当前清单无效、读取失败，或缺失且无法如下文恢复时，中止发布。
+
+`scripts/publish-beta.mjs` 不先删除 `beta.json`：新清单先以 `beta.json.next` 为名上传，再把原清单改名为 `beta.json.previous`、新清单改名为 `beta.json`，最后删除原清单。`beta.json` 只在两次改名之间短暂缺失。其他标签的接受检查恰在此时读到 404 时，每隔 2 秒重读，最多读三次。
+
+上传失败时原清单不受影响。改名失败或没有收到响应时，脚本按资源 id 重新读取两份清单的名称：新清单已名为 `beta.json` 即按写入成功处理；否则原清单恢复原名，发布步骤失败，测试版通道仍提供原来的版本。遇到名称冲突时不再重试；无法确认结果时，错误信息给出两份清单的资源 id。
+
+运行在两次改名之间中断时，`beta.json` 缺失。下次运行在读取当前清单前先恢复它：`beta.json.previous` 的内容可解析且版本不低于最新稳定版时，把它改回 `beta.json`。没有 `beta.json.previous` 时，确认 `beta.json.next` 是高于最新稳定版的预发布清单，再把它改名为 `beta.json`。所选的清单不符合要求时中止，并给出资源 id。此后照常写入，上次留下的 `beta.json.next` 与 `beta.json.previous` 在写入前删除。
+
+写入失败时预发布已经公开，重跑工作流会因 Release 已存在而失败。补写清单时，取该次运行的 `release-publication` 制品中的 `manifest.json`，制品保留一天。设置 `GH_TOKEN` 与 `GITHUB_REPOSITORY` 后，运行 `node scripts/publish-beta.mjs manifest.json`。
 
 查询最新稳定版明确返回 404 时，工作流给出警告，测试版通道收不到更新。网络、权限或 GitHub API 错误会使发布步骤失败，不会当作缺少稳定版而跳过。
 
@@ -614,7 +659,7 @@ GitHub 上最新稳定版的 Release 提供 `releases/latest/download/latest.jso
 
 `argus.releaseNotes` 与 `argus.signature` 是签名的更新内容原文及其签名，见[更新内容的签名](#更新内容的签名)。更新对话框只读这两项。
 
-`resources/app.json` 列有后量子公钥时，`platforms` 的每一项与 `argus` 另有 `pqSignature`，即对应文件的 ML-DSA 签名，见[后量子签名](#后量子签名)。旧版客户端忽略这个字段。
+`resources/app.json` 列有后量子公钥时，`platforms` 的每一项与 `argus` 另有 `pqSignature`，即对应文件的 ML-DSA 签名，见[后量子签名](#后量子签名)。旧版客户端忽略这个字段；这个字段不是字符串时，客户端按缺少后量子签名处理，不影响同一项的其他内容。
 
 ## 发布后发现严重问题时
 
@@ -652,13 +697,15 @@ GitHub 的最新稳定版不包括 Pre-release，`releases/latest/download/` 随
 
 ### 已下载的更新
 
-已下载但未安装的更新，在下一次检查成功、清单不再提供更新的版本时撤下；在此之前仍可安装。自动检查在启动约 1 分钟后进行一次，此后每天一次。
+已下载但未安装的更新，在下一次检查成功、清单给出的版本低于它时撤下，并删除缓存；在此之前仍可安装。版本按优先级比较，只差构建元数据的两个版本不算撤回。清单回到的版本仍高于已安装版本时，应用随后下载该版本，下载失败时也不再提供撤下的更新。缓存被其他程序占用、未能删除时，本次运行中不再提供撤下的更新，但重新启动后会恢复它，直到下一次检查成功时再次撤下。
+
+自动检查在启动约 1 分钟后进行一次，此后每天一次。启动时先从缓存恢复已下载的更新，期间发起的检查等恢复完成后才开始。
 
 ### 同步镜像与代理
 
 **下载线路**为**自动**时先连接 GitHub，GitHub 可访问时不经过代理。自动线路随后尝试官网镜像，再使用加速代理。
 
-撤回发布后，重新部署官网以同步两条清单，必要时清除被撤回文件的边缘缓存。
+撤回发布后，重新部署官网以同步两条清单，必要时清除被撤回文件的边缘缓存。如该版本已合入 `microsoft/winget-pkgs`，另向该仓库提交删除对应版本清单的拉取请求；`ScoopInstaller/Extras` 依赖 GitHub 最新稳定版，后续发布更高修订版后自动覆盖。
 
 第三方代理可能保留旧清单。签名用于校验安装包完整性，代理缓存决定清单的新旧；旧清单指向的安装包仍在 Release 上时，应用会继续下载该版本，可用以下命令删除该安装包。
 
@@ -685,16 +732,21 @@ gh release delete-asset vX.Y.Z Argus_X.Y.Z_x64-setup.exe
    gh release download vX.Y.W --pattern latest.json --dir rollback   # 最新稳定版
    ```
 
-2. 把文件改名为 `beta.json`：
+2. 把文件改名为 `beta.json.next`，以这个临时名称传回最新稳定版，再下载下来与本地文件比对：
 
    ```bash
-   mv rollback/latest.json rollback/beta.json
+   mv rollback/latest.json rollback/beta.json.next
+   gh release upload vX.Y.W rollback/beta.json.next
+   gh release download vX.Y.W --pattern beta.json.next --output - | cmp - rollback/beta.json.next   # 无输出即相同
    ```
 
-3. 传回最新稳定版，覆盖其中的 `beta.json`：
+3. 查出各资源的 id，按 id 把原有的 `beta.json` 改名为 `beta.json.previous`、把 `beta.json.next` 改名为 `beta.json`，再删除 `beta.json.previous`。不使用 `--clobber`：它先删除原有的 `beta.json` 再上传，上传失败时通道就没有清单。
 
    ```bash
-   gh release upload vX.Y.W rollback/beta.json --clobber
+   gh api repos/Ray-lea/Argus/releases/tags/vX.Y.W --jq '.assets[] | "\(.id) \(.name)"'
+   gh api -X PATCH repos/Ray-lea/Argus/releases/assets/<beta.json 的 id> -f name=beta.json.previous
+   gh api -X PATCH repos/Ray-lea/Argus/releases/assets/<beta.json.next 的 id> -f name=beta.json
+   gh release delete-asset vX.Y.W beta.json.previous --yes
    ```
 
 4. 确认测试版通道的清单已回到该稳定版：
@@ -733,7 +785,7 @@ NSIS 的 `SetCtlColors` 只接受编译时的颜色，因此界面使用 Argus �
 
 新建的文件夹（以及缺失的上层文件夹）以 Administrators 为所有者，使用不继承上层权限的 DACL：仅 SYSTEM 与 Administrators 可写，Users 与应用包可读取和执行。
 
-只含 `argus.exe`、`uninstall.exe` 的旧安装文件夹先移到旁边再新建，使旧文件夹及其文件上已打开的句柄无法作用于新文件夹；无法移动时，就地改为相同的权限。
+只含 `argus.exe`、`uninstall.exe` 的旧安装文件夹先移到旁边再新建，使旧文件夹及其文件上已打开的句柄无法作用于新文件夹；无法移动时，就地改为相同的权限。这两个旧文件随后只在已固定的旧文件夹中按名称删除，旧文件夹被改成目录联接时，不删除联接目标中的文件。就地处理时，若无法固定旧文件夹或删除这两个旧文件，安装停止并可重试；移到旁边的旧文件夹清理不完整时只记入日志。
 
 以下位置无法这样保护：
 
@@ -747,7 +799,11 @@ NSIS 的 `SetCtlColors` 只接受编译时的颜色，因此界面使用 Argus �
 
 覆盖程序前，安装器从自身解出新版程序，以内部安装模式检查并复制主程序。检查通过进程路径和创建时间确认当前安装目录中的 Argus 实例，再单独请求其退出。
 
-其他程序阻止更新时，弹窗显示可查询到的占用进程及原始错误码。复制阶段的共享冲突和内存映射占用同样进入诊断与重试流程；Windows 未提供占用者信息时，保留具体的失败原因。
+安装文件夹不需要重新设置权限时，新版程序先完整写入同一文件夹中的 `argus.exe.partial` 并写入磁盘，再一次替换原有的 `argus.exe`。复制失败、磁盘已满或安装被取消、中断时，原有程序保持完整。复制或替换失败时尝试删除 `argus.exe.partial`；未能删除或安装中断后留下的该文件，由下次安装或卸载删除。
+
+只含 `argus.exe`、`uninstall.exe` 的旧安装文件夹需要按[安装位置的权限](#安装位置的权限)重新设置权限时，无论移到旁边重建还是就地改为相同的权限，原有程序都在复制前删除。此时复制失败，安装文件夹中没有 `argus.exe`，需重新运行安装程序。
+
+其他程序阻止更新时，弹窗显示可查询到的占用进程及原始错误码。替换时仍打开原有程序的进程会阻止替换，包括允许共享读写的进程（例如杀毒软件的扫描）。安装器在 1 秒内重试替换，仍未成功时同样进入诊断与重试流程；Windows 未提供占用者信息时，保留具体的失败原因。
 
 释放占用后可单击**重试**；占用尚未解除时取消安装，原有程序文件保持不变。静默模式遇到占用时，以非零错误码退出。
 
@@ -761,4 +817,24 @@ NSIS 的 `SetCtlColors` 只接受编译时的颜色，因此界面使用 Argus �
 
 ## 发布到 WinGet
 
-官网构建会生成 WinGet 清单草案，使用版本化的 GitHub 安装包地址和 SHA-256。维护者验证清单后可通过 [wingetcreate](https://github.com/microsoft/winget-create) 向 `microsoft/winget-pkgs` 提交拉取请求。生成位置见[官网与发行镜像](website.md#邮件与分发清单)。
+`scripts/lib/packages.mjs` 与 `scripts/packages.mjs` 统一生成 WinGet 1.28.0 多文件清单。`PackageIdentifier` 为 `Ray-lea.Argus`，默认语言为 `en-US`，附 `zh-CN` 语言清单与双语更新说明，覆盖 x64 与 ARM64 两个 NSIS 安装包。官网构建复用同一套生成逻辑，见[官网与发行镜像](website.md#邮件与分发清单)。
+
+本地生成与校验命令如下：
+
+```powershell
+node scripts/packages.mjs generate <版本号> --from-github --out target/packages/v<版本号>
+node scripts/packages.mjs validate target/packages/v<版本号>/manifests/r/Ray-lea/Argus/<版本号>
+```
+
+自动提交需要以下一次性准备与仓库配置：
+
+1. 使用仅持有 `microsoft/winget-pkgs` fork、对 `Ray-lea/Argus` 无写权限的专用 Bot 账号，完成一次 Microsoft CLA 签署。
+2. 为该 Bot 账号创建带 `public_repo`（同步上游工作流变更时含 `workflow`）权限的 Classic PAT，保存为仓库 Secret `WINGET_GITHUB_TOKEN`。
+3. 视需要设置仓库变量 `ARGUS_WINGET_FORK_OWNER`（默认取令牌对应的账号名），并将 `ARGUS_WINGET_PUBLISH` 设为 `true`。
+4. 正式启用后，停用第三方自动抓取任务（如 `SpecterShell/Dumplings` 的 `Tasks/Ray-lea.Argus`），避免同一版本重复提交拉取请求。
+
+## 发布到 Scoop
+
+Scoop 以官方社区桶 `ScoopInstaller/Extras` 为主渠道，分发双架构免安装单文件（`Argus_<版本>_x64.exe` 与 `Argus_<版本>_arm64.exe`）。按 Scoop 社区规范，仓库工作流不向 `ScoopInstaller/Extras` 提交仅更新版本号的拉取请求。清单通过 `checkver` 与 `autoupdate`（指向 GitHub Releases 与 `SHA256SUMS.txt`），由上游 Excavator 定时自动更新。
+
+`scripts/packages.mjs generate` 同步生成参考清单 `scoop/argus.json`，符合 `ScoopInstaller/Extras` 规范（4 空格缩进、标准字段顺序、SPDX 许可证与权限说明 `notes`）。`scripts/tests/packages.test.mjs` 核对发布产物命名与 `SHA256SUMS.txt` 格式，防止改动破坏上游自动更新。

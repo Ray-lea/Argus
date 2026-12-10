@@ -101,6 +101,43 @@ pub(super) fn gpu_id(
     }
 }
 
+/// The CPU power history records: the package power, or the cores' without
+/// a package reading, as shown; missing while it only repeats an Energy
+/// Meter observation an earlier sample delivered, so that one observation
+/// counts once. A reading the kernel sensors filled in is new every sample.
+fn recorded_cpu_power(hw: &crate::hardware::Hardware, timestamp: i64) -> Option<f64> {
+    let (watts, from_meter) = match hw.power.package {
+        Some(watts) => (Some(watts), hw.meter_power_origin.package),
+        None => (hw.power.cores, hw.meter_power_origin.cores),
+    };
+    watts
+        .filter(|_| !from_meter || meter_is_current(hw, timestamp))
+        .map(f64::from)
+}
+
+fn meter_is_current(hw: &crate::hardware::Hardware, timestamp: i64) -> bool {
+    hw.meter_power_origin
+        .first_request_ms
+        .is_some_and(|request| {
+            request <= timestamp
+                && request.div_euclid(super::FRAME_MS) == timestamp.div_euclid(super::FRAME_MS)
+        })
+}
+
+/// A GPU's board power for history: missing while it is the processor
+/// graphics' Energy Meter reading and only repeats an earlier sample's.
+fn recorded_gpu_power(
+    hw: &crate::hardware::Hardware,
+    g: &crate::hardware::GpuStats,
+    timestamp: i64,
+) -> Option<f64> {
+    let from_meter = g.power_source == Some(crate::hardware::GpuPowerSource::Rapl)
+        && hw.meter_power_origin.graphics;
+    g.board_power
+        .filter(|_| !from_meter || meter_is_current(hw, timestamp))
+        .map(f64::from)
+}
+
 fn mean_iter(it: impl Iterator<Item = f64>) -> Option<f64> {
     let mut sum = 0.0;
     let mut count = 0usize;
@@ -145,30 +182,16 @@ pub(super) fn readings(catalog: &mut Catalog, s: &Snapshot, groups: RecordGroups
         ("cpuPeak", "percent", Some(sys.cpu as f64)),
         ("cpuKernel", "percent", Some(sys.cpu_kernel as f64)),
         ("cpuClock", "megahertz", hw.cpu_mhz.map(f64::from)),
-        (
-            "cpuPower",
-            "watts",
-            hw.power.package.or(hw.power.cores).map(f64::from),
-        ),
+        ("cpuPower", "watts", recorded_cpu_power(hw, s.timestamp)),
         (
             "cpuTemp",
             "celsius",
-            sensors
-                .and_then(|s| s.package_celsius)
-                .or_else(|| {
-                    sensors.and_then(|s| {
-                        s.core_temperatures
-                            .iter()
-                            .map(|c| c.celsius)
-                            .reduce(f32::max)
-                    })
-                })
-                .map(f64::from),
+            sensors.and_then(|s| s.history_celsius()).map(f64::from),
         ),
         (
             "cpuVoltage",
             "volts",
-            sensors.and_then(|s| s.core_voltage).map(f64::from),
+            sensors.and_then(|s| s.history_voltage()).map(f64::from),
         ),
     ] {
         set(key, unit, "cpu", "", None, value);
@@ -311,7 +334,7 @@ pub(super) fn readings(catalog: &mut Catalog, s: &Snapshot, groups: RecordGroups
             ),
             ("sharedTotal", "bytes", Some(g.info.shared_total as f64)),
             ("temp", "celsius", g.temperature.map(f64::from)),
-            ("power", "watts", g.board_power.map(f64::from)),
+            ("power", "watts", recorded_gpu_power(hw, g, s.timestamp)),
             ("clock", "megahertz", g.clock_mhz.map(f64::from)),
             ("fan", "rpm", g.fan_rpm.map(f64::from)),
         ] {
@@ -510,6 +533,56 @@ mod tests {
     }
 
     #[test]
+    fn power_is_recorded_only_from_new_readings() {
+        use crate::hardware::{CpuPower, GpuPowerSource, GpuStats, Hardware, MeterPowerOrigin};
+        let mut hw = Hardware {
+            power: CpuPower {
+                package: Some(30.0),
+                cores: Some(20.0),
+                graphics: Some(4.0),
+                memory: None,
+            },
+            ..Default::default()
+        };
+        assert_eq!(recorded_cpu_power(&hw, 0), Some(30.0));
+        // A meter reading an earlier sample delivered is shown, not recorded.
+        hw.meter_power_origin = MeterPowerOrigin {
+            first_request_ms: None,
+            package: true,
+            cores: true,
+            graphics: true,
+            memory: false,
+        };
+        assert_eq!(recorded_cpu_power(&hw, 0), None);
+        // The cores stand in without a package reading, by their own mark.
+        hw.power.package = None;
+        hw.meter_power_origin.package = false;
+        assert_eq!(recorded_cpu_power(&hw, 0), None);
+        hw.meter_power_origin.cores = false;
+        assert_eq!(recorded_cpu_power(&hw, 0), Some(20.0));
+        // A package reading the kernel sensors fill in is new every sample.
+        hw.power.package = Some(35.0);
+        hw.meter_power_origin.cores = true;
+        assert_eq!(recorded_cpu_power(&hw, 0), Some(35.0));
+
+        // Only processor graphics power taken from the meter repeats.
+        let gpu = |source| GpuStats {
+            board_power: Some(4.0),
+            power_source: Some(source),
+            ..Default::default()
+        };
+        assert_eq!(recorded_gpu_power(&hw, &gpu(GpuPowerSource::Rapl), 0), None);
+        for source in [GpuPowerSource::RaplMsr, GpuPowerSource::Igcl] {
+            assert_eq!(recorded_gpu_power(&hw, &gpu(source), 0), Some(4.0));
+        }
+        hw.meter_power_origin.graphics = false;
+        assert_eq!(
+            recorded_gpu_power(&hw, &gpu(GpuPowerSource::Rapl), 0),
+            Some(4.0)
+        );
+    }
+
+    #[test]
     fn averages_multiple_batteries() {
         let dir = temp_dir("batteries");
         let base = 20_737 * DAY_MS;
@@ -586,6 +659,64 @@ mod tests {
         assert_eq!(points.series["cpuPeak"].low, vec![Some(4.), Some(14.)]);
         assert_eq!(points.series["cpuPeak"].high, vec![Some(9.), Some(19.)]);
         assert_eq!(points.peak, vec![midnight - 5000, midnight + 5000]);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn cpu_voltage_falls_back_to_smu_average_and_core_vid() {
+        use crate::hardware::{CpuMetricKind, CpuSensorSource, CpuSensors};
+        let dir = temp_dir("cpu-voltage");
+        let base = 20_739 * DAY_MS;
+        let mut rec = HistoryRecorder::new(dir.clone());
+        for frame_index in 0..4i64 {
+            let mut sensors = CpuSensors::default();
+            match frame_index {
+                0 => {
+                    sensors.core_voltage = Some(1.18);
+                    sensors.metric(
+                        CpuMetricKind::CoreSmuVoltage,
+                        Some(1.22),
+                        CpuSensorSource::Smu,
+                    );
+                    sensors.core_vid = Some(1.25);
+                }
+                1 => {
+                    sensors.metric(
+                        CpuMetricKind::CoreSmuVoltage,
+                        Some(1.22),
+                        CpuSensorSource::Smu,
+                    );
+                    sensors.core_vid = Some(1.25);
+                }
+                2 => {
+                    sensors.core_vid = Some(1.15);
+                }
+                _ => {}
+            }
+            for step in 0..5 {
+                let mut s = snapshot(base + frame_index * FRAME_MS + step * 1000, 10.0, vec![]);
+                s.hardware.cpu_sensors = Some(sensors.clone());
+                rec.record(&s);
+            }
+        }
+        // Close the fourth frame.
+        rec.record(&snapshot(base + 4 * FRAME_MS, 10.0, vec![]));
+        drop(rec);
+
+        let points = series(
+            &dir,
+            base,
+            base + 4 * FRAME_MS - 1,
+            FRAME_MS,
+            base,
+            &["cpuVoltage".into()],
+        );
+        let mean: Vec<_> = points.series["cpuVoltage"]
+            .mean
+            .iter()
+            .map(|v| v.map(|x| (x * 100.0).round() / 100.0))
+            .collect();
+        assert_eq!(mean, vec![Some(1.18), Some(1.22), Some(1.15), None]);
         fs::remove_dir_all(dir).unwrap();
     }
 }

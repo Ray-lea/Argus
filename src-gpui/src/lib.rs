@@ -12,6 +12,7 @@ mod disk_reads;
 mod errors;
 mod explorer;
 mod frontend;
+mod help;
 mod hotkey;
 mod installer;
 mod instance;
@@ -43,14 +44,14 @@ include!(concat!(env!("OUT_DIR"), "/taskmgr-assets.rs"));
 
 use argus_core::{Collector, MetaStore, Snapshot, services::ServiceCatalog};
 use argus_service::RuleRunner;
-use native_runtime::{Channel, Host};
+use native_runtime::{Channel, Host, HostEvent};
 use sampler::{Control, Sampler};
 use settings::SettingsStore;
 use std::{
     path::PathBuf,
     sync::{
         Arc, OnceLock, RwLock,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
 };
 static TASKMGR_COMPLETED: AtomicBool = AtomicBool::new(false);
@@ -196,6 +197,11 @@ pub fn run() -> anyhow::Result<()> {
         leftovers::close_copies(&options.identifier);
         return Ok(());
     }
+    if !options.test {
+        // Elevate scheduling priority at the start of GUI launch so
+        // admin/instance/settings steps do not starve under 100% CPU load.
+        argus_core::privilege::raise_self_priority();
+    }
     let launch_args = std::env::args().collect::<Vec<_>>();
     if admin::route(&options.identifier, &launch_args) {
         return Ok(());
@@ -213,7 +219,12 @@ pub fn run() -> anyhow::Result<()> {
     };
     catalog::register();
     platform::register_view_providers();
-    let settings = SettingsStore::load(paths.app_config_dir()?.join("settings.json"));
+    // A start that shows no window waits longer for a file another program
+    // holds: mostly the start at sign-in, which no one waits for.
+    let settings = SettingsStore::load_waiting(
+        paths.app_config_dir()?.join("settings.json"),
+        SettingsStore::read_patience(options.hidden),
+    );
     let initial_settings = settings.get();
     catalog::set_locale(initial_settings.language.resolve());
     // Before the event loop creates the graphics device.
@@ -225,6 +236,11 @@ pub fn run() -> anyhow::Result<()> {
         paths.app_log_dir()?.join("diagnostics"),
         std::env::args().any(|arg| arg == "--startup-trace"),
     )?;
+    // Read before the log opened, the failure was not logged then.
+    if let Some(failure) = settings.start_failure() {
+        argus_core::diagnostics::warn("read settings", failure);
+        log::warn!("settings: not read at start; this run uses the defaults and saves nothing");
+    }
     log::info!(
         "Argus {} started; renderer=GPUI; hardware_acceleration={}; graphics_adapter={}; hidden={}; isolated_test={}",
         env!("ARGUS_VERSION"),
@@ -235,14 +251,20 @@ pub fn run() -> anyhow::Result<()> {
     );
     let elevated = argus_core::privilege::is_elevated();
     diagnostics::log_environment(elevated);
+    if let Err(session) = platform::require_interactive_desktop() {
+        log::error!(
+            "cannot start desktop interface: window station is not interactive; session={}; station_flags={}",
+            session.session_label(),
+            session.station_flags_label(),
+        );
+        log::logger().flush();
+        return Err(anyhow::anyhow!("{session}"));
+    }
     if !options.test {
         diagnostics::log_privileged_state();
     }
-    if !options.test {
-        argus_core::privilege::raise_self_priority();
-        if elevated {
-            argus_core::privilege::enable_debug_privilege();
-        }
+    if !options.test && elevated {
+        argus_core::privilege::enable_debug_privilege();
     }
     let meta = argus_core::diagnostics::startup_phase("host.metadata", MetaStore::new);
     let rules = Arc::new(RuleRunner::spawn(elevated));
@@ -286,7 +308,13 @@ pub fn run() -> anyhow::Result<()> {
     let saved = settings.get();
     let default = local_data.join("history");
     let configured = saved.history_dir.as_deref().unwrap_or(&default);
-    let history =
+    // Settings that could not be read say where history goes and whether it
+    // is recorded: nothing is this run, and no folder is made for the
+    // defaults standing in.
+    let unread = settings.unread();
+    let history = if unread {
+        configured.to_owned()
+    } else {
         match argus_core::history::prepare_directory(&default, saved.history_dir.as_deref()) {
             Ok(actual) => {
                 if actual != configured
@@ -300,9 +328,10 @@ pub fn run() -> anyhow::Result<()> {
                 argus_core::diagnostics::file_failure("history prepare directory", configured, &e);
                 configured.to_owned()
             }
-        };
-    let record_history =
-        !options.test || std::env::var_os("ARGUS_TEST_HISTORY").is_some_and(|v| v == "1");
+        }
+    };
+    let record_history = !unread
+        && (!options.test || std::env::var_os("ARGUS_TEST_HISTORY").is_some_and(|v| v == "1"));
     // Before the interface restores a disk's details page and reads for it.
     disk_reads::install(&local_data);
     let history_dir = HistoryDir {
@@ -310,7 +339,7 @@ pub fn run() -> anyhow::Result<()> {
         default,
         recording_allowed: record_history,
     };
-    let (updates, update_worker) = updater::init_updates(&options.identifier);
+    let (updates, update_worker) = updater::init_updates(&options.identifier, unread);
     let host = Host::new(
         options.identifier.clone(),
         app_state,
@@ -342,23 +371,27 @@ pub fn run() -> anyhow::Result<()> {
     state.sampler.send(Control::Subscribe(Channel::new({
         let host = host.clone();
         let test = options.test;
+        // Failures the window has heard of: the sampler records history
+        // before it sends the sample on, so a new one shows here.
+        let failures_heard = AtomicU64::new(argus_core::history::write_failures_begun());
+        let failure_changes_heard = AtomicU64::new(argus_core::history::write_failures_changed());
         move |snapshot: Snapshot| {
             diagnostics::log_hardware_once(&snapshot);
             if !test || shell::test_tray_delay().is_some() {
                 let mem = snapshot.system.mem_used as f64 / snapshot.system.mem_total.max(1) as f64
                     * 100.;
-                shell::set_tray_reading(
-                    &host,
-                    &shell::tray_tooltip(&argus_core::tr!(
-                        "tray.tooltip",
-                        cpu = format!("{:.0}", snapshot.system.cpu),
-                        memory = format!("{mem:.0}")
-                    )),
-                    f64::from(snapshot.system.cpu),
-                    mem.round().clamp(0., 100.) as u8,
-                );
+                shell::set_tray_reading(f64::from(snapshot.system.cpu), mem);
             }
             *host.latest().0.write().unwrap() = Some(Arc::new(snapshot));
+            let begun = argus_core::history::write_failures_begun();
+            let changed = argus_core::history::write_failures_changed();
+            let began = failures_heard.swap(begun, Ordering::AcqRel) != begun;
+            let moved = failure_changes_heard.swap(changed, Ordering::AcqRel) != changed;
+            match argus_core::history::latest_write_failure() {
+                Some(failure) if began => host.emit(HostEvent::HistoryNotSaved(failure)),
+                _ if began || moved => host.emit(HostEvent::HistorySavingChanged),
+                _ => {}
+            }
             host.wake();
             Ok(())
         }
@@ -373,6 +406,14 @@ pub fn run() -> anyhow::Result<()> {
             if !TASKMGR_COMPLETED.load(Ordering::Acquire) {
                 log::error!("task manager launch timed out before first frame");
                 host.exit(1);
+                // Hard-exit backstop in case DirectX/UI thread init is wedged
+                // before the GPUI event loop can drain `host.exit(1)`.
+                std::thread::sleep(std::time::Duration::from_secs(2));
+                if !TASKMGR_COMPLETED.load(Ordering::Acquire) {
+                    stop_network_session();
+                    log::logger().flush();
+                    std::process::exit(1);
+                }
             }
         });
     }

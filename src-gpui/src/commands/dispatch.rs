@@ -138,9 +138,15 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
             commands::set_paused(app, paused);
             Ok(AppReply::Unit)
         }
-        AppCommand::ProcessDetails { pid, path } => Ok(AppReply::ProcessDetails(
-            commands::process_details(pid, path),
-        )),
+        AppCommand::ProcessDetails {
+            pid,
+            create_time,
+            path,
+        } => Ok(AppReply::ProcessDetails(commands::process_details(
+            pid,
+            create_time,
+            path,
+        ))),
         AppCommand::DiskDetails { index } => Ok(AppReply::DiskDetails(Box::new(
             commands::disk_details(index),
         ))),
@@ -167,9 +173,10 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
         AppCommand::ControlProcessWindow {
             pid,
             create_time,
+            window,
             action,
         } => {
-            commands::control_process_window(app, pid, create_time, action)?;
+            commands::control_process_window(app, pid, create_time, window, action)?;
             Ok(AppReply::Unit)
         }
         AppCommand::RevealInExplorer { path } => {
@@ -222,9 +229,7 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
         AppCommand::AiAccessStatus => {
             Ok(AppReply::AiAccessStatus(commands::ai_access_status(host)))
         }
-        AppCommand::SetTray { icon, card, menu } => Ok(AppReply::Settings(commands::set_tray(
-            host, icon, card, menu,
-        )?)),
+        AppCommand::SetTray(patch) => Ok(AppReply::Settings(commands::set_tray(host, patch)?)),
         AppCommand::SetDesktopMonitor(patch) => Ok(AppReply::Settings(
             commands::set_desktop_monitor(host, patch)?,
         )),
@@ -309,12 +314,20 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
             commands::history_reset_dir(host, move_records)?,
         )),
         AppCommand::HistoryOpenDir => {
-            commands::history_open_dir(dir)?;
+            commands::history_open_dir(host).map_err(super::history::history_error_message)?;
             Ok(AppReply::Unit)
         }
-        AppCommand::SetKernelSensors { enabled } => Ok(AppReply::Settings(
-            commands::set_kernel_sensors(host, enabled)?,
-        )),
+        AppCommand::SetKernelSensors { enabled, replace } => {
+            match commands::set_kernel_sensors(host, enabled, replace) {
+                Ok(view) => Ok(AppReply::Settings(view)),
+                // The card asks whether to replace it, not only shows it.
+                Err(error) if error.replaceable => Ok(AppReply::SensorDriverForeign(error.message)),
+                Err(error) => Err(HostActionError::guided(
+                    error.message,
+                    error.help.and_then(crate::help::Help::from_name),
+                )),
+            }
+        }
         AppCommand::ClearHistory => {
             commands::clear_history(host)?;
             Ok(AppReply::Unit)
@@ -359,6 +372,10 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
         }
         AppCommand::OpenProjectPage { page } => {
             commands::open_project_page(page)?;
+            Ok(AppReply::Unit)
+        }
+        AppCommand::OpenHelp { help } => {
+            commands::open_help(help)?;
             Ok(AppReply::Unit)
         }
         AppCommand::OpenLatestRelease => {

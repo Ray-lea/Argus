@@ -1,5 +1,5 @@
 {
-  "about": "检查界面字体与等宽字体：设置页的两张卡片（默认、自选、未安装、不适用的符号字体）、自选字体下进程表与工具栏的列宽，以及选择对话框的列表、搜索、键盘选择（焦点留在搜索框）、双击应用、预览与小窗口布局。“Contoso Sans”是不存在的字体名；Georgia、Courier New 与 Wingdings 随 Windows 安装。",
+  "about": "检查界面字体与等宽字体：设置页的两张卡片（默认、自选、未安装、不适用的符号字体）、自选字体下进程表与工具栏的列宽，以及选择对话框的列表、搜索、键盘选择（焦点留在搜索框）、双击应用、预览与小窗口布局；最小窗口（309×312）中列表与预览上下排列，滚到底可见预览与页脚，页脚不压住标题。“Contoso Sans”是不存在的字体名；Georgia、Courier New 与 Wingdings 随 Windows 安装。",
   "steps": [
     {"control":{"page":"settings","settingsSection":"language","theme":"light"},"probe":"size 1240 800","wait":700,"capture":"cards-default"},
     {"crop":{"from":"cards-default","name":"cards-default-button","region":[1040,612,300,50],"scale":4}},
@@ -18,6 +18,8 @@
     {"control":{"dialog":"fonts","args":{"role":"mono"}},"wait":1000},
     {"control":{"preference":{"dialog.picked":"Segoe UI"}},"wait":400,"capture":"dialog-mono-proportional"},
     {"control":{"theme":"dark"},"probe":"size 640 480","wait":800,"capture":"dialog-small-dark"},
+    {"probe":"size 309 312","wait":800,"capture":"dialog-smallest-dark"},
+    {"control":{"wheel":{"x":150,"y":90,"lines":-600}},"wait":600,"capture":"dialog-smallest-end"},
     {"control":{"keys":["escape"]},"inspect":"layout","label":"closed","expect":{"dialog":null}},
     {"control":{"language":"ja-JP","preference":{"fontFamily":null}},"probe":"size 1240 800","wait":900},
     {"control":{"dialog":"fonts","args":{"role":"interface"}},"wait":1200,"capture":"dialog-japanese"},

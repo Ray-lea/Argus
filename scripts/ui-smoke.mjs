@@ -146,7 +146,10 @@ const child = spawn(
     "--identifier",
     identifier,
     "--stop-after",
-    String(180 + 12 * retainedDevices.length),
+    // The scroll-copy cases take 56 wheel steps, 112 stable images and 56
+    // comparisons: over three minutes on a slow machine, after which the
+    // instance would exit and the next capture find no window.
+    String(scrollCopy ? 600 : 180 + 12 * retainedDevices.length),
     ...(opaqueWindow ? ["--opaque-window"] : []),
     ...(live ? [] : ["--fixture", resolve(output, "fixture.json")]),
     ...(preview ? ["--width", "1600", "--height", "1000"] : []),
@@ -185,6 +188,17 @@ createInterface({ input: child.stdout }).on("line", (line) => {
   }
 });
 const send = (control) => child.stdin.write(`app ${JSON.stringify(control)}\n`);
+const waitForReply = async (start, predicate, deadline, missing) => {
+  let cursor = start;
+  for (;;) {
+    while (cursor < events.length) {
+      const event = events[cursor++];
+      if (predicate(event)) return event;
+    }
+    if (exited || performance.now() >= deadline) throw Error(missing);
+    await sleep(25);
+  }
+};
 // The probe's `size` takes logical pixels, like the manifest's window bounds,
 // and physical ones followed by `px`.
 const resize = (width, height, physical = false) => {
@@ -468,17 +482,6 @@ try {
       }
     }
   } else if (snapshots) {
-    const waitForReply = async (start, predicate, deadline, missing) => {
-      let cursor = start;
-      for (;;) {
-        while (cursor < events.length) {
-          const event = events[cursor++];
-          if (predicate(event)) return event;
-        }
-        if (exited || performance.now() >= deadline) throw Error(missing);
-        await sleep(25);
-      }
-    };
     const compare = (left, right) => {
       const delta = compareCaptures(left, right);
       events.push({ event: "snapshot-comparison", left, right, ...delta });
@@ -610,6 +613,28 @@ try {
     // by whole pixels to the same pixels; the software rasterizer's edges can
     // differ by two code values from one drawn where it now is.
     const glyphRounding = softwareRendering ? 2 : 0;
+    // An idle UI can still have an older frame on screen. Wait for two
+    // identical captures before comparing this pose with the full paint.
+    const captureSettled = async (label) => {
+      const start = events.length;
+      send({ settle: label, within: 8000 });
+      const idle = await waitForReply(start, e => e.event === "ui-settled" && e.label === label,
+        performance.now() + 10000, `${label}: no settle reply`);
+      assert(idle.settled, `${label}: scene did not settle`);
+      const deadline = performance.now() + 6000;
+      let previous;
+      for (let captures = 1; performance.now() < deadline; captures++) {
+        await capture(label, true, false);
+        const picture = readFileSync(resolve(output, `${label}.png`));
+        if (previous?.equals(picture)) {
+          events.push({ event: "stable-capture", label, captures });
+          return;
+        }
+        previous = picture;
+        await sleep(300);
+      }
+      throw Error(`${label}: window image did not settle`);
+    };
     let copied = 0;
     // Group headers stick to the top, draw a gradient rule and name the
     // group beside the scrollbar for a while after a scroll: wait it out.
@@ -647,14 +672,14 @@ try {
         send({ wheel: { x: at[0], y: at[1], ...wheel }, passive: true });
         // A glide lasts at most 200 ms.
         await sleep(settle);
+        const before = `${name}-${step}-copied`, after = `${name}-${step}-full`;
+        await captureSettled(before);
         const frames = events.slice(start).filter((event) => event.event === "gpu-scroll-copy").length;
         copied += frames;
         caseCopied += frames;
-        const before = `${name}-${step}-copied`, after = `${name}-${step}-full`;
-        await capture(before, true, false);
         send({ fullPaint: true });
         await sleep(300);
-        await capture(after, true, false);
+        await captureSettled(after);
         const difference = compareCaptures(before, after);
         events.push({ event: "pixel-comparison", label: before, copiedFrames: frames, ...difference });
         assert(difference.maxChannelDelta <= glyphRounding,

@@ -1,0 +1,110 @@
+{
+  "deselect": "Seçimi kaldır",
+  "resize": "Ayrıntılar bölmesini yeniden boyutlandır",
+  "overview": {
+    "title": "Bu bilgisayar",
+    "hide": "Bilgisayar özelliklerini gizle",
+    "show": "Bilgisayar özelliklerini göster",
+    "copy": "Bilgisayar özelliklerini metin olarak kopyala",
+    "copyWhat": "Bilgisayar özellikleri",
+    "copyPart": "{kind}: {name}",
+    "selectTip": "Ayrıntılarını görmek için bir uygulama veya işlem seçin. Seçimi kaldırmak için yeniden seçin.",
+    "closeTip": "Bölmeyi daraltmak için sayfa araç çubuğundaki {icon} simgesini kullanın.",
+    "tips": "İpuçları",
+    "tipsCollapse": "İpuçlarını daralt",
+    "tipsExpand": "İpuçlarını genişlet",
+    "cpu": "İşlemci",
+    "cores": {
+      "one": "{count} çekirdek",
+      "other": "{count} çekirdek"
+    },
+    "hybrid": " ({performance} P çekirdeği + {efficiency} E çekirdeği)",
+    "hybridLp": " ({performance} P çekirdeği + {efficiency} E çekirdeği + {lowPower} LP E çekirdeği)",
+    "hybridLpOnly": " ({performance} P çekirdeği + {lowPower} LP E çekirdeği)",
+    "threads": {
+      "one": "{count} iş parçacığı",
+      "other": "{count} iş parçacığı"
+    },
+    "base": "Temel {speed}",
+    "slots": "{total} yuvadan {used} tanesi kullanılıyor",
+    "disk": "Depolama",
+    "gpu": "Grafik",
+    "vram": "{size} ayrılmış bellek",
+    "sharedMemory": "Paylaşılan bellek kullanır",
+    "battery": "Pil",
+    "designed": "Tasarım kapasitesi {capacity}",
+    "health": "Sağlık {percent}%"
+  },
+  "exited": {
+    "title": "İşlemden çıkıldı"
+  },
+  "group": {
+    "count": {
+      "one": "{count} işlem",
+      "other": "{count} işlem"
+    },
+    "earliest": "İlk başlatılan",
+    "members": "İşlemler ({count})",
+    "open": "PID {pid} ayrıntılarını göster"
+  },
+  "services": "Çalışan hizmetler ({count})",
+  "section": {
+    "process": "İşlem",
+    "resources": "Kaynaklar",
+    "totals": "Toplamlar",
+    "location": "Dosya konumu",
+    "commandLine": "Komut satırı",
+    "version": "Dosya sürümü"
+  },
+  "parent": "Üst işlem",
+  "parentLink": "{name} ({pid})",
+  "noParent": "Yok (PID {pid})",
+  "started": "Başlangıç",
+  "cpuTime": "CPU süresi",
+  "user": "Kullanıcı adı",
+  "integrity": "Bütünlük",
+  "integrityLevel": {
+    "untrusted": "Güvenilmeyen",
+    "low": "Düşük",
+    "medium": "Orta",
+    "mediumPlus": "Orta artı",
+    "high": "Yüksek (yükseltilmiş)",
+    "system": "Sistem",
+    "protected": "Korumalı"
+  },
+  "architecture": "Mimari",
+  "arch": {
+    "x64": "64 bit (x64)",
+    "x86": "32 bit (x86)",
+    "arm64": "ARM64",
+    "arm": "ARM"
+  },
+  "priority": "Öncelik",
+  "session": "Oturum",
+  "privateWs": "Özel çalışma kümesi",
+  "workingSet": "Çalışma kümesi",
+  "commit": "Kaydetme boyutu",
+  "peak": " (en yüksek {value})",
+  "contextSwitches": "Bağlam geçişleri",
+  "pageFaults": "Sayfa hataları",
+  "eventRate": "{value}/sn",
+  "hardFaultRate": " (sabit: {value}/sn)",
+  "hardFaults": " (sabit: {value})",
+  "operationRate": " ({value} işlem/sn)",
+  "operations": " ({value} işlem)",
+  "gpuEngine": " ({engine})",
+  "gpuDedicated": "Ayrılmış GPU belleği",
+  "gpuShared": "Paylaşılan GPU belleği",
+  "powerTrend": "{level} · eğilim: {trend}",
+  "netNeedsAdmin": "Görüntülemek için Argus'u yönetici olarak çalıştırın",
+  "threads": "İş parçacıkları",
+  "handles": "Tanıtıcılar",
+  "noAccess": "Geçerli izinlerle komut satırı ve kullanıcı bilgileri kullanılamıyor. Argus'u yönetici olarak çalıştırmayı deneyin.",
+  "product": "Ürün",
+  "version": "Sürüm",
+  "copy": {
+    "action": "Ayrıntıları kopyala (Ctrl+Shift+C)",
+    "heading": "[{name}]",
+    "field": "{name}: {value}"
+  }
+}

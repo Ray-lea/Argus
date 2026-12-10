@@ -30,6 +30,44 @@
       "title": "Zone de notification et composants",
       "desc": "L’icône, le panneau rapide, le comportement à la fermeture de la fenêtre et l’actualisation dans la zone de notification.",
       "open": "Ouvrir Composants"
+    },
+    "show": {
+      "title": "Afficher l’icône dans la zone de notification",
+      "desc": "Désactivé, Argus continue de s’exécuter en arrière-plan ; l’échantillonnage, l’historique et les règles se poursuivent.",
+      "onlyRelaunch": "Le raccourci global, le moniteur de barre des tâches et le moniteur de bureau sont désactivés : une fois la fenêtre fermée, seul un nouveau lancement d’Argus la rouvre."
+    },
+    "hide": {
+      "title": "Masquer l’icône de la zone de notification ?",
+      "intro": "Argus continue de s’exécuter en arrière-plan ; l’échantillonnage, l’historique et les règles se poursuivent normalement.",
+      "lost": "Indisponible tant que l’icône est masquée",
+      "icon": {
+        "title": "Icône de la zone de notification",
+        "desc": "Argus n’apparaît plus dans la zone de notification ; cliquer sur l’icône pour afficher ou masquer la fenêtre n’est plus possible."
+      },
+      "card": {
+        "title": "Carte au survol",
+        "desc": "Les mesures en temps réel affichées tant que le pointeur reste sur l’icône."
+      },
+      "panel": {
+        "title": "Panneau rapide",
+        "desc": "Mesures en temps réel, processus les plus actifs et actions courantes, ouverts par un clic droit sur l’icône."
+      },
+      "menu": {
+        "title": "Menu de l’icône",
+        "desc": "Actions courantes, ouvertes par un clic droit sur l’icône."
+      },
+      "notify": {
+        "title": "Notifications de nouvelle version",
+        "desc": "Aucune notification Windows n’est envoyée ; la fenêtre affiche l’avis à son ouverture."
+      },
+      "ways": "La fenêtre s’ouvre toujours par",
+      "way": {
+        "taskbar": "Clic sur le moniteur de barre des tâches",
+        "desktop": "Double-clic sur le moniteur de bureau",
+        "relaunch": "Nouveau lancement d’Argus"
+      },
+      "later": "L’icône peut être réaffichée à tout moment depuis la page Composants.",
+      "confirm": "Masquer l’icône"
     }
   },
   "metrics": {
@@ -211,7 +249,7 @@
     "desc": "Affiche les mesures choisies dans la barre des tâches. Un clic affiche ou masque la fenêtre ; un clic droit ouvre un panneau pour changer le style et les mesures affichées.",
     "place": {
       "title": "Position",
-      "desc": "« Côté gauche » ne s’applique qu’à la barre des tâches de Windows 11 avec les boutons centrés ; sur une barre des tâches verticale, il correspond au haut. Sinon, le moniteur s’affiche près de la zone de notification.",
+      "desc": "« Côté gauche » correspond au haut d’une barre des tâches verticale. Si les boutons de la barre des tâches native de Windows 11 sont alignés à gauche, le moniteur reste près de la zone de notification.",
       "tray": "Près de la zone de notification",
       "start": "Côté gauche"
     },
@@ -233,6 +271,7 @@
     },
     "panel": {
       "settings": "Paramètres des composants…",
+      "adjust": "Ajuster la position",
       "hide": "Désactiver le moniteur de barre des tâches"
     },
     "rows": {
@@ -374,6 +413,34 @@
       "title": "Police",
       "desc": "Police du texte du moniteur de barre des tâches, distincte de la police de l’interface, pour les quatre styles. Les caractères absents de la police s’affichent avec les polices du système.",
       "unsuitable": "La police {name} ne peut pas afficher les mesures. La police par défaut est utilisée."
+    },
+    "offset": {
+      "title": "Décalage",
+      "trayDesc": "Espace entre le moniteur et la zone de notification, pour laisser de la place aux widgets que d’autres applications placent dans la barre des tâches ; mesuré à l’échelle 100 %.",
+      "startDesc": "Espace entre le moniteur et le bord gauche de la barre des tâches, pour laisser de la place aux widgets que d’autres applications y placent ; mesuré à l’échelle 100 %.",
+      "topDesc": "Espace entre le moniteur et le haut de la barre des tâches, pour laisser de la place aux widgets que d’autres applications y placent ; mesuré à l’échelle 100 %.",
+      "unit": "px",
+      "pixels": "Pixels",
+      "reset": "Rétablir",
+      "roomLeft": "Encore {count} px vers la gauche sans masquer de mesure ; le repère indique la position la plus éloignée.",
+      "roomRight": "Encore {count} px vers la droite sans masquer de mesure ; le repère indique la position la plus éloignée.",
+      "roomUp": "Encore {count} px vers le haut sans masquer de mesure ; le repère indique la position la plus éloignée.",
+      "roomDown": "Encore {count} px vers le bas sans masquer de mesure ; le repère indique la position la plus éloignée.",
+      "farthest": "À la position la plus éloignée où toutes les mesures s’affichent.",
+      "cut": {
+        "one": "Pas assez de place : {count} mesure n’est pas affichée et apparaît comme +{count} dans la barre des tâches.",
+        "many": "Pas assez de place : {count} mesures ne sont pas affichées et apparaissent comme +{count} dans la barre des tâches.",
+        "other": "Pas assez de place : {count} mesures ne sont pas affichées et apparaissent comme +{count} dans la barre des tâches."
+      },
+      "unknown": "Une fois le moniteur de barre des tâches affiché, la position la plus éloignée où toutes les mesures s’affichent est indiquée ici."
+    },
+    "adjust": {
+      "title": "Ajuster la position du moniteur de barre des tâches",
+      "fromTray": "Depuis la zone de notification",
+      "fromStart": "Depuis le bord gauche",
+      "fromTop": "Depuis le bord supérieur",
+      "hint": "Faites glisser le moniteur pour le déplacer ; il s’aimante au bord et au point le plus éloigné qui affiche toutes les valeurs. Un clic ailleurs termine aussi.",
+      "done": "Terminé"
     }
   },
   "planned": {

@@ -34,8 +34,8 @@ export function technicalLiterals(source) {
   ]);
 }
 export function maySpellOne(locale) {
-  // French includes zero; Russian includes 21, 31, etc. in category "one".
-  return ["en-US", "de-DE", "es-ES", "ar-SA"].includes(locale);
+  // French and Brazilian Portuguese include zero; Russian includes 21, 31, etc. in category "one".
+  return ["en-US", "de-DE", "es-ES", "tr-TR", "ar-SA"].includes(locale);
 }
 /** Forms whose text may spell the count out instead of keeping {count}. Arabic's zero and two cover exactly 0 and 2 ("عمليتان"). */
 export function maySpellCount(locale, form) {

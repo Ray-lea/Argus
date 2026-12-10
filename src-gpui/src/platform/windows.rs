@@ -106,10 +106,10 @@ pub(crate) fn is_dark(theme: crate::settings::Theme) -> bool {
 pub(crate) fn system_motion() -> bool {
     crate::shell::animations_enabled()
 }
-/// Placement state of `pid`'s front-most taskbar window, or `None` when none
-/// is available.
-pub(crate) fn process_window_state(pid: u32) -> Option<argus_core::app_windows::WindowState> {
-    argus_core::app_windows::state(pid)
+/// `pid`'s front-most taskbar window, its handle and placement, or `None`
+/// when none is available.
+pub(crate) fn process_window(pid: u32) -> Option<argus_core::app_windows::ProcessWindow> {
+    argus_core::app_windows::window(pid)
 }
 /// Starts the crosshair window picker session on the main window.
 pub(crate) fn start_window_picker(host: &Host) {
@@ -134,4 +134,127 @@ pub(crate) const INSTALLER_ARCH: &str = if cfg!(target_arch = "aarch64") {
 pub(crate) fn update_targets() -> [String; 2] {
     let platform = format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH);
     [platform.clone(), format!("{platform}-nsis")]
+}
+
+/// Describes why the current process's window station cannot display windows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct NonInteractiveSession {
+    pub session_id: Option<u32>,
+    pub station_flags: Option<u32>,
+}
+
+impl NonInteractiveSession {
+    pub(crate) fn session_label(&self) -> String {
+        self.session_id
+            .map_or_else(|| "unknown".into(), |id| id.to_string())
+    }
+
+    pub(crate) fn station_flags_label(&self) -> String {
+        self.station_flags
+            .map_or_else(|| "unavailable".into(), |flags| format!("{flags:#010x}"))
+    }
+}
+
+impl std::fmt::Display for NonInteractiveSession {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.session_id {
+            Some(id) => write!(
+                f,
+                "cannot start Argus in a non-interactive Windows session (session {id}); launch it from an interactive desktop session"
+            ),
+            None => write!(
+                f,
+                "cannot start Argus in a non-interactive Windows session; launch it from an interactive desktop session"
+            ),
+        }
+    }
+}
+
+fn window_station_check(
+    session_id: Option<u32>,
+    station_flags: Option<u32>,
+) -> Result<(), NonInteractiveSession> {
+    use windows::Win32::UI::WindowsAndMessaging::WSF_VISIBLE;
+    if station_flags.is_some_and(|flags| flags & (WSF_VISIBLE as u32) != 0) {
+        Ok(())
+    } else {
+        Err(NonInteractiveSession {
+            session_id,
+            station_flags,
+        })
+    }
+}
+
+/// Checks whether this process's window station can display desktop windows
+/// (`WSF_VISIBLE`). Services, OpenSSH logins and non-interactive scheduled
+/// tasks run in Session 0 without a visible window station.
+pub(crate) fn require_interactive_desktop() -> Result<(), NonInteractiveSession> {
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::System::StationsAndDesktops::{
+        GetProcessWindowStation, GetUserObjectInformationW, UOI_FLAGS, USEROBJECTFLAGS,
+    };
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn ProcessIdToSessionId(pid: u32, session: *mut u32) -> i32;
+    }
+
+    let mut session = 0u32;
+    let session_id =
+        (unsafe { ProcessIdToSessionId(std::process::id(), &mut session) } != 0).then_some(session);
+    let station_flags = unsafe { GetProcessWindowStation() }
+        .ok()
+        .and_then(|station| {
+            let mut flags = USEROBJECTFLAGS::default();
+            unsafe {
+                GetUserObjectInformationW(
+                    HANDLE(station.0),
+                    UOI_FLAGS,
+                    Some((&raw mut flags).cast()),
+                    std::mem::size_of::<USEROBJECTFLAGS>() as u32,
+                    None,
+                )
+            }
+            .is_ok()
+            .then_some(flags.dwFlags)
+        });
+    window_station_check(session_id, station_flags)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{NonInteractiveSession, require_interactive_desktop, window_station_check};
+    use windows::Win32::UI::WindowsAndMessaging::WSF_VISIBLE;
+
+    #[test]
+    fn visible_window_station_is_accepted_and_non_interactive_is_rejected() {
+        assert_eq!(
+            window_station_check(Some(1), Some(WSF_VISIBLE as u32)),
+            Ok(())
+        );
+        assert_eq!(
+            window_station_check(Some(2), Some((WSF_VISIBLE as u32) | 0x2)),
+            Ok(())
+        );
+
+        let session0 = window_station_check(Some(0), Some(0)).unwrap_err();
+        assert_eq!(
+            session0,
+            NonInteractiveSession {
+                session_id: Some(0),
+                station_flags: Some(0),
+            }
+        );
+        assert_eq!(session0.session_label(), "0");
+        assert_eq!(session0.station_flags_label(), "0x00000000");
+        assert!(session0.to_string().contains("session 0"));
+
+        let missing = window_station_check(None, None).unwrap_err();
+        assert_eq!(missing.session_label(), "unknown");
+        assert_eq!(missing.station_flags_label(), "unavailable");
+        assert!(missing.to_string().contains("non-interactive"));
+
+        // Must never panic regardless of whether tests run on a desktop or over SSH.
+        let _ = require_interactive_desktop();
+    }
 }

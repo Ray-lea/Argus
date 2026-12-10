@@ -709,6 +709,23 @@ impl Desktop {
             .as_ref()?
             .update(cx, |state, _| state.delegate_mut().context_column.take())
     }
+    /// The column whose header is at `at`, among those the header drew last
+    /// (`header_bounds`).
+    pub(in crate::frontend) fn header_column_at(&self, at: Point<Pixels>) -> Option<String> {
+        self.table_chrome
+            .header_bounds
+            .borrow()
+            .iter()
+            .find(|(_, bounds)| bounds.contains(&at))
+            .map(|(key, _)| key.clone())
+    }
+    /// Whether the process list shows `key` as one of its columns now.
+    pub(in crate::frontend) fn shows_process_column(&self, key: &str, cx: &App) -> bool {
+        self.table_chrome.table.as_ref().is_some_and(|table| {
+            let delegate = table.read(cx).delegate();
+            delegate.page == Page::Processes && delegate.fields.iter().any(|field| field.key == key)
+        })
+    }
     /// What an empty table says, and the label of the button that clears its filter.
     pub(in crate::frontend) fn empty_message(&self) -> (String, Option<String>) {
         let query = self.process.query.trim();

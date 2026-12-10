@@ -1,6 +1,9 @@
 //! Cached storage handles cooperate with PnP removal without a window thread.
 use std::ffi::c_void;
-use std::sync::{Condvar, Mutex};
+use std::sync::{
+    Arc, Condvar, Mutex,
+    atomic::{AtomicU8, Ordering},
+};
 use windows::Win32::Devices::DeviceAndDriverInstallation::{
     CM_NOTIFY_ACTION, CM_NOTIFY_ACTION_DEVICEQUERYREMOVE, CM_NOTIFY_ACTION_DEVICEQUERYREMOVEFAILED,
     CM_NOTIFY_ACTION_DEVICEREMOVECOMPLETE, CM_NOTIFY_ACTION_DEVICEREMOVEPENDING,
@@ -18,11 +21,35 @@ use crate::util::{OwnedHandle, wide};
 
 const DISCONNECTED: u32 = 1167;
 
+#[repr(u8)]
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Phase {
-    Active,
-    QueryRemove,
-    Removed,
+    Active = 0,
+    QueryRemove = 1,
+    Removed = 2,
+}
+
+/// Lock-free mirror of a cached handle's removal phase so callers off the I/O
+/// thread can inspect query-remove and retirement without blocking on the handle mutex.
+#[derive(Clone)]
+pub(super) struct PhaseWatch(Arc<AtomicU8>);
+
+impl PhaseWatch {
+    pub(super) fn new() -> Self {
+        Self(Arc::new(AtomicU8::new(Phase::Active as u8)))
+    }
+
+    pub(super) fn suspended(&self) -> bool {
+        self.0.load(Ordering::Acquire) == Phase::QueryRemove as u8
+    }
+
+    pub(super) fn removed(&self) -> bool {
+        self.0.load(Ordering::Acquire) == Phase::Removed as u8
+    }
+
+    fn set(&self, phase: Phase) {
+        self.0.store(phase as u8, Ordering::Release);
+    }
 }
 
 struct State {
@@ -32,7 +59,7 @@ struct State {
     opening: bool,
 }
 
-struct Context(Mutex<State>, Condvar);
+struct Context(Mutex<State>, Condvar, PhaseWatch);
 
 impl Context {
     fn event(&self, action: CM_NOTIFY_ACTION) {
@@ -40,18 +67,21 @@ impl Context {
         match action {
             CM_NOTIFY_ACTION_DEVICEQUERYREMOVE if state.phase != Phase::Removed => {
                 state.phase = Phase::QueryRemove;
+                self.2.set(Phase::QueryRemove);
                 state.generation = state.generation.wrapping_add(1);
                 // Finish any in-flight read, then close before accepting removal.
                 state.handle.take();
             }
             CM_NOTIFY_ACTION_DEVICEQUERYREMOVEFAILED if state.phase != Phase::Removed => {
                 state.phase = Phase::Active;
+                self.2.set(Phase::Active);
                 state.generation = state.generation.wrapping_add(1);
                 // Reopening is deferred to the sampler. The existing PnP
                 // registration remains valid after its original handle closes.
             }
             CM_NOTIFY_ACTION_DEVICEREMOVEPENDING | CM_NOTIFY_ACTION_DEVICEREMOVECOMPLETE => {
                 state.phase = Phase::Removed;
+                self.2.set(Phase::Removed);
                 state.generation = state.generation.wrapping_add(1);
                 state.handle.take();
             }
@@ -91,6 +121,7 @@ impl DeviceHandle {
                 opening: false,
             }),
             Condvar::new(),
+            PhaseWatch::new(),
         ));
         let mut filter = CM_NOTIFY_FILTER {
             cbSize: size_of::<CM_NOTIFY_FILTER>() as u32,
@@ -180,26 +211,16 @@ impl DeviceHandle {
         read(state.handle.as_ref().unwrap().0, state.generation)
     }
 
+    pub(super) fn phase_watch(&self) -> PhaseWatch {
+        self.context.as_ref().unwrap().2.clone()
+    }
+
     pub(super) fn suspended(&self) -> bool {
-        self.context
-            .as_ref()
-            .unwrap()
-            .0
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .phase
-            == Phase::QueryRemove
+        self.context.as_ref().unwrap().2.suspended()
     }
 
     pub(super) fn removed(&self) -> bool {
-        self.context
-            .as_ref()
-            .unwrap()
-            .0
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .phase
-            == Phase::Removed
+        self.context.as_ref().unwrap().2.removed()
     }
 }
 
@@ -287,6 +308,7 @@ impl DeviceHandle {
                     opening: false,
                 }),
                 Condvar::new(),
+                PhaseWatch::new(),
             ))),
             notification: None,
             cached: true,

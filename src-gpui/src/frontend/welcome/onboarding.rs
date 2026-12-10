@@ -3,7 +3,8 @@ use super::super::*;
 use super::configuration;
 use crate::hotkey::HotkeyError;
 use crate::settings::{
-    DesktopMonitorPatch, TaskbarMonitorPatch, Theme, TrayIcon, UpdateChannel, UpdateRoute,
+    DesktopMonitorPatch, TaskbarMonitorPatch, Theme, TrayIcon, TrayPatch, UpdateChannel,
+    UpdateRoute,
 };
 use crate::updater::UpdatePhase;
 use argus_service::ServiceState;
@@ -268,6 +269,27 @@ impl Desktop {
                 .child(text)
                 .into_any_element()
         }
+    }
+
+    /// A step's failure as a warning note, with the link to the guide's
+    /// section on resolving it under the text (past the icon and its gap).
+    fn onboarding_error(&self, id: &str, error: CardError, cx: &mut Context<Self>) -> AnyElement {
+        let Some(help) = error.help else {
+            return self.onboarding_note(error.text, true);
+        };
+        div()
+            .flex()
+            .flex_col()
+            .items_start()
+            .flex_shrink_0()
+            .child(self.onboarding_note(error.text, true))
+            .child(
+                div()
+                    .pl(px(20.))
+                    .text_size(theme::font(12.))
+                    .child(self.help_link(id, help, cx)),
+            )
+            .into_any_element()
     }
 
     fn onboarding_list(&self, items: Vec<AnyElement>) -> AnyElement {
@@ -670,11 +692,10 @@ impl Desktop {
                     false,
                     move |this, index, window, cx| {
                         this.request(
-                            crate::app_command::AppCommand::SetTray {
+                            crate::app_command::AppCommand::SetTray(TrayPatch {
                                 icon: Some(looks[index].1),
-                                card: None,
-                                menu: None,
-                            },
+                                ..TrayPatch::default()
+                            }),
                             Some(Answer::Settings),
                             crate::app_command::RequestMeta::default(),
                             window,
@@ -838,7 +859,7 @@ impl Desktop {
                     .child(
                         div()
                             .flex_shrink_0()
-                            .child(self.administrator_card(true, window, cx)),
+                            .child(self.administrator_card(true, window, cx).element),
                     );
             }
             "privilege" => {
@@ -930,7 +951,7 @@ impl Desktop {
                         ),
                     )
                     .when_some(self.overlay.errors.get("privilege").cloned(), |d, error| {
-                        d.child(self.onboarding_note(error, true))
+                        d.child(self.onboarding_error("onboarding-privilege", error, cx))
                     });
             }
             "sensors" => {
@@ -998,7 +1019,7 @@ impl Desktop {
                         self.state_row(self.onboarding_state(state, busy, enabled, hint), control),
                     )
                     .when_some(self.overlay.errors.get("sensors").cloned(), |d, error| {
-                        d.child(self.onboarding_note(error, true))
+                        d.child(self.onboarding_error("onboarding-sensors", error, cx))
                     });
             }
             "taskManager" => {
@@ -1063,12 +1084,12 @@ impl Desktop {
                         self.state_row(self.onboarding_state(state, busy, enabled, hint), control),
                     )
                     .when_some(self.overlay.errors.get("taskmgr").cloned(), |d, error| {
-                        d.child(self.onboarding_note(error, true))
+                        d.child(self.onboarding_error("onboarding-taskManager", error, cx))
                     });
             }
             _ => {
                 // Ctrl+1 to Ctrl+N, one digit per page.
-                let ctrl_digits = direction::left_to_right(
+                let ctrl_digits = physical(
                     div()
                         .flex()
                         .items_center()
@@ -1162,9 +1183,14 @@ impl Desktop {
                         p.stroke_strong
                     })
             }));
+        // On one line with the dots where the dialog has room; in a narrower
+        // window what does not fit goes on to the next line rather than past
+        // the dialog's edge: buttons that fit side by side stay on one line,
+        // and wrap again where even they have no room.
         dialog.child(self.dialog_body(id).child(content)).footer(
             self.measure(id, 1).child(
                 self.dialog_footer()
+                    .flex_wrap()
                     .child(dots)
                     .when(!last, |d| {
                         d.child(
@@ -1181,36 +1207,46 @@ impl Desktop {
                             ),
                         )
                     })
-                    .when(step > 0, |d| {
-                        d.child(
-                            self.btn(
-                                format!("modal-{id}-back"),
-                                label("onboarding.back"),
-                                None,
-                                Tone::Plain,
-                            )
-                            .min_w(px(96.))
-                            .on_click(cx.listener(
-                                move |this, _, window, cx| this.onboarding_go(step - 1, window, cx),
-                            )),
-                        )
-                    })
                     .child(
-                        self.btn(
-                            format!("modal-{id}-next"),
-                            label(if last {
-                                "onboarding.finish"
-                            } else {
-                                "onboarding.next"
-                            }),
-                            None,
-                            Tone::Accent,
-                        )
-                        .min_w(px(96.))
-                        .track_focus(&self.focus_for(&format!("modal-{id}-primary"), cx))
-                        .on_click(
-                            cx.listener(|this, _, window, cx| this.onboarding_next(window, cx)),
-                        ),
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .items_center()
+                            .justify_end()
+                            .gap(px(8.))
+                            .when(step > 0, |d| {
+                                d.child(
+                                    self.btn(
+                                        format!("modal-{id}-back"),
+                                        label("onboarding.back"),
+                                        None,
+                                        Tone::Plain,
+                                    )
+                                    .min_w(px(96.))
+                                    .on_click(cx.listener(
+                                        move |this, _, window, cx| {
+                                            this.onboarding_go(step - 1, window, cx)
+                                        },
+                                    )),
+                                )
+                            })
+                            .child(
+                                self.btn(
+                                    format!("modal-{id}-next"),
+                                    label(if last {
+                                        "onboarding.finish"
+                                    } else {
+                                        "onboarding.next"
+                                    }),
+                                    None,
+                                    Tone::Accent,
+                                )
+                                .min_w(px(96.))
+                                .track_focus(&self.focus_for(&format!("modal-{id}-primary"), cx))
+                                .on_click(cx.listener(
+                                    |this, _, window, cx| this.onboarding_next(window, cx),
+                                )),
+                            ),
                     ),
             ),
         )

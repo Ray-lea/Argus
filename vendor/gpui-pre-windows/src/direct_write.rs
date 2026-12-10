@@ -29,7 +29,9 @@ mod direct_write_fonts;
 use direct_write_fonts::{rasterizing_mode, variable_weight, weight_axis};
 #[path = "direct_write_rtl.rs"]
 mod direct_write_rtl;
-use direct_write_rtl::{clusters_in_visual_order, design_advances, latin_digit, place_glyph};
+use direct_write_rtl::{
+    clusters_in_visual_order, design_advances, latin_digit, make_right_to_left, place_glyph,
+};
 
 #[derive(Debug)]
 struct FontInfo {
@@ -662,11 +664,12 @@ impl DirectWriteState {
 
                 break_ligatures = !break_ligatures;
             }
+            // Argus patch: see `gpui::is_right_to_left_paragraph`.
+            let paragraph_right_to_left = is_right_to_left_paragraph(text);
+            if paragraph_right_to_left {
+                make_right_to_left(&text_layout)?;
+            }
 
-            // Argus patch: a line with right-to-left letters in a right-to-left
-            // interface reads in a right-to-left paragraph, which decides where
-            // its neutral characters and its left-to-right runs go.
-            let paragraph_right_to_left = direct_write_rtl::set_paragraph_direction(&text_layout, text_wide)?;
             let mut runs = Vec::new();
             let mut renderer_context = RendererContext {
                 text_system: self,

@@ -1,6 +1,7 @@
 //! AI access: the switch, the pipe's state with the last question answered,
 //! and what an AI client is set up with. The host tells the state
 //! (`AccessStatus`); the page asks again on every poll while it shows.
+use super::super::section_rail::SectionCard;
 use super::*;
 use crate::frontend::layout::anchor_probe;
 use crate::frontend::widgets::ButtonExt;
@@ -17,7 +18,7 @@ impl Desktop {
 
     pub(super) fn ai_cards(
         &mut self,
-        cards: &mut Vec<AnyElement>,
+        cards: &mut Vec<SectionCard>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -51,7 +52,7 @@ impl Desktop {
             window,
             cx,
         );
-        cards.push(
+        cards.push(SectionCard::new(
             self.setting(
                 "aiAccess",
                 self.glyph("BotIcon"),
@@ -67,10 +68,17 @@ impl Desktop {
                 None,
                 vec![guide, switch],
             ),
-        );
-        cards.push(self.ai_status_card(on));
-        cards.push(self.ai_prompt_card(cx));
-        cards.push(self.ai_client_card(cx));
+            [
+                label("settings.ai.title"),
+                label("settings.ai.desc"),
+                label("settings.ai.scope"),
+                "MCP".to_owned(),
+            ],
+        ));
+        // How it stands and how a client is set up matter only while it is on.
+        cards.push(self.ai_status_card(on).folded("aiAccessStatus", on));
+        cards.push(self.ai_prompt_card(cx).folded("aiAccessPrompt", on));
+        cards.push(self.ai_client_card(cx).folded("aiAccessClient", on));
     }
 
     /// A button that copies `text`, named `what` in the toast; inert until
@@ -121,7 +129,7 @@ impl Desktop {
 
     /// One instruction for an AI client that can change its own setup:
     /// pasted into it, the client adds Argus to its MCP configuration.
-    fn ai_prompt_card(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn ai_prompt_card(&self, cx: &mut Context<Self>) -> SectionCard {
         let prompt = self
             .held
             .ai_access
@@ -142,18 +150,25 @@ impl Desktop {
             prompt.clone(),
             cx,
         );
-        self.setting_card(
-            "aiAccessPrompt",
-            self.glyph("ChatIcon"),
-            label("settings.ai.prompt.title"),
-            Some(label("settings.ai.prompt.desc").into_any_element()),
-            None,
-            vec![copy],
-            Some(self.ai_copied_text(prompt, false)),
+        SectionCard::new(
+            self.setting_card(
+                "aiAccessPrompt",
+                self.glyph("ChatIcon"),
+                label("settings.ai.prompt.title"),
+                Some(label("settings.ai.prompt.desc").into_any_element()),
+                None,
+                vec![copy],
+                Some(self.ai_copied_text(prompt, false)),
+            ),
+            [
+                label("settings.ai.prompt.title"),
+                label("settings.ai.prompt.desc"),
+                "MCP".to_owned(),
+            ],
         )
     }
 
-    fn ai_status_card(&self, on: bool) -> AnyElement {
+    fn ai_status_card(&self, on: bool) -> SectionCard {
         let status = self.held.ai_access.get();
         let failure = status.and_then(|s| s.failure).filter(|_| on);
         let listening = status.is_some_and(|s| s.listening);
@@ -182,17 +197,22 @@ impl Desktop {
             None if on => label("settings.ai.status.waiting"),
             None => label("settings.ai.status.off"),
         };
-        self.setting(
-            "aiAccessStatus",
-            self.glyph("PulseIcon"),
-            label("settings.ai.status.title"),
-            Some(said.into_any_element()),
-            failure.map(|code| tr!("settings.ai.status.failed", code = code.to_string())),
-            vec![self.state_pill(label(state), tone)],
+        SectionCard::new(
+            self.setting(
+                "aiAccessStatus",
+                self.glyph("PulseIcon"),
+                label("settings.ai.status.title"),
+                Some(said.clone().into_any_element()),
+                failure.map(|code| {
+                    tr!("settings.ai.status.failed", code = code.to_string()).into_any_element()
+                }),
+                vec![self.state_pill(label(state), tone)],
+            ),
+            [label("settings.ai.status.title"), said, label(state)],
         )
     }
 
-    fn ai_client_card(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn ai_client_card(&self, cx: &mut Context<Self>) -> SectionCard {
         let status = self.held.ai_access.get().filter(|s| !s.program.is_empty());
         let command = status.map(|s| s.command_line()).unwrap_or_default();
         let config = status.map(|s| s.client_config()).unwrap_or_default();
@@ -213,14 +233,21 @@ impl Desktop {
             ),
         ];
         let body = self.ai_copied_text(command, true);
-        self.setting_card(
-            "aiAccessClient",
-            self.glyph("RunTaskIcon"),
-            label("settings.ai.client.title"),
-            Some(label("settings.ai.client.desc").into_any_element()),
-            None,
-            controls,
-            Some(body),
+        SectionCard::new(
+            self.setting_card(
+                "aiAccessClient",
+                self.glyph("RunTaskIcon"),
+                label("settings.ai.client.title"),
+                Some(label("settings.ai.client.desc").into_any_element()),
+                None,
+                controls,
+                Some(body),
+            ),
+            [
+                label("settings.ai.client.title"),
+                label("settings.ai.client.desc"),
+                "MCP".to_owned(),
+            ],
         )
     }
 }

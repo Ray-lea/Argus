@@ -51,18 +51,27 @@ struct Geometry {
     thumb: Bounds<Pixels>,
     visible: Pixels,
     max: Pixels,
+    /// A horizontal bar in a right-to-left interface: its content scrolls
+    /// from the right, and so does its thumb. Positions along it are
+    /// measured from its right edge, as the mirror image of a left-to-right
+    /// bar.
+    reversed: bool,
 }
 
 impl Geometry {
     fn along(&self, point: Point<Pixels>) -> Pixels {
         match self.axis {
             Axis::Vertical => point.y,
+            Axis::Horizontal if self.reversed => self.track.left() + self.track.right() - point.x,
             Axis::Horizontal => point.x,
         }
     }
 
     fn start(&self, bounds: Bounds<Pixels>) -> Pixels {
-        self.along(bounds.origin)
+        match self.axis {
+            Axis::Horizontal if self.reversed => self.along(point(bounds.right(), bounds.top())),
+            _ => self.along(bounds.origin),
+        }
     }
 
     fn length(&self, bounds: Bounds<Pixels>) -> Pixels {
@@ -162,11 +171,13 @@ impl Scrollbar {
             return None;
         }
         let visible = length - border * 2.;
+        // A right-to-left interface keeps its vertical bars on the left, where
+        // the mirrored layout leaves their room.
+        let right_to_left = gpui_kit::gpui::is_right_to_left_interface();
         let track = match self.axis {
             Axis::Vertical => Bounds::new(
                 point(
-                    // On the left edge in a right-to-left layout.
-                    if gpui_kit::gpui::right_to_left() {
+                    if right_to_left {
                         viewport.left() + border
                     } else {
                         viewport.right() - border - px(SIZE)
@@ -215,7 +226,14 @@ impl Scrollbar {
                 size(px(SIZE), px(thumb_length)),
             ),
             Axis::Horizontal => Bounds::new(
-                point(track.left() + px(position), track.top()),
+                point(
+                    if right_to_left {
+                        track.right() - px(position) - px(thumb_length)
+                    } else {
+                        track.left() + px(position)
+                    },
+                    track.top(),
+                ),
                 size(px(thumb_length), px(SIZE)),
             ),
         };
@@ -225,6 +243,7 @@ impl Scrollbar {
             thumb,
             visible,
             max,
+            reversed: right_to_left && matches!(self.axis, Axis::Horizontal),
         })
     }
 }

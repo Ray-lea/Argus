@@ -73,11 +73,21 @@ fn publish(dest: &Path, mut after_file: impl FnMut(&OsStr)) -> io::Result<()> {
     })
 }
 
+/// A move that went through: what `save` gave, and how many record files
+/// the folder given up kept because they could not be deleted there (a
+/// folder this run may read but not change, GitHub issue 327). Those stay
+/// as copies outside the history in use.
+#[derive(Debug)]
+pub struct Moved<T> {
+    pub saved: T,
+    pub left_behind: usize,
+}
+
 pub fn move_records<T>(
     source: &Path,
     destination: &Path,
     save: impl FnOnce() -> io::Result<T>,
-) -> io::Result<T> {
+) -> io::Result<Moved<T>> {
     move_with(source, destination, save, |_| ())
 }
 
@@ -86,13 +96,16 @@ pub(super) fn move_with<T>(
     destination: &Path,
     save: impl FnOnce() -> io::Result<T>,
     after_file: impl FnMut(&OsStr),
-) -> io::Result<T> {
+) -> io::Result<Moved<T>> {
     let _dest = pin_marker(destination, true)?;
     if destination.join(PUBLISH).try_exists()? {
         return Err(invalid());
     }
     if !source.try_exists()? {
-        return save();
+        return save().map(|saved| Moved {
+            saved,
+            left_behind: 0,
+        });
     }
     let _source = pin_marker(source, true)?;
     if source.join(PUBLISH).try_exists()? {
@@ -138,12 +151,14 @@ pub(super) fn move_with<T>(
     // Both locations are complete at the settings commit. A crash during
     // cleanup leaves duplicates on the inactive side only.
     let redundant = if result.is_ok() { source } else { destination };
+    let mut left_behind = 0;
     for name in names {
         let path = redundant.join(name);
         if let Err(e) = fs::remove_file(&path) {
             crate::diagnostics::file_failure("history move cleanup", &path, &e);
+            left_behind += 1;
         }
     }
     forget(source);
-    result
+    result.map(|saved| Moved { saved, left_behind })
 }

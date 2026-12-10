@@ -263,3 +263,124 @@ fn uniform_list_uses_the_scroll_handles_bottom_edge() {
     })
     .unwrap();
 }
+
+#[test]
+fn reversing_during_fast_downward_glide_moves_up_immediately_without_whip() {
+    let mut cx = TestAppContext::single();
+    let scroll = ScrollHandle::new();
+    let window = cx.add_window({
+        let scroll = scroll.clone();
+        |_, _| Tall {
+            scroll,
+            content_pixels: 30_000.,
+        }
+    });
+    let frame = |cx: &mut TestAppContext| {
+        cx.update_window(window.into(), |_, window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+        })
+        .unwrap();
+    };
+    cx.update_window(window.into(), |_, window, _| window.set_scale_factor(1.25))
+        .unwrap();
+    frame(&mut cx);
+
+    // Build up high downward velocity and unconsumed target wind-up.
+    for _ in 0..8 {
+        for _ in 0..4 {
+            assert!(scroll.scroll_by_lines(point(0., -3.)));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(6));
+        frame(&mut cx);
+    }
+    let at_turn = scroll.offset().y;
+    let windup_before = scroll.wheel_target().y;
+    assert!(
+        windup_before < at_turn - px(500.),
+        "expected unconsumed downward travel: offset={at_turn:?}, target={windup_before:?}"
+    );
+
+    // Reverse upward mid-flight: unconsumed downward wind-up is dropped immediately,
+    // and every subsequent frame moves strictly upward without whipping downward.
+    assert!(scroll.scroll_by_lines(point(0., 3.)));
+    let reversed_target = scroll.wheel_target().y;
+    assert!(
+        reversed_target > at_turn,
+        "reversal target {reversed_target:?} did not move above {at_turn:?}"
+    );
+    let mut prev = at_turn;
+    for _ in 0..12 {
+        std::thread::sleep(std::time::Duration::from_millis(6));
+        frame(&mut cx);
+        let y = scroll.offset().y;
+        assert!(
+            y >= prev - px(0.01) && y <= reversed_target + px(1.),
+            "reversal whipped or overshot: prev={prev:?}, now={y:?}, target={reversed_target:?}"
+        );
+        prev = y;
+    }
+}
+
+#[test]
+fn div_wheel_reversal_mid_glide_discards_windup_and_stays_monotonic() {
+    let mut cx = TestAppContext::single();
+    let scroll = ScrollHandle::new();
+    let window = cx.add_window({
+        let scroll = scroll.clone();
+        |_, _| Tall {
+            scroll,
+            content_pixels: 30_000.,
+        }
+    });
+    let frame = |cx: &mut TestAppContext| {
+        cx.update_window(window.into(), |_, window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+        })
+        .unwrap();
+    };
+    frame(&mut cx);
+    let mut visual = VisualTestContext::from_window(window.into(), &cx);
+    for _ in 0..6 {
+        for _ in 0..3 {
+            visual.simulate_event(ScrollEvent {
+                position: point(px(50.), px(25.)),
+                delta: ScrollDelta::Lines(point(0., -3.)),
+                modifiers: Modifiers::default(),
+                touch_phase: TouchPhase::Moved,
+                source: ScrollSource::Pointer,
+            });
+        }
+        std::thread::sleep(std::time::Duration::from_millis(8));
+        frame(&mut cx);
+    }
+    let at_turn = scroll.offset().y;
+    assert!(scroll.wheel_target().y < at_turn - px(300.));
+
+    // Input can arrive between paints. The last frame is still on screen.
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    visual.simulate_event(ScrollEvent {
+        position: point(px(50.), px(25.)),
+        delta: ScrollDelta::Lines(point(0., 3.)),
+        modifiers: Modifiers::default(),
+        touch_phase: TouchPhase::Moved,
+        source: ScrollSource::Pointer,
+    });
+    let target = scroll.wheel_target().y;
+    assert!(
+        (target - at_turn - px(100.)).abs() < px(0.01),
+        "reversed notch did not start at the last paint: offset={at_turn:?}, target={target:?}"
+    );
+    let mut prev = at_turn;
+    for _ in 0..10 {
+        std::thread::sleep(std::time::Duration::from_millis(8));
+        frame(&mut cx);
+        let y = scroll.offset().y;
+        assert!(
+            y >= prev - px(0.01) && y <= target + px(1.),
+            "div wheel reversal moved backwards or overshot: prev={prev:?}, now={y:?}, target={target:?}"
+        );
+        prev = y;
+    }
+}

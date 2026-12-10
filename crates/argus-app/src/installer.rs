@@ -33,7 +33,8 @@ mod native {
     };
     use windows::Win32::Storage::FileSystem::{
         FILE_FLAG_OPEN_REPARSE_POINT, FILE_FLAGS_AND_ATTRIBUTES, FILE_GENERIC_READ,
-        FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, READ_CONTROL, ReOpenFile, WRITE_DAC,
+        FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, MOVEFILE_REPLACE_EXISTING,
+        MOVEFILE_WRITE_THROUGH, MoveFileExW, READ_CONTROL, ReOpenFile, WRITE_DAC,
     };
     use windows::Win32::System::Com::CoCreateGuid;
     use windows::Win32::System::RestartManager::{
@@ -510,8 +511,9 @@ mod native {
     }
 
     struct Blocked {
-        // A read-only mapping can prevent replacement even when opening a write
-        // handle succeeds. Keep that decision separate from native API failures.
+        // A process holding the file open can prevent replacement even when
+        // opening a write handle succeeds. Keep that decision separate from
+        // native API failures.
         failure: Option<Failure>,
         lockers: Vec<Locker>,
     }
@@ -602,8 +604,9 @@ mod native {
         };
         let mut failure = writable(target, log).err();
         if !current.iter().any(|locker| locker.ours) && failure.is_none() {
-            // Permissive readers need not exit. The copy below detects mapping-only
-            // locks as well as locks acquired after this snapshot.
+            // Permissive readers are not asked to exit. The replacement below
+            // reports one that still holds the file, as well as locks acquired
+            // after this snapshot.
             return Ok(());
         }
         if current.iter().any(|locker| locker.ours) {
@@ -615,17 +618,57 @@ mod native {
         })
     }
 
+    /// Where the new program is written, beside the installed one, until it is
+    /// complete. A file left there by an interrupted installer is replaced.
+    fn staged_path(target: &Path) -> PathBuf {
+        let mut name = target.file_name().unwrap_or_default().to_os_string();
+        name.push(".partial");
+        target.with_file_name(name)
+    }
+
+    /// Renames `from` over `to` in one step that reaches the disk before it
+    /// returns. A scanner that has just opened the new file, or the one it
+    /// replaces, may hold it for a moment: refused access is retried for up
+    /// to a second, as `argus_service::layout::rename` does.
+    fn replace(from: &Path, to: &Path) -> Result<(), u32> {
+        let wide =
+            |path: &Path| -> Vec<u16> { path.as_os_str().encode_wide().chain(Some(0)).collect() };
+        let (from, to) = (wide(from), wide(to));
+        let deadline = std::time::Instant::now() + Duration::from_secs(1);
+        loop {
+            let result = unsafe {
+                MoveFileExW(
+                    PCWSTR(from.as_ptr()),
+                    PCWSTR(to.as_ptr()),
+                    MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+                )
+            }
+            .map_err(|error| Failure::win("replace installed file", error).code);
+            match result {
+                Err(5 | 32) if std::time::Instant::now() < deadline => {
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                result => return result,
+            }
+        }
+    }
+
     fn copy_main(source: &Path, target: &Path, log: &mut Journal) -> Result<(), Blocked> {
         target_exists(target, log).map_err(|failure| Blocked {
             failure: Some(failure),
             lockers: Vec::new(),
         })?;
-        // Mappings with a closed file handle can be absent from Restart // and a process can acquire the file after preflight. Capture the actual
+        // A process can acquire the file after preflight. Capture the actual
         // replacement result too, inside the same diagnostic/retry operation.
         let io = |stage, error: std::io::Error| Failure {
             stage,
             code: error.raw_os_error().unwrap_or(1) as u32,
         };
+        // The new program is written in full beside the installed one and then
+        // renamed over it in one step: a copy that stops part way (a full disk,
+        // a cancelled or interrupted installer) leaves the installed program
+        // as it was.
+        let staged = staged_path(target);
         let result = (|| {
             let mut input = OpenOptions::new()
                 .read(true)
@@ -636,15 +679,24 @@ mod native {
                 .metadata()
                 .ok()
                 .and_then(|metadata| metadata.modified().ok());
-            // Preserve NSIS's destination inheritance instead of copying %TEMP%'s
-            // security resource properties or encryption to a per-machine install.
+            // Deleting a link removes the link, and the new file is created
+            // without following one: nothing outside the folder is written.
+            match std::fs::remove_file(&staged) {
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                    return Err(io("remove staged program file", error));
+                }
+                _ => {}
+            }
+            // A new file in the installation folder inherits its permissions,
+            // as NSIS's files there do; %TEMP%'s security resource properties
+            // or encryption are not copied to a per-machine install.
             let mut output = OpenOptions::new()
                 .write(true)
-                .create(true)
-                .truncate(true)
+                .create_new(true)
                 .share_mode(FILE_SHARE_READ.0)
-                .open(target)
-                .map_err(|error| io("open installed file for replacement", error))?;
+                .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT.0)
+                .open(&staged)
+                .map_err(|error| io("create staged program file", error))?;
             let count = std::io::copy(&mut input, &mut output)
                 .map_err(|error| io("copy program bytes", error))?;
             output
@@ -659,6 +711,11 @@ mod native {
                     diagnostics::io(&error)
                 ));
             }
+            drop(output);
+            replace(&staged, target).map_err(|code| Failure {
+                stage: "replace installed file",
+                code,
+            })?;
             Ok::<_, Failure>(count)
         })();
         match result {
@@ -667,6 +724,14 @@ mod native {
                 Ok(())
             }
             Err(failure) => {
+                if let Err(error) = std::fs::remove_file(&staged)
+                    && error.kind() != std::io::ErrorKind::NotFound
+                {
+                    log.event(format!(
+                        "stage=remove staged program file; {}",
+                        diagnostics::io(&error)
+                    ));
+                }
                 log.event(format!(
                     "stage={}; {}; source={}; target={}",
                     failure.stage,
@@ -720,7 +785,8 @@ mod native {
                 Some(Failure {
                     stage:
                         "open installed file for writing"
-                        | "open installed file for replacement"
+                        | "create staged program file"
+                        | "replace installed file"
                         | "open update source",
                     code: 5,
                 }) => tr!("installer.accessDenied"),
@@ -733,7 +799,9 @@ mod native {
                         "copy program bytes"
                         | "FlushFileBuffers"
                         | "open update source"
-                        | "open installed file for replacement",
+                        | "remove staged program file"
+                        | "create staged program file"
+                        | "replace installed file",
                     ..
                 }) => tr!("installer.copyFailed"),
                 _ => tr!("installer.checkFailed"),
@@ -1114,7 +1182,7 @@ mod native {
         }
 
         #[test]
-        fn read_only_mapping_is_reported_even_when_a_write_handle_can_open() {
+        fn read_only_mapping_no_longer_blocks_replacing_the_program() {
             check_external_locker(true);
         }
 
@@ -1159,24 +1227,18 @@ mod native {
             }
             let mut log = Journal::new();
             if mapped {
+                // The new program takes the name in one rename; the mapping
+                // keeps the replaced file's data, so it no longer blocks.
                 assert!(writable(&target, &mut log).is_ok());
-            }
-            let attempt = if mapped {
                 assert!(prepare(&target, &mut log).is_ok());
-                copy_main(&source, &target, &mut log)
+                assert!(copy_main(&source, &target, &mut log).is_ok());
+                assert_eq!(std::fs::read(&target).unwrap(), b"replacement program");
             } else {
-                prepare(&target, &mut log)
-            };
-            let blocked = match attempt {
-                Ok(()) => panic!("file lock was ignored"),
-                Err(blocked) => blocked,
-            };
-            assert_eq!(
-                blocked.failure.unwrap().code,
-                if mapped { 1224 } else { 32 }
-            );
-            assert_eq!(blocked.exit_code(), if mapped { 1224 } else { 32 });
-            if !mapped {
+                let Err(blocked) = prepare(&target, &mut log) else {
+                    panic!("file lock was ignored");
+                };
+                assert_eq!(blocked.failure.unwrap().code, 32);
+                assert_eq!(blocked.exit_code(), 32);
                 assert!(
                     blocked
                         .lockers
@@ -1192,17 +1254,15 @@ mod native {
             std::fs::write(target.with_extension("release"), b"").unwrap();
             assert!(child.0.wait().unwrap().success());
             assert!(prepare(&target, &mut log).is_ok());
-            assert_eq!(std::fs::read(&target).unwrap(), b"unchanged program");
-            if mapped {
-                assert!(copy_main(&source, &target, &mut log).is_ok());
-                assert_eq!(std::fs::read(&target).unwrap(), b"replacement program");
+            if !mapped {
+                assert_eq!(std::fs::read(&target).unwrap(), b"unchanged program");
             }
             let path = log.path.clone().unwrap();
             drop(log);
             let recorded = std::fs::read_to_string(&path).unwrap();
             assert_eq!(recorded.contains("code=32 (0x00000020)"), !mapped);
             if mapped {
-                assert!(recorded.contains("code=1224 (0x000004c8)"));
+                assert!(!recorded.contains("code=1224 (0x000004c8)"));
             } else {
                 assert!(recorded.contains(&format!("locker: pid={}", child.0.id())));
             }
@@ -1217,6 +1277,106 @@ mod native {
                 std::fs::remove_file(file).unwrap();
             }
             std::fs::remove_dir(directory).unwrap();
+        }
+
+        fn scratch(prefix: &str) -> PathBuf {
+            let directory = std::env::temp_dir()
+                .join(format!("{prefix}-{:?}", unsafe { CoCreateGuid() }.unwrap()));
+            std::fs::create_dir(&directory).unwrap();
+            directory
+        }
+
+        fn names(directory: &Path) -> Vec<String> {
+            let mut names: Vec<_> = std::fs::read_dir(directory)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+                .collect();
+            names.sort();
+            names
+        }
+
+        #[test]
+        fn a_copy_that_fails_part_way_leaves_the_installed_program_whole() {
+            use windows::Win32::Storage::FileSystem::{
+                LOCKFILE_EXCLUSIVE_LOCK, LOCKFILE_FAIL_IMMEDIATELY, LockFileEx,
+            };
+            use windows::Win32::System::IO::OVERLAPPED;
+            let directory = scratch("argus-installer-copy-test");
+            let target = directory.join("argus.exe");
+            let source = directory.join("replacement.exe");
+            let original = b"the installed program, which must stay whole".to_vec();
+            std::fs::write(&target, &original).unwrap();
+            let replacement: Vec<u8> = (0..1024 * 1024).map(|i| (i % 251) as u8).collect();
+            std::fs::write(&source, &replacement).unwrap();
+            // Reading the last 64 KiB fails, as a failing disk or a lost network
+            // drive would, once the rest has been copied.
+            let lock = File::open(&source).unwrap();
+            let mut overlapped = OVERLAPPED::default();
+            overlapped.Anonymous.Anonymous.Offset = (replacement.len() - 0x10000) as u32;
+            unsafe {
+                LockFileEx(
+                    HANDLE(lock.as_raw_handle()),
+                    LOCKFILE_EXCLUSIVE_LOCK | LOCKFILE_FAIL_IMMEDIATELY,
+                    None,
+                    0x10000,
+                    0,
+                    &mut overlapped,
+                )
+            }
+            .unwrap();
+            let mut log = Journal::new();
+            let Err(blocked) = copy_main(&source, &target, &mut log) else {
+                panic!("the copy read a locked range");
+            };
+            assert_eq!(blocked.failure.unwrap().stage, "copy program bytes");
+            assert_eq!(std::fs::read(&target).unwrap(), original);
+            assert_eq!(names(&directory), ["argus.exe", "replacement.exe"]);
+            drop(lock);
+            // What a power cut during an earlier copy leaves is replaced.
+            std::fs::write(directory.join("argus.exe.partial"), b"part of a program").unwrap();
+            assert!(copy_main(&source, &target, &mut log).is_ok());
+            assert_eq!(std::fs::read(&target).unwrap(), replacement);
+            assert_eq!(names(&directory), ["argus.exe", "replacement.exe"]);
+            let path = log.path.clone();
+            drop(log);
+            if let Some(path) = path {
+                std::fs::remove_file(path).unwrap();
+            }
+            std::fs::remove_dir_all(directory).unwrap();
+        }
+
+        #[test]
+        fn a_program_that_cannot_be_replaced_stays_and_the_copy_is_removed() {
+            let directory = scratch("argus-installer-replace-test");
+            let target = directory.join("argus.exe");
+            let source = directory.join("replacement.exe");
+            std::fs::write(&target, b"installed program").unwrap();
+            std::fs::write(&source, b"replacement program").unwrap();
+            // Any open handle, even one sharing everything, keeps a file from
+            // being replaced by a rename.
+            let held = File::open(&target).unwrap();
+            let mut log = Journal::new();
+            let Err(blocked) = copy_main(&source, &target, &mut log) else {
+                panic!("an open file was replaced");
+            };
+            assert_eq!(
+                blocked.failure,
+                Some(Failure {
+                    stage: "replace installed file",
+                    code: 5
+                })
+            );
+            assert_eq!(std::fs::read(&target).unwrap(), b"installed program");
+            assert_eq!(names(&directory), ["argus.exe", "replacement.exe"]);
+            drop(held);
+            assert!(copy_main(&source, &target, &mut log).is_ok());
+            assert_eq!(std::fs::read(&target).unwrap(), b"replacement program");
+            let path = log.path.clone();
+            drop(log);
+            if let Some(path) = path {
+                std::fs::remove_file(path).unwrap();
+            }
+            std::fs::remove_dir_all(directory).unwrap();
         }
 
         #[test]

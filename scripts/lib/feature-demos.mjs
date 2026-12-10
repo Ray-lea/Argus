@@ -34,6 +34,8 @@ export const languages = [
   { lang: "ko", locale: "ko-KR", cjk: KO, comma: false, explorer: "Windows 탐색기", report: "분기 보고서" },
   { lang: "fr", locale: "fr-FR", cjk: SC, comma: true, explorer: "Explorateur Windows", report: "Rapport trimestriel" },
   { lang: "ru", locale: "ru-RU", cjk: SC, comma: true, explorer: "Проводник", report: "Квартальный отчёт" },
+  { lang: "tr", locale: "tr-TR", cjk: SC, comma: true, explorer: "Dosya Gezgini", report: "Üç aylık rapor" },
+  { lang: "pt-BR", locale: "pt-BR", cjk: SC, comma: true, explorer: "Explorador de Arquivos", report: "Relatório trimestral" },
 ];
 export const themes = ["light", "dark"];
 export const demos = ["processes", "performance", "history", "files", "rules", "ports", "ai"];
@@ -1353,6 +1355,16 @@ const ASK = {
     q: "Почему вчера днём компьютер вдруг стал тормозить?",
     found: "1 период: 15:05–15:20, CPU в среднем 94%, до 92 °C",
     a: "Вчера с 15:05 до 15:20 загрузка CPU держалась выше 90%, в основном из-за **HandBrakeCLI.exe** (в среднем 71%). В Argus для него можно задать приоритет «{low}».",
+  },
+  tr: {
+    q: "Bilgisayar dün öğleden sonra neden aniden yavaşladı?",
+    found: "1 aralık: 15:05–15:20, CPU ort. %94, en yüksek 92 °C",
+    a: "Dün 15:05 ile 15:20 arasında CPU kullanımı %90'ın üzerinde kaldı; bunun başlıca nedeni **HandBrakeCLI.exe** oldu (ortalama %71). Argus içinde önceliğini “{low}” olarak ayarlayabilirsiniz.",
+  },
+  "pt-BR": {
+    q: "Por que o PC ficou lento de repente ontem à tarde?",
+    found: "1 período: 15:05–15:20, CPU em média 94%, até 92 °C",
+    a: "Ontem, das 15:05 às 15:20, o uso de CPU ficou acima de 90%, principalmente por **HandBrakeCLI.exe** (71% em média). Sua prioridade pode ser definida como «{low}» no Argus.",
   },
 };
 

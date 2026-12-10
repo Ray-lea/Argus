@@ -1,0 +1,64 @@
+{
+  "updated": "Argus {version} sürümüne güncellendi.",
+  "whatsNew": "Yenilikler",
+  "readyToast": "Argus {version} yüklenmeye hazır",
+  "availableToast": "Argus {version} kullanılabilir",
+  "view": "Görüntüle",
+  "openDialog": "Yenilikleri gör",
+  "button": {
+    "title": "Argus {version} hazır. Yenilikleri görmek ve yüklemek için tıklayın",
+    "availableTitle": "Argus {version} kullanılabilir. Yenilikleri görmek için tıklayın",
+    "downloadingTitle": "Argus {version} indiriliyor. Bittiğinde yüklenebilir. Yenilikleri görmek için tıklayın"
+  },
+  "badge": {
+    "ready": "{version} sürümünü yükle",
+    "available": "Yeni sürüm {version}"
+  },
+  "menu": {
+    "view": "Yenilikleri gör",
+    "dismiss": "Bu sürüm için bana hatırlatma"
+  },
+  "dialog": {
+    "ready": "Argus {version} hazır",
+    "available": "Argus {version} kullanılabilir",
+    "downloading": "Argus {version} indiriliyor",
+    "installing": "Yükleyici başlatılıyor",
+    "installed": "Argus {version} sürümündeki yenilikler",
+    "current": "Geçerli sürüm",
+    "previous": "Güncellemeden önce",
+    "next": "Yeni sürüm",
+    "stable": "Kararlı",
+    "beta": "Beta",
+    "released": "Yayımlanma: {date}",
+    "verified": "İmza doğrulandı",
+    "source": "Kaynak: {source}",
+    "progress": "{total} içinden {received} indirildi",
+    "changes": {
+      "one": "{count} değişiklik",
+      "other": "{count} değişiklik"
+    },
+    "expandAll": "Tümünü genişlet",
+    "collapseAll": "Tümünü daralt",
+    "earlier": "Önceki sürümlerin notları GitHub'da.",
+    "empty": "Burada gösterilecek sürüm notu yok; GitHub'daki sürümlere bakın.",
+    "language": "Bu sürüm notlarının bir kısmı yalnızca Çince olarak mevcut.",
+    "hint": "Yükleme için yönetici izni gerekir. Argus kısa süreliğine kapanır ve yükleme bittiğinde aynı sayfada yeniden açılır.",
+    "portable": "Taşınabilir sürüm otomatik olarak güncellenmez. Yeni sürümü sürüm sayfasından indirin.",
+    "github": "GitHub'da görüntüle",
+    "install": "Yeniden başlat ve güncelle",
+    "starting": "Başlatılıyor…",
+    "download": "İndir",
+    "later": "Daha sonra",
+    "close": "Kapat"
+  },
+  "service": {
+    "title": "Ayrıcalıklı hizmet güncellensin mi?",
+    "body": "Ayrıcalıklı hizmetin sürümü {serviceVersion}; bu, Argus {version} ile eşleşmiyor. Bazı özellikler çalışmayabilir. Güncelleme için yönetici izni gerekir.",
+    "bodyOlder": "Ayrıcalıklı hizmet, Argus {version} ile uyumlu olmayan eski bir sürüm. Güncellenene kadar yönetici hakları gerektiren işlemler (yöneticilere veya diğer hesaplara ait işlemleri sonlandırma, sistem hizmetlerini yönetme, ağ bağlantılarını kapatma vb.) tamamlanamaz ve hizmetin sağladığı veriler (ör. işlem başına ağ trafiği) gösterilmez. Güncelleme için yönetici izni gerekir.",
+    "confirm": "Hizmeti güncelle"
+  },
+  "notification": {
+    "ready": "Güncelleme indirildi ve imzası doğrulandı. Yenilikleri görmek ve yüklemek için tıklayın.",
+    "available": "Taşınabilir sürüm, yeni sürüm sürüm sayfasından indirilerek güncellenir. Yenilikleri görmek için tıklayın."
+  }
+}
