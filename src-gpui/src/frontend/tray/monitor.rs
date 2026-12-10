@@ -132,17 +132,21 @@ impl Flyout {
                     &[],
                 ))
         });
+        // A button never wider than the footer: a name longer than that
+        // (Spanish at a large font size) wraps inside it.
         let mut footer_button =
             |id: &'static str, glyph: &str, name: String, choice: TaskbarChoice| {
                 self.pressable(id, name.clone(), Ask::Taskbar(choice), p.hover, cx)
-                    .h(px(30.))
+                    .max_w_full()
+                    .min_h(px(30.))
                     .px(px(8.))
+                    .py(px(4.))
                     .flex()
                     .items_center()
                     .gap(px(7.))
                     .text_size(theme::font(12.5))
-                    .child(icon(glyph, p.muted).size(px(15.)))
-                    .child(name)
+                    .child(icon(glyph, p.muted).size(px(15.)).flex_shrink_0())
+                    .child(div().min_w_0().child(name))
             };
         div()
             .flex()
@@ -173,40 +177,42 @@ impl Flyout {
                     .children(note)
                     .child(readings),
             )
+            // The settings and moving the monitor on the left, turning it off
+            // on the right. Where the three do not fit in one line, as in
+            // most languages, turning off goes to a line of its own, still
+            // on the right.
             .child(
                 div()
                     .flex()
+                    .flex_wrap()
                     .items_center()
-                    .justify_between()
+                    .gap(px(2.))
                     .px(px(8.))
                     .py(px(6.))
                     .border_t_1()
                     .border_color(p.stroke)
                     .bg(p.layer)
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(2.))
-                            .child(footer_button(
-                                "monitor-settings",
-                                "SettingsIcon",
-                                label("components.taskbar.panel.settings"),
-                                TaskbarChoice::Settings,
-                            ))
-                            .child(footer_button(
-                                "monitor-adjust",
-                                "FitWidthIcon",
-                                label("components.taskbar.panel.adjust"),
-                                TaskbarChoice::Adjust,
-                            )),
-                    )
                     .child(footer_button(
-                        "monitor-hide",
-                        "PowerIcon",
-                        label("components.taskbar.panel.hide"),
-                        TaskbarChoice::Hide,
-                    )),
+                        "monitor-settings",
+                        "SettingsIcon",
+                        label("components.taskbar.panel.settings"),
+                        TaskbarChoice::Settings,
+                    ))
+                    .child(footer_button(
+                        "monitor-adjust",
+                        "FitWidthIcon",
+                        label("components.taskbar.panel.adjust"),
+                        TaskbarChoice::Adjust,
+                    ))
+                    .child(
+                        footer_button(
+                            "monitor-hide",
+                            "PowerIcon",
+                            label("components.taskbar.panel.hide"),
+                            TaskbarChoice::Hide,
+                        )
+                        .ml_auto(),
+                    ),
             )
     }
 
