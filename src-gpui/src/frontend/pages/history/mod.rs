@@ -730,6 +730,25 @@ impl Desktop {
         self.perf.history.follow
     }
 
+    /// Whether the history page currently draws its process table search box.
+    pub(in crate::frontend) fn history_has_search(&self) -> bool {
+        self.perf.history.source == Source::System
+    }
+
+    /// Whether a history input stored in `overlay.inputs` is currently drawn.
+    pub(in crate::frontend) fn history_input_drawn(&self, key: &str) -> bool {
+        match key {
+            "historyFrom" | "historyTo" => {
+                self.overlay.modal.is_some() && self.perf.history.picker.is_some()
+            }
+            "historySearch" => self.nav.page == Page::History && self.history_has_search(),
+            "historyReadingSearch" => {
+                self.nav.page == Page::History && self.perf.history.chooser.is_some()
+            }
+            _ => false,
+        }
+    }
+
     /// The range chosen through the preference (the test controls' `historyRange`).
     pub(in crate::frontend) fn history_range_preference(
         &mut self,

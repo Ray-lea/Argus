@@ -1200,6 +1200,7 @@ impl Desktop {
                 if self.nav.page == Page::History {
                     self.history_enter();
                 }
+                self.release_hidden_input_focus(window, cx);
                 self.last_poll = Instant::now();
                 self.poll_page(window, cx);
             }
@@ -1841,6 +1842,53 @@ impl Desktop {
         window.defer(cx, |window, cx| {
             window.dispatch_action(Box::new(gpui_kit::component::input::SelectAll), cx);
         });
+    }
+
+    /// Whether the input stored under `key` in `overlay.inputs` is drawn in the
+    /// window's current page and subpage state.
+    fn overlay_input_drawn(&self, key: &str) -> bool {
+        match key {
+            "historyFrom" | "historyTo" | "historySearch" | "historyReadingSearch" => {
+                self.history_input_drawn(key)
+            }
+            "componentsSearch" | "taskbarOffset" => self.nav.page == Page::Components,
+            pages::components::NAME_BOX => {
+                self.nav.page == Page::Components && self.monitors.naming.is_some()
+            }
+            _ if key.starts_with("limit-") => self.nav.page == Page::Components,
+            // Settings search (`settingsSearch`), appearance boxes, proxy and rule drafts.
+            _ => self.nav.page == Page::Settings,
+        }
+    }
+
+    /// Hands keyboard focus back to `nav.focus` when it rests on a text input
+    /// that the current page does not draw.
+    pub(in crate::frontend) fn release_hidden_input_focus(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.overlay.modal.is_some() {
+            return;
+        }
+        let hidden_title_search = !self.has_search()
+            && self
+                .process
+                .search
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window);
+        let hidden_overlay_input = self.overlay.inputs.iter().any(|(key, input)| {
+            input.read(cx).focus_handle(cx).is_focused(window) && !self.overlay_input_drawn(key)
+        });
+        let hidden_form_input = self
+            .overlay
+            .forms
+            .values()
+            .any(|input| input.read(cx).focus_handle(cx).is_focused(window));
+        if hidden_title_search || hidden_overlay_input || hidden_form_input {
+            self.nav.focus.focus(window, cx);
+        }
     }
     /// Enter or a double click: what the row's page does with it.
     pub(in crate::frontend) fn activate_row(

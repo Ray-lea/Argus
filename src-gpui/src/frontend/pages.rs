@@ -328,6 +328,7 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         if self.set_history_page(next) && self.nav.page == Page::History {
+            self.release_hidden_input_focus(window, cx);
             self.load_history(window, cx);
         }
         cx.notify();
