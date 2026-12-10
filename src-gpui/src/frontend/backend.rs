@@ -1473,6 +1473,7 @@ impl Desktop {
             FrontendAction::RefreshDiskDetails(index) => {
                 self.read_disk_details(index, window, cx);
             }
+            FrontendAction::InspectTab(kind) => self.read_inspector(kind, window, cx),
             FrontendAction::WatchProcess(value) => self.dispatch_watch_process(value, window, cx),
             FrontendAction::GoToService(name) => self.go_to_service(&name, window, cx),
             FrontendAction::ClearSearch => self.clear_search(window, cx),
