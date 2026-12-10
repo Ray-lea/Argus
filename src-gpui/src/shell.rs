@@ -46,6 +46,7 @@ pub use gdi_icon::{taskbar_color, taskbar_preview};
 pub use main_wndproc::{mark_right_press, right_press, sample_anchor, tray_hover};
 pub(crate) use taskbar::{Adjust as TaskbarAdjust, Adjusted as TaskbarAdjusted};
 pub(crate) use taskbar_draw::default_family as taskbar_default_family;
+pub(crate) use taskbar_draw::text_image;
 pub(crate) use tray_anchor::Anchor;
 
 use foreground::unhook_foreground;
