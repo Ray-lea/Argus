@@ -253,8 +253,6 @@ impl DirectWriteState {
                 (w - font_weight_from_dwrite(unsafe { font_face.GetWeight() }).0).abs() > 0.5
             }),
         });
-        // Another face of the family's name keeps the font's own entry.
-        self.font_to_font_id.entry(font.clone()).or_insert(font_id);
         Some(font_id)
     }
 
@@ -1473,27 +1471,12 @@ impl IDWriteTextRenderer_Impl for TextRenderer_Impl {
                 || {
                     let font = font_face_to_font(font_face, &self.locale)
                         .ok_or_else(|| Error::new(DWRITE_E_NOFONT, "Failed to create font"))?;
-                    // Argus patch: a face with the family name of a font already
-                    // listed is that font only if it has its glyphs. DirectWrite's
-                    // fallback served a Cascadia Mono face with Arabic glyphs
-                    // under that name, and its glyph indices were drawn with
-                    // the listed font's.
-                    let listed = context
+                    // Glyph indices belong to this face. A fallback can report
+                    // the same family name as a different, already listed font.
+                    let font_id = context
                         .text_system
-                        .font_to_font_id
-                        .get(&font)
-                        .copied()
-                        .filter(|id| unsafe {
-                            context.text_system.fonts[id.0].font_face.GetGlyphCount()
-                                == font_face.GetGlyphCount()
-                        });
-                    let font_id = match listed {
-                        Some(font_id) => font_id,
-                        None => context
-                            .text_system
-                            .cache_font_face(context.components, &font, font_face)
-                            .ok_or_else(|| Error::new(DWRITE_E_NOFONT, "Failed to create font"))?,
-                    };
+                        .cache_font_face(context.components, &font, font_face)
+                        .ok_or_else(|| Error::new(DWRITE_E_NOFONT, "Failed to create font"))?;
                     context
                         .text_system
                         .font_info_cache

@@ -251,6 +251,31 @@ fn right_to_left_runs_are_laid_out_in_visual_order() -> Result<()> {
 }
 
 #[test]
+fn hebrew_glyphs_in_a_monospace_label_keep_their_fallback_face() -> Result<()> {
+    let system = DirectWriteTextSystem::new()?;
+    let Ok(mono) = system.font_id(&gpui::font("Cascadia Mono")) else {
+        return Ok(());
+    };
+    for letter in ['ב', 'ת'] {
+        let text = letter.to_string();
+        let layout = system.layout_line(
+            &text,
+            px(14.),
+            &[FontRun {
+                len: text.len(),
+                font_id: mono,
+            }],
+        );
+        let run = &layout.runs[0];
+        assert_eq!(
+            Some(run.glyphs[0].id),
+            system.glyph_for_char(run.font_id, letter)
+        );
+    }
+    Ok(())
+}
+
+#[test]
 fn right_to_left_paragraphs_wrap_in_reading_order() -> Result<()> {
     let platform_text_system = Arc::new(DirectWriteTextSystem::new()?);
     let font = Font {
