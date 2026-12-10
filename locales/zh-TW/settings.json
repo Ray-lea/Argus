@@ -15,6 +15,7 @@
     "off": "關"
   },
   "refreshStatus": "重新整理狀態",
+  "errorHelp": "查看解決方法",
   "language": {
     "title": "介面語言",
     "notSaved": "已切換語言，但無法儲存此設定，下次啟動 Argus 時可能恢復原本的語言。{error}"

@@ -45,6 +45,7 @@ import {
   Terminal,
   TriangleAlert,
   Variable,
+  Wrench,
 } from "lucide-react";
 
 // Listed one by one so the docs client bundle holds only the icons used in the sidebar.
@@ -94,6 +95,7 @@ const icons = {
   Terminal,
   TriangleAlert,
   Variable,
+  Wrench,
 } as const;
 
 export type DocIconName = keyof typeof icons;

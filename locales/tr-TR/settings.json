@@ -15,6 +15,7 @@
     "off": "Kapalı"
   },
   "refreshStatus": "Durumu yenile",
+  "errorHelp": "Nasıl düzeltilir",
   "vitals": {
     "title": "İşlem özeti bandı",
     "desc": "Otomatik mod, pencerede yer kalmadığında özet bandını daraltır.",

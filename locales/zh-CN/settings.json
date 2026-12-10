@@ -15,6 +15,7 @@
     "off": "关"
   },
   "refreshStatus": "刷新状态",
+  "errorHelp": "查看解决办法",
   "vitals": {
     "title": "进程概况带",
     "desc": "自动模式在窗口空间不足时收起概况带。",

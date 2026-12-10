@@ -15,6 +15,7 @@
     "off": "Aus"
   },
   "refreshStatus": "Status aktualisieren",
+  "errorHelp": "Lösung anzeigen",
   "vitals": {
     "title": "Ressourcenübersicht",
     "desc": "Der Automatikmodus klappt die Übersicht ein, wenn im Fenster nicht genug Platz ist.",

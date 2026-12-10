@@ -25,7 +25,7 @@ For administrator accounts with UAC turned off, processes use that account's def
 
 Changing the owner or write permissions of Program Files or the Argus installation directory after installation can break administrator startup or the privileged service. Even then, you can still revoke administrator startup authorization, restore Windows Task Manager, or uninstall the service.
 
-If launching the standard-permission window fails after revocation, the current window stays open and prompts to exit and reopen Argus. Before re-enabling these features, an administrator must restore the directory's security permissions; Argus does not modify system directory permissions automatically.
+If launching the standard-permission window fails after revocation, the current window stays open and prompts to exit and reopen Argus. Before re-enabling these features, an administrator must restore the directory's security permissions; Argus does not modify system directory permissions automatically. For steps to inspect and restore them, see [Folder permissions](../troubleshooting.md#folder-permissions).
 
 ## Privileged service
 
