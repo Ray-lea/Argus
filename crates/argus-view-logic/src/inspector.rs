@@ -64,3 +64,111 @@ pub fn cells(entry: &Entry) -> Vec<String> {
         ],
     }
 }
+
+/// A single JSON metadata line makes empty, partial and failed inventories
+/// distinguishable. Control-bearing cells use JSON string escaping, so object
+/// names cannot introduce extra rows or columns into the TSV body.
+pub fn export_text(report: &argus_core::inspector::Report, headers: &[String]) -> String {
+    #[derive(serde::Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Metadata<'a> {
+        request: &'a argus_core::inspector::Request,
+        complete: bool,
+        incomplete: bool,
+        error: &'a Option<argus_core::actions::ActionError>,
+    }
+    let metadata = Metadata {
+        request: &report.request,
+        complete: !report.incomplete && report.error.is_none(),
+        incomplete: report.incomplete,
+        error: &report.error,
+    };
+    let field = |text: String| {
+        if text.chars().any(char::is_control) || text.starts_with('"') {
+            serde_json::to_string(&text).expect("serializable inspection field")
+        } else {
+            text
+        }
+    };
+    std::iter::once(serde_json::to_string(&metadata).expect("serializable inspection metadata"))
+        .chain(std::iter::once(
+            headers
+                .iter()
+                .cloned()
+                .map(field)
+                .collect::<Vec<_>>()
+                .join("\t"),
+        ))
+        .chain(report.entries.iter().map(|entry| {
+            cells(entry)
+                .into_iter()
+                .map(field)
+                .collect::<Vec<_>>()
+                .join("\t")
+        }))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::export_text;
+    use argus_core::{
+        actions::ActionError,
+        inspector::{Entry, Report},
+    };
+
+    #[test]
+    fn copy_distinguishes_complete_partial_and_failed_empty_results() {
+        let complete = export_text(&Report::default(), &[]);
+        let partial = export_text(
+            &Report {
+                incomplete: true,
+                ..Default::default()
+            },
+            &[],
+        );
+        let failed = export_text(
+            &Report {
+                error: Some(ActionError::AccessDenied),
+                ..Default::default()
+            },
+            &[],
+        );
+        let metadata = |text: &str| {
+            serde_json::from_str::<serde_json::Value>(text.lines().next().unwrap()).unwrap()
+        };
+        assert_eq!(metadata(&complete)["complete"], true);
+        assert_eq!(metadata(&partial)["complete"], false);
+        assert_eq!(metadata(&failed)["complete"], false);
+        assert!(!metadata(&failed)["error"].is_null());
+    }
+
+    #[test]
+    fn object_names_cannot_change_exported_rows_or_columns() {
+        let name = "first\tcolumn\r\nsecond\u{0001}";
+        let report = Report {
+            entries: vec![Entry::Handle {
+                value: 1,
+                object_type: Some("Event".into()),
+                name: Some(name.into()),
+                access: 2,
+            }],
+            ..Default::default()
+        };
+        let text = export_text(
+            &report,
+            &[
+                "value".into(),
+                "type".into(),
+                "name".into(),
+                "access".into(),
+            ],
+        );
+        let rows = text.split('\n').collect::<Vec<_>>();
+        assert_eq!(rows.len(), 3);
+        let fields = rows[2].split('\t').collect::<Vec<_>>();
+        assert_eq!(fields.len(), 4);
+        assert_eq!(serde_json::from_str::<String>(fields[2]).unwrap(), name);
+    }
+}

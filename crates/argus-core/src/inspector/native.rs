@@ -14,6 +14,7 @@ use windows::Win32::System::Threading::{
     GetCurrentProcess, GetProcessTimes, OpenProcess, PROCESS_ACCESS_RIGHTS, PROCESS_DUP_HANDLE,
     PROCESS_QUERY_INFORMATION, PROCESS_VM_READ,
 };
+use windows::Win32::System::WindowsProgramming::PUBLIC_OBJECT_BASIC_INFORMATION;
 
 fn open(request: Request, rights: PROCESS_ACCESS_RIGHTS) -> Result<OwnedHandle, ActionError> {
     if request.create_time.0 <= 0 {
@@ -176,6 +177,30 @@ fn object_text(handle: HANDLE, class: i32) -> Option<String> {
     None
 }
 
+// All fields in a resolved row come from this retained duplicate, never from
+// a handle-table entry that may already describe a different object.
+fn resolved_handle(value: u64, local: HANDLE) -> Option<Entry> {
+    let mut basic = PUBLIC_OBJECT_BASIC_INFORMATION::default();
+    let status = unsafe {
+        NtQueryObject(
+            Some(local),
+            OBJECT_INFORMATION_CLASS(0),
+            Some((&mut basic as *mut PUBLIC_OBJECT_BASIC_INFORMATION).cast()),
+            size_of::<PUBLIC_OBJECT_BASIC_INFORMATION>() as u32,
+            None,
+        )
+    };
+    if status.0 < 0 {
+        return None;
+    }
+    Some(Entry::Handle {
+        value,
+        object_type: object_text(local, 2),
+        name: object_text(local, 1),
+        access: basic.GrantedAccess,
+    })
+}
+
 fn handles(
     request: Request,
     after: Option<u64>,
@@ -194,7 +219,8 @@ fn handles(
         }
     }
     // Publish the table before resolving names, so one blocking object does not
-    // hide all subsequent handles. A restarted helper only fills missing names.
+    // hide all subsequent handles. Resolution is live: each complete row comes
+    // from one retained duplicate, including after a worker restart.
     if after.is_none() {
         for h in &entries {
             if !emit(Event::Entry(Entry::Handle {
@@ -215,7 +241,7 @@ fn handles(
             return Ok(());
         }
         let mut local = HANDLE::default();
-        let (object_type, name) = if unsafe {
+        let resolved = if unsafe {
             DuplicateHandle(
                 process.0,
                 HANDLE(h.handle as *mut _),
@@ -229,18 +255,12 @@ fn handles(
         .is_ok()
         {
             let local = OwnedHandle(local);
-            let kind = object_text(local.0, 2);
-            let name = object_text(local.0, 1);
-            (kind, name)
+            resolved_handle(h.handle as u64, local.0)
         } else {
-            (None, None)
+            None
         };
-        if !emit(Event::Resolved(Entry::Handle {
-            value: h.handle as u64,
-            object_type,
-            name,
-            access: h.granted_access,
-        })) {
+        let event = resolved.map_or(Event::Partial, Event::Resolved);
+        if !emit(event) {
             break;
         }
     }
@@ -251,6 +271,33 @@ fn handles(
 mod tests {
     use super::{Event, Kind, Request, scan};
     use crate::{NtBirthTicks, actions::ActionError, nt};
+
+    #[test]
+    fn resolved_access_comes_from_the_retained_duplicate() {
+        use crate::util::OwnedHandle;
+        use windows::Win32::Foundation::{DuplicateHandle, HANDLE};
+        use windows::Win32::System::Threading::{
+            CreateEventW, EVENT_MODIFY_STATE, GetCurrentProcess,
+        };
+        let event = OwnedHandle(unsafe { CreateEventW(None, false, false, None) }.unwrap());
+        let mut limited = HANDLE::default();
+        unsafe {
+            DuplicateHandle(
+                GetCurrentProcess(),
+                event.0,
+                GetCurrentProcess(),
+                &mut limited,
+                EVENT_MODIFY_STATE.0,
+                false,
+                Default::default(),
+            )
+        }
+        .unwrap();
+        let limited = OwnedHandle(limited);
+        assert!(
+            matches!(super::resolved_handle(128, limited.0), Some(super::Entry::Handle { value:128, access, .. }) if access == EVENT_MODIFY_STATE.0)
+        );
+    }
 
     fn current(kind: Kind) -> Request {
         let pid = std::process::id();

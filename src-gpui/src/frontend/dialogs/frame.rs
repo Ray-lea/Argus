@@ -368,6 +368,10 @@ impl Desktop {
             .into_iter()
             .chain(self.overlay.below.drain(..));
         for modal in closed.collect::<Vec<_>>() {
+            if modal.kind == ModalKind::Inspector {
+                self.held.forget(&Answer::Inspector);
+                self.overlay.inspector_table = None;
+            }
             if modal.kind == ModalKind::HistoryRange {
                 self.history_picker_closed();
             }

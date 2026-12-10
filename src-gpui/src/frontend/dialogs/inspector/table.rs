@@ -2,6 +2,7 @@
 //! virtual rows, headers, column resizing, keyboard selection and accessibility.
 use super::*;
 use argus_core::inspector::{Entry, Report};
+use argus_view_logic::inspector::cells;
 use gpui_kit::component::{
     Sizable,
     table::{Column, DataTable, TableDelegate, TableState},

@@ -1,7 +1,7 @@
 //! A process detail dialog composed from the page toolbar and table primitives.
 use super::*;
 use argus_core::inspector::{Kind, Request};
-use argus_view_logic::inspector::{cells, headings};
+use argus_view_logic::inspector::{export_text, headings};
 mod table;
 pub(in crate::frontend) use table::InspectionTable;
 
@@ -138,21 +138,12 @@ impl Desktop {
                             ))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 if let Some(report) = &this.held.inspector {
-                                    let mut lines = vec![
-                                        headings(report.request.kind)
-                                            .iter()
-                                            .map(|key| label(key))
-                                            .collect::<Vec<_>>()
-                                            .join("\t"),
-                                    ];
-                                    lines.extend(
-                                        report.entries.iter().map(|entry| cells(entry).join("\t")),
-                                    );
-                                    this.copy_text(
-                                        lines.join("\n"),
-                                        label("details.inspector.title"),
-                                        cx,
-                                    );
+                                    let headers = headings(report.request.kind)
+                                        .iter()
+                                        .map(|key| label(key))
+                                        .collect::<Vec<_>>();
+                                    let text = export_text(report, &headers);
+                                    this.copy_text(text, label("details.inspector.title"), cx);
                                 }
                             })),
                     )
