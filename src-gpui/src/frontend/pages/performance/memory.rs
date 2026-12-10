@@ -192,8 +192,8 @@ impl Desktop {
                 .child(unit(gb_symbol()))
                 .child(div().ml(px(6.)).child(format!("({part}")))
                 .child(unit(part_unit.into()))
-                .child(")")
-                .into_any_element();
+                .child(")");
+            let value = left_to_right(value).into_any_element();
             let hint = [
                 tr!(
                     "performance.memory.legendInUse",

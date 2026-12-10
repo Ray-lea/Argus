@@ -335,7 +335,15 @@ impl Desktop {
                         .map(|(marker, tab)| json!({
                             "markerY": f32::from(marker.center().y),
                             "tabY": f32::from(tab.center().y),
-                            "fullWidth": (viewport.right() - tab.right()).abs() * window.scale_factor() < px(1.),
+                            // Up to the pane's far edge: its left one right to left.
+                            "fullWidth": if gpui_kit::gpui::is_right_to_left_interface() {
+                                tab.left() - viewport.left()
+                            } else {
+                                viewport.right() - tab.right()
+                            }
+                            .abs()
+                                * window.scale_factor()
+                                < px(1.),
                             "top": f32::from(viewport.top()),
                             "bottom": f32::from(viewport.bottom()),
                         }))

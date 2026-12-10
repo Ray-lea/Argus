@@ -730,7 +730,7 @@ impl Desktop {
                 .absolute()
                 .top(px(1.))
                 .bottom(px(1.))
-                .left(px(x))
+                .left_at(px(x))
                 .w(px(width + 2.))
                 .rounded(px(5.))
                 .border_1()
@@ -1757,14 +1757,14 @@ impl Desktop {
             let hidden = if up { px(height) - clip } else { px(0.) };
             div()
                 .absolute()
-                .left(left)
+                .left_at(left)
                 .top(top + hidden)
                 .h(clip)
                 .overflow_hidden()
                 .child(list.mt(px(-f32::from(hidden))))
                 .into_any_element()
         } else {
-            list.absolute().left(left).top(top).into_any_element()
+            list.absolute().left_at(left).top(top).into_any_element()
         };
         Some(
             deferred(

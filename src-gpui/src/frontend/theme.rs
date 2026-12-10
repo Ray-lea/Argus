@@ -497,6 +497,8 @@ fn fallbacks(kind: Kind) -> FontFallbacks {
         argus_core::i18n::Locale::JaJp => "japanese",
         argus_core::i18n::Locale::KoKr => "korean",
         argus_core::i18n::Locale::ZhTw => "traditionalChinese",
+        // Segoe UI Variable has no Hebrew; Segoe UI does.
+        argus_core::i18n::Locale::HeIl => "hebrew",
         _ => "fallback",
     };
     let fallbacks = FontFallbacks::from_fonts(argus_view_logic::fonts::fallbacks(
@@ -788,7 +790,15 @@ pub fn icon(name: &str, color: Hsla) -> Icon {
     glyph(name).text_color(color)
 }
 /// An icon in the text colour around it (`currentColor`), following hover.
+/// In a right-to-left interface a chevron points the other way: what it
+/// leads to (a submenu, a collapsed row's children, the next page) lies to
+/// its left.
 pub fn glyph(name: &str) -> Icon {
+    let name = match name {
+        "ChevronRight" if gpui_kit::gpui::is_right_to_left_interface() => "ChevronLeft",
+        "ChevronLeft" if gpui_kit::gpui::is_right_to_left_interface() => "ChevronRight",
+        name => name,
+    };
     Icon::empty().path(super::assets::icon_path(name)).size_4()
 }
 pub fn label(key: &str) -> String {

@@ -482,8 +482,9 @@ impl FrameCaptions {
         [(&self.top, true), (&self.bottom, false)]
             .into_iter()
             .map(|((left, right), top)| {
-                // As the captions above and below a frame, at 11 instead of 12.
-                let mut row = div()
+                // As the captions above and below a frame, at 11 instead of 12,
+                // and as they, left to right over the time axis.
+                let row = div()
                     .w(width)
                     .flex()
                     .justify_between()
@@ -494,8 +495,8 @@ impl FrameCaptions {
                     .line_height(relative(1.4))
                     .text_color(self.color)
                     .child(div().min_w_0().truncate().child(left.clone()))
-                    .child(div().flex_shrink_0().child(right.clone()))
-                    .into_any_element();
+                    .child(div().flex_shrink_0().child(right.clone()));
+                let mut row = physical(row).into_any_element();
                 let height = row
                     .layout_as_root(
                         size(AvailableSpace::Definite(width), AvailableSpace::MinContent),
@@ -1473,7 +1474,7 @@ impl Plot for TimePlot {
             )
             .child(dots)
             .child(layered(tip));
-        Some(overlay.into_any_element())
+        Some(physical(overlay).into_any_element())
     }
 }
 impl TimePlot {
@@ -1689,7 +1690,8 @@ impl Desktop {
             .when(!flexible, |d| d.flex_shrink_0());
         let (top, bottom) = outside.unzip();
         if let Some(top) = top {
-            frame = frame.child(caption_row(top));
+            // Its value at the end of the scale, over the bottom row's.
+            frame = frame.child(physical(caption_row(top)));
         }
         frame = frame.child(
             div()
@@ -1723,7 +1725,8 @@ impl Desktop {
                 }),
         );
         if let Some(bottom) = bottom {
-            frame = frame.child(caption_row(bottom));
+            // Under the time axis, which runs left to right in any interface.
+            frame = frame.child(physical(caption_row(bottom)));
         }
         if !look.legend.is_empty() {
             frame = frame.child(

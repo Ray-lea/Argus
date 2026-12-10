@@ -75,6 +75,8 @@ impl Motion {
                 Self::Nudge(0., -2.)
             }
             "ExternalIcon" | "ExternalLinkIcon" => Self::Nudge(1.5, -1.5),
+            // Drawn pointing left in a right-to-left interface (`theme::glyph`).
+            "ChevronRight" if gpui_kit::gpui::is_right_to_left_interface() => Self::Nudge(-2., 0.),
             "GoToIcon" | "ArrowRightIcon" | "ChevronRight" | "RunTaskIcon" => Self::Nudge(2., 0.),
             "KeyboardIcon" => Self::Nudge(0., 1.),
             "EyeIcon" | "EyeOffIcon" => Self::Blink,

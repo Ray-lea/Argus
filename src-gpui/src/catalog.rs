@@ -9,4 +9,7 @@ pub use argus_view_logic::catalog::register;
 pub fn set_locale(locale: argus_core::i18n::Locale) {
     argus_core::i18n::set_locale(locale);
     gpui_kit::component::set_locale(locale.tag());
+    // A Hebrew sentence that starts with a name ("Argus …", "{name} …")
+    // still reads from the right.
+    gpui_kit::gpui::set_right_to_left_interface(locale == argus_core::i18n::Locale::HeIl);
 }

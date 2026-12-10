@@ -1034,7 +1034,7 @@ impl Desktop {
                         raised = Some(
                             div()
                                 .absolute()
-                                .left(at.x)
+                                .left_at(at.x)
                                 .top(at.y)
                                 .w(lift.start.size.width)
                                 // Its content where the slot's is, inside its border.
@@ -1120,7 +1120,7 @@ impl Desktop {
             Some(
                 face(on, option_name(metric))
                     .absolute()
-                    .left(at.x)
+                    .left_at(at.x)
                     .top(at.y)
                     .w(lift.start.size.width)
                     .px(px(7.))
