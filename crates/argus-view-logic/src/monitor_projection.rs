@@ -139,6 +139,7 @@ pub fn metric_key(metric: Metric) -> &'static str {
         Metric::DiskTemperature => "diskTemperature",
         Metric::Network => "network",
         Metric::Battery => "battery",
+        Metric::BatteryPower => "batteryPower",
         Metric::Uptime => "uptime",
     }
 }
@@ -394,7 +395,10 @@ pub const KINDS: [(&str, &[Metric]); 6] = [
         &[Metric::Disk, Metric::DiskActive, Metric::DiskTemperature],
     ),
     ("network", &[Metric::Network]),
-    ("other", &[Metric::Battery, Metric::Uptime]),
+    (
+        "other",
+        &[Metric::Battery, Metric::BatteryPower, Metric::Uptime],
+    ),
 ];
 
 fn kind_of(metric: Metric) -> usize {
@@ -980,6 +984,25 @@ pub fn gauges(
                         charge,
                     )
                 }
+                Metric::BatteryPower => {
+                    let power = hardware.and_then(|h| model::battery_power(&h.batteries));
+                    single(
+                        power.map(|w| {
+                            if w < 0. {
+                                format!("-{} W", watts(w.abs()))
+                            } else if w > 0. {
+                                format!("+{} W", watts(w))
+                            } else {
+                                format!("{} W", watts(0.))
+                            }
+                        }),
+                        format!("-{} W", watts(888.)),
+                        None,
+                        false,
+                        None,
+                        None,
+                    )
+                }
                 Metric::Uptime => single(
                     system
                         .map(|s| s.uptime_ms as f64)
@@ -1096,6 +1119,9 @@ pub fn gauges(
                             Scale::Percent,
                         )
                     }),
+                    Metric::BatteryPower => hardware
+                        .is_some_and(|h| !h.batteries.is_empty())
+                        .then(|| Trend::one(SeriesKey::TotalsBatteryPower, Scale::Span)),
                     Metric::Uptime => None,
                 };
             let pair = match metric {
@@ -1403,7 +1429,7 @@ pub fn tone(metric: Metric) -> TaskbarTone {
         | Metric::GpuFan => TaskbarTone::Gpu,
         Metric::Disk | Metric::DiskActive | Metric::DiskTemperature => TaskbarTone::Disk,
         Metric::Network => TaskbarTone::Network,
-        Metric::Battery => TaskbarTone::Battery,
+        Metric::Battery | Metric::BatteryPower => TaskbarTone::Battery,
         Metric::Uptime => TaskbarTone::Plain,
     }
 }
@@ -1416,8 +1442,10 @@ pub fn taskbar_groups(gauges: &[Gauge], timeline: Option<&model::Timeline>) -> V
         .enumerate()
         .map(|(index, gauge)| {
             let t = tone(gauge.reading.metric);
-            let follows = matches!(t, TaskbarTone::Cpu | TaskbarTone::Gpu)
-                && index > 0
+            let follows = matches!(
+                t,
+                TaskbarTone::Cpu | TaskbarTone::Gpu | TaskbarTone::Battery
+            ) && index > 0
                 && gauges[index - 1].reading.device == gauge.reading.device
                 && tone(gauges[index - 1].reading.metric) == t;
             if !follows {
@@ -1561,7 +1589,7 @@ fn family(metric: Metric) -> u8 {
     match metric {
         Metric::Cpu | Metric::CpuTemperature | Metric::CpuClock | Metric::CpuPower => 0,
         Metric::Memory | Metric::MemoryUsed => 1,
-        Metric::Battery => 5,
+        Metric::Battery | Metric::BatteryPower => 5,
         Metric::Uptime => 6,
         metric => match device_kind(metric) {
             Some("gpu") => 2,
@@ -1614,7 +1642,8 @@ pub fn pieces(text: &str) -> Vec<(String, bool)> {
             }
             continue;
         }
-        let unit = !(c.is_ascii_digit() || matches!(c, '.' | ',' | ':' | '-' | '−' | '–' | '—'));
+        let unit =
+            !(c.is_ascii_digit() || matches!(c, '.' | ',' | ':' | '+' | '-' | '−' | '–' | '—'));
         match pieces.last_mut() {
             Some((piece, kind)) if *kind == unit => piece.push(c),
             _ => pieces.push((c.to_string(), unit)),
@@ -1739,6 +1768,7 @@ mod tests {
                 }],
                 batteries: vec![BatteryStats {
                     percent: 18.2,
+                    rate: Some(-14500),
                     plugged_in: false,
                     ..Default::default()
                 }],
@@ -1865,6 +1895,7 @@ mod tests {
             Metric::GpuClock,
             Metric::GpuPower,
             Metric::GpuFan,
+            Metric::BatteryPower,
             Metric::Uptime,
         ];
         assert!(
@@ -1875,6 +1906,7 @@ mod tests {
         assert!(texts(by(Metric::CpuClock))[0].ends_with(" GHz"));
         assert!(texts(by(Metric::CpuPower))[0].ends_with(" W"));
         assert!(texts(by(Metric::GpuPower))[0].ends_with(" W"));
+        assert_eq!(texts(by(Metric::BatteryPower)), ["-15 W"]);
         assert_eq!(texts(by(Metric::GpuFan)), ["1500 RPM"]);
         assert_ne!(
             texts(by(Metric::Uptime))[0],
@@ -2492,7 +2524,10 @@ mod tests {
             key(&kinds),
             ["other", "disk", "cpu", "memory", "gpu", "network"]
         );
-        assert_eq!(kinds[0].metrics, [Metric::Uptime, Metric::Battery]);
+        assert_eq!(
+            kinds[0].metrics,
+            [Metric::Uptime, Metric::Battery, Metric::BatteryPower]
+        );
         assert_eq!(
             kinds[1].metrics,
             [Metric::DiskTemperature, Metric::Disk, Metric::DiskActive]
@@ -2517,11 +2552,11 @@ mod tests {
         let other = with_metrics(&order, &[Metric::Battery]);
         assert_eq!(
             arranged(&other)[0].metrics,
-            [Metric::Uptime, Metric::Battery]
+            [Metric::Uptime, Metric::Battery, Metric::BatteryPower]
         );
         assert_eq!(
             arranged(&with_metrics(&order, &[Metric::Battery, Metric::Uptime]))[0].metrics,
-            [Metric::Battery, Metric::Uptime]
+            [Metric::Battery, Metric::Uptime, Metric::BatteryPower]
         );
     }
 
@@ -2603,5 +2638,99 @@ mod tests {
             );
         }
         assert_eq!(history(&steady, &clock), [0.5, 0.5]);
+    }
+
+    #[test]
+    fn battery_power_sums_batteries_groups_and_splits_signed_pieces() {
+        let snap = |batteries: Vec<BatteryStats>| Snapshot {
+            hardware: Hardware {
+                batteries,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let multi = snap(vec![
+            BatteryStats {
+                percent: 80.0,
+                rate: Some(-4200),
+                plugged_in: false,
+                ..Default::default()
+            },
+            BatteryStats {
+                percent: 60.0,
+                rate: Some(-3200),
+                plugged_in: false,
+                ..Default::default()
+            },
+        ]);
+        assert_eq!(
+            texts(&gauges(Some(&multi), &plain(&[Metric::BatteryPower]), false)[0]),
+            [crate::regional::number!("-{:.1} W", 7.4)]
+        );
+        let charging = snap(vec![BatteryStats {
+            percent: 40.0,
+            rate: Some(45000),
+            plugged_in: true,
+            ..Default::default()
+        }]);
+        assert_eq!(
+            texts(&gauges(Some(&charging), &plain(&[Metric::BatteryPower]), false)[0]),
+            ["+45 W"]
+        );
+        let idle = snap(vec![BatteryStats {
+            percent: 100.0,
+            rate: Some(0),
+            plugged_in: true,
+            ..Default::default()
+        }]);
+        assert_eq!(
+            texts(&gauges(Some(&idle), &plain(&[Metric::BatteryPower]), false)[0]),
+            [crate::regional::number!("{:.1} W", 0.)]
+        );
+        let missing = snap(vec![BatteryStats {
+            percent: 50.0,
+            ..Default::default()
+        }]);
+        assert_eq!(
+            texts(&gauges(Some(&missing), &plain(&[Metric::BatteryPower]), false)[0]),
+            [argus_core::i18n::text("format.missing")]
+        );
+        let mut timeline = model::Timeline::new();
+        for (time, rate) in [(1000, -10000), (2000, -20000), (3000, -15000)] {
+            timeline.push(
+                &Snapshot {
+                    timestamp: time,
+                    hardware: Hardware {
+                        batteries: vec![BatteryStats {
+                            percent: 50.0,
+                            rate: Some(rate),
+                            plugged_in: false,
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                },
+                1000.,
+            );
+        }
+        let shown = gauges(
+            Some(&snapshot()),
+            &plain(&[Metric::Battery, Metric::BatteryPower, Metric::Uptime]),
+            false,
+        );
+        assert_eq!(groups(&shown), [0..2, 2..3]);
+        let tb = taskbar_groups(&shown[..2], Some(&timeline));
+        assert_eq!(tb.len(), 2);
+        assert_eq!(tb[0].tone, TaskbarTone::Battery);
+        assert_eq!(tb[1].tone, TaskbarTone::Battery);
+        assert_eq!(tb[0].cells[0].run, tb[1].cells[0].run);
+        assert_eq!(
+            tb[1].cells[0].name,
+            argus_core::i18n::text("components.metric.batteryPower.tag")
+        );
+        assert!(!tb[1].history.is_empty());
+        assert_eq!(pieces("+45 W"), [("+45".into(), false), ("W".into(), true)]);
+        assert_eq!(pieces("-15 W"), [("-15".into(), false), ("W".into(), true)]);
     }
 }

@@ -22,7 +22,7 @@ pub use core_grid::{CoreArrangement, CoreCaption, CoreGrid, core_grid_columns};
 pub use process_rows::{process_rows, scoped_key, split_scope, summarize_services};
 pub use process_tree::tree_parents;
 pub use sensor_layout::{PresentedCpuSensors, PresentedLimit, PresentedMetric, SensorFieldMask};
-pub use timeline::{CPU_TEMPERATURE_SERIES, SeriesKey, Timeline, cpu_temperature};
+pub use timeline::{CPU_TEMPERATURE_SERIES, SeriesKey, Timeline, battery_power, cpu_temperature};
 pub use user_groups::{
     USER_FOLDS, USER_GROUPING, USER_SECTION, UserGroup, UserGrouping, UserGroups, UserHeading,
 };

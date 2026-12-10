@@ -26,6 +26,21 @@ pub fn cpu_temperature(hw: &Hardware) -> Option<f64> {
         })
 }
 
+/// Net battery power across all batteries in watts: negative while
+/// discharging (whole-system DC draw on battery), positive while charging,
+/// 0 when idle/full. None when no battery reports a rate.
+pub fn battery_power(batteries: &[argus_core::hardware::BatteryStats]) -> Option<f64> {
+    let mut sum_mw: i64 = 0;
+    let mut any = false;
+    for battery in batteries {
+        if let Some(rate) = battery.rate {
+            sum_mw += i64::from(rate);
+            any = true;
+        }
+    }
+    any.then(|| sum_mw as f64 / 1000.0)
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum SeriesKey {
     SystemCpu,
@@ -36,6 +51,7 @@ pub enum SeriesKey {
     TotalsDisk,
     TotalsNetwork,
     TotalsGpu,
+    TotalsBatteryPower,
     CpuTemperature,
     CpuMhz,
     PowerPackage,
@@ -122,6 +138,7 @@ impl SeriesKey {
             "totals.disk" => Some(Self::TotalsDisk),
             "totals.network" => Some(Self::TotalsNetwork),
             "totals.gpu" => Some(Self::TotalsGpu),
+            "totals.batteryPower" => Some(Self::TotalsBatteryPower),
             "derived.cpuTemperature" => Some(Self::CpuTemperature),
             "hardware.cpuMhz" => Some(Self::CpuMhz),
             "hardware.power.package" => Some(Self::PowerPackage),
@@ -580,6 +597,9 @@ impl Timeline {
         {
             push_some(SeriesKey::TotalsGpu, v);
         }
+        if let Some(v) = battery_power(&hw.batteries) {
+            push_some(SeriesKey::TotalsBatteryPower, v.abs());
+        }
 
         self.push_usage(snapshot, now, oldest);
         let keep = self.times.len();
@@ -795,5 +815,53 @@ mod tests {
         let survivor = &timeline.processes["1:1000"];
         assert!(survivor.cpu.capacity() <= 16);
         assert!(survivor.mem.capacity() <= 16);
+    }
+
+    #[test]
+    fn battery_power_sums_rates_and_records_magnitude() {
+        use argus_core::hardware::BatteryStats;
+
+        let bat = |rate: Option<i32>| BatteryStats {
+            rate,
+            ..Default::default()
+        };
+        assert_eq!(battery_power(&[]), None);
+        assert_eq!(battery_power(&[bat(None)]), None);
+        assert_eq!(battery_power(&[bat(Some(-14500))]), Some(-14.5));
+        assert_eq!(
+            battery_power(&[bat(Some(-9200)), bat(Some(-5300))]),
+            Some(-14.5)
+        );
+        assert_eq!(battery_power(&[bat(Some(45000)), bat(None)]), Some(45.0));
+        assert_eq!(battery_power(&[bat(Some(0))]), Some(0.0));
+
+        let mut timeline = Timeline::new();
+        for (at, rates) in [
+            (1, vec![Some(-12500), Some(-2500)]),
+            (2, vec![Some(40000)]),
+            (3, vec![Some(0)]),
+            (4, vec![None]),
+        ] {
+            timeline.push(
+                &Snapshot {
+                    timestamp: at,
+                    hardware: Hardware {
+                        batteries: rates.into_iter().map(bat).collect(),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                },
+                1000.,
+            );
+        }
+        assert_eq!(
+            timeline.points(&SeriesKey::TotalsBatteryPower).unwrap(),
+            [
+                (1., Some(15.0)),
+                (2., Some(40.0)),
+                (3., Some(0.0)),
+                (4., None),
+            ]
+        );
     }
 }

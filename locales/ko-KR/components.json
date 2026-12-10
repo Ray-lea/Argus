@@ -147,7 +147,14 @@
     "battery": {
       "name": "배터리",
       "short": "배터리",
-      "option": "잔량"
+      "option": "잔량",
+      "tag": "잔량"
+    },
+    "batteryPower": {
+      "name": "배터리 전력",
+      "short": "배터리",
+      "option": "배터리 전력",
+      "tag": "전력"
     },
     "uptime": {
       "name": "가동 시간",

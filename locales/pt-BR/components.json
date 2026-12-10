@@ -147,7 +147,14 @@
     "battery": {
       "name": "Bateria",
       "short": "Bat.",
-      "option": "Nível de carga"
+      "option": "Nível de carga",
+      "tag": "Carga"
+    },
+    "batteryPower": {
+      "name": "Potência da bateria",
+      "short": "Bat.",
+      "option": "Potência da bateria",
+      "tag": "Pot."
     },
     "uptime": {
       "name": "Tempo de atividade",
