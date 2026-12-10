@@ -1,6 +1,6 @@
 # Журнал змін
 
-[简体中文](zh-CN.md) · [繁體中文](zh-TW.md) · [English](en-US.md) · [Español](es-ES.md) · [Deutsch](de-DE.md) · [日本語](ja-JP.md) · [한국어](ko-KR.md) · [Français](fr-FR.md) · [Русский](ru-RU.md) · [Türkçe](tr-TR.md) · [Português (Brasil)](pt-BR.md) · [עברית](he-IL.md) · **Українська**
+[简体中文](zh-CN.md) · [繁體中文](zh-TW.md) · [English](en-US.md) · [Español](es-ES.md) · [Deutsch](de-DE.md) · [日本語](ja-JP.md) · [한국어](ko-KR.md) · [Français](fr-FR.md) · [Русский](ru-RU.md) · [Türkçe](tr-TR.md) · [Português (Brasil)](pt-BR.md) · [עברית](he-IL.md) · **Українська** · [العربية](ar-SA.md)
 
 Помітні для користувачів зміни в кожному випуску Argus. Нумерація версій відповідає [семантичному версіонуванню](https://semver.org/). Розділи 0.8.0, 0.7.0 і 0.6.0 перекладено з [англомовного журналу](en-US.md). Записи попередніх випусків залишено англійською.
 

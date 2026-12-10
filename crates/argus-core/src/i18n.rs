@@ -42,13 +42,15 @@ pub enum Locale {
     HeIl,
     #[serde(rename = "uk-UA")]
     UkUa,
+    #[serde(rename = "ar-SA")]
+    ArSa,
 }
 
 impl Locale {
     /// The catalog every other one is translated from, and the fallback for a
     /// missing key.
     pub const SOURCE: Locale = Locale::ZhCn;
-    pub const ALL: [Locale; 13] = [
+    pub const ALL: [Locale; 14] = [
         Self::ZhCn,
         Self::ZhTw,
         Self::EnUs,
@@ -62,6 +64,7 @@ impl Locale {
         Self::PtBr,
         Self::HeIl,
         Self::UkUa,
+        Self::ArSa,
     ];
 
     pub fn tag(self) -> &'static str {
@@ -79,6 +82,7 @@ impl Locale {
             Locale::PtBr => "pt-BR",
             Locale::HeIl => "he-IL",
             Locale::UkUa => "uk-UA",
+            Locale::ArSa => "ar-SA",
         }
     }
 
@@ -132,6 +136,7 @@ impl Locale {
             0x16 => Some(Self::PtBr),
             0x0d => Some(Self::HeIl),
             0x22 => Some(Self::UkUa),
+            0x01 => Some(Self::ArSa),
             _ => None,
         }
     }
@@ -196,6 +201,7 @@ impl Locale {
                 Locale::PtBr => include_str!("../../../locales/pt-BR/native.json"),
                 Locale::HeIl => include_str!("../../../locales/he-IL/native.json"),
                 Locale::UkUa => include_str!("../../../locales/uk-UA/native.json"),
+                Locale::ArSa => include_str!("../../../locales/ar-SA/native.json"),
             };
             let mut map = HashMap::new();
             // The catalogs are checked by scripts/i18n.mjs; a broken one only
@@ -391,6 +397,14 @@ fn plural(locale: Locale, count: &str) -> &'static str {
         Locale::HeIl if !fraction && n.fract() == 0. && integer == 1 => "one",
         Locale::HeIl if !fraction && n.fract() == 0. && integer == 2 => "two",
         Locale::HeIl if integer == 0 && fraction => "one",
+        Locale::ArSa if n.fract() == 0. => match integer {
+            0 => "zero",
+            1 => "one",
+            2 => "two",
+            _ if (3..=10).contains(&(integer % 100)) => "few",
+            _ if (11..=99).contains(&(integer % 100)) => "many",
+            _ => "other",
+        },
         Locale::FrFr | Locale::PtBr if integer <= 1 => "one",
         Locale::FrFr | Locale::EsEs | Locale::PtBr
             if n != 0. && !fraction && n.fract() == 0. && integer.is_multiple_of(1_000_000) =>
@@ -476,7 +490,7 @@ mod tests {
                 .map(|key| {
                     key.rsplit_once('.')
                         .filter(|(_, form)| {
-                            matches!(*form, "one" | "two" | "few" | "many" | "other")
+                            matches!(*form, "zero" | "one" | "two" | "few" | "many" | "other")
                         })
                         .map_or(key.as_str(), |(root, _)| root)
                 })
@@ -507,6 +521,8 @@ mod tests {
             ("he", Locale::HeIl),
             ("uk-UA", Locale::UkUa),
             ("uk", Locale::UkUa),
+            ("ar", Locale::ArSa),
+            ("AR_eg", Locale::ArSa),
             ("zh-Hant-TW", Locale::ZhTw),
             ("zh_HK", Locale::ZhTw),
             ("zh-MO", Locale::ZhTw),
@@ -538,6 +554,8 @@ mod tests {
             (0x0816, Locale::PtBr),
             (0x040d, Locale::HeIl),
             (0x0422, Locale::UkUa),
+            (0x0401, Locale::ArSa),
+            (0x0c01, Locale::ArSa),
             (0x0404, Locale::ZhTw),
             (0x0c04, Locale::ZhTw),
             (0x1404, Locale::ZhTw),
@@ -590,6 +608,24 @@ mod tests {
         }
         assert_eq!(plural(Locale::RuRu, "9007199254741021"), "one");
         assert_eq!(plural(Locale::EsEs, "1.0"), "one");
+        for (count, form) in [
+            ("0", "zero"),
+            ("1", "one"),
+            ("1.0", "one"),
+            ("2", "two"),
+            ("3", "few"),
+            ("10", "few"),
+            ("11", "many"),
+            ("99", "many"),
+            ("100", "other"),
+            ("102", "other"),
+            ("103", "few"),
+            ("111", "many"),
+            ("1.5", "other"),
+            ("-3", "few"),
+        ] {
+            assert_eq!(plural(Locale::ArSa, count), form, "{count}");
+        }
         for (count, form) in [
             ("0", "other"),
             ("1", "one"),

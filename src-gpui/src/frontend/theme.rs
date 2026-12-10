@@ -499,6 +499,7 @@ fn fallbacks(kind: Kind) -> FontFallbacks {
         argus_core::i18n::Locale::ZhTw => "traditionalChinese",
         // Segoe UI Variable has no Hebrew; Segoe UI does.
         argus_core::i18n::Locale::HeIl => "hebrew",
+        argus_core::i18n::Locale::ArSa => "arabic",
         _ => "fallback",
     };
     let fallbacks = FontFallbacks::from_fonts(argus_view_logic::fonts::fallbacks(
@@ -795,6 +796,11 @@ pub fn icon(name: &str, color: Hsla) -> Icon {
 /// its left.
 pub fn glyph(name: &str) -> Icon {
     let name = match name {
+        "GoToIcon" | "ArrowRightIcon" if gpui_kit::gpui::is_right_to_left_interface() => {
+            "ArrowLeftIcon"
+        }
+        "PanelIcon" if gpui_kit::gpui::is_right_to_left_interface() => "NavSideIcon",
+        "PanelAutoIcon" if gpui_kit::gpui::is_right_to_left_interface() => "PanelAutoLeftIcon",
         "ChevronRight" if gpui_kit::gpui::is_right_to_left_interface() => "ChevronLeft",
         "ChevronLeft" if gpui_kit::gpui::is_right_to_left_interface() => "ChevronRight",
         name => name,

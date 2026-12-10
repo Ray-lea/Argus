@@ -48,6 +48,8 @@ product_icons! {
     "LockIcon" => Lock,
     "PanelIcon" => PanelRight,
     "PanelAutoIcon" => PanelRightDashed,
+    "PanelAutoLeftIcon" => PanelLeftDashed,
+    "ArrowLeftIcon" => ArrowLeft,
     "RunTaskIcon" => SquareTerminal,
     "BotIcon" => Bot,
     "ChevronDown" => ChevronDown,

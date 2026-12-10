@@ -49,7 +49,8 @@
       "Yu Gothic UI",
       "Segoe UI Symbol"
     ],
-    "hebrew": ["Segoe UI", "Arial", "Microsoft YaHei UI", "Yu Gothic UI", "Meiryo", "Segoe UI Symbol"]
+    "hebrew": ["Segoe UI", "Arial", "Microsoft YaHei UI", "Yu Gothic UI", "Meiryo", "Segoe UI Symbol"],
+    "arabic": ["Segoe UI", "Tahoma", "Microsoft YaHei UI", "Segoe UI Symbol"]
   },
   "light": {
     "accent": "#0067c0",

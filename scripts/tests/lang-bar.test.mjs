@@ -44,7 +44,7 @@ test("tiles adapt to label width and keep active and inactive geometry distinct"
 });
 
 test("readmeBlock lays out two rows with valid relative links and no whitespace inside anchors", () => {
-  assert.equal(ROW_SIZE, 6);
+  assert.ok(Math.abs(ROW_SIZE - (readmes.length - ROW_SIZE)) <= 1);
   assert.equal(readmeHref("README.md", "README.md"), "#argus");
   assert.equal(readmeHref("README.md", "readme/README.en.md"), "readme/README.en.md");
   assert.equal(readmeHref("readme/README.en.md", "README.md"), "../README.md");

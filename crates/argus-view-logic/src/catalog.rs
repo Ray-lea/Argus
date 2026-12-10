@@ -44,6 +44,7 @@ pub fn register() {
     register!(PtBr, "pt-BR");
     register!(HeIl, "he-IL");
     register!(UkUa, "uk-UA");
+    register!(ArSa, "ar-SA");
 }
 
 #[cfg(test)]

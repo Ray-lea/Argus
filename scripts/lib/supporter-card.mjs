@@ -37,6 +37,7 @@ export const readmes = [
   { lang: "tr", file: "readme/README.tr.md", tier: "Proje desteği ve özel teşekkür", thanks: "Argus'un sürekli gelişimini desteklediğiniz için teşekkürler", cjk: SC },
   { lang: "pt-BR", file: "readme/README.pt-BR.md", tier: "Apoio ao projeto & agradecimento especial", thanks: "Obrigado por apoiar o desenvolvimento contínuo do Argus", cjk: SC },
   { lang: "uk", file: "readme/README.uk.md", tier: "Підтримка проєкту й особлива подяка", thanks: "Дякуємо за підтримку подальшої розробки Argus", cjk: SC },
+  { lang: "ar", file: "readme/README.ar.md", tier: "دعم المشروع وشكر خاص", thanks: "شكرًا لدعمكم المستمر لتطوير Argus", cjk: SC },
 ];
 export const themes = ["light", "dark"];
 

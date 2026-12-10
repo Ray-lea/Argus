@@ -1107,7 +1107,7 @@ impl Desktop {
                 rest
             }
         };
-        div()
+        let caps = div()
             .flex()
             .items_center()
             .gap(px(4.))
@@ -1125,8 +1125,8 @@ impl Desktop {
                     .text_color(tint(if off { p.muted } else { p.ink }))
                     .whitespace_nowrap()
                     .child(key.clone())
-            }))
-            .into_any_element()
+            }));
+        physical(caps).into_any_element()
     }
 
     /// The indeterminate ring (`.spinner`): a faint track and an accent arc.

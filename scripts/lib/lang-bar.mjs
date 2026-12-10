@@ -13,7 +13,7 @@
 import { readmes as supporterReadmes } from "./supporter-card.mjs";
 
 export const H = 32;
-export const ROW_SIZE = 6;
+export const ROW_SIZE = Math.ceil(supporterReadmes.length / 2);
 export const themes = ["light", "dark"];
 export const states = ["active", "inactive"];
 
@@ -31,6 +31,7 @@ const names = {
   tr: "Türkçe",
   "pt-BR": "Português (Brasil)",
   uk: "Українська",
+  ar: "العربية",
 };
 
 export const readmes = supporterReadmes.map(({ lang, file, cjk }) => ({

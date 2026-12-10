@@ -72,7 +72,8 @@
     "trTR": "Türkçe",
     "ptBR": "Português (Brasil)",
     "heIL": "עברית",
-    "ukUA": "Українська"
+    "ukUA": "Українська",
+    "arSA": "العربية"
   },
   "build": {
     "development": "Versão de desenvolvimento",

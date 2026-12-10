@@ -5,7 +5,7 @@ import { join } from "node:path";
 export const installerLanguages = {
   "en-US": "ENGLISH", "zh-CN": "SIMPCHINESE", "zh-TW": "TRADCHINESE", "es-ES": "SPANISH",
   "de-DE": "GERMAN", "ja-JP": "JAPANESE", "ko-KR": "KOREAN", "fr-FR": "FRENCH", "ru-RU": "RUSSIAN",
-  "tr-TR": "TURKISH", "pt-BR": "PORTUGUESEBR", "he-IL": "HEBREW", "uk-UA": "UKRAINIAN",
+  "tr-TR": "TURKISH", "pt-BR": "PORTUGUESEBR", "he-IL": "HEBREW", "uk-UA": "UKRAINIAN", "ar-SA": "ARABIC",
 };
 const variables = { version: "${DISPLAYVERSION}", oldVersion: "$ArgusOldVersion", installDir: "$INSTDIR", product: "${PRODUCTNAME}", code: "$0", programFiles: "$PROGRAMFILES64" };
 export function nsisText(text) {

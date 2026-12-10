@@ -1,0 +1,83 @@
+{
+  "cancel": "إلغاء",
+  "close": "إغلاق",
+  "enable": "تمكين",
+  "disable": "تعطيل",
+  "delete": "حذف",
+  "enabled": "ممكّن",
+  "disabled": "معطّل",
+  "on": "تشغيل",
+  "off": "إيقاف",
+  "start": "بدء",
+  "stop": "إيقاف",
+  "restart": "إعادة التشغيل",
+  "expand": "توسيع",
+  "collapse": "طيّ",
+  "none": "لا شيء",
+  "name": "الاسم",
+  "status": "الحالة",
+  "filterColumn": "تصفية حسب {column}",
+  "command": "الأمر",
+  "copyName": "نسخ الاسم",
+  "copyPath": "نسخ المسار",
+  "openFileLocation": "فتح موقع الملف",
+  "openFileLocationFailed": "تعذّر فتح موقع الملف: {error}",
+  "goToProcess": "الانتقال إلى العملية",
+  "endProcess": "إنهاء المهمة",
+  "endProcessTree": "إنهاء شجرة العمليات",
+  "efficiencyMode": "وضع الكفاءة",
+  "privilegedService": "الخدمة ذات الامتيازات",
+  "listSeparator": "، ",
+  "resource": {
+    "cpu": "CPU",
+    "memory": "الذاكرة",
+    "disk": "القرص",
+    "network": "الشبكة",
+    "gpu": "GPU",
+    "npu": "NPU",
+    "battery": "البطارية",
+    "temperature": "درجة الحرارة"
+  },
+  "languageSystem": "مثل لغة Windows",
+  "keys": {
+    "space": "مسافة"
+  },
+  "edit": {
+    "cut": "قص",
+    "copy": "نسخ",
+    "paste": "لصق",
+    "selectAll": "تحديد الكل"
+  },
+  "marks": {
+    "pin": "تثبيت في الأعلى",
+    "unpin": "إلغاء التثبيت",
+    "pinned": "مثبّت",
+    "addNote": "إضافة ملاحظة",
+    "editNote": "تعديل الملاحظة",
+    "deleteNote": "حذف الملاحظة",
+    "note": "ملاحظة",
+    "placeholder": "الغرض من هذا، في بضع كلمات",
+    "save": "حفظ"
+  },
+  "languageName": {
+    "zhCN": "简体中文",
+    "zhTW": "繁體中文",
+    "enUS": "English",
+    "esES": "Español",
+    "deDE": "Deutsch",
+    "jaJP": "日本語",
+    "koKR": "한국어",
+    "frFR": "Français",
+    "ruRU": "Русский",
+    "trTR": "Türkçe",
+    "ptBR": "Português (Brasil)",
+    "heIL": "עברית",
+    "ukUA": "Українська",
+    "arSA": "العربية"
+  },
+  "build": {
+    "development": "إصدار التطوير",
+    "test": "إصدار تجريبي",
+    "stable": "إصدار مستقر"
+  }
+}

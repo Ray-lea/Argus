@@ -39,6 +39,7 @@ pub fn languages(locale: Locale) -> &'static [u16] {
         Locale::PtBr => &[0x0416, 0x0816],
         Locale::HeIl => &[0x040d],
         Locale::UkUa => &[0x0422],
+        Locale::ArSa => &[0x0401],
     }
 }
 

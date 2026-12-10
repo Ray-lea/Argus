@@ -1,6 +1,6 @@
 # היסטוריית שינויים
 
-[简体中文](zh-CN.md) · [繁體中文](zh-TW.md) · [English](en-US.md) · [Español](es-ES.md) · [Deutsch](de-DE.md) · [日本語](ja-JP.md) · [한국어](ko-KR.md) · [Français](fr-FR.md) · [Русский](ru-RU.md) · [Türkçe](tr-TR.md) · [Português (Brasil)](pt-BR.md) · **עברית** · [Українська](uk-UA.md)
+[简体中文](zh-CN.md) · [繁體中文](zh-TW.md) · [English](en-US.md) · [Español](es-ES.md) · [Deutsch](de-DE.md) · [日本語](ja-JP.md) · [한국어](ko-KR.md) · [Français](fr-FR.md) · [Русский](ru-RU.md) · [Türkçe](tr-TR.md) · [Português (Brasil)](pt-BR.md) · **עברית** · [Українська](uk-UA.md) · [العربية](ar-SA.md)
 
 השינויים הגלויים למשתמשים בכל גרסה של Argus. מספרי הגרסאות פועלים לפי [ניהול גרסאות סמנטי](https://semver.org/). קובץ זה מתורגם מ[היסטוריית השינויים בסינית מפושטת](zh-CN.md), סעיף אחר סעיף.
 

@@ -200,6 +200,13 @@ fn right_to_left_runs_are_laid_out_in_visual_order() -> Result<()> {
                 visual_order,
                 "{text:?}, {font_size:?}"
             );
+            // Digits in Arabic text are drawn as Latin ones, whose advances
+            // differ from the Arabic-Indic digits DirectWrite measures.
+            if text.chars().any(|c| c.is_ascii_digit())
+                && text.chars().any(|c| ('؀'..='ۿ').contains(&c))
+            {
+                continue;
+            }
             let layout = native_layout(&platform_text_system, font_id, font_size, text)?;
             let mut metrics = DWRITE_TEXT_METRICS::default();
             unsafe { layout.GetMetrics(&mut metrics)? };
@@ -376,6 +383,23 @@ fn right_to_left_edge_cases() -> Result<()> {
             "{text:?}: {boundaries:?}"
         );
     }
+    // The trailing space may be the first visual glyph. Keep Latin words
+    // in logical order when a narrow Arabic paragraph wraps between them.
+    let text = "ا abc def ";
+    let width = ["abc", "def"]
+        .into_iter()
+        .map(|word| shape(word, None).map(|lines| lines[0].unwrapped_layout.width))
+        .collect::<Result<Vec<_>>>()?
+        .into_iter()
+        .max()
+        .unwrap()
+        + px(1.);
+    let lines = shape(text, Some(width))?;
+    let starts = lines[0].row_start_indices();
+    let row = |word| starts.partition_point(|start| *start <= text.find(word).unwrap());
+    assert!(row("abc") < row("def"), "{starts:?}");
+    let _ = shape("اب ", Some(px(10.)))?;
+
     // The end of a line that ends left to right is right of its last word.
     let text = "abc مستكشف def";
     let lines = shape(text, None)?;
@@ -590,5 +614,104 @@ fn right_to_left_glyphs_sit_where_direct_write_draws_them() -> Result<()> {
         )
     );
     assert!(actual.1 == expected.1, "the glyphs are drawn elsewhere");
+    Ok(())
+}
+
+/// DirectWrite shapes the digits after Arabic letters as Arabic-Indic digits;
+/// the text system keeps the font's Latin digit glyphs, as in the numbers of
+/// the tables, with no change to text without Arabic.
+#[test]
+fn digits_in_arabic_text_stay_latin() -> Result<()> {
+    let system = DirectWriteTextSystem::new()?;
+    let font_id = system.font_id(&gpui::font("Segoe UI"))?;
+    let glyphs = |text: &str| {
+        let layout = system.layout_line(
+            text,
+            px(14.),
+            &[FontRun {
+                len: text.len(),
+                font_id,
+            }],
+        );
+        layout
+            .runs
+            .iter()
+            .flat_map(|run| run.glyphs.iter().map(|glyph| (glyph.index, glyph.id.0)))
+            .collect::<Vec<_>>()
+    };
+    let latin = glyphs("80");
+    let arabic = glyphs("ب 80");
+    // The two digits sit at byte indices 3 and 4 after the letter and space.
+    for (digit, expected) in [(3, latin[0].1), (4, latin[1].1)] {
+        let (_, id) = arabic.iter().find(|(index, _)| *index == digit).unwrap();
+        assert_eq!(*id, expected, "digit at byte {digit}");
+    }
+    // Each digit advances by its own Latin advance, so neighbours do not overlap.
+    let positions = {
+        let layout = system.layout_line(
+            "ب 80",
+            px(14.),
+            &[FontRun {
+                len: "ب 80".len(),
+                font_id,
+            }],
+        );
+        layout
+            .runs
+            .iter()
+            .flat_map(|run| {
+                run.glyphs
+                    .iter()
+                    .map(|glyph| (glyph.index, glyph.position.x))
+            })
+            .collect::<Vec<_>>()
+    };
+    let x = |digit| {
+        positions
+            .iter()
+            .find(|(index, _)| *index == digit)
+            .unwrap()
+            .1
+    };
+    let design = system.advance(font_id, gpui::GlyphId(latin[0].1))?.width * 14.
+        / system.font_metrics(font_id).units_per_em as f32;
+    assert!(((x(4) - x(3)) - px(design)).abs() < px(0.001));
+    Ok(())
+}
+
+/// DirectWrite's fallback served a face with Arabic glyphs under the family
+/// name "Cascadia Mono", which the text system took for the listed font of
+/// that name and drew with its glyph indices (skipped where the font is not
+/// installed).
+#[test]
+fn a_fallback_face_sharing_a_listed_family_name_keeps_its_own_font() -> Result<()> {
+    let platform = Arc::new(DirectWriteTextSystem::new()?);
+    let Ok(listed) = platform.font_id(&gpui::font("Cascadia Mono")) else {
+        return Ok(());
+    };
+    let text_system = WindowTextSystem::new(Arc::new(TextSystem::new(platform.clone())));
+    let font = gpui::font("Cascadia Mono");
+    let text = "الافتراضي";
+    let runs = [TextRun {
+        len: text.len(),
+        font: font.clone(),
+        ..Default::default()
+    }];
+    let shaped = text_system.shape_line(text.into(), px(13.), &runs, None);
+    let state = platform.state.read();
+    let listed_glyphs = unsafe { state.fonts[listed.0].font_face.GetGlyphCount() };
+    for run in &shaped.runs {
+        // Arabic is drawn with a face of its own, not the listed one.
+        let drawn = unsafe { state.fonts[run.font_id.0].font_face.GetGlyphCount() };
+        if drawn == listed_glyphs {
+            let mut cmap = 0u16;
+            unsafe {
+                state.fonts[run.font_id.0]
+                    .font_face
+                    .GetGlyphIndices(&0x627, 1, &mut cmap)?
+            };
+            assert_ne!(cmap, 0, "Arabic letters drawn with a font lacking them");
+        }
+    }
     Ok(())
 }
