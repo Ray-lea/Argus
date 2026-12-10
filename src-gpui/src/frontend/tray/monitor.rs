@@ -132,81 +132,107 @@ impl Flyout {
                     &[],
                 ))
         });
+        // A button never wider than the footer: a name longer than that
+        // (Spanish at a large font size) wraps inside it.
         let mut footer_button =
             |id: &'static str, glyph: &str, name: String, choice: TaskbarChoice| {
                 self.pressable(id, name.clone(), Ask::Taskbar(choice), p.hover, cx)
-                    .h(px(30.))
+                    .max_w_full()
+                    .min_h(px(30.))
                     .px(px(8.))
+                    .py(px(4.))
                     .flex()
                     .items_center()
                     .gap(px(7.))
                     .text_size(theme::font(12.5))
-                    .child(icon(glyph, p.muted).size(px(15.)))
-                    .child(name)
+                    .child(icon(glyph, p.muted).size(px(15.)).flex_shrink_0())
+                    .child(div().min_w_0().child(name))
             };
+        // No taller than the work area has room for (`Anchor::tallest`):
+        // the styles and readings scroll above the buttons, which stay.
+        let scale = window.scale_factor();
+        let tallest = self.anchor.tallest((GAP * scale).round() as i32) as f32 / scale;
         div()
+            .max_h(px(tallest))
             .flex()
             .flex_col()
             .child(
+                // Its scrollbar goes in the right padding, clear of the chips.
                 div()
-                    .flex()
-                    .flex_col()
-                    .px(px(14.))
-                    .pt(px(12.))
-                    .pb(px(12. - ROW_PAD))
-                    .child(caption(label("components.taskbar.style.title")).mb(px(8.)))
-                    .child(div().grid().grid_cols(2).gap(px(6.)).children(styles))
-                    .when_some(displays, |panel, displays| {
-                        panel
-                            .child(
-                                caption(label("components.taskbar.display.title"))
-                                    .mt(px(14.))
-                                    .mb(px(8.)),
-                            )
-                            .child(div().flex().child(displays))
-                    })
+                    .id("monitor-panel-body")
+                    .relative()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .track_scroll(&self.panel_scroll)
+                    .child(scrollbar::scrollbar(
+                        "monitor-panel-scrollbar",
+                        &self.panel_scroll,
+                        p.dark,
+                    ))
                     .child(
-                        caption(label("components.metrics.title"))
-                            .mt(px(14.))
-                            .mb(px(8. - ROW_PAD)),
-                    )
-                    .children(note)
-                    .child(readings),
+                        div()
+                            .flex()
+                            .flex_col()
+                            .px(px(14.))
+                            .pt(px(12.))
+                            .pb(px(12. - ROW_PAD))
+                            .child(caption(label("components.taskbar.style.title")).mb(px(8.)))
+                            .child(div().grid().grid_cols(2).gap(px(6.)).children(styles))
+                            .when_some(displays, |panel, displays| {
+                                panel
+                                    .child(
+                                        caption(label("components.taskbar.display.title"))
+                                            .mt(px(14.))
+                                            .mb(px(8.)),
+                                    )
+                                    .child(div().flex().child(displays))
+                            })
+                            .child(
+                                caption(label("components.metrics.title"))
+                                    .mt(px(14.))
+                                    .mb(px(8. - ROW_PAD)),
+                            )
+                            .children(note)
+                            .child(readings),
+                    ),
             )
+            // The settings and moving the monitor on the left, turning it off
+            // on the right. Where the three do not fit in one line, as in
+            // most languages, turning off goes to a line of its own, still
+            // on the right.
             .child(
                 div()
+                    .flex_shrink_0()
                     .flex()
+                    .flex_wrap()
                     .items_center()
-                    .justify_between()
+                    .gap(px(2.))
                     .px(px(8.))
                     .py(px(6.))
                     .border_t_1()
                     .border_color(p.stroke)
                     .bg(p.layer)
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(2.))
-                            .child(footer_button(
-                                "monitor-settings",
-                                "SettingsIcon",
-                                label("components.taskbar.panel.settings"),
-                                TaskbarChoice::Settings,
-                            ))
-                            .child(footer_button(
-                                "monitor-adjust",
-                                "FitWidthIcon",
-                                label("components.taskbar.panel.adjust"),
-                                TaskbarChoice::Adjust,
-                            )),
-                    )
                     .child(footer_button(
-                        "monitor-hide",
-                        "PowerIcon",
-                        label("components.taskbar.panel.hide"),
-                        TaskbarChoice::Hide,
-                    )),
+                        "monitor-settings",
+                        "SettingsIcon",
+                        label("components.taskbar.panel.settings"),
+                        TaskbarChoice::Settings,
+                    ))
+                    .child(footer_button(
+                        "monitor-adjust",
+                        "FitWidthIcon",
+                        label("components.taskbar.panel.adjust"),
+                        TaskbarChoice::Adjust,
+                    ))
+                    .child(
+                        footer_button(
+                            "monitor-hide",
+                            "PowerIcon",
+                            label("components.taskbar.panel.hide"),
+                            TaskbarChoice::Hide,
+                        )
+                        .ml_auto(),
+                    ),
             )
     }
 

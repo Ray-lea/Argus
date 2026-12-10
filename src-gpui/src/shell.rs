@@ -555,13 +555,20 @@ pub fn rest_on_test_taskbar(target: TaskbarTarget) -> Option<(TaskbarTarget, Anc
     Some((target, test_work(anchor, *TEST_WORK.lock().unwrap())))
 }
 
-/// How tall the work area is that a test's cards of the taskbar monitor
-/// open in, logical pixels; none for their display's (`taskbarWork`).
+/// Where a test opens the taskbar monitor's panel (`taskbarPanel`): as
+/// `taskbar_monitor_anchor`, in the work area `taskbarWork` sets.
+pub fn test_taskbar_panel_anchor() -> Option<Anchor> {
+    taskbar_monitor_anchor().map(|anchor| test_work(anchor, *TEST_WORK.lock().unwrap()))
+}
+
+/// How tall the work area is that a test's cards and panel of the taskbar
+/// monitor open in, logical pixels; none for their display's
+/// (`taskbarWork`).
 static TEST_WORK: Mutex<Option<i32>> = Mutex::new(None);
 
-/// Has a test's cards of the taskbar monitor open in a work area `height`
-/// logical pixels tall, or in their display's for none: what fits in a
-/// card then does not depend on the display the test runs on.
+/// Has a test's cards and panel of the taskbar monitor open in a work area
+/// `height` logical pixels tall, or in their display's for none: what fits
+/// in them then does not depend on the display the test runs on.
 pub fn set_test_taskbar_work(height: Option<i32>) {
     *TEST_WORK.lock().unwrap() = height;
 }
