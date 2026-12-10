@@ -32,6 +32,7 @@
   - [AI 访问](guide/settings/ai-access.md)：AI 客户端经 MCP 只读查询、客户端配置、可查询与不提供的数据
   - [规则](guide/settings/rules.md)：程序启动时自动设置优先级或效率模式
   - [更新](guide/settings/updates.md)：检查与安装更新、新版本的提示、Star 提醒与旧版升级
+- [常见报错](guide/troubleshooting.md)：目录权限、特权服务与管理员运行的报错及处理方法
 - [统计口径](guide/metrics.md)：内存、GPU、磁盘计数与电源使用情况的统计方法
 - [硬件数据的来源与限制](guide/hardware-data.md)：传感器的来源、系统与硬件的兼容范围
 

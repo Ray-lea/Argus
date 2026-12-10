@@ -275,6 +275,7 @@ const docIconNames = new Set<string>([
   "Terminal",
   "TriangleAlert",
   "Variable",
+  "Wrench",
 ]);
 
 export const source = loader({
