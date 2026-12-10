@@ -262,6 +262,10 @@ pub(crate) fn format_driver_error(error: &DriverError) -> String {
         DriverError::UnsafeSetupPath => tr!("sensorSetup.unsafeSetupPath"),
         DriverError::LegacyLayout => tr!("sensorSetup.legacyLayout"),
         DriverError::DeviceDisabled => tr!("sensorSetup.deviceDisabled"),
+        DriverError::MissingDriverImage { path: Some(path) } => {
+            tr!("sensorSetup.missingDriverImagePath", path = path)
+        }
+        DriverError::MissingDriverImage { path: None } => tr!("sensorSetup.missingDriverImage"),
         DriverError::Cancelled => tr!("sensorSetup.cancelled"),
         DriverError::StartTimeout => tr!("sensorSetup.startTimeout"),
         DriverError::DriverInUse { code } => tr!(
@@ -557,5 +561,25 @@ mod tests {
         });
         assert!(!fallback.contains("sensorSetup."));
         assert!(seen.insert(fallback));
+
+        let missing_file = r"C:\Windows\System32\drivers\PawnIO.sys";
+        let missing_with_path = format_driver_error(&DriverError::MissingDriverImage {
+            path: Some(missing_file.into()),
+        });
+        assert!(
+            missing_with_path.contains(missing_file),
+            "missing path in: {missing_with_path}"
+        );
+        assert!(
+            !missing_with_path.contains("sensorSetup."),
+            "unresolved locale key: {missing_with_path}"
+        );
+        let missing_without_path =
+            format_driver_error(&DriverError::MissingDriverImage { path: None });
+        assert!(
+            !missing_without_path.contains("sensorSetup."),
+            "unresolved locale key: {missing_without_path}"
+        );
+        assert_ne!(missing_with_path, missing_without_path);
     }
 }

@@ -289,6 +289,8 @@
     "unsafeSetupPath": "PawnIO yükleyicisinin hazırlık dizini sahiplik, izin veya bağlantı denetiminden geçemedi. İşlem durduruldu. Bir yöneticiden Program Files\\Argus Privileged\\setup ve üst dizinini denetlemesini isteyin.",
     "notReady": "PawnIO düzgün çalışmıyor. Çekirdek sensörleri kapalı kalıyor. Sürücü durumunu veya sistem iletilerini denetleyip tekrar deneyin.",
     "deviceDisabled": "PawnIO cihazı Windows'ta devre dışı. Çekirdek sensörleri kapalı kalıyor. Aygıt Yöneticisi'nde PawnIO'yu etkinleştirip tekrar deneyin.",
+    "missingDriverImage": "PawnIO hizmeti için kayıtlı sürücü dosyası mevcut değil. Etkinleştirme durduruldu. Dosya güvenlik yazılımı tarafından karantinaya alınmış veya başka bir yazılım tarafından silinmiş olabilir; dosyayı güvenlik yazılımında geri yükleyin ya da resmi PawnIO yükleyicisiyle kaldırıp yeniden yükledikten sonra çekirdek sensörlerini yeniden etkinleştirin.",
+    "missingDriverImagePath": "PawnIO hizmeti için kayıtlı “{path}” sürücü dosyası mevcut değil. Etkinleştirme durduruldu. Dosya güvenlik yazılımı tarafından karantinaya alınmış veya başka bir yazılım tarafından silinmiş olabilir; dosyayı güvenlik yazılımında geri yükleyin ya da resmi PawnIO yükleyicisiyle kaldırıp yeniden yükledikten sonra çekirdek sensörlerini yeniden etkinleştirin.",
     "cancelled": "Yönetici izni iptal edildi; çekirdek sensörleri kapalı kalıyor.",
     "startTimeout": "PawnIO'nun hazır olması beklenirken zaman aşımı oldu. Çekirdek sensörleri kapalı kalıyor. Sürücü cihaz durumunu veya sistem iletilerini denetleyip tekrar deneyin.",
     "reboot": "PawnIO cihazının yapılandırmasını tamamlamak için Windows'un yeniden başlatılması gerekiyor. Windows'u yeniden başlatın, ardından çekirdek sensörlerini yeniden etkinleştirin."
