@@ -484,6 +484,10 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
                             )
                             .map(|()| BatchItemValue::Done)
                         }
+                        BatchOperation::SetCpuSets(sets) => {
+                            commands::set_cpu_sets(app, target.pid, target.create_time, *sets)
+                                .map(|()| BatchItemValue::Done)
+                        }
                         BatchOperation::SetSuspended(suspend) => {
                             commands::set_suspended(app, target.pid, target.create_time, *suspend)
                                 .map(|()| BatchItemValue::Done)

@@ -68,6 +68,18 @@
     "partial": "已更改 {count} 个进程的内存优先级，{failed} 个未能更改：{error}",
     "done": "{name} 的内存优先级已设为“{priority}”。"
   },
+  "cpuSets": {
+    "failed": "无法更改 {name} 使用的核心。{error}",
+    "error": {
+      "accessDenied": "没有权限。请在设置中启用特权服务，或以管理员身份运行 Argus；受保护的进程仍可能无法更改。",
+      "accessDeniedPrivileged": "即使以管理员权限执行，Windows 仍拒绝了此项更改。该进程可能受系统或安全软件保护。",
+      "refused": "Argus 不允许对该进程执行此项更改。",
+      "serviceOutdated": "没有权限。特权服务版本不兼容，请更新服务后重试。",
+      "notFound": "{name} 已经退出。"
+    },
+    "partial": "已更改 {count} 个进程使用的核心，{failed} 个未能更改：{error}",
+    "done": "{name} 的默认核心已设为“{priority}”。"
+  },
   "efficiency": {
     "on": {
       "failed": "无法为 {name} 开启效率模式。{error}",
@@ -180,6 +192,10 @@
     "memoryPriority": {
       "failed": "无法更改所选进程的内存优先级。{error}",
       "done": "已将 {count} 个进程的内存优先级设为“{priority}”。"
+    },
+    "cpuSets": {
+      "failed": "无法更改所选进程使用的核心。{error}",
+      "done": "已将 {count} 个进程的默认核心设为“{priority}”。"
     },
     "efficiency": {
       "on": {

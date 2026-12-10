@@ -4,6 +4,7 @@
 //! process and thread with their counters, which is far cheaper than Toolhelp,
 //! PDH or WMI. Rates are computed from deltas against the previous sample.
 
+mod cpu_sets;
 #[cfg(windows)]
 pub mod disk;
 mod facts;
@@ -19,6 +20,11 @@ mod rates;
 #[cfg(windows)]
 mod roster;
 
+pub use cpu_sets::CpuSets;
+#[cfg(all(test, windows))]
+pub(crate) use cpu_sets::system_cpu_sets;
+#[cfg(windows)]
+pub(crate) use cpu_sets::{HybridSets, hybrid_sets, read_cpu_sets};
 pub use facts::Facts;
 #[cfg(windows)]
 pub(crate) use handles::frozen;

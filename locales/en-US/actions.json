@@ -92,6 +92,21 @@
     },
     "done": "The memory priority of {name} has been set to “{priority}”."
   },
+  "cpuSets": {
+    "failed": "Couldn't change the cores {name} runs on. {error}",
+    "error": {
+      "accessDenied": "Access denied. Turn on the privileged service in Settings, or run Argus as administrator. Protected processes may still prevent this change.",
+      "accessDeniedPrivileged": "Windows denied the change, even with administrator rights. Windows or security software may protect this process.",
+      "refused": "Argus doesn't allow this change for this process.",
+      "serviceOutdated": "Access denied. The privileged service version is incompatible; update the service and try again.",
+      "notFound": "{name} has already exited."
+    },
+    "partial": {
+      "one": "Changed the cores of {count} process; {failed} couldn't be changed: {error}",
+      "other": "Changed the cores of {count} processes; {failed} couldn't be changed: {error}"
+    },
+    "done": "The default cores of {name} have been set to “{priority}”."
+  },
   "efficiency": {
     "on": {
       "failed": "Couldn't turn on Efficiency mode for {name}. {error}",
@@ -245,6 +260,13 @@
       "done": {
         "one": "The memory priority of {count} process has been set to “{priority}”.",
         "other": "The memory priority of {count} processes has been set to “{priority}”."
+      }
+    },
+    "cpuSets": {
+      "failed": "Couldn't change the cores the selected processes run on. {error}",
+      "done": {
+        "one": "The default cores of {count} process have been set to “{priority}”.",
+        "other": "The default cores of {count} processes have been set to “{priority}”."
       }
     },
     "efficiency": {

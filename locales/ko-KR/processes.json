@@ -401,6 +401,12 @@
     "belowNormal": "보통 이하",
     "normal": "보통"
   },
+  "cpuSets": {
+    "all": "모든 코어",
+    "performance": "P 코어만",
+    "efficient": "E 코어만",
+    "custom": "사용자 지정"
+  },
   "power": {
     "veryLow": "매우 낮음",
     "low": "낮음",
@@ -413,6 +419,7 @@
     "setPriority": "우선 순위 설정",
     "ioPriority": "I/O 우선 순위",
     "memoryPriority": "메모리 우선 순위",
+    "cpuSets": "CPU 코어",
     "suspend": "프로세스 일시 중단",
     "resume": "프로세스 실행 재개",
     "addRule": "규칙 추가",

@@ -16,6 +16,7 @@ pub(super) fn own_error_texts(command: &str) -> Option<&'static str> {
         "set_suspended" => Some("suspend"),
         "set_io_priority" => Some("ioPriority"),
         "set_memory_priority" => Some("memoryPriority"),
+        "set_cpu_sets" => Some("cpuSets"),
         "create_dump" => Some("dump"),
         "debug_process" => Some("debug"),
         "control_process_window" => Some("window"),
@@ -228,11 +229,12 @@ mod tests {
     fn a_cause_does_not_repeat_what_failed() {
         crate::catalog::register();
         // Dumps and debugging show their causes alone, never after `failed`.
-        let heads: [(&str, &[&str]); 7] = [
+        let heads: [(&str, &[&str]); 8] = [
             ("end", &["actions.end.failed", "actions.endTree.failed"]),
             ("window", &["actions.window.failed"]),
             ("ioPriority", &["actions.ioPriority.failed"]),
             ("memoryPriority", &["actions.memoryPriority.failed"]),
+            ("cpuSets", &["actions.cpuSets.failed"]),
             ("priority", &["actions.priority.failed"]),
             (
                 "efficiency",
@@ -296,6 +298,7 @@ mod tests {
             "set_suspended",
             "set_io_priority",
             "set_memory_priority",
+            "set_cpu_sets",
             "create_dump",
             "debug_process",
             "control_service",
@@ -455,6 +458,7 @@ mod tests {
                 "actions.priority.error.accessDeniedPrivileged",
                 "actions.ioPriority.error.accessDeniedPrivileged",
                 "actions.memoryPriority.error.accessDeniedPrivileged",
+                "actions.cpuSets.error.accessDeniedPrivileged",
                 "actions.efficiency.error.accessDeniedPrivileged",
                 "actions.suspend.error.accessDeniedPrivileged",
                 "app.unexplained",
@@ -478,7 +482,7 @@ mod tests {
             "connections.close.failed".to_owned(),
         ];
         for scope in ["actions", "actions.selection"] {
-            for group in ["priority", "ioPriority", "memoryPriority"] {
+            for group in ["priority", "ioPriority", "memoryPriority", "cpuSets"] {
                 keys.push(format!("{scope}.{group}.failed"));
             }
             for group in ["efficiency", "suspend"] {

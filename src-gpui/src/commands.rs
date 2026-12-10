@@ -32,8 +32,9 @@ pub use process::{
     app_info, control_process_window, create_dump, debug_process, desktop_shell, disk_details,
     kill_process, kill_process_tree, manage_task_manager, open_native_task_manager,
     open_user_accounts, process_details, registered_debugger, restart_explorer, reveal_in_explorer,
-    run_task, set_efficiency_mode, set_interval, set_io_priority, set_memory_priority, set_paused,
-    set_priority, set_suspended, sign_out_user, task_manager_ready, task_manager_status,
+    run_task, set_cpu_sets, set_efficiency_mode, set_interval, set_io_priority,
+    set_memory_priority, set_paused, set_priority, set_suspended, sign_out_user,
+    task_manager_ready, task_manager_status,
 };
 pub use services::{
     close_connection, control_service, delete_service, delete_startup_item, find_lockers,
@@ -182,6 +183,15 @@ fn to_service_operation(op: &PrivilegedOperation) -> Operation {
             pid: *pid,
             create_time: *create_time,
             priority: *priority,
+        },
+        PrivilegedOperation::CpuSets {
+            pid,
+            create_time,
+            sets,
+        } => Operation::CpuSets {
+            pid: *pid,
+            create_time: *create_time,
+            sets: *sets,
         },
         PrivilegedOperation::Suspend {
             pid,

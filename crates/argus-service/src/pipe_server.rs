@@ -650,6 +650,14 @@ pub(crate) mod tests {
                 },
                 "MemoryPriority",
             ),
+            (
+                Operation::CpuSets {
+                    pid: 5,
+                    create_time: ProcessBirthMs::from_raw(1),
+                    sets: argus_core::actions::CpuSets::Efficient,
+                },
+                "CpuSets",
+            ),
         ] {
             let name = name();
             let server = dropping_server(&name, crate::PROTOCOL - 1, 2);
@@ -728,9 +736,10 @@ pub(crate) mod tests {
             }
         ));
 
-        // 3. v14 client -> v13 server returns Reply::ProtocolMismatch { protocol: 13 }
-        //    directly without Ping(v1), and v13 client maps ProtocolMismatch directly
-        //    to INCOMPATIBLE in a single RTT (even for periodic snapshots & ApplyRule).
+        // 3. A newer client -> this server returns Reply::ProtocolMismatch with
+        //    its own protocol directly without Ping(v1), and a v13+ client maps
+        //    ProtocolMismatch directly to INCOMPATIBLE in a single RTT (even for
+        //    periodic snapshots & ApplyRule).
         for op in [
             Operation::NetworkSnapshot,
             Operation::DiskSnapshot {},
@@ -746,7 +755,7 @@ pub(crate) mod tests {
             send(
                 raw.0,
                 &Request {
-                    protocol: 14,
+                    protocol: crate::PROTOCOL + 1,
                     operation: op,
                 },
                 None,

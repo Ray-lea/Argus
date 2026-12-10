@@ -196,6 +196,7 @@ pub(super) struct Tracked {
     efficiency: bool,
     io_priority: Option<super::priority::IoPriority>,
     memory_priority: Option<super::priority::MemoryPriority>,
+    cpu_sets: Option<super::cpu_sets::CpuSets>,
     web_view: Option<Box<webview::State>>,
     package: Option<Box<Package>>,
 }
@@ -516,6 +517,7 @@ impl ProcessTracker {
                             efficiency: false,
                             io_priority: None,
                             memory_priority: None,
+                            cpu_sets: None,
                             web_view: runtime,
                             package,
                         }),
@@ -532,6 +534,7 @@ impl ProcessTracker {
                 entry.efficiency = false;
                 entry.io_priority = None;
                 entry.memory_priority = None;
+                entry.cpu_sets = None;
                 entry.priorities_read = true;
             } else if !self.background || !entry.priorities_read {
                 entry.efficiency = entry.handle.as_ref().is_some_and(|h| efficiency_mode(h.0));
@@ -543,6 +546,10 @@ impl ProcessTracker {
                     .handle
                     .as_ref()
                     .and_then(|h| super::priority::memory_priority(h.0));
+                entry.cpu_sets = entry
+                    .handle
+                    .as_ref()
+                    .and_then(|h| super::cpu_sets::cpu_sets(h.0));
                 entry.priorities_read = true;
             }
             if let Some(runtime) = entry.web_view.as_mut() {
@@ -668,6 +675,7 @@ impl ProcessTracker {
                 efficiency: entry.efficiency,
                 io_priority: entry.io_priority,
                 memory_priority: entry.memory_priority,
+                cpu_sets: entry.cpu_sets,
                 app_window: false,
                 windows_process: meta.is_some_and(|m| m.windows_component)
                     || kernel_process(pid, entry.parent, &entry.name, entry.path.is_some()),

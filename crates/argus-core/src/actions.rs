@@ -26,12 +26,14 @@ use windows::Win32::System::Threading::{
 #[cfg(windows)]
 use crate::identity::{BirthTime, NtBirthTicks, ProcessBirthMs, UnixBirthMs};
 #[cfg(windows)]
-use crate::process::{io_priority, list_lineage, memory_priority};
+use crate::process::{
+    HybridSets, hybrid_sets, io_priority, list_lineage, memory_priority, read_cpu_sets,
+};
 #[cfg(windows)]
 use crate::util::{OwnedHandle, filetime_ticks};
 
 pub use crate::error::ActionError;
-pub use crate::process::{IoPriority, MemoryPriority};
+pub use crate::process::{CpuSets, IoPriority, MemoryPriority};
 
 /// Identity verification policy when opening a process handle.
 #[cfg(windows)]
@@ -316,6 +318,42 @@ pub fn set_memory_priority(
         )
     }?;
     Ok(memory_priority(handle.0).unwrap_or(priority))
+}
+
+/// Sets the CPU Sets of a process instance and returns the ones it ended up
+/// with. Refused on CPUs without a choice of cores, and for `Custom`.
+#[cfg(windows)]
+pub fn set_cpu_sets(
+    pid: u32,
+    create_time: ProcessBirthMs,
+    choice: CpuSets,
+) -> Result<CpuSets, ActionError> {
+    if !choice.settable() {
+        return Err(ActionError::Refused);
+    }
+    let sets = hybrid_sets().ok_or(ActionError::Refused)?;
+    apply_cpu_sets(pid, create_time, choice, sets)
+}
+
+#[cfg(windows)]
+fn apply_cpu_sets(
+    pid: u32,
+    create_time: ProcessBirthMs,
+    choice: CpuSets,
+    sets: &HybridSets,
+) -> Result<CpuSets, ActionError> {
+    use windows::Win32::System::Threading::{
+        PROCESS_SET_LIMITED_INFORMATION, SetProcessDefaultCpuSets,
+    };
+    let policy = InstancePolicy::from_birth(create_time)?;
+    let handle = open_with_policy(pid, policy, PROCESS_SET_LIMITED_INFORMATION)?;
+    let ids = match choice {
+        CpuSets::Performance => Some(sets.performance.as_slice()),
+        CpuSets::Efficient => Some(sets.efficient.as_slice()),
+        _ => None,
+    };
+    unsafe { SetProcessDefaultCpuSets(handle.0, ids) }.ok()?;
+    Ok(read_cpu_sets(handle.0, sets).unwrap_or(choice))
 }
 
 /// Turns efficiency mode on or off the way Task Manager does: EcoQoS (the
@@ -790,6 +828,66 @@ mod tests {
             let _ = self.0.kill();
             let _ = self.0.wait();
         }
+    }
+
+    #[test]
+    fn cpu_sets_are_set_on_the_instance_and_read_back() {
+        use super::{CpuSets, HybridSets};
+        use std::os::windows::process::CommandExt;
+        // Any CPU with two or more sets stands in for a hybrid one: half of
+        // them play the performance cores, the rest the efficient ones.
+        let mut ids: Vec<u32> = crate::process::system_cpu_sets()
+            .iter()
+            .map(|s| s.0)
+            .collect();
+        ids.sort_unstable();
+        if ids.len() < 2 {
+            return;
+        }
+        let efficient = ids.split_off(ids.len() / 2);
+        let sets = HybridSets {
+            performance: ids,
+            efficient,
+        };
+        let child = KillOnDrop(
+            std::process::Command::new("ping")
+                .args(["-n", "30", "127.0.0.1"])
+                .stdout(std::process::Stdio::null())
+                .creation_flags(windows::Win32::System::Threading::CREATE_NO_WINDOW.0)
+                .spawn()
+                .unwrap(),
+        );
+        let pid = child.0.id();
+        let created = crate::process::list_lineage()
+            .into_iter()
+            .find(|&(p, ..)| p == pid)
+            .unwrap()
+            .2;
+        let policy = super::InstancePolicy::from_birth(created).unwrap();
+        let handle =
+            super::open_with_policy(pid, policy, super::PROCESS_QUERY_LIMITED_INFORMATION).unwrap();
+        assert_eq!(super::read_cpu_sets(handle.0, &sets), Some(CpuSets::All));
+        for choice in [CpuSets::Performance, CpuSets::Efficient, CpuSets::All] {
+            assert_eq!(
+                super::apply_cpu_sets(pid, created, choice, &sets).unwrap(),
+                choice
+            );
+            assert_eq!(super::read_cpu_sets(handle.0, &sets), Some(choice));
+        }
+        // Another instance under the same PID is never touched.
+        assert!(matches!(
+            super::apply_cpu_sets(
+                pid,
+                ProcessBirthMs::from_raw(created.raw() + 1),
+                CpuSets::Efficient,
+                &sets
+            ),
+            Err(super::ActionError::NotFound)
+        ));
+        assert!(matches!(
+            super::set_cpu_sets(pid, created, CpuSets::Custom),
+            Err(super::ActionError::Refused)
+        ));
     }
 
     #[test]

@@ -100,6 +100,22 @@
     },
     "done": "A prioridade de memória de {name} foi definida como “{priority}”."
   },
+  "cpuSets": {
+    "failed": "Não foi possível alterar os núcleos usados por {name}. {error}",
+    "error": {
+      "accessDenied": "Acesso negado. Ative o serviço privilegiado em Configurações ou execute o Argus como administrador; processos protegidos ainda podem permanecer inacessíveis.",
+      "accessDeniedPrivileged": "O Windows negou a alteração, mesmo com privilégios de administrador. Este processo pode estar protegido pelo Windows ou por um software de segurança.",
+      "refused": "O Argus não permite esta alteração para este processo.",
+      "serviceOutdated": "Acesso negado. A versão do serviço privilegiado é incompatível; atualize o serviço e tente novamente.",
+      "notFound": "{name} já foi encerrado."
+    },
+    "partial": {
+      "one": "Núcleos alterados em {count} processo; não foi possível alterar {failed}: {error}",
+      "many": "Núcleos alterados em {count} processos; não foi possível alterar {failed}: {error}",
+      "other": "Núcleos alterados em {count} processos; não foi possível alterar {failed}: {error}"
+    },
+    "done": "Os núcleos padrão de {name} foram definidos como “{priority}”."
+  },
   "efficiency": {
     "on": {
       "failed": "Não foi possível ativar o Modo de eficiência para {name}. {error}",
@@ -267,6 +283,14 @@
         "one": "A prioridade de memória de {count} processo foi definida como “{priority}”.",
         "many": "A prioridade de memória de {count} processos foi definida como “{priority}”.",
         "other": "A prioridade de memória de {count} processos foi definida como “{priority}”."
+      }
+    },
+    "cpuSets": {
+      "failed": "Não foi possível alterar os núcleos usados pelos processos selecionados. {error}",
+      "done": {
+        "one": "Os núcleos padrão de {count} processo foram definidos como “{priority}”.",
+        "many": "Os núcleos padrão de {count} processos foram definidos como “{priority}”.",
+        "other": "Os núcleos padrão de {count} processos foram definidos como “{priority}”."
       }
     },
     "efficiency": {

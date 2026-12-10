@@ -410,6 +410,12 @@
     "belowNormal": "Normalin altında",
     "normal": "Normal"
   },
+  "cpuSets": {
+    "all": "Tüm çekirdekler",
+    "performance": "Yalnızca P çekirdekleri",
+    "efficient": "Yalnızca E çekirdekleri",
+    "custom": "Özel"
+  },
   "power": {
     "veryLow": "Çok düşük",
     "low": "Düşük",
@@ -425,6 +431,7 @@
     "setPriority": "Öncelik ayarla",
     "ioPriority": "I/O önceliği",
     "memoryPriority": "Bellek önceliği",
+    "cpuSets": "CPU çekirdekleri",
     "suspend": "İşlemi askıya al",
     "resume": "İşlemi sürdür",
     "addRule": "Kural ekle",

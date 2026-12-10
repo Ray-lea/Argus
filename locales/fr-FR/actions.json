@@ -100,6 +100,22 @@
     },
     "done": "La priorité mémoire de {name} est désormais « {priority} »."
   },
+  "cpuSets": {
+    "failed": "Impossible de modifier les cœurs utilisés par {name}. {error}",
+    "error": {
+      "accessDenied": "Accès refusé. Activez le service privilégié dans les paramètres ou exécutez Argus en tant qu’administrateur. Les processus protégés peuvent rester impossibles à modifier.",
+      "accessDeniedPrivileged": "Windows a refusé la modification, même avec les droits d’administrateur. Ce processus est peut-être protégé par Windows ou par un logiciel de sécurité.",
+      "refused": "Argus n’autorise pas cette modification pour ce processus.",
+      "serviceOutdated": "Accès refusé. La version du service privilégié est incompatible ; mettez le service à jour et réessayez.",
+      "notFound": "{name} est déjà terminé."
+    },
+    "partial": {
+      "one": "Cœurs modifiés pour {count} processus ; non modifiés : {failed}. {error}",
+      "many": "Cœurs modifiés pour {count} processus ; non modifiés : {failed}. {error}",
+      "other": "Cœurs modifiés pour {count} processus ; non modifiés : {failed}. {error}"
+    },
+    "done": "Les cœurs par défaut de {name} sont désormais « {priority} »."
+  },
   "efficiency": {
     "on": {
       "failed": "Impossible d’activer le mode d’efficacité pour {name}. {error}",
@@ -267,6 +283,14 @@
         "one": "La priorité mémoire de {count} processus est désormais « {priority} ».",
         "many": "La priorité mémoire de {count} processus est désormais « {priority} ».",
         "other": "La priorité mémoire de {count} processus est désormais « {priority} »."
+      }
+    },
+    "cpuSets": {
+      "failed": "Impossible de modifier les cœurs utilisés par les processus sélectionnés. {error}",
+      "done": {
+        "one": "Les cœurs par défaut de {count} processus sont désormais « {priority} ».",
+        "many": "Les cœurs par défaut de {count} processus sont désormais « {priority} ».",
+        "other": "Les cœurs par défaut de {count} processus sont désormais « {priority} »."
       }
     },
     "efficiency": {

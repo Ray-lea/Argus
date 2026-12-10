@@ -14,7 +14,9 @@ use crate::settings::{
 };
 use crate::tasks::{TaskError, TaskOptions};
 use crate::updater::{InstallError, UpdateStatus};
-use argus_core::actions::{ActionError, IoPriority, MemoryPriority, Priority, TreeKillReport};
+use argus_core::actions::{
+    ActionError, CpuSets, IoPriority, MemoryPriority, Priority, TreeKillReport,
+};
 use argus_core::app_windows::WindowAction;
 use argus_core::connections::Connection;
 use argus_core::details::ProcessDetails;
@@ -383,6 +385,7 @@ pub enum BatchOperation {
     SetEfficiencyMode(bool),
     SetIoPriority(IoPriority),
     SetMemoryPriority(MemoryPriority),
+    SetCpuSets(CpuSets),
     SetSuspended(bool),
 }
 
@@ -395,6 +398,7 @@ impl BatchOperation {
             Self::SetEfficiencyMode(_) => "set_efficiency_mode",
             Self::SetIoPriority(_) => "set_io_priority",
             Self::SetMemoryPriority(_) => "set_memory_priority",
+            Self::SetCpuSets(_) => "set_cpu_sets",
             Self::SetSuspended(_) => "set_suspended",
         }
     }
@@ -421,6 +425,9 @@ impl BatchOperation {
                     .map(Self::SetMemoryPriority)
                     .map_err(|_| invalid())
             }
+            "set_cpu_sets" => serde_json::from_value(priority.cloned().unwrap_or(Value::Null))
+                .map(Self::SetCpuSets)
+                .map_err(|_| invalid()),
             "set_suspended" => Ok(Self::SetSuspended(on.unwrap_or(false))),
             _ => Err(invalid()),
         }

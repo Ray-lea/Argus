@@ -100,6 +100,22 @@
     },
     "done": "La prioridad de memoria de {name} se estableció en «{priority}»."
   },
+  "cpuSets": {
+    "failed": "No se pudieron cambiar los núcleos de {name}. {error}",
+    "error": {
+      "accessDenied": "Acceso denegado. Active el servicio privilegiado en Configuración o ejecute Argus como administrador. Es posible que aun así no se pueda cambiar en los procesos protegidos.",
+      "accessDeniedPrivileged": "Windows rechazó el cambio, incluso con permisos de administrador. Es posible que Windows o un programa de seguridad protejan este proceso.",
+      "refused": "Argus no permite este cambio en este proceso.",
+      "serviceOutdated": "Acceso denegado. La versión del servicio privilegiado no es compatible; actualiza el servicio y vuelve a intentarlo.",
+      "notFound": "{name} ya ha finalizado."
+    },
+    "partial": {
+      "one": "Se cambiaron los núcleos de {count} proceso; sin cambiar: {failed}. {error}",
+      "many": "Se cambiaron los núcleos de {count} procesos; sin cambiar: {failed}. {error}",
+      "other": "Se cambiaron los núcleos de {count} procesos; sin cambiar: {failed}. {error}"
+    },
+    "done": "Los núcleos predeterminados de {name} se establecieron en «{priority}»."
+  },
   "efficiency": {
     "on": {
       "failed": "No se pudo activar el modo de eficiencia para {name}. {error}",
@@ -267,6 +283,14 @@
         "one": "La prioridad de memoria de {count} proceso se estableció en «{priority}».",
         "many": "La prioridad de memoria de {count} procesos se estableció en «{priority}».",
         "other": "La prioridad de memoria de {count} procesos se estableció en «{priority}»."
+      }
+    },
+    "cpuSets": {
+      "failed": "No se pudieron cambiar los núcleos de los procesos seleccionados. {error}",
+      "done": {
+        "one": "Los núcleos predeterminados de {count} proceso se establecieron en «{priority}».",
+        "many": "Los núcleos predeterminados de {count} procesos se establecieron en «{priority}».",
+        "other": "Los núcleos predeterminados de {count} procesos se establecieron en «{priority}»."
       }
     },
     "efficiency": {

@@ -257,7 +257,11 @@ impl Desktop {
             .danger(),
             MenuItem::separator(),
         ];
-        items.extend(Self::batch_items(&members, &args, identity_ready));
+        let hybrid = self
+            .snapshot
+            .as_ref()
+            .is_some_and(|snapshot| super::menus::hybrid_cpu(&snapshot.hardware.cpu));
+        items.extend(Self::batch_items(&members, &args, identity_ready, hybrid));
         items.push(MenuItem::separator());
         let lines = |text: &dyn Fn(&Row) -> Option<String>| Self::picked_lines(&rows, text);
         let copy = |name: &str, value: String, what: &'static str| {

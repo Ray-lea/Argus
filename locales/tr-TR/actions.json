@@ -92,6 +92,21 @@
     },
     "done": "{name} işleminin bellek önceliği “{priority}” olarak ayarlandı."
   },
+  "cpuSets": {
+    "failed": "{name} işleminin kullandığı çekirdekler değiştirilemedi. {error}",
+    "error": {
+      "accessDenied": "Erişim reddedildi. Ayarlar'dan ayrıcalıklı hizmeti açın ya da Argus'u yönetici olarak çalıştırın; korumalı işlemlere yine de erişilemeyebilir.",
+      "accessDeniedPrivileged": "Windows, yönetici haklarıyla bile değişikliği reddetti. Bu işlem Windows veya güvenlik yazılımı tarafından korunuyor olabilir.",
+      "refused": "Argus bu işlem için bu değişikliğe izin vermiyor.",
+      "serviceOutdated": "Erişim reddedildi. Ayrıcalıklı hizmet sürümü uyumsuz; hizmeti güncelleyip tekrar deneyin.",
+      "notFound": "{name} zaten sonlanmış."
+    },
+    "partial": {
+      "one": "{count} işlemin çekirdekleri değiştirildi; {failed} tanesi değiştirilemedi: {error}",
+      "other": "{count} işlemin çekirdekleri değiştirildi; {failed} tanesi değiştirilemedi: {error}"
+    },
+    "done": "{name} işleminin varsayılan çekirdekleri “{priority}” olarak ayarlandı."
+  },
   "efficiency": {
     "on": {
       "failed": "{name} için Verimlilik modu açılamadı. {error}",
@@ -245,6 +260,13 @@
       "done": {
         "one": "{count} işlemin bellek önceliği “{priority}” olarak ayarlandı.",
         "other": "{count} işlemin bellek önceliği “{priority}” olarak ayarlandı."
+      }
+    },
+    "cpuSets": {
+      "failed": "Seçili işlemlerin kullandığı çekirdekler değiştirilemedi. {error}",
+      "done": {
+        "one": "{count} işlemin varsayılan çekirdekleri “{priority}” olarak ayarlandı.",
+        "other": "{count} işlemin varsayılan çekirdekleri “{priority}” olarak ayarlandı."
       }
     },
     "efficiency": {
