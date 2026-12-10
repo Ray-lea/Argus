@@ -85,6 +85,7 @@ pub(super) fn history_error_message(error: app_commands::HistoryCommandError) ->
         app_commands::HistoryCommandError::SamplerStalled => tr!("host.samplerStalled"),
         app_commands::HistoryCommandError::Save => tr!("history.error.save"),
         app_commands::HistoryCommandError::Directory => tr!("history.error.directory"),
+        app_commands::HistoryCommandError::StandardRights => tr!("history.error.standardRights"),
         app_commands::HistoryCommandError::Move => tr!("history.error.move"),
         app_commands::HistoryCommandError::Open => tr!("history.error.open"),
         app_commands::HistoryCommandError::Clear => tr!("history.error.clear"),
@@ -164,9 +165,11 @@ pub fn set_history_options(
     Ok(settings_view(app))
 }
 
+/// Changes the history folder; the answer tells what the folder given up
+/// kept (`SettingsView::history_left_behind`).
 pub fn history_move(app: &Host, dir: String, move_records: bool) -> Result<SettingsView, String> {
     let location = app.history_dir();
-    app_commands::history_move(
+    let left_behind = app_commands::history_move(
         app.settings(),
         &app.app().sampler,
         &history_location(location),
@@ -174,7 +177,9 @@ pub fn history_move(app: &Host, dir: String, move_records: bool) -> Result<Setti
         move_records,
     )
     .map_err(history_error_message)?;
-    Ok(settings_view(app))
+    let mut view = settings_view(app);
+    view.history_left_behind = left_behind;
+    Ok(view)
 }
 
 pub fn history_reset_dir(app: &Host, move_records: bool) -> Result<SettingsView, String> {

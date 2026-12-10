@@ -10,6 +10,8 @@ mod adl;
 mod igcl;
 
 #[cfg(windows)]
+use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(windows)]
 use std::sync::{Arc, Mutex, mpsc};
 #[cfg(windows)]
 use std::time::{Duration, Instant};
@@ -70,10 +72,17 @@ pub(super) struct Reading {
 type Cache = Arc<Mutex<Option<(Instant, Vec<(Pci, Reading)>)>>>;
 
 #[cfg(windows)]
+enum Request {
+    Sample(Vec<Pci>),
+    Refresh,
+}
+
+#[cfg(windows)]
 pub(super) struct VendorGpu {
     /// The adapters to ask about in the next round.
-    tx: mpsc::SyncSender<Vec<Pci>>,
+    tx: mpsc::SyncSender<Request>,
     cache: Cache,
+    refresh_pending: Arc<AtomicBool>,
 }
 
 #[cfg(windows)]
@@ -83,38 +92,66 @@ impl VendorGpu {
         Self {
             tx,
             cache: Arc::default(),
+            refresh_pending: Arc::new(AtomicBool::new(false)),
         }
     }
 
     pub fn spawn() -> Self {
-        let (tx, rx) = mpsc::sync_channel::<Vec<Pci>>(1);
+        let (tx, rx) = mpsc::sync_channel::<Request>(2);
         let cache: Cache = Arc::default();
         let output = cache.clone();
+        let refresh_pending = Arc::new(AtomicBool::new(false));
+        let worker_refresh = refresh_pending.clone();
         let _ = std::thread::Builder::new()
             .name("argus-gpu-sensors".into())
             .spawn(move || {
+                crate::privilege::lower_current_thread_priority();
                 let mut amd = crate::diagnostics::startup_phase("vendor.adl", adl::Adl::load);
                 let mut intel = crate::diagnostics::startup_phase("vendor.igcl", igcl::Igcl::load);
                 let mut last: Option<Instant> = None;
-                while let Ok(asked) = rx.recv() {
-                    if last.is_some_and(|at| at.elapsed() < Duration::from_millis(500)) {
-                        continue;
+                while let Ok(request) = rx.recv() {
+                    if worker_refresh.swap(false, Ordering::AcqRel) {
+                        // Tear down old SDK handles before initializing fresh ones so
+                        // global ADL/IGCL state never overlaps across lifecycles.
+                        drop(amd.take());
+                        drop(intel.take());
+                        amd = adl::Adl::load();
+                        intel = igcl::Igcl::load();
+                        last = None;
+                        if let Ok(mut cache) = output.lock() {
+                            *cache = None;
+                        }
                     }
-                    let started = Instant::now();
-                    last = Some(started);
-                    let mut readings = Vec::new();
-                    if let Some(amd) = &mut amd {
-                        readings.extend(amd.sample(&asked));
-                    }
-                    if let Some(intel) = &mut intel {
-                        readings.extend(intel.sample(&asked));
-                    }
-                    if let Ok(mut cache) = output.lock() {
-                        *cache = Some((started, readings));
+                    if let Request::Sample(asked) = request {
+                        if last.is_some_and(|at| at.elapsed() < Duration::from_millis(500)) {
+                            continue;
+                        }
+                        let started = Instant::now();
+                        last = Some(started);
+                        let mut readings = Vec::new();
+                        if let Some(amd) = &mut amd {
+                            readings.extend(amd.sample(&asked));
+                        }
+                        if let Some(intel) = &mut intel {
+                            readings.extend(intel.sample(&asked));
+                        }
+                        if let Ok(mut cache) = output.lock() {
+                            *cache = Some((started, readings));
+                        }
                     }
                 }
             });
-        Self { tx, cache }
+        Self {
+            tx,
+            cache,
+            refresh_pending,
+        }
+    }
+
+    /// Re-enumerates vendor SDK handles after GPU hot-plug or driver reset.
+    pub fn refresh(&self) {
+        self.refresh_pending.store(true, Ordering::Release);
+        let _ = self.tx.try_send(Request::Refresh);
     }
 
     /// The readings of the last round, and a request for the next one about
@@ -135,7 +172,7 @@ impl VendorGpu {
             })
             .unwrap_or_default();
         if !asked.is_empty() {
-            let _ = self.tx.try_send(asked);
+            let _ = self.tx.try_send(Request::Sample(asked));
         }
         readings
     }

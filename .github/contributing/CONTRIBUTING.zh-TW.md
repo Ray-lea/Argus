@@ -58,6 +58,8 @@ pnpm commitlint origin/main..HEAD
 
 使用 AI 輔助編寫的 Issue 與提取要求，須在正文中註明 AI 輔助編寫，並寫明所使用的模型型號與版本。無論是正文整理或程式碼與文件編寫，均須寫出具體的模型名稱與版本號，不要僅標註「AI」或工具名稱。
 
+僅由 AI 生成、缺乏上下文、未經人工核對或未清晰說明具體情況的 Issue 將直接關閉。
+
 ## 授權條款
 
 提交至本儲存庫的貢獻，依與專案相同的 [GNU Affero General Public License 第 3 版或任何更高版本](../../LICENSE)（AGPL-3.0-or-later）授權。

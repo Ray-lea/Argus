@@ -1379,11 +1379,16 @@ struct ModifierState {
     saw_other_input: bool,
 }
 
+/// Maximum input timestamps retained within the rate window. High-polling-rate
+/// pointers (4–8 kHz) only need enough samples to satisfy the threshold, so
+/// capping the deque keeps `record_input` O(1) without unbounded growth.
+const MAX_INPUT_RATE_TIMESTAMPS: usize = 64;
+
 /// Tracks input event timestamps to determine if input is arriving at a high rate.
 /// Used for selective VRR (Variable Refresh Rate) optimization.
 #[derive(Clone, Debug)]
 pub(crate) struct InputRateTracker {
-    timestamps: Vec<Instant>,
+    timestamps: std::collections::VecDeque<Instant>,
     window: Duration,
     inputs_per_second: u32,
     sustain_until: Instant,
@@ -1453,7 +1458,7 @@ fn minimum_frame_interval(
 impl Default for InputRateTracker {
     fn default() -> Self {
         Self {
-            timestamps: Vec::new(),
+            timestamps: std::collections::VecDeque::new(),
             window: Duration::from_millis(100),
             inputs_per_second: 60,
             sustain_until: Instant::now(),
@@ -1465,8 +1470,11 @@ impl Default for InputRateTracker {
 impl InputRateTracker {
     pub fn record_input(&mut self) {
         let now = Instant::now();
-        self.timestamps.push(now);
         self.prune_old_timestamps(now);
+        if self.timestamps.len() >= MAX_INPUT_RATE_TIMESTAMPS {
+            self.timestamps.pop_front();
+        }
+        self.timestamps.push_back(now);
 
         let min_events = self.inputs_per_second as u128 * self.window.as_millis() / 1000;
         if self.timestamps.len() as u128 >= min_events {
@@ -1479,8 +1487,13 @@ impl InputRateTracker {
     }
 
     fn prune_old_timestamps(&mut self, now: Instant) {
-        self.timestamps
-            .retain(|&t| now.duration_since(t) <= self.window);
+        while let Some(&oldest) = self.timestamps.front() {
+            if now.saturating_duration_since(oldest) > self.window {
+                self.timestamps.pop_front();
+            } else {
+                break;
+            }
+        }
     }
 }
 
@@ -1962,6 +1975,7 @@ impl Window {
             let next_frame_vblanks = next_frame_vblanks.clone();
             let input_rate_tracker = input_rate_tracker.clone();
             let mut deferred_force_render = false;
+            let mut deferred_require_presentation = false;
             let mut frame_pacer = FramePacer::default();
             move |request_frame_options| {
                 #[cfg(feature = "profiler")]
@@ -1999,6 +2013,7 @@ impl Window {
                 if draw_in_progress() || Window::app_borrowed(&cx) {
                     log::debug!("deferring re-entrant window draw request");
                     deferred_force_render |= request_frame_options.force_render;
+                    deferred_require_presentation |= request_frame_options.require_presentation;
                     // A demand-driven frame source invalidates the window
                     // again only when asked.
                     invalidator.wake_platform();
@@ -2006,11 +2021,13 @@ impl Window {
                     profiler::journal::record_reentrant_frame_skipped(window_id, Instant::now());
                     return;
                 }
-                // Take the deferred flag first: `||` short-circuits, and leaving
-                // the flag set when this request already forces a render would
-                // force a second, redundant render on the next frame.
+                // Take the deferred flags first: `||` short-circuits, and leaving
+                // them set when this request already carries them would trigger a
+                // second, redundant draw/present on the next frame.
                 let force_render =
                     mem::take(&mut deferred_force_render) || request_frame_options.force_render;
+                let require_presentation = mem::take(&mut deferred_require_presentation)
+                    || request_frame_options.require_presentation;
 
                 let power_state = handle
                     .update(&mut cx, |_, _, cx| (cx.thermal_state(), cx.power_mode()))
@@ -2022,20 +2039,19 @@ impl Window {
                     })
                     .log_err();
 
-                // Keep presenting briefly after high-rate input to prevent display
-                // underclocking, but subject to the same power limits as redraws.
-                let high_rate_input = input_rate_tracker.borrow_mut().is_high_rate();
+                // Keep inactive windows unthrottled during high-rate input without
+                // forcing empty GPU presents on unchanged frames.
+                let high_rate_input = input_rate_tracker.borrow().is_high_rate();
                 let has_next_frame_callbacks = !next_frame_callbacks.borrow().is_empty();
                 let has_demand_besides_animation = invalidator.is_dirty()
                     || force_render
                     || has_next_frame_callbacks
-                    || request_frame_options.require_presentation
-                    || needs_present.get()
-                    || high_rate_input;
+                    || require_presentation
+                    || needs_present.get();
                 let has_frame_demand =
                     has_demand_besides_animation || scene_animation_interval.get().is_some();
 
-                let should_throttle = !request_frame_options.require_presentation;
+                let should_throttle = !require_presentation;
                 let inactive_without_high_rate_input =
                     should_throttle && !active.get() && !high_rate_input;
                 let (thermal_state, power_mode) =
@@ -2058,8 +2074,9 @@ impl Window {
                 // Idle display-link ticks must neither consume a frame slot nor
                 // wake a demand-driven frame source.
                 if has_frame_demand && frame_pacer.should_defer(now, min_frame_interval) {
-                    // Don't lose a pending forced render to throttling.
+                    // Don't lose a pending forced render or presentation retry to throttling.
                     deferred_force_render |= force_render;
+                    deferred_require_presentation |= require_presentation;
                     // Deferred by throttling: ask demand-driven platforms to retry.
                     handle
                         .update(&mut cx, |_, window, _| {
@@ -2125,10 +2142,9 @@ impl Window {
                 }
 
                 let should_draw = invalidator.is_dirty() || force_render;
-                let needs_present = request_frame_options.require_presentation
+                let needs_present = require_presentation
                     || needs_present.get()
-                    || scene_animation_interval.get().is_some()
-                    || high_rate_input;
+                    || scene_animation_interval.get().is_some();
                 if should_draw {
                     measure("frame duration", || {
                         handle
@@ -2192,13 +2208,11 @@ impl Window {
 
                 // Platforms that stop requesting frames for idle windows only
                 // deliver another request after a wakeup. If demand remains
-                // after this frame (the window was re-invalidated mid-draw,
-                // animations scheduled next-frame callbacks, or recent
-                // high-rate input keeps frames presenting), re-arm the frame
+                // after this frame (the window was re-invalidated mid-draw or
+                // animations scheduled next-frame callbacks), re-arm the frame
                 // source explicitly.
                 if invalidator.is_dirty()
                     || scene_animation_interval.get().is_some()
-                    || input_rate_tracker.borrow().is_high_rate()
                     || (!next_frame_callbacks.borrow().is_empty() && next_frame_vblanks.get() <= 1)
                 {
                     invalidator.wake_platform();

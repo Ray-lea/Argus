@@ -30,6 +30,44 @@
       "title": "Tray and components",
       "desc": "The tray icon, the quick panel, what closing the window does and the refresh rate in the tray.",
       "open": "Open Components"
+    },
+    "show": {
+      "title": "Show tray icon",
+      "desc": "When off, Argus keeps running in the background; sampling, history and rules carry on.",
+      "onlyRelaunch": "The global shortcut, the taskbar monitor and the desktop monitor are all off: once the window is closed, only starting Argus again opens it."
+    },
+    "hide": {
+      "title": "Hide the tray icon?",
+      "intro": "Argus keeps running in the background; sampling, history and rules carry on as usual.",
+      "lost": "Unavailable while hidden",
+      "icon": {
+        "title": "Tray icon",
+        "desc": "Argus no longer appears in the notification area, so the window cannot be shown or hidden by clicking the icon."
+      },
+      "card": {
+        "title": "Hover card",
+        "desc": "The live readings shown while the pointer rests on the icon."
+      },
+      "panel": {
+        "title": "Quick panel",
+        "desc": "Live readings, the busiest processes and common actions, opened by right-clicking the icon."
+      },
+      "menu": {
+        "title": "Tray menu",
+        "desc": "Common actions, opened by right-clicking the icon."
+      },
+      "notify": {
+        "title": "New version notifications",
+        "desc": "No Windows notification is sent; the window shows the notice once opened."
+      },
+      "ways": "The window still opens by",
+      "way": {
+        "taskbar": "Clicking the taskbar monitor",
+        "desktop": "Double-clicking the desktop monitor",
+        "relaunch": "Starting Argus again"
+      },
+      "later": "The tray icon can be shown again on the Components page at any time.",
+      "confirm": "Hide icon"
     }
   },
   "metrics": {
@@ -211,7 +249,7 @@
     "desc": "Shows the chosen readings on the taskbar. A click shows or hides the window; a right-click opens a panel to change the style and the readings shown.",
     "place": {
       "title": "Position",
-      "desc": "“Left side” applies only to the Windows 11 taskbar with centered buttons, and means the top of a vertical taskbar. Otherwise the monitor appears next to the tray.",
+      "desc": "“Left side” means the top of a vertical taskbar. When the buttons of the native Windows 11 taskbar are aligned left, the monitor still appears next to the tray.",
       "tray": "Next to tray",
       "start": "Left side"
     },
@@ -233,6 +271,7 @@
     },
     "panel": {
       "settings": "Component settings…",
+      "adjust": "Adjust position",
       "hide": "Turn off taskbar monitor"
     },
     "rows": {
@@ -371,6 +410,33 @@
       "title": "Font",
       "desc": "Font for the taskbar monitor's text, set apart from the interface font, across all four styles. Characters the font lacks use the system fonts.",
       "unsuitable": "The font {name} cannot show the readings. The default font is in use."
+    },
+    "offset": {
+      "title": "Offset",
+      "trayDesc": "The space between the monitor and the tray, to make room for widgets other apps place on the taskbar; measured at 100% scale.",
+      "startDesc": "The space between the monitor and the left edge of the taskbar, to make room for widgets other apps place on the taskbar; measured at 100% scale.",
+      "topDesc": "The space between the monitor and the top of the taskbar, to make room for widgets other apps place on the taskbar; measured at 100% scale.",
+      "unit": "px",
+      "pixels": "Pixels",
+      "reset": "Restore default",
+      "roomLeft": "{count} px more to the left still shows every reading; the tick marks the farthest point.",
+      "roomRight": "{count} px more to the right still shows every reading; the tick marks the farthest point.",
+      "roomUp": "{count} px further up still shows every reading; the tick marks the farthest point.",
+      "roomDown": "{count} px further down still shows every reading; the tick marks the farthest point.",
+      "farthest": "At the farthest point that still shows every reading.",
+      "cut": {
+        "one": "Not enough room: {count} reading is not shown and appears as +{count} on the taskbar.",
+        "other": "Not enough room: {count} readings are not shown and appear as +{count} on the taskbar."
+      },
+      "unknown": "Once the taskbar monitor shows, the farthest point that still shows every reading is marked here."
+    },
+    "adjust": {
+      "title": "Adjust the taskbar monitor's position",
+      "fromTray": "From the tray",
+      "fromStart": "From the taskbar's left edge",
+      "fromTop": "From the taskbar's top",
+      "hint": "Drag the monitor to move it; it snaps to the edge and to the farthest point that shows every reading. Clicking elsewhere also finishes.",
+      "done": "Done"
     }
   },
   "planned": {

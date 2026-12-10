@@ -219,6 +219,9 @@ pub(in crate::frontend) struct Monitors {
     /// The taskbar monitor with its text in the family the font dialog
     /// shows (`font_preview`), and what it was drawn for.
     font_preview: Option<(u64, Option<Arc<RenderImage>>)>,
+    /// The slider of the taskbar monitor's offset on the components page,
+    /// made once and kept (`pages::components::offset`).
+    pub(in crate::frontend) offset_slider: Option<Entity<gpui_kit::component::slider::SliderState>>,
 }
 
 /// A reading the taskbar monitor shows, as the card of those it has no
@@ -1552,6 +1555,11 @@ impl Desktop {
                 self.open_components("taskbar", window, cx);
                 crate::shell::show_main(&self.host);
             }
+            // The strip takes the panel's place once the monitor reports
+            // where it lies (`taskbar_adjusted`).
+            TaskbarChoice::Adjust => {
+                crate::shell::taskbar_adjust(crate::shell::TaskbarAdjust::Start)
+            }
             TaskbarChoice::Hide => self.request(
                 crate::app_command::AppCommand::SetTaskbarMonitor(
                     crate::settings::TaskbarMonitorPatch {
@@ -1675,6 +1683,18 @@ impl Desktop {
             "taskbarLabels": self.monitors.taskbar_labels,
             // The readings it has no room for, by their keys.
             "taskbarCut": crate::shell::taskbar_cut(),
+            "taskbarOffsets": taskbar.offsets,
+            // The monitor being moved along the taskbar by hand.
+            "taskbarAdjust": super::tray::inspect_adjusted(crate::shell::taskbar_adjusted()),
+            // Where it lies, as the components page offers its offset
+            // (`shell::taskbar_reach`), pixels at 100 % scale.
+            "taskbarReach": crate::shell::taskbar_reach().map(|reach| json!({
+                "side": String::from(reach.side),
+                "vertical": reach.vertical,
+                "offset": reach.offset,
+                "whole": reach.whole,
+                "most": reach.most,
+            })),
             // What lit up under the pointer as it was last drawn: the key
             // of a block's first reading, or true for the mark; where in
             // its window, and each part (a block's readings' lines and the

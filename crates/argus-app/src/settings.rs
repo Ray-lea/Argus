@@ -24,7 +24,7 @@ pub use monitors::{DesktopMonitorPatch, TaskbarMonitorPatch, ThresholdsPatch};
 use serde::{Deserialize, Serialize};
 #[cfg(test)]
 use store::saved;
-pub use store::{SettingsStore, SettingsView, Unsaved};
+pub use store::{HistoryLeftBehind, SettingsStore, SettingsView, Unsaved};
 
 pub const DEFAULT_HOTKEY: &str = "Ctrl+Alt+Escape";
 /// The cadences on offer while minimized or in the tray, ms (Settings and the
@@ -170,11 +170,23 @@ impl From<TrayMenu> for String {
     }
 }
 
+/// A change to the tray's settings (`commands::set_tray`): each one given
+/// changes.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrayPatch {
+    /// Whether the icon shows (`Settings::tray_visible`).
+    pub visible: Option<bool>,
+    pub icon: Option<TrayIcon>,
+    pub card: Option<bool>,
+    pub menu: Option<TrayMenu>,
+}
+
 pub use argus_core::monitors::{
     Decimals, DeskGrouping, DeskLayout, DeskStyle, DesktopMonitor, LIMIT_HOLDS, Limit, MAX_AVERAGE,
-    MAX_TASKBAR_NAME, MONITOR_OPACITIES, Metric, Reading, TaskbarMonitor, TaskbarPlace,
-    TaskbarSize, TaskbarStyle, Thresholds, ValueFormat, font_family, lenient_metrics,
-    lenient_monitor, lenient_order, taskbar_name, taskbar_names, taskbar_swapped,
+    MAX_TASKBAR_NAME, MAX_TASKBAR_OFFSET, MONITOR_OPACITIES, Metric, Reading, TaskbarMonitor,
+    TaskbarOffsets, TaskbarPlace, TaskbarSize, TaskbarStyle, Thresholds, ValueFormat, font_family,
+    lenient_metrics, lenient_monitor, lenient_order, taskbar_name, taskbar_names, taskbar_swapped,
 };
 
 /// Which releases count as updates.
@@ -216,6 +228,10 @@ pub struct Settings {
     pub seen_version: String,
     /// Closing the window keeps Argus running in the tray.
     pub close_to_tray: bool,
+    /// Whether the tray icon shows. Off, Argus still runs in the
+    /// background; its hover card, quick panel, menu and Windows
+    /// notifications go with the icon.
+    pub tray_visible: bool,
     /// What the tray icon shows.
     pub tray_icon: TrayIcon,
     /// Hovering the tray icon shows a card of live readings; off, the
@@ -287,6 +303,7 @@ impl Default for Settings {
             onboarding: 0,
             seen_version: String::new(),
             close_to_tray: true,
+            tray_visible: true,
             tray_icon: TrayIcon::default(),
             tray_card: true,
             tray_menu: TrayMenu::default(),
@@ -578,9 +595,17 @@ mod tests {
     fn tray_choices_round_trip_and_unknown_names_read_as_defaults() {
         // Settings saved before the tray choices existed.
         let settings: Settings = serde_json::from_str(r#"{"closeToTray": false}"#).unwrap();
+        assert!(settings.tray_visible);
         assert_eq!(settings.tray_icon, TrayIcon::Logo);
         assert!(settings.tray_card);
         assert_eq!(settings.tray_menu, TrayMenu::Panel);
+        let hidden = Settings {
+            tray_visible: false,
+            ..Settings::default()
+        };
+        let read: Settings =
+            serde_json::from_str(&serde_json::to_string(&hidden).unwrap()).unwrap();
+        assert!(!read.tray_visible);
         // Names from a newer version keep the other settings.
         let settings: Settings = serde_json::from_str(
             r#"{"trayIcon": "sparkline", "trayMenu": "wheel", "closeToTray": false}"#,
@@ -788,6 +813,10 @@ mod tests {
                 ],
                 order: vec![Metric::Network, Metric::Memory],
                 place: TaskbarPlace::Start,
+                offsets: TaskbarOffsets {
+                    tray: 24,
+                    start: 112,
+                },
                 style: TaskbarStyle::Curves,
                 size: TaskbarSize::Large,
                 rows: 1,
@@ -1102,6 +1131,34 @@ mod tests {
         assert_eq!(tb_state.font, "Contoso Sans");
         font("", &mut tb_state);
         assert_eq!(tb_state.font, "");
+    }
+
+    #[test]
+    fn taskbar_offsets_change_one_side_at_a_time_and_save_only_when_set() {
+        let mut state = TaskbarMonitor::default();
+        let mut patch = TaskbarMonitorPatch::offset(TaskbarPlace::Start, 112);
+        patch.merge(TaskbarMonitorPatch::offset(TaskbarPlace::Tray, 24));
+        patch.apply(&mut state);
+        assert_eq!((state.offsets.start, state.offsets.tray), (112, 24));
+        // One side changed keeps the other; past the most, the most.
+        TaskbarMonitorPatch::offset(TaskbarPlace::Tray, u16::MAX).apply(&mut state);
+        assert_eq!(state.offsets.start, 112);
+        assert_eq!(state.offsets.of(TaskbarPlace::Tray), MAX_TASKBAR_OFFSET);
+        // Saved, only the side set shows; none set, nothing does.
+        let mut settings = Settings::default();
+        settings.taskbar_monitor.offsets = TaskbarOffsets::default().with(TaskbarPlace::Tray, 24);
+        let file: serde_json::Value = serde_json::from_slice(&saved(&settings).unwrap()).unwrap();
+        assert_eq!(
+            file["taskbarMonitor"],
+            serde_json::json!({"offsets": {"tray": 24}})
+        );
+        settings.taskbar_monitor.offsets = TaskbarOffsets::default();
+        let file: serde_json::Value = serde_json::from_slice(&saved(&settings).unwrap()).unwrap();
+        assert!(file.get("taskbarMonitor").is_none());
+        // Offsets that do not read are none, the rest kept.
+        let read: TaskbarMonitor =
+            serde_json::from_str(r#"{"offsets": {"tray": -5}, "rows": 1}"#).unwrap();
+        assert_eq!((read.offsets, read.rows), (TaskbarOffsets::default(), 1));
     }
 
     #[test]

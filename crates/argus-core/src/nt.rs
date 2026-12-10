@@ -173,7 +173,10 @@ pub fn process_handles(
             // The old contents are not needed: release them first, so a
             // large table is never held twice.
             *buf = AlignedBuf::with_capacity(0);
-            *buf = AlignedBuf::with_capacity(wanted);
+            let Some(fresh) = AlignedBuf::try_with_capacity(wanted) else {
+                return Err(NTSTATUS(STATUS_NO_MEMORY));
+            };
+            *buf = fresh;
         }
         let mut returned = 0u32;
         let status = unsafe {
@@ -433,6 +436,7 @@ pub struct SystemProcessIdInformation {
 /// Upper bound for variable-size queries; the process list on a busy machine is
 /// a few MB, so anything beyond this means the call is failing for another reason.
 const MAX_QUERY_BYTES: usize = 64 * 1024 * 1024;
+const STATUS_NO_MEMORY: i32 = -1_073_741_801; // 0xC0000017
 
 /// Runs `NtQuerySystemInformation` for a variable-size class, growing `buf`
 /// to the size the kernel reports. Returns the number of bytes written.
@@ -446,11 +450,22 @@ pub fn query_system_information(
             NtQuerySystemInformation(class, buf.as_mut_ptr(), buf.len() as u32, &mut needed)
         };
         match status.0 {
-            STATUS_INFO_LENGTH_MISMATCH | STATUS_BUFFER_TOO_SMALL
-                if needed as usize > buf.len() && (needed as usize) < MAX_QUERY_BYTES =>
-            {
-                // The process list can grow between calls; leave headroom.
-                buf.grow_to(needed as usize + needed as usize / 8 + 16 * 1024);
+            STATUS_INFO_LENGTH_MISMATCH | STATUS_BUFFER_TOO_SMALL => {
+                let needed = needed as usize;
+                if needed > MAX_QUERY_BYTES || buf.len() >= MAX_QUERY_BYTES {
+                    return Err(status);
+                }
+                // The process list can grow between calls; leave headroom, or
+                // double when the kernel does not report a larger length.
+                let next = if needed > buf.len() {
+                    needed.saturating_add(needed / 8).saturating_add(16 * 1024)
+                } else {
+                    buf.len().max(64 * 1024).saturating_mul(2)
+                }
+                .min(MAX_QUERY_BYTES);
+                if next <= buf.len() || !buf.try_grow_to(next) {
+                    return Err(NTSTATUS(STATUS_NO_MEMORY));
+                }
             }
             s if s < 0 => return Err(status),
             _ => return Ok(needed as usize),

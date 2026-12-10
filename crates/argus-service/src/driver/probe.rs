@@ -1,4 +1,6 @@
 use std::path::{Component, Path, PathBuf, Prefix};
+use std::sync::{Condvar, Mutex};
+use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{ERROR_SERVICE_DOES_NOT_EXIST, GENERIC_READ, GENERIC_WRITE};
 use windows::Win32::Storage::FileSystem::{
@@ -13,7 +15,9 @@ use windows::core::w;
 
 use super::device;
 use super::legacy;
-use super::plan::{Plan, missing_node_plan, package_version, plan, reuse_or_inspect};
+use super::plan::{
+    Plan, missing_image_plan, missing_node_plan, package_version, plan, reuse_or_inspect,
+};
 use super::{
     FOREIGN_DRIVER, FOREIGN_DRIVER_DRIVER_PATH, FOREIGN_DRIVER_IDENTITY,
     FOREIGN_DRIVER_SERVICE_TYPE, FOREIGN_DRIVER_THIRD_PARTY_LOCATION, LEGACY_LAYOUT, MIN_VERSION,
@@ -60,6 +64,7 @@ impl Inspection {
             Ok(Plan::Ready) => "ready".into(),
             Ok(Plan::Start) => "start required".into(),
             Ok(Plan::Install) => "install/update required".into(),
+            Ok(Plan::RepairMissingImage) => "reinstall required (registered image missing)".into(),
             Ok(Plan::Reinstall) => "reinstall required (no PnP device node)".into(),
             Ok(Plan::MigrateLegacy) => "legacy migration required".into(),
             Err(code) => format!("error {code:#010x}"),
@@ -334,6 +339,12 @@ pub(super) fn decode_unsafe_driver_path(code: u32) -> Option<(DriverPathTarget, 
     ))
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum PinnedImage<H> {
+    Pinned(Vec<H>),
+    Missing,
+}
+
 /// Keep every directory below the known protected root pinned while reading
 /// the version and, for a stopped driver, until StartService finishes.
 fn pin_image(
@@ -341,7 +352,20 @@ fn pin_image(
     windows: &Path,
     programs: &Path,
     trace: &mut Inspection,
-) -> Result<Vec<Handle>> {
+) -> Result<PinnedImage<Handle>> {
+    pin_image_with(path, windows, programs, trace, security::inspect_path_with)
+}
+
+pub(super) fn pin_image_with<H>(
+    path: &Path,
+    windows: &Path,
+    programs: &Path,
+    trace: &mut Inspection,
+    mut inspect_part: impl FnMut(
+        &Path,
+        &mut security::PathInspection,
+    ) -> std::result::Result<H, security::PathError>,
+) -> Result<PinnedImage<H>> {
     let root = if security::path_relation(path, windows).is_some() {
         windows
     } else {
@@ -353,35 +377,43 @@ fn pin_image(
         .filter(|p| p.components().count() >= root_depth)
         .collect();
     chain.reverse();
-    chain
-        .into_iter()
-        .map(|part| {
-            trace.stage = "driver path owner/ACL/reparse validation";
-            trace.path_component = if part == path {
-                "driver file"
-            } else if part == root {
-                "protected root"
-            } else if security::path_relation(
-                part,
-                &windows.join(r"System32\DriverStore\FileRepository"),
-            ) == Some(false)
-            {
-                "FileRepository directory"
-            } else if security::path_relation(part, &windows.join(r"System32\DriverStore"))
-                == Some(false)
-            {
-                "DriverStore directory"
-            } else {
-                "ancestor directory"
-            };
-            let mut check = security::PathInspection::default();
-            security::inspect_path_with(part, &mut check).map_err(|error| {
+    let mut pins = Vec::with_capacity(chain.len());
+    for part in chain {
+        trace.stage = "driver path owner/ACL/reparse validation";
+        trace.path_component = if part == path {
+            "driver file"
+        } else if part == root {
+            "protected root"
+        } else if security::path_relation(
+            part,
+            &windows.join(r"System32\DriverStore\FileRepository"),
+        ) == Some(false)
+        {
+            "FileRepository directory"
+        } else if security::path_relation(part, &windows.join(r"System32\DriverStore"))
+            == Some(false)
+        {
+            "DriverStore directory"
+        } else {
+            "ancestor directory"
+        };
+        let mut check = security::PathInspection::default();
+        match inspect_part(part, &mut check) {
+            Ok(handle) => pins.push(handle),
+            Err(security::PathError::Os(2 | 3)) if part != root => {
+                trace.stage = "registered image missing";
                 trace.failed_path = Some(part.to_owned());
                 trace.path_check = Some(check);
-                driver_path_error(part, windows, programs, error)
-            })
-        })
-        .collect()
+                return Ok(PinnedImage::Missing);
+            }
+            Err(error) => {
+                trace.failed_path = Some(part.to_owned());
+                trace.path_check = Some(check);
+                return Err(driver_path_error(part, windows, programs, error));
+            }
+        }
+    }
+    Ok(PinnedImage::Pinned(pins))
 }
 
 pub(super) fn driver_path_error(
@@ -494,12 +526,9 @@ pub(super) fn state(service: &Service) -> Result<SERVICE_STATUS_PROCESS> {
     Ok(value)
 }
 
-pub(super) fn inspect(service: &Service) -> Result<(Plan, Vec<Handle>)> {
-    inspect_with_trace(service, &mut Inspection::default())
-}
-
 /// Reusing a loaded device never loads the SCM image from disk. Keep this
-/// separate from `inspect`, which must pin and validate the image before start.
+/// separate from `inspect_with_trace`, which must pin and validate the image
+/// before start.
 pub(super) fn inspect_current_with_trace(
     service: &Service,
     trace: &mut Inspection,
@@ -563,8 +592,99 @@ pub(crate) fn running_device_version() -> Option<u32> {
         .flatten()
 }
 
-fn inspect_with_trace(service: &Service, trace: &mut Inspection) -> Result<(Plan, Vec<Handle>)> {
-    trace.service_state = state(service).ok().map(|status| status.dwCurrentState.0);
+/// Bounded version of `running_device_version` for `Operation::Ping`.
+/// Healthy queries finish in under a millisecond and always return the live
+/// driver state without caching negative or stale versions; a hung PawnIO
+/// kernel IOCTL is isolated on at most one detached probe thread so callers
+/// wait at most `WAIT_BUDGET` and never jam the bounded IPC worker pool.
+pub(crate) fn cached_running_device_version() -> Option<u32> {
+    const WAIT_BUDGET: Duration = Duration::from_millis(150);
+
+    struct Cache {
+        value: Option<u32>,
+        in_flight: Option<Instant>,
+        completed_gen: u64,
+    }
+
+    static STATE: (Mutex<Cache>, Condvar) = (
+        Mutex::new(Cache {
+            value: None,
+            in_flight: None,
+            completed_gen: 0,
+        }),
+        Condvar::new(),
+    );
+
+    struct InFlightGuard {
+        armed: bool,
+    }
+
+    impl Drop for InFlightGuard {
+        fn drop(&mut self) {
+            if self.armed {
+                let (lock, cv) = &STATE;
+                let mut guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+                guard.in_flight = None;
+                guard.completed_gen = guard.completed_gen.wrapping_add(1);
+                cv.notify_all();
+            }
+        }
+    }
+
+    if !argus_core::privilege::is_elevated() {
+        return None;
+    }
+
+    let (lock, cv) = &STATE;
+    let mut guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+    let start_gen = guard.completed_gen;
+    let deadline = if let Some(started) = guard.in_flight {
+        let Some(deadline) = started.checked_add(WAIT_BUDGET) else {
+            return guard.value;
+        };
+        if Instant::now() >= deadline {
+            // An earlier probe is already known to be stalled; return immediately
+            // without spawning another thread or blocking this IPC worker.
+            return guard.value;
+        }
+        deadline
+    } else {
+        let started = Instant::now();
+        guard.in_flight = Some(started);
+        let spawned = std::thread::Builder::new()
+            .name("argus-pawnio-probe".into())
+            .spawn(|| {
+                let mut finish = InFlightGuard { armed: true };
+                argus_core::privilege::lower_current_thread_priority();
+                let value = running_device_version();
+                let (lock, cv) = &STATE;
+                let mut guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+                guard.value = value;
+                guard.in_flight = None;
+                guard.completed_gen = guard.completed_gen.wrapping_add(1);
+                finish.armed = false;
+                cv.notify_all();
+            });
+        if spawned.is_err() {
+            guard.in_flight = None;
+            return guard.value;
+        }
+        started + WAIT_BUDGET
+    };
+
+    while guard.in_flight.is_some() && guard.completed_gen == start_gen {
+        let Some(rem) = deadline.checked_duration_since(Instant::now()) else {
+            break;
+        };
+        let (next, _) = cv
+            .wait_timeout(guard, rem)
+            .unwrap_or_else(|e| e.into_inner());
+        guard = next;
+    }
+    guard.value
+}
+
+fn query_binary_path(service: &Service, trace: &mut Inspection) -> Result<String> {
     trace.stage = "QueryServiceConfigW buffer size";
     let mut size = 0;
     unsafe {
@@ -583,12 +703,35 @@ fn inspect_with_trace(service: &Service, trace: &mut Inspection) -> Result<(Plan
     trace.stage = "service type validation";
     check_service_type(config.dwServiceType)?;
     trace.stage = "service image path decoding";
-    let raw =
-        unsafe { config.lpBinaryPathName.to_string() }.map_err(|_| FOREIGN_DRIVER_DRIVER_PATH)?;
+    unsafe { config.lpBinaryPathName.to_string() }.map_err(|_| FOREIGN_DRIVER_DRIVER_PATH)
+}
+
+pub(super) fn registered_image_path(windows: &Path, programs: &Path) -> Option<PathBuf> {
+    let service = open(SERVICE_QUERY_CONFIG).ok()??;
+    let mut trace = Inspection::default();
+    let raw = query_binary_path(&service, &mut trace).ok()?;
+    image_path(&raw, windows, programs, &mut trace).ok()
+}
+
+pub(super) fn inspect_with_trace(
+    service: &Service,
+    trace: &mut Inspection,
+) -> Result<(Plan, Vec<Handle>)> {
+    trace.service_state = state(service).ok().map(|status| status.dwCurrentState.0);
+    let raw = query_binary_path(service, trace)?;
     let windows = windows_dir()?;
     let programs = program_files()?;
     let path = image_path(&raw, &windows, &programs, trace)?;
-    let pins = pin_image(&path, &windows, &programs, trace)?;
+    let pins = match pin_image(&path, &windows, &programs, trace)? {
+        PinnedImage::Pinned(pins) => pins,
+        PinnedImage::Missing => {
+            let status = state(service).inspect_err(|_| {
+                trace.stage = "QueryServiceStatusEx";
+            })?;
+            trace.service_state = Some(status.dwCurrentState.0);
+            return missing_image_plan(status.dwCurrentState).map(|plan| (plan, Vec::new()));
+        }
+    };
     let Some(version) = image_version(&path, trace)? else {
         trace.stage = "legacy installation layout validation";
         if !path

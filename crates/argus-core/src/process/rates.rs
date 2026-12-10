@@ -149,8 +149,14 @@ impl Rates {
         Self {
             io: [0, 1, 2].map(|i| bytes(now.io[i], previous.io[i])),
             io_ops: [ops(0), ops(1), ops(2)],
-            page_faults: events(now.page_faults.into(), previous.page_faults.into()),
-            hard_faults: events(now.hard_faults.into(), previous.hard_faults.into()),
+            page_faults: events(
+                u64::from(now.page_faults.wrapping_sub(previous.page_faults)),
+                0,
+            ),
+            hard_faults: events(
+                u64::from(now.hard_faults.wrapping_sub(previous.hard_faults)),
+                0,
+            ),
             context_switches: events(now.context_switches, previous.context_switches),
         }
     }
@@ -404,9 +410,11 @@ impl ProcessTracker {
             .and_then(|(n, p)| n.idle_deltas(p));
         let mut budget = CycleBudget::new(system_delta.map(|d| d.total()));
         self.previous_cycles = cycles;
+        const MAX_RATE_INTERVAL_SECS: f64 = 35.0;
         let elapsed = self
             .last_instant
-            .map(|t| now.duration_since(t).as_secs_f64());
+            .map(|t| now.saturating_duration_since(t).as_secs_f64())
+            .filter(|&s| s > 0.0 && s <= MAX_RATE_INTERVAL_SECS);
         let prev_systime = self.last_systime;
         self.last_instant = Some(now);
         self.last_systime = systime;
@@ -610,7 +618,10 @@ impl ProcessTracker {
                 name: entry.name.clone(),
                 path: entry.path.clone(),
                 description: match entry.package.as_deref() {
-                    Some(p) if p.app.is_none() && now.duration_since(p.since) < PACKAGE_WAIT => {
+                    Some(p)
+                        if p.app.is_none()
+                            && now.saturating_duration_since(p.since) < PACKAGE_WAIT =>
+                    {
                         None
                     }
                     Some(Package {
@@ -738,12 +749,14 @@ impl ProcessTracker {
         if self.webviews.capacity() > (self.webviews.len() + 8) * 2 {
             self.webviews.shrink_to(self.webviews.len() + 8);
         }
-        if let Some(capacity) = self.cycle_clock.capacity(
-            clock,
-            &budget,
-            system_delta.map(|d| d.idle),
-            precise_idle_fraction,
-        ) {
+        if elapsed.is_some()
+            && let Some(capacity) = self.cycle_clock.capacity(
+                clock,
+                &budget,
+                system_delta.map(|d| d.idle),
+                precise_idle_fraction,
+            )
+        {
             for (row, &delta) in rows.iter_mut().zip(&self.cycle_deltas) {
                 if let Some(delta) = delta
                     && delta as f64 <= capacity * 1.03

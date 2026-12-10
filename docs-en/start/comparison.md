@@ -38,7 +38,7 @@ The table below highlights differences in information and actions between the tw
 | Feature | Argus | Windows Task Manager |
 | --- | --- | --- |
 | Resource usage history | Keeps 30 days by default; inspect busiest processes at any past moment | Performance charts show only the last 60 seconds |
-| CPU temperature and power | Displayed; some processors require enabling kernel sensors | Does not display CPU temperature |
+| CPU temperature and power | Displayed; temperature requires kernel sensors, and so does power on some processors | Does not display CPU temperature |
 | Disk health | Shows health status, remaining life, and SMART attributes | Not available |
 | Network connections | Lists TCP and UDP endpoints with owning processes; can close IPv4 TCP connections | Not available (viewable in Resource Monitor) |
 | File locks | Drag in a file or folder to list processes holding it open | Not available (searchable via Associated Handles in Resource Monitor) |

@@ -211,18 +211,7 @@ impl Desktop {
                         ))
                     }
                     Page::Network => {
-                        let items = self
-                            .net_lists
-                            .connections
-                            .as_deref()
-                            .map(Vec::as_slice)
-                            .unwrap_or(&[]);
-                        let listen = items.iter().filter(|c| c.state == Some("listen")).count();
-                        let est = items
-                            .iter()
-                            .filter(|c| c.state == Some("established"))
-                            .count();
-                        let udp = items.iter().filter(|c| c.protocol == "udp").count();
+                        let (listen, est, udp) = self.net_lists.connection_counts;
                         Some((
                             format!(
                                 "{} {} · {} {} · {} {}",
@@ -339,6 +328,7 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         if self.set_history_page(next) && self.nav.page == Page::History {
+            self.release_hidden_input_focus(window, cx);
             self.load_history(window, cx);
         }
         cx.notify();
@@ -742,11 +732,9 @@ impl Desktop {
                 if child.ppid == 0 {
                     break;
                 }
-                let Some(next) = snapshot
-                    .processes
-                    .iter()
-                    .find(|p| p.pid == child.ppid && p.create_time <= child.create_time)
-                else {
+                let Some(next) = snapshot.processes.iter().find(|p| {
+                    p.pid != child.pid && p.pid == child.ppid && model::parent_predates(p, child)
+                }) else {
                     break;
                 };
                 let next_id = model::identity(next);

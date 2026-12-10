@@ -160,13 +160,7 @@ impl Steps for Runtime<'_> {
     fn prepare(&mut self) -> Result<()> {
         if let Some(bytes) = crate::taskmgr::launcher_asset() {
             put_launcher(&self.dir, bytes)?;
-            let icon = self.dir.join(format!("icon-{}.ico", guid()?));
-            let mut file = crate::layout::new_protected_file(&icon)?;
-            file.write_all(include_bytes!("../../../../resources/icons/icon.ico"))
-                .map_err(io)?;
-            file.sync_all().map_err(io)?;
-            drop(file);
-            replace(&icon, &self.dir.join(ICON))?;
+            put_icon(&self.dir)?;
         }
         // Prepare the complete replacement before changing the authoritative task.
         let mut output = crate::layout::new_protected_file(&self.pending)?;

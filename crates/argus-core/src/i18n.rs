@@ -375,11 +375,13 @@ fn plural(locale: Locale, count: &str) -> &'static str {
         .is_some_and(|(_, digits)| !digits.is_empty());
     match locale {
         Locale::ZhCn | Locale::ZhTw | Locale::JaJp | Locale::KoKr => "other",
-        Locale::RuRu | Locale::UkUa if !fraction && n.fract() == 0. => match (integer % 10, integer % 100) {
-            (1, last) if last != 11 => "one",
-            (2..=4, last) if !(12..=14).contains(&last) => "few",
-            _ => "many",
-        },
+        Locale::RuRu | Locale::UkUa if !fraction && n.fract() == 0. => {
+            match (integer % 10, integer % 100) {
+                (1, last) if last != 11 => "one",
+                (2..=4, last) if !(12..=14).contains(&last) => "few",
+                _ => "many",
+            }
+        }
         Locale::FrFr | Locale::PtBr if integer <= 1 => "one",
         Locale::FrFr | Locale::EsEs | Locale::PtBr
             if n != 0. && !fraction && n.fract() == 0. && integer.is_multiple_of(1_000_000) =>

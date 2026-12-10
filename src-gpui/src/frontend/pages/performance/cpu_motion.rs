@@ -322,18 +322,19 @@ impl Rearrangement {
         header: Pixels,
         enter_scale: f32,
     ) -> Self {
-        let mut cards = Vec::new();
+        let drawn_map: std::collections::HashMap<usize, Card> = drawn
+            .iter()
+            .filter(|(_, card)| card.presence > 0.001)
+            .map(|(index, card)| (*index, *card))
+            .collect();
+        let target_set: std::collections::HashSet<usize> =
+            targets.iter().map(|(index, _)| *index).collect();
+        let mut cards = Vec::with_capacity(targets.len() + drawn_map.len());
         for (index, bounds) in targets {
-            let from = drawn
-                .iter()
-                .find(|(i, card)| i == index && card.presence > 0.001)
-                .map_or(
-                    Card {
-                        bounds: *bounds,
-                        presence: 0.,
-                    },
-                    |(_, card)| *card,
-                );
+            let from = drawn_map.get(index).copied().unwrap_or(Card {
+                bounds: *bounds,
+                presence: 0.,
+            });
             cards.push(Moving {
                 index: *index,
                 from,
@@ -346,7 +347,7 @@ impl Rearrangement {
             });
         }
         for (index, card) in drawn {
-            if card.presence > 0.001 && !targets.iter().any(|(i, _)| i == index) {
+            if card.presence > 0.001 && !target_set.contains(index) {
                 cards.push(Moving {
                     index: *index,
                     from: *card,
@@ -438,11 +439,13 @@ impl Rearrangement {
     /// The grid took another size while the cards move: those that stay or
     /// come head for their places at it, without starting over.
     fn retarget(&self, targets: &[(usize, Bounds<Pixels>)], elapsed: Duration) {
+        let target_map: std::collections::HashMap<usize, Bounds<Pixels>> =
+            targets.iter().copied().collect();
         for card in self.cards.iter().filter(|card| card.stays()) {
-            if let Some((_, bounds)) = targets.iter().find(|(index, _)| *index == card.index) {
-                card.layout.set(*bounds);
+            if let Some(&bounds) = target_map.get(&card.index) {
+                card.layout.set(bounds);
                 card.to.set(Card {
-                    bounds: *bounds,
+                    bounds,
                     presence: 1.,
                 });
             }

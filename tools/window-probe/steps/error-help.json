@@ -1,0 +1,56 @@
+{
+  "about": "核对报错下方的“查看解决办法”：用 `data` 注入特权服务与管理员运行因 `C:\\Program Files` 允许其他账户写入而失败的状态，两张卡片各显示链接，单击后请求打开对应小节（`open_help` 的 `help` 参数），所有者不正确时改指另一小节；用 `resolve` 给出宿主带小节的失败结果（读取服务状态被拒绝、内核传感器的设备异常、首次启动引导中安装服务失败），核对链接随错误一起显示并指向各自的小节。断言不含文案，可更换 `--language` 查看各语言的排版。",
+  "window": [1280, 860],
+  "steps": [
+    { "note": "The folder check refused both: each card says so, with the way to the guide's section." },
+    { "control": { "page": "settings", "settingsSection": "privilege", "theme": "dark", "pointerOutside": true,
+        "data": {
+          "privilege": { "state": "notInstalled", "authorized": false, "version": null, "incompatible": false,
+            "damage": null, "repair": null,
+            "error": { "kind": "unsafePath", "reason": "writable", "item": false, "path": "C:\\Program Files" } },
+          "administrator": { "supported": true, "enabled": false, "ready": false, "elevated": false, "eligible": true,
+            "error": { "kind": "service",
+              "issue": { "kind": "unsafePath", "reason": "writable", "item": false, "path": "C:\\Program Files" } } } } },
+      "wait": 1200, "inspect": "layout", "label": "rejected", "expect": { "page": "settings", "toasts": [] },
+      "capture": "rejected" },
+    { "control": { "theme": "light", "pointerOutside": true }, "wait": 500, "capture": "rejected-light" },
+    { "control": { "theme": "dark", "clickAnchor": "privilegedService-help" }, "wait": 300, "inspect": "layout",
+      "label": "service-link",
+      "expect": { "skippedRequest.command": "open_help", "skippedRequest.args.help": "folderWritable" } },
+    { "control": { "clickAnchor": "administrator-help" }, "wait": 300, "inspect": "layout", "label": "administrator-link",
+      "expect": { "skippedRequest.command": "open_help", "skippedRequest.args.help": "folderWritable" } },
+
+    { "note": "Another reason, another section." },
+    { "control": { "pointerOutside": true, "data": {
+        "privilege": { "state": "notInstalled", "authorized": false, "version": null, "incompatible": false,
+          "damage": null, "repair": null,
+          "error": { "kind": "unsafePath", "reason": "owner", "item": false, "path": "C:\\Program Files\\Argus Privileged" } } } },
+      "wait": 500 },
+    { "control": { "clickAnchor": "privilegedService-help" }, "wait": 300, "inspect": "layout", "label": "owner-link",
+      "expect": { "skippedRequest.command": "open_help", "skippedRequest.args.help": "folderOwner" } },
+
+    { "note": "The host's failure carries its section: the state could not be read." },
+    { "control": { "pointerOutside": true, "resolve": { "command": "privileged_service_status", "cache": "privilege",
+        "ok": false, "value": { "kind": "guided", "message": "Access is denied. (5)", "help": "accessDenied" } } },
+      "wait": 500, "inspect": "layout", "label": "read-denied", "expect": { "toasts": [] }, "capture": "read-denied" },
+    { "control": { "clickAnchor": "privilegedService-help" }, "wait": 300, "inspect": "layout", "label": "denied-link",
+      "expect": { "skippedRequest.command": "open_help", "skippedRequest.args.help": "accessDenied" } },
+
+    { "note": "The sensors' device is disabled." },
+    { "control": { "pointerOutside": true, "resolve": { "command": "set_kernel_sensors", "args": { "enabled": true },
+        "ok": false, "value": { "kind": "guided", "message": "The PawnIO device is disabled.", "help": "sensorDevice" } } },
+      "wait": 500, "inspect": "layout", "label": "sensors-failed", "capture": "sensors-failed" },
+    { "control": { "clickAnchor": "kernelSensors-help" }, "wait": 300, "inspect": "layout", "label": "sensors-link",
+      "expect": { "skippedRequest.command": "open_help", "skippedRequest.args.help": "sensorDevice" } },
+
+    { "note": "The onboarding's service step: the note under the switch gets the link too." },
+    { "control": { "pointerOutside": true, "dialog": "onboarding", "args": { "step": 6 } }, "wait": 900 },
+    { "control": { "resolve": { "command": "manage_privileged_service", "args": { "action": "install" },
+        "ok": false, "value": { "kind": "guided", "message": "The folder “C:\\Program Files” is writable by other accounts.",
+          "help": "folderWritable" } } },
+      "wait": 500, "inspect": "layout", "label": "onboarding-failed",
+      "expect": { "dialog.kind": "onboarding", "dialog.step": 6 }, "capture": "onboarding-failed" },
+    { "control": { "clickAnchor": "onboarding-privilege-help" }, "wait": 300, "inspect": "layout", "label": "onboarding-link",
+      "expect": { "skippedRequest.command": "open_help", "skippedRequest.args.help": "folderWritable" } }
+  ]
+}

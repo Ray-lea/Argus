@@ -1,4 +1,4 @@
-// The language switcher at the top of every README: two centered rows
+// The language switcher at the top of every README: two centered rows of
 // standalone SVGs (BD-1 style: ghost tabs with a bottom baseline for inactive
 // languages, and a subtle Fluent tile with a 3-dot Argus logo column and
 // 16 × 3 px bottom accent indicator for the active language). One SVG per
@@ -13,7 +13,7 @@
 import { readmes as supporterReadmes } from "./supporter-card.mjs";
 
 export const H = 32;
-export const ROW_SIZE = 5;
+export const ROW_SIZE = 6;
 export const themes = ["light", "dark"];
 export const states = ["active", "inactive"];
 
@@ -28,6 +28,7 @@ const names = {
   ko: "한국어",
   fr: "Français",
   ru: "Русский",
+  tr: "Türkçe",
   "pt-BR": "Português (Brasil)",
   uk: "Українська",
 };
@@ -57,7 +58,7 @@ export function readmeHref(fromFile, targetFile) {
   return `../${targetFile}`;
 }
 
-// Two rows (up to 5 + 6) between the markers in the README for `currentLang`. Each
+// One two-row block between the markers in the README for `currentLang`. Each
 // link stays on a single line: white space inside <a> is underlined on GitHub.
 export function readmeBlock(currentLang) {
   const current = readmes.find((r) => r.lang === currentLang);
@@ -68,8 +69,7 @@ export function readmeBlock(currentLang) {
     return `<a href="${href}"><picture><source media="(prefers-color-scheme: dark)" srcset="${up}${badgePath(lang, state, "dark")}"><img src="${up}${badgePath(lang, state, "light")}" alt="${esc(name)}" height="${H}"></picture></a>`;
   };
   const rows = [];
-  for (const entries of [readmes.slice(0, ROW_SIZE), readmes.slice(ROW_SIZE)])
-    if (entries.length) rows.push(entries.map((r) => `  ${item(r)}`).join("\n"));
+  for (let i = 0; i < readmes.length; i += ROW_SIZE) rows.push(readmes.slice(i, i + ROW_SIZE).map((r) => `  ${item(r)}`).join("\n"));
   return [MARK_START, '<p align="center">', rows.join("\n  <br>\n"), "</p>", MARK_END].join("\n");
 }
 

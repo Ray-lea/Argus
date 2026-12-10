@@ -50,8 +50,8 @@ pub use settings::{
     set_tray, set_update_notify, set_whats_new, suspend_hotkey,
 };
 pub use updates::{
-    check_update, install_update, open_channel, open_community, open_download_page, open_homepage,
-    open_latest_release, open_project_page, open_release_page, open_repository,
+    check_update, install_update, open_channel, open_community, open_download_page, open_help,
+    open_homepage, open_latest_release, open_project_page, open_release_page, open_repository,
     open_sensor_driver_page, set_update_settings, update_status,
 };
 
@@ -255,6 +255,7 @@ impl PrivilegeRouter for ServicePrivilegeRouter {
             argus_app::ports::KernelSensorError {
                 message: crate::errors::format_driver_error(&error),
                 replaceable: error.replaceable(),
+                help: crate::errors::driver_error_help(&error).map(crate::help::Help::name),
             }
         })
     }

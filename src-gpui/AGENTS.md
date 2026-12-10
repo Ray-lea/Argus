@@ -26,6 +26,7 @@
 - 图表层（`ChartLayer`）的绘制顺序、背景或合成方式：用 `ARGUS_GPUI_DIAGNOSTICS=1` 核对 `gpu-chart-layers` 的 `images` 与 `gpu-chart-foreground-reject`。静止内容要画在与其重叠的所有移动图元之后，且只用纯色底色或普通图像；不要让小图像随曲线逐帧移动。
 - 有移动曲线的页面（包括用 `TimePlot::glide` 平移纹理的历史页）：不用 `window.paint_path`，小图用 `charts::sparkline_image` 画成图片；曲线背后的底色不透明（`chart_surface`）。核对：同一条件下对比 `perf-native.mjs` 的 `gpuBusiestEnginePercent`，诊断输出里出现 `gpu-chart-handoff`，没有 `gpu-chart-backdrop-limit` 的 `translucent-prefix`。
 - 要压在曲线上的内容：交给图表层绘制（`charts::Overlay`），图表层画在整个页面之上。
+- 画在曲线之上的文字：图表层绘制的包在 `layered_text`（`charts.rs`）里，延后绘制的浮层（如图表读数框）用 `layered` 包住，以灰阶绘制。实色背景的窗口（`--opaque-window`、Windows 10 与 Windows 11 21H2）里文字默认是 RGB 子像素字形：曲线之后的这种字形只有完全落在浮层自己的不透明纯色方框上（悬浮提示即如此）才能进合成树，直接压在曲线或半透明底色上的只要有一个，该页的曲线就都不进合成树，云母窗口下的检查发现不了。核对：`node scripts/ui-smoke.mjs <标签> --retained --require-chart-layers --opaque-window`，新增浮层再加 `--hover-retained`，诊断输出里没有 `gpu-chart-foreground-subpixel`。
 
 **文字、图标与浮层**
 - 自行排版和绘制文字的元素（`impl Element` 直接画文字行）：在 prepaint 中调用 `window.report_a11y_text`；占位或测宽用的文字用 `window.with_a11y_text_hidden` 包住（参照 `inline.rs`），只为占位而不显示的放进 `invisible()` 的方框，与相邻控件名称重复的可见文字用 `Text::new_inaccessible`。核对：Windows PowerShell 5.1 的 `UIAutomationClient` 遍历测试实例的窗口，首次查询激活辅助功能，之后每次采样或动画都应保持完整的树。

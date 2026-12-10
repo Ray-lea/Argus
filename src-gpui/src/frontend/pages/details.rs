@@ -322,14 +322,18 @@ impl Desktop {
         let target = self
             .details_pick(key)
             .and_then(|picked| picked.process)
-            .map(|p| (p.pid, p.path.as_deref().map(str::to_owned)));
-        if let Some((pid, path)) = target {
+            .map(|p| (p.pid, p.create_time.0, p.path.as_deref().map(str::to_owned)));
+        if let Some((pid, create_time, path)) = target {
             // Past the latest few, only this row's details stay.
             if self.held.details.len() > 8 {
                 self.held.details.retain(|held, _| held == key);
             }
             self.request(
-                crate::app_command::AppCommand::ProcessDetails { pid, path },
+                crate::app_command::AppCommand::ProcessDetails {
+                    pid,
+                    create_time: Some(create_time),
+                    path,
+                },
                 Some(Answer::Details(key.to_owned())),
                 crate::app_command::RequestMeta::default(),
                 window,
@@ -968,13 +972,22 @@ impl Desktop {
         members: &[&argus_core::ProcessRow],
         cx: &Context<Self>,
     ) -> AnyElement {
+        const MAX_SHOWN: usize = 50;
         let p = self.nav.palette;
-        let mut sorted = members.to_vec();
-        sorted.sort_by(|a, b| {
+        let cmp = |a: &&argus_core::ProcessRow, b: &&argus_core::ProcessRow| {
             b.cpu
                 .total_cmp(&a.cpu)
                 .then_with(|| b.private_ws.cmp(&a.private_ws))
-        });
+                .then_with(|| a.pid.cmp(&b.pid))
+                .then_with(|| a.create_time.cmp(&b.create_time))
+        };
+        let total = members.len();
+        let mut sorted = members.to_vec();
+        if sorted.len() > MAX_SHOWN {
+            sorted.select_nth_unstable_by(MAX_SHOWN, cmp);
+            sorted.truncate(MAX_SHOWN);
+        }
+        sorted.sort_by(cmp);
         let mut list = div().flex().flex_col().gap(px(2.)).font_features(tabular());
         for member in sorted {
             let pid = member.pid;
@@ -1030,6 +1043,20 @@ impl Desktop {
                     this.act(FrontendAction::RevealProcess(target.clone()), window, cx)
                 }))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()),
+            );
+        }
+        if total > MAX_SHOWN {
+            list = list.child(
+                div()
+                    .px(px(8.))
+                    .py(px(4.))
+                    .text_size(theme::font(12.))
+                    .text_color(p.faint)
+                    .child(theme::counted(
+                        "history.table.rest",
+                        (total - MAX_SHOWN) as u64,
+                        &[],
+                    )),
             );
         }
         list.into_any_element()

@@ -13,19 +13,18 @@
   <a href="README.en.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/en-inactive-dark.svg"><img src="../docs/images/languages/en-inactive-light.svg" alt="English" height="32"></picture></a>
   <a href="README.es.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/es-inactive-dark.svg"><img src="../docs/images/languages/es-inactive-light.svg" alt="Español" height="32"></picture></a>
   <a href="README.de.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/de-inactive-dark.svg"><img src="../docs/images/languages/de-inactive-light.svg" alt="Deutsch" height="32"></picture></a>
-  <br>
   <a href="README.ja.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/ja-inactive-dark.svg"><img src="../docs/images/languages/ja-inactive-light.svg" alt="日本語" height="32"></picture></a>
+  <br>
   <a href="README.ko.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/ko-inactive-dark.svg"><img src="../docs/images/languages/ko-inactive-light.svg" alt="한국어" height="32"></picture></a>
   <a href="README.fr.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/fr-inactive-dark.svg"><img src="../docs/images/languages/fr-inactive-light.svg" alt="Français" height="32"></picture></a>
   <a href="README.ru.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/ru-inactive-dark.svg"><img src="../docs/images/languages/ru-inactive-light.svg" alt="Русский" height="32"></picture></a>
+  <a href="README.tr.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/tr-inactive-dark.svg"><img src="../docs/images/languages/tr-inactive-light.svg" alt="Türkçe" height="32"></picture></a>
   <a href="#argus"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/pt-BR-active-dark.svg"><img src="../docs/images/languages/pt-BR-active-light.svg" alt="Português (Brasil)" height="32"></picture></a>
   <a href="README.uk.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/uk-inactive-dark.svg"><img src="../docs/images/languages/uk-inactive-light.svg" alt="Українська" height="32"></picture></a>
 </p>
 <!-- languages:end -->
 
 <a href="https://argustask.com/en/"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/website/pt-BR-dark.svg"><img src="../docs/images/website/pt-BR-light.svg" alt="Site e demonstração"></picture></a>
-
-Explore a interface interativa e o tour de recursos no [site oficial](https://argustask.com/en/) (em inglês) direto no navegador, sem precisar baixar ou instalar.
 
 [![Última versão](https://img.shields.io/github/v/release/Ray-lea/Argus?include_prereleases=&sort=semver&label=%C3%9Altima+vers%C3%A3o&color=2f80ed)](https://github.com/Ray-lea/Argus/releases)
 [![Downloads](https://img.shields.io/github/downloads/Ray-lea/Argus/total?label=Downloads&color=2ea44f)](https://github.com/Ray-lea/Argus/releases)
@@ -36,7 +35,7 @@ Explore a interface interativa e o tour de recursos no [site oficial](https://ar
 <a href="https://trendshift.io/repositories/310031?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-310031" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/310031/daily?language=Rust" alt="Ray-lea/Argus | Trendshift Rust" width="250" height="55"/></a>
 <a href="https://upstar.dev/r/Ray-lea/Argus"><picture><source media="(prefers-color-scheme: dark)" srcset="https://upstar.dev/badge/Ray-lea/Argus/day/windows-dark.svg"><img alt="Upstar: #1 Riser Of The Day in Windows, December 6, 2026" src="https://upstar.dev/badge/Ray-lea/Argus/day/windows.svg" width="250" height="55"></picture></a>
 
-[Recursos](#features) · [Download](#download) · [Compilar a partir do código-fonte](#build-from-source) · [Atalhos de teclado](#keyboard-shortcuts) · [Documentação](#documentation) · [Comunidade](#community)
+[Recursos](#features) · [Comparação](#comparison) · [Download](#download) · [Documentação](#documentation) · [Comunidade](#community)
 
 </div>
 
@@ -53,18 +52,18 @@ Explore a interface interativa e o tour de recursos no [site oficial](https://ar
 
 O Argus consulta diretamente as interfaces nativas do Windows em Rust e constrói sua interface com componentes nativos do GPUI Kit, com gráficos que fluem continuamente na taxa de atualização da tela. O nome vem de Argos Panoptes, o gigante de cem olhos da mitologia grega.
 
-<a id="star-history"></a>
+<a id="comparison"></a>
 
-## ⭐ Histórico de estrelas
+## ⚡ Comparação com o Gerenciador de Tarefas do Windows
 
-Se o Argus for útil no dia a dia, deixar uma estrela no GitHub é a forma mais direta de apoiar o projeto e ajudar mais pessoas a descobri-lo.
+| | Argus | Gerenciador de Tarefas do Windows |
+| --- | --- | --- |
+| Troca de página e ordenação | 41–232 ms | 458–1475 ms |
+| Histórico de uso de recursos | 30 dias por padrão; mostra os processos mais ativos em qualquer momento passado | Os gráficos de desempenho mostram os últimos 60 segundos |
+| Leituras de hardware | Temperatura da CPU (requer os sensores do kernel) e potência, integridade dos discos e atributos SMART | Sem temperatura da CPU nem integridade dos discos |
+| Diagnóstico | Arquivos em uso, conexões e portas, alertas de vazamento de recursos | Não disponível; conexões e identificadores de arquivo exigem o Monitor de Recursos |
 
-<a href="https://www.star-history.com/#Ray-lea/Argus&Date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=Ray-lea/Argus&type=Date&theme=dark">
-    <img src="https://api.star-history.com/svg?repos=Ray-lea/Argus&type=Date" alt="Evolução do número de estrelas do Argus">
-  </picture>
-</a>
+Os tempos são medianas do clique até a exibição da tela de destino no mesmo PC, em quatro operações comuns; outras duas operações quase não diferem. A comparação completa e as condições de medição estão em [Comparação com o Gerenciador de Tarefas do Windows](../docs-en/start/comparison.md) (em inglês).
 
 <a id="features"></a>
 
@@ -72,8 +71,8 @@ Se o Argus for útil no dia a dia, deixar uma estrela no GitHub é a forma mais 
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-pt-BR-dark.svg"><img src="../docs/images/features/processes-pt-BR-light.svg" width="390" alt="A página Processos alterna da visualização por aplicativos para a árvore de processos e pesquisa code para filtrar o Visual Studio Code e seus processos filhos"></picture><br><b>Processos</b>: visualização por aplicativos, árvore de processos ou lista, com pesquisa, ordenação e finalização de árvore de processos. Selecione vários processos para finalizá-los ou alterar a prioridade em lote.</td>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-pt-BR-dark.svg"><img src="../docs/images/features/performance-pt-BR-light.svg" width="390" alt="A página Desempenho exibe utilização, velocidade, temperatura e potência da CPU, com gráficos individuais para cada núcleo P e E"></picture><br><b>Desempenho</b>: uso por núcleo, frequência, temperatura e potência da CPU, além de memória, discos, rede e GPU</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-pt-BR-dark.svg"><img src="../docs/images/features/processes-pt-BR-light.svg" width="390" alt="A página Processos alterna da visualização por aplicativos para a árvore de processos e pesquisa code para filtrar o Visual Studio Code e seus processos filhos"></picture><br><b>Processos</b>: visualização por aplicativos, árvore de processos ou lista, com pesquisa, ordenação e finalização de árvore de processos. Selecione vários processos para finalizá-los ou alterar a prioridade em lote. Programas que parecem vazar identificadores ou processos são marcados.</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-pt-BR-dark.svg"><img src="../docs/images/features/performance-pt-BR-light.svg" width="390" alt="A página Desempenho exibe utilização, velocidade, temperatura e potência da CPU, com gráficos individuais para cada núcleo P e E"></picture><br><b>Desempenho</b>: uso por núcleo, frequência, temperatura e potência da CPU, além de memória, discos (com integridade e atributos SMART), rede e GPU</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/history-pt-BR-dark.svg"><img src="../docs/images/features/history-pt-BR-light.svg" width="390" alt="Na página Histórico, seleciona-se 3 dias no seletor de intervalo e clica-se em dois períodos no gráfico, exibindo abaixo os processos mais ativos de cada momento"></picture><br><b>Histórico</b>: escolha um intervalo de tempo e clique em qualquer ponto do gráfico para ver os processos mais ativos naquele momento</td>
@@ -99,7 +98,7 @@ Se o Argus for útil no dia a dia, deixar uma estrela no GitHub é a forma mais 
 </tr>
 <tr>
 <td width="50%" valign="top"><b>Atualizações integradas</b><br>Canais Estável e Beta, download em segundo plano e notas de versão no aplicativo</td>
-<td width="50%" valign="top"><b>Permissões</b><br>Todos os processos são visíveis com uma conta padrão; o serviço privilegiado e a execução como administrador são opcionais</td>
+<td width="50%" valign="top"><b>Permissões e privacidade</b><br>Todos os processos são visíveis com uma conta padrão; o serviço privilegiado e a execução como administrador são opcionais. Sem telemetria de uso nem relatórios automáticos de falhas (<a href="../PRIVACY.md#english">política de privacidade</a>, em inglês)</td>
 </tr>
 </table>
 
@@ -126,21 +125,15 @@ Os clientes de IA têm acesso somente leitura: não podem finalizar processos ne
 
 </details>
 
-<sub>Devido às limitações de espaço e formato de imagem de um README, as demonstrações acima são recriações simplificadas da interface do Argus com processos e dados fictícios. Elas servem apenas como referência visual; o aplicativo real prevalece.</sub>
+<sub>Devido às limitações de espaço e formato de imagem de um README, as demonstrações acima são recriações simplificadas da interface do Argus com processos e dados fictícios. Elas servem apenas como referência visual; o aplicativo real prevalece. Explore a interface interativa e o tour de recursos no [site oficial](https://argustask.com/en/) (em inglês) direto no navegador, sem precisar baixar ou instalar.</sub>
 
 <a id="download"></a>
 
 ## 📦 Download
 
-A [página oficial de downloads](https://argustask.com/en/download/) (em inglês) oferece a versão estável mais recente e seus hashes SHA-256. Todas as versões estão disponíveis em [GitHub Releases](https://github.com/Ray-lea/Argus/releases).
+A versão mais recente está disponível em [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) ou na [página oficial de downloads](https://argustask.com/en/download/) (em inglês).
 
-| Arquivo | Descrição |
-| --- | --- |
-| `Argus_<version>_x64-setup.exe` / `Argus_<version>_arm64-setup.exe` | **Instalador, recomendado.** Instala para todos os usuários em `Program Files`. A instalação e as atualizações exigem permissão de administrador. Compatível com atualizações integradas. |
-| `Argus_<version>_x64.exe` / `Argus_<version>_arm64.exe` | **Versão portátil.** Executável autônomo que compartilha configurações e histórico com a versão instalada. Não oferece atualizações automáticas. |
-| `SHA256SUMS.txt` | Hashes SHA-256 dos arquivos da versão. |
-
-[Política de assinatura de código](#code-signing-policy) · [Política de privacidade (inglês)](../PRIVACY.md#english)
+As diferenças entre a versão instalada e a versão portátil, a verificação dos downloads e as atualizações estão em [Instalação e atualizações](../docs-en/start/install.md) (em inglês).
 
 <a id="system-requirements"></a>
 
@@ -150,25 +143,6 @@ A [página oficial de downloads](https://argustask.com/en/download/) (em inglês
 - **Gráficos**: adaptador gráfico e driver compatíveis com DirectX 11.
 
 As versões do Windows verificadas, diferenças entre recursos e permissões necessárias estão detalhadas no [guia de compatibilidade](../docs-en/guide/hardware-data.md#system-compatibility) (em inglês).
-
-<a id="build-from-source"></a>
-
-## 🔧 Compilar a partir do código-fonte
-
-Requisitos:
-
-- Toolchain Rust `stable-x86_64-pc-windows-msvc` ou `stable-aarch64-pc-windows-msvc`, versão 1.100.0 ou posterior.
-- Node.js 26.x a partir da 26.13.1, ou 24.x LTS a partir da 24.22.3, e pnpm 12.26.0.
-- Visual Studio Build Tools com a carga de trabalho de desenvolvimento para desktop com C++.
-
-Execute no PowerShell na raiz do repositório:
-
-```powershell
-.\start.bat           # Desenvolvimento: recompila e reinicia ao alterar Rust ou recursos; se falhar, mantém a instância atual
-.\start.bat build     # Compilação de lançamento: gera target\release\argus.exe
-```
-
-O [guia de desenvolvimento](../docs-en/development/README.md) (em inglês) explica verificações de código, criação do instalador e limpeza de caches.
 
 <a id="keyboard-shortcuts"></a>
 
@@ -206,9 +180,28 @@ Os guias detalhados estão disponíveis em inglês. A [documentação on-line](h
 
 ## 💬 Comunidade
 
-[![Grupo do QQ 453803497](https://img.shields.io/badge/QQ-453803497-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/97YqJAQRNK) [![Canal do Telegram @argustask](https://img.shields.io/badge/Telegram-%40argustask-26A5E4?logo=telegram&logoColor=white)](https://t.me/argustask)
+[![GitHub Discussions](https://img.shields.io/badge/GitHub-Discussions-181717?logo=github&logoColor=white)](https://github.com/Ray-lea/Argus/discussions) [![Grupo do QQ 453803497](https://img.shields.io/badge/QQ-453803497-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/97YqJAQRNK) [![Canal do Telegram @argustask](https://img.shields.io/badge/Telegram-%40argustask-26A5E4?logo=telegram&logoColor=white)](https://t.me/argustask)
 
-O grupo do QQ (em chinês) permite relatar problemas, sugerir recursos e trocar experiências com outros usuários. O canal do Telegram publica avisos de novas versões e novidades do projeto. Ambos também podem ser abertos pelo Argus em **Sobre → Entrar no grupo do QQ** e **Sobre → Entrar no canal**.
+Perguntas sobre o uso podem ser feitas no [GitHub Discussions](https://github.com/Ray-lea/Argus/discussions/categories/q-a). O grupo do QQ (em chinês) permite relatar problemas, sugerir recursos e trocar experiências com outros usuários. O canal do Telegram publica avisos de novas versões e novidades do projeto. Ambos também podem ser abertos pelo Argus em **Sobre → Entrar no grupo do QQ** e **Sobre → Entrar no canal**.
+
+<a id="build-from-source"></a>
+
+## 🔧 Compilar a partir do código-fonte
+
+Requisitos:
+
+- Toolchain Rust `stable-x86_64-pc-windows-msvc` ou `stable-aarch64-pc-windows-msvc`, versão 1.100.0 ou posterior.
+- Node.js 26.x a partir da 26.13.1, ou 24.x LTS a partir da 24.22.3, e pnpm 12.26.0.
+- Visual Studio Build Tools com a carga de trabalho de desenvolvimento para desktop com C++.
+
+Execute no PowerShell na raiz do repositório:
+
+```powershell
+.\start.bat           # Desenvolvimento: recompila e reinicia ao alterar Rust ou recursos; se falhar, mantém a instância atual
+.\start.bat build     # Compilação de lançamento: gera target\release\argus.exe
+```
+
+O [guia de desenvolvimento](../docs-en/development/README.md) (em inglês) explica verificações de código, criação do instalador e limpeza de caches.
 
 <a id="contributing"></a>
 
@@ -267,11 +260,20 @@ Agradecemos à comunidade [LINUX DO](https://linux.do/) pelo apoio.
 </p>
 <!-- supporters:end -->
 
-<a id="license"></a>
+<a id="star-history"></a>
 
-## 📄 Licença
+## ⭐ Histórico de estrelas e reconhecimento
 
-O Argus é software livre distribuído sob a [Licença Pública Geral Affero da GNU](../LICENSE), versão 3 ou, à sua escolha, qualquer versão posterior (`AGPL-3.0-or-later`).
+Se o Argus for útil no dia a dia, deixar uma estrela no GitHub é a forma mais direta de apoiar o projeto e ajudar mais pessoas a descobri-lo.
+
+<a href="https://www.star-history.com/#Ray-lea/Argus&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=Ray-lea/Argus&type=Date&theme=dark">
+    <img src="https://api.star-history.com/svg?repos=Ray-lea/Argus&type=Date" alt="Evolução do número de estrelas do Argus">
+  </picture>
+</a>
+
+App em destaque na [vitrine oficial do GPUI Kit](https://gpui-kit.com/apps/) e incluído na [edição 422 do Tech Enthusiast Weekly de Ruan Yifeng](https://www.ruanyifeng.com/blog/2026/12/weekly-issue-422.html) (em chinês).
 
 <a href="https://next.ossinsight.io/widgets/official/compose-recent-active-contributors?repo_id=1415551131&limit=30" target="_blank" style="display: block" align="center">
   <picture>
@@ -281,6 +283,12 @@ O Argus é software livre distribuído sob a [Licença Pública Geral Affero da 
 </a>
 
 <!-- Made with [OSS Insight](https://ossinsight.io/) -->
+
+<a id="license"></a>
+
+## 📄 Licença
+
+O Argus é software livre distribuído sob a [Licença Pública Geral Affero da GNU](../LICENSE), versão 3 ou, à sua escolha, qualquer versão posterior (`AGPL-3.0-or-later`).
 
 <div align="center">
 <br>

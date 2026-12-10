@@ -30,6 +30,44 @@
       "title": "Bandeja do sistema e componentes",
       "desc": "Inclui o ícone da bandeja, o painel rápido, o comportamento ao fechar a janela e a taxa de atualização em segundo plano.",
       "open": "Abrir Componentes"
+    },
+    "show": {
+      "title": "Mostrar o ícone da bandeja",
+      "desc": "Quando desativado, o Argus continua em execução em segundo plano; a amostragem, o histórico e as regras continuam funcionando.",
+      "onlyRelaunch": "O atalho global, o monitor da barra de tarefas e o monitor da área de trabalho estão desativados: depois de fechar a janela, só será possível abri-la iniciando o Argus novamente."
+    },
+    "hide": {
+      "title": "Ocultar o ícone da bandeja?",
+      "intro": "O Argus continuará em execução em segundo plano; a amostragem, o histórico e as regras seguem normalmente.",
+      "lost": "Indisponível enquanto oculto",
+      "icon": {
+        "title": "Ícone da bandeja",
+        "desc": "O Argus deixa de aparecer na área de notificação, e não é mais possível mostrar ou ocultar a janela clicando no ícone."
+      },
+      "card": {
+        "title": "Cartão ao passar o cursor",
+        "desc": "As leituras em tempo real exibidas enquanto o cursor permanece sobre o ícone."
+      },
+      "panel": {
+        "title": "Painel rápido",
+        "desc": "Leituras em tempo real, os processos mais ativos e ações comuns, abertos ao clicar com o botão direito no ícone."
+      },
+      "menu": {
+        "title": "Menu da bandeja",
+        "desc": "Ações comuns, abertas ao clicar com o botão direito no ícone."
+      },
+      "notify": {
+        "title": "Notificações de nova versão",
+        "desc": "Nenhuma notificação do Windows é enviada; o aviso aparece na janela quando ela for aberta."
+      },
+      "ways": "A janela ainda pode ser aberta por",
+      "way": {
+        "taskbar": "Clique no monitor da barra de tarefas",
+        "desktop": "Clique duplo no monitor da área de trabalho",
+        "relaunch": "Iniciar o Argus novamente"
+      },
+      "later": "O ícone da bandeja pode ser exibido novamente a qualquer momento na página Componentes.",
+      "confirm": "Ocultar ícone"
     }
   },
   "metrics": {
@@ -211,7 +249,7 @@
     "desc": "Exibe as leituras escolhidas na barra de tarefas. Clique para exibir ou ocultar a janela; clique com o botão direito para abrir um painel e ajustar o estilo e as leituras exibidas.",
     "place": {
       "title": "Posição",
-      "desc": "“Lado esquerdo” aplica-se apenas à barra de tarefas do Windows 11 com botões centralizados, e corresponde ao topo em barras verticais. Nos demais casos, o monitor aparece ao lado da bandeja.",
+      "desc": "“Lado esquerdo” corresponde ao topo em barras de tarefas verticais. Se os botões da barra de tarefas nativa do Windows 11 estiverem alinhados à esquerda, o monitor continua aparecendo ao lado da bandeja.",
       "tray": "Ao lado da bandeja",
       "start": "Lado esquerdo"
     },
@@ -233,6 +271,7 @@
     },
     "panel": {
       "settings": "Configurações de componentes…",
+      "adjust": "Ajustar posição",
       "hide": "Desativar monitor da barra de tarefas"
     },
     "rows": {
@@ -374,6 +413,34 @@
       "title": "Fonte",
       "desc": "Fonte do texto do monitor da barra de tarefas, definida separadamente da fonte da interface, nos quatro estilos. Caracteres ausentes na fonte usam as fontes do sistema.",
       "unsuitable": "A fonte {name} não consegue exibir as leituras. A fonte padrão está em uso."
+    },
+    "offset": {
+      "title": "Deslocamento",
+      "trayDesc": "Espaço entre o monitor e a bandeja, para abrir lugar para widgets que outros aplicativos colocam na barra de tarefas; medido na escala de 100%.",
+      "startDesc": "Espaço entre o monitor e a borda esquerda da barra de tarefas, para abrir lugar para widgets que outros aplicativos colocam nela; medido na escala de 100%.",
+      "topDesc": "Espaço entre o monitor e o topo da barra de tarefas, para abrir lugar para widgets que outros aplicativos colocam nela; medido na escala de 100%.",
+      "unit": "px",
+      "pixels": "Pixels",
+      "reset": "Restaurar padrão",
+      "roomLeft": "Pode mover mais {count} px para a esquerda sem ocultar leituras; a marca indica a posição mais distante.",
+      "roomRight": "Pode mover mais {count} px para a direita sem ocultar leituras; a marca indica a posição mais distante.",
+      "roomUp": "Pode mover mais {count} px para cima sem ocultar leituras; a marca indica a posição mais distante.",
+      "roomDown": "Pode mover mais {count} px para baixo sem ocultar leituras; a marca indica a posição mais distante.",
+      "farthest": "Na posição mais distante em que todas as leituras são exibidas.",
+      "cut": {
+        "one": "Espaço insuficiente: {count} leitura não é exibida e aparece como +{count} na barra de tarefas.",
+        "many": "Espaço insuficiente: {count} leituras não são exibidas e aparecem como +{count} na barra de tarefas.",
+        "other": "Espaço insuficiente: {count} leituras não são exibidas e aparecem como +{count} na barra de tarefas."
+      },
+      "unknown": "Quando o monitor da barra de tarefas for exibido, a posição mais distante em que todas as leituras aparecem será marcada aqui."
+    },
+    "adjust": {
+      "title": "Ajustar a posição do monitor da barra de tarefas",
+      "fromTray": "Da bandeja",
+      "fromStart": "Da borda esquerda",
+      "fromTop": "Da borda superior",
+      "hint": "Arraste o monitor para movê-lo; ele se ajusta à borda e ao ponto mais distante que mostra todas as leituras. Clicar em outro lugar também conclui.",
+      "done": "Concluir"
     }
   },
   "planned": {

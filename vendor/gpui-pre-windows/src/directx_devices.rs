@@ -28,6 +28,99 @@ pub(crate) use adapter_selection::{adapter_target, list_hardware_adapters, log_r
 #[path = "device_fallback.rs"]
 pub(crate) mod device_fallback;
 
+thread_local! {
+    static QUIET_RECOVERY_LOGS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub(crate) fn recovery_logs_quiet() -> bool {
+    QUIET_RECOVERY_LOGS.with(std::cell::Cell::get)
+}
+
+pub(crate) struct QuietRecoveryLogsGuard(bool);
+
+impl QuietRecoveryLogsGuard {
+    pub(crate) fn enter(quiet: bool) -> Self {
+        let prev = QUIET_RECOVERY_LOGS.with(|flag| flag.replace(quiet));
+        Self(prev)
+    }
+}
+
+impl Drop for QuietRecoveryLogsGuard {
+    fn drop(&mut self) {
+        QUIET_RECOVERY_LOGS.with(|flag| flag.set(self.0));
+    }
+}
+
+const DEVICE_RECOVERY_DELAYS_MS: &[u64] = &[0, 150, 200, 300, 400, 500, 600, 750, 900, 1000];
+
+/// Sleeps for `duration` in short slices, returning `false` promptly when `stop`
+/// is set so shutdown never waits on a multi-second GPU recovery backoff.
+pub(crate) fn sleep_interruptible(
+    duration: std::time::Duration,
+    stop: &std::sync::atomic::AtomicBool,
+) -> bool {
+    let deadline = std::time::Instant::now() + duration;
+    loop {
+        if stop.load(std::sync::atomic::Ordering::Acquire) {
+            return false;
+        }
+        let Some(remaining) = deadline.checked_duration_since(std::time::Instant::now()) else {
+            return true;
+        };
+        std::thread::sleep(remaining.min(std::time::Duration::from_millis(50)));
+    }
+}
+
+pub(crate) fn try_to_recover_devices<T>(
+    stop: &std::sync::atomic::AtomicBool,
+    mut f: impl FnMut() -> Result<T>,
+) -> Result<T> {
+    let mut last = None;
+    for &delay_ms in DEVICE_RECOVERY_DELAYS_MS {
+        if delay_ms > 0 && !sleep_interruptible(std::time::Duration::from_millis(delay_ms), stop) {
+            return Err(anyhow::anyhow!(
+                "DirectXDevices recovery interrupted by shutdown"
+            ));
+        }
+        if stop.load(std::sync::atomic::Ordering::Acquire) {
+            return Err(anyhow::anyhow!(
+                "DirectXDevices recovery interrupted by shutdown"
+            ));
+        }
+        match f() {
+            Ok(value) => return Ok(value),
+            Err(err) => last = Some(err),
+        }
+    }
+    Err(last.unwrap())
+        .context("DirectXDevices failed to recover from lost device after progressive backoff")
+}
+
+pub(crate) fn try_to_recover_from_device_lost_until<T>(
+    stop: &std::sync::atomic::AtomicBool,
+    mut f: impl FnMut() -> Result<T>,
+) -> Result<T> {
+    let mut last = None;
+    for i in 0..5u64 {
+        if i > 0 && !sleep_interruptible(std::time::Duration::from_millis(100 + i * 10), stop) {
+            return Err(anyhow::anyhow!(
+                "DirectXDevices recovery interrupted by shutdown"
+            ));
+        }
+        if stop.load(std::sync::atomic::Ordering::Acquire) {
+            return Err(anyhow::anyhow!(
+                "DirectXDevices recovery interrupted by shutdown"
+            ));
+        }
+        match f() {
+            Ok(value) => return Ok(value),
+            Err(err) => last = Some(err),
+        }
+    }
+    Err(last.unwrap())
+        .context("DirectXRenderer failed to recover from lost device after multiple attempts")
+}
+
 pub(crate) fn try_to_recover_from_device_lost<T>(mut f: impl FnMut() -> Result<T>) -> Result<T> {
     (0..5)
         .map(|i| {
@@ -165,10 +258,12 @@ pub(super) fn get_adapter(
             continue;
         }
         if adapter_selection::is_excluded(desc.as_ref().ok(), excluded) {
-            log::info!(
-                target: "argus::graphics",
-                "DirectX adapter skipped; index={adapter_index}; excluded after a failed window",
-            );
+            if !recovery_logs_quiet() {
+                log::info!(
+                    target: "argus::graphics",
+                    "DirectX adapter skipped; index={adapter_index}; excluded after a failed window",
+                );
+            }
             continue;
         }
         if let Ok(selected) =
@@ -193,7 +288,8 @@ pub(super) fn try_adapter(
     ID3D11DeviceContext,
     D3D_FEATURE_LEVEL,
 )> {
-    if let Ok(desc) = desc {
+    let quiet = recovery_logs_quiet();
+    if !quiet && let Ok(desc) = desc {
         log::info!(
             target: "argus::graphics",
             "DirectX adapter initialization; index={adapter_index}; vendor_id=0x{:04X}; device_id=0x{:04X}; software={software}",
@@ -215,26 +311,30 @@ pub(super) fn try_adapter(
     log::info!(target: "argus_startup", "phase=graphics.device; instance={adapter_index}; end; success={}", result.is_ok());
     match result {
         Ok(device) => {
-            log::info!(
-                target: "argus::graphics",
-                "DirectX adapter selected; index={adapter_index}; feature_level=0x{:04X}; display_outputs={}",
-                feature_level.0 as u32,
-                device_fallback::display_outputs(&adapter),
-            );
+            if !quiet {
+                log::info!(
+                    target: "argus::graphics",
+                    "DirectX adapter selected; index={adapter_index}; feature_level=0x{:04X}; display_outputs={}",
+                    feature_level.0 as u32,
+                    device_fallback::display_outputs(&adapter),
+                );
+            }
             Ok((adapter, device, context.unwrap(), feature_level))
         }
         Err(error) => {
-            if let Some(error) = error.downcast_ref::<windows::core::Error>() {
-                log::warn!(
-                    target: "argus::graphics",
-                    "DirectX adapter initialization failed; index={adapter_index}; code=0x{:08X}",
-                    error.code().0 as u32,
-                );
-            } else {
-                log::warn!(
-                    target: "argus::graphics",
-                    "DirectX adapter initialization failed; index={adapter_index}; required feature unavailable",
-                );
+            if !quiet {
+                if let Some(error) = error.downcast_ref::<windows::core::Error>() {
+                    log::warn!(
+                        target: "argus::graphics",
+                        "DirectX adapter initialization failed; index={adapter_index}; code=0x{:08X}",
+                        error.code().0 as u32,
+                    );
+                } else {
+                    log::warn!(
+                        target: "argus::graphics",
+                        "DirectX adapter initialization failed; index={adapter_index}; required feature unavailable",
+                    );
+                }
             }
             Err(error)
         }

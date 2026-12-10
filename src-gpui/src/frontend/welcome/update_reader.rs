@@ -690,7 +690,7 @@ impl Desktop {
             .overlay
             .errors
             .get("install")
-            .cloned()
+            .map(|error| error.text.clone())
             .or_else(|| {
                 status
                     .filter(|_| state == Some(UpdatePhase::Error))

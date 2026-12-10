@@ -351,13 +351,36 @@ mod native {
         Ok(())
     }
 
-    fn taskbar(pid: u32) -> Option<HWND> {
+    enum Taskbar {
+        Owned(HWND),
+        Foreign,
+        Missing,
+    }
+
+    fn find_taskbar(pid: u32, require_visible: bool) -> Taskbar {
         let Ok(taskbar) = (unsafe { FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null()) }) else {
-            return None;
+            return Taskbar::Missing;
         };
+        if taskbar.0.is_null() {
+            return Taskbar::Missing;
+        }
         let mut owner = 0;
         unsafe { GetWindowThreadProcessId(taskbar, Some(&mut owner)) };
-        (owner == pid && unsafe { IsWindowVisible(taskbar) }.as_bool()).then_some(taskbar)
+        if owner != 0 && owner != pid {
+            return Taskbar::Foreign;
+        }
+        if owner == pid && (!require_visible || unsafe { IsWindowVisible(taskbar) }.as_bool()) {
+            Taskbar::Owned(taskbar)
+        } else {
+            Taskbar::Missing
+        }
+    }
+
+    fn taskbar(pid: u32) -> Option<HWND> {
+        match find_taskbar(pid, true) {
+            Taskbar::Owned(hwnd) => Some(hwnd),
+            Taskbar::Foreign | Taskbar::Missing => None,
+        }
     }
 
     pub(super) fn responsive(window: HWND) -> bool {
@@ -427,10 +450,12 @@ mod native {
             WAIT_TIMEOUT => {}
             _ => return Err(RestartError::new(ErrorKind::Shutdown, 1460).at(Stage::Shutdown)),
         }
-        log::warn!(
-            "Explorer restart: exit timed out; completing original shutdown; old_pid={}",
-            unsafe { GetProcessId(process) }
-        );
+        if graceful_ms > 0 {
+            log::warn!(
+                "Explorer restart: exit timed out; completing original shutdown; old_pid={}",
+                unsafe { GetProcessId(process) }
+            );
+        }
         let terminated = unsafe { TerminateProcess(process, 1460) };
         // Natural exit can win the race with TerminateProcess, including an
         // already-started teardown. Always wait for completion before proceeding.
@@ -452,29 +477,70 @@ mod native {
 
     fn restart_shell(shell: Shell) -> Result<(), RestartError> {
         let old = shell.identity;
-        let tray = taskbar(old.pid).ok_or_else(|| RestartError::new(ErrorKind::Unsupported, 50))?;
-        if !responsive(unsafe { GetShellWindow() }) || !responsive(tray) {
-            return Err(RestartError::new(ErrorKind::Shutdown, 1460).at(Stage::Shutdown));
-        }
+        // Reject third-party taskbar replacements before touching the shell,
+        // while still allowing recovery when Explorer's own taskbar is hidden,
+        // hung, or already destroyed.
+        let tray = match find_taskbar(old.pid, false) {
+            Taskbar::Foreign => return Err(RestartError::new(ErrorKind::Unsupported, 50)),
+            Taskbar::Owned(hwnd) => Some(hwnd),
+            Taskbar::Missing => None,
+        };
+        let graceful =
+            tray.is_some_and(|tray| responsive(unsafe { GetShellWindow() }) && responsive(tray));
+        // Prepare the replacement shell using kernel handles before ending the
+        // old shell; this works even when Explorer's message loop is already hung.
         let prepared = process::Prepared::new(&shell)?;
-        if current() != Some(old) || taskbar(old.pid) != Some(tray) {
+        if current() != Some(old) {
             return Err(RestartError::new(ErrorKind::Stale, 1168));
         }
+        // Re-check taskbar ownership after preparing the replacement so a
+        // third-party shell that appeared in between is rejected before ending
+        // the existing Explorer.
+        let live_tray = find_taskbar(old.pid, false);
+        if matches!(live_tray, Taskbar::Foreign) {
+            return Err(RestartError::new(ErrorKind::Unsupported, 50));
+        }
         log::info!(
-            "Explorer restart: replacement prepared; old_pid={}",
+            "Explorer restart: replacement prepared; old_pid={}; graceful={graceful}",
             old.pid
         );
-        // Explorer's own Exit Explorer request (also used by ExplorerPatcher's
-        // ExitExplorer) avoids Restart Manager's session-ending notifications.
-        unsafe { PostMessageW(Some(tray), EXIT_EXPLORER, WPARAM(0), LPARAM(0)) }
-            .map_err(|e| RestartError::win(ErrorKind::Shutdown, e).at(Stage::Shutdown))?;
-        // A vanished window alone is not proof that teardown finished. Complete
-        // the requested shutdown before resuming a replacement shell.
-        let forced = finish_shutdown(shell.process.0, 5000, 5000)?;
+        let (forced, graceful_sent) = if let (true, Some(tray)) = (graceful, tray) {
+            let still_owned = matches!(live_tray, Taskbar::Owned(cur) if cur == tray);
+            if !still_owned {
+                log::warn!(
+                    "Explorer restart: taskbar changed before exit; forcing shutdown; old_pid={}",
+                    old.pid
+                );
+                (finish_shutdown(shell.process.0, 0, 5000)?, false)
+            } else if let Err(e) =
+                // Explorer's own Exit Explorer request (also used by ExplorerPatcher's
+                // ExitExplorer) avoids Restart Manager's session-ending notifications.
+                unsafe {
+                    PostMessageW(Some(tray), EXIT_EXPLORER, WPARAM(0), LPARAM(0))
+                }
+            {
+                log::warn!(
+                    "Explorer restart: exit post failed (0x{:08X}); forcing shutdown; old_pid={}",
+                    e.code().0 as u32,
+                    old.pid
+                );
+                (finish_shutdown(shell.process.0, 0, 5000)?, false)
+            } else {
+                // A vanished window alone is not proof that teardown finished. Complete
+                // the requested shutdown before resuming a replacement shell.
+                (finish_shutdown(shell.process.0, 5000, 5000)?, true)
+            }
+        } else {
+            log::warn!(
+                "Explorer restart: shell unresponsive or taskbar missing; forcing shutdown; old_pid={}",
+                old.pid
+            );
+            (finish_shutdown(shell.process.0, 0, 5000)?, false)
+        };
         drop(shell);
-        // A forced exit may trigger Windows' own shell recovery. Give that shell a
-        // chance to settle; do not launch a second Explorer over an existing shell.
-        if forced && wait_ready(old, Duration::from_secs(2)) {
+        // Any non-graceful or forced exit may trigger Windows' own AutoRestartShell
+        // recovery. Give that shell a chance to settle; do not launch a second Explorer.
+        if (forced || !graceful_sent) && wait_ready(old, Duration::from_secs(2)) {
             log::info!(
                 "Explorer restart: system recovered desktop; new_pid={}",
                 shell_pid()

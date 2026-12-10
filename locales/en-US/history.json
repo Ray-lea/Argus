@@ -306,6 +306,7 @@
   },
   "error": {
     "directory": "Choose a writable folder given by its full path; the new and the current location cannot contain each other.",
+    "standardRights": "Argus running with standard permissions cannot write to this folder, so history would not be saved after a start with standard permissions. Choose another folder.",
     "move": "Could not move the history. Check whether the destination has files with the same names, and the access rights of both folders.",
     "save": "Could not save the history settings.",
     "open": "Could not open the history folder in File Explorer.",
@@ -397,5 +398,11 @@
   },
   "page": {
     "system": "System history"
+  },
+  "notSaved": {
+    "denied": "History is not being saved: Argus cannot write to the history folder.",
+    "full": "History is not being saved: the drive of the history folder is full.",
+    "other": "History is not being saved: writing to the history folder failed. See the diagnostic log for details.",
+    "locate": "Change location"
   }
 }

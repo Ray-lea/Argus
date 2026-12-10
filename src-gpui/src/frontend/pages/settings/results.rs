@@ -74,7 +74,7 @@ impl Desktop {
                 if let AppReply::SensorDriverForeign(message) = reply {
                     self.overlay
                         .errors
-                        .insert("sensors".into(), message.clone());
+                        .insert("sensors".into(), message.clone().into());
                     self.ask(
                         label("sensorSetup.replaceTitle"),
                         label("sensorSetup.replaceBody"),
@@ -136,10 +136,27 @@ impl Desktop {
             "history_move" | "history_reset_dir" => {
                 self.overlay.busy.remove("historyMove");
                 self.perf.history_move_to = None;
-                self.notify_toast(
-                    ToastKind::Success,
-                    label("settings.data.history.place.moved"),
-                );
+                // Copies the folder given up could not delete are left to
+                // the user, who needs to hear where they are.
+                let left = match reply {
+                    AppReply::Settings(view) => view.history_left_behind.as_ref(),
+                    _ => None,
+                };
+                match left {
+                    Some(left) => self.notify_toast_for(
+                        ToastKind::Info,
+                        theme::counted(
+                            "settings.data.history.place.leftBehind",
+                            left.files as u64,
+                            &[("dir", &left.dir)],
+                        ),
+                        15000,
+                    ),
+                    None => self.notify_toast(
+                        ToastKind::Success,
+                        label("settings.data.history.place.moved"),
+                    ),
+                }
                 self.request(
                     AppCommand::HistoryUsage,
                     Some(Answer::HistoryUsage),
@@ -207,14 +224,14 @@ impl Desktop {
     ) -> bool {
         use crate::app_command::{AppCommand, HostActionError, RequestMeta};
         let wrapped = |key: &str| argus_core::i18n::format(key, &[("error", &message)]);
+        // As the card shows it, with the guide's section on resolving it.
+        let failure = || CardError::new(message.to_owned(), error.help());
         match command {
             "manage_privileged_service" => {
                 self.overlay.busy.remove("privilege");
                 self.note_service_action_end();
                 self.overlay.privilege_action = None;
-                self.overlay
-                    .errors
-                    .insert("privilege".into(), message.to_owned());
+                self.overlay.errors.insert("privilege".into(), failure());
                 self.held.forget(&Answer::Privilege);
                 self.request(
                     AppCommand::PrivilegedServiceStatus,
@@ -231,21 +248,19 @@ impl Desktop {
                 self.held.privilege = crate::frontend::held::Heard::Nothing;
                 self.overlay
                     .errors
-                    .insert("privilegeStatus".into(), message.to_owned());
+                    .insert("privilegeStatus".into(), failure());
             }
             "open_native_task_manager" => {
                 self.overlay.busy.remove("nativeTaskmgr");
                 self.overlay.errors.insert(
                     "taskmgr".into(),
-                    tr!("settings.taskManager.openNativeFailed", error = message),
+                    tr!("settings.taskManager.openNativeFailed", error = message).into(),
                 );
             }
             "manage_task_manager" => {
                 self.overlay.busy.remove("taskmgr");
                 self.overlay.taskmgr_action = None;
-                self.overlay
-                    .errors
-                    .insert("taskmgr".into(), message.to_owned());
+                self.overlay.errors.insert("taskmgr".into(), failure());
                 self.held.forget(&Answer::Taskmgr);
                 self.request(
                     AppCommand::TaskManagerStatus,
@@ -257,22 +272,20 @@ impl Desktop {
             }
             "set_kernel_sensors" => {
                 self.overlay.busy.remove("sensors");
-                self.overlay
-                    .errors
-                    .insert("sensors".into(), message.to_owned());
+                self.overlay.errors.insert("sensors".into(), failure());
             }
             "administrator_status" => {
                 self.overlay.busy.remove("administratorStatus");
                 self.overlay
                     .errors
-                    .insert("administratorStatus".into(), message.to_owned());
+                    .insert("administratorStatus".into(), failure());
             }
             "set_administrator_mode" => {
                 // The card reads the state again, showing it as busy meanwhile.
                 self.overlay.busy.remove("administrator");
                 self.overlay
                     .errors
-                    .insert("administrator".into(), message.to_owned());
+                    .insert("administrator".into(), failure());
                 self.overlay.busy.insert("administratorStatus".into());
                 self.request(
                     AppCommand::AdministratorStatus,
@@ -333,7 +346,7 @@ impl Desktop {
                 } else {
                     self.overlay
                         .errors
-                        .insert("install".into(), message.to_owned());
+                        .insert("install".into(), message.to_owned().into());
                 }
             }
             // Both take effect before they are saved (`OnMain::Saving`): a

@@ -15,6 +15,7 @@
     "off": "Desativado"
   },
   "refreshStatus": "Atualizar status",
+  "errorHelp": "Como resolver",
   "vitals": {
     "title": "Faixa de resumo de processos",
     "desc": "O modo automático recolhe a faixa de resumo quando não há espaço suficiente na janela.",
@@ -87,8 +88,8 @@
     "navigation": "Alternar páginas",
     "cyclePages": "Próxima página / página anterior",
     "pauseTitle": "Pausar enquanto pressionado",
-    "searchTitle": "Pesquisar processos",
-    "search": "Vai para a pesquisa de processos. A tecla / também funciona quando você não está digitando e, na página Processos, digitar uma letra ou um número inicia uma pesquisa.",
+    "searchTitle": "Pesquisar",
+    "search": "Pesquisa na página atual, ou vai para a pesquisa de processos quando a página não tem caixa de pesquisa. A tecla / também funciona quando você não está digitando e, na página Processos, digitar uma letra ou um número inicia uma pesquisa.",
     "runTask": "Inicia um programa ou abre um arquivo ou pasta em qualquer página. Inativo durante a digitação.",
     "pause": "Mantenha pressionado para pausar atualizações em Processos ou Desempenho; solte para voltar ao estado anterior.",
     "end": "Encerra o processo ou grupo de aplicativos selecionado, com confirmação.",
@@ -436,7 +437,12 @@
         "pause": "A gravação é pausada durante a movimentação e retomada automaticamente ao concluir.",
         "moveAndChange": "Mover e alterar",
         "changeOnly": "Alterar local",
-        "moved": "O local do histórico foi alterado."
+        "moved": "O local do histórico foi alterado.",
+        "leftBehind": {
+          "one": "O local do histórico foi alterado. Não foi possível excluir {count} arquivo do local anterior; ele pode ser excluído manualmente: {dir}",
+          "many": "O local do histórico foi alterado. Não foi possível excluir {count} arquivos do local anterior; eles podem ser excluídos manualmente: {dir}",
+          "other": "O local do histórico foi alterado. Não foi possível excluir {count} arquivos do local anterior; eles podem ser excluídos manualmente: {dir}"
+        }
       },
       "part": "{name} {size}",
       "parts": {
@@ -563,7 +569,8 @@
     },
     "notify": {
       "title": "Notificar quando houver uma nova versão",
-      "desc": "Quando a janela está oculta na bandeja do sistema ou em segundo plano, uma notificação do Windows avisa sobre novas versões. Clique nela para ver as novidades. Quando desativado, o aviso aparece apenas na janela."
+      "desc": "Quando a janela está oculta na bandeja do sistema ou em segundo plano, uma notificação do Windows avisa sobre novas versões. Clique nela para ver as novidades. Quando desativado, o aviso aparece apenas na janela.",
+      "trayHidden": "O ícone da bandeja está oculto: as novas versões são avisadas na janela quando ela for aberta."
     }
   },
   "about": {

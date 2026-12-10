@@ -39,6 +39,19 @@ pub struct SettingsView<E> {
     /// The saved settings could not be read at start (`SettingsStore::unread`):
     /// these are the defaults, and no change is saved this run.
     pub unread: bool,
+    /// Only in the answer to a change of the history folder: the record
+    /// files the folder given up kept because they could not be deleted.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub history_left_behind: Option<HistoryLeftBehind>,
+}
+
+/// Record files a change of the history folder left in the folder it gave
+/// up, because they could not be deleted there: copies of what was moved.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HistoryLeftBehind {
+    pub dir: String,
+    pub files: usize,
 }
 
 /// The stored settings read through the view, as its JSON tells them: on the
@@ -60,6 +73,7 @@ impl<E> Default for SettingsView<E> {
             default_hotkey: DEFAULT_HOTKEY,
             graphics_adapters: Vec::new(),
             unread: false,
+            history_left_behind: None,
         }
     }
 }

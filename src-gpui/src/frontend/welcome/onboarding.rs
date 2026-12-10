@@ -3,7 +3,8 @@ use super::super::*;
 use super::configuration;
 use crate::hotkey::HotkeyError;
 use crate::settings::{
-    DesktopMonitorPatch, TaskbarMonitorPatch, Theme, TrayIcon, UpdateChannel, UpdateRoute,
+    DesktopMonitorPatch, TaskbarMonitorPatch, Theme, TrayIcon, TrayPatch, UpdateChannel,
+    UpdateRoute,
 };
 use crate::updater::UpdatePhase;
 use argus_service::ServiceState;
@@ -268,6 +269,27 @@ impl Desktop {
                 .child(text)
                 .into_any_element()
         }
+    }
+
+    /// A step's failure as a warning note, with the link to the guide's
+    /// section on resolving it under the text (past the icon and its gap).
+    fn onboarding_error(&self, id: &str, error: CardError, cx: &mut Context<Self>) -> AnyElement {
+        let Some(help) = error.help else {
+            return self.onboarding_note(error.text, true);
+        };
+        div()
+            .flex()
+            .flex_col()
+            .items_start()
+            .flex_shrink_0()
+            .child(self.onboarding_note(error.text, true))
+            .child(
+                div()
+                    .pl(px(20.))
+                    .text_size(theme::font(12.))
+                    .child(self.help_link(id, help, cx)),
+            )
+            .into_any_element()
     }
 
     fn onboarding_list(&self, items: Vec<AnyElement>) -> AnyElement {
@@ -670,11 +692,10 @@ impl Desktop {
                     false,
                     move |this, index, window, cx| {
                         this.request(
-                            crate::app_command::AppCommand::SetTray {
+                            crate::app_command::AppCommand::SetTray(TrayPatch {
                                 icon: Some(looks[index].1),
-                                card: None,
-                                menu: None,
-                            },
+                                ..TrayPatch::default()
+                            }),
                             Some(Answer::Settings),
                             crate::app_command::RequestMeta::default(),
                             window,
@@ -930,7 +951,7 @@ impl Desktop {
                         ),
                     )
                     .when_some(self.overlay.errors.get("privilege").cloned(), |d, error| {
-                        d.child(self.onboarding_note(error, true))
+                        d.child(self.onboarding_error("onboarding-privilege", error, cx))
                     });
             }
             "sensors" => {
@@ -998,7 +1019,7 @@ impl Desktop {
                         self.state_row(self.onboarding_state(state, busy, enabled, hint), control),
                     )
                     .when_some(self.overlay.errors.get("sensors").cloned(), |d, error| {
-                        d.child(self.onboarding_note(error, true))
+                        d.child(self.onboarding_error("onboarding-sensors", error, cx))
                     });
             }
             "taskManager" => {
@@ -1063,7 +1084,7 @@ impl Desktop {
                         self.state_row(self.onboarding_state(state, busy, enabled, hint), control),
                     )
                     .when_some(self.overlay.errors.get("taskmgr").cloned(), |d, error| {
-                        d.child(self.onboarding_note(error, true))
+                        d.child(self.onboarding_error("onboarding-taskManager", error, cx))
                     });
             }
             _ => {

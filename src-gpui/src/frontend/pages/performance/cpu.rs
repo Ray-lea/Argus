@@ -802,11 +802,15 @@ impl Desktop {
         // The cards of the arrangement take their places in its fractions, so
         // that they follow the grid in the frame it changes size; cards going
         // stay where they were.
+        let target_ordinals: HashMap<usize, usize> = targets
+            .iter()
+            .enumerate()
+            .map(|(ordinal, (target, _))| (*target, ordinal))
+            .collect();
         let slot = |index: usize| {
-            targets
-                .iter()
-                .position(|(target, _)| *target == index)
-                .map(|ordinal| cpu_motion::Slot {
+            target_ordinals
+                .get(&index)
+                .map(|&ordinal| cpu_motion::Slot {
                     grid: arrangement,
                     ordinal,
                 })
@@ -934,14 +938,17 @@ impl Desktop {
             .flex_1()
             .min_h(min_height)
             .children(measure);
-        for (index, card, slot) in cards {
-            let lives = moving.and_then(|moving| {
+        let moving_lives: HashMap<usize, &cpu_motion::CardLives> = moving
+            .map(|moving| {
                 moving
                     .cards
                     .iter()
-                    .find(|moving| moving.index == *index)
-                    .map(|moving| moving.lives.clone())
-            });
+                    .map(|card| (card.index, &card.lives))
+                    .collect()
+            })
+            .unwrap_or_default();
+        for (index, card, slot) in cards {
+            let lives = moving_lives.get(index).map(|lives| (*lives).clone());
             grid = grid.child(self.core_card(
                 *index,
                 *card,

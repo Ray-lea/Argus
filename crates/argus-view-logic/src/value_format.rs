@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use argus_core::monitors::{Decimals, MAX_AVERAGE, ValueFormat};
 
 use crate::regional::number;
-use crate::units::{ByteUnit, ByteUnitExt, GIGA, KILO, MEGA};
+use crate::units::{ByteUnit, ByteUnitExt, KILO, MEGA, TERA};
 
 /// What a figure counts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -134,7 +134,7 @@ fn rate(bytes: f64, bits: bool, format: &ValueFormat, units: ByteUnit) -> String
     let (amount, power) = if bits {
         scaled(bytes * 8., 1000., floor, BIT_RATES.len() - 1, format.brief)
     } else {
-        scaled(bytes, units.multiple(KILO), floor, GIGA, format.brief)
+        scaled(bytes, units.multiple(KILO), floor, TERA, format.brief)
     };
     let number = match format.decimals {
         Decimals::None => number!("{amount:.0}"),

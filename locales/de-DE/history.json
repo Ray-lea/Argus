@@ -306,6 +306,7 @@
   },
   "error": {
     "directory": "Wählen Sie einen beschreibbaren Ordner mit vollständigem Pfad; neuer und aktueller Speicherort dürfen einander nicht enthalten.",
+    "standardRights": "Mit Standardrechten kann Argus nicht in diesen Ordner schreiben; nach einem Start mit Standardrechten würde der Verlauf nicht gespeichert. Wählen Sie einen anderen Ordner.",
     "move": "Der Verlauf konnte nicht verschoben werden. Prüfen Sie, ob das Ziel Dateien mit gleichem Namen enthält, und die Zugriffsrechte beider Ordner.",
     "save": "Die Verlaufseinstellungen konnten nicht gespeichert werden.",
     "open": "Der Verlaufsordner konnte nicht im Datei-Explorer geöffnet werden.",
@@ -397,5 +398,11 @@
   },
   "page": {
     "system": "Systemverlauf"
+  },
+  "notSaved": {
+    "denied": "Der Verlauf wird nicht gespeichert: Argus kann nicht in den Verlaufsordner schreiben.",
+    "full": "Der Verlauf wird nicht gespeichert: Das Laufwerk des Verlaufsordners ist voll.",
+    "other": "Der Verlauf wird nicht gespeichert: Das Schreiben in den Verlaufsordner ist fehlgeschlagen. Details stehen im Diagnoseprotokoll.",
+    "locate": "Speicherort ändern"
   }
 }

@@ -44,7 +44,9 @@ pub(crate) use foreground::{ignored_pointer, ignores_pointer};
 pub(crate) use gdi_icon::{TaskbarGroup, TaskbarLook, clear_preview_painter};
 pub use gdi_icon::{taskbar_color, taskbar_preview};
 pub use main_wndproc::{mark_right_press, right_press, sample_anchor, tray_hover};
+pub(crate) use taskbar::{Adjust as TaskbarAdjust, Adjusted as TaskbarAdjusted};
 pub(crate) use taskbar_draw::default_family as taskbar_default_family;
+pub(crate) use taskbar_draw::text_image;
 pub(crate) use tray_anchor::Anchor;
 
 use foreground::unhook_foreground;
@@ -377,6 +379,7 @@ pub fn build_tray(app: &Host) -> anyhow::Result<()> {
     apply_thresholds(&settings.thresholds);
     let initial = tray::Update {
         title: app_title(),
+        hidden: !settings.tray_visible,
         look: settings.tray_icon,
         tip: !settings.tray_card,
         light: taskbar_light(),
@@ -423,6 +426,7 @@ pub fn apply_taskbar_monitor(app: &Host, monitor: &TaskbarMonitor) {
     if let Some(running) = running.as_ref() {
         running.place(
             monitor.place,
+            monitor.offsets,
             look,
             monitor.display.clone(),
             monitor.font.clone(),
@@ -436,6 +440,7 @@ pub fn apply_taskbar_monitor(app: &Host, monitor: &TaskbarMonitor) {
     match taskbar::Monitor::spawn(
         main,
         monitor.place,
+        monitor.offsets,
         look,
         monitor.display.clone(),
         monitor.font.clone(),
@@ -485,6 +490,33 @@ pub fn taskbar_cut() -> Vec<String> {
     taskbar::cut()
 }
 
+/// Where the taskbar monitor lies, as the settings page offers its offset;
+/// asked, the monitor keeps working it out for a few seconds more (the page
+/// asks each time it is drawn) and says when it changes
+/// (`HostEvent::TaskbarReach`). None while the monitor shows nowhere or has
+/// not worked it out yet.
+pub fn taskbar_reach() -> Option<taskbar::Reach> {
+    let (reach, watched) = taskbar::watch_reach();
+    if !watched && let Some(monitor) = RUNTIME.taskbar.lock().unwrap().as_ref() {
+        monitor.wake();
+    }
+    reach
+}
+
+/// Asks something of the taskbar monitor being moved along the taskbar by
+/// hand: to begin, move or end (`HostEvent::TaskbarAdjust` follows).
+pub fn taskbar_adjust(ask: TaskbarAdjust) {
+    if let Some(monitor) = RUNTIME.taskbar.lock().unwrap().as_ref() {
+        monitor.adjust(ask);
+    }
+}
+
+/// The taskbar monitor being moved along the taskbar, as last laid out;
+/// none while it is not being moved.
+pub fn taskbar_adjusted() -> Option<TaskbarAdjusted> {
+    taskbar::adjusted()
+}
+
 /// New readings for the taskbar monitor, one group per metric it shows.
 pub fn set_taskbar_readings(groups: Vec<TaskbarGroup>, format: ValueFormat) {
     if let Some(monitor) = RUNTIME.taskbar.lock().unwrap().as_ref() {
@@ -525,13 +557,20 @@ pub fn rest_on_test_taskbar(target: TaskbarTarget) -> Option<(TaskbarTarget, Anc
     Some((target, test_work(anchor, *TEST_WORK.lock().unwrap())))
 }
 
-/// How tall the work area is that a test's cards of the taskbar monitor
-/// open in, logical pixels; none for their display's (`taskbarWork`).
+/// Where a test opens the taskbar monitor's panel (`taskbarPanel`): as
+/// `taskbar_monitor_anchor`, in the work area `taskbarWork` sets.
+pub fn test_taskbar_panel_anchor() -> Option<Anchor> {
+    taskbar_monitor_anchor().map(|anchor| test_work(anchor, *TEST_WORK.lock().unwrap()))
+}
+
+/// How tall the work area is that a test's cards and panel of the taskbar
+/// monitor open in, logical pixels; none for their display's
+/// (`taskbarWork`).
 static TEST_WORK: Mutex<Option<i32>> = Mutex::new(None);
 
-/// Has a test's cards of the taskbar monitor open in a work area `height`
-/// logical pixels tall, or in their display's for none: what fits in a
-/// card then does not depend on the display the test runs on.
+/// Has a test's cards and panel of the taskbar monitor open in a work area
+/// `height` logical pixels tall, or in their display's for none: what fits
+/// in them then does not depend on the display the test runs on.
 pub fn set_test_taskbar_work(height: Option<i32>) {
     *TEST_WORK.lock().unwrap() = height;
 }
@@ -713,12 +752,17 @@ pub fn set_tray_reading(cpu: f64, memory: f64) {
     }
 }
 
-/// The tray icon's look, its hover card and what a right click opens.
+/// Whether the tray icon shows, its look, its hover card and what a right
+/// click opens.
 pub fn apply_tray(settings: &Settings) {
     if let Some(worker) = RUNTIME.tray.lock().unwrap().clone() {
-        worker.style(settings.tray_icon, !settings.tray_card);
+        worker.style(
+            settings.tray_visible,
+            settings.tray_icon,
+            !settings.tray_card,
+        );
     }
-    if !settings.tray_card
+    if (!settings.tray_card || !settings.tray_visible)
         && RUNTIME.card_open.swap(false, Ordering::Relaxed)
         && let Some(app) = RUNTIME.host.get()
     {

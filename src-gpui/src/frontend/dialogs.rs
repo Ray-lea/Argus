@@ -1,6 +1,7 @@
 use super::*;
 mod file_lock;
 mod frame;
+mod hide_tray;
 mod outcomes;
 mod presence;
 mod process_actions;
@@ -366,6 +367,11 @@ impl Desktop {
                 None,
             ),
             "historyRange" => (label("history.picker.title"), String::new(), None),
+            "hideTray" => (
+                label("components.tray.hide.title"),
+                label("components.tray.hide.intro"),
+                Some((label("components.tray.hide.confirm"), false)),
+            ),
             "onboarding" => (
                 label("settings.about.onboarding.title"),
                 String::new(),
@@ -693,6 +699,20 @@ impl Desktop {
             ModalKind::SignOut => {
                 self.close_overlay(window, cx);
                 self.sign_out_user(args.clone(), window, cx);
+                return;
+            }
+            ModalKind::HideTray => {
+                self.close_overlay(window, cx);
+                self.request(
+                    crate::app_command::AppCommand::SetTray(crate::settings::TrayPatch {
+                        visible: Some(false),
+                        ..Default::default()
+                    }),
+                    Some(Answer::Settings),
+                    crate::app_command::RequestMeta::default(),
+                    window,
+                    cx,
+                );
                 return;
             }
             ModalKind::Debug => {

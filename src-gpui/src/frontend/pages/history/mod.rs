@@ -615,9 +615,31 @@ impl Desktop {
         if self.perf.history_glide_queued || !shown {
             return;
         }
+        let mode = self.charts.clock.borrow().mode;
+        if !matches!(mode, motion::Mode::Fluid | motion::Mode::Balanced) {
+            self.perf.history.gliding = None;
+            self.perf.history.last_glide_at = None;
+            return;
+        }
+        let refresh = motion::frame_period(motion::Mode::Fluid, window.refresh_interval(cx));
+        let every = (motion::frame_period(mode, Some(refresh)).as_secs_f64()
+            / refresh.as_secs_f64())
+        .round()
+        .clamp(1., 16.) as u8;
+        let vblanks = if every > 1 {
+            self.perf.history.last_glide_at.map_or(1, |last| {
+                let target = refresh * u32::from(every);
+                let remaining = target.saturating_sub(last.elapsed());
+                ((remaining.as_secs_f64() / refresh.as_secs_f64())
+                    .round()
+                    .clamp(1., f64::from(every))) as u8
+            })
+        } else {
+            1
+        };
         self.perf.history_glide_queued = true;
         let owner = cx.entity().downgrade();
-        window.on_next_frame(move |window, cx| {
+        window.on_next_frame_after_vblanks(vblanks, move |window, cx| {
             let _ = owner.update(cx, |this, cx| {
                 this.perf.history_glide_queued = false;
                 this.history_glide(window, cx);
@@ -635,6 +657,7 @@ impl Desktop {
     fn history_glide(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.nav.page != Page::History || !self.history_flowing(cx) {
             self.perf.history.gliding = None;
+            self.perf.history.last_glide_at = None;
             return;
         }
         // While the page slides in, the curves move with it as drawn: every
@@ -643,19 +666,35 @@ impl Desktop {
         if self.nav.page_enter_pending || self.page_entering(cx) {
             return;
         }
-        let Some(gliding) = &mut self.perf.history.gliding else {
+        if self.perf.history.gliding.is_none() {
             return;
-        };
+        }
         let mode = self.charts.clock.borrow().mode;
-        self.perf.history.glide_frames = self.perf.history.glide_frames.wrapping_add(1);
+        if !matches!(mode, motion::Mode::Fluid | motion::Mode::Balanced) {
+            self.perf.history.gliding = None;
+            self.perf.history.last_glide_at = None;
+            return;
+        }
         let refresh = motion::frame_period(motion::Mode::Fluid, window.refresh_interval(cx));
         let every = (motion::frame_period(mode, Some(refresh)).as_secs_f64()
             / refresh.as_secs_f64())
         .round()
-        .max(1.) as u64;
-        if !self.perf.history.glide_frames.is_multiple_of(every) {
-            return;
+        .clamp(1., 16.) as u32;
+        if every > 1 {
+            let now = Instant::now();
+            let due = self.perf.history.last_glide_at.is_none_or(|last| {
+                now.saturating_duration_since(last) + refresh / 2 >= refresh * every
+            });
+            if !due {
+                return;
+            }
+            self.perf.history.last_glide_at = Some(now);
+        } else {
+            self.perf.history.last_glide_at = None;
         }
+        let Some(gliding) = &mut self.perf.history.gliding else {
+            return;
+        };
         let elapsed = gliding.drawn.elapsed();
         let moved = elapsed < gliding.step && {
             let end = gliding.end + elapsed.as_secs_f64() * 1000.;
@@ -689,6 +728,25 @@ impl Desktop {
     /// Whether the window follows the newest readings (the live button says so).
     pub(in crate::frontend) fn history_follows(&self) -> bool {
         self.perf.history.follow
+    }
+
+    /// Whether the history page currently draws its process table search box.
+    pub(in crate::frontend) fn history_has_search(&self) -> bool {
+        self.perf.history.source == Source::System
+    }
+
+    /// Whether a history input stored in `overlay.inputs` is currently drawn.
+    pub(in crate::frontend) fn history_input_drawn(&self, key: &str) -> bool {
+        match key {
+            "historyFrom" | "historyTo" => {
+                self.overlay.modal.is_some() && self.perf.history.picker.is_some()
+            }
+            "historySearch" => self.nav.page == Page::History && self.history_has_search(),
+            "historyReadingSearch" => {
+                self.nav.page == Page::History && self.perf.history.chooser.is_some()
+            }
+            _ => false,
+        }
     }
 
     /// The range chosen through the preference (the test controls' `historyRange`).

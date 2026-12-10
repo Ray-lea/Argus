@@ -15,6 +15,7 @@
     "off": "Kapalı"
   },
   "refreshStatus": "Durumu yenile",
+  "errorHelp": "Nasıl düzeltilir",
   "vitals": {
     "title": "İşlem özeti bandı",
     "desc": "Otomatik mod, pencerede yer kalmadığında özet bandını daraltır.",
@@ -87,8 +88,8 @@
     "navigation": "Sayfa değiştir",
     "cyclePages": "Sonraki / önceki sayfa",
     "pauseTitle": "Basılı tutarken duraklat",
-    "searchTitle": "İşlem ara",
-    "search": "İşlem aramasına gidin. / tuşu yazı yazmıyorken de çalışır; İşlemler sayfasında bir harf veya rakam yazmak aramayı başlatır.",
+    "searchTitle": "Ara",
+    "search": "Geçerli sayfada arayın; sayfada arama kutusu yoksa işlem aramasına gidin. / tuşu yazı yazmıyorken de çalışır; İşlemler sayfasında bir harf veya rakam yazmak aramayı başlatır.",
     "runTask": "Herhangi bir sayfadan bir program başlatın veya bir dosya ya da klasör açın. Yazı yazarken çalışmaz.",
     "pause": "İşlemler veya Performans'ta güncellemeleri duraklatmak için basılı tutun; önceki duruma dönmek için bırakın.",
     "end": "Seçili işlemi veya uygulama grubunu onayla sonlandırın.",
@@ -433,7 +434,11 @@
         "pause": "Taşıma sırasında kayıt duraklar ve ardından sürer.",
         "moveAndChange": "Taşı ve değiştir",
         "changeOnly": "Konumu değiştir",
-        "moved": "Geçmiş konumu değiştirildi."
+        "moved": "Geçmiş konumu değiştirildi.",
+        "leftBehind": {
+          "one": "Geçmiş konumu değiştirildi. Önceki konumdaki {count} dosya silinemedi; elle silinebilir: {dir}",
+          "other": "Geçmiş konumu değiştirildi. Önceki konumdaki {count} dosya silinemedi; elle silinebilir: {dir}"
+        }
       },
       "part": "{name} {size}",
       "parts": {
@@ -557,7 +562,8 @@
     },
     "notify": {
       "title": "Güncelleme olduğunda bana bildir",
-      "desc": "Pencere sistem tepsisinde gizliyken veya önde değilken yeni sürümleri bir Windows bildirimi duyurur. Yenilikleri görmek için tıklayın. Kapalıyken bildirimi yalnızca pencere gösterir."
+      "desc": "Pencere sistem tepsisinde gizliyken veya önde değilken yeni sürümleri bir Windows bildirimi duyurur. Yenilikleri görmek için tıklayın. Kapalıyken bildirimi yalnızca pencere gösterir.",
+      "trayHidden": "Sistem tepsisi simgesi gizli: yeni sürümler pencere açıldığında duyurulur."
     }
   },
   "about": {

@@ -1581,7 +1581,7 @@ fn thread_label_handles_multibyte_controller_names() {
     let target = worker::DiskTarget::Interface {
         key: "k".into(),
         path: "p".into(),
-        controller: Some("存储控制器驱动名称超过十二字节".into()), // i18n-ignore: a fixture for multibyte controller names, not UI text
+        controller: Some("存储控制器驱动名称超过十二字节".into()), // i18n-ignore
     };
     let label = target.thread_label();
     assert!(label.starts_with("argus-disk-"));

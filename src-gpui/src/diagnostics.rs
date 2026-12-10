@@ -264,6 +264,7 @@ fn executable_fingerprint() -> std::io::Result<String> {
 /// them at start. Both checks can take a moment, so this runs on its own thread.
 pub fn log_privileged_state() {
     std::thread::spawn(|| {
+        argus_core::privilege::lower_current_thread_priority();
         // Test packages can share a release number. Hash the running image,
         // including a task-manager copy, off the UI and sampling threads.
         match executable_fingerprint() {

@@ -12,6 +12,7 @@ mod disk_reads;
 mod errors;
 mod explorer;
 mod frontend;
+mod help;
 mod hotkey;
 mod installer;
 mod instance;
@@ -43,14 +44,14 @@ include!(concat!(env!("OUT_DIR"), "/taskmgr-assets.rs"));
 
 use argus_core::{Collector, MetaStore, Snapshot, services::ServiceCatalog};
 use argus_service::RuleRunner;
-use native_runtime::{Channel, Host};
+use native_runtime::{Channel, Host, HostEvent};
 use sampler::{Control, Sampler};
 use settings::SettingsStore;
 use std::{
     path::PathBuf,
     sync::{
         Arc, OnceLock, RwLock,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
 };
 static TASKMGR_COMPLETED: AtomicBool = AtomicBool::new(false);
@@ -196,6 +197,11 @@ pub fn run() -> anyhow::Result<()> {
         leftovers::close_copies(&options.identifier);
         return Ok(());
     }
+    if !options.test {
+        // Elevate scheduling priority at the start of GUI launch so
+        // admin/instance/settings steps do not starve under 100% CPU load.
+        argus_core::privilege::raise_self_priority();
+    }
     let launch_args = std::env::args().collect::<Vec<_>>();
     if admin::route(&options.identifier, &launch_args) {
         return Ok(());
@@ -257,11 +263,8 @@ pub fn run() -> anyhow::Result<()> {
     if !options.test {
         diagnostics::log_privileged_state();
     }
-    if !options.test {
-        argus_core::privilege::raise_self_priority();
-        if elevated {
-            argus_core::privilege::enable_debug_privilege();
-        }
+    if !options.test && elevated {
+        argus_core::privilege::enable_debug_privilege();
     }
     let meta = argus_core::diagnostics::startup_phase("host.metadata", MetaStore::new);
     let rules = Arc::new(RuleRunner::spawn(elevated));
@@ -368,6 +371,10 @@ pub fn run() -> anyhow::Result<()> {
     state.sampler.send(Control::Subscribe(Channel::new({
         let host = host.clone();
         let test = options.test;
+        // Failures the window has heard of: the sampler records history
+        // before it sends the sample on, so a new one shows here.
+        let failures_heard = AtomicU64::new(argus_core::history::write_failures_begun());
+        let failure_changes_heard = AtomicU64::new(argus_core::history::write_failures_changed());
         move |snapshot: Snapshot| {
             diagnostics::log_hardware_once(&snapshot);
             if !test || shell::test_tray_delay().is_some() {
@@ -376,6 +383,15 @@ pub fn run() -> anyhow::Result<()> {
                 shell::set_tray_reading(f64::from(snapshot.system.cpu), mem);
             }
             *host.latest().0.write().unwrap() = Some(Arc::new(snapshot));
+            let begun = argus_core::history::write_failures_begun();
+            let changed = argus_core::history::write_failures_changed();
+            let began = failures_heard.swap(begun, Ordering::AcqRel) != begun;
+            let moved = failure_changes_heard.swap(changed, Ordering::AcqRel) != changed;
+            match argus_core::history::latest_write_failure() {
+                Some(failure) if began => host.emit(HostEvent::HistoryNotSaved(failure)),
+                _ if began || moved => host.emit(HostEvent::HistorySavingChanged),
+                _ => {}
+            }
             host.wake();
             Ok(())
         }
@@ -390,6 +406,14 @@ pub fn run() -> anyhow::Result<()> {
             if !TASKMGR_COMPLETED.load(Ordering::Acquire) {
                 log::error!("task manager launch timed out before first frame");
                 host.exit(1);
+                // Hard-exit backstop in case DirectX/UI thread init is wedged
+                // before the GPUI event loop can drain `host.exit(1)`.
+                std::thread::sleep(std::time::Duration::from_secs(2));
+                if !TASKMGR_COMPLETED.load(Ordering::Acquire) {
+                    stop_network_session();
+                    log::logger().flush();
+                    std::process::exit(1);
+                }
             }
         });
     }

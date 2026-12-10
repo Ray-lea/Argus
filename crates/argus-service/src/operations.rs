@@ -26,6 +26,12 @@ impl Context {
         }
     }
 
+    pub fn shutdown(&self) {
+        self.network.shutdown();
+        self.sensors.shutdown();
+        self.disk.shutdown();
+    }
+
     #[cfg(test)]
     pub fn testing() -> Self {
         Self {
@@ -108,7 +114,7 @@ pub fn execute(operation: Operation, context: &Context, client_pid: u32) -> Repl
                 version: crate::VERSION.into(),
                 protocol: crate::PROTOCOL,
                 diagnostics: crate::diagnostics::snapshot(),
-                sensor_driver_version: crate::driver::running_device_version(),
+                sensor_driver_version: crate::driver::cached_running_device_version(),
             };
         }
         // A client cannot ask the broker to bypass the host's self-protection.

@@ -350,7 +350,7 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 文字抗锯齿采用 DirectWrite 的亮度自适应对比度校正：额外增强在前景亮度 50%–75% 之间逐渐减弱，更亮的文字保留原始覆盖率与 Gamma 校正。深色背景上的浅色文字据此避免边缘额外加厚，Markdown 的加粗字重和强调层级保持原设定。参考 [DirectWrite 混合实现](https://github.com/microsoft/terminal/blob/1283c0f5b99a2961673249fa77c6b986efb5086c/src/renderer/atlas/dwrite.hlsl)。
 
-云母窗口将 DirectWrite 的子像素覆盖率按亮度加权为灰阶遮罩，合成时应用系统对比度和 Gamma。整窗实色模式可按系统设置使用 RGB ClearType。区域级 ClearType 方案及取舍见[窗口外观](../design/window.md)。
+云母窗口将 DirectWrite 的子像素覆盖率按亮度加权为灰阶遮罩，合成时应用系统对比度和 Gamma。整窗实色模式可按系统设置使用 RGB ClearType；直接画在曲线之上的文字和图表读数框的文字除外，这些文字始终为灰阶，原因见[静态前景](../design/charts.md#静态前景)。区域级 ClearType 方案及取舍见[窗口外观](../design/window.md)。
 
 ### 行内控件
 

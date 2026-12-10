@@ -88,20 +88,33 @@ pub(super) fn groups(rows: &[Row]) -> Vec<Group> {
             Some((index, row.user.is_none(), tone))
         })
         .collect();
-    headings
-        .iter()
-        .enumerate()
-        .map(|(n, &(heading, category, tone))| Group {
+    let mut out = vec![
+        Group {
+            heading: 0,
+            end: rows.len(),
+            category: false,
+            tone: Tone::Background,
+        };
+        headings.len()
+    ];
+    let mut next_any = rows.len();
+    let mut next_user = rows.len();
+    for n in (0..headings.len()).rev() {
+        let (heading, category, tone) = headings[n];
+        // A category ends at any heading; a user's group at the next user's.
+        let end = if category { next_any } else { next_user };
+        out[n] = Group {
             heading,
-            // A category ends at any heading; a user's group at the next user's.
-            end: headings[n + 1..]
-                .iter()
-                .find(|(_, next, _)| category || !next)
-                .map_or(rows.len(), |next| next.0),
+            end,
             category,
             tone,
-        })
-        .collect()
+        };
+        next_any = heading;
+        if !category {
+            next_user = heading;
+        }
+    }
+    out
 }
 
 /// Up to two headings held at the top of the list (user heading, then category
@@ -546,12 +559,15 @@ impl NativeTable {
         let current = view
             .group_of(((scroll + view.overlay.reach) / ROW_HEIGHT).floor() as usize)
             .map(|group| group.heading);
-        // The innermost groups: a user's own when it has no categories.
-        let leaves = view.groups.iter().filter(|group| {
-            !view
+        // The innermost groups: groups are strictly nested in ascending heading
+        // order, so a group contains an inner group iff the next heading lies
+        // before its end.
+        let leaves = view.groups.iter().enumerate().filter_map(|(i, group)| {
+            let has_inner = view
                 .groups
-                .iter()
-                .any(|inner| inner.heading > group.heading && inner.heading < group.end)
+                .get(i + 1)
+                .is_some_and(|next| next.heading > group.heading && next.heading < group.end);
+            (!has_inner).then_some(group)
         });
         let mut track = div()
             .absolute()
