@@ -178,10 +178,10 @@ fn value_width(text: &str, size: Face, window: &Window, cx: &App) -> f32 {
 }
 
 /// A value: figures in `color`, units smaller in `unit` (the same colour
-/// when the reading is high), on one baseline.
+/// when the reading is high), on one baseline, left to right in any interface.
 fn value(text: &str, size: Face, color: Hsla, unit: Hsla) -> Div {
     let display = size.display.then(theme::display_font);
-    div()
+    let value = div()
         .flex()
         .flex_none()
         .items_baseline()
@@ -205,7 +205,8 @@ fn value(text: &str, size: Face, color: Hsla, unit: Hsla) -> Div {
                         })
                         .child(piece)
                 }),
-        )
+        );
+    left_to_right(value).flex_none()
 }
 
 /// The colour of a value at `level`: amber when high, red when critical,

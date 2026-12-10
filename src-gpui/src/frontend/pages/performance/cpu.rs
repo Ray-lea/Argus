@@ -1157,14 +1157,17 @@ impl Desktop {
                 )
                 .into_any_element(),
                 live(
-                    load,
+                    left_to_right(load),
                     lives.right.clone(),
                     Anchor::TopLeft,
                     Rc::new(Cell::new(Point::default())),
                 )
                 .into_any_element(),
             ),
-            None => (name.into_any_element(), load.into_any_element()),
+            None => (
+                name.into_any_element(),
+                left_to_right(load).into_any_element(),
+            ),
         };
         let head = plain()
             .h(header)

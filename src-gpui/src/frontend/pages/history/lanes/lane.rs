@@ -793,7 +793,9 @@ impl Desktop {
                 .inset_0(),
             )
             .child(header)
-            .child(
+            // The plot keeps its time axis left to right in any interface,
+            // and its axes on the sides the axis names say.
+            .child(physical(
                 div()
                     .flex_1()
                     .min_h_0()
@@ -803,7 +805,7 @@ impl Desktop {
                     .child(left_labels)
                     .child(plot)
                     .child(right_labels),
-            )
+            ))
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, _, _, cx| {
