@@ -348,6 +348,14 @@ fn classic_bar_takes_the_space_before_a_centred_start_button_without_narrowing()
     bar.worker.shared.state.lock().unwrap().place = TaskbarPlace::Start;
     register(START_CLASS, Some(stand_in_procedure), None);
     let start = window(START_CLASS, Some(bar.host), [400, 0, 45, 48]);
+    // StartAllBack keeps the weather at the taskbar's start, shown (on a
+    // taskbar that is not).
+    let weather_class = w!("SIBTrayButton");
+    register(weather_class, Some(stand_in_procedure), None);
+    let weather = window(weather_class, Some(bar.host), [0, 0, 72, 48]);
+    unsafe {
+        let _ = ShowWindow(weather, SW_SHOWNOACTIVATE);
+    }
     let move_start = |x| unsafe {
         SetWindowPos(
             start,
@@ -362,7 +370,7 @@ fn classic_bar_takes_the_space_before_a_centred_start_button_without_narrowing()
     };
     let before_start = |bar: &Fixture| {
         let monitor = rect_of(bar.worker.window.unwrap()).unwrap();
-        monitor[0] > rect_of(bar.host).unwrap()[0] && monitor[2] < rect_of(start).unwrap()[0]
+        monitor[0] > rect_of(weather).unwrap()[2] && monitor[2] < rect_of(start).unwrap()[0]
     };
     bar.refresh();
     assert!(before_start(&bar));

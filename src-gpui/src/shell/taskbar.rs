@@ -2342,6 +2342,9 @@ pub(crate) struct Geometry {
     /// The start button, screen pixels: the shell's `Start` window, which
     /// keeps the button's place though hidden.
     pub start: Option<[i32; 4]>,
+    /// The last of a classic taskbar's own buttons before its start button,
+    /// screen pixels (`leading`).
+    pub leading: Option<[i32; 4]>,
     pub scale: f32,
     /// The content window of a native Windows 11 taskbar, which draws its
     /// buttons, the tray's and the clock.
@@ -2403,6 +2406,10 @@ impl Geometry {
         // The stand-in is a Windows 11 taskbar with centred buttons and no
         // widgets, whatever the system.
         let shell = on_windows11 && classic_buttons.is_none();
+        let start = child(w!("Start"));
+        let leading = start
+            .filter(|_| classic_buttons.is_some())
+            .and_then(|start| leading(host, bar, axis, start[axis]));
         Self {
             bar,
             tray,
@@ -2411,7 +2418,8 @@ impl Geometry {
             windows11: shell || stand_in,
             centred: stand_in || (shell && shell_centred),
             widgets: shell && primary && shell_widgets,
-            start: child(w!("Start")),
+            start,
+            leading,
             scale,
             content,
             parts: None,
@@ -2422,6 +2430,40 @@ impl Geometry {
     pub fn vertical(&self) -> bool {
         self.bar[3] - self.bar[1] > self.bar[2] - self.bar[0]
     }
+}
+
+/// The last of the taskbar's own windows wholly before `before`, screen
+/// pixels along it: buttons a classic taskbar keeps before a start button
+/// away from its start, as StartAllBack keeps the weather at the taskbar's
+/// start while it centres the start button with the task buttons. Shown by
+/// their own style, as they are while an auto-hidden taskbar is away; the
+/// monitor's own window is left out.
+fn leading(host: HWND, bar: [i32; 4], axis: usize, before: i32) -> Option<[i32; 4]> {
+    let ours = |window: HWND| {
+        let mut class = [0u16; 32];
+        let length = unsafe { GetClassNameW(window, &mut class) } as usize;
+        class[..length] == *unsafe { WINDOW_CLASS.as_wide() }
+    };
+    let mut last: Option<[i32; 4]> = None;
+    let mut next = unsafe { GetWindow(host, GW_CHILD) }.ok();
+    while let Some(window) = next {
+        next = unsafe { GetWindow(window, GW_HWNDNEXT) }.ok();
+        let shown = unsafe { GetWindowLongW(window, GWL_STYLE) } as u32 & WS_VISIBLE.0 != 0;
+        if !shown || ours(window) {
+            continue;
+        }
+        let Some(rect) = rect_of(window) else {
+            continue;
+        };
+        if rect[axis] >= bar[axis]
+            && rect[axis + 2] > rect[axis]
+            && rect[axis + 2] <= before
+            && last.is_none_or(|last| rect[axis + 2] > last[axis + 2])
+        {
+            last = Some(rect);
+        }
+    }
+    last
 }
 
 fn classic_task_buttons(host: HWND, primary: bool) -> Option<(HWND, HWND)> {
@@ -2482,7 +2524,8 @@ impl Room {
 /// taskbar, `TaskbarPlace::Start` takes the same room at its start, the
 /// buttons narrowed from theirs; where the start button lies away from the
 /// taskbar's start (as StartAllBack centres it with the buttons), it tries
-/// the free space before the start button first, then the room by the tray.
+/// the free space before the start button first, past the taskbar's own
+/// buttons there (`Geometry::leading`), then the room by the tray.
 /// Without the start button known, a room reaches the tray, or the
 /// taskbar's start. Once the shell's parts of a Windows 11 taskbar were
 /// read (`Geometry::parts`), the rooms keep clear of where they truly lie:
@@ -2548,9 +2591,10 @@ pub(crate) fn rooms(geometry: &Geometry, place: TaskbarPlace) -> Vec<Room> {
         if !(classic && place == TaskbarPlace::Start) {
             return vec![by_tray];
         }
+        let leading = geometry.leading.map(along);
         let before_start = start
             .map(|(start, _)| Room {
-                start: gap,
+                start: leading.map_or(gap, |(_, end)| end + gap),
                 end: start - gap,
                 at_end: false,
                 narrows: false,
@@ -2833,6 +2877,7 @@ mod tests {
             centred: true,
             widgets: false,
             start: None,
+            leading: None,
             scale: 1.,
             content: None,
             parts: None,
@@ -2988,6 +3033,21 @@ mod tests {
         assert_eq!(rooms(&centred, TaskbarPlace::Start), [before, by_tray]);
         assert_eq!(rooms(&centred, TaskbarPlace::Tray), [by_tray]);
         assert_eq!(place(&centred, 200, TaskbarPlace::Start), Some(4));
+        // Past the taskbar's own buttons before it (StartAllBack's weather).
+        let weather = Geometry {
+            leading: Some([0, 1392, 72, 1440]),
+            ..centred
+        };
+        assert_eq!(
+            rooms(&weather, TaskbarPlace::Start),
+            [
+                Room {
+                    start: 76,
+                    ..before
+                },
+                by_tray
+            ]
+        );
         // Windows 10 without its buttons found: by the tray, nothing narrowed.
         let unknown = Geometry {
             classic_buttons: None,
