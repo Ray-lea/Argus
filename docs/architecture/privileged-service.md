@@ -245,7 +245,7 @@ Program Files\Argus Privileged\
 
 ### 协议版本与限额
 
-协议为第 13 版（`PROTOCOL = 13`），包含 `Reply::ProtocolMismatch { protocol }`、I/O 与内存优先级操作、删除服务及写入应用包服务的注册表启动类型。管道名称和第 1 版 Ping 信封保持不变，以便发现旧服务并提示更新。其他请求拒绝不匹配的版本、未知操作和未知字段。
+协议为第 14 版（`PROTOCOL = 14`），包含 `Reply::ProtocolMismatch { protocol }`、I/O 与内存优先级及 CPU 集操作、删除服务及写入应用包服务的注册表启动类型。管道名称和第 1 版 Ping 信封保持不变，以便发现旧服务并提示更新。其他请求拒绝不匹配的版本、未知操作和未知字段。
 
 失败的回复不携带文字。系统调用的失败以 `ActionError::Os { code }` 返回 HRESULT，界面按错误码查询系统消息，优先使用界面语言，Windows 未安装该语言时使用界面所在账户的显示语言（见[系统消息](../development/i18n.md#系统消息)）。服务一侧另有原因的失败返回 `ActionError::Failed`，原因记入服务的诊断。
 

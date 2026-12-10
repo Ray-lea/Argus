@@ -124,7 +124,7 @@ pub enum Reply {
 }
 
 /// Typed binding between a wire `Operation` and the `Reply` variant expected
-/// from the service (`PROTOCOL = 13`).
+/// from the service (`PROTOCOL = 14`).
 pub trait RpcOperation {
     type Output;
     fn into_operation(self) -> Operation;
