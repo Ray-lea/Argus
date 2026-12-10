@@ -944,8 +944,11 @@ impl DirectComposition {
             return Ok(None);
         }
         let create = || -> Result<Self> {
-            let comp_device = if swap_chain.is_some() && charts.enabled() {
-                unsafe { DCompositionCreateDevice3(dxgi) }.or_else(|_| {
+            let comp_device = if charts.enabled() {
+                unsafe { DCompositionCreateDevice3(dxgi) }.or_else(|error| {
+                    if swap_chain.is_none() {
+                        return Err(error.into());
+                    }
                     charts.disable();
                     get_comp_device(dxgi)
                 })?

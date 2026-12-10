@@ -358,6 +358,15 @@ struct Layer {
     base: Option<(f32, f32)>,
 }
 
+struct BlockLane {
+    strip: Strip,
+    sheet_x: u32,
+    phase: Option<u32>,
+    opacity: Option<f32>,
+    lower: IDCompositionVisual,
+    upper: IDCompositionVisual3,
+}
+
 enum LayerContent {
     Dynamic(DynamicImage),
     Image {
@@ -367,7 +376,8 @@ enum LayerContent {
         y_phase: f32,
         first_row: u32,
         strips: Vec<Strip>,
-        transform: IDCompositionMatrixTransform,
+        lanes: Vec<BlockLane>,
+        transform: Option<IDCompositionMatrixTransform>,
         samples: f32,
         phases: Option<PhaseMotion>,
     },
@@ -434,9 +444,9 @@ fn copy_dynamic_surface(
 }
 
 struct PhaseMotion {
-    /// The layer's own part of the motion (`SharedShift`).
+    /// The layer's own part of the sparse phase motion (`SharedShift`).
     transform: IDCompositionMatrixTransform,
-    /// What the phase visuals hold: `transform`, then the shared offset.
+    /// What the sparse phase visuals hold: `transform`, then the shared offset.
     moving: IDCompositionTransform,
     reference_x: f32,
     stride: f32,
@@ -449,8 +459,8 @@ struct PhaseMotion {
 /// sets its own matrix so that the two add up to its position.
 struct SharedShift {
     translate: IDCompositionTranslateTransform,
-    /// The same offset for the phase visuals of each stride: they move by
-    /// 8 / stride of the distance.
+    /// The same offset for the sparse phase visuals of each stride: they move
+    /// by 8 / stride of the distance.
     phases: Vec<(f32, IDCompositionTranslateTransform)>,
     offset: (f32, f32),
 }
@@ -802,23 +812,55 @@ impl Layer {
     /// shared `offset` its visuals add to their own matrices.
     fn place(&mut self, scene: &Scene, offset: (f32, f32)) -> Result<bool> {
         if let Some((x, y)) = self.image_position(scene) {
+            let LayerContent::Image {
+                lanes,
+                transform,
+                phases,
+                samples,
+                ..
+            } = &mut self.content
+            else {
+                unreachable!()
+            };
+            let mut changed = false;
+            for lane in lanes {
+                let (k0, blend) = lane.strip.block_phase(lane.strip.phase(x));
+                if lane.phase != Some(k0) {
+                    let first_place = lane.phase.is_none();
+                    unsafe {
+                        lane.lower
+                            .SetOffsetX2(lane.strip.block_offset_x(lane.sheet_x, k0))?;
+                        lane.upper
+                            .SetOffsetX2(lane.strip.block_offset_x(lane.sheet_x, k0 + 1))?;
+                        if first_place {
+                            let top = lane.strip.clip.top as f32;
+                            lane.lower.SetOffsetY2(top)?;
+                            lane.upper.SetOffsetY2(top)?;
+                        }
+                    }
+                    lane.phase = Some(k0);
+                    changed = true;
+                }
+                if lane.opacity != Some(blend) {
+                    unsafe {
+                        lane.upper.SetOpacity2(blend)?;
+                    }
+                    lane.opacity = Some(blend);
+                    changed = true;
+                }
+            }
+            let Some(transform) = transform else {
+                self.position = Some((x, y));
+                return Ok(changed);
+            };
             if self
                 .base
                 .is_some_and(|base| near((base.0 + offset.0, base.1 + offset.1), (x, y)))
             {
                 self.position = Some((x, y));
-                return Ok(false);
+                return Ok(changed);
             }
             let (x, y) = (x - offset.0, y - offset.1);
-            let LayerContent::Image {
-                transform,
-                phases,
-                samples,
-                ..
-            } = &self.content
-            else {
-                unreachable!()
-            };
             unsafe {
                 let matrix = |scale, dx| Matrix3x2 {
                     M11: scale,
@@ -829,8 +871,12 @@ impl Layer {
                 };
                 // A native sheet stores texel centres directly. The finer
                 // phase sheets store their first sample at the origin.
-                let origin = if *samples == 1. { x } else { x - 0.5 / samples };
-                transform.SetMatrix(&matrix(1. / samples, origin))?;
+                let origin = if *samples == 1. {
+                    x
+                } else {
+                    x - 0.5 / *samples
+                };
+                transform.SetMatrix(&matrix(1. / *samples, origin))?;
                 if let Some(phases) = phases {
                     phases.transform.SetMatrix(&matrix(
                         1. / phases.stride,
@@ -1077,10 +1123,18 @@ impl Filter {
                 x += width as i32;
                 Ok(())
             };
+            let block_lanes = sparse.is_none();
             let result = if opaque {
-                pieces
-                    .iter()
-                    .try_for_each(|s| draw(s.width, s.first, s.column, s.stride.max(1), s.samples))
+                pieces.iter().try_for_each(|s| {
+                    let samples = if s.stride == 0 {
+                        s.samples
+                    } else if block_lanes {
+                        s.block_pitch()
+                    } else {
+                        0
+                    };
+                    draw(s.width, s.first, s.column, s.stride.max(1), samples)
+                })
             } else {
                 draw(w, 0, 0, 0, 4)
             };
@@ -2723,6 +2777,7 @@ impl DirectXRenderer {
             content: &background.surface,
             linear: false,
             offset: Some((0., 0.)),
+            opacity: Some(1.),
             transform: None,
         };
         if !has_group {
@@ -2791,6 +2846,7 @@ impl DirectXRenderer {
                                     content: &bitmap,
                                     linear: false,
                                     offset: Some((mask.left as f32, mask.top as f32)),
+                                    opacity: Some(1.),
                                     transform: None,
                                 },
                             )?;
@@ -2818,40 +2874,45 @@ impl DirectXRenderer {
                             .iter()
                             .find(|s| s.stride == 0)
                             .map_or(4., |s| s.samples as f32);
-                        let chart_skeleton::LayerMotion {
-                            transform,
-                            moving,
-                            phases,
-                        } = visuals.motion(
-                            strips
-                                .iter()
-                                .chain(&extra)
-                                .find(|s| s.stride > 0)
-                                .map(|strip| strip.stride as f32),
-                        )?;
-                        let phases = phases.map(|(stride, own, moving)| PhaseMotion {
-                            transform: own,
-                            moving,
-                            reference_x: s.bounds.left().0.round(),
-                            stride,
-                        });
+                        let has_moving = strips.is_empty()
+                            || strips.iter().any(|s| s.stride == 0)
+                            || !extra.is_empty();
+                        let (transform, moving, phases) = if has_moving {
+                            let chart_skeleton::LayerMotion {
+                                transform,
+                                moving,
+                                phases,
+                            } = visuals.motion(extra.first().map(|strip| strip.stride as f32))?;
+                            let phases = phases.map(|(stride, own, moving)| PhaseMotion {
+                                transform: own,
+                                moving,
+                                reference_x: s.bounds.left().0.round(),
+                                stride,
+                            });
+                            (Some(transform), Some(moving), phases)
+                        } else {
+                            (None, None, None)
+                        };
+                        let mut lanes = Vec::new();
                         let mut attach =
                             |bitmap: &IDCompositionSurface,
                              clip: RECT,
-                             offset: f32,
-                             motion: &IDCompositionTransform| {
-                                visuals.child(
+                             offset: Option<f32>,
+                             opacity: Option<f32>,
+                             motion: Option<&IDCompositionTransform>| {
+                                let visual = visuals.child(
                                     Parent::Group,
                                     clip,
                                     Look {
                                         content: bitmap,
                                         linear: true,
-                                        offset: Some((offset, (clip.top - mask.top) as f32)),
-                                        transform: Some(motion),
+                                        offset: offset.map(|x| (x, (clip.top - mask.top) as f32)),
+                                        opacity,
+                                        transform: motion,
                                     },
                                 )?;
                                 visual_count += 1;
-                                Ok::<_, anyhow::Error>(())
+                                Ok::<_, anyhow::Error>(visual)
                             };
                         for sheet in backdrop::sheets(&strips) {
                             let sheet_rows = sheet.first().map_or_else(
@@ -2875,24 +2936,33 @@ impl DirectXRenderer {
                             )?;
                             image_sheets += 1;
                             if sheet.is_empty() {
-                                attach(&bitmap, mask, 0., &moving)?;
+                                let moving = moving.as_ref().context("missing chart transform")?;
+                                attach(&bitmap, mask, Some(0.), Some(1.), Some(moving))?;
                             } else {
                                 let mut x = 0;
                                 for strip in sheet {
                                     if strip.stride > 0 {
-                                        let motion = phases
-                                            .as_ref()
-                                            .context("missing chart phase transform")?;
-                                        let phase = strip.phase(s.bounds.left().0.round());
-                                        let offset = strip.clip.left as f32 + 0.5
-                                            - (phase + 0.5 + x as f32) / motion.stride;
-                                        attach(&bitmap, strip.clip, offset, &motion.moving)?;
+                                        let lower =
+                                            attach(&bitmap, strip.clip, None, Some(1.), None)?;
+                                        let upper = attach(&bitmap, strip.clip, None, None, None)?
+                                            .cast()?;
+                                        lanes.push(BlockLane {
+                                            strip: *strip,
+                                            sheet_x: x,
+                                            phase: None,
+                                            opacity: None,
+                                            lower,
+                                            upper,
+                                        });
                                     } else {
+                                        let moving =
+                                            moving.as_ref().context("missing chart transform")?;
                                         attach(
                                             &bitmap,
                                             strip.clip,
-                                            (strip.first as f32 - x as f32) / samples,
-                                            &moving,
+                                            Some((strip.first as f32 - x as f32) / samples),
+                                            Some(1.),
+                                            Some(moving),
                                         )?;
                                     }
                                     x += strip.width;
@@ -2924,7 +2994,7 @@ impl DirectXRenderer {
                             };
                             let phase = first.phase(s.bounds.left().0.round());
                             let offset = mask.left as f32 + 0.5 - (phase + 0.5) / motion.stride;
-                            attach(&bitmap, mask, offset, &motion.moving)?;
+                            attach(&bitmap, mask, Some(offset), Some(1.), Some(&motion.moving))?;
                             image_sheets += 1;
                             // All exception columns have the same phase and vertical origin.
                             strips.push(first);
@@ -2939,6 +3009,7 @@ impl DirectXRenderer {
                                 y_phase: row_phase(s.bounds.top().0),
                                 first_row: rows.start,
                                 strips,
+                                lanes,
                                 transform,
                                 samples,
                                 phases,
@@ -2976,6 +3047,7 @@ impl DirectXRenderer {
                                 content: bitmap,
                                 linear: false,
                                 offset: None,
+                                opacity: Some(1.),
                                 transform: None,
                             },
                         )?;
@@ -3063,6 +3135,7 @@ impl DirectXRenderer {
                         content: bitmap,
                         linear: false,
                         offset: Some((bounds.left as f32, bounds.top as f32)),
+                        opacity: Some(1.),
                         transform: None,
                     },
                 )?;
@@ -3341,6 +3414,296 @@ mod tests {
                 (compositing.luid.LowPart, compositing.luid.HighPart),
                 (own.AdapterLuid.LowPart, own.AdapterLuid.HighPart),
             );
+        }
+    }
+
+    #[test]
+    fn phase_blocks_match_lane_texels_and_clamp_window_edge_guards() {
+        use super::{
+            D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP, D3D11_BIND_RENDER_TARGET,
+            D3D11_BIND_SHADER_RESOURCE, D3D11_CPU_ACCESS_READ, D3D11_MAP_READ,
+            D3D11_MAPPED_SUBRESOURCE, D3D11_SUBRESOURCE_DATA, D3D11_TEXTURE2D_DESC,
+            D3D11_USAGE_DEFAULT, D3D11_USAGE_IMMUTABLE, D3D11_USAGE_STAGING,
+            DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_R8_UNORM, DXGI_SAMPLE_DESC, Filter,
+            draw_filter_quad, update_buffer, viewport,
+        };
+
+        let devices = crate::DirectXDevices::create(true).expect("software devices");
+        let dev = &devices.device;
+        let ctx = &devices.device_context;
+        let filter = Filter::new(dev).expect("chart filter shaders");
+
+        let make_srv = |w: u32, h: u32, format, bytes: &[u8], bpp: u32| unsafe {
+            let desc = D3D11_TEXTURE2D_DESC {
+                Width: w,
+                Height: h,
+                MipLevels: 1,
+                ArraySize: 1,
+                Format: format,
+                SampleDesc: DXGI_SAMPLE_DESC {
+                    Count: 1,
+                    Quality: 0,
+                },
+                Usage: D3D11_USAGE_IMMUTABLE,
+                BindFlags: D3D11_BIND_SHADER_RESOURCE.0 as u32,
+                ..Default::default()
+            };
+            let init = D3D11_SUBRESOURCE_DATA {
+                pSysMem: bytes.as_ptr().cast(),
+                SysMemPitch: w * bpp,
+                SysMemSlicePitch: 0,
+            };
+            let (mut tex, mut srv) = (None, None);
+            dev.CreateTexture2D(&desc, Some(&init), Some(&mut tex))
+                .expect("input texture");
+            dev.CreateShaderResourceView(tex.as_ref().unwrap(), None, Some(&mut srv))
+                .expect("input srv");
+            srv.unwrap()
+        };
+
+        // Six window columns with distinct non-black BGRA colors across two rows.
+        let mut prefix_bytes = Vec::with_capacity(6 * 2 * 4);
+        for y in 0..2u8 {
+            for x in 0..6u8 {
+                prefix_bytes.extend_from_slice(&[40 + x * 30, 80 + y * 50, 220 - x * 25, 255]);
+            }
+        }
+        let prefix = make_srv(6, 2, DXGI_FORMAT_B8G8R8A8_UNORM, &prefix_bytes, 4);
+
+        // 2x density R8 coverage tile (16x4), leaving the outer columns transparent
+        // so window-edge guard columns expose the clamped backdrop directly.
+        let mut sprite_bytes = vec![0u8; 16 * 4];
+        for y in 0..4usize {
+            for x in 2..14usize {
+                sprite_bytes[y * 16 + x] = ((x * 19 + y * 37) % 256) as u8;
+            }
+        }
+        let sprite = make_srv(16, 4, DXGI_FORMAT_R8_UNORM, &sprite_bytes, 1);
+
+        let run = |width: u32, first_x: i32, backdrop_x: i32, stride: u32, samples: u32| unsafe {
+            let desc = D3D11_TEXTURE2D_DESC {
+                Width: width,
+                Height: 2,
+                MipLevels: 1,
+                ArraySize: 1,
+                Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                SampleDesc: DXGI_SAMPLE_DESC {
+                    Count: 1,
+                    Quality: 0,
+                },
+                Usage: D3D11_USAGE_DEFAULT,
+                BindFlags: D3D11_BIND_RENDER_TARGET.0 as u32,
+                ..Default::default()
+            };
+            let (mut rt, mut rtv, mut staging) = (None, None, None);
+            dev.CreateTexture2D(&desc, None, Some(&mut rt))
+                .expect("render target");
+            let rt = rt.unwrap();
+            dev.CreateRenderTargetView(&rt, None, Some(&mut rtv))
+                .expect("rtv");
+            dev.CreateTexture2D(
+                &D3D11_TEXTURE2D_DESC {
+                    Usage: D3D11_USAGE_STAGING,
+                    BindFlags: 0,
+                    CPUAccessFlags: D3D11_CPU_ACCESS_READ.0 as u32,
+                    ..desc
+                },
+                None,
+                Some(&mut staging),
+            )
+            .expect("staging");
+            let staging = staging.unwrap();
+            ctx.OMSetRenderTargets(Some(&[rtv]), None);
+            ctx.OMSetBlendState(None, None, u32::MAX);
+            ctx.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP);
+            ctx.VSSetShader(&filter.vertex, None);
+            ctx.PSSetShader(&filter.pixel, None);
+            ctx.PSSetConstantBuffers(2, Some(&[Some(filter.params.clone())]));
+            ctx.PSSetShaderResources(0, Some(&[Some(sprite.clone())]));
+            ctx.PSSetShaderResources(2, Some(&[Some(prefix.clone())]));
+            ctx.RSSetViewports(Some(&[viewport(0., 0., width, 2)]));
+            update_buffer(
+                ctx,
+                &filter.params,
+                &[
+                    0,
+                    0,
+                    16,
+                    4,
+                    0,
+                    0,
+                    1.0_f32.to_bits() as i32,
+                    2.0_f32.to_bits() as i32,
+                    first_x,
+                    backdrop_x,
+                    0,
+                    stride as i32,
+                    0,
+                    0,
+                    0xffd96926u32 as i32,
+                    samples as i32,
+                ],
+            )
+            .expect("filter params");
+            draw_filter_quad(ctx);
+            ctx.OMSetRenderTargets(None, None);
+            ctx.CopyResource(&staging, &rt);
+            let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
+            ctx.Map(&staging, 0, D3D11_MAP_READ, 0, Some(&mut mapped))
+                .expect("map staging");
+            let pitch = mapped.RowPitch as usize;
+            let mut rows = Vec::with_capacity(2);
+            for y in 0..2usize {
+                let row = std::slice::from_raw_parts(
+                    mapped.pData.cast::<[u8; 4]>().byte_add(y * pitch),
+                    width as usize,
+                );
+                rows.push(row.to_vec());
+            }
+            ctx.Unmap(&staging, 0);
+            rows
+        };
+
+        let stride = 32u32;
+        // Full-window strip (columns 0..6): interior texels match sparse lanes,
+        // and outer guard columns clamp backdrop reads to columns 0 and 5.
+        let full_lanes = run(6 * stride, -12, 0, stride, 0);
+        let full_blocks = run((6 + 2) * stride, -12, 0, stride, 6 + 2);
+        for y in 0..2usize {
+            for k in 0..stride as usize {
+                for c in 0..6usize {
+                    assert_eq!(
+                        full_blocks[y][k * 8 + 1 + c],
+                        full_lanes[y][c * stride as usize + k],
+                        "full strip mismatch at row {y}, phase {k}, column {c}"
+                    );
+                }
+            }
+            // At k = 0, column -1 has center_x < 0 (transparent curve), so its
+            // output must equal column 0's backdrop rather than out-of-bounds black.
+            let col0_bg = [40, 80 + y as u8 * 50, 220, 255];
+            let col5_bg = [40 + 5 * 30, 80 + y as u8 * 50, 220 - 5 * 25, 255];
+            assert_eq!(full_blocks[y][0], col0_bg);
+            assert_eq!(full_blocks[y][(stride as usize - 1) * 8 + 7], col5_bg);
+        }
+
+        // Interior strip (columns 1..4): its left and right guard columns must
+        // reproduce the exact neighboring window columns 0 and 4 at each phase.
+        let sub_blocks = run((3 + 2) * stride, -12 + 8, 1, stride, 3 + 2);
+        for y in 0..2usize {
+            for k in 0..stride as usize {
+                assert_eq!(
+                    sub_blocks[y][k * 5],
+                    full_lanes[y][k],
+                    "left guard at row {y}, phase {k}"
+                );
+                for c in 0..3usize {
+                    assert_eq!(
+                        sub_blocks[y][k * 5 + 1 + c],
+                        full_lanes[y][(c + 1) * stride as usize + k],
+                        "sub strip at row {y}, phase {k}, column {c}"
+                    );
+                }
+                assert_eq!(
+                    sub_blocks[y][k * 5 + 4],
+                    full_lanes[y][4 * stride as usize + k],
+                    "right guard at row {y}, phase {k}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn skeleton_reuses_and_resets_leaf_visual_opacity() {
+        use super::{
+            DCompositionCreateDevice, DCompositionCreateDevice3, DXGI_ALPHA_MODE_IGNORE,
+            IDCompositionDevice, IDCompositionVisual3, IDXGIDevice, Look, Parent,
+            RENDER_TARGET_FORMAT, Visuals,
+        };
+        use windows::Win32::Foundation::RECT;
+        use windows::core::Interface;
+
+        let devices = crate::DirectXDevices::create(true).expect("software devices");
+        let dxgi: IDXGIDevice = devices.device.cast().expect("DXGI device");
+        let clip = RECT {
+            left: 10,
+            top: 20,
+            right: 50,
+            bottom: 40,
+        };
+        // Legacy v1 visuals lack `IDCompositionVisual3`; chart composition
+        // (including `--opaque-window`) therefore creates a v3 device.
+        let v1: IDCompositionDevice =
+            unsafe { DCompositionCreateDevice(&dxgi) }.expect("dcomp v1 device");
+        let v1_visual = unsafe { v1.CreateVisual() }.expect("v1 visual");
+        assert!(v1_visual.cast::<IDCompositionVisual3>().is_err());
+
+        let dev: IDCompositionDevice =
+            unsafe { DCompositionCreateDevice3(&dxgi) }.expect("dcomp v3 device");
+        {
+            let sheet = unsafe {
+                dev.CreateSurface(16, 16, RENDER_TARGET_FORMAT, DXGI_ALPHA_MODE_IGNORE)
+                    .expect("dcomp surface")
+            };
+            let mut tree1 = Visuals::new(&dev, None, None).expect("first tree");
+            let lower = tree1
+                .child(
+                    Parent::Group,
+                    clip,
+                    Look {
+                        content: &sheet,
+                        linear: true,
+                        offset: None,
+                        opacity: Some(1.),
+                        transform: None,
+                    },
+                )
+                .expect("lower visual");
+            let upper: IDCompositionVisual3 = tree1
+                .child(
+                    Parent::Group,
+                    clip,
+                    Look {
+                        content: &sheet,
+                        linear: true,
+                        offset: None,
+                        opacity: None,
+                        transform: None,
+                    },
+                )
+                .expect("upper visual")
+                .cast()
+                .expect("leaf visual supports IDCompositionVisual3");
+            unsafe {
+                lower.SetOffsetX2(4.).expect("lower offset x");
+                lower.SetOffsetY2(20.).expect("lower offset y");
+                upper.SetOffsetX2(-12.).expect("upper offset x");
+                upper.SetOffsetY2(20.).expect("upper offset y");
+                upper.SetOpacity2(0.375).expect("upper leaf opacity");
+            }
+            let spare = tree1.finish().expect("finish first tree");
+
+            // Take over both visuals as ordinary opaque visuals; the former
+            // upper leaf visual must reset its opacity back to 1.0.
+            let mut tree2 = Visuals::new(&dev, Some(spare), None).expect("reused tree");
+            for _ in 0..2 {
+                tree2
+                    .child(
+                        Parent::Group,
+                        clip,
+                        Look {
+                            content: &sheet,
+                            linear: false,
+                            offset: Some((0., 0.)),
+                            opacity: Some(1.),
+                            transform: None,
+                        },
+                    )
+                    .expect("reused opaque visual");
+            }
+            assert_eq!(tree2.reused, 2);
+            let _skeleton = tree2.finish().expect("finish reused tree");
+            unsafe { dev.Commit().expect("commit dcomp batch") };
         }
     }
 }
