@@ -133,15 +133,7 @@ AI 클라이언트는 데이터를 읽기만 할 수 있으며 프로세스를 �
 
 ## 📦 다운로드
 
-최신 안정 버전과 SHA-256 체크섬은 [공식 다운로드 페이지](https://argustask.com/ko/download/)에서 받을 수 있습니다. 모든 버전은 [GitHub Releases](https://github.com/Ray-lea/Argus/releases)에 있습니다.
-
-| 파일 | 설명 |
-| --- | --- |
-| `Argus_<version>_x64-setup.exe` / `Argus_<version>_arm64-setup.exe` | **설치 버전(권장).** 모든 사용자를 위해 `Program Files`에 설치하며, 설치와 업데이트에 관리자 권한 승인이 필요합니다. 앱 내 업데이트를 지원합니다. |
-| `Argus_<version>_x64.exe` / `Argus_<version>_arm64.exe` | **포터블 버전.** 단일 실행 파일로 바로 실행하며 설치 버전과 설정 및 기록을 공유합니다. 자동 업데이트는 지원하지 않습니다. |
-| `SHA256SUMS.txt` | 배포 파일의 SHA-256 체크섬. |
-
-[코드 서명 정책](#code-signing-policy) · [개인정보 처리방침(영어)](../PRIVACY.md#english)
+최신 버전은 [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) 또는 [공식 다운로드 페이지](https://argustask.com/ko/download/)에서 받을 수 있습니다.
 
 <a id="system-requirements"></a>
 

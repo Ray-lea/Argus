@@ -129,15 +129,7 @@ AI 用戶端只能讀取資料，無法結束處理程序或變更設定；不�
 
 ## 📦 下載
 
-在[官網下載頁](https://argustask.com/zh-TW/download/)取得最新穩定版及 SHA-256 總和檢查碼。全部版本見 [GitHub Releases](https://github.com/Ray-lea/Argus/releases)。
-
-| 檔案 | 說明 |
-| --- | --- |
-| `Argus_<版本>_x64-setup.exe` / `Argus_<版本>_arm64-setup.exe` | **安裝版（建議）**。為所有使用者安裝至 `Program Files`，安裝與更新需要系統管理員授權，支援應用程式內更新。 |
-| `Argus_<版本>_x64.exe` / `Argus_<版本>_arm64.exe` | **免安裝版**。單一檔案直接執行，與安裝版共用設定及歷程資料，不支援自動更新。 |
-| `SHA256SUMS.txt` | 上述發行檔案的 SHA-256 總和檢查碼。 |
-
-[程式碼簽署政策（Code signing policy）](#code-signing-policy) · [隱私權政策（簡體中文）](../PRIVACY.md#简体中文)
+可在 [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) 或[官網下載頁](https://argustask.com/zh-TW/download/)取得最新版本。
 
 <a id="system-requirements"></a>
 

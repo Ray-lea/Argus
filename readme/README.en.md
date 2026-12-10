@@ -125,15 +125,7 @@ AI clients can only read data: they cannot end processes or change settings, and
 
 ## 📦 Download
 
-Get the latest stable build and SHA-256 checksums from the [official download page](https://argustask.com/en/download/). All versions are available on [GitHub Releases](https://github.com/Ray-lea/Argus/releases).
-
-| File | Description |
-| --- | --- |
-| `Argus_<version>_x64-setup.exe` / `Argus_<version>_arm64-setup.exe` | **Installer (recommended).** Installs for all users into `Program Files`; installing and updating require administrator permission. Supports in-app updates. |
-| `Argus_<version>_x64.exe` / `Argus_<version>_arm64.exe` | **Portable version.** Runs directly as a standalone executable and shares settings and history with the installed version; does not support automatic updates. |
-| `SHA256SUMS.txt` | SHA-256 checksums of the release files above. |
-
-[Code signing policy](#code-signing-policy) · [Privacy policy](../PRIVACY.md#english)
+Get the latest release from [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) or the [official download page](https://argustask.com/en/download/).
 
 ## 💻 System requirements
 

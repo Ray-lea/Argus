@@ -133,15 +133,7 @@ KI-Clients können nur Daten lesen, aber keine Prozesse beenden oder Einstellung
 
 ## 📦 Download
 
-Die aktuelle stabile Version und SHA-256-Prüfsummen stehen auf der [offiziellen Downloadseite](https://argustask.com/de/download/) bereit. Alle Versionen sind unter [GitHub Releases](https://github.com/Ray-lea/Argus/releases) verfügbar.
-
-| Datei | Beschreibung |
-| --- | --- |
-| `Argus_<version>_x64-setup.exe` / `Argus_<version>_arm64-setup.exe` | **Installationsprogramm, empfohlen.** Installiert für alle Benutzer unter `Program Files`. Installation und Updates erfordern Administratorrechte. Unterstützt Updates innerhalb der Anwendung. |
-| `Argus_<version>_x64.exe` / `Argus_<version>_arm64.exe` | **Portable Version.** Direkt ausführbare Einzeldatei, die Einstellungen und Verlauf mit der installierten Version teilt. Automatische Updates werden nicht unterstützt. |
-| `SHA256SUMS.txt` | SHA-256-Prüfsummen der veröffentlichten Dateien. |
-
-[Richtlinie zur Codesignierung](#code-signing-policy) · [Datenschutzrichtlinie auf Englisch](../PRIVACY.md#english)
+Die aktuelle Version steht unter [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) oder auf der [offiziellen Downloadseite](https://argustask.com/de/download/) bereit.
 
 <a id="system-requirements"></a>
 

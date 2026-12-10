@@ -133,15 +133,7 @@ AI クライアントはデータを読み取るだけで、プロセスの終�
 
 ## 📦 ダウンロード
 
-最新の安定版と SHA-256 チェックサムは、[公式ダウンロード ページ](https://argustask.com/ja/download/)から取得できます。すべてのバージョンは [GitHub Releases](https://github.com/Ray-lea/Argus/releases) にあります。
-
-| ファイル | 内容 |
-| --- | --- |
-| `Argus_<version>_x64-setup.exe` / `Argus_<version>_arm64-setup.exe` | **インストーラー版（推奨）。** 全ユーザー向けに `Program Files` へインストールします。インストールと更新には管理者の承認が必要です。アプリ内更新に対応します。 |
-| `Argus_<version>_x64.exe` / `Argus_<version>_arm64.exe` | **ポータブル版。** 単一の実行ファイルから起動し、設定と履歴をインストーラー版と共有します。自動更新には対応していません。 |
-| `SHA256SUMS.txt` | 配布ファイルの SHA-256 チェックサム。 |
-
-[コード署名ポリシー](#code-signing-policy) · [プライバシー ポリシー（英語）](../PRIVACY.md#english)
+最新版は [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) または[公式ダウンロード ページ](https://argustask.com/ja/download/)から取得できます。
 
 <a id="system-requirements"></a>
 

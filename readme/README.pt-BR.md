@@ -133,15 +133,7 @@ Os clientes de IA têm acesso somente leitura: não podem finalizar processos ne
 
 ## 📦 Download
 
-A [página oficial de downloads](https://argustask.com/en/download/) (em inglês) oferece a versão estável mais recente e seus hashes SHA-256. Todas as versões estão disponíveis em [GitHub Releases](https://github.com/Ray-lea/Argus/releases).
-
-| Arquivo | Descrição |
-| --- | --- |
-| `Argus_<version>_x64-setup.exe` / `Argus_<version>_arm64-setup.exe` | **Instalador, recomendado.** Instala para todos os usuários em `Program Files`. A instalação e as atualizações exigem permissão de administrador. Compatível com atualizações integradas. |
-| `Argus_<version>_x64.exe` / `Argus_<version>_arm64.exe` | **Versão portátil.** Executável autônomo que compartilha configurações e histórico com a versão instalada. Não oferece atualizações automáticas. |
-| `SHA256SUMS.txt` | Hashes SHA-256 dos arquivos da versão. |
-
-[Política de assinatura de código](#code-signing-policy) · [Política de privacidade (inglês)](../PRIVACY.md#english)
+A versão mais recente está disponível em [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) ou na [página oficial de downloads](https://argustask.com/en/download/) (em inglês).
 
 <a id="system-requirements"></a>
 

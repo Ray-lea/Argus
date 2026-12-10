@@ -133,15 +133,7 @@ Les clients IA peuvent seulement lire les données : ils ne peuvent ni arrêter 
 
 ## 📦 Téléchargement
 
-La dernière version stable et ses sommes de contrôle SHA-256 sont disponibles sur la [page officielle de téléchargement](https://argustask.com/fr/download/). Toutes les versions se trouvent dans [GitHub Releases](https://github.com/Ray-lea/Argus/releases).
-
-| Fichier | Description |
-| --- | --- |
-| `Argus_<version>_x64-setup.exe` / `Argus_<version>_arm64-setup.exe` | **Installateur, recommandé.** Installe pour tous les utilisateurs dans `Program Files`. L’installation et les mises à jour nécessitent une autorisation d’administrateur. Prend en charge les mises à jour intégrées. |
-| `Argus_<version>_x64.exe` / `Argus_<version>_arm64.exe` | **Version portable.** Exécutable autonome qui partage les paramètres et l’historique avec la version installée. Les mises à jour automatiques ne sont pas prises en charge. |
-| `SHA256SUMS.txt` | Sommes de contrôle SHA-256 des fichiers de la version. |
-
-[Politique de signature du code](#code-signing-policy) · [Politique de confidentialité en anglais](../PRIVACY.md#english)
+La dernière version est disponible sur [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) ou sur la [page officielle de téléchargement](https://argustask.com/fr/download/).
 
 <a id="system-requirements"></a>
 

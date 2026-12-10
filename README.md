@@ -125,15 +125,7 @@ AI 客户端只能读取数据，不能结束进程或更改设置；命令行�
 
 ## 📦 下载
 
-在[官网下载页](https://argustask.com/download/)获取最新稳定版和 SHA-256 校验值。全部版本见 [GitHub Releases](https://github.com/Ray-lea/Argus/releases)。
-
-| 文件 | 说明 |
-| --- | --- |
-| `Argus_<版本>_x64-setup.exe` / `Argus_<版本>_arm64-setup.exe` | **安装版（推荐）**。为所有用户安装至 `Program Files`，安装与更新需管理员授权，支持应用内更新。 |
-| `Argus_<版本>_x64.exe` / `Argus_<版本>_arm64.exe` | **免安装版**。单文件直接运行，与安装版共用设置与历史数据，不支持自动更新。 |
-| `SHA256SUMS.txt` | 上述发布文件的 SHA-256 校验值。 |
-
-[代码签名策略（Code signing policy）](#code-signing-policy) · [隐私策略](PRIVACY.md#简体中文)
+可在 [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) 或[官网下载页](https://argustask.com/download/)获取最新版本。
 
 ## 💻 系统要求
 
