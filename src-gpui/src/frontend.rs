@@ -150,6 +150,8 @@ pub(in crate::frontend) enum FrontendAction {
     },
     /// Toggles visibility of a process column.
     ToggleProcessColumn(String),
+    /// Hides a process column; one already hidden stays so.
+    HideProcessColumn(String),
     /// Switches category inside the process-columns dialog.
     ColumnsCategory(String),
     /// Completes and closes onboarding.

@@ -257,6 +257,19 @@ impl TableDelegate for NativeTable {
             self.near_due = self.tips.begin(window);
             self.near = None;
         }
+        // The header cells drawn this frame note where they are as they lay
+        // out (`render_th`). A column hidden since, scrolled out of view (the
+        // table draws only the headers in view) or of another page leaves
+        // no place behind, where a right press would find it instead of the
+        // column shown there now.
+        if let Some(owner) = self.owner.upgrade() {
+            owner
+                .read(cx)
+                .table_chrome
+                .header_bounds
+                .borrow_mut()
+                .clear();
+        }
         // A search narrows the process list: an accent header with the card's
         // accent ring (`.workspace.filtered .thead`), rounded into the card's
         // corner, and the right one too while the details are closed.
@@ -322,13 +335,7 @@ impl TableDelegate for NativeTable {
                     window.defer(cx, move |window, cx| {
                         let _ = owner.update(cx, |this, cx| {
                             // The column under the pointer, for its own items.
-                            let column = this
-                                .table_chrome
-                                .header_bounds
-                                .borrow()
-                                .iter()
-                                .find(|(_, bounds)| bounds.contains(&at))
-                                .map(|(key, _)| key.clone());
+                            let column = this.header_column_at(at);
                             this.process_header_menu(column, None, window, cx)
                         });
                     });

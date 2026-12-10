@@ -1442,6 +1442,7 @@ impl Desktop {
             }
             FrontendAction::ProcessSort { column, desc } => self.sort_processes(column, desc, cx),
             FrontendAction::ToggleProcessColumn(key) => self.toggle_process_column(&key, cx),
+            FrontendAction::HideProcessColumn(key) => self.show_process_column(&key, false, cx),
             FrontendAction::ColumnsCategory(category) => {
                 self.column_category(&category, window, cx);
             }
