@@ -4,6 +4,11 @@ import { useCallback, useRef, useState, type ReactNode } from "react";
 import { Icon, type UiIcon } from "./icons";
 import { scaleOf, useIsoLayoutEffect } from "./widgets";
 
+/** The rail's least width, and the page's width at most that has no room for
+ *  a rail that narrow (section_rail.rs `MIN_RAIL`, `NARROW`). */
+const RAIL = 180;
+const NARROW = 900;
+
 export default function SectionPage({
   title,
   entries,
@@ -29,6 +34,27 @@ export default function SectionPage({
       top,
       behavior: animate && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "instant",
     });
+  }, []);
+  // The rail is as wide as its longest name, 180 px at least, and the column of
+  // rail and cards widens by as much, so that it moves left and stays centred;
+  // the page hides the rail that much sooner (section_rail.rs `rail_width`).
+  useIsoLayoutEffect(() => {
+    const el = root.current;
+    const inner = el?.firstElementChild as HTMLElement | null;
+    const rail = inner?.firstElementChild as HTMLElement | null;
+    if (!el || !inner || !rail) return;
+    let width = RAIL;
+    const update = () => {
+      // Hidden, it keeps the width it last had.
+      if (rail.offsetWidth > 0) width = rail.offsetWidth;
+      inner.style.setProperty("--rail", width + "px");
+      el.toggleAttribute("data-narrow", el.clientWidth - 24 <= NARROW + width - RAIL);
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    observer.observe(rail);
+    return () => observer.disconnect();
   }, []);
   useIsoLayoutEffect(() => {
     const i = entries.findIndex(([id]) => id === target);

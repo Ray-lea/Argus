@@ -3427,9 +3427,15 @@ button.a-th:active {
   display: flex;
   justify-content: center;
   gap: 32px;
-  width: min(100%, calc(50% + 496px), 1172px);
+  /* As wide as the page up to the rail, the gap and 780 px of cards, then
+     half of the room beyond, up to 960 px of cards; --rail is the rail's
+     width, set by SectionPage. */
+  width: min(100%, calc(50% + (var(--rail, 180px) + 812px) / 2), calc(var(--rail, 180px) + 992px));
   margin: 0 auto;
   padding: 0;
+  /* --rail arrives after the first layout: with reduced motion every property
+     would ease from the 180 px width for a moment. */
+  transition-property: none;
 }
 .a-settings-rail {
   position: sticky;
@@ -3439,7 +3445,8 @@ button.a-th:active {
   flex-direction: column;
   align-self: flex-start;
   gap: 2px;
-  width: 180px;
+  width: max-content;
+  min-width: 180px;
   margin-top: 4px;
 }
 .a-settings-mark {
@@ -6092,7 +6099,7 @@ button.a-th:active {
   background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--a-mem) 55%, transparent) 0 2px, transparent 2px 5px);
 }
 .a-settings-inner {
-  max-width: 1180px;
+  max-width: calc(var(--rail, 180px) + 1000px);
 }
 .a-settings-body {
   max-width: 960px;
@@ -6517,6 +6524,13 @@ button.a-th:active {
 }
 .a-settings .w-setting.is-wide:has(.w-styles) > .a-setting-controls {
   padding-left: 36px;
+}
+/* A rail wider than 180 px hides sooner (SectionPage sets data-narrow). */
+.a-settings[data-narrow] .a-settings-inner {
+  width: 100%;
+}
+.a-settings[data-narrow] .a-settings-rail {
+  display: none;
 }
 @container argus (max-width: 930px) {
   .a-settings-inner {
