@@ -3,6 +3,7 @@ import test from "node:test";
 import { readFile } from "node:fs/promises";
 import { choiceKeys, languages, localized, languageOfPath, notesLanguage, offeredLanguage, offerMark, offerMarkKey, offers, preferredLanguage } from "../../website/src/lib/languages.ts";
 import { translateValue } from "../../website/src/lib/translate.ts";
+import { renderPrivacy } from "../../website/scripts/content.mjs";
 import { labelTables, translateHtml } from "../../website/scripts/translate-html.mjs";
 import { prepareReplicaCatalogs } from "../../website/scripts/locales.mjs";
 import { textErrors } from "../lib/locale-validation.mjs";
@@ -74,6 +75,14 @@ test("narrow policy tables retain the translated column labels", () => {
   assert.ok(result.includes('data-label="功能"'));
   assert.ok(result.includes('data-label="控制方式"'));
   assert.ok(result.includes('<a href="/docs/">說明</a>'));
+});
+test("every translated privacy page covers the current English policy", async () => {
+  const policy = await readFile(new URL("../../PRIVACY.md", import.meta.url), "utf8");
+  const html = renderPrivacy(policy, "English");
+  for (const { id } of languages.filter(item => !["zh", "en"].includes(item.id))) {
+    const catalog = JSON.parse(await readFile(new URL(`../../website/src/locales/${id}.json`, import.meta.url), "utf8"));
+    assert.doesNotThrow(() => translateHtml(html, catalog), id);
+  }
 });
 test("all site catalogs have matching keys, placeholders and protected identifiers", async () => {
   let expected;
