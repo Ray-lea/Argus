@@ -999,6 +999,7 @@ impl Desktop {
             let stat = self.stat(label(title), value, Some(unit.into()), None);
             stats.push(self.hinted(id, hint.map(label), stat));
         }
+        let budget = gpu.power.filter(|v| *v > 0. && !gpu.low_power);
         if let Some(watts) = gpu.board_power.map(f64::from) {
             stats.push(self.stat(
                 label("performance.gpu.power"),
@@ -1006,7 +1007,7 @@ impl Desktop {
                 Some("W".into()),
                 None,
             ));
-        } else if let Some(percent) = gpu.power.map(f64::from).filter(|v| *v != 0.) {
+        } else if let Some(percent) = budget {
             stats.push(self.stat(
                 label("performance.gpu.power"),
                 format!("{}", percent.round()),
@@ -1028,7 +1029,12 @@ impl Desktop {
                 ),
             ));
         }
-        if let Some(source) = gpu.power_source.map(|s| s.as_str()) {
+        let source = if gpu.board_power.is_some() {
+            gpu.power_source.map(|s| s.as_str())
+        } else {
+            budget.map(|_| "wddm")
+        };
+        if let Some(source) = source {
             rows.push((
                 label("performance.gpu.powerSource"),
                 plain(label(&format!("performance.gpu.sources.{source}"))),

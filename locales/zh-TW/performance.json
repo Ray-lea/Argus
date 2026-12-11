@@ -593,6 +593,8 @@
       "nvml": "NVIDIA NVML · 介面卡",
       "adlBoard": "AMD ADL · 介面卡",
       "adlChip": "AMD ADL · 晶片",
+      "adlGfx": "AMD ADL · 圖形核心",
+      "wddm": "Windows WDDM",
       "igcl": "Intel IGCL · GPU 電源網域",
       "igclChip": "Intel IGCL · GPU 晶片",
       "rapl": "Windows RAPL · 內顯",

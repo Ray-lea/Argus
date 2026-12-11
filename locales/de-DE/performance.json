@@ -611,6 +611,8 @@
       "nvml": "NVIDIA NVML · Platine",
       "adlBoard": "AMD ADL · Platine",
       "adlChip": "AMD ADL · Chip",
+      "adlGfx": "AMD ADL · Grafikkern",
+      "wddm": "Windows WDDM",
       "igcl": "Intel IGCL · GPU Leistungsdomäne",
       "igclChip": "Intel IGCL · GPU Chip",
       "rapl": "Windows RAPL · integrierte GPU",

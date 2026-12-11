@@ -628,6 +628,8 @@
       "nvml": "NVIDIA NVML · اللوحة",
       "adlBoard": "AMD ADL · اللوحة",
       "adlChip": "AMD ADL · الشريحة",
+      "adlGfx": "AMD ADL · نواة الرسومات",
+      "wddm": "Windows WDDM",
       "igcl": "Intel IGCL · نطاق طاقة GPU",
       "igclChip": "Intel IGCL · شريحة GPU",
       "rapl": "Windows RAPL · الرسومات المدمجة",

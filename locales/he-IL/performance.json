@@ -613,6 +613,8 @@
       "nvml": "NVIDIA NVML · לוח",
       "adlBoard": "AMD ADL · לוח",
       "adlChip": "AMD ADL · שבב",
+      "adlGfx": "AMD ADL · ליבה גרפית",
+      "wddm": "Windows WDDM",
       "igcl": "Intel IGCL · תחום ההספק של ה-GPU",
       "igclChip": "Intel IGCL · שבב ה-GPU",
       "rapl": "Windows RAPL · GPU משולב",

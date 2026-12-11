@@ -593,6 +593,8 @@
       "nvml": "NVIDIA NVML · 그래픽 카드",
       "adlBoard": "AMD ADL · 그래픽 카드",
       "adlChip": "AMD ADL · 칩",
+      "adlGfx": "AMD ADL · 그래픽 코어",
+      "wddm": "Windows WDDM",
       "igcl": "Intel IGCL · GPU 전원 도메인",
       "igclChip": "Intel IGCL · GPU 칩",
       "rapl": "Windows RAPL · 내장 GPU",

@@ -12,6 +12,7 @@ type PmLog = unsafe extern "C" fn(Context, i32, *mut Log) -> i32;
 type Power = unsafe extern "C" fn(Context, i32, i32, *mut i32) -> i32;
 type Temperature = unsafe extern "C" fn(Context, i32, i32, *mut Temp) -> i32;
 type Current = unsafe extern "C" fn(Context, i32, *mut Activity) -> i32;
+type Family = unsafe extern "C" fn(Context, i32, *mut i32, *mut i32) -> i32;
 
 #[repr(C)]
 struct Adapter {
@@ -65,7 +66,30 @@ pub(super) struct Adl {
     power: Option<Power>,
     temperature: Option<Temperature>,
     activity: Option<Current>,
-    adapters: Vec<(Pci, i32)>,
+    family: Option<Family>,
+    adapters: Vec<Device>,
+}
+
+struct Device {
+    pci: Pci,
+    index: i32,
+    scope: Option<PowerScope>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum PowerScope {
+    Discrete,
+    Graphics,
+    Unavailable,
+}
+
+fn initial_scope(pnp: &[u8]) -> Option<PowerScope> {
+    // Granite Ridge's two-CU graphics reports tens of watts from PMLog's GFX
+    // field even with idle engines. Its domain is unverified on this device.
+    let id = pnp.split(|&b| b == 0).next().unwrap_or_default();
+    id.split(|&b| b == b'&')
+        .any(|part| part.eq_ignore_ascii_case(b"DEV_13C0"))
+        .then_some(PowerScope::Unavailable)
 }
 
 unsafe extern "C" fn allocate(size: i32) -> *mut c_void {
@@ -104,6 +128,7 @@ impl Adl {
                 power: library.export(s!("ADL2_Overdrive6_CurrentPower_Get")),
                 temperature: library.export(s!("ADL2_Overdrive5_Temperature_Get")),
                 activity: library.export(s!("ADL2_Overdrive5_CurrentActivity_Get")),
+                family: library.export(s!("ADL2_Adapter_ASICFamilyType_Get")),
                 _library: library,
                 adapters: Vec::new(),
             };
@@ -138,8 +163,12 @@ impl Adl {
                     adapter.function as u32,
                 );
                 // ADL can expose two display indices for the same physical GPU.
-                if !result.adapters.iter().any(|(p, _)| *p == pci) {
-                    result.adapters.push((pci, adapter.index));
+                if !result.adapters.iter().any(|device| device.pci == pci) {
+                    result.adapters.push(Device {
+                        pci,
+                        index: adapter.index,
+                        scope: initial_scope(&adapter.pnp).or_else(|| initial_scope(&adapter.udid)),
+                    });
                 }
             }
             Some(result)
@@ -148,9 +177,22 @@ impl Adl {
 
     pub fn sample(&mut self, asked: &[Pci]) -> Vec<(Pci, Reading)> {
         self.adapters
-            .iter()
-            .filter(|(pci, _)| asked.contains(pci))
-            .map(|&(pci, index)| {
+            .iter_mut()
+            .filter(|device| asked.contains(&device.pci))
+            .map(|device| {
+                let index = device.index;
+                // Ask once, when the adapter's power gate first permits driver I/O.
+                let scope = *device.scope.get_or_insert_with(|| {
+                    let (mut flags, mut valid) = (0, 0);
+                    if self.family.is_some_and(|query| unsafe {
+                        query(self.context, index, &mut flags, &mut valid) == 0
+                            && discrete_asic(flags, valid)
+                    }) {
+                        PowerScope::Discrete
+                    } else {
+                        PowerScope::Graphics
+                    }
+                });
                 let mut reading = Reading::default();
                 if let Some(query) = self.log {
                     let mut log = Log {
@@ -158,10 +200,11 @@ impl Adl {
                         sensors: [Sensor::default(); 256],
                     };
                     if unsafe { query(self.context, index, &mut log) } == 0 {
-                        reading = decode(&log);
+                        reading = decode(&log, scope);
                     }
                 }
-                if reading.watts.is_none()
+                if scope == PowerScope::Discrete
+                    && reading.watts.is_none()
                     && let Some(query) = self.power
                 {
                     let mut power = 0;
@@ -203,30 +246,35 @@ impl Adl {
                         });
                     }
                 }
-                (pci, reading)
+                (device.pci, reading)
             })
             .collect()
     }
 }
 
-fn decode(log: &Log) -> Reading {
+fn discrete_asic(flags: i32, valid: i32) -> bool {
+    // ADL_ASIC_DISCRETE, INTEGRATED and FUSION. Require positive identification
+    // before attributing a whole board or ASIC to a single GPU.
+    flags & valid & (1 | 2 | 32) == 1
+}
+
+fn decode(log: &Log, scope: PowerScope) -> Reading {
     let read = |id: usize, low, high| {
         let sensor = log.sensors[id];
         (sensor.supported != 0)
             .then(|| bounded(sensor.value as f64, low, high))
             .flatten()
     };
-    let board = read(73, 0.0, 2000.0);
-    let watts = board.or_else(|| read(23, 0.0, 2000.0));
+    let power = match scope {
+        PowerScope::Discrete => read(73, 0.0, 2000.0)
+            .map(|v| (v, GpuPowerSource::AdlBoard))
+            .or_else(|| read(23, 0.0, 2000.0).map(|v| (v, GpuPowerSource::AdlChip))),
+        PowerScope::Graphics => read(30, 0.0, 2000.0).map(|v| (v, GpuPowerSource::AdlGfx)),
+        PowerScope::Unavailable => None,
+    };
     Reading {
-        watts,
-        source: watts.map(|_| {
-            if board.is_some() {
-                GpuPowerSource::AdlBoard
-            } else {
-                GpuPowerSource::AdlChip
-            }
-        }),
+        watts: power.map(|(watts, _)| watts),
+        source: power.map(|(_, source)| source),
         temperature: read(8, -20.0, 150.0),
         clock: read(1, 1.0, 10_000.0).map(|v| v as u32),
         memory_clock: read(2, 1.0, 20_000.0).map(|v| v as u32),
@@ -254,23 +302,60 @@ mod tests {
             size: 2052,
             sensors: [Sensor::default(); 256],
         };
-        assert!(decode(&log).watts.is_none());
+        assert!(decode(&log, PowerScope::Discrete).watts.is_none());
         log.sensors[23] = Sensor {
             supported: 1,
             value: 23,
         };
-        assert_eq!(decode(&log).watts, Some(23.0));
-        assert!(matches!(decode(&log).source, Some(GpuPowerSource::AdlChip)));
+        assert_eq!(decode(&log, PowerScope::Discrete).watts, Some(23.0));
+        assert_eq!(
+            decode(&log, PowerScope::Discrete).source,
+            Some(GpuPowerSource::AdlChip)
+        );
         log.sensors[73] = Sensor {
             supported: 1,
             value: 0,
         };
-        assert_eq!(decode(&log).watts, Some(0.0));
+        assert_eq!(decode(&log, PowerScope::Discrete).watts, Some(0.0));
         assert!(matches!(
-            decode(&log).source,
+            decode(&log, PowerScope::Discrete).source,
             Some(GpuPowerSource::AdlBoard)
         ));
         log.sensors[73].value = -1;
-        assert_eq!(decode(&log).watts, Some(23.0));
+        assert_eq!(decode(&log, PowerScope::Discrete).watts, Some(23.0));
+    }
+
+    #[test]
+    fn only_a_discrete_gpu_owns_the_whole_asic() {
+        assert!(discrete_asic(1 | 4, 175));
+        for (flags, valid) in [(34, 175), (3, 3), (1, 0), (0, 1)] {
+            assert!(!discrete_asic(flags, valid));
+        }
+        let mut log = Log {
+            size: size_of::<Log>() as i32,
+            sensors: [Sensor::default(); 256],
+        };
+        for id in [23, 33, 73] {
+            log.sensors[id] = Sensor {
+                supported: 1,
+                value: 130,
+            };
+        }
+        assert_eq!(decode(&log, PowerScope::Graphics).watts, None);
+        assert_eq!(
+            initial_scope(b"PCI_VEN_1002&DEV_13c0&REV_C1"),
+            Some(PowerScope::Unavailable)
+        );
+        assert_eq!(initial_scope(b"PCI_VEN_1002&DEV_13C1"), None);
+        for watts in [0, 3, 31] {
+            log.sensors[30] = Sensor {
+                supported: 1,
+                value: watts,
+            };
+            assert_eq!(decode(&log, PowerScope::Unavailable).watts, None);
+            let reading = decode(&log, PowerScope::Graphics);
+            assert_eq!(reading.watts, Some(watts as f32));
+            assert_eq!(reading.source, Some(GpuPowerSource::AdlGfx));
+        }
     }
 }

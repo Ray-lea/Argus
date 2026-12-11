@@ -623,6 +623,8 @@
       "nvml": "NVIDIA NVML · плата",
       "adlBoard": "AMD ADL · плата",
       "adlChip": "AMD ADL · чип",
+      "adlGfx": "AMD ADL · Графическое ядро",
+      "wddm": "Windows WDDM",
       "igcl": "Intel IGCL · домен питания GPU",
       "igclChip": "Intel IGCL · чип GPU",
       "rapl": "Windows RAPL · встроенный GPU",

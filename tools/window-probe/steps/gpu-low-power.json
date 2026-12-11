@@ -1,5 +1,5 @@
 {
-  "about": "用 `sample` 把模拟快照的显卡改为已断电（`lowPower` 为真，驱动读数为空，只保留采集层沿用的最高核心频率），核对性能页不显示温度、频率与功耗，规格中出现“电源状态”一行及其悬停说明，“最高核心频率”一行保持显示，并覆盖浅色主题与最小窗口加 20 px 字号；再改回使用中，核对该行消失、读数恢复。",
+  "about": "用 `sample` 模拟显卡休眠与唤醒，核对电源状态、最高核心频率和驱动读数，覆盖浅色主题与最小窗口加 20 px 字号。用相同的引擎与时钟数据切换图形核心瓦数和 Windows TDP 百分比，核对功耗来源行与相邻规格的位置。",
   "window": [1600, 1054],
   "steps": [
     {"note":"A GPU that has powered down: the readings its driver gives are absent, and the specs name the power state with the reason in a hint. The highest core clock, a capability the collector keeps, stays in the specs. In use again, the row leaves and the readings return."},
@@ -17,6 +17,9 @@
     {"control":{"pointer":{"at":"gpu-power-state","event":"hover"}},"wait":1200,"capture":"gpu-asleep-small-hint"},
     {"control":{"pointerOutside":true,"fontSize":13},"probe":"size 1600 1054","wait":1200},
     {"control":{"sample":{"at":0,"set":{"/hardware/gpus/0/lowPower":false,"/hardware/gpus/0/util":37,"/hardware/gpus/0/engines":[37,2,0,0,0,0],"/hardware/gpus/0/temperature":54,"/hardware/gpus/0/boardPower":41.5,"/hardware/gpus/0/boardPowerLimit":115,"/hardware/gpus/0/powerSource":"nvml","/hardware/gpus/0/clockMhz":2100,"/hardware/gpus/0/clockMaxMhz":3105,"/hardware/gpus/0/memoryClockMhz":7001}}},"wait":1300},
-    {"control":{"pointerOutside":true},"inspect":"layout","label":"in-use","capture":"gpu-in-use"}
+    {"control":{"pointerOutside":true},"inspect":"layout","label":"in-use","capture":"gpu-in-use"},
+    {"note":"With the same clocks, temperature and memory, switching between graphics-core watts and Windows' percentage keeps both the power tile and the source row in place."},
+    {"control":{"sample":{"at":0,"set":{"/hardware/gpus/0/boardPower":3,"/hardware/gpus/0/boardPowerLimit":null,"/hardware/gpus/0/powerSource":"adlGfx","/hardware/gpus/0/power":12}}},"capture":"gpu-graphics-watts"},
+    {"control":{"sample":{"at":0,"set":{"/hardware/gpus/0/boardPower":null,"/hardware/gpus/0/powerSource":null}}},"capture":"gpu-budget-percent"}
   ]
 }

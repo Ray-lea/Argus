@@ -605,6 +605,8 @@
       "nvml": "NVIDIA NVML・ボード",
       "adlBoard": "AMD ADL・ボード",
       "adlChip": "AMD ADL・チップ",
+      "adlGfx": "AMD ADL · グラフィックスコア",
+      "wddm": "Windows WDDM",
       "igcl": "Intel IGCL・GPU パワードメイン",
       "igclChip": "Intel IGCL・GPUチップ",
       "rapl": "Windows RAPL・内蔵 GPU",

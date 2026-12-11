@@ -617,6 +617,8 @@
       "nvml": "NVIDIA NVML · placa",
       "adlBoard": "AMD ADL · placa",
       "adlChip": "AMD ADL · chip",
+      "adlGfx": "AMD ADL · Núcleo gráfico",
+      "wddm": "Windows WDDM",
       "igcl": "Intel IGCL · domínio de energia da GPU",
       "igclChip": "Intel IGCL · chip da GPU",
       "rapl": "Windows RAPL · GPU integrada",

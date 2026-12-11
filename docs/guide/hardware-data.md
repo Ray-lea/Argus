@@ -188,7 +188,8 @@ GPU 读数来自 D3DKMT、进程引擎计数、PnP 驱动属性、DXGI/Direct3D 
 NVML、ADL2 与 IGCL 均从 System32 加载厂商库，按 PCI 总线、设备与功能号匹配适配器：
 
 - NVML 提供板卡功耗和限制。
-- ADL 优先板卡功耗，再回退芯片功耗；AMD 的百分比调节范围不换算为瓦数。
+- AMD 独显优先显示板卡功耗，其次为芯片功耗。AMD 核显只显示驱动单独报告的图形核心功耗，缺少该读数时可显示 Windows 提供的 TDP 百分比。
+- Granite Ridge 核显（PCI 设备 ID 为 `13C0`）的 ADL 图形核心读数在空闲时仍可达数十瓦，测量范围尚未确认。该型号保留 Windows 提供的 TDP 百分比，瓦数留空。
 - IGCL 优先对单一 GPU 电源域的微焦耳计数与设备时间求差，并读取启用的持续功耗限制。电源域不可用时，可由受支持的 GPU 芯片能量和时间差分补充。核显不采用 IGCL 功耗，见 [Intel 显卡](#intel-显卡)。
 
 界面分别标明电源域与芯片来源，缺测或计数重置后重新建立基线。
@@ -280,7 +281,7 @@ SMU 布局表收录 73 个明确版本，定义来自固定提交的 ZenStates-C
 
 ### AMD 显卡
 
-AMD Radeon 与集成显卡使用 ADL2 PMLog；接口缺失时，使用 Overdrive 6 功耗、Overdrive 5 温度／频率／电压。更早驱动或不提供这些接口的型号保留 D3DKMT 数据。
+AMD 显卡使用 ADL2 PMLog。独显可用 Overdrive 6 补充芯片功耗，核显采用 PMLog 的图形核心读数。温度、频率与电压可由 Overdrive 5 补充。更早驱动或不提供这些接口的型号保留 D3DKMT 数据。
 
 ### Intel 显卡
 
