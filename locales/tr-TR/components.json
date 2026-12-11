@@ -185,7 +185,14 @@
     "battery": {
       "name": "Pil",
       "short": "Pil",
-      "option": "Şarj düzeyi"
+      "option": "Şarj düzeyi",
+      "tag": "Şarj"
+    },
+    "batteryPower": {
+      "name": "Pil gücü",
+      "short": "Pil",
+      "option": "Pil gücü",
+      "tag": "Güç"
     },
     "uptime": {
       "name": "Çalışma süresi",
