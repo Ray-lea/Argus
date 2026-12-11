@@ -426,6 +426,7 @@ mod tests {
             processes: vec![],
             sessions: Vec::new(),
             leaks: Vec::new(),
+            windows: Vec::new(),
             process_network: false,
         }
     }
@@ -589,6 +590,7 @@ mod tests {
             processes: vec![],
             sessions: Vec::new(),
             leaks: Vec::new(),
+            windows: Vec::new(),
             process_network: false,
         };
         client.enrich(&mut snapshot, true, SECOND, SECOND);
@@ -715,6 +717,7 @@ mod tests {
             processes: vec![],
             sessions: Vec::new(),
             leaks: Vec::new(),
+            windows: Vec::new(),
             process_network: false,
         };
         snapshot.hardware.power.package = Some(99.0);
@@ -802,6 +805,7 @@ mod tests {
             processes: vec![],
             sessions: Vec::new(),
             leaks: Vec::new(),
+            windows: Vec::new(),
             process_network: false,
         };
         client.enrich(&mut snapshot, false, SECOND, SECOND);

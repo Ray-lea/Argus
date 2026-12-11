@@ -3,6 +3,7 @@ use crate::collation::{self, SortKey};
 use crate::columns::{Format, ProcessColumn};
 use crate::gpu_usage::GpuUsage;
 use crate::views::ProcessView;
+use argus_core::app_windows::TaskbarWindow;
 use argus_core::connections::Connection;
 use argus_core::hardware::DiskStats;
 use argus_core::services::ServiceInfo;
@@ -21,7 +22,7 @@ mod timeline;
 mod user_groups;
 pub use app_keys::{AppKeys, app_key, lead_order};
 pub use core_grid::{CoreArrangement, CoreCaption, CoreGrid, core_grid_columns};
-pub use process_rows::{process_rows, scoped_key, split_scope, summarize_services};
+pub use process_rows::{process_rows, scoped_key, split_scope, summarize_services, window_key};
 pub use process_tree::tree_parents;
 pub use sensor_layout::{PresentedCpuSensors, PresentedLimit, PresentedMetric, SensorFieldMask};
 pub use timeline::{CPU_TEMPERATURE_SERIES, SeriesKey, Timeline, battery_power, cpu_temperature};
@@ -287,6 +288,14 @@ pub enum RowKind {
         indices: Vec<u32>,
         visible: Option<Vec<u32>>,
         group: GroupKind,
+    },
+    /// A taskbar window under its app's row (`Snapshot::windows[window]`),
+    /// owned by `snapshot.processes[owner]`. It stands for no process: what
+    /// acts on processes passes it by.
+    Window {
+        snapshot: Arc<Snapshot>,
+        window: u32,
+        owner: u32,
     },
     Service(Arc<ServiceInfo>),
     Startup(Arc<StartupItem>),
@@ -618,7 +627,7 @@ impl Row {
                 group: GroupKind::App,
                 ..
             } => self.primary_process().map(|p| p.pid),
-            RowKind::ProcessGroup { .. } => None,
+            RowKind::ProcessGroup { .. } | RowKind::Window { .. } => None,
             RowKind::Service(s) => Some(s.pid),
             RowKind::Startup(_) => None,
             RowKind::Connection(c) => Some(c.pid),
@@ -633,6 +642,21 @@ impl Row {
                 ..
             } => Some(*entry_count),
             RowKind::ConnectionGroup { count, .. } => Some(*count),
+            _ => None,
+        }
+    }
+
+    /// A window row's window and the process that owns it.
+    pub fn window(&self) -> Option<(&TaskbarWindow, &ProcessRow)> {
+        match &self.kind {
+            RowKind::Window {
+                snapshot,
+                window,
+                owner,
+            } => Some((
+                snapshot.windows.get(*window as usize)?,
+                snapshot.processes.get(*owner as usize)?,
+            )),
             _ => None,
         }
     }

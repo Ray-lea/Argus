@@ -159,6 +159,7 @@
   "copyWhat": {
     "path": "Pfad",
     "name": "Name",
+    "windowTitle": "Fenstertitel",
     "imageName": "Abbildname",
     "commandLine": "Befehlszeile",
     "details": "Details",

@@ -584,6 +584,8 @@
     "bringToFront": "إحضار إلى الأمام",
     "restore": "استعادة",
     "minimize": "تصغير",
-    "maximize": "تكبير"
+    "maximize": "تكبير",
+    "close": "إغلاق النافذة",
+    "copyTitle": "نسخ العنوان"
   }
 }

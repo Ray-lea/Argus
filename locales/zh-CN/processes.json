@@ -528,6 +528,8 @@
     "bringToFront": "置于前台",
     "restore": "还原",
     "minimize": "最小化",
-    "maximize": "最大化"
+    "maximize": "最大化",
+    "close": "关闭窗口",
+    "copyTitle": "复制标题"
   }
 }

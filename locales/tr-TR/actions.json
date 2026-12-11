@@ -159,6 +159,7 @@
   "copyWhat": {
     "path": "Yol",
     "name": "Ad",
+    "windowTitle": "Pencere başlığı",
     "imageName": "Görüntü adı",
     "commandLine": "Komut satırı",
     "details": "Ayrıntılar",

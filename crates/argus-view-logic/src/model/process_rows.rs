@@ -33,11 +33,23 @@ pub fn summarize_services(names: &[String]) -> String {
 /// Expanded app members retain their executable identities below the app row.
 pub fn process_rows(snapshot: &Arc<Snapshot>, options: ProcessOptions<'_>) -> Vec<Row> {
     let keys = (options.mode == ProcessView::Apps).then(|| AppKeys::of(&snapshot.processes));
+    // The widths measured with every row open leave the windows out: a
+    // long title would widen the Name column for every row.
+    let windows =
+        (options.mode == ProcessView::Apps && !options.open).then(|| Windows::of(snapshot));
     let mut rows = match options.users {
-        Some(users) => user_rows(snapshot, users, &options, keys.as_ref()),
+        Some(users) => user_rows(snapshot, users, &options, keys.as_ref(), windows.as_ref()),
         None => {
             let indices: Vec<u32> = (0..snapshot.processes.len() as u32).collect();
-            group_rows(snapshot, &indices, &options, keys.as_ref(), None).rows
+            group_rows(
+                snapshot,
+                &indices,
+                &options,
+                keys.as_ref(),
+                windows.as_ref(),
+                None,
+            )
+            .rows
         }
     };
     // A service host's description says nothing; the services it runs do. App
@@ -218,6 +230,7 @@ fn user_rows(
     users: &UserGroups,
     options: &ProcessOptions<'_>,
     keys: Option<&AppKeys>,
+    windows: Option<&Windows>,
 ) -> Vec<Row> {
     let mut parts: Vec<Vec<u32>> = vec![Vec::new(); users.groups.len()];
     for (idx, process) in snapshot.processes.iter().enumerate() {
@@ -229,7 +242,7 @@ fn user_rows(
         if part.is_empty() {
             continue;
         }
-        let listed = group_rows(snapshot, &part, options, keys, Some(group));
+        let listed = group_rows(snapshot, &part, options, keys, windows, Some(group));
         // Nothing of this user passes the search or the visibility rules.
         if listed.rows.is_empty() {
             continue;
@@ -291,6 +304,7 @@ pub(super) fn group_rows(
     indices: &[u32],
     options: &ProcessOptions<'_>,
     keys: Option<&AppKeys>,
+    windows: Option<&Windows>,
     user: Option<&UserGroup>,
 ) -> Listed {
     let processes = &snapshot.processes;
@@ -325,6 +339,15 @@ pub(super) fn group_rows(
                 .is_some_and(|names| names.iter().any(|name| contains(name)))
     };
     let compare = |a: &Row, b: &Row| compare_rows(a, b, options.sort, options.descending);
+    // One of the process's windows has a title the search finds.
+    let titled = |idx: u32| {
+        !query.is_empty()
+            && windows.is_some_and(|windows| {
+                windows.of_process(idx).iter().any(|&window| {
+                    super::contains_folded(&snapshot.windows[window as usize].title, &query)
+                })
+            })
+    };
     let named_process = |idx: u32, depth: usize| {
         let p = &processes[idx as usize];
         let name = p.name.as_ref();
@@ -389,7 +412,7 @@ pub(super) fn group_rows(
                     let shown: Vec<u32> = members
                         .iter()
                         .copied()
-                        .filter(|&idx| matches(&processes[idx as usize]))
+                        .filter(|&idx| matches(&processes[idx as usize]) || titled(idx))
                         .collect();
                     if shown.is_empty() {
                         continue;
@@ -404,13 +427,13 @@ pub(super) fn group_rows(
                     } else {
                         process_detail(first)
                     };
-                    top.push(Row::labeled(
-                        Arc::clone(snapshot),
-                        first_idx,
-                        0,
-                        label,
-                        detail,
-                    ));
+                    let mut row = Row::labeled(Arc::clone(snapshot), first_idx, 0, label, detail);
+                    // An app of one process unfolds to its windows.
+                    if windows.is_some_and(|windows| !windows.of_process(first_idx).is_empty()) {
+                        row.expandable = true;
+                        row.expanded = options.expanded.contains(&row.key) || titled(first_idx);
+                    }
+                    top.push(row);
                     continue;
                 }
                 let scoped_key = scoped(key);
@@ -419,11 +442,17 @@ pub(super) fn group_rows(
                         .iter()
                         .map(|&idx| GpuUsage::of_process(&processes[idx as usize])),
                 );
+                // A search unfolds an app to the processes or windows it found.
                 let expanded = options.open
                     || options.expanded.contains(&scoped_key)
                     || shown
                         .as_ref()
-                        .is_some_and(|items| items.len() < members.len());
+                        .is_some_and(|items| items.len() < members.len())
+                    || shown
+                        .as_deref()
+                        .unwrap_or(&members)
+                        .iter()
+                        .any(|&idx| titled(idx));
                 let sort_name = collation::key(&label);
                 top.push(Row {
                     key: scoped_key,
@@ -543,11 +572,11 @@ pub(super) fn group_rows(
             };
             out.push(heading);
             if expanded {
-                append_groups(snapshot, grouped, &compare, &mut out);
+                append_groups(snapshot, grouped, &compare, windows, &mut out);
             }
         }
     } else {
-        append_groups(snapshot, top, &compare, &mut out);
+        append_groups(snapshot, top, &compare, windows, &mut out);
     }
     Listed {
         rows: out,
@@ -556,14 +585,124 @@ pub(super) fn group_rows(
     }
 }
 
+/// Each process's taskbar windows (`Snapshot::windows`), by process index:
+/// what an app row unfolds to before its processes.
+pub(super) struct Windows(HashMap<u32, Vec<u32>>);
+
+impl Windows {
+    pub(super) fn of(snapshot: &Snapshot) -> Self {
+        if snapshot.windows.is_empty() {
+            return Self(HashMap::new());
+        }
+        // A PID an exited process still listed (`stale`) held names the
+        // running process that has it now.
+        let mut owners: HashMap<u32, u32> = HashMap::new();
+        for (index, p) in snapshot.processes.iter().enumerate() {
+            owners
+                .entry(p.pid)
+                .and_modify(|owner| {
+                    if snapshot.processes[*owner as usize].stale && !p.stale {
+                        *owner = index as u32;
+                    }
+                })
+                .or_insert(index as u32);
+        }
+        let mut windows: HashMap<u32, Vec<u32>> = HashMap::new();
+        for (index, window) in snapshot.windows.iter().enumerate() {
+            if let Some(&owner) = owners.get(&window.pid) {
+                windows.entry(owner).or_default().push(index as u32);
+            }
+        }
+        Self(windows)
+    }
+
+    /// The windows of the process at `index` in the snapshot.
+    pub(super) fn of_process(&self, index: u32) -> &[u32] {
+        self.0.get(&index).map_or(&[], Vec::as_slice)
+    }
+
+    /// The window rows under an app of the processes `members`, ordered by
+    /// title whatever the list's sort: they have no figures to sort by.
+    fn rows(&self, snapshot: &Arc<Snapshot>, members: &[u32]) -> Vec<Row> {
+        let mut rows: Vec<Row> = members
+            .iter()
+            .flat_map(|&owner| {
+                self.of_process(owner)
+                    .iter()
+                    .map(move |&window| window_row(snapshot, window, owner))
+            })
+            .collect();
+        rows.sort_by(|a, b| {
+            a.sort_name
+                .cmp(&b.sort_name)
+                .then_with(|| a.key.cmp(&b.key))
+        });
+        rows
+    }
+}
+
+/// The row of the taskbar window `window`, which the process `owner` shows.
+/// A window without a title goes by its app's name.
+fn window_row(snapshot: &Arc<Snapshot>, window: u32, owner: u32) -> Row {
+    let shown = &snapshot.windows[window as usize];
+    let title = if shown.title.is_empty() {
+        title(&snapshot.processes[owner as usize])
+    } else {
+        shown.title.as_ref().to_owned()
+    };
+    Row {
+        key: window_key(shown.handle),
+        kind: RowKind::Window {
+            snapshot: Arc::clone(snapshot),
+            window,
+            owner,
+        },
+        sort_name: collation::key(&title),
+        title,
+        detail: String::new(),
+        depth: 1,
+        expanded: false,
+        expandable: false,
+        section: None,
+        mark_key: None,
+        note: None,
+        pinned: false,
+        gpu: None,
+        user: None,
+        nested: false,
+    }
+}
+
+/// `w:<handle>`: the row key of a taskbar window.
+pub fn window_key(handle: isize) -> String {
+    format!("w:{handle}")
+}
+
 fn append_groups(
     snapshot: &Arc<Snapshot>,
     rows: Vec<Row>,
     compare: &impl Fn(&Row, &Row) -> Ordering,
+    windows: Option<&Windows>,
     out: &mut Vec<Row>,
 ) {
     for row in rows {
         let children = if row.expanded && row.expandable {
+            // An app's windows come first, as in Windows Task Manager.
+            let mut shown = match (&row.kind, windows) {
+                (RowKind::Process { index, .. }, Some(windows)) => {
+                    windows.rows(snapshot, std::slice::from_ref(index))
+                }
+                (
+                    RowKind::ProcessGroup {
+                        indices,
+                        visible,
+                        group: GroupKind::App,
+                        ..
+                    },
+                    Some(windows),
+                ) => windows.rows(snapshot, visible.as_deref().unwrap_or(indices)),
+                _ => Vec::new(),
+            };
             let mut children: Vec<_> = match &row.kind {
                 RowKind::ProcessGroup {
                     indices, visible, ..
@@ -585,7 +724,8 @@ fn append_groups(
                 _ => Vec::new(),
             };
             children.sort_by(compare);
-            children
+            shown.append(&mut children);
+            shown
         } else {
             Vec::new()
         };
@@ -1003,5 +1143,193 @@ mod tests {
         assert_eq!(rows[0].member_count(), 3);
         assert_eq!(rows[0].title, "notes");
         assert_eq!(rows[0].primary_process().map(|p| p.pid), Some(21));
+    }
+
+    /// `processes` with the taskbar windows `windows` (owner PID, handle, title).
+    fn windowed(processes: &[Value], windows: &[(u32, isize, &str)]) -> Arc<Snapshot> {
+        let mut snapshot = Arc::unwrap_or_clone(snapshot(processes));
+        snapshot.windows = windows
+            .iter()
+            .map(
+                |&(pid, handle, title)| argus_core::app_windows::TaskbarWindow {
+                    pid,
+                    handle,
+                    title: title.into(),
+                },
+            )
+            .collect();
+        Arc::new(snapshot)
+    }
+
+    /// The Apps view sorted by name, searching for `query`.
+    fn searched(snapshot: &Arc<Snapshot>, query: &str, open: &HashSet<String>) -> Vec<Row> {
+        let none = HashSet::new();
+        let hosted = HashMap::new();
+        process_rows(
+            snapshot,
+            ProcessOptions {
+                mode: ProcessView::Apps,
+                query,
+                sort: ProcessColumn::Name,
+                descending: false,
+                expanded: open,
+                tree_expanded: open,
+                sections: &none,
+                hosted: &hosted,
+                visibility: None,
+                users: None,
+                user_folds: &none,
+                open: false,
+            },
+        )
+    }
+
+    #[test]
+    fn an_app_unfolds_to_its_windows_before_its_processes() {
+        let mut explorer = process(30, 1, 3, "explorer", 0.);
+        explorer["appWindow"] = json!(true);
+        let mut browser = process(40, 1, 4, "browser", 0.);
+        browser["appWindow"] = json!(true);
+        let snapshot = windowed(
+            &[
+                explorer,
+                browser,
+                process(41, 40, 5, "browser", 9.),
+                process(50, 1, 6, "service", 0.),
+            ],
+            &[
+                (30, 0x30, "Pictures"),
+                (40, 0x40, "News"),
+                (30, 0x31, "Documents"),
+            ],
+        );
+        let browser_key = app_key(&snapshot.processes, &snapshot.processes[1]);
+
+        // Folded, a one-process app with windows can unfold; its windows wait.
+        let rows = listed(
+            &snapshot,
+            ProcessView::Apps,
+            ProcessColumn::Name,
+            &HashSet::new(),
+        );
+        let explorer = rows.iter().find(|row| row.key == "30:3").unwrap();
+        assert!(explorer.expandable && !explorer.expanded);
+        assert!(!keys(&rows).iter().any(|key| key.starts_with("w:")));
+        let service = rows.iter().find(|row| row.key == "50:6").unwrap();
+        assert!(!service.expandable);
+
+        let open = HashSet::from(["30:3".to_owned(), browser_key.clone()]);
+        let rows = listed(&snapshot, ProcessView::Apps, ProcessColumn::Cpu, &open);
+        let shown = keys(&rows);
+        let at = |key: &str| shown.iter().position(|shown| *shown == key).unwrap();
+        // By title whatever the sort, then the app's processes.
+        assert_eq!(at("w:49"), at("30:3") + 1, "Documents");
+        assert_eq!(at("w:48"), at("30:3") + 2, "Pictures");
+        assert_eq!(at("w:64"), at(&browser_key) + 1);
+        assert!(at("40:4") > at("w:64") && at("41:5") > at("w:64"));
+        let parents = parents(&rows);
+        assert_eq!(parents["w:49"], Some("30:3"));
+        assert_eq!(parents["w:64"], Some(browser_key.as_str()));
+
+        // A window stands for no process: nothing that acts on processes takes it.
+        let window = &rows[at("w:64")];
+        assert_eq!(window.title, "News");
+        assert_eq!(window.pid(), None);
+        assert_eq!(window.member_count(), 0);
+        assert!(window.primary_process().is_none());
+        assert_eq!(window.metric(ProcessColumn::Cpu), None);
+        assert_eq!(window.metric(ProcessColumn::Mem), None);
+        let (taskbar, owner) = window.window().unwrap();
+        assert_eq!((taskbar.handle, owner.pid), (0x40, 40));
+
+        // Only the Apps view lists windows.
+        for mode in [ProcessView::List, ProcessView::Tree] {
+            let rows = listed(&snapshot, mode, ProcessColumn::Name, &open);
+            assert!(rows.iter().all(|row| row.window().is_none()), "{mode:?}");
+        }
+    }
+
+    #[test]
+    fn a_window_without_a_title_goes_by_its_app_and_an_exited_pid_owns_none() {
+        let mut stale = process(30, 1, 1, "old", 0.);
+        stale["stale"] = json!(true);
+        let snapshot = windowed(
+            &[stale, process(30, 1, 9, "editor", 0.)],
+            &[(30, 0x30, ""), (77, 0x77, "No process")],
+        );
+        let open = HashSet::from(["30:9".to_owned(), "30:1".to_owned()]);
+        let rows = listed(&snapshot, ProcessView::Apps, ProcessColumn::Name, &open);
+        let windows: Vec<_> = rows.iter().filter(|row| row.window().is_some()).collect();
+        assert_eq!(windows.len(), 1);
+        assert_eq!(windows[0].title, "editor");
+        assert_eq!(windows[0].window().unwrap().1.create_time.0, 9);
+        assert!(
+            !rows
+                .iter()
+                .find(|row| row.key == "30:1")
+                .unwrap()
+                .expandable
+        );
+    }
+
+    #[test]
+    fn a_search_finds_an_app_by_its_window_title_and_unfolds_to_it() {
+        let snapshot = windowed(
+            &[
+                process(10, 1, 1, "console", 0.),
+                process(20, 1, 2, "viewer", 0.),
+                process(21, 20, 3, "viewer", 0.),
+                process(30, 1, 4, "other", 0.),
+            ],
+            &[(10, 0x10, "Task Scheduler"), (21, 0x21, "Quarterly report")],
+        );
+        let rows = searched(&snapshot, "schedul", &HashSet::new());
+        let shown = keys(&rows);
+        assert!(
+            shown.contains(&"10:1") && shown.contains(&"w:16"),
+            "{shown:?}"
+        );
+        assert!(!shown.contains(&"30:4"));
+
+        // In an app of several processes, the process with the window shows.
+        let rows = searched(&snapshot, "quarterly", &HashSet::new());
+        let shown = keys(&rows);
+        assert!(
+            shown.contains(&"w:33") && shown.contains(&"21:3"),
+            "{shown:?}"
+        );
+        assert!(!shown.contains(&"20:2") && !shown.contains(&"10:1"));
+    }
+
+    #[test]
+    fn the_widths_measured_with_everything_open_leave_the_windows_out() {
+        let snapshot = windowed(
+            &[process(10, 1, 1, "console", 0.)],
+            &[(
+                10,
+                0x10,
+                "A very long window title that should not widen the column",
+            )],
+        );
+        let none = HashSet::new();
+        let hosted = HashMap::new();
+        let rows = process_rows(
+            &snapshot,
+            ProcessOptions {
+                mode: ProcessView::Apps,
+                query: "",
+                sort: ProcessColumn::Name,
+                descending: false,
+                expanded: &none,
+                tree_expanded: &none,
+                sections: &none,
+                hosted: &hosted,
+                visibility: None,
+                users: None,
+                user_folds: &none,
+                open: true,
+            },
+        );
+        assert!(rows.iter().all(|row| row.window().is_none()));
     }
 }

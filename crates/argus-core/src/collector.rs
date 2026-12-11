@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 #[cfg(windows)]
 use crate::app_windows;
+use crate::app_windows::TaskbarWindow;
 use crate::diagnostics::sample_phase;
 #[cfg(windows)]
 use crate::diagnostics::startup_phase;
@@ -41,7 +42,7 @@ pub trait SystemSource {
     fn sessions(&mut self) -> Vec<LogonSession>;
 }
 
-/// Source of process rows, idle-cycle usage, and window ownership.
+/// Source of process rows, idle-cycle usage, and taskbar windows.
 pub trait ProcessSource {
     fn sample_started(&self) -> Option<Instant>;
     fn set_extra_counters(&mut self, rows: crate::ExtraCounters);
@@ -49,7 +50,7 @@ pub trait ProcessSource {
     fn prefetch(&mut self, _logical_cpus: u32) {}
     fn sample(&mut self, logical_cpus: u32, precise_idle_fraction: Option<f64>) -> Vec<ProcessRow>;
     fn cycle_usage(&self) -> Option<&CycleUsage>;
-    fn app_window_owners(&self) -> HashSet<u32>;
+    fn taskbar_windows(&self) -> Vec<TaskbarWindow>;
 }
 
 /// Source of per-process GPU engine activity and memory residency.
@@ -153,8 +154,8 @@ impl ProcessSource for ProcessTracker {
         ProcessTracker::cycle_usage(self)
     }
 
-    fn app_window_owners(&self) -> HashSet<u32> {
-        sample_phase("app-windows", app_windows::owners)
+    fn taskbar_windows(&self) -> Vec<TaskbarWindow> {
+        sample_phase("app-windows", app_windows::windows)
     }
 }
 
@@ -231,6 +232,10 @@ pub struct Snapshot {
     pub sessions: Vec<LogonSession>,
     /// Per-process network traffic is measured, locally or by the service.
     pub process_network: bool,
+    /// The windows the taskbar shows buttons for, front to back
+    /// (`app_windows::windows`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub windows: Vec<crate::app_windows::TaskbarWindow>,
 }
 
 /// Snapshot in progress whose integrated-GPU supplement is deferred until
@@ -438,7 +443,8 @@ where
 
         let sessions = self.system.sessions();
 
-        let apps = self.processes.app_window_owners();
+        let windows = self.processes.taskbar_windows();
+        let apps: HashSet<u32> = windows.iter().map(|w| w.pid).collect();
         for p in &mut processes {
             p.app_window = apps.contains(&p.pid);
         }
@@ -467,6 +473,7 @@ where
             leaks: self.leaks.findings().to_vec(),
             sessions,
             process_network,
+            windows,
         })
     }
 
@@ -777,7 +784,7 @@ mod tests {
         started: Option<Instant>,
         extra: crate::ExtraCounters,
         rows: Vec<ProcessRow>,
-        owners: HashSet<u32>,
+        windows: Vec<TaskbarWindow>,
     }
 
     impl ProcessSource for FakeProcesses {
@@ -793,8 +800,8 @@ mod tests {
         fn cycle_usage(&self) -> Option<&CycleUsage> {
             None
         }
-        fn app_window_owners(&self) -> HashSet<u32> {
-            self.owners.clone()
+        fn taskbar_windows(&self) -> Vec<TaskbarWindow> {
+            self.windows.clone()
         }
     }
 
@@ -891,7 +898,18 @@ mod tests {
                     ..Default::default()
                 },
             ],
-            owners: HashSet::from([100]),
+            windows: vec![
+                TaskbarWindow {
+                    pid: 100,
+                    handle: 0x1001,
+                    title: "Documents".into(),
+                },
+                TaskbarWindow {
+                    pid: 100,
+                    handle: 0x1002,
+                    title: "Downloads".into(),
+                },
+            ],
         };
         let gpu = FakeGpu {
             usage: HashMap::from([(
@@ -945,6 +963,21 @@ mod tests {
         let bg = snap.processes.iter().find(|p| p.pid == 200).unwrap();
         assert!(app.app_window);
         assert!(!bg.app_window);
+        assert_eq!(
+            snap.windows,
+            vec![
+                TaskbarWindow {
+                    pid: 100,
+                    handle: 0x1001,
+                    title: "Documents".into(),
+                },
+                TaskbarWindow {
+                    pid: 100,
+                    handle: 0x1002,
+                    title: "Downloads".into(),
+                },
+            ]
+        );
         assert_eq!(app.gpu_engine.as_deref(), Some("GPU 0 - 3D"));
         assert_eq!(app.gpu_dedicated, Some(128 * 1024));
         assert_eq!(bg.gpu_dedicated, Some(0));

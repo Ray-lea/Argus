@@ -207,9 +207,9 @@ impl Desktop {
     }
 
     /// Whether the row `key` can stand for processes: a category or user
-    /// heading selected with the keyboard is no process.
+    /// heading selected with the keyboard is no process, nor is a window.
     fn details_key(key: &str) -> bool {
-        !(key.is_empty() || key.starts_with("s:") || key.starts_with("u:"))
+        !(key.is_empty() || ["s:", "u:", "w:"].iter().any(|kind| key.starts_with(kind)))
     }
 
     /// A row the list shows, as `details_pick` resolves its key, without

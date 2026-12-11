@@ -232,6 +232,7 @@ mod tests {
             processes: Vec::new(),
             sessions: Vec::new(),
             leaks: Vec::new(),
+            windows: Vec::new(),
             process_network: false,
         };
         client.enrich(&mut snapshot, Duration::from_secs(1));
@@ -268,6 +269,7 @@ mod tests {
             processes,
             sessions: Vec::new(),
             leaks: Vec::new(),
+            windows: Vec::new(),
             process_network: false,
         }
     }

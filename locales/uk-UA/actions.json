@@ -185,6 +185,7 @@
   "copyWhat": {
     "path": "шлях",
     "name": "назву",
+    "windowTitle": "заголовок вікна",
     "imageName": "ім’я виконуваного файлу",
     "commandLine": "командний рядок",
     "details": "відомості",

@@ -27,10 +27,11 @@ fn column_lines<'a>(values: impl Iterator<Item = &'a str>, missing: &str) -> Opt
         .then(|| values.join("\n"))
 }
 
-/// The keys of the rows a pick can take: the list's rows less its headings.
+/// The keys of the rows a pick can take: the list's rows less its headings
+/// and windows, which stand for no process.
 fn pickable(rows: &[Row]) -> Vec<&str> {
     rows.iter()
-        .filter(|row| row.section.is_none())
+        .filter(|row| row.section.is_none() && row.window().is_none())
         .map(|row| row.key.as_str())
         .collect()
 }
@@ -124,8 +125,17 @@ impl Desktop {
         if self.nav.page != Page::Processes {
             return;
         }
-        let focus = self.process_focus().map(str::to_owned);
         let order = pickable(&self.process.rows);
+        // A window is never picked: a pick from one starts afresh.
+        if let Pick::Toggle(key) | Pick::Range(key, _) = &pick
+            && !order.contains(&key.as_str())
+        {
+            return;
+        }
+        let focus = self
+            .process_focus()
+            .filter(|key| order.contains(key))
+            .map(str::to_owned);
         let next = match &pick {
             Pick::Toggle(key) => self.process.picks.toggle(focus.as_deref(), key),
             Pick::Range(key, add) => self

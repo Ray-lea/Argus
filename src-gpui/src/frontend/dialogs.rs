@@ -41,7 +41,8 @@ impl Desktop {
             .selected
             .get(&self.nav.page)
             .and_then(|key| self.process.rows.iter().find(|r| &r.key == key))
-            .filter(|r| r.section.is_none())
+            // A window row stands for no process.
+            .filter(|r| r.section.is_none() && r.member_count() > 0)
         {
             let members: Vec<_> = row.members().collect();
             self.open_dialog(

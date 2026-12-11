@@ -552,6 +552,8 @@
     "bringToFront": "Öne getir",
     "restore": "Geri yükle",
     "minimize": "Simge durumuna küçült",
-    "maximize": "Ekranı kapla"
+    "maximize": "Ekranı kapla",
+    "close": "Pencereyi kapat",
+    "copyTitle": "Başlığı kopyala"
   }
 }

@@ -739,6 +739,7 @@ mod tests {
             processes: vec![process(42, 10)],
             sessions: Vec::new(),
             leaks: Vec::new(),
+            windows: Vec::new(),
             process_network: false,
         }
     }

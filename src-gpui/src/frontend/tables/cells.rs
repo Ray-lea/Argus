@@ -105,7 +105,8 @@ impl NameFacts {
             title_layout,
             detail_layout,
             efficiency_count,
-            all_suspended,
+            // A window row has no process to be suspended.
+            all_suspended: all_suspended && row.window().is_none(),
             suspended: primary.is_some_and(|p| p.suspended),
             kernel: primary.is_some_and(|p| !p.counters_pending && p.path.is_none())
                 && proc_count <= 1,
@@ -818,6 +819,8 @@ fn row_icon_id(
         model::RowKind::Process { .. } | model::RowKind::ProcessGroup { .. } => row
             .primary_process()
             .and_then(|p| p.web_view.as_ref().and_then(|w| w.host_icon).or(p.icon)),
+        // A window shows its app's icon.
+        model::RowKind::Window { .. } => row.window().and_then(|(_, p)| p.icon),
         model::RowKind::Startup(item) => item.icon,
         model::RowKind::Connection(conn) => (conn.pid != 0)
             .then(|| owners.and_then(|o| o.get(&conn.pid)).and_then(|o| o.icon))
@@ -936,6 +939,10 @@ impl NativeTable {
     }
     /// The hover hint for a cell other than the first, if any.
     pub(super) fn cell_hint(&self, row: &Row, field: &Field, cx: &App) -> Option<String> {
+        // A window has no figures to explain.
+        if row.window().is_some() {
+            return None;
+        }
         let col = columns::ProcessColumn::from_key(field.key);
         // A text column (the sampled priority levels) has its value as text.
         let present = col.is_some_and(|c| row.metric(c).is_some())

@@ -172,6 +172,7 @@
   "copyWhat": {
     "path": "הנתיב",
     "name": "השם",
+    "windowTitle": "כותרת החלון",
     "imageName": "שם הקובץ",
     "commandLine": "שורת הפקודה",
     "details": "הפרטים",

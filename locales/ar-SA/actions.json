@@ -211,6 +211,7 @@
   "copyWhat": {
     "path": "المسار",
     "name": "الاسم",
+    "windowTitle": "عنوان النافذة",
     "imageName": "اسم الصورة",
     "commandLine": "سطر الأوامر",
     "details": "التفاصيل",

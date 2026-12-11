@@ -1618,6 +1618,9 @@ impl Desktop {
         items
     }
     fn process_menu(&self, row: &Row) -> Vec<MenuItem> {
+        if let Some((shown, owner)) = row.window() {
+            return self.window_row_menu(row, shown, owner);
+        }
         let members: Vec<&argus_core::ProcessRow> = row.members().collect();
         let Some(&primary) = members.first() else {
             return Vec::new();
@@ -1843,6 +1846,50 @@ impl Desktop {
             )
             .icon("InfoIcon")
             .hint("Enter"),
+        );
+        items
+    }
+    /// A window row's menu: what Windows does with that window, and its
+    /// title. Nothing here acts on the process that shows it.
+    fn window_row_menu(
+        &self,
+        row: &Row,
+        shown: &argus_core::app_windows::TaskbarWindow,
+        owner: &argus_core::ProcessRow,
+    ) -> Vec<MenuItem> {
+        use argus_core::app_windows::{ProcessWindow, WindowState};
+
+        let state = if self.options.fixture.is_some() {
+            // A mock window has no placement: it shows as a normal one.
+            Some(WindowState::Normal)
+        } else {
+            crate::platform::window_state(shown.handle)
+        };
+        let Some(state) = state else {
+            // The window closed since the list showed it.
+            return Vec::new();
+        };
+        let mut items = window_actions(
+            owner.pid,
+            owner.create_time.0,
+            &row.title,
+            ProcessWindow {
+                handle: shown.handle,
+                state,
+            },
+        );
+        // Enter and a double click bring it to the front, as in Windows Task Manager.
+        if let Some(front) = items.first_mut() {
+            front.hint = Some("Enter");
+        }
+        items.push(MenuItem::separator());
+        items.push(
+            MenuItem::new(
+                label("processes.window.copyTitle"),
+                FrontendAction::Copy(row.title.clone(), "actions.copyWhat.windowTitle"),
+            )
+            .icon("CopyIcon")
+            .hint("Ctrl+C"),
         );
         items
     }
@@ -2317,6 +2364,28 @@ fn window_submenu(
     name: &str,
     shown: argus_core::app_windows::ProcessWindow,
 ) -> MenuItem {
+    let mut items = window_actions(pid, create_time, name, shown);
+    // In the process's menu the window is the submenu's: "Close" says enough.
+    if let Some(close) = items.last_mut() {
+        close.label = label("common.close");
+    }
+    MenuItem::new(
+        label("processes.window.label"),
+        FrontendAction::CloseOverlay,
+    )
+    .icon("AppIcon")
+    .submenu(items)
+}
+
+/// What can be done with the window `shown` of the process `pid`, as it was
+/// when the menu opened: bring it to the front, restore, minimize or
+/// maximize it, or close it.
+fn window_actions(
+    pid: u32,
+    create_time: i64,
+    name: &str,
+    shown: argus_core::app_windows::ProcessWindow,
+) -> Vec<MenuItem> {
     use argus_core::app_windows::{WindowAction, WindowState};
 
     let state = shown.state;
@@ -2329,12 +2398,7 @@ fn window_submenu(
             name: (!name.is_empty()).then(|| name.to_owned()),
         })
     };
-    MenuItem::new(
-        label("processes.window.label"),
-        FrontendAction::CloseOverlay,
-    )
-    .icon("AppIcon")
-    .submenu(vec![
+    vec![
         MenuItem::new(
             label("processes.window.bringToFront"),
             invoke(WindowAction::BringToFront),
@@ -2355,8 +2419,8 @@ fn window_submenu(
         )
         .disabled(state == WindowState::Maximized),
         MenuItem::separator(),
-        MenuItem::new(label("common.close"), invoke(WindowAction::Close)),
-    ])
+        MenuItem::new(label("processes.window.close"), invoke(WindowAction::Close)),
+    ]
 }
 
 #[cfg(test)]

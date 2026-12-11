@@ -560,6 +560,8 @@
     "bringToFront": "הבא לחזית",
     "restore": "שחזר",
     "minimize": "מזער",
-    "maximize": "הגדל"
+    "maximize": "הגדל",
+    "close": "סגור חלון",
+    "copyTitle": "העתק כותרת"
   }
 }

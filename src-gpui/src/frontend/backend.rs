@@ -778,6 +778,13 @@ impl Desktop {
         self.process
             .tree_expanded
             .retain(|key| self.process.first_seen.contains_key(key));
+        // An app of one process unfolds by its process's key (to its
+        // windows), in its user's group when the list has them: forget it
+        // once the process is gone. App keys stay.
+        self.process.expanded.retain(|key| {
+            let (key, _) = model::split_scope(key);
+            key.starts_with("g:") || self.process.first_seen.contains_key(key)
+        });
         self.history_learn_kinds();
         // A group gains and loses members, a selected process exits.
         self.sync_extra_counters(false);
@@ -1809,7 +1816,10 @@ impl Desktop {
                 .and_then(|index| self.process.rows.get(index))
                 .filter(|row| row.section.is_none())
             {
-                let action = if m.shift && self.nav.page == Page::Processes {
+                let action = if row.window().is_some() {
+                    // A window has no details: both copy its title.
+                    FrontendAction::Copy(row.title.clone(), "actions.copyWhat.windowTitle")
+                } else if m.shift && self.nav.page == Page::Processes {
                     FrontendAction::CopyDetails(row.key.clone())
                 } else if m.shift {
                     let Some(details) = self.cells_text(row, cx) else {
@@ -1979,6 +1989,17 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         match self.nav.page {
+            // A window comes to the front, as in Windows Task Manager.
+            Page::Processes if let Some((shown, owner)) = row.window() => {
+                let command = UiCommand::ControlProcessWindow {
+                    pid: owner.pid,
+                    create_time: owner.create_time.0,
+                    window: shown.handle,
+                    action: argus_core::app_windows::WindowAction::BringToFront,
+                    name: Some(row.title.clone()),
+                };
+                self.act(FrontendAction::Invoke(command), window, cx);
+            }
             Page::Processes => {
                 self.reveal_details();
                 cx.notify();

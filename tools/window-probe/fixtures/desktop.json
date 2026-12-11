@@ -4781,7 +4781,18 @@
         "disconnected": false
       }
     ],
-    "processNetwork": true
+    "processNetwork": true,
+    "windows": [
+      { "pid": 12602, "handle": 330242, "title": "main.rs - contoso-app - Visual Studio Code" },
+      { "pid": 9220, "handle": 197654, "title": "Contoso 产品文档 - Google Chrome" },
+      { "pid": 8844, "handle": 65832, "title": "下载 - 文件资源管理器" },
+      { "pid": 8844, "handle": 131410, "title": "文档 - 文件资源管理器" },
+      { "pid": 14332, "handle": 459012, "title": "QQ" },
+      { "pid": 14869, "handle": 524550, "title": "微信" },
+      { "pid": 15612, "handle": 590086, "title": "Steam" },
+      { "pid": 16071, "handle": 655622, "title": "Argus" },
+      { "pid": 17962, "handle": 721158, "title": "Spotify" }
+    ]
   },
   "settings": {
     "language": "zh-CN",

@@ -38,6 +38,7 @@ fn main() {
                 processes: vec![],
                 sessions: Vec::new(),
                 leaks: Vec::new(),
+                windows: Vec::new(),
                 process_network: false,
             };
             if let Some(collector) = &mut collector {

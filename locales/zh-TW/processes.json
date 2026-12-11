@@ -528,6 +528,8 @@
     "bringToFront": "移至前景",
     "restore": "還原",
     "minimize": "最小化",
-    "maximize": "最大化"
+    "maximize": "最大化",
+    "close": "關閉視窗",
+    "copyTitle": "複製標題"
   }
 }
