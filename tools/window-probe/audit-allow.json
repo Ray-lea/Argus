@@ -20,11 +20,6 @@
     { "kind": "truncated", "key": "history.column.moment.power", "language": "ru-RU", "reason": "已知缺陷，待修：历史页进程表的列宽是固定常量（pages/history/table.rs），表头在这一语言下放不下被截短" },
     { "kind": "truncated", "key": "history.column.moment.power", "language": "uk-UA", "reason": "已知缺陷，待修：历史页进程表的列宽是固定常量（pages/history/table.rs），表头在这一语言下放不下被截短" }
   ],
-  "monitor-metrics": [
-    { "kind": "overflow", "key": "components.metric.network.option", "reason": "已知缺陷，待修：窄窗口中组件页的指标名称放不下任何字，只剩一个省略号伸出自身的布局框" },
-    { "kind": "truncated", "key": "components.metric.network.option", "reason": "已知缺陷，待修：窄窗口中组件页的指标名称被截短" },
-    { "kind": "truncated", "key": "components.metric.uptime.name", "reason": "已知缺陷，待修：窄窗口中组件页的指标名称被截短" }
-  ],
   "nav-icons": [
     { "kind": "clipped", "text": "/ 32.0 GB", "reason": "已知缺陷，待修：进程页概况带的内存单位在窄窗口中放不下，被卡片裁掉" }
   ],
