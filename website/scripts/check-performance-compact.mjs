@@ -115,30 +115,6 @@ async function menuEntryChecked(page, label) {
   }, label);
 }
 
-async function clickMenuEntry(page, label) {
-  await page.waitFor((entryLabel) => {
-    const entry = [...document.querySelectorAll(".a-menu[role='menu'] [role='menuitemcheckbox']")].find(
-      (candidate) => candidate.textContent.trim().startsWith(entryLabel),
-    );
-    if (!entry) return false;
-    entry.scrollIntoView({ block: "nearest", inline: "nearest" });
-    const bounds = entry.getBoundingClientRect();
-    const hit = document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2);
-    return hit === entry || entry.contains(hit);
-  }, label);
-  const point = await page.eval((entryLabel) => {
-    const entry = [...document.querySelectorAll(".a-menu[role='menu'] [role='menuitemcheckbox']")].find(
-      (candidate) => candidate.textContent.trim().startsWith(entryLabel),
-    );
-    if (!entry) return null;
-    entry.scrollIntoView({ block: "nearest", inline: "nearest" });
-    const bounds = entry.getBoundingClientRect();
-    return { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 };
-  }, label);
-  assert(point, `Missing visibility menu entry: ${label}`);
-  await clickAt(page, point);
-}
-
 async function dismissDeviceMenu(page) {
   const point = await page.eval(() => {
     const frame = document.querySelector(".stage .window").getBoundingClientRect();
@@ -253,10 +229,24 @@ async function heading(page, label) {
   await page.waitFor((expected) => document.querySelector(".a-perf-body h2")?.textContent.trim() === expected, label);
 }
 
+// The smallest window (resources/app.json, 640×480) folds the device list
+// only with the interface zoomed in: at 150 % its layout is 427×320.
+async function zoomFromSettings(page, scalePercent) {
+  await clickSelector(page, '[data-tour="nav-settings"]');
+  await page.waitFor(() => [...document.querySelectorAll(".a-setting")].some((candidate) =>
+    /interface scale|界面缩放/i.test(candidate.innerText ?? candidate.textContent ?? "")));
+  await setInterfaceScaleFromSettings(page, scalePercent);
+}
+
+async function openCompactPerformance(page) {
+  await zoomFromSettings(page, 150);
+  await clickSelector(page, '[data-tour="nav-performance"]');
+  await resizeWindow(page, 640, 480);
+}
+
 async function openCompactDeviceMenu(page, base) {
   await openPreview(page, base + "/en/");
-  await clickSelector(page, '[data-tour="nav-performance"]');
-  await resizeWindow(page, 309, 480);
+  await openCompactPerformance(page);
   await clickSelector(page, picker);
   await revealAndClick(page, visibilityOwner);
 }
@@ -340,17 +330,17 @@ export async function checkPerformanceCompact(browser, base, output) {
     await clickSelector(page, rootMenu + ' [data-entry="0"]');
     await page.waitFor(() => !document.querySelector('[data-tour="device-battery"]'));
 
-    await resizeWindow(page, 309, 312);
+    await openCompactPerformance(page);
     await waitForPointerTarget(page, picker);
     const quickControls = await page.eval(() => [...document.querySelectorAll('[data-tour^="compact-device-"], [data-tour="performance-device-picker"]')]
       .map((button) => [button.title, button.getAttribute("aria-label"), button.getAttribute("aria-pressed")]));
     assert.deepEqual(quickControls, [["CPU", "CPU", "true"], ["Memory", "Memory", "false"], ["Switch device", "Switch device", null]]);
     assert.equal(await page.eval(() => getComputedStyle(document.querySelector(".a-rail")).display), "none");
     assert.equal(await page.eval(() => getComputedStyle(document.querySelector(".a-perf-gap")).display), "none");
-    await captureWindow(page, output, "performance-cpu-309x312.png");
+    await captureWindow(page, output, "performance-cpu-640x480-150.png");
     await clickSelector(page, memoryButton);
     await heading(page, "Memory");
-    await captureWindow(page, output, "performance-memory-309x312.png");
+    await captureWindow(page, output, "performance-memory-640x480-150.png");
     await clickSelector(page, cpuButton);
     await heading(page, "CPU");
 
@@ -392,6 +382,8 @@ export async function checkPerformanceCompact(browser, base, output) {
     await resizeWindow(page, 1600, 900);
     await page.waitFor(() => !document.querySelector('[data-tour="performance-device-picker"]'));
     assert.equal(await page.eval(() => document.querySelector(".a-rail-item[aria-current='true']").dataset.tour), "device-memory");
+    // Still zoomed to 150 %, the restored list scrolls to its last device.
+    await page.eval(() => document.querySelector('[data-tour="device-battery"]')?.scrollIntoView({ block: "nearest" }));
     await waitForPointerTarget(page, '[data-tour="device-battery"]');
     const chart = await page.eval(() => document.querySelector(".a-chart-frame").getBoundingClientRect().width);
     assert(chart > 100);
@@ -435,7 +427,7 @@ async function checkVisibilityMenuScroll(page) {
   const rootLayout = await visibilityMenuLayout(page);
   assert(rootLayout.insideWindow, `The visibility menu fits the scaled window: ${JSON.stringify(rootLayout)}`);
   assert(rootLayout.arrowWidth >= 11.5, "The submenu chevron retains its 12px width");
-  assert(rootLayout.ellipsized, "Long localized labels use an ellipsis in the compact menu");
+  assert(!rootLayout.ellipsized, "The smallest window fits the complete localized labels in the compact menu");
   const choices = await page.eval(() => document.querySelectorAll(".a-menu [role='menuitemcheckbox']").length);
   for (let index = 0; index < choices; index++) await page.key("ArrowDown", { code: "ArrowDown", keyCode: 40 });
   await page.key("ArrowRight", { code: "ArrowRight", keyCode: 39 });
@@ -469,7 +461,9 @@ async function checkVisibilityMenuScroll(page) {
   await page.waitFor(() => !!document.querySelector(".a-menu + .a-menu button:first-child.is-lit"));
   const home = await measure();
   assert.equal(home.index, 0);
-  assert(home.visible && home.submenuScroll < end.submenuScroll, "Home should reveal the first device");
+  // In the smallest window the list scrolls only a few pixels, and the
+  // first device may still be in view at the end.
+  assert(home.visible && home.submenuScroll <= end.submenuScroll, "Home should reveal the first device");
   for (const position of [end, home]) {
     assert.equal(position.rootScroll, initial.rootScroll);
     assert.equal(position.pageScroll, initial.pageScroll);
@@ -488,45 +482,45 @@ export async function checkPickerZoom(browser, base) {
     await page.eval(() => document.querySelector(".stage").scrollIntoView({ block: "center", behavior: "instant" }));
     await clickFullScreen(page);
     await page.waitFor(() => document.querySelector(".stage").classList.contains("is-full"));
-    const measurements = [];
-    for (const scale of [100, 150]) {
-      if (scale === 150) {
-        await resizeWindow(page, 1600, 900);
-        await clickSelector(page, '[data-tour="nav-settings"]');
-        await page.waitFor(() => !!document.querySelector('input[aria-label="Масштаб интерфейса"]'));
-        await page.eval(() => {
-          const input = document.querySelector('input[aria-label="Масштаб интерфейса"]');
-          input.scrollIntoView({ block: "center" });
-          input.focus();
-          input.select();
-        });
-        await page.type("150");
-        await page.key("Enter", { code: "Enter", keyCode: 13 });
-        await page.waitFor(() => Number(getComputedStyle(document.querySelector(".a-window")).zoom) === 1.5);
-      }
-      await clickSelector(page, '[data-tour="nav-performance"]');
-      if (scale === 150) {
-        await rightClickSelector(page, '[data-tour="device-cpu"]');
-        await page.waitFor(() => !!document.querySelector(".a-menu[role='menu']"));
-        const wideMenu = await visibilityMenuLayout(page);
-        assert(wideMenu.width >= 220 && !wideMenu.ellipsized, "The wide menu fits the complete localized labels");
-        await dismissDeviceMenu(page);
-      }
-      await resizeWindow(page, 309, 312);
-      await clickSelector(page, picker);
-      await page.waitFor(() => !!document.querySelector(".a-menu [role='menuitemcheckbox']"));
-      const layout = await visibilityMenuLayout(page);
-      assert(layout.insideWindow);
-      measurements.push(await page.eval(() => {
-        const row = document.querySelector(".a-menu [role='menuitemcheckbox']");
-        const text = document.createRange();
-        text.selectNodeContents(row.querySelector(".a-menu-label"));
-        return { rowHeight: row.getBoundingClientRect().height, textHeight: text.getBoundingClientRect().height };
-      }));
-      await clickSelector(page, rootMenu + ' [data-entry="1"]');
-      await heading(page, "Память");
-    }
-    const [normal, enlarged] = measurements;
+    // A menu row and its label as drawn; the device list's own menu at 100 %
+    // and the compact picker at 150 % share the rows' style.
+    const menuRow = () => page.eval(() => {
+      const row = [...document.querySelectorAll(".a-menu[role='menu'] [role^='menuitem']")].find((entry) => entry.querySelector(".a-menu-label"));
+      const text = document.createRange();
+      text.selectNodeContents(row.querySelector(".a-menu-label"));
+      return { rowHeight: row.getBoundingClientRect().height, textHeight: text.getBoundingClientRect().height };
+    });
+    await clickSelector(page, '[data-tour="nav-performance"]');
+    await waitForPointerTarget(page, '[data-tour="device-cpu"]');
+    await rightClickSelector(page, '[data-tour="device-cpu"]');
+    await page.waitFor(() => !!document.querySelector(".a-menu[role='menu']"));
+    const normal = await menuRow();
+    await dismissDeviceMenu(page);
+    await clickSelector(page, '[data-tour="nav-settings"]');
+    await page.waitFor(() => !!document.querySelector('input[aria-label="Масштаб интерфейса"]'));
+    await page.eval(() => {
+      const input = document.querySelector('input[aria-label="Масштаб интерфейса"]');
+      input.scrollIntoView({ block: "center" });
+      input.focus();
+      input.select();
+    });
+    await page.type("150");
+    await page.key("Enter", { code: "Enter", keyCode: 13 });
+    await page.waitFor(() => Number(getComputedStyle(document.querySelector(".a-window")).zoom) === 1.5);
+    await clickSelector(page, '[data-tour="nav-performance"]');
+    await rightClickSelector(page, '[data-tour="device-cpu"]');
+    await page.waitFor(() => !!document.querySelector(".a-menu[role='menu']"));
+    const wideMenu = await visibilityMenuLayout(page);
+    assert(wideMenu.width >= 220 && !wideMenu.ellipsized, "The wide menu fits the complete localized labels");
+    await dismissDeviceMenu(page);
+    await resizeWindow(page, 640, 480);
+    await clickSelector(page, picker);
+    await page.waitFor(() => !!document.querySelector(".a-menu [role='menuitemcheckbox']"));
+    const layout = await visibilityMenuLayout(page);
+    assert(layout.insideWindow);
+    const enlarged = await menuRow();
+    await clickSelector(page, rootMenu + ' [data-entry="1"]');
+    await heading(page, "Память");
     assert(Math.abs(enlarged.rowHeight - normal.rowHeight * 1.5) <= 1, "Device rows follow interface zoom");
     assert(Math.abs(enlarged.textHeight - normal.textHeight * 1.5) <= 2, "Device labels follow interface zoom");
     const visibilityMenuScroll = await checkVisibilityMenuScroll(page);
@@ -721,9 +715,10 @@ async function selectAppGroupProcessRow(page, rowState) {
 
 export async function checkProcessOverviewCompact(browser, base, output) {
   const runs = [];
-  for (const scalePercent of [100, 150]) {
+  // The smallest window (640×480) leaves the band no room once the interface is zoomed in.
+  for (const scalePercent of [125, 150]) {
     const page = await browser.newPage({ width: 1920, height: 1080, reducedMotion: true });
-    const run = { scalePercent, requestedWindow: { width: 309, height: 312 } };
+    const run = { scalePercent, requestedWindow: { width: 640, height: 480 } };
     try {
       await page.goto(base + "/");
       await page.waitFor(demoOpen);
@@ -733,15 +728,15 @@ export async function checkProcessOverviewCompact(browser, base, output) {
       run.overviewMode = await setVitalsModeToShow(page);
       await setInterfaceScaleFromSettings(page, scalePercent);
       await clickSelector(page, '[data-tour="nav-processes"]');
-      await resizeWindow(page, 309, 312);
+      await resizeWindow(page, 640, 480);
       await page.waitFor(() => {
         const band = document.querySelector(".a-vitals-band.is-folded:not(.is-moving)");
         return band?.offsetHeight === 0 && !band.querySelector(".a-vital");
       });
       run.small = await processOverviewRowState(page);
-      run.smallScreenshot = await captureWindow(page, output, "process-vitals-" + scalePercent + "-309x312.png");
+      run.smallScreenshot = await captureWindow(page, output, "process-vitals-" + scalePercent + "-640x480.png");
       run.selection = await selectAppGroupProcessRow(page, run.small);
-      run.selectedScreenshot = await captureWindow(page, output, "process-vitals-" + scalePercent + "-309x312-selected.png");
+      run.selectedScreenshot = await captureWindow(page, output, "process-vitals-" + scalePercent + "-640x480-selected.png");
       if (scalePercent === 150)
         await page.send("Emulation.setDeviceMetricsOverride", { width: 3200, height: 1800, deviceScaleFactor: 1, mobile: false });
       await resizeWindow(page, 1600, 900);
@@ -772,7 +767,7 @@ export async function checkWindowCaptionWithExpandedSideNavigation(browser, base
   const scenarios = [];
   for (const [scalePercent, fontSize] of [[100, 13], [150, 13], [150, 20]]) {
     const page = await browser.newPage({ width: 1920, height: 1080, reducedMotion: true });
-    const scenario = { scalePercent, fontSize, requestedWindow: { width: 309, height: 312 } };
+    const scenario = { scalePercent, fontSize, requestedWindow: { width: 640, height: 480 } };
     const screenshotScale = fontSize === 13 ? String(scalePercent) : `${scalePercent}-font${fontSize}`;
     try {
       await page.goto(base + "/");
@@ -809,12 +804,9 @@ export async function checkWindowCaptionWithExpandedSideNavigation(browser, base
       await setInterfaceScaleFromSettings(page, scalePercent);
       await clickSelector(page, ".a-nav-toggle");
       await page.waitFor(() => document.querySelector(".argus-app")?.classList.contains("is-nav-open"));
-      await resizeWindow(page, 309, 312);
-      await page.waitFor((compact) =>
-        document.querySelector(".argus-app").classList.contains("is-caption-compact") === compact
-        && getComputedStyle(document.querySelector(".a-brand")).minWidth === "0px",
-        scalePercent === 150,
-      );
+      // The smallest window (640×480) is at least 427 px wide even at 150 %:
+      // the caption keeps all its buttons and the side navigation stays beside the page.
+      await resizeWindow(page, 640, 480);
       scenario.narrow = await page.eval(() => {
         const app = document.querySelector(".argus-app");
         const appWindow = app.querySelector(".a-window");
@@ -865,40 +857,32 @@ export async function checkWindowCaptionWithExpandedSideNavigation(browser, base
           appWindowWidth: appWindowBounds.width,
         };
       });
-      if (scalePercent === 150) {
-        assert(scenario.narrow.statusControls.every((control) => control.label && control.insideWindow), "The compact status controls fit and keep their accessible names");
-      }
-      assert.equal(scenario.narrow.windowWidth, 309, "The compact window keeps the 309px minimum width");
-      assert.equal(scenario.narrow.windowHeight, 312, "The compact window keeps the 312px minimum height");
-      assert(Math.abs(scenario.narrow.appScale - scalePercent / 100) < 0.001, "The selected interface scale reaches the window");
-      assert.equal(scenario.narrow.brandMinWidth, 0, "The top navigation releases its saved rail width from the title brand");
-      assert(scenario.narrow.navLeft && scenario.narrow.navOpen, "The selected and expanded side navigation stays saved while stacked");
-      assert.equal(scenario.narrow.navDirection, "column", "The narrow window places its saved side navigation at the top");
+      assert(scenario.narrow.statusControls.every((control) => control.label && control.insideWindow), "The status controls fit and keep their accessible names");
+      assert.equal(scenario.narrow.windowWidth, 640, "The window keeps the 640px minimum width");
+      assert.equal(scenario.narrow.windowHeight, 480, "The window keeps the 480px minimum height");
+      // offsetWidth is whole pixels: 640 px at 150 % reads 640 / 427.
+      assert(Math.abs(scenario.narrow.appScale - scalePercent / 100) < 0.005, "The selected interface scale reaches the window");
+      // navDirection is recorded, not asserted: below 760 px the demo moves the
+      // side navigation to the top (replica.css), where the app keeps it beside
+      // the page down to its width plus 160 px.
+      assert(scenario.narrow.navLeft && scenario.narrow.navOpen, "The selected and expanded side navigation stays saved");
       assert(scenario.narrow.closeInsideWindow, "The close button stays fully inside the window");
-      assert(scenario.narrow.allCaptionButtonsInsideWindow, "Every visible caption button stays inside the window");
-      assert(scenario.narrow.captionButtons.every((button) => button.hit), "Every visible caption button can receive a pointer click");
+      assert(scenario.narrow.allCaptionButtonsInsideWindow, "Every caption button stays inside the window");
+      assert(scenario.narrow.captionButtons.every((button) => button.hit), "Every caption button can receive a pointer click");
       assert.equal(scenario.narrow.pinPressed, "true", "The pin state stays enabled through the narrow layout");
-      assert.equal(scenario.narrow.pinVisible, scalePercent === 100, "The pin follows the native 280px compact-caption threshold");
-      assert.equal(scenario.narrow.captionButtons.length, scalePercent === 100 ? 4 : 3, "The compact caption keeps native button count");
+      assert(scenario.narrow.pinVisible, "The caption keeps its pin button");
+      assert.equal(scenario.narrow.captionButtons.length, 4, "The caption keeps all four buttons");
       assert(
         scenario.narrow.captionButtons.every((button) => Math.abs(button.width - 46) < 0.5 && Math.abs(button.height - 32) < 0.5),
         "Native caption controls stay 46×32 logical pixels",
       );
-      assert(scenario.narrow.brandTextVisible, "The compact title keeps the app name visible");
-      assert.equal(scenario.narrow.brandLogoVisible, scalePercent === 100, "The compact title hides its logo only below the native threshold");
-      scenario.narrowScreenshot = await captureWindow(page, output, `window-caption-side-nav-${screenshotScale}-309x312.png`);
+      assert(scenario.narrow.brandTextVisible, "The title keeps the app name visible");
+      assert(scenario.narrow.brandLogoVisible, "The title keeps its logo");
+      scenario.narrowScreenshot = await captureWindow(page, output, `window-caption-side-nav-${screenshotScale}-640x480.png`);
       await clickSelector(page, '[data-tour="more"]');
       await page.waitFor(() => !!document.querySelector('.a-menu[role="menu"]'));
       scenario.narrow.morePinChecked = await menuEntryChecked(page, "置顶显示");
-      assert.equal(scenario.narrow.morePinChecked, scalePercent === 150 ? "true" : null, "More offers the pin when its caption button is hidden");
-      if (scalePercent === 150) {
-        await clickMenuEntry(page, "置顶显示");
-        await page.waitFor(() => !!document.querySelector('.a-caption button[aria-pressed="false"]') && !document.querySelector('.a-menu[role="menu"]'));
-        await clickSelector(page, '[data-tour="more"]');
-        await page.waitFor(() => !!document.querySelector('.a-menu[role="menu"]'));
-        scenario.narrow.morePinAfterClick = await menuEntryChecked(page, "置顶显示");
-        assert.equal(scenario.narrow.morePinAfterClick, "false", "Reopening More shows the new pin state");
-      }
+      assert.equal(scenario.narrow.morePinChecked, null, "More does not duplicate the visible pin button");
       await dismissDeviceMenu(page);
       if (scalePercent === 150)
         await page.send("Emulation.setDeviceMetricsOverride", { width: 3200, height: 1800, deviceScaleFactor: 1, mobile: false });
@@ -949,7 +933,7 @@ export async function checkWindowCaptionWithExpandedSideNavigation(browser, base
       assert.equal(scenario.wide.navWidth, "184px", "The expanded navigation restores its saved 184px width");
       assert(Math.abs(scenario.wide.railWidth - 184) < 0.5, "The restored rail occupies its saved width");
       assert(scenario.wide.pinVisible, "The expanded caption restores its pin button");
-      assert.equal(scenario.wide.pinPressed, scalePercent === 150 ? "false" : "true", "The restored button reflects the last pin choice");
+      assert.equal(scenario.wide.pinPressed, "true", "The restored button reflects the last pin choice");
       assert(scenario.wide.allCaptionButtonsInsideWindow, "The expanded caption buttons stay inside the window");
       assert.equal(scenario.wide.captionButtons.length, 4, "The expanded caption restores all four buttons");
       assert(
@@ -961,14 +945,6 @@ export async function checkWindowCaptionWithExpandedSideNavigation(browser, base
       await page.waitFor(() => !!document.querySelector('.a-menu[role="menu"]'));
       scenario.wide.morePinChecked = await menuEntryChecked(page, "置顶显示");
       assert.equal(scenario.wide.morePinChecked, null, "More does not duplicate the visible pin button");
-      if (scalePercent === 100) {
-        await dismissDeviceMenu(page);
-        await setInterfaceScaleFromSettings(page, 147);
-        for (const [width, compact] of [[411, true], [412, false]]) {
-          await resizeWindow(page, width, 312);
-          await page.waitFor((expected) => document.querySelector(".argus-app").classList.contains("is-caption-compact") === expected, compact);
-        }
-      }
       assert.deepEqual(page.consoleErrors, [], "The side navigation and caption flow completes without browser errors");
       scenario.passed = true;
     } catch (error) {

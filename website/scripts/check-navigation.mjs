@@ -51,10 +51,10 @@ try {
   results.push({ pickerZoom: await checkPickerZoom(browser, base) });
   const processOverviewCompact = await checkProcessOverviewCompact(browser, base, output);
   results.push({ processOverviewCompact });
-  assert(processOverviewCompact.passed, "The Processes overview keeps a selectable Apps row at compact window sizes");
+  assert(processOverviewCompact.passed, "The Processes overview keeps a selectable Apps row in the smallest window zoomed in");
   const windowCaption = await checkWindowCaptionWithExpandedSideNavigation(browser, base, output);
   results.push({ windowCaption });
-  assert(windowCaption.passed, "The compact caption and expanded side navigation follow native layout rules");
+  assert(windowCaption.passed, "The caption and expanded side navigation keep their layout in the smallest window");
   for (const [width, height] of [
     [1440, 900],
     [768, 1024],
