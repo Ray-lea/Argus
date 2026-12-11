@@ -190,18 +190,24 @@ impl Adl {
             .filter(|device| asked.contains(&device.pci))
             .map(|device| {
                 let index = device.index;
-                // Ask once, when the adapter's power gate first permits driver I/O.
-                let scope = *device.scope.get_or_insert_with(|| {
-                    let (mut flags, mut valid) = (0, 0);
-                    if self.family.is_some_and(|query| unsafe {
-                        query(self.context, index, &mut flags, &mut valid) == 0
-                            && discrete_asic(flags, valid)
-                    }) {
-                        PowerScope::Discrete
-                    } else {
-                        PowerScope::Graphics
+                // Asked when the adapter's power gate first permits driver I/O,
+                // and again after a failed call: one failure must not demote a
+                // discrete GPU for the life of this ADL context.
+                let scope = match device.scope {
+                    Some(scope) => scope,
+                    None => {
+                        let answer = self.family.map(|query| {
+                            let (mut flags, mut valid) = (0, 0);
+                            (unsafe { query(self.context, index, &mut flags, &mut valid) } == 0)
+                                .then_some((flags, valid))
+                        });
+                        let (scope, settled) = asic_scope(answer);
+                        if settled {
+                            device.scope = Some(scope);
+                        }
+                        scope
                     }
-                });
+                };
                 let mut reading = Reading::default();
                 if let Some(query) = self.log {
                     let mut log = Log {
@@ -265,6 +271,24 @@ fn discrete_asic(flags: i32, valid: i32) -> bool {
     // ADL_ASIC_DISCRETE, INTEGRATED and FUSION. Require positive identification
     // before attributing a whole board or ASIC to a single GPU.
     flags & valid & (1 | 2 | 32) == 1
+}
+
+/// The power scope from `ADL2_Adapter_ASICFamilyType_Get`, and whether it is
+/// settled. `answer` is None when the driver lacks the export and `Some(None)`
+/// when the call failed; only a failed call is asked again with the next read.
+fn asic_scope(answer: Option<Option<(i32, i32)>>) -> (PowerScope, bool) {
+    match answer {
+        Some(Some((flags, valid))) => (
+            if discrete_asic(flags, valid) {
+                PowerScope::Discrete
+            } else {
+                PowerScope::Graphics
+            },
+            true,
+        ),
+        Some(None) => (PowerScope::Graphics, false),
+        None => (PowerScope::Graphics, true),
+    }
 }
 
 fn decode(log: &Log, scope: PowerScope) -> Reading {
@@ -340,6 +364,17 @@ mod tests {
         for (flags, valid) in [(34, 175), (3, 3), (1, 0), (0, 1)] {
             assert!(!discrete_asic(flags, valid));
         }
+        // A failed type query is asked again; an answer or a missing export settles.
+        assert_eq!(
+            asic_scope(Some(Some((1 | 4, 175)))),
+            (PowerScope::Discrete, true)
+        );
+        assert_eq!(
+            asic_scope(Some(Some((34, 175)))),
+            (PowerScope::Graphics, true)
+        );
+        assert_eq!(asic_scope(Some(None)), (PowerScope::Graphics, false));
+        assert_eq!(asic_scope(None), (PowerScope::Graphics, true));
         let mut log = Log {
             size: size_of::<Log>() as i32,
             sensors: [Sensor::default(); 256],
