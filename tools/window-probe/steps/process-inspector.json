@@ -1,16 +1,16 @@
 {
-  "about": "检查进程检查对话框的预载、复制隔离、四页签、覆盖确认框时收结果、关闭重开及刷新后选中行。inspector 字段核对报告、选择和列宽，模拟快照不读取其他进程。",
+  "about": "核对进程检查的详情入口、预载、复制隔离、四页签、确认框覆盖时接收结果、关闭重开及刷新后选中行。用 inspector 查看报告、选择和列宽。hold 到 resolve 之间保留待处理请求，收到结果后再等待空闲。模拟快照不读取其他进程。",
   "window": [1024, 768],
   "steps": [
     {"control":{"data":{"inspector":{"request":{"pid":1234,"createTime":123456,"kind":"handles"},"entries":[{"kind":"handle","value":64,"object_type":"Event","name":"PreloadedFixture","access":1}]}},"dialog":"inspector","args":{"pid":1234,"createTime":123456,"name":"Contoso.exe"}},"inspect":"layout","label":"preloaded","expect":{"dialog.kind":"inspector","dialog.ready":true},"capture":"preloaded"},
     {"control":{"clickAnchor":"inspector-copy"},"inspect":"layout","label":"fixture-copy","expect":{"lastCopy":"{\"request\":{\"pid\":1234,\"createTime\":123456,\"kind\":\"handles\"},\"complete\":true,\"incomplete\":false,\"error\":null}\n句柄值\t类型\t名称\t访问掩码\n0x40\tEvent\tPreloadedFixture\t0x1"}},
     {"control":{"data":{"inspector":{"request":{"pid":1234,"createTime":123456,"kind":"handles"},"entries":[{"kind":"handle","value":128,"object_type":"File","name":"\\Device\\HarddiskVolume3\\Contoso\\logs\\application.log","access":1179785},{"kind":"handle","value":132,"object_type":"Event","name":"\\Sessions\\1\\BaseNamedObjects\\ContosoReady","access":2031619}]}}},"inspect":"layout","label":"handles","expect":{"dialog.ready":true},"capture":"handles"},
-    {"control":{"hold":{"command":"inspect_process","cache":"inspector","args":{"generation":1,"inspectorOpening":1,"request":{"pid":1234,"createTime":123456,"kind":"handles"}}}}},
-    {"control":{"dialog":"end","args":{"name":"Contoso.exe","members":[{"pid":1234,"createTime":123456}]}},"inspect":"layout","label":"covered","expect":{"dialog.kind":"end","inspector.opening":1}},
+    {"control":{"hold":{"command":"inspect_process","cache":"inspector","args":{"generation":1,"inspectorOpening":1,"request":{"pid":1234,"createTime":123456,"kind":"handles"}}}},"settle":false},
+    {"control":{"dialog":"end","args":{"name":"Contoso.exe","members":[{"pid":1234,"createTime":123456}]}},"settle":false,"inspect":"layout","label":"covered","expect":{"dialog.kind":"end","inspector.opening":1}},
     {"control":{"resolve":{"command":"inspect_process","cache":"inspector","ok":true,"value":{"request":{"pid":1234,"createTime":123456,"kind":"handles"},"entries":[{"kind":"handle","value":128,"object_type":"Event","name":"CoveredResult","access":1}]}}},"inspect":"layout","label":"covered-result","expect":{"dialog.kind":"end","inspector.rows":1}},
     {"control":{"keys":["escape"]},"inspect":"layout","label":"uncovered-result","expect":{"dialog.kind":"inspector","inspector.rows":1}},
-    {"control":{"hold":{"command":"inspect_process","cache":"inspector","args":{"generation":1,"inspectorOpening":1,"request":{"pid":1234,"createTime":123456,"kind":"handles"}}}}},
-    {"control":{"clickAnchor":"seg:inspector-tabs:2"},"inspect":"layout","label":"modules-pending","expect":{"dialog.kind":"inspector"}},
+    {"control":{"hold":{"command":"inspect_process","cache":"inspector","args":{"generation":1,"inspectorOpening":1,"request":{"pid":1234,"createTime":123456,"kind":"handles"}}}},"settle":false},
+    {"control":{"clickAnchor":"seg:inspector-tabs:2"},"settle":false,"inspect":"layout","label":"modules-pending","expect":{"dialog.kind":"inspector"}},
     {"control":{"resolve":{"command":"inspect_process","cache":"inspector","ok":true,"value":{"request":{"pid":1234,"createTime":123456,"kind":"handles"},"entries":[]}}},"inspect":"layout","label":"modules-loading","expect":{"skippedRequest.args.request.kind":"modules"}},
     {"control":{"data":{"inspector":{"request":{"pid":1234,"createTime":123456,"kind":"modules"},"entries":[{"kind":"module","base":140700000000000,"size":262144,"path":"C:\\Windows\\System32\\kernel32.dll"}]}}},"capture":"modules"},
     {"control":{"clickAnchor":"seg:inspector-tabs:3"},"inspect":"layout","label":"threads-loading","expect":{"skippedRequest.args.request.kind":"threads"}},
@@ -19,9 +19,9 @@
     {"probe":"size 640 480","inspect":"layout","label":"small","expect":{"dialog.ready":true},"capture":"small"},
     {"control":{"keys":["escape"]},"inspect":"layout","label":"closed","expect":{"dialog":null}},
     {"probe":"size 1024 768","control":{"dialog":"inspector","args":{"pid":1234,"createTime":123456,"name":"Contoso.exe"}}},
-    {"control":{"hold":{"command":"inspect_process","cache":"inspector","args":{"generation":4,"inspectorOpening":3,"request":{"pid":1234,"createTime":123456,"kind":"handles"}}}}},
-    {"control":{"keys":["escape"]}},
-    {"control":{"dialog":"inspector","args":{"pid":1234,"createTime":123456,"name":"Contoso.exe"}}},
+    {"control":{"hold":{"command":"inspect_process","cache":"inspector","args":{"generation":4,"inspectorOpening":3,"request":{"pid":1234,"createTime":123456,"kind":"handles"}}}},"settle":false},
+    {"control":{"keys":["escape"]},"settle":false},
+    {"control":{"dialog":"inspector","args":{"pid":1234,"createTime":123456,"name":"Contoso.exe"}},"settle":false},
     {"control":{"resolve":{"command":"inspect_process","cache":"inspector","ok":true,"value":{"request":{"pid":1234,"createTime":123456,"kind":"handles"},"entries":[{"kind":"handle","value":128,"name":"StaleOpeningMustNotAppear","access":0}]}}},"capture":"reopened-awaiting-fresh-read"},
     {"control":{"keys":["escape"]},"inspect":"layout","label":"reopened-closed","expect":{"dialog":null}},
     {"control":{"data":{"inspector":{"request":{"pid":1234,"createTime":123456,"kind":"handles"},"entries":[{"kind":"handle","value":64,"name":"ReplacementMustReleaseThisReport","access":1}]}},"dialog":"inspector","args":{"pid":1234,"createTime":123456,"name":"Contoso.exe"}}},
@@ -41,6 +41,9 @@
     {"control":{"data":{"inspector":{"request":{"pid":1234,"createTime":123456,"kind":"files"},"entries":[{"kind":"file","value":256,"path":"C:\\Contoso\\one.log","access":1},{"kind":"file","value":260,"path":"C:\\Contoso\\two.log","access":1}]}}},"inspect":"layout","label":"refreshed-two-rows","expect":{"inspector.rows":2,"inspector.selectedRow":null},"expectSame":{"inspector.columnWidths":"selected-last-row"}},
     {"control":{"keys":["up"]},"inspect":"layout","label":"selection-recovers","expect":{"inspector.selectedRow":1}},
     {"control":{"data":{"inspector":{"request":{"pid":1234,"createTime":123456,"kind":"files"},"entries":[],"incomplete":true}}},"inspect":"layout","label":"empty-clears-selection","expect":{"inspector.selectedRow":null},"capture":"files-partial-empty"},
-    {"control":{"keys":["escape"]},"inspect":"layout","label":"replacement-closed","expect":{"dialog":null}}
+    {"control":{"keys":["escape"]},"inspect":"layout","label":"replacement-closed","expect":{"dialog":null}},
+    {"control":{"page":"processes","view":"list","details":"open","motion":"off","sample":{"set":{"/processes":[{"pid":1234,"createTime":1792249516547,"name":"Contoso.exe","description":"Contoso","cpu":3,"workingSet":10485760}]}}}},
+    {"control":{"selectRow":0,"pointerOutside":true},"capture":"details-actions"},
+    {"control":{"clickAnchor":"process-inspector"},"inspect":"layout","label":"details-entry","expect":{"dialog.kind":"inspector","skippedRequest.args.request.pid":1234,"skippedRequest.args.request.createTime":1792249516547,"skippedRequest.args.request.kind":"handles"}}
   ]
 }

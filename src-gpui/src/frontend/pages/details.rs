@@ -587,6 +587,27 @@ impl Desktop {
         } else {
             (process.create_time.0 > 0).then_some(process)
         };
+        let inspector = (!picked.group && process.create_time.0 > 0).then(|| {
+            self.details_icon_button(
+                "process-inspector",
+                "SearchIcon",
+                label("details.inspector.title"),
+                FrontendAction::Dialog(
+                    "inspector".into(),
+                    json!({
+                        "pid": process.pid,
+                        "createTime": process.create_time,
+                        "name": process.name,
+                    }),
+                ),
+                px(14.),
+                cx,
+            )
+            .child(crate::frontend::layout::anchor_probe(
+                "process-inspector",
+                self.nav.anchors.clone(),
+            ))
+        });
         let controls = div()
             .flex()
             .flex_col()
@@ -614,20 +635,22 @@ impl Desktop {
                     )),
             )
             .children(watch_target.map(|target| {
-                self.details_icon_button(
-                    "details-watch",
-                    "EyeIcon",
-                    label("history.watch.start"),
-                    FrontendAction::WatchProcess(json!({
-                        "op": "start",
-                        "pid": target.pid,
-                        "createTime": target.create_time.0,
-                        "name": target.name,
-                    })),
-                    px(14.),
-                    cx,
-                )
-                .child(self.watch_anchor("details-watch"))
+                let watch = self
+                    .details_icon_button(
+                        "details-watch",
+                        "EyeIcon",
+                        label("history.watch.start"),
+                        FrontendAction::WatchProcess(json!({
+                            "op": "start",
+                            "pid": target.pid,
+                            "createTime": target.create_time.0,
+                            "name": target.name,
+                        })),
+                        px(14.),
+                        cx,
+                    )
+                    .child(self.watch_anchor("details-watch"));
+                div().flex().gap(px(2.)).children(inspector).child(watch)
             }));
         let head = self.details_head(
             self.details_process_icon(process, window, cx),
@@ -684,13 +707,6 @@ impl Desktop {
             .child(head)
             .children(leak)
             .child(charts);
-
-        if !picked.group && process.create_time.0 > 0 {
-            body = body.child(self.details_icon_button(
-                "process-inspector", "EyeIcon", label("details.inspector.title"),
-                FrontendAction::Dialog("inspector".into(), json!({"pid": process.pid, "createTime": process.create_time, "name": process.name})),
-                px(14.), cx));
-        }
 
         let hosted = self.hosted_service_list(&picked.members);
         if !hosted.is_empty() {

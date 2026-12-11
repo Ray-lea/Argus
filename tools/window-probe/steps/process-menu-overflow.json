@@ -32,8 +32,8 @@
       "label": "overflow-menu",
       "expect": {
         "state.open": true,
-        "state.items.12": "打开文件位置",
-        "state.items.13": "复制",
+        "state.items.13": "打开文件位置",
+        "state.items.14": "复制",
         "state.menuScroll.withinViewport": true
       },
       "expectNot": { "state.menuScroll.maxY": 0 },
@@ -47,10 +47,10 @@
       "expectNot": { "state.menuScroll.offsetY": 0 }
     },
     {
-      "control": { "menuClick": { "surface": "menu", "index": 13 } },
+      "control": { "menuClick": { "surface": "menu", "index": 14 } },
       "inspect": "menu",
       "label": "bottom-menu-item-reachable-by-mouse",
-      "expect": { "state.open": true, "state.submenu": 13, "state.focus.in": "submenu" },
+      "expect": { "state.open": true, "state.submenu": 14, "state.focus.in": "submenu" },
       "capture": "bottom-menu-item"
     }
   ]
