@@ -9,7 +9,7 @@
       "expect": {"sections.folded.settings": ["aiAccessStatus", "aiAccessPrompt", "aiAccessClient"]}, "capture": "ai-off-dark"},
     {"note": "On: the three cards unfold one after another."},
     {"record": {"name": "ai-unfold", "ms": 1600}, "wait": 700, "settle": false},
-    {"control": {"pointerOutside": true, "data": {"settings": {"aiAccess": true}}}, "wait": 900},
+    {"control": {"pointerOutside": true, "data": {"settings": {"aiAccess": true}}}, "wait": 900, "settle": false},
     {"inspect": "layout", "label": "ai-on", "expect": {"sections.folded.settings": []}, "capture": "ai-on-dark"},
     {"sheet": {"name": "ai-unfold-sheet", "from": "ai-unfold", "region": [300, 100, 1030, 840], "columns": 4, "every": 5, "scale": 1, "limit": 12}},
     {"note": "Off again: they fold away together."},

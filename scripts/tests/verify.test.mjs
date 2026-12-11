@@ -41,6 +41,8 @@ test("a script or scenario gets a syntax check and the script tests", () => {
   const scenarioGen = plan(["tools/window-probe/scenarios/chart-memory.mjs"]);
   assert.deepEqual(names(scenarioGen), ["syntax tools/window-probe/scenarios/chart-memory.mjs", "script tests"]);
   assert.deepEqual(names(plan(["tools/window-probe/scenarios/high-speed-scroll.json"])), ["script tests"]);
+  assert.deepEqual(names(plan(["scripts/lib/ui-audit.mjs"])), ["syntax scripts/lib/ui-audit.mjs", "script tests"]);
+  assert.deepEqual(names(plan(["tools/window-probe/audit-allow.json"])), ["script tests"]);
 });
 
 test("a Rust change formats and tests its package and lints what depends on it", () => {

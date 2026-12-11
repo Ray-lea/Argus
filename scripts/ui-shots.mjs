@@ -5,13 +5,28 @@
 //   node scripts/ui-shots.mjs <label> <steps.json> [--live | --fixture PATH]
 //     [--release | --executable PATH] [--probe PATH] [--width W --height H (logical)]
 //     [--theme dark|light] [--language <locale tag>] [--keep-executable]
+//     [--no-audit] [--audit-report-only]
 import { spawn, spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import assert from "node:assert/strict";
 import { cleanupTestProfile, panics, testDirectories } from "./lib/owned-test.mjs";
-import { INSPECTIONS, aboutOf, parseSteps, pickFrames, refusals, resizes, runOptions, runSeconds, settles, summary, unlike, unmet, unwanted } from "./lib/ui-shots.mjs";
+import {
+  applyAllowlist,
+  collectTextFindings,
+  findingsSummary,
+  formatFindingFailure,
+  formatStaleAllowFailure,
+  loadAllowlist,
+  scanBlankCaptures,
+  scanLogFile,
+  scanMenuInspections,
+  scanUnsettled,
+  serializeFindingsReport,
+  writeFindingCrops,
+} from "./lib/ui-audit.mjs";
+import { INSPECTIONS, aboutOf, parseSteps, pickFrames, refusals, resizes, runOptions, runSeconds, settles, stepAudits, summary, unlike, unmet, unwanted } from "./lib/ui-shots.mjs";
 import { outdatedSize, windowProbe } from "./lib/window-probe.mjs";
 
 const root = resolve(import.meta.dirname, "..");
@@ -34,6 +49,12 @@ if (aboutOf(plan)) console.log(aboutOf(plan));
 const size = option("--width") ? [option("--width"), option("--height", option("--width"))] : (plan.window ?? null);
 
 const live = flag("--live") || needs.live;
+const language = option("--language", "zh-CN");
+const stepFileName = basename(stepsFile, ".json");
+const allowlist = loadAllowlist();
+const auditEnabled = !flag("--no-audit") && needs.audit;
+const auditReportOnly = flag("--audit-report-only");
+const auditsForSteps = stepAudits(steps, live);
 const output = resolve("target/native-validation", label);
 mkdirSync(output, { recursive: true });
 const metadata = JSON.parse(readFileSync("resources/app.json"));
@@ -42,7 +63,7 @@ const [config] = testDirectories(identifier);
 mkdirSync(config, { recursive: true });
 writeFileSync(
   resolve(config, "settings.json"),
-  JSON.stringify({ language: option("--language", "zh-CN"), theme: option("--theme", "dark"), closeToTray: false, updateCheck: false, ...needs.settings }),
+  JSON.stringify({ language, theme: option("--theme", "dark"), closeToTray: false, updateCheck: false, ...needs.settings }),
 );
 // The development build is enough to look at the interface; measure with --release.
 const source = option("--executable", flag("--release") ? "target/release/argus.exe" : "target/debug/argus.exe");
@@ -140,9 +161,29 @@ const settle = async (name, within = 5000) => {
   }
 };
 
+let answersText;
+const textAudits = [];
+const inspectText = async (name) => {
+  if (answersText === false) return null;
+  const pending = next((e) => e.event === "ui-text" && e.label === name, answersText ? 20000 : 5000);
+  send({ inspectText: name });
+  try {
+    const event = await pending;
+    answersText = true;
+    return event;
+  } catch (cause) {
+    if (answersText) throw cause;
+    answersText = false;
+    console.log("this build does not answer inspectText: text audit skipped");
+    return null;
+  }
+};
+
 const results = [];
 // The inspections so far by label, for the values later steps must share (`expectSame`).
 const inspected = new Map();
+const windowCaptures = [];
+const menuInspections = [];
 const failures = [];
 const logs = [];
 try {
@@ -174,6 +215,10 @@ try {
       const event = await pending;
       result.inspect = event;
       inspected.set(step.label, event);
+      if (step.inspect === "menu") {
+        const capture = step.capture ?? step.captureFlyout ?? step.captureWindow?.name ?? null;
+        menuInspections.push({ step: index + 1, label: step.label, capture, event });
+      }
       const missed = [
         ...(step.expect ? unmet(event, step.expect) : []),
         ...(step.expectNot ? unwanted(event, step.expectNot) : []),
@@ -183,17 +228,35 @@ try {
       console.log(`inspect ${step.label}: ${missed.length ? `${missed.length} unmet` : "ok"}`);
     }
     if (step.capture) {
-      tool("capture", String(shown.pid), join(output, `${step.capture}.png`));
+      const path = join(output, `${step.capture}.png`);
+      tool("capture", String(shown.pid), path);
+      windowCaptures.push({ name: step.capture, path });
       console.log(`captured ${step.capture}`);
     }
     if (step.captureFlyout) {
-      tool("capture-flyout", String(shown.pid), join(output, `${step.captureFlyout}.png`));
+      const path = join(output, `${step.captureFlyout}.png`);
+      tool("capture-flyout", String(shown.pid), path);
+      windowCaptures.push({ name: step.captureFlyout, path });
       console.log(`captured ${step.captureFlyout}`);
     }
     if (step.captureWindow) {
       const { name, class: windowClass, title = "" } = step.captureWindow;
-      tool("capture-window", String(shown.pid), join(output, `${name}.png`), windowClass, title);
+      const path = join(output, `${name}.png`);
+      tool("capture-window", String(shown.pid), path, windowClass, title);
+      windowCaptures.push({ name, path });
       console.log(`captured ${name}`);
+    }
+    const auditTarget = auditEnabled ? auditsForSteps[index] : null;
+    if (auditTarget) {
+      const event = await inspectText(auditTarget.label);
+      if (event) {
+        textAudits.push({
+          event,
+          capture: auditTarget.capture,
+          mainCapture: auditTarget.mainCapture,
+          step: index + 1,
+        });
+      }
     }
     if (step.crop) {
       const { from, name, region, scale } = step.crop;
@@ -222,12 +285,53 @@ try {
 } finally {
   child.stdin.write("stop\n");
   for (let i = 0; i < 400 && !exited; i++) await sleep(50);
-  if (!exited) child.kill();
-  failures.push(...refusals(events));
-  // `inspections` and `captures` first: what a reader looks up by name (docs/development/gpui/verification.md#输出与结果).
-  const record = { identifier, live, ...summary(steps, results), unsettled, results, failures, events, stderr: error, exitCode };
-  writeFileSync(join(output, "results.json"), JSON.stringify(record, null, 2));
+  if (!exited) {
+    child.kill();
+    for (let i = 0; i < 40 && !exited; i++) await sleep(50);
+  }
   if (exited) logs.push(...cleanupTestProfile(identifier, { logs: resolve(output, "logs") }));
+  failures.push(...refusals(events));
+  if (exitCode !== 0 && exitCode !== undefined) failures.push(`probe exited with ${exitCode}: ${error.slice(0, 500)}`, ...panics(logs));
+
+  const auditStatus = !auditEnabled ? "off" : answersText === false ? "unsupported" : "on";
+  const allFindings = [
+    ...collectTextFindings(textAudits),
+    ...scanLogFile(join(output, "logs", "argus.log")),
+    ...scanUnsettled(unsettled, { live }),
+    ...scanBlankCaptures(windowCaptures),
+    ...scanMenuInspections(menuInspections),
+  ];
+  const report = applyAllowlist(allFindings, allowlist, {
+    stepFile: stepFileName,
+    language,
+    audit: auditStatus,
+  });
+  writeFindingCrops(report, output);
+  writeFileSync(join(output, "findings.json"), JSON.stringify(serializeFindingsReport(report), null, 2));
+
+  const errorLines = report.errors.map(formatFindingFailure);
+  const staleLines = report.stale.map(formatStaleAllowFailure);
+  if (auditReportOnly) {
+    for (const line of errorLines) console.log(`report-only ${line}`);
+  } else {
+    failures.push(...errorLines);
+  }
+  failures.push(...staleLines);
+
+  // `inspections` and `captures` first: what a reader looks up by name (docs/development/gpui/verification.md#输出与结果).
+  const record = {
+    identifier,
+    live,
+    ...summary(steps, results),
+    unsettled,
+    results,
+    failures,
+    events,
+    stderr: error,
+    exitCode,
+    findings: findingsSummary(report),
+  };
+  writeFileSync(join(output, "results.json"), JSON.stringify(record, null, 2));
   if (!flag("--keep-executable")) {
     try {
       rmSync(executable, { force: true, maxRetries: 5, retryDelay: 200 });
@@ -235,10 +339,10 @@ try {
       // Still mapped by an instance that did not exit; the next run replaces it.
     }
   }
+  console.log(`output: ${output}`);
+  console.log(`results: ${join(output, "results.json")}`);
+  console.log(`findings: ${join(output, "findings.json")} (${report.errors.length} errors, ${report.allowed.length} allowed, ${report.notes.length} notes)`);
 }
-if (exitCode !== 0 && exitCode !== undefined) failures.push(`probe exited with ${exitCode}: ${error.slice(0, 500)}`, ...panics(logs));
-console.log(`output: ${output}`);
-console.log(`results: ${join(output, "results.json")}`);
 if (failures.length) {
   console.error(failures.join("\n"));
   process.exit(1);

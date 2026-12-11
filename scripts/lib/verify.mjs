@@ -170,7 +170,7 @@ export function plan(files, { dependents = {}, ui = true, stepNames = null } = {
   if (docsLint.length) add("docs lint", "pnpm", ["docs:lint"], [...docsLint, ...documents]);
   else add("docs lint", "pnpm", ["docs:lint", ...documents], documents);
   add("translations", "pnpm", ["i18n"], why((f) => /^locales\//.test(f) || f === "scripts/i18n.mjs" || f === "resources/locales.json"));
-  const scripts = why((f) => /^(scripts|tools\/window-probe\/(fixtures|scenarios))\/.*\.(mjs|ts)$/.test(f) || f === "scripts/module-cycles.json" || DOCS_LINT.test(f) || /^\.github\/workflows\//.test(f) || /^tools\/window-probe\/(steps|fixtures|scenarios)\//.test(f));
+  const scripts = why((f) => /^(scripts|tools\/window-probe\/(fixtures|scenarios))\/.*\.(mjs|ts)$/.test(f) || f === "scripts/module-cycles.json" || f === "tools/window-probe/audit-allow.json" || DOCS_LINT.test(f) || /^\.github\/workflows\//.test(f) || /^tools\/window-probe\/(steps|fixtures|scenarios)\//.test(f));
   for (const file of scripts.filter((f) => /\.mjs$/.test(f))) add(`syntax ${file}`, "node", ["--check", file], [file]);
   add("script tests", "pnpm", ["test"], scripts);
   add("website", "pnpm", ["site:check"], why((f) => /^website\//.test(f)));
@@ -232,7 +232,7 @@ export function plan(files, { dependents = {}, ui = true, stepNames = null } = {
   }
   if (why((f) => f === "tools/window-probe/fixtures/desktop.json").length)
     notes.push("the shared fixture changed: every step file reads it (node scripts/ui-steps.mjs runs them all)");
-  if (why((f) => /^scripts\/(lib\/)?(ui-shots|ui-steps|owned-test|window-probe|capture-pixels)\.mjs$/.test(f) || /^tools\/window-probe\/src\//.test(f)).length)
+  if (why((f) => /^scripts\/(lib\/)?(ui-shots|ui-steps|ui-audit|png|owned-test|window-probe|capture-pixels)\.mjs$/.test(f) || /^tools\/window-probe\/src\//.test(f)).length)
     notes.push("every step file runs through the changed script or probe: run a few of them, or node scripts/ui-steps.mjs for all");
 
   if (why((f) => /\.md$/.test(f)).length) notes.push("documents: check the diff, the facts and the links that changed (docs/AGENTS.md)");

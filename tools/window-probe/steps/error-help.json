@@ -48,9 +48,9 @@
     { "control": { "resolve": { "command": "manage_privileged_service", "args": { "action": "install" },
         "ok": false, "value": { "kind": "guided", "message": "The folder “C:\\Program Files” is writable by other accounts.",
           "help": "folderWritable" } } },
-      "wait": 500, "inspect": "layout", "label": "onboarding-failed",
+      "wait": 500, "settle": false, "audit": true, "inspect": "layout", "label": "onboarding-failed",
       "expect": { "dialog.kind": "onboarding", "dialog.step": 6 }, "capture": "onboarding-failed" },
-    { "control": { "clickAnchor": "onboarding-privilege-help" }, "wait": 300, "inspect": "layout", "label": "onboarding-link",
+    { "control": { "clickAnchor": "onboarding-privilege-help" }, "wait": 300, "settle": false, "inspect": "layout", "label": "onboarding-link",
       "expect": { "skippedRequest.command": "open_help", "skippedRequest.args.help": "folderWritable" } }
   ]
 }
