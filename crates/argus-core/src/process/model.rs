@@ -116,7 +116,9 @@ pub struct ProcessRow {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub app_id: Option<Arc<str>>,
     /// The package's full name, for a packaged process the shell knows no
-    /// app of (each package's Runtime Broker) as well.
+    /// app of (each package's Runtime Broker) as well. For a process that
+    /// cannot be opened (a packaged service running as LocalSystem), the
+    /// package folder its executable is in.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub package: Option<Arc<str>>,
     /// The packaged app's own executable, of an app Start lists

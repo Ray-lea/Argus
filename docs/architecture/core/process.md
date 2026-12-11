@@ -171,6 +171,8 @@
 
 进程行的 `app_id` 为 AUMID，按应用视图据此合并同一应用的进程（`argus_view_logic::model::AppKeys`）。外壳不认识的 AUMID（各应用包 Runtime Broker 的专用标识）在解析后清除，进程只保留 `package`；解析完成前先按 AUMID 分组。`listed_app` 标记开始菜单列出的应用的主进程，被 Windows 冻结后仍归入**应用**分组。
 
+普通权限打不开的进程读不到应用包标识，如以 LocalSystem 运行的打包服务。这类进程的映像位于 `WindowsApps\<包全名>\` 下时，取该包全名作为 `package`，按应用视图把它归入该包唯一运行的应用。
+
 应用包的名称由 `meta.rs` 的另一后台线程解析，按包版本与应用缓存。外壳解析每个应用约 10–50 ms，放在单独的线程中不拖慢图标。名称解析最多等待 3 秒。
 
 ### WebView2 进程

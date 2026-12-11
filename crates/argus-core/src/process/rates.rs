@@ -206,6 +206,10 @@ pub(super) struct Tracked {
     /// Its path is one Task Manager lists under "Windows processes"; None
     /// until the path is known.
     core_listed: Option<bool>,
+    /// The package its executable is installed in, for an instance without a
+    /// query handle to read its identity with (`package::installed_in`);
+    /// None until the path is known.
+    installed_package: Option<Option<Arc<str>>>,
 }
 
 #[cfg(windows)]
@@ -537,6 +541,7 @@ impl ProcessTracker {
                             critical: false,
                             critical_reads: 0,
                             core_listed: None,
+                            installed_package: None,
                         }),
                         prev,
                     )
@@ -578,6 +583,16 @@ impl ProcessTracker {
                     path,
                     super::category::Roots::current(),
                 ));
+            }
+            if entry.installed_package.is_none()
+                && let Some(path) = &entry.path
+            {
+                entry.installed_package = Some(
+                    (entry.handle.is_none() && entry.package.is_none())
+                        .then(|| crate::package::installed_in(path))
+                        .flatten()
+                        .map(Arc::from),
+                );
             }
             if let Some(runtime) = entry.web_view.as_mut() {
                 if let Some(line) = &entry.facts.command_line {
@@ -710,7 +725,11 @@ impl ProcessTracker {
                 windows_process: meta.is_some_and(|m| m.windows_component) || kernel,
                 windows_core: kernel || entry.critical || entry.core_listed == Some(true),
                 app_id: entry.package.as_ref().and_then(|p| p.app_id.clone()),
-                package: entry.package.as_ref().map(|p| p.full_name.clone()),
+                package: entry
+                    .package
+                    .as_ref()
+                    .map(|p| p.full_name.clone())
+                    .or_else(|| entry.installed_package.clone().flatten()),
                 listed_app: entry.package.as_ref().is_some_and(|p| {
                     p.own_name.is_some() && p.app.as_ref().is_some_and(|app| app.listed)
                 }),

@@ -52,6 +52,43 @@ pub(crate) fn identity(process: HANDLE) -> Option<Identity> {
     })
 }
 
+/// The full name of the package an executable is installed in, from its path
+/// (`…\WindowsApps\<full name>\…`): for a process whose identity cannot be
+/// read, such as a packaged service running as LocalSystem under a standard
+/// token. Task Manager, elevated, reads that identity and puts the service in
+/// its app's row.
+pub(crate) fn installed_in(path: &str) -> Option<&str> {
+    let mut parts = path.split(['\\', '/']);
+    while let Some(part) = parts.next() {
+        if part.eq_ignore_ascii_case("WindowsApps") {
+            let name = parts.next()?;
+            // The executable is inside the package folder, not the folder itself.
+            parts.next()?;
+            return full_name_like(name).then_some(name);
+        }
+    }
+    None
+}
+
+/// `Name_Version_Architecture_ResourceId_PublisherId`: the parts hold no `_`.
+fn full_name_like(name: &str) -> bool {
+    let fields: Vec<&str> = name.split('_').collect();
+    let [package, version, arch, _resource, publisher] = fields[..] else {
+        return false;
+    };
+    let numbers: Vec<&str> = version.split('.').collect();
+    !package.is_empty()
+        && numbers.len() == 4
+        && numbers
+            .iter()
+            .all(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+        && ["x86", "x64", "arm", "arm64", "neutral"]
+            .iter()
+            .any(|a| arch.eq_ignore_ascii_case(a))
+        && publisher.len() == 13
+        && publisher.bytes().all(|b| b.is_ascii_alphanumeric())
+}
+
 /// What the shell calls a packaged app, and which of its processes go by it.
 #[derive(Debug, Default)]
 pub struct AppMeta {
@@ -211,6 +248,46 @@ mod tests {
             listed: true,
         };
         assert!(unnamed.name_for(Some(r"C:\main.exe")).is_none());
+    }
+
+    #[test]
+    fn a_package_folder_names_the_package() {
+        let full = "Contoso.Notes_1.2.30.0_x64__8wekyb3d8bbwe";
+        let installed = |path: &str| installed_in(path).map(str::to_owned);
+        assert_eq!(
+            installed(&format!(r"C:\Program Files\WindowsApps\{full}\app\svc.exe")),
+            Some(full.to_owned())
+        );
+        assert_eq!(
+            installed(&format!(r"\\?\D:\windowsapps\{full}\svc.exe")),
+            Some(full.to_owned())
+        );
+        let bundle = "Contoso.Notes_1.2.30.0_neutral_~_8wekyb3d8bbwe";
+        assert_eq!(
+            installed(&format!(r"C:\Program Files\WindowsApps\{bundle}\svc.exe")),
+            Some(bundle.to_owned())
+        );
+        // Not a package folder, or no executable inside one.
+        assert_eq!(
+            installed(r"C:\Program Files\WindowsApps\Deleted\svc.exe"),
+            None
+        );
+        assert_eq!(
+            installed(r"C:\Program Files\WindowsApps\Contoso.Notes_8wekyb3d8bbwe\svc.exe"),
+            None
+        );
+        assert_eq!(
+            installed(&format!(r"C:\Program Files\WindowsApps\{full}")),
+            None
+        );
+        assert_eq!(
+            installed(&format!(r"C:\Program Files\Contoso\{full}\svc.exe")),
+            None
+        );
+        assert_eq!(
+            installed(r"C:\Program Files\WindowsApps\Contoso_1.0.0_x64__8wekyb3d8bbwe\a.exe"),
+            None
+        );
     }
 
     #[test]
