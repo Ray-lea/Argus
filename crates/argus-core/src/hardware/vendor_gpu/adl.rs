@@ -83,12 +83,21 @@ enum PowerScope {
     Unavailable,
 }
 
+/// Granite Ridge (13C0) and Raphael (164E), both Radeon 610M on the same I/O
+/// die.
+const UNVERIFIED_GRAPHICS: [&[u8]; 2] = [b"DEV_13C0", b"DEV_164E"];
+
 fn initial_scope(pnp: &[u8]) -> Option<PowerScope> {
     // Granite Ridge's two-CU graphics reports tens of watts from PMLog's GFX
-    // field even with idle engines. Its domain is unverified on this device.
+    // field even with idle engines, and its domain is unverified. Raphael
+    // shares that graphics block, so it is held back until measured as well.
     let id = pnp.split(|&b| b == 0).next().unwrap_or_default();
     id.split(|&b| b == b'&')
-        .any(|part| part.eq_ignore_ascii_case(b"DEV_13C0"))
+        .any(|part| {
+            UNVERIFIED_GRAPHICS
+                .iter()
+                .any(|device| part.eq_ignore_ascii_case(device))
+        })
         .then_some(PowerScope::Unavailable)
 }
 
@@ -346,7 +355,12 @@ mod tests {
             initial_scope(b"PCI_VEN_1002&DEV_13c0&REV_C1"),
             Some(PowerScope::Unavailable)
         );
+        assert_eq!(
+            initial_scope(b"PCI\\VEN_1002&DEV_164E&SUBSYS_00000000&REV_C9\0"),
+            Some(PowerScope::Unavailable)
+        );
         assert_eq!(initial_scope(b"PCI_VEN_1002&DEV_13C1"), None);
+        assert_eq!(initial_scope(b"PCI_VEN_1002&DEV_13C1\0&DEV_164E"), None);
         for watts in [0, 3, 31] {
             log.sensors[30] = Sensor {
                 supported: 1,
