@@ -1632,7 +1632,9 @@ pub fn panel_width(style: DeskStyle) -> f32 {
     match style {
         DeskStyle::List => 264.,
         DeskStyle::Curves => 280.,
-        DeskStyle::Gauges => 320.,
+        // Two tiles a row, each with room beside its ring for a name of
+        // six characters ("磁盘活动时间").
+        DeskStyle::Gauges => 336.,
     }
 }
 

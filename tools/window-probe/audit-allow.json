@@ -1,7 +1,4 @@
 {
-  "desk-detail": [
-    { "kind": "truncated", "key": "components.metric.diskActive.name", "reason": "已知缺陷，待修：桌面监控仪表样式中“磁盘活动时间”被截短" }
-  ],
   "file-lock-layout": [
     { "kind": "clipped", "key": "details.group.count", "reason": "审计的局限：219% 缩放下行框顶部被裁约 1 个设备像素，只是上伸区域的余量，截图中字形完整（审计按字体的上伸与下伸计算，不读字形的实际范围）" },
     { "kind": "clipped", "pattern": "^(74%|73%|—|14\\.9 MB/s)$", "reason": "审计的局限：219% 缩放下行框顶部被裁约 1 个设备像素，只是上伸区域的余量，截图中字形完整（审计按字体的上伸与下伸计算，不读字形的实际范围）" }
