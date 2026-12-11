@@ -709,7 +709,7 @@
   "ai": {
     "title": "Permitir clientes de IA",
     "desc": "Clientes de IA neste computador podem consultar processos, desempenho, histórico, serviços e itens de inicialização somente leitura via MCP. Eles não podem encerrar processos nem alterar configurações.",
-    "scope": "Linhas de comando, títulos de janelas, nomes de conta, conexões de rede e endereços não são fornecidos; pastas de usuário nos caminhos aparecem como variáveis de ambiente.",
+    "scope": "Linhas de comando, nomes de conta, conexões de rede e endereços não são fornecidos; pastas de usuário nos caminhos aparecem como variáveis de ambiente.",
     "guide": "Guia",
     "error": "Não foi possível salvar a configuração: {error}",
     "state": {

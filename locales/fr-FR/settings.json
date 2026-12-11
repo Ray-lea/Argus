@@ -709,7 +709,7 @@
   "ai": {
     "title": "Autoriser les clients IA",
     "desc": "Les clients IA de cet ordinateur peuvent lire les processus, les performances, l’historique, les services et les éléments de démarrage via MCP. Ils ne peuvent ni arrêter de processus ni modifier les paramètres.",
-    "scope": "Les lignes de commande, titres de fenêtre, noms de compte, connexions réseau et adresses ne sont pas fournis ; les dossiers utilisateur des chemins apparaissent sous forme de variables d’environnement.",
+    "scope": "Les lignes de commande, noms de compte, connexions réseau et adresses ne sont pas fournis ; les dossiers utilisateur des chemins apparaissent sous forme de variables d’environnement.",
     "guide": "Guide",
     "error": "Impossible d’enregistrer le paramètre : {error}",
     "state": {

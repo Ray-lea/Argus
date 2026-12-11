@@ -701,7 +701,7 @@
   "ai": {
     "title": "Allow AI clients",
     "desc": "AI clients on this computer can read processes, performance, history, services and startup items through MCP. They cannot end processes or change settings.",
-    "scope": "Command lines, window titles, account names, network connections and addresses are left out; user folders in paths appear as environment variables.",
+    "scope": "Command lines, account names, network connections and addresses are left out; user folders in paths appear as environment variables.",
     "guide": "Guide",
     "error": "Couldn't save the setting: {error}",
     "state": {
