@@ -729,7 +729,7 @@ pub fn gauges(
             crate::regional::number!("{:.2} GHz", 8.88),
             None,
             false,
-            None,
+            mhz.map(|mhz| mhz / 1000.),
             None,
         )
     };
@@ -740,7 +740,7 @@ pub fn gauges(
             format!("{} W", watts(888.)),
             None,
             false,
-            None,
+            value,
             None,
         )
     };
@@ -913,12 +913,17 @@ pub fn gauges(
                     // budget.
                     Some(gpu) if gpu.board_power.is_none() && gpu.power.is_some() => {
                         let share = finite(gpu.power.map(f64::from)).filter(|share| *share > 0.);
+                        let power_limit = finite(gpu.board_power_limit.map(f64::from))
+                            .filter(|limit| *limit > 0.);
+                        let watts = share
+                            .zip(power_limit)
+                            .map(|(share, limit)| share / 100. * limit);
                         single(
                             share.map(|share| crate::regional::number!("{share:.0}% TDP")),
                             crate::regional::number!("{:.0}% TDP", 100.),
                             None,
                             false,
-                            None,
+                            watts,
                             None,
                         )
                     }
@@ -931,7 +936,7 @@ pub fn gauges(
                         "8888 RPM".into(),
                         None,
                         false,
-                        None,
+                        rpm.map(f64::from),
                         None,
                     )
                 }
@@ -2167,6 +2172,37 @@ mod tests {
     }
 
     #[test]
+    fn gpu_power_share_uses_a_reported_budget_for_watt_thresholds() {
+        let mut snap = snapshot();
+        snap.hardware.gpus.truncate(1);
+        let gpu = &mut snap.hardware.gpus[0];
+        gpu.board_power = None;
+        gpu.power = Some(75.);
+        gpu.board_power_limit = Some(120.);
+        let configured = Thresholds(
+            [(
+                "gpuPower".into(),
+                Limit {
+                    high: Some(80.),
+                    ..Limit::default()
+                },
+            )]
+            .into(),
+        );
+        let readings = plain(&[Metric::GpuPower]);
+        let measured = super::gauges(Some(&snap), &readings, false, &configured);
+        assert_eq!(measured[0].value, Some(90.));
+        assert_eq!(measured[0].level, Level::High);
+        assert_eq!(texts(&measured[0]), ["75% TDP"]);
+
+        snap.hardware.gpus[0].board_power_limit = None;
+        let unknown = super::gauges(Some(&snap), &readings, false, &configured);
+        assert_eq!(unknown[0].value, None);
+        assert_eq!(unknown[0].level, Level::Normal);
+        assert_eq!(texts(&unknown[0]), ["75% TDP"]);
+    }
+
+    #[test]
     fn set_limits_colour_readings_and_a_pair_by_its_faster_rate() {
         let snap = snapshot();
         let set = Thresholds(
@@ -2201,7 +2237,7 @@ mod tests {
                 Metric::Cpu,
                 Metric::GpuTemperature,
                 Metric::Network,
-                Metric::CpuClock,
+                Metric::Uptime,
             ]),
             false,
             &set,

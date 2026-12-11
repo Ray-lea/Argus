@@ -56,7 +56,16 @@ impl Bounds {
             critical: limit.critical,
             hold: limit.hold,
             falling: limited == Metric::Battery,
-            rate: limited == Metric::Network,
+            rate: matches!(
+                limited,
+                Metric::Network
+                    | Metric::Disk
+                    | Metric::CpuClock
+                    | Metric::CpuPower
+                    | Metric::GpuClock
+                    | Metric::GpuPower
+                    | Metric::GpuFan
+            ),
         })
     }
 
@@ -208,7 +217,7 @@ mod tests {
         // A rate has no built-in limit.
         let network = Bounds::of(Metric::Network, &none, None).unwrap();
         assert_eq!(network.level(1e12), Level::Normal);
-        assert!(Bounds::of(Metric::CpuClock, &none, Some(HIGH)).is_none());
+        assert!(Bounds::of(Metric::Uptime, &none, Some(HIGH)).is_none());
 
         let mut heat = Heat::default();
         let now = Instant::now();

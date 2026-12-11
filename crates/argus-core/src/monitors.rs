@@ -101,22 +101,27 @@ impl Metric {
 
     /// The metrics with limits of their own, in the order the thresholds
     /// list them.
-    pub const LIMITED: [Metric; 10] = [
+    pub const LIMITED: [Metric; 16] = [
         Metric::Cpu,
         Metric::CpuTemperature,
+        Metric::CpuClock,
+        Metric::CpuPower,
         Metric::Memory,
         Metric::Gpu,
         Metric::GpuTemperature,
         Metric::GpuMemory,
+        Metric::GpuClock,
+        Metric::GpuPower,
+        Metric::GpuFan,
+        Metric::Disk,
         Metric::DiskActive,
         Metric::DiskTemperature,
-        Metric::Battery,
         Metric::Network,
+        Metric::Battery,
     ];
 
     /// The metric whose limits colour it: memory in use (bytes) follows the
-    /// share of memory in use. None for a reading without limits: a clock,
-    /// a power, a fan, the disks' rates and the uptime.
+    /// share of memory in use. None for uptime.
     pub fn limited_by(self) -> Option<Metric> {
         match self {
             Metric::MemoryUsed => Some(Metric::Memory),
@@ -190,16 +195,15 @@ impl Thresholds {
             .unwrap_or_default()
     }
 
-    /// Only the limits that can be used, of metrics that have them, and
-    /// none that are the built-in ones anyway.
+    /// Keep non-default limits, including entries this version cannot apply,
+    /// so that saving settings preserves limits set by newer versions.
     pub fn sanitized(self) -> Self {
         Self(
             self.0
                 .into_iter()
                 .filter_map(|(name, limit)| {
                     let limit = limit.sanitized();
-                    let known = Metric::LIMITED.iter().any(|metric| metric.name() == name);
-                    (known && limit != Limit::default()).then_some((name, limit))
+                    (limit != Limit::default()).then_some((name, limit))
                 })
                 .collect(),
         )
@@ -965,20 +969,20 @@ mod tests {
     }
 
     #[test]
-    fn memory_in_use_follows_the_share_and_clocks_have_no_limits() {
+    fn memory_in_use_follows_the_share_and_uptime_has_no_limits() {
         assert_eq!(Metric::MemoryUsed.limited_by(), Some(Metric::Memory));
-        assert_eq!(Metric::Network.limited_by(), Some(Metric::Network));
         for metric in [
+            Metric::Network,
             Metric::CpuClock,
             Metric::CpuPower,
             Metric::GpuClock,
             Metric::GpuPower,
             Metric::GpuFan,
             Metric::Disk,
-            Metric::Uptime,
         ] {
-            assert_eq!(metric.limited_by(), None, "{metric:?}");
+            assert_eq!(metric.limited_by(), Some(metric), "{metric:?}");
         }
+        assert_eq!(Metric::Uptime.limited_by(), None);
     }
 
     #[test]
@@ -1003,12 +1007,12 @@ mod tests {
         let thresholds: Thresholds = serde_json::from_value(serde_json::json!({
             "cpu": { "high": -3, "critical": 95, "hold": 7 },
             "gpu": {},
-            "cpuClock": { "high": 4000 },
+            "uptime": { "high": 4000 },
             "fromANewerVersion": { "high": 1 },
         }))
         .unwrap();
         let kept = thresholds.sanitized();
-        assert_eq!(kept.0.len(), 1);
+        assert_eq!(kept.limit(Metric::Uptime), Limit::default());
         assert_eq!(
             kept.limit(Metric::Cpu),
             Limit {
@@ -1020,7 +1024,11 @@ mod tests {
         // Saved only as changed.
         assert_eq!(
             serde_json::to_value(&kept).unwrap(),
-            serde_json::json!({ "cpu": { "critical": 95.0 } })
+            serde_json::json!({
+                "cpu": { "critical": 95.0 },
+                "uptime": { "high": 4000.0 },
+                "fromANewerVersion": { "high": 1.0 },
+            })
         );
     }
 }

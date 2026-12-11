@@ -199,7 +199,7 @@ pub(in crate::frontend) struct Monitors {
     /// The components page shows the choices of a format of one's own.
     pub(in crate::frontend) format_open: bool,
     /// Bytes per second per unit when the cached threshold inputs were filled.
-    pub(in crate::frontend) threshold_rate_scale: Option<f64>,
+    pub(in crate::frontend) threshold_rate_scales: Option<[f64; 2]>,
     /// How wide the thresholds' table is under its card's title, logical
     /// pixels, as last laid out; 0 before (`Desktop::thresholds_compact`).
     pub(in crate::frontend) threshold_width: Rc<Cell<f32>>,
