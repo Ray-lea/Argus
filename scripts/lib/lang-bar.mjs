@@ -1,4 +1,4 @@
-// The language switcher at the top of every README: two centered rows of five
+// The language switcher at the top of every README: two centered rows of
 // standalone SVGs (BD-1 style: ghost tabs with a bottom baseline for inactive
 // languages, and a subtle Fluent tile with a 3-dot Argus logo column and
 // 16 × 3 px bottom accent indicator for the active language). One SVG per
@@ -13,7 +13,7 @@
 import { readmes as supporterReadmes } from "./supporter-card.mjs";
 
 export const H = 32;
-export const ROW_SIZE = 5;
+export const ROW_SIZE = Math.ceil(supporterReadmes.length / 2);
 export const themes = ["light", "dark"];
 export const states = ["active", "inactive"];
 
@@ -28,7 +28,10 @@ const names = {
   ko: "한국어",
   fr: "Français",
   ru: "Русский",
+  tr: "Türkçe",
   "pt-BR": "Português (Brasil)",
+  uk: "Українська",
+  ar: "العربية",
 };
 
 export const readmes = supporterReadmes.map(({ lang, file, cjk }) => ({
@@ -56,7 +59,7 @@ export function readmeHref(fromFile, targetFile) {
   return `../${targetFile}`;
 }
 
-// One 5 + 5 block between the markers in the README for `currentLang`. Each
+// One two-row block between the markers in the README for `currentLang`. Each
 // link stays on a single line: white space inside <a> is underlined on GitHub.
 export function readmeBlock(currentLang) {
   const current = readmes.find((r) => r.lang === currentLang);

@@ -499,7 +499,7 @@ impl Element for PlainText {
     ) {
         let style = &layout.style;
         if style.display != Display::None {
-            layout.text_layout.prepaint_measured(bounds);
+            layout.text_layout.prepaint_measured(bounds, window);
         }
         // A text element reports its text to assistive technology as it
         // prepaints (`Window::report_a11y_text`), unless it is not painted.

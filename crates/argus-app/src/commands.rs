@@ -36,11 +36,13 @@ use crate::ports::{
     GraphicsPort, KernelSensorError, PrivilegeRouter, PrivilegedOperation, PrivilegedReply,
     PrivilegedRoute, ShellPort,
 };
+use crate::preferences::Preferences;
 use crate::sampler::{ClearHistoryError, Control, Sampler, StorageController};
+use crate::settings::transfer::{self, ImportedConfig, TransferError, TransferOp};
 use crate::settings::{
     BACKGROUND_INTERVALS, DesktopMonitorPatch, GraphicsAdapter, HistoryLeftBehind,
-    HistoryOptionsPatch, Language, SettingsStore, TaskbarMonitorPatch, Theme, ThresholdsPatch,
-    TrayIcon, TrayMenu, Unsaved,
+    HistoryOptionsPatch, Language, Settings, SettingsStore, TaskbarMonitorPatch, Theme,
+    ThresholdsPatch, TrayPatch, Unsaved,
 };
 use crate::tasks::TaskError;
 
@@ -853,6 +855,50 @@ pub fn set_close_to_tray(store: &SettingsStore, value: bool) -> Result<(), Strin
     Ok(())
 }
 
+/// Exports current in-memory settings and preferences to `path`.
+pub fn export_config(
+    store: &SettingsStore,
+    preferences: &Preferences,
+    app_version: &str,
+    now: time::OffsetDateTime,
+    path: &Path,
+) -> Result<(), (TransferOp, TransferError)> {
+    let settings = store.get();
+    let bytes = transfer::export(&settings, preferences, app_version, now).map_err(|error| {
+        (
+            TransferOp::Export,
+            TransferError::from(std::io::Error::other(error)),
+        )
+    })?;
+    transfer::write_file(path, &bytes).map_err(|error| (TransferOp::Export, error))
+}
+
+/// Reads and validates a configuration file from `path` without modifying state.
+pub fn read_config_import(path: &Path) -> Result<ImportedConfig, (TransferOp, TransferError)> {
+    transfer::read_file(path).map_err(|error| (TransferOp::ImportRead, error))
+}
+
+/// Merges `imported` over `store`'s local-only fields and persists atomically,
+/// returning the pre-import settings snapshot for rollback if a later step fails.
+pub fn apply_imported_settings(
+    store: &SettingsStore,
+    imported: &Settings,
+) -> Result<Settings, (TransferOp, TransferError)> {
+    let mut previous = None;
+    store
+        .update(|current| {
+            previous = Some(current.clone());
+            *current = transfer::merge_settings(imported, current);
+        })
+        .map_err(|error| (TransferOp::ImportApply, TransferError::from(error)))?;
+    Ok(previous.expect("captured before update"))
+}
+
+/// Restores `previous` settings after a post-settings import step failed.
+pub fn rollback_imported_settings(store: &SettingsStore, previous: Settings) {
+    let _ = store.update(|current| *current = previous);
+}
+
 /// Saves whether AI clients are answered; `apply` opens or closes the pipe.
 pub fn set_ai_access(
     store: &SettingsStore,
@@ -866,22 +912,24 @@ pub fn set_ai_access(
     Ok(())
 }
 
+/// Saves the tray's settings `patch` gives; the icon follows at once.
 pub fn set_tray(
     store: &SettingsStore,
     shell: &dyn ShellPort,
-    icon: Option<TrayIcon>,
-    card: Option<bool>,
-    menu: Option<TrayMenu>,
+    patch: TrayPatch,
 ) -> Result<(), String> {
     let saved = store
         .update(|s| {
-            if let Some(icon) = icon {
+            if let Some(visible) = patch.visible {
+                s.tray_visible = visible;
+            }
+            if let Some(icon) = patch.icon {
                 s.tray_icon = icon;
             }
-            if let Some(card) = card {
+            if let Some(card) = patch.card {
                 s.tray_card = card;
             }
-            if let Some(menu) = menu {
+            if let Some(menu) = patch.menu {
                 s.tray_menu = menu;
             }
         })
@@ -1298,8 +1346,9 @@ pub fn website_page(homepage: &str, locale: Locale, path: &str) -> String {
         Locale::KoKr => "/ko",
         Locale::FrFr => "/fr",
         Locale::RuRu => "/ru",
-        // The website has no Turkish or Portuguese pages yet; English is the closest.
-        Locale::TrTr | Locale::PtBr => "/en",
+        Locale::TrTr => "/tr",
+        Locale::UkUa => "/uk",
+        Locale::PtBr | Locale::HeIl | Locale::ArSa => "/en",
     };
     format!("{}{folder}{path}", homepage.trim_end_matches('/'))
 }
@@ -1855,16 +1904,29 @@ mod tests {
             website_page("https://argustask.com/", Locale::ZhTw, "/download/"),
             "https://argustask.com/zh-TW/download/"
         );
+        // The website has no Hebrew pages: Hebrew opens the English ones.
+        assert_eq!(
+            website_page("https://argustask.com", Locale::HeIl, "/download/"),
+            website_page("https://argustask.com", Locale::EnUs, "/download/")
+        );
         // Every language the website offers has its own address.
         let pages = Locale::ALL
             .iter()
-            .filter(|locale| !matches!(locale, Locale::TrTr | Locale::PtBr))
+            .filter(|locale| !matches!(locale, Locale::PtBr | Locale::HeIl | Locale::ArSa))
             .map(|locale| website_page("https://argustask.com", *locale, "/download/"))
             .collect::<std::collections::HashSet<_>>();
-        assert_eq!(pages.len(), Locale::ALL.len() - 2);
+        assert_eq!(pages.len(), Locale::ALL.len() - 3);
         assert_eq!(
             website_page("https://argustask.com", Locale::KoKr, "/download/"),
             "https://argustask.com/ko/download/"
+        );
+        assert_eq!(
+            website_page("https://argustask.com", Locale::TrTr, "/download/"),
+            "https://argustask.com/tr/download/"
+        );
+        assert_eq!(
+            website_page("https://argustask.com", Locale::UkUa, "/download/"),
+            "https://argustask.com/uk/download/"
         );
     }
 

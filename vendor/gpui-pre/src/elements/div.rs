@@ -1970,6 +1970,8 @@ impl Div {
 /// bounds of the children after the layout phase is complete.
 pub struct DivFrameState {
     child_layout_ids: SmallVec<[LayoutId; 2]>,
+    // Argus patch: whether the children are mirrored (`Window::mirrors_children`).
+    layout_id: LayoutId,
 }
 
 /// Interactivity state displayed an manipulated in the inspector.
@@ -2075,7 +2077,11 @@ impl Element for Div {
             )
         });
 
-        (layout_id, DivFrameState { child_layout_ids })
+        let state = DivFrameState {
+            child_layout_ids,
+            layout_id,
+        };
+        (layout_id, state)
     }
 
     #[cfg_attr(feature = "stacker", stacksafe::stacksafe)]
@@ -2130,8 +2136,19 @@ impl Element for Div {
             (child_max - child_min).into()
         };
 
-        self.interactivity.content_end = (!request_layout.child_layout_ids.is_empty())
-            .then(|| point(child_max.x - bounds.origin.x, child_max.y - bounds.origin.y));
+        // Argus patch: mirrored children overflow to the left, so their far
+        // edge is the leftmost one, measured from the right.
+        let mirrored = window.mirrors_children(request_layout.layout_id);
+        self.interactivity.physical_sides = !window.mirrors_box(request_layout.layout_id);
+        self.interactivity.scroll_mirrored = mirrored;
+        self.interactivity.content_end = (!request_layout.child_layout_ids.is_empty()).then(|| {
+            let end_x = if mirrored {
+                bounds.right() - child_min.x
+            } else {
+                child_max.x - bounds.origin.x
+            };
+            point(end_x, child_max.y - bounds.origin.y)
+        });
 
         self.interactivity.prepaint(
             global_id,
@@ -2147,6 +2164,13 @@ impl Element for Div {
                 }
 
                 window.with_image_cache(image_cache, |window| {
+                    // Argus patch: content overflows to the left of a mirrored
+                    // interface, and scrolling brings it in from there.
+                    let scroll_offset = if mirrored {
+                        point(-scroll_offset.x, scroll_offset.y)
+                    } else {
+                        scroll_offset
+                    };
                     window.with_element_offset(scroll_offset, |window| {
                         if let Some(order_fn) = &self.prepaint_order_fn {
                             let order = order_fn(window, cx);
@@ -2254,6 +2278,13 @@ pub struct Interactivity {
     /// so a child placed before the content origin (an absolutely positioned
     /// overlay at the padding box) does not add to it.
     pub(crate) content_end: Option<Point<Pixels>>,
+    /// Argus patch: whether the element keeps its painted sides in a
+    /// right-to-left interface, as it does inside a part laid out left to
+    /// right (see `crate::style`'s `argus_mirror`). Set by `Div`.
+    pub(crate) physical_sides: bool,
+    /// Argus patch: whether the children are mirrored, so that scrolling
+    /// moves them the other way (`ScrollHandle::is_mirrored`). Set by `Div`.
+    pub(crate) scroll_mirrored: bool,
     pub(crate) key_context: Option<KeyContext>,
     pub(crate) focusable: bool,
     pub(crate) tracked_focus_handle: Option<FocusHandle>,
@@ -2433,6 +2464,7 @@ impl Interactivity {
         f: impl FnOnce(&Style, Point<Pixels>, Option<Hitbox>, &mut Window, &mut App) -> R,
     ) -> R {
         self.content_size = content_size;
+        let sides = crate::is_right_to_left_interface() && !self.physical_sides;
 
         #[cfg(any(feature = "inspector", debug_assertions))]
         window.with_inspector_state(
@@ -2508,7 +2540,7 @@ impl Interactivity {
 
                 window.with_text_style(style.text_style().cloned(), |window| {
                     window.with_content_mask(
-                        style.overflow_mask(bounds, window.rem_size()),
+                        style.overflow_mask_sides(bounds, window.rem_size(), sides),
                         |window| {
                             let hitbox = if self.should_insert_hitbox(&style, window, cx) {
                                 Some(window.insert_hitbox(bounds, self.hitbox_behavior))
@@ -2580,6 +2612,8 @@ impl Interactivity {
                 {
                     let mut scroll_handle_state = scroll_handle.0.borrow_mut();
                     scroll_handle_state.overflow = style.overflow;
+                    // Argus patch: see `ScrollHandle::is_mirrored`.
+                    scroll_handle_state.mirrored = self.scroll_mirrored;
                     // Scrolling to an item needs this frame's bounds and overflow.
                     // What the handle remembers is from the last frame, and is
                     // empty the first time the element is drawn.
@@ -2645,7 +2679,13 @@ impl Interactivity {
 
             // Argus: where the content shows and how far it is scrolled, for
             // the renderer to copy what only moved (`ScrollRegion`).
-            window.report_moving_region(key, bounds, *scroll_offset);
+            // Argus patch: mirrored content moves the other way (`Div::prepaint`).
+            let moved = if self.scroll_mirrored {
+                point(-scroll_offset.x, scroll_offset.y)
+            } else {
+                *scroll_offset
+            };
+            window.report_moving_region(key, bounds, moved);
 
             *scroll_offset
         } else {
@@ -2672,6 +2712,7 @@ impl Interactivity {
         f: impl FnOnce(&Style, &mut Window, &mut App),
     ) {
         self.hovered = hitbox.map(|hitbox| hitbox.is_hovered(window));
+        let sides = crate::is_right_to_left_interface() && !self.physical_sides;
         let fills_in_place = self.hover_fills_in_place;
         if fills_in_place {
             window.hover_fills_in_place += 1;
@@ -2727,10 +2768,10 @@ impl Interactivity {
 
                 window.with_element_opacity(style.opacity, |window| {
                     window.pending_hover_background = hover_background;
-                    style.paint(bounds, window, cx, |window: &mut Window, cx: &mut App| {
+                    style.paint_sides(bounds, sides, window, cx, |window, cx| {
                         window.with_text_style(style.text_style().cloned(), |window| {
                             window.with_content_mask(
-                                style.overflow_mask(bounds, window.rem_size()),
+                                style.overflow_mask_sides(bounds, window.rem_size(), sides),
                                 |window| {
                                     window.with_tab_group(tab_group, |window| {
                                         // Register the container's own focus handle *inside* its
@@ -3567,6 +3608,7 @@ impl Interactivity {
             let overflow = style.overflow;
             let allow_concurrent_scroll = style.allow_concurrent_scroll;
             let restrict_scroll_to_axis = style.restrict_scroll_to_axis;
+            let mirrored = self.scroll_mirrored;
             let line_height = window.line_height();
             let scroll_max = self.scroll_max.get();
             let hitbox = hitbox.clone();
@@ -3604,7 +3646,10 @@ impl Interactivity {
                             .filter(&mut delta, event.touch_phase);
                     }
 
+                    // Argus patch: a sideways wheel or swipe moves the content
+                    // physically; mirrored children scroll by a mirrored offset.
                     let mut delta_x = match overflow.x {
+                        Overflow::Scroll if !delta.x.is_zero() && mirrored => -delta.x,
                         Overflow::Scroll if !delta.x.is_zero() => delta.x,
                         Overflow::Scroll
                             if !restrict_scroll_to_axis && overflow.y != Overflow::Scroll =>
@@ -4505,7 +4550,12 @@ impl ScrollAnchor {
         window.on_next_frame(move |_, _| {
             let viewport_bounds = this.handle.bounds();
             let self_bounds = *this.last_origin.borrow();
-            this.handle.set_offset(viewport_bounds.origin - self_bounds);
+            let mut offset = viewport_bounds.origin - self_bounds;
+            // Argus patch: see `ScrollHandle::is_mirrored`.
+            if this.handle.is_mirrored() {
+                offset.x = -offset.x;
+            }
+            this.handle.set_offset(offset);
         });
     }
 }
@@ -4520,6 +4570,8 @@ struct ScrollHandleState {
     scroll_to_bottom: bool,
     overflow: Point<Overflow>,
     active_item: Option<ScrollActiveItem>,
+    /// Argus patch: see `ScrollHandle::is_mirrored`.
+    mirrored: bool,
 }
 
 #[derive(Default, Debug, Clone, Copy)]
@@ -4640,7 +4692,17 @@ impl ScrollHandle {
             return;
         };
 
-        let active_item = match state.child_bounds.get(active_item.index) {
+        // Argus patch: a mirrored child sits where its reflection across the
+        // viewport would in a left-to-right container (see `is_mirrored`).
+        let mirrored = state.mirrored;
+        let viewport = state.bounds;
+        let active_item = match state.child_bounds.get(active_item.index).map(|bounds| {
+            let mut bounds = *bounds;
+            if mirrored {
+                bounds.origin.x = viewport.left() + viewport.right() - bounds.right();
+            }
+            bounds
+        }) {
             Some(bounds) => {
                 let mut scroll_offset = state.offset.borrow_mut();
 

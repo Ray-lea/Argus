@@ -356,11 +356,29 @@ fn measure(items: &[MenuItem], window: &Window, cx: &App) -> MenuLayout {
     }
 }
 
-/// The menu at the pointer, opening toward the free side as Windows menus do.
+/// The menu at the pointer, opening toward the free side as Windows menus do:
+/// to the right, or to the left in a right-to-left interface.
 /// `menu` is its size as placed (`MenuLayout::opening_size`).
 fn menu_origin(at: Point<Pixels>, menu: Size<Pixels>, viewport: Size<Pixels>) -> Point<Pixels> {
+    menu_origin_in(
+        at,
+        menu,
+        viewport,
+        gpui_kit::gpui::is_right_to_left_interface(),
+    )
+}
+
+/// `menu_origin` in an interface read right to left or not.
+fn menu_origin_in(
+    at: Point<Pixels>,
+    menu: Size<Pixels>,
+    viewport: Size<Pixels>,
+    right_to_left: bool,
+) -> Point<Pixels> {
     let margin = px(MARGIN);
-    let x = if at.x + menu.width > viewport.width - margin {
+    let fits_right = at.x + menu.width <= viewport.width - margin;
+    let fits_left = at.x - menu.width >= margin;
+    let x = if !fits_right || (right_to_left && fits_left) {
         (at.x - menu.width).max(margin)
     } else {
         at.x
@@ -384,11 +402,33 @@ fn submenu_origin(
     sub: Size<Pixels>,
     viewport: Size<Pixels>,
 ) -> Point<Pixels> {
+    submenu_origin_in(
+        menu,
+        menu_size,
+        owner_top,
+        sub,
+        viewport,
+        gpui_kit::gpui::is_right_to_left_interface(),
+    )
+}
+
+/// `submenu_origin` in an interface read right to left or not.
+fn submenu_origin_in(
+    menu: Point<Pixels>,
+    menu_size: Size<Pixels>,
+    owner_top: f32,
+    sub: Size<Pixels>,
+    viewport: Size<Pixels>,
+    right_to_left: bool,
+) -> Point<Pixels> {
     let margin = px(MARGIN);
     let left = menu.x + px(1. + INSET);
     let right = menu.x + menu_size.width - px(1. + INSET);
     let top = menu.y + px(owner_top);
-    let x = if right + sub.width > viewport.width - margin {
+    let fits_right = right + sub.width <= viewport.width - margin;
+    let fits_left = left - sub.width + px(4.) >= margin;
+    // Toward the side the interface reads to, unless only the other has room.
+    let x = if !fits_right || (right_to_left && fits_left) {
         (left - sub.width + px(4.)).max(margin)
     } else {
         right - px(4.)
@@ -914,6 +954,8 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // Right to left, submenus open to the left.
+        let key = mirror::logical_key(key);
         let Some(popup) = &mut self.overlay.popup else {
             return;
         };
@@ -1260,7 +1302,7 @@ impl Desktop {
             })
             .role(Role::Menu)
             .absolute()
-            .left(origin.x)
+            .left_at(origin.x)
             .top(origin.y)
             .w(layout.size.width)
             .flex()
@@ -2281,8 +2323,8 @@ mod tests {
     // Named imports keep the glob-imported GPUI `test` macro out of scope.
     use super::{
         FrontendAction, MenuItem, MenuLayout, ROW, Submenu, constrain_menu_layout,
-        desktop_shell_member, menu_needs_scroll, menu_origin, replacement_submenu,
-        same_item_sequence, submenu_origin, tidy, window_submenu, window_target,
+        desktop_shell_member, menu_needs_scroll, menu_origin, menu_origin_in, replacement_submenu,
+        same_item_sequence, submenu_origin, submenu_origin_in, tidy, window_submenu, window_target,
     };
     use argus_core::app_windows::{ProcessWindow, WindowState};
     use gpui_kit::{point, px, size};
@@ -2381,6 +2423,48 @@ mod tests {
                 viewport
             ),
             point(px(100.), px(8.))
+        );
+    }
+
+    #[test]
+    fn right_to_left_menus_open_to_the_left_unless_only_the_right_has_room() {
+        let viewport = size(px(800.), px(600.));
+        let menu = size(px(220.), px(300.));
+        // Left of the pointer.
+        assert_eq!(
+            menu_origin_in(point(px(500.), px(100.)), menu, viewport, true),
+            point(px(280.), px(100.))
+        );
+        // No room on the left: right of the pointer.
+        assert_eq!(
+            menu_origin_in(point(px(100.), px(100.)), menu, viewport, true),
+            point(px(100.), px(100.))
+        );
+        let menu_size = size(px(220.), px(300.));
+        let sub = size(px(220.), px(190.));
+        // Over the owner's left edge by 4 px.
+        assert_eq!(
+            submenu_origin_in(
+                point(px(500.), px(100.)),
+                menu_size,
+                74.,
+                sub,
+                viewport,
+                true
+            ),
+            point(px(289.), px(169.))
+        );
+        // No room on the left: on the right, as left to right.
+        assert_eq!(
+            submenu_origin_in(
+                point(px(100.), px(100.)),
+                menu_size,
+                74.,
+                sub,
+                viewport,
+                true
+            ),
+            point(px(311.), px(169.))
         );
     }
 

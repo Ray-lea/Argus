@@ -11,6 +11,7 @@ use serde_json::Value;
 
 use crate::heat::{Bounds, DISK_WARNING, HIGH, Heat, LOW_BATTERY, Level};
 use crate::model;
+use crate::sensor_gap::SensorGap;
 use crate::taskbar_layout::{Cell as TaskbarCell, Group as TaskbarGroup, Tone as TaskbarTone};
 use crate::units::{ByteUnit, ByteUnitExt, GIGA};
 use crate::value_format;
@@ -550,6 +551,9 @@ pub struct Part {
     /// (`write_values`): a percent, degrees or a rate; none for other
     /// values and while unknown.
     pub figure: Option<Figure>,
+    /// `text` says why there is no value ("未开启") rather than writing
+    /// one: shown quieter, as a unit (`mark_sensor_gaps`).
+    pub quiet: bool,
 }
 
 /// A reading as the monitors show it.
@@ -668,6 +672,7 @@ pub fn gauges(
                 widest,
                 value: None,
                 figure: None,
+                quiet: false,
             }],
             fraction: fraction.map(|fraction| fraction.clamp(0., 1.)),
             bar,
@@ -759,6 +764,7 @@ pub fn gauges(
                         unit: rate(network),
                         value,
                     }),
+                    quiet: false,
                 }
             })
             .collect(),
@@ -1434,6 +1440,46 @@ pub fn tone(metric: Metric) -> TaskbarTone {
     }
 }
 
+/// Writes why in place of the missing values that only the kernel sensors
+/// give, quieter than a value (`Part::quiet`): the CPU's temperature, its
+/// power where Windows meters none, and the temperature of an Intel
+/// processor's graphics. `gap` is why a value they give is missing
+/// (`SensorGap::for_missing`): none while they start, which keeps "—", as
+/// does a missing sample.
+pub fn mark_sensor_gaps(
+    gauges: &mut [Gauge],
+    snapshot: Option<&argus_core::Snapshot>,
+    gap: Option<SensorGap>,
+) {
+    let (Some(snapshot), Some(gap)) = (snapshot, gap) else {
+        return;
+    };
+    let missing = argus_core::i18n::text("format.missing");
+    let word = argus_core::i18n::text(gap.word());
+    let gpus = devices(Some(snapshot), "gpu");
+    for gauge in gauges {
+        let sensed = match gauge.reading.metric {
+            Metric::CpuTemperature | Metric::CpuPower => true,
+            Metric::GpuTemperature => match gauge.reading.device.as_deref() {
+                None => main_gpu(&snapshot.hardware),
+                Some(key) => gpus
+                    .iter()
+                    .find(|device| device.key == key)
+                    .and_then(|device| device.sample.as_gpu()),
+            }
+            .is_some_and(|gpu| gpu.info.intel_integrated),
+            _ => false,
+        };
+        if let [part] = gauge.parts.as_mut_slice()
+            && sensed
+            && part.text == missing
+        {
+            part.text.clone_from(&word);
+            part.quiet = true;
+        }
+    }
+}
+
 /// The taskbar's cells for `gauges`.
 pub fn taskbar_groups(gauges: &[Gauge], timeline: Option<&model::Timeline>) -> Vec<TaskbarGroup> {
     let mut run = 0;
@@ -1473,6 +1519,7 @@ pub fn taskbar_groups(gauges: &[Gauge], timeline: Option<&model::Timeline>) -> V
                         value: part.text.clone(),
                         widest: part.widest.clone(),
                         level: gauge.level,
+                        quiet: part.quiet,
                     }],
                     parts => parts
                         .iter()
@@ -1485,6 +1532,7 @@ pub fn taskbar_groups(gauges: &[Gauge], timeline: Option<&model::Timeline>) -> V
                             value: part.text.clone(),
                             widest: part.widest.clone(),
                             level: pair_level(gauge, index),
+                            quiet: part.quiet,
                         })
                         .collect(),
                 },
@@ -1784,6 +1832,49 @@ mod tests {
 
     fn texts(gauge: &Gauge) -> Vec<String> {
         gauge.parts.iter().map(|part| part.text.clone()).collect()
+    }
+
+    #[test]
+    fn values_only_the_kernel_sensors_give_say_why_they_are_missing() {
+        let readings = plain(&[
+            Metric::CpuTemperature,
+            Metric::CpuPower,
+            Metric::Cpu,
+            Metric::GpuTemperature,
+        ]);
+        let mut sample = snapshot();
+        sample.hardware.cpu_sensors = None;
+        sample.hardware.power = CpuPower::default();
+        // The main GPU's, a discrete card's: not the sensors' to give.
+        sample.hardware.gpus[1].temperature = None;
+        let dashes = gauges(Some(&sample), &readings, false);
+        let mut shown = dashes.clone();
+        mark_sensor_gaps(&mut shown, Some(&sample), Some(SensorGap::Off));
+        for gauge in &shown[..2] {
+            assert!(gauge.parts[0].quiet);
+        }
+        assert_ne!(texts(&shown[0]), texts(&dashes[0]));
+        assert_eq!(shown[2..], dashes[2..]);
+        let groups = taskbar_groups(&shown, None);
+        assert!(groups[0].cells[0].quiet);
+        assert!(!groups[2].cells[0].quiet);
+        // An Intel processor's graphics take theirs from the sensors.
+        Arc::get_mut(&mut sample.hardware.gpus[1].info)
+            .unwrap()
+            .intel_integrated = true;
+        let mut shown = gauges(Some(&sample), &readings, false);
+        mark_sensor_gaps(&mut shown, Some(&sample), Some(SensorGap::Off));
+        assert!(shown[3].parts[0].quiet);
+        // While the sensors start, and before a sample, the dash stays.
+        let mut starting = dashes.clone();
+        mark_sensor_gaps(&mut starting, Some(&sample), None);
+        mark_sensor_gaps(&mut starting, None, Some(SensorGap::Off));
+        assert_eq!(starting, dashes);
+        // A value there stays one.
+        let mut read = gauges(Some(&snapshot()), &readings, false);
+        let values = read.clone();
+        mark_sensor_gaps(&mut read, Some(&snapshot()), Some(SensorGap::Unsupported));
+        assert_eq!(read[..3], values[..3]);
     }
 
     #[test]

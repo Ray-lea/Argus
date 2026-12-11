@@ -239,17 +239,18 @@ impl Desktop {
             // An app row inside a user's group stands for that user's processes.
             let (app, group) = model::split_scope(key);
             let users = group.map(|_| model::UserGroups::new(&snapshot.sessions));
-            let mut members: Vec<&argus_core::ProcessRow> = processes
-                .iter()
+            let keys = model::AppKeys::of(processes);
+            let mut members: Vec<&argus_core::ProcessRow> = keys
+                .members(processes, app)
                 .filter(|p| {
-                    model::application_key(p) == app
-                        && users
-                            .as_ref()
-                            .zip(group)
-                            .is_none_or(|(users, group)| users.id_of(p) == group)
+                    users
+                        .as_ref()
+                        .zip(group)
+                        .is_none_or(|(users, group)| users.id_of(p) == group)
                 })
                 .collect();
-            members.sort_by_key(|p| p.create_time.0);
+            // The member the row shows first (`lead_order`).
+            members.sort_by_key(|p| model::lead_order(p));
             return Some(Picked {
                 process: members.first().copied(),
                 members,
@@ -536,7 +537,7 @@ impl Desktop {
             )
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 // The pane sits right of its handle: moving the handle left widens it.
-                let width = match event.keystroke.key.as_str() {
+                let width = match mirror::logical_key(event.keystroke.key.as_str()) {
                     "left" => this.process.details_width + KEY_STEP,
                     "right" => this.process.details_width - KEY_STEP,
                     "home" => Self::DETAILS_MIN_WIDTH,

@@ -565,7 +565,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 747,
@@ -599,7 +600,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 837,
@@ -633,7 +635,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 1126,
@@ -667,7 +670,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 1196,
@@ -701,7 +705,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 1458,
@@ -735,7 +740,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 1468,
@@ -769,7 +775,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 1731,
@@ -803,7 +810,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 1785,
@@ -837,7 +845,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 2071,
@@ -871,7 +880,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 2337,
@@ -905,7 +915,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 2583,
@@ -939,7 +950,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 2731,
@@ -973,7 +985,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 2894,
@@ -1007,7 +1020,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 2919,
@@ -1041,7 +1055,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 3190,
@@ -1075,7 +1090,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 3218,
@@ -1109,7 +1125,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 3280,
@@ -1143,7 +1160,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 3377,
@@ -1177,7 +1195,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 3479,
@@ -1211,7 +1230,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 3589,
@@ -1245,7 +1265,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 3698,
@@ -1279,7 +1300,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 3762,
@@ -1313,7 +1335,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 4054,
@@ -1347,7 +1370,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 4196,
@@ -1381,7 +1405,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 4216,
@@ -1415,7 +1440,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 4263,
@@ -1449,7 +1475,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 4366,
@@ -1483,7 +1510,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 4478,
@@ -1517,7 +1545,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 4600,
@@ -1551,7 +1580,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 4690,
@@ -1585,7 +1615,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 4947,
@@ -1619,7 +1650,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 5237,
@@ -1653,7 +1685,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 5252,
@@ -1687,7 +1720,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 5400,
@@ -1721,7 +1755,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 5682,
@@ -1755,7 +1790,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 5689,
@@ -1789,7 +1825,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 5899,
@@ -1823,7 +1860,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 6095,
@@ -1857,7 +1895,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 6360,
@@ -1891,7 +1930,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 6548,
@@ -1925,7 +1965,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 6791,
@@ -1959,7 +2000,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 6923,
@@ -1993,7 +2035,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 6936,
@@ -2027,7 +2070,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 7159,
@@ -2061,7 +2105,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 7340,
@@ -2095,7 +2140,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 7530,
@@ -2129,7 +2175,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 7746,
@@ -2163,7 +2210,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 7787,
@@ -2197,7 +2245,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 7985,
@@ -2231,7 +2280,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 8215,
@@ -2265,7 +2315,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 8264,
@@ -2299,7 +2350,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 8442,
@@ -2333,7 +2385,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 8474,
@@ -2367,7 +2420,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 8606,
@@ -2408,7 +2462,8 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": false,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 8844,
@@ -2442,11 +2497,14 @@
         "suspended": false,
         "efficiency": false,
         "appWindow": true,
-        "windowsProcess": true
+        "windowsProcess": true,
+        "windowsCore": true
       },
       {
         "pid": 9072,
         "ppid": 0,
+        "appId": "MicrosoftWindows.Client.CBS_cw5n1h2txyewy!CortanaUI",
+        "package": "MicrosoftWindows.Client.CBS_1000.26100.385.0_x64__cw5n1h2txyewy",
         "createTime": 1792249515717,
         "name": "SearchHost.exe",
         "path": "C:\\Windows\\SystemApps\\SearchHost.exe",
@@ -3963,7 +4021,7 @@
       },
       {
         "pid": 15252,
-        "ppid": 14869,
+        "ppid": 14993,
         "createTime": 1792249555126,
         "name": "WeChatAppEx.exe",
         "path": "C:\\Program Files\\App\\WeChatAppEx.exe",
@@ -3997,7 +4055,7 @@
       },
       {
         "pid": 15291,
-        "ppid": 14869,
+        "ppid": 14993,
         "createTime": 1792249556253,
         "name": "WeChatAppEx.exe",
         "path": "C:\\Program Files\\App\\WeChatAppEx.exe",
@@ -4031,7 +4089,7 @@
       },
       {
         "pid": 15410,
-        "ppid": 14869,
+        "ppid": 14993,
         "createTime": 1792249557090,
         "name": "WeChatAppEx.exe",
         "path": "C:\\Program Files\\App\\WeChatAppEx.exe",
@@ -4133,7 +4191,7 @@
       },
       {
         "pid": 15822,
-        "ppid": 15612,
+        "ppid": 15782,
         "createTime": 1792249559957,
         "name": "steamwebhelper.exe",
         "path": "C:\\Program Files\\App\\steamwebhelper.exe",
@@ -4167,7 +4225,7 @@
       },
       {
         "pid": 15851,
-        "ppid": 15612,
+        "ppid": 15782,
         "createTime": 1792249560493,
         "name": "steamwebhelper.exe",
         "path": "C:\\Program Files\\App\\steamwebhelper.exe",
@@ -4201,7 +4259,7 @@
       },
       {
         "pid": 15912,
-        "ppid": 15612,
+        "ppid": 15782,
         "createTime": 1792249561496,
         "name": "steamwebhelper.exe",
         "path": "C:\\Program Files\\App\\steamwebhelper.exe",
@@ -4235,7 +4293,7 @@
       },
       {
         "pid": 15944,
-        "ppid": 15612,
+        "ppid": 15782,
         "createTime": 1792249562778,
         "name": "steamwebhelper.exe",
         "path": "C:\\Program Files\\App\\steamwebhelper.exe",
@@ -4304,6 +4362,8 @@
       {
         "pid": 17153,
         "ppid": 9072,
+        "appId": "MicrosoftWindows.Client.CBS_cw5n1h2txyewy!CortanaUI",
+        "package": "MicrosoftWindows.Client.CBS_1000.26100.385.0_x64__cw5n1h2txyewy",
         "createTime": 1792249569710,
         "name": "msedgewebview2.exe",
         "path": "C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\Runtime\\msedgewebview2.exe",
@@ -4346,6 +4406,8 @@
       {
         "pid": 17377,
         "ppid": 17153,
+        "appId": "MicrosoftWindows.Client.CBS_cw5n1h2txyewy!CortanaUI",
+        "package": "MicrosoftWindows.Client.CBS_1000.26100.385.0_x64__cw5n1h2txyewy",
         "createTime": 1792249570857,
         "name": "msedgewebview2.exe",
         "path": "C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\Runtime\\msedgewebview2.exe",
@@ -4388,6 +4450,8 @@
       {
         "pid": 17609,
         "ppid": 17153,
+        "appId": "MicrosoftWindows.Client.CBS_cw5n1h2txyewy!CortanaUI",
+        "package": "MicrosoftWindows.Client.CBS_1000.26100.385.0_x64__cw5n1h2txyewy",
         "createTime": 1792249571392,
         "name": "msedgewebview2.exe",
         "path": "C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\Runtime\\msedgewebview2.exe",
@@ -4437,6 +4501,8 @@
       {
         "pid": 17671,
         "ppid": 17153,
+        "appId": "MicrosoftWindows.Client.CBS_cw5n1h2txyewy!CortanaUI",
+        "package": "MicrosoftWindows.Client.CBS_1000.26100.385.0_x64__cw5n1h2txyewy",
         "createTime": 1792249572732,
         "name": "msedgewebview2.exe",
         "path": "C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\Runtime\\msedgewebview2.exe",
@@ -4479,6 +4545,8 @@
       {
         "pid": 17677,
         "ppid": 17153,
+        "appId": "MicrosoftWindows.Client.CBS_cw5n1h2txyewy!CortanaUI",
+        "package": "MicrosoftWindows.Client.CBS_1000.26100.385.0_x64__cw5n1h2txyewy",
         "createTime": 1792249573231,
         "name": "msedgewebview2.exe",
         "path": "C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\Runtime\\msedgewebview2.exe",
@@ -4521,6 +4589,8 @@
       {
         "pid": 17912,
         "ppid": 17153,
+        "appId": "MicrosoftWindows.Client.CBS_cw5n1h2txyewy!CortanaUI",
+        "package": "MicrosoftWindows.Client.CBS_1000.26100.385.0_x64__cw5n1h2txyewy",
         "createTime": 1792249574397,
         "name": "msedgewebview2.exe",
         "path": "C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\Runtime\\msedgewebview2.exe",

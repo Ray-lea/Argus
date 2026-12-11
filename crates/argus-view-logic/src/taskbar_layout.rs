@@ -62,6 +62,9 @@ pub struct Cell {
     pub widest: String,
     /// High enough to show amber, or critical: red.
     pub level: Level,
+    /// `value` says why there is none ("未开启"): in plain ink and as
+    /// quiet as a unit, in every style.
+    pub quiet: bool,
 }
 
 impl Cell {
@@ -759,7 +762,9 @@ fn value_paint(cell: &Cell) -> Paint {
 }
 
 pub(super) fn label_value_paint(cell: &Cell, tone: Tone, colored: bool) -> Paint {
-    if let Some(paint) = Paint::of(cell.level) {
+    if cell.quiet {
+        Paint::Ink
+    } else if let Some(paint) = Paint::of(cell.level) {
         paint
     } else if colored && tone != Tone::Plain {
         Paint::Tone(tone)
@@ -1285,7 +1290,7 @@ fn labels(
                 size: font,
                 value: true,
                 paint: label_value_paint(cell, group.tone, look.colored),
-                shade: Shade::Full,
+                shade: if cell.quiet { Shade::Unit } else { Shade::Full },
             });
         }
         x += width;

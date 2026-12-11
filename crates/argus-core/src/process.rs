@@ -4,6 +4,7 @@
 //! process and thread with their counters, which is far cheaper than Toolhelp,
 //! PDH or WMI. Rates are computed from deltas against the previous sample.
 
+mod category;
 #[cfg(windows)]
 pub mod disk;
 mod facts;

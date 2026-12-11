@@ -8,13 +8,15 @@
     "data": "Dados e histórico",
     "ai": "Acesso de IA",
     "rules": "Regras",
-    "update": "Atualizações"
+    "update": "Atualizações",
+    "transfer": "Importação e exportação"
   },
   "toggle": {
     "on": "Ativado",
     "off": "Desativado"
   },
   "refreshStatus": "Atualizar status",
+  "errorHelp": "Como resolver",
   "vitals": {
     "title": "Faixa de resumo de processos",
     "desc": "O modo automático recolhe a faixa de resumo quando não há espaço suficiente na janela.",
@@ -87,8 +89,8 @@
     "navigation": "Alternar páginas",
     "cyclePages": "Próxima página / página anterior",
     "pauseTitle": "Pausar enquanto pressionado",
-    "searchTitle": "Pesquisar processos",
-    "search": "Vai para a pesquisa de processos. A tecla / também funciona quando você não está digitando e, na página Processos, digitar uma letra ou um número inicia uma pesquisa.",
+    "searchTitle": "Pesquisar",
+    "search": "Pesquisa na página atual, ou vai para a pesquisa de processos quando a página não tem caixa de pesquisa. A tecla / também funciona quando você não está digitando e, na página Processos, digitar uma letra ou um número inicia uma pesquisa.",
     "runTask": "Inicia um programa ou abre um arquivo ou pasta em qualquer página. Inativo durante a digitação.",
     "pause": "Mantenha pressionado para pausar atualizações em Processos ou Desempenho; solte para voltar ao estado anterior.",
     "end": "Encerra o processo ou grupo de aplicativos selecionado, com confirmação.",
@@ -568,7 +570,8 @@
     },
     "notify": {
       "title": "Notificar quando houver uma nova versão",
-      "desc": "Quando a janela está oculta na bandeja do sistema ou em segundo plano, uma notificação do Windows avisa sobre novas versões. Clique nela para ver as novidades. Quando desativado, o aviso aparece apenas na janela."
+      "desc": "Quando a janela está oculta na bandeja do sistema ou em segundo plano, uma notificação do Windows avisa sobre novas versões. Clique nela para ver as novidades. Quando desativado, o aviso aparece apenas na janela.",
+      "trayHidden": "O ícone da bandeja está oculto: as novas versões são avisadas na janela quando ela for aberta."
     }
   },
   "about": {
@@ -658,10 +661,11 @@
   },
   "sensors": {
     "title": "Sensores do kernel",
-    "desc": "Ative o serviço privilegiado primeiro. Instalar, atualizar ou iniciar o driver PawnIO requer permissão de administrador. Desativar esta opção interrompe a coleta de sensores do kernel pelo Argus e mantém o driver instalado.",
+    "desc": "Lê a temperatura da CPU, as frequências e tensões por núcleo, os limites de potência e a velocidade das ventoinhas da placa-mãe. Ative o serviço privilegiado primeiro. Instalar, atualizar ou iniciar o driver PawnIO requer permissão de administrador. Desativar esta opção interrompe a coleta de sensores do kernel pelo Argus e mantém o driver instalado.",
     "off": "Desativado; os sensores do Windows continuam disponíveis.",
     "driver": "Site do PawnIO",
-    "preparing": "Preparando o driver. Conclua a solicitação de permissão de administrador, se exibida; a primeira instalação requer o download de arquivos."
+    "preparing": "Preparando o driver. Conclua a solicitação de permissão de administrador, se exibida; a primeira instalação requer o download de arquivos.",
+    "needService": "Instale primeiro o serviço privilegiado e depois ative esta opção."
   },
   "administrator": {
     "development": "A autorização persistente de administrador não está disponível no modo de recarga rápida de desenvolvimento. Use uma compilação de lançamento.",
@@ -759,5 +763,30 @@
   "search": {
     "placeholder": "Pesquisar ajustes",
     "noMatch": "Nenhuma configuração correspondente"
+  },
+  "transfer": {
+    "title": "Arquivo de configuração",
+    "desc": "Exporta as configurações e preferências da interface para um arquivo para importar em outro computador ou após reinstalar. O Argus será reiniciado após a importação.",
+    "excluded": "Não inclui o histórico gravado, a inicialização ao entrar, a execução como administrador, os sensores do kernel, o acesso de IA, a pasta de histórico, a aceleração de hardware e a seleção de placa gráfica, nem a posição na tela da janela e do monitor da área de trabalho.",
+    "export": "Exportar…",
+    "import": "Importar…",
+    "filter": "Configuração do Argus",
+    "fileStem": "Configuracao do Argus",
+    "exported": "Arquivo de configuração exportado.",
+    "confirm": {
+      "title": "Importar configuração",
+      "body": "Isso substituirá as configurações e preferências atuais da interface e reiniciará o Argus.\n\nExportado do Argus {version}, {time}",
+      "action": "Importar e reiniciar"
+    },
+    "error": {
+      "export": "Não foi possível exportar o arquivo de configuração: {error}",
+      "read": "Não foi possível ler o arquivo de configuração: {error}",
+      "tooLarge": "O arquivo de configuração excede 4 MiB e não pode ser importado.",
+      "notConfig": "O arquivo selecionado não é um arquivo de configuração do Argus.",
+      "newerVersion": "Este arquivo de configuração foi exportado por uma versão mais recente do Argus. Atualize o Argus primeiro.",
+      "corrupt": "O conteúdo do arquivo de configuração está corrompido e não pode ser importado.",
+      "apply": "Não foi possível importar a configuração: {error}",
+      "restart": "A configuração foi importada, mas não foi possível reiniciar o Argus: {error}"
+    }
   }
 }

@@ -23,12 +23,13 @@ mod results;
 mod rules;
 mod shortcuts;
 mod startup;
+mod transfer;
 mod update;
 
 pub(in crate::frontend) use animation::AdapterListing;
 pub(in crate::frontend) use cards::BODY_INDENT;
 
-pub(super) const SECTIONS: [&str; 9] = [
+pub(super) const SECTIONS: [&str; 10] = [
     "language",
     "startup",
     "hotkey",
@@ -38,6 +39,7 @@ pub(super) const SECTIONS: [&str; 9] = [
     "ai",
     "rules",
     "update",
+    "transfer",
 ];
 fn section_icon(section: &str) -> &'static str {
     match section {
@@ -50,6 +52,7 @@ fn section_icon(section: &str) -> &'static str {
         "ai" => "BotIcon",
         "rules" => "BoltIcon",
         "update" => "UpdateIcon",
+        "transfer" => "ArchiveIcon",
         _ => "InfoIcon",
     }
 }
@@ -475,19 +478,25 @@ impl Desktop {
                     "settings.motion.acceleration.desc",
                     vec![acceleration],
                 ));
+                // Which graphics card draws matters only while one does; the
+                // choice is kept for when it does again.
                 let gpu = self.gpu_select(!acceleration_on, cx);
-                cards.push(self.setting_text(
-                    "graphicsAdapter",
-                    "GpuIcon",
-                    "settings.motion.gpu.title",
-                    "settings.motion.gpu.desc",
-                    vec![gpu],
-                ));
+                cards.push(
+                    self.setting_text(
+                        "graphicsAdapter",
+                        "GpuIcon",
+                        "settings.motion.gpu.title",
+                        "settings.motion.gpu.desc",
+                        vec![gpu],
+                    )
+                    .folded("graphicsAdapter", acceleration_on),
+                );
             }
             "data" => self.data_cards(&mut cards, window, cx),
             "ai" => self.ai_cards(&mut cards, window, cx),
             "rules" => self.rule_cards(&mut cards, window, cx),
             "update" => self.update_cards(&mut cards, window, cx),
+            "transfer" => self.transfer_cards(&mut cards, cx),
             _ => {}
         }
         cards

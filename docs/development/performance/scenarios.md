@@ -98,7 +98,7 @@ cargo test --locked -p gpui-pre-windows --lib --target-dir target/rust-analyzer 
 
 ## 悬停与指针交互
 
-追加 `--hover-retained` 可对照深浅主题下的顶部曲线和列表列说明。`gpu-chart-layers.foregroundBytes` 记录前景缓存空间，`foregroundGrouped` 标识同组合成路径。`gpu-chart-foreground-plan` 与拒绝事件用于排查绘制顺序和图元类型。性能场景可用 `hover` 字段观察静止悬停，见[场景文件](../performance.md#场景文件)。
+追加 `--hover-retained` 可对照深浅主题下的顶部曲线和列表列说明。`gpu-chart-layers.foregroundBytes` 记录前景缓存空间，`foregroundGrouped` 标识同组合成路径。`gpu-chart-foreground-plan` 与拒绝事件用于排查绘制顺序和图元类型，`gpu-chart-foreground-subpixel` 的 `ink` 是未能留在前景图层的 RGB 子像素字形的矩形（客户区设备像素）。性能场景可用 `hover` 字段观察静止悬停，见[场景文件](../performance.md#场景文件)。
 
 `scripts/ui-smoke.mjs <标签> --interactions` 在深浅主题中对照跨行悬停、列说明、进程选择及取消、详情提示与移出的画面。检查还覆盖只发送指针输入时就地改色的列表行与详情条目（含详情窗格滚动后指针移到另一条目）。
 

@@ -502,6 +502,21 @@ impl NativeTray {
             let _ = notify(NIM_DELETE, &data);
             return true;
         }
+        if update.hidden {
+            // Off the tray (false when it was not there): it is added anew
+            // when it shows again, and its icons are made then.
+            let _ = notify(NIM_DELETE, &data);
+            self.generation = None;
+            self.set_live(None);
+            self.clear_runner();
+            self.clear_badge();
+            self.text_scratch.release();
+            // A notification the shell never took is not shown later.
+            if let Some(notification) = &update.notification {
+                self.notified = notification.number;
+            }
+            return true;
+        }
         if update.look != TrayIcon::Number {
             self.text_scratch.release();
         }
@@ -874,6 +889,49 @@ mod tray_tests {
         let restarted = NativeTray::new(2, guid);
         assert_eq!(restarted.data().guidItem, icon.data().guidItem);
         assert_ne!(restarted.data().hWnd, icon.data().hWnd);
+    }
+
+    #[test]
+    fn hiding_deletes_the_icon_and_its_handles_and_showing_adds_it_anew_without_old_notices() {
+        let guid = tray_identity::guid(
+            "dev.argus.taskmanager.test.hidden",
+            Path::new(r"C:\Argus\argus.exe"),
+        );
+        let mut tray = NativeTray::new(1, guid);
+        let update = |hidden: bool, notification: Option<u64>| tray::Update {
+            title: "Argus".into(),
+            look: TrayIcon::Load,
+            load: Some(40),
+            hidden,
+            notification: notification.map(|number| tray::Notification {
+                number,
+                title: "update".into(),
+                text: "text".into(),
+            }),
+            ..Default::default()
+        };
+        let write = |tray: &mut NativeTray, update: tray::Update| {
+            let mut calls = Vec::new();
+            let mut info = false;
+            assert!(tray.write_with(update, |message, data| {
+                calls.push(message);
+                info |= data.uFlags.contains(NIF_INFO);
+                true
+            }));
+            (calls, info)
+        };
+        assert_eq!(
+            write(&mut tray, update(false, None)).0,
+            [NIM_ADD, NIM_SETVERSION]
+        );
+        assert!(tray.live.is_some());
+        // Hidden with a notification the shell never took.
+        assert_eq!(write(&mut tray, update(true, Some(1))).0, [NIM_DELETE]);
+        assert!(tray.live.is_none() && tray.runner.is_none() && tray.badge.is_none());
+        // Shown again: added anew, the old notification left out.
+        let (calls, info) = write(&mut tray, update(false, Some(1)));
+        assert_eq!(calls, [NIM_ADD, NIM_SETVERSION]);
+        assert!(!info);
     }
 
     #[test]

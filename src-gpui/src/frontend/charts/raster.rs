@@ -557,6 +557,7 @@ mod tests {
             dense_grid: false,
             smooth: true,
             ticks: None,
+            hatch: None,
             geometry_start: 0.,
             measured_width: Rc::new(Cell::new(100.)),
             live_clock: None,

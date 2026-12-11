@@ -730,6 +730,25 @@ impl Desktop {
         self.perf.history.follow
     }
 
+    /// Whether the history page currently draws its process table search box.
+    pub(in crate::frontend) fn history_has_search(&self) -> bool {
+        self.perf.history.source == Source::System
+    }
+
+    /// Whether a history input stored in `overlay.inputs` is currently drawn.
+    pub(in crate::frontend) fn history_input_drawn(&self, key: &str) -> bool {
+        match key {
+            "historyFrom" | "historyTo" => {
+                self.overlay.modal.is_some() && self.perf.history.picker.is_some()
+            }
+            "historySearch" => self.nav.page == Page::History && self.history_has_search(),
+            "historyReadingSearch" => {
+                self.nav.page == Page::History && self.perf.history.chooser.is_some()
+            }
+            _ => false,
+        }
+    }
+
     /// The range chosen through the preference (the test controls' `historyRange`).
     pub(in crate::frontend) fn history_range_preference(
         &mut self,
@@ -792,8 +811,8 @@ impl Desktop {
             self.perf.history.kinds =
                 state::Kinds::from_saved(&self.prefs.get::<Value>("history.kinds", Value::Null));
         }
-        // Per name: whether one instance owns a taskbar window, whether all
-        // are Windows' own.
+        // Per name: whether one instance is an app, whether all are ones
+        // Task Manager lists as Windows' (`model::SectionKind::of`).
         let mut by_name: HashMap<&str, (bool, bool)> = HashMap::new();
         for process in self.snapshot.as_ref().map_or(&[][..], |s| &s.processes) {
             let name = process.name.as_ref();
@@ -801,8 +820,8 @@ impl Desktop {
                 continue;
             }
             let entry = by_name.entry(name).or_insert((false, true));
-            entry.0 |= process.app_window;
-            entry.1 &= process.windows_process;
+            entry.0 |= process.in_apps();
+            entry.1 &= process.windows_core;
         }
         let mut changed = false;
         for (name, (app, windows)) in by_name {

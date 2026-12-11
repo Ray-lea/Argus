@@ -214,8 +214,7 @@
     "serviceHint": "O registro começa na próxima amostra após a ativação do serviço. Os intervalos anteriores ficam em branco.",
     "install": "Instalar serviço privilegiado…",
     "sensorsState": "Sensores de kernel: {state}",
-    "sensorsOff": "Os sensores de kernel estão desativados",
-    "permissions": "Ir para Permissões"
+    "sensorsOff": "Os sensores de kernel estão desativados"
   },
   "tip": {
     "second": "Leitura por segundo",

@@ -12,12 +12,14 @@ use serde_json::Value;
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+mod app_keys;
 mod core_grid;
 mod process_rows;
 mod process_tree;
 mod sensor_layout;
 mod timeline;
 mod user_groups;
+pub use app_keys::{AppKeys, app_key, lead_order};
 pub use core_grid::{CoreArrangement, CoreCaption, CoreGrid, core_grid_columns};
 pub use process_rows::{process_rows, scoped_key, split_scope, summarize_services};
 pub use process_tree::tree_parents;
@@ -133,46 +135,6 @@ pub fn process_metric(process: &ProcessRow, col: ProcessColumn) -> Option<f64> {
     col.process_metric(process)
 }
 
-pub fn shared_host(name: &str) -> bool {
-    const SHARED_HOSTS: &[&str] = &[
-        "msedgewebview2.exe",
-        "svchost.exe",
-        "dllhost.exe",
-        "rundll32.exe",
-        "conhost.exe",
-        "runtimebroker.exe",
-        "applicationframehost.exe",
-        "taskhostw.exe",
-        "taskhost.exe",
-        "wudfhost.exe",
-        "node.exe",
-        "python.exe",
-        "pythonw.exe",
-        "java.exe",
-        "javaw.exe",
-        "dotnet.exe",
-        "wscript.exe",
-        "cscript.exe",
-        "cmd.exe",
-        "powershell.exe",
-        "pwsh.exe",
-    ];
-    (7..=24).contains(&name.len())
-        && SHARED_HOSTS
-            .iter()
-            .any(|host| name.eq_ignore_ascii_case(host))
-}
-pub fn application_key(p: &ProcessRow) -> String {
-    if let Some(web) = &p.web_view {
-        return format!("g:webview:{}:{}", web.browser_pid, web.browser_create_time);
-    }
-    let path = p.path.as_deref().unwrap_or("");
-    if path.is_empty() || shared_host(&p.name) {
-        return format!("g:instance:{}", identity(p));
-    }
-    format!("g:image:{}", normalized_image_path(path))
-}
-
 pub fn normalized_image_path(path: &str) -> String {
     let bytes = path.as_bytes();
     let is_sep = |b: u8| b == b'\\' || b == b'/';
@@ -273,6 +235,28 @@ pub enum SectionKind {
 }
 
 impl SectionKind {
+    /// The category a row of these processes goes under when the list is
+    /// sorted by name, as Task Manager files it: an app if any is one
+    /// (`ProcessRow::in_apps`); Windows if every process but the WebView2
+    /// an app started is one Task Manager lists as Windows'
+    /// (`ProcessRow::windows_core`); otherwise background.
+    pub fn of<'a>(members: impl IntoIterator<Item = &'a ProcessRow>) -> Self {
+        let mut windows = None;
+        for p in members {
+            if p.in_apps() {
+                return Self::Apps;
+            }
+            if p.web_view.is_none() {
+                windows = Some(windows.unwrap_or(true) && p.windows_core);
+            }
+        }
+        if windows == Some(true) {
+            Self::Windows
+        } else {
+            Self::Background
+        }
+    }
+
     pub const fn key(self) -> &'static str {
         match self {
             Self::Apps => "apps",
@@ -988,7 +972,7 @@ mod tests {
                 "power":power,"powerTrend":trend}),
             )
         };
-        let processes = vec![
+        let mut processes = vec![
             // Two "low" processes: together "moderate".
             process(1, "app.exe", 0.2, json!(0.2)),
             process(2, "app.exe", 0.2, Value::Null),
@@ -998,6 +982,8 @@ mod tests {
             process(4, "c.exe", 2.5, json!(3.0)),
             process(5, "d.exe", 0.0, Value::Null),
         ];
+        // The second app process is the first's child.
+        processes[1].ppid = 1;
         let rows = rows_of(&processes, "list", "", "power", true, &HashMap::new());
         assert_eq!(pids(&rows), [4, 3, 1, 2, 5]);
         let apps = rows_of(&processes, "apps", "", "power", true, &HashMap::new());
@@ -1088,7 +1074,7 @@ mod tests {
     fn optional_process_columns_keep_instance_identity_and_group_resource_totals() {
         let processes = procs_from(&[
             json!({"pid":1,"ppid":9,"sessionId":1,"basePriority":8,"createTime":100,"name":"sample.exe","path":"C:/sample.exe","company":"Example","version":"1.0","architecture":"x64","elevated":false,"commandLine":"sample.exe --one","workingSet":1000,"cpuUserTime":200,"ioReadTotal":400,"virtualSize":2_199_023_255_552u64,"peakWorkingSet":3000,"gpuDedicated":0,"gpuShared":null}),
-            json!({"pid":2,"ppid":9,"sessionId":1,"basePriority":8,"createTime":200,"name":"sample.exe","path":"C:/sample.exe","company":"Example","version":"1.0","architecture":"x64","elevated":true,"commandLine":"sample.exe --two","workingSet":2000,"cpuUserTime":300,"ioReadTotal":600,"virtualSize":2_199_023_255_552u64,"peakWorkingSet":4000,"gpuDedicated":4096,"gpuShared":2048}),
+            json!({"pid":2,"ppid":1,"sessionId":1,"basePriority":8,"createTime":200,"name":"sample.exe","path":"C:/sample.exe","company":"Example","version":"1.0","architecture":"x64","elevated":true,"commandLine":"sample.exe --two","workingSet":2000,"cpuUserTime":300,"ioReadTotal":600,"virtualSize":2_199_023_255_552u64,"peakWorkingSet":4000,"gpuDedicated":4096,"gpuShared":2048}),
         ]);
         let rows = rows_of(&processes, "apps", "", "workingSet", true, &HashMap::new());
         assert_eq!(rows.len(), 1);
@@ -1484,11 +1470,11 @@ mod tests {
     #[test]
     fn expanded_members_sort_by_their_displayed_names() {
         let processes = procs_from(&[
-            json!({"pid":1,"createTime":1,"name":"zeta.exe","description":"Product","path":"C:/App.exe"}),
-            json!({"pid":2,"createTime":2,"name":"alpha.exe","description":"Product","path":"C:/App.exe"}),
+            json!({"pid":1,"createTime":1,"name":"zeta.exe","description":"Product","path":"C:/App/zeta.exe","appId":"Contoso.Product_abc!App"}),
+            json!({"pid":2,"createTime":2,"name":"alpha.exe","description":"Product","path":"C:/App/alpha.exe","appId":"Contoso.Product_abc!App"}),
         ]);
         let empty = HashSet::new();
-        let expanded = HashSet::from([application_key(&processes[0])]);
+        let expanded = HashSet::from([app_key(&processes, &processes[0])]);
         let rows = process_rows(
             &snap_of(processes),
             ProcessOptions {
@@ -1518,10 +1504,10 @@ mod tests {
     fn expanded_apps_distinguish_members_and_bound_gpu_totals() {
         let processes = procs_from(&[
             json!({"pid":1,"createTime":1,"name":"app.exe","description":"Product","path":"C:/app.exe","gpu":70,"gpuEngine":"GPU 0 - 3D","gpuEngines":[{"id":"1:0:0","name":"GPU 0 - 3D","util":70}]}),
-            json!({"pid":2,"createTime":2,"name":"app.exe","description":"Product","path":"C:/app.exe","gpu":50,"gpuEngine":"GPU 0 - 3D","gpuEngines":[{"id":"1:0:0","name":"GPU 0 - 3D","util":50}]}),
+            json!({"pid":2,"ppid":1,"createTime":2,"name":"app.exe","description":"Product","path":"C:/app.exe","gpu":50,"gpuEngine":"GPU 0 - 3D","gpuEngines":[{"id":"1:0:0","name":"GPU 0 - 3D","util":50}]}),
         ]);
         let empty = HashSet::new();
-        let expanded = HashSet::from([application_key(&processes[0])]);
+        let expanded = HashSet::from([app_key(&processes, &processes[0])]);
         let rows = process_rows(
             &snap_of(processes),
             ProcessOptions {
@@ -1558,7 +1544,7 @@ mod tests {
                 "gpuEngines":engines}),
             )
         };
-        let processes = vec![
+        let mut processes = vec![
             process(
                 1,
                 "C:/a.exe",
@@ -1575,6 +1561,9 @@ mod tests {
                 json!([{"id":"1:0:0","name":"GPU 0 - 3D","util":30}]),
             ),
         ];
+        // The second a.exe is the first's child; b.exe is another program.
+        processes[1].ppid = 1;
+        processes[2].name = "b.exe".into();
         let rows = rows_of(&processes, "apps", "", "name", false, &HashMap::new());
         let group = rows.iter().find(|row| row.member_count() == 2).unwrap();
         assert_eq!(group.metric(col("gpu")), Some(40.));
@@ -1599,10 +1588,11 @@ mod tests {
         assert_eq!(rows[0].metric(col("gpu")), Some(100.));
     }
     #[test]
-    fn shared_hosts_never_merge_unrelated_instances() {
+    fn unrelated_instances_never_merge() {
         let a = proc_from(json!({"pid":1,"createTime":1,"name":"node.exe","path":"C:/node.exe"}));
         let b = proc_from(json!({"pid":2,"createTime":1,"name":"node.exe","path":"C:/node.exe"}));
-        assert_ne!(application_key(&a), application_key(&b));
+        let keys = AppKeys::of(&[a, b]);
+        assert_ne!(keys.get(0), keys.get(1));
     }
     #[test]
     fn browser_processes_share_the_recorded_browser_identity() {
@@ -1612,23 +1602,14 @@ mod tests {
         let b = proc_from(
             json!({"pid":2,"createTime":3,"webView":{"browserPid":10,"browserCreateTime":100}}),
         );
-        assert_eq!(application_key(&a), application_key(&b));
-    }
-    #[test]
-    fn extended_unc_paths_share_one_application_identity() {
-        let a = proc_from(
-            json!({"pid":1,"createTime":1,"name":"app.exe","path":r"\\?\UNC\server\share\app.exe"}),
-        );
-        let b = proc_from(
-            json!({"pid":2,"createTime":1,"name":"app.exe","path":r"\\server\share\app.exe"}),
-        );
-        assert_eq!(application_key(&a), application_key(&b));
+        let keys = AppKeys::of(&[a, b]);
+        assert_eq!(keys.get(0), keys.get(1));
     }
     #[test]
     fn searching_a_group_member_reveals_the_matching_instance() {
         let processes = procs_from(&[
             json!({"pid":10,"createTime":1,"name":"app.exe","path":"C:/app.exe"}),
-            json!({"pid":42,"createTime":2,"name":"app.exe","path":"C:/app.exe"}),
+            json!({"pid":42,"ppid":10,"createTime":2,"name":"app.exe","path":"C:/app.exe"}),
         ]);
         let empty = HashSet::new();
         let rows = process_rows(
@@ -1740,7 +1721,7 @@ mod tests {
         }
         for key in [
             SeriesKey::ProcessCpu("1:1".into()),
-            SeriesKey::GroupCpu("g:image:c:\\app.exe".into()),
+            SeriesKey::GroupCpu("g:tree:1:1".into()),
         ] {
             assert_eq!(
                 timeline.points(&key).unwrap(),
@@ -1753,7 +1734,7 @@ mod tests {
     fn stale_process_readings_keep_identity_and_independent_counters() {
         let processes = procs_from(&[
             json!({"pid":1,"ppid":9,"createTime":1,"name":"app.exe","path":"C:/app.exe","cpu":30,"privateWs":1000,"ioRead":100,"gpu":20,"netReceived":1000,"stale":true}),
-            json!({"pid":2,"ppid":9,"createTime":2,"name":"app.exe","path":"C:/app.exe","cpu":10,"privateWs":500,"ioRead":200,"gpu":5,"netReceived":500}),
+            json!({"pid":2,"ppid":1,"createTime":2,"name":"app.exe","path":"C:/app.exe","cpu":10,"privateWs":500,"ioRead":200,"gpu":5,"netReceived":500}),
         ]);
         let row = Row::process_row(snap_of(processes.clone()), 0, 0);
         assert_eq!(row.metric(col("pid")), Some(1.));
@@ -1786,7 +1767,7 @@ mod tests {
         }
         for key in [
             SeriesKey::ProcessCpu("1:1".into()),
-            SeriesKey::GroupCpu("g:image:c:\\app.exe".into()),
+            SeriesKey::GroupCpu("g:tree:1:1".into()),
         ] {
             let points = timeline.points(&key).unwrap();
             assert_eq!(
@@ -1806,8 +1787,10 @@ mod tests {
     #[test]
     fn every_process_and_app_keeps_history_from_its_first_sample() {
         let mut timeline = Timeline::new();
+        // The second process is the first's child.
         let process = |pid: u32, cpu: f32| ProcessRow {
             pid,
+            ppid: if pid == 2 { 1 } else { 0 },
             create_time: ProcessBirthMs(1),
             name: "app.exe".into(),
             path: Some("C:/app.exe".into()),
@@ -1849,16 +1832,50 @@ mod tests {
                 .is_none()
         );
         let app = timeline
-            .points(&SeriesKey::GroupCpu("g:image:c:\\app.exe".into()))
+            .points(&SeriesKey::GroupCpu("g:tree:1:1".into()))
             .unwrap();
         assert_eq!(app[1], (1000., Some(2.)));
         assert_eq!(app[2], (2000., Some(2.)));
         assert_eq!(
             timeline
-                .points(&SeriesKey::GroupMem("g:image:c:\\app.exe".into()))
+                .points(&SeriesKey::GroupMem("g:tree:1:1".into()))
                 .unwrap()[0],
             (0., Some(2000.))
         );
+    }
+    #[test]
+    fn a_process_whose_parent_exits_keeps_history_in_its_own_row() {
+        let mut timeline = Timeline::new();
+        let process = |pid: u32, ppid: u32, created: i64, cpu: f32| ProcessRow {
+            pid,
+            ppid,
+            create_time: ProcessBirthMs(created),
+            name: "app.exe".into(),
+            path: Some("C:/app.exe".into()),
+            cpu,
+            private_ws: 1000,
+            ..Default::default()
+        };
+        let samples = [
+            vec![process(1, 0, 1, 4.), process(2, 1, 2, 1.)],
+            vec![process(2, 1, 2, 3.)],
+        ];
+        for (index, processes) in samples.into_iter().enumerate() {
+            let snap = Snapshot {
+                timestamp: index as i64 * 1000,
+                processes,
+                ..Default::default()
+            };
+            timeline.push(&snap, 1000.);
+        }
+        let group = |key: &str| {
+            timeline
+                .points(&SeriesKey::GroupCpu(key.into()))
+                .map(|points| points.into_iter().map(|point| point.1).collect::<Vec<_>>())
+        };
+        // The child goes on in a row of its own once its parent has exited.
+        assert_eq!(group("g:tree:2:2"), Some(vec![Some(3.)]));
+        assert_eq!(group("g:tree:1:1"), None);
     }
     #[test]
     fn dense_samples_preserve_the_displayed_time_window() {
@@ -1964,13 +1981,13 @@ mod tests {
     const MB: u64 = 1 << 20;
     fn user_processes() -> Vec<ProcessRow> {
         procs_from(&[
-            json!({"pid":4,"ppid":0,"sessionId":0,"createTime":1,"name":"System","windowsProcess":true,"cpu":1,"privateWs":100 * MB}),
+            json!({"pid":4,"ppid":0,"sessionId":0,"createTime":1,"name":"System","windowsProcess":true,"windowsCore":true,"cpu":1,"privateWs":100 * MB}),
             json!({"pid":10,"ppid":4,"sessionId":0,"createTime":2,"name":"service.exe","path":"C:/svc/service.exe","cpu":2,"privateWs":200 * MB}),
-            json!({"pid":20,"ppid":10,"sessionId":1,"createTime":3,"name":"editor.exe","path":"C:/app/editor.exe","appWindow":true,"cpu":30,"privateWs":3000 * MB}),
-            json!({"pid":21,"ppid":20,"sessionId":1,"createTime":4,"name":"editor.exe","path":"C:/app/editor.exe","cpu":5,"privateWs":500 * MB}),
+            json!({"pid":20,"ppid":10,"sessionId":1,"createTime":3,"name":"editor.exe","path":"C:/app/editor.exe","appId":"Contoso.Editor_abc!App","appWindow":true,"cpu":30,"privateWs":3000 * MB}),
+            json!({"pid":21,"ppid":20,"sessionId":1,"createTime":4,"name":"editor.exe","path":"C:/app/editor.exe","appId":"Contoso.Editor_abc!App","cpu":5,"privateWs":500 * MB}),
             json!({"pid":22,"ppid":10,"sessionId":1,"createTime":5,"name":"zeta.exe","path":"C:/app/zeta.exe","cpu":0,"privateWs":50 * MB}),
-            json!({"pid":30,"ppid":10,"sessionId":2,"createTime":6,"name":"editor.exe","path":"C:/app/editor.exe","appWindow":true,"cpu":7,"privateWs":700 * MB}),
-            json!({"pid":31,"ppid":30,"sessionId":2,"createTime":7,"name":"editor.exe","path":"C:/app/editor.exe","cpu":8,"privateWs":800 * MB}),
+            json!({"pid":30,"ppid":10,"sessionId":2,"createTime":6,"name":"editor.exe","path":"C:/app/editor.exe","appId":"Contoso.Editor_abc!App","appWindow":true,"cpu":7,"privateWs":700 * MB}),
+            json!({"pid":31,"ppid":30,"sessionId":2,"createTime":7,"name":"editor.exe","path":"C:/app/editor.exe","appId":"Contoso.Editor_abc!App","cpu":8,"privateWs":800 * MB}),
             // No session is known for it, and nobody is signed in to session 3.
             json!({"pid":40,"ppid":0,"createTime":8,"name":"unknown.exe","cpu":0.5,"privateWs":30 * MB}),
             json!({"pid":41,"ppid":0,"sessionId":3,"createTime":9,"name":"logon.exe","cpu":0.25,"privateWs":10 * MB}),
@@ -2289,7 +2306,7 @@ mod tests {
             .iter()
             .filter(|row| row.section.is_none() && row.member_count() == 2)
             .collect();
-        let app = application_key(&processes[2]);
+        let app = app_key(&processes, &processes[2]);
         assert_eq!(
             apps.iter().map(|row| row.key.clone()).collect::<Vec<_>>(),
             [
@@ -2564,17 +2581,19 @@ mod tests {
 
     #[test]
     fn an_app_two_users_run_keeps_a_history_for_each_of_them() {
+        // A packaged app: each user's processes run as the same app.
         let process = |pid: u32, session: u32, cpu: f32| ProcessRow {
             pid,
             session_id: session,
             create_time: ProcessBirthMs(1),
             name: "app.exe".into(),
             path: Some("C:/app.exe".into()),
+            app_id: Some("Contoso.App_abc!App".into()),
             cpu,
             private_ws: (cpu * 100.) as u64,
             ..Default::default()
         };
-        let app = "g:image:c:\\app.exe";
+        let app = "g:app:contoso.app_abc!app";
         let (alice, bob) = ("user:pc\\alice", "user:pc\\bob");
         let cpu = |timeline: &Timeline, scope: Option<&str>| {
             let id = scope.map_or(app.to_owned(), |user| scoped_key(app, user));
@@ -2710,10 +2729,6 @@ mod tests {
         assert!(pid_starts_with(0, "0"));
         assert!(pid_starts_with(42108, "421"));
         assert!(!pid_starts_with(42108, "422"));
-
-        assert!(shared_host("SVCHOST.EXE"));
-        assert!(shared_host("MsEdgeWebView2.exe"));
-        assert!(!shared_host("explorer.exe"));
 
         assert_eq!(
             normalized_image_path(r"\\?\C:/Program Files/Contoso\App.EXE"),

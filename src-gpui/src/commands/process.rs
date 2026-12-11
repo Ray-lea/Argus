@@ -65,14 +65,14 @@ pub fn open_native_task_manager() -> Result<(), String> {
 
 pub fn manage_task_manager(
     action: argus_service::taskmgr::ManageTaskmgrAction,
-) -> Result<argus_service::taskmgr::Status, String> {
+) -> Result<argus_service::taskmgr::Status, crate::help::Guided> {
     argus_service::taskmgr::manage(action).map_err(|failure| {
         log::warn!(
             "task manager {} failed {}",
             argus_core::diagnostics::action(action.as_str()),
             failure.log()
         );
-        crate::errors::format_taskmgr_error(&failure.error)
+        crate::errors::taskmgr_failure(&failure.error)
     })
 }
 

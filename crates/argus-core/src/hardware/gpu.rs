@@ -39,7 +39,7 @@ use super::nvml::Nvml;
 use super::query::Retry;
 use super::vendor_gpu::GpuPowerSource;
 #[cfg(windows)]
-use super::vendor_gpu::{Pci, VendorGpu};
+use super::vendor_gpu::{Pci, VendorGpu, VendorSlot};
 #[cfg(windows)]
 use crate::diagnostics::{startup_native, startup_phase};
 #[cfg(windows)]
@@ -243,6 +243,7 @@ struct Adapter {
     /// The driver readings of the last sample, shown while the driver is left
     /// alone.
     kept: DriverReadings,
+    vendor: VendorSlot,
     /// The 3D engine's highest clock as last reported, MHz.
     clock_max_mhz: Option<f32>,
     /// The driver reported work that the engine counters do not show.
@@ -387,6 +388,9 @@ impl GpuTracker {
                 self.nvml_due = self.vendor_telemetry;
             }
             if self.vendor_telemetry {
+                for a in &mut self.adapters {
+                    a.vendor.clear(self.empty_check_at);
+                }
                 self.vendor.refresh();
             }
         }
@@ -500,12 +504,17 @@ impl GpuTracker {
             .filter(|(_, (_, access))| *access == Access::Read)
             .filter_map(|(a, _)| a.pci)
             .collect();
-        let vendor = self.vendor.sample(interval, asked);
+        let timeout = interval.clamp(
+            std::time::Duration::from_secs(1),
+            std::time::Duration::from_secs(30),
+        ) * 3;
+        let vendor = self.vendor.sample(now, timeout, asked);
 
         for (a, (stats, access)) in self.adapters.iter_mut().zip(&mut samples) {
             match access {
                 Access::Asleep => {
                     a.kept = DriverReadings::default();
+                    a.vendor.clear(now);
                     a.driver_busy = false;
                     stats.low_power = true;
                     stats.clock_max_mhz = hold(&mut a.clock_max_mhz, None);
@@ -559,9 +568,17 @@ impl GpuTracker {
                     }
                 }
             }
-            // The vendor worker answers a round late: its readings also reach
-            // a sample that asks for none itself.
-            if let Some((_, reading)) = vendor.iter().find(|(pci, _)| Some(*pci) == a.pci) {
+            // Keep the synchronous and asynchronous sources independently: a
+            // pending vendor read must neither erase watts nor keep them forever.
+            a.kept = DriverReadings::of(stats);
+            let reply = vendor
+                .iter()
+                .find(|(pci, _, _)| Some(*pci) == a.pci)
+                .map(|(_, at, r)| (*at, r));
+            if let Some(reading) = a
+                .vendor
+                .sample(now, timeout, *access == Access::Read, reply)
+            {
                 if reading.watts.is_some() {
                     stats.board_power = reading.watts;
                     stats.board_power_limit = reading.limit;
@@ -575,7 +592,6 @@ impl GpuTracker {
                 stats.voltage_mv = stats.voltage_mv.or(reading.voltage);
             }
             stats.clock_max_mhz = hold(&mut a.clock_max_mhz, stats.clock_max_mhz);
-            a.kept = DriverReadings::of(stats);
         }
         if any_dead || self.nvml.as_ref().is_some_and(Nvml::take_gpu_lost) {
             self.needs_refresh = true;
@@ -903,6 +919,7 @@ fn describe(a: &D3DKMT_ADAPTERINFO, metadata: &mut metadata::Metadata) -> Option
             device: driver.device,
             gate: power::Gate::new(powers_down),
             kept: DriverReadings::default(),
+            vendor: VendorSlot::default(),
             clock_max_mhz: None,
             driver_busy: false,
             failed_samples: 0,
@@ -1311,7 +1328,7 @@ mod tests {
                         "name": stats.info.name, "powersDown": adapter.gate.powers_down(),
                         "access": format!("{:?}", adapter.gate.last), "lowPower": stats.low_power,
                         "util": stats.util, "temperature": stats.temperature,
-                        "boardPower": stats.board_power, "clockMhz": stats.clock_mhz,
+                        "boardPower": stats.board_power, "source": stats.power_source, "tdpPercent": stats.power, "clockMhz": stats.clock_mhz,
                         "clockMaxMhz": stats.clock_max_mhz})
                 );
             }

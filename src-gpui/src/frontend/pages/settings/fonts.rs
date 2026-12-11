@@ -303,7 +303,7 @@ impl Desktop {
             self.glyph(glyph),
             title_text.clone(),
             Some(desc_text.clone().into_any_element()),
-            error,
+            error.map(IntoElement::into_any_element),
             vec![choose, reset],
         );
         super::super::section_rail::SectionCard::new(element, [title_text, desc_text])

@@ -15,6 +15,17 @@ use std::{
 
 use super::LineWrapper;
 
+#[path = "line_layout/argus_rtl_wrap.rs"]
+mod argus_rtl_wrap;
+pub(crate) use argus_rtl_wrap::direction_generation;
+pub use argus_rtl_wrap::{
+    is_right_to_left_interface, is_right_to_left_paragraph, set_right_to_left_interface,
+};
+#[path = "line_layout/argus_bidi_index.rs"]
+mod argus_bidi_index;
+#[path = "line_layout/argus_parked.rs"]
+mod argus_parked;
+
 /// A laid out and styled line of text
 #[derive(Default, Debug)]
 pub struct LineLayout {
@@ -303,6 +314,9 @@ pub struct WrappedLineLayout {
 
     /// The width of the line, if it was wrapped
     pub wrap_width: Option<Pixels>,
+
+    /// Argus patch: the key the line is cached under (see `argus_parked`).
+    pub(super) argus_key: Option<argus_parked::LineKey>,
 }
 
 /// A boundary at which a line was wrapped
@@ -445,6 +459,10 @@ impl WrappedLineLayout {
 
     /// Returns the pixel position for the given byte index.
     pub fn position_for_index(&self, index: usize, line_height: Pixels) -> Option<Point<Pixels>> {
+        // Argus patch: see `argus_bidi_index`.
+        if self.unwrapped_layout.goes_backward() {
+            return self.position_for_index_backward(index, line_height);
+        }
         let mut line_start_ix = 0;
         let line_end_indices = self
             .wrap_boundaries
@@ -507,6 +525,8 @@ struct WrapScratch {
 struct LineLayoutCacheState {
     previous_frame: FrameCache,
     current_frame: FrameCache,
+    // Argus patch: see `argus_parked`.
+    parked: argus_parked::Parked,
 }
 
 #[derive(Default)]
@@ -586,6 +606,7 @@ impl LineLayoutCache {
         let LineLayoutCacheState {
             previous_frame,
             current_frame,
+            ..
         } = &mut *state;
 
         for key in &previous_frame.used_lines[range.start.lines_index..range.end.lines_index] {
@@ -623,6 +644,7 @@ impl LineLayoutCache {
         let LineLayoutCacheState {
             previous_frame,
             current_frame,
+            parked,
         } = &mut *self.state.borrow_mut();
         std::mem::swap(previous_frame, current_frame);
         // Text that kept its measurement isn't shaped again, so the layouts it holds must
@@ -631,6 +653,10 @@ impl LineLayoutCache {
             &mut previous_frame.wrapped_lines,
             &mut current_frame.wrapped_lines,
         );
+        // Argus patch: see `argus_parked`.
+        if parked.take_armed() {
+            parked.park(&mut current_frame.lines);
+        }
         keep_held_layouts(&mut previous_frame.lines, &mut current_frame.lines);
         current_frame.used_lines.clear();
         current_frame.used_wrapped_lines.clear();
@@ -681,22 +707,27 @@ impl LineLayoutCache {
         } else {
             drop(state);
             let text = SharedString::from(text);
-            let unwrapped_layout = self.layout_line::<&SharedString>(&text, font_size, runs, None);
-            let wrap_boundaries = if let Some(wrap_width) = wrap_width {
-                unwrapped_layout.compute_wrap_boundaries(
-                    text.as_ref(),
-                    wrap_width,
-                    max_lines,
-                    &mut self.wrap_scratch.borrow_mut(),
-                )
-            } else {
-                SmallVec::new()
-            };
-            let layout = Arc::new(WrappedLineLayout {
-                unwrapped_layout,
-                wrap_boundaries,
-                wrap_width,
+            // Argus patch: see `argus_rtl_wrap`.
+            let right_to_left = wrap_width.and_then(|wrap_width| {
+                self.wrap_right_to_left(&text, font_size, runs, wrap_width, max_lines)
             });
+            let (unwrapped_layout, wrap_boundaries) = if let Some(wrapped) = right_to_left {
+                wrapped
+            } else {
+                let unwrapped_layout =
+                    self.layout_line::<&SharedString>(&text, font_size, runs, None);
+                let wrap_boundaries = if let Some(wrap_width) = wrap_width {
+                    unwrapped_layout.compute_wrap_boundaries(
+                        text.as_ref(),
+                        wrap_width,
+                        max_lines,
+                        &mut self.wrap_scratch.borrow_mut(),
+                    )
+                } else {
+                    SmallVec::new()
+                };
+                (unwrapped_layout, wrap_boundaries)
+            };
             let key = Arc::new(CacheKey {
                 text,
                 font_size,
@@ -704,6 +735,12 @@ impl LineLayoutCache {
                 wrap_width,
                 max_lines,
                 force_width: None,
+            });
+            let layout = Arc::new(WrappedLineLayout {
+                unwrapped_layout,
+                wrap_boundaries,
+                wrap_width,
+                argus_key: Some(argus_parked::LineKey(key.clone())),
             });
 
             let mut state = self.state.borrow_mut();
@@ -748,8 +785,14 @@ impl LineLayoutCache {
         let LineLayoutCacheState {
             previous_frame,
             current_frame,
+            parked,
         } = &mut *state;
-        if let Some((key, layout)) = previous_frame.lines.remove_entry(key) {
+        // Argus patch: see `argus_parked`.
+        let previous_frame_entry = previous_frame
+            .lines
+            .remove_entry(key)
+            .or_else(|| parked.take_line(key));
+        if let Some((key, layout)) = previous_frame_entry {
             current_frame.lines.insert(key.clone(), layout.clone());
             current_frame.used_lines.push(key);
             layout
@@ -779,7 +822,12 @@ impl LineLayoutCache {
     }
 
     fn clear_if_font_generation_changed(&self) -> usize {
-        let font_generation = self.font_generation.load(Ordering::Acquire);
+        // Argus patch: a change of the interface's direction counts as a
+        // change of fonts (`argus_rtl_wrap::direction_generation`).
+        let font_generation = self
+            .font_generation
+            .load(Ordering::Acquire)
+            .wrapping_add(argus_rtl_wrap::direction_generation());
         if self.cached_font_generation.load(Ordering::Acquire) == font_generation {
             return font_generation;
         }

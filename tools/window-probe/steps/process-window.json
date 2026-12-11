@@ -7,10 +7,10 @@
       {"pid":1002,"createTime":200,"name":"Notes.exe","description":"Notes","path":"C:/Program Files/Contoso/Notes.exe","cpu":5,"workingSet":10485760,"appWindow":true,"windowState":"minimized"},
       {"pid":1003,"createTime":300,"name":"Studio.exe","description":"Studio","path":"C:/Program Files/Contoso/Studio.exe","cpu":4,"workingSet":10485760,"appWindow":true,"windowState":"maximized"},
       {"pid":2001,"createTime":400,"name":"Browser.exe","description":"Contoso Browser","path":"C:/Program Files/Contoso/Browser.exe","cpu":2,"workingSet":10485760,"appWindow":true},
-      {"pid":2002,"createTime":401,"name":"Browser.exe","description":"Contoso Browser","path":"C:/Program Files/Contoso/Browser.exe","cpu":1,"workingSet":10485760,"appWindow":false},
+      {"pid":2002,"ppid":2001,"createTime":401,"name":"Browser.exe","description":"Contoso Browser","path":"C:/Program Files/Contoso/Browser.exe","cpu":1,"workingSet":10485760,"appWindow":false},
       {"pid":3001,"createTime":500,"name":"Daemon.exe","description":"Background Daemon","path":"C:/Program Files/Contoso/Daemon.exe","cpu":0.8,"workingSet":10485760,"appWindow":false},
       {"pid":4001,"createTime":600,"name":"Pad.exe","description":"Pad","path":"C:/Program Files/Contoso/Pad.exe","cpu":0.3,"workingSet":10485760,"appWindow":true},
-      {"pid":4002,"createTime":601,"name":"Pad.exe","description":"Pad","path":"C:/Program Files/Contoso/Pad.exe","cpu":0.2,"workingSet":10485760,"appWindow":true}
+      {"pid":4002,"ppid":4001,"createTime":601,"name":"Pad.exe","description":"Pad","path":"C:/Program Files/Contoso/Pad.exe","cpu":0.2,"workingSet":10485760,"appWindow":true}
     ]}},"pointerOutside":true},"wait":500},
     {"note":"Normal foreground window: Window submenu shows with Restore disabled (skipped by Down)."},
     {"control":{"rowMenu":0},"inspect":"menu","label":"normal-menu","expect":{"state.open":true,"state.items.12":"窗口","state.disabled.12":false}},
@@ -32,7 +32,7 @@
     {"note":"Background process without a window: Window option is hidden."},
     {"control":{"rowMenu":4},"inspect":"menu","label":"background-hidden","expect":{"state.items.11":"创建内存转储文件","state.items.12":"打开文件位置"},"capture":"background-menu-dark"},
     {"control":{"keys":["escape"]}},
-    {"note":"App group with two independent window processes: Window option is hidden on the group row."},
+    {"note":"App group with two window processes (the second started by the first): Window option is hidden on the group row."},
     {"control":{"rowMenu":5},"inspect":"menu","label":"dual-window-group-hidden","expect":{"state.items.10":"展开","state.items.11":"打开文件位置"}},
     {"control":{"keys":["escape"]}},
     {"control":{"theme":"light"},"wait":500},

@@ -212,8 +212,7 @@
     "serviceHint": "Recording starts with the next sample after the service is enabled. Earlier intervals stay blank.",
     "install": "Install the privileged service…",
     "sensorsState": "Kernel sensors: {state}",
-    "sensorsOff": "Kernel sensors are off",
-    "permissions": "Go to Permissions"
+    "sensorsOff": "Kernel sensors are off"
   },
   "tip": {
     "second": "Per-second reading",

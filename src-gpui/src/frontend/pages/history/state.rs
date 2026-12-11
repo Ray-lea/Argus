@@ -526,8 +526,9 @@ impl Section {
         }
     }
 
-    /// The category of running instances, as the process page decides it:
-    /// an app when one owns a taskbar window, Windows' own when all are.
+    /// The category of running instances, as the process page decides it
+    /// (`model::SectionKind::of`): an app when one is, Windows' when all
+    /// are ones Task Manager lists as Windows'.
     pub(super) fn of(app: bool, windows: bool) -> Self {
         if app {
             Section::Apps

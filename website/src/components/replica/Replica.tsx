@@ -2652,26 +2652,26 @@ function ContextMenu({ menu, onClose }: { menu: MenuState; onClose: () => void }
     const h = el.offsetHeight;
     const x = menu.x + w > frame.clientWidth - 8 ? Math.max(8, menu.x - w) : menu.x;
     const y = menu.y + h > frame.clientHeight - 8 ? Math.max(8, menu.y - h) : menu.y;
-    setPlace({ x, y });
-  }, [menu]);
+    setPlace((previous) => previous?.x === x && previous.y === y ? previous : { x, y });
+  }, [menu, items]);
+  const placed = place !== null;
   useIsoLayoutEffect(() => {
-    if (!place) return;
-    box.current?.focus({ preventScroll: true });
-  }, [place]);
+    if (placed) box.current?.focus({ preventScroll: true });
+  }, [placed]);
   useIsoLayoutEffect(() => {
-    if (sub === null || !place) {
+    if (subLabel === null) {
       setSubPlace(null);
       return;
     }
     const el = box.current;
     const sb = subBox.current;
     const frame = el?.closest(".a-window") as HTMLElement | null;
-    const owner = el?.querySelector<HTMLElement>(`[data-entry="${sub}"]`);
+    const owner = el?.querySelector<HTMLElement>('[aria-expanded="true"]');
     if (!el || !sb || !frame || !owner) return;
-    // Beside its owner toward the free side, its first item level with the owner.
-    const right = place.x + el.offsetWidth - 5;
-    const x = right + sb.offsetWidth > frame.clientWidth - 8 ? Math.max(8, place.x + 5 - sb.offsetWidth + 4) : right - 4;
-    const y = Math.max(8, Math.min(frame.clientHeight - 8 - sb.offsetHeight, place.y + owner.offsetTop - el.scrollTop - 4));
+    // Keep an open submenu under the pointer when its parent is repositioned.
+    const right = el.offsetLeft + el.offsetWidth - 5;
+    const x = right + sb.offsetWidth > frame.clientWidth - 8 ? Math.max(8, el.offsetLeft + 5 - sb.offsetWidth + 4) : right - 4;
+    const y = Math.max(8, Math.min(frame.clientHeight - 8 - sb.offsetHeight, el.offsetTop + owner.offsetTop - el.scrollTop - 4));
     setSubPlace({ x, y });
     const initialScroll = el.scrollTop;
     const followScroll = () => setSubPlace({
@@ -2679,7 +2679,7 @@ function ContextMenu({ menu, onClose }: { menu: MenuState; onClose: () => void }
     });
     el.addEventListener("scroll", followScroll);
     return () => el.removeEventListener("scroll", followScroll);
-  }, [subLabel, place]);
+  }, [subLabel]);
   useEffect(() => {
     const close = (event: Event) => {
       if (event.target instanceof Element && menu.anchor && event.target.closest(`[data-tour="${menu.anchor}"]`))
@@ -2730,7 +2730,8 @@ function ContextMenu({ menu, onClose }: { menu: MenuState; onClose: () => void }
     const inSub = sub !== null && (subFocus !== null || event.currentTarget === subBox.current);
     const list = inSub ? children! : items;
     const choices = usable(list);
-    const current = inSub ? subFocus : focus;
+    const focusedEntry = event.target instanceof HTMLButtonElement ? event.target.dataset.entry : undefined;
+    const current = (inSub ? subFocus : focus) ?? (focusedEntry === undefined ? null : Number(focusedEntry));
     const move = (to: number) => {
       setKeyboard(true);
       if (inSub) setSubFocus(to);
@@ -2752,10 +2753,10 @@ function ContextMenu({ menu, onClose }: { menu: MenuState; onClose: () => void }
         move(choices[choices.length - 1]);
         break;
       case "ArrowRight":
-        if (!inSub && focus !== null && (items[focus] as Exclude<MenuEntry, "-">).children) {
+        if (!inSub && current !== null && (items[current] as Exclude<MenuEntry, "-">).children) {
           setKeyboard(true);
-          setSub(focus);
-          setSubFocus(usable((items[focus] as Exclude<MenuEntry, "-">).children!)[0] ?? 0);
+          setSub(current);
+          setSubFocus(usable((items[current] as Exclude<MenuEntry, "-">).children!)[0] ?? 0);
         }
         break;
       case "ArrowLeft":

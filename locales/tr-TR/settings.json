@@ -8,13 +8,15 @@
     "data": "Veriler ve geçmiş",
     "ai": "Yapay zekâ erişimi",
     "rules": "Kurallar",
-    "update": "Güncellemeler"
+    "update": "Güncellemeler",
+    "transfer": "İçe ve dışa aktarma"
   },
   "toggle": {
     "on": "Açık",
     "off": "Kapalı"
   },
   "refreshStatus": "Durumu yenile",
+  "errorHelp": "Nasıl düzeltilir",
   "vitals": {
     "title": "İşlem özeti bandı",
     "desc": "Otomatik mod, pencerede yer kalmadığında özet bandını daraltır.",
@@ -87,8 +89,8 @@
     "navigation": "Sayfa değiştir",
     "cyclePages": "Sonraki / önceki sayfa",
     "pauseTitle": "Basılı tutarken duraklat",
-    "searchTitle": "İşlem ara",
-    "search": "İşlem aramasına gidin. / tuşu yazı yazmıyorken de çalışır; İşlemler sayfasında bir harf veya rakam yazmak aramayı başlatır.",
+    "searchTitle": "Ara",
+    "search": "Geçerli sayfada arayın; sayfada arama kutusu yoksa işlem aramasına gidin. / tuşu yazı yazmıyorken de çalışır; İşlemler sayfasında bir harf veya rakam yazmak aramayı başlatır.",
     "runTask": "Herhangi bir sayfadan bir program başlatın veya bir dosya ya da klasör açın. Yazı yazarken çalışmaz.",
     "pause": "İşlemler veya Performans'ta güncellemeleri duraklatmak için basılı tutun; önceki duruma dönmek için bırakın.",
     "end": "Seçili işlemi veya uygulama grubunu onayla sonlandırın.",
@@ -561,7 +563,8 @@
     },
     "notify": {
       "title": "Güncelleme olduğunda bana bildir",
-      "desc": "Pencere sistem tepsisinde gizliyken veya önde değilken yeni sürümleri bir Windows bildirimi duyurur. Yenilikleri görmek için tıklayın. Kapalıyken bildirimi yalnızca pencere gösterir."
+      "desc": "Pencere sistem tepsisinde gizliyken veya önde değilken yeni sürümleri bir Windows bildirimi duyurur. Yenilikleri görmek için tıklayın. Kapalıyken bildirimi yalnızca pencere gösterir.",
+      "trayHidden": "Sistem tepsisi simgesi gizli: yeni sürümler pencere açıldığında duyurulur."
     }
   },
   "about": {
@@ -651,10 +654,11 @@
   },
   "sensors": {
     "title": "Çekirdek sensörleri",
-    "desc": "Önce ayrıcalıklı hizmeti etkinleştirin. PawnIO sürücüsünü yüklemek, güncellemek veya başlatmak için yönetici izni gerekir. Bunu kapatmak, Argus'un çekirdek sensörü toplamasını durdurur ve sürücüyü yüklü bırakır.",
+    "desc": "CPU sıcaklığını, çekirdek başına frekans ve voltajları, güç sınırlarını ve anakart fan hızlarını okur. Önce ayrıcalıklı hizmeti etkinleştirin. PawnIO sürücüsünü yüklemek, güncellemek veya başlatmak için yönetici izni gerekir. Bunu kapatmak, Argus'un çekirdek sensörü toplamasını durdurur ve sürücüyü yüklü bırakır.",
     "off": "Kapalı; Windows sensörleri kullanılabilir olmaya devam eder.",
     "driver": "PawnIO web sitesi",
-    "preparing": "Sürücü hazırlanıyor. Gösterilirse yönetici istemini tamamlayın; ilk yükleme bir paket indirir."
+    "preparing": "Sürücü hazırlanıyor. Gösterilirse yönetici istemini tamamlayın; ilk yükleme bir paket indirir.",
+    "needService": "Önce ayrıcalıklı hizmeti yükleyin, ardından bunu etkinleştirin."
   },
   "administrator": {
     "development": "Kalıcı yönetici yetkilendirmesi, geliştirme anında yeniden yüklemesiyle kullanılamaz. Bir sürüm derlemesi kullanın.",
@@ -751,5 +755,30 @@
   "search": {
     "placeholder": "Ayarlarda ara",
     "noMatch": "Eşleşen ayar yok"
+  },
+  "transfer": {
+    "title": "Yapılandırma dosyası",
+    "desc": "Başka bir bilgisayarda veya yeniden kurulum sonrasında içe aktarmak üzere ayarları ve arayüz tercihlerini bir dosyaya dışa aktarır. İçe aktarma sonrasında Argus yeniden başlatılır.",
+    "excluded": "Kaydedilen geçmiş, oturum açıldığında başlatma, yönetici olarak çalıştırma, çekirdek sensörleri, yapay zekâ erişimi, geçmiş klasörü, donanım hızlandırma ve ekran kartı seçimi ile pencere ve masaüstü izleyicisinin ekrandaki konumları dahil edilmez.",
+    "export": "Dışa aktar…",
+    "import": "İçe aktar…",
+    "filter": "Argus yapılandırması",
+    "fileStem": "Argus yapilandirmasi",
+    "exported": "Yapılandırma dosyası dışa aktarıldı.",
+    "confirm": {
+      "title": "Yapılandırmayı içe aktar",
+      "body": "Mevcut ayarlar ve arayüz tercihleri değiştirilecek, ardından Argus yeniden başlatılacaktır.\n\nArgus {version} sürümünden dışa aktarıldı, {time}",
+      "action": "İçe aktar ve yeniden başlat"
+    },
+    "error": {
+      "export": "Yapılandırma dosyası dışa aktarılamadı: {error}",
+      "read": "Yapılandırma dosyası okunamadı: {error}",
+      "tooLarge": "Yapılandırma dosyası 4 MiB sınırını aştığından içe aktarılamıyor.",
+      "notConfig": "Seçilen dosya bir Argus yapılandırma dosyası değil.",
+      "newerVersion": "Bu yapılandırma dosyası daha yeni bir Argus sürümü tarafından dışa aktarılmış. Lütfen önce Argus uygulamasını güncelleyin.",
+      "corrupt": "Yapılandırma dosyasının içeriği bozuk olduğundan içe aktarılamıyor.",
+      "apply": "Yapılandırma içe aktarılamadı: {error}",
+      "restart": "Yapılandırma içe aktarıldı ancak Argus yeniden başlatılamadı: {error}"
+    }
   }
 }

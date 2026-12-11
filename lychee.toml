@@ -10,6 +10,11 @@ scheme = ["https", "http"]
 include_verbatim = false
 # .github is named on the command line.
 hidden = true
+# Links starting with / (.github/CONTRIBUTING.md, .github/SECURITY.md) count
+# from the repository root, as GitHub's Contributing and Security tabs read
+# them: resolve them from the checkout's root instead of failing as unknown
+# local files.
+root_dir = "."
 
 # A rate-limited site (429) is there all the same.
 accept = ["100..=103", "200..=299", "429"]

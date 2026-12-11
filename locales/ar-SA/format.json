@@ -1,0 +1,17 @@
+{
+  "missing": "—",
+  "uptime": {
+    "days": "{days} ي {hours} س",
+    "hours": "{hours} س {minutes} د",
+    "minutes": "{minutes} د {seconds} ث"
+  },
+  "uptimeExact": "{days}<u>ي</u> {clock}",
+  "sinceBoot": "عند بدء تشغيل النظام",
+  "monthDay": "{day} {month}",
+  "monthNames": "يناير فبراير مارس أبريل مايو يونيو يوليو أغسطس سبتمبر أكتوبر نوفمبر ديسمبر",
+  "dateTime": "{date}، {time}",
+  "range": {
+    "times": "{from} – {to}",
+    "dates": "{from} – {to}"
+  }
+}

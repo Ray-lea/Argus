@@ -70,11 +70,29 @@
     "frFR": "Français",
     "ruRU": "Русский",
     "trTR": "Türkçe",
-    "ptBR": "Português (Brasil)"
+    "ptBR": "Português (Brasil)",
+    "heIL": "עברית",
+    "ukUA": "Українська",
+    "arSA": "العربية"
   },
   "build": {
     "development": "Entwicklungsversion",
     "test": "Beta",
     "stable": "Stabil"
+  },
+  "sensorGap": {
+    "off": "Aus",
+    "failing": "Nicht verfügbar",
+    "unsupported": "Nicht unterstützt",
+    "enable": "Aktivieren",
+    "repair": "Beheben",
+    "tag": "Erfordert Kernelsensoren",
+    "offReason": "Unter Einstellungen → Berechtigungen aktivieren; erfordert den privilegierten Dienst.",
+    "offTitle": "Kernelsensoren aktivieren, um die CPU-Temperatur anzuzeigen",
+    "offBody": "Wird von den Sensoren im Prozessor gelesen, die außerdem Temperaturen je Kern, Spannungen und Leistungsgrenzen liefern. Erfordert den privilegierten Dienst und eine einmalige Freigabe zur Installation des PawnIO-Treibers.",
+    "failingTitle": "Kernelsensoren sind nicht verfügbar",
+    "unsupportedTitle": "Die CPU-Temperatur kann auf diesem Prozessor nicht gelesen werden",
+    "chosenOff": "Messwerte mit diesem Zeichen zeigen „{word}“, bis die Kernelsensoren aktiviert sind.",
+    "chosenFailing": "Kernelsensoren sind nicht verfügbar; Messwerte mit diesem Zeichen zeigen „{word}“."
   }
 }

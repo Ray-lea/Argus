@@ -301,12 +301,18 @@ impl SettingsStore {
     }
 }
 
+/// Sparse JSON object for `settings`: only fields that differ from the
+/// defaults, within groups of settings as well.
+pub(super) fn saved_value(settings: &Settings) -> serde_json::Result<serde_json::Value> {
+    let mut value = serde_json::to_value(settings)?;
+    without_defaults(&mut value, &serde_json::to_value(Settings::default())?);
+    Ok(value)
+}
+
 /// The file's contents for `settings`: what differs from the defaults,
 /// within groups of settings as well.
 pub(super) fn saved(settings: &Settings) -> serde_json::Result<Vec<u8>> {
-    let mut value = serde_json::to_value(settings)?;
-    without_defaults(&mut value, &serde_json::to_value(Settings::default())?);
-    serde_json::to_vec_pretty(&value)
+    serde_json::to_vec_pretty(&saved_value(settings)?)
 }
 
 fn without_defaults(value: &mut serde_json::Value, default: &serde_json::Value) {

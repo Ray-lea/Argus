@@ -214,8 +214,7 @@
     "serviceHint": "L’enregistrement commence à la première mesure après l’activation du service. Les périodes antérieures restent vides.",
     "install": "Installer le service privilégié…",
     "sensorsState": "Capteurs du noyau : {state}",
-    "sensorsOff": "Les capteurs du noyau sont désactivés",
-    "permissions": "Ouvrir les autorisations"
+    "sensorsOff": "Les capteurs du noyau sont désactivés"
   },
   "tip": {
     "second": "Mesure par seconde",

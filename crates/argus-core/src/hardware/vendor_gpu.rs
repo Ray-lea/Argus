@@ -40,6 +40,7 @@ pub enum GpuPowerSource {
     IgclChip,
     Rapl,
     RaplMsr,
+    AdlGfx,
 }
 
 impl GpuPowerSource {
@@ -48,6 +49,7 @@ impl GpuPowerSource {
             Self::Nvml => "nvml",
             Self::AdlBoard => "adlBoard",
             Self::AdlChip => "adlChip",
+            Self::AdlGfx => "adlGfx",
             Self::Igcl => "igcl",
             Self::IgclChip => "igclChip",
             Self::Rapl => "rapl",
@@ -68,12 +70,82 @@ pub(super) struct Reading {
     pub voltage: Option<u32>,
 }
 
+/// One adapter's answer: the request it answers, when its driver was read,
+/// and the readings.
 #[cfg(windows)]
-type Cache = Arc<Mutex<Option<(Instant, Vec<(Pci, Reading)>)>>>;
+#[derive(Clone)]
+struct Reply {
+    pci: Pci,
+    asked: Instant,
+    read: Instant,
+    reading: Reading,
+}
+
+#[cfg(windows)]
+type Cache = Arc<Mutex<Vec<Reply>>>;
+
+/// The replies whose driver read lies within `timeout` of `now`, each with
+/// the request it answers. Order follows the request and freshness the read:
+/// a request can wait seconds while the worker loads the vendor libraries.
+#[cfg(windows)]
+fn fresh(cache: &[Reply], now: Instant, timeout: Duration) -> Vec<(Pci, Instant, Reading)> {
+    cache
+        .iter()
+        .filter(|reply| now.saturating_duration_since(reply.read) < timeout)
+        .map(|reply| (reply.pci, reply.asked, reply.reading.clone()))
+        .collect()
+}
+
+/// Driver reads can be twenty seconds apart while idle. Keep each adapter's
+/// reply until it is asked again, then allow the worker time to answer. An
+/// actual reply with missing fields supersedes the previous one immediately.
+#[cfg(windows)]
+#[derive(Default)]
+pub(super) struct VendorSlot {
+    reading: Option<Reading>,
+    after: Option<Instant>,
+    waiting: Option<Instant>,
+}
+
+#[cfg(windows)]
+impl VendorSlot {
+    pub fn clear(&mut self, now: Instant) {
+        *self = Self {
+            after: Some(now),
+            ..Self::default()
+        };
+    }
+
+    pub fn sample(
+        &mut self,
+        now: Instant,
+        timeout: Duration,
+        asked: bool,
+        reply: Option<(Instant, &Reading)>,
+    ) -> Option<&Reading> {
+        if let Some((at, reading)) = reply
+            && self.after.is_none_or(|after| at > after)
+        {
+            self.reading = Some(reading.clone());
+            self.after = Some(at);
+            self.waiting = None;
+        }
+        if self
+            .waiting
+            .is_some_and(|since| now.duration_since(since) >= timeout)
+        {
+            self.reading = None;
+        }
+        if asked {
+            self.waiting.get_or_insert(now);
+        }
+        self.reading.as_ref()
+    }
+}
 
 #[cfg(windows)]
 enum Request {
-    Sample(Vec<Pci>),
+    Sample(Instant, Vec<Pci>),
     Refresh,
 }
 
@@ -108,7 +180,7 @@ impl VendorGpu {
                 crate::privilege::lower_current_thread_priority();
                 let mut amd = crate::diagnostics::startup_phase("vendor.adl", adl::Adl::load);
                 let mut intel = crate::diagnostics::startup_phase("vendor.igcl", igcl::Igcl::load);
-                let mut last: Option<Instant> = None;
+                let mut last = std::collections::HashMap::<Pci, Instant>::new();
                 while let Ok(request) = rx.recv() {
                     if worker_refresh.swap(false, Ordering::AcqRel) {
                         // Tear down old SDK handles before initializing fresh ones so
@@ -117,17 +189,21 @@ impl VendorGpu {
                         drop(intel.take());
                         amd = adl::Adl::load();
                         intel = igcl::Igcl::load();
-                        last = None;
+                        last.clear();
                         if let Ok(mut cache) = output.lock() {
-                            *cache = None;
+                            cache.clear();
                         }
                     }
-                    if let Request::Sample(asked) = request {
-                        if last.is_some_and(|at| at.elapsed() < Duration::from_millis(500)) {
+                    if let Request::Sample(at, mut asked) = request {
+                        // Another adapter's polling must not consume the only
+                        // read of an idle GPU for the next twenty seconds.
+                        last.retain(|_, at| at.elapsed() < Duration::from_millis(500));
+                        asked.retain(|pci| !last.contains_key(pci));
+                        if asked.is_empty() {
                             continue;
                         }
                         let started = Instant::now();
-                        last = Some(started);
+                        last.extend(asked.iter().map(|pci| (*pci, started)));
                         let mut readings = Vec::new();
                         if let Some(amd) = &mut amd {
                             readings.extend(amd.sample(&asked));
@@ -135,8 +211,16 @@ impl VendorGpu {
                         if let Some(intel) = &mut intel {
                             readings.extend(intel.sample(&asked));
                         }
-                        if let Ok(mut cache) = output.lock() {
-                            *cache = Some((started, readings));
+                        if !readings.is_empty()
+                            && let Ok(mut cache) = output.lock()
+                        {
+                            cache.retain(|reply| !asked.contains(&reply.pci));
+                            cache.extend(readings.into_iter().map(|(pci, reading)| Reply {
+                                pci,
+                                asked: at,
+                                read: started,
+                                reading,
+                            }));
                         }
                     }
                 }
@@ -156,23 +240,20 @@ impl VendorGpu {
 
     /// The readings of the last round, and a request for the next one about
     /// the adapters in `asked`; none are asked about when it is empty.
-    pub fn sample(&self, interval: Duration, asked: Vec<Pci>) -> Vec<(Pci, Reading)> {
-        // Read first: the next round replaces the readings of adapters it
-        // leaves out.
+    pub fn sample(
+        &self,
+        now: Instant,
+        timeout: Duration,
+        asked: Vec<Pci>,
+    ) -> Vec<(Pci, Instant, Reading)> {
         let readings = self
             .cache
             .try_lock()
             .ok()
-            .and_then(|cache| {
-                cache.as_ref().and_then(|(at, values)| {
-                    (at.elapsed()
-                        < interval.clamp(Duration::from_secs(1), Duration::from_secs(5)) * 3)
-                        .then(|| values.clone())
-                })
-            })
+            .map(|cache| fresh(&cache, now, timeout))
             .unwrap_or_default();
         if !asked.is_empty() {
-            let _ = self.tx.try_send(Request::Sample(asked));
+            let _ = self.tx.try_send(Request::Sample(now, asked));
         }
         readings
     }
@@ -241,6 +322,80 @@ fn energy_watts(previous: &mut Option<(u64, u64)>, energy: u64, time: u64) -> Op
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn idle_refresh_keeps_watts_until_the_reply_or_timeout() {
+        let start = Instant::now();
+        let at = |s| start + Duration::from_secs(s);
+        let watts = |n| Reading {
+            watts: Some(n),
+            ..Reading::default()
+        };
+        let mut slot = VendorSlot::default();
+        let mut tick = |s, asked, reply: Option<(u64, Reading)>| {
+            slot.sample(
+                at(s),
+                Duration::from_secs(3),
+                asked,
+                reply.as_ref().map(|(s, r)| (at(*s), r)),
+            )
+            .and_then(|r| r.watts)
+        };
+        assert_eq!(tick(0, true, None), None);
+        assert_eq!(tick(1, false, Some((0, watts(3.0)))), Some(3.0));
+        assert_eq!(tick(19, false, None), Some(3.0));
+        assert_eq!(tick(20, true, None), Some(3.0));
+        assert_eq!(tick(21, false, Some((20, watts(0.0)))), Some(0.0));
+        assert_eq!(tick(40, true, None), Some(0.0));
+        assert_eq!(tick(43, false, Some((20, watts(0.0)))), None);
+        assert_eq!(tick(60, true, None), None);
+        assert_eq!(tick(61, true, Some((60, watts(2.0)))), Some(2.0));
+        assert_eq!(tick(62, false, Some((61, Reading::default()))), None);
+        slot.clear(at(63));
+        assert!(
+            slot.sample(
+                at(64),
+                Duration::from_secs(3),
+                true,
+                Some((at(61), &watts(2.0)))
+            )
+            .is_none()
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_reply_delayed_by_library_loading_is_still_shown() {
+        let start = Instant::now();
+        let at = |s| start + Duration::from_secs(s);
+        let timeout = Duration::from_secs(3);
+        let reply = |pci, asked, read| Reply {
+            pci,
+            asked: at(asked),
+            read: at(read),
+            reading: Reading {
+                watts: Some(4.0),
+                ..Reading::default()
+            },
+        };
+        // Asked at 0, read at 5 once the libraries loaded: fresh at 6, and
+        // still answering the request of 0. A read 4 s old is not.
+        let cache = [reply((3, 0, 0), 0, 5), reply((4, 0, 0), 2, 2)];
+        let replies = fresh(&cache, at(6), timeout);
+        assert_eq!(replies.len(), 1);
+        let (pci, asked, reading) = &replies[0];
+        assert_eq!((*pci, *asked), ((3, 0, 0), at(0)));
+        // The slot gave up waiting at 3, and takes the late reply at 6.
+        let mut slot = VendorSlot::default();
+        assert!(slot.sample(at(0), timeout, true, None).is_none());
+        assert!(slot.sample(at(3), timeout, false, None).is_none());
+        assert_eq!(
+            slot.sample(at(6), timeout, false, Some((*asked, reading)))
+                .and_then(|r| r.watts),
+            Some(4.0)
+        );
+    }
 
     #[test]
     fn energy_deltas_use_device_time_and_discard_resets() {

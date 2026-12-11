@@ -75,9 +75,10 @@ impl Desktop {
                 "MCP".to_owned(),
             ],
         ));
-        cards.push(self.ai_status_card(on));
-        cards.push(self.ai_prompt_card(cx));
-        cards.push(self.ai_client_card(cx));
+        // How it stands and how a client is set up matter only while it is on.
+        cards.push(self.ai_status_card(on).folded("aiAccessStatus", on));
+        cards.push(self.ai_prompt_card(cx).folded("aiAccessPrompt", on));
+        cards.push(self.ai_client_card(cx).folded("aiAccessClient", on));
     }
 
     /// A button that copies `text`, named `what` in the toast; inert until
@@ -202,7 +203,9 @@ impl Desktop {
                 self.glyph("PulseIcon"),
                 label("settings.ai.status.title"),
                 Some(said.clone().into_any_element()),
-                failure.map(|code| tr!("settings.ai.status.failed", code = code.to_string())),
+                failure.map(|code| {
+                    tr!("settings.ai.status.failed", code = code.to_string()).into_any_element()
+                }),
                 vec![self.state_pill(label(state), tone)],
             ),
             [label("settings.ai.status.title"), said, label(state)],

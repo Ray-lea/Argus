@@ -52,6 +52,43 @@ pub(crate) fn identity(process: HANDLE) -> Option<Identity> {
     })
 }
 
+/// The full name of the package an executable is installed in, from its path
+/// (`…\WindowsApps\<full name>\…`): for a process whose identity cannot be
+/// read, such as a packaged service running as LocalSystem under a standard
+/// token. Task Manager, elevated, reads that identity and puts the service in
+/// its app's row.
+pub(crate) fn installed_in(path: &str) -> Option<&str> {
+    let mut parts = path.split(['\\', '/']);
+    while let Some(part) = parts.next() {
+        if part.eq_ignore_ascii_case("WindowsApps") {
+            let name = parts.next()?;
+            // The executable is inside the package folder, not the folder itself.
+            parts.next()?;
+            return full_name_like(name).then_some(name);
+        }
+    }
+    None
+}
+
+/// `Name_Version_Architecture_ResourceId_PublisherId`: the parts hold no `_`.
+fn full_name_like(name: &str) -> bool {
+    let fields: Vec<&str> = name.split('_').collect();
+    let [package, version, arch, _resource, publisher] = fields[..] else {
+        return false;
+    };
+    let numbers: Vec<&str> = version.split('.').collect();
+    !package.is_empty()
+        && numbers.len() == 4
+        && numbers
+            .iter()
+            .all(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+        && ["x86", "x64", "arm", "arm64", "neutral"]
+            .iter()
+            .any(|a| arch.eq_ignore_ascii_case(a))
+        && publisher.len() == 13
+        && publisher.bytes().all(|b| b.is_ascii_alphanumeric())
+}
+
 /// What the shell calls a packaged app, and which of its processes go by it.
 #[derive(Debug, Default)]
 pub struct AppMeta {
@@ -59,6 +96,9 @@ pub struct AppMeta {
     pub name: Option<Arc<str>>,
     /// The manifest's `Executable`, lowercase with backslashes, relative to the package.
     executable: Option<Box<str>>,
+    /// Start lists the app: its manifest does not set `AppListEntry="none"`,
+    /// as shell parts such as Start, Search and the lock screen do.
+    pub listed: bool,
 }
 
 impl AppMeta {
@@ -83,8 +123,12 @@ pub(crate) fn resolve(identity: &Identity) -> AppMeta {
         return AppMeta::default();
     };
     let app = identity.aumid.split_once('!').map_or("", |(_, app)| app);
+    let entry = manifest(&identity.full_name)
+        .and_then(|xml| application(&xml, app))
+        .unwrap_or_default();
     AppMeta {
-        executable: executable(&identity.full_name, app),
+        executable: entry.executable,
+        listed: entry.listed,
         name: Some(name.into()),
     }
 }
@@ -110,8 +154,17 @@ fn attribute(node: &IXmlNode, name: &str) -> String {
         .unwrap_or_default()
 }
 
-/// `Executable` of the app `app` in the package's manifest.
-fn executable(full_name: &str, app: &str) -> Option<Box<str>> {
+/// What a package's manifest says of one of its apps.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Application {
+    /// `Executable`, lowercase with backslashes.
+    executable: Option<Box<str>>,
+    /// `VisualElements` does not set `AppListEntry="none"`.
+    listed: bool,
+}
+
+/// The installed package's `AppxManifest.xml`.
+fn manifest(full_name: &str) -> Option<String> {
     let name = wide(full_name);
     let mut path = vec![0u16; 512];
     let mut length = path.len() as u32;
@@ -128,8 +181,11 @@ fn executable(full_name: &str, app: &str) -> Option<Box<str>> {
     if status != 0 {
         return None;
     }
-    let xml =
-        std::fs::read_to_string(Path::new(&from_wide(&path)).join("AppxManifest.xml")).ok()?;
+    std::fs::read_to_string(Path::new(&from_wide(&path)).join("AppxManifest.xml")).ok()
+}
+
+/// The app `app` in the manifest `xml`.
+fn application(xml: &str, app: &str) -> Option<Application> {
     // Not `XmlDocument::new()`: its process-wide factory cache outlives the
     // apartment of a metadata store that has been dropped (`util::activate`).
     let document = activate::<XmlDocument>().ok()?;
@@ -147,12 +203,24 @@ fn executable(full_name: &str, app: &str) -> Option<Box<str>> {
             "/*[local-name()='Package']/*[local-name()='Applications']/*[local-name()='Application']",
         ))
         .ok()?;
-    let executable = apps
-        .into_iter()
-        .find(|node| attribute(node, "Id") == app)
-        .map(|node| attribute(&node, "Executable"))?;
-    let executable = executable.trim().replace('/', "\\").to_lowercase();
-    (!executable.is_empty()).then(|| executable.into())
+    let node = apps.into_iter().find(|node| attribute(node, "Id") == app)?;
+    let executable = attribute(&node, "Executable")
+        .trim()
+        .replace('/', "\\")
+        .to_lowercase();
+    // `uap:VisualElements` in today's manifests, `VisualElements` in older ones.
+    let listed = node
+        .SelectSingleNode(&HSTRING::from("*[local-name()='VisualElements']"))
+        .ok()
+        .is_some_and(|visual| {
+            !attribute(&visual, "AppListEntry")
+                .trim()
+                .eq_ignore_ascii_case("none")
+        });
+    Some(Application {
+        executable: (!executable.is_empty()).then(|| executable.into()),
+        listed,
+    })
 }
 
 #[cfg(test)]
@@ -164,6 +232,7 @@ mod tests {
         let app = AppMeta {
             name: Some("App".into()),
             executable: Some(r"app\main.exe".into()),
+            listed: true,
         };
         let root = r"C:\Program Files\WindowsApps\Example_1.0.0.0_x64__abc";
         let named = |path: &str| app.name_for(Some(path)).is_some();
@@ -176,7 +245,87 @@ mod tests {
         let unnamed = AppMeta {
             name: None,
             executable: Some("main.exe".into()),
+            listed: true,
         };
         assert!(unnamed.name_for(Some(r"C:\main.exe")).is_none());
+    }
+
+    #[test]
+    fn a_package_folder_names_the_package() {
+        let full = "Contoso.Notes_1.2.30.0_x64__8wekyb3d8bbwe";
+        let installed = |path: &str| installed_in(path).map(str::to_owned);
+        assert_eq!(
+            installed(&format!(r"C:\Program Files\WindowsApps\{full}\app\svc.exe")),
+            Some(full.to_owned())
+        );
+        assert_eq!(
+            installed(&format!(r"\\?\D:\windowsapps\{full}\svc.exe")),
+            Some(full.to_owned())
+        );
+        let bundle = "Contoso.Notes_1.2.30.0_neutral_~_8wekyb3d8bbwe";
+        assert_eq!(
+            installed(&format!(r"C:\Program Files\WindowsApps\{bundle}\svc.exe")),
+            Some(bundle.to_owned())
+        );
+        // Not a package folder, or no executable inside one.
+        assert_eq!(
+            installed(r"C:\Program Files\WindowsApps\Deleted\svc.exe"),
+            None
+        );
+        assert_eq!(
+            installed(r"C:\Program Files\WindowsApps\Contoso.Notes_8wekyb3d8bbwe\svc.exe"),
+            None
+        );
+        assert_eq!(
+            installed(&format!(r"C:\Program Files\WindowsApps\{full}")),
+            None
+        );
+        assert_eq!(
+            installed(&format!(r"C:\Program Files\Contoso\{full}\svc.exe")),
+            None
+        );
+        assert_eq!(
+            installed(r"C:\Program Files\WindowsApps\Contoso_1.0.0_x64__8wekyb3d8bbwe\a.exe"),
+            None
+        );
+    }
+
+    #[test]
+    fn the_manifest_tells_which_apps_start_lists() {
+        let xml = "\u{feff}<?xml version=\"1.0\" encoding=\"utf-8\"?>
+<Package xmlns=\"http://schemas.microsoft.com/appx/manifest/foundation/windows10\"
+    xmlns:uap=\"http://schemas.microsoft.com/appx/manifest/uap/windows10\">
+  <Applications>
+    <Application Id=\"App\" Executable=\"App/Main.exe\">
+      <uap:VisualElements DisplayName=\"Contoso\" />
+    </Application>
+    <Application Id=\"Shell\" Executable=\"Shell.exe\">
+      <uap:VisualElements DisplayName=\"Shell\" AppListEntry=\"none\" />
+    </Application>
+    <Application Id=\"Default\" Executable=\"Default.exe\">
+      <VisualElements DisplayName=\"Default\" AppListEntry=\"default\" />
+    </Application>
+    <Application Id=\"Headless\" Executable=\"\" />
+  </Applications>
+</Package>";
+        // The XML parser is a Windows Runtime class: it needs an apartment.
+        let _ = unsafe {
+            windows::Win32::System::Com::CoInitializeEx(
+                None,
+                windows::Win32::System::Com::COINIT_APARTMENTTHREADED,
+            )
+        };
+        let entry = |app| application(xml, app);
+        assert_eq!(
+            entry("App"),
+            Some(Application {
+                executable: Some(r"app\main.exe".into()),
+                listed: true,
+            })
+        );
+        assert_eq!(entry("Shell").map(|a| a.listed), Some(false));
+        assert_eq!(entry("Default").map(|a| a.listed), Some(true));
+        assert_eq!(entry("Headless"), Some(Application::default()));
+        assert_eq!(entry("Missing"), None);
     }
 }

@@ -167,13 +167,19 @@
 
 ### 应用包
 
-`package.rs` 读取 MSIX 包的 AUMID、包全名和本地化显示名，并用清单的 `Executable` 识别应用主进程；其他进程保留各自的文件描述。新进程出现时，`process.rs` 用缓存的查询句柄读取应用包标识，每个约 5 µs。
+`package.rs` 读取 MSIX 包的 AUMID、包全名和本地化显示名，并用清单的 `Executable` 识别应用主进程、用 `VisualElements` 的 `AppListEntry` 判断开始菜单是否列出该应用；其他进程保留各自的文件描述。新进程出现时，`process.rs` 用缓存的查询句柄读取应用包标识，每个约 5 µs。
+
+进程行的 `app_id` 为 AUMID，按应用视图据此合并同一应用的进程（`argus_view_logic::model::AppKeys`）。外壳不认识的 AUMID（各应用包 Runtime Broker 的专用标识）在解析后清除，进程只保留 `package`；解析完成前先按 AUMID 分组。`listed_app` 标记开始菜单列出的应用的主进程，被 Windows 冻结后仍归入**应用**分组。
+
+普通权限打不开的进程读不到应用包标识，如以 LocalSystem 运行的打包服务。这类进程的映像位于 `WindowsApps\<包全名>\` 下时，取该包全名作为 `package`，按应用视图把它归入该包唯一运行的应用。
 
 应用包的名称由 `meta.rs` 的另一后台线程解析，按包版本与应用缓存。外壳解析每个应用约 10–50 ms，放在单独的线程中不拖慢图标。名称解析最多等待 3 秒。
 
 ### WebView2 进程
 
 `webview.rs` 识别其他应用启动的 WebView2 进程，按父进程、创建时间、会话和运行时路径归组，解析结果按实例缓存。启动参数读取失败时最多尝试三次。快照仅包含宿主名称、图标和进程角色。WebView2 进程的命令行复用解析时读到的值。
+
+与系统任务管理器相同，按应用视图把同一运行时实例的 WebView2 进程显示为单独的一行，不并入启动它的程序。应用包宿主的 WebView2 继承宿主的 AUMID，按应用包合并。
 
 ### 应用窗口
 
@@ -192,6 +198,21 @@
 校验时打开的进程句柄保持到定位窗口之后，期间 PID 不会被复用。当前账户无法打开的进程（其他账户或受保护的进程）改为在定位窗口之后读取进程快照，仍列出同一实例时才执行；读取失败时返回 `AccessDenied`，不向窗口发送任何操作。
 
 准星拾取使用的 `app_windows::pick_at` 同样按 Z 序枚举顶层窗口，跳过不可见、最小化、被 DWM 隐藏以及鼠标穿透的分层叠层窗口。命中范围优先取 `DWMWA_EXTENDED_FRAME_BOUNDS` 与窗口自定义裁剪区，并将停止响应的替代窗口（`HungWindowFromGhostWindow`）及 `ApplicationFrameWindow` 解析到实际所属进程实例。
+
+### 分类
+
+按名称排序时的三类分组沿用系统任务管理器的规则（Windows 11 26300 上实测，名单取自 `Taskmgr.exe`）。进程行带两个 Windows 标记：
+
+- `windows_core`：**Windows 进程**分组，由 `process/category.rs` 判断。进程须是关键进程（`IsProcessCritical`）、内核伪进程，或是系统任务管理器固定列出的系统程序。
+- `windows_process`：系统目录内具有 Windows 组件版本信息的程序与内核伪进程，范围更大，供**隐藏系统进程**、泄漏检测与自动化接口使用。
+
+固定列出的系统程序包括 Windows 目录下的 `explorer.exe`，以及 `System32` 下的 `svchost.exe`、`csrss.exe`、`lsass.exe`、`dwm.exe`、`conhost.exe`、`sihost.exe` 等会话与服务程序。名单另含后台任务宿主、`WerFault.exe`，以及 Internet Explorer 与旧版 Defender 目录下的程序，完整名单见源码。路径按 Windows 目录与 Program Files 目录比较，不区分大小写。
+
+关键标记用缓存的查询句柄读取，每次约 0.3 µs。服务宿主在启动服务时才把自己标为关键进程，因此每个实例在前 10 次采样中重复读取，读到后不再读取。当前账户无法打开的进程只按路径与内核伪进程判断。
+
+按应用视图的合并（`model::AppKeys`）同样沿用系统任务管理器的规则。应用包进程按 AUMID 或包全名合并，WebView2 按运行时实例合并。其余进程的父进程名称相同（不区分大小写，不比较路径）且先于它启动时，归入父进程所在的行，沿父进程链合并到链首；链首是应用包进程时整条链归入该应用。进程启动或退出时，界面时间线重新计算全部进程所属的行。
+
+界面按一行的全部成员决定分类（`model::SectionKind::of`）。任一成员拥有任务栏窗口，或是被冻结的开始菜单应用主进程（`ProcessRow::in_apps`），整行归入**应用**。除 WebView2 外的成员全部为 `windows_core` 时归入 **Windows 进程**，其余为**后台进程**。历史页的实时分类使用同一组标记。
 
 ## 每进程资源
 

@@ -8,13 +8,15 @@
     "data": "Daten und Verlauf",
     "ai": "KI-Zugriff",
     "rules": "Regeln",
-    "update": "Updates"
+    "update": "Updates",
+    "transfer": "Import und Export"
   },
   "toggle": {
     "on": "Ein",
     "off": "Aus"
   },
   "refreshStatus": "Status aktualisieren",
+  "errorHelp": "Lösung anzeigen",
   "vitals": {
     "title": "Ressourcenübersicht",
     "desc": "Der Automatikmodus klappt die Übersicht ein, wenn im Fenster nicht genug Platz ist.",
@@ -87,8 +89,8 @@
     "navigation": "Seiten wechseln",
     "cyclePages": "Nächste / vorherige Seite",
     "pauseTitle": "Anhalten, solange gedrückt",
-    "searchTitle": "Prozesse suchen",
-    "search": "Gehen Sie zur Prozesssuche. Die /-Taste funktioniert auch, wenn Sie nichts eingeben. Wenn Sie auf der Seite „Prozesse“ einen Buchstaben oder eine Ziffer eingeben, wird eine Suche gestartet.",
+    "searchTitle": "Suchen",
+    "search": "Die aktuelle Seite durchsuchen oder auf Seiten ohne Suchfeld zur Prozesssuche wechseln. Die /-Taste funktioniert auch, wenn Sie nichts eingeben. Wenn Sie auf der Seite „Prozesse“ einen Buchstaben oder eine Ziffer eingeben, wird eine Suche gestartet.",
     "runTask": "Starten Sie auf jeder Seite ein Programm oder öffnen Sie eine Datei oder einen Ordner. Nicht während der Texteingabe.",
     "pause": "Halten Sie gedrückt, um Aktualisierungen von Prozessen oder Leistung anzuhalten; beim Loslassen gilt wieder der vorherige Zustand.",
     "end": "Beenden Sie den ausgewählten Prozess oder die ausgewählte App-Gruppe mit Bestätigung.",
@@ -561,7 +563,8 @@
     },
     "notify": {
       "title": "Bei neuen Versionen benachrichtigen",
-      "desc": "Ist das Fenster im Infobereich ausgeblendet oder nicht im Vordergrund, meldet eine Windows-Benachrichtigung neue Versionen. Ein Klick darauf zeigt die Neuerungen. Ausgeschaltet zeigt nur das Fenster den Hinweis."
+      "desc": "Ist das Fenster im Infobereich ausgeblendet oder nicht im Vordergrund, meldet eine Windows-Benachrichtigung neue Versionen. Ein Klick darauf zeigt die Neuerungen. Ausgeschaltet zeigt nur das Fenster den Hinweis.",
+      "trayHidden": "Das Symbol im Infobereich ist ausgeblendet: Neue Versionen meldet das Fenster beim Öffnen."
     }
   },
   "about": {
@@ -651,10 +654,11 @@
   },
   "sensors": {
     "title": "Kernelsensoren",
-    "desc": "Aktivieren Sie zuerst den privilegierten Dienst. Für die Installation, Aktualisierung oder den Start des PawnIO-Treibers ist eine Administratorfreigabe erforderlich. Beim Ausschalten beendet Argus die Erfassung der Kernelsensoren; der Treiber bleibt installiert.",
+    "desc": "Liest CPU-Temperatur, Takt und Spannung je Kern, Leistungsgrenzen und Lüfterdrehzahlen des Mainboards. Aktivieren Sie zuerst den privilegierten Dienst. Für die Installation, Aktualisierung oder den Start des PawnIO-Treibers ist eine Administratorfreigabe erforderlich. Beim Ausschalten beendet Argus die Erfassung der Kernelsensoren; der Treiber bleibt installiert.",
     "off": "Aus; Windows-Sensoren bleiben verfügbar.",
     "driver": "PawnIO-Website",
-    "preparing": "Der Treiber wird vorbereitet. Bestätigen Sie eine gegebenenfalls angezeigte Administratorfreigabe. Bei der ersten Installation müssen Dateien heruntergeladen werden."
+    "preparing": "Der Treiber wird vorbereitet. Bestätigen Sie eine gegebenenfalls angezeigte Administratorfreigabe. Bei der ersten Installation müssen Dateien heruntergeladen werden.",
+    "needService": "Installieren Sie zuerst den privilegierten Dienst und aktivieren Sie dann diese Option."
   },
   "administrator": {
     "development": "Die dauerhafte Administratorautorisierung ist beim Hot-Reload der Entwicklung nicht verfügbar. Verwenden Sie einen Release-Build.",
@@ -751,5 +755,30 @@
   "search": {
     "placeholder": "Einstellungen suchen",
     "noMatch": "Keine passenden Einstellungen"
+  },
+  "transfer": {
+    "title": "Konfigurationsdatei",
+    "desc": "Einstellungen und Oberflächeneinstellungen in eine Datei exportieren, um sie auf einem anderen Computer oder nach einer Neuinstallation zu importieren. Argus wird nach dem Import neu gestartet.",
+    "excluded": "Nicht enthalten sind aufgezeichneter Verlauf, Autostart bei der Anmeldung, Ausführung als Administrator, Kernelsensoren, KI-Zugriff, der Verlaufsordner, Hardwarebeschleunigung und Grafikkartenauswahl sowie die Bildschirmpositionen von Fenster und Desktop-Monitor.",
+    "export": "Exportieren…",
+    "import": "Importieren…",
+    "filter": "Argus-Konfiguration",
+    "fileStem": "Argus-Konfiguration",
+    "exported": "Konfigurationsdatei wurde exportiert.",
+    "confirm": {
+      "title": "Konfiguration importieren",
+      "body": "Dadurch werden die aktuellen Einstellungen und Oberflächeneinstellungen ersetzt, anschließend wird Argus neu gestartet.\n\nExportiert aus Argus {version}, {time}",
+      "action": "Importieren und neu starten"
+    },
+    "error": {
+      "export": "Konfigurationsdatei konnte nicht exportiert werden: {error}",
+      "read": "Konfigurationsdatei konnte nicht gelesen werden: {error}",
+      "tooLarge": "Die Konfigurationsdatei überschreitet 4 MiB und kann nicht importiert werden.",
+      "notConfig": "Die ausgewählte Datei ist keine Argus-Konfigurationsdatei.",
+      "newerVersion": "Diese Konfigurationsdatei wurde von einer neueren Version von Argus exportiert. Aktualisieren Sie zuerst Argus.",
+      "corrupt": "Die Konfigurationsdatei ist beschädigt und kann nicht importiert werden.",
+      "apply": "Konfiguration konnte nicht importiert werden: {error}",
+      "restart": "Die Konfiguration wurde importiert, aber Argus konnte nicht neu gestartet werden: {error}"
+    }
   }
 }

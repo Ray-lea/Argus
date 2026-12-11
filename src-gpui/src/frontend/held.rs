@@ -170,6 +170,7 @@ impl Held {
             }
             (Answer::Updates, AppReply::UpdateStatus(told)) => self.updates.said(Some(told)),
             (Answer::Taskmgr, AppReply::TaskManagerStatus(told)) => self.taskmgr.said(Some(told)),
+            (Answer::AiAccess, AppReply::AiAccessStatus(told)) => self.ai_access.said(Some(told)),
             (Answer::DesktopShell, AppReply::DesktopShell(told)) => {
                 self.desktop_shell.said(told.as_ref())
             }
@@ -428,6 +429,23 @@ mod tests {
         held.keep(&Answer::Debugger, &some);
         assert!(held.says_the_same(&Answer::Debugger, &some));
         assert!(!held.says_the_same(&Answer::Debugger, &none));
+    }
+
+    #[test]
+    fn an_unchanged_ai_access_status_says_the_same() {
+        // The settings page reads it every poll: an identical answer must
+        // not redraw the page.
+        use argus_app::automation::AccessStatus;
+        let mut held = Held::fresh();
+        let closed = AppReply::AiAccessStatus(AccessStatus::default());
+        let open = AppReply::AiAccessStatus(AccessStatus {
+            listening: true,
+            ..AccessStatus::default()
+        });
+        assert!(!held.says_the_same(&Answer::AiAccess, &closed));
+        held.keep(&Answer::AiAccess, &closed);
+        assert!(held.says_the_same(&Answer::AiAccess, &closed));
+        assert!(!held.says_the_same(&Answer::AiAccess, &open));
     }
 
     #[test]

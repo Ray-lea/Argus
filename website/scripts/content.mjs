@@ -74,6 +74,7 @@ const pageIcons = {
   "docs/guide/settings.md": "Settings",
   "docs/guide/metrics.md": "Calculator",
   "docs/guide/hardware-data.md": "Cpu",
+  "docs/guide/troubleshooting.md": "Wrench",
   "docs/development/README.md": "Terminal",
   "docs/development/build.md": "Hammer",
   "docs/development/performance.md": "Gauge",

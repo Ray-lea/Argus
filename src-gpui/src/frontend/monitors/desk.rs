@@ -178,10 +178,10 @@ fn value_width(text: &str, size: Face, window: &Window, cx: &App) -> f32 {
 }
 
 /// A value: figures in `color`, units smaller in `unit` (the same colour
-/// when the reading is high), on one baseline.
+/// when the reading is high), on one baseline, left to right in any interface.
 fn value(text: &str, size: Face, color: Hsla, unit: Hsla) -> Div {
     let display = size.display.then(theme::display_font);
-    div()
+    let value = div()
         .flex()
         .flex_none()
         .items_baseline()
@@ -205,7 +205,8 @@ fn value(text: &str, size: Face, color: Hsla, unit: Hsla) -> Div {
                         })
                         .child(piece)
                 }),
-        )
+        );
+    left_to_right(value).flex_none()
 }
 
 /// The colour of a value at `level`: amber when high, red when critical,
@@ -264,8 +265,19 @@ fn name(text: impl Into<SharedString>, size: f32, p: &Palette) -> Div {
         .child(text.into())
 }
 
-/// A bar of `height` px filled to the gauge's fraction.
+/// A bar of `height` px filled to the gauge's fraction; an empty dashed
+/// slot where the value says why there is none.
 fn bar(gauge: &Gauge, height: f32, p: &Palette) -> Div {
+    if gauge.parts.first().is_some_and(|part| part.quiet) {
+        return div()
+            .flex_1()
+            .min_w(px(28.))
+            .h(px(height))
+            .rounded(px(height / 2.))
+            .border_1()
+            .border_dashed()
+            .border_color(p.stroke_strong);
+    }
     div()
         .flex_1()
         .min_w(px(28.))

@@ -212,8 +212,7 @@
     "serviceHint": "Die Aufzeichnung beginnt mit der nächsten Messung nach Aktivierung des Dienstes. Frühere Zeiträume bleiben leer.",
     "install": "Privilegierten Dienst installieren…",
     "sensorsState": "Kernelsensoren: {state}",
-    "sensorsOff": "Kernelsensoren sind ausgeschaltet",
-    "permissions": "Zu den Berechtigungen"
+    "sensorsOff": "Kernelsensoren sind ausgeschaltet"
   },
   "tip": {
     "second": "Sekundenwert",

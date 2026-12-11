@@ -43,6 +43,7 @@ pub(in crate::frontend) enum ModalKind {
     Onboarding,
     WhatsNew,
     Fonts,
+    HideTray,
 }
 
 impl ModalKind {
@@ -74,6 +75,7 @@ impl ModalKind {
             "onboarding" => Some(Self::Onboarding),
             "whatsnew" => Some(Self::WhatsNew),
             "fonts" => Some(Self::Fonts),
+            "hideTray" => Some(Self::HideTray),
             _ => None,
         }
     }
@@ -106,6 +108,7 @@ impl ModalKind {
             Self::Onboarding => "onboarding",
             Self::WhatsNew => "whatsnew",
             Self::Fonts => "fonts",
+            Self::HideTray => "hideTray",
         }
     }
 
@@ -941,6 +944,10 @@ impl Desktop {
             ModalKind::Fonts => {
                 let dialog = self.surface(dialog, id, 640., 16., window, cx);
                 self.font_dialog(dialog, &modal, window, cx)
+            }
+            ModalKind::HideTray => {
+                let dialog = self.surface(dialog, id, 480., 16., window, cx);
+                self.hide_tray_dialog(dialog, &modal, cx)
             }
             _ => {
                 let dialog = self.surface(dialog, id, 420., 16., window, cx);

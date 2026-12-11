@@ -220,10 +220,13 @@ enum Ask {
     Taskbar(TaskbarChoice),
     /// The history page.
     History,
+    /// A card of Settings → Permissions, pointed out: the kernel sensors'
+    /// or the privileged service's.
+    Sensors(&'static str),
     /// A program's folder, the program chosen in it.
     Locate(String),
     /// The processes of an application, by their key
-    /// (`model::application_key`), to be ended once confirmed; and its name.
+    /// (`model::AppKeys`), to be ended once confirmed; and its name.
     End(String, String),
 }
 
@@ -292,6 +295,10 @@ pub(in crate::frontend) struct Flyout {
     /// The list of the card of readings left out, where it is taller than
     /// the card has room for (`cut_card`); from the top each time it opens.
     cut_scroll: ScrollHandle,
+    /// The styles and readings of the taskbar monitor's panel, where the
+    /// panel is taller than the work area has room for (`monitor_panel`);
+    /// from the top each time it opens.
+    panel_scroll: ScrollHandle,
     /// A card gliding to the reading the pointer moved to, and when a card
     /// of another device began to fade its content in.
     glide: Option<Glide>,
@@ -380,6 +387,7 @@ impl Flyout {
             placed: 0.,
             heights: [None; 6],
             cut_scroll: ScrollHandle::new(),
+            panel_scroll: ScrollHandle::new(),
             glide: None,
             refill: None,
             detail_menu: None,
@@ -438,6 +446,7 @@ impl Flyout {
         self.requested = requested;
         self.priming = false;
         self.cut_scroll = ScrollHandle::new();
+        self.panel_scroll = ScrollHandle::new();
         self.detail_menu = None;
         self.detail_rows.borrow_mut().clear();
         self.passive = kind.card() || anchor.overflow.is_some();
@@ -823,6 +832,7 @@ impl Flyout {
                         cx,
                     ),
                     Ask::History => desktop.act(FrontendAction::Page(Page::History), window, cx),
+                    Ask::Sensors(card) => desktop.locate_setting("privilege", card, window, cx),
                     Ask::Locate(path) => desktop.act(
                         FrontendAction::Invoke(crate::app_command::UiCommand::RevealInExplorer {
                             path,
@@ -1493,7 +1503,7 @@ impl Desktop {
             })
         });
         let Some(open) = &self.tray.open else {
-            return json!({"visible":false,"panel":false,"samplingShown":sampling_shown,"cutScrolls":false,"cutEnd":false});
+            return json!({"visible":false,"panel":false,"samplingShown":sampling_shown,"cutScrolls":false,"cutEnd":false,"monitorScrolls":false});
         };
         let flyout = open.flyout.read(cx);
         let detail = flyout
@@ -1505,6 +1515,8 @@ impl Desktop {
         let in_work = rect[0] >= left && rect[1] >= top && rect[2] <= right && rect[3] <= bottom;
         let cut_scrolls =
             flyout.showing(Some(Kind::Cut)) && f32::from(flyout.cut_scroll.max_offset().y) >= 0.5;
+        let monitor_scrolls = flyout.showing(Some(Kind::Monitor))
+            && f32::from(flyout.panel_scroll.max_offset().y) >= 0.5;
         // That list scrolled to its end: the column of its rows, after its
         // scrollbar, ends at the list's bottom, inside the window.
         let cut_end = flyout.showing(Some(Kind::Cut)) && {
@@ -1535,10 +1547,12 @@ impl Desktop {
             "rect":rect,
             // Wholly inside its display's work area, and whether the card
             // of the readings left out scrolls its list there, and has it
-            // scrolled to its last reading.
+            // scrolled to its last reading; whether the taskbar monitor's
+            // panel scrolls its styles and readings there.
             "inWork":in_work,
             "cutScrolls":cut_scrolls,
             "cutEnd":cut_end,
+            "monitorScrolls":monitor_scrolls,
             "samplingShown":sampling_shown,
         })
     }
@@ -1713,11 +1727,11 @@ impl Desktop {
     }
 
     /// Whether a flyout is used at all: the tray's hover card, the quick
-    /// panel on a right click, or the taskbar monitor's panel.
+    /// panel on a right click (both only while the icon shows), or the
+    /// taskbar monitor's panel.
     fn tray_flyouts_used(&self) -> bool {
         let settings = &self.held.settings;
-        settings.tray_card
-            || settings.tray_menu == TrayMenu::Panel
+        (settings.tray_visible && (settings.tray_card || settings.tray_menu == TrayMenu::Panel))
             || settings.taskbar_monitor.enabled
     }
 

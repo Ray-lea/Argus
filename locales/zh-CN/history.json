@@ -206,8 +206,7 @@
     "serviceHint": "从服务启用后的下一次采样开始记录，此前的时段留空。",
     "install": "安装特权服务…",
     "sensorsState": "内核传感器：{state}",
-    "sensorsOff": "内核传感器已关闭",
-    "permissions": "前往权限设置"
+    "sensorsOff": "内核传感器未开启"
   },
   "tip": {
     "second": "每秒读数",

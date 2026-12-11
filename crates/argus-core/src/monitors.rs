@@ -439,8 +439,10 @@ pub enum TaskbarPlace {
     /// Beside the notification area.
     #[default]
     Tray,
-    /// At the start of the taskbar; only on Windows 11 with the taskbar's
-    /// buttons centred, beside the tray otherwise.
+    /// At the start of the taskbar: before the centred buttons of Windows
+    /// 11's own taskbar, after the start button of a classic one, its task
+    /// buttons moving along; beside the tray on Windows 11's own taskbar
+    /// with its buttons on the left.
     Start,
 }
 

@@ -41,6 +41,9 @@ use composition_overlay::CompositionOverlay;
 mod scene_cache;
 #[path = "scroll_copy.rs"]
 mod scroll_copy;
+#[cfg(debug_assertions)]
+#[path = "shader_cache.rs"]
+mod shader_cache;
 
 #[path = "frame_damage.rs"]
 mod frame_damage;
@@ -944,8 +947,11 @@ impl DirectComposition {
             return Ok(None);
         }
         let create = || -> Result<Self> {
-            let comp_device = if swap_chain.is_some() && charts.enabled() {
-                unsafe { DCompositionCreateDevice3(dxgi) }.or_else(|_| {
+            let comp_device = if charts.enabled() {
+                unsafe { DCompositionCreateDevice3(dxgi) }.or_else(|error| {
+                    if swap_chain.is_none() {
+                        return Err(error.into());
+                    }
                     charts.disable();
                     get_comp_device(dxgi)
                 })?
@@ -1725,7 +1731,7 @@ pub(crate) mod shader_resources {
             }
             #[cfg(debug_assertions)]
             {
-                let blob = build_shader_blob(module, target)?;
+                let blob = super::shader_cache::blob(module, target)?;
                 let inner = unsafe {
                     std::slice::from_raw_parts(
                         blob.GetBufferPointer() as *const u8,

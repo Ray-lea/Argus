@@ -212,8 +212,7 @@
     "serviceHint": "Kayıt, hizmet etkinleştirildikten sonraki ilk örnekle başlar. Önceki aralıklar boş kalır.",
     "install": "Ayrıcalıklı hizmeti yükle…",
     "sensorsState": "Çekirdek sensörleri: {state}",
-    "sensorsOff": "Çekirdek sensörleri kapalı",
-    "permissions": "İzinler'e git"
+    "sensorsOff": "Çekirdek sensörleri kapalı"
   },
   "tip": {
     "second": "Saniyelik değer",
