@@ -911,8 +911,8 @@ export const disks = [
   { id: "disk1", index: 1, name: "磁盘 1 (D:)", model: "ST2000LM015-2E8174", volumes: ["D:"], ssd: false, bus: "SATA", kind: "HDD (SATA)", size: 2_000_398_934_016, rpm: 5400, color: "var(--a-io)" },
 ] as const;
 export const adapters = [
-  { id: "wifi", index: 0, name: "WLAN", model: machine.wifi, kind: "wifi", link: 1_201_000_000, color: "var(--a-net)" },
-  { id: "wsl", index: 1, name: "vEthernet (WSL)", model: "Hyper-V Virtual Ethernet Adapter", kind: "virtual", link: 10_000_000_000, color: "var(--a-net)" },
+  { id: "wifi", index: 0, name: "WLAN", model: machine.wifi, kind: "wifi", link: 1_201_000_000, receive: 1_201_000_000, transmit: 864_800_000, color: "var(--a-net)" },
+  { id: "wsl", index: 1, name: "vEthernet (WSL)", model: "Hyper-V Virtual Ethernet Adapter", kind: "virtual", link: 10_000_000_000, receive: 10_000_000_000, transmit: 10_000_000_000, color: "var(--a-net)" },
 ] as const;
 export const gpus = [
   {
