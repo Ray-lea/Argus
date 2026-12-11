@@ -5,9 +5,6 @@
   "disk-details-held": [
     { "kind": "clipped", "key": "components.metrics.diskNumber", "reason": "已知缺陷，待修：大字号的小窗口中性能页列表的磁盘名称被裁掉，而不是截短" }
   ],
-  "disk-details-layout": [
-    { "kind": "overflow", "text": "14% 52 °C 26 W", "reason": "已知缺陷，待修：1496 px 宽、150% 缩放时性能页列表中显卡的读数行比自身的布局框宽" }
-  ],
   "file-lock-layout": [
     { "kind": "clipped", "key": "details.group.count", "reason": "审计的局限：219% 缩放下行框顶部被裁约 1 个设备像素，只是上伸区域的余量，截图中字形完整（审计按字体的上伸与下伸计算，不读字形的实际范围）" },
     { "kind": "clipped", "pattern": "^(74%|73%|—|14\\.9 MB/s)$", "reason": "审计的局限：219% 缩放下行框顶部被裁约 1 个设备像素，只是上伸区域的余量，截图中字形完整（审计按字体的上伸与下伸计算，不读字形的实际范围）" }

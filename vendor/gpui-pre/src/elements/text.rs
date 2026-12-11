@@ -744,35 +744,39 @@ impl TextMeasure {
                     &runs,
                     truncate_from,
                 )
-            } else if let Some(unclipped) = window
-                .text_system()
-                .shape_text(text.clone(), font_size, &runs, None, None)
-                .log_err()
-                && unclipped
-                    .iter()
-                    .all(|line| line.size(line_height).width <= truncate_width)
-            {
-                // The truncation decision below sums per-character advances,
-                // which overestimates the shaped width (no kerning), truncating
+            } else {
+                // The truncation decision sums per-character advances, which
+                // overestimates the shaped width (no kerning), truncating
                 // text that fits exactly in its measured width. Skip truncation
                 // whenever the honestly-shaped text fits; the shaping result
                 // comes from the line layout cache when the same text was
                 // already measured untruncated this frame.
-                (text.clone(), Cow::Borrowed(runs.as_slice()))
-            } else {
-                argus_text::drop_unfitting_affix(
-                    line_wrapper().truncate_line(
+                let shaped = window
+                    .text_system()
+                    .shape_text(text.clone(), font_size, &runs, None, None)
+                    .log_err()
+                    .map(|lines| {
+                        lines
+                            .iter()
+                            .map(|line| line.size(line_height).width)
+                            .max()
+                            .unwrap_or_default()
+                    });
+                if shaped.is_some_and(|width| width <= truncate_width) {
+                    (text.clone(), Cow::Borrowed(runs.as_slice()))
+                } else {
+                    argus_text::truncate_shaped_line(
+                        line_wrapper(),
                         text.clone(),
+                        shaped,
                         truncate_width,
                         &truncation_affix,
                         &runs,
                         truncate_from,
-                    ),
-                    &truncation_affix,
-                    truncate_width,
-                    font_size,
-                    window,
-                )
+                        font_size,
+                        window,
+                    )
+                }
             }
         } else {
             (text.clone(), Cow::Borrowed(runs.as_slice()))
