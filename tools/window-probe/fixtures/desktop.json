@@ -2503,6 +2503,8 @@
       {
         "pid": 9072,
         "ppid": 0,
+        "appId": "MicrosoftWindows.Client.CBS_cw5n1h2txyewy!CortanaUI",
+        "package": "MicrosoftWindows.Client.CBS_1000.26100.385.0_x64__cw5n1h2txyewy",
         "createTime": 1792249515717,
         "name": "SearchHost.exe",
         "path": "C:\\Windows\\SystemApps\\SearchHost.exe",
@@ -4019,7 +4021,7 @@
       },
       {
         "pid": 15252,
-        "ppid": 14869,
+        "ppid": 14993,
         "createTime": 1792249555126,
         "name": "WeChatAppEx.exe",
         "path": "C:\\Program Files\\App\\WeChatAppEx.exe",
@@ -4053,7 +4055,7 @@
       },
       {
         "pid": 15291,
-        "ppid": 14869,
+        "ppid": 14993,
         "createTime": 1792249556253,
         "name": "WeChatAppEx.exe",
         "path": "C:\\Program Files\\App\\WeChatAppEx.exe",
@@ -4087,7 +4089,7 @@
       },
       {
         "pid": 15410,
-        "ppid": 14869,
+        "ppid": 14993,
         "createTime": 1792249557090,
         "name": "WeChatAppEx.exe",
         "path": "C:\\Program Files\\App\\WeChatAppEx.exe",
@@ -4189,7 +4191,7 @@
       },
       {
         "pid": 15822,
-        "ppid": 15612,
+        "ppid": 15782,
         "createTime": 1792249559957,
         "name": "steamwebhelper.exe",
         "path": "C:\\Program Files\\App\\steamwebhelper.exe",
@@ -4223,7 +4225,7 @@
       },
       {
         "pid": 15851,
-        "ppid": 15612,
+        "ppid": 15782,
         "createTime": 1792249560493,
         "name": "steamwebhelper.exe",
         "path": "C:\\Program Files\\App\\steamwebhelper.exe",
@@ -4257,7 +4259,7 @@
       },
       {
         "pid": 15912,
-        "ppid": 15612,
+        "ppid": 15782,
         "createTime": 1792249561496,
         "name": "steamwebhelper.exe",
         "path": "C:\\Program Files\\App\\steamwebhelper.exe",
@@ -4291,7 +4293,7 @@
       },
       {
         "pid": 15944,
-        "ppid": 15612,
+        "ppid": 15782,
         "createTime": 1792249562778,
         "name": "steamwebhelper.exe",
         "path": "C:\\Program Files\\App\\steamwebhelper.exe",
@@ -4360,6 +4362,8 @@
       {
         "pid": 17153,
         "ppid": 9072,
+        "appId": "MicrosoftWindows.Client.CBS_cw5n1h2txyewy!CortanaUI",
+        "package": "MicrosoftWindows.Client.CBS_1000.26100.385.0_x64__cw5n1h2txyewy",
         "createTime": 1792249569710,
         "name": "msedgewebview2.exe",
         "path": "C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\Runtime\\msedgewebview2.exe",
@@ -4402,6 +4406,8 @@
       {
         "pid": 17377,
         "ppid": 17153,
+        "appId": "MicrosoftWindows.Client.CBS_cw5n1h2txyewy!CortanaUI",
+        "package": "MicrosoftWindows.Client.CBS_1000.26100.385.0_x64__cw5n1h2txyewy",
         "createTime": 1792249570857,
         "name": "msedgewebview2.exe",
         "path": "C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\Runtime\\msedgewebview2.exe",
@@ -4444,6 +4450,8 @@
       {
         "pid": 17609,
         "ppid": 17153,
+        "appId": "MicrosoftWindows.Client.CBS_cw5n1h2txyewy!CortanaUI",
+        "package": "MicrosoftWindows.Client.CBS_1000.26100.385.0_x64__cw5n1h2txyewy",
         "createTime": 1792249571392,
         "name": "msedgewebview2.exe",
         "path": "C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\Runtime\\msedgewebview2.exe",
@@ -4493,6 +4501,8 @@
       {
         "pid": 17671,
         "ppid": 17153,
+        "appId": "MicrosoftWindows.Client.CBS_cw5n1h2txyewy!CortanaUI",
+        "package": "MicrosoftWindows.Client.CBS_1000.26100.385.0_x64__cw5n1h2txyewy",
         "createTime": 1792249572732,
         "name": "msedgewebview2.exe",
         "path": "C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\Runtime\\msedgewebview2.exe",
@@ -4535,6 +4545,8 @@
       {
         "pid": 17677,
         "ppid": 17153,
+        "appId": "MicrosoftWindows.Client.CBS_cw5n1h2txyewy!CortanaUI",
+        "package": "MicrosoftWindows.Client.CBS_1000.26100.385.0_x64__cw5n1h2txyewy",
         "createTime": 1792249573231,
         "name": "msedgewebview2.exe",
         "path": "C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\Runtime\\msedgewebview2.exe",
@@ -4577,6 +4589,8 @@
       {
         "pid": 17912,
         "ppid": 17153,
+        "appId": "MicrosoftWindows.Client.CBS_cw5n1h2txyewy!CortanaUI",
+        "package": "MicrosoftWindows.Client.CBS_1000.26100.385.0_x64__cw5n1h2txyewy",
         "createTime": 1792249574397,
         "name": "msedgewebview2.exe",
         "path": "C:\\Program Files (x86)\\Microsoft\\EdgeWebView\\Application\\Runtime\\msedgewebview2.exe",

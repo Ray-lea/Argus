@@ -760,8 +760,9 @@ mod tests {
                 r"C:\Apps\chrome.exe",
                 json!({"cpu": 3., "description": "Browser"}),
             ),
-            process(2, r"C:\Apps\chrome.exe", json!({"cpu": 6.})),
-            process(3, r"C:\Apps\chrome.exe", json!({"cpu": 0.})),
+            // The browser's children.
+            process(2, r"C:\Apps\chrome.exe", json!({"cpu": 6., "ppid": 1})),
+            process(3, r"C:\Apps\chrome.exe", json!({"cpu": 0., "ppid": 1})),
             process(4, r"C:\Tools\rustc.exe", json!({"cpu": 25.5})),
             process(5, r"C:\Apps\code.exe", json!({"cpu": 4.})),
             process(6, r"C:\Apps\teams.exe", json!({"cpu": 1.})),

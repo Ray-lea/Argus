@@ -256,9 +256,9 @@ pub(super) struct Usage {
     /// Newest last; NaN marks an unknown sample.
     cpu: VecDeque<f64>,
     mem: VecDeque<f64>,
-    /// The app a process belongs to, when it can share an app row with others.
-    /// Checked again when its path, WebView or package details arrive or
-    /// change (`origin`).
+    /// The app row a process belongs to (`AppKeys`), worked out again when
+    /// processes start or exit or their path, WebView or package details
+    /// arrive or change (`origin`).
     app: Option<String>,
     origin: (usize, bool, bool, bool),
     tick: u64,
@@ -617,9 +617,11 @@ impl Timeline {
         }
         self.tick = self.tick.wrapping_add(1);
         let tick = self.tick;
-        // Each process's app row, worked out once a tick if one is needed.
-        let mut keys: Option<AppKeys> = None;
-        for (index, p) in snapshot.processes.iter().enumerate() {
+        // A process's app row can change as others start or exit (its
+        // same-name parent ending) and as its own or a parent's package and
+        // WebView2 details arrive (`origin`): then every row is worked out again.
+        let mut regroup = false;
+        for p in &snapshot.processes {
             let usage = if let Some(key) = p.instance_key.as_deref()
                 && self.processes.contains_key(key)
             {
@@ -642,11 +644,8 @@ impl Timeline {
                 p.package.is_none(),
             );
             if fresh || usage.origin != origin {
-                let app = keys
-                    .get_or_insert_with(|| AppKeys::of(&snapshot.processes))
-                    .get(index);
-                usage.app = (!app.starts_with("g:instance:")).then(|| app.to_owned());
                 usage.origin = origin;
+                regroup = true;
             }
             let (cpu, mem) = if p.stale || p.sample_reused || p.counters_pending {
                 (f64::NAN, f64::NAN)
@@ -659,7 +658,27 @@ impl Timeline {
             };
             usage.push(cpu, mem, keep);
         }
+        let before = self.processes.len();
         self.processes.retain(|_, usage| usage.tick == tick);
+        regroup |= self.processes.len() != before;
+        if regroup {
+            let keys = AppKeys::of(&snapshot.processes);
+            for (index, p) in snapshot.processes.iter().enumerate() {
+                let usage = if let Some(id) = p.instance_key.as_deref()
+                    && self.processes.contains_key(id)
+                {
+                    self.processes.get_mut(id)
+                } else {
+                    self.processes.get_mut(&identity(p))
+                };
+                let key = keys.get(index);
+                if let Some(usage) = usage
+                    && usage.app.as_deref() != Some(key)
+                {
+                    usage.app = Some(key.to_owned());
+                }
+            }
+        }
         let proc_cap_limit = self.processes.len().saturating_mul(2).max(64);
         if self.processes.capacity() > proc_cap_limit {
             self.processes.shrink_to(self.processes.len().max(32));

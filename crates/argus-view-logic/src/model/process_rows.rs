@@ -701,7 +701,7 @@ mod tests {
         // An app of two processes, unfolded, then another app.
         let before = snapshot(&[
             process(400, 0, 5, "alpha", 3.),
-            process(401, 0, 6, "alpha", 1.),
+            process(401, 400, 6, "alpha", 1.),
             process(500, 0, 5, "beta", 0.5),
         ]);
         let group = app_key(&before.processes, &before.processes[0]);
@@ -712,7 +712,7 @@ mod tests {
         // sorts between the two apps.
         let after = snapshot(&[
             process(400, 0, 5, "alpha", 1.),
-            process(401, 0, 6, "alpha", 3.),
+            process(401, 400, 6, "alpha", 3.),
             process(500, 0, 5, "beta", 0.5),
             process(600, 0, 7, "gamma", 2.),
         ]);
@@ -777,7 +777,7 @@ mod tests {
         // since it was before, while the other app rises above it.
         let after = snapshot(&[
             process(70, 0, 1, "x", 5.),
-            process(71, 0, 2, "x", 4.),
+            process(71, 70, 2, "x", 4.),
             process(50, 0, 1, "b", 10.),
         ]);
         let fresh = listed(&after, ProcessView::Apps, ProcessColumn::Cpu, &open);
@@ -966,14 +966,9 @@ mod tests {
         assert_eq!(heading(12), Some("s:apps"));
         assert_eq!(heading(13), Some("s:background"));
         assert_eq!(heading(14), Some("s:windows"));
-        // The WebView2 is one of explorer's processes, not a row of its own.
-        assert_eq!(rows.iter().filter(|row| row.section.is_none()).count(), 5);
-        assert_eq!(
-            rows.iter()
-                .find(|row| row.section.is_none() && row.members().any(|p| p.pid == 15))
-                .map(Row::member_count),
-            Some(2)
-        );
+        // Explorer's WebView2 is a row of its own, as Task Manager shows it.
+        assert_eq!(heading(15), Some("s:background"));
+        assert_eq!(rows.iter().filter(|row| row.section.is_none()).count(), 6);
     }
 
     #[test]
