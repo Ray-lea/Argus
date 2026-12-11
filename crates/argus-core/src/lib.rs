@@ -30,6 +30,7 @@ pub mod history;
 pub mod i18n;
 pub mod identity;
 pub mod leaks;
+pub mod memory_cleanup;
 pub mod meta;
 pub mod monitors;
 #[cfg(windows)]
