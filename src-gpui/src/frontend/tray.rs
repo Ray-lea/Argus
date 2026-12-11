@@ -1033,21 +1033,25 @@ impl Flyout {
         let scale = window.scale_factor();
         let tallest = self.anchor.tallest((GAP * scale).round() as i32) as f32 / scale;
         let cut = &self.readings.cut;
+        // A value too long to go beside its name goes on under it, to the
+        // right: the name is not squeezed to make room for it.
         let rows = cut.iter().map(|row| {
             div()
                 .flex()
+                .flex_wrap()
                 .items_center()
-                .gap(px(12.))
+                .gap_x(px(12.))
                 .child(
                     div()
-                        .flex_1()
                         .min_w_0()
+                        .max_w_full()
                         .truncate()
                         .text_color(super::monitors::metric_color(row.metric, p))
                         .child(row.name.clone()),
                 )
                 .child(
                     div()
+                        .ml_auto()
                         .flex_shrink_0()
                         .font_features(theme::tabular())
                         .child(row.value.clone()),
