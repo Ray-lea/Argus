@@ -37,6 +37,7 @@ impl InspectionTable {
     fn numeric(&self, col: usize) -> bool {
         match self.kind {
             Kind::Handles => matches!(col, 0 | 3),
+            Kind::Files => col > 0,
             Kind::Modules => col < 2,
             Kind::Threads => true,
         }
@@ -211,6 +212,7 @@ impl Desktop {
                 let scale = f32::from(font) / 13.;
                 let widths: &[f32] = match kind {
                     Kind::Handles => &[84., 150., 0., 112.],
+                    Kind::Files => &[0., 90., 112.],
                     Kind::Modules => &[160., 112., 0.],
                     Kind::Threads => &[80., 160., 80., 85., 120., 145., 130.],
                 };

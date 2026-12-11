@@ -116,6 +116,7 @@
   "inspector": {
     "title": "Исследовать процесс",
     "handles": "Дескрипторы",
+    "files": "Файлы",
     "modules": "DLL / модули",
     "threads": "Потоки",
     "refresh": "Обновить",

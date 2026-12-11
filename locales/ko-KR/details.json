@@ -101,6 +101,7 @@
   "inspector": {
     "title": "프로세스 검사",
     "handles": "핸들",
+    "files": "파일",
     "modules": "DLL / 모듈",
     "threads": "스레드",
     "refresh": "새로 고침",

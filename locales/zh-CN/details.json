@@ -101,6 +101,7 @@
   "inspector": {
     "title": "进程检查",
     "handles": "句柄",
+    "files": "文件",
     "modules": "DLL / 模块",
     "threads": "线程",
     "refresh": "刷新",

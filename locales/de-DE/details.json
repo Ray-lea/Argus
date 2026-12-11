@@ -110,6 +110,7 @@
   "inspector": {
     "title": "Prozess untersuchen",
     "handles": "Handles",
+    "files": "Dateien",
     "modules": "DLLs / Module",
     "threads": "Threads",
     "refresh": "Aktualisieren",

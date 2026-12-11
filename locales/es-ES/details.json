@@ -113,6 +113,7 @@
   "inspector": {
     "title": "Inspeccionar proceso",
     "handles": "Identificadores",
+    "files": "Archivos",
     "modules": "DLL / módulos",
     "threads": "Hilos",
     "refresh": "Actualizar",

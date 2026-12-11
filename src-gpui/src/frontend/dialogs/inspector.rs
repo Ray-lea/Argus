@@ -72,7 +72,7 @@ impl Desktop {
             .inspector
             .clone()
             .filter(|r| r.request.kind == kind);
-        let choices = [Kind::Handles, Kind::Modules, Kind::Threads]
+        let choices = Kind::ALL
             .into_iter()
             .map(|tab| {
                 (
@@ -117,6 +117,7 @@ impl Desktop {
         // Actions belong beside the view switch, as on Argus's page bars.
         let toolbar = div()
             .flex()
+            .flex_wrap()
             .items_center()
             .justify_between()
             .gap(px(12.))

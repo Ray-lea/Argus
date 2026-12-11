@@ -6,10 +6,10 @@
     {"control":{"clickAnchor":"inspector-copy"},"inspect":"layout","label":"fixture-copy","expect":{"lastCopy":"{\"request\":{\"pid\":1234,\"createTime\":123456,\"kind\":\"handles\"},\"complete\":true,\"incomplete\":false,\"error\":null}\n句柄值\t类型\t名称\t访问掩码\n0x40\tEvent\tPreloadedFixture\t0x1"}},
     {"control":{"data":{"inspector":{"request":{"pid":1234,"createTime":123456,"kind":"handles"},"entries":[{"kind":"handle","value":128,"object_type":"File","name":"\\Device\\HarddiskVolume3\\Contoso\\logs\\application.log","access":1179785},{"kind":"handle","value":132,"object_type":"Event","name":"\\Sessions\\1\\BaseNamedObjects\\ContosoReady","access":2031619}]}}},"inspect":"layout","label":"handles","expect":{"dialog.ready":true},"capture":"handles"},
     {"control":{"hold":{"command":"inspect_process","cache":"inspector","args":{"generation":1,"inspectorOpening":1,"request":{"pid":1234,"createTime":123456,"kind":"handles"}}}}},
-    {"control":{"clickAnchor":"seg:inspector-tabs:1"},"inspect":"layout","label":"modules-pending","expect":{"dialog.kind":"inspector"}},
+    {"control":{"clickAnchor":"seg:inspector-tabs:2"},"inspect":"layout","label":"modules-pending","expect":{"dialog.kind":"inspector"}},
     {"control":{"resolve":{"command":"inspect_process","cache":"inspector","ok":true,"value":{"request":{"pid":1234,"createTime":123456,"kind":"handles"},"entries":[]}}},"inspect":"layout","label":"modules-loading","expect":{"skippedRequest.args.request.kind":"modules"}},
     {"control":{"data":{"inspector":{"request":{"pid":1234,"createTime":123456,"kind":"modules"},"entries":[{"kind":"module","base":140700000000000,"size":262144,"path":"C:\\Windows\\System32\\kernel32.dll"}]}}},"capture":"modules"},
-    {"control":{"clickAnchor":"seg:inspector-tabs:2"},"inspect":"layout","label":"threads-loading","expect":{"skippedRequest.args.request.kind":"threads"}},
+    {"control":{"clickAnchor":"seg:inspector-tabs:3"},"inspect":"layout","label":"threads-loading","expect":{"skippedRequest.args.request.kind":"threads"}},
     {"control":{"data":{"inspector":{"request":{"pid":1234,"createTime":123456,"kind":"threads"},"entries":[{"kind":"thread","tid":100,"start":140700000000000,"priority":8,"state":5,"wait_reason":6,"cpu_ms":1520,"switches":32000}]}}},"capture":"threads"},
     {"control":{"data":{"inspector":{"request":{"pid":1234,"createTime":123456,"kind":"threads"},"entries":[],"incomplete":true}}},"capture":"partial-empty"},
     {"probe":"size 640 480","inspect":"layout","label":"small","expect":{"dialog.ready":true},"capture":"small"},
@@ -23,6 +23,10 @@
     {"control":{"data":{"inspector":{"request":{"pid":1234,"createTime":123456,"kind":"handles"},"entries":[{"kind":"handle","value":64,"name":"ReplacementMustReleaseThisReport","access":1}]}},"dialog":"inspector","args":{"pid":1234,"createTime":123456,"name":"Contoso.exe"}}},
     {"control":{"dialog":"shortcuts"},"inspect":"layout","label":"replaced","expect":{"dialog.kind":"shortcuts"}},
     {"control":{"dialog":"inspector","args":{"pid":1234,"createTime":123456,"name":"Contoso.exe"}},"capture":"replacement-reopened-without-retained-report"},
+    {"control":{"clickAnchor":"seg:inspector-tabs:1"},"inspect":"layout","label":"files-loading","expect":{"skippedRequest.args.request.kind":"files"}},
+    {"control":{"data":{"inspector":{"request":{"pid":1234,"createTime":123456,"kind":"files"},"entries":[{"kind":"file","value":256,"path":"C:\\Contoso\\application.log","access":1179785}]}}},"capture":"files"},
+    {"control":{"clickAnchor":"inspector-copy"},"inspect":"layout","label":"files-copy","expect":{"lastCopy":"{\"request\":{\"pid\":1234,\"createTime\":123456,\"kind\":\"files\"},\"complete\":true,\"incomplete\":false,\"error\":null}\n路径\t句柄值\t访问掩码\nC:\\Contoso\\application.log\t0x100\t0x120089"}},
+    {"control":{"data":{"inspector":{"request":{"pid":1234,"createTime":123456,"kind":"files"},"entries":[],"incomplete":true}}},"capture":"files-partial-empty"},
     {"control":{"keys":["escape"]},"inspect":"layout","label":"replacement-closed","expect":{"dialog":null}}
   ]
 }

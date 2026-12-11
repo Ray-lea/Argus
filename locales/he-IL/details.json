@@ -113,6 +113,7 @@
   "inspector": {
     "title": "בדיקת תהליך",
     "handles": "ידיות",
+    "files": "קבצים",
     "modules": "DLL / מודולים",
     "threads": "הליכי משנה",
     "refresh": "רענן",

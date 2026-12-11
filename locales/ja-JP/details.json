@@ -107,6 +107,7 @@
   "inspector": {
     "title": "プロセスの検査",
     "handles": "ハンドル",
+    "files": "ファイル",
     "modules": "DLL / モジュール",
     "threads": "スレッド",
     "refresh": "更新",

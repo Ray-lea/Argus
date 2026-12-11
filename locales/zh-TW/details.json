@@ -101,6 +101,7 @@
   "inspector": {
     "title": "處理程序檢查",
     "handles": "控制代碼",
+    "files": "檔案",
     "modules": "DLL / 模組",
     "threads": "執行緒",
     "refresh": "重新整理",

@@ -9,6 +9,11 @@ pub fn headings(kind: Kind) -> &'static [&'static str] {
             "details.inspector.name",
             "details.inspector.access",
         ],
+        Kind::Files => &[
+            "details.inspector.path",
+            "details.inspector.value",
+            "details.inspector.access",
+        ],
         Kind::Modules => &[
             "details.inspector.address",
             "details.inspector.size",
@@ -29,6 +34,15 @@ pub fn headings(kind: Kind) -> &'static [&'static str] {
 pub fn cells(entry: &Entry) -> Vec<String> {
     let missing = || "—".to_owned();
     match entry {
+        Entry::File {
+            value,
+            path,
+            access,
+        } => vec![
+            path.clone().unwrap_or_else(missing),
+            format!("0x{value:X}"),
+            access.map(|v| format!("0x{v:X}")).unwrap_or_else(missing),
+        ],
         Entry::Handle {
             value,
             object_type,

@@ -16,6 +16,7 @@ use windows::Win32::System::Threading::{
     PROCESS_QUERY_INFORMATION, PROCESS_VM_READ,
 };
 use windows::Win32::System::WindowsProgramming::PUBLIC_OBJECT_BASIC_INFORMATION;
+mod files;
 
 fn open(request: Request, rights: PROCESS_ACCESS_RIGHTS) -> Result<OwnedHandle, ActionError> {
     if request.create_time.0 <= 0 {
@@ -51,6 +52,7 @@ pub fn scan_after(
         Kind::Threads => threads(request, &mut emit)?,
         Kind::Modules => modules(request, &mut emit)?,
         Kind::Handles => handles(request, after, &mut emit)?,
+        Kind::Files => files::scan(request, after, &mut emit)?,
     }
     emit(Event::Done);
     Ok(())
@@ -180,7 +182,7 @@ fn object_text(handle: HANDLE, class: i32) -> Option<String> {
 
 // All fields in a resolved row come from this retained duplicate, never from
 // a handle-table entry that may already describe a different object.
-fn resolved_handle(value: u64, local: HANDLE) -> Option<Entry> {
+fn granted_access(local: HANDLE) -> Option<u32> {
     let mut basic = PUBLIC_OBJECT_BASIC_INFORMATION::default();
     let status = unsafe {
         NtQueryObject(
@@ -191,14 +193,16 @@ fn resolved_handle(value: u64, local: HANDLE) -> Option<Entry> {
             None,
         )
     };
-    if status.0 < 0 {
-        return None;
-    }
+    (status.0 >= 0).then_some(basic.GrantedAccess)
+}
+
+fn resolved_handle(value: u64, local: HANDLE) -> Option<Entry> {
+    let access = granted_access(local)?;
     Some(Entry::Handle {
         value,
         object_type: object_text(local, 2),
         name: object_text(local, 1),
-        access: basic.GrantedAccess,
+        access,
     })
 }
 
@@ -223,7 +227,11 @@ fn emit_resolved(entry: Option<Entry>, emit: &mut impl FnMut(Event) -> bool) -> 
 // empty probe belongs to this helper and never has processes assigned to it.
 fn job_type() -> Option<(u32, String)> {
     let probe = OwnedHandle(unsafe { CreateJobObjectW(None, None) }.ok()?);
-    let name = object_text(probe.0, 2)?;
+    object_type_of(probe.0)
+}
+
+fn object_type_of(probe: HANDLE) -> Option<(u32, String)> {
+    let name = object_text(probe, 2)?;
     let mut buffer = AlignedBuf::with_capacity(64 * 1024);
     let own = nt::process_handles(
         unsafe { GetCurrentProcess() },
@@ -233,7 +241,7 @@ fn job_type() -> Option<(u32, String)> {
     )
     .ok()?;
     own.iter()
-        .find(|entry| entry.handle == probe.0.0 as usize)
+        .find(|entry| entry.handle == probe.0 as usize)
         .map(|entry| (entry.object_type, name))
 }
 
@@ -436,7 +444,7 @@ mod tests {
 
     #[test]
     fn reused_pid_is_rejected() {
-        for kind in [Kind::Threads, Kind::Modules, Kind::Handles] {
+        for kind in Kind::ALL {
             let mut request = current(kind);
             request.create_time.0 -= 1;
             assert_eq!(

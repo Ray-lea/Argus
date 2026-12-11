@@ -122,6 +122,7 @@
   "inspector": {
     "title": "فحص العملية",
     "handles": "المقابض",
+    "files": "الملفات",
     "modules": "مكتبات DLL / الوحدات",
     "threads": "مؤشرات الترابط",
     "refresh": "تحديث",

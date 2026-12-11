@@ -8,14 +8,17 @@ use serde::{Deserialize, Serialize};
 pub enum Kind {
     #[default]
     Handles,
+    Files,
     Modules,
     Threads,
 }
 
 impl Kind {
+    pub const ALL: [Self; 4] = [Self::Handles, Self::Files, Self::Modules, Self::Threads];
     pub const fn key(self) -> &'static str {
         match self {
             Self::Handles => "handles",
+            Self::Files => "files",
             Self::Modules => "modules",
             Self::Threads => "threads",
         }
@@ -33,6 +36,11 @@ pub struct Request {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Entry {
+    File {
+        value: u64,
+        path: Option<String>,
+        access: Option<u32>,
+    },
     Handle {
         value: u64,
         object_type: Option<String>,

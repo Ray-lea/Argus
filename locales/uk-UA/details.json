@@ -116,6 +116,7 @@
   "inspector": {
     "title": "Перевірка процесу",
     "handles": "Дескриптори",
+    "files": "Файли",
     "modules": "DLL / модулі",
     "threads": "Потоки",
     "refresh": "Оновити",

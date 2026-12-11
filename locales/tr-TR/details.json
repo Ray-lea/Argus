@@ -110,6 +110,7 @@
   "inspector": {
     "title": "İşlemi incele",
     "handles": "Tanıtıcılar",
+    "files": "Dosyalar",
     "modules": "DLL / modüller",
     "threads": "İş parçacıkları",
     "refresh": "Yenile",

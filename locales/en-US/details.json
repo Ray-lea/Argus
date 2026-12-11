@@ -110,6 +110,7 @@
   "inspector": {
     "title": "Inspect process",
     "handles": "Handles",
+    "files": "Files",
     "modules": "DLLs / modules",
     "threads": "Threads",
     "refresh": "Refresh",
