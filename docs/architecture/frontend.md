@@ -111,6 +111,10 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 ## 表格、滚动与提示
 
+进程检查对话框沿用页面栏的 `segments`、`tool_face` 与 `tool_button`，进程图标复用详情面板的实例核对和图标解析。`dialogs/inspector/table.rs` 通过轻量 `TableDelegate` 将只读检查结果交给主列表同源的 `DataTable`，由组件提供表头、虚拟行、列宽调整、键盘选择与辅助技术。
+
+滚动继续使用 `scrollbar` 与 `wheel_glide`；数字使用 `theme::count` 和 `theme::tabular`，长文本使用共享提示控件。检查数据不进入主列表的 `Page`、`Row` 和采样模型。
+
 `tables` 的表头使用组件库的 `DataTable`，可见行由 Argus 自行虚拟化和绘制，见[行的绘制](#行的绘制)。进程表的名称列固定在左侧，其他列按保存的顺序排列。
 
 ### 分组标题与组名

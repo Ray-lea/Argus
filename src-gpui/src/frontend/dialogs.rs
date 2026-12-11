@@ -2,6 +2,7 @@ use super::*;
 mod file_lock;
 mod frame;
 mod hide_tray;
+pub(in crate::frontend) mod inspector;
 mod outcomes;
 mod presence;
 mod process_actions;
@@ -340,6 +341,7 @@ impl Desktop {
             "task" => (label("tasks.title"), label("tasks.description"), None),
             "taskDanger" => (label("tasks.danger.title"), String::new(), None),
             "filelock" => (label("fileLock.title"), label("fileLock.intro"), None),
+            "inspector" => (label("details.inspector.title"), String::new(), None),
             "columns" => (label("processes.columns.choose"), String::new(), None),
             "visibility" => (label("processes.visibility.edit"), String::new(), None),
             "note" => (label("common.marks.note"), name.clone(), None),
@@ -506,6 +508,9 @@ impl Desktop {
             self.search_lockers(paths, window, cx);
         }
         let _ = id;
+        if kind == "inspector" {
+            self.read_inspector(argus_core::inspector::Kind::Handles, window, cx);
+        }
         if let Some(input) = self.overlay.forms.get("value").filter(|_| !stacking) {
             input.update(cx, |state, cx| state.focus(window, cx));
         }
@@ -651,7 +656,7 @@ impl Desktop {
             | ModalKind::WhatsNew => self.close_overlay(window, cx),
             ModalKind::HistoryRange => self.history_picker_apply(window, cx),
             ModalKind::Fonts => self.apply_font_pick(window, cx),
-            ModalKind::FileLock | ModalKind::Update => {}
+            ModalKind::FileLock | ModalKind::Update | ModalKind::Inspector => {}
             _ => self.act(FrontendAction::Confirm, window, cx),
         }
     }

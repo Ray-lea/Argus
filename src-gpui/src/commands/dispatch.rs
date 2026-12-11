@@ -147,6 +147,9 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
             create_time,
             path,
         ))),
+        AppCommand::InspectProcess(request) => Ok(AppReply::Inspection(
+            argus_service::inspector::query(request),
+        )),
         AppCommand::DiskDetails { index } => Ok(AppReply::DiskDetails(Box::new(
             commands::disk_details(index),
         ))),

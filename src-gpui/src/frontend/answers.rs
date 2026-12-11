@@ -55,12 +55,14 @@ pub(in crate::frontend) enum Answer {
     HistoryCurve(String),
     /// A process's details, by the key of its row.
     Details(String),
+    Inspector,
     /// A disk's details, by its index.
     DiskDetails(u64),
 }
 
 /// The answers without a parameter, each with its name.
-const NAMED: [(Answer, &str); 26] = [
+const NAMED: [(Answer, &str); 27] = [
+    (Answer::Inspector, "inspector"),
     (Answer::Settings, "settings"),
     (Answer::Info, "info"),
     (Answer::Privilege, "privilege"),

@@ -103,5 +103,30 @@
     "action": "詳細をコピー（Ctrl+Shift+C）",
     "heading": "【{name}】",
     "field": "{name}：{value}"
+  },
+  "inspector": {
+    "title": "プロセスの検査",
+    "handles": "ハンドル",
+    "files": "ファイル",
+    "modules": "DLL / モジュール",
+    "threads": "スレッド",
+    "refresh": "更新",
+    "loading": "読み取り中…",
+    "unavailable": "このプロセスを読み取れませんでした。",
+    "incomplete": "結果は不完全です。タイムアウト、件数制限、またはデータの読み取り失敗が発生しました。",
+    "entries": "項目",
+    "value": "ハンドル値",
+    "type": "種類",
+    "name": "名前",
+    "access": "アクセスマスク",
+    "address": "アドレス",
+    "size": "サイズ（バイト）",
+    "path": "パス",
+    "tid": "TID",
+    "priority": "優先度",
+    "state": "状態コード",
+    "wait": "待機理由コード",
+    "cpu": "CPU 時間（ms）",
+    "switches": "コンテキスト切り替え"
   }
 }

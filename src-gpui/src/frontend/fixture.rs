@@ -256,6 +256,9 @@ fn answer(answer: Answer, given: &Value) -> Result<Entry, Refused> {
         }
         Answer::HistoryUsage => answered::<HistoryUsageView>(answer, given, AppReply::HistoryUsage),
         Answer::Details(_) => answered::<ProcessDetails>(answer, given, AppReply::ProcessDetails),
+        Answer::Inspector => {
+            answered::<argus_core::inspector::Report>(answer, given, AppReply::Inspection)
+        }
         Answer::DiskDetails(_) => answered::<DiskDetails>(answer, given, |details| {
             AppReply::DiskDetails(Box::new(details))
         }),

@@ -109,5 +109,30 @@
     "action": "העתק פרטים (Ctrl+Shift+C)",
     "heading": "[{name}]",
     "field": "{name}: {value}"
+  },
+  "inspector": {
+    "title": "בדיקת תהליך",
+    "handles": "ידיות",
+    "files": "קבצים",
+    "modules": "DLL / מודולים",
+    "threads": "הליכי משנה",
+    "refresh": "רענן",
+    "loading": "קורא…",
+    "unavailable": "לא ניתן לקרוא את התהליך הזה.",
+    "incomplete": "תוצאות חלקיות: פג הזמן הקצוב לשאילתה, הושגה המגבלה או שלא ניתן היה לקרוא חלק מהנתונים.",
+    "entries": "רשומות",
+    "value": "ידית",
+    "type": "סוג",
+    "name": "שם",
+    "access": "מסכת גישה",
+    "address": "כתובת",
+    "size": "גודל (בתים)",
+    "path": "נתיב",
+    "tid": "TID",
+    "priority": "עדיפות",
+    "state": "קוד מצב",
+    "wait": "קוד סיבת המתנה",
+    "cpu": "זמן CPU (מילישניות)",
+    "switches": "מעברי הקשר"
   }
 }

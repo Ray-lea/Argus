@@ -106,5 +106,30 @@
     "action": "Ayrıntıları kopyala (Ctrl+Shift+C)",
     "heading": "[{name}]",
     "field": "{name}: {value}"
+  },
+  "inspector": {
+    "title": "İşlemi incele",
+    "handles": "Tanıtıcılar",
+    "files": "Dosyalar",
+    "modules": "DLL / modüller",
+    "threads": "İş parçacıkları",
+    "refresh": "Yenile",
+    "loading": "Okunuyor…",
+    "unavailable": "Bu işlem okunamadı.",
+    "incomplete": "Kısmi sonuçlar: zaman aşımı, sınır veya okunamayan veriler.",
+    "entries": "Kayıtlar",
+    "value": "Tanıtıcı",
+    "type": "Tür",
+    "name": "Ad",
+    "access": "Erişim maskesi",
+    "address": "Adres",
+    "size": "Boyut (bayt)",
+    "path": "Yol",
+    "tid": "TID",
+    "priority": "Öncelik",
+    "state": "Durum kodu",
+    "wait": "Bekleme nedeni kodu",
+    "cpu": "CPU süresi (ms)",
+    "switches": "Bağlam geçişleri"
   }
 }

@@ -97,5 +97,30 @@
     "action": "複製詳細資料（Ctrl+Shift+C）",
     "heading": "【{name}】",
     "field": "{name}：{value}"
+  },
+  "inspector": {
+    "title": "處理程序檢查",
+    "handles": "控制代碼",
+    "files": "檔案",
+    "modules": "DLL / 模組",
+    "threads": "執行緒",
+    "refresh": "重新整理",
+    "loading": "正在讀取…",
+    "unavailable": "無法讀取此處理程序。",
+    "incomplete": "結果不完整：查詢逾時、達到數量限制或部分資料無法讀取。",
+    "entries": "項目",
+    "value": "控制代碼值",
+    "type": "類型",
+    "name": "名稱",
+    "access": "存取遮罩",
+    "address": "位址",
+    "size": "大小（位元組）",
+    "path": "路徑",
+    "tid": "TID",
+    "priority": "優先順序",
+    "state": "狀態碼",
+    "wait": "等待原因碼",
+    "cpu": "CPU 時間（毫秒）",
+    "switches": "內容切換"
   }
 }
