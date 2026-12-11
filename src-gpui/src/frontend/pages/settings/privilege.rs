@@ -489,7 +489,42 @@ impl Desktop {
             window,
             cx,
         );
-        let element = self.setting(
+        // The sensors read through the privileged service: while it is not
+        // installed, the step before the switch, where "turn on" leads.
+        let first = (!enabled
+            && self
+                .held
+                .privilege
+                .get()
+                .is_some_and(|status| status.state == ServiceState::NotInstalled))
+        .then(|| {
+            div()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap_x(px(12.))
+                .gap_y(px(6.))
+                .child(
+                    div()
+                        .text_size(theme::font(12.))
+                        .text_color(p.muted)
+                        .child(label("settings.sensors.needService")),
+                )
+                .child(
+                    self.btn_small(
+                        "sensor-install-service",
+                        label("settings.privilege.install.action"),
+                        None,
+                        Tone::Plain,
+                    )
+                    .inert(busy || self.overlay.busy.contains("privilege"))
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.manage_service(ManageServiceAction::Install, window, cx)
+                    })),
+                )
+                .into_any_element()
+        });
+        let element = self.setting_card(
             "kernelSensors",
             self.glyph("BoltIcon"),
             label("settings.sensors.title"),
@@ -507,6 +542,7 @@ impl Desktop {
                 cx,
             ),
             vec![driver, switch],
+            first,
         );
         SectionCard::new(
             element,

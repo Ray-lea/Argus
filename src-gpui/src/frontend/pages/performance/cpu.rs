@@ -2,6 +2,7 @@
 use super::super::super::*;
 use super::{MAIN_MIN, cpu_motion, fmt_cache, ghz, kernel_fade, missing};
 use crate::frontend::plain::{PlainStyled as _, plain, plain_text};
+use argus_view_logic::sensor_gap::SensorGap;
 use charts::{ChartHeight, Line, Look, MetricFormat, Scale};
 
 /// Whether the CPU graphs draw kernel time under the usage curves.
@@ -287,13 +288,18 @@ impl Desktop {
                 }
             }
         }
-        if let Some(celsius) = cpu_temperature(hw) {
-            stats.push(self.stat(
+        match (cpu_temperature(hw), self.missing_sensor_gap()) {
+            (Some(celsius), _) => stats.push(self.stat(
                 label("common.resource.temperature"),
                 format!("{}", celsius.round()),
                 Some("°C".into()),
                 None,
-            ));
+            )),
+            // Why there is none, rather than no tile: a missing tile read
+            // as Argus not knowing processors' temperatures at all (#448).
+            (None, Some(gap)) => stats.push(self.sensor_stat(gap, cx)),
+            // The sensors are starting.
+            (None, None) => {}
         }
         // One power figure, its source named on hover. Graphics power belongs
         // to the GPU view, where its source is named.
@@ -410,10 +416,49 @@ impl Desktop {
             ));
         }
         out.push(self.perf_stats(stats, specs, true, window));
-        if self.kernel_sensors_supported() && hw.cpu_sensors.is_none() {
-            out.push(self.perf_note(label("performance.cpu.thermalMissing")));
-        }
+        out.extend(self.cpu_sensor_bar(cx).map(|bar| {
+            div()
+                .mt(px(18.))
+                .max_w(px(720.))
+                .child(bar)
+                .into_any_element()
+        }));
         out
+    }
+
+    /// The temperature tile while the kernel sensors give none: why, quiet,
+    /// with an info mark; the reason on hover, and a click opens the setting
+    /// that helps, where one does.
+    fn sensor_stat(&self, gap: SensorGap, cx: &mut Context<Self>) -> AnyElement {
+        let p = self.nav.palette;
+        let value = div()
+            .flex()
+            .items_baseline()
+            .gap(px(4.))
+            // Keeps the figures' line, so that the tile is as tall as theirs.
+            .child(div().w(px(0.)).child("\u{200b}"))
+            .child(
+                div()
+                    .text_size(theme::font(15.))
+                    .text_color(p.muted)
+                    .child(label(gap.word())),
+            )
+            .child(icon("InfoIcon", p.faint).size(px(13.)))
+            .into_any_element();
+        let stat = self.stat_element(label("common.resource.temperature"), value, None);
+        let stat = self.hinted("cpu-stat-temperature", Some(gap.reason()), stat);
+        if gap.remedy().is_none() {
+            return stat;
+        }
+        div()
+            .id("cpu-stat-temperature-go")
+            .min_w_0()
+            .cursor_pointer()
+            .on_click(
+                cx.listener(move |this, _, window, cx| this.go_to_sensors(Some(gap), window, cx)),
+            )
+            .child(stat)
+            .into_any_element()
     }
 
     /// The CPU chart area: the overall graph or the logical processors' grid.

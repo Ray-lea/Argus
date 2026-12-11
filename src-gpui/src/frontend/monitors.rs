@@ -341,6 +341,7 @@ fn gauges_visually_equal(a: &[Gauge], b: &[Gauge], layout: DeskLayout, style: De
                 .all(|(at, (l, r))| {
                     l.mark == r.mark
                         && l.text == r.text
+                        && l.quiet == r.quiet
                         && l.widest == r.widest
                         && pair_level(left, at) == pair_level(right, at)
                 })
@@ -722,14 +723,21 @@ impl Desktop {
         shown
     }
 
-    /// The gauges of `readings` coloured at once: what a preview shows.
+    /// The gauges of `readings` coloured at once: what a preview shows. A
+    /// value only the kernel sensors give says why it is missing.
     pub(in crate::frontend) fn preview_gauges(&self, readings: &[Reading]) -> Vec<Gauge> {
-        gauges(
+        let mut shown = gauges(
             self.snapshot.as_deref(),
             readings,
             self.bits(),
             &self.held.settings.thresholds,
-        )
+        );
+        argus_view_logic::monitor_projection::mark_sensor_gaps(
+            &mut shown,
+            self.snapshot.as_deref(),
+            self.missing_sensor_gap(),
+        );
+        shown
     }
 
     /// Releases cached taskbar preview bitmaps, DirectWrite preview state, and
@@ -1769,6 +1777,7 @@ mod tests {
                 widest: "100%".into(),
                 value: None,
                 figure: None,
+                quiet: false,
             }],
             fraction,
             bar: fraction.is_some(),

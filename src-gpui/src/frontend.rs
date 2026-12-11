@@ -37,6 +37,7 @@ mod regions;
 mod release_notes;
 mod reorder;
 mod scrollbar;
+mod sensor_hint;
 use mirror::{PlacedAt, left_to_right, physical};
 mod shift;
 mod star;

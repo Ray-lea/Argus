@@ -105,7 +105,6 @@
     "cache": "L{level} 快取",
     "thermalSource": "溫度來源",
     "thermalNone": "無法使用",
-    "thermalMissing": "可在「設定 → 權限」開啟核心感測器。",
     "driverSource": "處理器內部感測器（PawnIO）",
     "driverStatus": "核心感測器",
     "controlTemperature": "控制溫度（Tctl）",

@@ -373,6 +373,8 @@
 
 `tray.adjust` 表示调整位置时的浮动条是否显示。`tray.cut` 表示列出未显示读数的卡片是否显示，`tray.detailMenu` 表示读数卡片中应用的菜单是否打开。`tray.detail` 为读数卡片的内容，未显示时为 `null`。其中有读数 `reading`、设备 `device`、主数值 `figure`、数据项数 `stats`、列出的应用 `listed` 与其余进程数 `rest`。`unknown` 表示缺少进程的磁盘或网络读数，`page` 为**在性能页打开**所转到的设备，指定的网卡未连接时为空，卡片不显示该按钮。
 
+`tray.detail.quiet` 为以状态词代替数值的数据项数，即仅由内核传感器提供而取不到的读数。`tray.detail.sensors` 为三项数据下方的内核传感器说明，未显示时为 `null`。其中 `button` 为按钮转到的设置卡片（`kernelSensors` 或 `privilegedService`，无按钮时为 `null`），`failing` 表示读取失败。
+
 `tray.gliding` 表示卡片正从一块滑向另一块，`tray.rect` 为卡片此刻在屏幕上的位置（物理像素，左、上、右、下）；在动画途中检查时配合 `settle: false`。
 
 `tray.inWork` 表示浮层整个位于所在显示器的工作区内（`taskbarWork` 设定时为设定的工作区）。`tray.cutScrolls` 表示列出未显示读数的卡片中，读数列表因卡片的高度限在工作区内而可以滚动；`tray.cutEnd` 表示该列表已滚到末尾，最后一项读数完整显示在列表与浮层之内。卡片未显示时 `tray.cutScrolls` 与 `tray.cutEnd` 均为 `false`。

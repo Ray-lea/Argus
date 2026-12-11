@@ -206,8 +206,7 @@
     "serviceHint": "서비스를 켠 뒤 첫 측정부터 기록합니다. 이전 구간은 빈 상태로 남습니다.",
     "install": "특권 서비스 설치…",
     "sensorsState": "커널 센서: {state}",
-    "sensorsOff": "커널 센서가 꺼져 있습니다.",
-    "permissions": "권한 설정으로 이동"
+    "sensorsOff": "커널 센서가 꺼져 있습니다."
   },
   "tip": {
     "second": "1초 단위 측정값",

@@ -654,10 +654,11 @@
   },
   "sensors": {
     "title": "Çekirdek sensörleri",
-    "desc": "Önce ayrıcalıklı hizmeti etkinleştirin. PawnIO sürücüsünü yüklemek, güncellemek veya başlatmak için yönetici izni gerekir. Bunu kapatmak, Argus'un çekirdek sensörü toplamasını durdurur ve sürücüyü yüklü bırakır.",
+    "desc": "CPU sıcaklığını, çekirdek başına frekans ve voltajları, güç sınırlarını ve anakart fan hızlarını okur. Önce ayrıcalıklı hizmeti etkinleştirin. PawnIO sürücüsünü yüklemek, güncellemek veya başlatmak için yönetici izni gerekir. Bunu kapatmak, Argus'un çekirdek sensörü toplamasını durdurur ve sürücüyü yüklü bırakır.",
     "off": "Kapalı; Windows sensörleri kullanılabilir olmaya devam eder.",
     "driver": "PawnIO web sitesi",
-    "preparing": "Sürücü hazırlanıyor. Gösterilirse yönetici istemini tamamlayın; ilk yükleme bir paket indirir."
+    "preparing": "Sürücü hazırlanıyor. Gösterilirse yönetici istemini tamamlayın; ilk yükleme bir paket indirir.",
+    "needService": "Önce ayrıcalıklı hizmeti yükleyin, ardından bunu etkinleştirin."
   },
   "administrator": {
     "development": "Kalıcı yönetici yetkilendirmesi, geliştirme anında yeniden yüklemesiyle kullanılamaz. Bir sürüm derlemesi kullanın.",

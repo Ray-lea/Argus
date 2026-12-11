@@ -119,7 +119,6 @@
     "cache": "ذاكرة التخزين المؤقت L{level}",
     "thermalSource": "مصدر درجة الحرارة",
     "thermalNone": "غير متاح",
-    "thermalMissing": "فعّل مستشعرات النواة من الإعدادات ← الأذونات.",
     "driverSource": "مستشعرات المعالج (PawnIO)",
     "driverStatus": "مستشعرات النواة",
     "controlTemperature": "درجة حرارة التحكم (Tctl)",

@@ -79,5 +79,20 @@
     "development": "Version de développement",
     "test": "Bêta",
     "stable": "Stable"
+  },
+  "sensorGap": {
+    "off": "Désactivé",
+    "failing": "Indisponible",
+    "unsupported": "Non pris en charge",
+    "enable": "Activer",
+    "repair": "Corriger",
+    "tag": "Capteurs du noyau requis",
+    "offReason": "À activer dans Paramètres → Autorisations ; nécessite le service privilégié.",
+    "offTitle": "Activez les capteurs du noyau pour afficher la température du CPU",
+    "offBody": "Lue par les capteurs internes du processeur, qui ajoutent aussi les températures par cœur, les tensions et les limites de puissance. Nécessite le service privilégié et une autorisation unique pour installer le pilote PawnIO.",
+    "failingTitle": "Les capteurs du noyau sont indisponibles",
+    "unsupportedTitle": "La température du CPU ne peut pas être lue sur ce processeur",
+    "chosenOff": "Les mesures portant cette marque affichent « {word} » tant que les capteurs du noyau ne sont pas activés.",
+    "chosenFailing": "Les capteurs du noyau sont indisponibles ; les mesures portant cette marque affichent « {word} »."
   }
 }

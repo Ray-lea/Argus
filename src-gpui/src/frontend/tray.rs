@@ -220,6 +220,9 @@ enum Ask {
     Taskbar(TaskbarChoice),
     /// The history page.
     History,
+    /// A card of Settings → Permissions, pointed out: the kernel sensors'
+    /// or the privileged service's.
+    Sensors(&'static str),
     /// A program's folder, the program chosen in it.
     Locate(String),
     /// The processes of an application, by their key
@@ -829,6 +832,7 @@ impl Flyout {
                         cx,
                     ),
                     Ask::History => desktop.act(FrontendAction::Page(Page::History), window, cx),
+                    Ask::Sensors(card) => desktop.locate_setting("privilege", card, window, cx),
                     Ask::Locate(path) => desktop.act(
                         FrontendAction::Invoke(crate::app_command::UiCommand::RevealInExplorer {
                             path,

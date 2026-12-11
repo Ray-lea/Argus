@@ -105,7 +105,6 @@
     "cache": "L{level} 缓存",
     "thermalSource": "温度来源",
     "thermalNone": "不可用",
-    "thermalMissing": "可在“设置 → 权限”开启内核传感器。",
     "driverSource": "处理器内部传感器（PawnIO）",
     "driverStatus": "内核传感器",
     "controlTemperature": "控制温度（Tctl）",

@@ -14,6 +14,7 @@ use argus_core::{ProcessBirthMs, ProcessRow, Snapshot};
 use crate::gpu_usage::{self, EngineUsage, GpuUsage};
 use crate::model;
 use crate::monitor_projection::{self, Gauge};
+use crate::sensor_gap::SensorGap;
 use crate::units::{self, ByteUnit, ByteUnitExt, GIGA};
 
 /// The device a card tells about.
@@ -439,6 +440,8 @@ fn gpu_busiest(processes: &[ProcessRow], adapter: Option<&Adapter>, count: usize
 pub struct Stat {
     pub name: &'static str,
     pub value: String,
+    /// `value` says why there is none (`monitor_projection::Part::quiet`).
+    pub quiet: bool,
 }
 
 /// What a card shows of its device: what tells the device apart (its
@@ -452,17 +455,22 @@ pub struct Summary {
     /// "memory", "gpu:…", "disk:…" or "nic:…"; the processor's for a GPU or
     /// disk no longer there, none for a network adapter no longer there.
     pub page: String,
+    /// Why the processor's temperature is missing, on its card: what the
+    /// card says under its figures, with the way to the setting.
+    pub sensors: Option<SensorGap>,
 }
 
 /// What `reading`'s card shows of `device` in `snapshot`: rates in bits
 /// when `bits`, levels by `thresholds`. A disk's or a connection's reading
-/// without a device of its own tells of the busiest.
+/// without a device of its own tells of the busiest. `gap` is why a value
+/// only the kernel sensors give is missing (`SensorGap::for_missing`).
 pub fn summary(
     snapshot: &Snapshot,
     reading: &Reading,
     device: Device,
     bits: bool,
     thresholds: &Thresholds,
+    gap: Option<SensorGap>,
 ) -> Summary {
     let at = |metric: Metric| Reading {
         metric,
@@ -484,13 +492,29 @@ pub fn summary(
         .map(|metric| at(*metric)),
     );
     let mut gauges = monitor_projection::gauges(Some(snapshot), &readings, bits, thresholds);
+    monitor_projection::mark_sensor_gaps(&mut gauges, Some(snapshot), gap);
     let text = |gauge: &Gauge, part: usize| {
         gauge
             .parts
             .get(part)
             .map_or_else(missing, |part| part.text.clone())
     };
-    let stat = |name, value| Stat { name, value };
+    let quiet = |gauge: &Gauge| gauge.parts.first().is_some_and(|part| part.quiet);
+    let stat = |name, value| Stat {
+        name,
+        value,
+        quiet: false,
+    };
+    // A gauge's value, or why it has none.
+    let shown = |name, gauge: &Gauge| Stat {
+        name,
+        value: text(gauge, 0),
+        quiet: quiet(gauge),
+    };
+    let sensors = match device {
+        Device::Cpu => gap.filter(|_| quiet(&gauges[1])),
+        _ => None,
+    };
     let hardware = &snapshot.hardware;
     let system = &snapshot.system;
     let page = |id: Option<String>| id.unwrap_or_else(|| "cpu".into());
@@ -498,9 +522,9 @@ pub fn summary(
         Device::Cpu => (
             hardware.cpu.name.trim().to_owned(),
             vec![
-                stat("temperature", text(&gauges[1], 0)),
+                shown("temperature", &gauges[1]),
                 stat("clock", text(&gauges[2], 0)),
-                stat("power", text(&gauges[3], 0)),
+                shown("power", &gauges[3]),
             ],
             page(None),
         ),
@@ -554,7 +578,7 @@ pub fn summary(
                 gpu.map(|gpu| gpu.info.name.trim().to_owned())
                     .unwrap_or_default(),
                 vec![
-                    stat("temperature", text(&gauges[1], 0)),
+                    shown("temperature", &gauges[1]),
                     stat("memory", memory),
                     stat("power", text(&gauges[2], 0)),
                 ],
@@ -623,6 +647,7 @@ pub fn summary(
                         .to_vec(),
                     main: gauges.swap_remove(0),
                     page: String::new(),
+                    sensors: None,
                 };
             }
             // Of all connections, the busiest tells its kind and speed.
@@ -671,6 +696,7 @@ pub fn summary(
         main: gauges.swap_remove(0),
         stats,
         page,
+        sensors,
     }
 }
 
@@ -1008,6 +1034,7 @@ mod tests {
                 Device::Network,
                 false,
                 &Thresholds::default(),
+                None,
             )
         };
         let unplugged = card(&snapshot, &own);

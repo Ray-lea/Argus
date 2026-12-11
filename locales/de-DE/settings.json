@@ -654,10 +654,11 @@
   },
   "sensors": {
     "title": "Kernelsensoren",
-    "desc": "Aktivieren Sie zuerst den privilegierten Dienst. Für die Installation, Aktualisierung oder den Start des PawnIO-Treibers ist eine Administratorfreigabe erforderlich. Beim Ausschalten beendet Argus die Erfassung der Kernelsensoren; der Treiber bleibt installiert.",
+    "desc": "Liest CPU-Temperatur, Takt und Spannung je Kern, Leistungsgrenzen und Lüfterdrehzahlen des Mainboards. Aktivieren Sie zuerst den privilegierten Dienst. Für die Installation, Aktualisierung oder den Start des PawnIO-Treibers ist eine Administratorfreigabe erforderlich. Beim Ausschalten beendet Argus die Erfassung der Kernelsensoren; der Treiber bleibt installiert.",
     "off": "Aus; Windows-Sensoren bleiben verfügbar.",
     "driver": "PawnIO-Website",
-    "preparing": "Der Treiber wird vorbereitet. Bestätigen Sie eine gegebenenfalls angezeigte Administratorfreigabe. Bei der ersten Installation müssen Dateien heruntergeladen werden."
+    "preparing": "Der Treiber wird vorbereitet. Bestätigen Sie eine gegebenenfalls angezeigte Administratorfreigabe. Bei der ersten Installation müssen Dateien heruntergeladen werden.",
+    "needService": "Installieren Sie zuerst den privilegierten Dienst und aktivieren Sie dann diese Option."
   },
   "administrator": {
     "development": "Die dauerhafte Administratorautorisierung ist beim Hot-Reload der Entwicklung nicht verfügbar. Verwenden Sie einen Release-Build.",

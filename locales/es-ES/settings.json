@@ -661,10 +661,11 @@
   },
   "sensors": {
     "title": "Sensores del kernel",
-    "desc": "Active primero el servicio privilegiado. Instalar, actualizar o iniciar el controlador PawnIO requiere autorización de administrador. Al desactivarlo, Argus deja de leer los sensores del kernel y el controlador sigue instalado.",
+    "desc": "Lee la temperatura de la CPU, las frecuencias y voltajes por núcleo, los límites de potencia y la velocidad de los ventiladores de la placa base. Active primero el servicio privilegiado. Instalar, actualizar o iniciar el controlador PawnIO requiere autorización de administrador. Al desactivarlo, Argus deja de leer los sensores del kernel y el controlador sigue instalado.",
     "off": "Desactivados; se siguen utilizando los sensores de Windows.",
     "driver": "Sitio web de PawnIO",
-    "preparing": "Preparando el controlador. Complete la solicitud de autorización de administrador si aparece; la primera instalación requiere descargar archivos."
+    "preparing": "Preparando el controlador. Complete la solicitud de autorización de administrador si aparece; la primera instalación requiere descargar archivos.",
+    "needService": "Instale primero el servicio privilegiado y luego active esta opción."
   },
   "administrator": {
     "development": "La autorización de administrador persistente no está disponible con la recarga en caliente de desarrollo. Utilice una versión de lanzamiento.",

@@ -654,10 +654,11 @@
   },
   "sensors": {
     "title": "Kernel sensors",
-    "desc": "Enable the privileged service first. Installing, updating or starting the PawnIO driver requires administrator permission. Turning this off stops Argus's kernel sensor collection and leaves the driver installed.",
+    "desc": "Reads the CPU temperature, per-core clocks and voltages, power limits and motherboard fan speeds. Enable the privileged service first. Installing, updating or starting the PawnIO driver requires administrator permission. Turning this off stops Argus's kernel sensor collection and leaves the driver installed.",
     "off": "Off; Windows sensors remain available.",
     "driver": "PawnIO website",
-    "preparing": "Preparing the driver. Complete the administrator prompt if shown; the first installation downloads a package."
+    "preparing": "Preparing the driver. Complete the administrator prompt if shown; the first installation downloads a package.",
+    "needService": "Install the privileged service first, then turn this on."
   },
   "administrator": {
     "development": "Persistent administrator authorization is unavailable with development hot reload. Use a release build.",

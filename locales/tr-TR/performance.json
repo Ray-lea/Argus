@@ -111,7 +111,6 @@
     "cache": "L{level} önbelleği",
     "thermalSource": "Sıcaklık kaynağı",
     "thermalNone": "Kullanılamıyor",
-    "thermalMissing": "Ayarlar → İzinler'den çekirdek sensörlerini etkinleştirin.",
     "driverSource": "İşlemci sensörleri (PawnIO)",
     "driverStatus": "Çekirdek sensörleri",
     "controlTemperature": "Denetim sıcaklığı (Tctl)",

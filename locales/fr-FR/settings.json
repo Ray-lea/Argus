@@ -661,10 +661,11 @@
   },
   "sensors": {
     "title": "Capteurs du noyau",
-    "desc": "Activez d’abord le service privilégié. L’installation, la mise à jour ou le démarrage du pilote PawnIO nécessite une autorisation d’administrateur. La désactivation arrête la lecture des capteurs du noyau par Argus ; le pilote reste installé.",
+    "desc": "Lit la température du CPU, les fréquences et tensions par cœur, les limites de puissance et la vitesse des ventilateurs de la carte mère. Activez d’abord le service privilégié. L’installation, la mise à jour ou le démarrage du pilote PawnIO nécessite une autorisation d’administrateur. La désactivation arrête la lecture des capteurs du noyau par Argus ; le pilote reste installé.",
     "off": "Désactivé ; Les capteurs Windows restent disponibles.",
     "driver": "Site Web PawnIO",
-    "preparing": "Préparation du pilote. Confirmez la demande d’autorisation d’administrateur si elle apparaît ; la première installation nécessite le téléchargement de fichiers."
+    "preparing": "Préparation du pilote. Confirmez la demande d’autorisation d’administrateur si elle apparaît ; la première installation nécessite le téléchargement de fichiers.",
+    "needService": "Installez d’abord le service privilégié, puis activez cette option."
   },
   "administrator": {
     "development": "L’autorisation d’administrateur persistante n’est pas disponible avec le rechargement à chaud de développement. Utilisez une version release.",

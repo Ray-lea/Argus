@@ -115,7 +115,6 @@
     "cache": "Кэш L{level}",
     "thermalSource": "Источник температуры",
     "thermalNone": "Недоступно",
-    "thermalMissing": "Включите датчики ядра в «Параметры» → «Разрешения».",
     "driverSource": "Датчики процессора (PawnIO)",
     "driverStatus": "Датчики ядра",
     "controlTemperature": "Управляющая температура (Tctl)",

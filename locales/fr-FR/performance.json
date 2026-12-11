@@ -113,7 +113,6 @@
     "cache": "Cache L{level}",
     "thermalSource": "Source de température",
     "thermalNone": "Non disponible",
-    "thermalMissing": "Activez les capteurs du noyau dans Paramètres → Autorisations.",
     "driverSource": "Capteurs de processeur (PawnIO)",
     "driverStatus": "Capteurs du noyau",
     "controlTemperature": "Température de contrôle (Tctl)",

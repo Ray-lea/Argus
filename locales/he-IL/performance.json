@@ -113,7 +113,6 @@
     "cache": "מטמון L{level}",
     "thermalSource": "מקור הטמפרטורה",
     "thermalNone": "לא זמין",
-    "thermalMissing": "יש להפעיל את חיישני ליבת המערכת בהגדרות ← הרשאות.",
     "driverSource": "חיישני מעבד (PawnIO)",
     "driverStatus": "חיישני ליבת המערכת",
     "controlTemperature": "טמפרטורת בקרה (Tctl)",

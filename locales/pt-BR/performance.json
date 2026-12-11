@@ -113,7 +113,6 @@
     "cache": "Cache L{level}",
     "thermalSource": "Fonte de temperatura",
     "thermalNone": "Indisponível",
-    "thermalMissing": "Ative os sensores do kernel em Configurações → Permissões.",
     "driverSource": "Sensores do processador (PawnIO)",
     "driverStatus": "Sensores do kernel",
     "controlTemperature": "Temperatura de controle (Tctl)",

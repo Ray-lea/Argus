@@ -265,8 +265,19 @@ fn name(text: impl Into<SharedString>, size: f32, p: &Palette) -> Div {
         .child(text.into())
 }
 
-/// A bar of `height` px filled to the gauge's fraction.
+/// A bar of `height` px filled to the gauge's fraction; an empty dashed
+/// slot where the value says why there is none.
 fn bar(gauge: &Gauge, height: f32, p: &Palette) -> Div {
+    if gauge.parts.first().is_some_and(|part| part.quiet) {
+        return div()
+            .flex_1()
+            .min_w(px(28.))
+            .h(px(height))
+            .rounded(px(height / 2.))
+            .border_1()
+            .border_dashed()
+            .border_color(p.stroke_strong);
+    }
     div()
         .flex_1()
         .min_w(px(28.))

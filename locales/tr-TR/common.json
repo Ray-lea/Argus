@@ -79,5 +79,20 @@
     "development": "Geliştirme derlemesi",
     "test": "Beta",
     "stable": "Kararlı"
+  },
+  "sensorGap": {
+    "off": "Kapalı",
+    "failing": "Kullanılamıyor",
+    "unsupported": "Desteklenmiyor",
+    "enable": "Etkinleştir",
+    "repair": "Düzelt",
+    "tag": "Çekirdek sensörleri gerekir",
+    "offReason": "Ayarlar → İzinler'den etkinleştirin; ayrıcalıklı hizmet gerekir.",
+    "offTitle": "CPU sıcaklığını göstermek için çekirdek sensörlerini etkinleştirin",
+    "offBody": "İşlemcinin iç sensörlerinden okunur; bunlar ayrıca çekirdek başına sıcaklıkları, voltajları ve güç sınırlarını ekler. Ayrıcalıklı hizmet ve PawnIO sürücüsünün yüklenmesi için bir kez izin gerekir.",
+    "failingTitle": "Çekirdek sensörleri kullanılamıyor",
+    "unsupportedTitle": "Bu işlemcide CPU sıcaklığı okunamıyor",
+    "chosenOff": "Bu işareti taşıyan değerler, çekirdek sensörleri etkinleştirilene kadar “{word}” olarak gösterilir.",
+    "chosenFailing": "Çekirdek sensörleri kullanılamıyor; bu işareti taşıyan değerler “{word}” olarak gösterilir."
   }
 }

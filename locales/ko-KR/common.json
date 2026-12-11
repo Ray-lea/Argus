@@ -79,5 +79,20 @@
     "development": "개발 빌드",
     "test": "베타 버전",
     "stable": "안정 버전"
+  },
+  "sensorGap": {
+    "off": "꺼짐",
+    "failing": "사용 불가",
+    "unsupported": "지원 안 됨",
+    "enable": "켜기",
+    "repair": "해결하기",
+    "tag": "커널 센서 필요",
+    "offReason": "‘설정 → 권한’에서 켤 수 있으며 특권 서비스가 필요합니다.",
+    "offTitle": "커널 센서를 켜면 CPU 온도가 표시됩니다",
+    "offBody": "프로세서 내부 센서에서 읽으며 코어별 온도, 전압, 전력 제한도 함께 표시합니다. 특권 서비스가 필요하고 PawnIO 드라이버 설치를 한 번 허용해야 합니다.",
+    "failingTitle": "커널 센서를 사용할 수 없습니다",
+    "unsupportedTitle": "이 프로세서에서는 CPU 온도를 읽을 수 없습니다",
+    "chosenOff": "이 표시가 있는 값은 커널 센서를 켜기 전까지 ‘{word}’(으)로 표시됩니다.",
+    "chosenFailing": "커널 센서를 사용할 수 없어 이 표시가 있는 값은 ‘{word}’(으)로 표시됩니다."
   }
 }

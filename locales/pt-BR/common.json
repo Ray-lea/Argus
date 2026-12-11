@@ -79,5 +79,20 @@
     "development": "Versão de desenvolvimento",
     "test": "Beta",
     "stable": "Estável"
+  },
+  "sensorGap": {
+    "off": "Desativado",
+    "failing": "Indisponível",
+    "unsupported": "Sem suporte",
+    "enable": "Ativar",
+    "repair": "Corrigir",
+    "tag": "Requer sensores do kernel",
+    "offReason": "Ative em Configurações → Permissões; requer o serviço privilegiado.",
+    "offTitle": "Ative os sensores do kernel para mostrar a temperatura da CPU",
+    "offBody": "Lida dos sensores internos do processador, que também acrescentam temperaturas por núcleo, tensões e limites de potência. Requer o serviço privilegiado e uma autorização única para instalar o driver PawnIO.",
+    "failingTitle": "Os sensores do kernel estão indisponíveis",
+    "unsupportedTitle": "Não é possível ler a temperatura da CPU neste processador",
+    "chosenOff": "As leituras com esta marca mostram “{word}” até que os sensores do kernel sejam ativados.",
+    "chosenFailing": "Os sensores do kernel estão indisponíveis; as leituras com esta marca mostram “{word}”."
   }
 }

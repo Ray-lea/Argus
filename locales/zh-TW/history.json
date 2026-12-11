@@ -206,8 +206,7 @@
     "serviceHint": "從服務啟用後的下一次取樣開始記錄，先前的時段留白。",
     "install": "安裝特殊權限服務…",
     "sensorsState": "核心感測器：{state}",
-    "sensorsOff": "核心感測器已關閉",
-    "permissions": "前往權限設定"
+    "sensorsOff": "核心感測器未開啟"
   },
   "tip": {
     "second": "每秒讀數",

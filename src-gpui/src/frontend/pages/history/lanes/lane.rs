@@ -834,7 +834,9 @@ impl Desktop {
                 label("history.unrecorded.hint"),
             )
         };
-        let button = reading.service.then(|| label("history.unrecorded.install"));
+        let button = reading
+            .service
+            .then(|| (label("history.unrecorded.install"), "privilegedService"));
         self.history_notice(reading.service, title, detail, button, cx)
     }
 
@@ -912,23 +914,34 @@ impl Desktop {
             ),
             SensorsDown::ReadingUnavailable => unreachable!(),
         };
+        // Turning them on, or mending what stands in the way, as the other
+        // pages offer it.
+        let button = self.sensor_gap().and_then(|gap| {
+            gap.remedy().map(|key| {
+                (
+                    label(key),
+                    crate::frontend::sensor_hint::sensor_card(Some(gap)),
+                )
+            })
+        });
         self.history_notice(
             true,
             tr!("history.unrecorded.title", name = reading.long.clone()),
             detail,
-            Some(label("history.unrecorded.permissions")),
+            button,
             cx,
         )
     }
 
     /// A note over an empty plot: a title, a line under it and, for what the
-    /// privileged service reads, a button to the permission settings.
+    /// privileged service reads, a button to the card of the permission
+    /// settings that records it (`locate_setting`).
     fn history_notice(
         &self,
         service: bool,
         title: String,
         detail: String,
-        button: Option<String>,
+        button: Option<(String, &'static str)>,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let p = self.nav.palette;
@@ -963,16 +976,12 @@ impl Desktop {
                     .child(title),
             )
             .child(div().text_color(p.faint).text_center().child(detail))
-            .when_some(button, |d, button| {
+            .when_some(button, |d, (button, card)| {
                 d.child(
                     self.btn_small("history-service", button, None, widgets::Tone::Plain)
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.act(
-                                FrontendAction::SettingsSection("permissions".into()),
-                                window,
-                                cx,
-                            );
-                            this.act(FrontendAction::Page(Page::Settings), window, cx);
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.locate_setting("privilege", card, window, cx);
+                            cx.notify();
                         })),
                 )
             })

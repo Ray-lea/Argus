@@ -79,5 +79,20 @@
     "development": "開發版",
     "test": "測試版",
     "stable": "穩定版"
+  },
+  "sensorGap": {
+    "off": "未開啟",
+    "failing": "無法使用",
+    "unsupported": "不支援",
+    "enable": "前往開啟",
+    "repair": "前往修復",
+    "tag": "需核心感測器",
+    "offReason": "在「設定 → 權限」中開啟，需安裝特殊權限服務。",
+    "offTitle": "開啟核心感測器後顯示 CPU 溫度",
+    "offBody": "由處理器內部感測器讀取，還會補充每核心溫度、電壓與功耗限制。需安裝特殊權限服務，並授權安裝 PawnIO 驅動程式一次。",
+    "failingTitle": "核心感測器暫時無法使用",
+    "unsupportedTitle": "此處理器暫不支援讀取 CPU 溫度",
+    "chosenOff": "帶有此標記的讀數在開啟核心感測器前顯示為「{word}」。",
+    "chosenFailing": "核心感測器暫時無法使用，帶有此標記的讀數顯示為「{word}」。"
   }
 }
