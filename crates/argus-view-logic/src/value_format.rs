@@ -211,7 +211,9 @@ fn promoted(
     digits: impl Fn(usize) -> i32,
 ) -> (f64, usize) {
     let scale = 10_f64.powi(digits(power));
-    if power < top && (amount * scale).round() / scale >= base {
+    // Scaling the amount can round the float just below the cutoff up
+    // to the midpoint before the formatter would round it.
+    if power < top && amount >= base - 0.5 / scale {
         (amount / base, power + 1)
     } else {
         (amount, power)
@@ -421,6 +423,8 @@ mod tests {
             (bits, 124_990., &plain, "999.9 Kbps"),
             (bytes, 1023.4 * 1024., &none, "1023 KB/s"),
             (bytes, 1023.94 * 1024., &one, "1023.9 KB/s"),
+            (bytes, 1023.95_f64.next_down() * 1024., &one, "1023.9 KB/s"),
+            (bytes, 1023.95 * 1024., &one, "1.0 MB/s"),
         ] {
             assert_eq!(written(unit, value, format), text, "{unit:?} {value}");
         }
