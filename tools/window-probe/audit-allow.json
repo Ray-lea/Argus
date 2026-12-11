@@ -1,7 +1,4 @@
 {
-  "*": [
-    { "kind": "clipped", "key": "app.devTitle", "reason": "开发版标题“Argus 开发版”比发布版的“Argus”长，最小窗口宽度下伸进标题栏按钮约 4 px；发布版不受影响" }
-  ],
   "caption-buttons": [
     { "kind": "clipped", "text": "svchost.exe", "reason": "已知缺陷，待修：名称列变窄时映像名不显示省略号，直接被列边裁掉（tables/cells.rs 的注释要求以省略号截短）" }
   ],
@@ -24,9 +21,7 @@
     { "kind": "clipped", "text": "/ 32.0 GB", "reason": "已知缺陷，待修：进程页概况带的内存单位在窗口约 950 px 宽时放不下，被卡片裁掉" }
   ],
   "history-picker": [
-    { "kind": "clipped", "text": "52°C", "reason": "已知缺陷，待修：最小窗口下历史页的内容伸出窗口右缘（截图中被对话框遮住）" },
-    { "kind": "clipped", "key": "history.watch.title", "reason": "已知缺陷，待修：最小窗口在 150% 缩放下历史页工具栏伸出窗口右缘（截图中被对话框遮住）" },
-    { "kind": "clipped", "key": "components.metric.cpuTemperature.name", "reason": "已知缺陷，待修：最小窗口在 125% 缩放下历史页的内容伸出窗口右缘（截图中被对话框遮住）" }
+    { "kind": "truncated", "key": "history.picker.heat.cpu", "reason": "已知缺陷，待修：最小窗口在 125% 缩放下历史页图表的轨道名称“CPU 使用率”让位于右轴读数，被截短为“CP…”（截图中被对话框遮住；审计按文字对应到同名的热度选项）" }
   ],
   "localization": [
     { "kind": "truncated", "key": "history.column.moment.power", "language": "de-DE", "reason": "已知缺陷，待修：历史页进程表的列宽是固定常量（pages/history/table.rs），表头在这一语言下放不下被截短" },
@@ -46,13 +41,15 @@
     { "kind": "clipped", "text": "/ 32.0 GB", "reason": "已知缺陷，待修：进程页概况带的内存单位在窄窗口中放不下，被卡片裁掉" }
   ],
   "onboarding-steps": [
-    { "kind": "clipped", "pattern": "^(rust-analyzer\\.exe|Visual Studio Code)$", "reason": "已知缺陷，待修：名称列变窄时名称与映像名不显示省略号，直接被列边裁掉（截图中被引导对话框遮住）" },
-    { "kind": "overflow", "key": "details.overview.copyWhat", "reason": "已知缺陷，待修：最小窗口下详情窗格被挤窄，标题逐字换行并伸出布局框（截图中被引导对话框遮住）" },
-    { "kind": "truncated", "key": "details.overview.tips", "reason": "已知缺陷，待修：最小窗口下详情窗格被挤窄，操作提示的标题被截短（截图中被引导对话框遮住）" }
+    { "kind": "clipped", "text": "chrome.exe", "reason": "已知缺陷，待修：名称列变窄时映像名不显示省略号，直接被列边裁掉（截图中被引导对话框遮住）" },
+    { "kind": "clipped", "key": "shell.search.processes", "reason": "已知缺陷，待修：最小窗口在 150% 缩放下搜索框的占位文字不显示省略号，直接被裁掉（截图中被引导对话框遮住）" }
   ],
   "portable-notice": [
     { "kind": "clipped", "key": "shell.search.processes", "reason": "已知缺陷，待修：最小窗口下搜索框的占位文字不显示省略号，直接被裁掉" },
     { "kind": "clipped", "pattern": "^(chrome|Code|node)\\.exe$", "reason": "已知缺陷，待修：名称列变窄时映像名不显示省略号，直接被列边裁掉（tables/cells.rs 的注释要求以省略号截短）" }
+  ],
+  "process-menu-overflow": [
+    { "kind": "clipped", "key": "shell.search.processes", "reason": "已知缺陷，待修：最小窗口在 150% 缩放下搜索框的占位文字不显示省略号，直接被裁掉" }
   ],
   "table-rows": [
     { "kind": "clipped", "pattern": "^(3\\.94 GHz|88 W|73%|52 °C|26 W)$", "reason": "审计的局限：20 号字时概况带读数的行框比文字行高矮约 0.6 px，裁掉的是下伸区域底部约 1 px，截图中字形完整（审计按字体的上伸与下伸计算，不读字形的实际范围）" },
