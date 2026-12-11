@@ -1,7 +1,4 @@
 {
-  "caption-buttons": [
-    { "kind": "clipped", "text": "svchost.exe", "reason": "已知缺陷，待修：名称列变窄时映像名不显示省略号，直接被列边裁掉（tables/cells.rs 的注释要求以省略号截短）" }
-  ],
   "desk-detail": [
     { "kind": "truncated", "key": "components.metric.diskActive.name", "reason": "已知缺陷，待修：桌面监控仪表样式中“磁盘活动时间”被截短" }
   ],
@@ -37,23 +34,19 @@
     { "kind": "truncated", "key": "components.metric.uptime.name", "reason": "已知缺陷，待修：窄窗口中组件页的指标名称被截短" }
   ],
   "nav-icons": [
-    { "kind": "clipped", "text": "svchost.exe", "reason": "已知缺陷，待修：名称列变窄时映像名不显示省略号，直接被列边裁掉（tables/cells.rs 的注释要求以省略号截短）" },
     { "kind": "clipped", "text": "/ 32.0 GB", "reason": "已知缺陷，待修：进程页概况带的内存单位在窄窗口中放不下，被卡片裁掉" }
   ],
   "onboarding-steps": [
-    { "kind": "clipped", "text": "chrome.exe", "reason": "已知缺陷，待修：名称列变窄时映像名不显示省略号，直接被列边裁掉（截图中被引导对话框遮住）" },
     { "kind": "clipped", "key": "shell.search.processes", "reason": "已知缺陷，待修：最小窗口在 150% 缩放下搜索框的占位文字不显示省略号，直接被裁掉（截图中被引导对话框遮住）" }
   ],
   "portable-notice": [
-    { "kind": "clipped", "key": "shell.search.processes", "reason": "已知缺陷，待修：最小窗口下搜索框的占位文字不显示省略号，直接被裁掉" },
-    { "kind": "clipped", "pattern": "^(chrome|Code|node)\\.exe$", "reason": "已知缺陷，待修：名称列变窄时映像名不显示省略号，直接被列边裁掉（tables/cells.rs 的注释要求以省略号截短）" }
+    { "kind": "clipped", "key": "shell.search.processes", "reason": "已知缺陷，待修：最小窗口下搜索框的占位文字不显示省略号，直接被裁掉" }
   ],
   "process-menu-overflow": [
     { "kind": "clipped", "key": "shell.search.processes", "reason": "已知缺陷，待修：最小窗口在 150% 缩放下搜索框的占位文字不显示省略号，直接被裁掉" }
   ],
   "status-rate": [
-    { "kind": "clipped", "key": "shell.search.processes", "reason": "已知缺陷，待修：最小窗口在 150% 缩放下搜索框的占位文字不显示省略号，直接被裁掉" },
-    { "kind": "clipped", "pattern": "^(chrome|rust-analyzer)\\.exe$", "reason": "已知缺陷，待修：名称列变窄时映像名不显示省略号，直接被列边裁掉" }
+    { "kind": "clipped", "key": "shell.search.processes", "reason": "已知缺陷，待修：最小窗口在 150% 缩放下搜索框的占位文字不显示省略号，直接被裁掉" }
   ],
   "table-rows": [
     { "kind": "clipped", "pattern": "^(3\\.94 GHz|88 W|73%|52 °C|26 W)$", "reason": "审计的局限：20 号字时概况带读数的行框比文字行高矮约 0.6 px，裁掉的是下伸区域底部约 1 px，截图中字形完整（审计按字体的上伸与下伸计算，不读字形的实际范围）" },
