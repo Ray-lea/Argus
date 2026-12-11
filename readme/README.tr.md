@@ -150,7 +150,7 @@ Test edilmiş Windows sürümleri, özellik farkları ve izin gereksinimleri iç
 Ön koşullar:
 
 - Rust `stable-x86_64-pc-windows-msvc` veya `stable-aarch64-pc-windows-msvc` araç zinciri (1.100.0 veya üzeri)
-- Node.js 26.x (26.13.1 ve üzeri; 24.x LTS 24.22.3 ve üzeri de desteklenir) ve pnpm 12.26.0
+- Node.js 26.x (26.15.0 ve üzeri; 24.x LTS 24.24.0 ve üzeri de desteklenir) ve pnpm 12.29.0
 - Visual Studio Build Tools ("C++ ile masaüstü geliştirme" iş yükü)
 
 Depo kök dizininde PowerShell üzerinden şu komutları çalıştırın:

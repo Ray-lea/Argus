@@ -148,7 +148,7 @@ Argus безпосередньо звертається до нативних AP
 Перед збиранням підготуй:
 
 - Інструментарій Rust `stable-x86_64-pc-windows-msvc` або `stable-aarch64-pc-windows-msvc` (версія 1.100.0 або новіша).
-- Node.js 26.x від 26.13.1 (також підтримується Node.js 24.x LTS від 24.22.3) і pnpm 12.26.0.
+- Node.js 26.x від 26.15.0 (також підтримується Node.js 24.x LTS від 24.24.0) і pnpm 12.29.0.
 - Visual Studio Build Tools із компонентом **Desktop development with C++** («Розробка класичних програм із C++»).
 
 Виконай у PowerShell із кореневої папки репозиторію:

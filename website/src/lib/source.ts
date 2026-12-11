@@ -37,7 +37,7 @@ const documentation = defineDocs({
     // file's imports, so it imports what it uses. A development server keeps
     // the result per collection name until it restarts: restart
     // start-website.bat after changing these options.
-    mdxOptions: async (environment) => {
+    mdxOptions: async () => {
       const { applyMdxPreset } = await import("fumadocs-mdx/config");
       const { remarkSteps } = await import("fumadocs-core/mdx-plugins");
       type Node = {
@@ -121,7 +121,7 @@ const documentation = defineDocs({
       return applyMdxPreset({
         remarkPlugins: (plugins) => [remarkPictures, ...plugins, remarkSteps, remarkDisclosures],
         rehypePlugins: (plugins) => [...plugins, rehypeShortShiki],
-      })(environment);
+      })();
     },
   },
   meta: { schema: metaSchema },
@@ -139,7 +139,7 @@ const documentationEn = defineDocs({
     }),
     async: true,
     postprocess: { includeProcessedMarkdown: true },
-    mdxOptions: async (environment) => {
+    mdxOptions: async () => {
       const { applyMdxPreset } = await import("fumadocs-mdx/config");
       const { remarkSteps } = await import("fumadocs-core/mdx-plugins");
       type Node = {
@@ -221,7 +221,7 @@ const documentationEn = defineDocs({
       return applyMdxPreset({
         remarkPlugins: (plugins) => [remarkPictures, ...plugins, remarkSteps, remarkDisclosures],
         rehypePlugins: (plugins) => [...plugins, rehypeShortShiki],
-      })(environment);
+      })();
     },
   },
   meta: { schema: metaSchema },
