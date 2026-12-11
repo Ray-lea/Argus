@@ -68,6 +68,8 @@ mod composed_present;
 use composed_present::{FlatBitmap, composed_present_requested};
 #[path = "argus_renderer.rs"]
 mod argus_renderer;
+#[path = "page_paint.rs"]
+mod page_paint;
 pub(crate) use argus_renderer::{PresentOutcome, is_device_lost_error};
 
 const TAKEOVER_PASSES: usize = 4;
@@ -96,6 +98,7 @@ pub(crate) struct DirectXRenderer {
     direct_composition: Option<DirectComposition>,
     /// Requested and presented dim clocks survive surface and device replacement.
     overlay_clock: Option<(OverlayFade, OverlayFade)>,
+    presented_page: Option<(u64, [u32; 2])>,
     font_info: &'static FontInfo,
     /// Atlas tiles uploaded since the last frame was rendered.
     fresh: scene_cache::FreshTiles,
@@ -396,6 +399,7 @@ impl DirectXRenderer {
             pipelines,
             direct_composition,
             overlay_clock: None,
+            presented_page: None,
             font_info: Self::get_font_info(),
             fresh: Default::default(),
             local: Scene::default(),
@@ -469,6 +473,7 @@ impl DirectXRenderer {
         if self.width == width && self.height == height {
             return Ok(());
         }
+        self.presented_page = None;
         self.atlas.finish_page_updates(false);
         if let Some(comp) = &mut self.direct_composition {
             comp.charts.resize_surfaces(width, height);

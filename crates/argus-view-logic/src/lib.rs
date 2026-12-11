@@ -20,6 +20,7 @@ pub mod heat;
 pub mod history_series;
 pub mod model;
 pub mod monitor_projection;
+pub mod motion;
 pub mod page;
 pub mod prefs;
 pub mod reading_card;

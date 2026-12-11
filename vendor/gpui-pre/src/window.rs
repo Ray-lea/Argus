@@ -76,13 +76,16 @@ mod prompts;
 mod argus_a11y;
 mod argus_frames;
 mod argus_hover;
-mod argus_paint;
 pub(crate) mod argus_mirror;
+mod argus_page_paint;
+mod argus_paint;
 mod argus_platform;
 mod argus_replay;
 mod argus_retained;
+mod argus_touch_observer;
 
 pub use a11y::A11ySubtreeBuilder;
+pub use argus_page_paint::PagePaintCapture;
 pub use argus_retained::PaintedPrimitive;
 use native_view::NativeViewState;
 pub use native_view::{NativeView, NativeViewId};
@@ -1072,6 +1075,7 @@ pub(crate) struct Frame {
     pub(crate) element_states: FxHashMap<(GlobalElementId, TypeId), ElementStateBox>,
     accessed_element_states: Vec<(GlobalElementId, TypeId)>,
     pub(crate) mouse_listeners: Vec<Option<AnyMouseListener>>,
+    touch_observers: Vec<Option<argus_touch_observer::TouchObserver>>,
     pub(crate) dispatch_tree: DispatchTree,
     pub(crate) scene: Scene,
     layout_only: bool,
@@ -1113,6 +1117,7 @@ pub(crate) struct PaintIndex {
     #[cfg(any(test, feature = "test-support"))]
     debug_bounds_index: usize,
     mouse_listeners_index: usize,
+    touch_observers_index: usize,
     input_handlers_index: usize,
     cursor_styles_index: usize,
     window_control_hitboxes_index: usize,
@@ -1135,6 +1140,7 @@ impl Frame {
             element_states: FxHashMap::default(),
             accessed_element_states: Vec::new(),
             mouse_listeners: Vec::new(),
+            touch_observers: Vec::new(),
             dispatch_tree,
             scene: Scene::default(),
             layout_only: false,
@@ -1164,6 +1170,7 @@ impl Frame {
         self.element_states.clear();
         self.accessed_element_states.clear();
         self.mouse_listeners.clear();
+        self.touch_observers.clear();
         self.dispatch_tree.clear();
         self.scene.clear();
         self.layout_only = false;
@@ -4726,6 +4733,7 @@ impl Window {
             #[cfg(any(test, feature = "test-support"))]
             debug_bounds_index: self.next_frame.debug_bounds_records.len(),
             mouse_listeners_index: self.next_frame.mouse_listeners.len(),
+            touch_observers_index: self.next_frame.touch_observers.len(),
             input_handlers_index: self.next_frame.input_handlers.len(),
             cursor_styles_index: self.next_frame.cursor_styles.len(),
             window_control_hitboxes_index: self.next_frame.window_control_hitboxes.len(),
@@ -4736,6 +4744,9 @@ impl Window {
     }
 
     pub(crate) fn reuse_paint(&mut self, range: Range<PaintIndex>) {
+        self.reuse_touch_observers(
+            range.start.touch_observers_index..range.end.touch_observers_index,
+        );
         // Native caption controls are paint registrations too. A cached title
         // bar must keep moving and responding to native window controls.
         self.next_frame.window_control_hitboxes.extend(
@@ -6665,6 +6676,7 @@ impl Window {
         if !self.touch_prediction_enabled {
             event.predicted_position = None;
         }
+        self.dispatch_touch_observers(&event, cx);
         let recognized_gestures = self.touch_gestures.handle_event(&event);
         if event.phase == crate::TouchPhase::Started
             && let Some(touch_drag) = self.touch_gestures.offer_touch_drag(event.id)

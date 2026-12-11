@@ -96,6 +96,11 @@ impl PaintIndex {
                 from.mouse_listeners_index,
                 to.mouse_listeners_index,
             )?,
+            touch_observers_index: rebase_index(
+                self.touch_observers_index,
+                from.touch_observers_index,
+                to.touch_observers_index,
+            )?,
             input_handlers_index: rebase_index(
                 self.input_handlers_index,
                 from.input_handlers_index,
@@ -147,6 +152,7 @@ impl PaintIndex {
         }
         self.scene_index <= end.scene_index
             && self.mouse_listeners_index <= end.mouse_listeners_index
+            && self.touch_observers_index <= end.touch_observers_index
             && self.input_handlers_index <= end.input_handlers_index
             && self.cursor_styles_index <= end.cursor_styles_index
             && self.window_control_hitboxes_index <= end.window_control_hitboxes_index

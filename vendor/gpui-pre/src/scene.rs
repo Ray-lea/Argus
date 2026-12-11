@@ -16,9 +16,11 @@ use std::{
 
 // Argus patches, in files of their own.
 mod argus_hover;
+mod argus_page_paint;
 mod argus_primitives;
 mod argus_transform;
 pub(crate) use argus_hover::{HoverQuad, HoverQuadLink};
+pub(crate) use argus_page_paint::PagePaintBounds;
 pub use argus_primitives::{OverlayFade, RetainedBar, ScrollRegion};
 pub use argus_transform::{LiveTransform, LiveTransformValue, VisualTransform};
 
@@ -83,6 +85,7 @@ pub struct Scene {
     pub(crate) bar_operations:
         collections::FxHashMap<usize, (RetainedBar, Option<VisualTransform>)>,
     pub(crate) paint_operations: Vec<PaintOperation>,
+    has_page_captures: bool,
     primitive_bounds: BoundsTree<ScaledPixels>,
     layer_stack: Vec<usize>,
     layers: VecDeque<Layer>,
@@ -113,6 +116,7 @@ impl Scene {
         self.placed_operations.clear();
         self.bar_operations.clear();
         self.paint_operations.clear();
+        self.has_page_captures = false;
         self.primitive_bounds.clear();
         self.layer_stack.clear();
         self.layers.clear();
@@ -411,8 +415,19 @@ impl Scene {
                     transform,
                     anchor,
                     scale_factor,
+                    ..
                 } => self.push_live_transform(transform.clone(), *anchor, *scale_factor),
                 PaintOperation::PopTransform => self.pop_transform(),
+                PaintOperation::StartPagePaint(bounds) => self.start_page_paint(*bounds),
+                PaintOperation::EndPagePaint => self.end_page_paint(),
+                PaintOperation::PagePaintSprite(sprite, texture) => {
+                    if texture.tile() == Some(sprite.tile) {
+                        self.insert_page_capture(*sprite, texture.clone());
+                    } else {
+                        self.paint_operations
+                            .push(PaintOperation::PagePaintSprite(*sprite, texture.clone()));
+                    }
+                }
             }
         }
     }
@@ -612,8 +627,12 @@ pub(crate) enum PaintOperation {
         transform: LiveTransform,
         anchor: Point<ScaledPixels>,
         scale_factor: f32,
+        sampled: VisualTransform,
     },
     PopTransform,
+    StartPagePaint(PagePaintBounds),
+    EndPagePaint,
+    PagePaintSprite(PolychromeSprite, Rc<dyn crate::PlatformPagePaintTexture>),
 }
 
 #[derive(Clone)]

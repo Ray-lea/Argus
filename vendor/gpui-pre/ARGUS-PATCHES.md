@@ -1,5 +1,16 @@
 # Argus patches
 
+`Window::with_page_paint` marks the page and its auxiliary paint layers in
+the scene, with their stationary viewport. Cached paint carries the marks
+along. `Window::capture_page_paint` asks the platform for an image of the
+last usable presented page. The extracted scene uses the displayed positions
+of live transforms, retained bars, chart images and animated sprites. The
+captured image replays as one clipped sprite with its atlas tile retained
+alongside the paint operation. It carries no layout or input registrations.
+The host can discard captures when it hides or minimizes the window,
+masking their sprites in the last scene without moving cache indices.
+See `src/window/argus_page_paint.rs` and `src/scene/argus_page_paint.rs`.
+
 `Window::paint_image_subpixel_static` area-filters a straight-alpha sprite at fractional coordinates and reserves its painted bounds. Readout dots and settings arrows use this path. Only images with retained bounds contribute to the scene's animated draw order.
 
 `Image::cached_render_image` (`src/elements/img/argus_cached_image.rs`) reads an existing completed decode from GPUI's asset cache. Sampling the test instance's icon memory can inspect decoded frame bytes without starting a load or subscribing a view.
@@ -15,6 +26,8 @@ Code that Argus adds to an upstream file and that stands on its own lives in a f
 On Windows, an unclaimed touch long press dispatches a right-button press and release to the existing context-menu listeners. Text selection and tooltip handlers retain first refusal, and the contact is claimed so releasing it cannot click through the newly opened menu. A release that first reports movement beyond the tap slop scrolls from the original contact instead of clicking its destination. Argus's `touch_input` regression covers taps, double taps, panning, cancellation, coalesced movement and claimed/unclaimed long presses.
 
 Raw touch callbacks queue events during reentrant App updates and native modal loops, preserving contact order until the window can be updated (`Window::try_touch_input` in `src/window/argus_platform.rs`). Consecutive moves from the same contact coalesce while queued; closing the window discards pending input. The normal path dispatches synchronously. Regressions cover cancellation followed by a new tap during a nested loop, and closing a window with queued input.
+
+`Window::observe_touch_contacts` lets the Settings gear follow raw contact phases, including release outside the tab and cancellation. Observers run before gesture recognition and can invalidate their view without claiming a contact. Cached paint replay preserves and rebases their registrations (`src/window/argus_touch_observer.rs` and `argus_replay.rs`).
 
 A frame request that arrives while App is borrowed but no draw is in progress is deferred like a re-entrant draw (`Window::app_borrowed` in `src/window/argus_platform.rs`): the window keeps its pending next-frame callbacks, re-arms the frame source and draws once the update returns. On Windows, `ShowWindow` from an action or host event handler draws synchronously from `WM_SHOWWINDOW`; that request once took the pending callbacks and dropped them when it could not update the window, so an animation that reschedules itself only from its callback (Argus's chart tick) stopped until restart. Argus's `frame_reentry` regression covers it.
 

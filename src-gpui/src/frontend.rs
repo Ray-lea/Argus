@@ -26,6 +26,8 @@ mod mirror;
 mod model;
 mod monitors;
 mod motion;
+mod nav_indicator;
+mod page_motion;
 mod pages;
 mod picks;
 mod plain;
@@ -619,10 +621,8 @@ impl Desktop {
                 font_size,
                 page,
                 page_epoch: 0,
-                page_direction: 0.,
-                page_switched: Instant::now(),
-                page_enter_pending: false,
-                page_unseen: Rc::new(Cell::new(false)),
+                page_motion: None,
+                page_viewport: Default::default(),
                 entrance_queued: false,
                 render_count: Default::default(),
                 regions: regions::Regions::default(),
@@ -630,6 +630,7 @@ impl Desktop {
                 nav_expanded,
                 nav_width,
                 mark: Default::default(),
+                indicator: Default::default(),
                 navigation_regions: Rc::new(RefCell::new([Bounds::default(); PAGES.len() + 1])),
                 toolbar_regions: Rc::new(RefCell::new([Bounds::default(); 3])),
                 bar_regions: Rc::new(RefCell::new([Bounds::default(); 3])),
@@ -669,6 +670,19 @@ impl Desktop {
                 _ => {}
             }),
         );
+        this.subscriptions.push(cx.observe_window_visibility(
+            window,
+            |this, visibility, window, _| {
+                // Window capture still presents a covered test window.
+                if !visibility.is_visible() && !this.page_window_shown() {
+                    this.cancel_page_motion(window);
+                }
+            },
+        ));
+        this.subscriptions
+            .push(cx.observe_window_display(window, |this, window, _| {
+                this.cancel_page_motion(window);
+            }));
         // Marked text changes notify without an event.
         this.subscriptions
             .push(cx.observe_in(&search, window, |this, _, window, cx| {
@@ -990,7 +1004,8 @@ struct DesktopRoot {
 }
 
 impl Render for DesktopRoot {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let viewport = self.desktop.read(cx).nav.page_viewport.clone();
         div()
             .relative()
             .size_full()
@@ -999,8 +1014,16 @@ impl Render for DesktopRoot {
                     .clone()
                     .cached(StyleRefinement::default().size_full()),
             )
-            .child(self.charts.clone())
-            .child(self.hundred.clone())
+            .child(page_motion::PageLayer::new(
+                self.charts.clone(),
+                viewport.clone(),
+                page_motion::Layer::Overlay,
+            ))
+            .child(page_motion::PageLayer::new(
+                self.hundred.clone(),
+                viewport,
+                page_motion::Layer::Overlay,
+            ))
             .child(self.scrim.clone())
     }
 }

@@ -84,6 +84,7 @@ export const STEP_RULES = [
   [/^src-gpui\/src\/frontend\/(scrollbar|shift)\.rs$/, ["scale-scroll", "about-scroll"]],
   [/^src-gpui\/src\/frontend\/(reorder|flip)\.rs$/, ["device-order", "monitor-order", "column-drag"]],
   [/^src-gpui\/src\/frontend\/(tips|icon_motion)\.rs$/, ["column-widths", "caption-buttons", "about-links"]],
+  [/^src-gpui\/src\/frontend\/(layout|nav_indicator|page_motion|icon_motion|pages\/section_rail)\.rs$|^crates\/argus-view-logic\/src\/motion[/.]/, ["navigation-motion"]],
   [/^src-gpui\/src\/frontend\/motion\.rs$|^src-gpui\/src\/window_motion/, ["window-motion", "vitals-visibility", "tray-reopen"]],
   [/^src-gpui\/src\/frontend\/(theme|appearance|assets)\.rs$/, ["localization", "backdrop-fallback", "caption-buttons"]],
   [/^src-gpui\/src\/frontend\/units\.rs$|^crates\/argus-view-logic\/src\/units\.rs$/, ["byte-units", "column-widths", "monitor-metrics", "vitals-visibility"]],

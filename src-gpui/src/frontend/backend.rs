@@ -387,8 +387,7 @@ impl Desktop {
         if self.overlay.modal.is_some() {
             window.refresh();
         }
-        if self.nav.page == Page::History && (self.nav.page_enter_pending || self.page_entering(cx))
-        {
+        if self.nav.page == Page::History && self.page_entering(cx) {
             // As the page's own answers (`history_redraw`): drawn once its
             // slide is over, which drawing the whole page would hold still.
             self.after_entrance(cx);
@@ -809,6 +808,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.cancel_page_motion(window);
         let (since, released) = *self.hidden_since.get_or_insert((Instant::now(), false));
         let minutes = self.release_hidden_minutes();
         if released || minutes == 0 || since.elapsed() < Duration::from_secs(minutes * 60) {
@@ -1156,11 +1156,8 @@ impl Desktop {
             }
             FrontendAction::Page(page) => {
                 if self.nav.page != page {
+                    self.start_page_motion(page, window, cx);
                     self.nav.page_epoch = self.nav.page_epoch.wrapping_add(1);
-                    self.nav.page_direction =
-                        (page.index() as f32 - self.nav.page.index() as f32).signum();
-                    self.nav.page_switched = Instant::now();
-                    self.nav.page_enter_pending = true;
                     self.overlay.drop_select();
                     // The page left keeps its text shaped for when it comes
                     // back: Settings shaped for tens of milliseconds on each

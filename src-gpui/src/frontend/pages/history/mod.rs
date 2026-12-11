@@ -663,7 +663,7 @@ impl Desktop {
         // While the page slides in, the curves move with it as drawn: every
         // frame of the slide draws the window, and moving the textures would
         // draw the card again in each.
-        if self.nav.page_enter_pending || self.page_entering(cx) {
+        if self.page_entering(cx) {
             return;
         }
         if self.perf.history.gliding.is_none() {
@@ -1852,7 +1852,7 @@ impl Desktop {
         if self.nav.page != Page::History {
             return;
         }
-        if self.nav.page_enter_pending || self.page_entering(cx) {
+        if self.page_entering(cx) {
             self.after_entrance(cx);
             return;
         }
