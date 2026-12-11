@@ -8,6 +8,7 @@ mod charts;
 mod collation;
 mod columns;
 mod command_backend;
+mod crop;
 mod diagnostic_summary;
 mod dialogs;
 mod fixture;

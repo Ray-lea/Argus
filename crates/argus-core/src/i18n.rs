@@ -453,6 +453,22 @@ fn entry(locale: Locale, key: &str) -> Option<&'static str> {
         .map(String::as_str)
 }
 
+/// Every text in `locale`'s catalogs with its key: the core's and those the
+/// application registered, a message with plural forms as one entry per form
+/// (`key.one`, `key.other`). Templates keep their `{placeholders}`. For tests
+/// that tell the interface's own text from data.
+pub fn texts(locale: Locale) -> impl Iterator<Item = (&'static str, &'static str)> {
+    let application = APPLICATION_CATALOGS[locale as usize]
+        .get()
+        .into_iter()
+        .flat_map(|catalog| catalog.entries().iter());
+    locale
+        .catalog()
+        .iter()
+        .chain(application)
+        .map(|(key, text)| (key.as_str(), text.as_str()))
+}
+
 fn lookup(locale: Locale, key: &str) -> &str {
     [locale, Locale::EnUs, Locale::SOURCE]
         .into_iter()

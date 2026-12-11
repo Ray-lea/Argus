@@ -487,7 +487,9 @@ impl Element for UniformList {
                     };
 
                     let content_mask = ContentMask { bounds };
-                    window.with_content_mask(Some(content_mask), |window| {
+                    // Argus patch: the list scrolls (see argus_text_audit).
+                    let scrolls = point(can_scroll_horizontally, true);
+                    window.with_scroll_mask(Some(content_mask), scrolls, |window| {
                         for (mut item, ix) in items.into_iter().zip(visible_range.clone()) {
                             let item_top = item_height_f64 * ix as f64 - scroll_top;
                             let item_origin = padded_bounds.origin

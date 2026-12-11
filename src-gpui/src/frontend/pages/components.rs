@@ -1494,7 +1494,11 @@ impl Desktop {
                             .bg(p.layer)
                             .overflow_hidden()
                             .p(px(8.))
-                            .child(self.desk_preview(style, window, cx)),
+                            // Cut short below on purpose (`DESK_PREVIEW`).
+                            .child(crate::frontend::crop::partly_shown(
+                                self.desk_preview(style, window, cx),
+                                point(false, true),
+                            )),
                     )
                     .child(style_caption(name, on, p))
                     // Where tests take hold of it.

@@ -4,7 +4,7 @@
 use super::{TextLayout, TextLayoutInner};
 use crate::{
     App, Bounds, Font, LayoutId, Pixels, SharedString, Size, Style, TextRun, TruncateFrom, Window,
-    WrappedLine,
+    WrappedLine, point, size,
 };
 
 impl TextLayout {
@@ -97,6 +97,61 @@ impl TextLayout {
             element_state.bounds = Some(bounds);
         }
         self.keep_reused_lines(window);
+    }
+
+    /// Reports `text`, which this layout measured and prepaint placed, to a
+    /// frame that records its text (`Window::audit_text`): where its rows
+    /// are painted, and what truncation left of it.
+    pub fn audit(&self, text: &str, window: &Window) {
+        if !window.audits_text() {
+            return;
+        }
+        let inner = self.0.borrow();
+        let Some((inner, bounds)) = inner
+            .as_ref()
+            .and_then(|inner| Some((inner, inner.bounds?)))
+        else {
+            return;
+        };
+        let mut ink: Option<Bounds<Pixels>> = None;
+        let mut top = bounds.origin.y;
+        for line in &inner.lines {
+            // The glyphs, not the leading around them: `paint_line` centres
+            // the font's ascent and descent in the line. A line set tighter
+            // than they reach is taken as it is set.
+            let font = &line.layout.unwrapped_layout;
+            let glyphs = (font.ascent + font.descent).min(inner.line_height);
+            let leading = (inner.line_height - glyphs) / 2.;
+            for row in 0..=line.layout.wrap_boundaries.len() {
+                let x = crate::row_offset(&line.layout, row, bounds.size.width, inner.align);
+                let row_bounds = Bounds::new(
+                    point(
+                        bounds.origin.x + x,
+                        top + inner.line_height * row as f32 + leading,
+                    ),
+                    size(crate::row_width(&line.layout, row), glyphs),
+                );
+                ink = Some(ink.map_or(row_bounds, |ink| ink.union(&row_bounds)));
+            }
+            top += line.size(inner.line_height).height;
+        }
+        let Some(ink) = ink else {
+            return;
+        };
+        // Truncation shapes another text than the one given, which can be
+        // just as long: three letters give way to an ellipsis of three bytes.
+        let shown = inner
+            .truncate_width
+            .map(|_| {
+                inner
+                    .lines
+                    .iter()
+                    .map(|line| line.text.as_ref())
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            })
+            .filter(|shown| shown != text);
+        window.audit_text(text, shown.as_deref(), bounds, ink, inner.line_height);
     }
 }
 

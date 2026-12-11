@@ -434,7 +434,12 @@ impl NativeTable {
             .h(px(height))
             .overflow_hidden();
         for (n, &(heading, y)) in bands.iter().enumerate() {
-            let band = self.held_heading(heading, y, n == last, &p, window, cx);
+            // The next heading pushes it up out of the layer as the list scrolls.
+            let band = crate::frontend::crop::partly_shown(
+                self.held_heading(heading, y, n == last, &p, window, cx),
+                point(false, true),
+            )
+            .into_any_element();
             let (Some(list), groups, count) = (
                 self.list.clone(),
                 self.group_view.groups.clone(),
@@ -524,7 +529,11 @@ impl NativeTable {
                     .h_full()
                     .relative()
                     .overflow_hidden()
-                    .child(lane),
+                    // Scrolled across with the list's columns.
+                    .child(crate::frontend::crop::partly_shown(
+                        lane,
+                        point(true, false),
+                    )),
             )
             .when(lowest, |d| {
                 d.child(

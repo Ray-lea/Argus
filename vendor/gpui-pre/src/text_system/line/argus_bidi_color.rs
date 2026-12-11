@@ -117,6 +117,15 @@ pub(crate) fn row_offset(
     if matches!(align, TextAlign::Left) {
         return Pixels::ZERO;
     }
+    let room = width - row_width(layout, row);
+    match align {
+        TextAlign::Center => room / 2.,
+        _ => room,
+    }
+}
+
+/// How wide row `row` of `layout` is, from its first glyph to the next row's.
+pub(crate) fn row_width(layout: &WrappedLineLayout, row: usize) -> Pixels {
     let edge = |boundary: Option<&WrapBoundary>| {
         boundary.map(|boundary| {
             layout.unwrapped_layout.runs[boundary.run_ix].glyphs[boundary.glyph_ix]
@@ -129,11 +138,7 @@ pub(crate) fn row_offset(
         .and_then(|row| edge(layout.wrap_boundaries.get(row)))
         .unwrap_or_default();
     let end = edge(layout.wrap_boundaries.get(row)).unwrap_or(layout.unwrapped_layout.width);
-    let room = width - (end - start);
-    match align {
-        TextAlign::Center => room / 2.,
-        _ => room,
-    }
+    end - start
 }
 
 thread_local! {

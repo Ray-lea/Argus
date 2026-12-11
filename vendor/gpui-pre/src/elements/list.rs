@@ -1302,7 +1302,10 @@ impl StateInner {
                 let mut item_origin = bounds.origin + Point::new(padding.left, padding.top);
                 item_origin.y -= layout_response.scroll_top.offset_in_item;
                 for item in &mut layout_response.item_layouts {
-                    window.with_content_mask(Some(ContentMask { bounds }), |window| {
+                    // Argus patch: the text audit takes the list for a box
+                    // scrolling vertically (`with_scroll_mask`).
+                    let down = point(false, true);
+                    window.with_scroll_mask(Some(ContentMask { bounds }), down, |window| {
                         item.element.prepaint_at(item_origin, window, cx);
                     });
 

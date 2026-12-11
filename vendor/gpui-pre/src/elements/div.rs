@@ -2539,8 +2539,11 @@ impl Interactivity {
                 }
 
                 window.with_text_style(style.text_style().cloned(), |window| {
-                    window.with_content_mask(
+                    // Argus patch: `with_overflow_mask` tells the text audit
+                    // which masks scroll.
+                    window.with_overflow_mask(
                         style.overflow_mask_sides(bounds, window.rem_size(), sides),
+                        style.overflow,
                         |window| {
                             let hitbox = if self.should_insert_hitbox(&style, window, cx) {
                                 Some(window.insert_hitbox(bounds, self.hitbox_behavior))
@@ -2552,8 +2555,8 @@ impl Interactivity {
                                 self.clamp_scroll_position(bounds, &style, window, cx);
                             let result = window.with_element_opacity(style.opacity, |window| {
                                 // Argus patch: text in a box that is not
-                                // painted is not reported either.
-                                window.with_a11y_text_hidden(
+                                // painted is neither reported nor audited.
+                                window.with_hidden_text(
                                     style.visibility == Visibility::Hidden,
                                     |window| f(&style, scroll_offset, hitbox, window, cx),
                                 )

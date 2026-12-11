@@ -603,6 +603,9 @@ impl Element for Cells {
         window: &mut Window,
         cx: &mut App,
     ) -> Self::PrepaintState {
+        // For a text audit: the cells take the width the user gives their
+        // column, and shorten what does not fit on purpose.
+        let role = window.set_audit_role(Some("cell"));
         let frame = self.frame.clone();
         let row = self.row;
         let scale = window.scale_factor();
@@ -683,8 +686,11 @@ impl Element for Cells {
         let cell_height = round_half_toward_zero(f32::from(list.size.height) * scale);
         // The component prepaints its cells inside the list's bounds, so their
         // hit areas and tooltips end where the list does, short of `clip`;
-        // only their paint reaches into the empty column.
-        let cells = window.with_content_mask(Some(ContentMask { bounds: list }), |window| {
+        // only their paint reaches into the empty column. The columns scroll
+        // across it, which a text audit is told (`with_scroll_mask`).
+        let across = point(true, false);
+        let list_mask = Some(ContentMask { bounds: list });
+        let cells = window.with_scroll_mask(list_mask, across, |window| {
             let mut drawn = Vec::with_capacity(cells.len());
             for (scrolled, cell) in cells {
                 let along = frame.origins[scrolled] + lane.offset.x;
@@ -745,6 +751,7 @@ impl Element for Cells {
             }
             drawn
         });
+        window.set_audit_role(role);
         Drawn {
             name,
             lane: clip,

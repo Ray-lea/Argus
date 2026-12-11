@@ -310,6 +310,7 @@ impl Element for CachedInlineText {
         }
         if style.visibility != Visibility::Hidden && style.display != Display::None {
             window.report_a11y_text(&self.text, bounds);
+            layout.text_layout.audit(&self.text, window);
         }
         window.with_text_style(style.text_style().cloned(), |window| {
             window.with_content_mask(style.overflow_mask(bounds, window.rem_size()), |window| {
@@ -519,6 +520,21 @@ impl CellText {
         cx: &mut App,
     ) -> Option<Placed> {
         let placed = self.place(bounds, top, window, cx);
+        // The cell is the text's box for a text audit: the line reaches as
+        // far right of its own box's start as it is wide, and its glyphs are
+        // centred in the line as `paint_line` does (`TextLayout::audit`).
+        if let Some(placed) = placed.as_ref()
+            && window.audits_text()
+        {
+            let font = &placed.line.unwrapped_layout;
+            let glyphs = (font.ascent + font.descent).min(placed.line_height);
+            let ink = Bounds::new(
+                placed.bounds.origin + point(px(0.), (placed.line_height - glyphs) / 2.),
+                size(placed.line.width(), glyphs),
+            );
+            let shown = (placed.line.text != self.text).then_some(placed.line.text.as_ref());
+            window.audit_text(&self.text, shown, bounds, ink, placed.line_height);
+        }
         // Where `Tips::target` on the `div`, or on the `truncate()` wrapper,
         // would report the part.
         if let Some(hint) = self.hint.take() {

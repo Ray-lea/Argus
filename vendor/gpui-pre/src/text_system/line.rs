@@ -10,7 +10,7 @@ use std::{ops::Range, sync::Arc};
 #[path = "line/argus_bidi_color.rs"]
 mod argus_bidi_color;
 pub use argus_bidi_color::paint_physical;
-pub(crate) use argus_bidi_color::{mirrored as painted_align, row_offset};
+pub(crate) use argus_bidi_color::{mirrored as painted_align, row_offset, row_width};
 
 /// Pre-computed glyph data for efficient painting without per-glyph cache lookups.
 ///

@@ -363,7 +363,8 @@ impl Element for Plain {
         cx: &mut App,
     ) {
         window.with_text_style(style.text_style().cloned(), |window| {
-            window.with_content_mask(style.overflow_mask(bounds, window.rem_size()), |window| {
+            let mask = style.overflow_mask(bounds, window.rem_size());
+            window.with_overflow_mask(mask, style.overflow, |window| {
                 if let Some(prepainted) = self.prepainted.take() {
                     let padding_box = snap_box_insets(
                         bounds,
@@ -375,9 +376,9 @@ impl Element for Plain {
                 if style.display == Display::None {
                     return;
                 }
-                // As `div` does: text that is not painted is not reported to
-                // assistive technology.
-                window.with_a11y_text_hidden(style.visibility == Visibility::Hidden, |window| {
+                // As `div` does: text that is not painted is neither reported
+                // to assistive technology nor audited.
+                window.with_hidden_text(style.visibility == Visibility::Hidden, |window| {
                     for child in &mut self.children {
                         child.prepaint(window, cx);
                     }
@@ -501,10 +502,12 @@ impl Element for PlainText {
         if style.display != Display::None {
             layout.text_layout.prepaint_measured(bounds, window);
         }
-        // A text element reports its text to assistive technology as it
-        // prepaints (`Window::report_a11y_text`), unless it is not painted.
+        // A text element reports its text to assistive technology and to a
+        // text audit as it prepaints (`Window::report_a11y_text`,
+        // `TextLayout::audit`), unless it is not painted.
         if style.visibility != Visibility::Hidden && style.display != Display::None {
             window.report_a11y_text(&self.text, bounds);
+            layout.text_layout.audit(&self.text, window);
         }
         if let Some(prepainted) = self.prepainted.take() {
             window.with_text_style(style.text_style().cloned(), |window| {

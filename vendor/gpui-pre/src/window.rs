@@ -81,9 +81,11 @@ pub(crate) mod argus_mirror;
 mod argus_platform;
 mod argus_replay;
 mod argus_retained;
+mod argus_text_audit;
 
 pub use a11y::A11ySubtreeBuilder;
 pub use argus_retained::PaintedPrimitive;
+pub use argus_text_audit::AuditedText;
 use native_view::NativeViewState;
 pub use native_view::{NativeView, NativeViewId};
 
@@ -1372,6 +1374,8 @@ pub struct Window {
     #[cfg(feature = "profiler")]
     debug_frame_overlay: crate::debug_overlay::DebugFrameOverlay,
     pub(crate) a11y: A11y,
+    /// Argus patch: see `argus_text_audit`.
+    text_audit: argus_text_audit::TextAudit,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -2698,6 +2702,7 @@ impl Window {
                 accessibility_force_disabled,
                 initial_window_title,
             ),
+            text_audit: Default::default(),
         })
     }
 
@@ -4070,7 +4075,8 @@ impl Window {
                 .as_mut()
                 .unwrap()
                 .clear_if_scale_factor_changed(self.scale_factor);
-            self.draw_roots(cx);
+            // Argus patch: see `argus_text_audit`.
+            self.with_text_audit(|window| window.draw_roots(cx));
             #[cfg(feature = "profiler")]
             {
                 let viewport_size = self.viewport_size;

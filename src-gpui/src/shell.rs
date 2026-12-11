@@ -142,6 +142,14 @@ pub(crate) fn hwnd_of(window: &gpui_kit::gpui::Window) -> HWND {
     }
 }
 
+/// The window's title on the desktop, by which tests tell windows apart
+/// (GPUI reads it only on macOS).
+pub(crate) fn window_title(window: &gpui_kit::gpui::Window) -> String {
+    let mut title = [0u16; 256];
+    let length = unsafe { GetWindowTextW(hwnd_of(window), &mut title) };
+    String::from_utf16_lossy(&title[..length.max(0) as usize])
+}
+
 pub(crate) fn round_corners(hwnd: HWND) {
     unsafe {
         let round = DWMWCP_ROUND;

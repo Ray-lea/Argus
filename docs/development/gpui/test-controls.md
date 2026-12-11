@@ -248,6 +248,7 @@
 | `inspectColumns` | 输出 `ui-process-columns`：当前页的列、滚动位置、排序与分组 |
 | `inspectMenu` | 输出菜单的状态与各项 |
 | `inspectVitals` | 输出 `ui-vitals`：概况带中各读数的边界 |
+| `inspectText` | 输出 `ui-text`：各窗口中排不下、被裁切或被截断的文字 |
 | `inspectProcessSampling`（配 `pids`） | 输出 `process-sampling`：采样序号、名单与计数的补齐状态，`pids` 中各进程的明细 |
 | `dumpRows` | 输出 `rows`：当前页各行的键、标题、层级、成员数与读数 |
 | `scrollTrace` | 在一段时间内逐帧输出各滚动条的 `scroll` 事件 |
@@ -261,10 +262,34 @@
 - `inspectColumns`：列的信息包括宽度、可否拖动与移动、所需宽度与边界。
 - `inspectMenu`：输出菜单是否打开、是否持有键盘、当前项、展开的子菜单和各项状态。`items` 记录文字，分隔线为空字符串。`menuScroll` 和 `submenuScroll` 输出视口边界、`withinViewport`、偏移和最大偏移。`hovered` 输出当前悬停项。`submenuItems` 输出子菜单状态。
 - `inspectVitals`：读数指名称以 `vital-` 开头的已记录元素。
+- `inspectText`：检查各可见窗口已排版的文字，仅回答判定为问题的条目，字段见[文字检查的字段](#文字检查的字段)。
 - `dumpRows`：用于核对标题与排序。
 - `scrollTrace`：值为毫秒数。这段时间内每个滚动条在每一帧输出 `scroll` 事件（偏移、范围与滑块位置），同时记录 `wheel` 的派发时刻。
 - `delayProcessQuery`：毫秒数，最长 30 秒。
 - `settle`：空闲指没有等待回复的命令，各窗口都没有待绘制或待呈现的帧（`Window::has_frame_demand`），连续三次检查如此。`ui-settled` 带 `settled` 与 `ms`；超过 `within` 毫秒（默认 5000）仍不空闲时，以 `settled: false` 回答。定时器不计在内。
+
+### 文字检查的字段
+
+`ui-text` 带同名的 `label`、`windows` 数组与 `missing`。各可见窗口重新绘制一帧并记录其中的文字，3 秒内未画完这一帧的窗口不在 `windows` 中，只计入 `missing`。每个窗口项包含是否为主窗口 `main`、窗口标题 `title`、缩放系数 `scale`（逻辑像素乘以 `scale` 为设备像素）、逻辑像素视口尺寸 `size`（`[宽, 高]`）、本窗口检查过的文字段数 `texts`，以及问题列表 `findings`。
+
+文字由 GPUI 的文字元素与 Argus 自绘文字的元素（表格单元格、`plain` 文字）各自报告。`key` 按当前语言的文案匹配：先找完全相同的文案，再找能套上的模板（占位符以外的字面部分依次出现）。字面部分少于两个字母的模板（如只含引号或分隔符）不参与匹配。隐藏（`invisible`）或完全透明的元素中的文字、以及只露出行距空白的文字不检查；超出滚动容器在其滚动方向上的边缘不算裁切，有意只显示一部分的方框（跟随滚动的悬浮标题、截短的预览）同样处理。
+
+`findings` 中每一项的字段如下：
+
+| 字段 | 内容 |
+| --- | --- |
+| `kind` | 问题类型：`overflow`（超出自身布局框且未截断）、`clipped`（被非滚动容器或窗口边缘裁切）或 `truncated`（截断为省略号） |
+| `text` | 完整原文 |
+| `shown` | 截断后实际显示的文字（含省略号），仅 `truncated` 提供 |
+| `key` | 原文对应界面文案时为文案键，动态数据为 `null` |
+| `filled` | 原文是填入了数据的文案模板时为 `true`，其长度随数据而变 |
+| `role` | 表格单元格中的文字为 `cell`，其余为 `null` |
+| `bounds` | 元素的布局框 `[x, y, 宽, 高]`，逻辑像素，窗口客户区坐标 |
+| `ink` | 文字实际绘制的范围 `[x, y, 宽, 高]`，逻辑像素：各行的宽度，高度取字体的上伸与下伸部分（不含行距，行高更小时取行高） |
+| `clip` | `clipped` 时为生效的裁切区域 `[x, y, 宽, 高]`，其余为 `null` |
+| `edges` | 越界或被裁切的边，取自 `left`、`right`、`top`、`bottom` |
+
+### 内存检查的字段
 
 `ui-memory` 按现有缓存读取条目数和缓冲区容量，字节字段以 `Bytes` 结尾。字段口径如下：
 

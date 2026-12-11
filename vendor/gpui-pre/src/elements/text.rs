@@ -890,8 +890,9 @@ impl TextLayout {
             element_state.bounds = Some(bounds);
             element_state.align = crate::painted_align(&window.text_align());
         }
-        // Argus patch: see `keep_reused_lines`.
+        // Argus patch: see `keep_reused_lines` and `audit`.
         self.keep_reused_lines(window);
+        self.audit(text, window);
     }
 
     fn paint(&self, text: &str, window: &mut Window, cx: &mut App) {
