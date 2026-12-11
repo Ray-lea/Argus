@@ -59,6 +59,9 @@ pub struct AppMeta {
     pub name: Option<Arc<str>>,
     /// The manifest's `Executable`, lowercase with backslashes, relative to the package.
     executable: Option<Box<str>>,
+    /// Start lists the app: its manifest does not set `AppListEntry="none"`,
+    /// as shell parts such as Start, Search and the lock screen do.
+    pub listed: bool,
 }
 
 impl AppMeta {
@@ -83,8 +86,12 @@ pub(crate) fn resolve(identity: &Identity) -> AppMeta {
         return AppMeta::default();
     };
     let app = identity.aumid.split_once('!').map_or("", |(_, app)| app);
+    let entry = manifest(&identity.full_name)
+        .and_then(|xml| application(&xml, app))
+        .unwrap_or_default();
     AppMeta {
-        executable: executable(&identity.full_name, app),
+        executable: entry.executable,
+        listed: entry.listed,
         name: Some(name.into()),
     }
 }
@@ -110,8 +117,17 @@ fn attribute(node: &IXmlNode, name: &str) -> String {
         .unwrap_or_default()
 }
 
-/// `Executable` of the app `app` in the package's manifest.
-fn executable(full_name: &str, app: &str) -> Option<Box<str>> {
+/// What a package's manifest says of one of its apps.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Application {
+    /// `Executable`, lowercase with backslashes.
+    executable: Option<Box<str>>,
+    /// `VisualElements` does not set `AppListEntry="none"`.
+    listed: bool,
+}
+
+/// The installed package's `AppxManifest.xml`.
+fn manifest(full_name: &str) -> Option<String> {
     let name = wide(full_name);
     let mut path = vec![0u16; 512];
     let mut length = path.len() as u32;
@@ -128,8 +144,11 @@ fn executable(full_name: &str, app: &str) -> Option<Box<str>> {
     if status != 0 {
         return None;
     }
-    let xml =
-        std::fs::read_to_string(Path::new(&from_wide(&path)).join("AppxManifest.xml")).ok()?;
+    std::fs::read_to_string(Path::new(&from_wide(&path)).join("AppxManifest.xml")).ok()
+}
+
+/// The app `app` in the manifest `xml`.
+fn application(xml: &str, app: &str) -> Option<Application> {
     // Not `XmlDocument::new()`: its process-wide factory cache outlives the
     // apartment of a metadata store that has been dropped (`util::activate`).
     let document = activate::<XmlDocument>().ok()?;
@@ -147,12 +166,24 @@ fn executable(full_name: &str, app: &str) -> Option<Box<str>> {
             "/*[local-name()='Package']/*[local-name()='Applications']/*[local-name()='Application']",
         ))
         .ok()?;
-    let executable = apps
-        .into_iter()
-        .find(|node| attribute(node, "Id") == app)
-        .map(|node| attribute(&node, "Executable"))?;
-    let executable = executable.trim().replace('/', "\\").to_lowercase();
-    (!executable.is_empty()).then(|| executable.into())
+    let node = apps.into_iter().find(|node| attribute(node, "Id") == app)?;
+    let executable = attribute(&node, "Executable")
+        .trim()
+        .replace('/', "\\")
+        .to_lowercase();
+    // `uap:VisualElements` in today's manifests, `VisualElements` in older ones.
+    let listed = node
+        .SelectSingleNode(&HSTRING::from("*[local-name()='VisualElements']"))
+        .ok()
+        .is_some_and(|visual| {
+            !attribute(&visual, "AppListEntry")
+                .trim()
+                .eq_ignore_ascii_case("none")
+        });
+    Some(Application {
+        executable: (!executable.is_empty()).then(|| executable.into()),
+        listed,
+    })
 }
 
 #[cfg(test)]
@@ -164,6 +195,7 @@ mod tests {
         let app = AppMeta {
             name: Some("App".into()),
             executable: Some(r"app\main.exe".into()),
+            listed: true,
         };
         let root = r"C:\Program Files\WindowsApps\Example_1.0.0.0_x64__abc";
         let named = |path: &str| app.name_for(Some(path)).is_some();
@@ -176,7 +208,47 @@ mod tests {
         let unnamed = AppMeta {
             name: None,
             executable: Some("main.exe".into()),
+            listed: true,
         };
         assert!(unnamed.name_for(Some(r"C:\main.exe")).is_none());
+    }
+
+    #[test]
+    fn the_manifest_tells_which_apps_start_lists() {
+        let xml = "\u{feff}<?xml version=\"1.0\" encoding=\"utf-8\"?>
+<Package xmlns=\"http://schemas.microsoft.com/appx/manifest/foundation/windows10\"
+    xmlns:uap=\"http://schemas.microsoft.com/appx/manifest/uap/windows10\">
+  <Applications>
+    <Application Id=\"App\" Executable=\"App/Main.exe\">
+      <uap:VisualElements DisplayName=\"Contoso\" />
+    </Application>
+    <Application Id=\"Shell\" Executable=\"Shell.exe\">
+      <uap:VisualElements DisplayName=\"Shell\" AppListEntry=\"none\" />
+    </Application>
+    <Application Id=\"Default\" Executable=\"Default.exe\">
+      <VisualElements DisplayName=\"Default\" AppListEntry=\"default\" />
+    </Application>
+    <Application Id=\"Headless\" Executable=\"\" />
+  </Applications>
+</Package>";
+        // The XML parser is a Windows Runtime class: it needs an apartment.
+        let _ = unsafe {
+            windows::Win32::System::Com::CoInitializeEx(
+                None,
+                windows::Win32::System::Com::COINIT_APARTMENTTHREADED,
+            )
+        };
+        let entry = |app| application(xml, app);
+        assert_eq!(
+            entry("App"),
+            Some(Application {
+                executable: Some(r"app\main.exe".into()),
+                listed: true,
+            })
+        );
+        assert_eq!(entry("Shell").map(|a| a.listed), Some(false));
+        assert_eq!(entry("Default").map(|a| a.listed), Some(true));
+        assert_eq!(entry("Headless"), Some(Application::default()));
+        assert_eq!(entry("Missing"), None);
     }
 }

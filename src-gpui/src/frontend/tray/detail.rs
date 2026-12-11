@@ -288,7 +288,7 @@ impl Desktop {
     }
 
     /// Asks whether to end the processes of the application `key`
-    /// (`model::application_key`), named `name`, as its row's menu on the
+    /// (`model::AppKeys`), named `name`, as its row's menu on the
     /// processes page does.
     pub(super) fn end_application(
         &mut self,
@@ -300,10 +300,9 @@ impl Desktop {
         let Some(snapshot) = self.snapshot.as_deref() else {
             return;
         };
-        let members = snapshot
-            .processes
-            .iter()
-            .filter(|p| p.pid > 0 && model::application_key(p) == key)
+        let members = model::AppKeys::of(&snapshot.processes)
+            .members(&snapshot.processes, key)
+            .filter(|p| p.pid > 0)
             .collect::<Vec<_>>();
         if members.is_empty() {
             return;

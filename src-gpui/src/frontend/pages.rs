@@ -722,7 +722,7 @@ impl Desktop {
         let app = self.app_row_key(process);
         let identity = model::identity(process);
         if self.process.view == ProcessView::Apps {
-            self.process.expanded.insert(app);
+            self.process.expanded.insert(app.clone());
         } else if self.process.view == ProcessView::Tree
             && let Some(snapshot) = self.snapshot.as_ref()
         {
@@ -745,14 +745,16 @@ impl Desktop {
                 child = next;
             }
         }
-        let section = if process.app_window {
-            "apps"
-        } else if process.windows_process {
-            "windows"
-        } else {
-            "background"
+        // The category of the row it is listed in: its app's, in the apps view.
+        let section = match self.snapshot.as_deref() {
+            Some(snapshot) if self.process.view == ProcessView::Apps => {
+                let keys = model::AppKeys::of(&snapshot.processes);
+                let (key, _) = model::split_scope(&app);
+                model::SectionKind::of(keys.members(&snapshot.processes, key))
+            }
+            _ => model::SectionKind::of([process]),
         };
-        self.process.sections.remove(section);
+        self.process.sections.remove(section.key());
         self.prefs.set(
             "collapsedSections",
             self.process.sections.iter().collect::<Vec<_>>(),

@@ -223,7 +223,7 @@ enum Ask {
     /// A program's folder, the program chosen in it.
     Locate(String),
     /// The processes of an application, by their key
-    /// (`model::application_key`), to be ended once confirmed; and its name.
+    /// (`model::AppKeys`), to be ended once confirmed; and its name.
     End(String, String),
 }
 

@@ -2,7 +2,7 @@
 //! rests on the reading: its device's main value with three more figures
 //! (`summary`), and the applications that use the device the most
 //! (`busiest_of`), the processes of each together as the processes page
-//! groups them (`model::application_key`), the other processes summed up
+//! groups them (`model::AppKeys`), the other processes summed up
 //! below.
 
 use std::collections::HashMap;
@@ -107,7 +107,7 @@ impl Device {
 /// together.
 #[derive(Clone, Debug, PartialEq)]
 pub struct App {
-    /// Its processes' key (`model::application_key`): those that ending it
+    /// Its processes' key (`model::AppKeys`): those that ending it
     /// ends.
     pub key: String,
     pub name: String,
@@ -206,13 +206,14 @@ pub fn busiest(processes: &[ProcessRow], device: Device, count: usize) -> Busies
     }
     let mut known = false;
     let mut groups: HashMap<String, Group> = HashMap::new();
-    for p in processes.iter().filter(|p| p.pid > 0) {
+    let keys = model::AppKeys::of(processes);
+    for (index, p) in processes.iter().enumerate().filter(|(_, p)| p.pid > 0) {
         let figures = device.figures(p);
         known |= figures.is_some();
         let figures = figures.unwrap_or_default();
         let total = figures[0] + figures[1];
         let group = groups
-            .entry(model::application_key(p))
+            .entry(keys.get(index).to_owned())
             .or_insert_with(|| Group {
                 figures: [0.; 2],
                 processes: 0,
@@ -347,9 +348,10 @@ impl Adapter {
 /// engine added up (`gpu_usage::aggregate`), as the processes page groups it.
 fn gpu_busiest(processes: &[ProcessRow], adapter: Option<&Adapter>, count: usize) -> Busiest {
     let mut members = HashMap::<String, Vec<&ProcessRow>>::new();
-    for p in processes.iter().filter(|p| p.pid > 0) {
+    let keys = model::AppKeys::of(processes);
+    for (index, p) in processes.iter().enumerate().filter(|(_, p)| p.pid > 0) {
         members
-            .entry(model::application_key(p))
+            .entry(keys.get(index).to_owned())
             .or_default()
             .push(p);
     }
@@ -764,7 +766,7 @@ mod tests {
         let chrome = &top.apps[1];
         assert_eq!((chrome.count, chrome.figures), (3, [9., 0.]));
         // Ending it ends all three.
-        assert_eq!(chrome.key, crate::model::application_key(&list[3]));
+        assert_eq!(chrome.key, crate::model::app_key(&list, &list[3]));
         assert!(chrome.ready);
         // Acting on its busiest process, by which it is named.
         assert_eq!(chrome.pid, 2);

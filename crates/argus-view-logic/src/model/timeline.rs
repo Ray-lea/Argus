@@ -5,7 +5,7 @@ use argus_core::hardware::Hardware;
 
 use super::process_rows::split_scope;
 use super::user_groups::UserGroups;
-use super::{application_key, disk_rate, identity};
+use super::{AppKeys, disk_rate, identity};
 
 pub const CPU_TEMPERATURE_SERIES: &str = "derived.cpuTemperature";
 
@@ -257,10 +257,10 @@ pub(super) struct Usage {
     cpu: VecDeque<f64>,
     mem: VecDeque<f64>,
     /// The app a process belongs to, when it can share an app row with others.
-    /// A process without one is checked again in case its path or WebView
-    /// details arrive later.
+    /// Checked again when its path, WebView or package details arrive or
+    /// change (`origin`).
     app: Option<String>,
-    origin: (usize, bool),
+    origin: (usize, bool, bool, bool),
     tick: u64,
     /// A process's session, which it keeps for life.
     session: Option<u32>,
@@ -617,7 +617,9 @@ impl Timeline {
         }
         self.tick = self.tick.wrapping_add(1);
         let tick = self.tick;
-        for p in &snapshot.processes {
+        // Each process's app row, worked out once a tick if one is needed.
+        let mut keys: Option<AppKeys> = None;
+        for (index, p) in snapshot.processes.iter().enumerate() {
             let usage = if let Some(key) = p.instance_key.as_deref()
                 && self.processes.contains_key(key)
             {
@@ -633,13 +635,18 @@ impl Timeline {
             if fresh {
                 usage.session = Some(p.session_id);
             }
-            if fresh || usage.app.is_none() {
-                let origin = (p.path.as_deref().map_or(0, str::len), p.web_view.is_none());
-                if fresh || usage.origin != origin {
-                    let app = application_key(p);
-                    usage.app = (!app.starts_with("g:instance:")).then_some(app);
-                    usage.origin = origin;
-                }
+            let origin = (
+                p.path.as_deref().map_or(0, str::len),
+                p.web_view.is_none(),
+                p.app_id.is_none(),
+                p.package.is_none(),
+            );
+            if fresh || usage.origin != origin {
+                let app = keys
+                    .get_or_insert_with(|| AppKeys::of(&snapshot.processes))
+                    .get(index);
+                usage.app = (!app.starts_with("g:instance:")).then(|| app.to_owned());
+                usage.origin = origin;
             }
             let (cpu, mem) = if p.stale || p.sample_reused || p.counters_pending {
                 (f64::NAN, f64::NAN)

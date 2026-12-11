@@ -103,8 +103,27 @@ pub struct ProcessRow {
     pub memory_priority: Option<super::priority::MemoryPriority>,
     /// Owns a taskbar window, which puts it under "Apps" (see `app_windows`).
     pub app_window: bool,
-    /// Windows component identity for display grouping, not an action safety check.
+    /// A Windows component by its location and version information: what
+    /// hiding system processes hides. Not an action safety check.
     pub windows_process: bool,
+    /// Listed under "Windows processes" as Task Manager lists them: critical,
+    /// a kernel process, or one of the system executables it names
+    /// (`process::category`). Far narrower than `windows_process`.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub windows_core: bool,
+    /// The packaged app the process runs as (`Family!AppId`), when the shell
+    /// knows that app; its helpers that inherit the identity carry it too.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub app_id: Option<Arc<str>>,
+    /// The package's full name, for a packaged process the shell knows no
+    /// app of (each package's Runtime Broker) as well.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub package: Option<Arc<str>>,
+    /// The packaged app's own executable, of an app Start lists
+    /// (`AppListEntry` is not `none`): Windows' suspending it does not take
+    /// it off "Apps" (`in_apps`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub listed_app: bool,
     /// The counters only optional columns and the details pane show, for
     /// the rows asked for (`ProcessTracker::set_extra_counters`): for every
     /// process, they make serializing a snapshot about half as costly again. Boxed: inline,
@@ -112,6 +131,15 @@ pub struct ProcessRow {
     /// sorts, shown or not.
     #[serde(flatten)]
     pub extra: Option<Box<ProcessExtra>>,
+}
+
+impl ProcessRow {
+    /// Listed under "Apps", as Task Manager lists it: it owns a taskbar
+    /// window, or it is a packaged app Windows suspended in the background
+    /// (a minimized Settings), whose window the shell has taken away.
+    pub fn in_apps(&self) -> bool {
+        self.app_window || (self.frozen && self.listed_app)
+    }
 }
 
 impl Clone for ProcessRow {
@@ -165,6 +193,10 @@ impl Clone for ProcessRow {
             memory_priority: self.memory_priority,
             app_window: self.app_window,
             windows_process: self.windows_process,
+            windows_core: self.windows_core,
+            app_id: self.app_id.clone(),
+            package: self.package.clone(),
+            listed_app: self.listed_app,
             extra: self.extra.clone(),
         }
     }
@@ -229,6 +261,10 @@ impl Clone for ProcessRow {
             memory_priority,
             app_window,
             windows_process,
+            windows_core,
+            app_id,
+            package,
+            listed_app,
             extra,
         } = source;
         self.listed_by_roster = *listed_by_roster;
@@ -283,6 +319,10 @@ impl Clone for ProcessRow {
         self.memory_priority = *memory_priority;
         self.app_window = *app_window;
         self.windows_process = *windows_process;
+        self.windows_core = *windows_core;
+        clone_arc_opt(&mut self.app_id, app_id);
+        clone_arc_opt(&mut self.package, package);
+        self.listed_app = *listed_app;
         match (&mut self.extra, extra) {
             (Some(dst), Some(src)) => **dst = (**src).clone(),
             (None, None) => {}
@@ -359,6 +399,10 @@ struct ProcessRowWire {
     memory_priority: Option<super::priority::MemoryPriority>,
     app_window: bool,
     windows_process: bool,
+    windows_core: bool,
+    app_id: Option<Arc<str>>,
+    package: Option<Arc<str>>,
+    listed_app: bool,
     // 27 ProcessExtra fields:
     cpu_kernel: Option<f32>,
     cpu_user: Option<f32>,
@@ -499,6 +543,10 @@ impl<'de> Deserialize<'de> for ProcessRow {
             memory_priority: w.memory_priority,
             app_window: w.app_window,
             windows_process: w.windows_process,
+            windows_core: w.windows_core,
+            app_id: w.app_id,
+            package: w.package,
+            listed_app: w.listed_app,
             extra,
         })
     }
@@ -762,6 +810,10 @@ mod tests {
             memory_priority: Some(MemoryPriority::BelowNormal),
             app_window: true,
             windows_process: true,
+            windows_core: true,
+            app_id: Some("Contoso.App_abc!App".into()),
+            package: Some("Contoso.App_1.0.0.0_x64__abc".into()),
+            listed_app: true,
             extra: Some(Box::new(ProcessExtra {
                 cpu_kernel: 1.5,
                 cpu_user: 11.0,

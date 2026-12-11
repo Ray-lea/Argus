@@ -302,16 +302,16 @@ impl<'a> ProcRef<'a> {
 
     /// What kind of program it is, which only a running process tells; a
     /// recorded one's name is looked up instead (`Kinds::section`).
-    fn app_window(self) -> bool {
+    fn in_apps(self) -> bool {
         match self {
-            Self::Live(p) => p.app_window,
+            Self::Live(p) => p.in_apps(),
             Self::Recorded(_) => false,
         }
     }
 
-    fn windows_process(self) -> bool {
+    fn windows_core(self) -> bool {
         match self {
-            Self::Live(p) => p.windows_process,
+            Self::Live(p) => p.windows_core,
             Self::Recorded(_) => false,
         }
     }
@@ -874,8 +874,8 @@ impl Desktop {
             let section_of = |group: &Group<'_>| {
                 if live {
                     Section::of(
-                        group.instances.iter().any(|p| p.app_window()),
-                        group.instances.iter().all(|p| p.windows_process()),
+                        group.instances.iter().any(|p| p.in_apps()),
+                        group.instances.iter().all(|p| p.windows_core()),
                     )
                 } else {
                     self.perf.history.kinds.section(&group.name)

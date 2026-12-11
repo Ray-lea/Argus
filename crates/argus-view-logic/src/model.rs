@@ -12,12 +12,14 @@ use serde_json::Value;
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+mod app_keys;
 mod core_grid;
 mod process_rows;
 mod process_tree;
 mod sensor_layout;
 mod timeline;
 mod user_groups;
+pub use app_keys::{AppKeys, app_key};
 pub use core_grid::{CoreArrangement, CoreCaption, CoreGrid, core_grid_columns};
 pub use process_rows::{process_rows, scoped_key, split_scope, summarize_services};
 pub use process_tree::tree_parents;
@@ -162,17 +164,6 @@ pub fn shared_host(name: &str) -> bool {
             .iter()
             .any(|host| name.eq_ignore_ascii_case(host))
 }
-pub fn application_key(p: &ProcessRow) -> String {
-    if let Some(web) = &p.web_view {
-        return format!("g:webview:{}:{}", web.browser_pid, web.browser_create_time);
-    }
-    let path = p.path.as_deref().unwrap_or("");
-    if path.is_empty() || shared_host(&p.name) {
-        return format!("g:instance:{}", identity(p));
-    }
-    format!("g:image:{}", normalized_image_path(path))
-}
-
 pub fn normalized_image_path(path: &str) -> String {
     let bytes = path.as_bytes();
     let is_sep = |b: u8| b == b'\\' || b == b'/';
@@ -273,6 +264,28 @@ pub enum SectionKind {
 }
 
 impl SectionKind {
+    /// The category a row of these processes goes under when the list is
+    /// sorted by name, as Task Manager files it: an app if any is one
+    /// (`ProcessRow::in_apps`); Windows if every process but the WebView2
+    /// an app started is one Task Manager lists as Windows'
+    /// (`ProcessRow::windows_core`); otherwise background.
+    pub fn of<'a>(members: impl IntoIterator<Item = &'a ProcessRow>) -> Self {
+        let mut windows = None;
+        for p in members {
+            if p.in_apps() {
+                return Self::Apps;
+            }
+            if p.web_view.is_none() {
+                windows = Some(windows.unwrap_or(true) && p.windows_core);
+            }
+        }
+        if windows == Some(true) {
+            Self::Windows
+        } else {
+            Self::Background
+        }
+    }
+
     pub const fn key(self) -> &'static str {
         match self {
             Self::Apps => "apps",
@@ -1488,7 +1501,7 @@ mod tests {
             json!({"pid":2,"createTime":2,"name":"alpha.exe","description":"Product","path":"C:/App.exe"}),
         ]);
         let empty = HashSet::new();
-        let expanded = HashSet::from([application_key(&processes[0])]);
+        let expanded = HashSet::from([app_key(&processes, &processes[0])]);
         let rows = process_rows(
             &snap_of(processes),
             ProcessOptions {
@@ -1521,7 +1534,7 @@ mod tests {
             json!({"pid":2,"createTime":2,"name":"app.exe","description":"Product","path":"C:/app.exe","gpu":50,"gpuEngine":"GPU 0 - 3D","gpuEngines":[{"id":"1:0:0","name":"GPU 0 - 3D","util":50}]}),
         ]);
         let empty = HashSet::new();
-        let expanded = HashSet::from([application_key(&processes[0])]);
+        let expanded = HashSet::from([app_key(&processes, &processes[0])]);
         let rows = process_rows(
             &snap_of(processes),
             ProcessOptions {
@@ -1602,7 +1615,8 @@ mod tests {
     fn shared_hosts_never_merge_unrelated_instances() {
         let a = proc_from(json!({"pid":1,"createTime":1,"name":"node.exe","path":"C:/node.exe"}));
         let b = proc_from(json!({"pid":2,"createTime":1,"name":"node.exe","path":"C:/node.exe"}));
-        assert_ne!(application_key(&a), application_key(&b));
+        let keys = AppKeys::of(&[a, b]);
+        assert_ne!(keys.get(0), keys.get(1));
     }
     #[test]
     fn browser_processes_share_the_recorded_browser_identity() {
@@ -1612,7 +1626,8 @@ mod tests {
         let b = proc_from(
             json!({"pid":2,"createTime":3,"webView":{"browserPid":10,"browserCreateTime":100}}),
         );
-        assert_eq!(application_key(&a), application_key(&b));
+        let keys = AppKeys::of(&[a, b]);
+        assert_eq!(keys.get(0), keys.get(1));
     }
     #[test]
     fn extended_unc_paths_share_one_application_identity() {
@@ -1622,7 +1637,8 @@ mod tests {
         let b = proc_from(
             json!({"pid":2,"createTime":1,"name":"app.exe","path":r"\\server\share\app.exe"}),
         );
-        assert_eq!(application_key(&a), application_key(&b));
+        let keys = AppKeys::of(&[a, b]);
+        assert_eq!(keys.get(0), keys.get(1));
     }
     #[test]
     fn searching_a_group_member_reveals_the_matching_instance() {
@@ -1964,7 +1980,7 @@ mod tests {
     const MB: u64 = 1 << 20;
     fn user_processes() -> Vec<ProcessRow> {
         procs_from(&[
-            json!({"pid":4,"ppid":0,"sessionId":0,"createTime":1,"name":"System","windowsProcess":true,"cpu":1,"privateWs":100 * MB}),
+            json!({"pid":4,"ppid":0,"sessionId":0,"createTime":1,"name":"System","windowsProcess":true,"windowsCore":true,"cpu":1,"privateWs":100 * MB}),
             json!({"pid":10,"ppid":4,"sessionId":0,"createTime":2,"name":"service.exe","path":"C:/svc/service.exe","cpu":2,"privateWs":200 * MB}),
             json!({"pid":20,"ppid":10,"sessionId":1,"createTime":3,"name":"editor.exe","path":"C:/app/editor.exe","appWindow":true,"cpu":30,"privateWs":3000 * MB}),
             json!({"pid":21,"ppid":20,"sessionId":1,"createTime":4,"name":"editor.exe","path":"C:/app/editor.exe","cpu":5,"privateWs":500 * MB}),
@@ -2289,7 +2305,7 @@ mod tests {
             .iter()
             .filter(|row| row.section.is_none() && row.member_count() == 2)
             .collect();
-        let app = application_key(&processes[2]);
+        let app = app_key(&processes, &processes[2]);
         assert_eq!(
             apps.iter().map(|row| row.key.clone()).collect::<Vec<_>>(),
             [
