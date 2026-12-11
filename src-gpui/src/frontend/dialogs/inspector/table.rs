@@ -157,6 +157,34 @@ impl TableDelegate for InspectionTable {
 }
 
 impl Desktop {
+    /// Fixture diagnostics for asynchronous ownership and row-selection tests.
+    pub(in crate::frontend) fn inspector_test_state(&self, cx: &App) -> Value {
+        if self.options.fixture.is_none() {
+            return Value::Null;
+        }
+        let Some(modal) = self
+            .overlay
+            .modal
+            .iter()
+            .chain(&self.overlay.below)
+            .find(|modal| modal.kind == ModalKind::Inspector)
+        else {
+            return Value::Null;
+        };
+        let kind: Kind = serde_json::from_value(modal.args["tab"].clone()).unwrap_or_default();
+        let table = self
+            .overlay
+            .inspector_table
+            .as_ref()
+            .map(|table| table.read(cx));
+        json!({
+            "opening": modal.id,
+            "rows": self.held.inspector.as_ref().filter(|report| report.request.kind == kind).map(|report| report.entries.len()),
+            "selectedRow": table.as_ref().and_then(|table| table.selected_row()),
+            "columnWidths": table.as_ref().map(|table| (0..headings(kind).len()).filter_map(|col| table.col_width(col).map(f32::from)).collect::<Vec<_>>()),
+        })
+    }
+
     pub(super) fn inspection_table(
         &mut self,
         kind: Kind,
@@ -203,6 +231,7 @@ impl Desktop {
                 (None, None) => true,
                 _ => false,
             };
+            let reset_selection = data.kind != kind || !same_report;
             if data.kind != kind
                 || data.width != width
                 || data.font != font
@@ -245,6 +274,9 @@ impl Desktop {
                 // refresh only changes data; refreshing columns resets them.
                 state.delegate_mut().report = report;
                 cx.notify();
+            }
+            if reset_selection {
+                state.clear_selection(cx);
             }
         });
         let state = table.read(cx);

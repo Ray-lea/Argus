@@ -256,36 +256,30 @@ impl Desktop {
         let Some(pending) = self.pending.remove(&id) else {
             return;
         };
-        if pending.cache == Some(Answer::Inspector)
-            && let Some(modal) = self
+        if pending.cache == Some(Answer::Inspector) {
+            // A stacked confirmation covers the Inspector without closing it.
+            // Its opening remains the owner of the in-flight read.
+            let Some(modal) = self
                 .overlay
                 .modal
-                .as_ref()
-                .filter(|m| m.kind == ModalKind::Inspector)
-            && pending.meta.inspector_opening != Some(modal.id)
-        {
+                .iter()
+                .chain(&self.overlay.below)
+                .find(|modal| modal.kind == ModalKind::Inspector)
+            else {
+                return;
+            };
             let kind = serde_json::from_value(modal.args["tab"].clone()).unwrap_or_default();
-            self.read_inspector(kind, window, cx);
-            return;
-        }
-        if pending.cache == Some(Answer::Inspector)
-            && (pending.meta.generation != Some(self.overlay.inspector_generation)
-                || !self
-                    .overlay
-                    .modal
-                    .as_ref()
-                    .is_some_and(|m| m.kind == ModalKind::Inspector))
-        {
-            return;
-        }
-        if pending.cache == Some(Answer::Inspector)
-            && let Some(modal) = self.overlay.modal.as_ref()
-            && let Ok(AppReply::Inspection(report)) = &result
-        {
-            let kind = serde_json::from_value(modal.args["tab"].clone()).unwrap_or_default();
-            if report.request.kind != kind
-                || modal.args["pid"].as_u64() != Some(report.request.pid as u64)
-                || modal.args["createTime"].as_i64() != Some(report.request.create_time.0)
+            if pending.meta.inspector_opening != Some(modal.id) {
+                self.read_inspector(kind, window, cx);
+                return;
+            }
+            if pending.meta.generation != Some(self.overlay.inspector_generation) {
+                return;
+            }
+            if let Ok(AppReply::Inspection(report)) = &result
+                && (report.request.kind != kind
+                    || modal.args["pid"].as_u64() != Some(report.request.pid as u64)
+                    || modal.args["createTime"].as_i64() != Some(report.request.create_time.0))
             {
                 self.read_inspector(kind, window, cx);
                 return;

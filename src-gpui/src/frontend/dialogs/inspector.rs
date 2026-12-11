@@ -15,8 +15,9 @@ impl Desktop {
         let Some(modal) = self
             .overlay
             .modal
-            .as_mut()
-            .filter(|m| m.kind == ModalKind::Inspector)
+            .iter_mut()
+            .chain(self.overlay.below.iter_mut())
+            .find(|m| m.kind == ModalKind::Inspector)
         else {
             return;
         };

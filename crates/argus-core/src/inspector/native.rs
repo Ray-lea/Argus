@@ -123,15 +123,29 @@ fn modules(request: Request, emit: &mut impl FnMut(Event) -> bool) -> Result<(),
         }
         .ok()
         .map(|()| info.SizeOfImage);
-        if !emit(Event::Entry(Entry::Module {
-            base: module.0 as u64,
-            size,
-            path,
-        })) {
+        if !emit_module(
+            Entry::Module {
+                base: module.0 as u64,
+                size,
+                path,
+            },
+            emit,
+        ) {
             break;
         }
     }
     Ok(())
+}
+
+fn emit_module(entry: Entry, emit: &mut impl FnMut(Event) -> bool) -> bool {
+    if matches!(
+        &entry,
+        Entry::Module { size: None, .. } | Entry::Module { path: None, .. }
+    ) && !emit(Event::Partial)
+    {
+        return false;
+    }
+    emit(Event::Entry(entry))
 }
 
 fn object_text(handle: HANDLE, class: i32) -> Option<String> {
@@ -330,6 +344,37 @@ fn handles(
 mod tests {
     use super::{Event, Kind, Request, scan};
     use crate::{NtBirthTicks, actions::ActionError, nt};
+
+    #[test]
+    fn unreadable_module_fields_mark_partial_without_losing_the_row() {
+        use super::{Entry, emit_module};
+        for (size, path, partial) in [
+            (Some(4096), Some("module.dll"), false),
+            (None, Some("module.dll"), true),
+            (Some(4096), None, true),
+        ] {
+            let mut events = Vec::new();
+            assert!(emit_module(
+                Entry::Module {
+                    base: 0x1000,
+                    size,
+                    path: path.map(str::to_owned)
+                },
+                &mut |event| {
+                    events.push(event);
+                    true
+                }
+            ));
+            assert_eq!(
+                events.iter().any(|event| matches!(event, Event::Partial)),
+                partial
+            );
+            assert!(matches!(
+                events.last(),
+                Some(Event::Entry(Entry::Module { base: 0x1000, .. }))
+            ));
+        }
+    }
 
     #[test]
     fn failed_text_queries_are_partial_but_unnamed_objects_are_complete() {
