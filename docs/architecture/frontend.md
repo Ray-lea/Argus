@@ -334,7 +334,9 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 提示框单独设置系统提示字体和行高。正文默认行高为字号的 1.4 倍，换行采用 UAX #14 与 ICU 的中日文调整规则。
 
-各字体列表取本机已安装的第一项。设置中选定的界面字体（偏好 `fontFamily`）取代 `sans`、`display` 与 `tooltip` 列表的首选，等宽字体（`monoFontFamily`）取代 `mono`；两项按 DirectWrite 的英文家族名保存，空值为主题字体。选定字体缺少的字符先回退到该列表中的其余字体，再回退到界面语言对应的 `japanese`、`korean`、`traditionalChinese` 或 `fallback` 列表（`argus_view_logic::fonts::fallbacks`）。
+各字体列表取本机已安装的第一项。设置中选定的界面字体（偏好 `fontFamily`）取代 `sans`、`display` 与 `tooltip` 列表的首选，等宽字体（`monoFontFamily`）取代 `mono`。两项按 DirectWrite 的英文家族名保存，空值为主题字体。
+
+选定字体缺少字符时，先尝试同一列表中的其余字体。`argus_view_logic::fonts::fallbacks` 再按界面语言选择 `japanese`、`korean`、`traditionalChinese`、`hebrew`、`arabic` 或 `fallback` 列表。
 
 保存的字体未安装、为符号字体或不含拉丁字母时（`system_fonts`），沿用主题字体并在设置卡片上说明原因，偏好保持不变。GPUI 把找不到的字体固定解析为回退字体，之后安装的同名字体在重新启动后才生效。
 
@@ -354,7 +356,7 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 文字抗锯齿采用 DirectWrite 的亮度自适应对比度校正：额外增强在前景亮度 50%–75% 之间逐渐减弱，更亮的文字保留原始覆盖率与 Gamma 校正。深色背景上的浅色文字据此避免边缘额外加厚，Markdown 的加粗字重和强调层级保持原设定。参考 [DirectWrite 混合实现](https://github.com/microsoft/terminal/blob/1283c0f5b99a2961673249fa77c6b986efb5086c/src/renderer/atlas/dwrite.hlsl)。
 
-云母窗口将 DirectWrite 的子像素覆盖率按亮度加权为灰阶遮罩，合成时应用系统对比度和 Gamma。整窗实色模式可按系统设置使用 RGB ClearType。区域级 ClearType 方案及取舍见[窗口外观](../design/window.md)。
+云母窗口将 DirectWrite 的子像素覆盖率按亮度加权为灰阶遮罩，合成时应用系统对比度和 Gamma。整窗实色模式可按系统设置使用 RGB ClearType；直接画在曲线之上的文字和图表读数框的文字除外，这些文字始终为灰阶，原因见[静态前景](../design/charts.md#静态前景)。区域级 ClearType 方案及取舍见[窗口外观](../design/window.md)。
 
 ### 行内控件
 

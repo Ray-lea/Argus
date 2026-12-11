@@ -2,6 +2,7 @@
 //! `commands::execute` carries a command out.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -9,11 +10,13 @@ use serde_json::{Value, json};
 use crate::explorer::RestartError;
 use crate::hotkey::HotkeyError;
 use crate::settings::{
-    DesktopMonitorPatch, GraphicsAdapter, HistoryOptionsPatch, Language, SettingsView,
-    TaskbarMonitorPatch, Theme, ThresholdsPatch, TrayIcon, TrayMenu, UpdateChannel, UpdateRoute,
+    DesktopMonitorPatch, GraphicsAdapter, HistoryOptionsPatch, Language, Settings, SettingsView,
+    TaskbarMonitorPatch, Theme, ThresholdsPatch, TrayPatch, UpdateChannel, UpdateRoute,
 };
 use crate::tasks::{TaskError, TaskOptions};
 use crate::updater::{InstallError, UpdateStatus};
+use argus_app::preferences::Preferences;
+use argus_app::settings::transfer::{ImportedConfig, TransferError, TransferOp};
 use argus_core::actions::{ActionError, IoPriority, MemoryPriority, Priority, TreeKillReport};
 use argus_core::app_windows::WindowAction;
 use argus_core::connections::Connection;
@@ -38,9 +41,38 @@ pub enum HostActionError {
     Hotkey(HotkeyError),
     Restart(RestartError),
     Install(InstallError),
+    Transfer {
+        op: TransferOp,
+        error: TransferError,
+    },
     /// The privileged service could not be asked: why, in the host's words.
     Routing(String),
     Message(String),
+    /// A failure the guide tells how to resolve: the host's words, and the
+    /// section the card links to.
+    Guided {
+        message: String,
+        help: crate::help::Help,
+    },
+}
+
+impl HostActionError {
+    /// `message`, with the section of the guide on resolving it where there
+    /// is one.
+    pub fn guided(message: String, help: Option<crate::help::Help>) -> Self {
+        match help {
+            Some(help) => Self::Guided { message, help },
+            None => Self::Message(message),
+        }
+    }
+
+    /// The guide's section on resolving this failure, if it has one.
+    pub fn help(&self) -> Option<crate::help::Help> {
+        match self {
+            Self::Guided { help, .. } => Some(*help),
+            _ => None,
+        }
+    }
 }
 
 impl From<ActionError> for HostActionError {
@@ -76,6 +108,12 @@ impl From<InstallError> for HostActionError {
 impl From<String> for HostActionError {
     fn from(error: String) -> Self {
         Self::Message(error)
+    }
+}
+
+impl From<crate::help::Guided> for HostActionError {
+    fn from(error: crate::help::Guided) -> Self {
+        Self::guided(error.message, error.help)
     }
 }
 
@@ -137,7 +175,16 @@ impl HostActionError {
             Self::Hotkey(HotkeyError::Taken { .. }) => "taken",
             Self::Hotkey(HotkeyError::Failed { .. }) => "failed",
             Self::Hotkey(HotkeyError::SaveFailed) => "saveFailed",
-            Self::Install(_) | Self::Restart(_) | Self::Message(_) => "failed",
+            Self::Transfer { error, .. } => match error {
+                TransferError::TooLarge => "tooLarge",
+                TransferError::NotArgusConfig => "notArgusConfig",
+                TransferError::NewerVersion { .. } => "newerVersion",
+                TransferError::Corrupt => "corrupt",
+                TransferError::Io { .. } => "io",
+            },
+            Self::Install(_) | Self::Restart(_) | Self::Message(_) | Self::Guided { .. } => {
+                "failed"
+            }
         }
     }
 
@@ -147,7 +194,10 @@ impl HostActionError {
                 crate::errors::format_action_error(error).map(std::borrow::Cow::Owned)
             }
             Self::Install(error) => Some(std::borrow::Cow::Borrowed(error.message.as_str())),
-            Self::Routing(message) | Self::Message(message) => {
+            Self::Transfer { op, error } => Some(std::borrow::Cow::Owned(
+                crate::errors::format_transfer_error(*op, error),
+            )),
+            Self::Routing(message) | Self::Message(message) | Self::Guided { message, .. } => {
                 Some(std::borrow::Cow::Borrowed(message.as_str()))
             }
             _ => None,
@@ -179,8 +229,12 @@ impl HostActionError {
             Self::Hotkey(error) => serde_json::to_value(error).unwrap_or(Value::Null),
             Self::Restart(error) => serde_json::to_value(error).unwrap_or(Value::Null),
             Self::Install(error) => serde_json::to_value(error).unwrap_or(Value::Null),
+            Self::Transfer { op, .. } => json!({ "kind": self.kind(), "op": op }),
             Self::Routing(message) => json!({ "kind": "routing", "message": message }),
             Self::Message(message) => Value::String(message.clone()),
+            Self::Guided { message, help } => {
+                json!({ "kind": "guided", "message": message, "help": help.name() })
+            }
         }
     }
 
@@ -197,6 +251,19 @@ impl HostActionError {
             Some("routing") => {
                 if let Some(message) = value["message"].as_str() {
                     return Self::Routing(message.to_owned());
+                }
+            }
+            Some("guided") => {
+                if let (Some(message), Some(help)) = (
+                    value["message"].as_str(),
+                    value["help"]
+                        .as_str()
+                        .and_then(crate::help::Help::from_name),
+                ) {
+                    return Self::Guided {
+                        message: message.to_owned(),
+                        help,
+                    };
                 }
             }
             _ => {}
@@ -586,11 +653,7 @@ pub enum AppCommand {
         enabled: bool,
     },
     AiAccessStatus,
-    SetTray {
-        icon: Option<TrayIcon>,
-        card: Option<bool>,
-        menu: Option<TrayMenu>,
-    },
+    SetTray(TrayPatch),
     SetDesktopMonitor(DesktopMonitorPatch),
     SetTaskbarMonitor(TaskbarMonitorPatch),
     SetThresholds(ThresholdsPatch),
@@ -692,6 +755,10 @@ pub enum AppCommand {
     OpenProjectPage {
         page: String,
     },
+    /// The guide's section on resolving an error a card shows.
+    OpenHelp {
+        help: crate::help::Help,
+    },
     OpenLatestRelease,
     OpenCommunity,
     OpenChannel,
@@ -734,6 +801,20 @@ pub enum AppCommand {
     PickPath {
         folder: bool,
         task: Option<bool>,
+    },
+    ExportConfig {
+        path: PathBuf,
+        preferences: Preferences,
+    },
+    ReadConfigImport {
+        path: PathBuf,
+    },
+    ApplyImportedSettings {
+        settings: Box<Settings>,
+    },
+    FinishConfigImport {
+        previous_settings: Box<Settings>,
+        prefs_write: std::sync::mpsc::Receiver<std::io::Result<()>>,
     },
     ProcessBatch(ProcessBatchRequest),
 }
@@ -847,6 +928,8 @@ pub enum AppReply {
     /// software made outside the official folders: the message, and the card
     /// asks whether to replace it.
     SensorDriverForeign(String),
+    ImportedConfig(Box<ImportedConfig>),
+    SettingsBackup(Box<Settings>),
 }
 
 impl AppReply {
@@ -894,6 +977,10 @@ impl AppReply {
             Self::Startup(v) => serde_json::to_value(v).expect("serializable startup items"),
             Self::Connections(v) => serde_json::to_value(v).expect("serializable connections"),
             Self::LockReport(v) => serde_json::to_value(v).expect("serializable lock report"),
+            Self::ImportedConfig(v) => json!({ "appVersion": v.app_version }),
+            Self::SettingsBackup(v) => {
+                serde_json::to_value(*v).expect("serializable settings backup")
+            }
             Self::Batch(v) => json!({
                 "kind": v.kind,
                 "command": v.command,
@@ -1078,7 +1165,7 @@ impl AppCommand {
             Self::SetCloseToTray { .. } => "set_close_to_tray",
             Self::SetAiAccess { .. } => "set_ai_access",
             Self::AiAccessStatus => "ai_access_status",
-            Self::SetTray { .. } => "set_tray",
+            Self::SetTray(_) => "set_tray",
             Self::SetDesktopMonitor(_) => "set_desktop_monitor",
             Self::SetTaskbarMonitor(_) => "set_taskbar_monitor",
             Self::SetThresholds(_) => "set_thresholds",
@@ -1117,6 +1204,7 @@ impl AppCommand {
             Self::OpenRepository => "open_repository",
             Self::OpenDownloadPage => "open_download_page",
             Self::OpenProjectPage { .. } => "open_project_page",
+            Self::OpenHelp { .. } => "open_help",
             Self::OpenLatestRelease => "open_latest_release",
             Self::OpenCommunity => "open_community",
             Self::OpenChannel => "open_channel",
@@ -1134,6 +1222,10 @@ impl AppCommand {
             Self::CloseConnection { .. } => "close_connection",
             Self::FindLockers { .. } => "find_lockers",
             Self::PickPath { .. } => "pick_path",
+            Self::ExportConfig { .. } => "export_config",
+            Self::ReadConfigImport { .. } => "read_config_import",
+            Self::ApplyImportedSettings { .. } => "apply_imported_settings",
+            Self::FinishConfigImport { .. } => "finish_config_import",
             Self::ProcessBatch(_) => "batch",
         }
     }
@@ -1203,11 +1295,7 @@ pub enum UiCommand {
     SetTheme {
         theme: Theme,
     },
-    SetTray {
-        icon: Option<TrayIcon>,
-        card: Option<bool>,
-        menu: Option<TrayMenu>,
-    },
+    SetTray(TrayPatch),
     SetDesktopMonitor(DesktopMonitorPatch),
     SetTaskbarMonitor(TaskbarMonitorPatch),
 }
@@ -1300,10 +1388,7 @@ impl UiCommand {
             ),
             Self::OpenUserAccounts => (AppCommand::OpenUserAccounts, RequestMeta::default()),
             Self::SetTheme { theme } => (AppCommand::SetTheme { theme }, RequestMeta::default()),
-            Self::SetTray { icon, card, menu } => (
-                AppCommand::SetTray { icon, card, menu },
-                RequestMeta::default(),
-            ),
+            Self::SetTray(patch) => (AppCommand::SetTray(patch), RequestMeta::default()),
             Self::SetDesktopMonitor(patch) => {
                 (AppCommand::SetDesktopMonitor(patch), RequestMeta::default())
             }
@@ -1506,9 +1591,7 @@ impl AppCommand {
             Self::SetKernelSensors { enabled, replace } => {
                 json!({ "enabled": enabled, "replace": replace })
             }
-            Self::SetTray { icon, card, menu } => {
-                json!({ "icon": icon, "card": card, "menu": menu })
-            }
+            Self::SetTray(patch) => json!(patch),
             Self::SetBackgroundIntervals { minimized, tray } => {
                 json!({ "minimized": minimized, "tray": tray })
             }
@@ -1558,6 +1641,7 @@ impl AppCommand {
             } => json!({ "check": check, "channel": channel, "route": route, "proxy": proxy }),
             Self::OpenReleasePage { version } => json!({ "version": version }),
             Self::OpenProjectPage { page } => json!({ "page": page }),
+            Self::OpenHelp { help } => json!({ "help": help.name() }),
             Self::ControlService { name, action } => json!({ "name": name, "action": action }),
             Self::SetServiceStartType { name, start_type }
             | Self::SetServiceStartTypeRegistry { name, start_type } => {
@@ -1640,6 +1724,13 @@ impl AppCommand {
                     .unwrap_or(WindowAction::BringToFront),
             },
             "privileged_service_status" => Self::PrivilegedServiceStatus,
+            "manage_privileged_service" => Self::ManagePrivilegedService {
+                action: arg(args, "action")?,
+            },
+            "set_kernel_sensors" => Self::SetKernelSensors {
+                enabled: arg_or_default(args, "enabled"),
+                replace: arg_or_default(args, "replace"),
+            },
             "watch_process" => Self::WatchProcess {
                 action: arg(args, "action")?,
             },
@@ -1819,11 +1910,18 @@ mod tests {
             HostActionError::ServiceOutdated,
             HostActionError::AccessDeniedPrivileged,
             HostActionError::Routing("unreachable".into()),
+            HostActionError::guided("stopped".into(), Some(crate::help::Help::FolderWritable)),
         ] {
             let read = HostActionError::from_resolve("delete_service", error.to_value());
             assert_eq!(read.kind(), error.kind());
+            assert_eq!(read.help(), error.help());
             assert!(!matches!(read, HostActionError::Message(_)));
         }
+        // Without a section to open it is a plain message.
+        assert!(matches!(
+            HostActionError::guided("stopped".into(), None),
+            HostActionError::Message(_)
+        ));
         // Errors of the collection layer still come through as themselves.
         assert!(matches!(
             HostActionError::from_resolve("delete_service", json!({"kind": "accessDenied"})),

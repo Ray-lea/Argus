@@ -8,13 +8,15 @@
     "data": "Données et historique",
     "ai": "Accès IA",
     "rules": "Règles",
-    "update": "Mises à jour"
+    "update": "Mises à jour",
+    "transfer": "Importation et exportation"
   },
   "toggle": {
     "on": "Activé",
     "off": "Désactivé"
   },
   "refreshStatus": "Actualiser l’état",
+  "errorHelp": "Comment résoudre",
   "vitals": {
     "title": "Vue d’ensemble des ressources",
     "desc": "Le mode automatique replie la vue d’ensemble quand la fenêtre manque de place.",
@@ -87,8 +89,8 @@
     "navigation": "Changer de page",
     "cyclePages": "Page suivante / précédente",
     "pauseTitle": "Suspendre pendant l’appui",
-    "searchTitle": "Rechercher des processus",
-    "search": "Accédez à la recherche de processus. La touche / fonctionne également lorsque vous ne tapez pas, et sur la page Processus, la saisie d’une lettre ou d’un chiffre lance une recherche.",
+    "searchTitle": "Rechercher",
+    "search": "Rechercher dans la page actuelle, ou accéder à la recherche de processus lorsque la page n’a pas de champ de recherche. La touche / fonctionne également lorsque vous ne tapez pas, et sur la page Processus, la saisie d’une lettre ou d’un chiffre lance une recherche.",
     "runTask": "Lancez un programme ou ouvrez un fichier ou un dossier depuis n’importe quelle page. Inactif pendant la saisie.",
     "pause": "Maintenez la touche enfoncée pour suspendre l’actualisation sur Processus ou Performances ; relâchez-la pour revenir à l’état précédent.",
     "end": "Terminez le processus ou le groupe d’applications sélectionné, avec confirmation.",
@@ -568,7 +570,8 @@
     },
     "notify": {
       "title": "Signaler les nouvelles versions",
-      "desc": "Lorsque la fenêtre est masquée dans la zone de notification ou n’est pas au premier plan, une notification Windows signale les nouvelles versions. Cliquez dessus pour voir les nouveautés. Désactivé, seule la fenêtre affiche l’avis."
+      "desc": "Lorsque la fenêtre est masquée dans la zone de notification ou n’est pas au premier plan, une notification Windows signale les nouvelles versions. Cliquez dessus pour voir les nouveautés. Désactivé, seule la fenêtre affiche l’avis.",
+      "trayHidden": "L’icône de la zone de notification est masquée : les nouvelles versions sont signalées dans la fenêtre à son ouverture."
     }
   },
   "about": {
@@ -759,5 +762,30 @@
   "search": {
     "placeholder": "Rechercher un paramètre",
     "noMatch": "Aucun paramètre correspondant"
+  },
+  "transfer": {
+    "title": "Fichier de configuration",
+    "desc": "Exporte les paramètres et les préférences de l’interface dans un fichier afin de les importer sur un autre ordinateur ou après une réinstallation. Argus redémarre après l’importation.",
+    "excluded": "N’inclut pas l’historique enregistré, le démarrage à l’ouverture de session, l’exécution en tant qu’administrateur, les capteurs du noyau, l’accès IA, le dossier de l’historique, l’accélération matérielle et le choix de la carte graphique, ni la position à l’écran de la fenêtre et du moniteur de bureau.",
+    "export": "Exporter…",
+    "import": "Importer…",
+    "filter": "Configuration Argus",
+    "fileStem": "Argus-configuration",
+    "exported": "Le fichier de configuration a été exporté.",
+    "confirm": {
+      "title": "Importer la configuration",
+      "body": "Les paramètres et préférences actuels de l’interface seront remplacés, puis Argus redémarrera.\n\nExporté depuis Argus {version}, {time}",
+      "action": "Importer et redémarrer"
+    },
+    "error": {
+      "export": "Impossible d’exporter le fichier de configuration : {error}",
+      "read": "Impossible de lire le fichier de configuration : {error}",
+      "tooLarge": "Le fichier de configuration dépasse 4 MiB et ne peut pas être importé.",
+      "notConfig": "Le fichier sélectionné n’est pas un fichier de configuration Argus.",
+      "newerVersion": "Ce fichier de configuration a été exporté par une version plus récente d’Argus. Veuillez d’abord mettre à jour Argus.",
+      "corrupt": "Le fichier de configuration est endommagé et ne peut pas être importé.",
+      "apply": "Impossible d’importer la configuration : {error}",
+      "restart": "La configuration a été importée, mais Argus n’a pas pu redémarrer : {error}"
+    }
   }
 }

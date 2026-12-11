@@ -12,6 +12,7 @@ mod disk_reads;
 mod errors;
 mod explorer;
 mod frontend;
+mod help;
 mod hotkey;
 mod installer;
 mod instance;
@@ -22,6 +23,7 @@ mod native_runtime;
 mod packaging;
 mod platform;
 mod regional;
+mod restart;
 mod sampler;
 mod settings;
 mod shell;
@@ -178,6 +180,7 @@ pub fn run() -> anyhow::Result<()> {
             && options.height > 0.,
         "invalid window dimensions"
     );
+    restart::record_identity(&options);
     // An AI client's bridge: before the administrator start, which would
     // elevate it, and before the single instance, which it is not.
     if let Some(code) = automation::run_mode(&options.identifier) {
@@ -202,7 +205,8 @@ pub fn run() -> anyhow::Result<()> {
         argus_core::privilege::raise_self_priority();
     }
     let launch_args = std::env::args().collect::<Vec<_>>();
-    if admin::route(&options.identifier, &launch_args) {
+    restart::wait_for_previous(&launch_args);
+    if !restart::has_after_exit(&launch_args) && admin::route(&options.identifier, &launch_args) {
         return Ok(());
     }
     let _owner = match instance::acquire(&options.identifier, &launch_args) {

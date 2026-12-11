@@ -13,18 +13,19 @@
   <a href="README.en.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/en-inactive-dark.svg"><img src="../docs/images/languages/en-inactive-light.svg" alt="English" height="32"></picture></a>
   <a href="README.es.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/es-inactive-dark.svg"><img src="../docs/images/languages/es-inactive-light.svg" alt="Español" height="32"></picture></a>
   <a href="README.de.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/de-inactive-dark.svg"><img src="../docs/images/languages/de-inactive-light.svg" alt="Deutsch" height="32"></picture></a>
-  <br>
   <a href="#argus"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/ja-active-dark.svg"><img src="../docs/images/languages/ja-active-light.svg" alt="日本語" height="32"></picture></a>
   <a href="README.ko.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/ko-inactive-dark.svg"><img src="../docs/images/languages/ko-inactive-light.svg" alt="한국어" height="32"></picture></a>
+  <br>
   <a href="README.fr.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/fr-inactive-dark.svg"><img src="../docs/images/languages/fr-inactive-light.svg" alt="Français" height="32"></picture></a>
   <a href="README.ru.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/ru-inactive-dark.svg"><img src="../docs/images/languages/ru-inactive-light.svg" alt="Русский" height="32"></picture></a>
+  <a href="README.tr.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/tr-inactive-dark.svg"><img src="../docs/images/languages/tr-inactive-light.svg" alt="Türkçe" height="32"></picture></a>
   <a href="README.pt-BR.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/pt-BR-inactive-dark.svg"><img src="../docs/images/languages/pt-BR-inactive-light.svg" alt="Português (Brasil)" height="32"></picture></a>
+  <a href="README.uk.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/uk-inactive-dark.svg"><img src="../docs/images/languages/uk-inactive-light.svg" alt="Українська" height="32"></picture></a>
+  <a href="README.ar.md"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/languages/ar-inactive-dark.svg"><img src="../docs/images/languages/ar-inactive-light.svg" alt="العربية" height="32"></picture></a>
 </p>
 <!-- languages:end -->
 
 <a href="https://argustask.com/ja/"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/website/ja-dark.svg"><img src="../docs/images/website/ja-light.svg" alt="公式サイトとデモ"></picture></a>
-
-[公式サイト](https://argustask.com/ja/)では、インストールせずにブラウザー上で画面を操作し、機能ガイドを体験できます。
 
 [![最新バージョン](https://img.shields.io/github/v/release/Ray-lea/Argus?include_prereleases=&sort=semver&label=%E6%9C%80%E6%96%B0%E3%83%90%E3%83%BC%E3%82%B8%E3%83%A7%E3%83%B3&color=2f80ed)](https://github.com/Ray-lea/Argus/releases)
 [![ダウンロード](https://img.shields.io/github/downloads/Ray-lea/Argus/total?label=%E3%83%80%E3%82%A6%E3%83%B3%E3%83%AD%E3%83%BC%E3%83%89&color=2ea44f)](https://github.com/Ray-lea/Argus/releases)
@@ -35,7 +36,7 @@
 <a href="https://trendshift.io/repositories/310031?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-310031" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/310031/daily?language=Rust" alt="Ray-lea/Argus | Trendshift Rust" width="250" height="55"/></a>
 <a href="https://upstar.dev/r/Ray-lea/Argus"><picture><source media="(prefers-color-scheme: dark)" srcset="https://upstar.dev/badge/Ray-lea/Argus/day/windows-dark.svg"><img alt="Upstar: #1 Riser Of The Day in Windows, December 6, 2026" src="https://upstar.dev/badge/Ray-lea/Argus/day/windows.svg" width="250" height="55"></picture></a>
 
-[機能](#features) · [ダウンロード](#download) · [ソースからのビルド](#build-from-source) · [ショートカット](#keyboard-shortcuts) · [ドキュメント](#documentation) · [コミュニティ](#community)
+[機能](#features) · [比較](#comparison) · [ダウンロード](#download) · [ドキュメント](#documentation) · [コミュニティ](#community)
 
 </div>
 
@@ -52,18 +53,18 @@
 
 Argus は Rust から Windows のネイティブ API を直接呼び出し、GPUI Kit のネイティブ コンポーネントで画面を構築しています。グラフはディスプレイのリフレッシュ レートに合わせて滑らかに動きます。名前は、ギリシャ神話に登場する百の目を持つ巨人アルゴス（Argus Panoptes）に由来します。
 
-<a id="star-history"></a>
+<a id="comparison"></a>
 
-## ⭐ GitHub Star の推移
+## ⚡ Windows タスク マネージャーとの比較
 
-Argus が日常の作業に役立った際は、GitHub で Star を付けていただけると、プロジェクトの支援や認知拡大につながります。
+| | Argus | Windows タスク マネージャー |
+| --- | --- | --- |
+| ページ切り替えと並べ替え | 41–232 ms | 458–1475 ms |
+| リソース使用状況の履歴 | 既定で 30 日間保持し、過去の任意の時点で最も負荷の高いプロセスを表示 | パフォーマンスのグラフは直近 60 秒のみ |
+| ハードウェアの測定値 | CPU 温度（カーネル センサーが必要）と消費電力、ディスクの正常性と SMART 属性 | CPU 温度とディスクの正常性は表示しない |
+| トラブルシューティング | ファイルの使用状況、接続とポート、リソース リークの通知 | なし。接続とファイル ハンドルはリソース モニターで確認 |
 
-<a href="https://www.star-history.com/#Ray-lea/Argus&Date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=Ray-lea/Argus&type=Date&theme=dark">
-    <img src="https://api.star-history.com/svg?repos=Ray-lea/Argus&type=Date" alt="Argus の GitHub Star 数の推移">
-  </picture>
-</a>
+時間は、同じ PC で 4 つの一般的な操作について、クリックから目的の画面が表示されるまでを計測した中央値です。ほかの 2 つの操作では差がほとんどありません。比較の全体と計測条件は [Windows タスク マネージャーとの比較](../docs-en/start/comparison.md)（英語）を参照してください。
 
 <a id="features"></a>
 
@@ -71,8 +72,8 @@ Argus が日常の作業に役立った際は、GitHub で Star を付けてい�
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-ja-dark.svg"><img src="../docs/images/features/processes-ja-light.svg" width="390" alt="プロセス ページでアプリ別表示からプロセス ツリーに切り替え、code を検索して Visual Studio Code と子プロセスに絞り込む"></picture><br><b>プロセス</b>：アプリ別、プロセス ツリー、一覧で表示。検索、並べ替え、ツリー全体の終了に対応。複数のプロセスを選択して、一括で終了したり優先度を変更したりできます。</td>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-ja-dark.svg"><img src="../docs/images/features/performance-ja-light.svg" width="390" alt="パフォーマンス ページに CPU の使用率、速度、温度、消費電力と、P コア・E コアごとのグラフが表示される"></picture><br><b>パフォーマンス</b>：CPU のコア別負荷、速度、温度、消費電力に加え、メモリ、ディスク、ネットワーク、GPU</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-ja-dark.svg"><img src="../docs/images/features/processes-ja-light.svg" width="390" alt="プロセス ページでアプリ別表示からプロセス ツリーに切り替え、code を検索して Visual Studio Code と子プロセスに絞り込む"></picture><br><b>プロセス</b>：アプリ別、プロセス ツリー、一覧で表示。検索、並べ替え、ツリー全体の終了に対応。複数のプロセスを選択して、一括で終了したり優先度を変更したりできます。ハンドルやプロセスをリークしているとみられるプログラムには印が付きます。</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-ja-dark.svg"><img src="../docs/images/features/performance-ja-light.svg" width="390" alt="パフォーマンス ページに CPU の使用率、速度、温度、消費電力と、P コア・E コアごとのグラフが表示される"></picture><br><b>パフォーマンス</b>：CPU のコア別負荷、速度、温度、消費電力に加え、メモリ、ディスク（正常性と SMART 属性を含む）、ネットワーク、GPU</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/history-ja-dark.svg"><img src="../docs/images/features/history-ja-light.svg" width="390" alt="履歴ページの期間の一覧で 3 日を選び、グラフ上の 2 つの時間帯を順にクリックすると、それぞれの時間帯で最もビジーなプロセスが下に表示される"></picture><br><b>履歴</b>：期間を選んでグラフ上の時刻をクリックすると、その時点で最もビジーなプロセスを表示</td>
@@ -98,7 +99,7 @@ Argus が日常の作業に役立った際は、GitHub で Star を付けてい�
 </tr>
 <tr>
 <td width="50%" valign="top"><b>アプリ内更新</b><br>安定版とベータ版のチャネル、バックグラウンドでのダウンロード、アプリ内での更新内容の確認</td>
-<td width="50%" valign="top"><b>権限</b><br>標準ユーザー権限で全プロセスを表示。特権サービスと管理者としての起動は任意</td>
+<td width="50%" valign="top"><b>権限とプライバシー</b><br>標準ユーザー権限で全プロセスを表示。特権サービスと管理者としての起動は任意。利用状況のテレメトリや自動クラッシュ レポートは含まない（<a href="../PRIVACY.md#english">プライバシー ポリシー</a>は英語）</td>
 </tr>
 </table>
 
@@ -125,21 +126,15 @@ AI クライアントはデータを読み取るだけで、プロセスの終�
 
 </details>
 
-<sub>README の表示領域と画像形式の制約により、上記のデモはプログラムの画面をもとに簡略化して再描画したもので、表示しているプロセスとデータは例です。参考用であり、実際の画面と機能はプログラムを基準とします。</sub>
+<sub>README の表示領域と画像形式の制約により、上記のデモはプログラムの画面をもとに簡略化して再描画したもので、表示しているプロセスとデータは例です。参考用であり、実際の画面と機能はプログラムを基準とします。[公式サイト](https://argustask.com/ja/)では、インストールせずにブラウザー上で画面を操作し、機能ガイドを体験できます。</sub>
 
 <a id="download"></a>
 
 ## 📦 ダウンロード
 
-最新の安定版と SHA-256 チェックサムは、[公式ダウンロード ページ](https://argustask.com/ja/download/)から取得できます。すべてのバージョンは [GitHub Releases](https://github.com/Ray-lea/Argus/releases) にあります。
+最新版は [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) または[公式ダウンロード ページ](https://argustask.com/ja/download/)から取得できます。
 
-| ファイル | 内容 |
-| --- | --- |
-| `Argus_<version>_x64-setup.exe` / `Argus_<version>_arm64-setup.exe` | **インストーラー版（推奨）。** 全ユーザー向けに `Program Files` へインストールします。インストールと更新には管理者の承認が必要です。アプリ内更新に対応します。 |
-| `Argus_<version>_x64.exe` / `Argus_<version>_arm64.exe` | **ポータブル版。** 単一の実行ファイルから起動し、設定と履歴をインストーラー版と共有します。自動更新には対応していません。 |
-| `SHA256SUMS.txt` | 配布ファイルの SHA-256 チェックサム。 |
-
-[コード署名ポリシー](#code-signing-policy) · [プライバシー ポリシー（英語）](../PRIVACY.md#english)
+インストール版とポータブル版の違い、ダウンロードの検証、更新方法は [インストールと更新](../docs-en/start/install.md)（英語）を参照してください。
 
 <a id="system-requirements"></a>
 
@@ -149,25 +144,6 @@ AI クライアントはデータを読み取るだけで、プロセスの終�
 - **グラフィックス**：DirectX 11 に対応したグラフィックス デバイスとドライバー。
 
 確認済みの Windows バージョン、機能差、権限要件は、[互換性の説明](../docs-en/guide/hardware-data.md#system-compatibility)（英語）を参照してください。
-
-<a id="build-from-source"></a>
-
-## 🔧 ソースからのビルド
-
-必要な環境：
-
-- Rust `stable-x86_64-pc-windows-msvc` または `stable-aarch64-pc-windows-msvc` ツールチェーン（1.100.0 以降）。
-- Node.js 26.13.1 以降の 26.x、または 24.22.3 以降の 24.x LTS、および pnpm 12.26.0。
-- Visual Studio Build Tools の「C++ によるデスクトップ開発」ワークロード。
-
-リポジトリのルート ディレクトリで PowerShell から実行します。
-
-```powershell
-.\start.bat           # 開発モード：Rust とリソースの変更時に再ビルド・再起動。失敗時は既存のインスタンスを維持
-.\start.bat build     # リリース ビルド：target\release\argus.exe を生成
-```
-
-コードのチェック、インストーラーの作成、キャッシュの削除は、[開発ガイド](../docs-en/development/README.md)（英語）を参照してください。
 
 <a id="keyboard-shortcuts"></a>
 
@@ -205,9 +181,28 @@ AI クライアントはデータを読み取るだけで、プロセスの終�
 
 ## 💬 コミュニティ
 
-[![QQ グループ 453803497](https://img.shields.io/badge/QQ-453803497-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/97YqJAQRNK) [![Telegram チャンネル @argustask](https://img.shields.io/badge/Telegram-%40argustask-26A5E4?logo=telegram&logoColor=white)](https://t.me/argustask)
+[![GitHub Discussions](https://img.shields.io/badge/GitHub-Discussions-181717?logo=github&logoColor=white)](https://github.com/Ray-lea/Argus/discussions) [![QQ グループ 453803497](https://img.shields.io/badge/QQ-453803497-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/97YqJAQRNK) [![Telegram チャンネル @argustask](https://img.shields.io/badge/Telegram-%40argustask-26A5E4?logo=telegram&logoColor=white)](https://t.me/argustask)
 
-中国語の QQ グループで、不具合の報告、機能の提案、利用者同士の交流ができます。Telegram チャンネルでは、新しいバージョンやプロジェクトの最新情報を配信しています。Argus の **バージョン情報 → QQ グループに参加**、**バージョン情報 → チャンネルに参加** からも開けます。
+使い方に関する質問は [GitHub Discussions](https://github.com/Ray-lea/Argus/discussions/categories/q-a) で受け付けています。中国語の QQ グループで、不具合の報告、機能の提案、利用者同士の交流ができます。Telegram チャンネルでは、新しいバージョンやプロジェクトの最新情報を配信しています。Argus の **バージョン情報 → QQ グループに参加**、**バージョン情報 → チャンネルに参加** からも開けます。
+
+<a id="build-from-source"></a>
+
+## 🔧 ソースからのビルド
+
+必要な環境：
+
+- Rust `stable-x86_64-pc-windows-msvc` または `stable-aarch64-pc-windows-msvc` ツールチェーン（1.100.0 以降）。
+- Node.js 26.13.1 以降の 26.x、または 24.22.3 以降の 24.x LTS、および pnpm 12.26.0。
+- Visual Studio Build Tools の「C++ によるデスクトップ開発」ワークロード。
+
+リポジトリのルート ディレクトリで PowerShell から実行します。
+
+```powershell
+.\start.bat           # 開発モード：Rust とリソースの変更時に再ビルド・再起動。失敗時は既存のインスタンスを維持
+.\start.bat build     # リリース ビルド：target\release\argus.exe を生成
+```
+
+コードのチェック、インストーラーの作成、キャッシュの削除は、[開発ガイド](../docs-en/development/README.md)（英語）を参照してください。
 
 <a id="contributing"></a>
 
@@ -266,11 +261,20 @@ Argus は次のオープンソース プロジェクトを利用しています�
 </p>
 <!-- supporters:end -->
 
-<a id="license"></a>
+<a id="star-history"></a>
 
-## 📄 ライセンス
+## ⭐ GitHub Star の推移と掲載実績
 
-Argus は、[GNU Affero General Public License](../LICENSE) バージョン 3、または任意のそれ以降のバージョン（`AGPL-3.0-or-later`）で公開する自由ソフトウェアです。
+Argus が日常の作業に役立った際は、GitHub で Star を付けていただけると、プロジェクトの支援や認知拡大につながります。
+
+<a href="https://www.star-history.com/#Ray-lea/Argus&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=Ray-lea/Argus&type=Date&theme=dark">
+    <img src="https://api.star-history.com/svg?repos=Ray-lea/Argus&type=Date" alt="Argus の GitHub Star 数の推移">
+  </picture>
+</a>
+
+[GPUI Kit 公式のアプリ紹介](https://gpui-kit.com/apps/)で注目アプリに選ばれ、阮一峰（ルアン・イーフォン）氏の[『科技爱好者周刊』第 422 号](https://www.ruanyifeng.com/blog/2026/12/weekly-issue-422.html)（中国語）でも紹介されました。
 
 <a href="https://next.ossinsight.io/widgets/official/compose-recent-active-contributors?repo_id=1415551131&limit=30" target="_blank" style="display: block" align="center">
   <picture>
@@ -280,6 +284,12 @@ Argus は、[GNU Affero General Public License](../LICENSE) バージョン 3、
 </a>
 
 <!-- Made with [OSS Insight](https://ossinsight.io/) -->
+
+<a id="license"></a>
+
+## 📄 ライセンス
+
+Argus は、[GNU Affero General Public License](../LICENSE) バージョン 3、または任意のそれ以降のバージョン（`AGPL-3.0-or-later`）で公開する自由ソフトウェアです。
 
 <div align="center">
 <br>

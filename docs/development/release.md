@@ -4,7 +4,7 @@
 
 ## 持续集成
 
-以下 GitHub Actions 工作流分别负责检查、发布和官网部署。Windows 构建与测试使用 stable MSVC Rust。另有独立的 [SignPath 测试签名流程](signing.md#测试工作流)。
+以下 GitHub Actions 工作流分别负责检查、发布、官网部署、评论区防护和 issue 整理。Windows 构建与测试使用 stable MSVC Rust。另有独立的 [SignPath 测试签名流程](signing.md#测试工作流)。
 
 | 工作流 | 触发方式 | 作用 |
 | --- | --- | --- |
@@ -14,6 +14,8 @@
 | [`release.yml`](#release) | 推送 `v*` 标签 | 核对标签，构建、签名并发布 GitHub Release |
 | [`website.yml`](#website) | 手动运行、发布完成后调用 | 以已发布的稳定版构建并部署官网 |
 | [`winget.yml`](#winget) | 手动运行、稳定版发布完成后调用 | 生成、校验并向 `microsoft/winget-pkgs` 提交 WinGet 清单 |
+| [`comment-guard.yml`](#comment-guard) | 发表或编辑 issue、拉取请求与讨论的评论 | 折叠要求运行“下载并直接执行”命令的评论，并在该处警告 |
+| [`issue-triage.yml`](#issue-triage) | 打开、编辑、标记或关闭 issue 与拉取请求，以及发表评论 | 维护状态标签、执行评论指令、提示缺截图与冲突 |
 
 日常提交与普通分支推送前，按改动范围完成相关验证；已覆盖当前改动的结果可复用，纯文档修改核对内容与相关链接即可。正式发布前运行 `start.bat check`，并用 `node scripts/notices.mjs --check` 核对第三方许可声明。
 
@@ -38,7 +40,7 @@
 
 nightly 还运行会改动机器、只能在一次性环境里做的检查：托管运行器的每个任务用完即弃，以管理员身份运行，并关闭了 UAC。
 
-`main` 自上一次成功的 nightly 以来没有新提交时，只运行依赖安全审计与外部链接检查，因为新的漏洞公告与失效的网址都不随代码变化。手动运行默认执行全部任务。
+`main` 自上一次成功的 nightly 以来没有新提交时，只运行依赖安全审计、外部链接检查与 issue 整理，因为漏洞公告、外部网址和待处理的条目都不随代码变化。手动运行默认执行全部任务。
 
 nightly 的任务如下：
 
@@ -47,6 +49,7 @@ nightly 的任务如下：
 | 检查 | `windows-latest` | 调用 `check.yml`，与拉取请求的检查相同，提交信息的检查除外 |
 | 安全审计 | `ubuntu-latest` | `main` 没有变化时单独运行 `pnpm audit` 与 `cargo audit` |
 | 外部链接 | `ubuntu-latest` | 每晚用 lychee 检查文档中的外部网址，配置见 `lychee.toml` |
+| [issue 整理](#issue-triage) | `ubuntu-latest` | 每晚处理超时提醒与关闭、旧项锁定、冲突检查，每周一更新维护周报 |
 | 打包 | `windows-latest`、`windows-11-arm` | 调用 `package.yml` 构建两种架构的未签名安装包与免安装程序，并做安装冒烟 |
 | [升级](#升级) | `windows-latest` | 用 `scripts/upgrade-smoke.mjs` 检查从最新的正式版覆盖安装 |
 | [特权服务与任务管理器替换](#特权服务与任务管理器替换) | `windows-latest`、`windows-2022` | 用 `scripts/privileged-smoke.mjs` 检查特权服务与任务管理器替换 |
@@ -131,6 +134,80 @@ node scripts/live-tests.mjs [组名…]   # --list 列出各组
 [`winget.yml`](../../.github/workflows/winget.yml) 可手动运行（支持 `dry_run` 仅生成与校验），也在正式稳定版发布完成后、且仓库变量 `ARGUS_WINGET_PUBLISH=true` 时由 `release.yml` 调用；预发布版本不触发该任务。
 
 工作流从已发布的 GitHub Release 读取 `SHA256SUMS.txt` 与发布日期，调用 `scripts/packages.mjs` 生成 1.28.0 多文件清单。随后在 `windows-latest` 上运行 `winget validate` 校验，通过后由专用 Bot 账号的 fork 向 `microsoft/winget-pkgs` 提交或更新拉取请求。配置见[发布到 WinGet](#发布到-winget)。
+
+### comment-guard
+
+[`comment-guard.yml`](../../.github/workflows/comment-guard.yml) 在评论发表或编辑时运行，只检查与仓库无关的账号在他人的 issue、拉取请求或讨论下发表的评论；所有者、成员、协作者、贡献者、机器人与 issue 作者本人的评论不检查。这类评论由机器人账号在新 issue 发出后几十秒内发表，伪装成排查建议，要求运行 `iex (irm …)` 一类的命令，从网络下载脚本并直接执行，见 [#297](https://github.com/Ray-lea/Argus/issues/297)。
+
+判断规则在 `scripts/lib/comment-guard.mjs`，宁可漏判，不误判他人的正常评论：
+
+- 只认完整的命令：下载的内容被直接执行（`irm … | iex`、`iex (irm …)` 及其变形），下载的程序随即被启动，由 `mshta`、`msiexec` 等程序直接运行网址，或 PowerShell 的编码命令。仅提到 `iex`、`irm`，或省略了地址的写法不算。
+- 引用他人的行（以 `>` 开头）与 HTML 注释不检查。代码块之外的文字明确提醒不要运行，或指出这是恶意评论时，视为警告。
+- Scoop、uv 与 Chocolatey 的官方安装命令不算。
+- 判断前先还原 PowerShell 与 cmd 的转义（`` i`ex ``、`i^ex`）、全角字符、弯引号、不可见字符与 HTML 实体。
+
+命中后以垃圾信息为由折叠该评论，并在同一 issue 或讨论下发出一条中英文警告，每处仅发一次；不删除评论，也不封禁账号。误判时在该评论的菜单中单击 **Unhide** 即可恢复。要检查一段评论是否会被折叠，将其保存为文件后运行：
+
+```powershell
+node scripts/comment-guard.mjs <文件>
+```
+
+### issue-triage
+
+[`issue-triage.yml`](../../.github/workflows/issue-triage.yml) 按确定性规则维护 issue 与拉取请求的状态标签，响应维护者的评论指令，并在拉取请求缺少界面截图或新增重复文件时给出提示。定期任务由 `nightly.yml` 的 `triage` 任务每晚执行。所有规则都在 `scripts/lib/issue-triage.mjs` 中，工作流只从默认分支稀疏检出脚本，不检出也不运行拉取请求的代码。
+
+#### 状态标签
+
+状态标签表示当前轮到哪一方处理，拉取请求另有独立的检查标签：
+
+| 标签 | 含义 |
+| --- | --- |
+| `needs-triage` | 等待维护者初审或复查 |
+| `needs-info` | 等待 issue 作者补充日志、复现步骤或诊断信息 |
+| `waiting-for-author` | 等待拉取请求作者按审查意见修改或回复 |
+| `confirmed`、`planned` | 问题已确认或已排入计划，不再进入自动超时 |
+| `out-of-scope`、`wontfix`、`duplicate` | 超出范围、暂不处理或重复，随关闭一起标记 |
+| `needs-rebase`、`needs-screenshot` | 拉取请求与 `main` 冲突，或改动界面文件但未附截图 |
+
+非维护者新开 issue 或打开、重新打开拉取请求且尚无状态标签时，自动加上 `needs-triage`。维护者在网页上直接打上结论标签或关闭 issue 时，自动移除 `needs-triage`。作者在等待状态下发表评论、修改 issue 正文或向拉取请求推送提交后，自动换回 `needs-triage`。
+
+非草稿的拉取请求改动界面、文案或官网目录时，正文须附图片或录屏，或写明“不涉及 UI”或“No UI changes”。未附截图且未写明豁免时自动加上 `needs-screenshot` 并提示一次，补充后自动移除。拉取请求新增的文件若与其他打开的拉取请求重叠，也会留言提示协调。
+
+#### 维护者指令
+
+仓库的所有者、成员与协作者可在 issue 或拉取请求的评论中按行输入斜杠指令，代码块与引用行内的内容忽略。全部成功后机器人给该评论添加 `+1` 反应，任一指令失败则添加 `confused` 反应并使任务失败：
+
+| 指令 | 在 issue 上 | 在拉取请求上 |
+| --- | --- | --- |
+| `/dup <号>` | 校验目标 issue，留言并加 `duplicate`，以重复原因关闭 | 目标可为 issue 或拉取请求，留言、加 `duplicate` 并关闭 |
+| `/info [项…]` | 加 `needs-info`，按所列项留言说明需补充的内容 | 加 `waiting-for-author`，留言请作者按审查意见修改 |
+| `/scope` | 留言说明超出范围并附讨论区链接，加 `out-of-scope` 并关闭 | 同样的留言与标签，并关闭拉取请求 |
+| `/wontfix` | 留言说明暂不处理，加 `wontfix` 并关闭 | 同样的留言与标签，并关闭拉取请求 |
+| `/confirm` | 加 `confirmed`，移除 `needs-triage` 与 `needs-info` | 与 issue 相同 |
+| `/plan` | 加 `planned`，移除 `needs-triage` 与 `needs-info` | 与 issue 相同 |
+
+`/dup` 接受编号、`#编号` 或本仓库的完整链接。`/info` 支持 `logs`、`steps`、`diag`、`shot` 与 `perfmon` 五项，别名分别为 `log`、`repro`、`version` 与 `screenshot`。同一条指令可列出多项，省略时提示按模板补充缺少的信息。
+
+#### 超时、锁定与周报
+
+`nightly.yml` 每晚按 UTC 时间运行 `node scripts/issue-triage.mjs nightly`，依次执行以下维护：
+
+- **超时提醒与关闭**：`needs-info` 满 7 天的 issue 与 `waiting-for-author` 满 14 天的拉取请求提醒一次，提醒后再满 7 天自动关闭。带 `confirmed` 或 `planned` 的跳过。
+- **自动重新打开**：因超时关闭后 30 天内，作者发表评论、修改正文或推送提交时自动重新打开并换回 `needs-triage`。
+- **旧项锁定与冲突检查**：关闭且 90 天无活动的条目以 `resolved` 锁定，每晚最多 50 个。打开的非草稿拉取请求按两遍读取检查 `mergeable`，有冲突时加 `needs-rebase` 并提示一次，解决后自动移除。
+- **维护周报**：每周一在讨论区的 **General** 分类新建或原地更新“维护周报 / Weekly maintenance digest”。周报汇总待处理、待复查、即将关闭的条目、待审查的拉取请求与近 7 天统计，不 `@` 任何人。
+
+#### 演练与回填
+
+传入 `--dry-run` 时照常读取接口或本地事件文件，所有写操作只打印将要执行的动作，不实际修改仓库。设置 `GH_TOKEN` 后可在本地演练、强制生成周报，或为现有的打开条目一次性补齐 `needs-triage`：
+
+```powershell
+node scripts/issue-triage.mjs event --event <事件文件> --event-name <事件名> --dry-run
+node scripts/issue-triage.mjs nightly --repo Ray-lea/Argus --digest --dry-run
+node scripts/issue-triage.mjs backfill --repo Ray-lea/Argus --dry-run
+```
+
+确认输出无误后去掉 `--dry-run` 即可执行回填；`backfill` 只为非维护者创建的打开条目补标签，不发送评论。
 
 ## 提交信息
 
@@ -285,7 +362,7 @@ pnpm commitlint --message "feat(ui): 新功能"  # 检查一条信息
 
 ### 各语言的更新日志
 
-`changelog/zh-CN.md` 是简体中文的更新日志。`changelog/` 下其他语言的更新日志按 `locales/` 的语言标签命名。目前包含 `zh-TW.md`、`en-US.md`、`es-ES.md`、`de-DE.md`、`ja-JP.md`、`ko-KR.md`、`fr-FR.md`、`ru-RU.md`、`tr-TR.md` 与 `pt-BR.md`。各语言的文件与中文版逐条对应，发布时由中文条目翻译而来。
+`changelog/zh-CN.md` 是简体中文的更新日志。`changelog/` 下其他语言的更新日志按 `locales/` 的语言标签命名。目前包含 `zh-TW.md`、`en-US.md`、`es-ES.md`、`de-DE.md`、`ja-JP.md`、`ko-KR.md`、`fr-FR.md`、`ru-RU.md`、`tr-TR.md`、`pt-BR.md` 与 `he-IL.md`。各语言的文件与中文版逐条对应，发布时由中文条目翻译而来。
 
 各语言的名称与小节标题在 `resources/changelog.json` 中维护。发布脚本、应用和官网按这份表区分新功能、修复等小节。
 

@@ -414,6 +414,47 @@ pub(crate) fn default_family() -> &'static str {
     })
 }
 
+/// A line of text alone in an image (`text_image`): premultiplied RGBA,
+/// `width` × `height` pixels, the text starting at `origin` (its left end on
+/// its baseline, on a whole row) and running `advance` pixels across.
+pub(crate) struct TextImage {
+    pub width: u32,
+    pub height: u32,
+    pub origin: [f32; 2],
+    pub advance: f32,
+    pub pixels: Vec<u8>,
+}
+
+thread_local! {
+    /// The painters `text_image` sets text with, by family, for the
+    /// interface language they were made in.
+    static TEXT_PAINTERS: RefCell<Vec<Painter>> = const { RefCell::new(Vec::new()) };
+}
+
+/// `text` alone in an image, set as the interface sets its own (see the
+/// module's comment): in `family` (the default when the system lacks it or
+/// it cannot show the text), in a name's weight, `size` pixels high, in
+/// `color`. For text drawn into an image that moves as one, such as a
+/// curve's texture. None when DirectWrite fails.
+pub(crate) fn text_image(text: &str, family: &str, size: f32, color: Rgb) -> Option<TextImage> {
+    let locale = argus_core::i18n::locale().tag();
+    let chosen = argus_core::monitors::font_family(family).unwrap_or_default();
+    TEXT_PAINTERS.with_borrow_mut(|painters| {
+        painters.retain(|painter| painter.locale_tag == locale);
+        let index = match painters.iter().position(|painter| painter.chosen == chosen) {
+            Some(index) => index,
+            None => {
+                if painters.len() >= 2 {
+                    painters.remove(0);
+                }
+                painters.push(Painter::new(size.round() as i32, &chosen)?);
+                painters.len() - 1
+            }
+        };
+        painters[index].text_image(text, size, color)
+    })
+}
+
 /// Sets text with DirectWrite and composes the image: premultiplied BGRA,
 /// `width` × `height`. The factory, the face, the text formats of each size
 /// and the display's text rendering parameters stay for the next image.
@@ -425,7 +466,7 @@ pub(crate) struct Painter {
     locale: HSTRING,
     pub locale_tag: &'static str,
     /// The formats made so far, by size and weight (a value's or a name's).
-    formats: RefCell<HashMap<(i32, bool), IDWriteTextFormat>>,
+    formats: RefCell<HashMap<(u32, bool), IDWriteTextFormat>>,
     /// Cached `Fonts::width` measurements keyed by `(size, value, text)` hash.
     widths: RefCell<HashMap<u64, (i32, bool, String, i32)>>,
     typography: IDWriteTypography,
@@ -534,8 +575,9 @@ impl Painter {
 
     /// The format for text `size` pixels high, in a value's weight or a
     /// name's.
-    fn format(&self, size: i32, value: bool) -> Option<IDWriteTextFormat> {
-        if let Some(format) = self.formats.borrow().get(&(size, value)) {
+    fn format(&self, size: f32, value: bool) -> Option<IDWriteTextFormat> {
+        let size = size.max(1.);
+        if let Some(format) = self.formats.borrow().get(&(size.to_bits(), value)) {
             return Some(format.clone());
         }
         let weight = if value {
@@ -552,7 +594,7 @@ impl Painter {
                     DWRITE_FONT_WEIGHT(weight as i32),
                     DWRITE_FONT_STYLE_NORMAL,
                     DWRITE_FONT_STRETCH_NORMAL,
-                    size.max(1) as f32,
+                    size,
                     &self.locale,
                 )
                 .ok()?;
@@ -569,12 +611,12 @@ impl Painter {
         };
         self.formats
             .borrow_mut()
-            .insert((size, value), format.clone());
+            .insert((size.to_bits(), value), format.clone());
         Some(format)
     }
 
     /// `text` laid out on one line.
-    fn text(&self, text: &str, size: i32, value: bool) -> Option<IDWriteTextLayout> {
+    fn text(&self, text: &str, size: f32, value: bool) -> Option<IDWriteTextLayout> {
         let wide: Vec<u16> = text.encode_utf16().collect();
         let format = self.format(size, value)?;
         unsafe {
@@ -603,7 +645,7 @@ impl Painter {
         width: i32,
         height: i32,
         text: &str,
-        size: i32,
+        size: f32,
         value: bool,
         origin: [f32; 2],
         color: Rgb,
@@ -630,6 +672,51 @@ impl Painter {
                 origin[1],
             );
         }
+    }
+
+    /// `text` on one line in a name's weight, `size` pixels high, in
+    /// `color`, alone in an image of its own (`text_image`).
+    fn text_image(&self, text: &str, size: f32, color: Rgb) -> Option<TextImage> {
+        let layout = self.text(text, size, false)?;
+        let mut metrics = DWRITE_TEXT_METRICS::default();
+        let mut line = [DWRITE_LINE_METRICS::default()];
+        let mut lines = 0;
+        unsafe {
+            layout.GetMetrics(&mut metrics).ok()?;
+            layout.GetLineMetrics(Some(&mut line), &mut lines).ok()?;
+        }
+        // Room for what glyphs reach past the line's box and advance.
+        let pad = (size / 3.).ceil() + 1.;
+        let advance = metrics.widthIncludingTrailingWhitespace;
+        let width = (advance + 2. * pad).ceil() as i32;
+        let height = (metrics.height + 2. * pad).ceil() as i32;
+        // On a whole row, as the interface places its glyphs.
+        let origin = [pad, (pad + line[0].baseline).round()];
+        let mut pixels = vec![[0f32; 4]; (width * height) as usize];
+        let mut samples = Vec::new();
+        self.draw(
+            &mut pixels,
+            &mut samples,
+            width,
+            height,
+            text,
+            size,
+            false,
+            origin,
+            color,
+            1.,
+        );
+        let byte = |v: f32| (v.clamp(0., 1.) * 255. + 0.5) as u8;
+        Some(TextImage {
+            width: width as u32,
+            height: height as u32,
+            origin,
+            advance,
+            pixels: pixels
+                .iter()
+                .flat_map(|&[r, g, b, a]| [byte(r), byte(g), byte(b), byte(a)])
+                .collect(),
+        })
     }
 
     /// The image of `layout` on a light or dark taskbar, with what the
@@ -725,7 +812,7 @@ impl Painter {
                 width,
                 height,
                 &run.text,
-                run.size,
+                run.size as f32,
                 run.value,
                 [run.x as f32, run.baseline as f32],
                 colors.paint(run.paint),
@@ -790,7 +877,7 @@ impl Fonts for Painter {
         }
         let mut metrics = DWRITE_TEXT_METRICS::default();
         let measured = self
-            .text(text, size, value)
+            .text(text, size as f32, value)
             .and_then(|layout| unsafe { layout.GetMetrics(&mut metrics) }.ok())
             .map_or(0, |_| {
                 metrics.widthIncludingTrailingWhitespace.ceil() as i32

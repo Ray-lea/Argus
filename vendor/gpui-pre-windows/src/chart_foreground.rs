@@ -335,6 +335,42 @@ impl Foreground {
     }
 }
 
+/// The pixels a quad leaves opaque in the layer, as two rectangles that can
+/// overlap or be empty: a solid opaque fill covers the whole pixels inside
+/// its bounds and mask, without the squares of its rounded corners. That is
+/// the rows between the corners and the columns between them. The quad
+/// shader antialiases the pixels its edge passes through and those in a
+/// corner; a border blends over the fill and leaves its alpha.
+fn opaque_rects(quad: &Quad, width: u32, height: u32) -> [RECT; 2] {
+    if !quad.background.as_solid().is_some_and(|c| c.a >= 1.) {
+        return Default::default();
+    }
+    let mask = clip(quad.content_mask.bounds, width, height);
+    let part = |left: f32, top: f32, right: f32, bottom: f32| RECT {
+        left: mask.left.max(left.ceil() as i32),
+        top: mask.top.max(top.ceil() as i32),
+        right: mask.right.min(right.floor() as i32),
+        bottom: mask.bottom.min(bottom.floor() as i32),
+    };
+    let (bounds, radii) = (quad.bounds, quad.corner_radii);
+    let (left, top) = (bounds.left().0, bounds.top().0);
+    let (right, bottom) = (bounds.right().0, bounds.bottom().0);
+    [
+        part(
+            left,
+            top + radii.top_left.0.max(radii.top_right.0),
+            right,
+            bottom - radii.bottom_left.0.max(radii.bottom_right.0),
+        ),
+        part(
+            left + radii.top_left.0.max(radii.bottom_left.0),
+            top,
+            right - radii.top_right.0.max(radii.bottom_right.0),
+            bottom,
+        ),
+    ]
+}
+
 pub(super) fn plan(
     scene: &Scene,
     moving: &[PrimitiveBatch],
@@ -346,6 +382,30 @@ pub(super) fn plan(
     if foreground.is_empty() {
         return Some(Foreground::default());
     }
+    // What a subpixel glyph can lie on, gathered when there is one: the
+    // opaque pixels of the foreground's quads, each with when it is drawn.
+    let mut boxes = Vec::<(DrawStep, RECT)>::new();
+    if foreground
+        .iter()
+        .any(|b| matches!(b, PrimitiveBatch::SubpixelSprites { .. }))
+    {
+        for batch in foreground {
+            let PrimitiveBatch::Quads(range) = batch else {
+                continue;
+            };
+            for i in range.clone() {
+                let q = &scene.quads[i];
+                let [rows, columns] = opaque_rects(q, width, height);
+                for r in [Some(rows), (columns != rows).then_some(columns)] {
+                    if let Some(r) = r.filter(|r| r.left < r.right && r.top < r.bottom) {
+                        boxes.push(((q.order, rank::QUAD, i), r));
+                    }
+                }
+            }
+        }
+    }
+    // Neighbouring glyphs lie on one box: try the last that held one first.
+    let mut held = 0;
     let mut regions = Vec::new();
     for batch in moving {
         match batch {
@@ -419,8 +479,59 @@ pub(super) fn plan(
                     include((s.order, rank::POLYCHROME, i), s.bounds, s.content_mask)?;
                 }
             }
-            // Subpixel glyphs need an opaque destination. Keep other primitive
-            // types and non-solid fills on the regular presentation path.
+            PrimitiveBatch::SubpixelSprites { range, .. } => {
+                // A subpixel glyph blends each colour channel by a coverage
+                // of its own and writes no alpha, and the layer has one alpha
+                // for a pixel. Over opaque ink of the layer the glyph leaves
+                // the colours of a complete paint, and the layer covers what
+                // is under it: the text of a tooltip lies on its box so.
+                for i in range.clone() {
+                    let s = &scene.subpixel_sprites[i];
+                    let step = (s.order, rank::SUBPIXEL, i);
+                    let bounds = scene_cache::glyph_bounds(s.bounds, s.transformation);
+                    let ink = clip(bounds.intersect(&s.content_mask.bounds), width, height);
+                    if ink.left < ink.right && ink.top < ink.bottom {
+                        let holds = |&(at, r): &(DrawStep, RECT)| {
+                            at < step
+                                && r.left <= ink.left
+                                && r.top <= ink.top
+                                && ink.right <= r.right
+                                && ink.bottom <= r.bottom
+                        };
+                        if !boxes.get(held).is_some_and(holds) {
+                            if let Some(found) = boxes.iter().position(holds) {
+                                held = found;
+                            } else {
+                                // GPUI draws a box with a border or rounded
+                                // corners as an interior and four strips
+                                // around it (`Window::insert_quad`), and a
+                                // glyph near the box's edge lies across them.
+                                let mut bare = vec![ink];
+                                for &(at, r) in &boxes {
+                                    if at < step && !bare.is_empty() {
+                                        bare = bare
+                                            .into_iter()
+                                            .flat_map(|piece| subtract_rect(piece, r))
+                                            .collect();
+                                    }
+                                }
+                                if !bare.is_empty() {
+                                    if diagnostics() {
+                                        println!(
+                                            "{{\"event\":\"gpu-chart-foreground-subpixel\",\"ink\":[{},{},{},{}]}}",
+                                            ink.left, ink.top, ink.right, ink.bottom
+                                        );
+                                    }
+                                    return None;
+                                }
+                            }
+                        }
+                    }
+                    include(step, bounds, s.content_mask)?;
+                }
+            }
+            // Keep other primitive types and non-solid fills on the regular
+            // presentation path.
             _ => return None,
         }
     }
@@ -518,5 +629,107 @@ mod tests {
         assert!(super::plan(&scene, &bar, &label, 200, 100).is_some());
         // Ink drawn before a moving bar it overlaps stays under it.
         assert!(super::plan(&scene, &label, &bar, 200, 100).is_none());
+    }
+
+    #[test]
+    fn a_subpixel_glyph_stays_only_on_opaque_ink_of_the_layer() {
+        use gpui::{
+            AtlasTextureId, AtlasTextureKind, AtlasTile, Bounds, ContentMask, Corners,
+            PrimitiveBatch, Quad, ScaledPixels, Scene, SubpixelSprite, TileId,
+            TransformationMatrix, hsla, point, size,
+        };
+        let bounds = |x, y, w, h| {
+            Bounds::new(
+                point(ScaledPixels(x), ScaledPixels(y)),
+                size(ScaledPixels(w), ScaledPixels(h)),
+            )
+        };
+        let window = ContentMask {
+            bounds: bounds(0., 0., 200., 100.),
+        };
+        let texture_id = AtlasTextureId {
+            index: 0,
+            kind: AtlasTextureKind::Subpixel,
+        };
+        // A moving bar, the quads of a tooltip's box drawn after it and one
+        // glyph of the tooltip's text.
+        let planned = |tooltip: Vec<Quad>, order, x, y| {
+            let mut scene = Scene::default();
+            scene.quads = vec![Quad {
+                order: 1,
+                bounds: bounds(10., 60., 100., 20.),
+                content_mask: window,
+                background: gpui::white().into(),
+                ..Default::default()
+            }];
+            scene
+                .quads
+                .extend(tooltip.into_iter().map(|quad| Quad { order: 2, ..quad }));
+            let quads = scene.quads.len();
+            scene.subpixel_sprites = vec![SubpixelSprite {
+                order,
+                pad: 0,
+                tile: AtlasTile {
+                    texture_id,
+                    tile_id: TileId(0),
+                    padding: 0,
+                    bounds: Default::default(),
+                },
+                bounds: bounds(x, y, 8., 12.),
+                content_mask: window,
+                color: gpui::white(),
+                transformation: TransformationMatrix::unit(),
+            }];
+            let text = PrimitiveBatch::SubpixelSprites {
+                texture_id,
+                range: 0..1,
+            };
+            let bar = [PrimitiveBatch::Quads(0..1)];
+            let foreground = [PrimitiveBatch::Quads(1..quads), text];
+            super::plan(&scene, &bar, &foreground, 200, 100).is_some()
+        };
+        let tooltip = |alpha, left: f32, radius| Quad {
+            bounds: bounds(left, 10., 100., 40.),
+            content_mask: window,
+            background: hsla(0., 0., 0.2, alpha).into(),
+            corner_radii: Corners::all(ScaledPixels(radius)),
+            ..Default::default()
+        };
+        assert!(planned(vec![tooltip(1., 20., 0.)], 2, 30., 20.));
+        // Past the box's edge the glyph would blend with what the layer
+        // covers, and a translucent box lets that through everywhere.
+        assert!(!planned(vec![tooltip(1., 20., 0.)], 2, 115., 20.));
+        assert!(!planned(vec![tooltip(0.9, 20., 0.)], 2, 30., 20.));
+        // The box antialiases the pixels in a rounded corner and those its
+        // edge passes through.
+        assert!(!planned(vec![tooltip(1., 20., 6.)], 2, 21., 11.));
+        assert!(planned(vec![tooltip(1., 20., 6.)], 2, 26., 11.));
+        assert!(!planned(vec![tooltip(1., 20.5, 0.)], 2, 20., 20.));
+        assert!(planned(vec![tooltip(1., 20.5, 0.)], 2, 21., 20.));
+        // A box drawn after the glyph is not under it.
+        assert!(!planned(vec![tooltip(1., 20., 0.)], 1, 30., 20.));
+        // GPUI draws a rounded box as its interior and four strips of the
+        // whole box, each in a mask of its own (`Window::insert_quad`). A
+        // glyph across them is on opaque ink but for the corners.
+        let split = |alpha| {
+            let masked = |x, y, w, h, radius| Quad {
+                content_mask: ContentMask {
+                    bounds: bounds(x, y, w, h),
+                },
+                ..tooltip(alpha, 20., radius)
+            };
+            vec![
+                masked(27., 13., 86., 34., 0.),
+                masked(20., 10., 100., 3., 6.),
+                masked(20., 47., 100., 3., 6.),
+                masked(20., 13., 7., 34., 6.),
+                masked(113., 13., 7., 34., 6.),
+            ]
+        };
+        assert!(planned(split(1.), 2, 30., 20.));
+        assert!(planned(split(1.), 2, 24., 20.));
+        assert!(planned(split(1.), 2, 40., 11.));
+        assert!(!planned(split(1.), 2, 21., 11.));
+        assert!(!planned(split(0.9), 2, 24., 20.));
     }
 }

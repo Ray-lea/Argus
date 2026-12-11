@@ -95,6 +95,8 @@ cbuffer ChartFilterParams : register(b2) {
     uint chart_precompose;
     int2 chart_foreground_origin;
     uint chart_coverage_tint;
+    // Samples per pixel for uniform strips (`precompose <= 1`); block pitch
+    // (`columns + 2`) for 1:1 phase blocks, or 0 for sparse per-column lanes.
     uint chart_samples_per_pixel;
 };
 
@@ -146,12 +148,19 @@ float4 chart_filter_fragment(float4 position : SV_Position) : SV_Target {
     float center_x;
     float x_scale = round(chart_y_scale);
     if (precompose > 1u) {
-        // Consecutive texels within a lane cover eighth-pixel scroll phases
-        // for one stationary screen column. The visual samples all lanes at
-        // the same phase as the curve moves.
-        int stride = int(precompose);
-        column = pixel.x / stride;
-        center_x = (x_scale / 8.0) * float(chart_first_x + 8 * column + pixel.x % stride);
+        uint px = uint(pixel.x);
+        if (chart_samples_per_pixel != 0u) {
+            // Each eighth-pixel scroll phase is stored as a 1:1 block of all
+            // columns in the strip, padded by one neighbor column per side.
+            column = int(px % chart_samples_per_pixel) - 1;
+            int phase = int(px / chart_samples_per_pixel);
+            center_x = (x_scale / 8.0) * float(chart_first_x + 8 * column + phase);
+        } else {
+            // Sparse virtual-surface corrections store eighth-pixel phases per
+            // column so an isolated exception touches only its own tiles.
+            column = int(px / precompose);
+            center_x = (x_scale / 8.0) * float(chart_first_x + 8 * column + int(px % precompose));
+        }
     } else {
         float phase = chart_samples_per_pixel == 1u ? 0.5 : 0.0;
         center_x = (x_scale / float(chart_samples_per_pixel)) * (float(chart_first_x + pixel.x) + phase);
@@ -178,7 +187,13 @@ float4 chart_filter_fragment(float4 position : SV_Position) : SV_Target {
     float edge_y = min(center_y, float(chart_tile_size.y) - center_y) / chart_y_scale;
     filtered *= saturate(0.5 + min(edge_x, edge_y));
     if (precompose != 0u) {
-        int3 screen = int3(chart_backdrop_x + column, chart_screen_y + pixel.y, 0);
+        uint prefix_width, prefix_height;
+        t_prefix.GetDimensions(prefix_width, prefix_height);
+        int3 screen = int3(
+            clamp(chart_backdrop_x + column, 0, int(prefix_width) - 1),
+            chart_screen_y + pixel.y,
+            0
+        );
         float3 backdrop = t_prefix.Load(screen).rgb;
         // Blend as a complete paint does, so that the two never alternate
         // between differently rounded pixels.

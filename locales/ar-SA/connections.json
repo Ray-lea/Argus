@@ -1,0 +1,66 @@
+{
+  "filter": {
+    "all": {
+      "label": "الكل"
+    },
+    "listen": {
+      "label": "قيد الاستماع"
+    },
+    "established": {
+      "label": "تم إنشاؤها"
+    }
+  },
+  "protocolFilter": {
+    "tcp": "TCP",
+    "tcp6": "TCPv6",
+    "udp": "UDP",
+    "udp6": "UDPv6"
+  },
+  "state": {
+    "listen": "قيد الاستماع",
+    "established": "تم إنشاؤه",
+    "synSent": "SYN مُرسَل",
+    "synReceived": "SYN مُستلَم",
+    "finWait1": "جارٍ الإغلاق",
+    "finWait2": "جارٍ الإغلاق",
+    "closeWait": "انتظار الإغلاق",
+    "closing": "جارٍ الإغلاق",
+    "lastAck": "جارٍ الإغلاق",
+    "timeWait": "انتظار الوقت",
+    "closed": "مغلق"
+  },
+  "menu": {
+    "end": "إنهاء {name}",
+    "close": "إغلاق هذا الاتصال",
+    "copyLocal": "نسخ العنوان المحلي",
+    "copyRemote": "نسخ العنوان البعيد"
+  },
+  "copied": {
+    "local": "العنوان المحلي",
+    "remote": "العنوان البعيد"
+  },
+  "search": "منفذ أو عنوان أو عملية، مثل 8080",
+  "column": {
+    "process": "العملية",
+    "protocol": "البروتوكول",
+    "localAddress": "العنوان المحلي",
+    "localPort": "المنفذ المحلي",
+    "remoteAddress": "العنوان البعيد",
+    "remotePort": "المنفذ البعيد"
+  },
+  "exited": "انتهت",
+  "unowned": "لا توجد عملية مالكة",
+  "loading": "جارٍ قراءة الاتصالات…",
+  "noMatch": "لا توجد اتصالات مطابقة",
+  "noMatchPort": "لا توجد اتصالات مطابقة: لا يوجد برنامج يستخدم المنفذ {port}",
+  "clearFilter": "مسح عوامل التصفية",
+  "note": "انقر نقرًا مزدوجًا فوق اتصال للانتقال إلى عمليته.",
+  "close": {
+    "failed": "تعذّر إغلاق الاتصال {local} → {remote}. {error}",
+    "error": {
+      "accessDenied": "تم رفض الوصول. فعّل الخدمة ذات الامتيازات في الإعدادات، أو شغّل Argus كمسؤول.",
+      "accessDeniedPrivileged": "رفض Windows العملية حتى مع صلاحيات المسؤول.",
+      "serviceOutdated": "تم رفض الوصول. إصدار الخدمة ذات الامتيازات غير متوافق؛ حدّث الخدمة وأعد المحاولة."
+    }
+  }
+}

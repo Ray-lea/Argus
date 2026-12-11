@@ -70,7 +70,10 @@
     "frFR": "Français",
     "ruRU": "Русский",
     "trTR": "Türkçe",
-    "ptBR": "Português (Brasil)"
+    "ptBR": "Português (Brasil)",
+    "heIL": "עברית",
+    "ukUA": "Українська",
+    "arSA": "العربية"
   },
   "build": {
     "development": "Entwicklungsversion",

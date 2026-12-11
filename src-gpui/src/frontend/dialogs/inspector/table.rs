@@ -15,6 +15,7 @@ pub(in crate::frontend) struct InspectionTable {
     width: f32,
     font: Pixels,
     locale: argus_core::i18n::Locale,
+    horizontal: Option<ScrollHandle>,
 }
 
 impl InspectionTable {
@@ -43,6 +44,46 @@ impl InspectionTable {
 }
 
 impl TableDelegate for InspectionTable {
+    // DataTable places virtual cell roots in physical coordinates. Match the
+    // main list's mirror lane so RTL headers and cells stay in the same columns.
+    fn render_tr(
+        &mut self,
+        row: usize,
+        _: &mut Window,
+        _: &mut Context<TableState<Self>>,
+    ) -> Stateful<Div> {
+        let lane = self.horizontal.as_ref().map(|handle| {
+            let bounds = handle.bounds();
+            Bounds::new(
+                bounds.origin + point(px(12.), px(0.)),
+                size(bounds.size.width - px(12.), bounds.size.height),
+            )
+        });
+        div()
+            .id(("inspection-row", row))
+            .relative()
+            .when_some(lane, |row, lane| {
+                row.child(
+                    canvas(
+                        move |_, window, _| window.mirror_roots_in(Some(lane)),
+                        |_, _, _, _| {},
+                    )
+                    .absolute()
+                    .size_0(),
+                )
+            })
+    }
+    fn render_last_empty_col(
+        &mut self,
+        _: &mut Window,
+        _: &mut Context<TableState<Self>>,
+    ) -> impl IntoElement {
+        div().w(px(12.)).h_full().flex_shrink_0().child(
+            canvas(|_, window, _| window.mirror_roots_in(None), |_, _, _, _| {})
+                .absolute()
+                .size_0(),
+        )
+    }
     fn columns_count(&self, _: &App) -> usize {
         self.columns.len()
     }
@@ -132,7 +173,7 @@ impl Desktop {
             .inspector_table
             .get_or_insert_with(|| {
                 cx.new(|cx| {
-                    TableState::new(
+                    let mut state = TableState::new(
                         InspectionTable {
                             kind,
                             report: None,
@@ -140,13 +181,17 @@ impl Desktop {
                             width: 0.,
                             font: px(0.),
                             locale,
+                            horizontal: None,
                         },
                         window,
                         cx,
                     )
                     .col_selectable(false)
                     .sortable(false)
-                    .col_movable(false)
+                    .col_movable(false);
+                    state.delegate_mut().horizontal =
+                        Some(state.horizontal_scroll_handle.as_ref().clone());
+                    state
                 })
             })
             .clone();

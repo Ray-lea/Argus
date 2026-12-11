@@ -1,10 +1,12 @@
 //! Time-series adapter for GPUI's native plot primitives. Unknown samples remain gaps.
 use super::*;
 mod geometry;
+mod hatch;
 mod raster;
 mod rate;
 mod sprites;
 mod worker;
+pub(in crate::frontend) use hatch::{Hatch, HatchLabel, label_image};
 pub(in crate::frontend) use raster::{
     memory_snapshot, release_all as release_textures, sparkline_image,
 };
@@ -413,6 +415,9 @@ pub struct TimePlot {
     /// texture under the series: they move with a curve that glides by
     /// moving its texture (history's clock ticks).
     pub ticks: Option<(Arc<Vec<f64>>, Hsla)>,
+    /// Stretches hatched and named in the texture over the ticks and under
+    /// the series, for the same reason (history's gaps).
+    pub(in crate::frontend) hatch: Option<Arc<Hatch>>,
     pub geometry_start: f64,
     pub measured_width: Rc<Cell<f32>>,
     pub live_clock: Option<Rc<RefCell<motion::Clock>>>,
@@ -477,8 +482,9 @@ impl FrameCaptions {
         [(&self.top, true), (&self.bottom, false)]
             .into_iter()
             .map(|((left, right), top)| {
-                // As the captions above and below a frame, at 11 instead of 12.
-                let mut row = div()
+                // As the captions above and below a frame, at 11 instead of 12,
+                // and as they, left to right over the time axis.
+                let row = div()
                     .w(width)
                     .flex()
                     .justify_between()
@@ -489,8 +495,8 @@ impl FrameCaptions {
                     .line_height(relative(1.4))
                     .text_color(self.color)
                     .child(div().min_w_0().truncate().child(left.clone()))
-                    .child(div().flex_shrink_0().child(right.clone()))
-                    .into_any_element();
+                    .child(div().flex_shrink_0().child(right.clone()));
+                let mut row = physical(row).into_any_element();
                 let height = row
                     .layout_as_root(
                         size(AvailableSpace::Definite(width), AvailableSpace::MinContent),
@@ -858,6 +864,73 @@ impl ChartLayer {
         }
     }
 }
+/// Paints text over a curve with grayscale antialiasing. Windows moves the
+/// curves in compositor layers and keeps what stays put over them in a layer
+/// of its own, with one alpha per pixel: that cannot hold the coverage per
+/// colour channel of a subpixel glyph, which a window with an opaque
+/// background draws otherwise, and one such glyph over the curves keeps all
+/// of them out of the compositor. A glyph takes its mode when it is painted.
+fn layered_text<R>(cx: &mut App, paint: impl FnOnce(&mut App) -> R) -> R {
+    let mode = cx.text_rendering_mode();
+    cx.set_text_rendering_mode(TextRenderingMode::Grayscale);
+    let result = paint(cx);
+    cx.set_text_rendering_mode(mode);
+    result
+}
+/// `child` painted with [`layered_text`]: for text over the curves that the
+/// chart layer does not paint itself. The hover readout is a deferred draw,
+/// and its translucent box lets the curves through.
+fn layered(child: impl IntoElement) -> Layered {
+    Layered(child.into_any_element())
+}
+struct Layered(AnyElement);
+impl Element for Layered {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<ElementId> {
+        None
+    }
+
+    fn source_location(&self) -> Option<&'static core::panic::Location<'static>> {
+        None
+    }
+
+    fn request_layout(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        window: &mut Window,
+        cx: &mut App,
+    ) -> (LayoutId, ()) {
+        (self.0.request_layout(window, cx), ())
+    }
+
+    fn prepaint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        self.0.prepaint(window, cx);
+    }
+
+    fn paint(
+        &mut self,
+        _: Option<&GlobalElementId>,
+        _: Option<&InspectorElementId>,
+        _: Bounds<Pixels>,
+        _: &mut (),
+        _: &mut (),
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        layered_text(cx, |cx| self.0.paint(window, cx));
+    }
+}
 fn chart_group(id: &str) -> &'static str {
     if id.starts_with("vital-") {
         "vitals"
@@ -1078,7 +1151,7 @@ impl Render for ChartLayer {
                             with_lives(&drawn.lives, drawn.translation, window, |window| {
                                 window.with_content_mask(
                                     Some(ContentMask { bounds: drawn.clip }),
-                                    |window| drawn.element.paint(window, cx),
+                                    |window| layered_text(cx, |cx| drawn.element.paint(window, cx)),
                                 )
                             });
                             if let Some(overlay) = drawn.overlay {
@@ -1096,7 +1169,7 @@ impl Render for ChartLayer {
                                 Some(ContentMask {
                                     bounds: overlay.clip,
                                 }),
-                                |window| overlay.element.paint(window, cx),
+                                |window| layered_text(cx, |cx| overlay.element.paint(window, cx)),
                             )
                         });
                     }
@@ -1400,8 +1473,8 @@ impl Plot for TimePlot {
                     .bg(ink.opacity(0.3)),
             )
             .child(dots)
-            .child(tip);
-        Some(overlay.into_any_element())
+            .child(layered(tip));
+        Some(physical(overlay).into_any_element())
     }
 }
 impl TimePlot {
@@ -1617,7 +1690,8 @@ impl Desktop {
             .when(!flexible, |d| d.flex_shrink_0());
         let (top, bottom) = outside.unzip();
         if let Some(top) = top {
-            frame = frame.child(caption_row(top));
+            // Its value at the end of the scale, over the bottom row's.
+            frame = frame.child(physical(caption_row(top)));
         }
         frame = frame.child(
             div()
@@ -1651,7 +1725,8 @@ impl Desktop {
                 }),
         );
         if let Some(bottom) = bottom {
-            frame = frame.child(caption_row(bottom));
+            // Under the time axis, which runs left to right in any interface.
+            frame = frame.child(physical(caption_row(bottom)));
         }
         if !look.legend.is_empty() {
             frame = frame.child(
@@ -1937,6 +2012,7 @@ impl Desktop {
             dense_grid: false,
             smooth: true,
             ticks: None,
+            hatch: None,
             geometry_start: start,
             measured_width: width,
             live_clock: Some(self.charts.clock.clone()),
@@ -2354,6 +2430,7 @@ mod tests {
             dense_grid: false,
             smooth: true,
             ticks: None,
+            hatch: None,
             geometry_start: 0.,
             measured_width: Rc::new(Cell::new(100.)),
             live_clock: Some(clock),

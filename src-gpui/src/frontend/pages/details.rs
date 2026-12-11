@@ -536,7 +536,7 @@ impl Desktop {
             )
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 // The pane sits right of its handle: moving the handle left widens it.
-                let width = match event.keystroke.key.as_str() {
+                let width = match mirror::logical_key(event.keystroke.key.as_str()) {
                     "left" => this.process.details_width + KEY_STEP,
                     "right" => this.process.details_width - KEY_STEP,
                     "home" => Self::DETAILS_MIN_WIDTH,

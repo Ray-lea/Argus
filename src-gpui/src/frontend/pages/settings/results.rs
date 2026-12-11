@@ -74,7 +74,7 @@ impl Desktop {
                 if let AppReply::SensorDriverForeign(message) = reply {
                     self.overlay
                         .errors
-                        .insert("sensors".into(), message.clone());
+                        .insert("sensors".into(), message.clone().into());
                     self.ask(
                         label("sensorSetup.replaceTitle"),
                         label("sensorSetup.replaceBody"),
@@ -191,6 +191,40 @@ impl Desktop {
                     }
                 }
             }
+            "export_config" => {
+                self.overlay.busy.remove("configTransfer");
+                self.notify_toast(ToastKind::Success, label("settings.transfer.exported"));
+            }
+            "read_config_import" => {
+                self.overlay.busy.remove("configTransfer");
+                if let AppReply::ImportedConfig(imported) = reply {
+                    self.confirm_import_config((**imported).clone(), window, cx);
+                }
+            }
+            "apply_imported_settings" => {
+                let (AppReply::SettingsBackup(previous_settings), Some(prefs)) =
+                    (reply, self.overlay.pending_import_prefs.take())
+                else {
+                    self.overlay.busy.remove("configTransfer");
+                    self.overlay.import_prefs_backup = None;
+                    return;
+                };
+                let prefs_write = self.prefs.replace(prefs);
+                self.request(
+                    AppCommand::FinishConfigImport {
+                        previous_settings: previous_settings.clone(),
+                        prefs_write,
+                    },
+                    None,
+                    RequestMeta::default(),
+                    window,
+                    cx,
+                );
+            }
+            "finish_config_import" => {
+                self.overlay.busy.remove("configTransfer");
+                self.overlay.import_prefs_backup = None;
+            }
             _ => {}
         }
     }
@@ -224,14 +258,14 @@ impl Desktop {
     ) -> bool {
         use crate::app_command::{AppCommand, HostActionError, RequestMeta};
         let wrapped = |key: &str| argus_core::i18n::format(key, &[("error", &message)]);
+        // As the card shows it, with the guide's section on resolving it.
+        let failure = || CardError::new(message.to_owned(), error.help());
         match command {
             "manage_privileged_service" => {
                 self.overlay.busy.remove("privilege");
                 self.note_service_action_end();
                 self.overlay.privilege_action = None;
-                self.overlay
-                    .errors
-                    .insert("privilege".into(), message.to_owned());
+                self.overlay.errors.insert("privilege".into(), failure());
                 self.held.forget(&Answer::Privilege);
                 self.request(
                     AppCommand::PrivilegedServiceStatus,
@@ -248,21 +282,19 @@ impl Desktop {
                 self.held.privilege = crate::frontend::held::Heard::Nothing;
                 self.overlay
                     .errors
-                    .insert("privilegeStatus".into(), message.to_owned());
+                    .insert("privilegeStatus".into(), failure());
             }
             "open_native_task_manager" => {
                 self.overlay.busy.remove("nativeTaskmgr");
                 self.overlay.errors.insert(
                     "taskmgr".into(),
-                    tr!("settings.taskManager.openNativeFailed", error = message),
+                    tr!("settings.taskManager.openNativeFailed", error = message).into(),
                 );
             }
             "manage_task_manager" => {
                 self.overlay.busy.remove("taskmgr");
                 self.overlay.taskmgr_action = None;
-                self.overlay
-                    .errors
-                    .insert("taskmgr".into(), message.to_owned());
+                self.overlay.errors.insert("taskmgr".into(), failure());
                 self.held.forget(&Answer::Taskmgr);
                 self.request(
                     AppCommand::TaskManagerStatus,
@@ -274,22 +306,20 @@ impl Desktop {
             }
             "set_kernel_sensors" => {
                 self.overlay.busy.remove("sensors");
-                self.overlay
-                    .errors
-                    .insert("sensors".into(), message.to_owned());
+                self.overlay.errors.insert("sensors".into(), failure());
             }
             "administrator_status" => {
                 self.overlay.busy.remove("administratorStatus");
                 self.overlay
                     .errors
-                    .insert("administratorStatus".into(), message.to_owned());
+                    .insert("administratorStatus".into(), failure());
             }
             "set_administrator_mode" => {
                 // The card reads the state again, showing it as busy meanwhile.
                 self.overlay.busy.remove("administrator");
                 self.overlay
                     .errors
-                    .insert("administrator".into(), message.to_owned());
+                    .insert("administrator".into(), failure());
                 self.overlay.busy.insert("administratorStatus".into());
                 self.request(
                     AppCommand::AdministratorStatus,
@@ -350,7 +380,7 @@ impl Desktop {
                 } else {
                     self.overlay
                         .errors
-                        .insert("install".into(), message.to_owned());
+                        .insert("install".into(), message.to_owned().into());
                 }
             }
             // Both take effect before they are saved (`OnMain::Saving`): a
@@ -397,6 +427,28 @@ impl Desktop {
             ),
             "set_graphics_adapter" => {
                 self.notify_toast(ToastKind::Error, wrapped("settings.motion.gpu.error"))
+            }
+            "export_config" | "read_config_import" | "apply_imported_settings" => {
+                self.overlay.busy.remove("configTransfer");
+                self.overlay.pending_import_prefs = None;
+                self.overlay.import_prefs_backup = None;
+                self.notify_toast(ToastKind::Error, message.to_owned());
+            }
+            "finish_config_import" => {
+                self.overlay.busy.remove("configTransfer");
+                self.overlay.pending_import_prefs = None;
+                if let Some(backup) = self.overlay.import_prefs_backup.take()
+                    && matches!(
+                        error,
+                        HostActionError::Transfer {
+                            op: argus_app::settings::transfer::TransferOp::ImportApply,
+                            ..
+                        }
+                    )
+                {
+                    self.prefs.restore_in_memory(backup);
+                }
+                self.notify_toast(ToastKind::Error, message.to_owned());
             }
             _ => return false,
         }

@@ -30,6 +30,44 @@
       "title": "Infobereich und Komponenten",
       "desc": "Symbol, Schnellfenster, Verhalten beim Schließen und das Intervall im Infobereich.",
       "open": "Komponenten öffnen"
+    },
+    "show": {
+      "title": "Symbol im Infobereich anzeigen",
+      "desc": "Ausgeschaltet läuft Argus im Hintergrund weiter; Messung, Verlauf und Regeln bleiben aktiv.",
+      "onlyRelaunch": "Globale Tastenkombination, Taskleistenanzeige und Desktopanzeige sind aus: Nach dem Schließen öffnet nur ein erneuter Start von Argus das Fenster."
+    },
+    "hide": {
+      "title": "Symbol im Infobereich ausblenden?",
+      "intro": "Argus läuft im Hintergrund weiter; Messung, Verlauf und Regeln arbeiten wie gewohnt.",
+      "lost": "Im ausgeblendeten Zustand nicht verfügbar",
+      "icon": {
+        "title": "Symbol im Infobereich",
+        "desc": "Argus erscheint nicht mehr im Infobereich; das Fenster lässt sich nicht mehr per Klick auf das Symbol ein- oder ausblenden."
+      },
+      "card": {
+        "title": "Hoverkarte",
+        "desc": "Die aktuellen Werte, solange der Mauszeiger auf dem Symbol ruht."
+      },
+      "panel": {
+        "title": "Schnellfenster",
+        "desc": "Aktuelle Werte, die aktivsten Prozesse und häufige Aktionen per Rechtsklick auf das Symbol."
+      },
+      "menu": {
+        "title": "Menü des Symbols",
+        "desc": "Häufige Aktionen per Rechtsklick auf das Symbol."
+      },
+      "notify": {
+        "title": "Benachrichtigungen über neue Versionen",
+        "desc": "Es wird keine Windows-Benachrichtigung gesendet; das Fenster zeigt den Hinweis beim Öffnen."
+      },
+      "ways": "Das Fenster öffnet sich weiterhin per",
+      "way": {
+        "taskbar": "Klick auf die Taskleistenanzeige",
+        "desktop": "Doppelklick auf die Desktopanzeige",
+        "relaunch": "Erneuten Start von Argus"
+      },
+      "later": "Das Symbol lässt sich jederzeit auf der Seite „Komponenten“ wieder einblenden.",
+      "confirm": "Symbol ausblenden"
     }
   },
   "metrics": {
@@ -211,7 +249,7 @@
     "desc": "Zeigt die ausgewählten Werte in der Taskleiste. Ein Klick zeigt oder verbirgt das Fenster, ein Rechtsklick öffnet einen Bereich, in dem sich Stil und angezeigte Werte ändern lassen.",
     "place": {
       "title": "Position",
-      "desc": "„Linke Seite“ gilt nur für die Taskleiste von Windows 11 mit zentrierten Schaltflächen, bei einer senkrechten Taskleiste für deren oberes Ende. Andernfalls erscheint die Anzeige neben dem Infobereich.",
+      "desc": "„Linke Seite“ bezeichnet bei einer senkrechten Taskleiste deren oberes Ende. Sind die Schaltflächen der nativen Taskleiste von Windows 11 links ausgerichtet, erscheint die Anzeige weiterhin neben dem Infobereich.",
       "tray": "Neben dem Infobereich",
       "start": "Linke Seite"
     },

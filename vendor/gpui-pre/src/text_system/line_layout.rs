@@ -15,6 +15,15 @@ use std::{
 
 use super::LineWrapper;
 
+#[path = "line_layout/argus_rtl_wrap.rs"]
+mod argus_rtl_wrap;
+pub(crate) use argus_rtl_wrap::direction_generation;
+pub use argus_rtl_wrap::{
+    is_right_to_left_interface, is_right_to_left_paragraph, set_right_to_left_interface,
+};
+#[path = "line_layout/argus_bidi_index.rs"]
+mod argus_bidi_index;
+
 /// A laid out and styled line of text
 #[derive(Default, Debug)]
 pub struct LineLayout {
@@ -445,6 +454,10 @@ impl WrappedLineLayout {
 
     /// Returns the pixel position for the given byte index.
     pub fn position_for_index(&self, index: usize, line_height: Pixels) -> Option<Point<Pixels>> {
+        // Argus patch: see `argus_bidi_index`.
+        if self.unwrapped_layout.goes_backward() {
+            return self.position_for_index_backward(index, line_height);
+        }
         let mut line_start_ix = 0;
         let line_end_indices = self
             .wrap_boundaries
@@ -681,16 +694,26 @@ impl LineLayoutCache {
         } else {
             drop(state);
             let text = SharedString::from(text);
-            let unwrapped_layout = self.layout_line::<&SharedString>(&text, font_size, runs, None);
-            let wrap_boundaries = if let Some(wrap_width) = wrap_width {
-                unwrapped_layout.compute_wrap_boundaries(
-                    text.as_ref(),
-                    wrap_width,
-                    max_lines,
-                    &mut self.wrap_scratch.borrow_mut(),
-                )
+            // Argus patch: see `argus_rtl_wrap`.
+            let right_to_left = wrap_width.and_then(|wrap_width| {
+                self.wrap_right_to_left(&text, font_size, runs, wrap_width, max_lines)
+            });
+            let (unwrapped_layout, wrap_boundaries) = if let Some(wrapped) = right_to_left {
+                wrapped
             } else {
-                SmallVec::new()
+                let unwrapped_layout =
+                    self.layout_line::<&SharedString>(&text, font_size, runs, None);
+                let wrap_boundaries = if let Some(wrap_width) = wrap_width {
+                    unwrapped_layout.compute_wrap_boundaries(
+                        text.as_ref(),
+                        wrap_width,
+                        max_lines,
+                        &mut self.wrap_scratch.borrow_mut(),
+                    )
+                } else {
+                    SmallVec::new()
+                };
+                (unwrapped_layout, wrap_boundaries)
             };
             let layout = Arc::new(WrappedLineLayout {
                 unwrapped_layout,
@@ -779,7 +802,12 @@ impl LineLayoutCache {
     }
 
     fn clear_if_font_generation_changed(&self) -> usize {
-        let font_generation = self.font_generation.load(Ordering::Acquire);
+        // Argus patch: a change of the interface's direction counts as a
+        // change of fonts (`argus_rtl_wrap::direction_generation`).
+        let font_generation = self
+            .font_generation
+            .load(Ordering::Acquire)
+            .wrapping_add(argus_rtl_wrap::direction_generation());
         if self.cached_font_generation.load(Ordering::Acquire) == font_generation {
             return font_generation;
         }

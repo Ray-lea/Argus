@@ -248,7 +248,10 @@ impl Desktop {
                     .flex_wrap()
                     .items_center()
                     .gap(px(12.))
-                    .child(
+                    // The slider reads the pointer and the arrow keys left to
+                    // right (GPUI Base's layout direction stays left to right),
+                    // so it and its tick are drawn that way in any interface.
+                    .child(physical(
                         div()
                             .relative()
                             .flex_1()
@@ -261,7 +264,7 @@ impl Desktop {
                                     .accessibility_label(title.clone()),
                             )
                             .children(tick),
-                    )
+                    ))
                     .child(div().w(px(92.)).flex_none().child(field))
                     .child(reset),
             )

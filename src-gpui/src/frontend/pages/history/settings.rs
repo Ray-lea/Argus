@@ -143,8 +143,15 @@ impl Desktop {
             return;
         }
         let usage = self.held.history_usage.get();
+        let on = self.held.settings.history;
         cards.push(self.history_recording_card(window, cx));
-        cards.push(self.history_record_card(usage, cx));
+        // What is recorded matters only while it records. The limits, the
+        // merging and the folder still hold the records kept: maintenance
+        // goes on while it is off.
+        cards.push(
+            self.history_record_card(usage, cx)
+                .folded("historyRecord", on),
+        );
         cards.push(self.history_limit_card(usage, cx));
         cards.push(self.history_detail_card(cx));
         cards.push(self.history_place_card(usage, cx));

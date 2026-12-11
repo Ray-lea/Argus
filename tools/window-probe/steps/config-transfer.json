@@ -1,0 +1,21 @@
+{
+  "about": "核对设置页“导入与导出”分组的配置文件卡片（深色与浅色主题）、通过设置页搜索定位该分组，以及模拟快照下单击“导出…”记录 `inspectLayout.configTransfer`、单击“导入…”弹出确认对话框并在确认后记录导入结果。",
+  "window": [1240, 860],
+  "steps": [
+    { "control": { "page": "settings", "settingsSection": "transfer", "pointerOutside": true }, "wait": 600,
+      "inspect": "layout", "label": "transfer-dark", "expect": { "sections.settings": "transfer" }, "capture": "transfer-dark" },
+    { "control": { "theme": "light", "pointerOutside": true }, "wait": 700, "capture": "transfer-light" },
+    { "control": { "formValues": { "settingsSearch": "导入与导出" }, "pointerOutside": true },
+      "inspect": "layout", "label": "transfer-search",
+      "expect": { "sections.search.settings.sections": ["transfer"], "sections.search.settings.cards": 1 } },
+    { "control": { "keys": ["escape"], "pointerOutside": true } },
+    { "control": { "theme": "dark", "settingsSection": "transfer", "pointerOutside": true }, "wait": 700 },
+    { "control": { "clickAnchor": "export-config" }, "inspect": "layout", "label": "exported",
+      "expect": { "configTransfer.action": "export" } },
+    { "control": { "clickAnchor": "import-config", "pointerOutside": true }, "wait": 350,
+      "inspect": "layout", "label": "confirm-open",
+      "expect": { "dialog.kind": "confirm", "dialog.title": "导入配置" }, "capture": "confirm-dialog" },
+    { "control": { "keys": ["enter"] }, "wait": 250, "inspect": "layout", "label": "imported",
+      "expect": { "dialog": null, "configTransfer.action": "import" } }
+  ]
+}

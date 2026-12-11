@@ -190,7 +190,7 @@ pub(super) struct Strip {
     pub column: i32,
     /// Horizontal phases per device pixel in the filtered bitmap.
     pub samples: u32,
-    /// Samples stored for each fixed screen column; zero for a uniform span.
+    /// Eighth-pixel phases stored for a dense strip; zero for a uniform span.
     pub stride: u32,
 }
 
@@ -230,6 +230,20 @@ impl Strip {
         (self.clip.left as f32 + 0.5 - left) * 8. - self.first as f32
     }
 
+    pub fn block_pitch(self) -> u32 {
+        (self.clip.right - self.clip.left) as u32 + 2
+    }
+
+    pub fn block_phase(self, phase: f32) -> (u32, f32) {
+        let max_k0 = self.stride.saturating_sub(2);
+        let k0 = phase.floor().clamp(0., max_k0 as f32) as u32;
+        (k0, (phase - k0 as f32).clamp(0., 1.))
+    }
+
+    pub fn block_offset_x(self, sheet_x: u32, phase: u32) -> f32 {
+        (self.clip.left - (sheet_x + phase * self.block_pitch() + 1) as i32) as f32
+    }
+
     pub fn fits(self, bounds: Bounds<ScaledPixels>) -> bool {
         let left = bounds.left().0;
         self.top == (bounds.top().0 - 0.5).ceil() as i32
@@ -243,16 +257,24 @@ impl Strip {
     }
 }
 
-fn append_lanes(rect: RECT, bounds: Bounds<ScaledPixels>, result: &mut Vec<Strip>) -> Option<()> {
+fn push_lanes(
+    rect: RECT,
+    bounds: Bounds<ScaledPixels>,
+    guard_columns: u32,
+    result: &mut Vec<Strip>,
+) -> Option<()> {
     // Keep a sample interval ahead and a smaller margin for corrections.
-    // The power-of-two stride keeps the fixed offset exact at high DPI.
+    // The power-of-two stride keeps the sparse-column offset exact at high DPI.
     let travel = 8 * (bounds.size.width.0 / 48.).ceil().clamp(2., 128.) as u32;
     let stride = (travel + 16).next_power_of_two();
+    let max_columns = (MAX_SHEET_WIDTH / stride)
+        .checked_sub(guard_columns)
+        .filter(|&n| n > 0)?;
     let guard = (stride / 4).min(stride - travel - 2) as i32;
     let anchor = bounds.left().0.round();
     let mut left = rect.left;
     while left < rect.right {
-        let right = rect.right.min(left + (MAX_SHEET_WIDTH / stride) as i32);
+        let right = rect.right.min(left + max_columns as i32);
         let source = ((left as f32 + 0.5 - anchor) * 8.) as i32;
         result.push(Strip {
             clip: RECT {
@@ -261,7 +283,7 @@ fn append_lanes(rect: RECT, bounds: Bounds<ScaledPixels>, result: &mut Vec<Strip
                 ..rect
             },
             first: source.checked_sub(guard)?,
-            width: (right - left) as u32 * stride,
+            width: ((right - left) as u32 + guard_columns) * stride,
             top: (bounds.top().0 - 0.5).ceil() as i32,
             column: left,
             samples: 8,
@@ -272,8 +294,14 @@ fn append_lanes(rect: RECT, bounds: Bounds<ScaledPixels>, result: &mut Vec<Strip
     Some(())
 }
 
-/// Dense glyph edges share a clip. Each screen column gets its own lane of
-/// eighth-pixel curve phases over that column's actual background.
+fn append_lanes(rect: RECT, bounds: Bounds<ScaledPixels>, result: &mut Vec<Strip>) -> Option<()> {
+    // Pad each 1:1 phase block by one neighbor column on either side so scaled
+    // DWM composition never interpolates across adjacent phase blocks.
+    push_lanes(rect, bounds, 2, result)
+}
+
+/// Dense glyph edges share a clip. Each eighth-pixel curve phase stores a
+/// contiguous 1:1 block of screen columns over their actual background.
 pub(super) fn pack(
     runs: &[RECT],
     bounds: Bounds<ScaledPixels>,
@@ -348,7 +376,7 @@ impl Columns {
         base.column = reference_x(self.rect);
         let mut corrections = Vec::new();
         for &rect in &self.exceptions {
-            append_lanes(rect, bounds, &mut corrections)?;
+            push_lanes(rect, bounds, 0, &mut corrections)?;
         }
         Some(Plan {
             strips: vec![base],
@@ -695,7 +723,10 @@ fn strips(rect: RECT, flags: &[u8]) -> Option<Vec<RECT>> {
 
 #[cfg(test)]
 mod tests {
-    use super::{MAX_SHEET_WIDTH, MAX_STRIPS, Strip, classify, pack, reference_x, sheets, strips};
+    use super::{
+        MAX_SHEET_WIDTH, MAX_STRIPS, Strip, append_lanes, classify, pack, reference_x, sheets,
+        strips,
+    };
     use gpui::{Bounds, ScaledPixels, point, size};
     use windows::Win32::Foundation::RECT;
 
@@ -897,7 +928,10 @@ mod tests {
         let mut next = rect.left;
         for tile in tiles {
             assert_eq!(tile.clip.left, next);
-            assert_eq!(tile.width, (tile.clip.right - next) as u32 * tile.stride);
+            assert_eq!(
+                tile.width,
+                ((tile.clip.right - next) as u32 + 2) * tile.stride
+            );
             assert!(tile.width <= MAX_SHEET_WIDTH && tile.fits(bounds));
             assert_eq!(tile.phase(anchor).fract(), 0.);
             let mut moved = bounds;
@@ -906,6 +940,157 @@ mod tests {
             next = tile.clip.right;
         }
         assert_eq!(next, rect.right);
+    }
+
+    #[test]
+    fn phase_block_strips_reserve_guard_columns_and_yield_integer_in_sheet_offsets() {
+        let bounds = Bounds::new(
+            point(ScaledPixels(120.375), ScaledPixels(15.)),
+            size(ScaledPixels(391.), ScaledPixels(48.)),
+        );
+        let mut single = Vec::new();
+        append_lanes(
+            RECT {
+                left: 140,
+                right: 141,
+                top: 15,
+                bottom: 63,
+            },
+            bounds,
+            &mut single,
+        )
+        .unwrap();
+        let stride = single[0].stride;
+        let max_columns = (MAX_SHEET_WIDTH / stride - 2) as i32;
+        assert_eq!(single[0].width, 3 * stride);
+
+        let mut exact = Vec::new();
+        append_lanes(
+            RECT {
+                left: 140,
+                right: 140 + max_columns,
+                top: 15,
+                bottom: 63,
+            },
+            bounds,
+            &mut exact,
+        )
+        .unwrap();
+        assert_eq!(exact.len(), 1);
+        assert_eq!(exact[0].width, (max_columns as u32 + 2) * stride);
+        assert!(exact[0].width <= MAX_SHEET_WIDTH);
+
+        let mut split = Vec::new();
+        append_lanes(
+            RECT {
+                left: 140,
+                right: 140 + max_columns + 1,
+                top: 15,
+                bottom: 63,
+            },
+            bounds,
+            &mut split,
+        )
+        .unwrap();
+        assert_eq!(split.len(), 2);
+        assert_eq!(
+            split
+                .iter()
+                .map(|s| (s.clip.right - s.clip.left, s.width))
+                .collect::<Vec<_>>(),
+            [
+                (max_columns, (max_columns as u32 + 2) * stride),
+                (1, 3 * stride),
+            ]
+        );
+
+        // Two strips packed in one sheet: test offset calculation at both ends
+        // and the middle of `k` for both `sheet_x = 0` and a nonzero `sheet_x`.
+        let mut two = Vec::new();
+        append_lanes(
+            RECT {
+                left: 140,
+                right: 160,
+                top: 15,
+                bottom: 63,
+            },
+            bounds,
+            &mut two,
+        )
+        .unwrap();
+        append_lanes(
+            RECT {
+                left: 200,
+                right: 215,
+                top: 15,
+                bottom: 63,
+            },
+            bounds,
+            &mut two,
+        )
+        .unwrap();
+        let packed = sheets(&two);
+        assert_eq!(packed.len(), 1);
+        let sheet_width: u32 = packed[0].iter().map(|s| s.width).sum();
+        let mut sheet_x = 0;
+        for &strip in packed[0] {
+            let columns = (strip.clip.right - strip.clip.left) as u32;
+            let pitch = strip.block_pitch();
+            assert_eq!(pitch, columns + 2);
+
+            assert_eq!(strip.block_phase(1.), (1, 0.));
+            assert_eq!(strip.block_phase(16.), (16, 0.));
+            assert_eq!(strip.block_phase(16.5), (16, 0.5));
+            assert_eq!(
+                strip.block_phase((strip.stride - 2) as f32 - 0.125),
+                (strip.stride - 3, 0.875)
+            );
+            let ulp_below = f32::from_bits(((strip.stride - 2) as f32).to_bits() - 1);
+            let (ulp_k0, ulp_f) = strip.block_phase(ulp_below);
+            assert_eq!(ulp_k0, strip.stride - 3);
+            assert!((0. ..1.).contains(&ulp_f) && ulp_f > 0.999);
+            assert_eq!(
+                strip.block_phase((strip.stride - 2) as f32),
+                (strip.stride - 2, 0.)
+            );
+            assert_eq!(strip.block_phase(-0.5), (0, 0.));
+            assert_eq!(
+                strip.block_phase(strip.stride as f32),
+                (strip.stride - 2, 1.)
+            );
+
+            for phase in [
+                0.,
+                1.,
+                16.5,
+                (strip.stride / 2) as f32 + 0.5,
+                ulp_below,
+                (strip.stride - 2) as f32,
+            ] {
+                let (k0, blend) = strip.block_phase(phase);
+                assert!(k0 <= strip.stride - 2);
+                assert!((0. ..1.).contains(&blend));
+                for k in [k0, k0 + 1] {
+                    let offset = strip.block_offset_x(sheet_x, k);
+                    assert_eq!(offset.fract(), 0.);
+                    let first_center = strip.clip.left as f32 + 0.5 - offset;
+                    let last_center = strip.clip.right as f32 - 0.5 - offset;
+                    assert_eq!(first_center, (sheet_x + k * pitch + 1) as f32 + 0.5);
+                    assert_eq!(last_center, (sheet_x + k * pitch + columns) as f32 + 0.5);
+                    // Including the 1-column bilinear guard on either side, both
+                    // interpolated blocks stay inside this strip's span in the sheet.
+                    let block_left = strip.clip.left as f32 - 1. - offset;
+                    let block_right = strip.clip.right as f32 + 1. - offset;
+                    assert!(block_left >= sheet_x as f32);
+                    assert!(block_right <= (sheet_x + strip.width) as f32);
+                    assert!(block_right <= sheet_width as f32);
+                }
+            }
+            let (k_anchor, f_anchor) = strip.block_phase(strip.phase(bounds.left().0));
+            assert!((1..=strip.stride - 2).contains(&k_anchor));
+            assert!((0. ..1.).contains(&f_anchor));
+            sheet_x += strip.width;
+        }
     }
 
     #[test]

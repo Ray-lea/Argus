@@ -125,21 +125,35 @@ impl ByteUnit {
     /// from ten up, hundredths from one, else tenths of a megabyte:
     /// "1.50 TB", "12.3 GB", "3.45 GB", "512.0 MB".
     pub fn memory_with(self, bytes: f64, format_number: impl FnOnce(String) -> String) -> String {
+        // Promoted by what is written, not the value alone: 1023.96 MB is
+        // "1.00 GB" rather than "1024.0 MB", 9.996 GB "10.0 GB".
         let terabytes = bytes / self.multiple(TERA);
-        if terabytes >= 10. {
-            return self.figure_with(bytes, TERA, 1, format_number);
-        }
-        if terabytes >= 1. {
-            return self.figure_with(bytes, TERA, 2, format_number);
+        if terabytes >= 1. || self.reaches_next(bytes, GIGA, 1) {
+            let digits = if reads_at_least(terabytes, 2, 10.) {
+                1
+            } else {
+                2
+            };
+            return self.figure_with(bytes, TERA, digits, format_number);
         }
         let gigabytes = bytes / self.multiple(GIGA);
-        if gigabytes >= 10. {
-            self.figure_with(bytes, GIGA, 1, format_number)
-        } else if gigabytes >= 1. {
-            self.figure_with(bytes, GIGA, 2, format_number)
+        if gigabytes >= 1. || self.reaches_next(bytes, MEGA, 1) {
+            let digits = if reads_at_least(gigabytes, 2, 10.) {
+                1
+            } else {
+                2
+            };
+            self.figure_with(bytes, GIGA, digits, format_number)
         } else {
             self.figure_with(bytes, MEGA, 1, format_number)
         }
+    }
+
+    /// Whether `bytes` written in the multiple `power` to `digits` decimals
+    /// would read a whole next multiple ("1024 KB", "1000.0 MB"), and so
+    /// should be written in that one.
+    fn reaches_next(self, bytes: f64, power: usize, digits: usize) -> bool {
+        reads_at_least(bytes / self.multiple(power), digits, self.multiple(KILO))
     }
 
     /// A size, a bare "0" when empty: whole bytes and kilobytes, then tenths
@@ -148,16 +162,14 @@ impl ByteUnit {
         if bytes == 0. {
             return "0".into();
         }
+        let digits = |power| if power <= KILO { 0 } else { 1 };
         let mut power = 0;
-        while power < TERA && bytes >= self.multiple(power + 1) {
+        while power < TERA
+            && (bytes >= self.multiple(power + 1) || self.reaches_next(bytes, power, digits(power)))
+        {
             power += 1;
         }
-        self.figure_with(
-            bytes,
-            power,
-            if power <= KILO { 0 } else { 1 },
-            format_number,
-        )
+        self.figure_with(bytes, power, digits(power), format_number)
     }
 
     /// A rate, a bare "0" when idle (`rate_shown_with` otherwise).
@@ -179,19 +191,19 @@ impl ByteUnit {
     ) -> String {
         if bytes < 1. {
             format!("0 {}", self.rate_symbol(KILO))
-        } else if bytes < self.multiple(MEGA) {
+        } else if bytes < self.multiple(MEGA) && !self.reaches_next(bytes, KILO, 0) {
             format!(
                 "{} {}",
                 (bytes / self.multiple(KILO)).round().max(1.),
                 self.rate_symbol(KILO)
             )
-        } else if bytes < self.multiple(GIGA) {
+        } else if bytes < self.multiple(GIGA) && !self.reaches_next(bytes, MEGA, 1) {
             format_number(format!(
                 "{:.1} {}",
                 bytes / self.multiple(MEGA),
                 self.rate_symbol(MEGA)
             ))
-        } else if bytes < self.multiple(TERA) {
+        } else if bytes < self.multiple(TERA) && !self.reaches_next(bytes, GIGA, 2) {
             format_number(format!(
                 "{:.2} {}",
                 bytes / self.multiple(GIGA),
@@ -208,7 +220,7 @@ impl ByteUnit {
 
     /// A drive's capacity: tenths of a terabyte, else whole gigabytes.
     pub fn capacity_with(self, bytes: f64, format_number: impl FnOnce(String) -> String) -> String {
-        if bytes >= self.multiple(TERA) {
+        if bytes >= self.multiple(TERA) || self.reaches_next(bytes, GIGA, 0) {
             self.figure_with(bytes, TERA, 1, format_number)
         } else {
             self.rounded(bytes, GIGA)
@@ -218,9 +230,9 @@ impl ByteUnit {
     /// A processor cache: tenths of a gigabyte from 1 GB up, tenths of a
     /// megabyte from 1 MB up, else whole kilobytes.
     pub fn cache_with(self, bytes: f64, format_number: impl FnOnce(String) -> String) -> String {
-        if bytes >= self.multiple(GIGA) {
+        if bytes >= self.multiple(GIGA) || self.reaches_next(bytes, MEGA, 1) {
             self.figure_with(bytes, GIGA, 1, format_number)
-        } else if bytes >= self.multiple(MEGA) {
+        } else if bytes >= self.multiple(MEGA) || self.reaches_next(bytes, KILO, 0) {
             self.figure_with(bytes, MEGA, 1, format_number)
         } else {
             self.rounded(bytes, KILO)
@@ -259,6 +271,22 @@ impl ByteUnit {
         }
         Cow::Owned(out)
     }
+}
+
+/// Whether `value` written to `digits` decimals (`{:.digits$}`) reads at
+/// least `limit`: 1023.96 to a tenth reads 1024.0. Only a value within half a
+/// unit below the limit is written out to compare.
+fn reads_at_least(value: f64, digits: usize, limit: f64) -> bool {
+    if value >= limit {
+        return true;
+    }
+    // NaN fails this too.
+    if value.partial_cmp(&(limit - 0.5)).is_none_or(|o| o.is_lt()) {
+        return false;
+    }
+    format!("{value:.digits$}")
+        .parse::<f64>()
+        .is_ok_and(|shown| shown >= limit)
 }
 
 #[cfg(test)]

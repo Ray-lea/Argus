@@ -143,4 +143,35 @@ mod tests {
         assert_eq!(unit.block(4096), "4096 B");
         assert_eq!(unit.block(512), "512 B");
     }
+
+    #[test]
+    fn values_that_round_up_to_the_next_multiple_take_it() {
+        let n = |s: &str| numeric(s.into());
+        let unit = ByteUnit::Traditional;
+        let kib = 1024.;
+        let tib = GIB * 1024.;
+        // Never "1024.0 MB" or "10.00 GB": what rounds up to the next
+        // multiple, or to the next band of decimals, is written there.
+        assert_eq!(unit.memory(1023.97 * MIB), n("1.00 GB"));
+        assert_eq!(unit.memory(1023.94 * MIB), n("1023.9 MB"));
+        assert_eq!(unit.memory(9.996 * GIB), n("10.0 GB"));
+        assert_eq!(unit.memory(9.994 * GIB), n("9.99 GB"));
+        assert_eq!(unit.memory(1023.97 * GIB), n("1.00 TB"));
+        assert_eq!(unit.memory(9.996 * tib), n("10.0 TB"));
+        assert_eq!(unit.size(1023.6), "1 KB");
+        assert_eq!(unit.size(1023.6 * kib), n("1.0 MB"));
+        assert_eq!(unit.size(1023.4 * kib), "1023 KB");
+        assert_eq!(unit.size(1023.97 * MIB), n("1.0 GB"));
+        assert_eq!(unit.rate_shown(1023.6 * kib), n("1.0 MB/s"));
+        assert_eq!(unit.rate_shown(1023.4 * kib), "1023 KB/s");
+        assert_eq!(unit.rate_shown(1023.97 * MIB), n("1.00 GB/s"));
+        assert_eq!(unit.rate_shown(1023.997 * GIB), n("1.00 TB/s"));
+        assert_eq!(unit.capacity(1023.6 * GIB), n("1.0 TB"));
+        assert_eq!(unit.cache(1023.6 * kib), n("1.0 MB"));
+        assert_eq!(unit.cache(1023.97 * MIB), n("1.0 GB"));
+        let si = ByteUnit::Si;
+        assert_eq!(si.rate_shown(999_600.), n("1.0 MB/s"));
+        assert_eq!(si.capacity(999.6e9), n("1.0 TB"));
+        assert_eq!(si.memory(999.96e6), n("1.00 GB"));
+    }
 }

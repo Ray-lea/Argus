@@ -234,6 +234,7 @@ impl Desktop {
                 "aboutScroll":{"max":about_max,"offset":about_offset,"canScroll":about_max > 0.5,
                     "atEnd":about_max > 0.5 && (about_offset-about_max).abs() < 0.5},
                 "settingsScrollY":f32::from(self.nav.settings_rail.scroll.max_offset().y),"settingsTop":self.nav.settings_rail.scroll.top_item(),"sections":self.section_rail_state()});
+            layout["keyboardFocus"] = json!(self.keyboard_focus_state(window, cx));
             // The rows picked together with the selected one (`picks`).
             layout["pickedRows"] = json!(
                 self.picked_rows()
@@ -272,6 +273,12 @@ impl Desktop {
                     .fixture
                     .as_ref()
                     .and(self.trace.table_csv.as_ref())
+            );
+            layout["configTransfer"] = json!(
+                self.options
+                    .fixture
+                    .as_ref()
+                    .and(self.trace.config_transfer.as_ref())
             );
             layout["caption"] = json!({"keepOnTop":self.keeps_on_top(),"keepOnTopIsClient":keep_on_top_is_client,"underCaptionsDrags":under_captions_drags});
             let (level, tab_icons) = self.bar_state(window);
@@ -328,7 +335,15 @@ impl Desktop {
                         .map(|(marker, tab)| json!({
                             "markerY": f32::from(marker.center().y),
                             "tabY": f32::from(tab.center().y),
-                            "fullWidth": (viewport.right() - tab.right()).abs() * window.scale_factor() < px(1.),
+                            // Up to the pane's far edge: its left one right to left.
+                            "fullWidth": if gpui_kit::gpui::is_right_to_left_interface() {
+                                tab.left() - viewport.left()
+                            } else {
+                                viewport.right() - tab.right()
+                            }
+                            .abs()
+                                * window.scale_factor()
+                                < px(1.),
                             "top": f32::from(viewport.top()),
                             "bottom": f32::from(viewport.bottom()),
                         }))
@@ -336,6 +351,33 @@ impl Desktop {
             }
             drop(anchors);
             println!("{layout}");
+        }
+    }
+
+    /// What currently holds keyboard focus in the window (`inspectLayout.keyboardFocus`).
+    fn keyboard_focus_state(&self, window: &Window, cx: &App) -> Option<&'static str> {
+        let focused = window.focused(cx)?;
+        if focused == self.process.search.read(cx).focus_handle(cx) {
+            return Some("titleSearch");
+        }
+        for (key, name) in [
+            ("settingsSearch", "settingsSearch"),
+            ("componentsSearch", "componentsSearch"),
+            ("historySearch", "historySearch"),
+        ] {
+            if self
+                .overlay
+                .inputs
+                .get(key)
+                .is_some_and(|input| input.read(cx).focus_handle(cx) == focused)
+            {
+                return Some(name);
+            }
+        }
+        if focused == self.nav.focus {
+            Some("page")
+        } else {
+            Some("other")
         }
     }
 }

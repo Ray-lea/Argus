@@ -2,6 +2,20 @@
 //! draws them, and its clusters in visual order.
 use super::*;
 
+/// Makes a finished layout a right-to-left paragraph. Such a paragraph lines
+/// up at the right edge of its layout box, and an unbounded box draws
+/// nothing: the box is first narrowed to the text, measured left to right,
+/// so runs start at its left edge, 0, as in a left-to-right paragraph.
+pub(super) fn make_right_to_left(layout: &IDWriteTextLayout) -> windows::core::Result<()> {
+    let mut metrics = DWRITE_TEXT_METRICS::default();
+    unsafe {
+        layout.GetMetrics(&mut metrics)?;
+        layout.SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP)?;
+        layout.SetMaxWidth(metrics.widthIncludingTrailingWhitespace)?;
+        layout.SetReadingDirection(DWRITE_READING_DIRECTION_RIGHT_TO_LEFT)
+    }
+}
+
 /// Places the next glyph of a run whose pen is at `pen` and returns the x of
 /// the glyph's origin, as DirectWrite draws the run. In a right-to-left run
 /// (odd bidi level), given the glyph's design advance, the pen moves leftward
@@ -49,6 +63,37 @@ pub(super) fn design_advances(
         .into_iter()
         .map(|advance| advance as f32 * scale)
         .collect())
+}
+
+/// The Latin digit glyph and its advance for an ASCII digit `unit` that
+/// DirectWrite shaped as `shaped`, when that is another glyph. In Arabic
+/// text DirectWrite substitutes the Arabic-Indic digits for the digits of
+/// numbers after Arabic letters (its contextual number substitution, which a
+/// text layout does not let a caller turn off), so the process ids,
+/// percentages and sizes inside a sentence did not match the Latin digits of
+/// the tables and charts. The font's own glyph for the digit replaces it, with
+/// its own advance: the Arabic-Indic digits are narrower, and the Latin glyph
+/// drawn in their cell overlapped its neighbour.
+pub(super) fn latin_digit(
+    font_face: &IDWriteFontFace3,
+    em_size: f32,
+    is_sideways: BOOL,
+    unit: u16,
+    shaped: u16,
+) -> Option<(u16, f32)> {
+    if !(u16::from(b'0')..=u16::from(b'9')).contains(&unit)
+        && !(unit < 0x80 && [b'%', b'.', b','].contains(&(unit as u8)))
+    {
+        return None;
+    }
+    let code = u32::from(unit);
+    let mut glyph = 0u16;
+    unsafe { font_face.GetGlyphIndices(&code, 1, &mut glyph).ok()? };
+    if glyph == 0 || glyph == shaped {
+        return None;
+    }
+    let advance = design_advances(font_face, em_size, is_sideways, &[glyph]).ok()?[0];
+    Some((glyph, advance))
 }
 
 /// Reverses the clusters of a right-to-left run, whose glyphs DirectWrite lists

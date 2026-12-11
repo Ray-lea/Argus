@@ -89,7 +89,7 @@ export function anchorsOf(markdown) {
   for (const line of markdown.split(/\r?\n/)) {
     const opening = FENCE.exec(line);
     if (fence) {
-      if (opening && opening[1][0] === fence[0] && opening[1].length >= fence.length) fence = null;
+      if (opening && opening[1][0] === fence[0] && opening[1].length >= fence.length && /^[ \t]*$/.test(line.slice(opening[0].length))) fence = null;
       continue;
     }
     if (opening) {

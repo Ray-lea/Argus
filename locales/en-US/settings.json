@@ -8,13 +8,15 @@
     "data": "Data and history",
     "ai": "AI access",
     "rules": "Rules",
-    "update": "Updates"
+    "update": "Updates",
+    "transfer": "Import and export"
   },
   "toggle": {
     "on": "On",
     "off": "Off"
   },
   "refreshStatus": "Refresh status",
+  "errorHelp": "How to fix",
   "vitals": {
     "title": "Process overview band",
     "desc": "Automatic mode collapses the overview band when the window runs out of room.",
@@ -87,8 +89,8 @@
     "navigation": "Switch pages",
     "cyclePages": "Next / previous page",
     "pauseTitle": "Pause while held",
-    "searchTitle": "Search processes",
-    "search": "Go to process search. The / key also works when not typing, and on the Processes page typing a letter or digit starts a search.",
+    "searchTitle": "Search",
+    "search": "Search the current page, or go to process search when the page has no search box. The / key also works when not typing, and on the Processes page typing a letter or digit starts a search.",
     "runTask": "Start a program or open a file or folder from any page. Not while typing.",
     "pause": "Hold to pause updates on Processes or Performance; release to return to the previous state.",
     "end": "End the selected process or app group, with confirmation.",
@@ -561,7 +563,8 @@
     },
     "notify": {
       "title": "Notify me when an update is available",
-      "desc": "While the window is hidden in the system tray or not in front, a Windows notification announces new versions. Click it to see what's new. When off, only the window shows the notice."
+      "desc": "While the window is hidden in the system tray or not in front, a Windows notification announces new versions. Click it to see what's new. When off, only the window shows the notice.",
+      "trayHidden": "The tray icon is hidden: new versions are announced in the window once it opens."
     }
   },
   "about": {
@@ -751,5 +754,30 @@
   "search": {
     "placeholder": "Search settings",
     "noMatch": "No matching settings"
+  },
+  "transfer": {
+    "title": "Configuration file",
+    "desc": "Export settings and interface preferences to a file to import on another computer or after reinstalling. Argus restarts after importing.",
+    "excluded": "Excludes recorded history, startup at sign-in, running as administrator, kernel sensors, AI access, the history folder, hardware acceleration and graphics adapter selection, and the on-screen positions of the window and desktop monitor.",
+    "export": "Export…",
+    "import": "Import…",
+    "filter": "Argus configuration",
+    "fileStem": "Argus-config",
+    "exported": "Exported configuration file.",
+    "confirm": {
+      "title": "Import configuration",
+      "body": "This replaces the current settings and interface preferences, and restarts Argus.\n\nExported from Argus {version}, {time}",
+      "action": "Import and restart"
+    },
+    "error": {
+      "export": "Could not export configuration file: {error}",
+      "read": "Could not read configuration file: {error}",
+      "tooLarge": "The configuration file exceeds 4 MiB and cannot be imported.",
+      "notConfig": "The selected file is not an Argus configuration file.",
+      "newerVersion": "This configuration file was exported by a newer version of Argus. Update Argus first.",
+      "corrupt": "The configuration file is damaged and cannot be imported.",
+      "apply": "Could not import configuration: {error}",
+      "restart": "Configuration imported, but Argus could not restart: {error}"
+    }
   }
 }

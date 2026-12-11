@@ -21,11 +21,32 @@ const WIDEST: f32 = 960.;
 /// names.
 const NARROW: f32 = 900.;
 
+/// The room the cards of a section keep between them.
+const CARD_GAP: f32 = 4.;
+/// A card's unfolding: its height on the Fluent move curve, the cards after
+/// the first a little later each, up to `FOLD_STAGGER_MOST`; folding away is
+/// quicker and all at once.
+const FOLD_OPEN_MS: u64 = 300;
+const FOLD_CLOSE_MS: u64 = 200;
+const FOLD_STAGGER_MS: u64 = 24;
+const FOLD_STAGGER_MOST: u64 = 120;
+/// How far a card's content slides as it unfolds or folds away.
+const FOLD_SLIDE: f32 = 8.;
+
 /// One card inside a section, paired with the localized text searched by the
 /// section rail's search box.
 pub(in crate::frontend) struct SectionCard {
     pub terms: Vec<String>,
     pub element: AnyElement,
+    /// A setting of a feature that may be off: shown only while it is on.
+    pub fold: Option<Fold>,
+}
+
+/// Whether a card of a feature's settings shows (`SectionCard::folded`).
+pub(in crate::frontend) struct Fold {
+    /// Names the card among the page's: what its unfolding is kept under.
+    pub key: SharedString,
+    pub open: bool,
 }
 
 impl SectionCard {
@@ -36,7 +57,27 @@ impl SectionCard {
         Self {
             terms: terms.into_iter().filter(|t| !t.is_empty()).collect(),
             element,
+            fold: None,
         }
+    }
+
+    /// A setting that matters only while its feature is on: the card folds
+    /// away while `open` is false and unfolds when it turns true, its height
+    /// easing as its content fades and slides. A search shows it either
+    /// way. A card folded already stays under its first key, shown only
+    /// while both say so.
+    pub(in crate::frontend) fn folded(mut self, key: impl Into<SharedString>, open: bool) -> Self {
+        self.fold = Some(match self.fold.take() {
+            Some(fold) => Fold {
+                key: fold.key,
+                open: fold.open && open,
+            },
+            None => Fold {
+                key: key.into(),
+                open,
+            },
+        });
+        self
     }
 
     pub(in crate::frontend) fn with_terms(
@@ -47,6 +88,76 @@ impl SectionCard {
             .extend(extra.into_iter().filter(|t| !t.is_empty()));
         self
     }
+}
+
+/// Folds `content` away while `open` is false and unfolds it, `delay` ms
+/// later, when it turns true: its height eases between none and its own,
+/// the content fading in as there is room for it and sliding into place.
+/// `gap` is the room its parent keeps above it, folded away with it. None
+/// once folded; `content` is needed while it folds away, too. Under reduced
+/// motion it shows and goes at once.
+pub(in crate::frontend) fn folding(
+    id: SharedString,
+    open: bool,
+    delay: u64,
+    gap: f32,
+    content: AnyElement,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<AnyElement> {
+    let policy = if open {
+        theme::fluent(FOLD_OPEN_MS, theme::ease_move).delay(std::time::Duration::from_millis(delay))
+    } else {
+        theme::fluent(FOLD_CLOSE_MS, theme::ease_move)
+    };
+    let unfolded = gpui_kit::base::motion::transition(
+        id.clone(),
+        if open { 1f32 } else { 0. },
+        policy,
+        window,
+        cx,
+    );
+    // The content's height as last laid out, its gap included: what an
+    // unfolding eases to. Unknown before it is first laid out, which is in
+    // the first frame of its first unfolding, all but closed anyway.
+    let height = window
+        .use_keyed_state(SharedString::from(format!("{id}-height")), cx, |_, _| {
+            Rc::new(Cell::new(0f32))
+        })
+        .read(cx)
+        .clone();
+    if !open && unfolded <= 0. {
+        return None;
+    }
+    let measured = height.clone();
+    let content = div()
+        .relative()
+        .flex_shrink_0()
+        .pt(px(gap))
+        .child(content)
+        .child(
+            canvas(
+                move |bounds, _, _| measured.set(f32::from(bounds.size.height)),
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .inset_0(),
+        );
+    // Over the gap above it, which its content keeps instead.
+    let frame = div().id(id).mt(px(-gap)).flex().flex_col();
+    if open && unfolded >= 1. {
+        return Some(frame.child(content).into_any_element());
+    }
+    // The content shows once there is room for some of it, and leaves
+    // before the room does.
+    let shown = ((unfolded - 0.2) / 0.8).clamp(0., 1.);
+    Some(
+        frame
+            .h(px(height.get() * unfolded))
+            .overflow_hidden()
+            .child(content.opacity(shown).top(px((unfolded - 1.) * FOLD_SLIDE)))
+            .into_any_element(),
+    )
 }
 
 /// A page's sections, the scroll they follow and the one marked in the list.
@@ -75,6 +186,15 @@ pub(in crate::frontend) struct SectionRail {
     jump_wait: bool,
     /// The smooth scroll to a picked section: from, to and its start.
     glide: Option<(Pixels, Pixels, Instant)>,
+    /// The section at the top of the view and its top as last laid out,
+    /// from the first section's: kept in place while what is above it
+    /// changes height (`hold_anchor`).
+    anchor: Option<(usize, Pixels)>,
+    /// The sections shown differ from those last laid out (a search began,
+    /// changed or ended): their bounds are not yet those of this frame's.
+    relaid: bool,
+    /// Keys of the cards folded away, for test inspection.
+    folded: Vec<SharedString>,
 }
 
 impl Default for SectionRail {
@@ -92,6 +212,9 @@ impl Default for SectionRail {
             picked: false,
             jump_wait: false,
             glide: None,
+            anchor: None,
+            relaid: false,
+            folded: Vec::new(),
         }
     }
 }
@@ -132,6 +255,70 @@ impl SectionRail {
         self.picked = false;
         self.jump_wait = false;
         self.glide = None;
+        self.anchor = None;
+    }
+
+    /// Keeps the section at the top of the view where it is while what is
+    /// above it changes height, as a browser anchors its scrolling: a note
+    /// unfolding in an earlier section, when a switch further down turns a
+    /// monitor on, moves the offset with it instead of the page under the
+    /// pointer. It reads the last layout, so it follows a frame late: a step
+    /// of an unfolding, not a sudden jump. Not while a picked section is
+    /// scrolled to, nor in the frame the sections shown change.
+    fn hold_anchor(&mut self, count: usize) {
+        let handle = self.scroll.clone();
+        let busy = self.target.is_some() || self.glide.is_some() || self.relaid;
+        let Some(first) = handle.bounds_for_item(0).filter(|_| !busy && count > 0) else {
+            self.anchor = None;
+            return;
+        };
+        // From the first section's top: what the offset does not move.
+        let top_of = |index: usize| {
+            handle
+                .bounds_for_item(index)
+                .map(|bounds| bounds.top() - first.top())
+        };
+        let mut offset = handle.offset();
+        if let Some((index, was)) = self.anchor
+            && index < count
+            && let Some(now) = top_of(index)
+            && (now - was).abs() > px(0.01)
+        {
+            offset.y = (offset.y - (now - was)).min(px(0.));
+            handle.set_offset(offset);
+        }
+        // The last section that starts at or above the top of the view.
+        let view = -offset.y + px(0.5);
+        self.anchor = (0..count)
+            .map_while(|index| top_of(index).map(|top| (index, top)))
+            .take_while(|&(_, top)| top <= view)
+            .last();
+    }
+
+    /// The section at the top of the view, as last drawn, and how far its
+    /// top is above the view's, to a tenth of a pixel: below it, under the
+    /// page's padding, for the first section scrolled to the top (test
+    /// only).
+    fn at_top(&self) -> Option<Value> {
+        let handle = &self.scroll;
+        let view = handle.bounds().top();
+        // The items' bounds are where they are laid out, before the scroll.
+        let scrolled = handle.offset().y;
+        let tops: Vec<_> = (0..self.visible_sections.len())
+            .map_while(|index| {
+                handle
+                    .bounds_for_item(index)
+                    .map(|b| (index, b.top() + scrolled))
+            })
+            .collect();
+        let (index, top) = tops
+            .iter()
+            .rev()
+            .find(|&&(_, top)| top <= view + px(0.5))
+            .or(tops.first())
+            .copied()?;
+        let above = (f32::from(view - top) * 10.).round() / 10.;
+        Some(json!({ "key": self.visible_sections[index], "above": above }))
     }
 
     /// Moves the mark with the scroll, unless a section was just picked;
@@ -182,6 +369,7 @@ impl SectionRail {
                 window.request_animation_frame();
             }
         }
+        self.hold_anchor(count);
         if self.picked || container.size.height <= px(0.) {
             return;
         }
@@ -335,10 +523,7 @@ impl Desktop {
             return false;
         };
         let input = self.section_search_input(page, window, cx);
-        input.update(cx, |state, cx| state.focus(window, cx));
-        window.defer(cx, |window, cx| {
-            window.dispatch_action(Box::new(gpui_kit::component::input::SelectAll), cx);
-        });
+        Self::focus_search_input(&input, window, cx);
         cx.notify();
         true
     }
@@ -372,6 +557,14 @@ impl Desktop {
                     "sections": &self.nav.components_rail.visible_sections,
                     "cards": self.nav.components_rail.visible_cards,
                 },
+            },
+            "folded": {
+                "settings": &self.nav.settings_rail.folded,
+                "components": &self.nav.components_rail.folded,
+            },
+            "atTop": {
+                "settings": self.nav.settings_rail.at_top(),
+                "components": self.nav.components_rail.at_top(),
             },
         })
     }
@@ -463,6 +656,29 @@ impl Desktop {
             .into_any_element()
     }
 
+    /// A section's card as drawn: as it is, or, for a feature's setting
+    /// (`SectionCard::folded`), unfolding while the feature is on and folding
+    /// away while it is off (`folding`), a little after the section's folding
+    /// cards before it (`rank`); none once folded away. The gap above it
+    /// goes with it, so that the cards around close up. A search shows it
+    /// at once.
+    fn fold_card(
+        &self,
+        page: &'static str,
+        card: SectionCard,
+        rank: usize,
+        filtering: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let Some(fold) = card.fold.filter(|_| !filtering) else {
+            return Some(card.element);
+        };
+        let stagger = (rank as u64 * FOLD_STAGGER_MS).min(FOLD_STAGGER_MOST);
+        let id = SharedString::from(format!("{page}-fold-{}", fold.key));
+        folding(id, fold.open, stagger, CARD_GAP, card.element, window, cx)
+    }
+
     /// A page of sections in a scrolled column, the list of them on its left
     /// where the page leaves room for it, with a search box at the top of the
     /// list to filter cards. `page` names the page's elements (`<page>-content`,
@@ -511,7 +727,16 @@ impl Desktop {
 
         let count = visible.len();
         let visible_sections: Vec<&'static str> = visible.iter().map(|s| s.entry.key).collect();
-        let visible_cards: usize = visible.iter().map(|s| s.cards.len()).sum();
+        // A search shows the cards of a feature that is off too.
+        let folded: Vec<SharedString> = visible
+            .iter()
+            .flat_map(|section| &section.cards)
+            .filter_map(|card| card.fold.as_ref())
+            .filter(|fold| !fold.open && !filtering)
+            .map(|fold| fold.key.clone())
+            .collect();
+        let visible_cards: usize =
+            visible.iter().map(|s| s.cards.len()).sum::<usize>() - folded.len();
         {
             let state = rail(self);
             if state.last_query != query {
@@ -519,8 +744,10 @@ impl Desktop {
                 state.reset_scroll();
             }
             state.filtering = filtering;
+            state.relaid = state.visible_sections != visible_sections;
             state.visible_sections = visible_sections;
             state.visible_cards = visible_cards;
+            state.folded = folded;
             if state.current >= count {
                 state.current = 0;
             }
@@ -577,14 +804,21 @@ impl Desktop {
             let match_count = section.cards.len();
             let key = section.entry.key;
             let heading = section.entry.name.clone();
-            let cards = section.cards.into_iter().map(|card| card.element);
+            // The folding cards of a section unfold one after another.
+            let mut rank = 0;
+            let mut cards = Vec::with_capacity(match_count);
+            for card in section.cards {
+                let folds = card.fold.is_some();
+                cards.extend(self.fold_card(page, card, rank, filtering, window, cx));
+                rank += usize::from(folds);
+            }
             let block = div()
                 .id(SharedString::from(format!("{page}-{key}")))
                 .w_full()
                 .flex()
                 .flex_col()
                 .flex_shrink_0()
-                .gap(px(4.))
+                .gap(px(CARD_GAP))
                 .child(
                     div()
                         .mt(px(if index == 0 { 6. } else { 28. }))
