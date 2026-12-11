@@ -364,7 +364,6 @@ struct Group<'a> {
 
 #[derive(Clone)]
 struct PreparedCell {
-    width: f32,
     alpha: f32,
     quiet: bool,
     text: SharedString,
@@ -964,7 +963,6 @@ impl Desktop {
                     .iter()
                     .zip(values)
                     .map(|(column, value)| PreparedCell {
-                        width: column.width,
                         alpha: if with_heat { heat(column, *value) } else { 0. },
                         quiet: column.key == "net" && net_missing,
                         text: format(column, *value),
@@ -1073,6 +1071,22 @@ impl Desktop {
         let net_missing = prepared.net_missing;
         let net_shown = shown.iter().any(|c| c.key == "net");
         let column_name = |key: &str| label(&format!("history.column.{mode_key}.{key}"));
+        // Each column as wide as set, or as its heading with the sort arrow
+        // and padding where that is wider: a heading in a longer language is
+        // not cut short, and the column keeps its width as the order changes.
+        let widths: Rc<[f32]> = shown
+            .iter()
+            .map(|column| {
+                let heading = format!("{} ↓", column_name(column.key));
+                let text = theme::text_width(&heading, theme::font(12.), window, cx);
+                let mark = if column.key == "net" && net_missing {
+                    12. + 4.
+                } else {
+                    0.
+                };
+                column.width.max((f32::from(text) + 16. + mark).ceil())
+            })
+            .collect();
         // The head: name, the trend, the shown columns.
         let mut head = div()
             .flex()
@@ -1111,11 +1125,11 @@ impl Desktop {
                     }),
             );
         }
-        for column in &shown {
+        for (column, width) in shown.iter().zip(widths.iter()) {
             head = head.child(self.history_head_cell(
                 column.key,
                 column_name(column.key),
-                Some(column.width),
+                Some(*width),
                 sort_key,
                 descending,
                 column.key == "net" && net_missing,
@@ -1149,10 +1163,10 @@ impl Desktop {
                 "history-processes-list",
                 table_data.rows.len(),
                 move |visible: std::ops::Range<usize>, _window: &mut Window, cx: &mut App| {
-                    let render_cell = |c: &PreparedCell| {
+                    let render_cell = |c: &PreparedCell, width: f32| {
                         div()
                             .h_full()
-                            .w(px(c.width))
+                            .w(px(width))
                             .flex_shrink_0()
                             .px(px(8.))
                             .flex()
@@ -1252,8 +1266,8 @@ impl Desktop {
                                 if has_trend {
                                     line = line.child(div().w(px(TREND_WIDTH)).flex_shrink_0());
                                 }
-                                for c in cells {
-                                    line = line.child(render_cell(c));
+                                for (c, width) in cells.iter().zip(widths.iter()) {
+                                    line = line.child(render_cell(c, *width));
                                 }
                                 let owner = desktop.clone();
                                 out.push(
@@ -1418,8 +1432,8 @@ impl Desktop {
                                 if has_trend {
                                     line = line.child(sparkline(trend.clone(), trend_color));
                                 }
-                                for c in cells {
-                                    line = line.child(render_cell(c));
+                                for (c, width) in cells.iter().zip(widths.iter()) {
+                                    line = line.child(render_cell(c, *width));
                                 }
                                 let expandable = *expandable;
                                 let running = target.is_some();
@@ -1496,8 +1510,8 @@ impl Desktop {
                                 if has_trend {
                                     line = line.child(sparkline(trend.clone(), trend_color));
                                 }
-                                for c in cells {
-                                    line = line.child(render_cell(c));
+                                for (c, width) in cells.iter().zip(widths.iter()) {
+                                    line = line.child(render_cell(c, *width));
                                 }
                                 let menu = build_row_menu(
                                     curve.as_deref(),
@@ -1532,8 +1546,8 @@ impl Desktop {
                                 if has_trend {
                                     line = line.child(div().w(px(TREND_WIDTH)).flex_shrink_0());
                                 }
-                                for c in cells {
-                                    line = line.child(render_cell(c));
+                                for (c, width) in cells.iter().zip(widths.iter()) {
+                                    line = line.child(render_cell(c, *width));
                                 }
                                 out.push(line.into_any_element());
                             }
