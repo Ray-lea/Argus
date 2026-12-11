@@ -521,6 +521,8 @@
     "send": "Senden",
     "connectionType": "Verbindungstyp",
     "linkSpeed": "Verbindungsgeschwindigkeit",
+    "receiveLinkSpeed": "Verbindungsgeschwindigkeit (Empfangen)",
+    "sendLinkSpeed": "Verbindungsgeschwindigkeit (Senden)",
     "ipv4": "IPv4-Adresse",
     "ipv6": "IPv6-Adresse",
     "mac": "Physikalische Adresse",

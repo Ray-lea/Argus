@@ -518,6 +518,8 @@
     "send": "Gönderme",
     "connectionType": "Bağlantı türü",
     "linkSpeed": "Bağlantı hızı",
+    "receiveLinkSpeed": "Bağlantı hızı (alma)",
+    "sendLinkSpeed": "Bağlantı hızı (gönderme)",
     "ipv4": "IPv4 adresi",
     "ipv6": "IPv6 adresi",
     "mac": "Fiziksel adres",

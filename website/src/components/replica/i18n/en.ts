@@ -693,6 +693,8 @@ export const exact: Record<string, string> = {
   "发送": "Send",
   "连接类型": "Connection type",
   "链路速度": "Link speed",
+  "接收链路速度": "Receive link speed",
+  "发送链路速度": "Send link speed",
   "IPv4 地址": "IPv4 address",
   "IPv6 地址": "IPv6 address",
   "物理地址": "Physical address",

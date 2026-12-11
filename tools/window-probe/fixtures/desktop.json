@@ -353,6 +353,8 @@
             "description": "Intel(R) Wi-Fi 6E AX211 160MHz",
             "kind": "wifi",
             "linkSpeed": 1201000000,
+            "receiveLinkSpeed": 1201000000,
+            "transmitLinkSpeed": 864800000,
             "mac": "02-00-00-00-00-01",
             "ipv4": [
               "192.168.1.23",
@@ -377,6 +379,8 @@
             "description": "Hyper-V Virtual Ethernet Adapter",
             "kind": "virtual",
             "linkSpeed": 10000000000,
+            "receiveLinkSpeed": 10000000000,
+            "transmitLinkSpeed": 10000000000,
             "mac": null,
             "ipv4": [
               "172.25.80.1"
