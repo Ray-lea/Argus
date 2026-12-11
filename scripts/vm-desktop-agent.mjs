@@ -67,6 +67,13 @@ const server = createServer(async (request, response) => {
       const changed = spawnSync(resolve("target/interaction-tools/interaction.exe"), ["--display", String(value.width), String(value.height)], { encoding: "utf8", windowsHide: true });
       assert.equal(changed.status, 0, changed.stderr || changed.stdout);
       response.end(JSON.stringify(readSystem()));
+    } else if (request.method === "POST" && url.pathname === "/dpi-scale") {
+      assert(!session?.running, "Finish the benchmark before changing display scaling");
+      const value = await body(request);
+      assert(Number.isInteger(value.step) && value.step >= -8 && value.step <= 8);
+      const changed = spawnSync(resolve("target/interaction-tools/interaction.exe"), ["--dpi-scale", String(value.step)], { encoding: "utf8", windowsHide: true });
+      assert.equal(changed.status, 0, changed.stderr || changed.stdout);
+      response.end(JSON.stringify(readSystem()));
     } else if (request.method === "POST" && url.pathname === "/sessions") {
       assert(!session?.running, "A benchmark session is already running");
       const value = await body(request);
