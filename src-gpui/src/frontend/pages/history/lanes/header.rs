@@ -21,6 +21,14 @@ impl Desktop {
         let reading = self.history_reading(&lane.reading);
         let active = multi && self.perf.history.active == id;
         let value_size = theme::font(13.);
+        // The plot's gutter either side, with the gap beside it: what the
+        // row gives up first when the name is short of room.
+        let gutter = || {
+            div()
+                .flex_basis(px(GUTTER - 16.))
+                .flex_shrink(1000.)
+                .min_w_0()
+        };
         let mut row = div()
             .flex_none()
             .h(px(HEADER * presence))
@@ -29,11 +37,10 @@ impl Desktop {
             .flex()
             .items_center()
             .gap(px(8.))
-            .pl(px(if multi { 0. } else { GUTTER - 8. }).max(px(0.)))
-            .pr(px(GUTTER - 8.))
             // The active lane (of several) is the one a reading's click shows in.
             .rounded(px(6.))
-            .when(active, |d| d.bg(p.hover));
+            .when(active, |d| d.bg(p.hover))
+            .when(!multi, |row| row.child(gutter()));
         if multi {
             row = row.child(
                 div()
@@ -114,6 +121,19 @@ impl Desktop {
                     this.history_open_readings(menu, make, &anchor, window, cx);
                 })),
         );
+        // The pair's parts or the peak, the overlay and the process laid over
+        // the lane, on one line: those that do not fit wrap out of sight
+        // whole rather than being cut off at the lane's edge.
+        let mut extras = div()
+            .flex_1()
+            .min_w_0()
+            .h(px(24.))
+            .overflow_hidden()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            // A line high, so that the first of them too wraps away.
+            .child(div().w(px(0.)).h_full());
         if let Some(reading) = reading {
             let width = slot_width(
                 &reading.widest_samples(bits),
@@ -154,9 +174,10 @@ impl Desktop {
                     let text = parts
                         .map(|(a, b)| reading.format(if index == 0 { a } else { b }, bits))
                         .unwrap_or_else(|| label("format.missing"));
-                    row = row.child(
+                    extras = extras.child(
                         div()
                             .flex_shrink_0()
+                            .mr(px(8.))
                             .flex()
                             .items_center()
                             .gap(px(5.))
@@ -196,9 +217,10 @@ impl Desktop {
                     .map(|v| tr!("history.metric.peak", value = v))
                     .collect::<Vec<_>>();
                 let width = slot_width(&samples, small, FontWeight::NORMAL, window, cx);
-                row = row.child(
+                extras = extras.child(
                     div()
                         .flex_shrink_0()
+                        .mr(px(8.))
                         .min_w(width)
                         .text_size(small)
                         .text_color(p.faint)
@@ -210,7 +232,12 @@ impl Desktop {
             }
             // The overlay on the right axis, or a button adding one: a pair
             // (read and write, sent and received) takes one as any reading.
-            row = row.child(self.history_overlay_chip(lane, axes, read_index, window, cx));
+            extras = extras.child(
+                div()
+                    .flex_shrink_0()
+                    .mr(px(8.))
+                    .child(self.history_overlay_chip(lane, axes, read_index, window, cx)),
+            );
             // The process laid over this lane, and a way to take it off.
             if let Some(name) = self
                 .perf
@@ -219,10 +246,11 @@ impl Desktop {
                 .clone()
                 .filter(|_| reading.process.is_some())
             {
-                row = row.child(
+                extras = extras.child(
                     div()
                         .id(("history-curve", id))
                         .flex_shrink_0()
+                        .mr(px(8.))
                         .flex()
                         .items_center()
                         .gap(px(6.))
@@ -253,7 +281,7 @@ impl Desktop {
                 );
             }
         }
-        row = row.child(div().flex_1());
+        row = row.child(extras);
         if multi {
             row = row.child(
                 div()
@@ -274,7 +302,7 @@ impl Desktop {
                     })),
             );
         }
-        row.into_any_element()
+        row.child(gutter()).into_any_element()
     }
 
     /// The lane's second reading on the right axis, as a dashed chip that

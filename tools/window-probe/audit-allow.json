@@ -6,9 +6,6 @@
   "header-menu": [
     { "kind": "clipped", "text": "/ 32.0 GB", "reason": "已知缺陷，待修：进程页概况带的内存单位在窗口约 950 px 宽时放不下，被卡片裁掉" }
   ],
-  "history-picker": [
-    { "kind": "truncated", "key": "history.picker.heat.cpu", "reason": "已知缺陷，待修：最小窗口在 125% 缩放下历史页图表的轨道名称“CPU 使用率”让位于右轴读数，被截短为“CP…”（截图中被对话框遮住；审计按文字对应到同名的热度选项）" }
-  ],
   "localization": [
     { "kind": "truncated", "key": "history.column.moment.power", "language": "de-DE", "reason": "已知缺陷，待修：历史页进程表的列宽是固定常量（pages/history/table.rs），表头在这一语言下放不下被截短" },
     { "kind": "truncated", "key": "common.resource.memory", "language": "de-DE", "reason": "已知缺陷，待修：历史页进程表的列宽是固定常量（pages/history/table.rs），表头在这一语言下放不下被截短" },
