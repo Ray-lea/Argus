@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-use argus_core::ProcessRow;
+use argus_core::{ProcessBirthMs, ProcessRow};
 
 use super::{identity, normalized_image_path, parent_predates, shared_host};
 
@@ -98,6 +98,14 @@ impl AppKeys {
             .filter(move |(_, own)| *own == key)
             .map(|(p, _)| p)
     }
+}
+
+/// Orders an app row's members: first the one that stands for the app and
+/// names the row, the app's own executable before its other processes and
+/// those only sharing its package (a Runtime Broker, a service started before
+/// the app); the earliest-started first.
+pub fn lead_order(p: &ProcessRow) -> (bool, bool, ProcessBirthMs) {
+    (!p.listed_app, p.app_id.is_none(), p.create_time)
 }
 
 /// The key of the row `process` (one of `processes`) goes under.

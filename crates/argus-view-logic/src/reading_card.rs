@@ -110,6 +110,8 @@ pub struct App {
     /// Its processes' key (`model::AppKeys`): those that ending it
     /// ends.
     pub key: String,
+    /// The name and icon of the process its row on the processes page goes
+    /// by (`model::lead_order`).
     pub name: String,
     /// How many processes it has.
     pub count: usize,
@@ -123,8 +125,7 @@ pub struct App {
     pub figures: [f64; 2],
     /// Its part of the first application's figures, 0–1: the bar under it.
     pub share: f64,
-    /// Its busiest process, whose icon it shows and which its actions
-    /// take.
+    /// Its busiest process, which its actions take.
     pub pid: u32,
     pub create_time: ProcessBirthMs,
     pub icon: Option<u32>,
@@ -203,6 +204,8 @@ pub fn busiest(processes: &[ProcessRow], device: Device, count: usize) -> Busies
         ready: bool,
         top: &'a ProcessRow,
         top_total: f64,
+        /// The process that names it (`model::lead_order`).
+        lead: &'a ProcessRow,
     }
     let mut known = false;
     let mut groups: HashMap<String, Group> = HashMap::new();
@@ -221,7 +224,11 @@ pub fn busiest(processes: &[ProcessRow], device: Device, count: usize) -> Busies
                 ready: true,
                 top: p,
                 top_total: f64::NEG_INFINITY,
+                lead: p,
             });
+        if model::lead_order(p) < model::lead_order(group.lead) {
+            group.lead = p;
+        }
         group.figures[0] += figures[0];
         group.figures[1] += figures[1];
         group.processes += 1;
@@ -262,7 +269,7 @@ pub fn busiest(processes: &[ProcessRow], device: Device, count: usize) -> Busies
             };
             App {
                 key: key.clone(),
-                name: model::title(p),
+                name: model::title(group.lead),
                 count: group.processes,
                 ready: group.ready,
                 engine: None,
@@ -274,7 +281,7 @@ pub fn busiest(processes: &[ProcessRow], device: Device, count: usize) -> Busies
                 },
                 pid: p.pid,
                 create_time: p.create_time,
-                icon: p.icon,
+                icon: group.lead.icon,
                 path: p.path.clone(),
             }
         })
@@ -373,9 +380,14 @@ fn gpu_busiest(processes: &[ProcessRow], adapter: Option<&Adapter>, count: usize
             usage
         }));
         let Some(p) = top else { continue };
+        let lead = members
+            .iter()
+            .copied()
+            .min_by_key(|m| model::lead_order(m))
+            .unwrap_or(p);
         let app = App {
             key,
-            name: model::title(p),
+            name: model::title(lead),
             count: members.len(),
             ready: members.iter().all(|p| p.create_time.0 >= 0),
             engine: usage.engine.as_deref().map(|engine| {
@@ -388,7 +400,7 @@ fn gpu_busiest(processes: &[ProcessRow], adapter: Option<&Adapter>, count: usize
             share: 0.,
             pid: p.pid,
             create_time: p.create_time,
-            icon: p.icon,
+            icon: lead.icon,
             path: p.path.clone(),
         };
         groups.push((app, usage, using));
@@ -762,13 +774,14 @@ mod tests {
             .iter()
             .map(|app| app.name.as_str())
             .collect::<Vec<_>>();
-        assert_eq!(names, ["rustc.exe", "chrome.exe"]);
+        // Named as its row on the processes page: by its first process.
+        assert_eq!(names, ["rustc.exe", "Browser"]);
         let chrome = &top.apps[1];
         assert_eq!((chrome.count, chrome.figures), (3, [9., 0.]));
         // Ending it ends all three.
         assert_eq!(chrome.key, crate::model::app_key(&list, &list[3]));
         assert!(chrome.ready);
-        // Acting on its busiest process, by which it is named.
+        // Acting on its busiest process.
         assert_eq!(chrome.pid, 2);
         assert!((chrome.share - 9. / 25.5).abs() < 1e-9);
         assert_eq!(top.apps[0].share, 1.);
@@ -790,6 +803,46 @@ mod tests {
             json!({"cpu": 1., "createTime": -1}),
         )]);
         assert!(!busiest(&early, Device::Cpu, 5).apps[0].ready);
+    }
+
+    #[test]
+    fn a_packaged_app_goes_by_the_app_not_its_busier_service() {
+        let package = json!({"package": "Contoso.Notes_1.0.0.0_x64__8wekyb3d8bbwe"});
+        let app = json!({
+            "package": "Contoso.Notes_1.0.0.0_x64__8wekyb3d8bbwe",
+            "appId": "Contoso.Notes_8wekyb3d8bbwe!App",
+        });
+        let with = |mut value: Value, extra: &Value| {
+            value
+                .as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            value
+        };
+        let list = processes(&[
+            // Started before the app, and the busier.
+            with(
+                process(1, r"C:\Apps\service.exe", json!({"cpu": 5., "icon": 7})),
+                &package,
+            ),
+            with(
+                process(
+                    2,
+                    r"C:\Apps\notes.exe",
+                    json!({"cpu": 1., "description": "Notes", "listedApp": true, "icon": 3}),
+                ),
+                &app,
+            ),
+        ]);
+        let notes = &busiest(&list, Device::Cpu, 1).apps[0];
+        assert_eq!((notes.name.as_str(), notes.count), ("Notes", 2));
+        assert_eq!(notes.icon, Some(3));
+        assert_eq!(notes.pid, 1);
+        let mut gpu = list.clone();
+        gpu[0].gpu = 30.;
+        gpu[1].gpu = 2.;
+        let notes = &busiest(&gpu, Device::Gpu, 1).apps[0];
+        assert_eq!((notes.name.as_str(), notes.icon), ("Notes", Some(3)));
     }
 
     #[test]

@@ -249,7 +249,8 @@ impl Desktop {
                         .is_none_or(|(users, group)| users.id_of(p) == group)
                 })
                 .collect();
-            members.sort_by_key(|p| p.create_time.0);
+            // The member the row shows first (`lead_order`).
+            members.sort_by_key(|p| model::lead_order(p));
             return Some(Picked {
                 process: members.first().copied(),
                 members,

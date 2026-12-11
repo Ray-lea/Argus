@@ -19,7 +19,7 @@ mod process_tree;
 mod sensor_layout;
 mod timeline;
 mod user_groups;
-pub use app_keys::{AppKeys, app_key};
+pub use app_keys::{AppKeys, app_key, lead_order};
 pub use core_grid::{CoreArrangement, CoreCaption, CoreGrid, core_grid_columns};
 pub use process_rows::{process_rows, scoped_key, split_scope, summarize_services};
 pub use process_tree::tree_parents;

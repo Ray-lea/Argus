@@ -7,8 +7,8 @@ use argus_core::{ProcessRow, Snapshot};
 use super::process_tree::tree_rows;
 use super::user_groups::{USER_SECTION, UserGroup, UserGroups};
 use super::{
-    AppKeys, GroupKind, ProcessOptions, Row, RowKind, SectionKind, process_detail, service_title,
-    title, web_role,
+    AppKeys, GroupKind, ProcessOptions, Row, RowKind, SectionKind, lead_order, process_detail,
+    service_title, title, web_role,
 };
 use crate::collation::{self, SortKey};
 use crate::columns::{self, Format, ProcessColumn};
@@ -365,9 +365,9 @@ pub(super) fn group_rows(
             }
             for key in order {
                 let mut members = groups.remove(&key).unwrap_or_default();
-                // The earliest-started member stands for the app (the details panel
-                // reads the first member too).
-                members.sort_by_key(|&idx| processes[idx as usize].create_time);
+                // The first member stands for the app (`lead_order`); the
+                // details panel reads it too.
+                members.sort_by_key(|&idx| lead_order(&processes[idx as usize]));
                 let Some(&first_idx) = members.first() else {
                     continue;
                 };
@@ -974,5 +974,39 @@ mod tests {
                 .map(Row::member_count),
             Some(2)
         );
+    }
+
+    #[test]
+    fn an_app_row_goes_by_the_app_not_a_service_started_before_it() {
+        let with = |mut p: Value, fields: Value| {
+            p.as_object_mut()
+                .unwrap()
+                .extend(fields.as_object().unwrap().clone());
+            p
+        };
+        let package = "Contoso.Notes_1.0.0.0_x64__8wekyb3d8bbwe";
+        let app = "Contoso.Notes_8wekyb3d8bbwe!App";
+        let snapshot = snapshot(&[
+            // The package's service, started at boot, has no app ID of its own.
+            with(
+                process(10, 0, 1, "notes-service", 0.),
+                json!({"package": package}),
+            ),
+            with(
+                process(20, 0, 5, "notes-helper", 0.),
+                json!({"package": package, "appId": app}),
+            ),
+            with(
+                process(21, 0, 6, "notes", 0.),
+                json!({"package": package, "appId": app, "appWindow": true, "listedApp": true}),
+            ),
+        ]);
+        let none = HashSet::new();
+        let rows = listed(&snapshot, ProcessView::Apps, ProcessColumn::Name, &none);
+        let rows: Vec<&Row> = rows.iter().filter(|row| row.section.is_none()).collect();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].member_count(), 3);
+        assert_eq!(rows[0].title, "notes");
+        assert_eq!(rows[0].primary_process().map(|p| p.pid), Some(21));
     }
 }
