@@ -3,9 +3,6 @@
     { "kind": "clipped", "key": "details.group.count", "reason": "审计的局限：219% 缩放下行框顶部被裁约 1 个设备像素，只是上伸区域的余量，截图中字形完整（审计按字体的上伸与下伸计算，不读字形的实际范围）" },
     { "kind": "clipped", "pattern": "^(74%|73%|—|14\\.9 MB/s)$", "reason": "审计的局限：219% 缩放下行框顶部被裁约 1 个设备像素，只是上伸区域的余量，截图中字形完整（审计按字体的上伸与下伸计算，不读字形的实际范围）" }
   ],
-  "header-menu": [
-    { "kind": "clipped", "text": "/ 32.0 GB", "reason": "已知缺陷，待修：进程页概况带的内存单位在窗口约 950 px 宽时放不下，被卡片裁掉" }
-  ],
   "localization": [
     { "kind": "truncated", "key": "history.column.moment.power", "language": "de-DE", "reason": "已知缺陷，待修：历史页进程表的列宽是固定常量（pages/history/table.rs），表头在这一语言下放不下被截短" },
     { "kind": "truncated", "key": "common.resource.memory", "language": "de-DE", "reason": "已知缺陷，待修：历史页进程表的列宽是固定常量（pages/history/table.rs），表头在这一语言下放不下被截短" },
@@ -13,9 +10,6 @@
     { "kind": "truncated", "key": "history.column.moment.power", "language": "fr-FR", "reason": "已知缺陷，待修：历史页进程表的列宽是固定常量（pages/history/table.rs），表头在这一语言下放不下被截短" },
     { "kind": "truncated", "key": "history.column.moment.power", "language": "ru-RU", "reason": "已知缺陷，待修：历史页进程表的列宽是固定常量（pages/history/table.rs），表头在这一语言下放不下被截短" },
     { "kind": "truncated", "key": "history.column.moment.power", "language": "uk-UA", "reason": "已知缺陷，待修：历史页进程表的列宽是固定常量（pages/history/table.rs），表头在这一语言下放不下被截短" }
-  ],
-  "nav-icons": [
-    { "kind": "clipped", "text": "/ 32.0 GB", "reason": "已知缺陷，待修：进程页概况带的内存单位在窄窗口中放不下，被卡片裁掉" }
   ],
   "table-rows": [
     { "kind": "clipped", "pattern": "^(3\\.94 GHz|88 W|73%|52 °C|26 W)$", "reason": "审计的局限：20 号字时概况带读数的行框比文字行高矮约 0.6 px，裁掉的是下伸区域底部约 1 px，截图中字形完整（审计按字体的上伸与下伸计算，不读字形的实际范围）" },
@@ -25,7 +19,6 @@
   "taskbar-overflow": [
     { "kind": "clipped", "pattern": "^(3\\.94 GHz|88 W|73%|52 °C|26 W)$", "reason": "审计的局限：20 号字时概况带读数的行框比文字行高矮约 0.6 px，裁掉的是下伸区域底部约 1 px，截图中字形完整（审计按字体的上伸与下伸计算，不读字形的实际范围）" },
     { "kind": "clipped", "key": "processes.vitals.diskActive", "reason": "审计的局限：20 号字时概况带读数的行框比文字行高矮约 0.6 px，裁掉的是下伸区域底部约 1 px，截图中字形完整" },
-    { "kind": "clipped", "key": "processes.vitals.netRates", "reason": "审计的局限：20 号字时概况带读数的行框比文字行高矮约 0.6 px，裁掉的是下伸区域底部约 1 px，截图中字形完整" },
-    { "kind": "clipped", "text": "/ 32.0 GB", "reason": "已知缺陷，待修：进程页概况带的内存单位放不下，被卡片裁掉" }
+    { "kind": "clipped", "key": "processes.vitals.netRates", "reason": "审计的局限：20 号字时概况带读数的行框比文字行高矮约 0.6 px，裁掉的是下伸区域底部约 1 px，截图中字形完整" }
   ]
 }
