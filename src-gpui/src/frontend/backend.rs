@@ -816,6 +816,8 @@ impl Desktop {
         }
         self.hidden_since = Some((since, true));
         charts::release_textures(window, cx);
+        // The text of pages left earlier, shaped again when they are shown.
+        window.text_system().release_parked_layouts();
         // The pointer reaching the tray icon makes it again before a click.
         self.release_tray(Some(window), cx);
         // The taskbar preview's DirectWrite state, cached on this thread.
@@ -1160,6 +1162,10 @@ impl Desktop {
                     self.nav.page_switched = Instant::now();
                     self.nav.page_enter_pending = true;
                     self.overlay.drop_select();
+                    // The page left keeps its text shaped for when it comes
+                    // back: Settings shaped for tens of milliseconds on each
+                    // arrival.
+                    window.text_system().park_dropped_layouts();
                 }
                 self.process
                     .queries

@@ -7,6 +7,23 @@ use crate::{
     WrappedLine,
 };
 
+impl TextLayout {
+    /// A measurement taken over from the last frame shaped nothing in this
+    /// one, so its lines are not among the layouts this frame used: a cached
+    /// view replaying this frame would not keep them in the line layout
+    /// cache, and once the measurement went the next frame to lay the text
+    /// out would shape it all again. Counts them as used here, once per
+    /// frame that takes the measurement over (see `argus_parked::LineKey`).
+    pub(super) fn keep_reused_lines(&self, window: &Window) {
+        let mut inner = self.0.borrow_mut();
+        let Some(inner) = inner.as_mut().filter(|inner| inner.reused) else {
+            return;
+        };
+        inner.reused = false;
+        window.text_system().keep_wrapped_lines(&inner.lines);
+    }
+}
+
 impl TextLayoutInner {
     pub(super) fn cached_size(
         &self,
@@ -75,10 +92,11 @@ impl TextLayout {
 
     /// Record `bounds` for a measured layout if measurement ran (a no-op when
     /// layout skipped measurement, e.g. under `Display::None`).
-    pub fn prepaint_measured(&self, bounds: Bounds<Pixels>) {
+    pub fn prepaint_measured(&self, bounds: Bounds<Pixels>, window: &Window) {
         if let Some(element_state) = self.0.borrow_mut().as_mut() {
             element_state.bounds = Some(bounds);
         }
+        self.keep_reused_lines(window);
     }
 }
 

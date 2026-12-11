@@ -306,7 +306,7 @@ impl Element for CachedInlineText {
     ) {
         let style = &layout.style;
         if style.display != Display::None {
-            layout.text_layout.prepaint_measured(bounds);
+            layout.text_layout.prepaint_measured(bounds, window);
         }
         if style.visibility != Visibility::Hidden && style.display != Display::None {
             window.report_a11y_text(&self.text, bounds);

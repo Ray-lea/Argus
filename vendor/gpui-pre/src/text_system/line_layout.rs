@@ -23,6 +23,8 @@ pub use argus_rtl_wrap::{
 };
 #[path = "line_layout/argus_bidi_index.rs"]
 mod argus_bidi_index;
+#[path = "line_layout/argus_parked.rs"]
+mod argus_parked;
 
 /// A laid out and styled line of text
 #[derive(Default, Debug)]
@@ -312,6 +314,9 @@ pub struct WrappedLineLayout {
 
     /// The width of the line, if it was wrapped
     pub wrap_width: Option<Pixels>,
+
+    /// Argus patch: the key the line is cached under (see `argus_parked`).
+    pub(super) argus_key: Option<argus_parked::LineKey>,
 }
 
 /// A boundary at which a line was wrapped
@@ -520,6 +525,8 @@ struct WrapScratch {
 struct LineLayoutCacheState {
     previous_frame: FrameCache,
     current_frame: FrameCache,
+    // Argus patch: see `argus_parked`.
+    parked: argus_parked::Parked,
 }
 
 #[derive(Default)]
@@ -599,6 +606,7 @@ impl LineLayoutCache {
         let LineLayoutCacheState {
             previous_frame,
             current_frame,
+            ..
         } = &mut *state;
 
         for key in &previous_frame.used_lines[range.start.lines_index..range.end.lines_index] {
@@ -636,6 +644,7 @@ impl LineLayoutCache {
         let LineLayoutCacheState {
             previous_frame,
             current_frame,
+            parked,
         } = &mut *self.state.borrow_mut();
         std::mem::swap(previous_frame, current_frame);
         // Text that kept its measurement isn't shaped again, so the layouts it holds must
@@ -644,6 +653,10 @@ impl LineLayoutCache {
             &mut previous_frame.wrapped_lines,
             &mut current_frame.wrapped_lines,
         );
+        // Argus patch: see `argus_parked`.
+        if parked.take_armed() {
+            parked.park(&mut current_frame.lines);
+        }
         keep_held_layouts(&mut previous_frame.lines, &mut current_frame.lines);
         current_frame.used_lines.clear();
         current_frame.used_wrapped_lines.clear();
@@ -715,11 +728,6 @@ impl LineLayoutCache {
                 };
                 (unwrapped_layout, wrap_boundaries)
             };
-            let layout = Arc::new(WrappedLineLayout {
-                unwrapped_layout,
-                wrap_boundaries,
-                wrap_width,
-            });
             let key = Arc::new(CacheKey {
                 text,
                 font_size,
@@ -727,6 +735,12 @@ impl LineLayoutCache {
                 wrap_width,
                 max_lines,
                 force_width: None,
+            });
+            let layout = Arc::new(WrappedLineLayout {
+                unwrapped_layout,
+                wrap_boundaries,
+                wrap_width,
+                argus_key: Some(argus_parked::LineKey(key.clone())),
             });
 
             let mut state = self.state.borrow_mut();
@@ -771,8 +785,14 @@ impl LineLayoutCache {
         let LineLayoutCacheState {
             previous_frame,
             current_frame,
+            parked,
         } = &mut *state;
-        if let Some((key, layout)) = previous_frame.lines.remove_entry(key) {
+        // Argus patch: see `argus_parked`.
+        let previous_frame_entry = previous_frame
+            .lines
+            .remove_entry(key)
+            .or_else(|| parked.take_line(key));
+        if let Some((key, layout)) = previous_frame_entry {
             current_frame.lines.insert(key.clone(), layout.clone());
             current_frame.used_lines.push(key);
             layout

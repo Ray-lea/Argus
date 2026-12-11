@@ -605,6 +605,9 @@ pub(super) struct TextLayoutInner {
     /// Argus patch: the alignment the lines are painted with, as prepaint
     /// found it (`row_offset`).
     pub(super) align: crate::TextAlign,
+    /// Argus patch: whether this frame took the measurement over
+    /// (`TextLayout::keep_reused_lines`).
+    pub(super) reused: bool,
 }
 
 /// What a text element's size depends on, and where its measurement is stored for
@@ -641,6 +644,7 @@ impl TextMeasure {
                 return false;
             };
             measured.bounds = None;
+            measured.reused = true;
             return true;
         }
         // Whoever holds the previous frame's layout, such as an element reading it in an
@@ -659,6 +663,7 @@ impl TextMeasure {
             return false;
         };
         measured.bounds = None;
+        measured.reused = true;
         *self.element_state.0.borrow_mut() = Some(measured);
         true
     }
@@ -801,6 +806,7 @@ impl TextMeasure {
                 baseline,
                 bounds: None,
                 align: crate::TextAlign::Left,
+                reused: false,
             });
         }
         (size, baseline)
@@ -827,6 +833,7 @@ impl TextLayoutInner {
             baseline: self.baseline,
             bounds: None,
             align: crate::TextAlign::Left,
+            reused: false,
         }
     }
 }
@@ -874,13 +881,17 @@ impl TextLayout {
     }
 
     fn prepaint(&self, bounds: Bounds<Pixels>, text: &str, window: &Window) {
-        let mut element_state = self.0.borrow_mut();
-        let element_state = element_state
-            .as_mut()
-            .with_context(|| format!("measurement has not been performed on {text}"))
-            .unwrap();
-        element_state.bounds = Some(bounds);
-        element_state.align = crate::painted_align(&window.text_align());
+        {
+            let mut element_state = self.0.borrow_mut();
+            let element_state = element_state
+                .as_mut()
+                .with_context(|| format!("measurement has not been performed on {text}"))
+                .unwrap();
+            element_state.bounds = Some(bounds);
+            element_state.align = crate::painted_align(&window.text_align());
+        }
+        // Argus patch: see `keep_reused_lines`.
+        self.keep_reused_lines(window);
     }
 
     fn paint(&self, text: &str, window: &mut Window, cx: &mut App) {
@@ -1422,6 +1433,7 @@ mod tests {
             baseline: None,
             bounds: None,
             align: crate::TextAlign::Left,
+            reused: false,
         }
     }
 
