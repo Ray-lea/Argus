@@ -6,6 +6,7 @@ use crate::{
     App, Bounds, Font, LayoutId, Pixels, SharedString, Size, Style, TextRun, TruncateFrom, Window,
     WrappedLine, point, size,
 };
+use std::borrow::Cow;
 
 impl TextLayout {
     /// A measurement taken over from the last frame shaped nothing in this
@@ -155,6 +156,37 @@ impl TextLayout {
     }
 }
 
+/// What truncation leaves of a line in `truncate_width` when not even its
+/// affix fits there: nothing, rather than an affix reaching out of the box.
+/// `truncate_line` keeps the affix alone however narrow the box is.
+pub(super) fn drop_unfitting_affix<'a>(
+    (text, runs): (SharedString, Cow<'a, [TextRun]>),
+    truncation_affix: &str,
+    truncate_width: Pixels,
+    font_size: Pixels,
+    window: &Window,
+) -> (SharedString, Cow<'a, [TextRun]>) {
+    if text.is_empty() || text.as_ref() != truncation_affix {
+        return (text, runs);
+    }
+    let width = window
+        .text_system()
+        .shape_line(text.clone(), font_size, &runs, None)
+        .width;
+    if width <= truncate_width {
+        return (text, runs);
+    }
+    let empty = runs
+        .first()
+        .map(|run| TextRun {
+            len: 0,
+            ..run.clone()
+        })
+        .into_iter()
+        .collect::<Vec<_>>();
+    (SharedString::default(), Cow::Owned(empty))
+}
+
 /// Shape a single line of text, truncating it with `truncation_affix` when
 /// `truncate_width` is given and the unclipped line exceeds it.
 ///
@@ -180,10 +212,15 @@ pub fn shape_single_line_truncated(
     let line = if let Some(truncate_width) = truncate_width
         && shaped_width > truncate_width
     {
-        let (truncated, runs) = cx
-            .text_system()
-            .line_wrapper(font.clone(), font_size)
-            .truncate_line(text, truncate_width, truncation_affix, runs, truncate_from);
+        let (truncated, runs) = drop_unfitting_affix(
+            cx.text_system()
+                .line_wrapper(font.clone(), font_size)
+                .truncate_line(text, truncate_width, truncation_affix, runs, truncate_from),
+            truncation_affix,
+            truncate_width,
+            font_size,
+            window,
+        );
         window
             .text_system()
             .shape_text(truncated, font_size, &runs, None, None)

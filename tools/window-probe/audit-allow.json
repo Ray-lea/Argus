@@ -3,11 +3,9 @@
     { "kind": "truncated", "key": "components.metric.diskActive.name", "reason": "已知缺陷，待修：桌面监控仪表样式中“磁盘活动时间”被截短" }
   ],
   "disk-details-held": [
-    { "kind": "clipped", "key": "components.metrics.diskNumber", "reason": "已知缺陷，待修：大字号的小窗口中性能页列表的磁盘名称被裁掉，而不是截短" },
-    { "kind": "overflow", "text": "WDC WD40EZAZ-00SF3B0", "reason": "已知缺陷，待修：窄窗口中设备标题的型号放不下任何字，只剩一个省略号伸出自身的布局框" }
+    { "kind": "clipped", "key": "components.metrics.diskNumber", "reason": "已知缺陷，待修：大字号的小窗口中性能页列表的磁盘名称被裁掉，而不是截短" }
   ],
   "disk-details-layout": [
-    { "kind": "overflow", "text": "Halcyon HD16T-7K", "reason": "已知缺陷，待修：窄窗口中设备标题的型号放不下任何字，只剩一个省略号伸出自身的布局框" },
     { "kind": "overflow", "text": "14% 52 °C 26 W", "reason": "已知缺陷，待修：1496 px 宽、150% 缩放时性能页列表中显卡的读数行比自身的布局框宽" }
   ],
   "file-lock-layout": [

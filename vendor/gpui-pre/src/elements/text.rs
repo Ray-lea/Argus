@@ -760,12 +760,18 @@ impl TextMeasure {
                 // already measured untruncated this frame.
                 (text.clone(), Cow::Borrowed(runs.as_slice()))
             } else {
-                line_wrapper().truncate_line(
-                    text.clone(),
-                    truncate_width,
+                argus_text::drop_unfitting_affix(
+                    line_wrapper().truncate_line(
+                        text.clone(),
+                        truncate_width,
+                        &truncation_affix,
+                        &runs,
+                        truncate_from,
+                    ),
                     &truncation_affix,
-                    &runs,
-                    truncate_from,
+                    truncate_width,
+                    font_size,
+                    window,
                 )
             }
         } else {
