@@ -1706,13 +1706,17 @@ impl Desktop {
             // One line (`height: 1lh`): figures that do not fit drop out whole.
             .h(px(17.) + theme::text_growth(12., 1.4))
             .overflow_hidden()
-            .gap_x(px(20.));
+            // The first line holds this much at least, a line high, so that
+            // the first figure too wraps out of sight when it does not fit
+            // rather than being cut off; the space between figures is theirs
+            // to keep it off the line's start.
+            .child(div().w(px(0.)).h_full());
         let cached = super::units::ByteUnit::current().figure(
             sys.map_or(0., |s| s.cached as f64),
             super::units::GIGA,
             1,
         );
-        for (key, value) in [
+        for (index, (key, value)) in [
             (
                 "shell.status.threads",
                 theme::count(sys.map_or(0., |s| f64::from(s.thread_count))),
@@ -1730,11 +1734,15 @@ impl Desktop {
                 "shell.status.uptime",
                 status_uptime(sys.map_or(0., |s| s.uptime_ms as f64) / 1000.),
             ),
-        ] {
+        ]
+        .into_iter()
+        .enumerate()
+        {
             figures = figures.child(
                 div()
                     .flex()
                     .gap_1()
+                    .when(index > 0, |figure| figure.pl(px(20.)))
                     .whitespace_nowrap()
                     .child(label(key))
                     .child(div().text_color(p.muted).child(value)),
