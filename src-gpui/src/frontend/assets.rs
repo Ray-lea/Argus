@@ -98,6 +98,9 @@ product_icons! {
     "UnpinIcon" => PinOff,
     "TrashIcon" => Trash,
     "GoToIcon" | "ArrowRightIcon" => ArrowRight,
+    // Toward the newest reading: the history timeline runs left to right in
+    // every language, so `theme::glyph` does not mirror it.
+    "LatestIcon" => ArrowRight,
     "EndIcon" => CircleX,
     "BranchEndIcon" => ListX,
     "GaugeIcon" => Gauge,

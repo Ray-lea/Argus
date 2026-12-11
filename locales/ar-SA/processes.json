@@ -364,7 +364,7 @@
       "title": "إجمالي عمليات I/O الأخرى خلال عمر العملية."
     }
   },
-  "noMatch": "لا توجد عمليات تطابق “{query}”",
+  "noMatch": "لا توجد عمليات تطابق «{query}»",
   "efficiencyCount": {
     "zero": "لا عمليات في وضع الكفاءة",
     "one": "عملية واحدة في وضع الكفاءة",
@@ -449,8 +449,8 @@
     "dumpCredentials": "تحتفظ ببيانات اعتماد تسجيل الدخول",
     "copyPid": "نسخ PID",
     "copyPidWhat": "PID",
-    "copyColumn": "نسخ “{column}”",
-    "columnWhat": "“{column}”",
+    "copyColumn": "نسخ «{column}»",
+    "columnWhat": "«{column}»",
     "details": "التفاصيل"
   },
   "tree": {
@@ -460,8 +460,8 @@
   "vitals": {
     "open": "عرض {device} في الأداء",
     "diskActive": "نشط {value}%",
-    "netTitle": "R: مستلَم، S: مرسَل",
-    "netRates": "R: {received} S: {sent}"
+    "netTitle": "↓ مستلَم، ↑ مرسَل",
+    "netRates": "↓ {received} ↑ {sent}"
   },
   "memoryScope": {
     "vital": "استخدام الذاكرة الفعلية على مستوى النظام هو الإجمالي ناقص الذاكرة المتاحة. ويشمل الذاكرة قيد الاستخدام والمعدَّلة.",

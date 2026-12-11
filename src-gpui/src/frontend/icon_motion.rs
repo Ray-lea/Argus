@@ -81,7 +81,9 @@ impl Motion {
             {
                 Self::Nudge(-2., 0.)
             }
-            "GoToIcon" | "ArrowRightIcon" | "ChevronRight" | "RunTaskIcon" => Self::Nudge(2., 0.),
+            "GoToIcon" | "ArrowRightIcon" | "LatestIcon" | "ChevronRight" | "RunTaskIcon" => {
+                Self::Nudge(2., 0.)
+            }
             "KeyboardIcon" => Self::Nudge(0., 1.),
             "EyeIcon" | "EyeOffIcon" => Self::Blink,
             _ => Self::Pop,

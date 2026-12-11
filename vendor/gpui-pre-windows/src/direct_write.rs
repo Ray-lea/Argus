@@ -676,6 +676,7 @@ impl DirectWriteState {
                 runs: &mut runs,
                 run_lefts: SmallVec::new(),
                 run_widths: SmallVec::new(),
+                native_lefts: SmallVec::new(),
                 bidirectional: false,
                 retimed: false,
                 paragraph_right_to_left,
@@ -696,17 +697,19 @@ impl DirectWriteState {
             if renderer_context.bidirectional {
                 let run_lefts = std::mem::take(&mut renderer_context.run_lefts);
                 let run_widths = std::mem::take(&mut renderer_context.run_widths);
+                let native_lefts = std::mem::take(&mut renderer_context.native_lefts);
                 let mut placed = run_lefts
                     .into_iter()
                     .zip(run_widths)
+                    .zip(native_lefts)
                     .zip(runs.drain(..))
-                    .map(|((left, width), run)| (left, width, run))
+                    .map(|(((left, width), native), run)| (native, left, width, run))
                     .collect::<Vec<_>>();
-                placed.sort_by(|(left, ..), (other, ..)| left.total_cmp(other));
+                placed.sort_by(|(native, ..), (other, ..)| native.total_cmp(other));
                 // Runs with a glyph of another advance go back to back from
                 // the line start, in the same order.
                 let mut next_left = 0.0;
-                for (left, width, run) in &mut placed {
+                for (_, left, width, run) in &mut placed {
                     if retimed {
                         let shift = px(next_left - *left);
                         for glyph in &mut run.glyphs {
@@ -1318,6 +1321,10 @@ struct RendererContext<'t, 'a, 'b> {
     run_lefts: SmallVec<[f32; 4]>,
     /// The width of each run in `runs`, as laid out here.
     run_widths: SmallVec<[f32; 4]>,
+    /// The left edge of each run in `runs` where DirectWrite put it: one
+    /// frame for all of them, which `run_lefts` is not once a digit took
+    /// another advance, so the runs sort into visual order by it.
+    native_lefts: SmallVec<[f32; 4]>,
     /// Whether a run at a nonzero bidi level has been drawn.
     bidirectional: bool,
     /// Whether a glyph took an advance other than DirectWrite's, which moves
@@ -1525,6 +1532,12 @@ impl IDWriteTextRenderer_Impl for TextRenderer_Impl {
                 context.runs.push(ShapedRun { font_id, glyphs });
                 context.run_lefts.push(left);
                 context.run_widths.push(context.width - left);
+                // A right-to-left run's origin is its right edge.
+                context.native_lefts.push(if glyphrun.bidiLevel % 2 == 1 {
+                    baselineoriginx - (context.width - left)
+                } else {
+                    baselineoriginx
+                });
             }
         } else {
             let color_font = unsafe { font_face.IsColorFont().as_bool() };
@@ -1659,6 +1672,11 @@ impl IDWriteTextRenderer_Impl for TextRenderer_Impl {
             context.runs.push(ShapedRun { font_id, glyphs });
             context.run_lefts.push(left);
             context.run_widths.push(context.width - width_before);
+            // A right-to-left run keeps DirectWrite's advances: its pen ends
+            // at its native left.
+            context
+                .native_lefts
+                .push(if right_to_left { pen } else { baselineoriginx });
         }
         Ok(())
     }
