@@ -1,6 +1,6 @@
 import { copyFor, localize } from "@/lib/site-i18n";
-import runs from "../data/windows-interaction.json";
-import type { Latency } from "../components/home/LatencyBoard";
+import interaction from "../data/windows-interaction.json";
+import type { Latency, LatencySet } from "../components/home/LatencyBoard";
 import { development, developmentEn, localized, nativeStable, stable, stableEn, type Language } from "./site";
 
 const median = (values: number[]) => {
@@ -8,10 +8,12 @@ const median = (values: number[]) => {
     m = s.length >> 1;
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 };
-const measured = (tool: string, ops: string[]) =>
+type Dataset = (typeof interaction.datasets)[number];
+// `ms` is the first frame with the complete target content, for every operation.
+const measured = (set: Dataset, tool: string, ops: string[]) =>
   Math.round(
     median(
-      runs
+      set.runs
         .filter((run) => run.tool === tool && ops.includes(run.operation))
         .flatMap((run) => run.ms),
     ),
@@ -23,17 +25,35 @@ const operations: [string, string, string, string[]][] = [
   ["svc-out", "进程 → 服务", "Processes → Services", ["svc-out"]],
   ["sort", "按 PID 排序", "Sort by PID", ["sort-up", "sort-down"]],
   ["row", "选中另一行", "Select another row", ["row"]],
+  ["cold", "冷启动", "Cold start", ["cold"]],
 ];
-export const latency = (lang: Language): Latency[] =>
+const rows = (lang: Language, set: Dataset): Latency[] =>
   operations.map(([id, zh, en, ops]) => ({
     id,
     label: localize(lang, lang !== "zh" ? en : zh),
-    argus: measured("argus", ops),
-    native: measured("native", ops),
+    argus: measured(set, "argus", ops),
+    native: measured(set, "native", ops),
   }));
-export const fastest = latency("zh").reduce((a, b) =>
-  b.native / b.argus > a.native / a.argus ? b : a,
-);
+// The idle machine comes first and is shown by default; the busy one is a click away.
+const sets: Record<string, [string, string, string, string]> = {
+  idle: ["空闲电脑", "{cpu}，测量期间 CPU 占用约 {busy}%", "Idle PC", "{cpu}, about {busy}% CPU in use during the runs"],
+  busy: ["繁忙电脑", "{cpu}，测量期间 CPU 占用约 {busy}%", "Busy PC", "{cpu}, about {busy}% CPU in use during the runs"],
+};
+export const latencySets = (lang: Language): LatencySet[] =>
+  interaction.datasets.map((set) => {
+    const [zh, zhDetail, en, enDetail] = sets[set.id];
+    return {
+      id: set.id,
+      label: localize(lang, lang !== "zh" ? en : zh),
+      detail: localize(lang, lang !== "zh" ? enDetail : zhDetail)
+        .replace("{cpu}", set.machine.cpu.replace(/ \d+-Core Processor$/, ""))
+        .replace("{busy}", String(Math.round(set.machine.cpuBusyPercent.duringTrials.median))),
+      rows: rows(lang, set),
+    };
+  });
+export const latency = (lang: Language): Latency[] => latencySets(lang)[0].rows;
+// The operation where Argus is furthest ahead on the default (idle) machine.
+export const fastest = latency("en").reduce((a, b) => (b.native / b.argus > a.native / a.argus ? b : a));
 
 // Use the matching published documentation once the native interface has shipped.
 const homeDocs = nativeStable ? stable : development;

@@ -9,12 +9,20 @@ export interface Latency {
   argus: number;
   native: number;
 }
-interface Props {
+// One measured machine: its name in the switch, a line about it, and its medians.
+export interface LatencySet {
+  id: string;
+  label: string;
+  detail: string;
   rows: Latency[];
+}
+interface Props {
+  sets: LatencySet[];
   lang: Language;
 }
 const text = {
   zh: {
+    machines: "测量环境",
     argus: "Argus",
     native: "任务管理器",
     replay: "按实测耗时重放",
@@ -24,6 +32,7 @@ const text = {
       `${row.label}：Argus ${row.argus} 毫秒，任务管理器 ${row.native} 毫秒。`,
   },
   en: {
+    machines: "Test machine",
     argus: "Argus",
     native: "Task Manager",
     replay: "Replay at measured speed",
@@ -32,21 +41,29 @@ const text = {
     caption: (row: Latency) => `${row.label}: Argus ${row.argus} ms, Task Manager ${row.native} ms.`,
   },
 };
-const ticks = [0, 500, 1000, 1500];
+// Three or four labelled ticks whatever the slowest median is.
+const ticksFor = (scale: number) => {
+  const step = scale <= 2000 ? 500 : scale <= 4000 ? 1000 : 2000;
+  return Array.from({ length: Math.floor(scale / step) + 1 }, (_, i) => i * step);
+};
 
 /*
  * Every row draws both medians on one time scale. When the board comes into
  * view the bars grow in real time, so the wait for each tool is felt rather
- * than read; it replays on its own until the visitor asks for a replay.
- * Playback writes the bars' widths and the figures straight to the DOM, so a
- * frame re-renders nothing in React. The width (not scaleX) keeps the bars'
- * rounded ends round; each bar is absolutely placed, so a frame lays out only
- * the bars themselves.
+ * than read; it replays on its own until the visitor asks for a replay, and
+ * again when another machine is chosen. Playback writes the bars' widths and
+ * the figures straight to the DOM, so a frame re-renders nothing in React. The
+ * width (not scaleX) keeps the bars' rounded ends round; each bar is absolutely
+ * placed, so a frame lays out only the bars themselves.
  */
-export default function LatencyBoard({ rows }: Props) {
+export default function LatencyBoard({ sets }: Props) {
   const t = useSiteCopy(text);
   const board = useRef<HTMLDivElement>(null);
+  const [chosen, setChosen] = useState(0);
+  const set = sets[chosen];
+  const rows = set.rows;
   const scale = Math.max(1500, ...rows.map((r) => r.native));
+  const ticks = ticksFor(scale);
   const [visible, setVisible] = useState(false);
   const [run, setRun] = useState(0);
   const [auto, setAuto] = useState(true);
@@ -75,11 +92,12 @@ export default function LatencyBoard({ rows }: Props) {
   }, [visible]);
   useEffect(() => {
     if (!visible || !auto || still()) return;
+    // Hold the finished race for a moment before the next one.
     const id = setInterval(() => {
       if (!document.hidden) setRun((r) => r + 1);
-    }, 7000);
+    }, Math.max(7000, scale + 2500));
     return () => clearInterval(id);
-  }, [visible, auto]);
+  }, [visible, auto, scale]);
 
   useEffect(() => {
     if (!run) return;
@@ -128,6 +146,25 @@ export default function LatencyBoard({ rows }: Props) {
 
   return (
     <div className="latency" ref={board}>
+      <div className="latency-sets">
+        <div className="latency-switch" role="radiogroup" aria-label={t.machines}>
+          {sets.map((option, i) => (
+            <button
+              key={option.id}
+              type="button"
+              role="radio"
+              aria-checked={i === chosen}
+              onClick={() => {
+                // A new set of rows restarts the race (see the playback effect).
+                if (i !== chosen) setChosen(i);
+              }}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+        <span className="latency-machine">{set.detail}</span>
+      </div>
       <div className="latency-key" aria-hidden="true">
         <span className="latency-legend">
           <i className="is-own" />

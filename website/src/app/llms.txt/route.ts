@@ -1,4 +1,4 @@
-import { differences, fastest, latency, questions } from "@/lib/home-content";
+import { differences, fastest, questions } from "@/lib/home-content";
 import { about, developmentEn, localized, mebibytes, origin, repo, site, stable, stableEn } from "@/lib/site";
 
 export const dynamic = "force-static";
@@ -40,7 +40,7 @@ export function GET() {
     `- Portable edition: ${portable.url} (${mebibytes(portable.size)} MiB, SHA-256 ${portable.sha256})`,
     ...arm64Lines,
     "- Source code: " + repo,
-    `- Measured speed: ${latency("en").find((row) => row.id === fastest.id)?.label} takes ${fastest.argus} ms in Argus and ${fastest.native} ms in Task Manager (median time from the click until the window shows the target content)`,
+    `- Measured speed: ${fastest.label} takes ${fastest.argus} ms in Argus and ${fastest.native} ms in Task Manager on an idle PC (median time from the click until the window shows the complete target content)`,
     "",
     "Compared with the Windows Task Manager (only the differences):",
     "",

@@ -20,7 +20,7 @@ export const messagesFor = (lang: Language): Messages => catalogs[lang] ?? empty
 const clientKeys = new Set([
   ...Object.keys(chineseDocsLabels).map(key => key.split("(")[0]),
   "Sunny", "Start", "Search", "Task view", "File Explorer", "Browser", "Terminal", "Show hidden icons", "Memory",
-  "Task Manager", "Replay at measured speed", "{count} ms sooner", "{count} s sooner",
+  "Task Manager", "Test machine", "Replay at measured speed", "{count} ms sooner", "{count} s sooner",
   "{label}: Argus {argus} ms, Task Manager {native} ms.", "Flows continuously", "Jumps once per update",
   "This display runs at about {count} Hz: the Argus curve moves {count} times a second, Task Manager's once.",
   "Measuring this display's refresh rate…", "Search documentation in Simplified Chinese", "Stable", "Development", "Select", "Open",

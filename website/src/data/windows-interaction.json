@@ -1,27 +1,1197 @@
-[
-  {"tool":"argus","operation":"cpu-out","round":"A","ms":[138.1,139.81,145.11,139.32,149.45,137.08,135.53,145.5]},
-  {"tool":"argus","operation":"cpu-back","round":"A","ms":[92.78,62.61,65.91,94.03,100.32,59.17,88.15,98.02]},
-  {"tool":"argus","operation":"svc-out","round":"A","ms":[236.63,231.91,238.76,231.53,229.48,240.39,228.41,241.16]},
-  {"tool":"argus","operation":"svc-back","round":"A","ms":[233.52,235.67,765.37,232.74,240.23,223.67,237.62,692.6]},
-  {"tool":"native","operation":"cpu-out","round":"A","ms":[533.42,595.84,513.57,869.04,565.82,767.83,526,685.85]},
-  {"tool":"native","operation":"cpu-back","round":"A","ms":[1443.23,1409.92,1374.48,1370.7,1506.89,1510.29,1430.72,1399.74]},
-  {"tool":"native","operation":"svc-out","round":"A","ms":[259.98,285.78,673.63,241.95,481.53,231.11,584.58,508.81]},
-  {"tool":"native","operation":"svc-back","round":"A","ms":[1478.35,1775.73,1587.99,1599.81,1640.63,1471.41,1613.94,1901.2]},
-  {"tool":"argus","operation":"cpu-out","round":"B","ms":[99.88,100.15,140.85,100.1,140.72,99.35,139.46,146.05]},
-  {"tool":"argus","operation":"cpu-back","round":"B","ms":[60,91.11,93.89,215.61,93.49,89.21,93.76,65.44]},
-  {"tool":"argus","operation":"svc-out","round":"B","ms":[215.48,220.92,213.97,231.36,230.68,230.35,223.47,230.11]},
-  {"tool":"argus","operation":"svc-back","round":"B","ms":[232.69,219.8,230.63,226.68,231.83,228.8,223.75,213.72]},
-  {"tool":"native","operation":"cpu-out","round":"B","ms":[469.17,581.47,500.86,567.5,657.14,594.76,534.52,501.32]},
-  {"tool":"native","operation":"cpu-back","round":"B","ms":[1303.82,1433.61,1363.19,1359.57,1326.98,1512.29,1467.33,1367.41]},
-  {"tool":"native","operation":"svc-out","round":"B","ms":[220.95,520.72,200.98,451.29,205.03,189.94,196.59,278.15]},
-  {"tool":"native","operation":"svc-back","round":"B","ms":[1307.27,1327.99,1311.22,1575.11,1278.56,1420.68,1419.33,1370.87]},
-  {"tool":"argus","operation":"sort-up","round":"A","ms":[47.07,39.3,42.13,31.84,40.84,40.67]},
-  {"tool":"argus","operation":"sort-down","round":"A","ms":[41.13,42.22,40.72,45.68,40.96,35.67]},
-  {"tool":"argus","operation":"row","round":"A","ms":[38.35,38.12,37.14,37.23,19.4,36.91,37.25,33.37,36.36,37.76,37,30.83]},
-  {"tool":"native","operation":"sort-up","round":"A","ms":[500.51,500.01,466.05,439.12,404.97,446.78]},
-  {"tool":"native","operation":"sort-down","round":"A","ms":[484.01,474.74,418.62,460.66,428.39,454.45]},
-  {"tool":"native","operation":"row","round":"A","ms":[42.94,45.7,45.9,46.41,60.86,47.33,43.44,37.28,45.15,40.07,47.97,26.5]},
-  {"tool":"pe","operation":"sort-up","round":"A","ms":[113.12,111.17,104.59,131.07,118.52,111.41]},
-  {"tool":"pe","operation":"sort-down","round":"A","ms":[110.08,105.96,109.52,107.89,125.34,146.3]},
-  {"tool":"pe","operation":"row","round":"A","ms":[26.96,25.18,31,28.82,25.96,30.08,28,31.63,30.4,35.92,29.72,33.98]}
-]
+{
+  "unit": "ms",
+  "method": {
+    "privileges": "Administrator",
+    "settings": "Dark theme; the CPU page shows overall utilization in both tools; Argus uses its process list view and Task Manager its Details page",
+    "clock": "From the mouse input, CreateProcess or restore request (QPC) to the matching Windows Graphics Capture frame of the target window",
+    "ms": "First frame that shows the complete target content: process rows with names, PIDs, CPU and memory; the CPU page with labels, grid and a data curve; the Services table. For sorting, the rows in the new PID order; for row selection, the new selected row",
+    "readyMs": "Page switches: the target content has settled (Argus slides a new page in over 250 ms). Launch and restore: the search box also shows a typed character",
+    "order": "Each trial alternates the two directions three times; Argus and Task Manager alternate between trials; two rounds",
+    "cold": "Start the program after all its processes have exited; the file cache stays warm",
+    "resident": "Start the program again while it runs: Argus hidden to the tray, Task Manager minimized",
+    "restore": "Restore the window after two seconds minimized",
+    "retries": "A trial that fails (focus lost, cleanup timeout) is repeated as a whole; failed trials are not included"
+  },
+  "datasets": [
+    {
+      "id": "idle",
+      "machine": {
+        "date": "2026-12-11",
+        "environment": "Physical PC",
+        "os": "Windows 11 26H2 (26300.9974)",
+        "cpu": "AMD Ryzen 9 9950X 16-Core Processor",
+        "logicalProcessors": 32,
+        "memoryGiB": 94,
+        "gpu": "NVIDIA GeForce RTX 4080 SUPER",
+        "desktopPixels": [
+          3840,
+          2160
+        ],
+        "displayScalePercent": 150,
+        "refreshHz": 165,
+        "clientPixels": [
+          1860,
+          1200
+        ],
+        "cpuBusyPercent": {
+          "beforeRuns": 8,
+          "duringTrials": {
+            "min": 10.3,
+            "median": 11.5,
+            "max": 13.9
+          }
+        }
+      },
+      "tools": {
+        "argus": "0.8.0+1736.g00dec82 release build",
+        "argusExeSHA256": "904c55ce0fb749271a34094596098a660c3022ba0aec63e6cecc95f4128923a3",
+        "native": "Task Manager 10.0.26100.9949"
+      },
+      "probeSHA256": "a39c50a1cbcdb352766e0429bdeb34e838836201780257488e10d4eeb88c9e92",
+      "runs": [
+        {
+          "tool": "argus",
+          "operation": "cpu-out",
+          "round": 1,
+          "ms": [
+            26.62,
+            35.37,
+            25.57
+          ],
+          "readyMs": [
+            238.73,
+            235.35,
+            237.69
+          ]
+        },
+        {
+          "tool": "native",
+          "operation": "cpu-out",
+          "round": 1,
+          "ms": [
+            435.62,
+            193.39,
+            303.37
+          ],
+          "readyMs": [
+            435.62,
+            199.45,
+            309.43
+          ]
+        },
+        {
+          "tool": "argus",
+          "operation": "cpu-out",
+          "round": 2,
+          "ms": [
+            28.26,
+            31.6,
+            39.53
+          ],
+          "readyMs": [
+            240.38,
+            237.65,
+            239.52
+          ]
+        },
+        {
+          "tool": "native",
+          "operation": "cpu-out",
+          "round": 2,
+          "ms": [
+            192.22,
+            211.9,
+            195.35
+          ],
+          "readyMs": [
+            192.22,
+            211.9,
+            195.35
+          ]
+        },
+        {
+          "tool": "argus",
+          "operation": "cpu-back",
+          "round": 1,
+          "ms": [
+            36.47,
+            40.07,
+            29.69
+          ],
+          "readyMs": [
+            248.59,
+            246.13,
+            241.81
+          ]
+        },
+        {
+          "tool": "native",
+          "operation": "cpu-back",
+          "round": 1,
+          "ms": [
+            215.99,
+            206.02,
+            240.79
+          ],
+          "readyMs": [
+            215.99,
+            206.02,
+            240.79
+          ]
+        },
+        {
+          "tool": "argus",
+          "operation": "cpu-back",
+          "round": 2,
+          "ms": [
+            33.14,
+            33.51,
+            29.84
+          ],
+          "readyMs": [
+            239.2,
+            239.56,
+            241.96
+          ]
+        },
+        {
+          "tool": "native",
+          "operation": "cpu-back",
+          "round": 2,
+          "ms": [
+            250.43,
+            230.63,
+            291.21
+          ],
+          "readyMs": [
+            250.43,
+            230.63,
+            291.21
+          ]
+        },
+        {
+          "tool": "argus",
+          "operation": "svc-out",
+          "round": 1,
+          "ms": [
+            24.78,
+            28.14,
+            26.46
+          ],
+          "readyMs": [
+            230.84,
+            240.26,
+            232.51
+          ]
+        },
+        {
+          "tool": "native",
+          "operation": "svc-out",
+          "round": 1,
+          "ms": [
+            124.95,
+            128.31,
+            142.09
+          ],
+          "readyMs": [
+            124.95,
+            128.31,
+            142.09
+          ]
+        },
+        {
+          "tool": "argus",
+          "operation": "svc-out",
+          "round": 2,
+          "ms": [
+            30.42,
+            29.03,
+            35.24
+          ],
+          "readyMs": [
+            236.48,
+            235.08,
+            235.23
+          ]
+        },
+        {
+          "tool": "native",
+          "operation": "svc-out",
+          "round": 2,
+          "ms": [
+            122.03,
+            123.34,
+            138.78
+          ],
+          "readyMs": [
+            122.03,
+            123.34,
+            138.78
+          ]
+        },
+        {
+          "tool": "argus",
+          "operation": "svc-back",
+          "round": 1,
+          "ms": [
+            27.09,
+            27.03,
+            28.9
+          ],
+          "readyMs": [
+            245.27,
+            239.14,
+            241.02
+          ]
+        },
+        {
+          "tool": "native",
+          "operation": "svc-back",
+          "round": 1,
+          "ms": [
+            185.17,
+            167.37,
+            169.05
+          ],
+          "readyMs": [
+            185.17,
+            167.37,
+            169.05
+          ]
+        },
+        {
+          "tool": "argus",
+          "operation": "svc-back",
+          "round": 2,
+          "ms": [
+            32.83,
+            28.59,
+            24.57
+          ],
+          "readyMs": [
+            244.95,
+            246.77,
+            236.69
+          ]
+        },
+        {
+          "tool": "native",
+          "operation": "svc-back",
+          "round": 2,
+          "ms": [
+            150.11,
+            136.77,
+            149.24
+          ],
+          "readyMs": [
+            150.11,
+            136.77,
+            149.24
+          ]
+        },
+        {
+          "tool": "argus",
+          "operation": "sort-up",
+          "round": 1,
+          "ms": [
+            44.18,
+            43.42,
+            54.49
+          ]
+        },
+        {
+          "tool": "native",
+          "operation": "sort-up",
+          "round": 1,
+          "ms": [
+            1058.99,
+            791.82,
+            877.21
+          ]
+        },
+        {
+          "tool": "argus",
+          "operation": "sort-up",
+          "round": 2,
+          "ms": [
+            53.83,
+            52.95,
+            58.67
+          ]
+        },
+        {
+          "tool": "native",
+          "operation": "sort-up",
+          "round": 2,
+          "ms": [
+            1226.84,
+            1575.91,
+            820.79
+          ]
+        },
+        {
+          "tool": "argus",
+          "operation": "sort-down",
+          "round": 1,
+          "ms": [
+            43.97,
+            47.3,
+            45.34
+          ]
+        },
+        {
+          "tool": "native",
+          "operation": "sort-down",
+          "round": 1,
+          "ms": [
+            865.72,
+            835.53,
+            1114.34
+          ]
+        },
+        {
+          "tool": "argus",
+          "operation": "sort-down",
+          "round": 2,
+          "ms": [
+            51.24,
+            53.79,
+            53.22
+          ]
+        },
+        {
+          "tool": "native",
+          "operation": "sort-down",
+          "round": 2,
+          "ms": [
+            820.66,
+            1252.64,
+            824.4
+          ]
+        },
+        {
+          "tool": "argus",
+          "operation": "row",
+          "round": 1,
+          "ms": [
+            22.15,
+            28.67,
+            27.87,
+            30.21,
+            26.73,
+            36.06
+          ]
+        },
+        {
+          "tool": "native",
+          "operation": "row",
+          "round": 1,
+          "ms": [
+            336.59,
+            49.39,
+            785.7,
+            61.18,
+            903.95,
+            44.13
+          ]
+        },
+        {
+          "tool": "argus",
+          "operation": "row",
+          "round": 2,
+          "ms": [
+            27.17,
+            25.81,
+            29.53,
+            28.45,
+            26.93,
+            27.49
+          ]
+        },
+        {
+          "tool": "native",
+          "operation": "row",
+          "round": 2,
+          "ms": [
+            1838.47,
+            968.58,
+            42.19,
+            744.44,
+            44.16,
+            164.58
+          ]
+        },
+        {
+          "tool": "argus",
+          "operation": "cold",
+          "round": 1,
+          "ms": [
+            712.12,
+            752.32,
+            725.15
+          ],
+          "readyMs": [
+            839.39,
+            879.58,
+            840.29
+          ]
+        },
+        {
+          "tool": "native",
+          "operation": "cold",
+          "round": 1,
+          "ms": [
+            2945.03,
+            3666.73,
+            2894.81
+          ],
+          "readyMs": [
+            3151.09,
+            3878.86,
+            3131.16
+          ]
+        },
+        {
+          "tool": "argus",
+          "operation": "cold",
+          "round": 2,
+          "ms": [
+            730.19,
+            748.07,
+            749.35
+          ],
+          "readyMs": [
+            851.39,
+            875.34,
+            870.55
+          ]
+        },
+        {
+          "tool": "native",
+          "operation": "cold",
+          "round": 2,
+          "ms": [
+            2995.33,
+            3694.47,
+            2886.22
+          ],
+          "readyMs": [
+            3219.56,
+            3894.47,
+            3104.39
+          ]
+        },
+        {
+          "tool": "argus",
+          "operation": "resident",
+          "round": 1,
+          "ms": [
+            199.57,
+            190.63,
+            192.95
+          ],
+          "readyMs": [
+            338.96,
+            317.9,
+            308.1
+          ]
+        },
+        {
+          "tool": "native",
+          "operation": "resident",
+          "round": 1,
+          "ms": [
+            845.44,
+            1763.66,
+            282.42
+          ],
+          "readyMs": [
+            954.53,
+            1909.11,
+            1015.73
+          ]
+        },
+        {
+          "tool": "argus",
+          "operation": "resident",
+          "round": 2,
+          "ms": [
+            201,
+            189.34,
+            185.62
+          ],
+          "readyMs": [
+            322.21,
+            304.49,
+            318.95
+          ]
+        },
+        {
+          "tool": "native",
+          "operation": "resident",
+          "round": 2,
+          "ms": [
+            387.38,
+            241.24,
+            950.1
+          ],
+          "readyMs": [
+            514.65,
+            362.45,
+            1071.33
+          ]
+        },
+        {
+          "tool": "argus",
+          "operation": "restore",
+          "round": 1,
+          "ms": [
+            166.29,
+            180.67,
+            177.85
+          ],
+          "readyMs": [
+            287.5,
+            307.94,
+            305.12
+          ]
+        },
+        {
+          "tool": "native",
+          "operation": "restore",
+          "round": 1,
+          "ms": [
+            263.02,
+            228.93,
+            242.75
+          ],
+          "readyMs": [
+            1020.56,
+            331.95,
+            370.03
+          ]
+        },
+        {
+          "tool": "argus",
+          "operation": "restore",
+          "round": 2,
+          "ms": [
+            180.4,
+            176.02,
+            166.51
+          ],
+          "readyMs": [
+            325.85,
+            303.3,
+            293.78
+          ]
+        },
+        {
+          "tool": "native",
+          "operation": "restore",
+          "round": 2,
+          "ms": [
+            449.29,
+            231.32,
+            1130.78
+          ],
+          "readyMs": [
+            582.62,
+            340.41,
+            1833.72
+          ]
+        }
+      ]
+    },
+    {
+      "id": "busy",
+      "machine": {
+        "date": "2026-12-11",
+        "environment": "Physical PC",
+        "os": "Windows 11 26H2 (26300.9974)",
+        "cpu": "Intel Core i5-13500HX",
+        "logicalProcessors": 20,
+        "memoryGiB": 96,
+        "gpu": "NVIDIA GeForce RTX 4060 Laptop GPU",
+        "desktopPixels": [
+          3200,
+          1800
+        ],
+        "displayScalePercent": 125,
+        "refreshHz": 100,
+        "clientPixels": [
+          1550,
+          1000
+        ],
+        "cpuBusyPercent": {
+          "beforeRuns": 60.6,
+          "duringTrials": {
+            "min": 56.2,
+            "median": 76.2,
+            "max": 96.3
+          }
+        }
+      },
+      "tools": {
+        "argus": "0.8.0+1736.g00dec82 release build",
+        "argusExeSHA256": "904c55ce0fb749271a34094596098a660c3022ba0aec63e6cecc95f4128923a3",
+        "native": "Task Manager 10.0.26100.9818"
+      },
+      "probeSHA256": "00a35e4fa6f7bdd5d700744719775c0e2d749ffad370524505f79f0d408b3dc5",
+      "runs": [
+        {
+          "tool": "argus",
+          "operation": "cpu-out",
+          "round": 1,
+          "ms": [
+            81.18,
+            61.59,
+            77.45
+          ],
+          "readyMs": [
+            291.11,
+            271.54,
+            297.37
+          ]
+        },
+        {
+          "tool": "native",
+          "operation": "cpu-out",
+          "round": 1,
+          "ms": [
+            394.77,
+            813.88,
+            1221.74
+          ],
+          "readyMs": [
+            394.77,
+            813.88,
+            1231.78
+          ]
+        },
+        {
+          "tool": "argus",
+          "operation": "cpu-out",
+          "round": 2,
+          "ms": [
+            66.43,
+            68.75,
+            71.42
+          ],
+          "readyMs": [
+            266.4,
+            268.67,
+            311.25
+          ]
+        },
+        {
+          "tool": "native",
+          "operation": "cpu-out",
+          "round": 2,
+          "ms": [
+            321.23,
+            338,
+            1391.82
+          ],
+          "readyMs": [
+            341.25,
+            357.98,
+            1391.82
+          ]
+        },
+        {
+          "tool": "argus",
+          "operation": "cpu-back",
+          "round": 1,
+          "ms": [
+            89,
+            87.18,
+            67.51
+          ],
+          "readyMs": [
+            338.93,
+            307.12,
+            307.45
+          ]
+        },
+        {
+          "tool": "native",
+          "operation": "cpu-back",
+          "round": 1,
+          "ms": [
+            547.79,
+            433.25,
+            441.57
+          ],
+          "readyMs": [
+            547.79,
+            433.25,
+            441.57
+          ]
+        },
+        {
+          "tool": "argus",
+          "operation": "cpu-back",
+          "round": 2,
+          "ms": [
+            93.28,
+            83.88,
+            93.84
+          ],
+          "readyMs": [
+            323.21,
+            323.79,
+            303.78
+          ]
+        },
+        {
+          "tool": "native",
+          "operation": "cpu-back",
+          "round": 2,
+          "ms": [
+            464.75,
+            440.67,
+            388.83
+          ],
+          "readyMs": [
+            5323.29,
+            440.67,
+            388.83
+          ]
+        },
+        {
+          "tool": "argus",
+          "operation": "svc-out",
+          "round": 1,
+          "ms": [
+            61.63,
+            73.58,
+            75.6
+          ],
+          "readyMs": [
+            271.57,
+            273.53,
+            275.57
+          ]
+        },
+        {
+          "tool": "native",
+          "operation": "svc-out",
+          "round": 1,
+          "ms": [
+            236.88,
+            836.48,
+            351.87
+          ],
+          "readyMs": [
+            236.88,
+            836.48,
+            351.87
+          ]
+        },
+        {
+          "tool": "argus",
+          "operation": "svc-out",
+          "round": 2,
+          "ms": [
+            81.28,
+            95.72,
+            82.24
+          ],
+          "readyMs": [
+            301.21,
+            315.68,
+            312.17
+          ]
+        },
+        {
+          "tool": "native",
+          "operation": "svc-out",
+          "round": 2,
+          "ms": [
+            213.55,
+            252.8,
+            609.3
+          ],
+          "readyMs": [
+            213.55,
+            252.8,
+            609.3
+          ]
+        },
+        {
+          "tool": "argus",
+          "operation": "svc-back",
+          "round": 1,
+          "ms": [
+            81.44,
+            65.44,
+            91.51
+          ],
+          "readyMs": [
+            321.37,
+            315.37,
+            311.46
+          ]
+        },
+        {
+          "tool": "native",
+          "operation": "svc-back",
+          "round": 1,
+          "ms": [
+            358.09,
+            273.06,
+            354.68
+          ],
+          "readyMs": [
+            967.9,
+            273.06,
+            754.58
+          ]
+        },
+        {
+          "tool": "argus",
+          "operation": "svc-back",
+          "round": 2,
+          "ms": [
+            90.87,
+            80.42,
+            105.86
+          ],
+          "readyMs": [
+            300.81,
+            320.34,
+            325.79
+          ]
+        },
+        {
+          "tool": "native",
+          "operation": "svc-back",
+          "round": 2,
+          "ms": [
+            297.68,
+            255.31,
+            288.5
+          ],
+          "readyMs": [
+            4176.51,
+            255.31,
+            288.5
+          ]
+        },
+        {
+          "tool": "argus",
+          "operation": "sort-up",
+          "round": 1,
+          "ms": [
+            73.88,
+            84.33,
+            90.18
+          ]
+        },
+        {
+          "tool": "native",
+          "operation": "sort-up",
+          "round": 1,
+          "ms": [
+            3309.55,
+            8371.87,
+            2761.65
+          ]
+        },
+        {
+          "tool": "argus",
+          "operation": "sort-up",
+          "round": 2,
+          "ms": [
+            66.19,
+            57.31,
+            73.02
+          ]
+        },
+        {
+          "tool": "native",
+          "operation": "sort-up",
+          "round": 2,
+          "ms": [
+            1085.71,
+            1302.7,
+            1154.44
+          ]
+        },
+        {
+          "tool": "argus",
+          "operation": "sort-down",
+          "round": 1,
+          "ms": [
+            78.33,
+            74.6,
+            87.03
+          ]
+        },
+        {
+          "tool": "native",
+          "operation": "sort-down",
+          "round": 1,
+          "ms": [
+            2546.91,
+            3494.04,
+            4630.96
+          ]
+        },
+        {
+          "tool": "argus",
+          "operation": "sort-down",
+          "round": 2,
+          "ms": [
+            66.45,
+            63.54,
+            57.44
+          ]
+        },
+        {
+          "tool": "native",
+          "operation": "sort-down",
+          "round": 2,
+          "ms": [
+            2364.76,
+            2162.3,
+            2553.68
+          ]
+        },
+        {
+          "tool": "argus",
+          "operation": "row",
+          "round": 1,
+          "ms": [
+            80.29,
+            78.59,
+            83.47,
+            71.54,
+            60.59,
+            69.62
+          ]
+        },
+        {
+          "tool": "native",
+          "operation": "row",
+          "round": 1,
+          "ms": [
+            2732.77,
+            26075.4,
+            10628.4,
+            1054.11,
+            4391.54,
+            118.05
+          ]
+        },
+        {
+          "tool": "argus",
+          "operation": "row",
+          "round": 2,
+          "ms": [
+            66.55,
+            79.25,
+            71.21,
+            70.41,
+            78.21,
+            69.68
+          ]
+        },
+        {
+          "tool": "native",
+          "operation": "row",
+          "round": 2,
+          "ms": [
+            228.34,
+            5324.37,
+            785.85,
+            6588.13,
+            8908.89,
+            26541.7
+          ]
+        },
+        {
+          "tool": "argus",
+          "operation": "cold",
+          "round": 1,
+          "ms": [
+            1007.27,
+            1033.79,
+            1027.36
+          ],
+          "readyMs": [
+            1237.2,
+            1253.73,
+            1257.27
+          ]
+        },
+        {
+          "tool": "native",
+          "operation": "cold",
+          "round": 1,
+          "ms": [
+            6655.73,
+            6008.39,
+            5145.2
+          ],
+          "readyMs": [
+            9314.95,
+            8787.54,
+            7914.36
+          ]
+        },
+        {
+          "tool": "argus",
+          "operation": "cold",
+          "round": 2,
+          "ms": [
+            935.97,
+            957.8,
+            1021.89
+          ],
+          "readyMs": [
+            1145.9,
+            1167.76,
+            1271.79
+          ]
+        },
+        {
+          "tool": "native",
+          "operation": "cold",
+          "round": 2,
+          "ms": [
+            5750.73,
+            9218.59,
+            6421.42
+          ],
+          "readyMs": [
+            8249.97,
+            10738.1,
+            7681.03
+          ]
+        },
+        {
+          "tool": "argus",
+          "operation": "resident",
+          "round": 1,
+          "ms": [
+            344.03,
+            234.88,
+            247.56
+          ],
+          "readyMs": [
+            573.96,
+            454.8,
+            467.47
+          ]
+        },
+        {
+          "tool": "native",
+          "operation": "resident",
+          "round": 1,
+          "ms": [
+            1234.75,
+            513.38,
+            1447.37
+          ],
+          "readyMs": [
+            1414.7,
+            703.28,
+            3466.78
+          ]
+        },
+        {
+          "tool": "argus",
+          "operation": "resident",
+          "round": 2,
+          "ms": [
+            446.3,
+            334.88,
+            437.21
+          ],
+          "readyMs": [
+            736.21,
+            644.79,
+            687.14
+          ]
+        },
+        {
+          "tool": "native",
+          "operation": "resident",
+          "round": 2,
+          "ms": [
+            1428.97,
+            1572.96,
+            967.27
+          ],
+          "readyMs": [
+            2428.64,
+            2932.54,
+            1197.2
+          ]
+        },
+        {
+          "tool": "argus",
+          "operation": "restore",
+          "round": 1,
+          "ms": [
+            186.36,
+            34.09,
+            194.94
+          ],
+          "readyMs": [
+            416.28,
+            274.03,
+            384.86
+          ]
+        },
+        {
+          "tool": "native",
+          "operation": "restore",
+          "round": 1,
+          "ms": [
+            889.86,
+            1677.08,
+            1284.11
+          ],
+          "readyMs": [
+            1119.78,
+            3986.38,
+            1544.03
+          ]
+        },
+        {
+          "tool": "argus",
+          "operation": "restore",
+          "round": 2,
+          "ms": [
+            223.37,
+            45.19,
+            48.42
+          ],
+          "readyMs": [
+            493.31,
+            335.12,
+            278.35
+          ]
+        },
+        {
+          "tool": "native",
+          "operation": "restore",
+          "round": 2,
+          "ms": [
+            1363.15,
+            1207.68,
+            329.08
+          ],
+          "readyMs": [
+            2052.94,
+            1427.62,
+            1508.74
+          ]
+        }
+      ]
+    }
+  ]
+}

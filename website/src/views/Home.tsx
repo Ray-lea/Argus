@@ -20,7 +20,7 @@ import { DownloadButton } from "@/components/site/DownloadButton";
 import { Icon, type IconName } from "@/components/site/Icon";
 import { SiteFrame } from "@/components/site/SiteFrame";
 import { SiteLink } from "@/components/site/SiteLink";
-import { differences, docs, docsEn, fastest, latency, questions } from "@/lib/home-content";
+import { differences, docs, docsEn, fastest, latency, latencySets, questions } from "@/lib/home-content";
 import { pageMetadata } from "@/lib/page";
 import { about, docsBaseFor, localized, mebibytes, origin, releases, site, softwareSchema, text, type Language } from "@/lib/site";
 
@@ -41,8 +41,8 @@ const copy = {
     other: "Portable and checksums",
     facts: ["Windows 10 / 11 · x64 · ARM64", "installer " + mebibytes(installer.size) + " MiB", "Open source · AGPL-3.0"],
     intro: ["Made for finding what is wrong.", " Pages appear within tens of milliseconds and curves move with the display; ports, file locks, per-process disk I/O, disk health and 30 days of history are available in one place."],
-    fast: ["Fast", "From a click to the page on screen, Argus needs a fraction of Task Manager's time.", " Back from CPU to Processes: " + fastest.argus + " ms against " + fastest.native + " ms."],
-    note: "Median time from the mouse click until the window shows the target content.",
+    fast: ["Fast", "From a click to the page on screen, Argus needs a fraction of Task Manager's time.", " {label}: {argus} ms against {native} ms."],
+    note: "Median time from the mouse click (for a cold start, from launching the program) until the window shows the complete target content.",
     raw: "Raw data",
     modern: ["Modern", "A native window drawn by the GPU, in step with every frame of the display.", " Look, accent and theme follow Windows."],
     curves: ["Curves that flow", "The same recorded load drawn two ways: Argus moves the curve at the display's refresh rate, Task Manager jumps once per update."],
@@ -100,8 +100,8 @@ const copy = {
     other: "免安装版与校验值",
     facts: ["Windows 10 / 11 · x64 · ARM64", "安装版 " + mebibytes(installer.size) + " MiB", "开源 · AGPL-3.0"],
     intro: ["为排查而生的任务管理器。", "从单击到画面出现只需几十毫秒，曲线随屏幕刷新率流动；端口、文件占用、每进程磁盘读写、磁盘健康和最近 30 天的历史，均可在同一窗口查看。"],
-    fast: ["快速", "从单击到目标画面出现，Argus 只需要系统任务管理器的一小部分时间。", "从 CPU 性能回到进程页：" + fastest.argus + " 毫秒对 " + fastest.native + " 毫秒。"],
-    note: "中位耗时：从鼠标单击开始，到窗口画面出现目标内容为止。",
+    fast: ["快速", "从单击到目标画面出现，Argus 只需要系统任务管理器的一小部分时间。", "{label}：{argus} 毫秒对 {native} 毫秒。"],
+    note: "中位耗时：从鼠标单击（冷启动从启动程序）开始，到窗口完整显示目标内容为止。",
     raw: "原始数据",
     modern: ["现代", "原生界面由 GPU 绘制，跟上显示器的每一帧。", "外观、强调色与深浅主题跟随 Windows。"],
     curves: ["曲线连续流动", "同一段实测负载的两种画法：Argus 按显示器的刷新率平移曲线，任务管理器每次刷新跳一格。"],
@@ -206,6 +206,9 @@ export function Home({ lang, demo }: { lang: Language; demo: ReactNode }) {
   // On a phone the comparison's cells stack, and Task Manager's is labelled
   // with its column's heading and the language's colon.
   const nativeLabel = t.head[2] + (["zh", "zh-TW", "ja"].includes(lang) ? "：" : lang === "fr" ? "\u202f: " : ": ");
+  // The translated sentence keeps its placeholders; the operation is named in the page's language.
+  const lead = latency(lang).find((row) => row.id === fastest.id)!;
+  const fastLead = t.fast[2].replace("{label}", lead.label).replace("{argus}", String(lead.argus)).replace("{native}", String(lead.native));
   const releaseSummary = lang === "zh" ? t.changelog[1] : localize(lang, `${releases(lang).length} releases since the first on ${longDate(releases(lang).at(-1)?.date ?? "", lang)}.`);
   const chats: AskChat[] = (t.chats as [string, string, string[], string][]).map(([chip, question, found, answer], i) => ({
     chip,
@@ -332,11 +335,11 @@ export function Home({ lang, demo }: { lang: Language; demo: ReactNode }) {
           </h2>
           <p data-rise="2">
             {t.fast[1]}
-            <span>{t.fast[2]}</span>
+            <span>{fastLead}</span>
           </p>
         </header>
         <div data-rise="3">
-          <LatencyBoard rows={latency(lang)} lang={lang} />
+          <LatencyBoard sets={latencySets(lang)} lang={lang} />
         </div>
         <p className="note">
           {t.note}
