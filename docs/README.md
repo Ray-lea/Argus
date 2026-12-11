@@ -46,7 +46,7 @@
   - [探针命令与相关测试](development/gpui/probe.md)：窗口探针的命令，以及界面平台路径的测试与工具
   - [vendored GPUI 的补丁与升级](development/gpui/vendor.md)：补丁的组织与脚本、新克隆与换机、升级上游
 - [性能测量](development/performance.md)：测量条件、窗口探针与构建对照
-  - [虚拟机交互对照](development/performance/vm.md)：在实验虚拟机中对照 Argus 与系统任务管理器的交互耗时
+  - [交互耗时对照](development/performance/vm.md)：在实验虚拟机或物理机上对照 Argus 与系统任务管理器的交互耗时
   - [资源与压力测试](development/performance/stress.md)：加速时钟下的资源测试、故障注入与资源压力
   - [帧跟踪与资源计数](development/performance/frame-trace.md)：结果格式、帧跟踪与诊断事件的字段
   - [界面对照场景](development/performance/scenarios.md)：`ui-smoke.mjs` 的参数与各绘制路径的对照
