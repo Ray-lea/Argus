@@ -1123,7 +1123,16 @@ impl Desktop {
                     .child(trailing),
             )
             .when_some(own_row, |d, controls| {
-                d.child(div().flex().pt(px(6.)).child(controls))
+                // A row too narrow for them all scrolls across, as the top
+                // tabs do, rather than cutting the last off at the edge.
+                d.child(
+                    div()
+                        .id("page-bar-controls")
+                        .flex()
+                        .pt(px(6.))
+                        .overflow_x_scroll()
+                        .child(controls),
+                )
             })
             .child(probe(1))
             .into_any_element()
