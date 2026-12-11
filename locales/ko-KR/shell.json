@@ -77,6 +77,7 @@
   },
   "search": {
     "processes": "이름, PID, 경로 또는 서비스 검색",
+    "short": "검색",
     "clear": "검색어 지우기"
   },
   "viewMode": {

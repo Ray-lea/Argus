@@ -922,6 +922,16 @@ impl Desktop {
                     .ceil()
                     + px(10. + 2. + 8.);
                 let hint = empty && !focused && width >= fit + hint_width;
+                // Short of room for the whole placeholder, the box says only
+                // what it is, and nothing once even that would be cut short.
+                let shown: Option<SharedString> = if width >= fit {
+                    Some(placeholder.clone())
+                } else {
+                    let short = label("shell.search.short");
+                    let room = theme::text_width(&short, theme::font(13.), window, cx).ceil()
+                        + px(34. + 12. + 2.);
+                    (room <= width).then(|| short.into())
+                };
                 // A Fluent text box (`.process.search input`): the control face with a
                 // stronger bottom edge; focused, a 2 px accent bottom on the raised
                 // layer; while it filters the list, it wears the accent.
@@ -956,9 +966,9 @@ impl Desktop {
                     .when(edge.is_none(), |d| d.child(widgets::control_edge(&p)))
                     // The icon 10 px from the edge and the text 34 px inside it
                     // (`.process.search > svg`, `padding-left: 34px`).
-                    .when(empty, |d| {
+                    .when_some(shown.filter(|_| empty), |d, shown| {
                         d.child(widgets::placeholder(
-                            placeholder.clone(),
+                            shown,
                             px(34.),
                             if hint { hint_width } else { px(12.) },
                             &p,
