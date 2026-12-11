@@ -1,10 +1,12 @@
 mod app_menu;
 mod argus_graphics;
+mod argus_page_paint;
 mod keyboard;
 mod keystroke;
 mod platform_info;
 
 pub use argus_graphics::*;
+pub use argus_page_paint::{PlatformPagePaint, PlatformPagePaintTexture};
 
 #[cfg(all(target_os = "linux", feature = "wayland"))]
 #[expect(missing_docs)]
@@ -1433,6 +1435,13 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn on_appearance_changed(&self, callback: Box<dyn FnMut()>);
     fn on_button_layout_changed(&self, _callback: Box<dyn FnMut()>) {}
     fn draw(&self, scene: &Scene);
+
+    /// Freeze the marked page of the last scene accepted for presentation.
+    #[doc(hidden)]
+    fn capture_page_paint(&self, _scene: &Scene) -> Option<PlatformPagePaint> {
+        None
+    }
+
     fn supports_composition_overlay(&self) -> bool {
         false
     }
@@ -1879,6 +1888,8 @@ pub enum AtlasKey {
     Image(RenderImageParams),
     #[cfg(target_os = "windows")]
     Coverage(RenderImageParams),
+    #[cfg(target_os = "windows")]
+    PagePaint(u64),
 }
 
 impl AtlasKey {
@@ -1898,6 +1909,8 @@ impl AtlasKey {
             AtlasKey::Image(_) => AtlasTextureKind::Polychrome,
             #[cfg(target_os = "windows")]
             AtlasKey::Coverage(_) => AtlasTextureKind::Coverage,
+            #[cfg(target_os = "windows")]
+            AtlasKey::PagePaint(_) => AtlasTextureKind::Polychrome,
         }
     }
 }
@@ -1984,20 +1997,13 @@ impl<Backend: AtlasBackend> AtlasState<Backend> {
         key: AtlasKey,
         build: &mut dyn FnMut() -> Result<Option<(Size<DevicePixels>, Cow<'a, [u8]>)>>,
     ) -> Result<Option<AtlasTile>> {
-        match self.tiles_by_key.entry(key) {
-            Entry::Occupied(entry) => Ok(Some(*entry.get())),
-            Entry::Vacant(entry) => {
-                profiling::scope!("new tile");
-                let Some((size, bytes)) = build()? else {
-                    return Ok(None);
-                };
-                let tile = self
-                    .backend
-                    .insert(entry.key().texture_kind(), size, &bytes)?;
-                entry.insert(tile);
-                Ok(Some(tile))
-            }
-        }
+        self.get_or_insert_tile(key, |backend, kind| {
+            profiling::scope!("new tile");
+            let Some((size, bytes)) = build()? else {
+                return Ok(None);
+            };
+            backend.insert(kind, size, &bytes).map(Some)
+        })
     }
 
     pub fn remove(&mut self, key: &AtlasKey) {

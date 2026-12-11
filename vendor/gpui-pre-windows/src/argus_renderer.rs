@@ -227,6 +227,7 @@ impl DirectXRenderer {
         // Keep `draw()` guarded while tearing down old resources so a mid-recovery
         // failure can never leave `skip_draws == false` with `resources == None`.
         self.skip_draws = true;
+        self.presented_page = None;
         self.restore_root_pending = false;
         self.recovery_required = false;
         let mut disable_direct_composition = self.disable_direct_composition;
@@ -744,8 +745,10 @@ impl DirectXRenderer {
         verified_prefix: Option<(scene_cache::Snapshot, RECT)>,
     ) -> Result<()> {
         static CACHE: OnceLock<bool> = OnceLock::new();
-        let cache =
-            *CACHE.get_or_init(|| std::env::var_os("ARGUS_GPUI_DISABLE_SCENE_CACHE").is_none());
+        // A moving page capture changes the viewport as one image. Submit
+        // complete exit frames so dirty-rectangle presentation cannot mix poses.
+        let cache = !scene.has_page_captures()
+            && *CACHE.get_or_init(|| std::env::var_os("ARGUS_GPUI_DISABLE_SCENE_CACHE").is_none());
         // Copy the immutable prefix as exact pixels. Every batch at or after
         // the first mutable draw order still renders with its original blend.
         // A complete interaction paint has not run a bounds-only update yet.

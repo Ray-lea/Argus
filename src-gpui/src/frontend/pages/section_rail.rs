@@ -3,6 +3,7 @@
 //! to a section, and a search box at its top filters the page's cards. It
 //! shows where the page leaves room for it beside the column of cards.
 use super::*;
+use crate::frontend::nav_indicator::{Axis, SelectionIndicator};
 use crate::frontend::widgets::Tone;
 use argus_view_logic::section_search;
 use gpui_kit::base::ElementExt;
@@ -11,6 +12,8 @@ const MIN_RAIL: f32 = 180.;
 const NAV_LEFT: f32 = 14.;
 const NAV_RIGHT: f32 = 12.;
 const NAV_GAP: f32 = 10.;
+const ENTRY_HEIGHT: f32 = 36.;
+const ENTRY_GAP: f32 = 2.;
 const DOT: f32 = 6.;
 const GAP: f32 = 32.;
 /// The column of cards beside the list: this wide while the page has the
@@ -167,6 +170,9 @@ pub(in crate::frontend) struct SectionRail {
     pub current: usize,
     /// Key of the currently marked section, as last rendered.
     current_key: Option<&'static str>,
+    indicator: SelectionIndicator<&'static str>,
+    indicator_layout: Option<RailLayout>,
+    last_scroll: Pixels,
     /// Whether a non-empty search query was applied on the last render.
     filtering: bool,
     /// Keys of the currently visible sections, for test inspection.
@@ -203,6 +209,9 @@ impl Default for SectionRail {
             scroll: ScrollHandle::new(),
             current: 0,
             current_key: None,
+            indicator: SelectionIndicator::default(),
+            indicator_layout: None,
+            last_scroll: px(0.),
             filtering: false,
             visible_sections: Vec::new(),
             visible_cards: 0,
@@ -217,6 +226,19 @@ impl Default for SectionRail {
             folded: Vec::new(),
         }
     }
+}
+
+#[derive(PartialEq)]
+struct RailLayout {
+    page_epoch: u64,
+    viewport: Size<Pixels>,
+    dpi: f32,
+    ui_scale: u32,
+    card_area: Size<Pixels>,
+    scroll_limit: Pixels,
+    rail_width: f32,
+    font_epoch: u32,
+    locale: argus_core::i18n::Locale,
 }
 
 /// An entry of the list.
@@ -243,6 +265,7 @@ impl SectionRail {
     pub(in crate::frontend) fn open_at(&mut self, index: usize) {
         self.current = index;
         self.current_key = None;
+        self.indicator.reset();
         self.filtering = false;
         self.target = Some(index);
     }
@@ -256,6 +279,7 @@ impl SectionRail {
         self.jump_wait = false;
         self.glide = None;
         self.anchor = None;
+        self.relaid = true;
     }
 
     /// Keeps the section at the top of the view where it is while what is
@@ -339,7 +363,7 @@ impl SectionRail {
             self.current = index;
             self.picked = true;
             match handle.bounds_for_item(index) {
-                Some(child) if fresh && container.size.height > px(0.) => {
+                Some(child) if fresh && !self.relaid && container.size.height > px(0.) => {
                     let target = (container.top() - child.top())
                         .max(-handle.max_offset().y)
                         .min(px(0.));
@@ -370,6 +394,11 @@ impl SectionRail {
             }
         }
         self.hold_anchor(count);
+        if self.relaid {
+            // The scroll handle still has the bounds from the previous filter.
+            window.request_animation_frame();
+            return;
+        }
         if self.picked || container.size.height <= px(0.) {
             return;
         }
@@ -743,8 +772,11 @@ impl Desktop {
                 state.last_query = query;
                 state.reset_scroll();
             }
+            state.relaid |= state.visible_sections != visible_sections;
+            if state.relaid {
+                state.indicator.reset();
+            }
             state.filtering = filtering;
-            state.relaid = state.visible_sections != visible_sections;
             state.visible_sections = visible_sections;
             state.visible_cards = visible_cards;
             state.folded = folded;
@@ -752,9 +784,19 @@ impl Desktop {
                 state.current = 0;
             }
             state.follow(count, window, cx);
-            state.current_key = visible.get(state.current).map(|s| s.entry.key);
+            state.relaid = false;
+            let current_key = visible.get(state.current).map(|s| s.entry.key);
+            let offset = state.scroll.offset().y;
+            // With the scroll unchanged, a newly tracked section came from reflow.
+            if current_key != state.current_key && !state.picked && state.last_scroll == offset {
+                state.indicator.reset();
+            }
+            state.current_key = current_key;
+            state.last_scroll = offset;
         }
         let p = self.nav.palette;
+        let page_epoch = self.nav.page_epoch;
+        let ui_scale = self.nav.ui_scale;
         let state = rail(self);
         let (scroll, selected, measured) =
             (state.scroll.clone(), state.current, state.width.clone());
@@ -774,6 +816,39 @@ impl Desktop {
         // and the text wrapped back and forth).
         let threshold = NARROW + (rail_width - MIN_RAIL);
         let narrow = width <= threshold;
+        let layout = RailLayout {
+            page_epoch,
+            viewport: window.viewport_size(),
+            dpi: window.scale_factor(),
+            ui_scale,
+            card_area: scroll.bounds().size,
+            scroll_limit: scroll.max_offset().y,
+            rail_width,
+            font_epoch: theme::font_epoch(),
+            locale: argus_core::i18n::locale(),
+        };
+        if state.indicator_layout.as_ref() != Some(&layout) {
+            state.indicator.reset();
+            state.indicator_layout = Some(layout);
+        }
+        let selected_top = px(selected as f32 * (ENTRY_HEIGHT + ENTRY_GAP));
+        let selected_capsule = state.current_key.filter(|_| !narrow).map(|key| {
+            (
+                key,
+                Bounds {
+                    // The old capsule was inset from the selected row's 1 px border.
+                    origin: point(px(1.), selected_top + px(9.)),
+                    size: size(px(3.), px(18.)),
+                },
+            )
+        });
+        let capsules = state.indicator.draw(
+            selected_capsule,
+            Axis::Vertical,
+            p.accent,
+            window,
+            cx.reduce_motion(),
+        );
         let least = rail_width + GAP + CONTENT;
         let lead = if narrow { 0. } else { rail_width + GAP };
         let most = if narrow { least } else { lead + WIDEST };
@@ -958,40 +1033,23 @@ impl Desktop {
                 p.dark,
             ));
 
-        let mark = gpui_kit::base::motion::transition(
-            format!("{page}-nav-mark"),
-            selected as f32 * 38.,
-            theme::fluent(250, theme::ease_move),
-            window,
-            cx,
-        );
         let nav_items = (!rail_entries.is_empty()).then(|| {
             div()
                 .relative()
                 .flex()
                 .flex_col()
-                .gap(px(2.))
+                .gap(px(ENTRY_GAP))
                 .child(
                     div()
                         .absolute()
                         .left_0()
                         .right_0()
-                        .top(px(mark))
-                        .h(px(36.))
+                        .top(selected_top)
+                        .h(px(ENTRY_HEIGHT))
                         .rounded(px(6.))
                         .border_1()
                         .border_color(p.stroke)
-                        .bg(p.layer_strong)
-                        .child(
-                            div()
-                                .absolute()
-                                .left_0()
-                                .top(px(8.))
-                                .w(px(3.))
-                                .h(px(18.))
-                                .rounded(px(2.))
-                                .bg(p.accent),
-                        ),
+                        .bg(p.layer_strong),
                 )
                 .children(rail_entries.into_iter().enumerate().map(
                     |(index, (entry, match_count))| {
@@ -999,7 +1057,7 @@ impl Desktop {
                         let control = SharedString::from(format!("{page}-nav-{}", entry.key));
                         gpui_kit::base::Button::new(control.clone())
                             .relative()
-                            .h(px(36.))
+                            .h(px(ENTRY_HEIGHT))
                             .pl(px(NAV_LEFT))
                             .pr(px(NAV_RIGHT))
                             .gap(px(NAV_GAP))
@@ -1059,6 +1117,7 @@ impl Desktop {
                             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     },
                 ))
+                .children(capsules)
         });
         let rail_column = div()
             .absolute()

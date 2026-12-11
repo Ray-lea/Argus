@@ -1,12 +1,12 @@
-//! Icons that move: a control's icon plays one short motion when the pointer
-//! comes onto the control, and comes in anew when the control swaps it for
-//! another (pause for play).
+//! Icons that move when their controls are pointed at or swap icons (pause
+//! for play). The main navigation's Settings gear follows its pointer states.
 //!
 //! An icon is one rasterized sprite, so a motion is a transform of the whole
 //! icon: a turn, a swing, a nudge, a swell or a squash. Every motion ends on
 //! the icon exactly as it rests, drawn untransformed on whole pixels, and
 //! none repeats. Under reduced motion nothing starts.
 use super::*;
+use argus_view_logic::motion::gear::{Gear, GearState};
 use std::f32::consts::PI;
 
 /// What an icon does when its control is pointed at.
@@ -176,16 +176,191 @@ pub(super) struct Play {
 pub(super) struct IconMotions {
     plays: Rc<RefCell<HashMap<SharedString, Play>>>,
     still: Cell<bool>,
+    settings_gear: Rc<RefCell<NavSettingsGear>>,
 }
 
 impl IconMotions {
     /// Follows the interface's motion setting.
     pub(super) fn set_still(&self, still: bool) {
         self.still.set(still);
+        if still {
+            *self.settings_gear.borrow_mut() = NavSettingsGear::default();
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum GearPointer {
+    Mouse,
+    Touch(TouchId),
+}
+
+#[derive(Default)]
+struct NavSettingsGear {
+    motion: Gear,
+    pressed: Option<GearPointer>,
+    pressed_in_active_window: bool,
+    over: bool,
+}
+
+impl NavSettingsGear {
+    fn request_pose(&mut self) -> bool {
+        self.motion.set_state(if self.pressed.is_some() {
+            GearState::Pressed
+        } else if self.over {
+            GearState::PointerOver
+        } else {
+            GearState::Normal
+        })
+    }
+
+    fn press(&mut self, pointer: GearPointer, window: &Window) {
+        self.pressed = Some(pointer);
+        self.pressed_in_active_window = window.is_window_active();
+    }
+
+    fn cancel_inactive_press(&mut self, window: &Window) {
+        if self.pressed.is_some() && self.pressed_in_active_window && !window.is_window_active() {
+            self.pressed = None;
+            self.request_pose();
+        }
+    }
+
+    fn update_mouse_button(&mut self, button: Option<MouseButton>) {
+        // A move without the button also clears a press if capture was lost.
+        if self.pressed == Some(GearPointer::Mouse) && button != Some(MouseButton::Left) {
+            self.pressed = None;
+        }
+    }
+
+    fn observe_mouse<E: MouseEvent>(
+        gear: &Rc<RefCell<Self>>,
+        window: &mut Window,
+        observe: impl Fn(&mut Self, &E, &Window) + 'static,
+    ) {
+        let gear = gear.clone();
+        let view = window.current_view();
+        window.on_mouse_event(move |event: &E, phase, window, cx| {
+            if phase.capture() && !cx.reduce_motion() {
+                let mut gear = gear.borrow_mut();
+                observe(&mut gear, event, window);
+                if gear.request_pose() {
+                    cx.notify(view);
+                }
+            }
+        });
+    }
+
+    fn observe_tab(gear: Rc<RefCell<Self>>, hitbox: Hitbox, window: &mut Window) {
+        Self::observe_mouse(&gear, window, {
+            let hitbox = hitbox.clone();
+            move |gear, event: &MouseDownEvent, window| {
+                if event.button == MouseButton::Left
+                    && gear.pressed.is_none()
+                    && !window.last_input_was_touch()
+                    && hitbox.is_hovered(window)
+                {
+                    gear.press(GearPointer::Mouse, window);
+                }
+            }
+        });
+        Self::observe_mouse(&gear, window, {
+            let hitbox = hitbox.clone();
+            move |gear, event: &MouseUpEvent, window| {
+                if event.button == MouseButton::Left && gear.pressed == Some(GearPointer::Mouse) {
+                    gear.pressed = None;
+                    gear.over = hitbox.is_hovered(window);
+                }
+            }
+        });
+        Self::observe_mouse(&gear, window, {
+            let hitbox = hitbox.clone();
+            move |gear, event: &MouseMoveEvent, window| {
+                gear.over = hitbox.is_hovered(window);
+                gear.update_mouse_button(event.pressed_button);
+            }
+        });
+        Self::observe_mouse(&gear, window, |gear, event: &MouseExitEvent, _| {
+            gear.over = false;
+            gear.update_mouse_button(event.pressed_button);
+        });
+        window.observe_touch_contacts(move |event, window, cx| {
+            if cx.reduce_motion() {
+                return false;
+            }
+            let mut gear = gear.borrow_mut();
+            let pointer = GearPointer::Touch(event.id);
+            match event.phase {
+                TouchPhase::Started
+                    if gear.pressed.is_none() && hitbox.is_hovered_at(event.position, window) =>
+                {
+                    gear.over = false;
+                    gear.press(pointer, window);
+                }
+                TouchPhase::Ended | TouchPhase::Cancelled if gear.pressed == Some(pointer) => {
+                    gear.pressed = None;
+                    gear.over = false;
+                }
+                _ => return false,
+            }
+            gear.request_pose()
+        });
     }
 }
 
 impl Desktop {
+    pub(in crate::frontend) fn nav_settings_icon(&self, window: &Window) -> AnyElement {
+        let glyph = theme::glyph("SettingsIcon");
+        if self.nav.icon_motions.still.get() {
+            return glyph.into_any_element();
+        }
+        let mut gear = self.nav.icon_motions.settings_gear.borrow_mut();
+        gear.cancel_inactive_press(window);
+        let sample = gear.motion.sample(Instant::now());
+        if sample.needs_frame {
+            window.request_animation_frame();
+        }
+        if sample.degrees == 0. || sample.degrees == 360. {
+            return glyph.into_any_element();
+        }
+        glyph
+            .transform(Transformation::rotate(radians(sample.degrees.to_radians())))
+            .into_any_element()
+    }
+
+    /// Observe the tab's entire hitbox and leave input for the tab to handle.
+    pub(in crate::frontend) fn nav_settings_icon_probe(&self) -> Stateful<Div> {
+        let probe = div().id("settings-gear-probe").absolute().inset_0();
+        if self.nav.icon_motions.still.get() {
+            return probe;
+        }
+        let gear = self.nav.icon_motions.settings_gear.clone();
+        let test = self.options.test;
+        probe.child(
+            canvas(
+                |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
+                move |_, hitbox, window, cx| {
+                    if cx.reduce_motion() {
+                        return;
+                    }
+                    {
+                        let mut settings = gear.borrow_mut();
+                        settings.over = (test || window.is_window_hovered())
+                            && !window.last_input_was_touch()
+                            && hitbox.is_hovered(window);
+                        settings.cancel_inactive_press(window);
+                        settings.request_pose();
+                        // A text-only tab keeps time without scheduling frames.
+                        settings.motion.layout(Instant::now());
+                    }
+                    NavSettingsGear::observe_tab(gear, hitbox, window);
+                },
+            )
+            .absolute()
+            .inset_0(),
+        )
+    }
+
     /// The icon of the control `control`, drawn through the motion it was
     /// last set on (`icon_probe`). Without a colour it takes the text
     /// colour around it.

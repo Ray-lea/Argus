@@ -152,6 +152,9 @@ impl PolychromeSprite {
     /// Area-filter a straight-alpha image whose bounds are fixed for this paint.
     pub const STATIC_AREA_FILTER: u32 = 4;
 
+    /// Area-filter a premultiplied image whose bounds are fixed for this paint.
+    pub const STATIC_PREMULTIPLIED_AREA_FILTER: u32 = 5;
+
     /// Whether the painter reserved a layer for bounds-only animation.
     pub fn has_retained_bounds(&self) -> bool {
         matches!(

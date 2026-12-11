@@ -130,17 +130,16 @@ pub(in crate::frontend) enum HotkeyMessage {
     Warning(Vec<&'static str>, String),
 }
 
-/// The page navigation's selection mark glides to a newly chosen page; when
-/// the entries move for any other reason (the other position, the pane
-/// opening, a reflow) it is placed there at once, like the interface's
-/// Indicator. A new `epoch` starts a transition that adopts its first value.
+/// The geometry last used by the navigation indicator. A new layout takes
+/// its selected slot directly; later changes of selection can animate.
 #[derive(Clone, Copy, Default)]
 pub(in crate::frontend) struct NavMark {
     pub top: bool,
-    pub selected: usize,
-    /// The entries' container as measured.
-    pub size: Size<Pixels>,
-    pub epoch: u64,
+    pub morphing: bool,
+    pub right_to_left: bool,
+    pub dpi: f32,
+    pub ui_scale: u32,
+    pub regions: [Bounds<Pixels>; PAGES.len() + 1],
 }
 
 /// A number box's spin button held down (`::-webkit-inner-spin-button`).
@@ -1794,88 +1793,7 @@ impl Desktop {
             .into_any_element(),
         )
     }
-
-    /// Slide in from the new tab's direction. The previous page has already
-    /// been replaced, so draw the incoming content at its normal contrast
-    /// from the first frame. Cached views and the chart layer share the move.
-    pub(in crate::frontend) fn enter(
-        &self,
-        content: impl IntoElement,
-        window: &Window,
-        cx: &App,
-    ) -> AnyElement {
-        let element = div()
-            .relative()
-            .size_full()
-            .min_h_0()
-            .min_w_0()
-            .flex()
-            .flex_col()
-            .child(content);
-        if !self.page_entering(cx) {
-            self.charts.page_shift.set(Point::default());
-            return element.into_any_element();
-        }
-        // Frames that only measure layout are not presented: the slide waits.
-        let unseen = self.nav.page_unseen.clone();
-        let element = element.child(
-            canvas(
-                move |_, window, _| {
-                    if window.is_layout_only() {
-                        unseen.set(true);
-                    }
-                },
-                |_, _, _, _| {},
-            )
-            .absolute()
-            .size_0(),
-        );
-        let progress = theme::ease_enter(
-            (self.nav.page_switched.elapsed().as_secs_f32() / PAGE_ENTER.as_secs_f32()).min(1.),
-        );
-        window.request_animation_frame();
-        let shift = (1. - progress) * self.nav.page_direction;
-        let offset = if self.navigation_at_top(window) {
-            point(px(shift * 32.), px(0.))
-        } else {
-            point(px(0.), px(shift * 24.))
-        };
-        let offset = window.pixel_snap_point(offset);
-        self.charts.page_shift.set(offset);
-        // On whole device pixels and at full opacity, each frame only moves
-        // the page: the renderer copies it from the last frame.
-        super::shift::shifted(element, offset, 1.)
-            .reports_motion(PAGE_MOTION)
-            .into_any_element()
-    }
-    /// Starts the page's slide again after each frame until the entering page
-    /// has been presented, and once more after that frame. Its first frame
-    /// lays out and draws the whole page, or only measures its layout and is
-    /// not presented: counted from before it, the slide's fast start was spent
-    /// before anything showed, and the page jumped halfway in.
-    pub(in crate::frontend) fn hold_entrance(&self, window: &mut Window, cx: &mut Context<Self>) {
-        cx.on_next_frame(window, |this, window, cx| {
-            this.nav.page_switched = Instant::now();
-            if this.nav.page_unseen.replace(false) {
-                this.hold_entrance(window, cx);
-            }
-        });
-    }
-    /// Whether the page is still entering after a page change.
-    pub(in crate::frontend) fn page_entering(&self, cx: &App) -> bool {
-        !cx.reduce_motion()
-            && self.nav.page_direction != 0.
-            && self.nav.page_switched.elapsed() < PAGE_ENTER
-    }
 }
-
-/// How long a page takes to enter after a page change, as long as the
-/// navigation's selection takes to glide to its tab (`theme::ease_enter`).
-pub(in crate::frontend) const PAGE_ENTER: Duration = Duration::from_millis(250);
-
-/// The id the entering page reports its slide under: scroll containers use
-/// the address of their state, which is never 1.
-const PAGE_MOTION: usize = 1;
 
 /// The shadow of dialogs (`--shadow-flyout`); the interface's menus, lists and
 /// toasts have none.
