@@ -55,12 +55,13 @@ Argus queries Windows native APIs directly in Rust, with an interface built on G
 
 | | Argus | Windows Task Manager |
 | --- | --- | --- |
-| Switching pages and sorting | 41–232 ms | 458–1475 ms |
+| Switching pages and sorting | 28–52 ms | 127–871 ms |
+| Cold start | 739 ms | 2970 ms |
 | Resource usage history | 30 days by default; shows the busiest processes at any past moment | Performance charts show the last 60 seconds |
 | Hardware readings | CPU temperature (requires kernel sensors) and power, disk health and SMART attributes | No CPU temperature or disk health |
 | Troubleshooting | File locks, connections and ports, resource leak alerts | None; connections and file handles need Resource Monitor |
 
-Times are medians from mouse click to the target view on the same PC for four common operations; two other operations show little difference. For the full comparison and test conditions, see [Comparison with Windows Task Manager](../docs-en/start/comparison.md).
+Times are medians on an idle PC, from the mouse click (for a cold start, from launching the program) until the window shows the complete target view. On a busy PC the gap widens: sorting in Windows Task Manager takes 2.5 seconds while Argus stays under 100 ms. For the full comparison and test conditions, see [Comparison with Windows Task Manager](../docs-en/start/comparison.md).
 
 ## ✨ Features
 

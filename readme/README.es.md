@@ -59,12 +59,13 @@ Argus consulta directamente las API nativas de Windows mediante Rust. Su interfa
 
 | | Argus | Administrador de tareas de Windows |
 | --- | --- | --- |
-| Cambio de página y ordenación | 41–232 ms | 458–1475 ms |
+| Cambio de página y ordenación | 28–52 ms | 127–871 ms |
+| Arranque en frío | 739 ms | 2970 ms |
 | Historial de uso de recursos | 30 días de forma predeterminada; muestra los procesos más activos en cualquier momento pasado | Los gráficos de rendimiento muestran los últimos 60 segundos |
 | Lecturas de hardware | Temperatura de la CPU (requiere los sensores del kernel) y potencia, estado de los discos y atributos SMART | Sin temperatura de la CPU ni estado de los discos |
 | Diagnóstico | Archivos en uso, conexiones y puertos, avisos de fugas de recursos | No disponible; las conexiones y los identificadores de archivo requieren el Monitor de recursos |
 
-Los tiempos son medianas desde el clic hasta la aparición de la vista de destino en el mismo equipo para cuatro operaciones habituales; otras dos operaciones apenas difieren. La comparación completa y las condiciones de medición están en [Comparación con el Administrador de tareas de Windows](../docs-en/start/comparison.md), en inglés.
+Los tiempos son medianas en un equipo inactivo, desde el clic (en un arranque en frío, desde que se inicia el programa) hasta que la ventana muestra completa la vista de destino. En un equipo ocupado la diferencia aumenta: ordenar en el Administrador de tareas de Windows tarda 2,5 segundos, mientras que Argus sigue por debajo de 100 ms. La comparación completa y las condiciones de medición están en [Comparación con el Administrador de tareas de Windows](../docs-en/start/comparison.md), en inglés.
 
 <a id="features"></a>
 

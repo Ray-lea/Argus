@@ -59,12 +59,13 @@ Argus interroge directement les API natives de Windows en Rust. Son interface re
 
 | | Argus | Gestionnaire des tâches Windows |
 | --- | --- | --- |
-| Changement de page et tri | 41–232 ms | 458–1475 ms |
+| Changement de page et tri | 28–52 ms | 127–871 ms |
+| Démarrage à froid | 739 ms | 2970 ms |
 | Historique d’utilisation des ressources | 30 jours par défaut ; affiche les processus les plus actifs à tout moment passé | Les graphiques de performances couvrent les 60 dernières secondes |
 | Mesures matérielles | Température du CPU (capteurs du noyau requis) et puissance, état des disques et attributs SMART | Ni température du CPU ni état des disques |
 | Dépannage | Fichiers utilisés, connexions et ports, alertes de fuites de ressources | Non disponible ; connexions et handles de fichiers via le Moniteur de ressources |
 
-Les durées sont des médianes, du clic jusqu’à l’affichage de la vue cible sur le même PC, pour quatre opérations courantes ; deux autres opérations diffèrent peu. La comparaison complète et les conditions de mesure figurent dans [Comparaison avec le Gestionnaire des tâches Windows](../docs-en/start/comparison.md), en anglais.
+Les durées sont des médianes sur un PC au repos, du clic (pour un démarrage à froid, du lancement du programme) jusqu’à l’affichage complet de la vue cible. Sur un PC chargé, l’écart se creuse : le tri prend 2,5 secondes dans le Gestionnaire des tâches Windows, tandis qu’Argus reste sous les 100 ms. La comparaison complète et les conditions de mesure figurent dans [Comparaison avec le Gestionnaire des tâches Windows](../docs-en/start/comparison.md), en anglais.
 
 <a id="features"></a>
 

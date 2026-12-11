@@ -59,12 +59,13 @@ Argus fragt die nativen Windows-APIs direkt über Rust ab. Die Oberfläche verwe
 
 | | Argus | Windows-Task-Manager |
 | --- | --- | --- |
-| Seitenwechsel und Sortieren | 41–232 ms | 458–1475 ms |
+| Seitenwechsel und Sortieren | 28–52 ms | 127–871 ms |
+| Kaltstart | 739 ms | 2970 ms |
 | Verlauf der Ressourcennutzung | Standardmäßig 30 Tage; zeigt die aktivsten Prozesse zu jedem früheren Zeitpunkt | Leistungsdiagramme zeigen die letzten 60 Sekunden |
 | Hardwaremesswerte | CPU-Temperatur (erfordert Kernelsensoren) und Leistungsaufnahme, Datenträgerzustand und SMART-Attribute | Weder CPU-Temperatur noch Datenträgerzustand |
 | Fehlersuche | Dateisperren, Verbindungen und Ports, Hinweise auf Ressourcenlecks | Nicht vorhanden; Verbindungen und Dateihandles nur über den Ressourcenmonitor |
 
-Die Zeiten sind Mediane vom Mausklick bis zur Anzeige der Zielansicht auf demselben PC für vier häufige Vorgänge; zwei weitere Vorgänge unterscheiden sich kaum. Den vollständigen Vergleich und die Messbedingungen beschreibt der [Vergleich mit dem Windows-Task-Manager](../docs-en/start/comparison.md) auf Englisch.
+Die Zeiten sind Mediane auf einem PC im Leerlauf, vom Mausklick (beim Kaltstart vom Programmstart) bis zur vollständigen Anzeige der Zielansicht. Auf einem ausgelasteten PC wächst der Abstand: Das Sortieren dauert im Windows-Task-Manager 2,5 Sekunden, in Argus weiterhin unter 100 ms. Den vollständigen Vergleich und die Messbedingungen beschreibt der [Vergleich mit dem Windows-Task-Manager](../docs-en/start/comparison.md) auf Englisch.
 
 <a id="features"></a>
 

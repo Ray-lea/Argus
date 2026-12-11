@@ -59,12 +59,13 @@ O Argus consulta diretamente as interfaces nativas do Windows em Rust e constró
 
 | | Argus | Gerenciador de Tarefas do Windows |
 | --- | --- | --- |
-| Troca de página e ordenação | 41–232 ms | 458–1475 ms |
+| Troca de página e ordenação | 28–52 ms | 127–871 ms |
+| Inicialização a frio | 739 ms | 2970 ms |
 | Histórico de uso de recursos | 30 dias por padrão; mostra os processos mais ativos em qualquer momento passado | Os gráficos de desempenho mostram os últimos 60 segundos |
 | Leituras de hardware | Temperatura da CPU (requer os sensores do kernel) e potência, integridade dos discos e atributos SMART | Sem temperatura da CPU nem integridade dos discos |
 | Diagnóstico | Arquivos em uso, conexões e portas, alertas de vazamento de recursos | Não disponível; conexões e identificadores de arquivo exigem o Monitor de Recursos |
 
-Os tempos são medianas do clique até a exibição da tela de destino no mesmo PC, em quatro operações comuns; outras duas operações quase não diferem. A comparação completa e as condições de medição estão em [Comparação com o Gerenciador de Tarefas do Windows](../docs-en/start/comparison.md) (em inglês).
+Os tempos são medianas em um PC ocioso, do clique (na inicialização a frio, da abertura do programa) até a janela exibir por completo a tela de destino. Em um PC ocupado a diferença aumenta: ordenar no Gerenciador de Tarefas do Windows leva 2,5 segundos, enquanto o Argus continua abaixo de 100 ms. A comparação completa e as condições de medição estão em [Comparação com o Gerenciador de Tarefas do Windows](../docs-en/start/comparison.md) (em inglês).
 
 <a id="features"></a>
 
