@@ -237,7 +237,7 @@ pub(in crate::frontend) struct NavigationChromeState {
     pub regions: regions::Regions,
     pub nav_top: bool,
     /// The saved title bar mode: the page's title row moves into the window's
-    /// title bar where the page supports it (`Desktop::embeds_title_bar`).
+    /// title bar (`Desktop::title_bar_embedded`).
     pub title_bar_embedded: bool,
     pub nav_expanded: bool,
     pub nav_width: f32,

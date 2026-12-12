@@ -213,24 +213,10 @@ impl Desktop {
                 < self.side_nav_width() + MIN_PAGE_CONTENT_WIDTH
     }
     /// Whether the saved title bar mode applies: the page's title row moves into
-    /// the window's title bar. Only beside the side navigation, whose page bar
-    /// heads the page.
+    /// the window's title bar, leaving the page area without one. Only beside
+    /// the side navigation, whose page bar heads the page.
     pub(in crate::frontend) fn title_bar_embedded(&self, window: &Window) -> bool {
         self.nav.title_bar_embedded && !self.navigation_at_top(window)
-    }
-    /// Whether the page on screen draws its title row in the window's title bar,
-    /// leaving the page area without one.
-    pub(in crate::frontend) fn embeds_title_bar(&self, window: &Window) -> bool {
-        self.title_bar_embedded(window)
-            && matches!(
-                self.nav.page,
-                Page::Processes
-                    | Page::Performance
-                    | Page::Services
-                    | Page::Startup
-                    | Page::Network
-                    | Page::History
-            )
     }
     /// Whether the page's own controls move into "More" when the title bar's
     /// row runs out of room: the pages whose menu can act in their place.
@@ -917,7 +903,7 @@ impl Desktop {
     ) -> AnyElement {
         let p = self.nav.palette;
         let navigation_at_top = self.navigation_at_top(window);
-        let embedded = self.embeds_title_bar(window);
+        let embedded = self.title_bar_embedded(window);
         let compact_caption = caption::compact(window);
         let window_brand = if compact_caption {
             SharedString::from(argus_app::config::product_name())
@@ -1677,7 +1663,7 @@ impl Desktop {
     /// short for them, or the title bar's row without the room for them.
     fn controls_in_more(&self, window: &Window) -> bool {
         self.compact_process_toolbar(window)
-            || (self.embeds_title_bar(window) && self.nav.toolbar_fit.borrow().level >= OWN_ROW)
+            || (self.title_bar_embedded(window) && self.nav.toolbar_fit.borrow().level >= OWN_ROW)
     }
 
     /// Pages with controls of their own in the page bar (`.page-controls`).
@@ -1748,7 +1734,7 @@ impl Desktop {
             theme::font_epoch(),
             navigation_at_top,
             // The title bar holds the page's title row: its room is the row's.
-            self.embeds_title_bar(window),
+            self.title_bar_embedded(window),
             argus_core::i18n::locale() as u8,
             // The history page's live button names what a click does.
             self.nav.page == Page::History && self.history_follows()
@@ -1821,7 +1807,7 @@ impl Desktop {
     /// title bar, its row between the brand's side and the caption buttons.
     pub(in crate::frontend) fn page_bar_width(&self, window: &Window) -> Pixels {
         let viewport = window.viewport_size().width;
-        if self.embeds_title_bar(window) {
+        if self.title_bar_embedded(window) {
             viewport - caption::reserved(window) - px(12. + BAR_INSET)
         } else if self.navigation_at_top(window) {
             viewport
@@ -2402,7 +2388,7 @@ impl Render for Desktop {
         // Beside the side navigation the page bar heads the page: its row
         // (32 px and the 6 px gap below) and the controls' own row. The page
         // that holds its title row in the title bar has none.
-        let header = (!navigation_at_top && !self.embeds_title_bar(window)).then(|| {
+        let header = (!navigation_at_top && !self.title_bar_embedded(window)).then(|| {
             self.region(
                 regions::RegionKind::Header,
                 StyleRefinement::default()
