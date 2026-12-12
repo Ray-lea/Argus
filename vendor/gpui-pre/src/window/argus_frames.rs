@@ -190,9 +190,9 @@ impl Window {
         self.next_frame.layout_only = true;
     }
 
-    /// Whether this prepaint is measuring a frame that will not be presented.
+    /// Whether the current prepaint or paint belongs to a frame that will not be presented.
     pub fn is_layout_only(&self) -> bool {
-        self.invalidator.debug_assert_prepaint();
+        self.invalidator.debug_assert_paint_or_prepaint();
         self.next_frame.layout_only
     }
 }
