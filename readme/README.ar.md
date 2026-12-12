@@ -25,9 +25,9 @@
 </p>
 <!-- languages:end -->
 
-<a href="https://argustask.com/en/"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/website/ar-dark.svg"><img src="../docs/images/website/ar-light.svg" alt="الموقع الرسمي والتجربة المباشرة"></picture></a>
+<a href="https://argustask.com/ar/"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/website/ar-dark.svg"><img src="../docs/images/website/ar-light.svg" alt="الموقع الرسمي والتجربة المباشرة"></picture></a>
 
-جرّب الواجهة الكاملة والجولة الإرشادية مباشرة في المتصفح على [الموقع الرسمي](https://argustask.com/en/) دون الحاجة إلى التثبيت
+جرّب الواجهة الكاملة والجولة الإرشادية مباشرة في المتصفح على [الموقع الرسمي](https://argustask.com/ar/) دون الحاجة إلى التثبيت
 
 [![أحدث إصدار](https://img.shields.io/github/v/release/Ray-lea/Argus?include_prereleases&sort=semver&label=release&color=2f80ed)](https://github.com/Ray-lea/Argus/releases)
 [![التنزيلات](https://img.shields.io/github/downloads/Ray-lea/Argus/total?label=downloads&color=2ea44f)](https://github.com/Ray-lea/Argus/releases)
@@ -127,7 +127,7 @@
 
 ## 📦 التنزيل
 
-احصل على أحدث إصدار مستقر وقيم SHA-256 للتحقق من [صفحة التنزيل الرسمية](https://argustask.com/en/download/). وجميع الإصدارات متاحة في [GitHub Releases](https://github.com/Ray-lea/Argus/releases).
+احصل على أحدث إصدار مستقر وقيم SHA-256 للتحقق من [صفحة التنزيل الرسمية](https://argustask.com/ar/download/). وجميع الإصدارات متاحة في [GitHub Releases](https://github.com/Ray-lea/Argus/releases).
 
 | الملف | الوصف |
 | --- | --- |
