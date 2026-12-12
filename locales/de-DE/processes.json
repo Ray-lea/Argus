@@ -569,7 +569,7 @@
     "done": "Fertig",
     "showOnly": "Nur gemerkte Prozesse anzeigen",
     "showAll": "Alle Prozesse anzeigen",
-    "manage": "Gemerkte Prozesse verwalten",
+    "manage": "Gemerkte Prozesse…",
     "manageHint": "Gemerkte Prozesse lassen sich im Menü „Weitere Aktionen“ verwalten.",
     "addProcess": "Zu gemerkten hinzufügen",
     "removeProcess": "Aus gemerkten entfernen",

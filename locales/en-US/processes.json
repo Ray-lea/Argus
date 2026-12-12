@@ -569,7 +569,7 @@
     "done": "Done",
     "showOnly": "Show only featured processes",
     "showAll": "Show all processes",
-    "manage": "Manage featured processes",
+    "manage": "Featured Processes…",
     "manageHint": "Manage featured processes from the More actions menu.",
     "addProcess": "Add to featured",
     "removeProcess": "Remove from featured",

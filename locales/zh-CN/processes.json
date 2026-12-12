@@ -545,7 +545,7 @@
     "done": "完成",
     "showOnly": "仅显示关注的进程",
     "showAll": "显示全部进程",
-    "manage": "管理关注的进程",
+    "manage": "管理关注进程…",
     "manageHint": "可在“更多操作”菜单中管理关注的进程。",
     "addProcess": "添加到关注",
     "removeProcess": "取消关注",

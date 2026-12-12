@@ -545,7 +545,7 @@
     "done": "完成",
     "showOnly": "僅顯示關注的處理程序",
     "showAll": "顯示所有處理程序",
-    "manage": "管理關注的處理程序",
+    "manage": "管理關注處理程序…",
     "manageHint": "可在「更多動作」選單中管理關注的處理程序。",
     "addProcess": "加入關注",
     "removeProcess": "取消關注",

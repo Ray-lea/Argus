@@ -553,7 +553,7 @@
     "done": "完了",
     "showOnly": "注目のプロセスのみ表示",
     "showAll": "すべてのプロセスを表示",
-    "manage": "注目のプロセスを管理",
+    "manage": "注目のプロセス…",
     "manageHint": "注目のプロセスは［その他の操作］メニューから管理できます。",
     "addProcess": "注目に追加",
     "removeProcess": "注目から外す",

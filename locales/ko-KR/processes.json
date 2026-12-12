@@ -545,7 +545,7 @@
     "done": "완료",
     "showOnly": "관심 프로세스만 표시",
     "showAll": "모든 프로세스 표시",
-    "manage": "관심 프로세스 관리",
+    "manage": "관심 프로세스…",
     "manageHint": "관심 프로세스는 [추가 작업] 메뉴에서 관리할 수 있습니다.",
     "addProcess": "관심에 추가",
     "removeProcess": "관심에서 제거",
