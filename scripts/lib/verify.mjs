@@ -175,7 +175,7 @@ export function plan(files, { dependents = {}, ui = true, stepNames = null } = {
   add("translations", "pnpm", ["i18n"], why((f) => /^locales\//.test(f) || f === "scripts/i18n.mjs" || f === "resources/locales.json"));
   const scripts = why((f) => /^(scripts|tools\/window-probe\/(fixtures|scenarios))\/.*\.(mjs|ts)$/.test(f) || f === "scripts/module-cycles.json" || f === "tools/window-probe/audit-allow.json" || DOCS_LINT.test(f) || /^\.github\/workflows\//.test(f) || /^tools\/window-probe\/(steps|fixtures|scenarios)\//.test(f));
   for (const file of scripts.filter((f) => /\.mjs$/.test(f))) add(`syntax ${file}`, "node", ["--check", file], [file]);
-  add("script tests", "pnpm", ["test"], scripts);
+  add("script tests", "pnpm", ["test"], [...scripts, ...why((f) => /^tools\/build-cache\/.*\.rs$/.test(f))]);
   add("website", "pnpm", ["site:check"], why((f) => /^website\//.test(f)));
 
   // A reference added between two modules can close a dependency cycle

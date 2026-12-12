@@ -43,6 +43,7 @@ test("a script or scenario gets a syntax check and the script tests", () => {
   assert.deepEqual(names(plan(["tools/window-probe/scenarios/high-speed-scroll.json"])), ["script tests"]);
   assert.deepEqual(names(plan(["scripts/lib/ui-audit.mjs"])), ["syntax scripts/lib/ui-audit.mjs", "script tests"]);
   assert.deepEqual(names(plan(["tools/window-probe/audit-allow.json"])), ["script tests"]);
+  assert.deepEqual(names(plan(["tools/build-cache/scan.rs"])), ["script tests"]);
 });
 
 test("a Rust change formats and tests its package and lints what depends on it", () => {

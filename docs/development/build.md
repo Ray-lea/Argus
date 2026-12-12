@@ -82,6 +82,25 @@ GPUI 提供应用的 Windows manifest，声明普通权限、PerMonitorV2 DPI �
 > [!IMPORTANT]
 > 更改链接器、`RUSTFLAGS` 或工具链会触发依赖重编译。
 
+## 回收旧缓存
+
+`node scripts/build-cache.mjs` 预览各目录可回收的构建单元和字节数。加 `--apply` 执行清理，可用 `--profile` 限定一个目录。
+
+| 配置 | 目录 | 默认预算 |
+| --- | --- | ---: |
+| `debug` | `target/debug` | 40 GiB |
+| `check` | `target/rust-analyzer/debug` | 48 GiB |
+| `quick` | `target/quick` | 12 GiB |
+| `release` | `target/release` | 16 GiB |
+
+本地 `pnpm verify` 包含 Rust 测试且所有检查通过时，以及用脚本删除工作树后，每个检出目录每天最多触发一次低优先级后台清理。CI 和设置了自定义 Cargo 输出目录环境变量的会话跳过自动清理。关闭自动清理和调整各项预算见[环境变量](environment.md#构建与发布)。
+
+脚本用 `rustc` 在临时目录中编译扫描工具。扫描范围为 Cargo 1.100 布局中可识别的构建单元和增量缓存。候选包括锁文件已移除的依赖版本、至少 7 天没有写入的旧编译器产物，以及同名 crate 最近 3 份以外的增量缓存。始终保留最近写入的编译器对应的在用依赖、构建脚本的增量缓存和最近 24 小时的文件。
+
+候选距上次写入满 14 天后回收。超过预算时，另按写入时间从早到晚回收其余候选。预算为软上限，按文件长度统计，硬链接等因素会影响实际释放空间。重新使用旧分支或旧工具链时可能需要重编。
+
+构建目录正在使用、缺少 Cargo 标记或锁文件时跳过。逐项取得 Cargo 的文件锁并复查候选，再移除内容未变的目录。编辑器可在编译结束后继续加载过程宏，因此保留含可执行文件或动态库的整个构建单元。工作树、开发实例副本、配置目录顶层的程序和打包文件均保留。
+
 ## quick 构建
 
 `node scripts/build.mjs --quick` 以 `quick` 配置构建 `target/quick/argus.exe`，同样先构建并嵌入辅助程序。`target/quick` 是又一份完整的依赖缓存。
@@ -121,7 +140,7 @@ GPUI 提供应用的 Windows manifest，声明普通权限、PerMonitorV2 DPI �
 
 工作树位于仓库目录之内，沿用该目录的 rustup override。不带 `--branch` 时，工作树停在指定的提交上，默认为 `HEAD`。
 
-`--seed quick`（或 `debug`、`release`）把主工作区该配置下已编译的依赖复制过去。新工作树的首次构建只需重新编译工作区自己的 crate、vendored GPUI 和依赖它的组件库。
+`--seed quick`（或 `debug`、`release`）按新工作树的 `Cargo.lock` 中的包名筛选主工作区已编译的注册表和 Git 依赖。复制时保留文件时间，两个工作树各自写入独立副本。工作区自己的 crate、vendored GPUI 和增量缓存留给新工作树生成，依赖本地包的组件库也会重新编译。
 
 `quick` 配置下，复制约 3.4 GB，用时十几秒，首次构建约 3 分 20 秒；不复制时约 8.5 分钟（i5-13500HX，编译以低于正常的优先级运行，机器同时有其他负载）。
 
