@@ -10,9 +10,9 @@ publish = false
 anyhow = "1"
 argus-update-signature = { path = "../../crates/argus-update-signature", features = ["sign"] }
 base64 = "0.23.1"
-getrandom = "0.4"
-minisign = "0.10"
+getrandom = "0.4.4"
+minisign = "0.11.0"
 semver = "1"
 
 [dev-dependencies]
-minisign-verify = "0.3"
+minisign-verify = "0.3.2"
