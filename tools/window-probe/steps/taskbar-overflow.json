@@ -20,7 +20,8 @@
       "monitors.taskbarPanel.4.devices.0.options.0.cut":true,
       "monitors.taskbarPanel.4.devices.0.options.1.cut":false,
       "monitors.taskbarPanel.5.devices.0.options.0.cut":true,
-      "monitors.taskbarPanel.5.devices.0.options.1.cut":true
+      "monitors.taskbarPanel.5.devices.0.options.2.key":"uptime",
+      "monitors.taskbarPanel.5.devices.0.options.2.cut":true
     }},
     {"control":{"taskbarPanel":"close"},"wait":700},
     {"note":"the mark in the other styles and in one row of labels"},
