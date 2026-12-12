@@ -963,7 +963,7 @@ impl Desktop {
                 self.visibility_dialog(dialog, &modal, window, cx)
             }
             ModalKind::Featured => {
-                let dialog = self.surface(dialog, id, 480., 16., window, cx);
+                let dialog = self.surface(dialog, id, 640., 16., window, cx);
                 self.featured_dialog(dialog, &modal, window, cx)
             }
             ModalKind::Fonts => {

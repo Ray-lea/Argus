@@ -29,6 +29,14 @@ pub fn normalize(text: &str) -> Option<String> {
     (!text.is_empty() && text.chars().count() <= LONGEST).then(|| text.to_owned())
 }
 
+/// The entries a text box names: several at once when separated by `|`,
+/// commas, semicolons or line breaks, as a search or a list pasted in would be.
+pub fn entries(text: &str) -> Vec<String> {
+    text.split(['|', ',', ';', '\n', '\r', '，', '；'])
+        .filter_map(normalize)
+        .collect()
+}
+
 /// The saved entries, in the order added.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Featured {
@@ -102,11 +110,47 @@ impl Featured {
     pub fn features(&self, process: &ProcessRow) -> bool {
         self.names_executable(&process.name)
     }
+
+    /// How many of `processes` each entry names, in the entries' order.
+    pub fn running(&self, processes: &[ProcessRow]) -> Vec<usize> {
+        self.folded
+            .iter()
+            .map(|entry| {
+                processes
+                    .iter()
+                    .filter(|p| crate::search_fold::contains(&p.name, entry))
+                    .count()
+            })
+            .collect()
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Featured, LIMIT, normalize};
+    use super::{Featured, LIMIT, entries, normalize};
+
+    #[test]
+    fn a_text_box_may_name_several_entries() {
+        assert_eq!(entries(" pobt | noop |"), ["pobt", "noop"]);
+        assert_eq!(entries("a.exe, b.exe；c"), ["a.exe", "b.exe", "c"]);
+        assert_eq!(entries("argus.exe"), ["argus.exe"]);
+        assert!(entries(" | , ").is_empty());
+    }
+
+    #[test]
+    fn each_entry_counts_the_processes_it_names() {
+        let process = |name: &str| argus_core::ProcessRow {
+            name: name.into(),
+            ..Default::default()
+        };
+        let processes = [
+            process("argus.exe"),
+            process("Argus-Helper.exe"),
+            process("code.exe"),
+        ];
+        let featured = Featured::new(vec!["argus".into(), "code.exe".into(), "nsh".into()]);
+        assert_eq!(featured.running(&processes), [2, 1, 0]);
+    }
 
     #[test]
     fn entries_are_trimmed_and_kept_once() {

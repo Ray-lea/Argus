@@ -1,8 +1,8 @@
 //! Featured processes (`argus_view_logic::featured`): a list of their own,
 //! kept apart from the search box. The star in the process page's bar shows
-//! only them, or every process again; the gear beside it opens the dialog
-//! that adds and removes entries one at a time, and a process's menu adds or
-//! removes that process.
+//! only them, or every process again; the dialog under "More" adds and
+//! removes entries one at a time, and a process's menu adds or removes that
+//! process.
 use super::dialogs::Modal;
 use super::layout::anchor_probe;
 use super::*;
@@ -12,8 +12,6 @@ use widgets::{Field, Tone};
 
 /// The star button's anchor; tests reach it there (`clickAnchor`).
 pub(in crate::frontend) const FEATURED: &str = "toolbar-featured";
-/// The button beside it that opens the list's dialog.
-pub(in crate::frontend) const FEATURED_MANAGE: &str = "toolbar-featured-manage";
 /// The dialog's text box for a new entry.
 pub(in crate::frontend) const NEW_ENTRY: &str = "featuredName";
 
@@ -77,11 +75,10 @@ impl Desktop {
         self.rebuild_rows(false, cx);
     }
 
-    /// The featured processes' pair of buttons in the process page's bar,
-    /// joined into one control: the star shows only the featured processes,
-    /// or every process again, and is lit while it filters (a click while the
-    /// list is empty opens the dialog instead); the gear beside it opens the
-    /// list's dialog.
+    /// The star in the process page's bar: shows only the featured processes,
+    /// or every process again; lit while it filters. A click while the list
+    /// is empty opens the list's dialog instead; otherwise the dialog is under
+    /// "More", as it is used far less often than the filter.
     pub(in crate::frontend) fn featured_button(&self, cx: &mut Context<Self>) -> AnyElement {
         let p = self.nav.palette;
         let active = self.featured_only();
@@ -90,56 +87,30 @@ impl Desktop {
         } else {
             "processes.featured.showOnly"
         });
-        let manage = label("processes.featured.manage");
-        let star_tip = title.clone();
-        let manage_tip = manage.clone();
-        let star = self
-            .tool_button(
-                FEATURED,
-                "",
-                Some(if active { "StarFilledIcon" } else { "StarIcon" }),
-                FrontendAction::FeaturedOnly(!active),
-                active,
-                cx,
-            )
-            .selected(active)
-            .rounded_r(px(0.))
-            .when(active, |b| {
-                b.bg(p.accent.opacity(0.14))
-                    .border_color(p.accent.opacity(0.5))
-            })
-            .accessibility_label(title)
-            .tooltip(move |window, cx| widgets::tooltip(star_tip.clone(), window, cx));
-        let gear = self
-            .tool_button(
-                FEATURED_MANAGE,
-                "",
-                Some("SettingsIcon"),
-                FrontendAction::Dialog("featured".into(), json!({})),
-                false,
-                cx,
-            )
-            .w(px(26.))
-            .rounded_l(px(0.))
-            .accessibility_label(manage)
-            .tooltip(move |window, cx| widgets::tooltip(manage_tip.clone(), window, cx));
+        let tip = format!("{title}\n{}", label("processes.featured.manageHint"));
         div()
-            .flex()
+            .relative()
             .flex_shrink_0()
             .child(
-                div()
-                    .relative()
-                    .child(star)
-                    .child(anchor_probe(FEATURED, self.nav.anchors.clone())),
+                self.tool_button(
+                    FEATURED,
+                    "",
+                    Some(if active { "StarFilledIcon" } else { "StarIcon" }),
+                    FrontendAction::FeaturedOnly(!active),
+                    active,
+                    cx,
+                )
+                .selected(active)
+                .when(active, |b| {
+                    b.bg(p.accent.opacity(0.14))
+                        .border_color(p.accent.opacity(0.5))
+                })
+                .accessibility_label(title)
+                .tooltip(move |window, cx| {
+                    widgets::wrapping_tooltip(tip.clone().into(), px(320.), window, cx)
+                }),
             )
-            // The pair shares one stroke between them.
-            .child(
-                div()
-                    .relative()
-                    .ml(px(-1.))
-                    .child(gear)
-                    .child(anchor_probe(FEATURED_MANAGE, self.nav.anchors.clone())),
-            )
+            .child(anchor_probe(FEATURED, self.nav.anchors.clone()))
             .into_any_element()
     }
 
@@ -193,8 +164,8 @@ impl Desktop {
         }
     }
 
-    /// Adds the text box's entry (Enter, or "Add"). An empty box closes the
-    /// dialog, as Enter does in others.
+    /// Adds the text box's entries (Enter, or "Add"); `a|b` or a list pasted
+    /// in adds each. An empty box closes the dialog, as Enter does in others.
     pub(in crate::frontend) fn add_featured_entry(
         &mut self,
         window: &mut Window,
@@ -204,22 +175,37 @@ impl Desktop {
             return;
         };
         let text = input.read(cx).value().to_string();
-        let Some(name) = argus_view_logic::featured::normalize(&text) else {
+        let names = argus_view_logic::featured::entries(&text);
+        if names.is_empty() {
             if text.trim().is_empty() {
                 self.close_overlay(window, cx);
             }
             return;
-        };
+        }
         let mut featured = self.featured();
-        let error = if featured.has(&name) {
-            Some(label("processes.featured.duplicate"))
-        } else if !featured.add(&name) {
+        let mut added = false;
+        let mut full = false;
+        for name in &names {
+            if featured.has(name) {
+                continue;
+            }
+            if featured.add(name) {
+                added = true;
+            } else {
+                full = true;
+            }
+        }
+        let error = if full {
             Some(label("processes.featured.full"))
+        } else if !added {
+            Some(label("processes.featured.duplicate"))
         } else {
             None
         };
-        if error.is_none() {
+        if added {
             self.save_featured(&featured, cx);
+        }
+        if error.is_none() {
             input.update(cx, |state, cx| state.set_value("", window, cx));
         }
         if let Some(modal) = &mut self.overlay.modal {
@@ -228,6 +214,10 @@ impl Desktop {
         cx.notify();
     }
 
+    /// The list's dialog, laid out as "Choose columns" is: the title and what
+    /// an entry means, the box that adds entries, and the entries in a framed
+    /// list that keeps its height and scrolls, each with how many of its
+    /// processes run now and a button that removes it.
     pub(in crate::frontend) fn featured_dialog(
         &self,
         dialog: Dialog,
@@ -238,108 +228,177 @@ impl Desktop {
         let p = self.nav.palette;
         let id = modal.id;
         let featured = self.featured();
-        let mut body = div()
-            .p(px(24.))
-            .flex()
-            .flex_col()
-            .gap(px(14.))
-            .child(self.dialog_title(modal.title.clone()))
-            .child(
-                div()
-                    .text_color(p.muted)
-                    .child(label("processes.featured.description")),
-            );
-        if let Some(input) = self.overlay.forms.get(NEW_ENTRY) {
-            body = body.child(
+        let running = self
+            .snapshot
+            .as_ref()
+            .map(|snapshot| featured.running(&snapshot.processes))
+            .unwrap_or_default();
+        let growth = f32::from(theme::text_growth(13., 1.));
+        let list_height =
+            (f32::from(window.viewport_size().height) - 320. - growth * 5.).clamp(160., 360.);
+
+        let entry = self.overlay.forms.get(NEW_ENTRY).map(|input| {
+            div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .child(div().flex_1().min_w_0().child(self.text_field(
+                    input,
+                    widgets::input(input),
+                    Field::Boxed,
+                    label("processes.featured.entryHint").into(),
+                    true,
+                    window,
+                    cx,
+                )))
+                .child(
+                    self.btn(
+                        "featured-add",
+                        label("processes.featured.addEntry"),
+                        Some("PlusIcon"),
+                        Tone::Plain,
+                    )
+                    .min_w(px(96.))
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.add_featured_entry(window, cx);
+                    })),
+                )
+        });
+
+        let rows: Vec<AnyElement> = featured
+            .names()
+            .iter()
+            .enumerate()
+            .map(|(index, name)| {
+                let entry = name.clone();
+                let count = running.get(index).copied().unwrap_or(0);
+                let status = if count == 0 {
+                    label("processes.featured.notRunning")
+                } else {
+                    tr!("processes.total", count = count)
+                };
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(8.))
-                    .child(div().flex_1().min_w_0().child(self.text_field(
-                        input,
-                        widgets::input(input),
-                        Field::Boxed,
-                        label("processes.featured.placeholder").into(),
-                        true,
-                        window,
-                        cx,
-                    )))
+                    .gap(px(10.))
+                    .h(px(40.))
+                    .pl(px(14.))
+                    .pr(px(6.))
+                    .when(index > 0, |d| d.border_t_1().border_color(p.stroke))
+                    .child(icon(
+                        "StarFilledIcon",
+                        if count > 0 { p.accent } else { p.faint },
+                    ))
+                    .child(div().flex_1().min_w_0().truncate().child(name.clone()))
                     .child(
-                        self.btn(
-                            "featured-add",
-                            label("processes.featured.addEntry"),
-                            Some("PlusIcon"),
-                            Tone::Plain,
-                        )
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.add_featured_entry(window, cx);
-                        })),
-                    ),
-            );
-        }
-        body = body.when_some(modal.error.clone(), |d, error| {
-            d.child(div().text_color(p.danger).child(error))
-        });
-        let list = if featured.is_empty() {
-            div()
-                .py(px(12.))
-                .text_color(p.muted)
-                .child(label("processes.featured.emptyList"))
-        } else {
-            let mut list = div()
-                .flex()
-                .flex_col()
-                .border_1()
-                .border_color(p.stroke)
-                .rounded(px(4.));
-            for (index, name) in featured.names().iter().enumerate() {
-                let entry = name.clone();
-                list = list.child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(8.))
-                        .h(px(36.))
-                        .pl(px(12.))
-                        .pr(px(4.))
-                        .when(index > 0, |d| d.border_t_1().border_color(p.stroke))
-                        .child(icon("StarFilledIcon", p.accent))
-                        .child(div().flex_1().min_w_0().truncate().child(name.clone()))
-                        .child(
-                            div()
-                                .relative()
-                                .flex_shrink_0()
-                                .child(
-                                    self.btn_small(
-                                        format!("featured-remove-{index}"),
-                                        "",
-                                        Some("TrashIcon"),
-                                        Tone::Ghost,
-                                    )
-                                    .accessibility_label(tr!(
-                                        "processes.featured.removeEntry",
-                                        name = name.clone()
-                                    ))
-                                    .on_click(cx.listener(
-                                        move |this, _, _, cx| {
-                                            this.set_featured_names(
-                                                std::slice::from_ref(&entry),
-                                                false,
-                                                cx,
-                                            );
-                                        },
-                                    )),
-                                )
-                                .child(anchor_probe(
+                        div()
+                            .flex_shrink_0()
+                            .text_size(theme::font(12.))
+                            .text_color(p.muted)
+                            .child(status),
+                    )
+                    .child(
+                        div()
+                            .relative()
+                            .flex_shrink_0()
+                            .child(
+                                self.btn_small(
                                     format!("featured-remove-{index}"),
-                                    self.nav.anchors.clone(),
+                                    "",
+                                    Some("TrashIcon"),
+                                    Tone::Ghost,
+                                )
+                                .accessibility_label(tr!(
+                                    "processes.featured.removeEntry",
+                                    name = name.clone()
+                                ))
+                                .on_click(cx.listener(
+                                    move |this, _, _, cx| {
+                                        this.set_featured_names(
+                                            std::slice::from_ref(&entry),
+                                            false,
+                                            cx,
+                                        );
+                                    },
                                 )),
-                        ),
-                );
-            }
-            list
-        };
-        body = body.child(list);
+                            )
+                            .child(anchor_probe(
+                                format!("featured-remove-{index}"),
+                                self.nav.anchors.clone(),
+                            )),
+                    )
+                    .into_any_element()
+            })
+            .collect();
+        let scroll = scrollbar::keyed_handle("featured-entries");
+        let list = div()
+            .relative()
+            .h(px(list_height))
+            .border_1()
+            .border_color(p.stroke)
+            .rounded(px(4.))
+            .bg(p.layer)
+            .overflow_hidden()
+            .map(|d| {
+                if rows.is_empty() {
+                    d.flex()
+                        .items_center()
+                        .justify_center()
+                        .text_color(p.muted)
+                        .child(label("processes.featured.emptyList"))
+                } else {
+                    d.child(
+                        div()
+                            .id("featured-entries")
+                            .size_full()
+                            .overflow_y_scroll()
+                            .track_scroll(&scroll)
+                            .child(div().flex().flex_col().children(rows)),
+                    )
+                    .child(scrollbar::scrollbar(
+                        "featured-entries-scrollbar",
+                        &scroll,
+                        p.dark,
+                    ))
+                }
+            });
+
+        let body = div()
+            .px(px(24.))
+            .pt(px(22.))
+            .pb(px(20.))
+            .flex()
+            .flex_col()
+            .gap(px(16.))
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.))
+                    .child(self.dialog_title(modal.title.clone()))
+                    .child(
+                        div()
+                            .text_color(p.muted)
+                            .text_size(theme::font(13.))
+                            .child(label("processes.featured.description")),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.))
+                    .children(entry)
+                    .when_some(modal.error.clone(), |d, error| {
+                        d.child(
+                            div()
+                                .text_size(theme::font(12.))
+                                .text_color(p.danger)
+                                .child(error),
+                        )
+                    }),
+            )
+            .child(list);
         dialog.child(self.dialog_body(id).child(body)).footer(
             self.measure(id, 1).child(
                 self.dialog_footer().child(
