@@ -4,7 +4,7 @@
     "legend": "מיוחס",
     "idle": "סרק",
     "mode": {
-      "cpu": "מעבד",
+      "cpu": "CPU",
       "memory": "זיכרון",
       "sideBySide": "זה לצד זה",
       "stacked": "מוערם"

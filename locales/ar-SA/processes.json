@@ -4,7 +4,7 @@
     "legend": "منسوب",
     "idle": "خامل",
     "mode": {
-      "cpu": "المعالج",
+      "cpu": "CPU",
       "memory": "الذاكرة",
       "sideBySide": "جنبًا إلى جنب",
       "stacked": "مكدّس"

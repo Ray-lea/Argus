@@ -4,7 +4,7 @@
     "legend": "Віднесено",
     "idle": "Простій",
     "mode": {
-      "cpu": "ЦП",
+      "cpu": "CPU",
       "memory": "Пам'ять",
       "sideBySide": "Поруч",
       "stacked": "Стопкою"
