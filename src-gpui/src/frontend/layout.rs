@@ -224,13 +224,20 @@ impl Desktop {
         self.title_bar_embedded(window)
             && matches!(
                 self.nav.page,
-                Page::Processes | Page::Performance | Page::Services | Page::Startup
+                Page::Processes
+                    | Page::Performance
+                    | Page::Services
+                    | Page::Startup
+                    | Page::Network
             )
     }
     /// Whether the page's own controls move into "More" when the title bar's
     /// row runs out of room: the pages whose menu can act in their place.
     fn folds_controls_in_more(&self) -> bool {
-        matches!(self.nav.page, Page::Processes | Page::Services)
+        matches!(
+            self.nav.page,
+            Page::Processes | Page::Services | Page::Network
+        )
     }
     /// The expanded side navigation's right edge: drag it, use the arrow keys,
     /// Home or End, or double-click to go back to the default width.
@@ -1501,6 +1508,34 @@ impl Desktop {
                 MenuItem::new(label("shell.page.processes"), FrontendAction::CloseOverlay)
                     .icon("AppsIcon")
                     .submenu(controls),
+            );
+        }
+        // The connection page's own controls, wherever its row left them.
+        if self.nav.page == Page::Network && self.controls_in_more(window) {
+            items.push(MenuItem::separator());
+            for &mode in ConnectionView::ALL {
+                let glyph = match mode {
+                    ConnectionView::Apps => "AppsIcon",
+                    ConnectionView::List => "ListIcon",
+                };
+                items.push(
+                    MenuItem::new(
+                        label(&format!("shell.viewMode.{mode}.label")),
+                        FrontendAction::ConnectionView(mode),
+                    )
+                    .icon(glyph)
+                    .checked(self.net_lists.connection_view == mode),
+                );
+            }
+            let preference = visibility::preference(Page::Network);
+            let filtered = self.prefs.get::<bool>(preference, false);
+            items.push(
+                MenuItem::new(
+                    label("processes.visibility.toggle"),
+                    FrontendAction::Preference(preference.into(), json!(!filtered)),
+                )
+                .icon("EyeOffIcon")
+                .checked(filtered),
             );
         }
         if caption::compact(window) {
