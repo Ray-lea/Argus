@@ -453,11 +453,13 @@ fn resolve_exec_command(raw_path: &str, raw_args: &str) -> Option<(String, Optio
         return None;
     }
     let expanded_args = super::expand(raw_args.trim());
-    let unquoted = expanded_path
+    let mut unquoted = expanded_path.as_str();
+    while let Some(inner) = unquoted
         .strip_prefix('"')
         .and_then(|rest| rest.strip_suffix('"'))
-        .unwrap_or(&expanded_path)
-        .trim();
+    {
+        unquoted = inner.trim();
+    }
     if unquoted.is_empty() {
         return None;
     }
@@ -783,6 +785,20 @@ mod tests {
     fn exec_action_with_tab_separates_the_program_from_arguments() {
         let (_, exe) = resolve_exec_command("C:\\Contoso\\Missing.exe\t/arg", "").unwrap();
         assert_eq!(exe.as_deref(), Some(r"C:\Contoso\Missing.exe"));
+    }
+
+    #[test]
+    fn exec_action_with_doubled_quotes_resolves_the_program() {
+        let (command, path) =
+            resolve_exec_command(r#"""C:\Contoso\Missing.exe"""#, "--quiet").unwrap();
+        assert_eq!(path.as_deref(), Some(r"C:\Contoso\Missing.exe"));
+        assert_eq!(command, r#""C:\Contoso\Missing.exe" --quiet"#);
+
+        let executable = std::env::current_exe().unwrap();
+        let expected = executable.to_string_lossy();
+        let (_, path) = resolve_exec_command(&format!("\"\"{expected}\"\""), "").unwrap();
+        assert_eq!(path.as_deref(), Some(expected.as_ref()));
+        assert!(Path::new(path.as_deref().unwrap()).is_file());
     }
 
     #[test]
