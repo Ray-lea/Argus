@@ -846,6 +846,20 @@ export async function checkWindowCaptionWithExpandedSideNavigation(browser, base
             const bounds = control.getBoundingClientRect();
             return { label: control.getAttribute("aria-label") ?? control.title, insideWindow: bounds.left >= windowBounds.left && bounds.right <= windowBounds.right };
           }),
+          statusNarrow: app.querySelector(".a-status").classList.contains("is-narrow"),
+          ...Object.fromEntries(
+            [
+              ["pauseInsideWindow", ".a-status .a-refresh-pause"],
+              ["privilegeIconInsideWindow", ".a-status .a-privilege svg"],
+            ].map(([key, selector]) => {
+              const bounds = app.querySelector(selector).getBoundingClientRect();
+              return [key, bounds.width > 0 && bounds.left >= windowBounds.left && bounds.right <= windowBounds.right];
+            }),
+          ),
+          refreshClipped: (() => {
+            const pill = app.querySelector(".a-status .a-refresh");
+            return pill.scrollWidth > pill.clientWidth;
+          })(),
           closeInsideWindow:
             closeBounds.left >= windowBounds.left - 1 && closeBounds.right <= windowBounds.right + 1 &&
             closeButton.getClientRects().length > 0,
@@ -854,18 +868,37 @@ export async function checkWindowCaptionWithExpandedSideNavigation(browser, base
           navLeft: app.classList.contains("is-nav-left"),
           navOpen: app.classList.contains("is-nav-open"),
           navDirection: getComputedStyle(app.querySelector(".a-frame")).flexDirection,
+          navWidth: Number(app.querySelector(".a-nav-splitter")?.getAttribute("aria-valuenow")),
+          navShownWidth: Number.parseFloat(getComputedStyle(app).getPropertyValue("--a-rail")),
+          layoutWidth: Number.parseFloat(getComputedStyle(appWindow).width),
           appWindowWidth: appWindowBounds.width,
         };
       });
       assert(scenario.narrow.statusControls.every((control) => control.label && control.insideWindow), "The status controls fit and keep their accessible names");
+      // As in the app (layout.rs `statusbar_narrow`), the status bar keeps only
+      // the icons of its badges and of the refresh control while its column is
+      // narrower than the bar with their names: at 150 % the 256 px page is.
+      assert.equal(scenario.narrow.statusNarrow, scalePercent !== 100, "The status bar drops its names only where they do not fit");
+      assert(!scenario.narrow.refreshClipped, "The refresh control is not cut off");
+      assert(scenario.narrow.pauseInsideWindow, "The pause button stays inside the window");
+      assert(scenario.narrow.privilegeIconInsideWindow, "The privilege icon stays inside the window");
       assert.equal(scenario.narrow.windowWidth, 640, "The window keeps the 640px minimum width");
       assert.equal(scenario.narrow.windowHeight, 480, "The window keeps the 480px minimum height");
       // offsetWidth is whole pixels: 640 px at 150 % reads 640 / 427.
       assert(Math.abs(scenario.narrow.appScale - scalePercent / 100) < 0.005, "The selected interface scale reaches the window");
-      // navDirection is recorded, not asserted: below 760 px the demo moves the
-      // side navigation to the top (replica.css), where the app keeps it beside
-      // the page down to its width plus 160 px.
       assert(scenario.narrow.navLeft && scenario.narrow.navOpen, "The selected and expanded side navigation stays saved");
+      // As in the app (layout.rs), the side navigation moves to the top only
+      // while the window is narrower than it plus 160 px (`navigation_at_top`),
+      // and beside the page narrows while the page would be under 256 px
+      // (`visible_side_nav_width`): at 150 % the 427 px window keeps the
+      // expanded 184 px navigation beside the page, drawn 171 px wide.
+      assert.equal(scenario.narrow.navWidth, 184, "The expanded navigation keeps its saved 184px width");
+      assert(scenario.narrow.layoutWidth >= scenario.narrow.navWidth + 160, "The smallest window leaves the page beside the navigation 160px or more");
+      assert.equal(scenario.narrow.navDirection, "row", "The smallest window keeps the expanded side navigation beside the page");
+      assert(
+        Math.abs(scenario.narrow.navShownWidth - Math.min(scenario.narrow.navWidth, scenario.narrow.layoutWidth - 256)) < 0.01,
+        "The side navigation narrows to leave the page 256px, as in the app",
+      );
       assert(scenario.narrow.closeInsideWindow, "The close button stays fully inside the window");
       assert(scenario.narrow.allCaptionButtonsInsideWindow, "Every caption button stays inside the window");
       assert(scenario.narrow.captionButtons.every((button) => button.hit), "Every caption button can receive a pointer click");
@@ -923,6 +956,7 @@ export async function checkWindowCaptionWithExpandedSideNavigation(browser, base
           navDirection: getComputedStyle(app.querySelector(".a-frame")).flexDirection,
           navWidth: getComputedStyle(app).getPropertyValue("--a-rail").trim(),
           railWidth: app.querySelector(".a-nav-pane").getBoundingClientRect().width / appScale,
+          statusNarrow: app.querySelector(".a-status").classList.contains("is-narrow"),
         };
       });
       assert.equal(scenario.wide.windowWidth, 1200, "The expanded window reaches 1200px");
@@ -932,6 +966,7 @@ export async function checkWindowCaptionWithExpandedSideNavigation(browser, base
       assert.equal(scenario.wide.navDirection, "row", "The expanded window restores the left navigation layout");
       assert.equal(scenario.wide.navWidth, "184px", "The expanded navigation restores its saved 184px width");
       assert(Math.abs(scenario.wide.railWidth - 184) < 0.5, "The restored rail occupies its saved width");
+      assert(!scenario.wide.statusNarrow, "The expanded window restores the status bar's names");
       assert(scenario.wide.pinVisible, "The expanded caption restores its pin button");
       assert.equal(scenario.wide.pinPressed, "true", "The restored button reflects the last pin choice");
       assert(scenario.wide.allCaptionButtonsInsideWindow, "The expanded caption buttons stay inside the window");
