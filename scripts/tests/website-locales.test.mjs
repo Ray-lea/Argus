@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
-import { choiceKeys, languages, localized, languageOfPath, notesLanguage, offeredLanguage, offerMark, offerMarkKey, offers, preferredLanguage } from "../../website/src/lib/languages.ts";
+import { choiceKeys, dateLocale, languages, textDirection, localized, languageOfPath, notesLanguage, offeredLanguage, offerMark, offerMarkKey, offers, preferredLanguage } from "../../website/src/lib/languages.ts";
 import { translateValue } from "../../website/src/lib/translate.ts";
 import { labelTables, translateHtml } from "../../website/scripts/translate-html.mjs";
 import { prepareReplicaCatalogs } from "../../website/scripts/locales.mjs";
@@ -24,7 +24,15 @@ test("the demo's system choice follows the first supported browser language", ()
   assert.equal(preferredLanguage(["ja-JP"]), "ja");
   assert.equal(preferredLanguage(["ko-KR"]), "ko");
   assert.equal(preferredLanguage(["tr-TR"]), "tr");
+  assert.equal(preferredLanguage(["ar-EG"]), "ar");
+  assert.equal(preferredLanguage(["ar_AE"]), "ar");
+  assert.equal(preferredLanguage(["ar"]), "ar");
   assert.equal(preferredLanguage(["pt-BR"]), "en");
+});
+test("Arabic pages read right to left and date in the Gregorian calendar", () => {
+  assert.equal(textDirection("ar"), "rtl");
+  assert.equal(textDirection("en"), "ltr");
+  assert.match(new Date(Date.UTC(2026, 11, 13)).toLocaleDateString(dateLocale("ar"), { year: "numeric" }), /2026/);
 });
 test("a page offers the visitor's language until one is chosen or the offer is closed", () => {
   assert.equal(offeredLanguage("zh", null, null, ["en-US", "zh-CN"]), "en");
