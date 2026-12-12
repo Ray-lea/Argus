@@ -285,10 +285,6 @@ impl Desktop {
                     .pl(px(14.))
                     .pr(px(6.))
                     .when(index > 0, |d| d.border_t_1().border_color(p.stroke))
-                    .child(icon(
-                        "StarFilledIcon",
-                        if count > 0 { p.accent } else { p.faint },
-                    ))
                     .child(div().flex_1().min_w_0().truncate().child(name.clone()))
                     .child(
                         div()
