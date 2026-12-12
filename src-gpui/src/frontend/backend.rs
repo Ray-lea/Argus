@@ -1892,9 +1892,11 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        input.update(cx, |state, cx| state.focus(window, cx));
-        window.defer(cx, |window, cx| {
-            window.dispatch_action(Box::new(gpui_kit::component::input::SelectAll), cx);
+        input.update(cx, |state, cx| {
+            state.focus(window, cx);
+            // Selecting the state itself works while the destination page is
+            // not yet in the rendered dispatch tree.
+            state.select_all(window, cx);
         });
     }
 

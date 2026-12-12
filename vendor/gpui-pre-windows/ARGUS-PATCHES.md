@@ -4,27 +4,19 @@ DirectWrite fallback faces that share a family name with a listed face keep thei
 
 In bidirectional runs, `latin_digit` preserves ASCII digits and numeric punctuation when DirectWrite substitutes contextual glyphs. The renderer uses the replacement glyph's advance and repositions the following runs. The runs sort into visual order by where DirectWrite put them (`RendererContext::native_lefts`), not by the shifted lefts, so a narrower digit cannot move a later run ahead of an Arabic run. Arabic-Indic code points keep their original glyphs.
 
-The page transition captures only the marked paint of the last successfully
-submitted scene. `src/page_paint.rs` draws the selected primitives, including
-chart sprites, into a Direct3D target. On opaque windows it keeps the solid
-backdrop under RGB subpixel text. `src/page_paint_atlas.rs`
-copies its viewport to the atlas on the GPU, and releases the tile when
-the last capture or cached scene lets go. The static premultiplied sprite
+The page transition captures only the marked paint of the last scene whose
+presentation was committed to the compositor. A successful swap-chain flip and
+a committed DirectComposition visual report `PresentOutcome::Committed`; a
+non-error `Present1` status that does not flip reports `Unflipped` and leaves
+captures unavailable. `src/page_paint.rs` draws the selected primitives,
+including chart sprites, into a Direct3D target. On opaque windows it keeps the
+solid backdrop under RGB subpixel text. `src/page_paint_atlas.rs`
+copies its viewport to the atlas on the GPU, and releases the tile when the
+last capture or cached scene lets go. The static premultiplied sprite
 fades the combined page and stays off the moving chart path. Exit frames are
 presented in full to keep the page's pose consistent across the swap chain.
-Captures become unavailable after device changes, resizes and skipped or
-deferred presents.
-
-The page transition captures only the marked paint of the last successfully
-submitted scene. `src/page_paint.rs` draws the selected primitives, including
-chart sprites, into a Direct3D target. On opaque windows it keeps the solid
-backdrop under RGB subpixel text. `src/page_paint_atlas.rs`
-copies its viewport to the atlas on the GPU, and releases the tile when
-the last capture or cached scene lets go. The static premultiplied sprite
-fades the combined page and stays off the moving chart path. Exit frames are
-presented in full to keep the page's pose consistent across the swap chain.
-Captures become unavailable after device changes, resizes and skipped or
-deferred presents.
+Captures become unavailable after device changes, resizes, skipped, deferred
+and unflipped presents.
 
 When stationary foreground ink lies apart from a moving chart band, the
 compositor copies that disjoint rectangle from the completed frame into the

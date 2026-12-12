@@ -235,6 +235,15 @@ impl Desktop {
                     "atEnd":about_max > 0.5 && (about_offset-about_max).abs() < 0.5},
                 "settingsScrollY":f32::from(self.nav.settings_rail.scroll.max_offset().y),"settingsTop":self.nav.settings_rail.scroll.top_item(),"sections":self.section_rail_state()});
             layout["keyboardFocus"] = json!(self.keyboard_focus_state(window, cx));
+            layout["settingsSearchSelection"] = self
+                .overlay
+                .inputs
+                .get("settingsSearch")
+                .map(|input| {
+                    let selection = input.read(cx).selected_range();
+                    json!([selection.start, selection.end])
+                })
+                .unwrap_or(Value::Null);
             // The rows picked together with the selected one (`picks`).
             layout["pickedRows"] = json!(
                 self.picked_rows()

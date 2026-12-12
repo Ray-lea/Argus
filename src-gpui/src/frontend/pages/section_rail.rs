@@ -579,10 +579,12 @@ impl Desktop {
             "cards": { "settings": cards("settings"), "components": cards("components") },
             "search": {
                 "settings": {
+                    "value": &self.nav.settings_rail.last_query,
                     "sections": &self.nav.settings_rail.visible_sections,
                     "cards": self.nav.settings_rail.visible_cards,
                 },
                 "components": {
+                    "value": &self.nav.components_rail.last_query,
                     "sections": &self.nav.components_rail.visible_sections,
                     "cards": self.nav.components_rail.visible_cards,
                 },

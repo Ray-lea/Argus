@@ -253,7 +253,7 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 ### 页面切换
 
-启用界面动画且旧页可捕获时，顶级页面切换按 WinUI 的前进动画绘制；减少动态效果或捕获不可用时，路由直接切换。侧栏的旧页在 150 ms 内淡出，新页用 300 ms 从下方滑入。顶部导航按页签顺序决定左右方向，旧页在 150 ms 后隐藏，新页用 300 ms 从另一侧滑入。 [WinUI 页面过渡源码](https://github.com/microsoft/microsoft-ui-xaml/blob/1b5b1a0ccc05ce5c8b5931dc303666975b57f498/src/dxaml/phone/lib/ThemeTransitions.cpp#L1515)
+启用界面动画且旧页可捕获时，顶级页面切换按 WinUI 的前进动画绘制；减少动态效果或捕获不可用时，路由直接切换。侧栏的旧页在 150 ms 内淡出，新页用 300 ms 从下方滑入。顶部导航按页签顺序决定左右方向，旧页在 150 ms 后隐藏，新页用 300 ms 从另一侧滑入。页面内元素切换与顶级路由分开：设备详情和图表沿选择方向用 250 ms 滑入，快速内容状态与菜单过渡用 167 ms；减少动态效果时直接切换。 [WinUI 页面过渡源码](https://github.com/microsoft/microsoft-ui-xaml/blob/1b5b1a0ccc05ce5c8b5931dc303666975b57f498/src/dxaml/phone/lib/ThemeTransitions.cpp#L1515)
 
 路由在收到页面动作时切换。离场画面取自上一帧的页面正文、独立图表层和关于页点阵层。这些绘制段合成到一张局部纹理，在页面视口内绘制。实色窗口内的纹理带有子像素文字所需的底色。输入和辅助功能由当前页面管理。
 

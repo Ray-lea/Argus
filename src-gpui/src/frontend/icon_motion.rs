@@ -269,7 +269,7 @@ impl NavSettingsGear {
             move |gear, event: &MouseUpEvent, window| {
                 if event.button == MouseButton::Left
                     && gear.pressed == Some(GearPointer::Mouse)
-                    && !crate::platform::left_mouse_button_is_down()
+                    && !crate::platform::primary_mouse_button_is_down()
                 {
                     gear.pressed = None;
                     gear.over = hitbox.is_hovered(window);

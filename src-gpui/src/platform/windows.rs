@@ -107,13 +107,19 @@ pub(crate) fn system_motion() -> bool {
     crate::shell::animations_enabled()
 }
 
-/// Whether the physical left mouse button is currently down.
-pub(crate) fn left_mouse_button_is_down() -> bool {
-    let state = unsafe {
-        windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(
-            windows::Win32::UI::Input::KeyboardAndMouse::VK_LBUTTON.0 as i32,
+/// Whether the physical button mapped to logical Left is currently down.
+pub(crate) fn primary_mouse_button_is_down() -> bool {
+    let vk = if unsafe {
+        windows::Win32::UI::WindowsAndMessaging::GetSystemMetrics(
+            windows::Win32::UI::WindowsAndMessaging::SM_SWAPBUTTON,
         )
+    } != 0
+    {
+        windows::Win32::UI::Input::KeyboardAndMouse::VK_RBUTTON.0 as i32
+    } else {
+        windows::Win32::UI::Input::KeyboardAndMouse::VK_LBUTTON.0 as i32
     };
+    let state = unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(vk) };
     (state as u16 & 0x8000) != 0
 }
 /// `pid`'s front-most taskbar window, its handle and placement, or `None`

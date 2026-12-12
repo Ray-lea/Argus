@@ -3,7 +3,7 @@ use super::*;
 impl DirectXRenderer {
     pub(crate) fn record_page_paint(&mut self, scene: &Scene, outcome: &Result<PresentOutcome>) {
         self.presented_page = (!self.skip_draws
-            && matches!(outcome, Ok(PresentOutcome::Presented)))
+            && matches!(outcome, Ok(PresentOutcome::Committed)))
         .then_some((scene.paint_revision, [self.width, self.height]));
     }
 

@@ -1187,7 +1187,7 @@ impl PlatformWindow for WindowsWindow {
         let outcome = renderer.draw(scene, self.state.background_appearance.get());
         renderer.record_page_paint(scene, &outcome);
         match outcome {
-            Ok(PresentOutcome::Presented) => {}
+            Ok(PresentOutcome::Committed | PresentOutcome::Unflipped) => {}
             Ok(PresentOutcome::Busy) => {
                 self.state.present_retry_pending.set(true);
                 self.state.frame_demand.request();

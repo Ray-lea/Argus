@@ -1,5 +1,5 @@
 {
-  "about": "检查各页面的搜索快捷键（Ctrl+F 与 /）及搜索框聚焦后切页的焦点交还：服务、启动、连接页留在当前页聚焦标题栏搜索框（服务页另测 / 键），历史页系统历史聚焦进程表搜索框、进程观察子页无搜索框时回退到进程页，设置页与组件页聚焦左侧分组搜索框，性能页与关于页转到进程页并聚焦标题栏搜索框；进程页聚焦搜索框后按 Ctrl+2 切到性能页时焦点交回页面本身、再按 Ctrl+1 仍可切回进程页，设置页分组搜索框聚焦后按 Ctrl+Tab 切页同样交回焦点并保持快捷键可用。另测从进程页在同一批按键内切到设置页和历史页后立刻按 Ctrl+F，确认页面离场结束时搜索框仍获得焦点。依赖 `page`、`preference`、`keys` 控制及 `inspectLayout` 的 `page`、`keyboardFocus`（`titleSearch`、`settingsSearch`、`componentsSearch`、`historySearch`、`page`、`other` 或 `null`）字段。",
+  "about": "检查各页面的搜索快捷键（Ctrl+F 与 /）及搜索框聚焦后切页的焦点交还：服务、启动、连接页留在当前页聚焦标题栏搜索框（服务页另测 / 键），历史页系统历史聚焦进程表搜索框、进程观察子页无搜索框时回退到进程页，设置页与组件页聚焦左侧分组搜索框，性能页与关于页转到进程页并聚焦标题栏搜索框；进程页聚焦搜索框后按 Ctrl+2 切到性能页时焦点交回页面本身、再按 Ctrl+1 仍可切回进程页，设置页分组搜索框聚焦后按 Ctrl+Tab 切页同样交回焦点并保持快捷键可用。另测从进程页在同一批按键内切到设置页和历史页后立刻按 Ctrl+F，确认页面离场结束时搜索框仍获得焦点；设置页先保留 abc，离场中 Ctrl+F 后断言选区覆盖旧文本。依赖 `page`、`preference`、`keys` 控制及 `inspectLayout` 的 `page`、`keyboardFocus`（`titleSearch`、`settingsSearch`、`componentsSearch`、`historySearch`、`page`、`other` 或 `null`）字段。",
   "window": [1200, 760],
   "steps": [
     { "control": { "page": "services", "pointerOutside": true }, "wait": 300 },
@@ -36,9 +36,13 @@
 
     { "control": { "page": "settings" }, "wait": 300 },
     { "inspect": "layout", "label": "settings-ready", "expect": { "page": "settings", "keyboardFocus": "page" } },
+    { "control": { "formValues": { "settingsSearch": "abc" }, "pointerOutside": true }, "wait": 300 },
+    { "control": { "keys": ["ctrl-f"] }, "wait": 300 },
+    { "inspect": "layout", "label": "settings-normal-select", "expect": { "page": "settings", "keyboardFocus": "settingsSearch", "settingsSearchSelection": [0, 3] } },
     { "control": { "page": "processes", "pointerOutside": true }, "wait": 300 },
-    { "control": { "keys": ["ctrl-8", "ctrl-f"] }, "wait": 300 },
-    { "inspect": "layout", "label": "settings-exit-search", "expect": { "page": "settings", "keyboardFocus": "settingsSearch" } },
+    { "control": { "keys": ["ctrl-8"] }, "wait": 50 },
+    { "control": { "keys": ["ctrl-f"] }, "wait": 300 },
+    { "inspect": "layout", "label": "settings-exit-search", "expect": { "page": "settings", "keyboardFocus": "settingsSearch", "settingsSearchSelection": [0, 3] } },
     { "control": { "page": "processes", "pointerOutside": true }, "wait": 300 },
     { "control": { "keys": ["ctrl-6", "ctrl-f"] }, "wait": 300 },
     { "inspect": "layout", "label": "history-exit-search", "expect": { "page": "history", "keyboardFocus": "historySearch" } },
