@@ -531,5 +531,23 @@
     "maximize": "最大化",
     "close": "關閉視窗",
     "copyTitle": "複製標題"
+  },
+  "featured": {
+    "title": "關注的處理程序",
+    "description": "逐項新增需要關注的程式。處理程序的檔案名稱包含所填文字即視為關注，不區分大小寫，例如 argus 包括 argus.exe 與 argus-helper.exe。",
+    "placeholder": "程式檔案名稱或其中一部分，例如 argus.exe",
+    "addEntry": "新增",
+    "removeEntry": "移除「{name}」",
+    "emptyList": "尚無關注的處理程序",
+    "duplicate": "此項目已在清單中。",
+    "full": "最多可關注 100 項。",
+    "done": "完成",
+    "showOnly": "僅顯示關注的處理程序",
+    "showAll": "顯示所有處理程序",
+    "tip": "按一下滑鼠右鍵可管理關注的處理程序。",
+    "manage": "管理關注的處理程序",
+    "addProcess": "加入關注",
+    "removeProcess": "取消關注",
+    "none": "關注的處理程序均未執行。"
   }
 }

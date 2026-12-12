@@ -563,5 +563,23 @@
     "maximize": "Agrandir",
     "close": "Fermer la fenêtre",
     "copyTitle": "Copier le titre"
+  },
+  "featured": {
+    "title": "Processus suivis",
+    "description": "Ajoutez un à un les programmes à garder à l’œil. Un processus est suivi lorsque son nom de fichier contient une entrée, sans tenir compte de la casse : argus couvre argus.exe et argus-helper.exe.",
+    "placeholder": "Nom de fichier ou une partie, par ex. argus.exe",
+    "addEntry": "Ajouter",
+    "removeEntry": "Retirer « {name} »",
+    "emptyList": "Aucun processus suivi pour l’instant",
+    "duplicate": "Cette entrée figure déjà dans la liste.",
+    "full": "Vous pouvez suivre 100 entrées au maximum.",
+    "done": "Terminé",
+    "showOnly": "Afficher uniquement les processus suivis",
+    "showAll": "Afficher tous les processus",
+    "tip": "Clic droit pour gérer les processus suivis.",
+    "manage": "Gérer les processus suivis",
+    "addProcess": "Ajouter aux suivis",
+    "removeProcess": "Retirer des suivis",
+    "none": "Aucun des processus suivis n’est en cours d’exécution."
   }
 }

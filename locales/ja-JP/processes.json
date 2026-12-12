@@ -539,5 +539,23 @@
     "maximize": "最大化",
     "close": "ウィンドウを閉じる",
     "copyTitle": "タイトルをコピー"
+  },
+  "featured": {
+    "title": "注目のプロセス",
+    "description": "注目するプログラムを 1 つずつ追加します。ファイル名に項目の文字列を含むプロセスが対象です（大文字と小文字は区別しません）。例: argus は argus.exe と argus-helper.exe を含みます。",
+    "placeholder": "ファイル名またはその一部（例: argus.exe）",
+    "addEntry": "追加",
+    "removeEntry": "「{name}」を削除",
+    "emptyList": "注目のプロセスはまだありません",
+    "duplicate": "この項目は既に一覧にあります。",
+    "full": "注目できる項目は最大 100 件です。",
+    "done": "完了",
+    "showOnly": "注目のプロセスのみ表示",
+    "showAll": "すべてのプロセスを表示",
+    "tip": "右クリックで注目のプロセスを管理します。",
+    "manage": "注目のプロセスを管理",
+    "addProcess": "注目に追加",
+    "removeProcess": "注目から外す",
+    "none": "注目のプロセスはどれも実行されていません。"
   }
 }

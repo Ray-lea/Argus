@@ -1159,6 +1159,7 @@ impl Desktop {
                     })
                     .collect();
                 row.child(self.segments("process-view", views, cx))
+                    .child(self.featured_button(cx))
                     .child(self.visibility_controls(cx))
                     .child(self.details_button(cx))
             }
@@ -1321,6 +1322,15 @@ impl Desktop {
             let preference = visibility::preference(Page::Processes);
             let filtered = self.prefs.get::<bool>(preference, false);
             controls.push(MenuItem::separator());
+            let featured_only = self.featured_only();
+            controls.push(
+                MenuItem::new(
+                    label("processes.featured.showOnly"),
+                    FrontendAction::FeaturedOnly(!featured_only),
+                )
+                .icon("StarIcon")
+                .checked(featured_only),
+            );
             controls.push(
                 MenuItem::new(
                     label("processes.visibility.toggle"),
@@ -1365,6 +1375,15 @@ impl Desktop {
         if self.nav.page == Page::History {
             items.push(MenuItem::separator());
             items.extend(self.history_more_items());
+        }
+        if self.nav.page == Page::Processes {
+            items.push(
+                MenuItem::new(
+                    label("processes.featured.manage"),
+                    FrontendAction::Dialog("featured".into(), json!({})),
+                )
+                .icon("StarIcon"),
+            );
         }
         if self.nav.page == Page::Services {
             items.push(

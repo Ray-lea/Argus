@@ -66,6 +66,7 @@ impl Desktop {
                         sections: &self.process.sections,
                         hosted: &self.hosted_services(),
                         visibility: self.visibility_rules(Page::Processes).as_ref(),
+                        featured: self.featured_filter().as_ref(),
                         users: users.as_ref(),
                         user_folds: &self.process.user_folds,
                         open: false,

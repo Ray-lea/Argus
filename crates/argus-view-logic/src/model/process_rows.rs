@@ -308,11 +308,7 @@ pub(super) fn group_rows(
     user: Option<&UserGroup>,
 ) -> Listed {
     let processes = &snapshot.processes;
-    let visible = |idx: u32| {
-        options
-            .visibility
-            .is_none_or(|rules| !rules.hides_process(&processes[idx as usize]))
-    };
+    let visible = |idx: u32| super::shown_process(options, &processes[idx as usize]);
     // Inside a user's group, keys shared between groups name the group too.
     let scoped = |key: String| match user {
         Some(group) => scoped_key(&key, &group.id),
@@ -788,6 +784,7 @@ mod tests {
                 sections: &none,
                 hosted: &hosted,
                 visibility: None,
+                featured: None,
                 users,
                 user_folds: &none,
                 open: false,
@@ -1174,6 +1171,7 @@ mod tests {
                 sections: &none,
                 hosted: &hosted,
                 visibility: None,
+                featured: None,
                 users: None,
                 user_folds: &none,
                 open: false,
@@ -1322,6 +1320,7 @@ mod tests {
                 sections: &none,
                 hosted: &hosted,
                 visibility: None,
+                featured: None,
                 users: None,
                 user_folds: &none,
                 open: true,
