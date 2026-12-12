@@ -23,6 +23,7 @@ pub mod model;
 pub mod monitor_projection;
 pub mod page;
 pub mod prefs;
+pub mod rate_scale;
 pub mod reading_card;
 pub mod regional;
 pub mod search_fold;
