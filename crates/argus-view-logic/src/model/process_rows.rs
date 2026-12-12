@@ -1250,6 +1250,78 @@ mod tests {
     }
 
     #[test]
+    fn the_type_and_the_app_mark_follow_task_managers_apps() {
+        use crate::model::AppMark;
+        let mut explorer = process(30, 1, 3, "explorer", 0.);
+        explorer["appWindow"] = json!(true);
+        let mut browser = process(40, 1, 4, "browser", 0.);
+        browser["appWindow"] = json!(true);
+        let mut settings = process(60, 1, 7, "settings", 0.);
+        settings["frozen"] = json!(true);
+        settings["listedApp"] = json!(true);
+        let mut core = process(70, 1, 8, "core", 0.);
+        core["windowsCore"] = json!(true);
+        let snapshot = windowed(
+            &[
+                explorer,
+                browser,
+                process(41, 40, 5, "browser", 0.),
+                process(50, 1, 6, "service", 0.),
+                settings,
+                core,
+            ],
+            &[
+                (30, 0x30, "Pictures"),
+                (30, 0x31, "Documents"),
+                (40, 0x40, "News"),
+            ],
+        );
+        let browser_key = app_key(&snapshot.processes, &snapshot.processes[1]);
+        let open = HashSet::from([browser_key.clone()]);
+        let rows = listed(&snapshot, ProcessView::Apps, ProcessColumn::Type, &open);
+        let row = |key: &str| rows.iter().find(|row| row.key == key).unwrap();
+        let kind = |key: &str| row(key).column_text(ProcessColumn::Type);
+        // A group is an app if any of its processes is; unfolded, only that
+        // process is.
+        assert_eq!(kind(&browser_key), Some("apps"));
+        assert_eq!(kind("40:4"), Some("apps"));
+        assert_eq!(kind("41:5"), Some("background"));
+        assert_eq!(kind("30:3"), Some("apps"));
+        assert_eq!(kind("50:6"), Some("background"));
+        assert_eq!(kind("60:7"), Some("apps"));
+        assert_eq!(kind("70:8"), Some("windows"));
+        assert_eq!(kind("w:64"), None);
+
+        assert_eq!(row(&browser_key).app_mark(), Some(AppMark::Windows));
+        assert_eq!(row("40:4").app_mark(), Some(AppMark::Windows));
+        assert_eq!(row("41:5").app_mark(), None);
+        assert_eq!(row("50:6").app_mark(), None);
+        assert_eq!(row("60:7").app_mark(), Some(AppMark::Suspended));
+        assert_eq!(row("w:64").app_mark(), None);
+        assert_eq!(row("30:3").app_window_count(), 2);
+        assert_eq!(row(&browser_key).app_window_count(), 1);
+        assert_eq!(row("60:7").app_window_count(), 0);
+
+        // Sorted by type in the order the list sorted by name files them
+        // (here descending), equal types by name.
+        let shown = keys(&rows);
+        let at = |key: &str| shown.iter().position(|shown| *shown == key).unwrap();
+        assert!(at("70:8") < at("50:6"));
+        assert!(at("50:6") < at(&browser_key));
+        assert!(at(&browser_key) < at("30:3"));
+        assert!(at("30:3") < at("60:7"));
+
+        // A heading has no type and no mark.
+        let named = listed(&snapshot, ProcessView::Apps, ProcessColumn::Name, &open);
+        let headings: Vec<_> = named.iter().filter(|row| row.section.is_some()).collect();
+        assert!(!headings.is_empty());
+        for heading in headings {
+            assert_eq!(heading.column_text(ProcessColumn::Type), None);
+            assert_eq!(heading.app_mark(), None);
+        }
+    }
+
+    #[test]
     fn a_window_without_a_title_goes_by_its_app_and_an_exited_pid_owns_none() {
         let mut stale = process(30, 1, 1, "old", 0.);
         stale["stale"] = json!(true);

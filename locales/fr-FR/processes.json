@@ -356,6 +356,10 @@
     "ioOtherOpsTotal": {
       "label": "Total autres opérations I/O",
       "title": "Nombre total d’autres opérations I/O au cours de la durée de vie du processus."
+    },
+    "type": {
+      "label": "Type",
+      "title": "Classement du Gestionnaire des tâches : application, processus en arrière-plan ou processus Windows."
     }
   },
   "noMatch": "Aucun processus ne correspond à « {query} »",
@@ -563,5 +567,18 @@
     "maximize": "Agrandir",
     "close": "Fermer la fenêtre",
     "copyTitle": "Copier le titre"
+  },
+  "type": {
+    "apps": "Application",
+    "background": "Processus en arrière-plan",
+    "windows": "Processus Windows"
+  },
+  "appMark": {
+    "windows": {
+      "one": "Application : {count} fenêtre dans la barre des tâches",
+      "many": "Application : {count} fenêtres dans la barre des tâches",
+      "other": "Application : {count} fenêtres dans la barre des tâches"
+    },
+    "suspended": "Application : suspendue par Windows"
   }
 }

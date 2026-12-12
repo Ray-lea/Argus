@@ -37,6 +37,9 @@ pub enum Format {
 pub enum ProcessColumn {
     Name = 0,
     ImageName,
+    /// What Task Manager calls the row: an app, a background process or a
+    /// Windows process (`model::SectionKind`).
+    Type,
     Pid,
     Ppid,
     Path,
@@ -137,6 +140,7 @@ impl ProcessColumn {
         match key {
             "name" => Some(Self::Name),
             "imageName" => Some(Self::ImageName),
+            "type" => Some(Self::Type),
             "pid" => Some(Self::Pid),
             "ppid" => Some(Self::Ppid),
             "path" => Some(Self::Path),
@@ -286,6 +290,8 @@ impl ProcessColumn {
 
     pub const fn rank_levels(self) -> Option<&'static [&'static str]> {
         match self {
+            // In the order the list sorted by name files them.
+            Self::Type => Some(&["apps", "background", "windows"]),
             Self::IoPriority => Some(&["veryLow", "low", "normal", "high", "critical"]),
             Self::MemoryPriority => Some(&["veryLow", "low", "medium", "belowNormal", "normal"]),
             _ => None,
@@ -299,6 +305,7 @@ impl ProcessColumn {
     pub fn shown<'a>(self, value: &'a str) -> Cow<'a, str> {
         match self {
             Self::Architecture => label(&format!("details.arch.{value}")).into(),
+            Self::Type => label(&format!("processes.type.{value}")).into(),
             Self::IoPriority | Self::MemoryPriority => {
                 label(&format!("processes.{}.{value}", self.key())).into()
             }
@@ -312,6 +319,7 @@ impl ProcessColumn {
             self,
             Self::Name
                 | Self::ImageName
+                | Self::Type
                 | Self::Path
                 | Self::Description
                 | Self::Company
@@ -427,6 +435,7 @@ impl ProcessColumn {
             Self::IoOtherOpsTotal => p.extra.as_deref().map(|e| e.io_other_ops_total as f64),
             Self::Name
             | Self::ImageName
+            | Self::Type
             | Self::Path
             | Self::Description
             | Self::Company
@@ -510,6 +519,7 @@ pub const DEFINITIONS: &[Definition] = &[
         180.,
         false,
     ),
+    column(ProcessColumn::Type, "type", "general", Text, 120., false),
     column(ProcessColumn::Pid, "pid", "general", Identifier, 72., false),
     column(
         ProcessColumn::Ppid,

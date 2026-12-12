@@ -752,7 +752,14 @@ impl AutoWidths {
         } else {
             self.measure(text, Role::Cell, system, cx)
         };
-        content + CELL_PADDING * 2.
+        // A process's type has a dot and its gap before the label
+        // (`schema::cell_labels`).
+        let beside = if field.kind == CellKind::ProcessType {
+            super::schema::cell_labels(field.kind).2
+        } else {
+            0.
+        };
+        content + beside + CELL_PADDING * 2.
     }
 
     /// What the row shown at `index` needs in `field`; the text is kept

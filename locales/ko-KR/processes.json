@@ -348,6 +348,10 @@
     "ioOtherOpsTotal": {
       "label": "누적 기타 I/O 횟수",
       "title": "프로세스를 시작한 뒤 수행한 총 기타 I/O 작업 수입니다."
+    },
+    "type": {
+      "label": "유형",
+      "title": "작업 관리자의 분류(앱, 백그라운드 프로세스, Windows 프로세스)입니다."
     }
   },
   "noMatch": "‘{query}’ 검색 결과에 해당하는 프로세스가 없습니다",
@@ -531,5 +535,14 @@
     "maximize": "최대화",
     "close": "창 닫기",
     "copyTitle": "제목 복사"
+  },
+  "type": {
+    "apps": "앱",
+    "background": "백그라운드 프로세스",
+    "windows": "Windows 프로세스"
+  },
+  "appMark": {
+    "windows": "앱: 작업 표시줄 창 {count}개",
+    "suspended": "앱: Windows에서 일시 중단함"
   }
 }
