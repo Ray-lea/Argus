@@ -780,5 +780,11 @@
       "apply": "Yapılandırma içe aktarılamadı: {error}",
       "restart": "Yapılandırma içe aktarıldı ancak Argus yeniden başlatılamadı: {error}"
     }
+  },
+  "titleBar": {
+    "title": "Başlık çubuğu",
+    "desc": "Gömülü kipte sayfanın başlık satırı pencere başlık çubuğuna katılır. Yalnızca gezinme kenarda olduğunda geçerlidir.",
+    "default": "Varsayılan",
+    "embedded": "Gömülü"
   }
 }

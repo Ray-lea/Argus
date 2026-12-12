@@ -659,6 +659,7 @@ impl Desktop {
                 }
             }
             "navPosition" => self.nav.nav_top = value.as_str() != Some("side"),
+            "titleBarMode" => self.nav.title_bar_embedded = value.as_str() == Some("embedded"),
             "navExpanded" => self.nav.nav_expanded = value.as_bool().unwrap_or(false),
             "historyRange" => {
                 if let Some(id) = value.as_str() {

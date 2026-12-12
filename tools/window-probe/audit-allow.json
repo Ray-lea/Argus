@@ -64,5 +64,8 @@
     { "kind": "overflow", "key": "common.resource.disk", "reason": "已知缺陷，待修：任务栏监控的读数卡片中读数较长时，名称只剩一个省略号伸出自身的布局框" },
     { "kind": "truncated", "key": "common.resource.disk", "reason": "已知缺陷，待修：任务栏监控的读数卡片中读数较长时，名称被挤成省略号或截短" },
     { "kind": "truncated", "key": "common.resource.network", "reason": "已知缺陷，待修：任务栏监控的读数卡片中读数较长时，名称被挤成省略号或截短" }
+  ],
+  "title-bar-mode": [
+    { "kind": "clipped", "text": "svchost.exe", "reason": "已知缺陷，待修：名称列变窄时映像名不显示省略号，直接被列边裁掉（tables/cells.rs 的注释要求以省略号截短）" }
   ]
 }

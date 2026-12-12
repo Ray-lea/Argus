@@ -788,5 +788,11 @@
       "apply": "Impossible d’importer la configuration : {error}",
       "restart": "La configuration a été importée, mais Argus n’a pas pu redémarrer : {error}"
     }
+  },
+  "titleBar": {
+    "title": "Barre de titre",
+    "desc": "En mode intégré, la ligne de titre de la page rejoint la barre de titre de la fenêtre. S'applique uniquement avec la navigation latérale.",
+    "default": "Par défaut",
+    "embedded": "Intégré"
   }
 }

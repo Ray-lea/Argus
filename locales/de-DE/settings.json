@@ -780,5 +780,11 @@
       "apply": "Konfiguration konnte nicht importiert werden: {error}",
       "restart": "Die Konfiguration wurde importiert, aber Argus konnte nicht neu gestartet werden: {error}"
     }
+  },
+  "titleBar": {
+    "title": "Titelleiste",
+    "desc": "Im eingebetteten Modus geht die Titelleiste der Seite in die Fenstertitelleiste über. Gilt nur, wenn die Navigation seitlich liegt.",
+    "default": "Standard",
+    "embedded": "Eingebettet"
   }
 }
