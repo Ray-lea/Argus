@@ -10,6 +10,8 @@ mod admission;
 mod failure_texts;
 pub(in crate::frontend) mod settings_edit;
 mod settings_reply;
+mod task_manager;
+pub(super) use task_manager::TaskManagerActivation;
 
 use admission::Admission;
 use settings_edit::{Quit, SettingsEdit};
@@ -491,13 +493,7 @@ impl Desktop {
                     changed = true;
                     self.accept_file_paths(paths, window, cx);
                 }
-                HostEvent::TaskManagerReady => self.request(
-                    AppCommand::TaskManagerReady,
-                    None,
-                    RequestMeta::default(),
-                    window,
-                    cx,
-                ),
+                HostEvent::TaskManagerReady => self.task_manager_requested(window, cx),
                 HostEvent::WindowPicked(outcome) => {
                     changed = true;
                     self.window_picked(&outcome, window, cx);
@@ -630,8 +626,8 @@ impl Desktop {
             self.first_frame_at = Some(Instant::now());
             // An administrator start counts as succeeded once data is on screen.
             crate::admin::painted();
-            if self.host.app().task_manager_start {
-                crate::commands::task_manager_ready(&self.host);
+            if self.host.app().task_manager_start || self.task_manager.pending {
+                self.task_manager_requested(window, cx);
             }
         }
         self.check_welcome(window, cx);

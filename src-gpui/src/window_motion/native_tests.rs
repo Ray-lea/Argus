@@ -105,6 +105,28 @@ fn with_window(test: impl FnOnce(HWND) + Send + 'static) {
 
 #[test]
 #[ignore = "creates windows on an inactive desktop"]
+fn task_manager_opens_opaque_even_with_a_stalled_fade() {
+    with_window(|hwnd| unsafe {
+        install(hwnd, crate::shell::resync_visibility);
+        perform(hwnd, Op::Enable(true));
+        perform(hwnd, Op::Go(Target::Shown));
+        let raw = crate::subclass::data(hwnd, Some(procedure), SUBCLASS).unwrap();
+        let state = &*(raw as *const Motion);
+        // Do not pump any clock messages between these requests.
+        for target in [Target::Shown, Target::Hidden, Target::Minimized] {
+            perform(hwnd, Op::Go(target));
+            super::show_immediately(hwnd);
+            assert!(super::shown(hwnd));
+            assert!(state.fade.get().is_none());
+            assert!(state.ticker.borrow().is_none());
+            assert!(!state.layered.get());
+            assert!(state.enabled.get());
+        }
+    });
+}
+
+#[test]
+#[ignore = "creates windows on an inactive desktop"]
 fn disabling_window_motion_releases_native_commands_and_cleans_an_active_fade() {
     with_window(|hwnd| unsafe {
         install(hwnd, crate::shell::resync_visibility);

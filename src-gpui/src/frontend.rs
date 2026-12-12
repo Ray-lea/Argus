@@ -373,6 +373,7 @@ struct Desktop {
     /// memory was given back since (`memory.releaseHidden`).
     hidden_since: Option<(Instant, bool)>,
     first_frame: bool,
+    task_manager: backend::TaskManagerActivation,
     /// When the first snapshot was drawn; the other lists are read soon after.
     first_frame_at: Option<Instant>,
     prefetched: bool,
@@ -503,6 +504,7 @@ impl Desktop {
             last_privilege: Instant::now() - Duration::from_secs(60),
             hidden_since: None,
             first_frame: false,
+            task_manager: backend::TaskManagerActivation::default(),
             first_frame_at: None,
             prefetched: false,
             subscriptions: Vec::new(),

@@ -570,7 +570,6 @@ pub enum AppCommand {
     ManageTaskManager {
         action: argus_service::taskmgr::ManageTaskmgrAction,
     },
-    TaskManagerReady,
     SetInterval {
         ms: u64,
     },
@@ -1136,7 +1135,6 @@ impl AppCommand {
             Self::TaskManagerStatus => "task_manager_status",
             Self::OpenNativeTaskManager => "open_native_task_manager",
             Self::ManageTaskManager { .. } => "manage_task_manager",
-            Self::TaskManagerReady => "task_manager_ready",
             Self::SetInterval { .. } => "set_interval",
             Self::SetPaused { .. } => "set_paused",
             Self::ProcessDetails { .. } => "process_details",
@@ -1243,7 +1241,6 @@ impl AppCommand {
                 | Self::SuspendHotkey
                 | Self::ResumeHotkey
                 | Self::Quit
-                | Self::TaskManagerReady
         )
     }
 
