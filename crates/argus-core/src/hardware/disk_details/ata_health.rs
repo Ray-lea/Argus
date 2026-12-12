@@ -370,6 +370,14 @@ pub(super) fn decode(details: &DiskDetails) -> Option<AtaHealth> {
                 Profile::WdSandisk => {
                     raw(attribute, 2).map(|value| 100u8.saturating_sub((value >> 8) as u8))
                 }
+                // The SU800 keeps attribute 169's normalized value at 100 after
+                // wear and reports the remaining life in raw byte 1 (issue #324).
+                // Other SMI families use the raw bytes for counters, so only a
+                // plausible percentage replaces the full normalized value.
+                Profile::SiliconMotion if attribute.current == 100 => raw(attribute, 6)
+                    .filter(|value| (1..=99).contains(value))
+                    .map(|value| value as u8)
+                    .or_else(|| normalized(attribute)),
                 _ => normalized(attribute),
             }
         });
@@ -695,5 +703,27 @@ mod tests {
             ))
             .is_none()
         );
+    }
+
+    #[test]
+    fn silicon_motion_life_falls_back_to_the_raw_byte_when_normalized_stays_full() {
+        // Issue #324: attribute 169 keeps current at 100 while raw byte 1 holds
+        // the remaining life. Implausible raw values keep the normalized value.
+        for (raw_life, expected) in [(77, 77), (0, 100), (100, 100), (12345, 100)] {
+            let disk = details(
+                "ADATA SU800",
+                vec![
+                    attribute(169, 100, raw_life),
+                    attribute(160, 100, 0),
+                    attribute(161, 100, 500),
+                    attribute(241, 100, 100),
+                ],
+            );
+            assert_eq!(
+                decode(&disk).unwrap().remaining_life_percent,
+                Some(expected),
+                "raw {raw_life}"
+            );
+        }
     }
 }
