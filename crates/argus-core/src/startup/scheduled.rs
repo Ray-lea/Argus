@@ -1,6 +1,6 @@
-//! Non-system scheduled tasks with logon or boot triggers, enumerated through
-//! the Task Scheduler COM API (`ITaskService`) so the Startup page covers
-//! persistence entries like a streamlined Autoruns.
+//! Non-system scheduled tasks with logon, boot, or time triggers, enumerated
+//! through the Task Scheduler COM API (`ITaskService`) so the Startup page
+//! covers persistence entries like a streamlined Autoruns.
 
 use std::collections::HashSet;
 use std::path::Path;
@@ -16,8 +16,9 @@ use windows::Win32::System::Com::{
 use windows::Win32::System::TaskScheduler::{
     IActionCollection, IExecAction, ILogonTrigger, IPrincipal, IRegisteredTask, ITaskDefinition,
     ITaskService, ITriggerCollection, TASK_ACTION_EXEC, TASK_ACTION_TYPE, TASK_ENUM_HIDDEN,
-    TASK_RUNLEVEL_HIGHEST, TASK_RUNLEVEL_TYPE, TASK_TRIGGER_BOOT, TASK_TRIGGER_LOGON,
-    TASK_TRIGGER_TYPE2, TaskScheduler,
+    TASK_RUNLEVEL_HIGHEST, TASK_RUNLEVEL_TYPE, TASK_TRIGGER_BOOT, TASK_TRIGGER_DAILY,
+    TASK_TRIGGER_LOGON, TASK_TRIGGER_MONTHLY, TASK_TRIGGER_MONTHLYDOW, TASK_TRIGGER_TIME,
+    TASK_TRIGGER_TYPE2, TASK_TRIGGER_WEEKLY, TaskScheduler,
 };
 use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 use windows::Win32::System::Variant::VARIANT;
@@ -76,6 +77,7 @@ enum Subject {
 struct TriggerSummary {
     has_boot: bool,
     has_logon: bool,
+    has_time: bool,
     any_user_logon: bool,
     current_user_logon: bool,
     other_user_logon: bool,
@@ -83,7 +85,7 @@ struct TriggerSummary {
 
 impl TriggerSummary {
     fn matches_startup(self) -> bool {
-        self.has_boot || self.has_logon
+        self.has_boot || self.has_logon || self.has_time
     }
 }
 
@@ -368,9 +370,19 @@ fn read_triggers(
                 Some(Subject::CurrentUser) => summary.current_user_logon = true,
                 Some(Subject::OtherUser) => summary.other_user_logon = true,
             }
+        } else if is_time_trigger(kind) {
+            summary.has_time = true;
         }
     }
     Some(summary)
+}
+
+fn is_time_trigger(kind: TASK_TRIGGER_TYPE2) -> bool {
+    kind == TASK_TRIGGER_TIME
+        || kind == TASK_TRIGGER_DAILY
+        || kind == TASK_TRIGGER_WEEKLY
+        || kind == TASK_TRIGGER_MONTHLY
+        || kind == TASK_TRIGGER_MONTHLYDOW
 }
 
 fn read_principal(definition: &ITaskDefinition, current_sid: Option<&str>) -> PrincipalSummary {
@@ -811,6 +823,21 @@ mod tests {
             ),
             ("otherTask", true)
         );
+
+        // A time-triggered current-user task -> userTask, standard rights suffice.
+        assert_eq!(
+            classify_scope(
+                TriggerSummary {
+                    has_time: true,
+                    ..Default::default()
+                },
+                PrincipalSummary {
+                    subject: Some(Subject::CurrentUser),
+                    highest_run_level: false,
+                },
+            ),
+            ("userTask", false)
+        );
     }
 
     #[test]
@@ -1056,5 +1083,93 @@ mod tests {
             super::super::delete(&found.id),
             Err(ActionError::NotFound)
         ));
+    }
+
+    #[test]
+    fn current_user_time_triggered_task_is_listed() {
+        use windows::Win32::System::TaskScheduler::{
+            ITaskFolder, TASK_CREATE_OR_UPDATE, TASK_LOGON_INTERACTIVE_TOKEN,
+        };
+
+        let sid = current_user_sid().expect("current user SID");
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        let task_name = format!("ArgusStartupTimeTest-{}-{nanos}", std::process::id());
+        let full_path = format!("\\{task_name}");
+
+        let (_apartment, service) = connect().expect("connect TaskScheduler");
+        let root = unsafe { service.GetFolder(&BSTR::from("\\")) }.expect("root folder");
+
+        struct TaskCleanup {
+            folder: ITaskFolder,
+            name: String,
+        }
+        impl Drop for TaskCleanup {
+            fn drop(&mut self) {
+                unsafe {
+                    let _ = self.folder.DeleteTask(&BSTR::from(self.name.as_str()), 0);
+                }
+            }
+        }
+        let _cleanup = TaskCleanup {
+            folder: root.clone(),
+            name: task_name.clone(),
+        };
+
+        let xml = format!(
+            r#"<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <Triggers>
+    <TimeTrigger>
+      <Repetition>
+        <Interval>PT1H</Interval>
+      </Repetition>
+      <StartBoundary>2025-01-01T00:00:00</StartBoundary>
+      <Enabled>true</Enabled>
+    </TimeTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Author">
+      <UserId>{sid}</UserId>
+      <LogonType>InteractiveToken</LogonType>
+      <RunLevel>LeastPrivilege</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <Enabled>true</Enabled>
+    <Hidden>true</Hidden>
+  </Settings>
+  <Actions Context="Author">
+    <Exec>
+      <Command>C:\Windows\System32\cmd.exe</Command>
+      <Arguments>/c exit</Arguments>
+    </Exec>
+  </Actions>
+</Task>"#
+        );
+
+        unsafe {
+            root.RegisterTask(
+                &BSTR::from(task_name.as_str()),
+                &BSTR::from(xml.as_str()),
+                TASK_CREATE_OR_UPDATE.0,
+                &VARIANT::default(),
+                &VARIANT::default(),
+                TASK_LOGON_INTERACTIVE_TOKEN,
+                &VARIANT::default(),
+            )
+        }
+        .expect("register temporary time-triggered task");
+
+        let meta = MetaStore::new();
+        let items = super::super::list(&meta);
+        let found = items
+            .iter()
+            .find(|item| item.entry == full_path)
+            .expect("time-triggered task listed in startup::list");
+        assert_eq!(found.location, "userTask");
+        assert!(!found.machine);
+        assert!(found.enabled);
     }
 }
