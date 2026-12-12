@@ -174,7 +174,13 @@ impl Desktop {
     /// Whether the page on screen draws its title row in the window's title bar,
     /// leaving the page area without one.
     pub(in crate::frontend) fn embeds_title_bar(&self, window: &Window) -> bool {
-        self.title_bar_embedded(window) && matches!(self.nav.page, Page::Processes)
+        self.title_bar_embedded(window)
+            && matches!(self.nav.page, Page::Processes | Page::Performance)
+    }
+    /// Whether the page's own controls move into "More" when the title bar's
+    /// row runs out of room: the pages whose menu already holds them.
+    fn folds_controls_in_more(&self) -> bool {
+        self.nav.page == Page::Processes
     }
     /// The expanded side navigation's right edge: drag it, use the arrow keys,
     /// Home or End, or double-click to go back to the default width.
@@ -905,9 +911,13 @@ impl Desktop {
                 fit.drawn = Some(fit.level);
                 fit.level
             };
-            let controls = (level < OWN_ROW)
-                .then(|| self.page_bar_controls(level, window, cx))
-                .flatten();
+            // The page's controls stay in the row unless the row ran out of
+            // room and "More" holds them.
+            let controls = if level < OWN_ROW || !self.folds_controls_in_more() {
+                self.page_bar_controls(level, window, cx)
+            } else {
+                None
+            };
             let probe = self.bar_probe(level, cx);
             let trailing = self.title_bar_trailing(controls, probe(0), cx);
             let mut row = div()

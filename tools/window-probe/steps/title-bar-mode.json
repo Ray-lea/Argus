@@ -19,6 +19,13 @@
     {"probe": "size 1000 680", "wait": 1000},
     {"control": {"preference": {"navPosition": "top"}}, "wait": 1300, "inspect": "layout", "label": "top-navigation", "expect": {"pageBar.tabIcons": false}, "capture": "top-navigation"},
     {"crop": {"from": "top-navigation", "name": "top-navigation-top", "region": [0, 0, 1500, 120], "scale": 1}},
+    {"control": {"page": "performance", "preference": {"navPosition": "side", "titleBarMode": "embedded"}}, "wait": 1400, "inspect": "layout", "label": "performance-embedded", "expect": {"pageBar.level": 0, "pageBar.pickWindowLeftOfMore": true, "caption.keepOnTopIsClient": true, "caption.underCaptionsDrags": true}, "capture": "performance-embedded"},
+    {"crop": {"from": "performance-embedded", "name": "performance-embedded-top", "region": [0, 0, 1500, 60], "scale": 2}},
+    {"control": {"preference": {"titleBarMode": "default"}}, "wait": 1300, "capture": "performance-default"},
+    {"crop": {"from": "performance-default", "name": "performance-default-top", "region": [0, 0, 1500, 84], "scale": 2}},
+    {"control": {"preference": {"titleBarMode": "embedded"}}, "probe": "size 640 520", "wait": 1400, "inspect": "layout", "label": "performance-narrow", "expect": {"pageBar.level": 0, "pageBar.pickWindowLeftOfMore": true}, "capture": "performance-narrow"},
+    {"crop": {"from": "performance-narrow", "name": "performance-narrow-top", "region": [0, 0, 960, 60], "scale": 2}},
+    {"probe": "size 1000 680", "wait": 1100},
     {"control": {"preference": {"navPosition": "side"}, "page": "settings", "locate": {"section": "language", "item": "titleBar"}}, "wait": 1400, "capture": "settings-language"},
     {"crop": {"from": "settings-language", "name": "settings-title-bar", "region": [410, 468, 1080, 136], "scale": 2}}
   ]
