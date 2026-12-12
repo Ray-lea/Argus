@@ -165,6 +165,17 @@ impl Desktop {
             || f32::from(window.viewport_size().width)
                 < self.side_nav_width() + MIN_PAGE_CONTENT_WIDTH
     }
+    /// Whether the saved title bar mode applies: the page's title row moves into
+    /// the window's title bar. Only beside the side navigation, whose page bar
+    /// heads the page.
+    pub(in crate::frontend) fn title_bar_embedded(&self, window: &Window) -> bool {
+        self.nav.title_bar_embedded && !self.navigation_at_top(window)
+    }
+    /// Whether the page on screen draws its title row in the window's title bar,
+    /// leaving the page area without one.
+    pub(in crate::frontend) fn embeds_title_bar(&self, window: &Window) -> bool {
+        self.title_bar_embedded(window) && matches!(self.nav.page, Page::Processes)
+    }
     /// The expanded side navigation's right edge: drag it, use the arrow keys,
     /// Home or End, or double-click to go back to the default width.
     fn nav_splitter(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -842,6 +853,7 @@ impl Desktop {
     ) -> AnyElement {
         let p = self.nav.palette;
         let navigation_at_top = self.navigation_at_top(window);
+        let embedded = self.embeds_title_bar(window);
         let compact_caption = caption::compact(window);
         let window_brand = if compact_caption {
             SharedString::from(argus_app::config::product_name())
@@ -850,14 +862,14 @@ impl Desktop {
         };
         let owner = cx.entity().downgrade();
         let height = theme::dimension("toolbarHeight");
-        let start = div()
+        let mut start = div()
             .flex()
             .items_center()
             .gap(px(10.))
             .pl(px(4.))
             .flex_shrink_0()
             // Spanning the side pane lines the search box up with the page.
-            .when(!navigation_at_top, |d| {
+            .when(!navigation_at_top && !embedded, |d| {
                 d.min_w(px(self.visible_side_nav_width(window)) - px(8.))
             })
             .text_size(theme::font(14.))
@@ -871,6 +883,85 @@ impl Desktop {
                 self.nav.toolbar_regions.clone(),
                 owner.clone(),
             ));
+        if embedded {
+            // The page's name where its title row would start, in the size the
+            // page title has.
+            start = start.child(
+                div()
+                    .flex_shrink_0()
+                    .whitespace_nowrap()
+                    .font_family(theme::display_font())
+                    .text_size(theme::font(20.))
+                    .font_weight(theme::LABEL_WEIGHT)
+                    .child(label(&format!("shell.page.{}", self.nav.page))),
+            );
+        }
+        let row = if embedded {
+            // The page's title row, in the title bar's row: its name after the
+            // brand, its search box and controls at the end, the room between
+            // them to drag by.
+            let level = {
+                let mut fit = self.nav.toolbar_fit.borrow_mut();
+                fit.drawn = Some(fit.level);
+                fit.level
+            };
+            let controls = (level < OWN_ROW)
+                .then(|| self.page_bar_controls(level, window, cx))
+                .flatten();
+            let probe = self.bar_probe(level, cx);
+            let trailing = self.title_bar_trailing(controls, probe(0), cx);
+            let mut row = div()
+                .size_full()
+                .overflow_hidden()
+                .flex()
+                .items_center()
+                // Between the title, the search box and the controls at the end.
+                .gap_2()
+                .pl(px(12.))
+                .pr(px(BAR_INSET))
+                .child(start)
+                .child(
+                    div()
+                        .relative()
+                        .flex_1()
+                        .min_w(px(0.))
+                        .h_full()
+                        .window_control_area(WindowControlArea::Drag)
+                        .child(probe(2)),
+                );
+            if self.has_search() {
+                let fit = self.search_fit(window, cx);
+                let width = (window.viewport_size().width * SEARCH_SHARE)
+                    .max(fit)
+                    .min(theme::dimension("searchWidth"));
+                row = row.child(
+                    self.title_search(width, window, cx)
+                        .w(width)
+                        .min_w(fit)
+                        .flex_shrink(1.),
+                );
+            }
+            row.child(trailing).child(probe(1)).on_prepaint(track_title(
+                2,
+                self.nav.toolbar_regions.clone(),
+                owner.clone(),
+            ))
+        } else {
+            div()
+                // Exactly the room before the caption buttons.
+                .size_full()
+                .overflow_hidden()
+                .flex()
+                .items_center()
+                .pl(px(12.))
+                .pr(px(4.))
+                .child(start)
+                .on_prepaint(track_title(
+                    2,
+                    self.nav.toolbar_regions.clone(),
+                    owner.clone(),
+                ))
+        };
         let mut toolbar = div()
             .relative()
             .w_full()
@@ -879,24 +970,8 @@ impl Desktop {
             .flex()
             .flex_col()
             .bg(p.background)
-            .child(
-                self.title_row(
-                    div()
-                        // Exactly the room before the caption buttons.
-                        .size_full()
-                        .overflow_hidden()
-                        .flex()
-                        .items_center()
-                        .pl(px(12.))
-                        .pr(px(4.))
-                        .child(start)
-                        .on_prepaint(track_title(2, self.nav.toolbar_regions.clone(), owner)),
-                    height,
-                    window,
-                    cx,
-                ),
-            );
-        if self.has_search() {
+            .child(self.title_row(row, height, window, cx));
+        if !embedded && self.has_search() {
             let regions = *self.nav.toolbar_regions.borrow();
             // The row's 4 px inset before the caption buttons, and 8 px more;
             // right to left, the brand is on the right and they on the left.
@@ -909,154 +984,175 @@ impl Desktop {
                 // No room for the box: forget where it was drawn last.
                 self.nav.toolbar_regions.borrow_mut()[1] = Bounds::default();
             } else {
-                let filled = !self.process.query.trim().is_empty();
-                let focused = self
-                    .process
-                    .search
-                    .read(cx)
-                    .focus_handle(cx)
-                    .is_focused(window);
-                let empty = self.process.search.read(cx).value().is_empty();
-                let placeholder: SharedString = label(self.search_placeholder()).into();
+                let fit = self.search_fit(window, cx);
                 // A share of the window's width: narrow windows keep more of
                 // the title row to drag by. No narrower than its placeholder,
                 // no wider than `searchWidth`, and never past its neighbours.
-                let fit = self.search_fit(window, cx);
                 let width = (window.viewport_size().width * SEARCH_SHARE)
                     .max(fit)
                     .min(theme::dimension("searchWidth"))
                     .min(right - left);
-                // The shortcut rests at the end of an empty, idle box that
-                // has room for it beside the whole placeholder.
-                let hint_width = theme::text_width(SEARCH_HINT, theme::font(11.), window, cx)
-                    .ceil()
-                    + px(10. + 2. + 8.);
-                let hint = empty && !focused && width >= fit + hint_width;
-                // A Fluent text box (`.process.search input`): the control face with a
-                // stronger bottom edge; focused, a 2 px accent bottom on the raised
-                // layer; while it filters the list, it wears the accent.
-                let hover = p.control_hover;
-                let (border, background) = if filled {
-                    (
-                        p.accent.opacity(0.55),
-                        // `color-mix(in srgb, var(--accent) 9%, var(--control))`
-                        theme::mix(p.control_face, p.accent, 0.09),
-                    )
-                } else if focused {
-                    (p.stroke, p.layer_strong)
-                } else {
-                    (p.stroke, p.control_face)
-                };
-                // The accent bottom: 2 px while focused, 1 px while filtering.
-                let edge = if focused {
-                    Some(px(2.))
-                } else {
-                    filled.then_some(px(1.))
-                };
-                let face = div()
-                    .relative()
-                    .size_full()
-                    .flex()
-                    .items_center()
-                    .rounded(px(4.))
-                    .border_1()
-                    .border_color(border)
-                    .bg(background)
-                    .when(!filled && !focused, |d| d.hover(move |s| s.bg(hover)))
-                    .when(edge.is_none(), |d| d.child(widgets::control_edge(&p)))
-                    // The icon 10 px from the edge and the text 34 px inside it
-                    // (`.process.search > svg`, `padding-left: 34px`).
-                    .when(empty, |d| {
-                        d.child(widgets::placeholder(
-                            placeholder.clone(),
-                            px(34.),
-                            if hint { hint_width } else { px(12.) },
-                            &p,
-                        ))
-                    })
-                    .child(
-                        widgets::input(&self.process.search)
-                            .appearance(false)
-                            .cleanable(true)
-                            .h_full()
-                            .pl(px(9.))
-                            .gap(px(9.))
-                            .text_size(theme::font(13.))
-                            .aria_label(placeholder)
-                            .prefix(icon("SearchIcon", if filled { p.accent } else { p.muted })),
-                    )
-                    .when(hint, |d| {
-                        d.child(
-                            div()
-                                .absolute()
-                                .top_0()
-                                .bottom_0()
-                                .right(px(7.))
-                                .flex()
-                                .items_center()
-                                .child(
-                                    div()
-                                        .px(px(5.))
-                                        .border_1()
-                                        .border_color(p.stroke_strong)
-                                        .rounded(px(3.))
-                                        .text_size(theme::font(11.))
-                                        .text_color(p.faint)
-                                        .child(SEARCH_HINT),
-                                ),
-                        )
-                    });
-                let anchors = self.nav.toolbar_regions.clone();
-                let owner = cx.entity().downgrade();
-                let track = track_title(1, anchors, owner);
                 let centered = (window.viewport_size().width - width) / 2.;
-                let search = div()
-                    .id("toolbar-search")
-                    .relative()
-                    .h(px(32.))
-                    .occlude()
-                    .child(face)
-                    .when_some(edge, |d, width| {
-                        d.child(widgets::accent_edge(p.accent, width))
-                    })
-                    .child(
-                        canvas(
-                            move |bounds, window, cx| track(bounds, window, cx),
-                            |_, _, _, _| {},
-                        )
+                toolbar = toolbar.child(
+                    self.title_search(width, window, cx)
                         .absolute()
-                        .inset_0(),
-                    )
-                    .absolute()
-                    .left_at(centered.max(left).min(right - width))
-                    .top((height - px(32.)) / 2.)
-                    .w(width);
-                toolbar = toolbar.child(search);
+                        .left_at(centered.max(left).min(right - width))
+                        .top((height - px(32.)) / 2.)
+                        .w(width),
+                );
             }
         }
         toolbar.into_any_element()
     }
-    /// The page bar: `leading` (the tabs, or the page's name), a stretch that
-    /// drags the window, the page's own controls and "More". At the last
-    /// compact level the controls take a row of their own below.
-    fn page_bar(
+    /// The title row's search box: a Fluent text box (`.process.search input`),
+    /// the control face with a stronger bottom edge; focused, a 2 px accent
+    /// bottom on the raised layer; while it filters the list, it wears the
+    /// accent. `width` is the box's room, for the shortcut at its end. Where it
+    /// goes is the caller's: centred on the row, or at its end in the page's
+    /// title row.
+    fn title_search(
         &self,
-        leading: AnyElement,
+        width: Pixels,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> AnyElement {
+    ) -> Stateful<Div> {
         let p = self.nav.palette;
-        // The compact level `fit_toolbar` chose for this frame; the regions
-        // measured below belong to it.
-        let level = {
-            let mut fit = self.nav.toolbar_fit.borrow_mut();
-            fit.drawn = Some(fit.level);
-            fit.level
+        let filled = !self.process.query.trim().is_empty();
+        let focused = self
+            .process
+            .search
+            .read(cx)
+            .focus_handle(cx)
+            .is_focused(window);
+        let empty = self.process.search.read(cx).value().is_empty();
+        let placeholder: SharedString = label(self.search_placeholder()).into();
+        let fit = self.search_fit(window, cx);
+        // The shortcut rests at the end of an empty, idle box that has room for
+        // it beside the whole placeholder.
+        let hint_width =
+            theme::text_width(SEARCH_HINT, theme::font(11.), window, cx).ceil() + px(10. + 2. + 8.);
+        let hint = empty && !focused && width >= fit + hint_width;
+        let hover = p.control_hover;
+        let (border, background) = if filled {
+            (
+                p.accent.opacity(0.55),
+                // `color-mix(in srgb, var(--accent) 9%, var(--control))`
+                theme::mix(p.control_face, p.accent, 0.09),
+            )
+        } else if focused {
+            (p.stroke, p.layer_strong)
+        } else {
+            (p.stroke, p.control_face)
         };
-        let owner = cx.entity().downgrade();
+        // The accent bottom: 2 px while focused, 1 px while filtering.
+        let edge = if focused {
+            Some(px(2.))
+        } else {
+            filled.then_some(px(1.))
+        };
+        let face = div()
+            .relative()
+            .size_full()
+            .flex()
+            .items_center()
+            .rounded(px(4.))
+            .border_1()
+            .border_color(border)
+            .bg(background)
+            .when(!filled && !focused, |d| d.hover(move |s| s.bg(hover)))
+            .when(edge.is_none(), |d| d.child(widgets::control_edge(&p)))
+            // The icon 10 px from the edge and the text 34 px inside it
+            // (`.process.search > svg`, `padding-left: 34px`).
+            .when(empty, |d| {
+                d.child(widgets::placeholder(
+                    placeholder.clone(),
+                    px(34.),
+                    if hint { hint_width } else { px(12.) },
+                    &p,
+                ))
+            })
+            .child(
+                widgets::input(&self.process.search)
+                    .appearance(false)
+                    .cleanable(true)
+                    .h_full()
+                    .pl(px(9.))
+                    .gap(px(9.))
+                    .text_size(theme::font(13.))
+                    .aria_label(placeholder)
+                    .prefix(icon("SearchIcon", if filled { p.accent } else { p.muted })),
+            )
+            .when(hint, |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .bottom_0()
+                        .right(px(7.))
+                        .flex()
+                        .items_center()
+                        .child(
+                            div()
+                                .px(px(5.))
+                                .border_1()
+                                .border_color(p.stroke_strong)
+                                .rounded(px(3.))
+                                .text_size(theme::font(11.))
+                                .text_color(p.faint)
+                                .child(SEARCH_HINT),
+                        ),
+                )
+            });
+        let track = track_title(1, self.nav.toolbar_regions.clone(), cx.entity().downgrade());
+        div()
+            .id("toolbar-search")
+            .relative()
+            .h(px(32.))
+            .occlude()
+            .child(face)
+            .when_some(edge, |d, edge_width| {
+                d.child(widgets::accent_edge(p.accent, edge_width))
+            })
+            .child(
+                canvas(
+                    move |bounds, window, cx| track(bounds, window, cx),
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .inset_0(),
+            )
+    }
+    /// The page's title row at the end of the title bar: its own controls,
+    /// "Window picker" and "More", where the page bar would draw them.
+    fn title_bar_trailing(
+        &self,
+        controls: Option<AnyElement>,
+        probe: AnyElement,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let p = self.nav.palette;
+        div()
+            .relative()
+            .flex()
+            .items_center()
+            .gap_2()
+            .flex_shrink_0()
+            .occlude()
+            .when_some(controls, |d, controls| {
+                d.child(controls)
+                    .child(div().w(px(1.)).h(px(20.)).mx_1().bg(p.stroke))
+            })
+            .child(self.window_picker_button(cx))
+            .child(self.more_button(cx))
+            .child(probe)
+    }
+    /// The page bar's probes (`fit_toolbar`): its end controls, the bar, and
+    /// its drag stretch. In the title bar's row they are the title row's.
+    fn bar_probe(&self, level: u8, cx: &Context<Self>) -> impl Fn(usize) -> AnyElement + 'static {
         let regions = self.nav.bar_regions.clone();
         let settling = self.nav.bar_settling.clone();
-        let probe = move |index: usize| {
+        let owner = cx.entity().downgrade();
+        move |index: usize| {
             let track = track_bar(
                 index,
                 regions.clone(),
@@ -1070,27 +1166,33 @@ impl Desktop {
             )
             .absolute()
             .inset_0()
+            .into_any_element()
+        }
+    }
+    /// The page bar: `leading` (the tabs, or the page's name), a stretch that
+    /// drags the window, the page's own controls and "More". At the last
+    /// compact level the controls take a row of their own below.
+    fn page_bar(
+        &self,
+        leading: AnyElement,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        // The compact level `fit_toolbar` chose for this frame; the regions
+        // measured below belong to it.
+        let level = {
+            let mut fit = self.nav.toolbar_fit.borrow_mut();
+            fit.drawn = Some(fit.level);
+            fit.level
         };
+        let probe = self.bar_probe(level, cx);
         let controls = self.page_bar_controls(level, window, cx);
         let (inline, own_row) = if level < OWN_ROW {
             (controls, None)
         } else {
             (None, controls)
         };
-        let trailing = div()
-            .relative()
-            .flex()
-            .items_center()
-            .gap_2()
-            .flex_shrink_0()
-            .occlude()
-            .when_some(inline, |d, controls| {
-                d.child(controls)
-                    .child(div().w(px(1.)).h(px(20.)).mx_1().bg(p.stroke))
-            })
-            .child(self.window_picker_button(cx))
-            .child(self.more_button(cx))
-            .child(probe(0));
+        let trailing = self.title_bar_trailing(inline, probe(0), cx);
         let stretch = div()
             .relative()
             .flex_1()
@@ -1306,7 +1408,7 @@ impl Desktop {
             .icon("LockIcon")
             .detail(label("shell.more.fileLockDetail")),
         ];
-        if self.compact_process_toolbar(window) {
+        if self.controls_in_more(window) {
             let mut controls = ProcessView::ALL
                 .iter()
                 .map(|&mode| {
@@ -1447,6 +1549,12 @@ impl Desktop {
                             < self.minimum_process_table_height()
                 }))
     }
+    /// Whether the process page's controls belong in "More" now: the window too
+    /// short for them, or the title bar's row without the room for them.
+    fn controls_in_more(&self, window: &Window) -> bool {
+        self.compact_process_toolbar(window)
+            || (self.embeds_title_bar(window) && self.nav.toolbar_fit.borrow().level >= OWN_ROW)
+    }
 
     /// Pages with controls of their own in the page bar (`.page-controls`).
     fn has_controls(&self, window: &Window) -> bool {
@@ -1497,12 +1605,12 @@ impl Desktop {
     /// frame, learning the room the level wanted; it goes back once the bar
     /// has that room. `FOLD` turns the labelled choices into drop-downs
     /// (pages without any skip it), `ICONS` shows the top tabs as their icons
-    /// (the side navigation skips it), `OWN_ROW` moves the page's controls to
-    /// a row of their own. Each page, text size, language, navigation and the
-    /// history page's "Latest" button keeps what it learned: coming back, the
-    /// bar starts at the level that room allows. Until a level fits, the
-    /// frames drawn at the others are not presented (`track_bar`). Returns the
-    /// level to draw.
+    /// (the side navigation skips it), `OWN_ROW` moves the page's controls to a
+    /// row of their own, or into "More" while the title bar holds the row. Each
+    /// page, text size, language, navigation and the history page's "Latest"
+    /// button keeps what it learned: coming back, the bar starts at the level
+    /// that room allows. Until a level fits, the frames drawn at the others are
+    /// not presented (`track_bar`). Returns the level to draw.
     pub(in crate::frontend) fn fit_toolbar(
         &self,
         window: &mut Window,
@@ -1510,11 +1618,13 @@ impl Desktop {
     ) -> u8 {
         let navigation_at_top = self.navigation_at_top(window);
         let key = format!(
-            "{}|{}|{}|{}|{}|{}",
+            "{}|{}|{}|{}|{}|{}|{}",
             self.nav.page,
             self.nav.font_size,
             theme::font_epoch(),
             navigation_at_top,
+            // The title bar holds the page's title row: its room is the row's.
+            self.embeds_title_bar(window),
             argus_core::i18n::locale() as u8,
             // The history page's live button names what a click does.
             self.nav.page == Page::History && self.history_follows()
@@ -1583,14 +1693,17 @@ impl Desktop {
         }
         level
     }
-    /// The bar's room: the window, less the side navigation beside it.
+    /// The bar's room: the window, less the side navigation beside it; in the
+    /// title bar, its row between the brand's side and the caption buttons.
     pub(in crate::frontend) fn page_bar_width(&self, window: &Window) -> Pixels {
-        window.viewport_size().width
-            - if self.navigation_at_top(window) {
-                px(0.)
-            } else {
-                px(self.visible_side_nav_width(window))
-            }
+        let viewport = window.viewport_size().width;
+        if self.embeds_title_bar(window) {
+            viewport - caption::reserved(window) - px(12. + BAR_INSET)
+        } else if self.navigation_at_top(window) {
+            viewport
+        } else {
+            viewport - px(self.visible_side_nav_width(window))
+        }
     }
     /// The page bar's compact level, and whether the top tabs show their
     /// icons at it (`inspectLayout`).
@@ -2185,8 +2298,9 @@ impl Render for Desktop {
             cx,
         );
         // Beside the side navigation the page bar heads the page: its row
-        // (32 px and the 6 px gap below) and the controls' own row.
-        let header = (!navigation_at_top).then(|| {
+        // (32 px and the 6 px gap below) and the controls' own row. The page
+        // that holds its title row in the title bar has none.
+        let header = (!navigation_at_top && !self.embeds_title_bar(window)).then(|| {
             self.region(
                 regions::RegionKind::Header,
                 StyleRefinement::default()

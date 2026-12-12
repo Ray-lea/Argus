@@ -1,0 +1,25 @@
+{
+  "about": "标题栏模式：`settings.titleBar` 的两项，以及嵌入模式下进程页的标题行并入标题栏。嵌入时页面名在标题栏左侧、搜索框与页面栏末端整组在右侧，页面不再绘制自己的标题行（截图顶部的标题行即为此处的证据，页面内容紧接着标题栏）；窗口缩到 640 px 时页面控件折叠进“更多”（`inspectLayout.pageBar.level` 为 3，菜单里有“进程”子菜单），搜索框仍在；导航栏位置改为顶部时嵌入模式不生效，标题栏与顶部标签行保持现状。切回“默认”后进程页与页面栏保持原样。",
+  "window": [1000, 680],
+  "steps": [
+    {"control": {"page": "processes", "theme": "dark", "preference": {"navPosition": "side", "titleBarMode": "embedded"}}, "wait": 1400, "inspect": "layout", "label": "embedded", "expect": {"pageBar.level": 0, "pageBar.pickWindowLeftOfMore": true, "caption.keepOnTopIsClient": true, "caption.underCaptionsDrags": true}, "capture": "embedded"},
+    {"crop": {"from": "embedded", "name": "embedded-top", "region": [0, 0, 1500, 120], "scale": 1}},
+    {"crop": {"from": "embedded", "name": "embedded-left", "region": [0, 0, 420, 48], "scale": 3}},
+    {"crop": {"from": "embedded", "name": "embedded-right", "region": [940, 0, 400, 48], "scale": 3}},
+    {"control": {"page": "processes", "preference": {"titleBarMode": "default"}}, "wait": 1300, "inspect": "layout", "label": "default", "expect": {"pageBar.level": 0}, "capture": "default"},
+    {"crop": {"from": "default", "name": "default-top", "region": [0, 0, 1500, 120], "scale": 1}},
+    {"control": {"preference": {"titleBarMode": "embedded"}, "theme": "light"}, "wait": 1200, "capture": "embedded-light"},
+    {"crop": {"from": "embedded-light", "name": "embedded-light-top", "region": [0, 0, 1500, 120], "scale": 1}},
+    {"control": {"theme": "dark", "preference": {"titleBarMode": "default"}}, "wait": 1000, "capture": "default-dark"},
+    {"probe": "size 640 520", "wait": 1300, "inspect": "layout", "label": "default-narrow", "expect": {"pageBar.level": 0}, "capture": "default-narrow"},
+    {"control": {"preference": {"titleBarMode": "embedded"}}, "wait": 1300, "inspect": "layout", "label": "embedded-narrow", "expect": {"pageBar.level": 3, "caption.keepOnTopIsClient": true, "caption.underCaptionsDrags": true}, "capture": "embedded-narrow"},
+    {"crop": {"from": "embedded-narrow", "name": "embedded-narrow-top", "region": [0, 0, 960, 80], "scale": 2}},
+    {"control": {"clickAnchor": "toolbar-more"}, "wait": 900, "capture": "embedded-narrow-more"},
+    {"control": {"dismiss": true}, "wait": 300},
+    {"probe": "size 1000 680", "wait": 1000},
+    {"control": {"preference": {"navPosition": "top"}}, "wait": 1300, "inspect": "layout", "label": "top-navigation", "expect": {"pageBar.tabIcons": false}, "capture": "top-navigation"},
+    {"crop": {"from": "top-navigation", "name": "top-navigation-top", "region": [0, 0, 1500, 120], "scale": 1}},
+    {"control": {"preference": {"navPosition": "side"}, "page": "settings", "locate": {"section": "language", "item": "titleBar"}}, "wait": 1400, "capture": "settings-language"},
+    {"crop": {"from": "settings-language", "name": "settings-title-bar", "region": [410, 468, 1080, 136], "scale": 2}}
+  ]
+}

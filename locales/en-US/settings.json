@@ -780,5 +780,11 @@
       "apply": "Could not import configuration: {error}",
       "restart": "Configuration imported, but Argus could not restart: {error}"
     }
+  },
+  "titleBar": {
+    "title": "Title bar",
+    "desc": "In embedded mode the page's title row joins the window title bar. Applies only with the navigation at the side.",
+    "default": "Default",
+    "embedded": "Embedded"
   }
 }

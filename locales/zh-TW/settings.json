@@ -756,5 +756,11 @@
       "apply": "無法匯入設定：{error}",
       "restart": "設定已匯入，但無法重新啟動 Argus：{error}"
     }
+  },
+  "titleBar": {
+    "title": "標題列模式",
+    "desc": "嵌入時頁面標題列併入視窗標題列；僅在導覽列位於側邊時生效。",
+    "default": "預設",
+    "embedded": "嵌入"
   }
 }

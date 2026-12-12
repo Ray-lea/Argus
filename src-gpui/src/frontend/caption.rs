@@ -25,6 +25,17 @@ pub(super) fn compact(window: &Window) -> bool {
     f32::from(window.viewport_size().width) < BUTTON_WIDTH * BUTTONS + MIN_TITLE_WIDTH
 }
 
+/// The room the caption buttons take at the window's end: four of them, three
+/// while compact.
+pub(super) fn reserved(window: &Window) -> Pixels {
+    px(BUTTON_WIDTH
+        * if compact(window) {
+            BUTTONS - 1.
+        } else {
+            BUTTONS
+        })
+}
+
 impl Desktop {
     /// Whether the main window stays above other windows.
     pub(super) fn keeps_on_top(&self) -> bool {

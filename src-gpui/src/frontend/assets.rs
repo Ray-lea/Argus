@@ -122,6 +122,7 @@ product_icons! {
     "ReleaseIcon" => Tag,
     "NavSideIcon" => PanelLeft,
     "NavTopIcon" => PanelTop,
+    "RowsIcon" => Rows2,
     "WarningIcon" => TriangleAlert,
     // Leak alerts (`leaks.rs`): rising handles, children piling up, leftovers.
     "HandleLeakIcon" => TrendingUp,

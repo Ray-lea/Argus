@@ -292,6 +292,32 @@ impl Desktop {
                         cx,
                     )],
                 ));
+                let modes = [("default", "RowsIcon"), ("embedded", "NavTopIcon")];
+                cards.push(self.setting_text(
+                    "titleBar",
+                    if self.nav.title_bar_embedded {
+                        "NavTopIcon"
+                    } else {
+                        "RowsIcon"
+                    },
+                    "settings.titleBar.title",
+                    "settings.titleBar.desc",
+                    vec![self.segments(
+                        "setting-titleBarMode",
+                        modes
+                            .into_iter()
+                            .map(|(value, glyph)| {
+                                (
+                                    label(&format!("settings.titleBar.{value}")),
+                                    Some(glyph),
+                                    FrontendAction::Preference("titleBarMode".into(), json!(value)),
+                                    (value == "embedded") == self.nav.title_bar_embedded,
+                                )
+                            })
+                            .collect(),
+                        cx,
+                    )],
+                ));
                 cards.push(self.appearance_setting(
                     &appearance::SCALE,
                     "ui-scale",

@@ -448,6 +448,8 @@ impl Desktop {
             .get("detailsWidth", f32::from(theme::dimension("detailsWidth")))
             .clamp(Self::DETAILS_MIN_WIDTH, Self::DETAILS_MAX_WIDTH);
         let nav_top = prefs.get::<String>("navPosition", "top".into()) == "top";
+        let title_bar_embedded =
+            prefs.get::<String>("titleBarMode", "default".into()) == "embedded";
         let nav_expanded = prefs.get("navExpanded", false);
         let nav_width = Desktop::clamp_nav_width(prefs.get("navWidth", layout::NAV_WIDTH));
         let sections: HashSet<String> = prefs
@@ -629,6 +631,7 @@ impl Desktop {
                 render_count: Default::default(),
                 regions: regions::Regions::default(),
                 nav_top,
+                title_bar_embedded,
                 nav_expanded,
                 nav_width,
                 mark: Default::default(),
