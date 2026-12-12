@@ -54,18 +54,35 @@ struct Playback {
 pub struct Gear {
     current: GearState,
     requested: GearState,
-    laid_out: GearState,
+    pending: VecDeque<GearState>,
     playing: Option<Playback>,
     queue: VecDeque<GearState>,
 }
 
+fn is_hover(state: GearState) -> bool {
+    matches!(state, GearState::Normal | GearState::PointerOver)
+}
+
 impl Gear {
-    /// Update the input state. Several changes before the next sample coalesce.
+    /// Update the input state. Hover changes coalesce; presses and releases
+    /// queue so both play even when they arrive before the next sample.
     pub fn set_state(&mut self, state: GearState) -> bool {
         if self.requested == state {
             return false;
         }
+        let coalesce = is_hover(self.requested) && is_hover(state);
         self.requested = state;
+        if coalesce {
+            if let Some(last) = self.pending.back_mut()
+                && is_hover(*last)
+            {
+                *last = state;
+            } else {
+                self.pending.push_back(state);
+            }
+        } else {
+            self.pending.push_back(state);
+        }
         true
     }
 
@@ -86,16 +103,15 @@ impl Gear {
             self.play(next, start);
         }
 
-        if self.requested != self.laid_out {
-            self.laid_out = self.requested;
+        while let Some(next) = self.pending.pop_front() {
             if self.playing.is_some() {
                 if self.queue.len() == QUEUE_LENGTH {
                     let front = self.queue.pop_front().expect("full gear queue");
                     self.play(front, now);
                 }
-                self.queue.push_back(self.requested);
+                self.queue.push_back(next);
             } else {
-                self.play(self.requested, now);
+                self.play(next, now);
             }
         }
     }
@@ -269,17 +285,34 @@ mod tests {
     }
 
     #[test]
-    fn state_changes_within_one_layout_use_the_latest_state() {
+    fn hover_changes_within_one_layout_coalesce() {
         let mut gear = Gear::default();
         let start = Instant::now();
         gear.set_state(GearState::PointerOver);
-        gear.set_state(GearState::Pressed);
-        gear.set_state(GearState::PointerOver);
+        gear.set_state(GearState::Normal);
         let coalesced = gear.sample(start);
         assert_eq!(coalesced.degrees, 0.);
         assert!(!coalesced.needs_frame);
         let later = gear.sample(start + Duration::from_secs(1));
         assert_eq!(later.degrees, 0.);
         assert!(!later.needs_frame);
+    }
+
+    #[test]
+    fn a_press_and_release_before_one_frame_both_play() {
+        let mut gear = Gear::default();
+        let start = Instant::now();
+        gear.set_state(GearState::Pressed);
+        gear.set_state(GearState::Normal);
+
+        let pressed = gear.sample(start);
+        assert!((pressed.degrees + 0.1111).abs() < 0.001);
+        assert!(pressed.needs_frame);
+        let released = gear.sample(start + Duration::from_millis(150));
+        assert!((-7.6..-7.4).contains(&released.degrees));
+        assert!(released.needs_frame);
+        let settled = gear.sample(start + Duration::from_millis(800));
+        assert_eq!(settled.degrees, 0.);
+        assert!(!settled.needs_frame);
     }
 }

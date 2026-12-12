@@ -106,6 +106,16 @@ pub(crate) fn is_dark(theme: crate::settings::Theme) -> bool {
 pub(crate) fn system_motion() -> bool {
     crate::shell::animations_enabled()
 }
+
+/// Whether the physical left mouse button is currently down.
+pub(crate) fn left_mouse_button_is_down() -> bool {
+    let state = unsafe {
+        windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState(
+            windows::Win32::UI::Input::KeyboardAndMouse::VK_LBUTTON.0 as i32,
+        )
+    };
+    (state as u16 & 0x8000) != 0
+}
 /// `pid`'s front-most taskbar window, its handle and placement, or `None`
 /// when none is available.
 pub(crate) fn process_window(pid: u32) -> Option<argus_core::app_windows::ProcessWindow> {

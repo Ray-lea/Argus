@@ -674,16 +674,16 @@ impl Desktop {
         );
         this.subscriptions.push(cx.observe_window_visibility(
             window,
-            |this, visibility, window, _| {
+            |this, visibility, window, cx| {
                 // Window capture still presents a covered test window.
                 if !visibility.is_visible() && !this.page_window_shown() {
-                    this.cancel_page_motion(window);
+                    this.cancel_page_motion(window, cx);
                 }
             },
         ));
         this.subscriptions
-            .push(cx.observe_window_display(window, |this, window, _| {
-                this.cancel_page_motion(window);
+            .push(cx.observe_window_display(window, |this, window, cx| {
+                this.cancel_page_motion(window, cx);
             }));
         // Marked text changes notify without an event.
         this.subscriptions

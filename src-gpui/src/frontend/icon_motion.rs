@@ -267,7 +267,10 @@ impl NavSettingsGear {
         Self::observe_mouse(&gear, window, {
             let hitbox = hitbox.clone();
             move |gear, event: &MouseUpEvent, window| {
-                if event.button == MouseButton::Left && gear.pressed == Some(GearPointer::Mouse) {
+                if event.button == MouseButton::Left
+                    && gear.pressed == Some(GearPointer::Mouse)
+                    && !crate::platform::left_mouse_button_is_down()
+                {
                     gear.pressed = None;
                     gear.over = hitbox.is_hovered(window);
                 }

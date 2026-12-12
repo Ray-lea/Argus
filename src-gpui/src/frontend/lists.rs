@@ -730,7 +730,7 @@ impl Desktop {
     /// they are already shown. While the page enters it replays its first
     /// frame moved and faded: new rows would draw the whole table again in the
     /// middle of it, so they wait for its end.
-    fn install_kept_connections(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::frontend) fn install_kept_connections(&mut self, cx: &mut Context<Self>) {
         let Some(rows) = self
             .net_lists
             .connection_rows

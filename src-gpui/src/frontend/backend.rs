@@ -845,7 +845,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.cancel_page_motion(window);
+        self.cancel_page_motion(window, cx);
         let (since, released) = *self.hidden_since.get_or_insert((Instant::now(), false));
         let minutes = self.release_hidden_minutes();
         if released || minutes == 0 || since.elapsed() < Duration::from_secs(minutes * 60) {
@@ -1958,7 +1958,18 @@ impl Desktop {
     /// process page when the active page does not draw one) and selects its text.
     fn focus_page_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         use argus_view_logic::page::SearchTarget;
-        match self.nav.page.search_target(self.history_has_search()) {
+        let target = self.nav.page.search_target(self.history_has_search());
+        if self.page_leaving()
+            && matches!(
+                target,
+                SearchTarget::SectionRail | SearchTarget::HistoryTable
+            )
+        {
+            // The destination search input is drawn only after the exit ends.
+            self.finish_page_motion();
+            window.refresh();
+        }
+        match target {
             SearchTarget::TitleBar => {
                 Self::focus_search_input(&self.process.search.clone(), window, cx);
                 cx.notify();

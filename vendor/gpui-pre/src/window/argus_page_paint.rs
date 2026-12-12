@@ -12,6 +12,26 @@ pub struct PagePaintCapture {
 }
 
 impl PagePaintCapture {
+    /// Constructs a capture for tests that need to replay one without a
+    /// platform backend.
+    #[cfg(any(test, feature = "test-support"))]
+    #[doc(hidden)]
+    pub fn new_for_test(
+        window_id: WindowId,
+        viewport_size: Size<Pixels>,
+        scale: f32,
+        clip: Bounds<ScaledPixels>,
+        texture: Rc<dyn crate::PlatformPagePaintTexture>,
+    ) -> Self {
+        Self {
+            window_id,
+            viewport_size,
+            scale,
+            clip,
+            texture,
+        }
+    }
+
     fn tile_for(&self, window: &Window) -> Option<crate::AtlasTile> {
         if self.window_id != window.handle.window_id()
             || self.viewport_size != window.viewport_size

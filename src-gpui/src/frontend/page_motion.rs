@@ -102,10 +102,13 @@ impl Desktop {
         self.charts.page_shift.set(Point::default());
     }
 
-    pub(super) fn cancel_page_motion(&mut self, window: &mut Window) {
+    pub(super) fn cancel_page_motion(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         window.discard_page_captures();
         if self.nav.page_motion.is_some() {
             self.finish_page_motion();
+            if self.nav.page == Page::Network {
+                self.install_kept_connections(cx);
+            }
             window.refresh();
         }
     }

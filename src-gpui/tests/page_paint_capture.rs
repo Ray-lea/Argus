@@ -1,11 +1,22 @@
 use gpui_test::{
-    AppContext, Bounds, Context, Entity, LiveTransform, LiveTransformValue, ParentElement, Render,
-    StyleRefinement, Styled, TestAppContext, Window, canvas, div, fill, point, px, rgb, size,
-    transparent_black,
+    AppContext, AtlasTextureId, AtlasTextureKind, AtlasTile, Bounds, Context, DevicePixels, Entity,
+    LiveTransform, LiveTransformValue, PagePaintCapture, ParentElement, PlatformPagePaintTexture,
+    Render, StyleRefinement, Styled, TestAppContext, TileId, Window, canvas, div, fill, point, px,
+    rgb, size, transparent_black,
 };
 use std::{cell::Cell, rc::Rc};
 
 const PAGE_BACKGROUND: u32 = 0x654321;
+
+struct FakePageTexture(AtlasTile);
+
+impl PlatformPagePaintTexture for FakePageTexture {
+    fn tile(&self) -> Option<AtlasTile> {
+        Some(self.0)
+    }
+
+    fn discard(&self) {}
+}
 
 struct Page(Rc<Cell<usize>>);
 
@@ -149,6 +160,78 @@ fn capture_uses_the_painted_value_of_a_live_transform() {
                 page.quads[0].bounds.left(),
                 px(25.).scale(window.scale_factor())
             );
+        })
+        .unwrap();
+}
+
+#[test]
+fn replay_paints_a_capture_at_its_offset_and_opacity() {
+    struct ReplayPage {
+        capture: Option<PagePaintCapture>,
+    }
+
+    impl Render for ReplayPage {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl gpui_test::IntoElement {
+            let capture = self.capture.clone();
+            canvas(
+                |_, _, _| {},
+                move |bounds, _, window, _| {
+                    if let Some(capture) = capture.as_ref() {
+                        window.paint_page_capture(capture, point(px(10.), px(5.)), 0.5);
+                    } else {
+                        window.with_page_paint(bounds, transparent_black(), |window| {
+                            window.paint_quad(fill(bounds, rgb(0x123456)));
+                        });
+                    }
+                },
+            )
+            .size_full()
+        }
+    }
+
+    let mut cx = TestAppContext::single();
+    let window = cx.add_window(|_, _| ReplayPage { capture: None });
+    cx.run_until_parked();
+
+    window
+        .update(&mut cx, |view, window, _| {
+            let (clip, _) = window.rendered_scene().page_paint().expect("page paint");
+            let tile = AtlasTile {
+                texture_id: AtlasTextureId {
+                    index: 0,
+                    kind: AtlasTextureKind::Polychrome,
+                },
+                tile_id: TileId(0),
+                padding: 0,
+                bounds: Bounds::new(
+                    point(DevicePixels(0), DevicePixels(0)),
+                    size(DevicePixels(40), DevicePixels(30)),
+                ),
+            };
+            view.capture = Some(PagePaintCapture::new_for_test(
+                window.window_handle().window_id(),
+                window.viewport_size(),
+                window.scale_factor(),
+                clip,
+                std::rc::Rc::new(FakePageTexture(tile)),
+            ));
+            window.refresh();
+        })
+        .unwrap();
+    cx.run_until_parked();
+
+    window
+        .update(&mut cx, |_, window, _| {
+            let scene = window.rendered_scene();
+            let sprite = scene
+                .polychrome_sprites
+                .first()
+                .expect("replayed page capture");
+            assert_eq!(sprite.opacity, 0.5);
+            assert_eq!(sprite.tile.texture_id.kind, AtlasTextureKind::Polychrome);
+            assert_eq!(sprite.tile.tile_id, TileId(0));
+            assert!(sprite.bounds.origin.x.0 > 0.);
+            assert!(sprite.bounds.origin.y.0 > 0.);
         })
         .unwrap();
 }
