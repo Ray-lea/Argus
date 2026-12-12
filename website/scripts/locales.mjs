@@ -5,7 +5,8 @@ import { languages } from "../src/lib/languages.ts";
 import { exact, patterns } from "../src/components/replica/i18n/en.ts";
 import { repoRoot, websiteRoot, contentDir, putIfChanged } from "./paths.mjs";
 
-const forms = new Set(["one", "few", "many", "other"]);
+// Every CLDR plural category: Arabic uses zero and two as well.
+const forms = new Set(["zero", "one", "two", "few", "many", "other"]);
 const isPlural = value => value && typeof value === "object" && Object.keys(value).every(key => forms.has(key));
 function flatten(value, prefix = "", out = {}) {
   for (const [key, child] of Object.entries(value)) {
@@ -60,7 +61,7 @@ export async function prepareReplicaCatalogs({ strict = true } = {}) {
     const pick = (from, english, patterned) => {
       if (languages.some(item => item.name === from)) return from;
       const mapped = mapping[from];
-      const base = mapped && (Object.hasOwn(source, mapped) ? mapped : mapped.replace(/\.(one|few|many|other)$/, ""));
+      const base = mapped && (Object.hasOwn(source, mapped) ? mapped : mapped.replace(/\.(zero|one|two|few|many|other)$/, ""));
       let value = base && app[base];
       if (value && patterned && isPlural(value)) { dictionary.plurals[from] = value; return value.other; }
       if (typeof value === "string") return value;
