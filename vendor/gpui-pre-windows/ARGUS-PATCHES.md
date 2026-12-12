@@ -15,6 +15,17 @@ presented in full to keep the page's pose consistent across the swap chain.
 Captures become unavailable after device changes, resizes and skipped or
 deferred presents.
 
+The page transition captures only the marked paint of the last successfully
+submitted scene. `src/page_paint.rs` draws the selected primitives, including
+chart sprites, into a Direct3D target. On opaque windows it keeps the solid
+backdrop under RGB subpixel text. `src/page_paint_atlas.rs`
+copies its viewport to the atlas on the GPU, and releases the tile when
+the last capture or cached scene lets go. The static premultiplied sprite
+fades the combined page and stays off the moving chart path. Exit frames are
+presented in full to keep the page's pose consistent across the swap chain.
+Captures become unavailable after device changes, resizes and skipped or
+deferred presents.
+
 When stationary foreground ink lies apart from a moving chart band, the
 compositor copies that disjoint rectangle from the completed frame into the
 background during its existing surface update. Only foreground near the band
