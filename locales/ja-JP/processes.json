@@ -1,4 +1,15 @@
 {
+  "treemap": {
+    "unattributed": "未归属",
+    "legend": "已归属",
+    "idle": "空闲",
+    "mode": {
+      "cpu": "CPU",
+      "memory": "メモリ",
+      "sideBySide": "左右",
+      "stacked": "上下"
+    }
+  },
   "visibility": {
     "toggle": "システム プロセスを非表示",
     "show": "システム プロセスを表示",

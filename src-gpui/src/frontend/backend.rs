@@ -1252,6 +1252,11 @@ impl Desktop {
                 self.prefs.set("view", view);
                 self.rebuild_rows(false, cx);
             }
+            FrontendAction::TreemapMode(mode) => {
+                self.process.treemap_mode = mode;
+                self.prefs.set("treemapMode", mode);
+                cx.notify();
+            }
             FrontendAction::ConnectionView(view) => {
                 self.net_lists.connection_view = view;
                 self.prefs.set("connectionView", view);

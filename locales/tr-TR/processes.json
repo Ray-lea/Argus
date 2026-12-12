@@ -1,4 +1,15 @@
 {
+  "treemap": {
+    "unattributed": "未归属",
+    "legend": "已归属",
+    "idle": "空闲",
+    "mode": {
+      "cpu": "CPU",
+      "memory": "Bellek",
+      "sideBySide": "Yan yana",
+      "stacked": "Alt alta"
+    }
+  },
   "visibility": {
     "toggle": "Sistem işlemlerini gizle",
     "show": "Sistem işlemlerini göster",

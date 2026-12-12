@@ -1,4 +1,15 @@
 {
+  "treemap": {
+    "unattributed": "未归属",
+    "legend": "已归属",
+    "idle": "空闲",
+    "mode": {
+      "cpu": "CPU",
+      "memory": "메모리",
+      "sideBySide": "나란히",
+      "stacked": "위아래"
+    }
+  },
   "visibility": {
     "toggle": "시스템 프로세스 숨기기",
     "show": "시스템 프로세스 표시",

@@ -1,4 +1,15 @@
 {
+  "treemap": {
+    "unattributed": "未归属",
+    "legend": "已归属",
+    "idle": "空闲",
+    "mode": {
+      "cpu": "CPU",
+      "memory": "Mémoire",
+      "sideBySide": "Côte à côte",
+      "stacked": "Empilés"
+    }
+  },
   "visibility": {
     "toggle": "Masquer les processus système",
     "show": "Afficher les processus système",

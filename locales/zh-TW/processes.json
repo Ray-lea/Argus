@@ -1,4 +1,15 @@
 {
+  "treemap": {
+    "unattributed": "未归属",
+    "legend": "已归属",
+    "idle": "空闲",
+    "mode": {
+      "cpu": "CPU",
+      "memory": "記憶體",
+      "sideBySide": "左右",
+      "stacked": "上下"
+    }
+  },
   "identityPending": "正在確認處理程序身分，請稍後重試。",
   "countersPending": "正在讀取該處理程序的資源計數。",
   "refreshPending": "正在更新處理程序資料，目前顯示最近一次成功讀取的數值。",
