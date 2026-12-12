@@ -469,7 +469,9 @@ impl Desktop {
         !cx.reduce_motion()
     }
 
-    fn history_source_live(&self) -> bool {
+    /// Whether the history page has newer readings to follow: the system
+    /// history always, an observation while its run is live.
+    pub(in crate::frontend) fn history_source_live(&self) -> bool {
         self.perf.history.source == Source::System
             || self.perf.history.run.is_some_and(|run| run.live)
     }
@@ -2203,6 +2205,33 @@ impl Desktop {
             )
             .icon("HistoryIcon"),
         );
+        items
+    }
+
+    /// The history page's own controls for the page bar's "More" menu, where
+    /// the row of the title bar left no room for them: the subpage switch, and
+    /// following the newest readings.
+    pub(in crate::frontend) fn history_row_more_items(&self) -> Vec<MenuItem> {
+        let mut items = Source::ALL
+            .into_iter()
+            .map(|page| {
+                let title = match page {
+                    Source::System => label("history.page.system"),
+                    Source::Watch => label("history.watch.title"),
+                };
+                MenuItem::new(title, FrontendAction::HistoryPage(page))
+                    .checked(self.perf.history.source == page)
+            })
+            .collect::<Vec<_>>();
+        // As the row's button, the entry names what a click does.
+        if self.history_source_live() {
+            let (title, command, glyph) = if self.perf.history.follow {
+                ("history.live.onTitle", Command::Pause, "PauseIcon")
+            } else {
+                ("history.live.off", Command::Latest, "LatestIcon")
+            };
+            items.push(MenuItem::new(label(title), FrontendAction::History(command)).icon(glyph));
+        }
         items
     }
 

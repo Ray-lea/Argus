@@ -229,6 +229,7 @@ impl Desktop {
                     | Page::Services
                     | Page::Startup
                     | Page::Network
+                    | Page::History
             )
     }
     /// Whether the page's own controls move into "More" when the title bar's
@@ -236,7 +237,7 @@ impl Desktop {
     fn folds_controls_in_more(&self) -> bool {
         matches!(
             self.nav.page,
-            Page::Processes | Page::Services | Page::Network
+            Page::Processes | Page::Services | Page::Network | Page::History
         )
     }
     /// The expanded side navigation's right edge: drag it, use the arrow keys,
@@ -1562,6 +1563,12 @@ impl Desktop {
         }
         if self.nav.page == Page::History {
             items.push(MenuItem::separator());
+            // The row ran out of room and left the subpage switch and the
+            // live button here.
+            if self.controls_in_more(window) {
+                items.extend(self.history_row_more_items());
+                items.push(MenuItem::separator());
+            }
             items.extend(self.history_more_items());
         }
         if self.nav.page == Page::Services {
