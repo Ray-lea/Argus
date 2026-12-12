@@ -555,5 +555,24 @@
     "maximize": "Maximieren",
     "close": "Fenster schließen",
     "copyTitle": "Titel kopieren"
+  },
+  "featured": {
+    "title": "Gemerkte Prozesse",
+    "description": "Programme, die im Blick bleiben sollen, einzeln hinzufügen. Ein Prozess gilt als gemerkt, wenn sein Dateiname einen Eintrag enthält, unabhängig von Groß- und Kleinschreibung: argus umfasst argus.exe und argus-helper.exe.",
+    "entryHint": "Dateiname oder Teil davon; mehrere mit | trennen, z. B. argus|code.exe",
+    "addEntry": "Hinzufügen",
+    "removeEntry": "„{name}“ entfernen",
+    "emptyList": "Noch keine gemerkten Prozesse",
+    "notRunning": "Läuft nicht",
+    "duplicate": "Dieser Eintrag ist bereits in der Liste.",
+    "full": "Es lassen sich höchstens 100 Einträge merken.",
+    "done": "Fertig",
+    "showOnly": "Nur gemerkte Prozesse anzeigen",
+    "showAll": "Alle Prozesse anzeigen",
+    "manage": "Gemerkte Prozesse…",
+    "manageHint": "Gemerkte Prozesse lassen sich im Menü „Weitere Aktionen“ verwalten.",
+    "addProcess": "Zu gemerkten hinzufügen",
+    "removeProcess": "Aus gemerkten entfernen",
+    "none": "Keiner der gemerkten Prozesse läuft."
   }
 }

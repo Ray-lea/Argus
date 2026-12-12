@@ -555,5 +555,24 @@
     "maximize": "Ekranı kapla",
     "close": "Pencereyi kapat",
     "copyTitle": "Başlığı kopyala"
+  },
+  "featured": {
+    "title": "Öne çıkan işlemler",
+    "description": "İzlenecek programları tek tek ekleyin. Dosya adı bir girdiyi içeren işlem, büyük/küçük harf fark etmeksizin öne çıkar: argus, argus.exe ve argus-helper.exe dosyalarını kapsar.",
+    "entryHint": "Dosya adı veya bir kısmı; birden çoğunu | ile ayırın, örneğin argus|code.exe",
+    "addEntry": "Ekle",
+    "removeEntry": "“{name}” öğesini kaldır",
+    "emptyList": "Henüz öne çıkan işlem yok",
+    "notRunning": "Çalışmıyor",
+    "duplicate": "Bu girdi zaten listede.",
+    "full": "En fazla 100 girdi öne çıkarılabilir.",
+    "done": "Bitti",
+    "showOnly": "Yalnızca öne çıkan işlemleri göster",
+    "showAll": "Tüm işlemleri göster",
+    "manage": "Öne çıkan işlemler…",
+    "manageHint": "Öne çıkan işlemleri Diğer eylemler menüsünden yönetin.",
+    "addProcess": "Öne çıkanlara ekle",
+    "removeProcess": "Öne çıkanlardan kaldır",
+    "none": "Öne çıkan işlemlerin hiçbiri çalışmıyor."
   }
 }

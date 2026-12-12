@@ -693,7 +693,8 @@ impl Desktop {
             .get("historySearch")
             .map(|input| argus_view_logic::search_fold::fold(input.read(cx).value().trim()))
             .unwrap_or_default();
-        let searching = !search.is_empty();
+        let query = argus_view_logic::search_fold::Query::parse(&search);
+        let searching = !query.is_empty();
         // The order survives restarts (`tableSort.history`).
         let (sort_key, descending) = {
             let saved = tables::Sort::saved(Page::History, &self.prefs)
@@ -827,7 +828,7 @@ impl Desktop {
             let mut group_index: HashMap<String, usize> = HashMap::new();
             for &process in &processes {
                 let raw_name = process.name();
-                if searching && !model::contains_folded(raw_name, &search) {
+                if searching && !query.finds(raw_name) {
                     continue;
                 }
                 let lower = raw_name.to_lowercase();

@@ -729,6 +729,13 @@ impl Desktop {
     /// What an empty table says, and the label of the button that clears its filter.
     pub(in crate::frontend) fn empty_message(&self) -> (String, Option<String>) {
         let query = self.process.query.trim();
+        // No featured process runs (and no search narrows the list further).
+        if self.nav.page == Page::Processes && self.featured_only() && query.is_empty() {
+            return (
+                label("processes.featured.none"),
+                Some(label("processes.featured.showAll")),
+            );
+        }
         if matches!(self.nav.page, Page::Processes | Page::Network)
             && self.prefs.get(visibility::preference(self.nav.page), false)
         {

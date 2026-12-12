@@ -519,6 +519,12 @@ impl Desktop {
                 cx.notify();
                 return;
             }
+            argus_view_logic::featured::ONLY | argus_view_logic::featured::PREFERENCE => {
+                self.prefs.set(key, value);
+                self.rebuild_rows(false, cx);
+                cx.notify();
+                return;
+            }
             tables::HOLD_ORDER => {
                 self.prefs.set(key, value.as_bool().unwrap_or(true));
                 // Turned off under the pointer: the rows re-sort at once.
@@ -710,6 +716,13 @@ impl Desktop {
         {
             self.prefs
                 .set(visibility::preference(Page::Processes), false);
+        }
+        // Likewise a process the featured filter leaves out.
+        if self
+            .featured_filter()
+            .is_some_and(|featured| !featured.features(process))
+        {
+            self.prefs.set(argus_view_logic::featured::ONLY, false);
         }
         self.process.query.clear();
         self.process

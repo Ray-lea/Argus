@@ -1719,6 +1719,7 @@ impl Desktop {
             .icon("EyeIcon")
             .disabled(watch_target.is_none()),
         );
+        items.push(self.featured_menu_item(&members));
         items.push(MenuItem::separator());
         if row.expandable && self.process.view != ProcessView::Tree {
             items.push(MenuItem::new(

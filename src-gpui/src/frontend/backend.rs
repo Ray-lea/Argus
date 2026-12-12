@@ -542,6 +542,7 @@ impl Desktop {
                     self.visibility_rules(Page::Processes),
                     self.user_grouping(),
                     self.process.user_folds.clone(),
+                    self.featured_filter(),
                 );
                 let leak_filter = self.leak_filter();
                 let task = cx.background_executor().spawn(async move {
@@ -564,6 +565,7 @@ impl Desktop {
                                 sections: &options.6,
                                 hosted: &options.7,
                                 visibility: options.8.as_ref(),
+                                featured: options.11.as_ref(),
                                 users: users.as_ref(),
                                 user_folds: &options.10,
                                 open: false,
@@ -1498,6 +1500,8 @@ impl Desktop {
             FrontendAction::WatchProcess(value) => self.dispatch_watch_process(value, window, cx),
             FrontendAction::GoToService(name) => self.go_to_service(&name, window, cx),
             FrontendAction::ClearSearch => self.clear_search(window, cx),
+            FrontendAction::Feature(names, keep) => self.set_featured_names(&names, keep, cx),
+            FrontendAction::FeaturedOnly(only) => self.set_featured_only(only, window, cx),
             FrontendAction::RevealProcess(value) => self.reveal_process_payload(value, window, cx),
             FrontendAction::RuleToggle(id) => self.update_rule_enabled(id, false, window, cx),
             FrontendAction::RuleDelete(id) => self.update_rule_enabled(id, true, window, cx),

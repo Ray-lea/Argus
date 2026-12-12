@@ -531,5 +531,24 @@
     "maximize": "最大化",
     "close": "关闭窗口",
     "copyTitle": "复制标题"
+  },
+  "featured": {
+    "title": "关注的进程",
+    "description": "逐项添加需要关注的程序。进程的文件名包含所填文字即视为关注，不区分大小写，如 argus 包括 argus.exe 与 argus-helper.exe。",
+    "entryHint": "程序文件名或其中一部分，多项以 | 分隔，如 argus|code.exe",
+    "addEntry": "添加",
+    "removeEntry": "移除“{name}”",
+    "emptyList": "暂无关注的进程",
+    "notRunning": "未运行",
+    "duplicate": "该项已在列表中。",
+    "full": "最多可关注 100 项。",
+    "done": "完成",
+    "showOnly": "仅显示关注的进程",
+    "showAll": "显示全部进程",
+    "manage": "管理关注进程…",
+    "manageHint": "可在“更多操作”菜单中管理关注的进程。",
+    "addProcess": "添加到关注",
+    "removeProcess": "取消关注",
+    "none": "关注的进程均未运行。"
   }
 }

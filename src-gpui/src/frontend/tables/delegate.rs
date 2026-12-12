@@ -421,6 +421,9 @@ impl TableDelegate for NativeTable {
                                         this.prefs
                                             .set(visibility::preference(this.nav.page), false);
                                     }
+                                    if this.nav.page == Page::Processes {
+                                        this.prefs.set(argus_view_logic::featured::ONLY, false);
+                                    }
                                     this.clear_search(window, cx);
                                     let page = this.nav.page;
                                     this.clear_filters(page, cx);

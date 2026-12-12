@@ -531,5 +531,24 @@
     "maximize": "최대화",
     "close": "창 닫기",
     "copyTitle": "제목 복사"
+  },
+  "featured": {
+    "title": "관심 프로세스",
+    "description": "주시할 프로그램을 하나씩 추가합니다. 파일 이름에 항목이 포함된 프로세스가 대상이며 대소문자는 구분하지 않습니다. 예: argus는 argus.exe와 argus-helper.exe를 포함합니다.",
+    "entryHint": "파일 이름 또는 그 일부. 여러 개는 |로 구분(예: argus|code.exe)",
+    "addEntry": "추가",
+    "removeEntry": "'{name}' 제거",
+    "emptyList": "관심 프로세스가 아직 없습니다",
+    "notRunning": "실행 안 함",
+    "duplicate": "이미 목록에 있는 항목입니다.",
+    "full": "최대 100개 항목까지 추가할 수 있습니다.",
+    "done": "완료",
+    "showOnly": "관심 프로세스만 표시",
+    "showAll": "모든 프로세스 표시",
+    "manage": "관심 프로세스…",
+    "manageHint": "관심 프로세스는 [추가 작업] 메뉴에서 관리할 수 있습니다.",
+    "addProcess": "관심에 추가",
+    "removeProcess": "관심에서 제거",
+    "none": "실행 중인 관심 프로세스가 없습니다."
   }
 }

@@ -345,6 +345,7 @@ impl Desktop {
             "inspector" => (label("details.inspector.title"), String::new(), None),
             "columns" => (label("processes.columns.choose"), String::new(), None),
             "visibility" => (label("processes.visibility.edit"), String::new(), None),
+            "featured" => (label("processes.featured.title"), String::new(), None),
             "note" => (label("common.marks.note"), name.clone(), None),
             "update" => (String::new(), String::new(), None),
             "license" => (
@@ -419,6 +420,7 @@ impl Desktop {
                 ModalKind::Visibility => {
                     self.visibility_forms(&visibility::Rules::load(&self.prefs), window, cx);
                 }
+                ModalKind::Featured => self.featured_forms(window, cx),
                 ModalKind::Columns => {
                     self.form("columnsSearch", "", window, cx);
                     let input = self.overlay.forms.get("columnsSearch").unwrap().clone();
@@ -680,6 +682,10 @@ impl Desktop {
         match modal.kind {
             ModalKind::Visibility => {
                 self.save_visibility(window, cx);
+                return;
+            }
+            ModalKind::Featured => {
+                self.add_featured_entry(window, cx);
                 return;
             }
             ModalKind::Confirm => {

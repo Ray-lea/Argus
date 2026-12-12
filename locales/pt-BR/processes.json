@@ -563,5 +563,24 @@
     "maximize": "Maximizar",
     "close": "Fechar janela",
     "copyTitle": "Copiar título"
+  },
+  "featured": {
+    "title": "Processos em destaque",
+    "description": "Adicione um a um os programas a acompanhar. Um processo fica em destaque quando o nome do arquivo contém uma entrada, sem diferenciar maiúsculas: argus abrange argus.exe e argus-helper.exe.",
+    "entryHint": "Nome do arquivo ou parte dele; separe vários com |, como argus|code.exe",
+    "addEntry": "Adicionar",
+    "removeEntry": "Remover “{name}”",
+    "emptyList": "Nenhum processo em destaque ainda",
+    "notRunning": "Não está em execução",
+    "duplicate": "Esta entrada já está na lista.",
+    "full": "É possível destacar até 100 entradas.",
+    "done": "Concluir",
+    "showOnly": "Mostrar apenas processos em destaque",
+    "showAll": "Mostrar todos os processos",
+    "manage": "Processos em destaque…",
+    "manageHint": "Gerencie os processos em destaque pelo menu Mais ações.",
+    "addProcess": "Adicionar aos destaques",
+    "removeProcess": "Remover dos destaques",
+    "none": "Nenhum dos processos em destaque está em execução."
   }
 }
