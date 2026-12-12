@@ -60,7 +60,7 @@ GPUI 提供应用的 Windows manifest，声明普通权限、PerMonitorV2 DPI �
 
 开发配置对依赖、`argus`、`argus-view-logic` 与 `argus-core` 使用 `opt-level = 2`，兼顾表格滚动与采样性能。项目代码保留行号以供回溯。
 
-`cargo test` 继承开发配置，只有 `argus-view-logic` 的测试按 `opt-level = 0` 编译。
+`cargo test` 继承开发配置，其中 `argus`、`argus-core`、`argus-view-logic` 在测试配置下按 `opt-level = 0` 编译。第三方依赖仍按开发配置编译。运行开发实例用 `cargo build -p argus --bin argus` 的产物。
 
 开发构建的 DirectX 着色器启用优化并保留调试信息。性能对照使用发行构建，统一窗口尺寸、画质和显示条件。
 
