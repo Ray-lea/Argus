@@ -363,7 +363,9 @@ pub(super) fn group_rows(
     };
     let mut top = Vec::new();
     match options.mode {
-        ProcessView::Apps => {
+        // The treemap gathers programs the same way the apps view does: its
+        // blocks are those rows' own totals, so a block can still select one.
+        ProcessView::Apps | ProcessView::Treemap => {
             let computed;
             let keys = match keys {
                 Some(keys) => keys,

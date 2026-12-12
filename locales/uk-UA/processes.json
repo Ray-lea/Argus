@@ -1,4 +1,17 @@
 {
+  "treemap": {
+    "unattributed": "Не віднесено (ядро / кеш / спільне)",
+    "legend": "Віднесено",
+    "idle": "Простій",
+    "mode": {
+      "cpu": "CPU",
+      "memory": "Пам'ять",
+      "sideBySide": "Поруч",
+      "stacked": "Стопкою"
+    },
+    "other": "Інше",
+    "card": "{name}   {value}   {count} процесів"
+  },
   "visibility": {
     "toggle": "Приховувати системні процеси",
     "show": "Показувати системні процеси",

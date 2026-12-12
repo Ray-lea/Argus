@@ -2284,6 +2284,8 @@ mod tests {
                 ProcessView::List => [&[20, 21, 22], &[30, 31], &[4, 10, 40, 41]],
                 ProcessView::Apps => [&[20, 22], &[30], &[4, 10, 40, 41]],
                 ProcessView::Tree => [&[20, 22], &[30], &[4, 40, 41]],
+                // The treemap gathers programs the way the apps view does.
+                ProcessView::Treemap => [&[20, 22], &[30], &[4, 10, 40, 41]],
             };
             for (group, expected) in groups.iter().zip(expected) {
                 assert_eq!(group.1, expected, "{mode} {}", group.0);

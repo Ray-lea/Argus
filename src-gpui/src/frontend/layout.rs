@@ -58,6 +58,7 @@ fn process_view_glyph(view: ProcessView) -> &'static str {
         ProcessView::Apps => "AppsIcon",
         ProcessView::Tree => "TreeIcon",
         ProcessView::List => "ListIcon",
+        ProcessView::Treemap => "TreemapIcon",
     }
 }
 type SelectedTabGeometry = (usize, Bounds<Pixels>, Bounds<Pixels>);
@@ -1158,8 +1159,25 @@ impl Desktop {
                         )
                     })
                     .collect();
-                row.child(self.segments("process-view", views, cx))
-                    .child(self.visibility_controls(cx))
+                let row = row.child(self.segments("process-view", views, cx));
+                let row = if self.process.view == ProcessView::Treemap {
+                    // What the distribution view measures, or that it shows both.
+                    let modes = TreemapMode::ALL
+                        .iter()
+                        .map(|&mode| {
+                            (
+                                label(&format!("processes.treemap.mode.{}", mode.as_str())),
+                                None,
+                                FrontendAction::TreemapMode(mode),
+                                self.process.treemap_mode == mode,
+                            )
+                        })
+                        .collect();
+                    row.child(self.segments("treemap-mode", modes, cx))
+                } else {
+                    row
+                };
+                row.child(self.visibility_controls(cx))
                     .child(self.details_button(cx))
             }
             Page::Services => row.child(self.service_actions(cx)),
@@ -1334,6 +1352,20 @@ impl Desktop {
                     .icon("PanelIcon")
                     .checked(self.process.details_mode != DetailsMode::Closed),
             );
+            // The metric choices have no room on a compact bar; they belong in
+            // this menu while the distribution view is the one shown.
+            if self.process.view == ProcessView::Treemap {
+                controls.push(MenuItem::separator());
+                for &mode in TreemapMode::ALL {
+                    controls.push(
+                        MenuItem::new(
+                            label(&format!("processes.treemap.mode.{mode}")),
+                            FrontendAction::TreemapMode(mode),
+                        )
+                        .checked(self.process.treemap_mode == mode),
+                    );
+                }
+            }
             items.push(
                 MenuItem::new(label("shell.page.processes"), FrontendAction::CloseOverlay)
                     .icon("AppsIcon")

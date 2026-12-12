@@ -1,4 +1,17 @@
 {
+  "treemap": {
+    "unattributed": "未归属",
+    "legend": "已归属",
+    "idle": "空闲",
+    "mode": {
+      "cpu": "CPU",
+      "memory": "内存",
+      "sideBySide": "左右",
+      "stacked": "上下"
+    },
+    "other": "其他",
+    "card": "{name}   {value}   {count} 个进程"
+  },
   "visibility": {
     "toggle": "隐藏系统进程",
     "show": "显示系统进程",

@@ -1,4 +1,17 @@
 {
+  "treemap": {
+    "unattributed": "غير منسوب (النواة / الذاكرة المؤقتة / المشتركة)",
+    "legend": "منسوب",
+    "idle": "خامل",
+    "mode": {
+      "cpu": "CPU",
+      "memory": "الذاكرة",
+      "sideBySide": "جنبًا إلى جنب",
+      "stacked": "مكدّس"
+    },
+    "other": "أخرى",
+    "card": "{name}   {value}   {count} عمليات"
+  },
   "visibility": {
     "toggle": "إخفاء عمليات النظام",
     "show": "إظهار عمليات النظام",
