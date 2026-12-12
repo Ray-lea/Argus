@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { Provider } from "@/components/provider";
 import { origin } from "./site";
 import { windowWait } from "@/components/home/windowWait";
-import { choiceKeys, languageInfo, languages, localized, offerMark, type Language } from "./languages";
+import { choiceKeys, languageInfo, languages, localized, offerMark, textDirection, type Language } from "./languages";
 import { clientMessagesFor } from "./site-i18n";
 
 export const metadata: Metadata = {
@@ -56,7 +56,7 @@ function headBootScript(lang: Language) {
 // Each language has its own root layout; Chinese documentation shares the default one.
 export function RootLayout({ lang, children }: { lang: Language; children: ReactNode }) {
   return (
-    <html lang={languageInfo(lang).tag} suppressHydrationWarning>
+    <html lang={languageInfo(lang).tag} dir={textDirection(lang)} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: headBootScript(lang) }} />
       </head>

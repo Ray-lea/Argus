@@ -289,7 +289,8 @@ export function Home({ lang, demo }: { lang: Language; demo: ReactNode }) {
             screen. The window's own headings (h3) sit under this one, so the
             outline does not jump from the page's h1 to them. */}
         <h2 className="sr-only">{localize(lang, en ? "Interface demo" : "界面演示")}</h2>
-        <div className="stage" id="demo" data-motion="" data-markdown="skip">
+        {/* The demo keeps the left-to-right layout of the window it copies on every page. */}
+        <div className="stage" id="demo" dir="ltr" data-motion="" data-markdown="skip">
           <div className="desk">
             <div className="wallpaper" aria-hidden="true">
               <i className="petal p1"></i>
