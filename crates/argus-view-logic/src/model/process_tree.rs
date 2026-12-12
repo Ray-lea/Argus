@@ -122,7 +122,7 @@ pub(super) fn tree_rows(
     snapshot: &Arc<Snapshot>,
     indices: &[u32],
     options: &ProcessOptions<'_>,
-    query: &str,
+    query: &crate::search_fold::Query,
     matches: &impl Fn(&ProcessRow) -> bool,
     named: &impl Fn(u32, usize) -> Row,
     totals: bool,
