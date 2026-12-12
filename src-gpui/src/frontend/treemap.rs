@@ -44,6 +44,8 @@ struct TileView {
     members: usize,
     /// The list row pressing the block selects; empty for a neutral share.
     row_key: String,
+    /// That row's key when it is a lone process row rather than an app group.
+    instance_key: String,
     rect: layout::Rect,
 }
 
@@ -58,6 +60,11 @@ impl Desktop {
             return div().size_full().into_any_element();
         };
         let mode = self.process.treemap_mode;
+        // The panel's size is known from its paint; until the first one lands,
+        // ask for the frame that measures it.
+        if self.process.treemap_size.get().is_none() {
+            cx.notify();
+        }
 
         let mut row = div().size_full().flex().gap(px(GAP));
         row = match mode {
@@ -93,7 +100,20 @@ impl Desktop {
         // This panel's own size, as the last frame laid it out.
         let (panel_w, panel_h) = self.process.treemap_size.get().unwrap_or((0., 0.));
         let laid_out = self.process.treemap_size.get();
-        let mut views = self.treemap_tiles(snapshot, metric, &palette);
+        // The page's search narrows the blocks as it narrows the rows.
+        let query = self.process.query.trim().to_lowercase();
+        let keep = |p: &argus_core::ProcessRow| {
+            query.is_empty()
+                || p.name.to_lowercase().contains(&query)
+                || p.description
+                    .as_deref()
+                    .is_some_and(|d| d.to_lowercase().contains(&query))
+                || p.path
+                    .as_deref()
+                    .is_some_and(|s| s.to_lowercase().contains(&query))
+        };
+        let mut views = self.treemap_tiles(snapshot, metric, &palette, &keep);
+        views = coalesce_small(views, MIN_SHARE, metric, &palette);
         let _ = laid_out;
 
         let items: Vec<layout::Item> = views
@@ -104,7 +124,7 @@ impl Desktop {
                 weight: view.weight,
             })
             .collect();
-        let placed = layout::squarify(&items, MIN_SHARE);
+        let placed = layout::squarify(&items, 0.);
         for spot in &placed {
             if let Ok(index) = spot.key.parse::<usize>()
                 && let Some(view) = views.get_mut(index)
@@ -128,18 +148,23 @@ impl Desktop {
             .and_then(|key| views.iter().find(|view| view.key == key))
             .map(|view| {
                 let text = if view.members > 0 {
-                    format!(
-                        "{}   {}   {} processes",
-                        view.title, view.value, view.members
+                    theme::counted(
+                        "processes.treemap.card",
+                        view.members as u64,
+                        &[("name", &view.title), ("value", &view.value)],
                     )
                 } else {
                     format!("{}   {}", view.title, view.value)
                 };
                 (view.rect, text)
             });
+        let scope = match metric {
+            Metric::Cpu => "cpu",
+            Metric::Memory => "memory",
+        };
         let contents: Vec<AnyElement> = views
             .iter()
-            .map(|view| self.tile(view, (panel_w, panel_h), &palette, window, cx))
+            .map(|view| self.tile(view, (panel_w, panel_h), &palette, scope, window, cx))
             .collect();
 
         let measured = self.process.treemap_size.clone();
@@ -212,6 +237,7 @@ impl Desktop {
         view: &TileView,
         panel: (f32, f32),
         palette: &Palette,
+        scope: &str,
         window: &Window,
         cx: &Context<Self>,
     ) -> AnyElement {
@@ -234,7 +260,20 @@ impl Desktop {
         // frame, so a block's place does not depend on percentage layout.
         // Pressing a block selects the row it stands for; hovering names it.
         let desktop = cx.entity().downgrade();
-        let row_key = view.row_key.clone();
+        // The row this block stands for, as the current list has it: an app
+        // group of one process is its own instance row, not a group key.
+        let row_key = if self.process.rows.iter().any(|row| row.key == view.row_key) {
+            view.row_key.clone()
+        } else if self
+            .process
+            .rows
+            .iter()
+            .any(|row| row.key == view.instance_key)
+        {
+            view.instance_key.clone()
+        } else {
+            String::new()
+        };
         let hovered = self.process.treemap_hovered.clone();
         let hover_key = view.key.clone();
 
@@ -248,9 +287,8 @@ impl Desktop {
             .p_1()
             // A stateful element: only one with an id takes clicks and a tooltip.
             .id(SharedString::from(format!(
-                "treemap-tile:{}:{}",
-                view.title,
-                (view.rect.x * 10_000.) as u32
+                "treemap-tile:{scope}:{}",
+                view.key
             )))
             .when(!row_key.is_empty(), |element| {
                 element.on_click(move |_, window, cx| {
@@ -338,8 +376,9 @@ impl Desktop {
         snapshot: &argus_core::Snapshot,
         metric: Metric,
         palette: &Palette,
+        keep: &impl Fn(&argus_core::ProcessRow) -> bool,
     ) -> Vec<TileView> {
-        let blocks = tiles::tiles(&snapshot.processes, metric);
+        let blocks = tiles::tiles_filtered(&snapshot.processes, metric, keep);
         let attributed: f64 = blocks.iter().map(|block| block.value).sum();
 
         let mut views: Vec<TileView> = blocks
@@ -357,6 +396,7 @@ impl Desktop {
                 icon: block.icon,
                 members: block.members,
                 row_key: block.row_key.clone(),
+                instance_key: block.instance_key.clone(),
                 rect: layout::Rect::default(),
             })
             .collect();
@@ -375,6 +415,7 @@ impl Desktop {
                         icon: None,
                         members: 0,
                         row_key: String::new(),
+                        instance_key: String::new(),
                         rect: layout::Rect::default(),
                     });
                 }
@@ -404,6 +445,7 @@ impl Desktop {
                                 icon: None,
                                 members: 0,
                                 row_key: String::new(),
+                                instance_key: String::new(),
                                 rect: layout::Rect::default(),
                             });
                         }
@@ -419,6 +461,7 @@ impl Desktop {
                             icon: None,
                             members: 0,
                             row_key: String::new(),
+                            instance_key: String::new(),
                             rect: layout::Rect::default(),
                         });
                     }
@@ -427,6 +470,51 @@ impl Desktop {
         }
         views
     }
+}
+
+/// Merges the blocks too small to draw into one "other" block, so the areas
+/// still add up to the whole: dropping their weight would silently rescale
+/// every other block.
+fn coalesce_small(
+    mut views: Vec<TileView>,
+    min_share: f64,
+    metric: Metric,
+    palette: &Palette,
+) -> Vec<TileView> {
+    let max = views.iter().map(|view| view.weight).fold(0.0, f64::max);
+    if max <= 0.0 {
+        return views;
+    }
+    let threshold = max * min_share;
+    let mut rest_weight = 0.0;
+    let mut rest_members = 0_usize;
+    views.retain(|view| {
+        if view.weight < threshold {
+            rest_weight += view.weight;
+            rest_members += view.members;
+            false
+        } else {
+            true
+        }
+    });
+    if rest_weight > 0.0 {
+        views.push(TileView {
+            key: "rest".to_string(),
+            title: label("processes.treemap.other"),
+            value: match metric {
+                Metric::Cpu => format!("{}%", theme::cpu(rest_weight)),
+                Metric::Memory => theme::memory(rest_weight),
+            },
+            weight: rest_weight,
+            colour: palette.layer_strong,
+            icon: None,
+            members: rest_members,
+            row_key: String::new(),
+            instance_key: String::new(),
+            rect: layout::Rect::default(),
+        });
+    }
+    views
 }
 
 /// A block's colour: Argus' own series (processor, memory, disk, network,

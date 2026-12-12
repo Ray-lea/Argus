@@ -1,14 +1,16 @@
 {
   "treemap": {
-    "unattributed": "未归属",
-    "legend": "已归属",
-    "idle": "空闲",
+    "unattributed": "Не отнесено (ядро / кэш / общее)",
+    "legend": "Отнесено",
+    "idle": "Простой",
     "mode": {
       "cpu": "CPU",
       "memory": "Память",
       "sideBySide": "Рядом",
       "stacked": "Стопкой"
-    }
+    },
+    "other": "Прочее",
+    "card": "{name}   {value}   {count} процессов"
   },
   "visibility": {
     "toggle": "Скрыть системные процессы",

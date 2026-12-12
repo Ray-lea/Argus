@@ -8,7 +8,9 @@
       "memory": "Пам'ять",
       "sideBySide": "Поруч",
       "stacked": "Стопкою"
-    }
+    },
+    "other": "Інше",
+    "card": "{name}   {value}   {count} процесів"
   },
   "visibility": {
     "toggle": "Приховувати системні процеси",

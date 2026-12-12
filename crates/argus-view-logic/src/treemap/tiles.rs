@@ -19,7 +19,7 @@
 
 use argus_core::ProcessRow;
 
-use crate::model::AppKeys;
+use crate::model::{self, AppKeys};
 
 /// What a block stands for, which decides its colour and its icon.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -75,6 +75,9 @@ pub struct Tile {
     /// The list row this block stands for: the heaviest member's application
     /// key, so pressing a block selects that row.
     pub row_key: String,
+    /// That row's key when it is a lone process: an app of one process is its
+    /// own instance row, not an application group.
+    pub instance_key: String,
     pub kind: Kind,
     /// How many processes the block holds.
     pub members: usize,
@@ -106,6 +109,16 @@ impl Metric {
 /// Blocks that weigh nothing are left out: an idle application would only
 /// take an unreadable sliver. Ties keep the heavier single process first.
 pub fn tiles(processes: &[ProcessRow], metric: Metric) -> Vec<Tile> {
+    tiles_filtered(processes, metric, |_| true)
+}
+
+/// The same, keeping only the processes `keep` accepts: the page's search
+/// narrows the blocks the way it narrows the rows.
+pub fn tiles_filtered(
+    processes: &[ProcessRow],
+    metric: Metric,
+    keep: impl Fn(&ProcessRow) -> bool,
+) -> Vec<Tile> {
     // One pass over the whole list: the row keys are worked out together,
     // since a process's row can depend on the ones around it.
     let keys = AppKeys::of(processes);
@@ -113,6 +126,9 @@ pub fn tiles(processes: &[ProcessRow], metric: Metric) -> Vec<Tile> {
     let mut index: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
 
     for (at, p) in processes.iter().enumerate() {
+        if !keep(p) {
+            continue;
+        }
         let key = tile_key(p, &keys, at);
         match index.get(&key) {
             Some(&slot) => by_key[slot].1.push(at),
@@ -151,6 +167,7 @@ pub fn tiles(processes: &[ProcessRow], metric: Metric) -> Vec<Tile> {
                 key,
                 title: title_of(lead),
                 row_key: keys.get(lead_at).to_owned(),
+                instance_key: model::identity(lead),
                 kind,
                 members: members.len(),
                 value,

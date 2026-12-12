@@ -1,14 +1,16 @@
 {
   "treemap": {
-    "unattributed": "未归属",
-    "legend": "已归属",
-    "idle": "空闲",
+    "unattributed": "No atribuido (núcleo / caché / compartido)",
+    "legend": "Atribuido",
+    "idle": "Inactivo",
     "mode": {
       "cpu": "CPU",
       "memory": "Memoria",
       "sideBySide": "Lado a lado",
       "stacked": "Apilados"
-    }
+    },
+    "other": "Otros",
+    "card": "{name}   {value}   {count} procesos"
   },
   "visibility": {
     "toggle": "Ocultar procesos del sistema",

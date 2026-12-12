@@ -8,7 +8,9 @@
       "memory": "内存",
       "sideBySide": "左右",
       "stacked": "上下"
-    }
+    },
+    "other": "其他",
+    "card": "{name}   {value}   {count} 个进程"
   },
   "visibility": {
     "toggle": "隐藏系统进程",

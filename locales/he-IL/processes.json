@@ -8,7 +8,9 @@
       "memory": "זיכרון",
       "sideBySide": "זה לצד זה",
       "stacked": "מוערם"
-    }
+    },
+    "other": "אחר",
+    "card": "{name}   {value}   {count} תהליכים"
   },
   "visibility": {
     "toggle": "הסתר תהליכי מערכת",

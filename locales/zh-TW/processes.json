@@ -8,7 +8,9 @@
       "memory": "記憶體",
       "sideBySide": "左右",
       "stacked": "上下"
-    }
+    },
+    "other": "其他",
+    "card": "{name}   {value}   {count} 個行程"
   },
   "identityPending": "正在確認處理程序身分，請稍後重試。",
   "countersPending": "正在讀取該處理程序的資源計數。",

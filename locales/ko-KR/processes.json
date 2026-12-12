@@ -1,14 +1,16 @@
 {
   "treemap": {
-    "unattributed": "未归属",
-    "legend": "已归属",
-    "idle": "空闲",
+    "unattributed": "미귀속(커널 / 캐시 / 공유)",
+    "legend": "귀속됨",
+    "idle": "유휴",
     "mode": {
       "cpu": "CPU",
       "memory": "메모리",
       "sideBySide": "나란히",
       "stacked": "위아래"
-    }
+    },
+    "other": "기타",
+    "card": "{name}   {value}   {count}개 프로세스"
   },
   "visibility": {
     "toggle": "시스템 프로세스 숨기기",

@@ -1,14 +1,16 @@
 {
   "treemap": {
-    "unattributed": "未归属",
-    "legend": "已归属",
-    "idle": "空闲",
+    "unattributed": "Atfedilmemiş (çekirdek / önbellek / paylaşılan)",
+    "legend": "Atfedilen",
+    "idle": "Boşta",
     "mode": {
       "cpu": "CPU",
       "memory": "Bellek",
       "sideBySide": "Yan yana",
       "stacked": "Alt alta"
-    }
+    },
+    "other": "Diğer",
+    "card": "{name}   {value}   {count} süreç"
   },
   "visibility": {
     "toggle": "Sistem işlemlerini gizle",
