@@ -40,6 +40,7 @@
 - 机器正在大量读写磁盘或编译时，开发构建的首帧（启动时编译着色器）可能迟到数十秒；`ui-shots` 在启动时最多等 60 秒空闲，再迟的会报“still busy”或缺少检查结果。这类失败在负载过去后重跑确认，不要据此加长等待。`results.json` 的 `unsettled` 列出没等到空闲的步骤。
 - 测试实例以 `0xc0000409` 退出是 panic；位置在输出目录 `logs/argus.log` 的 `panic at` 一行，常指向 vendored GPUI 里的断言。
 - 开发构建在启动时从源码目录编译着色器：改 `shaders.hlsl` 后重启实例即可看到效果，但这样的程序不能拿到别的机器上运行。
+- 开发构建的标题带“开发版”后缀（`app.devTitle`），标题栏最左一段比发布构建宽约 45 px。窗口缩到最小宽度（640 px）时，标题栏一行的最右端可能是被裁得看不到“更多”：搜索框占位文案越长（服务、连接页），越容易达到。这类截图反映的是开发构建的标题长度，不是发布构建的画面；核对窄窗口的标题栏时，把 `locales/<语言>/native.json` 的 `app.devTitle` 临时改成产品名再跑一次，或改用快速构建（`node scripts/build.mjs --quick`，标题为 `productName`）。
 - `cargo test -p argus` 会重新生成 `target/debug/argus.exe`。界面检查和测试交替进行时，以检查开始时脚本复制到输出目录的那一份为准；`ui-shots` 结束时删除这份副本，要拿它做之后的基准就加 `--keep-executable`。
 - 读 `results.json` 时按名称取：检查结果在 `inspections[label]`，写出的图片在 `captures`（字段见 `docs/development/gpui/verification.md#输出与结果`），不要按 `results` 的下标或猜测的字段去找。
 - 沙箱里写不了 `%APPDATA%` 时，启动脚本前设 `ARGUS_TEST_DATA_ROOT`（如 `target\test-profiles`），测试标识的目录就放在其下（`docs/development/environment.md`）。

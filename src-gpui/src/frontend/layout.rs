@@ -60,6 +60,53 @@ fn process_view_glyph(view: ProcessView) -> &'static str {
         ProcessView::List => "ListIcon",
     }
 }
+
+/// One of the selected service's controls, as the page bar's row and the
+/// "More" menu both offer it.
+struct ServiceCommand {
+    id: &'static str,
+    glyph: &'static str,
+    action: argus_core::services::ServiceAction,
+    /// The locale key of its accessibility label (`services.control.*`).
+    key: &'static str,
+    /// The locale key of its name.
+    title: &'static str,
+    disabled: bool,
+}
+
+/// Start, stop and restart for the selected service, with whether each is
+/// unavailable now.
+fn service_commands(selected: Option<&argus_core::services::ServiceInfo>) -> [ServiceCommand; 3] {
+    let pending = selected.is_none_or(|s| s.state.ends_with("Pending"));
+    let refuses_stop = !selected.is_some_and(|s| s.can_stop);
+    [
+        ServiceCommand {
+            id: "svc-start",
+            glyph: "PlayIcon",
+            action: argus_core::services::ServiceAction::Start,
+            key: "start",
+            title: "common.start",
+            disabled: pending || selected.is_some_and(|s| s.state == "running"),
+        },
+        ServiceCommand {
+            id: "svc-stop",
+            glyph: "StopIcon",
+            action: argus_core::services::ServiceAction::Stop,
+            key: "stop",
+            title: "common.stop",
+            disabled: pending || refuses_stop,
+        },
+        ServiceCommand {
+            id: "svc-restart",
+            glyph: "RestartIcon",
+            action: argus_core::services::ServiceAction::Restart,
+            key: "restart",
+            title: "common.restart",
+            disabled: pending || refuses_stop,
+        },
+    ]
+}
+
 type SelectedTabGeometry = (usize, Bounds<Pixels>, Bounds<Pixels>);
 
 /// The top tabs' horizontal scroll in a window too narrow for them.
@@ -175,12 +222,15 @@ impl Desktop {
     /// leaving the page area without one.
     pub(in crate::frontend) fn embeds_title_bar(&self, window: &Window) -> bool {
         self.title_bar_embedded(window)
-            && matches!(self.nav.page, Page::Processes | Page::Performance)
+            && matches!(
+                self.nav.page,
+                Page::Processes | Page::Performance | Page::Services
+            )
     }
     /// Whether the page's own controls move into "More" when the title bar's
-    /// row runs out of room: the pages whose menu already holds them.
+    /// row runs out of room: the pages whose menu can act in their place.
     fn folds_controls_in_more(&self) -> bool {
-        self.nav.page == Page::Processes
+        matches!(self.nav.page, Page::Processes | Page::Services)
     }
     /// The expanded side navigation's right edge: drag it, use the arrow keys,
     /// Home or End, or double-click to go back to the default width.
@@ -1418,7 +1468,8 @@ impl Desktop {
             .icon("LockIcon")
             .detail(label("shell.more.fileLockDetail")),
         ];
-        if self.controls_in_more(window) {
+        // The process page's own controls, wherever its row left them.
+        if self.nav.page == Page::Processes && self.controls_in_more(window) {
             let mut controls = ProcessView::ALL
                 .iter()
                 .map(|&mode| {
@@ -1479,6 +1530,27 @@ impl Desktop {
             items.extend(self.history_more_items());
         }
         if self.nav.page == Page::Services {
+            // The row ran out of room and left start, stop and restart here.
+            if self.controls_in_more(window) {
+                let selected = self.selected_service();
+                let name = selected.map(|s| s.name.clone()).unwrap_or_default();
+                let display = selected.map(|s| s.display_name.clone()).unwrap_or_default();
+                items.push(MenuItem::separator());
+                for command in service_commands(selected) {
+                    items.push(
+                        MenuItem::new(
+                            label(command.title),
+                            FrontendAction::Invoke(crate::app_command::UiCommand::ControlService {
+                                name: name.clone(),
+                                action: command.action,
+                                display: (!display.is_empty()).then_some(display.clone()),
+                            }),
+                        )
+                        .icon(command.glyph)
+                        .disabled(command.disabled),
+                    );
+                }
+            }
             items.push(
                 MenuItem::new(
                     label("services.control.openConsoleTitle"),
@@ -1743,67 +1815,45 @@ impl Desktop {
             px(0.)
         }
     }
-    /// What can be done to the selected service, after the services filter.
-    /// The service is looked up among the rows the list shows: a selected
-    /// service that the filter or the search hides stays selected, but, as
-    /// on the process page (`open_selected_action`), nothing acts on a row
-    /// that does not show.
-    fn service_actions(&self, cx: &Context<Self>) -> Div {
-        let selected = self.process.selected.get(&Page::Services).and_then(|name| {
+    /// The service selected on the page, looked up among the rows the list
+    /// shows: a selected service that the filter or the search hides stays
+    /// selected, but, as on the process page (`open_selected_action`), nothing
+    /// acts on a row that does not show.
+    fn selected_service(&self) -> Option<&argus_core::services::ServiceInfo> {
+        self.process.selected.get(&Page::Services).and_then(|name| {
             self.process
                 .rows
                 .iter()
                 .find(|row| row.key == *name)
                 .and_then(|row| row.service_info())
                 .map(|service| &**service)
-        });
-        let pending = selected.is_none_or(|s| s.state.ends_with("Pending"));
+        })
+    }
+    /// What can be done to the selected service, after the services filter.
+    fn service_actions(&self, cx: &Context<Self>) -> Div {
+        let selected = self.selected_service();
+        let name = selected.map(|s| s.name.clone()).unwrap_or_default();
+        let display = selected.map(|s| s.display_name.clone()).unwrap_or_default();
         let mut row = div().flex().items_center().gap_2();
-        for (id, glyph, action, action_key, title, disabled) in [
-            (
-                "svc-start",
-                "PlayIcon",
-                argus_core::services::ServiceAction::Start,
-                "start",
-                "common.start",
-                pending || selected.is_some_and(|s| s.state == "running"),
-            ),
-            (
-                "svc-stop",
-                "StopIcon",
-                argus_core::services::ServiceAction::Stop,
-                "stop",
-                "common.stop",
-                pending || !selected.is_some_and(|s| s.can_stop),
-            ),
-            (
-                "svc-restart",
-                "RestartIcon",
-                argus_core::services::ServiceAction::Restart,
-                "restart",
-                "common.restart",
-                pending || !selected.is_some_and(|s| s.can_stop),
-            ),
-        ] {
-            let name = selected.map(|s| s.name.clone()).unwrap_or_default();
-            let display = selected.map(|s| s.display_name.clone()).unwrap_or_default();
-            let tip = label(title);
+        for command in service_commands(selected) {
+            let tip = label(command.title);
+            let key = command.key;
             row = row.child(
                 self.tool_button(
-                    id,
+                    command.id,
                     String::new(),
-                    Some(glyph),
+                    Some(command.glyph),
                     FrontendAction::Invoke(crate::app_command::UiCommand::ControlService {
-                        name,
-                        action,
-                        display: (!display.is_empty()).then_some(display),
+                        name: name.clone(),
+                        action: command.action,
+                        display: (!display.is_empty()).then_some(display.clone()),
                     }),
                     false,
                     cx,
                 )
-                .disabled(disabled)
-                .when(disabled, |b| b.opacity(0.4))
-                .accessibility_label(label(&format!("services.control.{action_key}")))
+                .disabled(command.disabled)
+                .when(command.disabled, |b| b.opacity(0.4))
+                .accessibility_label(label(&format!("services.control.{key}")))
                 .tooltip(move |window, cx| widgets::tooltip(tip.clone(), window, cx)),
             );
         }

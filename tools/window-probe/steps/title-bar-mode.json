@@ -1,5 +1,5 @@
 {
-  "about": "标题栏模式：`settings.titleBar` 的两项，以及嵌入模式下进程页的标题行并入标题栏。嵌入时页面名在标题栏左侧、搜索框与页面栏末端整组在右侧，页面不再绘制自己的标题行（截图顶部的标题行即为此处的证据，页面内容紧接着标题栏）；窗口缩到 640 px 时页面控件折叠进“更多”（`inspectLayout.pageBar.level` 为 3，菜单里有“进程”子菜单），搜索框仍在；导航栏位置改为顶部时嵌入模式不生效，标题栏与顶部标签行保持现状。切回“默认”后进程页与页面栏保持原样。",
+  "about": "标题栏模式：`settings.titleBar` 的两项，以及嵌入模式下进程页的标题行并入标题栏。嵌入时页面名在标题栏左侧、搜索框与页面栏末端整组在右侧，页面不再绘制自己的标题行（截图顶部的标题行即为此处的证据，页面内容紧接着标题栏）；窗口缩到 640 px 时页面控件折叠进“更多”（`inspectLayout.pageBar.level` 为 3，菜单里有“进程”子菜单），搜索框仍在；导航栏位置改为顶部时嵌入模式不生效，标题栏与顶部标签行保持现状。性能页的控件不折叠，640 px 下仍画在行里。服务页有搜索框：1000 px 时启动、停止、重启三个按钮留在行里，640 px 时它们折叠进“更多”（`pageBar.level` 为 3）；折叠后菜单里“打开服务控制台”之前多了这三项，在 680 px 截取（开发构建的品牌带“开发版”，640 px 时行尾的“更多”会被裁掉，见 `tools/window-probe/AGENTS.md` 的判读一节）。切回“默认”后进程页、性能页与服务页的画面与页面栏保持原样。",
   "window": [1000, 680],
   "steps": [
     {"control": {"page": "processes", "theme": "dark", "preference": {"navPosition": "side", "titleBarMode": "embedded"}}, "wait": 1400, "inspect": "layout", "label": "embedded", "expect": {"pageBar.level": 0, "pageBar.pickWindowLeftOfMore": true, "caption.keepOnTopIsClient": true, "caption.underCaptionsDrags": true}, "capture": "embedded"},
@@ -25,6 +25,18 @@
     {"crop": {"from": "performance-default", "name": "performance-default-top", "region": [0, 0, 1500, 84], "scale": 2}},
     {"control": {"preference": {"titleBarMode": "embedded"}}, "probe": "size 640 520", "wait": 1400, "inspect": "layout", "label": "performance-narrow", "expect": {"pageBar.level": 0, "pageBar.pickWindowLeftOfMore": true}, "capture": "performance-narrow"},
     {"crop": {"from": "performance-narrow", "name": "performance-narrow-top", "region": [0, 0, 960, 60], "scale": 2}},
+    {"probe": "size 1000 680", "wait": 1100},
+    {"control": {"page": "services"}, "wait": 1400, "inspect": "layout", "label": "services-embedded", "expect": {"pageBar.level": 0, "pageBar.pickWindowLeftOfMore": true, "caption.keepOnTopIsClient": true, "caption.underCaptionsDrags": true}, "capture": "services-embedded"},
+    {"crop": {"from": "services-embedded", "name": "services-embedded-top", "region": [0, 0, 1500, 60], "scale": 2}},
+    {"control": {"preference": {"titleBarMode": "default"}}, "wait": 1300, "capture": "services-default"},
+    {"crop": {"from": "services-default", "name": "services-default-top", "region": [0, 0, 1500, 84], "scale": 2}},
+    {"control": {"theme": "light"}, "wait": 1200, "capture": "services-default-light"},
+    {"control": {"theme": "dark"}, "probe": "size 640 520", "wait": 1300, "capture": "services-default-narrow"},
+    {"control": {"preference": {"titleBarMode": "embedded"}}, "wait": 1300, "inspect": "layout", "label": "services-narrow", "expect": {"pageBar.level": 3, "pageBar.pickWindowLeftOfMore": true}, "capture": "services-narrow"},
+    {"crop": {"from": "services-narrow", "name": "services-narrow-top", "region": [0, 0, 960, 60], "scale": 2}},
+    {"probe": "size 680 520", "wait": 1300, "inspect": "layout", "label": "services-folded", "expect": {"pageBar.level": 3, "pageBar.pickWindowLeftOfMore": true}, "capture": "services-folded"},
+    {"control": {"clickAnchor": "toolbar-more"}, "wait": 900, "capture": "services-folded-more"},
+    {"control": {"dismiss": true}, "wait": 300},
     {"probe": "size 1000 680", "wait": 1100},
     {"control": {"preference": {"navPosition": "side"}, "page": "settings", "locate": {"section": "language", "item": "titleBar"}}, "wait": 1400, "capture": "settings-language"},
     {"crop": {"from": "settings-language", "name": "settings-title-bar", "region": [410, 468, 1080, 136], "scale": 2}}
