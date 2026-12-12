@@ -459,6 +459,8 @@ impl Desktop {
                     .and_then(|s| s.hardware.cpu_sensors.as_ref().map(|c| c.state.as_str()))
                     .unwrap_or("pending")
             ))
+        } else if self.held.settings.sensor_setup_pending {
+            label("settings.sensors.resume")
         } else {
             label("settings.sensors.off")
         };

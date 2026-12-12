@@ -1285,6 +1285,14 @@ pub fn set_kernel_sensors(
         router
             .ensure_kernel_sensors_ready(replace)
             .inspect_err(|error| {
+                if error.reboot_required
+                    && let Err(e) = store.update(|settings| settings.sensor_setup_pending = true)
+                {
+                    argus_core::diagnostics::warn(
+                        "sensor setup reminder save",
+                        format!("kind={:?}", e.kind()),
+                    );
+                }
                 argus_core::diagnostics::warn(
                     "kernel sensor preparation failed",
                     format!(
@@ -1296,7 +1304,10 @@ pub fn set_kernel_sensors(
             })?;
     }
     store
-        .update(|s| s.kernel_sensors = enabled)
+        .update(|s| {
+            s.kernel_sensors = enabled;
+            s.sensor_setup_pending = false;
+        })
         .map_err(|e| os_message::io_error(&e))?;
     sampler.send(Control::SetKernelSensors(enabled));
     Ok(())
@@ -1779,6 +1790,12 @@ mod tests {
             Ok(self.0.clone())
         }
         fn ensure_kernel_sensors_ready(&self, _: bool) -> Result<(), KernelSensorError> {
+            if matches!(self.0, PrivilegedRoute::Outdated) {
+                return Err(KernelSensorError {
+                    reboot_required: true,
+                    ..String::new().into()
+                });
+            }
             Ok(())
         }
         fn kernel_sensors_diagnostic_status(&self) -> String {
@@ -1787,6 +1804,53 @@ mod tests {
         fn find_handle_lockers(&self, _: Vec<String>) -> argus_core::handles::HandleReport {
             argus_core::handles::HandleReport::default()
         }
+    }
+
+    #[test]
+    fn sensor_reboot_reminder_survives_reload_without_enabling_collection() {
+        let path = std::env::temp_dir().join(format!(
+            "argus-sensor-reboot-{}-{}.json",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let sampler = Sampler::inactive();
+        for resume in [false, true] {
+            let store = SettingsStore::load(path.clone());
+            set_kernel_sensors(
+                &store,
+                &sampler,
+                &Routes(PrivilegedRoute::Absent),
+                false,
+                false,
+            )
+            .unwrap();
+            let result = set_kernel_sensors(
+                &store,
+                &sampler,
+                &Routes(PrivilegedRoute::Outdated),
+                true,
+                false,
+            );
+            assert!(result.unwrap_err().reboot_required);
+            let next = SettingsStore::load(path.clone());
+            assert!(next.get().sensor_setup_pending);
+            assert!(!next.get().kernel_sensors);
+            set_kernel_sensors(
+                &next,
+                &sampler,
+                &Routes(PrivilegedRoute::Absent),
+                resume,
+                false,
+            )
+            .unwrap();
+            let saved = SettingsStore::load(path.clone()).get();
+            assert!(!saved.sensor_setup_pending);
+            assert_eq!(saved.kernel_sensors, resume);
+        }
+        std::fs::remove_file(path).unwrap();
     }
 
     /// A process action denied with administrator rights in hand, elevated

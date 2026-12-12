@@ -307,6 +307,8 @@ pub(in crate::frontend) struct OverlayModalState {
     pub star: star::State,
     pub portable_ready: Option<Instant>,
     pub welcome_checked: bool,
+    /// Recovery notices wait for a visible window and any startup dialogs.
+    pub recovery_checked: bool,
     /// The notice that the saved settings could not be read has been shown
     /// (`check_welcome`).
     pub unread_noticed: bool,

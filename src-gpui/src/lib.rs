@@ -12,6 +12,7 @@ mod disk_reads;
 mod errors;
 mod explorer;
 mod frontend;
+mod graphics_startup;
 mod help;
 mod hotkey;
 mod installer;
@@ -431,6 +432,12 @@ pub fn run() -> anyhow::Result<()> {
             host.exit(0);
         });
     }
+    if initial_settings.hardware_acceleration && graphics_startup::begin(&local_data) {
+        log::warn!("previous graphics startup interrupted; using software rendering this session");
+        let mut recovery = initial_settings;
+        recovery.hardware_acceleration = false;
+        settings::apply_graphics_settings(&recovery);
+    }
     let output = argus_core::diagnostics::startup_phase("graphics.event-loop", || {
         frontend::run(host.clone(), options)
     });
@@ -460,6 +467,7 @@ pub(crate) fn exit_now(host: &Host) -> ! {
 }
 
 pub fn shutdown_all(host: &native_runtime::HostServices) {
+    graphics_startup::finish();
     automation::shutdown();
     flush_settings(host);
     host.app().sampler.shutdown();

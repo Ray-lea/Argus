@@ -624,6 +624,13 @@ impl Desktop {
         if self.snapshot.is_some() && !self.first_frame {
             self.first_frame = true;
             self.first_frame_at = Some(Instant::now());
+            // Keep the crash marker through a full rendering turn. A failure
+            // in a native presentation provider can bypass Rust unwinding.
+            window.on_next_frame(|window, _| {
+                window.on_next_frame(|_, _| {
+                    smol::spawn(smol::unblock(crate::graphics_startup::finish)).detach();
+                });
+            });
             // An administrator start counts as succeeded once data is on screen.
             crate::admin::painted();
             if self.host.app().task_manager_start || self.task_manager.pending {

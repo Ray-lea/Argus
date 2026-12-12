@@ -255,6 +255,7 @@ impl PrivilegeRouter for ServicePrivilegeRouter {
         argus_service::driver::ensure_ready(replace).map_err(|error| {
             argus_app::ports::KernelSensorError {
                 message: crate::errors::format_driver_error(&error),
+                reboot_required: matches!(error, argus_service::driver::DriverError::Reboot { .. }),
                 replaceable: error.replaceable(),
                 help: crate::errors::driver_error_help(&error).map(crate::help::Help::name),
             }
