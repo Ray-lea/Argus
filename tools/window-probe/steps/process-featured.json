@@ -1,12 +1,12 @@
 {
-  "about": "核对关注的进程与搜索框各自独立：注入五个进程，`query` 控制填入 `worker|msedge` 核对以 | 分隔的多个关键字；在关注的进程对话框中用 `formValues` 与 Enter 逐项添加 contoso 与 msedge.exe，再单击第二项的移除按钮（`featured-remove-1`），截取对话框；单击页面栏星形按钮（锚点 `toolbar-featured`）仅显示关注的进程（名称包含 contoso 的两个进程），在此基础上搜索仍可临时缩小范围；截取进程右键菜单中的“取消关注”，关注项均未运行时的空列表提示，以及 640×480 窗口下的页面栏。列出的进程按 `inspectLayout.visibility.pids` 核对。",
+  "about": "核对关注的进程与搜索框各自独立：注入五个进程，`query` 控制填入 `worker|msedge` 核对以 | 分隔的多个关键字；单击齿轮按钮（锚点 `toolbar-featured-manage`）打开关注的进程对话框，用 `formValues` 与 Enter 逐项添加 contoso 与 msedge.exe，再单击第二项的移除按钮（`featured-remove-1`），截取对话框；单击页面栏星形按钮（锚点 `toolbar-featured`）仅显示关注的进程（名称包含 contoso 的两个进程），在此基础上搜索仍可临时缩小范围；截取进程右键菜单中的“取消关注”，关注项均未运行时的空列表提示，以及 640×480 窗口下的页面栏。列出的进程按 `inspectLayout.visibility.pids` 核对。",
   "window": [1000, 680],
   "steps": [
     {"control":{"sample":{"set":{"/processes":[{"pid":10,"ppid":0,"name":"svchost.exe","createTime":10,"windowsProcess":true,"cpu":5,"path":"C:\\Example\\svchost.exe","privateWs":16777216},{"pid":20,"ppid":0,"name":"worker.exe","createTime":20,"windowsProcess":false,"cpu":4,"path":"C:\\Example\\worker.exe","privateWs":16777216},{"pid":40,"ppid":0,"name":"msedge.exe","createTime":40,"windowsProcess":false,"cpu":3,"path":"C:\\Example\\msedge.exe","privateWs":16777216},{"pid":50,"ppid":0,"name":"contoso.exe","createTime":50,"windowsProcess":false,"cpu":2,"path":"C:\\Example\\contoso.exe","privateWs":16777216},{"pid":60,"ppid":50,"name":"contoso-helper.exe","createTime":60,"windowsProcess":false,"cpu":1,"path":"C:\\Example\\contoso-helper.exe","privateWs":16777216}],"/system/processCount":5}}},"wait":400},
     {"control":{"page":"processes","view":"list","details":"closed","query":"worker|msedge","pointerOutside":true},"inspect":"layout","label":"search-two-terms","expect":{"visibility.pids":[20,40]}},
     {"control":{"query":" WORKER | | contoso.exe |"},"inspect":"layout","label":"search-blank-terms-ignored","expect":{"visibility.pids":[20,50]}},
     {"control":{"query":"|"},"inspect":"layout","label":"search-separators-only","expect":{"visibility.pids":[10,20,40,50,60]}},
-    {"control":{"query":"","dialog":"featured","pointerOutside":true},"wait":300,"inspect":"layout","label":"dialog-open","expect":{"dialog.kind":"featured"}},
+    {"control":{"query":"","clickAnchor":"toolbar-featured-manage","pointerOutside":true},"wait":300,"inspect":"layout","label":"dialog-open","expect":{"dialog.kind":"featured"}},
     {"control":{"pointerOutside":true},"capture":"dialog-empty"},
     {"control":{"formValues":{"featuredName":"contoso"},"keys":["enter"]},"wait":200},
     {"control":{"formValues":{"featuredName":"msedge.exe"},"keys":["enter"]},"wait":200},

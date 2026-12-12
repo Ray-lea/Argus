@@ -576,7 +576,6 @@
     "done": "Concluir",
     "showOnly": "Mostrar apenas processos em destaque",
     "showAll": "Mostrar todos os processos",
-    "tip": "Clique com o botão direito para gerenciar os processos em destaque.",
     "manage": "Gerenciar processos em destaque",
     "addProcess": "Adicionar aos destaques",
     "removeProcess": "Remover dos destaques",

@@ -1,7 +1,8 @@
 //! Featured processes (`argus_view_logic::featured`): a list of their own,
 //! kept apart from the search box. The star in the process page's bar shows
-//! only them, or every process again; its dialog adds and removes entries one
-//! at a time, and a process's menu adds or removes that process.
+//! only them, or every process again; the gear beside it opens the dialog
+//! that adds and removes entries one at a time, and a process's menu adds or
+//! removes that process.
 use super::dialogs::Modal;
 use super::layout::anchor_probe;
 use super::*;
@@ -11,6 +12,8 @@ use widgets::{Field, Tone};
 
 /// The star button's anchor; tests reach it there (`clickAnchor`).
 pub(in crate::frontend) const FEATURED: &str = "toolbar-featured";
+/// The button beside it that opens the list's dialog.
+pub(in crate::frontend) const FEATURED_MANAGE: &str = "toolbar-featured-manage";
 /// The dialog's text box for a new entry.
 pub(in crate::frontend) const NEW_ENTRY: &str = "featuredName";
 
@@ -74,9 +77,11 @@ impl Desktop {
         self.rebuild_rows(false, cx);
     }
 
-    /// The star in the process page's bar: shows only the featured processes,
-    /// or every process again; lit while it filters. A right click opens the
-    /// list's dialog, as does a click while the list is empty.
+    /// The featured processes' pair of buttons in the process page's bar,
+    /// joined into one control: the star shows only the featured processes,
+    /// or every process again, and is lit while it filters (a click while the
+    /// list is empty opens the dialog instead); the gear beside it opens the
+    /// list's dialog.
     pub(in crate::frontend) fn featured_button(&self, cx: &mut Context<Self>) -> AnyElement {
         let p = self.nav.palette;
         let active = self.featured_only();
@@ -85,37 +90,56 @@ impl Desktop {
         } else {
             "processes.featured.showOnly"
         });
-        let tip = format!("{title}\n{}", label("processes.featured.tip"));
+        let manage = label("processes.featured.manage");
+        let star_tip = title.clone();
+        let manage_tip = manage.clone();
+        let star = self
+            .tool_button(
+                FEATURED,
+                "",
+                Some(if active { "StarFilledIcon" } else { "StarIcon" }),
+                FrontendAction::FeaturedOnly(!active),
+                active,
+                cx,
+            )
+            .selected(active)
+            .rounded_r(px(0.))
+            .when(active, |b| {
+                b.bg(p.accent.opacity(0.14))
+                    .border_color(p.accent.opacity(0.5))
+            })
+            .accessibility_label(title)
+            .tooltip(move |window, cx| widgets::tooltip(star_tip.clone(), window, cx));
+        let gear = self
+            .tool_button(
+                FEATURED_MANAGE,
+                "",
+                Some("SettingsIcon"),
+                FrontendAction::Dialog("featured".into(), json!({})),
+                false,
+                cx,
+            )
+            .w(px(26.))
+            .rounded_l(px(0.))
+            .accessibility_label(manage)
+            .tooltip(move |window, cx| widgets::tooltip(manage_tip.clone(), window, cx));
         div()
-            .relative()
+            .flex()
             .flex_shrink_0()
             .child(
-                self.tool_button(
-                    FEATURED,
-                    "",
-                    Some(if active { "StarFilledIcon" } else { "StarIcon" }),
-                    FrontendAction::FeaturedOnly(!active),
-                    active,
-                    cx,
-                )
-                .selected(active)
-                .when(active, |b| {
-                    b.bg(p.accent.opacity(0.14))
-                        .border_color(p.accent.opacity(0.5))
-                })
-                .accessibility_label(title)
-                .tooltip(move |window, cx| {
-                    widgets::wrapping_tooltip(tip.clone().into(), px(320.), window, cx)
-                })
-                .on_mouse_down(
-                    MouseButton::Right,
-                    cx.listener(|this, _, window, cx| {
-                        cx.stop_propagation();
-                        this.open_dialog("featured", json!({}), window, cx);
-                    }),
-                ),
+                div()
+                    .relative()
+                    .child(star)
+                    .child(anchor_probe(FEATURED, self.nav.anchors.clone())),
             )
-            .child(anchor_probe(FEATURED, self.nav.anchors.clone()))
+            // The pair shares one stroke between them.
+            .child(
+                div()
+                    .relative()
+                    .ml(px(-1.))
+                    .child(gear)
+                    .child(anchor_probe(FEATURED_MANAGE, self.nav.anchors.clone())),
+            )
             .into_any_element()
     }
 

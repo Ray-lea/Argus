@@ -576,7 +576,6 @@
     "done": "Terminé",
     "showOnly": "Afficher uniquement les processus suivis",
     "showAll": "Afficher tous les processus",
-    "tip": "Clic droit pour gérer les processus suivis.",
     "manage": "Gérer les processus suivis",
     "addProcess": "Ajouter aux suivis",
     "removeProcess": "Retirer des suivis",

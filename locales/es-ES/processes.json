@@ -576,7 +576,6 @@
     "done": "Listo",
     "showOnly": "Mostrar solo procesos destacados",
     "showAll": "Mostrar todos los procesos",
-    "tip": "Haga clic con el botón derecho para gestionar los procesos destacados.",
     "manage": "Gestionar procesos destacados",
     "addProcess": "Añadir a destacados",
     "removeProcess": "Quitar de destacados",
