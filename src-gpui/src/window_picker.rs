@@ -14,15 +14,13 @@ use windows::Win32::Graphics::Gdi::{
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
-use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, GetCapture, SetCapture, VK_ESCAPE, VK_LBUTTON, VK_RBUTTON,
-};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetCapture, SetCapture, VK_ESCAPE};
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, GWL_EXSTYLE, GetCursorPos, GetForegroundWindow,
     GetSystemMetrics, GetWindowLongPtrW, HTTRANSPARENT, HWND_BOTTOM, HWND_TOP, HWND_TOPMOST,
     IDC_ARROW, IDC_CROSS, IsWindow, LoadCursorW, MA_NOACTIVATE, PostMessageW, RegisterClassExW,
-    SM_CXDRAG, SM_CXVIRTUALSCREEN, SM_CYDRAG, SM_CYVIRTUALSCREEN, SM_SWAPBUTTON, SM_XVIRTUALSCREEN,
+    SM_CXDRAG, SM_CXVIRTUALSCREEN, SM_CYDRAG, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN,
     SM_YVIRTUALSCREEN, SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
     SetCursor, SetWindowPos, ShowWindow, ULW_ALPHA, UpdateLayeredWindow, WM_APP, WM_CAPTURECHANGED,
     WM_ERASEBKGND, WM_KEYDOWN, WM_KILLFOCUS, WM_LBUTTONDBLCLK, WM_LBUTTONUP, WM_MOUSEACTIVATE,
@@ -141,15 +139,6 @@ fn drag_threshold() -> (i32, i32) {
     }
 }
 
-fn primary_button_down() -> bool {
-    let vk = if unsafe { GetSystemMetrics(SM_SWAPBUTTON) } != 0 {
-        VK_RBUTTON.0 as i32
-    } else {
-        VK_LBUTTON.0 as i32
-    };
-    (unsafe { GetAsyncKeyState(vk) } as u16 & 0x8000) != 0
-}
-
 fn set_crosshair_cursor() {
     if let Ok(cross) = unsafe { LoadCursorW(None, IDC_CROSS) } {
         unsafe {
@@ -235,7 +224,7 @@ unsafe extern "system" fn procedure(
             if picker.session.borrow().is_some() {
                 return LRESULT(0);
             }
-            if !primary_button_down() {
+            if !crate::platform::primary_mouse_button_is_down() {
                 picker
                     .host
                     .emit(HostEvent::WindowPicked(WindowPickOutcome::Clicked));

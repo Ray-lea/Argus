@@ -225,12 +225,8 @@ pub(in crate::frontend) struct NavigationChromeState {
     pub font_size: u32,
     pub page: Page,
     pub page_epoch: u64,
-    /// Where the last page change came from: -1, 0 (start-up), or 1.
-    pub page_direction: f32,
-    pub page_switched: Instant,
-    pub page_enter_pending: bool,
-    /// Set while an entering page frame only measures layout (`hold_entrance`).
-    pub page_unseen: Rc<Cell<bool>>,
+    pub page_motion: Option<page_motion::PageMotion>,
+    pub page_viewport: Rc<Cell<page_motion::Viewport>>,
     /// Deferred desktop render / connection build waiting for entrance end.
     pub entrance_queued: bool,
     pub render_count: Rc<Cell<u64>>,
@@ -239,6 +235,7 @@ pub(in crate::frontend) struct NavigationChromeState {
     pub nav_expanded: bool,
     pub nav_width: f32,
     pub mark: Cell<widgets::NavMark>,
+    pub indicator: RefCell<nav_indicator::SelectionIndicator<Page>>,
     pub navigation_regions: Rc<RefCell<[Bounds<Pixels>; PAGES.len() + 1]>>,
     /// Title row's brand, search box, and the row itself.
     pub toolbar_regions: Rc<RefCell<[Bounds<Pixels>; 3]>>,

@@ -13,6 +13,9 @@ use gpui::{
     AtlasTile, Bounds, DevicePixels, PlatformAtlas, Point, Size,
 };
 
+#[path = "page_paint_atlas.rs"]
+mod page_paint_atlas;
+
 pub(crate) struct DirectXAtlas(Mutex<AtlasState<DirectXAtlasTextures>>);
 
 const SHARED_PAGE_SIDE: i32 = 1024;

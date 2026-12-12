@@ -21,6 +21,7 @@ pub mod history_series;
 pub mod inspector;
 pub mod model;
 pub mod monitor_projection;
+pub mod motion;
 pub mod page;
 pub mod prefs;
 pub mod reading_card;

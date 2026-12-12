@@ -264,6 +264,7 @@ static const uint SPRITE_AREA_FILTER = 1u;
 static const uint SPRITE_PREMULTIPLIED_AREA_FILTER = 2u;
 static const uint SPRITE_IN_SCENE_AREA_FILTER = 3u;
 static const uint SPRITE_STATIC_AREA_FILTER = 4u;
+static const uint SPRITE_STATIC_PREMULTIPLIED_AREA_FILTER = 5u;
 
 // The texels under the pixel's footprint, each weighted by the part of the
 // footprint it covers and premultiplied before they are averaged: the
@@ -372,7 +373,8 @@ float4 polychrome_sprite_fragment(PolychromeSpriteFragmentInput input): SV_Targe
     float4 sample;
     if (sprite.pad == SPRITE_AREA_FILTER || sprite.pad == SPRITE_STATIC_AREA_FILTER) {
         sample = sample_area(input.position.xy, sprite.bounds, sprite.tile, false);
-    } else if (sprite.pad == SPRITE_PREMULTIPLIED_AREA_FILTER || sprite.pad == SPRITE_IN_SCENE_AREA_FILTER) {
+    } else if (sprite.pad == SPRITE_PREMULTIPLIED_AREA_FILTER || sprite.pad == SPRITE_IN_SCENE_AREA_FILTER
+               || sprite.pad == SPRITE_STATIC_PREMULTIPLIED_AREA_FILTER) {
         // Keep the reference sampler out of the optimized draw. FXC flattens
         // a conditional expression here and evaluates both texture paths.
         [branch] if (linear_area_filter != 0u) {

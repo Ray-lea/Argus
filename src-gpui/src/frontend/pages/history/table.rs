@@ -563,7 +563,7 @@ impl Desktop {
         if self.nav.page != Page::History {
             return;
         }
-        if self.nav.page_enter_pending || self.page_entering(cx) {
+        if self.page_entering(cx) {
             self.after_entrance(cx);
             return;
         }

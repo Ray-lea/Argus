@@ -417,8 +417,7 @@ impl Desktop {
         if self.overlay.modal.is_some() {
             window.refresh();
         }
-        if self.nav.page == Page::History && (self.nav.page_enter_pending || self.page_entering(cx))
-        {
+        if self.nav.page == Page::History && self.page_entering(cx) {
             // As the page's own answers (`history_redraw`): drawn once its
             // slide is over, which drawing the whole page would hold still.
             self.after_entrance(cx);
@@ -846,6 +845,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.cancel_page_motion(window, cx);
         let (since, released) = *self.hidden_since.get_or_insert((Instant::now(), false));
         let minutes = self.release_hidden_minutes();
         if released || minutes == 0 || since.elapsed() < Duration::from_secs(minutes * 60) {
@@ -1193,11 +1193,8 @@ impl Desktop {
             }
             FrontendAction::Page(page) => {
                 if self.nav.page != page {
+                    self.start_page_motion(page, window, cx);
                     self.nav.page_epoch = self.nav.page_epoch.wrapping_add(1);
-                    self.nav.page_direction =
-                        (page.index() as f32 - self.nav.page.index() as f32).signum();
-                    self.nav.page_switched = Instant::now();
-                    self.nav.page_enter_pending = true;
                     self.overlay.drop_select();
                     // The page left keeps its text shaped for when it comes
                     // back: Settings shaped for tens of milliseconds on each
@@ -1895,9 +1892,11 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        input.update(cx, |state, cx| state.focus(window, cx));
-        window.defer(cx, |window, cx| {
-            window.dispatch_action(Box::new(gpui_kit::component::input::SelectAll), cx);
+        input.update(cx, |state, cx| {
+            state.focus(window, cx);
+            // Selecting the state itself works while the destination page is
+            // not yet in the rendered dispatch tree.
+            state.select_all(window, cx);
         });
     }
 
@@ -1961,7 +1960,18 @@ impl Desktop {
     /// process page when the active page does not draw one) and selects its text.
     fn focus_page_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         use argus_view_logic::page::SearchTarget;
-        match self.nav.page.search_target(self.history_has_search()) {
+        let target = self.nav.page.search_target(self.history_has_search());
+        if self.page_leaving()
+            && matches!(
+                target,
+                SearchTarget::SectionRail | SearchTarget::HistoryTable
+            )
+        {
+            // The destination search input is drawn only after the exit ends.
+            self.finish_page_motion();
+            window.refresh();
+        }
+        match target {
             SearchTarget::TitleBar => {
                 Self::focus_search_input(&self.process.search.clone(), window, cx);
                 cx.notify();

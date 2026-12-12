@@ -1,0 +1,27 @@
+{
+  "about": "录制侧栏、顶部与分组列表的选中条伸缩，以及设置齿轮在鼠标按压、松开和触摸取消时的反馈。用已有 pointer、touch、keys 和 clickAnchor 控制操作，inspectLayout.page 核对页面切换，inspectLayout.sections 核对分组选择。覆盖深浅主题、界面缩放和关闭界面动画。",
+  "window": [1000, 680],
+  "steps": [
+    {"control":{"page":"processes","navPosition":"side","navExpanded":true,"theme":"dark","uiMotion":"on","motion":"off","pointerOutside":true},"inspect":"layout","label":"side-start","expect":{"page":"processes","animations.ui":true}},
+    {"record":{"name":"side-gear-and-page","ms":2400},"wait":800,"settle":false},
+    {"control":{"pointer":{"at":"page-nav-settings","event":"down"}},"wait":250,"settle":false,"inspect":"layout","label":"held","expect":{"page":"processes"}},
+    {"control":{"pointer":{"at":"page-nav-settings","event":"up"}},"wait":1400,"inspect":"layout","label":"released","expect":{"page":"settings"},"capture":"side-settings"},
+    {"control":{"page":"processes","pointerOutside":true}},
+    {"record":{"name":"touch-press-cancel","ms":2300},"wait":800,"settle":false},
+    {"control":{"touch":{"id":1,"event":"down","at":"page-nav-settings"}},"wait":200,"settle":false},
+    {"control":{"touch":{"id":1,"event":"cancel","at":"page-nav-settings"}},"wait":1350,"inspect":"layout","label":"cancelled","expect":{"page":"processes"}},
+    {"record":{"name":"touch-tap","ms":1800},"wait":800,"settle":false},
+    {"control":{"touch":{"id":1,"event":"tap","at":"page-nav-settings"}},"wait":1100,"inspect":"layout","label":"tapped","expect":{"page":"settings"}},
+    {"control":{"page":"processes","pointerOutside":true}},
+    {"control":{"page":"components","navExpanded":false,"pointerOutside":true}},
+    {"record":{"name":"section-stretch","ms":2000},"wait":800,"settle":false},
+    {"control":{"clickAnchor":"components-nav-taskbar"},"wait":1280,"inspect":"layout","label":"section","expect":{"sections.components":"taskbar"}},
+    {"control":{"page":"processes","navPosition":"top","theme":"light","uiScale":125,"pointerOutside":true}},
+    {"record":{"name":"top-both-directions","ms":3200},"wait":800,"settle":false},
+    {"control":{"keys":["ctrl-tab"]},"wait":750,"inspect":"layout","label":"forward","expect":{"page":"performance"}},
+    {"control":{"keys":["ctrl-shift-tab"]},"wait":750,"inspect":"layout","label":"backward","expect":{"page":"processes"}},
+    {"control":{"keys":["ctrl-tab","ctrl-tab","ctrl-tab"]},"wait":940,"inspect":"layout","label":"rapid","expect":{"page":"startup"}},
+    {"probe":"size 640 520","control":{"uiScale":150,"page":"settings"},"inspect":"layout","label":"wrapped","expect":{"page":"settings"},"capture":"top-150"},
+    {"control":{"uiMotion":"off","page":"history","pointerOutside":true},"inspect":"layout","label":"reduced","expect":{"page":"history","animations.ui":false},"capture":"motion-off"}
+  ]
+}

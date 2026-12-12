@@ -730,7 +730,7 @@ impl Desktop {
     /// they are already shown. While the page enters it replays its first
     /// frame moved and faded: new rows would draw the whole table again in the
     /// middle of it, so they wait for its end.
-    fn install_kept_connections(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::frontend) fn install_kept_connections(&mut self, cx: &mut Context<Self>) {
         let Some(rows) = self
             .net_lists
             .connection_rows
@@ -764,7 +764,7 @@ impl Desktop {
         matches!(
             self.nav.page,
             Page::Services | Page::Startup | Page::Network
-        ) && (self.nav.page_enter_pending || self.page_entering(cx))
+        ) && self.page_entering(cx)
     }
     /// Draws the desktop again (and installs the connection rows built
     /// meanwhile) once the page's entrance is over.
@@ -773,17 +773,12 @@ impl Desktop {
             return;
         }
         self.nav.entrance_queued = true;
-        // Before its first frame the entrance has not started.
-        let remaining = if self.nav.page_enter_pending {
-            widgets::PAGE_ENTER
-        } else {
-            widgets::PAGE_ENTER.saturating_sub(self.nav.page_switched.elapsed())
-        };
+        let remaining = self.page_motion_remaining(cx);
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(remaining).await;
             let _ = this.update(cx, |this, cx| {
                 this.nav.entrance_queued = false;
-                // The entrance restarts with its first frames (`hold_entrance`):
+                // The entrance starts with its first presentable frame:
                 // the history page, which waits for it too, may still be sliding.
                 if this.list_page_entering(cx)
                     || (this.nav.page == Page::History && this.page_entering(cx))
