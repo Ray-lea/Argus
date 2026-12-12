@@ -503,6 +503,7 @@ impl Sampler {
                         }
                         Ok(Control::Shutdown(reply)) => {
                             drop(history);
+                            drop(watch);
                             let _ = reply.send(());
                             return;
                         }

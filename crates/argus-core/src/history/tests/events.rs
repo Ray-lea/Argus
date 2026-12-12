@@ -1,3 +1,7 @@
+//! Events read from the days: threshold runs with their duration, peak and top processes,
+//! gaps between markers, runs joined at midnight, and damaged blocks that end a run without
+//! losing the rest.
+
 use super::*;
 use serde_json::{Value, json};
 
@@ -33,7 +37,7 @@ struct Day {
 }
 impl Day {
     fn new(number: i64) -> Self {
-        let mut main = MAGIC.to_vec();
+        let mut main = V3_MAGIC.to_vec();
         for (i, key) in [
             "cpu",
             "cpuPeak",
@@ -409,21 +413,25 @@ fn damaged_process_blocks_preserve_events_and_damaged_system_minutes_break_runs(
     fs::write(side, &day.proc).unwrap();
     minute::merge(&dir, DAY, 0).unwrap();
     let sealed = fs::read(&path).unwrap();
+    assert!(sealed.starts_with(MINUTE_MAGIC));
     let mut damaged = sealed.clone();
-    packets(&sealed, 5, |offset, tag, p| {
-        if tag == minute::MINUTE {
-            let ts = i64::from_le_bytes(field(p, 0).unwrap());
-            let cover = usize::from(u16::from_le_bytes(field(p, 8).unwrap())) * 4;
-            let system_len = u32::from_le_bytes(field(p, 10).unwrap()) as usize;
-            let start = offset + 5 + 14 + cover;
-            if ts >= BASE + 7 * M {
-                damaged[start + system_len] ^= 0xff;
-            } else if ts == BASE + M {
-                damaged[start] ^= 0xff;
+    let mut at = 5usize;
+    while let Some((tag, p, hdr_total)) = v5::next_v5_packet(&sealed[at..]) {
+        if tag == minute_v6::V6_BLOCK {
+            let (start_ms, _, sys_len, proc_len) = minute_v6::parse_v6_block_header(p).unwrap();
+            let sys_off = at + hdr_total;
+            let proc_off = sys_off + sys_len as usize;
+            let block_ts = BASE + i64::from(start_ms);
+            if block_ts >= BASE + 5 * M {
+                damaged[proc_off] ^= 0xff;
+            } else {
+                damaged[sys_off] ^= 0xff;
             }
+            at = proc_off + proc_len as usize;
+        } else {
+            at += hdr_total;
         }
-        true
-    });
+    }
     fs::write(&path, damaged).unwrap();
     let sealed = cpu();
     assert_eq!(sealed.len(), 1);

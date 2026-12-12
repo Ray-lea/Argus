@@ -9,6 +9,12 @@ authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
 
+[features]
+# Seal stage timings for the `history` example (`--features seal-breakdown --breakdown`).
+seal-breakdown = []
+# Builds the `watch_bench` test target (run command in its header).
+watch-bench = []
+
 [dependencies]
 arc-swap = "1.9.5"
 log = "0.4.35"
@@ -19,3 +25,7 @@ serde_json = "1.0.154"
 [target.'cfg(windows)'.dependencies]
 png = "0.18.1"
 windows = { workspace = true }
+
+[[test]]
+name = "watch_bench"
+required-features = ["watch-bench"]
