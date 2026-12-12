@@ -1393,8 +1393,10 @@ impl WindowsPlatformInner {
             return false;
         }
 
-        self.window_from_hwnd(msg.hwnd)
-            .is_some_and(|window| window.handle_keydown_msg(msg.wParam, msg.lParam) == Some(0))
+        let Some(_window) = self.window_from_hwnd(msg.hwnd) else {
+            return false;
+        };
+        crate::dispatch_keydown(msg)
     }
 
     /// Calls `project` to project to the corresponding callback field, removes it from callbacks, calls `f` with the callback and then puts the callback back.

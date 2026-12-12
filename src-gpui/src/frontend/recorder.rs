@@ -648,4 +648,30 @@ mod tests {
         assert!(r.keys.is_empty());
         assert_eq!(r.key_down("Escape", Mods::default(), false), Effect::Cancel);
     }
+
+    #[test]
+    fn numpad_zero_commits_when_native_vk_is_supplied_on_down_and_up() {
+        let mut r = Recording::default();
+        let ctrl_alt = Mods {
+            ctrl: true,
+            alt: true,
+            ..Mods::default()
+        };
+        assert_eq!(r.modifiers(ctrl_alt, false), Effect::None);
+        assert_eq!(r.key_down("Numpad0", ctrl_alt, false), Effect::None);
+        assert_eq!(
+            r.chord,
+            vec![
+                ChordKey::Modifier("Ctrl"),
+                ChordKey::Modifier("Alt"),
+                ChordKey::Key("Num 0".into()),
+            ]
+        );
+        assert_eq!(
+            r.key_up("Numpad0"),
+            Effect::Commit("Ctrl+Alt+Numpad0".into())
+        );
+        assert!(r.keys.is_empty());
+        assert_eq!(judge("Ctrl+Alt+Numpad0"), Verdict::Warn(vec!["numpad"]));
+    }
 }
