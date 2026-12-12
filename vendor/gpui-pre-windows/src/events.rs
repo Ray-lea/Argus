@@ -42,6 +42,9 @@ pub(crate) const SCROLL_COPY_TIMER_ID: usize = 2;
 #[cfg(test)]
 mod paint_tests;
 
+#[path = "keydown_dispatch.rs"]
+mod keydown_dispatch;
+pub(crate) use keydown_dispatch::dispatch_keydown;
 #[path = "paint_messages.rs"]
 mod paint_messages;
 use paint_messages::acknowledge_hidden_paint;
@@ -190,6 +193,9 @@ impl WindowsWindowInner {
             WM_CANCELMODE => {
                 self.cancel_touches();
                 None
+            }
+            WM_KEYDOWN | WM_SYSKEYDOWN if keydown_dispatch::take_translating(handle) => {
+                self.handle_keydown_msg(wparam, lparam)
             }
             WM_SYSKEYUP => self.handle_syskeyup_msg(wparam, lparam),
             WM_KEYUP => self.handle_keyup_msg(wparam, lparam),
