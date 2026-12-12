@@ -68,6 +68,11 @@ test("page copy translates nested values and formatter results without changing 
   assert.equal(translated.show(21), "數量：21");
   assert.equal(source.label, "Ready");
 });
+test("a sentence pattern wins over a shorter pattern it also matches", () => {
+  const messages = { "{a}, {b}": "{a}، {b}", "{recent} commits in the last {days} days, {total} in all.": "{days}: {recent} / {total}" };
+  assert.equal(translateValue(messages, "1,132 commits in the last 35 days, 1,783 in all."), "35: 1,132 / 1,783");
+  assert.equal(translateValue(messages, "Disk, Memory"), "Disk، Memory");
+});
 test("policy translations retain URLs and literal code while escaping translated HTML", () => {
   const html = '<p>Read <a href="/docs/?mode=1">the guide</a> and <code>--hidden</code>.</p>';
   const translated = translateHtml(html, { "the guide": "指南", "Read {link0} and {code0}.": "<script> {code0} 與 {link0}", "--hidden": "must stay literal" });

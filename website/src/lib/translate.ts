@@ -1,5 +1,5 @@
 export type Messages = Record<string, string>;
-const patterns = new WeakMap<Messages, { match: RegExp; names: string[]; text: string }[]>();
+const patterns = new WeakMap<Messages, { match: RegExp; names: string[]; text: string; fixed: number }[]>();
 
 export function translate(messages: Messages, source: string): string {
   if (Object.hasOwn(messages, source)) return messages[source];
@@ -14,8 +14,10 @@ export function translate(messages: Messages, source: string): string {
         if (hole) { names.push(hole[1]); return "(.+?)"; }
         return part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       }).join("");
-      return { match: new RegExp("^" + expression + "$", "s"), names, text };
-    });
+      return { match: new RegExp("^" + expression + "$", "s"), names, text, fixed: key.replace(/\{\w+\}/g, "").length };
+    })
+      // The most literal text first: "{a}, {b}" also matches whole sentences that contain a comma.
+      .sort((a, b) => b.fixed - a.fixed);
     patterns.set(messages, rules);
   }
   for (const rule of rules) {
