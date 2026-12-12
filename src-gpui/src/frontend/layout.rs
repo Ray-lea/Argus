@@ -224,7 +224,7 @@ impl Desktop {
         self.title_bar_embedded(window)
             && matches!(
                 self.nav.page,
-                Page::Processes | Page::Performance | Page::Services
+                Page::Processes | Page::Performance | Page::Services | Page::Startup
             )
     }
     /// Whether the page's own controls move into "More" when the title bar's
