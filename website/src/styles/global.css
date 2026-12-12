@@ -534,7 +534,8 @@
   pointer-events: auto;
   animation: offer-in 480ms var(--ease) both;
 }
-[dir="rtl"] .language-offer {
+/* The offer reads in its own language's direction, whatever the page's. */
+.language-offer:dir(rtl) {
   --offer-light: calc(100% - 24px) 50%;
 }
 :root[data-theme="dark"] .language-offer {
@@ -585,10 +586,10 @@
 .language-offer-go:hover svg {
   transform: translateX(2px);
 }
-[dir="rtl"] .language-offer-go svg {
+.language-offer:dir(rtl) .language-offer-go svg {
   scale: -1 1;
 }
-[dir="rtl"] .language-offer-go:hover svg {
+.language-offer:dir(rtl) .language-offer-go:hover svg {
   transform: translateX(-2px);
 }
 .language-offer-close {
@@ -672,7 +673,7 @@
     padding-block: 12px;
     padding-inline: 12px 8px;
   }
-  [dir="rtl"] .language-offer {
+  .language-offer:dir(rtl) {
     --offer-light: calc(100% - 27px) 27px;
   }
   .language-offer-mark {

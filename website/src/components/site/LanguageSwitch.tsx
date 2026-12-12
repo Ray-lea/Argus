@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent, type CSSProperties } from "react";
-import { choiceKeys, languages, languageInfo, localized, offeredLanguage, offerMarkKey, offers, rememberLanguage, type Language } from "@/lib/languages";
+import { choiceKeys, languages, languageInfo, localized, offeredLanguage, offerMarkKey, offers, rememberLanguage, textDirection, type Language } from "@/lib/languages";
 import { Icon } from "./Icon";
 
 /*
@@ -295,7 +295,7 @@ export function LanguageSwitch({ lang, path, label }: { lang: Language; path: st
     </div>
     {/* The tray keeps the tab under the header's edge as it slides out (global.css). */}
     {offer && <div className={"language-offer-tray" + (offer.open ? "" : " is-closing")}>
-      <aside className="language-offer" lang={languageInfo(offer.lang).tag}
+      <aside className="language-offer" lang={languageInfo(offer.lang).tag} dir={textDirection(offer.lang)}
         aria-labelledby={id + "-offer"} inert={!offer.open}
         onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); dismiss(true); } }}>
         <span className="language-offer-mark"><Icon name="language" size={16} /></span>
