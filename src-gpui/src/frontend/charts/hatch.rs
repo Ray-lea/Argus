@@ -185,13 +185,20 @@ pub(super) struct Texels {
     pub(super) left: f32,
     /// Texels per logical pixel.
     pub(super) density: f32,
+    /// Whether the texture holds its time window right to left.
+    pub(super) mirrored: bool,
 }
 
 impl Texels {
     /// The texel column (fractional) at time `at`.
     fn column(&self, at: f64) -> f64 {
-        ((at - self.start) / self.span * f64::from(self.width) - f64::from(self.left))
-            * f64::from(self.density)
+        let across = (at - self.start) / self.span * f64::from(self.width);
+        let across = if self.mirrored {
+            f64::from(self.width) - across
+        } else {
+            across
+        };
+        (across - f64::from(self.left)) * f64::from(self.density)
     }
 }
 
@@ -231,7 +238,9 @@ pub(super) fn paint(hatch: &Hatch, at: &Texels, pixels: &mut [u8], columns: u32,
         }
     };
     for &(from, to) in &hatch.bands {
-        let edges = (at.column(from), at.column(to));
+        // A stretch runs left to right, unless the texture mirrors its time.
+        let (a, b) = (at.column(from), at.column(to));
+        let edges = (a.min(b), a.max(b));
         let first_column = edges.0.floor().max(0.) as usize;
         let end_column = (edges.1.ceil().max(0.) as usize).min(columns);
         if first_column >= end_column {
@@ -271,7 +280,8 @@ fn stamp(
     let left = (middle - (f64::from(image.origin[0]) + f64::from(image.advance) / 2.) * k).round();
     let baseline = ((at.height / 2. + label.lift) * scale).round();
     let top = (f64::from(baseline - image.origin[1]) * k).round();
-    let edges = (at.column(label.band.0), at.column(label.band.1));
+    let (a, b) = (at.column(label.band.0), at.column(label.band.1));
+    let edges = (a.min(b), a.max(b));
     let bottom = (f64::from(at.height) * f64::from(at.density)).ceil();
     let clip_left = left.max(edges.0.floor()).max(0.) as usize;
     let clip_right = (left + f64::from(image.width) * k)
@@ -360,6 +370,7 @@ mod tests {
             height: 20.,
             left: 0.,
             density,
+            mirrored: false,
         }
     }
 

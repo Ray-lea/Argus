@@ -483,7 +483,8 @@ impl FrameCaptions {
             .into_iter()
             .map(|((left, right), top)| {
                 // As the captions above and below a frame, at 11 instead of 12,
-                // and as they, left to right over the time axis.
+                // left to right over the time axis (the pairs are ordered for
+                // the interface's direction where they are made).
                 let row = div()
                     .w(width)
                     .flex()
@@ -1037,12 +1038,25 @@ impl Render for ChartLayer {
                             let left = plot_bounds.left() - overlay.inset.left;
                             let width =
                                 plot_bounds.size.width + overlay.inset.left + overlay.inset.right;
-                            let hidden = (left + width * overlay.curve_fade.0).min(clip.right());
-                            if hidden > clip.left() {
-                                clip = Bounds::from_corners(
-                                    point(hidden, clip.top()),
-                                    clip.bottom_right(),
-                                );
+                            if gpui_kit::gpui::is_right_to_left_interface() {
+                                // The fade lies under the readout at the right
+                                // end of the plot; hide its invisible tail.
+                                let visible = left + width * (1. - overlay.curve_fade.0);
+                                if visible > clip.left() && visible < clip.right() {
+                                    clip = Bounds::from_corners(
+                                        clip.origin,
+                                        point(visible, clip.bottom()),
+                                    );
+                                }
+                            } else {
+                                let hidden =
+                                    (left + width * overlay.curve_fade.0).min(clip.right());
+                                if hidden > clip.left() {
+                                    clip = Bounds::from_corners(
+                                        point(hidden, clip.top()),
+                                        clip.bottom_right(),
+                                    );
+                                }
                             }
                         }
                         if clip.size.width <= px(0.) || clip.size.height <= px(0.) {
@@ -1314,7 +1328,15 @@ impl Plot for TimePlot {
     ) -> Option<TooltipState> {
         let (start, _, span) = self.live_window();
         let width = f32::from(bounds.size.width).max(1.);
-        let at = start + (f32::from(position.x) / width) as f64 * span;
+        // Time runs right to left in a mirrored interface, so the newest
+        // sample sits at the left edge.
+        let fraction = f32::from(position.x) / width;
+        let fraction = if gpui_kit::gpui::is_right_to_left_interface() {
+            1. - fraction
+        } else {
+            fraction
+        };
+        let at = start + f64::from(fraction) * span;
         let dots = self
             .series
             .iter()
@@ -1348,7 +1370,13 @@ impl Plot for TimePlot {
         let scale = window.scale_factor();
         let device = |v: f32| (v - 0.5).ceil();
         let line = (device(f32::from(x) * scale) + device(scale).max(1.) / 2.) / scale;
-        let at = start + (line / width) as f64 * span;
+        let fraction = line / width;
+        let fraction = if gpui_kit::gpui::is_right_to_left_interface() {
+            1. - fraction
+        } else {
+            fraction
+        };
+        let at = start + f64::from(fraction) * span;
         let read = |at: f64| {
             self.series
                 .iter()
@@ -1629,10 +1657,15 @@ impl Desktop {
                     .map(|format| format.value(plot.max))
                     .unwrap_or_default()
             });
-            (
-                (caption.clone(), top),
-                (span_label(self.interval), "0".to_owned()),
-            )
+            // The rows sit over a time axis that runs right to left in a
+            // mirrored interface: its start, and the zero, are on the right.
+            let mut top = (caption.clone(), top);
+            let mut bottom = (span_label(self.interval), "0".to_owned());
+            if gpui_kit::gpui::is_right_to_left_interface() {
+                std::mem::swap(&mut top.0, &mut top.1);
+                std::mem::swap(&mut bottom.0, &mut bottom.1);
+            }
+            (top, bottom)
         });
         let (outside, inside) = match captions {
             Some((top, bottom)) if self.charts.captions_inside.get() => (
@@ -1725,7 +1758,8 @@ impl Desktop {
                 }),
         );
         if let Some(bottom) = bottom {
-            // Under the time axis, which runs left to right in any interface.
+            // Under the time axis, ordered for the interface's direction where
+            // the pair is made.
             frame = frame.child(physical(caption_row(bottom)));
         }
         if !look.legend.is_empty() {
@@ -2265,20 +2299,31 @@ fn curve_tangents(points: &[(f64, f64)]) -> Vec<f64> {
     }
     let spans = points
         .windows(2)
-        .map(|pair| (pair[1].0 - pair[0].0).max(f64::EPSILON))
+        .map(|pair| pair[1].0 - pair[0].0)
         .collect::<Vec<_>>();
     let slopes = points
         .windows(2)
         .zip(&spans)
-        .map(|(pair, span)| (pair[1].1 - pair[0].1) / span)
+        .map(|(pair, span)| {
+            let span = if span.abs() < f64::EPSILON {
+                f64::EPSILON
+            } else {
+                *span
+            };
+            (pair[1].1 - pair[0].1) / span
+        })
         .collect::<Vec<_>>();
     let mut tangent = vec![0.; points.len()];
     tangent[0] = slopes[0];
     tangent[points.len() - 1] = slopes[slopes.len() - 1];
     for index in 1..points.len() - 1 {
         if slopes[index - 1] * slopes[index] > 0. {
-            let left = 2. * spans[index] + spans[index - 1];
-            let right = spans[index] + 2. * spans[index - 1];
+            // A mirrored raster lists its x from the right, so a span can be
+            // negative: its length is what the tangents weigh.
+            let before = spans[index - 1].abs().max(f64::EPSILON);
+            let after = spans[index].abs().max(f64::EPSILON);
+            let left = 2. * after + before;
+            let right = after + 2. * before;
             tangent[index] = (left + right) / (left / slopes[index - 1] + right / slopes[index]);
         }
     }

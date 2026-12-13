@@ -448,6 +448,7 @@ pub(super) fn paint(plot: &TimePlot, bounds: Bounds<Pixels>, window: &mut Window
             min: texture.min,
             max: texture.max,
             top: texture.top,
+            mirrored: texture.mirrored,
         };
         let image_bounds = surface.bounds_at(plot, bounds, plot.end);
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
@@ -907,6 +908,31 @@ mod tests {
         for (middle, full) in column(50.).zip(column(80.)) {
             assert!(middle.abs_diff(full / 2) <= 3);
         }
+    }
+
+    #[test]
+    fn mirrored_raster_holds_its_time_right_to_left() {
+        // A curve rising from the oldest sample to the newest: laid out left
+        // to right its ink climbs to the right; mirrored, the newest sample is
+        // at the left, so the same ink climbs to the left.
+        let p = plot(vec![(0., Some(0.)), (100., Some(100.))]);
+        let mut input = Input::new(&p, size(px(100.), px(40.)), 2.);
+        let plain = rasterize(&input).unwrap();
+        input.mirrored = true;
+        let mirrored = rasterize(&input).unwrap();
+        // The topmost inked row of a column: high on the scale, low in the
+        // bitmap.
+        let top = |texture: &Texture, x: usize| {
+            let width = texture.image.size(0).width.0 as usize;
+            let bytes = bgra(&texture.image);
+            bytes
+                .chunks_exact(width * 4)
+                .position(|row| row[x * 4 + 3] > 128)
+                .unwrap()
+        };
+        let right = |texture: &Texture| texture.image.size(0).width.0 as usize - 13;
+        assert!(top(&plain, 12) > top(&plain, right(&plain)) + 5);
+        assert!(top(&mirrored, 12) + 5 < top(&mirrored, right(&mirrored)));
     }
 
     #[test]

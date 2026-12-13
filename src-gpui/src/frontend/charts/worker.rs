@@ -105,11 +105,10 @@ pub(super) fn draw_raster(
     if let Some((_, color)) = &plot.ticks {
         let color: Rgba = (*color).into();
         let color = tiny_skia::Color::from_rgba(color.r, color.g, color.b, color.a)?;
-        let width = f64::from(f32::from(size.width));
         for &tick in tick_times(plot, layout.time) {
             // A pixel wide from the tick's time, as a rule the page lays out
             // there; under every series.
-            let x = ((tick - plot.geometry_start) / span * width) as f32 - left;
+            let x = plot.x(tick) as f32 - left;
             if let Some(rect) = tiny_skia::Rect::from_xywh(x, 0., 1., height) {
                 shapes.push(Shape::Fill {
                     path: tiny_skia::PathBuilder::from_rect(rect),
@@ -130,6 +129,7 @@ pub(super) fn draw_raster(
         height,
         left,
         density,
+        mirrored: plot.mirrored,
     };
     let drawn_phases = plot.phases.lock().unwrap_or_else(|e| e.into_inner());
     if cancelled.load(Ordering::Relaxed) {
@@ -263,7 +263,16 @@ pub(super) fn draw_raster(
     // Fade the curve's premultiplied ink under a vitals readout. A translucent
     // image over the whole card also quantizes its otherwise uniform background.
     let curve_fade = plot.curve_fade.and_then(|(start, end)| {
-        let x = |fraction| (f32::from(size.width) * fraction - left) * density;
+        // Texture x runs the same way as time, so a mirrored raster fades at
+        // the other end, under the readout the layout moved there.
+        let x = |fraction: f32| {
+            let fraction = if plot.mirrored {
+                1. - fraction
+            } else {
+                fraction
+            };
+            (f32::from(size.width) * fraction - left) * density
+        };
         let shader = tiny_skia::LinearGradient::new(
             tiny_skia::Point::from_xy(x(start), 0.),
             tiny_skia::Point::from_xy(x(end), 0.),
@@ -280,7 +289,13 @@ pub(super) fn draw_raster(
             anti_alias: false,
             ..Default::default()
         };
-        Some((x(end).ceil().min(pixel_width as f32), paint))
+        let (from, span) = if plot.mirrored {
+            let from = x(end).clamp(0., pixel_width as f32);
+            (from, pixel_width as f32 - from)
+        } else {
+            (0., x(end).clamp(0., pixel_width as f32))
+        };
+        Some(((from, span), paint))
     });
     let paint = |first: usize, pixels: &mut [u8], fade: &mut Option<tiny_skia::Mask>| {
         let first = first + first_row as usize;
@@ -358,8 +373,8 @@ pub(super) fn draw_raster(
                     }
                 }
             }
-            if let Some((width, paint)) = &curve_fade
-                && let Some(rect) = tiny_skia::Rect::from_xywh(0., 0., *width, count as f32)
+            if let Some(((from, span), paint)) = &curve_fade
+                && let Some(rect) = tiny_skia::Rect::from_xywh(*from, 0., *span, count as f32)
             {
                 pixmap.fill_rect(rect, paint, tiny_skia::Transform::identity(), None);
             }
@@ -442,6 +457,7 @@ pub(super) fn draw_raster(
         min: plot.min,
         max: plot.max,
         top,
+        mirrored: plot.mirrored,
         content: plot.content,
     })
 }

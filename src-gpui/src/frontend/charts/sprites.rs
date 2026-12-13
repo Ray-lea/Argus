@@ -64,6 +64,8 @@ pub(super) struct Texture {
     pub(super) max: f64,
     /// Where the top of the range was drawn, below the plot's top edge.
     pub(super) top: f32,
+    /// Whether time was drawn right to left in this raster.
+    pub(super) mirrored: bool,
     pub(super) content: u64,
 }
 
@@ -114,6 +116,7 @@ pub(in crate::frontend) struct ImageSurface {
     pub(super) min: f64,
     pub(super) max: f64,
     pub(super) top: f32,
+    pub(super) mirrored: bool,
 }
 
 impl ImageSurface {
@@ -142,14 +145,16 @@ impl ImageSurface {
         // A rescale easing in stretches the texture about the baseline.
         let k = plot.rescale_factor(self.max, Instant::now());
         let sy = f32::from(bounds.size.height) / f32::from(self.plot_size.height) * k;
-        let origin = bounds.origin
-            + point(self.offset.x * sx, self.offset.y * sy)
-            + point(px(0.), bounds.size.height * (1. - k))
-            + point(
-                px(((self.geometry_start - (end - span)) / span) as f32
-                    * f32::from(bounds.size.width)),
-                px(0.),
-            );
+        let base =
+            px(((self.geometry_start - (end - span)) / span) as f32 * f32::from(bounds.size.width));
+        // A mirrored raster holds its time window right to left: its first
+        // column is the window's last, so a window that advanced leaves its
+        // gap at the left edge and the texture slides right.
+        let shift = if self.mirrored { -base } else { base };
+        let origin = point(
+            bounds.left() + self.offset.x * sx + shift,
+            bounds.top() + self.offset.y * sy + bounds.size.height * (1. - k),
+        );
         Bounds::new(origin, size(self.size.width * sx, self.size.height * sy))
     }
 
@@ -311,6 +316,7 @@ pub(in crate::frontend) fn sparkline_image(
     window: &mut Window,
 ) -> Option<Arc<RenderImage>> {
     let rgba: Rgba = color.into();
+    let mirrored = gpui_kit::gpui::is_right_to_left_interface();
     let key = {
         use std::hash::{Hash, Hasher};
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
@@ -320,6 +326,7 @@ pub(in crate::frontend) fn sparkline_image(
         }
         top.to_bits().hash(&mut hasher);
         size.hash(&mut hasher);
+        mirrored.hash(&mut hasher);
         [density, rgba.r, rgba.g, rgba.b, rgba.a]
             .map(f32::to_bits)
             .hash(&mut hasher);
@@ -346,7 +353,15 @@ pub(in crate::frontend) fn sparkline_image(
         } else {
             0.
         };
-        (w * i as f32 / last, h - h * ratio as f32)
+        // The oldest sample sits at the curve's start: the left edge, or the
+        // right edge in a mirrored interface, whose time runs right to left.
+        let fraction = i as f32 / last;
+        let x = if mirrored {
+            w * (1. - fraction)
+        } else {
+            w * fraction
+        };
+        (x, h - h * ratio as f32)
     };
     let mut area = tiny_skia::PathBuilder::new();
     let mut line = tiny_skia::PathBuilder::new();

@@ -43,6 +43,8 @@ pub(super) struct Input {
     pub(super) ticks: Option<(Arc<Vec<f64>>, Hsla)>,
     pub(super) hatch: Option<Arc<super::Hatch>>,
     pub(super) corner: f32,
+    /// Whether time runs right to left, as the interface is read.
+    pub(super) mirrored: bool,
 }
 
 impl Input {
@@ -64,7 +66,16 @@ impl Input {
             ticks: plot.ticks.clone(),
             hatch: plot.hatch.clone().filter(|hatch| !hatch.is_empty()),
             corner: plot.corner,
+            mirrored: gpui_kit::gpui::is_right_to_left_interface(),
         }
+    }
+
+    /// Where a time is drawn across the raster: in a mirrored interface the
+    /// newest sample is at the left edge and time runs right to left.
+    pub(super) fn x(&self, at: f64) -> f64 {
+        let width = f64::from(f32::from(self.size.width));
+        let x = (at - self.geometry_start) / self.span * width;
+        if self.mirrored { width - x } else { x }
     }
 
     /// Coverage can represent overlapping strokes and fills only when they
@@ -135,6 +146,7 @@ pub(super) fn key(plot: &TimePlot, size: Size<Pixels>, density: f32) -> u64 {
     plot.smooth.hash(&mut key);
     plot.corner.to_bits().hash(&mut key);
     plot.content().hash(&mut key);
+    gpui_kit::gpui::is_right_to_left_interface().hash(&mut key);
     if let Some((ticks, color)) = &plot.ticks {
         for tick in ticks.iter() {
             tick.to_bits().hash(&mut key);
@@ -414,11 +426,10 @@ pub(super) fn clipped_run(
     }
     let start = visible.start.saturating_sub(1);
     let neighbours = &run[start..(visible.end + 1).min(run.len())];
-    let width = f64::from(f32::from(plot.size.width));
     let plot_height = f32::from(plot.size.height);
     let height = f64::from(plot_height);
     let scale = (plot.max - plot.min).max(f64::EPSILON);
-    let x = |at| (at - plot.geometry_start) / plot.span * width - f64::from(layout.left);
+    let x = |at| plot.x(at) - f64::from(layout.left);
     let points = neighbours
         .iter()
         .map(|&(at, v)| {
@@ -646,7 +657,7 @@ pub(super) fn extent(plot: &Input) -> Option<Extent> {
     {
         return None;
     }
-    let x = |at: f64| ((at.clamp(time.0, time.1) - plot.geometry_start) / span) as f32 * width;
+    let x = |at: f64| plot.x(at.clamp(time.0, time.1)) as f32;
     let scale = (plot.max - plot.min).max(f64::EPSILON);
     let y = |value: f64| {
         (height as f64 - (value - plot.min) / scale * (height - plot.stroke / 2.) as f64) as f32
@@ -670,8 +681,11 @@ pub(super) fn extent(plot: &Input) -> Option<Extent> {
             if points.len() < 2 {
                 continue;
             }
-            first = first.min(x(points[0].0));
-            last = last.max(x(points.last()?.0));
+            // Time runs left to right, or right to left in a mirrored raster,
+            // so either end of the run may hold the box's first x.
+            let (start_x, end_x) = (x(points[0].0), x(points.last()?.0));
+            first = first.min(start_x.min(end_x));
+            last = last.max(start_x.max(end_x));
             // A monotone cubic stays between its endpoint values. Filled runs
             // also cover the rows down to the plot baseline.
             for &(_, v) in points {
@@ -712,7 +726,14 @@ pub(super) fn extent(plot: &Input) -> Option<Extent> {
         // Keep a timestamp on the same texel phase across revisions. The
         // vertical crop starts on a whole texel and leaves filter support.
         let d = f64::from(density);
-        let phase = (plot.geometry_start / span * f64::from(width) * d).rem_euclid(1.);
+        let phase = {
+            let phase = (plot.geometry_start / span * f64::from(width) * d).rem_euclid(1.);
+            if plot.mirrored {
+                (1. - phase).rem_euclid(1.)
+            } else {
+                phase
+            }
+        };
         let left = (((f64::from(first - plot.stroke) * d + phase).floor() - phase) / d) as f32;
         let w = ((last + plot.stroke - left) * density).ceil() as u32;
         let full_rows = (height * density).ceil() as u32;
