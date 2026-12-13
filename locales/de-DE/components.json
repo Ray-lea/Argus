@@ -276,8 +276,9 @@
     },
     "style": {
       "title": "Stil",
-      "desc": "Kurven, Kapseln und große Zahlen brauchen Platz für zwei Textzeilen; auf einer niedrigeren Taskleiste erscheinen sie als Beschriftungen.",
+      "desc": "Kurven, zweizeilige Kurven, Kapseln und große Zahlen brauchen Platz für zwei Textzeilen; auf einer niedrigeren Taskleiste erscheinen sie als Beschriftungen.",
       "labels": "Beschriftungen",
+      "graphs": "Zweizeilige Kurven",
       "curves": "Kurven",
       "capsules": "Kapseln",
       "figures": "Große Zahlen"

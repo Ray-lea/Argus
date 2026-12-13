@@ -276,8 +276,9 @@
     },
     "style": {
       "title": "Estilo",
-      "desc": "Las curvas, las cápsulas y las cifras grandes necesitan espacio para dos filas de texto; en una barra de tareas más baja se muestran como etiquetas.",
+      "desc": "Las curvas, las curvas en dos filas, las cápsulas y las cifras grandes necesitan espacio para dos filas de texto; en una barra de tareas más baja se muestran como etiquetas.",
       "labels": "Etiquetas",
+      "graphs": "Curvas en dos filas",
       "curves": "Curvas",
       "capsules": "Cápsulas",
       "figures": "Cifras grandes"

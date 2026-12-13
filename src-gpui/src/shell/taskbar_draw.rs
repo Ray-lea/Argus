@@ -1,5 +1,5 @@
 //! The taskbar monitor drawn into premultiplied BGRA for a layered window.
-//! What it shows and where, in each of the four styles, along a horizontal
+//! What it shows and where, in each of the five styles, along a horizontal
 //! taskbar or down a vertical one, is laid out in
 //! `argus_view_logic::taskbar_layout` (no GPUI), re-exported here.
 //!
@@ -413,6 +413,10 @@ fn sparkline(
     }
 }
 
+/// How much of a curve's own strength a curve behind labels keeps: the
+/// text drawn over it stays the loudest thing in its row.
+const BEHIND: f32 = 0.62;
+
 /// The weight of names and of values: values as the interface's emphasis
 /// (Medium, which Segoe UI Variable draws at exactly 500 on its weight axis);
 /// heavier weights fill in the digits at taskbar sizes.
@@ -765,6 +769,18 @@ impl Painter {
                 &tile.history,
                 colors.paint(tile.paint),
                 colors.curve,
+            );
+        }
+        for band in &layout.bands {
+            // Behind the labels' text, so faint that every glyph stays
+            // clearer than it.
+            sparkline(
+                &mut scratch.pixels,
+                width,
+                band.curve,
+                &band.history,
+                colors.paint(band.paint),
+                (colors.curve.0 * BEHIND, colors.curve.1 * BEHIND),
             );
         }
         for pill in &layout.pills {
@@ -1171,6 +1187,7 @@ mod tests {
             cells: vec![rate("↓", down), rate("↑", up)],
             tone: Tone::Network,
             history: vec![0.1, 0.3],
+            pair: Vec::new(),
         }
     }
 
@@ -1353,6 +1370,7 @@ mod tests {
             }],
             tone,
             history,
+            pair: Vec::new(),
         };
         let mut network = rates("12.4 MB/s", "860 KB/s");
         network.history = wave(0.35, 0.3, 4.4);
@@ -1389,6 +1407,7 @@ mod tests {
         for (height, style) in [48, 40].into_iter().flat_map(|height| {
             [
                 Style::Labels,
+                Style::Graphs,
                 Style::Curves,
                 Style::Capsules,
                 Style::Figures,

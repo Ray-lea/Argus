@@ -401,6 +401,11 @@ impl Monitor {
             for value in &mut group.history {
                 *value = (value.clamp(0., 1.) * 256.).round() / 256.;
             }
+            for series in &mut group.pair {
+                for value in series {
+                    *value = (value.clamp(0., 1.) * 256.).round() / 256.;
+                }
+            }
         }
         let mut state = self.shared.state.lock().unwrap();
         if *state.groups == groups && state.format == format {

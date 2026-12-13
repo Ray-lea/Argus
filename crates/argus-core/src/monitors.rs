@@ -546,6 +546,9 @@ pub enum TaskbarStyle {
     /// Names and values in two rows.
     #[default]
     Labels,
+    /// Names and values in two rows, each reading over its recent curve,
+    /// faint enough to read through.
+    Graphs,
     /// A tile per reading: its name and value over its recent curve.
     Curves,
     /// A rounded capsule per reading, marked with a dot in its device's
@@ -558,6 +561,7 @@ pub enum TaskbarStyle {
 impl From<String> for TaskbarStyle {
     fn from(name: String) -> Self {
         match name.as_str() {
+            "graphs" => TaskbarStyle::Graphs,
             "curves" => TaskbarStyle::Curves,
             "capsules" => TaskbarStyle::Capsules,
             "figures" => TaskbarStyle::Figures,
@@ -570,6 +574,7 @@ impl From<TaskbarStyle> for String {
     fn from(style: TaskbarStyle) -> Self {
         match style {
             TaskbarStyle::Labels => "labels",
+            TaskbarStyle::Graphs => "graphs",
             TaskbarStyle::Curves => "curves",
             TaskbarStyle::Capsules => "capsules",
             TaskbarStyle::Figures => "figures",
@@ -821,8 +826,8 @@ pub struct TaskbarMonitor {
     /// read (a hand edit) is empty, keeping the other settings.
     #[serde(deserialize_with = "lenient_monitor")]
     pub names: BTreeMap<String, String>,
-    /// Pairs of rates shown the other way up on the taskbar, sent above
-    /// received, written above read; by reading as saved in `metrics`. A
+    /// Pairs of rates shown the other way up on the taskbar, received above
+    /// sent, written above read; by reading as saved in `metrics`. A
     /// reading stays here while it is not shown, as a name does. A set that
     /// does not read (a hand edit) is empty, keeping the other settings.
     #[serde(deserialize_with = "lenient_monitor")]

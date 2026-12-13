@@ -276,8 +276,9 @@
     },
     "style": {
       "title": "Style",
-      "desc": "Les courbes, les pastilles et les grands chiffres demandent la hauteur de deux lignes de texte ; sur une barre des tâches plus basse, ils s’affichent en étiquettes.",
+      "desc": "Les courbes, les courbes sur deux lignes, les pastilles et les grands chiffres demandent la hauteur de deux lignes de texte ; sur une barre des tâches plus basse, ils s’affichent en étiquettes.",
       "labels": "Étiquettes",
+      "graphs": "Courbes sur deux lignes",
       "curves": "Courbes",
       "capsules": "Pastilles",
       "figures": "Grands chiffres"
