@@ -16,6 +16,7 @@ pub(in crate::frontend) struct InspectionTable {
     font: Pixels,
     locale: argus_core::i18n::Locale,
     horizontal: Option<ScrollHandle>,
+    vertical: Option<ScrollHandle>,
 }
 
 impl InspectionTable {
@@ -142,8 +143,10 @@ impl TableDelegate for InspectionTable {
         _: &mut Window,
         cx: &mut Context<TableState<Self>>,
     ) -> impl IntoElement {
-        div()
+        let content = div()
             .size_full()
+            .min_w_0()
+            .min_h_0()
             .flex()
             .items_center()
             .justify_center()
@@ -152,7 +155,14 @@ impl TableDelegate for InspectionTable {
                 "details.inspector.loading"
             } else {
                 "common.none"
-            }))
+            }));
+        // Keep the vertical scroll handle attached while empty or loading so
+        // its bounds stay current and any previous tab's `max_offset` clears.
+        div()
+            .id("inspection-table-empty")
+            .size_full()
+            .when_some(self.vertical.as_ref(), |d, list| d.track_scroll(list))
+            .child(content)
     }
 }
 
@@ -211,6 +221,7 @@ impl Desktop {
                             font: px(0.),
                             locale,
                             horizontal: None,
+                            vertical: None,
                         },
                         window,
                         cx,
@@ -218,8 +229,11 @@ impl Desktop {
                     .col_selectable(false)
                     .sortable(false)
                     .col_movable(false);
-                    state.delegate_mut().horizontal =
-                        Some(state.horizontal_scroll_handle.as_ref().clone());
+                    let horizontal = state.horizontal_scroll_handle.as_ref().clone();
+                    let vertical = state.vertical_scroll_handle.0.borrow().base_handle.clone();
+                    let delegate = state.delegate_mut();
+                    delegate.horizontal = Some(horizontal);
+                    delegate.vertical = Some(vertical);
                     state
                 })
             })

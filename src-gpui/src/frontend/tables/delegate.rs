@@ -392,8 +392,10 @@ impl TableDelegate for NativeTable {
             .upgrade()
             .map(|owner| owner.read(cx).empty_message())
             .unwrap_or_default();
-        div()
+        let content = div()
             .size_full()
+            .min_w_0()
+            .min_h_0()
             .flex()
             .flex_col()
             .items_center()
@@ -428,7 +430,16 @@ impl TableDelegate for NativeTable {
                             });
                         }),
                 )
-            })
+            });
+        // Keep the vertical scroll handle attached while the list is empty so
+        // its bounds keep following window resizes (the process table's
+        // horizontal scrollbar and header resize guides read `list.bounds()`)
+        // and its stale `max_offset` clears immediately.
+        div()
+            .id("table-empty")
+            .size_full()
+            .when_some(self.list.as_ref(), |d, list| d.track_scroll(list))
+            .child(content)
             .into_any_element()
     }
     fn render_th(
