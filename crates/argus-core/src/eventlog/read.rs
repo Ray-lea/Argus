@@ -112,11 +112,10 @@ impl EventReader {
         let user = unsafe { EvtCreateRenderContext(None, EvtRenderContextUser.0) }
             .ok()
             .map(|context| unsafe { Owned::new(context) });
-        let retry_unformatted = self
-            .retried
-            .is_none_or(|at| at.elapsed() >= RETRY_UNFORMATTED);
+        let at = Instant::now();
+        let retry_unformatted = retry_due(self.retried, at);
         if retry_unformatted {
-            self.retried = Some(Instant::now());
+            self.retried = Some(at);
         }
         let mut read = Read {
             system: *system,
@@ -129,19 +128,9 @@ impl EventReader {
             unparsed: 0,
         };
         let started = std::time::Instant::now();
-        for log in EventLog::ALL {
-            match read.log(log, xpath(query.since, now), &mut list.records) {
-                Ok(true) => list.truncated.push(log),
-                Ok(false) => {}
-                Err(error) => {
-                    crate::diagnostics::warn(
-                        "event log read failed",
-                        format_args!("log={}; hresult={:#010x}", log.as_str(), error.code().0),
-                    );
-                    list.unreadable.push(log);
-                }
-            }
-        }
+        read_logs(&mut list, |log, records| {
+            read.log(log, xpath(query.since, now), records)
+        });
         if read.unparsed > 0 {
             // The count is no part of the repeat key, so that refreshes do
             // not write it again and again.
@@ -160,11 +149,49 @@ impl EventReader {
             started.elapsed().as_millis()
         );
         self.kept = read.next;
-        // Newest first across both logs; one log's records keep their order.
-        list.records
-            .sort_by_key(|record| std::cmp::Reverse(record.time));
         list
     }
+}
+
+/// Whether a read at `now` formats again the kept records without a
+/// description: the first read does, and then one every `RETRY_UNFORMATTED`.
+fn retry_due(retried: Option<Instant>, now: Instant) -> bool {
+    retried.is_none_or(|at| now.saturating_duration_since(at) >= RETRY_UNFORMATTED)
+}
+
+/// Whether `kept`, the last read's copy of the record numbered as `system`
+/// is, stands for it: the same record (a cleared log numbers anew), and not
+/// one without a description when this read formats those again.
+fn reusable(kept: &EventRecord, system: &System, retry_unformatted: bool) -> bool {
+    kept.time == system.time
+        && kept.event_id == system.event_id
+        && kept.provider == system.provider
+        && !(retry_unformatted && kept.message.is_empty())
+}
+
+/// Reads each log with `read_log`, which appends the log's records and
+/// returns whether the log holds more than it took. A log it fails on is
+/// listed as unreadable, and the other is still read. The records end up
+/// newest first across both logs; one log's records keep their order.
+fn read_logs(
+    list: &mut EventList,
+    mut read_log: impl FnMut(EventLog, &mut Vec<Arc<EventRecord>>) -> windows::core::Result<bool>,
+) {
+    for log in EventLog::ALL {
+        match read_log(log, &mut list.records) {
+            Ok(true) => list.truncated.push(log),
+            Ok(false) => {}
+            Err(error) => {
+                crate::diagnostics::warn(
+                    "event log read failed",
+                    format_args!("log={}; hresult={:#010x}", log.as_str(), error.code().0),
+                );
+                list.unreadable.push(log);
+            }
+        }
+    }
+    list.records
+        .sort_by_key(|record| std::cmp::Reverse(record.time));
 }
 
 /// One read's handles and buffers.
@@ -246,10 +273,7 @@ impl Read {
     fn record(&mut self, log: EventLog, event: EVT_HANDLE) -> Option<Arc<EventRecord>> {
         let system = self.system_values(event)?;
         if let Some(kept) = self.kept.get(&(log, system.record_id))
-            && kept.time == system.time
-            && kept.event_id == system.event_id
-            && kept.provider == system.provider
-            && !(self.retry_unformatted && kept.message.is_empty())
+            && reusable(kept, &system, self.retry_unformatted)
         {
             return Some(Arc::clone(kept));
         }
@@ -523,6 +547,111 @@ mod tests {
         // 2024-01-01T00:00:00Z.
         assert_eq!(unix_ms(133_485_408_000_000_000), 1_704_067_200_000);
         assert_eq!(unix_ms(116_444_736_000_000_000), 0);
+    }
+
+    /// A record of `log` numbered `record_id`, written at `time`.
+    fn made_up(log: EventLog, record_id: u64, time: i64, message: &str) -> Arc<EventRecord> {
+        Arc::new(EventRecord {
+            log,
+            record_id,
+            time,
+            level: EventLevel::Information,
+            provider: "Contoso Updater".into(),
+            source: "Contoso Updater".into(),
+            event_id: 100,
+            message: message.into(),
+            data: Vec::new(),
+            search_text: Default::default(),
+        })
+    }
+
+    #[test]
+    fn a_kept_record_stands_for_the_same_record_unless_its_description_is_retried() {
+        let kept = made_up(EventLog::Application, 7, 1_000, "Update finished.");
+        let system = || System {
+            provider: kept.provider.clone(),
+            event_source: None,
+            event_id: kept.event_id,
+            level: 4,
+            time: kept.time,
+            record_id: kept.record_id,
+        };
+        assert!(reusable(&kept, &system(), false));
+        assert!(reusable(&kept, &system(), true));
+        // The same number for another record, after the log was cleared.
+        for other in [
+            System {
+                time: 2_000,
+                ..system()
+            },
+            System {
+                event_id: 101,
+                ..system()
+            },
+            System {
+                provider: "Fabrikam".into(),
+                ..system()
+            },
+        ] {
+            assert!(!reusable(&kept, &other, false));
+        }
+        let unformatted = made_up(EventLog::Application, 7, 1_000, "");
+        assert!(reusable(&unformatted, &system(), false));
+        assert!(!reusable(&unformatted, &system(), true));
+    }
+
+    #[test]
+    fn records_without_a_description_are_retried_on_the_first_read_and_then_now_and_then() {
+        let at = Instant::now();
+        assert!(retry_due(None, at));
+        assert!(!retry_due(Some(at), at));
+        assert!(!retry_due(
+            Some(at),
+            at + RETRY_UNFORMATTED - Duration::from_secs(1)
+        ));
+        assert!(retry_due(Some(at), at + RETRY_UNFORMATTED));
+    }
+
+    #[test]
+    fn a_log_that_cannot_be_read_is_listed_and_the_other_still_read() {
+        let denied =
+            || windows::core::Error::from_hresult(windows::Win32::Foundation::E_ACCESSDENIED);
+        let mut list = EventList::default();
+        read_logs(&mut list, |log, records| match log {
+            EventLog::Application => Err(denied()),
+            EventLog::System => {
+                records.push(made_up(log, 2, 2_000, "Started."));
+                records.push(made_up(log, 1, 1_000, "Started."));
+                Ok(true)
+            }
+        });
+        assert_eq!(list.unreadable, [EventLog::Application]);
+        assert_eq!(list.truncated, [EventLog::System]);
+        assert_eq!(list.records.len(), 2);
+
+        // Both read: one list, the newest first across the logs.
+        let mut list = EventList::default();
+        read_logs(&mut list, |log, records| {
+            let times: &[i64] = match log {
+                EventLog::Application => &[3_000, 1_000],
+                EventLog::System => &[4_000, 2_000],
+            };
+            for (id, &time) in times.iter().enumerate() {
+                records.push(made_up(log, id as u64, time, "Started."));
+            }
+            Ok(false)
+        });
+        assert!(list.unreadable.is_empty() && list.truncated.is_empty());
+        let order: Vec<(EventLog, i64)> = list.records.iter().map(|r| (r.log, r.time)).collect();
+        assert_eq!(
+            order,
+            [
+                (EventLog::System, 4_000),
+                (EventLog::Application, 3_000),
+                (EventLog::System, 2_000),
+                (EventLog::Application, 1_000),
+            ]
+        );
     }
 
     /// `list`'s copy of `record`, by log and record number.
