@@ -19,6 +19,7 @@ pub(super) fn disk_title(info: &argus_core::hardware::DiskInfo) -> String {
 pub(super) fn disk_kind(info: &argus_core::hardware::DiskInfo) -> String {
     let bus = match info.bus {
         "nvme" => "NVMe",
+        "iscsi" => "iSCSI",
         "usb" => "USB",
         "sata" => "SATA",
         "ata" => "ATA",
@@ -31,6 +32,7 @@ pub(super) fn disk_kind(info: &argus_core::hardware::DiskInfo) -> String {
         Some(true) => "SSD".into(),
         Some(false) => "HDD".into(),
         None if info.removable => label("performance.disk.removableMedia"),
+        None if info.bus == "iscsi" => "HDD".into(),
         None => String::new(),
     };
     [
@@ -45,6 +47,23 @@ pub(super) fn disk_kind(info: &argus_core::hardware::DiskInfo) -> String {
     .filter(|part| !part.is_empty())
     .collect::<Vec<_>>()
     .join(" ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::disk_kind;
+    use argus_core::hardware::DiskInfo;
+
+    #[test]
+    fn iscsi_bus_is_shown_without_changing_the_media_kind() {
+        let mut disk = DiskInfo::default();
+        disk.bus = "iscsi";
+        disk.ssd = Some(true);
+
+        assert_eq!(disk_kind(&disk), "SSD (iSCSI)");
+        disk.ssd = None;
+        assert_eq!(disk_kind(&disk), "HDD (iSCSI)");
+    }
 }
 
 impl Desktop {

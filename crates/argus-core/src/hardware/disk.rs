@@ -54,6 +54,7 @@ pub(super) fn bus_name(code: u32) -> &'static str {
         3 => "ata",
         7 => "usb",
         8 => "raid",
+        9 => "iscsi",
         10 => "sas",
         11 => "sata",
         12 => "sd",
