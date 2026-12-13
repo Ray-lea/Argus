@@ -2557,6 +2557,11 @@ impl Desktop {
     fn history_time_at(&self, x: Pixels, clamp: bool) -> Option<i64> {
         let (left, width) = self.perf.history.geometry.borrow().plot_x()?;
         let mut f = (f32::from(x) - left) / width;
+        // The plot runs its newest time from the left edge in a mirrored
+        // interface, so a pointer's distance from the left counts backwards.
+        if gpui_kit::gpui::is_right_to_left_interface() {
+            f = 1. - f;
+        }
         if clamp {
             f = f.clamp(0., 1.);
         } else if !(0. ..=1.).contains(&f) {

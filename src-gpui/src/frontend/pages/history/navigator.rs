@@ -186,6 +186,13 @@ impl Desktop {
         let range = (stop - start).max(1.);
         let fa = ((va - start) / range).clamp(0., 1.) as f32;
         let fb = ((vb - start) / range).clamp(0., 1.) as f32;
+        // The strip runs its range from the left edge, or from the right in a
+        // mirrored interface, whose newest time is at the left.
+        let (fa, fb) = if gpui_kit::gpui::is_right_to_left_interface() {
+            (1. - fb, 1. - fa)
+        } else {
+            (fa, fb)
+        };
         let shade = p.background.opacity(if p.dark { 0.55 } else { 0.45 });
         strip = strip
             .child(
@@ -263,6 +270,13 @@ impl Desktop {
         } else {
             edge_label(b, length, now)
         };
+        // The strip's ends follow its direction: in a mirrored interface the
+        // newest time, or the live edge, is on the left.
+        let (left, right) = if gpui_kit::gpui::is_right_to_left_interface() {
+            (right, left)
+        } else {
+            (left, right)
+        };
         let edge = |text: String| {
             div()
                 .flex_shrink_0()
@@ -272,50 +286,51 @@ impl Desktop {
                 .whitespace_nowrap()
                 .child(text)
         };
-        let track = div()
+        // Returning to the live edge keeps to that edge, which is the strip's
+        // left in a mirrored interface.
+        let mirrored = gpui_kit::gpui::is_right_to_left_interface();
+        let latest = || {
+            let control = SharedString::from("history-track-latest");
+            div()
+                .id(control.clone())
+                .relative()
+                .size(px(22.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded_full()
+                .cursor_pointer()
+                .hover(move |s| s.bg(p.hover))
+                .child(self.moving_icon(&control, "LatestIcon", Some(p.accent), Some(px(13.))))
+                .child(self.icon_probe(&control))
+                .tooltip(|window, cx| widgets::tooltip(label("history.live.offTitle"), window, cx))
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.history_command(Command::Latest, window, cx)
+                }))
+                .into_any_element()
+        };
+        // The button's side takes less room than the other one.
+        let room = px(if follow { 10. } else { 4. });
+        let mut track = div()
             .flex_1()
             .min_w_0()
             .h(px(30.))
             .flex()
             .items_center()
             .gap(px(8.))
-            .pl(px(10.))
-            .pr(px(if follow { 10. } else { 4. }))
+            .pl(if mirrored { room } else { px(10.) })
+            .pr(if mirrored { px(10.) } else { room })
             .rounded(px(15.))
             .border_1()
             .border_color(p.stroke)
-            .bg(p.chart_surface)
-            .child(edge(left))
-            .child(strip)
-            .child(edge(right))
-            .when(!follow, |d| {
-                let control = SharedString::from("history-track-latest");
-                d.child(
-                    div()
-                        .id(control.clone())
-                        .relative()
-                        .size(px(22.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded_full()
-                        .cursor_pointer()
-                        .hover(move |s| s.bg(p.hover))
-                        .child(self.moving_icon(
-                            &control,
-                            "LatestIcon",
-                            Some(p.accent),
-                            Some(px(13.)),
-                        ))
-                        .child(self.icon_probe(&control))
-                        .tooltip(|window, cx| {
-                            widgets::tooltip(label("history.live.offTitle"), window, cx)
-                        })
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.history_command(Command::Latest, window, cx)
-                        })),
-                )
-            });
+            .bg(p.chart_surface);
+        if !follow && mirrored {
+            track = track.child(latest());
+        }
+        track = track.child(edge(left)).child(strip).child(edge(right));
+        if !follow && !mirrored {
+            track = track.child(latest());
+        }
         let _ = window;
         div()
             .flex_none()
@@ -398,15 +413,25 @@ impl Desktop {
         let x = f32::from(at.x - track.left());
         let extent = self.perf.history.extent;
         let length = (extent.1 - extent.0).max(1) as f64;
-        let x_of = |t: f64| ((t - extent.0 as f64) / length) as f32 * width;
-        let time_of = |x: f32| extent.0 + (f64::from(x / width) * length).round() as i64;
+        // The strip runs its range from the left edge, or from the right in a
+        // mirrored interface, whose newest time is at the left.
+        let mirrored = gpui_kit::gpui::is_right_to_left_interface();
+        let x_of = |t: f64| {
+            let f = ((t - extent.0 as f64) / length) as f32 * width;
+            if mirrored { width - f } else { f }
+        };
+        let time_of = |x: f32| {
+            let across = if mirrored { width - x } else { x };
+            extent.0 + (f64::from(across / width) * length).round() as i64
+        };
         let (va, vb) = self.perf.history.shown_now();
         let (x0, x1) = (x_of(va), x_of(vb));
+        let (lo, hi) = (x0.min(x1), x0.max(x1));
         let mode = if (x - x0).abs() < EDGE {
             Brush::Start
         } else if (x - x1).abs() < EDGE {
             Brush::End
-        } else if x > x0 && x < x1 {
+        } else if x > lo && x < hi {
             Brush::Move {
                 grab: time_of(x) - va.round() as i64,
             }
@@ -435,6 +460,11 @@ impl Desktop {
         let width = f32::from(track.size.width).max(1.);
         let length = (extent.1 - extent.0).max(1);
         let f = (f32::from(at.x - track.left()) / width).clamp(0., 1.);
+        let f = if gpui_kit::gpui::is_right_to_left_interface() {
+            1. - f
+        } else {
+            f
+        };
         let t = extent.0 + (f64::from(f) * length as f64).round() as i64;
         let narrowest = min_span(length);
         let (a, b) = self.perf.history.view;

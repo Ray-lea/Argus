@@ -23,6 +23,24 @@ impl Nudge {
     }
 }
 
+/// The fraction of the plot's width at time `at`: counted from its left edge,
+/// or from its right in a mirrored interface, whose newest time is at the left.
+fn at_fraction(at: f64, from: f64, span: f64) -> f32 {
+    let f = ((at - from) / span) as f32;
+    if gpui_kit::gpui::is_right_to_left_interface() {
+        1. - f
+    } else {
+        f
+    }
+}
+
+/// The stretch of the plot's width between the times `a` and `b`: its left
+/// edge and its width, in either interface direction.
+fn span_fraction(a: f64, b: f64, from: f64, span: f64) -> (f32, f32) {
+    let (a, b) = (at_fraction(a, from, span), at_fraction(b, from, span));
+    (a.min(b), a.max(b))
+}
+
 /// `mark` placed with its left edge at fraction `f` of the plot's width and
 /// `dx` beyond it.
 fn place<M: Styled + IntoElement + 'static>(
@@ -133,7 +151,7 @@ impl Desktop {
         // with it), else laid out here.
         let clock_lines = clock_lines.filter(|_| points.is_some() && reading.is_some());
         for at in tick_list.iter().filter(|_| clock_lines.is_none()) {
-            let f = ((*at as f64 - from) / span) as f32;
+            let f = at_fraction(*at as f64, from, span);
             if f > 0.002 && f < 0.998 {
                 plot = plot.child(
                     div()
@@ -177,8 +195,8 @@ impl Desktop {
             .chain(fade.map(|(old, leaving, _)| (old, leaving.alpha)));
         for (points, alpha) in hatched {
             for gap in points.shown_gaps() {
-                let a = ((gap.from as f64 - from) / span).clamp(0., 1.) as f32;
-                let b = ((gap.to as f64 - from) / span).clamp(0., 1.) as f32;
+                let (a, b) = span_fraction(gap.from as f64, gap.to as f64, from, span);
+                let (a, b) = (a.clamp(0., 1.), b.clamp(0., 1.));
                 if b - a <= 0. {
                     continue;
                 }
@@ -218,7 +236,7 @@ impl Desktop {
                 canvas(
                     move |bounds, window, _| {
                         for name in &named {
-                            let x = ((name.at - from) / span) as f32 * plot_width - name.width / 2.;
+                            let x = at_fraction(name.at, from, span) * plot_width - name.width / 2.;
                             if x + name.width <= 0. || x >= plot_width {
                                 continue;
                             }
@@ -327,8 +345,8 @@ impl Desktop {
         }
         // The selection, the pinned moment and the pointer.
         if let Some((a, b)) = self.perf.history.selection {
-            let fa = ((a as f64 - from) / span).clamp(0., 1.) as f32;
-            let fb = ((b as f64 - from) / span).clamp(0., 1.) as f32;
+            let (fa, fb) = span_fraction(a as f64, b as f64, from, span);
+            let (fa, fb) = (fa.clamp(0., 1.), fb.clamp(0., 1.));
             if fb > fa {
                 // Its edges are lines of their own: a bordered box keeps to
                 // whole pixels when it is moved.
@@ -360,7 +378,7 @@ impl Desktop {
             _ => first,
         };
         if let Some(pin) = self.perf.history.pin.filter(|_| pinned_here) {
-            let f = ((pin as f64 - from) / span) as f32;
+            let f = at_fraction(pin as f64, from, span);
             if (0. ..=1.).contains(&f) {
                 plot = plot.child(place(
                     nudge,
@@ -414,7 +432,7 @@ impl Desktop {
             && self.perf.history.drag.is_none()
             && let Some((a, b)) = self.perf.history.selection
         {
-            let middle = (((a + b) as f64 / 2. - from) / span) as f32;
+            let middle = at_fraction((a + b) as f64 / 2., from, span);
             if (0. ..=1.).contains(&middle) {
                 let text = label("history.selection.zoom");
                 let width = f32::from(theme::text_width(&text, theme::font(12.), window, cx)) + 78.;
@@ -485,7 +503,7 @@ impl Desktop {
             .filter(|hover| hover.lane == id)
             .and_then(|hover| {
                 let scale = window.scale_factor();
-                let x = ((hover.at as f64 - from) / span) as f32 * plot_width;
+                let x = at_fraction(hover.at as f64, from, span) * plot_width;
                 let x = (x * scale).round() / scale;
                 (0. ..plot_width).contains(&x).then_some((hover.at, x))
             });

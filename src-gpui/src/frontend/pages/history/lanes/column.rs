@@ -334,6 +334,7 @@ impl Desktop {
                     })
                     .collect::<Vec<_>>();
                 let color = p.faint;
+                let mirrored = gpui_kit::gpui::is_right_to_left_interface();
                 div()
                     .relative()
                     .flex_1()
@@ -348,7 +349,11 @@ impl Desktop {
                                     window.text_style().font_size.to_pixels(window.rem_size());
                                 let line_height = window.line_height();
                                 for (f, text) in &labels {
-                                    let x = f * width;
+                                    let x = if mirrored {
+                                        (1. - f) * width
+                                    } else {
+                                        f * width
+                                    };
                                     if !(x > 18. && x < width - 18.) {
                                         continue;
                                     }
