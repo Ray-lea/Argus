@@ -424,7 +424,13 @@ impl Face {
                     .right_0()
                     .h(px(1.))
                     .bg(linear_gradient(
-                        90.,
+                        // The fade runs along the time axis, which mirrors
+                        // with the interface.
+                        if gpui_kit::gpui::is_right_to_left_interface() {
+                            270.
+                        } else {
+                            90.
+                        },
                         linear_color_stop(self.color.opacity(0.), CURVE_FADE.0),
                         linear_color_stop(self.color.opacity(SCALE_LINE), CURVE_FADE.1),
                     )),
@@ -433,6 +439,8 @@ impl Face {
                 div()
                     .absolute()
                     .top(px(LABEL_TOP))
+                    // Layout mirrors this side with the interface, so the label
+                    // stays over the end the newest readings arrive at.
                     .right(px(16.))
                     .font_family(self.family.clone())
                     .text_size(theme::font(11.))
@@ -762,7 +770,7 @@ impl Desktop {
                 curve_fade: CURVE_FADE,
                 build: Box::new({
                     let face = face.clone();
-                    move || physical(face.body(None)).into_any_element()
+                    move || face.body(None).into_any_element()
                 }),
             });
             let plot = self.chart_view(
@@ -777,9 +785,9 @@ impl Desktop {
                 cx,
             );
             let open = tr!("processes.vitals.open", device = name);
-            // Its text over the faded start of its curve, whose time runs left
-            // to right in any interface, so the newest readings stay in view.
-            band = band.child(physical(
+            // Its text over the faded start of its curve, which follows the
+            // interface's direction, so the newest readings stay in view.
+            band = band.child(
                 Button::new(format!("vital-{id}"))
                     .relative()
                     .flex_1()
@@ -807,7 +815,7 @@ impl Desktop {
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.act(FrontendAction::Device(device.clone()), window, cx)
                     })),
-            ));
+            );
         }
         band.into_any_element()
     }
