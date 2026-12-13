@@ -194,7 +194,7 @@ export default function Components() {
                   </Row>
                 )}
                 {(kind === "taskbar" || w.desktop.layout === "面板") && (
-                  <Row title="样式" wide icon={kind === "desktop" ? "theme" : "pulse"} desc={kind === "taskbar" ? "曲线、胶囊与大数字需要两行文字的高度，任务栏较矮时显示为标签。" : undefined}>
+                  <Row title="样式" wide icon={kind === "desktop" ? "theme" : "pulse"} desc={kind === "taskbar" ? "曲线、双排曲线、胶囊与大数字需要两行文字的高度，任务栏较矮时显示为标签。" : undefined}>
                     <Styles kind={kind} />
                   </Row>
                 )}
