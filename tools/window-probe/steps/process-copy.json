@@ -32,6 +32,12 @@
     {"control":{"pointer":{"event":"up","clicks":2}},"wait":900,"inspect":"layout","label":"double-clicked","expect":{"selectedRow":"Google Chrome"},"capture":"group-unfolded"},
     {"control":{"pointer":{"at":[200,383],"event":"down"}},"wait":50},
     {"control":{"pointer":{"event":"up"}},"wait":120,"inspect":"layout","label":"single-click","expect":{"selectedRow":"Google Chrome"}},
-    {"control":{"pointerOutside":true},"wait":900,"inspect":"layout","label":"deselected","expect":{"selectedRow":null}}
+    {"control":{"pointerOutside":true},"wait":900,"inspect":"layout","label":"deselected","expect":{"selectedRow":null}},
+    {"control":{"selectRow":3},"wait":300},
+    {"control":{"keys":["ctrl-c"]},"inspect":"layout","label":"copy-before-page-exit","expect":{"lastCopy":"Google Chrome"}},
+    {"control":{"page":"settings"},"wait":500},
+    {"control":{"page":"processes"},"wait":50,"settle":false},
+    {"control":{"keys":["ctrl-shift-c"]},"wait":50,"settle":false,"inspect":"layout","label":"copy-blocked-during-page-exit","expect":{"lastCopy":"Google Chrome"}},
+    {"control":{"keys":["shift-delete"]},"wait":50,"settle":false,"inspect":"layout","label":"end-task-blocked-during-page-exit","expect":{"dialog":null}}
   ]
 }

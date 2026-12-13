@@ -257,7 +257,7 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 路由在收到页面动作时切换。离场画面取自上一帧的页面正文、独立图表层和关于页点阵层。这些绘制段合成到一张局部纹理，在页面视口内绘制。实色窗口内的纹理带有子像素文字所需的底色。输入和辅助功能由当前页面管理。
 
-入场从目标页第一个可呈现帧起计时。性能页先完成布局测量，入场期间重放已绘制的内容。详情窗格和多核网格使用实时变换，图表与所属区域在同一帧移动、裁剪。主导航和分组列表的选中条使用 WinUI 的 600 ms 伸缩曲线。 [WinUI 选中条源码](https://github.com/microsoft/microsoft-ui-xaml/blob/1b5b1a0ccc05ce5c8b5931dc303666975b57f498/src/controls/dev/NavigationView/NavigationView.cpp#L2185)
+入场从目标页第一个可呈现帧起计时。若从页面动作收到时开始计时，首帧出现时页面会已经滑过大半距离。性能页先完成布局测量，入场期间重放已绘制的内容。详情窗格和多核网格使用实时变换，图表与所属区域在同一帧移动、裁剪。主导航和分组列表的选中条使用 WinUI 的 600 ms 伸缩曲线。 [WinUI 选中条源码](https://github.com/microsoft/microsoft-ui-xaml/blob/1b5b1a0ccc05ce5c8b5931dc303666975b57f498/src/controls/dev/NavigationView/NavigationView.cpp#L2185)
 
 ### 图表层
 

@@ -40,7 +40,7 @@
     { "control": { "keys": ["ctrl-f"] }, "wait": 300 },
     { "inspect": "layout", "label": "settings-normal-select", "expect": { "page": "settings", "keyboardFocus": "settingsSearch", "settingsSearchSelection": [0, 3] } },
     { "control": { "page": "processes", "pointerOutside": true }, "wait": 300 },
-    { "control": { "keys": ["ctrl-8"] }, "wait": 50 },
+    { "control": { "keys": ["ctrl-8"] }, "wait": 50, "settle": false },
     { "control": { "keys": ["ctrl-f"] }, "wait": 300 },
     { "inspect": "layout", "label": "settings-exit-search", "expect": { "page": "settings", "keyboardFocus": "settingsSearch", "settingsSearchSelection": [0, 3] } },
     { "control": { "page": "processes", "pointerOutside": true }, "wait": 300 },
