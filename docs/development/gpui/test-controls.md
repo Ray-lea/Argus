@@ -135,7 +135,8 @@
 - 历史页针对单个时刻、通道或范围的查询不能由 `data` 给出，会被拒绝：`historyTip`、`historyOverview`、`historyTrends`、`historyAhead.<范围>` 与 `historyCurve.<读数>`。
 - `data` 另接受界面自己的四项状态：`diskReadsHeld`、`skippedRequest`、`historyMoveTo` 与 `historyMoveRecords`。
 - 模拟快照文件的顶层键按 `data` 的规则读取。其中只供脚本使用的键（如 `historySeries`）被忽略，被拒绝的键同样输出 `ui-control-refused`，`control` 为 `fixture`。
-- `sample`：`{ "at"?, "set"? }`。`at` 为相对当前时刻的毫秒数；`set` 以 JSON Pointer 为键改写字段，指不到的路径被忽略。模拟快照中，`appWindow` 为 `true` 的进程另可设 `windowState`（`normal`、`minimized` 或 `maximized`，省略时为 `normal`），用于核对进程右键菜单的**窗口**子菜单。
+- `sample` 支持三个可选字段。`at` 为相对当前时刻的毫秒数。`set` 以 JSON Pointer 为键改写字段，指不到的路径被忽略。`deliveryMs` 模拟样本从排队处理到送达界面的毫秒数，用于核对自动降低资源占用和恢复，不会实际等待。
+- 模拟快照中，`appWindow` 为 `true` 的进程另可设 `windowState`（`normal`、`minimized` 或 `maximized`，省略时为 `normal`），用于核对进程右键菜单的**窗口**子菜单。
 - `hold`：`{ "command", "cache"?, "args"? }`。`cache` 是回答保存所用的名称，取值同 `data` 的键；`resolve` 的 `cache` 相同。
 - `resolve`：`{ "command", "ok", "value", "args"?, "cache"? }`，经正常的完成路径更新界面。成功时，`value` 按该命令的回复类型解码，省略的字段取类型的默认值；无返回值的命令只接受 `null`。
 - `hold` 能挂起的命令限于步骤文件用到的那些，见 `src-gpui/src/app_command.rs` 的 `AppCommand::from_test_control`。没有同名命令等待时，`resolve` 就地构造的命令同样限于这些；界面自己发出、正在等待的命令都可由 `resolve` 完成。
@@ -348,7 +349,7 @@
 | `width`、`height` | 视口的宽度与高度 |
 | `scaleFactor` | 缩放系数，即系统缩放与界面缩放之积 |
 | `remSize` | rem 的大小 |
-| `animations` | **界面动画**与**窗口动画**是否开启，以及曲线模式 |
+| `animations` | **界面动画**与**窗口动画**是否开启、曲线模式、生效的主窗口帧率上限 `frameLimit`（0 表示跟随显示器）和低资源状态 `reduced` |
 | `graphics` | 设置请求的渲染方式与适配器，以及窗口实际使用的适配器与软件标记 |
 | `systemBackdrop` | 系统背景材质是否可用，用于核对实色回退，见[相关测试与工具](probe.md#相关测试与工具) |
 | `backgroundAlpha` | 窗口背景色的不透明度，实色回退时为 1 |
