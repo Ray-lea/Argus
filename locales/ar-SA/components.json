@@ -201,7 +201,13 @@
     },
     "read": "R",
     "write": "W",
-    "onDevice": "{device} {metric}"
+    "onDevice": "{device} {metric}",
+    "totalPower": {
+      "name": "القدرة الإجمالية",
+      "short": "الإجمالي",
+      "option": "القدرة الإجمالية",
+      "tag": "الإجمالي"
+    }
   },
   "desktop": {
     "title": "شاشة سطح المكتب",

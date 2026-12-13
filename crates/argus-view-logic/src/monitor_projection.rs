@@ -141,6 +141,7 @@ pub fn metric_key(metric: Metric) -> &'static str {
         Metric::Network => "network",
         Metric::Battery => "battery",
         Metric::BatteryPower => "batteryPower",
+        Metric::TotalPower => "totalPower",
         Metric::Uptime => "uptime",
     }
 }
@@ -398,7 +399,12 @@ pub const KINDS: [(&str, &[Metric]); 6] = [
     ("network", &[Metric::Network]),
     (
         "other",
-        &[Metric::Battery, Metric::BatteryPower, Metric::Uptime],
+        &[
+            Metric::Battery,
+            Metric::BatteryPower,
+            Metric::TotalPower,
+            Metric::Uptime,
+        ],
     ),
 ];
 
@@ -1014,6 +1020,7 @@ pub fn gauges(
                         None,
                     )
                 }
+                Metric::TotalPower => watts_shown(hardware.and_then(model::total_power)),
                 Metric::Uptime => single(
                     system
                         .map(|s| s.uptime_ms as f64)
@@ -1133,6 +1140,12 @@ pub fn gauges(
                     Metric::BatteryPower => hardware
                         .is_some_and(|h| !h.batteries.is_empty())
                         .then(|| Trend::one(SeriesKey::TotalsBatteryPower, Scale::Span)),
+                    // Bound whenever there is a sample: a reading that is
+                    // momentarily unknown is a gap in the curve, not the end
+                    // of it, so the row keeps its curve and its height.
+                    Metric::TotalPower => hardware
+                        .is_some()
+                        .then(|| Trend::one(SeriesKey::TotalsTotalPower, Scale::Span)),
                     Metric::Uptime => None,
                 };
             let pair = match metric {
@@ -1441,6 +1454,7 @@ pub fn tone(metric: Metric) -> TaskbarTone {
         Metric::Disk | Metric::DiskActive | Metric::DiskTemperature => TaskbarTone::Disk,
         Metric::Network => TaskbarTone::Network,
         Metric::Battery | Metric::BatteryPower => TaskbarTone::Battery,
+        Metric::TotalPower => TaskbarTone::Plain,
         Metric::Uptime => TaskbarTone::Plain,
     }
 }
@@ -1644,6 +1658,7 @@ fn family(metric: Metric) -> u8 {
         Metric::Memory | Metric::MemoryUsed => 1,
         Metric::Battery | Metric::BatteryPower => 5,
         Metric::Uptime => 6,
+        Metric::TotalPower => 7,
         metric => match device_kind(metric) {
             Some("gpu") => 2,
             Some("disk") => 3,
@@ -1992,6 +2007,7 @@ mod tests {
             Metric::GpuPower,
             Metric::GpuFan,
             Metric::BatteryPower,
+            Metric::TotalPower,
             Metric::Uptime,
         ];
         assert!(
@@ -2003,6 +2019,8 @@ mod tests {
         assert!(texts(by(Metric::CpuPower))[0].ends_with(" W"));
         assert!(texts(by(Metric::GpuPower))[0].ends_with(" W"));
         assert_eq!(texts(by(Metric::BatteryPower)), ["-15 W"]);
+        // On battery alone the battery's discharge power is the whole machine's.
+        assert_eq!(texts(by(Metric::TotalPower)), ["15 W"]);
         assert_eq!(texts(by(Metric::GpuFan)), ["1500 RPM"]);
         assert_ne!(
             texts(by(Metric::Uptime))[0],
@@ -2653,7 +2671,12 @@ mod tests {
         );
         assert_eq!(
             kinds[0].metrics,
-            [Metric::Uptime, Metric::Battery, Metric::BatteryPower]
+            [
+                Metric::Uptime,
+                Metric::Battery,
+                Metric::BatteryPower,
+                Metric::TotalPower
+            ]
         );
         assert_eq!(
             kinds[1].metrics,
@@ -2679,11 +2702,21 @@ mod tests {
         let other = with_metrics(&order, &[Metric::Battery]);
         assert_eq!(
             arranged(&other)[0].metrics,
-            [Metric::Uptime, Metric::Battery, Metric::BatteryPower]
+            [
+                Metric::Uptime,
+                Metric::Battery,
+                Metric::BatteryPower,
+                Metric::TotalPower
+            ]
         );
         assert_eq!(
             arranged(&with_metrics(&order, &[Metric::Battery, Metric::Uptime]))[0].metrics,
-            [Metric::Battery, Metric::Uptime, Metric::BatteryPower]
+            [
+                Metric::Battery,
+                Metric::Uptime,
+                Metric::BatteryPower,
+                Metric::TotalPower
+            ]
         );
     }
 
@@ -2724,6 +2757,42 @@ mod tests {
         let groups = taskbar_groups(&shown, Some(&timeline));
         assert_eq!(groups[0].history, [0.1, 0.5, 0.3]);
         assert_eq!(groups[1].history, [0., 0.5, 1.]);
+    }
+
+    #[test]
+    fn total_power_keeps_its_curve_through_an_unknown_reading() {
+        let sample = |time: i64, rate: Option<i32>| Snapshot {
+            timestamp: time,
+            hardware: Hardware {
+                batteries: vec![BatteryStats {
+                    rate,
+                    plugged_in: false,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let mut timeline = model::Timeline::new();
+        for (time, rate) in [(1000, Some(-18_000)), (2000, None)] {
+            timeline.push(&sample(time, rate), 1000.);
+        }
+        // Unknown now: still bound, so the row keeps its curve and height,
+        // and the gap is an unknown sample in the timeline.
+        let shown = gauges(
+            Some(&sample(2000, None)),
+            &plain(&[Metric::TotalPower]),
+            false,
+        );
+        assert_eq!(texts(&shown[0]), [argus_core::i18n::text("format.missing")]);
+        let trend = shown[0].trend.as_ref().unwrap();
+        assert_eq!(combined(&timeline, trend, 3), [Some(18.), None]);
+        // Before any sample there is no timeline to bind to.
+        assert!(
+            gauges(None, &plain(&[Metric::TotalPower]), false)[0]
+                .trend
+                .is_none()
+        );
     }
 
     #[test]

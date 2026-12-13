@@ -201,7 +201,13 @@
     },
     "read": "读",
     "write": "写",
-    "onDevice": "{device} {metric}"
+    "onDevice": "{device} {metric}",
+    "totalPower": {
+      "name": "总功率",
+      "short": "总",
+      "option": "总功率",
+      "tag": "总功率"
+    }
   },
   "desktop": {
     "title": "桌面监控",

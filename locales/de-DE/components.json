@@ -201,7 +201,13 @@
     },
     "read": "L",
     "write": "S",
-    "onDevice": "{device} {metric}"
+    "onDevice": "{device} {metric}",
+    "totalPower": {
+      "name": "Gesamtleistung",
+      "short": "Gesamt",
+      "option": "Gesamtleistung",
+      "tag": "Gesamt"
+    }
   },
   "desktop": {
     "title": "Desktopanzeige",

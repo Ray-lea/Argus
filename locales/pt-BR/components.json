@@ -201,7 +201,13 @@
     },
     "read": "L",
     "write": "G",
-    "onDevice": "{device} {metric}"
+    "onDevice": "{device} {metric}",
+    "totalPower": {
+      "name": "Potência total",
+      "short": "Total",
+      "option": "Potência total",
+      "tag": "Total"
+    }
   },
   "desktop": {
     "title": "Monitor da área de trabalho",

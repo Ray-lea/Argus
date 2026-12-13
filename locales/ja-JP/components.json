@@ -201,7 +201,13 @@
     },
     "read": "読",
     "write": "書",
-    "onDevice": "{device} {metric}"
+    "onDevice": "{device} {metric}",
+    "totalPower": {
+      "name": "合計消費電力",
+      "short": "合計",
+      "option": "合計消費電力",
+      "tag": "合計"
+    }
   },
   "desktop": {
     "title": "デスクトップ モニター",

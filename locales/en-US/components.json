@@ -201,7 +201,13 @@
     },
     "read": "R",
     "write": "W",
-    "onDevice": "{device} {metric}"
+    "onDevice": "{device} {metric}",
+    "totalPower": {
+      "name": "Total power",
+      "short": "Total",
+      "option": "Total power",
+      "tag": "Total"
+    }
   },
   "desktop": {
     "title": "Desktop monitor",

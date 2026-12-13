@@ -33,7 +33,7 @@ pub(in crate::frontend) fn metric_color(metric: Metric, p: Palette) -> Hsla {
         Metric::Disk | Metric::DiskActive | Metric::DiskTemperature => p.io,
         Metric::Network => p.network,
         Metric::Battery | Metric::BatteryPower => p.battery,
-        Metric::Uptime => p.muted,
+        Metric::TotalPower | Metric::Uptime => p.muted,
     }
 }
 

@@ -201,7 +201,13 @@
     },
     "read": "L",
     "write": "E",
-    "onDevice": "{device} {metric}"
+    "onDevice": "{device} {metric}",
+    "totalPower": {
+      "name": "Potencia total",
+      "short": "Total",
+      "option": "Potencia total",
+      "tag": "Total"
+    }
   },
   "desktop": {
     "title": "Monitor de escritorio",

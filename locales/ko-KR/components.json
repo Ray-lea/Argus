@@ -201,7 +201,13 @@
     },
     "read": "R",
     "write": "W",
-    "onDevice": "{device} {metric}"
+    "onDevice": "{device} {metric}",
+    "totalPower": {
+      "name": "전체 전력",
+      "short": "전체",
+      "option": "전체 전력",
+      "tag": "전체"
+    }
   },
   "desktop": {
     "title": "데스크톱 모니터",

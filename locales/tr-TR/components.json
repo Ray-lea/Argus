@@ -201,7 +201,13 @@
     },
     "read": "O",
     "write": "Y",
-    "onDevice": "{device} {metric}"
+    "onDevice": "{device} {metric}",
+    "totalPower": {
+      "name": "Toplam güç",
+      "short": "Toplam",
+      "option": "Toplam güç",
+      "tag": "Toplam"
+    }
   },
   "desktop": {
     "title": "Masaüstü izleyicisi",

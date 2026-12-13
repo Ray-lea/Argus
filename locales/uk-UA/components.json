@@ -201,7 +201,13 @@
     },
     "read": "Ч",
     "write": "З",
-    "onDevice": "{device} {metric}"
+    "onDevice": "{device} {metric}",
+    "totalPower": {
+      "name": "Загальна потужність",
+      "short": "Усього",
+      "option": "Загальна потужність",
+      "tag": "Усього"
+    }
   },
   "desktop": {
     "title": "Монітор на робочому столі",

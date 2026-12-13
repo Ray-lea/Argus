@@ -201,7 +201,13 @@
     },
     "read": "ק",
     "write": "כ",
-    "onDevice": "{metric} של {device}"
+    "onDevice": "{metric} של {device}",
+    "totalPower": {
+      "name": "הספק כולל",
+      "short": "סה״כ",
+      "option": "הספק כולל",
+      "tag": "סה״כ"
+    }
   },
   "desktop": {
     "title": "צג בשולחן העבודה",

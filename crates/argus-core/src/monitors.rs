@@ -38,6 +38,8 @@ pub enum Metric {
     Battery,
     /// Net battery power across all batteries (negative while discharging, i.e. whole-system DC draw; positive while charging).
     BatteryPower,
+    /// Whole-machine power: the CPU's package power plus each discrete GPU's board power, and the battery's net power while plugged in; on battery alone, the battery's discharge power. Not a wall-socket measurement, and the processor graphics are left out since the CPU package already includes them.
+    TotalPower,
     /// Time since Windows started.
     Uptime,
 }
@@ -45,7 +47,7 @@ pub enum Metric {
 impl Metric {
     /// Every metric, in the order the components page offers them and the
     /// monitors show them: by device.
-    pub const ALL: [Metric; 19] = [
+    pub const ALL: [Metric; 20] = [
         Metric::Cpu,
         Metric::CpuTemperature,
         Metric::CpuClock,
@@ -64,6 +66,7 @@ impl Metric {
         Metric::Network,
         Metric::Battery,
         Metric::BatteryPower,
+        Metric::TotalPower,
         Metric::Uptime,
     ];
 
@@ -983,6 +986,7 @@ mod tests {
             assert_eq!(metric.limited_by(), Some(metric), "{metric:?}");
         }
         assert_eq!(Metric::Uptime.limited_by(), None);
+        assert_eq!(Metric::TotalPower.limited_by(), None);
     }
 
     #[test]

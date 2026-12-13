@@ -42,7 +42,9 @@ impl Device {
             | Metric::GpuFan => Self::Gpu,
             Metric::Disk | Metric::DiskActive | Metric::DiskTemperature => Self::Disk,
             Metric::Network => Self::Network,
-            Metric::Battery | Metric::BatteryPower | Metric::Uptime => return None,
+            Metric::Battery | Metric::BatteryPower | Metric::TotalPower | Metric::Uptime => {
+                return None;
+            }
         })
     }
 
@@ -768,6 +770,7 @@ mod tests {
         assert_eq!(Device::of(Metric::DiskTemperature), Some(Device::Disk));
         assert_eq!(Device::of(Metric::Network), Some(Device::Network));
         assert_eq!(Device::of(Metric::Battery), None);
+        assert_eq!(Device::of(Metric::TotalPower), None);
         assert_eq!(Device::of(Metric::Uptime), None);
         assert_eq!(Device::of_reading("cpuTemperature"), Some(Device::Cpu));
         assert_eq!(Device::of_reading("diskActive@disk:a"), Some(Device::Disk));

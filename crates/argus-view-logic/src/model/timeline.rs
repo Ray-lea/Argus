@@ -38,6 +38,65 @@ pub fn battery_power(batteries: &[argus_core::hardware::BatteryStats]) -> Option
     Some(sum_mw as f64 / 1000.0)
 }
 
+/// Whole-machine power in watts, as far as the readings reach: the CPU
+/// package (or its cores) plus each discrete GPU's board power, and the
+/// battery's net power while plugged in; on battery alone, the battery's
+/// discharge power. The processor graphics are left out: the CPU package
+/// already counts them, and their readings come from the same rails. A card
+/// that only reports its chip is left out too, as that is less than the card.
+/// A part that cannot be read counts as nothing, but at least one has to be
+/// read; on battery alone the battery's own reading is the total, so an
+/// unknown rate leaves it unknown rather than falling back to the CPU and the
+/// cards.
+pub fn total_power(hw: &Hardware) -> Option<f64> {
+    use argus_core::hardware::GpuPowerSource;
+    let usable = |v: f64| v.is_finite() && v >= 0.;
+    let cpu = hw
+        .power
+        .package
+        .map(f64::from)
+        .filter(|v| usable(*v))
+        .or_else(|| hw.power.cores.map(f64::from).filter(|v| usable(*v)));
+    // A board power covers the whole card, memory included, so it is added
+    // as it is; the CPU's memory rail is not counted again. Readings of the
+    // processor graphics (`Rapl`, `RaplMsr`, `AdlGfx`) and of an Intel
+    // integrated adapter are part of the CPU package's domain, not a card's.
+    // `AdlChip` and `IgclChip` cover only the GPU chip, not the card, so they
+    // would understate it; the card counts as nothing instead.
+    let gpus = hw
+        .gpus
+        .iter()
+        .filter(|gpu| !gpu.info.intel_integrated)
+        .filter(|gpu| {
+            !matches!(
+                gpu.power_source,
+                Some(
+                    GpuPowerSource::Rapl
+                        | GpuPowerSource::RaplMsr
+                        | GpuPowerSource::AdlGfx
+                        | GpuPowerSource::AdlChip
+                        | GpuPowerSource::IgclChip
+                )
+            )
+        })
+        .filter_map(|gpu| gpu.board_power.map(f64::from))
+        .filter(|v| usable(*v))
+        .collect::<Vec<_>>();
+    let battery = battery_power(&hw.batteries).filter(|v| v.is_finite());
+    // On battery alone the battery's output is the whole machine's draw; the
+    // CPU and the cards would only repeat part of it.
+    if !hw.batteries.is_empty() && hw.batteries.iter().all(|battery| !battery.plugged_in) {
+        return battery.map(f64::abs);
+    }
+    if cpu.is_none() && gpus.is_empty() && battery.is_none() {
+        return None;
+    }
+    // The battery's rate is signed: while plugged in, a negative one means the
+    // battery is helping the adapter, so the adapter's share is the net sum.
+    let total = cpu.unwrap_or(0.) + gpus.iter().sum::<f64>() + battery.unwrap_or(0.);
+    total.is_finite().then_some(total)
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum SeriesKey {
     SystemCpu,
@@ -49,6 +108,7 @@ pub enum SeriesKey {
     TotalsNetwork,
     TotalsGpu,
     TotalsBatteryPower,
+    TotalsTotalPower,
     CpuTemperature,
     CpuMhz,
     PowerPackage,
@@ -136,6 +196,7 @@ impl SeriesKey {
             "totals.network" => Some(Self::TotalsNetwork),
             "totals.gpu" => Some(Self::TotalsGpu),
             "totals.batteryPower" => Some(Self::TotalsBatteryPower),
+            "totals.totalPower" => Some(Self::TotalsTotalPower),
             "derived.cpuTemperature" => Some(Self::CpuTemperature),
             "hardware.cpuMhz" => Some(Self::CpuMhz),
             "hardware.power.package" => Some(Self::PowerPackage),
@@ -597,6 +658,9 @@ impl Timeline {
         if let Some(v) = battery_power(&hw.batteries) {
             push_some(SeriesKey::TotalsBatteryPower, v.abs());
         }
+        if let Some(v) = total_power(hw) {
+            push_some(SeriesKey::TotalsTotalPower, v);
+        }
 
         self.push_usage(snapshot, now, oldest);
         let keep = self.times.len();
@@ -889,6 +953,183 @@ mod tests {
                 (3., Some(0.0)),
                 (4., None),
             ]
+        );
+    }
+
+    #[test]
+    fn total_power_adds_cpu_discrete_gpus_and_the_battery() {
+        use argus_core::hardware::{BatteryStats, CpuPower, GpuInfo, GpuStats};
+        let gpu = |integrated: bool, watts: Option<f32>| {
+            let mut info = GpuInfo::default();
+            info.intel_integrated = integrated;
+            GpuStats {
+                info: Arc::new(info),
+                board_power: watts,
+                ..Default::default()
+            }
+        };
+        // A card whose reading is of its graphics domain, not the whole card.
+        let graphics =
+            |source: argus_core::hardware::GpuPowerSource, watts: Option<f32>| GpuStats {
+                board_power: watts,
+                power_source: Some(source),
+                ..Default::default()
+            };
+        let battery = |rate: i32, plugged_in: bool| BatteryStats {
+            rate: Some(rate),
+            plugged_in,
+            ..Default::default()
+        };
+        let hardware = |package: Option<f32>,
+                        cores: Option<f32>,
+                        gpus: Vec<GpuStats>,
+                        batteries: Vec<BatteryStats>| Hardware {
+            power: CpuPower {
+                package,
+                cores,
+                ..Default::default()
+            },
+            gpus,
+            batteries,
+            ..Default::default()
+        };
+
+        // Plugged in: the CPU, the discrete card, and what the battery takes;
+        // the processor graphics are left out, as the CPU package counts them.
+        let plugged = hardware(
+            Some(25.0),
+            None,
+            vec![gpu(false, Some(120.0)), gpu(true, Some(4.0))],
+            vec![battery(15_000, true)],
+        );
+        assert_eq!(total_power(&plugged), Some(160.0));
+        // Plugged in and discharging: the battery helps the adapter, so its
+        // signed rate reduces the sum instead of adding to it.
+        let helping = hardware(
+            Some(25.0),
+            None,
+            vec![gpu(false, Some(120.0))],
+            vec![battery(-15_000, true)],
+        );
+        assert_eq!(total_power(&helping), Some(130.0));
+        // Full: no current into the battery, so the CPU and the card alone.
+        let full = hardware(
+            Some(25.0),
+            None,
+            vec![gpu(false, Some(120.0))],
+            vec![battery(0, true)],
+        );
+        assert_eq!(total_power(&full), Some(145.0));
+        // On battery alone the discharge power is the whole machine's.
+        let alone = hardware(
+            Some(25.0),
+            None,
+            vec![gpu(false, Some(120.0))],
+            vec![battery(-18_000, false)],
+        );
+        assert_eq!(total_power(&alone), Some(18.0));
+        // No battery: the CPU and the card.
+        let desktop = hardware(Some(30.0), None, vec![gpu(false, Some(200.0))], vec![]);
+        assert_eq!(total_power(&desktop), Some(230.0));
+        // Cores stand in for a package; a card without a reading is left out.
+        let cores = hardware(
+            None,
+            Some(12.5),
+            vec![gpu(false, Some(60.0)), gpu(false, None)],
+            vec![],
+        );
+        assert_eq!(total_power(&cores), Some(72.5));
+        // The processor graphics' rails belong to the CPU package: counted
+        // once, through the package, and not again as a card.
+        let rails = hardware(
+            Some(20.0),
+            None,
+            vec![
+                graphics(argus_core::hardware::GpuPowerSource::Rapl, Some(3.0)),
+                graphics(argus_core::hardware::GpuPowerSource::RaplMsr, Some(4.0)),
+                graphics(argus_core::hardware::GpuPowerSource::AdlGfx, Some(5.0)),
+                graphics(argus_core::hardware::GpuPowerSource::Nvml, Some(90.0)),
+            ],
+            vec![],
+        );
+        assert_eq!(total_power(&rails), Some(110.0));
+        // A chip-only reading is less than the card, so it is left out rather
+        // than understating the machine; the card counts as nothing.
+        let chips = hardware(
+            Some(20.0),
+            None,
+            vec![
+                graphics(argus_core::hardware::GpuPowerSource::AdlChip, Some(40.0)),
+                graphics(argus_core::hardware::GpuPowerSource::IgclChip, Some(30.0)),
+                graphics(argus_core::hardware::GpuPowerSource::AdlBoard, Some(50.0)),
+            ],
+            vec![],
+        );
+        assert_eq!(total_power(&chips), Some(70.0));
+        let chip_only = hardware(
+            None,
+            None,
+            vec![graphics(
+                argus_core::hardware::GpuPowerSource::AdlChip,
+                Some(40.0),
+            )],
+            vec![],
+        );
+        assert_eq!(total_power(&chip_only), None);
+        // Nothing usable: unknown, not zero.
+        assert_eq!(total_power(&Hardware::default()), None);
+        // A battery whose rate is unknown leaves the rest as it is.
+        let unknown_battery = hardware(
+            Some(20.0),
+            None,
+            vec![],
+            vec![BatteryStats {
+                rate: None,
+                plugged_in: true,
+                ..Default::default()
+            }],
+        );
+        assert_eq!(total_power(&unknown_battery), Some(20.0));
+        // On battery alone an unknown rate is unknown: the CPU and the card
+        // are only part of the draw and must not stand in for it.
+        let unknown_alone = hardware(
+            Some(20.0),
+            None,
+            vec![gpu(false, Some(60.0))],
+            vec![BatteryStats {
+                rate: None,
+                plugged_in: false,
+                ..Default::default()
+            }],
+        );
+        assert_eq!(total_power(&unknown_alone), None);
+        // A part that cannot be read counts as nothing while another can.
+        let no_cpu = hardware(None, None, vec![gpu(false, Some(60.0))], vec![]);
+        assert_eq!(total_power(&no_cpu), Some(60.0));
+        let no_cpu_plugged = hardware(
+            None,
+            None,
+            vec![],
+            vec![BatteryStats {
+                rate: Some(9_000),
+                plugged_in: true,
+                ..Default::default()
+            }],
+        );
+        assert_eq!(total_power(&no_cpu_plugged), Some(9.0));
+
+        let mut timeline = Timeline::new();
+        timeline.push(
+            &Snapshot {
+                timestamp: 1,
+                hardware: plugged,
+                ..Default::default()
+            },
+            1000.,
+        );
+        assert_eq!(
+            timeline.points(&SeriesKey::TotalsTotalPower).unwrap(),
+            [(1., Some(160.0))]
         );
     }
 }

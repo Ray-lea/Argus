@@ -201,7 +201,13 @@
     },
     "read": "Ч",
     "write": "З",
-    "onDevice": "{device} {metric}"
+    "onDevice": "{device} {metric}",
+    "totalPower": {
+      "name": "Общая мощность",
+      "short": "Всего",
+      "option": "Общая мощность",
+      "tag": "Всего"
+    }
   },
   "desktop": {
     "title": "Монитор на рабочем столе",
