@@ -532,17 +532,17 @@ mod tests {
             .find(|earlier| earlier.log == record.log && earlier.record_id == record.record_id)
     }
 
-    /// Reads the real logs: both are readable without administrator rights,
-    /// and a second read formats nothing it read the first time; once
-    /// `RETRY_UNFORMATTED` has passed, a read formats again exactly the
-    /// records without a description.
+    /// Reads the real logs, as far as the account running the tests may: the
+    /// logs' access lists let interactive users read them, not every account
+    /// (`live_both_logs_are_readable`). A second read formats nothing it read
+    /// the first time; once `RETRY_UNFORMATTED` has passed, a read formats
+    /// again exactly the records without a description.
     #[test]
     fn logs_read_newest_first_and_later_reads_reuse_formatted_records() {
         let mut reader = EventReader::new();
         let since = now_ms() - 24 * 60 * 60 * 1000;
         let query = EventQuery { since: Some(since) };
         let first = reader.read(query);
-        assert!(first.unreadable.is_empty(), "{:?}", first.unreadable);
         assert!(
             first
                 .records
@@ -577,5 +577,14 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// Standard rights are enough for both logs in an interactive session.
+    #[test]
+    #[ignore = "reads the real logs as the account running it; the nightly live tests run it"]
+    fn live_both_logs_are_readable() {
+        let since = now_ms() - 24 * 60 * 60 * 1000;
+        let list = EventReader::new().read(EventQuery { since: Some(since) });
+        assert!(list.unreadable.is_empty(), "{:?}", list.unreadable);
     }
 }

@@ -12,11 +12,12 @@
 export const GROUPS = [
   {
     name: "collectors",
-    about: "processes, GPUs, disks, sensors, CPU counters and leak findings read from this machine",
+    about: "processes, GPUs, disks, sensors, CPU counters, leak findings and event logs read from this machine",
     cargo: ["-p", "argus-core", "--lib"],
     tests: [
       "collector::tests::a_gpu_missing_from_a_stale_list_returns_after_one_sample",
       "collector::tests::live_gpu_snapshot_keeps_process_and_device_engine_totals_consistent",
+      "eventlog::read::tests::live_both_logs_are_readable",
       "hardware::disk::tests::live_controllers",
       "hardware::disk::tests::live_inventory",
       "hardware::disk::tests::live_performance_paths",
