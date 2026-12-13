@@ -17,6 +17,9 @@ fades the combined page and stays off the moving chart path. Exit frames are
 presented in full to keep the page's pose consistent across the swap chain.
 Captures become unavailable after device changes, resizes, skipped, deferred
 and unflipped presents.
+Row actions use the live body epoch from the most recent committed frame.
+A busy or unflipped present leaves that epoch unchanged. Renderer recovery
+and resize invalidate it until the next successful submission.
 
 When stationary foreground ink lies apart from a moving chart band, the
 compositor copies that disjoint rectangle from the completed frame into the

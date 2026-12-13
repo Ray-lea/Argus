@@ -1546,6 +1546,13 @@ impl AppCommand {
                 create_time,
                 force,
             } => json!({ "pid": pid, "createTime": create_time, "force": force }),
+            Self::ProcessBatch(batch) => json!({
+                "kind": batch.kind,
+                "targets": batch.targets.iter().map(|target| json!({
+                    "pid": target.pid,
+                    "createTime": target.create_time,
+                })).collect::<Vec<_>>(),
+            }),
             Self::CreateDump { pid, create_time } => {
                 json!({ "pid": pid, "createTime": create_time })
             }

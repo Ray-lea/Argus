@@ -44,6 +44,32 @@ impl PagePaintCapture {
 }
 
 impl Window {
+    /// Identifies the live page body in the scene being painted.
+    pub fn mark_page_epoch(&mut self, epoch: u64) {
+        self.invalidator.debug_assert_paint();
+        self.next_frame.scene.mark_page_epoch(epoch);
+    }
+
+    /// Checks the last platform presentation, even if input has drawn a newer scene.
+    pub fn page_is_presented(&self, epoch: u64) -> bool {
+        self.platform_window.page_is_presented(epoch)
+    }
+
+    /// Redraws the current view once the specified page body is submitted.
+    pub fn redraw_view_after_page_present(&mut self, epoch: u64) {
+        self.redraw_after_page_present = Some((epoch, self.current_view()));
+    }
+
+    pub(super) fn redraw_presented_page_view(&mut self) {
+        if let Some((epoch, view)) = self.redraw_after_page_present
+            && self.rendered_frame.scene.page_epoch == Some(epoch)
+            && self.page_is_presented(epoch)
+        {
+            self.redraw_after_page_present = None;
+            self.request_view_redraw(view);
+        }
+    }
+
     /// Marks the operations of a page layer without changing how it paints.
     /// Use the same stationary viewport and surface color for every layer.
     /// An opaque surface color provides the backdrop for subpixel text.

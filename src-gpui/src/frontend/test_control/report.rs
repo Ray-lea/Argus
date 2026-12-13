@@ -235,6 +235,7 @@ impl Desktop {
                     "atEnd":about_max > 0.5 && (about_offset-about_max).abs() < 0.5},
                 "settingsScrollY":f32::from(self.nav.settings_rail.scroll.max_offset().y),"settingsTop":self.nav.settings_rail.scroll.top_item(),"sections":self.section_rail_state()});
             layout["keyboardFocus"] = json!(self.keyboard_focus_state(window, cx));
+            layout["pagePresented"] = json!(self.page_is_presented(window));
             layout["settingsSearchSelection"] = self
                 .overlay
                 .inputs

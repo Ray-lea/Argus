@@ -316,6 +316,7 @@
 | `page` | 当前页面，取值同 `page` 控制 |
 | `keyboardFocus` | 键盘焦点：标题栏搜索框为 `titleSearch`，各页搜索框为 `<页面>Search`，页面本身为 `page`，其他为 `other`，无焦点为 `null` |
 | `settingsSearchSelection` | 设置页分组搜索框的选区，为 `[start, end]`，未注册输入框时为 `null` |
+| `pagePresented` | 当前路由的正文是否已经提交给窗口合成器 |
 | `selectedRow` | 当前页选中行的标题，未选中时为 `null` |
 | `inspector` | 仅模拟快照：`opening` 窗口序号、`rows` 行数、`selectedRow` 选中索引、`columnWidths` 列宽；覆盖时保留，关闭后为 `null` |
 | `pickedRows` | 进程页同时选中的各行标题，按列表顺序；只选中一行或未选中时为空数组 |

@@ -1,5 +1,5 @@
 {
-  "about": "录制侧栏、顶部与分组列表的选中条伸缩，以及设置齿轮在鼠标按压、松开和触摸取消时的反馈。用已有 pointer、touch、keys 和 clickAnchor 控制操作，inspectLayout.page 核对页面切换，inspectLayout.sections 核对分组选择。覆盖深浅主题、界面缩放和关闭界面动画。",
+  "about": "录制侧栏、顶部与分组列表的选中条伸缩，以及设置齿轮在鼠标按压、松开和触摸取消时的反馈。用 pointer、touch、keys 和 clickAnchor 操作，检查 page 和 sections，覆盖深浅主题、界面缩放和关闭界面动画。另用 data 和 sample 模拟连接页切换时收到新行，经 size 改变窗口尺寸并取消动效，检查 pagePresented 和 processTree.visibleRows 确认新行立即显示。",
   "window": [1000, 680],
   "steps": [
     {"control":{"page":"processes","navPosition":"side","navExpanded":true,"theme":"dark","uiMotion":"on","motion":"off","pointerOutside":true},"inspect":"layout","label":"side-start","expect":{"page":"processes","animations.ui":true}},
@@ -22,6 +22,12 @@
     {"control":{"keys":["ctrl-shift-tab"]},"wait":750,"inspect":"layout","label":"backward","expect":{"page":"processes"}},
     {"control":{"keys":["ctrl-tab","ctrl-tab","ctrl-tab"]},"wait":940,"inspect":"layout","label":"rapid","expect":{"page":"startup"}},
     {"probe":"size 640 520","control":{"uiScale":150,"page":"settings"},"inspect":"layout","label":"wrapped","expect":{"page":"settings"},"capture":"top-150"},
-    {"control":{"uiMotion":"off","page":"history","pointerOutside":true},"inspect":"layout","label":"reduced","expect":{"page":"history","animations.ui":false},"capture":"motion-off"}
+    {"control":{"uiMotion":"off","page":"history","pointerOutside":true},"inspect":"layout","label":"reduced","expect":{"page":"history","animations.ui":false},"capture":"motion-off"},
+    {"probe":"size 1000 680","control":{"page":"processes","navPosition":"side","uiScale":100,"pointerOutside":true}},
+    {"control":{"uiMotion":"on","data":{"connections":[{"protocol":"tcp","localAddress":"192.0.2.1","localPort":1000,"pid":0,"state":"listen"}]}},"inspect":"layout","label":"network-source","expect":{"page":"processes","animations.ui":true,"pagePresented":true}},
+    {"control":{"page":"network","connectionView":"list"},"settle":false},
+    {"control":{"sample":{},"data":{"connections":[{"protocol":"tcp","localAddress":"192.0.2.1","localPort":1000,"pid":0,"state":"listen"},{"protocol":"tcp","localAddress":"192.0.2.1","localPort":1001,"pid":0,"state":"listen"}]}},"wait":65,"settle":false,"inspect":"layout","label":"network-leaving","expect":{"page":"network","pagePresented":false,"processTree.visibleRows":1}},
+    {"probe":"size 980 660","settle":false},
+    {"wait":80,"settle":false,"inspect":"layout","label":"network-after-resize","expect":{"page":"network","pagePresented":true,"processTree.visibleRows":2},"capture":"network-after-resize"}
   ]
 }

@@ -1,5 +1,5 @@
 {
-  "about": "进程的复制与详细信息面板（模拟快照）：经 sample 写入一个进程的累计计数、工作集峰值、虚拟地址空间、电源使用情况与命令行，经 data 写入其详细信息查询结果，选中后截取面板的进程、资源与累计各节（深浅主题）；Ctrl+C 复制名称、Ctrl+Shift+C 复制详细信息，核对 inspectLayout.lastCopy（模拟快照下不写入系统剪贴板）；在 CPU 列与名称列上右键（pointer context），核对菜单中的“复制”子菜单与所在列的复制项，经键盘选择该项与子菜单中的“命令行”；打开快捷键说明的列表分组核对复制快捷键与 Shift+滚轮；最后在按应用视图中对已选中的应用组分两次单击（up 带 clicks 2），核对第一次单击后仍保持选中、双击后展开且未取消选中，单独单击则在双击间隔过后取消选中。",
+  "about": "检查进程复制、详细信息面板和应用分组（模拟快照）。经 sample 和 data 提供进程计数与详情，截取深浅主题下的面板，用 lastCopy 核对 Ctrl+C、Ctrl+Shift+C 及右键菜单的复制结果；检查列表快捷键说明，以及应用组的单击取消选中和双击展开。切回保留选中行的进程页时，分别启用和关闭 uiMotion，用 animations.ui 与 pagePresented 核对开关和呈现状态，并用 lastCopy 与 skippedRequest 检查目标页呈现前后的复制和 Shift+Delete。模拟快照下不写入系统剪贴板，也不结束进程。",
   "window": [1500, 900],
   "steps": [
     {"control":{"page":"processes","view":"list","details":"open","motion":"off","sort":"name","pointerOutside":true,
@@ -35,9 +35,12 @@
     {"control":{"pointerOutside":true},"wait":900,"inspect":"layout","label":"deselected","expect":{"selectedRow":null}},
     {"control":{"selectRow":3},"wait":300},
     {"control":{"keys":["ctrl-c"]},"inspect":"layout","label":"copy-before-page-exit","expect":{"lastCopy":"Google Chrome"}},
-    {"control":{"page":"settings"},"wait":500},
-    {"control":{"page":"processes"},"wait":50,"settle":false},
-    {"control":{"keys":["ctrl-shift-c"]},"wait":50,"settle":false,"inspect":"layout","label":"copy-blocked-during-page-exit","expect":{"lastCopy":"Google Chrome"}},
-    {"control":{"keys":["shift-delete"]},"wait":50,"settle":false,"inspect":"layout","label":"end-task-blocked-during-page-exit","expect":{"dialog":null}}
+    {"control":{"page":"settings","uiMotion":"on"},"wait":500,"inspect":"layout","label":"motion-enabled","expect":{"page":"settings","animations.ui":true}},
+    {"control":{"page":"processes"},"settle":false,"inspect":"layout","label":"process-exit-started","expect":{"page":"processes","animations.ui":true,"pagePresented":false}},
+    {"control":{"keys":["ctrl-shift-c","shift-delete"]},"settle":false,"inspect":"layout","label":"row-shortcuts-blocked-during-exit","expect":{"lastCopy":"Google Chrome"},"expectSame":{"skippedRequest":"motion-enabled"}},
+    {"control":{"page":"settings","uiMotion":"off"},"wait":500,"inspect":"layout","label":"motion-disabled","expect":{"page":"settings","animations.ui":false}},
+    {"control":{"page":"processes","keys":["ctrl-shift-c","shift-delete"]},"inspect":"layout","label":"row-shortcuts-blocked-before-present-without-motion","expect":{"page":"processes","pagePresented":true,"lastCopy":"Google Chrome"},"expectSame":{"skippedRequest":"motion-disabled"}},
+    {"control":{"keys":["ctrl-shift-c"]},"inspect":"layout","label":"copy-after-present","expectNot":{"lastCopy":"Google Chrome"}},
+    {"control":{"keys":["shift-delete"]},"inspect":"layout","label":"end-task-after-present","expect":{"skippedRequest.command":"batch","skippedRequest.args.kind":"end","skippedRequest.args.targets.0.pid":9220}}
   ]
 }

@@ -1175,7 +1175,7 @@ impl Desktop {
                     .child(self.visibility_controls(cx))
                     .child(self.details_button(cx))
             }
-            Page::Services => row.child(self.service_actions(cx)),
+            Page::Services => row.child(self.service_actions(window, cx)),
             Page::Performance => row.child(self.compact_device_controls(cx)),
             Page::Network => {
                 // Every connection on its own, or gathered under its program.
@@ -1638,7 +1638,7 @@ impl Desktop {
     /// service that the filter or the search hides stays selected, but, as
     /// on the process page (`open_selected_action`), nothing acts on a row
     /// that does not show.
-    fn service_actions(&self, cx: &Context<Self>) -> Div {
+    fn service_actions(&self, window: &mut Window, cx: &Context<Self>) -> Div {
         let selected = self.process.selected.get(&Page::Services).and_then(|name| {
             self.process
                 .rows
@@ -1647,7 +1647,11 @@ impl Desktop {
                 .and_then(|row| row.service_info())
                 .map(|service| &**service)
         });
-        let pending = selected.is_none_or(|s| s.state.ends_with("Pending"));
+        let presented = self.page_is_presented(window);
+        if !presented && selected.is_some() {
+            window.redraw_view_after_page_present(self.nav.page_epoch);
+        }
+        let pending = !presented || selected.is_none_or(|s| s.state.ends_with("Pending"));
         let mut row = div().flex().items_center().gap_2();
         for (id, glyph, action, action_key, title, disabled) in [
             (

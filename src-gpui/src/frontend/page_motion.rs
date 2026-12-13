@@ -32,6 +32,10 @@ enum Stage {
 }
 
 impl Desktop {
+    pub(super) fn page_is_presented(&self, window: &Window) -> bool {
+        window.page_is_presented(self.nav.page_epoch)
+    }
+
     pub(super) fn page_window_shown(&self) -> bool {
         self.host
             .get_window("main")
@@ -139,7 +143,11 @@ impl Desktop {
         }
     }
 
-    pub(super) fn leaving_page(&mut self, window: &Window, cx: &App) -> Option<AnyElement> {
+    pub(super) fn leaving_page(
+        &mut self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let top = self.navigation_at_top(window);
         let motion = self.nav.page_motion.as_mut()?;
         let valid = !cx.reduce_motion()
@@ -147,9 +155,16 @@ impl Desktop {
             && motion.dpi == window.scale_factor()
             && motion.ui_scale == self.nav.ui_scale
             && motion.right_to_left == gpui_kit::gpui::is_right_to_left_interface()
-            && (motion.incoming != Transition::Entrance) == top;
+            && (motion.incoming != Transition::Entrance) == top
+            && match &motion.stage {
+                Stage::Leaving { image, .. } => window.page_capture_is_valid(image),
+                Stage::Entering(started) => started.get().is_none_or(|at| at.elapsed() < ENTER),
+            };
         if !valid {
             self.finish_page_motion();
+            if self.nav.page == Page::Network {
+                self.install_kept_connections(cx);
+            }
             return None;
         }
         let Stage::Leaving {
@@ -161,13 +176,12 @@ impl Desktop {
         else {
             if self.page_motion_remaining(cx).is_zero() {
                 self.finish_page_motion();
+                if self.nav.page == Page::Network {
+                    self.install_kept_connections(cx);
+                }
             }
             return None;
         };
-        if !window.page_capture_is_valid(image) {
-            self.finish_page_motion();
-            return None;
-        }
         let elapsed = started.get().map_or(Duration::ZERO, |at| at.elapsed());
         if elapsed >= EXIT {
             motion.stage = Stage::Entering(Rc::default());
@@ -241,6 +255,7 @@ impl Desktop {
             self.nav.page_viewport.clone(),
             Layer::Body {
                 background: self.nav.palette.background,
+                epoch: self.nav.page_epoch,
                 starting_at: entering.map(|(_, started)| started),
             },
         )
@@ -250,6 +265,7 @@ impl Desktop {
 pub(super) enum Layer {
     Body {
         background: Hsla,
+        epoch: u64,
         starting_at: Option<Rc<Cell<Option<Instant>>>>,
     },
     Overlay,
@@ -307,6 +323,7 @@ impl Element for PageLayer {
         if let Layer::Body {
             background,
             starting_at,
+            ..
         } = &self.layer
         {
             self.viewport.set(Viewport {
@@ -334,6 +351,9 @@ impl Element for PageLayer {
     ) {
         let bounds = viewport.bounds;
         if bounds.size.width > px(0.) && bounds.size.height > px(0.) {
+            if let Layer::Body { epoch, .. } = self.layer {
+                window.mark_page_epoch(epoch);
+            }
             window.with_page_paint(bounds, viewport.background, |window| {
                 if viewport.moving {
                     window.with_visual_clip(bounds, |window| self.child.paint(window, cx));

@@ -2,9 +2,11 @@ use super::*;
 
 impl DirectXRenderer {
     pub(crate) fn record_page_paint(&mut self, scene: &Scene, outcome: &Result<PresentOutcome>) {
-        self.presented_page = (!self.skip_draws
-            && matches!(outcome, Ok(PresentOutcome::Committed)))
-        .then_some((scene.paint_revision, [self.width, self.height]));
+        let committed = !self.skip_draws && matches!(outcome, Ok(PresentOutcome::Committed));
+        self.presented_page = committed.then_some((scene.paint_revision, [self.width, self.height]));
+        if committed {
+            self.presented_page_epoch = scene.page_epoch;
+        }
     }
 
     pub(crate) fn capture_page_paint(&mut self, scene: &Scene) -> Option<PlatformPagePaint> {

@@ -1436,6 +1436,12 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     fn on_button_layout_changed(&self, _callback: Box<dyn FnMut()>) {}
     fn draw(&self, scene: &Scene);
 
+    /// Whether the last committed scene contains this routed page body.
+    #[doc(hidden)]
+    fn page_is_presented(&self, _epoch: u64) -> bool {
+        true
+    }
+
     /// Freeze the marked page of the last scene accepted for presentation.
     #[doc(hidden)]
     fn capture_page_paint(&self, _scene: &Scene) -> Option<PlatformPagePaint> {

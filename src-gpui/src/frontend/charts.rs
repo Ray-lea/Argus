@@ -2062,6 +2062,9 @@ impl Desktop {
         self.nav.icon_motions.set_still(!motion);
         if !motion {
             self.finish_page_motion();
+            if self.nav.page == Page::Network {
+                self.install_kept_connections(cx);
+            }
         }
         // Native window transitions have their own choice, independent of the UI.
         crate::window_motion::set_enabled(

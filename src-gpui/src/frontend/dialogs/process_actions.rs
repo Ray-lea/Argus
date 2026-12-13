@@ -116,9 +116,6 @@ impl Desktop {
             create_time: member["createTime"].as_i64().unwrap_or(0),
         })
         .collect::<Vec<_>>();
-        if self.options.fixture.is_some() {
-            return;
-        }
         self.request(
             crate::app_command::AppCommand::ProcessBatch(crate::app_command::ProcessBatchRequest {
                 kind: kind.to_owned(),

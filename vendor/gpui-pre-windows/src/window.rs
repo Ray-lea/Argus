@@ -1205,6 +1205,13 @@ impl PlatformWindow for WindowsWindow {
         }
     }
 
+    fn page_is_presented(&self, epoch: u64) -> bool {
+        self.state
+            .renderer
+            .try_borrow()
+            .is_ok_and(|renderer| renderer.presented_page_epoch == Some(epoch))
+    }
+
     fn capture_page_paint(&self, scene: &Scene) -> Option<PlatformPagePaint> {
         self.state
             .renderer

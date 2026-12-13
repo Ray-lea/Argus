@@ -241,6 +241,7 @@ impl DirectXRenderer {
         // failure can never leave `skip_draws == false` with `resources == None`.
         self.skip_draws = true;
         self.presented_page = None;
+        self.presented_page_epoch = None;
         self.restore_root_pending = false;
         self.recovery_required = false;
         let mut disable_direct_composition = self.disable_direct_composition;

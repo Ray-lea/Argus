@@ -1,5 +1,5 @@
 {
-  "about": "从仅显示已停止服务的列表离开，再通过进程详情使用的 goToService 操作定位运行中的服务。inspectLayout 核对目标行选中且两种状态都可见。随后再筛选为仅已停止：选中的运行中服务被筛掉后保持选中但不显示，单击工具栏的停止按钮（clickAnchor 单击锚点 svc-stop）不发出命令，inspectLayout.skippedRequest 仍为 null；恢复显示全部后同一按钮对该服务发出 control_service。",
+  "about": "通过 goToService 定位被筛掉的运行中服务，并核对选中行和列表。再次隐藏该行时，用 clickAnchor 单击工具栏的停止按钮并检查 skippedRequest。恢复显示全部后开启 uiMotion，从进程页切回服务页，用 pagePresented 确认呈现状态。目标页呈现前单击停止按钮不发出命令，呈现后单击则对选中的服务发出 control_service。",
   "window": [1000,680],
   "steps": [
     {"control":{"page":"services","data":{"services":[{"name":"ExampleRunning","displayName":"Example Running","state":"running","pid":80,"canStop":true},{"name":"ExampleStopped","displayName":"Example Stopped","state":"stopped","pid":0}]}}},
@@ -9,6 +9,10 @@
     {"control":{"preference":{"filter.services.filter":"stopped"}},"inspect":"layout","label":"selected-filtered-out","expect":{"processTree.titles":["Example Stopped"],"selectedRow":null,"skippedRequest":null}},
     {"control":{"clickAnchor":"svc-stop"},"inspect":"layout","label":"hidden-service-untouched","expect":{"skippedRequest":null}},
     {"control":{"preference":{"filter.services.filter":"all"}},"inspect":"layout","label":"selected-shown-again","expect":{"processTree.visibleRows":2,"selectedRow":"Example Running"}},
+    {"control":{"page":"processes","uiMotion":"on"}},
+    {"control":{"page":"services"},"settle":false},
+    {"control":{"clickAnchor":"svc-stop"},"settle":false,"inspect":"layout","label":"service-untouched-during-exit","expect":{"page":"services","animations.ui":true,"pagePresented":false,"skippedRequest":null}},
+    {"settle":true,"inspect":"layout","label":"services-page-presented","expect":{"pagePresented":true,"selectedRow":"Example Running"}},
     {"control":{"clickAnchor":"svc-stop"},"inspect":"layout","label":"shown-service-stopped","expect":{"skippedRequest":{"command":"control_service","args":{"name":"ExampleRunning","action":"stop"}}}}
   ]
 }

@@ -9,6 +9,11 @@ pub(crate) struct PagePaintBounds {
 }
 
 impl Scene {
+    pub(crate) fn mark_page_epoch(&mut self, epoch: u64) {
+        self.page_epoch = Some(epoch);
+        self.paint_operations.push(PaintOperation::PageEpoch(epoch));
+    }
+
     pub(crate) fn start_page_paint(&mut self, bounds: PagePaintBounds) {
         self.paint_operations
             .push(PaintOperation::StartPagePaint(bounds));

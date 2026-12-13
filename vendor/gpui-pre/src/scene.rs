@@ -68,6 +68,8 @@ struct Layer {
 pub struct Scene {
     /// Unique identity for a complete paint, preserved by bounds-only animation.
     pub paint_revision: u64,
+    /// Identity of the routed page body drawn in this scene.
+    pub page_epoch: Option<u64>,
     /// One-shot request to rebuild platform render caches from this scene.
     pub force_full_redraw: std::cell::Cell<bool>,
     /// Earliest draw order that can change without a complete paint.
@@ -105,6 +107,7 @@ pub struct Scene {
 impl Scene {
     pub fn clear(&mut self) {
         self.paint_revision = next_revision();
+        self.page_epoch = None;
         self.scroll_regions.clear();
         self.force_full_redraw.set(false);
         self.animated_order = None;
@@ -418,6 +421,7 @@ impl Scene {
                     ..
                 } => self.push_live_transform(transform.clone(), *anchor, *scale_factor),
                 PaintOperation::PopTransform => self.pop_transform(),
+                PaintOperation::PageEpoch(epoch) => self.mark_page_epoch(*epoch),
                 PaintOperation::StartPagePaint(bounds) => self.start_page_paint(*bounds),
                 PaintOperation::EndPagePaint => self.end_page_paint(),
                 PaintOperation::PagePaintSprite(sprite, texture) => {
@@ -630,6 +634,7 @@ pub(crate) enum PaintOperation {
         sampled: VisualTransform,
     },
     PopTransform,
+    PageEpoch(u64),
     StartPagePaint(PagePaintBounds),
     EndPagePaint,
     PagePaintSprite(PolychromeSprite, Rc<dyn crate::PlatformPagePaintTexture>),

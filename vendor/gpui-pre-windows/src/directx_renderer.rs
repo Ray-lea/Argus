@@ -99,6 +99,7 @@ pub(crate) struct DirectXRenderer {
     /// Requested and presented dim clocks survive surface and device replacement.
     overlay_clock: Option<(OverlayFade, OverlayFade)>,
     presented_page: Option<(u64, [u32; 2])>,
+    pub(crate) presented_page_epoch: Option<u64>,
     font_info: &'static FontInfo,
     /// Atlas tiles uploaded since the last frame was rendered.
     fresh: scene_cache::FreshTiles,
@@ -400,6 +401,7 @@ impl DirectXRenderer {
             direct_composition,
             overlay_clock: None,
             presented_page: None,
+            presented_page_epoch: None,
             font_info: Self::get_font_info(),
             fresh: Default::default(),
             local: Scene::default(),
@@ -474,6 +476,7 @@ impl DirectXRenderer {
             return Ok(());
         }
         self.presented_page = None;
+        self.presented_page_epoch = None;
         self.atlas.finish_page_updates(false);
         if let Some(comp) = &mut self.direct_composition {
             comp.charts.resize_surfaces(width, height);

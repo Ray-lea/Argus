@@ -7,6 +7,9 @@ last usable presented page. The extracted scene uses the displayed positions
 of live transforms, retained bars, chart images and animated sprites. The
 captured image replays as one clipped sprite with its atlas tile retained
 alongside the paint operation. It carries no layout or input registrations.
+The live body marks its route epoch in the scene, including cached replays.
+The host can check that epoch against the platform's submitted frame and
+request one view redraw after the matching submission.
 The host can discard captures when it hides or minimizes the window,
 masking their sprites in the last scene without moving cache indices.
 See `src/window/argus_page_paint.rs` and `src/scene/argus_page_paint.rs`.
