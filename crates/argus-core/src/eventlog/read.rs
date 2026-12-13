@@ -4,11 +4,12 @@
 //! is cheap. Formatting its description is not: it opens the publisher's
 //! metadata and loads its message resources. A reader therefore keeps the
 //! records of its last read and gives a record read again its kept copy,
-//! formatting only the records it has not seen.
+//! formatting only the records it has not seen, and now and then again the
+//! ones it could not format (`RETRY_UNFORMATTED`).
 
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use windows::Win32::Foundation::{ERROR_INSUFFICIENT_BUFFER, ERROR_NO_MORE_ITEMS, WIN32_ERROR};
 use windows::Win32::Globalization::{CP_ACP, MULTI_BYTE_TO_WIDE_CHAR_FLAGS, MultiByteToWideChar};
@@ -45,6 +46,12 @@ const BATCH: usize = 64;
 /// The values kept of an event without a description.
 const DATA_VALUES: usize = 32;
 
+/// How often the records kept without a description are formatted again:
+/// their publisher may have been installed, or its message files become
+/// readable, since the read that could not format them. Not on every read,
+/// since most of them never will be.
+const RETRY_UNFORMATTED: Duration = Duration::from_secs(5 * 60);
+
 /// `EvtFormatMessage` filled in the description but left an insert it could
 /// not resolve (or ran out of inserts): the text is still the description.
 const UNRESOLVED_INSERTS: [WIN32_ERROR; 3] = [
@@ -62,6 +69,9 @@ const UNIX_EPOCH_FROM_1601_MS: i64 = 11_644_473_600_000;
 #[derive(Default)]
 pub struct EventReader {
     kept: HashMap<(EventLog, u64), Arc<EventRecord>>,
+    /// When the kept records without a description were last formatted
+    /// again.
+    retried: Option<Instant>,
 }
 
 /// A record's system values.
@@ -102,6 +112,12 @@ impl EventReader {
         let user = unsafe { EvtCreateRenderContext(None, EvtRenderContextUser.0) }
             .ok()
             .map(|context| unsafe { Owned::new(context) });
+        let retry_unformatted = self
+            .retried
+            .is_none_or(|at| at.elapsed() >= RETRY_UNFORMATTED);
+        if retry_unformatted {
+            self.retried = Some(Instant::now());
+        }
         let mut read = Read {
             system: *system,
             user: user.as_deref().copied(),
@@ -109,6 +125,7 @@ impl EventReader {
             publishers: Publishers::default(),
             kept: std::mem::take(&mut self.kept),
             next: HashMap::new(),
+            retry_unformatted,
             unparsed: 0,
         };
         let started = std::time::Instant::now();
@@ -160,6 +177,8 @@ struct Read {
     /// The previous read's records, and this read's.
     kept: HashMap<(EventLog, u64), Arc<EventRecord>>,
     next: HashMap<(EventLog, u64), Arc<EventRecord>>,
+    /// Whether a kept record without a description is formatted again.
+    retry_unformatted: bool,
     /// Records left out because their system values could not be read.
     unparsed: usize,
 }
@@ -222,13 +241,15 @@ impl Read {
         }
     }
 
-    /// The record `event` is: the kept copy when the last read had it.
+    /// The record `event` is: the kept copy when the last read had it, unless
+    /// that copy has no description and this read formats such records again.
     fn record(&mut self, log: EventLog, event: EVT_HANDLE) -> Option<Arc<EventRecord>> {
         let system = self.system_values(event)?;
         if let Some(kept) = self.kept.get(&(log, system.record_id))
             && kept.time == system.time
             && kept.event_id == system.event_id
             && kept.provider == system.provider
+            && !(self.retry_unformatted && kept.message.is_empty())
         {
             return Some(Arc::clone(kept));
         }
@@ -504,13 +525,23 @@ mod tests {
         assert_eq!(unix_ms(116_444_736_000_000_000), 0);
     }
 
+    /// `list`'s copy of `record`, by log and record number.
+    fn earlier<'a>(list: &'a EventList, record: &EventRecord) -> Option<&'a Arc<EventRecord>> {
+        list.records
+            .iter()
+            .find(|earlier| earlier.log == record.log && earlier.record_id == record.record_id)
+    }
+
     /// Reads the real logs: both are readable without administrator rights,
-    /// and a second read formats nothing it read the first time.
+    /// and a second read formats nothing it read the first time; once
+    /// `RETRY_UNFORMATTED` has passed, a read formats again exactly the
+    /// records without a description.
     #[test]
-    fn both_logs_read_newest_first_and_a_second_read_reuses_the_first() {
+    fn logs_read_newest_first_and_later_reads_reuse_formatted_records() {
         let mut reader = EventReader::new();
         let since = now_ms() - 24 * 60 * 60 * 1000;
-        let first = reader.read(EventQuery { since: Some(since) });
+        let query = EventQuery { since: Some(since) };
+        let first = reader.read(query);
         assert!(first.unreadable.is_empty(), "{:?}", first.unreadable);
         assert!(
             first
@@ -524,14 +555,26 @@ mod tests {
                 .iter()
                 .all(|record| record.time >= since - 1000)
         );
-        let second = reader.read(EventQuery { since: Some(since) });
+        let second = reader.read(query);
         for record in &second.records {
-            if let Some(earlier) = first
-                .records
-                .iter()
-                .find(|earlier| earlier.log == record.log && earlier.record_id == record.record_id)
-            {
+            if let Some(earlier) = earlier(&first, record) {
                 assert!(Arc::ptr_eq(earlier, record), "{}", record.key());
+            }
+        }
+        // Shortly after boot the clock may not reach that far back.
+        let Some(due) = Instant::now().checked_sub(RETRY_UNFORMATTED) else {
+            return;
+        };
+        reader.retried = Some(due);
+        let third = reader.read(query);
+        for record in &third.records {
+            if let Some(earlier) = earlier(&second, record) {
+                assert_eq!(
+                    Arc::ptr_eq(earlier, record),
+                    !earlier.message.is_empty(),
+                    "{}",
+                    record.key()
+                );
             }
         }
     }
