@@ -239,24 +239,24 @@ export default function Components() {
                 ) : (
                   <>
                     {w.taskbar.style === "标签" && (
-                      <>
-                        <Row title="行数">
-                          <Segments
-                            label="行数"
-                            value={w.taskbar.rows}
-                            onChange={(rows) => setMonitor("taskbar", { rows })}
-                            items={opts(["两行", "一行"])}
-                          />
-                        </Row>
-                        <Row title="数值颜色">
-                          <Segments
-                            label="数值颜色"
-                            value={w.taskbar.color}
-                            onChange={(color) => setMonitor("taskbar", { color })}
-                            items={opts(["单色", "彩色"])}
-                          />
-                        </Row>
-                      </>
+                      <Row title="行数">
+                        <Segments
+                          label="行数"
+                          value={w.taskbar.rows}
+                          onChange={(rows) => setMonitor("taskbar", { rows })}
+                          items={opts(["两行", "一行"])}
+                        />
+                      </Row>
+                    )}
+                    {(w.taskbar.style === "标签" || w.taskbar.style === "双排曲线") && (
+                      <Row title="数值颜色">
+                        <Segments
+                          label="数值颜色"
+                          value={w.taskbar.color}
+                          onChange={(color) => setMonitor("taskbar", { color })}
+                          items={opts(["单色", "彩色"])}
+                        />
+                      </Row>
                     )}
                     <Row title="字号" i18n="taskbar">
                       <Segments

@@ -175,24 +175,18 @@ export function gauge(key: string, tick: number, needTrend = true): Gauge {
     case "disk":
     case "net": {
       const other = second(id, device);
-      // The taskbar puts the network's upload first; a disk keeps read first.
-      const upload = id === "net";
-      const leading = upload ? other : get;
-      const trailing = upload ? get : other;
-      const leadingAt = upload ? other(tick) : v;
-      const trailingAt = upload ? v : other(tick);
-      const top = needTrend ? Math.max(peak(leading), peak(trailing)) : 1;
-      const marks = upload ? ["↑", "↓"] : ["读", "写"];
+      const top = needTrend ? Math.max(peak(get), peak(other)) : 1;
+      const marks = id === "disk" ? ["读", "写"] : ["↓", "↑"];
       return {
         ...base,
         parts: [
-          { mark: marks[0], text: rateText(leadingAt), widest: "88.8 MB/s" },
-          { mark: marks[1], text: rateText(trailingAt), widest: "88.8 MB/s" },
+          { mark: marks[0], text: rateText(v), widest: "88.8 MB/s" },
+          { mark: marks[1], text: rateText(other(tick)), widest: "88.8 MB/s" },
         ],
         fraction: null,
         bar: false,
         high: false,
-        trend: needTrend ? [history(leading, (x) => x / top), history(trailing, (x) => x / top)] : null,
+        trend: needTrend ? [history(get, (x) => x / top), history(other, (x) => x / top)] : null,
       };
     }
     default:
@@ -479,16 +473,18 @@ function taskGroups(list: Gauge[]): TaskGroup[] {
     const before = list[index - 1];
     const follows = (g.family === 0 || g.family === 2) && !!before && before.family === g.family;
     if (!follows) run = index + 1;
-    return {
-      tone: tone(g),
-      plain: g.family === 6,
-      history: g.trend?.[0] ?? [],
-      histories: g.trend ?? [],
-      cells:
-        g.parts.length === 1
-          ? [{ label: g.short, name: follows ? (metric[g.id].tag ?? "") : "", run, value: g.parts[0].text, widest: g.parts[0].widest, high: g.high }]
-          : g.parts.map((p) => ({ label: g.short + p.mark, name: "", run, value: p.text, widest: p.widest, high: false })),
-    };
+    const cells =
+      g.parts.length === 1
+        ? [{ label: g.short, name: follows ? (metric[g.id].tag ?? "") : "", run, value: g.parts[0].text, widest: g.parts[0].widest, high: g.high }]
+        : g.parts.map((p) => ({ label: g.short + p.mark, name: "", run, value: p.text, widest: p.widest, high: false }));
+    const source = g.trend ?? [];
+    const histories = [...source];
+    // The taskbar puts the network's upload first; a disk keeps read first.
+    if (g.id === "net") {
+      cells.reverse();
+      histories.reverse();
+    }
+    return { tone: tone(g), plain: g.family === 6, history: source[0] ?? [], histories, cells };
   });
 }
 // Columns of `rows` cells: a group's cells stay together, single cells share a column.
@@ -609,11 +605,12 @@ function TaskFace({
             const before = row > 0 ? column[row - 1][0] : rowCount === 1 && n > 0 ? (cols[n - 1].at(-1)?.[0] ?? null) : null;
             const shown = before && before.run === c.run ? tag(c) : c.label;
             const valueColor = !c.high && colored && !g.plain ? g.tone : undefined;
+            const series = graphs ? (g.histories.length > 1 ? g.histories[row] : g.histories[0]) : undefined;
             return (
               <span className="w-tb-row" key={c.label + row} style={valueColor ? ({ "--tb-val": valueColor } as CSSProperties) : undefined}>
-                {graphs && (g.histories[row]?.length ?? 0) > 1 && (
+                {series && series.length > 1 && (
                   <span className="w-tb-behind" style={{ "--tone": g.tone } as CSSProperties}>
-                    <TaskCurve values={g.histories[row]} />
+                    <TaskCurve values={series} />
                   </span>
                 )}
                 {/* In its device's colour, as a figure's name; a reading of no device keeps the quieter ink. */}
