@@ -1301,11 +1301,15 @@ function HotkeyCard({ enabled, onEnabled }: { enabled: boolean; onEnabled: (on: 
   );
 }
 
+type FrameRate = { fps: number; custom: boolean; auto: boolean };
+
 export function Settings({
   theme,
   onTheme,
   motion,
   onMotion,
+  frameRate,
+  onFrameRate,
   navLeft,
   onNav,
   interval,
@@ -1335,6 +1339,8 @@ export function Settings({
   onTheme: (t: ThemeChoice) => void;
   motion: Motion;
   onMotion: (m: Motion) => void;
+  frameRate: FrameRate;
+  onFrameRate: (value: FrameRate) => void;
   navLeft: boolean;
   onNav: (left: boolean) => void;
   interval: number;
@@ -1405,6 +1411,13 @@ export function Settings({
   useEffect(()=>{let frame=0,previous=0;const periods:number[]=[];
     const measure=(time:number)=>{if(previous)periods.push(time-previous);previous=time;if(periods.length<16)frame=requestAnimationFrame(measure);else{periods.sort((a,b)=>a-b);setRefreshHz(Math.max(1,Math.round(1000/periods[8])))}};frame=requestAnimationFrame(measure);return()=>cancelAnimationFrame(frame);
   },[]);
+  const [rateText, setRateText] = useState(String(frameRate.fps));
+  const rate = Number(rateText);
+  const canApplyRate = /^\d+$/.test(rateText.trim()) && rate >= 1 && rate <= 240 && rate !== frameRate.fps;
+  const applyRate = () => {
+    if (canApplyRate) onFrameRate({ ...frameRate, fps: rate });
+  };
+  const capped = (fps: number) => Math.min(fps, frameRate.fps || fps);
   const [customProxy, setCustomProxy] = useState("");
   const [languageChoice, setLanguageChoice] = useState<Language | "system">(language);
   const set = <K extends keyof typeof values>(key: K, value: (typeof values)[K]) =>
@@ -1648,12 +1661,44 @@ export function Settings({
               value={motion}
               onChange={onMotion}
               options={[
-                {value:"smooth",label:`流畅（${refreshHz} 帧/秒）`},
-                {value:"balanced",label:`均衡（${Math.round(refreshHz/Math.max(1,Math.floor(refreshHz/60)))} 帧/秒）`},
+                { value: "smooth", label: `流畅（${capped(refreshHz)} 帧/秒）` },
+                { value: "balanced", label: `均衡（${capped(Math.round(refreshHz / Math.max(1, Math.floor(refreshHz / 60))))} 帧/秒）` },
                 {value:"pixel",label:"省电（逐像素移动）"},
                 { value: "step", label: "关闭（每次采样跳一格）" },
               ]}
             />
+          </Setting>
+          <Setting icon="gauge" title="主窗口帧率上限" desc="限制常规绘制频率，不改变数据采样。可自定义为每秒 1–240 帧。">
+            <Select<number | "custom">
+              label="主窗口帧率上限"
+              value={frameRate.custom ? "custom" : frameRate.fps}
+              onChange={(value) => {
+                const fps = value === "custom" ? frameRate.fps || 24 : value;
+                setRateText(String(fps));
+                onFrameRate({ ...frameRate, fps, custom: value === "custom" });
+              }}
+              options={[
+                { value: 0, label: "跟随显示器" },
+                ...[60, 30, 24, 15, 10, 5, 1].map((fps) => ({ value: fps, label: `${fps} 帧/秒` })),
+                { value: "custom", label: "自定义" },
+              ]}
+            />
+            {frameRate.custom && (
+              <>
+                <input
+                  className="a-number"
+                  aria-label="主窗口帧率上限"
+                  inputMode="numeric"
+                  value={rateText}
+                  onChange={(e) => setRateText(e.target.value)}
+                  onKeyDown={(e) => { if (e.key === "Enter") applyRate(); }}
+                />
+                <button className="a-btn" type="button" data-i18n="picker" disabled={!canApplyRate} onClick={applyRate}>应用</button>
+              </>
+            )}
+          </Setting>
+          <Setting icon="bolt" title="自动降低资源占用" desc="系统持续卡顿时降至每秒 1 帧，暂停界面和曲线动画。">
+            <Switch state label="自动降低资源占用" checked={frameRate.auto} onChange={(auto) => onFrameRate({ ...frameRate, auto })} />
           </Setting>
           <Setting
             icon="gpu"

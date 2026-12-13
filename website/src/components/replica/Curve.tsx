@@ -67,6 +67,11 @@ const ago = (seconds: number) => (seconds < 10 ? String(Math.round(seconds * 10)
  * every sample, could start a frame late and step back.
  */
 let painter: Worker | null | undefined;
+let frameLimit = 0;
+export function setCurveFrameLimit(fps: number) {
+  frameLimit = fps;
+  post({ kind: "frameLimit", fps });
+}
 let workerReady = false;
 let themeEpoch = 0;
 const charts = new Map<number, { outer: HTMLElement; repaint: () => void; drawn: () => void; snap: () => void; setPaneHidden: (hidden: boolean) => void }>();
@@ -172,6 +177,7 @@ function getPainter() {
       painter = null;
     };
     painter = worker;
+    if (frameLimit) post({ kind: "frameLimit", fps: frameLimit });
     // A background tab shows nothing; an unfocused window may still be in view.
     const syncActive = () => {
       post({ kind: "pageActive", active: !document.hidden });

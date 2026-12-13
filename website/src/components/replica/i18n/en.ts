@@ -569,6 +569,11 @@ export const exact: Record<string, string> = {
   "使用 Windows 任务管理器": "Using Windows Task Manager",
   "界面动画": "Interface animations",
   "曲线动画": "Chart animations",
+  "主窗口帧率上限": "Main window frame rate limit",
+  "限制常规绘制频率，不改变数据采样。可自定义为每秒 1–240 帧。": "Limit regular redraws without changing data sampling. Set a custom rate of 1–240 FPS.",
+  "跟随显示器": "Match display",
+  "自动降低资源占用": "Automatically reduce resource usage",
+  "系统持续卡顿时降至每秒 1 帧，暂停界面和曲线动画。": "When the system stays sluggish, limit redraws to 1 FPS and pause interface and chart animations.",
   "帧率越高，曲线越流畅，资源占用也越高。": "Higher frame rates make charts smoother but use more resources.",
   "关闭（每次采样跳一格）": "Off (one step per sample)",
   "间隔越短，曲线越精细，Argus 自身的资源开销也越高。": "Shorter intervals give finer charts but make Argus itself use more resources.",
@@ -1636,6 +1641,7 @@ export const patterns: [string, string][] = [
 
   ["均衡（{fps} 帧/秒）", "Balanced ({fps} fps)"],
   ["流畅（{fps} 帧/秒）", "Smooth ({fps} fps)"],
+  ["{fps} 帧/秒", "{fps} FPS"],
   ["趋势 · {name}", "Trend · {name}"],
 
 

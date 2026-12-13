@@ -28,7 +28,7 @@ import {
   visibleColumns,
   type ColumnPrefs,
 } from "./Columns";
-import { advanceClock, freezeClock, sampleClock, setPaneVisible, type Motion } from "./Curve";
+import { advanceClock, freezeClock, sampleClock, setCurveFrameLimit, setPaneVisible, type Motion } from "./Curve";
 import { registerDictionary, setLanguage, translate, type Dictionary, type Language } from "./i18n";
 import { watchCover } from "./sight";
 import FileLock, { inspect, type LockResult } from "./FileLock";
@@ -315,6 +315,8 @@ export default function Replica({
   const setPaused = (on: boolean) => store.set({ paused: on });
   const [ctrlHeld, setCtrlHeld] = useState(false);
   const [motion, setMotion] = useState<Motion>("smooth");
+  const [frameRate, setFrameRate] = useState({ fps: 0, custom: false, auto: false });
+  useEffect(() => setCurveFrameLimit(frameRate.fps), [frameRate.fps]);
   const [theme, setTheme] = useState<ThemeChoice>("site");
   const [scale, setScale] = useState(100);
   const [compactCaption, setCompactCaption] = useState(false);
@@ -1969,6 +1971,8 @@ export default function Replica({
                     onTheme={setTheme}
                     motion={motion}
                     onMotion={setMotion}
+                    frameRate={frameRate}
+                    onFrameRate={setFrameRate}
                     navLeft={navLeft}
                     onNav={setNavLeft}
                     interval={interval}

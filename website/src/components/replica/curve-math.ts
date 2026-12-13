@@ -117,4 +117,5 @@ export type Message =
   | { kind: "pointer"; id: number; at: number | null }
   | { kind: "visible"; id: number; visible: boolean }
   | { kind: "pageActive"; active: boolean }
+  | { kind: "frameLimit"; fps: number }
   | { kind: "remove"; id: number };

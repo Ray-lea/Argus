@@ -209,6 +209,7 @@ function draw(c: Chart, now: number) {
   }
 }
 
+let limitPeriod = 0, nextPaint = 0;
 let framePeriod = 16.667,
   lastFrame = 0,
   serialFrame = 0;
@@ -220,6 +221,11 @@ function frame(time: number) {
   scheduled = false;
   if (!pageActive) return;
   const now = origin + time;
+  // Keep the fractional part of a refresh (e.g. 24 fps on a 60 Hz display).
+  const eligible = time >= nextPaint;
+  if (eligible && limitPeriod) {
+    nextPaint = (time - nextPaint < limitPeriod ? nextPaint : time) + limitPeriod;
+  }
   let again = false;
   for (const [id, c] of charts) {
     if (!c.geometry || !c.frame) continue;
@@ -230,13 +236,17 @@ function frame(time: number) {
     // A chart out of sight is not drawn once its first frame is shown.
     if (!c.visible && c.shown) continue;
     const move = c.visible && moving(c, now);
+    if (move && !eligible && c.shown) {
+      again = true;
+      continue;
+    }
     // Smooth moves on every display frame, as the app's charts do; balanced
     // on at most 60 a second; pixel only when the curve reaches the next
     // whole device pixel.
     const pixel = Math.floor((placeAt(c, c.frame, now) * c.geometry.boxWidth) / c.frame.shown);
     const due =
       c.frame.mode === "balanced"
-        ? serialFrame % Math.max(1, Math.floor(1000 / 60 / framePeriod)) === 0
+        ? limitPeriod >= 1000 / 60 || serialFrame % Math.max(1, Math.floor(1000 / 60 / framePeriod)) === 0
         : c.frame.mode === "pixel"
           ? pixel !== c.pixel
           : true;
@@ -274,6 +284,11 @@ function carryDashes(c: Chart, next: Frame, lines: Chart["lines"]) {
 }
 
 scope.onmessage = ({ data }) => {
+  if (data.kind === "frameLimit") {
+    limitPeriod = data.fps ? 1000 / data.fps : 0;
+    nextPaint = 0;
+    return;
+  }
   if (data.kind === "pageActive") {
     if (pageActive === data.active) return;
     pageActive = data.active;
