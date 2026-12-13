@@ -305,6 +305,20 @@
       "numbered": "{name} #{index}",
       "unavailable": "{name} (nicht verfügbar)",
       "error": "Die Render-GPU konnte nicht geändert werden: {error}"
+    },
+    "limit": {
+      "title": "Bildratenlimit des Hauptfensters",
+      "desc": "Begrenzt das Neuzeichnen unabhängig von der Datenerfassung. 1–240 FPS einstellbar.",
+      "display": "Wie Bildschirm",
+      "rate": "{fps} FPS",
+      "custom": "Benutzerdefiniert",
+      "apply": "Übernehmen",
+      "range": "1–240"
+    },
+    "reduce": {
+      "title": "Ressourcenverbrauch automatisch senken",
+      "desc": "Bei anhaltender Verzögerung auf 1 FPS begrenzen und Oberflächen- und Diagrammanimationen anhalten.",
+      "active": "Bis zur Erholung des Systems auf 1 FPS begrenzt."
     }
   },
   "data": {

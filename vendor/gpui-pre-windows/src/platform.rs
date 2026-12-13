@@ -633,11 +633,21 @@ impl WindowsPlatform {
                             .log_err();
                         }
                     }
-                    let demand = invalidated
-                        || windows.read().iter().any(|window| {
-                            window.is_presented() && window.frame_demand.is_pending()
-                        });
-                    if !demand {
+                    let delay = if invalidated {
+                        Some(std::time::Duration::ZERO)
+                    } else {
+                        windows.read().iter()
+                            .filter(|window| window.is_presented())
+                            .filter_map(|window| window.frame_demand.clock_delay())
+                            .min()
+                    };
+                    if let Some(delay) = delay {
+                        if !delay.is_zero() {
+                            drop(windows);
+                            frame_wake.wait_since(epoch, &stop, delay);
+                            continue;
+                        }
+                    } else {
                         for window in windows.read().iter() {
                             if !window.is_presented() {
                                 window.frame_signal.take();

@@ -524,6 +524,7 @@ impl Desktop {
                 && !self.snapshot_pending
             {
                 self.snapshot_pending = true;
+                let queued = self.auto_reduce().then(Instant::now);
                 let epoch = self.process.rows_epoch;
                 let locale = argus_core::i18n::locale();
                 let processes = self.nav.page == Page::Processes;
@@ -584,6 +585,9 @@ impl Desktop {
                     let _ = this.update_in(cx, |this, window, cx| {
                         let started = Instant::now();
                         this.snapshot_pending = false;
+                        if let Some(queued) = queued {
+                            this.observe_frame_pressure(&snapshot, queued.elapsed(), window, cx);
+                        }
                         this.work.background_group_us += group_us;
                         let (rows, open) = if epoch == this.process.rows_epoch
                             && locale == argus_core::i18n::locale()

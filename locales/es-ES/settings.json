@@ -305,6 +305,20 @@
       "numbered": "{name} #{index}",
       "unavailable": "{name} (no disponible)",
       "error": "No se pudo cambiar la GPU de renderizado: {error}"
+    },
+    "limit": {
+      "title": "Límite de FPS de la ventana principal",
+      "desc": "Limita el redibujado sin cambiar el muestreo de datos. Admite de 1 a 240 FPS.",
+      "display": "Según la pantalla",
+      "rate": "{fps} FPS",
+      "custom": "Personalizado",
+      "apply": "Aplicar",
+      "range": "1–240"
+    },
+    "reduce": {
+      "title": "Reducir el uso de recursos automáticamente",
+      "desc": "Si la lentitud persiste, limitar a 1 FPS y pausar las animaciones de la interfaz y los gráficos.",
+      "active": "Limitado a 1 FPS hasta que se recupere el sistema."
     }
   },
   "data": {

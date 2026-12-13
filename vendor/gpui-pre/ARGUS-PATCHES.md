@@ -1,5 +1,7 @@
 # Argus patches
 
+`Window::set_frame_rate_limit` forwards an optional per-window redraw limit to the platform. Zero keeps the default frame clock. Platforms without a limiter ignore it.
+
 `Window::paint_image_subpixel_static` area-filters a straight-alpha sprite at fractional coordinates and reserves its painted bounds. Readout dots and settings arrows use this path. Only images with retained bounds contribute to the scene's animated draw order.
 
 `Image::cached_render_image` (`src/elements/img/argus_cached_image.rs`) reads an existing completed decode from GPUI's asset cache. Sampling the test instance's icon memory can inspect decoded frame bytes without starting a load or subscribing a view.

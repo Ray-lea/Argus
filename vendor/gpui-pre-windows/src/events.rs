@@ -112,6 +112,20 @@ impl WindowsWindowInner {
         {
             return LRESULT(result);
         }
+        if matches!(
+            msg,
+            WM_LBUTTONDOWN
+                | WM_LBUTTONUP
+                | WM_RBUTTONDOWN
+                | WM_RBUTTONUP
+                | WM_POINTERDOWN
+                | WM_POINTERUP
+                | WM_CHAR
+                | WM_KEYUP
+                | WM_SETFOCUS
+        ) {
+            self.state.frame_demand.input_frame();
+        }
         let handled = match msg {
             // `DefWindowProc` answers `MA_NOACTIVATE` for a left click on `HTCAPTION`.
             // The activation is only triggered when `DefWindowProc` handles the following `WM_NCLBUTTONDOWN`.
@@ -493,6 +507,7 @@ impl WindowsWindowInner {
     // It's a known bug that you can't trigger `ctrl-shift-0`. See:
     // https://superuser.com/questions/1455762/ctrl-shift-number-key-combination-has-stopped-working-for-a-few-numbers
     pub(crate) fn handle_keydown_msg(&self, wparam: WPARAM, lparam: LPARAM) -> Option<isize> {
+        self.state.frame_demand.input_frame();
         let Some(input) = handle_key_event(
             wparam,
             lparam,

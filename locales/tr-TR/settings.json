@@ -305,6 +305,20 @@
       "numbered": "{name} #{index}",
       "unavailable": "{name} (kullanılamıyor)",
       "error": "İşleme GPU'su değiştirilemedi: {error}"
+    },
+    "limit": {
+      "title": "Ana pencere kare hızı sınırı",
+      "desc": "Veri örneklemesini değiştirmeden çizimi sınırlar. 1–240 FPS arasında ayarlanabilir.",
+      "display": "Ekrana göre",
+      "rate": "{fps} FPS",
+      "custom": "Özel",
+      "apply": "Uygula",
+      "range": "1–240"
+    },
+    "reduce": {
+      "title": "Kaynak kullanımını otomatik azalt",
+      "desc": "Sistem yavaşlığı sürerse çizimi 1 FPS ile sınırla ve arayüz ile grafik animasyonlarını duraklat.",
+      "active": "Sistem düzelene kadar 1 FPS ile sınırlı."
     }
   },
   "data": {

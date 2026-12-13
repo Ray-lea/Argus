@@ -305,6 +305,20 @@
       "numbered": "{name} #{index}",
       "unavailable": "{name}（不可用）",
       "error": "无法切换渲染 GPU：{error}"
+    },
+    "limit": {
+      "title": "主窗口帧率上限",
+      "desc": "限制常规绘制频率，不改变数据采样。可自定义为每秒 1–240 帧。",
+      "display": "跟随显示器",
+      "rate": "{fps} 帧/秒",
+      "custom": "自定义",
+      "apply": "应用",
+      "range": "1–240"
+    },
+    "reduce": {
+      "title": "自动降低资源占用",
+      "desc": "系统持续卡顿时降至每秒 1 帧，暂停界面和曲线动画。",
+      "active": "已降至每秒 1 帧。系统恢复后将自动还原。"
     }
   },
   "data": {

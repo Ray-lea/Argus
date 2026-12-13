@@ -359,6 +359,7 @@ struct Desktop {
     /// The graphics adapters listed again in the background as Settings and
     /// its rendering GPU list open (`read_graphics_adapters`).
     adapter_listing: pages::AdapterListing,
+    frame_pressure: argus_view_logic::frame_rate::Pressure,
     next_request: u64,
     interval: u64,
     paused: bool,
@@ -493,6 +494,7 @@ impl Desktop {
             settings_queue: Default::default(),
             quit_asked: None,
             adapter_listing: Default::default(),
+            frame_pressure: Default::default(),
             next_request: 0,
             interval,
             paused: false,
@@ -822,6 +824,7 @@ impl Desktop {
             });
         }
         this.poll_page(window, cx);
+        this.apply_frame_limit(window);
         this.apply_motion(cx);
         this
     }

@@ -16,6 +16,7 @@ mod animation;
 mod cards;
 mod data;
 mod fonts;
+mod frame_rate;
 mod hotkey;
 mod language;
 mod privilege;
@@ -453,6 +454,7 @@ impl Desktop {
                     "settings.motion.chart.desc",
                     vec![chart],
                 ));
+                self.frame_rate_cards(&mut cards, window, cx);
                 let acceleration_on = self.held.settings.hardware_acceleration;
                 let acceleration = self.toggle(
                     "hardwareAcceleration",

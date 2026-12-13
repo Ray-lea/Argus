@@ -1442,6 +1442,8 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
         false
     }
     fn schedule_frame(&self) {}
+    /// Optional limit for ordinary frame requests. Zero restores native pacing.
+    fn set_frame_rate_limit(&self, _fps: u16) {}
     fn schedule_frame_after_vblanks(&self, _vblanks: u8) {
         self.schedule_frame();
     }

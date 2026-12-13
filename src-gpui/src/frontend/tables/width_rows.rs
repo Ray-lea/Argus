@@ -109,7 +109,8 @@ impl Desktop {
         let due = self.process.width_rows.as_ref().is_none_or(|built| {
             built.rows.is_empty()
                 || built.shape != shape
-                || older.is_some_and(|older| built.built.elapsed() >= older)
+                || (!self.frame_pressure.reduced()
+                    && older.is_some_and(|older| built.built.elapsed() >= older))
         });
         due.then(|| WidthSource {
             shape,

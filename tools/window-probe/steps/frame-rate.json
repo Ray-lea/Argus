@@ -1,0 +1,18 @@
+{
+  "about": "在动画设置选择每秒 24 帧。模拟快照送达延迟，核对低资源模式进入、自动恢复和手动关闭。窗口过渡动画保持独立。",
+  "window": [1180, 860],
+  "steps": [
+    {"control":{"page":"settings","settingsSection":"motion","uiMotion":"on","windowMotion":"on","motion":"fluid","pointerOutside":true},"inspect":"layout","label":"default","expect":{"animations.frameLimit":0,"animations.reduced":false}},
+    {"control":{"clickAnchor":"frameRate"},"capture":"options"},
+    {"control":{"keys":["down","down","down","enter"],"pointerOutside":true},"inspect":"layout","label":"selected","expect":{"animations.frameLimit":24},"capture":"selected"},
+    {"control":{"clickAnchor":"autoReduce"}},
+    {"control":{"sample":{"deliveryMs":550}},"inspect":"layout","label":"one-slow","expect":{"animations.frameLimit":24,"animations.reduced":false}},
+    {"control":{"sample":{"deliveryMs":550}},"inspect":"layout","label":"reduced","expect":{"animations.frameLimit":1,"animations.reduced":true,"animations.ui":false,"animations.charts":"Off","animations.window":true},"capture":"reduced"},
+    {"control":{"sample":{"deliveryMs":20}}},
+    {"control":{"sample":{"deliveryMs":20}},"inspect":"layout","label":"recovering","expect":{"animations.frameLimit":1}},
+    {"control":{"sample":{"deliveryMs":20}},"inspect":"layout","label":"restored","expect":{"animations.frameLimit":24,"animations.reduced":false,"animations.ui":true,"animations.charts":"Fluid"},"capture":"restored"},
+    {"control":{"sample":{"deliveryMs":550}}},
+    {"control":{"sample":{"deliveryMs":550}},"inspect":"layout","label":"reduced-again","expect":{"animations.reduced":true}},
+    {"control":{"clickAnchor":"autoReduce"},"inspect":"layout","label":"disabled","expect":{"animations.frameLimit":24,"animations.reduced":false,"animations.ui":true,"animations.charts":"Fluid"}}
+  ]
+}

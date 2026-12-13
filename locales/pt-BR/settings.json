@@ -305,6 +305,20 @@
       "numbered": "{name} #{index}",
       "unavailable": "{name} (indisponível)",
       "error": "Não foi possível alterar a GPU de renderização: {error}"
+    },
+    "limit": {
+      "title": "Limite de FPS da janela principal",
+      "desc": "Limita a renderização sem alterar a coleta de dados. Personalize de 1 a 240 FPS.",
+      "display": "Seguir o monitor",
+      "rate": "{fps} FPS",
+      "custom": "Personalizado",
+      "apply": "Aplicar",
+      "range": "1–240"
+    },
+    "reduce": {
+      "title": "Reduzir o uso de recursos automaticamente",
+      "desc": "Se a lentidão persistir, limitar a 1 FPS e pausar as animações da interface e dos gráficos.",
+      "active": "Limite de 1 FPS até o sistema se recuperar."
     }
   },
   "data": {

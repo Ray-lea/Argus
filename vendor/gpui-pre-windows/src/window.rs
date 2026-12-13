@@ -1086,6 +1086,10 @@ impl PlatformWindow for WindowsWindow {
         self.state.frame_demand.request();
     }
 
+    fn set_frame_rate_limit(&self, fps: u16) {
+        self.state.frame_demand.set_limit(fps);
+    }
+
     fn schedule_frame_after_vblanks(&self, vblanks: u8) {
         self.state.frame_demand.request_after_vblanks(vblanks);
     }

@@ -589,6 +589,19 @@ impl Desktop {
                 cx.notify();
                 return;
             }
+            "motion.frameRate" | "motion.autoReduce" => {
+                self.prefs.set(key, value);
+                if !self.auto_reduce() {
+                    let restore = self.frame_pressure.reduced();
+                    self.frame_pressure = Default::default();
+                    if restore {
+                        self.apply_motion(cx);
+                    }
+                }
+                self.apply_frame_limit(window);
+                cx.notify();
+                return;
+            }
             "motion.chartMode" => {
                 self.prefs.set(key, value);
                 self.apply_motion(cx);

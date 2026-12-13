@@ -67,6 +67,12 @@ impl WindowInvalidator {
 }
 
 impl Window {
+    /// Limits regular redraws of this window, without requesting new frames.
+    /// Zero restores the platform default.
+    pub fn set_frame_rate_limit(&self, fps: u16) {
+        self.platform_window.set_frame_rate_limit(fps);
+    }
+
     /// Argus patch: whether the window still has something to draw or
     /// present: a dirty view, a next-frame callback (an animation's next
     /// step), or a drawn frame not yet presented. Timers that will change the

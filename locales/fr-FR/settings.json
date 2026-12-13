@@ -305,6 +305,20 @@
       "numbered": "{name} #{index}",
       "unavailable": "{name} (indisponible)",
       "error": "Impossible de changer le GPU de rendu : {error}"
+    },
+    "limit": {
+      "title": "Fréquence maximale de la fenêtre principale",
+      "desc": "Limite le rendu sans modifier l’échantillonnage des données. Valeur de 1 à 240 images/s.",
+      "display": "Selon l’écran",
+      "rate": "{fps} images/s",
+      "custom": "Personnalisée",
+      "apply": "Appliquer",
+      "range": "1–240"
+    },
+    "reduce": {
+      "title": "Réduire automatiquement les ressources utilisées",
+      "desc": "En cas de lenteur persistante, limiter le rendu à 1 image/s et suspendre les animations de l’interface et des graphiques.",
+      "active": "Rendu limité à 1 image/s jusqu’au rétablissement du système."
     }
   },
   "data": {

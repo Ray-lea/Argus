@@ -283,6 +283,20 @@
       "numbered": "{name} #{index}",
       "unavailable": "{name}（無法使用）",
       "error": "無法切換轉譯 GPU：{error}"
+    },
+    "limit": {
+      "title": "主視窗幀率上限",
+      "desc": "限制一般繪製頻率，不變更資料取樣。可自訂為每秒 1–240 幀。",
+      "display": "跟隨顯示器",
+      "rate": "{fps} 幀/秒",
+      "custom": "自訂",
+      "apply": "套用",
+      "range": "1–240"
+    },
+    "reduce": {
+      "title": "自動降低資源使用量",
+      "desc": "系統持續延遲時降至每秒 1 幀，暫停介面和曲線動畫。",
+      "active": "已降至每秒 1 幀。系統恢復後將自動還原。"
     }
   },
   "data": {

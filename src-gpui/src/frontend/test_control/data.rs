@@ -58,6 +58,10 @@ impl Desktop {
             self.fixture_raw = Some(raw.clone());
             let snap: argus_core::Snapshot =
                 serde_json::from_value(raw).expect("valid fixture sample");
+            // Model slow delivery without sleeping or blocking the UI thread.
+            if let Some(ms) = sample["deliveryMs"].as_u64() {
+                self.observe_frame_pressure(&snap, Duration::from_millis(ms), window, cx);
+            }
             let prev_state = self
                 .snapshot
                 .as_deref()

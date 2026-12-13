@@ -1,5 +1,7 @@
 # Argus patches
 
+`frame_clock/rate_limit.rs` paces requested invalidations per window, preserving fractional refreshes. The shared clock sleeps until the earliest pending window needs it. Discrete input can advance a paint. Resize, device recovery and native paints remain independent of the limit.
+
 DirectWrite fallback faces that share a family name with a listed face keep their own font ID. Glyph indices are drawn with the face that produced them, including Hebrew text displayed with a monospace font.
 
 In bidirectional runs, `latin_digit` preserves ASCII digits and numeric punctuation when DirectWrite substitutes contextual glyphs. The renderer uses the replacement glyph's advance and repositions the following runs. The runs sort into visual order by where DirectWrite put them (`RendererContext::native_lefts`), not by the shifted lefts, so a narrower digit cannot move a later run ahead of an Arabic run. Arabic-Indic code points keep their original glyphs.

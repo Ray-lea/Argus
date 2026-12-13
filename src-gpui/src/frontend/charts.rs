@@ -2058,8 +2058,9 @@ impl Desktop {
             .prefs
             .get::<Option<bool>>("motion.ui", None)
             .unwrap_or(system);
-        cx.set_reduce_motion(!motion);
-        self.nav.icon_motions.set_still(!motion);
+        let still = self.frame_pressure.reduced() || !motion;
+        cx.set_reduce_motion(still);
+        self.nav.icon_motions.set_still(still);
         // Native window transitions have their own choice, independent of the UI.
         crate::window_motion::set_enabled(
             self.host
@@ -2081,6 +2082,9 @@ impl Desktop {
                 .as_deref()
                 .unwrap_or(if system { "fluid" } else { "off" }),
         );
+        if self.frame_pressure.reduced() {
+            self.charts.clock.borrow_mut().mode = motion::Mode::Off;
+        }
         if self.options.fixture.is_some() && !self.fixture_samples {
             self.charts.clock.borrow_mut().set_paused(true);
         }

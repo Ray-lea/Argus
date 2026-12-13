@@ -153,7 +153,13 @@ impl Desktop {
         self.toggle(
             id.to_owned(),
             label("settings.motion.ui.title"),
-            !cx.reduce_motion(),
+            if self.frame_pressure.reduced() {
+                self.prefs
+                    .get::<Option<bool>>("motion.ui", None)
+                    .unwrap_or_else(crate::platform::system_motion)
+            } else {
+                !cx.reduce_motion()
+            },
             false,
             |this, on, window, cx| {
                 this.preference("uiMotion", json!(if on { "on" } else { "off" }), window, cx);
@@ -170,9 +176,16 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let limit = u32::from(self.current_frame_limit());
         let fps = |mode| {
-            (1. / motion::frame_period(mode, window.refresh_interval(cx)).as_secs_f64()).round()
-                as u32
+            let native = (1.
+                / motion::frame_period(mode, window.refresh_interval(cx)).as_secs_f64())
+            .round() as u32;
+            if limit == 0 {
+                native
+            } else {
+                native.min(limit)
+            }
         };
         let modes = ["fluid", "balanced", "pixel", "off"];
         let current = self

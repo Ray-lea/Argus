@@ -305,6 +305,20 @@
       "numbered": "{name} #{index}",
       "unavailable": "{name}(사용 불가)",
       "error": "렌더링 GPU 설정을 변경하지 못했습니다: {error}"
+    },
+    "limit": {
+      "title": "기본 창 프레임 속도 제한",
+      "desc": "데이터 수집 간격은 유지하고 일반 화면 갱신을 제한합니다. 1~240 FPS로 설정할 수 있습니다.",
+      "display": "디스플레이에 맞춤",
+      "rate": "{fps} FPS",
+      "custom": "사용자 지정",
+      "apply": "적용",
+      "range": "1–240"
+    },
+    "reduce": {
+      "title": "리소스 사용량 자동 줄이기",
+      "desc": "시스템 지연이 지속되면 1 FPS로 제한하고 화면 및 차트 애니메이션을 일시 중지합니다.",
+      "active": "시스템이 회복될 때까지 1 FPS로 제한됩니다."
     }
   },
   "data": {

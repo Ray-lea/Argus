@@ -38,6 +38,7 @@ use windows::Win32::{
     },
 };
 
+mod rate_limit;
 #[cfg(test)]
 mod tests;
 
@@ -148,6 +149,7 @@ unsafe extern "system" fn cloaking_changed(
 /// What one window needs from the frame clock, shared by the window (UI
 /// thread) and the clock thread.
 pub(crate) struct FrameDemand {
+    limit: rate_limit::FrameLimit,
     /// Remaining vblanks until the window should be invalidated (0 = none, 1 = next vblank).
     vblanks: AtomicU8,
     /// The window is inside `draw_window`.
@@ -158,6 +160,7 @@ pub(crate) struct FrameDemand {
 impl FrameDemand {
     pub(crate) fn new(clock: Arc<FrameWake>) -> Self {
         Self {
+            limit: Default::default(),
             vblanks: AtomicU8::new(0),
             painting: AtomicBool::new(false),
             clock,
@@ -212,6 +215,10 @@ impl FrameDemand {
     /// down multi-vblank requests; a window still painting is invalidated
     /// whether or not it asked, and its next `WM_PAINT` follows its paint at once.
     pub(crate) fn take_at_vblank(&self) -> bool {
+        self.limit.allow(self)
+    }
+
+    fn consume_demand(&self) -> bool {
         let mut invalidate = false;
         let _ = self
             .vblanks
