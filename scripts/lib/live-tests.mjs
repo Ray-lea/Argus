@@ -12,12 +12,11 @@
 export const GROUPS = [
   {
     name: "collectors",
-    about: "processes, GPUs, disks, sensors, CPU counters, leak findings and event logs read from this machine",
+    about: "processes, GPUs, disks, sensors, CPU counters and leak findings read from this machine",
     cargo: ["-p", "argus-core", "--lib"],
     tests: [
       "collector::tests::a_gpu_missing_from_a_stale_list_returns_after_one_sample",
       "collector::tests::live_gpu_snapshot_keeps_process_and_device_engine_totals_consistent",
-      "eventlog::read::tests::live_both_logs_are_readable",
       "hardware::disk::tests::live_controllers",
       "hardware::disk::tests::live_inventory",
       "hardware::disk::tests::live_performance_paths",
@@ -71,6 +70,16 @@ export const GROUPS = [
     about: "a standard account revoking its own administrator-startup tasks",
     cargo: ["-p", "argus-service", "--lib"],
     tests: ["admin::task::tests::ordinary_user_revokes_tasks_without_runtime_directories"],
+    requires: ["standard rights"],
+  },
+  {
+    // The logs' access lists let interactive logons read them, not network
+    // logons: run this group in the account's own desktop session, not
+    // over SSH.
+    name: "event logs as a standard user",
+    about: "the Application and System logs read by a standard account in its desktop session",
+    cargo: ["-p", "argus-core", "--lib"],
+    tests: ["eventlog::read::tests::live_both_logs_are_readable"],
     requires: ["standard rights"],
   },
   {

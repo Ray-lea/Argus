@@ -581,10 +581,15 @@ mod tests {
 
     /// Standard rights are enough for both logs in an interactive session.
     #[test]
-    #[ignore = "reads the real logs as the account running it; the nightly live tests run it"]
+    #[ignore = "needs a standard account's own desktop session; the live tests run it there"]
     fn live_both_logs_are_readable() {
+        assert!(!crate::privilege::is_elevated());
         let since = now_ms() - 24 * 60 * 60 * 1000;
         let list = EventReader::new().read(EventQuery { since: Some(since) });
-        assert!(list.unreadable.is_empty(), "{:?}", list.unreadable);
+        assert!(
+            list.unreadable.is_empty(),
+            "{:?} unreadable: the logs let interactive logons read them, not network ones such as SSH",
+            list.unreadable
+        );
     }
 }
