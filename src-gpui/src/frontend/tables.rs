@@ -47,7 +47,7 @@ use rows::row_mark;
 pub(super) use schema::fills;
 use schema::{CellKind, Field, Track, cell_labels, fields, process_fields};
 pub(super) use sorting::{
-    ConnectionSort, ServiceSort, Sort, SortColumn, Sorts, StartupSort, first_column,
+    ConnectionSort, EventSort, ServiceSort, Sort, SortColumn, Sorts, StartupSort, first_column,
 };
 pub(super) use tracks::list_widths_preference;
 use tracks::{ListEntries, TableLayout, WidthGlide};
@@ -65,6 +65,10 @@ const ROW_INSET: f32 = 4.;
 const CELL_PADDING: f32 = 10.;
 /// How far the rows of a user's group stand in from its heading.
 const USER_INSET: f32 = 20.;
+/// The other list headers, before the 4 px padding above and below.
+pub(super) fn list_header_band() -> Pixels {
+    px(34.) + theme::text_growth(12., 1.4)
+}
 /// The process table's header band: a total above each label, the interface's
 /// cell padding and the band's own separator row.
 const PROCESS_HEADER_BAND: f32 = 49.;

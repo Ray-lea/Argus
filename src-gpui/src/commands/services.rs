@@ -1,5 +1,6 @@
 use argus_app::commands as app_commands;
 use argus_core::connections::Connection;
+use argus_core::eventlog::{EventList, EventQuery};
 use argus_core::filelock::LockReport;
 use argus_core::services::{ServiceAction, ServiceInfo, StartType};
 use argus_core::startup::StartupItem;
@@ -89,6 +90,10 @@ pub fn set_startup_enabled(id: String, enabled: bool) -> Result<(), HostActionEr
 
 pub fn delete_startup_item(id: String) -> Result<(), HostActionError> {
     app_commands::delete_startup_item(id).map_err(Into::into)
+}
+
+pub fn list_events(query: EventQuery) -> EventList {
+    argus_app::event_log::list_events(query)
 }
 
 pub fn list_connections() -> Vec<Connection> {

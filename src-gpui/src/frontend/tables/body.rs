@@ -110,9 +110,14 @@ impl NativeTable {
                     rows,
                 ))
                 .children(groups)
-                .when(!processes, |body| {
-                    body.child(scrollbar::scrollbar("table-scrollbar", &list, dark).view(view))
-                })
+                // Lists with a sliding pane draw their own bar beside it
+                // (`Desktop::table_scrollbar`).
+                .when(
+                    !matches!(self.page, Page::Processes | Page::Events),
+                    |body| {
+                        body.child(scrollbar::scrollbar("table-scrollbar", &list, dark).view(view))
+                    },
+                )
                 .into_any_element(),
         )
     }

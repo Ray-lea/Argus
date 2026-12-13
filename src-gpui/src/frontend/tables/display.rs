@@ -33,11 +33,12 @@ pub(in crate::frontend) fn base_priority_hint(process: &argus_core::ProcessRow) 
     })
 }
 
-/// A service, startup or connection entry measured or drawn as a cell.
+/// A service, startup, connection or event entry measured or drawn as a cell.
 pub(super) enum ListEntry<'a> {
     Service(&'a argus_core::services::ServiceInfo),
     Startup(&'a argus_core::startup::StartupItem),
     Connection(&'a argus_core::connections::Connection),
+    Event(&'a argus_core::eventlog::EventRecord),
 }
 
 impl<'a> ListEntry<'a> {
@@ -46,6 +47,7 @@ impl<'a> ListEntry<'a> {
             model::RowKind::Service(service) => Some(Self::Service(service)),
             model::RowKind::Startup(startup) => Some(Self::Startup(startup)),
             model::RowKind::Connection(connection) => Some(Self::Connection(connection)),
+            model::RowKind::Event(record) => Some(Self::Event(record)),
             model::RowKind::Process { .. }
             | model::RowKind::ProcessGroup { .. }
             | model::RowKind::Window { .. }
@@ -193,13 +195,32 @@ pub(super) fn entry_cell(entry: ListEntry<'_>, field: &Field) -> String {
             Some(state) if !state.is_empty() => label(&format!("connections.state.{state}")),
             _ => String::new(),
         },
+        // The description's first line, or the event's values without one.
+        (ListEntry::Event(e), CellKind::Dim) => match field.key {
+            "message" => e.summary(),
+            _ => String::new(),
+        },
+        (ListEntry::Event(e), CellKind::EventLevel) => {
+            label(&format!("events.level.{}", e.level.as_str()))
+        }
+        (ListEntry::Event(e), CellKind::EventTime) => pages::date_time(e.time as f64),
+        (ListEntry::Event(e), CellKind::EventId) => e.event_id.to_string(),
+        (ListEntry::Event(e), CellKind::EventLog) => {
+            label(&format!("events.log.{}", e.log.as_str()))
+        }
         _ => String::new(),
     }
 }
 
 /// What copying `row`'s cell in `field` gives: its text, with what the cell
-/// draws apart from the text, such as an IPv6 connection's "v6" tag.
+/// draws apart from the text, such as an IPv6 connection's "v6" tag, and an
+/// event's whole description rather than the line the list shows.
 pub(super) fn copied_cell(row: &Row, field: &Field, bits: bool) -> String {
+    if let Some(record) = row.event_info()
+        && field.key == "message"
+    {
+        return argus_view_logic::events::full_text(record);
+    }
     let text = display_cell(row, field, bits);
     if field.kind == CellKind::Protocol {
         let ipv6 = row.connection_info().is_some_and(|c| c.ipv6);

@@ -1,6 +1,6 @@
-//! Copying from the service, startup and connection lists as the process
-//! list does: Ctrl+C the selection's name, Ctrl+Shift+C its details, and a
-//! right press on a cell offers that column's text.
+//! Copying from the service, startup, connection and event lists as the
+//! process list does: Ctrl+C the selection's name, Ctrl+Shift+C its details,
+//! and a right press on a cell offers that column's text.
 //!
 //! These lists have no details pane: their details are the columns the
 //! table shows, read through the table so they keep its units and language.
@@ -167,7 +167,7 @@ mod tests {
 
     #[test]
     fn only_the_other_lists_copy_their_cells() {
-        for page in [Page::Services, Page::Startup, Page::Network] {
+        for page in [Page::Services, Page::Startup, Page::Network, Page::Events] {
             assert!(copies_cells(page));
         }
         for page in [Page::Processes, Page::Performance, Page::History] {

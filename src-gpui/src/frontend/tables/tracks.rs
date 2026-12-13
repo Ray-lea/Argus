@@ -111,11 +111,18 @@ impl NativeTable {
                     .then(|| keys.iter().map(|key| pending_start_type(key)))
                     .into_iter()
                     .flatten();
+                // A date and time in the regional format, with two-digit
+                // month, day and hour (2026-12-28 22:58:58 UTC) wherever the
+                // clock is, and a little room for wider figures.
+                let time = (field.kind == CellKind::EventTime)
+                    .then(|| pages::date_time(1_798_498_738_000.));
+                let time_slack = if time.is_some() { 8. } else { 0. };
                 labels
                     .iter()
                     .map(|key| label(key))
                     .chain(pending)
-                    .map(|text| width(&text, 13.) + beside + CELL_PADDING * 2.)
+                    .chain(time)
+                    .map(|text| width(&text, 13.) + beside + time_slack + CELL_PADDING * 2.)
                     .fold(header, f32::max)
                     .ceil()
             });

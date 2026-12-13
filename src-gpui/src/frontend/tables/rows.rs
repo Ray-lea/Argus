@@ -110,6 +110,13 @@ impl Desktop {
                     ),
                     &HashMap::new(),
                 ),
+                Page::Events => self
+                    .net_lists
+                    .events
+                    .as_mut()
+                    .map_or_else(Vec::new, |read| {
+                        lists::list_rows(&spec, lists::ListSource::Events(read), &HashMap::new())
+                    }),
                 _ => Vec::new(),
             }
         };

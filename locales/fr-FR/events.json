@@ -1,0 +1,64 @@
+{
+  "column": {
+    "source": "Source",
+    "level": "Niveau",
+    "time": "Date et heure",
+    "eventId": "ID de l’événement",
+    "log": "Journal",
+    "message": "Description"
+  },
+  "level": {
+    "critical": "Critique",
+    "error": "Erreur",
+    "warning": "Avertissement",
+    "information": "Information",
+    "verbose": "Commentaires"
+  },
+  "log": {
+    "application": "Application",
+    "system": "Système"
+  },
+  "logName": {
+    "application": "journal Application",
+    "system": "journal Système"
+  },
+  "bothLogs": "journaux Application et Système",
+  "filter": {
+    "all": "Tous",
+    "allLevels": "Tous les niveaux"
+  },
+  "span": {
+    "day": "24 heures",
+    "week": "7 jours",
+    "month": "30 jours",
+    "all": "Tout"
+  },
+  "visibility": {
+    "hide": "Afficher uniquement les erreurs et les avertissements",
+    "show": "Réafficher les autres niveaux d’événements"
+  },
+  "crashes": {
+    "label": "Plantages"
+  },
+  "summary": "Erreurs : {errors} · Avertissements : {warnings} · Total : {total}",
+  "filteredSummary": "{visible} sur {total} affichés · Erreurs : {errors} · Avertissements : {warnings}",
+  "note": "Lecture seule. Lit les journaux Application et Système.",
+  "truncated": "Nombreux événements sur cette période ; seuls les {limit} plus récents de chaque journal sont affichés : {logs}",
+  "unreadable": "Lecture impossible : {logs}",
+  "loading": "Lecture des journaux d’événements…",
+  "noMatch": "Aucun événement correspondant",
+  "clearFilter": "Effacer les filtres",
+  "search": "Rechercher une source, un ID d’événement ou une description",
+  "searchShort": "Rechercher des événements",
+  "details": {
+    "auto": "Afficher à la sélection d’un événement",
+    "select": "Sélectionnez un événement pour afficher ses détails et sa description complète.",
+    "open": "Afficher les détails",
+    "copy": "Copier la description",
+    "provider": "Fournisseur",
+    "noDescription": "Cet événement n’a pas de description."
+  },
+  "copied": {
+    "description": "description"
+  }
+}

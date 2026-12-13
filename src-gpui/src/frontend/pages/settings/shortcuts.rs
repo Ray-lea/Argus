@@ -207,7 +207,7 @@ impl Desktop {
             .flex()
             .flex_wrap()
             .gap_y(px(8.))
-            .children(PAGES.iter().enumerate().map(|(index, (page, glyph))| {
+            .children(PAGES.iter().map(|(page, glyph)| {
                 div()
                     .w(relative(0.25))
                     .pr(px(14.))
@@ -223,7 +223,7 @@ impl Desktop {
                             .truncate()
                             .child(label(&format!("shell.page.{page}"))),
                     )
-                    .child(self.shortcut_keys(&format!("Ctrl+{}", index + 1)))
+                    .child(self.shortcut_keys(&format!("Ctrl+{}", page.digit())))
             }));
         type Group<'a> = (&'a str, &'a str, &'a str, &'a [(&'a str, &'a str)]);
         let groups: [Group; 3] = [
@@ -351,7 +351,7 @@ impl Desktop {
                             .font_weight(theme::LABEL_WEIGHT)
                             .child(label("settings.shortcuts.navigation")),
                     )
-                    .child(self.shortcut_keys(&format!("Ctrl+1–{}", PAGES.len()))),
+                    .child(self.shortcut_keys("Ctrl+0–9")),
             )
             .child(div().mb(px(12.)).child(pages))
             .child(

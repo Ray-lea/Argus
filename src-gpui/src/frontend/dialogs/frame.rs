@@ -45,6 +45,7 @@ pub(in crate::frontend) enum ModalKind {
     WhatsNew,
     Fonts,
     HideTray,
+    EventDetails,
 }
 
 impl ModalKind {
@@ -78,6 +79,7 @@ impl ModalKind {
             "whatsnew" => Some(Self::WhatsNew),
             "fonts" => Some(Self::Fonts),
             "hideTray" => Some(Self::HideTray),
+            "eventDetails" => Some(Self::EventDetails),
             _ => None,
         }
     }
@@ -112,6 +114,7 @@ impl ModalKind {
             Self::WhatsNew => "whatsnew",
             Self::Fonts => "fonts",
             Self::HideTray => "hideTray",
+            Self::EventDetails => "eventDetails",
         }
     }
 
@@ -917,6 +920,10 @@ impl Desktop {
             ModalKind::License | ModalKind::Notices => {
                 let dialog = self.surface(dialog, id, 720., 16., window, cx);
                 self.document_dialog(dialog, &modal, cx)
+            }
+            ModalKind::EventDetails => {
+                let dialog = self.surface(dialog, id, 640., 16., window, cx);
+                self.event_details_dialog(dialog, &modal, cx)
             }
             ModalKind::Task => {
                 let dialog = self

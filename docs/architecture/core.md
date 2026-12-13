@@ -51,6 +51,7 @@
 | `services.rs` | 经服务控制管理器读取与控制服务，定时清理过期配置缓存 | [服务](core/operations.md#服务) |
 | `startup.rs`、`startup/packaged.rs`、`startup/scheduled.rs` | 读取启动项与计划任务及其状态，启停或删除条目 | [启动项](core/operations.md#启动项) |
 | `sessions.rs` | 列出有用户登录的会话，注销用户 | [登录会话](core/operations.md#登录会话) |
+| `eventlog.rs`、`eventlog/read.rs` | 按需读取应用程序和系统事件日志，复用上次读取时格式化的描述 | [事件](../guide/README.md#事件) |
 | `connections.rs` | TCP / UDP（IPv4 / IPv6）端点与所属进程；断开 IPv4 TCP 连接 | 无 |
 | `filelock.rs` | 经 Restart Manager 查找打开文件或加载 DLL 的进程 | [文件占用](core/operations.md#文件占用) |
 | `handles.rs` | 按需枚举 File 句柄，返回结构化 `HandleScanIssue` 与 `HandleFailure` | [文件占用](core/operations.md#文件占用) |

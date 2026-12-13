@@ -11,12 +11,43 @@ use std::hash::{Hash, Hasher};
 mod picked;
 mod sheet;
 
+/// Drags of the process and the event page's pane edges (`Desktop::nav`'s `drag`).
+const DETAILS_DRAG: &str = "details";
+const EVENT_DETAILS_DRAG: &str = "event-details";
+
 impl Desktop {
-    /// Whether the process page shows its details pane now.
+    pub(in crate::frontend) fn details_panel(&self) -> &state::DetailsPanel {
+        if self.nav.page == Page::Events {
+            &self.net_lists.event_details
+        } else {
+            &self.process.details
+        }
+    }
+
+    pub(in crate::frontend) fn details_panel_mut(&mut self) -> &mut state::DetailsPanel {
+        if self.nav.page == Page::Events {
+            &mut self.net_lists.event_details
+        } else {
+            &mut self.process.details
+        }
+    }
+
+    pub(in crate::frontend) fn details_mode_label(&self, mode: DetailsMode) -> String {
+        if self.nav.page == Page::Events && mode == DetailsMode::Auto {
+            label("events.details.auto")
+        } else {
+            label(&format!("shell.details.mode.{}", mode.key()))
+        }
+    }
+
     pub(in crate::frontend) fn details_shown(&self) -> bool {
-        match self.process.details_mode {
+        if !matches!(self.nav.page, Page::Processes | Page::Events) {
+            return false;
+        }
+        match self.details_panel().mode {
             DetailsMode::Open => true,
             DetailsMode::Closed => false,
+            DetailsMode::Auto if self.nav.page == Page::Events => self.selected_event().is_some(),
             DetailsMode::Auto => self
                 .process
                 .selected
@@ -26,8 +57,35 @@ impl Desktop {
     }
     /// Sets when the details pane shows, and keeps the choice.
     pub(in crate::frontend) fn set_details_mode(&mut self, mode: DetailsMode) {
-        self.process.details_mode = mode;
-        self.prefs.set("detailsPanel", mode.key());
+        self.details_panel_mut().mode = mode;
+        self.prefs.set(self.details_panel().mode_key, mode.key());
+    }
+
+    /// The name of a drag of the current page's pane edge. A drag goes on
+    /// resizing the pane it began on even if another page opens meanwhile.
+    pub(in crate::frontend) fn details_drag_kind(&self) -> &'static str {
+        if self.nav.page == Page::Events {
+            EVENT_DETAILS_DRAG
+        } else {
+            DETAILS_DRAG
+        }
+    }
+
+    /// The pane a drag of `kind` resizes, if it is a pane's drag.
+    pub(in crate::frontend) fn dragged_details(
+        &mut self,
+        kind: &str,
+    ) -> Option<&mut state::DetailsPanel> {
+        match kind {
+            DETAILS_DRAG => Some(&mut self.process.details),
+            EVENT_DETAILS_DRAG => Some(&mut self.net_lists.event_details),
+            _ => None,
+        }
+    }
+
+    pub(in crate::frontend) fn save_details_width(&mut self) {
+        let panel = self.details_panel();
+        self.prefs.set(panel.width_key, panel.width);
     }
     /// The details button's menu: each mode, the current one checked.
     pub(in crate::frontend) fn details_menu(
@@ -39,10 +97,10 @@ impl Desktop {
             .into_iter()
             .map(|mode| {
                 MenuItem::new(
-                    label(&format!("shell.details.mode.{}", mode.key())),
+                    self.details_mode_label(mode),
                     FrontendAction::Details(Some(mode)),
                 )
-                .checked(self.process.details_mode == mode)
+                .checked(self.details_panel().mode == mode)
             })
             .collect();
         self.open_popup(items, window, cx);
@@ -50,7 +108,7 @@ impl Desktop {
     /// A row asked for its details: a hidden pane opens and stays open. The
     /// automatic pane shows them already, the row being selected.
     pub(in crate::frontend) fn reveal_details(&mut self) {
-        if self.process.details_mode == DetailsMode::Closed {
+        if self.details_panel().mode == DetailsMode::Closed {
             self.set_details_mode(DetailsMode::Open);
         }
     }
@@ -134,8 +192,8 @@ impl Desktop {
 
     /// The width the pane occupies: never more than its share of a narrow window.
     pub(in crate::frontend) fn details_display_width(&self, window: &Window) -> f32 {
-        self.process
-            .details_width
+        self.details_panel()
+            .width
             .min(f32::from(window.viewport_size().width) * WINDOW_SHARE)
             .max(1.)
     }
@@ -166,10 +224,15 @@ impl Desktop {
         }
         let progress = ease_out()(entering);
         let offset = point(pane - width + px((1. - progress) * 24.), px(0.));
+        let opacity = if self.nav.page == Page::Events {
+            progress.min(f32::from(width) / f32::from(pane))
+        } else {
+            progress
+        };
         {
             let mut motion = self.charts.pane_motion.borrow_mut();
             motion.offset = offset;
-            motion.opacity = progress;
+            motion.opacity = opacity;
         }
         let region = self.region(
             regions::RegionKind::Details,
@@ -198,7 +261,7 @@ impl Desktop {
                     })
                     .child(region),
                 offset,
-                progress,
+                opacity,
             ),
             -wider,
             px(0.),
@@ -473,7 +536,11 @@ impl Desktop {
 
     /// The handle on the pane's left edge: drag it, use the arrow keys, Home or
     /// End, or double-click to go back to the default.
-    fn details_splitter(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    pub(in crate::frontend) fn details_splitter(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let p = self.nav.palette;
         let focus = window
             .use_keyed_state("details-splitter-focus", cx, |_, cx| {
@@ -522,14 +589,17 @@ impl Desktop {
                 cx.listener(|this, event: &MouseDownEvent, window, cx| {
                     if event.click_count >= 2 {
                         this.nav.drag = None;
-                        this.process.details_width = Self::clamp_details_width(
+                        this.details_panel_mut().width = Self::clamp_details_width(
                             f32::from(theme::dimension("detailsWidth")),
                             window,
                         );
-                        this.prefs.set("detailsWidth", this.process.details_width);
+                        this.save_details_width();
                     } else {
-                        this.nav.drag =
-                            Some(("details".into(), event.position, this.process.details_width));
+                        this.nav.drag = Some((
+                            this.details_drag_kind().into(),
+                            event.position,
+                            this.details_panel().width,
+                        ));
                     }
                     cx.stop_propagation();
                     cx.notify();
@@ -538,14 +608,14 @@ impl Desktop {
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 // The pane sits right of its handle: moving the handle left widens it.
                 let width = match mirror::logical_key(event.keystroke.key.as_str()) {
-                    "left" => this.process.details_width + KEY_STEP,
-                    "right" => this.process.details_width - KEY_STEP,
+                    "left" => this.details_panel().width + KEY_STEP,
+                    "right" => this.details_panel().width - KEY_STEP,
                     "home" => Self::DETAILS_MIN_WIDTH,
                     "end" => Self::DETAILS_MAX_WIDTH,
                     _ => return,
                 };
-                this.process.details_width = Self::clamp_details_width(width, window);
-                this.prefs.set("detailsWidth", this.process.details_width);
+                this.details_panel_mut().width = Self::clamp_details_width(width, window);
+                this.save_details_width();
                 cx.stop_propagation();
                 cx.notify();
             }))
@@ -1383,7 +1453,7 @@ impl Desktop {
     }
 
     /// A small ghost button holding only a glyph, named by its tooltip.
-    fn details_icon_button(
+    pub(in crate::frontend) fn details_icon_button(
         &self,
         id: impl Into<SharedString>,
         glyph: &str,

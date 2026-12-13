@@ -59,6 +59,7 @@ pub(in crate::frontend) fn polled(command: &str) -> bool {
             | "list_services"
             | "list_startup"
             | "list_connections"
+            | "list_events"
             | "history_usage"
             | "task_manager_status"
             | "privileged_service_status"
@@ -322,6 +323,10 @@ impl Desktop {
                     return;
                 }
                 self.rebuild_rows(self.holds_order(), cx);
+            }
+            Ok(AppReply::Events(list)) => {
+                self.events_read(list, window, cx);
+                return;
             }
             Ok(AppReply::Connections(list)) => {
                 // The rows are built off the UI thread from the shared list
@@ -668,6 +673,7 @@ impl Desktop {
             Page::Services
                 | Page::Startup
                 | Page::Network
+                | Page::Events
                 | Page::Components
                 | Page::About
                 | Page::History
@@ -834,6 +840,7 @@ impl Desktop {
         Duration::from_millis(match self.nav.page {
             Page::Services | Page::Processes => 3000,
             Page::Startup => 10000,
+            Page::Events => event_list::POLL.as_millis() as u64,
             _ => 2000,
         })
     }
@@ -950,6 +957,7 @@ impl Desktop {
                 window,
                 cx,
             ),
+            Page::Events => self.read_events(window, cx),
             Page::Settings => self.poll_settings(window, cx),
             Page::About => self.poll_about(window, cx),
             Page::History => self.load_history(window, cx),
@@ -962,6 +970,7 @@ impl Desktop {
             Page::Services => "services.search",
             Page::Startup => "startup.search",
             Page::Network => "connections.search",
+            Page::Events => "events.search",
             _ => "shell.search.processes",
         }
     }
@@ -1266,9 +1275,9 @@ impl Desktop {
                 if self.nav.page == Page::Processes {
                     self.end_picks(Some(&key).filter(|key| !key.is_empty()).map(String::as_str));
                 }
-                // A click on the selected process row deselects it; the
+                // A click on the selected process or event deselects it; the
                 // keyboard clears `last_select` first and never does.
-                let clicked_again = self.nav.page == Page::Processes
+                let clicked_again = matches!(self.nav.page, Page::Processes | Page::Events)
                     && !picking
                     && !key.is_empty()
                     && self.process.selected.get(&self.nav.page) == Some(&key)
@@ -1294,14 +1303,15 @@ impl Desktop {
                         self.process.last_select = Some((key, Instant::now()));
                     } else if recent {
                         // The second click of the double-click that selected it.
-                    } else if self
-                        .process
-                        .rows
-                        .iter()
-                        .any(|row| row.key == key && row.expandable)
+                    } else if self.nav.page == Page::Events
+                        || self
+                            .process
+                            .rows
+                            .iter()
+                            .any(|row| row.key == key && row.expandable)
                     {
-                        // A double-click unfolds this row: deselect once it
-                        // turns out to be a single click.
+                        // A double-click opens an event or unfolds a process
+                        // row. Wait until this is known to be a single click.
                         self.process.last_select = Some((key, Instant::now()));
                         self.deselect_later(double, cx);
                     } else {
@@ -1410,7 +1420,7 @@ impl Desktop {
                 self.rebuild_rows(self.holds_order(), cx);
             }
             FrontendAction::Details(mode) => {
-                self.set_details_mode(mode.unwrap_or(self.process.details_mode.next()));
+                self.set_details_mode(mode.unwrap_or_else(|| self.details_panel().mode.next()));
             }
             FrontendAction::Pause => {
                 self.paused = !self.paused;
@@ -1539,9 +1549,10 @@ impl Desktop {
         }
         cx.notify();
     }
-    /// Deselects the selected process row `after` the double-click time,
+    /// Deselects the selected row `after` the double-click time,
     /// unless another click or selection cancels it (`deselect_due`).
     fn deselect_later(&mut self, after: Duration, cx: &mut Context<Self>) {
+        let page = self.nav.page;
         let task = cx.spawn(async move |this, cx| {
             cx.background_executor().timer(after).await;
             let _ = this.update(cx, |this, cx| {
@@ -1550,7 +1561,7 @@ impl Desktop {
                     return;
                 };
                 task.detach();
-                this.process.selected.remove(&Page::Processes);
+                this.process.selected.remove(&page);
                 this.process.last_select = None;
                 cx.notify();
             });
@@ -1631,7 +1642,7 @@ impl Desktop {
             return;
         }
         // Ctrl+Tab and Ctrl+Shift+Tab: the next and the previous page, as
-        // Ctrl+1–9 also while typing in the search box.
+        // Ctrl+0–9 also while typing in the search box.
         if key == "tab" && m.control && !m.alt && !m.platform {
             self.act(
                 FrontendAction::Page(self.nav.page.cycle(m.shift)),
@@ -1642,11 +1653,8 @@ impl Desktop {
             return;
         }
         if m.control && !m.alt && !m.shift && !m.platform {
-            if let Ok(index) = key.parse::<usize>()
-                && index > 0
-                && index <= PAGES.len()
-            {
-                self.act(FrontendAction::Page(PAGES[index - 1].0), window, cx);
+            if let Some(page) = key.parse::<u8>().ok().and_then(Page::of_digit) {
+                self.act(FrontendAction::Page(page), window, cx);
                 cx.stop_propagation();
                 return;
             }
@@ -2022,6 +2030,17 @@ impl Desktop {
             // A program's heading folds its connections.
             Page::Network if row.expandable => {
                 self.act(FrontendAction::Fold(row.key.clone()), window, cx);
+            }
+            // The record in full.
+            Page::Events => {
+                if let Some(record) = row.event_info() {
+                    let args = dialogs::event_details::dialog_args(record);
+                    self.act(
+                        FrontendAction::Dialog("eventDetails".into(), args),
+                        window,
+                        cx,
+                    );
+                }
             }
             _ => {
                 if let Some(pid) = row.pid().filter(|&pid| pid != 0) {

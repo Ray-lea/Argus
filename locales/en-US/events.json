@@ -1,0 +1,64 @@
+{
+  "column": {
+    "source": "Source",
+    "level": "Level",
+    "time": "Date and Time",
+    "eventId": "Event ID",
+    "log": "Log",
+    "message": "Description"
+  },
+  "level": {
+    "critical": "Critical",
+    "error": "Error",
+    "warning": "Warning",
+    "information": "Information",
+    "verbose": "Verbose"
+  },
+  "log": {
+    "application": "Application",
+    "system": "System"
+  },
+  "logName": {
+    "application": "the Application log",
+    "system": "the System log"
+  },
+  "bothLogs": "the Application and System logs",
+  "filter": {
+    "all": "All",
+    "allLevels": "All levels"
+  },
+  "span": {
+    "day": "24 hours",
+    "week": "7 days",
+    "month": "30 days",
+    "all": "All"
+  },
+  "visibility": {
+    "hide": "Show only errors and warnings",
+    "show": "Show other event levels again"
+  },
+  "crashes": {
+    "label": "Crashes"
+  },
+  "summary": "Errors: {errors} · Warnings: {warnings} · Total: {total}",
+  "filteredSummary": "Showing {visible} of {total} · Errors: {errors} · Warnings: {warnings}",
+  "note": "Read-only. Reads the Application and System logs.",
+  "truncated": "Many records in {logs} for this time range. Showing the newest {limit} of each log.",
+  "unreadable": "Couldn't read {logs}",
+  "loading": "Reading event logs…",
+  "noMatch": "No matching events",
+  "clearFilter": "Clear filters",
+  "search": "Search source, event ID or description",
+  "searchShort": "Search events",
+  "details": {
+    "auto": "Show when an event is selected",
+    "select": "Select an event to see its details and full description.",
+    "open": "View details",
+    "copy": "Copy description",
+    "provider": "Provider",
+    "noDescription": "This event has no description."
+  },
+  "copied": {
+    "description": "description"
+  }
+}

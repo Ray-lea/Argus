@@ -270,10 +270,10 @@ impl TableDelegate for NativeTable {
                 .borrow_mut()
                 .clear();
         }
-        // A search narrows the process list: an accent header with the card's
+        // A search narrows the process or event list: an accent header with the card's
         // accent ring (`.workspace.filtered .thead`), rounded into the card's
         // corner, and the right one too while the details are closed.
-        let filtered = (self.page == Page::Processes)
+        let filtered = matches!(self.page, Page::Processes | Page::Events)
             .then(|| self.owner.upgrade())
             .flatten()
             .map(|owner| {
@@ -346,7 +346,7 @@ impl TableDelegate for NativeTable {
             // on an edge and a dragged column's strip are drawn by them).
             .when(!processes, |d| d.px(px(ROW_INSET)))
             .pt(px(4.))
-            .when(filtered.is_none(), |d| d.pb(px(4.)))
+            .when(!processes, |d| d.pb(px(4.)))
             .when_some(filtered.filter(|(on, _)| *on), |d, (_, details)| {
                 d.bg(p.accent.opacity(0.08))
                     .rounded_tl(px(7.))
@@ -421,9 +421,16 @@ impl TableDelegate for NativeTable {
                                         this.prefs
                                             .set(visibility::preference(this.nav.page), false);
                                     }
+                                    if this.nav.page == Page::Events {
+                                        this.prefs.set(event_list::CRASHES, false);
+                                        this.prefs.set(event_list::ERRORS_WARNINGS, false);
+                                    }
                                     this.clear_search(window, cx);
                                     let page = this.nav.page;
                                     this.clear_filters(page, cx);
+                                    // The toggles and the page around the
+                                    // list show the cleared choices too.
+                                    cx.notify();
                                 });
                             });
                         }),

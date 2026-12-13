@@ -1,0 +1,64 @@
+{
+  "column": {
+    "source": "来源",
+    "level": "级别",
+    "time": "日期和时间",
+    "eventId": "事件 ID",
+    "log": "日志",
+    "message": "描述"
+  },
+  "level": {
+    "critical": "关键",
+    "error": "错误",
+    "warning": "警告",
+    "information": "信息",
+    "verbose": "详细"
+  },
+  "log": {
+    "application": "应用程序",
+    "system": "系统"
+  },
+  "logName": {
+    "application": "应用程序日志",
+    "system": "系统日志"
+  },
+  "bothLogs": "应用程序和系统日志",
+  "filter": {
+    "all": "全部",
+    "allLevels": "全部级别"
+  },
+  "span": {
+    "day": "24 小时",
+    "week": "7 天",
+    "month": "30 天",
+    "all": "全部"
+  },
+  "visibility": {
+    "hide": "仅显示错误和警告",
+    "show": "恢复显示其他级别的事件"
+  },
+  "crashes": {
+    "label": "崩溃与蓝屏"
+  },
+  "summary": "错误 {errors} · 警告 {warnings} · 共 {total} 条",
+  "filteredSummary": "已显示 {visible} / {total} 条 · 错误 {errors} · 警告 {warnings}",
+  "note": "只读，读取应用程序和系统日志",
+  "truncated": "{logs}在所选时间范围内的记录较多，每个日志仅显示最新的 {limit} 条",
+  "unreadable": "无法读取{logs}",
+  "loading": "正在读取事件日志…",
+  "noMatch": "没有匹配的事件",
+  "clearFilter": "清除筛选",
+  "search": "搜索来源、事件 ID 或描述",
+  "searchShort": "搜索事件",
+  "details": {
+    "auto": "选中事件时显示",
+    "select": "选择一条事件记录，查看详细信息和完整描述。",
+    "open": "查看详细信息",
+    "copy": "复制描述",
+    "provider": "提供程序",
+    "noDescription": "此事件没有描述。"
+  },
+  "copied": {
+    "description": "描述"
+  }
+}

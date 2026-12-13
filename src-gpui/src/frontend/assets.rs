@@ -34,6 +34,7 @@ product_icons! {
     "ArchiveIcon" => Archive,
     "GlobeIcon" | "LanguageIcon" => Globe,
     "HistoryIcon" | "DataIcon" => RotateCcwClock,
+    "EventsIcon" => Logs,
     "SettingsIcon" => Settings,
     "MenuIcon" => Menu,
     "CrosshairIcon" => Crosshair,

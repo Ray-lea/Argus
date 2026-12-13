@@ -123,6 +123,16 @@
     "warnings": ["inApp"]
   },
   {
+    "hotkey": "Ctrl+Digit9",
+    "level": "warn",
+    "warnings": ["inApp"]
+  },
+  {
+    "hotkey": "Ctrl+Digit0",
+    "level": "warn",
+    "warnings": ["inApp"]
+  },
+  {
     "hotkey": "Ctrl+Numpad3",
     "level": "warn",
     "warnings": ["inApp", "numpad"]
@@ -360,7 +370,7 @@
   {
     "hotkey": "Ctrl+Numpad8",
     "level": "warn",
-    "warnings": ["common", "numpad"]
+    "warnings": ["inApp", "numpad"]
   },
   {
     "hotkey": "Ctrl+PrintScreen",

@@ -235,6 +235,16 @@ impl Desktop {
                     "atEnd":about_max > 0.5 && (about_offset-about_max).abs() < 0.5},
                 "settingsScrollY":f32::from(self.nav.settings_rail.scroll.max_offset().y),"settingsTop":self.nav.settings_rail.scroll.top_item(),"sections":self.section_rail_state()});
             layout["keyboardFocus"] = json!(self.keyboard_focus_state(window, cx));
+            if matches!(self.nav.page, Page::Processes | Page::Events) {
+                layout["detailsPanel"] = json!({
+                    "mode": self.details_panel().mode.key(),
+                    "shown": self.details_shown(),
+                    "width": self.details_display_width(window),
+                });
+            }
+            if self.nav.page == Page::Events {
+                layout["eventSpan"] = json!(self.event_span().as_str());
+            }
             // The rows picked together with the selected one (`picks`).
             layout["pickedRows"] = json!(
                 self.picked_rows()

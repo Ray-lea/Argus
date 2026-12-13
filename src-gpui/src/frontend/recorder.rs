@@ -154,7 +154,10 @@ pub fn judge(text: &str) -> Verdict {
     if !m.ctrl && !m.alt && !m.win && key.group != "extra" && !shift_function {
         return Verdict::Block("needsModifier");
     }
-    let in_app = (1..=7)
+    // Ctrl and a digit open the page of that digit.
+    let in_app = argus_view_logic::page::Page::ALL
+        .iter()
+        .map(|page| page.digit())
         .any(|n| name == format!("Ctrl+Digit{n}") || name == format!("Ctrl+Numpad{n}"))
         || name == "Ctrl+KeyF"
         || name == "Ctrl+Shift+KeyF";

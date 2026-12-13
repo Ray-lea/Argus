@@ -96,9 +96,50 @@ named_choice! {
     }
 }
 
+named_choice! {
+    /// How far back the event page reads the event logs.
+    pub enum EventSpan {
+        #[default]
+        Day = "day",
+        Week = "week",
+        Month = "month",
+        All = "all",
+    }
+}
+
+impl EventSpan {
+    /// The earliest time, in Unix milliseconds, the page reads records from
+    /// at `now`; none for every record.
+    pub const fn since(self, now: i64) -> Option<i64> {
+        const DAY: i64 = 24 * 60 * 60 * 1000;
+        match self {
+            EventSpan::Day => Some(now - DAY),
+            EventSpan::Week => Some(now - 7 * DAY),
+            EventSpan::Month => Some(now - 30 * DAY),
+            EventSpan::All => None,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{ConnectionView, CpuMode, DevicePage, ProcessView};
+    use super::{ConnectionView, CpuMode, DevicePage, EventSpan, ProcessView};
+
+    #[test]
+    fn an_event_span_reaches_back_from_now() {
+        const DAY: i64 = 24 * 60 * 60 * 1000;
+        let now = 100 * DAY;
+        assert_eq!(EventSpan::Day.since(now), Some(99 * DAY));
+        assert_eq!(EventSpan::Week.since(now), Some(93 * DAY));
+        assert_eq!(EventSpan::Month.since(now), Some(70 * DAY));
+        assert_eq!(EventSpan::All.since(now), None);
+        for span in EventSpan::ALL {
+            assert_eq!(EventSpan::named(span.as_str()), Some(*span));
+        }
+        assert_eq!(EventSpan::saved(""), EventSpan::Day);
+        assert_eq!(EventSpan::saved("year"), EventSpan::Day);
+        assert_eq!(EventSpan::saved("week"), EventSpan::Week);
+    }
 
     #[test]
     fn every_choice_is_found_by_its_name() {

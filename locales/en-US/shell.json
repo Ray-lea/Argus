@@ -12,6 +12,7 @@
     "startup": "Startup",
     "network": "Connections",
     "history": "History",
+    "events": "Events",
     "components": "Components",
     "settings": "Settings",
     "about": "About"

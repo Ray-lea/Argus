@@ -28,6 +28,8 @@ pub(in crate::frontend) enum Answer {
     Services,
     Startup,
     Connections,
+    /// The Application and System logs' records.
+    Events,
     /// What holds the files a search for lockers named.
     Lockers,
     /// The desktop's shell process.
@@ -61,7 +63,7 @@ pub(in crate::frontend) enum Answer {
 }
 
 /// The answers without a parameter, each with its name.
-const NAMED: [(Answer, &str); 27] = [
+const NAMED: [(Answer, &str); 28] = [
     (Answer::Inspector, "inspector"),
     (Answer::Settings, "settings"),
     (Answer::Info, "info"),
@@ -74,6 +76,7 @@ const NAMED: [(Answer, &str); 27] = [
     (Answer::Services, "services"),
     (Answer::Startup, "startup"),
     (Answer::Connections, "connections"),
+    (Answer::Events, "events"),
     (Answer::Lockers, "lockers"),
     (Answer::DesktopShell, "desktopShell"),
     (Answer::Debugger, "debugger"),

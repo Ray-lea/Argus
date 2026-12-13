@@ -1,0 +1,64 @@
+{
+  "column": {
+    "source": "מקור",
+    "level": "רמה",
+    "time": "תאריך ושעה",
+    "eventId": "מזהה אירוע",
+    "log": "יומן",
+    "message": "תיאור"
+  },
+  "level": {
+    "critical": "קריטי",
+    "error": "שגיאה",
+    "warning": "אזהרה",
+    "information": "מידע",
+    "verbose": "מפורט"
+  },
+  "log": {
+    "application": "יישום",
+    "system": "מערכת"
+  },
+  "logName": {
+    "application": "יומן היישומים",
+    "system": "יומן המערכת"
+  },
+  "bothLogs": "יומני היישומים והמערכת",
+  "filter": {
+    "all": "הכול",
+    "allLevels": "כל הרמות"
+  },
+  "span": {
+    "day": "24 שעות",
+    "week": "7 ימים",
+    "month": "30 ימים",
+    "all": "הכול"
+  },
+  "visibility": {
+    "hide": "הצגת שגיאות ואזהרות בלבד",
+    "show": "הצגה מחדש של אירועים ברמות אחרות"
+  },
+  "crashes": {
+    "label": "קריסות"
+  },
+  "summary": "שגיאות: {errors} · אזהרות: {warnings} · סה״כ: {total}",
+  "filteredSummary": "מוצגים {visible} מתוך {total} · שגיאות: {errors} · אזהרות: {warnings}",
+  "note": "קריאה בלבד. קורא את יומני היישומים והמערכת.",
+  "truncated": "יש רשומות רבות בטווח הזמן הזה; מכל יומן מוצגות רק {limit} הרשומות האחרונות: {logs}",
+  "unreadable": "לא ניתן לקרוא: {logs}",
+  "loading": "קורא יומני אירועים…",
+  "noMatch": "אין אירועים תואמים",
+  "clearFilter": "נקה מסננים",
+  "search": "חפש לפי מקור, מזהה אירוע או תיאור",
+  "searchShort": "חיפוש אירועים",
+  "details": {
+    "auto": "הצגה בעת בחירת אירוע",
+    "select": "אפשר לבחור אירוע כדי לראות את הפרטים ואת התיאור המלא שלו.",
+    "open": "הצג פרטים",
+    "copy": "העתק תיאור",
+    "provider": "ספק",
+    "noDescription": "לאירוע זה אין תיאור."
+  },
+  "copied": {
+    "description": "התיאור"
+  }
+}

@@ -1,0 +1,64 @@
+{
+  "column": {
+    "source": "ソース",
+    "level": "レベル",
+    "time": "日付と時刻",
+    "eventId": "イベント ID",
+    "log": "ログ",
+    "message": "説明"
+  },
+  "level": {
+    "critical": "重大",
+    "error": "エラー",
+    "warning": "警告",
+    "information": "情報",
+    "verbose": "詳細"
+  },
+  "log": {
+    "application": "アプリケーション",
+    "system": "システム"
+  },
+  "logName": {
+    "application": "アプリケーション ログ",
+    "system": "システム ログ"
+  },
+  "bothLogs": "アプリケーション ログとシステム ログ",
+  "filter": {
+    "all": "すべて",
+    "allLevels": "すべてのレベル"
+  },
+  "span": {
+    "day": "24 時間",
+    "week": "7 日",
+    "month": "30 日",
+    "all": "すべて"
+  },
+  "visibility": {
+    "hide": "エラーと警告のみを表示",
+    "show": "他のレベルのイベントを再表示"
+  },
+  "crashes": {
+    "label": "クラッシュ"
+  },
+  "summary": "エラー {errors} · 警告 {warnings} · 合計 {total} 件",
+  "filteredSummary": "{total} 件中 {visible} 件を表示 · エラー {errors} · 警告 {warnings}",
+  "note": "読み取り専用です。アプリケーション ログとシステム ログを読み取ります。",
+  "truncated": "選択した期間の記録が多いため、各ログの最新 {limit} 件のみを表示しています: {logs}",
+  "unreadable": "読み取れませんでした: {logs}",
+  "loading": "イベント ログを読み込み中…",
+  "noMatch": "一致するイベントがありません",
+  "clearFilter": "フィルターを解除",
+  "search": "ソース、イベント ID、または説明を検索します",
+  "searchShort": "イベントを検索",
+  "details": {
+    "auto": "イベントの選択時に表示",
+    "select": "イベントを選択すると、詳細と説明の全文が表示されます。",
+    "open": "詳細を表示",
+    "copy": "説明をコピー",
+    "provider": "プロバイダー",
+    "noDescription": "このイベントには説明がありません。"
+  },
+  "copied": {
+    "description": "説明"
+  }
+}

@@ -96,7 +96,7 @@ impl Render for TableFrame {
                     .header_row_height(if processes {
                         process_header_band()
                     } else {
-                        px(34.) + theme::text_growth(12., 1.4)
+                        list_header_band()
                     })
                     .bordered(false)
                     .fixed_cols_border(false)
@@ -119,10 +119,11 @@ impl Render for TableFrame {
                 )
             })
             .children(groups)
-            // The process page draws the list's bar itself (`Desktop::table_scrollbar`).
-            .when(!processes && !own_rows, |d| {
-                d.child(scrollbar::scrollbar("table-scrollbar", &rows, dark).view(table))
-            })
+            // Lists with a sliding pane draw their own bar beside it.
+            .when(
+                !matches!(state.delegate().page, Page::Processes | Page::Events) && !own_rows,
+                |d| d.child(scrollbar::scrollbar("table-scrollbar", &rows, dark).view(table)),
+            )
             .when(processes, |d| {
                 d.child(
                     scrollbar::scrollbar("table-columns-scrollbar", &columns, dark)
@@ -232,7 +233,7 @@ impl Desktop {
         }
     }
     /// The list's vertical scrollbar for a page that draws it beside the table:
-    /// the process page, whose list is drawn narrower than it is laid out while
+    /// the list is drawn narrower than it is laid out while
     /// the details pane opens or closes.
     pub(in crate::frontend) fn table_scrollbar(&self, cx: &App) -> Option<scrollbar::Scrollbar> {
         let table = self.table_chrome.table.as_ref()?;
@@ -513,13 +514,11 @@ impl Desktop {
         let list_widths = self.list_widths(page);
         let available = window.viewport_size().width
             - px(24.)
-            - px(
-                if self.nav.page == Page::Processes && self.details_shown() {
-                    self.details_display_width(window)
-                } else {
-                    0.
-                },
-            )
+            - px(if self.details_shown() {
+                self.details_display_width(window)
+            } else {
+                0.
+            })
             - px(if self.navigation_at_top(window) {
                 0.
             } else {
@@ -768,6 +767,8 @@ impl Desktop {
                 },
                 Some(label("connections.clearFilter")),
             ),
+            Page::Events if self.net_lists.events.is_none() => (label("events.loading"), None),
+            Page::Events => (label("events.noMatch"), Some(label("events.clearFilter"))),
             _ => (String::new(), None),
         }
     }

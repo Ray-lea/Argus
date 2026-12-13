@@ -1,0 +1,64 @@
+{
+  "column": {
+    "source": "원본",
+    "level": "수준",
+    "time": "날짜 및 시간",
+    "eventId": "이벤트 ID",
+    "log": "로그",
+    "message": "설명"
+  },
+  "level": {
+    "critical": "위험",
+    "error": "오류",
+    "warning": "경고",
+    "information": "정보",
+    "verbose": "자세한 정보"
+  },
+  "log": {
+    "application": "응용 프로그램",
+    "system": "시스템"
+  },
+  "logName": {
+    "application": "응용 프로그램 로그",
+    "system": "시스템 로그"
+  },
+  "bothLogs": "응용 프로그램 및 시스템 로그",
+  "filter": {
+    "all": "모두",
+    "allLevels": "모든 수준"
+  },
+  "span": {
+    "day": "24시간",
+    "week": "7일",
+    "month": "30일",
+    "all": "모두"
+  },
+  "visibility": {
+    "hide": "오류와 경고만 표시",
+    "show": "다른 수준의 이벤트 다시 표시"
+  },
+  "crashes": {
+    "label": "충돌"
+  },
+  "summary": "오류 {errors} · 경고 {warnings} · 전체 {total}개",
+  "filteredSummary": "{total}개 중 {visible}개 표시 · 오류 {errors} · 경고 {warnings}",
+  "note": "읽기 전용입니다. 응용 프로그램 및 시스템 로그를 읽습니다.",
+  "truncated": "선택한 기간의 기록이 많아 로그마다 최신 {limit}개만 표시합니다: {logs}",
+  "unreadable": "읽을 수 없음: {logs}",
+  "loading": "이벤트 로그를 읽는 중…",
+  "noMatch": "조건에 맞는 이벤트가 없습니다.",
+  "clearFilter": "필터 지우기",
+  "search": "원본, 이벤트 ID 또는 설명 검색",
+  "searchShort": "이벤트 검색",
+  "details": {
+    "auto": "이벤트를 선택할 때 표시",
+    "select": "이벤트를 선택하면 세부 정보와 전체 설명이 표시됩니다.",
+    "open": "세부 정보 보기",
+    "copy": "설명 복사",
+    "provider": "공급자",
+    "noDescription": "이 이벤트에는 설명이 없습니다."
+  },
+  "copied": {
+    "description": "설명"
+  }
+}

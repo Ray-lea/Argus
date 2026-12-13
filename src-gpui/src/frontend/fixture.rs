@@ -30,6 +30,7 @@ use crate::app_command::AppReply;
 use argus_app::commands::{AppInfo, HistoryUsageView};
 use argus_app::config::{BuildKind, build_kind};
 use argus_core::connections::Connection;
+use argus_core::eventlog::EventList;
 use argus_core::history::{
     HistoryChannel, HistoryEvents, HistoryFrame, HistorySeries, HistoryTable,
 };
@@ -82,6 +83,7 @@ enum Entry {
     Services(Vec<ServiceInfo>),
     Startup(Vec<StartupItem>),
     Connections(Vec<Connection>),
+    Events(EventList),
     /// What the application is, which no command answers.
     Info(AppInfo),
     /// Kept among the host's answers as the reply the command would have
@@ -238,6 +240,7 @@ fn answer(answer: Answer, given: &Value) -> Result<Entry, Refused> {
         Answer::Services => read(given).map(|(list, _)| Entry::Services(list)),
         Answer::Startup => read(given).map(|(list, _)| Entry::Startup(list)),
         Answer::Connections => read(given).map(|(list, _)| Entry::Connections(list)),
+        Answer::Events => read(given).map(|(list, _)| Entry::Events(list)),
         Answer::Settings => answered(answer, given, AppReply::Settings),
         Answer::Info => info(given),
         Answer::Privilege => answered(answer, given, AppReply::PrivilegedServiceStatus),
@@ -331,6 +334,9 @@ impl Desktop {
             }
             Entry::Connections(list) => {
                 self.set_connections(list.into_iter().map(Arc::new).collect());
+            }
+            Entry::Events(list) => {
+                self.set_events(list);
             }
             Entry::Info(info) => self.held.info = info,
             Entry::Reply(answer, reply) => {

@@ -418,6 +418,7 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
             Ok(AppReply::Unit)
         }
         AppCommand::ListStartup => Ok(AppReply::Startup(commands::list_startup(app))),
+        AppCommand::ListEvents { query } => Ok(AppReply::Events(commands::list_events(query))),
         AppCommand::SetStartupEnabled { id, enabled } => {
             commands::set_startup_enabled(id, enabled)?;
             Ok(AppReply::Unit)

@@ -1,0 +1,65 @@
+{
+  "about": "用 data 注入应用程序和系统日志。通过 keys 从 Ctrl+0 进入事件页，核对默认时间范围、详情面板的三种模式、切换行和复制、搜索焦点、眼睛按钮与级别筛选的组合、级别菜单中的崩溃筛选、描述第二行搜索、Enter 打开详情、右键复制完整描述和部分日志不可读时的显示。用 hold 和 resolve 模拟切换时间范围时旧查询才返回。检查 inspectLayout 的 page、keyboardFocus、processTree、dialog 与 lastCopy。",
+  "window": [1180, 740],
+  "steps": [
+    {
+      "control": {
+        "motion": "off",
+        "pointerOutside": true,
+        "data": {
+          "events": {
+            "records": [
+              {"log":"system","recordId":5,"time":1780040000000,"level":"critical","provider":"Microsoft-Windows-Kernel-Power","source":"Kernel-Power","eventId":41,"message":"系统已重新启动，但未先正常关机。"},
+              {"log":"application","recordId":5,"time":1780038888000,"level":"error","provider":"Application Error","source":"Application Error","eventId":1000,"message":"故障应用程序名称: Contoso.exe\n故障模块名称: Fabrikam.dll"},
+              {"log":"system","recordId":4,"time":1780038123000,"level":"warning","provider":"Microsoft-Windows-DNS-Client","source":"DNS-Client","eventId":1014,"message":"名称解析超时。"},
+              {"log":"application","recordId":4,"time":1780038000000,"level":"information","provider":"Contoso Updater","source":"Contoso Updater","eventId":100,"data":["Contoso","已完成更新"]}
+            ]
+          }
+        }
+      }
+    },
+    {"control":{"keys":["ctrl-0"]},"inspect":"layout","label":"events","expect":{"page":"events","eventSpan":"day","detailsPanel.mode":"auto","detailsPanel.shown":false,"processTree.titles":["Kernel-Power","Application Error","DNS-Client","Contoso Updater"]},"capture":"events"},
+    {"control":{"clickAnchor":"event-visibility","pointerOutside":true},"inspect":"layout","label":"eye-on","expect":{"processTree.titles":["Application Error","DNS-Client"]},"capture":"event-errors-warnings"},
+    {"control":{"preference":{"filter.events.levelFilter":"warning"}},"inspect":"layout","label":"eye-warning","expect":{"processTree.titles":["DNS-Client"]}},
+    {"control":{"clickAnchor":"event-visibility","pointerOutside":true},"inspect":"layout","label":"eye-off","expect":{"processTree.titles":["DNS-Client"]}},
+    {"control":{"preference":{"filter.events.levelFilter":"all"}},"inspect":"layout","label":"all-levels","expect":{"processTree.visibleRows":4}},
+    {"control":{"pointer":{"at":"row:0","event":"down"}},"wait":50},
+    {"control":{"pointer":{"event":"up"}},"wait":1100,"inspect":"layout","label":"panel","expect":{"detailsPanel.shown":true,"selectedRow":"Kernel-Power"},"capture":"event-panel"},
+    {"control":{"pointer":{"at":"row:0","event":"down"}},"wait":50},
+    {"control":{"pointer":{"event":"up"}},"wait":1100,"inspect":"layout","label":"deselected","expect":{"selectedRow":null,"detailsPanel.shown":false}},
+    {"control":{"pointer":{"at":"row:0","event":"double"}},"inspect":"layout","label":"double-click","expect":{"dialog.title":"Kernel-Power","selectedRow":"Kernel-Power"}},
+    {"control":{"keys":["escape"]}},
+    {"control":{"keys":["down"]},"inspect":"layout","label":"follow","expect":{"detailsPanel.shown":true,"selectedRow":"Application Error"}},
+    {"control":{"clickAnchor":"copy-event"},"inspect":"layout","label":"copy-panel","expect":{"lastCopy":"故障应用程序名称: Contoso.exe\n故障模块名称: Fabrikam.dll"}},
+    {"control":{"keys":["end"]},"inspect":"layout","label":"fallback","expect":{"selectedRow":"Contoso Updater","detailsPanel.shown":true}},
+    {"control":{"clickAnchor":"copy-event"},"inspect":"layout","label":"copy-data","expect":{"lastCopy":"Contoso\n已完成更新"}},
+    {"control":{"query":"dns"},"inspect":"layout","label":"hidden-row","expect":{"detailsPanel.shown":false,"processTree.titles":["DNS-Client"]}},
+    {"control":{"query":""},"inspect":"layout","label":"restored","expect":{"selectedRow":"Contoso Updater","detailsPanel.shown":true}},
+    {"control":{"keys":["escape"]}},
+    {"control":{"clickAnchor":"details-panel"},"inspect":"layout","label":"hide","expect":{"detailsPanel.mode":"closed","detailsPanel.shown":false}},
+    {"control":{"clickAnchor":"details-panel"},"inspect":"layout","label":"open","expect":{"detailsPanel.mode":"open","detailsPanel.shown":true}},
+    {"control":{"pointerOutside":true},"capture":"event-overview"},
+    {"control":{"clickAnchor":"event-level-warning"},"inspect":"layout","label":"warning","expect":{"processTree.titles":["DNS-Client"]},"capture":"event-level-counts"},
+    {"control":{"clickAnchor":"event-level-all"}},
+    {"control":{"detailsWidth":420,"clickAnchor":"details-panel"},"inspect":"layout","label":"automatic","expect":{"detailsPanel.mode":"auto","detailsPanel.shown":false,"detailsPanel.width":420}},
+    {"control":{"page":"processes"},"inspect":"layout","label":"process-mode","expect":{"detailsPanel.mode":"open"}},
+    {"control":{"page":"events"},"inspect":"layout","label":"return","expect":{"detailsPanel.mode":"auto","detailsPanel.width":420}},
+    {"control":{"clickAnchor":"column-filter.level"},"inspect":"menu","label":"level-menu","expect":{"state.open":true,"state.items":["全部级别","关键","错误","警告","信息","详细","","崩溃与蓝屏"]},"capture":"event-level-menu"},
+    {"control":{"keys":["up","enter"],"pointerOutside":true},"inspect":"layout","label":"crashes","expect":{"processTree.titles":["Kernel-Power","Application Error"]}},
+    {"control":{"preference":{"filter.events.logFilter":"application"}},"inspect":"layout","label":"application","expect":{"processTree.titles":["Application Error"]}},
+    {"control":{"preference":{"filter.events.levelFilter":"warning"}},"inspect":"layout","label":"no-match","expect":{"processTree.visibleRows":0},"capture":"events-empty"},
+    {"control":{"preference":{"filter.events.levelFilter":"all","filter.events.logFilter":"all","events.crashes":false}}},
+    {"control":{"keys":["ctrl-f"]},"inspect":"layout","label":"focus","expect":{"page":"events","keyboardFocus":"titleSearch"}},
+    {"control":{"keys":["escape"]}},
+    {"control":{"query":"fabrikam"},"inspect":"layout","label":"search","expect":{"processTree.titles":["Application Error"]},"capture":"event-search"},
+    {"control":{"selectRow":0}},
+    {"control":{"keys":["enter"]},"inspect":"layout","label":"details","expect":{"dialog.title":"Application Error"},"capture":"event-details"},
+    {"control":{"keys":["escape"]},"inspect":"layout","label":"closed","expect":{"dialog":null}},
+    {"control":{"rowMenu":0},"inspect":"menu","label":"event-menu","expect":{"state.items":["查看详细信息","复制"]},"capture":"event-menu"},
+    {"control":{"keys":["down","right","enter"]},"inspect":"layout","label":"copy","expect":{"lastCopy":"故障应用程序名称: Contoso.exe\n故障模块名称: Fabrikam.dll"}},
+    {"control":{"query":"","hold":{"command":"list_events","cache":"events"}},"settle":false},
+    {"control":{"preference":{"events.span":"week"}},"settle":false,"inspect":"layout","label":"new-span","expect":{"eventSpan":"week","detailsPanel.shown":false,"processTree.visibleRows":0}},
+    {"control":{"resolve":{"command":"list_events","ok":true,"value":{"records":[{"recordId":1,"source":"Old range"}]}}},"inspect":"layout","label":"stale-reply","expect":{"processTree.visibleRows":0}},
+    {"control":{"resolve":{"command":"list_events","cache":"events","ok":true,"value":{"unreadable":["system"],"records":[{"recordId":6,"time":1780040100000,"source":"Contoso Updater","eventId":101,"data":["Contoso","更新完成"]}]}}},"inspect":"layout","label":"partial","expect":{"processTree.titles":["Contoso Updater"]},"capture":"events-partial"}
+  ]
+}

@@ -1,4 +1,4 @@
-//! Rows of the service, startup and connection lists.
+//! Rows of the service, startup, connection and event lists.
 //!
 //! A list is built from its source (the page's last read) and what the page
 //! shows it with (`ListSpec`), all owned: the connection list, thousands of
@@ -11,9 +11,11 @@ use super::theme::label;
 use super::*;
 use argus_core::ProcessRow;
 use argus_core::connections::Connection;
+use argus_core::eventlog::{EventLevel, EventLog, EventRecord};
 use argus_core::i18n::Locale;
 use argus_core::services::ServiceInfo;
 use argus_core::startup::StartupItem;
+use argus_view_logic::events::EventFilter;
 use std::cmp::Ordering;
 
 /// What a connection row shows of the process that owns it.
@@ -89,10 +91,29 @@ pub(super) fn owners(processes: &[ProcessRow], connections: &[Arc<Connection>]) 
         .collect()
 }
 
+/// The event logs as one read gave them.
+#[derive(Clone, Default)]
+pub(in crate::frontend) struct EventRead {
+    /// Both logs' records, the newest first.
+    pub records: Arc<Vec<Arc<EventRecord>>>,
+    /// The logs the read took only their newest records of.
+    pub truncated: Vec<EventLog>,
+    /// The logs the read could not open.
+    pub unreadable: Vec<EventLog>,
+    /// How far back the read went.
+    pub span: EventSpan,
+    /// Whole-read totals for the footer, independent of the displayed rows.
+    pub errors: usize,
+    pub warnings: usize,
+    /// Matches before the level choice, so each shortcut predicts its result.
+    pub levels: [usize; EventLevel::ALL.len()],
+}
+
 pub(super) enum ListSource<'a> {
     Services(&'a [Arc<ServiceInfo>]),
     Startup(&'a [Arc<StartupItem>]),
     Connections(&'a [Arc<Connection>]),
+    Events(&'a mut EventRead),
 }
 
 /// What a list page shows its source with.
@@ -114,6 +135,10 @@ pub(super) struct ListSpec {
     /// the programs whose connections show, by `app_key`.
     pub grouped: bool,
     pub opened: HashSet<String>,
+    /// The event list shows only crashes and stop errors
+    /// (`EventRecord::is_crash`).
+    pub crashes: bool,
+    pub errors_and_warnings: bool,
 }
 
 /// How a row compares in the chosen order, computed once per row.
@@ -228,6 +253,29 @@ fn connection_order(c: &Connection, column: tables::ConnectionSort, owners: &Own
             .map_or(Order::Missing, |p| Order::Number(u64::from(p))),
         By::State => Order::Key(collation::key(c.state.unwrap_or(""))),
         By::Pid => Order::Number(u64::from(c.pid)),
+    }
+}
+
+fn event_order(e: &EventRecord, column: tables::EventSort, locale: Locale) -> Order {
+    use tables::EventSort as By;
+    match column {
+        // The first column: the row's title.
+        By::Source => Order::Key(collation::key(&e.source)),
+        // By severity, the least severe lowest.
+        By::Level => Order::Number(match e.level {
+            EventLevel::Verbose => 0,
+            EventLevel::Information => 1,
+            EventLevel::Warning => 2,
+            EventLevel::Error => 3,
+            EventLevel::Critical => 4,
+        }),
+        By::Time => Order::Number(u64::try_from(e.time).unwrap_or(0)),
+        By::EventId => Order::Number(u64::from(e.event_id)),
+        By::Log => {
+            let shown =
+                argus_core::i18n::text_in(locale, &format!("events.log.{}", e.log.as_str()));
+            Order::Key(collation::key_for(&locale, &shown))
+        }
     }
 }
 
@@ -428,6 +476,47 @@ pub(super) fn list_rows(spec: &ListSpec, source: ListSource<'_>, owners: &Owners
             }
             rows
         }
+        // Records have no marks: a log keeps them as written.
+        ListSource::Events(read) => {
+            let mut filter = EventFilter {
+                crashes: spec.crashes,
+                errors_and_warnings: spec.errors_and_warnings,
+                query: &query,
+                ..EventFilter::default()
+            };
+            for (column, choice) in &spec.filters {
+                match *column {
+                    "level" => {
+                        filter.level = EventLevel::ALL
+                            .into_iter()
+                            .find(|level| level.as_str() == choice);
+                    }
+                    "log" => {
+                        filter.log = EventLog::ALL.into_iter().find(|log| log.as_str() == choice);
+                    }
+                    _ => {}
+                }
+            }
+            let level = filter.level.take();
+            read.levels.fill(0);
+            let ordered: Vec<(Order, Row)> = read
+                .records
+                .iter()
+                .filter(|e| filter.shows(e))
+                .inspect(|e| read.levels[e.level as usize] += 1)
+                .filter(|e| level.is_none_or(|level| e.level == level))
+                .map(|e| {
+                    let order = match column {
+                        Some(tables::SortColumn::Event(column)) => {
+                            event_order(e, column, spec.locale)
+                        }
+                        _ => Order::Missing,
+                    };
+                    (order, Row::event(Arc::clone(e), e.key(), e.source.clone()))
+                })
+                .collect();
+            finish_ordered(ordered, spec)
+        }
     }
 }
 
@@ -605,6 +694,9 @@ impl Desktop {
             } else {
                 HashSet::new()
             },
+            crashes: page == Page::Events && self.event_crashes(),
+            errors_and_warnings: page == Page::Events
+                && self.prefs.get(event_list::ERRORS_WARNINGS, false),
         }
     }
     /// The connections' owners in the current snapshot, read again only for
@@ -763,7 +855,7 @@ impl Desktop {
     pub(in crate::frontend) fn list_page_entering(&self, cx: &App) -> bool {
         matches!(
             self.nav.page,
-            Page::Services | Page::Startup | Page::Network
+            Page::Services | Page::Startup | Page::Network | Page::Events
         ) && (self.nav.page_enter_pending || self.page_entering(cx))
     }
     /// Draws the desktop again (and installs the connection rows built
@@ -828,6 +920,8 @@ mod tests {
             visibility: None,
             grouped: false,
             opened: Default::default(),
+            crashes: false,
+            errors_and_warnings: false,
         }
     }
     fn conns_from(list: Vec<Value>) -> Vec<Arc<Connection>> {
@@ -1276,5 +1370,121 @@ mod tests {
                 !keys.is_sorted_by(|a, b| a.split('|').next() <= b.split('|').next())
             })
         );
+    }
+
+    #[test]
+    fn events_narrow_by_level_log_crashes_and_search_and_sort_by_severity() {
+        use super::tables::EventSort;
+        use argus_core::eventlog::EventRecord;
+        // The newest first, as a read gives them.
+        let source: Vec<Arc<EventRecord>> = [
+            (
+                "system",
+                5,
+                4_000,
+                "critical",
+                "Microsoft-Windows-Kernel-Power",
+                41,
+            ),
+            (
+                "application",
+                9,
+                3_000,
+                "information",
+                "Contoso Updater",
+                100,
+            ),
+            ("application", 8, 2_000, "error", "Application Error", 1000),
+            (
+                "system",
+                4,
+                1_000,
+                "warning",
+                "Service Control Manager",
+                7031,
+            ),
+        ]
+        .into_iter()
+        .map(|(log, record_id, time, level, provider, id)| {
+            let source = argus_core::eventlog::shown_source(provider, None);
+            let value = json!({"log": log, "recordId": record_id, "time": time, "level": level,
+                               "provider": provider, "source": source, "eventId": id});
+            Arc::new(serde_json::from_value(value).unwrap())
+        })
+        .collect();
+        let mut read = super::EventRead {
+            records: Arc::new(source),
+            ..Default::default()
+        };
+        let mut shown = |sort: Option<(EventSort, bool)>,
+                         filters: Vec<(&'static str, String)>,
+                         crashes: bool,
+                         query: &str| {
+            let mut list_spec = spec("localPort", false, query, json!({}));
+            list_spec.page = Page::Events;
+            list_spec.sort = sort.map(|(column, descending)| Sort {
+                key: SortColumn::Event(column),
+                descending,
+            });
+            list_spec.filters = filters;
+            list_spec.crashes = crashes;
+            list_rows(
+                &list_spec,
+                ListSource::Events(&mut read),
+                &Default::default(),
+            )
+            .into_iter()
+            .map(|row| {
+                assert!(matches!(row.kind, RowKind::Event(_)));
+                // Named here by log and number, without the time the key ends with.
+                row.key.rsplit_once('|').unwrap().0.to_owned()
+            })
+            .collect::<Vec<_>>()
+        };
+        let newest = Some((EventSort::Time, true));
+        assert_eq!(
+            shown(newest, Vec::new(), false, ""),
+            ["system|5", "application|9", "application|8", "system|4"]
+        );
+        assert_eq!(
+            shown(newest, vec![("log", "system".into())], false, ""),
+            ["system|5", "system|4"]
+        );
+        assert_eq!(
+            shown(
+                newest,
+                vec![("level", "error".into()), ("log", "application".into())],
+                false,
+                ""
+            ),
+            ["application|8"]
+        );
+        // A crash or a stop error, and a search by source or event ID.
+        assert_eq!(
+            shown(newest, Vec::new(), true, ""),
+            ["system|5", "application|8"]
+        );
+        assert_eq!(
+            shown(newest, Vec::new(), false, "kernel-power"),
+            ["system|5"]
+        );
+        assert_eq!(shown(newest, Vec::new(), false, "7031"), ["system|4"]);
+        // The most severe first, the oldest first.
+        assert_eq!(
+            shown(Some((EventSort::Level, true)), Vec::new(), false, ""),
+            ["system|5", "application|8", "system|4", "application|9"]
+        );
+        assert_eq!(
+            shown(Some((EventSort::Time, false)), Vec::new(), false, ""),
+            ["system|4", "application|8", "application|9", "system|5"]
+        );
+        shown(
+            newest,
+            vec![("level", "error".into()), ("log", "application".into())],
+            false,
+            "",
+        );
+        // Changing the level would also offer the other application record.
+        assert_eq!(read.levels, [0, 1, 0, 1, 0]);
     }
 }
