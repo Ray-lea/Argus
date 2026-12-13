@@ -373,28 +373,33 @@ pub(super) fn validate_installation(programs: &Path) -> Result<()> {
     if found { Ok(()) } else { Err(LEGACY_LAYOUT) }
 }
 
-/// The version the official setup registered for uninstall, in either view.
-/// Only decides whether its uninstall may run before a repeated install
-/// (`plan::install_or_repair`); nothing else is read from the record.
-pub(super) fn registered_version() -> Option<(u32, u32, u32, u32)> {
-    [KEY_WOW64_64KEY, KEY_WOW64_32KEY]
-        .into_iter()
-        .find_map(|view| {
-            let mut key = HKEY::default();
-            unsafe {
-                RegOpenKeyExW(
-                    HKEY_LOCAL_MACHINE,
-                    PCWSTR(wide(UNINSTALL).as_ptr()),
-                    Some(REG_OPTION_OPEN_LINK.0),
-                    KEY_QUERY_VALUE | view,
-                    &mut key,
-                )
-            }
-            .ok()
-            .ok()?;
-            let key = Key(key);
-            super::plan::parse_version(string(key.0, "DisplayVersion").ok()?.trim())
-        })
+pub(super) type Registration = Result<Option<(u32, u32, u32, u32)>>;
+
+/// Only a parsed version is safe to log or compare. An unreadable registration
+/// in either view must not grant permission to remove another version.
+pub(super) fn registration() -> Registration {
+    let mut newest = None;
+    for view in [KEY_WOW64_64KEY, KEY_WOW64_32KEY] {
+        let mut key = HKEY::default();
+        let status = unsafe {
+            RegOpenKeyExW(
+                HKEY_LOCAL_MACHINE,
+                PCWSTR(wide(UNINSTALL).as_ptr()),
+                Some(REG_OPTION_OPEN_LINK.0),
+                KEY_QUERY_VALUE | view,
+                &mut key,
+            )
+        };
+        if status.0 == 2 {
+            continue;
+        }
+        status.ok().map_err(crate::util::win)?;
+        let key = Key(key);
+        let text = string(key.0, "DisplayVersion")?;
+        let version = super::plan::parse_version(text.trim()).ok_or(13u32)?;
+        newest = newest.max(Some(version));
+    }
+    Ok(newest)
 }
 
 #[cfg(test)]

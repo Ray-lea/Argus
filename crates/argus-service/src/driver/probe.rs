@@ -18,6 +18,7 @@ use super::legacy;
 use super::plan::{
     Plan, missing_image_plan, missing_node_plan, package_version, plan, reuse_or_inspect,
 };
+use super::store;
 use super::{
     FOREIGN_DRIVER, FOREIGN_DRIVER_DRIVER_PATH, FOREIGN_DRIVER_IDENTITY,
     FOREIGN_DRIVER_SERVICE_TYPE, FOREIGN_DRIVER_THIRD_PARTY_LOCATION, LEGACY_LAYOUT, MIN_VERSION,
@@ -52,6 +53,7 @@ pub(super) struct Inspection {
     pub(super) legacy_image_bytes: Option<u64>,
     pub(super) legacy_image_sha256: Option<String>,
     pub(super) device: Option<device::State>,
+    pub(super) bound_package: Option<Result<store::BoundPackage>>,
     pub(super) device_version: Option<u32>,
     pub(super) image_path: Option<PathBuf>,
     pub(super) failed_path: Option<PathBuf>,
@@ -59,6 +61,20 @@ pub(super) struct Inspection {
 }
 
 impl Inspection {
+    fn store_image_missing(&mut self) -> bool {
+        self.bound_package = self
+            .device
+            .as_ref()
+            .and_then(device::State::single_node)
+            .map(store::inspect);
+        if matches!(&self.bound_package, Some(Ok(package)) if package.missing_sys) {
+            self.stage = "bound driver package missing PawnIO.sys";
+            true
+        } else {
+            false
+        }
+    }
+
     pub(super) fn summary(&self, result: &Result<Plan>) -> String {
         let outcome = match result {
             Ok(Plan::Ready) => "ready".into(),
@@ -96,6 +112,17 @@ impl Inspection {
             self.device,
             self.device_version
         );
+        if let Some(package) = &self.bound_package {
+            match package {
+                Ok(package) => {
+                    summary += &format!(
+                        "; published_inf={}; store_image_missing={}",
+                        package.published_inf, package.missing_sys
+                    )
+                }
+                Err(code) => summary += &format!("; bound_package_error={code:#010x}"),
+            }
+        }
         if let Some(path) = &self.image_path {
             summary += &format!("; image_path={}", argus_core::diagnostics::path(path));
         }
@@ -347,7 +374,7 @@ pub(super) enum PinnedImage<H> {
 
 /// Keep every directory below the known protected root pinned while reading
 /// the version and, for a stopped driver, until StartService finishes.
-fn pin_image(
+pub(super) fn pin_image(
     path: &Path,
     windows: &Path,
     programs: &Path,
@@ -729,7 +756,24 @@ pub(super) fn inspect_with_trace(
                 trace.stage = "QueryServiceStatusEx";
             })?;
             trace.service_state = Some(status.dwCurrentState.0);
-            return missing_image_plan(status.dwCurrentState).map(|plan| (plan, Vec::new()));
+            let plan = missing_image_plan(status.dwCurrentState)?;
+            // Setup can leave ImagePath pointing at System32\drivers even
+            // though the failing device is bound to an incomplete store package.
+            trace.device = device::inspect().ok();
+            if let Some(device) = &trace.device {
+                match device.check(false) {
+                    Err(super::DRIVER_LOAD_FAILED) => {
+                        if trace.store_image_missing() {
+                            return Err(super::STORE_IMAGE_MISSING);
+                        }
+                    }
+                    Err(code @ (super::DEVICE_DISABLED | super::REBOOT_REQUIRED)) => {
+                        return Err(code);
+                    }
+                    _ => {}
+                }
+            }
+            return Ok((plan, Vec::new()));
         }
     };
     let Some(version) = image_version(&path, trace)? else {
@@ -754,7 +798,12 @@ pub(super) fn inspect_with_trace(
             trace.stage = "inspection complete";
             return missing_node_plan(version, package_version()).map(|plan| (plan, pins));
         }
-        device.check(running)?;
+        if let Err(code) = device.check(running) {
+            if code == super::DRIVER_LOAD_FAILED && !running && trace.store_image_missing() {
+                return Err(super::STORE_IMAGE_MISSING);
+            }
+            return Err(code);
+        }
     }
     trace.stage = "inspection complete";
     Ok((plan(true, compatible, running), pins))
@@ -775,6 +824,8 @@ pub fn diagnostic_status() -> String {
                 Ok(Plan::Install)
             }
         });
+    let registration = legacy::registration();
+    let result = result.and_then(|plan| super::plan::check_registration(plan, || registration));
     let service = match crate::status() {
         Ok(status) => format!(
             "privileged_service={}; authorized={}; service_issue={}",
@@ -785,7 +836,7 @@ pub fn diagnostic_status() -> String {
         Err(error) => format!("privileged_service_query={}", error.diagnostic()),
     };
     format!(
-        "elevated={}; {service}; {}",
+        "elevated={}; {service}; uninstall={registration:?}; {}",
         argus_core::privilege::is_elevated(),
         trace.summary(&result)
     )

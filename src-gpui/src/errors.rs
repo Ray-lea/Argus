@@ -288,6 +288,10 @@ pub(crate) fn format_driver_error(error: &DriverError) -> String {
         DriverError::UnsafeSetupPath => tr!("sensorSetup.unsafeSetupPath"),
         DriverError::LegacyLayout => tr!("sensorSetup.legacyLayout"),
         DriverError::DeviceDisabled => tr!("sensorSetup.deviceDisabled"),
+        DriverError::StoreImageMissing => tr!("sensorSetup.storeImageMissing"),
+        DriverError::DriverLoadFailed => tr!("sensorSetup.driverLoadFailed"),
+        DriverError::InstallConflict => tr!("sensorSetup.installConflict"),
+        DriverError::NewerInstalled => tr!("sensorSetup.newerInstalled"),
         DriverError::MissingDriverImage { path: Some(path) } => {
             tr!("sensorSetup.missingDriverImagePath", path = path)
         }
@@ -618,6 +622,10 @@ pub(crate) fn driver_error_help(error: &DriverError) -> Option<Help> {
         DriverError::UnsafeSetupPath => Some(Help::Folders),
         DriverError::WritableDriverStore => Some(Help::FolderWritable),
         DriverError::DeviceDisabled
+        | DriverError::StoreImageMissing
+        | DriverError::DriverLoadFailed
+        | DriverError::InstallConflict
+        | DriverError::NewerInstalled
         | DriverError::MissingDriverImage { .. }
         | DriverError::NotReady => Some(Help::SensorDevice),
         DriverError::Service { issue } => service_issue_help(issue),
@@ -713,6 +721,22 @@ mod tests {
         );
         assert_eq!(service_issue_help(&ServiceIssue::Os { code: 2 }), None);
         assert_eq!(service_issue_help(&ServiceIssue::Canceled), None);
+    }
+
+    #[test]
+    fn pawnio_repair_errors_are_distinct_and_link_to_device_help() {
+        let mut seen = std::collections::HashSet::new();
+        for error in [
+            DriverError::StoreImageMissing,
+            DriverError::DriverLoadFailed,
+            DriverError::InstallConflict,
+            DriverError::NewerInstalled,
+        ] {
+            let message = format_driver_error(&error);
+            assert!(!message.is_empty() && !message.contains("sensorSetup."));
+            assert!(seen.insert(message));
+            assert_eq!(driver_error_help(&error), Some(Help::SensorDevice));
+        }
     }
 
     #[test]
