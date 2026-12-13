@@ -109,7 +109,7 @@ export default function Shortcuts({
   history,
   onClose,
 }: {
-  pages: [string, string, UiIcon][];
+  pages: [string, string, UiIcon, number][];
   history: boolean;
   onClose: () => void;
 }) {
@@ -135,14 +135,14 @@ export default function Shortcuts({
           <div className="a-shortcut-cards">{cards}</div>
           <div className="a-shortcuts-pages-head">
             <b>切换页面</b>
-            <Keys keys={`Ctrl+1–${pages.length}`} />
+            <Keys keys="Ctrl+0–9" />
           </div>
           <div className="a-shortcuts-pages">
-            {pages.map(([id, name, icon], i) => (
+            {pages.map(([id, name, icon, digit]) => (
               <span key={id}>
                 <Icon name={icon} size={15} />
                 <span data-i18n="nav">{name}</span>
-                <Keys keys={`Ctrl+${i + 1}`} />
+                <Keys keys={`Ctrl+${digit}`} />
               </span>
             ))}
           </div>

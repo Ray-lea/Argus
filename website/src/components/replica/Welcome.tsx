@@ -359,7 +359,7 @@ export default function Welcome({
               parts={{
                 keys: (
                   <span className="a-onboarding-keys">
-                    <Keycaps keys={["Ctrl", "1"]} />–<Keycaps keys={["9"]} />
+                    <Keycaps keys={["Ctrl", "0"]} />–<Keycaps keys={["9"]} />
                   </span>
                 ),
                 cycle: <Keycaps keys={["Ctrl", "Tab"]} />,

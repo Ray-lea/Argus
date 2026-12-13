@@ -6388,7 +6388,8 @@ button.a-th:active {
 }
 .a-services .a-list-edge,
 .a-startup .a-list-edge,
-.a-connections .a-list-edge {
+.a-connections .a-list-edge,
+.a-events .a-list-edge {
   position: absolute;
   right: -3px;
   top: 0;

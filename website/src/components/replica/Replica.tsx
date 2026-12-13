@@ -63,6 +63,7 @@ import type {
   UserGrouping,
   VitalsMode,
 } from "./Pages";
+import type { EventRecord, EventView } from "./eventLog";
 import type { PerformancePages } from "./Performance";
 import {
   buildRows,
@@ -91,11 +92,13 @@ import { Button, revealMenuRow, scaleOf, Segments, slideIn, useIsoLayoutEffect }
 const IS_PROD = process.env.NODE_ENV === "production";
 const loadPages = () => import("./Pages");
 const loadHistory = () => import("./History");
+const loadEvents = () => import("./Events");
 const loadComponents = () => import("./Components");
 const loadPerformance = () => import("./Performance");
 const preloadPage = (id: Page) => {
   if (id === "performance") void loadPerformance();
   else if (id === "history") void loadHistory();
+  else if (id === "events") void loadEvents();
   else if (id === "components") void loadComponents();
   else if (id !== "processes") void loadPages();
 };
@@ -148,16 +151,18 @@ function useLater<T>(load: () => Promise<T>, needed: boolean, prefetch = true): 
   return loaded;
 }
 
-const pages: [Page, string, UiIcon][] = [
-  ["processes", "进程", "processes"],
-  ["performance", "性能", "pulse"],
-  ["services", "服务", "services"],
-  ["startup", "启动", "power"],
-  ["connections", "连接", "globe"],
-  ["history", "历史", "history"],
-  ["components", "组件", "blocks"],
-  ["settings", "设置", "settings"],
-  ["about", "关于", "info"],
+// Shortcut digits stay with their pages, independent of navigation order (Page::digit).
+const pages: [Page, string, UiIcon, number][] = [
+  ["processes", "进程", "processes", 1],
+  ["performance", "性能", "pulse", 2],
+  ["services", "服务", "services", 3],
+  ["startup", "启动", "power", 4],
+  ["connections", "连接", "globe", 5],
+  ["history", "历史", "history", 6],
+  ["events", "事件", "events", 0],
+  ["components", "组件", "blocks", 7],
+  ["settings", "设置", "settings", 8],
+  ["about", "关于", "info", 9],
 ];
 const critical = new Set([4, 148, 2864, 520, 812, 916, 904, 1004, 1068, 1088]);
 // Executables that host other programs: a rule on one reaches them all (dialogs.rs `SHARED_HOSTS`).
@@ -172,6 +177,7 @@ const searchHint: Partial<Record<Page, string>> = {
   services: "搜索服务名称、描述或 PID",
   startup: "搜索名称、发布者或命令",
   connections: "端口、地址或进程，例如 8080",
+  events: "搜索来源、事件 ID 或描述",
 };
 const priorities: [string, string][] = [
   ["realtime", "实时"],
@@ -199,6 +205,7 @@ type Dialog =
   | { kind: "rule"; row: Row }
   | { kind: "columns" }
   | { kind: "shortcuts"; history?: boolean }
+  | { kind: "event"; record: EventRecord }
   | { kind: "welcome" }
   | { kind: "whatsnew" }
   | ({ kind: "ask" } & Ask)
@@ -283,6 +290,11 @@ export default function Replica({
   // When the details pane shows, as the app's toolbar button cycles it:
   // always, while a process is selected, or never.
   const [detailsMode, setDetailsMode] = useState<DetailsMode>("open");
+  const [events, setEvents] = useState<EventView>({
+    span: "day", level: "all", log: "all", crashes: false, errorsOnly: false,
+    selected: null, mode: "auto",
+  });
+  const changeEvents = (patch: Partial<EventView>) => setEvents((view) => ({ ...view, ...patch }));
   // The pane slides in when it is opened, not when the page is shown again.
   const [paneEnters, setPaneEnters] = useState(false);
   const [open, setOpen] = useState<Set<string>>(() => new Set());
@@ -382,6 +394,7 @@ export default function Replica({
   );
   const { Services, Startup, Connections, Settings, About, VisibilityDialog, Shortcuts, Welcome, WhatsNew } = later ?? {};
   const History = useLater(loadHistory, page === "history", false)?.default;
+  const eventPage = useLater(loadEvents, page === "events", false);
   const Components = useLater(loadComponents, page === "components", false)?.default;
   const Performance = useLater(loadPerformance, page === "performance", IS_PROD)?.default;
   const sampled = page === "processes" || page === "performance";
@@ -1271,9 +1284,10 @@ export default function Replica({
     const target = event.target as HTMLElement;
     const typing = target.closest("input, textarea, [role=combobox], [role=menu]");
     if (event.key === "Control" && !event.repeat && sampled && !dialog) setCtrlHeld(true);
-    if (event.ctrlKey && !event.altKey && /^[1-9]$/.test(event.key)) {
+    const shortcut = event.ctrlKey && !event.altKey && pages.find(([, , , digit]) => event.key === String(digit));
+    if (shortcut) {
       event.preventDefault();
-      go(pages[Number(event.key) - 1][0]);
+      go(shortcut[0]);
     } else if (event.ctrlKey && !event.altKey && event.key === "Tab" && !dialog) {
       // The next or previous page in the navigation's order, round from the
       // other end (most browsers keep Ctrl+Tab for their own tabs).
@@ -1301,7 +1315,7 @@ export default function Replica({
       event.ctrlKey &&
       !event.altKey &&
       event.key.toLowerCase() === "c" &&
-      (page === "services" || page === "startup" || page === "connections") &&
+      (page === "services" || page === "startup" || page === "connections" || page === "events") &&
       !typing &&
       !getSelection()?.toString()
     ) {
@@ -1343,6 +1357,7 @@ export default function Replica({
       else if (dialog) setDialog(null);
       else if (target === search.current && (queries[page] ?? "")) setQueries((q) => ({ ...q, [page]: "" }));
       else if (page === "processes" && selected) setSelected(null);
+      else if (page === "events" && events.selected !== null) changeEvents({ selected: null });
     }
   };
   const s = sampleAt(tick);
@@ -1384,6 +1399,34 @@ export default function Replica({
     setHideSystem((h) => ({ ...h, [list]: false }));
     setQueries((q) => ({ ...q, [list]: "" }));
   };
+  const panelMode = page === "events" ? events.mode : detailsMode;
+  const setPanelMode = (mode: DetailsMode) => page === "events" ? changeEvents({ mode }) : chooseDetails(mode);
+  const panelLabel = (mode: DetailsMode) =>
+    page === "events" && mode === "auto" ? "选中事件时显示" : DETAILS_MODE_NAMES[mode];
+  const panelButton = (
+    <span
+      data-details
+      onContextMenu={(event) => {
+        event.preventDefault();
+        showMenu(
+          { x: event.clientX, y: event.clientY },
+          DETAILS_MODES.map((mode) => ({
+            label: panelLabel(mode),
+            checked: panelMode === mode,
+            run: () => setPanelMode(mode),
+          })),
+        );
+      }}
+    >
+      <Button
+        icon={panelMode === "auto" ? "panelAuto" : "panel"}
+        title={`详细信息面板：${panelLabel(panelMode)}\n单击改为“${panelLabel(nextDetails(panelMode))}”，右键可直接选择`}
+        label="详细信息面板"
+        pressed={panelMode !== "closed"}
+        onClick={() => setPanelMode(nextDetails(panelMode))}
+      />
+    </span>
+  );
   const controls =
     page === "processes" ? (
       <>
@@ -1401,28 +1444,7 @@ export default function Replica({
           ]}
         />
         {hideToggle}
-        <span
-          data-details
-          onContextMenu={(event) => {
-            event.preventDefault();
-            showMenu(
-              { x: event.clientX, y: event.clientY },
-              DETAILS_MODES.map((mode) => ({
-                label: DETAILS_MODE_NAMES[mode],
-                checked: detailsMode === mode,
-                run: () => chooseDetails(mode),
-              })),
-            );
-          }}
-        >
-          <Button
-            icon={detailsMode === "auto" ? "panelAuto" : "panel"}
-            title={`详细信息面板：${DETAILS_MODE_NAMES[detailsMode]}\n单击改为“${DETAILS_MODE_NAMES[nextDetails(detailsMode)]}”，右键可直接选择`}
-            label="详细信息面板"
-            pressed={detailsMode !== "closed"}
-            onClick={() => chooseDetails(nextDetails(detailsMode))}
-          />
-        </span>
+        {panelButton}
       </>
     ) : page === "services" ? (
       <>
@@ -1463,6 +1485,30 @@ export default function Replica({
           ]}
         />
         {hideToggle}
+      </>
+    ) : page === "events" ? (
+      <>
+        <Segments<EventView["span"]>
+          key="events"
+          label="时间范围"
+          value={events.span}
+          onChange={(span) => span !== events.span && changeEvents({ span, selected: null })}
+          items={[
+            { value: "day", label: "24 小时" },
+            { value: "week", label: "7 天", tour: "event-week" },
+            { value: "month", label: "30 天" },
+            { value: "all", label: "全部" },
+          ]}
+        />
+        <Button
+          icon="eyeOff"
+          className="a-hide-system"
+          title={events.errorsOnly ? "恢复显示其他级别的事件" : "仅显示错误和警告"}
+          pressed={events.errorsOnly}
+          tour="event-visibility"
+          onClick={() => changeEvents({ errorsOnly: !events.errorsOnly })}
+        />
+        {panelButton}
       </>
     ) : page === "history" ? (
       <>
@@ -1947,6 +1993,18 @@ export default function Replica({
                     onCopy={copy}
                   />
                 )}
+                {page === "events" && eventPage && (
+                  <eventPage.Events
+                    view={events}
+                    onChange={changeEvents}
+                    query={queries.events ?? ""}
+                    onClearQuery={() => setQueries((q) => ({ ...q, events: "" }))}
+                    onFilterMenu={filterMenu}
+                    onMenu={(event, items) => showMenu({ x: event.clientX, y: event.clientY }, items)}
+                    onOpen={(record) => setDialog({ kind: "event", record })}
+                    onCopy={copy}
+                  />
+                )}
                 {page === "history" && History && (
                   <History onMenu={(e,items)=>showMenu({x:e.clientX,y:e.clientY},items)}
                     range={historyRange} interval={interval} running={running} pace={motion} smooth={motion!=="step"} animate={uiMotion}
@@ -2115,6 +2173,9 @@ export default function Replica({
               }
             }}
           >
+            {dialog.kind === "event" && eventPage && (
+              <eventPage.EventDialog record={dialog.record} onCopy={copy} onClose={() => setDialog(null)} />
+            )}
             {dialog.kind === "shortcuts" && Shortcuts && (
               <Shortcuts pages={pages} history={!!dialog.history} onClose={() => setDialog(null)} />
             )}
@@ -2533,7 +2594,7 @@ const Navigation = memo(function Navigation({
         </button>
       )}
       <nav className="a-nav a-nav-tabs" ref={tabs} aria-label="页面" role="tablist">
-        {pages.map(([id, label, icon], i) => (
+        {pages.map(([id, label, icon, digit]) => (
           <span key={id} style={{ display: "contents" }}>
             {/* Components, Settings and About sit apart at the end (layout.rs). */}
             {id === "components" && <span className="a-nav-spacer" />}
@@ -2542,7 +2603,7 @@ const Navigation = memo(function Navigation({
               role="tab"
               aria-selected={page === id}
               aria-current={page === id ? "page" : undefined}
-              title={`${label}（Ctrl+${i + 1}）`}
+              title={`${label}（Ctrl+${digit}）`}
               data-tour={"nav-" + id}
               data-i18n="nav"
               onPointerEnter={IS_PROD ? () => preloadPage(id) : undefined}

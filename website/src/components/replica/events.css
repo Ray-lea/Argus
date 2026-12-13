@@ -1,0 +1,97 @@
+/* The list and its header scroll together horizontally. The details pane and
+   the empty state stay inside the visible part of the window. */
+.a-work.a-events {
+  flex-direction: column;
+  overflow: clip;
+}
+.a-events .a-work-clip {
+  min-height: 0;
+  border-radius: 7px 7px 0 0;
+}
+.a-event-scroll {
+  display: grid;
+  grid-template-columns: 100%;
+  grid-template-rows: 100%;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior: contain;
+}
+.a-events .a-table {
+  --source: var(--col-source, 182px);
+  --level: var(--col-level, 112px);
+  --time: var(--col-time, 168px);
+  --id: var(--col-id, 94px);
+  --log: var(--col-log, 114px);
+  --cols: var(--source) var(--level) var(--time) var(--id) var(--log) minmax(0, 1fr);
+  grid-area: 1 / 1;
+  min-width: calc(var(--source) + var(--level) + var(--time) + var(--id) + var(--log) + 160px);
+}
+.a-event-scroll .a-empty {
+  grid-area: 1 / 1;
+  position: sticky;
+  left: 0;
+  margin-top: 42px;
+  height: auto;
+}
+.a-events .a-tbody {
+  position: relative;
+  padding-inline-start: 4px;
+}
+.a-events .a-list-foot span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.a-events .a-list-foot span:first-child {
+  flex-shrink: 0;
+  max-width: 100%;
+}
+.a-event-level {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.a-event-level [data-level="critical"],
+.a-event-level [data-level="error"] { background: var(--a-danger); }
+.a-event-level [data-level="warning"] { background: var(--a-io); }
+.a-event-level [data-level="information"] { background: var(--a-cpu); }
+.a-events .a-facts,
+.a-dialog.is-event .a-facts {
+  margin-top: 14px;
+  user-select: text;
+}
+.a-event-description {
+  margin: 0;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.a-event-overview p {
+  margin: 0;
+  color: var(--a-ink-2);
+}
+.a-event-overview button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.a-event-overview button:hover { background: var(--a-hover); }
+.a-event-overview button[aria-pressed="true"] {
+  color: var(--a-accent);
+  background: color-mix(in srgb, var(--a-accent) 15%, transparent);
+}
+.a-dialog.is-event { width: min(640px, 100%); }
+.a-dialog.is-event h4 {
+  margin: 16px 0 6px;
+  font-size: inherit;
+  font-weight: 500;
+}

@@ -16,6 +16,7 @@ export type Page =
   | "startup"
   | "connections"
   | "history"
+  | "events"
   | "components"
   | "settings"
   | "about";

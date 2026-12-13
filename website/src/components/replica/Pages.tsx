@@ -91,11 +91,12 @@ export type AnchorMenu = (anchor: string, at: { x: number; y: number }, items: M
 // A column's filter in its header, as a spreadsheet's (header.rs `header_filter`):
 // a button at the header's end drops the choices down; while one narrows the
 // list it shows a funnel in the accent.
-function ColumnFilter<T extends string>({
+export function ColumnFilter<T extends string>({
   column,
   anchor,
   value,
   choices,
+  extra,
   onChange,
   onMenu,
 }: {
@@ -103,10 +104,11 @@ function ColumnFilter<T extends string>({
   anchor: string;
   value: T;
   choices: [T, string][];
+  extra?: MenuEntry[];
   onChange: (value: T) => void;
   onMenu: AnchorMenu;
 }) {
-  const active = value !== choices[0][0];
+  const active = value !== choices[0][0] || extra?.some((item) => item !== "-" && item.checked);
   return (
     <button
       type="button"
@@ -118,7 +120,8 @@ function ColumnFilter<T extends string>({
       onPointerDown={(event) => event.stopPropagation()}
       onClick={(event) => {
         const box = event.currentTarget.getBoundingClientRect();
-        const items = choices.map(([choice, label]) => ({ label, checked: choice === value, run: () => onChange(choice) }));
+        const items: MenuEntry[] = choices.map(([choice, label]) => ({ label, checked: choice === value, run: () => onChange(choice) }));
+        if (extra?.length) items.push("-", ...extra);
         onMenu(anchor, { x: box.left, y: box.bottom + 4 * scaleOf(event.currentTarget) }, items, event.detail === 0);
       }}
     >
@@ -126,7 +129,7 @@ function ColumnFilter<T extends string>({
     </button>
   );
 }
-function Header<K extends string>({
+export function Header<K extends string>({
   cols,
   sort,
   onSort,
@@ -172,7 +175,7 @@ let sharedListCanvas: CanvasRenderingContext2D | null | undefined;
 let lastListFont = "";
 const sharedListWidths = new Map<string, number>();
 
-function sorted<T>(rows: T[], value: (row: T) => string | number, desc: boolean) {
+export function sorted<T>(rows: T[], value: (row: T) => string | number, desc: boolean) {
   const loc = dateLocale(language());
   let collator = listCollators.get(loc);
   if (!collator) {
@@ -1055,6 +1058,7 @@ const pageGlyphs: Record<string, UiIcon> = {
   startup: "power",
   connections: "globe",
   history: "history",
+  events: "events",
 };
 const sections: [string, string, UiIcon][] = [
   ["language", "语言与外观", "globe"],
@@ -1531,6 +1535,7 @@ export function Settings({
                 { value: "startup", label: "启动" },
                 { value: "connections", label: "连接" },
                 { value: "history", label: "历史" },
+                { value: "events", label: "事件" },
               ]}
             />
           </Setting>
