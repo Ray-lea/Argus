@@ -687,9 +687,11 @@ impl Desktop {
         }
     }
     pub(in crate::frontend) fn process_columns_diagnostics(&self, cx: &App) -> Value {
-        // The page's table where it sizes its columns by their contents,
-        // else the process list's.
-        let page = if fills(self.nav.page) {
+        // The current list page's table, or the process list's from other pages.
+        let page = if matches!(
+            self.nav.page,
+            Page::Services | Page::Startup | Page::Network
+        ) {
             self.nav.page
         } else {
             Page::Processes
@@ -729,8 +731,15 @@ impl Desktop {
         let scroll = table.map(|table| {
             let state = table.read(cx);
             let handle = state.horizontal_scroll_handle.as_ref();
-            json!({"x":f32::from(handle.offset().x),"maxX":f32::from(handle.max_offset().x),
-                "y":f32::from(state.vertical_scroll_handle.0.borrow().base_handle.offset().y)})
+            let clean = |v: Pixels| {
+                let v = f32::from(v);
+                if v == 0. { 0. } else { v }
+            };
+            json!({
+                "x": clean(handle.offset().x),
+                "maxX": clean(handle.max_offset().x),
+                "y": clean(state.vertical_scroll_handle.0.borrow().base_handle.offset().y),
+            })
         });
         // The groups, the headings held at the top and the name beside the scrollbar.
         let groups = table.map(|table| {

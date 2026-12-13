@@ -1,0 +1,23 @@
+{
+  "about": "最小窄窗口（640×520）下服务、启动与连接列表的横向滚动条与横向滚动：使用 page、pointerOutside、wheel（含 shift）与 nativeResize 控制，配合 inspect columns 的 state.page、state.scroll.x 与 state.scroll.maxX 字段，核对列总宽溢出时在底部常占轨道中显示横向滑块、Shift+滚轮可向右查看最右侧列，以及拉宽窗口至 1000×520 后 maxX 归零并隐藏横向滑块。",
+  "window": [640, 520],
+  "steps": [
+    { "control": { "page": "services", "pointerOutside": true }, "wait": 150, "inspect": "columns", "label": "services-narrow", "capture": "services-narrow",
+      "expect": { "state.page": "services", "state.scroll.x": 0 }, "expectNot": { "state.scroll.maxX": 0 } },
+    { "control": { "wheel": { "x": 380, "y": 260, "lines": -14, "shift": true } } },
+    { "control": { "pointerOutside": true }, "inspect": "columns", "label": "services-scrolled", "capture": "services-scrolled",
+      "expect": { "state.page": "services" }, "expectNot": { "state.scroll.x": 0 } },
+    { "control": { "page": "startup", "pointerOutside": true }, "wait": 150, "inspect": "columns", "label": "startup-narrow", "capture": "startup-narrow",
+      "expect": { "state.page": "startup", "state.scroll.x": 0 }, "expectNot": { "state.scroll.maxX": 0 } },
+    { "control": { "wheel": { "x": 380, "y": 260, "lines": -14, "shift": true } } },
+    { "control": { "pointerOutside": true }, "inspect": "columns", "label": "startup-scrolled", "capture": "startup-scrolled",
+      "expect": { "state.page": "startup" }, "expectNot": { "state.scroll.x": 0 } },
+    { "control": { "page": "network", "pointerOutside": true }, "wait": 150, "inspect": "columns", "label": "connections-narrow", "capture": "connections-narrow",
+      "expect": { "state.page": "network", "state.scroll.x": 0 }, "expectNot": { "state.scroll.maxX": 0 } },
+    { "control": { "wheel": { "x": 380, "y": 260, "lines": -14, "shift": true } } },
+    { "control": { "pointerOutside": true }, "inspect": "columns", "label": "connections-scrolled", "capture": "connections-scrolled",
+      "expect": { "state.page": "network" }, "expectNot": { "state.scroll.x": 0 } },
+    { "control": { "page": "services", "nativeResize": [1000, 520], "pointerOutside": true }, "inspect": "columns", "label": "services-wide", "capture": "services-wide",
+      "expect": { "state.page": "services", "state.scroll.x": 0, "state.scroll.maxX": 0 } }
+  ]
+}

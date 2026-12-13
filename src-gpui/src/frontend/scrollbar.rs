@@ -186,16 +186,22 @@ impl Scrollbar {
                 ),
                 size(px(SIZE), visible - self.margin.0 - self.margin.1),
             ),
-            Axis::Horizontal => Bounds::new(
-                point(
-                    viewport.left() + border + self.margin.0,
-                    match &self.rail_below {
-                        Some(above) => above.bounds().bottom(),
-                        None => viewport.bottom() - border - px(SIZE),
-                    },
-                ),
-                size(visible - self.margin.0 - self.margin.1, px(SIZE)),
-            ),
+            Axis::Horizontal => {
+                let top = match &self.rail_below {
+                    Some(above) => {
+                        let bounds = above.bounds();
+                        if bounds.size.height <= px(0.) {
+                            return None;
+                        }
+                        bounds.bottom()
+                    }
+                    None => viewport.bottom() - border - px(SIZE),
+                };
+                Bounds::new(
+                    point(viewport.left() + border + self.margin.0, top),
+                    size(visible - self.margin.0 - self.margin.1, px(SIZE)),
+                )
+            }
         };
         let track_length = f32::from(match self.axis {
             Axis::Vertical => track.size.height,

@@ -73,13 +73,13 @@ impl Render for TableFrame {
         use gpui_kit::base::actions::{
             SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectUp,
         };
-        let bottom = if processes { scrollbar::SIZE } else { 0. };
         div()
             .relative()
             .size_full()
-            // The process table keeps a rail for sideways scrolling below its
-            // rows, even when the columns fit (`.hscroll`).
-            .when(processes, |d| d.pb(px(scrollbar::SIZE)))
+            // Every table keeps a fixed rail for sideways scrolling below its
+            // rows, even when the columns fit (`.hscroll`), so resizing across
+            // the overflow width never shifts the list vertically.
+            .pb(px(scrollbar::SIZE))
             // The keys that move the selection among rows the component's
             // table does not have, taken before it sees them (`body`).
             .when(own_rows, |d| {
@@ -114,7 +114,7 @@ impl Render for TableFrame {
                         .top_0()
                         .left_0()
                         .right_0()
-                        .bottom(px(bottom))
+                        .bottom(px(scrollbar::SIZE))
                         .child(gpui_kit::base::ScrollableMask::new(Axis::Vertical, &rows)),
                 )
             })
@@ -123,13 +123,11 @@ impl Render for TableFrame {
             .when(!processes && !own_rows, |d| {
                 d.child(scrollbar::scrollbar("table-scrollbar", &rows, dark).view(table))
             })
-            .when(processes, |d| {
-                d.child(
-                    scrollbar::scrollbar("table-columns-scrollbar", &columns, dark)
-                        .rail_below(&rows)
-                        .view(table),
-                )
-            })
+            .child(
+                scrollbar::scrollbar("table-columns-scrollbar", &columns, dark)
+                    .rail_below(&rows)
+                    .view(table),
+            )
     }
 }
 /// Shows the desktop's selection in the table without the side effects of a
