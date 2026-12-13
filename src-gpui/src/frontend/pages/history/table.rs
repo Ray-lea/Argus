@@ -4,17 +4,24 @@
 //! follows the topmost lane's reading. A row's menu lays its curve over the
 //! lanes, goes to the live process or copies its name and PIDs.
 use super::state::{Section, TableMode};
+use super::table_scroll::{
+    ROW, ROW_PAD_X, ScrolledColumns, TableHorizontalLayout, name_column_div,
+};
 use super::*;
 use argus_core::history::{FrameProcess, GpuAdapterUse, HistoryFrame, HistoryTable, TableProcess};
 use widgets::Tone;
 
 /// Points in each process's trend.
 pub(super) const TREND_POINTS: usize = 32;
-const ROW: f32 = 28.;
 /// The trend column, beside the name.
 const TREND_WIDTH: f32 = 96.;
 /// The groups listed while the table follows the running processes.
 const LIVE_GROUPS: usize = 40;
+
+enum HeaderSlot {
+    Name(Option<f32>),
+    Value(f32),
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
@@ -555,6 +562,7 @@ impl Desktop {
         f32::from(geometry.table_head).max(36.)
             + 30.
             + ROW * 3.
+            + scrollbar::SIZE
             + f32::from(geometry.table_foot).max(34.)
             + 2.
     }
@@ -1073,29 +1081,24 @@ impl Desktop {
         let net_missing = prepared.net_missing;
         let net_shown = shown.iter().any(|c| c.key == "net");
         let column_name = |key: &str| label(&format!("history.column.{mode_key}.{key}"));
-        // The head: name, the trend, the shown columns.
-        let mut head = div()
-            .flex()
+        let columns_width =
+            if has_trend { TREND_WIDTH } else { 0. } + shown.iter().map(|c| c.width).sum::<f32>();
+        let measured_width = f32::from(self.perf.history.geometry.borrow().table_width);
+        let hlayout = TableHorizontalLayout::solve(measured_width, columns_width);
+        let hscroll = self.perf.history.table_hscroll.clone();
+        if !hlayout.overflows && hscroll.offset().x != px(0.) {
+            hscroll.set_offset(point(px(0.), px(0.)));
+        }
+        // The head: frozen name column on the left, trend and shown columns on
+        // the right (scrolling horizontally when narrower than the columns).
+        let mut head_cols = div()
+            .h_full()
+            .w(px(columns_width))
             .flex_shrink_0()
-            .h(px(30.))
-            .items_center()
-            .pl(px(6.))
-            .pr(px(6. + scrollbar::SIZE))
-            .border_b_1()
-            .border_color(p.stroke)
-            .text_size(theme::font(12.))
-            .text_color(p.muted)
-            .child(self.history_head_cell(
-                "name",
-                label("common.name"),
-                None,
-                sort_key,
-                descending,
-                false,
-                cx,
-            ));
+            .flex()
+            .items_center();
         if has_trend {
-            head = head.child(
+            head_cols = head_cols.child(
                 div()
                     .id("history-head-trend")
                     .w(px(TREND_WIDTH))
@@ -1112,24 +1115,66 @@ impl Desktop {
             );
         }
         for column in &shown {
-            head = head.child(self.history_head_cell(
+            head_cols = head_cols.child(self.history_head_cell(
                 column.key,
                 column_name(column.key),
-                Some(column.width),
+                HeaderSlot::Value(column.width),
                 sort_key,
                 descending,
                 column.key == "net" && net_missing,
                 cx,
             ));
         }
+        // Keep tracking `hscroll` even when all columns fit so GPUI resets
+        // `max_offset`, updates `bounds`, and ends any active horizontal glide
+        // as soon as the table widens past the overflow threshold.
+        let head_lane = div()
+            .id("history-head-columns")
+            .h_full()
+            .flex()
+            .items_center()
+            .overflow_x_scroll()
+            .track_scroll(&hscroll)
+            .when(hlayout.overflows, |d| d.flex_1().min_w_0())
+            .when(!hlayout.overflows, |d| {
+                d.w(px(columns_width)).flex_shrink_0()
+            })
+            .child(head_cols);
+        let head = div()
+            .w_full()
+            .min_w_0()
+            .flex()
+            .flex_shrink_0()
+            .h(px(30.))
+            .items_center()
+            .pl(px(ROW_PAD_X))
+            .pr(px(ROW_PAD_X + scrollbar::SIZE))
+            .border_b_1()
+            .border_color(p.stroke)
+            .text_size(theme::font(12.))
+            .text_color(p.muted)
+            .child(self.history_head_cell(
+                "name",
+                label("common.name"),
+                HeaderSlot::Name(hlayout.name_width),
+                sort_key,
+                descending,
+                false,
+                cx,
+            ))
+            .child(head_lane);
         let list_scroll = self.perf.history.table_scroll.clone();
         let base_scroll = list_scroll.0.borrow().base_handle.clone();
+        let region_view = window.current_view();
         let body = if prepared.rows.is_empty() {
             div()
                 .id("history-processes")
                 .flex_1()
                 .min_h(px(ROW * 3.))
+                .min_w_0()
                 .pr(px(scrollbar::SIZE))
+                .overflow_y_scroll()
+                .track_scroll(&base_scroll)
                 .flex()
                 .flex_col()
                 .child(div().p_4().text_color(p.faint).child(label(if no_answer {
@@ -1145,6 +1190,9 @@ impl Desktop {
             let curve = self.perf.history.curve.clone();
             let selected_row = self.perf.history.selected.clone();
             let table_data = prepared.clone();
+            let row_hscroll = hscroll.clone();
+            let overflows = hlayout.overflows;
+            let name_width = hlayout.name_width;
             let list = uniform_list(
                 "history-processes-list",
                 table_data.rows.len(),
@@ -1162,6 +1210,32 @@ impl Desktop {
                             .when(c.quiet, |d| d.text_color(p.faint))
                             .child(div().min_w_0().truncate().child(c.text.clone()))
                     };
+                    let name_box = || name_column_div(name_width);
+                    let render_columns =
+                        |trend_el: Option<AnyElement>, cells: &[PreparedCell]| -> AnyElement {
+                            let mut strip = div()
+                                .h_full()
+                                .w(px(columns_width))
+                                .flex_shrink_0()
+                                .flex()
+                                .items_center();
+                            if let Some(trend_el) = trend_el {
+                                strip = strip.child(trend_el);
+                            }
+                            for c in cells {
+                                strip = strip.child(render_cell(c));
+                            }
+                            if overflows {
+                                ScrolledColumns {
+                                    content: strip.into_any_element(),
+                                    hscroll: row_hscroll.clone(),
+                                    columns_width: px(columns_width),
+                                }
+                                .into_any_element()
+                            } else {
+                                strip.into_any_element()
+                            }
+                        };
                     let mut out = Vec::with_capacity(visible.len());
                     for index in visible {
                         let Some(entry) = table_data.rows.get(index) else {
@@ -1169,7 +1243,13 @@ impl Desktop {
                         };
                         // Each virtual row is a layout root. Fill the list width so
                         // its flexible name column gets the same space as the header's.
-                        let row = div().w_full().h(px(ROW)).flex().items_center().px(px(6.));
+                        let row = div()
+                            .w_full()
+                            .min_w_0()
+                            .h(px(ROW))
+                            .flex()
+                            .items_center()
+                            .px(px(ROW_PAD_X));
                         match entry {
                             PreparedRow::Heading {
                                 section,
@@ -1183,14 +1263,12 @@ impl Desktop {
                                     Section::Background => p.group_background,
                                     Section::Windows => p.group_windows,
                                 };
-                                let mut line = row
+                                let line = row
                                     .id(SharedString::from(format!("history-section-{key}")))
                                     .bg(tone.opacity(tables::HEADING_TINT))
                                     .when(!searching, |d| d.cursor_pointer())
                                     .child(
-                                        div()
-                                            .flex_1()
-                                            .min_w(px(200.))
+                                        name_box()
                                             .px(px(8.))
                                             .flex()
                                             .items_center()
@@ -1248,13 +1326,16 @@ impl Desktop {
                                                     .justify_center()
                                                     .child(count.clone()),
                                             ),
-                                    );
-                                if has_trend {
-                                    line = line.child(div().w(px(TREND_WIDTH)).flex_shrink_0());
-                                }
-                                for c in cells {
-                                    line = line.child(render_cell(c));
-                                }
+                                    )
+                                    .child(render_columns(
+                                        has_trend.then(|| {
+                                            div()
+                                                .w(px(TREND_WIDTH))
+                                                .flex_shrink_0()
+                                                .into_any_element()
+                                        }),
+                                        cells,
+                                    ));
                                 let owner = desktop.clone();
                                 out.push(
                                     line.on_click(move |_, window, cx| {
@@ -1317,14 +1398,12 @@ impl Desktop {
                                     );
                                 let expand_owner = desktop.clone();
                                 let toggle_key = name.clone();
-                                let mut line = row
+                                let line = row
                                     .id(SharedString::from(format!("history-row-{name}")))
                                     .when(selected, |d| d.bg(p.control))
                                     .when(!selected, |d| d.hover(move |s| s.bg(p.hover)))
                                     .child(
-                                        div()
-                                            .flex_1()
-                                            .min_w(px(200.))
+                                        name_box()
                                             .px(px(8.))
                                             .flex()
                                             .items_center()
@@ -1414,13 +1493,11 @@ impl Desktop {
                                                         .child(publisher),
                                                 )
                                             }),
-                                    );
-                                if has_trend {
-                                    line = line.child(sparkline(trend.clone(), trend_color));
-                                }
-                                for c in cells {
-                                    line = line.child(render_cell(c));
-                                }
+                                    )
+                                    .child(render_columns(
+                                        has_trend.then(|| sparkline(trend.clone(), trend_color)),
+                                        cells,
+                                    ));
                                 let expandable = *expandable;
                                 let running = target.is_some();
                                 let reveal = FrontendAction::RevealProcess(
@@ -1483,22 +1560,20 @@ impl Desktop {
                                 trend,
                                 cells,
                             } => {
-                                let mut line =
-                                    row.text_color(p.muted).hover(move |s| s.bg(p.hover)).child(
-                                        div()
-                                            .flex_1()
-                                            .min_w(px(200.))
+                                let line = row
+                                    .text_color(p.muted)
+                                    .hover(move |s| s.bg(p.hover))
+                                    .child(
+                                        name_box()
                                             .pl(px(56.))
                                             .pr(px(8.))
                                             .truncate()
                                             .child(pid_label.clone()),
-                                    );
-                                if has_trend {
-                                    line = line.child(sparkline(trend.clone(), trend_color));
-                                }
-                                for c in cells {
-                                    line = line.child(render_cell(c));
-                                }
+                                    )
+                                    .child(render_columns(
+                                        has_trend.then(|| sparkline(trend.clone(), trend_color)),
+                                        cells,
+                                    ));
                                 let menu = build_row_menu(
                                     curve.as_deref(),
                                     group_name,
@@ -1520,21 +1595,24 @@ impl Desktop {
                                 );
                             }
                             PreparedRow::Rest { label, cells } => {
-                                let mut line = row.text_color(p.faint).child(
-                                    div()
-                                        .flex_1()
-                                        .min_w(px(200.))
-                                        .pl(px(56.))
-                                        .pr(px(8.))
-                                        .truncate()
-                                        .child(label.clone()),
-                                );
-                                if has_trend {
-                                    line = line.child(div().w(px(TREND_WIDTH)).flex_shrink_0());
-                                }
-                                for c in cells {
-                                    line = line.child(render_cell(c));
-                                }
+                                let line = row
+                                    .text_color(p.faint)
+                                    .child(
+                                        name_box()
+                                            .pl(px(56.))
+                                            .pr(px(8.))
+                                            .truncate()
+                                            .child(label.clone()),
+                                    )
+                                    .child(render_columns(
+                                        has_trend.then(|| {
+                                            div()
+                                                .w(px(TREND_WIDTH))
+                                                .flex_shrink_0()
+                                                .into_any_element()
+                                        }),
+                                        cells,
+                                    ));
                                 out.push(line.into_any_element());
                             }
                         }
@@ -1543,6 +1621,7 @@ impl Desktop {
                 },
             )
             .flex_grow_1()
+            .min_w_0()
             .size_full()
             .pr(px(scrollbar::SIZE))
             .with_sizing_behavior(ListSizingBehavior::Auto)
@@ -1555,11 +1634,12 @@ impl Desktop {
                 .items_center()
                 .flex_1()
                 .min_h(px(ROW * 3.))
+                .min_w_0()
                 .size_full()
                 .child(list)
                 .child(
                     scrollbar::scrollbar("history-processes-scrollbar", &base_scroll, p.dark)
-                        .view(window.current_view()),
+                        .view(region_view),
                 )
                 .into_any_element()
         };
@@ -1792,6 +1872,55 @@ impl Desktop {
             .inset_0()
         };
         let foot = foot.relative().child(probe(true));
+        let width_probe = {
+            let geometry = self.perf.history.geometry.clone();
+            let prev_overflow = hlayout.overflows;
+            canvas(
+                move |bounds, window, cx| {
+                    let measured = bounds.size.width;
+                    let mut geometry = geometry.borrow_mut();
+                    if crate::frontend::state::measurement_changed(
+                        geometry.table_width,
+                        measured,
+                        window.scale_factor(),
+                    ) {
+                        geometry.table_width = measured;
+                        let next_overflow =
+                            TableHorizontalLayout::solve(f32::from(measured), columns_width)
+                                .overflows;
+                        if prev_overflow || next_overflow {
+                            cx.notify(region_view);
+                        }
+                    }
+                },
+                |_, _, _, _| {},
+            )
+            .absolute()
+            .inset_0()
+        };
+        let table_area = div()
+            .relative()
+            .w_full()
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .overflow_hidden()
+            .flex()
+            .flex_col()
+            // Keep a fixed rail for sideways scrolling below the rows even when
+            // all columns fit, matching the process table so resizing never jumps.
+            .pb(px(scrollbar::SIZE))
+            .child(width_probe)
+            .child(scrollbar::wheel_glide(&base_scroll, &hscroll, region_view))
+            .child(head)
+            .child(body)
+            .when(hlayout.overflows, |d| {
+                d.child(
+                    scrollbar::scrollbar("history-columns-scrollbar", &hscroll, p.dark)
+                        .rail_below(&base_scroll)
+                        .view(region_view),
+                )
+            });
         div()
             .id("history-table-card")
             .size_full()
@@ -1810,15 +1939,7 @@ impl Desktop {
                     .child(heading)
                     .when_some(notice, |d, notice| d.child(notice)),
             )
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .flex()
-                    .flex_col()
-                    .child(head)
-                    .child(body),
-            )
+            .child(table_area)
             .child(foot)
             .into_any_element()
     }
@@ -1894,7 +2015,7 @@ impl Desktop {
         &self,
         key: &'static str,
         name: String,
-        width: Option<f32>,
+        slot: HeaderSlot,
         sort_key: &str,
         descending: bool,
         service: bool,
@@ -1915,32 +2036,32 @@ impl Desktop {
             Some(column) => column.descending_first(),
             None => descending,
         };
-        div()
-            .id(SharedString::from(format!("history-head-{key}")))
-            .px(px(8.))
-            .flex()
-            .items_center()
-            .gap(px(4.))
-            .cursor_pointer()
-            .when_some(width, |d, w| d.w(px(w)).flex_shrink_0().justify_end())
-            .when(width.is_none(), |d| d.flex_1().min_w(px(200.)).pl(px(32.)))
-            .when(active, |d| d.text_color(p.ink))
-            .when(service, |d| {
-                d.child(icon("ShieldAlertIcon", p.io).size(px(12.)))
-            })
-            .child(div().truncate().child(format!("{name}{arrow}")))
-            .on_click(cx.listener(move |this, _, window, cx| {
-                if let Some(key) = column {
-                    let order = tables::Sort {
-                        key,
-                        descending: next,
-                    };
-                    let (preference, value) = order.preference();
-                    this.prefs.set(&preference, value);
-                }
-                this.history_table_redraw(window, cx);
-            }))
-            .into_any_element()
+        match slot {
+            HeaderSlot::Name(width) => name_column_div(width).pl(px(32.)).pr(px(8.)),
+            HeaderSlot::Value(width) => div().w(px(width)).flex_shrink_0().px(px(8.)).justify_end(),
+        }
+        .id(SharedString::from(format!("history-head-{key}")))
+        .flex()
+        .items_center()
+        .gap(px(4.))
+        .cursor_pointer()
+        .when(active, |d| d.text_color(p.ink))
+        .when(service, |d| {
+            d.child(icon("ShieldAlertIcon", p.io).size(px(12.)))
+        })
+        .child(div().truncate().child(format!("{name}{arrow}")))
+        .on_click(cx.listener(move |this, _, window, cx| {
+            if let Some(key) = column {
+                let order = tables::Sort {
+                    key,
+                    descending: next,
+                };
+                let (preference, value) = order.preference();
+                this.prefs.set(&preference, value);
+            }
+            this.history_table_redraw(window, cx);
+        }))
+        .into_any_element()
     }
 }
 
@@ -1984,8 +2105,65 @@ fn sparkline(trend: Option<Rc<Vec<Option<f64>>>>, color: Hsla) -> AnyElement {
 #[cfg(test)]
 mod tests {
     // Named imports keep the glob-imported GPUI `test` macro out of scope.
-    use super::{MOMENT, Page, RANGE, local_span, tables};
+    use super::super::table_scroll::NAME_MIN_WIDTH;
+    use super::{
+        MOMENT, Page, RANGE, ROW_PAD_X, TREND_WIDTH, TableHorizontalLayout, local_span, scrollbar,
+        tables,
+    };
     use time::{Date, Month, PrimitiveDateTime, Time, UtcOffset};
+
+    fn default_columns_width(columns: &[super::Column], has_trend: bool) -> f32 {
+        (if has_trend { TREND_WIDTH } else { 0. })
+            + columns
+                .iter()
+                .filter(|c| c.shown)
+                .map(|c| c.width)
+                .sum::<f32>()
+    }
+
+    #[test]
+    fn horizontal_layout_stays_flexible_when_all_columns_fit() {
+        let moment = default_columns_width(&MOMENT, true);
+        let wide = TableHorizontalLayout::solve(1200., moment);
+        assert!(!wide.overflows);
+        assert_eq!(wide.name_width, None);
+
+        // Exact boundary: inner width == NAME_MIN_WIDTH + columns_width does not overflow.
+        let exact = NAME_MIN_WIDTH + moment + ROW_PAD_X * 2. + scrollbar::SIZE;
+        let boundary = TableHorizontalLayout::solve(exact, moment);
+        assert!(!boundary.overflows);
+        assert_eq!(boundary.name_width, None);
+    }
+
+    #[test]
+    fn horizontal_layout_freezes_name_and_scrolls_when_narrow_or_range_overflows() {
+        let moment = default_columns_width(&MOMENT, true);
+        let narrow = TableHorizontalLayout::solve(680., moment);
+        assert!(narrow.overflows);
+        assert_eq!(narrow.name_width, Some(NAME_MIN_WIDTH));
+
+        // Range defaults (without the moment-only trend column) exceed 900 px
+        // once the minimum name column width is included.
+        let range = default_columns_width(&RANGE, false);
+        let medium = TableHorizontalLayout::solve(900., range);
+        assert!(medium.overflows);
+        assert_eq!(medium.name_width, Some(NAME_MIN_WIDTH));
+    }
+
+    #[test]
+    fn horizontal_layout_yields_name_width_on_extreme_narrow_viewports_and_handles_zero() {
+        let moment = default_columns_width(&MOMENT, true);
+        let unmeasured = TableHorizontalLayout::solve(0., moment);
+        assert!(!unmeasured.overflows);
+        assert_eq!(unmeasured.name_width, None);
+
+        let tiny = TableHorizontalLayout::solve(320., moment);
+        assert!(tiny.overflows);
+        let name_w = tiny.name_width.expect("frozen name width");
+        let inner = 320. - ROW_PAD_X * 2. - scrollbar::SIZE;
+        assert!(name_w < NAME_MIN_WIDTH);
+        assert!(inner - name_w > 100.);
+    }
 
     #[test]
     fn a_range_across_the_fall_back_hour_tells_its_ends_apart() {

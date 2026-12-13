@@ -1,0 +1,13 @@
+{
+  "about": "窄窗口（720×760）下历史页进程表的横向滚动：使用 page、pointerOutside、wheel（含 shift）与 nativeResize 控制，配合 inspect layout 的 history.mode 字段，验证名称列冻结在左侧、纵向与横向滚动条均完整可见、Shift+滚轮可向右平滑滚动至最右侧的电源使用情况列再滚回，以及拉宽窗口至 1000×760 后隐藏横向滑块并保持底部轨道常占。",
+  "window": [720, 760],
+  "steps": [
+    { "control": { "page": "history", "pointerOutside": true }, "inspect": "layout", "label": "narrow", "capture": "moment-narrow",
+      "expect": { "history.mode": "moment" } },
+    { "control": { "wheel": { "x": 450, "y": 605, "lines": -12, "shift": true } } },
+    { "control": { "pointerOutside": true }, "capture": "moment-scrolled" },
+    { "control": { "wheel": { "x": 450, "y": 605, "lines": 12, "shift": true } } },
+    { "control": { "pointerOutside": true }, "capture": "moment-back" },
+    { "control": { "nativeResize": [1000, 760], "pointerOutside": true }, "capture": "wide-restored" }
+  ]
+}

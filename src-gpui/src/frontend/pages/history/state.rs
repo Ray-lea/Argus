@@ -304,6 +304,8 @@ pub(super) struct Geometry {
     /// wrapped: the card keeps room for them and three rows.
     pub(super) table_head: Pixels,
     pub(super) table_foot: Pixels,
+    /// The table's inner width, measured to decide whether columns overflow.
+    pub(super) table_width: Pixels,
 }
 
 impl Geometry {
@@ -467,6 +469,8 @@ pub(in crate::frontend) struct HistoryState {
     pub(super) lanes_scroll: gpui_kit::gpui::ScrollHandle,
     /// Scroll handle of the virtualized history process table.
     pub(super) table_scroll: gpui_kit::gpui::UniformListScrollHandle,
+    /// Horizontal scroll handle for the history process table's scrollable columns.
+    pub(super) table_hscroll: gpui_kit::gpui::ScrollHandle,
     /// Memoized grouped/sorted rows of the history process table.
     pub(super) table_cache: Option<super::table::CachedHistoryTable>,
     /// The fixture's points that `points` were last made from.
@@ -665,6 +669,8 @@ impl Default for HistoryState {
     fn default() -> Self {
         let table_scroll = gpui_kit::gpui::UniformListScrollHandle::new();
         table_scroll.0.borrow().base_handle.isolate_glides();
+        let table_hscroll = gpui_kit::gpui::ScrollHandle::new();
+        table_hscroll.isolate_glides();
         Self {
             source: Source::System,
             run: None,
@@ -727,6 +733,7 @@ impl Default for HistoryState {
             lanes_order: Default::default(),
             lanes_scroll: gpui_kit::gpui::ScrollHandle::new(),
             table_scroll,
+            table_hscroll,
             table_cache: None,
             fixture_points: None,
             fixture_watch: Heard::NotYet,

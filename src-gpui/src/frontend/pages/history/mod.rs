@@ -18,6 +18,7 @@ mod series;
 mod settings;
 mod state;
 mod table;
+mod table_scroll;
 mod tip;
 mod transition;
 
