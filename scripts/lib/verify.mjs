@@ -49,7 +49,7 @@ export const STEP_RULES = [
   [/^src-gpui\/src\/frontend\/pages\/components\/thresholds\.rs$|^crates\/argus-view-logic\/src\/heat\.rs$/, ["thresholds", "monitors"]],
   [/^src-gpui\/src\/frontend\/pages\/components\/value_format\.rs$|^crates\/argus-view-logic\/src\/value_format\.rs$/, ["taskbar-format", "monitors"]],
   [/^src-gpui\/src\/frontend\/pages\/vitals\.rs$/, ["vitals-visibility"]],
-  [/^src-gpui\/src\/frontend\/pages\/details/, ["process-copy", "process-facts", "process-counters", "power-columns", "process-selection"]],
+  [/^src-gpui\/src\/frontend\/pages\/details/, ["process-copy", "process-facts", "process-counters", "power-columns", "process-selection", "details-peek"]],
   [/^src-gpui\/src\/frontend\/picks\.rs$|^crates\/argus-view-logic\/src\/selection\.rs$/, ["process-selection", "process-window-rows"]],
   [/^src-gpui\/src\/frontend\/(tables|plain)/, ["table-rows", "column-widths", "column-widths-stable", "process-groups", "startup-tasks"]],
   [/^src-gpui\/src\/frontend\/(tables\/view|scrollbar)\.rs$/, ["empty-list-navigation", "table-scrollbars"]],

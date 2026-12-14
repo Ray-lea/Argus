@@ -2075,7 +2075,7 @@ impl Desktop {
                 self.act(FrontendAction::Invoke(command), window, cx);
             }
             Page::Processes => {
-                self.reveal_details();
+                self.reveal_details(&row.key);
                 cx.notify();
             }
             Page::Startup => {
