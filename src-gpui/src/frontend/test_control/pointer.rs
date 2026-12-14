@@ -23,10 +23,15 @@ impl Desktop {
             });
         }
         if let Some(wheel) = control.get("wheel") {
-            // A mouse-wheel notch at a point (test only): {"x":…,"y":…,"lines":…},
-            // or {"pages":…} as from a wheel set to scroll one screen at a time.
+            // A mouse-wheel notch or precision pixel scroll at a point (test only):
+            // {"x":…,"y":…,"lines":…}, {"pages":…}, or {"pixelsX":…,"pixelsY":…}.
             let delta = if wheel.get("pages").is_some() {
                 ScrollDelta::Pages(point(0., number(wheel, "pages") as f32))
+            } else if wheel.get("pixelsX").is_some() || wheel.get("pixelsY").is_some() {
+                ScrollDelta::Pixels(point(
+                    px(number(wheel, "pixelsX") as f32),
+                    px(number(wheel, "pixelsY") as f32),
+                ))
             } else {
                 ScrollDelta::Lines(point(
                     number(wheel, "linesX") as f32,

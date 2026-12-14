@@ -144,7 +144,6 @@ impl Scrollbar {
         self
     }
 
-    /// The view to redraw when the bar scrolls, if not the one painting the bar.
     /// A horizontal bar in a rail of its own just below `above`'s scroller.
     pub fn rail_below(mut self, above: &ScrollHandle) -> Self {
         self.axis = Axis::Horizontal;
@@ -642,12 +641,45 @@ pub(in crate::frontend) fn wheel_glide(
     let horizontal = horizontal.clone();
     canvas(
         |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
-        move |_, hitbox, window, _| {
+        move |frame, hitbox, window, _| {
             window.on_mouse_event(move |event: &ScrollEvent, phase, window, cx| {
                 if phase != DispatchPhase::Capture
                     || event.touch_phase != TouchPhase::Moved
                     || !hitbox.should_handle_scroll(window)
                 {
+                    return;
+                }
+                if let ScrollDelta::Pixels(pixels) = event.delta {
+                    let Some(delta_x) = pixel_horizontal_delta(
+                        pixels,
+                        event.modifiers.shift,
+                        horizontal.is_mirrored(),
+                    ) else {
+                        return;
+                    };
+                    // Let the header scroller handle gestures over itself natively
+                    // so they are never applied twice; forward body and rail gestures
+                    // to the horizontal handle.
+                    if !frame.contains(&event.position)
+                        || horizontal.bounds().contains(&event.position)
+                    {
+                        return;
+                    }
+                    let max_x = horizontal.max_offset().x;
+                    if max_x < px(0.5) {
+                        return;
+                    }
+                    let current = horizontal.offset();
+                    let next_x = (current.x + delta_x).clamp(-max_x, px(0.));
+                    if next_x != current.x {
+                        horizontal.set_offset(point(next_x, current.y));
+                        cx.notify(view);
+                        cx.stop_propagation();
+                    } else if horizontal.wheel_target() != current {
+                        horizontal.set_offset(current);
+                        cx.notify(view);
+                        cx.stop_propagation();
+                    }
                     return;
                 }
                 // A wheel set to scroll one screen at a time sends pages.
@@ -658,15 +690,12 @@ pub(in crate::frontend) fn wheel_glide(
                 };
                 let (axis, amount) = wheel_axis(amount, event.modifiers.shift);
                 let body = vertical.bounds();
-                let header = horizontal.bounds();
-                let rail = Bounds::new(
-                    point(header.left(), body.bottom()),
-                    size(header.size.width, px(SIZE)),
-                );
-                if !body.contains(&event.position)
-                    && (axis == Axis::Vertical
-                        || (!header.contains(&event.position) && !rail.contains(&event.position)))
-                {
+                let in_target = if axis == Axis::Horizontal {
+                    frame.contains(&event.position)
+                } else {
+                    body.contains(&event.position)
+                };
+                if !in_target {
                     return;
                 }
                 let handle = if axis == Axis::Horizontal {
@@ -697,6 +726,23 @@ pub(in crate::frontend) fn wheel_glide(
     )
     .absolute()
     .size_full()
+}
+
+/// Horizontal pixel delta to forward from a touchpad/precision gesture over a
+/// table body. Returns `None` for vertical or zero deltas so vertical scrolling
+/// stays untouched.
+fn pixel_horizontal_delta(delta: Point<Pixels>, shift: bool, mirrored: bool) -> Option<Pixels> {
+    let raw = if delta.x.abs() > delta.y.abs() {
+        delta.x
+    } else if shift {
+        delta.y
+    } else {
+        return None;
+    };
+    if raw == px(0.) {
+        return None;
+    }
+    Some(if mirrored { -raw } else { raw })
 }
 
 /// The axis a notch of `amount` (lines or pages) scrolls along, and the amount on it.
@@ -760,7 +806,8 @@ pub(in crate::frontend) fn style_library(dark: bool, cx: &mut App) {
 
 #[cfg(test)]
 mod wheel_tests {
-    use super::{Axis, point, wheel_axis};
+    use super::{Axis, pixel_horizontal_delta, point, px, wheel_axis};
+
     #[test]
     fn horizontal_wheels_and_shift_wheels_keep_their_direction() {
         assert_eq!(
@@ -778,6 +825,42 @@ mod wheel_tests {
         assert_eq!(
             wheel_axis(point(0., -3.), false),
             (Axis::Vertical, point(0., -3.))
+        );
+    }
+
+    #[test]
+    fn horizontal_pixel_deltas_forward_only_sideways_and_respect_rtl() {
+        assert_eq!(
+            pixel_horizontal_delta(point(px(-24.), px(4.)), false, false),
+            Some(px(-24.))
+        );
+        assert_eq!(
+            pixel_horizontal_delta(point(px(-24.), px(4.)), false, true),
+            Some(px(24.))
+        );
+        assert_eq!(
+            pixel_horizontal_delta(point(px(0.), px(-24.)), false, false),
+            None
+        );
+        assert_eq!(
+            pixel_horizontal_delta(point(px(6.), px(-24.)), false, false),
+            None
+        );
+        assert_eq!(
+            pixel_horizontal_delta(point(px(0.), px(-24.)), true, false),
+            Some(px(-24.))
+        );
+        assert_eq!(
+            pixel_horizontal_delta(point(px(4.), px(-24.)), true, false),
+            Some(px(-24.))
+        );
+        assert_eq!(
+            pixel_horizontal_delta(point(px(18.), px(-4.)), true, false),
+            Some(px(18.))
+        );
+        assert_eq!(
+            pixel_horizontal_delta(point(px(0.), px(0.)), true, false),
+            None
         );
     }
 }
