@@ -882,6 +882,10 @@ export function useTableScroll(
       } else if (!frame) frame = requestAnimationFrame(step);
     };
     const resized = () => {
+      if (b.clientWidth > 0) {
+        const cap = `${Math.max(48, Math.floor(b.clientWidth * 0.55))}px`;
+        if (t.style.getPropertyValue("--a-first-cap") !== cap) t.style.setProperty("--a-first-cap", cap);
+      }
       const room = maxScroll();
       if (room <= 0.5) {
         if (frame) {
@@ -899,7 +903,7 @@ export function useTableScroll(
     ro.observe(b);
     b.addEventListener("scroll", sync, { passive: true });
     t.addEventListener("wheel", wheel, { passive: false });
-    sync();
+    resized();
     return () => {
       cancelAnimationFrame(frame);
       ro.disconnect();

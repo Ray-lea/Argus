@@ -717,8 +717,12 @@ export function ProcessTable(t: TableProps) {
   }, []);
   const totals = Object.fromEntries(t.columns.map((c) => [c.key, totalText(c.key, t.tick, t.list, t.total, t.hiddenCount)]));
   const { widths, fill } = useColumnWidths(t.columns, t.sizing, t.text, t.measured, ctx, room, totals);
-  const nameWidth = fill ? NAME_MIN : (widths.get("name") ?? NAME_MIN);
-  const rowMin = others.reduce((a, c) => a + (widths.get(c.key) ?? c.width), nameWidth);
+  const othersWidth = others.reduce((a, c) => a + (widths.get(c.key) ?? c.width), 0);
+  const rawNameWidth = fill ? NAME_MIN : (widths.get("name") ?? NAME_MIN);
+  const firstCap = room > 0 ? Math.max(48, Math.floor(room * 0.55)) : Infinity;
+  const nameCap = room > 0 ? Math.max(firstCap, room - othersWidth) : Infinity;
+  const nameWidth = Math.min(rawNameWidth, nameCap);
+  const rowMin = othersWidth + nameWidth;
   // Dragging a column's edge: the column keeps the width; a double-click
   // returns it to automatic and marks it in the accent as the width settles.
   const [resizing, setResizing] = useState<string | null>(null);
@@ -733,7 +737,10 @@ export function ProcessTable(t: TableProps) {
     const x0 = event.clientX;
     const w0 = key === "name" ? (table.current?.querySelector<HTMLElement>(".a-tbody .a-col-name")?.offsetWidth ?? nameWidth) : (widths.get(key) ?? 0);
     setResizing(key);
-    const move = (e: PointerEvent) => t.onWidth(key, w0 + (e.clientX - x0) / k);
+    const move = (e: PointerEvent) => {
+      const next = w0 + (e.clientX - x0) / k;
+      t.onWidth(key, key === "name" ? Math.min(nameCap, next) : next);
+    };
     const up = () => {
       edge.removeEventListener("pointermove", move);
       edge.removeEventListener("pointerup", up);

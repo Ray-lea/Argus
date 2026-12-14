@@ -146,7 +146,11 @@ function Header<K extends string>({
       width = col.offsetWidth,
       k = scaleOf(col);
     grip.setPointerCapture(event.pointerId);
-    const move=(e:globalThis.PointerEvent)=>grid.style.setProperty("--col-"+key, Math.min(grid.clientWidth*.55,Math.max(48,width+(e.clientX-origin)/k))+"px");
+    const move = (e: globalThis.PointerEvent) => {
+      const bodyWidth = grid.querySelector<HTMLElement>(".a-tbody")?.clientWidth || grid.clientWidth;
+      const limit = Math.max(48, Math.floor(bodyWidth * 0.55));
+      grid.style.setProperty("--col-" + key, Math.min(limit, Math.max(48, width + (e.clientX - origin) / k)) + "px");
+    };
     const end=()=>{grip.removeEventListener("pointermove",move);grip.removeEventListener("lostpointercapture",end)};
     grip.addEventListener("pointermove",move);grip.addEventListener("lostpointercapture",end);
   };
@@ -254,12 +258,14 @@ function listTracks(columns: ListColumn[], measure: Measure, room: number) {
     }
   }
   // A column dragged to a width keeps it; the last column takes what is left.
-  const cols = columns
-    .map((c, i) => (i === last ? `minmax(${min}px,1fr)` : `var(--col-${c.key},${Math.floor(widths[i])}px)`))
-    .join(" ");
-  const rowMin = `calc(${columns
-    .map((c, i) => (i === last ? `${min}px` : `var(--col-${c.key},${Math.floor(widths[i])}px)`))
-    .join(" + ")})`;
+  // The frozen first column yields to the current viewport cap when narrowed
+  // while leaving `--col-<key>` intact so widening restores the dragged width.
+  const track = (c: ListColumn, i: number) => {
+    const raw = `var(--col-${c.key},${Math.floor(widths[i])}px)`;
+    return i === 0 ? `min(${raw},var(--a-first-cap,10000px))` : raw;
+  };
+  const cols = columns.map((c, i) => (i === last ? `minmax(${min}px,1fr)` : track(c, i))).join(" ");
+  const rowMin = `calc(${columns.map((c, i) => (i === last ? `${min}px` : track(c, i))).join(" + ")})`;
   return { cols, rowMin };
 }
 // The tracks each list last took, which it opens with again: set after its

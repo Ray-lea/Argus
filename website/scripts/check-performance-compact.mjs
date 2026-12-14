@@ -1153,6 +1153,94 @@ export async function checkNarrowTablesHorizontalScroll(browser, base, output) {
     });
     report.history.widenedReset = await page.eval(inspectTableScroll, ".a-busy-card .h-table");
 
+    // Dragged frozen first columns must yield when the window narrows (leaving
+    // trailing columns visible and scrollable) and restore when widened again.
+    report.draggedFirst = {};
+    for (const [id, selector, edgeSelector] of [
+      ["services", ".a-services", ".a-services .a-thead-row > .a-th:first-child .a-list-edge"],
+      ["startup", ".a-startup", ".a-startup .a-thead-row > .a-th:first-child .a-list-edge"],
+      ["connections", ".a-connections", ".a-connections .a-thead-row > .a-th:first-child .a-list-edge"],
+      ["processes", ".a-ptable", ".a-ptable .a-thead-row > .a-col-name .a-col-edge"],
+    ]) {
+      await resizeWindow(page, 1600, 900);
+      await clickSelector(page, `[data-tour="nav-${id}"]`);
+      await page.waitFor((sel) => !!document.querySelector(sel + " .a-tbody > .a-tr"), selector);
+      const beforeDrag = await page.eval(inspectTableScroll, selector);
+      const grip = await page.eval((sel) => {
+        const edge = document.querySelector(sel);
+        const appWindow = document.querySelector(".a-window");
+        if (!edge || !appWindow) return null;
+        const bounds = edge.getBoundingClientRect();
+        const scale = appWindow.getBoundingClientRect().width / appWindow.offsetWidth;
+        return {
+          x: bounds.left + bounds.width / 2,
+          y: bounds.top + bounds.height / 2,
+          scale,
+        };
+      }, edgeSelector);
+      assert(grip, `Missing first-column resize handle for ${id}`);
+      await dragPointer(page, { x: grip.x, y: grip.y }, { x: grip.x + 420 * grip.scale, y: grip.y });
+      await page.waitFor(
+        ({ sel, prev }) => {
+          const head = document.querySelector(sel + " .a-thead-row > .a-th");
+          const appWindow = document.querySelector(".a-window");
+          if (!head || !appWindow) return false;
+          const scale = appWindow.getBoundingClientRect().width / appWindow.offsetWidth;
+          return head.getBoundingClientRect().width / scale > prev + 120;
+        },
+        { sel: selector, prev: beforeDrag.firstHeadWidth },
+      );
+      const dragged = await page.eval(inspectTableScroll, selector);
+      assert(
+        dragged.firstHeadWidth > 540,
+        `${id} dragged first column should exceed narrow table width (got ${dragged.firstHeadWidth})`,
+      );
+
+      await resizeWindow(page, 640, 480);
+      await page.waitFor((sel) => {
+        const table = document.querySelector(sel);
+        const body = table?.querySelector(".a-tbody");
+        const head = table?.querySelector(".a-thead-row > .a-th");
+        const appWindow = document.querySelector(".a-window");
+        if (!body || !head || !appWindow) return false;
+        const scale = appWindow.getBoundingClientRect().width / appWindow.offsetWidth;
+        return head.getBoundingClientRect().width / scale <= Math.ceil(body.clientWidth * 0.55) + 2;
+      }, selector);
+      const narrowed = await page.eval(inspectTableScroll, selector);
+      assert(
+        narrowed.firstHeadWidth <= Math.ceil(narrowed.clientWidth * 0.55) + 2,
+        `${id} frozen first column must stay within 55% cap at 640×480 (got ${narrowed.firstHeadWidth} of ${narrowed.clientWidth})`,
+      );
+      assert(
+        narrowed.scrollWidth > narrowed.clientWidth,
+        `${id} remains horizontally scrollable after narrowing with a dragged first column`,
+      );
+      await shiftWheelTable(page, selector, 360);
+      await page.waitFor((sel) => (document.querySelector(sel + " .a-tbody")?.scrollLeft ?? 0) > 0, selector);
+      const scrolled = await page.eval(inspectTableScroll, selector);
+      assert(Math.abs(scrolled.firstHeadLeft - narrowed.firstHeadLeft) < 1, `${id} capped first header stays frozen while scrolling`);
+      assert(scrolled.lastHeadLeft < narrowed.lastHeadLeft - 10, `${id} trailing columns remain scrollable after narrowing`);
+      await captureWindow(page, output, `narrow-${id}-dragged-640x480.png`);
+
+      await resizeWindow(page, 1600, 900);
+      await page.waitFor(
+        ({ sel, target }) => {
+          const head = document.querySelector(sel + " .a-thead-row > .a-th");
+          const appWindow = document.querySelector(".a-window");
+          if (!head || !appWindow) return false;
+          const scale = appWindow.getBoundingClientRect().width / appWindow.offsetWidth;
+          return Math.abs(head.getBoundingClientRect().width / scale - target) <= 2.5;
+        },
+        { sel: selector, target: dragged.firstHeadWidth },
+      );
+      const restored = await page.eval(inspectTableScroll, selector);
+      assert(
+        Math.abs(restored.firstHeadWidth - dragged.firstHeadWidth) <= 2.5,
+        `${id} restores dragged first-column width on widening (got ${restored.firstHeadWidth}, expected ${dragged.firstHeadWidth})`,
+      );
+      report.draggedFirst[id] = { beforeDrag, dragged, narrowed, scrolled, restored };
+    }
+
     assert.deepEqual(page.consoleErrors, [], "Narrow table horizontal scroll checks complete without console errors");
     report.passed = true;
   } catch (error) {

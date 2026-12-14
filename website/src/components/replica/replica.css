@@ -3262,19 +3262,28 @@ button.a-th:active {
    `useListColumns`); these are the app's for its own lists, until measured.
    A column dragged to a width (--col-<key>) keeps it; the last takes the rest. */
 .a-services {
-  --cols: var(--col-display, 248px) var(--col-name, 120px) var(--col-pid, 64px) var(--col-state, 86px) var(--col-start, 124px) minmax(240px, 1fr);
-  --a-row-min: calc(var(--col-display, 248px) + var(--col-name, 120px) + var(--col-pid, 64px) + var(--col-state, 86px) + var(--col-start, 124px) + 240px);
+  --cols: min(var(--col-display, 248px), var(--a-first-cap, 10000px)) var(--col-name, 120px) var(--col-pid, 64px) var(--col-state, 86px)
+    var(--col-start, 124px) minmax(240px, 1fr);
+  --a-row-min: calc(
+    min(var(--col-display, 248px), var(--a-first-cap, 10000px)) + var(--col-name, 120px) + var(--col-pid, 64px) + var(--col-state, 86px) +
+      var(--col-start, 124px) + 240px
+  );
 }
 .a-startup {
-  --cols: var(--col-name, 192px) var(--col-publisher, 152px) var(--col-enabled, 108px) var(--col-location, 184px) minmax(240px, 1fr);
-  --a-row-min: calc(var(--col-name, 192px) + var(--col-publisher, 152px) + var(--col-enabled, 108px) + var(--col-location, 184px) + 240px);
+  --cols: min(var(--col-name, 192px), var(--a-first-cap, 10000px)) var(--col-publisher, 152px) var(--col-enabled, 108px) var(--col-location, 184px)
+    minmax(240px, 1fr);
+  --a-row-min: calc(
+    min(var(--col-name, 192px), var(--a-first-cap, 10000px)) + var(--col-publisher, 152px) + var(--col-enabled, 108px) + var(--col-location, 184px) +
+      240px
+  );
 }
 .a-connections {
-  --cols: var(--col-name, minmax(180px, 1.1fr)) var(--col-pid, 72px) var(--col-protocol, 104px) var(--col-local, minmax(130px, 0.9fr))
+  --col-name-effective: min(var(--col-name), var(--a-first-cap, 10000px));
+  --cols: var(--col-name-effective, minmax(180px, 1.1fr)) var(--col-pid, 72px) var(--col-protocol, 104px) var(--col-local, minmax(130px, 0.9fr))
     var(--col-localPort, 88px) var(--col-remote, minmax(130px, 0.9fr)) var(--col-remotePort, 88px) var(--col-state, 96px);
   --a-row-min: calc(
-    var(--col-name, 180px) + var(--col-pid, 72px) + var(--col-protocol, 104px) + var(--col-local, 130px) + var(--col-localPort, 88px) +
-      var(--col-remote, 130px) + var(--col-remotePort, 88px) + var(--col-state, 96px)
+    min(var(--col-name, 180px), var(--a-first-cap, 10000px)) + var(--col-pid, 72px) + var(--col-protocol, 104px) + var(--col-local, 130px) +
+      var(--col-localPort, 88px) + var(--col-remote, 130px) + var(--col-remotePort, 88px) + var(--col-state, 96px)
   );
 }
 .a-hscroll-track {
