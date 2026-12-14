@@ -260,6 +260,12 @@
       "tray": "트레이 옆",
       "start": "작업 표시줄 왼쪽"
     },
+    "host": {
+      "title": "호스트",
+      "desc": "모니터를 표시할 위치를 선택합니다. RustyFiles가 실행 중이면 도크에 전용 공간을 예약합니다.",
+      "windows": "Windows 작업 표시줄",
+      "rustyFiles": "RustyFiles 도크"
+    },
     "display": {
       "title": "디스플레이",
       "desc": "선택한 디스플레이가 연결되어 있지 않거나 작업 표시줄이 없으면 주 디스플레이에 표시됩니다.",
