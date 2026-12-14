@@ -179,9 +179,8 @@ enum HintArea {
     SectionMemory,
 }
 
-/// Compact display specification: no `TextStyleRefinement` per scroll frame.
-/// Unset colors/families retain the text style inherited from the cell's box,
-/// and `shape` caches the shaped `WrappedLine` across scroll frames.
+/// Unset colors and font families inherit from the cell's box. The
+/// shape pool shares each line across scroll frames and snapshots.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct CellSpec {
     pub text: SharedString,
@@ -305,9 +304,9 @@ impl CellSpec {
     }
 
     fn cell(&self, pool: cell_text::ShapePoolHandle) -> cell_text::CellText {
-        let mut cell = cell_text::cell_text(self.text.clone(), self.font_size, px(CELL_PADDING))
-            .end(self.end)
-            .with_pool(pool);
+        let mut cell =
+            cell_text::cell_text(self.text.clone(), self.font_size, px(CELL_PADDING), pool)
+                .end(self.end);
         if let Some(color) = self.color {
             cell = cell.color(color);
         }
@@ -619,9 +618,6 @@ impl CellValues {
 
 /// What a cell shows: one line of text, which a row that draws its own cells
 /// places and paints itself (`body`), or elements.
-// Text is what most cells are: boxed, every one of them would allocate on
-// every frame.
-#[allow(clippy::large_enum_variant)]
 pub(super) enum Content {
     Text(cell_text::CellText),
     Element(AnyElement),

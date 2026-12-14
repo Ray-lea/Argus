@@ -1173,11 +1173,11 @@ impl Default for Preferences {
 
 impl Preferences {
     pub fn load(prefs: &prefs::Prefs) -> Self {
-        Self::parse(&prefs.get(PREFERENCE, Value::Null))
+        Self::parse(prefs.values().get(PREFERENCE).unwrap_or(&Value::Null))
     }
 
     pub fn parse(value: &Value) -> Self {
-        let mut preferences = serde_json::from_value::<Self>(value.clone()).unwrap_or_default();
+        let mut preferences = Self::deserialize(value).unwrap_or_default();
         let mut seen = HashSet::new();
         preferences
             .selected

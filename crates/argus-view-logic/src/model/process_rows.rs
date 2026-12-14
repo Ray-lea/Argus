@@ -372,22 +372,24 @@ pub(super) fn group_rows(
                     &computed
                 }
             };
-            let mut order = Vec::new();
-            let mut groups: HashMap<String, Vec<u32>> = HashMap::new();
+            // AppKeys outlives this pass. Borrow its strings for the index
+            // and keep the member lists in first-seen order. Only a row
+            // with multiple members needs an owned group key.
+            let mut index = HashMap::with_capacity(indices.len());
+            let mut groups = Vec::new();
             for &idx in indices {
                 if !visible(idx) {
                     continue;
                 }
-                groups
-                    .entry(keys.get(idx as usize).to_owned())
-                    .or_insert_with_key(|key| {
-                        order.push(key.clone());
-                        Vec::new()
-                    })
-                    .push(idx);
+                let key = keys.get(idx as usize);
+                let slot = *index.entry(key).or_insert_with(|| {
+                    groups.push((key, Vec::new()));
+                    groups.len() - 1
+                });
+                groups[slot].1.push(idx);
             }
-            for key in order {
-                let mut members = groups.remove(&key).unwrap_or_default();
+            top.reserve(groups.len());
+            for (key, mut members) in groups {
                 // The first member stands for the app (`lead_order`); the
                 // details panel reads it too.
                 members.sort_by_key(|&idx| lead_order(&processes[idx as usize]));
@@ -436,7 +438,8 @@ pub(super) fn group_rows(
                     top.push(row);
                     continue;
                 }
-                let scoped_key = scoped(key);
+                let scoped_key =
+                    user.map_or_else(|| key.to_owned(), |group| scoped_key(key, &group.id));
                 let gpu = gpu_usage::aggregate(
                     members
                         .iter()
@@ -511,9 +514,17 @@ pub(super) fn group_rows(
     } else {
         Default::default()
     };
-    let mut out = Vec::new();
     // Like Windows Task Manager: sorted by name, apps come first under their
     // own heading. Other sorts keep one list.
+    if options.sort != ProcessColumn::Name && !top.iter().any(|row| row.expanded && row.expandable)
+    {
+        return Listed {
+            rows: top,
+            members,
+            gpu,
+        };
+    }
+    let mut out = Vec::with_capacity(top.len() + 3);
     if options.sort == ProcessColumn::Name {
         let mut buckets: [Vec<Row>; 3] = Default::default();
         for row in top {
@@ -596,7 +607,7 @@ impl Windows {
         }
         // A PID an exited process still listed (`stale`) held names the
         // running process that has it now.
-        let mut owners: HashMap<u32, u32> = HashMap::new();
+        let mut owners = HashMap::<u32, u32>::with_capacity(snapshot.processes.len());
         for (index, p) in snapshot.processes.iter().enumerate() {
             owners
                 .entry(p.pid)
