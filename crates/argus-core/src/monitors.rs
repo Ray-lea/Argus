@@ -413,6 +413,7 @@ impl Default for DesktopMonitor {
     fn default() -> Self {
         Self {
             enabled: false,
+            host: TaskbarHost::default(),
             metrics: [
                 Metric::Cpu,
                 Metric::Memory,
@@ -712,6 +713,8 @@ impl ValueFormat {
 #[serde(rename_all = "camelCase", default)]
 pub struct TaskbarMonitor {
     pub enabled: bool,
+    /// The window that hosts the monitor.
+    pub host: TaskbarHost,
     /// What it shows, in this order.
     #[serde(deserialize_with = "lenient_metrics")]
     pub metrics: Vec<Reading>,
