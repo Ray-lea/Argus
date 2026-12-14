@@ -4756,6 +4756,7 @@ impl ScrollHandle {
     /// parent container to the top left of the first child.
     /// As you scroll further down the offset becomes more negative.
     pub fn set_offset(&self, position: Point<Pixels>) {
+        self.cancel_glide();
         let state = self.0.borrow();
         *state.offset.borrow_mut() = position;
     }

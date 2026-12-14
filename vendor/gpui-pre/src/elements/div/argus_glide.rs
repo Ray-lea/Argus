@@ -73,6 +73,12 @@ impl ScrollHandle {
         smooth_scroll::target(key, *state.offset.borrow())
     }
 
+    /// Argus patch: ends any running wheel glide where the offset currently sits.
+    pub fn cancel_glide(&self) {
+        let state = self.0.borrow();
+        smooth_scroll::cancel(Rc::as_ptr(&state.offset) as usize);
+    }
+
     /// Argus patch: whether a glide of this handle's offset is running: it
     /// ends during the prepaint that takes its last step, or, when its
     /// scroller is no longer drawn, once it would have ended.

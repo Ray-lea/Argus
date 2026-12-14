@@ -676,7 +676,7 @@ pub(in crate::frontend) fn wheel_glide(
                         cx.notify(view);
                         cx.stop_propagation();
                     } else if horizontal.wheel_target() != current {
-                        horizontal.set_offset(current);
+                        horizontal.cancel_glide();
                         cx.notify(view);
                         cx.stop_propagation();
                     }

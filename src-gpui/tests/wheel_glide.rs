@@ -384,3 +384,62 @@ fn div_wheel_reversal_mid_glide_discards_windup_and_stays_monotonic() {
         prev = y;
     }
 }
+
+#[test]
+fn cancel_glide_and_set_offset_stop_running_glide_immediately() {
+    let mut cx = TestAppContext::single();
+    let scroll = ScrollHandle::new();
+    let window = cx.add_window({
+        let scroll = scroll.clone();
+        |_, _| Tall {
+            scroll,
+            content_pixels: 3_000.,
+        }
+    });
+    let frame = |cx: &mut TestAppContext| {
+        cx.update_window(window.into(), |_, window, cx| {
+            window.refresh();
+            window.draw(cx).clear(cx);
+        })
+        .unwrap();
+    };
+    frame(&mut cx);
+    assert_eq!(scroll.offset(), point(px(0.), px(0.)));
+
+    // 1. Explicit `cancel_glide` at the edge stops a newly started glide before
+    //    its first advance frame so subsequent frames stay at the edge.
+    assert!(scroll.scroll_by_lines(point(0., -3.)));
+    assert!(scroll.gliding());
+    assert!(scroll.wheel_target().y < px(0.));
+    scroll.cancel_glide();
+    assert!(!scroll.gliding());
+    assert_eq!(scroll.wheel_target(), point(px(0.), px(0.)));
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    frame(&mut cx);
+    assert_eq!(scroll.offset(), point(px(0.), px(0.)));
+
+    // 2. Writing the same offset via `set_offset` at the edge (as a clamped
+    //    gesture or scrollbar drag returning to its start does) also cancels
+    //    the glide instead of letting `advance` keep running it.
+    assert!(scroll.scroll_by_lines(point(0., -3.)));
+    assert!(scroll.gliding());
+    let current = scroll.offset();
+    scroll.set_offset(current);
+    assert!(!scroll.gliding());
+    assert_eq!(scroll.wheel_target(), current);
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    frame(&mut cx);
+    assert_eq!(scroll.offset(), current);
+
+    // 3. Writing a different offset via `set_offset` clears `gliding()` and
+    //    `wheel_target()` immediately, before the next prepaint.
+    assert!(scroll.scroll_by_lines(point(0., -3.)));
+    assert!(scroll.gliding());
+    let direct = point(px(0.), px(-24.));
+    scroll.set_offset(direct);
+    assert!(!scroll.gliding());
+    assert_eq!(scroll.wheel_target(), direct);
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    frame(&mut cx);
+    assert_eq!(scroll.offset(), direct);
+}
