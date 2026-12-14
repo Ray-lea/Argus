@@ -9,7 +9,7 @@ import { memory, processes, readings, heat, percent, type Process } from "./mode
 import { asleep, clock, durationLabel, fill, momentLabel, rangeLabel, type Span } from "./historyTime";
 import { byteRate, thousands, type ProcessKey } from "./metrics";
 import type { MenuEntry } from "./Pages";
-import { company } from "./Columns";
+import { company, useTableScroll } from "./Columns";
 import { processValue } from "./HistoryPlot";
 
 // A process's private working set and commit over the watch, for its card (process_watch.rs).
@@ -126,17 +126,38 @@ function frameAt(t: number) {
 // app's list lays out only the rows it shows; spacers of the same height stand
 // for the rest. Rows are all one height (`.a-busy-card .a-tr`).
 const ROW = 28,
-  SPARE = 8;
+  SPARE = 8,
+  TREND_WIDTH = 96,
+  NAME_MIN_WIDTH = 200,
+  NAME_FLOOR_WIDTH = 80,
+  ROW_PAD_X = 6;
 type Line = { draw: () => ReactNode };
+// Matches pages/history/table_scroll.rs `TableHorizontalLayout::solve`: when
+// the table cannot fit the minimum name column plus all visible columns, the
+// name stays frozen on the left (yielding down to NAME_FLOOR_WIDTH on
+// ultra-narrow viewports) and the remaining columns scroll horizontally.
+function solveHistoryLayout(bodyWidth: number, columnsWidth: number) {
+  const fallbackMin = NAME_MIN_WIDTH + columnsWidth + ROW_PAD_X * 2;
+  if (bodyWidth <= 0 || columnsWidth <= 0) {
+    return { overflows: false, nameWidth: null as number | null, rowMin: fallbackMin };
+  }
+  const inner = Math.max(0, bodyWidth - ROW_PAD_X * 2);
+  if (inner >= NAME_MIN_WIDTH + columnsWidth) {
+    return { overflows: false, nameWidth: null as number | null, rowMin: fallbackMin };
+  }
+  const nameWidth = Math.min(NAME_MIN_WIDTH, Math.max(NAME_FLOOR_WIDTH, Math.floor(inner * 0.5)), inner);
+  return { overflows: true, nameWidth, rowMin: nameWidth + columnsWidth + ROW_PAD_X * 2 };
+}
 function useRowWindow() {
   const body = useRef<HTMLDivElement>(null);
-  const [port, setPort] = useState({ first: 0, count: 24 });
+  const [port, setPort] = useState({ first: 0, count: 24, width: 0 });
   useLayoutEffect(() => {
     const el = body.current!;
     const update = () => {
       const first = Math.floor(el.scrollTop / ROW),
-        count = Math.ceil(el.clientHeight / ROW) + 1;
-      setPort((p) => (p.first === first && p.count === count ? p : { first, count }));
+        count = Math.ceil(el.clientHeight / ROW) + 1,
+        width = el.clientWidth;
+      setPort((p) => (p.first === first && p.count === count && p.width === width ? p : { first, count, width }));
     };
     // Drawn before the frame the scroll shows, so that no row is missing from it.
     const scrolled = () => flushSync(update);
@@ -286,7 +307,10 @@ export function HistoryTable({
   onClear: () => void;
 }) {
   const { recording } = useShared();
+  const table = useRef<HTMLDivElement>(null);
+  const head = useRef<HTMLDivElement>(null);
   const [body, port] = useRowWindow();
+  useTableScroll(table, head, body);
   const [query, setQuery] = useState(""),
     [sort, setSort] = useState("cpu"),
     [desc, setDesc] = useState(true);
@@ -413,7 +437,7 @@ export function HistoryTable({
         <span
           key={c.key}
           className="a-td is-end"
-          style={intensity ? { background: "rgb(var(--a-heat) / " + intensity + ")" } : undefined}
+          style={intensity ? { width: c.width, background: "rgb(var(--a-heat) / " + intensity + ")" } : { width: c.width }}
         >
           {display(c, v)}
         </span>
@@ -475,7 +499,21 @@ export function HistoryTable({
         : fill("{time} 的进程", { time: momentLabel(at) });
   const off = fill("历史记录已关闭。<link>打开设置</link>", {}).split(/<\/?link>/);
   const toggle = (name: string) => setOpen((old) => (old.includes(name) ? old.filter((k) => k !== name) : [...old, name]));
-  const cols = "minmax(200px,1fr) " + (showTrend ? "96px " : "") + shown.map((c) => c.width + "px").join(" ");
+  const columnsWidth = (showTrend ? TREND_WIDTH : 0) + shown.reduce((sum, c) => sum + c.width, 0);
+  const hlayout = solveHistoryLayout(port.width, columnsWidth);
+  useLayoutEffect(() => {
+    const b = body.current,
+      h = head.current,
+      t = table.current;
+    if (!b || !h || !t) return;
+    if (!hlayout.overflows && (b.scrollLeft !== 0 || h.scrollLeft !== 0)) {
+      b.scrollLeft = 0;
+      h.scrollLeft = 0;
+      t.removeAttribute("data-scrolled");
+    } else if (h.scrollLeft !== b.scrollLeft) {
+      h.scrollLeft = b.scrollLeft;
+    }
+  }, [hlayout.overflows, hlayout.rowMin]);
   const groupLines = (g: (typeof sorted)[number]): Line[] => {
     const expandable = g.rows.length > 1,
       expanded = expandable && open.includes(g.name);
@@ -537,7 +575,7 @@ export function HistoryTable({
         draw: () => (
           <div className="a-tr h-instance h-rest" key={"r:" + g.name}>
             <span className="a-td h-name">{`其余 ${rest.length} 个进程`}</span>
-            {showTrend && <span className="a-td" />}
+            {showTrend && <span className="a-td h-trend" />}
             {cells(aggregate(rest))}
           </div>
         ),
@@ -566,7 +604,7 @@ export function HistoryTable({
                   <b>{name}</b>
                   <em>{members.length}</em>
                 </div>
-                {showTrend && <span className="a-td" />}
+                {showTrend && <span className="a-td h-trend" />}
                 {cells(aggregate(members.flatMap((g) => g.rows)), false)}
               </div>
             ),
@@ -604,30 +642,48 @@ export function HistoryTable({
           </Button>
         </span>
       </div>
-      <div className="a-table" style={{ "--cols": cols } as CSSProperties}>
-        <div className="a-thead" role="row">
-          <button className="a-th h-name-head" data-i18n="column" aria-sort={sortKey === "name" ? (desc ? "descending" : "ascending") : "none"} onClick={() => changeSort("name")}>
-            {/* The arrow stays apart so that the name is translated alone. */}
-            名称
-            {sortKey === "name" ? (desc ? " ↓" : " ↑") : ""}
-          </button>
-          {showTrend && (
-            <span className="a-th" title="所选范围内的变化，读数与最上方的轨道一致">{`趋势 · ${trendNames[trend]}`}</span>
-          )}
-          {shown.map((c) => (
-            <button
-              className="a-th is-end"
-              aria-sort={sortKey === c.key ? (desc ? "descending" : "ascending") : "none"}
-              key={c.key}
-              onClick={() => changeSort(c.key)}
-            >
-              {labels[c.key]}
-              {sortKey === c.key ? (desc ? " ↓" : " ↑") : ""}
+      <div
+        ref={table}
+        className="a-table h-table"
+        data-overflow={hlayout.overflows ? "" : undefined}
+        style={
+          {
+            "--h-name-w": hlayout.nameWidth !== null ? hlayout.nameWidth + "px" : undefined,
+            "--h-row-min": hlayout.rowMin + "px",
+          } as CSSProperties
+        }
+      >
+        <div className="a-thead" ref={head}>
+          <div className="a-thead-row" role="row">
+            <button className="a-th h-name-head" data-i18n="column" aria-sort={sortKey === "name" ? (desc ? "descending" : "ascending") : "none"} onClick={() => changeSort("name")}>
+              {/* The arrow stays apart so that the name is translated alone. */}
+              名称
+              {sortKey === "name" ? (desc ? " ↓" : " ↑") : ""}
             </button>
-          ))}
+            {showTrend && (
+              <span className="a-th h-trend-head" title="所选范围内的变化，读数与最上方的轨道一致">{`趋势 · ${trendNames[trend]}`}</span>
+            )}
+            {shown.map((c) => (
+              <button
+                className="a-th is-end"
+                style={{ width: c.width }}
+                aria-sort={sortKey === c.key ? (desc ? "descending" : "ascending") : "none"}
+                key={c.key}
+                onClick={() => changeSort(c.key)}
+              >
+                {labels[c.key]}
+                {sortKey === c.key ? (desc ? " ↓" : " ↑") : ""}
+              </button>
+            ))}
+          </div>
         </div>
         <div className="a-tbody a-scroll" ref={body}>
-          {!sorted.length && <p className="a-empty">{mode === "range" ? "此范围内暂无进程记录" : "该时刻无记录"}</p>}
+          {!sorted.length && (
+            <>
+              <div className="a-hscroll-track" aria-hidden="true" />
+              <p className="a-empty">{mode === "range" ? "此范围内暂无进程记录" : "该时刻无记录"}</p>
+            </>
+          )}
           {from > 0 && <div style={{ height: from * ROW }} />}
           {lines.slice(from, to).map((line) => line.draw())}
           {to < lines.length && <div style={{ height: (lines.length - to) * ROW }} />}

@@ -957,3 +957,208 @@ export async function checkWindowCaptionWithExpandedSideNavigation(browser, base
   }
   return { passed: scenarios.every((scenario) => scenario.passed), scenarios };
 }
+
+async function revealHistoryTable(page) {
+  await page.eval(() => {
+    const history = document.querySelector(".a-history");
+    if (history) history.scrollTop = history.scrollHeight;
+  });
+}
+
+async function shiftWheelTable(page, selector, deltaY = 260) {
+  const point = await page.eval((targetSelector) => {
+    const body = document.querySelector(targetSelector + " .a-tbody");
+    const appWindow = document.querySelector(".a-window");
+    if (!body || !appWindow) return null;
+    const bounds = body.getBoundingClientRect();
+    const win = appWindow.getBoundingClientRect();
+    const left = Math.max(bounds.left, win.left);
+    const right = Math.min(bounds.right, win.right);
+    const top = Math.max(bounds.top, win.top);
+    const bottom = Math.min(bounds.bottom, win.bottom);
+    if (right - left < 8 || bottom - top < 8) return null;
+    return { x: left + (right - left) * 0.65, y: top + (bottom - top) * 0.5 };
+  }, selector);
+  assert(point, `Missing visible scrollable table body: ${selector}`);
+  await page.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: point.x, y: point.y });
+  await page.send("Input.dispatchMouseEvent", {
+    type: "mouseWheel",
+    x: point.x,
+    y: point.y,
+    deltaX: 0,
+    deltaY,
+    modifiers: 8,
+  });
+}
+
+function inspectTableScroll(selector) {
+  const table = document.querySelector(selector);
+  if (!table) return null;
+  const head = table.querySelector(".a-thead");
+  const body = table.querySelector(".a-tbody");
+  const appWindow = document.querySelector(".a-window");
+  const scale = appWindow ? appWindow.getBoundingClientRect().width / appWindow.offsetWidth : 1;
+  const headers = [...table.querySelectorAll(".a-thead-row > .a-th")];
+  const row = table.querySelector(".a-tbody > .a-tr");
+  const cells = row ? [...row.querySelectorAll(":scope > .a-td")] : [];
+  const firstHead = headers[0]?.getBoundingClientRect();
+  const lastHead = headers.at(-1)?.getBoundingClientRect();
+  const firstCell = cells[0]?.getBoundingClientRect();
+  const lastCell = cells.at(-1)?.getBoundingClientRect();
+  return {
+    overflowAttr: table.hasAttribute("data-overflow"),
+    scrolledAttr: table.hasAttribute("data-scrolled"),
+    clientWidth: body.clientWidth,
+    scrollWidth: body.scrollWidth,
+    bodyScrollLeft: body.scrollLeft,
+    headScrollLeft: head.scrollLeft,
+    scale,
+    firstHeadLeft: firstHead ? firstHead.left : null,
+    firstHeadWidth: firstHead ? firstHead.width / scale : null,
+    firstCellLeft: firstCell ? firstCell.left : null,
+    lastHeadLeft: lastHead ? lastHead.left : null,
+    lastCellLeft: lastCell ? lastCell.left : null,
+    lastHeadRight: lastHead ? lastHead.right : null,
+    bodyRight: body.getBoundingClientRect().right,
+  };
+}
+
+export async function checkNarrowTablesHorizontalScroll(browser, base, output) {
+  const page = await browser.newPage({ width: 1920, height: 1080, reducedMotion: true });
+  const report = { passed: false, history: {}, lists: {} };
+  try {
+    await openPreview(page, base + "/");
+    // Wait for the demo window to be ready, then switch to History.
+    await clickSelector(page, '[data-tour="nav-history"]');
+    await page.waitFor(() => !!document.querySelector(".a-busy-card .h-table .a-tr"));
+    const wide = await page.eval(inspectTableScroll, ".a-busy-card .h-table");
+    assert(wide && !wide.overflowAttr, "History table does not overflow in a wide 1600×900 window");
+    assert(wide.scrollWidth <= wide.clientWidth + 1, "History table fits without horizontal overflow when wide");
+    report.history.wide = wide;
+
+    // Shrink to minimum window size (640×480): History table freezes name column and scrolls horizontally.
+    await resizeWindow(page, 640, 480);
+    await revealHistoryTable(page);
+    await page.waitFor(() => {
+      const t = document.querySelector(".a-busy-card .h-table");
+      const b = t?.querySelector(".a-tbody");
+      return !!t?.hasAttribute("data-overflow") && !!b && b.scrollWidth > b.clientWidth;
+    });
+    const histBefore = await page.eval(inspectTableScroll, ".a-busy-card .h-table");
+    assert(histBefore.overflowAttr, "History table enables overflow layout at 640×480");
+    assert(histBefore.scrollWidth > histBefore.clientWidth, "History table body overflows horizontally at 640×480");
+    await captureWindow(page, output, "narrow-history-640x480-initial.png");
+
+    await shiftWheelTable(page, ".a-busy-card .h-table", 320);
+    await page.waitFor(() => {
+      const b = document.querySelector(".a-busy-card .h-table .a-tbody");
+      return !!b && b.scrollLeft > 0;
+    });
+    const histAfter = await page.eval(inspectTableScroll, ".a-busy-card .h-table");
+    assert(histAfter.scrolledAttr, "History table marks data-scrolled once scrolled horizontally");
+    assert(Math.abs(histAfter.headScrollLeft - histAfter.bodyScrollLeft) < 1, "History header tracks body scrollLeft");
+    assert(Math.abs(histAfter.firstHeadLeft - histBefore.firstHeadLeft) < 1, "History name header stays frozen");
+    assert(Math.abs(histAfter.firstCellLeft - histBefore.firstCellLeft) < 1, "History name cell stays frozen");
+    assert(histAfter.lastHeadLeft < histBefore.lastHeadLeft - 10, "History value columns scroll left");
+    assert(Math.abs(histAfter.lastHeadLeft - histAfter.lastCellLeft) < 1.5, "History header and row cells stay aligned");
+    await captureWindow(page, output, "narrow-history-640x480-scrolled.png");
+    report.history.narrow = { before: histBefore, after: histAfter };
+
+    // Range mode also overflows and scrolls cleanly.
+    const switchedToRange = await page.eval(() => {
+      const btn = [...document.querySelectorAll('.a-busy-head [role="radio"]')].find((el) => el.textContent?.trim() === "区间");
+      if (!btn) return false;
+      btn.click();
+      return true;
+    });
+    assert(switchedToRange, "History table can switch to range mode");
+    await page.waitFor(() => document.querySelectorAll(".a-busy-card .h-table .a-thead-row > .a-th").length >= 9);
+    const rangeState = await page.eval(inspectTableScroll, ".a-busy-card .h-table");
+    assert(rangeState.overflowAttr && rangeState.scrollWidth > rangeState.clientWidth, "Range mode overflows at 640×480");
+    report.history.range = rangeState;
+
+    // Empty search results still preserve horizontal scroll width so headers remain scrollable.
+    await page.eval(() => {
+      const input = document.querySelector(".a-busy-head .a-input");
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+      setter.call(input, "__no_matching_process__");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await page.waitFor(() => !!document.querySelector(".a-busy-card .a-empty"));
+    const emptyState = await page.eval(inspectTableScroll, ".a-busy-card .h-table");
+    assert(emptyState.scrollWidth > emptyState.clientWidth, "Empty history table keeps horizontal scroll track when overflowing");
+    report.history.empty = emptyState;
+    await page.eval(() => {
+      const input = document.querySelector(".a-busy-head .a-input");
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+      setter.call(input, "");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      const momentBtn = [...document.querySelectorAll('.a-busy-head [role="radio"]')].find((el) => el.textContent?.trim() === "此刻");
+      momentBtn?.click();
+    });
+    await page.waitFor(() => !!document.querySelector(".a-busy-card .h-table .a-tr"));
+
+    // Services, Startup, and Connections at 640×480: frozen first column + synced header + horizontal scrollbar.
+    for (const [id, selector] of [
+      ["services", ".a-services"],
+      ["startup", ".a-startup"],
+      ["connections", ".a-connections"],
+    ]) {
+      await clickSelector(page, `[data-tour="nav-${id}"]`);
+      await page.waitFor((sel) => {
+        const b = document.querySelector(sel + " .a-tbody");
+        return !!b && !!b.querySelector(".a-tr") && b.scrollWidth > b.clientWidth;
+      }, selector);
+      const before = await page.eval(inspectTableScroll, selector);
+      assert(before.scrollWidth > before.clientWidth, `${id} overflows horizontally at 640×480`);
+      await shiftWheelTable(page, selector, 400);
+      await page.waitFor((sel) => {
+        const b = document.querySelector(sel + " .a-tbody");
+        return !!b && b.scrollLeft > 0;
+      }, selector);
+      const after = await page.eval(inspectTableScroll, selector);
+      assert(after.scrolledAttr, `${id} marks data-scrolled once scrolled horizontally`);
+      assert(Math.abs(after.headScrollLeft - after.bodyScrollLeft) < 1, `${id} header tracks body scrollLeft`);
+      assert(Math.abs(after.firstHeadLeft - before.firstHeadLeft) < 1, `${id} first header stays frozen`);
+      assert(Math.abs(after.firstCellLeft - before.firstCellLeft) < 1, `${id} first cell stays frozen`);
+      assert(after.lastHeadLeft < before.lastHeadLeft - 10, `${id} trailing columns scroll left`);
+      assert(Math.abs(after.lastHeadLeft - after.lastCellLeft) < 1.5, `${id} header and row cells align after scrolling`);
+      await captureWindow(page, output, `narrow-${id}-640x480-scrolled.png`);
+      report.lists[id] = { before, after };
+    }
+
+    // Ultra-narrow logical viewport (640×480 at 150% scale): History name column yields below 200 px.
+    await zoomFromSettings(page, 150);
+    await clickSelector(page, '[data-tour="nav-history"]');
+    await page.waitFor(() => !!document.querySelector(".a-busy-card .h-table[data-overflow] .a-tr"));
+    await revealHistoryTable(page);
+    const zoomed = await page.eval(inspectTableScroll, ".a-busy-card .h-table");
+    // Name cell includes the 6 px left inset, so logical width < 206 px means nameWidth < 200 px.
+    assert(zoomed.firstHeadWidth >= 86 && zoomed.firstHeadWidth < 206, "Ultra-narrow history table yields frozen name width below 200px");
+    report.history.zoomed150 = zoomed;
+
+    // Reset zoom and widen window: History table exits overflow and resets scrollLeft to 0.
+    await zoomFromSettings(page, 100);
+    await clickSelector(page, '[data-tour="nav-history"]');
+    await page.waitFor(() => !!document.querySelector(".a-busy-card .h-table .a-tr"));
+    await revealHistoryTable(page);
+    await shiftWheelTable(page, ".a-busy-card .h-table", 200);
+    await page.waitFor(() => (document.querySelector(".a-busy-card .h-table .a-tbody")?.scrollLeft ?? 0) > 0);
+    await resizeWindow(page, 1200, 600);
+    await page.waitFor(() => {
+      const t = document.querySelector(".a-busy-card .h-table");
+      const h = t?.querySelector(".a-thead");
+      const b = t?.querySelector(".a-tbody");
+      return !!t && !t.hasAttribute("data-overflow") && !t.hasAttribute("data-scrolled") && h.scrollLeft === 0 && b.scrollLeft === 0;
+    });
+    report.history.widenedReset = await page.eval(inspectTableScroll, ".a-busy-card .h-table");
+
+    assert.deepEqual(page.consoleErrors, [], "Narrow table horizontal scroll checks complete without console errors");
+    report.passed = true;
+  } catch (error) {
+    report.error = error.message;
+  } finally {
+    await page.close();
+  }
+  return report;
+}

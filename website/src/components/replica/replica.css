@@ -3263,13 +3263,25 @@ button.a-th:active {
    A column dragged to a width (--col-<key>) keeps it; the last takes the rest. */
 .a-services {
   --cols: var(--col-display, 248px) var(--col-name, 120px) var(--col-pid, 64px) var(--col-state, 86px) var(--col-start, 124px) minmax(240px, 1fr);
+  --a-row-min: calc(var(--col-display, 248px) + var(--col-name, 120px) + var(--col-pid, 64px) + var(--col-state, 86px) + var(--col-start, 124px) + 240px);
 }
 .a-startup {
   --cols: var(--col-name, 192px) var(--col-publisher, 152px) var(--col-enabled, 108px) var(--col-location, 184px) minmax(240px, 1fr);
+  --a-row-min: calc(var(--col-name, 192px) + var(--col-publisher, 152px) + var(--col-enabled, 108px) + var(--col-location, 184px) + 240px);
 }
 .a-connections {
   --cols: var(--col-name, minmax(180px, 1.1fr)) var(--col-pid, 72px) var(--col-protocol, 104px) var(--col-local, minmax(130px, 0.9fr))
     var(--col-localPort, 88px) var(--col-remote, minmax(130px, 0.9fr)) var(--col-remotePort, 88px) var(--col-state, 96px);
+  --a-row-min: calc(
+    var(--col-name, 180px) + var(--col-pid, 72px) + var(--col-protocol, 104px) + var(--col-local, 130px) + var(--col-localPort, 88px) +
+      var(--col-remote, 130px) + var(--col-remotePort, 88px) + var(--col-state, 96px)
+  );
+}
+.a-hscroll-track {
+  width: var(--h-row-min, var(--a-row-min, 100%));
+  height: 0;
+  flex: none;
+  pointer-events: none;
 }
 .a-mono {
   font-family: var(--a-mono);
@@ -6016,8 +6028,74 @@ button.a-th:active {
   cursor: pointer;
 }
 .a-list-card .a-thead {
-  overflow: visible;
-  z-index: 4;
+  display: block;
+  padding: 0;
+  overflow: hidden;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  background: linear-gradient(var(--a-stroke), var(--a-stroke)) no-repeat 0 100% / 100% 1px;
+  user-select: none;
+}
+.a-list-card .a-thead::after {
+  display: none;
+}
+.a-list-card .a-thead-row,
+.a-list-card .a-tr {
+  display: grid;
+  grid-template-columns: var(--cols);
+  align-items: stretch;
+  width: max(100%, var(--a-row-min, 100%));
+}
+.a-list-card .a-thead-row > .a-th {
+  height: 42px;
+  border-radius: 0;
+}
+.a-list-card .a-empty {
+  position: sticky;
+  left: 0;
+}
+.a-list-card .a-tr {
+  --a-row-tint: transparent;
+}
+.a-list-card .a-tr:hover {
+  --a-row-tint: var(--a-hover);
+}
+.a-list-card .a-tr.is-selected {
+  --a-row-tint: color-mix(in srgb, var(--a-accent) 15%, transparent);
+}
+.a-list-card .a-tr.is-selected::before {
+  content: none;
+}
+.a-list-card .a-thead-row > .a-th:first-child,
+.a-list-card .a-tr > .a-td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+}
+.a-list-card .a-tr.is-selected > .a-td:first-child::before {
+  content: "";
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 0;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--a-accent);
+}
+.a-list-card .a-table[data-scrolled] .a-tr > .a-td:first-child {
+  border-radius: 4px 0 0 4px;
+  background: linear-gradient(var(--a-row-tint), var(--a-row-tint)) var(--a-surface);
+  box-shadow: 1px 0 0 var(--a-stroke);
+}
+.a-list-card .a-table[data-scrolled] .a-thead-row > .a-th:first-child {
+  border-radius: 0;
+  background: var(--a-surface);
+  box-shadow:
+    1px 0 0 var(--a-stroke),
+    inset 0 -1px 0 var(--a-stroke);
+}
+.a-list-card .a-table[data-scrolled] .a-thead-row > .a-th:first-child:hover {
+  background: linear-gradient(var(--a-hover), var(--a-hover)) var(--a-surface);
 }
 /* A list column's filter: a 22 px button at its header's end (header.rs
    `header_filter`); the label stops short of it. A filter in force shows a

@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { Browser } from "./browser.mjs";
 import { checkDemoMotion, checkTourHandOver } from "./check-demo-motion.mjs";
 import {
+  checkNarrowTablesHorizontalScroll,
   checkPerformanceCompact,
   checkPickerPointerKeyboard,
   checkPickerReflow,
@@ -55,6 +56,9 @@ try {
   const windowCaption = await checkWindowCaptionWithExpandedSideNavigation(browser, base, output);
   results.push({ windowCaption });
   assert(windowCaption.passed, "The caption and expanded side navigation keep their layout in the smallest window");
+  const narrowTables = await checkNarrowTablesHorizontalScroll(browser, base, output);
+  results.push({ narrowTables });
+  assert(narrowTables.passed, "Narrow tables freeze their first column and synchronize horizontal scrolling: " + (narrowTables.error ?? ""));
   for (const [width, height] of [
     [1440, 900],
     [768, 1024],

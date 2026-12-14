@@ -856,19 +856,22 @@ export function useTableScroll(
     if (!t || !h || !b) return;
     let target = 0,
       frame = 0;
+    const maxScroll = () => Math.max(0, b.scrollWidth - b.clientWidth);
     const sync = () => {
       if (h.scrollLeft !== b.scrollLeft) h.scrollLeft = b.scrollLeft;
       t.toggleAttribute("data-scrolled", b.scrollLeft > 0.5);
     };
     const step = () => {
+      const room = maxScroll();
+      target = Math.max(0, Math.min(room, target));
       const gap = target - b.scrollLeft;
       b.scrollLeft += Math.abs(gap) <= 1 ? gap : Math.sign(gap) * Math.max(1, Math.round(Math.abs(gap) * 0.3));
       sync();
-      frame = Math.abs(target - b.scrollLeft) > 0.5 && b.scrollLeft > 0 && b.scrollLeft < b.scrollWidth - b.clientWidth ? requestAnimationFrame(step) : 0;
+      frame = Math.abs(target - b.scrollLeft) > 0.5 && b.scrollLeft > 0 && b.scrollLeft < room ? requestAnimationFrame(step) : 0;
     };
     const wheel = (event: WheelEvent) => {
       const along = event.shiftKey ? event.deltaX || event.deltaY : Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : 0;
-      const room = b.scrollWidth - b.clientWidth;
+      const room = maxScroll();
       if (!along || room <= 0) return;
       event.preventDefault();
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? b.clientWidth : 1;
@@ -878,11 +881,28 @@ export function useTableScroll(
         sync();
       } else if (!frame) frame = requestAnimationFrame(step);
     };
+    const resized = () => {
+      const room = maxScroll();
+      if (room <= 0.5) {
+        if (frame) {
+          cancelAnimationFrame(frame);
+          frame = 0;
+        }
+        target = 0;
+        if (b.scrollLeft !== 0) b.scrollLeft = 0;
+      } else if (frame) {
+        target = Math.min(target, room);
+      }
+      sync();
+    };
+    const ro = new ResizeObserver(resized);
+    ro.observe(b);
     b.addEventListener("scroll", sync, { passive: true });
     t.addEventListener("wheel", wheel, { passive: false });
     sync();
     return () => {
       cancelAnimationFrame(frame);
+      ro.disconnect();
       b.removeEventListener("scroll", sync);
       t.removeEventListener("wheel", wheel);
     };

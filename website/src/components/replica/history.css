@@ -784,7 +784,7 @@
 .a-history .a-busy-card {
   flex: 1 0 155px;
   margin: 0;
-  min-height: 140px;
+  min-height: 155px;
   position: relative;
 }
 .a-busy-head {
@@ -822,12 +822,28 @@
   min-height: 0;
 }
 .a-busy-card .a-thead {
+  display: block;
   height: 30px;
-  padding: 0 6px;
+  padding: 0;
+  overflow: hidden;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  background: linear-gradient(var(--a-stroke), var(--a-stroke)) no-repeat 0 100% / 100% 1px;
+  user-select: none;
 }
 .a-busy-card .a-thead::after {
-  left: 0;
-  right: 0;
+  display: none;
+}
+.a-busy-card .a-thead-row,
+.a-busy-card .a-tr {
+  display: flex;
+  align-items: stretch;
+  width: max(100%, var(--h-row-min, 100%));
+  padding: 0 6px 0 0;
+}
+.a-busy-card .a-th,
+.a-busy-card .a-td {
+  flex: none;
 }
 .a-busy-card .a-th {
   height: 30px;
@@ -835,8 +851,29 @@
   color: var(--a-ink-2);
   font-weight: 400;
 }
+.a-busy-card .h-trend-head,
+.a-busy-card .h-trend {
+  width: 96px;
+}
+/* The 6 px row inset lives inside the sticky name column so it sits flush at
+   left: 0 and never shifts or reveals scrolling cells on its left edge. */
+.a-busy-card .h-name-head,
+.a-busy-card .h-name {
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  flex: 1 0 206px;
+  min-width: 206px;
+}
+.a-busy-card .h-table[data-overflow] .h-name-head,
+.a-busy-card .h-table[data-overflow] .h-name {
+  flex: none;
+  width: calc(var(--h-name-w, 200px) + 6px);
+  min-width: 0;
+  overflow: hidden;
+}
 .a-busy-card .a-th.h-name-head {
-  padding-left: 32px;
+  padding-left: 38px;
 }
 .a-busy-card .a-th[aria-sort="descending"],
 .a-busy-card .a-th[aria-sort="ascending"] {
@@ -844,15 +881,24 @@
   font-weight: 400;
 }
 .a-busy-card .a-tbody {
-  overflow-x: auto;
+  overflow: auto;
   padding: 0;
+  scrollbar-gutter: stable;
+}
+.a-busy-card .a-empty {
+  position: sticky;
+  left: 0;
 }
 .a-busy-card .a-tr {
+  --a-row-tint: transparent;
   height: 28px;
-  padding: 0 6px;
   border-radius: 0;
 }
+.a-busy-card .a-tr:hover {
+  --a-row-tint: var(--a-hover);
+}
 .a-busy-card .a-tr.is-selected {
+  --a-row-tint: var(--a-control);
   background: var(--a-control);
 }
 .a-busy-card .a-tr.is-selected::before {
@@ -861,8 +907,9 @@
 .a-busy-card .a-td {
   padding: 0 8px;
 }
-.h-name {
+.a-busy-card .h-name {
   gap: 8px;
+  padding-left: 14px;
 }
 .h-fold {
   display: grid;
@@ -903,7 +950,7 @@ button.h-fold:hover {
   color: var(--a-ink-2);
 }
 .h-instance .h-name {
-  padding-left: 56px;
+  padding-left: 62px;
 }
 .h-rest {
   color: var(--a-ink-3);
@@ -916,8 +963,23 @@ button.h-fold:hover {
   height: 100%;
 }
 .a-busy-card .h-section {
-  background: color-mix(in srgb, var(--tone) 8%, transparent);
+  --a-row-tint: color-mix(in srgb, var(--tone) 8%, transparent);
+  background: var(--a-row-tint);
   cursor: pointer;
+}
+.a-busy-card .h-table[data-scrolled] .a-tr > .h-name {
+  background: linear-gradient(var(--a-row-tint), var(--a-row-tint)) var(--a-surface);
+  box-shadow: 1px 0 0 var(--a-stroke);
+}
+.a-busy-card .h-table[data-scrolled] .a-thead .h-name-head {
+  border-radius: 0;
+  background: var(--a-surface);
+  box-shadow:
+    1px 0 0 var(--a-stroke),
+    inset 0 -1px 0 var(--a-stroke);
+}
+.a-busy-card .h-table[data-scrolled] .a-thead .h-name-head:hover {
+  background: linear-gradient(var(--a-hover), var(--a-hover)) var(--a-surface);
 }
 .h-section .h-name > i {
   width: 8px;

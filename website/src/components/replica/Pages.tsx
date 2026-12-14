@@ -22,6 +22,7 @@ export { default as WhatsNew } from "./WhatsNew";
 import HistorySettings from "./HistorySettings";
 import { store, useShared } from "./store";
 import { disks, gpus, machine } from "./model";
+import { useTableScroll } from "./Columns";
 import { listCopy } from "./tableActions";
 import { aiCommand, aiConfig, aiPrompt } from "./ai";
 import type { Motion } from "./Curve";
@@ -130,10 +131,12 @@ function Header<K extends string>({
   cols,
   sort,
   onSort,
+  headRef,
 }: {
   cols: Col<K>[];
   sort: { key: K; desc: boolean };
   onSort: (key: K) => void;
+  headRef?: RefObject<HTMLDivElement | null>;
 }) {
   const edge = (event: PointerEvent<HTMLElement>, key: string) => {
     const grid = event.currentTarget.closest<HTMLElement>(".a-table")!;
@@ -148,22 +151,24 @@ function Header<K extends string>({
     grip.addEventListener("pointermove",move);grip.addEventListener("lostpointercapture",end);
   };
   return (
-    <div className="a-thead" role="row">
-      {cols.map((c) => (
-        <div key={c.key} role="columnheader" aria-sort={sort.key === c.key ? (sort.desc ? "descending" : "ascending") : "none"} className={"a-th a-header-controls" + (c.end ? " is-end" : "") + (c.filter ? " has-filter" : "") + (c.className ? " " + c.className : "")}>
-        <button
-          type="button"
-          className="a-sort-button"
-          disabled={c.fixed}
-          onClick={() => onSort(c.key)}
-        >
-          <span className="a-th-label">
-            <span>{c.label}</span>
-            {sort.key === c.key && <Icon name={sort.desc ? "chevronDown" : "chevronUp"} size={12} />}
-          </span>
-        </button>{c.filter}{!["description","command"].includes(c.key)&&<i className="a-list-edge" aria-hidden="true"
-          onPointerDown={e=>edge(e,c.key)} onDoubleClick={e=>e.currentTarget.closest<HTMLElement>(".a-table")?.style.removeProperty("--col-"+c.key)}/>}</div>
-      ))}
+    <div className="a-thead" ref={headRef}>
+      <div className="a-thead-row" role="row">
+        {cols.map((c) => (
+          <div key={c.key} role="columnheader" aria-sort={sort.key === c.key ? (sort.desc ? "descending" : "ascending") : "none"} className={"a-th a-header-controls" + (c.end ? " is-end" : "") + (c.filter ? " has-filter" : "") + (c.className ? " " + c.className : "")}>
+          <button
+            type="button"
+            className="a-sort-button"
+            disabled={c.fixed}
+            onClick={() => onSort(c.key)}
+          >
+            <span className="a-th-label">
+              <span>{c.label}</span>
+              {sort.key === c.key && <Icon name={sort.desc ? "chevronDown" : "chevronUp"} size={12} />}
+            </span>
+          </button>{c.filter}{!["description","command"].includes(c.key)&&<i className="a-list-edge" aria-hidden="true"
+            onPointerDown={e=>edge(e,c.key)} onDoubleClick={e=>e.currentTarget.closest<HTMLElement>(".a-table")?.style.removeProperty("--col-"+c.key)}/>}</div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -249,13 +254,17 @@ function listTracks(columns: ListColumn[], measure: Measure, room: number) {
     }
   }
   // A column dragged to a width keeps it; the last column takes what is left.
-  return columns
+  const cols = columns
     .map((c, i) => (i === last ? `minmax(${min}px,1fr)` : `var(--col-${c.key},${Math.floor(widths[i])}px)`))
     .join(" ");
+  const rowMin = `calc(${columns
+    .map((c, i) => (i === last ? `${min}px` : `var(--col-${c.key},${Math.floor(widths[i])}px)`))
+    .join(" + ")})`;
+  return { cols, rowMin };
 }
 // The tracks each list last took, which it opens with again: set after its
 // first layout instead, they restyled every row of the list once more.
-const lastTracks = new Map<string, string>();
+const lastTracks = new Map<string, { cols: string; rowMin: string }>();
 function useListColumns(grid: RefObject<HTMLDivElement | null>, list: string, columns: ListColumn[]) {
   const lang = language();
   const key = list + "|" + lang;
@@ -291,7 +300,8 @@ function useListColumns(grid: RefObject<HTMLDivElement | null>, list: string, co
       const room = body.clientWidth - parseFloat(pad.paddingLeft) - parseFloat(pad.paddingRight);
       const tracks = listTracks(columns, measure, room);
       lastTracks.set(key, tracks);
-      if (el.style.getPropertyValue("--cols") !== tracks) el.style.setProperty("--cols", tracks);
+      if (el.style.getPropertyValue("--cols") !== tracks.cols) el.style.setProperty("--cols", tracks.cols);
+      if (el.style.getPropertyValue("--a-row-min") !== tracks.rowMin) el.style.setProperty("--a-row-min", tracks.rowMin);
     };
     update();
     // Another window size, or text size (the header's label), sizes them anew.
@@ -302,7 +312,7 @@ function useListColumns(grid: RefObject<HTMLDivElement | null>, list: string, co
     if (document.fonts && document.fonts.status !== "loaded") void document.fonts.ready.then(update);
     return () => observer.disconnect();
   }, [columns, key]);
-  return opening === undefined ? undefined : ({ "--cols": opening } as CSSProperties);
+  return opening === undefined ? undefined : ({ "--cols": opening.cols, "--a-row-min": opening.rowMin } as CSSProperties);
 }
 type ServiceCol = "display" | "name" | "pid" | "state" | "start" | "description";
 export function Services({
@@ -334,6 +344,9 @@ export function Services({
 }) {
   const [sort, setSort] = useSort<ServiceCol>("display", ["pid"]);
   const grid = useRef<HTMLDivElement>(null);
+  const head = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  useTableScroll(grid, head, body);
   const q = query.trim().toLowerCase();
   const rows = sorted(
     list.filter((s) => {
@@ -382,6 +395,7 @@ export function Services({
       <div className="a-list-card">
         <div className="a-table a-services" ref={grid} style={tracks} role="grid" aria-label="服务">
           <Header
+            headRef={head}
             sort={sort}
             onSort={setSort}
             cols={[
@@ -410,14 +424,17 @@ export function Services({
               { key: "description", label: "描述", className: "a-col-wide", fixed: true },
             ]}
           />
-          <div className="a-tbody a-scroll" role="rowgroup" tabIndex={0}>
+          <div className="a-tbody a-scroll" ref={body} role="rowgroup" tabIndex={0}>
             {rows.length === 0 && (
-              <div className="a-empty">
-                <span>没有匹配的服务</span>
-                <button type="button" className="a-btn" onClick={onClear}>
-                  清除筛选
-                </button>
-              </div>
+              <>
+                <div className="a-hscroll-track" aria-hidden="true" />
+                <div className="a-empty">
+                  <span>没有匹配的服务</span>
+                  <button type="button" className="a-btn" onClick={onClear}>
+                    清除筛选
+                  </button>
+                </div>
+              </>
             )}
             {rows.map((s) => {
               const state = states.get(s.name)!;
@@ -504,6 +521,9 @@ export function Startup({
   const [sort, setSort] = useSort<StartupCol>("name", ["enabled"]);
   const [selected, setSelected] = useState<string | null>(null);
   const grid = useRef<HTMLDivElement>(null);
+  const head = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  useTableScroll(grid, head, body);
   const q = query.trim().toLowerCase();
   const rows = sorted(
     items.filter(
@@ -544,6 +564,7 @@ export function Startup({
       <div className="a-list-card">
         <div className="a-table a-startup" ref={grid} style={tracks} role="grid" aria-label="启动项">
           <Header
+            headRef={head}
             sort={sort}
             onSort={setSort}
             cols={[
@@ -554,8 +575,13 @@ export function Startup({
               { key: "command", label: "命令", className: "a-col-wide", fixed: true },
             ]}
           />
-          <div className="a-tbody a-scroll" role="rowgroup" tabIndex={0}>
-            {rows.length === 0 && <p className="a-empty">没有匹配的启动项</p>}
+          <div className="a-tbody a-scroll" ref={body} role="rowgroup" tabIndex={0}>
+            {rows.length === 0 && (
+              <>
+                <div className="a-hscroll-track" aria-hidden="true" />
+                <p className="a-empty">没有匹配的启动项</p>
+              </>
+            )}
             {rows.map((item) => (
               <div
                 key={item.name}
@@ -681,6 +707,10 @@ export function Connections({
   const [protocol, setProtocol] = useState<Protocol>("all");
   const [opened, setOpened] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<string | null>(null);
+  const grid = useRef<HTMLDivElement>(null);
+  const head = useRef<HTMLDivElement>(null);
+  const body = useRef<HTMLDivElement>(null);
+  useTableScroll(grid, head, body);
   const byPid = new Map(processes.map((p) => [p.pid, p]));
   const living = new Set(alive.map((p) => p.pid));
   const q = query.trim();
@@ -764,8 +794,9 @@ export function Connections({
   return (
     <div className="a-page">
       <div className="a-list-card">
-        <div className="a-table a-connections" role="grid" aria-label="网络连接">
+        <div className="a-table a-connections" ref={grid} role="grid" aria-label="网络连接">
           <Header
+            headRef={head}
             sort={sort}
             onSort={setSort}
             cols={[
@@ -805,28 +836,31 @@ export function Connections({
               },
             ]}
           />
-          <div className="a-tbody a-scroll" role="rowgroup" tabIndex={0}>
+          <div className="a-tbody a-scroll" ref={body} role="rowgroup" tabIndex={0}>
             {rows.length === 0 && (
-              <div className="a-empty">
-                <span>
-                  {hidden
-                    ? "当前筛选条件下没有可显示的项目。"
-                    : port !== null
-                      ? `没有匹配的连接：没有程序在使用端口 ${port}`
-                      : "没有匹配的连接"}
-                </span>
-                <button
-                  type="button"
-                  className="a-btn"
-                  onClick={() => {
-                    setProtocol("all");
-                    if (hidden) onShowAll();
-                    onClear();
-                  }}
-                >
-                  {hidden ? "显示全部并清除筛选" : "清除筛选"}
-                </button>
-              </div>
+              <>
+                <div className="a-hscroll-track" aria-hidden="true" />
+                <div className="a-empty">
+                  <span>
+                    {hidden
+                      ? "当前筛选条件下没有可显示的项目。"
+                      : port !== null
+                        ? `没有匹配的连接：没有程序在使用端口 ${port}`
+                        : "没有匹配的连接"}
+                  </span>
+                  <button
+                    type="button"
+                    className="a-btn"
+                    onClick={() => {
+                      setProtocol("all");
+                      if (hidden) onShowAll();
+                      onClear();
+                    }}
+                  >
+                    {hidden ? "显示全部并清除筛选" : "清除筛选"}
+                  </button>
+                </div>
+              </>
             )}
             {shown.map(({ entry: c, group, count, child, pid }) => {
               const gone = !living.has(c.pid);
