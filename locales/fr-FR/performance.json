@@ -146,6 +146,8 @@
     },
     "coreName": "Cœur {index}",
     "fan": "Ventilateur de carte mère {index}",
+    "ecTarget1": "Cible ventilateur EC 1",
+    "ecTarget2": "Cible ventilateur EC 2",
     "boardSensor": "Capteur de la carte mère",
     "fanCount": {
       "one": "{count} ventilateur",

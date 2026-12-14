@@ -319,6 +319,56 @@ impl Desktop {
             info,
         ));
 
+        if let Some(ec) = &hw.aibook {
+            let mut readings = Vec::with_capacity(8);
+            for (i, key) in [
+                "components.metric.ecFan1.name",
+                "components.metric.ecFan2.name",
+                "performance.cpu.ecTarget1",
+                "performance.cpu.ecTarget2",
+            ]
+            .iter()
+            .enumerate()
+            {
+                let rpm = if i < 2 {
+                    ec.rpm[i]
+                } else {
+                    ec.target_rpm[i - 2]
+                };
+                readings.push(
+                    self.sensor_reading(label(key), rpm.to_string(), "RPM")
+                        .into_any_element(),
+                );
+            }
+            for (name, value) in argus_core::hardware::Aibook::TEMPERATURES
+                .into_iter()
+                .zip(ec.celsius)
+            {
+                readings.push(
+                    self.sensor_reading(name.to_owned(), value.to_string(), "°C")
+                        .into_any_element(),
+                );
+            }
+            let summary = join(vec![
+                Some(format!("{} · L{}", ec.mode_name(), ec.level)),
+                ec.policy.clone(),
+            ]);
+            let available = self.detail_width(window) - 34.;
+            // Keep each pair together when the card cannot fit four columns.
+            let grid_width = if available >= 554. {
+                554.
+            } else {
+                available.min(320.)
+            };
+            cards.push(self.card(
+                "aibook 15 · EC".to_owned(),
+                Some("ITE IT5571E".to_owned()),
+                Some(summary),
+                false,
+                self.reading_grid(readings, grid_width),
+            ));
+        }
+
         // Temperature and power charts.
         let temperature = self
             .charts

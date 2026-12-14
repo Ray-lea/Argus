@@ -158,6 +158,18 @@
       "option": "功耗",
       "tag": "功耗"
     },
+    "ecFan1": {
+      "name": "EC 風扇 1",
+      "short": "EC1",
+      "option": "EC 風扇 1",
+      "tag": "EC1"
+    },
+    "ecFan2": {
+      "name": "EC 風扇 2",
+      "short": "EC2",
+      "option": "EC 風扇 2",
+      "tag": "EC2"
+    },
     "gpuFan": {
       "name": "GPU 風扇",
       "short": "風扇",

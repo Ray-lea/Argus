@@ -2,6 +2,8 @@
 //! temperature and power, memory modules, physical disks, network adapters,
 //! GPUs and batteries.
 
+mod aibook;
+pub use aibook::Aibook;
 mod battery;
 #[cfg(windows)]
 mod clock;
@@ -73,6 +75,9 @@ pub struct Hardware {
     #[serde(skip)]
     pub meter_power_origin: MeterPowerOrigin,
     pub cpu_sensors: Option<CpuSensors>,
+    /// Optional user-supplied EC data, independent of the kernel sensor service.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub aibook: Option<Aibook>,
     pub memory: Arc<MemoryInfo>,
     pub disks: Vec<DiskStats>,
     pub nics: Vec<NicStats>,
@@ -178,6 +183,7 @@ impl BusyGpuSet<'_> {
 #[cfg(windows)]
 #[doc(hidden)]
 pub struct HardwareTracker {
+    aibook: aibook::Reader,
     cpu: Arc<CpuInfo>,
     sensors: sensors::Sensors,
     memory: Arc<MemoryInfo>,
@@ -216,6 +222,7 @@ impl HardwareTracker {
         let npus = startup_phase("hardware.npus", npu::NpuTracker::new);
         let npu_luids = npus.luids();
         let mut t = Self {
+            aibook: aibook::Reader::default(),
             sensors: startup_phase("hardware.cpu-sensors", || {
                 sensors::Sensors::new(cpu.clone())
             }),
@@ -247,6 +254,7 @@ impl HardwareTracker {
             power: sensed.power,
             meter_power_origin: sensed.meter_power_origin,
             cpu_sensors: None,
+            aibook: self.aibook.sample(),
             memory: self.memory.clone(),
             disks: crate::diagnostics::sample_phase("disks", || {
                 startup_phase("hardware.disk-sample", || self.disks.sample())

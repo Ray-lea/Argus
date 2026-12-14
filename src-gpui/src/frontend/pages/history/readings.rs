@@ -517,6 +517,42 @@ pub(super) fn catalogue(channels: &[Channel], p: &Palette) -> Vec<Reading> {
         reading.recorded = has(key);
         out.push(reading);
     }
+    for (key, text) in [
+        ("aibook.fan1", "components.metric.ecFan1.name"),
+        ("aibook.fan2", "components.metric.ecFan2.name"),
+        ("aibook.target1", "performance.cpu.ecTarget1"),
+        ("aibook.target2", "performance.cpu.ecTarget2"),
+    ] {
+        if has(key) {
+            let mut entry = Reading::new(
+                key,
+                label(text),
+                label(text),
+                Group::Cpu,
+                p.cpu_e,
+                Unit::Rpm,
+                Axis::Auto,
+            );
+            entry.recorded = true;
+            out.push(entry);
+        }
+    }
+    for name in argus_core::hardware::Aibook::TEMPERATURES {
+        let key = format!("aibook.{name}");
+        if has(&key) {
+            let mut entry = Reading::new(
+                &key,
+                format!("EC {name}"),
+                format!("EC {name}"),
+                Group::Cpu,
+                p.temperature,
+                Unit::Celsius,
+                Axis::Temperature,
+            );
+            entry.recorded = true;
+            out.push(entry);
+        }
+    }
     for channel in channels.iter().filter(|c| c.key.starts_with("fan.")) {
         let name = channel
             .label

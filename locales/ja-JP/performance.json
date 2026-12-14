@@ -140,6 +140,8 @@
     },
     "coreName": "コア{index}",
     "fan": "マザーボードファン {index}",
+    "ecTarget1": "EC ファン 1 目標",
+    "ecTarget2": "EC ファン 2 目標",
     "boardSensor": "マザーボードセンサー",
     "fanCount": {
       "other": "{count} ファン"

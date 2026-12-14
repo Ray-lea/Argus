@@ -155,6 +155,8 @@
     },
     "coreName": "النواة {index}",
     "fan": "مروحة اللوحة الأم {index}",
+    "ecTarget1": "هدف مروحة EC 1",
+    "ecTarget2": "هدف مروحة EC 2",
     "boardSensor": "مستشعر اللوحة الأم",
     "fanCount": {
       "zero": "لا مراوح",

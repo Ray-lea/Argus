@@ -15,6 +15,8 @@ pub enum Metric {
     CpuClock,
     /// The CPU package's power, or its cores' where there is no package figure.
     CpuPower,
+    EcFan1,
+    EcFan2,
     /// Memory in use, percent.
     Memory,
     /// Memory in use, bytes.
@@ -45,11 +47,13 @@ pub enum Metric {
 impl Metric {
     /// Every metric, in the order the components page offers them and the
     /// monitors show them: by device.
-    pub const ALL: [Metric; 19] = [
+    pub const ALL: [Metric; 21] = [
         Metric::Cpu,
         Metric::CpuTemperature,
         Metric::CpuClock,
         Metric::CpuPower,
+        Metric::EcFan1,
+        Metric::EcFan2,
         Metric::Memory,
         Metric::MemoryUsed,
         Metric::Gpu,
@@ -101,11 +105,13 @@ impl Metric {
 
     /// The metrics with limits of their own, in the order the thresholds
     /// list them.
-    pub const LIMITED: [Metric; 16] = [
+    pub const LIMITED: [Metric; 18] = [
         Metric::Cpu,
         Metric::CpuTemperature,
         Metric::CpuClock,
         Metric::CpuPower,
+        Metric::EcFan1,
+        Metric::EcFan2,
         Metric::Memory,
         Metric::Gpu,
         Metric::GpuTemperature,

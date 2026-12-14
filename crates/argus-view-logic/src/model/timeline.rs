@@ -50,6 +50,7 @@ pub enum SeriesKey {
     TotalsGpu,
     TotalsBatteryPower,
     CpuTemperature,
+    EcFanRpm(usize),
     CpuMhz,
     PowerPackage,
     PowerCores,
@@ -599,6 +600,11 @@ impl Timeline {
 
         if let Some(v) = cpu_temperature(hw) {
             push_some(SeriesKey::CpuTemperature, v);
+        }
+        if let Some(ec) = &hw.aibook {
+            for (index, rpm) in ec.rpm.into_iter().enumerate() {
+                push_some(SeriesKey::EcFanRpm(index), f64::from(rpm));
+            }
         }
         if let Some(v) = disk_rate(&hw.disks) {
             push_some(SeriesKey::TotalsDisk, v);

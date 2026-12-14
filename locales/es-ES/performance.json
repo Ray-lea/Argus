@@ -146,6 +146,8 @@
     },
     "coreName": "Núcleo {index}",
     "fan": "Ventilador de la placa base {index}",
+    "ecTarget1": "Objetivo del ventilador EC 1",
+    "ecTarget2": "Objetivo del ventilador EC 2",
     "boardSensor": "Sensor de placa base",
     "fanCount": {
       "one": "{count} ventilador",

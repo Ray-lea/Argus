@@ -158,6 +158,18 @@
       "option": "전력",
       "tag": "전력"
     },
+    "ecFan1": {
+      "name": "EC 팬 1",
+      "short": "EC1",
+      "option": "EC 팬 1",
+      "tag": "EC1"
+    },
+    "ecFan2": {
+      "name": "EC 팬 2",
+      "short": "EC2",
+      "option": "EC 팬 2",
+      "tag": "EC2"
+    },
     "gpuFan": {
       "name": "GPU 팬 속도",
       "short": "팬",

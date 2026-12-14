@@ -146,6 +146,8 @@
     },
     "coreName": "ליבה {index}",
     "fan": "מאוורר לוח אם {index}",
+    "ecTarget1": "יעד מאוורר EC 1",
+    "ecTarget2": "יעד מאוורר EC 2",
     "boardSensor": "חיישן לוח אם",
     "fanCount": {
       "one": "{count} מאוורר",

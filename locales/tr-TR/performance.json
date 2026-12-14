@@ -143,6 +143,8 @@
     },
     "coreName": "Çekirdek {index}",
     "fan": "Anakart fanı {index}",
+    "ecTarget1": "EC fanı 1 hedefi",
+    "ecTarget2": "EC fanı 2 hedefi",
     "boardSensor": "Anakart sensörü",
     "fanCount": {
       "one": "{count} fan",

@@ -63,7 +63,7 @@ impl RecordGroups {
             | "nonpagedPool" => self.memory_detail,
             "processes" | "threads" | "handles" => self.counts,
             "batteryTemp" | "batteryVoltage" => self.battery_detail && self.sensors,
-            _ if key.starts_with("fan.") => self.sensors,
+            _ if key.starts_with("fan.") || key.starts_with("aibook.") => self.sensors,
             _ if key.starts_with("disk.") => {
                 self.disks && (self.sensors || !key.ends_with(".temp"))
             }

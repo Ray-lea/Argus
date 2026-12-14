@@ -134,6 +134,8 @@
     "coreCount": "{count} 個核心",
     "coreName": "核心 {index}",
     "fan": "主機板風扇 {index}",
+    "ecTarget1": "EC 風扇 1 目標",
+    "ecTarget2": "EC 風扇 2 目標",
     "boardSensor": "主機板感測器",
     "fanCount": "{count} 個風扇",
     "thermalThrottle": "溫度節流",

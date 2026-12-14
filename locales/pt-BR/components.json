@@ -158,6 +158,18 @@
       "option": "Potência",
       "tag": "Pot."
     },
+    "ecFan1": {
+      "name": "Ventoinha EC 1",
+      "short": "EC1",
+      "option": "Ventoinha EC 1",
+      "tag": "EC1"
+    },
+    "ecFan2": {
+      "name": "Ventoinha EC 2",
+      "short": "EC2",
+      "option": "Ventoinha EC 2",
+      "tag": "EC2"
+    },
     "gpuFan": {
       "name": "Ventoinha da GPU",
       "short": "Vent.",
