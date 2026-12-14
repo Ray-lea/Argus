@@ -3,7 +3,7 @@
 //! The protocol is read-only except for a consumer-owned width request and heartbeat lease.
 //! The monitor never changes the dock's styles, region, z-order or input rules.
 
-use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, POINT, RECT};
+use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, RECT};
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetClientRect, GetPropW, IsWindow, RemovePropW, SetPropW,
 };
