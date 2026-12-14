@@ -121,7 +121,7 @@ impl Desktop {
             ColorTarget::TaskbarLabel => {
                 self.change_monitor(
                     MonitorPatch::Taskbar(TaskbarMonitorPatch {
-                        label_color: Some(hex),
+                        label_color: Some(hex.into_boxed_str()),
                         ..Default::default()
                     }),
                     window,
@@ -131,7 +131,7 @@ impl Desktop {
             ColorTarget::TaskbarValue => {
                 self.change_monitor(
                     MonitorPatch::Taskbar(TaskbarMonitorPatch {
-                        value_color: Some(hex),
+                        value_color: Some(hex.into_boxed_str()),
                         ..Default::default()
                     }),
                     window,

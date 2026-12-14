@@ -546,37 +546,26 @@ impl Render for DeskMonitor {
         let extent = Rc::new(Cell::new(None));
         // Where the groups are drawn, for the pointer resting on them.
         let spots = desk::Spots::default();
+        let shown = Drawn {
+            gauges: &self.gauges,
+            curves: &self.curves,
+            style: settings.style,
+            grouping: settings.grouping,
+            value_color: (settings.value_color_mode == crate::settings::ColorMode::Custom)
+                .then(|| crate::settings::parse_hex_color(&settings.value_color))
+                .flatten(),
+            spots: Some(spots.clone()),
+        };
         let (width, content) = match settings.layout {
             DeskLayout::Strip => {
                 let room = self.room(scale);
                 (
                     room,
-                    desk::strip(
-                        &self.gauges,
-                        room,
-                        extent.clone(),
-                        &spots,
-                        (settings.value_color_mode == crate::settings::ColorMode::Custom)
-                            .then(|| crate::settings::parse_hex_color(&settings.value_color))
-                            .flatten(),
-                        &p,
-                        window,
-                        cx,
-                    ),
+                    desk::strip(&shown, room, extent.clone(), &p, window, cx),
                 )
             }
             DeskLayout::Panel => {
                 let width = desk::panel_width(settings.style);
-                let shown = Drawn {
-                    gauges: &self.gauges,
-                    curves: &self.curves,
-                    style: settings.style,
-                    grouping: settings.grouping,
-                    value_color: (settings.value_color_mode == crate::settings::ColorMode::Custom)
-                        .then(|| crate::settings::parse_hex_color(&settings.value_color))
-                        .flatten(),
-                    spots: Some(spots.clone()),
-                };
                 (width, desk::panel(&shown, Some(width), &p, window, cx))
             }
         };

@@ -862,16 +862,15 @@ pub(in crate::frontend) type Placed = Rc<RefCell<Vec<Option<Bounds<Pixels>>>>>;
 /// in a row. It wraps between groups at `room` pixels; `extent` learns the
 /// width and height it takes, and `spots` where each group is.
 pub(in crate::frontend) fn strip(
-    gauges: &[Gauge],
+    shown: &Drawn<'_>,
     room: f32,
     extent: Rc<Cell<Option<(f32, f32)>>>,
-    spots: &Spots,
-    value_color: Option<[u8; 3]>,
     p: &Palette,
     window: &Window,
     cx: &App,
 ) -> Div {
-    VALUE_COLOR.set(value_color);
+    VALUE_COLOR.set(shown.value_color);
+    let gauges = shown.gauges;
     let ranges = groups(gauges);
     let placed: Placed = Rc::new(RefCell::new(vec![None; ranges.len()]));
     let line = p.stroke_strong;
@@ -933,7 +932,7 @@ pub(in crate::frontend) fn strip(
                 }
             });
             let placed = placed.clone();
-            let spots = spots.clone();
+            let spots = shown.spots.clone();
             let reading = first.reading.text();
             div()
                 .relative()
@@ -970,7 +969,9 @@ pub(in crate::frontend) fn strip(
                             if let Some(slot) = placed.borrow_mut().get_mut(index) {
                                 *slot = Some(bounds);
                             }
-                            spots.borrow_mut().push((reading, bounds));
+                            if let Some(spots) = &spots {
+                                spots.borrow_mut().push((reading, bounds));
+                            }
                         },
                         |_, _, _, _| {},
                     )
