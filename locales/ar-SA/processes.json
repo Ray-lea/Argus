@@ -426,6 +426,12 @@
     "belowNormal": "أقل من العادية",
     "normal": "عادية"
   },
+  "cpuSets": {
+    "all": "كل الأنوية",
+    "performance": "أنوية P فقط",
+    "efficient": "أنوية E فقط",
+    "custom": "مخصص"
+  },
   "power": {
     "veryLow": "منخفض جدًا",
     "low": "منخفض",
@@ -445,6 +451,7 @@
     "setPriority": "تعيين الأولوية",
     "ioPriority": "أولوية I/O",
     "memoryPriority": "أولوية الذاكرة",
+    "cpuSets": "أنوية CPU",
     "suspend": "تعليق العملية",
     "resume": "استئناف العملية",
     "addRule": "إضافة قاعدة",
