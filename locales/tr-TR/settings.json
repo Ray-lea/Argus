@@ -95,7 +95,7 @@
     "pause": "İşlemler veya Performans'ta güncellemeleri duraklatmak için basılı tutun; önceki duruma dönmek için bırakın.",
     "end": "Seçili işlemi veya uygulama grubunu onayla sonlandırın.",
     "taskManager": "Görev Yöneticisi değiştirmesi etkinken Argus'u açın.",
-    "close": "Başvuruyu kapat",
+    "close": "Kılavuzu kapat",
     "table": "Bir liste odaktayken",
     "select": "Önceki / sonraki öğeyi seç",
     "page": "Bir sayfa yukarı / aşağı seç",
@@ -505,7 +505,7 @@
       "upToDate": "Argus güncel",
       "available": "Yeni sürüm kullanılabilir: {version}",
       "downloading": "{version} indiriliyor",
-      "downloadingPercent": "{version} indiriliyor · {percent}%",
+      "downloadingPercent": "{version} indiriliyor · %{percent}",
       "ready": "Argus {version} hazır",
       "installing": "{version} yükleyicisi başlatılıyor…",
       "error": "Güncelleme başarısız"
@@ -677,7 +677,7 @@
   },
   "appearance": {
     "scaleTitle": "Arayüz ölçeği",
-    "scaleDesc": "Metinleri, simgeleri ve denetimleri 80% ile 150% arasında yeniden boyutlandırın.",
+    "scaleDesc": "Metinleri, simgeleri ve denetimleri %80 ile %150 arasında yeniden boyutlandırın.",
     "fontTitle": "Yazı tipi boyutu",
     "fontDesc": "Temel yazı tipi boyutu: 11–20 px. Başlıklar ve ikincil metin orantılı olarak ölçeklenir.",
     "familyTitle": "Arayüz yazı tipi",
