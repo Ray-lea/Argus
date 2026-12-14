@@ -260,6 +260,12 @@
       "tray": "托盘旁",
       "start": "任务栏左侧"
     },
+    "host": {
+      "title": "宿主",
+      "desc": "选择监控器的显示位置。RustyFiles 运行时，会在其 Dock 中预留专用位置。",
+      "windows": "Windows 任务栏",
+      "rustyFiles": "RustyFiles Dock"
+    },
     "display": {
       "title": "显示器",
       "desc": "所选显示器未连接或未显示任务栏时，显示在主显示器上。",
