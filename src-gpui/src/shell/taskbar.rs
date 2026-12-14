@@ -876,6 +876,23 @@ unsafe extern "system" fn stand_in_procedure(
 }
 
 /// The physical pixels of a window, as left, top, right, bottom.
+fn client_screen_rect(hwnd: HWND) -> Option<[i32; 4]> {
+    let mut client = RECT::default();
+    if unsafe { GetClientRect(hwnd, &mut client) }.is_err() {
+        return None;
+    }
+    let mut origin = POINT { x: 0, y: 0 };
+    if unsafe { ClientToScreen(hwnd, &mut origin) }.is_err() {
+        return None;
+    }
+    Some([
+        origin.x,
+        origin.y,
+        origin.x.checked_add(client.right)?,
+        origin.y.checked_add(client.bottom)?,
+    ])
+}
+
 fn rect_of(window: HWND) -> Option<[i32; 4]> {
     let mut rect = RECT::default();
     unsafe { GetWindowRect(window, &mut rect) }.ok()?;
@@ -1175,8 +1192,9 @@ impl Worker {
     fn find_host(&mut self, wanted: &str, host_kind: TaskbarHost) -> Option<HWND> {
         if host_kind == TaskbarHost::RustyFiles && !self.test {
             let Some(found) = rustyfiles::find() else {
-                if self.host.take().is_some() {
+                if self.host.is_some() {
                     self.detach();
+                    self.host = None;
                 }
                 return None;
             };
@@ -1231,8 +1249,9 @@ impl Worker {
             shell_taskbar(wanted)
         };
         let Some(found) = found else {
-            if self.host.take().is_some() {
+            if self.host.is_some() {
                 self.detach();
+                self.host = None;
             }
             return None;
         };
@@ -1298,6 +1317,9 @@ impl Worker {
     /// Takes the monitor's window off the taskbar and gives the task buttons
     /// back their width.
     fn detach(&mut self) {
+        if let Some(host) = self.host.as_ref().and_then(|host| host.dock) {
+            rustyfiles::clear_request(host.hwnd);
+        }
         self.hide();
         self.parts.rest();
         self.classic = ClassicSpace::default();
@@ -1412,7 +1434,7 @@ impl Worker {
         let flags = self.shell_flags();
         if let Some(dock) = self.host.as_ref().and_then(|host| host.dock) {
             self.parts.rest();
-            return Geometry::rustyfiles(bar, dock.glass, scale);
+            return Geometry::rustyfiles(bar, dock.slot_screen.unwrap_or([0, 0, 0, 0]), scale);
         }
         let mut geometry = Geometry::read(host, bar, scale, stand_in, primary, flags);
         let content = geometry
@@ -1564,7 +1586,11 @@ impl Worker {
 
     fn refresh_on(&mut self, host: HWND, state: &State, now: Instant, locale_tag: &str) {
         let dock = self.host.as_ref().and_then(|host| host.dock);
-        let Some(bar) = if dock.is_some() { client_screen_rect(host) } else { rect_of(host) } else {
+        if dock.is_some() && !unsafe { IsWindowVisible(host) }.as_bool() {
+            self.hide();
+            return;
+        }
+        let Some(bar) = (if dock.is_some() { client_screen_rect(host) } else { rect_of(host) }) else {
             return;
         };
         let (width, height) = (bar[2] - bar[0], bar[3] - bar[1]);
