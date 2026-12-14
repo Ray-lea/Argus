@@ -21,6 +21,8 @@ mod query;
 pub(crate) mod registry;
 mod sensors;
 #[cfg(windows)]
+mod smooth_motion;
+#[cfg(windows)]
 pub mod startup_probe;
 mod vendor_gpu;
 
@@ -47,6 +49,8 @@ pub use memory::MemoryInfo;
 pub use net::{NicInfo, NicStats};
 pub use npu::NpuStats;
 pub use sensors::{CpuIdle, CpuPower, MeterPowerOrigin};
+#[cfg(windows)]
+pub use smooth_motion::smooth_motion_enabled;
 pub use vendor_gpu::GpuPowerSource;
 
 /// The adapters the performance page lists and those it leaves out, as

@@ -3032,8 +3032,7 @@ pub enum WindowAppearance {
 /// Whether the Windows host and renderer should use an opaque HWND swap chain.
 #[cfg(target_os = "windows")]
 pub fn windows_opaque_window_requested() -> bool {
-    static REQUESTED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *REQUESTED.get_or_init(|| {
+    *argus_graphics::OPAQUE_WINDOW.get_or_init(|| {
         std::env::args_os()
             .skip(1)
             .any(|arg| arg == "--opaque-window")

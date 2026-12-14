@@ -138,6 +138,10 @@ pub(crate) fn default_identifier() -> String {
 }
 
 pub fn run() -> anyhow::Result<()> {
+    #[cfg(windows)]
+    if let Some(code) = graphics_startup::presentation::run_mode() {
+        std::process::exit(code);
+    }
     // Development builds never install the per-account administrator grant.
     argus_service::admin::configure_support(!cfg!(debug_assertions));
     for mode in [
@@ -232,6 +236,8 @@ pub fn run() -> anyhow::Result<()> {
     let initial_settings = settings.get();
     catalog::set_locale(initial_settings.language.resolve());
     // Before the event loop creates the graphics device.
+    #[cfg(windows)]
+    gpui_kit::gpui::register_windows_graphics_filter(graphics_startup::presentation::allowed);
     settings::apply_graphics_settings(&initial_settings);
     // A test instance answers its test controls alone: the pointer of whoever
     // uses the desktop neither hovers, clicks, scrolls nor activates it.

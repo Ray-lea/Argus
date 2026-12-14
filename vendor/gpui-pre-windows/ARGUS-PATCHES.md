@@ -1,5 +1,7 @@
 # Argus patches
 
+`src/adapter_selection.rs` applies the host's driver compatibility filter before Direct3D device creation and when listing selectable hardware. Automatic selection, explicit requests, retries and device recovery skip rejected adapters without changing the request. Software adapters remain eligible. For NVIDIA Smooth Motion (#357), a separate process runs `src/presentation_probe.rs` on the requested LUID, exercises DirectXRenderer on a hidden HWND at two sizes and checks for device loss. Only a successful hardware run qualifies that adapter for the host.
+
 For initially hidden popups, `src/popup_size.rs` passes an estimate of the requested size to `CreateWindowExW` so the first hidden paint of a desktop monitor or tray flyout can use a small swap chain. The native origin keeps its default. Final client sizing and placement still follow the measured border and display scale.
 
 DirectWrite fallback faces that share a family name with a listed face keep their own font ID. Glyph indices are drawn with the face that produced them, including Hebrew text displayed with a monospace font.

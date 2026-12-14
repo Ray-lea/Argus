@@ -261,7 +261,8 @@ pub(super) fn get_adapter(
             if !recovery_logs_quiet() {
                 log::info!(
                     target: "argus::graphics",
-                    "DirectX adapter skipped; index={adapter_index}; excluded after a failed window",
+                    "DirectX adapter skipped; index={adapter_index}; vendor_id=0x{:04X}",
+                    desc.as_ref().map_or(0, |desc| desc.VendorId),
                 );
             }
             continue;

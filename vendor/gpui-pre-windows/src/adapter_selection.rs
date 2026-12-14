@@ -95,10 +95,20 @@ pub(super) fn luid_key(luid: LUID) -> u64 {
     (u64::from(luid.HighPart as u32) << 32) | u64::from(luid.LowPart)
 }
 
-/// Whether the adapter `desc` describes is one of the `excluded` LUIDs. An
-/// adapter without a description is tried.
+/// The host may know that entering a driver is unsafe even before the first
+/// device is created. Always keep the software rasterizer as a fallback.
+fn compatible(desc: &DXGI_ADAPTER_DESC1) -> bool {
+    desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0
+        || gpui::windows_graphics_adapter_allowed(
+            desc.VendorId,
+            desc.DeviceId,
+            luid_key(desc.AdapterLuid),
+        )
+}
+
+/// Check both the process-wide driver filter and failed window devices.
 pub(super) fn is_excluded(desc: Option<&DXGI_ADAPTER_DESC1>, excluded: &[u64]) -> bool {
-    desc.is_some_and(|desc| excluded.contains(&luid_key(desc.AdapterLuid)))
+    desc.is_some_and(|desc| excluded.contains(&luid_key(desc.AdapterLuid)) || !compatible(desc))
 }
 
 pub(crate) fn adapter_target(adapter: &IDXGIAdapter1) -> Option<gpui::WindowsAdapterTarget> {
@@ -119,7 +129,7 @@ pub(crate) fn list_hardware_adapters() -> Vec<gpui::WindowsAdapterInfo> {
         let Ok(desc) = (unsafe { adapter.GetDesc1() }) else {
             continue;
         };
-        if !seen.insert(luid_key(desc.AdapterLuid)) {
+        if !seen.insert(luid_key(desc.AdapterLuid)) || !compatible(&desc) {
             continue;
         }
         let (hardware, target) = target_of(&desc);
@@ -166,8 +176,9 @@ pub(super) fn select_adapter(
                     continue;
                 };
                 let (hardware, target) = target_of(&desc);
-                // A left-out adapter is unavailable, as a missing one is.
-                if !hardware || is_excluded(Some(&desc), excluded) {
+                // Match the exact PCI slot before probing a driver. Two cards
+                // may have identical device IDs but only one was requested.
+                if !hardware || excluded.contains(&luid_key(desc.AdapterLuid)) {
                     continue;
                 }
                 entries.push((index, adapter, desc));
@@ -175,8 +186,9 @@ pub(super) fn select_adapter(
             }
             if let Some(chosen) = preferred.select(&targets) {
                 let (index, adapter, desc) = entries.swap_remove(chosen);
-                if let Ok(selected) =
-                    try_adapter(index, adapter, Ok(desc), false, debug_layer_available)
+                if compatible(&desc)
+                    && let Ok(selected) =
+                        try_adapter(index, adapter, Ok(desc), false, debug_layer_available)
                 {
                     return Ok(selected);
                 }

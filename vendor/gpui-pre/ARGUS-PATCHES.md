@@ -1,5 +1,7 @@
 # Argus patches
 
+`register_windows_graphics_filter` in `src/platform/argus_graphics.rs` lets the host check a hardware adapter's DXGI vendor ID, device ID and LUID before device creation. Without a filter, all adapters are allowed. `request_windows_opaque_window` selects the HWND path before window creation and respects a window mode already chosen by `windows_opaque_window_requested`.
+
 `Window::mark_sample_only_charts` in `src/window/argus_retained.rs` marks the current scene when live charts update on samples alone. `Scene::clear` resets the hint before the next paint. It does not change retained handles, draw order or frame requests.
 
 `Window::paint_image_subpixel_static` area-filters a straight-alpha sprite at fractional coordinates and reserves its painted bounds. Readout dots and settings arrows use this path. Only images with retained bounds contribute to the scene's animated draw order.

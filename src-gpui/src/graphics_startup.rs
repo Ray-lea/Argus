@@ -5,6 +5,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
+#[cfg(windows)]
+pub(crate) mod presentation;
+
 static START: OnceLock<Startup> = OnceLock::new();
 
 #[derive(Default)]
