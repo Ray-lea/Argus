@@ -185,7 +185,7 @@ pub struct TrayPatch {
 
 pub use argus_core::monitors::{
     Decimals, DeskGrouping, DeskLayout, DeskStyle, DesktopMonitor, LIMIT_HOLDS, Limit, MAX_AVERAGE,
-    MAX_TASKBAR_NAME, MAX_TASKBAR_OFFSET, MONITOR_OPACITIES, Metric, Reading, TaskbarMonitor,
+    MAX_TASKBAR_NAME, MAX_TASKBAR_OFFSET, MONITOR_OPACITIES, Metric, Reading, TaskbarHost, TaskbarMonitor,
     TaskbarOffsets, TaskbarPlace, TaskbarSize, TaskbarStyle, Thresholds, ValueFormat, font_family,
     lenient_metrics, lenient_monitor, lenient_order, taskbar_name, taskbar_names, taskbar_swapped,
 };
