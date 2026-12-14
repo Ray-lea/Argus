@@ -44,6 +44,28 @@ pub fn contains(haystack: &str, needle: &str) -> bool {
 /// them, so `ar|claude` finds both Argus and Claude. Empty terms (`a||b`, a
 /// trailing `|` while typing) are left out; a query without terms finds
 /// everything.
+/// Checks whether decimal `pid` starts with `prefix` without heap allocation.
+pub fn pid_starts_with(mut pid: u32, prefix: &str) -> bool {
+    let mut buf = [0u8; 10];
+    let mut pos = buf.len();
+    loop {
+        pos -= 1;
+        buf[pos] = b'0' + (pid % 10) as u8;
+        pid /= 10;
+        if pid == 0 {
+            break;
+        }
+    }
+    buf[pos..].starts_with(prefix.as_bytes())
+}
+
+/// Whether a search box's `text` names no term (blank, or only `|` and
+/// spaces), so the list shows unfiltered: [`Query::parse`] would be empty.
+/// Checks without allocating, for the guards that run on every frame.
+pub fn is_blank(text: &str) -> bool {
+    text.split('|').all(|term| term.trim().is_empty())
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Query {
     terms: Vec<String>,
@@ -78,8 +100,7 @@ impl Query {
 
     /// Whether any term made only of digits starts `pid`'s decimal form.
     pub fn finds_pid(&self, pid: u32) -> bool {
-        self.digit_terms()
-            .any(|term| crate::model::pid_starts_with(pid, term))
+        self.digit_terms().any(|term| pid_starts_with(pid, term))
     }
 
     /// Whether any term made only of digits is `number`.
@@ -98,7 +119,7 @@ impl Query {
 
 #[cfg(test)]
 mod tests {
-    use super::{Query, contains, fold};
+    use super::{Query, contains, fold, is_blank};
 
     #[test]
     fn a_query_finds_any_of_its_terms() {
@@ -115,6 +136,11 @@ mod tests {
             let query = Query::parse(blank);
             assert!(query.is_empty(), "{blank:?}");
             assert!(query.finds("anything"));
+            assert!(is_blank(blank), "{blank:?}");
+        }
+        for text in ["a", " |a", "a|", "|| b |"] {
+            assert!(!is_blank(text), "{text:?}");
+            assert!(!Query::parse(text).is_empty(), "{text:?}");
         }
     }
 

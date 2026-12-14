@@ -1354,7 +1354,7 @@ impl Desktop {
                     let Some(app) = key.strip_prefix(lists::APP_PREFIX) else {
                         return;
                     };
-                    if !self.process.query.trim().is_empty() {
+                    if self.process.searching() {
                         return;
                     }
                     if !self.net_lists.connection_folds.remove(app) {
@@ -1368,12 +1368,12 @@ impl Desktop {
                 }
                 if let Some(group) = key.strip_prefix("u:") {
                     // While searching every match shows: headings cannot fold.
-                    if !self.process.query.trim().is_empty() {
+                    if self.process.searching() {
                         return;
                     }
                     self.fold_user(group, !self.process.user_folds.contains(group));
                 } else if let Some(section) = key.strip_prefix("s:") {
-                    if !self.process.query.trim().is_empty() {
+                    if self.process.searching() {
                         return;
                     }
                     // A category folds in every user's group at once.
@@ -1407,7 +1407,7 @@ impl Desktop {
             FrontendAction::TreeExpand(key, expand) => {
                 if self.nav.page != Page::Processes
                     || self.process.view != ProcessView::Tree
-                    || !self.process.query.trim().is_empty()
+                    || self.process.searching()
                     || !self
                         .process
                         .rows
@@ -1426,7 +1426,7 @@ impl Desktop {
             FrontendAction::TreeExpandAll(expand) => {
                 if self.nav.page != Page::Processes
                     || self.process.view != ProcessView::Tree
-                    || !self.process.query.trim().is_empty()
+                    || self.process.searching()
                 {
                     return;
                 }
@@ -1777,10 +1777,7 @@ impl Desktop {
         {
             if let Some(index) = selected {
                 let row = self.process.rows[index].clone();
-                if row.expandable
-                    && row.expanded == (key == "left")
-                    && self.process.query.trim().is_empty()
-                {
+                if row.expandable && row.expanded == (key == "left") && !self.process.searching() {
                     self.act(FrontendAction::Fold(row.key), window, cx);
                 } else {
                     let next = if key == "right" && row.expanded {

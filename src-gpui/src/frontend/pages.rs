@@ -106,7 +106,7 @@ impl Desktop {
                     .table_scrollbar(cx)
                     .map(|bar| super::shift::shifted(bar, point(-hidden, px(0.)), 1.));
                 // A search narrows the list: an accent ring around it says so at a glance.
-                let filtered = !self.process.query.trim().is_empty();
+                let filtered = self.process.searching();
                 let accent = self.nav.palette.accent;
                 div()
                     .relative()

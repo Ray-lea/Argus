@@ -278,7 +278,7 @@ impl TableDelegate for NativeTable {
             .flatten()
             .map(|owner| {
                 let app = owner.read(cx);
-                (!app.process.query.trim().is_empty(), app.details_shown())
+                (app.process.searching(), app.details_shown())
             });
         let p = Palette::current(cx);
         let now = Instant::now();
@@ -532,22 +532,19 @@ impl TableDelegate for NativeTable {
                     .whitespace_nowrap()
                     .max_w_full()
                     .overflow_hidden()
-                    .when(
-                        field.key == "name" && !app.process.query.trim().is_empty(),
-                        |d| {
-                            let tip = label("processes.filtered");
-                            d.child(
-                                div()
-                                    .id("filter-mark")
-                                    .flex()
-                                    .flex_shrink_0()
-                                    .child(icon("FilterIcon", p.accent).size(px(13.)))
-                                    .tooltip(move |window, cx| {
-                                        widgets::tooltip(tip.clone(), window, cx)
-                                    }),
-                            )
-                        },
-                    )
+                    .when(field.key == "name" && app.process.searching(), |d| {
+                        let tip = label("processes.filtered");
+                        d.child(
+                            div()
+                                .id("filter-mark")
+                                .flex()
+                                .flex_shrink_0()
+                                .child(icon("FilterIcon", p.accent).size(px(13.)))
+                                .tooltip(move |window, cx| {
+                                    widgets::tooltip(tip.clone(), window, cx)
+                                }),
+                        )
+                    })
                     .child(raised_brackets(total, theme::font(15.)))
                     .children(leak_mark),
             );
@@ -726,7 +723,7 @@ impl TableDelegate for NativeTable {
                         .get(&self.page)
                         .is_some_and(|key| *key == row.key),
                     self.page == Page::Processes && app.is_fresh(row),
-                    !app.process.query.trim().is_empty(),
+                    app.process.searching(),
                 )
             })
             .unwrap_or_default();

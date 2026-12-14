@@ -63,20 +63,10 @@ pub(crate) fn shown_process(options: &ProcessOptions<'_>, process: &ProcessRow) 
             .is_none_or(|featured| featured.features(process))
 }
 
-/// Checks whether decimal `pid` starts with `prefix` without heap allocation.
-pub fn pid_starts_with(mut pid: u32, prefix: &str) -> bool {
-    let mut buf = [0u8; 10];
-    let mut pos = buf.len();
-    loop {
-        pos -= 1;
-        buf[pos] = b'0' + (pid % 10) as u8;
-        pid /= 10;
-        if pid == 0 {
-            break;
-        }
-    }
-    buf[pos..].starts_with(prefix.as_bytes())
-}
+/// Lives with the search terms that use it (`search_fold::Query::finds_pid`),
+/// which this module depends on rather than the other way round.
+pub use crate::search_fold::pid_starts_with;
+
 pub fn boolean(value: &Value, key: &str) -> bool {
     value.get(key).and_then(Value::as_bool).unwrap_or(false)
 }
