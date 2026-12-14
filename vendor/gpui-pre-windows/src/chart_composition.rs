@@ -17,6 +17,7 @@ mod chart_surface_pool;
 mod foreground;
 #[path = "chart_readout.rs"]
 mod readout;
+pub(super) use chart_surface_pool::SurfaceReleases;
 use chart_surface_pool::{ChartSurfacePool, ChartSurfaces};
 #[path = "chart_output.rs"]
 mod chart_output;
@@ -95,7 +96,7 @@ pub(super) struct ChartComposition {
     last_admission: &'static str,
     trace_adapter: Option<IDXGIAdapter3>,
     surface_pool: Option<ChartSurfacePool>,
-    pool_release_pending: bool,
+    pub(super) releases: SurfaceReleases,
     tree: Option<Tree>,
     /// The visuals of a tree a complete frame replaced, for the next tree.
     spare: Option<Skeleton>,
@@ -1946,8 +1947,10 @@ impl DirectXRenderer {
         comp.charts.release_surface_pool("hidden");
         comp.charts.bars = Vec::new();
         comp.charts.dynamic_pool = Vec::new();
+        comp.charts.releases.visuals |= need_force_render;
         comp.charts
-            .commit_surface_releases(&comp.comp_device, need_force_render)?;
+            .releases
+            .commit(|| unsafe { comp.comp_device.Commit() })?;
         comp.charts.used_since_hide = false;
         Ok(need_force_render)
     }
@@ -3225,7 +3228,6 @@ impl DirectXRenderer {
                 .flatten(),
         });
         charts.used_since_hide = true;
-        charts.commit_surface_releases(dev, false)?;
         Ok(true)
     }
 }

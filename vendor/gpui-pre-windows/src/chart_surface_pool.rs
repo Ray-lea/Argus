@@ -42,10 +42,34 @@ pub(super) struct ChartSurfacePool {
     largest_viewport: u64,
 }
 
+/// The old tree stays alive through the root commit. Submit its final releases
+/// separately since subsequent flat frames may only flip the swap chain.
+#[derive(Default)]
+pub(in super::super) struct SurfaceReleases {
+    pool: bool,
+    pub(in super::super) visuals: bool,
+}
+
+impl SurfaceReleases {
+    pub(in super::super) fn commit(
+        &mut self,
+        commit: impl FnOnce() -> windows::core::Result<()>,
+    ) -> Result<()> {
+        if self.pool || self.visuals {
+            commit()?;
+            if self.pool && diagnostics() {
+                println!("{{\"event\":\"gpu-chart-surface-pool\",\"action\":\"submitted\"}}");
+            }
+            *self = Self::default();
+        }
+        Ok(())
+    }
+}
+
 impl ChartComposition {
     #[cfg(test)]
     pub(in super::super) fn surface_pool_state(&self) -> (bool, bool) {
-        (self.surface_pool.is_some(), self.pool_release_pending)
+        (self.surface_pool.is_some(), self.releases.pool)
     }
 
     pub(super) fn surface_factory(
@@ -81,7 +105,7 @@ impl ChartComposition {
         let Some(pool) = self.surface_pool.take() else {
             return;
         };
-        self.pool_release_pending = true;
+        self.releases.pool = true;
         if diagnostics() {
             let active = self.active();
             let separate = matches!(pool.factory, ChartSurfaces::Dedicated(_));
@@ -90,24 +114,6 @@ impl ChartComposition {
                 pool.largest_viewport,
             );
         }
-    }
-
-    pub(in super::super) fn commit_surface_releases(
-        &mut self,
-        device: &IDCompositionDevice,
-        force: bool,
-    ) -> Result<()> {
-        if self.pool_release_pending || force {
-            // The root handoff was committed while its old tree was still
-            // alive. Its final references were dropped afterwards. Flat
-            // frames may now only flip, leaving those releases unsubmitted.
-            unsafe { device.Commit()? };
-            if self.pool_release_pending && diagnostics() {
-                println!("{{\"event\":\"gpu-chart-surface-pool\",\"action\":\"submitted\"}}");
-            }
-            self.pool_release_pending = false;
-        }
-        Ok(())
     }
 
     pub(in super::super) fn resize_surfaces(&mut self, width: u32, height: u32) {

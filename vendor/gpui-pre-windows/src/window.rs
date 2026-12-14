@@ -1185,25 +1185,25 @@ impl PlatformWindow for WindowsWindow {
         }
         let outcome = renderer.draw(scene, self.state.background_appearance.get());
         renderer.record_page_paint(scene, &outcome);
-        match outcome {
-            Ok(outcome) => {
-                let retry = renderer.present_retry_after_vblanks(scene, outcome);
-                self.state.present_retry_pending.set(retry.is_some());
-                if let Some(vblanks) = retry {
-                    self.state.frame_demand.request_after_vblanks(vblanks);
-                }
-            }
-            Err(err) => {
-                let device_lost = renderer.is_device_lost() || is_device_lost_error(&err);
-                log::error!("{err:#}");
-                if device_lost {
-                    self.state
-                        .invalidate_devices
-                        .store(true, std::sync::atomic::Ordering::Release);
-                    self.state.frame_demand.request();
-                }
+        if let Err(err) = &outcome {
+            log::error!("{err:#}");
+            if renderer.is_device_lost() || is_device_lost_error(err) {
+                self.state
+                    .invalidate_devices
+                    .store(true, std::sync::atomic::Ordering::Release);
+                self.state.frame_demand.request();
+                return;
             }
         }
+        let retry = renderer.present_retry_after_vblanks(scene, &outcome);
+        self.state.present_retry_pending.set(retry.is_some());
+        if let Some(vblanks) = retry {
+            self.state.frame_demand.request_after_vblanks(vblanks);
+        }
+    }
+
+    fn has_pending_presentation(&self) -> bool {
+        self.state.present_retry_pending.get()
     }
 
     fn page_is_presented(&self, epoch: u64) -> bool {

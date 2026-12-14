@@ -2506,7 +2506,31 @@ mod tests {
     }
 
     #[::core::prelude::v1::test]
-    fn unflipped_page_retries_until_the_current_body_is_committed() -> Result<()> {
+    fn a_failed_release_keeps_the_committed_page_unless_the_device_was_lost() -> Result<()> {
+        let devices = DirectXDevices::create_for_request(WindowsGraphicsRequest::Software)?;
+        let mut window = hidden_renderer(&devices, 80, 64)?;
+        let renderer = &mut window.renderer;
+        let mut scene = Scene::default();
+        scene.page_epoch = Some(1);
+        let failed = |code| Err(anyhow::Error::new(windows::core::Error::from(code)));
+        let committed = renderer.committed_frame(failed(windows::Win32::Foundation::E_FAIL));
+        renderer.record_page_paint(&scene, &committed);
+        assert_eq!(renderer.presented_page_epoch, Some(1));
+        assert_eq!(
+            renderer.present_retry_after_vblanks(&scene, &committed),
+            None
+        );
+
+        scene.page_epoch = Some(2);
+        let lost = renderer.committed_frame(failed(DXGI_ERROR_DEVICE_REMOVED));
+        renderer.record_page_paint(&scene, &lost);
+        assert!(is_device_lost_error(&lost.unwrap_err()));
+        assert_eq!(renderer.presented_page_epoch, Some(1));
+        Ok(())
+    }
+
+    #[::core::prelude::v1::test]
+    fn page_retries_until_the_current_body_is_committed() -> Result<()> {
         use PresentOutcome::{Busy, Committed, Unflipped};
 
         let devices = DirectXDevices::create_for_request(WindowsGraphicsRequest::Software)?;
@@ -2516,22 +2540,28 @@ mod tests {
         let mut present = |epoch, outcome| {
             scene.clear();
             scene.page_epoch = epoch;
-            renderer.record_page_paint(&scene, &Ok(outcome));
-            let retry = renderer.present_retry_after_vblanks(&scene, outcome);
+            renderer.record_page_paint(&scene, &outcome);
+            let retry = renderer.present_retry_after_vblanks(&scene, &outcome);
             (renderer.presented_page_epoch, retry)
         };
 
-        let (shown, retry) = present(Some(0), Unflipped);
+        let failed = || Err(windows::core::Error::from(windows::Win32::Foundation::E_FAIL).into());
+        let (shown, retry) = present(Some(0), Ok(Unflipped));
         assert_eq!(shown, None);
         assert!(retry.is_some_and(|vblanks| vblanks > 1));
-        assert_eq!(present(Some(0), Committed), (Some(0), None));
-        assert_eq!(present(Some(1), Unflipped), (Some(0), retry));
-        assert_eq!(present(Some(1), Busy), (Some(0), Some(1)));
+        assert_eq!(present(Some(0), failed()), (None, retry));
+        assert_eq!(present(Some(0), Ok(Committed)), (Some(0), None));
+        assert_eq!(present(Some(1), failed()), (Some(0), retry));
+        assert_eq!(present(Some(1), Ok(Unflipped)), (Some(0), retry));
+        assert_eq!(present(Some(1), Ok(Busy)), (Some(0), Some(1)));
+        assert_eq!(present(Some(1), failed()), (Some(0), retry));
         // A second navigation replaces the pending scene before it flips.
-        assert_eq!(present(Some(2), Unflipped), (Some(0), retry));
-        assert_eq!(present(Some(2), Committed), (Some(2), None));
-        assert_eq!(present(Some(2), Unflipped), (Some(2), None));
-        assert_eq!(present(None, Unflipped), (Some(2), None));
+        assert_eq!(present(Some(2), Ok(Unflipped)), (Some(0), retry));
+        assert_eq!(present(Some(2), Ok(Committed)), (Some(2), None));
+        assert_eq!(present(Some(2), Ok(Unflipped)), (Some(2), None));
+        assert_eq!(present(Some(2), failed()), (Some(2), None));
+        assert_eq!(present(None, Ok(Unflipped)), (Some(2), None));
+        assert_eq!(present(None, failed()), (Some(2), None));
         Ok(())
     }
 

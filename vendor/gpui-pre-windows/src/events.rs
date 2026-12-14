@@ -1555,7 +1555,9 @@ impl WindowsWindowInner {
             }
         }
 
-        let require_presentation = self.state.present_retry_pending.take();
+        // GPUI can defer this callback during an app update. The next actual
+        // draw replaces the retry demand, even when it presents a newer scene.
+        let require_presentation = self.state.present_retry_pending.get();
         let force_render = force_render || self.state.force_render_pending.take();
         if force_render {
             // Re-enable drawing after a device loss recovery. The forced render

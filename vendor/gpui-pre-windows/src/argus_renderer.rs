@@ -37,20 +37,20 @@ impl DirectXRenderer {
     pub(crate) fn present_retry_after_vblanks(
         &self,
         scene: &Scene,
-        outcome: PresentOutcome,
+        outcome: &Result<PresentOutcome>,
     ) -> Option<u8> {
         match outcome {
-            PresentOutcome::Committed => None,
-            PresentOutcome::Busy => Some(1),
-            PresentOutcome::Unflipped => {
+            Ok(PresentOutcome::Committed) => None,
+            Ok(PresentOutcome::Busy) => Some(1),
+            Ok(PresentOutcome::Unflipped) | Err(_) => {
                 let new_page =
                     scene.page_epoch.is_some() && scene.page_epoch != self.presented_page_epoch;
                 let handoff = self.swapchain_bind_pending
                     || self.restore_root_pending
                     || self.overlay_attached();
                 // The clock parks hidden windows and wakes them on restore.
-                // DXGI can also decline flips while Windows still reports the
-                // window as visible. Avoid repainting it at the refresh rate.
+                // A failed submission can outlast a single vblank, as can
+                // occlusion while Windows still reports the window as visible.
                 (new_page || handoff).then_some(8)
             }
         }
@@ -524,6 +524,37 @@ impl DirectXRenderer {
         scene: &Scene,
         background_appearance: WindowBackgroundAppearance,
     ) -> Result<PresentOutcome> {
+        let outcome = self.submit_scene(scene, background_appearance)?;
+        if outcome == PresentOutcome::Committed
+            && !self.skip_draws
+            && let Some(comp) = &mut self.direct_composition
+        {
+            let releases = comp
+                .charts
+                .releases
+                .commit(|| unsafe { comp.comp_device.Commit() });
+            return self.committed_frame(releases);
+        }
+        Ok(outcome)
+    }
+
+    // The new root already owns the frame. A separate batch releasing the old
+    // surfaces can wait for the next commit on a healthy device.
+    pub(super) fn committed_frame(&self, releases: Result<()>) -> Result<PresentOutcome> {
+        if let Err(error) = releases {
+            if is_device_lost_error(&error) || self.is_device_lost() {
+                return Err(error);
+            }
+            log::warn!("Submitting released compositor surfaces: {error:#}");
+        }
+        Ok(PresentOutcome::Committed)
+    }
+
+    fn submit_scene(
+        &mut self,
+        scene: &Scene,
+        background_appearance: WindowBackgroundAppearance,
+    ) -> Result<PresentOutcome> {
         crate::frame_trace::record(6, u64::from(scene.animated_order.is_some()));
         let software_device = self.request == gpui::WindowsGraphicsRequest::Software
             || self
@@ -732,6 +763,7 @@ impl DirectXRenderer {
                     return Err(error.into());
                 }
                 comp.charts.deactivate();
+                comp.charts.releases.visuals = true;
                 if chart_composition::diagnostics() {
                     println!(
                         "{{\"event\":\"gpu-chart-detached\",\"width\":{},\"height\":{}}}",
@@ -743,10 +775,6 @@ impl DirectXRenderer {
         }
         if let Some(comp) = &mut self.direct_composition {
             comp.charts.release_unused_surfaces(scene);
-            // Detaching dropped the chart output after its commit: without
-            // another one its surfaces stay allocated while frames only flip.
-            comp.charts
-                .commit_surface_releases(&comp.comp_device, restore_root)?;
         }
         Ok(outcome)
     }
