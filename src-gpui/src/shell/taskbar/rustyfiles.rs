@@ -7,7 +7,6 @@ use windows::Win32::Foundation::{BOOL, HANDLE, HWND, LPARAM, POINT, RECT};
 use windows::Win32::UI::WindowsAndMessaging::{
     ClientToScreen, EnumWindows, GetClientRect, GetPropW, IsWindow, RemovePropW, SetPropW,
 };
-use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::core::w;
 
 const VERSION_PROP: windows::core::PCWSTR = w!("RustyFiles.Dock.OverlayHostVersion");
@@ -24,12 +23,8 @@ const REQUEST_WIDTH: usize = 180;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Host {
     pub hwnd: HWND,
-    /// The reserved slot in host-client device pixels (left, top, right, bottom).
-    pub slot_client: Option<[i32; 4]>,
     /// The same slot in screen device pixels.
     pub slot_screen: Option<[i32; 4]>,
-    /// Device pixels per logical 96-DPI pixel.
-    pub scale: f32,
 }
 
 fn property(hwnd: HWND, name: windows::core::PCWSTR) -> Option<isize> {
@@ -81,12 +76,9 @@ unsafe extern "system" fn visit(hwnd: HWND, data: LPARAM) -> BOOL {
         Some(([x, y, right, bottom], screen))
     })();
 
-    let dpi = unsafe { GetDpiForWindow(hwnd) }.max(96);
     let found = Host {
         hwnd,
-        slot_client: slot.map(|(client, _)| client),
         slot_screen: slot.map(|(_, screen)| screen),
-        scale: dpi as f32 / 96.0,
     };
     // SAFETY: data points to the live Option<Host> passed to EnumWindows.
     unsafe { *(data.0 as *mut Option<Host>) = Some(found) };
