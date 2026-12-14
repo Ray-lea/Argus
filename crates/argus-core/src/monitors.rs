@@ -865,7 +865,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::{
-        Decimals, Limit, Metric, TaskbarMonitor, TaskbarStyle, Thresholds, ValueFormat,
+        Decimals, Limit, Metric, TaskbarHost, TaskbarMonitor, TaskbarStyle, Thresholds, ValueFormat,
         font_family, taskbar_name, taskbar_names, taskbar_swapped,
     };
     use std::collections::{BTreeMap, BTreeSet};
