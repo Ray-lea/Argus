@@ -22,7 +22,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::{
-    ClientToScreen, GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL,
+    ClientToScreen, GetMonitorInfoW, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL,
     MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromPoint, MonitorFromRect, MonitorFromWindow,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetDoubleClickTime, ReleaseCapture, SetCapture};
@@ -39,6 +39,9 @@ static APPLIED_ALPHA: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8:
 static PRESS: Mutex<Option<Press>> = Mutex::new(None);
 /// When the last click without a drag ended, for a double click.
 static CLICKED: Mutex<Option<Instant>> = Mutex::new(None);
+/// Wake the view even if neither the readings nor the window size changed.
+/// A burst of broadcasts only needs the latest display layout.
+static DISPLAY_CHANGES: Mutex<Option<(isize, smol::channel::Sender<()>)>> = Mutex::new(None);
 
 #[derive(Clone, Copy)]
 struct Press {
@@ -77,15 +80,19 @@ fn emit(event: crate::native_runtime::DesktopMonitorEvent) {
 }
 
 /// Handles the pointer, rounded corners and activation of the monitor's window before GPUI.
-pub(crate) fn install(window: &gpui_kit::gpui::Window) -> super::WindowHandle {
+pub(crate) fn install(
+    window: &gpui_kit::gpui::Window,
+) -> (super::WindowHandle, smol::channel::Receiver<()>) {
     let hwnd = super::hwnd_of(window);
+    let (wake, changes) = smol::channel::bounded(1);
+    *DISPLAY_CHANGES.lock().unwrap() = Some((hwnd.0 as isize, wake));
     APPLIED_ALPHA.store(0, Ordering::Relaxed);
     super::round_corners(hwnd);
     unsafe {
         let _ = SetWindowSubclass(hwnd, Some(procedure), 0x44_534B, 0);
     }
     hover::installed(hwnd);
-    super::WindowHandle(hwnd)
+    (super::WindowHandle(hwnd), changes)
 }
 
 unsafe extern "system" fn procedure(
@@ -127,7 +134,9 @@ unsafe extern "system" fn procedure(
                 let now = cursor();
                 let (dx, dy) = (now.x - press.pointer.x, now.y - press.pointer.y);
                 let (tx, ty) = drag_threshold();
-                if press.moved || dx.abs() >= tx || dy.abs() >= ty {
+                if (press.moved || dx.abs() >= tx || dy.abs() >= ty)
+                    && let Some(work) = work_area(now.x, now.y)
+                {
                     press.moved = true;
                     // Inside the work area of the display under the pointer.
                     let mut client = RECT::default();
@@ -137,7 +146,7 @@ unsafe extern "system" fn procedure(
                         press.origin.y + dy,
                         client.right,
                         client.bottom,
-                        work_area(now.x, now.y),
+                        work,
                     );
                     move_client(hwnd, x, y);
                 }
@@ -203,20 +212,17 @@ unsafe extern "system" fn procedure(
         }
         WM_DISPLAYCHANGE => {
             super::displays::forget();
-            let origin = client_origin(hwnd);
-            if origin.x > -16_000 && origin.y > -16_000 {
-                let mut client = RECT::default();
-                let _ = unsafe { GetClientRect(hwnd, &mut client) };
-                if client.right > 0 && client.bottom > 0 {
-                    let work = work_area(origin.x + client.right / 2, origin.y);
-                    let (x, y) = inside(origin.x, origin.y, client.right, client.bottom, work);
-                    if (x, y) != (origin.x, origin.y) {
-                        move_client(hwnd, x, y);
-                    }
-                }
+            if let Some((owner, wake)) = &*DISPLAY_CHANGES.lock().unwrap()
+                && *owner == hwnd.0 as isize
+            {
+                let _ = wake.try_send(());
             }
         }
         WM_NCDESTROY => {
+            DISPLAY_CHANGES
+                .lock()
+                .unwrap()
+                .take_if(|(owner, _)| *owner == hwnd.0 as isize);
             *PRESS.lock().unwrap() = None;
             *CLICKED.lock().unwrap() = None;
             hover::destroyed(hwnd);
@@ -356,44 +362,116 @@ fn menu(hwnd: HWND) {
     }
 }
 
+/// Restore the saved client origin if its display is back. Otherwise keep
+/// the live window on the nearest work area, without reporting a drag.
+/// The first move lets GPUI adopt the destination DPI before the view
+/// fits its measured content at the saved position again.
+pub(crate) fn reposition(window: super::WindowHandle, saved: Option<[i32; 2]>) -> bool {
+    let hwnd = window.0;
+    let (x, y) = position(window);
+    let mut client = RECT::default();
+    if x <= -16_000
+        || y <= -16_000
+        || unsafe { GetClientRect(hwnd, &mut client) }.is_err()
+        || client.right <= 0
+        || client.bottom <= 0
+    {
+        return false;
+    }
+    let Some((target, restore)) = after_display_change(
+        saved,
+        (x, y),
+        (client.right, client.bottom),
+        saved_work,
+        work_area,
+    ) else {
+        return false;
+    };
+    if target != (x, y) {
+        move_client(hwnd, target.0, target.1);
+    }
+    restore && visible(window)
+}
+
+fn after_display_change(
+    saved: Option<[i32; 2]>,
+    (x, y): (i32, i32),
+    (width, height): (i32, i32),
+    connected: impl FnOnce(i32, i32) -> Option<RECT>,
+    nearest: impl FnOnce(i32, i32) -> Option<RECT>,
+) -> Option<((i32, i32), bool)> {
+    if let Some([left, top]) = saved
+        && let Some(work) = connected(left, top)
+    {
+        return Some((inside(left, top, width, height, work), true));
+    }
+    let work = nearest(x + width / 2, y)?;
+    Some((inside(x, y, width, height, work), false))
+}
+
+/// Look up the saved point itself. A window measured at another DPI may
+/// extend across a display boundary even when its origin is still missing.
+fn saved_work(x: i32, y: i32) -> Option<RECT> {
+    monitor_work(unsafe { MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONULL) })
+}
+
+/// The measured content in physical pixels at the window's current DPI.
+pub(crate) fn client_size(width: f32, height: f32, scale: f32) -> (i32, i32) {
+    (
+        (width * scale).round() as i32,
+        (height * scale).round() as i32,
+    )
+}
+
 /// Where the monitor opens, physical pixels: where it was left, if that is
 /// still on a display, or else `margin` inside the top-right corner of the
 /// primary display's work area. `width` and `height` are its client size.
 pub fn origin(position: Option<[i32; 2]>, width: i32, height: i32, margin: i32) -> (i32, i32) {
     if let Some([x, y]) = position {
+        if let Some(work) = saved_work(x, y) {
+            return inside(x, y, width, height, work);
+        }
+        // Keep partially visible placements from earlier layouts usable.
         let rect = RECT {
             left: x,
             top: y,
-            right: x + width.max(1),
-            bottom: y + height.max(1),
+            right: x.saturating_add(width.max(1)),
+            bottom: y.saturating_add(height.max(1)),
         };
-        if !unsafe { MonitorFromRect(&rect, MONITOR_DEFAULTTONULL) }.is_invalid() {
-            return (x, y);
+        if let Some(work) = monitor_work(unsafe { MonitorFromRect(&rect, MONITOR_DEFAULTTONULL) }) {
+            return inside(x, y, width, height, work);
         }
     }
     let monitor = unsafe { MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY) };
-    let mut info = MONITORINFO {
-        cbSize: size_of::<MONITORINFO>() as u32,
-        ..Default::default()
+    let Some(work) = monitor_work(monitor) else {
+        return (0, 0);
     };
-    let _ = unsafe { GetMonitorInfoW(monitor, &mut info) };
-    (info.rcWork.right - width - margin, info.rcWork.top + margin)
+    inside(
+        work.right - width - margin,
+        work.top + margin,
+        width,
+        height,
+        work,
+    )
 }
 
 /// The work area of the display nearest (x, y), physical pixels.
-fn work_area(x: i32, y: i32) -> RECT {
+fn work_area(x: i32, y: i32) -> Option<RECT> {
     let monitor = unsafe { MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONEAREST) };
     monitor_work(monitor)
 }
 
 /// A display's work area, physical pixels.
-fn monitor_work(monitor: windows::Win32::Graphics::Gdi::HMONITOR) -> RECT {
+fn monitor_work(monitor: HMONITOR) -> Option<RECT> {
     let mut info = MONITORINFO {
         cbSize: size_of::<MONITORINFO>() as u32,
         ..Default::default()
     };
-    let _ = unsafe { GetMonitorInfoW(monitor, &mut info) };
-    info.rcWork
+    if monitor.is_invalid() || !unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool() {
+        return None;
+    }
+    let work = info.rcWork;
+    (work.right > work.left && work.bottom > work.top).then_some(work)
 }
 
 /// The width of the work area of the display at `at`, or the primary
@@ -405,7 +483,10 @@ pub fn work_width(at: Option<(i32, i32)>) -> i32 {
             monitor_work(unsafe { MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY) })
         }
     };
-    work.right - work.left
+    work.map_or_else(
+        || unsafe { GetSystemMetrics(SM_CXSCREEN) },
+        |r| r.right - r.left,
+    )
 }
 
 /// A client area of `width` × `height` at (x, y) moved the least to lie
@@ -422,7 +503,9 @@ pub fn inside(x: i32, y: i32, width: i32, height: i32, work: RECT) -> (i32, i32)
 /// its middle is on the right half of its display, its left edge
 /// otherwise, and stays inside that display's work area.
 pub fn resized(x: i32, y: i32, old_width: i32, width: i32, height: i32) -> (i32, i32) {
-    let work = work_area(x + old_width / 2, y);
+    let Some(work) = work_area(x + old_width / 2, y) else {
+        return (x, y);
+    };
     inside(kept(x, old_width, width, work), y, width, height, work)
 }
 
@@ -439,7 +522,10 @@ pub fn kept(x: i32, old_width: i32, width: i32, work: RECT) -> i32 {
 /// The window's client area lies inside its display's work area.
 pub(crate) fn on_screen(window: super::WindowHandle) -> bool {
     let hwnd = window.0;
-    let work = monitor_work(unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) });
+    let Some(work) = monitor_work(unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) })
+    else {
+        return false;
+    };
     let origin = client_origin(hwnd);
     let mut client = RECT::default();
     let _ = unsafe { GetClientRect(hwnd, &mut client) };
@@ -544,7 +630,7 @@ pub(crate) fn visible(window: super::WindowHandle) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{inside, kept};
+    use super::{after_display_change, client_size, inside, kept};
     use windows::Win32::Foundation::RECT;
 
     const WORK: RECT = RECT {
@@ -553,6 +639,67 @@ mod tests {
         right: 1920,
         bottom: 1032,
     };
+
+    #[test]
+    fn the_saved_display_can_disappear_and_return_at_a_different_scale() {
+        let second = RECT {
+            left: 1920,
+            right: 3840,
+            ..WORK
+        };
+        let third = RECT {
+            left: 3840,
+            right: 5760,
+            ..WORK
+        };
+        let connected = |x, y| {
+            [WORK, second, third]
+                .into_iter()
+                .find(|r| (r.left..r.right).contains(&x) && (r.top..r.bottom).contains(&y))
+        };
+        let saved = Some([5400, 500]);
+        let size = client_size(280., 525., 1.);
+        let (temporary, restore) = after_display_change(
+            saved,
+            (5400, 500),
+            size,
+            |x, y| connected(x, y).filter(|r| *r != third),
+            |x, y| {
+                assert_eq!((x, y), (5540, 500));
+                Some(second)
+            },
+        )
+        .unwrap();
+        assert!(!restore);
+        assert_eq!(temporary, (3560, 500));
+        let returned = |saved, size| {
+            after_display_change(saved, temporary, size, connected, |_, _| unreachable!())
+        };
+        assert_eq!(returned(saved, size), Some(((5400, 500), true)));
+        // At 150% the same client must move left and up to fit display 3.
+        let larger = client_size(280., 525., 1.5);
+        assert_eq!(larger, (420, 788));
+        assert_eq!(returned(saved, larger), Some(((5340, 244), true)));
+        // A drag while display 3 was away supersedes the old position.
+        assert_eq!(returned(Some([100, 50]), size), Some(((100, 50), true)));
+    }
+
+    #[test]
+    fn a_missing_anchor_keeps_the_current_display_or_waits_for_a_work_area() {
+        let left = RECT {
+            left: -1920,
+            right: 0,
+            ..WORK
+        };
+        for saved in [None, Some([-1940, 40])] {
+            // The saved point can be off-screen even if the client overlaps.
+            let change = |work| {
+                after_display_change(saved, (-700, 900), (250, 300), |_, _| None, |_, _| work)
+            };
+            assert_eq!(change(Some(left)), Some(((-700, 732), false)));
+            assert_eq!(change(None), None);
+        }
+    }
 
     #[test]
     fn the_monitor_stays_inside_the_work_area() {
