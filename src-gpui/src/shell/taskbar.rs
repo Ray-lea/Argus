@@ -1,15 +1,11 @@
-//! The taskbar monitor: a layered child window of a display's taskbar
-//! (`Shell_TrayWnd` on the primary display, `Shell_SecondaryTrayWnd` on
-//! the others) that shows short readings beside the notification area (or
-//! where a taskbar without one keeps its clock), or at the start of the
-//! taskbar (Windows 11 with its buttons centred). On a vertical taskbar (on
-//! the left or right of its display) the readings stack down its width
-//! (`taskbar_layout::lay_out_column`), above the notification area or at the
-//! taskbar's top. While the display chosen is away or shows no taskbar, it
-//! sits on the primary display's and looks for the one chosen every two
-//! seconds. The shell moves its primary taskbar to whichever display is
-//! primary, so after the displays change the monitor also looks again when
-//! the display chosen became primary or stopped being primary.
+//! The taskbar monitor: a layered child window hosted by either a Windows
+//! taskbar (`Shell_TrayWnd` / `Shell_SecondaryTrayWnd`) or the reserved slot
+//! in RustyFiles' visible right dock island. Windows remains the default
+//! host. On the native taskbar it shows readings beside the notification
+//! area or at the start; on RustyFiles it occupies only the dock's dedicated
+//! overlay slot, leaving tray icons, status controls and the clock alone.
+//! On vertical hosts the readings stack down the available slot. The native
+//! taskbar host retains its existing display discovery and fallback behavior.
 //!
 //! The taskbar's thread belongs to the shell. The monitor's window lives on a
 //! thread of its own with a message loop of its own: a busy interface never
@@ -1314,8 +1310,7 @@ impl Worker {
         }
     }
 
-    /// Takes the monitor's window off the taskbar and gives the task buttons
-    /// back their width.
+    /// Detaches from the current host and releases any reserved dock space.
     fn detach(&mut self) {
         if let Some(host) = self.host.as_ref().and_then(|host| host.dock) {
             rustyfiles::clear_request(host.hwnd);
@@ -1595,6 +1590,9 @@ impl Worker {
             return;
         }
         let Some(bar) = (if dock.is_some() { client_screen_rect(host) } else { rect_of(host) }) else {
+            if dock.is_some() {
+                self.hide();
+            }
             return;
         };
         let slot = dock.and_then(|dock| dock.slot_screen);
