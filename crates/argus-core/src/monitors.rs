@@ -413,7 +413,6 @@ impl Default for DesktopMonitor {
     fn default() -> Self {
         Self {
             enabled: false,
-            host: TaskbarHost::default(),
             metrics: [
                 Metric::Cpu,
                 Metric::Memory,
