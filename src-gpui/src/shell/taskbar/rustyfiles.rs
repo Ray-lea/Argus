@@ -3,11 +3,12 @@
 //! The protocol is read-only except for a consumer-owned width request and heartbeat lease.
 //! The monitor never changes the dock's styles, region, z-order or input rules.
 
-use windows::Win32::Foundation::{BOOL, HANDLE, HWND, LPARAM, POINT, RECT};
+use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, POINT, RECT};
+use windows::Win32::Graphics::Gdi::ClientToScreen;
 use windows::Win32::UI::WindowsAndMessaging::{
-    ClientToScreen, EnumWindows, GetClientRect, GetPropW, IsWindow, RemovePropW, SetPropW,
+    EnumWindows, GetClientRect, GetPropW, IsWindow, RemovePropW, SetPropW,
 };
-use windows::core::w;
+use windows::core::{BOOL, w};
 use windows::Win32::System::SystemInformation::GetTickCount64;
 
 const VERSION_PROP: windows::core::PCWSTR = w!("RustyFiles.Dock.OverlayHostVersion");
@@ -68,7 +69,7 @@ unsafe extern "system" fn visit(hwnd: HWND, data: LPARAM) -> BOOL {
             return None;
         }
         let mut origin = POINT { x: 0, y: 0 };
-        if unsafe { ClientToScreen(hwnd, &mut origin) }.is_err() {
+        if !unsafe { ClientToScreen(hwnd, &mut origin) }.as_bool() {
             return None;
         }
         let screen = [
