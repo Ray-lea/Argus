@@ -260,6 +260,12 @@
       "tray": "Junto a la bandeja",
       "start": "Lado izquierdo"
     },
+    "host": {
+      "title": "Anfitrión",
+      "desc": "Elige dónde se muestra el monitor. Mientras RustyFiles esté en ejecución, reservará un espacio específico en su dock.",
+      "windows": "Barra de tareas de Windows",
+      "rustyFiles": "Dock de RustyFiles"
+    },
     "display": {
       "title": "Pantalla",
       "desc": "Si la pantalla elegida no está conectada o no muestra la barra de tareas, el monitor aparece en la pantalla principal.",
