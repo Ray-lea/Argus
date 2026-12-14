@@ -435,6 +435,36 @@ impl Default for DesktopMonitor {
     }
 }
 
+/// Where the taskbar monitor is hosted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(from = "String", into = "String")]
+pub enum TaskbarHost {
+    /// The native Windows taskbar.
+    #[default]
+    Windows,
+    /// The visible right island of RustyFiles.
+    RustyFiles,
+}
+
+impl From<String> for TaskbarHost {
+    fn from(name: String) -> Self {
+        match name.as_str() {
+            "rustyFiles" | "rustyfiles" => TaskbarHost::RustyFiles,
+            _ => TaskbarHost::Windows,
+        }
+    }
+}
+
+impl From<TaskbarHost> for String {
+    fn from(host: TaskbarHost) -> Self {
+        match host {
+            TaskbarHost::Windows => "windows",
+            TaskbarHost::RustyFiles => "rustyFiles",
+        }
+        .into()
+    }
+}
+
 /// Where on the taskbar the taskbar monitor sits. Stored as its name; one
 /// this version does not know reads as the default.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
