@@ -1,5 +1,7 @@
 # Argus patches
 
+`Window::mark_sample_only_charts` in `src/window/argus_retained.rs` marks the current scene when live charts update on samples alone. `Scene::clear` resets the hint before the next paint. It does not change retained handles, draw order or frame requests.
+
 `Window::paint_image_subpixel_static` area-filters a straight-alpha sprite at fractional coordinates and reserves its painted bounds. Readout dots and settings arrows use this path. Only images with retained bounds contribute to the scene's animated draw order.
 
 `Image::cached_render_image` (`src/elements/img/argus_cached_image.rs`) reads an existing completed decode from GPUI's asset cache. Sampling the test instance's icon memory can inspect decoded frame bytes without starting a load or subscribing a view.

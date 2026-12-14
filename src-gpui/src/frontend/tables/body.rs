@@ -16,7 +16,7 @@
 //! The geometry is the component's, to the device pixel: where its layout
 //! puts the name cell, the scrolled columns' viewport and each cell in it,
 //! with the same sums in the same order (`gpui::taffy`, `TableRowCells`).
-use super::cell_text::{CellText, Placed};
+use super::cell_text::{CellPaint, Placed};
 use super::cells::Content;
 use super::*;
 use gpui_kit::base::StyledExt as _;
@@ -556,11 +556,9 @@ pub(super) struct Drawn {
     cells: Vec<DrawnCell>,
 }
 
-// As with `Content`: most cells are text.
-#[allow(clippy::large_enum_variant)]
 enum DrawnCell {
     Text {
-        cell: CellText,
+        paint: CellPaint,
         bounds: Bounds<Pixels>,
         placed: Option<Placed>,
     },
@@ -724,7 +722,7 @@ impl Element for Cells {
                                 cell.settle(bounds, 0., window, cx)
                             });
                         drawn.push(DrawnCell::Text {
-                            cell,
+                            paint: cell.paint,
                             bounds,
                             placed,
                         });
@@ -780,13 +778,13 @@ impl Element for Cells {
             for cell in &mut drawn.cells {
                 match cell {
                     DrawnCell::Text {
-                        cell,
+                        paint,
                         bounds,
                         placed,
                     } => {
                         let bounds = *bounds;
                         window.with_content_mask(Some(ContentMask { bounds }), |window| {
-                            cell.draw(bounds, placed.as_ref(), window, cx)
+                            paint.draw(bounds, placed.as_ref(), window, cx)
                         });
                     }
                     DrawnCell::Element(element) => element.paint(window, cx),

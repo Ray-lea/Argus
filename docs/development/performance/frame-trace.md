@@ -93,6 +93,15 @@
 
 ## 前景与表面回收
 
+`gpu-chart-overlay-patch` 记录前景局部更新。面积以设备像素计。
+
+| 字段 | 内容 |
+| --- | --- |
+| `readoutDots` | 由合成器移动的读数圆点数 |
+| `foregroundPixels` | 前景重画面积 |
+| `bakedPixels` | 重画区域中，在图表裁剪区外重新混合到背景的面积 |
+| `backdropPixels` | 直接从静态背景复制的面积 |
+
 `ARGUS_GPUI_CHART_DECISIONS=1` 和完整渲染器诊断均输出 `gpu-chart-admission`。状态变化时，`reason` 给出运动检测、滚动、前缀准备、背景扫描、预算拒绝或成功安装等结果。`installed` 和 `tree-budget` 附整树估算与设备预算（字节）。`gpu-chart-charge` 按阶段记录适配器节点 0 上本进程的 DXGI 本地与非本地用量（字节）。
 
 完整诊断中的 `gpu-chart-scan-rows` 给出复杂背景行的纵向范围与水平列变化数。`gpu-chart-row-bands` 给出实际采用的分带数量和图面字节数。`gpu-chart-window-copy` 的 `stage` 区分换入图层与交还完整帧，`full` 标记整窗复制，`pixels` 为背景更新像素数。

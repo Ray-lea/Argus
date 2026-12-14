@@ -526,6 +526,7 @@ impl Desktop {
                 user_folds,
                 rows: Arc::new(vec![]),
                 rows_epoch: 0,
+                rows_deferred: false,
                 width_rows: None,
                 width_pending: false,
                 page_height: Rc::new(Cell::new(None)),
@@ -679,6 +680,13 @@ impl Desktop {
                 this.composition_settled(window, cx)
             }));
         this.watch_menu_window(window, cx);
+        let owner = cx.weak_entity();
+        this.subscriptions
+            .push(window.observe_window_visibility(move |visibility, _, cx| {
+                if visibility.is_visible() {
+                    let _ = owner.update(cx, |this, cx| this.resume_process_rows(cx));
+                }
+            }));
         if let Some(path) = &options.fixture {
             match std::fs::read(path)
                 .ok()

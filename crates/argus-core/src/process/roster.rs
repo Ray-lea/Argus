@@ -246,14 +246,32 @@ struct Live {
     first_seen: Instant,
     created: Option<crate::identity::ProcessBirthMs>,
     key: Option<Arc<str>>,
-    pending: Option<ProcessRow>,
-    counters: Option<(ProcessRow, Instant)>,
+    // A placeholder until the first counters arrive, then the most recent
+    // observed row. Reuse its allocation outside the PID index.
+    saved: Option<Box<ProcessRow>>,
+    measured: Option<Instant>,
+    // Present only during a merge. Each slot is consumed exactly once.
+    incoming: Option<usize>,
+}
+
+impl Live {
+    fn new(identity: Identity, seen: bool, first_seen: Instant) -> Self {
+        Self {
+            identity,
+            seen,
+            first_seen,
+            created: None,
+            key: None,
+            saved: None,
+            measured: None,
+            incoming: None,
+        }
+    }
 }
 
 pub(super) struct Roster {
     reader: Option<Reader>,
     live: HashMap<u32, Live>,
-    counters_by_pid: HashMap<u32, ProcessRow>,
     generation: bool,
     frame: Option<(Instant, Instant)>,
 }
@@ -263,7 +281,6 @@ impl Roster {
         let mut roster = Self {
             reader: Reader::new(),
             live: HashMap::new(),
-            counters_by_pid: HashMap::new(),
             generation: false,
             frame: None,
         };
@@ -290,26 +307,10 @@ impl Roster {
                     live.seen = seen;
                 }
                 std::collections::hash_map::Entry::Occupied(mut slot) => {
-                    slot.insert(Live {
-                        identity,
-                        seen,
-                        first_seen: frame.finished,
-                        created: None,
-                        key: None,
-                        pending: None,
-                        counters: None,
-                    });
+                    slot.insert(Live::new(identity, seen, frame.finished));
                 }
                 std::collections::hash_map::Entry::Vacant(slot) => {
-                    slot.insert(Live {
-                        identity,
-                        seen,
-                        first_seen: frame.finished,
-                        created: None,
-                        key: None,
-                        pending: None,
-                        counters: None,
-                    });
+                    slot.insert(Live::new(identity, seen, frame.finished));
                 }
             }
         }
@@ -323,7 +324,7 @@ impl Roster {
 
     pub fn merge(
         &mut self,
-        rows: Vec<ProcessRow>,
+        mut rows: Vec<ProcessRow>,
         counted: Option<(Instant, Instant)>,
         mut placeholder: impl FnMut(&Identity) -> ProcessRow,
     ) -> Vec<ProcessRow> {
@@ -348,19 +349,27 @@ impl Roster {
                 })
                 .collect();
         }
-        self.counters_by_pid.clear();
-        let row_reserve = rows.len() + 32;
-        if self.counters_by_pid.capacity() > row_reserve * 2 {
-            self.counters_by_pid.shrink_to(row_reserve);
+        // Index the incoming vector directly. The last row for each PID
+        // wins as before. Check its lifetime before reusing any data.
+        for (index, row) in rows.iter().enumerate() {
+            if let Some(live) = self.live.get_mut(&row.pid) {
+                live.incoming = Some(index);
+            }
         }
-        self.counters_by_pid
-            .extend(rows.into_iter().map(|row| (row.pid, row)));
-        let mut out = Vec::with_capacity(self.live.len());
+        // Sort small references, leaving the counter records in place.
+        let mut ordered: Vec<_> = self
+            .live
+            .iter_mut()
+            .map(|(&pid, live)| (pid, live))
+            .collect();
+        ordered.sort_unstable_by_key(|&(pid, _)| pid);
+        let mut out = Vec::with_capacity(ordered.len());
         let observed_at = counted.map_or(roster_finished, |(_, at)| at);
-        for live in self.live.values_mut() {
-            let candidate = self
-                .counters_by_pid
-                .remove(&live.identity.pid)
+        for (_, live) in ordered {
+            let candidate = live
+                .incoming
+                .take()
+                .map(|index| &mut rows[index])
                 .filter(|row| {
                     if let Some(sequence) = row.sequence_number {
                         return sequence == live.identity.sequence;
@@ -371,26 +380,27 @@ impl Roster {
                         })
                 });
             let mut row = if let Some(row) = candidate {
-                live.pending = None;
                 live.created = Some(row.create_time);
-                if !row.sample_reused || live.counters.is_none() {
-                    if let Some((saved, saved_at)) = &mut live.counters {
-                        saved.clone_from(&row);
-                        *saved_at = observed_at;
+                if !row.sample_reused || live.measured.is_none() {
+                    if let Some(saved) = live.saved.as_deref_mut() {
+                        saved.clone_from(row);
                     } else {
-                        live.counters = Some((row.clone(), observed_at));
+                        live.saved = Some(Box::new(row.clone()));
                     }
+                    live.measured = Some(observed_at);
+                }
+                std::mem::take(row)
+            } else {
+                let mut row = live
+                    .saved
+                    .get_or_insert_with(|| Box::new(placeholder(&live.identity)))
+                    .as_ref()
+                    .clone();
+                if let Some(at) = live.measured {
+                    row.sample_reused = true;
+                    row.stale = super::rates::cache_expired(Some(at), Instant::now());
                 }
                 row
-            } else if let Some((row, at)) = &live.counters {
-                let mut row = row.clone();
-                row.sample_reused = true;
-                row.stale = super::rates::cache_expired(Some(*at), Instant::now());
-                row
-            } else {
-                live.pending
-                    .get_or_insert_with(|| placeholder(&live.identity))
-                    .clone()
             };
             let key = live.key.get_or_insert_with(|| {
                 row.instance_key
@@ -402,8 +412,6 @@ impl Roster {
             row.sequence_number = Some(live.identity.sequence);
             out.push(row);
         }
-        self.counters_by_pid.clear();
-        out.sort_unstable_by_key(|row| row.pid);
         out
     }
 }
@@ -432,7 +440,6 @@ mod tests {
         Roster {
             reader: None,
             live: HashMap::new(),
-            counters_by_pid: HashMap::new(),
             generation: false,
             frame: None,
         }
@@ -458,6 +465,50 @@ mod tests {
             private_ws: 4096,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn merge_orders_pids_and_forgets_slots_after_each_reply() {
+        let now = Instant::now();
+        let span = Some((now, now));
+        let mut roster = empty();
+        roster.observe(frame(
+            now,
+            vec![identity(30, 3), identity(10, 1), identity(20, 2)],
+        ));
+        let mut last = counted(10, Some(1), 100);
+        last.cpu = 7.;
+        let input = vec![
+            counted(30, Some(3), 300),
+            counted(10, Some(1), 100),
+            counted(40, Some(4), 400),
+            counted(20, Some(12), 1200),
+            last,
+        ];
+        let first = roster.merge(input, span, pending);
+        assert_eq!(
+            first.iter().map(|row| row.pid).collect::<Vec<_>>(),
+            [10, 20, 30]
+        );
+        assert_eq!(first[0].cpu, 7.);
+        assert!(first[1].counters_pending);
+        let later = roster.merge(Vec::new(), span, |_| panic!("placeholder was lost"));
+        assert_eq!(later[0].cpu, 7.);
+        assert!(later[1].counters_pending);
+        assert!(later[2].sample_reused);
+
+        // A first, reused observation replaces the placeholder. Further
+        // reused data must not overwrite the original saved counters.
+        let mut late = counted(20, Some(2), 200);
+        late.sample_reused = true;
+        let matched = roster.merge(vec![late.clone()], span, pending);
+        assert!(!matched[1].counters_pending);
+        assert_eq!(matched[1].instance_key, first[1].instance_key);
+        late.cpu = 19.;
+        roster.merge(vec![late], span, pending);
+        let fallback = roster.merge(Vec::new(), span, pending);
+        assert_eq!(fallback[1].cpu, 42.);
+        assert!(fallback[1].sample_reused);
     }
 
     #[test]
