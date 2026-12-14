@@ -120,6 +120,8 @@ pub(in crate::frontend) enum TaskbarChoice {
     Kinds(Vec<String>),
     /// A kind's metrics in another order, by name (`metric_key`).
     Metrics(Vec<String>),
+    /// Which window hosts the monitor.
+    Host(crate::settings::TaskbarHost),
     /// The display whose taskbar it sits on, by its key; empty for the
     /// primary display.
     Display(String),
@@ -693,6 +695,9 @@ impl Desktop {
         }
         if let Some(keys) = key.strip_prefix("metrics:") {
             return Some(TaskbarChoice::Metrics(list(keys)));
+        }
+        if let Some(host) = key.strip_prefix("host:") {
+            return Some(TaskbarChoice::Host(crate::settings::TaskbarHost::from(host.to_owned())));
         }
         if let Some(display) = key.strip_prefix("display:") {
             return Some(TaskbarChoice::Display(display.to_owned()));
@@ -1702,6 +1707,23 @@ impl Desktop {
             },
             cx,
         );
+        let hosts = [crate::settings::TaskbarHost::Windows, crate::settings::TaskbarHost::RustyFiles];
+        let host = self.select(
+            "components-taskbar-host",
+            label("components.taskbar.host.title"),
+            vec![
+                label("components.taskbar.host.windows"),
+                label("components.taskbar.host.rustyFiles"),
+            ],
+            hosts.iter().position(|host| *host == monitor.host),
+            false,
+            move |this, index, window, cx| {
+                if let Some(host) = hosts.get(index).copied() {
+                    this.taskbar_choice(TaskbarChoice::Host(host), window, cx);
+                }
+            },
+            cx,
+        );
         let choices = display_choices(&monitor.display, true);
         let chosen = choices.iter().position(|(key, _)| *key == monitor.display);
         let keys = choices
@@ -1784,6 +1806,13 @@ impl Desktop {
             ),
             self.taskbar_place_card(place, window, cx),
             self.setting_text(
+                "taskbarHost",
+                "WindowIcon",
+                "components.taskbar.host.title",
+                "components.taskbar.host.desc",
+                vec![host],
+            ),
+            self.setting_text(
                 "taskbarDisplay",
                 "DisplayIcon",
                 "components.taskbar.display.title",
@@ -1796,6 +1825,7 @@ impl Desktop {
             "taskbarFont",
             "taskbarOpacity",
             "taskbarPlace",
+            "taskbarHost",
             "taskbarDisplay",
         ];
         cards.extend(
