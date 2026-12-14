@@ -260,6 +260,12 @@
       "tray": "Près de la zone de notification",
       "start": "Côté gauche"
     },
+    "host": {
+      "title": "Hôte",
+      "desc": "Choisissez où afficher le moniteur. Lorsque RustyFiles fonctionne, il réserve un emplacement dédié dans son dock.",
+      "windows": "Barre des tâches Windows",
+      "rustyFiles": "Dock RustyFiles"
+    },
     "display": {
       "title": "Écran",
       "desc": "Si l’écran choisi n’est pas connecté ou n’affiche pas de barre des tâches, le moniteur s’affiche sur l’écran principal.",
