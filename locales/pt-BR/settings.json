@@ -104,12 +104,12 @@
     "selectAll": "Processos: selecionar tudo",
     "pickRow": "Processos: adicionar ou remover o item da seleção",
     "pickRange": "Processos: selecionar todos os itens desde o último clicado até este",
-    "expand": "Processos: recolher / expandir um grupo ou categoria, ou selecionar o pai / filho",
+    "expand": "Processos: recolher / expandir um grupo ou categoria, ou selecionar o processo pai / filho",
     "details": "Processos: abrir detalhes",
     "copyName": "Copiar o nome da seleção",
     "copyDetails": "Copiar os detalhes da seleção",
-    "endTable": "Processos: encerrar a seleção, com confirmação",
-    "endDirect": "Processos: encerrar a seleção sem confirmação",
+    "endTable": "Processos: finalizar os itens selecionados, com confirmação",
+    "endDirect": "Processos: finalizar os itens selecionados sem confirmação",
     "clear": "Limpar seleção; limpa a pesquisa de processos primeiro se houver uma ativa.",
     "scrollSideways": "Com o ponteiro sobre uma lista, rolar horizontalmente para ver as outras colunas",
     "history": "Quando o gráfico de histórico está em foco",
@@ -140,7 +140,7 @@
       "shiftClick": "Shift + clique",
       "double": "Duplo clique no gráfico",
       "doubleText": "Mostrar todo o intervalo",
-      "navigator": "Arrastar o navegador",
+      "navigator": "Arrastar a barra de navegação",
       "navigatorText": "Deslocar ou aplicar zoom; apenas pausa as atualizações e não volta automaticamente às mais recentes",
       "divider": "Arrastar a divisória entre faixas",
       "dividerText": "Ajustar a altura das faixas",
@@ -162,7 +162,7 @@
     "rerecord": "Gravar novamente",
     "done": {
       "saved": "Salvo. O atalho agora é {keys}",
-      "off": "O atalho foi desativado; reative-o usando o botão."
+      "off": "O atalho foi desativado; reative-o usando o interruptor."
     },
     "unknownKey": "Esta tecla",
     "hint": {
@@ -186,7 +186,7 @@
     },
     "issue": {
       "invalid": "A combinação não foi reconhecida.",
-      "noKey": "Apenas teclas modificadoras não podem formar um atalho; adicione uma tecla comum.",
+      "noKey": "Teclas modificadoras sozinhas não formam um atalho; adicione uma tecla comum.",
       "unsupported": "{key} não pode ser usada em um atalho global.",
       "lockKey": "Caps Lock, Num Lock e Scroll Lock não podem fazer parte de uma combinação.",
       "needsModifier": "A combinação precisa incluir Ctrl, Alt ou Win (exceto F13–F24 e Shift+F1–F11). Outras combinações apenas com Shift interfeririam na digitação em todos os aplicativos.",
@@ -217,7 +217,7 @@
     "incompatible": "Clique em “Atualizar serviço” para instalar a versão compatível com o Argus e conectar-se.",
     "install": {
       "title": "Ativar o serviço privilegiado?",
-      "body": "Após a instalação, a conta atual do Windows poderá usar o serviço em segundo plano, sem pedir permissão novamente, para:\n· encerrar, suspender ou retomar processos de qualquer usuário (exceto processos críticos do sistema) e definir prioridade, prioridade de I/O, prioridade de memória e modo de eficiência;\n· iniciar, parar e excluir qualquer serviço do Windows e alterar seu tipo de inicialização, incluindo serviços de software de segurança e do Windows Update;\n· encerrar qualquer conexão IPv4 TCP e consultar arquivos em uso, tráfego de rede e leituras e gravações em disco de todos os processos;\n· consultar identidade de discos, atributos SMART e registros de integridade por meio de comandos fixos somente leitura;\n· ler dados de sensores da CPU e velocidades das ventoinhas da placa-mãe por módulos fixos quando o PawnIO estiver instalado.\n\nOutros programas executados como usuário padrão nesta conta também podem invocar essas operações, o que efetivamente concede à conta parte das permissões de administrador. Instale apenas em uma conta usada por você. O serviço inicia com o Windows; a instalação requer permissão de administrador e pode ser desinstalada depois em Configurações.",
+      "body": "Após a instalação, a conta atual do Windows poderá usar o serviço em segundo plano, sem pedir permissão novamente, para:\n· encerrar, suspender ou retomar processos de qualquer usuário (exceto processos críticos do sistema) e definir prioridade, prioridade de I/O, prioridade de memória e modo de eficiência;\n· iniciar, parar e excluir qualquer serviço do Windows e alterar seu tipo de inicialização, incluindo serviços de software de segurança e do Windows Update;\n· encerrar qualquer conexão IPv4 TCP e consultar arquivos em uso, tráfego de rede e leituras e gravações em disco de todos os processos;\n· consultar identidade de discos, atributos SMART e registros de integridade por meio de comandos fixos somente leitura;\n· ler dados de sensores da CPU e velocidades das ventoinhas da placa-mãe por módulos fixos quando o PawnIO estiver instalado.\n\nOutros programas executados como usuário padrão nesta conta também podem invocar essas operações, o que efetivamente concede à conta parte das permissões de administrador. Instale apenas em uma conta usada por você. O serviço inicia com o Windows; a instalação requer permissão de administrador, e o serviço pode ser desinstalado depois em Configurações.",
       "action": "Instalar e ativar"
     },
     "uninstall": {
@@ -362,11 +362,11 @@
         "alwaysDesc": "Totais de CPU, memória, discos, rede, GPU e bateria",
         "alwaysBadge": "Sempre gravado",
         "cpuExtra": "Processador",
-        "cpuExtraDesc": "Tempo de kernel, frequência, energia do pacote",
+        "cpuExtraDesc": "Tempo de kernel, frequência, potência do pacote",
         "sensors": "Sensores",
         "sensorsDesc": "Temperatura da CPU, tensão dos núcleos, velocidade das ventoinhas e temperaturas dos dispositivos",
         "memoryDetail": "Detalhes de memória",
-        "memoryDetailDesc": "Confirmada, em cache, compactada, pool paginável e não paginável",
+        "memoryDetailDesc": "Confirmada, em cache, compactada, pool paginado e não paginado",
         "counts": "Contadores do sistema",
         "countsDesc": "Processos, threads, identificadores",
         "disks": "Cada disco",
@@ -507,7 +507,7 @@
     "error": "Não foi possível salvar as configurações de atualização: {error}",
     "status": {
       "loading": "Lendo status da atualização…",
-      "disabled": "Não verificar atualizações",
+      "disabled": "Verificação de atualizações desativada",
       "idle": "Ainda não verificado",
       "checking": "Verificando atualizações…",
       "upToDate": "O Argus está atualizado",
@@ -523,7 +523,7 @@
       "ready": "A instalação requer permissão de administrador. O Argus será fechado durante a instalação e reiniciado automaticamente ao concluir.",
       "portable": "A versão portátil não atualiza automaticamente. Baixe a nova versão na página de lançamentos.",
       "downloaded": "Baixado {received} de {source}.",
-      "downloadedOf": "Baixado {received} de {total} de {source}.",
+      "downloadedOf": "{received} de {total} baixados ({source}).",
       "checked": "Última verificação: {time}.",
       "checkedFrom": "Última verificação: {time}, de {source}.",
       "source": "As atualizações vêm do GitHub Releases ou do espelho oficial do Argus. O Argus verifica a assinatura do instalador antes de instalar."
@@ -566,13 +566,13 @@
       "save": "Salvar"
     },
     "star": {
-      "title": "Lembrete de Star",
+      "title": "Lembrete de estrela",
       "desc": "Exibe uma vez por dia, no canto inferior direito da janela, um cartão convidando a dar uma estrela ao Argus no GitHub."
     },
     "notify": {
       "title": "Notificar quando houver uma nova versão",
       "desc": "Quando a janela está oculta na bandeja do sistema ou em segundo plano, uma notificação do Windows avisa sobre novas versões. Clique nela para ver as novidades. Quando desativado, o aviso aparece apenas na janela.",
-      "trayHidden": "O ícone da bandeja está oculto: as novas versões são avisadas na janela quando ela for aberta."
+      "trayHidden": "O ícone da bandeja está oculto: novas versões serão informadas na janela quando ela for aberta."
     }
   },
   "about": {
@@ -710,7 +710,7 @@
   },
   "ai": {
     "title": "Permitir clientes de IA",
-    "desc": "Clientes de IA neste computador podem consultar processos, desempenho, histórico, serviços e itens de inicialização somente leitura via MCP. Eles não podem encerrar processos nem alterar configurações.",
+    "desc": "Clientes de IA neste computador podem consultar processos, desempenho, histórico, serviços e itens de inicialização em modo somente leitura via MCP. Eles não podem encerrar processos nem alterar configurações.",
     "scope": "Linhas de comando, nomes de conta, conexões de rede e endereços não são fornecidos; pastas de usuário nos caminhos aparecem como variáveis de ambiente.",
     "guide": "Guia",
     "error": "Não foi possível salvar a configuração: {error}",
@@ -754,7 +754,7 @@
     "sampleTitle": "Processos e desempenho",
     "sample": "Acompanhe processos, desempenho e histórico em tempo real e identifique os programas que consomem recursos.",
     "lacksScript": "Esta fonte não possui todos os caracteres do idioma da interface. Os ausentes usam as fontes do sistema.",
-    "proportionalDigits": "Os dígitos desta fonte têm larguras diferentes, portanto leituras em mudança podem oscilar lateralmente.",
+    "proportionalDigits": "Os dígitos desta fonte têm larguras diferentes, portanto os valores podem oscilar lateralmente ao mudar.",
     "notMonospaced": "Esta fonte não é monoespaçada, portanto os caracteres de caminhos e endereços não ficam alinhados em colunas.",
     "apply": "Aplicar"
   },
@@ -763,7 +763,7 @@
     "notice": "Esta sessão usa as configurações padrão e não salvará alterações; o histórico, o atalho de teclado e a verificação de atualizações estão pausados. Feche o programa que está usando o arquivo e reinicie o Argus para restaurar suas configurações."
   },
   "search": {
-    "placeholder": "Pesquisar ajustes",
+    "placeholder": "Pesquisar configurações",
     "noMatch": "Nenhuma configuração correspondente"
   },
   "transfer": {
