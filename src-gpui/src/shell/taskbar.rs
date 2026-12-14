@@ -1791,7 +1791,7 @@ impl Worker {
                 taskbar: self.taskbar_root(),
             }));
         }
-        let dock_cross = geometry.dock_glass.map(|glass| {
+        let dock_cross = geometry.dock_slot.map(|glass| {
             (glass[0] - bar[0], glass[1] - bar[1], glass[2] - glass[0], glass[3] - glass[1])
         });
         let (x, y, width, height) = match band {
@@ -2423,8 +2423,8 @@ pub(crate) struct Geometry {
     /// screen pixels (`leading`).
     pub leading: Option<[i32; 4]>,
     pub scale: f32,
-    /// RustyFiles' published visible glass rectangle, in screen device pixels.
-    dock_glass: Option<[i32; 4]>,
+    /// RustyFiles' reserved overlay slot, in screen device pixels.
+    dock_slot: Option<[i32; 4]>,
     /// The content window of a native Windows 11 taskbar, which draws its
     /// buttons, the tray's and the clock.
     content: Option<HWND>,
@@ -2433,7 +2433,7 @@ pub(crate) struct Geometry {
 }
 
 impl Geometry {
-    fn rustyfiles(bar: [i32; 4], glass: [i32; 4], scale: f32) -> Self {
+    fn rustyfiles(bar: [i32; 4], slot: [i32; 4], scale: f32) -> Self {
         Self {
             bar,
             tray: None,
@@ -2445,7 +2445,7 @@ impl Geometry {
             start: None,
             leading: None,
             scale,
-            dock_glass: Some(glass),
+            dock_slot: Some(slot),
             content: None,
             parts: None,
         }
@@ -2518,7 +2518,7 @@ impl Geometry {
             start,
             leading,
             scale,
-            dock_glass: None,
+            dock_slot: None,
             content,
             parts: None,
         }
@@ -2526,7 +2526,7 @@ impl Geometry {
 
     /// The taskbar is taller than wide: on the left or right of its display.
     pub fn vertical(&self) -> bool {
-        let bounds = self.dock_glass.unwrap_or(self.bar);
+        let bounds = self.dock_slot.unwrap_or(self.bar);
         bounds[3] - bounds[1] > bounds[2] - bounds[0]
     }
 }
@@ -2631,7 +2631,7 @@ impl Room {
 /// the task buttons, however far their labels take them, the widgets button
 /// only where it shows, and the clock of another display's taskbar.
 pub(crate) fn rooms(geometry: &Geometry, place: TaskbarPlace) -> Vec<Room> {
-    if let Some(glass) = geometry.dock_glass {
+    if let Some(glass) = geometry.dock_slot {
         let axis = usize::from(geometry.vertical());
         let room = Room {
             start: glass[axis] - geometry.bar[axis],
