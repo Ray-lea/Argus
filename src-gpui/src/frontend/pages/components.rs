@@ -1449,7 +1449,7 @@ impl Desktop {
             looks
                 .into_iter()
                 .zip(keys)
-                .map(|(card, key)| card.folded(key, on && (key != "taskbarDisplay" || monitor.host == crate::settings::TaskbarHost::Windows))),
+                .map(|(card, key)| card.folded(key, on && (monitor.host == crate::settings::TaskbarHost::Windows || (key != "taskbarDisplay" && key != "taskbarPlace")))),
         );
         cards
     }
