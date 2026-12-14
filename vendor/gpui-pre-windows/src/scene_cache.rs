@@ -2541,6 +2541,15 @@ mod tests {
             background: rgb(0x00ff00).into(),
             ..Default::default()
         });
+        scene.insert_primitive(Quad {
+            bounds: Bounds::new(
+                point(ScaledPixels(32.), ScaledPixels(12.)),
+                size(ScaledPixels(16.), ScaledPixels(32.)),
+            ),
+            content_mask: mask.scale(1.),
+            background: gpui::rgba(0xff000080).into(),
+            ..Default::default()
+        });
         scene.insert_primitive(path(20., 20., rgb(0x0000ff).into())?);
         scene.finish();
         let batches = split_batches(&scene, None);
@@ -2549,6 +2558,20 @@ mod tests {
             .filter(|batch| matches!(batch, PrimitiveBatch::Paths(_)))
             .count();
         assert_eq!(targets, 2);
+
+        // The same rectangles without paths do not need a depth prepass.
+        // Skipping it must neither allocate a buffer nor upgrade an existing one.
+        let mut flat = Scene::default();
+        flat.quads.extend_from_slice(&scene.quads);
+        renderer.render(&flat, WindowBackgroundAppearance::Opaque, false, None)?;
+        assert!(
+            renderer
+                .resources
+                .as_ref()
+                .unwrap()
+                .depth_stencil_view
+                .is_none()
+        );
 
         renderer.render(&scene, WindowBackgroundAppearance::Opaque, false, None)?;
         let context = renderer.devices.as_ref().unwrap().device_context.clone();
@@ -2575,6 +2598,41 @@ mod tests {
         ] {
             assert_eq!(depth.get_pixel(x, y).0[..3], rgb);
         }
+
+        let blended = depth.get_pixel(36, 16);
+        assert!(blended[0] > 0 && blended[1] > 0 && blended[2] == 0);
+
+        // Place the opaque quad, translucent quad and trailing path at
+        // the last three depths on either side of the precision cutoff.
+        let depth_format = |renderer: &DirectXRenderer| {
+            let resources = renderer.resources.as_ref().unwrap();
+            let view = resources.depth_stencil_view.as_ref().unwrap();
+            let mut desc = D3D11_DEPTH_STENCIL_VIEW_DESC::default();
+            unsafe { view.GetDesc(&mut desc) };
+            desc.Format
+        };
+        assert_eq!(depth_format(renderer), DXGI_FORMAT_D16_UNORM);
+        flat.quads.resize(16_384, Quad::default());
+        renderer.render(&flat, WindowBackgroundAppearance::Opaque, false, None)?;
+        assert_eq!(depth_format(renderer), DXGI_FORMAT_D16_UNORM);
+        for (count, format) in [
+            (16_383, DXGI_FORMAT_D16_UNORM),
+            (16_384, DXGI_FORMAT_D32_FLOAT),
+        ] {
+            let mut padded = Scene::default();
+            padded.paths.clone_from(&scene.paths);
+            padded
+                .quads
+                .resize(count - scene.quads.len(), Quad::default());
+            padded.quads.extend_from_slice(&scene.quads);
+            renderer.render(&padded, WindowBackgroundAppearance::Opaque, false, None)?;
+            assert_eq!(depth_format(renderer), format);
+            assert!(renderer.read_render_target()?.as_raw() == painter.as_raw());
+        }
+        // A sparse frame must reuse the upgraded buffer.
+        renderer.render(&scene, WindowBackgroundAppearance::Opaque, false, None)?;
+        assert_eq!(depth_format(renderer), DXGI_FORMAT_D32_FLOAT);
+        assert!(renderer.read_render_target()?.as_raw() == painter.as_raw());
 
         // Hiding drops the depth buffer and the path resources; bindings left
         // in the context would keep them alive.
