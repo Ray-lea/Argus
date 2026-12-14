@@ -871,6 +871,23 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
     #[test]
+    fn taskbar_host_defaults_to_windows_and_round_trips() {
+        let old: TaskbarMonitor = serde_json::from_str("{}").unwrap();
+        assert_eq!(old.host, TaskbarHost::Windows);
+
+        let rusty: TaskbarMonitor =
+            serde_json::from_str(r#"{"host":"rustyFiles"}"#).unwrap();
+        assert_eq!(rusty.host, TaskbarHost::RustyFiles);
+
+        let saved = serde_json::to_value(&rusty).unwrap();
+        assert_eq!(saved["host"], "rustyFiles");
+
+        let unknown: TaskbarMonitor =
+            serde_json::from_str(r#"{"host":"futureHost"}"#).unwrap();
+        assert_eq!(unknown.host, TaskbarHost::Windows);
+    }
+
+    #[test]
     fn a_font_is_kept_by_name_and_one_that_does_not_read_is_the_default() {
         let read = |font: serde_json::Value| -> TaskbarMonitor {
             serde_json::from_value(serde_json::json!({ "style": "curves", "font": font })).unwrap()
