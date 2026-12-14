@@ -1577,6 +1577,10 @@ impl Worker {
         if state.closed {
             return;
         }
+        if state.groups.is_empty() {
+            self.detach();
+            return;
+        }
         let Some(host) = self.find_host(&state.display, state.host_kind) else {
             self.detach();
             return;
