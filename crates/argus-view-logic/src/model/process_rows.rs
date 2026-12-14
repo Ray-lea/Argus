@@ -368,22 +368,24 @@ pub(super) fn group_rows(
                     &computed
                 }
             };
-            let mut order = Vec::new();
-            let mut groups: HashMap<String, Vec<u32>> = HashMap::new();
+            // AppKeys outlives this pass. Borrow its strings for the index
+            // and keep the member lists in first-seen order. Only a row
+            // with multiple members needs an owned group key.
+            let mut index = HashMap::with_capacity(indices.len());
+            let mut groups = Vec::new();
             for &idx in indices {
                 if !visible(idx) {
                     continue;
                 }
-                groups
-                    .entry(keys.get(idx as usize).to_owned())
-                    .or_insert_with_key(|key| {
-                        order.push(key.clone());
-                        Vec::new()
-                    })
-                    .push(idx);
+                let key = keys.get(idx as usize);
+                let slot = *index.entry(key).or_insert_with(|| {
+                    groups.push((key, Vec::new()));
+                    groups.len() - 1
+                });
+                groups[slot].1.push(idx);
             }
-            for key in order {
-                let mut members = groups.remove(&key).unwrap_or_default();
+            top.reserve(groups.len());
+            for (key, mut members) in groups {
                 // The first member stands for the app (`lead_order`); the
                 // details panel reads it too.
                 members.sort_by_key(|&idx| lead_order(&processes[idx as usize]));
@@ -429,7 +431,8 @@ pub(super) fn group_rows(
                     top.push(row);
                     continue;
                 }
-                let scoped_key = scoped(key);
+                let scoped_key =
+                    user.map_or_else(|| key.to_owned(), |group| scoped_key(key, &group.id));
                 let gpu = gpu_usage::aggregate(
                     members
                         .iter()
@@ -504,9 +507,17 @@ pub(super) fn group_rows(
     } else {
         Default::default()
     };
-    let mut out = Vec::new();
     // Like Windows Task Manager: sorted by name, apps come first under their
     // own heading. Other sorts keep one list.
+    if options.sort != ProcessColumn::Name && !top.iter().any(|row| row.expanded && row.expandable)
+    {
+        return Listed {
+            rows: top,
+            members,
+            gpu,
+        };
+    }
+    let mut out = Vec::with_capacity(top.len() + 3);
     if options.sort == ProcessColumn::Name {
         let mut buckets: [Vec<Row>; 3] = Default::default();
         for row in top {
@@ -589,7 +600,7 @@ impl Windows {
         }
         // A PID an exited process still listed (`stale`) held names the
         // running process that has it now.
-        let mut owners: HashMap<u32, u32> = HashMap::new();
+        let mut owners = HashMap::<u32, u32>::with_capacity(snapshot.processes.len());
         for (index, p) in snapshot.processes.iter().enumerate() {
             owners
                 .entry(p.pid)
@@ -1241,6 +1252,78 @@ mod tests {
         for mode in [ProcessView::List, ProcessView::Tree] {
             let rows = listed(&snapshot, mode, ProcessColumn::Name, &open);
             assert!(rows.iter().all(|row| row.window().is_none()), "{mode:?}");
+        }
+    }
+
+    #[test]
+    fn the_type_and_the_app_mark_follow_task_managers_apps() {
+        use crate::model::AppMark;
+        let mut explorer = process(30, 1, 3, "explorer", 0.);
+        explorer["appWindow"] = json!(true);
+        let mut browser = process(40, 1, 4, "browser", 0.);
+        browser["appWindow"] = json!(true);
+        let mut settings = process(60, 1, 7, "settings", 0.);
+        settings["frozen"] = json!(true);
+        settings["listedApp"] = json!(true);
+        let mut core = process(70, 1, 8, "core", 0.);
+        core["windowsCore"] = json!(true);
+        let snapshot = windowed(
+            &[
+                explorer,
+                browser,
+                process(41, 40, 5, "browser", 0.),
+                process(50, 1, 6, "service", 0.),
+                settings,
+                core,
+            ],
+            &[
+                (30, 0x30, "Pictures"),
+                (30, 0x31, "Documents"),
+                (40, 0x40, "News"),
+            ],
+        );
+        let browser_key = app_key(&snapshot.processes, &snapshot.processes[1]);
+        let open = HashSet::from([browser_key.clone()]);
+        let rows = listed(&snapshot, ProcessView::Apps, ProcessColumn::Type, &open);
+        let row = |key: &str| rows.iter().find(|row| row.key == key).unwrap();
+        let kind = |key: &str| row(key).column_text(ProcessColumn::Type);
+        // A group is an app if any of its processes is; unfolded, only that
+        // process is.
+        assert_eq!(kind(&browser_key), Some("apps"));
+        assert_eq!(kind("40:4"), Some("apps"));
+        assert_eq!(kind("41:5"), Some("background"));
+        assert_eq!(kind("30:3"), Some("apps"));
+        assert_eq!(kind("50:6"), Some("background"));
+        assert_eq!(kind("60:7"), Some("apps"));
+        assert_eq!(kind("70:8"), Some("windows"));
+        assert_eq!(kind("w:64"), None);
+
+        assert_eq!(row(&browser_key).app_mark(), Some(AppMark::Windows));
+        assert_eq!(row("40:4").app_mark(), Some(AppMark::Windows));
+        assert_eq!(row("41:5").app_mark(), None);
+        assert_eq!(row("50:6").app_mark(), None);
+        assert_eq!(row("60:7").app_mark(), Some(AppMark::Suspended));
+        assert_eq!(row("w:64").app_mark(), None);
+        assert_eq!(row("30:3").app_window_count(), 2);
+        assert_eq!(row(&browser_key).app_window_count(), 1);
+        assert_eq!(row("60:7").app_window_count(), 0);
+
+        // Sorted by type in the order the list sorted by name files them
+        // (here descending), equal types by name.
+        let shown = keys(&rows);
+        let at = |key: &str| shown.iter().position(|shown| *shown == key).unwrap();
+        assert!(at("70:8") < at("50:6"));
+        assert!(at("50:6") < at(&browser_key));
+        assert!(at(&browser_key) < at("30:3"));
+        assert!(at("30:3") < at("60:7"));
+
+        // A heading has no type and no mark.
+        let named = listed(&snapshot, ProcessView::Apps, ProcessColumn::Name, &open);
+        let headings: Vec<_> = named.iter().filter(|row| row.section.is_some()).collect();
+        assert!(!headings.is_empty());
+        for heading in headings {
+            assert_eq!(heading.column_text(ProcessColumn::Type), None);
+            assert_eq!(heading.app_mark(), None);
         }
     }
 

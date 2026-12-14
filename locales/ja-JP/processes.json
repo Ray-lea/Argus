@@ -352,6 +352,10 @@
     "ioOtherOpsTotal": {
       "label": "合計その他 I/O 回数",
       "title": "プロセス存続期間中のその他の I/O 操作の合計数。"
+    },
+    "type": {
+      "label": "種類",
+      "title": "タスク マネージャーでの分類 (アプリ、バックグラウンド プロセス、Windows プロセス)。"
     }
   },
   "noMatch": "「{query}」に一致するプロセスはありません",
@@ -464,6 +468,7 @@
     "hide": "{name}列を非表示にする",
     "description": "右側のリスト項目または列見出しをドラッグして列順を変更できます。",
     "networkUnavailable": "トラフィック データが利用可能な場合、選択したネットワーク列が表示されます。",
+    "networkSlotsFull": "Windows のイベント トレース セッションの枠が埋まっているため、プロセスごとのネットワーク トラフィックを現在計測できません。Argus は自動的に再試行します。他のプログラムが残したセッションも枠を占有しており、コンピューターを再起動すると解放されます。",
     "gpuUnavailable": "GPU が検出されないため、選択した GPU 列は表示されません。",
     "category": {
       "general": "全般",
@@ -539,6 +544,17 @@
     "maximize": "最大化",
     "close": "ウィンドウを閉じる",
     "copyTitle": "タイトルをコピー"
+  },
+  "type": {
+    "apps": "アプリ",
+    "background": "バックグラウンド プロセス",
+    "windows": "Windows プロセス"
+  },
+  "appMark": {
+    "windows": {
+      "other": "アプリ: タスク バーのウィンドウ {count} 個"
+    },
+    "suspended": "アプリ: Windows により中断中"
   },
   "featured": {
     "title": "注目のプロセス",

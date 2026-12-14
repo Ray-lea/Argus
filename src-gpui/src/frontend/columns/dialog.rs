@@ -44,6 +44,11 @@ fn column_label(key: &str) -> String {
     label(&format!("processes.column.{key}.label"))
 }
 
+/// The scroll handle of the order list in dialog `id`.
+fn order_scroll(id: u64) -> ScrollHandle {
+    scrollbar::fresh_handle("process-column-order", id)
+}
+
 /// Where a dragged place moves once its middle passes a neighbour's: the
 /// place it goes before (`count` for past the last), never before the fixed
 /// first one; none while it stays between its neighbours.
@@ -400,6 +405,7 @@ impl Desktop {
             return;
         };
         drag.pointer = f32::from(event.event.position.y);
+        drag.scroll = f32::from(order_scroll(id).offset().y);
         *self.overlay.order_drag.borrow_mut() = Some(drag.clone());
         let index_of = |this: &Self| {
             let modal = this.overlay.modal.as_ref().filter(|modal| modal.id == id)?;
@@ -626,7 +632,7 @@ impl Desktop {
                         .pb(px(4.))
                         .text_size(theme::font(12.))
                         .text_color(p.muted)
-                        .child(label(&format!("processes.columns.{category}Unavailable"))),
+                        .child(label(&sources.unavailable_label(category))),
                 )
             })
             .children(
@@ -796,12 +802,15 @@ impl Desktop {
                 })
                 .on_drag(ColumnDrag, move |_, _, window, cx| {
                     let pointer = f32::from(window.mouse_position().y);
+                    let scroll = f32::from(order_scroll(id).offset().y);
                     let _ = desktop.update(cx, |this, cx| {
                         *this.overlay.order_drag.borrow_mut() = Some(flip::Drag {
                             key: key.to_owned(),
                             grab: pointer,
                             pointer,
                             start: place,
+                            scroll_start: scroll,
+                            scroll,
                         });
                         cx.notify();
                     });
@@ -837,6 +846,13 @@ impl Desktop {
         // A drag let go away from the list (no drop there) settles too.
         if !cx.has_active_drag() {
             self.settle_order_drag(&order, !cx.reduce_motion());
+        }
+        let scroll = order_scroll(id);
+        // A wheel scrolls the list under a dragged place without moving the
+        // pointer: the place keeps to the pointer. The order follows at the
+        // pointer's next move.
+        if let Some(drag) = self.overlay.order_drag.borrow_mut().as_mut() {
+            drag.scroll = f32::from(scroll.offset().y);
         }
         let drag = self.overlay.order_drag.borrow().clone();
         let columns = order
@@ -876,7 +892,6 @@ impl Desktop {
                     .children(self.order_face(column, None)),
             )
         });
-        let scroll = scrollbar::fresh_handle("process-column-order", id);
         div()
             .w(px(width))
             .h_full()

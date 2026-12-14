@@ -5,11 +5,10 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
-use std::time::Duration;
-#[cfg(test)]
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use argus_core::actions::ActionError;
+use argus_core::collector::LocalNetworkState;
 use argus_core::process::ProcessRow;
 use argus_core::rules::{self, ProcessRule, RuleEngine, RuleStats};
 use argus_core::{ProcessBirthMs, Snapshot};
@@ -379,6 +378,26 @@ impl Rates {
 pub struct NetworkClient {
     poller: HostSnapshotPoller<Option<Arc<NetworkFrame>>>,
     rates: Rates,
+    startup: NetworkStartup,
+}
+
+enum NetworkStartup {
+    Pending,
+    Empty(Instant),
+    Unavailable,
+    Done,
+}
+
+impl NetworkStartup {
+    // A cold service may still be starting on the first empty reply. Reusing
+    // that reply on a fast tick must not count as another completed request.
+    fn empty_reply(&mut self, received: Instant) {
+        match self {
+            Self::Pending => *self = Self::Empty(received),
+            Self::Empty(first) if received > *first => *self = Self::Unavailable,
+            _ => {}
+        }
+    }
 }
 
 impl NetworkClient {
@@ -407,27 +426,55 @@ impl NetworkClient {
                 read().map(Arc::new)
             }),
             rates: Rates::default(),
+            startup: NetworkStartup::Pending,
+        }
+    }
+
+    /// After the first send, give the service the rest of this interval to
+    /// prepare the baseline, but only if the local attempt failed.
+    pub fn local_decided(&self, state: LocalNetworkState) {
+        if !matches!(
+            state,
+            LocalNetworkState::Starting | LocalNetworkState::Running | LocalNetworkState::Unknown
+        ) {
+            self.poller.trigger();
         }
     }
 
     /// Called only by the sampler; this never performs IPC or waits for it.
     pub fn enrich(&mut self, snapshot: &mut Snapshot, interval: Duration) {
+        if snapshot.local_network == LocalNetworkState::Starting {
+            return;
+        }
         if snapshot.process_network {
+            self.startup = NetworkStartup::Done;
             self.rates = Rates::default();
             return;
         }
         self.poller.trigger();
-        let frame = self
+        let reply = self
             .poller
             .poll_latest()
-            .filter(|cached| cached.received.elapsed() <= interval * 2 + TIMEOUT)
-            .and_then(|cached| cached.value.clone());
-        if let Some(frame) = frame {
-            self.rates.apply(frame, &mut snapshot.processes);
+            .filter(|cached| cached.received.elapsed() <= interval * 2 + TIMEOUT);
+        if let Some(frame) = reply.and_then(|cached| cached.value.as_ref()) {
+            self.startup = NetworkStartup::Done;
+            self.rates.apply(frame.clone(), &mut snapshot.processes);
             snapshot.process_network = true;
         } else {
+            if let Some(cached) = reply {
+                self.startup.empty_reply(cached.received);
+            }
             self.rates = Rates::default();
         }
+    }
+
+    /// Report an unsuccessful fallback once, after the service has answered.
+    pub fn take_startup_failure(&mut self) -> bool {
+        if matches!(self.startup, NetworkStartup::Unavailable) {
+            self.startup = NetworkStartup::Done;
+            return true;
+        }
+        false
     }
 }
 
@@ -741,6 +788,89 @@ mod tests {
             leaks: Vec::new(),
             windows: Vec::new(),
             process_network: false,
+            local_network: LocalNetworkState::Unknown,
+        }
+    }
+
+    #[test]
+    fn pending_local_network_does_not_acquire_a_service_lease() {
+        let (tx, rx) = mpsc::channel();
+        let mut client = NetworkClient::with_reader(move || {
+            tx.send(()).unwrap();
+            None
+        });
+        let mut s = snapshot();
+        s.local_network = LocalNetworkState::Starting;
+        client.enrich(&mut s, Duration::from_secs(1));
+        assert!(!s.process_network);
+        s.process_network = true;
+        client.enrich(&mut s, Duration::from_secs(1));
+        assert!(s.process_network);
+        assert!(matches!(client.startup, NetworkStartup::Pending));
+        s.local_network = LocalNetworkState::Running;
+        client.local_decided(s.local_network);
+        s.process_network = true;
+        client.enrich(&mut s, Duration::from_secs(1));
+        // Dropping joins the reader and drains any queued trigger.
+        drop(client);
+        assert_eq!(rx.try_recv(), Err(mpsc::TryRecvError::Disconnected));
+
+        let (tx, rx) = mpsc::channel();
+        let client = NetworkClient::with_reader(move || {
+            tx.send(()).unwrap();
+            None
+        });
+        s.local_network = LocalNetworkState::AccessDenied;
+        client.local_decided(s.local_network);
+        rx.recv_timeout(Duration::from_secs(2)).unwrap();
+    }
+
+    #[test]
+    fn local_recovery_stops_renewing_the_service_lease() {
+        let (tx, rx) = mpsc::channel();
+        let mut client = NetworkClient::with_reader(move || {
+            tx.send(()).unwrap();
+            Some((*frame("a", 1, 5000)).clone())
+        });
+        let mut s = snapshot();
+        s.local_network = LocalNetworkState::Stopped;
+        client.enrich(&mut s, Duration::from_secs(1));
+        rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        wait_for(|| client.poller.cache().lock().unwrap().is_some());
+        s.process_network = false;
+        client.enrich(&mut s, Duration::from_secs(1));
+        assert!(s.process_network);
+        rx.recv_timeout(Duration::from_secs(2)).unwrap();
+        s.local_network = LocalNetworkState::Running;
+        client.enrich(&mut s, Duration::from_secs(1));
+        assert!(client.rates.previous.is_none());
+        drop(client);
+        assert_eq!(rx.try_recv(), Err(mpsc::TryRecvError::Disconnected));
+    }
+
+    #[test]
+    fn startup_failure_waits_for_distinct_completed_empty_replies() {
+        for has_frame in [false, true] {
+            let mut client = NetworkClient::with_reader(|| None);
+            // Hold the shared cache so enrich sees only the supplied replies.
+            let cache = client.poller.cache().clone();
+            let _guard = cache.lock().unwrap();
+            let now = Instant::now();
+            let mut sample = |seconds, value| {
+                *client.poller.last_mut() = Some(crate::poller::CachedSnapshot {
+                    value,
+                    received: now - Duration::from_secs(seconds),
+                });
+                let mut s = snapshot();
+                s.local_network = LocalNetworkState::AccessDenied;
+                client.enrich(&mut s, Duration::from_secs(1));
+                (s.process_network, client.take_startup_failure())
+            };
+            assert_eq!(sample(2, None), (false, false));
+            assert_eq!(sample(2, None), (false, false));
+            let reply = has_frame.then(|| frame("a", 1, 5000));
+            assert_eq!(sample(1, reply), (has_frame, !has_frame));
+            assert_eq!(sample(0, None), (false, false));
         }
     }
 
@@ -764,6 +894,7 @@ mod tests {
         let start = Instant::now();
         for _ in 0..100 {
             client.enrich(&mut snapshot(), Duration::from_secs(1));
+            assert!(!client.take_startup_failure());
         }
         release.send(()).unwrap();
         assert!(start.elapsed() < Duration::from_secs(1));
@@ -779,6 +910,7 @@ mod tests {
         let mut s = snapshot();
         client.enrich(&mut s, Duration::from_secs(1));
         assert!(s.process_network);
+        assert!(matches!(client.startup, NetworkStartup::Done));
         available.store(false, Ordering::Relaxed);
         client.enrich(&mut snapshot(), Duration::from_secs(1));
         wait_for(|| {

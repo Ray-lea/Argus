@@ -148,6 +148,9 @@ pub(in crate::frontend) struct Detail {
     listed: Vec<Listed>,
     /// How many more processes use the device, and how much.
     rest: Option<(usize, [String; 2])>,
+    /// The applications are ranked by dedicated GPU memory (the GPU memory
+    /// reading's card), not by the engines' share.
+    by_memory: bool,
     /// Why no process tells what it takes of the device (a disk's, without
     /// the privileged service), as the processes page says it.
     unknown: Option<String>,
@@ -185,6 +188,7 @@ impl Detail {
             "listed": self.listed.iter().map(|app| &app.name).collect::<Vec<_>>(),
             "rest": self.rest.as_ref().map(|(count, _)| count),
             "unknown": self.unknown.is_some(),
+            "byMemory": self.by_memory,
             "page": self.page,
         })
     }
@@ -230,7 +234,10 @@ impl Desktop {
             (None, Some(trend)) => vec![history_of(timeline, trend, HISTORY)],
             (None, None) => Vec::new(),
         };
+        let busiest = reading_card::busiest_of(snapshot, &reading, device, LISTED);
+        let by_memory = busiest.memory;
         let write = |value: f64| match device {
+            Device::Gpu if by_memory => theme::memory(value),
             Device::Cpu | Device::Gpu => format!("{}%", theme::cpu(value)),
             Device::Memory => theme::memory(value),
             Device::Disk => theme::bytes(value, true),
@@ -246,7 +253,6 @@ impl Desktop {
                 },
             ]
         };
-        let busiest = reading_card::busiest_of(snapshot, &reading, device, LISTED);
         Some(Detail {
             reading: text.to_owned(),
             device: Some(device),
@@ -300,6 +306,7 @@ impl Desktop {
                 })
                 .collect(),
             rest: busiest.rest.map(|rest| (rest.count, written(rest.figures))),
+            by_memory,
             unknown: busiest.unknown.then(|| match device {
                 Device::Network => label("components.taskbar.detail.networkUnavailable"),
                 _ => self.missing_disk_hint(false),
@@ -559,6 +566,9 @@ impl Flyout {
             );
         let pair = device.pair();
         let heads: Vec<String> = match device {
+            Device::Gpu if detail.by_memory => {
+                vec![label("components.taskbar.detail.stat.memory")]
+            }
             Device::Cpu | Device::Memory | Device::Gpu => {
                 vec![label(&format!("common.resource.{}", device.key()))]
             }

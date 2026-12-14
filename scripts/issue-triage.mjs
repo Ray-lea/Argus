@@ -23,7 +23,6 @@ import {
   REOPEN_DAYS,
   buildDigest,
   evaluateAuthorAction,
-  evaluatePrConflict,
   evaluatePrScreenshot,
   evaluateTimeout,
   findDuplicateAddedFiles,
@@ -103,8 +102,6 @@ const UPDATE_DISCUSSION = `mutation($discussionId: ID!, $body: String!) {
     }
   }
 }`;
-
-const defaultSleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function splitRepo(repo) {
   const match = /^([^/\s]+)\/([^/\s]+)$/.exec(repo ?? "");
@@ -228,7 +225,6 @@ export function createTriageClient({
     // Read operations
     getIssue: (number, { allow404 = false } = {}) =>
       requestJson(`/repos/${owner}/${name}/issues/${number}`, {}, { allow404 }),
-    getPr: (number) => requestJson(`/repos/${owner}/${name}/pulls/${number}`),
     listOpenItems: () => paginate(`/repos/${owner}/${name}/issues?state=open&per_page=100`),
     listIssuesByLabel: (label) =>
       paginate(`/repos/${owner}/${name}/issues?state=open&labels=${encodeURIComponent(label)}&per_page=100`),
@@ -480,7 +476,7 @@ async function applyAuthorAction(client, { isPr, number, item, now = Date.now(),
 /** Handles a single GitHub webhook event (`issue_comment`, `issues`, `pull_request_target`). */
 export async function handleEvent(
   client,
-  { eventName, event, now = Date.now(), sleep = defaultSleep, log = console.log, errorLog = console.error },
+  { eventName, event, now = Date.now(), log = console.log, errorLog = console.error },
 ) {
   if (!event || isBot(event.sender)) {
     log(t("忽略机器人或空事件", "Ignoring bot or empty event"));
@@ -734,35 +730,6 @@ export async function handleEvent(
       }
     }
 
-    // Conflict check on push (`synchronize`).
-    if (action === "synchronize" && (!pr.draft || currentLabels.has(LABELS.NEEDS_REBASE))) {
-      let detail = await client.getPr(pr.number);
-      for (let retry = 0; detail.mergeable === null && retry < 5; retry++) {
-        await sleep(3000);
-        detail = await client.getPr(pr.number);
-      }
-      const comments =
-        detail.mergeable === false && !currentLabels.has(LABELS.NEEDS_REBASE) ? await getComments() : [];
-      const conflictPlan = evaluatePrConflict({
-        draft: pr.draft,
-        mergeable: detail.mergeable,
-        labels: [...currentLabels],
-        comments,
-      });
-      if (conflictPlan.action === "flag") {
-        if (conflictPlan.addLabel) {
-          await client.addLabels(pr.number, [LABELS.NEEDS_REBASE]);
-          currentLabels.add(LABELS.NEEDS_REBASE);
-        }
-        if (conflictPlan.postMessage && conflictPlan.message) {
-          await client.addComment(pr.number, conflictPlan.message);
-        }
-      } else if (conflictPlan.action === "unflag") {
-        await client.removeLabel(pr.number, LABELS.NEEDS_REBASE);
-        currentLabels.delete(LABELS.NEEDS_REBASE);
-      }
-    }
-
     return { ok: true };
   }
 
@@ -815,7 +782,6 @@ export async function runNightly(
   {
     digest = false,
     now = Date.now(),
-    sleep = defaultSleep,
     stepSummaryPath = process.env.GITHUB_STEP_SUMMARY,
     log = console.log,
   } = {},
@@ -830,8 +796,6 @@ export async function runNightly(
     reminded: 0,
     closed: 0,
     locked: 0,
-    rebaseAdded: 0,
-    rebaseRemoved: 0,
     digestPublished: false,
   };
 
@@ -915,52 +879,7 @@ export async function runNightly(
     counts.locked++;
   }
 
-  // 3. Two-pass conflict check on open non-draft PRs.
-  const openPrs = (await client.listAllOpenPrs()).filter(
-    (pr) => !pr.draft && !closedPrNumbersTonight.has(pr.number),
-  );
-  const refreshedPrs = [];
-  if (openPrs.length > 0) {
-    for (const pr of openPrs) {
-      await client.getPr(pr.number);
-    }
-    await sleep(10_000);
-    for (const pr of openPrs) {
-      const detail = await client.getPr(pr.number);
-      const current = new Set(labelNames(detail.labels));
-      if (requeuedPrNumbers.has(pr.number)) {
-        current.delete(LABELS.WAITING_FOR_AUTHOR);
-        current.add(LABELS.NEEDS_TRIAGE);
-      }
-      const comments =
-        detail.mergeable === false && !current.has(LABELS.NEEDS_REBASE)
-          ? await client.listIssueComments(pr.number)
-          : [];
-      const plan = evaluatePrConflict({
-        draft: false,
-        mergeable: detail.mergeable,
-        labels: [...current],
-        comments,
-      });
-      if (plan.action === "flag") {
-        if (plan.addLabel) {
-          await client.addLabels(pr.number, [LABELS.NEEDS_REBASE]);
-          current.add(LABELS.NEEDS_REBASE);
-          counts.rebaseAdded++;
-        }
-        if (plan.postMessage && plan.message) {
-          await client.addComment(pr.number, plan.message);
-        }
-      } else if (plan.action === "unflag") {
-        await client.removeLabel(pr.number, LABELS.NEEDS_REBASE);
-        current.delete(LABELS.NEEDS_REBASE);
-        counts.rebaseRemoved++;
-      }
-      refreshedPrs.push({ ...detail, labels: [...current] });
-    }
-  }
-
-  // 4. Weekly maintenance digest on Mondays (UTC) or when `--digest` is passed.
+  // 3. Weekly maintenance digest on Mondays (UTC) or when `--digest` is passed.
   if (digest || isMondayUtc(nowMs)) {
     const triageItems = (await client.listIssuesByLabel(LABELS.NEEDS_TRIAGE)).filter((item) => !item.pull_request);
     const byNumber = new Map(triageItems.map((item) => [item.number, item]));
@@ -981,9 +900,17 @@ export async function runNightly(
       }
     }
 
-    const reviewablePrs = refreshedPrs.filter(
-      (pr) => !labelNames(pr.labels).includes(LABELS.WAITING_FOR_AUTHOR),
-    );
+    // Labels changed tonight are not in the listing yet: apply the requeue locally.
+    const reviewablePrs = (await client.listAllOpenPrs())
+      .filter((pr) => !pr.draft && !closedPrNumbersTonight.has(pr.number))
+      .map((pr) => {
+        if (!requeuedPrNumbers.has(pr.number)) return pr;
+        const current = new Set(labelNames(pr.labels));
+        current.delete(LABELS.WAITING_FOR_AUTHOR);
+        current.add(LABELS.NEEDS_TRIAGE);
+        return { ...pr, labels: [...current] };
+      })
+      .filter((pr) => !labelNames(pr.labels).includes(LABELS.WAITING_FOR_AUTHOR));
 
     // Search takes whole UTC days; a timestamp with milliseconds is not a date it accepts.
     const since = formatUtcDate(nowMs - 7 * DAY_MS);
@@ -1023,7 +950,6 @@ export async function runNightly(
     `- Timeout reminders sent: ${counts.reminded}`,
     `- Closed after timeout: ${counts.closed}`,
     `- Locked (>90d closed): ${counts.locked}`,
-    `- Conflict labels added / removed: +${counts.rebaseAdded} / -${counts.rebaseRemoved}`,
     `- Weekly digest updated: ${counts.digestPublished ? "yes" : "no"}`,
   ];
   if (client.actions.length > 0) {
@@ -1035,8 +961,8 @@ export async function runNightly(
   const summaryText = summaryLines.join("\n");
   log(
     t(
-      `每晚整理完成${client.dryRun ? "（演练）" : ""}：恢复待审 ${counts.requeued}，提醒 ${counts.reminded}，超时关闭 ${counts.closed}，锁定 ${counts.locked}，冲突 +${counts.rebaseAdded}/-${counts.rebaseRemoved}，周报 ${counts.digestPublished ? "已更新" : "跳过"}`,
-      `Nightly triage complete${client.dryRun ? " (dry-run)" : ""}: requeued ${counts.requeued}, reminded ${counts.reminded}, closed ${counts.closed}, locked ${counts.locked}, rebase +${counts.rebaseAdded}/-${counts.rebaseRemoved}, digest ${counts.digestPublished ? "updated" : "skipped"}`,
+      `每晚整理完成${client.dryRun ? "（演练）" : ""}：恢复待审 ${counts.requeued}，提醒 ${counts.reminded}，超时关闭 ${counts.closed}，锁定 ${counts.locked}，周报 ${counts.digestPublished ? "已更新" : "跳过"}`,
+      `Nightly triage complete${client.dryRun ? " (dry-run)" : ""}: requeued ${counts.requeued}, reminded ${counts.reminded}, closed ${counts.closed}, locked ${counts.locked}, digest ${counts.digestPublished ? "updated" : "skipped"}`,
     ),
   );
   if (stepSummaryPath) {

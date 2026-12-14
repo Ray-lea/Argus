@@ -810,6 +810,7 @@ impl Desktop {
         let name_cell = |row: &OptionRow| {
             div()
                 .w(px(NAME_COLUMN))
+                .max_w_full()
                 .flex_shrink_0()
                 .min_h(px(OPTION))
                 .flex()
@@ -832,9 +833,42 @@ impl Desktop {
                     )
                 })
         };
+        // The widest option: its box, name and sensor mark, and on the
+        // taskbar the buttons a chosen one shows, as if all were chosen, so
+        // that choosing one does not move the others.
+        let least = kinds
+            .iter()
+            .flat_map(|kind| kind.metrics.iter().copied())
+            .map(|metric| {
+                let name = label(&format!("components.metric.{}.option", metric_key(metric)));
+                let mark = if matches!(
+                    metric,
+                    Metric::CpuTemperature | Metric::CpuPower | Metric::GpuTemperature
+                ) {
+                    8. + 13.
+                } else {
+                    0.
+                };
+                let buttons = match monitor {
+                    Monitor::Taskbar if metric.paired() => 8. + names::MORE + 8. + swap::SWAP,
+                    Monitor::Taskbar => 8. + names::MORE,
+                    _ => 0.,
+                };
+                f32::from(theme::text_width(&name, theme::font(13.), window, cx).ceil())
+                    + 8.
+                    + 18.
+                    + 8.
+                    + mark
+                    + buttons
+                    + 8.
+            })
+            .fold(0., f32::max);
+        // Too narrow for three whole options beside the name, the options
+        // go on under it, across the row.
         let grid = || {
             div()
-                .flex_1()
+                .flex_grow_1()
+                .flex_basis(px(least * 3. + OPTION_GAP * 2.))
                 .min_w_0()
                 .grid()
                 .grid_cols(3)
@@ -976,8 +1010,10 @@ impl Desktop {
             };
             div()
                 .flex()
+                .flex_wrap()
                 .items_start()
-                .gap(px(12.))
+                .gap_x(px(12.))
+                .gap_y(px(OPTION_LINE_GAP))
                 .child(
                     name_cell(row)
                         .id(SharedString::from(format!("{id}-{}-name", row.id)))
@@ -1001,8 +1037,10 @@ impl Desktop {
                 .children(rows.iter().map(|row| {
                     div()
                         .flex()
+                        .flex_wrap()
                         .items_start()
-                        .gap(px(12.))
+                        .gap_x(px(12.))
+                        .gap_y(px(OPTION_LINE_GAP))
                         .child(name_cell(row))
                         .child(grid().children(row.metrics.iter().map(|metric| {
                             let (_, on, _) = self.toggled(chosen, order, row, *metric);

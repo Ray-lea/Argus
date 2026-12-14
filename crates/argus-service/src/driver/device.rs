@@ -2,7 +2,7 @@
 use windows::Win32::Devices::DeviceAndDriverInstallation::*;
 use windows::core::{PCWSTR, w};
 
-use super::{DEVICE_DISABLED, NOT_READY, REBOOT_REQUIRED};
+use super::{DEVICE_DISABLED, DRIVER_LOAD_FAILED, NOT_READY, REBOOT_REQUIRED};
 use crate::util::Result;
 
 #[derive(Debug, Default)]
@@ -11,6 +11,7 @@ pub(super) struct State {
     started: u32,
     problem: Option<u32>,
     needs_restart: bool,
+    node: Option<u32>,
 }
 
 impl State {
@@ -35,6 +36,11 @@ impl State {
         self.nodes == 0
     }
 
+    /// Never guess which package to diagnose when multiple devices share the service.
+    pub(super) fn single_node(&self) -> Option<u32> {
+        self.node.filter(|_| self.nodes == 1)
+    }
+
     pub(super) fn check(&self, service_running: bool) -> Result<()> {
         if self.needs_restart {
             return Err(REBOOT_REQUIRED);
@@ -46,6 +52,9 @@ impl State {
             || self.problem == Some(CM_PROB_HARDWARE_DISABLED.0)
         {
             return Err(DEVICE_DISABLED);
+        }
+        if self.problem == Some(CM_PROB_DRIVER_FAILED_LOAD.0) {
+            return Err(DRIVER_LOAD_FAILED);
         }
         if self.nodes == 0 || self.problem.is_some() || service_running {
             return Err(NOT_READY);
@@ -100,6 +109,7 @@ pub(super) fn inspect() -> Result<State> {
             let mut problem = CM_PROB::default();
             checked(unsafe { CM_Get_DevNode_Status(&mut status, &mut problem, node, 0) })?;
             state.note(status, problem);
+            state.node = Some(node);
             offset += length + 1;
         }
         return Ok(state);
@@ -126,6 +136,15 @@ mod tests {
         state.note(DN_HAS_PROBLEM, CM_PROB_DISABLED);
         assert!(!state.missing());
         assert_eq!(state.check(false), Err(DEVICE_DISABLED));
+    }
+
+    #[test]
+    fn load_failure_is_distinct_and_secondary_to_a_pending_reboot() {
+        let mut state = State::default();
+        state.note(DN_HAS_PROBLEM, CM_PROB_DRIVER_FAILED_LOAD);
+        assert_eq!(state.check(false), Err(DRIVER_LOAD_FAILED));
+        state.note(DN_NEED_RESTART, CM_PROB::default());
+        assert_eq!(state.check(false), Err(REBOOT_REQUIRED));
     }
 
     #[test]

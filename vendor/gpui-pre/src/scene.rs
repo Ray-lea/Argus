@@ -70,6 +70,8 @@ pub struct Scene {
     pub force_full_redraw: std::cell::Cell<bool>,
     /// Earliest draw order that can change without a complete paint.
     pub animated_order: Option<DrawOrder>,
+    /// Live charts advance on samples only, with no motion between them.
+    pub sample_only_charts: bool,
     /// Draw order of a full-window translucent overlay to composite separately.
     pub composition_overlay: Option<DrawOrder>,
     /// A solid fill at the overlay boundary that the compositor can animate.
@@ -105,6 +107,7 @@ impl Scene {
         self.scroll_regions.clear();
         self.force_full_redraw.set(false);
         self.animated_order = None;
+        self.sample_only_charts = false;
         self.composition_overlay = None;
         self.overlay_fade = None;
         self.retained_bars.clear();

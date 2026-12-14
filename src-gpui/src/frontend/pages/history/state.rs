@@ -447,6 +447,8 @@ pub(in crate::frontend) struct HistoryState {
     pub(super) restored: bool,
     /// Theme and language the readings' names and colours were made for.
     pub(super) catalogue_key: (bool, u8),
+    /// The sampler shares each adapter's immutable info across snapshots.
+    pub(super) catalogue_gpus: Vec<std::sync::Arc<argus_core::hardware::GpuInfo>>,
     /// When each query was last sent, and what the table's answer is for.
     pub(super) channels_asked: Option<Instant>,
     pub(super) range_asked: Option<Instant>,
@@ -715,6 +717,7 @@ impl Default for HistoryState {
             range_name: None,
             restored: false,
             catalogue_key: (false, u8::MAX),
+            catalogue_gpus: Vec::new(),
             channels_asked: None,
             range_asked: None,
             points_asked: None,

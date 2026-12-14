@@ -356,6 +356,10 @@
     "ioOtherOpsTotal": {
       "label": "Total autres opérations I/O",
       "title": "Nombre total d’autres opérations I/O au cours de la durée de vie du processus."
+    },
+    "type": {
+      "label": "Type",
+      "title": "Classement du Gestionnaire des tâches : application, processus en arrière-plan ou processus Windows."
     }
   },
   "noMatch": "Aucun processus ne correspond à « {query} »",
@@ -472,6 +476,7 @@
     "hide": "Masquer la colonne {name}",
     "description": "Faites glisser les éléments de la liste de droite ou les en-têtes pour réorganiser les colonnes.",
     "networkUnavailable": "Les colonnes du réseau sélectionnées apparaissent lorsque les données de trafic sont disponibles.",
+    "networkSlotsFull": "Windows n’a plus de session de suivi d’événements disponible : le trafic réseau par processus ne peut pas être mesuré pour le moment. Argus réessaie automatiquement ; les sessions laissées par d’autres programmes occupent aussi des places, et redémarrer l’ordinateur les libère.",
     "gpuUnavailable": "Aucun GPU détecté. Les colonnes GPU sélectionnées sont masquées.",
     "category": {
       "general": "Général",
@@ -563,6 +568,19 @@
     "maximize": "Agrandir",
     "close": "Fermer la fenêtre",
     "copyTitle": "Copier le titre"
+  },
+  "type": {
+    "apps": "Application",
+    "background": "Processus en arrière-plan",
+    "windows": "Processus Windows"
+  },
+  "appMark": {
+    "windows": {
+      "one": "Application : {count} fenêtre dans la barre des tâches",
+      "many": "Application : {count} fenêtres dans la barre des tâches",
+      "other": "Application : {count} fenêtres dans la barre des tâches"
+    },
+    "suspended": "Application : suspendue par Windows"
   },
   "featured": {
     "title": "Processus suivis",

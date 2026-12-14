@@ -173,6 +173,16 @@ sc.exe stop ArgusPrivileged
 sc.exe delete ArgusPrivileged
 ```
 
+## 任务管理器启动慢或窗口无响应
+
+遇到启动慢、窗口未显示或显示后无响应时，请记下触发时间和打开方式。在[诊断日志](README.md#日志)中找到 `argus.log`，提交缺陷报告时一并附上同一目录中的 `taskmgr.log`（如有）。
+
+`argus.log` 的启动行用 `entry=show` 标记任务管理器唤起，用 `entry=probe` 标记开启替换时的自检。`entry=invalid` 表示启动参数无效。自检进程通常保持隐藏，应答后退出。若自检期间打开 Argus 或收到登录时的隐藏启动请求，进程会继续运行。若请求由已有实例处理，原窗口继续运行。
+
+任务管理器冷启动时，`startup timeline` 记录各步骤的时间，超时时用 `last` 标出最后完成的步骤。启动器完成唤起或自检用时超过 2 秒时，`taskmgr.log` 中会出现 `slow activation`。
+
+窗口无响应后又恢复时，请保留 `ui thread stalled` 和 `ui thread recovered` 两行。前者记录当时正在处理的操作，后者记录持续时间。系统睡眠、休眠以及拖动窗口和打开菜单时等待操作的时间不计入卡顿。
+
 ## 其他页面中的报错
 
 以下报错的处理方法写在各功能的页面中：
@@ -180,5 +190,5 @@ sc.exe delete ArgusPrivileged
 - 服务停止，或 Windows 拒绝启动服务：见[服务停止或无法启动](settings/permissions.md#服务停止或无法启动)。
 - 服务显示“已损坏”：见[已损坏的服务](settings/permissions.md#已损坏的服务)。
 - 服务版本不兼容：见[服务的启动与更新](settings/permissions.md#服务的启动与更新)。
-- PawnIO 设备被禁用、待重启或驱动文件缺失：见[驱动与设备的故障处理](settings/kernel-sensors.md#驱动与设备的故障处理)。
+- PawnIO 设备被禁用、待重启、加载失败、驱动包缺少文件或安装记录冲突时，见[驱动与设备的故障处理](settings/kernel-sensors.md#驱动与设备的故障处理)。
 - 任务管理器替换的冲突、注册表操作被拒绝或程序文件被占用：见[替换系统任务管理器](settings/task-manager.md#开启替换)与[安全软件的拦截](settings/task-manager.md#安全软件的拦截)。

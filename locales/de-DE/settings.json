@@ -110,7 +110,7 @@
     "copyDetails": "Details der Auswahl kopieren",
     "endTable": "Prozesse: Auswahl beenden, mit Bestätigung",
     "endDirect": "Prozesse: Auswahl ohne Bestätigung beenden",
-    "clear": "Auswahl löschen; löschen Sie zuerst die Prozesssuche, falls eine aktiv ist.",
+    "clear": "Auswahl löschen; löschen Sie zuerst die Prozesssuche, falls eine aktiv ist. Gibt es nichts zu löschen, wird das Fenster auf die Taskleiste minimiert.",
     "scrollSideways": "Mit dem Zeiger über einer Liste waagerecht zu den übrigen Spalten scrollen",
     "history": "Wenn das Verlaufsdiagramm den Fokus hat",
     "time": "Wählen Sie den vorherigen / nächsten Zeitpunkt aus",
@@ -296,7 +296,8 @@
     "acceleration": {
       "title": "Hardwarebeschleunigung",
       "desc": "Bei deaktivierter Option zeichnet die CPU statt der GPU die Oberfläche; die CPU-Auslastung steigt.",
-      "error": "Die Hardwarebeschleunigung konnte nicht geändert werden: {error}"
+      "error": "Die Hardwarebeschleunigung konnte nicht geändert werden: {error}",
+      "recovery": "Beim letzten Start wurde die Anzeige unterbrochen. Argus nutzt für diese Sitzung die CPU. Falls das Problem erneut auftritt, deaktivieren Sie die Hardwarebeschleunigung."
     },
     "gpu": {
       "title": "Render-GPU",
@@ -656,6 +657,7 @@
     "title": "Kernelsensoren",
     "desc": "Liest CPU-Temperatur, Takt und Spannung je Kern, Leistungsgrenzen und Lüfterdrehzahlen des Mainboards. Aktivieren Sie zuerst den privilegierten Dienst. Für die Installation, Aktualisierung oder den Start des PawnIO-Treibers ist eine Administratorfreigabe erforderlich. Beim Ausschalten beendet Argus die Erfassung der Kernelsensoren; der Treiber bleibt installiert.",
     "off": "Aus; Windows-Sensoren bleiben verfügbar.",
+    "resume": "Die Installation von PawnIO ist unvollständig. Auch anderen Apps können Sensorwerte fehlen. Nach dem Neustart von Windows die Kernelsensoren erneut aktivieren.",
     "driver": "PawnIO-Website",
     "preparing": "Der Treiber wird vorbereitet. Bestätigen Sie eine gegebenenfalls angezeigte Administratorfreigabe. Bei der ersten Installation müssen Dateien heruntergeladen werden.",
     "needService": "Installieren Sie zuerst den privilegierten Dienst und aktivieren Sie dann diese Option."
@@ -780,5 +782,9 @@
       "apply": "Konfiguration konnte nicht importiert werden: {error}",
       "restart": "Die Konfiguration wurde importiert, aber Argus konnte nicht neu gestartet werden: {error}"
     }
+  },
+  "confirmEnd": {
+    "title": "Vor dem Beenden eines Tasks bestätigen",
+    "desc": "Wenn deaktiviert, werden Tasks und Prozessstrukturen ohne Rückfrage sofort beendet."
   }
 }

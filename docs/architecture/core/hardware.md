@@ -23,7 +23,8 @@
 | `disk_details.rs`、`disk_details/` | 磁盘详情的单次只读查询 | [磁盘详情接口](disk-details.md) |
 | `net.rs` | 网络适配器：`GetIfTable2` 的接口表取吞吐量与两个方向的链路速度，`GetAdaptersAddresses` 取地址 | 无 |
 | `gpu.rs` | 经 D3DKMT 查询显卡的节点计时、显存和性能数据 | [显卡](#显卡) |
-| `gpu/metadata.rs` | 枚举时读取驱动版本、INF 驱动日期、位置标志和 DirectX 能力 | [显卡](#显卡) |
+| `gpu/metadata.rs` | 读取驱动版本、INF 驱动日期、位置标志和 DirectX 能力 | [显卡](#显卡) |
+| `smooth_motion.rs` | 读取 NVIDIA 插帧配置，供能力查询和窗口渲染共同判断是否可使用 Direct3D | [显卡](#显卡) |
 | `gpu/power.rs` | 决定每次采样是否访问显卡驱动 | [显卡的电源状态](#显卡的电源状态) |
 | `vendor_gpu.rs` | 厂商库的工作线程与缓存：AMD ADL2 与 Intel IGCL 的电源域及设备遥测，只查询采样线程指定的适配器 | [显卡厂商库](#显卡厂商库) |
 | `vendor_gpu/adl.rs` | AMD ADL2 的只读接口：新版 Radeon 用 PMLog，旧版驱动用 Overdrive 5/6 | [显卡厂商库](#显卡厂商库) |
@@ -160,7 +161,13 @@ CPU 基准速度经 `NtPowerInformation` 读取各活跃处理器组的 `MaxMhz`
 
 占用率结合有效的进程引擎读数与 NVIDIA 核心利用率，并注明来源。适配器最高温度同时识别十分之一摄氏度与整摄氏度口径，风扇转速过滤 `0xFFFF` 等未接线哨兵值。PCI 地址用于匹配厂商设备。
 
-`gpu/metadata.rs` 在枚举时一次性读取驱动版本、INF 驱动日期、PnP 位置标志和 DirectX 能力，保存在共享的 `GpuInfo` 中，周期采样复用结果。PnP 属性与 DXGI 适配器均按完整 LUID 匹配。Direct3D 12 使用空设备输出探测最高功能级别，失败时查询 Direct3D 11。缺失字段保持未知。
+`gpu/metadata.rs` 在枚举时读取驱动版本、INF 驱动日期和 PnP 位置标志，保存在共享的 `GpuInfo` 中，周期采样复用结果。PnP 属性与 DXGI 适配器均按完整 LUID 匹配。
+
+启动时，采集器在首份快照之后首次读取显卡驱动时查询 DirectX 能力。独立显卡持续休眠时，DirectX 版本一行保持未知，等显卡唤醒后再查询，避免为读取版本而唤醒显卡。查询使用 Direct3D 12 的空设备输出探测最高功能级别，失败时查询 Direct3D 11。结果保存在 `GpuInfo` 中，缺失字段保持未知。
+
+NVIDIA 插帧模块可能在 Direct3D 初始化期间终止进程（[#357](https://github.com/Ray-lea/Argus/issues/357)）。首次遇到 NVIDIA 适配器时，`smooth_motion.rs` 通过 [NVAPI 驱动配置接口](https://docs.nvidia.com/nvapi/group__drsapi.html)按当前可执行文件的完整路径查找应用配置，应用没有单独配置时读取当前全局配置。
+
+窗口与采集线程共用本次进程的查询结果。检测到 Smooth Motion 对 Direct3D 11 或 12 生效时，采集线程跳过 NVIDIA 适配器的两项能力查询，即使窗口已使用软件渲染也如此。其他显卡与周期采样保持原有行为。
 
 ## 显卡的电源状态
 

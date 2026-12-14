@@ -1,6 +1,6 @@
 # Deterministic issue and pull request triage: status labels, maintainer slash
-# commands, author reply transitions, missing UI screenshot notices, duplicate
-# added-file warnings, and merge conflict checks.
+# commands, author reply transitions, missing UI screenshot notices, and
+# duplicate added-file warnings.
 #
 # Why `pull_request_target` is safe here: `actions/checkout` checks out only
 # three triage scripts from the default branch (`persist-credentials: false`,

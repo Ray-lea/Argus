@@ -379,6 +379,7 @@ struct Desktop {
     /// memory was given back since (`memory.releaseHidden`).
     hidden_since: Option<(Instant, bool)>,
     first_frame: bool,
+    task_manager: backend::TaskManagerActivation,
     /// When the first snapshot was drawn; the other lists are read soon after.
     first_frame_at: Option<Instant>,
     prefetched: bool,
@@ -509,6 +510,7 @@ impl Desktop {
             last_privilege: Instant::now() - Duration::from_secs(60),
             hidden_since: None,
             first_frame: false,
+            task_manager: backend::TaskManagerActivation::default(),
             first_frame_at: None,
             prefetched: false,
             subscriptions: Vec::new(),
@@ -530,6 +532,7 @@ impl Desktop {
                 user_folds,
                 rows: Arc::new(vec![]),
                 rows_epoch: 0,
+                rows_deferred: false,
                 width_rows: None,
                 width_pending: false,
                 page_height: Rc::new(Cell::new(None)),
@@ -539,6 +542,7 @@ impl Desktop {
                 last_select: None,
                 deselect_due: None,
                 details_mode,
+                details_peek: None,
                 details_width,
                 overview_seen: Cell::new(None),
                 first_seen: HashMap::new(),
@@ -683,6 +687,13 @@ impl Desktop {
                 this.composition_settled(window, cx)
             }));
         this.watch_menu_window(window, cx);
+        let owner = cx.weak_entity();
+        this.subscriptions
+            .push(window.observe_window_visibility(move |visibility, _, cx| {
+                if visibility.is_visible() {
+                    let _ = owner.update(cx, |this, cx| this.resume_process_rows(cx));
+                }
+            }));
         if let Some(path) = &options.fixture {
             match std::fs::read(path)
                 .ok()

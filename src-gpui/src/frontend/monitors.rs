@@ -414,8 +414,17 @@ impl DeskMonitor {
         gauges: Vec<Gauge>,
         curves: Vec<Curve>,
         window: &mut Window,
+        cx: &mut Context<Self>,
     ) -> Self {
-        let hwnd = crate::shell::desk::install(window);
+        let (hwnd, changes) = crate::shell::desk::install(window);
+        cx.spawn_in(window, async move |this, cx| {
+            while changes.recv().await.is_ok() {
+                if this.update_in(cx, Self::displays_changed).is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
         Self {
             gauges,
             curves,
@@ -423,6 +432,18 @@ impl DeskMonitor {
             hwnd,
             measured: Rc::new(Cell::new((0., 0.))),
             placed: None,
+        }
+    }
+
+    fn displays_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some((width, height, _)) = self.placed
+            && crate::shell::desk::reposition(self.hwnd, self.settings.position)
+        {
+            // Moving can synchronously change the platform DPI. Measure the
+            // frame at that scale and use the same anchor as on first show.
+            window.bounds_changed(cx);
+            self.placed = None;
+            self.place(width, height, window, cx);
         }
     }
 
@@ -478,24 +499,18 @@ impl DeskMonitor {
     /// that display's work area.
     fn place(&mut self, width: f32, height: f32, window: &mut Window, cx: &mut Context<Self>) {
         let scale = window.scale_factor();
-        let (wide, tall) = (
-            (width * scale).round() as i32,
-            (height * scale).round() as i32,
-        );
+        let (wide, tall) = crate::shell::desk::client_size(width, height, scale);
         let (x, y) = match self.placed {
             Some((before, _, at)) => {
                 let (x, y) = crate::shell::desk::position(self.hwnd);
                 crate::shell::desk::resized(x, y, (before * at).round() as i32, wide, tall)
             }
-            None => {
-                let (x, y) = crate::shell::desk::origin(
-                    self.settings.position,
-                    wide,
-                    tall,
-                    (MARGIN * scale).round() as i32,
-                );
-                crate::shell::desk::resized(x, y, wide, wide, tall)
-            }
+            None => crate::shell::desk::origin(
+                self.settings.position,
+                wide,
+                tall,
+                (MARGIN * scale).round() as i32,
+            ),
         };
         crate::shell::desk::show(self.hwnd, &self.settings, x, y, wide, tall);
         self.placed = Some((width, height, scale));
@@ -831,7 +846,14 @@ impl Desktop {
         curves: Vec<Curve>,
         cx: &mut Context<Self>,
     ) {
+        let width = desk::panel_width(settings.style);
+        let height = 120.;
         let options = WindowOptions {
+            window_bounds: Some(WindowBounds::centered(
+                None,
+                size(px(width), px(height)),
+                cx,
+            )),
             titlebar: Some(TitlebarOptions {
                 title: Some(label("components.desktop.title").into()),
                 appears_transparent: true,
@@ -847,7 +869,7 @@ impl Desktop {
             ..Default::default()
         };
         let opened = gpui_kit::open_window(options, cx, move |window, cx| {
-            cx.new(|_| DeskMonitor::new(settings, gauges, curves, window))
+            cx.new(|cx| DeskMonitor::new(settings, gauges, curves, window, cx))
         });
         match opened {
             Ok((window, view)) => {
@@ -860,9 +882,8 @@ impl Desktop {
                             &view.settings,
                             AWAY,
                             AWAY,
-                            (desk::panel_width(view.settings.style) * window.scale_factor()).round()
-                                as i32,
-                            (120. * window.scale_factor()).round() as i32,
+                            (width * window.scale_factor()).round() as i32,
+                            (height * window.scale_factor()).round() as i32,
                         );
                         window.bounds_changed(cx);
                         window.refresh();
@@ -884,14 +905,13 @@ impl Desktop {
             self.monitors.recent = Recent::default();
             return;
         }
-        let (metrics, curves, format, names, swapped) = (
-            taskbar.metrics.clone(),
-            taskbar.style == TaskbarStyle::Curves,
-            taskbar.format,
-            taskbar.names.clone(),
-            taskbar.swapped.clone(),
+        let mut shown = self.preview_gauges(&taskbar.metrics);
+        settle(
+            &mut self.monitors.heat,
+            &mut shown,
+            std::time::Instant::now(),
         );
-        let mut shown = self.monitor_gauges(&metrics);
+        let format = taskbar.format;
         write_values(
             &mut shown,
             &format,
@@ -899,15 +919,15 @@ impl Desktop {
             self.snapshot.as_ref().map(|snapshot| snapshot.seq),
         );
         // Only curves need the readings' recent values.
-        let timeline = curves.then_some(&self.charts.timeline);
+        let timeline = (taskbar.style == TaskbarStyle::Curves).then_some(&self.charts.timeline);
         let groups = with_swapped(
-            with_names(taskbar_groups(&shown, timeline), &shown, &names),
+            with_names(taskbar_groups(&shown, timeline), &shown, &taskbar.names),
             &shown,
-            &swapped,
+            &taskbar.swapped,
         );
         self.monitors.taskbar_rows = shown
             .iter()
-            .map(|gauge| TaskbarRow::of(gauge, &swapped))
+            .map(|gauge| TaskbarRow::of(gauge, &taskbar.swapped))
             .collect();
         if self.options.test {
             self.monitors.taskbar_values = shown
@@ -1082,9 +1102,9 @@ impl Desktop {
                 let _ = this.update(cx, |this, cx| this.sync_desk_monitor(cx));
             });
         } else if let Some(Open { view, .. }) = self.monitors.desk.clone() {
-            let settings = view.read(cx).settings.clone();
+            let settings = &view.read(cx).settings;
             let gauges = self.monitor_gauges(&settings.metrics);
-            let curves = self.desk_curves(&settings, &gauges);
+            let curves = self.desk_curves(settings, &gauges);
             view.update(cx, |view, cx| view.set_gauges(gauges, curves, cx));
         }
         self.refresh_taskbar_monitor();
@@ -1401,6 +1421,8 @@ impl Desktop {
         };
         let swapped = monitor.swapped.clone();
         let family = monitor.font.clone();
+        let (style, rows) = (monitor.style, monitor.rows);
+        let named = names.contains_key(key);
         let mut shown = self.preview_gauges(&metrics);
         write_values(&mut shown, &format, &mut Recent::default(), None);
         let mut group = with_swapped(
@@ -1410,12 +1432,13 @@ impl Desktop {
         )
         .into_iter()
         .nth(index)?;
-        // Alone, a value would go by its device's name: it goes by its
-        // parameter's where a reading of its device stands before it.
+        // Alone, a value would go by its device's name: without a name of
+        // its own it goes by the one it shows under where it stands on the
+        // taskbar (issue #553).
         if let [cell] = group.cells.as_mut_slice()
-            && !cell.name.is_empty()
+            && !named
         {
-            cell.label = cell.name.clone();
+            cell.label = usual_names(&shown, style, rows).swap_remove(index);
         }
         let look = crate::shell::TaskbarLook {
             style: TaskbarStyle::Labels,
@@ -1445,9 +1468,11 @@ impl Desktop {
     /// What the reading `key` (as saved) goes by on the taskbar without a
     /// name of its own (`usual_names`); nothing once it no longer shows.
     pub(in crate::frontend) fn usual_name(&self, key: &str) -> String {
-        let metrics = &self.held.settings.taskbar_monitor.metrics;
+        let monitor = &self.held.settings.taskbar_monitor;
+        let metrics = &monitor.metrics;
         match metrics.iter().position(|reading| reading.text() == key) {
-            Some(index) => usual_names(&self.preview_gauges(metrics)).swap_remove(index),
+            Some(index) => usual_names(&self.preview_gauges(metrics), monitor.style, monitor.rows)
+                .swap_remove(index),
             None => String::new(),
         }
     }

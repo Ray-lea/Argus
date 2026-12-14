@@ -213,19 +213,15 @@ impl Cubic {
         if points.len() < 2 {
             return Vec::new();
         }
-        let tangent = if smooth {
-            super::curve_tangents(points)
-        } else {
-            vec![0.; points.len()]
-        };
+        let mut tangents = super::curve_tangents(points);
         points
             .windows(2)
-            .enumerate()
-            .map(|(i, pair)| {
+            .map(|pair| {
                 let ((x, y), (next_x, next_y)) = (pair[0], pair[1]);
                 let third = (next_x - x) / 3.;
                 let (c1, c2) = if smooth {
-                    (y + tangent[i] * third, next_y - tangent[i + 1] * third)
+                    let (left, right) = tangents.next().expect("one pair per segment");
+                    (y + left * third, next_y - right * third)
                 } else {
                     (y + (next_y - y) / 3., next_y - (next_y - y) / 3.)
                 };

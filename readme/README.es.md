@@ -193,7 +193,7 @@ Las preguntas de uso pueden plantearse en [GitHub Discussions](https://github.co
 Requisitos:
 
 - Cadena de herramientas Rust `stable-x86_64-pc-windows-msvc` o `stable-aarch64-pc-windows-msvc`, versión 1.100.0 o posterior.
-- Node.js 26.x desde 26.13.1, o 24.x LTS desde 24.22.3, y pnpm 12.26.0.
+- Node.js 26.x desde 26.15.0, o 24.x LTS desde 24.24.0, y pnpm 12.29.0.
 - Visual Studio Build Tools con la carga de trabajo de desarrollo de escritorio con C++.
 
 Ejecutar en PowerShell desde la raíz del repositorio:

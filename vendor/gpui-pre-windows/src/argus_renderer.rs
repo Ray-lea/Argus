@@ -1,6 +1,36 @@
 //! Windows retained presentation, buffer reuse and scoped depth rendering.
 use super::*;
 
+/// A full-window depth pass pays for itself only if later opaque rectangles
+/// can hide substantial work. The first background cannot cover earlier
+/// quads. Bound the potential savings by the clipped area of the rest,
+/// counting even overlapping rectangles in full. Keep the prepass for
+/// paths when an opaque rectangle could cover their more expensive ink.
+pub(super) fn use_full_depth(scene: &Scene, width: u32, height: u32) -> bool {
+    let paths = !scene.paths.is_empty();
+    let mut remaining = width as f32 * height as f32 * 0.5;
+    for quad in scene.quads.iter().skip(usize::from(!paths)) {
+        if !quad
+            .background
+            .as_solid()
+            .is_some_and(|color| color.a >= 1.)
+            || quad.corner_radii != Corners::default()
+            || quad.border_widths != Edges::default()
+        {
+            continue;
+        }
+        let clip = quad.bounds.intersect(&quad.content_mask.bounds);
+        if clip.is_empty() {
+            continue;
+        }
+        remaining -= clip.size.width.0 * clip.size.height.0;
+        if paths || remaining <= 0. {
+            return true;
+        }
+    }
+    false
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PresentOutcome {
     Presented,
@@ -22,6 +52,18 @@ pub(crate) fn is_device_lost_error(error: &anyhow::Error) -> bool {
 }
 
 impl DirectXRenderer {
+    pub(crate) fn prepare_popup_atlas(&self) {
+        self.atlas.prepare_popup();
+    }
+
+    pub(super) fn uses_software_device(&self) -> bool {
+        self.request == gpui::WindowsGraphicsRequest::Software
+            || self
+                .direct_composition
+                .as_ref()
+                .is_some_and(|c| c.charts.is_software())
+    }
+
     pub(crate) fn is_device_lost(&self) -> bool {
         self.recovery_required
             || self
@@ -165,6 +207,7 @@ impl DirectXRenderer {
         } else {
             (DXGI_PRESENT(0), false)
         };
+        let presenting = crate::ui_activity::enter(crate::ui_activity::Stage::Present);
         let mut result = unsafe { resources.swap_chain.Present1(1, flags, &parameters) };
         if result == DXGI_ERROR_INVALID_CALL && used_do_not_wait {
             if let Some(r) = self.resources.as_mut() {
@@ -178,6 +221,7 @@ impl DirectXRenderer {
                     .Present1(1, DXGI_PRESENT(0), &retry_parameters)
             };
         }
+        drop(presenting);
         if result == DXGI_ERROR_WAS_STILL_DRAWING {
             // DXGI did not flip or rotate the back buffer, so `r.frames`
             // remains valid: buffer 0 still holds the drawn frame and
@@ -486,12 +530,8 @@ impl DirectXRenderer {
         background_appearance: WindowBackgroundAppearance,
     ) -> Result<PresentOutcome> {
         crate::frame_trace::record(6, u64::from(scene.animated_order.is_some()));
-        let software_device = self.request == gpui::WindowsGraphicsRequest::Software
-            || self
-                .direct_composition
-                .as_ref()
-                .is_some_and(|c| c.charts.is_software());
-        let has_wide_charts = !software_device
+        let software = self.uses_software_device();
+        let has_wide_charts = !software
             && (scene.animated_order.is_some()
                 || scene.polychrome_sprites.iter().any(|s| {
                     s.pad == PolychromeSprite::IN_SCENE_AREA_FILTER
@@ -507,7 +547,7 @@ impl DirectXRenderer {
         // Kept until a frame is rendered: chart frames that only move
         // compositor visuals compare with the last rendered frame as well.
         self.fresh.extend(self.atlas.take_fresh_tiles());
-        self.chart_motion.observe(scene);
+        self.chart_motion.observe(scene, software);
         if let Some(order) = scene.composition_overlay
             && scene
                 .overlay_fade
@@ -687,7 +727,7 @@ impl DirectXRenderer {
                 let bound = unsafe {
                     comp.comp_target
                         .SetRoot(comp.swap_visual.as_ref())
-                        .and_then(|()| comp.comp_device.Commit())
+                        .and_then(|()| crate::ui_activity::commit(|| comp.comp_device.Commit()))
                 };
                 if let Err(error) = bound {
                     // The flip succeeded, so the last chart bitmap can no longer

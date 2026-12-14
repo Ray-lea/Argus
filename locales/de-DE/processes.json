@@ -354,6 +354,10 @@
     "ioOtherOpsTotal": {
       "label": "Sonstige I/O-Vorgänge gesamt",
       "title": "Während der Prozesslaufzeit insgesamt ausgeführte sonstige I/O-Vorgänge."
+    },
+    "type": {
+      "label": "Typ",
+      "title": "Einordnung im Task-Manager: App, Hintergrundprozess oder Windows-Prozess."
     }
   },
   "noMatch": "Keine Prozesse stimmen mit „{query}“ überein.",
@@ -468,6 +472,7 @@
     "hide": "{name}-Spalte ausblenden",
     "description": "Zum Ändern der Spaltenreihenfolge Einträge in der rechten Liste oder die Spaltenköpfe ziehen.",
     "networkUnavailable": "Ausgewählte Netzwerkspalten werden angezeigt, wenn Verkehrsdaten verfügbar sind.",
+    "networkSlotsFull": "Windows hat keine freien Ereignisablaufverfolgungssitzungen mehr, daher kann der Netzwerkverkehr pro Prozess vorerst nicht gemessen werden. Argus versucht es automatisch erneut; von anderen Programmen zurückgelassene Sitzungen belegen ebenfalls Plätze, ein Neustart des Computers gibt sie frei.",
     "gpuUnavailable": "Keine GPU erkannt. Ausgewählte GPU-Spalten sind ausgeblendet.",
     "category": {
       "general": "Allgemein",
@@ -555,6 +560,18 @@
     "maximize": "Maximieren",
     "close": "Fenster schließen",
     "copyTitle": "Titel kopieren"
+  },
+  "type": {
+    "apps": "App",
+    "background": "Hintergrundprozess",
+    "windows": "Windows-Prozess"
+  },
+  "appMark": {
+    "windows": {
+      "one": "App: {count} Fenster in der Taskleiste",
+      "other": "App: {count} Fenster in der Taskleiste"
+    },
+    "suspended": "App: von Windows angehalten"
   },
   "featured": {
     "title": "Gemerkte Prozesse",

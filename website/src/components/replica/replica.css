@@ -927,10 +927,8 @@ html:is(:lang(zh-TW), :lang(ja), :lang(ko)) .argus-app { font-family: var(--font
 .is-nav-resizing .a-nav-pane {
   transition: none;
 }
-@container argus (max-width: 760px) {
-  .a-nav-splitter {
-    display: none;
-  }
+.is-nav-moved .a-nav-splitter {
+  display: none;
 }
 
 /* Body: the page above the status bar. */
@@ -1017,18 +1015,28 @@ html:is(:lang(zh-TW), :lang(ja), :lang(ko)) .argus-app { font-family: var(--font
   font-size: calc(12px * var(--a-text));
   white-space: nowrap;
 }
+/* One line, growing with the font size (`theme::text_growth`): figures that
+   do not fit drop out whole. The line's first item, as high as it and no
+   wider, makes the first figure too wrap out of sight rather than be cut off
+   (layout.rs `statusbar`). */
 .a-status-figures {
   display: flex;
   flex: 1;
   flex-wrap: wrap;
-  gap: 0 20px;
   min-width: 0;
-  height: 17px;
+  height: calc(17px + (12px * var(--a-text) - 12px) * 1.4);
   overflow: hidden;
+}
+.a-status-figures::before {
+  content: "";
+  height: 100%;
 }
 .a-status-figures > span {
   display: flex;
   gap: 4px;
+}
+.a-status-figures > span + span {
+  padding-left: 20px;
 }
 .a-status-figures b {
   color: var(--a-ink-2);
@@ -5743,31 +5751,33 @@ button.a-th:active {
   .a-about-hero .a-setting-controls {
     margin-left: 84px;
   }
-  .is-nav-left .a-frame {
-    flex-direction: column;
-  }
-  .is-nav-left .a-brand {
-    min-width: 0;
-  }
-  .is-nav-left .a-nav-pane {
-    flex-direction: row;
-    width: auto;
-    padding: 0 12px 6px;
-  }
-  .is-nav-left .a-nav-toggle {
-    display: none;
-  }
-  .is-nav-left .a-nav {
-    flex-direction: row;
-  }
-  .is-nav-left .a-nav-label {
-    display: inline-grid;
-  }
-  .is-nav-left .a-nav .a-nav-icon,
-  .is-nav-left .a-nav .a-nav-spacer,
-  .is-nav-left .a-nav-mark {
-    display: none;
-  }
+}
+/* A window narrower than the side navigation plus a 160 px page moves it to
+   the top, as the app does (`is-nav-moved`, set in Replica.tsx). */
+.is-nav-moved .a-frame {
+  flex-direction: column;
+}
+.is-nav-moved .a-brand {
+  min-width: 0;
+}
+.is-nav-moved .a-nav-pane {
+  flex-direction: row;
+  width: auto;
+  padding: 0 12px 6px;
+}
+.is-nav-moved .a-nav-toggle {
+  display: none;
+}
+.is-nav-moved .a-nav {
+  flex-direction: row;
+}
+.is-nav-moved .a-nav-label {
+  display: inline-grid;
+}
+.is-nav-moved .a-nav .a-nav-icon,
+.is-nav-moved .a-nav .a-nav-spacer,
+.is-nav-moved .a-nav-mark {
+  display: none;
 }
 @container argus (max-width: 520px) {
   .a-trailing .a-select-wrap {
@@ -5814,12 +5824,15 @@ button.a-th:active {
 .argus-app.is-caption-compact .a-titlebar .a-brand span {
   display: inline;
 }
-.argus-app.is-caption-compact .a-status {
+/* The narrow status bar (`is-narrow`, Replica.tsx): closer together, the
+   figures gone, their room kept so that none come back into it, and the
+   badges and the refresh control without their names (layout.rs `statusbar`). */
+.a-status.is-narrow {
   gap: 4px;
   padding-inline: 8px;
 }
-.argus-app.is-caption-compact .a-status .a-version {
-  margin-right: auto;
+.a-status.is-narrow .a-status-figures > * {
+  display: none;
 }
 .argus-app.is-caption-compact .a-caption > button[aria-pressed] {
   display: none;
@@ -6153,7 +6166,7 @@ button.a-th:active {
   background: transparent;
   color: var(--a-ink-2);
   cursor: pointer;
-  font-size: 12px;
+  font-size: inherit;
   font-variant-numeric: tabular-nums;
 }
 .a-status .a-version:hover {
@@ -6468,7 +6481,8 @@ button.a-th:active {
   border: 1px solid var(--a-stroke);
   border-radius: 12px;
   padding: 0 8px;
-  font-size: 12px;
+  /* The bar's size, following the font size as in the app (`theme::font`). */
+  font-size: inherit;
 }
 .a-privilege {
   color: var(--a-accent);

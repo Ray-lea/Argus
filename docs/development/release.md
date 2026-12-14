@@ -15,7 +15,8 @@
 | [`website.yml`](#website) | 手动运行、发布完成后调用 | 以已发布的稳定版构建并部署官网 |
 | [`winget.yml`](#winget) | 手动运行、稳定版发布完成后调用 | 生成、校验并向 `microsoft/winget-pkgs` 提交 WinGet 清单 |
 | [`comment-guard.yml`](#comment-guard) | 发表或编辑 issue、拉取请求与讨论的评论 | 折叠要求运行“下载并直接执行”命令的评论，并在该处警告 |
-| [`issue-triage.yml`](#issue-triage) | 打开、编辑、标记或关闭 issue 与拉取请求，以及发表评论 | 维护状态标签、执行评论指令、提示缺截图与冲突 |
+| [`issue-triage.yml`](#issue-triage) | 打开、编辑、标记或关闭 issue 与拉取请求，以及发表评论 | 维护状态标签、执行评论指令、提示缺截图与重复新增的文件 |
+| [`issue-ai.yml`](#issue-ai) | 新建 issue、手动指定编号 | 查重、查找可能的修复提交、推荐领域标签并生成摘要 |
 
 日常提交与普通分支推送前，按改动范围完成相关验证；已覆盖当前改动的结果可复用，纯文档修改核对内容与相关链接即可。正式发布前运行 `start.bat check`，并用 `node scripts/notices.mjs --check` 核对第三方许可声明。
 
@@ -49,7 +50,7 @@ nightly 的任务如下：
 | 检查 | `windows-latest` | 调用 `check.yml`，与拉取请求的检查相同，提交信息的检查除外 |
 | 安全审计 | `ubuntu-latest` | `main` 没有变化时单独运行 `pnpm audit` 与 `cargo audit` |
 | 外部链接 | `ubuntu-latest` | 每晚用 lychee 检查文档中的外部网址，配置见 `lychee.toml` |
-| [issue 整理](#issue-triage) | `ubuntu-latest` | 每晚处理超时提醒与关闭、旧项锁定、冲突检查，每周一更新维护周报 |
+| [issue 整理](#issue-triage) | `ubuntu-latest` | 每晚处理超时提醒与关闭、旧项锁定，每周一更新维护周报 |
 | 打包 | `windows-latest`、`windows-11-arm` | 调用 `package.yml` 构建两种架构的未签名安装包与免安装程序，并做安装冒烟 |
 | [升级](#升级) | `windows-latest` | 用 `scripts/upgrade-smoke.mjs` 检查从最新的正式版覆盖安装 |
 | [特权服务与任务管理器替换](#特权服务与任务管理器替换) | `windows-latest`、`windows-2022` | 用 `scripts/privileged-smoke.mjs` 检查特权服务与任务管理器替换 |
@@ -167,7 +168,7 @@ node scripts/comment-guard.mjs <文件>
 | `waiting-for-author` | 等待拉取请求作者按审查意见修改或回复 |
 | `confirmed`、`planned` | 问题已确认或已排入计划，不再进入自动超时 |
 | `out-of-scope`、`wontfix`、`duplicate` | 超出范围、暂不处理或重复，随关闭一起标记 |
-| `needs-rebase`、`needs-screenshot` | 拉取请求与 `main` 冲突，或改动界面文件但未附截图 |
+| `needs-screenshot` | 拉取请求改动界面文件但未附截图 |
 
 非维护者新开 issue 或打开、重新打开拉取请求且尚无状态标签时，自动加上 `needs-triage`。维护者在网页上直接打上结论标签或关闭 issue 时，自动移除 `needs-triage`。作者在等待状态下发表评论、修改 issue 正文或向拉取请求推送提交后，自动换回 `needs-triage`。
 
@@ -194,7 +195,7 @@ node scripts/comment-guard.mjs <文件>
 
 - **超时提醒与关闭**：`needs-info` 满 7 天的 issue 与 `waiting-for-author` 满 14 天的拉取请求提醒一次，提醒后再满 7 天自动关闭。带 `confirmed` 或 `planned` 的跳过。
 - **自动重新打开**：因超时关闭后 30 天内，作者发表评论、修改正文或推送提交时自动重新打开并换回 `needs-triage`。
-- **旧项锁定与冲突检查**：关闭且 90 天无活动的条目以 `resolved` 锁定，每晚最多 50 个。打开的非草稿拉取请求按两遍读取检查 `mergeable`，有冲突时加 `needs-rebase` 并提示一次，解决后自动移除。
+- **旧项锁定**：关闭且 90 天无活动的条目以 `resolved` 锁定，每晚最多 50 个。与 `main` 的冲突不另行提示，以 GitHub 在拉取请求页面上的合并状态为准。
 - **维护周报**：每周一在讨论区的 **General** 分类新建或原地更新“维护周报 / Weekly maintenance digest”。周报汇总待处理、待复查、即将关闭的条目、待审查的拉取请求与近 7 天统计，不 `@` 任何人。
 
 #### 演练与回填
@@ -208,6 +209,72 @@ node scripts/issue-triage.mjs backfill --repo Ray-lea/Argus --dry-run
 ```
 
 确认输出无误后去掉 `--dry-run` 即可执行回填；`backfill` 只为非维护者创建的打开条目补标签，不发送评论。
+
+### issue-ai
+
+[`issue-ai.yml`](../../.github/workflows/issue-ai.yml) 为新 issue 查重并分诊。手动运行时在 `issue` 中填写编号。模型只给出判断，脚本校验候选编号、提交、标签和缺失信息，再按仓库配置决定是否写回。状态标签和维护者指令仍由 [issue-triage](#issue-triage) 处理。
+
+#### 配置与限量
+
+在仓库的 Actions 设置中添加 Secret `OPENAI_API_KEY` 和变量 `ISSUE_AI_MODE`。变量控制运行方式。
+
+| `ISSUE_AI_MODE` | 调用模型 | 写回范围 |
+| --- | --- | --- |
+| `dry` | 是，产生费用 | 仅生成运行摘要 |
+| `live` | 是，产生费用 | 生成运行摘要，按条件添加标签和评论 |
+| 其他值或未设置 | 否 | 跳过任务 |
+
+脚本跳过机器人或维护者创建的 issue、已关闭或带 `duplicate` 的 issue 及拉取请求。手动重跑仍按 issue 的创建时间和编号检查限额，重复调用会再次计费。
+
+外部用户创建的 issue 按 UTC 创建日期分组，每天按编号从小到大取前 30 个，每位作者每天最多 3 个。脚本从 issue 列表即时计数，不受搜索索引延迟影响。超过任一日限额时，脚本跳过当前 issue，不再查询月度数量。
+
+通过每日检查后，脚本用一次搜索估算从 UTC 月初到当前 issue 创建前的 issue 数量。达到 600 个时，脚本跳过当前 issue。月度统计涵盖所有作者，包括机器人和维护者。搜索索引更新有延迟，近期创建的 issue 可能尚未计入。
+
+`judge` 将标题、清理后的正文、候选标题和最新发布后默认分支上的 `fix`、`perf` 提交首行发给 OpenAI。候选池取打开或近 180 天内关闭的 issue，按编号倒序取前 500 个。首轮最多选出 8 个，第二轮再提供这些候选的正文。两轮均使用 `gpt-6.3-astra`，关闭存储且不提供工具。请求关闭提示缓存，按普通输入价计费。
+
+`apply` 使用工作流自带的令牌，运行时不传入 OpenAI 密钥。`live` 仅在尚无 `area:*` 标签时添加最多 2 个领域标签。存在高置信度重复项时，添加 `possible-duplicate`，用双语模板列出最多 3 个候选的编号和 GitHub 标题。候选已作为重复项关闭时，评论改为列出同一仓库内的最终目标，最多沿重复链追溯 5 步。每个 issue 仅评论一次，维护者复核后决定是否关闭。
+
+摘要显示当日序号、作者当日序号和本月此前的 issue 数量，未查询的项显示为“—”。摘要还包含分类、领域、重复与相关项、可能的修复提交、缺失信息、丢弃记录、token 用量和估算费用。修复判断与缺失信息仅供维护者参考。脚本不更改状态标签，也不关闭 issue。
+
+#### 单项运行
+
+本地用 `--repo` 指定仓库，也可设置 `GITHUB_REPOSITORY`。`judge` 从环境变量读取 `GH_TOKEN` 和 `OPENAI_API_KEY`，将结果写入 `--out` 指定的文件。`--effort` 可选 `low` 或 `medium`，默认为 `medium`。
+
+```powershell
+node scripts/issue-ai.mjs judge --repo Ray-lea/Argus --issue 412 --out target/issue-ai.json
+```
+
+用 `apply` 读取同一份结果。以下命令在控制台显示摘要。Actions 将摘要写入 `GITHUB_STEP_SUMMARY`。
+
+```powershell
+$env:ISSUE_AI_MODE = "dry"
+node scripts/issue-ai.mjs apply --repo Ray-lea/Argus --in target/issue-ai.json
+```
+
+> [!CAUTION]
+> 将 `ISSUE_AI_MODE` 设为 `live` 后，`apply` 会使用 `GH_TOKEN` 在仓库中添加标签和公开评论。工作流使用内置的 `github.token`。
+
+#### 历史回测
+
+`backtest` 用 `--issues` 指定编号，或用 `--sample dup:3,other:2` 选取 3 个正例和 2 个反例。设置 `GH_TOKEN` 后，脚本从 GitHub GraphQL 读取关闭原因为 `DUPLICATE` 且有 `duplicateOf` 的正例。反例取已完成或带 `confirmed` 的非重复项。两组均按编号倒序选取。
+
+`--dry-run` 只估算两轮输入的字符数和 token 数，第二轮使用候选池前 8 项。此模式无需 OpenAI 密钥。公开仓库可匿名试跑，正例按关闭原因近似选取，受 GitHub 匿名请求限额约束。
+
+```powershell
+node scripts/issue-ai.mjs backtest --repo Ray-lea/Argus --sample dup:3,other:2 --dry-run
+```
+
+> [!WARNING]
+> 省略 `--dry-run` 会将样本发送给 OpenAI 并产生费用。正式回测需要 `GH_TOKEN` 和 `OPENAI_API_KEY`，全程不写回 GitHub。
+
+```powershell
+node scripts/issue-ai.mjs backtest --repo Ray-lea/Argus --issues 412,411 --effort low
+node scripts/issue-ai.mjs backtest --repo Ray-lea/Argus --sample dup:3,other:2 --effort medium
+```
+
+回测仅考虑编号较小的 issue，按目标创建时间还原 180 天窗口。当时尚未关闭的候选按打开处理。提交取此前最近的 `v*` 发布到目标创建时的记录。正文使用当前版本，后续编辑可能影响判断。
+
+`--cache` 默认将 GitHub 数据保存在 `target/issue-ai-cache/`。重复运行复用缓存，刷新时可指定新目录。`--out` 默认指向 `target/issue-ai-backtest/`。`results.json` 保存逐项结果，`summary.md` 汇总高置信度误报率、领域标签一致率、用量和费用。报告分别列出首轮候选、重复列表和高置信度重复项的精确命中率与按重复链命中率。
 
 ## 提交信息
 

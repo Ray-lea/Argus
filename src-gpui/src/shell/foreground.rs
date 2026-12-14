@@ -85,10 +85,18 @@ pub fn open_url(url: &str) -> Result<(), String> {
 }
 
 pub fn show_main(app: &Host) {
+    show_with(app, crate::window_motion::show);
+}
+
+pub(crate) fn show_task_manager(app: &Host) {
+    show_with(app, crate::window_motion::show_immediately);
+}
+
+fn show_with(app: &Host, show: fn(HWND)) {
     if let Some(window) = app.get_window("main") {
         if let Ok(hwnd) = window.hwnd() {
             crate::window_state::prepare_show(hwnd);
-            crate::window_motion::show(hwnd);
+            show(hwnd);
         }
         let _ = window.set_focus();
     }

@@ -1,0 +1,1 @@
+{"recording":{"groups":{"cpuExtra":true,"sensors":true,"memoryDetail":true,"counts":true,"disks":true,"nics":true,"gpus":true,"batteryDetail":true,"processDisk":true,"processNetwork":true,"processGpu":true},"processes":20},"frames":6,"bytes":16174}

@@ -409,11 +409,20 @@ mod native {
             }
             first
         };
+        // Unquoted candidates have already been tried in the current directory.
+        let current = quoted.map(|_| Path::new(""));
+        Some(find_executable(first, current, search_path).unwrap_or_else(|| first.to_owned()))
+    }
+
+    pub(super) fn find_executable(
+        first: &str,
+        directory: Option<&Path>,
+        search_path: Option<&std::ffi::OsStr>,
+    ) -> Option<String> {
         if !first.contains(['\\', '/', ':']) {
             let root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
-            // The unquoted candidates have already been tried in the current directory.
-            let dirs = quoted
-                .map(|_| std::path::PathBuf::new())
+            let dirs = directory
+                .map(Path::to_path_buf)
                 .into_iter()
                 .chain(std::iter::once(Path::new(&root).join("System32")))
                 .chain(search_path.into_iter().flat_map(std::env::split_paths));
@@ -435,7 +444,7 @@ mod native {
                 }
             }
         }
-        Some(first.to_owned())
+        None
     }
 
     /// Target and arguments of a `.lnk` shortcut.

@@ -855,11 +855,17 @@ impl worker::DiskWorkerOps for MockOps {
         &mut self,
         _fallback_volumes: Option<&[String]>,
         _arm_temperature: bool,
+        before_temperature: Option<&dyn Fn()>,
     ) -> worker::SampleOutput {
         let n = self
             .sample_count
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
             + 1;
+        if self.info.model == "Mock delayed temperature"
+            && let Some(ready) = before_temperature
+        {
+            ready();
+        }
         if let Some(gate) = &self.sample_gate
             && let Ok(Some(err)) = gate.recv()
         {
@@ -891,6 +897,42 @@ fn empty_volumes() -> volume_probe::VolumeMapper {
         Box::new(|| std::array::from_fn(|_| None)),
         Arc::new(|_| volume_probe::LetterOutcome::NotLocal),
     )
+}
+
+#[test]
+fn delayed_disk_diagnostics_distinguish_disk_zero_from_an_unknown_index() {
+    assert_eq!(diagnostic_index(Some(0)), "0");
+    assert_eq!(diagnostic_index(None), "unknown");
+}
+
+#[test]
+fn prime_returns_after_counters_and_the_first_snapshot_has_temperature_and_rates() {
+    let mut info = (*disk(0).info).clone();
+    info.model = "Mock delayed temperature".into();
+    let mut topology =
+        FakeTopology::single_with_phase(info.clone(), access::PhaseWatch::new(), Arc::default());
+    let (release, gate) = std::sync::mpsc::channel();
+    let mut gate = Some(gate);
+    topology.factory = Box::new(move |_| {
+        let mut ops = MockOps::simple(info.clone());
+        ops.sample_gate = gate.take();
+        Box::new(ops)
+    });
+    let mut tracker = DiskTracker::with_sources(
+        Box::new(topology),
+        empty_volumes(),
+        None,
+        Duration::from_secs(2),
+        Duration::from_millis(300),
+    );
+    let prime = tracker.sample();
+    assert_eq!(prime[0].temperature, None);
+    assert!(tracker.slots[0].state == worker::SlotPhase::InFlight);
+    release.send(None).unwrap();
+    drop(release);
+    let first = tracker.sample();
+    assert_eq!(first[0].temperature, Some(40.));
+    assert_eq!(first[0].read, Some(2048));
 }
 
 #[test]

@@ -3,8 +3,9 @@
 //! buttons after it, the widgets button, and the notification area's buttons
 //! with the clock. Only UI Automation tells where they lie, and the monitor
 //! keeps clear of them: task buttons showing their labels can reach the tray
-//! (#299), and another display's taskbar ends in a clock of its own width
-//! with no notification area window to measure (#267).
+//! (#299), the tray may grow ahead of its window at sign-in (#316), and
+//! another display's taskbar ends in a clock of its own width with no
+//! notification area window to measure (#267).
 //!
 //! Searching the content's elements walks them all in Explorer, some ten
 //! milliseconds; reading where one found lies takes a fraction of one. So
@@ -58,8 +59,7 @@ pub(crate) struct Parts {
     pub buttons: Option<[i32; 4]>,
     /// The widgets button.
     pub widgets: Option<[i32; 4]>,
-    /// The notification area's first button, where it starts; read only
-    /// when asked for (`Reader::watch`).
+    /// The notification area's first button, where it starts.
     pub tray: Option<[i32; 4]>,
 }
 
@@ -70,8 +70,6 @@ struct Ask {
     /// The taskbar's content window (`DesktopWindowContentBridge`); none
     /// while the monitor sits on no such taskbar.
     content: isize,
-    /// Read the notification area too.
-    tray: bool,
     wake: isize,
     message: u32,
     /// Search for the elements now rather than read those found.
@@ -99,13 +97,11 @@ pub(super) struct Reader {
 
 impl Reader {
     /// Asks for the parts of the taskbar whose content window is `content`
-    /// (none: no taskbar to read), with its notification area (`tray`),
-    /// waking `wake` with `message` when they changed; the parts as last
-    /// read of that taskbar, if any yet.
+    /// (none: no taskbar to read), waking `wake` with `message` when they
+    /// changed; the parts as last read of that taskbar, if any yet.
     pub(super) fn watch(
         &mut self,
         content: Option<HWND>,
-        tray: bool,
         wake: HWND,
         message: u32,
     ) -> Option<Parts> {
@@ -114,10 +110,9 @@ impl Reader {
             let mut ask = self.inner.ask.lock().unwrap();
             let next = Ask {
                 content,
-                tray,
                 wake: wake.0 as isize,
                 message,
-                fresh: ask.fresh || ask.content != content || ask.tray != tray,
+                fresh: ask.fresh || ask.content != content,
                 quit: false,
             };
             if *ask != next {
@@ -189,7 +184,7 @@ fn run(inner: &Inner) {
         let asked = *ask;
         ask.fresh = false;
         drop(ask);
-        let parts = automation.read(&mut found, asked.content, asked.tray, asked.fresh);
+        let parts = automation.read(&mut found, asked.content, asked.fresh);
         let next = parts.map(|parts| (asked.content, parts));
         let changed = {
             let mut read = inner.read.lock().unwrap();
@@ -285,25 +280,19 @@ impl Automation {
     /// Reads the parts of the taskbar content window `content`, with the
     /// elements `found` before, searched for anew when asked (`search`), when
     /// due, or when one went away; none when it could not be read.
-    fn read(
-        &self,
-        found: &mut Option<Found>,
-        content: isize,
-        tray: bool,
-        search: bool,
-    ) -> Option<Parts> {
+    fn read(&self, found: &mut Option<Found>, content: isize, search: bool) -> Option<Parts> {
         let due = found
             .as_ref()
             .is_none_or(|found| found.content != content || found.readings >= SEARCH_EVERY);
         if search || due {
             *found = self.search(content);
         }
-        if let Some(parts) = found.as_mut().and_then(|found| self.parts(found, tray)) {
+        if let Some(parts) = found.as_mut().and_then(|found| self.parts(found)) {
             return Some(parts);
         }
         // One went away: search once more.
         *found = self.search(content);
-        found.as_mut().and_then(|found| self.parts(found, tray))
+        found.as_mut().and_then(|found| self.parts(found))
     }
 
     fn search(&self, content: isize) -> Option<Found> {
@@ -343,9 +332,9 @@ impl Automation {
     }
 
     /// Where the elements found lie now; none when one went away.
-    fn parts(&self, found: &mut Found, tray: bool) -> Option<Parts> {
+    fn parts(&self, found: &mut Found) -> Option<Parts> {
         found.readings += 1;
-        if tray && found.readings.is_multiple_of(TRAY_EVERY) {
+        if found.readings.is_multiple_of(TRAY_EVERY) {
             found.tray = found
                 .site
                 .as_ref()
@@ -362,11 +351,7 @@ impl Automation {
         Some(Parts {
             buttons,
             widgets,
-            tray: if tray {
-                place(found.tray.as_ref())?
-            } else {
-                None
-            },
+            tray: place(found.tray.as_ref())?,
         })
     }
 }
@@ -468,9 +453,7 @@ mod tests {
             let mut parts = None;
             for _ in 0..count.max(1) {
                 let at = Instant::now();
-                parts = found
-                    .as_mut()
-                    .and_then(|found| automation.parts(found, true));
+                parts = found.as_mut().and_then(|found| automation.parts(found));
                 took.push(ms(at));
             }
             took.sort_by(f64::total_cmp);

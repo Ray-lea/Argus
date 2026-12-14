@@ -865,10 +865,30 @@ impl Desktop {
     /// The readings there are, from what was recorded.
     fn history_catalogue(&mut self) {
         self.perf.history.readings = match self.perf.history.source {
-            Source::System => readings::catalogue(&self.perf.history.channels, &self.nav.palette),
+            Source::System => {
+                let hardware = self.snapshot.as_ref().map(|s| &s.hardware);
+                self.perf.history.catalogue_gpus = hardware
+                    .into_iter()
+                    .flat_map(|hw| &hw.gpus)
+                    .map(|gpu| gpu.info.clone())
+                    .collect();
+                readings::catalogue(&self.perf.history.channels, &self.nav.palette, hardware)
+            }
             Source::Watch => readings::watch_catalogue(&self.nav.palette),
         };
         self.perf.history.catalogue_key = (self.nav.palette.dark, argus_core::i18n::locale() as u8);
+    }
+
+    // Adapters can arrive, leave or change order without changing any channel.
+    fn history_gpus_changed(&self) -> bool {
+        let previous = &self.perf.history.catalogue_gpus;
+        let current = self.snapshot.as_ref().map_or(&[][..], |s| &s.hardware.gpus);
+        self.perf.history.source == Source::System
+            && (previous.len() != current.len()
+                || previous
+                    .iter()
+                    .zip(current)
+                    .any(|(info, gpu)| !Arc::ptr_eq(info, &gpu.info)))
     }
 
     fn history_reading(&self, id: &str) -> Option<&Reading> {
@@ -1186,6 +1206,9 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.nav.page == Page::History && self.history_gpus_changed() {
+            self.history_redraw(window, cx);
+        }
         if self.nav.page == Page::History
             && self.perf.history.follow
             && self.options.fixture.is_none()
@@ -2248,6 +2271,7 @@ impl Desktop {
         self.history_restore();
         if self.perf.history.catalogue_key
             != (self.nav.palette.dark, argus_core::i18n::locale() as u8)
+            || self.history_gpus_changed()
         {
             self.history_catalogue();
         }

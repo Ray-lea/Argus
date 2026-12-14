@@ -11,10 +11,20 @@ use widgets::Tone;
 /// Points in each process's trend.
 pub(super) const TREND_POINTS: usize = 32;
 const ROW: f32 = 28.;
+const HEADER: f32 = 30.;
+const NAME_MIN: f32 = 200.;
+const ROW_INSET: f32 = 6.;
 /// The trend column, beside the name.
 const TREND_WIDTH: f32 = 96.;
 /// The groups listed while the table follows the running processes.
 const LIVE_GROUPS: usize = 40;
+
+/// The header and every virtual row share this minimum. The vertical
+/// scrollbar has its own gutter outside the horizontal viewport.
+fn columns_min_width(widths: &[f32], has_trend: bool) -> Pixels {
+    let trend = if has_trend { TREND_WIDTH } else { 0. };
+    px(ROW_INSET * 2. + NAME_MIN + trend + widths.iter().sum::<f32>())
+}
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Kind {
@@ -364,7 +374,6 @@ struct Group<'a> {
 
 #[derive(Clone)]
 struct PreparedCell {
-    width: f32,
     alpha: f32,
     quiet: bool,
     text: SharedString,
@@ -553,8 +562,9 @@ impl Desktop {
     pub(super) fn history_table_min_height(&self) -> f32 {
         let geometry = self.perf.history.geometry.borrow();
         f32::from(geometry.table_head).max(36.)
-            + 30.
+            + HEADER
             + ROW * 3.
+            + scrollbar::SIZE
             + f32::from(geometry.table_foot).max(34.)
             + 2.
     }
@@ -965,7 +975,6 @@ impl Desktop {
                     .iter()
                     .zip(values)
                     .map(|(column, value)| PreparedCell {
-                        width: column.width,
                         alpha: if with_heat { heat(column, *value) } else { 0. },
                         quiet: column.key == "net" && net_missing,
                         text: format(column, *value),
@@ -1074,14 +1083,31 @@ impl Desktop {
         let net_missing = prepared.net_missing;
         let net_shown = shown.iter().any(|c| c.key == "net");
         let column_name = |key: &str| label(&format!("history.column.{mode_key}.{key}"));
+        // Each column as wide as set, or as its heading with the sort arrow
+        // and padding where that is wider: a heading in a longer language is
+        // not cut short, and the column keeps its width as the order changes.
+        let widths: Rc<[f32]> = shown
+            .iter()
+            .map(|column| {
+                let heading = format!("{} ↓", column_name(column.key));
+                let text = theme::text_width(&heading, theme::font(12.), window, cx);
+                let mark = if column.key == "net" && net_missing {
+                    12. + 4.
+                } else {
+                    0.
+                };
+                column.width.max((f32::from(text) + 16. + mark).ceil())
+            })
+            .collect();
+        let min_width = columns_min_width(&widths, has_trend);
         // The head: name, the trend, the shown columns.
         let mut head = div()
             .flex()
             .flex_shrink_0()
-            .h(px(30.))
+            .min_w(min_width)
+            .h(px(HEADER))
             .items_center()
-            .pl(px(6.))
-            .pr(px(6. + scrollbar::SIZE))
+            .px(px(ROW_INSET))
             .border_b_1()
             .border_color(p.stroke)
             .text_size(theme::font(12.))
@@ -1112,11 +1138,11 @@ impl Desktop {
                     }),
             );
         }
-        for column in &shown {
+        for (column, width) in shown.iter().zip(widths.iter()) {
             head = head.child(self.history_head_cell(
                 column.key,
                 column_name(column.key),
-                Some(column.width),
+                Some(*width),
                 sort_key,
                 descending,
                 column.key == "net" && net_missing,
@@ -1125,35 +1151,20 @@ impl Desktop {
         }
         let list_scroll = self.perf.history.table_scroll.clone();
         let base_scroll = list_scroll.0.borrow().base_handle.clone();
-        let body = if prepared.rows.is_empty() {
-            div()
-                .id("history-processes")
-                .flex_1()
-                .min_h(px(ROW * 3.))
-                .pr(px(scrollbar::SIZE))
-                .flex()
-                .flex_col()
-                .child(div().p_4().text_color(p.faint).child(label(if no_answer {
-                    "history.table.loading"
-                } else if mode == TableMode::Range {
-                    "history.table.emptyRange"
-                } else {
-                    "history.noRecordAt"
-                })))
-                .into_any_element()
-        } else {
+        let has_rows = !prepared.rows.is_empty();
+        let list = has_rows.then(|| {
             let desktop = cx.entity().downgrade();
             let curve = self.perf.history.curve.clone();
             let selected_row = self.perf.history.selected.clone();
             let table_data = prepared.clone();
-            let list = uniform_list(
+            uniform_list(
                 "history-processes-list",
                 table_data.rows.len(),
                 move |visible: std::ops::Range<usize>, _window: &mut Window, cx: &mut App| {
-                    let render_cell = |c: &PreparedCell| {
+                    let render_cell = |c: &PreparedCell, width: f32| {
                         div()
                             .h_full()
-                            .w(px(c.width))
+                            .w(px(width))
                             .flex_shrink_0()
                             .px(px(8.))
                             .flex()
@@ -1170,7 +1181,12 @@ impl Desktop {
                         };
                         // Each virtual row is a layout root. Fill the list width so
                         // its flexible name column gets the same space as the header's.
-                        let row = div().w_full().h(px(ROW)).flex().items_center().px(px(6.));
+                        let row = div()
+                            .w_full()
+                            .h(px(ROW))
+                            .flex()
+                            .items_center()
+                            .px(px(ROW_INSET));
                         match entry {
                             PreparedRow::Heading {
                                 section,
@@ -1191,7 +1207,7 @@ impl Desktop {
                                     .child(
                                         div()
                                             .flex_1()
-                                            .min_w(px(200.))
+                                            .min_w(px(NAME_MIN))
                                             .px(px(8.))
                                             .flex()
                                             .items_center()
@@ -1253,8 +1269,8 @@ impl Desktop {
                                 if has_trend {
                                     line = line.child(div().w(px(TREND_WIDTH)).flex_shrink_0());
                                 }
-                                for c in cells {
-                                    line = line.child(render_cell(c));
+                                for (c, width) in cells.iter().zip(widths.iter()) {
+                                    line = line.child(render_cell(c, *width));
                                 }
                                 let owner = desktop.clone();
                                 out.push(
@@ -1325,7 +1341,7 @@ impl Desktop {
                                     .child(
                                         div()
                                             .flex_1()
-                                            .min_w(px(200.))
+                                            .min_w(px(NAME_MIN))
                                             .px(px(8.))
                                             .flex()
                                             .items_center()
@@ -1419,8 +1435,8 @@ impl Desktop {
                                 if has_trend {
                                     line = line.child(sparkline(trend.clone(), trend_color));
                                 }
-                                for c in cells {
-                                    line = line.child(render_cell(c));
+                                for (c, width) in cells.iter().zip(widths.iter()) {
+                                    line = line.child(render_cell(c, *width));
                                 }
                                 let expandable = *expandable;
                                 let running = target.is_some();
@@ -1488,7 +1504,7 @@ impl Desktop {
                                     row.text_color(p.muted).hover(move |s| s.bg(p.hover)).child(
                                         div()
                                             .flex_1()
-                                            .min_w(px(200.))
+                                            .min_w(px(NAME_MIN))
                                             .pl(px(56.))
                                             .pr(px(8.))
                                             .truncate()
@@ -1497,8 +1513,8 @@ impl Desktop {
                                 if has_trend {
                                     line = line.child(sparkline(trend.clone(), trend_color));
                                 }
-                                for c in cells {
-                                    line = line.child(render_cell(c));
+                                for (c, width) in cells.iter().zip(widths.iter()) {
+                                    line = line.child(render_cell(c, *width));
                                 }
                                 let menu = build_row_menu(
                                     curve.as_deref(),
@@ -1524,7 +1540,7 @@ impl Desktop {
                                 let mut line = row.text_color(p.faint).child(
                                     div()
                                         .flex_1()
-                                        .min_w(px(200.))
+                                        .min_w(px(NAME_MIN))
                                         .pl(px(56.))
                                         .pr(px(8.))
                                         .truncate()
@@ -1533,8 +1549,8 @@ impl Desktop {
                                 if has_trend {
                                     line = line.child(div().w(px(TREND_WIDTH)).flex_shrink_0());
                                 }
-                                for c in cells {
-                                    line = line.child(render_cell(c));
+                                for (c, width) in cells.iter().zip(widths.iter()) {
+                                    line = line.child(render_cell(c, *width));
                                 }
                                 out.push(line.into_any_element());
                             }
@@ -1543,27 +1559,76 @@ impl Desktop {
                     out
                 },
             )
-            .flex_grow_1()
-            .size_full()
-            .pr(px(scrollbar::SIZE))
+            .flex_1()
+            .min_h_0()
+            .min_w(min_width)
             .with_sizing_behavior(ListSizingBehavior::Auto)
-            .track_scroll(&list_scroll);
-            div()
-                .id("history-processes")
-                .relative()
-                .flex()
-                .flex_row()
-                .items_center()
-                .flex_1()
-                .min_h(px(ROW * 3.))
-                .size_full()
-                .child(list)
-                .child(
+            .track_scroll(&list_scroll)
+        });
+        // A single scroller moves the header and list together, including
+        // during isolated glides. Leave vertical scrolling to the virtual list.
+        let column_scroll = window
+            .use_keyed_state("history-processes-columns", cx, |_, _| {
+                let handle = ScrollHandle::new();
+                handle.isolate_glides();
+                handle
+            })
+            .read(cx)
+            .clone();
+        let view = window.current_view();
+        let table = div()
+            .id("history-processes")
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .pr(px(scrollbar::SIZE))
+            .pb(px(scrollbar::SIZE))
+            .child(scrollbar::wheel_glide(None, &column_scroll, view))
+            // Capture horizontal trackpad gestures before the vertical list
+            // can interpret them as vertical scrolling.
+            .child(gpui_kit::base::ScrollableMask::new(
+                gpui_kit::Axis::Horizontal,
+                &column_scroll,
+            ))
+            .child(
+                div()
+                    .id("history-processes-viewport")
+                    .size_full()
+                    .overflow_x_scroll()
+                    .restrict_scroll_to_axis()
+                    .track_scroll(&column_scroll)
+                    .flex()
+                    .flex_col()
+                    .child(head)
+                    .children(list),
+            )
+            .when(has_rows, |d| {
+                d.child(
                     scrollbar::scrollbar("history-processes-scrollbar", &base_scroll, p.dark)
-                        .view(window.current_view()),
+                        .at_frame_edge()
+                        .view(view),
                 )
-                .into_any_element()
-        };
+            })
+            .when(!has_rows, |d| {
+                // Keep the message in view even when the header is scrolled.
+                d.child(
+                    div()
+                        .absolute()
+                        .top(px(HEADER))
+                        .left_0()
+                        .right(px(scrollbar::SIZE))
+                        .p_4()
+                        .text_color(p.faint)
+                        .child(label(if no_answer {
+                            "history.table.loading"
+                        } else if mode == TableMode::Range {
+                            "history.table.emptyRange"
+                        } else {
+                            "history.noRecordAt"
+                        })),
+                )
+            })
+            .child(scrollbar::table_columns(&column_scroll, p.dark, view));
         // The card's head: whose processes, the mode, a search, the columns.
         let clearing = self.perf.history.pin.is_some() || self.perf.history.selection.is_some();
         let mode_choice = self.segments(
@@ -1811,15 +1876,7 @@ impl Desktop {
                     .child(heading)
                     .when_some(notice, |d, notice| d.child(notice)),
             )
-            .child(
-                div()
-                    .flex_1()
-                    .min_h_0()
-                    .flex()
-                    .flex_col()
-                    .child(head)
-                    .child(body),
-            )
+            .child(table)
             .child(foot)
             .into_any_element()
     }
@@ -1924,7 +1981,9 @@ impl Desktop {
             .gap(px(4.))
             .cursor_pointer()
             .when_some(width, |d, w| d.w(px(w)).flex_shrink_0().justify_end())
-            .when(width.is_none(), |d| d.flex_1().min_w(px(200.)).pl(px(32.)))
+            .when(width.is_none(), |d| {
+                d.flex_1().min_w(px(NAME_MIN)).pl(px(32.))
+            })
             .when(active, |d| d.text_color(p.ink))
             .when(service, |d| {
                 d.child(icon("ShieldAlertIcon", p.io).size(px(12.)))
@@ -1985,8 +2044,20 @@ fn sparkline(trend: Option<Rc<Vec<Option<f64>>>>, color: Hsla) -> AnyElement {
 #[cfg(test)]
 mod tests {
     // Named imports keep the glob-imported GPUI `test` macro out of scope.
-    use super::{MOMENT, Page, RANGE, local_span, tables};
+    use super::{MOMENT, Page, RANGE, columns_min_width, local_span, px, tables};
     use time::{Date, Month, PrimitiveDateTime, Time, UtcOffset};
+
+    #[test]
+    fn scrolling_to_the_end_reveals_the_last_column_with_or_without_a_trend() {
+        let viewport = px(560.);
+        // The measured widths include a heading wider than its default.
+        let widths = [64., 84., 84., 84., 60., 134.];
+        for (trend, before_last) in [(false, 582.), (true, 678.)] {
+            let scroll = columns_min_width(&widths, trend) - viewport;
+            assert_eq!(px(before_last + 134.) - scroll, viewport - px(6.));
+        }
+        assert!(columns_min_width(&[64., 84.], true) < viewport);
+    }
 
     #[test]
     fn a_range_across_the_fall_back_hour_tells_its_ends_apart() {

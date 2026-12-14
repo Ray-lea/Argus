@@ -57,8 +57,7 @@ fn error(error: windows::core::Error) -> WatchError {
 }
 
 impl Instance {
-    #[cfg(windows)]
-    #[cfg_attr(not(test), allow(dead_code))]
+    #[cfg(all(windows, any(test, feature = "watch-bench")))]
     pub(super) fn from_handle(handle: OwnedHandle) -> Self {
         Self { handle }
     }

@@ -331,6 +331,10 @@
     "ioOtherOpsTotal": {
       "label": "累計其他 I/O 次數",
       "title": "處理程序生命週期內累計的其他 I/O 操作數。"
+    },
+    "type": {
+      "label": "類型",
+      "title": "系統工作管理員的分類：應用程式、背景處理程序或 Windows 處理程序。"
     }
   },
   "noMatch": "沒有與「{query}」相符的處理程序",
@@ -439,6 +443,7 @@
     "hide": "隱藏「{name}」欄",
     "description": "拖曳右側清單項目或欄標題即可調整欄位順序。",
     "networkUnavailable": "已選取的網路欄將在擷取可用時顯示。",
+    "networkSlotsFull": "Windows 的事件追蹤工作階段名額已滿，暫時無法統計各處理程序的網路流量。Argus 會自動重試；其他程式遺留的工作階段也會佔用名額，重新啟動電腦即可釋放。",
     "gpuUnavailable": "未偵測到 GPU，已選取的 GPU 欄暫不顯示。",
     "category": {
       "general": "基本資訊",
@@ -531,6 +536,15 @@
     "maximize": "最大化",
     "close": "關閉視窗",
     "copyTitle": "複製標題"
+  },
+  "type": {
+    "apps": "應用程式",
+    "background": "背景處理程序",
+    "windows": "Windows 處理程序"
+  },
+  "appMark": {
+    "windows": "應用程式：有 {count} 個工作列視窗",
+    "suspended": "應用程式：已被 Windows 暫停"
   },
   "featured": {
     "title": "關注的處理程序",

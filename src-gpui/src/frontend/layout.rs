@@ -19,7 +19,6 @@ const MIN_PAGE_CONTENT_WIDTH: f32 = 160.;
 /// The page width the side navigation gives way to: below it the
 /// navigation narrows (down to the rail), its saved width unchanged.
 const MIN_INTERACTIVE_PAGE_WIDTH: f32 = 256.;
-const COMPACT_TOP_NAV_HEIGHT: f32 = 280.;
 const NAV_INSET: f32 = 4.;
 /// Navigation width change per arrow key on its edge.
 const NAV_KEY_STEP: f32 = 16.;
@@ -404,11 +403,7 @@ impl Desktop {
             })
             .read(cx)
             .clone();
-        let top_nav_scroll = if top
-            && !morphing
-            && (f32::from(window.viewport_size().height) < COMPACT_TOP_NAV_HEIGHT
-                || self.compact_process_toolbar(window))
-        {
+        let top_nav_scroll = if top && !morphing && self.compact_process_toolbar(window) {
             Some(top_tabs.handle.clone())
         } else {
             top_tabs.last_layout.set(None);
@@ -842,12 +837,7 @@ impl Desktop {
     ) -> AnyElement {
         let p = self.nav.palette;
         let navigation_at_top = self.navigation_at_top(window);
-        let compact_caption = caption::compact(window);
-        let window_brand = if compact_caption {
-            SharedString::from(argus_app::config::product_name())
-        } else {
-            argus_app::config::app_title().into()
-        };
+        let window_brand: SharedString = argus_app::config::app_title().into();
         let owner = cx.entity().downgrade();
         let height = theme::dimension("toolbarHeight");
         let start = div()
@@ -864,7 +854,7 @@ impl Desktop {
             .text_color(p.ink)
             // 24 px: a pixel master at every standard scaling
             // (24/30/36/42/48 device pixels, as on the taskbar).
-            .when(!compact_caption, |d| d.child(widgets::logo(24.)))
+            .child(widgets::logo(24.))
             .child(window_brand)
             .on_prepaint(track_title(
                 0,
@@ -932,6 +922,16 @@ impl Desktop {
                     .ceil()
                     + px(10. + 2. + 8.);
                 let hint = empty && !focused && width >= fit + hint_width;
+                // Short of room for the whole placeholder, the box says only
+                // what it is, and nothing once even that would be cut short.
+                let shown: Option<SharedString> = if width >= fit {
+                    Some(placeholder.clone())
+                } else {
+                    let short = label("shell.search.short");
+                    let room = theme::text_width(&short, theme::font(13.), window, cx).ceil()
+                        + px(34. + 12. + 2.);
+                    (room <= width).then(|| short.into())
+                };
                 // A Fluent text box (`.process.search input`): the control face with a
                 // stronger bottom edge; focused, a 2 px accent bottom on the raised
                 // layer; while it filters the list, it wears the accent.
@@ -966,9 +966,9 @@ impl Desktop {
                     .when(edge.is_none(), |d| d.child(widgets::control_edge(&p)))
                     // The icon 10 px from the edge and the text 34 px inside it
                     // (`.process.search > svg`, `padding-left: 34px`).
-                    .when(empty, |d| {
+                    .when_some(shown.filter(|_| empty), |d, shown| {
                         d.child(widgets::placeholder(
-                            placeholder.clone(),
+                            shown,
                             px(34.),
                             if hint { hint_width } else { px(12.) },
                             &p,
@@ -1123,7 +1123,16 @@ impl Desktop {
                     .child(trailing),
             )
             .when_some(own_row, |d, controls| {
-                d.child(div().flex().pt(px(6.)).child(controls))
+                // A row too narrow for them all scrolls across, as the top
+                // tabs do, rather than cutting the last off at the edge.
+                d.child(
+                    div()
+                        .id("page-bar-controls")
+                        .flex()
+                        .pt(px(6.))
+                        .overflow_x_scroll()
+                        .child(controls),
+                )
             })
             .child(probe(1))
             .into_any_element()
@@ -1350,18 +1359,6 @@ impl Desktop {
                     .submenu(controls),
             );
         }
-        if caption::compact(window) {
-            let on_top = self.keeps_on_top();
-            items.push(MenuItem::separator());
-            items.push(
-                MenuItem::new(
-                    label("shell.window.onTop"),
-                    FrontendAction::Preference(caption::KEEP_ON_TOP.into(), json!(!on_top)),
-                )
-                .icon("PinIcon")
-                .checked(on_top),
-            );
-        }
         if self.nav.page.is_list() {
             items.push(
                 MenuItem::new(
@@ -1452,19 +1449,18 @@ impl Desktop {
     pub(in crate::frontend) fn has_search(&self) -> bool {
         self.nav.page.is_list()
     }
-    /// Whether the process page moves its controls into the "⋯" menu: in a
-    /// short, narrow window, or while the regular bar, as last measured at
-    /// this width and navigation, would leave the table less than one row.
+    /// Whether the process page moves its controls into the "⋯" menu: while
+    /// the regular bar, as last measured at this width and navigation, would
+    /// leave the table less than one row.
     pub(in crate::frontend) fn compact_process_toolbar(&self, window: &Window) -> bool {
         let viewport = window.viewport_size();
         self.nav.page == Page::Processes
-            && ((viewport.height < px(300.) && viewport.width < px(680.))
-                || self.process.regular_chrome.get().is_some_and(|chrome| {
-                    chrome.bar_width == self.page_bar_width(window)
-                        && chrome.top_navigation == self.navigation_at_top(window)
-                        && viewport.height - chrome.reserved_height
-                            < self.minimum_process_table_height()
-                }))
+            && self.process.regular_chrome.get().is_some_and(|chrome| {
+                chrome.bar_width == self.page_bar_width(window)
+                    && chrome.top_navigation == self.navigation_at_top(window)
+                    && viewport.height - chrome.reserved_height
+                        < self.minimum_process_table_height()
+            })
     }
 
     /// Pages with controls of their own in the page bar (`.page-controls`).
@@ -1708,7 +1704,7 @@ impl Desktop {
     pub(in crate::frontend) fn statusbar(
         &self,
         compact: bool,
-        narrow: bool,
+        window: &Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let p = self.nav.palette;
@@ -1785,6 +1781,11 @@ impl Desktop {
             badge_color.opacity(0.4)
         };
         let hint = label(&format!("shell.elevation.{privilege}Hint"));
+        let order_held = self.table_chrome.held_order
+            && self.table_chrome.pointer_in_table
+            && self.hover_holds_order()
+            && !self.paused;
+        let narrow = self.statusbar_narrow(privilege, order_held, window, cx);
         div()
             .pt(px(if compact { 0. } else { 6. }))
             .pb(px(if compact { 1. } else { 8. }))
@@ -1797,44 +1798,40 @@ impl Desktop {
             .text_color(p.faint)
             .whitespace_nowrap()
             .child(version)
-            .child(figures)
-            .when(
-                self.table_chrome.held_order
-                    && self.table_chrome.pointer_in_table
-                    && self.hover_holds_order()
-                    && !self.paused,
-                |d| {
-                    // A badge in the accent, as the privilege badge beside it;
-                    // the pointer, not the pause button beside it.
-                    d.child(
-                        div()
-                            .id("order-held")
-                            .flex()
-                            .items_center()
-                            .gap(px(5.))
-                            .h(px(20.))
-                            .my(px(-2.))
-                            .px(px(8.))
-                            .border_1()
-                            .border_color(p.accent.opacity(0.4))
-                            .bg(p.accent.opacity(0.08))
-                            .rounded_full()
-                            .text_color(p.accent)
-                            .child(icon("PointerIcon", p.accent).size(px(12.)))
-                            .when(!narrow, |badge| {
-                                badge.child(label("shell.status.orderHeld"))
-                            })
-                            .tooltip(|window, cx| {
-                                widgets::wrapping_tooltip(
-                                    label("shell.status.orderHeldHint").into(),
-                                    px(320.),
-                                    window,
-                                    cx,
-                                )
-                            }),
-                    )
-                },
-            )
+            // The figures make way first: none come back into the room the
+            // narrow bar leaves.
+            .child(if narrow { div().flex_1() } else { figures })
+            .when(order_held, |d| {
+                // A badge in the accent, as the privilege badge beside it;
+                // the pointer, not the pause button beside it.
+                d.child(
+                    div()
+                        .id("order-held")
+                        .flex()
+                        .items_center()
+                        .gap(px(5.))
+                        .h(px(20.))
+                        .my(px(-2.))
+                        .px(px(8.))
+                        .border_1()
+                        .border_color(p.accent.opacity(0.4))
+                        .bg(p.accent.opacity(0.08))
+                        .rounded_full()
+                        .text_color(p.accent)
+                        .child(icon("PointerIcon", p.accent).size(px(12.)))
+                        .when(!narrow, |badge| {
+                            badge.child(label("shell.status.orderHeld"))
+                        })
+                        .tooltip(|window, cx| {
+                            widgets::wrapping_tooltip(
+                                label("shell.status.orderHeldHint").into(),
+                                px(320.),
+                                window,
+                                cx,
+                            )
+                        }),
+                )
+            })
             .child(self.refresh_control(narrow, cx))
             .child(
                 div()
@@ -1857,6 +1854,61 @@ impl Desktop {
             )
             .into_any_element()
     }
+    /// Whether the status bar keeps only the icons of its badges and of the
+    /// refresh control, closer together: while the page column is narrower
+    /// than the bar with their names (the figures drop out whole first).
+    /// Measured from the text, so that it does not change between frames.
+    fn statusbar_narrow(
+        &self,
+        privilege: &str,
+        order_held: bool,
+        window: &Window,
+        cx: &App,
+    ) -> bool {
+        let size = theme::font(12.);
+        let text = |text: &str| theme::text_width(text, size, window, cx).ceil();
+        // An outlined badge's insets and border, with an icon and a gap
+        // before its name.
+        let badge = px(8. * 2. + 2.);
+        let named = badge + px(12. + 5.);
+        let lead = match self.update_button() {
+            Some(updates) => named + text(&update_texts(updates).0),
+            None => badge + text(&self.version_text()),
+        };
+        // The border; the reading's insets, dot, gaps and chevron; the
+        // divider; the pause button.
+        let refresh = px(2. + (7. + 6. + 6. + 6. + 12. + 6.) + 1. + (6. + 12. + 6.))
+            + text(&self.refresh_reading());
+        let privilege = named + text(&label(&format!("shell.elevation.{privilege}")));
+        // The version, the figures, the refresh control and the privilege.
+        let mut need = px(16. * 2. + 20. * 3.) + lead + refresh + privilege;
+        if order_held {
+            need += px(20.) + named + text(&label("shell.status.orderHeld"));
+        }
+        need > self.page_bar_width(window)
+    }
+    /// The version in the status bar: a test build's commit count with it.
+    fn version_text(&self) -> String {
+        let build = self.shown_version();
+        let short = match build.split_once('+') {
+            Some((release, meta)) => {
+                format!("{release}+{}", meta.split('.').next().unwrap_or(meta))
+            }
+            None => build.to_owned(),
+        };
+        tr!("shell.status.version", version = short)
+    }
+    /// The refresh control's reading: the rate, or that sampling is paused.
+    fn refresh_reading(&self) -> String {
+        if self.paused {
+            tr!("shell.status.paused")
+        } else {
+            tr!(
+                "shell.status.interval",
+                seconds = crate::regional::seconds(self.interval)
+            )
+        }
+    }
     /// The version, a test build's commit count with it (the hash is in the
     /// tooltip): it opens this version's notes, and copies the full version
     /// on a right click.
@@ -1864,12 +1916,6 @@ impl Desktop {
         let p = self.nav.palette;
         let build = self.shown_version().to_owned();
         let copied = build.clone();
-        let short = match build.split_once('+') {
-            Some((release, meta)) => {
-                format!("{release}+{}", meta.split('.').next().unwrap_or(meta))
-            }
-            None => build.clone(),
-        };
         let version_hint = tr!(
             "shell.status.versionHint",
             version = build,
@@ -1890,7 +1936,7 @@ impl Desktop {
             .active(move |s| s.bg(p.press))
             .accessibility_label(version_hint.clone())
             .tooltip(move |window, cx| widgets::tooltip(version_hint.clone(), window, cx))
-            .child(tr!("shell.status.version", version = short))
+            .child(self.version_text())
             .when(self.options.test, |d| {
                 d.child(anchor_probe("version-badge", self.nav.anchors.clone()))
             })
@@ -1916,40 +1962,8 @@ impl Desktop {
     fn update_badge(&self, updates: &UpdateStatus, cx: &mut Context<Self>) -> AnyElement {
         let p = self.nav.palette;
         let version = updates.version.clone().unwrap_or_default();
-        // The share received, once the installer's size is known.
-        let progress = updates
-            .total
-            .filter(|total| *total > 0)
-            .map(|total| (updates.received as f64 / total as f64).clamp(0., 1.));
-        let (title, hint) = match updates.state {
-            UpdatePhase::Downloading => (
-                match progress {
-                    Some(progress) => tr!(
-                        "settings.update.status.downloadingPercent",
-                        version = version,
-                        percent = (progress * 100.).floor() as u64
-                    ),
-                    None => tr!("settings.update.status.downloading", version = version),
-                },
-                tr!("updates.button.downloadingTitle", version = version),
-            ),
-            UpdatePhase::Available => (
-                tr!("updates.badge.available", version = version),
-                tr!("updates.button.availableTitle", version = version),
-            ),
-            // Of the rest, only a ready update has a button (`update_button`).
-            UpdatePhase::Ready
-            | UpdatePhase::Disabled
-            | UpdatePhase::Idle
-            | UpdatePhase::Checking
-            | UpdatePhase::UpToDate
-            | UpdatePhase::Installing
-            | UpdatePhase::Error => (
-                tr!("updates.badge.ready", version = version),
-                tr!("updates.button.title", version = version),
-            ),
-        };
-        let progress = progress.unwrap_or(0.);
+        let (title, hint) = update_texts(updates);
+        let progress = update_progress(updates).unwrap_or(0.);
         let filled = updates.state != UpdatePhase::Downloading;
         let color = if filled { p.on_accent } else { p.ink };
         Button::new("update-status")
@@ -2023,14 +2037,7 @@ impl Desktop {
         });
         let pause_tip = format!("{pause}\n{}", label("shell.status.holdHint"));
         let rate = label("shell.interval.label");
-        let reading = if paused {
-            tr!("shell.status.paused")
-        } else {
-            tr!(
-                "shell.status.interval",
-                seconds = crate::regional::seconds(self.interval)
-            )
-        };
+        let reading = self.refresh_reading();
         div()
             .id("status-rate")
             .relative()
@@ -2229,7 +2236,7 @@ impl Render for Desktop {
         } else {
             px(0.)
         };
-        let footer = self.statusbar(compact_process, caption::compact(window), cx);
+        let footer = self.statusbar(compact_process, window, cx);
         let body = div()
             .flex_1()
             .min_h_0()
@@ -2478,6 +2485,47 @@ pub(in crate::frontend) fn status_uptime(seconds: f64) -> String {
         tr!("format.uptime.hours", hours = hours, minutes = minutes)
     } else {
         tr!("format.uptime.minutes", minutes = minutes, seconds = s % 60)
+    }
+}
+
+/// The share of an update received, once the installer's size is known.
+fn update_progress(updates: &UpdateStatus) -> Option<f64> {
+    updates
+        .total
+        .filter(|total| *total > 0)
+        .map(|total| (updates.received as f64 / total as f64).clamp(0., 1.))
+}
+
+/// The update badge's text and its tooltip.
+fn update_texts(updates: &UpdateStatus) -> (String, String) {
+    let version = updates.version.clone().unwrap_or_default();
+    match updates.state {
+        UpdatePhase::Downloading => (
+            match update_progress(updates) {
+                Some(progress) => tr!(
+                    "settings.update.status.downloadingPercent",
+                    version = version,
+                    percent = (progress * 100.).floor() as u64
+                ),
+                None => tr!("settings.update.status.downloading", version = version),
+            },
+            tr!("updates.button.downloadingTitle", version = version),
+        ),
+        UpdatePhase::Available => (
+            tr!("updates.badge.available", version = version),
+            tr!("updates.button.availableTitle", version = version),
+        ),
+        // Of the rest, only a ready update has a button (`update_button`).
+        UpdatePhase::Ready
+        | UpdatePhase::Disabled
+        | UpdatePhase::Idle
+        | UpdatePhase::Checking
+        | UpdatePhase::UpToDate
+        | UpdatePhase::Installing
+        | UpdatePhase::Error => (
+            tr!("updates.badge.ready", version = version),
+            tr!("updates.button.title", version = version),
+        ),
     }
 }
 

@@ -354,6 +354,10 @@
     "ioOtherOpsTotal": {
       "label": "Total other I/O ops",
       "title": "Total other I/O operations over the process lifetime."
+    },
+    "type": {
+      "label": "Type",
+      "title": "Task Manager's classification: app, background process or Windows process."
     }
   },
   "noMatch": "No processes match “{query}”",
@@ -468,6 +472,7 @@
     "hide": "Hide {name} column",
     "description": "Drag items in the right-hand list or drag column headers to reorder columns.",
     "networkUnavailable": "Selected network columns appear when traffic data is available.",
+    "networkSlotsFull": "Windows has no event tracing sessions left, so per-process network traffic cannot be measured for now. Argus retries automatically; sessions left behind by other programs also take up slots, and restarting the computer frees them.",
     "gpuUnavailable": "No GPU detected. Selected GPU columns are hidden.",
     "category": {
       "general": "General",
@@ -555,6 +560,18 @@
     "maximize": "Maximize",
     "close": "Close window",
     "copyTitle": "Copy title"
+  },
+  "type": {
+    "apps": "App",
+    "background": "Background process",
+    "windows": "Windows process"
+  },
+  "appMark": {
+    "windows": {
+      "one": "App: {count} taskbar window",
+      "other": "App: {count} taskbar windows"
+    },
+    "suspended": "App: suspended by Windows"
   },
   "featured": {
     "title": "Featured processes",

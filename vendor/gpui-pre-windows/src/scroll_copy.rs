@@ -7,6 +7,7 @@
 //! `Snapshot::scrolled` matches every primitive with the last frame's to find
 //! that; the result equals a complete paint of the scene.
 use super::*;
+use scroll_canvas::Canvas;
 use windows::Win32::Foundation::E_OUTOFMEMORY;
 use windows::Win32::UI::WindowsAndMessaging::{KillTimer, SetTimer};
 
@@ -27,7 +28,7 @@ const JOIN_LIMIT: usize = 64;
 
 /// The last frame drawn while lists scroll.
 pub(super) struct ScrollCopy {
-    canvas: ID3D11Texture2D,
+    canvas: Canvas,
     /// `Frames::drawn` of the frame `canvas` holds.
     frame: u64,
     /// The primitives of that frame, all its batches.
@@ -43,7 +44,7 @@ impl ScrollCopy {
         (self.frame == frame && self.opaque == opaque).then_some(&self.ink)
     }
 
-    pub(super) fn matching_canvas(&self, frame: u64, opaque: bool) -> Option<&ID3D11Texture2D> {
+    pub(super) fn matching_canvas(&self, frame: u64, opaque: bool) -> Option<&Canvas> {
         (self.frame == frame && self.opaque == opaque).then_some(&self.canvas)
     }
 }
@@ -101,7 +102,7 @@ fn union(a: &RECT, b: &RECT) -> RECT {
     }
 }
 
-fn contains(outer: &RECT, inner: &RECT) -> bool {
+pub(super) fn contains(outer: &RECT, inner: &RECT) -> bool {
     outer.left <= inner.left
         && outer.top <= inner.top
         && outer.right >= inner.right
@@ -313,57 +314,34 @@ impl DirectXRenderer {
             let target = r.render_target.as_ref().context("render target missing")?;
             let canvas = &r.scroll_copy.as_ref().context("scroll copy")?.canvas;
             let ctx = &devices.device_context;
-            let copy_box =
-                |to: &ID3D11Texture2D, at: (i32, i32), from: &ID3D11Texture2D, rect: RECT| unsafe {
-                    ctx.CopySubresourceRegion(
-                        to,
-                        0,
-                        at.0 as u32,
-                        at.1 as u32,
-                        0,
-                        from,
-                        0,
-                        Some(&D3D11_BOX {
-                            left: rect.left as u32,
-                            top: rect.top as u32,
-                            front: 0,
-                            right: rect.right as u32,
-                            bottom: rect.bottom as u32,
-                            back: 1,
-                        }),
-                    );
-                };
-            // The back buffer as the last frame left it, but where the moved
-            // pixels go next.
-            let stale = match &stale {
-                Damage::Full => vec![RECT {
+            // Inside the clip every pixel is copied or drawn again, including
+            // the strip the scroll uncovered. Restore only outside it.
+            let stale: &[RECT] = match &stale {
+                Damage::Full => &[RECT {
                     left: 0,
                     top: 0,
                     right: width as i32,
                     bottom: height as i32,
                 }],
-                Damage::Rects(rects) => rects.clone(),
+                Damage::Rects(rects) => rects,
             };
-            let mut restored = 0;
-            for rect in stale {
-                for piece in subtract_rect(rect, copied) {
-                    copy_box(target, (piece.left, piece.top), canvas, piece);
-                    restored += area(&piece);
+            for &rect in stale {
+                for piece in subtract_rect(rect, clip) {
+                    canvas.restore(ctx, target, piece, (0, 0), &mut self.work);
                 }
             }
-            copy_box(
+            canvas.restore(
+                ctx,
                 target,
-                (copied.left, copied.top),
-                canvas,
                 RECT {
                     left: copied.left - by.0,
                     top: copied.top - by.1,
                     right: copied.right - by.0,
                     bottom: copied.bottom - by.1,
                 },
+                by,
+                &mut self.work,
             );
-            self.work.copies += 2;
-            self.work.copy_pixels += restored + area(&copied);
         }
         report.step("scrollCopy");
         if !damage.is_empty() {
@@ -375,43 +353,31 @@ impl DirectXRenderer {
         for rect in &damage {
             change.add(*rect);
         }
+        let before_save = self.work.copy_pixels;
         {
             let devices = self.devices.as_ref().context("devices missing")?;
-            let r = self.resources.as_ref().context("resources missing")?;
+            let r = self.resources.as_mut().context("resources missing")?;
             let target = r.render_target.as_ref().context("render target missing")?;
-            let canvas = &r.scroll_copy.as_ref().context("scroll copy")?.canvas;
+            let canvas = &mut r.scroll_copy.as_mut().context("scroll copy")?.canvas;
             if let Damage::Rects(rects) = &change {
-                for rect in rects {
-                    unsafe {
-                        devices.device_context.CopySubresourceRegion(
-                            canvas,
-                            0,
-                            rect.left as u32,
-                            rect.top as u32,
-                            0,
-                            target,
-                            0,
-                            Some(&D3D11_BOX {
-                                left: rect.left as u32,
-                                top: rect.top as u32,
-                                front: 0,
-                                right: rect.right as u32,
-                                bottom: rect.bottom as u32,
-                                back: 1,
-                            }),
-                        );
-                    }
-                }
+                let save = if canvas.advance(clip, by) {
+                    &damage
+                } else {
+                    rects
+                };
+                canvas.save(&devices.device_context, target, save, &mut self.work);
             }
         }
         if chart_composition::diagnostics() {
             println!(
-                "{{\"event\":\"gpu-scroll-copy\",\"moved\":{},\"by\":[{},{}],\"copiedPixels\":{},\"drawnPixels\":{drawn},\"passes\":{}}}",
+                "{{\"event\":\"gpu-scroll-copy\",\"moved\":{},\"by\":[{},{}],\"copiedPixels\":{},\"drawnPixels\":{drawn},\"passes\":{},\"changePixels\":{},\"savedPixels\":{}}}",
                 plan.moved,
                 by.0,
                 by.1,
                 area(&copied),
                 damage.len(),
+                change.pixels(width, height),
+                self.work.copy_pixels - before_save,
             );
         }
         report.path = "scrolled";
@@ -454,6 +420,7 @@ impl DirectXRenderer {
         note: &ScrollNote,
         only: Option<RECT>,
     ) -> Result<()> {
+        let software = self.uses_software_device();
         let devices = self.devices.as_ref().context("devices missing")?;
         let r = self.resources.as_mut().context("resources missing")?;
         let opaque = matches!(background_appearance, WindowBackgroundAppearance::Opaque);
@@ -509,7 +476,12 @@ impl DirectXRenderer {
             r.recycle(previous.map(|copy| copy.ink));
             return Ok(());
         };
-        let canvas = match previous {
+        // The preceding complete frame already has every pixel outside the
+        // reported damage. A pooled texture after a large jump has frame 0.
+        let current = previous.as_ref().is_some_and(|copy| {
+            copy.frame != 0 && copy.frame + 1 == r.frames.drawn && copy.opaque == opaque
+        });
+        let mut canvas = match previous {
             Some(copy) => {
                 r.recycle(Some(copy.ink));
                 copy.canvas
@@ -541,18 +513,40 @@ impl DirectXRenderer {
                         "{{\"event\":\"gpu-scroll-texture\",\"action\":\"create\",\"bytes\":{bytes}}}"
                     );
                 }
-                canvas
+                Canvas::new(canvas)
             },
         };
         let target = r.render_target.as_ref().context("render target missing")?;
-        unsafe { devices.device_context.CopyResource(&canvas, target) };
-        self.work.copies += 1;
-        self.work.copy_pixels += u64::from(self.width) * u64::from(self.height);
+        let full = u64::from(self.width) * u64::from(self.height);
+        let before_save = self.work.copy_pixels;
+        // On WARP, copy only what changed since the last present, including
+        // the latest draw. Hardware does better with a single transfer and
+        // an unrotated texture for the next scroll after a pause.
+        if software
+            && current
+            && r.present_dirty.is_some()
+            && let Damage::Rects(rects) = &r.frames.unpresented
+            && rects.len() <= MAX_PASSES
+            && rects.iter().map(area).sum::<u64>() * 4 <= full * 3
+        {
+            canvas.save(&devices.device_context, target, rects, &mut self.work);
+        } else {
+            unsafe { devices.device_context.CopyResource(&canvas.texture, target) };
+            canvas = Canvas::new(canvas.texture);
+            self.work.copies += 1;
+            self.work.copy_pixels += full;
+        }
+        if chart_composition::diagnostics() {
+            println!(
+                "{{\"event\":\"gpu-scroll-refresh\",\"fullPixels\":{full},\"savedPixels\":{}}}",
+                self.work.copy_pixels - before_save,
+            );
+        }
         r.scroll_copy = Some(ScrollCopy {
             canvas,
             frame: r.frames.drawn,
             ink,
-            opaque: matches!(background_appearance, WindowBackgroundAppearance::Opaque),
+            opaque,
             active,
         });
         Ok(())

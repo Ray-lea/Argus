@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ops::Range;
 use std::time::Instant;
 
-use argus_core::monitors::{DeskStyle, Metric, Reading, Thresholds, ValueFormat};
+use argus_core::monitors::{DeskStyle, Metric, Reading, TaskbarStyle, Thresholds, ValueFormat};
 use argus_core::tr;
 use serde_json::Value;
 
@@ -220,7 +220,7 @@ pub struct Device<'a> {
     pub detail: String,
     /// Its name before its readings on the desktop monitor.
     pub name: String,
-    /// Before its readings on the taskbar: `C:`, `GPU2`, `WLAN`.
+    /// Before its readings on the taskbar: `C:`, `GPU0`, `WLAN`.
     pub short: String,
     sample: DeviceSample<'a>,
 }
@@ -276,6 +276,7 @@ pub fn devices<'a>(snapshot: Option<&'a argus_core::Snapshot>, kind: &str) -> Ve
         "gpu" => {
             let keys = distinct(hw.gpus.iter().map(|g| gpu_key(&g.info)).collect());
             let many = hw.gpus.len() > 1;
+            let prefix = argus_core::i18n::text("common.resource.gpu");
             hw.gpus
                 .iter()
                 .zip(keys)
@@ -289,9 +290,9 @@ pub fn devices<'a>(snapshot: Option<&'a argus_core::Snapshot>, kind: &str) -> Ve
                     ),
                     name: gpu_name(&sample.info.name),
                     short: if many {
-                        format!("GPU{}", index + 1)
+                        format!("{prefix}{index}")
                     } else {
-                        "GPU".into()
+                        prefix.clone()
                     },
                     sample: DeviceSample::Gpu(sample),
                 })
@@ -1338,8 +1339,7 @@ pub fn pair_history(timeline: &model::Timeline, pair: &[Trend; 2], count: usize)
     let [one, two] = pair
         .each_ref()
         .map(|trend| combined(timeline, trend, count));
-    let both = one.iter().chain(&two).copied().collect::<Vec<_>>();
-    match span(&both, pair[0].scale) {
+    match span_of(one.iter().chain(&two).flatten().copied(), pair[0].scale) {
         Some(span) => vec![scaled(&one, span), scaled(&two, span)],
         None => Vec::new(),
     }
@@ -1359,30 +1359,38 @@ pub fn desk_curve(timeline: &model::Timeline, gauge: &Gauge) -> Curve {
 /// `count` samples, oldest first; none where none is known.
 pub fn combined(timeline: &model::Timeline, trend: &Trend, count: usize) -> Vec<Option<f64>> {
     // Newest first, so that series of different lengths line up at the end.
-    let series = trend
-        .keys
-        .iter()
-        .filter_map(|key| timeline.points(key))
-        .map(|list| {
-            list.into_iter()
-                .rev()
-                .take(count)
-                .map(|(_, value)| value)
-                .collect::<Vec<_>>()
-        })
-        .collect::<Vec<_>>();
-    let length = series.iter().map(Vec::len).max().unwrap_or(0);
-    let mut values = (0..length)
-        .map(|index| {
-            let known = series
-                .iter()
-                .filter_map(|list| list.get(index).copied().flatten());
-            match trend.combine {
-                Combine::Sum => known.reduce(|a, b| a + b),
-                Combine::Max => known.reduce(f64::max),
+    let mut values = Vec::<Option<f64>>::new();
+    for key in &trend.keys {
+        // Read only the visible tail of each device's ring buffer. Process
+        // series, when requested, have separate timestamps and values.
+        let points;
+        let (head, tail) = if let Some(samples) = timeline.samples.get(key) {
+            samples.as_slices()
+        } else {
+            let Some(samples) = timeline.points(key) else {
+                continue;
+            };
+            points = samples;
+            (points.as_slice(), &[][..])
+        };
+        let len = count.min(head.len() + tail.len());
+        if len > values.len() {
+            values.resize(len, None);
+        }
+        for (slot, &(_, sample)) in values
+            .iter_mut()
+            .zip(head.iter().chain(tail).rev())
+            .take(len)
+        {
+            if let Some(value) = sample {
+                *slot = Some(match (*slot, trend.combine) {
+                    (None, _) => value,
+                    (Some(old), Combine::Sum) => old + value,
+                    (Some(old), Combine::Max) => old.max(value),
+                });
             }
-        })
-        .collect::<Vec<_>>();
+        }
+    }
     values.reverse();
     values
 }
@@ -1390,16 +1398,17 @@ pub fn combined(timeline: &model::Timeline, trend: &Trend, count: usize) -> Vec<
 /// Where 0 and 1 of a curve of `values` lie on `scale`; none when they
 /// cannot be told.
 pub fn span(values: &[Option<f64>], scale: Scale) -> Option<(f64, f64)> {
-    let known = values.iter().flatten().copied();
-    let (low, high) = known
-        .clone()
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), v| {
-            (low.min(v), high.max(v))
-        });
+    span_of(values.iter().flatten().copied(), scale)
+}
+
+fn span_of(known: impl Iterator<Item = f64>, scale: Scale) -> Option<(f64, f64)> {
+    let (low, high) = known.fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), v| {
+        (low.min(v), high.max(v))
+    });
     let (bottom, top) = match scale {
         Scale::Percent => (0., 100.),
         Scale::Of(total) => (0., total),
-        Scale::Peak(floor) => (0., known.fold(floor, f64::max)),
+        Scale::Peak(floor) => (0., floor.max(high)),
         // A span too small to see (a fixed clock) lies flat in the middle.
         Scale::Span if high - low > high.abs() * 0.01 => {
             let margin = (high - low) * 0.25;
@@ -1592,15 +1601,23 @@ pub fn with_swapped(
     groups
 }
 
-/// What each of `gauges` goes by on the taskbar without a name of its own,
-/// where its device shows anyway: a single value's parameter after a
-/// reading of its device ("Temp"), else its short name ("CPU"); a pair's
+/// What each of `gauges` goes by on the taskbar in `style` on `rows` rows
+/// without a name of its own: a single value's parameter after a reading of
+/// its device ("Temp"), else its short name ("CPU"); in labels, by where it
+/// stands, a column's first name naming its device (issue #553); a pair's
 /// short name, before its rates' marks (none for every disk or adapter).
-pub fn usual_names(gauges: &[Gauge]) -> Vec<String> {
-    taskbar_groups(gauges, None)
+pub fn usual_names(gauges: &[Gauge], style: TaskbarStyle, rows: u8) -> Vec<String> {
+    let groups = taskbar_groups(gauges, None);
+    let placed = match style {
+        TaskbarStyle::Labels => crate::taskbar_layout::label_tags(&groups, usize::from(rows)),
+        _ => vec![None; groups.len()],
+    };
+    groups
         .into_iter()
+        .zip(placed)
         .zip(gauges)
-        .map(|(group, gauge)| match group.cells.as_slice() {
+        .map(|((group, placed), gauge)| match group.cells.as_slice() {
+            [_] if let Some(tag) = placed => tag,
             [cell] if !cell.name.is_empty() => cell.name.clone(),
             [cell] => cell.label.clone(),
             _ => gauge.short.clone(),
@@ -1632,7 +1649,9 @@ pub fn panel_width(style: DeskStyle) -> f32 {
     match style {
         DeskStyle::List => 264.,
         DeskStyle::Curves => 280.,
-        DeskStyle::Gauges => 320.,
+        // Two tiles a row, each with room beside its ring for a name of
+        // six characters ("磁盘活动时间").
+        DeskStyle::Gauges => 336.,
     }
 }
 
@@ -2359,7 +2378,7 @@ mod tests {
         // Without names: the parameter after its device, a pair's marks
         // alone, else the short name.
         assert_eq!(
-            usual_names(&shown),
+            usual_names(&shown, TaskbarStyle::Capsules, 2),
             [
                 text("cpu.short"),
                 text("cpuTemperature.tag"),
@@ -2387,6 +2406,30 @@ mod tests {
         assert_eq!(cells(3), [(text("memory.short").as_str(), "")]);
         // The reading keeps its run: still one device with the CPU's.
         assert_eq!(groups[0].cells[0].run, groups[1].cells[0].run);
+    }
+
+    #[test]
+    fn a_reading_heading_a_column_of_labels_goes_by_its_devices_name() {
+        let snap = snapshot();
+        // On two rows the GPU's power opens a column of its own (issue #553).
+        let shown = gauges(
+            Some(&snap),
+            &plain(&[Metric::Memory, Metric::Gpu, Metric::GpuPower]),
+            false,
+        );
+        let text = |key: &str| argus_core::i18n::text(&format!("components.metric.{key}"));
+        let power = |style, rows| usual_names(&shown, style, rows).swap_remove(2);
+        assert_eq!(power(TaskbarStyle::Labels, 2), text("gpuPower.short"));
+        // In one row it stands after the GPU's share; elsewhere its colour
+        // names the device.
+        assert_eq!(power(TaskbarStyle::Labels, 1), text("gpuPower.tag"));
+        assert_eq!(power(TaskbarStyle::Capsules, 2), text("gpuPower.tag"));
+        // Under the GPU's share it goes by its own name on two rows too.
+        let under = gauges(Some(&snap), &plain(&[Metric::Gpu, Metric::GpuPower]), false);
+        assert_eq!(
+            usual_names(&under, TaskbarStyle::Labels, 2)[1],
+            text("gpuPower.tag")
+        );
     }
 
     #[test]
@@ -2510,10 +2553,6 @@ mod tests {
         assert_eq!(gpus[0].name, "RTX 4060 Laptop GPU");
         assert_eq!(gpus[1].name, "Intel UHD Graphics");
         assert_eq!(
-            (gpus[0].short.as_str(), gpus[1].short.as_str()),
-            ("GPU1", "GPU2")
-        );
-        assert_eq!(
             main_gpu_key(Some(&snapshot), &gpus).as_deref(),
             Some(gpus[0].key.as_str())
         );
@@ -2527,6 +2566,35 @@ mod tests {
             absent_name("gpu:NVIDIA GeForce RTX 4060"),
             "NVIDIA GeForce RTX 4060"
         );
+    }
+
+    #[test]
+    fn gpu_numbers_follow_the_sample_while_saved_readings_follow_the_device() {
+        crate::catalog::register();
+        let mut snapshot = several();
+        let gpus = devices(Some(&snapshot), "gpu");
+        let discrete = of(Metric::Gpu, &gpus[0]);
+        let integrated = of(Metric::Gpu, &gpus[1]);
+        let saved = [discrete, integrated, Reading::from(Metric::Gpu)];
+        let prefix = argus_core::i18n::text("common.resource.gpu");
+        for (discrete_index, integrated_index) in [(0, 1), (1, 0)] {
+            let shown = gauges(Some(&snapshot), &saved, false);
+            let groups = taskbar_groups(&shown, None);
+            for (slot, index) in [(0, discrete_index), (1, integrated_index)] {
+                let cell = &groups[slot].cells[0];
+                assert_eq!(cell.label, format!("{prefix}{index}"));
+                assert_eq!(cell.key, saved[slot].text());
+            }
+            assert_eq!(texts(&shown[2]), texts(&shown[0]));
+            assert_ne!(texts(&shown[2]), texts(&shown[1]));
+            assert_eq!(
+                shown[2].short,
+                argus_core::i18n::text("components.metric.gpu.short")
+            );
+            snapshot.hardware.gpus.reverse();
+        }
+        snapshot.hardware.gpus.truncate(1);
+        assert_eq!(devices(Some(&snapshot), "gpu")[0].short, prefix);
     }
 
     #[test]
@@ -2580,10 +2648,8 @@ mod tests {
                 .label,
             "↓"
         );
-        assert_eq!(
-            (texts(&shown[2]), shown[2].short.as_str()),
-            (vec!["7%".to_owned()], "GPU2")
-        );
+        assert_eq!(texts(&shown[2]), ["7%"]);
+        assert_eq!(shown[2].short, gpus[1].short);
         assert_eq!(texts(&shown[3]), ["2 KB/s", "0 KB/s"]);
         assert_eq!(texts(&shown[4]), ["60%"]);
         assert_eq!(texts(&shown[5]), ["40%"]);
@@ -2685,6 +2751,32 @@ mod tests {
             arranged(&with_metrics(&order, &[Metric::Battery, Metric::Uptime]))[0].metrics,
             [Metric::Battery, Metric::Uptime, Metric::BatteryPower]
         );
+    }
+
+    #[test]
+    fn combined_curves_align_wrapped_series_and_keep_gaps() {
+        let mut timeline = model::Timeline::new();
+        let mut first = std::collections::VecDeque::with_capacity(4);
+        first.extend([(0., None), (1., Some(1.)), (2., Some(2.)), (3., None)]);
+        first.pop_front();
+        first.push_back((4., Some(4.)));
+        timeline.samples.insert(model::SeriesKey::SystemCpu, first);
+        timeline.samples.insert(
+            model::SeriesKey::TotalsGpu,
+            [(2., Some(3.)), (3., None), (4., Some(1.))].into(),
+        );
+        let mut trend = Trend::new(
+            vec![model::SeriesKey::TotalsGpu, model::SeriesKey::SystemCpu],
+            Combine::Sum,
+            Scale::Percent,
+        );
+        assert_eq!(
+            combined(&timeline, &trend, 8),
+            [Some(1.), Some(5.), None, Some(5.)]
+        );
+        trend.combine = Combine::Max;
+        assert_eq!(combined(&timeline, &trend, 3), [Some(3.), None, Some(4.)]);
+        assert!(combined(&timeline, &trend, 0).is_empty());
     }
 
     #[test]

@@ -39,6 +39,8 @@ use composition_overlay::CompositionOverlay;
 
 #[path = "scene_cache.rs"]
 mod scene_cache;
+#[path = "scroll_canvas.rs"]
+mod scroll_canvas;
 #[path = "scroll_copy.rs"]
 mod scroll_copy;
 #[cfg(debug_assertions)]
@@ -986,7 +988,7 @@ impl DirectComposition {
                         cover.AddVisual(&old, false, None)?;
                         cover.AddVisual(&first, true, &old)?;
                         comp_target.SetRoot(&cover)?;
-                        comp_device.Commit()?;
+                        crate::ui_activity::commit(|| comp_device.Commit())?;
                         for _ in 0..TAKEOVER_PASSES {
                             if windows::Win32::Graphics::Dwm::DwmFlush().is_err() {
                                 break;
@@ -994,7 +996,7 @@ impl DirectComposition {
                         }
                     }
                     comp_target.SetRoot(&visual)?;
-                    comp_device.Commit()?;
+                    crate::ui_activity::commit(|| comp_device.Commit())?;
                     Some(visual)
                 } else {
                     // A native swap chain already presents into the HWND.

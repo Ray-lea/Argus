@@ -95,7 +95,7 @@
     "pause": "İşlemler veya Performans'ta güncellemeleri duraklatmak için basılı tutun; önceki duruma dönmek için bırakın.",
     "end": "Seçili işlemi veya uygulama grubunu onayla sonlandırın.",
     "taskManager": "Görev Yöneticisi değiştirmesi etkinken Argus'u açın.",
-    "close": "Başvuruyu kapat",
+    "close": "Kılavuzu kapat",
     "table": "Bir liste odaktayken",
     "select": "Önceki / sonraki öğeyi seç",
     "page": "Bir sayfa yukarı / aşağı seç",
@@ -110,7 +110,7 @@
     "copyDetails": "Seçimin ayrıntılarını kopyala",
     "endTable": "İşlemler: seçimi onayla sonlandır",
     "endDirect": "İşlemler: seçimi onay olmadan sonlandır",
-    "clear": "Seçimi temizle; etkin bir işlem araması varsa önce onu temizle.",
+    "clear": "Seçimi temizle; etkin bir işlem araması varsa önce onu temizle. Temizlenecek bir şey yoksa pencereyi görev çubuğuna simge durumuna küçült.",
     "scrollSideways": "İşaretçi bir listenin üzerindeyken diğer sütunlara yana kaydır",
     "history": "Geçmiş grafiği odaktayken",
     "time": "Önceki / sonraki zaman noktasını seç",
@@ -296,7 +296,8 @@
     "acceleration": {
       "title": "Donanım hızlandırma",
       "desc": "Kapalıyken arayüzü GPU yerine CPU çizer ve CPU kullanımı artar.",
-      "error": "Donanım hızlandırma değiştirilemedi: {error}"
+      "error": "Donanım hızlandırma değiştirilemedi: {error}",
+      "recovery": "Önceki başlatma arayüz çizilirken kesildi. Bu oturumda CPU kullanılıyor. Sorun tekrarlanırsa donanım hızlandırmayı kapatın."
     },
     "gpu": {
       "title": "İşleme GPU'su",
@@ -505,7 +506,7 @@
       "upToDate": "Argus güncel",
       "available": "Yeni sürüm kullanılabilir: {version}",
       "downloading": "{version} indiriliyor",
-      "downloadingPercent": "{version} indiriliyor · {percent}%",
+      "downloadingPercent": "{version} indiriliyor · %{percent}",
       "ready": "Argus {version} hazır",
       "installing": "{version} yükleyicisi başlatılıyor…",
       "error": "Güncelleme başarısız"
@@ -656,6 +657,7 @@
     "title": "Çekirdek sensörleri",
     "desc": "CPU sıcaklığını, çekirdek başına frekans ve voltajları, güç sınırlarını ve anakart fan hızlarını okur. Önce ayrıcalıklı hizmeti etkinleştirin. PawnIO sürücüsünü yüklemek, güncellemek veya başlatmak için yönetici izni gerekir. Bunu kapatmak, Argus'un çekirdek sensörü toplamasını durdurur ve sürücüyü yüklü bırakır.",
     "off": "Kapalı; Windows sensörleri kullanılabilir olmaya devam eder.",
+    "resume": "PawnIO kurulumu tamamlanmadı. Diğer uygulamalar da sensör verilerini alamayabilir. Windows yeniden başladıktan sonra çekirdek sensörlerini tekrar açın.",
     "driver": "PawnIO web sitesi",
     "preparing": "Sürücü hazırlanıyor. Gösterilirse yönetici istemini tamamlayın; ilk yükleme bir paket indirir.",
     "needService": "Önce ayrıcalıklı hizmeti yükleyin, ardından bunu etkinleştirin."
@@ -677,7 +679,7 @@
   },
   "appearance": {
     "scaleTitle": "Arayüz ölçeği",
-    "scaleDesc": "Metinleri, simgeleri ve denetimleri 80% ile 150% arasında yeniden boyutlandırın.",
+    "scaleDesc": "Metinleri, simgeleri ve denetimleri %80 ile %150 arasında yeniden boyutlandırın.",
     "fontTitle": "Yazı tipi boyutu",
     "fontDesc": "Temel yazı tipi boyutu: 11–20 px. Başlıklar ve ikincil metin orantılı olarak ölçeklenir.",
     "familyTitle": "Arayüz yazı tipi",
@@ -780,5 +782,9 @@
       "apply": "Yapılandırma içe aktarılamadı: {error}",
       "restart": "Yapılandırma içe aktarıldı ancak Argus yeniden başlatılamadı: {error}"
     }
+  },
+  "confirmEnd": {
+    "title": "Görevi sonlandırmadan önce onayla",
+    "desc": "Kapalıyken bir görevi veya işlem ağacını sonlandırmak sormadan hemen uygulanır."
   }
 }

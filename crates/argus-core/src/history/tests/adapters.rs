@@ -1,5 +1,7 @@
 //! Process GPU use by adapter: recorded where a day has two or more
 //! adapters, and read back alike from frames, summaries and merged minutes.
+//! A process on an adapter the day does not record keeps its GPU use.
+
 use super::*;
 use crate::gpu_process::GpuEngineUsage;
 use crate::hardware::{GpuInfo, GpuStats};
@@ -194,4 +196,88 @@ fn use_before_a_second_adapter_stays_untold() {
     assert!(close(Some(game.gpu_untold), 30.), "{game:?}");
     assert!(close(on(&game.gpu_adapters, &id), 32.), "{game:?}");
     fs::remove_dir_all(dir).unwrap();
+}
+
+fn two_gpu_hardware() -> Hardware {
+    let g0 = Arc::new(GpuInfo {
+        id: "101".into(),
+        name: "Contoso Integrated".into(),
+        history_id: Some("PCI\\VEN_8086&DEV_A780\\1".into()),
+        ..Default::default()
+    });
+    let g1 = Arc::new(GpuInfo {
+        id: "202".into(),
+        name: "Contoso Discrete".into(),
+        history_id: Some("PCI\\VEN_10DE&DEV_2684\\1".into()),
+        ..Default::default()
+    });
+    Hardware {
+        gpus: vec![
+            GpuStats {
+                info: g0,
+                util: 5.0,
+                ..Default::default()
+            },
+            GpuStats {
+                info: g1,
+                util: 12.0,
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    }
+}
+
+#[test]
+fn a_recorded_gpu_number_requires_one_live_match_even_for_identical_models() {
+    let mut hw = two_gpu_hardware();
+    let name = hw.gpus[0].info.name.clone();
+    Arc::get_mut(&mut hw.gpus[1].info).unwrap().name = name;
+    let id = gpu_id(&hw, &hw.gpus[0]).unwrap();
+    let id = std::str::from_utf8(&id).unwrap();
+    assert_eq!(gpu_index(&hw, id), Some(0));
+    hw.gpus.reverse();
+    assert_eq!(gpu_index(&hw, id), Some(1));
+    let removed = hw.gpus.pop().unwrap();
+    assert_eq!(gpu_index(&hw, id), None);
+    hw.gpus.extend([removed.clone(), removed]);
+    assert_eq!(gpu_index(&hw, id), None);
+}
+
+#[test]
+fn a_process_on_an_unrecorded_adapter_keeps_its_gpu_use_in_sealed_chunks() {
+    let base = DAY * DAY_MS;
+    for (tag, frame_count) in [("unsealed", 2usize), ("sealed", 5usize)] {
+        let dir = temp_dir(&format!("adapters-unrecorded-{tag}"));
+        let mut rec = HistoryRecorder::new(dir.clone());
+        for i in 0..=frame_count {
+            let mut idd = proc(42, "idd_display.exe", 2.0, 16 << 20);
+            idd.gpu = 18.0;
+            idd.gpu_engines = vec![GpuEngineUsage {
+                id: "999:0:0".into(),
+                name: "3D".into(),
+                util: 18.0,
+            }];
+            let worker = proc(43, "worker.exe", 9.0, 32 << 20);
+            let mut snap = snapshot(base + (i as i64) * FRAME_MS, 14.0, vec![idd, worker]);
+            snap.hardware = two_gpu_hardware();
+            rec.record(&snap);
+        }
+        drop(rec);
+
+        for i in 0..frame_count {
+            let f = frame(&dir, base + (i as i64) * FRAME_MS)
+                .unwrap_or_else(|| panic!("missing frame {i} in {tag}"));
+            let idd_row = f
+                .processes
+                .iter()
+                .find(|p| p.name == "idd_display.exe")
+                .expect("idd_display.exe lost");
+            assert!(idd_row.gpu_adapters.is_empty());
+            assert_eq!(idd_row.gpu_untold, 0.0);
+            assert!((idd_row.gpu - 18.0).abs() < 0.2);
+            assert!(f.processes.iter().any(|p| p.name == "worker.exe"));
+        }
+        let _ = fs::remove_dir_all(dir);
+    }
 }

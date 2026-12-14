@@ -348,6 +348,10 @@
     "ioOtherOpsTotal": {
       "label": "累计其他 I/O 次数",
       "title": "进程生存期内累计的其他 I/O 操作数。"
+    },
+    "type": {
+      "label": "类型",
+      "title": "系统任务管理器的分类：应用、后台进程或 Windows 进程。"
     }
   },
   "noMatch": "没有与“{query}”匹配的进程",
@@ -456,6 +460,7 @@
     "hide": "隐藏“{name}”列",
     "description": "拖动右侧列表项或表头可调整列顺序。",
     "networkUnavailable": "已选网络列将在采集可用时显示。",
+    "networkSlotsFull": "Windows 的事件跟踪会话名额已满，暂时无法统计逐进程网络流量。Argus 会自动重试；其他程序遗留的会话也会占用名额，重新启动计算机可释放。",
     "gpuUnavailable": "未检测到 GPU，已选 GPU 列暂不显示。",
     "category": {
       "general": "基本信息",
@@ -531,6 +536,15 @@
     "maximize": "最大化",
     "close": "关闭窗口",
     "copyTitle": "复制标题"
+  },
+  "type": {
+    "apps": "应用",
+    "background": "后台进程",
+    "windows": "Windows 进程"
+  },
+  "appMark": {
+    "windows": "应用：有 {count} 个任务栏窗口",
+    "suspended": "应用：已被 Windows 挂起"
   },
   "featured": {
     "title": "关注的进程",

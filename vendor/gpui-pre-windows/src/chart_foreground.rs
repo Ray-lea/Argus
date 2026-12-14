@@ -17,6 +17,19 @@ fn union(a: RECT, b: RECT) -> RECT {
     }
 }
 
+fn intersection(a: RECT, b: RECT) -> Option<RECT> {
+    frame_damage::overlaps(&a, &b).then_some(RECT {
+        left: a.left.max(b.left),
+        top: a.top.max(b.top),
+        right: a.right.min(b.right),
+        bottom: a.bottom.min(b.bottom),
+    })
+}
+
+fn baked_damage(baked: &[RECT], dirty: RECT) -> impl Iterator<Item = RECT> + '_ {
+    baked.iter().filter_map(move |&r| intersection(dirty, r))
+}
+
 fn pixels(rect: RECT) -> u64 {
     (rect.right - rect.left) as u64 * (rect.bottom - rect.top) as u64
 }
@@ -38,11 +51,13 @@ fn overlay_bounds(ink: RECT, width: u32, height: u32) -> RECT {
     }
 }
 
-/// A hardware overlay contains only foreground ink. Changing a readout in
-/// it leaves the scrolling sheets and the pixels they were blended over valid.
+/// Changing a readout in a foreground overlay leaves the underlying
+/// scrolling sheets and their backdrop valid.
 pub(super) struct Overlay {
     pub ink: scene_cache::Snapshot,
     bitmap: IDCompositionSurface,
+    /// WARP blends the ink outside the moving clips into the backdrop.
+    baked: Vec<RECT>,
     scratch: Option<ForegroundTexture>,
     pub(super) readouts: readout::Readouts,
 }
@@ -52,11 +67,13 @@ impl Overlay {
         scene: &Scene,
         batches: &[PrimitiveBatch],
         bitmap: Option<&(FrameKey, IDCompositionSurface)>,
+        baked: Vec<RECT>,
         readouts: readout::Readouts,
     ) -> Option<Self> {
         Some(Self {
             ink: scene_cache::Snapshot::new(scene, batches)?,
             bitmap: bitmap?.1.clone(),
+            baked,
             scratch: None,
             readouts,
         })
@@ -128,6 +145,11 @@ impl OverlayPatch {
         let previous = resources.prefix_snapshot.as_ref()?;
         let backdrop = match prefix.repair(previous, w, h, fresh)? {
             Repair::Unchanged => None,
+            // A plain prefix copy would erase foreground pixels already
+            // blended into the backdrop. Reinstall the split tree instead.
+            Repair::Region(_) if !overlay.baked.is_empty() => {
+                return Self::rejected("split-prefix");
+            }
             Repair::Region(rect)
                 if backdrop_patch_clear(rect, &tree.clips, None)
                     || prefix.matches_in(previous, &tree.clips, w, h, fresh) =>
@@ -138,17 +160,15 @@ impl OverlayPatch {
         };
         let (foreground, dots) =
             readout::split(scene, &foreground, bounds, &overlay.readouts, fresh)
+                .filter(|(_, dots)| {
+                    dots.iter()
+                        .all(|dot| backdrop_patch_clear(dot.rect, &overlay.baked, None))
+                })
                 .unwrap_or((foreground, Vec::new()));
         let ink = Snapshot::new(scene, &foreground)?;
         let dirty = match ink.repair(&overlay.ink, w, h, fresh)? {
             Repair::Unchanged => None,
-            Repair::Region(rect) => Some(RECT {
-                left: rect.left.max(bounds.left),
-                top: rect.top.max(bounds.top),
-                right: rect.right.min(bounds.right),
-                bottom: rect.bottom.min(bounds.bottom),
-            })
-            .filter(|r| r.left < r.right && r.top < r.bottom),
+            Repair::Region(rect) => intersection(rect, bounds),
         };
         Some(Self {
             backdrop,
@@ -170,9 +190,12 @@ impl DirectXRenderer {
     ) -> Result<()> {
         if diagnostics() {
             println!(
-                "{{\"event\":\"gpu-chart-overlay-patch\",\"foregroundPixels\":{},\"backdropPixels\":{},\"readoutDots\":{}}}",
+                "{{\"event\":\"gpu-chart-overlay-patch\",\"foregroundPixels\":{},\"backdropPixels\":{},\"bakedPixels\":{},\"readoutDots\":{}}}",
                 patch.dirty.map_or(0, pixels),
                 patch.backdrop.map_or(0, pixels),
+                patch.dirty.map_or(0, |r| baked_damage(&overlay.baked, r)
+                    .map(pixels)
+                    .sum::<u64>()),
                 patch.dots.len(),
             );
         }
@@ -233,6 +256,30 @@ impl DirectXRenderer {
             }
             Ok(())
         })?;
+        // The tooltip can cross a chart edge. Draw its other half into
+        // the backdrop from the same clean prefix used to install the tree.
+        // The baked regions are already in the bitmap's handoff damage.
+        for rect in baked_damage(&overlay.baked, dirty) {
+            let charts = &self
+                .direct_composition
+                .as_ref()
+                .context("chart compositor")?
+                .charts;
+            let prefix = self
+                .resources
+                .as_ref()
+                .and_then(|r| r.prefix_view.as_ref())
+                .context("chart prefix view")?;
+            let output = charts.output.as_ref().context("chart backdrop output")?;
+            charts.filter.as_ref().context("chart filter")?.foreground(
+                &output.bitmap.surface,
+                devices,
+                prefix,
+                &scratch.view,
+                scratch.origin,
+                rect,
+            )?;
+        }
         overlay.scratch = Some(scratch);
         Ok(())
     }
@@ -540,7 +587,7 @@ pub(super) fn plan(
 
 #[cfg(test)]
 mod tests {
-    use super::{Foreground, RECT, overlay_bounds};
+    use super::{Foreground, RECT, baked_damage, overlay_bounds};
 
     fn rect(left: i32, top: i32, right: i32, bottom: i32) -> RECT {
         RECT {
@@ -549,6 +596,18 @@ mod tests {
             right,
             bottom,
         }
+    }
+
+    #[test]
+    fn split_foreground_repairs_only_the_baked_part_of_a_tooltip() {
+        let bounds = rect(0, 0, 200, 100);
+        let clips = [rect(20, 30, 100, 90), rect(120, 30, 200, 90)];
+        let (_, baked) = super::split_by_clips(bounds, &clips, 64).unwrap();
+        let changes = |dirty| baked_damage(&baked, dirty).collect::<Vec<_>>();
+        assert!(changes(clips[0]).is_empty());
+        // Both corners are in charts, but the erased span crosses a gap.
+        assert_eq!(changes(rect(95, 40, 125, 50)), [rect(100, 40, 120, 50)]);
+        assert_eq!(changes(rect(120, 29, 140, 50)), [rect(120, 29, 140, 30)]);
     }
 
     #[test]
