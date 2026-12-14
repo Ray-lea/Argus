@@ -31,6 +31,7 @@ pub mod section_search;
 pub mod selection;
 pub mod sensor_gap;
 pub mod taskbar_layout;
+pub mod type_ahead;
 pub mod units;
 pub mod update_notice;
 pub mod value_format;

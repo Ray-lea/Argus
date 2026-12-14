@@ -1883,6 +1883,45 @@ impl Desktop {
             cx.stop_propagation();
             return;
         }
+        // A letter or digit on the services list selects the next service
+        // whose name begins with it, a Chinese name by its pinyin, as the
+        // Services console does (issue #250).
+        if self.nav.page == Page::Services
+            && !typing
+            && !m.control
+            && !m.alt
+            && !m.platform
+            && let Some(typed) = event.keystroke.key_char.as_deref()
+            && let [typed] = typed.chars().collect::<Vec<_>>()[..]
+            && typed.is_ascii_alphanumeric()
+        {
+            let initials = self
+                .process
+                .rows
+                .iter()
+                .map(|row| {
+                    row.section
+                        .is_none()
+                        .then(|| argus_view_logic::type_ahead::initial(&row.title))
+                        .flatten()
+                })
+                .collect::<Vec<_>>();
+            let selected = self
+                .process
+                .selected
+                .get(&self.nav.page)
+                .and_then(|key| self.process.rows.iter().position(|r| &r.key == key));
+            if let Some(index) =
+                argus_view_logic::type_ahead::next_match(&initials, selected, typed)
+            {
+                let key = self.process.rows[index].key.clone();
+                self.process.last_select = None;
+                self.act(FrontendAction::Select(key.clone()), window, cx);
+                self.bring_into_view(key, ScrollStrategy::Nearest, cx);
+            }
+            cx.stop_propagation();
+            return;
+        }
         // Typing a letter or digit on the process list starts or extends a search.
         if self.nav.page == Page::Processes
             && !m.control
