@@ -1784,11 +1784,14 @@ impl Worker {
                 taskbar: self.taskbar_root(),
             }));
         }
+        let dock_cross = geometry.dock_glass.map(|glass| {
+            (glass[0] - bar[0], glass[1] - bar[1], glass[2] - glass[0], glass[3] - glass[1])
+        });
         let (x, y, width, height) = match band {
-            Some(band) if vertical => (0, at - band.inner[1], band.size[0], band.size[1]),
-            Some(band) => (at - band.inner[0], 0, band.size[0], band.size[1]),
-            None if vertical => (0, at, layout.width, layout.height),
-            None => (at, 0, layout.width, layout.height),
+            Some(band) if vertical => (dock_cross.map_or(0, |cross| cross.0), at - band.inner[1], band.size[0], band.size[1]),
+            Some(band) => (at - band.inner[0], dock_cross.map_or(0, |cross| cross.1), band.size[0], band.size[1]),
+            None if vertical => (dock_cross.map_or(0, |cross| cross.0), at, dock_cross.map_or(layout.width, |cross| cross.2), layout.height),
+            None => (at, dock_cross.map_or(0, |cross| cross.1), layout.width, dock_cross.map_or(layout.height, |cross| cross.3)),
         };
         let placed = (x, y, width, height);
         let on_top = unsafe { GetWindow(host, GW_CHILD) }.ok() == Some(window);
@@ -2822,6 +2825,7 @@ mod tests {
         let monitor = Monitor {
             shared: Arc::new(Shared {
                 state: Mutex::new(State {
+                    host_kind: TaskbarHost::default(),
                     place: TaskbarPlace::default(),
                     offsets: TaskbarOffsets::default(),
                     look: Look::default(),
