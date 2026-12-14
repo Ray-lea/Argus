@@ -782,5 +782,9 @@
       "apply": "Konfiguration konnte nicht importiert werden: {error}",
       "restart": "Die Konfiguration wurde importiert, aber Argus konnte nicht neu gestartet werden: {error}"
     }
+  },
+  "confirmEnd": {
+    "title": "Vor dem Beenden eines Tasks bestätigen",
+    "desc": "Wenn deaktiviert, werden Tasks und Prozessstrukturen ohne Rückfrage sofort beendet."
   }
 }

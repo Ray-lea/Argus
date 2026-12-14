@@ -782,5 +782,9 @@
       "apply": "Yapılandırma içe aktarılamadı: {error}",
       "restart": "Yapılandırma içe aktarıldı ancak Argus yeniden başlatılamadı: {error}"
     }
+  },
+  "confirmEnd": {
+    "title": "Görevi sonlandırmadan önce onayla",
+    "desc": "Kapalıyken bir görevi veya işlem ağacını sonlandırmak sormadan hemen uygulanır."
   }
 }

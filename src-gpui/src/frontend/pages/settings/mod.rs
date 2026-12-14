@@ -353,6 +353,24 @@ impl Desktop {
                     "settings.holdOrder.desc",
                     vec![hold],
                 ));
+                let confirm_end = self.toggle(
+                    "confirmEnd",
+                    label("settings.confirmEnd.title"),
+                    self.prefs.get(dialogs::CONFIRM_END, true),
+                    false,
+                    |this, on, window, cx| {
+                        this.preference(dialogs::CONFIRM_END, json!(on), window, cx);
+                    },
+                    window,
+                    cx,
+                );
+                cards.push(self.setting_text(
+                    "confirmEnd",
+                    "EndIcon",
+                    "settings.confirmEnd.title",
+                    "settings.confirmEnd.desc",
+                    vec![confirm_end],
+                ));
                 cards.push(self.leak_setting(window, cx));
             }
             "startup" => {

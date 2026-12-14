@@ -1863,7 +1863,9 @@ impl Desktop {
             && (key == "delete" || (m.alt && !m.shift && key == "e"))
         {
             self.open_selected_action("end", window, cx);
-            if key == "delete" && m.shift {
+            // Shift+Delete ends it without asking; so does Delete when the
+            // dialog no longer asks (`dialogs::CONFIRM_END`), having done so.
+            if key == "delete" && m.shift && self.prefs.get(super::dialogs::CONFIRM_END, true) {
                 self.confirm_dialog(window, cx);
             }
             return;

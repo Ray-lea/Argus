@@ -790,5 +790,9 @@
       "apply": "Impossible d’importer la configuration : {error}",
       "restart": "La configuration a été importée, mais Argus n’a pas pu redémarrer : {error}"
     }
+  },
+  "confirmEnd": {
+    "title": "Confirmer avant de mettre fin à une tâche",
+    "desc": "Désactivé, la fin d'une tâche ou d'une arborescence de processus s'applique immédiatement, sans confirmation."
   }
 }

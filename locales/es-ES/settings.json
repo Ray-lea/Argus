@@ -790,5 +790,9 @@
       "apply": "No se pudo importar la configuración: {error}",
       "restart": "Se ha importado la configuración, pero no se pudo reiniciar Argus: {error}"
     }
+  },
+  "confirmEnd": {
+    "title": "Confirmar antes de finalizar una tarea",
+    "desc": "Si se desactiva, finalizar una tarea o un árbol de procesos se aplica de inmediato sin preguntar."
   }
 }

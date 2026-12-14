@@ -758,5 +758,9 @@
       "apply": "无法导入配置：{error}",
       "restart": "配置已导入，但无法重新启动 Argus：{error}"
     }
+  },
+  "confirmEnd": {
+    "title": "结束进程前确认",
+    "desc": "关闭后，结束进程或进程树时不再询问，立即执行。"
   }
 }

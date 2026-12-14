@@ -23,6 +23,10 @@ use gpui_kit::component::dialog::Dialog;
 use widgets::{ButtonExt, Field, Tone};
 pub(super) use widgets::{Handler, ToastKind};
 
+/// The preference that asks before ending a process (on by default); off,
+/// ending one takes effect at once (issue #414).
+pub(in crate::frontend) const CONFIRM_END: &str = "confirmEndProcess";
+
 impl Desktop {
     pub(in crate::frontend) fn open_selected_action(
         &mut self,
@@ -460,6 +464,9 @@ impl Desktop {
             .filter_map(Value::as_str)
             .map(str::to_owned)
             .collect::<Vec<_>>();
+        // Ending a process without asking, where the setting allows it (issue
+        // #414): the dialog opens and confirms at once, as Shift+Delete does.
+        let at_once = matches!(kind, "end" | "endTree") && !self.prefs.get(CONFIRM_END, true);
         let id = self.present(
             Modal {
                 id: 0,
@@ -482,6 +489,10 @@ impl Desktop {
             window,
             cx,
         );
+        if at_once {
+            self.confirm_dialog(window, cx);
+            return;
+        }
         if kind == "onboarding" {
             self.request(
                 crate::app_command::AppCommand::PrivilegedServiceStatus,

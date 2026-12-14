@@ -782,5 +782,9 @@
       "apply": "Could not import configuration: {error}",
       "restart": "Configuration imported, but Argus could not restart: {error}"
     }
+  },
+  "confirmEnd": {
+    "title": "Confirm before ending a task",
+    "desc": "When off, ending a task or process tree takes effect at once without asking."
   }
 }
