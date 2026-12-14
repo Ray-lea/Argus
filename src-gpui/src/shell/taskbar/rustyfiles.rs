@@ -8,6 +8,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     ClientToScreen, EnumWindows, GetClientRect, GetPropW, IsWindow, RemovePropW, SetPropW,
 };
 use windows::core::w;
+use windows::Win32::System::SystemInformation::GetTickCount64;
 
 const VERSION_PROP: windows::core::PCWSTR = w!("RustyFiles.Dock.OverlayHostVersion");
 const RIGHT_PROP: windows::core::PCWSTR = w!("RustyFiles.Dock.RightIsland");
@@ -17,6 +18,7 @@ const Y_PROP: windows::core::PCWSTR = w!("RustyFiles.Dock.SlotY");
 const WIDTH_PROP: windows::core::PCWSTR = w!("RustyFiles.Dock.SlotWidth");
 const HEIGHT_PROP: windows::core::PCWSTR = w!("RustyFiles.Dock.SlotHeight");
 const REQUEST_PROP: windows::core::PCWSTR = w!("RustyFiles.Dock.OverlayRequestWidth");
+const HEARTBEAT_PROP: windows::core::PCWSTR = w!("RustyFiles.Dock.OverlayRequestHeartbeat");
 const REQUEST_WIDTH: usize = 180;
 
 /// A discovered RustyFiles primary right-island host and its reserved slot.
@@ -44,7 +46,9 @@ unsafe extern "system" fn visit(hwnd: HWND, data: LPARAM) -> BOOL {
     // Ask RustyFiles to reserve a lane. The dock polls this property and
     // publishes the resulting slot geometry after its next layout pass.
     let request = HANDLE((REQUEST_WIDTH + 1) as *mut std::ffi::c_void);
+    let heartbeat = HANDLE((unsafe { GetTickCount64() } as usize + 1) as *mut std::ffi::c_void);
     let _ = unsafe { SetPropW(hwnd, REQUEST_PROP, request) };
+    let _ = unsafe { SetPropW(hwnd, HEARTBEAT_PROP, heartbeat) };
 
     let slot = (|| {
         let x = i32::try_from(property(hwnd, X_PROP)?).ok()?;
@@ -97,6 +101,7 @@ pub(super) fn find() -> Option<Host> {
 pub(super) fn clear_request(hwnd: HWND) {
     unsafe {
         let _ = RemovePropW(hwnd, REQUEST_PROP);
+        let _ = RemovePropW(hwnd, HEARTBEAT_PROP);
     }
 }
 
