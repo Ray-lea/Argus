@@ -48,6 +48,7 @@ mod flags;
 mod input;
 mod offset;
 mod parts;
+mod rustyfiles;
 
 pub(crate) use adjust::{Adjust, Adjusted};
 pub(crate) use offset::{Reach, watch as watch_reach};
