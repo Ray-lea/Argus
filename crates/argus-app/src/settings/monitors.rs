@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use argus_core::monitors::{
     DeskGrouping, DeskLayout, DeskStyle, DesktopMonitor, Limit, MAX_AVERAGE, MONITOR_OPACITIES,
-    Metric, Reading, TaskbarMonitor, TaskbarPlace, TaskbarSize, TaskbarStyle, Thresholds,
+    Metric, Reading, TaskbarHost, TaskbarMonitor, TaskbarPlace, TaskbarSize, TaskbarStyle, Thresholds,
     ValueFormat, font_family, taskbar_names, taskbar_swapped,
 };
 use serde::{Deserialize, Serialize};
