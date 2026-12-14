@@ -262,7 +262,7 @@
     },
     "host": {
       "title": "Host",
-      "desc": "Choose where the monitor is rendered. RustyFiles reserves a dedicated slot in its dock while this host is selected.",
+      "desc": "Choose where the monitor is rendered. While RustyFiles is running, it reserves a dedicated slot in its dock.",
       "windows": "Windows taskbar",
       "rustyFiles": "RustyFiles dock"
     },
