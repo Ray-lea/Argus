@@ -35,8 +35,19 @@ pub type Curve = Vec<Vec<f32>>;
 
 // ---- Stable device keys ---------------------------------------------------------
 
+/// Bus component of a persisted disk key. Keep iSCSI under the former
+/// catch-all bus name so existing monitor readings and rail preferences match.
+fn disk_key_bus(bus: &str) -> &str {
+    if bus == "iscsi" { "other" } else { bus }
+}
+
 pub fn disk_key(info: &argus_core::hardware::DiskInfo) -> String {
-    format!("disk:{}|{}|{}", info.bus, info.model, info.size)
+    format!(
+        "disk:{}|{}|{}",
+        disk_key_bus(info.bus),
+        info.model,
+        info.size
+    )
 }
 
 pub fn nic_key(info: &argus_core::hardware::NicInfo) -> String {
@@ -66,7 +77,7 @@ pub fn stable_key(kind: &str, info: &Value) -> String {
     match kind {
         "disk" => format!(
             "disk:{}|{}|{}",
-            field(info, "bus"),
+            disk_key_bus(field(info, "bus")),
             field(info, "model"),
             info["size"].as_u64().unwrap_or(0)
         ),
@@ -1931,6 +1942,13 @@ mod tests {
         };
         assert_eq!(stable_key("disk", &disk(2)), stable_key("disk", &disk(5)));
         assert_eq!(stable_key("disk", &disk(2)), "disk:usb|Portable SSD|1000");
+        let iscsi = disk_info(2, "iscsi", "SYNOLOGY Storage", 4_398_046_511_104, vec![]);
+        let info = serde_json::to_value(&iscsi).unwrap();
+        assert_eq!(
+            disk_key(&iscsi),
+            "disk:other|SYNOLOGY Storage|4398046511104"
+        );
+        assert_eq!(stable_key("disk", &info), disk_key(&iscsi));
         let nic = |luid: &str, name: &str| json!({"id": luid, "name": name, "description": "Tunnel Adapter"});
         assert_eq!(
             stable_key("network", &nic("1688849860263936", "Tunnel")),
