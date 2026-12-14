@@ -48,6 +48,8 @@ pub(in crate::frontend) struct ProcessPageState {
     pub user_folds: HashSet<String>,
     pub rows: Arc<Vec<Row>>,
     pub rows_epoch: u64,
+    /// The latest sample arrived while the main process table was hidden.
+    pub rows_deferred: bool,
     /// Process list as automatic column widths measure it (`tables::WidthRows`).
     pub width_rows: Option<tables::WidthRows>,
     /// A build of `width_rows` is under way off the UI thread.
@@ -69,7 +71,7 @@ pub(in crate::frontend) struct ProcessPageState {
     /// last drew it (`Desktop::details_follow_sample`).
     pub overview_seen: Cell<Option<u64>>,
     /// The sample each running process first appeared in; 0 for those present at start.
-    pub first_seen: HashMap<String, u64>,
+    pub first_seen: HashMap<Arc<str>, u64>,
     pub leaks: Arc<leaks::LeakAnnotations>,
     pub icons: RefCell<process_icons::ProcessIcons>,
     /// Whether the crosshair window picker is currently held down / targeting.
@@ -304,6 +306,8 @@ pub(in crate::frontend) struct OverlayModalState {
     pub star: star::State,
     pub portable_ready: Option<Instant>,
     pub welcome_checked: bool,
+    /// Recovery notices wait for a visible window and any startup dialogs.
+    pub recovery_checked: bool,
     /// The notice that the saved settings could not be read has been shown
     /// (`check_welcome`).
     pub unread_noticed: bool,

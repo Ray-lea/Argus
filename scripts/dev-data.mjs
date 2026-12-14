@@ -19,8 +19,8 @@ const STAMP = "dev-data.json";
 
 // The files each kind owns, all direct children of the history folder.
 export const KINDS = {
-  history: /^\d{4}-\d{2}-\d{2}\.(?:hist|proc|roll|idx|measure|merge-tmp)$/,
-  watch: /^(?:process-watch\.jsonl|program-watch\.v\d+\.bin)$/,
+  history: /^\d{4}-\d{2}-\d{2}\.(?:hist|proc|roll|idx|tail|tail1|tail\.bad|tail1\.bad|measure|merge-tmp)$/,
+  watch: /^(?:process-watch\.jsonl|program-watch\.v\d+\.(?:bin|upgrade-tmp))$/,
 };
 
 export function releaseIdentifier(root = workspace) {

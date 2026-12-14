@@ -193,7 +193,7 @@ Les questions d’utilisation peuvent être posées dans [GitHub Discussions](ht
 Prérequis :
 
 - Chaîne d’outils Rust `stable-x86_64-pc-windows-msvc` ou `stable-aarch64-pc-windows-msvc`, version 1.100.0 ou ultérieure.
-- Node.js 26.x à partir de 26.13.1, ou 24.x LTS à partir de 24.22.3, et pnpm 12.26.0.
+- Node.js 26.x à partir de 26.15.0, ou 24.x LTS à partir de 24.24.0, et pnpm 12.29.0.
 - Visual Studio Build Tools avec la charge de travail « Développement Desktop en C++ ».
 
 Exécuter dans PowerShell à la racine du dépôt :

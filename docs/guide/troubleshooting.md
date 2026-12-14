@@ -180,5 +180,5 @@ sc.exe delete ArgusPrivileged
 - 服务停止，或 Windows 拒绝启动服务：见[服务停止或无法启动](settings/permissions.md#服务停止或无法启动)。
 - 服务显示“已损坏”：见[已损坏的服务](settings/permissions.md#已损坏的服务)。
 - 服务版本不兼容：见[服务的启动与更新](settings/permissions.md#服务的启动与更新)。
-- PawnIO 设备被禁用、待重启或驱动文件缺失：见[驱动与设备的故障处理](settings/kernel-sensors.md#驱动与设备的故障处理)。
+- PawnIO 设备被禁用、待重启、加载失败、驱动包缺少文件或安装记录冲突时，见[驱动与设备的故障处理](settings/kernel-sensors.md#驱动与设备的故障处理)。
 - 任务管理器替换的冲突、注册表操作被拒绝或程序文件被占用：见[替换系统任务管理器](settings/task-manager.md#开启替换)与[安全软件的拦截](settings/task-manager.md#安全软件的拦截)。

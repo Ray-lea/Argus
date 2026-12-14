@@ -348,6 +348,10 @@
     "ioOtherOpsTotal": {
       "label": "累计其他 I/O 次数",
       "title": "进程生存期内累计的其他 I/O 操作数。"
+    },
+    "type": {
+      "label": "类型",
+      "title": "系统任务管理器的分类：应用、后台进程或 Windows 进程。"
     }
   },
   "noMatch": "没有与“{query}”匹配的进程",
@@ -531,5 +535,14 @@
     "maximize": "最大化",
     "close": "关闭窗口",
     "copyTitle": "复制标题"
+  },
+  "type": {
+    "apps": "应用",
+    "background": "后台进程",
+    "windows": "Windows 进程"
+  },
+  "appMark": {
+    "windows": "应用：有 {count} 个任务栏窗口",
+    "suspended": "应用：已被 Windows 挂起"
   }
 }

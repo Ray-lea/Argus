@@ -109,6 +109,9 @@
 | 变量 | 取值 | 作用 |
 | --- | --- | --- |
 | `ARGUS_BUILD_METADATA` | 以点分隔的标识，可为空 | 替换版本号的构建元数据，见[提交与发布](release.md) |
+| `ARGUS_CACHE_AUTO` | `0` | 关闭本地[旧构建缓存自动回收](build.md#回收旧缓存)，仍可手动预览和执行 |
+| `ARGUS_CACHE_DEBUG_GIB`、`ARGUS_CACHE_CHECK_GIB` | 1 到 8192 的整数 | 分别设置开发和检查目录的缓存预算，单位为 GiB |
+| `ARGUS_CACHE_QUICK_GIB`、`ARGUS_CACHE_RELEASE_GIB` | 1 到 8192 的整数 | 分别设置快速和发行构建目录的缓存预算，单位为 GiB |
 | `ARGUS_BUILD_ASSETS` | 含 `argus-taskmgr-launcher.exe` 与 `argus-taskmgr-recover.exe` 的目录 | 构建脚本从该目录把任务管理器辅助程序嵌入 `argus.exe` |
 | `ARGUS_NSIS` | `makensis.exe` 的路径 | 优先使用该 NSIS 编译器 |
 | `ARGUS_SIGNING_PRIVATE_KEY`、`ARGUS_SIGNING_PRIVATE_KEY_PASSWORD` | 更新签名私钥及其密码 | 仅发布工作流设置，见[提交与发布](release.md) |

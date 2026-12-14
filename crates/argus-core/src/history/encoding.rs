@@ -67,13 +67,9 @@ pub(super) fn write_marker(
     }
     packet(out, MARKER, &p)
 }
-pub(super) fn var(out: &mut Vec<u8>, mut v: u64) {
-    while v >= 128 {
-        out.push(v as u8 | 128);
-        v >>= 7;
-    }
-    out.push(v as u8);
-}
+/// Variable-length numbers, as every other record writes them.
+pub(super) use super::quant::{get_uvar as take_var, put_uvar as var};
+
 // Working sets and video allocations normally contain whole pages. Zero escapes exact unaligned byte counts.
 pub(super) fn put_memory(out: &mut Vec<u8>, v: u64) {
     if v.is_multiple_of(4096) {
@@ -89,22 +85,6 @@ fn take_memory(raw: &mut &[u8]) -> Option<u64> {
         n => (n - 1).checked_mul(4096),
     }
 }
-pub(super) fn take_var(bytes: &mut &[u8]) -> Option<u64> {
-    let mut v = 0;
-    for shift in (0..64).step_by(7) {
-        let (&b, rest) = bytes.split_first()?;
-        *bytes = rest;
-        if shift == 63 && b > 1 {
-            return None;
-        }
-        v |= u64::from(b & 127) << shift;
-        if b < 128 {
-            return Some(v);
-        }
-    }
-    None
-}
-
 pub(super) fn field<const N: usize>(bytes: &[u8], at: usize) -> Option<[u8; N]> {
     bytes.get(at..)?.first_chunk().copied()
 }
@@ -364,7 +344,11 @@ mod tests {
             (p.io, p.net, p.disk_read, p.disk_write, p.power),
             (0.2, 0.6, Some(0.5), None, Some(0.))
         );
-        assert_eq!(p.gpu_mem, Some(4097));
+        assert!(
+            p.gpu_mem.is_some_and(|v| v.abs_diff(4097) <= 100),
+            "expected quantized gpu_mem within 1/10 of 1 KB UI step of 4097, got {:?}",
+            p.gpu_mem
+        );
         let q = table(&dir, base, base + FRAME_MS, "net", 1);
         assert_eq!((q.processes[0].io, q.processes[0].net), (1, Some(3)));
         fs::remove_dir_all(dir).unwrap();

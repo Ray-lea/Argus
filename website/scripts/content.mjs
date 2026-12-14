@@ -397,6 +397,10 @@ function render(text, rewrite) {
   return markdown.renderer.render(tokens, markdown.options, {});
 }
 
+export function renderPrivacy(markdownText, heading) {
+  return render(section(markdownText, heading), href => href.startsWith("docs/") ? repo + "/blob/main/" + href : href);
+}
+
 // Release notes of the published versions, newest first, as each language's
 // changelog/<locale>.md reads at the stable tag: each version's intro and its
 // groups of labelled entries, in plain text for summaries and as HTML with links.
@@ -610,7 +614,7 @@ export async function prepareContent(release, { worktree = !process.env.ARGUS_DO
   const at = { ref: docs.ref, worktree };
   const privacy = await readFile(join(root, "PRIVACY.md"), "utf8");
   const translations = {};
-  const privacyEnglish = render(section(privacy, "English"), href => href.startsWith("docs/") ? repo + "/blob/main/" + href : href);
+  const privacyEnglish = renderPrivacy(privacy, "English");
   for (const { id: lang, readme: readmeFile, requirements: heading } of languages) {
     const en = lang === "en";
     const prefix = lang === "zh" ? "" : "/" + lang;
@@ -635,7 +639,7 @@ export async function prepareContent(release, { worktree = !process.env.ARGUS_DO
           ? allRoutes[target] + (fragment ? "#" + fragment : "")
           : href;
       }),
-      privacy: labelTables(lang === "zh" ? render(section(privacy, "简体中文"), href => href.startsWith("docs/") ? repo + "/blob/main/" + href : href) : en ? privacyEnglish : translateHtml(privacyEnglish, messages)),
+      privacy: labelTables(lang === "zh" ? renderPrivacy(privacy, "简体中文") : en ? privacyEnglish : translateHtml(privacyEnglish, messages)),
       signing: render(section(readme, "code signing policy"), (link) => {
         const href = fromReadme(readmeFile, link);
         return href.startsWith("PRIVACY.md") ? prefix + "/privacy/" : href;

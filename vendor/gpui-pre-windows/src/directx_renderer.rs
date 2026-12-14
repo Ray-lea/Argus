@@ -39,6 +39,8 @@ use composition_overlay::CompositionOverlay;
 
 #[path = "scene_cache.rs"]
 mod scene_cache;
+#[path = "scroll_canvas.rs"]
+mod scroll_canvas;
 #[path = "scroll_copy.rs"]
 mod scroll_copy;
 #[cfg(debug_assertions)]

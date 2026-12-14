@@ -738,7 +738,13 @@ fn tile(gauges: &[Gauge], wide: bool, p: &Palette) -> Div {
                     .flex()
                     .flex_col()
                     .min_w_0()
-                    .child(name(first.name.clone(), 13., p))
+                    // Beside the ring, a name too long for its line goes on
+                    // to a second rather than being cut short.
+                    .child(
+                        name(first.name.clone(), 13., p)
+                            .whitespace_normal()
+                            .line_clamp(2),
+                    )
                     .child(
                         div()
                             .h(theme::font(26.))

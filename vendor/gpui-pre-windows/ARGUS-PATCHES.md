@@ -1,5 +1,7 @@
 # Argus patches
 
+For initially hidden popups, `src/popup_size.rs` passes an estimate of the requested size to `CreateWindowExW` so the first hidden paint of a desktop monitor or tray flyout can use a small swap chain. The native origin keeps its default. Final client sizing and placement still follow the measured border and display scale.
+
 DirectWrite fallback faces that share a family name with a listed face keep their own font ID. Glyph indices are drawn with the face that produced them, including Hebrew text displayed with a monospace font.
 
 In bidirectional runs, `latin_digit` preserves ASCII digits and numeric punctuation when DirectWrite substitutes contextual glyphs. The renderer uses the replacement glyph's advance and repositions the following runs. The runs sort into visual order by where DirectWrite put them (`RendererContext::native_lefts`), not by the shifted lefts, so a narrower digit cannot move a later run ahead of an Arabic run. Arabic-Indic code points keep their original glyphs.
@@ -54,6 +56,17 @@ renderer checks the chart layers, their underlying prefix and the foreground
 paint order before reusing the sheets. Changes outside the charts are copied
 from the clean prefix so that translucent foreground ink blends only once.
 The overlay keeps room for nearby pointer positions within its memory budget.
+On WARP, `ChartMotion::observe` forgets recent movement for scenes
+marked with `Window::mark_sample_only_charts`. A new sample can shift
+an old raster just before its replacement arrives. Promoting that raster
+would rebuild compositor surfaces for a single frame.
+
+On WARP a moving readout can reuse a pending bare scan of the unchanged
+prefix. The foreground is split at the moving chart clips. The compositor
+moves a dot only within the separate visuals. The tooltip's ink outside
+them is blended over the clean prefix again where it changed
+(`gpu-chart-overlay-patch.bakedPixels`). Changes to that prefix rebuild
+the split tree and retire the old marker visuals in the same handoff.
 A verified background patch behind a separate foreground uses the
 swap chain as scratch for the changed rectangle. Its flip buffers are marked
 stale before returning to normal presentation. The patch shares the prefix
@@ -160,6 +173,8 @@ Static foreground draws above retained charts are partitioned by primitive ident
 
 Large polychrome atlas pages fit the requested strip on 64-texel boundaries and stay exclusive to oversized strips so small icons, dots and sparklines cannot pin them across chart revisions or page switches. A page enters the atlas after its first tile succeeds. Empty image pages, dedicated or shared, are detached while wide chart scenes are active and can serve a replacement of the same format and page size before presentation, with a limit of eight pages and 16 MiB. The small curves of one sample all leave their shared page before the next sample's are painted; without the spare that destroyed and created a 1024-texel texture on every sample. Scenes without wide charts, presentation, hiding, resizing and device loss release unmatched pages immediately. Diagnostics distinguish physical lifetimes (`gpu-atlas-page`) from replacement uploads (`gpu-atlas-reuse`). The regressions of these pages and of the ink rows below are in `src/directx_atlas_tests.rs`, a module of the atlas's own tests that shares their helpers.
 
+Desktop monitors and tray flyouts (`WindowKind::PopUp`) start each glyph format on a 512 × 512 page and add full pages as needed. Other windows start with full pages to keep a table's text in fewer batches. Polychrome tiles up to 128 × 128 use separate 512 × 512 pages so persistent icons keep only a small texture alive when larger plots leave the scene. Popups also use those pages for previews that fit. Allocation and reuse follow the same size classes in `src/atlas_pages.rs`.
+
 In a grid with many opaque chart clips, the column scan also compares each actual pixel with the reference column on the same row. Eligible charts use a single moving opaque base and a sparse DirectComposition surface for the differing columns. Only the correction lanes are initialized. They use the same subpixel phases and blended colors as ordinary backdrop strips. A failed virtual-surface update falls back to the ordinary opaque cache for the device. [DirectComposition virtual surfaces](https://learn.microsoft.com/en-us/windows/win32/api/dcomp/nf-dcomp-idcompositiondevice-createvirtualsurface)
 
 Thin rasters use eighth-pixel samples across uniform backdrop spans to preserve the antialiased ends of near-flat curves. Taller rasters use quarter-pixel spacing at ordinary viewport sizes.
@@ -176,9 +191,17 @@ cards even when their shallow strip occupies less than a million pixels.
 
 Image layers that scroll together share one translation. Each uniform strip visual holds a transform group of its layer's own matrix and a tree-wide `IDCompositionTranslateTransform` (one more per sparse virtual-surface phase stride, moving 8 / stride of the distance), so a frame of a grid of twenty charts sets two offsets instead of one or two matrices for every layer; 1:1 dense phase-block pairs update their integer X offsets only when the floor eighth-pixel phase changes and the upper leaf visual's opacity when the fractional phase changes. The shared offset follows the motion most image layers have in common since their own matrices were set, to within 1/1000 of a device pixel; a layer that moves otherwise sets its own matrix so that the two add up to its position (`place_layers` in `src/chart_composition.rs`). [Transform groups](https://learn.microsoft.com/en-us/windows/win32/api/dcomp/nf-dcomp-idcompositiondevice-createtransformgroup)
 
+`common_motion` counts up to four distinct translations in inline storage each frame. Grids with more shifts grow the same list on the heap.
+
 A tree's visuals outlive it. When a complete frame takes the tree's place for a new sample, its clip visuals, rectangle clips, content visuals, layer transforms and shared offset stay, detached, and their sheets are released in the same commit (`Skeleton::release_sheets`). The next installation whose group has the same backdrop clip takes them over in drawing order, per parent, and sets only the clip sides, contents, interpolation, offsets and transforms that differ; visuals it does not need leave the tree, and further ones are added above (`src/chart_skeleton.rs`). Trees with readouts, which add visuals of their own to the group, or with dynamic images are not kept. On a grid of twenty logical processors an installation had created and committed some sixty clipped visuals for every sample, most of its time.
 
 Full swap-chain redraws lazily acquire a depth buffer and draw the upstream opaque-rectangle prepass; the buffer is discarded and unbound when the redraw ends (`end_full_depth`), so dropping it on hiding frees it. Repairs, scrolling, composition surfaces and prefix/suffix passes draw just their selected batches in painter's order. Winding paths use the upstream tile pipeline, with curve and paint resources at t4/t5. Chart composition keeps its background and foreground at t2/t3. See `src/argus_renderer.rs`, `src/retained_frame.rs` and `src/argus_sprites.hlsl`. The frame clock checks cloaking as well as visibility and minimization before serving demand. DWM cloaks the windows of a virtual desktop that is switched away from and sends them no message, so an out-of-context WinEvent hook on this process's cloak events wakes an idle clock (`wake_on_cloaking` in `src/frame_clock.rs`, the manifest's `Win32_UI_Accessibility` feature): a window uncloaked when its desktop returns is reported visible and drawn at the next vblank rather than at the idle timeout. Display changes still run the window's `display_changed` callback synchronously (`set_display` in `src/events.rs`), as before the upgrade, and mark the chart output for a recheck; upstream now defers the callback through the executor, and GPUI's `Window::try_display_changed` already copes with an app that is borrowed.
+
+`use_full_depth` in `src/argus_renderer.rs` selects the prepass for path scenes with opaque rectangles and for scenes whose opaque rectangles after the first quad cover at least half the window in summed clipped area. Other full frames follow painter's order, saving the full-size depth allocation and the extra pass.
+
+For list scrolls and page slides, `src/scroll_canvas.rs` treats the rows or columns inside one clip as a circular buffer. The back buffer still receives the moved pixels. Advancing the offset leaves those pixels in place in the saved texture, so only the repainted regions need copying back. Repairs read through the same mapping, including after a reversal. A change of axis or clip while the offset is nonzero, or a diagonal move, writes all changed rectangles. A write covering the whole old clip resets the mapping, as does a whole-frame copy. The copy counters include both transfer directions. The flip tests in `src/scene_cache.rs` check the pixels and copy volume across reversals and axis changes.
+
+While that copy is active, WARP can update it after a regular draw from the same damage used for presentation (`keep_scroll_copy` in `src/scroll_copy.rs`). The copy must hold the preceding complete frame with the same background mode. Hardware, a new or invalid texture, a full presentation, or large or fragmented damage uses a whole-frame copy. The flip tests run on both the automatic and software devices. They cover a moving marker across a wrap and outside the clip, with and without an animated suffix.
 
 Source: crates.io `gpui-pre-windows` 0.3.15, Zed revision `a36d4850f3c087bfef8a3552e2e15d72d97efdf4`. The upstream Apache-2.0 license and package metadata are retained.
 

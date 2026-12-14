@@ -114,6 +114,8 @@ pub enum PrivilegedReply {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KernelSensorError {
     pub message: String,
+    /// Setup stopped for a Windows restart. Only explicit user action can resume it.
+    pub reboot_required: bool,
     /// Other software registered the shared driver outside its official
     /// folders: asked first, the official setup may replace it.
     pub replaceable: bool,
@@ -126,6 +128,7 @@ impl From<String> for KernelSensorError {
     fn from(message: String) -> Self {
         Self {
             message,
+            reboot_required: false,
             replaceable: false,
             help: None,
         }

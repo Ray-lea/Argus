@@ -9,6 +9,8 @@ use windows::Win32::System::TaskScheduler::*;
 use windows::Win32::System::Variant::VARIANT;
 use windows::core::{BSTR, Interface};
 
+mod principal;
+
 pub(super) struct Scheduler {
     pub folder: ITaskFolder,
     service: ITaskService,
@@ -247,7 +249,7 @@ pub(super) fn checked(id: &str, sid: &str, image: &Path) -> Result<Checked> {
     let enabled = util::stage("administrator task enabled query", unsafe {
         task.Enabled().map_err(win)
     })?;
-    validate_definition(&definition, enabled.as_bool(), sid, image)?;
+    validate_definition(&definition, enabled.as_bool(), sid, image, Some(&task))?;
     Ok(Checked {
         task,
         _scheduler: scheduler,
@@ -265,6 +267,7 @@ fn validate_definition(
     enabled: bool,
     sid: &str,
     image: &Path,
+    registered: Option<&IRegisteredTask>,
 ) -> Result<()> {
     unsafe {
         let principal = util::stage(
@@ -298,7 +301,7 @@ fn validate_definition(
         require("administrator task enabled validation", enabled)?;
         let owner = util::stage(
             "administrator task principal SID resolution",
-            security::account_sid(&user.display().to_string()),
+            principal::resolve(&user, || registered?.Xml().ok()),
         )?;
         require("administrator task principal validation", owner == sid)?;
         require(
@@ -437,7 +440,10 @@ mod tests {
         ] {
             let definition = unsafe { service.NewTask(0) }.unwrap();
             unsafe { definition.SetXmlText(&BSTR::from(xml.as_str())) }.unwrap();
-            assert_eq!(validate_definition(&definition, true, sid, image), Ok(()));
+            assert_eq!(
+                validate_definition(&definition, true, sid, image, None),
+                Ok(())
+            );
             // Windows paths are case insensitive; escaping and Unicode do not
             // make an otherwise matching action invalid.
             assert_eq!(
@@ -445,7 +451,8 @@ mod tests {
                     &definition,
                     true,
                     sid,
-                    Path::new(&image.to_string_lossy().to_uppercase())
+                    Path::new(&image.to_string_lossy().to_uppercase()),
+                    None,
                 ),
                 Ok(())
             );
@@ -492,7 +499,7 @@ mod tests {
                 (format!("administrator task {field} validation:"), 13)
             };
             assert_eq!(
-                validate_definition(&definition, field != "enabled", sid, image),
+                validate_definition(&definition, field != "enabled", sid, image, None),
                 Err(code)
             );
             let failures = diagnostics::captured_failures();

@@ -30,10 +30,10 @@ fn length_sig(len: Option<AbsoluteLength>) -> Option<(u8, u32)> {
 #[derive(Clone, PartialEq, Eq, Hash)]
 struct ShapeKey {
     text: SharedString,
-    font_size: Option<(u8, u32)>,
-    color_bits: Option<[u32; 4]>,
+    font_size: Pixels,
+    color: Option<Hsla>,
     font_family: Option<SharedString>,
-    max_width_bits: Option<u32>,
+    max_width: Option<Pixels>,
 }
 
 /// Cached shaped single-line output shared across rows, scroll frames, and snapshots.
@@ -63,7 +63,7 @@ impl ShapePool {
         }
     }
 
-    fn get(&mut self, key: &ShapeKey, max_width: Option<Pixels>) -> Option<CachedShape> {
+    fn get(&mut self, key: &ShapeKey) -> Option<CachedShape> {
         if let Some(hit) = self.active.get(key) {
             return Some(hit.clone());
         }
@@ -73,9 +73,9 @@ impl ShapePool {
         }
         // An untruncated line shaped without width clip (or at another width) fits
         // any wider constraint without reshaping.
-        if let Some(limit) = max_width {
+        if let Some(limit) = key.max_width {
             let mut unclipped = key.clone();
-            unclipped.max_width_bits = None;
+            unclipped.max_width = None;
             if let Some(hit) = self.active.get(&unclipped)
                 && hit.shaped_width <= limit
             {
@@ -91,11 +91,13 @@ impl ShapePool {
         None
     }
 
-    fn insert(&mut self, key: ShapeKey, max_width: Option<Pixels>, shape: CachedShape) {
-        let untruncated = max_width.is_none_or(|limit| shape.shaped_width <= limit);
-        if untruncated && key.max_width_bits.is_some() {
+    fn insert(&mut self, key: ShapeKey, shape: CachedShape) {
+        if key
+            .max_width
+            .is_some_and(|limit| shape.shaped_width <= limit)
+        {
             let mut unclipped = key.clone();
-            unclipped.max_width_bits = None;
+            unclipped.max_width = None;
             self.insert_raw(unclipped, shape.clone());
         }
         self.insert_raw(key, shape);
@@ -349,19 +351,25 @@ impl Element for CachedInlineText {
 
 /// What the cell's `div` and its text showed.
 pub(super) struct CellText {
-    text: SharedString,
-    /// The `div`'s text style over the one it inherits.
-    style: TextStyleRefinement,
-    background: Option<Hsla>,
+    // Borrow the key directly on a hit. Only a new line needs a full
+    // text style or another owned copy of its text and font family.
+    key: ShapeKey,
+    align: Option<TextAlign>,
+    pub(super) paint: CellPaint,
     /// The `div`'s padding on either side.
     padding: Pixels,
     /// The text at the end of the cell (`justify_end`).
     end: bool,
+    hint: Option<Hint>,
+    pool: ShapePoolHandle,
+}
+
+/// The only cell attributes needed after the line has been placed.
+pub(super) struct CellPaint {
+    background: Option<Hsla>,
     /// The text in a `truncate()` wrapper: cut short with an ellipsis when
     /// it does not fit, and clipped to the wrapper.
     truncate: bool,
-    hint: Option<Hint>,
-    pool: Option<ShapePoolHandle>,
 }
 
 /// The cell's `title`, which the row under the pointer reports (`tips`).
@@ -373,34 +381,43 @@ struct Hint {
     whole: bool,
 }
 
-pub(super) fn cell_text(text: SharedString, font_size: Pixels, padding: Pixels) -> CellText {
+pub(super) fn cell_text(
+    text: SharedString,
+    font_size: Pixels,
+    padding: Pixels,
+    pool: ShapePoolHandle,
+) -> CellText {
     CellText {
-        text,
-        style: TextStyleRefinement {
-            font_size: Some(font_size.into()),
-            line_height: Some(theme::line_height()),
-            ..Default::default()
+        key: ShapeKey {
+            text,
+            font_size,
+            color: None,
+            font_family: None,
+            max_width: None,
         },
-        background: None,
+        align: None,
+        paint: CellPaint {
+            background: None,
+            truncate: false,
+        },
         padding,
         end: false,
-        truncate: false,
         hint: None,
-        pool: None,
+        pool,
     }
 }
 
 impl CellText {
     pub(super) fn color(mut self, color: Hsla) -> Self {
-        self.style.color = Some(color);
+        self.key.color = Some(color);
         self
     }
     pub(super) fn font_family(mut self, family: SharedString) -> Self {
-        self.style.font_family = Some(family);
+        self.key.font_family = Some(family);
         self
     }
     pub(super) fn background(mut self, background: Hsla) -> Self {
-        self.background = Some(background);
+        self.paint.background = Some(background);
         self
     }
     pub(super) fn end(mut self, end: bool) -> Self {
@@ -408,17 +425,13 @@ impl CellText {
         self
     }
     pub(super) fn truncate(mut self) -> Self {
-        self.truncate = true;
-        self
-    }
-    pub(super) fn with_pool(mut self, pool: ShapePoolHandle) -> Self {
-        self.pool = Some(pool);
+        self.paint.truncate = true;
         self
     }
     /// The alignment the text would inherit from the cell's box, for a cell
     /// that is drawn without one (`body`).
     pub(super) fn align(&mut self, align: TextAlign) {
-        self.style.text_align = Some(align);
+        self.align = Some(align);
     }
     /// The cell's `title` over the whole cell (`whole`) or over its text.
     pub(super) fn hint(
@@ -485,7 +498,7 @@ impl Element for CellText {
         // The cell's text, for assistive technology: it names the cell. Rows
         // that draw their own cells (`body`) are not drawn while assistive
         // technology reads the window (`NativeTable::draws_rows`).
-        window.report_a11y_text(&self.text, bounds);
+        window.report_a11y_text(&self.key.text, bounds);
         // The box relative to the cell's layout, which `layout_bounds` snapped.
         let top = (f32::from(bounds.origin.y - window.element_offset().y) * window.scale_factor())
             .round();
@@ -502,7 +515,7 @@ impl Element for CellText {
         window: &mut Window,
         cx: &mut App,
     ) {
-        self.draw(bounds, placed.as_ref(), window, cx);
+        self.paint.draw(bounds, placed.as_ref(), window, cx);
     }
 }
 
@@ -532,8 +545,8 @@ impl CellText {
                 placed.bounds.origin + point(px(0.), (placed.line_height - glyphs) / 2.),
                 size(placed.line.width(), glyphs),
             );
-            let shown = (placed.line.text != self.text).then_some(placed.line.text.as_ref());
-            window.audit_text(&self.text, shown, bounds, ink, placed.line_height);
+            let shown = (placed.line.text != self.key.text).then_some(placed.line.text.as_ref());
+            window.audit_text(&self.key.text, shown, bounds, ink, placed.line_height);
         }
         // Where `Tips::target` on the `div`, or on the `truncate()` wrapper,
         // would report the part.
@@ -549,7 +562,9 @@ impl CellText {
         }
         placed
     }
+}
 
+impl CellPaint {
     /// Paints the cell at `bounds` with the text where `settle` placed it.
     pub(super) fn draw(
         &self,
@@ -604,7 +619,7 @@ impl CellText {
     /// box rounds up, and each box's edges round half toward zero where they
     /// land relative to the cell, which starts on a whole device pixel.
     fn place(
-        &self,
+        &mut self,
         bounds: Bounds<Pixels>,
         top: f32,
         window: &mut Window,
@@ -617,72 +632,64 @@ impl CellText {
         let height = device(bounds.size.height).round();
         let padding = gpui_kit::gpui::round_half_toward_zero(device(self.padding));
         let room = (width - 2. * padding).max(0.);
-        let max_width = self.truncate.then(|| px(room / scale));
-
-        let shape_key = self.pool.as_ref().map(|_| ShapeKey {
-            text: self.text.clone(),
-            font_size: length_sig(self.style.font_size),
-            color_bits: hsla_bits(self.style.color),
-            font_family: self.style.font_family.clone(),
-            max_width_bits: max_width.map(|w| f32::from(w).to_bits()),
-        });
-
-        let cached = self
-            .pool
-            .as_ref()
-            .zip(shape_key.as_ref())
-            .and_then(|(pool, key)| {
-                let mut pool = pool.0.borrow_mut();
-                pool.sync_metrics(scale, rem_size);
-                let shape = pool.get(key, max_width)?;
-                Some((shape.line, shape.shaped_width, shape.line_height))
-            });
-
-        let (line, shaped_width, line_height, align) =
-            if let Some((line, shaped_width, line_height)) = cached {
-                let align = self
-                    .style
-                    .text_align
-                    .unwrap_or_else(|| window.text_style().text_align);
-                (line, shaped_width, line_height, align)
-            } else {
-                window.with_text_style(Some(self.style.clone()), |window| {
-                    let text_style = window.text_style();
-                    let font_size = text_style.font_size.to_pixels(rem_size);
-                    let line_height = window
-                        .pixel_snap(text_style.line_height.to_pixels(font_size.into(), rem_size));
-                    let runs = [text_style.to_run(self.text.len())];
-                    let (line, shaped_width) = gpui_kit::gpui::shape_single_line_truncated(
-                        self.text.clone(),
-                        &text_style.font(),
-                        font_size,
-                        &runs,
-                        max_width,
-                        "…",
-                        TruncateFrom::End,
-                        window,
-                        cx,
-                    )?;
-                    let line = Rc::new(line);
-                    if let Some((pool, key)) = self.pool.as_ref().zip(shape_key) {
-                        let mut pool = pool.0.borrow_mut();
-                        pool.sync_metrics(scale, rem_size);
-                        pool.insert(
-                            key,
-                            max_width,
-                            CachedShape {
-                                line_height,
-                                shaped_width,
-                                line: line.clone(),
-                            },
-                        );
-                    }
-                    Some((line, shaped_width, line_height, text_style.text_align))
-                })?
+        self.key.max_width = self.paint.truncate.then(|| px(room / scale));
+        let key = &self.key;
+        let cached = {
+            let mut pool = self.pool.0.borrow_mut();
+            pool.sync_metrics(scale, rem_size);
+            pool.get(key)
+        };
+        let (shape, align) = if let Some(shape) = cached {
+            let align = self.align.unwrap_or_else(|| window.text_style().text_align);
+            (shape, align)
+        } else {
+            let style = TextStyleRefinement {
+                font_size: Some(key.font_size.into()),
+                line_height: Some(theme::line_height()),
+                color: key.color,
+                font_family: key.font_family.clone(),
+                text_align: self.align,
+                ..Default::default()
             };
+            let (shape, align) = window.with_text_style(Some(style), |window| {
+                let text_style = window.text_style();
+                let font_size = text_style.font_size.to_pixels(rem_size);
+                let line_height =
+                    window.pixel_snap(text_style.line_height.to_pixels(font_size.into(), rem_size));
+                let runs = [text_style.to_run(key.text.len())];
+                let (line, shaped_width) = gpui_kit::gpui::shape_single_line_truncated(
+                    key.text.clone(),
+                    &text_style.font(),
+                    font_size,
+                    &runs,
+                    key.max_width,
+                    "…",
+                    TruncateFrom::End,
+                    window,
+                    cx,
+                )?;
+                Some((
+                    CachedShape {
+                        line_height,
+                        shaped_width,
+                        line: Rc::new(line),
+                    },
+                    text_style.text_align,
+                ))
+            })?;
+            let mut pool = self.pool.0.borrow_mut();
+            pool.sync_metrics(scale, rem_size);
+            pool.insert(key.clone(), shape.clone());
+            (shape, align)
+        };
+        let CachedShape {
+            line,
+            shaped_width,
+            line_height,
+        } = shape;
 
         let snapped = gpui_kit::gpui::snap_leaf_text_size(size(shaped_width, line_height), scale);
-        let box_width = if self.truncate {
+        let box_width = if self.paint.truncate {
             snapped.width.min(room)
         } else {
             snapped.width
@@ -709,18 +716,38 @@ impl CellText {
 #[cfg(test)]
 mod tests {
     use super::{
-        AbsoluteLength, CachedShape, Rc, SHAPE_GEN_LIMIT, ShapeKey, ShapePool, ShapePoolHandle,
-        SharedString, WrappedLine, hsla_bits, length_sig, px,
+        CachedShape, Rc, SHAPE_GEN_LIMIT, ShapeKey, ShapePool, ShapePoolHandle, SharedString,
+        WrappedLine, px,
     };
 
     fn make_key(text: &'static str, max_width: Option<f32>) -> ShapeKey {
         ShapeKey {
             text: SharedString::new_static(text),
-            font_size: length_sig(Some(AbsoluteLength::Pixels(px(13.)))),
-            color_bits: hsla_bits(None),
+            font_size: px(13.),
+            color: None,
             font_family: None,
-            max_width_bits: max_width.map(f32::to_bits),
+            max_width: max_width.map(px),
         }
+    }
+
+    #[test]
+    fn shaped_cells_match_text_style_but_place_each_alignment_independently() {
+        let pool = ShapePoolHandle::default();
+        let cell = || {
+            super::cell_text("1.4".into(), px(13.), px(6.), pool.clone())
+                .font_family("Contoso".into())
+                .color(gpui_kit::gpui::white())
+        };
+        let mut left = cell();
+        let mut right = cell().end(true).background(gpui_kit::gpui::black());
+        left.align(super::TextAlign::Left);
+        right.align(super::TextAlign::Right);
+        assert!(left.key == right.key);
+        assert!(left.key != cell().font_family("Fabrikam".into()).key);
+        assert!(left.key != cell().color(gpui_kit::gpui::black()).key);
+        let mut larger = cell();
+        larger.key.font_size = px(14.);
+        assert!(left.key != larger.key);
     }
 
     #[test]
@@ -732,23 +759,14 @@ mod tests {
             shaped_width: px(42.),
             line: Rc::new(WrappedLine::default()),
         };
-        pool.insert(make_key("0.0%", Some(80.)), Some(px(80.)), shape);
+        pool.insert(make_key("0.0%", Some(80.)), shape);
 
         // Exact width, narrower-but-fitting width, and unclipped lookup all hit.
-        assert!(
-            pool.get(&make_key("0.0%", Some(80.)), Some(px(80.)))
-                .is_some()
-        );
-        assert!(
-            pool.get(&make_key("0.0%", Some(60.)), Some(px(60.)))
-                .is_some()
-        );
-        assert!(pool.get(&make_key("0.0%", None), None).is_some());
+        assert!(pool.get(&make_key("0.0%", Some(80.))).is_some());
+        assert!(pool.get(&make_key("0.0%", Some(60.))).is_some());
+        assert!(pool.get(&make_key("0.0%", None)).is_some());
         // Narrower than shaped width misses so ellipsis truncation runs.
-        assert!(
-            pool.get(&make_key("0.0%", Some(30.)), Some(px(30.)))
-                .is_none()
-        );
+        assert!(pool.get(&make_key("0.0%", Some(30.))).is_none());
 
         // Clipped shape (> max_width) only matches its exact truncation width.
         let clipped = CachedShape {
@@ -756,22 +774,13 @@ mod tests {
             shaped_width: px(120.),
             line: Rc::new(WrappedLine::default()),
         };
-        pool.insert(make_key("long-service", Some(80.)), Some(px(80.)), clipped);
-        assert!(
-            pool.get(&make_key("long-service", Some(80.)), Some(px(80.)))
-                .is_some()
-        );
-        assert!(
-            pool.get(&make_key("long-service", Some(96.)), Some(px(96.)))
-                .is_none()
-        );
+        pool.insert(make_key("long-service", Some(80.)), clipped);
+        assert!(pool.get(&make_key("long-service", Some(80.))).is_some());
+        assert!(pool.get(&make_key("long-service", Some(96.))).is_none());
 
         // Scale/rem change clears entries.
         pool.sync_metrics(1.5, px(16.));
-        assert!(
-            pool.get(&make_key("0.0%", Some(80.)), Some(px(80.)))
-                .is_none()
-        );
+        assert!(pool.get(&make_key("0.0%", Some(80.))).is_none());
 
         // Bounded two-generation rotation caps memory and promotes warm hits.
         let handle = ShapePoolHandle::default();
@@ -781,14 +790,13 @@ mod tests {
             for i in 0..(SHAPE_GEN_LIMIT + 10) {
                 let key = ShapeKey {
                     text: format!("v-{i}").into(),
-                    font_size: None,
-                    color_bits: None,
+                    font_size: px(13.),
+                    color: None,
                     font_family: None,
-                    max_width_bits: None,
+                    max_width: None,
                 };
                 inner.insert(
                     key,
-                    None,
                     CachedShape {
                         line_height: px(20.),
                         shaped_width: px(10.),

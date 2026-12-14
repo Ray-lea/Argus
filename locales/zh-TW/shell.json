@@ -77,6 +77,7 @@
   },
   "search": {
     "processes": "搜尋名稱、PID、路徑或服務",
+    "short": "搜尋",
     "clear": "清除搜尋"
   },
   "viewMode": {

@@ -21,7 +21,7 @@ pub struct HistoryChannel {
 #[derive(Default, Clone)]
 pub(super) struct Catalog {
     pub(super) rows: Vec<HistoryChannel>,
-    pub(super) by_key: HashMap<String, usize>,
+    pub(super) by_key: quant::FastMap<String, usize>,
     pub(super) offsets: Vec<usize>,
     pub(super) bytes: usize,
 }
@@ -404,29 +404,19 @@ pub fn channels(dir: &Path, from: i64, to: i64) -> Vec<HistoryChannel> {
         }
         true
     };
-    for day in days(dir)
-        .into_iter()
-        .filter(|&d| d >= from.div_euclid(DAY_MS) && d <= to.div_euclid(DAY_MS))
-    {
-        let Some(idx) = index(&day_path(dir, day)) else {
-            continue;
-        };
+    for (day, _path, idx) in indexes_in(dir, from.div_euclid(DAY_MS), to.div_euclid(DAY_MS)) {
         let start = day * DAY_MS;
-        let from = if idx.version == MINUTE_VERSION {
+        let adj_from = if idx.is_sealed() {
             align(from, 0, MINUTE_MS)
         } else {
             from
         };
-        let ts = |i: usize| start + i64::from(idx.frames[i].0);
-        let first = idx
-            .frames
-            .partition_point(|&(t, _)| start + i64::from(t) < from);
-        let end = idx
-            .frames
-            .partition_point(|&(t, _)| start + i64::from(t) <= to);
+        let r = idx.range(day, adj_from, to);
+        let (first, end) = (r.start, r.end);
         if end <= first {
             continue;
         }
+        let ts = |i: usize| start + i64::from(idx.frame_day_ms(i).unwrap_or(0));
         let mut bounds = vec![None; idx.catalog.rows.len()];
         let mut observe = |j: usize, a: usize, b: usize| {
             bounds[j].get_or_insert((ts(a), ts(a))).1 = ts(b);
@@ -462,24 +452,22 @@ pub fn channels(dir: &Path, from: i64, to: i64) -> Vec<HistoryChannel> {
         }
     }
     let live = live(dir);
-    let (front, back) = live.samples.as_slices();
-    for samples in [front, back]
-        .into_iter()
-        .flat_map(|part| part.chunk_by(|a, b| Arc::ptr_eq(&a.catalog, &b.catalog)))
-    {
-        let Some(sample) = samples.first() else {
-            continue;
-        };
-        for (j, c) in sample.catalog.iter().enumerate() {
-            let mut observed = samples.iter().filter(|s| {
-                (from..=to).contains(&s.ts)
-                    && s.values.get(j).is_some_and(|&v| v != f64::NEG_INFINITY)
-            });
-            if let Some(first) = observed.next() {
-                let last = observed.next_back().unwrap_or(first);
-                if !merge(c, first.ts, last.ts, &c.label) {
-                    return Vec::new();
+    for (cat, chunk_samples) in live.samples.iter_by_catalog() {
+        for (j, c) in cat.iter().enumerate() {
+            let mut first_ts: Option<i64> = None;
+            let mut last_ts: i64 = 0;
+            for s in chunk_samples.iter().copied() {
+                if (from..=to).contains(&s.ts) && s.get(j).is_some_and(|v| v != f64::NEG_INFINITY) {
+                    if first_ts.is_none() {
+                        first_ts = Some(s.ts);
+                    }
+                    last_ts = s.ts;
                 }
+            }
+            if let Some(f_ts) = first_ts
+                && !merge(c, f_ts, last_ts, &c.label)
+            {
+                return Vec::new();
             }
         }
     }

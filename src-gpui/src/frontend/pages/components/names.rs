@@ -23,7 +23,7 @@ const HEIGHT: f32 = 240.;
 /// The band the reading is drawn on, as on the taskbar.
 const BAND: f32 = 40.;
 /// "⋯", a small button's height square.
-const MORE: f32 = 24.;
+pub(super) const MORE: f32 = 24.;
 
 /// A text of the names' (`components.taskbar.name.*`).
 fn wording(key: &str) -> String {

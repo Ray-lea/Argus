@@ -296,7 +296,8 @@
     "acceleration": {
       "title": "Accélération matérielle",
       "desc": "Une fois l’option désactivée, le CPU dessine l’interface à la place du GPU et son utilisation augmente.",
-      "error": "Impossible de changer l’accélération matérielle : {error}"
+      "error": "Impossible de changer l’accélération matérielle : {error}",
+      "recovery": "Le démarrage précédent a été interrompu lors de l’affichage. Argus utilise le CPU pour cette session. Si le problème persiste, désactivez l’accélération matérielle."
     },
     "gpu": {
       "title": "GPU de rendu",
@@ -663,6 +664,7 @@
     "title": "Capteurs du noyau",
     "desc": "Lit la température du CPU, les fréquences et tensions par cœur, les limites de puissance et la vitesse des ventilateurs de la carte mère. Activez d’abord le service privilégié. L’installation, la mise à jour ou le démarrage du pilote PawnIO nécessite une autorisation d’administrateur. La désactivation arrête la lecture des capteurs du noyau par Argus ; le pilote reste installé.",
     "off": "Désactivé ; Les capteurs Windows restent disponibles.",
+    "resume": "L’installation de PawnIO est incomplète. Les mesures peuvent aussi manquer dans d’autres applications. Après le redémarrage de Windows, réactivez les capteurs du noyau.",
     "driver": "Site Web PawnIO",
     "preparing": "Préparation du pilote. Confirmez la demande d’autorisation d’administrateur si elle apparaît ; la première installation nécessite le téléchargement de fichiers.",
     "needService": "Installez d’abord le service privilégié, puis activez cette option."

@@ -3631,6 +3631,138 @@ mod tests {
     }
 
     #[::core::prelude::v1::test]
+    fn sliding_pages_wrap_reverse_and_switch_axes_on_rotating_targets() -> Result<()> {
+        check_page_motion(DirectXDevices::create(false)?)?;
+        check_page_motion(DirectXDevices::create(true)?)
+    }
+
+    fn check_page_motion(devices: DirectXDevices) -> Result<()> {
+        let mut tested = hidden_renderer(&devices, 200, 100)?;
+        let mut reference = hidden_renderer(&devices, 200, 100)?;
+        let software = tested.renderer.uses_software_device();
+        if devices.request == gpui::WindowsGraphicsRequest::Software {
+            assert!(software);
+        }
+        let clip = Bounds::new(
+            point(ScaledPixels(10.), ScaledPixels(26.)),
+            size(ScaledPixels(180.), ScaledPixels(64.)),
+        );
+        let appearance = WindowBackgroundAppearance::Opaque;
+        for (count, chart) in [(2, false), (3, false), (2, true), (3, true)] {
+            let mut flips = FlipTargets::with_count(&mut tested.renderer, 200, 100, count)?;
+            // Allocate on the first move, travel past one entire width, reverse,
+            // scroll vertically, repaint a sibling, then reverse again. The
+            // sibling sits across the wrap in one case and above it in the other.
+            let marker_y = if count == 2 { 62. } else { 6. };
+            let path = [
+                (0., 0., 25.),
+                (-24., 0., 25.),
+                (-72., 0., 25.),
+                (-120., 0., 25.),
+                (-168., 0., 25.),
+                (-216., 0., 25.),
+                (-192., 0., 25.),
+                (-156., 0., 25.),
+                (-156., -12., 25.),
+                (-156., -24., 25.),
+                (-156., -36., 25.),
+                (-156., -36., 36.),
+                (-156., -36., 44.),
+                (-156., -36., 52.),
+                (-156., -36., 52.),
+                (-156., -36., 68.),
+                (-156., -24., 68.),
+                (-156., -12., 68.),
+            ];
+            for (i, &(x, y, marker)) in path.iter().enumerate() {
+                let mut scene = Scene::default();
+                scene.paint_revision = i as u64 + 1;
+                let sibling = i > 0 && (path[i - 1].0, path[i - 1].1) == (x, y);
+                if !sibling {
+                    scene.scroll_regions.push(ScrollRegion {
+                        id: 83,
+                        clip,
+                        offset: point(ScaledPixels(x), ScaledPixels(y)),
+                    });
+                }
+                for row in 0..8 {
+                    for col in 0..17 {
+                        scene.quads.push(Quad {
+                            content_mask: ContentMask { bounds: clip },
+                            background: hsla((row * 17 + col) as f32 / 136., 0.6, 0.5, 1.).into(),
+                            ..quad(12. + col as f32 * 24. + x, 27. + row as f32 * 12. + y)
+                        });
+                    }
+                }
+                scene.quads.push(Quad {
+                    background: gpui::rgb(0x29c479).into(),
+                    ..quad(if i < 14 { 130. } else { 154. }, 42.)
+                });
+                scene.animated_order = chart.then_some(2);
+                scene.quads.push(Quad {
+                    order: 2,
+                    content_mask: ContentMask {
+                        bounds: Bounds::new(
+                            point(ScaledPixels(18.), ScaledPixels(marker_y - 2.)),
+                            size(ScaledPixels(80.), ScaledPixels(14.)),
+                        ),
+                    },
+                    background: gpui::rgb(0x4090e0).into(),
+                    ..quad(marker, marker_y)
+                });
+                tested.renderer.render(&scene, appearance, true, None)?;
+                if matches!(i, 14 | 15) {
+                    // Even with an animated suffix, the sibling and its
+                    // background fit into a small part of the window.
+                    if software {
+                        assert!(tested.renderer.work.copy_pixels < 200 * 100 / 2);
+                    } else {
+                        assert!(tested.renderer.work.copy_pixels >= 200 * 100);
+                    }
+                    let r = tested.renderer.resources.as_ref().unwrap();
+                    assert!(r.scroll_copy.is_some());
+                    if i == 15 && count == 3 {
+                        assert!(
+                            matches!(&r.frames.unpresented, Damage::Rects(regions) if regions.len() == 2)
+                        );
+                    }
+                }
+                if i >= 2 && !sibling {
+                    assert!(
+                        matches!(
+                            tested.renderer.resources.as_ref().unwrap().last,
+                            Some(Last::Scrolled { .. })
+                        ),
+                        "buffers={count}, step={i}"
+                    );
+                    // Once all buffers have rotated, only the axis change itself
+                    // should save the entire clip in addition to restoring it.
+                    if i >= 4 {
+                        let pixels = tested.renderer.work.copy_pixels;
+                        assert_eq!(
+                            pixels >= 180 * 64 * 3 / 2,
+                            i == 8,
+                            "buffers={count}, step={i}, copy_pixels={pixels}"
+                        );
+                    }
+                }
+                let actual = tested.renderer.read_render_target()?;
+                reference.renderer.resources.as_mut().unwrap().forget();
+                let expected = reference.renderer.render_to_image(&scene, appearance)?;
+                assert!(
+                    actual.as_raw() == expected.as_raw(),
+                    "buffers={count}, chart={chart}, step={i}"
+                );
+                // A busy presenter can leave two disjoint changes in flight.
+                if count != 3 || i != 14 {
+                    flips.flip(&mut tested.renderer);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[::core::prelude::v1::test]
     fn diff_resyncs_local_edits_tightly_and_bounds_all_changed_comparisons() {
         use std::cell::Cell;
         thread_local! {
@@ -3914,7 +4046,10 @@ mod tests {
                 s.quads.push(Quad {
                     order: 2,
                     bounds: Bounds::new(
-                        point(ScaledPixels(8.), ScaledPixels(20. + scroll_y + row as f32 * 12.)),
+                        point(
+                            ScaledPixels(8.),
+                            ScaledPixels(20. + scroll_y + row as f32 * 12.),
+                        ),
                         size(ScaledPixels(184.), ScaledPixels(8.)),
                     ),
                     content_mask: ContentMask {

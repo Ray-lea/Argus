@@ -599,7 +599,7 @@ pub fn base_font_size() -> f32 {
 /// GPUI's default (about 1.618) made wrapped text,
 /// and the boxes it sizes, taller than the interface's.
 pub fn line_height() -> DefiniteLength {
-    // Read once: every table cell asks for it on every frame.
+    // Read once and share across text layouts.
     static LINE_HEIGHT: std::sync::OnceLock<f32> = std::sync::OnceLock::new();
     relative(
         *LINE_HEIGHT

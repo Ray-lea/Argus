@@ -170,8 +170,7 @@ impl Desktop {
             self.notice_unread_settings();
             return;
         }
-        if self.overlay.welcome_checked
-            || self.options.test
+        if (self.overlay.welcome_checked || self.options.test) && self.overlay.recovery_checked
             || self.snapshot.is_none()
             || self.overlay.modal.is_some()
         {
@@ -184,10 +183,71 @@ impl Desktop {
         {
             return;
         }
-        self.overlay.welcome_checked = true;
+        let welcome = !self.options.test && !self.overlay.welcome_checked;
+        if welcome {
+            self.overlay.welcome_checked = true;
+        }
         if self.holds_back() {
+            self.overlay.recovery_checked = true;
             return;
         }
+        if welcome {
+            self.show_welcome(window, cx);
+        }
+        if self.overlay.recovery_checked || self.overlay.modal.is_some() {
+            return;
+        }
+        self.overlay.recovery_checked = true;
+        if crate::graphics_startup::recovering() {
+            self.toast_with(
+                ToastKind::Error,
+                label("settings.motion.acceleration.recovery"),
+                20000,
+                vec![(
+                    label("shell.star.settings"),
+                    Rc::new(
+                        |this: &mut Desktop, window: &mut Window, cx: &mut Context<Desktop>| {
+                            this.locate_setting("motion", "hardwareAcceleration", window, cx)
+                        },
+                    ),
+                )],
+            );
+        }
+        if self.held.settings.sensor_setup_pending
+            && !self.held.settings.kernel_sensors
+            && self.kernel_sensors_supported()
+        {
+            self.toast_with(
+                ToastKind::Error,
+                label("settings.sensors.resume"),
+                20000,
+                vec![
+                    (
+                        label("settings.privilege.broken.view"),
+                        Rc::new(
+                            |this: &mut Desktop, window: &mut Window, cx: &mut Context<Desktop>| {
+                                this.locate_setting("privilege", "kernelSensors", window, cx)
+                            },
+                        ),
+                    ),
+                    (
+                        label("shell.background.notice.quiet"),
+                        Rc::new(
+                            |this: &mut Desktop, window: &mut Window, cx: &mut Context<Desktop>| {
+                                if !this.held.settings.kernel_sensors
+                                    && this.held.settings.sensor_setup_pending
+                                {
+                                    this.set_sensors(false, window, cx);
+                                }
+                            },
+                        ),
+                    ),
+                ],
+            );
+        }
+    }
+
+    fn show_welcome(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if f64::from(self.held.settings.onboarding) < number(configuration(), "onboardingVersion") {
             self.open_dialog("onboarding", json!({"step":0}), window, cx);
             self.skip_star_this_run();

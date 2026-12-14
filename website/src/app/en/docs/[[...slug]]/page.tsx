@@ -27,7 +27,7 @@ import {
 } from "@/lib/docs";
 import { previewImage } from "@/lib/page";
 import { developmentEn, jsonLd, origin, repo, stableEn } from "@/lib/site";
-import { pathOf, sourceEn } from "@/lib/source";
+import { pathOf, source, sourceEn } from "@/lib/source";
 
 type Props = { params: Promise<{ slug?: string[] }> };
 
@@ -185,6 +185,8 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const page = sourceEn.getPage((await params).slug);
   if (!page) notFound();
+  // The English edition can include pages added after the stable Chinese release.
+  const chinesePage = source.getPage(page.slugs);
   const title = pageTitle(page, "en"),
     description = pageDescription(page, "en"),
     home = isDocsHome(page);
@@ -194,7 +196,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     alternates: {
       canonical: origin + canonicalPath(page, "en"),
       languages: {
-        "zh-CN": origin + pathOf(page, "zh"),
+        ...(chinesePage && { "zh-CN": origin + pathOf(chinesePage, "zh") }),
         "en-US": origin + pathOf(page, "en"),
       },
       types: home ? undefined : { "text/markdown": origin + markdownUrl(page, "en") },

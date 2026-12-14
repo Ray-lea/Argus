@@ -5,6 +5,48 @@ use gpui::{Bounds, ContentMask, PrimitiveBatch, Quad, ScaledPixels, Scene, point
 use windows::Win32::Foundation::RECT;
 
 #[test]
+fn full_depth_needs_enough_clipped_opaque_ink_above_the_background() {
+    let area = |height| {
+        Bounds::new(
+            point(ScaledPixels(0.), ScaledPixels(0.)),
+            size(ScaledPixels(100.), ScaledPixels(height)),
+        )
+    };
+    let mut scene = Scene::default();
+    let depth = |scene: &Scene| super::argus_renderer::use_full_depth(scene, 100, 100);
+    let quad = Quad {
+        bounds: area(100.),
+        content_mask: ContentMask { bounds: area(100.) },
+        background: gpui::white().into(),
+        ..Default::default()
+    };
+    scene.quads.push(quad);
+    assert!(!depth(&scene));
+    scene.quads.push(Quad {
+        corner_radii: gpui::Corners::all(ScaledPixels(4.)),
+        ..quad
+    });
+    scene.quads.push(Quad {
+        border_widths: gpui::Edges::all(ScaledPixels(1.)),
+        ..quad
+    });
+    scene.quads.push(Quad {
+        background: gpui::white().opacity(0.75).into(),
+        ..quad
+    });
+    scene.quads.push(Quad {
+        content_mask: ContentMask { bounds: area(20.) },
+        ..quad
+    });
+    assert!(!depth(&scene));
+    scene.quads.push(Quad {
+        bounds: area(40.),
+        ..quad
+    });
+    assert!(depth(&scene));
+}
+
+#[test]
 fn replay_snaps_chart_frames_and_rules_after_the_composed_transform() {
     use gpui::{Axis, Edges, Point, VisualTransform};
 

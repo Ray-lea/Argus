@@ -80,6 +80,7 @@
   },
   "search": {
     "processes": "Ad, PID, yol veya hizmet ara",
+    "short": "Ara",
     "clear": "Aramayı temizle"
   },
   "viewMode": {

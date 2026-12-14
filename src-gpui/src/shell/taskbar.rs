@@ -255,7 +255,7 @@ struct State {
     /// The family chosen for the text (`TaskbarMonitor::font`); empty for
     /// the default.
     font: String,
-    groups: Vec<Group>,
+    groups: Arc<Vec<Group>>,
     format: ValueFormat,
     revision: u64,
     closed: bool,
@@ -311,7 +311,7 @@ impl Monitor {
                 look,
                 display,
                 font,
-                groups: Vec::new(),
+                groups: Arc::default(),
                 format: ValueFormat::default(),
                 revision: 1,
                 closed: false,
@@ -403,10 +403,10 @@ impl Monitor {
             }
         }
         let mut state = self.shared.state.lock().unwrap();
-        if state.groups == groups && state.format == format {
+        if *state.groups == groups && state.format == format {
             return;
         }
-        state.groups = groups;
+        state.groups = Arc::new(groups);
         state.format = format;
         state.revision = state.revision.wrapping_add(1);
         drop(state);
@@ -2733,7 +2733,7 @@ mod tests {
                     look: Look::default(),
                     display: String::new(),
                     font: String::new(),
-                    groups: Vec::new(),
+                    groups: Arc::default(),
                     format: ValueFormat::default(),
                     revision: 1,
                     closed: false,

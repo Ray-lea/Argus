@@ -18,6 +18,9 @@ mod page_paint_atlas;
 
 pub(crate) struct DirectXAtlas(Mutex<AtlasState<DirectXAtlasTextures>>);
 
+#[path = "atlas_pages.rs"]
+mod atlas_pages;
+
 const SHARED_PAGE_SIDE: i32 = 1024;
 const MAX_SPARE_PAGES: usize = 8;
 const MAX_SPARE_BYTES: u64 = 16 << 20;
@@ -36,6 +39,7 @@ struct DirectXAtlasTextures {
     gpu_timing: Option<crate::gpu_timing::GpuTimings<2>>,
     upload_calls: u64,
     upload_bytes: u64,
+    popup: bool,
     device: ID3D11Device,
     device_context: ID3D11DeviceContext,
     monochrome_textures: AtlasTextureList<DirectXAtlasTexture>,
@@ -74,6 +78,7 @@ impl DirectXAtlas {
             ),
             upload_calls: 0,
             upload_bytes: 0,
+            popup: false,
             device: device.clone(),
             device_context: device_context.clone(),
             monochrome_textures: Default::default(),
@@ -325,6 +330,7 @@ impl DirectXAtlasTextures {
         let oversized_image = image_kind(texture_kind)
             && (size.width.0 > SHARED_PAGE_SIDE || size.height.0 > SHARED_PAGE_SIDE);
         if !oversized_image {
+            let compact = self.compact_image(size, texture_kind);
             let textures = match texture_kind {
                 AtlasTextureKind::Monochrome => &mut self.monochrome_textures,
                 AtlasTextureKind::Polychrome | AtlasTextureKind::Coverage => {
@@ -339,7 +345,7 @@ impl DirectXAtlasTextures {
             if let Some(tile) = textures
                 .iter_mut()
                 .rev()
-                .filter(|texture| texture.id.kind == texture_kind && !texture.is_dedicated_image())
+                .filter(|texture| texture.accepts(texture_kind, compact))
                 .find_map(|texture| texture.allocate(size))
             {
                 return Some(tile);
@@ -354,20 +360,7 @@ impl DirectXAtlasTextures {
         min_size: Size<DevicePixels>,
         kind: AtlasTextureKind,
     ) -> Option<AtlasTile> {
-        const DEFAULT_ATLAS_SIZE: Size<DevicePixels> = Size {
-            width: DevicePixels(SHARED_PAGE_SIDE),
-            height: DevicePixels(SHARED_PAGE_SIDE),
-        };
-        let size = if image_kind(kind)
-            && (min_size.width > DEFAULT_ATLAS_SIZE.width
-                || min_size.height > DEFAULT_ATLAS_SIZE.height)
-        {
-            // Long chart strips need a full-length row, not a thousand empty rows.
-            // A 64-pixel multiple also accommodates the allocator's shelf alignment.
-            min_size.map(|v| DevicePixels((v.0 + 63) / 64 * 64))
-        } else {
-            min_size.max(&DEFAULT_ATLAS_SIZE)
-        };
+        let size = self.page_size(min_size, kind);
         if image_kind(kind)
             && let Some(i) = self.spares.iter().position(|page| {
                 page.id.kind == kind && page.allocator.size() == device_size_to_etagere(size)
@@ -652,8 +645,9 @@ mod tests {
             return;
         };
 
+        // Keep both tiles in the shared chart page size class.
         let small = Size {
-            width: DevicePixels(64),
+            width: DevicePixels(192),
             height: DevicePixels(64),
         };
         let big = Size {
