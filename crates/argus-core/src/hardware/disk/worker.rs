@@ -158,6 +158,7 @@ pub(super) enum WorkerCommand {
     Sample {
         fallback_volumes: Option<Vec<String>>,
         arm_temperature: bool,
+        priming: bool,
     },
     RefreshDescribe,
 }
@@ -165,6 +166,7 @@ pub(super) enum WorkerCommand {
 pub(super) enum WorkerMessage {
     Init(InitReply),
     Describe(DescribeReply),
+    PrimingTemperature,
     Sample(SampleReply),
 }
 
@@ -175,6 +177,7 @@ pub(super) trait DiskWorkerOps: Send + 'static {
         &mut self,
         fallback_volumes: Option<&[String]>,
         arm_temperature: bool,
+        before_temperature: Option<&dyn Fn()>,
     ) -> SampleOutput;
     fn reset_baseline(&mut self);
 }
@@ -308,6 +311,7 @@ impl DiskWorkerOps for NativeDiskOps {
         &mut self,
         fallback_volumes: Option<&[String]>,
         arm_temperature: bool,
+        before_temperature: Option<&dyn Fn()>,
     ) -> SampleOutput {
         let Some(disk) = self.disk.as_mut() else {
             return SampleOutput::default();
@@ -315,7 +319,12 @@ impl DiskWorkerOps for NativeDiskOps {
         if arm_temperature {
             disk.arm_temperature();
         }
-        disk.sample_one(performance, volumes::read, fallback_volumes)
+        disk.sample_one(
+            performance,
+            volumes::read,
+            fallback_volumes,
+            before_temperature,
+        )
     }
 
     fn reset_baseline(&mut self) {
@@ -440,10 +449,17 @@ impl DiskSlot {
                         WorkerCommand::Sample {
                             fallback_volumes,
                             arm_temperature,
+                            priming,
                         } => {
                             let started = Instant::now();
-                            let mut output =
-                                ops.sample(fallback_volumes.as_deref(), arm_temperature);
+                            let ready = || {
+                                let _ = sink.send(wrap(id, WorkerMessage::PrimingTemperature));
+                            };
+                            let mut output = ops.sample(
+                                fallback_volumes.as_deref(),
+                                arm_temperature,
+                                priming.then_some(&ready as &dyn Fn()),
+                            );
                             let observed = Instant::now();
                             let elapsed = observed.saturating_duration_since(started);
                             // A stalled read must never compute rates across a long

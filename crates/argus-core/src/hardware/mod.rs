@@ -59,7 +59,8 @@ pub use vendor_gpu::GpuPowerSource;
 #[cfg(windows)]
 pub fn gpu_adapters() -> GpuAdapters {
     let npus = npu::NpuTracker::new();
-    gpu::GpuTracker::new_with_vendor(false, &npus.luids()).adapters()
+    gpu::GpuTracker::new_with_vendor(false, gpu::DirectXTiming::OnEnumeration, &npus.luids())
+        .adapters()
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

@@ -394,6 +394,7 @@ impl Disk {
         mut primary: impl FnMut(HANDLE) -> Result<DISK_PERFORMANCE, u32>,
         mut volume: impl FnMut(u32, &str) -> Result<volumes::Reading, u32>,
         fallback_volumes: Option<&[String]>,
+        before_temperature: Option<&dyn Fn()>,
     ) -> worker::SampleOutput {
         let index = self.info.index;
         let mut fallback_result = None;
@@ -409,7 +410,14 @@ impl Disk {
                 }
                 res
             },
-            temperature,
+            |raw| {
+                // Physical and fallback counters have already been read.
+                // Keep the same guard and device-power checks for the sensor.
+                if let Some(ready) = before_temperature {
+                    ready();
+                }
+                temperature(raw)
+            },
             working,
             false,
         );
@@ -520,6 +528,7 @@ pub(crate) struct DiskTracker {
     reconciled_at: Instant,
     recheck_topology: bool,
     priming: bool,
+    temperature_deadline: Option<Instant>,
     init_budget: Duration,
     sample_budget: Duration,
 }
@@ -557,6 +566,7 @@ impl DiskTracker {
             reconciled_at: now,
             recheck_topology: false,
             priming: true,
+            temperature_deadline: None,
             init_budget,
             sample_budget,
         };
@@ -602,6 +612,9 @@ impl DiskTracker {
                 match message {
                     worker::WorkerMessage::Init(reply) => slot.apply_init(reply),
                     worker::WorkerMessage::Describe(reply) => slot.apply_describe(reply),
+                    // End only the prime wait. The slot remains in flight until
+                    // its ordinary Sample reply delivers the temperature.
+                    worker::WorkerMessage::PrimingTemperature => {}
                     worker::WorkerMessage::Sample(reply) => slot.apply_sample(reply),
                 }
                 Some(slot_id)
@@ -767,6 +780,34 @@ impl DiskTracker {
     pub fn sample(&mut self) -> Vec<DiskStats> {
         let poll_started = Instant::now();
         self.drain_events();
+        if let Some(deadline) = self.temperature_deadline.take() {
+            // Usually already done during the first rate interval. For slow
+            // drives keep exactly the original prime deadline, never renew it.
+            while self
+                .slots
+                .iter()
+                .any(|s| s.state == worker::SlotPhase::InFlight)
+            {
+                let Some(rem) = deadline.checked_duration_since(Instant::now()) else {
+                    break;
+                };
+                let Ok(event) = self.event_rx.recv_timeout(rem) else {
+                    break;
+                };
+                self.apply_event(event);
+            }
+            for slot in &mut self.slots {
+                if slot.state == worker::SlotPhase::InFlight {
+                    slot.state = worker::SlotPhase::Delayed;
+                    slot.delay_logged = true;
+                    let disk = diagnostic_index(slot.index);
+                    crate::diagnostics::warn(
+                        "disk.temperature",
+                        format!("disk={disk}; temperature continuing asynchronously"),
+                    );
+                }
+            }
+        }
         self.retire_removed(poll_started);
         let paused = self.slots.iter().any(worker::DiskSlot::suspended);
         let pnp_changed = !paused
@@ -899,6 +940,7 @@ impl DiskTracker {
                         if slot.dispatch(worker::WorkerCommand::Sample {
                             fallback_volumes,
                             arm_temperature: arm,
+                            priming: was_priming,
                         }) {
                             waiting.insert(slot.id, "disk.sample");
                         }
@@ -914,7 +956,9 @@ impl DiskTracker {
 
         if !waiting.is_empty() {
             let sample_deadline = if was_priming {
-                init_deadline.max(dispatch_at + self.sample_budget)
+                let deadline = init_deadline.max(dispatch_at + self.sample_budget);
+                self.temperature_deadline = Some(deadline);
+                deadline
             } else {
                 dispatch_at + self.sample_budget
             };
@@ -940,9 +984,7 @@ impl DiskTracker {
                         other => other,
                     };
                     if !slot.delay_logged {
-                        let disk = slot
-                            .index
-                            .map_or_else(|| "unknown".into(), |i| i.to_string());
+                        let disk = diagnostic_index(slot.index);
                         crate::diagnostics::warn_with_detail(
                             event,
                             format!("disk={disk}; continuing asynchronously"),
@@ -1011,7 +1053,7 @@ impl SyncDisks {
             .map(|d| {
                 let index = d.info.index;
                 let fallback_volumes = paths.get(&index).map(Vec::as_slice);
-                d.sample_one(&mut primary, &mut volume, fallback_volumes)
+                d.sample_one(&mut primary, &mut volume, fallback_volumes, None)
                     .into_stats(d.info.clone())
             })
             .collect()
@@ -1138,6 +1180,11 @@ fn native_code(error: windows::core::Error) -> u32 {
     } else {
         code
     }
+}
+
+#[cfg(windows)]
+fn diagnostic_index(index: Option<u32>) -> String {
+    index.map_or_else(|| "unknown".into(), |i| i.to_string())
 }
 
 #[cfg(windows)]
