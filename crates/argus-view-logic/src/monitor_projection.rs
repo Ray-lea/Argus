@@ -220,7 +220,7 @@ pub struct Device<'a> {
     pub detail: String,
     /// Its name before its readings on the desktop monitor.
     pub name: String,
-    /// Before its readings on the taskbar: `C:`, `GPU2`, `WLAN`.
+    /// Before its readings on the taskbar: `C:`, `GPU0`, `WLAN`.
     pub short: String,
     sample: DeviceSample<'a>,
 }
@@ -276,6 +276,7 @@ pub fn devices<'a>(snapshot: Option<&'a argus_core::Snapshot>, kind: &str) -> Ve
         "gpu" => {
             let keys = distinct(hw.gpus.iter().map(|g| gpu_key(&g.info)).collect());
             let many = hw.gpus.len() > 1;
+            let prefix = argus_core::i18n::text("common.resource.gpu");
             hw.gpus
                 .iter()
                 .zip(keys)
@@ -289,9 +290,9 @@ pub fn devices<'a>(snapshot: Option<&'a argus_core::Snapshot>, kind: &str) -> Ve
                     ),
                     name: gpu_name(&sample.info.name),
                     short: if many {
-                        format!("GPU{}", index + 1)
+                        format!("{prefix}{index}")
                     } else {
-                        "GPU".into()
+                        prefix.clone()
                     },
                     sample: DeviceSample::Gpu(sample),
                 })
@@ -2520,10 +2521,6 @@ mod tests {
         assert_eq!(gpus[0].name, "RTX 4060 Laptop GPU");
         assert_eq!(gpus[1].name, "Intel UHD Graphics");
         assert_eq!(
-            (gpus[0].short.as_str(), gpus[1].short.as_str()),
-            ("GPU1", "GPU2")
-        );
-        assert_eq!(
             main_gpu_key(Some(&snapshot), &gpus).as_deref(),
             Some(gpus[0].key.as_str())
         );
@@ -2537,6 +2534,35 @@ mod tests {
             absent_name("gpu:NVIDIA GeForce RTX 4060"),
             "NVIDIA GeForce RTX 4060"
         );
+    }
+
+    #[test]
+    fn gpu_numbers_follow_the_sample_while_saved_readings_follow_the_device() {
+        crate::catalog::register();
+        let mut snapshot = several();
+        let gpus = devices(Some(&snapshot), "gpu");
+        let discrete = of(Metric::Gpu, &gpus[0]);
+        let integrated = of(Metric::Gpu, &gpus[1]);
+        let saved = [discrete, integrated, Reading::from(Metric::Gpu)];
+        let prefix = argus_core::i18n::text("common.resource.gpu");
+        for (discrete_index, integrated_index) in [(0, 1), (1, 0)] {
+            let shown = gauges(Some(&snapshot), &saved, false);
+            let groups = taskbar_groups(&shown, None);
+            for (slot, index) in [(0, discrete_index), (1, integrated_index)] {
+                let cell = &groups[slot].cells[0];
+                assert_eq!(cell.label, format!("{prefix}{index}"));
+                assert_eq!(cell.key, saved[slot].text());
+            }
+            assert_eq!(texts(&shown[2]), texts(&shown[0]));
+            assert_ne!(texts(&shown[2]), texts(&shown[1]));
+            assert_eq!(
+                shown[2].short,
+                argus_core::i18n::text("components.metric.gpu.short")
+            );
+            snapshot.hardware.gpus.reverse();
+        }
+        snapshot.hardware.gpus.truncate(1);
+        assert_eq!(devices(Some(&snapshot), "gpu")[0].short, prefix);
     }
 
     #[test]
@@ -2590,10 +2616,8 @@ mod tests {
                 .label,
             "↓"
         );
-        assert_eq!(
-            (texts(&shown[2]), shown[2].short.as_str()),
-            (vec!["7%".to_owned()], "GPU2")
-        );
+        assert_eq!(texts(&shown[2]), ["7%"]);
+        assert_eq!(shown[2].short, gpus[1].short);
         assert_eq!(texts(&shown[3]), ["2 KB/s", "0 KB/s"]);
         assert_eq!(texts(&shown[4]), ["60%"]);
         assert_eq!(texts(&shown[5]), ["40%"]);
