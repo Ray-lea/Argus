@@ -878,7 +878,7 @@ fn client_screen_rect(hwnd: HWND) -> Option<[i32; 4]> {
         return None;
     }
     let mut origin = POINT { x: 0, y: 0 };
-    if unsafe { ClientToScreen(hwnd, &mut origin) }.is_err() {
+    if !unsafe { ClientToScreen(hwnd, &mut origin) }.as_bool() {
         return None;
     }
     Some([
