@@ -9,8 +9,9 @@
 //! selected too. While File Explorer opens folders, `explorer /select` stays.
 //!
 //! The shell call runs in a helper process (`--argus-reveal`):
-//! - With a replacement that registers no window with the shell, it waits
-//!   about 20 s and then returns `E_ABORT`, the replacement already open.
+//! - With a replacement that registers no window with the shell, it can wait
+//!   about 20 s and then return `E_ABORT`. Selection is then unconfirmed,
+//!   even if a folder window opened.
 //! - From an elevated process it starts the replacement elevated, so an
 //!   elevated Argus starts the helper with standard rights.
 //! - A registered program that no longer exists makes it show a message box
@@ -137,13 +138,17 @@ mod native {
     use std::path::PathBuf;
     use std::time::Duration;
 
-    use windows::Win32::Foundation::{E_ABORT, E_FAIL, ERROR_CANCELLED};
+    use argus_core::os_message::win32_to_hresult;
+    use windows::Win32::Foundation::{
+        E_ABORT, E_FAIL, ERROR_CANCELLED, HANDLE, WAIT_OBJECT_0, WAIT_TIMEOUT,
+    };
     use windows::Win32::System::Com::{
         COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoUninitialize, IBindCtx,
     };
     use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
     use windows::Win32::System::Threading::{
-        CREATE_NO_WINDOW, CreateProcessW, PROCESS_INFORMATION, STARTUPINFOW,
+        CREATE_NO_WINDOW, CreateProcessW, GetExitCodeProcess, PROCESS_INFORMATION, STARTUPINFOW,
+        WaitForSingleObject,
     };
     use windows::Win32::UI::Shell::{
         ASSOCF_NOTRUNCATE, ASSOCSTR, ASSOCSTR_DELEGATEEXECUTE, ASSOCSTR_EXECUTABLE,
@@ -160,6 +165,11 @@ mod native {
     const EXIT_TIMEOUT: i32 = 1460;
     /// `ERROR_INVALID_PARAMETER`.
     const EXIT_ARGUMENTS: i32 = 87;
+    // Tag a recovered shell failure as an application exit code, keeping the
+    // system HRESULT's facility and code. Never mistake a crash for success.
+    const FALLBACK_USED: u32 = 0x6000_0000;
+    // CreateProcessW failed: the low word holds its Win32 error.
+    const FALLBACK_FAILED: u32 = 0x2001_0000;
 
     struct Apartment(bool);
     impl Apartment {
@@ -235,7 +245,7 @@ mod native {
     /// while. No console either: a development build is a console program.
     /// It runs in the system directory, not in Argus's (often its own
     /// folder, which an update replaces).
-    fn start(command: &str) -> std::io::Result<()> {
+    fn start(command: &str) -> std::io::Result<Handle> {
         let mut line = wide(command);
         let mut directory = [0u16; 1024];
         let length = unsafe { GetSystemDirectoryW(Some(&mut directory)) } as usize;
@@ -273,29 +283,105 @@ mod native {
             };
             std::io::Error::from_raw_os_error(code as i32)
         })?;
-        drop((Handle(process.hProcess), Handle(process.hThread)));
-        Ok(())
+        drop(Handle(process.hThread));
+        Ok(Handle(process.hProcess))
     }
 
     /// File Explorer with the file selected. Paths cannot contain `"`, and
     /// explorer takes the `/select,"path"` form verbatim.
     fn explorer_select(path: &str) -> std::io::Result<()> {
         let explorer = crate::explorer::system_explorer().unwrap_or_else(|_| "explorer.exe".into());
-        start(&format!("{} /select,\"{path}\"", quote(&explorer)))
+        start(&format!("{} /select,\"{path}\"", quote(&explorer))).map(drop)
     }
 
-    /// Starts the helper (`program`, this program outside tests) without
-    /// waiting for it, with standard rights.
-    fn start_helper(program: PathBuf, path: &str) -> std::io::Result<()> {
+    /// A direct launch retains the exact process handle. The standard-rights
+    /// task launcher reports only whether it started the command.
+    fn start_helper(program: PathBuf, path: &str) -> std::io::Result<Option<Handle>> {
         let program = program
             .to_str()
             .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::InvalidInput))?;
         let command = format!("{} {HELPER_ARG} {}", quote(program), encode(path));
         if !argus_core::privilege::is_elevated() {
-            return start(&command);
+            return start(&command).map(Some);
         }
         crate::tasks::launch(0, command, false)
+            .map(|()| None)
             .map_err(|error| std::io::Error::from_raw_os_error(error.code as i32))
+    }
+
+    #[derive(Debug, PartialEq, Eq)]
+    enum Stage {
+        Opened,
+        ApiFailed,
+        Aborted,
+        Cancelled,
+        FallbackUsed,
+        FallbackFailed,
+        Arguments,
+        Timeout,
+        WaitFailed,
+        ExitCodeFailed,
+        UnexpectedExit,
+    }
+
+    fn outcome(code: u32) -> (Stage, u32) {
+        match code {
+            0 => (Stage::Opened, 0),
+            c if c == EXIT_TIMEOUT as u32 => (Stage::Timeout, win32_to_hresult(c)),
+            c if c == EXIT_ARGUMENTS as u32 => (Stage::Arguments, win32_to_hresult(c)),
+            c if c == E_ABORT.0 as u32 => (Stage::Aborted, c),
+            c if c == ERROR_CANCELLED.to_hresult().0 as u32 => (Stage::Cancelled, c),
+            c if c & 0xffff_0000 == FALLBACK_FAILED => {
+                (Stage::FallbackFailed, win32_to_hresult(c & 0xffff))
+            }
+            c if c & 0xe000_0000 == FALLBACK_USED => {
+                (Stage::FallbackUsed, (c & !FALLBACK_USED) | 0x8000_0000)
+            }
+            c if c & 0xc000_0000 == 0x8000_0000 => (Stage::ApiFailed, c),
+            c => (Stage::UnexpectedExit, win32_to_hresult(c)),
+        }
+    }
+
+    fn report(stage: Stage, hresult: u32) -> std::io::Result<()> {
+        match stage {
+            Stage::Opened | Stage::FallbackUsed | Stage::Cancelled => {
+                log::info!("open file location: stage={stage:?}; hresult=0x{hresult:08X}");
+                Ok(())
+            }
+            // The replacement usually opened the folder; only its window was not
+            // found. A late error would be a false alarm, so log it only.
+            Stage::Aborted => {
+                argus_core::diagnostics::warn(
+                    "open file location",
+                    format_args!("stage={stage:?}; hresult=0x{hresult:08X}"),
+                );
+                Ok(())
+            }
+            _ => {
+                argus_core::diagnostics::warn(
+                    "open file location",
+                    format_args!("stage={stage:?}; hresult=0x{hresult:08X}"),
+                );
+                Err(std::io::Error::from_raw_os_error(hresult as i32))
+            }
+        }
+    }
+
+    fn wait_helper(process: HANDLE, limit: Duration) -> (Stage, u32) {
+        match unsafe { WaitForSingleObject(process, limit.as_millis() as u32) } {
+            WAIT_OBJECT_0 => {
+                let mut code = 0;
+                match unsafe { GetExitCodeProcess(process, &mut code) } {
+                    Ok(()) => outcome(code),
+                    Err(e) => (Stage::ExitCodeFailed, e.code().0 as u32),
+                }
+            }
+            WAIT_TIMEOUT => outcome(EXIT_TIMEOUT as u32),
+            _ => (
+                Stage::WaitFailed,
+                windows::core::Error::from_thread().code().0 as u32,
+            ),
+        }
     }
 
     pub fn reveal(path: &str) -> std::io::Result<()> {
@@ -305,15 +391,25 @@ mod native {
     fn show(path: &str, helper: impl FnOnce() -> std::io::Result<PathBuf>) -> std::io::Result<()> {
         match folder_handler() {
             Handler::Explorer => explorer_select(path),
-            Handler::Replaced => helper()
-                .and_then(|program| start_helper(program, path))
-                .or_else(|error| {
+            Handler::Replaced => match helper().and_then(|program| start_helper(program, path)) {
+                Ok(Some(process)) => {
+                    // Let the watchdog report its own timeout first, but bound
+                    // the wait even if the helper never reaches its entry point.
+                    let (stage, hr) = wait_helper(process.0, HELPER_LIMIT + Duration::from_secs(5));
+                    report(stage, hr)
+                }
+                Ok(None) => {
+                    log::info!("open file location: stage=Delegated");
+                    Ok(())
+                }
+                Err(error) => {
                     argus_core::diagnostics::warn(
-                        "open file location: helper not started; using File Explorer",
-                        format_args!("error={:?}", error.raw_os_error()),
+                        "open file location",
+                        format_args!("stage=LaunchFailed; hresult=0x{:08X}", io_hresult(&error)),
                     );
                     explorer_select(path)
-                }),
+                }
+            },
             Handler::Unusable(code) => {
                 argus_core::diagnostics::warn(
                     "open file location: no usable folder handler; using File Explorer",
@@ -324,9 +420,7 @@ mod native {
         }
     }
 
-    /// The shell's own "show in folder". `E_ABORT` comes after it started a
-    /// replacement whose window it did not find; `ERROR_CANCELLED`, when a
-    /// prompt was dismissed: neither calls for File Explorer.
+    /// The shell's own "show in folder".
     fn select_in_folder(path: &str) -> Result<(), Failure> {
         let _apartment = Apartment::enter();
         let name = wide(path);
@@ -335,14 +429,7 @@ mod native {
             .map_err(|error| Failure::Parse(error.code().0))?;
         let shown = unsafe { SHOpenFolderAndSelectItems(item, None, 0) };
         unsafe { ILFree(Some(item.cast_const())) };
-        match shown {
-            Err(error)
-                if error.code() != E_ABORT && error.code() != ERROR_CANCELLED.to_hresult() =>
-            {
-                Err(Failure::Show(error.code().0))
-            }
-            _ => Ok(()),
-        }
+        shown.map_err(|error| Failure::Show(error.code().0))
     }
 
     enum Failure {
@@ -350,6 +437,31 @@ mod native {
         Parse(i32),
         /// The shell could not show it.
         Show(i32),
+    }
+
+    fn io_hresult(error: &std::io::Error) -> u32 {
+        win32_to_hresult(error.raw_os_error().unwrap_or(E_FAIL.0) as u32)
+    }
+
+    fn helper_exit(
+        result: Result<(), Failure>,
+        fallback: impl FnOnce() -> std::io::Result<()>,
+    ) -> i32 {
+        match result {
+            Ok(()) => 0,
+            Err(Failure::Parse(code)) => code,
+            // A replacement may already have a window, or the user dismissed
+            // a prompt. Preserve the result without opening a second folder.
+            Err(Failure::Show(code))
+                if code == E_ABORT.0 || code == ERROR_CANCELLED.to_hresult().0 =>
+            {
+                code
+            }
+            Err(Failure::Show(code)) => match fallback() {
+                Ok(()) => (FALLBACK_USED | (code as u32 & 0x1fff_ffff)) as i32,
+                Err(error) => (FALLBACK_FAILED | (io_hresult(&error) & 0xffff)) as i32,
+            },
+        }
     }
 
     /// The helper exits before native window, single-instance or settings setup.
@@ -364,17 +476,96 @@ mod native {
             std::thread::sleep(HELPER_LIMIT);
             std::process::exit(EXIT_TIMEOUT);
         });
-        Some(match select_in_folder(&path) {
-            Ok(()) => 0,
-            Err(Failure::Parse(code)) => code,
-            Err(Failure::Show(code)) => explorer_select(&path).map_or(code, |()| 0),
-        })
+        Some(helper_exit(select_in_folder(&path), || {
+            explorer_select(&path)
+        }))
     }
 
     #[cfg(test)]
     mod tests {
-        use super::{folder_handler, lookup, query, show, wide};
+        use super::{
+            EXIT_ARGUMENTS, EXIT_TIMEOUT, Failure, Stage, folder_handler, helper_exit, lookup,
+            outcome, query, quote, report, show, start, wait_helper, wide,
+        };
+        use std::time::Duration;
+        use windows::Win32::Foundation::{E_ABORT, E_FAIL, ERROR_CANCELLED};
+        use windows::Win32::System::Threading::GetCurrentProcess;
         use windows::Win32::UI::Shell::ASSOCSTR_EXECUTABLE;
+
+        const ABORT_FIXTURE: &str = "reveal::native::tests::abort_fixture";
+
+        #[test]
+        #[ignore = "owned subprocess fixture, invoked by the exit-code regression test"]
+        fn abort_fixture() {
+            if std::env::args().any(|arg| arg == ABORT_FIXTURE) {
+                std::process::exit(E_ABORT.0);
+            }
+        }
+
+        #[test]
+        fn launcher_reads_the_full_hresult_from_the_helper_process() {
+            let program = std::env::current_exe().unwrap();
+            let command = format!(
+                "{} --exact {ABORT_FIXTURE} --ignored",
+                quote(program.to_str().unwrap())
+            );
+            let process = start(&command).unwrap();
+            assert_eq!(
+                wait_helper(process.0, Duration::from_secs(10)),
+                (Stage::Aborted, E_ABORT.0 as u32)
+            );
+        }
+
+        #[test]
+        fn helper_preserves_selection_errors_without_opening_another_folder() {
+            let without_fallback =
+                |result| outcome(helper_exit(result, || panic!("unexpected fallback")) as u32);
+            assert_eq!(without_fallback(Ok(())), (Stage::Opened, 0));
+            let missing = 0x8007_0002u32;
+            assert_eq!(
+                without_fallback(Err(Failure::Parse(missing as i32))),
+                (Stage::ApiFailed, missing)
+            );
+            let (stage, hr) = without_fallback(Err(Failure::Show(E_ABORT.0)));
+            assert_eq!((stage, hr), (Stage::Aborted, E_ABORT.0 as u32));
+            report(Stage::Aborted, hr).unwrap();
+            let cancelled = ERROR_CANCELLED.to_hresult().0;
+            assert_eq!(
+                without_fallback(Err(Failure::Show(cancelled))),
+                (Stage::Cancelled, cancelled as u32)
+            );
+        }
+
+        #[test]
+        fn helper_distinguishes_fallback_launch_from_failure() {
+            let failed = || Err(Failure::Show(E_FAIL.0));
+            let (stage, hr) = outcome(helper_exit(failed(), || Ok(())) as u32);
+            assert_eq!(stage, Stage::FallbackUsed);
+            assert_eq!(hr, E_FAIL.0 as u32);
+            report(stage, hr).unwrap();
+
+            let code = helper_exit(failed(), || Err(std::io::Error::from_raw_os_error(5)));
+            let (stage, hr) = outcome(code as u32);
+            assert_eq!(stage, Stage::FallbackFailed);
+            assert_eq!(hr, 0x8007_0005);
+            assert!(report(stage, hr).is_err());
+        }
+
+        #[test]
+        fn helper_timeout_and_abnormal_exits_are_failures() {
+            let timeout = wait_helper(unsafe { GetCurrentProcess() }, Duration::ZERO);
+            assert_eq!(timeout, outcome(EXIT_TIMEOUT as u32));
+            assert_eq!(timeout, (Stage::Timeout, 0x8007_05b4));
+            for (stage, hr) in [
+                timeout,
+                outcome(EXIT_ARGUMENTS as u32),
+                outcome(0xc000_0005),
+                outcome(0x4000_0015),
+                outcome(101),
+            ] {
+                assert!(report(stage, hr).is_err());
+            }
+        }
 
         #[test]
         fn an_unknown_class_names_no_program() {
