@@ -183,6 +183,9 @@ impl TaskbarMonitorPatch {
         if newer.enabled.is_some() {
             self.enabled = newer.enabled;
         }
+        if newer.host.is_some() {
+            self.host = newer.host;
+        }
         if newer.metrics.is_some() {
             self.metrics = newer.metrics;
         }
@@ -242,6 +245,9 @@ impl TaskbarMonitorPatch {
     pub fn apply(self, monitor: &mut TaskbarMonitor) {
         if let Some(enabled) = self.enabled {
             monitor.enabled = enabled;
+        }
+        if let Some(host) = self.host {
+            monitor.host = host;
         }
         if let Some(metrics) = self.metrics {
             monitor.metrics = distinct(metrics);
