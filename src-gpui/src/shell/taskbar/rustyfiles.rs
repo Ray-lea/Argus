@@ -4,7 +4,6 @@
 //! The monitor never changes the dock's styles, region, z-order or input rules.
 
 use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, POINT, RECT};
-use windows::Win32::Graphics::Gdi::ClientToScreen;
 use windows::Win32::UI::WindowsAndMessaging::{
     EnumWindows, GetClientRect, GetPropW, IsWindow, RemovePropW, SetPropW,
 };
@@ -27,7 +26,7 @@ const REQUEST_WIDTH: usize = 180;
 pub(super) struct Host {
     pub hwnd: HWND,
     /// The same slot in screen device pixels.
-    pub slot_screen: Option<[i32; 4]>,
+    pub slot_client: Option<[i32; 4]>,
 }
 
 fn property(hwnd: HWND, name: windows::core::PCWSTR) -> Option<isize> {
@@ -48,8 +47,8 @@ unsafe extern "system" fn visit(hwnd: HWND, data: LPARAM) -> BOOL {
     // publishes the resulting slot geometry after its next layout pass.
     let request = HANDLE((REQUEST_WIDTH + 1) as *mut std::ffi::c_void);
     let heartbeat = HANDLE((unsafe { GetTickCount64() } as usize + 1) as *mut std::ffi::c_void);
-    let _ = unsafe { SetPropW(hwnd, REQUEST_PROP, request) };
-    let _ = unsafe { SetPropW(hwnd, HEARTBEAT_PROP, heartbeat) };
+    let _ = unsafe { SetPropW(hwnd, REQUEST_PROP, Some(request)) };
+    let _ = unsafe { SetPropW(hwnd, HEARTBEAT_PROP, Some(heartbeat)) };
 
     let slot = (|| {
         let x = i32::try_from(property(hwnd, X_PROP)?).ok()?;
@@ -68,22 +67,12 @@ unsafe extern "system" fn visit(hwnd: HWND, data: LPARAM) -> BOOL {
         {
             return None;
         }
-        let mut origin = POINT { x: 0, y: 0 };
-        if !unsafe { ClientToScreen(hwnd, &mut origin) }.as_bool() {
-            return None;
-        }
-        let screen = [
-            origin.x.checked_add(x)?,
-            origin.y.checked_add(y)?,
-            origin.x.checked_add(right)?,
-            origin.y.checked_add(bottom)?,
-        ];
-        Some(([x, y, right, bottom], screen))
+        Some([x, y, right, bottom])
     })();
 
     let found = Host {
         hwnd,
-        slot_screen: slot.map(|(_, screen)| screen),
+        slot_client: slot,
     };
     // SAFETY: data points to the live Option<Host> passed to EnumWindows.
     unsafe { *(data.0 as *mut Option<Host>) = Some(found) };
