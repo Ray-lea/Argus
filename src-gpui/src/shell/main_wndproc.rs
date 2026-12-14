@@ -125,6 +125,7 @@ fn tray_menu(app: &Host, hwnd: HWND) {
         let mut point = POINT::default();
         let _ = GetCursorPos(&mut point);
         let _ = SetForegroundWindow(hwnd);
+        let idle = gpui_windows::ui_activity::enter(gpui_windows::ui_activity::Stage::Idle);
         let selected = TrackPopupMenu(
             menu,
             TPM_RETURNCMD | TPM_RIGHTBUTTON,
@@ -135,6 +136,7 @@ fn tray_menu(app: &Host, hwnd: HWND) {
             None,
         )
         .0;
+        drop(idle);
         let _ = DestroyMenu(menu);
         match selected {
             1 => show_main(app),
@@ -198,12 +200,14 @@ fn tray_anchor_at(hwnd: HWND, point: POINT) -> Anchor {
         uID: 1,
         guidItem: RUNTIME.tray_id.get().copied().unwrap_or_default(),
     };
+    let query = gpui_windows::ui_activity::enter(gpui_windows::ui_activity::Stage::TrayRect);
     let icon = unsafe { Shell_NotifyIconGetRect(&id) }.unwrap_or(RECT {
         left: point.x,
         top: point.y,
         right: point.x + 1,
         bottom: point.y + 1,
     });
+    drop(query);
     anchor_around(icon)
 }
 
@@ -434,6 +438,7 @@ pub(super) unsafe extern "system" fn procedure(
     _id: usize,
     _data: usize,
 ) -> LRESULT {
+    let _work = gpui_windows::ui_activity::subclass_dispatch(message);
     if let Some(app) = RUNTIME.host.get() {
         if message != 0
             && message == taskbar_created_message()

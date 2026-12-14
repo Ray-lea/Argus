@@ -783,11 +783,15 @@ impl Platform for WindowsPlatform {
         if !self.headless {
             self.connect_initially();
         }
-        on_finish_launching();
+        {
+            let _work = crate::ui_activity::enter(crate::ui_activity::Stage::Dispatch);
+            on_finish_launching();
+        }
 
         let mut msg = MSG::default();
         unsafe {
             while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+                let _work = crate::ui_activity::enter(crate::ui_activity::Stage::Dispatch);
                 if !self.inner.translate_accelerator(&msg) {
                     _ = TranslateMessage(&msg);
                     DispatchMessageW(&msg);
@@ -1573,6 +1577,7 @@ impl WindowsPlatformInner {
                     // if we don't we might not for example process window quit events
                     let mut msg = MSG::default();
                     let process_message = |msg: &_| {
+                        let _work = crate::ui_activity::enter(crate::ui_activity::Stage::Dispatch);
                         if !self.translate_accelerator(msg) {
                             _ = unsafe { TranslateMessage(msg) };
                             unsafe { DispatchMessageW(msg) };
@@ -2220,6 +2225,7 @@ unsafe extern "system" fn window_procedure(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
+    let _work = crate::ui_activity::enter(crate::ui_activity::Stage::Dispatch);
     if msg == WM_NCCREATE {
         let params = unsafe { &*(lparam.0 as *const CREATESTRUCTW) };
         let creation_context = params.lpCreateParams as *mut PlatformWindowCreateContext;

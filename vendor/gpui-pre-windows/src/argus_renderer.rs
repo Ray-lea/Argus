@@ -207,6 +207,7 @@ impl DirectXRenderer {
         } else {
             (DXGI_PRESENT(0), false)
         };
+        let presenting = crate::ui_activity::enter(crate::ui_activity::Stage::Present);
         let mut result = unsafe { resources.swap_chain.Present1(1, flags, &parameters) };
         if result == DXGI_ERROR_INVALID_CALL && used_do_not_wait {
             if let Some(r) = self.resources.as_mut() {
@@ -220,6 +221,7 @@ impl DirectXRenderer {
                     .Present1(1, DXGI_PRESENT(0), &retry_parameters)
             };
         }
+        drop(presenting);
         if result == DXGI_ERROR_WAS_STILL_DRAWING {
             // DXGI did not flip or rotate the back buffer, so `r.frames`
             // remains valid: buffer 0 still holds the drawn frame and
@@ -725,7 +727,7 @@ impl DirectXRenderer {
                 let bound = unsafe {
                     comp.comp_target
                         .SetRoot(comp.swap_visual.as_ref())
-                        .and_then(|()| comp.comp_device.Commit())
+                        .and_then(|()| crate::ui_activity::commit(|| comp.comp_device.Commit()))
                 };
                 if let Err(error) = bound {
                     // The flip succeeded, so the last chart bitmap can no longer

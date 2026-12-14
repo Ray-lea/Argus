@@ -24,8 +24,13 @@ impl Desktop {
         self.task_manager.pending = false;
         self.task_manager.checking = true;
         cx.spawn_in(window, async move |this, cx| {
-            let completed = smol::unblock(|| ready::complete(startup_timeline::handshake)).await;
+            let completed = smol::unblock(|| {
+                crate::ui_stall::checking(|| ready::complete(startup_timeline::handshake))
+            })
+            .await;
             let _ = this.update_in(cx, |this, window, cx| {
+                let _stage =
+                    gpui_windows::ui_activity::enter(gpui_windows::ui_activity::Stage::Ready);
                 this.task_manager.checking = false;
                 if this.host.exit_code().is_some() {
                     return;

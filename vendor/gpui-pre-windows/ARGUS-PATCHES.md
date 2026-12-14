@@ -1,6 +1,8 @@
 # Argus patches
 
-`src/ui_activity.rs` gives the host device and window milestones for its startup timeline, including replacement devices from `device_fallback.rs`.
+`src/ui_activity.rs` provides thread-local, scoped host hooks for a message dispatch, frame, DirectX creation and recovery, Present1 and DirectComposition commits. The message wait stays outside dispatch. Sent messages can enter a window procedure directly. Nested work restores its previous stage. The host receives device and window milestones for its startup timeline, including replacement devices from `device_fallback.rs`. No hooks are installed on the frame clock or in the presentation child.
+
+`src/window.rs` passes messages to `ui_activity::window_dispatch`. Paired `WM_ENTERSIZEMOVE` / `WM_EXITSIZEMOVE` and `WM_ENTERMENULOOP` / `WM_EXITMENULOOP` notifications suspend the enclosing stage while Windows runs a modal loop. Each nested dispatch is timed separately. Restoring the enclosing stage starts a fresh interval.
 
 `src/adapter_selection.rs` exposes the first DXGI candidate for background presentation testing. It uses the existing preferred-slot selection and skips the host filter during this lookup. Only the filter on the actual device decides whether to use the result.
 

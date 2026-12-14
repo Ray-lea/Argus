@@ -103,6 +103,7 @@ unsafe extern "system" fn procedure(
     _id: usize,
     _data: usize,
 ) -> LRESULT {
+    let _work = gpui_windows::ui_activity::subclass_dispatch(message);
     if super::ignores_pointer(message) {
         return super::ignored_pointer(message);
     }
@@ -330,6 +331,7 @@ fn menu(hwnd: HWND) {
         }
         let point = cursor();
         let _ = SetForegroundWindow(hwnd);
+        let idle = gpui_windows::ui_activity::enter(gpui_windows::ui_activity::Stage::Idle);
         let selected = TrackPopupMenu(
             menu,
             TPM_RETURNCMD | TPM_RIGHTBUTTON,
@@ -340,6 +342,7 @@ fn menu(hwnd: HWND) {
             None,
         )
         .0;
+        drop(idle);
         let _ = DestroyMenu(menu);
         use crate::native_runtime::DeskMenuAction;
         use argus_app::settings::DeskStyle;

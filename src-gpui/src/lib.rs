@@ -35,6 +35,7 @@ mod system_fonts;
 mod task_manager_start;
 mod tasks;
 mod tray_anchor;
+mod ui_stall;
 mod update_check;
 mod update_signature;
 mod update_state;
@@ -462,6 +463,7 @@ pub fn run() -> anyhow::Result<()> {
         recovery.hardware_acceleration = false;
         settings::apply_graphics_settings(&recovery);
     }
+    ui_stall::install();
     let output = argus_core::diagnostics::startup_phase("graphics.event-loop", || {
         frontend::run(host.clone(), options)
     });

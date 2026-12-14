@@ -54,7 +54,12 @@ pub(crate) fn attach_window(host: &Host, options: &Options, window: &mut Window,
         if let Ok(hwnd) = native.hwnd() {
             crate::hotkey::install_key_context(hwnd);
             file_drop::install(host, hwnd);
-            argus_service::admin::window_relaunch(&host.config().identifier, hwnd);
+            {
+                let _stage = gpui_windows::ui_activity::enter(
+                    gpui_windows::ui_activity::Stage::WindowRelaunch,
+                );
+                argus_service::admin::window_relaunch(&host.config().identifier, hwnd);
+            }
             crate::window_motion::install(hwnd, crate::shell::resync_visibility);
             crate::activation::install(hwnd);
             if !options.test {
@@ -81,6 +86,7 @@ pub(crate) fn attach_window(host: &Host, options: &Options, window: &mut Window,
     }
     let test = options.test;
     if let Err(error) = crate::instance::install(host, move |app, args| {
+        let _work = gpui_windows::ui_activity::enter(gpui_windows::ui_activity::Stage::Dispatch);
         // An administrator start's verified handoff replaces this process.
         if !argus_core::privilege::is_elevated()
             && argus_service::admin::trusted_handoff(&app.config().identifier, &args)

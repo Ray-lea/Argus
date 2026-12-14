@@ -172,6 +172,7 @@ impl DirectXDevices {
         request: gpui::WindowsGraphicsRequest,
         excluded: &[u64],
     ) -> Result<Self> {
+        let _stage = crate::ui_activity::enter(crate::ui_activity::Stage::Device);
         let debug_layer_available = check_debug_layer_available();
         let dxgi_factory =
             get_dxgi_factory(debug_layer_available).context("Creating DXGI factory")?;
