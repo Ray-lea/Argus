@@ -401,8 +401,9 @@ impl Desktop {
         animate: bool,
         cx: &mut Context<Self>,
     ) {
+        let cancels = cx.cancelled_drags();
         let released = rail.update(cx, |rail, _| {
-            rail.release(px(ROW_GAP), animate, Instant::now())
+            rail.release(px(ROW_GAP), animate, Instant::now(), cancels)
         });
         if let Some(drag) = released
             && drag.order != drag.initial
@@ -932,6 +933,16 @@ impl Desktop {
         if rail.read(cx).drag.is_some() && !cx.has_active_drag() {
             self.finish_device_drag(&rail, animate, cx);
         }
+        let device_list = window
+            .use_keyed_state("devices-scroll", cx, |_, _| ScrollHandle::new())
+            .read(cx)
+            .clone();
+        // A wheel scrolls the list under a dragged row without moving the
+        // pointer: the row keeps to the pointer and the order follows.
+        if rail.read(cx).drag.is_some() {
+            let scroll = f32::from(device_list.offset().y);
+            rail.update(cx, |rail, _| rail.scrolled(scroll, px(ROW_GAP)));
+        }
         // While a row is dragged, the rows are in the order it arranges.
         let mut devices = self.listed_devices();
         self.forget_gone_previews(devices.iter().map(|device| device.id.as_str()));
@@ -1045,10 +1056,6 @@ impl Desktop {
         if rail.read(cx).moving(now) {
             window.request_animation_frame();
         }
-        let device_list = window
-            .use_keyed_state("devices-scroll", cx, |_, _| ScrollHandle::new())
-            .read(cx)
-            .clone();
         // The rows leave the scrollbar's width free, whether or not it shows
         // (`.dev` is `100cqw - var(--scrollbar-size)` wide).
         let mut list = div()
@@ -1251,9 +1258,12 @@ impl Desktop {
                     let id = device.id.clone();
                     let top = f32::from(drawn_top(index));
                     let desktop = cx.entity().downgrade();
+                    let device_list = device_list.clone();
                     move |_, _, window, cx| {
                         let pointer = f32::from(window.mouse_position().y);
-                        rail.update(cx, |rail, _| rail.take(&id, top, pointer));
+                        let scroll = f32::from(device_list.offset().y);
+                        let cancels = cx.cancelled_drags();
+                        rail.update(cx, |rail, _| rail.take(&id, top, pointer, scroll, cancels));
                         let _ = desktop.update(cx, |_, cx| cx.notify());
                         cx.new(|_| DeviceGhost)
                     }

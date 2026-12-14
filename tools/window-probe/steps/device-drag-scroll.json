@@ -1,0 +1,28 @@
+{
+  "about": "检查性能页设备列表的拖动在滚动与失去按键时的行为（#419）：窗口调矮使列表可滚动，按住 CPU 行拖动时用滚轮向下滚动，抬起的行应留在指针下、顺序随之改变；随后不按键移动指针，拖动应被取消、各行回到原顺序且不保存；再次拖动并在滚动后松开，新顺序保存为自定义顺序。截图核对抬起的行与指针的位置。",
+  "window": [1100, 470],
+  "steps": [
+    { "note": "Performance page in a short window: the device list scrolls." },
+    { "control": { "page": "performance", "device": "cpu", "pointerOutside": true }, "inspect": "layout", "label": "start",
+      "expect": { "performance.devices.0": "cpu", "performance.arranged": [] }, "capture": "start" },
+
+    { "note": "Take the CPU row and scroll the list down under a still pointer: the row stays under the pointer and passes the rows below." },
+    { "control": { "pointer": { "at": "device-cpu", "event": "down" } } },
+    { "control": { "pointer": { "event": "move", "dy": 12 } }, "wait": 200 },
+    { "control": { "pointer": { "event": "move", "dy": 16 } }, "wait": 300, "capture": "taken" },
+    { "control": { "wheel": { "x": 150, "y": 200, "lines": -6 } }, "wait": 700, "capture": "scrolled" },
+
+    { "note": "The pointer comes back with no button held (released in another window): the drag is cancelled and the rows go back." },
+    { "control": { "mouse": { "type": "move", "x": 150, "y": 240 } }, "wait": 900, "inspect": "layout", "label": "cancelled",
+      "expect": { "performance.devices.0": "cpu", "performance.arranged": [] }, "capture": "cancelled" },
+
+    { "note": "Scroll back to the top, drag again, scroll while dragging, then let go: the order the drag made is kept." },
+    { "control": { "wheel": { "x": 150, "y": 200, "lines": 12 } }, "wait": 700 },
+    { "control": { "pointer": { "at": "device-cpu", "event": "down" } } },
+    { "control": { "pointer": { "event": "move", "dy": 12 } }, "wait": 200 },
+    { "control": { "pointer": { "event": "move", "dy": 16 } }, "wait": 300 },
+    { "control": { "wheel": { "x": 150, "y": 200, "lines": -6 } }, "wait": 700, "capture": "scrolled-again" },
+    { "control": { "pointer": { "event": "up", "dy": 16 } }, "wait": 900, "inspect": "layout", "label": "dropped", "capture": "dropped",
+      "expect": { "performance.devices.0": "memory" } }
+  ]
+}
