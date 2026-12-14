@@ -109,6 +109,7 @@ impl Fixture {
             .collect();
         let shared = Arc::new(Shared {
             state: Mutex::new(State {
+                host_kind: TaskbarHost::Windows,
                 place: TaskbarPlace::Tray,
                 offsets: TaskbarOffsets::default(),
                 look: Look {
@@ -136,6 +137,7 @@ impl Fixture {
             fallback: false,
             primary: false,
             changes: 0,
+            dock: None,
         });
         Self {
             host,
