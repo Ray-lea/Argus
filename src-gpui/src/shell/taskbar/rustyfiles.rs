@@ -1,6 +1,6 @@
 //! Discovery and slot negotiation for RustyFiles' third-party dock overlay host.
 //!
-//! The protocol is read-only except for one consumer-owned width request.
+//! The protocol is read-only except for a consumer-owned width request and heartbeat lease.
 //! The monitor never changes the dock's styles, region, z-order or input rules.
 
 use windows::Win32::Foundation::{BOOL, HANDLE, HWND, LPARAM, POINT, RECT};
