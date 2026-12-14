@@ -283,9 +283,14 @@ impl Desktop {
             })
             .child(summary)
             .child(if self.nav.page == Page::Events {
-                // The note may name a log that could not be read.
+                // The note may name a log that could not be read. Wrapped onto
+                // a row of its own and still too long for it, the note ends in
+                // an ellipsis rather than past the list's edge; its tooltip
+                // holds the whole.
                 div()
                     .id("event-log-note")
+                    .min_w_0()
+                    .truncate()
                     .child(note.clone())
                     .tooltip(move |window, cx| {
                         widgets::wrapping_tooltip(note.clone().into(), px(360.), window, cx)

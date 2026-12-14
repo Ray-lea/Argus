@@ -1,5 +1,5 @@
 {
-  "about": "用 data 注入应用程序和系统日志。通过 keys 从 Ctrl+0 进入事件页，核对默认时间范围、详情面板的三种模式、切换行和复制、搜索焦点、眼睛按钮与级别筛选的组合、级别菜单中的崩溃筛选、描述第二行搜索、Enter 打开详情、右键复制完整描述和部分日志不可读时的显示。用 hold 和 resolve 模拟切换时间范围时旧查询才返回。检查 inspectLayout 的 page、keyboardFocus、processTree、dialog 与 lastCopy。",
+  "about": "用 data 注入应用程序和系统日志。通过 keys 从 Ctrl+0 进入事件页，核对默认时间范围、详情面板的三种模式、切换行和复制、搜索焦点、眼睛按钮与级别筛选的组合、级别菜单中的崩溃筛选、描述第二行搜索、Enter 打开详情、右键复制完整描述、部分日志不可读时的显示，以及最小窗口在 150% 缩放下不可读与记录过多两条说明并列时截短而不伸出列表。用 hold 和 resolve 模拟切换时间范围时旧查询才返回。检查 inspectLayout 的 page、keyboardFocus、processTree、dialog 与 lastCopy。",
   "window": [1180, 740],
   "steps": [
     {
@@ -60,6 +60,8 @@
     {"control":{"query":"","hold":{"command":"list_events","cache":"events"}},"settle":false},
     {"control":{"preference":{"events.span":"week"}},"settle":false,"inspect":"layout","label":"new-span","expect":{"eventSpan":"week","detailsPanel.shown":false,"processTree.visibleRows":0}},
     {"control":{"resolve":{"command":"list_events","ok":true,"value":{"records":[{"recordId":1,"source":"Old range"}]}}},"inspect":"layout","label":"stale-reply","expect":{"processTree.visibleRows":0}},
-    {"control":{"resolve":{"command":"list_events","cache":"events","ok":true,"value":{"unreadable":["system"],"records":[{"recordId":6,"time":1780040100000,"source":"Contoso Updater","eventId":101,"data":["Contoso","更新完成"]}]}}},"inspect":"layout","label":"partial","expect":{"processTree.titles":["Contoso Updater"]},"capture":"events-partial"}
+    {"control":{"resolve":{"command":"list_events","cache":"events","ok":true,"value":{"unreadable":["system"],"records":[{"recordId":6,"time":1780040100000,"source":"Contoso Updater","eventId":101,"data":["Contoso","更新完成"]}]}}},"inspect":"layout","label":"partial","expect":{"processTree.titles":["Contoso Updater"]},"capture":"events-partial"},
+    {"control":{"page":"processes"}},
+    {"control":{"page":"events","contentZoom":1.5,"data":{"events":{"unreadable":["system"],"truncated":["application"],"records":[{"recordId":6,"time":1780040100000,"source":"Contoso Updater","eventId":101,"data":["Contoso","更新完成"]}]}}},"probe":"size 640 480","wait":700,"inspect":"layout","label":"minimum","expect":{"page":"events"},"capture":"events-minimum"}
   ]
 }
