@@ -650,7 +650,7 @@ mod tests {
         // the tray; the rest of the monitor stays.
         let newer: Settings = serde_json::from_str(
             r#"{"desktopMonitor": {"enabled": true, "metrics": ["fps", "network", "cpu", "network"], "position": [-1200, 40]},
-                "taskbarMonitor": {"enabled": true, "metrics": [], "place": "middle"}}"#,
+                "taskbarMonitor": {"enabled": true, "metrics": [], "place": "middle", "host": "rustyFiles"}}"#,
         )
         .unwrap();
         assert!(newer.desktop_monitor.enabled);
@@ -661,6 +661,7 @@ mod tests {
         assert_eq!(newer.desktop_monitor.position, Some([-1200, 40]));
         assert!(newer.desktop_monitor.topmost);
         assert!(newer.taskbar_monitor.enabled);
+        assert_eq!(newer.taskbar_monitor.host, TaskbarHost::RustyFiles);
         assert!(newer.taskbar_monitor.metrics.is_empty());
         assert!(newer.desktop_monitor.order.is_empty() && newer.taskbar_monitor.order.is_empty());
         assert_eq!(newer.taskbar_monitor.place, TaskbarPlace::Tray);
@@ -1073,6 +1074,7 @@ mod tests {
 
         let mut taskbar = TaskbarMonitorPatch {
             enabled: Some(true),
+            host: Some(TaskbarHost::RustyFiles),
             rows: Some(5),
             ..Default::default()
         };
@@ -1083,6 +1085,7 @@ mod tests {
         let mut tb_state = TaskbarMonitor::default();
         taskbar.apply(&mut tb_state);
         assert!(tb_state.enabled && tb_state.colored && tb_state.rows == 2);
+        assert_eq!(tb_state.host, TaskbarHost::RustyFiles);
         // Names replace those saved, cut as kept.
         tb_state.names.insert("memory".into(), "RAM".into());
         TaskbarMonitorPatch {
