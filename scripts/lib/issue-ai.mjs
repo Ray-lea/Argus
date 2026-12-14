@@ -8,6 +8,7 @@ import { DAY_MS, INFO_ITEMS, LABELS, isBot, isMaintainer, labelNames, stripHtmlC
 
 export const DAILY_LIMIT = 30;
 export const AUTHOR_DAILY_LIMIT = 3;
+export const MONTHLY_LIMIT = 600;
 export const MODEL = "gpt-6.3-astra";
 export const USD_PER_MILLION = { input: 8, cached: 0.4, output: 40 };
 export const AREAS = [
@@ -42,21 +43,21 @@ export function skipReason(issue) {
   return null;
 }
 
-// Count the current issue even if GitHub's search index hasn't caught up yet.
-// Re-running an earlier issue must not charge later reports against its rank.
-export function limitReason(issue, items) {
+// Issue numbers break ties within a second. A page boundary can shift as new
+// issues arrive, so count each earlier issue only once.
+export function limitReason(issue, items, limits = {}) {
   const day = issue.created_at.slice(0, 10);
   const previous = new Map();
   for (const item of items) {
-    if (item.pull_request || item.number >= issue.number || item.created_at.slice(0, 10) !== day) continue;
+    if (Object.hasOwn(item, "pull_request") || item.number >= issue.number || item.created_at.slice(0, 10) !== day) continue;
     if (isMaintainer(item.author_association, item.user) || isBot(item.user)) continue;
     previous.set(item.number, item.user?.login?.toLowerCase());
   }
-  if (previous.size >= DAILY_LIMIT) return "daily_limit";
   const author = issue.user?.login?.toLowerCase();
-  if ([...previous.values()].filter((login) => login === author).length >= AUTHOR_DAILY_LIMIT) {
-    return "author_daily_limit";
-  }
+  limits.day = previous.size + 1;
+  limits.author = [...previous.values()].filter((login) => login === author).length + 1;
+  if (limits.day > DAILY_LIMIT) return "daily_limit";
+  if (limits.author > AUTHOR_DAILY_LIMIT) return "author_daily_limit";
   return null;
 }
 
@@ -427,17 +428,30 @@ export function createGitHubClient({ repo, token, cache, fetchImpl = fetch }) {
     }
   }
 
-  async function checkLimits(issue) {
-    const query = `repo:${repo} is:issue created:${issue.created_at.slice(0, 10)}`;
+  async function checkLimits(issue, limits = {}) {
+    // The list reflects new issues immediately. On a rerun, skip whole pages
+    // newer than the target day and keep reading through UTC midnight.
+    const day = issue.created_at.slice(0, 10);
     const items = [];
-    for await (const page of pages(`/search/issues?q=${encodeURIComponent(query)}&sort=created&order=asc`)) {
-      if (page.incomplete_results) throw new IssueAIError("github_incomplete_search");
-      items.push(...page.items);
-      const reason = limitReason(issue, items);
-      if (reason || items.some((item) => item.number >= issue.number)) return reason;
-      if (items.length >= 1000 && page.total_count > items.length) throw new IssueAIError("github_search_limit");
+    for await (const page of issuePages()) {
+      const oldest = page.at(-1)?.created_at.slice(0, 10);
+      if (oldest > day) continue;
+      items.push(...page);
+      if (oldest < day) break;
     }
-    return null;
+    const reason = limitReason(issue, items, limits);
+    if (reason) return reason;
+
+    // One search approximates the month across all authors, including bots
+    // and maintainers. Indexing can lag, so subtract the target and any
+    // higher-numbered ties only when they appear in the newest results.
+    const start = `${day.slice(0, 7)}-01T00:00:00Z`;
+    const query = `repo:${repo} is:issue created:${start}..${issue.created_at}`;
+    const { data } = await request(`/search/issues?q=${encodeURIComponent(query)}&sort=created&order=desc&per_page=100`);
+    if (!Number.isSafeInteger(data?.total_count) || data.total_count < 0) throw new IssueAIError("invalid_response");
+    const excluded = (data.items ?? []).filter((item) => item.number >= issue.number).length;
+    limits.month = Math.max(0, data.total_count - excluded);
+    return limits.month >= MONTHLY_LIMIT ? "monthly_limit" : null;
   }
 
   async function getPool(issue, historical, now) {
@@ -568,12 +582,12 @@ export async function judge(client, issue, {
 } = {}) {
   const result = {
     repo: client.repo, number: issue.number, effort, status: "ok", pool_size: 0, candidates: [],
-    dropped: [], usage: [], cost_usd: 0,
+    limits: { day: null, author: null, month: null }, dropped: [], usage: [], cost_usd: 0,
   };
   const model = { apiKey, fetchImpl, wait, usage: result.usage };
   try {
     if (!historical) {
-      const reason = skipReason(issue) || await client.checkLimits(issue);
+      const reason = skipReason(issue) || await client.checkLimits(issue, result.limits);
       if (reason) return { ...result, status: "skipped", reason };
     }
     if (issue.pull_request) throw new IssueAIError("pull_request");
@@ -677,9 +691,13 @@ export async function applyResult(client, result, mode) {
 }
 
 export function runSummary(result) {
+  const { day, author, month } = result.limits ?? {};
   const lines = [
     `### Issue AI #${result.number} · ${result.status} (${result.effort})`,
     "",
+    `- ${t("当日序号", "Daily rank")} · ${day ?? "—"} · ` +
+      `${t("作者当日序号", "Author's daily rank")} · ${author ?? "—"} · ` +
+      `${t("本月此前数量（估算）", "Earlier this month (estimated)")} · ${month ?? "—"}`,
   ];
   if (result.reason) lines.push(`- ${t("原因", "Reason")} · ${result.reason}`);
   lines.push(`- ${t("候选池", "Pool")} · ${result.pool_size} · candidates · ${result.candidates.join(", ") || "—"}`);

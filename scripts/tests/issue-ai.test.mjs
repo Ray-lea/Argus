@@ -9,6 +9,7 @@ import {
   AUTHOR_DAILY_LIMIT,
   DAILY_LIMIT,
   DUP_MARKER,
+  MONTHLY_LIMIT,
   applyResult,
   backtest,
   backtestMetrics,
@@ -133,7 +134,7 @@ test("commits retain fix/perf scopes and breaking changes, omit bodies and futur
   ]);
 });
 
-test("daily and per-author limits use UTC creation rank even if the target is not indexed", () => {
+test("daily and per-author limits use UTC creation rank and ignore repeated entries", () => {
   assert.equal(DAILY_LIMIT, 30);
   assert.equal(AUTHOR_DAILY_LIMIT, 3);
   const current = issue(100, { user: { login: "Alice" } });
@@ -149,15 +150,105 @@ test("daily and per-author limits use UTC creation rank even if the target is no
   assert.equal(limitReason(current, same), "author_daily_limit");
 });
 
-test("judge skips bots, maintainers, duplicates, closed issues, PRs and over-limit reports before inference", async () => {
+// Exercise the real limit requests and judge, with the candidate pool and both model calls stubbed.
+async function judgeWithLimits(current, pages, search = { total_count: 0, items: [] }) {
+  const requests = [];
+  const github = createGitHubClient({ repo: REPO, fetchImpl: async (url, init) => {
+    const { pathname, searchParams } = new URL(url);
+    assert.equal(init.method, "GET");
+    if (pathname === "/search/issues") {
+      assert.ok(!requests.includes("search"));
+      requests.push("search");
+      return json(search, 200, search.total_count > 100 ? { link: '<next>; rel="next"' } : {});
+    }
+    assert.equal(pathname, `/repos/${REPO}/issues`);
+    const page = Number(searchParams.get("page"));
+    requests.push(page);
+    assert.deepEqual(Object.fromEntries(searchParams), {
+      state: "all", sort: "created", direction: "desc", per_page: "100", page: String(page),
+    });
+    return json(pages[page - 1], 200, page < pages.length ? { link: '<next>; rel="next"' } : {});
+  } });
+  let calls = 0;
+  const result = await judge(fakeGitHub({ checkLimits: github.checkLimits }), current, {
+    apiKey: "test", fetchImpl: async () => json(response(++calls === 1 ? { candidates: [1] } : decision())),
+  });
+  return { result, requests, calls };
+}
+
+test("50 simultaneous issues in one second admit only the first 30 even with an empty search index", async () => {
+  const issues = Array.from({ length: 50 }, (_, i) => issue(i + 1));
+  const newest = issues.toReversed();
+  const runs = await Promise.all(issues.map((current) => judgeWithLimits(current, [newest])));
+  assert.equal(runs.filter(({ result }) => result.status === "ok").length, 30);
+  assert.match(runSummary(runs[0].result), / · 1 · .* · 1 · .* · 0/);
+  for (const [i, { result, requests, calls }] of runs.entries()) {
+    const day = i + 1;
+    assert.equal(result.status, day <= 30 ? "ok" : "skipped", `#${day}`);
+    assert.equal(result.reason, day <= 30 ? undefined : "daily_limit");
+    assert.deepEqual(result.limits, { day, author: 1, month: day <= 30 ? 0 : null });
+    assert.deepEqual(requests, day <= 30 ? [1, "search"] : [1]);
+    assert.equal(calls, day <= 30 ? 2 : 0);
+  }
+});
+
+test("the fourth issue by the same author skips search and inference regardless of login case", async () => {
+  const reports = ["Alice", "alice", "ALICE", "aLiCe"].map((login, i) => issue(i + 1, { user: { login } }));
+  const { result, requests, calls } = await judgeWithLimits(reports[3], [reports.toReversed()]);
+  assert.equal(result.status, "skipped");
+  assert.equal(result.reason, "author_daily_limit");
+  assert.deepEqual(result.limits, { day: 4, author: 4, month: null });
+  assert.deepEqual(requests, [1]);
+  assert.equal(calls, 0);
+  assert.match(runSummary(result), / · 4 · .* · 4 · .* · —/);
+});
+
+test("reruns page past higher numbers and stop at the previous UTC day, excluding PRs, bots and maintainers", async () => {
+  const current = issue(100);
+  const bot = issue(98, { user: { type: "Bot" } });
+  const member = issue(96, { author_association: "MEMBER" });
+  const midnight = issue(90, { created_at: "2026-03-14T00:00:00Z", user: current.user });
+  const { result, requests } = await judgeWithLimits(current, [
+    [issue(102, { created_at: "2026-03-15T00:00:00Z" })],
+    [issue(101, { user: current.user }), current, issue(99, { pull_request: {} }), bot,
+      issue(97, { user: { login: "build[bot]" } }), member, issue(95, { state: "closed" }), midnight],
+    [midnight, issue(89, { created_at: "2026-03-13T23:59:59Z" })],
+    [issue(88, { created_at: "2026-03-13T23:59:58Z" })],
+  ], { total_count: 16, items: [current, bot, member] });
+  assert.equal(result.status, "ok");
+  assert.deepEqual(requests, [1, 2, 3, "search"]);
+  assert.deepEqual(result.limits, { day: 3, author: 2, month: 15 });
+  assert.match(runSummary(result), / · 3 · .* · 2 · .* · 15/);
+});
+
+test("one monthly search counts earlier issues whether or not the current issue is indexed", async () => {
+  assert.equal(MONTHLY_LIMIT, 600);
+  const current = issue(700);
+  for (const [total_count, items, month] of [
+    [600, [current, issue(699)], 599],
+    [601, [current, issue(699)], 600],
+    [600, [issue(699)], 600],
+    [601, [issue(701), current, issue(699)], 599],
+  ]) {
+    const { result, requests, calls } = await judgeWithLimits(current, [[current]], { total_count, items });
+    assert.deepEqual(requests, [1, "search"]);
+    assert.deepEqual(result.limits, { day: 1, author: 1, month });
+    assert.equal(result.status, month < 600 ? "ok" : "skipped");
+    assert.equal(result.reason, month < 600 ? undefined : "monthly_limit");
+    assert.equal(calls, month < 600 ? 2 : 0);
+  }
+});
+
+test("judge skips bots, maintainers, duplicates, closed issues and PRs before checking limits", async () => {
   for (const [extra, reason] of [
     [{ user: { type: "Bot" } }, "bot"], [{ user: { login: "a[bot]" } }, "bot"],
     [{ author_association: "COLLABORATOR" }, "maintainer"], [{ labels: [{ name: "duplicate" }] }, "duplicate"],
-    [{ state: "closed" }, "closed"], [{ pull_request: {} }, "pull_request"], [{}, "daily_limit"],
+    [{ state: "closed" }, "closed"], [{ pull_request: {} }, "pull_request"],
   ]) {
-    const client = { checkLimits: async () => "daily_limit", getPool: offline };
+    const client = { checkLimits: offline, getPool: offline };
     const result = await judge(client, issue(8, extra), { fetchImpl: offline });
     assert.equal(result.status, "skipped");
+    assert.deepEqual(result.limits, { day: null, author: null, month: null });
     assert.ok(runSummary(result).includes(reason));
   }
 });
@@ -671,8 +762,11 @@ test("judge and dry apply use the real CLI entry points with separate credential
     assert.equal(init.method, "GET");
     if (pathname.endsWith("/issues/10")) return json(issue(10));
     if (pathname === "/search/issues") {
-      assert.equal(searchParams.get("q"), `repo:${REPO} is:issue created:2026-03-14`);
-      return json({ items: [] });
+      assert.deepEqual(Object.fromEntries(searchParams), {
+        q: `repo:${REPO} is:issue created:2026-03-01T00:00:00Z..2026-03-14T12:00:00Z`,
+        sort: "created", order: "desc", per_page: "100",
+      });
+      return json({ total_count: 8, items: [issue(10), issue(1)] });
     }
     if (pathname.endsWith("/issues")) return json([issue(10), issue(1)]);
     if (pathname.endsWith("/issues/1")) return json(issue(1));
@@ -687,10 +781,12 @@ test("judge and dry apply use the real CLI entry points with separate credential
   assert.equal(calls, 2);
   const saved = readFileSync(file, "utf8");
   assert.equal(JSON.parse(saved).fixed_by[0].sha, SHA);
+  assert.deepEqual(JSON.parse(saved).limits, { day: 2, author: 1, month: 7 });
   assert.equal(await main(["apply", "--in", file], {
     env: { ISSUE_AI_MODE: "dry", GITHUB_STEP_SUMMARY: summary }, fetchImpl: offline, log: offline,
   }), 0);
   const rendered = readFileSync(summary, "utf8");
+  assert.match(rendered, / · 2 · .* · 1 · .* · 7/);
   assert.match(rendered, /模型摘要/);
   assert.doesNotMatch([saved, rendered, ...logs].join(" "), /private body|openai-test|github-test|issue_data/);
   const exhausted = (url, init) => url.includes("api.openai.com")
