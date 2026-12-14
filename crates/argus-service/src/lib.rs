@@ -19,6 +19,7 @@ mod owner;
 mod pe_version;
 mod pipe;
 mod pipe_server;
+pub mod platform;
 mod poller;
 mod protocol;
 mod registration;
