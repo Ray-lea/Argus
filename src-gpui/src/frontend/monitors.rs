@@ -1421,6 +1421,8 @@ impl Desktop {
         };
         let swapped = monitor.swapped.clone();
         let family = monitor.font.clone();
+        let (style, rows) = (monitor.style, monitor.rows);
+        let named = names.contains_key(key);
         let mut shown = self.preview_gauges(&metrics);
         write_values(&mut shown, &format, &mut Recent::default(), None);
         let mut group = with_swapped(
@@ -1430,12 +1432,13 @@ impl Desktop {
         )
         .into_iter()
         .nth(index)?;
-        // Alone, a value would go by its device's name: it goes by its
-        // parameter's where a reading of its device stands before it.
+        // Alone, a value would go by its device's name: without a name of
+        // its own it goes by the one it shows under where it stands on the
+        // taskbar (issue #553).
         if let [cell] = group.cells.as_mut_slice()
-            && !cell.name.is_empty()
+            && !named
         {
-            cell.label = cell.name.clone();
+            cell.label = usual_names(&shown, style, rows).swap_remove(index);
         }
         let look = crate::shell::TaskbarLook {
             style: TaskbarStyle::Labels,
@@ -1465,9 +1468,11 @@ impl Desktop {
     /// What the reading `key` (as saved) goes by on the taskbar without a
     /// name of its own (`usual_names`); nothing once it no longer shows.
     pub(in crate::frontend) fn usual_name(&self, key: &str) -> String {
-        let metrics = &self.held.settings.taskbar_monitor.metrics;
+        let monitor = &self.held.settings.taskbar_monitor;
+        let metrics = &monitor.metrics;
         match metrics.iter().position(|reading| reading.text() == key) {
-            Some(index) => usual_names(&self.preview_gauges(metrics)).swap_remove(index),
+            Some(index) => usual_names(&self.preview_gauges(metrics), monitor.style, monitor.rows)
+                .swap_remove(index),
             None => String::new(),
         }
     }
