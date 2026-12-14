@@ -7,34 +7,11 @@ use argus_core::i18n::Locale;
 
 use crate::collation;
 
-/// The first character of each pinyin initial in the Chinese (pinyin)
-/// collation, in its order: a character goes by the last one not after it.
-/// No syllable begins with I, U or V.
-const PINYIN_STARTS: [(char, &str); 23] = [
-    ('A', "吖"),
-    ('B', "八"),
-    ('C', "嚓"),
-    ('D', "咑"),
-    ('E', "妸"),
-    ('F', "发"),
-    ('G', "旮"),
-    ('H', "铪"),
-    ('J', "丌"),
-    ('K', "咔"),
-    ('L', "垃"),
-    ('M', "嘸"),
-    ('N', "拏"),
-    ('O', "噢"),
-    ('P', "妑"),
-    ('Q', "七"),
-    ('R', "呥"),
-    ('S', "仨"),
-    ('T', "他"),
-    ('W', "屲"),
-    ('X', "夕"),
-    ('Y', "丫"),
-    ('Z', "帀"),
-];
+/// The pinyin initials, and the first character of each in the Chinese
+/// (pinyin) collation, in its order: a character goes by the last one not
+/// after it. No syllable begins with I, U or V. Collation data, not text.
+const PINYIN_INITIALS: &str = "ABCDEFGHJKLMNOPQRSTWXYZ";
+const PINYIN_STARTS: &str = "吖八嚓咑妸发旮铪丌咔垃嘸拏噢妑七呥仨他屲夕丫帀"; // i18n-ignore
 
 /// The letter or digit `name` begins with, upper case; for a Chinese
 /// character, the initial of its pinyin, by the platform's collation.
@@ -54,10 +31,14 @@ fn initial_by(name: &str, compare: impl Fn(&str, &str) -> Ordering) -> Option<ch
         return None;
     }
     let first = first.to_string();
-    PINYIN_STARTS
+    let starts = PINYIN_INITIALS
+        .chars()
+        .zip(PINYIN_STARTS.chars())
+        .collect::<Vec<_>>();
+    starts
         .iter()
         .rev()
-        .find(|(_, start)| compare(start, &first) != Ordering::Greater)
+        .find(|(_, start)| compare(&start.to_string(), &first) != Ordering::Greater)
         .map(|(letter, _)| *letter)
 }
 
@@ -85,7 +66,7 @@ pub fn next_match(
 
 #[cfg(test)]
 mod tests {
-    use super::{PINYIN_STARTS, initial_by, next_match};
+    use super::{PINYIN_INITIALS, PINYIN_STARTS, initial_by, next_match};
     use std::cmp::Ordering;
 
     /// A stand-in for the pinyin collation: the boundary characters in
@@ -99,16 +80,17 @@ mod tests {
                 ("诊", 'Z'),
                 ("后", 'H'),
             ];
-            let start = |letter: char| {
-                PINYIN_STARTS
-                    .iter()
-                    .position(|(l, _)| *l == letter)
-                    .unwrap()
-            };
+            let start = |letter: char| PINYIN_INITIALS.find(letter).unwrap();
             match placed.iter().find(|(c, _)| *c == text) {
                 // After its initial's first character.
                 Some((_, letter)) => start(*letter) * 2 + 1,
-                None => PINYIN_STARTS.iter().position(|(_, c)| *c == text).unwrap() * 2,
+                None => {
+                    PINYIN_STARTS
+                        .chars()
+                        .position(|c| c.to_string() == text)
+                        .unwrap()
+                        * 2
+                }
             }
         };
         rank(a).cmp(&rank(b))
