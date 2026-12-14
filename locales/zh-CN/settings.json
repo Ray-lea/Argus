@@ -54,7 +54,12 @@
     "title": "导航栏位置",
     "desc": "侧边导航栏默认仅显示图标，可单击左上角的 ☰ 展开。",
     "side": "侧边",
-    "top": "顶部"
+    "top": "顶部",
+    "itemsTitle": "导航项",
+    "itemsDesc": "拖动或使用上下箭头调整顺序。隐藏入口后仍可用快捷键打开页面。",
+    "always": "始终显示",
+    "reset": "恢复默认",
+    "customize": "自定义"
   },
   "startup": {
     "autostart": {

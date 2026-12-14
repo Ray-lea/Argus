@@ -236,6 +236,8 @@ pub(in crate::frontend) struct NavigationChromeState {
     pub render_count: Rc<Cell<u64>>,
     pub regions: regions::Regions,
     pub nav_top: bool,
+    pub items: Navigation,
+    pub editing_navigation: bool,
     pub nav_expanded: bool,
     pub nav_width: f32,
     pub mark: Cell<widgets::NavMark>,

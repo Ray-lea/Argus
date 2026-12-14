@@ -54,7 +54,12 @@
     "title": "Position de navigation",
     "desc": "Le volet latéral affiche uniquement les icônes par défaut ; le bouton ☰ dans son coin supérieur gauche le développe.",
     "side": "Latérale",
-    "top": "En haut"
+    "top": "En haut",
+    "itemsTitle": "Éléments de navigation",
+    "itemsDesc": "Faites glisser les éléments ou utilisez les flèches haut et bas pour les réorganiser. Les raccourcis clavier permettent toujours d’ouvrir les pages masquées.",
+    "always": "Toujours visible",
+    "reset": "Rétablir les valeurs par défaut",
+    "customize": "Personnaliser"
   },
   "startup": {
     "autostart": {
