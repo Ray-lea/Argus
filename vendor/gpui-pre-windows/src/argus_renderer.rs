@@ -545,7 +545,7 @@ impl DirectXRenderer {
         // Kept until a frame is rendered: chart frames that only move
         // compositor visuals compare with the last rendered frame as well.
         self.fresh.extend(self.atlas.take_fresh_tiles());
-        self.chart_motion.observe(scene);
+        self.chart_motion.observe(scene, software);
         if let Some(order) = scene.composition_overlay
             && scene
                 .overlay_fade

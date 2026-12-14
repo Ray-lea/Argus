@@ -27,6 +27,17 @@ renderer checks the chart layers, their underlying prefix and the foreground
 paint order before reusing the sheets. Changes outside the charts are copied
 from the clean prefix so that translucent foreground ink blends only once.
 The overlay keeps room for nearby pointer positions within its memory budget.
+On WARP, `ChartMotion::observe` forgets recent movement for scenes
+marked with `Window::mark_sample_only_charts`. A new sample can shift
+an old raster just before its replacement arrives. Promoting that raster
+would rebuild compositor surfaces for a single frame.
+
+On WARP a moving readout can reuse a pending bare scan of the unchanged
+prefix. The foreground is split at the moving chart clips. The compositor
+moves a dot only within the separate visuals. The tooltip's ink outside
+them is blended over the clean prefix again where it changed
+(`gpu-chart-overlay-patch.bakedPixels`). Changes to that prefix rebuild
+the split tree and retire the old marker visuals in the same handoff.
 A verified background patch behind a separate foreground uses the
 swap chain as scratch for the changed rectangle. Its flip buffers are marked
 stale before returning to normal presentation. The patch shares the prefix
