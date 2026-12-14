@@ -1593,7 +1593,14 @@ impl Worker {
         let Some(bar) = (if dock.is_some() { client_screen_rect(host) } else { rect_of(host) }) else {
             return;
         };
-        let (width, height) = (bar[2] - bar[0], bar[3] - bar[1]);
+        let slot = dock.and_then(|dock| dock.slot_screen);
+        if dock.is_some() && slot.is_none() {
+            self.hide();
+            return;
+        }
+        let (width, height) = slot.map_or((bar[2] - bar[0], bar[3] - bar[1]), |slot| {
+            (slot[2] - slot[0], slot[3] - slot[1])
+        });
         if state.groups.is_empty() || width <= 0 || height <= 0 {
             self.detach();
             return;
@@ -2519,7 +2526,8 @@ impl Geometry {
 
     /// The taskbar is taller than wide: on the left or right of its display.
     pub fn vertical(&self) -> bool {
-        self.bar[3] - self.bar[1] > self.bar[2] - self.bar[0]
+        let bounds = self.dock_glass.unwrap_or(self.bar);
+        bounds[3] - bounds[1] > bounds[2] - bounds[0]
     }
 }
 
