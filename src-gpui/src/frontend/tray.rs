@@ -1742,6 +1742,11 @@ impl Desktop {
         let host = self.host.clone();
         let (activate, test) = (!self.options.test, self.options.test);
         let options = WindowOptions {
+            window_bounds: Some(WindowBounds::centered(
+                None,
+                size(px(Kind::Panel.width()), px(Kind::Panel.guess())),
+                cx,
+            )),
             titlebar: None,
             focus: false,
             show: false,

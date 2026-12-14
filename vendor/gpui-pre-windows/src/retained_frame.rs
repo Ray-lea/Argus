@@ -235,32 +235,15 @@ impl DirectXRenderer {
                     .as_ref()
                     .and_then(|c| c.matching_canvas(r.frames.drawn, opaque))
                     .context("scroll copy canvas missing")?;
-                let mut copied_pixels = 0u64;
-                for piece in &restore {
-                    unsafe {
-                        devices.device_context.CopySubresourceRegion(
-                            target,
-                            0,
-                            piece.left as u32,
-                            piece.top as u32,
-                            0,
-                            canvas,
-                            0,
-                            Some(&D3D11_BOX {
-                                left: piece.left as u32,
-                                top: piece.top as u32,
-                                front: 0,
-                                right: piece.right as u32,
-                                bottom: piece.bottom as u32,
-                                back: 1,
-                            }),
-                        );
-                    }
-                    copied_pixels += (piece.right - piece.left).max(0) as u64
-                        * (piece.bottom - piece.top).max(0) as u64;
+                for piece in restore {
+                    canvas.restore(
+                        &devices.device_context,
+                        target,
+                        piece,
+                        (0, 0),
+                        &mut self.work,
+                    );
                 }
-                self.work.copies += restore.len() as u64;
-                self.work.copy_pixels += copied_pixels;
             }
             if let Damage::Rects(rects) = &change
                 && !rects.is_empty()
@@ -283,9 +266,14 @@ impl DirectXRenderer {
                     self.upload_scene_buffers(scene)?;
                     self.prepare_batches(batches)?;
                     self.timing_mark(2);
-                    self.begin_full_depth(scene.quads.len())?;
-                    self.draw_batches(scene, batches, 0..batches.len())?;
-                    self.end_full_depth();
+                    if argus_renderer::use_full_depth(scene, width, height) {
+                        self.begin_full_depth(scene.quads.len())?;
+                        let drawn = self.draw_batches(scene, batches, 0..batches.len());
+                        self.end_full_depth();
+                        drawn?;
+                    } else {
+                        self.draw_batches(scene, batches, 0..batches.len())?;
+                    }
                 }
                 Damage::Rects(rects) => {
                     report.reused = true;

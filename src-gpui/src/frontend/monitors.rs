@@ -831,7 +831,14 @@ impl Desktop {
         curves: Vec<Curve>,
         cx: &mut Context<Self>,
     ) {
+        let width = desk::panel_width(settings.style);
+        let height = 120.;
         let options = WindowOptions {
+            window_bounds: Some(WindowBounds::centered(
+                None,
+                size(px(width), px(height)),
+                cx,
+            )),
             titlebar: Some(TitlebarOptions {
                 title: Some(label("components.desktop.title").into()),
                 appears_transparent: true,
@@ -860,9 +867,8 @@ impl Desktop {
                             &view.settings,
                             AWAY,
                             AWAY,
-                            (desk::panel_width(view.settings.style) * window.scale_factor()).round()
-                                as i32,
-                            (120. * window.scale_factor()).round() as i32,
+                            (width * window.scale_factor()).round() as i32,
+                            (height * window.scale_factor()).round() as i32,
                         );
                         window.bounds_changed(cx);
                         window.refresh();

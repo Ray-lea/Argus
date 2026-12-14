@@ -549,7 +549,8 @@ fn common_motion(
     moved: impl Iterator<Item = (f32, f32)>,
     current: (f32, f32),
 ) -> Option<(f32, f32)> {
-    let mut motions: Vec<((f32, f32), usize)> = Vec::new();
+    // A scrolling grid usually has one shared translation.
+    let mut motions = smallvec::SmallVec::<[((f32, f32), usize); 4]>::new();
     for moved in moved {
         match motions.iter_mut().find(|(at, _)| near(*at, moved)) {
             Some((_, count)) => *count += 1,
