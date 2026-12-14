@@ -226,9 +226,9 @@ node scripts/issue-triage.mjs backfill --repo Ray-lea/Argus --dry-run
 
 脚本跳过机器人或维护者创建的 issue、已关闭或带 `duplicate` 的 issue 及拉取请求。按 UTC 创建日期和编号排序，每天处理前 30 个外部用户新建的 issue，每位作者最多 3 个。手动重跑也检查创建当日的顺序，重复调用会再次计费。
 
-`judge` 将标题、清理后的正文、候选标题和最新发布后默认分支上的 `fix`、`perf` 提交首行发给 OpenAI。候选池取打开或近 180 天内关闭的 issue，按编号倒序取前 500 个。首轮最多选出 8 个，第二轮再提供这些候选的正文。两轮均使用 `gpt-6.3-astra`，关闭存储且不提供工具。
+`judge` 将标题、清理后的正文、候选标题和最新发布后默认分支上的 `fix`、`perf` 提交首行发给 OpenAI。候选池取打开或近 180 天内关闭的 issue，按编号倒序取前 500 个。首轮最多选出 8 个，第二轮再提供这些候选的正文。两轮均使用 `gpt-6.3-astra`，关闭存储且不提供工具。请求关闭提示缓存，按普通输入价计费。
 
-`apply` 使用工作流自带的令牌，运行时不传入 OpenAI 密钥。`live` 仅在尚无 `area:*` 标签时添加最多 2 个领域标签。存在高置信度重复项时，添加 `possible-duplicate`，用双语模板列出最多 3 个候选的编号和 GitHub 标题。每个 issue 仅评论一次，维护者复核后决定是否关闭。
+`apply` 使用工作流自带的令牌，运行时不传入 OpenAI 密钥。`live` 仅在尚无 `area:*` 标签时添加最多 2 个领域标签。存在高置信度重复项时，添加 `possible-duplicate`，用双语模板列出最多 3 个候选的编号和 GitHub 标题。候选已作为重复项关闭时，评论改为列出同一仓库内的最终目标，最多沿重复链追溯 5 步。每个 issue 仅评论一次，维护者复核后决定是否关闭。
 
 摘要包含分类、领域、重复与相关项、可能的修复提交、缺失信息、丢弃记录、token 用量和估算费用。修复判断与缺失信息仅供维护者参考。脚本不更改状态标签，也不关闭 issue。
 
@@ -270,7 +270,7 @@ node scripts/issue-ai.mjs backtest --repo Ray-lea/Argus --sample dup:3,other:2 -
 
 回测仅考虑编号较小的 issue，按目标创建时间还原 180 天窗口。当时尚未关闭的候选按打开处理。提交取此前最近的 `v*` 发布到目标创建时的记录。正文使用当前版本，后续编辑可能影响判断。
 
-`--cache` 默认将 GitHub 数据保存在 `target/issue-ai-cache/`。重复运行复用缓存，刷新时可指定新目录。`--out` 默认指向 `target/issue-ai-backtest/`。`results.json` 保存逐项结果，`summary.md` 汇总首轮召回率、重复命中率、高置信度误报率、领域标签一致率、用量和费用。
+`--cache` 默认将 GitHub 数据保存在 `target/issue-ai-cache/`。重复运行复用缓存，刷新时可指定新目录。`--out` 默认指向 `target/issue-ai-backtest/`。`results.json` 保存逐项结果，`summary.md` 汇总高置信度误报率、领域标签一致率、用量和费用。报告分别列出首轮候选、重复列表和高置信度重复项的精确命中率与按重复链命中率。
 
 ## 提交信息
 

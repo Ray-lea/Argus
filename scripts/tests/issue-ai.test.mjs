@@ -41,6 +41,7 @@ const issue = (number, extra = {}) => ({
   labels: [], title: `GitHub title ${number}`, body: `private body ${number}`, ...extra,
 });
 const match = (number, confidence = "high") => ({ number, confidence, reason_zh: "模型判断" });
+const target = (number, nameWithOwner = REPO) => ({ number, repository: { nameWithOwner } });
 const decision = (extra = {}) => ({
   summary_zh: "模型摘要", kind: "bug", areas: ["history"], duplicates: [match(1)], related: [],
   fixed_by: [{ sha: "abcdef0", confidence: "medium", reason_zh: "修复依据" }], missing_info: ["steps"], ...extra,
@@ -59,6 +60,8 @@ const json = (data, status = 200, headers = {}) => Response.json(data, { status,
 const offline = () => assert.fail("unexpected network access");
 const fakeGitHub = (extra = {}) => ({
   repo: REPO,
+  async *samplePages() {},
+  duplicateTarget: async () => null,
   getIssue: async (n) => issue(n),
   checkLimits: async () => null,
   getPool: async () => [[1, "#1 [open] First"], [2, "#2 [open] Second"]],
@@ -170,6 +173,8 @@ test("strict requests isolate issue text and match Layer 1 info choices", () => 
   assert.equal(second.max_output_tokens, 12000);
   for (const request of [first, second]) {
     assert.equal(request.store, false);
+    assert.deepEqual(request.prompt_cache_options, { mode: "explicit" });
+    assert.doesNotMatch(JSON.stringify(request), /prompt_cache_breakpoint/);
     assert.equal(request.tools, undefined);
     assert.equal(request.text.format.type, "json_schema");
     assert.ok(request.text.format.strict);
@@ -185,6 +190,8 @@ test("strict requests isolate issue text and match Layer 1 info choices", () => 
   }
   assert.deepEqual(fields.missing_info.items.enum, Object.keys(INFO_ITEMS));
   assert.deepEqual(fields.areas.items.enum, AREAS);
+  assert.equal(fields.areas.maxItems, 2);
+  assert.match(second.input[0].content, /一个主要领域.*明确同时涉及两个领域/);
 });
 
 test("validation filters both passes by provenance, caps arrays and sanitizes model text", () => {
@@ -359,6 +366,80 @@ test("live writes only fixed labels and one bilingual comment using current GitH
   assert.doesNotMatch(comment, /#1 |#5 |#8 |@|模型|修复依据|你|steps/);
 });
 
+const closedAsDuplicate = (number, repo) => ({ stateReason: "DUPLICATE", duplicateOf: target(number, repo) });
+for (const { name, links, high = [1], queried, expected } of [
+  {
+    name: "follows one same-repository link regardless of repository casing",
+    links: { 1: closedAsDuplicate(7, REPO.toUpperCase()) }, queried: [1, 7], expected: [7],
+  },
+  {
+    name: "follows two links and merges candidates with the same destination",
+    links: { 1: closedAsDuplicate(2), 2: closedAsDuplicate(7) }, high: [1, 2, 3], queried: [1, 2, 7, 3], expected: [7, 3],
+  },
+  {
+    name: "stops before a cross-repository link or a link with no repository",
+    links: { 1: closedAsDuplicate(7, "other/argus"), 2: { stateReason: "DUPLICATE", duplicateOf: { number: 8 } } },
+    high: [1, 2], queried: [1, 2], expected: [1, 2],
+  },
+  {
+    name: "ignores a link when the issue was closed for another reason",
+    links: { 1: { stateReason: "COMPLETED", duplicateOf: target(7) } }, queried: [1], expected: [1],
+  },
+  {
+    name: "drops cycles without suppressing an unrelated candidate",
+    links: { 1: closedAsDuplicate(2), 2: closedAsDuplicate(1) }, high: [1, 3], queried: [1, 2, 3], expected: [3],
+  },
+  {
+    name: "drops a chain ending at the current issue and keeps only the area label",
+    links: { 1: closedAsDuplicate(2), 2: closedAsDuplicate(10) }, queried: [1, 2], expected: [],
+  },
+  {
+    name: "follows at most five links",
+    links: Object.fromEntries([1, 2, 3, 4, 5, 6].map((n) => [n, closedAsDuplicate(n + 1)])),
+    queried: [1, 2, 3, 4, 5], expected: [6],
+  },
+]) {
+  test(`live apply ${name}`, async () => {
+    const queries = [];
+    const titles = [];
+    const comments = [];
+    const labels = [];
+    const client = createGitHubClient({ repo: REPO, token: "test", fetchImpl: async (url, init) => {
+      const { pathname } = new URL(url);
+      if (pathname === "/graphql") {
+        const { query, variables } = JSON.parse(init.body);
+        assert.match(query, /stateReason/);
+        assert.match(query, /duplicateOf.*nameWithOwner/);
+        assert.equal(`${variables.owner}/${variables.name}`, REPO);
+        queries.push(variables.number);
+        return json({ data: { repository: { issue: links[variables.number] ?? { stateReason: null } } } });
+      }
+      const path = pathname.slice(`/repos/${REPO}`.length);
+      if (init.method === "POST") {
+        const body = JSON.parse(init.body);
+        if (path === "/issues/10/comments") comments.push(body.body);
+        else if (path === "/issues/10/labels") labels.push(...body.labels);
+        else return offline();
+        return json({});
+      }
+      if (path === "/issues/10") return json(issue(10));
+      if (path === "/issues/10/comments") return json([]);
+      if (path === "/labels/possible-duplicate") return json({ name: "possible-duplicate" });
+      const n = Number(path.match(/^\/issues\/(\d+)$/)?.[1]);
+      if (!n) return offline();
+      titles.push(n);
+      return json(issue(n));
+    } });
+    await applyResult(client, approved({ duplicates: high.map((n) => match(n)) }), "live");
+    assert.deepEqual(queries, queried);
+    assert.deepEqual(titles, expected);
+    assert.deepEqual(labels, expected.length ? ["area:history", "possible-duplicate"] : ["area:history"]);
+    assert.equal(comments.length, expected.length ? 1 : 0);
+    const lines = comments[0]?.split("\n").filter((line) => line.startsWith("- #")) ?? [];
+    assert.deepEqual(lines, expected.map((n) => `- #${n} \`GitHub title ${n}\``));
+  });
+}
+
 test("label creation uses the required metadata, and the marker is detected across comment pages", async () => {
   const writes = [];
   const client = createGitHubClient({
@@ -403,6 +484,7 @@ test("backtest metrics separate shortlist recall, exact target hits, false posit
   assert.deepEqual(metrics.candidates, { hits: 2, count: 3 });
   assert.deepEqual(metrics.any, { hits: 2, count: 3 });
   assert.deepEqual(metrics.high, { hits: 1, count: 3 });
+  assert.equal(metrics.chain, null);
   assert.deepEqual(metrics.falsePositive, { hits: 1, count: 2 });
   assert.deepEqual(metrics.areas, { hits: 3, count: 4 });
   assert.deepEqual(metrics.tokens, { total: 7800, average: 1300, max: 2600 });
@@ -411,9 +493,80 @@ test("backtest metrics separate shortlist recall, exact target hits, false posit
   assert.ok(Math.abs(metrics.cost.total - 0.3) < 1e-9);
   const text = backtestSummary(results, { issues: [1, 2, 3, 4, 5, 6], effort: "low" });
   assert.match(text, /2\/3（66\.7%）/);
+  assert.match(text, /首轮候选.*无数据/);
   assert.match(text, /当前标题和正文/);
   assert.match(text, /low/);
   assert.doesNotMatch(text, /NaN|Infinity/);
+});
+
+test("sample and explicit backtests use later GraphQL pages for chain scores and keep controls reviewable", async (context) => {
+  const dir = scratch(context);
+  const env = { GH_TOKEN: "test", OPENAI_API_KEY: "test" };
+  const pages = [];
+  const node = (number, to) => ({
+    number, state: "CLOSED", labels: { nodes: [] }, ...(to ? closedAsDuplicate(to) : { stateReason: "COMPLETED" }),
+  });
+  const items = [500, 446, 433, 448, 393, 300, 192].map((n) => issue(n, {
+    state: "closed", state_reason: n === 500 ? "completed" : "duplicate",
+  }));
+  const fetchImpl = async (url, init) => {
+    const { origin, pathname } = new URL(url);
+    if (origin === "https://api.openai.com") {
+      const { input, text } = JSON.parse(init.body);
+      const first = text.format.name === "shortlist";
+      const data = input[1].content;
+      if (data.includes("新 issue #446 ")) return json(response(first ? { candidates: [393] } : decision({ duplicates: [match(393)] })));
+      if (data.includes("新 issue #433 ")) return json(response(first ? { candidates: [300, 192] } : decision({ duplicates: [match(300, "medium")] })));
+      assert.match(data, /新 issue #500 /);
+      return json(response(first ? { candidates: [448] } : decision({ duplicates: [match(448)] })));
+    }
+    if (pathname === "/graphql") {
+      const { variables: { after } } = JSON.parse(init.body);
+      pages.push(after);
+      const nodes = after ? [node(393, 285), node(300, 192)] : [node(500), node(446, 285), node(433, 192)];
+      return json({ data: { repository: { issues: { nodes, pageInfo: { hasNextPage: !after, endCursor: "next" } } } } });
+    }
+    if (pathname.endsWith("/issues/446")) return json(items.find((item) => item.number === 446));
+    if (pathname.endsWith("/issues")) return json(items);
+    if (pathname.endsWith("/releases")) return json([]);
+    return offline();
+  };
+  for (const selection of [["--sample", "dup:2,other:1"], ["--issues", "446,433,500"]]) {
+    const args = ["backtest", "--repo", REPO, "--cache", join(dir, "cache"), "--out", dir, ...selection];
+    assert.equal(await main(args, { env, fetchImpl, log: () => {} }), 0);
+    assert.deepEqual(pages, [null, "next"]);
+    const results = JSON.parse(readFileSync(join(dir, "results.json"), "utf8"));
+    assert.deepEqual(results.map((r) => r.chain_matches), [[393], [300, 192], []]);
+    const summary = readFileSync(join(dir, "summary.md"), "utf8");
+    assert.match(summary, /精确命中 \| 按重复链命中/);
+    assert.match(summary, /首轮候选 \| 1\/2（50\.0%） \| 2\/2（100\.0%）/);
+    assert.match(summary, /重复列表 \| 0\/2（0\.0%） \| 2\/2（100\.0%）/);
+    assert.match(summary, /仅高置信度重复 \| 0\/2（0\.0%） \| 1\/2（50\.0%）/);
+    assert.match(summary, /#500 \| — \| #448 /);
+  }
+});
+
+test("duplicate chains include both starts and shared ancestors up to five links on each side", async () => {
+  const candidates = [10, 9, 11, 21, 15, 16, 5, 4];
+  const client = fakeGitHub({
+    async *samplePages() {
+      yield [
+        { number: 100, duplicate_of: 10 }, { number: 21, duplicate_of: 12 },
+        ...Array.from({ length: 12 }, (_, i) => ({ number: i + 4, duplicate_of: i + 5 })),
+      ];
+    },
+    getIssue: async (n) => issue(n, { state: "closed", state_reason: "duplicate" }),
+    getPool: async () => candidates.map((n) => [n, `#${n} title`]),
+  });
+  const results = await backtest(client, {
+    issues: [100], apiKey: "test", fetchImpl: async (_url, init) => json(response(
+      JSON.parse(init.body).text.format.name === "shortlist" ? { candidates } : decision({ duplicates: [match(21), match(9)] }),
+    )),
+  });
+  assert.deepEqual(results[0].chain_matches, [10, 9, 11, 21, 15, 5]);
+  const stats = backtestMetrics(results);
+  assert.deepEqual(stats.high, { hits: 0, count: 1 });
+  assert.deepEqual(stats.chain.high, { hits: 1, count: 1 });
 });
 
 test("GraphQL samples require actual duplicate targets and sort eligible controls deterministically", async () => {
@@ -430,10 +583,10 @@ test("GraphQL samples require actual duplicate targets and sort eligible control
     assert.equal(variables.after, first ? null : "next");
     const nodes = first ? [
       node(40, "DUPLICATE"), node(39, "COMPLETED", { labels: { nodes: [{ name: "duplicate" }] } }),
-      node(38, "DUPLICATE", { duplicateOf: { number: 3 } }), node(37, "NOT_PLANNED"),
+      node(38, "DUPLICATE", { duplicateOf: target(3) }), node(37, "NOT_PLANNED"),
       node(36, null, { state: "OPEN", labels: { nodes: [{ name: "confirmed" }] } }),
     ] : [
-      node(30, "COMPLETED"), node(32, "COMPLETED"), node(34, "DUPLICATE", { duplicateOf: { number: 2 } }),
+      node(30, "COMPLETED"), node(32, "COMPLETED"), node(34, "DUPLICATE", { duplicateOf: target(2) }),
     ];
     return json({ data: { repository: { issues: { nodes, pageInfo: { hasNextPage: first, endCursor: "next" } } } } });
   } });
@@ -483,7 +636,9 @@ test("historical dry run filters release, branch head, commits and candidate sta
   assert.equal(result.status, "dry_run");
   assert.deepEqual(result.candidates, [2]);
   assert.ok(result.estimates.every((estimate) => estimate.chars > 0 && estimate.tokens > 0));
-  assert.match(readFileSync(join(dir, "summary.md"), "utf8"), /第二轮估算/);
+  const summary = readFileSync(join(dir, "summary.md"), "utf8");
+  assert.match(summary, /第二轮估算/);
+  assert.match(summary, /按重复链命中.*无数据/);
 });
 
 test("CLI validates parameters, handles both workflow event shapes, and disables unknown modes", async (context) => {
@@ -575,7 +730,7 @@ test("historical judging uses original issue time and keeps the answer key out o
       assert.equal(time, CREATED);
       return [];
     },
-    duplicateTarget: async () => 1,
+    async *samplePages() { yield [{ number: 10, duplicate_of: 1 }]; },
   });
   const results = await backtest(client, {
     apiKey: "test", issues: [10], fetchImpl: async (_url, init) => {

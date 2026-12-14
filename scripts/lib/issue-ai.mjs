@@ -18,6 +18,7 @@ const KINDS = ["bug", "feature", "question", "other"];
 const CONFIDENCE = ["high", "medium", "low"];
 const POOL_LIMIT = 500;
 const SHORTLIST_LIMIT = 8;
+const DUPLICATE_HOPS = 5;
 const POSSIBLE_DUPLICATE = "possible-duplicate";
 export const DUP_MARKER = "<!-- issue-ai:dup -->";
 
@@ -160,7 +161,8 @@ export function buildRequest({ issue, pool, candidates, commits, effort = "mediu
   const task = first
     ? "从候选标题中挑出最多 8 个可能重复或相关的编号，按相似度排序。考虑同义词、不同语言和已关闭的问题。无匹配时返回空数组。"
     : [
-        "用一句简体中文概括问题，判断类别和最多两个主要领域。理由用简短中文纯文本，不引用原文、链接或账号。",
+        "用一句简体中文概括问题并判断类别。理由用简短中文纯文本，不引用原文、链接或账号。",
+        "通常只选一个主要领域。只有问题明确同时涉及两个领域时，才选两个。",
         "仅使用提供了正文的候选编号。相同现象、条件与诉求均吻合才给 high 重复。有关联但有实质区别的列入 related，按相关性排序。",
         "对照版本、触发条件与近期提交，只有具体修复能解释问题时才列入 fixed_by，使用提供的短 SHA。没有依据时返回空数组。",
         "missing_info 仅列排查确需且尚缺的材料。logs 为日志，steps 为操作步骤，diag 为诊断信息，shot 为截图或录像，perfmon 为可靠性监视器记录。",
@@ -175,6 +177,9 @@ export function buildRequest({ issue, pool, candidates, commits, effort = "mediu
     model: MODEL,
     reasoning: { effort },
     store: false,
+    // Each prompt is different. Implicit caching writes the entire prompt at
+    // 1.25 times the input rate, so use explicit mode without breakpoints.
+    prompt_cache_options: { mode: "explicit" },
     max_output_tokens: first ? 4000 : 12000,
     text: { format: {
       type: "json_schema", name: first ? "shortlist" : "triage", strict: true,
@@ -503,8 +508,8 @@ export function createGitHubClient({ repo, token, cache, fetchImpl = fetch }) {
   }
 
   function canonical(target) {
-    if (target?.repository && target.repository.nameWithOwner.toLowerCase() !== repo.toLowerCase()) return null;
-    return target?.number ?? null;
+    if (target?.repository?.nameWithOwner?.toLowerCase() !== repo.toLowerCase()) return null;
+    return issueNumber(target.number);
   }
 
   async function duplicateTarget(issue) {
@@ -631,22 +636,44 @@ export function planWrites(result, issue) {
   return { labels, high };
 }
 
+async function duplicateMatches(client, current, high) {
+  const links = new Map();
+  async function resolve(number) {
+    const seen = new Set([current, number]);
+    for (let step = 0; step < DUPLICATE_HOPS; step++) {
+      if (!links.has(number)) links.set(number, await client.duplicateTarget({ number }));
+      const next = links.get(number);
+      if (!next) return number;
+      if (seen.has(next)) return null;
+      seen.add(next);
+      number = next;
+    }
+    return number;
+  }
+
+  const matches = new Map();
+  for (const n of high) {
+    const number = await resolve(n);
+    if (!number || matches.has(number)) continue;
+    const target = await client.getIssue(number);
+    if (target.number === number && !target.pull_request) matches.set(number, target);
+  }
+  return [...matches.values()];
+}
+
 export async function applyResult(client, result, mode) {
   if (mode !== "live" || result.status !== "ok") return;
   if (client.repo !== result.repo) throw new IssueAIError("repository_mismatch");
   const issue = await client.getIssue(result.number);
   const plan = planWrites(result, issue);
   if (!plan) return;
-  const { high, labels } = plan;
+  const matches = plan.high.length && !await client.hasDuplicateComment(issue.number)
+    ? await duplicateMatches(client, issue.number, plan.high) : null;
+  // A cycle or a link back to this issue leaves no duplicate to flag.
+  const labels = matches?.length === 0 ? plan.labels.filter((label) => label !== POSSIBLE_DUPLICATE) : plan.labels;
   if (labels.includes(POSSIBLE_DUPLICATE)) await client.ensureDuplicateLabel();
   if (labels.length) await client.addLabels(issue.number, labels);
-  if (!high.length || await client.hasDuplicateComment(issue.number)) return;
-  const matches = [];
-  for (const n of high) {
-    const target = await client.getIssue(n);
-    if (target.number === n && !target.pull_request) matches.push(target);
-  }
-  if (matches.length) await client.addComment(issue.number, duplicateMessage(matches));
+  if (matches?.length) await client.addComment(issue.number, duplicateMessage(matches));
 }
 
 export function runSummary(result) {
@@ -691,35 +718,59 @@ function sampleType(issue) {
   return null;
 }
 
-export async function selectSamples(client, { dup, other }) {
+export async function selectSamples(client, { dup, other, issues }, duplicateOf = new Map()) {
+  if (issues && client.anonymous) return issues.map((number) => ({ number }));
   const positives = [];
   const negatives = [];
   for await (const page of client.samplePages()) {
     for (const item of page) {
+      if (item.duplicate_of) duplicateOf.set(item.number, item.duplicate_of);
+      if (issues) continue;
       const type = sampleType(item);
-      if (type === "dup" && (item.duplicate_of || client.anonymous)) positives.push(item);
-      if (type === "other") negatives.push(item);
+      if (type === "dup" && (item.duplicate_of || client.anonymous)) positives.push(item.number);
+      if (type === "other") negatives.push(item.number);
     }
-    if (positives.length >= dup && negatives.length >= other) break;
+    // Older pages can link a shortlisted issue to a target on a newer page.
+    if (client.anonymous && positives.length >= dup && negatives.length >= other) break;
   }
-  const newest = (items, count) => items.sort((a, b) => b.number - a.number).slice(0, count);
-  return [...newest(positives, dup), ...newest(negatives, other)].map((item) => ({
-    number: item.number, target: item.duplicate_of ?? null, sample: sampleType(item),
-  }));
+  if (issues) return issues.map((number) => ({ number, target: duplicateOf.get(number) }));
+  const newest = (numbers, count) => numbers.sort((a, b) => b - a).slice(0, count);
+  return [
+    ...newest(positives, dup).map((number) => ({ number, target: duplicateOf.get(number) ?? null, sample: "dup" })),
+    ...newest(negatives, other).map((number) => ({ number, target: null, sample: "other" })),
+  ];
+}
+
+function duplicateChain(number, duplicateOf) {
+  const chain = new Set([number]);
+  for (let step = 0; step < DUPLICATE_HOPS; step++) {
+    number = duplicateOf.get(number);
+    if (!number || chain.has(number)) break;
+    chain.add(number);
+  }
+  return chain;
 }
 
 export async function backtest(client, { issues, sample, effort = "medium", dryRun = false, apiKey, fetchImpl, wait, onResult }) {
-  const selected = issues ? issues.map((number) => ({ number })) : await selectSamples(client, sample);
+  const duplicateOf = new Map();
+  const selected = await selectSamples(client, issues ? { issues } : sample, duplicateOf);
   if (!selected.length) throw new IssueAIError("empty_sample");
   const results = [];
   for (const entry of selected) {
     const issue = await client.getIssue(entry.number);
     const type = entry.sample ?? sampleType(issue);
-    let target = entry.target ?? null;
-    if (issues && type === "dup" && !dryRun) target = await client.duplicateTarget(issue);
+    const target = type === "dup" ? entry.target ?? null : null;
     const result = await judge(client, issue, { historical: true, effort, dryRun, apiKey, fetchImpl, wait });
     result.sample = type;
     result.expected_duplicate = target;
+    // The second pass can only return shortlisted numbers. Keep just the
+    // matching ones so results.json can reproduce both scores offline.
+    if (!client.anonymous) {
+      const expected = target && duplicateChain(target, duplicateOf);
+      result.chain_matches = expected
+        ? result.candidates.filter((n) => !expected.isDisjointFrom(duplicateChain(n, duplicateOf)))
+        : [];
+    }
     result.expected_areas = areaLabels(issue);
     results.push(result);
     onResult?.(result);
@@ -743,10 +794,15 @@ export function backtestMetrics(results) {
   const negatives = complete.filter((r) => r.sample === "other");
   const labeled = complete.filter((r) => r.expected_areas.length);
   const score = (items, match) => ({ hits: items.filter(match).length, count: items.length });
+  const recall = (matches) => ({
+    candidates: score(positives, (r) => r.candidates.some((n) => matches(r, n))),
+    any: score(positives, (r) => r.duplicates.some((d) => matches(r, d.number))),
+    high: score(positives, (r) => r.duplicates.some((d) => d.confidence === "high" && matches(r, d.number))),
+  });
   return {
-    candidates: score(positives, (r) => r.candidates.includes(r.expected_duplicate)),
-    any: score(positives, (r) => r.duplicates.some((d) => d.number === r.expected_duplicate)),
-    high: score(positives, (r) => r.duplicates.some((d) => d.number === r.expected_duplicate && d.confidence === "high")),
+    ...recall((r, n) => n === r.expected_duplicate),
+    chain: complete.length && complete.every((r) => Array.isArray(r.chain_matches))
+      ? recall((r, n) => r.chain_matches.includes(n)) : null,
     falsePositive: score(negatives, (r) => r.duplicates.some((d) => d.confidence === "high")),
     areas: score(labeled, (r) => [...r.areas].sort().join(",") === [...r.expected_areas].sort().join(",")),
     tokens: distribution(results.map(tokenCount)),
@@ -775,16 +831,22 @@ export function backtestSummary(results, { effort = "medium", dryRun = false, sa
       const [a, b] = result.estimates ?? [];
       lines.push(`| #${result.number} | ${a?.chars ?? "—"} | ${a?.tokens ?? "—"} | ${b?.chars ?? "—"} | ${b?.tokens ?? "—"} |`);
     }
-    lines.push("", "未调用模型，总费用为 0 美元。");
+    lines.push("", "未调用模型，总费用为 0 美元。精确命中与按重复链命中均无数据。");
   } else {
     const stats = backtestMetrics(results);
     const rate = ({ hits, count }) => count ? `${hits}/${count}（${(hits / count * 100).toFixed(1)}%）` : "无样本";
+    const row = (name, key) => `| ${name} | ${rate(stats[key])} | ${stats.chain ? rate(stats.chain[key]) : "无数据"} |`;
     lines.push(
       "命中率仅统计成功的判断。正例须有明确的重复目标，反例取已完成或已确认的非重复项。领域一致率仅统计已有领域标签的样本，按整个标签集合比较。",
       "",
-      `- 正例目标进入首轮候选的比例为 ${rate(stats.candidates)}`,
-      `- 正例目标进入重复列表的比例为 ${rate(stats.any)}`,
-      `- 正例目标判为高置信度重复的比例为 ${rate(stats.high)}`,
+      `精确命中要求编号相同。预测编号与真实目标各自沿重复链最多追溯 ${DUPLICATE_HOPS} 步，途中出现相同编号（含起点）即算按重复链命中。`,
+      "",
+      "| 正例 | 精确命中 | 按重复链命中 |",
+      "| --- | --- | --- |",
+      row("首轮候选", "candidates"),
+      row("重复列表", "any"),
+      row("仅高置信度重复", "high"),
+      "",
       `- 反例误报为高置信度重复的比例为 ${rate(stats.falsePositive)}`,
       `- 领域标签一致率为 ${rate(stats.areas)}`,
       "",
