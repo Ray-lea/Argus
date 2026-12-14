@@ -2991,9 +2991,36 @@ mod tests {
             start: None,
             leading: None,
             scale: 1.,
+            dock_slot: None,
             content: None,
             parts: None,
         }
+    }
+
+    #[test]
+    fn rustyfiles_uses_only_the_reserved_overlay_slot() {
+        let horizontal = Geometry::rustyfiles(
+            [100, 200, 600, 250],
+            [250, 200, 430, 250],
+            1.0,
+        );
+        assert!(!horizontal.vertical());
+        let room = rooms(&horizontal, TaskbarPlace::Tray);
+        assert_eq!(room.len(), 1);
+        assert_eq!((room[0].start, room[0].end), (150, 330));
+        assert!(room[0].at_end);
+        assert!(!room[0].narrows);
+
+        let vertical = Geometry::rustyfiles(
+            [100, 200, 150, 700],
+            [100, 350, 150, 530],
+            1.0,
+        );
+        assert!(vertical.vertical());
+        let room = rooms(&vertical, TaskbarPlace::Start);
+        assert_eq!(room.len(), 1);
+        assert_eq!((room[0].start, room[0].end), (150, 330));
+        assert!(!room[0].at_end);
     }
 
     /// Where a monitor `length` long goes along the taskbar: in the first
