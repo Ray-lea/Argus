@@ -31,7 +31,7 @@ use windows::{
 use crate::{
     native_runtime::{Host, HostEvent},
     sampler::{Control, WindowState},
-    settings::{Metric, Settings, TaskbarMonitor, Theme, Thresholds, ValueFormat},
+    settings::{Metric, Settings, TaskbarHost, TaskbarMonitor, Theme, Thresholds, ValueFormat},
 };
 
 use crate::tray_anchor;
@@ -438,6 +438,7 @@ pub fn apply_taskbar_monitor(app: &Host, monitor: &TaskbarMonitor) {
             look,
             monitor.display.clone(),
             monitor.font.clone(),
+            monitor.host,
         );
         return;
     }
@@ -447,6 +448,7 @@ pub fn apply_taskbar_monitor(app: &Host, monitor: &TaskbarMonitor) {
     let test = std::env::args().any(|arg| arg == "--test");
     match taskbar::Monitor::spawn(
         main,
+        monitor.host,
         monitor.place,
         monitor.offsets,
         look,
