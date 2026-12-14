@@ -260,6 +260,12 @@
       "tray": "Next to tray",
       "start": "Left side"
     },
+    "host": {
+      "title": "Host",
+      "desc": "Choose where the monitor is rendered. RustyFiles reserves a dedicated slot in its dock while this host is selected.",
+      "windows": "Windows taskbar",
+      "rustyFiles": "RustyFiles dock"
+    },
     "display": {
       "title": "Display",
       "desc": "While the chosen display is disconnected or shows no taskbar, the monitor appears on the main display.",
