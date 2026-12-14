@@ -252,6 +252,18 @@ use table::*;
 use usage::*;
 use writer::*;
 
+/// The live adapter index for a recorded `gpu.<id>.<metric>` device id.
+/// Only a unique match in the current hardware snapshot has a number.
+pub fn gpu_index(hw: &crate::hardware::Hardware, id: &str) -> Option<usize> {
+    let mut matches = hw
+        .gpus
+        .iter()
+        .enumerate()
+        .filter_map(|(index, gpu)| (gpu_id(hw, gpu)? == id.as_bytes()).then_some(index));
+    let index = matches.next()?;
+    matches.next().is_none().then_some(index)
+}
+
 /// Legacy v3 raw day format (`0.8.0`), read seamlessly and continued if today's
 /// file was already opened in v3 before upgrade.
 const V3_MAGIC: &[u8; 5] = b"ARGH\x03";

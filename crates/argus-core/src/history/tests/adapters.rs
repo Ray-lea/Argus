@@ -229,6 +229,22 @@ fn two_gpu_hardware() -> Hardware {
 }
 
 #[test]
+fn a_recorded_gpu_number_requires_one_live_match_even_for_identical_models() {
+    let mut hw = two_gpu_hardware();
+    let name = hw.gpus[0].info.name.clone();
+    Arc::get_mut(&mut hw.gpus[1].info).unwrap().name = name;
+    let id = gpu_id(&hw, &hw.gpus[0]).unwrap();
+    let id = std::str::from_utf8(&id).unwrap();
+    assert_eq!(gpu_index(&hw, id), Some(0));
+    hw.gpus.reverse();
+    assert_eq!(gpu_index(&hw, id), Some(1));
+    let removed = hw.gpus.pop().unwrap();
+    assert_eq!(gpu_index(&hw, id), None);
+    hw.gpus.extend([removed.clone(), removed]);
+    assert_eq!(gpu_index(&hw, id), None);
+}
+
+#[test]
 fn a_process_on_an_unrecorded_adapter_keeps_its_gpu_use_in_sealed_chunks() {
     let base = DAY * DAY_MS;
     for (tag, frame_count) in [("unsealed", 2usize), ("sealed", 5usize)] {
