@@ -32,7 +32,7 @@ smol = "2"
 log = { version = "0.4", features = ["std"] }
 argus-update-signature = { path = "../crates/argus-update-signature" }
 base64 = "0.23.1"
-minisign-verify = "0.3"
+minisign-verify = "0.3.2"
 semver = "1"
 sha2 = "0.11.1"
 url = "2"

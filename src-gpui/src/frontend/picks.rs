@@ -63,7 +63,7 @@ pub(super) fn named<'a>(names: impl ExactSizeIterator<Item = &'a str>) -> String
 
 impl Desktop {
     /// The process page's selected row.
-    fn process_focus(&self) -> Option<&str> {
+    pub(super) fn process_focus(&self) -> Option<&str> {
         self.process
             .selected
             .get(&Page::Processes)

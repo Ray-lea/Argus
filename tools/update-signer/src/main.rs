@@ -107,7 +107,8 @@ mod tests {
     use super::*;
     #[test]
     fn temporary_key_signatures_verify_and_bind_the_release_version() {
-        let keys = minisign::KeyPair::generate_unencrypted_keypair().unwrap();
+        let keys = minisign::KeyPair::generate_unencrypted_keypair(minisign::KeyAlgorithm::Ed25519)
+            .unwrap();
         let payload = b"native installer test payload";
         let encoded = signed(payload, &keys.sk, "1.2.3-beta.1").unwrap();
         let signature = minisign_verify::Signature::decode(

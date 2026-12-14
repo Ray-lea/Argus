@@ -5,10 +5,19 @@ use super::*;
 const PHASES: i32 = 8;
 const MAX_DOTS: usize = 4;
 
+pub(super) fn has_marker(scene: &Scene, batches: &[PrimitiveBatch]) -> bool {
+    batches.iter().any(|batch| match batch {
+        PrimitiveBatch::PolychromeSprites { range, .. } => scene.polychrome_sprites[range.clone()]
+            .iter()
+            .any(|s| s.pad == PolychromeSprite::STATIC_AREA_FILTER),
+        _ => false,
+    })
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct Dot {
     sprite: PolychromeSprite,
-    rect: RECT,
+    pub(super) rect: RECT,
     phase: i32,
 }
 
@@ -309,6 +318,29 @@ mod tests {
                 bounds: Default::default(),
             },
         }
+    }
+
+    #[::core::prelude::v1::test]
+    fn a_sample_jump_does_not_promote_the_previous_chart_tile_on_warp() {
+        let mut motion = ChartMotion::default();
+        let mut scene = Scene::default();
+        let mut image = sprite(20.);
+        image.pad = PolychromeSprite::IN_SCENE_AREA_FILTER;
+        let mut moved = |x, sample_only| {
+            scene.clear();
+            scene.sample_only_charts = sample_only;
+            image.bounds.origin.x = ScaledPixels(x);
+            scene.polychrome_sprites.push(image);
+            motion.observe(&scene, true);
+            motion.recent()
+        };
+        assert!(!moved(30., false));
+        assert!(moved(29., false));
+        assert!(!moved(28., true));
+        assert!(!moved(27., true));
+        // The first moving frame starts a fresh observation, even on the same tile.
+        assert!(!moved(26., false));
+        assert!(moved(25., false));
     }
 
     #[::core::prelude::v1::test]

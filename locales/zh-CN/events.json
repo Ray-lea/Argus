@@ -49,7 +49,6 @@
   "noMatch": "没有匹配的事件",
   "clearFilter": "清除筛选",
   "search": "搜索来源、事件 ID 或描述",
-  "searchShort": "搜索事件",
   "details": {
     "auto": "选中事件时显示",
     "select": "选择一条事件记录，查看详细信息和完整描述。",

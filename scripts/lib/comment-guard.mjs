@@ -270,9 +270,9 @@ export function hasWarned(comments) {
 
 /** The warning posted under a thread whose comment was hidden. */
 export function warning(alert) {
-  return `⚠️ 此处有一条评论已被自动折叠：它要求运行一条从网络下载并直接执行代码的命令，这是传播恶意软件的常见手法，**请勿运行**。如已运行，请立即断开该电脑的网络并全盘查杀，再用另一台设备修改重要账户的密码。详见 ${alert}。如属误判，维护者会恢复显示。
+  return `⚠️ 此处有一条评论已被自动折叠：它要求运行一条从网络下载并直接执行代码的命令，这是传播恶意软件的常见手法，**请勿运行**。如已运行，请立即断开该电脑的网络并全盘查杀，再用另一台设备修改重要账户的密码。详见[安全提示](${alert})。如属误判，维护者会恢复显示。
 
-⚠️ A comment here was hidden automatically: it asks you to run a command that downloads code and runs it at once, a common way to spread malware. **Do not run it.** If you already did, disconnect that computer from the network, run a full scan, and change your important passwords from another device. See ${alert}. If this was a mistake, a maintainer will show the comment again.
+⚠️ A comment here was hidden automatically: it asks you to run a command that downloads code and runs it at once, a common way to spread malware. **Do not run it.** If you already did, disconnect that computer from the network, run a full scan, and change your important passwords from another device. See [the security alert](${alert}). If this was a mistake, a maintainer will show the comment again.
 
 ${MARKER}`;
 }

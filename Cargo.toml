@@ -146,3 +146,11 @@ opt-level = 0
 
 [profile.dev.package.argus-core]
 opt-level = 2
+
+# Unit tests recompile these large crates on most edits. Keep the interactive
+# development build optimized, including its dependencies and shader path.
+[profile.test.package.argus]
+opt-level = 0
+
+[profile.test.package.argus-core]
+opt-level = 0

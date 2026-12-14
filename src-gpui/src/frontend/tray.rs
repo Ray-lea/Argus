@@ -1033,21 +1033,25 @@ impl Flyout {
         let scale = window.scale_factor();
         let tallest = self.anchor.tallest((GAP * scale).round() as i32) as f32 / scale;
         let cut = &self.readings.cut;
+        // A value too long to go beside its name goes on under it, to the
+        // right: the name is not squeezed to make room for it.
         let rows = cut.iter().map(|row| {
             div()
                 .flex()
+                .flex_wrap()
                 .items_center()
-                .gap(px(12.))
+                .gap_x(px(12.))
                 .child(
                     div()
-                        .flex_1()
                         .min_w_0()
+                        .max_w_full()
                         .truncate()
                         .text_color(super::monitors::metric_color(row.metric, p))
                         .child(row.name.clone()),
                 )
                 .child(
                     div()
+                        .ml_auto()
                         .flex_shrink_0()
                         .font_features(theme::tabular())
                         .child(row.value.clone()),
@@ -1616,32 +1620,33 @@ impl Desktop {
                 ..Default::default()
             };
         }
-        let history = |key: &model::SeriesKey| -> Vec<f64> {
+        let history = |key: &model::SeriesKey, scale: f64| -> Vec<f64> {
             self.charts
                 .timeline
-                .points(key)
+                .samples
+                .get(key)
                 .map(|samples| {
                     let skip = samples.len().saturating_sub(HISTORY);
                     samples
-                        .into_iter()
+                        .iter()
                         .skip(skip)
-                        .map(|(_, value)| value.unwrap_or(0.))
+                        .map(|(_, value)| value.unwrap_or(0.) / scale)
                         .collect()
                 })
                 .unwrap_or_default()
         };
-        let network = history(&model::SeriesKey::TotalsNetwork);
+        let mut network = history(&model::SeriesKey::TotalsNetwork, 1.);
         let network_top = network.iter().copied().fold(1., f64::max);
+        for value in &mut network {
+            *value /= network_top;
+        }
         let units = ByteUnit::current();
         let gb = |bytes: f64| units.gigabytes(bytes);
         let tiles = [
             Tile {
                 figure: format!("{}%", f64::from(sys.cpu).round()),
                 detail: String::new(),
-                curve: history(&model::SeriesKey::SystemCpu)
-                    .iter()
-                    .map(|v| v / 100.)
-                    .collect(),
+                curve: history(&model::SeriesKey::SystemCpu, 100.),
                 device: "cpu".into(),
             },
             Tile {
@@ -1652,10 +1657,7 @@ impl Desktop {
                     gb(mem_total),
                     units.symbol(GIGA)
                 ),
-                curve: history(&model::SeriesKey::SystemMemUsed)
-                    .iter()
-                    .map(|v| v / mem_total)
-                    .collect(),
+                curve: history(&model::SeriesKey::SystemMemUsed, mem_total),
                 device: "memory".into(),
             },
             Tile {
@@ -1663,16 +1665,13 @@ impl Desktop {
                     .map(|g| format!("{}%", f64::from(g.util).round()))
                     .unwrap_or_else(|| label("format.missing")),
                 detail: String::new(),
-                curve: history(&model::SeriesKey::TotalsGpu)
-                    .iter()
-                    .map(|v| v / 100.)
-                    .collect(),
+                curve: history(&model::SeriesKey::TotalsGpu, 100.),
                 device: gpu.map_or_else(|| "cpu".into(), |g| format!("gpu:{}", g.info.id)),
             },
             Tile {
                 figure: format!("↓ {rx_text}"),
                 detail: format!("↑ {tx_text}"),
-                curve: network.iter().map(|v| v / network_top).collect(),
+                curve: network,
                 device: format!(
                     "nic:{}",
                     hw.nics
@@ -1747,6 +1746,11 @@ impl Desktop {
         let host = self.host.clone();
         let (activate, test) = (!self.options.test, self.options.test);
         let options = WindowOptions {
+            window_bounds: Some(WindowBounds::centered(
+                None,
+                size(px(Kind::Panel.width()), px(Kind::Panel.guess())),
+                cx,
+            )),
             titlebar: None,
             focus: false,
             show: false,

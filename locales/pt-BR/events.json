@@ -49,7 +49,6 @@
   "noMatch": "Nenhum evento correspondente",
   "clearFilter": "Limpar filtros",
   "search": "Pesquisar fonte, identificação do evento ou descrição",
-  "searchShort": "Pesquisar eventos",
   "details": {
     "auto": "Mostrar ao selecionar um evento",
     "select": "Selecione um evento para ver os detalhes e a descrição completa.",

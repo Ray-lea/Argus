@@ -6,7 +6,6 @@ use argus_core::details::ProcessDetails;
 use super::{HostShellPort, ServicePrivilegeRouter};
 use crate::AppState;
 use crate::native_runtime::Host;
-use crate::shell;
 use crate::updater;
 
 pub fn desktop_shell() -> Option<crate::explorer::Identity> {
@@ -74,16 +73,6 @@ pub fn manage_task_manager(
         );
         crate::errors::taskmgr_failure(&failure.error)
     })
-}
-
-pub fn task_manager_ready(app: &Host) {
-    for completion in argus_service::taskmgr::ready::complete() {
-        if completion.should_show() {
-            shell::show_main(app);
-            crate::TASKMGR_COMPLETED.store(true, std::sync::atomic::Ordering::Release);
-        }
-        completion.acknowledge();
-    }
 }
 
 pub fn set_interval(state: &AppState, ms: u64) {

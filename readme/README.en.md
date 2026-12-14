@@ -175,7 +175,7 @@ Ask usage questions in [GitHub Discussions](https://github.com/Ray-lea/Argus/dis
 Prerequisites:
 
 - Rust `stable-x86_64-pc-windows-msvc` or `stable-aarch64-pc-windows-msvc` toolchain (1.100.0 or later)
-- Node.js 26.x from 26.13.1 (24.x LTS from 24.22.3 is also supported) and pnpm 12.26.0
+- Node.js 26.x from 26.15.0 (24.x LTS from 24.24.0 is also supported) and pnpm 12.29.0
 - Visual Studio Build Tools ("Desktop development with C++" workload)
 
 Run the following commands in PowerShell from the repository root:

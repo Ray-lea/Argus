@@ -10,6 +10,8 @@ mod admission;
 mod failure_texts;
 pub(in crate::frontend) mod settings_edit;
 mod settings_reply;
+mod task_manager;
+pub(super) use task_manager::TaskManagerActivation;
 
 use admission::Admission;
 use settings_edit::{Quit, SettingsEdit};
@@ -496,13 +498,7 @@ impl Desktop {
                     changed = true;
                     self.accept_file_paths(paths, window, cx);
                 }
-                HostEvent::TaskManagerReady => self.request(
-                    AppCommand::TaskManagerReady,
-                    None,
-                    RequestMeta::default(),
-                    window,
-                    cx,
-                ),
+                HostEvent::TaskManagerReady => self.task_manager_requested(window, cx),
                 HostEvent::WindowPicked(outcome) => {
                     changed = true;
                     self.window_picked(&outcome, window, cx);
@@ -531,32 +527,37 @@ impl Desktop {
                 self.snapshot_pending = true;
                 let epoch = self.process.rows_epoch;
                 let locale = argus_core::i18n::locale();
-                let processes = self.nav.page == Page::Processes;
+                let processes =
+                    self.nav.page == Page::Processes && !self.defer_process_rows(window);
                 // The list the column widths measure, now and then.
-                let measure = self.width_source(Some(tables::WIDTH_ROWS_EVERY));
+                let measure = if processes {
+                    self.width_source(Some(tables::WIDTH_ROWS_EVERY))
+                } else {
+                    None
+                };
                 let (sort, descending) = self.process.sorts.processes;
-                let options = (
-                    self.process.view,
-                    self.process.query.clone(),
-                    sort,
-                    descending,
-                    self.process.expanded.clone(),
-                    self.process.tree_expanded.clone(),
-                    self.process.sections.clone(),
-                    self.hosted_services(),
-                    self.visibility_rules(Page::Processes),
-                    self.user_grouping(),
-                    self.process.user_folds.clone(),
-                );
+                let options = processes.then(|| {
+                    (
+                        self.process.view,
+                        self.process.query.clone(),
+                        sort,
+                        descending,
+                        self.process.expanded.clone(),
+                        self.process.tree_expanded.clone(),
+                        self.process.sections.clone(),
+                        self.hosted_services(),
+                        self.visibility_rules(Page::Processes),
+                        self.user_grouping(),
+                        self.process.user_folds.clone(),
+                    )
+                });
                 let leak_filter = self.leak_filter();
                 let task = cx.background_executor().spawn(async move {
                     let leak_annotations =
                         super::leaks::LeakAnnotations::compute(&snapshot, &leak_filter);
                     let start = Instant::now();
-                    let users = processes
-                        .then(|| model::UserGroups::grouping(&snapshot.sessions, options.9))
-                        .flatten();
-                    let rows = processes.then(|| {
+                    let rows = options.map(|options| {
+                        let users = model::UserGroups::grouping(&snapshot.sessions, options.9);
                         model::process_rows(
                             &snapshot,
                             model::ProcessOptions {
@@ -633,10 +634,17 @@ impl Desktop {
         if self.snapshot.is_some() && !self.first_frame {
             self.first_frame = true;
             self.first_frame_at = Some(Instant::now());
+            // Keep the crash marker through a full rendering turn. A failure
+            // in a native presentation provider can bypass Rust unwinding.
+            window.on_next_frame(|window, _| {
+                window.on_next_frame(|_, _| {
+                    smol::spawn(smol::unblock(crate::graphics_startup::finish)).detach();
+                });
+            });
             // An administrator start counts as succeeded once data is on screen.
             crate::admin::painted();
-            if self.host.app().task_manager_start {
-                crate::commands::task_manager_ready(&self.host);
+            if self.host.app().task_manager_start || self.task_manager.pending {
+                self.task_manager_requested(window, cx);
             }
         }
         self.check_welcome(window, cx);
@@ -772,7 +780,10 @@ impl Desktop {
             .unwrap_or_default()
             .iter()
             .map(|p| {
-                let id = model::identity(p);
+                let id = p
+                    .instance_key
+                    .clone()
+                    .unwrap_or_else(|| Arc::from(model::identity(p)));
                 let first = if start_up {
                     0
                 } else {
@@ -783,7 +794,7 @@ impl Desktop {
             .collect();
         self.process
             .tree_expanded
-            .retain(|key| self.process.first_seen.contains_key(key));
+            .retain(|key| self.process.first_seen.contains_key(key.as_str()));
         // An app of one process unfolds by its process's key (to its
         // windows), in its user's group when the list has them: forget it
         // once the process is gone. App keys stay.
@@ -795,6 +806,12 @@ impl Desktop {
         // A group gains and loses members, a selected process exits.
         self.sync_extra_counters(false);
         if self.nav.page == Page::Processes {
+            // Recheck after the background work. A restore may have occurred
+            // since the decision to skip preparation.
+            if rows.is_none() && self.defer_process_rows(window) {
+                self.process.rows_deferred = true;
+                return;
+            }
             // The list the column widths measure: built with the rows off
             // the UI thread when it was due, else here with each sample that
             // brought no rows (test samples, or rows dropped as stale).
@@ -829,9 +846,17 @@ impl Desktop {
         row.section.is_none()
             && row.member_count() > 0
             && row.members().all(|member| {
+                let fallback;
+                let id = match member.instance_key.as_deref() {
+                    Some(id) => id,
+                    None => {
+                        fallback = model::identity(member);
+                        &fallback
+                    }
+                };
                 self.process
                     .first_seen
-                    .get(&model::identity(member))
+                    .get(id)
                     .is_some_and(|first| *first != 0 && self.sequence.saturating_sub(*first) < 3)
             })
     }

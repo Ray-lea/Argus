@@ -40,6 +40,7 @@ pub fn keep_local(target: &mut Settings, local: &Settings) {
     target.hardware_acceleration = local.hardware_acceleration;
     target.graphics_adapter = local.graphics_adapter.clone();
     target.kernel_sensors = local.kernel_sensors;
+    target.sensor_setup_pending = local.sensor_setup_pending;
     target.ai_access = local.ai_access;
     target.desktop_monitor.position = local.desktop_monitor.position;
 }
@@ -367,6 +368,7 @@ mod tests {
                 name: "Contoso GPU".into(),
             }),
             kernel_sensors: true,
+            sensor_setup_pending: true,
             ai_access: true,
             ..Settings::default()
         };
@@ -403,6 +405,7 @@ mod tests {
             "hardwareAcceleration",
             "graphicsAdapter",
             "kernelSensors",
+            "sensorSetupPending",
             "aiAccess",
             "desktopMonitor",
             "language",
@@ -482,6 +485,7 @@ mod tests {
         assert_eq!(merged.hardware_acceleration, local.hardware_acceleration);
         assert_eq!(merged.graphics_adapter, local.graphics_adapter);
         assert_eq!(merged.kernel_sensors, local.kernel_sensors);
+        assert_eq!(merged.sensor_setup_pending, local.sensor_setup_pending);
         assert_eq!(merged.ai_access, local.ai_access);
         assert_eq!(
             merged.desktop_monitor.position,

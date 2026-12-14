@@ -1338,8 +1338,7 @@ pub fn pair_history(timeline: &model::Timeline, pair: &[Trend; 2], count: usize)
     let [one, two] = pair
         .each_ref()
         .map(|trend| combined(timeline, trend, count));
-    let both = one.iter().chain(&two).copied().collect::<Vec<_>>();
-    match span(&both, pair[0].scale) {
+    match span_of(one.iter().chain(&two).flatten().copied(), pair[0].scale) {
         Some(span) => vec![scaled(&one, span), scaled(&two, span)],
         None => Vec::new(),
     }
@@ -1359,30 +1358,38 @@ pub fn desk_curve(timeline: &model::Timeline, gauge: &Gauge) -> Curve {
 /// `count` samples, oldest first; none where none is known.
 pub fn combined(timeline: &model::Timeline, trend: &Trend, count: usize) -> Vec<Option<f64>> {
     // Newest first, so that series of different lengths line up at the end.
-    let series = trend
-        .keys
-        .iter()
-        .filter_map(|key| timeline.points(key))
-        .map(|list| {
-            list.into_iter()
-                .rev()
-                .take(count)
-                .map(|(_, value)| value)
-                .collect::<Vec<_>>()
-        })
-        .collect::<Vec<_>>();
-    let length = series.iter().map(Vec::len).max().unwrap_or(0);
-    let mut values = (0..length)
-        .map(|index| {
-            let known = series
-                .iter()
-                .filter_map(|list| list.get(index).copied().flatten());
-            match trend.combine {
-                Combine::Sum => known.reduce(|a, b| a + b),
-                Combine::Max => known.reduce(f64::max),
+    let mut values = Vec::<Option<f64>>::new();
+    for key in &trend.keys {
+        // Read only the visible tail of each device's ring buffer. Process
+        // series, when requested, have separate timestamps and values.
+        let points;
+        let (head, tail) = if let Some(samples) = timeline.samples.get(key) {
+            samples.as_slices()
+        } else {
+            let Some(samples) = timeline.points(key) else {
+                continue;
+            };
+            points = samples;
+            (points.as_slice(), &[][..])
+        };
+        let len = count.min(head.len() + tail.len());
+        if len > values.len() {
+            values.resize(len, None);
+        }
+        for (slot, &(_, sample)) in values
+            .iter_mut()
+            .zip(head.iter().chain(tail).rev())
+            .take(len)
+        {
+            if let Some(value) = sample {
+                *slot = Some(match (*slot, trend.combine) {
+                    (None, _) => value,
+                    (Some(old), Combine::Sum) => old + value,
+                    (Some(old), Combine::Max) => old.max(value),
+                });
             }
-        })
-        .collect::<Vec<_>>();
+        }
+    }
     values.reverse();
     values
 }
@@ -1390,16 +1397,17 @@ pub fn combined(timeline: &model::Timeline, trend: &Trend, count: usize) -> Vec<
 /// Where 0 and 1 of a curve of `values` lie on `scale`; none when they
 /// cannot be told.
 pub fn span(values: &[Option<f64>], scale: Scale) -> Option<(f64, f64)> {
-    let known = values.iter().flatten().copied();
-    let (low, high) = known
-        .clone()
-        .fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), v| {
-            (low.min(v), high.max(v))
-        });
+    span_of(values.iter().flatten().copied(), scale)
+}
+
+fn span_of(known: impl Iterator<Item = f64>, scale: Scale) -> Option<(f64, f64)> {
+    let (low, high) = known.fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), v| {
+        (low.min(v), high.max(v))
+    });
     let (bottom, top) = match scale {
         Scale::Percent => (0., 100.),
         Scale::Of(total) => (0., total),
-        Scale::Peak(floor) => (0., known.fold(floor, f64::max)),
+        Scale::Peak(floor) => (0., floor.max(high)),
         // A span too small to see (a fixed clock) lies flat in the middle.
         Scale::Span if high - low > high.abs() * 0.01 => {
             let margin = (high - low) * 0.25;
@@ -1632,7 +1640,9 @@ pub fn panel_width(style: DeskStyle) -> f32 {
     match style {
         DeskStyle::List => 264.,
         DeskStyle::Curves => 280.,
-        DeskStyle::Gauges => 320.,
+        // Two tiles a row, each with room beside its ring for a name of
+        // six characters ("磁盘活动时间").
+        DeskStyle::Gauges => 336.,
     }
 }
 
@@ -2685,6 +2695,32 @@ mod tests {
             arranged(&with_metrics(&order, &[Metric::Battery, Metric::Uptime]))[0].metrics,
             [Metric::Battery, Metric::Uptime, Metric::BatteryPower]
         );
+    }
+
+    #[test]
+    fn combined_curves_align_wrapped_series_and_keep_gaps() {
+        let mut timeline = model::Timeline::new();
+        let mut first = std::collections::VecDeque::with_capacity(4);
+        first.extend([(0., None), (1., Some(1.)), (2., Some(2.)), (3., None)]);
+        first.pop_front();
+        first.push_back((4., Some(4.)));
+        timeline.samples.insert(model::SeriesKey::SystemCpu, first);
+        timeline.samples.insert(
+            model::SeriesKey::TotalsGpu,
+            [(2., Some(3.)), (3., None), (4., Some(1.))].into(),
+        );
+        let mut trend = Trend::new(
+            vec![model::SeriesKey::TotalsGpu, model::SeriesKey::SystemCpu],
+            Combine::Sum,
+            Scale::Percent,
+        );
+        assert_eq!(
+            combined(&timeline, &trend, 8),
+            [Some(1.), Some(5.), None, Some(5.)]
+        );
+        trend.combine = Combine::Max;
+        assert_eq!(combined(&timeline, &trend, 3), [Some(3.), None, Some(4.)]);
+        assert!(combined(&timeline, &trend, 0).is_empty());
     }
 
     #[test]

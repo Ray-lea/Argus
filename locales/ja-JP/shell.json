@@ -80,6 +80,7 @@
   },
   "search": {
     "processes": "名前、PID、パスまたはサービスを検索します",
+    "short": "検索",
     "clear": "検索をクリア"
   },
   "viewMode": {

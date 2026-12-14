@@ -49,7 +49,6 @@
   "noMatch": "沒有相符的事件",
   "clearFilter": "清除篩選",
   "search": "搜尋來源、事件識別碼或描述",
-  "searchShort": "搜尋事件",
   "details": {
     "auto": "選取事件時顯示",
     "select": "選取一筆事件記錄，查看詳細資料和完整描述。",

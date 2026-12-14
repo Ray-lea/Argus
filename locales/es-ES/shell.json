@@ -82,6 +82,7 @@
   },
   "search": {
     "processes": "Buscar nombre, PID, ruta o servicio",
+    "short": "Buscar",
     "clear": "Borrar búsqueda"
   },
   "viewMode": {

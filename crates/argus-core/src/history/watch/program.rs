@@ -22,7 +22,7 @@ const PREVIEW_RUNS: usize = 256;
 
 #[derive(Clone)]
 pub(super) struct WatchSnapshot {
-    pub entries: store::EntryRing,
+    pub entries: super::v2::WatchEntryRing,
     pub recent: Arc<HashMap<Key, RecentRun>>,
 }
 
@@ -95,7 +95,7 @@ impl ProgramWatch {
         } = self;
         drop(store);
         move |dir| {
-            let store = Store::open(&dir.join(store::FILE_NAME), super::now_ms())?;
+            let store = Store::open_dir(dir, super::now_ms())?.ok_or(WatchError::Storage)?;
             Ok(Self {
                 store,
                 handles,
@@ -114,8 +114,7 @@ impl ProgramWatch {
             })
         }
     }
-    pub fn open(dir: &Path) -> Result<Self, WatchError> {
-        let store = Store::open(&dir.join(store::FILE_NAME), super::now_ms())?;
+    pub(super) fn from_store(store: Store) -> Self {
         // Restarting Argus never silently resumes an observation.
         let state = match store.entries.back().map(|e| e.point.state) {
             Some(WatchState::Stopped) => WatchState::Stopped,
@@ -123,7 +122,7 @@ impl ProgramWatch {
             Some(WatchState::Exited) if store.meta.program.is_none() => WatchState::Exited,
             _ => WatchState::Interrupted,
         };
-        Ok(Self {
+        Self {
             store,
             handles: HashMap::new(),
             recent: Arc::new(HashMap::new()),
@@ -138,17 +137,19 @@ impl ProgramWatch {
             last: None,
             last_ts: None,
             prune_retry_at: None,
-        })
+        }
+    }
+
+    #[cfg(test)]
+    pub fn open(dir: &Path) -> Result<Self, WatchError> {
+        let store = Store::open_dir(dir, super::now_ms())?.ok_or(WatchError::Storage)?;
+        Ok(Self::from_store(store))
     }
 
     pub fn select(&mut self, pid: u32, created: ProcessBirthMs) -> Result<(), WatchError> {
         let created = created.raw();
         if !self.handles.contains_key(&(pid, created))
-            && !self
-                .store
-                .entries
-                .iter()
-                .any(|e| (e.pid, e.created) == (pid, created))
+            && !self.store.entries.has_run((pid, created))
         {
             return Err(WatchError::Missing);
         }
@@ -163,8 +164,7 @@ impl ProgramWatch {
             if !self
                 .store
                 .entries
-                .iter()
-                .any(|e| e.seq < before && (e.pid, e.created) == (view.pid, view.create_time.raw()))
+                .has_run_before((view.pid, view.create_time.raw()), before)
             {
                 return Err(WatchError::Missing);
             }
@@ -177,9 +177,26 @@ impl ProgramWatch {
         self.run_offset = offset.min(store::CAPACITY - 1);
     }
 
-    #[cfg(test)]
-    pub(super) fn clear_sample_timer_for_test(&mut self) {
+    #[cfg(any(test, feature = "watch-bench"))]
+    pub(super) fn clear_sample_timer(&mut self) {
         self.last = None;
+    }
+
+    #[cfg(all(windows, any(test, feature = "watch-bench")))]
+    pub(super) fn seed_bench_instances(&mut self, keys: &[(u32, ProcessBirthMs)]) {
+        use crate::util::OwnedHandle;
+        use windows::Win32::System::Threading::CreateEventW;
+        self.handles.clear();
+        self.seen.clear();
+        self.unconfirmed.clear();
+        for &(pid, created) in keys.iter().take(MAX_ACTIVE) {
+            let h = unsafe { CreateEventW(None, true, false, None) }.unwrap();
+            let key = (pid, created.raw());
+            self.handles
+                .insert(key, Instance::from_handle(OwnedHandle(h)));
+            self.seen.insert(key);
+        }
+        self.selected = keys.first().map(|&(pid, c)| (pid, c.raw()));
     }
 
     fn terminal(&mut self, key: Key, state: WatchState, ts: i64) -> Result<(), WatchError> {
@@ -365,6 +382,7 @@ impl ProgramWatch {
         let net_enabled = snapshot.process_network;
         if !self.handles.is_empty() {
             let recent = Arc::make_mut(&mut self.recent);
+            let mut to_save = Vec::with_capacity(if save { self.handles.len() } else { 0 });
             for key in self.handles.keys() {
                 let row = rows
                     .get(key)
@@ -390,14 +408,15 @@ impl ProgramWatch {
                     },
                     None => WatchPoint::marker(snapshot.timestamp, WatchState::Gap),
                 };
+                let compact = CompactPoint::from_watch_point(&point);
                 // The first sample of a short-lived instance also survives a restart.
                 if save || !recent.contains_key(key) {
-                    self.store.push(key.0, key.1, &point)?;
+                    to_save.push((key.0, key.1, point));
                 }
-                recent
-                    .entry(*key)
-                    .or_default()
-                    .push(CompactPoint::from_watch_point(&point), span);
+                recent.entry(*key).or_default().push(compact, span);
+            }
+            if !to_save.is_empty() {
+                self.store.push_batch(&to_save)?;
             }
             self.recent_generation = self.recent_generation.wrapping_add(1);
         }
@@ -424,30 +443,12 @@ impl ProgramWatch {
     /// One run's readings over a window (`SeriesQuery`), from its records.
     pub fn series(&self, query: &super::SeriesQuery) -> crate::history::HistorySeries {
         let key = (query.pid, query.create_time.raw());
-        super::series::series_from_entries(&self.store.entries, self.recent.get(&key), query)
+        super::series::series_from_watch_ring(&self.store.entries, self.recent.get(&key), query)
     }
 
     pub fn view(&self) -> WatchView {
         let mut runs: BTreeMap<Key, WatchRun> = BTreeMap::new();
-        for entry in &self.store.entries {
-            let run = runs.entry((entry.pid, entry.created)).or_insert(WatchRun {
-                pid: entry.pid,
-                create_time: ProcessBirthMs::from_raw(entry.created),
-                first_ts: entry.point.ts,
-                last_ts: entry.point.ts,
-                points: 0,
-                state: WatchState::Interrupted,
-            });
-            run.last_ts = entry.point.ts;
-            run.points += 1;
-            run.state = if !self.active
-                && matches!(entry.point.state, WatchState::Recording | WatchState::Gap)
-            {
-                WatchState::Interrupted
-            } else {
-                entry.point.state
-            };
-        }
+        self.store.entries.summarize_runs(&mut runs, self.active);
         for key in self.handles.keys() {
             let run = runs.entry(*key).or_insert(WatchRun {
                 pid: key.0,
@@ -473,25 +474,13 @@ impl ProgramWatch {
             })
             .or(self.selected)
             .unwrap_or((0, 0));
-        let mut entries: Vec<_> = self
+        let entries = self
             .store
             .entries
-            .iter()
-            .rev()
-            .filter(|entry| {
-                (entry.pid, entry.created) == key
-                    && self.before.is_none_or(|before| entry.seq < before)
-            })
-            .take(PREVIEW_POINTS)
-            .collect();
-        entries.reverse();
+            .collect_latest_for_run(key, self.before, PREVIEW_POINTS);
         let first_sequence = entries.first().map(|entry| entry.seq);
-        let has_earlier = first_sequence.is_some_and(|seq| {
-            self.store
-                .entries
-                .iter()
-                .any(|e| e.seq < seq && (e.pid, e.created) == key)
-        });
+        let has_earlier =
+            first_sequence.is_some_and(|seq| self.store.entries.has_run_before(key, seq));
         let mut points: Vec<WatchPoint> = Vec::with_capacity(entries.len());
         for entry in entries {
             if let Some(previous) = points.last()

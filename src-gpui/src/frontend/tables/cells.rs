@@ -179,9 +179,8 @@ enum HintArea {
     SectionMemory,
 }
 
-/// Compact display specification: no `TextStyleRefinement` per scroll frame.
-/// Unset colors/families retain the text style inherited from the cell's box,
-/// and `shape` caches the shaped `WrappedLine` across scroll frames.
+/// Unset colors and font families inherit from the cell's box. The
+/// shape pool shares each line across scroll frames and snapshots.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct CellSpec {
     pub text: SharedString,
@@ -226,6 +225,7 @@ impl CellSpec {
             CellKind::Name
             | CellKind::Enabled
             | CellKind::ServiceState
+            | CellKind::ProcessType
             | CellKind::ConnectionState
             | CellKind::Protocol
             | CellKind::EventLevel => return spec,
@@ -315,9 +315,9 @@ impl CellSpec {
     }
 
     fn cell(&self, pool: cell_text::ShapePoolHandle) -> cell_text::CellText {
-        let mut cell = cell_text::cell_text(self.text.clone(), self.font_size, px(CELL_PADDING))
-            .end(self.end)
-            .with_pool(pool);
+        let mut cell =
+            cell_text::cell_text(self.text.clone(), self.font_size, px(CELL_PADDING), pool)
+                .end(self.end);
         if let Some(color) = self.color {
             cell = cell.color(color);
         }
@@ -629,9 +629,6 @@ impl CellValues {
 
 /// What a cell shows: one line of text, which a row that draws its own cells
 /// places and paints itself (`body`), or elements.
-// Text is what most cells are: boxed, every one of them would allocate on
-// every frame.
-#[allow(clippy::large_enum_variant)]
 pub(super) enum Content {
     Text(cell_text::CellText),
     Element(AnyElement),
@@ -697,6 +694,7 @@ impl NativeTable {
             field.kind,
             CellKind::Enabled
                 | CellKind::ServiceState
+                | CellKind::ProcessType
                 | CellKind::ConnectionState
                 | CellKind::Protocol
                 | CellKind::EventLevel
@@ -796,6 +794,20 @@ impl NativeTable {
                     }))
                     .child(value);
             }
+            // In the colour of the heading the list sorted by name files the
+            // row under; a window has no type.
+            CellKind::ProcessType => {
+                let tone = row
+                    .column_text(columns::ProcessColumn::Type)
+                    .map(|kind| match kind {
+                        "apps" => p.group_apps,
+                        "windows" => p.group_windows,
+                        _ => p.group_background,
+                    });
+                if let Some(tone) = tone {
+                    element = element.gap(px(7.)).child(dot(tone)).child(value);
+                }
+            }
             // A program's heading has no state of its own.
             CellKind::ConnectionState if row.expandable => {}
             CellKind::ConnectionState => {
@@ -837,6 +849,35 @@ impl NativeTable {
         Content::Element(element.into_any_element())
     }
 }
+/// The mark under an app's icon (`Row::app_mark`), as the taskbar marks a
+/// running app: a short line in the colour of the Apps heading, faint for a
+/// packaged app Windows has suspended. It sits within the 30 px row, 2 px
+/// below the 16 px icon.
+fn app_mark_line(mark: model::AppMark, tone: Hsla) -> Plain {
+    // Centred, so the same in a right-to-left interface. 6.4 px rounds to an
+    // even number of device pixels at 100, 125, 150, 175 and 200 % (6, 8,
+    // 10, 12, 12), as the icon is, so it stays centred under the icon.
+    plain()
+        .absolute_at(px(4.8), px(18.))
+        .w(px(6.4))
+        .h(px(2.))
+        .rounded(px(1.))
+        .bg(match mark {
+            model::AppMark::Windows => tone,
+            model::AppMark::Suspended => tone.opacity(0.45),
+        })
+}
+
+/// What the mark under an app's icon stands for, under the pointer.
+fn app_mark_hint(row: &Row, mark: model::AppMark) -> String {
+    match (mark, row.app_window_count()) {
+        (model::AppMark::Suspended, _) => label("processes.appMark.suspended"),
+        // Its window is gone before the windows were read again.
+        (model::AppMark::Windows, 0) => label("processes.type.apps"),
+        (model::AppMark::Windows, count) => tr!("processes.appMark.windows", count = count),
+    }
+}
+
 fn row_icon_id(
     row: &Row,
     owners: Option<&HashMap<u32, crate::frontend::lists::Owner>>,
@@ -1321,17 +1362,32 @@ impl NativeTable {
                 .icon_id
                 .and_then(|id| app.and_then(|desktop| desktop.process_image(id)));
             let kernel = processes && facts.kernel;
+            let mark = if processes { row.app_mark() } else { None };
             // An image is the flex item itself, where the box around the
-            // fallback icon gives that icon its place.
-            element = element.child(if let Some(image) = image {
-                img(image).size_4().flex_shrink_0().into_any_element()
-            } else {
-                plain()
-                    .relative()
-                    .size_4()
-                    .flex_shrink_0()
-                    .child(icon(if kernel { "KernelIcon" } else { "AppIcon" }, p.glyph))
-                    .into_any_element()
+            // fallback icon gives that icon its place; an app's icon shares
+            // that box with its mark.
+            element = element.child(match (image, mark) {
+                (Some(image), None) => img(image).size_4().flex_shrink_0().into_any_element(),
+                (image, mark) => {
+                    let shown = match image {
+                        Some(image) => img(image).size_4().into_any_element(),
+                        None => icon(if kernel { "KernelIcon" } else { "AppIcon" }, p.glyph)
+                            .into_any_element(),
+                    };
+                    let mut icon_box = plain().relative().size_4().flex_shrink_0().child(shown);
+                    if let Some(mark) = mark {
+                        icon_box = icon_box.child(app_mark_line(mark, p.group_apps));
+                        if near {
+                            icon_box = self.hint_text(
+                                icon_box,
+                                row,
+                                "app",
+                                Some(app_mark_hint(row, mark)),
+                            );
+                        }
+                    }
+                    icon_box.into_any_element()
+                }
             });
         }
         let group = (processes || grouped) && facts.members > 1;

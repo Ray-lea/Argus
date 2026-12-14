@@ -81,6 +81,7 @@
   },
   "search": {
     "processes": "Search name, PID, path or service",
+    "short": "Search",
     "clear": "Clear search"
   },
   "viewMode": {

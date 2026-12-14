@@ -296,7 +296,8 @@
     "acceleration": {
       "title": "Hardware acceleration",
       "desc": "When off, the CPU draws the interface instead of the GPU, and CPU usage rises.",
-      "error": "Couldn't change hardware acceleration: {error}"
+      "error": "Couldn't change hardware acceleration: {error}",
+      "recovery": "The previous startup stopped while drawing the interface. Argus is using the CPU for this session. If this recurs, turn off hardware acceleration."
     },
     "gpu": {
       "title": "Rendering GPU",
@@ -656,6 +657,7 @@
     "title": "Kernel sensors",
     "desc": "Reads the CPU temperature, per-core clocks and voltages, power limits and motherboard fan speeds. Enable the privileged service first. Installing, updating or starting the PawnIO driver requires administrator permission. Turning this off stops Argus's kernel sensor collection and leaves the driver installed.",
     "off": "Off; Windows sensors remain available.",
+    "resume": "PawnIO setup is incomplete. Other apps may also lose sensor readings. After restarting Windows, turn on kernel sensors again.",
     "driver": "PawnIO website",
     "preparing": "Preparing the driver. Complete the administrator prompt if shown; the first installation downloads a package.",
     "needService": "Install the privileged service first, then turn this on."

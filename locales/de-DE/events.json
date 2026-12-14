@@ -49,7 +49,6 @@
   "noMatch": "Keine passenden Ereignisse",
   "clearFilter": "Filter zurücksetzen",
   "search": "Nach Quelle, Ereignis-ID oder Beschreibung suchen",
-  "searchShort": "Ereignisse suchen",
   "details": {
     "auto": "Bei ausgewähltem Ereignis anzeigen",
     "select": "Wählen Sie ein Ereignis aus, um die Details und die vollständige Beschreibung anzuzeigen.",

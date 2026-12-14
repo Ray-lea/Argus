@@ -218,24 +218,27 @@ enum ReadyWait {
 fn wait_for_ready(
     ready: HANDLE,
     child: HANDLE,
-    timeout: Duration,
+    direct: Duration,
+    handover: Duration,
 ) -> windows::core::Result<ReadyWait> {
-    let deadline = Instant::now() + timeout;
+    let started = Instant::now();
+    let mut forwarded = false;
     loop {
         match unsafe { WaitForSingleObject(ready, 25) } {
             WAIT_OBJECT_0 => return Ok(ReadyWait::Ready),
             WAIT_FAILED => return Err(windows::core::Error::from_thread()),
             _ => {}
         }
-        if unsafe { WaitForSingleObject(child, 0) } == WAIT_OBJECT_0 {
+        if !forwarded && unsafe { WaitForSingleObject(child, 0) } == WAIT_OBJECT_0 {
             let mut code = 0;
             unsafe { GetExitCodeProcess(child, &mut code) }?;
             // Zero is a successful handover, not proof that the UI is ready.
             if code != 0 {
                 return Ok(ReadyWait::ChildExited(code));
             }
+            forwarded = true;
         }
-        if Instant::now() >= deadline {
+        if started.elapsed() >= if forwarded { handover } else { direct } {
             return Ok(ReadyWait::TimedOut);
         }
     }
@@ -283,7 +286,12 @@ pub fn activate(image: &std::path::Path, owner: &str, probe: bool) -> Result<()>
             ],
         )?);
         phase = "wait for interface ready";
-        match wait_for_ready(ready.0, child.as_ref().unwrap().0, Duration::from_secs(10))? {
+        // A direct launch that cannot provide its first snapshot should give
+        // way promptly. Keep the full budget for setup probes and for an
+        // administrator broker or another instance taking over the request.
+        let full = Duration::from_secs(10);
+        let direct = if probe { full } else { Duration::from_secs(7) };
+        match wait_for_ready(ready.0, child.as_ref().unwrap().0, direct, full)? {
             ReadyWait::Ready => {}
             ReadyWait::TimedOut => return Err(TaskmgrError::UiTimeout),
             ReadyWait::ChildExited(code) => {
@@ -374,6 +382,7 @@ mod tests {
             let result = wait_for_ready(
                 event.0,
                 HANDLE(child.as_raw_handle()),
+                Duration::ZERO,
                 Duration::from_millis(150),
             );
             if let Some(worker) = worker {
@@ -381,6 +390,19 @@ mod tests {
             }
             assert_eq!(result.unwrap(), expected);
         }
+    }
+    #[test]
+    fn unresponsive_direct_start_does_not_spend_the_handover_budget() {
+        let event = Handle(unsafe { CreateEventW(None, true, false, PCWSTR::null()) }.unwrap());
+        let start = Instant::now();
+        let result = wait_for_ready(
+            event.0,
+            unsafe { GetCurrentProcess() },
+            Duration::from_millis(50),
+            Duration::from_secs(3),
+        );
+        assert_eq!(result.unwrap(), ReadyWait::TimedOut);
+        assert!(start.elapsed() < Duration::from_secs(2));
     }
     #[test]
     fn invalid_and_expired_requests_cannot_activate_a_window() {

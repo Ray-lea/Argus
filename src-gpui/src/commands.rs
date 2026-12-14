@@ -33,7 +33,7 @@ pub use process::{
     kill_process, kill_process_tree, manage_task_manager, open_native_task_manager,
     open_user_accounts, process_details, registered_debugger, restart_explorer, reveal_in_explorer,
     run_task, set_efficiency_mode, set_interval, set_io_priority, set_memory_priority, set_paused,
-    set_priority, set_suspended, sign_out_user, task_manager_ready, task_manager_status,
+    set_priority, set_suspended, sign_out_user, task_manager_status,
 };
 pub use services::{
     close_connection, control_service, delete_service, delete_startup_item, find_lockers,
@@ -255,6 +255,7 @@ impl PrivilegeRouter for ServicePrivilegeRouter {
         argus_service::driver::ensure_ready(replace).map_err(|error| {
             argus_app::ports::KernelSensorError {
                 message: crate::errors::format_driver_error(&error),
+                reboot_required: matches!(error, argus_service::driver::DriverError::Reboot { .. }),
                 replaceable: error.replaceable(),
                 help: crate::errors::driver_error_help(&error).map(crate::help::Help::name),
             }

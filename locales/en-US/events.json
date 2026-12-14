@@ -49,7 +49,6 @@
   "noMatch": "No matching events",
   "clearFilter": "Clear filters",
   "search": "Search source, event ID or description",
-  "searchShort": "Search events",
   "details": {
     "auto": "Show when an event is selected",
     "select": "Select an event to see its details and full description.",

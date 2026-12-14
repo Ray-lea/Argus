@@ -17,8 +17,12 @@ pub(super) fn recover(dir: &Path) -> io::Result<()> {
     Ok(())
 }
 
+fn is_watch_name(name: &OsStr) -> bool {
+    name == super::watch::FILE_NAME || name == super::watch::LEGACY_FILE_NAME
+}
+
 fn record_name(name: &OsStr) -> bool {
-    owned_day(name).is_some() || name == super::watch::FILE_NAME
+    owned_day(name).is_some() || is_watch_name(name)
 }
 
 fn record_names(dir: &Path) -> io::Result<Vec<std::ffi::OsString>> {
@@ -115,8 +119,10 @@ pub(super) fn move_with<T>(
     let existing = record_names(destination)?;
     let target_days: std::collections::BTreeSet<_> =
         existing.iter().filter_map(|n| owned_day(n)).collect();
+    let has_target_watch = existing.iter().any(|n| is_watch_name(n));
     for name in &names {
         if destination.join(name).try_exists()?
+            || (is_watch_name(name) && has_target_watch)
             || owned_day(name).is_some_and(|day| target_days.contains(&day))
         {
             return Err(io::ErrorKind::AlreadyExists.into());
@@ -156,6 +162,18 @@ pub(super) fn move_with<T>(
         let path = redundant.join(name);
         if let Err(e) = fs::remove_file(&path) {
             crate::diagnostics::file_failure("history move cleanup", &path, &e);
+            left_behind += 1;
+        }
+    }
+    // A watch upgrade interrupted by a crash leaves a partial copy, never
+    // moved: the store deletes it on its next open, so only the side given
+    // up needs it removed here.
+    let upgrade_tmp = redundant.join(super::watch::UPGRADE_TMP_NAME);
+    match fs::remove_file(&upgrade_tmp) {
+        Ok(()) => {}
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+        Err(e) => {
+            crate::diagnostics::file_failure("history move cleanup", &upgrade_tmp, &e);
             left_behind += 1;
         }
     }

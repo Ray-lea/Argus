@@ -3,9 +3,10 @@
 
 use super::{TextLayout, TextLayoutInner};
 use crate::{
-    App, Bounds, Font, LayoutId, Pixels, SharedString, Size, Style, TextRun, TruncateFrom, Window,
-    WrappedLine, point, size,
+    App, Bounds, Font, LayoutId, LineWrapperHandle, Pixels, SharedString, Size, Style, TextRun,
+    TruncateFrom, Window, WrappedLine, point, px, size,
 };
+use std::borrow::Cow;
 
 impl TextLayout {
     /// A measurement taken over from the last frame shaped nothing in this
@@ -155,6 +156,76 @@ impl TextLayout {
     }
 }
 
+/// `text`, whose shaped line is `shaped_width` wide, cut short to fit in
+/// `truncate_width` with `truncation_affix`. `LineWrapper::truncate_line`
+/// decides by the advances of single characters, rounded down, and leaves
+/// whole a line that reaches up to a pixel past the box: a line that its
+/// shaping puts more than a device pixel past the box is cut short all the
+/// same. Where not even the affix fits, nothing is left
+/// (`drop_unfitting_affix`).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn truncate_shaped_line<'a>(
+    mut wrapper: LineWrapperHandle,
+    text: SharedString,
+    shaped_width: Option<Pixels>,
+    truncate_width: Pixels,
+    truncation_affix: &str,
+    runs: &'a [TextRun],
+    truncate_from: TruncateFrom,
+    font_size: Pixels,
+    window: &Window,
+) -> (SharedString, Cow<'a, [TextRun]>) {
+    let mut cut = wrapper.truncate_line(
+        text.clone(),
+        truncate_width,
+        truncation_affix,
+        runs,
+        truncate_from,
+    );
+    let slack = px(1.) / window.scale_factor();
+    if cut.0 == text && shaped_width.is_some_and(|width| width > truncate_width + slack) {
+        cut = wrapper.truncate_line(
+            text,
+            truncate_width - px(1.),
+            truncation_affix,
+            runs,
+            truncate_from,
+        );
+    }
+    drop_unfitting_affix(cut, truncation_affix, truncate_width, font_size, window)
+}
+
+/// What truncation leaves of a line in `truncate_width` when not even its
+/// affix fits there: nothing, rather than an affix reaching out of the box.
+/// `truncate_line` keeps the affix alone however narrow the box is.
+fn drop_unfitting_affix<'a>(
+    (text, runs): (SharedString, Cow<'a, [TextRun]>),
+    truncation_affix: &str,
+    truncate_width: Pixels,
+    font_size: Pixels,
+    window: &Window,
+) -> (SharedString, Cow<'a, [TextRun]>) {
+    if text.is_empty() || text.as_ref() != truncation_affix {
+        return (text, runs);
+    }
+    let width = window
+        .text_system()
+        .shape_line(text.clone(), font_size, &runs, None)
+        .width;
+    if width <= truncate_width {
+        return (text, runs);
+    }
+    let empty = runs
+        .first()
+        .map(|run| TextRun {
+            len: 0,
+            ..run.clone()
+        })
+        .into_iter()
+        .collect::<Vec<_>>();
+    (SharedString::default(), Cow::Owned(empty))
+}
+
 /// Shape a single line of text, truncating it with `truncation_affix` when
 /// `truncate_width` is given and the unclipped line exceeds it.
 ///
@@ -180,10 +251,17 @@ pub fn shape_single_line_truncated(
     let line = if let Some(truncate_width) = truncate_width
         && shaped_width > truncate_width
     {
-        let (truncated, runs) = cx
-            .text_system()
-            .line_wrapper(font.clone(), font_size)
-            .truncate_line(text, truncate_width, truncation_affix, runs, truncate_from);
+        let (truncated, runs) = truncate_shaped_line(
+            cx.text_system().line_wrapper(font.clone(), font_size),
+            text,
+            Some(shaped_width),
+            truncate_width,
+            truncation_affix,
+            runs,
+            truncate_from,
+            font_size,
+            window,
+        );
         window
             .text_system()
             .shape_text(truncated, font_size, &runs, None, None)

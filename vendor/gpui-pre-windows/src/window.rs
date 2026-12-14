@@ -33,6 +33,8 @@ use crate::frame_clock::{FrameDemand, FrameWake};
 use crate::*;
 use gpui::*;
 
+#[path = "popup_size.rs"]
+mod popup_size;
 #[path = "task_dialog.rs"]
 mod task_dialog;
 
@@ -564,6 +566,12 @@ impl WindowsWindow {
         .or_else(WindowsDisplay::primary_monitor)
         .context("failed to find any monitor")?;
         let appearance = system_appearance().unwrap_or_default();
+        let (initial_width, initial_height) = popup_size::creation_size(
+            &params.kind,
+            params.show,
+            params.bounds.size,
+            display.scale_factor(),
+        );
         let mut context = WindowCreateContext {
             inner: None,
             handle,
@@ -600,8 +608,8 @@ impl WindowsWindow {
                     dwstyle,
                     CW_USEDEFAULT,
                     CW_USEDEFAULT,
-                    CW_USEDEFAULT,
-                    CW_USEDEFAULT,
+                    initial_width,
+                    initial_height,
                     parent_hwnd,
                     None,
                     Some(hinstance.into()),
@@ -623,6 +631,9 @@ impl WindowsWindow {
         let this = context.inner.take().transpose()?;
         let hwnd = creation_result?;
         let this = this.unwrap();
+        if params.kind == WindowKind::PopUp {
+            this.state.renderer.borrow().prepare_popup_atlas();
+        }
 
         register_drag_drop(&this)?;
         set_non_rude_hwnd(hwnd, true);

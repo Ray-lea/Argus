@@ -354,6 +354,10 @@
     "ioOtherOpsTotal": {
       "label": "Toplam diğer I/O işlemi",
       "title": "İşlem ömrü boyunca toplam diğer I/O işlemi."
+    },
+    "type": {
+      "label": "Tür",
+      "title": "Görev Yöneticisi'ndeki sınıf: uygulama, arka plan işlemi veya Windows işlemi."
     }
   },
   "noMatch": "“{query}” ile eşleşen işlem yok",
@@ -443,7 +447,7 @@
   },
   "vitals": {
     "open": "{device} cihazını Performans'ta görüntüle",
-    "diskActive": "Etkin {value}%",
+    "diskActive": "Etkin %{value}",
     "netTitle": "A: alınan, G: gönderilen",
     "netRates": "A: {received} G: {sent}"
   },
@@ -555,5 +559,17 @@
     "maximize": "Ekranı kapla",
     "close": "Pencereyi kapat",
     "copyTitle": "Başlığı kopyala"
+  },
+  "type": {
+    "apps": "Uygulama",
+    "background": "Arka plan işlemi",
+    "windows": "Windows işlemi"
+  },
+  "appMark": {
+    "windows": {
+      "one": "Uygulama: görev çubuğunda {count} pencere",
+      "other": "Uygulama: görev çubuğunda {count} pencere"
+    },
+    "suspended": "Uygulama: Windows tarafından askıya alındı"
   }
 }

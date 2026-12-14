@@ -13,10 +13,12 @@
 // the main checkout, so that the first build there does not start from
 // nothing; see docs/development/build.md for what that saves.
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { resolve } from "node:path";
 import assert from "node:assert/strict";
-import { seedEntries } from "./lib/worktree.mjs";
+import { scheduleSweep } from "./lib/build-cache.mjs";
+import { t } from "./lib/console-language.mjs";
+import { profilePath, seedProfile } from "./lib/worktree.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const home = resolve(root, "target/worktrees");
@@ -44,19 +46,12 @@ if (command === "add") {
   const [name, ref = "HEAD"] = positional;
   const path = named(name);
   assert(!existsSync(path), `${path} already exists`);
-  for (const profile of seeds) assert(existsSync(resolve(root, "target", profile ?? "")) && profile, `--seed ${profile}: the main checkout has no target/${profile}`);
+  for (const profile of seeds) profilePath(root, profile);
   mkdirSync(home, { recursive: true });
   git(["worktree", "add", ...(branch ? ["-b", branch] : ["--detach"]), path, ref], { stdio: ["ignore", "ignore", "pipe"] });
   for (const profile of seeds) {
-    const from = resolve(root, "target", profile);
-    const to = resolve(path, "target", profile);
-    let copied = 0;
-    for (const entry of seedEntries(from)) {
-      // Cargo compares file times: a copy with new times would look newer than what was built from it.
-      cpSync(join(from, entry), join(to, entry), { recursive: true, preserveTimestamps: true });
-      copied++;
-    }
-    console.log(`seeded target/${profile}: ${copied} entries`);
+    const copied = seedProfile(root, path, profile);
+    console.log(t(`已向 target/${profile} 预复制 ${copied} 项。`, `Seeded target/${profile} with ${copied} entries.`));
   }
   console.log(`${path}\n  ${branch ? `branch ${branch}` : "detached"} at ${git(["-C", path, "log", "-1", "--format=%h %s"]).trim()}`);
   console.log("  build there with `node scripts/build.mjs [--quick]` or `cargo build -p argus --bin argus`; the development script does not watch it.");
@@ -71,6 +66,7 @@ if (command === "add") {
     rmSync(path, { recursive: true, force: true, maxRetries: 3, retryDelay: 300 });
   }
   git(["worktree", "prune"]);
+  scheduleSweep();
   console.log(existsSync(path) ? `${path} is still there: a process has it open. Its files are gone; remove the folder later.` : `removed ${path}`);
 } else if (command === "list") {
   const names = existsSync(home) ? readdirSync(home) : [];

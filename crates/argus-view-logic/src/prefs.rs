@@ -81,8 +81,7 @@ impl Prefs {
     pub fn get<T: serde::de::DeserializeOwned>(&self, key: &str, fallback: T) -> T {
         self.values
             .get(key)
-            .cloned()
-            .and_then(|v| serde_json::from_value(v).ok())
+            .and_then(|v| T::deserialize(v).ok())
             .unwrap_or(fallback)
     }
 

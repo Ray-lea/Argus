@@ -613,6 +613,9 @@ try {
     // by whole pixels to the same pixels; the software rasterizer's edges can
     // differ by two code values from one drawn where it now is.
     const glyphRounding = softwareRendering ? 2 : 0;
+    // Keep the strict threshold and report every failing pose in the run,
+    // including reversals, sideways movement and the other display scales.
+    const mismatches = [];
     // An idle UI can still have an older frame on screen. Wait for two
     // identical captures before comparing this pose with the full paint.
     const captureSettled = async (label) => {
@@ -682,8 +685,9 @@ try {
         await captureSettled(after);
         const difference = compareCaptures(before, after);
         events.push({ event: "pixel-comparison", label: before, copiedFrames: frames, ...difference });
-        assert(difference.maxChannelDelta <= glyphRounding,
-          `${before}: a copied scroll frame differs from a complete paint: ${JSON.stringify(difference)}`);
+        if (!(difference.maxChannelDelta <= glyphRounding)) {
+          mismatches.push(`${before}: a copied scroll frame differs from a complete paint: ${JSON.stringify(difference)}`);
+        }
       }
       // The list scrolled: some frames were copied (the sideways steps move
       // each row on its own and are drawn the usual way).
@@ -691,6 +695,7 @@ try {
     }
     if (process.env.ARGUS_GPUI_DISABLE_SCROLL_COPY) assert.equal(copied, 0, "scroll copy ran while disabled");
     else assert(copied > 0, "no scroll frame was copied");
+    assert(mismatches.length === 0, mismatches.join("\n"));
   } else if (interactions) {
     for (const theme of ["dark", "light"]) {
       send({ page: "processes", theme, details: true, uiMotion: "off", motion: "fluid", pointerOutside: true });
@@ -734,6 +739,9 @@ try {
     }
   } else if (retained) {
     let expectedSteps = 0;
+    // Check every pose, so a card comparison in one theme cannot hide
+    // a separate chart readout regression in the other cases.
+    const mismatches = [];
     const gpu = fixture.snapshot.hardware?.gpus?.[0];
     const gpuPage = gpu ? { page: "performance", device: `gpu:${gpu.info.id}` } : null;
     // Light-theme cards are translucent white over the backdrop: composited
@@ -803,8 +811,9 @@ try {
           // The compositor interpolates 8-bit scroll phases. WARP can also
           // differ by two code values at antialiased edges in the foreground.
           const inkRounding = softwareRendering ? 2 : 1;
-          assert(scoped.maxChannelDelta <= 2 && scoped.maxOutsideCharts <= inkRounding,
-            `${picture}: retained rendering differs from a full paint: ${JSON.stringify(scoped)}`);
+          if (!(scoped.maxChannelDelta <= 2 && scoped.maxOutsideCharts <= inkRounding)) {
+            mismatches.push(`${picture}: retained rendering differs from a full paint: ${JSON.stringify(scoped)}`);
+          }
         }
       }
       // The main plot paints its readout dot at the curve's current height.
@@ -844,6 +853,7 @@ try {
     if (!process.env.ARGUS_GPUI_DISABLE_PREFIX_COMPOSITION)
       assert(chartLayers || events.some((event) => event.event === "gpu-scene-cache" && event.composed),
         "comparison did not exercise a retained composition path");
+    assert(mismatches.length === 0, mismatches.join("\n"));
   } else {
     for (const page of [
       "processes",

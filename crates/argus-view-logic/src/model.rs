@@ -269,6 +269,16 @@ impl SectionKind {
     }
 }
 
+/// Why a row is one of Task Manager's apps (`Row::app_mark`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AppMark {
+    /// One of its processes owns a taskbar window.
+    Windows,
+    /// A packaged app listed in Start that Windows has suspended in the
+    /// background, its window taken away.
+    Suspended,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GroupKind {
     App,
@@ -653,6 +663,37 @@ impl Row {
         }
     }
 
+    /// Whether the row is one of Task Manager's apps, and why
+    /// (`ProcessRow::in_apps`): what the mark beside its icon shows. A
+    /// heading and a window row are not.
+    pub fn app_mark(&self) -> Option<AppMark> {
+        if self.section.is_some() {
+            return None;
+        }
+        let mut suspended = false;
+        for p in self.members() {
+            if p.app_window {
+                return Some(AppMark::Windows);
+            }
+            suspended |= p.frozen && p.listed_app;
+        }
+        suspended.then_some(AppMark::Suspended)
+    }
+
+    /// How many taskbar windows the row's processes own.
+    pub fn app_window_count(&self) -> usize {
+        let snapshot = match &self.kind {
+            RowKind::Process { snapshot, .. } | RowKind::ProcessGroup { snapshot, .. } => snapshot,
+            _ => return 0,
+        };
+        let pids: HashSet<u32> = self.members().map(|p| p.pid).collect();
+        snapshot
+            .windows
+            .iter()
+            .filter(|window| pids.contains(&window.pid))
+            .count()
+    }
+
     /// A window row's window and the process that owns it.
     pub fn window(&self) -> Option<(&TaskbarWindow, &ProcessRow)> {
         match &self.kind {
@@ -711,6 +752,7 @@ impl Row {
                 | ProcessColumn::SessionId
                 | ProcessColumn::CreateTime
                 | ProcessColumn::Elevated
+                | ProcessColumn::Type
                 | ProcessColumn::Gpu
                 | ProcessColumn::GpuDedicated
                 | ProcessColumn::GpuShared
@@ -773,6 +815,11 @@ impl Row {
             && let Some(usage) = &self.gpu
         {
             return usage.engine.as_deref();
+        }
+        // A group is what the list sorted by name files it under: an app
+        // if any of its processes is one. A window row has no type.
+        if col == ProcessColumn::Type {
+            return (self.member_count() > 0).then(|| SectionKind::of(self.members()).key());
         }
         let first = col.process_text(self.members().next()?)?;
         self.members()

@@ -269,11 +269,7 @@ impl Observation {
 }
 
 fn scan_day(path: &Path, idx: &Arc<Index>, from: i64, to: i64) -> Option<Arc<[EventMinute]>> {
-    let resolution = if idx.version == MINUTE_VERSION {
-        MINUTE_MS
-    } else {
-        FRAME_MS
-    };
+    let resolution = if idx.is_sealed() { MINUTE_MS } else { FRAME_MS };
     let day = DayRead::open(
         path,
         idx.day,
@@ -302,20 +298,22 @@ fn scan_day(path: &Path, idx: &Arc<Index>, from: i64, to: i64) -> Option<Arc<[Ev
         let Some(row) = day.row(i) else { continue };
         let mut start = row.ts().max(from);
         let next = idx
-            .frames
-            .get(i + 1)
-            .map_or(to, |f| idx.day * DAY_MS + i64::from(f.0));
+            .frame_day_ms(i + 1)
+            .map_or(to, |ms| idx.day * DAY_MS + i64::from(ms));
         let end = (row.ts() + row.span()).min(to).min(next);
         if start >= end {
             continue;
         }
-        if idx.version == MINUTE_VERSION
-            && (start != row.ts() || end != row.ts() + MINUTE_MS)
-            && !day
-                .minute(i)
-                .is_some_and(|m| m.intervals().any(|(a, b)| a < end && b > start))
-        {
-            continue;
+        if idx.is_sealed() && (start != row.ts() || end != row.ts() + MINUTE_MS) {
+            let overlaps = if idx.version == MINUTE_VERSION {
+                day.v6_minute_intervals_overlap(i, start, end)
+            } else {
+                day.minute(i)
+                    .is_some_and(|m| m.intervals().any(|(a, b)| a < end && b > start))
+            };
+            if !overlaps {
+                continue;
+            }
         }
         let obs = Observation::read(&row, &keys);
         while start < end {
@@ -420,7 +418,7 @@ fn visit_minutes(
             std::thread::scope(|scope| {
                 for d in others
                     .iter_mut()
-                    .filter(|d| d.minutes.is_none() && d.idx.frames.len() >= 720)
+                    .filter(|d| d.minutes.is_none() && d.idx.frame_len() >= 720)
                 {
                     let _ = std::thread::Builder::new().spawn_scoped(scope, || d.load());
                 }

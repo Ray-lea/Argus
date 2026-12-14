@@ -49,7 +49,6 @@
   "noMatch": "Eşleşen olay yok",
   "clearFilter": "Filtreleri temizle",
   "search": "Kaynak, olay kimliği veya açıklama ara",
-  "searchShort": "Olay ara",
   "details": {
     "auto": "Bir olay seçildiğinde göster",
     "select": "Ayrıntıları ve tam açıklamayı görmek için bir olay seçin.",

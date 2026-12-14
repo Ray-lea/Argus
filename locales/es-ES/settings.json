@@ -296,7 +296,8 @@
     "acceleration": {
       "title": "Aceleración por hardware",
       "desc": "Al desactivarla, la CPU dibuja la interfaz en lugar de la GPU y el uso de CPU aumenta.",
-      "error": "No se pudo cambiar la aceleración por hardware: {error}"
+      "error": "No se pudo cambiar la aceleración por hardware: {error}",
+      "recovery": "El inicio anterior se interrumpió al dibujar la interfaz. Argus usará la CPU en esta sesión. Si vuelve a ocurrir, desactive la aceleración por hardware."
     },
     "gpu": {
       "title": "GPU de renderizado",
@@ -663,6 +664,7 @@
     "title": "Sensores del kernel",
     "desc": "Lee la temperatura de la CPU, las frecuencias y voltajes por núcleo, los límites de potencia y la velocidad de los ventiladores de la placa base. Active primero el servicio privilegiado. Instalar, actualizar o iniciar el controlador PawnIO requiere autorización de administrador. Al desactivarlo, Argus deja de leer los sensores del kernel y el controlador sigue instalado.",
     "off": "Desactivados; se siguen utilizando los sensores de Windows.",
+    "resume": "La instalación de PawnIO está incompleta. Otras aplicaciones también pueden perder lecturas. Tras reiniciar Windows, vuelva a activar los sensores del kernel.",
     "driver": "Sitio web de PawnIO",
     "preparing": "Preparando el controlador. Complete la solicitud de autorización de administrador si aparece; la primera instalación requiere descargar archivos.",
     "needService": "Instale primero el servicio privilegiado y luego active esta opción."

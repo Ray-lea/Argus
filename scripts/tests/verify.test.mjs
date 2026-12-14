@@ -43,6 +43,7 @@ test("a script or scenario gets a syntax check and the script tests", () => {
   assert.deepEqual(names(plan(["tools/window-probe/scenarios/high-speed-scroll.json"])), ["script tests"]);
   assert.deepEqual(names(plan(["scripts/lib/ui-audit.mjs"])), ["syntax scripts/lib/ui-audit.mjs", "script tests"]);
   assert.deepEqual(names(plan(["tools/window-probe/audit-allow.json"])), ["script tests"]);
+  assert.deepEqual(names(plan(["tools/build-cache/scan.rs"])), ["script tests"]);
 });
 
 test("a Rust change formats and tests its package and lints what depends on it", () => {
@@ -141,6 +142,7 @@ test("the interface's logic outside GPUI runs the step files of the module that 
     ["crates/argus-view-logic/src/columns.rs", "src-gpui/src/frontend/columns.rs"],
     ["crates/argus-view-logic/src/collation.rs", "src-gpui/src/frontend/collation.rs"],
     ["crates/argus-view-logic/src/gpu_usage.rs", "src-gpui/src/frontend/gpu_usage.rs"],
+    ["crates/argus-view-logic/src/rate_scale.rs", "src-gpui/src/frontend/charts/rate.rs"],
     ["crates/argus-view-logic/src/visibility.rs", "src-gpui/src/frontend/visibility.rs"],
     ["crates/argus-view-logic/src/history_series.rs", "src-gpui/src/frontend/pages/history/series.rs"],
     ["crates/argus-view-logic/src/taskbar_layout.rs", "src-gpui/src/shell/taskbar_draw.rs"],
