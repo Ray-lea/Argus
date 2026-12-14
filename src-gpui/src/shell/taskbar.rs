@@ -2622,7 +2622,7 @@ impl Room {
 /// read (`Geometry::parts`), the rooms keep clear of where they truly lie:
 /// the task buttons, however far their labels take them, the widgets button
 /// only where it shows, and the clock of another display's taskbar.
-96559pub(crate) fn rooms(geometry: &Geometry, place: TaskbarPlace) -> Vec<Room> {
+pub(crate) fn rooms(geometry: &Geometry, place: TaskbarPlace) -> Vec<Room> {
     if let Some(glass) = geometry.dock_glass {
         let axis = usize::from(geometry.vertical());
         let room = Room {
