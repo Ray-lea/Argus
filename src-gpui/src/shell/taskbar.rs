@@ -1255,7 +1255,7 @@ impl Worker {
             }
             return None;
         };
-        if self.host.as_ref().map(|host| host.window) != Some(found.window) {
+        if self.host.as_ref().is_none_or(|host| host.window != found.window || host.dock.is_some()) {
             // The monitor's window is a child of the taskbar it was made on.
             self.detach();
         }
