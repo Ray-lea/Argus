@@ -249,7 +249,7 @@ pub struct Settings {
     pub tray_interval: u64,
     #[serde(deserialize_with = "lenient_monitor")]
     pub desktop_monitor: DesktopMonitor,
-    #[serde(deserialize_with = "lenient_monitor")]
+    #[serde(deserialize_with = "read_taskbar_monitor")]
     pub taskbar_monitor: TaskbarMonitor,
     /// When the readings of the monitors and the tray icon count as high or
     /// critical; only the limits changed from the built-in ones.
@@ -337,6 +337,16 @@ impl Default for Settings {
             graphics_adapter: GraphicsAdapter::default(),
         }
     }
+}
+
+fn read_taskbar_monitor<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<TaskbarMonitor, D::Error> {
+    let mut raw = serde_json::Value::deserialize(d)?;
+    if raw.get("valueColorMode").is_none() && raw["colored"].as_bool() == Some(true) {
+        raw["valueColorMode"] = "device".into();
+    }
+    Ok(serde_json::from_value(raw).unwrap_or_default())
 }
 
 /// A missing limit is unchanged. An explicit JSON null clears that limit.
@@ -689,6 +699,33 @@ mod tests {
     }
 
     #[test]
+    fn legacy_colored_only_sets_a_missing_value_mode() {
+        for (input, expected) in [
+            (r#"{"colored":false}"#, ColorMode::System),
+            (r#"{"colored":true}"#, ColorMode::Device),
+            (
+                r#"{"colored":true,"valueColorMode":"system"}"#,
+                ColorMode::System,
+            ),
+            (
+                r#"{"colored":true,"valueColorMode":"custom"}"#,
+                ColorMode::Custom,
+            ),
+        ] {
+            let settings: Settings =
+                serde_json::from_str(&format!(r#"{{"taskbarMonitor":{input}}}"#)).unwrap();
+            let monitor = settings.taskbar_monitor;
+            assert_eq!(monitor.value_color_mode, expected);
+            assert!(
+                serde_json::to_value(monitor)
+                    .unwrap()
+                    .get("colored")
+                    .is_none()
+            );
+        }
+    }
+
+    #[test]
     fn monitors_start_off_and_keep_what_they_know() {
         // Settings saved before the monitors existed.
         let old: Settings = serde_json::from_str(r#"{"closeToTray": false}"#).unwrap();
@@ -738,7 +775,7 @@ mod tests {
         assert_eq!(sized.taskbar_monitor.size, TaskbarSize::Large);
         assert_eq!(sized.taskbar_monitor.rows, 1);
         assert_eq!(sized.taskbar_monitor.label_color_mode, ColorMode::Device);
-        assert_eq!(sized.taskbar_monitor.value_color_mode, ColorMode::System);
+        assert_eq!(sized.taskbar_monitor.value_color_mode, ColorMode::Device);
         assert_eq!(sized.taskbar_monitor.opacity, 70);
         let unnamed: Settings =
             serde_json::from_str(r#"{"taskbarMonitor": {"size": "huge"}}"#).unwrap();

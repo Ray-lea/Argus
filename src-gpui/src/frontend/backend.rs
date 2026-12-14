@@ -394,6 +394,7 @@ impl Desktop {
             }
             Err(error) => {
                 if pending.cache == Some(Answer::Settings) {
+                    let mut rejected_thresholds = None;
                     let restored_monitor = match pending.command.command_name() {
                         "set_desktop_monitor" => {
                             self.held.settings.settings.desktop_monitor =
@@ -406,8 +407,10 @@ impl Desktop {
                             true
                         }
                         "set_thresholds" => {
-                            self.held.settings.settings.thresholds =
-                                self.host.settings().get().thresholds;
+                            rejected_thresholds = Some(std::mem::replace(
+                                &mut self.held.settings.settings.thresholds,
+                                self.host.settings().get().thresholds,
+                            ));
                             true
                         }
                         _ => false,
@@ -415,6 +418,9 @@ impl Desktop {
                     self.settings_queue
                         .apply_monitor_patches(&mut self.held.settings.settings);
                     self.send_queued_monitor_changes(window, cx);
+                    if let Some(previous) = rejected_thresholds {
+                        self.restore_limit_boxes(&previous, window, cx);
+                    }
                     if restored_monitor {
                         self.sync_monitors(Some(window), cx);
                     }

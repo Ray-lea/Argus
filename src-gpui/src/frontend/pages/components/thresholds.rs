@@ -486,6 +486,30 @@ impl Desktop {
         }
     }
 
+    /// Roll back only the submitted text. A newer draft must survive the failed save.
+    pub(in crate::frontend) fn restore_limit_boxes(
+        &mut self,
+        previous: &crate::settings::Thresholds,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        for metric in Metric::LIMITED {
+            let old = previous.limit(metric);
+            let set = self.set_limit(metric);
+            for (edge, before, after) in [
+                (Edge::High, old.high, set.high),
+                (Edge::Critical, old.critical, set.critical),
+            ] {
+                if before != after
+                    && let Some(input) = self.overlay.inputs.get(&box_key(metric, edge))
+                    && !edits(&input.read(cx).value(), before, self.limit_scale(metric))
+                {
+                    self.fill_box(metric, edge, self.limit_text(metric, after), window, cx);
+                }
+            }
+        }
+    }
+
     /// Saves what a limit's box holds, as Enter is pressed or it is left; a
     /// figure out of range puts back the limit as set. A high limit typed
     /// as the built-in one is the built-in one. A box still holding the
