@@ -831,6 +831,7 @@ impl Default for TaskbarMonitor {
     fn default() -> Self {
         Self {
             enabled: false,
+            host: TaskbarHost::default(),
             metrics: [Metric::Cpu, Metric::Memory, Metric::Network]
                 .map(Reading::from)
                 .to_vec(),
