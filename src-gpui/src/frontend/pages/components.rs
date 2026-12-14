@@ -1831,7 +1831,12 @@ impl Desktop {
         cards.extend(
             rest.into_iter()
                 .zip(keys)
-                .map(|(card, key)| card.folded(key, on)),
+                .map(|(card, key)| {
+                    card.folded(
+                        key,
+                        on && (key != "taskbarDisplay" || monitor.host == crate::settings::TaskbarHost::Windows),
+                    )
+                }),
         );
         (cards, overlays)
     }
