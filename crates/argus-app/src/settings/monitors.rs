@@ -45,6 +45,9 @@ impl DesktopMonitorPatch {
         if newer.enabled.is_some() {
             self.enabled = newer.enabled;
         }
+        if newer.host.is_some() {
+            self.host = newer.host;
+        }
         if newer.metrics.is_some() {
             self.metrics = newer.metrics;
         }
@@ -80,6 +83,9 @@ impl DesktopMonitorPatch {
     pub fn apply(self, monitor: &mut DesktopMonitor) {
         if let Some(enabled) = self.enabled {
             monitor.enabled = enabled;
+        }
+        if let Some(host) = self.host {
+            monitor.host = host;
         }
         if let Some(metrics) = self.metrics {
             monitor.metrics = distinct(metrics);
@@ -119,6 +125,7 @@ impl DesktopMonitorPatch {
 #[serde(default, rename_all = "camelCase")]
 pub struct TaskbarMonitorPatch {
     pub enabled: Option<bool>,
+    pub host: Option<TaskbarHost>,
     pub metrics: Option<Vec<Reading>>,
     pub order: Option<Vec<Metric>>,
     pub place: Option<TaskbarPlace>,
