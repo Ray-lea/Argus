@@ -95,6 +95,7 @@ The Desktop monitor shows selected readings in a compact window on the desktop. 
 - **GPU**: Utilization (default), Temperature, Memory (VRAM %), Clock, Power, Fan.
 - **Disk**: Read & write (default), Active time, Temperature.
 - **Network**: Receive & send (default).
+- **Model**: Inference speed.
 - **Other**: Charge level (Battery), Up time.
 
 When multiple GPUs, disks, or network adapters are detected, each device appears on its own row so you can pick readings per device:
@@ -139,6 +140,8 @@ Values and bars turn amber at the High threshold and red at the Critical thresho
 - Battery on battery power at or below 20%.
 
 Disk and network display read/write and receive (↓) / send (↑) rates, following the **Network rate unit** setting.
+
+**Inference speed** reads how many tokens a second the local model servers generate. Servers started by LM Studio, llama.cpp, vLLM and Ollama are found by the ports they listen on, and the reading goes back to a dash once they stop or unload the model. A server that lists its tasks (`/slots` on llama.cpp) is shown live from the tokens each task counts as it generates them — llama.cpp's `/metrics` counters are often written only when a task ends, so the tasks take precedence; while a model is still reading its prompt, the tokens a second it processes the prompt at is shown instead. Without a task list, the token counters at `/metrics` are read (llama.cpp needs `--metrics`), measured against the generation time the server keeps where it keeps one, so even an answer shorter than a moment shows the speed it ran at. The number stands for about a second and a half after a task and then falls back to 0; with neither source, LM Studio's server log is read and the last request's average is shown until two minutes pass without a new one.
 
 Default metric sources:
 

@@ -516,6 +516,7 @@ mod tests {
             leaks: Vec::new(),
             process_network: false,
             windows: Vec::new(),
+            inference: None,
             processes: vec![ProcessRow {
                 pid: view.pid,
                 create_time: view.create_time,

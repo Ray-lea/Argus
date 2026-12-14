@@ -1,5 +1,6 @@
 {
   "missing": "—",
+  "tokensPerSecond": "{value} tok/s",
   "uptime": {
     "days": "{days} י׳ {hours} שע׳",
     "hours": "{hours} שע׳ {minutes} דק׳",

@@ -43,6 +43,7 @@ impl Device {
             Metric::Disk | Metric::DiskActive | Metric::DiskTemperature => Self::Disk,
             Metric::Network => Self::Network,
             Metric::Battery | Metric::BatteryPower | Metric::Uptime => return None,
+            Metric::ModelTokens => return None,
         })
     }
 

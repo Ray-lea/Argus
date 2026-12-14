@@ -80,7 +80,8 @@
       "gpu": "GPU",
       "disk": "디스크",
       "network": "네트워크",
-      "other": "기타"
+      "other": "기타",
+      "model": "모델"
     },
     "all": {
       "disk": "전체 디스크 요약",
@@ -198,6 +199,11 @@
       "name": "가동 시간",
       "short": "가동",
       "option": "가동 시간"
+    },
+    "modelTokens": {
+      "name": "추론 속도",
+      "short": "추론",
+      "option": "초당 토큰"
     },
     "read": "R",
     "write": "W",

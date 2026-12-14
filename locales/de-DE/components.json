@@ -80,7 +80,8 @@
       "gpu": "GPU",
       "disk": "Laufwerk",
       "network": "Netzwerk",
-      "other": "Sonstiges"
+      "other": "Sonstiges",
+      "model": "Modell"
     },
     "all": {
       "disk": "Datenträger (smart)",
@@ -198,6 +199,11 @@
       "name": "Betriebszeit",
       "short": "Zeit",
       "option": "Betriebszeit"
+    },
+    "modelTokens": {
+      "name": "Inferenzgeschwindigkeit",
+      "short": "Tokens",
+      "option": "Tokens pro Sekunde"
     },
     "read": "L",
     "write": "S",

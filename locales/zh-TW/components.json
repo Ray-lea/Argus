@@ -80,7 +80,8 @@
       "gpu": "GPU",
       "disk": "磁碟",
       "network": "網路",
-      "other": "其他"
+      "other": "其他",
+      "model": "模型"
     },
     "all": {
       "disk": "磁碟智慧顯示",
@@ -198,6 +199,11 @@
       "name": "運作時間",
       "short": "運作",
       "option": "運作時間"
+    },
+    "modelTokens": {
+      "name": "推理速度",
+      "short": "推理",
+      "option": "每秒詞元"
     },
     "read": "讀",
     "write": "寫",

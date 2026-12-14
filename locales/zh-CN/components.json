@@ -80,7 +80,8 @@
       "gpu": "GPU",
       "disk": "磁盘",
       "network": "网络",
-      "other": "其他"
+      "other": "其他",
+      "model": "模型"
     },
     "all": {
       "disk": "磁盘智能显示",
@@ -198,6 +199,11 @@
       "name": "正常运行时间",
       "short": "运行",
       "option": "正常运行时间"
+    },
+    "modelTokens": {
+      "name": "推理速度",
+      "short": "推理",
+      "option": "每秒词元"
     },
     "read": "读",
     "write": "写",

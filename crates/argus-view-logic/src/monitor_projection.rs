@@ -108,6 +108,16 @@ fn watts(value: f64) -> String {
     }
 }
 
+/// Tokens a second as the model reading writes it: a tenth below ten, whole
+/// numbers above, where a tenth is noise.
+fn tokens(value: f64) -> String {
+    if value < 10. {
+        crate::regional::number!("{value:.1}")
+    } else {
+        format!("{}", value.round())
+    }
+}
+
 fn status_uptime(seconds: f64) -> String {
     let s = seconds as u64;
     let (days, hours, minutes) = (s / 86400, s % 86400 / 3600, s % 3600 / 60);
@@ -142,6 +152,7 @@ pub fn metric_key(metric: Metric) -> &'static str {
         Metric::Battery => "battery",
         Metric::BatteryPower => "batteryPower",
         Metric::Uptime => "uptime",
+        Metric::ModelTokens => "modelTokens",
     }
 }
 
@@ -369,7 +380,7 @@ pub fn absent_name(key: &str) -> String {
 /// panel offer them until arranged otherwise: a block of options each, its
 /// key naming it in texts (`components.metrics.group.*`), its metrics in
 /// the order of `Metric::ALL`.
-pub const KINDS: [(&str, &[Metric]); 6] = [
+pub const KINDS: [(&str, &[Metric]); 7] = [
     (
         "cpu",
         &[
@@ -396,6 +407,7 @@ pub const KINDS: [(&str, &[Metric]); 6] = [
         &[Metric::Disk, Metric::DiskActive, Metric::DiskTemperature],
     ),
     ("network", &[Metric::Network]),
+    ("model", &[Metric::ModelTokens]),
     (
         "other",
         &[Metric::Battery, Metric::BatteryPower, Metric::Uptime],
@@ -1025,6 +1037,22 @@ pub fn gauges(
                     None,
                     None,
                 ),
+                // What the local model servers generate: live from their
+                // counters, the last request's average from LM Studio's log.
+                Metric::ModelTokens => {
+                    let rate = snapshot
+                        .and_then(|snapshot| snapshot.inference)
+                        .map(|inference| f64::from(inference.tokens_per_second));
+                    single(
+                        finite(rate)
+                            .map(|rate| tr!("format.tokensPerSecond", value = tokens(rate))),
+                        tr!("format.tokensPerSecond", value = "8888"),
+                        None,
+                        false,
+                        None,
+                        None,
+                    )
+                }
             };
             let bounds = Bounds::of(metric, thresholds, shown.built_in);
             let value = shown
@@ -1134,6 +1162,9 @@ pub fn gauges(
                         .is_some_and(|h| !h.batteries.is_empty())
                         .then(|| Trend::one(SeriesKey::TotalsBatteryPower, Scale::Span)),
                     Metric::Uptime => None,
+                    // No history is kept of it: the servers' counters are
+                    // read by the probe, not sampled into the timeline.
+                    Metric::ModelTokens => None,
                 };
             let pair = match metric {
                 Metric::Disk => Some([
@@ -1441,7 +1472,7 @@ pub fn tone(metric: Metric) -> TaskbarTone {
         Metric::Disk | Metric::DiskActive | Metric::DiskTemperature => TaskbarTone::Disk,
         Metric::Network => TaskbarTone::Network,
         Metric::Battery | Metric::BatteryPower => TaskbarTone::Battery,
-        Metric::Uptime => TaskbarTone::Plain,
+        Metric::Uptime | Metric::ModelTokens => TaskbarTone::Plain,
     }
 }
 
@@ -1959,6 +1990,35 @@ mod tests {
     fn devices_alike_are_told_apart_by_their_order() {
         let keys = distinct(vec!["a".into(), "b".into(), "a".into(), "a".into()]);
         assert_eq!(keys, ["a", "b", "a#1", "a#2"]);
+    }
+
+    #[test]
+    fn the_model_reading_writes_the_tokens_a_second_the_servers_report() {
+        let mut snap = snapshot();
+        let shown = |snap: &Snapshot| {
+            texts(&gauges(Some(snap), &plain(&[Metric::ModelTokens]), false)[0])[0].clone()
+        };
+        // No server, no figure: the missing one.
+        assert_eq!(shown(&snap), argus_core::i18n::text("format.missing"));
+        let at = |tokens: f32| argus_core::inference::InferenceStats {
+            tokens_per_second: tokens,
+        };
+        snap.inference = Some(at(42.6));
+        assert_eq!(
+            shown(&snap),
+            argus_core::tr!("format.tokensPerSecond", value = "43")
+        );
+        snap.inference = Some(at(4.24));
+        assert_eq!(
+            shown(&snap),
+            argus_core::tr!("format.tokensPerSecond", value = "4.2")
+        );
+        // A loaded server that is not generating shows zero, not unknown.
+        snap.inference = Some(at(0.));
+        assert_eq!(
+            shown(&snap),
+            argus_core::tr!("format.tokensPerSecond", value = "0.0")
+        );
     }
 
     #[test]
@@ -2644,12 +2704,12 @@ mod tests {
         assert_eq!(order_of(&arranged(&[])), Metric::ALL);
         assert_eq!(
             key(&arranged(&[])),
-            ["cpu", "memory", "gpu", "disk", "network", "other"]
+            ["cpu", "memory", "gpu", "disk", "network", "other", "model"]
         );
         let kinds = arranged(&[Metric::Uptime, Metric::DiskTemperature, Metric::Cpu]);
         assert_eq!(
             key(&kinds),
-            ["other", "disk", "cpu", "memory", "gpu", "network"]
+            ["other", "disk", "cpu", "memory", "gpu", "network", "model"]
         );
         assert_eq!(
             kinds[0].metrics,
@@ -2664,7 +2724,7 @@ mod tests {
         assert_eq!(arranged(&order), kinds);
         assert_eq!(
             key(&arranged(&with_kinds(&order, &["gpu", "other"]))),
-            ["gpu", "disk", "cpu", "memory", "other", "network"]
+            ["gpu", "disk", "cpu", "memory", "other", "network", "model"]
         );
         let cpu = with_metrics(&[], &[Metric::CpuPower, Metric::Cpu]);
         assert_eq!(

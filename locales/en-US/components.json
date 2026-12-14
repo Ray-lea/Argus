@@ -80,7 +80,8 @@
       "gpu": "GPU",
       "disk": "Disk",
       "network": "Network",
-      "other": "Other"
+      "other": "Other",
+      "model": "Model"
     },
     "all": {
       "disk": "Smart disk display",
@@ -198,6 +199,11 @@
       "name": "Up time",
       "short": "Up",
       "option": "Up time"
+    },
+    "modelTokens": {
+      "name": "Inference speed",
+      "short": "Tokens",
+      "option": "Tokens per second"
     },
     "read": "R",
     "write": "W",

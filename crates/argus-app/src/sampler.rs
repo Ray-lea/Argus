@@ -441,6 +441,7 @@ impl Sampler {
                 let mut disk = DiskClient::spawn();
                 let mut sensors = SensorClient::spawn();
                 let mut power = PowerTracker::default();
+                let inference = argus_core::inference::InferenceProbe::start();
                 let mut kernel_sensors = false;
                 let mut extra_counters = argus_core::ExtraCounters::Off;
                 let mut subscriber: Option<Channel<Snapshot>> = None;
@@ -594,6 +595,9 @@ impl Sampler {
                     }
                     let logical_cpus = snapshot.system.logical_cpus;
                     power.apply(&mut snapshot.processes, logical_cpus, Instant::now());
+                    // What the local model servers are generating, as the
+                    // probe last read it: no work for this thread.
+                    snapshot.inference = inference.latest();
                     let snapshot = builder.seal();
                     rules.observe(&snapshot.processes);
                     if let Some(recorder) = &mut history {

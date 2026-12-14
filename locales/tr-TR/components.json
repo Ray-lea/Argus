@@ -80,7 +80,8 @@
       "gpu": "GPU",
       "disk": "Disk",
       "network": "Ağ",
-      "other": "Diğer"
+      "other": "Diğer",
+      "model": "Model"
     },
     "all": {
       "disk": "Akıllı disk gösterimi",
@@ -198,6 +199,11 @@
       "name": "Çalışma süresi",
       "short": "Süre",
       "option": "Çalışma süresi"
+    },
+    "modelTokens": {
+      "name": "Çıkarım hızı",
+      "short": "Token",
+      "option": "Saniyedeki token"
     },
     "read": "O",
     "write": "Y",

@@ -80,7 +80,8 @@
       "gpu": "GPU",
       "disk": "Disco",
       "network": "Rede",
-      "other": "Outros"
+      "other": "Outros",
+      "model": "Modelo"
     },
     "all": {
       "disk": "Exibição inteligente de discos",
@@ -198,6 +199,11 @@
       "name": "Tempo de atividade",
       "short": "Ativ.",
       "option": "Tempo de atividade"
+    },
+    "modelTokens": {
+      "name": "Velocidade de inferência",
+      "short": "Tokens",
+      "option": "Tokens por segundo"
     },
     "read": "L",
     "write": "G",
