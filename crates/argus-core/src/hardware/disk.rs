@@ -172,7 +172,7 @@ pub struct DiskInfo {
     /// Empty when the drive does not report one.
     pub model: String,
     pub size: u64,
-    /// `nvme` | `sata` | `usb` | `sd` | `other`
+    /// `nvme` | `iscsi` | `sata` | `usb` | `sd` | `other`
     pub bus: &'static str,
     /// False for spinning disks; None when the drive does not say.
     pub ssd: Option<bool>,

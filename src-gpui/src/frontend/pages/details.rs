@@ -2020,6 +2020,7 @@ fn disk_kind(info: &argus_core::hardware::DiskInfo) -> String {
         Some(true) => "SSD".to_owned(),
         Some(false) => "HDD".to_owned(),
         None if info.removable => label("performance.disk.removableMedia"),
+        // Match Task Manager's default presentation; iSCSI often reports no media kind.
         None if info.bus == "iscsi" => "HDD".to_owned(),
         None => String::new(),
     };
