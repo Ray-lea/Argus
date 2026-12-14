@@ -331,8 +331,9 @@ impl DirectXRenderer {
         background: WindowBackgroundAppearance,
     ) -> Result<PresentOutcome> {
         self.render(scene, background, false, None)?;
-        if self.present()? == PresentOutcome::Busy {
-            return Ok(PresentOutcome::Busy);
+        let outcome = self.present()?;
+        if outcome != PresentOutcome::Committed {
+            return Ok(outcome);
         }
         let comp = self
             .direct_composition

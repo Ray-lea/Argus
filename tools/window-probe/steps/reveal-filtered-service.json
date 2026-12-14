@@ -1,5 +1,5 @@
 {
-  "about": "通过 goToService 定位被筛掉的运行中服务，并核对选中行和列表。再次隐藏该行时，用 clickAnchor 单击工具栏的停止按钮并检查 skippedRequest。恢复显示全部后开启 uiMotion，从进程页切回服务页，用 pagePresented 确认呈现状态。目标页呈现前单击停止按钮不发出命令，呈现后单击则对选中的服务发出 control_service。",
+  "about": "通过 goToService 定位被筛掉的运行中服务，并核对选中行和列表。再次隐藏该行时，用 clickAnchor 单击工具栏的停止按钮并检查 skippedRequest。恢复显示全部后开启 uiMotion，从进程页切回服务页，用 pagePresented 确认呈现状态。呈现前单击停止按钮的操作在呈现后也不执行，重新单击才发出 control_service。关闭动效后用 hide 和 show 检查隐藏期间切到服务页的情形，恢复显示后单击重新启动按钮应对同一服务发出新命令。",
   "window": [1000,680],
   "steps": [
     {"control":{"page":"services","data":{"services":[{"name":"ExampleRunning","displayName":"Example Running","state":"running","pid":80,"canStop":true},{"name":"ExampleStopped","displayName":"Example Stopped","state":"stopped","pid":0}]}}},
@@ -12,7 +12,13 @@
     {"control":{"page":"processes","uiMotion":"on"}},
     {"control":{"page":"services"},"settle":false},
     {"control":{"clickAnchor":"svc-stop"},"settle":false,"inspect":"layout","label":"service-untouched-during-exit","expect":{"page":"services","animations.ui":true,"pagePresented":false,"skippedRequest":null}},
-    {"settle":true,"inspect":"layout","label":"services-page-presented","expect":{"pagePresented":true,"selectedRow":"Example Running"}},
-    {"control":{"clickAnchor":"svc-stop"},"inspect":"layout","label":"shown-service-stopped","expect":{"skippedRequest":{"command":"control_service","args":{"name":"ExampleRunning","action":"stop"}}}}
+    {"settle":true,"inspect":"layout","label":"services-page-presented","expect":{"pagePresented":true,"selectedRow":"Example Running","skippedRequest":null}},
+    {"control":{"clickAnchor":"svc-stop"},"inspect":"layout","label":"shown-service-stopped","expect":{"skippedRequest":{"command":"control_service","args":{"name":"ExampleRunning","action":"stop"}}}},
+    {"control":{"page":"processes","uiMotion":"off","pointerOutside":true}},
+    {"probe":"hide"},
+    {"control":{"page":"services"},"inspect":"layout","label":"services-hidden","expect":{"nativeWindow.visible":false,"page":"services","pagePresented":false},"expectSame":{"skippedRequest":"shown-service-stopped"}},
+    {"probe":"show","capture":"services-restored"},
+    {"inspect":"layout","label":"services-restored","expect":{"nativeWindow.visible":true,"pagePresented":true,"selectedRow":"Example Running"},"expectSame":{"skippedRequest":"shown-service-stopped"}},
+    {"control":{"clickAnchor":"svc-restart"},"inspect":"layout","label":"restored-service-restarted","expect":{"skippedRequest":{"command":"control_service","args":{"name":"ExampleRunning","action":"restart"}}}}
   ]
 }

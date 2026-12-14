@@ -1,5 +1,5 @@
 {
-  "about": "检查进程复制、详细信息面板和应用分组（模拟快照）。经 sample 和 data 提供进程计数与详情，截取深浅主题下的面板，用 lastCopy 核对 Ctrl+C、Ctrl+Shift+C 及右键菜单的复制结果；检查列表快捷键说明，以及应用组的单击取消选中和双击展开。切回保留选中行的进程页时，分别启用和关闭 uiMotion，用 animations.ui 与 pagePresented 核对开关和呈现状态，并用 lastCopy 与 skippedRequest 检查目标页呈现前后的复制和 Shift+Delete。模拟快照下不写入系统剪贴板，也不结束进程。",
+  "about": "检查进程复制、详细信息面板和应用分组（模拟快照）。经 sample 和 data 提供进程计数与详情，截取深浅主题下的面板，用 lastCopy 核对 Ctrl+C、Ctrl+Shift+C 及右键菜单的复制结果；检查列表快捷键说明，以及应用组的单击取消选中和双击展开。切回保留选中行的进程页时，分别启用和关闭 uiMotion，用 animations.ui 与 pagePresented 核对开关和呈现状态，并用 lastCopy 与 skippedRequest 确认呈现前按下的复制和 Shift+Delete 在呈现后也不执行，重新按键才生效。模拟快照下不写入系统剪贴板，也不结束进程。",
   "window": [1500, 900],
   "steps": [
     {"control":{"page":"processes","view":"list","details":"open","motion":"off","sort":"name","pointerOutside":true,
@@ -38,6 +38,7 @@
     {"control":{"page":"settings","uiMotion":"on"},"wait":500,"inspect":"layout","label":"motion-enabled","expect":{"page":"settings","animations.ui":true}},
     {"control":{"page":"processes"},"settle":false,"inspect":"layout","label":"process-exit-started","expect":{"page":"processes","animations.ui":true,"pagePresented":false}},
     {"control":{"keys":["ctrl-shift-c","shift-delete"]},"settle":false,"inspect":"layout","label":"row-shortcuts-blocked-during-exit","expect":{"lastCopy":"Google Chrome"},"expectSame":{"skippedRequest":"motion-enabled"}},
+    {"settle":true,"inspect":"layout","label":"row-shortcuts-not-replayed","expect":{"page":"processes","pagePresented":true,"lastCopy":"Google Chrome"},"expectSame":{"skippedRequest":"motion-enabled"}},
     {"control":{"page":"settings","uiMotion":"off"},"wait":500,"inspect":"layout","label":"motion-disabled","expect":{"page":"settings","animations.ui":false}},
     {"control":{"page":"processes","keys":["ctrl-shift-c","shift-delete"]},"inspect":"layout","label":"row-shortcuts-blocked-before-present-without-motion","expect":{"page":"processes","pagePresented":true,"lastCopy":"Google Chrome"},"expectSame":{"skippedRequest":"motion-disabled"}},
     {"control":{"keys":["ctrl-shift-c"]},"inspect":"layout","label":"copy-after-present","expectNot":{"lastCopy":"Google Chrome"}},

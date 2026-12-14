@@ -20,6 +20,12 @@ and unflipped presents.
 Row actions use the live body epoch from the most recent committed frame.
 A busy or unflipped present leaves that epoch unchanged. Renderer recovery
 and resize invalidate it until the next successful submission.
+An unflipped page awaiting its first commit, or a pending handoff from an
+overlay, chart tree or previous device, requests another presentation of
+the latest scene. The frame clock pauses hidden windows and requests the
+next vblank on restore. While visible, retries are spaced eight vblanks
+apart unless another frame is requested sooner. Only a committed frame
+can replace the previous visual. Input is never queued for the retry.
 
 When stationary foreground ink lies apart from a moving chart band, the
 compositor copies that disjoint rectangle from the completed frame into the

@@ -93,8 +93,7 @@ pub struct WindowsWindowState {
     /// and when a forced render was requested while another draw was in
     /// progress and had to be deferred.
     pub force_render_pending: Cell<bool>,
-    /// Set when `Present1` returned `DXGI_ERROR_WAS_STILL_DRAWING` so the next
-    /// vblank re-presents the scene without blocking the UI thread.
+    /// Re-present the latest scene even when GPUI has no more frames to draw.
     pub present_retry_pending: Cell<bool>,
 
     pub click_state: ClickState,
@@ -1187,10 +1186,12 @@ impl PlatformWindow for WindowsWindow {
         let outcome = renderer.draw(scene, self.state.background_appearance.get());
         renderer.record_page_paint(scene, &outcome);
         match outcome {
-            Ok(PresentOutcome::Committed | PresentOutcome::Unflipped) => {}
-            Ok(PresentOutcome::Busy) => {
-                self.state.present_retry_pending.set(true);
-                self.state.frame_demand.request();
+            Ok(outcome) => {
+                let retry = renderer.present_retry_after_vblanks(scene, outcome);
+                self.state.present_retry_pending.set(retry.is_some());
+                if let Some(vblanks) = retry {
+                    self.state.frame_demand.request_after_vblanks(vblanks);
+                }
             }
             Err(err) => {
                 let device_lost = renderer.is_device_lost() || is_device_lost_error(&err);

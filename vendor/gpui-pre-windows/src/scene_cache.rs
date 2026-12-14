@@ -2506,6 +2506,36 @@ mod tests {
     }
 
     #[::core::prelude::v1::test]
+    fn unflipped_page_retries_until_the_current_body_is_committed() -> Result<()> {
+        use PresentOutcome::{Busy, Committed, Unflipped};
+
+        let devices = DirectXDevices::create_for_request(WindowsGraphicsRequest::Software)?;
+        let mut window = hidden_renderer(&devices, 80, 64)?;
+        let renderer = &mut window.renderer;
+        let mut scene = Scene::default();
+        let mut present = |epoch, outcome| {
+            scene.clear();
+            scene.page_epoch = epoch;
+            renderer.record_page_paint(&scene, &Ok(outcome));
+            let retry = renderer.present_retry_after_vblanks(&scene, outcome);
+            (renderer.presented_page_epoch, retry)
+        };
+
+        let (shown, retry) = present(Some(0), Unflipped);
+        assert_eq!(shown, None);
+        assert!(retry.is_some_and(|vblanks| vblanks > 1));
+        assert_eq!(present(Some(0), Committed), (Some(0), None));
+        assert_eq!(present(Some(1), Unflipped), (Some(0), retry));
+        assert_eq!(present(Some(1), Busy), (Some(0), Some(1)));
+        // A second navigation replaces the pending scene before it flips.
+        assert_eq!(present(Some(2), Unflipped), (Some(0), retry));
+        assert_eq!(present(Some(2), Committed), (Some(2), None));
+        assert_eq!(present(Some(2), Unflipped), (Some(2), None));
+        assert_eq!(present(None, Unflipped), (Some(2), None));
+        Ok(())
+    }
+
+    #[::core::prelude::v1::test]
     fn depth_and_painter_passes_agree_across_path_batches() -> Result<()> {
         use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
         struct Com;

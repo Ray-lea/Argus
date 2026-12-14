@@ -127,8 +127,7 @@ pub(crate) struct DirectXRenderer {
     /// Whether the composed swap chain still awaits DirectComposition binding
     /// on its first successful present (`finish_device_change`).
     swapchain_bind_pending: bool,
-    /// Whether the compositor root must be restored to the swap visual after a
-    /// deferred `PresentOutcome::Busy` frame.
+    /// Whether the compositor root still needs a successfully presented swap visual.
     restore_root_pending: bool,
     /// Set when composition takeover fails on a healthy device and the window
     /// needs a recovery pass to switch onto an HWND swap chain.
