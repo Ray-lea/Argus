@@ -209,7 +209,7 @@ O [guia de desenvolvimento](../docs-en/development/README.md) (em inglês) expli
 
 ## 🤝 Contribuir
 
-Relatos de problemas e pull requests são bem-vindos. Antes de contribuir, consulte o [guia de contribuição](../.github/contributing/CONTRIBUTING.en.md) (em inglês). Vulnerabilidades devem ser relatadas em privado conforme a [política de segurança](../.github/SECURITY.md) (em chinês).
+Relatos de problemas e pull requests são bem-vindos. Antes de contribuir, consulte o [guia de contribuição](../.github/contributing/CONTRIBUTING.pt-BR.md). Vulnerabilidades devem ser relatadas em privado conforme a [política de segurança](../.github/SECURITY.md) (em chinês).
 
 <a id="roadmap"></a>
 
