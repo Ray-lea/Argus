@@ -59,7 +59,7 @@ use super::taskbar_draw::{
 };
 // The drawing has a `Target` of its own: what it draws into.
 use super::tray_anchor::Edge;
-use crate::settings::{TaskbarOffsets, TaskbarPlace, ValueFormat};
+use crate::settings::{TaskbarHost, TaskbarOffsets, TaskbarPlace, ValueFormat};
 use argus_view_logic::reading_card::Device;
 use argus_view_logic::taskbar_layout::Target;
 use classic::ClassicSpace;
@@ -247,6 +247,7 @@ pub(crate) fn shown_on() -> Option<(String, bool)> {
 
 #[derive(Clone)]
 struct State {
+    host_kind: TaskbarHost,
     place: TaskbarPlace,
     offsets: TaskbarOffsets,
     look: Look,
@@ -298,6 +299,7 @@ impl Monitor {
     /// Starts the monitor's thread; clicks on it are posted to `main`.
     pub fn spawn(
         main: HWND,
+        host_kind: TaskbarHost,
         place: TaskbarPlace,
         offsets: TaskbarOffsets,
         look: Look,
@@ -307,6 +309,7 @@ impl Monitor {
     ) -> std::io::Result<Self> {
         let shared = Arc::new(Shared {
             state: Mutex::new(State {
+                host_kind,
                 place,
                 offsets,
                 look,
@@ -359,8 +362,10 @@ impl Monitor {
         look: Look,
         display: String,
         font: String,
+        host_kind: TaskbarHost,
     ) {
         self.update(|state| {
+            state.host_kind = host_kind;
             state.place = place;
             state.offsets = offsets;
             state.look = look;
@@ -439,6 +444,8 @@ struct Host {
     /// The displays' changes (`displays::changes`) when it was found, or
     /// last seen to be still the display chosen's.
     changes: u64,
+    /// Published geometry when the host is a RustyFiles dock island.
+    dock: Option<rustyfiles::Host>,
 }
 
 /// A taskbar found for the display chosen: its window, whether the primary
@@ -1165,7 +1172,28 @@ impl Worker {
     /// for it (at most every two seconds), and after the displays changed
     /// once it is no longer that display's (`still_serves`). A taskbar
     /// other than the one the monitor sits on takes it over.
-    fn find_host(&mut self, wanted: &str) -> Option<HWND> {
+    fn find_host(&mut self, wanted: &str, host_kind: TaskbarHost) -> Option<HWND> {
+        if host_kind == TaskbarHost::RustyFiles && !self.test {
+            let Some(found) = rustyfiles::find() else {
+                if self.host.take().is_some() {
+                    self.detach();
+                }
+                return None;
+            };
+            if self.host.as_ref().is_none_or(|host| host.window != found.hwnd || host.dock.is_none()) {
+                self.detach();
+            }
+            self.host = Some(Host {
+                window: found.hwnd,
+                stand_in: false,
+                wanted: String::new(),
+                fallback: false,
+                primary: true,
+                changes: super::displays::changes(),
+                dock: Some(found),
+            });
+            return Some(found.hwnd);
+        }
         // A display a test took away takes its stand-in along, as the shell
         // closes a display's taskbar.
         if self.test {
@@ -1177,7 +1205,7 @@ impl Worker {
         let current = self
             .host
             .as_mut()
-            .filter(|host| alive(host.window) && host.wanted == wanted)
+            .filter(|host| alive(host.window) && host.dock.is_none() && host.wanted == wanted)
             .map(|host| {
                 // After the displays changed, a taskbar found for the display
                 // chosen is kept only while it is still that display's.
@@ -1219,6 +1247,7 @@ impl Worker {
             fallback: found.fallback,
             primary: found.primary,
             changes,
+            dock: None,
         });
         Some(found.window)
     }
@@ -1381,6 +1410,10 @@ impl Worker {
         primary: bool,
     ) -> Geometry {
         let flags = self.shell_flags();
+        if let Some(dock) = self.host.as_ref().and_then(|host| host.dock) {
+            self.parts.rest();
+            return Geometry::rustyfiles(bar, dock.glass, scale);
+        }
         let mut geometry = Geometry::read(host, bar, scale, stand_in, primary, flags);
         let content = geometry
             .content
@@ -1467,6 +1500,7 @@ impl Worker {
             }
             if same_revision
                 && let Some(window) = self.window.filter(|window| alive(*window))
+                && self.host.as_ref().is_some_and(|host| host.dock.is_none())
                 && let Some((host_hwnd, stand_in, primary)) = self
                     .host
                     .as_ref()
@@ -1521,7 +1555,7 @@ impl Worker {
         if state.closed {
             return;
         }
-        let Some(host) = self.find_host(&state.display) else {
+        let Some(host) = self.find_host(&state.display, state.host_kind) else {
             self.detach();
             return;
         };
@@ -1529,7 +1563,8 @@ impl Worker {
     }
 
     fn refresh_on(&mut self, host: HWND, state: &State, now: Instant, locale_tag: &str) {
-        let Some(bar) = rect_of(host) else {
+        let dock = self.host.as_ref().and_then(|host| host.dock);
+        let Some(bar) = if dock.is_some() { client_screen_rect(host) } else { rect_of(host) } else {
             return;
         };
         let (width, height) = (bar[2] - bar[0], bar[3] - bar[1]);
@@ -1765,7 +1800,8 @@ impl Worker {
             }
             self.placed = Some(placed);
         }
-        pass_pointer(window, tucked_away(host, bar));
+        let hidden_taskbar = self.host.as_ref().is_some_and(|host| host.dock.is_none()) && tucked_away(host, bar);
+        pass_pointer(window, hidden_taskbar);
         if changed && !drawn {
             self.draw(window, scale);
         }
@@ -2351,6 +2387,8 @@ pub(crate) struct Geometry {
     /// screen pixels (`leading`).
     pub leading: Option<[i32; 4]>,
     pub scale: f32,
+    /// RustyFiles' published visible glass rectangle, in screen device pixels.
+    dock_glass: Option<[i32; 4]>,
     /// The content window of a native Windows 11 taskbar, which draws its
     /// buttons, the tray's and the clock.
     content: Option<HWND>,
@@ -2359,6 +2397,24 @@ pub(crate) struct Geometry {
 }
 
 impl Geometry {
+    fn rustyfiles(bar: [i32; 4], glass: [i32; 4], scale: f32) -> Self {
+        Self {
+            bar,
+            tray: None,
+            feeds: None,
+            classic_buttons: None,
+            windows11: true,
+            centred: false,
+            widgets: false,
+            start: None,
+            leading: None,
+            scale,
+            dock_glass: Some(glass),
+            content: None,
+            parts: None,
+        }
+    }
+
     fn read(
         host: HWND,
         bar: [i32; 4],
@@ -2426,6 +2482,7 @@ impl Geometry {
             start,
             leading,
             scale,
+            dock_glass: None,
             content,
             parts: None,
         }
@@ -2536,7 +2593,17 @@ impl Room {
 /// read (`Geometry::parts`), the rooms keep clear of where they truly lie:
 /// the task buttons, however far their labels take them, the widgets button
 /// only where it shows, and the clock of another display's taskbar.
-pub(crate) fn rooms(geometry: &Geometry, place: TaskbarPlace) -> Vec<Room> {
+96559pub(crate) fn rooms(geometry: &Geometry, place: TaskbarPlace) -> Vec<Room> {
+    if let Some(glass) = geometry.dock_glass {
+        let axis = usize::from(geometry.vertical());
+        let room = Room {
+            start: glass[axis] - geometry.bar[axis],
+            end: glass[axis + 2] - geometry.bar[axis],
+            at_end: place == TaskbarPlace::Tray,
+            narrows: false,
+        };
+        return (room.end > room.start).then_some(room).into_iter().collect();
+    }
     let px = |logical: f32| (logical * geometry.scale).round() as i32;
     let vertical = geometry.vertical();
     let axis = usize::from(vertical);
