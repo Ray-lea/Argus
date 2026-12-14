@@ -15,7 +15,7 @@
 | [`website.yml`](#website) | 手动运行、发布完成后调用 | 以已发布的稳定版构建并部署官网 |
 | [`winget.yml`](#winget) | 手动运行、稳定版发布完成后调用 | 生成、校验并向 `microsoft/winget-pkgs` 提交 WinGet 清单 |
 | [`comment-guard.yml`](#comment-guard) | 发表或编辑 issue、拉取请求与讨论的评论 | 折叠要求运行“下载并直接执行”命令的评论，并在该处警告 |
-| [`issue-triage.yml`](#issue-triage) | 打开、编辑、标记或关闭 issue 与拉取请求，以及发表评论 | 维护状态标签、执行评论指令、提示缺截图与冲突 |
+| [`issue-triage.yml`](#issue-triage) | 打开、编辑、标记或关闭 issue 与拉取请求，以及发表评论 | 维护状态标签、执行评论指令、提示缺截图与重复新增的文件 |
 | [`issue-ai.yml`](#issue-ai) | 新建 issue、手动指定编号 | 查重、查找可能的修复提交、推荐领域标签并生成摘要 |
 
 日常提交与普通分支推送前，按改动范围完成相关验证；已覆盖当前改动的结果可复用，纯文档修改核对内容与相关链接即可。正式发布前运行 `start.bat check`，并用 `node scripts/notices.mjs --check` 核对第三方许可声明。
@@ -50,7 +50,7 @@ nightly 的任务如下：
 | 检查 | `windows-latest` | 调用 `check.yml`，与拉取请求的检查相同，提交信息的检查除外 |
 | 安全审计 | `ubuntu-latest` | `main` 没有变化时单独运行 `pnpm audit` 与 `cargo audit` |
 | 外部链接 | `ubuntu-latest` | 每晚用 lychee 检查文档中的外部网址，配置见 `lychee.toml` |
-| [issue 整理](#issue-triage) | `ubuntu-latest` | 每晚处理超时提醒与关闭、旧项锁定、冲突检查，每周一更新维护周报 |
+| [issue 整理](#issue-triage) | `ubuntu-latest` | 每晚处理超时提醒与关闭、旧项锁定，每周一更新维护周报 |
 | 打包 | `windows-latest`、`windows-11-arm` | 调用 `package.yml` 构建两种架构的未签名安装包与免安装程序，并做安装冒烟 |
 | [升级](#升级) | `windows-latest` | 用 `scripts/upgrade-smoke.mjs` 检查从最新的正式版覆盖安装 |
 | [特权服务与任务管理器替换](#特权服务与任务管理器替换) | `windows-latest`、`windows-2022` | 用 `scripts/privileged-smoke.mjs` 检查特权服务与任务管理器替换 |
@@ -168,7 +168,7 @@ node scripts/comment-guard.mjs <文件>
 | `waiting-for-author` | 等待拉取请求作者按审查意见修改或回复 |
 | `confirmed`、`planned` | 问题已确认或已排入计划，不再进入自动超时 |
 | `out-of-scope`、`wontfix`、`duplicate` | 超出范围、暂不处理或重复，随关闭一起标记 |
-| `needs-rebase`、`needs-screenshot` | 拉取请求与 `main` 冲突，或改动界面文件但未附截图 |
+| `needs-screenshot` | 拉取请求改动界面文件但未附截图 |
 
 非维护者新开 issue 或打开、重新打开拉取请求且尚无状态标签时，自动加上 `needs-triage`。维护者在网页上直接打上结论标签或关闭 issue 时，自动移除 `needs-triage`。作者在等待状态下发表评论、修改 issue 正文或向拉取请求推送提交后，自动换回 `needs-triage`。
 
@@ -195,7 +195,7 @@ node scripts/comment-guard.mjs <文件>
 
 - **超时提醒与关闭**：`needs-info` 满 7 天的 issue 与 `waiting-for-author` 满 14 天的拉取请求提醒一次，提醒后再满 7 天自动关闭。带 `confirmed` 或 `planned` 的跳过。
 - **自动重新打开**：因超时关闭后 30 天内，作者发表评论、修改正文或推送提交时自动重新打开并换回 `needs-triage`。
-- **旧项锁定与冲突检查**：关闭且 90 天无活动的条目以 `resolved` 锁定，每晚最多 50 个。打开的非草稿拉取请求按两遍读取检查 `mergeable`，有冲突时加 `needs-rebase` 并提示一次，解决后自动移除。
+- **旧项锁定**：关闭且 90 天无活动的条目以 `resolved` 锁定，每晚最多 50 个。与 `main` 的冲突不另行提示，以 GitHub 在拉取请求页面上的合并状态为准。
 - **维护周报**：每周一在讨论区的 **General** 分类新建或原地更新“维护周报 / Weekly maintenance digest”。周报汇总待处理、待复查、即将关闭的条目、待审查的拉取请求与近 7 天统计，不 `@` 任何人。
 
 #### 演练与回填

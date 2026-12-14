@@ -26,7 +26,6 @@ import {
   dupMessage,
   dupPrMessage,
   evaluateAuthorAction,
-  evaluatePrConflict,
   evaluatePrScreenshot,
   evaluateTimeout,
   findDuplicateAddedFiles,
@@ -46,7 +45,6 @@ import {
   prCloseMessage,
   prReminderMessage,
   prWaitingMessage,
-  rebaseMessage,
   reminderMessage,
   scopeMessage,
   screenshotMessage,
@@ -646,7 +644,7 @@ test("builds weekly digest without any @ mentions, truncates after 50 pending is
         title: "Add column filter",
         created_at: new Date(now - 2 * DAY_MS).toISOString(),
         user: { login: "alice" },
-        labels: [{ name: "needs-rebase" }, { name: "needs-screenshot" }],
+        labels: [{ name: "needs-screenshot" }],
       },
     ],
     stats: { issuesOpened: 118, issuesClosed: 74, prsOpened: 32, prsClosed: 25 },
@@ -657,7 +655,7 @@ test("builds weekly digest without any @ mentions, truncates after 50 pending is
   assert.ok(digest.includes("- 另有 3 条"));
   assert.ok(digest.includes("#105 Crash when opening ＠settings（作者：contributor）"));
   assert.ok(digest.includes("#88 Missing sensor value（Issue，预计 2026-12-18 关闭）"));
-  assert.ok(digest.includes("#210 Add column filter（作者：alice；`needs-rebase`、`needs-screenshot`）"));
+  assert.ok(digest.includes("#210 Add column filter（作者：alice；`needs-screenshot`）"));
   assert.ok(digest.includes("Issue：新开 118 个，关闭 74 个"));
   assert.ok(digest.includes("PR：新开 32 个，关闭 25 个"));
   assert.ok(digest.includes("生成时间：2026-12-14 18:23 UTC"));
@@ -742,7 +740,6 @@ test("all message templates interpolate day constants and end with the expected 
     [dupPrMessage(42), MARKERS.DUP_PR, ["#42"]],
     [scopeMessage(REPO), MARKERS.SCOPE, [`https://github.com/${REPO}/discussions`]],
     [wontfixMessage(), MARKERS.WONTFIX, ["暂不处理"]],
-    [rebaseMessage(), MARKERS.REBASE, ["`main`"]],
     [screenshotMessage(), MARKERS.SCREENSHOT, ["No UI changes"]],
     [dupFilesMessage([{ path: "a.rs", prs: [2, 1] }]), "<!-- issue-triage:dup-files 1,2 -->", ["#1、#2", "#1, #2"]],
   ];
@@ -853,19 +850,17 @@ test("orchestration handles dry-run interception, multi-command reactions, night
     if (method === "GET" && url.includes("/search/issues")) {
       return Response.json({ total_count: 2, items: [{ number: 5 }, { number: 6 }] });
     }
-    if (method === "GET" && url.includes("/pulls/77")) {
-      return Response.json({
-        number: 77,
-        draft: false,
-        mergeable: false,
-        title: "Conflicting PR",
-        created_at: "2026-12-10T00:00:00Z",
-        user: { login: "alice" },
-        labels: [{ name: "needs-triage" }],
-      });
-    }
     if (method === "GET" && url.includes("/pulls?")) {
-      return Response.json([{ number: 77, draft: false }]);
+      return Response.json([
+        {
+          number: 77,
+          draft: false,
+          title: "Open PR",
+          created_at: "2026-12-10T00:00:00Z",
+          user: { login: "alice" },
+          labels: [{ name: "needs-triage" }],
+        },
+      ]);
     }
     if (method === "GET") {
       return Response.json([]);
@@ -958,12 +953,15 @@ test("orchestration handles dry-run interception, multi-command reactions, night
     const nightly = await runNightly(nightlyClient, {
       digest: true,
       now: Date.parse("2026-12-10T18:23:00Z"),
-      sleep: async () => {},
       stepSummaryPath: summaryFile,
       log: () => {},
     });
     assert.equal(nightly.counts.locked, 2);
-    assert.equal(nightly.counts.rebaseAdded, 1);
+    assert.ok(
+      calls.some((c) => c.url.endsWith("/graphql") && JSON.stringify(c.body).includes("#77 Open PR")),
+      "digest lists the open pull request",
+    );
+    assert.ok(!calls.some((c) => c.url.includes("/pulls/77")), "nightly no longer reads each pull request");
     assert.equal(nightly.counts.digestPublished, true);
     assert.ok(readFileSync(summaryFile, "utf8").includes("Weekly digest updated: yes"));
     assert.ok(nightlyClient.actions.some((a) => a.en.includes(DIGEST_TITLE)));
