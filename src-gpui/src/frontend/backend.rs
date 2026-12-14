@@ -405,6 +405,11 @@ impl Desktop {
                                 self.host.settings().get().taskbar_monitor;
                             true
                         }
+                        "set_thresholds" => {
+                            self.held.settings.settings.thresholds =
+                                self.host.settings().get().thresholds;
+                            true
+                        }
                         _ => false,
                     };
                     self.settings_queue

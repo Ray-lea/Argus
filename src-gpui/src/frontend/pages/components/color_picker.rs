@@ -91,6 +91,19 @@ pub(super) fn hsv_to_rgb(hue: f32, sat: f32, val: f32) -> [u8; 3] {
     ]
 }
 
+impl ColorPickerState {
+    fn submit_hex(&mut self, raw: &str, saved: &str, restore_invalid: bool) -> Option<String> {
+        let rgb = match parse_hex_color(raw) {
+            Some(rgb) => rgb,
+            None if restore_invalid => parse_hex_color(saved)?,
+            None => return None,
+        };
+        (self.hue, self.sat, self.val) = rgb_to_hsv(rgb);
+        self.hex_dirty = false;
+        Some(format_hex(rgb))
+    }
+}
+
 impl Desktop {
     fn target_hex(&self, target: ColorTarget) -> &str {
         match target {
@@ -207,7 +220,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let Some(picker) = self.overlay.color_picker else {
+        let Some(mut picker) = self.overlay.color_picker else {
             return;
         };
         // Blur and dismissal only submit a new edit. Enter and Tab may
@@ -216,35 +229,21 @@ impl Desktop {
             return;
         }
         let raw = input.read(cx).value().to_string();
-        let Some(rgb) = parse_hex_color(&raw) else {
-            if restore_invalid {
-                let saved = self.target_hex(picker.target).to_owned();
-                input.update(cx, |state, cx| state.set_value(saved, window, cx));
-                if let Some(open) = self.overlay.color_picker.as_mut() {
-                    open.hex_dirty = false;
-                }
-            }
+        let Some(normalized) =
+            picker.submit_hex(&raw, self.target_hex(picker.target), restore_invalid)
+        else {
             return;
         };
-        if let Some(open) = self.overlay.color_picker.as_mut() {
-            open.hex_dirty = false;
-        }
-        let normalized = format_hex(rgb);
+        self.overlay.color_picker = Some(picker);
         if raw != normalized {
             input.update(cx, |state, cx| {
                 state.set_value(normalized.clone(), window, cx)
             });
         }
         if normalized != self.target_hex(picker.target) {
-            let (hue, sat, val) = rgb_to_hsv(rgb);
-            if let Some(open) = self.overlay.color_picker.as_mut() {
-                open.hue = hue;
-                open.sat = sat;
-                open.val = val;
-            }
             self.apply_target_hex(picker.target, normalized, window, cx);
-            cx.notify();
         }
+        cx.notify();
     }
 
     pub(in crate::frontend) fn update_from_pointer(
@@ -534,7 +533,7 @@ impl Desktop {
         let panel = div()
             .id("color-picker-popover")
             .absolute()
-            .left(left)
+            .left_at(left)
             .when_some(top, |d, top| d.top(top))
             .when_some(bottom, |d, bottom| d.bottom(bottom))
             .w(width)
@@ -556,8 +555,8 @@ impl Desktop {
                     cx.stop_propagation();
                 }
             }))
-            .child(sv_box)
-            .child(hue_bar)
+            .child(physical(sv_box))
+            .child(physical(hue_bar))
             .child(hex_row);
 
         Some(
@@ -587,5 +586,29 @@ impl Desktop {
             .with_priority(gpui_kit::base::POPUP_PRIORITY - 1)
             .into_any_element(),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ColorPickerState, ColorTarget, hsv_to_rgb};
+
+    #[test]
+    fn submitting_or_restoring_the_saved_color_resets_stale_picker_coordinates() {
+        for (raw, restore_invalid) in [("#00ff00", false), ("invalid", true)] {
+            let mut picker = ColorPickerState {
+                target: ColorTarget::TaskbarLabel,
+                hue: 0.,
+                sat: 1.,
+                val: 1.,
+                drag: None,
+                hex_dirty: true,
+            };
+            let saved = "#00FF00";
+            let submitted = picker.submit_hex(raw, saved, restore_invalid);
+            assert_eq!(submitted.as_deref(), Some(saved));
+            assert_eq!(hsv_to_rgb(picker.hue, picker.sat, picker.val), [0, 255, 0]);
+            assert!(!picker.hex_dirty);
+        }
     }
 }
