@@ -260,6 +260,12 @@
       "tray": "Sistem tepsisinin yanında",
       "start": "Sol taraf"
     },
+    "host": {
+      "title": "Ana bilgisayar",
+      "desc": "Monitörün nerede görüntüleneceğini seçin. RustyFiles çalışırken dock içinde özel bir alan ayırır.",
+      "windows": "Windows görev çubuğu",
+      "rustyFiles": "RustyFiles dock'u"
+    },
     "display": {
       "title": "Ekran",
       "desc": "Seçilen ekranın bağlantısı kesildiğinde veya ekranda görev çubuğu olmadığında izleyici ana ekranda görünür.",
