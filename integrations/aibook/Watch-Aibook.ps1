@@ -13,10 +13,9 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$machine = Get-CimInstance Win32_ComputerSystem
-$bios = Get-CimInstance Win32_BIOS
-if ($machine.Manufacturer -ne 'ThundeRobot' -or $machine.SystemSKUNumber -ne 'aibook 15-MTL' -or
-    $bios.SMBIOSBIOSVersion -ne 'R07BB09') {
+$machine = Get-ItemProperty -LiteralPath 'HKLM:\HARDWARE\DESCRIPTION\System\BIOS'
+if ($machine.SystemManufacturer -ne 'ThundeRobot' -or $machine.SystemSKU -ne 'aibook 15-MTL' -or
+    $machine.BIOSVersion -ne 'R07BB09') {
     throw '仅支持 ThundeRobot aibook 15-MTL，BIOS R07BB09。'
 }
 
