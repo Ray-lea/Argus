@@ -32,8 +32,6 @@ pub(super) fn disk_kind(info: &argus_core::hardware::DiskInfo) -> String {
         Some(true) => "SSD".into(),
         Some(false) => "HDD".into(),
         None if info.removable => label("performance.disk.removableMedia"),
-        // Match Task Manager's default presentation; iSCSI often reports no media kind.
-        None if info.bus == "iscsi" => "HDD".into(),
         None => String::new(),
     };
     [
@@ -56,14 +54,16 @@ mod tests {
     use argus_core::hardware::DiskInfo;
 
     #[test]
-    fn iscsi_bus_is_shown_without_changing_the_media_kind() {
+    fn iscsi_bus_is_shown_without_inventing_an_unknown_media_kind() {
         let mut disk = DiskInfo::default();
         disk.bus = "iscsi";
         disk.ssd = Some(true);
 
         assert_eq!(disk_kind(&disk), "SSD (iSCSI)");
-        disk.ssd = None;
+        disk.ssd = Some(false);
         assert_eq!(disk_kind(&disk), "HDD (iSCSI)");
+        disk.ssd = None;
+        assert_eq!(disk_kind(&disk), "(iSCSI)");
     }
 }
 

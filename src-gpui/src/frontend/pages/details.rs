@@ -2020,8 +2020,6 @@ fn disk_kind(info: &argus_core::hardware::DiskInfo) -> String {
         Some(true) => "SSD".to_owned(),
         Some(false) => "HDD".to_owned(),
         None if info.removable => label("performance.disk.removableMedia"),
-        // Match Task Manager's default presentation; iSCSI often reports no media kind.
-        None if info.bus == "iscsi" => "HDD".to_owned(),
         None => String::new(),
     };
     joined_with(
@@ -2078,8 +2076,10 @@ mod tests {
         assert_eq!(disk_kind(&disk), "SSD (NVMe)");
         disk.bus = "iscsi";
         assert_eq!(disk_kind(&disk), "SSD (iSCSI)");
-        disk.ssd = None;
+        disk.ssd = Some(false);
         assert_eq!(disk_kind(&disk), "HDD (iSCSI)");
+        disk.ssd = None;
+        assert_eq!(disk_kind(&disk), "(iSCSI)");
         assert_eq!(joined(["a".into(), String::new(), "b".into()]), "a · b");
     }
 }
