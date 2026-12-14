@@ -1634,6 +1634,8 @@ impl Worker {
         let stand_in = self.host.as_ref().is_some_and(|host| host.stand_in);
         let primary = self.host.as_ref().is_none_or(|host| host.primary);
         let geometry = self.geometry(host, bar, scale, stand_in, primary);
+        let place = if dock.is_some() { TaskbarPlace::Tray } else { state.place };
+        let base_offsets = if dock.is_some() { TaskbarOffsets::default() } else { state.offsets };
         let Some(painter) = &self.painter else {
             return;
         };
@@ -1665,10 +1667,10 @@ impl Worker {
         // the side it lay on as it began.
         let adjusting = self.adjusting.as_ref().map(|adjusting| adjusting.side);
         let offsets = match (adjusting, &self.adjusting) {
-            (Some(Some(side)), Some(moved)) => state.offsets.with(side, moved.offset),
-            _ => state.offsets,
+            (Some(Some(side)), Some(moved)) => base_offsets.with(side, moved.offset),
+            _ => base_offsets,
         };
-        let found = rooms(&geometry, state.place).into_iter().find_map(|room| {
+        let found = rooms(&geometry, place).into_iter().find_map(|room| {
             let offset = pixels(offsets.of(room.side()));
             if room.narrows
                 && let Some(buttons) = geometry.classic_buttons
@@ -1741,10 +1743,10 @@ impl Worker {
                 .collect::<Vec<_>>();
             self.set_cut(&all);
             self.hide();
-            self.note_place(&geometry, state.place, None);
+            self.note_place(&geometry, place, None);
             return;
         };
-        self.note_place(&geometry, state.place, Some(at_end));
+        self.note_place(&geometry, place, Some(at_end));
         self.set_cut(&layout.cut);
         let Some(window) = self.attach(host) else {
             self.classic.restore();
