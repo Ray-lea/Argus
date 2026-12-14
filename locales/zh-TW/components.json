@@ -260,6 +260,12 @@
       "tray": "系統匣旁",
       "start": "工作列左側"
     },
+    "host": {
+      "title": "主機",
+      "desc": "選擇監控器的顯示位置。RustyFiles 執行時，會在其 Dock 中預留專用位置。",
+      "windows": "Windows 工作列",
+      "rustyFiles": "RustyFiles Dock"
+    },
     "display": {
       "title": "顯示器",
       "desc": "所選顯示器未連接或未顯示工作列時，顯示在主顯示器上。",
