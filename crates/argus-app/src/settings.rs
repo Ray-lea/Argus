@@ -805,6 +805,7 @@ mod tests {
             },
             taskbar_monitor: TaskbarMonitor {
                 enabled: true,
+                host: TaskbarHost::RustyFiles,
                 metrics: vec![
                     Reading::from(Metric::GpuTemperature),
                     Reading::parse(
