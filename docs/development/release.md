@@ -16,6 +16,7 @@
 | [`winget.yml`](#winget) | 手动运行、稳定版发布完成后调用 | 生成、校验并向 `microsoft/winget-pkgs` 提交 WinGet 清单 |
 | [`comment-guard.yml`](#comment-guard) | 发表或编辑 issue、拉取请求与讨论的评论 | 折叠要求运行“下载并直接执行”命令的评论，并在该处警告 |
 | [`issue-triage.yml`](#issue-triage) | 打开、编辑、标记或关闭 issue 与拉取请求，以及发表评论 | 维护状态标签、执行评论指令、提示缺截图与冲突 |
+| [`issue-ai.yml`](#issue-ai) | 新建 issue、手动指定编号 | 查重、查找可能的修复提交、推荐领域标签并生成摘要 |
 
 日常提交与普通分支推送前，按改动范围完成相关验证；已覆盖当前改动的结果可复用，纯文档修改核对内容与相关链接即可。正式发布前运行 `start.bat check`，并用 `node scripts/notices.mjs --check` 核对第三方许可声明。
 
@@ -208,6 +209,68 @@ node scripts/issue-triage.mjs backfill --repo Ray-lea/Argus --dry-run
 ```
 
 确认输出无误后去掉 `--dry-run` 即可执行回填；`backfill` 只为非维护者创建的打开条目补标签，不发送评论。
+
+### issue-ai
+
+[`issue-ai.yml`](../../.github/workflows/issue-ai.yml) 为新 issue 查重并分诊。手动运行时在 `issue` 中填写编号。模型只给出判断，脚本校验候选编号、提交、标签和缺失信息，再按仓库配置决定是否写回。状态标签和维护者指令仍由 [issue-triage](#issue-triage) 处理。
+
+#### 配置与限量
+
+在仓库的 Actions 设置中添加 Secret `OPENAI_API_KEY` 和变量 `ISSUE_AI_MODE`。变量控制运行方式。
+
+| `ISSUE_AI_MODE` | 调用模型 | 写回范围 |
+| --- | --- | --- |
+| `dry` | 是，产生费用 | 仅生成运行摘要 |
+| `live` | 是，产生费用 | 生成运行摘要，按条件添加标签和评论 |
+| 其他值或未设置 | 否 | 跳过任务 |
+
+脚本跳过机器人或维护者创建的 issue、已关闭或带 `duplicate` 的 issue 及拉取请求。按 UTC 创建日期和编号排序，每天处理前 30 个外部用户新建的 issue，每位作者最多 3 个。手动重跑也检查创建当日的顺序，重复调用会再次计费。
+
+`judge` 将标题、清理后的正文、候选标题和最新发布后默认分支上的 `fix`、`perf` 提交首行发给 OpenAI。候选池取打开或近 180 天内关闭的 issue，按编号倒序取前 500 个。首轮最多选出 8 个，第二轮再提供这些候选的正文。两轮均使用 `gpt-6.3-astra`，关闭存储且不提供工具。
+
+`apply` 使用工作流自带的令牌，运行时不传入 OpenAI 密钥。`live` 仅在尚无 `area:*` 标签时添加最多 2 个领域标签。存在高置信度重复项时，添加 `possible-duplicate`，用双语模板列出最多 3 个候选的编号和 GitHub 标题。每个 issue 仅评论一次，维护者复核后决定是否关闭。
+
+摘要包含分类、领域、重复与相关项、可能的修复提交、缺失信息、丢弃记录、token 用量和估算费用。修复判断与缺失信息仅供维护者参考。脚本不更改状态标签，也不关闭 issue。
+
+#### 单项运行
+
+本地用 `--repo` 指定仓库，也可设置 `GITHUB_REPOSITORY`。`judge` 从环境变量读取 `GH_TOKEN` 和 `OPENAI_API_KEY`，将结果写入 `--out` 指定的文件。`--effort` 可选 `low` 或 `medium`，默认为 `medium`。
+
+```powershell
+node scripts/issue-ai.mjs judge --repo Ray-lea/Argus --issue 412 --out target/issue-ai.json
+```
+
+用 `apply` 读取同一份结果。以下命令在控制台显示摘要。Actions 将摘要写入 `GITHUB_STEP_SUMMARY`。
+
+```powershell
+$env:ISSUE_AI_MODE = "dry"
+node scripts/issue-ai.mjs apply --repo Ray-lea/Argus --in target/issue-ai.json
+```
+
+> [!CAUTION]
+> 将 `ISSUE_AI_MODE` 设为 `live` 后，`apply` 会使用 `GH_TOKEN` 在仓库中添加标签和公开评论。工作流使用内置的 `github.token`。
+
+#### 历史回测
+
+`backtest` 用 `--issues` 指定编号，或用 `--sample dup:3,other:2` 选取 3 个正例和 2 个反例。设置 `GH_TOKEN` 后，脚本从 GitHub GraphQL 读取关闭原因为 `DUPLICATE` 且有 `duplicateOf` 的正例。反例取已完成或带 `confirmed` 的非重复项。两组均按编号倒序选取。
+
+`--dry-run` 只估算两轮输入的字符数和 token 数，第二轮使用候选池前 8 项。此模式无需 OpenAI 密钥。公开仓库可匿名试跑，正例按关闭原因近似选取，受 GitHub 匿名请求限额约束。
+
+```powershell
+node scripts/issue-ai.mjs backtest --repo Ray-lea/Argus --sample dup:3,other:2 --dry-run
+```
+
+> [!WARNING]
+> 省略 `--dry-run` 会将样本发送给 OpenAI 并产生费用。正式回测需要 `GH_TOKEN` 和 `OPENAI_API_KEY`，全程不写回 GitHub。
+
+```powershell
+node scripts/issue-ai.mjs backtest --repo Ray-lea/Argus --issues 412,411 --effort low
+node scripts/issue-ai.mjs backtest --repo Ray-lea/Argus --sample dup:3,other:2 --effort medium
+```
+
+回测仅考虑编号较小的 issue，按目标创建时间还原 180 天窗口。当时尚未关闭的候选按打开处理。提交取此前最近的 `v*` 发布到目标创建时的记录。正文使用当前版本，后续编辑可能影响判断。
+
+`--cache` 默认将 GitHub 数据保存在 `target/issue-ai-cache/`。重复运行复用缓存，刷新时可指定新目录。`--out` 默认指向 `target/issue-ai-backtest/`。`results.json` 保存逐项结果，`summary.md` 汇总首轮召回率、重复命中率、高置信度误报率、领域标签一致率、用量和费用。
 
 ## 提交信息
 
