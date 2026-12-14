@@ -198,7 +198,7 @@ Sorun bildirmek, özellik önermek veya diğer kullanıcılarla deneyim paylaşm
 
 ## 🤝 Katkıda bulunma
 
-Sorun bildirimleri ve çekme istekleri memnuniyetle karşılanır; lütfen önce [katkı kılavuzunu](../.github/contributing/CONTRIBUTING.en.md) (İngilizce) okuyun. Güvenlik açıklarını [güvenlik politikasında](../.github/SECURITY.md) (Çince) açıklandığı şekilde gizli olarak bildirin.
+Sorun bildirimleri ve çekme istekleri memnuniyetle karşılanır; lütfen önce [katkı kılavuzunu](../.github/contributing/CONTRIBUTING.tr.md) okuyun. Güvenlik açıklarını [güvenlik politikasında](../.github/SECURITY.md) (Çince) açıklandığı şekilde gizli olarak bildirin.
 
 ## 🧭 Yol haritası
 
