@@ -31,8 +31,16 @@ const CARD_HORIZONTAL_PADDING: f32 = 40.;
 const SHORT_CARD: f32 = 640.;
 
 /// The selection marker follows the actual wrapped names, including when
-/// the rail is resized or the user changes the base font size.
-pub(super) fn row_height(title: &str, width: Pixels, window: &Window, cx: &App) -> Pixels {
+/// the rail is resized or the user changes the base font size. `lines` is
+/// how many lines of small text go under the name: its readings, and a
+/// GPU's or adapter's model above them.
+pub(super) fn row_height(
+    title: &str,
+    lines: usize,
+    width: Pixels,
+    window: &Window,
+    cx: &App,
+) -> Pixels {
     type StyleSig = (u32, u32, u32, SharedString);
     type HeightCache = (Option<StyleSig>, HashMap<u32, HashMap<String, Pixels>>);
     thread_local! {
@@ -46,6 +54,12 @@ pub(super) fn row_height(title: &str, width: Pixels, window: &Window, cx: &App) 
         cx.theme().font_family.clone(),
     );
     let width_bits = f32::from(width).to_bits();
+    let line_height = |size: Pixels| {
+        window.pixel_snap(theme::line_height().to_pixels(size.into(), window.rem_size()))
+    };
+    let below = line_height(theme::font(12.)) * lines as f32;
+    // The cache holds the name's height; the lines under it come after.
+    let row = |height: Pixels| px(ROW_HEIGHT).max(height + below + px(2. * ROW_PADDING + 2.));
     if let Some(cached) = HEIGHTS.with(|cache| {
         let mut cache = cache.borrow_mut();
         if cache.0.as_ref() != Some(&sig) {
@@ -57,11 +71,8 @@ pub(super) fn row_height(title: &str, width: Pixels, window: &Window, cx: &App) 
             .get(&width_bits)
             .and_then(|by_title| by_title.get(title).copied())
     }) {
-        return cached;
+        return row(cached);
     }
-    let line_height = |size: Pixels| {
-        window.pixel_snap(theme::line_height().to_pixels(size.into(), window.rem_size()))
-    };
     let title_line = line_height(size);
     let run = theme::text_run(title, theme::LABEL_WEIGHT, cx);
     let height = window
@@ -70,8 +81,7 @@ pub(super) fn row_height(title: &str, width: Pixels, window: &Window, cx: &App) 
         .map_or(title_line, |lines| {
             lines.iter().map(|line| line.size(title_line).height).sum()
         });
-    let result =
-        px(ROW_HEIGHT).max(height + line_height(theme::font(12.)) + px(2. * ROW_PADDING + 2.));
+    let result = height;
     HEIGHTS.with(|cache| {
         let mut cache = cache.borrow_mut();
         let total: usize = cache.1.values().map(HashMap::len).sum();
@@ -84,7 +94,7 @@ pub(super) fn row_height(title: &str, width: Pixels, window: &Window, cx: &App) 
             .or_default()
             .insert(title.to_owned(), result);
     });
-    result
+    row(result)
 }
 
 #[derive(Clone)]
@@ -99,6 +109,18 @@ pub(in crate::frontend::pages::performance) struct Device {
     pub(in crate::frontend::pages::performance) stable: String,
     /// A disk's number and first drive letter, which the list can order disks by.
     pub(in crate::frontend::pages::performance) disk: Option<(u64, Option<String>)>,
+}
+
+impl Device {
+    /// The model a GPU or network adapter shows under its name, as Windows
+    /// Task Manager lists them (issues #374, #480): the name alone tells
+    /// neither two GPUs nor two adapters apart. None where it has none, or
+    /// where it is the name itself.
+    pub(in crate::frontend::pages::performance) fn model_line(&self) -> Option<&str> {
+        let model = self.model.trim();
+        (matches!(self.kind, "gpu" | "network") && !model.is_empty() && model != self.title.trim())
+            .then_some(model)
+    }
 }
 
 pub(in crate::frontend::pages::performance) fn available_devices(
@@ -953,7 +975,13 @@ impl Desktop {
             .zip(&presence)
             .map(|(device, presence)| {
                 if *presence > 0. {
-                    row_height(&device.title, title_width, window, cx)
+                    row_height(
+                        &device.title,
+                        1 + usize::from(device.model_line().is_some()),
+                        title_width,
+                        window,
+                        cx,
+                    )
                 } else {
                     px(0.)
                 }
@@ -1136,6 +1164,13 @@ impl Desktop {
                         .font_weight(theme::LABEL_WEIGHT)
                         .child(device.title.clone()),
                 )
+                .children(device.model_line().map(|model| {
+                    div()
+                        .text_size(theme::font(12.))
+                        .text_color(p.muted)
+                        .truncate()
+                        .child(model.to_owned())
+                }))
                 .child(
                     div()
                         .text_size(theme::font(12.))
