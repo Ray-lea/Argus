@@ -757,6 +757,9 @@ impl Desktop {
         self.charts.sensor_layout.observe(&snapshot.hardware);
         self.work.timeline_us += start.elapsed().as_micros() as u64;
         let previous = self.snapshot.replace(snapshot);
+        if previous.is_none() {
+            crate::startup_timeline::mark(crate::startup_timeline::Step::FirstSnapshotAccepted);
+        }
         self.refresh_device_picker_after_snapshot(previous.as_deref());
         self.process.leaks = Arc::new(leaks);
         self.notice_service_stop(

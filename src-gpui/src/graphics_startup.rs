@@ -16,13 +16,17 @@ struct Startup {
     software: bool,
 }
 
+fn marker_path(dir: &Path) -> PathBuf {
+    dir.join(concat!(
+        "graphics-start-",
+        env!("CARGO_PKG_VERSION"),
+        ".pending"
+    ))
+}
+
 impl Startup {
     fn begin(dir: &Path) -> Self {
-        let marker = dir.join(concat!(
-            "graphics-start-",
-            env!("CARGO_PKG_VERSION"),
-            ".pending"
-        ));
+        let marker = marker_path(dir);
         // Never open an existing file for writing, or follow a final symlink.
         match fs::File::create_new(&marker) {
             Ok(_) => Self {

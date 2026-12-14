@@ -116,6 +116,38 @@ pub(crate) fn adapter_target(adapter: &IDXGIAdapter1) -> Option<gpui::WindowsAda
     Some(target_of(&desc).1)
 }
 
+/// Predict only the first candidate. Calling the compatibility filter here
+/// would recursively start the very probe the host is preparing. Selection
+/// still validates the actual adapter, including after a topology change.
+pub fn presentation_candidate(request: gpui::WindowsGraphicsRequest) -> Option<(u32, u64)> {
+    let factory = unsafe { CreateDXGIFactory1::<IDXGIFactory1>() }.ok()?;
+    let mut targets = Vec::new();
+    let mut luids = Vec::new();
+    for index in 0.. {
+        let Ok(adapter) = (unsafe { factory.EnumAdapters1(index) }) else {
+            break;
+        };
+        let desc = unsafe { adapter.GetDesc1() }.ok()?;
+        let luid = luid_key(desc.AdapterLuid);
+        match request {
+            gpui::WindowsGraphicsRequest::Auto => return Some((desc.VendorId, luid)),
+            gpui::WindowsGraphicsRequest::Software => return None,
+            gpui::WindowsGraphicsRequest::Adapter(_) => {
+                let (hardware, target) = target_of(&desc);
+                if hardware {
+                    targets.push(target);
+                    luids.push(luid);
+                }
+            }
+        }
+    }
+    let gpui::WindowsGraphicsRequest::Adapter(preferred) = request else {
+        return None;
+    };
+    let chosen = preferred.select(&targets)?;
+    Some((targets[chosen].vendor_id, luids[chosen]))
+}
+
 pub(crate) fn list_hardware_adapters() -> Vec<gpui::WindowsAdapterInfo> {
     let Ok(factory) = (unsafe { CreateDXGIFactory1::<IDXGIFactory1>() }) else {
         return Vec::new();

@@ -454,6 +454,7 @@ impl WindowsPlatform {
     /// Creates the DirectX devices that windows draw with, and starts vsync.
     fn attach_gpu(&self) -> Result<()> {
         let devices = DirectXDevices::new().context("Creating DirectX devices")?;
+        crate::ui_activity::mark(crate::ui_activity::Milestone::DeviceReady);
         *self.inner.state.directx_devices.borrow_mut() = Some(devices);
         self.begin_vsync_thread();
         Ok(())
@@ -956,6 +957,7 @@ impl Platform for WindowsPlatform {
                 self.adopt_replacement_devices(devices);
             }
         })?;
+        crate::ui_activity::mark(crate::ui_activity::Milestone::WindowCreated);
         let handle = window.get_raw_handle();
         self.raw_window_handles.write().push(TrackedWindow {
             handle: handle.into(),

@@ -24,6 +24,7 @@ use windows::core::Interface;
 
 #[path = "adapter_selection.rs"]
 mod adapter_selection;
+pub use adapter_selection::presentation_candidate;
 pub(crate) use adapter_selection::{adapter_target, list_hardware_adapters, log_renderer_change};
 #[path = "device_fallback.rs"]
 pub(crate) mod device_fallback;

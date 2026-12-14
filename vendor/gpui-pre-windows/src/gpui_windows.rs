@@ -20,6 +20,7 @@ mod presentation_probe;
 mod system_notifications;
 mod system_settings;
 mod touch;
+pub mod ui_activity;
 mod util;
 mod vsync;
 mod window;
@@ -43,6 +44,7 @@ pub(crate) use vsync::*;
 pub(crate) use window::*;
 pub(crate) use wrapper::*;
 
+pub use directx_devices::presentation_candidate;
 pub use platform::WindowsPlatform;
 pub use presentation_probe::probe_hwnd_presentation;
 

@@ -1,5 +1,9 @@
 # Argus patches
 
+`src/ui_activity.rs` gives the host device and window milestones for its startup timeline, including replacement devices from `device_fallback.rs`.
+
+`src/adapter_selection.rs` exposes the first DXGI candidate for background presentation testing. It uses the existing preferred-slot selection and skips the host filter during this lookup. Only the filter on the actual device decides whether to use the result.
+
 `src/adapter_selection.rs` applies the host's driver compatibility filter before Direct3D device creation and when listing selectable hardware. Automatic selection, explicit requests, retries and device recovery skip rejected adapters without changing the request. Software adapters remain eligible. For NVIDIA Smooth Motion (#357), a separate process runs `src/presentation_probe.rs` on the requested LUID, exercises DirectXRenderer on a hidden HWND at two sizes and checks for device loss. Only a successful hardware run qualifies that adapter for the host.
 
 For initially hidden popups, `src/popup_size.rs` passes an estimate of the requested size to `CreateWindowExW` so the first hidden paint of a desktop monitor or tray flyout can use a small swap chain. The native origin keeps its default. Final client sizing and placement still follow the measured border and display scale.

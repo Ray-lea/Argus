@@ -6,9 +6,9 @@ use std::time::{Duration, Instant};
 
 use crate::native_runtime::Host;
 use windows::Win32::Foundation::{
-    CloseHandle, ERROR_INVALID_DATA, ERROR_INVALID_PARAMETER, ERROR_TIMEOUT, GetLastError, HANDLE,
-    HWND, LPARAM, LRESULT, SetLastError, WAIT_ABANDONED, WAIT_OBJECT_0, WAIT_TIMEOUT, WIN32_ERROR,
-    WPARAM,
+    CloseHandle, ERROR_INVALID_DATA, ERROR_INVALID_PARAMETER, ERROR_INVALID_WINDOW_HANDLE,
+    ERROR_TIMEOUT, GetLastError, HANDLE, HWND, LPARAM, LRESULT, SetLastError, WAIT_ABANDONED,
+    WAIT_OBJECT_0, WAIT_TIMEOUT, WIN32_ERROR, WPARAM,
 };
 use windows::Win32::Security::{
     GetSidSubAuthority, GetSidSubAuthorityCount, GetTokenInformation, TOKEN_MANDATORY_LABEL,
@@ -32,6 +32,17 @@ use windows::core::{Error, PCWSTR, Result};
 
 const MESSAGE: usize = 1542;
 const MAX_MESSAGE: usize = 64 * 1024;
+const RETIRING: LRESULT = LRESULT(2);
+
+// A retiring owner refused the packet before calling the handler, or its
+// HWND disappeared between discovery and send. Neither case delivered it.
+fn retry_delivery(sent: bool, reply: usize, error: WIN32_ERROR) -> bool {
+    if sent {
+        reply == RETIRING.0 as usize
+    } else {
+        error == ERROR_INVALID_WINDOW_HANDLE
+    }
+}
 
 #[cfg(test)]
 mod integrity_tests;
@@ -249,6 +260,10 @@ fn acquire_with_timeout(
                 let code = unsafe { GetLastError() };
                 if code.0 == 0 { ERROR_TIMEOUT } else { code }
             };
+            if retry_delivery(sent.0 != 0, reply, error) && started.elapsed() < timeout {
+                std::thread::sleep(Duration::from_millis(20));
+                continue;
+            }
             // A timed-out send can still be delivered later. Never replay it;
             // only retry ownership if the receiving process has exited.
             match unsafe { WaitForSingleObject(handle.0, 0) } {
@@ -309,6 +324,9 @@ unsafe extern "system" fn receive(
         let bytes =
             unsafe { std::slice::from_raw_parts(packet.lpData.cast(), packet.cbData as usize) };
         if let Some(args) = decode(bytes) {
+            if crate::task_manager_start::exiting() {
+                return RETIRING;
+            }
             unsafe {
                 (*data)(args);
             }
@@ -472,6 +490,20 @@ mod tests {
                 .is_some()
         );
     }
+    #[test]
+    fn retry_only_a_refused_or_undeliverable_activation() {
+        assert!(retry_delivery(
+            true,
+            RETIRING.0 as usize,
+            ERROR_INVALID_DATA
+        ));
+        assert!(retry_delivery(false, 0, ERROR_INVALID_WINDOW_HANDLE));
+        assert!(!retry_delivery(true, 1, ERROR_INVALID_DATA));
+        assert!(!retry_delivery(true, 0, ERROR_INVALID_DATA));
+        assert!(!retry_delivery(false, 0, ERROR_TIMEOUT));
+        assert!(!retry_delivery(false, RETIRING.0 as usize, ERROR_TIMEOUT));
+    }
+
     #[test]
     fn activation_payload_is_bounded_and_compatible_with_older_windows_clients() {
         assert_eq!(
