@@ -387,10 +387,14 @@ impl TableDelegate for NativeTable {
         }
         let p = Palette::current(cx);
         let owner = self.owner.clone();
-        let (message, clear) = self
+        let (message, clear, anchors) = self
             .owner
             .upgrade()
-            .map(|owner| owner.read(cx).empty_message())
+            .map(|owner| {
+                let app = owner.read(cx);
+                let (message, clear) = app.empty_message();
+                (message, clear, Some(app.nav.anchors.clone()))
+            })
             .unwrap_or_default();
         div()
             .size_full()
@@ -403,33 +407,62 @@ impl TableDelegate for NativeTable {
             .child(message)
             .when_some(clear, |d, text| {
                 d.child(
-                    Button::new("table-clear-filter")
-                        .px_3()
-                        .h(px(32.))
-                        .rounded(px(4.))
-                        .border_1()
-                        .border_color(p.stroke)
-                        .bg(p.control)
-                        .text_color(p.ink)
-                        .hover(move |s| s.bg(p.hover))
-                        .child(text)
-                        .on_click(move |_, window, cx| {
-                            let owner = owner.clone();
-                            window.defer(cx, move |window, cx| {
-                                let _ = owner.update(cx, |this, cx| {
-                                    if matches!(this.nav.page, Page::Processes | Page::Network) {
-                                        this.prefs
-                                            .set(visibility::preference(this.nav.page), false);
-                                    }
-                                    if this.nav.page == Page::Processes {
-                                        this.prefs.set(argus_view_logic::featured::ONLY, false);
-                                    }
-                                    this.clear_search(window, cx);
-                                    let page = this.nav.page;
-                                    this.clear_filters(page, cx);
-                                });
-                            });
-                        }),
+                    div()
+                        .relative()
+                        .child(
+                            Button::new("table-clear-filter")
+                                .px_3()
+                                .h(px(32.))
+                                .rounded(px(4.))
+                                .border_1()
+                                .border_color(p.stroke)
+                                .bg(p.control)
+                                .text_color(p.ink)
+                                .hover(move |s| s.bg(p.hover))
+                                .child(text)
+                                .on_click(move |_, window, cx| {
+                                    let owner = owner.clone();
+                                    window.defer(cx, move |window, cx| {
+                                        let _ = owner.update(cx, |this, cx| {
+                                            // The button does what its label says
+                                            // (`empty_message`): "Show all processes"
+                                            // leaves only the featured filter, and
+                                            // "Clear search" keeps it.
+                                            if this.featured_none_running() {
+                                                this.set_featured_only(false, window, cx);
+                                                return;
+                                            }
+                                            if matches!(
+                                                this.nav.page,
+                                                Page::Processes | Page::Network
+                                            ) && this
+                                                .prefs
+                                                .get(visibility::preference(this.nav.page), false)
+                                            {
+                                                this.prefs.set(
+                                                    visibility::preference(this.nav.page),
+                                                    false,
+                                                );
+                                                // "Show all and clear filters".
+                                                if this.nav.page == Page::Processes {
+                                                    this.prefs.set(
+                                                        argus_view_logic::featured::ONLY,
+                                                        false,
+                                                    );
+                                                }
+                                            }
+                                            this.clear_search(window, cx);
+                                            let page = this.nav.page;
+                                            this.clear_filters(page, cx);
+                                        });
+                                    });
+                                }),
+                        )
+                        // Tests press it there (`clickAnchor`).
+                        .children(
+                            anchors
+                                .map(|anchors| layout::anchor_probe("table-clear-filter", anchors)),
+                        ),
                 )
             })
             .into_any_element()

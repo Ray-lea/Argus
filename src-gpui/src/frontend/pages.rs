@@ -772,12 +772,28 @@ impl Desktop {
                 child = next;
             }
         }
-        // The category of the row it is listed in: its app's, in the apps view.
+        // The category of the row it is listed in: its app's, in the apps view,
+        // from the members the list shows (as `process_rows` files the row).
         let section = match self.snapshot.as_deref() {
             Some(snapshot) if self.process.view == ProcessView::Apps => {
                 let keys = model::AppKeys::of(&snapshot.processes);
                 let (key, _) = model::split_scope(&app);
-                model::SectionKind::of(keys.members(&snapshot.processes, key))
+                let rules = self.visibility_rules(Page::Processes);
+                let featured = self.featured_filter();
+                let shown: Vec<&argus_core::ProcessRow> = keys
+                    .members(&snapshot.processes, key)
+                    .filter(|p| {
+                        rules.as_ref().is_none_or(|rules| !rules.hides_process(p))
+                            && featured
+                                .as_ref()
+                                .is_none_or(|featured| featured.features(p))
+                    })
+                    .collect();
+                if shown.is_empty() {
+                    model::SectionKind::of([process])
+                } else {
+                    model::SectionKind::of(shown)
+                }
             }
             _ => model::SectionKind::of([process]),
         };

@@ -31,15 +31,35 @@ impl Desktop {
         self.featured_only().then(|| self.featured())
     }
 
+    /// Whether the process list is empty because no featured process runs:
+    /// the filter is on, no search narrows the list, and the sample has no
+    /// featured process at all (one the visibility rules hide would count).
+    pub(in crate::frontend) fn featured_none_running(&self) -> bool {
+        self.nav.page == Page::Processes
+            && !self.process.searching()
+            && self.featured_filter().is_some_and(|featured| {
+                !self
+                    .snapshot
+                    .as_ref()
+                    .is_some_and(|snapshot| snapshot.processes.iter().any(|p| featured.features(p)))
+            })
+    }
+
     fn save_featured(&mut self, featured: &Featured, cx: &mut Context<Self>) {
         self.prefs.set(PREFERENCE, featured.names());
         if self.featured_only() {
+            // The last entry removed: an empty list would filter out every
+            // process, so the page shows them all again.
+            if featured.is_empty() {
+                self.prefs.set(ONLY, false);
+            }
             self.rebuild_rows(false, cx);
         }
         cx.notify();
     }
 
     /// Adds `names` to the featured processes, or with false removes them.
+    /// Names to add go in together or, past the limit, not at all.
     pub(in crate::frontend) fn set_featured_names(
         &mut self,
         names: &[String],
@@ -47,6 +67,9 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         let mut featured = self.featured();
+        if keep && !featured.fits(names) {
+            return;
+        }
         let mut changed = false;
         for name in names {
             changed |= if keep {
@@ -136,7 +159,8 @@ impl Desktop {
             .cloned()
             .collect();
         if exact.is_empty() {
-            let full = featured.names().len() >= argus_view_logic::featured::LIMIT;
+            // An app's programs go in together, so all of them must fit.
+            let full = !featured.fits(&names);
             MenuItem::new(
                 label("processes.featured.addProcess"),
                 FrontendAction::Feature(names, true),
@@ -183,29 +207,20 @@ impl Desktop {
             return;
         }
         let mut featured = self.featured();
-        let mut added = false;
-        let mut full = false;
-        for name in &names {
-            if featured.has(name) {
-                continue;
-            }
-            if featured.add(name) {
-                added = true;
-            } else {
-                full = true;
-            }
-        }
-        let error = if full {
+        // The names go in together, or none of them when they do not fit:
+        // the text box keeps them all for another try.
+        let error = if !featured.fits(&names) {
             Some(label("processes.featured.full"))
-        } else if !added {
+        } else if names.iter().all(|name| featured.has(name)) {
             Some(label("processes.featured.duplicate"))
         } else {
             None
         };
-        if added {
-            self.save_featured(&featured, cx);
-        }
         if error.is_none() {
+            for name in &names {
+                featured.add(name);
+            }
+            self.save_featured(&featured, cx);
             input.update(cx, |state, cx| state.set_value("", window, cx));
         }
         if let Some(modal) = &mut self.overlay.modal {

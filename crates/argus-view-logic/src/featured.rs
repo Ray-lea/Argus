@@ -83,6 +83,20 @@ impl Featured {
         true
     }
 
+    /// Whether adding all of `names` keeps the list within [`LIMIT`]: those
+    /// that are new (case aside, blank ones and repeats left out) fit in the
+    /// room left. Callers add a set of names whole or not at all.
+    pub fn fits(&self, names: &[String]) -> bool {
+        let mut new: Vec<String> = Vec::new();
+        for name in names.iter().filter_map(|name| normalize(name)) {
+            let folded = crate::search_fold::fold(&name);
+            if !self.folded.contains(&folded) && !new.contains(&folded) {
+                new.push(folded);
+            }
+        }
+        self.names.len() + new.len() <= LIMIT
+    }
+
     /// Removes the entry `name` (case aside). Whether the list changed.
     pub fn remove(&mut self, name: &str) -> bool {
         let Some(name) = normalize(name) else {
@@ -182,6 +196,24 @@ mod tests {
             featured.add(&format!("p{n}"));
         }
         assert_eq!(featured.names().len(), LIMIT);
+    }
+
+    #[test]
+    fn a_set_of_names_fits_whole_or_not_at_all() {
+        let mut featured = Featured::default();
+        for n in 0..LIMIT - 1 {
+            featured.add(&format!("p{n}"));
+        }
+        let one_new = |name: &str| vec![name.to_owned(), "P0".to_owned(), " ".to_owned()];
+        // One slot left: one new name fits, with entries already there aside.
+        assert!(featured.fits(&one_new("a.exe")));
+        // Repeats of one new name count once.
+        assert!(featured.fits(&["a.exe".into(), "A.EXE".into()]));
+        // Two new names do not.
+        assert!(!featured.fits(&["a.exe".into(), "b.exe".into()]));
+        featured.add("a.exe");
+        assert!(featured.fits(&["p1".into()]));
+        assert!(!featured.fits(&["c.exe".into()]));
     }
 
     #[test]
