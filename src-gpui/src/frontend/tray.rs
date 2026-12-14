@@ -1616,32 +1616,33 @@ impl Desktop {
                 ..Default::default()
             };
         }
-        let history = |key: &model::SeriesKey| -> Vec<f64> {
+        let history = |key: &model::SeriesKey, scale: f64| -> Vec<f64> {
             self.charts
                 .timeline
-                .points(key)
+                .samples
+                .get(key)
                 .map(|samples| {
                     let skip = samples.len().saturating_sub(HISTORY);
                     samples
-                        .into_iter()
+                        .iter()
                         .skip(skip)
-                        .map(|(_, value)| value.unwrap_or(0.))
+                        .map(|(_, value)| value.unwrap_or(0.) / scale)
                         .collect()
                 })
                 .unwrap_or_default()
         };
-        let network = history(&model::SeriesKey::TotalsNetwork);
+        let mut network = history(&model::SeriesKey::TotalsNetwork, 1.);
         let network_top = network.iter().copied().fold(1., f64::max);
+        for value in &mut network {
+            *value /= network_top;
+        }
         let units = ByteUnit::current();
         let gb = |bytes: f64| units.gigabytes(bytes);
         let tiles = [
             Tile {
                 figure: format!("{}%", f64::from(sys.cpu).round()),
                 detail: String::new(),
-                curve: history(&model::SeriesKey::SystemCpu)
-                    .iter()
-                    .map(|v| v / 100.)
-                    .collect(),
+                curve: history(&model::SeriesKey::SystemCpu, 100.),
                 device: "cpu".into(),
             },
             Tile {
@@ -1652,10 +1653,7 @@ impl Desktop {
                     gb(mem_total),
                     units.symbol(GIGA)
                 ),
-                curve: history(&model::SeriesKey::SystemMemUsed)
-                    .iter()
-                    .map(|v| v / mem_total)
-                    .collect(),
+                curve: history(&model::SeriesKey::SystemMemUsed, mem_total),
                 device: "memory".into(),
             },
             Tile {
@@ -1663,16 +1661,13 @@ impl Desktop {
                     .map(|g| format!("{}%", f64::from(g.util).round()))
                     .unwrap_or_else(|| label("format.missing")),
                 detail: String::new(),
-                curve: history(&model::SeriesKey::TotalsGpu)
-                    .iter()
-                    .map(|v| v / 100.)
-                    .collect(),
+                curve: history(&model::SeriesKey::TotalsGpu, 100.),
                 device: gpu.map_or_else(|| "cpu".into(), |g| format!("gpu:{}", g.info.id)),
             },
             Tile {
                 figure: format!("↓ {rx_text}"),
                 detail: format!("↑ {tx_text}"),
-                curve: network.iter().map(|v| v / network_top).collect(),
+                curve: network,
                 device: format!(
                     "nic:{}",
                     hw.nics

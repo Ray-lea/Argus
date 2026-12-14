@@ -24,6 +24,7 @@ impl Desktop {
         {
             self.act(FrontendAction::Page(page), window, cx);
         }
+        self.resume_process_rows(cx);
         let tray = info.from == "tray";
         let quiet = if tray {
             "notice.trayRate"

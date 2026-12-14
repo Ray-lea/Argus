@@ -884,14 +884,13 @@ impl Desktop {
             self.monitors.recent = Recent::default();
             return;
         }
-        let (metrics, curves, format, names, swapped) = (
-            taskbar.metrics.clone(),
-            taskbar.style == TaskbarStyle::Curves,
-            taskbar.format,
-            taskbar.names.clone(),
-            taskbar.swapped.clone(),
+        let mut shown = self.preview_gauges(&taskbar.metrics);
+        settle(
+            &mut self.monitors.heat,
+            &mut shown,
+            std::time::Instant::now(),
         );
-        let mut shown = self.monitor_gauges(&metrics);
+        let format = taskbar.format;
         write_values(
             &mut shown,
             &format,
@@ -899,15 +898,15 @@ impl Desktop {
             self.snapshot.as_ref().map(|snapshot| snapshot.seq),
         );
         // Only curves need the readings' recent values.
-        let timeline = curves.then_some(&self.charts.timeline);
+        let timeline = (taskbar.style == TaskbarStyle::Curves).then_some(&self.charts.timeline);
         let groups = with_swapped(
-            with_names(taskbar_groups(&shown, timeline), &shown, &names),
+            with_names(taskbar_groups(&shown, timeline), &shown, &taskbar.names),
             &shown,
-            &swapped,
+            &taskbar.swapped,
         );
         self.monitors.taskbar_rows = shown
             .iter()
-            .map(|gauge| TaskbarRow::of(gauge, &swapped))
+            .map(|gauge| TaskbarRow::of(gauge, &taskbar.swapped))
             .collect();
         if self.options.test {
             self.monitors.taskbar_values = shown
@@ -1082,9 +1081,9 @@ impl Desktop {
                 let _ = this.update(cx, |this, cx| this.sync_desk_monitor(cx));
             });
         } else if let Some(Open { view, .. }) = self.monitors.desk.clone() {
-            let settings = view.read(cx).settings.clone();
+            let settings = &view.read(cx).settings;
             let gauges = self.monitor_gauges(&settings.metrics);
-            let curves = self.desk_curves(&settings, &gauges);
+            let curves = self.desk_curves(settings, &gauges);
             view.update(cx, |view, cx| view.set_gauges(gauges, curves, cx));
         }
         self.refresh_taskbar_monitor();
