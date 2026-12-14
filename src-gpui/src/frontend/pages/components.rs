@@ -1449,7 +1449,7 @@ impl Desktop {
             looks
                 .into_iter()
                 .zip(keys)
-                .map(|(card, key)| card.folded(key, on && (monitor.host == crate::settings::TaskbarHost::Windows || (key != "taskbarDisplay" && key != "taskbarPlace")))),
+                .map(|(card, key)| card.folded(key, on)),
         );
         cards
     }
@@ -1834,7 +1834,7 @@ impl Desktop {
                 .map(|(card, key)| {
                     card.folded(
                         key,
-                        on && (key != "taskbarDisplay" || monitor.host == crate::settings::TaskbarHost::Windows),
+                        on && (monitor.host == crate::settings::TaskbarHost::Windows || (key != "taskbarDisplay" && key != "taskbarPlace")),
                     )
                 }),
         );
