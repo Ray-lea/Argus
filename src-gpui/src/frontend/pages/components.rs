@@ -1449,7 +1449,7 @@ impl Desktop {
             looks
                 .into_iter()
                 .zip(keys)
-                .map(|(card, key)| card.folded(key, on)),
+                .map(|(card, key)| card.folded(key, on && (key != "taskbarDisplay" || monitor.host == crate::settings::TaskbarHost::Windows))),
         );
         cards
     }
@@ -1807,7 +1807,7 @@ impl Desktop {
             self.taskbar_place_card(place, window, cx),
             self.setting_text(
                 "taskbarHost",
-                "WindowIcon",
+                "DisplayIcon",
                 "components.taskbar.host.title",
                 "components.taskbar.host.desc",
                 vec![host],
