@@ -47,13 +47,23 @@ unsafe extern "system" fn visit(hwnd: HWND, data: LPARAM) -> BOOL {
     let Some(y) = property(hwnd, Y_PROP) else { return BOOL(1) };
     let Some(width) = property(hwnd, WIDTH_PROP) else { return BOOL(1) };
     let Some(height) = property(hwnd, HEIGHT_PROP) else { return BOOL(1) };
+    let (Ok(x), Ok(y), Ok(width), Ok(height)) = (
+        i32::try_from(x),
+        i32::try_from(y),
+        i32::try_from(width),
+        i32::try_from(height),
+    ) else {
+        return BOOL(1);
+    };
     if x < 0 || y < 0 || width <= 0 || height <= 0 {
         return BOOL(1);
     }
+    let Some(right) = x.checked_add(width) else { return BOOL(1) };
+    let Some(bottom) = y.checked_add(height) else { return BOOL(1) };
     let mut client = RECT::default();
     if unsafe { GetClientRect(hwnd, &mut client) }.is_err()
-        || x + width > client.right as isize
-        || y + height > client.bottom as isize
+        || right > client.right
+        || bottom > client.bottom
     {
         return BOOL(1);
     }
@@ -61,15 +71,18 @@ unsafe extern "system" fn visit(hwnd: HWND, data: LPARAM) -> BOOL {
     if unsafe { ClientToScreen(hwnd, &mut origin) }.is_err() {
         return BOOL(1);
     }
+    let (Some(left), Some(top), Some(right), Some(bottom)) = (
+        origin.x.checked_add(x),
+        origin.y.checked_add(y),
+        origin.x.checked_add(right),
+        origin.y.checked_add(bottom),
+    ) else {
+        return BOOL(1);
+    };
     let dpi = unsafe { GetDpiForWindow(hwnd) }.max(96);
     let found = Host {
         hwnd,
-        glass: [
-            origin.x + x as i32,
-            origin.y + y as i32,
-            origin.x + (x + width) as i32,
-            origin.y + (y + height) as i32,
-        ],
+        glass: [left, top, right, bottom],
         scale: dpi as f32 / 96.0,
     };
     // SAFETY: data points to the live Option<Host> passed to EnumWindows.
