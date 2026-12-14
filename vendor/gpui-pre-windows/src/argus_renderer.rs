@@ -37,6 +37,16 @@ pub(crate) enum PresentOutcome {
     Busy,
 }
 
+/// GPUI assigns uniformly spaced depths to quads. Keep roughly four D16
+/// steps between neighbours, including the last quad and the trailing batch.
+fn full_depth_format(scale: f32) -> DXGI_FORMAT {
+    if scale >= 1.0 / 16_384.0 {
+        DXGI_FORMAT_D16_UNORM
+    } else {
+        DXGI_FORMAT_D32_FLOAT
+    }
+}
+
 pub(crate) fn is_device_lost_error(error: &anyhow::Error) -> bool {
     error.chain().any(|cause| {
         cause.downcast_ref::<windows::core::Error>().is_some_and(|err| {
@@ -1136,10 +1146,35 @@ impl DirectXRenderer {
         }
         let devices = self.devices.as_ref().context("devices missing")?;
         let resources = self.resources.as_mut().context("resources missing")?;
-        if resources.depth_stencil_view.is_none() {
-            let (_, view) =
-                create_depth_stencil_texture_and_view(&devices.device, self.width, self.height)?;
+        let scale = quad_depth_scale(quad_count);
+        let format = full_depth_format(scale);
+        // Only inspect the view for unusually dense frames. Once upgraded,
+        // keep D32 until the next resize or hide to avoid format churn.
+        let needs_upgrade = format == DXGI_FORMAT_D32_FLOAT
+            && resources.depth_stencil_view.as_ref().is_some_and(|view| {
+                let mut desc = D3D11_DEPTH_STENCIL_VIEW_DESC::default();
+                unsafe { view.GetDesc(&mut desc) };
+                desc.Format != format
+            });
+        if resources.depth_stencil_view.is_none() || needs_upgrade {
+            let (_, view) = create_depth_stencil_texture_and_view(
+                &devices.device,
+                self.width,
+                self.height,
+                format,
+            )?;
             resources.depth_stencil_view = view;
+            if chart_composition::diagnostics() {
+                let bits = if format == DXGI_FORMAT_D16_UNORM {
+                    16
+                } else {
+                    32
+                };
+                println!(
+                    "{{\"event\":\"gpu-depth-texture\",\"width\":{},\"height\":{},\"bits\":{bits},\"quads\":{quad_count}}}",
+                    self.width, self.height
+                );
+            }
         }
         let depth = resources
             .depth_stencil_view
@@ -1149,7 +1184,7 @@ impl DirectXRenderer {
             .globals
             .last_params
             .context("global parameters missing")?;
-        params.depth_scale = quad_depth_scale(quad_count);
+        params.depth_scale = scale;
         update_buffer(
             &devices.device_context,
             self.globals.global_params_buffer.as_ref().unwrap(),
@@ -1185,6 +1220,35 @@ impl DirectXRenderer {
                     .device_context
                     .OMSetRenderTargets(Some(slice::from_ref(&resources.render_target_view)), None);
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod full_depth_tests {
+    use super::{DXGI_FORMAT_D16_UNORM, DXGI_FORMAT_D32_FLOAT, full_depth_format};
+    use gpui::{quad_depth, quad_depth_scale};
+
+    #[test]
+    fn compact_depth_orders_every_quad_and_the_batch_after_the_last() {
+        let count = 16_383;
+        let scale = quad_depth_scale(count);
+        assert_eq!(full_depth_format(scale), DXGI_FORMAT_D16_UNORM);
+        let mut previous = 0;
+        for id in 0..=count as u32 {
+            let depth = (quad_depth(id, scale) * f32::from(u16::MAX)).round() as u16;
+            assert!(depth > previous, "quad {id} failed the strict depth test");
+            previous = depth;
+        }
+    }
+
+    #[test]
+    fn dense_frames_keep_full_precision() {
+        for count in [16_384, 65_535, 65_536, 1 << 24] {
+            assert_eq!(
+                full_depth_format(quad_depth_scale(count)),
+                DXGI_FORMAT_D32_FLOAT
+            );
         }
     }
 }
