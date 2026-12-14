@@ -284,7 +284,7 @@
       "io": "I/O transferido",
       "net": "Tráfego de rede",
       "gpu": "GPU média",
-      "gpuMem": "Pico mem. GPU",
+      "gpuMem": "Pico GPU ded.",
       "power": "Uso de energia",
       "seen": "Tempo registrado",
       "threads": "Threads",
