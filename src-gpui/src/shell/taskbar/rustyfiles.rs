@@ -25,7 +25,7 @@ const REQUEST_WIDTH: usize = 180;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) struct Host {
     pub hwnd: HWND,
-    /// The same slot in screen device pixels.
+    /// The reserved slot in host-client device pixels.
     pub slot_client: Option<[i32; 4]>,
 }
 
