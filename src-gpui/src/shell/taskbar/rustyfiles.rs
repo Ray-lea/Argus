@@ -24,6 +24,9 @@ const HEIGHT_PROP: windows::core::PCWSTR = w!("RustyFiles.Dock.GlassHeight");
 pub(super) struct Host {
     pub hwnd: HWND,
     /// The published glass rectangle in screen device pixels.
+    /// The published rectangle in host-client device pixels (left, top, right, bottom).
+    pub glass_client: [i32; 4],
+    /// The same rectangle in screen device pixels.
     pub glass: [i32; 4],
     /// Device pixels per logical 96-DPI pixel.
     pub scale: f32,
@@ -82,6 +85,7 @@ unsafe extern "system" fn visit(hwnd: HWND, data: LPARAM) -> BOOL {
     let dpi = unsafe { GetDpiForWindow(hwnd) }.max(96);
     let found = Host {
         hwnd,
+        glass_client: [x, y, right, bottom],
         glass: [left, top, right, bottom],
         scale: dpi as f32 / 96.0,
     };
