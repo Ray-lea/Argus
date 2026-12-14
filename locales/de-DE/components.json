@@ -260,6 +260,12 @@
       "tray": "Neben dem Infobereich",
       "start": "Linke Seite"
     },
+    "host": {
+      "title": "Host",
+      "desc": "Wähle aus, wo die Anzeige dargestellt wird. Während RustyFiles läuft, reserviert es dafür einen eigenen Bereich im Dock.",
+      "windows": "Windows-Taskleiste",
+      "rustyFiles": "RustyFiles-Dock"
+    },
     "display": {
       "title": "Bildschirm",
       "desc": "Ist der gewählte Bildschirm nicht verbunden oder zeigt er keine Taskleiste, erscheint die Anzeige auf dem Hauptbildschirm.",
