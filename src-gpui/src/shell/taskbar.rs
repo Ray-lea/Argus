@@ -1429,7 +1429,13 @@ impl Worker {
         let flags = self.shell_flags();
         if let Some(dock) = self.host.as_ref().and_then(|host| host.dock) {
             self.parts.rest();
-            return Geometry::rustyfiles(bar, dock.slot_screen.unwrap_or([0, 0, 0, 0]), scale);
+            let slot = dock.slot_client.map(|slot| [
+                bar[0].saturating_add(slot[0]),
+                bar[1].saturating_add(slot[1]),
+                bar[0].saturating_add(slot[2]),
+                bar[1].saturating_add(slot[3]),
+            ]);
+            return Geometry::rustyfiles(bar, slot.unwrap_or([0, 0, 0, 0]), scale);
         }
         let mut geometry = Geometry::read(host, bar, scale, stand_in, primary, flags);
         let content = geometry
@@ -1595,7 +1601,12 @@ impl Worker {
             }
             return;
         };
-        let slot = dock.and_then(|dock| dock.slot_screen);
+        let slot = dock.and_then(|dock| dock.slot_client).map(|slot| [
+            bar[0].saturating_add(slot[0]),
+            bar[1].saturating_add(slot[1]),
+            bar[0].saturating_add(slot[2]),
+            bar[1].saturating_add(slot[3]),
+        ]);
         if dock.is_some() && slot.is_none() {
             self.hide();
             return;
@@ -2827,7 +2838,7 @@ mod tests {
     #[test]
     fn new_readings_leave_a_missing_taskbar_to_be_looked_for_every_two_seconds() {
         use super::{
-            CHECK, Group, Look, Monitor, Shared, Sought, State, TaskbarOffsets, ValueFormat, Wake,
+            CHECK, Group, Look, Monitor, Shared, Sought, State, TaskbarHost, TaskbarOffsets, ValueFormat, Wake,
         };
         use argus_view_logic::taskbar_layout::Cell;
         use std::sync::atomic::AtomicIsize;
@@ -2886,6 +2897,7 @@ mod tests {
                     Look::default(),
                     display,
                     font,
+                    TaskbarHost::Windows,
                 );
                 wakes.push(Wake::Changed);
             }
