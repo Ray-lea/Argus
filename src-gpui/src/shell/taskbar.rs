@@ -70,6 +70,10 @@ use std::time::{Duration, Instant};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::Threading::{
+    OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
+    PROCESS_QUERY_LIMITED_INFORMATION,
+};
 use windows::Win32::UI::Controls::{HOVER_DEFAULT, WM_MOUSEHOVER, WM_MOUSELEAVE};
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
@@ -2662,11 +2666,66 @@ fn still_serves(primary: bool, wanted: &str) -> bool {
             .is_some_and(|display| display.primary == primary)
 }
 
+/// Whether a process image path names Windows Explorer.
+fn is_explorer_image(path: &str) -> bool {
+    path.rsplit(['\\', '/'])
+        .next()
+        .is_some_and(|name| name.eq_ignore_ascii_case("explorer.exe"))
+}
+
+/// Whether a taskbar window belongs to the Windows Explorer process.
+fn is_explorer_taskbar(window: HWND) -> bool {
+    let mut process_id = 0;
+    if unsafe { GetWindowThreadProcessId(window, Some(&mut process_id)) } == 0
+        || process_id == 0
+    {
+        return false;
+    }
+
+    let Ok(process) = (unsafe {
+        OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, process_id)
+    }) else {
+        return false;
+    };
+
+    let mut path = [0u16; 32_768];
+    let mut length = path.len() as u32;
+    let result = unsafe {
+        QueryFullProcessImageNameW(
+            process,
+            PROCESS_NAME_WIN32,
+            PWSTR(path.as_mut_ptr()),
+            &mut length,
+        )
+    };
+    unsafe {
+        let _ = CloseHandle(process);
+    }
+
+    result.is_ok()
+        && is_explorer_image(&String::from_utf16_lossy(&path[..length as usize]))
+}
+
+/// Finds the primary taskbar owned by Explorer, skipping proxy windows that
+/// register the same `Shell_TrayWnd` class.
+fn explorer_taskbar() -> Option<HWND> {
+    let mut after = None;
+    while let Ok(window) =
+        unsafe { FindWindowExW(None, after, w!("Shell_TrayWnd"), PCWSTR::null()) }
+    {
+        if is_explorer_taskbar(window) {
+            return Some(window);
+        }
+        after = Some(window);
+    }
+    None
+}
+
 /// The shell's taskbar on the display `wanted` names (the primary
 /// display's for none), or the primary display's while that display is away
 /// or shows no taskbar of its own.
 fn shell_taskbar(wanted: &str) -> Option<Found> {
-    let primary = unsafe { FindWindowW(w!("Shell_TrayWnd"), PCWSTR::null()) }.ok();
+    let primary = explorer_taskbar();
     let on_primary = |fallback| {
         primary.map(|window| Found {
             window,
