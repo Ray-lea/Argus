@@ -1,0 +1,17 @@
+{
+  "about": "历史页窄窗口中用 Shift+滚轮和横向滚轮将进程表滚到最右，分别截图核对此刻和区间的末列、表头与数据对齐、纵条位置。用 seg:history-table-mode:1 切换区间，inspect layout 检查 history.mode、tableScrollY 与 tableScrollMax，scrollTrace 记录横条的 offsetX 和 maxX。纵向滚到底后核对末行，放宽窗口核对横条消失。",
+  "window": [720, 840],
+  "steps": [
+    {"control":{"preference":{"history.split":0.34,"history.columns.moment":["cpu","mem","disk","net","gpu","power","threads","handles"],"history.columns.range":["cpu","cpuMax","mem","disk","net","gpu","power","seen","threads","handles"]},"motion":"off","uiMotion":"off","pointerOutside":true}},
+    {"control":{"page":"history","pointerOutside":true},"inspect":"layout","label":"moment","expect":{"history.mode":"moment","history.tableScrollY":0},"expectNot":{"history.tableScrollMax":0},"capture":"moment"},
+    {"control":{"scrollTrace":1000,"wheel":{"x":420,"y":690,"lines":-60,"shift":true}},"inspect":"layout","label":"moment-right","expectSame":{"history.tableScrollY":"moment"},"capture":"moment-right"},
+    {"control":{"wheel":{"x":420,"y":690,"lines":-600}},"inspect":"layout","label":"moment-bottom","expectNot":{"history.tableScrollY":0},"capture":"moment-last-row"},
+    {"control":{"wheel":{"x":420,"y":690,"lines":600}}},
+    {"control":{"wheel":{"x":420,"y":690,"linesX":60}}},
+    {"control":{"pointerOutside":true}},
+    {"control":{"clickAnchor":"seg:history-table-mode:1"},"inspect":"layout","label":"range","expect":{"history.mode":"range"},"capture":"range"},
+    {"control":{"scrollTrace":1000,"wheel":{"x":420,"y":690,"linesX":-60}},"inspect":"layout","label":"range-right","expectSame":{"history.tableScrollY":"range"},"capture":"range-right"},
+    {"control":{"pointerOutside":true}},
+    {"probe":"size 1280 840","capture":"range-wide"}
+  ]
+}
