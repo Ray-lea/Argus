@@ -533,6 +533,7 @@ mod tests {
             sessions: Vec::new(),
             leaks: Vec::new(),
             process_network: false,
+            local_network: Default::default(),
             windows: Vec::new(),
             processes: vec![ProcessRow {
                 pid: view.pid,

@@ -351,6 +351,7 @@ mod tests {
                 leaks: Vec::new(),
                 windows: Vec::new(),
                 process_network: false,
+                local_network: Default::default(),
             });
         }
         let live = unwrap_series(

@@ -8,7 +8,7 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::{fs::File, io::Read};
 
-use argus_core::{Snapshot, hardware::GpuPowerSource};
+use argus_core::{Snapshot, collector::LocalNetworkState, hardware::GpuPowerSource};
 use sha2::{Digest, Sha256};
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
 use windows::Win32::Security::{
@@ -157,11 +157,14 @@ fn hardware_label(value: &str) -> String {
 /// which answer a sample or more after the first, so its line follows when it
 /// turns up.
 pub fn log_hardware_once(s: &Snapshot) {
-    let (without, from) = network_step(WITHOUT_NETWORK.load(Ordering::Relaxed), s.process_network);
+    let (without, from) = network_step(WITHOUT_NETWORK.load(Ordering::Relaxed), s);
     // Only the sampling thread calls this.
     WITHOUT_NETWORK.store(without, Ordering::Relaxed);
     if let Some(sample) = from {
-        log::info!("per-process network: yes from sample {sample}");
+        log::info!(
+            "per-process network: yes from sample {sample}; local={:?}",
+            s.local_network
+        );
     }
     if HARDWARE_LOGGED.swap(true, Ordering::Relaxed) {
         return;
@@ -220,22 +223,28 @@ pub fn log_hardware_once(s: &Snapshot) {
         );
     }
     log::info!(
-        "devices: {} disk(s), {} with temperature; {} network adapter(s); {} battery(ies); per-process network: {}",
+        "devices: {} disk(s), {} with temperature; {} network adapter(s); {} battery(ies); per-process network: {}; local={:?}",
         hw.disks.len(),
         hw.disks.iter().filter(|d| d.temperature.is_some()).count(),
         hw.nics.len(),
         hw.batteries.len(),
-        if s.process_network {
+        if s.local_network == LocalNetworkState::Starting {
+            "starting"
+        } else if s.process_network {
             "yes"
         } else {
             "not in the first sample"
         },
+        s.local_network,
     );
 }
 
 /// The count of samples without per-process network after one more, and the
 /// sample (from 1) to report it from when it turned up after the first.
-fn network_step(without: u32, available: bool) -> (u32, Option<u32>) {
+fn network_step(without: u32, s: &Snapshot) -> (u32, Option<u32>) {
+    // The elevated host reserves the column before ETW starts. Only the
+    // sampler knows when the service has actually returned empty replies.
+    let available = s.process_network && s.local_network != LocalNetworkState::Starting;
     match (without, available) {
         (u32::MAX, _) => (u32::MAX, None),
         (0, true) => (u32::MAX, None),
@@ -328,19 +337,36 @@ mod tests {
 
     #[test]
     fn per_process_network_is_reported_when_it_turns_up() {
+        let local = Snapshot {
+            local_network: LocalNetworkState::Running,
+            process_network: true,
+            ..Default::default()
+        };
+        let mut pending = Snapshot {
+            local_network: LocalNetworkState::Starting,
+            process_network: true,
+            ..Default::default()
+        };
         // There in the first sample: the devices line says so, nothing more.
-        assert_eq!(network_step(0, true), (u32::MAX, None));
-        // Missing at first, there from the third sample: one line for it.
-        let (n, from) = network_step(0, false);
+        assert_eq!(network_step(0, &local), (u32::MAX, None));
+        // An elevated first snapshot can show the column before a local start.
+        assert_eq!(network_step(0, &pending), (1, None));
+        assert_eq!(network_step(1, &local), (u32::MAX, Some(2)));
+        pending.process_network = false;
+        let (n, from) = network_step(0, &pending);
         assert_eq!(from, None);
-        let (n, from) = network_step(n, false);
+        // The service is still preparing its first frame at sample two.
+        pending.local_network = LocalNetworkState::AccessDenied;
+        let (n, from) = network_step(n, &pending);
         assert_eq!(from, None);
-        let (n, from) = network_step(n, true);
+        pending.process_network = true;
+        let (n, from) = network_step(n, &pending);
         assert_eq!(from, Some(3));
         // Once only, whatever follows.
-        assert_eq!(network_step(n, false), (u32::MAX, None));
-        assert_eq!(network_step(n, true), (u32::MAX, None));
+        assert_eq!(network_step(n, &local), (u32::MAX, None));
+        pending.process_network = false;
+        assert_eq!(network_step(n, &pending), (u32::MAX, None));
         // Never there: the count stops short of the "was there" mark.
-        assert_eq!(network_step(u32::MAX - 1, false), (u32::MAX - 1, None));
+        assert_eq!(network_step(u32::MAX - 1, &pending), (u32::MAX - 1, None));
     }
 }

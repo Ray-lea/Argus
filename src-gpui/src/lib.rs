@@ -306,11 +306,16 @@ pub fn run() -> anyhow::Result<()> {
                         });
                     startup_timeline::mark(Step::CollectorBuilt);
                     if !test {
-                        let owned = collector.enable_process_network(
+                        collector.defer_process_network(
                             NETWORK_SESSION.get().expect("network identity initialized"),
+                            elevated,
+                            |owned| {
+                                NETWORK_OWNED.store(owned, Ordering::Release);
+                                if owned {
+                                    startup_timeline::mark(Step::NetworkReady);
+                                }
+                            },
                         );
-                        NETWORK_OWNED.store(owned, Ordering::Release);
-                        startup_timeline::mark(Step::NetworkReady);
                     }
                     collector
                 }
