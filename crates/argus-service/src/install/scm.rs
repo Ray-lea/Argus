@@ -5,7 +5,7 @@ use argus_core::tr;
 use windows::Win32::System::Registry::HKEY_LOCAL_MACHINE;
 use windows::Win32::System::Services::*;
 use windows::Win32::System::Threading::{OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject};
-use windows::core::{PCWSTR, PWSTR};
+use windows::core::{BOOL, PCWSTR, PWSTR};
 
 use super::tx::{IMAGE, image_name, same_path};
 use crate::registration::{SERVICES_KEY, Service, flush_key, note_state, open, orphaned};
@@ -17,11 +17,24 @@ pub(super) trait ScmControl {
     fn registered(&mut self) -> Result<Option<PathBuf>>;
     fn running(&mut self) -> Result<bool>;
     fn stop(&mut self) -> Result<()>;
+    /// Starts the service. It runs the image the registration names, so a
+    /// failure recovery restart the SCM had queued starts that one too: every
+    /// caller points the registration at the image it wants before it stops
+    /// anything (`change`), or replaces the image in place under a name that
+    /// never changes (`swap`).
     fn start(&mut self) -> Result<()>;
     /// Registers the service, naming `image`.
     fn create(&mut self, image: &Path) -> Result<()>;
     /// Makes the registration name `image`.
     fn point(&mut self, image: &Path) -> Result<()>;
+    /// Writes the SCM failure actions (`write_failure_actions`) to the
+    /// registration an update keeps.
+    fn set_failure_actions(&mut self);
+    /// Removes them (`clear_failure_actions`). An update that replaces the
+    /// image of a service it found stopped clears them first, and fails if the
+    /// SCM refuses: a replacement running with them in place could leave a
+    /// restart queued for the image a rollback puts back.
+    fn clear_failure_actions(&mut self) -> Result<()>;
     /// Deletes the registration. It may outlast the call, marked for
     /// deletion, while another program holds a handle to it.
     fn delete(&mut self) -> Result<()>;
@@ -151,6 +164,10 @@ const DENIED_WAIT: Duration = Duration::from_secs(30);
 const DENIED_RETRY: Duration = Duration::from_secs(2);
 
 pub(super) fn start(service: &Service) -> Result<()> {
+    // Running counts as started: the callers point the registration at the
+    // image they want before they get here, so whatever is up runs that image,
+    // whether this call, an earlier attempt of the caller or an SCM restart
+    // queued for a failure started it.
     if query(service)?.dwCurrentState == SERVICE_RUNNING {
         return Ok(());
     }
@@ -158,7 +175,14 @@ pub(super) fn start(service: &Service) -> Result<()> {
     let started = retry_denied(
         tries,
         || std::thread::sleep(DENIED_RETRY),
-        || unsafe { StartServiceW(service.0, None) }.map_err(win),
+        || match unsafe { StartServiceW(service.0, None) }.map_err(win) {
+            // 1056: something started the service between the check above and
+            // this call, such as a restart the SCM had queued. The
+            // registration names the image wanted here, so that is what
+            // started, and this is not a failure.
+            Err(1056) => Ok(()),
+            other => other,
+        },
     );
     crate::util::stage("service StartServiceW", started)?;
     wait(service, SERVICE_RUNNING)
@@ -240,6 +264,7 @@ fn command(path: &Path) -> Vec<u16> {
 }
 
 fn set_binary(service: &Service, path: &Path) -> Result<()> {
+    write_failure_actions(service);
     crate::util::file_stage(
         "service ChangeServiceConfigW",
         path,
@@ -260,6 +285,113 @@ fn set_binary(service: &Service, path: &Path) -> Result<()> {
         }
         .map_err(win),
     )
+}
+
+/// Lets the SCM restart the service after an unexpected exit, three times with
+/// growing pauses, and then do nothing until the reset period passes. The
+/// trailing `SC_ACTION_NONE` is what ends the sequence: once the failures
+/// outnumber the actions, the SCM repeats the last one, so a restart there
+/// would go on forever. A stop the installer or an update asks for is clean
+/// and is not counted as a failure, so the service stays stopped. A refused
+/// policy leaves the service running without it, which is never worth failing
+/// an installation over, so the refusal is only recorded.
+///
+/// The failure-actions flag is written too: without it the SCM runs the
+/// actions only after a crash. A service that fails to start serving reports
+/// `SERVICE_STOPPED` with the error as its exit code, and that has to count.
+fn write_failure_actions(service: &Service) {
+    let mut actions = [
+        SC_ACTION {
+            Type: SC_ACTION_RESTART,
+            Delay: 5_000,
+        },
+        SC_ACTION {
+            Type: SC_ACTION_RESTART,
+            Delay: 15_000,
+        },
+        SC_ACTION {
+            Type: SC_ACTION_RESTART,
+            Delay: 60_000,
+        },
+        SC_ACTION {
+            Type: SC_ACTION_NONE,
+            Delay: 0,
+        },
+    ];
+    let failure = SERVICE_FAILURE_ACTIONSW {
+        dwResetPeriod: 86_400,
+        lpRebootMsg: PWSTR(std::ptr::null_mut()),
+        lpCommand: PWSTR(std::ptr::null_mut()),
+        cActions: actions.len() as u32,
+        lpsaActions: actions.as_mut_ptr(),
+    };
+    let result = unsafe {
+        ChangeServiceConfig2W(
+            service.0,
+            SERVICE_CONFIG_FAILURE_ACTIONS,
+            Some((&failure as *const SERVICE_FAILURE_ACTIONSW).cast()),
+        )
+    };
+    if let Err(error) = result {
+        argus_core::diagnostics::warn(
+            "service ChangeServiceConfig2W",
+            argus_core::diagnostics::code(win(error)),
+        );
+    }
+    // Microsoft's documentation says the flag takes effect the next time the
+    // system is started. On Windows 11 25H2 it took effect at once: a service
+    // stopping with an error right after this write was restarted.
+    let flag = SERVICE_FAILURE_ACTIONS_FLAG {
+        fFailureActionsOnNonCrashFailures: BOOL::from(true),
+    };
+    let result = unsafe {
+        ChangeServiceConfig2W(
+            service.0,
+            SERVICE_CONFIG_FAILURE_ACTIONS_FLAG,
+            Some((&flag as *const SERVICE_FAILURE_ACTIONS_FLAG).cast()),
+        )
+    };
+    if let Err(error) = result {
+        argus_core::diagnostics::warn(
+            "service ChangeServiceConfig2W",
+            argus_core::diagnostics::code(win(error)),
+        );
+    }
+}
+
+/// Removes the failure actions. An update that replaces the image of a service
+/// it found stopped clears them first: a replacement that dies while starting
+/// would otherwise leave the SCM a restart it runs after the rollback, on the
+/// image the rollback restores. The clear happens before the replacement runs,
+/// so no failure of its own is ever measured against a policy.
+///
+/// A restart the SCM queued for a failure before the update is not cancelled by
+/// this: a queued restart cannot be cancelled, and the documentation's only way
+/// to keep one from running is to disable the service, which an update must not
+/// leave behind.
+fn clear_failure_actions(service: &Service) -> Result<()> {
+    // Zero actions with a pointer is what deletes the array and the reset
+    // period; with a null pointer the SCM ignores both, leaving them in place.
+    let mut none = [SC_ACTION {
+        Type: SC_ACTION_NONE,
+        Delay: 0,
+    }];
+    let failure = SERVICE_FAILURE_ACTIONSW {
+        dwResetPeriod: 0,
+        lpRebootMsg: PWSTR(std::ptr::null_mut()),
+        lpCommand: PWSTR(std::ptr::null_mut()),
+        cActions: 0,
+        lpsaActions: none.as_mut_ptr(),
+    };
+    let result = unsafe {
+        ChangeServiceConfig2W(
+            service.0,
+            SERVICE_CONFIG_FAILURE_ACTIONS,
+            Some((&failure as *const SERVICE_FAILURE_ACTIONSW).cast()),
+        )
+    }
+    .map_err(win);
+    crate::util::stage("service ChangeServiceConfig2W", result)
 }
 
 /// The service's registration and its trusted, pinned folder. A removal
@@ -350,12 +482,26 @@ impl ScmControl for Machine<'_> {
                 Some((&desc as *const SERVICE_DESCRIPTIONW).cast()),
             );
         }
+        write_failure_actions(&service);
         self.service = Some(service);
         Ok(())
     }
 
     fn point(&mut self, image: &Path) -> Result<()> {
         set_binary(self.service()?, image)
+    }
+
+    fn set_failure_actions(&mut self) {
+        if let Some(service) = self.service.as_ref() {
+            write_failure_actions(service);
+        }
+    }
+
+    fn clear_failure_actions(&mut self) -> Result<()> {
+        match self.service.as_ref() {
+            Some(service) => clear_failure_actions(service),
+            None => Ok(()),
+        }
     }
 
     fn delete(&mut self) -> Result<()> {

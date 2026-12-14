@@ -256,6 +256,9 @@ fn answer(answer: Answer, given: &Value) -> Result<Entry, Refused> {
         }
         Answer::HistoryUsage => answered::<HistoryUsageView>(answer, given, AppReply::HistoryUsage),
         Answer::Details(_) => answered::<ProcessDetails>(answer, given, AppReply::ProcessDetails),
+        Answer::Inspector => {
+            answered::<argus_core::inspector::Report>(answer, given, AppReply::Inspection)
+        }
         Answer::DiskDetails(_) => answered::<DiskDetails>(answer, given, |details| {
             AppReply::DiskDetails(Box::new(details))
         }),
@@ -652,6 +655,12 @@ mod tests {
         let fixtures = files("fixtures");
         let mut checked = 0;
         for (path, fixture) in &fixtures {
+            // The interaction benchmark supplies this file to Windows Task
+            // Manager. Its settings are not replies to the Argus interface.
+            if path.ends_with("taskmgr-settings.json") {
+                assert!(fixture["ListSettings"]["Lists"].is_array());
+                continue;
+            }
             for (name, value) in fixture.as_object().into_iter().flatten() {
                 if !NOT_FOR_THE_INTERFACE.contains(&name.as_str()) {
                     taken(path, name, value);

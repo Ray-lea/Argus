@@ -1,4 +1,5 @@
 use super::command_backend::DispatchOutcome;
+use super::dialogs::ModalKind;
 use super::*;
 use crate::app_command::{
     AppCommand, AppReply, HostActionError, PendingCommand, RequestMeta, UiCommand,
@@ -255,6 +256,35 @@ impl Desktop {
         let Some(pending) = self.pending.remove(&id) else {
             return;
         };
+        if pending.cache == Some(Answer::Inspector) {
+            // A stacked confirmation covers the Inspector without closing it.
+            // Its opening remains the owner of the in-flight read.
+            let Some(modal) = self
+                .overlay
+                .modal
+                .iter()
+                .chain(&self.overlay.below)
+                .find(|modal| modal.kind == ModalKind::Inspector)
+            else {
+                return;
+            };
+            let kind = serde_json::from_value(modal.args["tab"].clone()).unwrap_or_default();
+            if pending.meta.inspector_opening != Some(modal.id) {
+                self.read_inspector(kind, window, cx);
+                return;
+            }
+            if pending.meta.generation != Some(self.overlay.inspector_generation) {
+                return;
+            }
+            if let Ok(AppReply::Inspection(report)) = &result
+                && (report.request.kind != kind
+                    || modal.args["pid"].as_u64() != Some(report.request.pid as u64)
+                    || modal.args["createTime"].as_i64() != Some(report.request.create_time.0))
+            {
+                self.read_inspector(kind, window, cx);
+                return;
+            }
+        }
         if pending.cache == Some(Answer::Lockers)
             && !self.accept_locker_reply(pending.meta.generation, window, cx)
         {
@@ -472,6 +502,10 @@ impl Desktop {
                 // The card of the readings with no room and the monitor's
                 // panel list them anew.
                 HostEvent::TaskbarCut => self.refresh_tray(cx),
+                // The settings page offers the offset anew.
+                HostEvent::TaskbarReach => changed = true,
+                // The strip over the monitor being moved follows it.
+                HostEvent::TaskbarAdjust => self.taskbar_adjusted(window, cx),
                 HostEvent::TrayWarm { soon } => self.schedule_tray_warm(soon, window, cx),
                 HostEvent::FilesDropped(paths) => {
                     changed = true;
@@ -492,6 +526,10 @@ impl Desktop {
                 HostEvent::SettingsNotSaved { command, error } => {
                     self.settings_not_saved(command, error, window, cx);
                 }
+                HostEvent::HistoryNotSaved(failure) => {
+                    self.history_not_saved(failure, window, cx);
+                }
+                HostEvent::HistorySavingChanged => self.history_saving_changed(window, cx),
             }
             super::trace_work(trace_name, what.as_deref(), started);
         }
@@ -760,6 +798,13 @@ impl Desktop {
         self.process
             .tree_expanded
             .retain(|key| self.process.first_seen.contains_key(key));
+        // An app of one process unfolds by its process's key (to its
+        // windows), in its user's group when the list has them: forget it
+        // once the process is gone. App keys stay.
+        self.process.expanded.retain(|key| {
+            let (key, _) = model::split_scope(key);
+            key.starts_with("g:") || self.process.first_seen.contains_key(key)
+        });
         self.history_learn_kinds();
         // A group gains and loses members, a selected process exits.
         self.sync_extra_counters(false);
@@ -828,6 +873,8 @@ impl Desktop {
         }
         self.hidden_since = Some((since, true));
         charts::release_textures(window, cx);
+        // The text of pages left earlier, shaped again when they are shown.
+        window.text_system().release_parked_layouts();
         // The pointer reaching the tray icon makes it again before a click.
         self.release_tray(Some(window), cx);
         // The taskbar preview's DirectWrite state, cached on this thread.
@@ -1172,6 +1219,10 @@ impl Desktop {
                     self.nav.page_switched = Instant::now();
                     self.nav.page_enter_pending = true;
                     self.overlay.drop_select();
+                    // The page left keeps its text shaped for when it comes
+                    // back: Settings shaped for tens of milliseconds on each
+                    // arrival.
+                    window.text_system().park_dropped_layouts();
                 }
                 self.process
                     .queries
@@ -1212,6 +1263,7 @@ impl Desktop {
                 if self.nav.page == Page::History {
                     self.history_enter();
                 }
+                self.release_hidden_input_focus(window, cx);
                 self.last_poll = Instant::now();
                 self.poll_page(window, cx);
             }
@@ -1453,6 +1505,7 @@ impl Desktop {
             }
             FrontendAction::ProcessSort { column, desc } => self.sort_processes(column, desc, cx),
             FrontendAction::ToggleProcessColumn(key) => self.toggle_process_column(&key, cx),
+            FrontendAction::HideProcessColumn(key) => self.show_process_column(&key, false, cx),
             FrontendAction::ColumnsCategory(category) => {
                 self.column_category(&category, window, cx);
             }
@@ -1461,6 +1514,7 @@ impl Desktop {
             FrontendAction::RefreshDiskDetails(index) => {
                 self.read_disk_details(index, window, cx);
             }
+            FrontendAction::InspectTab(kind) => self.read_inspector(kind, window, cx),
             FrontendAction::WatchProcess(value) => self.dispatch_watch_process(value, window, cx),
             FrontendAction::GoToService(name) => self.go_to_service(&name, window, cx),
             FrontendAction::ClearSearch => self.clear_search(window, cx),
@@ -1551,6 +1605,8 @@ impl Desktop {
             .focus_handle(cx)
             .is_focused(window);
         let section_searching = self.section_searching(window, cx);
+        let history_searching = self.history_searching(window, cx);
+        let typing = searching || section_searching || self.other_input_focused(window, cx);
         if key == "escape" {
             if self.process.picking_window {
                 self.cancel_window_pick(cx);
@@ -1563,6 +1619,13 @@ impl Desktop {
                 && (section_searching || !self.section_search_query(page, cx).is_empty())
             {
                 self.clear_section_search(page, window, cx);
+                self.nav.focus.focus(window, cx);
+                cx.notify();
+            } else if self.nav.page == Page::History
+                && self.history_has_search()
+                && (history_searching || !self.history_search_query(cx).is_empty())
+            {
+                self.clear_history_search(window, cx);
                 self.nav.focus.focus(window, cx);
                 cx.notify();
             } else if searching || !self.process.query.is_empty() {
@@ -1608,14 +1671,12 @@ impl Desktop {
                 return;
             }
             if key == "f" {
-                if !self.focus_section_search(window, cx) {
-                    self.focus_process_search(window, cx);
-                }
+                self.focus_page_search(window, cx);
                 cx.stop_propagation();
                 return;
             }
             // "Run new task" from the page bar's "More", but not while typing.
-            if key == "n" && !searching && !section_searching {
+            if key == "n" && !typing {
                 self.act(FrontendAction::Dialog("task".into(), json!({})), window, cx);
                 cx.stop_propagation();
                 return;
@@ -1639,6 +1700,9 @@ impl Desktop {
                 self.nav.focus.focus(window, cx);
                 cx.stop_propagation();
             }
+            return;
+        }
+        if typing {
             return;
         }
         let list_page = self.nav.page.is_list();
@@ -1772,7 +1836,10 @@ impl Desktop {
                 .and_then(|index| self.process.rows.get(index))
                 .filter(|row| row.section.is_none())
             {
-                let action = if m.shift && self.nav.page == Page::Processes {
+                let action = if row.window().is_some() {
+                    // A window has no details: both copy its title.
+                    FrontendAction::Copy(row.title.clone(), "actions.copyWhat.windowTitle")
+                } else if m.shift && self.nav.page == Page::Processes {
                     FrontendAction::CopyDetails(row.key.clone())
                 } else if m.shift {
                     let Some(details) = self.cells_text(row, cx) else {
@@ -1796,8 +1863,8 @@ impl Desktop {
             }
             return;
         }
-        if key == "/" && !m.control && !m.alt {
-            self.focus_process_search(window, cx);
+        if key == "/" && !m.control && !m.alt && !m.platform {
+            self.focus_page_search(window, cx);
             cx.stop_propagation();
             return;
         }
@@ -1842,17 +1909,97 @@ impl Desktop {
             1800,
         );
     }
-    /// Ctrl+F and "/": the process search, with its text selected.
-    fn focus_process_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.nav.page != Page::Processes {
-            self.act(FrontendAction::Page(Page::Processes), window, cx);
-        }
-        self.process
-            .search
-            .update(cx, |state, cx| state.focus(window, cx));
+    /// Focuses `input` and selects its existing text.
+    pub(in crate::frontend) fn focus_search_input(
+        input: &Entity<InputState>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        input.update(cx, |state, cx| state.focus(window, cx));
         window.defer(cx, |window, cx| {
             window.dispatch_action(Box::new(gpui_kit::component::input::SelectAll), cx);
         });
+    }
+
+    /// Whether any page or form text input holds keyboard focus.
+    fn other_input_focused(&self, window: &Window, cx: &App) -> bool {
+        self.overlay
+            .inputs
+            .values()
+            .chain(self.overlay.forms.values())
+            .any(|input| input.read(cx).focus_handle(cx).is_focused(window))
+    }
+
+    /// Whether the input stored under `key` in `overlay.inputs` is drawn in the
+    /// window's current page and subpage state.
+    fn overlay_input_drawn(&self, key: &str) -> bool {
+        match key {
+            "historyFrom" | "historyTo" | "historySearch" | "historyReadingSearch" => {
+                self.history_input_drawn(key)
+            }
+            "componentsSearch" | "taskbarOffset" => self.nav.page == Page::Components,
+            pages::components::NAME_BOX => {
+                self.nav.page == Page::Components && self.monitors.naming.is_some()
+            }
+            _ if key.starts_with("limit-") => self.nav.page == Page::Components,
+            // Settings search (`settingsSearch`), appearance boxes, proxy and rule drafts.
+            _ => self.nav.page == Page::Settings,
+        }
+    }
+
+    /// Hands keyboard focus back to `nav.focus` when it rests on a text input
+    /// that the current page does not draw.
+    pub(in crate::frontend) fn release_hidden_input_focus(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.overlay.modal.is_some() {
+            return;
+        }
+        let hidden_title_search = !self.has_search()
+            && self
+                .process
+                .search
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window);
+        let hidden_overlay_input = self.overlay.inputs.iter().any(|(key, input)| {
+            input.read(cx).focus_handle(cx).is_focused(window) && !self.overlay_input_drawn(key)
+        });
+        let hidden_form_input = self
+            .overlay
+            .forms
+            .values()
+            .any(|input| input.read(cx).focus_handle(cx).is_focused(window));
+        if hidden_title_search || hidden_overlay_input || hidden_form_input {
+            self.nav.focus.focus(window, cx);
+        }
+    }
+
+    /// Ctrl+F and `/`: focuses the active page's search box (switching to the
+    /// process page when the active page does not draw one) and selects its text.
+    fn focus_page_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        use argus_view_logic::page::SearchTarget;
+        match self.nav.page.search_target(self.history_has_search()) {
+            SearchTarget::TitleBar => {
+                Self::focus_search_input(&self.process.search.clone(), window, cx);
+                cx.notify();
+            }
+            SearchTarget::SectionRail => {
+                self.focus_section_search(window, cx);
+            }
+            SearchTarget::HistoryTable => {
+                self.focus_history_search(window, cx);
+            }
+            SearchTarget::Processes => {
+                if self.nav.page != Page::Processes {
+                    self.act(FrontendAction::Page(Page::Processes), window, cx);
+                }
+                Self::focus_search_input(&self.process.search.clone(), window, cx);
+                cx.notify();
+            }
+        }
     }
     /// Enter or a double click: what the row's page does with it.
     pub(in crate::frontend) fn activate_row(
@@ -1862,6 +2009,17 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         match self.nav.page {
+            // A window comes to the front, as in Windows Task Manager.
+            Page::Processes if let Some((shown, owner)) = row.window() => {
+                let command = UiCommand::ControlProcessWindow {
+                    pid: owner.pid,
+                    create_time: owner.create_time.0,
+                    window: shown.handle,
+                    action: argus_core::app_windows::WindowAction::BringToFront,
+                    name: Some(row.title.clone()),
+                };
+                self.act(FrontendAction::Invoke(command), window, cx);
+            }
             Page::Processes => {
                 self.reveal_details();
                 cx.notify();

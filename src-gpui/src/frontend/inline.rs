@@ -242,17 +242,29 @@ impl InlineText {
         let layout = &self.layout;
         let line_height = layout.line_height();
         let last = layout.position_for_index(layout.len());
-        // The word's end lies on the line holding the word, even where a
-        // line starts after it.
+        let right_to_left = gpui::is_right_to_left_paragraph(&self.text);
+        // Left to right, the word's end lies on the line holding the word,
+        // even where a line starts after it. Right to left, the word's first
+        // letter is its left edge: the word is Latin.
         let (Some(at), Some(line)) = (
-            layout.position_for_index(range.end),
+            layout.position_for_index(if right_to_left {
+                range.start
+            } else {
+                range.end
+            }),
             layout.line_layout_for_index(range.start),
         ) else {
             return;
         };
         let part = &mut self.parts[index];
         let line = &line.unwrapped_layout;
-        let room = line.x_for_index(range.end) - line.x_for_index(range.start);
+        // In right-to-left text the glyph after the word sits left of it:
+        // the word is about as wide as it was made to be.
+        let room = if right_to_left {
+            size.width + part.margin * 2.
+        } else {
+            line.x_for_index(range.end) - line.x_for_index(range.start)
+        };
         let top = match part.align {
             Align::Middle => at.y + (line_height - size.height) / 2.,
             Align::Baseline { baseline, drop } => {
@@ -266,7 +278,12 @@ impl InlineText {
                 }
             }
         };
-        let left = at.x - room / 2. - size.width / 2.;
+        let middle = if right_to_left {
+            at.x + room / 2.
+        } else {
+            at.x - room / 2.
+        };
+        let left = middle - size.width / 2.;
         part.element
             .prepaint_at(window.pixel_snap_point(point(left, top)), window, cx);
     }

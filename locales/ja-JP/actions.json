@@ -146,6 +146,7 @@
   "copyWhat": {
     "path": "パス",
     "name": "名前",
+    "windowTitle": "ウィンドウ タイトル",
     "imageName": "イメージ名",
     "commandLine": "コマンド ライン",
     "details": "詳細",

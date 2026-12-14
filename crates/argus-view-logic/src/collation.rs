@@ -71,51 +71,66 @@ fn active_provider() -> &'static dyn CollationProvider {
         .unwrap_or(&FallbackCollationProvider)
 }
 
-/// Keys of recent names by locale. Process, service and column names repeat on
-/// every refresh, so most lookups hit the cache.
+/// Keys of recent names by locale, kept in a two-generation cache so bursts of
+/// 50k+ connection names do not wipe hot process/column keys all at once.
 struct Keys {
     locale: Option<Locale>,
-    keys: HashMap<Box<str>, SortKey>,
+    current: HashMap<Box<str>, SortKey>,
+    previous: HashMap<Box<str>, SortKey>,
 }
 
 static KEYS: LazyLock<RwLock<Keys>> = LazyLock::new(|| {
     RwLock::new(Keys {
         locale: None,
-        keys: HashMap::new(),
+        current: HashMap::new(),
+        previous: HashMap::new(),
     })
 });
 
-/// Cached keys before the cache starts over; far above the names of one machine.
+/// Cached keys per generation before rotating to `previous`.
 const CACHED: usize = 16_384;
 
 impl Keys {
     fn get_cached(&self, locale: &Locale, text: &str) -> Option<SortKey> {
+        // Only read-lock hit `current`; keys resting in `previous` fall
+        // through once to `key()` to promote into `current` without
+        // recomputing via the collation provider, so hot keys survive rotation.
         (self.locale == Some(*locale))
-            .then(|| self.keys.get(text).cloned())
+            .then(|| self.current.get(text).cloned())
             .flatten()
     }
 
     fn key(&mut self, provider: &dyn CollationProvider, locale: &Locale, text: &str) -> SortKey {
         if self.locale != Some(*locale) {
             self.locale = Some(*locale);
-            self.keys.clear();
-            if self.keys.capacity() > CACHED / 4 {
-                self.keys.shrink_to(CACHED / 4);
+            self.current.clear();
+            self.previous.clear();
+            if self.current.capacity() > CACHED / 4 {
+                self.current.shrink_to(CACHED / 4);
+            }
+            if self.previous.capacity() > CACHED / 4 {
+                self.previous.shrink_to(CACHED / 4);
             }
         }
-        if let Some(key) = self.keys.get(text) {
+        if let Some(key) = self.current.get(text) {
             return key.clone();
         }
-        if self.keys.len() >= CACHED {
-            self.keys.clear();
-            self.keys.shrink_to(CACHED / 4);
+        if let Some((owned, key)) = self.previous.remove_entry(text) {
+            if self.current.len() >= CACHED {
+                self.previous = std::mem::take(&mut self.current);
+            }
+            self.current.insert(owned, key.clone());
+            return key;
+        }
+        if self.current.len() >= CACHED {
+            self.previous = std::mem::take(&mut self.current);
         }
         let key = SortKey(
             provider
                 .sort_key(locale, text)
                 .unwrap_or_else(|| fallback_bytes(text)),
         );
-        self.keys.insert(text.into(), key.clone());
+        self.current.insert(text.into(), key.clone());
         key
     }
 }
@@ -215,5 +230,46 @@ mod tests {
             key_with(&provider, &Locale::ZhCn, "a"),
             key_with(&provider, &Locale::EnUs, "a")
         );
+    }
+
+    #[test]
+    fn promoted_keys_from_previous_generation_survive_second_rotation() {
+        use std::sync::atomic::{AtomicUsize, Ordering as AtomicOrdering};
+
+        struct CountingProvider(AtomicUsize);
+        impl CollationProvider for CountingProvider {
+            fn sort_key(&self, _locale: &Locale, text: &str) -> Option<Arc<[u8]>> {
+                self.0.fetch_add(1, AtomicOrdering::Relaxed);
+                Some(fallback_bytes(text))
+            }
+        }
+
+        let provider = CountingProvider(AtomicUsize::new(0));
+        let mut cache = Keys {
+            locale: Some(Locale::EnUs),
+            current: HashMap::new(),
+            previous: HashMap::new(),
+        };
+
+        // Insert a hot key and rotate it into `previous`.
+        let hot = cache.key(&provider, &Locale::EnUs, "hot.exe");
+        assert_eq!(provider.0.load(AtomicOrdering::Relaxed), 1);
+        cache.previous = std::mem::take(&mut cache.current);
+
+        // `get_cached` misses on `previous` so callers fall through to `key()`,
+        // which promotes the entry into `current` without recomputing it.
+        assert!(cache.get_cached(&Locale::EnUs, "hot.exe").is_none());
+        assert_eq!(cache.key(&provider, &Locale::EnUs, "hot.exe"), hot);
+        assert_eq!(provider.0.load(AtomicOrdering::Relaxed), 1);
+        assert_eq!(
+            cache.get_cached(&Locale::EnUs, "hot.exe"),
+            Some(hot.clone())
+        );
+
+        // After a second rotation, the promoted key still lives in `previous`
+        // and promotes again without invoking the provider.
+        cache.previous = std::mem::take(&mut cache.current);
+        assert_eq!(cache.key(&provider, &Locale::EnUs, "hot.exe"), hot);
+        assert_eq!(provider.0.load(AtomicOrdering::Relaxed), 1);
     }
 }

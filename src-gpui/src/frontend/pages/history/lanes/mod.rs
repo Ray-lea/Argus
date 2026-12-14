@@ -11,6 +11,7 @@ use super::*;
 
 mod column;
 mod curves;
+mod gaps;
 mod header;
 mod lane;
 

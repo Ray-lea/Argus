@@ -1,0 +1,17 @@
+{
+  "missing": "—",
+  "uptime": {
+    "days": "{days} י׳ {hours} שע׳",
+    "hours": "{hours} שע׳ {minutes} דק׳",
+    "minutes": "{minutes} דק׳ {seconds} שנ׳"
+  },
+  "uptimeExact": "{days} <u>י׳</u> {clock}",
+  "sinceBoot": "בעת הפעלת המערכת",
+  "monthDay": "{day} {month}",
+  "monthNames": "ינו׳ פבר׳ מרץ אפר׳ מאי יוני יולי אוג׳ ספט׳ אוק׳ נוב׳ דצמ׳",
+  "dateTime": "{date}, {time}",
+  "range": {
+    "times": "{from} – {to}",
+    "dates": "{from} – {to}"
+  }
+}

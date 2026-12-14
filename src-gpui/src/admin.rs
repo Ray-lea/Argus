@@ -1,5 +1,6 @@
 //! Host integration for the per-account administrator startup grant
 //! (`argus_service::admin`).
+use crate::help::Guided;
 use crate::native_runtime::Host;
 use argus_service::AdminError;
 use std::sync::{Mutex, OnceLock};
@@ -83,12 +84,12 @@ pub fn set_mode(
     enabled: bool,
     defer: bool,
     repair: Option<bool>,
-) -> Result<argus_service::admin::Status, String> {
+) -> Result<argus_service::admin::Status, Guided> {
     let id = &app.config().identifier;
     let old_source = argus_service::admin::source(id);
     let restart = enabled
         || argus_service::admin::can_drop_elevation()
-            .map_err(|issue| crate::errors::format_service_issue(&issue))?;
+            .map_err(|issue| crate::errors::service_failure(&issue))?;
     let pending = if !enabled && restart && !defer {
         Some(argus_service::admin::prepare(id, &restart_args(app), false))
     } else {
@@ -99,14 +100,14 @@ pub fn set_mode(
         current
     } else {
         argus_service::admin::manage(id, enabled)
-            .map_err(|error| crate::errors::format_admin_error(&error))?
+            .map_err(|error| crate::errors::admin_failure(&error))?
     };
     if status.enabled != enabled || (enabled && !status.ready) {
         return Err(status
             .error
             .as_ref()
-            .map(crate::errors::format_admin_error)
-            .unwrap_or_else(|| argus_core::tr!("admin.notReady")));
+            .map(crate::errors::admin_failure)
+            .unwrap_or_else(|| argus_core::tr!("admin.notReady").into()));
     }
     // Keep the existing Startup Apps toggle; only its target follows the policy.
     crate::autostart::follow_admin(app, old_source.as_deref());
@@ -119,7 +120,7 @@ pub fn set_mode(
         };
         if let Err(error) = prepared.and_then(|prepared| prepared.commit()) {
             if enabled {
-                return Err(crate::errors::format_service_issue(&error));
+                return Err(crate::errors::service_failure(&error));
             }
             // Revocation remains effective when a damaged runtime prevents
             // preparing a standard-user window. Keep this window available.
@@ -148,17 +149,17 @@ fn restart_args(app: &Host) -> Vec<String> {
 }
 
 /// Applies a change `set_mode` deferred (onboarding finishes first).
-pub fn apply_mode(app: &Host) -> Result<(), String> {
+pub fn apply_mode(app: &Host) -> Result<(), Guided> {
     let desired = DEFERRED.lock().unwrap().take();
     if let Some(enabled) = desired
         && (enabled
             || argus_service::admin::can_drop_elevation()
-                .map_err(|issue| crate::errors::format_service_issue(&issue))?)
+                .map_err(|issue| crate::errors::service_failure(&issue))?)
     {
         argus_service::admin::prepare(&app.config().identifier, &restart_args(app), enabled)
-            .map_err(|issue| crate::errors::format_service_issue(&issue))?
+            .map_err(|issue| crate::errors::service_failure(&issue))?
             .commit()
-            .map_err(|issue| crate::errors::format_service_issue(&issue))?;
+            .map_err(|issue| crate::errors::service_failure(&issue))?;
         app.exit(0);
     }
     Ok(())

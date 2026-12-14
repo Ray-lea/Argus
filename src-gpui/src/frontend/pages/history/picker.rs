@@ -1501,7 +1501,8 @@ impl Desktop {
             let day = ((x * days as f32) as usize).min(days - 1);
             heat_hit(&derived.cells, day, y * 24.)
         };
-        div()
+        // Days run left to right in any interface, as the time axis does.
+        let map = div()
             .relative()
             .h(px(MAP_HEIGHT + MAP_FOOT))
             .child(hours)
@@ -1576,8 +1577,8 @@ impl Desktop {
                     .top_0()
                     .h(px(MAP_HEIGHT + MAP_FOOT))
                     .children(labels),
-            )
-            .into_any_element()
+            );
+        physical(map).into_any_element()
     }
 
     /// The events on the days picked, newest first, by kind.

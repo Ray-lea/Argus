@@ -11,6 +11,7 @@ use serde_json::Value;
 
 use crate::heat::{Bounds, DISK_WARNING, HIGH, Heat, LOW_BATTERY, Level};
 use crate::model;
+use crate::sensor_gap::SensorGap;
 use crate::taskbar_layout::{Cell as TaskbarCell, Group as TaskbarGroup, Tone as TaskbarTone};
 use crate::units::{ByteUnit, ByteUnitExt, GIGA};
 use crate::value_format;
@@ -139,6 +140,7 @@ pub fn metric_key(metric: Metric) -> &'static str {
         Metric::DiskTemperature => "diskTemperature",
         Metric::Network => "network",
         Metric::Battery => "battery",
+        Metric::BatteryPower => "batteryPower",
         Metric::Uptime => "uptime",
     }
 }
@@ -394,7 +396,10 @@ pub const KINDS: [(&str, &[Metric]); 6] = [
         &[Metric::Disk, Metric::DiskActive, Metric::DiskTemperature],
     ),
     ("network", &[Metric::Network]),
-    ("other", &[Metric::Battery, Metric::Uptime]),
+    (
+        "other",
+        &[Metric::Battery, Metric::BatteryPower, Metric::Uptime],
+    ),
 ];
 
 fn kind_of(metric: Metric) -> usize {
@@ -546,6 +551,9 @@ pub struct Part {
     /// (`write_values`): a percent, degrees or a rate; none for other
     /// values and while unknown.
     pub figure: Option<Figure>,
+    /// `text` says why there is no value ("未开启") rather than writing
+    /// one: shown quieter, as a unit (`mark_sensor_gaps`).
+    pub quiet: bool,
 }
 
 /// A reading as the monitors show it.
@@ -664,6 +672,7 @@ pub fn gauges(
                 widest,
                 value: None,
                 figure: None,
+                quiet: false,
             }],
             fraction: fraction.map(|fraction| fraction.clamp(0., 1.)),
             bar,
@@ -720,7 +729,7 @@ pub fn gauges(
             crate::regional::number!("{:.2} GHz", 8.88),
             None,
             false,
-            None,
+            mhz.map(|mhz| mhz / 1000.),
             None,
         )
     };
@@ -731,7 +740,7 @@ pub fn gauges(
             format!("{} W", watts(888.)),
             None,
             false,
-            None,
+            value,
             None,
         )
     };
@@ -755,6 +764,7 @@ pub fn gauges(
                         unit: rate(network),
                         value,
                     }),
+                    quiet: false,
                 }
             })
             .collect(),
@@ -903,12 +913,17 @@ pub fn gauges(
                     // budget.
                     Some(gpu) if gpu.board_power.is_none() && gpu.power.is_some() => {
                         let share = finite(gpu.power.map(f64::from)).filter(|share| *share > 0.);
+                        let power_limit = finite(gpu.board_power_limit.map(f64::from))
+                            .filter(|limit| *limit > 0.);
+                        let watts = share
+                            .zip(power_limit)
+                            .map(|(share, limit)| share / 100. * limit);
                         single(
                             share.map(|share| crate::regional::number!("{share:.0}% TDP")),
                             crate::regional::number!("{:.0}% TDP", 100.),
                             None,
                             false,
-                            None,
+                            watts,
                             None,
                         )
                     }
@@ -921,7 +936,7 @@ pub fn gauges(
                         "8888 RPM".into(),
                         None,
                         false,
-                        None,
+                        rpm.map(f64::from),
                         None,
                     )
                 }
@@ -978,6 +993,25 @@ pub fn gauges(
                         ),
                         Unit::Percent,
                         charge,
+                    )
+                }
+                Metric::BatteryPower => {
+                    let power = hardware.and_then(|h| model::battery_power(&h.batteries));
+                    single(
+                        power.map(|w| {
+                            if w < 0. {
+                                format!("-{} W", watts(w.abs()))
+                            } else if w > 0. {
+                                format!("+{} W", watts(w))
+                            } else {
+                                format!("{} W", watts(0.))
+                            }
+                        }),
+                        format!("-{} W", watts(888.)),
+                        None,
+                        false,
+                        None,
+                        None,
                     )
                 }
                 Metric::Uptime => single(
@@ -1096,6 +1130,9 @@ pub fn gauges(
                             Scale::Percent,
                         )
                     }),
+                    Metric::BatteryPower => hardware
+                        .is_some_and(|h| !h.batteries.is_empty())
+                        .then(|| Trend::one(SeriesKey::TotalsBatteryPower, Scale::Span)),
                     Metric::Uptime => None,
                 };
             let pair = match metric {
@@ -1403,8 +1440,48 @@ pub fn tone(metric: Metric) -> TaskbarTone {
         | Metric::GpuFan => TaskbarTone::Gpu,
         Metric::Disk | Metric::DiskActive | Metric::DiskTemperature => TaskbarTone::Disk,
         Metric::Network => TaskbarTone::Network,
-        Metric::Battery => TaskbarTone::Battery,
+        Metric::Battery | Metric::BatteryPower => TaskbarTone::Battery,
         Metric::Uptime => TaskbarTone::Plain,
+    }
+}
+
+/// Writes why in place of the missing values that only the kernel sensors
+/// give, quieter than a value (`Part::quiet`): the CPU's temperature, its
+/// power where Windows meters none, and the temperature of an Intel
+/// processor's graphics. `gap` is why a value they give is missing
+/// (`SensorGap::for_missing`): none while they start, which keeps "—", as
+/// does a missing sample.
+pub fn mark_sensor_gaps(
+    gauges: &mut [Gauge],
+    snapshot: Option<&argus_core::Snapshot>,
+    gap: Option<SensorGap>,
+) {
+    let (Some(snapshot), Some(gap)) = (snapshot, gap) else {
+        return;
+    };
+    let missing = argus_core::i18n::text("format.missing");
+    let word = argus_core::i18n::text(gap.word());
+    let gpus = devices(Some(snapshot), "gpu");
+    for gauge in gauges {
+        let sensed = match gauge.reading.metric {
+            Metric::CpuTemperature | Metric::CpuPower => true,
+            Metric::GpuTemperature => match gauge.reading.device.as_deref() {
+                None => main_gpu(&snapshot.hardware),
+                Some(key) => gpus
+                    .iter()
+                    .find(|device| device.key == key)
+                    .and_then(|device| device.sample.as_gpu()),
+            }
+            .is_some_and(|gpu| gpu.info.intel_integrated),
+            _ => false,
+        };
+        if let [part] = gauge.parts.as_mut_slice()
+            && sensed
+            && part.text == missing
+        {
+            part.text.clone_from(&word);
+            part.quiet = true;
+        }
     }
 }
 
@@ -1416,8 +1493,10 @@ pub fn taskbar_groups(gauges: &[Gauge], timeline: Option<&model::Timeline>) -> V
         .enumerate()
         .map(|(index, gauge)| {
             let t = tone(gauge.reading.metric);
-            let follows = matches!(t, TaskbarTone::Cpu | TaskbarTone::Gpu)
-                && index > 0
+            let follows = matches!(
+                t,
+                TaskbarTone::Cpu | TaskbarTone::Gpu | TaskbarTone::Battery
+            ) && index > 0
                 && gauges[index - 1].reading.device == gauge.reading.device
                 && tone(gauges[index - 1].reading.metric) == t;
             if !follows {
@@ -1445,6 +1524,7 @@ pub fn taskbar_groups(gauges: &[Gauge], timeline: Option<&model::Timeline>) -> V
                         value: part.text.clone(),
                         widest: part.widest.clone(),
                         level: gauge.level,
+                        quiet: part.quiet,
                     }],
                     parts => parts
                         .iter()
@@ -1457,6 +1537,7 @@ pub fn taskbar_groups(gauges: &[Gauge], timeline: Option<&model::Timeline>) -> V
                             value: part.text.clone(),
                             widest: part.widest.clone(),
                             level: pair_level(gauge, index),
+                            quiet: part.quiet,
                         })
                         .collect(),
                 },
@@ -1561,7 +1642,7 @@ fn family(metric: Metric) -> u8 {
     match metric {
         Metric::Cpu | Metric::CpuTemperature | Metric::CpuClock | Metric::CpuPower => 0,
         Metric::Memory | Metric::MemoryUsed => 1,
-        Metric::Battery => 5,
+        Metric::Battery | Metric::BatteryPower => 5,
         Metric::Uptime => 6,
         metric => match device_kind(metric) {
             Some("gpu") => 2,
@@ -1614,7 +1695,8 @@ pub fn pieces(text: &str) -> Vec<(String, bool)> {
             }
             continue;
         }
-        let unit = !(c.is_ascii_digit() || matches!(c, '.' | ',' | ':' | '-' | '−' | '–' | '—'));
+        let unit =
+            !(c.is_ascii_digit() || matches!(c, '.' | ',' | ':' | '+' | '-' | '−' | '–' | '—'));
         match pieces.last_mut() {
             Some((piece, kind)) if *kind == unit => piece.push(c),
             _ => pieces.push((c.to_string(), unit)),
@@ -1739,6 +1821,7 @@ mod tests {
                 }],
                 batteries: vec![BatteryStats {
                     percent: 18.2,
+                    rate: Some(-14500),
                     plugged_in: false,
                     ..Default::default()
                 }],
@@ -1754,6 +1837,49 @@ mod tests {
 
     fn texts(gauge: &Gauge) -> Vec<String> {
         gauge.parts.iter().map(|part| part.text.clone()).collect()
+    }
+
+    #[test]
+    fn values_only_the_kernel_sensors_give_say_why_they_are_missing() {
+        let readings = plain(&[
+            Metric::CpuTemperature,
+            Metric::CpuPower,
+            Metric::Cpu,
+            Metric::GpuTemperature,
+        ]);
+        let mut sample = snapshot();
+        sample.hardware.cpu_sensors = None;
+        sample.hardware.power = CpuPower::default();
+        // The main GPU's, a discrete card's: not the sensors' to give.
+        sample.hardware.gpus[1].temperature = None;
+        let dashes = gauges(Some(&sample), &readings, false);
+        let mut shown = dashes.clone();
+        mark_sensor_gaps(&mut shown, Some(&sample), Some(SensorGap::Off));
+        for gauge in &shown[..2] {
+            assert!(gauge.parts[0].quiet);
+        }
+        assert_ne!(texts(&shown[0]), texts(&dashes[0]));
+        assert_eq!(shown[2..], dashes[2..]);
+        let groups = taskbar_groups(&shown, None);
+        assert!(groups[0].cells[0].quiet);
+        assert!(!groups[2].cells[0].quiet);
+        // An Intel processor's graphics take theirs from the sensors.
+        Arc::get_mut(&mut sample.hardware.gpus[1].info)
+            .unwrap()
+            .intel_integrated = true;
+        let mut shown = gauges(Some(&sample), &readings, false);
+        mark_sensor_gaps(&mut shown, Some(&sample), Some(SensorGap::Off));
+        assert!(shown[3].parts[0].quiet);
+        // While the sensors start, and before a sample, the dash stays.
+        let mut starting = dashes.clone();
+        mark_sensor_gaps(&mut starting, Some(&sample), None);
+        mark_sensor_gaps(&mut starting, None, Some(SensorGap::Off));
+        assert_eq!(starting, dashes);
+        // A value there stays one.
+        let mut read = gauges(Some(&snapshot()), &readings, false);
+        let values = read.clone();
+        mark_sensor_gaps(&mut read, Some(&snapshot()), Some(SensorGap::Unsupported));
+        assert_eq!(read[..3], values[..3]);
     }
 
     #[test]
@@ -1865,6 +1991,7 @@ mod tests {
             Metric::GpuClock,
             Metric::GpuPower,
             Metric::GpuFan,
+            Metric::BatteryPower,
             Metric::Uptime,
         ];
         assert!(
@@ -1875,6 +2002,7 @@ mod tests {
         assert!(texts(by(Metric::CpuClock))[0].ends_with(" GHz"));
         assert!(texts(by(Metric::CpuPower))[0].ends_with(" W"));
         assert!(texts(by(Metric::GpuPower))[0].ends_with(" W"));
+        assert_eq!(texts(by(Metric::BatteryPower)), ["-15 W"]);
         assert_eq!(texts(by(Metric::GpuFan)), ["1500 RPM"]);
         assert_ne!(
             texts(by(Metric::Uptime))[0],
@@ -2044,6 +2172,37 @@ mod tests {
     }
 
     #[test]
+    fn gpu_power_share_uses_a_reported_budget_for_watt_thresholds() {
+        let mut snap = snapshot();
+        snap.hardware.gpus.truncate(1);
+        let gpu = &mut snap.hardware.gpus[0];
+        gpu.board_power = None;
+        gpu.power = Some(75.);
+        gpu.board_power_limit = Some(120.);
+        let configured = Thresholds(
+            [(
+                "gpuPower".into(),
+                Limit {
+                    high: Some(80.),
+                    ..Limit::default()
+                },
+            )]
+            .into(),
+        );
+        let readings = plain(&[Metric::GpuPower]);
+        let measured = super::gauges(Some(&snap), &readings, false, &configured);
+        assert_eq!(measured[0].value, Some(90.));
+        assert_eq!(measured[0].level, Level::High);
+        assert_eq!(texts(&measured[0]), ["75% TDP"]);
+
+        snap.hardware.gpus[0].board_power_limit = None;
+        let unknown = super::gauges(Some(&snap), &readings, false, &configured);
+        assert_eq!(unknown[0].value, None);
+        assert_eq!(unknown[0].level, Level::Normal);
+        assert_eq!(texts(&unknown[0]), ["75% TDP"]);
+    }
+
+    #[test]
     fn set_limits_colour_readings_and_a_pair_by_its_faster_rate() {
         let snap = snapshot();
         let set = Thresholds(
@@ -2078,7 +2237,7 @@ mod tests {
                 Metric::Cpu,
                 Metric::GpuTemperature,
                 Metric::Network,
-                Metric::CpuClock,
+                Metric::Uptime,
             ]),
             false,
             &set,
@@ -2492,7 +2651,10 @@ mod tests {
             key(&kinds),
             ["other", "disk", "cpu", "memory", "gpu", "network"]
         );
-        assert_eq!(kinds[0].metrics, [Metric::Uptime, Metric::Battery]);
+        assert_eq!(
+            kinds[0].metrics,
+            [Metric::Uptime, Metric::Battery, Metric::BatteryPower]
+        );
         assert_eq!(
             kinds[1].metrics,
             [Metric::DiskTemperature, Metric::Disk, Metric::DiskActive]
@@ -2517,11 +2679,11 @@ mod tests {
         let other = with_metrics(&order, &[Metric::Battery]);
         assert_eq!(
             arranged(&other)[0].metrics,
-            [Metric::Uptime, Metric::Battery]
+            [Metric::Uptime, Metric::Battery, Metric::BatteryPower]
         );
         assert_eq!(
             arranged(&with_metrics(&order, &[Metric::Battery, Metric::Uptime]))[0].metrics,
-            [Metric::Battery, Metric::Uptime]
+            [Metric::Battery, Metric::Uptime, Metric::BatteryPower]
         );
     }
 
@@ -2603,5 +2765,99 @@ mod tests {
             );
         }
         assert_eq!(history(&steady, &clock), [0.5, 0.5]);
+    }
+
+    #[test]
+    fn battery_power_sums_batteries_groups_and_splits_signed_pieces() {
+        let snap = |batteries: Vec<BatteryStats>| Snapshot {
+            hardware: Hardware {
+                batteries,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let multi = snap(vec![
+            BatteryStats {
+                percent: 80.0,
+                rate: Some(-4200),
+                plugged_in: false,
+                ..Default::default()
+            },
+            BatteryStats {
+                percent: 60.0,
+                rate: Some(-3200),
+                plugged_in: false,
+                ..Default::default()
+            },
+        ]);
+        assert_eq!(
+            texts(&gauges(Some(&multi), &plain(&[Metric::BatteryPower]), false)[0]),
+            [crate::regional::number!("-{:.1} W", 7.4)]
+        );
+        let charging = snap(vec![BatteryStats {
+            percent: 40.0,
+            rate: Some(45000),
+            plugged_in: true,
+            ..Default::default()
+        }]);
+        assert_eq!(
+            texts(&gauges(Some(&charging), &plain(&[Metric::BatteryPower]), false)[0]),
+            ["+45 W"]
+        );
+        let idle = snap(vec![BatteryStats {
+            percent: 100.0,
+            rate: Some(0),
+            plugged_in: true,
+            ..Default::default()
+        }]);
+        assert_eq!(
+            texts(&gauges(Some(&idle), &plain(&[Metric::BatteryPower]), false)[0]),
+            [crate::regional::number!("{:.1} W", 0.)]
+        );
+        let missing = snap(vec![BatteryStats {
+            percent: 50.0,
+            ..Default::default()
+        }]);
+        assert_eq!(
+            texts(&gauges(Some(&missing), &plain(&[Metric::BatteryPower]), false)[0]),
+            [argus_core::i18n::text("format.missing")]
+        );
+        let mut timeline = model::Timeline::new();
+        for (time, rate) in [(1000, -10000), (2000, -20000), (3000, -15000)] {
+            timeline.push(
+                &Snapshot {
+                    timestamp: time,
+                    hardware: Hardware {
+                        batteries: vec![BatteryStats {
+                            percent: 50.0,
+                            rate: Some(rate),
+                            plugged_in: false,
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                },
+                1000.,
+            );
+        }
+        let shown = gauges(
+            Some(&snapshot()),
+            &plain(&[Metric::Battery, Metric::BatteryPower, Metric::Uptime]),
+            false,
+        );
+        assert_eq!(groups(&shown), [0..2, 2..3]);
+        let tb = taskbar_groups(&shown[..2], Some(&timeline));
+        assert_eq!(tb.len(), 2);
+        assert_eq!(tb[0].tone, TaskbarTone::Battery);
+        assert_eq!(tb[1].tone, TaskbarTone::Battery);
+        assert_eq!(tb[0].cells[0].run, tb[1].cells[0].run);
+        assert_eq!(
+            tb[1].cells[0].name,
+            argus_core::i18n::text("components.metric.batteryPower.tag")
+        );
+        assert!(!tb[1].history.is_empty());
+        assert_eq!(pieces("+45 W"), [("+45".into(), false), ("W".into(), true)]);
+        assert_eq!(pieces("-15 W"), [("-15".into(), false), ("W".into(), true)]);
     }
 }

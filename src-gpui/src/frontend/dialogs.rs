@@ -1,6 +1,8 @@
 use super::*;
 mod file_lock;
 mod frame;
+mod hide_tray;
+pub(in crate::frontend) mod inspector;
 mod outcomes;
 mod presence;
 mod process_actions;
@@ -39,7 +41,8 @@ impl Desktop {
             .selected
             .get(&self.nav.page)
             .and_then(|key| self.process.rows.iter().find(|r| &r.key == key))
-            .filter(|r| r.section.is_none())
+            // A window row stands for no process.
+            .filter(|r| r.section.is_none() && r.member_count() > 0)
         {
             let members: Vec<_> = row.members().collect();
             self.open_dialog(
@@ -339,6 +342,7 @@ impl Desktop {
             "task" => (label("tasks.title"), label("tasks.description"), None),
             "taskDanger" => (label("tasks.danger.title"), String::new(), None),
             "filelock" => (label("fileLock.title"), label("fileLock.intro"), None),
+            "inspector" => (label("details.inspector.title"), String::new(), None),
             "columns" => (label("processes.columns.choose"), String::new(), None),
             "visibility" => (label("processes.visibility.edit"), String::new(), None),
             "note" => (label("common.marks.note"), name.clone(), None),
@@ -366,6 +370,11 @@ impl Desktop {
                 None,
             ),
             "historyRange" => (label("history.picker.title"), String::new(), None),
+            "hideTray" => (
+                label("components.tray.hide.title"),
+                label("components.tray.hide.intro"),
+                Some((label("components.tray.hide.confirm"), false)),
+            ),
             "onboarding" => (
                 label("settings.about.onboarding.title"),
                 String::new(),
@@ -500,6 +509,9 @@ impl Desktop {
             self.search_lockers(paths, window, cx);
         }
         let _ = id;
+        if kind == "inspector" {
+            self.read_inspector(argus_core::inspector::Kind::Handles, window, cx);
+        }
         if let Some(input) = self.overlay.forms.get("value").filter(|_| !stacking) {
             input.update(cx, |state, cx| state.focus(window, cx));
         }
@@ -645,7 +657,7 @@ impl Desktop {
             | ModalKind::WhatsNew => self.close_overlay(window, cx),
             ModalKind::HistoryRange => self.history_picker_apply(window, cx),
             ModalKind::Fonts => self.apply_font_pick(window, cx),
-            ModalKind::FileLock | ModalKind::Update => {}
+            ModalKind::FileLock | ModalKind::Update | ModalKind::Inspector => {}
             _ => self.act(FrontendAction::Confirm, window, cx),
         }
     }
@@ -693,6 +705,20 @@ impl Desktop {
             ModalKind::SignOut => {
                 self.close_overlay(window, cx);
                 self.sign_out_user(args.clone(), window, cx);
+                return;
+            }
+            ModalKind::HideTray => {
+                self.close_overlay(window, cx);
+                self.request(
+                    crate::app_command::AppCommand::SetTray(crate::settings::TrayPatch {
+                        visible: Some(false),
+                        ..Default::default()
+                    }),
+                    Some(Answer::Settings),
+                    crate::app_command::RequestMeta::default(),
+                    window,
+                    cx,
+                );
                 return;
             }
             ModalKind::Debug => {

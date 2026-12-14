@@ -1,0 +1,119 @@
+{
+  "skip": "Pular",
+  "back": "Voltar",
+  "next": "Avançar",
+  "finish": "Começar",
+  "saveFailed": "Não foi possível salvar a configuração: {error}",
+  "welcome": {
+    "title": "Bem-vindo ao Argus",
+    "body": "O Argus é um gerenciador de tarefas moderno para Windows. Ele exibe processos, desempenho, serviços, aplicativos de inicialização e conexões de rede, além de registrar o histórico de uso de recursos. As próximas etapas configuram os ajustes principais; cada etapa pode ser pulada e tudo pode ser alterado depois em Configurações.",
+    "language": "Idioma da interface"
+  },
+  "portable": {
+    "title": "Você está usando a versão portátil",
+    "update": "Sem atualizações no aplicativo: novas versões precisam ser baixadas e substituídas manualmente",
+    "shortcuts": "Sem atalho no menu Iniciar nem entrada de desinstalação",
+    "service": "O serviço privilegiado e a substituição do Gerenciador de Tarefas não são atualizados automaticamente",
+    "advice": "A versão instalada é recomendada para uso diário.",
+    "website": "Baixar pelo site",
+    "github": "Baixar pelo GitHub"
+  },
+  "display": {
+    "title": "Exibição e atualização",
+    "body": "Escolha a posição da barra de navegação, as animações e a taxa de atualização.",
+    "nav": "Posição da barra de navegação",
+    "navHint": "A barra lateral exibe apenas ícones por padrão e pode ser expandida para mostrar os nomes das páginas.",
+    "motion": "Animações da interface",
+    "motionHint": "Transições ao alternar páginas e abrir menus e caixas de diálogo.",
+    "chart": "Animações dos gráficos",
+    "chartHint": "Taxas de quadros mais altas deixam os gráficos mais fluidos, mas consomem mais recursos.",
+    "interval": "Taxa de atualização",
+    "intervalHint": "Intervalos menores mantêm os dados mais atualizados, mas aumentam o consumo de recursos do próprio Argus."
+  },
+  "background": {
+    "title": "Manter em segundo plano",
+    "body": "O Argus pode permanecer na bandeja do sistema, registrando o histórico e aplicando regras, pronto para abrir a qualquer momento.",
+    "autostart": "Iniciar ao entrar no Windows",
+    "autostartHint": "Inicia silenciosamente na bandeja do sistema, sem abrir janela.",
+    "closeToTray": "Manter na bandeja do sistema ao fechar",
+    "closeToTrayHint": "Quando desativada, fechar a janela encerra o Argus.",
+    "hotkey": "Pressione {hotkey} a qualquer momento para exibir ou ocultar o Argus; o atalho pode ser alterado em Configurações.",
+    "hotkeyOff": "O atalho global para exibir ou ocultar o Argus está desativado. Ele pode ser reativado em Configurações.",
+    "hotkeyTaken": "{shortcut} já está em uso pelo Windows ou por outro aplicativo (inclusive outra instância do Argus). Escolha outra combinação em Configurações.",
+    "hotkeyProblem": "{problem} O atalho pode ser alterado em Configurações."
+  },
+  "components": {
+    "title": "Bandeja do sistema e monitores",
+    "body": "Acompanhe o estado do sistema sem abrir a janela: a bandeja do sistema, a barra de tarefas e a área de trabalho podem exibir leituras em tempo real.",
+    "trayHint": "Todos os estilos, exceto o ícone do aplicativo, refletem o uso da CPU em tempo real.",
+    "taskbarHint": "Mantém leituras de CPU, memória e outras na barra de tarefas.",
+    "desktopHint": "Exibe leituras em uma pequena janela na área de trabalho.",
+    "more": "As leituras, os estilos e os limites podem ser ajustados na página Componentes."
+  },
+  "update": {
+    "title": "Manter atualizado",
+    "body": "O Argus obtém novas versões pelo GitHub Releases. Os instaladores passam por verificação de assinatura e nada é instalado sem confirmação manual.",
+    "check": "Verificar atualizações automaticamente",
+    "checkHint": "Verifica cerca de 1 minuto após iniciar e depois uma vez por dia.",
+    "notifyHint": "Usa notificações do Windows enquanto o Argus estiver oculto ou em segundo plano.",
+    "channel": "Canal de atualização",
+    "stable": "Estável",
+    "beta": "Beta",
+    "betaHint": "O canal Beta também recebe pré-lançamentos, trazendo novidades antes, porém com estabilidade possivelmente menor.",
+    "route": "Origem do download",
+    "routeAuto": "Automática",
+    "routeDirect": "Somente GitHub",
+    "routeProxy": "Somente proxy do GitHub",
+    "proxyNotice": "Os proxies do GitHub são mantidos por terceiros, que podem ver o endereço IP deste computador e os arquivos baixados. Os instaladores precisam passar pelas verificações de assinatura e versão.",
+    "unavailable": "Esta versão não suporta atualizações no aplicativo."
+  },
+  "privilege": {
+    "title": "Serviço privilegiado (opcional)",
+    "body": "Por padrão, o Argus é executado com permissões padrão, não podendo ler detalhes de alguns processos do sistema nem finalizá-los ou ajustá-los. O serviço privilegiado opcional é executado em segundo plano como SYSTEM e permite:",
+    "bodyElevated": "O Argus está em execução como administrador, portanto o gerenciamento de processos não requer o serviço privilegiado; porém, os sensores de kernel e a substituição do Gerenciador de Tarefas ainda dependem dele. O serviço privilegiado opcional é executado em segundo plano como SYSTEM e permite:",
+    "features": {
+      "end": "Finalizar, suspender ou retomar processos de outros usuários (exceto processos críticos do sistema)",
+      "tune": "Definir prioridade e Modo de eficiência (inclusive por meio de regras), além das prioridades de I/O e memória",
+      "inspect": "Consultar arquivos em uso, tráfego de rede e leitura/gravação de disco por processo e dados SMART dos discos",
+      "control": "Controlar e excluir serviços do Windows e encerrar conexões de rede",
+      "sensors": "Fornecer acesso aos sensores de kernel (o driver é ativado separadamente)"
+    },
+    "risk": "A autorização pertence à conta atual do Windows: qualquer programa executado nessa conta pode usar essas funções, o que equivale a privilégios parciais de administrador. Instale apenas em uma conta de uso próprio.",
+    "later": "A instalação exige permissão de administrador. Também é possível pular esta etapa e instalar ou desinstalar depois em Configurações → Permissões.",
+    "replace": "As próximas etapas oferecem os sensores de kernel e a substituição do Gerenciador de Tarefas.",
+    "manage": "Consulte os detalhes, atualize ou reinstale o serviço em Configurações → Permissões."
+  },
+  "sensors": {
+    "title": "Sensores de kernel (opcional)",
+    "body": "Lê os sensores internos do processador para complementar dados de temperatura e potência.",
+    "install": "A permissão de administrador será solicitada quando for necessário instalar ou iniciar o PawnIO.",
+    "checking": "Verificando status",
+    "enabled": "Ativado",
+    "disabled": "Desativado",
+    "needsService": "Instale e inicie o serviço privilegiado primeiro. Se um serviço existente não conseguir conectar, atualize-o em Configurações.",
+    "configureService": "Configurar serviço privilegiado",
+    "enable": "Ativar sensores de kernel",
+    "later": "Desativado por padrão. Clique em Avançar para pular esta etapa e ativar depois em Configurações → Permissões.",
+    "manage": "Visualize as leituras na página Desempenho e desative os sensores em Configurações → Permissões. Desativá-los não desinstala o driver compartilhado."
+  },
+  "taskManager": {
+    "title": "Substituir o Gerenciador de Tarefas (opcional)",
+    "body": "Quando ativada, Ctrl+Shift+Esc, a opção Gerenciador de Tarefas no menu da barra de tarefas e demais formas de abrir o Gerenciador de Tarefas abrirão o Argus.",
+    "scope": "Esta alteração se aplica a todo o computador; outras contas continuam abrindo o Gerenciador de Tarefas do Windows. Se o Argus não conseguir iniciar, o Gerenciador de Tarefas do Windows será aberto.",
+    "undo": "É possível restaurar a qualquer momento em Configurações → Permissões; caso a interface ou o serviço não iniciem, também há uma ferramenta independente de recuperação.",
+    "later": "A ativação exige permissão de administrador. Também é possível pular e ativar depois em Configurações → Permissões.",
+    "needsService": "A substituição depende do serviço privilegiado; instale-o e inicie-o primeiro na etapa Serviço privilegiado."
+  },
+  "tips": {
+    "title": "Tudo pronto",
+    "body": "Alguns atalhos para usar o Argus com mais agilidade:",
+    "pages": "{keys} ou {cycle} alterna entre páginas; {search} pesquisa na página atual",
+    "menu": "Clique com o botão direito em um processo para finalizá-lo, alterar a prioridade, ativar o Modo de eficiência ou adicionar uma regra; segure Ctrl ou Shift ao clicar para selecionar vários processos e agir em conjunto",
+    "pick": "Arraste o botão de mira no canto superior direito até qualquer janela para localizar o processo correspondente",
+    "drop": "Arraste um arquivo ou pasta para a janela para encontrar os processos que o estão usando",
+    "history": "A página Histórico registra o uso de recursos e os processos mais ocupados em cada momento; escolher “Observar processo” no menu de contexto de um processo mantém o registro contínuo das leituras desse programa",
+    "ai": "Ao ativar Configurações → Acesso de IA, clientes de IA neste computador podem consultar processos, desempenho e histórico em modo somente leitura via MCP",
+    "reopen": "Este Guia de boas-vindas pode ser reaberto a qualquer momento na página Sobre."
+  },
+  "administrator": "Permite que o Argus seja executado automaticamente como administrador para gerenciar processos e itens de inicialização de outras contas. Desativado por padrão; o Windows solicita autorização na primeira ativação."
+}

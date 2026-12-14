@@ -94,7 +94,8 @@ pub(crate) fn pretty_engine(raw: &str) -> String {
 #[cfg(windows)]
 mod native {
     use std::collections::{HashMap, HashSet};
-    use std::sync::Arc;
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
 
     use windows::Win32::System::Performance::PDH_HCOUNTER;
     use windows::core::w;
@@ -102,13 +103,25 @@ mod native {
     use super::{
         GpuAdapters, GpuMemoryLayout, ProcessGpu, ProcessGpuEngine, pretty_engine, utilization,
     };
+    use crate::bounded_worker::{BoundedWorker, SampleOutcome};
     use crate::pdh::{self, Query};
     use crate::util::AlignedBuf;
 
     /// Memory counter readings by process, adapter LUID and physical adapter.
     type MemoryReadings = HashMap<(u32, u64, u32), Option<u64>>;
 
-    pub struct GpuProcessTracker {
+    const INIT_WAIT_BUDGET: Duration = Duration::from_millis(400);
+    const WAIT_BUDGET: Duration = Duration::from_millis(50);
+    const STALE_AFTER: Duration = Duration::from_secs(10);
+
+    #[derive(Clone, Default)]
+    struct GpuSample {
+        usage: HashMap<u32, ProcessGpu>,
+        memory_available: [bool; 2],
+        unknown: HashSet<u64>,
+    }
+
+    struct Inner {
         query: Query,
         /// Only the listed adapters count.
         adapters: GpuAdapters,
@@ -125,17 +138,11 @@ mod native {
         last_active: usize,
     }
 
-    // PDH handles are process-wide; the sampler uses them from one thread at a time.
-    unsafe impl Send for GpuProcessTracker {}
+    // PDH handles are process-wide; the worker owns them on one thread.
+    unsafe impl Send for Inner {}
 
-    impl GpuProcessTracker {
-        /// Measures the processes' use of the listed adapters. None without one
-        /// (a machine without a GPU has only the software renderer) or when the
-        /// machine publishes no GPU counters (no WDDM 2.x adapter).
-        pub fn new(adapters: GpuAdapters) -> Option<Self> {
-            if adapters.listed.is_empty() {
-                return None;
-            }
+    impl Inner {
+        fn open(adapters: GpuAdapters) -> Option<Self> {
             let query = Query::open()?;
             let engines = query.add(w!(r"\GPU Engine(*)\Utilization Percentage"));
             // Local/Non Local Usage report resident budget usage. Dedicated/Shared Usage
@@ -165,14 +172,20 @@ mod native {
             })
         }
 
-        /// GPU usage of every process that has any, by PID.
-        pub fn sample(&mut self) -> HashMap<u32, ProcessGpu> {
+        fn set_adapters(&mut self, adapters: GpuAdapters) {
+            if self.memory_counters[2].is_none() {
+                self.memory_counters[2] = committed_dedicated(&self.query, &adapters);
+            }
+            self.adapters = adapters;
+        }
+
+        fn sample(&mut self) -> GpuSample {
             let mut out: HashMap<u32, ProcessGpu> =
                 HashMap::with_capacity(self.last_active.max(16));
             self.memory_available = [false; 2];
             self.unknown.clear();
             if !self.query.collect() {
-                return out;
+                return GpuSample::default();
             }
             let (buf, names, adapters, unknown) = (
                 &mut self.buf,
@@ -283,7 +296,78 @@ mod native {
                 entry.shared = entry.shared.zip(shared).map(|(a, b)| a.saturating_add(b));
             }
             self.last_active = out.len();
-            out
+            GpuSample {
+                usage: out,
+                memory_available: self.memory_available,
+                unknown: self.unknown.clone(),
+            }
+        }
+    }
+
+    pub struct GpuProcessTracker {
+        worker: BoundedWorker<(), GpuSample>,
+        pending_adapters: Arc<Mutex<Option<GpuAdapters>>>,
+        memory_available: [bool; 2],
+        unknown: HashSet<u64>,
+    }
+
+    impl GpuProcessTracker {
+        /// Measures the processes' use of the listed adapters on a bounded
+        /// worker thread so a stalled display driver or TDR cannot block the
+        /// sampler thread. None without any listed adapter.
+        pub fn new(adapters: GpuAdapters) -> Option<Self> {
+            if adapters.listed.is_empty() {
+                return None;
+            }
+            let pending_adapters: Arc<Mutex<Option<GpuAdapters>>> = Arc::new(Mutex::new(None));
+            let worker_pending = pending_adapters.clone();
+            let worker = BoundedWorker::spawn_with_context(
+                "argus-gpu-pdh",
+                "gpu pdh",
+                "gpu-process",
+                INIT_WAIT_BUDGET,
+                WAIT_BUDGET,
+                STALE_AFTER,
+                move || Inner::open(adapters),
+                move |inner, ()| {
+                    let next = worker_pending
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .take();
+                    if let Some(adapters) = next {
+                        inner.set_adapters(adapters);
+                    }
+                    SampleOutcome::keep(Some(inner.sample()))
+                },
+            )?;
+            Some(Self {
+                worker,
+                pending_adapters,
+                memory_available: [false; 2],
+                unknown: HashSet::new(),
+            })
+        }
+
+        pub fn is_stopped(&self) -> bool {
+            self.worker.is_stopped()
+        }
+
+        /// GPU usage of every process that has any, by PID.
+        pub fn sample(&mut self) -> HashMap<u32, ProcessGpu> {
+            let started = Instant::now();
+            self.worker.start_poll(());
+            match self.worker.finish_poll(started, || ()) {
+                Some(reading) => {
+                    self.memory_available = reading.value.memory_available;
+                    self.unknown = reading.value.unknown.clone();
+                    reading.value.usage.clone()
+                }
+                None => {
+                    self.memory_available = [false; 2];
+                    self.unknown.clear();
+                    HashMap::new()
+                }
+            }
         }
 
         pub fn memory_available(&self) -> [bool; 2] {
@@ -299,10 +383,10 @@ mod native {
         /// Follows a new enumeration from the next sample on, keeping the query
         /// and its utilization baseline.
         pub fn set_adapters(&mut self, adapters: GpuAdapters) {
-            if self.memory_counters[2].is_none() {
-                self.memory_counters[2] = committed_dedicated(&self.query, &adapters);
-            }
-            self.adapters = adapters;
+            *self
+                .pending_adapters
+                .lock()
+                .unwrap_or_else(|e| e.into_inner()) = Some(adapters);
         }
     }
 

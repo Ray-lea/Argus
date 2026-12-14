@@ -11,8 +11,23 @@ use crate::frontend::pages::components::{PanelKind, PanelOption, TASKBAR_STYLES}
 use crate::frontend::reorder::{Flow, Lift, Lifted, Unseen};
 use crate::frontend::shift;
 
-/// The width of the kinds' names beside their options.
+/// The space the panel's content keeps from its sides.
+const PANEL_PAD: f32 = 14.;
+/// The narrowest the column of the kinds' names gets (`Names`), and the
+/// space between it and the options.
 const KIND_COLUMN: f32 = 60.;
+const KIND_GAP: f32 = 8.;
+/// The dot in a kind's device's colour before its name, and the gap
+/// between them.
+const KIND_DOT: f32 = 7.;
+const KIND_DOT_GAP: f32 = 7.;
+/// A reading's chip: the space before its box, the box, the gap after it
+/// (and before the tag of one the taskbar has no room for), and the space
+/// after its name.
+const CHIP_START: f32 = 7.;
+const CHIP_BOX: f32 = 14.;
+const CHIP_INNER_GAP: f32 = 5.;
+const CHIP_END: f32 = 9.;
 /// A style card's preview, logical pixels: half the panel's content less
 /// the gap, the card's padding and its border.
 const PREVIEW: [f32; 2] = [163., 44.];
@@ -77,11 +92,15 @@ impl Flyout {
         if let Some(lift) = &lift {
             arrange_panel(&mut kinds, lift);
         }
+        // As they were before the drag: what it moves takes no more room.
+        let names = Names::of(&self.monitor.kinds, window, cx);
         let rows = kinds
             .iter()
-            .map(|kind| self.kind_row(kind, &kinds, lift.as_ref(), now, p, cx))
+            .map(|kind| self.kind_row(kind, &kinds, lift.as_ref(), names, now, p, cx))
             .collect::<Vec<_>>();
-        let raised = lift.as_ref().and_then(|lift| self.raised(&kinds, lift, p));
+        let raised = lift
+            .as_ref()
+            .and_then(|lift| self.raised(&kinds, lift, names, p));
         let animate = !cx.reduce_motion();
         let readings = div()
             .relative()
@@ -132,52 +151,81 @@ impl Flyout {
                     &[],
                 ))
         });
+        // A button never wider than the footer: a name longer than that
+        // (Spanish at a large font size) wraps inside it.
         let mut footer_button =
             |id: &'static str, glyph: &str, name: String, choice: TaskbarChoice| {
                 self.pressable(id, name.clone(), Ask::Taskbar(choice), p.hover, cx)
-                    .h(px(30.))
+                    .max_w_full()
+                    .min_h(px(30.))
                     .px(px(8.))
+                    .py(px(4.))
                     .flex()
                     .items_center()
                     .gap(px(7.))
                     .text_size(theme::font(12.5))
-                    .child(icon(glyph, p.muted).size(px(15.)))
-                    .child(name)
+                    .child(icon(glyph, p.muted).size(px(15.)).flex_shrink_0())
+                    .child(div().min_w_0().child(name))
             };
+        // No taller than the work area has room for (`Anchor::tallest`):
+        // the styles and readings scroll above the buttons, which stay.
+        let scale = window.scale_factor();
+        let tallest = self.anchor.tallest((GAP * scale).round() as i32) as f32 / scale;
         div()
+            .max_h(px(tallest))
             .flex()
             .flex_col()
             .child(
+                // Its scrollbar goes in the right padding, clear of the chips.
                 div()
-                    .flex()
-                    .flex_col()
-                    .px(px(14.))
-                    .pt(px(12.))
-                    .pb(px(12. - ROW_PAD))
-                    .child(caption(label("components.taskbar.style.title")).mb(px(8.)))
-                    .child(div().grid().grid_cols(2).gap(px(6.)).children(styles))
-                    .when_some(displays, |panel, displays| {
-                        panel
-                            .child(
-                                caption(label("components.taskbar.display.title"))
-                                    .mt(px(14.))
-                                    .mb(px(8.)),
-                            )
-                            .child(div().flex().child(displays))
-                    })
+                    .id("monitor-panel-body")
+                    .relative()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .track_scroll(&self.panel_scroll)
+                    .child(scrollbar::scrollbar(
+                        "monitor-panel-scrollbar",
+                        &self.panel_scroll,
+                        p.dark,
+                    ))
                     .child(
-                        caption(label("components.metrics.title"))
-                            .mt(px(14.))
-                            .mb(px(8. - ROW_PAD)),
-                    )
-                    .children(note)
-                    .child(readings),
+                        div()
+                            .flex()
+                            .flex_col()
+                            .px(px(PANEL_PAD))
+                            .pt(px(12.))
+                            .pb(px(12. - ROW_PAD))
+                            .child(caption(label("components.taskbar.style.title")).mb(px(8.)))
+                            .child(div().grid().grid_cols(2).gap(px(6.)).children(styles))
+                            .when_some(displays, |panel, displays| {
+                                panel
+                                    .child(
+                                        caption(label("components.taskbar.display.title"))
+                                            .mt(px(14.))
+                                            .mb(px(8.)),
+                                    )
+                                    .child(div().flex().child(displays))
+                            })
+                            .child(
+                                caption(label("components.metrics.title"))
+                                    .mt(px(14.))
+                                    .mb(px(8. - ROW_PAD)),
+                            )
+                            .children(note)
+                            .child(readings),
+                    ),
             )
+            // The settings and moving the monitor on the left, turning it off
+            // on the right. Where the three do not fit in one line, as in
+            // most languages, turning off goes to a line of its own, still
+            // on the right.
             .child(
                 div()
+                    .flex_shrink_0()
                     .flex()
+                    .flex_wrap()
                     .items_center()
-                    .justify_between()
+                    .gap(px(2.))
                     .px(px(8.))
                     .py(px(6.))
                     .border_t_1()
@@ -190,11 +238,20 @@ impl Flyout {
                         TaskbarChoice::Settings,
                     ))
                     .child(footer_button(
-                        "monitor-hide",
-                        "PowerIcon",
-                        label("components.taskbar.panel.hide"),
-                        TaskbarChoice::Hide,
-                    )),
+                        "monitor-adjust",
+                        "FitWidthIcon",
+                        label("components.taskbar.panel.adjust"),
+                        TaskbarChoice::Adjust,
+                    ))
+                    .child(
+                        footer_button(
+                            "monitor-hide",
+                            "PowerIcon",
+                            label("components.taskbar.panel.hide"),
+                            TaskbarChoice::Hide,
+                        )
+                        .ml_auto(),
+                    ),
             )
     }
 
@@ -352,13 +409,15 @@ impl Flyout {
     }
 
     /// A kind of reading: its name in its device's colour, to drag it by,
-    /// and its options; with several devices, a tab per device above them.
-    /// Dragged, its place stays as a tinted slot.
+    /// placed as `names` says, and its options; with several devices, a tab
+    /// per device above them. Dragged, its place stays as a tinted slot.
+    #[allow(clippy::too_many_arguments)]
     fn kind_row(
         &self,
         kind: &PanelKind,
         kinds: &[PanelKind],
         lift: Option<&Lift>,
+        names: Names,
         now: Instant,
         p: Palette,
         cx: &mut Context<Self>,
@@ -375,7 +434,7 @@ impl Flyout {
         if lift.is_some_and(|lift| lift.list == KIND_LIST && lift.key == kind.key) {
             return row
                 .bg(p.accent.opacity(0.08))
-                .child(self.kind_face(kind, at, p).invisible())
+                .child(self.kind_face(kind, at, names, p).invisible())
                 .into_any_element();
         }
         let tabs = (kind.devices.len() > 1).then(|| {
@@ -471,7 +530,7 @@ impl Flyout {
         let key = kind.key;
         let tip = kind.tip.clone();
         let flyout = cx.entity().downgrade();
-        let name = kind_name(div().id(("monitor-kind", id)), kind)
+        let name = kind_name(div().id(("monitor-kind", id)), kind, names.column)
             .relative()
             .child(record(&self.order, KIND_LIST, "name", kind.key))
             .cursor_grab()
@@ -499,10 +558,9 @@ impl Flyout {
                 cx.new(|_| Unseen)
             });
         let row = row.child(
-            div().flex().gap(px(8.)).child(name).child(
+            names.place(
+                name,
                 div()
-                    .flex_1()
-                    .min_w_0()
                     .flex()
                     .flex_col()
                     .items_start()
@@ -522,9 +580,9 @@ impl Flyout {
         shift::shifted(row, self.order.offset(KIND_LIST, "", kind.key, now), 1.).into_any_element()
     }
 
-    /// A kind as it looks, taking no input: its name, its tabs and the
-    /// options of the tab `at`.
-    fn kind_face(&self, kind: &PanelKind, at: usize, p: Palette) -> Div {
+    /// A kind as it looks, taking no input: its name placed as `names`
+    /// says, its tabs and the options of the tab `at`.
+    fn kind_face(&self, kind: &PanelKind, at: usize, names: Names, p: Palette) -> Div {
         let tabs = (kind.devices.len() > 1).then(|| {
             div()
                 .flex()
@@ -555,39 +613,40 @@ impl Flyout {
                 .map(|choice| chip_face(div(), choice, kind.tone, p))
                 .collect::<Vec<_>>()
         });
-        div()
-            .flex()
-            .gap(px(8.))
-            .child(kind_name(div(), kind))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .items_start()
-                    .gap(px(6.))
-                    .children(tabs)
-                    .child(
-                        div()
-                            .flex()
-                            .flex_wrap()
-                            .gap(px(CHIP_GAP))
-                            .children(options.unwrap_or_default()),
-                    ),
-            )
+        names.place(
+            kind_name(div(), kind, names.column),
+            div()
+                .flex()
+                .flex_col()
+                .items_start()
+                .gap(px(6.))
+                .children(tabs)
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap(px(CHIP_GAP))
+                        .children(options.unwrap_or_default()),
+                ),
+        )
     }
 
     /// The kind or the reading dragged, drawn under the pointer over the
     /// others, where the list of kinds is.
-    fn raised(&self, kinds: &[PanelKind], lift: &Lift, p: Palette) -> Option<AnyElement> {
+    fn raised(
+        &self,
+        kinds: &[PanelKind],
+        lift: &Lift,
+        names: Names,
+        p: Palette,
+    ) -> Option<AnyElement> {
         let list = self.order.bounds(KIND_LIST, "", "")?;
         let at = lift.origin() - list.origin;
         // On the panel's own colour, as the chips' and rows' colours are
         // see-through.
         let raised = div()
             .absolute()
-            .left(at.x)
+            .left_at(at.x)
             .top(at.y)
             .w(lift.start.size.width)
             .rounded(px(6.))
@@ -602,7 +661,7 @@ impl Flyout {
                     .py(px(ROW_PAD - 1.))
                     .border_1()
                     .border_color(p.accent.opacity(0.6))
-                    .child(self.kind_face(kind, self.tab(kind), p))
+                    .child(self.kind_face(kind, self.tab(kind), names, p))
                     .into_any_element(),
             );
         }
@@ -694,17 +753,117 @@ fn arrange_panel(kinds: &mut [PanelKind], lift: &Lift) {
     }
 }
 
-/// A kind's name, its device's colour beside it.
-fn kind_name<E: Styled + ParentElement>(base: E, kind: &PanelKind) -> E {
-    base.w(px(KIND_COLUMN))
+/// Where the kinds' names go. In a fixed width they were cut short ("Netw…",
+/// at a larger font size "Ot…"); now they share a column as wide as the
+/// longest of them in this language, at this font size and in this family
+/// ("Sonstiges", "ネットワーク"), never narrower than it was. Where that
+/// column leaves the widest reading no room beside it (at the largest font
+/// sizes, "Tous les adaptateurs réseau"), each name goes above its kind's
+/// readings instead.
+#[derive(Clone, Copy)]
+struct Names {
+    column: Pixels,
+    above: bool,
+}
+
+impl Names {
+    fn of(kinds: &[PanelKind], window: &Window, cx: &App) -> Self {
+        use gpui_kit::component::ActiveTheme as _;
+        use std::hash::{Hash, Hasher};
+        let options = || {
+            kinds
+                .iter()
+                .flat_map(|kind| &kind.devices)
+                .flat_map(|device| &device.options)
+        };
+        // The names take the panel's text size; the others follow it.
+        let size = theme::font(13.);
+        let mut key = std::hash::DefaultHasher::new();
+        argus_core::i18n::locale().tag().hash(&mut key);
+        f32::from(size).to_bits().hash(&mut key);
+        cx.theme().font_family.hash(&mut key);
+        for option in options() {
+            (&option.text, option.cut).hash(&mut key);
+        }
+        let key = key.finish();
+        thread_local! {
+            static PANEL_NAMES: Cell<Option<(u64, Names)>> = const { Cell::new(None) };
+        }
+        if let Some((measured, names)) = PANEL_NAMES.get()
+            && measured == key
+        {
+            return names;
+        }
+        let width = |text: &str, size: Pixels, weight: FontWeight| {
+            let run = theme::text_run(text, weight, cx);
+            window
+                .text_system()
+                .layout_line(text, size, &[run], None)
+                .width
+        };
+        let longest = KINDS
+            .iter()
+            .map(|(kind, _)| {
+                let name = label(&format!("components.metrics.group.{kind}"));
+                width(&name, size, FontWeight::SEMIBOLD)
+            })
+            .fold(px(0.), Pixels::max);
+        // A pixel more, as the layout rounds the column to device pixels.
+        let column = (longest + px(KIND_DOT + KIND_DOT_GAP + 1.))
+            .ceil()
+            .max(px(KIND_COLUMN));
+        let tag = width(
+            &label("components.taskbar.cut.tag"),
+            theme::font(11.),
+            FontWeight::NORMAL,
+        ) + px(CHIP_INNER_GAP);
+        let widest = options()
+            .map(|option| {
+                let text = width(&option.text, theme::font(12.5), FontWeight::NORMAL);
+                if option.cut { text + tag } else { text }
+            })
+            .fold(px(0.), Pixels::max)
+            + px(1. + CHIP_START + CHIP_BOX + CHIP_INNER_GAP + CHIP_END + 1.);
+        let room = px(Kind::Monitor.width() - 2. * PANEL_PAD) - column - px(KIND_GAP);
+        let names = Names {
+            column,
+            above: widest > room,
+        };
+        PANEL_NAMES.set(Some((key, names)));
+        names
+    }
+
+    /// A kind's `name` and the `rest` of its row: beside it in the names'
+    /// column, or below it, in line with the name's text.
+    fn place(self, name: impl IntoElement, rest: Div) -> Div {
+        if self.above {
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(4.))
+                .child(name)
+                .child(rest.pl(px(KIND_DOT + KIND_DOT_GAP)))
+        } else {
+            div()
+                .flex()
+                .gap(px(KIND_GAP))
+                .child(name)
+                .child(rest.flex_1().min_w_0())
+        }
+    }
+}
+
+/// A kind's name, its device's colour beside it, in the names' `column`.
+fn kind_name<E: Styled + ParentElement>(base: E, kind: &PanelKind, column: Pixels) -> E {
+    base.w(column)
         .flex_shrink_0()
         .h(px(28.))
         .flex()
         .items_center()
-        .gap(px(7.))
+        .gap(px(KIND_DOT_GAP))
         .child(
             div()
-                .size(px(7.))
+                .size(px(KIND_DOT))
                 .flex_shrink_0()
                 .rounded_full()
                 .bg(kind.tone),
@@ -729,7 +888,7 @@ fn chip_face<E: Styled + ParentElement + IntoElement>(
 ) -> E {
     let (on, cut) = (option.on, option.cut);
     let check = div()
-        .size(px(14.))
+        .size(px(CHIP_BOX))
         .flex_shrink_0()
         .rounded(px(4.))
         .flex()
@@ -750,9 +909,10 @@ fn chip_face<E: Styled + ParentElement + IntoElement>(
             .text_color(p.faint)
             .child(label("components.taskbar.cut.tag"))
     });
+    // `Names` measures the widest chip from these.
     base.h(px(28.))
-        .pl(px(7.))
-        .pr(px(9.))
+        .pl(px(CHIP_START))
+        .pr(px(CHIP_END))
         .rounded(px(6.))
         .border_1()
         .when(cut, |chip| chip.border_dashed())
@@ -768,7 +928,7 @@ fn chip_face<E: Styled + ParentElement + IntoElement>(
         .when(cut, |chip| chip.text_color(p.muted))
         .flex()
         .items_center()
-        .gap(px(5.))
+        .gap(px(CHIP_INNER_GAP))
         .text_size(theme::font(12.5))
         .child(check)
         .child(option.text.clone())

@@ -93,6 +93,9 @@ pub struct WindowsWindowState {
     /// and when a forced render was requested while another draw was in
     /// progress and had to be deferred.
     pub force_render_pending: Cell<bool>,
+    /// Set when `Present1` returned `DXGI_ERROR_WAS_STILL_DRAWING` so the next
+    /// vblank re-presents the scene without blocking the UI thread.
+    pub present_retry_pending: Cell<bool>,
 
     pub click_state: ClickState,
     pub current_cursor: Cell<Option<HCURSOR>>,
@@ -208,6 +211,7 @@ impl WindowsWindowState {
             renderer: RefCell::new(renderer),
             chart_display_dirty: Cell::new(false),
             force_render_pending: Cell::new(false),
+            present_retry_pending: Cell::new(false),
             click_state,
             current_cursor: Cell::new(current_cursor),
             cursor_visible,
@@ -1180,9 +1184,23 @@ impl PlatformWindow for WindowsWindow {
         if self.state.chart_display_dirty.replace(false) {
             renderer.chart_display_changed();
         }
-        renderer
-            .draw(scene, self.state.background_appearance.get())
-            .log_err();
+        match renderer.draw(scene, self.state.background_appearance.get()) {
+            Ok(PresentOutcome::Presented) => {}
+            Ok(PresentOutcome::Busy) => {
+                self.state.present_retry_pending.set(true);
+                self.state.frame_demand.request();
+            }
+            Err(err) => {
+                let device_lost = renderer.is_device_lost() || is_device_lost_error(&err);
+                log::error!("{err:#}");
+                if device_lost {
+                    self.state
+                        .invalidate_devices
+                        .store(true, std::sync::atomic::Ordering::Release);
+                    self.state.frame_demand.request();
+                }
+            }
+        }
     }
 
     #[cfg(feature = "test-support")]

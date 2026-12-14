@@ -323,6 +323,7 @@ impl Face {
                     .bg(ink(self.color)),
             )
             .child(self.name.clone());
+        // A figure and its unit read left to right in any interface.
         let figure = div()
             .id(("vital-figure", self.index))
             .flex()
@@ -404,7 +405,7 @@ impl Face {
             .font_family(self.family.clone())
             .line_height(relative(1.4))
             .child(name)
-            .child(figure)
+            .child(left_to_right(figure))
             .child(readings)
     }
     /// The scale's top line across the card and its label in the headroom
@@ -761,7 +762,7 @@ impl Desktop {
                 curve_fade: CURVE_FADE,
                 build: Box::new({
                     let face = face.clone();
-                    move || face.body(None).into_any_element()
+                    move || physical(face.body(None)).into_any_element()
                 }),
             });
             let plot = self.chart_view(
@@ -776,7 +777,9 @@ impl Desktop {
                 cx,
             );
             let open = tr!("processes.vitals.open", device = name);
-            band = band.child(
+            // Its text over the faded start of its curve, whose time runs left
+            // to right in any interface, so the newest readings stay in view.
+            band = band.child(physical(
                 Button::new(format!("vital-{id}"))
                     .relative()
                     .flex_1()
@@ -804,7 +807,7 @@ impl Desktop {
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.act(FrontendAction::Device(device.clone()), window, cx)
                     })),
-            );
+            ));
         }
         band.into_any_element()
     }

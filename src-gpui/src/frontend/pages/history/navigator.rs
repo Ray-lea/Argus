@@ -289,9 +289,11 @@ impl Desktop {
             .child(strip)
             .child(edge(right))
             .when(!follow, |d| {
+                let control = SharedString::from("history-track-latest");
                 d.child(
                     div()
-                        .id("history-track-latest")
+                        .id(control.clone())
+                        .relative()
                         .size(px(22.))
                         .flex()
                         .items_center()
@@ -299,7 +301,13 @@ impl Desktop {
                         .rounded_full()
                         .cursor_pointer()
                         .hover(move |s| s.bg(p.hover))
-                        .child(icon("ArrowRightIcon", p.accent).size(px(13.)))
+                        .child(self.moving_icon(
+                            &control,
+                            "LatestIcon",
+                            Some(p.accent),
+                            Some(px(13.)),
+                        ))
+                        .child(self.icon_probe(&control))
                         .tooltip(|window, cx| {
                             widgets::tooltip(label("history.live.offTitle"), window, cx)
                         })
@@ -316,7 +324,7 @@ impl Desktop {
             .items_center()
             .gap(px(8.))
             .child(pill)
-            .child(track)
+            .child(physical(track))
             .into_any_element()
     }
 
@@ -363,9 +371,11 @@ impl Desktop {
             fill: true,
             background_separate: false,
             large_chart_layer: false,
+            dense_grid: false,
             curve_fade: None,
             smooth: false,
             ticks: None,
+            hatch: None,
             geometry_start: drawn.0,
             measured_width: Rc::new(Cell::new(1.)),
             live_clock: None,

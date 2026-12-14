@@ -88,12 +88,17 @@ unsafe extern "system" fn main(_: u32, _: *mut PWSTR) {
         // A recovery conflict must not take the unrelated broker offline.
         let _ = crate::taskmgr::reconcile(&dir);
         crate::security::allow_process_query(&owner)?;
+        argus_core::privilege::raise_self_priority();
         argus_core::privilege::enable_debug_privilege();
         // ETW sessions survive crashes; this build owns only this service name.
         argus_core::net_process::stop_session(crate::network::SESSION);
-        crate::pipe_server::serve(crate::PIPE_NAME, owner, stop, || {
+        let serve_result = crate::pipe_server::serve(crate::PIPE_NAME, owner, stop, || {
             report(handle, SERVICE_RUNNING, 0)
-        })
+        });
+        // Ensure the kernel ETW session is stopped even if a detached IPC worker
+        // still holds `Arc<Context>` when reporting SERVICE_STOPPED.
+        argus_core::net_process::stop_session(crate::network::SESSION);
+        serve_result
     })();
     report(handle, SERVICE_STOPPED, result.err().unwrap_or(0));
 }

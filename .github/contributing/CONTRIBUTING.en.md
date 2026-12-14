@@ -58,6 +58,8 @@ See [commits and releases](../../docs/development/release.md#提交信息) (in C
 
 Issues and pull requests prepared with AI assistance must disclose this in the body and specify the exact model name and version used. Whether for drafting text or writing code and documentation, state the concrete model name and version rather than writing only "AI" or a tool name.
 
+Issues that are purely AI-generated without context, human review, or a clear description of the specific situation will be closed directly.
+
 ## License
 
 Contributions submitted to this repository are licensed under the same [GNU Affero General Public License v3.0 or later](../../LICENSE) (`AGPL-3.0-or-later`) as the project.

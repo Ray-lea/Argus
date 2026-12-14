@@ -3,6 +3,15 @@ use super::*;
 use crate::ScrollDelta;
 
 impl ScrollHandle {
+    /// Argus patch: whether the scrolled children are mirrored (a
+    /// right-to-left interface outside a physical part). The offset is then
+    /// logical: it grows negative as the content moves right, bringing in
+    /// what overflows to the left, and child bounds are where the children
+    /// lie unscrolled, mirrored.
+    pub fn is_mirrored(&self) -> bool {
+        self.0.borrow().mirrored
+    }
+
     /// Argus patch: scrolls by wheel lines as a notch does, gliding toward the
     /// target (see `smooth_scroll`). Returns whether the target moved; the
     /// caller notifies the view that paints the scrolled element.

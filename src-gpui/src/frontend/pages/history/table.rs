@@ -302,16 +302,16 @@ impl<'a> ProcRef<'a> {
 
     /// What kind of program it is, which only a running process tells; a
     /// recorded one's name is looked up instead (`Kinds::section`).
-    fn app_window(self) -> bool {
+    fn in_apps(self) -> bool {
         match self {
-            Self::Live(p) => p.app_window,
+            Self::Live(p) => p.in_apps(),
             Self::Recorded(_) => false,
         }
     }
 
-    fn windows_process(self) -> bool {
+    fn windows_core(self) -> bool {
         match self {
-            Self::Live(p) => p.windows_process,
+            Self::Live(p) => p.windows_core,
             Self::Recorded(_) => false,
         }
     }
@@ -874,8 +874,8 @@ impl Desktop {
             let section_of = |group: &Group<'_>| {
                 if live {
                     Section::of(
-                        group.instances.iter().any(|p| p.app_window()),
-                        group.instances.iter().all(|p| p.windows_process()),
+                        group.instances.iter().any(|p| p.in_apps()),
+                        group.instances.iter().all(|p| p.windows_core()),
                     )
                 } else {
                     self.perf.history.kinds.section(&group.name)
@@ -1847,11 +1847,46 @@ impl Desktop {
     }
 
     /// Whether the table's search box has the keyboard (the page's keys leave it alone).
-    pub(super) fn history_searching(&self, window: &Window, cx: &App) -> bool {
+    pub(in crate::frontend) fn history_searching(&self, window: &Window, cx: &App) -> bool {
         self.overlay
             .inputs
             .get("historySearch")
             .is_some_and(|input| input.read(cx).focus_handle(cx).is_focused(window))
+    }
+
+    /// Current text of the history process table's search box.
+    pub(in crate::frontend) fn history_search_query(&self, cx: &App) -> String {
+        self.overlay
+            .inputs
+            .get("historySearch")
+            .map(|input| input.read(cx).value().to_string())
+            .unwrap_or_default()
+    }
+
+    /// Clears the history process table's search box and redraws the table.
+    pub(in crate::frontend) fn clear_history_search(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(input) = self.overlay.inputs.get("historySearch").cloned()
+            && !input.read(cx).value().is_empty()
+        {
+            input.update(cx, |state, cx| state.set_value("", window, cx));
+        }
+        self.history_table_redraw(window, cx);
+    }
+
+    /// Focuses the process table's search box (Ctrl+F and `/` on system
+    /// history) and selects its existing text.
+    pub(in crate::frontend) fn focus_history_search(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let input = self.history_search_input(window, cx);
+        Self::focus_search_input(&input, window, cx);
+        self.history_table_redraw(window, cx);
     }
 
     #[allow(clippy::too_many_arguments)]

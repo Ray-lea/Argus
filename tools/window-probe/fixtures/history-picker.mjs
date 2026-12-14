@@ -63,7 +63,7 @@ const manyEvents = {
   })),
 };
 const steps = {
-  about: '历史页的时间范围：快捷范围的下拉列表与键盘选择、自定义范围对话框，以及带 30 天热力图和事件列表的概览；最小窗口（309×312）中快捷范围、日历与事件依次向下排列，滚动对话框可见全部。随后不改变窗口大小，依次在界面缩放 100%、150% 与 125% 下经 `reveal` 滚到第一条事件（锚点 `history-event-first`）、最右一列中可选的最后一天（`history-day-right`）与今天（`history-day-today`）并单击，由检查字段 `history.pickerState` 核对范围随之改变（待应用的范围 `range`、其首日在日历中的列 `column`、是否等待选择末日 `picking`、是否显示概览 `overview`）：单击今天结束选择，事件列表列出范围首日起的事件，下一种缩放下仍有今天的事件可单击；放大后日历的七列等宽收窄，页脚的“取消”与“应用”放不下时上下排列。最后恢复 100%，单击“显示 30 天概览与事件”（`history-picker-overview`）收起概览，捕获只有日历的对话框。62 天的逐小时数据与事件按模拟快照的时间推算，由 fixtures/history-picker.mjs 生成，不要手改本文件。',
+  about: '历史页的时间范围：快捷范围的下拉列表与键盘选择、自定义范围对话框，以及带 30 天热力图和事件列表的概览；最小窗口（640×480）中快捷范围、日历与事件依次向下排列，滚动对话框可见全部。随后不改变窗口大小，依次在界面缩放 100%、150% 与 125% 下经 `reveal` 滚到第一条事件（锚点 `history-event-first`）、最右一列中可选的最后一天（`history-day-right`）与今天（`history-day-today`）并单击，由检查字段 `history.pickerState` 核对范围随之改变（待应用的范围 `range`、其首日在日历中的列 `column`、是否等待选择末日 `picking`、是否显示概览 `overview`）：单击今天结束选择，事件列表列出范围首日起的事件，下一种缩放下仍有今天的事件可单击；放大后日历的七列等宽收窄。最后恢复 100%，单击“显示 30 天概览与事件”（`history-picker-overview`）收起概览，捕获只有日历的对话框。62 天的逐小时数据与事件按模拟快照的时间推算，由 fixtures/history-picker.mjs 生成，不要手改本文件。',
   window: [1280, 900],
   steps: [
     // ui-shots waits for the instance to settle after each step; only the
@@ -83,12 +83,11 @@ const steps = {
     { control: { theme: 'light' }, wait: 700, capture: 'overview-light' },
     // In the smallest window the ranges, the calendar and the events go one
     // under another, all of them in reach by scrolling the dialog.
-    { probe: 'size 309 312', wait: 700, capture: 'overview-smallest' },
+    { probe: 'size 640 480', wait: 700, capture: 'overview-smallest' },
     { control: { wheel: { x: 150, y: 150, lines: -600 } }, capture: 'overview-smallest-end' },
-    // There, and zoomed in, where the calendar's seven columns narrow alike
-    // and the footer's buttons go one over the other: the first event, the
-    // last day that can be chosen in the last column and today take a
-    // click. Today, the second day, ends the range there; the events listed
+    // There, and zoomed in, where the calendar's seven columns narrow alike:
+    // the first event, the last day that can be chosen in the last column
+    // and today take a click. Today, the second day, ends the range there; the events listed
     // are those from the range's first day, so the next scale's list holds
     // today's again.
     ...[100, 150, 125].flatMap((scale) => [

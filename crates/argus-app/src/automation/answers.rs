@@ -1,13 +1,13 @@
 //! The answers to queries, from what the instance has measured already.
 //!
-//! Left out whatever the query: command lines and environments, window
-//! titles, account and domain names, network connections and their
-//! addresses, adapters' MAC and IP addresses, serial numbers, a service's
-//! command line and a startup item's arguments. Paths write the user's
-//! folders as variables (`format::path`). Disk details (SMART) and file
-//! handle scans are no queries at all: the first sends commands to storage
-//! drivers, some of which (Intel RST) have hung or crashed on them, and the
-//! second reads which files every process holds.
+//! Left out whatever the query: command lines and environments, account and
+//! domain names, network connections and their addresses, adapters' MAC and
+//! IP addresses, serial numbers, a service's command line and a startup
+//! item's arguments. Paths write the user's folders as variables
+//! (`format::path`). Disk details (SMART) and file handle scans are no
+//! queries at all: the first sends commands to storage drivers, some of
+//! which (Intel RST) have hung or crashed on them, and the second reads
+//! which files every process holds.
 //!
 //! Quantities carry their unit in their name (`memoryMiB`, `readKiBps`);
 //! what is not known is null, never 0.
@@ -492,6 +492,12 @@ fn process(sources: &dyn Sources, pid: u32) -> Result<Value, Refused> {
     child_names.sort_unstable_by_key(|n| n.to_lowercase());
     child_names.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
     child_names.truncate(10);
+    let windows: Vec<&str> = snapshot
+        .windows
+        .iter()
+        .filter(|w| w.pid == p.pid && !w.title.is_empty())
+        .map(|w| &*w.title)
+        .collect();
     let (read, write) = disk_rates(p);
     let leak = snapshot
         .leaks
@@ -513,6 +519,7 @@ fn process(sources: &dyn Sources, pid: u32) -> Result<Value, Refused> {
         "architecture": p.facts.architecture,
         "elevated": p.facts.elevated,
         "ownsWindow": p.app_window,
+        "windows": windows,
         "windowsComponent": p.windows_process,
         "suspended": p.suspended,
         "efficiencyMode": p.efficiency,

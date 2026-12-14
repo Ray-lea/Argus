@@ -135,6 +135,7 @@ impl Desktop {
             };
         };
         let mut resources = self.details_resource_facts(&picked.members, picked.group);
+        let mut seen_paths: HashSet<&str> = HashSet::new();
         let mut paths: Vec<String> = Vec::new();
         for path in picked
             .members
@@ -142,7 +143,7 @@ impl Desktop {
             .filter_map(|m| m.path.as_deref())
             .filter(|path| !path.is_empty())
         {
-            if !paths.iter().any(|known| known == path) {
+            if seen_paths.insert(path) {
                 paths.push(path.to_owned());
             }
         }
@@ -213,7 +214,9 @@ impl Desktop {
         let missing = || label("format.missing");
         let parent = self.snapshot.as_ref().and_then(|s| {
             s.processes.iter().find(|candidate| {
-                candidate.pid == process.ppid && model::parent_predates(candidate, process)
+                candidate.pid != process.pid
+                    && candidate.pid == process.ppid
+                    && model::parent_predates(candidate, process)
             })
         });
         let parent = match parent {

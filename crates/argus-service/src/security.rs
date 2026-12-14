@@ -405,13 +405,20 @@ impl PathError {
         }
     }
 
+    pub(crate) fn unsafe_reason(self) -> std::result::Result<UnsafeReason, u32> {
+        match self {
+            Self::Os(code) => Err(code),
+            Self::Writable => Ok(UnsafeReason::Writable),
+            Self::Owner => Ok(UnsafeReason::Owner),
+            Self::ReparsePoint => Ok(UnsafeReason::ReparsePoint),
+            Self::Permissions => Ok(UnsafeReason::Permissions),
+        }
+    }
+
     pub(crate) fn code_for(self, path: &Path, install_dir: &Path) -> u32 {
-        let reason = match self {
-            Self::Os(code) => return code,
-            Self::Writable => UnsafeReason::Writable,
-            Self::Owner => UnsafeReason::Owner,
-            Self::ReparsePoint => UnsafeReason::ReparsePoint,
-            Self::Permissions => UnsafeReason::Permissions,
+        let reason = match self.unsafe_reason() {
+            Ok(reason) => reason,
+            Err(code) => return code,
         };
         match classify_protected_path(path, install_dir) {
             Some(target) => crate::util::unsafe_path_code(target, reason),
@@ -452,7 +459,7 @@ fn classify_protected_path_in(
     None
 }
 
-fn path_relation(path: &Path, base: &Path) -> Option<bool> {
+pub(crate) fn path_relation(path: &Path, base: &Path) -> Option<bool> {
     let mut parts = path.components();
     for expected in base.components() {
         let actual = parts.next()?;

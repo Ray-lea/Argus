@@ -42,6 +42,8 @@
     {"captureWindow":{"name":"desktop-devices","class":"Zed::Window","title":"桌面监控"}},
     {"control":{"theme":"light"},"wait":900,"capture":"metrics-light"},
     {"note":"the taskbar monitor's styles: a card each with its look, a click chooses one; four in a row, or two by two with less room"},
+    {"note":"its settings fold away while it is off"},
+    {"control":{"taskbarMonitor":{"enabled":true},"pointerOutside":true},"wait":900},
     {"control":{"theme":"dark","reveal":"taskbarStyle-labels"},"wait":900,"capture":"styles-dark"},
     {"control":{"clickAnchor":"taskbarStyle-curves"},"inspect":"layout","label":"style-chosen","expect":{"monitors.taskbarStyle":"curves"},"capture":"styles-chosen-dark"},
     {"control":{"theme":"light","pointerOutside":true},"wait":900,"capture":"styles-light"},

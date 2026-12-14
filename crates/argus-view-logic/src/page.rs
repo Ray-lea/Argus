@@ -1,6 +1,19 @@
 //! The window's pages: which there are, in the navigation's order, and the
 //! name each goes by in preferences, text keys and test controls.
 
+/// Where Ctrl+F and `/` send the keyboard from a page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum SearchTarget {
+    /// Stay on the current list page and focus the title bar's search box.
+    TitleBar,
+    /// Stay on the current page and focus its section rail's search box.
+    SectionRail,
+    /// Stay on the history page and focus its process table's search box.
+    HistoryTable,
+    /// Switch to the process page and focus the title bar's search box.
+    Processes,
+}
+
 /// A page of the main window.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Page {
@@ -73,6 +86,26 @@ impl Page {
         )
     }
 
+    /// Where Ctrl+F and `/` send the keyboard from this page; `history_table`
+    /// is whether the history page currently draws its process table (system
+    /// history, rather than the process observation subpage).
+    pub const fn search_target(self, history_table: bool) -> SearchTarget {
+        match self {
+            Page::Processes | Page::Services | Page::Startup | Page::Network => {
+                SearchTarget::TitleBar
+            }
+            Page::Components | Page::Settings => SearchTarget::SectionRail,
+            Page::History => {
+                if history_table {
+                    SearchTarget::HistoryTable
+                } else {
+                    SearchTarget::Processes
+                }
+            }
+            Page::Performance | Page::About => SearchTarget::Processes,
+        }
+    }
+
     /// Whether a start can open on the page (the `startPage` preference):
     /// all but Components, Settings and About.
     pub const fn opens_at_start(self) -> bool {
@@ -103,7 +136,41 @@ impl serde::Serialize for Page {
 
 #[cfg(test)]
 mod tests {
-    use super::Page;
+    use super::{Page, SearchTarget};
+
+    #[test]
+    fn search_stays_on_pages_with_a_search_box_and_falls_back_to_processes() {
+        for page in [
+            Page::Processes,
+            Page::Services,
+            Page::Startup,
+            Page::Network,
+        ] {
+            assert_eq!(page.search_target(true), SearchTarget::TitleBar, "{page}");
+            assert_eq!(page.search_target(false), SearchTarget::TitleBar, "{page}");
+        }
+        for page in [Page::Components, Page::Settings] {
+            assert_eq!(
+                page.search_target(true),
+                SearchTarget::SectionRail,
+                "{page}"
+            );
+            assert_eq!(
+                page.search_target(false),
+                SearchTarget::SectionRail,
+                "{page}"
+            );
+        }
+        assert_eq!(
+            Page::History.search_target(true),
+            SearchTarget::HistoryTable
+        );
+        assert_eq!(Page::History.search_target(false), SearchTarget::Processes);
+        for page in [Page::Performance, Page::About] {
+            assert_eq!(page.search_target(true), SearchTarget::Processes, "{page}");
+            assert_eq!(page.search_target(false), SearchTarget::Processes, "{page}");
+        }
+    }
 
     #[test]
     fn every_page_is_found_by_its_name_at_its_place() {

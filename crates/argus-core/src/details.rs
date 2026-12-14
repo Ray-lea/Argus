@@ -100,7 +100,7 @@ mod native {
     use windows::Wdk::System::Threading::{
         NtQueryInformationProcess, ProcessCommandLineInformation,
     };
-    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::Foundation::{FILETIME, HANDLE};
     use windows::Win32::Security::{
         GetSidSubAuthority, GetSidSubAuthorityCount, GetTokenInformation, LookupAccountSidW, PSID,
         SID_NAME_USE, TOKEN_ELEVATION, TOKEN_INFORMATION_CLASS, TOKEN_MANDATORY_LABEL, TOKEN_QUERY,
@@ -111,29 +111,67 @@ mod native {
         IMAGE_FILE_MACHINE_ARMNT, IMAGE_FILE_MACHINE_I386, IMAGE_FILE_MACHINE_UNKNOWN,
     };
     use windows::Win32::System::Threading::{
-        GetPriorityClass, IsWow64Process2, OpenProcess, OpenProcessToken, PROCESS_NAME_WIN32,
-        PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
+        GetPriorityClass, GetProcessTimes, IsWow64Process2, OpenProcess, OpenProcessToken,
+        PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW,
     };
     use windows::core::{PCWSTR, PWSTR};
 
     use super::{Architecture, Integrity, PriorityClass, ProcessDetails};
+    use crate::identity::{NtBirthTicks, ProcessBirthMs};
     use crate::meta::version_info;
     use crate::nt::{
         STATUS_BUFFER_OVERFLOW, STATUS_BUFFER_TOO_SMALL, STATUS_INFO_LENGTH_MISMATCH, UnicodeString,
     };
-    use crate::util::{AlignedBuf, OwnedHandle, from_wide};
+    use crate::util::{AlignedBuf, OwnedHandle, filetime_ticks, from_wide};
 
     pub fn query(pid: u32, path: Option<&str>) -> ProcessDetails {
+        query_handle(
+            pid,
+            path,
+            unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }
+                .ok()
+                .map(OwnedHandle),
+        )
+    }
+
+    /// Queries on-demand details for a specific `(pid, create_time)` instance,
+    /// closing the PID-reuse window when `create_time` is known.
+    pub fn query_instance(
+        pid: u32,
+        create_time: ProcessBirthMs,
+        path: Option<&str>,
+    ) -> ProcessDetails {
+        let handle = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }
+            .ok()
+            .map(OwnedHandle)
+            .filter(|handle| {
+                if !create_time.is_known() {
+                    return true;
+                }
+                let (mut created, mut exited, mut kernel, mut user) = (
+                    FILETIME::default(),
+                    FILETIME::default(),
+                    FILETIME::default(),
+                    FILETIME::default(),
+                );
+                unsafe {
+                    GetProcessTimes(handle.0, &mut created, &mut exited, &mut kernel, &mut user)
+                }
+                .is_ok()
+                    && NtBirthTicks(filetime_ticks(created)).to_birth_ms() == create_time
+            });
+        query_handle(pid, path, handle)
+    }
+
+    fn query_handle(pid: u32, path: Option<&str>, handle: Option<OwnedHandle>) -> ProcessDetails {
         let mut d = ProcessDetails {
             pid,
             version: path.map(version_info).unwrap_or_default(),
             ..Default::default()
         };
-        let Ok(handle) = (unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) })
-        else {
+        let Some(handle) = handle else {
             return d;
         };
-        let handle = OwnedHandle(handle);
         d.accessible = true;
         d.command_line = command_line(handle.0);
         d.architecture = architecture(handle.0);

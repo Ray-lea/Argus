@@ -384,17 +384,17 @@ mod native {
                     s.thread_count = pi.ThreadCount;
                     s.handle_count = pi.HandleCount;
                     let page = pi.PageSize as u64;
-                    s.commit_used = pi.CommitTotal as u64 * page;
-                    s.commit_limit = pi.CommitLimit as u64 * page;
-                    s.cached = pi.SystemCache as u64 * page;
+                    s.commit_used = (pi.CommitTotal as u64).saturating_mul(page);
+                    s.commit_limit = (pi.CommitLimit as u64).saturating_mul(page);
+                    s.cached = (pi.SystemCache as u64).saturating_mul(page);
                     s.memory_lists = memory_lists(page, s.mem_total);
                     if let Some(lists) = s.memory_lists {
                         // Cached memory includes modified pages, while available
                         // memory includes only standby, free and zeroed pages.
-                        s.cached = lists.standby + lists.modified;
+                        s.cached = lists.standby.saturating_add(lists.modified);
                     }
-                    s.kernel_paged = pi.KernelPaged as u64 * page;
-                    s.kernel_nonpaged = pi.KernelNonpaged as u64 * page;
+                    s.kernel_paged = (pi.KernelPaged as u64).saturating_mul(page);
+                    s.kernel_nonpaged = (pi.KernelNonpaged as u64).saturating_mul(page);
                 }
                 s.uptime_ms = GetTickCount64();
             }

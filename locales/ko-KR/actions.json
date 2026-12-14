@@ -120,6 +120,7 @@
   "copyWhat": {
     "path": "경로",
     "name": "이름",
+    "windowTitle": "창 제목",
     "imageName": "이미지 이름",
     "commandLine": "명령줄",
     "details": "세부 정보",

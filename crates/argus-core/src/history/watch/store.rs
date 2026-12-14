@@ -319,9 +319,20 @@ impl Store {
         }
         file.seek(SeekFrom::Start(HEADER))
             .map_err(|_| WatchError::Storage)?;
+        let tail_len = file
+            .metadata()
+            .map_err(|_| WatchError::Storage)?
+            .len()
+            .saturating_sub(HEADER);
+        let max_tail = CAPACITY as u64 * RECORD;
+        if tail_len > max_tail {
+            return Err(WatchError::Invalid);
+        }
         let mut raw = Vec::new();
-        file.read_to_end(&mut raw)
+        raw.try_reserve_exact(tail_len as usize)
             .map_err(|_| WatchError::Storage)?;
+        raw.resize(tail_len as usize, 0);
+        file.read_exact(&mut raw).map_err(|_| WatchError::Storage)?;
         let mut entries = Vec::new();
         let mut damaged = raw.len() % RECORD as usize != 0;
         let mut invalid_slots = Vec::new();

@@ -29,14 +29,18 @@ pub fn memory_info() -> MemoryInfo {
     let mut info = MemoryInfo::default();
     let mut kb = 0u64;
     if unsafe { GetPhysicallyInstalledSystemMemory(&mut kb) }.is_ok() {
-        info.installed = kb * 1024;
+        info.installed = kb.saturating_mul(1024);
     }
 
     let size = unsafe { GetSystemFirmwareTable(RSMB, 0, None) };
-    if size == 0 {
+    if size == 0 || size > 16 * 1024 * 1024 {
         return info;
     }
-    let mut raw = vec![0u8; size as usize];
+    let mut raw = Vec::new();
+    if raw.try_reserve_exact(size as usize).is_err() {
+        return info;
+    }
+    raw.resize(size as usize, 0);
     if unsafe { GetSystemFirmwareTable(RSMB, 0, Some(&mut raw)) } == 0 || raw.len() < 8 {
         return info;
     }

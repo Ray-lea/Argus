@@ -32,7 +32,7 @@ pub(in crate::frontend) fn metric_color(metric: Metric, p: Palette) -> Hsla {
         | Metric::GpuFan => p.gpu,
         Metric::Disk | Metric::DiskActive | Metric::DiskTemperature => p.io,
         Metric::Network => p.network,
-        Metric::Battery => p.battery,
+        Metric::Battery | Metric::BatteryPower => p.battery,
         Metric::Uptime => p.muted,
     }
 }
@@ -199,7 +199,7 @@ pub(in crate::frontend) struct Monitors {
     /// The components page shows the choices of a format of one's own.
     pub(in crate::frontend) format_open: bool,
     /// Bytes per second per unit when the cached threshold inputs were filled.
-    pub(in crate::frontend) threshold_rate_scale: Option<f64>,
+    pub(in crate::frontend) threshold_rate_scales: Option<[f64; 2]>,
     /// How wide the thresholds' table is under its card's title, logical
     /// pixels, as last laid out; 0 before (`Desktop::thresholds_compact`).
     pub(in crate::frontend) threshold_width: Rc<Cell<f32>>,
@@ -219,6 +219,9 @@ pub(in crate::frontend) struct Monitors {
     /// The taskbar monitor with its text in the family the font dialog
     /// shows (`font_preview`), and what it was drawn for.
     font_preview: Option<(u64, Option<Arc<RenderImage>>)>,
+    /// The slider of the taskbar monitor's offset on the components page,
+    /// made once and kept (`pages::components::offset`).
+    pub(in crate::frontend) offset_slider: Option<Entity<gpui_kit::component::slider::SliderState>>,
 }
 
 /// A reading the taskbar monitor shows, as the card of those it has no
@@ -338,6 +341,7 @@ fn gauges_visually_equal(a: &[Gauge], b: &[Gauge], layout: DeskLayout, style: De
                 .all(|(at, (l, r))| {
                     l.mark == r.mark
                         && l.text == r.text
+                        && l.quiet == r.quiet
                         && l.widest == r.widest
                         && pair_level(left, at) == pair_level(right, at)
                 })
@@ -735,14 +739,21 @@ impl Desktop {
         shown
     }
 
-    /// The gauges of `readings` coloured at once: what a preview shows.
+    /// The gauges of `readings` coloured at once: what a preview shows. A
+    /// value only the kernel sensors give says why it is missing.
     pub(in crate::frontend) fn preview_gauges(&self, readings: &[Reading]) -> Vec<Gauge> {
-        gauges(
+        let mut shown = gauges(
             self.snapshot.as_deref(),
             readings,
             self.bits(),
             &self.held.settings.thresholds,
-        )
+        );
+        argus_view_logic::monitor_projection::mark_sensor_gaps(
+            &mut shown,
+            self.snapshot.as_deref(),
+            self.missing_sensor_gap(),
+        );
+        shown
     }
 
     /// Releases cached taskbar preview bitmaps, DirectWrite preview state, and
@@ -1151,6 +1162,9 @@ impl Desktop {
                 return;
             }
         };
+        if patch.layout.is_some() {
+            return self.desk_look(patch, window, cx);
+        }
         self.request(
             crate::app_command::AppCommand::SetDesktopMonitor(patch),
             Some(Answer::Settings),
@@ -1589,6 +1603,11 @@ impl Desktop {
                 self.open_components("taskbar", window, cx);
                 crate::shell::show_main(&self.host);
             }
+            // The strip takes the panel's place once the monitor reports
+            // where it lies (`taskbar_adjusted`).
+            TaskbarChoice::Adjust => {
+                crate::shell::taskbar_adjust(crate::shell::TaskbarAdjust::Start)
+            }
             TaskbarChoice::Hide => self.request(
                 crate::app_command::AppCommand::SetTaskbarMonitor(
                     crate::settings::TaskbarMonitorPatch {
@@ -1715,6 +1734,18 @@ impl Desktop {
             "taskbarLabels": self.monitors.taskbar_labels,
             // The readings it has no room for, by their keys.
             "taskbarCut": crate::shell::taskbar_cut(),
+            "taskbarOffsets": taskbar.offsets,
+            // The monitor being moved along the taskbar by hand.
+            "taskbarAdjust": super::tray::inspect_adjusted(crate::shell::taskbar_adjusted()),
+            // Where it lies, as the components page offers its offset
+            // (`shell::taskbar_reach`), pixels at 100 % scale.
+            "taskbarReach": crate::shell::taskbar_reach().map(|reach| json!({
+                "side": String::from(reach.side),
+                "vertical": reach.vertical,
+                "offset": reach.offset,
+                "whole": reach.whole,
+                "most": reach.most,
+            })),
             // What lit up under the pointer as it was last drawn: the key
             // of a block's first reading, or true for the mark; where in
             // its window, and each part (a block's readings' lines and the
@@ -1789,6 +1820,7 @@ mod tests {
                 widest: "100%".into(),
                 value: None,
                 figure: None,
+                quiet: false,
             }],
             fraction,
             bar: fraction.is_some(),

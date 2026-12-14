@@ -946,6 +946,14 @@ export default function Performance(p: Props) {
     const [rxValue, rxUnit] = split(byteRate(r.rx));
     const [txValue, txUnit] = split(byteRate(r.tx));
     const wifi = a.kind === "wifi";
+    // Wi-Fi, and any link whose directions differ, reads per direction (units.rs `link_speed_per_direction`).
+    const linkSpecs: [string, ReactNode][] =
+      wifi || a.receive !== a.transmit
+        ? [
+            ["接收链路速度", linkText(a.receive)],
+            ["发送链路速度", linkText(a.transmit)],
+          ]
+        : [["链路速度", linkText(a.link)]];
     body = (
       <>
         <Head title={a.name} model={a.model} />
@@ -976,7 +984,7 @@ export default function Performance(p: Props) {
           ]}
           specs={[
             ["连接类型", wifi ? "Wi-Fi" : "虚拟适配器"],
-            ["链路速度", linkText(a.link)],
+            ...linkSpecs,
             ["IPv4 地址", wifi ? "192.0.2.24" : "198.51.100.1"],
             [
               "IPv6 地址",

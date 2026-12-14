@@ -96,6 +96,7 @@ impl LockReport {
 #[cfg(windows)]
 mod native {
     use std::path::{Path, PathBuf};
+    use std::time::{Duration, Instant};
 
     use windows::Win32::Foundation::{ERROR_MORE_DATA, ERROR_SUCCESS, WIN32_ERROR};
     use windows::Win32::System::RestartManager::{
@@ -109,6 +110,10 @@ mod native {
     use crate::identity::NtBirthTicks;
     use crate::util::{filetime_ticks, from_wide, wide};
 
+    /// Total time allowed for Restart Manager directory walk + queries so an
+    /// unreadable or slow volume cannot stall before handle scanning begins.
+    const RM_BUDGET: Duration = Duration::from_secs(8);
+
     struct Session(u32);
 
     impl Drop for Session {
@@ -120,6 +125,9 @@ mod native {
     }
 
     pub fn find_lockers(paths: &[String]) -> Result<LockReport, ActionError> {
+        let start = Instant::now();
+        let deadline = start + RM_BUDGET;
+        let walk_deadline = start + RM_BUDGET / 2;
         let mut files = Vec::new();
         let mut truncated = false;
         for p in paths {
@@ -128,7 +136,7 @@ mod native {
                 return Err(ActionError::NotFound);
             }
             if path.is_dir() {
-                truncated |= walk(path, &mut files);
+                truncated |= walk(path, &mut files, walk_deadline);
             } else {
                 files.push(path.to_path_buf());
             }
@@ -137,12 +145,23 @@ mod native {
                 files.truncate(MAX_FILES);
                 break;
             }
+            if Instant::now() >= walk_deadline {
+                truncated = true;
+                break;
+            }
         }
 
-        let wides: Vec<Vec<u16>> = files.iter().map(|f| wide(&f.to_string_lossy())).collect();
         let mut infos = Vec::new();
         let mut unchecked = 0;
-        query_split(&wides, &mut infos, &mut unchecked);
+        let mut timed_out = false;
+        if Instant::now() >= deadline {
+            unchecked = files.len();
+            timed_out = !files.is_empty();
+        } else {
+            let wides: Vec<Vec<u16>> = files.iter().map(|f| wide(&f.to_string_lossy())).collect();
+            query_split(&wides, deadline, &mut infos, &mut unchecked, &mut timed_out);
+        }
+        truncated |= timed_out;
 
         let mut lockers: Vec<Locker> = infos
             .iter()
@@ -223,8 +242,19 @@ mod native {
     /// rejects it. It fails a whole session when any registered file is in use by
     /// a process it cannot inspect (for example a system DLL loaded by protected
     /// processes), so one such file must not hide the answer for all the others.
-    fn query_split(files: &[Vec<u16>], out: &mut Vec<RM_PROCESS_INFO>, unchecked: &mut usize) {
+    fn query_split(
+        files: &[Vec<u16>],
+        deadline: Instant,
+        out: &mut Vec<RM_PROCESS_INFO>,
+        unchecked: &mut usize,
+        timed_out: &mut bool,
+    ) {
         if files.is_empty() {
+            return;
+        }
+        if Instant::now() >= deadline {
+            *unchecked += files.len();
+            *timed_out = true;
             return;
         }
         match query(files) {
@@ -232,20 +262,26 @@ mod native {
             Err(_) if files.len() == 1 => *unchecked += 1,
             Err(_) => {
                 let (a, b) = files.split_at(files.len() / 2);
-                query_split(a, out, unchecked);
-                query_split(b, out, unchecked);
+                query_split(a, deadline, out, unchecked, timed_out);
+                query_split(b, deadline, out, unchecked, timed_out);
             }
         }
     }
 
-    /// Collects files under `dir` (not following links). Returns true when capped.
-    fn walk(dir: &Path, files: &mut Vec<PathBuf>) -> bool {
+    /// Collects files under `dir` (not following links). Returns true when capped or timed out.
+    fn walk(dir: &Path, files: &mut Vec<PathBuf>, deadline: Instant) -> bool {
         let mut stack = vec![dir.to_path_buf()];
         while let Some(d) = stack.pop() {
+            if Instant::now() >= deadline {
+                return true;
+            }
             let Ok(read) = std::fs::read_dir(&d) else {
                 continue;
             };
             for entry in read.flatten() {
+                if Instant::now() >= deadline {
+                    return true;
+                }
                 let Ok(kind) = entry.file_type() else {
                     continue;
                 };

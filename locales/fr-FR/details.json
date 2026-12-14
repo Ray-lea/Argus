@@ -109,5 +109,30 @@
     "action": "Copier les détails (Ctrl+Shift+C)",
     "heading": "[{name}]",
     "field": "{name} : {value}"
+  },
+  "inspector": {
+    "title": "Inspecter le processus",
+    "handles": "Handles",
+    "files": "Fichiers",
+    "modules": "DLL / modules",
+    "threads": "Threads",
+    "refresh": "Actualiser",
+    "loading": "Lecture…",
+    "unavailable": "Impossible de lire ce processus.",
+    "incomplete": "Résultats partiels : délai dépassé, limite atteinte ou données inaccessibles.",
+    "entries": "Éléments",
+    "value": "Handle",
+    "type": "Type",
+    "name": "Nom",
+    "access": "Masque d’accès",
+    "address": "Adresse",
+    "size": "Taille (octets)",
+    "path": "Chemin",
+    "tid": "TID",
+    "priority": "Priorité",
+    "state": "Code d’état",
+    "wait": "Code d’attente",
+    "cpu": "Temps CPU (ms)",
+    "switches": "Changements de contexte"
   }
 }

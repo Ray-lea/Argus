@@ -54,6 +54,7 @@ interface Snapshot {
     }
   >;
   editions: Edition[];
+  editionsEn?: Edition[];
   contact: boolean;
   // Each language that has release notes; the others fall back to changelogLanguage.
   changelog: Partial<Record<Language, ReleaseNote[]>>;
@@ -113,6 +114,12 @@ export const site = {
   translations: Object.fromEntries(languages.map(({ id }) => [id, snapshot.translations[id] ?? snapshot.translations[notesLanguage(id)]])) as Snapshot["translations"],
 };
 export const [stable, development] = site.editions;
+export const [stableEn, developmentEn] = site.editionsEn ?? site.editions;
+export const docsEditionsFor = (lang: Language) =>
+  lang === "zh" || lang === "zh-TW"
+    ? { stable, development }
+    : { stable: stableEn, development: developmentEn };
+export const docsBaseFor = (lang: Language) => docsEditionsFor(lang).stable.base;
 // The first native release documents the interface demonstrated on the home page.
 const [releaseMajor, releaseMinor] = site.release.version.split(".").map(Number);
 export const nativeStable = releaseMajor > 0 || (releaseMajor === 0 && releaseMinor >= 4);
@@ -202,7 +209,7 @@ export function softwareSchema(lang: Language, features?: string[]) {
     installUrl: origin + localized(lang, "/download/"),
     fileSize: mebibytes(release.files.installer.size) + " MiB",
     releaseNotes: origin + localized(lang, "/changelog/"),
-    softwareHelp: { "@type": "CreativeWork", url: origin + stable.base },
+    softwareHelp: { "@type": "CreativeWork", url: origin + docsBaseFor(lang) },
     featureList: features,
     license: repo + "/blob/" + release.tag + "/LICENSE",
     isAccessibleForFree: true,

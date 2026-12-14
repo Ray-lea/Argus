@@ -693,8 +693,24 @@ mod tests {
         lost: Vec<PathBuf>,
         record: Record,
         running: bool,
+        /// Which build the running process loaded, if one runs: the image the
+        /// name held when it started, which a replacement can change under it.
+        running_build: Option<&'static str>,
+        /// Whether the SCM runs a failure recovery restart as the service
+        /// stops, which starts whatever the registration names at that moment.
+        queued_restart: bool,
+        /// The build that restart started.
+        restarted: Option<&'static str>,
         /// A handle of another program keeps a deleted registration.
         held: bool,
+        /// Whether the SCM holds failure actions: Some(true) after they are
+        /// written, Some(false) after they are cleared, None when untouched.
+        failure_actions: Option<bool>,
+        /// `failure_actions` at each start: what a start that fails is
+        /// measured against.
+        started_with: Vec<Option<bool>>,
+        /// Whether the SCM refuses to remove the failure actions.
+        policy_refused: bool,
         /// The calls that fail: the nth of a step, counted from one.
         refused: Vec<(&'static str, usize)>,
         calls: std::collections::HashMap<&'static str, usize>,
@@ -728,7 +744,13 @@ mod tests {
                 lost: Vec::new(),
                 record: Record::Unusable(2),
                 running: false,
+                running_build: None,
+                queued_restart: false,
+                restarted: None,
                 held: false,
+                failure_actions: None,
+                started_with: Vec::new(),
+                policy_refused: false,
                 refused: Vec::new(),
                 calls: Default::default(),
                 steps: Vec::new(),
@@ -737,6 +759,19 @@ mod tests {
 
         fn refusing(mut self, step: &'static str, nth: usize) -> Self {
             self.refused.push((step, nth));
+            self
+        }
+
+        /// The SCM refuses to remove the failure actions.
+        fn refusing_policy_clear(mut self) -> Self {
+            self.policy_refused = true;
+            self
+        }
+
+        /// The SCM runs a restart it had queued for a failure before the
+        /// update, as the service stops.
+        fn restarting_on_stop(mut self) -> Self {
+            self.queued_restart = true;
             self
         }
 
@@ -804,14 +839,30 @@ mod tests {
         fn stop(&mut self) -> Result<()> {
             self.step("stop", &[])?;
             self.running = false;
+            self.running_build = None;
+            // A restart queued for an earlier failure runs at its delay, after
+            // the stop as easily as before it, and starts what the
+            // registration names at that moment.
+            if std::mem::take(&mut self.queued_restart) {
+                let build = self.build();
+                self.restarted = build;
+                self.running = build.is_some();
+                self.running_build = build;
+            }
             Ok(())
         }
         fn start(&mut self) -> Result<()> {
+            self.started_with.push(self.failure_actions);
             self.step("start", &[])?;
+            // A service already running is as started, whatever it loaded.
+            if self.running {
+                return Ok(());
+            }
             // An image that is not there cannot start.
             match &self.scm {
                 Some(image) if self.files.contains_key(image) => {
                     self.running = true;
+                    self.running_build = self.build();
                     Ok(())
                 }
                 Some(_) => Err(2),
@@ -826,6 +877,19 @@ mod tests {
         fn point(&mut self, image: &Path) -> Result<()> {
             self.step("point", &[image])?;
             self.register(Some(image.into()));
+            Ok(())
+        }
+        fn set_failure_actions(&mut self) {
+            // They live in the SCM, which the world does not model beyond
+            // whether they are there: nothing on disk changes and no later
+            // step depends on it.
+            self.failure_actions = Some(true);
+        }
+        fn clear_failure_actions(&mut self) -> Result<()> {
+            if self.policy_refused {
+                return Err(REFUSED);
+            }
+            self.failure_actions = Some(false);
             Ok(())
         }
         fn delete(&mut self) -> Result<()> {
@@ -911,8 +975,8 @@ mod tests {
                 "registered",
                 "write argus-service.new.exe",
                 "rename argus-service.new.exe argus-service.exe",
-                "stop",
                 "point argus-service.exe",
+                "stop",
                 "start",
                 "registered",
                 "flush",
@@ -928,6 +992,19 @@ mod tests {
     }
 
     #[test]
+    fn a_restart_the_scm_runs_as_the_service_stops_gets_the_new_image() {
+        let mut world = World::installed("old.exe", true).restarting_on_stop();
+        world.running = true;
+        assert_eq!(install_or_update(&mut world, ACCOUNT), Ok(()));
+        // The registration names the new image before anything stops, so the
+        // restart that runs in between starts that one: a start finding the
+        // service running has to be able to take it for its own.
+        assert_eq!(world.restarted, Some("new"));
+        assert_eq!(world.build(), Some("new"));
+        assert!(world.running);
+    }
+
+    #[test]
     fn an_update_replaces_the_fixed_image_where_the_registration_names_it() {
         let mut world = World::installed(IMAGE, true);
         world.running = true;
@@ -940,6 +1017,7 @@ mod tests {
                 "stop",
                 "link argus-service.exe argus-service.old.exe",
                 "rename argus-service.new.exe argus-service.exe",
+                "stop",
                 "start",
                 "registered",
                 "flush",
@@ -948,13 +1026,32 @@ mod tests {
         );
         assert_eq!(world.files(), [IMAGE]);
         assert_eq!(world.build(), Some("new"));
+        assert_eq!(world.running_build, Some("new"));
         assert!(world.running);
+        assert_eq!(world.failure_actions, Some(true));
         // The registration never changed.
         assert_eq!(world.disk, vec![Some(PathBuf::from(IMAGE))]);
 
-        // A service that was stopped is started by its update, as before.
+        // A service that was stopped is started by its update, as before,
+        // without failure actions until it has started.
         let mut world = World::installed(IMAGE, true);
         assert_eq!(install_or_update(&mut world, ACCOUNT), Ok(()));
+        assert!(world.running);
+        assert_eq!(world.started_with, [Some(false)]);
+        assert_eq!(world.failure_actions, Some(true));
+    }
+
+    #[test]
+    fn a_restart_the_scm_runs_after_the_stop_does_not_leave_the_old_image_running() {
+        let mut world = World::installed(IMAGE, true).restarting_on_stop();
+        world.running = true;
+        assert_eq!(install_or_update(&mut world, ACCOUNT), Ok(()));
+        // The restart ran the image the name held then, and the replacement
+        // takes that name from under it: the process goes on running what it
+        // loaded. An update taking the service as started would report the new
+        // image while that one runs, so it is stopped before the start.
+        assert_eq!(world.restarted, Some("old"));
+        assert_eq!(world.running_build, Some("new"));
         assert!(world.running);
     }
 
@@ -971,6 +1068,7 @@ mod tests {
                 "stop",
                 "link argus-service.exe argus-service.old.exe",
                 "rename argus-service.new.exe argus-service.exe",
+                "stop",
                 "start",
                 "stop",
                 "rename argus-service.old.exe argus-service.exe",
@@ -982,11 +1080,16 @@ mod tests {
         assert_eq!(world.files(), [IMAGE]);
         assert_eq!(world.build(), Some("old"));
         assert!(world.running);
+        assert_eq!(world.failure_actions, Some(true));
 
-        // Stopped before: stopped after.
+        // Stopped before: stopped after. The replacement failed with no
+        // failure actions, so none queued a restart of the image put back,
+        // and the registration has them again.
         let mut world = World::installed(IMAGE, true).refusing("start", 1);
         assert_eq!(install_or_update(&mut world, ACCOUNT), Err(REFUSED));
         assert_eq!((world.build(), world.running), (Some("old"), false));
+        assert_eq!(world.started_with, [Some(false)]);
+        assert_eq!(world.failure_actions, Some(true));
 
         // The image could not be kept aside, or not be replaced: it is as
         // it was, and runs again.
@@ -1014,6 +1117,19 @@ mod tests {
         assert_eq!(world.files(), [IMAGE]);
         assert_eq!(world.build(), Some("old"));
         assert!(world.running);
+    }
+
+    #[test]
+    fn an_update_stops_when_the_failure_actions_cannot_be_removed() {
+        // A replacement that runs with the actions still in place could queue
+        // a restart of the image a rollback puts back, so the update stops
+        // before anything is replaced.
+        let mut world = World::installed(IMAGE, true).refusing_policy_clear();
+        assert_eq!(install_or_update(&mut world, ACCOUNT), Err(REFUSED));
+        assert_eq!(world.files(), [IMAGE]);
+        assert_eq!(world.build(), Some("old"));
+        assert!(!world.running);
+        assert_eq!(world.failure_actions, None);
     }
 
     #[test]
@@ -1103,11 +1219,11 @@ mod tests {
                 "registered",
                 "write argus-service.new.exe",
                 "rename argus-service.new.exe argus-service.exe",
-                "stop",
                 "point argus-service.exe",
-                "start",
                 "stop",
+                "start",
                 "point old.exe",
+                "stop",
                 "start",
                 "registered",
                 "flush",

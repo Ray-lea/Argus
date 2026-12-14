@@ -185,6 +185,7 @@
   "copyWhat": {
     "path": "путь",
     "name": "имя",
+    "windowTitle": "заголовок окна",
     "imageName": "имя образа",
     "commandLine": "командная строка",
     "details": "сведения",

@@ -138,8 +138,17 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
             commands::set_paused(app, paused);
             Ok(AppReply::Unit)
         }
-        AppCommand::ProcessDetails { pid, path } => Ok(AppReply::ProcessDetails(
-            commands::process_details(pid, path),
+        AppCommand::ProcessDetails {
+            pid,
+            create_time,
+            path,
+        } => Ok(AppReply::ProcessDetails(commands::process_details(
+            pid,
+            create_time,
+            path,
+        ))),
+        AppCommand::InspectProcess(request) => Ok(AppReply::Inspection(
+            argus_service::inspector::query(request),
         )),
         AppCommand::DiskDetails { index } => Ok(AppReply::DiskDetails(Box::new(
             commands::disk_details(index),
@@ -223,9 +232,7 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
         AppCommand::AiAccessStatus => {
             Ok(AppReply::AiAccessStatus(commands::ai_access_status(host)))
         }
-        AppCommand::SetTray { icon, card, menu } => Ok(AppReply::Settings(commands::set_tray(
-            host, icon, card, menu,
-        )?)),
+        AppCommand::SetTray(patch) => Ok(AppReply::Settings(commands::set_tray(host, patch)?)),
         AppCommand::SetDesktopMonitor(patch) => Ok(AppReply::Settings(
             commands::set_desktop_monitor(host, patch)?,
         )),
@@ -313,9 +320,17 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
             commands::history_open_dir(host).map_err(super::history::history_error_message)?;
             Ok(AppReply::Unit)
         }
-        AppCommand::SetKernelSensors { enabled } => Ok(AppReply::Settings(
-            commands::set_kernel_sensors(host, enabled)?,
-        )),
+        AppCommand::SetKernelSensors { enabled, replace } => {
+            match commands::set_kernel_sensors(host, enabled, replace) {
+                Ok(view) => Ok(AppReply::Settings(view)),
+                // The card asks whether to replace it, not only shows it.
+                Err(error) if error.replaceable => Ok(AppReply::SensorDriverForeign(error.message)),
+                Err(error) => Err(HostActionError::guided(
+                    error.message,
+                    error.help.and_then(crate::help::Help::from_name),
+                )),
+            }
+        }
         AppCommand::ClearHistory => {
             commands::clear_history(host)?;
             Ok(AppReply::Unit)
@@ -360,6 +375,10 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
         }
         AppCommand::OpenProjectPage { page } => {
             commands::open_project_page(page)?;
+            Ok(AppReply::Unit)
+        }
+        AppCommand::OpenHelp { help } => {
+            commands::open_help(help)?;
             Ok(AppReply::Unit)
         }
         AppCommand::OpenLatestRelease => {
@@ -429,6 +448,23 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
         AppCommand::PickPath { folder, task } => Ok(AppReply::OptionalText(commands::pick_path(
             host, folder, task,
         ))),
+        AppCommand::ExportConfig { path, preferences } => {
+            commands::export_config(host, path, preferences)?;
+            Ok(AppReply::Unit)
+        }
+        AppCommand::ReadConfigImport { path } => Ok(AppReply::ImportedConfig(Box::new(
+            commands::read_config_import(path)?,
+        ))),
+        AppCommand::ApplyImportedSettings { settings } => Ok(AppReply::SettingsBackup(Box::new(
+            commands::apply_imported_settings(host, *settings)?,
+        ))),
+        AppCommand::FinishConfigImport {
+            previous_settings,
+            prefs_write,
+        } => {
+            commands::finish_config_import(host, *previous_settings, prefs_write)?;
+            Ok(AppReply::Unit)
+        }
         AppCommand::ProcessBatch(batch) => {
             let command_name = batch.operation.command_name().to_owned();
             let results = batch

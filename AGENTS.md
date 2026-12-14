@@ -11,7 +11,7 @@
 - `changelog/AGENTS.md`：更新日志的内容、译文与格式；发布或整理更新日志前必读
 - `.github/AGENTS.md`：工作流的触发方式、action 版本与发布标签
 - `packaging/AGENTS.md`：安装程序的文案与测试
-- `docs/AGENTS.md`：文档的组织与写法
+- `docs/AGENTS.md`：文档的组织、写法与英文版 `docs-en/` 的同步规则
 - `website/AGENTS.md`：官网设计与浏览器复核
 
 ## 项目
@@ -94,7 +94,7 @@ Argus 是 Windows 任务管理器：Rust 采集层 `argus-core`（NT 原生接�
 - 用户可见的文字（界面、托盘、返回给界面的错误、SCM 显示名称）不写进代码，写进 `locales/`：先写简体中文源文案，再在其他语言的同一位置补齐译文（`node scripts/locale-keys.mjs add <文案文件>` 一次写入全部语言并运行检查）；界面用 `theme::label` 读取静态文案，带占位符的文案用 `argus_core::tr!`。用法、复数、术语表见 `docs/development/i18n.md`。日志、panic 和注释不翻译。
 - 中文界面文案、README 和使用指南用书面语：不用“你”等第二人称，不用口语（“由你决定”“几乎瞬间”“连不上”“这个”），用“单击”“可”“仅”“暂无”这类说法；同一概念的措辞与设置页保持一致。
 - Rust 测试不要断言具体文案，也不要调用 `set_locale`（测试并行、语言是进程级的）。CI 在英文 Windows 上运行，屏幕为 1024×768：本地用 `ARGUS_LOCALE=en-US cargo test --workspace` 模拟，测试不要请求更大的真实窗口。
-- 改了行为（快捷键、设置项、默认值、模块职责）要同步对应文档，规则见 `docs/AGENTS.md`。
+- 改了行为（快捷键、设置项、默认值、模块职责）要同步对应中文文档（`docs/`），规则见 `docs/AGENTS.md`。英文文档 `docs-en/` 在发版前集中同步，日常改动不自动同步。
 - 改设置或界面偏好的默认值不写迁移：`settings.json` 只保存与默认值不同的项（分组内同样，分组的结构体要 `#[serde(default)]`），界面偏好只在选择时写入，从未改动的用户直接换用新默认值。已保存的值也须随升级改变时（重新设计后旧选择失去意义；新版开始恢复旧版只写不读的键），在 `crates/argus-view-logic/src/prefs.rs` 的 `MIGRATIONS` 末尾追加一步，每个配置只执行一次；值的格式或含义改变时在读取处转换旧值。`Settings::migrate` 每次加载都运行，只放幂等的修正。
 - 新功能的逻辑放进自己的模块并带测试；参数一多就收进结构体，文件在膨胀之前拆分，避免模块之间过度耦合。各 crate 顶层模块之间不新增依赖环（脚本测试会拒绝）：出现环时按 `docs/development/README.md` 的“模块依赖环”一节解开其中一个方向的引用，不要把环写进基线。
 - 从管理员权限的进程以普通权限启动程序，只经 `argus_app::tasks`（原因与排查见 `crates/argus-app/AGENTS.md`）。

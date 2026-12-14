@@ -62,7 +62,7 @@
     {"control":{"pointer":{"at":"row:6","event":"down","modifiers":"ctrl"}},"wait":50},
     {"control":{"pointer":{"event":"up","modifiers":"ctrl"}},"wait":300,"inspect":"layout","label":"apps-two-picked","expect":{"selectedRow":"Steam","pickedRows":["Spotify","Steam"]}},
     {"control":{"pointer":{"at":"row:6","event":"context"}},"wait":400},
-    {"control":{"sample":{"set":{"/processes/116/pid":18300,"/processes/116/createTime":1792249602000,"/processes/117/path":"C:\\Program Files\\App\\steam.exe","/processes/117/name":"steam.exe","/processes/117/description":"Steam"}}},"wait":2500,"inspect":"layout","label":"left-row-folded","expect":{"pickedRows":[],"selectedRow":null,"processTree.titles.6":"Steam"}},
+    {"control":{"sample":{"set":{"/processes/116/pid":18300,"/processes/116/createTime":1792249602000,"/processes/117/ppid":18236,"/processes/117/createTime":1792249602500,"/processes/117/path":"C:\\Program Files\\App\\steam.exe","/processes/117/name":"steam.exe","/processes/117/description":"Steam"}}},"wait":2500,"inspect":"layout","label":"left-row-folded","expect":{"pickedRows":[],"selectedRow":null,"processTree.titles.6":"Steam"}},
     {"control":{"keys":["up","right","up","enter"]},"wait":300,"inspect":"layout","label":"folded-row-not-copied","expect":{"toasts":["进程实例信息已失效，请刷新后重试。"]},"expectSame":{"lastCopy":"left-row-details"}}
   ]
 }

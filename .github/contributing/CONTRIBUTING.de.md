@@ -58,6 +58,8 @@ Gültige Typen, Scopes und Beispiele siehe [Commits und Releases](../../docs/dev
 
 Bei Issues und Pull Requests, die mit KI-Unterstützung erstellt wurden, muss dies im Text angegeben und das genaue Modell samt Version genannt werden. Sowohl für Textüberarbeitung als auch für Code und Dokumentation sind der konkrete Modellname und die Versionsnummer anzugeben — nicht lediglich „AI“ oder ein Werkzeugname.
 
+Rein KI-generierte Issues ohne Kontext, menschliche Prüfung oder klare Beschreibung der konkreten Situation werden direkt geschlossen.
+
 ## Lizenz
 
 Beiträge zu diesem Repository stehen unter derselben Lizenz wie das Projekt: [GNU Affero General Public License Version 3 oder höher](../../LICENSE) (`AGPL-3.0-or-later`).

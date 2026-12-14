@@ -1,17 +1,19 @@
 import { copyFor, localize } from "@/lib/site-i18n";
-import runs from "../data/windows-interaction.json";
-import type { Latency } from "../components/home/LatencyBoard";
-import { development, localized, nativeStable, stable, type Language } from "./site";
+import interaction from "../data/windows-interaction.json";
+import type { Latency, LatencySet } from "../components/home/LatencyBoard";
+import { development, developmentEn, localized, nativeStable, stable, stableEn, type Language } from "./site";
 
 const median = (values: number[]) => {
   const s = [...values].sort((a, b) => a - b),
     m = s.length >> 1;
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 };
-const measured = (tool: string, ops: string[]) =>
+type Dataset = (typeof interaction.datasets)[number];
+// `ms` is the first frame with the complete target content, for every operation.
+const measured = (set: Dataset, tool: string, ops: string[]) =>
   Math.round(
     median(
-      runs
+      set.runs
         .filter((run) => run.tool === tool && ops.includes(run.operation))
         .flatMap((run) => run.ms),
     ),
@@ -23,22 +25,43 @@ const operations: [string, string, string, string[]][] = [
   ["svc-out", "进程 → 服务", "Processes → Services", ["svc-out"]],
   ["sort", "按 PID 排序", "Sort by PID", ["sort-up", "sort-down"]],
   ["row", "选中另一行", "Select another row", ["row"]],
+  ["cold", "冷启动", "Cold start", ["cold"]],
 ];
-export const latency = (lang: Language): Latency[] =>
+const rows = (lang: Language, set: Dataset): Latency[] =>
   operations.map(([id, zh, en, ops]) => ({
     id,
     label: localize(lang, lang !== "zh" ? en : zh),
-    argus: measured("argus", ops),
-    native: measured("native", ops),
+    argus: measured(set, "argus", ops),
+    native: measured(set, "native", ops),
   }));
-export const fastest = latency("zh").reduce((a, b) =>
-  b.native / b.argus > a.native / a.argus ? b : a,
-);
+// The idle machine comes first and is shown by default; the busy one is a click away.
+const sets: Record<string, [string, string, string, string]> = {
+  idle: ["空闲电脑", "{cpu}，测量期间 CPU 占用约 {busy}%", "Idle PC", "{cpu}, about {busy}% CPU in use during the runs"],
+  busy: ["繁忙电脑", "{cpu}，测量期间 CPU 占用约 {busy}%", "Busy PC", "{cpu}, about {busy}% CPU in use during the runs"],
+};
+export const latencySets = (lang: Language): LatencySet[] =>
+  interaction.datasets.map((set) => {
+    const [zh, zhDetail, en, enDetail] = sets[set.id];
+    return {
+      id: set.id,
+      label: localize(lang, lang !== "zh" ? en : zh),
+      detail: localize(lang, lang !== "zh" ? enDetail : zhDetail)
+        .replace("{cpu}", set.machine.cpu.replace(/ \d+-Core Processor$/, ""))
+        .replace("{busy}", String(Math.round(set.machine.cpuBusyPercent.duringTrials.median))),
+      rows: rows(lang, set),
+    };
+  });
+export const latency = (lang: Language): Latency[] => latencySets(lang)[0].rows;
+// The operation where Argus is furthest ahead on the default (idle) machine.
+export const fastest = latency("en").reduce((a, b) => (b.native / b.argus > a.native / a.argus ? b : a));
 
 // Use the matching published documentation once the native interface has shipped.
 const homeDocs = nativeStable ? stable : development;
+const homeDocsEn = nativeStable ? stableEn : developmentEn;
 export const docs = (file: string, hash = "") =>
   (homeDocs.routes[file] ?? development.routes[file] ?? homeDocs.base) + (hash ? "#" + hash : "");
+export const docsEn = (file: string, hash = "") =>
+  (homeDocsEn.routes[file] ?? developmentEn.routes[file] ?? homeDocsEn.base) + (hash ? "#" + hash : "");
 
 // Only rows where the two tools differ; each names the place in the window
 // that shows it (ShowPage.tsx): a page, a view of the process list, or a
@@ -79,16 +102,16 @@ type Question = [string, string, string, string];
 export const questions = (lang: Language): Question[] =>
   localize(lang, lang !== "zh"
     ? [
-        ["replace", "Can Argus replace the Windows Task Manager?", "Yes. Turn on the replacement in Settings → Permissions and Ctrl+Shift+Esc, the taskbar menu and taskmgr open Argus. It needs the optional privileged service and one administrator approval; turning it off restores Task Manager.", docs("docs/architecture/task-manager.md")],
-        ["antivirus", "Why does security software flag the Task Manager replacement?", "The replacement hands taskmgr.exe launches to Argus through the IFEO Debugger value, a mechanism some malware also uses, so Kaspersky, Malwarebytes and others may report that registry value. Exclusions for files or folders do not cover this detection. Report a false positive to the vendor, or restore Task Manager in Settings → Permissions and open Argus with its global shortcut, Ctrl+Alt+Esc by default.", docs("docs/guide/settings/task-manager.md", "安全软件的拦截")],
-        ["admin", "Does it need to run as administrator?", "Standard rights are enough to view processes and resource use. The optional privileged service handles operations and collection that require additional permissions, including controlling services and collecting per-process network traffic. Installing it requires administrator approval; the interface can keep standard rights.", docs("docs/guide/settings/permissions.md")],
-        ["windows", "Which versions of Windows are supported?", "Windows 10 22H2 (build 19045) and later, including Windows 11, on x64 and ARM64, with a DirectX 11 capable graphics device and driver.", docs("docs/guide/hardware-data.md", "系统兼容范围")],
-        ["background", "How much does it cost to keep running?", "Hidden in the tray, the window stops drawing; sampling, history and rules continue. The tray and minimized states each have their own sampling interval, five seconds by default. While the desktop or taskbar monitor is on, sampling keeps the refresh rate of the visible window.", docs("docs/guide/resident-mode.md")],
-        ["temperature", "Why is the CPU temperature missing?", "Windows does not report processor temperature directly. With kernel sensors turned on in Settings → Permissions, Argus reads temperatures, power and per-core values through the privileged service and the signed PawnIO driver.", docs("docs/guide/hardware-data.md")],
-        ["ai-data", "What can AI clients read?", "With Settings → AI access turned on, AI clients on this computer can read processes, performance, history, services and startup items through MCP; they cannot end processes or change settings. Command lines, window titles, account names, network connections and addresses, serial numbers and SMART data are not given to them. An AI client may send query results to the model service it uses; check its privacy terms before turning this on.", docs("docs/guide/settings/ai-access.md")],
+        ["replace", "Can Argus replace the Windows Task Manager?", "Yes. Turn on the replacement in Settings → Permissions and Ctrl+Shift+Esc, the taskbar menu and taskmgr open Argus. It needs the optional privileged service and one administrator approval; turning it off restores Task Manager.", docsEn("docs-en/architecture/task-manager.md")],
+        ["antivirus", "Why does security software flag the Task Manager replacement?", "The replacement hands taskmgr.exe launches to Argus through the IFEO Debugger value, a mechanism some malware also uses, so Kaspersky, Malwarebytes and others may report that registry value. Exclusions for files or folders do not cover this detection. Report a false positive to the vendor, or restore Task Manager in Settings → Permissions and open Argus with its global shortcut, Ctrl+Alt+Esc by default.", docsEn("docs-en/guide/settings/task-manager.md", "antivirus-interference")],
+        ["admin", "Does it need to run as administrator?", "Standard rights are enough to view processes and resource use. The optional privileged service handles operations and collection that require additional permissions, including controlling services and collecting per-process network traffic. Installing it requires administrator approval; the interface can keep standard rights.", docsEn("docs-en/guide/settings/permissions.md")],
+        ["windows", "Which versions of Windows are supported?", "Windows 10 22H2 (build 19045) and later, including Windows 11, on x64 and ARM64, with a DirectX 11 capable graphics device and driver.", docsEn("docs-en/guide/hardware-data.md", "system-compatibility")],
+        ["background", "How much does it cost to keep running?", "Hidden in the tray, the window stops drawing; sampling, history and rules continue. The tray and minimized states each have their own sampling interval, five seconds by default. While the desktop or taskbar monitor is on, sampling keeps the refresh rate of the visible window.", docsEn("docs-en/guide/resident-mode.md")],
+        ["temperature", "Why is the CPU temperature missing?", "Windows does not report processor temperature directly. With kernel sensors turned on in Settings → Permissions, Argus reads temperatures, power and per-core values through the privileged service and the signed PawnIO driver.", docsEn("docs-en/guide/hardware-data.md")],
+        ["ai-data", "What can AI clients read?", "With Settings → AI access turned on, AI clients on this computer can read processes, performance, history, services and startup items through MCP; they cannot end processes or change settings. Command lines, window titles, account names, network connections and addresses, serial numbers and SMART data are not given to them. An AI client may send query results to the model service it uses; check its privacy terms before turning this on.", docsEn("docs-en/guide/settings/ai-access.md")],
         ["privacy", "Does Argus upload anything?", "Process lists, history and settings stay on the computer. Argus has no usage telemetry, ad tracking or automatic crash reporting. Network access covers update checks and downloads, optional PawnIO downloads, and external links opened on request. Update checks can be switched to manual in Settings. With AI access turned on, whether the data an AI client reads is uploaded depends on that client.", localized(lang, "/privacy/")],
         ["portable", "Installer or portable?", "The installed version goes in Program Files and supports in-app updates. The portable version is a single EXE that runs directly, shares settings and history with the installed version, and requires manual updates.", localized(lang, "/download/")],
-        ["program-files", "Why are there Argus folders in Program Files when it is installed elsewhere?", "The privileged service, “Run as administrator” and kernel sensors run as SYSTEM or administrator without asking each time, so wherever Argus is installed, their files are kept in Program Files, which only administrators can change. They are created only when these features are turned on.", docs("docs/guide/settings/permissions.md")],
+        ["program-files", "Why are there Argus folders in Program Files when it is installed elsewhere?", "The privileged service, “Run as administrator” and kernel sensors run as SYSTEM or administrator without asking each time, so wherever Argus is installed, their files are kept in Program Files, which only administrators can change. They are created only when these features are turned on.", docsEn("docs-en/guide/settings/permissions.md")],
       ]
     : [
         ["replace", "Argus 能替代系统任务管理器吗？", "可以。在“设置 → 权限”中开启替换后，Ctrl+Shift+Esc、任务栏菜单和运行 taskmgr 都会打开 Argus。该功能依赖可选的特权服务，需一次管理员授权；关闭后恢复系统任务管理器。", docs("docs/architecture/task-manager.md")],

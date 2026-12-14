@@ -5,7 +5,7 @@ use argus_core::hardware::Hardware;
 
 use super::process_rows::split_scope;
 use super::user_groups::UserGroups;
-use super::{application_key, disk_rate, identity};
+use super::{AppKeys, disk_rate, identity};
 
 pub const CPU_TEMPERATURE_SERIES: &str = "derived.cpuTemperature";
 
@@ -26,6 +26,18 @@ pub fn cpu_temperature(hw: &Hardware) -> Option<f64> {
         })
 }
 
+/// Net battery power across all batteries in watts: negative while
+/// discharging (whole-system DC draw on battery), positive while charging,
+/// 0 when idle/full. A missing rate makes the net power unknown.
+pub fn battery_power(batteries: &[argus_core::hardware::BatteryStats]) -> Option<f64> {
+    batteries.first()?;
+    let sum_mw = batteries
+        .iter()
+        .map(|battery| battery.rate.map(i64::from))
+        .sum::<Option<i64>>()?;
+    Some(sum_mw as f64 / 1000.0)
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum SeriesKey {
     SystemCpu,
@@ -36,6 +48,7 @@ pub enum SeriesKey {
     TotalsDisk,
     TotalsNetwork,
     TotalsGpu,
+    TotalsBatteryPower,
     CpuTemperature,
     CpuMhz,
     PowerPackage,
@@ -122,6 +135,7 @@ impl SeriesKey {
             "totals.disk" => Some(Self::TotalsDisk),
             "totals.network" => Some(Self::TotalsNetwork),
             "totals.gpu" => Some(Self::TotalsGpu),
+            "totals.batteryPower" => Some(Self::TotalsBatteryPower),
             "derived.cpuTemperature" => Some(Self::CpuTemperature),
             "hardware.cpuMhz" => Some(Self::CpuMhz),
             "hardware.power.package" => Some(Self::PowerPackage),
@@ -256,11 +270,11 @@ pub(super) struct Usage {
     /// Newest last; NaN marks an unknown sample.
     cpu: VecDeque<f64>,
     mem: VecDeque<f64>,
-    /// The app a process belongs to, when it can share an app row with others.
-    /// A process without one is checked again in case its path or WebView
-    /// details arrive later.
+    /// The app row a process belongs to (`AppKeys`), worked out again when
+    /// processes start or exit or their path, WebView or package details
+    /// arrive or change (`origin`).
     app: Option<String>,
-    origin: (usize, bool),
+    origin: (usize, bool, bool, bool),
     tick: u64,
     /// A process's session, which it keeps for life.
     session: Option<u32>,
@@ -580,6 +594,9 @@ impl Timeline {
         {
             push_some(SeriesKey::TotalsGpu, v);
         }
+        if let Some(v) = battery_power(&hw.batteries) {
+            push_some(SeriesKey::TotalsBatteryPower, v.abs());
+        }
 
         self.push_usage(snapshot, now, oldest);
         let keep = self.times.len();
@@ -617,6 +634,10 @@ impl Timeline {
         }
         self.tick = self.tick.wrapping_add(1);
         let tick = self.tick;
+        // A process's app row can change as others start or exit (its
+        // same-name parent ending) and as its own or a parent's package and
+        // WebView2 details arrive (`origin`): then every row is worked out again.
+        let mut regroup = false;
         for p in &snapshot.processes {
             let usage = if let Some(key) = p.instance_key.as_deref()
                 && self.processes.contains_key(key)
@@ -633,13 +654,15 @@ impl Timeline {
             if fresh {
                 usage.session = Some(p.session_id);
             }
-            if fresh || usage.app.is_none() {
-                let origin = (p.path.as_deref().map_or(0, str::len), p.web_view.is_none());
-                if fresh || usage.origin != origin {
-                    let app = application_key(p);
-                    usage.app = (!app.starts_with("g:instance:")).then_some(app);
-                    usage.origin = origin;
-                }
+            let origin = (
+                p.path.as_deref().map_or(0, str::len),
+                p.web_view.is_none(),
+                p.app_id.is_none(),
+                p.package.is_none(),
+            );
+            if fresh || usage.origin != origin {
+                usage.origin = origin;
+                regroup = true;
             }
             let (cpu, mem) = if p.stale || p.sample_reused || p.counters_pending {
                 (f64::NAN, f64::NAN)
@@ -652,7 +675,27 @@ impl Timeline {
             };
             usage.push(cpu, mem, keep);
         }
+        let before = self.processes.len();
         self.processes.retain(|_, usage| usage.tick == tick);
+        regroup |= self.processes.len() != before;
+        if regroup {
+            let keys = AppKeys::of(&snapshot.processes);
+            for (index, p) in snapshot.processes.iter().enumerate() {
+                let usage = if let Some(id) = p.instance_key.as_deref()
+                    && self.processes.contains_key(id)
+                {
+                    self.processes.get_mut(id)
+                } else {
+                    self.processes.get_mut(&identity(p))
+                };
+                let key = keys.get(index);
+                if let Some(usage) = usage
+                    && usage.app.as_deref() != Some(key)
+                {
+                    usage.app = Some(key.to_owned());
+                }
+            }
+        }
         let proc_cap_limit = self.processes.len().saturating_mul(2).max(64);
         if self.processes.capacity() > proc_cap_limit {
             self.processes.shrink_to(self.processes.len().max(32));
@@ -795,5 +838,57 @@ mod tests {
         let survivor = &timeline.processes["1:1000"];
         assert!(survivor.cpu.capacity() <= 16);
         assert!(survivor.mem.capacity() <= 16);
+    }
+
+    #[test]
+    fn battery_power_sums_rates_and_records_magnitude() {
+        use argus_core::hardware::BatteryStats;
+
+        let bat = |rate: Option<i32>| BatteryStats {
+            rate,
+            ..Default::default()
+        };
+        assert_eq!(battery_power(&[]), None);
+        assert_eq!(battery_power(&[bat(None)]), None);
+        assert_eq!(battery_power(&[bat(Some(-14500))]), Some(-14.5));
+        assert_eq!(
+            battery_power(&[bat(Some(-9200)), bat(Some(-5300))]),
+            Some(-14.5)
+        );
+        assert_eq!(battery_power(&[bat(Some(45000)), bat(None)]), None);
+        assert_eq!(
+            battery_power(&[bat(Some(45000)), bat(Some(-5000))]),
+            Some(40.0)
+        );
+        assert_eq!(battery_power(&[bat(Some(0))]), Some(0.0));
+
+        let mut timeline = Timeline::new();
+        for (at, rates) in [
+            (1, vec![Some(-12500), Some(-2500)]),
+            (2, vec![Some(40000)]),
+            (3, vec![Some(0)]),
+            (4, vec![None]),
+        ] {
+            timeline.push(
+                &Snapshot {
+                    timestamp: at,
+                    hardware: Hardware {
+                        batteries: rates.into_iter().map(bat).collect(),
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                },
+                1000.,
+            );
+        }
+        assert_eq!(
+            timeline.points(&SeriesKey::TotalsBatteryPower).unwrap(),
+            [
+                (1., Some(15.0)),
+                (2., Some(40.0)),
+                (3., Some(0.0)),
+                (4., None),
+            ]
+        );
     }
 }

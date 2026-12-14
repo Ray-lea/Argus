@@ -7,6 +7,8 @@ import { Browser } from "./browser.mjs";
 import { checkDemoMotion, checkTourHandOver } from "./check-demo-motion.mjs";
 import {
   checkPerformanceCompact,
+  checkPickerPointerKeyboard,
+  checkPickerReflow,
   checkPickerZoom,
   checkProcessOverviewCompact,
   checkWindowCaptionWithExpandedSideNavigation,
@@ -44,13 +46,15 @@ try {
   await checkDemoMotion(browser, base);
   await checkTourHandOver(browser, base);
   results.push({ performanceCompact: await checkPerformanceCompact(browser, base, output) });
+  results.push({ pickerReflow: await checkPickerReflow(browser, base, output) });
+  results.push({ pickerPointerKeyboard: await checkPickerPointerKeyboard(browser, base, output) });
   results.push({ pickerZoom: await checkPickerZoom(browser, base) });
   const processOverviewCompact = await checkProcessOverviewCompact(browser, base, output);
   results.push({ processOverviewCompact });
-  assert(processOverviewCompact.passed, "The Processes overview keeps a selectable Apps row at compact window sizes");
+  assert(processOverviewCompact.passed, "The Processes overview keeps a selectable Apps row in the smallest window zoomed in");
   const windowCaption = await checkWindowCaptionWithExpandedSideNavigation(browser, base, output);
   results.push({ windowCaption });
-  assert(windowCaption.passed, "The compact caption and expanded side navigation follow native layout rules");
+  assert(windowCaption.passed, "The caption and expanded side navigation keep their layout in the smallest window");
   for (const [width, height] of [
     [1440, 900],
     [768, 1024],

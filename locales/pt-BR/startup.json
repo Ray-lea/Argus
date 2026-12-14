@@ -1,0 +1,73 @@
+{
+  "location": {
+    "hkcuRun": "Registro (usuário atual)",
+    "hklmRun": "Registro (todos os usuários)",
+    "hklmRun32": "Registro (todos os usuários, 32 bits)",
+    "userFolder": "Pasta de inicialização (usuário atual)",
+    "commonFolder": "Pasta de inicialização (todos os usuários)",
+    "package": "Pacote de aplicativo (usuário atual)",
+    "userTask": "Tarefa agendada (usuário atual)",
+    "commonTask": "Tarefa agendada (todos os usuários)",
+    "systemTask": "Tarefa agendada (SYSTEM)",
+    "otherTask": "Tarefa agendada (outro usuário)"
+  },
+  "menu": {
+    "copyCommand": "Copiar comando"
+  },
+  "delete": {
+    "title": "Excluir item de inicialização {name}?",
+    "registry": "“{entry}” será removido de {location}. Esta ação não pode ser desfeita; o programa em si será mantido.",
+    "file": "“{entry}” em {location} será movido para a Lixeira; o programa em si será mantido.",
+    "program": "“{entry}” em {location} será movido para a Lixeira. Este arquivo é o programa ou script executado na inicialização.",
+    "task": "A tarefa agendada “{entry}” será removida do Agendador de Tarefas. Esta ação não pode ser desfeita; o programa em si será mantido.",
+    "done": "Item de inicialização {name} excluído.",
+    "error": {
+      "accessDenied": "Acesso negado: não foi possível excluir o item de inicialização {name}. Itens para todos os usuários exigem executar o Argus como administrador; outros itens podem estar protegidos por permissões de arquivo ou do Registro.",
+      "taskAccessDenied": "Acesso negado: não foi possível excluir a tarefa agendada {name}. Execute o Argus como administrador e tente novamente.",
+      "taskAccessDeniedElevated": "Acesso negado: não foi possível excluir a tarefa agendada {name}, mesmo com o Argus em execução como administrador.",
+      "notFound": "Item de inicialização {name} não encontrado.",
+      "refused": "Não é possível excluir o item de inicialização {name}. Tarefas de inicialização de pacotes de aplicativos só podem ser desativadas.",
+      "generic": "Não foi possível excluir o item de inicialização {name}: {error}"
+    },
+    "disableOnly": "Somente desativável"
+  },
+  "copied": {
+    "command": "comando"
+  },
+  "search": "Pesquisar nome, editor ou comando",
+  "column": {
+    "publisher": "Editor",
+    "location": "Local"
+  },
+  "missing": {
+    "label": "Arquivo ausente",
+    "title": "O programa apontado por este comando não existe mais; este item pode ser desativado"
+  },
+  "toggle": {
+    "enable": "Ativar {name}",
+    "disable": "Desativar {name}",
+    "error": {
+      "accessDenied": "Acesso negado: não foi possível alterar o item de inicialização {name}. Itens e tarefas agendadas para todos os usuários, outras contas ou SYSTEM exigem executar o Argus como administrador.",
+      "taskAccessDenied": "Acesso negado: não foi possível alterar a tarefa agendada {name}. Execute o Argus como administrador e tente novamente.",
+      "taskAccessDeniedElevated": "Acesso negado: não foi possível alterar a tarefa agendada {name}, mesmo com o Argus em execução como administrador.",
+      "notFound": "Item de inicialização {name} não encontrado.",
+      "refused": "Não é possível alterar o item de inicialização {name}."
+    }
+  },
+  "blocked": {
+    "managed": "Este aplicativo não permite alterações manuais nesta tarefa de inicialização.",
+    "unavailable": "Não foi possível ler o estado desta tarefa de inicialização. Nenhuma alteração foi feita."
+  },
+  "stateUnavailable": "Indisponível",
+  "loading": "Lendo itens de inicialização…",
+  "noMatch": "Nenhum item de inicialização correspondente",
+  "summary": "{enabled} de {total} ativados",
+  "note": "Itens desativados podem ser reativados. Alterar itens de inicialização para todos os usuários requer privilégios de administrador.",
+  "locationFilter": {
+    "all": "Todos",
+    "registry": "Registro",
+    "folder": "Pasta de inicialização",
+    "package": "Pacote de aplicativo",
+    "task": "Tarefa agendada"
+  }
+}

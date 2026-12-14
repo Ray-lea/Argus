@@ -279,7 +279,7 @@ impl Desktop {
             stack = stack.child(
                 div()
                     .absolute()
-                    .left(lift.start.left() - part.left())
+                    .left_at(lift.start.left() - part.left())
                     .top(top)
                     .w(lift.start.size.width)
                     .h(lift.start.size.height)

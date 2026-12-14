@@ -159,6 +159,7 @@
   "copyWhat": {
     "path": "path",
     "name": "name",
+    "windowTitle": "window title",
     "imageName": "image name",
     "commandLine": "command line",
     "details": "details",

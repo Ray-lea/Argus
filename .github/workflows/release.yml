@@ -326,3 +326,12 @@ jobs:
     uses: ./.github/workflows/website.yml
     secrets:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+  winget:
+    needs: publish
+    if: ${{ !contains(github.ref_name, '-') && vars.ARGUS_WINGET_PUBLISH == 'true' }}
+    uses: ./.github/workflows/winget.yml
+    with:
+      version: ${{ github.ref_name }}
+    secrets:
+      WINGET_GITHUB_TOKEN: ${{ secrets.WINGET_GITHUB_TOKEN }}

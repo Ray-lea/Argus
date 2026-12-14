@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use argus_core::ProcessRow;
 use argus_core::sessions::LogonSession;
 use serde_json::Value;
@@ -81,8 +83,10 @@ pub struct UserGroup {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UserGroups {
     pub(super) groups: Vec<UserGroup>,
-    /// The group of each signed-in session: a few entries, searched in order.
+    /// The group of each signed-in session in deterministic order.
     sessions: Vec<(u32, usize)>,
+    /// O(1) session lookup for large RDS / Terminal Server process lists.
+    session_map: HashMap<u32, usize>,
 }
 
 impl UserGroups {
@@ -95,6 +99,7 @@ impl UserGroups {
             sessions: Vec<u32>,
         }
         let mut users: Vec<User> = Vec::new();
+        let mut by_id: HashMap<String, usize> = HashMap::new();
         for session in sessions {
             if session.user.is_empty() {
                 continue;
@@ -103,22 +108,20 @@ impl UserGroups {
             let domain = session.domain.as_ref();
             // Account names compare without case.
             let key = format!("user:{}\\{}", domain.to_lowercase(), name.to_lowercase());
-            let index = users
-                .iter()
-                .position(|user| user.id == key)
-                .unwrap_or_else(|| {
-                    users.push(User {
-                        id: key,
-                        name,
-                        domain,
-                        heading: UserHeading {
-                            disconnected: true,
-                            ..Default::default()
-                        },
-                        sessions: Vec::new(),
-                    });
-                    users.len() - 1
+            let index = *by_id.entry(key.clone()).or_insert_with(|| {
+                let idx = users.len();
+                users.push(User {
+                    id: key,
+                    name,
+                    domain,
+                    heading: UserHeading {
+                        disconnected: true,
+                        ..Default::default()
+                    },
+                    sessions: Vec::new(),
                 });
+                idx
+            });
             let user = &mut users[index];
             user.heading.current |= session.current;
             user.heading.disconnected &= session.disconnected;
@@ -131,12 +134,19 @@ impl UserGroups {
                 .then_with(|| collation::compare(a.name, b.name))
                 .then_with(|| a.id.cmp(&b.id))
         });
+        let mut name_counts: HashMap<String, usize> = HashMap::with_capacity(users.len());
+        for user in &users {
+            *name_counts
+                .entry(user.name.to_ascii_lowercase())
+                .or_insert(0) += 1;
+        }
         let mut groups = Vec::with_capacity(users.len() + 1);
         let mut by_session = Vec::new();
+        let mut session_map = HashMap::with_capacity(sessions.len());
         for (index, user) in users.iter().enumerate() {
-            let shared = users
-                .iter()
-                .any(|other| other.id != user.id && other.name.eq_ignore_ascii_case(user.name));
+            let shared = name_counts
+                .get(&user.name.to_ascii_lowercase())
+                .is_some_and(|&count| count > 1);
             groups.push(UserGroup {
                 id: user.id.clone(),
                 name: if shared && !user.domain.is_empty() {
@@ -146,7 +156,10 @@ impl UserGroups {
                 },
                 heading: user.heading,
             });
-            by_session.extend(user.sessions.iter().map(|session| (*session, index)));
+            for &session in &user.sessions {
+                by_session.push((session, index));
+                session_map.entry(session).or_insert(index);
+            }
         }
         groups.push(UserGroup {
             id: "system".into(),
@@ -159,6 +172,7 @@ impl UserGroups {
         Self {
             groups,
             sessions: by_session,
+            session_map,
         }
     }
 
@@ -178,8 +192,8 @@ impl UserGroups {
 
     pub(super) fn group_of_session(&self, session: Option<u32>) -> usize {
         session
-            .and_then(|session| self.sessions.iter().find(|(id, _)| *id == session))
-            .map_or(self.groups.len() - 1, |(_, group)| *group)
+            .and_then(|session| self.session_map.get(&session).copied())
+            .unwrap_or(self.groups.len() - 1)
     }
 
     pub(super) fn group_of(&self, process: &ProcessRow) -> usize {

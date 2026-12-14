@@ -1,5 +1,5 @@
 //! Memory performance view and physical/compressed composition breakdown.
-use super::super::super::units::{ByteUnit, ByteUnitExt, GIGA, MEGA};
+use super::super::super::units::{ByteUnit, ByteUnitExt, GIGA, MEGA, TERA};
 use super::super::super::*;
 use super::{MAIN_MIN, gb, gb_symbol, missing};
 use charts::{ChartHeight, Line, Look, MetricFormat, Scale};
@@ -37,9 +37,16 @@ impl Desktop {
         let memory = &snapshot.hardware.memory;
         let total = sys.mem_total as f64;
         let installed = memory.installed as f64;
+        let units = ByteUnit::current();
+        let display_bytes = if installed > 0. { installed } else { total };
+        let capacity = if display_bytes >= units.multiple(TERA) {
+            units.figure(display_bytes, TERA, 1)
+        } else {
+            units.figure(display_bytes, GIGA, 0)
+        };
         let model = format!(
             "{}{}",
-            ByteUnit::current().figure(if installed > 0. { installed } else { total }, GIGA, 0),
+            capacity,
             memory
                 .kind
                 .as_deref()
@@ -185,8 +192,8 @@ impl Desktop {
                 .child(unit(gb_symbol()))
                 .child(div().ml(px(6.)).child(format!("({part}")))
                 .child(unit(part_unit.into()))
-                .child(")")
-                .into_any_element();
+                .child(")");
+            let value = left_to_right(value).into_any_element();
             let hint = [
                 tr!(
                     "performance.memory.legendInUse",

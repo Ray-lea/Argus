@@ -107,7 +107,13 @@ impl Desktop {
             }
             items.push(MenuItem::separator());
         }
-        if let Some(column) = column.as_deref().and_then(definition) {
+        // Items for the column only while the list shows it: a column hidden
+        // meanwhile is neither sorted by nor hidden again from here.
+        if let Some(column) = column
+            .as_deref()
+            .filter(|key| self.shows_process_column(key, cx))
+            .and_then(definition)
+        {
             let key = column.key;
             // The process list sorts by every column it has.
             for (descending, text, glyph) in [
@@ -136,7 +142,7 @@ impl Desktop {
             items.push(
                 MenuItem::new(
                     tr!("processes.columns.hide", name = column_label(key)),
-                    FrontendAction::ToggleProcessColumn(key.to_owned()),
+                    FrontendAction::HideProcessColumn(key.to_owned()),
                 )
                 .icon("EyeOffIcon")
                 .disabled(key == "name"),
@@ -214,9 +220,25 @@ impl Desktop {
 
     /// Shows a hidden column or hides a shown one, at once.
     pub(in crate::frontend) fn toggle_process_column(&mut self, key: &str, cx: &mut Context<Self>) {
+        let shown = Preferences::load(&self.prefs)
+            .selected
+            .iter()
+            .any(|saved| saved == key);
+        self.show_process_column(key, !shown, cx);
+    }
+
+    /// Shows or hides a column at once; one already so stays as it is.
+    pub(in crate::frontend) fn show_process_column(
+        &mut self,
+        key: &str,
+        shown: bool,
+        cx: &mut Context<Self>,
+    ) {
         let mut preferences = Preferences::load(&self.prefs);
-        let shown = preferences.selected.iter().any(|saved| saved == key);
-        preferences.set_selected(key, !shown);
+        if preferences.selected.iter().any(|saved| saved == key) == shown {
+            return;
+        }
+        preferences.set_selected(key, shown);
         self.set_process_columns(preferences, cx);
     }
 

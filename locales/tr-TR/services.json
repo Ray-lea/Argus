@@ -1,0 +1,91 @@
+{
+  "state": {
+    "running": "Çalışıyor",
+    "stopped": "Durduruldu",
+    "startPending": "Başlatılıyor",
+    "stopPending": "Durduruluyor",
+    "paused": "Duraklatıldı",
+    "pausePending": "Duraklatılıyor",
+    "continuePending": "Sürdürülüyor"
+  },
+  "startType": {
+    "auto": "Otomatik",
+    "autoDelayed": "Otomatik (Gecikmeli Başlatma)",
+    "manual": "El ile",
+    "disabled": "Devre dışı",
+    "boot": "Önyükleme",
+    "system": "Sistem",
+    "pending": "Yeniden başlatmadan sonra {type}"
+  },
+  "filter": {
+    "all": "Tümü",
+    "running": "Çalışanlar",
+    "stopped": "Durdurulanlar"
+  },
+  "search": "Ad, açıklama veya PID ara",
+  "control": {
+    "start": "Hizmeti başlat",
+    "stop": "Hizmeti durdur",
+    "restart": "Hizmeti yeniden başlat",
+    "openConsoleTitle": "Windows Hizmetler konsolunu aç"
+  },
+  "menu": {
+    "startType": "Başlangıç türü: {type}",
+    "copyName": "Hizmet adını kopyala"
+  },
+  "delete": {
+    "title": "{name} hizmeti silinsin mi?",
+    "body": "{service} hizmeti ve ayarları kaldırılacak. Bu işlem geri alınamaz; hizmetin program dosyaları korunur.",
+    "running": "Hizmet henüz durmadı; Windows, hizmet durduğunda onu kaldırır.",
+    "system": "Hizmetin yürütülebilir dosyası Windows klasöründe. Hizmeti silmek sistem özelliklerini devre dışı bırakabilir veya Windows'un başlamasını engelleyebilir.",
+    "done": "{name} hizmeti silindi.",
+    "pending": "{name} hizmeti silinmek üzere işaretlendi. Windows, hizmet durduğunda ve başka bir program onu kullanmadığında kaldırır.",
+    "error": {
+      "accessDenied": "Erişim reddedildi: {name} hizmeti silinemedi. Ayarlar'dan ayrıcalıklı hizmeti açın ya da Argus'u yönetici olarak çalıştırın; korumalı hizmetlere yine de erişilemeyebilir.",
+      "notFound": "{name} hizmeti bulunamadı.",
+      "refused": "{name} hizmeti silinemez.",
+      "serviceOutdated": "Erişim reddedildi: {name} hizmeti silinemedi. Ayrıcalıklı hizmet sürümü uyumsuz; hizmeti güncelleyip tekrar deneyin.",
+      "generic": "{name} hizmeti silinemedi: {error}",
+      "accessDeniedPrivileged": "Windows, “{name}” hizmetini silme isteğini reddetti. Bu hizmet Windows veya güvenlik yazılımı tarafından korunuyor olabilir."
+    }
+  },
+  "copied": {
+    "name": "Hizmet adı"
+  },
+  "column": {
+    "display": "Hizmet",
+    "startType": "Başlangıç türü",
+    "description": "Açıklama"
+  },
+  "loading": "Hizmetler okunuyor…",
+  "noMatch": "Eşleşen hizmet yok",
+  "clearFilter": "Filtreleri temizle",
+  "summary": "{total} hizmetten {running} tanesi çalışıyor",
+  "manageHint": "Çoğu hizmeti yönetmek için ayrıcalıklı hizmet veya yönetici hakları gerekir.",
+  "packaged": {
+    "title": "Başlangıç türü kayıt defterinde değiştirilsin mi?",
+    "body": "Windows, paketlenmiş “{name}” hizmetinin başlangıç türü değişikliğini reddetti. Argus, “{type}” değerini hizmetin kayıt defteri anahtarına kaydedebilir.\n\nHizmetler listesi, Windows'un yeniden başlatılması gerektiğinde bunu gösterir. Bir uygulama güncellemesi önceki başlangıç türünü geri yükleyebilir.",
+    "confirm": "Kayıt defterine yaz",
+    "done": "Başlangıç türü kayıt defterine yazıldı."
+  },
+  "error": {
+    "accessDenied": "“{name}” hizmeti için izin reddedildi. Ayarlar'dan ayrıcalıklı hizmeti etkinleştirin ya da Argus'u yönetici olarak çalıştırın.",
+    "notFound": "{name} hizmeti bulunamadı.",
+    "refused": "Argus, {name} hizmetini değiştiremez.",
+    "serviceOutdated": "{name} hizmeti değiştirilemedi: erişim reddedildi. Ayrıcalıklı hizmet sürümü uyumsuz; hizmeti güncelleyip tekrar deneyin.",
+    "accessDeniedPrivileged": "Windows, “{name}” hizmetindeki değişikliği reddetti. Bu hizmet Windows veya güvenlik yazılımı tarafından korunuyor olabilir."
+  },
+  "failed": {
+    "start": "{name} hizmeti başlatılamadı: {error}",
+    "stop": "{name} hizmeti durdurulamadı: {error}",
+    "restart": "{name} hizmeti yeniden başlatılamadı: {error}",
+    "startType": "{name} hizmetinin başlangıç türü değiştirilemedi: {error}"
+  },
+  "cause": {
+    "accessDenied": "İzin reddedildi. Ayarlar'dan ayrıcalıklı hizmeti etkinleştirin ya da Argus'u yönetici olarak çalıştırın.",
+    "notFound": "Hizmet bulunamadı.",
+    "refused": "Argus, hizmet üzerinde bu işleme izin vermiyor.",
+    "serviceOutdated": "Erişim reddedildi. Ayrıcalıklı hizmet sürümü uyumsuz; hizmeti güncelleyip tekrar deneyin.",
+    "accessDeniedPrivileged": "Windows işlemi reddetti. Bu hizmet Windows veya güvenlik yazılımı tarafından korunuyor olabilir."
+  }
+}

@@ -98,6 +98,12 @@ pub(super) fn split(
                         range: range.clone(),
                     }
                 }
+                PrimitiveBatch::SubpixelSprites { texture_id, range } => {
+                    PrimitiveBatch::SubpixelSprites {
+                        texture_id: *texture_id,
+                        range: range.clone(),
+                    }
+                }
                 _ => return None,
             });
             continue;

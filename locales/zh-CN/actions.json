@@ -120,6 +120,7 @@
   "copyWhat": {
     "path": "路径",
     "name": "名称",
+    "windowTitle": "窗口标题",
     "imageName": "映像名称",
     "commandLine": "命令行",
     "details": "详细信息",

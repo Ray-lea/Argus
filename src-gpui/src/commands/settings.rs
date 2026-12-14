@@ -1,17 +1,24 @@
 use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::time::Duration;
 
 use argus_app::commands as app_commands;
+use argus_app::preferences::Preferences;
+use argus_app::settings::transfer::{ImportedConfig, TransferError, TransferOp};
 use argus_core::rules::{ProcessRule, RuleStats};
 use argus_service::ServiceStatus;
 
 use super::{HostShellPort, ServicePrivilegeRouter};
 use crate::AppState;
+use crate::app_command::HostActionError;
 use crate::autostart;
+use crate::help::Guided;
 use crate::hotkey::HotkeyError;
 use crate::native_runtime::{Host, HostEvent};
 use crate::settings::{
-    DesktopMonitorPatch, GraphicsAdapter, HostGraphicsPort, Language, SettingsView,
-    TaskbarMonitorPatch, Theme, ThresholdsPatch, TrayIcon, TrayMenu, Unsaved, graphics_adapter_log,
+    DesktopMonitorPatch, GraphicsAdapter, HostGraphicsPort, Language, Settings, SettingsView,
+    TaskbarMonitorPatch, Theme, ThresholdsPatch, TrayPatch, Unsaved, graphics_adapter_log,
 };
 use crate::shell::hotkey::{HotkeyChange, HotkeyFinish};
 
@@ -34,6 +41,7 @@ fn settings_view_with(app: &Host, refresh_gpus: bool) -> SettingsView {
         default_hotkey: crate::settings::DEFAULT_HOTKEY,
         graphics_adapters: crate::settings::list_graphics_adapters(refresh_gpus),
         unread: store.unread(),
+        history_left_behind: None,
     }
 }
 
@@ -41,14 +49,14 @@ pub fn get_settings(app: &Host) -> SettingsView {
     settings_view_with(app, true)
 }
 
-pub fn privileged_service_status() -> Result<ServiceStatus, String> {
-    argus_service::status().map_err(|issue| crate::errors::format_service_issue(&issue))
+pub fn privileged_service_status() -> Result<ServiceStatus, Guided> {
+    argus_service::status().map_err(|issue| crate::errors::service_failure(&issue))
 }
 
 pub fn manage_privileged_service(
     state: &AppState,
     action: argus_service::ManageServiceAction,
-) -> Result<ServiceStatus, String> {
+) -> Result<ServiceStatus, Guided> {
     let status = argus_service::manage(action)
         .inspect_err(|issue| {
             log::warn!(
@@ -57,7 +65,7 @@ pub fn manage_privileged_service(
                 issue.diagnostic()
             );
         })
-        .map_err(|issue| crate::errors::format_service_issue(&issue))?;
+        .map_err(|issue| crate::errors::service_failure(&issue))?;
     if matches!(
         action,
         argus_service::ManageServiceAction::Start | argus_service::ManageServiceAction::Install
@@ -108,12 +116,12 @@ pub fn set_administrator_mode(
     enabled: bool,
     defer: bool,
     repair: Option<bool>,
-) -> Result<argus_service::admin::Status, String> {
+) -> Result<argus_service::admin::Status, Guided> {
     crate::admin::set_mode(app, enabled, defer, repair)
 }
 
 /// Applies a deferred administrator start change.
-pub fn apply_administrator_mode(app: &Host) -> Result<(), String> {
+pub fn apply_administrator_mode(app: &Host) -> Result<(), Guided> {
     crate::admin::apply_mode(app)
 }
 
@@ -174,15 +182,10 @@ pub fn ai_access_status(app: &Host) -> argus_app::automation::AccessStatus {
     crate::automation::status(app)
 }
 
-/// The tray icon's look, its hover card and what a right click opens; each
-/// one given changes, and the icon follows at once.
-pub fn set_tray(
-    app: &Host,
-    icon: Option<TrayIcon>,
-    card: Option<bool>,
-    menu: Option<TrayMenu>,
-) -> Result<SettingsView, String> {
-    app_commands::set_tray(app.settings(), &HostShellPort(Some(app)), icon, card, menu)?;
+/// Whether the tray icon shows, its look, its hover card and what a right
+/// click opens; each one given changes, and the icon follows at once.
+pub fn set_tray(app: &Host, patch: TrayPatch) -> Result<SettingsView, String> {
+    app_commands::set_tray(app.settings(), &HostShellPort(Some(app)), patch)?;
     Ok(settings_view(app))
 }
 
@@ -287,12 +290,81 @@ pub fn rule_stats(state: &AppState) -> HashMap<String, RuleStats> {
 
 /// The explicit switch action may request UAC; startup never does. Persist
 /// only after the driver is ready, so cancellation/failure leaves it off.
-pub fn set_kernel_sensors(app: &Host, enabled: bool) -> Result<SettingsView, String> {
+/// `replace`: the user agreed to replace a PawnIO registration other software
+/// made, after a replaceable failure.
+pub fn set_kernel_sensors(
+    app: &Host,
+    enabled: bool,
+    replace: bool,
+) -> Result<SettingsView, argus_app::ports::KernelSensorError> {
     app_commands::set_kernel_sensors(
         app.settings(),
         &app.app().sampler,
         &ServicePrivilegeRouter,
         enabled,
+        replace,
     )?;
     Ok(settings_view(app))
+}
+
+/// Serializes current in-memory settings and preferences to `path`.
+pub fn export_config(
+    app: &Host,
+    path: PathBuf,
+    preferences: Preferences,
+) -> Result<(), HostActionError> {
+    let now = time::OffsetDateTime::now_local().unwrap_or_else(|_| time::OffsetDateTime::now_utc());
+    app_commands::export_config(
+        app.settings(),
+        &preferences,
+        env!("CARGO_PKG_VERSION"),
+        now,
+        &path,
+    )
+    .map_err(|(op, error)| HostActionError::Transfer { op, error })
+}
+
+/// Reads and validates a configuration file off the UI thread.
+pub fn read_config_import(path: PathBuf) -> Result<ImportedConfig, HostActionError> {
+    app_commands::read_config_import(&path)
+        .map_err(|(op, error)| HostActionError::Transfer { op, error })
+}
+
+/// Applies imported settings while keeping local-only fields, returning the
+/// pre-import copy for rollback if preference persistence subsequently fails.
+pub fn apply_imported_settings(
+    app: &Host,
+    imported: Settings,
+) -> Result<Settings, HostActionError> {
+    crate::flush_settings(app);
+    app_commands::apply_imported_settings(app.settings(), &imported)
+        .map_err(|(op, error)| HostActionError::Transfer { op, error })
+}
+
+/// Waits for queued preference replacement to reach disk (rolling back
+/// `previous_settings` if it fails), then relaunches Argus.
+pub fn finish_config_import(
+    app: &Host,
+    previous_settings: Settings,
+    prefs_write: Receiver<std::io::Result<()>>,
+) -> Result<(), HostActionError> {
+    let outcome = match prefs_write.recv_timeout(Duration::from_secs(10)) {
+        Ok(result) => result,
+        Err(RecvTimeoutError::Timeout) => Err(std::io::Error::from(std::io::ErrorKind::TimedOut)),
+        Err(RecvTimeoutError::Disconnected) => {
+            Err(std::io::Error::other("preference writer disconnected"))
+        }
+    };
+    argus_view_logic::prefs::flush(Duration::from_secs(2));
+    if let Err(error) = outcome {
+        app_commands::rollback_imported_settings(app.settings(), previous_settings);
+        return Err(HostActionError::Transfer {
+            op: TransferOp::ImportApply,
+            error: TransferError::from(error),
+        });
+    }
+    crate::restart::relaunch(app).map_err(|error| HostActionError::Transfer {
+        op: TransferOp::Restart,
+        error: TransferError::from(error),
+    })
 }

@@ -2,7 +2,7 @@
 
 本页是 Argus 全部文档的索引。初次使用从[快速入门](start/quick-start.md)开始；日常操作见[使用指南](guide/README.md)，参与开发见[开发指南](development/README.md)。
 
-项目介绍与下载指引：[简体中文](../README.md) · [繁體中文](../readme/README.zh-TW.md) · [English](../readme/README.en.md) · [Español](../readme/README.es.md) · [Deutsch](../readme/README.de.md) · [日本語](../readme/README.ja.md) · [한국어](../readme/README.ko.md) · [Français](../readme/README.fr.md) · [Русский](../readme/README.ru.md)。详细文档使用中文。
+项目介绍与下载指引：[简体中文](../README.md) · [繁體中文](../readme/README.zh-TW.md) · [English](../readme/README.en.md) · [Español](../readme/README.es.md) · [Deutsch](../readme/README.de.md) · [日本語](../readme/README.ja.md) · [한국어](../readme/README.ko.md) · [Français](../readme/README.fr.md) · [Русский](../readme/README.ru.md) · [Türkçe](../readme/README.tr.md) · [Português (Brasil)](../readme/README.pt-BR.md)。英文文档见 [English Documentation](../docs-en/README.md)。
 
 ## 入门
 
@@ -32,6 +32,7 @@
   - [AI 访问](guide/settings/ai-access.md)：AI 客户端经 MCP 只读查询、客户端配置、可查询与不提供的数据
   - [规则](guide/settings/rules.md)：程序启动时自动设置优先级或效率模式
   - [更新](guide/settings/updates.md)：检查与安装更新、新版本的提示、Star 提醒与旧版升级
+- [常见报错](guide/troubleshooting.md)：目录权限、特权服务与管理员运行的报错及处理方法
 - [统计口径](guide/metrics.md)：内存、GPU、磁盘计数与电源使用情况的统计方法
 - [硬件数据的来源与限制](guide/hardware-data.md)：传感器的来源、系统与硬件的兼容范围
 
@@ -45,7 +46,7 @@
   - [探针命令与相关测试](development/gpui/probe.md)：窗口探针的命令，以及界面平台路径的测试与工具
   - [vendored GPUI 的补丁与升级](development/gpui/vendor.md)：补丁的组织与脚本、新克隆与换机、升级上游
 - [性能测量](development/performance.md)：测量条件、窗口探针与构建对照
-  - [虚拟机交互对照](development/performance/vm.md)：在实验虚拟机中对照 Argus 与系统任务管理器的交互耗时
+  - [交互耗时对照](development/performance/vm.md)：在实验虚拟机或物理机上对照 Argus 与系统任务管理器的交互耗时
   - [资源与压力测试](development/performance/stress.md)：加速时钟下的资源测试、故障注入与资源压力
   - [帧跟踪与资源计数](development/performance/frame-trace.md)：结果格式、帧跟踪与诊断事件的字段
   - [界面对照场景](development/performance/scenarios.md)：`ui-smoke.mjs` 的参数与各绘制路径的对照

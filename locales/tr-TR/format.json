@@ -1,0 +1,17 @@
+{
+  "missing": "—",
+  "uptime": {
+    "days": "{days}g {hours}sa",
+    "hours": "{hours}sa {minutes}dk",
+    "minutes": "{minutes}dk {seconds}sn"
+  },
+  "uptimeExact": "{days}<u>g</u> {clock}",
+  "sinceBoot": "Sistem başlangıcında",
+  "monthDay": "{day} {month}",
+  "monthNames": "Oca Şub Mar Nis May Haz Tem Ağu Eyl Eki Kas Ara",
+  "dateTime": "{date} {time}",
+  "range": {
+    "times": "{from} – {to}",
+    "dates": "{from} – {to}"
+  }
+}

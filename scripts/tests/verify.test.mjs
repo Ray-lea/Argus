@@ -41,6 +41,8 @@ test("a script or scenario gets a syntax check and the script tests", () => {
   const scenarioGen = plan(["tools/window-probe/scenarios/chart-memory.mjs"]);
   assert.deepEqual(names(scenarioGen), ["syntax tools/window-probe/scenarios/chart-memory.mjs", "script tests"]);
   assert.deepEqual(names(plan(["tools/window-probe/scenarios/high-speed-scroll.json"])), ["script tests"]);
+  assert.deepEqual(names(plan(["scripts/lib/ui-audit.mjs"])), ["syntax scripts/lib/ui-audit.mjs", "script tests"]);
+  assert.deepEqual(names(plan(["tools/window-probe/audit-allow.json"])), ["script tests"]);
 });
 
 test("a Rust change formats and tests its package and lints what depends on it", () => {
@@ -102,9 +104,10 @@ test("a frontend file runs its step files; one no rule names runs localization",
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/star.rs"), ["star-reminder"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/something_new.rs"), ["localization"]);
   // Every file of a page split into a folder runs that page's step files.
-  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/pages/settings/hotkey.rs"), ["section-rail", "service-damaged", "hardware-acceleration", "history-settings"]);
+  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/pages/settings/hotkey.rs"), ["section-rail", "setting-folds", "service-damaged", "hardware-acceleration", "history-settings"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/welcome/update_reader.rs"), ["update-reader"]);
-  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/welcome/onboarding.rs"), ["portable-notice", "onboarding-steps"]);
+  // Its notes under a failed step link to the guide as the settings cards do.
+  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/welcome/onboarding.rs"), ["error-help", "portable-notice", "onboarding-steps"]);
   // The onboarding's steps and texts run the walk through every step.
   assert.deepEqual(stepFilesFor("resources/desktop.json"), ["onboarding-steps"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/dialogs/frame.rs"), ["localization"]);
@@ -123,11 +126,11 @@ test("a frontend file runs its step files; one no rule names runs localization",
   assert.deepEqual(stepFilesFor("src-gpui/src/shell/desk/hover.rs"), ["desk-detail"]);
   assert(stepFilesFor("src-gpui/src/shell/desk.rs").includes("desk-looks"));
   assert(stepFilesFor("src-gpui/src/shell/desk.rs").includes("desk-detail"));
-  assert.deepEqual(stepFilesFor("src-gpui/src/errors.rs"), ["service-damaged", "criticality-unknown", "file-lock-layout"]);
+  assert.deepEqual(stepFilesFor("src-gpui/src/errors.rs"), ["service-damaged", "criticality-unknown", "file-lock-layout", "error-help"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/disk_reads.rs"), ["disk-details-held"]);
   assert.deepEqual(stepFilesFor("crates/argus-app/src/read_marker.rs"), ["disk-details-held"]);
   // The byte unit setting is a card of the data section.
-  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/pages/settings/data.rs"), ["section-rail", "service-damaged", "hardware-acceleration", "history-settings", "byte-units"]);
+  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/pages/settings/data.rs"), ["section-rail", "setting-folds", "service-damaged", "hardware-acceleration", "history-settings", "byte-units"]);
   assert.deepEqual(stepFilesFor("tools/window-probe/steps/header-menu.json"), ["header-menu"]);
   assert.deepEqual(stepFilesFor("tools/window-probe/steps/known-failures.json"), []);
   assert.deepEqual(stepFilesFor("crates/argus-core/src/util.rs"), []);
@@ -155,7 +158,7 @@ test("the interface's logic outside GPUI runs the step files of the module that 
   assert.deepEqual(stepFilesFor("crates/argus-view-logic/src/model/user_groups.rs"), ["process-users"]);
   assert.deepEqual(
     stepFilesFor("crates/argus-view-logic/src/model/process_rows.rs"),
-    ["process-groups", "process-facts", "process-counters", "power-columns"],
+    ["process-groups", "process-facts", "process-counters", "power-columns", "process-window-rows"],
   );
   assert.deepEqual(stepFilesFor("crates/argus-view-logic/src/model/sensor_layout.rs"), ["performance-menus", "cpu-cores"]);
   assert.deepEqual(stepFilesFor("crates/argus-view-logic/src/model/timeline.rs"), ["performance-menus", "desk-live"]);

@@ -3,6 +3,7 @@
 //! busiest engine counts; already-reduced percentages are never added.
 use argus_core::ProcessRow;
 use std::borrow::Borrow;
+use std::collections::HashMap;
 
 /// One physical engine's share: `id` names the adapter and node, so engines
 /// with the same display name on different nodes or GPUs stay apart.
@@ -44,7 +45,9 @@ impl GpuUsage {
 /// The busiest physical engine across `rows`, which may themselves be aggregates.
 /// A row without engine contributions counts on its own; invalid readings count as none.
 pub fn aggregate<U: Borrow<GpuUsage>>(rows: impl IntoIterator<Item = U>) -> GpuUsage {
+    const HASH_THRESHOLD: usize = 16;
     let mut engines: Vec<EngineUsage> = Vec::new();
+    let mut index_by_id: Option<HashMap<String, usize>> = None;
     let mut unknown = 0f64;
     for row in rows {
         let row = row.borrow();
@@ -69,16 +72,35 @@ pub fn aggregate<U: Borrow<GpuUsage>>(rows: impl IntoIterator<Item = U>) -> GpuU
             if !engine.util.is_finite() || engine.util <= 0. {
                 continue;
             }
-            // Few physical engines exist; a linear search beats hashing here.
-            match engines.iter_mut().find(|known| known.id == engine.id) {
-                Some(known) => {
+            let existing = if let Some(map) = &index_by_id {
+                map.get(&engine.id).copied()
+            } else {
+                engines.iter().position(|known| known.id == engine.id)
+            };
+            match existing {
+                Some(idx) => {
+                    let known = &mut engines[idx];
                     known.name.clone_from(&engine.name);
                     known.util = (known.util + engine.util).min(100.);
                 }
-                None => engines.push(EngineUsage {
-                    util: engine.util.min(100.),
-                    ..engine.clone()
-                }),
+                None => {
+                    let idx = engines.len();
+                    engines.push(EngineUsage {
+                        util: engine.util.min(100.),
+                        ..engine.clone()
+                    });
+                    if let Some(map) = &mut index_by_id {
+                        map.insert(engines[idx].id.clone(), idx);
+                    } else if engines.len() > HASH_THRESHOLD {
+                        index_by_id = Some(
+                            engines
+                                .iter()
+                                .enumerate()
+                                .map(|(i, e)| (e.id.clone(), i))
+                                .collect(),
+                        );
+                    }
+                }
             }
         }
     }

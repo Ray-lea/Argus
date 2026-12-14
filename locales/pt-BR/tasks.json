@@ -1,0 +1,79 @@
+{
+  "title": "Executar nova tarefa",
+  "description": "Abra um aplicativo, pasta ou documento. Argumentos de inicialização são suportados.",
+  "command": "Abrir",
+  "placeholder": "explorer.exe ou caminho de um aplicativo",
+  "browse": "Procurar…",
+  "administrator": "Executar como administrador",
+  "administratorHint": "A autorização do Windows é necessária antes da execução.",
+  "standardHint": "A nova tarefa será executada com permissões padrão.",
+  "run": "Executar",
+  "running": "Iniciando…",
+  "waiting": "Aguardando o Windows concluir a inicialização ou solicitar autorização.",
+  "started": "Nova tarefa enviada.",
+  "code": "Código de erro: {code}",
+  "explorer": {
+    "title": "Reiniciar o Windows Explorer",
+    "restart": "Reiniciar",
+    "confirm": "A área de trabalho e a barra de tarefas desaparecerão brevemente. Janelas do Explorer e operações de arquivo em andamento podem ser afetadas.",
+    "restarting": "Reiniciando o Windows Explorer…",
+    "done": "O Windows Explorer foi reiniciado. A área de trabalho e a barra de tarefas estão prontas.",
+    "recover": "Executar o Windows Explorer",
+    "errorCode": "{error} ({code})",
+    "error": {
+      "stale": "O Windows Explorer foi encerrado ou alterado. Atualize a lista e tente novamente.",
+      "unsupported": "Esta instância do Explorer não suporta reinicialização segura. Ela não foi fechada.",
+      "permission": "Não foi possível acessar o Explorer da área de trabalho atual. Ele não foi fechado.",
+      "prepare": "Não foi possível preparar o ambiente de reinicialização do Explorer. Ele não foi fechado.",
+      "shutdown": "O Windows Explorer não concluiu a reinicialização. Tente novamente em instantes.",
+      "restore": "O Windows Explorer ainda não foi restaurado. Escolha “Executar o Windows Explorer” para abri-lo novamente.",
+      "busy": "O Windows Explorer já está reiniciando. Tente novamente em instantes."
+    }
+  },
+  "error": {
+    "invalid": "Insira um nome de aplicativo, caminho ou comando válido, com até 8192 caracteres.",
+    "emptyUser": "Insira um nome de usuário de destino válido (como DOMAIN\\User ou uma conta local).",
+    "cancelled": "A autorização do Windows foi cancelada. A tarefa não foi iniciada.",
+    "notFound": "Não foi possível encontrar o aplicativo ou caminho especificado. Verifique a entrada ou escolha Procurar.",
+    "accessDenied": "O Windows negou a inicialização. Verifique as permissões de acesso.",
+    "logonFailed": "O nome de usuário ou a senha está incorreto, ou a conta não tem permissão para logon interativo.",
+    "identityUnavailable": "Não foi possível obter um token para a identidade do sistema selecionada. Verifique se o serviço do Windows relacionado não está desabilitado.",
+    "standardUnavailable": "Não foi possível preparar o ambiente de inicialização com permissões padrão.",
+    "elevationRequired": "Este aplicativo requer privilégios de administrador. Selecione “Executar como administrador” e tente novamente.",
+    "noAssociation": "Nenhum aplicativo está associado a este item.",
+    "busy": "Outra solicitação de inicialização ainda está em andamento. Tente novamente em instantes.",
+    "os": "O Windows não pôde iniciar esta tarefa."
+  },
+  "identity": {
+    "label": "Executar como",
+    "standard": "Usuário atual (padrão)",
+    "administrator": "Usuário atual (administrador)",
+    "otherUser": "Outro usuário…",
+    "system": "SYSTEM",
+    "trustedInstaller": "TrustedInstaller"
+  },
+  "allPrivileges": "Ativar todos os privilégios",
+  "allPrivilegesHint": "Ativa todos os privilégios presentes no token de destino (depuração, backup, restauração, apropriação, entre outros).",
+  "administratorReadyHint": "Inicia diretamente com os privilégios de administrador atuais.",
+  "otherUser": {
+    "user": "Nome de usuário",
+    "userPlaceholder": "DOMAIN\\User ou conta local",
+    "pickSession": "Escolher conta conectada",
+    "password": "Senha",
+    "passwordPlaceholder": "Senha da conta (deixe em branco se não houver)",
+    "showPassword": "Mostrar senha",
+    "hidePassword": "Ocultar senha",
+    "hint": "Inicia na área de trabalho atual com as credenciais fornecidas.",
+    "elevatedHint": "Inicia com o token de administrador da conta de destino; solicita autorização do Windows primeiro quando executado com permissões padrão."
+  },
+  "danger": {
+    "hint": "Privilégios de sistema de alto risco; a execução solicita confirmação antes de prosseguir.",
+    "title": "Aviso de privilégios elevados",
+    "intro": "Esta tarefa será executada com a identidade e os privilégios selecionados e poderá alterar recursos protegidos do sistema. Um comando incorreto pode danificar o Windows ou causar perda de dados. Mantenha estas diretrizes em mente:",
+    "rule1": "Respeite a privacidade dos outros.",
+    "rule2": "Verifique cuidadosamente o comando e os argumentos antes de executar.",
+    "rule3": "Com grandes poderes vêm grandes responsabilidades.",
+    "identityWithPrivileges": "{identity} · Todos os privilégios",
+    "confirm": "Executar mesmo assim"
+  }
+}

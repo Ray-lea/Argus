@@ -557,6 +557,20 @@ impl Desktop {
         }) {
             return false;
         }
+        let mut listen = 0usize;
+        let mut established = 0usize;
+        let mut udp = 0usize;
+        for conn in &list {
+            match conn.state {
+                Some("listen") => listen += 1,
+                Some("established") => established += 1,
+                _ => {}
+            }
+            if conn.protocol == "udp" {
+                udp += 1;
+            }
+        }
+        self.net_lists.connection_counts = (listen, established, udp);
         self.net_lists.connections = Some(Arc::new(list));
         self.net_lists.connections_read = self.net_lists.connections_read.wrapping_add(1);
         true

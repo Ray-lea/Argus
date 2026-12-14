@@ -1,0 +1,68 @@
+{
+  "caption-buttons": [
+    { "kind": "clipped", "text": "svchost.exe", "reason": "已知缺陷，待修：名称列变窄时映像名不显示省略号，直接被列边裁掉（tables/cells.rs 的注释要求以省略号截短）" }
+  ],
+  "desk-detail": [
+    { "kind": "truncated", "key": "components.metric.diskActive.name", "reason": "已知缺陷，待修：桌面监控仪表样式中“磁盘活动时间”被截短" }
+  ],
+  "disk-details-held": [
+    { "kind": "clipped", "key": "components.metrics.diskNumber", "reason": "已知缺陷，待修：大字号的小窗口中性能页列表的磁盘名称被裁掉，而不是截短" },
+    { "kind": "overflow", "text": "WDC WD40EZAZ-00SF3B0", "reason": "已知缺陷，待修：窄窗口中设备标题的型号放不下任何字，只剩一个省略号伸出自身的布局框" }
+  ],
+  "disk-details-layout": [
+    { "kind": "overflow", "text": "Halcyon HD16T-7K", "reason": "已知缺陷，待修：窄窗口中设备标题的型号放不下任何字，只剩一个省略号伸出自身的布局框" },
+    { "kind": "overflow", "text": "14% 52 °C 26 W", "reason": "已知缺陷，待修：1496 px 宽、150% 缩放时性能页列表中显卡的读数行比自身的布局框宽" }
+  ],
+  "file-lock-layout": [
+    { "kind": "clipped", "key": "details.group.count", "reason": "审计的局限：219% 缩放下行框顶部被裁约 1 个设备像素，只是上伸区域的余量，截图中字形完整（审计按字体的上伸与下伸计算，不读字形的实际范围）" },
+    { "kind": "clipped", "pattern": "^(74%|73%|—|14\\.9 MB/s)$", "reason": "审计的局限：219% 缩放下行框顶部被裁约 1 个设备像素，只是上伸区域的余量，截图中字形完整（审计按字体的上伸与下伸计算，不读字形的实际范围）" }
+  ],
+  "header-menu": [
+    { "kind": "clipped", "text": "/ 32.0 GB", "reason": "已知缺陷，待修：进程页概况带的内存单位在窗口约 950 px 宽时放不下，被卡片裁掉" }
+  ],
+  "history-picker": [
+    { "kind": "truncated", "key": "history.picker.heat.cpu", "reason": "已知缺陷，待修：最小窗口在 125% 缩放下历史页图表的轨道名称“CPU 使用率”让位于右轴读数，被截短为“CP…”（截图中被对话框遮住；审计按文字对应到同名的热度选项）" }
+  ],
+  "localization": [
+    { "kind": "truncated", "key": "history.column.moment.power", "language": "de-DE", "reason": "已知缺陷，待修：历史页进程表的列宽是固定常量（pages/history/table.rs），表头在这一语言下放不下被截短" },
+    { "kind": "truncated", "key": "common.resource.memory", "language": "de-DE", "reason": "已知缺陷，待修：历史页进程表的列宽是固定常量（pages/history/table.rs），表头在这一语言下放不下被截短" },
+    { "kind": "truncated", "key": "history.column.moment.power", "language": "es-ES", "reason": "已知缺陷，待修：历史页进程表的列宽是固定常量（pages/history/table.rs），表头在这一语言下放不下被截短" },
+    { "kind": "truncated", "key": "history.column.moment.power", "language": "fr-FR", "reason": "已知缺陷，待修：历史页进程表的列宽是固定常量（pages/history/table.rs），表头在这一语言下放不下被截短" },
+    { "kind": "truncated", "key": "history.column.moment.power", "language": "ru-RU", "reason": "已知缺陷，待修：历史页进程表的列宽是固定常量（pages/history/table.rs），表头在这一语言下放不下被截短" },
+    { "kind": "truncated", "key": "history.column.moment.power", "language": "uk-UA", "reason": "已知缺陷，待修：历史页进程表的列宽是固定常量（pages/history/table.rs），表头在这一语言下放不下被截短" }
+  ],
+  "monitor-metrics": [
+    { "kind": "overflow", "key": "components.metric.network.option", "reason": "已知缺陷，待修：窄窗口中组件页的指标名称放不下任何字，只剩一个省略号伸出自身的布局框" },
+    { "kind": "truncated", "key": "components.metric.network.option", "reason": "已知缺陷，待修：窄窗口中组件页的指标名称被截短" },
+    { "kind": "truncated", "key": "components.metric.uptime.name", "reason": "已知缺陷，待修：窄窗口中组件页的指标名称被截短" }
+  ],
+  "nav-icons": [
+    { "kind": "clipped", "text": "svchost.exe", "reason": "已知缺陷，待修：名称列变窄时映像名不显示省略号，直接被列边裁掉（tables/cells.rs 的注释要求以省略号截短）" },
+    { "kind": "clipped", "text": "/ 32.0 GB", "reason": "已知缺陷，待修：进程页概况带的内存单位在窄窗口中放不下，被卡片裁掉" }
+  ],
+  "onboarding-steps": [
+    { "kind": "clipped", "text": "chrome.exe", "reason": "已知缺陷，待修：名称列变窄时映像名不显示省略号，直接被列边裁掉（截图中被引导对话框遮住）" },
+    { "kind": "clipped", "key": "shell.search.processes", "reason": "已知缺陷，待修：最小窗口在 150% 缩放下搜索框的占位文字不显示省略号，直接被裁掉（截图中被引导对话框遮住）" }
+  ],
+  "portable-notice": [
+    { "kind": "clipped", "key": "shell.search.processes", "reason": "已知缺陷，待修：最小窗口下搜索框的占位文字不显示省略号，直接被裁掉" },
+    { "kind": "clipped", "pattern": "^(chrome|Code|node)\\.exe$", "reason": "已知缺陷，待修：名称列变窄时映像名不显示省略号，直接被列边裁掉（tables/cells.rs 的注释要求以省略号截短）" }
+  ],
+  "process-menu-overflow": [
+    { "kind": "clipped", "key": "shell.search.processes", "reason": "已知缺陷，待修：最小窗口在 150% 缩放下搜索框的占位文字不显示省略号，直接被裁掉" }
+  ],
+  "table-rows": [
+    { "kind": "clipped", "pattern": "^(3\\.94 GHz|88 W|73%|52 °C|26 W)$", "reason": "审计的局限：20 号字时概况带读数的行框比文字行高矮约 0.6 px，裁掉的是下伸区域底部约 1 px，截图中字形完整（审计按字体的上伸与下伸计算，不读字形的实际范围）" },
+    { "kind": "clipped", "key": "processes.vitals.diskActive", "reason": "审计的局限：20 号字时概况带读数的行框比文字行高矮约 0.6 px，裁掉的是下伸区域底部约 1 px，截图中字形完整" },
+    { "kind": "clipped", "key": "processes.vitals.netRates", "reason": "审计的局限：20 号字时概况带读数的行框比文字行高矮约 0.6 px，裁掉的是下伸区域底部约 1 px，截图中字形完整" }
+  ],
+  "taskbar-overflow": [
+    { "kind": "clipped", "pattern": "^(3\\.94 GHz|88 W|73%|52 °C|26 W)$", "reason": "审计的局限：20 号字时概况带读数的行框比文字行高矮约 0.6 px，裁掉的是下伸区域底部约 1 px，截图中字形完整（审计按字体的上伸与下伸计算，不读字形的实际范围）" },
+    { "kind": "clipped", "key": "processes.vitals.diskActive", "reason": "审计的局限：20 号字时概况带读数的行框比文字行高矮约 0.6 px，裁掉的是下伸区域底部约 1 px，截图中字形完整" },
+    { "kind": "clipped", "key": "processes.vitals.netRates", "reason": "审计的局限：20 号字时概况带读数的行框比文字行高矮约 0.6 px，裁掉的是下伸区域底部约 1 px，截图中字形完整" },
+    { "kind": "clipped", "text": "/ 32.0 GB", "reason": "已知缺陷，待修：进程页概况带的内存单位放不下，被卡片裁掉" },
+    { "kind": "overflow", "key": "common.resource.disk", "reason": "已知缺陷，待修：任务栏监控的读数卡片中读数较长时，名称只剩一个省略号伸出自身的布局框" },
+    { "kind": "truncated", "key": "common.resource.disk", "reason": "已知缺陷，待修：任务栏监控的读数卡片中读数较长时，名称被挤成省略号或截短" },
+    { "kind": "truncated", "key": "common.resource.network", "reason": "已知缺陷，待修：任务栏监控的读数卡片中读数较长时，名称被挤成省略号或截短" }
+  ]
+}

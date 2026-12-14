@@ -85,7 +85,12 @@ impl TopTabScroll {
         if self.last_layout.replace(layout) == layout {
             return;
         }
-        let left = tab.left() + self.handle.offset().x;
+        // Mirrored, the offset moves the tabs the other way.
+        let left = if self.handle.is_mirrored() {
+            tab.left() - self.handle.offset().x
+        } else {
+            tab.left() + self.handle.offset().x
+        };
         let last_left = viewport.right() - tab.size.width.min(viewport.size.width);
         if left < viewport.left() || left > last_left {
             self.handle.scroll_to_item(selected);
@@ -220,7 +225,7 @@ impl Desktop {
                 }),
             )
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
-                let width = match event.keystroke.key.as_str() {
+                let width = match mirror::logical_key(event.keystroke.key.as_str()) {
                     "left" => this.nav.nav_width - NAV_KEY_STEP,
                     "right" => this.nav.nav_width + NAV_KEY_STEP,
                     "home" => NAV_MIN_WIDTH,
@@ -361,7 +366,13 @@ impl Desktop {
                     let before = widths[..selected]
                         .iter()
                         .fold(px(0.), |left, width| left + *width + px(2.));
-                    return before + widths[selected] / 2. - marker_width / 2.;
+                    let x = before + widths[selected] / 2. - marker_width / 2.;
+                    // Right to left, the row starts at the right.
+                    return if gpui_kit::gpui::is_right_to_left_interface() {
+                        regions[0].size.width - x - marker_width
+                    } else {
+                        x
+                    };
                 }
                 let chosen = regions[selected + 1];
                 let (id, target) = if top {
@@ -411,11 +422,11 @@ impl Desktop {
         let container_scroll = entry_scroll.cloned();
         let track_container = track_region(0, self.nav.navigation_regions.clone(), owner.clone());
         let measure_container = move |bounds, window: &mut Window, cx: &mut App| {
-            let offset = container_scroll
-                .as_ref()
-                .map(ScrollHandle::offset)
-                .unwrap_or_default();
-            track_container(navigation_content_bounds(bounds, offset), window, cx);
+            track_container(
+                navigation_content_bounds(bounds, container_scroll.as_ref()),
+                window,
+                cx,
+            );
         };
         let entry = |index: usize, page: Page, glyph: &'static str| {
             let name = &names[index];
@@ -463,13 +474,7 @@ impl Desktop {
                         if let Some((anchors, key)) = &test_anchor {
                             anchors.borrow_mut().insert(key.clone(), bounds);
                         }
-                        let bounds = navigation_content_bounds(
-                            bounds,
-                            scroll
-                                .as_ref()
-                                .map(ScrollHandle::offset)
-                                .unwrap_or_default(),
-                        );
+                        let bounds = navigation_content_bounds(bounds, scroll.as_ref());
                         if morphing {
                             regions.borrow_mut()[index + 1] = bounds;
                         } else {
@@ -646,7 +651,7 @@ impl Desktop {
                                     - px(2.)
                                     - theme::dimension("navigationIndicatorHeight"),
                             )
-                            .left(marker_x)
+                            .left_at(marker_x)
                             .w(marker_width)
                             .h(theme::dimension("navigationIndicatorHeight"))
                             .rounded(px(2.))
@@ -893,9 +898,13 @@ impl Desktop {
             );
         if self.has_search() {
             let regions = *self.nav.toolbar_regions.borrow();
-            let left = regions[0].right() + px(8.);
-            // The row's 4 px inset before the caption buttons, and 8 px more.
-            let right = regions[2].right() - px(12.);
+            // The row's 4 px inset before the caption buttons, and 8 px more;
+            // right to left, the brand is on the right and they on the left.
+            let (left, right) = if gpui_kit::gpui::is_right_to_left_interface() {
+                (regions[2].left() + px(12.), regions[0].left() - px(8.))
+            } else {
+                (regions[0].right() + px(8.), regions[2].right() - px(12.))
+            };
             if right <= left {
                 // No room for the box: forget where it was drawn last.
                 self.nav.toolbar_regions.borrow_mut()[1] = Bounds::default();
@@ -1019,7 +1028,7 @@ impl Desktop {
                         .inset_0(),
                     )
                     .absolute()
-                    .left(centered.max(left).min(right - width))
+                    .left_at(centered.max(left).min(right - width))
                     .top((height - px(32.)) / 2.)
                     .w(width);
                 toolbar = toolbar.child(search);
@@ -1547,7 +1556,7 @@ impl Desktop {
             && regions[0].size.width > px(0.)
             && regions[1].size.width > px(0.)
         {
-            let overflow = regions[0].right() - (regions[1].right() - px(BAR_INSET));
+            let overflow = trailing_overflow(regions[0], regions[1]);
             if overflow > px(0.5) && state.level < OWN_ROW {
                 let need = room + overflow;
                 let mut level = state.level;
@@ -1697,13 +1706,17 @@ impl Desktop {
             // One line (`height: 1lh`): figures that do not fit drop out whole.
             .h(px(17.) + theme::text_growth(12., 1.4))
             .overflow_hidden()
-            .gap_x(px(20.));
+            // The first line holds this much at least, a line high, so that
+            // the first figure too wraps out of sight when it does not fit
+            // rather than being cut off; the space between figures is theirs
+            // to keep it off the line's start.
+            .child(div().w(px(0.)).h_full());
         let cached = super::units::ByteUnit::current().figure(
             sys.map_or(0., |s| s.cached as f64),
             super::units::GIGA,
             1,
         );
-        for (key, value) in [
+        for (index, (key, value)) in [
             (
                 "shell.status.threads",
                 theme::count(sys.map_or(0., |s| f64::from(s.thread_count))),
@@ -1721,11 +1734,15 @@ impl Desktop {
                 "shell.status.uptime",
                 status_uptime(sys.map_or(0., |s| s.uptime_ms as f64) / 1000.),
             ),
-        ] {
+        ]
+        .into_iter()
+        .enumerate()
+        {
             figures = figures.child(
                 div()
                     .flex()
                     .gap_1()
+                    .when(index > 0, |figure| figure.pl(px(20.)))
                     .whitespace_nowrap()
                     .child(label(key))
                     .child(div().text_color(p.muted).child(value)),
@@ -2135,17 +2152,17 @@ impl Desktop {
         if let Some((kind, origin, start)) = &self.nav.drag {
             if kind == "details" {
                 self.process.details_width = Self::clamp_details_width(
-                    *start - f32::from(event.position.x - origin.x),
+                    *start - mirror::logical_x(event.position.x - origin.x),
                     window,
                 );
                 cx.notify();
             } else if kind == "perf-sidebar" {
                 self.perf.sidebar_width =
-                    (*start + f32::from(event.position.x - origin.x)).clamp(200., 440.);
+                    (*start + mirror::logical_x(event.position.x - origin.x)).clamp(200., 440.);
                 cx.notify();
             } else if kind == "nav" {
                 self.nav.nav_width =
-                    Self::clamp_nav_width(*start + f32::from(event.position.x - origin.x));
+                    Self::clamp_nav_width(*start + mirror::logical_x(event.position.x - origin.x));
                 cx.notify();
             }
         }
@@ -2292,9 +2309,24 @@ impl Render for Desktop {
     }
 }
 
-fn navigation_content_bounds(mut entry: Bounds<Pixels>, scroll: Point<Pixels>) -> Bounds<Pixels> {
-    entry.origin.x -= scroll.x;
-    entry.origin.y -= scroll.y;
+fn navigation_content_bounds(
+    entry: Bounds<Pixels>,
+    scroll: Option<&ScrollHandle>,
+) -> Bounds<Pixels> {
+    scroll.map_or(entry, |scroll| {
+        unscrolled(entry, scroll.offset(), scroll.is_mirrored())
+    })
+}
+
+/// `entry` where it lies unscrolled, painted at `offset` by a scroller whose
+/// children are `mirrored`: they move the other way then.
+fn unscrolled(mut entry: Bounds<Pixels>, offset: Point<Pixels>, mirrored: bool) -> Bounds<Pixels> {
+    if mirrored {
+        entry.origin.x += offset.x;
+    } else {
+        entry.origin.x -= offset.x;
+    }
+    entry.origin.y -= offset.y;
     entry
 }
 
@@ -2361,6 +2393,17 @@ fn track_title(
     }
 }
 
+/// How far the page bar's end controls `trailing` reach past the bar's end
+/// inset: past its right edge, or its left edge in a right-to-left
+/// interface, where they end the row on the left.
+fn trailing_overflow(trailing: Bounds<Pixels>, bar: Bounds<Pixels>) -> Pixels {
+    if gpui_kit::gpui::is_right_to_left_interface() {
+        bar.left() + px(BAR_INSET) - trailing.left()
+    } else {
+        trailing.right() - (bar.right() - px(BAR_INSET))
+    }
+}
+
 /// Measures the page bar's end controls and the bar (`fit_toolbar`), and its
 /// drag stretch for tests. Another page's controls move them on its first
 /// frame: the bar steps to another level (and the desktop draws again) only
@@ -2387,7 +2430,7 @@ fn track_bar(
             let [trailing, bar, _] = *regions.borrow();
             if trailing.size.width > px(0.)
                 && bar.size.width > px(0.)
-                && trailing.right() - (bar.right() - px(BAR_INSET)) > px(0.5)
+                && trailing_overflow(trailing, bar) > px(0.5)
             {
                 window.defer_presentation_until_layout();
             }
@@ -2433,7 +2476,7 @@ pub(in crate::frontend) fn status_uptime(seconds: f64) -> String {
 
 #[cfg(test)]
 mod navigation_marker_tests {
-    use super::navigation_content_bounds;
+    use super::unscrolled;
     use gpui_kit::gpui::{Bounds, point, px, size};
 
     #[test]
@@ -2452,9 +2495,15 @@ mod navigation_marker_tests {
             point(px(-45.), px(0.)),
         ] {
             let painted = Bounds::new(fixed.origin + offset, fixed.size);
-            let content = navigation_content_bounds(painted, offset);
+            let content = unscrolled(painted, offset, false);
             assert_eq!(content, fixed);
             assert_eq!(content.center() + offset, painted.center());
+            // Mirrored, the same offset moved it the other way.
+            let painted = Bounds::new(
+                point(fixed.left() - offset.x, fixed.top() + offset.y),
+                fixed.size,
+            );
+            assert_eq!(unscrolled(painted, offset, true), fixed);
         }
     }
 }

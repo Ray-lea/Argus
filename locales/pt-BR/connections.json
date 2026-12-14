@@ -1,0 +1,66 @@
+{
+  "filter": {
+    "all": {
+      "label": "Todas"
+    },
+    "listen": {
+      "label": "Escutando"
+    },
+    "established": {
+      "label": "Estabelecida"
+    }
+  },
+  "protocolFilter": {
+    "tcp": "TCP",
+    "tcp6": "TCPv6",
+    "udp": "UDP",
+    "udp6": "UDPv6"
+  },
+  "state": {
+    "listen": "Escutando",
+    "established": "Estabelecida",
+    "synSent": "SYN enviado",
+    "synReceived": "SYN recebido",
+    "finWait1": "Fechando",
+    "finWait2": "Fechando",
+    "closeWait": "Aguardando fechamento",
+    "closing": "Fechando",
+    "lastAck": "Fechando",
+    "timeWait": "Tempo de espera",
+    "closed": "Fechada"
+  },
+  "menu": {
+    "end": "Finalizar {name}",
+    "close": "Encerrar esta conexão",
+    "copyLocal": "Copiar endereço local",
+    "copyRemote": "Copiar endereço remoto"
+  },
+  "copied": {
+    "local": "endereço local",
+    "remote": "endereço remoto"
+  },
+  "search": "Porta, endereço ou processo, por ex. 8080",
+  "column": {
+    "process": "Processo",
+    "protocol": "Protocolo",
+    "localAddress": "Endereço local",
+    "localPort": "Porta local",
+    "remoteAddress": "Endereço remoto",
+    "remotePort": "Porta remota"
+  },
+  "exited": "Encerrado",
+  "unowned": "Sem processo proprietário",
+  "loading": "Lendo conexões…",
+  "noMatch": "Nenhuma conexão correspondente",
+  "noMatchPort": "Nenhuma conexão correspondente: nenhum programa está usando a porta {port}",
+  "clearFilter": "Limpar filtros",
+  "note": "Clique duas vezes em uma conexão para ir até o processo correspondente.",
+  "close": {
+    "failed": "Não foi possível encerrar a conexão {local} → {remote}. {error}",
+    "error": {
+      "accessDenied": "Acesso negado. Ative o serviço privilegiado em Configurações ou execute o Argus como administrador.",
+      "accessDeniedPrivileged": "O Windows negou a operação, mesmo com privilégios de administrador.",
+      "serviceOutdated": "Acesso negado. A versão do serviço privilegiado é incompatível; atualize o serviço e tente novamente."
+    }
+  }
+}

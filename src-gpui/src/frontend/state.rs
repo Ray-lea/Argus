@@ -4,6 +4,26 @@
 
 use super::*;
 
+/// A failure shown on a card, with the section of the guide that tells how to
+/// resolve it, where there is one.
+#[derive(Clone, Debug, PartialEq)]
+pub(in crate::frontend) struct CardError {
+    pub text: String,
+    pub help: Option<crate::help::Help>,
+}
+
+impl CardError {
+    pub fn new(text: String, help: Option<crate::help::Help>) -> Self {
+        Self { text, help }
+    }
+}
+
+impl From<String> for CardError {
+    fn from(text: String) -> Self {
+        Self { text, help: None }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq)]
 pub(in crate::frontend) struct ProcessChromeMeasurement {
     pub bar_width: Pixels,
@@ -64,6 +84,8 @@ pub(in crate::frontend) struct NetworkListState {
     pub startup: Option<Arc<Vec<Arc<argus_core::startup::StartupItem>>>>,
     /// Connection list as last read, shared with row builds off the UI thread.
     pub connections: Option<Arc<Vec<Arc<argus_core::connections::Connection>>>>,
+    /// Precomputed `(listen, established, udp)` counts for the Network page footer.
+    pub connection_counts: (usize, usize, usize),
     /// Reads of the connection list that changed it.
     pub connections_read: u64,
     /// Owners of the connections in the current snapshot, and how often they changed.
@@ -138,6 +160,8 @@ pub(in crate::frontend) struct FixtureTrace {
     pub last_copy: Option<String>,
     /// The CSV an export would have written, with its suggested name.
     pub table_csv: Option<Value>,
+    /// The configuration JSON an export or import would have written or read.
+    pub config_transfer: Option<Value>,
     /// The last command a fixture did not carry out, with its arguments.
     pub skipped_request: Option<Value>,
     /// The last process watch action sent.
@@ -152,6 +176,7 @@ pub(in crate::frontend) struct ChartRuntime {
     pub sensor_layout: model::SensorFieldMask,
     pub clock: Rc<RefCell<motion::Clock>>,
     pub entries: RefCell<HashMap<String, charts::ChartEntry>>,
+    pub preview_count: Cell<usize>,
     pub layer: Option<Entity<charts::ChartLayer>>,
     pub active: Rc<RefCell<HashSet<String>>>,
     pub placements: charts::Placements,
@@ -303,8 +328,12 @@ pub(in crate::frontend) struct OverlayModalState {
     pub dumps: HashMap<String, u64>,
     /// File-lock searches started.
     pub lock_searches: u64,
+    pub inspector_generation: u64,
+    pub inspector_table: Option<
+        Entity<gpui_kit::component::table::TableState<super::dialogs::inspector::InspectionTable>>,
+    >,
     /// Error messages surfaced on settings cards and inline controls.
-    pub errors: HashMap<String, String>,
+    pub errors: HashMap<String, CardError>,
     /// Whether the active Explorer restart was triggered from file-lock detection.
     pub explorer_locker: bool,
     /// Pending "restarting Explorer" toast ID while the operation runs.
@@ -328,6 +357,10 @@ pub(in crate::frontend) struct OverlayModalState {
     pub privilege_stop_check: Option<smol::Task<bool>>,
     /// Sample timestamp when the last privileged service action finished.
     pub privilege_acted_at: Option<i64>,
+    /// Imported preferences waiting for settings persistence before replacement.
+    pub pending_import_prefs: Option<argus_app::preferences::Preferences>,
+    /// Pre-import in-memory preferences kept for rollback if writing fails.
+    pub import_prefs_backup: Option<argus_app::preferences::Preferences>,
     /// The installed families the font dialog lists.
     pub fonts: FontCatalog,
 }

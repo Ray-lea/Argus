@@ -380,6 +380,7 @@ name = "argus-service"
 version = "0.8.0"
 dependencies = [
  "argus-core",
+ "embed-resource",
  "reqwest",
  "serde",
  "serde_json",

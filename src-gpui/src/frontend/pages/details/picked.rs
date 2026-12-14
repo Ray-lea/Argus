@@ -138,16 +138,24 @@ impl Desktop {
     /// The picked rows, busiest first: each one's icon, name and what it
     /// uses; a click selects that row alone.
     fn details_picked_rows(&self, rows: &[&Row], cx: &Context<Self>) -> AnyElement {
+        const MAX_SHOWN: usize = 50;
         let p = self.nav.palette;
         let sum = |row: &Row, col: columns::ProcessColumn| row.metric(col);
-        let mut sorted = rows.to_vec();
-        sorted.sort_by(|a, b| {
+        let cmp = |a: &&Row, b: &&Row| {
             let cpu = |row: &Row| sum(row, columns::ProcessColumn::Cpu).unwrap_or(0.);
             let memory = |row: &Row| sum(row, columns::ProcessColumn::Mem).unwrap_or(0.);
             cpu(b)
                 .total_cmp(&cpu(a))
                 .then_with(|| memory(b).total_cmp(&memory(a)))
-        });
+                .then_with(|| a.key.cmp(&b.key))
+        };
+        let total = rows.len();
+        let mut sorted = rows.to_vec();
+        if sorted.len() > MAX_SHOWN {
+            sorted.select_nth_unstable_by(MAX_SHOWN, cmp);
+            sorted.truncate(MAX_SHOWN);
+        }
+        sorted.sort_by(cmp);
         let tip = label("processes.selection.only");
         let mut list = div().flex().flex_col().gap(px(2.)).font_features(tabular());
         for row in sorted {
@@ -220,6 +228,20 @@ impl Desktop {
                         this.act(FrontendAction::Select(key.clone()), window, cx)
                     }))
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()),
+            );
+        }
+        if total > MAX_SHOWN {
+            list = list.child(
+                div()
+                    .px(px(8.))
+                    .py(px(4.))
+                    .text_size(theme::font(12.))
+                    .text_color(p.faint)
+                    .child(theme::counted(
+                        "history.table.rest",
+                        (total - MAX_SHOWN) as u64,
+                        &[],
+                    )),
             );
         }
         list.into_any_element()

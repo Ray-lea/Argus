@@ -149,7 +149,7 @@ export function OpenSource({ lang, guide }: { lang: Language; guide: string }) {
           </code>
         </pre>
         <SiteLink lang={lang} className="text-link" href={guide}>
-          {localize(lang, en ? "Development guide (Chinese)" : "开发指南")} <Icon name="arrow" size={14} />
+          {localize(lang, en ? "Development guide" : "开发指南")} <Icon name="arrow" size={14} />
         </SiteLink>
       </article>
       <article className="cell cell-community" data-spotlight="" data-rise="2">

@@ -437,8 +437,9 @@ pub(in crate::frontend) struct HistoryState {
     pub(super) glides: Vec<Glide>,
     /// While the curves glide frame by frame.
     pub(super) gliding: Option<Gliding>,
-    /// Frames counted for the balanced chart mode's pace.
-    pub(super) glide_frames: u64,
+    /// Timestamp of the last balanced-mode glide step so multi-vblank waits
+    /// stay paced when other events wake the window early.
+    pub(super) last_glide_at: Option<Instant>,
     /// What the range pill says for a range picked by name (today, yesterday,
     /// custom ends), a locale key; none for the drop-down's ranges.
     pub(super) range_name: Option<&'static str>,
@@ -525,8 +526,9 @@ impl Section {
         }
     }
 
-    /// The category of running instances, as the process page decides it:
-    /// an app when one owns a taskbar window, Windows' own when all are.
+    /// The category of running instances, as the process page decides it
+    /// (`model::SectionKind::of`): an app when one is, Windows' when all
+    /// are ones Task Manager lists as Windows'.
     pub(super) fn of(app: bool, windows: bool) -> Self {
         if app {
             Section::Apps
@@ -709,7 +711,7 @@ impl Default for HistoryState {
             flow_windows: None,
             glides: Vec::new(),
             gliding: None,
-            glide_frames: 0,
+            last_glide_at: None,
             range_name: None,
             restored: false,
             catalogue_key: (false, u8::MAX),

@@ -2,13 +2,12 @@
 //! (`TaskbarStyle`):
 //!
 //! - labels: short readings in columns of two rows (one on a taskbar too low
-//!   for two), each a name in its device's colour on the left and its value
-//!   on the right;
+//!   for two), each a name on the left and its value on the right;
 //! - curves: a tile per reading, its name and value over its recent curve in
 //!   its device's colour;
 //! - capsules: a rounded capsule per reading in one row, a dot in its
 //!   device's colour before its name and value;
-//! - figures: a small name in its device's colour over a large figure.
+//! - figures: a small name over a large figure.
 //!
 //! On the taskbar a value keeps the room of the widest it took within the
 //! last minute (`Reserve`), so that changing values seldom move the
@@ -64,9 +63,16 @@ pub struct Cell {
     pub widest: String,
     /// High enough to show amber, or critical: red.
     pub level: Level,
+    /// `value` says why there is none ("未开启"): in plain ink and as
+    /// quiet as a unit, in every style.
+    pub quiet: bool,
 }
 
 impl Cell {
+    fn value_shade(&self) -> Shade {
+        if self.quiet { Shade::Unit } else { Shade::Full }
+    }
+
     /// What it is called where its device's colour marks it: its
     /// parameter's name after a reading of its device, else its short name.
     fn tag(&self) -> &str {
@@ -187,7 +193,7 @@ pub trait Fonts {
     fn cap(&self, size: i32) -> f32;
 }
 
-/// The colour of a run: the text's own, amber, or its device's.
+/// The colour of a text run.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Paint {
     Ink,
@@ -607,9 +613,7 @@ fn spots_along(
     spots
 }
 
-/// How the monitor shows its readings: the style, the text's size, the
-/// labels' own choices (one row or two on a horizontal taskbar, values in
-/// their devices' colours), and its opacity.
+/// Monitor style, text size, row count, independent label and value colours, and opacity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Look {
     pub style: Style,
@@ -702,14 +706,14 @@ fn figure_width(fonts: &impl Fonts, value: &str, size: i32, unit: i32) -> i32 {
 fn figure(
     runs: &mut Vec<Run>,
     fonts: &impl Fonts,
-    value: &str,
+    cell: &Cell,
     right: i32,
     baseline: i32,
     size: i32,
     unit: i32,
     paint: Paint,
 ) {
-    let (figure, rest) = split(value);
+    let (figure, rest) = split(&cell.value);
     let rest_width = fonts.width(rest, unit, true);
     if !rest.is_empty() {
         runs.push(Run {
@@ -729,7 +733,7 @@ fn figure(
         size,
         value: true,
         paint,
-        shade: Shade::Full,
+        shade: cell.value_shade(),
     });
 }
 
@@ -739,14 +743,14 @@ fn figure(
 fn figure_from(
     runs: &mut Vec<Run>,
     fonts: &impl Fonts,
-    value: &str,
+    cell: &Cell,
     left: i32,
     baseline: i32,
     size: i32,
     unit: i32,
     paint: Paint,
 ) {
-    let (figure, rest) = split(value);
+    let (figure, rest) = split(&cell.value);
     runs.push(Run {
         text: figure.into(),
         x: left,
@@ -754,7 +758,7 @@ fn figure_from(
         size,
         value: true,
         paint,
-        shade: Shade::Full,
+        shade: cell.value_shade(),
     });
     if !rest.is_empty() {
         runs.push(Run {
@@ -779,6 +783,9 @@ pub(super) fn label_paint(look: Look, tone: Tone) -> (Paint, Shade) {
 }
 
 pub(super) fn value_paint(cell: &Cell, tone: Tone, look: Look) -> Paint {
+    if cell.quiet {
+        return Paint::Ink;
+    }
     if let Some(paint) = Paint::of(cell.level) {
         return paint;
     }
@@ -1282,10 +1289,6 @@ fn labels(
             }
             let y = top + row as i32 * line + baseline;
             if !tag.is_empty() {
-                // In its device's colour even when the value is amber, as a
-                // figure's name. A reading of no device (an uptime) has no
-                // colour to take: its name stays a plain one's quieter ink,
-                // apart from its value of the same size.
                 let (paint, shade) = label_paint(look, group.tone);
                 layout.runs.push(Run {
                     text: tag.clone(),
@@ -1304,7 +1307,7 @@ fn labels(
                 size: font,
                 value: true,
                 paint: value_paint(cell, group.tone, look),
-                shade: Shade::Full,
+                shade: cell.value_shade(),
             });
         }
         x += width;
@@ -1365,7 +1368,7 @@ fn curves(
                 figure(
                     &mut layout.runs,
                     fonts,
-                    &cell.value,
+                    cell,
                     x + width - inside,
                     baseline,
                     body,
@@ -1408,7 +1411,7 @@ fn curves(
                     figure(
                         &mut layout.runs,
                         fonts,
-                        &cell.value,
+                        cell,
                         x + width - inside,
                         baseline,
                         small,
@@ -1438,7 +1441,7 @@ fn curves(
 
 /// Capsules: a rounded capsule per reading, side by side: a dot in its
 /// device's colour, its name and its value right after it; a pair of rates
-/// share one, each right after its arrow in its device's colour. The
+/// share one, each right after its arrow. The
 /// layout's width.
 fn capsules(
     layout: &mut Layout,
@@ -1494,7 +1497,7 @@ fn capsules(
                 figure_from(
                     &mut layout.runs,
                     fonts,
-                    &cell.value,
+                    cell,
                     x,
                     baseline,
                     value_size,
@@ -1525,7 +1528,7 @@ fn capsules(
                     figure_from(
                         &mut layout.runs,
                         fonts,
-                        &cell.value,
+                        cell,
                         x,
                         baseline,
                         value_size,
@@ -1538,8 +1541,7 @@ fn capsules(
             }
         };
         x += inside;
-        // The dot marks the device, as a name does: in its colour even
-        // when the value is amber.
+        // The dot keeps the device's colour even when the value is amber.
         layout.pills.push(Pill {
             rect: [start, y, x, y + tall],
             dot: dot_at,
@@ -1551,7 +1553,7 @@ fn capsules(
     if layout.pills.is_empty() { 0 } else { x + pad }
 }
 
-/// Figures: a small name in its device's colour over a large figure, both
+/// Figures: a small name over a large figure, both
 /// from the column's left edge; a pair of rates in two rows. Each column
 /// keeps the room its values took lately, as capsules do. The layout's
 /// width.
@@ -1591,7 +1593,6 @@ fn figures(
                 );
                 let width = fonts.width(cell.tag(), name_size, false).max(room);
                 let (tag_paint, tag_shade) = label_paint(look, group.tone);
-                // In its device's colour even when the value is amber.
                 layout.runs.push(Run {
                     text: cell.tag().to_owned(),
                     x,
@@ -1606,7 +1607,7 @@ fn figures(
                 figure_from(
                     &mut layout.runs,
                     fonts,
-                    &cell.value,
+                    cell,
                     x,
                     middle + px(14.),
                     large,
@@ -1649,7 +1650,7 @@ fn figures(
                     figure(
                         &mut layout.runs,
                         fonts,
-                        &cell.value,
+                        cell,
                         x + width,
                         baseline,
                         body,
@@ -2420,6 +2421,31 @@ mod tests {
                     let label = layout.runs.iter().find(|run| run.text == "CPU").unwrap();
                     assert_eq!((label.paint, label.shade), expected);
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn sensor_gap_text_stays_muted_in_every_style() {
+        let mut gap = single("CPU", "Off");
+        gap.cells[0].quiet = true;
+        let groups = [gap];
+        for style in [
+            Style::Labels,
+            Style::Curves,
+            Style::Capsules,
+            Style::Figures,
+        ] {
+            let look = Look {
+                value_color_mode: ColorMode::Custom,
+                ..look(style)
+            };
+            for layout in [
+                lay_out(&groups, 48, 1., look, &Even, None),
+                super::lay_out_column(&groups, 48, 1., look, &Even, None, 480),
+            ] {
+                let hint = layout.runs.iter().find(|run| run.text == "Off").unwrap();
+                assert_eq!((hint.paint, hint.shade), (Paint::Ink, Shade::Unit));
             }
         }
     }

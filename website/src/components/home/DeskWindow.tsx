@@ -10,7 +10,7 @@ import { windowWaitKey } from "./windowWait";
 // place and size in desktop pixels, between the app's minimum window
 // (resources/app.json) and the work area, and is fitted back into the work
 // area when the desktop gets smaller (a narrower page, or leaving full screen).
-const MIN = { w: 309, h: 312 };
+const MIN = { w: 640, h: 480 };
 const TASKBAR = 48;
 const edges = ["n", "s", "e", "w", "ne", "nw", "se", "sw"] as const;
 type Edge = (typeof edges)[number];

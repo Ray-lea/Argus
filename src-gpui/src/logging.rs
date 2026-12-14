@@ -4,25 +4,58 @@ use std::{
     io::{Read, Write},
     path::{Path, PathBuf},
     sync::Mutex,
+    time::{Duration, Instant},
 };
 use time::{OffsetDateTime, UtcOffset};
 
-fn rotate(file: &mut File, path: &Path) -> std::io::Result<()> {
-    file.flush()?;
+/// Backoff after rotation or open failure (e.g. full or read-only volume) so
+/// every subsequent log line does not thrash filesystem calls under the mutex.
+const IO_RETRY_BACKOFF: Duration = Duration::from_secs(60);
+
+fn rotate(file: &mut Option<File>, path: &Path) -> std::io::Result<()> {
+    if let Some(mut handle) = file.take() {
+        let _ = handle.flush();
+    }
+    let first = path.with_extension("1.log");
+    if first.exists() && !first.is_file() {
+        *file = OpenOptions::new().create(true).append(true).open(path).ok();
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            "rotation target is not a regular file",
+        ));
+    }
     for index in (1..3).rev() {
         let source = path.with_extension(format!("{index}.log"));
-        if source.exists() {
-            std::fs::copy(source, path.with_extension(format!("{}.log", index + 1)))?;
+        if source.is_file() {
+            let dest = path.with_extension(format!("{}.log", index + 1));
+            let _ = std::fs::remove_file(&dest);
+            if let Err(error) = std::fs::rename(&source, &dest) {
+                *file = OpenOptions::new().create(true).append(true).open(path).ok();
+                return Err(error);
+            }
         }
     }
-    // Preserve the current records before truncating, including format upgrades.
-    std::fs::copy(path, path.with_extension("1.log"))?;
-    *file = File::create(path)?;
-    Ok(())
+    // Rename uses zero extra disk blocks so rotation succeeds even on a nearly
+    // full volume. If archiving fails (e.g. destination is locked or a
+    // directory), preserve the existing file and keep appending to it.
+    if let Err(error) = std::fs::rename(path, &first) {
+        *file = OpenOptions::new().create(true).append(true).open(path).ok();
+        return Err(error);
+    }
+    match File::create(path) {
+        Ok(created) => {
+            *file = Some(created);
+            Ok(())
+        }
+        Err(error) => {
+            *file = None;
+            Err(error)
+        }
+    }
 }
 
-fn open_current_log(path: &Path) -> std::io::Result<(File, Option<std::io::Error>)> {
-    let mut file = OpenOptions::new().create(true).append(true).open(path)?;
+fn open_current_log(path: &Path) -> std::io::Result<(Option<File>, Option<std::io::Error>)> {
+    let mut file = Some(OpenOptions::new().create(true).append(true).open(path)?);
     let mut archive_error = None;
     let mut prefix = Vec::new();
     if let Ok(reader) = File::open(path)
@@ -62,8 +95,14 @@ fn timestamp(now: OffsetDateTime) -> String {
     )
 }
 
+struct LogState {
+    file: Option<File>,
+    rotate_retry_at: Option<Instant>,
+    reopen_retry_at: Option<Instant>,
+}
+
 struct Logger {
-    file: Mutex<File>,
+    state: Mutex<LogState>,
     path: PathBuf,
     startup_trace: bool,
 }
@@ -77,10 +116,59 @@ impl log::Log for Logger {
         if !self.enabled(record.metadata()) {
             return;
         }
-        let mut file = self.file.lock().unwrap();
-        if file.metadata().is_ok_and(|m| m.len() > 1024 * 1024) {
-            let _ = rotate(&mut file, &self.path);
+        let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        let now_instant = Instant::now();
+        if state.file.is_none() {
+            if !self.startup_trace && state.reopen_retry_at.is_some_and(|at| now_instant < at) {
+                return;
+            }
+            let reopened = self
+                .path
+                .parent()
+                .map(std::fs::create_dir_all)
+                .transpose()
+                .and_then(|_| {
+                    OpenOptions::new()
+                        .create(true)
+                        .append(true)
+                        .open(&self.path)
+                });
+            match reopened {
+                Ok(file) => {
+                    state.file = Some(file);
+                    state.reopen_retry_at = None;
+                }
+                Err(_) => {
+                    if self.startup_trace {
+                        drop(state);
+                        eprintln!("Startup diagnostic log could not be persisted");
+                        std::process::exit(74);
+                    }
+                    state.reopen_retry_at = Some(now_instant + IO_RETRY_BACKOFF);
+                    return;
+                }
+            }
         }
+        if state
+            .file
+            .as_ref()
+            .is_some_and(|f| f.metadata().is_ok_and(|m| m.len() > 1024 * 1024))
+            && state.rotate_retry_at.is_none_or(|at| now_instant >= at)
+        {
+            if rotate(&mut state.file, &self.path).is_err() {
+                state.rotate_retry_at = Some(now_instant + IO_RETRY_BACKOFF);
+            } else {
+                state.rotate_retry_at = None;
+            }
+        }
+        let Some(file) = state.file.as_mut() else {
+            if self.startup_trace {
+                drop(state);
+                eprintln!("Startup diagnostic log could not be persisted");
+                std::process::exit(74);
+            }
+            return;
+        };
         let now = OffsetDateTime::now_utc();
         // Resolve the offset for each record so a long-running host follows
         // daylight-saving and time-zone changes without ambiguous local times.
@@ -91,7 +179,7 @@ impl log::Log for Logger {
             // A process flush alone leaves records in the Windows file cache.
             // Stop before the next driver call if a diagnostic record fails.
             if written.and_then(|_| file.sync_data()).is_err() {
-                drop(file);
+                drop(state);
                 eprintln!("Startup diagnostic log could not be persisted");
                 std::process::exit(74);
             }
@@ -100,15 +188,37 @@ impl log::Log for Logger {
         }
     }
     fn flush(&self) {
-        let _ = self.file.lock().unwrap().flush();
+        if let Some(file) = self
+            .state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .file
+            .as_mut()
+        {
+            let _ = file.flush();
+        }
     }
 }
 pub fn init(directory: PathBuf, startup_trace: bool) -> anyhow::Result<()> {
-    std::fs::create_dir_all(&directory)?;
     let path = directory.join("argus.log");
-    let (file, archive_error) = open_current_log(&path)?;
+    let opened = std::fs::create_dir_all(&directory).and_then(|()| open_current_log(&path));
+    let (file, archive_error, reopen_retry_at) = match opened {
+        Ok((None, Some(error))) if startup_trace => return Err(error.into()),
+        Ok((None, None)) if startup_trace => {
+            return Err(anyhow::anyhow!("startup diagnostic log file unavailable"));
+        }
+        Ok((file, archive_error)) => (file, archive_error, None),
+        // Startup trace explicitly requires persisted records; normal runs must
+        // still open the window even when the system volume has 0 bytes free.
+        Err(error) if startup_trace => return Err(error.into()),
+        Err(_) => (None, None, Some(Instant::now() + IO_RETRY_BACKOFF)),
+    };
     log::set_boxed_logger(Box::new(Logger {
-        file: Mutex::new(file),
+        state: Mutex::new(LogState {
+            file,
+            rotate_retry_at: None,
+            reopen_retry_at,
+        }),
         path: path.clone(),
         startup_trace,
     }))?;
@@ -150,7 +260,8 @@ mod tests {
             "[2026-10-19][10:19:57][INFO] previous\n",
         ] {
             std::fs::write(&path, previous).unwrap();
-            let (mut file, error) = open_current_log(&path).unwrap();
+            let (file, error) = open_current_log(&path).unwrap();
+            let mut file = file.unwrap();
             assert!(error.is_none());
             assert_eq!(std::fs::read_to_string(&backup).unwrap(), previous);
             assert_eq!(file.metadata().unwrap().len(), 0);
@@ -167,7 +278,8 @@ mod tests {
         // An archive destination error preserves the log and allows startup.
         std::fs::write(&path, "1793536516 INFO previous\n").unwrap();
         std::fs::create_dir(&backup).unwrap();
-        let (mut file, error) = open_current_log(&path).unwrap();
+        let (file, error) = open_current_log(&path).unwrap();
+        let mut file = file.unwrap();
         assert!(error.is_some());
         file.write_all(b"current\n").unwrap();
         drop(file);

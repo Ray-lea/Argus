@@ -1,0 +1,155 @@
+# Window appearance
+
+The window uses GPUI Kit's `TitleBar` and native Windows window management. This page explains the design trade-offs and measured evidence behind window materials, title bar, sizing, render cadence, z-order, and overlays.
+
+## Material and backdrop
+
+Windows 11 22H2 (build 22621) and later use Mica by default; Windows 11 21H2, Windows 10, or systems where OS version detection fails use an opaque background. Mica capability detection shares the exact same version boundary as the renderer's `DWMWA_SYSTEMBACKDROP_TYPE` so no transparent surface is left when the backdrop API is unavailable. Window theme stays synchronized with the UI palette; color definitions are in [Theme configuration](../../resources/theme.json).
+
+The Windows launch flag `--opaque-window` selects an opaque HWND-bound swap chain where Argus draws the theme background itself. Systems supporting Mica retain it by default. Both window modes blend chart fills over their background before display.
+
+## Graphics device and hardware acceleration
+
+Recovery after a graphics device error copies the window list, releases the list lock, and then synchronously notifies windows to rebuild rendering resources and repaint, allowing windows to be created or closed during recovery. Diagnostic logs record the device-lost error code, recovery start, replacement device creation, and per-window recovery completion so any stalled phase can be pinpointed.
+
+**Hardware acceleration** and **Rendering GPU** determine which adapter hosts the rendering device. With **Hardware acceleration** on and **Rendering GPU** set to "Automatic", the first available GPU in system adapter order is chosen. With **Hardware acceleration** off, the software-flagged adapter (Microsoft Basic Render Driver, i.e., WARP) is chosen so the CPU executes the same Direct3D 11 pipeline; if that adapter is unavailable, selection falls back to system order.
+
+When a specific GPU is selected, `D3DKMTOpenAdapterFromLuid` reads the kernel-recorded adapter type and PCI address without waking a discrete GPU sleeping in D3. Matching prefers PCI address plus device ID, falls back to a unique device ID if the card moved slots or ports, and falls back to system order if unavailable.
+
+Settings are read before creating windows. When toggling **Hardware acceleration** or **Rendering GPU** at runtime, the frame clock thread detects that the current device no longer matches the requested setting and runs the same recovery flow to switch devices, rebuilding rendering resources and repainting both the main window and tray popup. Because the previous device is still valid, the two post-device-loss waits are skipped.
+
+Visible composited windows keep their previous device's composition target and last frame (`Retired`) until the new device commits its first frame, preventing blank flashes during the switch. Pending visual-tree binding (`swapchain_bind_pending`) is tracked separately from `Retired` old resources: if the window is minimized or hidden before the first present completes, old device textures and swap chains are freed immediately, and the first frame after restoring still binds the new swap chain without leaving a blank window. Already hidden or minimized windows and `--opaque-window` windows free old device resources upfront.
+
+Software rendering devices also use chart compositing layers; see [Compositing under software rendering](charts.md#compositing-under-software-rendering). Startup diagnostic logs record `hardware_acceleration` and `graphics_adapter`, and adapter entries include `software`.
+
+## Fallback to another device on window creation failure
+
+If the renderer fails to initialize on the current device when creating a window, the window opens on another device instead of exiting the app. On hybrid-GPU laptops whose display is wired to the integrated GPU, the system may still list a render-only discrete GPU first, and certain drivers have removed the device immediately after creation (`DXGI_ERROR_DEVICE_REMOVED`). On device removal, Argus recreates the device on the same GPU model and retries once. If it still fails, that adapter is excluded for the rest of the run and Argus tries the next GPU in system order and then WARP.
+
+Subsequent device creations (including recovery after device loss) skip excluded adapters. Once the window opens, the frame clock thread runs the device-loss recovery flow to unify all windows onto the same device. The same physical GPU may appear under multiple LUIDs (for example when rendering for a virtual display), and each listing is excluded independently.
+
+Diagnostic logs record the failing step (swap chain, render target, pipelines, DirectComposition, etc.), HRESULT, device-removal reason, adapter ID, and attached output count, along with retries, exclusions, and replacement devices. Adapter selection logs also include the attached output count (0 indicates a render-only discrete GPU). Development test instances can simulate this failure with `ARGUS_GPUI_TEST_FAIL_RENDERER=hardware` (step file `renderer-fallback.json`).
+
+## Title bar and page bar
+
+Controls are separated by scope:
+
+- **Title bar**: holds only the brand mark, current page search box, and window caption buttons.
+- **Page bar**: holds page controls, the **Find window’s process** button, and the **More actions** menu.
+- **Status bar**: places pause and refresh rate next to the refresh status display, and shows update notices via the version badge.
+
+Separating them prevents buttons clustered in the title bar from fragmenting the drag region or forcing controls and the search box to wrap when the window narrows.
+
+### Title bar and caption buttons
+
+The title bar is 48 px tall. The search box takes 30% of window width, clamped between the placeholder text width and 480 px, leaving more drag area as the window narrows.
+
+Caption buttons are drawn at Windows system caption dimensions—46×32 px each—flush with the top-right corner (`frontend/caption.rs`). From left to right they are **Always on top**, **Minimize**, **Maximize** (**Restore** when maximized), and **Close**.
+
+The last three register as native window control areas (`WindowControlArea::Min`, `Max`, `Close`) so Windows performs native hit testing and **Maximize** preserves Snap Layouts. **Always on top** is a regular client-area control.
+
+When the client area is narrower than 280 logical pixels, the title bar hides the pin button and icon and shows the short title **Argus**. Always on top moves into the page bar's **More actions** menu. Minimize, Maximize, and Close retain their 46 px width.
+
+The 16 px strip beneath the caption buttons and the rest of the title bar register as a drag region (`WindowControlArea::Drag`), with double-click to maximize.
+
+### Page bar compact levels
+
+The page bar sits to the right of tabs in top navigation, and at the top of the page in side navigation. Top navigation stays on a single horizontally scrollable row when window height is below 280 logical pixels; side navigation scrolls vertically when height is insufficient.
+
+As the window narrows, the side navigation temporarily narrows without changing its saved width. When the side pane and at least 160 logical pixels of page content cannot fit together, navigation temporarily moves to the top; when width returns, navigation restores its saved position and width. At least 16 px of gap is kept between tabs or page title and controls, registered as a drag region.
+
+When space runs short, the page bar steps through these compact levels in order:
+
+1. Top navigation tabs show icons only.
+2. If still tight, page controls move to a second row.
+3. Only as a last resort do tabs wrap.
+
+Compact levels are chosen from actual available space in the page bar (`fit_toolbar`) rather than fixed window widths, so pages with more controls collapse to icons earlier.
+
+Tabs morph between text and icons: width follows a 250 ms easing curve while text fades out first and icons fade in afterward. During the morph, tabs do not wrap, overflow clips before the drag region, and page controls stay in place.
+
+## Window sizing and restoration
+
+Default launch size is 1000×680 and minimum client size across all pages is 309×312 in logical pixels, both defined in [Application configuration](../../resources/app.json). Windows adds window borders when computing minimum tracking size. At both 125% and 200% display scaling, the window shrinks down to Windows Task Manager's minimum outer height (~328 logical pixels). In measurements, left and right borders totaled 26 physical pixels, yielding minimum outer widths of 329.6 and 322 logical pixels—both fitting inside a 384-logical-pixel snap region.
+
+When saved window bounds exist, the saved size is restored. If the primary monitor's work area (excluding the taskbar) is smaller than the minimum size, the minimum size clamps to the work area. On hidden startup, the platform layer calibrates the initial client area by DPI while preserving current desktop focus. Dragging, resizing, system buttons, and hit testing are handled by the native framework.
+
+When restoring window bounds or maximized state, native size notifications can arrive synchronously inside a UI update. Those notifications are coalesced until the update finishes, at which point the latest client size and scale factor are read to re-lay out and paint the full window; normal drag resizing still updates synchronously.
+
+On cold launch through the Task Manager replacement entry point, the main window is created hidden and then restored to its saved position. Restoring a maximized window uses non-activating minimize and restore; on restore, the drawing buffer updates to the actual client area (reusing the existing buffer if dimensions match) so layout and paint bounds stay aligned.
+
+## Activation and always on top
+
+When opening Task Manager via Ctrl+Shift+Esc or the taskbar menu, the replacement launcher hands foreground activation rights to the Argus process holding the main window once the UI is ready. Cold launches and waking an existing window follow the same flow. Readiness checks when enabling replacement remain silent.
+
+On explicit window activation, if an independent topmost window covers the main window's center and occludes at least one-third of its area, Argus temporarily enters the topmost band and moves to the front. Detection reads window properties only without sending synchronous messages, so it still works even if the occluding window is hung.
+
+Upon losing activation or hiding, Argus returns to the normal band; when switching to another normal window, Argus places itself behind the newly activated window to preserve z-order. An Argus window that was already pinned on top stays pinned. Small tooltips and popups owned by the main window keep their own z-order.
+
+**Always on top** places the main window in the topmost band (`activation::keep_on_top`), and the `alwaysOnTop` preference applies after window creation. Enabling it ends any active temporary promotion, after which losing activation or hiding no longer reverts to the normal band; turning it off returns the window to the normal band and temporary promotion on activation resumes normally.
+
+Test instances save the preference without changing window z-order, because pinning a bottom-most test window would cover the active desktop.
+
+While dragging the page bar's **Find window’s process** crosshair, the main window temporarily drops to the bottom without releasing mouse capture or focus so occluded windows are exposed. The target highlight frame is drawn in an independent click-through layered window (`UpdateLayeredWindow`) without sending paint messages to the target window, working across DirectX swap chains and elevated windows. On release or cancel, the highlight window is destroyed immediately and the main window's z-order is restored according to whether **Always on top** was enabled beforehand.
+
+## Frame clock and rendering
+
+Native window messages drive sampling cadence and chart scheduling. Continuous rendering pauses when minimized or hidden to the system tray, and a fresh snapshot is requested upon restore.
+
+On the next vblank, the frame clock invalidates only windows that requested a new frame: those with dirty views, running animations, or unpresented output. Chart animations below native refresh rate (such as **Balanced** mode) count down display periods on the clock thread via `FrameDemand::request_after_vblanks` to skip intermediate vblanks, while any newly arriving immediate request can advance to the very next period.
+
+Visible windows whose content has not changed no longer receive `WM_PAINT` on every refresh; the frame clock thread sleeps and checks device state only once per second. A window currently painting still gets invalidated if a vblank passes mid-paint, so frames taking longer than one refresh start the next frame immediately upon completion.
+
+### Painting hidden windows
+
+When a hidden window receives `WM_PAINT`, it only validates via `BeginPaint` / `EndPaint` without painting, deferring painting until the window is shown.
+
+Restoring opacity after a window fade-out leaves a dirty region on the hidden window. `ValidateRect` returns success on a hidden window without clearing that region, causing Windows to keep generating `WM_PAINT` whenever the message queue is idle and preventing the UI thread from sleeping.
+
+In a release-build test instance on an i5-13500HX with a 5-second background interval, closing to the tray previously kept the UI thread burning ~0.84 cores continuously, while minimizing was unaffected. After switching to `BeginPaint` / `EndPaint`, tray and minimized process CPU time matched at ~10 ms/s, no frames are submitted while hidden, and memory released after the hidden-memory timer is no longer re-allocated.
+
+### Painting during resize
+
+When the window resizes, the platform layer draws and presents a frame inside `WM_NCCALCSIZE` for the incoming client size before Windows applies the new size.
+
+DWM displays the new size on the very next composition after `WM_NCCALCSIZE` returns, whereas `WM_SIZE` does not arrive until `SetWindowPos` completes—4–13 ms later in cross-process resize measurements. Waiting for `WM_SIZE` to paint leaves the new size displaying old content for two to three refreshes, exposing blank background strips with caption buttons stranded at their old positions.
+
+Across 32 resizes on the **Performance** page on a 165 Hz display, the duration showing stale content at the new size dropped from 10.0 ms average (18.7 ms max) to 2.3 ms in release builds (20 resizes had zero stale frames), and from 12.3 ms to 1.6 ms in development builds (24 resizes had zero stale frames). Remaining occurrences showed a single stale refresh.
+
+That remaining single refresh comes from DWM occasionally displaying the committed frame one composition after the new size. Waiting for the GPU before returning does not reduce it; waiting for the next compositor clock or presenting with sync interval 0 instead causes new content to appear one refresh before the new size, leaving total mismatches no lower.
+
+## Overlays and shadows
+
+Menus, dropdowns, tooltips, and notifications differentiate elevation via background and border with drop shadows disabled; dialogs use a backdrop scrim and shadow. Plain and wrapped tooltips share `widgets::tooltip_text`, which overrides the component library's default shadow.
+
+Certain NVIDIA display setups exhibit a bright halo when rendering overlay drop shadows over translucent pages, which disabling shadows avoids. The halo was observed on an RTX 4080 SUPER at 4K, 150% scaling, HDR off, and disappeared whenever a screenshot tool was active.
+
+Menus and submenus vanish immediately on close. Dropdowns open by clipping outward from their anchor edge (167 ms, decelerate) without fading in, and close by clipping back toward the anchor edge (83 ms, linear) without fading out. During a fade-out, the entire overlay is translucent and brightens as a whole in the same environments, appearing as a white flash on close.
+
+## Dialog backdrop
+
+On Mica windows, the dialog backdrop linearly animates its dimness over 167 ms. The Windows renderer draws the page and dialog into separate premultiplied-alpha surfaces with a solid scrim layer between them. DirectComposition updates the scrim's opacity per display frame while the UI thread simultaneously measures popups, lays out release notes, or refreshes the process table. Title bar buttons and the dialog panel render above the scrim while page cards keep their own opacity.
+
+From the first panel opening until the last panel closes, the window keeps the same layer stack. On close, the panel and scrim begin fading together, with the panel removed after 100 ms; once the scrim finishes fading to full transparency, the window returns to normal rendering.
+
+Panel scale timing is documented in [Native frontend](../architecture/frontend.md#dialogs-and-input), and layered rendering in [Windows renderer patches](../../vendor/gpui-pre-windows/ARGUS-PATCHES.md).
+
+Nested panels share one scrim. Closing an upper panel leaves the underlying panel at its existing dimness. Reversing mid-fade continues from that frame's current dimness at the same rate. Opaque windows draw the fade directly over the page. Mica windows lacking layered compositing use a fixed scrim and restore brightness when the last panel disappears. With **Interface animations** off, panels and the scrim appear and disappear immediately.
+
+Caption buttons remain interactive while the scrim is active: their icons keep full brightness while button backgrounds dim along with the title bar.
+
+In dark theme, regular cards overlay 3.5% white (`layer` in theme config) onto Mica, while chart plot areas use an opaque background. v0.6.0 drew both the scrim and cards into the same surface. On an NVIDIA GeForce RTX 4080 SUPER, v0.6.0 reproduced a white flash on both the default swap chain and `ARGUS_GPUI_COMPOSED_PRESENT=1` composed bitmaps, while opaque windows restored card brightness normally.
+
+Locked-exposure external camera recordings captured cards on the **Processes** page and **Performance** disk view briefly brightening above their resting state, whereas window captures showed luminance recovering monotonically. Repeatedly closing **Run new task** on the **About** page on the same monitor flashed cards in v0.6.0; a fixed scrim eliminated the flash, and the layered scrim brightened smoothly with no flash. When verifying, watch both card interiors and adjacent blank Mica regions.
+
+## Regional ClearType proposal
+
+On default Mica windows, reading areas use translucent backgrounds with calibrated grayscale text, while opaque-window mode can use RGB subpixel anti-aliasing per system settings; see [Native frontend](../architecture/frontend.md#scaling-and-typography) for the current implementation. A proposal for regional RGB text on Mica windows was prototyped and is currently deferred.
+
+The alternative caches both RGB and grayscale coverage for the same glyph in the shared renderer. When drawing text, if the same render surface already has a fully opaque background covering the visible glyphs and text aligns to device pixels, RGB is used; text over Mica, near rounded corners, fading, or scaling uses grayscale. Replaying caches re-evaluates based on current background, clip, and transform.
+
+The prototype expanded RGB coverage by placing opaque theme backgrounds behind the process table, performance details, history list, and settings cards. Doing so also blocked Mica across those areas, conflicting with the goal of preserving backdrop depth, so the proposal was deferred. If revisited later, it should start with menus and popups that already have opaque backgrounds while keeping main reading areas translucent.
+
+## Visual verification
+
+Theme, DPI, and resize changes are verified with target-window capture; see [Performance measurement](../development/performance.md). Observation conditions for overlay shadow halos and dialog scrim flashes are noted in [Overlays and shadows](#overlays-and-shadows) and [Dialog backdrop](#dialog-backdrop).

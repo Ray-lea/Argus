@@ -211,18 +211,7 @@ impl Desktop {
                         ))
                     }
                     Page::Network => {
-                        let items = self
-                            .net_lists
-                            .connections
-                            .as_deref()
-                            .map(Vec::as_slice)
-                            .unwrap_or(&[]);
-                        let listen = items.iter().filter(|c| c.state == Some("listen")).count();
-                        let est = items
-                            .iter()
-                            .filter(|c| c.state == Some("established"))
-                            .count();
-                        let udp = items.iter().filter(|c| c.protocol == "udp").count();
+                        let (listen, est, udp) = self.net_lists.connection_counts;
                         Some((
                             format!(
                                 "{} {} · {} {} · {} {}",
@@ -339,6 +328,7 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         if self.set_history_page(next) && self.nav.page == Page::History {
+            self.release_hidden_input_focus(window, cx);
             self.load_history(window, cx);
         }
         cx.notify();
@@ -732,7 +722,7 @@ impl Desktop {
         let app = self.app_row_key(process);
         let identity = model::identity(process);
         if self.process.view == ProcessView::Apps {
-            self.process.expanded.insert(app);
+            self.process.expanded.insert(app.clone());
         } else if self.process.view == ProcessView::Tree
             && let Some(snapshot) = self.snapshot.as_ref()
         {
@@ -742,11 +732,9 @@ impl Desktop {
                 if child.ppid == 0 {
                     break;
                 }
-                let Some(next) = snapshot
-                    .processes
-                    .iter()
-                    .find(|p| p.pid == child.ppid && p.create_time <= child.create_time)
-                else {
+                let Some(next) = snapshot.processes.iter().find(|p| {
+                    p.pid != child.pid && p.pid == child.ppid && model::parent_predates(p, child)
+                }) else {
                     break;
                 };
                 let next_id = model::identity(next);
@@ -757,14 +745,16 @@ impl Desktop {
                 child = next;
             }
         }
-        let section = if process.app_window {
-            "apps"
-        } else if process.windows_process {
-            "windows"
-        } else {
-            "background"
+        // The category of the row it is listed in: its app's, in the apps view.
+        let section = match self.snapshot.as_deref() {
+            Some(snapshot) if self.process.view == ProcessView::Apps => {
+                let keys = model::AppKeys::of(&snapshot.processes);
+                let (key, _) = model::split_scope(&app);
+                model::SectionKind::of(keys.members(&snapshot.processes, key))
+            }
+            _ => model::SectionKind::of([process]),
         };
-        self.process.sections.remove(section);
+        self.process.sections.remove(section.key());
         self.prefs.set(
             "collapsedSections",
             self.process.sections.iter().collect::<Vec<_>>(),

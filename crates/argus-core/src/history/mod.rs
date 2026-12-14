@@ -110,7 +110,13 @@ pub use directory::{prepare_directory, select_directory, validate_directory};
 mod maintenance;
 pub use maintenance::{maintain, maintain_at, maintain_until};
 mod migration;
-pub use migration::move_records;
+pub use migration::{Moved, move_records};
+mod standard_access;
+pub use standard_access::{StandardRightsDenied, denied_to_standard_rights};
+mod health;
+pub use health::{
+    WriteFailure, latest_write_failure, write_failure, write_failures_begun, write_failures_changed,
+};
 mod minute;
 use minute::{MINUTE_MAGIC, MINUTE_MS, MINUTE_VERSION, Minute};
 

@@ -301,6 +301,8 @@
   "发送": "performance.json:network.send",
   "连接类型": "performance.json:network.connectionType",
   "链路速度": "performance.json:network.linkSpeed",
+  "接收链路速度": "performance.json:network.receiveLinkSpeed",
+  "发送链路速度": "performance.json:network.sendLinkSpeed",
   "IPv4 地址": "performance.json:network.ipv4",
   "IPv6 地址": "performance.json:network.ipv6",
   "物理地址": "performance.json:network.mac",

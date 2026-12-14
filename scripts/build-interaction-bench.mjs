@@ -15,7 +15,7 @@ writeFileSync(join(output, "build.cmd"), [
   "@echo off", "setlocal DisableDelayedExpansion",
   `call ${quote(join(find.stdout.trim(), "VC/Auxiliary/Build/vcvars64.bat"))} >nul`,
   "if errorlevel 1 exit /b %errorlevel%",
-  `cl /nologo /O2 /W4 /EHsc /std:c++17 ${quote(join(root, "tools/window-probe/interaction.cpp"))} /Fo:${quote(join(output, "interaction.obj"))} /link /OUT:${quote(join(output, "interaction.exe"))} d3d11.lib dxgi.lib dwmapi.lib windowsapp.lib windowscodecs.lib user32.lib gdi32.lib ole32.lib oleaut32.lib advapi32.lib psapi.lib`,
+  `cl /nologo /O2 /W4 /EHsc /std:c++17 ${quote(join(root, "tools/window-probe/interaction.cpp"))} /Fo:${quote(join(output, "interaction.obj"))} /link /OUT:${quote(join(output, "interaction.exe"))} d3d11.lib dxgi.lib dwmapi.lib shcore.lib windowsapp.lib windowscodecs.lib user32.lib gdi32.lib ole32.lib oleaut32.lib advapi32.lib psapi.lib`,
   "if errorlevel 1 exit /b %errorlevel%",
   `cl /nologo /O1 /W4 /GS- /GR- ${quote(join(root, "tools/window-probe/idle-worker.cpp"))} /Fo:${quote(join(output, "idle-worker.obj"))} /link /OUT:${quote(join(output, "idle-worker.exe"))} /NODEFAULTLIB /SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup kernel32.lib`,
   "if errorlevel 1 exit /b %errorlevel%",

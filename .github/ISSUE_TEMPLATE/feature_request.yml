@@ -1,6 +1,7 @@
 name: 功能建议 / Feature request
 description: 建议新功能或改进现有功能 / Suggest a new feature or an improvement to a feature
-labels: ["enhancement"]
+labels: ["enhancement", "needs-triage"]
+type: Feature
 body:
   - type: markdown
     attributes:

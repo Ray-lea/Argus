@@ -172,6 +172,7 @@
   "copyWhat": {
     "path": "chemin",
     "name": "nom",
+    "windowTitle": "titre de la fenêtre",
     "imageName": "nom de l’image",
     "commandLine": "ligne de commande",
     "details": "détails",

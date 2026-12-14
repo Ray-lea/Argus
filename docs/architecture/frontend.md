@@ -36,6 +36,8 @@
 
 `model/` 以 PID 和创建时间标识进程，使用零拷贝的 `(Arc<Snapshot>, u32)` 索引（`RowKind::Process` 与 `RowKind::ProcessGroup`）引用当前快照中的进程，不逐行克隆原始进程数据。表格列定义与排序使用 `ProcessColumn` 枚举，各页面独立保存选择、筛选和排序。
 
+`model/` 另以 `RowKind::Window` 表示按应用视图中的窗口行，仅保存 `Snapshot::windows` 的下标与所属进程的下标。窗口行不代表进程，`members()`、`pid()` 与 `primary_process()` 均为空，进程操作、多选（`selection::Picks`）与详情窗格会跳过此类行。
+
 各列表的排序列是该表自己的类型（`tables/sorting.rs`）：进程页用 `ProcessColumn`，服务、启动项、连接与历史页的进程表各有一个只列出可排序列的枚举，合为 `SortColumn`。四个列表页的当前顺序集中保存在 `Sorts`，切换页面不必保存和恢复；历史页进程表的顺序只保存在偏好里。表头是否可单击排序，取决于该列在本表的排序列枚举里有没有对应项。
 
 `model/timeline.rs` 以强类型 `SeriesKey` 管理曲线时间线，跳过空可选传感器的键构造，并在进程突发退出或降频采样后收缩缓冲区高水位容量。`model/sensor_layout.rs` 的 `SensorFieldMask` 仅记录出现过的传感器字段而非数值，在采样短暂缺测时保留卡片结构。`frontend/leaks.rs` 从 `Snapshot::leaks` 与过滤规则计算不可变的 `LeakAnnotations` 侧表，无泄漏或关闭检测时走零分配快速路径。
@@ -111,6 +113,10 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 ## 表格、滚动与提示
 
+进程检查对话框沿用页面栏的 `segments`、`tool_face` 与 `tool_button`，进程图标复用详情面板的实例核对和图标解析。`dialogs/inspector/table.rs` 通过轻量 `TableDelegate` 将只读检查结果交给主列表同源的 `DataTable`，由组件提供表头、虚拟行、列宽调整、键盘选择与辅助技术。
+
+滚动继续使用 `scrollbar` 与 `wheel_glide`；数字使用 `theme::count` 和 `theme::tabular`，长文本使用共享提示控件。检查数据不进入主列表的 `Page`、`Row` 和采样模型。
+
 `tables` 的表头使用组件库的 `DataTable`，可见行由 Argus 自行虚拟化和绘制，见[行的绘制](#行的绘制)。进程表的名称列固定在左侧，其他列按保存的顺序排列。
 
 ### 分组标题与组名
@@ -131,7 +137,7 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 自动宽度测量表头与汇总值，表头另计组件为排序图标保留的右侧内边距。百分比、内存、速率等数值列及其汇总值，先按格式的常见最大值预留宽度（`tables::widths::envelope`）。数字按等宽字形测量，数值列只增不减并按 8 px 取整；`AutoWidths` 按字号角色分桶缓存测量结果以支持 `&str` 零分配查询，并在栈上完成数字等宽映射与徽章计数格式化。
 
-其他列测量完整的进程列表（`tables::WidthRows`）：全部分组展开、不含搜索条件，与显示的行分开生成。每行只保留名称单元格的组成和各列文字（`WidthRow`），不保留进程数据。
+其他列测量完整的进程列表（`tables::WidthRows`）：全部分组展开、不含搜索条件且不含窗口行，与显示的行分开生成。每行只保留名称单元格的组成和各列文字（`WidthRow`），不保留进程数据。
 
 该列表在后台线程生成，随采样最多每 5 秒一次；切换视图、名称排序、分组方式、所选列或语言时立即生成，完成前沿用原列表。搜索与折叠只改变显示的行，不触发重新测量；两次生成之间只测可见行，且只加宽。
 
@@ -330,7 +336,9 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 提示框单独设置系统提示字体和行高。正文默认行高为字号的 1.4 倍，换行采用 UAX #14 与 ICU 的中日文调整规则。
 
-各字体列表取本机已安装的第一项。设置中选定的界面字体（偏好 `fontFamily`）取代 `sans`、`display` 与 `tooltip` 列表的首选，等宽字体（`monoFontFamily`）取代 `mono`；两项按 DirectWrite 的英文家族名保存，空值为主题字体。选定字体缺少的字符先回退到该列表中的其余字体，再回退到界面语言对应的 `japanese`、`korean`、`traditionalChinese` 或 `fallback` 列表（`argus_view_logic::fonts::fallbacks`）。
+各字体列表取本机已安装的第一项。设置中选定的界面字体（偏好 `fontFamily`）取代 `sans`、`display` 与 `tooltip` 列表的首选，等宽字体（`monoFontFamily`）取代 `mono`。两项按 DirectWrite 的英文家族名保存，空值为主题字体。
+
+选定字体缺少字符时，先尝试同一列表中的其余字体。`argus_view_logic::fonts::fallbacks` 再按界面语言选择 `japanese`、`korean`、`traditionalChinese`、`hebrew`、`arabic` 或 `fallback` 列表。
 
 保存的字体未安装、为符号字体或不含拉丁字母时（`system_fonts`），沿用主题字体并在设置卡片上说明原因，偏好保持不变。GPUI 把找不到的字体固定解析为回退字体，之后安装的同名字体在重新启动后才生效。
 
@@ -350,7 +358,7 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 文字抗锯齿采用 DirectWrite 的亮度自适应对比度校正：额外增强在前景亮度 50%–75% 之间逐渐减弱，更亮的文字保留原始覆盖率与 Gamma 校正。深色背景上的浅色文字据此避免边缘额外加厚，Markdown 的加粗字重和强调层级保持原设定。参考 [DirectWrite 混合实现](https://github.com/microsoft/terminal/blob/1283c0f5b99a2961673249fa77c6b986efb5086c/src/renderer/atlas/dwrite.hlsl)。
 
-云母窗口将 DirectWrite 的子像素覆盖率按亮度加权为灰阶遮罩，合成时应用系统对比度和 Gamma。整窗实色模式可按系统设置使用 RGB ClearType。区域级 ClearType 方案及取舍见[窗口外观](../design/window.md)。
+云母窗口将 DirectWrite 的子像素覆盖率按亮度加权为灰阶遮罩，合成时应用系统对比度和 Gamma。整窗实色模式可按系统设置使用 RGB ClearType；直接画在曲线之上的文字和图表读数框的文字除外，这些文字始终为灰阶，原因见[静态前景](../design/charts.md#静态前景)。区域级 ClearType 方案及取舍见[窗口外观](../design/window.md)。
 
 ### 行内控件
 

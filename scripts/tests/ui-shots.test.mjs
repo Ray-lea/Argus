@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { aboutOf, parseSteps, pickFrames, refusals, resizes, runOptions, runSeconds, settles, summary, unlike, unmet, unwanted, verdict } from "../lib/ui-shots.mjs";
+import { aboutOf, parseSteps, pickFrames, refusals, resizes, runOptions, runSeconds, settles, stepAudits, summary, unlike, unmet, unwanted, verdict } from "../lib/ui-shots.mjs";
 import { outdatedSize, windowProbe } from "../lib/window-probe.mjs";
 
 test("results name each inspection and every image a run wrote", () => {
@@ -126,9 +126,15 @@ test("a drag spells out hover, press, even moves and release", () => {
 });
 
 test("a steps file states what its run needs", () => {
-  assert.deepEqual(runOptions([{ wait: 1 }]), { live: false, env: {}, parity: {}, settings: {} });
-  assert.deepEqual(runOptions({ steps: [] }), { live: false, env: {}, parity: {}, settings: {} });
-  assert.deepEqual(runOptions({ run: { live: true, env: { ARGUS_TEST_BACKDROP_BUILD: "22000" } }, steps: [] }), { live: true, env: { ARGUS_TEST_BACKDROP_BUILD: "22000" }, parity: {}, settings: {} });
+  assert.deepEqual(runOptions([{ wait: 1 }]), { live: false, audit: true, env: {}, parity: {}, settings: {} });
+  assert.deepEqual(runOptions({ steps: [] }), { live: false, audit: true, env: {}, parity: {}, settings: {} });
+  assert.deepEqual(runOptions({ run: { live: true, audit: false, env: { ARGUS_TEST_BACKDROP_BUILD: "22000" } }, steps: [] }), {
+    live: true,
+    audit: false,
+    env: { ARGUS_TEST_BACKDROP_BUILD: "22000" },
+    parity: {},
+    settings: {},
+  });
   assert.deepEqual(runOptions({ run: { parity: { ARGUS_TABLE_ROWS: "component" } }, steps: [] }).parity, { ARGUS_TABLE_ROWS: "component" });
   assert.deepEqual(runOptions({ run: { settings: { desktopMonitor: { enabled: true } } }, steps: [] }).settings, { desktopMonitor: { enabled: true } });
   assert.throws(() => runOptions({ run: { settings: [] } }), /run.settings is an object/);
@@ -138,6 +144,7 @@ test("a steps file states what its run needs", () => {
   assert.throws(() => runOptions({ run: { env: { ARGUS_X: 1 } } }), /string value/);
   assert.throws(() => runOptions({ run: { release: true } }), /unknown "release"/);
   assert.throws(() => runOptions({ run: { live: "yes" } }), /true or false/);
+  assert.throws(() => runOptions({ run: { audit: "no" } }), /true or false/);
 });
 
 test("a listed failure is expected, and its passing is not", () => {
@@ -181,4 +188,41 @@ test("steps settle after what can change the window, with a fixture or where the
   // A drag keeps its pace: only the hover before it and the release settle.
   const drag = parseSteps([{ drag: { at: "header:cpu", dx: 10, steps: 2 } }]);
   assert.deepEqual(drag.map((step) => settles(step, false)), [true, false, false, false, true]);
+});
+
+test("text audit runs after settled captures or explicit audit:true steps", () => {
+  assert.throws(() => parseSteps([{ capture: "a", audit: "no" }]), /audit is true or false/);
+  const fixtureSteps = parseSteps([
+    { control: { page: "settings" }, capture: "main" },
+    { captureWindow: { name: "desk", class: "Zed::Window" } },
+    { control: { page: "about" }, capture: "skipped", audit: false },
+    { control: { page: "history" }, audit: true },
+    { control: { keys: ["down"] }, settle: false, capture: "mid-motion" },
+    { captureFlyout: "still-moving" },
+    { wait: 200, captureFlyout: "settled-flyout" },
+    { control: { hold: { command: "find_lockers" } }, settle: false, audit: true, capture: "spinning" },
+  ]);
+  assert.deepEqual(stepAudits(fixtureSteps, false), [
+    { label: "main", capture: "main", mainCapture: true },
+    { label: "desk", capture: "desk", mainCapture: false },
+    null,
+    { label: "step-4", capture: null, mainCapture: false },
+    null,
+    null,
+    { label: "settled-flyout", capture: "settled-flyout", mainCapture: false },
+    { label: "spinning", capture: "spinning", mainCapture: true },
+  ]);
+
+  const liveSteps = parseSteps([
+    { wait: 500, capture: "busy" },
+    { wait: 500, settle: true, capture: "settled" },
+    { wait: 500, audit: true },
+    { wait: 500, settle: true, audit: true },
+  ]);
+  assert.deepEqual(stepAudits(liveSteps, true), [
+    null,
+    { label: "settled", capture: "settled", mainCapture: true },
+    null,
+    { label: "step-4", capture: null, mainCapture: false },
+  ]);
 });

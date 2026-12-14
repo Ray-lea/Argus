@@ -45,14 +45,7 @@ impl Desktop {
                             })
                             .map(|index| app.process.rows[index].key.clone());
                         let column = (app.nav.page == Page::Processes)
-                            .then(|| {
-                                app.table_chrome
-                                    .header_bounds
-                                    .borrow()
-                                    .iter()
-                                    .find(|(_, bounds)| bounds.contains(&event.start_position))
-                                    .map(|(key, _)| key.clone())
-                            })
+                            .then(|| app.header_column_at(event.start_position))
                             .flatten();
                         *target.borrow_mut() = Some(Target {
                             page: app.nav.page,

@@ -560,6 +560,8 @@
     "bringToFront": "Mettre au premier plan",
     "restore": "Restaurer",
     "minimize": "Réduire",
-    "maximize": "Agrandir"
+    "maximize": "Agrandir",
+    "close": "Fermer la fenêtre",
+    "copyTitle": "Copier le titre"
   }
 }

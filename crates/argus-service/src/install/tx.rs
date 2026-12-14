@@ -201,6 +201,31 @@ fn swap<S: ScmControl + ImageStore>(
     was_running: bool,
 ) -> Result<()> {
     system.stop()?;
+    // A service stopped before the update stays stopped if it fails, so its
+    // failure actions go first: a replacement that dies while starting would
+    // otherwise queue a restart the SCM runs after the rollback, bringing back
+    // the image the rollback restores. The clear has to take effect to protect
+    // anything, so a refusal ends the update here with the image untouched. A
+    // running one keeps them, and the update starts it either way.
+    if !was_running {
+        system.clear_failure_actions()?;
+    }
+    let result = replace(system, image, staged, was_running);
+    // Written back whatever the outcome: the replacement has run by now, and
+    // what it did was measured against no actions. An in-place update never
+    // reaches `point`, so this is also where an earlier version's registration
+    // gets them.
+    system.set_failure_actions();
+    result
+}
+
+/// `swap` once the service is stopped.
+fn replace<S: ScmControl + ImageStore>(
+    system: &mut S,
+    image: &Path,
+    staged: &Path,
+    was_running: bool,
+) -> Result<()> {
     let swapped = (|| {
         let backup = if system.present(image) {
             Some(system.backup(image)?)
@@ -220,6 +245,14 @@ fn swap<S: ScmControl + ImageStore>(
             return Err(error);
         }
     };
+    // A restart the SCM queued for a failure before the update cannot be
+    // cancelled, and it runs after the stop above as easily as before it. An
+    // instance it started holds the image the name had then, and the name can
+    // be replaced under it: the process keeps running what it loaded. Nothing
+    // here has started the service yet, so anything up now is that instance,
+    // and it is stopped before the start below: what runs from then on loads
+    // the new image, whether this start begins it or the SCM does.
+    system.stop()?;
     if let Err(error) = system.start() {
         if let Some(backup) = backup {
             system.stop()?;
@@ -254,13 +287,22 @@ fn change<S: ScmControl + ImageStore + OwnerStore>(
         }
         return Ok(());
     };
-    system.stop()?;
-    if let Err(error) = system.point(new).and_then(|_| system.start()) {
+    // The registration is pointed before anything is stopped. A restart the SCM
+    // queued for a failure before the update runs at its delay, after the stop
+    // as easily as before it, and starts whatever the registration names at
+    // that moment. Pointed first, that is the image being installed, and the
+    // start below only has to wait for it. Pointed after, it would be the image
+    // being replaced: it would come back up under a registration naming the
+    // new one, and a start finding it running could not tell them apart.
+    system.point(new)?;
+    if let Err(error) = system.stop().and_then(|()| system.start()) {
         // An image that is gone is nothing to go back to: a new one that
-        // got registered stays, and may start the next time.
+        // got registered stays, and may start the next time. Going back names
+        // `old` first, for the same reason, and even when the service refuses
+        // to stop: what runs then is what the registration has to name.
         if system.present(old) {
-            system.stop()?;
             system.point(old)?;
+            system.stop()?;
             if was_running {
                 system.start()?;
             }

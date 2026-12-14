@@ -1,4 +1,5 @@
 use std::mem::{offset_of, size_of};
+use std::time::Duration;
 
 use windows::Win32::Foundation::HANDLE;
 use windows::Win32::Storage::FileSystem::{
@@ -50,7 +51,7 @@ pub(super) fn query(index: u32) -> DiskDetails {
     let Some(handle) = record(&mut result, DiskQuery::Open, opened) else {
         return result;
     };
-    result.volumes = super::super::disk::volume_map()
+    result.volumes = super::super::disk::volume_map_bounded(Duration::from_millis(500))
         .remove(&index)
         .unwrap_or_default();
     result.volumes.sort();

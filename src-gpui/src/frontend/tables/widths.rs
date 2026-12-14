@@ -25,6 +25,14 @@ use std::time::Duration;
 
 pub(super) use super::cells::CellValues;
 
+/// Maximum tree indentation depth rendered and measured so deep process chains
+/// (e.g. fork chains of depth 500+) keep names readable inside the Name column.
+pub(super) const MAX_VISUAL_TREE_DEPTH: usize = 12;
+
+/// Maximum rows measured synchronously during automatic column sizing so extreme
+/// lists (50k+ connections or 10k+ processes) do not stall the UI thread.
+const MAX_MEASURED_ROWS: usize = 2_000;
+
 /// Widths grow in steps this wide: a slightly longer value does not move
 /// every column after it.
 const STEP: f32 = 8.;
@@ -74,6 +82,7 @@ pub(super) struct AutoWidths {
     /// never allocate a temporary `String`.
     measured: [HashMap<String, (f32, u64)>; ROLE_COUNT],
     epoch: u64,
+    pruned_epoch: u64,
     /// The list last measured in full: another one is measured again.
     source: Weak<Vec<WidthRow>>,
 }
@@ -534,6 +543,7 @@ impl AutoWidths {
         for bucket in &mut self.measured {
             bucket.clear();
         }
+        self.pruned_epoch = 0;
         self.source = Weak::new();
     }
 
@@ -578,14 +588,21 @@ impl AutoWidths {
             run.font.family = theme::mono_font();
         }
         let width = f32::from(system.layout_line(clean.as_ref(), size, &[run], None).width).ceil();
-        if self.measured_total() >= 4096 {
+        let total = self.measured_total();
+        if total >= 16_384 {
+            for bucket in &mut self.measured {
+                bucket.clear();
+            }
+            self.pruned_epoch = self.epoch;
+        } else if total >= 8_192 && self.pruned_epoch != self.epoch {
             let epoch = self.epoch;
+            self.pruned_epoch = epoch;
             for bucket in &mut self.measured {
                 bucket.retain(|_, (_, seen)| epoch.saturating_sub(*seen) <= 2);
             }
-            if self.measured_total() >= 4096 {
+            if self.measured_total() >= 8_192 {
                 for bucket in &mut self.measured {
-                    bucket.clear();
+                    bucket.retain(|_, (_, seen)| *seen == epoch);
                 }
             }
         }
@@ -684,7 +701,7 @@ impl AutoWidths {
         // fold keeps 14 px in its place.
         let mut width = edges
             + inset(nested)
-            + depth as f32 * 20.
+            + depth.min(MAX_VISUAL_TREE_DEPTH) as f32 * 20.
             + 14.
             + GAP
             + 16.
@@ -773,9 +790,18 @@ impl AutoWidths {
         cx: &App,
     ) -> Vec<f32> {
         let measured = contents.measured;
-        let widths = measured
-            .iter()
-            .filter_map(|row| {
+        let sample_indices = |len: usize| -> Vec<usize> {
+            if len <= MAX_MEASURED_ROWS {
+                return (0..len).collect();
+            }
+            (0..MAX_MEASURED_ROWS)
+                .map(|k| (k * len) / MAX_MEASURED_ROWS)
+                .collect()
+        };
+        let widths = sample_indices(measured.len())
+            .into_iter()
+            .filter_map(|idx| {
+                let row = &measured[idx];
                 if field.kind == CellKind::Name {
                     return Some(self.name_width(row.name(), system, cx));
                 }
@@ -786,7 +812,8 @@ impl AutoWidths {
         if !widths.is_empty() {
             return widths;
         }
-        (0..contents.rows.len())
+        sample_indices(contents.rows.len())
+            .into_iter()
             .filter_map(|index| self.row_width(column_hint, index, field, contents, system, cx))
             .collect()
     }
@@ -832,9 +859,30 @@ impl AutoWidths {
             required =
                 required.max(self.measure(&text, Role::Cell, &system, cx) + CELL_PADDING * 2.);
         }
-        for index in 0..contents.rows.len() {
-            if let Some(width) = self.row_width(None, index, field, &mut contents, &system, cx) {
-                required = required.max(width);
+        let row_count = contents.rows.len();
+        if row_count <= MAX_MEASURED_ROWS {
+            for index in 0..row_count {
+                if let Some(width) = self.row_width(None, index, field, &mut contents, &system, cx)
+                {
+                    required = required.max(width);
+                }
+            }
+        } else {
+            // Measure visible rows plus a deterministic strided sample across the table.
+            for index in contents.range.clone() {
+                if let Some(width) = self.row_width(None, index, field, &mut contents, &system, cx)
+                {
+                    required = required.max(width);
+                }
+            }
+            let stride = row_count.div_ceil(MAX_MEASURED_ROWS);
+            let mut index = 0;
+            while index < row_count {
+                if let Some(width) = self.row_width(None, index, field, &mut contents, &system, cx)
+                {
+                    required = required.max(width);
+                }
+                index += stride;
             }
         }
         let (minimum, limit) = limits(field.key);
@@ -865,7 +913,18 @@ impl AutoWidths {
                 // ones in between can only widen it.
                 if full || current.is_none() {
                     let widths = self.measured_widths(hint, field, &mut contents, &system, cx);
-                    let all = widths.iter().copied().fold(0., f32::max);
+                    let mut all = widths.iter().copied().fold(0., f32::max);
+                    if contents.measured.len() > MAX_MEASURED_ROWS
+                        || contents.rows.len() > MAX_MEASURED_ROWS
+                    {
+                        for index in contents.range.clone() {
+                            if let Some(width) =
+                                self.row_width(hint, index, field, &mut contents, &system, cx)
+                            {
+                                all = all.max(width);
+                            }
+                        }
+                    }
                     let typical = stepped(typical(widths).clamp(floor, ceiling));
                     let all = stepped(all.clamp(floor, ceiling)).max(typical);
                     let typical = settled(current.map(|natural| natural.typical), typical);

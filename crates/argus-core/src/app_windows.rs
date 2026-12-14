@@ -3,9 +3,24 @@
 //! and actions offered on a foreground process's context menu, and Z-order
 //! window hit-testing for the crosshair window picker.
 
+use std::sync::Arc;
+
 use serde::{Deserialize, Serialize};
 
 use crate::identity::ProcessBirthMs;
+
+/// A window the taskbar shows a button for, as an app row lists it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskbarWindow {
+    /// The process the window belongs to; a packaged app's frame counts as
+    /// the app's (`app_window_owner`).
+    pub pid: u32,
+    /// The window handle (`HWND`) as an integer: what a window action names.
+    pub handle: isize,
+    /// The window's caption, empty when it has none.
+    pub title: Arc<str>,
+}
 
 /// Current placement state of a process's main window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,10 +63,15 @@ pub struct PickedWindow {
     pub bounds: [i32; 4],
 }
 
+#[cfg(any(windows, test))]
+fn decode_title(wide: &[u16]) -> Arc<str> {
+    let decoded = String::from_utf16_lossy(wide);
+    Arc::from(decoded.trim())
+}
+
 #[cfg(windows)]
 mod native {
-    use std::collections::HashSet;
-    use std::sync::OnceLock;
+    use std::sync::{Arc, OnceLock};
 
     use windows::Win32::Foundation::{
         ERROR_ACCESS_DENIED, ERROR_INVALID_WINDOW_HANDLE, FILETIME, GetLastError, HWND, LPARAM,
@@ -70,14 +90,16 @@ mod native {
     use windows::Win32::UI::WindowsAndMessaging::{
         EnumWindows, FindWindowExW, GA_ROOT, GW_OWNER, GWL_EXSTYLE, GetAncestor, GetClassNameW,
         GetWindow, GetWindowLongPtrW, GetWindowPlacement, GetWindowRect, GetWindowThreadProcessId,
-        IsIconic, IsWindow, IsWindowVisible, PostMessageW, SHOW_WINDOW_CMD, SW_MAXIMIZE,
-        SW_MINIMIZE, SW_RESTORE, SW_SHOWMAXIMIZED, SW_SHOWMINIMIZED, SW_SHOWMINNOACTIVE,
-        SetForegroundWindow, ShowWindowAsync, WINDOWPLACEMENT, WM_CLOSE, WS_EX_APPWINDOW,
-        WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+        InternalGetWindowText, IsIconic, IsWindow, IsWindowVisible, PostMessageW, SHOW_WINDOW_CMD,
+        SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, SW_SHOWMAXIMIZED, SW_SHOWMINIMIZED,
+        SW_SHOWMINNOACTIVE, SetForegroundWindow, ShowWindowAsync, WINDOWPLACEMENT, WM_CLOSE,
+        WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
     };
     use windows::core::{BOOL, s, w};
 
-    use super::{PickedWindow, ProcessWindow, WindowAction, WindowState};
+    use super::{
+        PickedWindow, ProcessWindow, TaskbarWindow, WindowAction, WindowState, decode_title,
+    };
     use crate::actions::{self, ActionError};
     use crate::identity::{BirthTime, NtBirthTicks, ProcessBirthMs};
     use crate::util::{OwnedHandle, filetime_ticks};
@@ -102,13 +124,18 @@ mod native {
         eq_ascii(class, b"Windows.UI.Core.CoreWindow")
     }
 
-    /// IDs of the processes that own at least one window shown on the taskbar.
-    pub fn owners() -> HashSet<u32> {
-        let mut pids = HashSet::new();
+    /// Windows shown on the taskbar in Z-order (front to back), each paired
+    /// with the process it belongs to (`app_window_owner`) and its caption.
+    ///
+    /// For a packaged app the handle is its `ApplicationFrameWindow` (whose
+    /// caption is the app's title and which `control` accepts), while `pid` is
+    /// the app process behind the inner core window.
+    pub fn windows() -> Vec<TaskbarWindow> {
+        let mut found = Vec::new();
         unsafe {
-            let _ = EnumWindows(Some(visit), LPARAM(&raw mut pids as isize));
+            let _ = EnumWindows(Some(visit), LPARAM(&raw mut found as isize));
         }
-        pids
+        found
     }
 
     /// `pid`'s front-most taskbar window and its placement, or `None` when the
@@ -128,6 +155,16 @@ mod native {
     /// Placement state of `pid`'s front-most taskbar window (see `window`).
     pub fn state(pid: u32) -> Option<WindowState> {
         window(pid).map(|found| found.state)
+    }
+
+    /// Placement state of the window `handle` (`TaskbarWindow::handle`),
+    /// or `None` once it has closed.
+    pub fn window_state(handle: isize) -> Option<WindowState> {
+        let hwnd = HWND(handle as _);
+        if !unsafe { IsWindow(Some(hwnd)) }.as_bool() {
+            return None;
+        }
+        placement_state(hwnd)
     }
 
     /// Performs `action` on a taskbar window of the process instance identified
@@ -264,10 +301,14 @@ mod native {
     }
 
     unsafe extern "system" fn visit(hwnd: HWND, lparam: LPARAM) -> BOOL {
-        // SAFETY: `owners` passes its set and outlives the enumeration.
-        let pids = unsafe { &mut *(lparam.0 as *mut HashSet<u32>) };
+        // SAFETY: `windows` passes its vector and outlives the enumeration.
+        let found = unsafe { &mut *(lparam.0 as *mut Vec<TaskbarWindow>) };
         if let Some(pid) = app_window_owner(hwnd) {
-            pids.insert(pid);
+            found.push(TaskbarWindow {
+                pid,
+                handle: hwnd.0 as isize,
+                title: window_title(hwnd),
+            });
         }
         true.into()
     }
@@ -337,6 +378,22 @@ mod native {
     fn class_name_wide(hwnd: HWND, buf: &mut [u16; 64]) -> &[u16] {
         let len = (unsafe { GetClassNameW(hwnd, buf) } as usize).min(buf.len());
         &buf[..len]
+    }
+
+    /// Reads the window caption without sending window messages.
+    ///
+    /// Uses `InternalGetWindowText` rather than `GetWindowTextW` or
+    /// `GetWindowTextLengthW`: for windows of Argus's own process they send
+    /// `WM_GETTEXT` from the sampling thread to the UI thread (deadlock risk),
+    /// and for some windows they send messages that wait on hung processes.
+    /// Captions longer than 512 UTF-16 code units are truncated.
+    fn window_title(hwnd: HWND) -> Arc<str> {
+        let mut buf = [0u16; 512];
+        let len = unsafe { InternalGetWindowText(hwnd, &mut buf) };
+        if len <= 0 {
+            return Arc::from("");
+        }
+        decode_title(&buf[..(len as usize).min(buf.len())])
     }
 
     fn process_id(hwnd: HWND) -> u32 {
@@ -567,11 +624,30 @@ mod native {
 #[cfg(windows)]
 pub use native::*;
 
+#[cfg(test)]
+mod title_tests {
+    use super::decode_title;
+
+    #[test]
+    fn decode_title_trims_whitespace_and_handles_invalid_utf16() {
+        let normal: Vec<u16> = "  \tTask Scheduler\r\n ".encode_utf16().collect();
+        assert_eq!(&*decode_title(&normal), "Task Scheduler");
+
+        let empty: Vec<u16> = "   \t  ".encode_utf16().collect();
+        assert_eq!(&*decode_title(&empty), "");
+        assert_eq!(&*decode_title(&[]), "");
+
+        // Unpaired high surrogate is replaced lossily rather than panicking.
+        let lossy = [b' ' as u16, b'A' as u16, 0xD800, b'B' as u16, b' ' as u16];
+        assert_eq!(&*decode_title(&lossy), "A\u{FFFD}B");
+    }
+}
+
 #[cfg(all(test, windows))]
 mod tests {
     use super::{
-        PickedWindow, ProcessWindow, WindowAction, WindowState, control, owners, pick_at, state,
-        window,
+        PickedWindow, ProcessWindow, TaskbarWindow, WindowAction, WindowState, control, pick_at,
+        state, window, window_state, windows as taskbar_windows,
     };
     use crate::actions::ActionError;
     use crate::identity::{NtBirthTicks, ProcessBirthMs};
@@ -839,7 +915,7 @@ mod tests {
             let (hidden, tid, join) =
                 spawn_window_thread(desktop, WINDOW_EX_STYLE::default(), WS_OVERLAPPEDWINDOW);
             assert_eq!(state(me), None);
-            assert!(!owners().contains(&me));
+            assert!(!taskbar_windows().iter().any(|w| w.pid == me));
             assert!(matches!(
                 control(me, own_create_time(), Some(hidden), WindowAction::Minimize),
                 Err(ActionError::NotFound)
@@ -850,7 +926,7 @@ mod tests {
             let (tool, tid, join) =
                 spawn_window_thread(desktop, WS_EX_TOOLWINDOW, WS_OVERLAPPEDWINDOW | WS_VISIBLE);
             assert_eq!(state(me), None);
-            assert!(!owners().contains(&me));
+            assert!(!taskbar_windows().iter().any(|w| w.pid == me));
             assert!(matches!(
                 control(me, own_create_time(), Some(tool), WindowAction::Minimize),
                 Err(ActionError::NotFound)
@@ -1007,7 +1083,11 @@ mod tests {
                 WS_OVERLAPPEDWINDOW | WS_VISIBLE,
             );
 
-            assert!(owners().contains(&me));
+            assert!(taskbar_windows().contains(&TaskbarWindow {
+                pid: me,
+                handle: raw_hwnd,
+                title: "Test Window".into(),
+            }));
             assert_eq!(state(me), Some(WindowState::Normal));
 
             // Mismatched creation time (reused PID) is rejected without
@@ -1030,6 +1110,8 @@ mod tests {
             let shown = Some(raw_hwnd);
             control(me, created, shown, WindowAction::Maximize).expect("maximize");
             assert!(wait_until(|| state(me) == Some(WindowState::Maximized)));
+            // A window row reads the placement of the window it names.
+            assert_eq!(window_state(raw_hwnd), Some(WindowState::Maximized));
 
             // A desktop without input may not take a foreground window; that
             // is reported, and the placement is left alone either way.
@@ -1060,6 +1142,7 @@ mod tests {
                 !unsafe { IsWindow(Some(HWND(raw_hwnd as _))) }.as_bool()
             }));
             assert_eq!(state(me), None);
+            assert_eq!(window_state(raw_hwnd), None);
             for named in [None, shown] {
                 assert!(matches!(
                     control(me, created, named, WindowAction::Restore),
@@ -1236,6 +1319,115 @@ mod tests {
             );
 
             stop_window_thread(front_tid, front_join);
+            stop_window_thread(back_tid, back_join);
+        });
+    }
+
+    #[test]
+    fn windows_lists_taskbar_windows_front_to_back_with_trimmed_titles_without_pumping() {
+        on_isolated_desktop(|desktop| {
+            let me = std::process::id();
+
+            let spawn_titled = |title: &'static str, paused: bool| {
+                let (ready_tx, ready_rx) = mpsc::channel();
+                let (unblock_tx, unblock_rx) = mpsc::channel();
+                let join = std::thread::spawn(move || unsafe {
+                    enter_isolated_desktop(desktop);
+                    static CLASS: OnceLock<()> = OnceLock::new();
+                    let hinstance = GetModuleHandleW(None).unwrap();
+                    CLASS.get_or_init(|| {
+                        let wc = WNDCLASSW {
+                            lpfnWndProc: Some(test_wndproc),
+                            hInstance: hinstance.into(),
+                            lpszClassName: w!("ArgusTestTitledWindow"),
+                            ..Default::default()
+                        };
+                        let _ = RegisterClassW(&wc);
+                    });
+                    let wide: Vec<u16> = title.encode_utf16().chain(Some(0)).collect();
+                    let hwnd = CreateWindowExW(
+                        WINDOW_EX_STYLE::default(),
+                        w!("ArgusTestTitledWindow"),
+                        PCWSTR(wide.as_ptr()),
+                        WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+                        40,
+                        40,
+                        480,
+                        320,
+                        None,
+                        None,
+                        Some(hinstance.into()),
+                        None,
+                    )
+                    .expect("create titled test window");
+                    let mut msg = MSG::default();
+                    while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+                        let _ = TranslateMessage(&msg);
+                        DispatchMessageW(&msg);
+                    }
+                    let tid = GetCurrentThreadId();
+                    ready_tx.send((hwnd.0 as isize, tid)).unwrap();
+                    if paused {
+                        // Do not pump messages while the caller reads the title:
+                        // proves `windows()` does not send `WM_GETTEXT`.
+                        let _ = unblock_rx.recv();
+                    } else {
+                        while GetMessageW(&mut msg, None, 0, 0).as_bool() {
+                            let _ = TranslateMessage(&msg);
+                            DispatchMessageW(&msg);
+                        }
+                    }
+                    if IsWindow(Some(hwnd)).as_bool() {
+                        let _ = DestroyWindow(hwnd);
+                    }
+                });
+                let (hwnd, tid) = ready_rx.recv().unwrap();
+                (hwnd, tid, unblock_tx, join)
+            };
+
+            let (back, back_tid, _, back_join) = spawn_titled("  Back Folder  ", false);
+            let (empty, empty_tid, _, empty_join) = spawn_titled("   ", false);
+            let (front, _, front_unblock, front_join) = spawn_titled("\tFront Paused\n", true);
+            unsafe {
+                let _ = SetWindowPos(
+                    HWND(back as _),
+                    Some(HWND_BOTTOM),
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+                );
+            }
+
+            let found: Vec<TaskbarWindow> = taskbar_windows()
+                .into_iter()
+                .filter(|w| w.pid == me)
+                .collect();
+            let pos = |handle: isize| found.iter().position(|w| w.handle == handle);
+            assert!(
+                pos(front).unwrap() < pos(back).unwrap(),
+                "expected front before back: {found:?}"
+            );
+            assert!(found.contains(&TaskbarWindow {
+                pid: me,
+                handle: front,
+                title: "Front Paused".into(),
+            }));
+            assert!(found.contains(&TaskbarWindow {
+                pid: me,
+                handle: empty,
+                title: "".into(),
+            }));
+            assert!(found.contains(&TaskbarWindow {
+                pid: me,
+                handle: back,
+                title: "Back Folder".into(),
+            }));
+
+            let _ = front_unblock.send(());
+            front_join.join().unwrap();
+            stop_window_thread(empty_tid, empty_join);
             stop_window_thread(back_tid, back_join);
         });
     }

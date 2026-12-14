@@ -149,8 +149,14 @@ impl Rates {
         Self {
             io: [0, 1, 2].map(|i| bytes(now.io[i], previous.io[i])),
             io_ops: [ops(0), ops(1), ops(2)],
-            page_faults: events(now.page_faults.into(), previous.page_faults.into()),
-            hard_faults: events(now.hard_faults.into(), previous.hard_faults.into()),
+            page_faults: events(
+                u64::from(now.page_faults.wrapping_sub(previous.page_faults)),
+                0,
+            ),
+            hard_faults: events(
+                u64::from(now.hard_faults.wrapping_sub(previous.hard_faults)),
+                0,
+            ),
             context_switches: events(now.context_switches, previous.context_switches),
         }
     }
@@ -192,13 +198,34 @@ pub(super) struct Tracked {
     memory_priority: Option<super::priority::MemoryPriority>,
     web_view: Option<Box<webview::State>>,
     package: Option<Box<Package>>,
+    /// Marked critical (`category::critical`), read on the instance's first
+    /// `CRITICAL_READS` samples: a service host marks itself as it starts
+    /// its services, after the first sample may have seen it.
+    critical: bool,
+    critical_reads: u8,
+    /// Its path is one Task Manager lists under "Windows processes"; None
+    /// until the path is known.
+    core_listed: Option<bool>,
+    /// The package its executable is installed in, for an instance without a
+    /// query handle to read its identity with (`package::installed_in`);
+    /// None until the path is known.
+    installed_package: Option<Option<Arc<str>>>,
 }
+
+#[cfg(windows)]
+const CRITICAL_READS: u8 = 10;
 
 /// A packaged app's process: its identity, then the app once resolved.
 #[cfg(windows)]
 struct Package {
     identity: Identity,
+    /// `identity.full_name`, shared by every snapshot's row.
+    full_name: Arc<str>,
     app: Option<Arc<AppMeta>>,
+    /// `identity.aumid`, until the shell turns out not to know the app (each
+    /// package's Runtime Broker has an ID of its own); kept while the name is
+    /// pending, as most IDs are apps'.
+    app_id: Option<Arc<str>>,
     /// The app's name if this process is the app's own executable.
     own_name: Option<Arc<str>>,
     /// While the app's name is pending, the process shows its executable's
@@ -321,6 +348,7 @@ impl ProcessTracker {
         let mut rows = self.roster.merge(counters, self.counted, |identity| {
             let created =
                 identity_time(identity.pid, identity.sequence).unwrap_or(ProcessBirthMs::PENDING);
+            let kernel = kernel_process(identity.pid, identity.parent, &identity.name, false);
             ProcessRow {
                 pid: identity.pid,
                 ppid: identity.parent,
@@ -328,12 +356,8 @@ impl ProcessTracker {
                 create_time: created,
                 counters_pending: true,
                 sample_reused: true,
-                windows_process: kernel_process(
-                    identity.pid,
-                    identity.parent,
-                    &identity.name,
-                    false,
-                ),
+                windows_process: kernel,
+                windows_core: kernel,
                 ..Default::default()
             }
         });
@@ -404,9 +428,11 @@ impl ProcessTracker {
             .and_then(|(n, p)| n.idle_deltas(p));
         let mut budget = CycleBudget::new(system_delta.map(|d| d.total()));
         self.previous_cycles = cycles;
+        const MAX_RATE_INTERVAL_SECS: f64 = 35.0;
         let elapsed = self
             .last_instant
-            .map(|t| now.duration_since(t).as_secs_f64());
+            .map(|t| now.saturating_duration_since(t).as_secs_f64())
+            .filter(|&s| s > 0.0 && s <= MAX_RATE_INTERVAL_SECS);
         let prev_systime = self.last_systime;
         self.last_instant = Some(now);
         self.last_systime = systime;
@@ -478,6 +504,8 @@ impl ProcessTracker {
                         .and_then(|h| crate::package::identity(h.0))
                         .map(|identity| {
                             Box::new(Package {
+                                full_name: identity.full_name.as_ref().into(),
+                                app_id: Some(identity.aumid.as_ref().into()),
                                 identity,
                                 app: None,
                                 own_name: None,
@@ -510,6 +538,10 @@ impl ProcessTracker {
                             memory_priority: None,
                             web_view: runtime,
                             package,
+                            critical: false,
+                            critical_reads: 0,
+                            core_listed: None,
+                            installed_package: None,
                         }),
                         prev,
                     )
@@ -536,6 +568,31 @@ impl ProcessTracker {
                     .as_ref()
                     .and_then(|h| super::priority::memory_priority(h.0));
                 entry.priorities_read = true;
+            }
+            if !entry.critical
+                && entry.critical_reads < CRITICAL_READS
+                && let Some(handle) = &entry.handle
+            {
+                entry.critical = super::category::critical(handle.0);
+                entry.critical_reads += 1;
+            }
+            if entry.core_listed.is_none()
+                && let Some(path) = &entry.path
+            {
+                entry.core_listed = Some(super::category::listed(
+                    path,
+                    super::category::Roots::current(),
+                ));
+            }
+            if entry.installed_package.is_none()
+                && let Some(path) = &entry.path
+            {
+                entry.installed_package = Some(
+                    (entry.handle.is_none() && entry.package.is_none())
+                        .then(|| crate::package::installed_in(path))
+                        .flatten()
+                        .map(Arc::from),
+                );
             }
             if let Some(runtime) = entry.web_view.as_mut() {
                 if let Some(line) = &entry.facts.command_line {
@@ -570,6 +627,9 @@ impl ProcessTracker {
                 && let Some(app) = self.meta.app_or_request(&package.identity)
             {
                 package.own_name = app.name_for(entry.path.as_deref());
+                if app.name.is_none() {
+                    package.app_id = None;
+                }
                 package.app = Some(app);
             }
 
@@ -596,6 +656,7 @@ impl ProcessTracker {
 
             let suspended = all_suspended(threads);
             let meta = entry.meta.as_deref();
+            let kernel = kernel_process(pid, entry.parent, &entry.name, entry.path.is_some());
             let private_ws = p.working_set_private_size.max(0) as u64;
             let mut row = ProcessRow {
                 listed_by_roster: false,
@@ -610,7 +671,10 @@ impl ProcessTracker {
                 name: entry.name.clone(),
                 path: entry.path.clone(),
                 description: match entry.package.as_deref() {
-                    Some(p) if p.app.is_none() && now.duration_since(p.since) < PACKAGE_WAIT => {
+                    Some(p)
+                        if p.app.is_none()
+                            && now.saturating_duration_since(p.since) < PACKAGE_WAIT =>
+                    {
                         None
                     }
                     Some(Package {
@@ -658,8 +722,17 @@ impl ProcessTracker {
                 io_priority: entry.io_priority,
                 memory_priority: entry.memory_priority,
                 app_window: false,
-                windows_process: meta.is_some_and(|m| m.windows_component)
-                    || kernel_process(pid, entry.parent, &entry.name, entry.path.is_some()),
+                windows_process: meta.is_some_and(|m| m.windows_component) || kernel,
+                windows_core: kernel || entry.critical || entry.core_listed == Some(true),
+                app_id: entry.package.as_ref().and_then(|p| p.app_id.clone()),
+                package: entry
+                    .package
+                    .as_ref()
+                    .map(|p| p.full_name.clone())
+                    .or_else(|| entry.installed_package.clone().flatten()),
+                listed_app: entry.package.as_ref().is_some_and(|p| {
+                    p.own_name.is_some() && p.app.as_ref().is_some_and(|app| app.listed)
+                }),
                 extra: self
                     .extra
                     .covers(pid)
@@ -738,12 +811,14 @@ impl ProcessTracker {
         if self.webviews.capacity() > (self.webviews.len() + 8) * 2 {
             self.webviews.shrink_to(self.webviews.len() + 8);
         }
-        if let Some(capacity) = self.cycle_clock.capacity(
-            clock,
-            &budget,
-            system_delta.map(|d| d.idle),
-            precise_idle_fraction,
-        ) {
+        if elapsed.is_some()
+            && let Some(capacity) = self.cycle_clock.capacity(
+                clock,
+                &budget,
+                system_delta.map(|d| d.idle),
+                precise_idle_fraction,
+            )
+        {
             for (row, &delta) in rows.iter_mut().zip(&self.cycle_deltas) {
                 if let Some(delta) = delta
                     && delta as f64 <= capacity * 1.03

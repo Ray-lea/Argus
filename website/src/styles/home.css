@@ -2790,6 +2790,49 @@
 .latency {
   display: grid;
 }
+/* Which machine the medians come from: a two-option segmented control. */
+.latency-sets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin-bottom: 22px;
+}
+.latency-switch {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--stroke);
+  border-radius: 999px;
+  background: var(--surface);
+}
+.latency-switch button {
+  height: 32px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 0.875rem;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color 160ms ease,
+    background-color 160ms ease;
+}
+.latency-switch button:hover,
+.latency-switch button[aria-checked="true"] {
+  color: var(--ink);
+}
+.latency-switch button[aria-checked="true"] {
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--stroke-2);
+}
+.latency-machine {
+  color: var(--ink-3);
+  font-size: 0.875rem;
+}
 .latency-key {
   display: grid;
   grid-template-columns: minmax(0, 0.9fr) minmax(0, 2.6fr) 128px;

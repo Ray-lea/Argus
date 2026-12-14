@@ -143,7 +143,11 @@ pub(super) fn read_bounded(file: &mut File) -> io::Result<Vec<u8>> {
     if len > MAX_FILE_BYTES as u64 {
         return Err(invalid());
     }
-    let mut bytes = vec![0; len as usize];
+    let mut bytes = Vec::new();
+    bytes
+        .try_reserve_exact(len as usize)
+        .map_err(|_| io::Error::from(io::ErrorKind::OutOfMemory))?;
+    bytes.resize(len as usize, 0);
     file.read_exact(&mut bytes)?;
     Ok(bytes)
 }
@@ -156,7 +160,9 @@ pub(super) fn read_slice(path: &Path, offset: u64, len: usize) -> Option<Vec<u8>
         return None;
     }
     f.seek(SeekFrom::Start(offset)).ok()?;
-    let mut bytes = vec![0; len];
+    let mut bytes = Vec::new();
+    bytes.try_reserve_exact(len).ok()?;
+    bytes.resize(len, 0);
     history_read(path, f.read_exact(&mut bytes))?;
     Some(bytes)
 }

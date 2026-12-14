@@ -552,6 +552,8 @@
     "bringToFront": "In den Vordergrund",
     "restore": "Wiederherstellen",
     "minimize": "Minimieren",
-    "maximize": "Maximieren"
+    "maximize": "Maximieren",
+    "close": "Fenster schließen",
+    "copyTitle": "Titel kopieren"
   }
 }

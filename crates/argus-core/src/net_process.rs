@@ -10,6 +10,7 @@
 
 mod flush;
 
+use std::cell::{Cell, UnsafeCell};
 use std::collections::HashMap;
 use std::ffi::c_void;
 use std::sync::{Arc, Mutex};
@@ -28,6 +29,7 @@ use windows::Win32::System::Diagnostics::Etw::{
     PROCESS_TRACE_MODE_EVENT_RECORD, PROCESS_TRACE_MODE_REAL_TIME, PROCESSTRACE_HANDLE,
     ProcessTrace, StartTraceW, TRACE_LEVEL_INFORMATION, WNODE_FLAG_TRACED_GUID,
 };
+use windows::Win32::System::Threading::{ALL_PROCESSOR_GROUPS, GetActiveProcessorCount};
 use windows::core::{GUID, PCWSTR, PWSTR};
 
 use crate::identity::ProcessBirthMs;
@@ -59,11 +61,66 @@ impl Source {
 /// Bytes since the last read, by PID.
 type Totals = Mutex<HashMap<u32, (u64, u64)>>;
 
+/// Per-consumer-thread context owned exclusively by `argus-etw` while
+/// `ProcessTrace` runs. Accumulating events locally and flushing in batches or
+/// on ETW `BufferCallback` eliminates per-packet mutex contention on high-PPS
+/// 10-100GbE links.
+struct ConsumerContext {
+    shared: Arc<Totals>,
+    local: UnsafeCell<HashMap<u32, (u64, u64)>>,
+    pending_events: Cell<u32>,
+}
+
+struct SendPtr(*mut ConsumerContext);
+
+// Ownership of the boxed ConsumerContext is transferred once to the single
+// ProcessTrace consumer thread and freed there when ProcessTrace returns.
+unsafe impl Send for SendPtr {}
+
+impl SendPtr {
+    fn into_raw(self) -> *mut ConsumerContext {
+        self.0
+    }
+}
+
+const LOCAL_FLUSH_BATCH: u32 = 256;
+
+impl ConsumerContext {
+    fn new(shared: Arc<Totals>) -> Self {
+        Self {
+            shared,
+            local: UnsafeCell::new(HashMap::new()),
+            pending_events: Cell::new(0),
+        }
+    }
+
+    /// SAFETY: Must only be called on the single `ProcessTrace` consumer thread.
+    unsafe fn flush_local(&self) {
+        let local = unsafe { &mut *self.local.get() };
+        if local.is_empty() {
+            self.pending_events.set(0);
+            return;
+        }
+        if let Ok(mut shared) = self.shared.lock() {
+            for (pid, (sent, recv)) in local.drain() {
+                let entry = shared.entry(pid).or_default();
+                entry.0 = entry.0.saturating_add(sent);
+                entry.1 = entry.1.saturating_add(recv);
+            }
+        } else {
+            local.clear();
+        }
+        self.pending_events.set(0);
+    }
+}
+
 /// Fast readers explicitly flush ETW buffers below the shortest UI cadence.
 /// Accept scheduling/IPC jitter around a half-second measurement window.
 pub fn rate_window_ready(elapsed: Duration) -> bool {
     elapsed >= Duration::from_millis(450)
 }
+
+const MAX_RATE_INTERVAL: Duration = Duration::from_secs(35);
 
 #[derive(Default)]
 struct RateWindow {
@@ -87,6 +144,15 @@ impl RateWindow {
         };
         let elapsed = now.saturating_duration_since(last);
         if !rate_window_ready(elapsed) {
+            return;
+        }
+        if elapsed > MAX_RATE_INTERVAL {
+            // System sleep/hibernate or prolonged stall: drop stale counters
+            // instead of diluting rates over hours of inactivity.
+            take();
+            self.values.clear();
+            self.identities = identities.collect();
+            self.last = Some(now);
             return;
         }
         let current: HashMap<_, _> = identities.collect();
@@ -197,10 +263,12 @@ impl NetworkTracker {
         }
 
         let totals: Arc<Totals> = Arc::default();
+        let ctx_raw = Box::into_raw(Box::new(ConsumerContext::new(totals.clone())));
         let mut logger = name.clone();
         let mut logfile = EVENT_TRACE_LOGFILEW {
             LoggerName: PWSTR(logger.as_mut_ptr()),
-            Context: Arc::as_ptr(&totals) as *mut c_void,
+            Context: ctx_raw.cast::<c_void>(),
+            BufferCallback: Some(on_buffer),
             ..Default::default()
         };
         logfile.Anonymous1.ProcessTraceMode =
@@ -209,6 +277,9 @@ impl NetworkTracker {
         let trace = unsafe { OpenTraceW(&mut logfile) };
         if trace.Value == INVALID_TRACE {
             let error = unsafe { GetLastError() };
+            unsafe {
+                drop(Box::from_raw(ctx_raw));
+            }
             crate::diagnostics::warn("network ETW OpenTraceW", crate::diagnostics::code(error.0));
             stop_session(session_name);
             return None;
@@ -222,6 +293,7 @@ impl NetworkTracker {
                 );
                 unsafe {
                     let _ = CloseTrace(trace);
+                    drop(Box::from_raw(ctx_raw));
                 }
                 stop_session(session_name);
                 return None;
@@ -229,11 +301,16 @@ impl NetworkTracker {
         };
         // ProcessTrace delivers events on this thread until the session stops.
         let handle = trace.Value;
+        let ctx_ptr = SendPtr(ctx_raw);
         let consumer =
             match std::thread::Builder::new()
                 .name("argus-etw".into())
                 .spawn(move || unsafe {
+                    crate::privilege::lower_current_thread_priority();
                     let result = ProcessTrace(&[PROCESSTRACE_HANDLE { Value: handle }], None, None);
+                    let ctx = Box::from_raw(ctx_ptr.into_raw());
+                    ctx.flush_local();
+                    drop(ctx);
                     if result != ERROR_SUCCESS && result != ERROR_CANCELLED {
                         crate::diagnostics::warn(
                             "network ETW ProcessTrace",
@@ -250,6 +327,7 @@ impl NetworkTracker {
                     flusher.shutdown();
                     unsafe {
                         let _ = CloseTrace(trace);
+                        drop(Box::from_raw(ctx_raw));
                     }
                     stop_session(session_name);
                     return None;
@@ -409,9 +487,12 @@ impl Properties {
         props.LogFileMode = EVENT_TRACE_REAL_TIME_MODE;
         // Slow readers use the native timer; fast readers also flush asynchronously.
         props.FlushTimer = 1;
+        // Scale buffer pool with logical CPU count so 10-100GbE links and
+        // >32-core machines do not drop events in a tiny 2 MiB ceiling.
+        let cpus = unsafe { GetActiveProcessorCount(ALL_PROCESSOR_GROUPS) }.clamp(1, 256);
         props.BufferSize = 64;
-        props.MinimumBuffers = 4;
-        props.MaximumBuffers = 32;
+        props.MinimumBuffers = (cpus / 2).clamp(8, 32);
+        props.MaximumBuffers = cpus.saturating_mul(2).clamp(64, 256);
         props.LoggerNameOffset = size_of::<EVENT_TRACE_PROPERTIES>() as u32;
         Self(buf)
     }
@@ -419,6 +500,17 @@ impl Properties {
     fn as_mut(&mut self) -> *mut EVENT_TRACE_PROPERTIES {
         self.0.as_mut_ptr().cast()
     }
+}
+
+/// Flushes accumulated local counts into the shared map after each ETW buffer.
+unsafe extern "system" fn on_buffer(logfile: *mut EVENT_TRACE_LOGFILEW) -> u32 {
+    if !logfile.is_null() {
+        let ctx_ptr = unsafe { (*logfile).Context } as *const ConsumerContext;
+        if !ctx_ptr.is_null() {
+            unsafe { (&*ctx_ptr).flush_local() };
+        }
+    }
+    1
 }
 
 /// TCP and UDP, IPv4 and IPv6 data events all start with the process ID and
@@ -442,14 +534,21 @@ unsafe extern "system" fn on_event(record: *mut EVENT_RECORD) {
     let data = unsafe { std::slice::from_raw_parts(r.UserData as *const u8, 8) };
     let pid = u32::from_le_bytes([data[0], data[1], data[2], data[3]]);
     let size = u32::from_le_bytes([data[4], data[5], data[6], data[7]]) as u64;
-    let totals = unsafe { &*(r.UserContext as *const Totals) };
-    if let Ok(mut t) = totals.lock() {
-        let entry = t.entry(pid).or_default();
+    let ctx = unsafe { &*(r.UserContext as *const ConsumerContext) };
+    {
+        let local = unsafe { &mut *ctx.local.get() };
+        let entry = local.entry(pid).or_default();
         if sent {
-            entry.0 += size;
+            entry.0 = entry.0.saturating_add(size);
         } else {
-            entry.1 += size;
+            entry.1 = entry.1.saturating_add(size);
         }
+    }
+    let pending = ctx.pending_events.get().saturating_add(1);
+    if pending >= LOCAL_FLUSH_BATCH {
+        unsafe { ctx.flush_local() };
+    } else {
+        ctx.pending_events.set(pending);
     }
 }
 
@@ -500,10 +599,11 @@ mod tests {
 
     #[test]
     fn both_sources_decode_tcp_udp_ipv4_ipv6_without_counting_retransmits() {
-        let totals = Totals::default();
+        let totals: Arc<Totals> = Arc::default();
+        let ctx = ConsumerContext::new(totals.clone());
         let mut payload = [42u32.to_le_bytes(), 512u32.to_le_bytes()].concat();
         let mut record = EVENT_RECORD {
-            UserContext: (&totals as *const Totals).cast_mut().cast(),
+            UserContext: (&ctx as *const ConsumerContext).cast_mut().cast(),
             UserData: payload.as_mut_ptr().cast(),
             UserDataLength: payload.len() as u16,
             ..Default::default()
@@ -522,6 +622,7 @@ mod tests {
                 record.EventHeader.EventDescriptor.Opcode = *id as u8;
                 unsafe { on_event(&mut record) };
             }
+            unsafe { ctx.flush_local() };
             let expected = (ids.len() / 2) as u64 * 512;
             assert_eq!(totals.lock().unwrap().get(&42), Some(&(expected, expected)));
             for opcode in [12, 13, 14, 15, 18, 28, 29, 30, 34] {
@@ -529,6 +630,7 @@ mod tests {
                 record.EventHeader.EventDescriptor.Opcode = opcode as u8;
                 unsafe { on_event(&mut record) };
             }
+            unsafe { ctx.flush_local() };
             assert_eq!(totals.lock().unwrap().get(&42), Some(&(expected, expected)));
         }
     }
@@ -537,10 +639,11 @@ mod tests {
     fn unrelated_and_incomplete_events_do_not_create_process_counters() {
         assert_eq!(direction(GUID::default(), 10, 10, 2), None);
         assert_eq!(direction(TCP_IP, 0, 10, 1), None);
-        let totals = Totals::default();
+        let totals: Arc<Totals> = Arc::default();
+        let ctx = ConsumerContext::new(totals.clone());
         let mut payload = [42u32.to_le_bytes(), 512u32.to_le_bytes()].concat();
         let mut record = EVENT_RECORD {
-            UserContext: (&totals as *const Totals).cast_mut().cast(),
+            UserContext: (&ctx as *const ConsumerContext).cast_mut().cast(),
             UserData: payload.as_mut_ptr().cast(),
             UserDataLength: 7,
             ..Default::default()
@@ -557,6 +660,7 @@ mod tests {
         unsafe {
             on_event(&mut record);
             on_event(std::ptr::null_mut());
+            ctx.flush_local();
         }
         assert!(totals.lock().unwrap().is_empty());
     }

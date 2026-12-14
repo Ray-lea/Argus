@@ -160,4 +160,4 @@ Cloudflare 的 Markdown for Agents 仅限 Pro 及以上套餐；Worker 的 `run_
 
 `website/public-settings.json` 中的 `emailRoutingVerified` 控制各语言页脚、安全报告页和 `security.txt` 的邮件入口。`security.txt` 的有效期在构建时刷新。
 
-构建同时在 `target/official-web/dist/packages/` 生成 WinGet 和 Scoop 清单草案，使用版本化的上游 URL 和相应文件的 SHA-256。WinGet 清单可用 `winget validate --manifest <清单目录>` 核对。软件源审核合并并验证安装后，再公布相应安装命令。
+构建同时复用 `scripts/lib/packages.mjs` 在 `target/official-web/dist/packages/` 生成 WinGet（1.28.0，默认 `en-US` 并附 `zh-CN`）和 Scoop 清单草案。清单使用版本化的上游 URL 与对应文件的 SHA-256。WinGet 清单可用 `node scripts/packages.mjs validate <清单目录>` 核对，自动提交配置见[发布到 WinGet](release.md#发布到-winget)。软件源审核合并并验证安装后，再公布相应安装命令。

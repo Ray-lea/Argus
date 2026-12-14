@@ -170,7 +170,10 @@ fn right_to_left_runs_are_laid_out_in_visual_order() -> Result<()> {
             "abc مستكشف def",
             vec![0, 1, 2, 3, 14, 12, 10, 8, 6, 4, 16, 17, 18, 19],
         ),
-        ("مستكشف.exe", vec![10, 8, 6, 4, 2, 0, 12, 13, 14, 15]),
+        // A line whose first strong character is right-to-left is a
+        // right-to-left paragraph: the name comes first, from the right.
+        ("مستكشف.exe", vec![13, 14, 15, 12, 10, 8, 6, 4, 2, 0]),
+        ("3 תהליכים", vec![14, 12, 10, 8, 6, 4, 2, 1, 0]),
         ("مستكشف 2", vec![13, 12, 10, 8, 6, 4, 2, 0]),
         ("אבג 123 דה", vec![13, 11, 10, 7, 8, 9, 6, 4, 2, 0]),
         ("a\tאב\tb", vec![0, 1, 4, 2, 6, 7]),
@@ -197,6 +200,13 @@ fn right_to_left_runs_are_laid_out_in_visual_order() -> Result<()> {
                 visual_order,
                 "{text:?}, {font_size:?}"
             );
+            // Digits in Arabic text are drawn as Latin ones, whose advances
+            // differ from the Arabic-Indic digits DirectWrite measures.
+            if text.chars().any(|c| c.is_ascii_digit())
+                && text.chars().any(|c| ('؀'..='ۿ').contains(&c))
+            {
+                continue;
+            }
             let layout = native_layout(&platform_text_system, font_id, font_size, text)?;
             let mut metrics = DWRITE_TEXT_METRICS::default();
             unsafe { layout.GetMetrics(&mut metrics)? };
@@ -240,6 +250,202 @@ fn right_to_left_runs_are_laid_out_in_visual_order() -> Result<()> {
     Ok(())
 }
 
+#[test]
+fn hebrew_glyphs_in_a_monospace_label_keep_their_fallback_face() -> Result<()> {
+    let system = DirectWriteTextSystem::new()?;
+    let Ok(mono) = system.font_id(&gpui::font("Cascadia Mono")) else {
+        return Ok(());
+    };
+    for letter in ['ב', 'ת'] {
+        let text = letter.to_string();
+        let layout = system.layout_line(
+            &text,
+            px(14.),
+            &[FontRun {
+                len: text.len(),
+                font_id: mono,
+            }],
+        );
+        let run = &layout.runs[0];
+        assert_eq!(
+            Some(run.glyphs[0].id),
+            system.glyph_for_char(run.font_id, letter)
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn right_to_left_paragraphs_wrap_in_reading_order() -> Result<()> {
+    let platform_text_system = Arc::new(DirectWriteTextSystem::new()?);
+    let font = Font {
+        family: "Segoe UI".into(),
+        ..Default::default()
+    };
+    platform_text_system.font_id(&font)?;
+    let text_system =
+        WindowTextSystem::new(Arc::new(TextSystem::new(platform_text_system.clone())));
+    let text = "יש לבחור אפליקציה או תהליך כדי להציג את פרטיהם 2 Chrome.exe";
+    let runs = [TextRun {
+        len: text.len(),
+        font: font.clone(),
+        ..Default::default()
+    }];
+    let wrap_width = px(120.0);
+    let lines = text_system.shape_text(text.into(), px(14.0), &runs, Some(wrap_width), None)?;
+    let layout = &lines[0];
+    assert!(
+        layout.wrap_boundaries().len() >= 2,
+        "{:?}",
+        layout.wrap_boundaries()
+    );
+    // Each line holds the text after the one above it, and fits.
+    let mut line_starts = vec![(0, 0)];
+    line_starts.extend(
+        layout
+            .wrap_boundaries()
+            .iter()
+            .map(|boundary| (boundary.run_ix, boundary.glyph_ix)),
+    );
+    let runs = &layout.unwrapped_layout.runs;
+    let glyphs = runs
+        .iter()
+        .enumerate()
+        .flat_map(|(run_ix, run)| {
+            run.glyphs
+                .iter()
+                .enumerate()
+                .map(move |(glyph_ix, glyph)| ((run_ix, glyph_ix), glyph))
+        })
+        .collect::<Vec<_>>();
+    let mut previous_max = None;
+    for (line_ix, start) in line_starts.iter().enumerate() {
+        let end = line_starts.get(line_ix + 1).copied();
+        let line = glyphs
+            .iter()
+            .filter(|(at, _)| at >= start && end.is_none_or(|end| *at < end))
+            .collect::<Vec<_>>();
+        let min = line.iter().map(|(_, glyph)| glyph.index).min().unwrap();
+        let max = line.iter().map(|(_, glyph)| glyph.index).max().unwrap();
+        if line_ix == 0 {
+            assert_eq!(min, 0);
+        }
+        if let Some(previous_max) = previous_max {
+            assert!(
+                min > previous_max,
+                "line {line_ix} starts before the line above ends"
+            );
+        }
+        previous_max = Some(max);
+        let left = line.first().unwrap().1.position.x;
+        let right = end
+            .and_then(|end| glyphs.iter().find(|(at, _)| *at == end))
+            .map_or(layout.unwrapped_layout.width, |(_, glyph)| glyph.position.x);
+        assert!(
+            right - left <= wrap_width + px(1.0),
+            "line {line_ix} overflows"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn right_to_left_edge_cases() -> Result<()> {
+    let platform_text_system = Arc::new(DirectWriteTextSystem::new()?);
+    let font = Font {
+        family: "Segoe UI".into(),
+        ..Default::default()
+    };
+    platform_text_system.font_id(&font)?;
+    let text_system =
+        WindowTextSystem::new(Arc::new(TextSystem::new(platform_text_system.clone())));
+    let shape = |text: &str, wrap_width: Option<gpui::Pixels>| {
+        let runs = [TextRun {
+            len: text.len(),
+            font: font.clone(),
+            ..Default::default()
+        }];
+        text_system.shape_text(text.to_owned().into(), px(14.0), &runs, wrap_width, None)
+    };
+    // Arabic-Indic digits are weak: the first strong character decides.
+    assert!(!gpui::is_right_to_left_paragraph("١٢٣ Chrome.exe"));
+    assert!(gpui::is_right_to_left_paragraph("١٢٣ مستكشف"));
+    // Separators with only whitespace between them wrap without panicking.
+    for text in [
+        "אבג\u{2028} \u{2028}דהו",
+        "אבג\u{2029}  \u{2029} \u{2029}דהו זחט",
+        "אבג\u{0085}\u{000B}\u{000C}דהו",
+    ] {
+        let lines = shape(text, Some(px(20.0)))?;
+        let boundaries = lines[0].wrap_boundaries();
+        assert!(
+            boundaries.windows(2).all(|pair| pair[0] < pair[1]),
+            "{text:?}: {boundaries:?}"
+        );
+    }
+    // The trailing space may be the first visual glyph. Keep Latin words
+    // in logical order when a narrow Arabic paragraph wraps between them.
+    let text = "ا abc def ";
+    let width = ["abc", "def"]
+        .into_iter()
+        .map(|word| shape(word, None).map(|lines| lines[0].unwrapped_layout.width))
+        .collect::<Result<Vec<_>>>()?
+        .into_iter()
+        .max()
+        .unwrap()
+        + px(1.);
+    let lines = shape(text, Some(width))?;
+    let starts = lines[0].row_start_indices();
+    let row = |word| starts.partition_point(|start| *start <= text.find(word).unwrap());
+    assert!(row("abc") < row("def"), "{starts:?}");
+    let _ = shape("اب ", Some(px(10.)))?;
+
+    // The end of a line that ends left to right is right of its last word.
+    let text = "abc مستكشف def";
+    let lines = shape(text, None)?;
+    let end = lines[0]
+        .position_for_index(text.len(), px(20.0))
+        .expect("end");
+    assert!(
+        (end.x - lines[0].unwrapped_layout.width).abs() < px(0.001),
+        "{end:?}"
+    );
+    // A right-to-left paragraph that fits needs no wrap boundaries.
+    let lines = shape("מנהל משימות", Some(px(1000.0)))?;
+    assert!(lines[0].wrap_boundaries().is_empty());
+    // A word wider than the line breaks inside, and no line is wider than it.
+    let text = "אבג abcdefghijklmnopqrstuvwxyz";
+    let wrap_width = px(60.0);
+    let lines = shape(text, Some(wrap_width))?;
+    let line = &lines[0];
+    assert!(
+        line.wrap_boundaries().len() >= 3,
+        "{:?}",
+        line.wrap_boundaries()
+    );
+    let edges = line
+        .wrap_boundaries()
+        .iter()
+        .map(|boundary| {
+            line.unwrapped_layout.runs[boundary.run_ix].glyphs[boundary.glyph_ix]
+                .position
+                .x
+        })
+        .chain([line.unwrapped_layout.width])
+        .collect::<Vec<_>>();
+    let mut start = px(0.0);
+    for end in edges {
+        assert!(end - start <= wrap_width, "{start:?}..{end:?}");
+        start = end;
+    }
+    // Each row starts at its first character in the text, not at its
+    // boundary glyph, which right to left is its last.
+    let text = "אבג דהו";
+    let lines = shape(text, Some(px(30.0)))?;
+    assert_eq!(lines[0].row_start_indices(), vec!["אבג ".len()]);
+    Ok(())
+}
+
 fn native_layout(
     system: &DirectWriteTextSystem,
     font_id: gpui::FontId,
@@ -248,6 +454,7 @@ fn native_layout(
 ) -> Result<IDWriteTextLayout> {
     let state = system.state.read();
     let font = &state.fonts[font_id.0];
+    let right_to_left = gpui::is_right_to_left_paragraph(text);
     let text = text.encode_utf16().collect::<Vec<_>>();
     unsafe {
         let format = system.components.factory.CreateTextFormat(
@@ -273,6 +480,9 @@ fn native_layout(
                 length: text.len() as u32,
             },
         )?;
+        if right_to_left {
+            super::make_right_to_left(&layout)?;
+        }
         Ok(layout)
     }
 }
@@ -404,5 +614,104 @@ fn right_to_left_glyphs_sit_where_direct_write_draws_them() -> Result<()> {
         )
     );
     assert!(actual.1 == expected.1, "the glyphs are drawn elsewhere");
+    Ok(())
+}
+
+/// DirectWrite shapes the digits after Arabic letters as Arabic-Indic digits;
+/// the text system keeps the font's Latin digit glyphs, as in the numbers of
+/// the tables, with no change to text without Arabic.
+#[test]
+fn digits_in_arabic_text_stay_latin() -> Result<()> {
+    let system = DirectWriteTextSystem::new()?;
+    let font_id = system.font_id(&gpui::font("Segoe UI"))?;
+    let glyphs = |text: &str| {
+        let layout = system.layout_line(
+            text,
+            px(14.),
+            &[FontRun {
+                len: text.len(),
+                font_id,
+            }],
+        );
+        layout
+            .runs
+            .iter()
+            .flat_map(|run| run.glyphs.iter().map(|glyph| (glyph.index, glyph.id.0)))
+            .collect::<Vec<_>>()
+    };
+    let latin = glyphs("80");
+    let arabic = glyphs("ب 80");
+    // The two digits sit at byte indices 3 and 4 after the letter and space.
+    for (digit, expected) in [(3, latin[0].1), (4, latin[1].1)] {
+        let (_, id) = arabic.iter().find(|(index, _)| *index == digit).unwrap();
+        assert_eq!(*id, expected, "digit at byte {digit}");
+    }
+    // Each digit advances by its own Latin advance, so neighbours do not overlap.
+    let positions = {
+        let layout = system.layout_line(
+            "ب 80",
+            px(14.),
+            &[FontRun {
+                len: "ب 80".len(),
+                font_id,
+            }],
+        );
+        layout
+            .runs
+            .iter()
+            .flat_map(|run| {
+                run.glyphs
+                    .iter()
+                    .map(|glyph| (glyph.index, glyph.position.x))
+            })
+            .collect::<Vec<_>>()
+    };
+    let x = |digit| {
+        positions
+            .iter()
+            .find(|(index, _)| *index == digit)
+            .unwrap()
+            .1
+    };
+    let design = system.advance(font_id, gpui::GlyphId(latin[0].1))?.width * 14.
+        / system.font_metrics(font_id).units_per_em as f32;
+    assert!(((x(4) - x(3)) - px(design)).abs() < px(0.001));
+    Ok(())
+}
+
+/// DirectWrite's fallback served a face with Arabic glyphs under the family
+/// name "Cascadia Mono", which the text system took for the listed font of
+/// that name and drew with its glyph indices (skipped where the font is not
+/// installed).
+#[test]
+fn a_fallback_face_sharing_a_listed_family_name_keeps_its_own_font() -> Result<()> {
+    let platform = Arc::new(DirectWriteTextSystem::new()?);
+    let Ok(listed) = platform.font_id(&gpui::font("Cascadia Mono")) else {
+        return Ok(());
+    };
+    let text_system = WindowTextSystem::new(Arc::new(TextSystem::new(platform.clone())));
+    let font = gpui::font("Cascadia Mono");
+    let text = "الافتراضي";
+    let runs = [TextRun {
+        len: text.len(),
+        font: font.clone(),
+        ..Default::default()
+    }];
+    let shaped = text_system.shape_line(text.into(), px(13.), &runs, None);
+    let state = platform.state.read();
+    let listed_glyphs = unsafe { state.fonts[listed.0].font_face.GetGlyphCount() };
+    for run in &shaped.runs {
+        // Arabic is drawn with a face of its own, not the listed one.
+        let drawn = unsafe { state.fonts[run.font_id.0].font_face.GetGlyphCount() };
+        if drawn == listed_glyphs {
+            let mut cmap = 0u16;
+            unsafe {
+                state.fonts[run.font_id.0]
+                    .font_face
+                    .GetGlyphIndices(&0x627, 1, &mut cmap)?
+            };
+            assert_ne!(cmap, 0, "Arabic letters drawn with a font lacking them");
+        }
+    }
     Ok(())
 }

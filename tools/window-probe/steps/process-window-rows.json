@@ -1,0 +1,32 @@
+{
+  "about": "核对按应用视图的窗口子行（模拟快照）：单进程应用有任务栏窗口时可展开，展开后按标题列出窗口；多进程应用展开后窗口行排在进程之前；窗口行数值列留空，右键菜单只提供置于前台、还原、最小化、最大化、关闭窗口与复制标题，Enter 将窗口置于前台，Delete 不结束任何进程；搜索窗口标题可找到并展开所属应用（深浅主题）。真实窗口操作与标题读取由采集层验证。",
+  "window": [1240, 900],
+  "steps": [
+    {"control":{"page":"processes","view":"apps","details":"closed","motion":"off","uiMotion":"off","preference":{"processSort":{"key":"cpu","desc":true}},"sample":{"set":{"/processes":[
+      {"pid":1001,"createTime":100,"name":"Files.exe","description":"Files","path":"C:/Program Files/Contoso/Files.exe","cpu":6,"workingSet":10485760,"appWindow":true},
+      {"pid":2001,"createTime":200,"name":"Browser.exe","description":"Contoso Browser","path":"C:/Program Files/Contoso/Browser.exe","cpu":2,"workingSet":10485760,"appWindow":true},
+      {"pid":2002,"ppid":2001,"createTime":201,"name":"Browser.exe","description":"Contoso Browser","path":"C:/Program Files/Contoso/Browser.exe","cpu":1,"workingSet":10485760,"appWindow":false},
+      {"pid":3001,"createTime":300,"name":"Console.exe","description":"Management Console","path":"C:/Program Files/Contoso/Console.exe","cpu":1.5,"workingSet":10485760,"appWindow":true},
+      {"pid":4001,"createTime":400,"name":"Daemon.exe","description":"Background Daemon","path":"C:/Program Files/Contoso/Daemon.exe","cpu":0.5,"workingSet":10485760,"appWindow":false}
+    ],"/windows":[
+      {"pid":2001,"handle":197654,"title":"Contoso 产品文档 - Contoso Browser"},
+      {"pid":1001,"handle":65832,"title":"下载 - 文件管理器"},
+      {"pid":3001,"handle":262190,"title":"任务计划程序"},
+      {"pid":1001,"handle":131410,"title":"文档 - 文件管理器"}
+    ]}},"pointerOutside":true},"wait":500,"inspect":"layout","label":"folded","expect":{"processTree.titles":["Files","Contoso Browser","Management Console","Background Daemon"],"processTree.expandedParents":0}},
+    {"note":"A one-process app unfolds to its windows, by title."},
+    {"control":{"foldRow":0},"wait":300,"inspect":"layout","label":"files-open","expect":{"processTree.titles":["Files","文档 - 文件管理器","下载 - 文件管理器","Contoso Browser","Management Console","Background Daemon"],"processTree.visibleChildren":2},"capture":"files-open-dark"},
+    {"note":"An app of several processes lists its windows before its processes."},
+    {"control":{"foldRow":3},"wait":300,"inspect":"layout","label":"browser-open","expect":{"processTree.titles.4":"Contoso 产品文档 - Contoso Browser","processTree.titles.5":"Browser.exe","processTree.titles.6":"Browser.exe","processTree.titles.7":"Management Console"},"capture":"apps-open-dark"},
+    {"note":"A window row's menu acts on the window only."},
+    {"control":{"rowMenu":1},"inspect":"menu","label":"window-menu","expect":{"state.open":true,"state.items.0":"置于前台","state.disabled.1":true},"capture":"window-row-menu-dark"},
+    {"control":{"keys":["escape"]}},
+    {"control":{"selectRow":1,"keys":["enter"]},"inspect":"layout","label":"enter-brings-to-front","expect":{"selectedRow":"文档 - 文件管理器","skippedRequest.command":"control_process_window","skippedRequest.args.pid":1001,"skippedRequest.args.createTime":100,"skippedRequest.args.window":131410,"skippedRequest.args.action":"bringToFront"}},
+    {"control":{"keys":["delete"]},"inspect":"layout","label":"delete-ends-nothing","expect":{"dialog":null}},
+    {"control":{"keys":["ctrl-c"]},"inspect":"layout","label":"copy-title","expect":{"lastCopy":"文档 - 文件管理器","toasts.0":"已复制窗口标题。"}},
+    {"note":"A search finds an app by a window title and unfolds it."},
+    {"control":{"query":"计划"},"wait":300,"inspect":"layout","label":"search-title","expect":{"processTree.titles":["Management Console","任务计划程序"],"processTree.expandedParents":1}},
+    {"control":{"query":""},"wait":300},
+    {"control":{"theme":"light"},"wait":500,"capture":"apps-open-light"}
+  ]
+}

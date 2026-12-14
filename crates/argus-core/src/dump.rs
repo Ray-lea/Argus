@@ -20,7 +20,8 @@ use std::os::windows::io::AsRawHandle;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
-use windows::Win32::Foundation::{ERROR_SUCCESS, HANDLE, S_FALSE, WIN32_ERROR};
+use windows::Win32::Foundation::{ERROR_DISK_FULL, ERROR_SUCCESS, HANDLE, S_FALSE, WIN32_ERROR};
+use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
 use windows::Win32::System::Diagnostics::Debug::{
     MINIDUMP_TYPE, MiniDumpIgnoreInaccessibleMemory, MiniDumpWithFullMemory,
     MiniDumpWithFullMemoryInfo, MiniDumpWithHandleData, MiniDumpWithThreadInfo,
@@ -29,15 +30,16 @@ use windows::Win32::System::Diagnostics::Debug::{
 use windows::Win32::System::LibraryLoader::{
     GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
 };
+use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX};
 use windows::Win32::System::Threading::{
     GetCurrentProcess, PROCESS_ACCESS_RIGHTS, PROCESS_CREATE_PROCESS, PROCESS_DUP_HANDLE,
     PROCESS_QUERY_INFORMATION, PROCESS_VM_OPERATION, PROCESS_VM_READ,
 };
-use windows::core::{BOOL, s, w};
+use windows::core::{BOOL, PCWSTR, s, w};
 
 use crate::actions::{ActionError, InstancePolicy, image_name, open_with_policy};
 use crate::identity::ProcessBirthMs;
-use crate::util::OwnedHandle;
+use crate::util::{OwnedHandle, wide};
 
 /// What the snapshot takes: a copy-on-write clone of the address space
 /// (`PROCESS_CREATE_PROCESS`, `PROCESS_VM_OPERATION`), the threads and their
@@ -251,10 +253,13 @@ fn create_in(dir: &Path, pid: u32, create_time: ProcessBirthMs) -> Result<PathBu
     }
     let policy = InstancePolicy::from_birth(create_time)?;
     // Named before any handle that reads memory is asked for.
-    let image = image_name(open_with_policy(pid, policy, PROCESS_ACCESS_RIGHTS(0))?.0)?;
+    let probe = open_with_policy(pid, policy, PROCESS_ACCESS_RIGHTS(0))?;
+    let image = image_name(probe.0)?;
     if holds_credentials(&image) {
         return Err(ActionError::Refused);
     }
+    check_free_space(dir, probe.0)?;
+    drop(probe);
     let write = writer()?;
     let (path, file) = reserve(dir, &image).map_err(|error| {
         crate::diagnostics::warn(
@@ -278,6 +283,52 @@ fn create_in(dir: &Path, pid: u32, create_time: ProcessBirthMs) -> Result<PathBu
         let _ = std::fs::remove_file(&path);
     }
     result.map(|()| path)
+}
+
+/// Rejects full memory dumps up front when the destination volume obviously
+/// lacks space for the target's private committed memory, avoiding a long
+/// frozen/cloned write that fills the disk before failing.
+fn check_free_space(dir: &Path, process: HANDLE) -> Result<(), ActionError> {
+    const MIN_FREE_BYTES: u64 = 16 * 1024 * 1024;
+    let wdir = wide(&dir.to_string_lossy());
+    let mut available = 0u64;
+    if unsafe { GetDiskFreeSpaceExW(PCWSTR(wdir.as_ptr()), Some(&mut available), None, None) }
+        .is_err()
+    {
+        return Ok(());
+    }
+    let mut pmc = PROCESS_MEMORY_COUNTERS_EX {
+        cb: std::mem::size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32,
+        ..Default::default()
+    };
+    let private_bytes = if unsafe {
+        GetProcessMemoryInfo(
+            process,
+            (&mut pmc as *mut PROCESS_MEMORY_COUNTERS_EX).cast(),
+            pmc.cb,
+        )
+    }
+    .is_ok()
+    {
+        pmc.PrivateUsage as u64
+    } else {
+        0
+    };
+    let required = private_bytes.max(MIN_FREE_BYTES);
+    if available < required {
+        crate::diagnostics::warn_with_detail(
+            "memory dump free space",
+            "insufficient free disk space",
+            format!(
+                "; available_mib={}; required_mib={}; dir={}",
+                available / (1024 * 1024),
+                required / (1024 * 1024),
+                crate::diagnostics::path(dir),
+            ),
+        );
+        return Err(ActionError::win32(ERROR_DISK_FULL.0));
+    }
+    Ok(())
 }
 
 fn dump(

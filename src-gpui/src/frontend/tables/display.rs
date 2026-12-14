@@ -48,6 +48,7 @@ impl<'a> ListEntry<'a> {
             model::RowKind::Connection(connection) => Some(Self::Connection(connection)),
             model::RowKind::Process { .. }
             | model::RowKind::ProcessGroup { .. }
+            | model::RowKind::Window { .. }
             | model::RowKind::ConnectionGroup { .. } => None,
         }
     }
@@ -57,6 +58,10 @@ fn cell(row: &Row, field: &Field) -> String {
     let missing = || label("format.missing");
     let col = columns::ProcessColumn::from_key(field.key);
     let metric = || col.and_then(|c| row.metric(c));
+    // A window has a title and no figures, as in Windows Task Manager.
+    if row.window().is_some() && field.kind != CellKind::Name {
+        return String::new();
+    }
     match field.kind {
         CellKind::Name => row.title.clone(),
         CellKind::ProcessText => col
@@ -214,6 +219,9 @@ fn protocol_copy(protocol: String, ipv6: bool) -> String {
 }
 
 pub(super) fn display_cell(row: &Row, field: &Field, bits: bool) -> String {
+    if row.window().is_some() {
+        return cell(row, field);
+    }
     if field.kind == CellKind::NetworkRate {
         columns::ProcessColumn::from_key(field.key)
             .and_then(|c| row.metric(c))

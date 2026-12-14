@@ -67,12 +67,21 @@ fn save(path: &Path, root: &Map<String, Value>) -> io::Result<()> {
         .ok_or_else(|| io::Error::other("preference directory missing"))?;
     fs::create_dir_all(parent)?;
     let temp = path.with_extension("json.tmp");
-    {
+    let write = (|| -> io::Result<()> {
         let mut file = fs::File::create(&temp)?;
         file.write_all(&serde_json::to_vec_pretty(root)?)?;
         file.sync_all()?;
+        Ok(())
+    })();
+    if let Err(error) = write {
+        let _ = fs::remove_file(&temp);
+        return Err(error);
     }
-    fs::rename(temp, path)
+    if let Err(error) = fs::rename(&temp, path) {
+        let _ = fs::remove_file(&temp);
+        return Err(error);
+    }
+    Ok(())
 }
 
 /// Reads, changes and replaces the file under the write lock. Malformed data

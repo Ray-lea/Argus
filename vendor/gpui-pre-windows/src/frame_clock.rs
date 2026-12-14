@@ -269,16 +269,24 @@ pub(crate) struct CompositorClockGuard {
 
 impl CompositorClockGuard {
     pub(crate) fn new(interval: Duration) -> Self {
-        let timeout_ms = interval
-            .saturating_mul(2)
-            .clamp(MIN_COMPOSITOR_TIMEOUT, MAX_COMPOSITOR_TIMEOUT)
-            .as_millis() as u32;
+        let timeout_ms = Self::timeout_for(interval);
         Self {
             timeout_ms,
             timeouts: Cell::new(0),
             clean_ticks: Cell::new(0),
             retired: Cell::new(false),
         }
+    }
+
+    fn timeout_for(interval: Duration) -> u32 {
+        interval
+            .saturating_mul(2)
+            .clamp(MIN_COMPOSITOR_TIMEOUT, MAX_COMPOSITOR_TIMEOUT)
+            .as_millis() as u32
+    }
+
+    pub(crate) fn set_interval(&mut self, interval: Duration) {
+        self.timeout_ms = Self::timeout_for(interval);
     }
 
     pub(crate) fn timeout_ms(&self) -> u32 {
@@ -388,6 +396,13 @@ impl ClockDriver {
             compositor,
             dwm_flush,
             diagnostics,
+        }
+    }
+
+    pub(crate) fn set_interval(&mut self, interval: Duration) {
+        self.interval = interval;
+        if let Some((_, guard)) = &mut self.compositor {
+            guard.set_interval(interval);
         }
     }
 

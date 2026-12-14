@@ -207,9 +207,9 @@ impl Desktop {
     }
 
     /// Whether the row `key` can stand for processes: a category or user
-    /// heading selected with the keyboard is no process.
+    /// heading selected with the keyboard is no process, nor is a window.
     fn details_key(key: &str) -> bool {
-        !(key.is_empty() || key.starts_with("s:") || key.starts_with("u:"))
+        !(key.is_empty() || ["s:", "u:", "w:"].iter().any(|kind| key.starts_with(kind)))
     }
 
     /// A row the list shows, as `details_pick` resolves its key, without
@@ -239,17 +239,18 @@ impl Desktop {
             // An app row inside a user's group stands for that user's processes.
             let (app, group) = model::split_scope(key);
             let users = group.map(|_| model::UserGroups::new(&snapshot.sessions));
-            let mut members: Vec<&argus_core::ProcessRow> = processes
-                .iter()
+            let keys = model::AppKeys::of(processes);
+            let mut members: Vec<&argus_core::ProcessRow> = keys
+                .members(processes, app)
                 .filter(|p| {
-                    model::application_key(p) == app
-                        && users
-                            .as_ref()
-                            .zip(group)
-                            .is_none_or(|(users, group)| users.id_of(p) == group)
+                    users
+                        .as_ref()
+                        .zip(group)
+                        .is_none_or(|(users, group)| users.id_of(p) == group)
                 })
                 .collect();
-            members.sort_by_key(|p| p.create_time.0);
+            // The member the row shows first (`lead_order`).
+            members.sort_by_key(|p| model::lead_order(p));
             return Some(Picked {
                 process: members.first().copied(),
                 members,
@@ -322,14 +323,18 @@ impl Desktop {
         let target = self
             .details_pick(key)
             .and_then(|picked| picked.process)
-            .map(|p| (p.pid, p.path.as_deref().map(str::to_owned)));
-        if let Some((pid, path)) = target {
+            .map(|p| (p.pid, p.create_time.0, p.path.as_deref().map(str::to_owned)));
+        if let Some((pid, create_time, path)) = target {
             // Past the latest few, only this row's details stay.
             if self.held.details.len() > 8 {
                 self.held.details.retain(|held, _| held == key);
             }
             self.request(
-                crate::app_command::AppCommand::ProcessDetails { pid, path },
+                crate::app_command::AppCommand::ProcessDetails {
+                    pid,
+                    create_time: Some(create_time),
+                    path,
+                },
                 Some(Answer::Details(key.to_owned())),
                 crate::app_command::RequestMeta::default(),
                 window,
@@ -532,7 +537,7 @@ impl Desktop {
             )
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 // The pane sits right of its handle: moving the handle left widens it.
-                let width = match event.keystroke.key.as_str() {
+                let width = match mirror::logical_key(event.keystroke.key.as_str()) {
                     "left" => this.process.details_width + KEY_STEP,
                     "right" => this.process.details_width - KEY_STEP,
                     "home" => Self::DETAILS_MIN_WIDTH,
@@ -582,6 +587,27 @@ impl Desktop {
         } else {
             (process.create_time.0 > 0).then_some(process)
         };
+        let inspector = (!picked.group && process.create_time.0 > 0).then(|| {
+            self.details_icon_button(
+                "process-inspector",
+                "SearchIcon",
+                label("details.inspector.title"),
+                FrontendAction::Dialog(
+                    "inspector".into(),
+                    json!({
+                        "pid": process.pid,
+                        "createTime": process.create_time,
+                        "name": process.name,
+                    }),
+                ),
+                px(14.),
+                cx,
+            )
+            .child(crate::frontend::layout::anchor_probe(
+                "process-inspector",
+                self.nav.anchors.clone(),
+            ))
+        });
         let controls = div()
             .flex()
             .flex_col()
@@ -609,20 +635,22 @@ impl Desktop {
                     )),
             )
             .children(watch_target.map(|target| {
-                self.details_icon_button(
-                    "details-watch",
-                    "EyeIcon",
-                    label("history.watch.start"),
-                    FrontendAction::WatchProcess(json!({
-                        "op": "start",
-                        "pid": target.pid,
-                        "createTime": target.create_time.0,
-                        "name": target.name,
-                    })),
-                    px(14.),
-                    cx,
-                )
-                .child(self.watch_anchor("details-watch"))
+                let watch = self
+                    .details_icon_button(
+                        "details-watch",
+                        "EyeIcon",
+                        label("history.watch.start"),
+                        FrontendAction::WatchProcess(json!({
+                            "op": "start",
+                            "pid": target.pid,
+                            "createTime": target.create_time.0,
+                            "name": target.name,
+                        })),
+                        px(14.),
+                        cx,
+                    )
+                    .child(self.watch_anchor("details-watch"));
+                div().flex().gap(px(2.)).children(inspector).child(watch)
             }));
         let head = self.details_head(
             self.details_process_icon(process, window, cx),
@@ -968,13 +996,22 @@ impl Desktop {
         members: &[&argus_core::ProcessRow],
         cx: &Context<Self>,
     ) -> AnyElement {
+        const MAX_SHOWN: usize = 50;
         let p = self.nav.palette;
-        let mut sorted = members.to_vec();
-        sorted.sort_by(|a, b| {
+        let cmp = |a: &&argus_core::ProcessRow, b: &&argus_core::ProcessRow| {
             b.cpu
                 .total_cmp(&a.cpu)
                 .then_with(|| b.private_ws.cmp(&a.private_ws))
-        });
+                .then_with(|| a.pid.cmp(&b.pid))
+                .then_with(|| a.create_time.cmp(&b.create_time))
+        };
+        let total = members.len();
+        let mut sorted = members.to_vec();
+        if sorted.len() > MAX_SHOWN {
+            sorted.select_nth_unstable_by(MAX_SHOWN, cmp);
+            sorted.truncate(MAX_SHOWN);
+        }
+        sorted.sort_by(cmp);
         let mut list = div().flex().flex_col().gap(px(2.)).font_features(tabular());
         for member in sorted {
             let pid = member.pid;
@@ -1030,6 +1067,20 @@ impl Desktop {
                     this.act(FrontendAction::RevealProcess(target.clone()), window, cx)
                 }))
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation()),
+            );
+        }
+        if total > MAX_SHOWN {
+            list = list.child(
+                div()
+                    .px(px(8.))
+                    .py(px(4.))
+                    .text_size(theme::font(12.))
+                    .text_color(p.faint)
+                    .child(theme::counted(
+                        "history.table.rest",
+                        (total - MAX_SHOWN) as u64,
+                        &[],
+                    )),
             );
         }
         list.into_any_element()
@@ -1164,7 +1215,7 @@ impl Desktop {
             .child(controls)
     }
 
-    fn details_process_icon(
+    pub(in crate::frontend) fn details_process_icon(
         &self,
         process: &argus_core::ProcessRow,
         _window: &mut Window,

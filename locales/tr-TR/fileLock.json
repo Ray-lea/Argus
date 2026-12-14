@@ -1,0 +1,55 @@
+{
+  "title": "Dosyayı kullanan işlemler",
+  "intro": "Denetlemek için pencereye bir dosya veya klasör bırakın.",
+  "dropZone": "Dosyaları veya klasörleri pencereye bırakın ya da",
+  "pickFile": "Dosya seç",
+  "pickFolder": "Klasör seç",
+  "recheck": "Yeniden denetle",
+  "checking": "Denetleniyor…",
+  "error": {
+    "notFound": "Dosya veya klasör bulunamadı.",
+    "failed": "Denetim başarısız: {error}"
+  },
+  "none": "Bu dosyaları kullanan erişilebilir bir işlem bulunamadı.",
+  "found": {
+    "one": "Bu dosyaları veya klasörleri kullanan {count} işlem bulundu.",
+    "other": "Bu dosyaları veya klasörleri kullanan {count} işlem bulundu."
+  },
+  "kind": {
+    "service": "Hizmet",
+    "explorer": "Dosya Gezgini",
+    "console": "Konsol",
+    "critical": "Sistem için kritik"
+  },
+  "service": "{name} hizmeti",
+  "handleCount": {
+    "one": "{count} tanıtıcı",
+    "other": "{count} tanıtıcı"
+  },
+  "showProcess": "İşlemler'de göster",
+  "end": "Görevi sonlandır",
+  "checked": {
+    "one": "{count} dosya denetlendi. {handles}",
+    "other": "{count} dosya denetlendi. {handles}"
+  },
+  "handles": {
+    "service": {
+      "one": "Ayrıcalıklı hizmet {count} tanıtıcıyı denetledi.",
+      "other": "Ayrıcalıklı hizmet {count} tanıtıcıyı denetledi."
+    },
+    "local": {
+      "one": "{count} tanıtıcı yerel olarak denetlendi.",
+      "other": "{count} tanıtıcı yerel olarak denetlendi."
+    },
+    "unfinished": "Tanıtıcı sorgusu tamamlanmadı."
+  },
+  "incomplete": "Sonuçlar eksik. Erişilemeyen işlemler: {denied}; okunamayan tanıtıcılar: {skipped}; zaman aşımına uğrayan sorgular: {timeouts}. {limit}",
+  "limitReached": "Sorgu sınırına ulaşıldı.",
+  "serviceHint": "Daha fazla sistem işlemini denetlemek için Ayarlar'dan ayrıcalıklı hizmeti etkinleştirin.",
+  "unchecked": {
+    "one": "{count} diğer dosya denetlenemedi.",
+    "other": "{count} diğer dosya denetlenemedi."
+  },
+  "truncated": "Klasörde çok fazla dosya var; yalnızca ilk {count} tanesi denetlendi.",
+  "footerHint": "Korumalı işlemlerin dosya kullanımı sonuçlarda eksik olabilir."
+}

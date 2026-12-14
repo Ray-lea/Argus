@@ -86,6 +86,36 @@ impl Prefs {
             .unwrap_or(fallback)
     }
 
+    /// Current in-memory preference entries, including `migrations`.
+    pub fn values(&self) -> &BTreeMap<String, Value> {
+        &self.values
+    }
+
+    /// Replaces every preference in memory and queues an atomic store
+    /// replacement on the background writer thread, returning a channel that
+    /// receives the write outcome. Invalid keys are dropped.
+    pub fn replace(&mut self, mut values: BTreeMap<String, Value>) -> Receiver<io::Result<()>> {
+        values.retain(|key, _| self.store.valid_key(key));
+        self.values.clone_from(&values);
+        let (tx, rx) = mpsc::sync_channel(1);
+        if self
+            .writer
+            .send(Job::Replace(self.store.clone(), values, tx))
+            .is_err()
+        {
+            let (failed_tx, failed_rx) = mpsc::sync_channel(1);
+            let _ = failed_tx.send(Err(io::Error::other("preference writer unavailable")));
+            return failed_rx;
+        }
+        rx
+    }
+
+    /// Restores the in-memory map without writing to the store (used when a
+    /// `replace` failed on disk, leaving the store unchanged).
+    pub fn restore_in_memory(&mut self, values: BTreeMap<String, Value>) {
+        self.values = values;
+    }
+
     /// Runs the steps of `MIGRATIONS` this profile has not run yet: on the
     /// values read at the start now, and on the store by the count it holds
     /// when they are written (`Job::Migrate`).
@@ -163,9 +193,18 @@ fn run_steps(values: &mut BTreeMap<String, Value>) -> Vec<Change> {
     changes
 }
 
+type ReplaceOutcome = mpsc::SyncSender<io::Result<()>>;
+
 enum Job {
     /// A value to store, or none to remove the key.
     Set(Arc<dyn PreferenceStore>, Vec<Change>, u64, Sender<bool>),
+    /// Replaces all stored preference entries with the given map, removing any
+    /// keys absent from it, and reports the outcome directly to the caller.
+    Replace(
+        Arc<dyn PreferenceStore>,
+        BTreeMap<String, Value>,
+        ReplaceOutcome,
+    ),
     /// The steps of `MIGRATIONS` the store has yet to record, decided by the
     /// count it holds when written: what was read at the start may be
     /// nothing (the read failed), or out of date by then.
@@ -179,6 +218,9 @@ struct Batch {
     /// Steps of `MIGRATIONS` may be due (`Job::Migrate`): they go first,
     /// ahead of the changes chosen since the start.
     migrate: bool,
+    /// Whole-map replacement queued by `Job::Replace`, superseding any earlier
+    /// changes or migrations for this store.
+    replace: Option<(BTreeMap<String, Value>, Vec<ReplaceOutcome>)>,
     entries: Vec<Change>,
     reports: Vec<(u64, Sender<bool>)>,
 }
@@ -207,6 +249,41 @@ fn write_batch(store: &dyn PreferenceStore, migrate: bool, entries: &[Change]) -
     store.apply(changes)
 }
 
+fn replace_batch(
+    store: &dyn PreferenceStore,
+    mut target: BTreeMap<String, Value>,
+    after: &[Change],
+) -> io::Result<()> {
+    for (key, value) in after {
+        match value {
+            Some(v) => {
+                target.insert(key.clone(), v.clone());
+            }
+            None => {
+                target.remove(key);
+            }
+        }
+    }
+    let existing = store.load()?;
+    let mut changes: Vec<Change> = existing
+        .keys()
+        .filter(|key| !target.contains_key(*key))
+        .map(|key| (key.clone(), None))
+        .collect();
+    changes.extend(target.into_iter().map(|(key, value)| (key, Some(value))));
+    store.apply(changes)
+}
+
+fn clone_io_result(result: &io::Result<()>) -> io::Result<()> {
+    match result {
+        Ok(()) => Ok(()),
+        Err(error) => Err(match error.raw_os_error() {
+            Some(code) => io::Error::from_raw_os_error(code),
+            None => io::Error::new(error.kind(), error.to_string()),
+        }),
+    }
+}
+
 /// The preference writer: each wake-up takes every queued change and writes
 /// each store once.
 ///
@@ -227,31 +304,29 @@ fn writer() -> &'static Sender<Job> {
                     let mut batches: Vec<Batch> = Vec::new();
                     let mut flushed = Vec::new();
                     for job in std::iter::once(job).chain(receiver.try_iter()) {
-                        let (store, changes, migrate, report_id, report) = match job {
-                            Job::Set(store, changes, report_id, report) => {
-                                (store, changes, false, report_id, report)
-                            }
-                            Job::Migrate(store, report_id, report) => {
-                                (store, Vec::new(), true, report_id, report)
-                            }
+                        let store_ref = match &job {
+                            Job::Set(store, ..)
+                            | Job::Replace(store, ..)
+                            | Job::Migrate(store, ..) => store,
                             Job::Flush(done) => {
-                                flushed.push(done);
+                                flushed.push(done.clone());
                                 continue;
                             }
                         };
                         let index = match batches
                             .iter()
-                            .position(|batch| Arc::ptr_eq(&batch.store, &store))
+                            .position(|batch| Arc::ptr_eq(&batch.store, store_ref))
                         {
                             Some(index) => index,
                             None => {
                                 let kept = unsaved
                                     .iter()
-                                    .position(|kept| Arc::ptr_eq(&kept.store, &store))
+                                    .position(|kept| Arc::ptr_eq(&kept.store, store_ref))
                                     .map(|index| unsaved.swap_remove(index));
                                 batches.push(Batch {
-                                    store,
+                                    store: store_ref.clone(),
                                     migrate: kept.as_ref().is_some_and(|kept| kept.migrate),
+                                    replace: None,
                                     entries: kept
                                         .map(|kept| kept.entries.into_iter().collect())
                                         .unwrap_or_default(),
@@ -261,19 +336,61 @@ fn writer() -> &'static Sender<Job> {
                             }
                         };
                         let batch = &mut batches[index];
-                        batch.migrate |= migrate;
-                        batch.entries.extend(changes);
-                        if !batch.reports.iter().any(|(id, _)| *id == report_id) {
-                            batch.reports.push((report_id, report));
+                        match job {
+                            Job::Set(_, changes, report_id, report) => {
+                                batch.entries.extend(changes);
+                                if !batch.reports.iter().any(|(id, _)| *id == report_id) {
+                                    batch.reports.push((report_id, report));
+                                }
+                            }
+                            Job::Replace(_, values, reply) => {
+                                batch.migrate = false;
+                                batch.entries.clear();
+                                match &mut batch.replace {
+                                    Some((target, replies)) => {
+                                        *target = values;
+                                        replies.push(reply);
+                                    }
+                                    None => {
+                                        batch.replace = Some((values, vec![reply]));
+                                    }
+                                }
+                            }
+                            Job::Migrate(_, report_id, report) => {
+                                if batch.replace.is_none() {
+                                    batch.migrate = true;
+                                }
+                                if !batch.reports.iter().any(|(id, _)| *id == report_id) {
+                                    batch.reports.push((report_id, report));
+                                }
+                            }
+                            Job::Flush(_) => {}
                         }
                     }
                     for Batch {
                         store,
                         migrate,
+                        replace,
                         entries,
                         reports,
                     } in batches
                     {
+                        if let Some((target, replies)) = replace {
+                            let result = replace_batch(store.as_ref(), target, &entries);
+                            if let Err(error) = &result {
+                                log::warn!(
+                                    "native preferences replace failed: {}",
+                                    argus_core::diagnostics::failure(&error.to_string())
+                                );
+                            }
+                            for reply in replies {
+                                let _ = reply.send(clone_io_result(&result));
+                            }
+                            for (_, report) in reports {
+                                let _ = report.send(result.is_ok());
+                            }
+                            continue;
+                        }
                         let result = write_batch(store.as_ref(), migrate, &entries);
                         if let Err(error) = &result {
                             log::warn!(
@@ -575,5 +692,76 @@ mod tests {
         assert_eq!(outcomes.recv(), Ok(true));
         let saved = store.snapshot();
         assert_eq!(saved["services.filter"], "running");
+    }
+
+    #[test]
+    fn replace_removes_absent_keys_writes_new_ones_and_preserves_migration_rules() {
+        let initial = BTreeMap::from([
+            ("navPosition".into(), Value::from("top")),
+            ("netUnit".into(), Value::from("bits")),
+            (MIGRATED.into(), Value::from(MIGRATIONS.len())),
+        ]);
+        let store = MemoryStore::with(initial);
+        let mut prefs = Prefs::with_store(store.clone());
+        assert_eq!(prefs.values()["navPosition"], "top");
+
+        // Replace with an older profile lacking `migrations`, plus an invalid empty key.
+        let imported = BTreeMap::from([
+            ("".into(), Value::from("invalid")),
+            ("historyRange".into(), Value::from("7d")),
+            ("fontSize".into(), Value::from(15)),
+        ]);
+        let rx = prefs.replace(imported);
+        flush(Duration::from_secs(2));
+        assert!(rx.recv_timeout(Duration::from_secs(2)).unwrap().is_ok());
+        assert!(!prefs.values().contains_key(""));
+        assert!(!prefs.values().contains_key("navPosition"));
+        assert_eq!(prefs.values()["fontSize"], 15);
+        assert_eq!(store.snapshot().len(), 2);
+
+        // Next start runs missing migrations on the imported profile.
+        let mut restarted = Prefs::with_store(store.clone());
+        restarted.migrate();
+        flush(Duration::from_secs(2));
+        assert!(!store.snapshot().contains_key("historyRange"));
+        assert_eq!(store.snapshot()["fontSize"], 15);
+        assert_eq!(store.snapshot()[MIGRATED], MIGRATIONS.len());
+
+        // Replacing with a newer migration count preserves that count untouched.
+        let newer = BTreeMap::from([
+            ("historyRange".into(), Value::from("7d")),
+            (MIGRATED.into(), Value::from(MIGRATIONS.len() + 4)),
+        ]);
+        let rx = restarted.replace(newer);
+        flush(Duration::from_secs(2));
+        assert!(rx.recv_timeout(Duration::from_secs(2)).unwrap().is_ok());
+        let mut after_newer = Prefs::with_store(store.clone());
+        after_newer.migrate();
+        flush(Duration::from_secs(2));
+        assert_eq!(after_newer.get::<String>("historyRange", "1h".into()), "7d");
+        assert_eq!(after_newer.get::<usize>(MIGRATED, 0), MIGRATIONS.len() + 4);
+    }
+
+    #[test]
+    fn failed_replace_reports_error_and_does_not_overwrite_later_changes() {
+        let initial = BTreeMap::from([("navPosition".into(), Value::from("side"))]);
+        let store = MemoryStore::with(initial.clone());
+        let mut prefs = Prefs::with_store(store.clone());
+        let previous = prefs.values().clone();
+
+        store.fail_writes.store(true, Ordering::Release);
+        let rx = prefs.replace(BTreeMap::from([("fontSize".into(), Value::from(18))]));
+        flush(Duration::from_secs(2));
+        assert!(rx.recv_timeout(Duration::from_secs(2)).unwrap().is_err());
+        prefs.restore_in_memory(previous);
+        assert_eq!(store.snapshot(), initial);
+
+        // A subsequent ordinary change does not replay the aborted replacement.
+        store.fail_writes.store(false, Ordering::Release);
+        prefs.set("netUnit", "bits");
+        flush(Duration::from_secs(2));
+        assert_eq!(store.snapshot()["navPosition"], "side");
+        assert_eq!(store.snapshot()["netUnit"], "bits");
+        assert!(!store.snapshot().contains_key("fontSize"));
     }
 }

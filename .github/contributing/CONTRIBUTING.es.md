@@ -58,6 +58,8 @@ Consulte los tipos, ámbitos y ejemplos válidos en [commits y lanzamientos](../
 
 Los issues y solicitudes de cambios elaborados con asistencia de IA deben indicarlo en el cuerpo y especificar el modelo exacto y la versión utilizados. Tanto para redactar el texto como para escribir código o documentación, indique el nombre concreto del modelo y su versión; no escriba únicamente «AI» ni el nombre de una herramienta.
 
+Los issues generados únicamente por IA sin contexto, revisión humana ni una descripción clara de la situación concreta se cerrarán directamente.
+
 ## Licencia
 
 Las contribuciones enviadas a este repositorio se publican bajo la misma licencia que el proyecto: [GNU Affero General Public License v3.0 o posterior](../../LICENSE) (`AGPL-3.0-or-later`).

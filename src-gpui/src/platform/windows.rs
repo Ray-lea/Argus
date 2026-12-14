@@ -111,6 +111,10 @@ pub(crate) fn system_motion() -> bool {
 pub(crate) fn process_window(pid: u32) -> Option<argus_core::app_windows::ProcessWindow> {
     argus_core::app_windows::window(pid)
 }
+/// Placement of the taskbar window `handle`, or `None` once it has closed.
+pub(crate) fn window_state(handle: isize) -> Option<argus_core::app_windows::WindowState> {
+    argus_core::app_windows::window_state(handle)
+}
 /// Starts the crosshair window picker session on the main window.
 pub(crate) fn start_window_picker(host: &Host) {
     crate::window_picker::start(host);

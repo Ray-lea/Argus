@@ -81,6 +81,12 @@ impl VSyncProvider {
         }
     }
 
+    pub(crate) fn refresh_interval(&mut self) {
+        if let Ok(interval) = get_dwm_interval() {
+            self.driver.set_interval(interval);
+        }
+    }
+
     pub(crate) fn wait_for_vsync(&self) -> FrameRequestSource {
         let (tick, elapsed) = self.driver.wait(VSYNC_INTERVAL_THRESHOLD);
         let source = match tick {

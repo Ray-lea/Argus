@@ -18,7 +18,7 @@
     {"control":{"formValues":{"settingsSearch":"字体"},"pointerOutside":true},"inspect":"layout","label":"settings-search","expect":{"sections.settings":"language","sections.search.settings.sections":["language"],"sections.search.settings.cards":3},"capture":"settings-search-light"},
     {"control":{"formValues":{"settingsSearch":"托盘"},"pointerOutside":true},"inspect":"layout","label":"settings-search-multi","expect":{"sections.search.settings.sections":["startup","data","update"]}},
     {"control":{"clickAnchor":"settings-nav-data","pointerOutside":true},"inspect":"layout","label":"settings-search-jump","expect":{"sections.settings":"data"}},
-    {"control":{"keys":["escape"],"pointerOutside":true},"inspect":"layout","label":"settings-search-escape","expect":{"sections.settings":"language","sections.search.settings.sections":["language","startup","hotkey","privilege","motion","data","ai","rules","update"]}},
+    {"control":{"keys":["escape"],"pointerOutside":true},"inspect":"layout","label":"settings-search-escape","expect":{"sections.settings":"language","sections.search.settings.sections":["language","startup","hotkey","privilege","motion","data","ai","rules","update","transfer"]}},
     {"probe":"size 1700 900","wait":900,"inspect":"layout","label":"settings-wide","expect":{"sections.cards.settings.1":960},"capture":"settings-wide-light"},
     {"control":{"page":"components"},"inspect":"layout","label":"components-wide","expect":{"sections.cards.components.1":960}},
     {"control":{"theme":"dark"},"probe":"size 820 600","wait":900,"capture":"components-narrow-dark"}

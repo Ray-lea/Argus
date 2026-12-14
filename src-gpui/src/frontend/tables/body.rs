@@ -408,7 +408,11 @@ impl Frame {
             &self.origins,
             &self.widths,
             self.name,
-            x - lane.left,
+            if gpui_kit::gpui::is_right_to_left_interface() {
+                lane.left + lane.width - x
+            } else {
+                x - lane.left
+            },
             lane.offset.x,
         )
     }
@@ -599,6 +603,9 @@ impl Element for Cells {
         window: &mut Window,
         cx: &mut App,
     ) -> Self::PrepaintState {
+        // For a text audit: the cells take the width the user gives their
+        // column, and shorten what does not fit on purpose.
+        let role = window.set_audit_role(Some("cell"));
         let frame = self.frame.clone();
         let row = self.row;
         let scale = window.scale_factor();
@@ -611,7 +618,14 @@ impl Element for Cells {
         let name_width = snapped(frame.name).min(row_width);
         let rest = snapped(px(ROW_INSET * 2.));
         let list_right = (row_width - rest).max(name_width);
-        let after_name = point(px(name_width / scale), px(0.)) + bounds.origin;
+        // A right-to-left interface mirrors the row (`gpui::taffy`'s
+        // `argus_mirror`): the name on the right, the columns before it.
+        let mirrored = gpui_kit::gpui::is_right_to_left_interface();
+        let after_name = if mirrored {
+            bounds.origin + point(px((row_width - list_right) / scale), px(0.))
+        } else {
+            point(px(name_width / scale), px(0.)) + bounds.origin
+        };
         // The bounds of TableRowCells in the component: the viewport the
         // columns scroll in. Its cells take their height and place from these
         // bounds as they are; the virtual list before it went through its
@@ -628,7 +642,7 @@ impl Element for Cells {
         // them, the box around it and the empty column after it does, so the
         // column the list ends in shows on into that column's space.
         let clip = Bounds::new(
-            after_name,
+            if mirrored { bounds.origin } else { after_name },
             size(px((row_width - name_width) / scale), px(row_height / scale)),
         );
 
@@ -658,7 +672,12 @@ impl Element for Cells {
                 window,
                 cx,
             );
-            name.prepaint_at(bounds.origin, window, cx);
+            let name_origin = if mirrored {
+                bounds.origin + point(px((row_width - name_width) / scale), px(0.))
+            } else {
+                bounds.origin
+            };
+            name.prepaint_at(name_origin, window, cx);
         }
 
         // Each cell is a layout root of its own in the component: its place
@@ -667,11 +686,19 @@ impl Element for Cells {
         let cell_height = round_half_toward_zero(f32::from(list.size.height) * scale);
         // The component prepaints its cells inside the list's bounds, so their
         // hit areas and tooltips end where the list does, short of `clip`;
-        // only their paint reaches into the empty column.
-        let cells = window.with_content_mask(Some(ContentMask { bounds: list }), |window| {
+        // only their paint reaches into the empty column. The columns scroll
+        // across it, which a text audit is told (`with_scroll_mask`).
+        let across = point(true, false);
+        let list_mask = Some(ContentMask { bounds: list });
+        let cells = window.with_scroll_mask(list_mask, across, |window| {
             let mut drawn = Vec::with_capacity(cells.len());
             for (scrolled, cell) in cells {
-                let origin = list.origin + point(frame.origins[scrolled] + lane.offset.x, px(0.));
+                let along = frame.origins[scrolled] + lane.offset.x;
+                let origin = if mirrored {
+                    point(list.right() - along - frame.widths[scrolled], list.origin.y)
+                } else {
+                    list.origin + point(along, px(0.))
+                };
                 match cell {
                     Content::Text(mut cell) => {
                         let bounds = Bounds::new(
@@ -724,6 +751,7 @@ impl Element for Cells {
             }
             drawn
         });
+        window.set_audit_role(role);
         Drawn {
             name,
             lane: clip,

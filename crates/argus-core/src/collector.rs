@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 #[cfg(windows)]
 use crate::app_windows;
+use crate::app_windows::TaskbarWindow;
 use crate::diagnostics::sample_phase;
 #[cfg(windows)]
 use crate::diagnostics::startup_phase;
@@ -41,7 +42,7 @@ pub trait SystemSource {
     fn sessions(&mut self) -> Vec<LogonSession>;
 }
 
-/// Source of process rows, idle-cycle usage, and window ownership.
+/// Source of process rows, idle-cycle usage, and taskbar windows.
 pub trait ProcessSource {
     fn sample_started(&self) -> Option<Instant>;
     fn set_extra_counters(&mut self, rows: crate::ExtraCounters);
@@ -49,7 +50,7 @@ pub trait ProcessSource {
     fn prefetch(&mut self, _logical_cpus: u32) {}
     fn sample(&mut self, logical_cpus: u32, precise_idle_fraction: Option<f64>) -> Vec<ProcessRow>;
     fn cycle_usage(&self) -> Option<&CycleUsage>;
-    fn app_window_owners(&self) -> HashSet<u32>;
+    fn taskbar_windows(&self) -> Vec<TaskbarWindow>;
 }
 
 /// Source of per-process GPU engine activity and memory residency.
@@ -58,6 +59,16 @@ pub trait GpuSource {
     fn memory_available(&self) -> [bool; 2];
     fn unknown_adapters(&self) -> &HashSet<u64>;
     fn set_adapters(&mut self, adapters: GpuAdapters);
+    fn is_stopped(&self) -> bool {
+        false
+    }
+    /// Recreates the tracker when adapters appear after starting with none.
+    fn from_adapters(_adapters: GpuAdapters) -> Option<Self>
+    where
+        Self: Sized,
+    {
+        None
+    }
 }
 
 /// Source of device-level hardware telemetry and GPU adapter enumeration.
@@ -66,6 +77,9 @@ pub trait HardwareSource {
     fn gpu_node_engine(&self, luid: u64, node: u32) -> Option<usize>;
     fn refresh_gpus(&mut self, unknown: &HashSet<u64>);
     fn gpu_adapters(&self) -> GpuAdapters;
+    fn gpu_needs_refresh(&self) -> bool {
+        false
+    }
 }
 
 #[cfg(windows)]
@@ -140,8 +154,8 @@ impl ProcessSource for ProcessTracker {
         ProcessTracker::cycle_usage(self)
     }
 
-    fn app_window_owners(&self) -> HashSet<u32> {
-        sample_phase("app-windows", app_windows::owners)
+    fn taskbar_windows(&self) -> Vec<TaskbarWindow> {
+        sample_phase("app-windows", app_windows::windows)
     }
 }
 
@@ -162,6 +176,14 @@ impl GpuSource for GpuProcessTracker {
     fn set_adapters(&mut self, adapters: GpuAdapters) {
         GpuProcessTracker::set_adapters(self, adapters);
     }
+
+    fn is_stopped(&self) -> bool {
+        GpuProcessTracker::is_stopped(self)
+    }
+
+    fn from_adapters(adapters: GpuAdapters) -> Option<Self> {
+        GpuProcessTracker::new(adapters)
+    }
 }
 
 #[cfg(windows)]
@@ -180,6 +202,10 @@ impl HardwareSource for HardwareTracker {
 
     fn gpu_adapters(&self) -> GpuAdapters {
         HardwareTracker::gpu_adapters(self)
+    }
+
+    fn gpu_needs_refresh(&self) -> bool {
+        HardwareTracker::gpu_needs_refresh(self)
     }
 }
 
@@ -206,6 +232,10 @@ pub struct Snapshot {
     pub sessions: Vec<LogonSession>,
     /// Per-process network traffic is measured, locally or by the service.
     pub process_network: bool,
+    /// The windows the taskbar shows buttons for, front to back
+    /// (`app_windows::windows`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub windows: Vec<crate::app_windows::TaskbarWindow>,
 }
 
 /// Snapshot in progress whose integrated-GPU supplement is deferred until
@@ -234,6 +264,14 @@ pub struct CollectorWith<S, P, G, H> {
     gpus_enumerated: Option<Instant>,
     #[cfg(windows)]
     network: Option<NetworkTracker>,
+    #[cfg(windows)]
+    network_session_name: Option<String>,
+    #[cfg(windows)]
+    network_restart_at: Option<Instant>,
+    #[cfg(windows)]
+    network_started_at: Option<Instant>,
+    #[cfg(windows)]
+    network_restarts: u32,
     /// `GPU 0 - 3D` labels by adapter LUID and engine, shared by every process.
     engine_labels: HashMap<(u64, Arc<str>), Arc<str>>,
     engine_ids: HashMap<(u64, u32, u32), Arc<str>>,
@@ -265,6 +303,12 @@ impl Collector {
     pub fn enable_process_network(&mut self, session_name: &str) -> bool {
         if self.network.is_none() {
             self.network = NetworkTracker::start(session_name);
+            if self.network.is_some() {
+                self.network_session_name = Some(session_name.to_owned());
+                self.network_restart_at = None;
+                self.network_started_at = Some(Instant::now());
+                self.network_restarts = 0;
+            }
         }
         self.network.is_some()
     }
@@ -287,6 +331,14 @@ where
             gpus_enumerated: None,
             #[cfg(windows)]
             network: None,
+            #[cfg(windows)]
+            network_session_name: None,
+            #[cfg(windows)]
+            network_restart_at: None,
+            #[cfg(windows)]
+            network_started_at: None,
+            #[cfg(windows)]
+            network_restarts: 0,
             engine_labels: HashMap::new(),
             engine_ids: HashMap::new(),
             gpu_index: Vec::new(),
@@ -347,6 +399,39 @@ where
                 .is_some_and(|network| !network.is_active())
             {
                 self.network = None;
+                self.network_started_at = None;
+                if self.network_session_name.is_some() && self.network_restarts < 5 {
+                    let delay = match self.network_restarts {
+                        0 => Duration::from_secs(10),
+                        1 => Duration::from_secs(30),
+                        _ => Duration::from_secs(60),
+                    };
+                    self.network_restart_at = Some(Instant::now() + delay);
+                }
+            } else if self.network.is_some()
+                && self.network_restarts > 0
+                && self
+                    .network_started_at
+                    .is_some_and(|started| started.elapsed() >= Duration::from_secs(600))
+            {
+                // Sustained healthy ETW operation forgives earlier transient restarts.
+                self.network_restarts = 0;
+            }
+            if self.network.is_none()
+                && let Some(due) = self.network_restart_at
+                && Instant::now() >= due
+                && let Some(session_name) = self.network_session_name.as_deref()
+            {
+                self.network_restarts = self.network_restarts.saturating_add(1);
+                self.network = NetworkTracker::start(session_name);
+                if self.network.is_some() {
+                    self.network_restart_at = None;
+                    self.network_started_at = Some(Instant::now());
+                } else if self.network_restarts < 5 {
+                    self.network_restart_at = Some(Instant::now() + Duration::from_secs(60));
+                } else {
+                    self.network_restart_at = None;
+                }
             }
             if let Some(network) = &mut self.network {
                 network.apply_rates(&mut processes);
@@ -358,7 +443,8 @@ where
 
         let sessions = self.system.sessions();
 
-        let apps = self.processes.app_window_owners();
+        let windows = self.processes.taskbar_windows();
+        let apps: HashSet<u32> = windows.iter().map(|w| w.pid).collect();
         for p in &mut processes {
             p.app_window = apps.contains(&p.pid);
         }
@@ -387,24 +473,24 @@ where
             leaks: self.leaks.findings().to_vec(),
             sessions,
             process_network,
+            windows,
         })
     }
 
-    /// The counters named an adapter that no enumeration returned: a driver
-    /// update restarts an adapter under a new LUID, and an adapter can be
-    /// attached later. Enumerating again lets the performance page and the
-    /// processes follow from the next sample on; at most every 10 seconds.
+    /// Re-enumerates GPUs when PDH reports an unknown LUID (driver restart or
+    /// hot-plug), when an existing adapter stops answering (eGPU unplug / TDR),
+    /// or periodically when starting with zero hardware GPUs; at most every 10s.
     fn follow_gpu_changes(&mut self) {
         const INTERVAL: Duration = Duration::from_secs(10);
-        let Some(unknown) = self
+        let unknown = self
             .gpu_processes
             .as_ref()
             .map(G::unknown_adapters)
-            .filter(|unknown| !unknown.is_empty())
             .cloned()
-        else {
+            .unwrap_or_default();
+        if unknown.is_empty() && !self.hardware.gpu_needs_refresh() {
             return;
-        };
+        }
         if self
             .gpus_enumerated
             .is_some_and(|at| at.elapsed() < INTERVAL)
@@ -419,8 +505,12 @@ where
         self.engine_ids.clear();
         if adapters.listed.is_empty() {
             self.gpu_processes = None;
-        } else if let Some(tracker) = &mut self.gpu_processes {
+        } else if let Some(tracker) = &mut self.gpu_processes
+            && !tracker.is_stopped()
+        {
             tracker.set_adapters(adapters);
+        } else {
+            self.gpu_processes = G::from_adapters(adapters);
         }
     }
 
@@ -694,7 +784,7 @@ mod tests {
         started: Option<Instant>,
         extra: crate::ExtraCounters,
         rows: Vec<ProcessRow>,
-        owners: HashSet<u32>,
+        windows: Vec<TaskbarWindow>,
     }
 
     impl ProcessSource for FakeProcesses {
@@ -710,8 +800,8 @@ mod tests {
         fn cycle_usage(&self) -> Option<&CycleUsage> {
             None
         }
-        fn app_window_owners(&self) -> HashSet<u32> {
-            self.owners.clone()
+        fn taskbar_windows(&self) -> Vec<TaskbarWindow> {
+            self.windows.clone()
         }
     }
 
@@ -808,7 +898,18 @@ mod tests {
                     ..Default::default()
                 },
             ],
-            owners: HashSet::from([100]),
+            windows: vec![
+                TaskbarWindow {
+                    pid: 100,
+                    handle: 0x1001,
+                    title: "Documents".into(),
+                },
+                TaskbarWindow {
+                    pid: 100,
+                    handle: 0x1002,
+                    title: "Downloads".into(),
+                },
+            ],
         };
         let gpu = FakeGpu {
             usage: HashMap::from([(
@@ -862,6 +963,21 @@ mod tests {
         let bg = snap.processes.iter().find(|p| p.pid == 200).unwrap();
         assert!(app.app_window);
         assert!(!bg.app_window);
+        assert_eq!(
+            snap.windows,
+            vec![
+                TaskbarWindow {
+                    pid: 100,
+                    handle: 0x1001,
+                    title: "Documents".into(),
+                },
+                TaskbarWindow {
+                    pid: 100,
+                    handle: 0x1002,
+                    title: "Downloads".into(),
+                },
+            ]
+        );
         assert_eq!(app.gpu_engine.as_deref(), Some("GPU 0 - 3D"));
         assert_eq!(app.gpu_dedicated, Some(128 * 1024));
         assert_eq!(bg.gpu_dedicated, Some(0));

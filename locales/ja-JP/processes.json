@@ -536,6 +536,8 @@
     "bringToFront": "前面に表示",
     "restore": "元のサイズに戻す",
     "minimize": "最小化",
-    "maximize": "最大化"
+    "maximize": "最大化",
+    "close": "ウィンドウを閉じる",
+    "copyTitle": "タイトルをコピー"
   }
 }

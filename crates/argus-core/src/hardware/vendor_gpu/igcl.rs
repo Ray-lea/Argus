@@ -1,5 +1,6 @@
 //! Read-only IGCL telemetry and power APIs (Intel's igcl_api.h). Temperature,
-//! clocks and voltage do not require a power domain; no package-power guess.
+//! clocks and voltage do not require a power domain; no package-power guess,
+//! so processor graphics gets no IGCL power at all (see `Device::chip_energy`).
 
 mod telemetry;
 
@@ -104,6 +105,8 @@ struct Device {
     domain: Option<Domain>,
     telemetry_query: Retry,
     telemetry_version: u8,
+    /// Whether telemetry's GPU-chip energy measures the GPU alone.
+    chip_energy: bool,
     previous: Option<(f64, f64)>,
 }
 #[derive(Default)]
@@ -135,6 +138,15 @@ unsafe fn enumerate(query: Enum, parent: Handle) -> Option<Vec<Handle>> {
     handles.truncate(count as usize);
     handles.retain(|h| !h.is_null());
     Some(handles)
+}
+
+/// Intel processor graphics sits at 00:02.0 (as in `gpu::processor_graphics`).
+/// Its "GPU chip" is the whole processor: telemetry's GPU energy follows the
+/// package RAPL counter, CPU cores included (GitHub issue 406, Raptor Lake
+/// UHD 770). Nor does IGCL say what an integrated power domain would cover.
+/// Its power comes from RAPL PP1 (`Hardware::supplement_integrated_gpu`).
+fn processor_graphics(address: Pci) -> bool {
+    address == (0, 2, 0)
 }
 
 impl Igcl {
@@ -197,17 +209,6 @@ impl Igcl {
                 if pci(device, &mut props) != 0 || props.address.domain != 0 {
                     continue;
                 }
-                // IGCL 1.0 does not identify subdomain scopes. Only use a single
-                // domain; missing/ambiguous domains do not suppress telemetry.
-                let domain = domains
-                    .and_then(|query| enumerate(query, device))
-                    .filter(|domains| domains.len() == 1)
-                    .map(|domains| Domain {
-                        handle: domains[0],
-                        previous: None,
-                        energy_query: Retry::default(),
-                        limits_query: Retry::default(),
-                    });
                 let address = (
                     props.address.bus,
                     props.address.device,
@@ -216,12 +217,26 @@ impl Igcl {
                 if result.devices.iter().any(|d| d.pci == address) {
                     continue;
                 }
+                let chip_energy = !processor_graphics(address);
+                // IGCL 1.0 does not identify subdomain scopes. Only use a single
+                // domain; missing/ambiguous domains do not suppress telemetry.
+                let domain = domains
+                    .filter(|_| chip_energy)
+                    .and_then(|query| enumerate(query, device))
+                    .filter(|domains| domains.len() == 1)
+                    .map(|domains| Domain {
+                        handle: domains[0],
+                        previous: None,
+                        energy_query: Retry::default(),
+                        limits_query: Retry::default(),
+                    });
                 result.devices.push(Device {
                     pci: address,
                     handle: device,
                     domain,
                     telemetry_query: Retry::default(),
                     telemetry_version: 1,
+                    chip_energy,
                     previous: None,
                 });
             }
@@ -249,7 +264,7 @@ impl Queries {
             })
         });
         let mut reading = if let Some(data) = telemetry {
-            data.reading(&mut device.previous)
+            data.reading(device.chip_energy.then_some(&mut device.previous))
         } else {
             device.previous = None;
             Reading::default()
@@ -341,7 +356,7 @@ mod tests {
         };
         let mut counters = (0u64, 0u64);
         let mut device = Device {
-            pci: (0, 2, 0),
+            pci: (3, 0, 0),
             handle: std::ptr::null_mut(),
             domain: Some(Domain {
                 handle: (&raw mut counters).cast(),
@@ -351,6 +366,7 @@ mod tests {
             }),
             telemetry_query: Retry::default(),
             telemetry_version: 1,
+            chip_energy: true,
             previous: None,
         };
         let now = Instant::now();
@@ -359,6 +375,14 @@ mod tests {
         assert_eq!((reading.watts, reading.limit), (Some(25.0), Some(75.0)));
         assert!(matches!(reading.source, Some(GpuPowerSource::Igcl)));
         assert_eq!(reading.temperature, None);
+    }
+
+    #[test]
+    fn only_processor_graphics_is_denied_chip_energy() {
+        assert!(processor_graphics((0, 2, 0)));
+        for address in [(0, 1, 0), (0, 2, 1), (3, 0, 0), (4, 0, 0)] {
+            assert!(!processor_graphics(address));
+        }
     }
 
     #[test]

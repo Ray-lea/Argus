@@ -1,10 +1,11 @@
 {
-  "about": "在 309×312 逻辑像素的窗口中用 `rowMenu` 打开带已知路径的单进程菜单。用 `state.menuScroll` 检查滚动范围与视口，用 `menuWheel` 滚动到底，再用 `menuClick` 确认鼠标可打开末尾的“复制”子菜单。此步骤只使用模拟进程，不启动外部程序。",
-  "window": [309, 312],
+  "about": "在最小窗口（640×480 逻辑像素）中把界面放大到 150%（布局空间 427×320），用 `rowMenu` 打开带已知路径的单进程菜单。用 `state.menuScroll` 检查滚动范围与视口，用 `menuWheel` 滚动到底，再用 `menuClick` 确认鼠标可打开末尾的“复制”子菜单。此步骤只使用模拟进程，不启动外部程序。",
+  "window": [640, 480],
   "steps": [
     {
       "control": {
         "page": "processes",
+        "uiScale": 150,
         "view": "apps",
         "details": "closed",
         "motion": "off",
@@ -32,8 +33,8 @@
       "label": "overflow-menu",
       "expect": {
         "state.open": true,
-        "state.items.12": "打开文件位置",
-        "state.items.13": "复制",
+        "state.items.13": "打开文件位置",
+        "state.items.14": "复制",
         "state.menuScroll.withinViewport": true
       },
       "expectNot": { "state.menuScroll.maxY": 0 },
@@ -47,10 +48,10 @@
       "expectNot": { "state.menuScroll.offsetY": 0 }
     },
     {
-      "control": { "menuClick": { "surface": "menu", "index": 13 } },
+      "control": { "menuClick": { "surface": "menu", "index": 14 } },
       "inspect": "menu",
       "label": "bottom-menu-item-reachable-by-mouse",
-      "expect": { "state.open": true, "state.submenu": 13, "state.focus.in": "submenu" },
+      "expect": { "state.open": true, "state.submenu": 14, "state.focus.in": "submenu" },
       "capture": "bottom-menu-item"
     }
   ]

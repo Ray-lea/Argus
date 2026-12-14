@@ -119,6 +119,18 @@ pub(super) fn draw_raster(
             }
         }
     }
+    // Over the clock lines and under every series, as the page lays them out.
+    if plot.hatch.is_some() {
+        shapes.push(Shape::Hatch);
+    }
+    let texels = super::hatch::Texels {
+        start: plot.geometry_start,
+        span,
+        width: f32::from(size.width),
+        height,
+        left,
+        density,
+    };
     let drawn_phases = plot.phases.lock().unwrap_or_else(|e| e.into_inner());
     if cancelled.load(Ordering::Relaxed) {
         return None;
@@ -333,6 +345,17 @@ pub(super) fn draw_raster(
                         transform,
                         None,
                     ),
+                    Shape::Hatch => {
+                        if let Some(hatch) = &plot.hatch {
+                            super::hatch::paint(
+                                hatch,
+                                &texels,
+                                pixmap.data_mut(),
+                                pixel_width,
+                                first,
+                            );
+                        }
+                    }
                 }
             }
             if let Some((width, paint)) = &curve_fade

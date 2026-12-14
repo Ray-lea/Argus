@@ -1,6 +1,7 @@
 name: 读数异常 / Incorrect reading
 description: CPU、内存、磁盘、网络、GPU、传感器或进程的读数错误或缺失 / A CPU, memory, disk, network, GPU, sensor or process value is wrong or missing
-labels: ["bug"]
+labels: ["bug", "needs-triage"]
+type: Bug
 body:
   - type: markdown
     attributes:

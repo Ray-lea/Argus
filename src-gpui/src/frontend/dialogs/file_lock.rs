@@ -385,6 +385,19 @@ impl Desktop {
             let shell = self.held.desktop_shell.get();
             let restarting = self.overlay.busy.contains("explorer");
             let scroll = scrollbar::fresh_handle("lockers", self.overlay.lock_searches);
+            let process_index: Option<
+                HashMap<(u32, argus_core::ProcessBirthMs), &argus_core::ProcessRow>,
+            > = (lockers.len() > 4).then(|| {
+                self.snapshot
+                    .as_ref()
+                    .map(|s| {
+                        s.processes
+                            .iter()
+                            .map(|q| ((q.pid, q.create_time), q))
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            });
             // `.locker-list`: scrolls past 260 px and keeps its gutter.
             column = column.child(
                 div()
@@ -398,7 +411,16 @@ impl Desktop {
                     .flex_col()
                     .gap(px(4.))
                     .children(lockers.iter().enumerate().map(|(index, locker)| {
-                        self.locker_row(index, locker, shell, restarting, cx)
+                        let process = if let Some(index) = &process_index {
+                            index.get(&(locker.pid, locker.create_time)).copied()
+                        } else {
+                            self.snapshot.as_ref().and_then(|s| {
+                                s.processes.iter().find(|q| {
+                                    q.pid == locker.pid && q.create_time == locker.create_time
+                                })
+                            })
+                        };
+                        self.locker_row(index, locker, process, shell, restarting, cx)
                     }))
                     .child(scrollbar::scrollbar("lockers-scrollbar", &scroll, p.dark)),
             );
@@ -500,17 +522,13 @@ impl Desktop {
         &self,
         index: usize,
         locker: &Locker,
+        process: Option<&argus_core::ProcessRow>,
         shell: Option<&Identity>,
         restarting: bool,
         cx: &mut Context<Self>,
     ) -> Div {
         let p = self.nav.palette;
         let (pid, create_time) = (locker.pid, locker.create_time);
-        let process = self.snapshot.as_ref().and_then(|s| {
-            s.processes
-                .iter()
-                .find(|q| q.pid == pid && q.create_time == create_time)
-        });
         let action = locker_action(locker, shell, restarting);
         let kind = locker.kind.as_ref();
         let handles = locker.handle_count;
@@ -576,9 +594,11 @@ impl Desktop {
                     .flex_1()
                     .min_w_0()
                     .overflow_hidden()
-                    .child(div().child(description))
+                    .child(div().min_w_0().truncate().child(description))
                     .child(
                         div()
+                            .min_w_0()
+                            .truncate()
                             .text_size(theme::font(12.))
                             .text_color(p.faint)
                             .child(identity),
@@ -591,6 +611,8 @@ impl Desktop {
                         |d, path| {
                             d.child(
                                 div()
+                                    .min_w_0()
+                                    .truncate()
                                     .text_size(theme::font(12.))
                                     .text_color(p.faint)
                                     .child(path.to_owned()),

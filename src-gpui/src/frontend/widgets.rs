@@ -730,7 +730,7 @@ impl Desktop {
                 .absolute()
                 .top(px(1.))
                 .bottom(px(1.))
-                .left(px(x))
+                .left_at(px(x))
                 .w(px(width + 2.))
                 .rounded(px(5.))
                 .border_1()
@@ -1107,7 +1107,7 @@ impl Desktop {
                 rest
             }
         };
-        div()
+        let caps = div()
             .flex()
             .items_center()
             .gap(px(4.))
@@ -1125,8 +1125,8 @@ impl Desktop {
                     .text_color(tint(if off { p.muted } else { p.ink }))
                     .whitespace_nowrap()
                     .child(key.clone())
-            }))
-            .into_any_element()
+            }));
+        physical(caps).into_any_element()
     }
 
     /// The indeterminate ring (`.spinner`): a faint track and an accent arc.
@@ -1253,6 +1253,27 @@ impl Desktop {
         self.select_with(
             id, name, options, selected, false, false, superseded, None, pick, cx,
         )
+    }
+
+    /// Any other control of a setting that another one overrides for now,
+    /// as `select_superseded` draws a drop-down: faded while `superseded`,
+    /// at full strength under the pointer, and still taking a choice.
+    pub(in crate::frontend) fn superseded(
+        &self,
+        id: impl Into<SharedString>,
+        control: AnyElement,
+        superseded: bool,
+    ) -> AnyElement {
+        if !superseded {
+            return control;
+        }
+        let id: SharedString = id.into();
+        div()
+            .id(SharedString::from(format!("{id}-superseded")))
+            .opacity(SUPERSEDED_OPACITY)
+            .hover(|s| s.opacity(1.))
+            .child(control)
+            .into_any_element()
     }
 
     /// `select_superseded` for options that may change while the list is
@@ -1736,14 +1757,14 @@ impl Desktop {
             let hidden = if up { px(height) - clip } else { px(0.) };
             div()
                 .absolute()
-                .left(left)
+                .left_at(left)
                 .top(top + hidden)
                 .h(clip)
                 .overflow_hidden()
                 .child(list.mt(px(-f32::from(hidden))))
                 .into_any_element()
         } else {
-            list.absolute().left(left).top(top).into_any_element()
+            list.absolute().left_at(left).top(top).into_any_element()
         };
         Some(
             deferred(

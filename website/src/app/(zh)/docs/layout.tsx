@@ -81,6 +81,13 @@ export default function Layout({ children }: { children: ReactNode }) {
             },
             {
               type: "icon",
+              text: "English",
+              label: "English documentation",
+              url: "/en/docs/",
+              icon: <DocIcon name="Languages" />,
+            },
+            {
+              type: "icon",
               text: "GitHub",
               label: "GitHub 仓库",
               url: repo,

@@ -2,7 +2,7 @@
 //! (the tray's is on the Components page), freeing memory while the window
 //! is hidden, the byte and network units and clearing the history. The
 //! history's own cards are in `history::settings`.
-use super::super::section_rail::SectionCard;
+use super::super::section_rail::{SectionCard, folding};
 use super::*;
 use crate::frontend::units::{self, ByteUnit, ByteUnitExt, MEGA};
 use crate::settings::Settings;
@@ -60,6 +60,7 @@ impl Desktop {
             "minimizedInterval",
             "MinimizeIcon",
             "minimized",
+            window,
             cx,
         ));
         let minutes = self.release_hidden_minutes();
@@ -245,22 +246,41 @@ impl Desktop {
     /// A background interval's card. While the interval does not apply (the
     /// desktop or taskbar monitor keeps sampling at the refresh interval,
     /// `shell::sampling_state`), its drop-down is faded and a note under the
-    /// description says which monitor and how often it samples instead.
+    /// description says which monitor and how often it samples instead. The
+    /// note unfolds and folds away as a monitor turns on and off, saying
+    /// what it said last while it goes.
     pub(in crate::frontend) fn background_card(
         &self,
         place: &str,
         id: &str,
         glyph: &str,
         away: &'static str,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> SectionCard {
         let superseded = self.background_superseded(away);
         let select = self.background_select(place, away, superseded.is_some(), cx);
         let title = label(&format!("settings.data.{away}.title"));
         let desc_text = label(&format!("settings.data.{away}.desc"));
-        let desc = div()
-            .child(desc_text.clone())
-            .children(superseded.map(|monitors| self.background_pace_note(monitors)));
+        let note = SharedString::from(format!("{place}-{id}-pace"));
+        let last = window
+            .use_keyed_state(SharedString::from(format!("{note}-last")), cx, |_, _| {
+                Cell::new((false, true))
+            })
+            .read(cx);
+        let monitors = superseded
+            .inspect(|&now| last.set(now))
+            .unwrap_or(last.get());
+        let note = folding(
+            note,
+            superseded.is_some(),
+            0,
+            0.,
+            self.background_pace_note(monitors),
+            window,
+            cx,
+        );
+        let desc = div().child(desc_text.clone()).children(note);
         SectionCard::new(
             self.setting(
                 id,
@@ -299,7 +319,7 @@ impl Desktop {
         };
         let p = self.nav.palette;
         div()
-            .mt(px(6.))
+            .pt(px(6.))
             .flex()
             .gap(px(6.))
             .text_color(p.ink)

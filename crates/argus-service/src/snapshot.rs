@@ -60,6 +60,7 @@ impl<T: Send + Sync + 'static> Reader<T> {
         let thread = std::thread::Builder::new()
             .name(name.into())
             .spawn(move || {
+                argus_core::privilege::lower_current_thread_priority();
                 let mut source = make();
                 let mut next = Instant::now();
                 loop {
@@ -216,8 +217,8 @@ impl<T: Send + Sync + 'static> Reader<T> {
 }
 
 impl<T> Reader<T> {
-    fn stop(&self) {
-        self.shared.0.lock().unwrap().stop = true;
+    pub(crate) fn stop(&self) {
+        self.shared.0.lock().unwrap_or_else(|e| e.into_inner()).stop = true;
         self.shared.1.notify_all();
     }
 }

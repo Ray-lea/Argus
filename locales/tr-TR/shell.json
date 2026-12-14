@@ -1,0 +1,129 @@
+{
+  "loadingProcesses": "İşlemler okunuyor…",
+  "nav": {
+    "expand": "Gezinmeyi genişlet",
+    "collapse": "Gezinmeyi daralt",
+    "resize": "Gezinmeyi yeniden boyutlandır"
+  },
+  "page": {
+    "processes": "İşlemler",
+    "performance": "Performans",
+    "services": "Hizmetler",
+    "startup": "Başlangıç",
+    "network": "Bağlantılar",
+    "history": "Geçmiş",
+    "components": "Bileşenler",
+    "settings": "Ayarlar",
+    "about": "Hakkında"
+  },
+  "pageTitle": "{page} (Ctrl+{key})",
+  "elevation": {
+    "admin": "Yönetici",
+    "adminHint": "Argus yönetici olarak çalışıyor; neredeyse tüm işlemleri görüntüleyip sonlandırabilir",
+    "service": "Ayrıcalıklı hizmet",
+    "serviceHint": "Argus standart kullanıcı olarak çalışıyor; yönetici hakları gerektiren işleri ayrıcalıklı hizmet yürütüyor",
+    "standard": "Standart kullanıcı",
+    "standardHint": "Bazı sistem işlemlerini okumak veya sonlandırmak için yönetici hakları gerekir"
+  },
+  "interval": {
+    "label": "Yenileme hızı",
+    "option": "Her {seconds} sn"
+  },
+  "background": {
+    "confirm": {
+      "minimized": {
+        "title": "Simge durumundayken daha sık yenilensin mi?",
+        "body": "Penceresi simge durumundayken Argus, tüm işlemlerden ve sensörlerden her {seconds} saniyede bir örnek alacak. 5 saniyenin altındaki aralıklar, özellikle pille çalışırken CPU kullanımını ve güç tüketimini belirgin şekilde artırır. Geçmiş ve kurallar varsayılan 5 saniyede sorunsuz çalışır."
+      },
+      "tray": {
+        "title": "Sistem tepsisindeyken daha sık yenilensin mi?",
+        "body": "Sistem tepsisinde gizliyken Argus, tüm işlemlerden ve sensörlerden her {seconds} saniyede bir örnek alacak. 5 saniyenin altındaki aralıklar, özellikle pille çalışırken CPU kullanımını ve güç tüketimini belirgin şekilde artırır. Geçmiş ve kurallar varsayılan 5 saniyede sorunsuz çalışır."
+      },
+      "accept": "Yine de {seconds} sn kullan"
+    },
+    "notice": {
+      "minimized": "Pencere simge durumundayken Argus, kaynak tasarrufu için her {from} sn yerine her {to} sn'de bir yenilendi.",
+      "tray": "Argus sistem tepsisindeyken, kaynak tasarrufu için her {from} sn yerine her {to} sn'de bir yenilendi.",
+      "adjust": "Ayarla",
+      "quiet": "Bana hatırlatma"
+    }
+  },
+  "pause": "Güncellemeleri duraklat",
+  "resume": "Güncellemeleri sürdür",
+  "window": {
+    "onTop": "Her zaman üstte",
+    "onTopOff": "Her zaman üstte'yi kapat"
+  },
+  "more": {
+    "label": "Diğer eylemler",
+    "runTask": "Yeni görev çalıştır…",
+    "fileLock": "Bir dosyayı kullanan işlemleri bul…",
+    "fileLockDetail": "Ya da dosyaları bırakın",
+    "exportCsv": "Geçerli sayfayı CSV olarak dışa aktar…",
+    "csvFile": "CSV dosyaları",
+    "csvSaved": "CSV dosyası dışa aktarıldı.",
+    "csvFailed": "CSV dosyası kaydedilemedi. Klasörün yazılabilir olduğunu ve dosyanın kullanımda olmadığını denetleyin.",
+    "csvRows": {
+      "one": "{count} satır",
+      "other": "{count} satır"
+    }
+  },
+  "details": {
+    "label": "Ayrıntılar bölmesi",
+    "mode": {
+      "open": "Her zaman göster",
+      "auto": "Bir işlem seçildiğinde göster",
+      "closed": "Gizle"
+    },
+    "current": "Ayrıntılar bölmesi: {mode}",
+    "next": "“{mode}” için tıklayın; seçmek için sağ tıklayın"
+  },
+  "search": {
+    "processes": "Ad, PID, yol veya hizmet ara",
+    "clear": "Aramayı temizle"
+  },
+  "viewMode": {
+    "apps": {
+      "label": "Uygulamalar"
+    },
+    "tree": {
+      "label": "Ağaç"
+    },
+    "list": {
+      "label": "Liste"
+    }
+  },
+  "status": {
+    "threads": "İş parçacıkları",
+    "handles": "Tanıtıcılar",
+    "cached": "Önbellekte",
+    "pagedPool": "Disk belleğine alınan havuz",
+    "uptime": "Çalışma süresi",
+    "orderHeld": "Sıralama duraklatıldı",
+    "orderHeldHint": "İşaretçi işlem listesinin üzerinde: değerler güncellenirken satırlar yerinde kalır ve işaretçi listeden ayrılınca yeniden sıralanır.",
+    "paused": "Güncellemeler duraklatıldı",
+    "holdHint": "Kısa süreliğine duraklatmak için İşlemler veya Performans sayfasında Ctrl tuşunu basılı tutun",
+    "interval": "Her {seconds} sn'de güncellenir",
+    "version": "v{version}",
+    "versionHint": "Argus {version} · {build}\nBu sürümdeki yenilikleri görmek için tıklayın; sürüm numarasını kopyalamak için sağ tıklayın"
+  },
+  "star": {
+    "title": "Argus'a GitHub'da yıldız verin",
+    "body": "Argus ücretsiz ve açık kaynaklıdır. GitHub'da verilen bir yıldız, daha fazla kişinin onu bulmasına ve geliştirmenin sürmesine yardımcı olur.",
+    "open": "GitHub'da yıldız ver",
+    "quiet": "Bana hatırlatma",
+    "off": "Yıldız hatırlatıcısı kapatıldı. Ayarlar'dan yeniden açılabilir.",
+    "settings": "Ayarlar'ı aç"
+  },
+  "portable": {
+    "title": "Bu, taşınabilir sürüm",
+    "body": "Uygulama içi güncellemesi, Başlat menüsü kısayolu veya kaldırma girdisi yoktur ve ayrıcalıklı hizmeti ya da Görev Yöneticisi değiştirmesini Argus ile birlikte güncellemez. Günlük kullanım için yüklü sürüm önerilir; mevcut ayarlar ve geçmiş korunur.",
+    "website": "Web sitesinden indir",
+    "github": "GitHub'dan indir"
+  },
+  "pickWindow": {
+    "label": "Pencerenin işlemini bul",
+    "hint": "Basılı tutup bir pencerenin üzerine sürükleyin, ardından işlemini bulmak için bırakın",
+    "dragNotice": "Artı imlecini basılı tutup hedef pencerenin üzerine sürükleyin, ardından işlemini bulmak için bırakın."
+  }
+}

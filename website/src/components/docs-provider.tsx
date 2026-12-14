@@ -22,16 +22,16 @@ const DOCS_SEARCH = { SearchDialog: DocsSearch };
 const DOCS_COMPONENTS = { Link: DocsLink };
 const DOCS_I18N = { locale: "zh", translations: chineseDocsLabels };
 
-// Mounts Fumadocs' RootProvider strictly inside /docs/** so marketing pages
+// Mounts Fumadocs' RootProvider strictly inside /docs/** and /en/docs/** so marketing pages
 // never download @base-ui/react or fumadocs-ui on initial load.
-export function DocsProvider({ children }: { children: ReactNode }) {
+export function DocsProvider({ children, lang = "zh" }: { children: ReactNode; lang?: "zh" | "en" }) {
   const { setDocsOwned } = useSiteSearch();
   useEffect(() => {
     setDocsOwned(true);
     return () => setDocsOwned(false);
   }, [setDocsOwned]);
   return (
-    <RootProvider theme={DOCS_THEME} search={DOCS_SEARCH} components={DOCS_COMPONENTS} i18n={DOCS_I18N}>
+    <RootProvider theme={DOCS_THEME} search={DOCS_SEARCH} components={DOCS_COMPONENTS} i18n={lang === "zh" ? DOCS_I18N : undefined}>
       <DocsProseDelegate />
       {children}
     </RootProvider>

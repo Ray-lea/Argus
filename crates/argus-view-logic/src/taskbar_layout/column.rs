@@ -2,7 +2,7 @@
 //! short lines across the taskbar's width, its name over its value, in each
 //! of the four styles:
 //!
-//! - labels: the name in its device's colour over the value;
+//! - labels: the name over the value;
 //! - figures: the same, the figure larger;
 //! - curves: a tile per reading, its name and value over its recent curve;
 //! - capsules: a capsule per reading, a dot in its device's colour before
@@ -479,13 +479,13 @@ impl<F: Fonts> Column<'_, F> {
                 size: fit.size,
                 value: true,
                 paint,
-                shade: Shade::Full,
+                shade: cell.value_shade(),
             });
         } else {
             figure(
                 &mut self.runs,
                 fonts,
-                &cell.value,
+                cell,
                 right,
                 baseline,
                 fit.size,
@@ -517,7 +517,7 @@ impl<F: Fonts> Column<'_, F> {
         self.y += height;
     }
 
-    /// A pair of rates, each under its arrow in its device's colour, a
+    /// A pair of rates, each under its arrow, a
     /// little apart.
     fn rates(&mut self, group: &Group, sizes: Sizes) {
         for (row, cell) in group.cells.iter().enumerate() {
@@ -563,7 +563,7 @@ impl<F: Fonts> Column<'_, F> {
         self.light(group, rect, Shape::Button);
     }
 
-    /// Labels: a name in its device's colour over its value. The padding
+    /// Labels: a name over its value. The padding
     /// at the column's ends.
     fn labels(&mut self, groups: &[Group]) -> i32 {
         let sizes = self.sizes(12., 14., 11., 14.);
@@ -583,8 +583,6 @@ impl<F: Fonts> Column<'_, F> {
             let top = self.y;
             match group.cells.as_slice() {
                 [cell] => {
-                    // A reading of no device (an uptime) has no colour to
-                    // take: its name stays a plain one's quieter ink.
                     let (paint, shade) = label_paint(self.look, group.tone);
                     let name = Name {
                         text: cell.tag_after(before),
@@ -604,7 +602,7 @@ impl<F: Fonts> Column<'_, F> {
         pad
     }
 
-    /// Figures: a small name in its device's colour over a large figure; a
+    /// Figures: a small name over a large figure; a
     /// pair of rates as labels set them. The padding at the column's ends.
     fn figures(&mut self, groups: &[Group]) -> i32 {
         // A large figure is set up to a fifth smaller to keep its unit
@@ -627,7 +625,6 @@ impl<F: Fonts> Column<'_, F> {
             let top = self.y;
             match group.cells.as_slice() {
                 [cell] => {
-                    // In its device's colour even when the value is amber.
                     let (lbl_paint, lbl_shade) = label_paint(self.look, group.tone);
                     let name = Name {
                         text: cell.tag(),
@@ -726,8 +723,7 @@ impl<F: Fonts> Column<'_, F> {
             }
             let top = self.y;
             self.y += ends;
-            // The dot marks the device, as a name does: in its colour even
-            // when the value is amber.
+            // The dot keeps the device's colour even when the value is amber.
             let paint = Paint::Tone(group.tone);
             let dot = match group.cells.as_slice() {
                 [cell] => {

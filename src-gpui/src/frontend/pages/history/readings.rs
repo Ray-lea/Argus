@@ -4,7 +4,7 @@
 use super::series::{Part, Points, nice_top};
 use crate::frontend::charts;
 use crate::frontend::theme::{self, Palette, label};
-use crate::frontend::units::{ByteUnit, GIGA, KILO, MEGA};
+use crate::frontend::units::{ByteUnit, GIGA, KILO, MEGA, TERA};
 use argus_core::tr;
 use gpui_kit::gpui::Hsla;
 
@@ -307,9 +307,11 @@ impl Reading {
     fn byte_power(&self, value: f64) -> Option<usize> {
         let units = ByteUnit::current();
         match self.unit {
+            Unit::Rate | Unit::NetworkRate if value >= units.multiple(TERA) => Some(TERA),
             Unit::Rate | Unit::NetworkRate if value >= units.multiple(GIGA) => Some(GIGA),
             Unit::Rate | Unit::NetworkRate if value >= units.multiple(MEGA) => Some(MEGA),
             Unit::Rate | Unit::NetworkRate => Some(KILO),
+            Unit::Bytes if value >= units.multiple(TERA) => Some(TERA),
             Unit::Bytes if value >= units.multiple(GIGA) => Some(GIGA),
             Unit::Bytes => Some(MEGA),
             _ => None,

@@ -34,7 +34,7 @@ impl Desktop {
         if settings_edit::rule_shown_now(&self.held.settings.rules, &name, in_flight).is_some() {
             self.overlay.errors.insert(
                 "ruleDraft".into(),
-                tr!("settings.rules.exists", name = name),
+                tr!("settings.rules.exists", name = name).into(),
             );
             cx.notify();
             return;
@@ -118,7 +118,10 @@ impl Desktop {
                 self.glyph("BoltIcon"),
                 label("settings.rules.title"),
                 Some(label("settings.rules.desc").into_any_element()),
-                self.overlay.errors.get("ruleDraft").cloned(),
+                self.overlay
+                    .errors
+                    .get("ruleDraft")
+                    .map(|error| error.text.clone().into_any_element()),
                 vec![add],
             ),
             [

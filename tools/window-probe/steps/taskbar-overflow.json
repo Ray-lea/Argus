@@ -1,5 +1,5 @@
 {
-  "about": "在缩短的替身任务栏上（测试控制 `taskbarLength`，600 逻辑像素）核对任务栏监控放不下全部读数时的显示：只显示放得下的完整读数，且总是按顺序的前几项（排在未显示读数之后的单值读数不补进前面的列），其后的“+N”计数其余读数，检查字段 `monitors.taskbarCut` 按显示顺序列出未显示的读数。测试控制 `taskbarCard` 如同指针停在任务栏监控上，打开列出未显示读数及其数值的卡片（`tray.cut`）；随后打开任务栏监控的面板（`taskbarPanel`）即取代卡片，面板中未显示的读数为虚线框并带“未显示”（`monitors.taskbarPanel` 各项的 `cut`），读数上方另有说明。依次捕获四种样式、单行标签与左侧垂直任务栏（`taskbarEdge`）上的“+N”，以及深浅主题下的卡片与面板；再以 98 项读数（含 80 项不在场的磁盘）、20 号界面字号，在测试控制 `taskbarWork` 设定的 600 逻辑像素高的工作区中打开高过工作区的卡片（结果与运行测试的显示器无关），核对卡片限在工作区内（`tray.inWork`）、列表可滚动（`tray.cutScrolls`），以 `taskbarCardWheel` 向下滚动到底后最后一项读数完整可见（`tray.cutEnd`）。替身任务栏恢复原长后全部读数放得下，`monitors.taskbarCut` 为空，`taskbarCard` 也不再打开卡片。替身任务栏的颜色随系统的任务栏，不随应用主题。",
+  "about": "在缩短的替身任务栏上（测试控制 `taskbarLength`，600 逻辑像素）核对任务栏监控放不下全部读数时的显示：只显示放得下的完整读数，且总是按顺序的前几项（排在未显示读数之后的单值读数不补进前面的列），其后的“+N”计数其余读数，检查字段 `monitors.taskbarCut` 按显示顺序列出未显示的读数。测试控制 `taskbarCard` 如同指针停在任务栏监控上，打开列出未显示读数及其数值的卡片（`tray.cut`）；随后打开任务栏监控的面板（`taskbarPanel`）即取代卡片，面板中未显示的读数为虚线框并带“未显示”（`monitors.taskbarPanel` 各项的 `cut`），读数上方另有说明。依次捕获四种样式、单行标签与左侧垂直任务栏（`taskbarEdge`）上的“+N”，以及深浅主题下的卡片与面板；再以 98 项读数（含 80 项不在场的磁盘）、20 号界面字号，在测试控制 `taskbarWork` 设定的 600 逻辑像素高的工作区中打开高过工作区的卡片（结果与运行测试的显示器无关），核对卡片限在工作区内（`tray.inWork`）、列表可滚动（`tray.cutScrolls`），以 `taskbarCardWheel` 向下滚动到底后最后一项读数完整可见（`tray.cutEnd`）。替身任务栏恢复原长后全部读数放得下，`monitors.taskbarCut` 为空，`taskbarCard` 也不再打开卡片。最后以 20 号界面字号在同样 600 逻辑像素高的工作区中打开任务栏监控的面板，核对面板限在工作区内（`tray.inWork`）、样式与读数部分可滚动而底部按钮保持显示（`tray.monitorScrolls`，并捕获画面），恢复显示器的工作区与默认字号后面板不滚动。替身任务栏的颜色随系统的任务栏，不随应用主题。",
   "window": [1100, 900],
   "steps": [
     {"note":"nine readings on a stand-in 600 logical pixels long: the first five fit in three columns of labels, then +4; the disk's activity, which would share the third column, does not show while the network before it is left out"},
@@ -53,6 +53,15 @@
     {"control":{"taskbarCard":true},"wait":1000},
     {"inspect":"layout","label":"whole","expect":{"monitors.taskbarCut":[],"tray.cut":false}},
     {"captureWindow":{"name":"whole","class":"ArgusTestTaskbar"}},
+    {"note":"the panel at font size 20 in a work area 600 logical pixels tall, whatever the display: it stays inside the work area, its styles and readings scroll, and its buttons stay below them"},
+    {"control":{"taskbarWork":600,"preference":{"fontSize":20}},"wait":600},
+    {"control":{"taskbarPanel":"open"},"wait":1200,"captureFlyout":"panel-short-work"},
+    {"inspect":"layout","label":"panel-short-work","expect":{"tray.monitor":true,"tray.inWork":true,"tray.monitorScrolls":true}},
+    {"control":{"taskbarPanel":"close"},"wait":700},
+    {"control":{"taskbarWork":null,"preference":{"fontSize":13}},"wait":600},
+    {"control":{"taskbarPanel":"open"},"wait":1200},
+    {"inspect":"layout","label":"panel-whole","expect":{"tray.monitor":true,"tray.monitorScrolls":false}},
+    {"control":{"taskbarPanel":"close"},"wait":700},
     {"control":{"taskbarMonitor":{"enabled":false}},"wait":900}
   ]
 }

@@ -1,5 +1,5 @@
 {
-  "about": "用键盘操作进程页 CPU 列的表头菜单：打开菜单，核对各项（排序、隐藏与宽度，然后是“选择列…”“自动宽度”“全宽”和“恢复默认列”，菜单不再按分类列出各列），移到“选择列…”并按 Enter 打开对话框，逐步核对菜单的焦点与开合。",
+  "about": "用键盘操作进程页 CPU 列的表头菜单：打开菜单，核对各项（排序、隐藏与宽度，然后是“选择列…”“自动宽度”“全宽”和“恢复默认列”，菜单不再按分类列出各列），移到“选择列…”并按 Enter 打开对话框，逐步核对菜单的焦点与开合。随后在 CPU 表头上右击并从菜单隐藏该列，在同一位置再次右击时菜单对应此处现在的列；窄窗口横向滚动后，滚出视口的 PID 列不再留有表头位置（`inspect columns` 的 `bounds` 为 `null`），在它原来的位置右击时菜单同样对应此处现在的列。",
   "steps": [
     { "note": "Process page, sorted by name: the header menu of the CPU column." },
     { "control": { "page": "processes", "sort": "name", "pointerOutside": true } },
@@ -11,6 +11,29 @@
       "expect": { "state.focus.item.label": "选择列…" } },
     { "control": { "keys": ["enter"] }, "inspect": "menu", "label": "dialog",
       "expect": { "state.open": false }, "capture": "menu-dialog" },
+    { "control": { "keys": ["escape"] } },
+
+    { "note": "Hide CPU from the menu a right press on its header opens: a right press at the same place then has the menu of the column there now, not CPU's." },
+    { "control": { "pointer": { "at": "header:cpu", "event": "context" } }, "inspect": "menu", "label": "pointer-opened",
+      "expect": { "state.open": true, "state.items.2": "隐藏“CPU”列" } },
+    { "control": { "keys": ["down", "down"] }, "inspect": "menu", "label": "hide-focused",
+      "expect": { "state.focus.item.label": "隐藏“CPU”列" } },
+    { "control": { "keys": ["enter"] }, "inspect": "columns", "label": "cpu-hidden",
+      "expect": { "state.popup": false, "state.visible.2.key": "mem" } },
+    { "control": { "pointer": { "event": "context" } }, "inspect": "menu", "label": "after-hide",
+      "expect": { "state.open": true, "state.items.2": "隐藏“内存”列" }, "expectNot": { "state.items.2": "隐藏“CPU”列" },
+      "capture": "menu-after-hide" },
+    { "control": { "keys": ["escape"] } },
+
+    { "note": "A narrow window scrolled sideways: PID, out of view, keeps no place in the header, and a right press where it was has the menu of the column there now." },
+    { "control": { "preference": { "processColumnsReset": true }, "details": false } },
+    { "probe": "size 760 700", "wait": 1500 },
+    { "control": { "pointer": { "at": "header:pid", "event": "hover" } }, "inspect": "columns", "label": "narrow",
+      "expect": { "state.visible.1.key": "pid" }, "expectNot": { "state.visible.1.bounds": null, "state.scroll.maxX": 0 } },
+    { "control": { "wheel": { "x": 500, "y": 400, "linesX": -60 } }, "wait": 600, "inspect": "columns", "label": "sideways",
+      "expect": { "state.visible.1.key": "pid", "state.visible.1.bounds": null }, "expectNot": { "state.scroll.x": 0 } },
+    { "control": { "pointer": { "event": "context" } }, "inspect": "menu", "label": "sideways-menu",
+      "expect": { "state.open": true }, "expectNot": { "state.items.2": "隐藏“PID”列" }, "capture": "menu-sideways" },
     { "control": { "keys": ["escape"] } }
   ]
 }

@@ -9,6 +9,8 @@ pub(super) struct Update {
     pub badge: bool,
     pub generation: u64,
     pub closed: bool,
+    /// The icon is taken off the tray (`tray_visible` off) while Argus runs on.
+    pub hidden: bool,
     /// What the icon shows (`tray_icon`).
     pub look: crate::settings::TrayIcon,
     /// The runner's frame, wrapped into `tray_icon::FRAMES`.
@@ -52,9 +54,10 @@ struct State {
 
 /// How long the runner holds a frame at `load` percent: RunCat365's pace,
 /// `500 / max(1, load / 5)` ms, which tops out at 40 frames a second. Only
-/// the runner animates; every other look waits for a new sample.
+/// the runner animates, and only while it shows; every other look waits for
+/// a new sample.
 fn frame_interval(update: &Update) -> Option<Duration> {
-    if update.look != crate::settings::TrayIcon::Runner {
+    if update.look != crate::settings::TrayIcon::Runner || update.hidden {
         return None;
     }
     let rate = (f32::from(update.load.unwrap_or(0).min(100)) / 5.).max(1.);
@@ -84,6 +87,7 @@ impl Worker {
         std::thread::Builder::new()
             .name("argus-tray".into())
             .spawn(move || {
+                argus_core::privilege::lower_current_thread_priority();
                 let mut applied = 0;
                 let mut seen_epoch = 0;
                 let mut last_step = Instant::now();
@@ -183,6 +187,11 @@ impl Worker {
         state.update.memory = Some(memory);
         state.update.recent.rotate_left(1);
         *state.update.recent.last_mut().unwrap() = Some(load);
+        // A hidden icon keeps the readings for when it shows again, without
+        // waking the worker.
+        if state.update.hidden {
+            return;
+        }
 
         let icon_changed = match state.update.look {
             crate::settings::TrayIcon::Logo => false,
@@ -206,11 +215,16 @@ impl Worker {
         }
     }
 
-    /// The icon's look and whether the system tooltip shows.
-    pub fn style(&self, look: crate::settings::TrayIcon, tip: bool) {
+    /// Whether the icon shows, its look and whether the system tooltip shows.
+    pub fn style(&self, visible: bool, look: crate::settings::TrayIcon, tip: bool) {
         self.update(|state, epoch, _| {
-            if state.look == look && state.tip == tip {
+            if state.hidden != visible && state.look == look && state.tip == tip {
                 return false;
+            }
+            if state.hidden == visible {
+                state.hidden = !visible;
+                // The runner shown again starts its pace afresh.
+                *epoch = epoch.wrapping_add(1);
             }
             // A newly chosen runner starts from its first frame.
             if state.look != look {
@@ -236,9 +250,13 @@ impl Worker {
         });
     }
 
-    /// Shows a Windows notification from the icon, once.
+    /// Shows a Windows notification from the icon, once. A hidden icon
+    /// shows none, nor keeps it for when it shows again.
     pub fn notify(&self, title: &str, text: &str) {
         self.update(|state, _, _| {
+            if state.hidden {
+                return false;
+            }
             let number = state.notification.as_ref().map_or(0, |n| n.number) + 1;
             state.notification = Some(Notification {
                 number,
@@ -348,7 +366,7 @@ mod tests {
         for load in 0..=100 {
             worker.reading("19999", load, 0, load);
         }
-        worker.style(TrayIcon::Number, true);
+        worker.style(true, TrayIcon::Number, true);
         worker.taskbar(true);
         worker.badge(true);
         worker.notify("first", "text");
@@ -523,6 +541,43 @@ mod tests {
         frames.recv_timeout(Duration::from_secs(2)).unwrap();
         // Well past the runner's fastest frame: a still icon stays put.
         assert!(frames.recv_timeout(Duration::from_millis(200)).is_err());
+        worker.shutdown(Duration::from_secs(1));
+    }
+
+    #[test]
+    fn a_hidden_icon_stays_still_drops_notifications_and_shows_the_latest_reading_again() {
+        let (seen, writes) = mpsc::channel();
+        let worker = Worker::spawn(
+            Update {
+                look: TrayIcon::Runner,
+                load: Some(100),
+                hidden: true,
+                ..Update::default()
+            },
+            move |update| {
+                if !update.closed {
+                    let _ = seen.send(update);
+                }
+                true
+            },
+        )
+        .unwrap();
+        // The first write takes the icon off; the runner does not step.
+        assert!(writes.recv_timeout(Duration::from_secs(2)).unwrap().hidden);
+        assert!(writes.recv_timeout(Duration::from_millis(150)).is_err());
+        // Readings and notifications wake nothing while it is hidden.
+        worker.reading("Argus\nCPU 7%", 7, 0, 30);
+        worker.notify("update", "text");
+        assert!(writes.recv_timeout(Duration::from_millis(120)).is_err());
+        // Shown again: the latest reading, no notification from before.
+        worker.style(true, TrayIcon::Number, false);
+        let shown = writes.recv_timeout(Duration::from_secs(2)).unwrap();
+        assert!(!shown.hidden);
+        assert_eq!(
+            (shown.title.as_str(), shown.load),
+            ("Argus\nCPU 7%", Some(7))
+        );
+        assert!(shown.notification.is_none());
         worker.shutdown(Duration::from_secs(1));
     }
 

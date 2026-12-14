@@ -101,6 +101,9 @@ impl SettingsQueue {
                 Queued::Command(AppCommand::SetTaskbarMonitor(patch), _) => {
                     patch.clone().apply(&mut settings.taskbar_monitor);
                 }
+                Queued::Command(AppCommand::SetThresholds(patch), _) => {
+                    patch.clone().apply(&mut settings.thresholds);
+                }
                 _ => {}
             }
         }
@@ -535,6 +538,32 @@ mod tests {
                 "set_close_to_tray"
             ]
         );
+    }
+
+    #[test]
+    fn queued_threshold_is_visible_when_editing_the_other_limit() {
+        use crate::settings::{Limit, ThresholdsPatch};
+
+        let mut held = Settings::default();
+        let mut queue = SettingsQueue::default();
+        let high = Limit {
+            high: Some(75.),
+            ..Default::default()
+        };
+        queue.push(
+            AppCommand::SetThresholds(ThresholdsPatch {
+                limits: [("cpu".to_owned(), Some(high))].into(),
+                ..Default::default()
+            }),
+            RequestMeta::default(),
+        );
+        queue.apply_monitor_patches(&mut held);
+        let next = Limit {
+            critical: Some(95.),
+            ..held.thresholds.0["cpu"]
+        };
+        assert_eq!(next.high, Some(75.));
+        assert_eq!(queue.waiting(), 1);
     }
 
     #[test]

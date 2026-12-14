@@ -251,26 +251,12 @@ impl NativeTable {
                 ),
                 None => self.measured.clone(),
             };
-            let (first, count) = self
-                .list
-                .as_ref()
-                .map(|list| {
-                    let height = f32::from(list.bounds().size.height);
-                    (
-                        (f32::from(-list.offset().y).max(0.) / ROW_HEIGHT) as usize,
-                        if height > 0. {
-                            (height / ROW_HEIGHT).ceil() as usize + 4
-                        } else {
-                            64
-                        },
-                    )
-                })
-                .unwrap_or((0, 64));
+            let visible = self.visible_range();
             self.auto_widths.apply(
                 &fields,
                 widths::Contents {
                     rows: &self.rows,
-                    range: first..(first + count.min(96)).min(self.rows.len()),
+                    range: visible,
                     measured: &self.measured,
                     totals: &self.totals,
                     values: &mut self.cell_values,
@@ -615,15 +601,36 @@ impl NativeTable {
         }
         true
     }
+    fn visible_range(&self) -> std::ops::Range<usize> {
+        let (first, count) = self
+            .list
+            .as_ref()
+            .map(|list| {
+                let height = f32::from(list.bounds().size.height);
+                (
+                    (f32::from(-list.offset().y).max(0.) / ROW_HEIGHT) as usize,
+                    if height > 0. {
+                        (height / ROW_HEIGHT).ceil() as usize + 4
+                    } else {
+                        64
+                    },
+                )
+            })
+            .unwrap_or((0, 64));
+        let end = first.saturating_add(count.min(96)).min(self.rows.len());
+        first.min(end)..end
+    }
+
     /// What process column `key` takes to show every row in full: its width
     /// when fitted to its contents.
     pub(in crate::frontend) fn fit_width(&mut self, key: &str, cx: &App) -> Option<f32> {
         let field = self.fields.iter().find(|field| field.key == key)?.clone();
+        let visible = self.visible_range();
         Some(self.auto_widths.fit(
             &field,
             widths::Contents {
                 rows: &self.rows,
-                range: 0..0,
+                range: visible,
                 measured: &self.measured,
                 totals: &self.totals,
                 values: &mut self.cell_values,

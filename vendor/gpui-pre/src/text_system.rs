@@ -653,8 +653,14 @@ impl WindowTextSystem {
     }
 
     /// Changes whenever fonts are added, which can change how any text is shaped.
+    /// Argus patch: and whenever the interface changes direction, which can
+    /// change how a line is laid out (`line_layout::direction_generation`), as
+    /// in `LineLayoutCache::clear_if_font_generation_changed`.
     pub(crate) fn font_generation(&self) -> usize {
-        self.text_system.font_generation.load(Ordering::Acquire)
+        self.text_system
+            .font_generation
+            .load(Ordering::Acquire)
+            .wrapping_add(line_layout::direction_generation())
     }
 
     pub(crate) fn layout_index(&self) -> LineLayoutIndex {

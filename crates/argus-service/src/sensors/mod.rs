@@ -71,6 +71,13 @@ impl SensorMonitor {
             .unwrap_or_else(|| CpuSensors::unavailable(SensorState::Pending))
     }
 
+    pub fn shutdown(&self) {
+        self.reader.stop();
+        if let Some(package) = &self.package {
+            package.stop();
+        }
+    }
+
     #[cfg(test)]
     pub(crate) fn with_reader(read: impl FnMut() -> CpuSensors + Send + 'static) -> Self {
         Self {
@@ -419,6 +426,7 @@ mod tests {
             processes: vec![],
             sessions: Vec::new(),
             leaks: Vec::new(),
+            windows: Vec::new(),
             process_network: false,
         }
     }
@@ -582,6 +590,7 @@ mod tests {
             processes: vec![],
             sessions: Vec::new(),
             leaks: Vec::new(),
+            windows: Vec::new(),
             process_network: false,
         };
         client.enrich(&mut snapshot, true, SECOND, SECOND);
@@ -708,6 +717,7 @@ mod tests {
             processes: vec![],
             sessions: Vec::new(),
             leaks: Vec::new(),
+            windows: Vec::new(),
             process_network: false,
         };
         snapshot.hardware.power.package = Some(99.0);
@@ -795,6 +805,7 @@ mod tests {
             processes: vec![],
             sessions: Vec::new(),
             leaks: Vec::new(),
+            windows: Vec::new(),
             process_network: false,
         };
         client.enrich(&mut snapshot, false, SECOND, SECOND);

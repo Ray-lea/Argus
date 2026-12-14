@@ -45,8 +45,14 @@ pub struct NicInfo {
     pub description: String,
     /// `ethernet` | `wifi` | `virtual` | `other`
     pub kind: &'static str,
-    /// Link speed in bits per second.
+    /// Link speed in bits per second: the faster of the two directions.
     pub link_speed: u64,
+    /// Receive link speed in bits per second, 0 when unknown. For Wi-Fi this
+    /// is the rate currently negotiated with the access point, which changes
+    /// with signal and differs from the transmit rate.
+    pub receive_link_speed: u64,
+    /// Transmit link speed in bits per second, 0 when unknown.
+    pub transmit_link_speed: u64,
     pub mac: Option<String>,
     pub ipv4: Vec<String>,
     pub ipv6: Vec<String>,
@@ -60,6 +66,8 @@ struct NicInfoWire {
     description: String,
     kind: String,
     link_speed: u64,
+    receive_link_speed: u64,
+    transmit_link_speed: u64,
     mac: Option<String>,
     ipv4: Vec<String>,
     ipv6: Vec<String>,
@@ -68,6 +76,13 @@ struct NicInfoWire {
 impl<'de> serde::Deserialize<'de> for NicInfo {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let w = <NicInfoWire as serde::Deserialize>::deserialize(deserializer)?;
+        // Data written with only the combined speed reads as a symmetric link.
+        let (receive_link_speed, transmit_link_speed) =
+            if w.receive_link_speed == 0 && w.transmit_link_speed == 0 {
+                (w.link_speed, w.link_speed)
+            } else {
+                (w.receive_link_speed, w.transmit_link_speed)
+            };
         Ok(Self {
             id: w.id,
             history_guid: String::new(),
@@ -79,6 +94,8 @@ impl<'de> serde::Deserialize<'de> for NicInfo {
                 crate::serde_intern::intern(&w.kind, crate::serde_intern::NIC_KINDS)
             },
             link_speed: w.link_speed,
+            receive_link_speed,
+            transmit_link_speed,
             mac: w.mac,
             ipv4: w.ipv4,
             ipv6: w.ipv6,
@@ -119,8 +136,12 @@ impl NicTracker {
     }
 
     pub fn sample(&mut self) -> Vec<NicStats> {
+        const MAX_RATE_INTERVAL_SECS: f64 = 35.0;
         let now = Instant::now();
-        let secs = self.last.map(|t| now.duration_since(t).as_secs_f64());
+        let secs = self
+            .last
+            .map(|t| now.saturating_duration_since(t).as_secs_f64())
+            .filter(|&s| s > 0.0 && s <= MAX_RATE_INTERVAL_SECS);
         self.last = Some(now);
 
         if self
@@ -147,11 +168,19 @@ impl NicTracker {
                 continue;
             }
             let luid = unsafe { row.InterfaceLuid.Value };
-            let info = self
-                .infos
-                .entry(luid)
-                .or_insert_with(|| Arc::new(describe(row, self.addresses.get(&luid))))
-                .clone();
+            // Wi-Fi renegotiates its rates as the signal changes: describe the
+            // adapter again as soon as they move, not at the next address refresh.
+            let speeds = link_speeds(row);
+            let info = match self.infos.get(&luid) {
+                Some(info) if (info.receive_link_speed, info.transmit_link_speed) == speeds => {
+                    info.clone()
+                }
+                _ => {
+                    let info = Arc::new(describe(row, self.addresses.get(&luid)));
+                    self.infos.insert(luid, info.clone());
+                    info
+                }
+            };
             let (rx, tx) = match (self.prev.get(&luid), secs) {
                 (Some(&(pin, pout)), Some(s)) if s > 0.0 => (
                     (row.InOctets.saturating_sub(pin) as f64 / s) as u64,
@@ -189,7 +218,24 @@ mod ops {
         if filter || row.Type == IF_TYPE_LOOPBACK || row.OperStatus != IfOperStatusUp {
             return false;
         }
-        hardware || row.InOctets + row.OutOctets > 0
+        hardware || row.InOctets.saturating_add(row.OutOctets) > 0
+    }
+
+    /// Receive and transmit link speeds in bits per second, 0 when the
+    /// adapter reports them unknown (`NDIS_LINK_SPEED_UNKNOWN`).
+    pub(super) fn link_speeds(row: &MIB_IF_ROW2) -> (u64, u64) {
+        (
+            known_speed(row.ReceiveLinkSpeed),
+            known_speed(row.TransmitLinkSpeed),
+        )
+    }
+
+    pub(super) fn known_speed(bits_per_second: u64) -> u64 {
+        if bits_per_second == u64::MAX {
+            0
+        } else {
+            bits_per_second
+        }
     }
 
     pub(super) fn describe(
@@ -206,6 +252,7 @@ mod ops {
                 .join("-")
         });
         let (ipv4, ipv6) = addrs.cloned().unwrap_or_default();
+        let (receive_link_speed, transmit_link_speed) = link_speeds(row);
         NicInfo {
             id: unsafe { row.InterfaceLuid.Value }.to_string(),
             history_guid: format!("{:032x}", row.InterfaceGuid.to_u128()),
@@ -217,7 +264,9 @@ mod ops {
                 IF_TYPE_WIFI => "wifi",
                 _ => "other",
             },
-            link_speed: row.ReceiveLinkSpeed.max(row.TransmitLinkSpeed),
+            link_speed: receive_link_speed.max(transmit_link_speed),
+            receive_link_speed,
+            transmit_link_speed,
             mac,
             ipv4,
             ipv6,
@@ -235,9 +284,12 @@ mod ops {
     pub(super) fn adapter_addresses_with_query(
         mut query: impl FnMut(*mut IP_ADAPTER_ADDRESSES_LH, &mut u32) -> u32,
     ) -> HashMap<u64, (Vec<String>, Vec<String>)> {
+        const MAX_ADDR_BYTES: usize = 16 * 1024 * 1024;
         let mut map = HashMap::new();
         let mut size = 16 * 1024u32;
-        let mut buf = AlignedBuf::with_capacity(size as usize);
+        let Some(mut buf) = AlignedBuf::try_with_capacity(size as usize) else {
+            return map;
+        };
         let mut completed = false;
         for _ in 0..3 {
             let err = query(buf.as_mut_ptr().cast(), &mut size);
@@ -246,7 +298,19 @@ mod ops {
                     completed = true;
                     break;
                 }
-                111 => buf.grow_to(size as usize), // ERROR_BUFFER_OVERFLOW
+                111 => {
+                    // ERROR_BUFFER_OVERFLOW
+                    if size as usize > MAX_ADDR_BYTES || buf.len() >= MAX_ADDR_BYTES {
+                        return map;
+                    }
+                    let next = (size as usize)
+                        .max(buf.len().saturating_mul(2))
+                        .min(MAX_ADDR_BYTES);
+                    if next <= buf.len() || !buf.try_grow_to(next) {
+                        return map;
+                    }
+                    size = buf.len() as u32;
+                }
                 _ => return map,
             }
         }
@@ -289,15 +353,45 @@ mod ops {
     }
 }
 
-#[cfg(all(test, windows))]
-use ops::adapter_addresses_with_query;
 #[cfg(windows)]
-use ops::{adapter_addresses, describe, wanted};
+use ops::{adapter_addresses, describe, link_speeds, wanted};
+#[cfg(all(test, windows))]
+use ops::{adapter_addresses_with_query, known_speed};
+
+#[cfg(test)]
+mod wire_tests {
+    use super::NicInfo;
+
+    #[test]
+    fn each_direction_keeps_its_own_link_speed() {
+        let info: NicInfo = serde_json::from_value(serde_json::json!({
+            "kind": "wifi", "linkSpeed": 1_201_000_000u64,
+            "receiveLinkSpeed": 1_201_000_000u64, "transmitLinkSpeed": 648_500_000u64
+        }))
+        .unwrap();
+        assert_eq!(info.receive_link_speed, 1_201_000_000);
+        assert_eq!(info.transmit_link_speed, 648_500_000);
+    }
+
+    #[test]
+    fn a_combined_link_speed_alone_reads_as_symmetric() {
+        let info: NicInfo =
+            serde_json::from_value(serde_json::json!({ "linkSpeed": 1_000_000_000u64 })).unwrap();
+        assert_eq!(info.receive_link_speed, 1_000_000_000);
+        assert_eq!(info.transmit_link_speed, 1_000_000_000);
+    }
+}
 
 #[cfg(all(test, windows))]
 mod tests {
-    use super::adapter_addresses_with_query;
+    use super::{adapter_addresses_with_query, known_speed};
     use windows::Win32::NetworkManagement::IpHelper::IP_ADAPTER_ADDRESSES_LH;
+
+    #[test]
+    fn unknown_link_speeds_read_as_zero() {
+        assert_eq!(known_speed(u64::MAX), 0);
+        assert_eq!(known_speed(648_500_000), 648_500_000);
+    }
 
     #[test]
     fn exhausted_retries_never_consume_failed_output() {

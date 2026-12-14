@@ -107,8 +107,12 @@ fn stage_of(error: &anyhow::Error) -> Option<Stage> {
     Some(found.stage)
 }
 
+pub(crate) fn is_swap_chain_stage(error: &anyhow::Error) -> bool {
+    stage_of(error) == Some(Stage::SwapChain)
+}
+
 /// The first HRESULT in `error`'s chain.
-fn hresult_of(error: &anyhow::Error) -> Option<u32> {
+pub(crate) fn hresult_of(error: &anyhow::Error) -> Option<u32> {
     error
         .chain()
         .find_map(|cause| cause.downcast_ref::<windows::core::Error>())
@@ -171,19 +175,35 @@ pub(crate) fn log_renderer_failure(
     during: &'static str,
     error: &anyhow::Error,
     devices: &DirectXDevices,
-) {
+) -> bool {
+    let stage = stage_of(error).map_or("unknown", Stage::key);
+    let code = hresult_of(error);
+    let removed = removed_reason(&devices.device).or_else(|| injected_removal(devices));
+    if during.starts_with("device recovery") {
+        type FailureKey = (&'static str, &'static str, Option<u32>, Option<u32>);
+        static LAST_LOG: Mutex<Option<(FailureKey, std::time::Instant)>> = Mutex::new(None);
+        let key = (during, stage, code, removed);
+        let mut last = LAST_LOG.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((prev_key, at)) = *last
+            && prev_key == key
+            && at.elapsed() < Duration::from_secs(60)
+        {
+            return false;
+        }
+        *last = Some((key, std::time::Instant::now()));
+    }
     let adapter = Adapter::of(&devices.adapter);
     log::warn!(
         target: "argus::graphics",
-        "DirectX renderer creation failed; during={during}; stage={}; code={}; removed_reason={}; vendor_id=0x{:04X}; device_id=0x{:04X}; software={}; display_outputs={}",
-        stage_of(error).map_or("unknown", Stage::key),
-        hex(hresult_of(error)),
-        hex(removed_reason(&devices.device).or_else(|| injected_removal(devices))),
+        "DirectX renderer creation failed; during={during}; stage={stage}; code={}; removed_reason={}; vendor_id=0x{:04X}; device_id=0x{:04X}; software={}; display_outputs={}",
+        hex(code),
+        hex(removed),
         adapter.map_or(0, |a| a.vendor_id),
         adapter.map_or(0, |a| a.device_id),
         adapter.is_some_and(|a| a.software),
         display_outputs(&devices.adapter),
     );
+    true
 }
 
 /// Adapters (by LUID) whose devices could not draw a window. Every later
@@ -204,6 +224,34 @@ fn exclude(luid: u64) {
     if !excluded.contains(&luid) {
         excluded.push(luid);
     }
+}
+
+/// Excludes a non-software adapter for the rest of this session so runtime
+/// device-loss recovery can step down to the next hardware adapter or WARP.
+/// Returns `false` when the adapter is already software, already excluded,
+/// or cannot be identified.
+pub(crate) fn exclude_adapter(adapter: &IDXGIAdapter1) -> bool {
+    let Some(info) = Adapter::of(adapter) else {
+        return false;
+    };
+    if info.software {
+        return false;
+    }
+    let mut excluded = EXCLUDED
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if excluded.contains(&info.luid) {
+        return false;
+    }
+    excluded.push(info.luid);
+    drop(excluded);
+    log::warn!(
+        target: "argus::graphics",
+        "DirectX adapter excluded after runtime recovery failure; vendor_id=0x{:04X}; device_id=0x{:04X}",
+        info.vendor_id,
+        info.device_id,
+    );
+    true
 }
 
 /// A removed device gets one more try on its card after this delay, the

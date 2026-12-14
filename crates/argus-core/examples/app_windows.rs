@@ -1,8 +1,8 @@
-//! Prints the processes listed under "Apps" (they own a taskbar window) and
-//! how long finding them takes.
+//! Prints the taskbar windows (and the processes listed under "Apps" that own
+//! them) and how long finding them takes.
 //! `cargo run -p argus-core --example app_windows --release`
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::Instant;
 
 use argus_core::{Collector, MetaStore, app_windows};
@@ -21,27 +21,28 @@ fn main() {
         .collect();
 
     let mut times = Vec::new();
-    let mut owners = Default::default();
+    let mut windows = Vec::new();
     for _ in 0..50 {
         let t = Instant::now();
-        owners = app_windows::owners();
+        windows = app_windows::windows();
         times.push(t.elapsed().as_secs_f64() * 1e3);
     }
     times.sort_by(f64::total_cmp);
     println!(
-        "owners(): median {:.3} ms, max {:.3} ms over {} runs",
+        "windows(): median {:.3} ms, max {:.3} ms over {} runs",
         times[times.len() / 2],
         times[times.len() - 1],
         times.len()
     );
 
-    let mut apps: Vec<_> = owners
-        .iter()
-        .map(|pid| (names.get(pid).cloned().unwrap_or_else(|| "?".into()), *pid))
-        .collect();
-    apps.sort();
-    println!("{} app processes:", apps.len());
-    for (name, pid) in apps {
-        println!("  {pid:>6}  {name}");
+    let owners: HashSet<u32> = windows.iter().map(|w| w.pid).collect();
+    println!(
+        "{} taskbar windows across {} app processes (front to back):",
+        windows.len(),
+        owners.len()
+    );
+    for w in &windows {
+        let name = names.get(&w.pid).map(String::as_str).unwrap_or("?");
+        println!("  {:>6}  {:#x}  {}  {:?}", w.pid, w.handle, name, &*w.title);
     }
 }

@@ -1,6 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use argus_core::app_windows::TaskbarWindow;
 use argus_core::hardware::{NicInfo, NicStats};
 use argus_core::process::ProcessRow;
 use argus_core::services::ServiceInfo;
@@ -245,8 +246,6 @@ fn no_answer_names_the_account_its_folders_addresses_or_command_lines() {
                     "user",
                     "username",
                     "domain",
-                    "title",
-                    "windowtitle",
                     "mac",
                     "ipv4",
                     "ipv6",
@@ -377,6 +376,53 @@ fn a_process_names_its_parent_and_children() {
     assert_eq!(browser["startedAt"], "2026-12-04T14:31:05+08:00");
     let gone = ask(&fake, Query::Process { pid: 999 }).unwrap_err();
     assert_eq!(gone.0, Refusal::Unavailable);
+}
+
+#[test]
+fn a_process_lists_its_non_empty_taskbar_window_titles_in_order() {
+    let mut fake = machine();
+    let snapshot = Arc::get_mut(fake.snapshot.as_mut().unwrap()).unwrap();
+    snapshot.windows = vec![
+        TaskbarWindow {
+            pid: 100,
+            handle: 1,
+            title: "First Tab".into(),
+        },
+        TaskbarWindow {
+            pid: 200,
+            handle: 2,
+            title: "Editor Notes".into(),
+        },
+        TaskbarWindow {
+            pid: 100,
+            handle: 3,
+            title: "".into(),
+        },
+        TaskbarWindow {
+            pid: 100,
+            handle: 4,
+            title: "Second Tab".into(),
+        },
+        TaskbarWindow {
+            pid: 101,
+            handle: 5,
+            title: "".into(),
+        },
+    ];
+
+    let browser = ask(&fake, Query::Process { pid: 100 }).unwrap();
+    assert_eq!(browser["windows"], json!(["First Tab", "Second Tab"]));
+
+    let editor = ask(&fake, Query::Process { pid: 200 }).unwrap();
+    assert_eq!(editor["windows"], json!(["Editor Notes"]));
+
+    // Only an empty caption: empty array.
+    let helper = ask(&fake, Query::Process { pid: 101 }).unwrap();
+    assert_eq!(helper["windows"], json!([]));
+
+    // No taskbar windows at all: empty array.
+    let system = ask(&fake, Query::Process { pid: 4 }).unwrap();
+    assert_eq!(system["windows"], json!([]));
 }
 
 #[test]

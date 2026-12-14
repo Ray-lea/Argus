@@ -96,9 +96,9 @@ impl Desktop {
             let length = length.as_i64().map(|length| length.clamp(200, 4000) as i32);
             crate::shell::set_test_taskbar_length(length);
         }
-        // How tall the work area is that the taskbar monitor's cards open
-        // in, logical pixels (null for their display's): whether a card
-        // fits then does not depend on the display the test runs on.
+        // How tall the work area is that the taskbar monitor's cards and
+        // panel open in, logical pixels (null for their display's): whether
+        // they fit then does not depend on the display the test runs on.
         if let Some(height) = control.get("taskbarWork") {
             let height = height.as_i64().map(|height| height.clamp(200, 4000) as i32);
             crate::shell::set_test_taskbar_work(height);
@@ -215,7 +215,8 @@ impl Desktop {
         // "reading:gpu@<device>", "settings", "hide").
         match control["taskbarPanel"].as_str() {
             Some("open") => {
-                let anchor = crate::shell::taskbar_monitor_anchor().expect("taskbar monitor shown");
+                let anchor =
+                    crate::shell::test_taskbar_panel_anchor().expect("taskbar monitor shown");
                 self.tray_flyout(super::tray::Kind::Monitor, anchor, window, cx);
             }
             Some("close") => self.close_tray_panel(cx),
@@ -224,6 +225,28 @@ impl Desktop {
                 "no taskbar panel control {item}"
             ),
             None => {}
+        }
+        // The monitor moved along the taskbar by hand, its panel's button
+        // used ("taskbarPanel": "adjust"): the strip's controls as if used
+        // ("reset", "cancel", "done", or {"by": pixels} as arrow keys), or a
+        // drag along the taskbar ({"drag": pixels at 100 %, toward its end
+        // above zero}), as test instances receive no pointer of the system's.
+        if let Some(adjust) = control.get("taskbarAdjust") {
+            use super::tray::AdjustAsk;
+            let ask = match adjust.as_str() {
+                Some("reset") => Some(AdjustAsk::Reset),
+                Some("cancel") => Some(AdjustAsk::Cancel),
+                Some("done") => Some(AdjustAsk::Done),
+                Some(other) => panic!("no taskbarAdjust {other}"),
+                None => adjust["by"].as_i64().map(|by| AdjustAsk::By(by as i32)),
+            };
+            match (ask, adjust["drag"].as_i64()) {
+                (Some(ask), _) => assert!(self.adjust_in_strip(ask, cx), "no adjust strip"),
+                (None, Some(drag)) => {
+                    crate::shell::taskbar_adjust(crate::shell::TaskbarAdjust::TestDrag(drag as i32))
+                }
+                (None, None) => panic!("no taskbarAdjust {adjust}"),
+            }
         }
         // A drag in that panel, from one part to another ([list, part,
         // item] each, then a fraction of the second's height); with a

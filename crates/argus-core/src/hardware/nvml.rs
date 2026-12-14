@@ -6,6 +6,7 @@
 
 use crate::diagnostics::{startup_native, startup_phase};
 use std::ffi::c_void;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use windows::Win32::Foundation::HMODULE;
 use windows::Win32::System::LibraryLoader::{
@@ -22,6 +23,8 @@ use windows::core::{PCSTR, s, w};
 type Device = *mut c_void;
 type Return = i32;
 const SUCCESS: Return = 0;
+/// `NVML_ERROR_GPU_IS_LOST` (TDR, eGPU removal, or driver reset).
+const GPU_IS_LOST: Return = 15;
 
 /// `nvmlPciInfo_t` as filled by `nvmlDeviceGetPciInfo_v3`.
 #[repr(C)]
@@ -45,12 +48,20 @@ struct Utilization {
 }
 type UtilizationQuery = unsafe extern "C" fn(Device, *mut Utilization) -> Return;
 
+type DeviceCount = unsafe extern "C" fn(*mut u32) -> Return;
+type DeviceByIndex = unsafe extern "C" fn(u32, *mut Device) -> Return;
+type DevicePciInfo = unsafe extern "C" fn(Device, *mut PciInfo) -> Return;
+
 pub(crate) struct Nvml {
+    count: DeviceCount,
+    by_index: DeviceByIndex,
+    pci_info: DevicePciInfo,
     power_usage: Query,
     power_limit: Query,
     utilization: Option<UtilizationQuery>,
     /// PCI bus and device number of each GPU NVML manages.
     devices: Vec<(u32, u32, u32, Device)>,
+    gpu_lost: AtomicBool,
 }
 
 // NVML is thread-safe and its device handles stay valid for the process.
@@ -85,45 +96,33 @@ impl Nvml {
             if startup_native("nvml.init", 0, 0, || init()) != SUCCESS {
                 return None;
             }
-            let mut n = 0;
-            if startup_native("nvml.device-count", 0, 0, || count(&mut n)) != SUCCESS || n > 64 {
-                return None;
-            }
-            let devices = (0..n)
-                .filter_map(|i| {
-                    let mut device = std::ptr::null_mut();
-                    let mut pci = PciInfo::default();
-                    if startup_native("nvml.device-handle", u64::from(i), 0, || {
-                        by_index(i, &mut device)
-                    }) != SUCCESS
-                        || startup_native("nvml.pci-info", u64::from(i), 0, || {
-                            pci_info(device, &mut pci)
-                        }) != SUCCESS
-                        || pci.domain != 0
-                    {
-                        return None;
-                    }
-                    let end = pci
-                        .bus_id
-                        .iter()
-                        .position(|&c| c == 0)
-                        .unwrap_or(pci.bus_id.len());
-                    let id = std::str::from_utf8(&pci.bus_id[..end]).ok()?;
-                    let function = u32::from_str_radix(id.rsplit_once('.')?.1, 16)
-                        .ok()
-                        .filter(|v| *v < 8)?;
-                    Some((pci.bus, pci.device, function, device))
-                })
-                .collect::<Vec<_>>();
+            let devices = enumerate_devices(count, by_index, pci_info)?;
             let released = startup_phase("nvml.release-startup-pages", release_startup_pages);
             log::info!(target: "argus_startup", "phase=nvml.released-pages; kib={}", released / 1024);
             (!devices.is_empty()).then_some(Self {
+                count,
+                by_index,
+                pci_info,
                 power_usage,
                 power_limit,
                 utilization,
                 devices,
+                gpu_lost: AtomicBool::new(false),
             })
         }
+    }
+
+    /// Re-enumerates NVML device handles after driver reset / TDR or eGPU change.
+    pub fn refresh(&mut self) {
+        self.gpu_lost.store(false, Ordering::Relaxed);
+        match unsafe { enumerate_devices(self.count, self.by_index, self.pci_info) } {
+            Some(devices) => self.devices = devices,
+            None => self.devices.clear(),
+        }
+    }
+
+    pub fn take_gpu_lost(&self) -> bool {
+        self.gpu_lost.swap(false, Ordering::Relaxed)
     }
 
     pub(super) fn probe_once() -> Option<usize> {
@@ -144,14 +143,17 @@ impl Nvml {
             .iter()
             .find(|&&(b, d, f, _)| (b, d, f) == (bus, device, function))?;
         let mut value = Utilization::default();
-        (startup_native(
+        let status = startup_native(
             "nvml.utilization",
             pci_key(bus, device, function),
             0,
             || unsafe { query(handle, &mut value) },
-        ) == SUCCESS
-            && value.gpu <= 100)
-            .then_some(value.gpu as f32)
+        );
+        if status == GPU_IS_LOST {
+            self.gpu_lost.store(true, Ordering::Relaxed);
+            return None;
+        }
+        (status == SUCCESS && value.gpu <= 100).then_some(value.gpu as f32)
     }
 
     /// Board power draw and the limit the driver enforces, in watts.
@@ -165,11 +167,14 @@ impl Nvml {
         };
         let read = |phase: &'static str, query: Query, allow_zero: bool| {
             let mut milliwatts = 0;
-            (startup_native(phase, pci_key(bus, device, function), 0, || unsafe {
+            let status = startup_native(phase, pci_key(bus, device, function), 0, || unsafe {
                 query(handle, &mut milliwatts)
-            }) == SUCCESS
-                && (allow_zero || milliwatts > 0)
-                && milliwatts <= 2_000_000)
+            });
+            if status == GPU_IS_LOST {
+                self.gpu_lost.store(true, Ordering::Relaxed);
+                return None;
+            }
+            (status == SUCCESS && (allow_zero || milliwatts > 0) && milliwatts <= 2_000_000)
                 .then(|| milliwatts as f32 / 1000.0)
         };
         (
@@ -177,6 +182,45 @@ impl Nvml {
             read("nvml.power-limit", self.power_limit, false),
         )
     }
+}
+
+unsafe fn enumerate_devices(
+    count: DeviceCount,
+    by_index: DeviceByIndex,
+    pci_info: DevicePciInfo,
+) -> Option<Vec<(u32, u32, u32, Device)>> {
+    let mut n = 0;
+    if startup_native("nvml.device-count", 0, 0, || unsafe { count(&mut n) }) != SUCCESS || n > 64 {
+        return None;
+    }
+    Some(
+        (0..n)
+            .filter_map(|i| {
+                let mut device = std::ptr::null_mut();
+                let mut pci = PciInfo::default();
+                if startup_native("nvml.device-handle", u64::from(i), 0, || unsafe {
+                    by_index(i, &mut device)
+                }) != SUCCESS
+                    || startup_native("nvml.pci-info", u64::from(i), 0, || unsafe {
+                        pci_info(device, &mut pci)
+                    }) != SUCCESS
+                    || pci.domain != 0
+                {
+                    return None;
+                }
+                let end = pci
+                    .bus_id
+                    .iter()
+                    .position(|&c| c == 0)
+                    .unwrap_or(pci.bus_id.len());
+                let id = std::str::from_utf8(&pci.bus_id[..end]).ok()?;
+                let function = u32::from_str_radix(id.rsplit_once('.')?.1, 16)
+                    .ok()
+                    .filter(|v| *v < 8)?;
+                Some((pci.bus, pci.device, function, device))
+            })
+            .collect(),
+    )
 }
 
 /// Removes the writable pages of NVML's images from the working set, once
@@ -274,11 +318,24 @@ mod tests {
     }
     #[test]
     fn driver_utilization_is_optional_bounded_and_matched_by_pci_address() {
+        unsafe extern "C" fn zero_count(_: *mut u32) -> Return {
+            3
+        }
+        unsafe extern "C" fn no_device(_: u32, _: *mut Device) -> Return {
+            3
+        }
+        unsafe extern "C" fn no_pci(_: Device, _: *mut PciInfo) -> Return {
+            3
+        }
         let mut nvml = Nvml {
+            count: zero_count,
+            by_index: no_device,
+            pci_info: no_pci,
             power_usage: unavailable,
             power_limit: unavailable,
             utilization: Some(sample),
             devices: vec![(1, 0, 0, 100usize as Device)],
+            gpu_lost: AtomicBool::new(false),
         };
         assert_eq!(nvml.utilization(1, 0, 0), Some(100.0));
         assert_eq!(nvml.utilization(2, 0, 0), None);

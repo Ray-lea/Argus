@@ -1,0 +1,119 @@
+{
+  "skip": "Atla",
+  "back": "Geri",
+  "next": "İleri",
+  "finish": "Başlayın",
+  "saveFailed": "Ayar kaydedilemedi: {error}",
+  "welcome": {
+    "title": "Argus'a hoş geldiniz",
+    "body": "Argus, Windows için modern bir görev yöneticisidir. İşlemleri, performansı, hizmetleri, başlangıç uygulamalarını ve ağ bağlantılarını gösterir; kaynak kullanımının geçmişini de tutar. Sonraki birkaç adımda temel ayarlar yapılır. Her adım atlanabilir ve her şey daha sonra Ayarlar'dan değiştirilebilir.",
+    "language": "Görüntüleme dili"
+  },
+  "portable": {
+    "title": "Bu, taşınabilir sürüm",
+    "update": "Uygulama içi güncelleme yok: yeni sürümler elle indirilip değiştirilir",
+    "shortcuts": "Başlat menüsü kısayolu veya kaldırma girdisi yok",
+    "service": "Ayrıcalıklı hizmet ve Görev Yöneticisi değiştirmesi otomatik olarak güncellenmez",
+    "advice": "Günlük kullanım için yüklü sürüm önerilir.",
+    "website": "Web sitesinden indir",
+    "github": "GitHub'dan indir"
+  },
+  "display": {
+    "title": "Görünüm ve yenileme",
+    "body": "Gezinme konumunu, animasyonları ve yenileme hızını seçin.",
+    "nav": "Gezinme konumu",
+    "navHint": "Yan bölme varsayılan olarak yalnızca simgeleri gösterir ve sayfa adlarını göstermek için genişler.",
+    "motion": "Arayüz animasyonları",
+    "motionHint": "Sayfa değiştirirken ve menüler ile iletişim kutuları açılırken geçişler.",
+    "chart": "Grafik animasyonları",
+    "chartHint": "Yüksek kare hızları daha akıcıdır ancak daha fazla kaynak kullanır.",
+    "interval": "Yenileme hızı",
+    "intervalHint": "Kısa aralıklar verileri daha güncel tutar ancak Argus'un kendisinin daha fazla kaynak kullanmasına neden olur."
+  },
+  "background": {
+    "title": "Arka planda kalın",
+    "body": "Argus sistem tepsisinde kalıp geçmişi kaydedebilir ve kuralları uygulayabilir; gerektiğinde hazırdır.",
+    "autostart": "Windows'ta oturum açılınca başlat",
+    "autostartHint": "Pencere açmadan, sistem tepsisinde sessizce başlar.",
+    "closeToTray": "Kapatıldığında sistem tepsisinde tut",
+    "closeToTrayHint": "Bu kapalıyken pencereyi kapatmak Argus'tan çıkar.",
+    "hotkey": "Argus'u göstermek veya gizlemek için istediğiniz zaman {hotkey} tuşlarına basın; bu, Ayarlar'dan değiştirilebilir.",
+    "hotkeyOff": "Argus'u gösterme veya gizleme kısayolu kapalı. Ayarlar'dan yeniden açılabilir.",
+    "hotkeyTaken": "{shortcut}, Windows veya başka bir uygulama (muhtemelen çalışan başka bir Argus) tarafından kullanılıyor. Ayarlar'dan farklı bir tuş bileşimi seçin.",
+    "hotkeyProblem": "{problem} Kısayol Ayarlar'dan değiştirilebilir."
+  },
+  "components": {
+    "title": "Sistem tepsisi ve izleyiciler",
+    "body": "Pencereyi açmadan sistemin durumunu görün: sistem tepsisi, görev çubuğu ve masaüstü canlı değerleri gösterebilir.",
+    "trayHint": "Uygulama simgesi dışındaki tüm stiller CPU kullanımını canlı gösterir.",
+    "taskbarHint": "CPU, bellek ve diğer değerleri görev çubuğunda tutar.",
+    "desktopHint": "Değerleri masaüstündeki küçük bir pencerede gösterir.",
+    "more": "Değerleri, stilleri ve eşikleri Bileşenler sayfasında seçin."
+  },
+  "update": {
+    "title": "Güncel kalın",
+    "body": "Argus yeni sürümleri GitHub Releases'ten alır. Yükleyiciler imza denetiminden geçmek zorundadır ve onay olmadan hiçbir şey yüklenmez.",
+    "check": "Güncellemeleri otomatik denetle",
+    "checkHint": "Başlangıçtan yaklaşık bir dakika sonra, ardından günde bir kez.",
+    "notifyHint": "Argus gizli veya etkin değilken Windows bildirimlerini kullanır.",
+    "channel": "Güncelleme kanalı",
+    "stable": "Kararlı",
+    "beta": "Beta",
+    "betaHint": "Beta, ön sürümleri de alır: yeni özellikler daha erken gelir ancak daha az kararlı olabilir.",
+    "route": "İndirme kaynağı",
+    "routeAuto": "Otomatik",
+    "routeDirect": "Yalnızca GitHub",
+    "routeProxy": "Yalnızca GitHub proxy'si",
+    "proxyNotice": "GitHub proxy'leri üçüncü taraflarca işletilir ve bu bilgisayarın IP adresini ve indirdiği dosyaları görebilir. Yükleyiciler imza ve sürüm denetimlerinden geçmek zorundadır.",
+    "unavailable": "Bu sürüm kendini güncelleyemez."
+  },
+  "privilege": {
+    "title": "Ayrıcalıklı hizmet (isteğe bağlı)",
+    "body": "Argus varsayılan olarak standart kullanıcı olarak çalışır; bu yüzden bazı sistem işlemlerinin bilgilerini okuyamaz, onları sonlandıramaz veya ayarlayamaz. İsteğe bağlı ayrıcalıklı hizmet arka planda SYSTEM olarak çalışır. Bu hizmetle Argus şunları yapabilir:",
+    "bodyElevated": "Argus yönetici olarak çalışıyor; bu yüzden işlem yönetimi için ayrıcalıklı hizmet gerekmez, ancak çekirdek sensörleri ve Görev Yöneticisi değiştirmesi için yine gerekir. İsteğe bağlı ayrıcalıklı hizmet arka planda SYSTEM olarak çalışır. Bu hizmetle Argus şunları yapabilir:",
+    "features": {
+      "end": "Diğer kullanıcıların işlemlerini sonlandırma, askıya alma veya sürdürme (kritik sistem işlemleri hariç)",
+      "tune": "Öncelik ve verimlilik modunu (kurallarla da), I/O ve bellek önceliğini ayarlama",
+      "inspect": "Dosya kilitlerini, işlem başına ağ ve disk trafiğini ve disklerin SMART verilerini görme",
+      "control": "Windows hizmetlerini denetleme ve silme, ağ bağlantılarını kapatma",
+      "sensors": "Çekirdek sensörlerine erişim sağlama (sürücü ayrıca etkinleştirilir)"
+    },
+    "risk": "İzin, geçerli Windows hesabına aittir: bu hesap altında çalışan her program bu işlevleri kullanabilir; bu da kısmi yönetici hakları anlamına gelir. Yalnızca kendi kullandığınız bir hesaba yükleyin.",
+    "later": "Yükleme için yönetici izni gerekir. Daha sonra Ayarlar → İzinler'den yüklemek veya kaldırmak için bu adımı atlayın.",
+    "replace": "Sonraki adımlar çekirdek sensörlerini ve Görev Yöneticisi değiştirmesini sunar.",
+    "manage": "Ayrıntıları görmek, güncellemek veya yeniden yüklemek için Ayarlar → İzinler'e gidin."
+  },
+  "sensors": {
+    "title": "Çekirdek sensörleri (isteğe bağlı)",
+    "body": "Sıcaklık ve güç verileri için işlemcinin dahili sensörlerini okuyun.",
+    "install": "PawnIO'nun yüklenmesi veya başlatılması gerektiğinde yönetici izni istenir.",
+    "checking": "Durum denetleniyor",
+    "enabled": "Etkin",
+    "disabled": "Etkin değil",
+    "needsService": "Önce ayrıcalıklı hizmeti yükleyip başlatın. Bağlanamayan mevcut bir hizmet Ayarlar'dan güncellenebilir.",
+    "configureService": "Hizmeti ayarla",
+    "enable": "Çekirdek sensörlerini etkinleştir",
+    "later": "Varsayılan olarak kapalı. Bu seçeneği atlayıp daha sonra Ayarlar → İzinler'den etkinleştirmek için İleri'yi seçin.",
+    "manage": "Değerleri Performans sayfasında görüntüleyin; sensörleri Ayarlar → İzinler'den kapatın. Kapatmak, paylaşılan sürücüyü kaldırmaz."
+  },
+  "taskManager": {
+    "title": "Görev Yöneticisi'ni değiştir (isteğe bağlı)",
+    "body": "Açıkken Ctrl+Shift+Esc, görev çubuğunun bağlam menüsündeki Görev Yöneticisi ve Görev Yöneticisi'ni açmanın diğer yolları Argus'u açar.",
+    "scope": "Bu, tüm bilgisayara uygulanır; diğer hesaplar yine Windows Görev Yöneticisi'ni açar. Argus başlayamazsa bunun yerine Windows Görev Yöneticisi açılır.",
+    "undo": "İstediğiniz zaman Ayarlar → İzinler'den kapatılabilir; arayüz veya hizmet çalışamadığında bile bağımsız bir kurtarma aracı çalışır.",
+    "later": "Açmak için yönetici izni gerekir. Bu adım atlanıp daha sonra Ayarlar → İzinler'den de açılabilir.",
+    "needsService": "Değiştirme özelliği ayrıcalıklı hizmete dayanır; önce Ayrıcalıklı hizmet adımında hizmeti yükleyip başlatın."
+  },
+  "tips": {
+    "title": "Her şey hazır",
+    "body": "Daha hızlı dolaşmanın birkaç yolu:",
+    "pages": "{keys} veya {cycle} sayfalar arasında geçiş yapar, {search} geçerli sayfada arar",
+    "menu": "Bir işlemi sonlandırmak, önceliğini değiştirmek, verimlilik modunu açmak veya kural eklemek için ona sağ tıklayın; Ctrl + tıklama veya Shift + tıklama, aynı anda işlem yapmak için birkaç tane seçer",
+    "pick": "İşlemini bulmak için sağ üstteki artı imleci düğmesini herhangi bir pencerenin üzerine sürükleyin",
+    "drop": "Bir dosyayı veya klasörü kullanan işlemleri bulmak için onu pencereye bırakın",
+    "history": "Geçmiş sayfası, kaynak kullanımını ve her andaki en yoğun işlemleri kaydeder; bir işlemin bağlam menüsündeki İşlemi izle, o programın değerlerini kaydetmeye devam eder",
+    "ai": "Bu bilgisayardaki yapay zekâ istemcilerinin MCP üzerinden işlemleri, performansı ve geçmişi okumasına izin vermek için Ayarlar → Yapay zekâ erişimi'ni açın",
+    "reopen": "Bu rehber, Hakkında sayfasından istediğiniz zaman yeniden açılabilir."
+  },
+  "administrator": "Diğer kullanıcıların işlemlerini ve başlangıç öğelerini yönetmek için Argus'un otomatik olarak yönetici olarak çalışmasına izin verin. Varsayılan olarak kapalı; ilk etkinleştirildiğinde Windows yetki ister."
+}
