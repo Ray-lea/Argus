@@ -110,7 +110,7 @@
     "copyDetails": "Copiar os detalhes da seleção",
     "endTable": "Processos: encerrar a seleção, com confirmação",
     "endDirect": "Processos: encerrar a seleção sem confirmação",
-    "clear": "Limpar seleção; limpa a pesquisa de processos primeiro se houver uma ativa.",
+    "clear": "Limpar seleção; limpa a pesquisa de processos primeiro se houver uma ativa. Sem nada para limpar, minimiza a janela para a barra de tarefas.",
     "scrollSideways": "Com o ponteiro sobre uma lista, rolar horizontalmente para ver as outras colunas",
     "history": "Quando o gráfico de histórico está em foco",
     "time": "Selecionar o ponto anterior / seguinte no tempo",

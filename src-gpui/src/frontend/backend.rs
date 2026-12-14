@@ -1642,12 +1642,20 @@ impl Desktop {
                 self.rebuild_rows(false, cx);
                 self.nav.focus.focus(window, cx);
                 cx.notify();
-            } else {
+            } else if self.process.selected.contains_key(&self.nav.page)
+                || (self.nav.page == Page::Processes && self.picking())
+            {
                 self.process.selected.remove(&self.nav.page);
                 if self.nav.page == Page::Processes {
                     self.end_picks(None);
                 }
                 cx.notify();
+            } else if !typing && window.is_window_active() {
+                // Nothing left to clear: the window goes to the taskbar, as
+                // Windows Task Manager's does (issue #452). Only a key the
+                // user pressed in the active window does so; a test's keys
+                // reach an inactive one.
+                window.minimize_window();
             }
             return;
         }
