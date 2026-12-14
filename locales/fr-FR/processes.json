@@ -476,6 +476,7 @@
     "hide": "Masquer la colonne {name}",
     "description": "Faites glisser les éléments de la liste de droite ou les en-têtes pour réorganiser les colonnes.",
     "networkUnavailable": "Les colonnes du réseau sélectionnées apparaissent lorsque les données de trafic sont disponibles.",
+    "networkSlotsFull": "Windows n’a plus de session de suivi d’événements disponible : le trafic réseau par processus ne peut pas être mesuré pour le moment. Argus réessaie automatiquement ; les sessions laissées par d’autres programmes occupent aussi des places, et redémarrer l’ordinateur les libère.",
     "gpuUnavailable": "Aucun GPU détecté. Les colonnes GPU sélectionnées sont masquées.",
     "category": {
       "general": "Général",

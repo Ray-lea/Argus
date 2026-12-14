@@ -472,6 +472,7 @@
     "hide": "Hide {name} column",
     "description": "Drag items in the right-hand list or drag column headers to reorder columns.",
     "networkUnavailable": "Selected network columns appear when traffic data is available.",
+    "networkSlotsFull": "Windows has no event tracing sessions left, so per-process network traffic cannot be measured for now. Argus retries automatically; sessions left behind by other programs also take up slots, and restarting the computer frees them.",
     "gpuUnavailable": "No GPU detected. Selected GPU columns are hidden.",
     "category": {
       "general": "General",

@@ -632,7 +632,7 @@ impl Desktop {
                         .pb(px(4.))
                         .text_size(theme::font(12.))
                         .text_color(p.muted)
-                        .child(label(&format!("processes.columns.{category}Unavailable"))),
+                        .child(label(&sources.unavailable_label(category))),
                 )
             })
             .children(

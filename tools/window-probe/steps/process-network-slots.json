@@ -1,0 +1,15 @@
+{
+  "about": "用 `sample` 让逐进程网络不可用，核对“选择列”对话框网络分类页的提示：本地事件跟踪会话名额用尽（#417，`localNetwork` 为 `providerLimit`）时说明原因与恢复办法，其他情况仍为原来的提示；并截取浅色主题。",
+  "window": [1500, 900],
+  "steps": [
+    {"control":{"page":"processes","view":"list","details":"closed","motion":"off","preference":{"processColumns":{"selected":["name","pid","cpu","net","netReceived","netSent"],"order":["name","pid","cpu","net","netReceived","netSent"],"autoWidth":true}},"pointerOutside":true},"inspect":"columns","label":"with-network","expect":{"state.visible.length":6,"state.visible.3.key":"net"}},
+    {"note":"No per-process network readings, for no stated reason.","control":{"sample":{"set":{"/processNetwork":false}},"pointerOutside":true},"wait":900,"inspect":"columns","label":"without-network","expect":{"state.visible.length":3,"state.preferences.selected.3":"net"}},
+    {"control":{"dialog":"columns","pointerOutside":true},"wait":300},
+    {"control":{"preference":{"columnsCategory":"network"},"pointerOutside":true},"wait":600,"capture":"dialog-unavailable"},
+    {"control":{"dialog":null,"pointerOutside":true},"wait":300},
+    {"note":"The local session found no free tracing slot.","control":{"sample":{"set":{"/processNetwork":false,"/localNetwork":"providerLimit"}},"pointerOutside":true},"wait":900,"inspect":"columns","label":"slots-full","expect":{"state.visible.length":3}},
+    {"control":{"dialog":"columns","pointerOutside":true},"wait":300},
+    {"control":{"preference":{"columnsCategory":"network"},"pointerOutside":true},"wait":600,"capture":"dialog-slots-full"},
+    {"control":{"theme":"light","pointerOutside":true},"wait":600,"capture":"dialog-slots-full-light"}
+  ]
+}
