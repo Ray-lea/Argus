@@ -1353,7 +1353,7 @@ fn labels(
                 layout.bands.push(Band {
                     curve: [x + 1, line_top, x + width - 1, line_top + line],
                     history: history.clone(),
-                    paint: curve_paint(group),
+                    paint: Paint::of(cell.level).unwrap_or(Paint::Tone(group.tone)),
                 });
             }
             let y = top + row as i32 * line + baseline;
@@ -2592,7 +2592,8 @@ mod tests {
 
     #[test]
     fn graphs_set_two_rows_each_over_its_reading_s_curve() {
-        let groups = vec![single("CPU", "1%"), rates("1 KB/s", "2 KB/s")];
+        let mut groups = vec![single("CPU", "1%"), rates("1 KB/s", "2 KB/s")];
+        groups[1].cells[1].level = Level::High;
         // One row asked for, two rows laid out: each reading keeps its own.
         let layout = lay_out(
             &groups,
@@ -2616,6 +2617,9 @@ mod tests {
         // A pair's two rates keep their own curves, one to a row.
         assert_eq!(layout.bands[1].history, [0.1, 0.2]);
         assert_eq!(layout.bands[2].history, [0.2, 0.4]);
+        // Each rate's curve takes its own level, not the pair's highest.
+        assert_eq!(layout.bands[1].paint, Paint::Tone(Tone::Network));
+        assert_eq!(layout.bands[2].paint, Paint::High);
         // The names and values are still the labels' own.
         assert!(texts(&layout.runs).contains(&"CPU"));
         assert!(texts(&layout.runs).contains(&"1%"));
