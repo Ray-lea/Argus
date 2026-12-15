@@ -1539,6 +1539,7 @@ impl Desktop {
                 self.set_settings_section(&section, window, cx);
             }
             FrontendAction::SetDeviceHidden(value) => self.set_device_hidden(&value),
+            FrontendAction::SetDeviceNameHidden(value) => self.set_device_name_hidden(&value),
             FrontendAction::RestoreDevices => self.restore_devices(),
             FrontendAction::SetDiskOrder(order) => self.set_disk_order(order),
             FrontendAction::ResetDeviceOrder => self.reset_device_order(),

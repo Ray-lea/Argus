@@ -188,7 +188,9 @@ pub(in crate::frontend) enum FrontendAction {
     SettingsSection(String),
     /// Hides or unhides a performance device in the rail.
     SetDeviceHidden(Value),
-    /// Restores all hidden performance devices.
+    /// Shows or leaves out a performance device's name in the rail.
+    SetDeviceNameHidden(Value),
+    /// Restores all hidden performance devices and device names.
     RestoreDevices,
     /// Changes the disk ordering in the performance rail.
     SetDiskOrder(pages::performance::rail::DiskOrder),

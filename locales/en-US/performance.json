@@ -18,6 +18,7 @@
     "hide": "Hide {name}",
     "switch": "Switch device",
     "shown": "Shown devices",
+    "names": "Shown device names",
     "diskOrder": {
       "title": "Disk order",
       "number": "By disk number",

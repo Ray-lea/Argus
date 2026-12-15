@@ -274,6 +274,10 @@ fn same_item_identity(old_item: &MenuItem, new_item: &MenuItem) -> bool {
             FrontendAction::SetDeviceHidden(old_change),
             FrontendAction::SetDeviceHidden(new_change),
         ) => old_change.get("key") == new_change.get("key"),
+        (
+            FrontendAction::SetDeviceNameHidden(old_change),
+            FrontendAction::SetDeviceNameHidden(new_change),
+        ) => old_change.get("key") == new_change.get("key"),
         _ => {
             old_item.label == new_item.label
                 && std::mem::discriminant(&old_item.action)

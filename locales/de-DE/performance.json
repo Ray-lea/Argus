@@ -18,6 +18,7 @@
     "hide": "{name} ausblenden",
     "switch": "Gerät wechseln",
     "shown": "Angezeigte Geräte",
+    "names": "Angezeigte Gerätenamen",
     "diskOrder": {
       "title": "Reihenfolge der Datenträger",
       "number": "Nach Datenträgernummer",

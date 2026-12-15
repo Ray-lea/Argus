@@ -20,6 +20,7 @@
     "hide": "Ocultar {name}",
     "switch": "Cambiar de dispositivo",
     "shown": "Dispositivos mostrados",
+    "names": "Nombres de dispositivo mostrados",
     "diskOrder": {
       "title": "Orden de los discos",
       "number": "Por número de disco",

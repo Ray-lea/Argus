@@ -20,6 +20,7 @@
     "hide": "Masquer {name}",
     "switch": "Changer de périphérique",
     "shown": "Périphériques affichés",
+    "names": "Noms de périphérique affichés",
     "diskOrder": {
       "title": "Ordre des disques",
       "number": "Par numéro de disque",

@@ -12,6 +12,7 @@
     "hide": "‘{name}’ 숨기기",
     "switch": "장치 전환",
     "shown": "표시 중인 장치",
+    "names": "표시 중인 장치 이름",
     "diskOrder": {
       "title": "디스크 정렬",
       "number": "디스크 번호순",

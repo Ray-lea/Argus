@@ -96,12 +96,13 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 | `openedConnectionApps` | 按应用视图中展开的分组 |
 | `cpuKernelTime` | 性能页的 CPU 图表是否叠加内核时间，默认开启 |
 | `perfHiddenDevices` | 性能页设备列表中已隐藏设备的标识 |
+| `perfHiddenDeviceNames` | 性能页设备列表中不显示设备名称的设备标识，默认为空，即全部显示 |
 
 `openedConnectionApps` 以规范化的可执行文件路径记录分组，路径缺失时使用小写文件名。
 
 ### 隐藏设备的标识
 
-`perfHiddenDevices` 中的标识由 `argus-view-logic` 中 `monitor_projection::stable_key`（由 `performance/rail.rs` 重导出）生成：
+`perfHiddenDevices` 与 `perfHiddenDeviceNames` 中的标识由 `argus-view-logic` 中 `monitor_projection::stable_key`（由 `performance/rail.rs` 重导出）生成：
 
 - **磁盘**：总线、型号与容量。
 - **网络适配器**：适配器型号与连接名称。

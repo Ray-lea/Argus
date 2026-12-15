@@ -18,6 +18,7 @@
     "hide": "{name} cihazını gizle",
     "switch": "Cihaz değiştir",
     "shown": "Gösterilen cihazlar",
+    "names": "Gösterilen cihaz adları",
     "diskOrder": {
       "title": "Disk sırası",
       "number": "Disk numarasına göre",

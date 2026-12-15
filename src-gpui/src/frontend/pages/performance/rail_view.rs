@@ -112,14 +112,14 @@ pub(in crate::frontend::pages::performance) struct Device {
 }
 
 impl Device {
-    /// The model a GPU or network adapter shows under its name, as Windows
-    /// Task Manager lists them (issues #374, #480): the name alone tells
-    /// neither two GPUs nor two adapters apart. None where it has none, or
-    /// where it is the name itself.
+    /// What the device is, shown under its title in the list: the processor,
+    /// the memory's capacity and type, a disk's, adapter's, GPU's, NPU's or
+    /// battery's model (issues #374, #480: the title alone tells neither two
+    /// GPUs nor two adapters apart). None where it has none, or where it is
+    /// the title itself.
     pub(in crate::frontend::pages::performance) fn model_line(&self) -> Option<&str> {
         let model = self.model.trim();
-        (matches!(self.kind, "gpu" | "network") && !model.is_empty() && model != self.title.trim())
-            .then_some(model)
+        (!model.is_empty() && model != self.title.trim()).then_some(model)
     }
 }
 
@@ -150,7 +150,7 @@ pub(in crate::frontend::pages::performance) fn available_devices(
         Device {
             id: "memory".into(),
             title: label("common.resource.memory"),
-            model: theme::memory(snapshot.system.mem_total as f64),
+            model: super::memory::memory_model(snapshot),
             color: p.memory,
             kind: "memory",
             index: 0,
@@ -317,6 +317,55 @@ impl Desktop {
         self.prefs.set(rail::HIDDEN, keys);
     }
 
+    /// The stable keys of the devices listed without their names.
+    pub(super) fn nameless_devices(&self) -> HashSet<String> {
+        self.prefs
+            .get::<Vec<String>>(rail::NAMELESS, Vec::new())
+            .into_iter()
+            .collect()
+    }
+
+    fn save_nameless_devices(&mut self, nameless: &HashSet<String>) {
+        let mut keys = nameless.iter().cloned().collect::<Vec<_>>();
+        keys.sort();
+        self.prefs.set(rail::NAMELESS, keys);
+    }
+
+    /// The name line `device`'s row shows under its title, unless turned off.
+    pub(super) fn shown_model<'a>(
+        device: &'a Device,
+        nameless: &HashSet<String>,
+    ) -> Option<&'a str> {
+        device
+            .model_line()
+            .filter(|_| !nameless.contains(&device.stable))
+    }
+
+    /// Shows a device's name in the list or leaves it out (`rail::HIDE_NAME`).
+    pub(in crate::frontend) fn set_device_name_hidden(&mut self, change: &Value) {
+        let Some(key) = change["key"].as_str() else {
+            return;
+        };
+        let mut nameless = self.nameless_devices();
+        let changed = if boolean(change, "hidden") {
+            nameless.insert(key.to_owned())
+        } else {
+            nameless.remove(key)
+        };
+        if changed {
+            self.save_nameless_devices(&nameless);
+        }
+        // A check in the open menu: its entries follow what came of it.
+        if let Some(menu) = change.get("menu") {
+            let items = if boolean(menu, "picker") {
+                self.device_picker_items()
+            } else {
+                self.device_menu_items(menu["target"].as_str(), false)
+            };
+            self.update_popup(items);
+        }
+    }
+
     /// How the disks are ordered among themselves.
     pub(super) fn disk_order(&self) -> rail::DiskOrder {
         rail::DiskOrder::parse(&self.prefs.get::<String>(rail::DISK_ORDER, String::new()))
@@ -477,10 +526,13 @@ impl Desktop {
         }
     }
 
-    /// Shows every device again (`rail::RESTORE`).
+    /// Shows every device again, each with its name (`rail::RESTORE`).
     pub(in crate::frontend) fn restore_devices(&mut self) {
         if !self.hidden_devices().is_empty() {
             self.save_hidden_devices(&HashSet::new());
+        }
+        if !self.nameless_devices().is_empty() {
+            self.save_nameless_devices(&HashSet::new());
         }
     }
 
@@ -572,6 +624,45 @@ impl Desktop {
             .submenu(children)
             .scrollable(),
         );
+        // Every device with a name, to show it under the title or leave it
+        // out; all shown until turned off.
+        let nameless = self.nameless_devices();
+        let named = devices
+            .iter()
+            .filter(|device| device.model_line().is_some())
+            .collect::<Vec<_>>();
+        let names = named
+            .iter()
+            .map(|device| {
+                let on = !nameless.contains(&device.stable);
+                let change = json!({
+                    "key": device.stable,
+                    "hidden": on,
+                    "menu": {"target": target, "picker": picker},
+                });
+                MenuItem::new(
+                    device.title.clone(),
+                    FrontendAction::SetDeviceNameHidden(change),
+                )
+                .checked(on)
+                .stay()
+            })
+            .collect::<Vec<_>>();
+        let names_on = named
+            .iter()
+            .filter(|device| !nameless.contains(&device.stable))
+            .count();
+        items.push(
+            MenuItem::new(
+                label("performance.devices.names"),
+                FrontendAction::CloseOverlay,
+            )
+            .icon("ChipIcon")
+            .detail(format!("{names_on}/{}", named.len()))
+            .disabled(named.is_empty())
+            .submenu(names)
+            .scrollable(),
+        );
         // How the disks are ordered: by number, by drive letter, or as
         // dragged. A drag that breaks the chosen order checks the last.
         let disks = devices
@@ -605,7 +696,7 @@ impl Desktop {
                 FrontendAction::RestoreDevices,
             )
             .icon("ResetIcon")
-            .disabled(self.hidden_devices().is_empty()),
+            .disabled(self.hidden_devices().is_empty() && nameless.is_empty()),
         );
         items.push(
             MenuItem::new(
@@ -956,6 +1047,7 @@ impl Desktop {
             });
         }
         let shown = self.shown_devices(&devices);
+        let nameless = self.nameless_devices();
         let selected_index = selected_device(&devices, &shown, &self.perf.device);
         let selected = devices.get(selected_index).cloned();
         self.open_disk_details(selected.as_ref(), window, cx);
@@ -988,7 +1080,7 @@ impl Desktop {
                 if *presence > 0. {
                     row_height(
                         &device.title,
-                        1 + usize::from(device.model_line().is_some()),
+                        1 + usize::from(Self::shown_model(device, &nameless).is_some()),
                         title_width,
                         window,
                         cx,
@@ -1171,7 +1263,7 @@ impl Desktop {
                         .font_weight(theme::LABEL_WEIGHT)
                         .child(device.title.clone()),
                 )
-                .children(device.model_line().map(|model| {
+                .children(Self::shown_model(device, &nameless).map(|model| {
                     div()
                         .text_size(theme::font(12.))
                         .text_color(p.muted)

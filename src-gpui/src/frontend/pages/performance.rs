@@ -203,6 +203,14 @@ impl Desktop {
         let selected = rail_view::selected_device(&devices, &shown, &self.perf.device);
         let mut hidden = self.hidden_devices().into_iter().collect::<Vec<_>>();
         hidden.sort();
+        // The listed devices whose rows show their names.
+        let nameless = self.nameless_devices();
+        let named = devices
+            .iter()
+            .zip(&shown)
+            .filter(|(device, shown)| **shown && Self::shown_model(device, &nameless).is_some())
+            .map(|(device, _)| device.id.as_str())
+            .collect::<Vec<_>>();
         let (room, shows) = self.perf.core_grid_size.get();
         let kinds = self
             .snapshot
@@ -217,6 +225,7 @@ impl Desktop {
                 .map(|(device, _)| device.id.as_str())
                 .collect::<Vec<_>>(),
             "hidden": hidden,
+            "named": named,
             "diskOrder": self.disk_order().key(),
             "arranged": self.prefs.get::<Vec<String>>(rail::ORDER, Vec::new()),
             "selected": devices.get(selected).map(|device| device.id.as_str()),

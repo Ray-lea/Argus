@@ -12,6 +12,7 @@
     "hide": "隱藏「{name}」",
     "switch": "切換裝置",
     "shown": "顯示的裝置",
+    "names": "顯示的裝置名稱",
     "diskOrder": {
       "title": "磁碟排序",
       "number": "依磁碟編號",
