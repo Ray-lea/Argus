@@ -379,6 +379,41 @@ fn a_process_names_its_parent_and_children() {
 }
 
 #[test]
+fn pending_processes_contribute_identity_but_no_counter_readings() {
+    let mut fake = machine();
+    let snapshot = Arc::get_mut(fake.snapshot.as_mut().unwrap()).unwrap();
+    let mut pending = row(10, 4, "new.exe", 0., 0);
+    pending.counters_pending = true;
+    pending.gpu = 5.;
+    let mut sibling = row(11, 4, "mixed.exe", 0., 0);
+    sibling.counters_pending = true;
+    snapshot.processes = vec![pending, sibling, row(12, 4, "mixed.exe", 0., 20)];
+
+    let details = process(&fake, 10).unwrap();
+    assert_eq!(details["pid"], 10);
+    assert_eq!(details["gpuPercent"], 5.);
+    for key in [
+        "cpuPercent",
+        "privateMemoryMiB",
+        "ioReadKiBps",
+        "handles",
+        "threads",
+    ] {
+        assert_eq!(details.get(key), Some(&Value::Null), "{key}");
+    }
+    let list = processes(&fake, ProcessSort::Cpu, 3, None, false).unwrap();
+    assert!(list["processes"][0]["cpuPercent"].is_null());
+    assert!(list["processes"][0]["memoryMiB"].is_null());
+    let groups = processes(&fake, ProcessSort::Memory, 2, None, true).unwrap();
+    let mixed = &groups["programs"][0];
+    assert_eq!(mixed["processes"], 2);
+    assert_eq!(mixed["cpuPercent"], 0.);
+    assert_eq!(mixed["memoryMiB"], 20.);
+    assert!(groups["programs"][1]["cpuPercent"].is_null());
+    assert!(groups["programs"][1]["memoryMiB"].is_null());
+}
+
+#[test]
 fn a_process_lists_its_non_empty_taskbar_window_titles_in_order() {
     let mut fake = machine();
     let snapshot = Arc::get_mut(fake.snapshot.as_mut().unwrap()).unwrap();

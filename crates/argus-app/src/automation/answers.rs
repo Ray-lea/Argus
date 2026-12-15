@@ -335,6 +335,7 @@ fn disk_rates(p: &ProcessRow) -> (Option<u64>, Option<u64>) {
 
 fn sort_value(p: &ProcessRow, sort: ProcessSort, network: bool) -> f64 {
     match sort {
+        ProcessSort::Cpu | ProcessSort::Memory if p.counters_pending => 0.,
         ProcessSort::Cpu => f64::from(p.cpu),
         ProcessSort::Memory => p.private_ws as f64,
         ProcessSort::Disk => {
@@ -374,8 +375,8 @@ fn process_row(p: &ProcessRow, network: bool, time: &Times<'_>) -> Value {
         "name": p.name,
         "description": p.description,
         "startedAt": (p.create_time.0 > 0).then(|| time.at(p.create_time.0)),
-        "cpuPercent": round1(f64::from(p.cpu)),
-        "memoryMiB": mib(p.private_ws),
+        "cpuPercent": (!p.counters_pending).then(|| round1(f64::from(p.cpu))),
+        "memoryMiB": (!p.counters_pending).then(|| mib(p.private_ws)),
         "diskReadKiBps": read.map(|v| kibps(v as f64)),
         "diskWriteKiBps": write.map(|v| kibps(v as f64)),
         "networkKiBps": network.then(|| kibps((p.net_received + p.net_sent) as f64)),
@@ -437,8 +438,9 @@ fn processes(
                 json!({
                     "name": name,
                     "processes": members.len(),
-                    "cpuPercent": round1(total(members, &|p| f64::from(p.cpu))),
-                    "memoryMiB": mib(members.iter().map(|p| p.private_ws).sum()),
+                    "cpuPercent": members.iter().filter(|p| !p.counters_pending)
+                        .map(|p| f64::from(p.cpu)).reduce(|a, b| a + b).map(round1),
+                    "memoryMiB": sum_opt(&|p| (!p.counters_pending).then_some(p.private_ws)).map(mib),
                     "diskReadKiBps": sum_opt(&|p| p.disk_read).map(|v| kibps(v as f64)),
                     "diskWriteKiBps": sum_opt(&|p| p.disk_write).map(|v| kibps(v as f64)),
                     "networkKiBps": network.then(|| kibps(total(members, &|p| (p.net_received + p.net_sent) as f64))),
@@ -524,13 +526,13 @@ fn process(sources: &dyn Sources, pid: u32) -> Result<Value, Refused> {
         "suspended": p.suspended,
         "efficiencyMode": p.efficiency,
         "basePriority": p.base_priority,
-        "cpuPercent": round1(f64::from(p.cpu)),
-        "cpuTimeSeconds": round1(p.cpu_time as f64 / 1000.),
-        "privateMemoryMiB": mib(p.private_ws),
-        "workingSetMiB": mib(p.working_set),
-        "commitMiB": mib(p.commit),
-        "ioReadKiBps": kibps(p.io_read as f64),
-        "ioWriteKiBps": kibps(p.io_write as f64),
+        "cpuPercent": (!p.counters_pending).then(|| round1(f64::from(p.cpu))),
+        "cpuTimeSeconds": (!p.counters_pending).then(|| round1(p.cpu_time as f64 / 1000.)),
+        "privateMemoryMiB": (!p.counters_pending).then(|| mib(p.private_ws)),
+        "workingSetMiB": (!p.counters_pending).then(|| mib(p.working_set)),
+        "commitMiB": (!p.counters_pending).then(|| mib(p.commit)),
+        "ioReadKiBps": (!p.counters_pending).then(|| kibps(p.io_read as f64)),
+        "ioWriteKiBps": (!p.counters_pending).then(|| kibps(p.io_write as f64)),
         "diskReadKiBps": read.map(|v| kibps(v as f64)),
         "diskWriteKiBps": write.map(|v| kibps(v as f64)),
         "networkReceiveKiBps": network.then(|| kibps(p.net_received as f64)),
@@ -539,8 +541,8 @@ fn process(sources: &dyn Sources, pid: u32) -> Result<Value, Refused> {
         "gpuEngine": p.gpu_engine,
         "gpuDedicatedMiB": p.gpu_dedicated.map(mib),
         "gpuSharedMiB": p.gpu_shared.map(mib),
-        "threads": p.threads,
-        "handles": p.handles,
+        "threads": (!p.counters_pending).then_some(p.threads),
+        "handles": (!p.counters_pending).then_some(p.handles),
         "suspectedLeak": leak,
     }))
 }
