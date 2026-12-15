@@ -1319,8 +1319,14 @@ mod tests {
             let time = argus_core::i18n::text_in(locale, "startup.trigger.time");
             let mut expected = vec![
                 (collation::key_for(&locale, ""), "hkcuRun|None".to_owned()),
-                (collation::key_for(&locale, &logon), "userTask|\\Logon".to_owned()),
-                (collation::key_for(&locale, &time), "userTask|\\Time".to_owned()),
+                (
+                    collation::key_for(&locale, &logon),
+                    "userTask|\\Logon".to_owned(),
+                ),
+                (
+                    collation::key_for(&locale, &time),
+                    "userTask|\\Time".to_owned(),
+                ),
             ];
             expected.sort_by(|(a, _), (b, _)| a.cmp(b));
             assert_eq!(
