@@ -73,6 +73,9 @@
   "trigger": {
     "boot": "Boot",
     "logon": "Logon",
-    "time": "Time"
+    "time": "Time",
+    "daily": "Daily",
+    "weekly": "Weekly",
+    "monthly": "Monthly"
   }
 }

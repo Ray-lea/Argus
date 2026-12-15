@@ -75,32 +75,42 @@ enum Subject {
 
 #[derive(Debug, Default, Clone, Copy)]
 struct TriggerSummary {
-    has_boot: bool,
-    has_logon: bool,
-    has_time: bool,
+    kinds: u8,
     any_user_logon: bool,
     current_user_logon: bool,
     other_user_logon: bool,
 }
 
 impl TriggerSummary {
+    const BOOT: u8 = 1;
+    const LOGON: u8 = 2;
+    const TIME: u8 = 4;
+    const DAILY: u8 = 8;
+    const WEEKLY: u8 = 16;
+    const MONTHLY: u8 = 32;
+
     fn matches_startup(self) -> bool {
-        self.has_boot || self.has_logon || self.has_time
+        self.kinds != 0
+    }
+
+    fn has_boot(self) -> bool {
+        self.kinds & Self::BOOT != 0
     }
 
     /// The kinds in display order.
     fn kinds(self) -> Vec<&'static str> {
-        let mut kinds = Vec::new();
-        if self.has_boot {
-            kinds.push("boot");
-        }
-        if self.has_logon {
-            kinds.push("logon");
-        }
-        if self.has_time {
-            kinds.push("time");
-        }
-        kinds
+        [
+            (Self::BOOT, "boot"),
+            (Self::LOGON, "logon"),
+            (Self::TIME, "time"),
+            (Self::DAILY, "daily"),
+            (Self::WEEKLY, "weekly"),
+            (Self::MONTHLY, "monthly"),
+        ]
+        .into_iter()
+        .filter(|&(bit, _)| self.kinds & bit != 0)
+        .map(|(_, name)| name)
+        .collect()
     }
 }
 
@@ -370,10 +380,23 @@ fn read_triggers(
         if unsafe { trigger.Type(&mut kind) }.is_err() {
             continue;
         }
-        if kind == TASK_TRIGGER_BOOT {
-            summary.has_boot = true;
+        let bit = if kind == TASK_TRIGGER_BOOT {
+            TriggerSummary::BOOT
         } else if kind == TASK_TRIGGER_LOGON {
-            summary.has_logon = true;
+            TriggerSummary::LOGON
+        } else if kind == TASK_TRIGGER_TIME {
+            TriggerSummary::TIME
+        } else if kind == TASK_TRIGGER_DAILY {
+            TriggerSummary::DAILY
+        } else if kind == TASK_TRIGGER_WEEKLY {
+            TriggerSummary::WEEKLY
+        } else if kind == TASK_TRIGGER_MONTHLY || kind == TASK_TRIGGER_MONTHLYDOW {
+            TriggerSummary::MONTHLY
+        } else {
+            0
+        };
+        summary.kinds |= bit;
+        if kind == TASK_TRIGGER_LOGON {
             let mut user_id = BSTR::new();
             if let Ok(logon) = trigger.cast::<ILogonTrigger>() {
                 let _ = unsafe { logon.UserId(&mut user_id) };
@@ -386,19 +409,9 @@ fn read_triggers(
                 Some(Subject::CurrentUser) => summary.current_user_logon = true,
                 Some(Subject::OtherUser) => summary.other_user_logon = true,
             }
-        } else if is_time_trigger(kind) {
-            summary.has_time = true;
         }
     }
     Some(summary)
-}
-
-fn is_time_trigger(kind: TASK_TRIGGER_TYPE2) -> bool {
-    kind == TASK_TRIGGER_TIME
-        || kind == TASK_TRIGGER_DAILY
-        || kind == TASK_TRIGGER_WEEKLY
-        || kind == TASK_TRIGGER_MONTHLY
-        || kind == TASK_TRIGGER_MONTHLYDOW
 }
 
 fn read_principal(definition: &ITaskDefinition, current_sid: Option<&str>) -> PrincipalSummary {
@@ -430,7 +443,7 @@ fn read_principal(definition: &ITaskDefinition, current_sid: Option<&str>) -> Pr
 fn classify_scope(triggers: TriggerSummary, principal: PrincipalSummary) -> (&'static str, bool) {
     if principal.subject == Some(Subject::SystemService) {
         ("systemTask", true)
-    } else if triggers.has_boot
+    } else if triggers.has_boot()
         || triggers.any_user_logon
         || principal.subject == Some(Subject::BroadGroup)
     {
@@ -765,7 +778,7 @@ mod tests {
         assert_eq!(
             classify_scope(
                 TriggerSummary {
-                    has_logon: true,
+                    kinds: TriggerSummary::LOGON,
                     current_user_logon: true,
                     ..Default::default()
                 },
@@ -781,7 +794,7 @@ mod tests {
         assert_eq!(
             classify_scope(
                 TriggerSummary {
-                    has_logon: true,
+                    kinds: TriggerSummary::LOGON,
                     current_user_logon: true,
                     ..Default::default()
                 },
@@ -797,7 +810,7 @@ mod tests {
         assert_eq!(
             classify_scope(
                 TriggerSummary {
-                    has_boot: true,
+                    kinds: TriggerSummary::BOOT,
                     ..Default::default()
                 },
                 PrincipalSummary {
@@ -812,7 +825,7 @@ mod tests {
         assert_eq!(
             classify_scope(
                 TriggerSummary {
-                    has_logon: true,
+                    kinds: TriggerSummary::LOGON,
                     any_user_logon: true,
                     ..Default::default()
                 },
@@ -828,7 +841,7 @@ mod tests {
         assert_eq!(
             classify_scope(
                 TriggerSummary {
-                    has_logon: true,
+                    kinds: TriggerSummary::LOGON,
                     other_user_logon: true,
                     ..Default::default()
                 },
@@ -844,7 +857,7 @@ mod tests {
         assert_eq!(
             classify_scope(
                 TriggerSummary {
-                    has_time: true,
+                    kinds: TriggerSummary::TIME,
                     ..Default::default()
                 },
                 PrincipalSummary {

@@ -73,6 +73,9 @@
   "trigger": {
     "boot": "开机",
     "logon": "登录",
-    "time": "时间"
+    "time": "时间",
+    "daily": "每天",
+    "weekly": "每周",
+    "monthly": "每月"
   }
 }

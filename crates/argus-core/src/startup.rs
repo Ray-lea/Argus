@@ -22,8 +22,9 @@ pub struct StartupItem {
     pub path: Option<String>,
     /// Run key, Startup folder or `package`.
     pub location: &'static str,
-    /// Trigger kinds of a scheduled task (`boot`, `logon`, `time`, in that
-    /// order); empty for Run keys, Startup folders and packaged startup tasks.
+    /// Trigger kinds of a scheduled task (`boot`, `logon`, `time`, `daily`,
+    /// `weekly`, `monthly`, in that order); empty for Run keys, Startup folders
+    /// and packaged startup tasks.
     pub triggers: Vec<&'static str>,
     /// Applies to all users (needs administrator rights to change).
     pub machine: bool,

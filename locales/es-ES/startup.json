@@ -73,6 +73,9 @@
   "trigger": {
     "boot": "Arranque",
     "logon": "Inicio de sesión",
-    "time": "Hora"
+    "time": "Hora",
+    "daily": "Diario",
+    "weekly": "Semanal",
+    "monthly": "Mensual"
   }
 }

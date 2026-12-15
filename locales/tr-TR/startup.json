@@ -73,6 +73,9 @@
   "trigger": {
     "boot": "Önyükleme",
     "logon": "Oturum açma",
-    "time": "Zaman"
+    "time": "Zaman",
+    "daily": "Günlük",
+    "weekly": "Haftalık",
+    "monthly": "Aylık"
   }
 }
