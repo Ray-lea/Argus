@@ -351,6 +351,7 @@ mod tests {
                 leaks: Vec::new(),
                 windows: Vec::new(),
                 process_network: false,
+                local_network: Default::default(),
             });
         }
         let live = unwrap_series(
@@ -600,7 +601,7 @@ mod tests {
             .into_value()["liveRuns"],
             1
         );
-        assert!(other.join("program-watch.v1.bin").is_file());
+        assert!(other.join("program-watch.v2.bin").is_file());
         assert_eq!(std::fs::read_dir(&default).unwrap().count(), 1);
         let range = ask(AppCommand::HistoryRange).into_value();
         let frame = ask(AppCommand::HistoryFrame {

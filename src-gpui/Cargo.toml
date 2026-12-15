@@ -43,6 +43,9 @@ time = { version = "0.3", features = ["parsing", "local-offset"] }
 rfd = "0.18"
 tempfile = "3"
 
+[target.'cfg(windows)'.dependencies]
+gpui_windows = { package = "gpui-pre-windows", version = "=0.3.15", default-features = false }
+
 [dev-dependencies]
 argus-update-signature = { path = "../crates/argus-update-signature", features = ["sign"] }
 gpui_test = { package = "gpui-pre", version = "=0.3.15", features = ["test-support"] }

@@ -428,6 +428,7 @@ mod tests {
             leaks: Vec::new(),
             windows: Vec::new(),
             process_network: false,
+            local_network: Default::default(),
         }
     }
 
@@ -592,6 +593,7 @@ mod tests {
             leaks: Vec::new(),
             windows: Vec::new(),
             process_network: false,
+            local_network: Default::default(),
         };
         client.enrich(&mut snapshot, true, SECOND, SECOND);
         let shared = client.poller.cache().clone();
@@ -719,6 +721,7 @@ mod tests {
             leaks: Vec::new(),
             windows: Vec::new(),
             process_network: false,
+            local_network: Default::default(),
         };
         snapshot.hardware.power.package = Some(99.0);
         snapshot.hardware.core_mhz = vec![4200, 0];
@@ -807,6 +810,7 @@ mod tests {
             leaks: Vec::new(),
             windows: Vec::new(),
             process_network: false,
+            local_network: Default::default(),
         };
         client.enrich(&mut snapshot, false, SECOND, SECOND);
         assert!(snapshot.hardware.cpu_sensors.is_none());

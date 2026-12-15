@@ -115,7 +115,9 @@ impl Desktop {
             }
         }
         if !control["details"].is_null() {
-            self.details_panel_mut().mode = DetailsMode::parse(&control["details"]);
+            let panel = self.details_panel_mut();
+            panel.mode = DetailsMode::parse(&control["details"]);
+            panel.peek = None;
         }
         if let Some(dialog) = control["dialog"].as_str() {
             self.open_dialog(dialog, control["args"].clone(), window, cx);

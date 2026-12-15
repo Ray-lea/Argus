@@ -69,17 +69,17 @@ impl Render for TableFrame {
         let table = self.state.entity_id();
         let dark = cx.theme().mode == ThemeMode::Dark;
         let processes = state.delegate().page == Page::Processes;
+        let has_rows = !state.delegate().rows.is_empty();
         let columns = state.horizontal_scroll_handle.as_ref().clone();
         use gpui_kit::base::actions::{
             SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectUp,
         };
-        let bottom = if processes { scrollbar::SIZE } else { 0. };
         div()
             .relative()
             .size_full()
-            // The process table keeps a rail for sideways scrolling below its
-            // rows, even when the columns fit (`.hscroll`).
-            .when(processes, |d| d.pb(px(scrollbar::SIZE)))
+            // Keep the bottom rail clear of both row renderers, the group
+            // marks and the vertical scrollbar as columns change width.
+            .pb(px(scrollbar::SIZE))
             // The keys that move the selection among rows the component's
             // table does not have, taken before it sees them (`body`).
             .when(own_rows, |d| {
@@ -89,7 +89,11 @@ impl Render for TableFrame {
                     .capture_action::<SelectLast>(self.step(body::Step::Last))
                     .capture_action::<SelectPageDown>(self.step(body::Step::PageDown))
             })
-            .child(scrollbar::wheel_glide(&rows, &columns, table))
+            .child(scrollbar::wheel_glide(
+                has_rows.then_some(&rows),
+                &columns,
+                table,
+            ))
             .child(
                 DataTable::new(&self.state)
                     .small()
@@ -114,23 +118,19 @@ impl Render for TableFrame {
                         .top_0()
                         .left_0()
                         .right_0()
-                        .bottom(px(bottom))
+                        .bottom(px(scrollbar::SIZE))
                         .child(gpui_kit::base::ScrollableMask::new(Axis::Vertical, &rows)),
                 )
             })
             .children(groups)
             // Lists with a sliding pane draw their own bar beside it.
             .when(
-                !matches!(state.delegate().page, Page::Processes | Page::Events) && !own_rows,
+                has_rows
+                    && !matches!(state.delegate().page, Page::Processes | Page::Events)
+                    && !own_rows,
                 |d| d.child(scrollbar::scrollbar("table-scrollbar", &rows, dark).view(table)),
             )
-            .when(processes, |d| {
-                d.child(
-                    scrollbar::scrollbar("table-columns-scrollbar", &columns, dark)
-                        .rail_below(&rows)
-                        .view(table),
-                )
-            })
+            .child(scrollbar::table_columns(&columns, dark, table))
     }
 }
 /// Shows the desktop's selection in the table without the side effects of a
@@ -236,6 +236,9 @@ impl Desktop {
     /// the list is drawn narrower than it is laid out while
     /// the details pane opens or closes.
     pub(in crate::frontend) fn table_scrollbar(&self, cx: &App) -> Option<scrollbar::Scrollbar> {
+        if self.process.rows.is_empty() {
+            return None;
+        }
         let table = self.table_chrome.table.as_ref()?;
         let rows = table
             .read(cx)

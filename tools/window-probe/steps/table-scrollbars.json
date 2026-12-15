@@ -1,0 +1,17 @@
+{
+  "about": "窄窗口下对照服务、启动和连接表的横条与末列。用 Shift+滚轮和横向滚轮滚到最右，在服务和启动页用 inspect columns 的 scroll.maxX、scroll.x 核对溢出与偏移。连接页用 inspect layout 核对列表行数，scrollTrace 记录横条偏移，滚到右下角检查末行与两条滚动条互不遮挡。放宽窗口核对横条消失。",
+  "window": [640, 580],
+  "steps": [
+    {"control":{"page":"services","motion":"off","uiMotion":"off","pointerOutside":true},"inspect":"columns","label":"services","expect":{"state.page":"services"},"expectNot":{"state.scroll.maxX":0},"capture":"services"},
+    {"control":{"wheel":{"x":400,"y":320,"lines":-60,"shift":true}},"inspect":"columns","label":"services-right","expectNot":{"state.scroll.x":0},"capture":"services-right"},
+    {"control":{"pointerOutside":true}},
+    {"control":{"page":"startup","pointerOutside":true},"inspect":"columns","label":"startup","expect":{"state.page":"startup"},"expectNot":{"state.scroll.maxX":0},"capture":"startup"},
+    {"control":{"wheel":{"x":400,"y":320,"linesX":-60}},"inspect":"columns","label":"startup-right","expectNot":{"state.scroll.x":0},"capture":"startup-right"},
+    {"control":{"pointerOutside":true}},
+    {"control":{"page":"network","connectionView":"list","pointerOutside":true},"wait":1000,"inspect":"layout","label":"network","expect":{"page":"network","processTree.visibleRows":30},"capture":"network"},
+    {"control":{"scrollTrace":1000,"wheel":{"x":400,"y":320,"linesX":-60}},"capture":"network-right"},
+    {"control":{"wheel":{"x":400,"y":320,"lines":-600}}},
+    {"control":{"pointerOutside":true},"capture":"network-last-row"},
+    {"probe":"size 1240 700","capture":"network-wide"}
+  ]
+}

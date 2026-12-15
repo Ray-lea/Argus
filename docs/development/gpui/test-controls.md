@@ -50,7 +50,7 @@
 - `device`：设备标识，为 `cpu`、`memory`、`gpu:<标识>`、`disk:<编号>`、`nic:<标识>` 或 `npu:<标识>`。
 - `deviceKind`：`cpu`、`memory`、`gpu`、`npu`、`disk` 或 `network`，取快照中该类的第一个设备。
 - `cpuMode`：`overall`、`logical` 为 CPU 概览的整体与多核视图，`details` 为 CPU 详情页。
-- `details`：用于进程页和事件页。`"auto"` 为自动，`"closed"` 或 `false` 为关闭，其他值为打开。`detailsWidth` 设置其宽度，如同拖动边缘。`inspectLayout.detailsPanel` 返回当前页的 `mode`、`shown` 和 `width`，事件页另有 `eventSpan`。
+- `details`：用于进程页和事件页。`"auto"` 为自动，`"closed"` 或 `false` 为关闭，其他值为打开。`detailsWidth` 设置其宽度，如同拖动边缘。`inspectLayout.details` 返回当前页的 `mode`、`shown` 和 `width`，事件页另有 `eventSpan`。
 - `dialog`：种类如 `end`、`priority`、`columns`、`visibility`、`shortcuts`、`historyRange`、`onboarding`、`whatsnew`。完整列表见 `frontend/dialogs.rs` 的 `open_dialog`，`args` 为其参数。
 - `reveal`：锚点名称，锚点在绘制后才有。有对话框打开时改为滚动该对话框的正文，使元素位于正文中部；正文放得下时不滚动。历史页自定义范围对话框的锚点：第一条事件 `history-event-first`、日历最右一列可选的最后一天 `history-day-right`、今天 `history-day-today` 与概览开关 `history-picker-overview`。
 - `locate`：`{ "section", "item" }`，`section` 为 `components` 时打开的是组件页。

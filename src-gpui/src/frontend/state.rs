@@ -82,6 +82,9 @@ pub(in crate::frontend) struct ProcessPageState {
 /// The two lists use the same controls but remember independent choices.
 pub(in crate::frontend) struct DetailsPanel {
     pub mode: DetailsMode,
+    /// The row whose details were asked for while the pane is hidden: the
+    /// pane shows while it stays selected, without changing the saved mode.
+    pub peek: Option<String>,
     pub width: f32,
     pub mode_key: &'static str,
     pub width_key: &'static str,
@@ -96,6 +99,7 @@ impl DetailsPanel {
     ) -> Self {
         Self {
             mode: DetailsMode::parse(&prefs.get(mode_key, json!(default.key()))),
+            peek: None,
             width: prefs
                 .get(width_key, f32::from(theme::dimension("detailsWidth")))
                 .clamp(Desktop::DETAILS_MIN_WIDTH, Desktop::DETAILS_MAX_WIDTH),

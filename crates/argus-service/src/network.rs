@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use argus_core::net_process::NetworkTracker;
+use argus_core::net_process::{NetworkRetry, NetworkTracker, StartError};
 use serde::{Deserialize, Serialize};
 use windows::Win32::System::Com::CoCreateGuid;
 
@@ -14,7 +14,7 @@ const POLICY: crate::snapshot::Policy = crate::snapshot::Policy {
     max_age: Duration::from_secs(2),
     idle: IDLE,
 };
-const RETRY: Duration = Duration::from_secs(30);
+const RESTART: Duration = Duration::from_secs(30);
 const RETAIN: Duration = Duration::from_secs(30);
 pub(crate) const MAX_COUNTERS: usize = 8192;
 pub(crate) const SESSION: &str = if cfg!(debug_assertions) {
@@ -104,18 +104,9 @@ pub(crate) struct NetworkMonitor {
 
 impl NetworkMonitor {
     pub fn spawn() -> Self {
-        Self::with_factory(|| NetworkTracker::start(SESSION))
-    }
-
-    fn with_factory(factory: impl Fn() -> Option<NetworkTracker> + Send + 'static) -> Self {
         Self {
-            reader: crate::snapshot::Reader::spawn("argus-service-network", POLICY, move || {
-                NativeSource {
-                    factory,
-                    tracker: None,
-                    counters: None,
-                    last_attempt: None,
-                }
+            reader: crate::snapshot::Reader::spawn("argus-service-network", POLICY, || {
+                NativeSource::with_factory(|| NetworkTracker::try_start(SESSION))
             }),
         }
     }
@@ -156,53 +147,136 @@ impl Drop for NetworkMonitor {
     }
 }
 
-struct NativeSource<F> {
-    factory: F,
-    tracker: Option<NetworkTracker>,
-    counters: Option<Counters>,
-    last_attempt: Option<Instant>,
+trait Traffic {
+    fn deltas(&mut self) -> Option<HashMap<u32, (u64, u64)>>;
 }
 
-impl<F: Fn() -> Option<NetworkTracker> + 'static> crate::snapshot::Source for NativeSource<F> {
-    type Value = Option<NetworkFrame>;
-    fn read(&mut self) -> Self::Value {
-        if self
+impl Traffic for NetworkTracker {
+    fn deltas(&mut self) -> Option<HashMap<u32, (u64, u64)>> {
+        self.is_active().then(|| self.take_bytes())
+    }
+}
+
+struct NativeSource<F, T> {
+    factory: F,
+    tracker: Option<T>,
+    counters: Option<Counters>,
+    retry: NetworkRetry,
+    restart_at: Option<Instant>,
+}
+
+impl<F: FnMut() -> Result<T, StartError>, T: Traffic> NativeSource<F, T> {
+    fn with_factory(factory: F) -> Self {
+        Self {
+            factory,
+            tracker: None,
+            counters: None,
+            retry: NetworkRetry::default(),
+            restart_at: None,
+        }
+    }
+
+    fn read_at(&mut self, now: Instant) -> Option<NetworkFrame> {
+        if self.tracker.is_none() {
+            if !self.retry.due(now) || self.restart_at.is_some_and(|at| now < at) {
+                return None;
+            }
+            self.restart_at = Some(now + RESTART);
+            let counters = Counters::new()?;
+            match (self.factory)() {
+                Ok(tracker) => {
+                    if let Some(summary) = self.retry.recovered(now) {
+                        // Only warnings reach the service's diagnostic ring.
+                        argus_core::diagnostics::warn("network ETW recovered", summary);
+                    }
+                    self.tracker = Some(tracker);
+                    self.counters = Some(counters);
+                }
+                Err(error) => {
+                    self.retry.failed(SESSION, error, now);
+                    return None;
+                }
+            }
+        }
+        let frame = self
             .tracker
-            .as_ref()
-            .is_some_and(|tracker| !tracker.is_active())
-        {
-            self.tracker = None;
-            self.counters = None;
-        }
-        if self.tracker.is_none() && self.last_attempt.is_none_or(|last| last.elapsed() >= RETRY) {
-            self.last_attempt = Some(Instant::now());
-            self.counters = Counters::new();
-            if self.counters.is_some() {
-                self.tracker = (self.factory)();
-            }
-        }
-        let frame = match (&mut self.tracker, &mut self.counters) {
-            (Some(tracker), Some(counters)) => {
-                counters.update(tracker.take_bytes(), Instant::now())
-            }
-            _ => None,
-        };
+            .as_mut()?
+            .deltas()
+            .and_then(|deltas| self.counters.as_mut()?.update(deltas, Instant::now()));
         if frame.is_none() {
             self.tracker = None;
             self.counters = None;
         }
         frame
     }
+}
+
+impl<F: FnMut() -> Result<T, StartError> + 'static, T: Traffic + 'static> crate::snapshot::Source
+    for NativeSource<F, T>
+{
+    type Value = Option<NetworkFrame>;
+    fn read(&mut self) -> Self::Value {
+        self.read_at(Instant::now())
+    }
+
     fn idle(&mut self) {
         self.tracker = None;
         self.counters = None;
-        self.last_attempt = None;
+        self.retry.retry_on_next_request();
+        self.restart_at = None;
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn new_lease_retries_immediately_and_keeps_backoff_until_recovery() {
+        use crate::snapshot::Source;
+        use argus_core::net_process::Stage;
+        struct Fake;
+        impl Traffic for Fake {
+            fn deltas(&mut self) -> Option<HashMap<u32, (u64, u64)>> {
+                Some(HashMap::from([(42, (31, 79))]))
+            }
+        }
+        let full = StartError {
+            system: (Stage::StartSystem, 1450),
+            manifest: (Stage::EnableProvider, 1450),
+        };
+        let mut attempts = [
+            Err(full),
+            Err(full),
+            Ok(Fake),
+            Err(full),
+            Ok(Fake),
+            Err(full),
+            Ok(Fake),
+        ]
+        .into_iter();
+        let mut source =
+            NativeSource::with_factory(move || attempts.next().expect("unexpected extra attempt"));
+        let start = Instant::now();
+        let at = |s| start + Duration::from_secs(s);
+        assert!(source.read_at(start).is_none());
+        source.idle();
+        // The new lease fails at 16s, then waits the second delay (60s).
+        assert!(source.read_at(at(16)).is_none());
+        assert!(source.read_at(at(75)).is_none());
+        let first = source.read_at(at(76)).unwrap();
+        assert_eq!(first.counters[0].3, 31);
+        source.idle();
+        assert!(source.read_at(at(110)).is_none());
+        assert!(source.read_at(at(139)).is_none());
+        let next = source.read_at(at(140)).unwrap();
+        assert_ne!(next.epoch, first.epoch);
+        assert_eq!(next.counters[0].4, 79);
+        source.idle();
+        assert!(source.read_at(at(160)).is_none());
+        source.idle();
+        assert!(source.read_at(at(176)).is_some());
+    }
 
     #[test]
     fn readers_do_not_consume_each_others_bytes_and_expired_pids_get_new_generation() {

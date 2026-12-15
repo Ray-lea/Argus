@@ -7,7 +7,11 @@ pub fn windows_gpu() -> usize {
     let npus = startup_phase("probe.windows-npu.construct", super::npu::NpuTracker::new);
     let excluded = npus.luids();
     let mut tracker = startup_phase("probe.windows-gpu.construct", || {
-        super::gpu::GpuTracker::new_with_vendor(false, &excluded)
+        super::gpu::GpuTracker::new_with_vendor(
+            false,
+            super::gpu::DirectXTiming::OnEnumeration,
+            &excluded,
+        )
     });
     let count = startup_phase("probe.windows-gpu.sample", || {
         tracker.sample(super::BusyGpuSet(&[])).len()

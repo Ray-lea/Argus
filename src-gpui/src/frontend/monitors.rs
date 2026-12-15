@@ -414,8 +414,17 @@ impl DeskMonitor {
         gauges: Vec<Gauge>,
         curves: Vec<Curve>,
         window: &mut Window,
+        cx: &mut Context<Self>,
     ) -> Self {
-        let hwnd = crate::shell::desk::install(window);
+        let (hwnd, changes) = crate::shell::desk::install(window);
+        cx.spawn_in(window, async move |this, cx| {
+            while changes.recv().await.is_ok() {
+                if this.update_in(cx, Self::displays_changed).is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
         Self {
             gauges,
             curves,
@@ -423,6 +432,18 @@ impl DeskMonitor {
             hwnd,
             measured: Rc::new(Cell::new((0., 0.))),
             placed: None,
+        }
+    }
+
+    fn displays_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some((width, height, _)) = self.placed
+            && crate::shell::desk::reposition(self.hwnd, self.settings.position)
+        {
+            // Moving can synchronously change the platform DPI. Measure the
+            // frame at that scale and use the same anchor as on first show.
+            window.bounds_changed(cx);
+            self.placed = None;
+            self.place(width, height, window, cx);
         }
     }
 
@@ -478,24 +499,18 @@ impl DeskMonitor {
     /// that display's work area.
     fn place(&mut self, width: f32, height: f32, window: &mut Window, cx: &mut Context<Self>) {
         let scale = window.scale_factor();
-        let (wide, tall) = (
-            (width * scale).round() as i32,
-            (height * scale).round() as i32,
-        );
+        let (wide, tall) = crate::shell::desk::client_size(width, height, scale);
         let (x, y) = match self.placed {
             Some((before, _, at)) => {
                 let (x, y) = crate::shell::desk::position(self.hwnd);
                 crate::shell::desk::resized(x, y, (before * at).round() as i32, wide, tall)
             }
-            None => {
-                let (x, y) = crate::shell::desk::origin(
-                    self.settings.position,
-                    wide,
-                    tall,
-                    (MARGIN * scale).round() as i32,
-                );
-                crate::shell::desk::resized(x, y, wide, wide, tall)
-            }
+            None => crate::shell::desk::origin(
+                self.settings.position,
+                wide,
+                tall,
+                (MARGIN * scale).round() as i32,
+            ),
         };
         crate::shell::desk::show(self.hwnd, &self.settings, x, y, wide, tall);
         self.placed = Some((width, height, scale));
@@ -854,7 +869,7 @@ impl Desktop {
             ..Default::default()
         };
         let opened = gpui_kit::open_window(options, cx, move |window, cx| {
-            cx.new(|_| DeskMonitor::new(settings, gauges, curves, window))
+            cx.new(|cx| DeskMonitor::new(settings, gauges, curves, window, cx))
         });
         match opened {
             Ok((window, view)) => {
@@ -1406,6 +1421,8 @@ impl Desktop {
         };
         let swapped = monitor.swapped.clone();
         let family = monitor.font.clone();
+        let (style, rows) = (monitor.style, monitor.rows);
+        let named = names.contains_key(key);
         let mut shown = self.preview_gauges(&metrics);
         write_values(&mut shown, &format, &mut Recent::default(), None);
         let mut group = with_swapped(
@@ -1415,12 +1432,13 @@ impl Desktop {
         )
         .into_iter()
         .nth(index)?;
-        // Alone, a value would go by its device's name: it goes by its
-        // parameter's where a reading of its device stands before it.
+        // Alone, a value would go by its device's name: without a name of
+        // its own it goes by the one it shows under where it stands on the
+        // taskbar (issue #553).
         if let [cell] = group.cells.as_mut_slice()
-            && !cell.name.is_empty()
+            && !named
         {
-            cell.label = cell.name.clone();
+            cell.label = usual_names(&shown, style, rows).swap_remove(index);
         }
         let look = crate::shell::TaskbarLook {
             style: TaskbarStyle::Labels,
@@ -1450,9 +1468,11 @@ impl Desktop {
     /// What the reading `key` (as saved) goes by on the taskbar without a
     /// name of its own (`usual_names`); nothing once it no longer shows.
     pub(in crate::frontend) fn usual_name(&self, key: &str) -> String {
-        let metrics = &self.held.settings.taskbar_monitor.metrics;
+        let monitor = &self.held.settings.taskbar_monitor;
+        let metrics = &monitor.metrics;
         match metrics.iter().position(|reading| reading.text() == key) {
-            Some(index) => usual_names(&self.preview_gauges(metrics)).swap_remove(index),
+            Some(index) => usual_names(&self.preview_gauges(metrics), monitor.style, monitor.rows)
+                .swap_remove(index),
             None => String::new(),
         }
     }

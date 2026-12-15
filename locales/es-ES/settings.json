@@ -110,7 +110,7 @@
     "copyDetails": "Copiar los detalles de la selección",
     "endTable": "Procesos: finalizar la selección, con confirmación",
     "endDirect": "Procesos: finalizar la selección sin confirmación",
-    "clear": "Borrar selección; borre primero la búsqueda de procesos si hay alguna activa.",
+    "clear": "Borrar selección; borre primero la búsqueda de procesos si hay alguna activa. Si no hay nada que borrar, minimiza la ventana a la barra de tareas.",
     "scrollSideways": "Con el puntero sobre una lista, desplazarse horizontalmente hasta las demás columnas",
     "history": "Cuando el gráfico histórico tiene foco",
     "time": "Seleccione el punto anterior/siguiente en el tiempo",
@@ -790,5 +790,9 @@
       "apply": "No se pudo importar la configuración: {error}",
       "restart": "Se ha importado la configuración, pero no se pudo reiniciar Argus: {error}"
     }
+  },
+  "confirmEnd": {
+    "title": "Confirmar antes de finalizar una tarea",
+    "desc": "Si se desactiva, finalizar una tarea o un árbol de procesos se aplica de inmediato sin preguntar."
   }
 }

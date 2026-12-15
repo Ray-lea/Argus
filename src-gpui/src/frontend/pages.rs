@@ -49,6 +49,15 @@ impl Desktop {
                     .drag
                     .as_ref()
                     .is_some_and(|drag| drag.0 == "details");
+                // A hidden pane shown for one row (`peek`) is done with once that row
+                // is no longer selected: selecting it again later keeps the pane hidden.
+                let clear_peek =
+                    self.details_panel().peek.as_ref().is_some_and(|peek| {
+                        self.process.selected.get(&self.nav.page) != Some(peek)
+                    });
+                if clear_peek {
+                    self.details_panel_mut().peek = None;
+                }
                 let target = if self.details_shown() {
                     px(self.details_display_width(window))
                 } else {
@@ -512,7 +521,12 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.reveal_details();
+        if let Some(peek) = key
+            .map(str::to_owned)
+            .or_else(|| self.process.selected.get(&self.nav.page).cloned())
+        {
+            self.reveal_details(&peek);
+        }
         if let Some(key) = key
             && self
                 .process
@@ -817,7 +831,7 @@ impl Desktop {
             self.process.sections.iter().collect::<Vec<_>>(),
         );
         self.rebuild_rows(false, cx);
-        self.reveal_details();
+        self.reveal_details(&identity);
         self.process.last_select = None;
         self.act(FrontendAction::Select(identity.clone()), window, cx);
         // In the middle of the list, clear of the headings held at its top;

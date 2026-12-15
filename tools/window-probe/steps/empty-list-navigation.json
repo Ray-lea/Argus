@@ -1,11 +1,17 @@
 {
-  "about": "用 query 清空进程列表，通过 keys 发送导航键。inspectLayout 核对行数和选择，再清空搜索核对原有进程。",
+  "about": "用 processColumns 固定列宽，query 清空窄窗口中的进程列表，通过 keys 发送导航键。inspect layout 核对行数与选择。仅调整窗口高度，截图对照横条是否仍贴底，再用 Shift+滚轮移动表头，用 inspect columns 的 scroll.maxX 与 scroll.x 核对溢出和滚动。清空搜索核对原有进程。",
   "window": [1000,680],
   "steps": [
     {"control":{"sample":{"set":{"/processes":[{"pid":10,"name":"Alpha.exe","createTime":10},{"pid":20,"name":"Beta.exe","createTime":20},{"pid":30,"name":"Gamma.exe","createTime":30},{"pid":40,"name":"Delta.exe","createTime":40},{"pid":50,"name":"Epsilon.exe","createTime":50},{"pid":60,"name":"Zeta.exe","createTime":60}],"/system/processCount":6}}},"wait":400},
-    {"control":{"page":"processes","view":"list","details":"closed","pointerOutside":true},"inspect":"layout","label":"rows-before-navigation","expect":{"visibility.pids":[10,20,30,40,50,60]}},
+    {"control":{"page":"processes","view":"list","details":"closed","pointerOutside":true,"preference":{"processColumns":{"selected":["name","pid","cpu","mem","threads","handles"],"autoWidth":false,"widths":{"name":240,"pid":96,"cpu":110,"mem":160,"threads":110,"handles":110}}}},"inspect":"layout","label":"rows-before-navigation","expect":{"visibility.pids":[10,20,30,40,50,60]}},
+    {"probe":"size 680 520","inspect":"columns","label":"wide-columns","expectNot":{"state.scroll.maxX":0},"capture":"with-rows"},
     {"control":{"query":"e1-no-such-process","pointerOutside":true},"inspect":"layout","label":"empty-before-navigation","expect":{"processTree.visibleRows":0}},
     {"control":{"keys":["up","pageup","end","down","pagedown","home"]},"inspect":"layout","label":"empty-after-navigation","expect":{"processTree.visibleRows":0,"selectedRow":null}},
+    {"inspect":"columns","label":"empty-short","expectNot":{"state.scroll.maxX":0},"capture":"empty-short"},
+    {"probe":"size 680 740","inspect":"layout","label":"empty-tall","expect":{"processTree.visibleRows":0},"capture":"empty-tall"},
+    {"control":{"wheel":{"x":450,"y":610,"lines":-60,"shift":true}},"inspect":"columns","label":"empty-across","expectNot":{"state.scroll.x":0},"capture":"empty-across"},
+    {"control":{"pointerOutside":true}},
+    {"probe":"size 680 520","capture":"empty-short-again"},
     {"control":{"query":"","pointerOutside":true},"inspect":"layout","label":"rows-back-after-navigation","expect":{"visibility.pids":[10,20,30,40,50,60]}}
   ]
 }

@@ -24,6 +24,7 @@ use windows::core::Interface;
 
 #[path = "adapter_selection.rs"]
 mod adapter_selection;
+pub use adapter_selection::presentation_candidate;
 pub(crate) use adapter_selection::{adapter_target, list_hardware_adapters, log_renderer_change};
 #[path = "device_fallback.rs"]
 pub(crate) mod device_fallback;
@@ -171,6 +172,7 @@ impl DirectXDevices {
         request: gpui::WindowsGraphicsRequest,
         excluded: &[u64],
     ) -> Result<Self> {
+        let _stage = crate::ui_activity::enter(crate::ui_activity::Stage::Device);
         let debug_layer_available = check_debug_layer_available();
         let dxgi_factory =
             get_dxgi_factory(debug_layer_available).context("Creating DXGI factory")?;
@@ -261,7 +263,8 @@ pub(super) fn get_adapter(
             if !recovery_logs_quiet() {
                 log::info!(
                     target: "argus::graphics",
-                    "DirectX adapter skipped; index={adapter_index}; excluded after a failed window",
+                    "DirectX adapter skipped; index={adapter_index}; vendor_id=0x{:04X}",
+                    desc.as_ref().map_or(0, |desc| desc.VendorId),
                 );
             }
             continue;

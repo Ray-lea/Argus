@@ -85,9 +85,14 @@ impl Desktop {
         );
     }
 
-    /// Shows a notice for five seconds.
+    /// Shows a notice: one that something was done for three seconds, out of
+    /// the way of the next action (issue #495); others for five.
     pub(in crate::frontend) fn notify_toast(&mut self, kind: ToastKind, text: impl Into<String>) {
-        self.toast_with(kind, text, 5000, vec![]);
+        let ms = match kind {
+            ToastKind::Success => 3000,
+            ToastKind::Info | ToastKind::Error => 5000,
+        };
+        self.toast_with(kind, text, ms, vec![]);
     }
 
     /// Shows a notice for `ms`.
@@ -229,10 +234,16 @@ impl Desktop {
         let reduce = cx.reduce_motion();
         let viewport = window.viewport_size();
         let width = px(380.).min(viewport.width - px(40.));
+        // Clear of the details pane where the list leaves room beside it: its
+        // buttons at the bottom ("End all") stay in reach (issue #495).
+        let pane = self
+            .details_shown()
+            .then(|| px(self.details_display_width(window)) + px(28.))
+            .filter(|&right| viewport.width - right >= width + px(20.));
         let mut animating = star_moving.unwrap_or(false);
         let stack = div()
             .absolute()
-            .right(px(20.))
+            .right(pane.unwrap_or(px(20.)))
             .bottom(px(40.))
             .w(width)
             .flex()

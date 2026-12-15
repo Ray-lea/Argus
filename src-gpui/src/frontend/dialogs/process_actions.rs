@@ -195,14 +195,14 @@ impl Desktop {
             "end" if picked && failed.is_empty() => (
                 ToastKind::Success,
                 tr!("actions.selection.end.done", count = total),
-                5000,
+                3000,
             ),
             "end" if total > 1 || picked => {
                 if failed.is_empty() {
                     (
                         ToastKind::Success,
                         tr!("actions.endGroup.done", name = name, count = total),
-                        5000,
+                        3000,
                     )
                 } else {
                     (

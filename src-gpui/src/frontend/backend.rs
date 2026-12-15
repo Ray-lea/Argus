@@ -763,6 +763,9 @@ impl Desktop {
         self.charts.sensor_layout.observe(&snapshot.hardware);
         self.work.timeline_us += start.elapsed().as_micros() as u64;
         let previous = self.snapshot.replace(snapshot);
+        if previous.is_none() {
+            crate::startup_timeline::mark(crate::startup_timeline::Step::FirstSnapshotAccepted);
+        }
         self.refresh_device_picker_after_snapshot(previous.as_deref());
         self.process.leaks = Arc::new(leaks);
         self.notice_service_stop(
@@ -1653,12 +1656,20 @@ impl Desktop {
                 self.rebuild_rows(false, cx);
                 self.nav.focus.focus(window, cx);
                 cx.notify();
-            } else {
+            } else if self.process.selected.contains_key(&self.nav.page)
+                || (self.nav.page == Page::Processes && self.picking())
+            {
                 self.process.selected.remove(&self.nav.page);
                 if self.nav.page == Page::Processes {
                     self.end_picks(None);
                 }
                 cx.notify();
+            } else if !typing && window.is_window_active() {
+                // Nothing left to clear: the window goes to the taskbar, as
+                // Windows Task Manager's does (issue #452). Only a key the
+                // user pressed in the active window does so; a test's keys
+                // reach an inactive one.
+                window.minimize_window();
             }
             return;
         }
@@ -1871,13 +1882,54 @@ impl Desktop {
             && (key == "delete" || (m.alt && !m.shift && key == "e"))
         {
             self.open_selected_action("end", window, cx);
-            if key == "delete" && m.shift {
+            // Shift+Delete ends it without asking; so does Delete when the
+            // dialog no longer asks (`dialogs::CONFIRM_END`), having done so.
+            if key == "delete" && m.shift && self.prefs.get(super::dialogs::CONFIRM_END, true) {
                 self.confirm_dialog(window, cx);
             }
             return;
         }
         if key == "/" && !m.control && !m.alt && !m.platform {
             self.focus_page_search(window, cx);
+            cx.stop_propagation();
+            return;
+        }
+        // A letter or digit on the services list selects the next service
+        // whose name begins with it, a Chinese name by its pinyin, as the
+        // Services console does (issue #250).
+        if self.nav.page == Page::Services
+            && !typing
+            && !m.control
+            && !m.alt
+            && !m.platform
+            && let Some(typed) = event.keystroke.key_char.as_deref()
+            && let [typed] = typed.chars().collect::<Vec<_>>()[..]
+            && typed.is_ascii_alphanumeric()
+        {
+            let initials = self
+                .process
+                .rows
+                .iter()
+                .map(|row| {
+                    row.section
+                        .is_none()
+                        .then(|| argus_view_logic::type_ahead::initial(&row.title))
+                        .flatten()
+                })
+                .collect::<Vec<_>>();
+            let selected = self
+                .process
+                .selected
+                .get(&self.nav.page)
+                .and_then(|key| self.process.rows.iter().position(|r| &r.key == key));
+            if let Some(index) =
+                argus_view_logic::type_ahead::next_match(&initials, selected, typed)
+            {
+                let key = self.process.rows[index].key.clone();
+                self.process.last_select = None;
+                self.act(FrontendAction::Select(key.clone()), window, cx);
+                self.bring_into_view(key, ScrollStrategy::Nearest, cx);
+            }
             cx.stop_propagation();
             return;
         }
@@ -2034,7 +2086,7 @@ impl Desktop {
                 self.act(FrontendAction::Invoke(command), window, cx);
             }
             Page::Processes => {
-                self.reveal_details();
+                self.reveal_details(&row.key);
                 cx.notify();
             }
             Page::Startup => {

@@ -1,8 +1,11 @@
 //! Keep the launcher handshake off the window thread. A success for a real
 //! activation also needs a visible window that is still processing frames.
 use super::{Context, Desktop, Window};
+use crate::{
+    startup_timeline::{self, Step},
+    task_manager_start,
+};
 use argus_service::taskmgr::ready;
-use std::sync::atomic::Ordering;
 
 #[derive(Default)]
 pub(in crate::frontend) struct TaskManagerActivation {
@@ -21,8 +24,13 @@ impl Desktop {
         self.task_manager.pending = false;
         self.task_manager.checking = true;
         cx.spawn_in(window, async move |this, cx| {
-            let completed = smol::unblock(ready::complete).await;
+            let completed = smol::unblock(|| {
+                crate::ui_stall::checking(|| ready::complete(startup_timeline::handshake))
+            })
+            .await;
             let _ = this.update_in(cx, |this, window, cx| {
+                let _stage =
+                    gpui_windows::ui_activity::enter(gpui_windows::ui_activity::Stage::Ready);
                 this.task_manager.checking = false;
                 if this.host.exit_code().is_some() {
                     return;
@@ -34,13 +42,26 @@ impl Desktop {
                     } else {
                         // Probes do not show a window. An expired parent cannot
                         // use the acknowledgement or take the foreground.
-                        completion.acknowledge();
+                        if completion.initial_probe() {
+                            task_manager_start::acknowledge_probe(|| completion.acknowledge());
+                        } else {
+                            completion.acknowledge();
+                        }
                     }
                 }
                 if !visible.is_empty() {
                     this.show_task_manager(visible, window);
                 }
-                if this.task_manager.pending {
+                let pending = this.task_manager.pending || ready::has_pending();
+                if let Some(action) = task_manager_start::finish_probe(pending) {
+                    if action == task_manager_start::AfterProbe::Exit {
+                        // Stop discovery while this thread still pumps messages.
+                        // Keep the mutex until settings and history are closed.
+                        crate::instance::shutdown(&this.host);
+                        this.host.exit(0);
+                    }
+                    startup_timeline::finish(false);
+                } else if pending {
                     this.task_manager_requested(window, cx);
                 }
             });
@@ -52,7 +73,9 @@ impl Desktop {
         if !requests.iter().any(ready::Completion::should_show) {
             return;
         }
+        crate::platform::promote_probe(&self.host, self.options.test);
         crate::shell::show_task_manager(&self.host);
+        startup_timeline::mark(Step::Shown);
         let host = self.host.clone();
         // A callback runs before drawing. Wait through a full redraw before
         // reporting success. If the UI wedges, the independent launcher still
@@ -64,9 +87,12 @@ impl Desktop {
                         w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(true)
                     })
                 {
-                    crate::TASKMGR_COMPLETED.store(true, Ordering::Release);
+                    let mut finished = false;
                     for request in requests {
-                        request.acknowledge();
+                        finished |= task_manager_start::acknowledge_show(|| request.acknowledge());
+                    }
+                    if finished {
+                        startup_timeline::finish(false);
                     }
                 }
             });

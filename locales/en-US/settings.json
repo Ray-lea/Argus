@@ -110,7 +110,7 @@
     "copyDetails": "Copy the details of the selection",
     "endTable": "Processes: end the selection, with confirmation",
     "endDirect": "Processes: end the selection without confirmation",
-    "clear": "Clear selection; clear the process search first if one is active.",
+    "clear": "Clear selection; clear the process search first if one is active. With nothing to clear, minimize the window to the taskbar.",
     "scrollSideways": "With the pointer over a list, scroll sideways to the other columns",
     "history": "When the history chart has focus",
     "time": "Select the previous / next point in time",
@@ -782,5 +782,9 @@
       "apply": "Could not import configuration: {error}",
       "restart": "Configuration imported, but Argus could not restart: {error}"
     }
+  },
+  "confirmEnd": {
+    "title": "Confirm before ending a task",
+    "desc": "When off, ending a task or process tree takes effect at once without asking."
   }
 }

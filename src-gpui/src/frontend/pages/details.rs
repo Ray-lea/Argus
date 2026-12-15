@@ -44,9 +44,13 @@ impl Desktop {
         if !matches!(self.nav.page, Page::Processes | Page::Events) {
             return false;
         }
-        match self.details_panel().mode {
+        let panel = self.details_panel();
+        match panel.mode {
             DetailsMode::Open => true,
-            DetailsMode::Closed => false,
+            DetailsMode::Closed => panel
+                .peek
+                .as_ref()
+                .is_some_and(|peek| self.process.selected.get(&self.nav.page) == Some(peek)),
             DetailsMode::Auto if self.nav.page == Page::Events => self.selected_event().is_some(),
             DetailsMode::Auto => self
                 .process
@@ -57,8 +61,11 @@ impl Desktop {
     }
     /// Sets when the details pane shows, and keeps the choice.
     pub(in crate::frontend) fn set_details_mode(&mut self, mode: DetailsMode) {
-        self.details_panel_mut().mode = mode;
-        self.prefs.set(self.details_panel().mode_key, mode.key());
+        let panel = self.details_panel_mut();
+        panel.mode = mode;
+        panel.peek = None;
+        let key = panel.mode_key;
+        self.prefs.set(key, mode.key());
     }
 
     /// The name of a drag of the current page's pane edge. A drag goes on
@@ -105,11 +112,13 @@ impl Desktop {
             .collect();
         self.open_popup(items, window, cx);
     }
-    /// A row asked for its details: a hidden pane opens and stays open. The
-    /// automatic pane shows them already, the row being selected.
-    pub(in crate::frontend) fn reveal_details(&mut self) {
-        if self.details_panel().mode == DetailsMode::Closed {
-            self.set_details_mode(DetailsMode::Open);
+    /// Row `key` asked for its details. A hidden pane shows them while that
+    /// row stays selected and hides again after, keeping the saved mode
+    /// (issue #551); the other modes show them already, the row being selected.
+    pub(in crate::frontend) fn reveal_details(&mut self, key: &str) {
+        let panel = self.details_panel_mut();
+        if panel.mode == DetailsMode::Closed && !key.is_empty() {
+            panel.peek = Some(key.to_owned());
         }
     }
 }
