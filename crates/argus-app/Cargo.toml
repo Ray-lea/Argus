@@ -18,4 +18,4 @@ zeroize = "1.9"
 
 [target.'cfg(windows)'.dependencies]
 argus-service = { path = "../argus-service" }
-windows.workspace = true
+windows = { workspace = true, features = ["Win32_Security_Credentials"] }

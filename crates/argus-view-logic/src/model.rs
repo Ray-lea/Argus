@@ -18,6 +18,7 @@ mod core_grid;
 mod process_rows;
 mod process_tree;
 mod sensor_layout;
+mod session_rows;
 mod timeline;
 mod user_groups;
 pub use app_keys::{AppKeys, app_key, lead_order};
@@ -25,6 +26,7 @@ pub use core_grid::{CoreArrangement, CoreCaption, CoreGrid, core_grid_columns};
 pub use process_rows::{process_rows, scoped_key, split_scope, summarize_services, window_key};
 pub use process_tree::tree_parents;
 pub use sensor_layout::{PresentedCpuSensors, PresentedLimit, PresentedMetric, SensorFieldMask};
+pub use session_rows::{SessionSort, session_rows};
 pub use timeline::{CPU_TEMPERATURE_SERIES, SeriesKey, Timeline, battery_power, cpu_temperature};
 pub use user_groups::{
     USER_FOLDS, USER_GROUPING, USER_SECTION, UserGroup, UserGrouping, UserGroups, UserHeading,
@@ -281,6 +283,9 @@ pub enum AppMark {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GroupKind {
     App,
+    Session {
+        index: usize,
+    },
     Section {
         kind: SectionKind,
         entry_count: usize,
@@ -2038,6 +2043,7 @@ mod tests {
                 domain: "PC".into(),
                 current: false,
                 disconnected: true,
+                ..Default::default()
             },
             LogonSession {
                 id: 1,
@@ -2045,6 +2051,7 @@ mod tests {
                 domain: "PC".into(),
                 current: true,
                 disconnected: false,
+                ..Default::default()
             },
         ]
     }
@@ -2156,6 +2163,7 @@ mod tests {
             domain: "PC".into(),
             current: true,
             disconnected: false,
+            ..Default::default()
         }];
         assert!(UserGroups::grouping(&one, UserGrouping::Auto).is_none());
         assert!(UserGroups::grouping(&one, UserGrouping::On).is_some());
@@ -2175,6 +2183,7 @@ mod tests {
                 domain: "PC".into(),
                 current: true,
                 disconnected: false,
+                ..Default::default()
             },
             LogonSession {
                 id: 4,
@@ -2182,6 +2191,7 @@ mod tests {
                 domain: "pc".into(),
                 current: false,
                 disconnected: true,
+                ..Default::default()
             },
             LogonSession {
                 id: 5,
@@ -2189,6 +2199,7 @@ mod tests {
                 domain: "".into(),
                 current: false,
                 disconnected: false,
+                ..Default::default()
             },
         ];
         let users = UserGroups::new(&sessions);
@@ -2229,6 +2240,7 @@ mod tests {
                 domain: "PC".into(),
                 current: false,
                 disconnected: true,
+                ..Default::default()
             },
             LogonSession {
                 id: 3,
@@ -2236,6 +2248,7 @@ mod tests {
                 domain: "CORP".into(),
                 current: false,
                 disconnected: false,
+                ..Default::default()
             },
             LogonSession {
                 id: 2,
@@ -2243,6 +2256,7 @@ mod tests {
                 domain: "PC".into(),
                 current: true,
                 disconnected: false,
+                ..Default::default()
             },
             LogonSession {
                 id: 5,
@@ -2250,6 +2264,7 @@ mod tests {
                 domain: "PC".into(),
                 current: false,
                 disconnected: false,
+                ..Default::default()
             },
         ];
         let users = UserGroups::new(&sessions);
@@ -2278,6 +2293,7 @@ mod tests {
                 domain: "PC".into(),
                 current: false,
                 disconnected: true,
+                ..Default::default()
             },
             LogonSession {
                 id: 3,
@@ -2285,6 +2301,7 @@ mod tests {
                 domain: "CORP".into(),
                 current: false,
                 disconnected: false,
+                ..Default::default()
             },
             LogonSession {
                 id: 2,
@@ -2292,6 +2309,7 @@ mod tests {
                 domain: "pc".into(),
                 current: true,
                 disconnected: false,
+                ..Default::default()
             },
         ];
         let users = UserGroups::new(&sessions);
@@ -2615,6 +2633,7 @@ mod tests {
             domain: "PC".into(),
             current: true,
             disconnected: false,
+            ..Default::default()
         }];
         let users = UserGroups::grouping(&sessions, UserGrouping::On).unwrap();
         let empty = HashSet::new();

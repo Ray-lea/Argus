@@ -263,6 +263,9 @@ impl Desktop {
                 - 2. * NAV_INSET
                 - f32::from(window.rem_size() + widest.ceil());
             (space / 3.).floor().clamp(0., 12.)
+        } else if top {
+            // Keep ten icon tabs and the process controls on one line at 720 px.
+            10.
         } else {
             12.
         };
@@ -427,7 +430,11 @@ impl Desktop {
             let name = &names[index];
             let chosen = index == selected;
             let control = SharedString::from(format!("page-nav-{page}"));
-            let title = tr!("shell.pageTitle", page = name.clone(), key = index + 1);
+            let title = tr!(
+                "shell.pageTitle",
+                page = name.clone(),
+                key = page.shortcut()
+            );
             let has_dot = page == Page::Settings && update_waiting;
             let dot =
                 move || has_dot.then(|| div().absolute().size(px(6.)).rounded_full().bg(p.accent));

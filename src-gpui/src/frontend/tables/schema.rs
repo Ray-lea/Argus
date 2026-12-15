@@ -113,6 +113,24 @@ pub(super) fn fields(page: Page, sources: columns::Sources, _available: f32) -> 
             ),
             ("command", "common.command", MonoDim, Fill(240.)),
         ],
+        Page::Users => {
+            let mut columns = vec![
+                ("name", "shell.page.users", Name, Flex(151., 1.6)),
+                ("station", "shell.users.station", Dim, Flex(92., 1.)),
+                ("sessionId", "shell.users.id", MonoDim, Fixed(52.)),
+                ("state", "common.status", Dim, Fixed(86.)),
+                ("cpu", "common.resource.cpu", Percent, Fixed(56.)),
+                ("mem", "common.resource.memory", Memory, Fixed(88.)),
+                ("disk", "common.resource.disk", Rate, Fixed(84.)),
+            ];
+            if sources.network {
+                columns.push(("net", "common.resource.network", NetworkRate, Fixed(84.)));
+            }
+            if sources.gpu {
+                columns.push(("gpu", "common.resource.gpu", Percent, Fixed(56.)));
+            }
+            columns
+        }
         Page::Network => vec![
             ("name", "connections.column.process", Name, Flex(180., 1.1)),
             ("pid", "processes.column.pid.label", Pid, Fixed(72.)),
@@ -160,7 +178,7 @@ pub(super) fn fields(page: Page, sources: columns::Sources, _available: f32) -> 
             track,
             end: matches!(
                 kind,
-                Count | Pid | ServicePid | Port | PortDim | Percent | Memory | Rate
+                Count | Pid | ServicePid | Port | PortDim | Percent | Memory | Rate | NetworkRate
             ),
         })
         .collect()

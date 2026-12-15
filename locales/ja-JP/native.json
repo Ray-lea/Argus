@@ -9,6 +9,7 @@
     "unexplained": "原因は不明です。",
     "failed": "操作を完了できませんでした。原因は不明です。",
     "settingsUnread": "設定ファイルを読み込めなかったため、Argus を再起動するまでこの機能は一時停止しています。",
+    "sessionPassword": "セッション（{session}）に接続するには、{user} のパスワードを入力してください。",
     "io": {
       "notFound": "ファイルまたはフォルダーが見つかりません。",
       "permissionDenied": "アクセスが拒否されました。",

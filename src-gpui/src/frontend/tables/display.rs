@@ -62,6 +62,23 @@ fn cell(row: &Row, field: &Field) -> String {
     if row.window().is_some() && field.kind != CellKind::Name {
         return String::new();
     }
+    if let Some(session) = row.session() {
+        match field.key {
+            "station" if session.session_name.is_empty() => return missing(),
+            "station" => return session.session_name.to_string(),
+            "sessionId" => return session.id.to_string(),
+            "state" => {
+                return label(if session.disconnected {
+                    "processes.user.disconnected"
+                } else if session.current {
+                    "shell.users.current"
+                } else {
+                    "shell.users.connected"
+                });
+            }
+            _ => {}
+        }
+    }
     match field.kind {
         CellKind::Name => row.title.clone(),
         CellKind::ProcessText | CellKind::ProcessType => col
@@ -112,6 +129,10 @@ fn cell(row: &Row, field: &Field) -> String {
                     theme::memory(value)
                 }
             })
+            .unwrap_or_else(missing),
+        CellKind::Rate if field.key == "disk" => row
+            .disk_rate()
+            .map(|v| theme::bytes(v, true))
             .unwrap_or_else(missing),
         CellKind::Rate | CellKind::NetworkRate => metric()
             .map(|v| theme::bytes(v, true))

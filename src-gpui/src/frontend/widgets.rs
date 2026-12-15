@@ -1,6 +1,9 @@
 //! Shared native controls and short, reduced-motion-aware transitions.
 use super::*;
 use gpui_kit::base::ElementExt;
+use gpui_kit::base::input::{InputBaseState, InputModeKind};
+use gpui_kit::component::input::{Textarea, TextareaState};
+use gpui_kit::component::native_menu::NativeMenu;
 
 /// Shared button faces: plain, accent, danger and ghost.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -459,9 +462,18 @@ pub(in crate::frontend) fn placeholder(
 /// most of these languages, so the items are built here, under the same rules:
 /// Cut and Copy need a selection, Cut and Paste a box that can change.
 pub(in crate::frontend) fn input(state: &Entity<InputState>) -> Input {
+    Input::new(state).context_menu(input_menu(state.downgrade()))
+}
+
+pub(in crate::frontend) fn textarea(state: &Entity<TextareaState>) -> Textarea {
+    Textarea::new(state).context_menu(input_menu(state.downgrade()))
+}
+
+fn input_menu<M: InputModeKind>(
+    source: WeakEntity<InputBaseState<M>>,
+) -> impl Fn(NativeMenu, &mut Window, &mut App) -> NativeMenu {
     use gpui_kit::component::input::{Copy, Cut, Paste, SelectAll};
-    let source = state.downgrade();
-    Input::new(state).context_menu(move |menu, _, cx| {
+    move |menu, _, cx| {
         let Some(source) = source.upgrade() else {
             return menu;
         };
@@ -477,7 +489,7 @@ pub(in crate::frontend) fn input(state: &Entity<InputState>) -> Input {
         .menu_with_disabled(label("common.edit.paste"), !editable, Box::new(Paste))
         .separator()
         .menu(label("common.edit.selectAll"), Box::new(SelectAll))
-    })
+    }
 }
 
 /// Tooltip text size: the system's tooltip font, 9 pt at 96 dpi.

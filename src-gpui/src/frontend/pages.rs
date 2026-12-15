@@ -190,7 +190,7 @@ impl Desktop {
             Page::Components => self.components_view(window, cx),
             Page::Settings => self.settings_view(window, cx),
             Page::About => self.about_view(window, cx),
-            Page::Services | Page::Startup | Page::Network => {
+            Page::Services | Page::Startup | Page::Network | Page::Users => {
                 let table = self.table_view(window, cx);
                 let footer = match self.nav.page {
                     Page::Services => {
@@ -250,6 +250,9 @@ impl Desktop {
                     .overflow_hidden()
                     .bg(self.nav.palette.layer)
                     .child(div().flex_1().min_h_0().child(table))
+                    .when(self.nav.page == Page::Users, |d| {
+                        d.child(self.session_footer(cx))
+                    })
                     .when_some(footer, |d, (summary, note)| {
                         d.child(
                             div()

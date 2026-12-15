@@ -1,6 +1,7 @@
 //! Modal frame layout, animated sizing, stacking, focus, and part measurement.
 use super::super::*;
 use super::presence;
+use super::session_message::SessionMessage;
 use gpui_kit::base::ElementExt;
 use gpui_kit::component::WindowExt;
 use gpui_kit::component::dialog::{Dialog, DialogEntrance};
@@ -26,6 +27,7 @@ pub(in crate::frontend) enum ModalKind {
     RestartExplorer,
     Debug,
     SignOut,
+    SessionMessage,
     CloseConnection,
     DeleteService,
     DeleteStartup,
@@ -59,6 +61,7 @@ impl ModalKind {
             "restartExplorer" => Some(Self::RestartExplorer),
             "debug" => Some(Self::Debug),
             "signOut" => Some(Self::SignOut),
+            "sessionMessage" => Some(Self::SessionMessage),
             "closeConnection" => Some(Self::CloseConnection),
             "deleteService" => Some(Self::DeleteService),
             "deleteStartup" => Some(Self::DeleteStartup),
@@ -93,6 +96,7 @@ impl ModalKind {
             Self::RestartExplorer => "restartExplorer",
             Self::Debug => "debug",
             Self::SignOut => "signOut",
+            Self::SessionMessage => "sessionMessage",
             Self::CloseConnection => "closeConnection",
             Self::DeleteService => "deleteService",
             Self::DeleteStartup => "deleteStartup",
@@ -155,6 +159,7 @@ pub(in crate::frontend) struct Modal {
     pub title: String,
     pub body: String,
     pub error: Option<String>,
+    pub message_form: Option<Rc<SessionMessage>>,
     pub ask: Option<Ask>,
     /// The dialog's own focus target, focused when it opens.
     pub shell: Option<FocusHandle>,
@@ -269,7 +274,10 @@ impl Desktop {
             }
         });
         modal.shell = window.focused(cx);
-        if !matches!(modal.kind, ModalKind::Task | ModalKind::Note) {
+        if !matches!(
+            modal.kind,
+            ModalKind::Task | ModalKind::Note | ModalKind::SessionMessage
+        ) {
             primary.focus(window, cx);
         }
         self.overlay.modal = Some(modal);
@@ -946,6 +954,10 @@ impl Desktop {
             ModalKind::Note => {
                 let dialog = self.surface(dialog, id, 420., 16., window, cx);
                 self.note_dialog(dialog, &modal, window, cx)
+            }
+            ModalKind::SessionMessage => {
+                let dialog = self.surface(dialog, id, 480., 16., window, cx);
+                self.session_message_dialog(dialog, &modal, window, cx)
             }
             ModalKind::HistoryRange => {
                 let width = self.history_range_width();

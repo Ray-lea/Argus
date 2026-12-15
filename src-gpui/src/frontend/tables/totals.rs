@@ -6,6 +6,12 @@ impl Desktop {
         &self,
         preferences: &columns::Preferences,
     ) -> HashMap<String, String> {
+        if self.nav.page == Page::Users {
+            return ["cpu", "mem", "disk", "net", "gpu"]
+                .into_iter()
+                .map(|key| (key.to_owned(), self.column_total(key)))
+                .collect();
+        }
         if self.nav.page != Page::Processes {
             return HashMap::new();
         }
@@ -58,6 +64,12 @@ impl Desktop {
                 }
             }
             "io" => theme::bytes((sys.io_read + sys.io_write + sys.io_other) as f64, true),
+            "disk" => processes
+                .iter()
+                .filter_map(|p| Some(p.disk_read? as f64 + p.disk_write? as f64))
+                .reduce(|a, b| a + b)
+                .map(charts::byte_rate)
+                .unwrap_or_else(|| label("format.missing")),
             "diskRead" => processes
                 .iter()
                 .filter_map(|p| p.disk_read.map(|v| v as f64))

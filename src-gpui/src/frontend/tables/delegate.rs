@@ -465,16 +465,16 @@ impl TableDelegate for NativeTable {
             .justify_end()
             .when(end, |d| d.items_end())
             .when(!end, |d| d.items_start());
-        if self.page != Page::Processes {
+        if !matches!(self.page, Page::Processes | Page::Users) {
             cell = cell.justify_center();
         }
-        if self.page == Page::Processes
+        if matches!(self.page, Page::Processes | Page::Users)
             && let Some(owner) = self.owner.upgrade()
         {
             let app = owner.read(cx);
             let total = self.totals.get(field.key).cloned().unwrap_or_default();
             // Leak alerts: a mark after the count, which lists them.
-            let alerts = if field.key == "name" {
+            let alerts = if processes && field.key == "name" {
                 app.leak_alerts().len()
             } else {
                 0
@@ -528,9 +528,10 @@ impl TableDelegate for NativeTable {
                     .text_color(p.ink)
                     .whitespace_nowrap()
                     .max_w_full()
-                    .overflow_hidden()
+                    // Raised brackets extend above the line box.
+                    .overflow_x_hidden()
                     .when(
-                        field.key == "name" && !app.process.query.trim().is_empty(),
+                        processes && field.key == "name" && !app.process.query.trim().is_empty(),
                         |d| {
                             let tip = label("processes.filtered");
                             d.child(
@@ -751,7 +752,7 @@ impl TableDelegate for NativeTable {
         // time passed: every completed pair folds again. A category heading
         // folds on every press instead (its select event), as the interface's
         // `onClick`: no pair folds it again.
-        let folds = matches!(self.page, Page::Processes | Page::Network);
+        let folds = matches!(self.page, Page::Processes | Page::Network | Page::Users);
         let refold = (folds && row.expandable && row.section.is_none()).then(|| {
             let owner = self.owner.clone();
             let key = row.key.clone();

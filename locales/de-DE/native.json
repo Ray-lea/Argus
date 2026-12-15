@@ -9,6 +9,7 @@
     "unexplained": "Die Ursache ist unbekannt.",
     "failed": "Der Vorgang konnte nicht abgeschlossen werden; die Ursache ist unbekannt.",
     "settingsUnread": "Die Einstellungsdatei konnte nicht gelesen werden. Diese Funktion ist daher bis zum Neustart von Argus angehalten.",
+    "sessionPassword": "Geben Sie das Kennwort für {user} ein, um eine Verbindung mit Sitzung {session} herzustellen.",
     "io": {
       "notFound": "Die Datei oder der Ordner wurde nicht gefunden.",
       "permissionDenied": "Zugriff verweigert.",

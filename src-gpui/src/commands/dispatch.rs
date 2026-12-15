@@ -108,6 +108,26 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
             commands::open_user_accounts(host)?;
             Ok(AppReply::Unit)
         }
+        AppCommand::ConnectSession(session) => {
+            commands::connect_session(host, app, &session)?;
+            Ok(AppReply::Unit)
+        }
+        AppCommand::DisconnectSession(session) => {
+            commands::disconnect_session(app, &session)?;
+            Ok(AppReply::Unit)
+        }
+        AppCommand::LogoffSession(session) => {
+            commands::logoff_session(app, &session)?;
+            Ok(AppReply::Unit)
+        }
+        AppCommand::SendSessionMessage {
+            session,
+            title,
+            message,
+        } => {
+            commands::send_session_message(app, &session, &title, &message)?;
+            Ok(AppReply::Unit)
+        }
         AppCommand::SignOutUser {
             user,
             domain,

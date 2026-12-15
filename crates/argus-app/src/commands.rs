@@ -25,6 +25,7 @@ use argus_core::history::{self, HistoryUsage};
 use argus_core::i18n::Locale;
 use argus_core::rules::ProcessRule;
 use argus_core::services::{ServiceAction, ServiceCatalog, ServiceInfo, StartType};
+use argus_core::sessions::LogonSession;
 #[cfg(windows)]
 use argus_core::startup;
 use argus_core::startup::StartupItem;
@@ -45,6 +46,9 @@ use crate::settings::{
     ThresholdsPatch, TrayPatch, Unsaved,
 };
 use crate::tasks::TaskError;
+
+#[cfg(windows)]
+mod session_auth;
 
 static OUTDATED_LOGGED: AtomicBool = AtomicBool::new(false);
 static SENSOR_CHANGE: AtomicBool = AtomicBool::new(false);
@@ -209,6 +213,76 @@ pub fn process_details_instance(
     }
 }
 
+fn session_result(
+    sampler: &Sampler,
+    operation: &'static str,
+    raw: Result<(), ActionError>,
+) -> Result<(), AppActionError> {
+    let result = action_result(operation, "local", raw.map_err(AppActionError::from));
+    sampler.send(Control::Refresh);
+    result
+}
+
+pub fn connect_session(
+    sampler: &Sampler,
+    session: &LogonSession,
+    owner: usize,
+) -> Result<(), AppActionError> {
+    #[cfg(windows)]
+    let raw = {
+        let result = session_auth::connect(owner, session);
+        let cancelled = windows::Win32::Foundation::ERROR_CANCELLED.0;
+        if result == Err(ActionError::win32(cancelled)) {
+            return Err(TaskError::code("connect session", cancelled).into());
+        }
+        result
+    };
+    #[cfg(not(windows))]
+    let raw = {
+        let _ = (session, owner);
+        unsupported()
+    };
+    session_result(sampler, "connect session", raw)
+}
+
+pub fn disconnect_session(sampler: &Sampler, session: &LogonSession) -> Result<(), AppActionError> {
+    #[cfg(windows)]
+    let raw = argus_core::sessions::disconnect(session);
+    #[cfg(not(windows))]
+    let raw = {
+        let _ = session;
+        unsupported()
+    };
+    session_result(sampler, "disconnect session", raw)
+}
+
+pub fn logoff_session(sampler: &Sampler, session: &LogonSession) -> Result<(), AppActionError> {
+    #[cfg(windows)]
+    let raw = argus_core::sessions::logoff(session);
+    #[cfg(not(windows))]
+    let raw = {
+        let _ = session;
+        unsupported()
+    };
+    session_result(sampler, "log off session", raw)
+}
+
+pub fn send_session_message(
+    sampler: &Sampler,
+    session: &LogonSession,
+    title: &str,
+    message: &str,
+) -> Result<(), AppActionError> {
+    #[cfg(windows)]
+    let raw = argus_core::sessions::send_message(session, title, message);
+    #[cfg(not(windows))]
+    let raw = {
+        let _ = (session, title, message);
+        unsupported()
+    };
+    session_result(sampler, "send session message", raw)
+}
+
 pub fn sign_out_user(
     sampler: &Sampler,
     user: String,
@@ -222,9 +296,7 @@ pub fn sign_out_user(
         let _ = (user, domain, sessions);
         unsupported()
     };
-    let result = action_result("sign out user", "local", raw.map_err(AppActionError::from));
-    sampler.send(Control::Refresh);
-    result
+    session_result(sampler, "sign out user", raw)
 }
 
 /// A denial with administrator rights in hand: the target guards itself.

@@ -73,6 +73,8 @@
 
 `selectRow`、`foldRow`、`rowMenu` 的行序号指当前列表中从 0 起的序号。`formValues` 的值为 `{ "输入名": "文字" }`，设置后可通过实际键盘路径保存或取消。
 
+用户页的发送消息对话框用 `messageTitle` 与 `messageBody` 分别填写标题和多行正文。`session-message-body`、`session-message-send` 与 `session-message-cancel` 分别定位正文、发送及取消。模拟发送时，`skippedRequest` 仅记录命令和目标会话，省略标题与正文。
+
 ## 指针、键盘与触摸
 
 | 控制 | 作用 |

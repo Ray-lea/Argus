@@ -70,16 +70,18 @@ Windows 服务控制管理器拒绝修改 MSIX 包服务的启动类型时，Arg
 
 ### 登录会话
 
-`sessions.rs` 用 `WTSEnumerateSessionsExW` 列出有用户登录的会话。每个会话包含会话编号、账户名与域、是否为 Argus 所在的会话，以及是否已断开连接。本地会话管理器在标准权限下返回全部会话。
+`sessions.rs` 用 `WTSEnumerateSessionsExW` 列出有用户登录的会话。每个会话包含会话编号与名称、账户名与域、是否为 Argus 所在的会话，以及是否已断开连接。本地会话管理器在标准权限下返回全部会话。
 
 会话列表首次在启动时读取，此后由独立线程约每 2 秒读取一次。该调用没有超时，采样只取最新结果而不等待。会话列表随快照提供，界面按进程的会话编号归属用户。
 
-`sign_out` 注销某个用户的若干会话。它先重新读取会话列表，只处理仍属于该账户的会话，因为会话编号会被重用。
+`sessions/control.rs` 处理用户页的单会话操作。命令线程重新枚举会话，核对会话编号、名称、账户、域及连接状态，并按调用进程的实际会话编号判断当前会话。目标已改变或无法确定当前会话时停止操作。所有操作均使用调用者已有的权限。
 
-> [!IMPORTANT]
-> 注销 Argus 所在会话以外的会话需要管理员权限。
+- `disconnect` 用 `WTSDisconnectSession` 断开一个仍连接的会话，包括当前会话。程序继续运行。
+- `connect` 用 `WTSConnectSessionW` 将所选会话的桌面切换到当前连接。跨账户时，`argus-app` 在命令线程通过 Windows 凭据窗口请求目标账户的密码，连接前再次核对会话，返回时清零密码缓冲区。
+- `logoff` 仅对所选的非当前会话调用一次 `WTSLogoffSession`，包括已断开连接的会话。
+- `send_message` 用 `WTSSendMessageW` 向仍连接的其他会话异步发送消息，不等候接收者响应。
 
-Argus 所在的会话用 `ExitWindowsEx` 结束，并排在最后；其他会话用 `WTSLogoffSession` 结束。
+进程页按用户分组时，`sign_out` 可一次注销某个账户的若干会话。它重新读取会话列表，只处理仍属于该账户的会话。其他会话用 `WTSLogoffSession` 结束，Argus 所在的会话排在最后，用 `ExitWindowsEx` 结束。
 
 ## 文件占用
 

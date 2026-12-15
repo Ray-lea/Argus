@@ -26,6 +26,7 @@ use argus_core::hardware::disk_details::DiskDetails;
 use argus_core::history;
 use argus_core::rules::{ProcessRule, RuleStats};
 use argus_core::services::{ServiceAction, ServiceInfo, StartType};
+use argus_core::sessions::LogonSession;
 use argus_core::startup::StartupItem;
 use argus_core::watch::{WatchAction, WatchView};
 use argus_service::ServiceStatus;
@@ -246,6 +247,12 @@ impl HostActionError {
         // The host's own variants, which `to_value` writes and no wire type
         // of the service or the collection layer holds.
         match value["kind"].as_str() {
+            // Only credential cancellation comes through TaskError for a connection.
+            Some("cancelled") if command == "connect_session" => {
+                return serde_json::from_value::<TaskError>(value.clone())
+                    .map(Self::Task)
+                    .unwrap_or_else(|_| Self::Message(value.to_string()));
+            }
             Some("serviceOutdated") => return Self::ServiceOutdated,
             Some("accessDeniedPrivileged") => return Self::AccessDeniedPrivileged,
             Some("routing") => {
@@ -551,6 +558,27 @@ impl BatchReply {
     }
 }
 
+/// The operation alone is enough to route a reply. In particular, keep
+/// message text out of pending commands and test reports.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SessionAction {
+    Connect,
+    Disconnect,
+    Logoff,
+    SendMessage,
+}
+
+impl SessionAction {
+    fn command_name(self) -> &'static str {
+        match self {
+            Self::Connect => "connect_session",
+            Self::Disconnect => "disconnect_session",
+            Self::Logoff => "logoff_session",
+            Self::SendMessage => "send_session_message",
+        }
+    }
+}
+
 /// Strongly typed application commands replacing runtime JSON command routing.
 pub enum AppCommand {
     DesktopShell,
@@ -560,6 +588,14 @@ pub enum AppCommand {
     },
     RunTask(TaskOptions),
     OpenUserAccounts,
+    ConnectSession(LogonSession),
+    DisconnectSession(LogonSession),
+    LogoffSession(LogonSession),
+    SendSessionMessage {
+        session: LogonSession,
+        title: String,
+        message: String,
+    },
     SignOutUser {
         user: String,
         domain: String,
@@ -822,6 +858,7 @@ pub enum AppCommand {
 #[derive(Debug, Clone)]
 pub enum PendingCommand {
     Unit(&'static str),
+    Session(SessionAction),
     Pid {
         command: &'static str,
         pid: u32,
@@ -867,6 +904,7 @@ impl PendingCommand {
     pub fn command_name(&self) -> &'static str {
         match self {
             Self::Unit(name) => name,
+            Self::Session(action) => action.command_name(),
             Self::Pid { command, .. } => command,
             Self::CreateDump { .. } => "create_dump",
             Self::WatchProcess { .. } => "watch_process",
@@ -1131,6 +1169,10 @@ impl AppCommand {
             Self::RestartExplorer { .. } => "restart_explorer",
             Self::RunTask(_) => "run_task",
             Self::OpenUserAccounts => "open_user_accounts",
+            Self::ConnectSession(_) => SessionAction::Connect.command_name(),
+            Self::DisconnectSession(_) => SessionAction::Disconnect.command_name(),
+            Self::LogoffSession(_) => SessionAction::Logoff.command_name(),
+            Self::SendSessionMessage { .. } => SessionAction::SendMessage.command_name(),
             Self::SignOutUser { .. } => "sign_out_user",
             Self::TaskManagerStatus => "task_manager_status",
             Self::OpenNativeTaskManager => "open_native_task_manager",
@@ -1433,6 +1475,10 @@ impl AppCommand {
 
     pub fn pending(&self) -> PendingCommand {
         match self {
+            Self::ConnectSession(_) => PendingCommand::Session(SessionAction::Connect),
+            Self::DisconnectSession(_) => PendingCommand::Session(SessionAction::Disconnect),
+            Self::LogoffSession(_) => PendingCommand::Session(SessionAction::Logoff),
+            Self::SendSessionMessage { .. } => PendingCommand::Session(SessionAction::SendMessage),
             Self::KillProcess { pid, .. } => PendingCommand::Pid {
                 command: "kill_process",
                 pid: *pid,
@@ -1552,6 +1598,10 @@ impl AppCommand {
             Self::RestartExplorer { pid, create_time } => {
                 json!({ "pid": pid, "createTime": create_time })
             }
+            Self::ConnectSession(session)
+            | Self::DisconnectSession(session)
+            | Self::LogoffSession(session)
+            | Self::SendSessionMessage { session, .. } => json!({ "session": session }),
             Self::SignOutUser {
                 user,
                 domain,
@@ -1691,6 +1741,14 @@ impl AppCommand {
         let cmd = match command {
             "inspect_process" => Self::InspectProcess(arg_or_default(args, "request")),
             "run_task" => Self::RunTask(arg_or_default(args, "options")),
+            "connect_session" => Self::ConnectSession(arg_or_default(args, "session")),
+            "disconnect_session" => Self::DisconnectSession(arg_or_default(args, "session")),
+            "logoff_session" => Self::LogoffSession(arg_or_default(args, "session")),
+            "send_session_message" => Self::SendSessionMessage {
+                session: arg_or_default(args, "session"),
+                title: String::new(),
+                message: String::new(),
+            },
             "sign_out_user" => Self::SignOutUser {
                 user: arg_or_default(args, "user"),
                 domain: arg_or_default(args, "domain"),
@@ -1777,6 +1835,33 @@ impl AppCommand {
 mod tests {
     use super::{AppCommand, AppReply, HostActionError};
     use serde_json::{Value, json};
+
+    #[test]
+    fn session_commands_never_run_on_fixtures_or_report_message_text() {
+        let session = super::LogonSession {
+            id: 3,
+            user: "Alex".into(),
+            ..Default::default()
+        };
+        for command in [
+            AppCommand::ConnectSession(session.clone()),
+            AppCommand::DisconnectSession(session.clone()),
+            AppCommand::LogoffSession(session.clone()),
+            AppCommand::SendSessionMessage {
+                session: session.clone(),
+                title: "Project".into(),
+                message: "Meeting".into(),
+            },
+        ] {
+            assert!(!command.is_fixture_allowed());
+            assert_eq!(command.pending().command_name(), command.command_name());
+            let args = command.skipped_args(&super::RequestMeta::default());
+            assert_eq!(args, json!({ "session": session }));
+            let (replayed, _) =
+                AppCommand::from_test_control(command.command_name(), &args).unwrap();
+            assert_eq!(replayed.command_name(), command.command_name());
+        }
+    }
 
     /// Every `hold` and `resolve` inside a step file: the command and its
     /// arguments.

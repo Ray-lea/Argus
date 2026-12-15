@@ -24,20 +24,22 @@ pub enum Page {
     Startup,
     Network,
     History,
+    Users,
     Components,
     Settings,
     About,
 }
 
 impl Page {
-    /// Every page, in the navigation's order (Ctrl+1 and up).
-    pub const ALL: [Page; 9] = [
+    /// Every page, in the default navigation order.
+    pub const ALL: [Page; 10] = [
         Page::Processes,
         Page::Performance,
         Page::Services,
         Page::Startup,
         Page::Network,
         Page::History,
+        Page::Users,
         Page::Components,
         Page::Settings,
         Page::About,
@@ -53,6 +55,7 @@ impl Page {
             Page::Startup => "startup",
             Page::Network => "network",
             Page::History => "history",
+            Page::Users => "users",
             Page::Components => "components",
             Page::Settings => "settings",
             Page::About => "about",
@@ -69,6 +72,17 @@ impl Page {
         self as usize
     }
 
+    /// Keep the original nine shortcuts when inserting Users after History.
+    pub const fn shortcut(self) -> u8 {
+        match self {
+            Page::Users => 0,
+            Page::Components => 7,
+            Page::Settings => 8,
+            Page::About => 9,
+            _ => self.index() as u8 + 1,
+        }
+    }
+
     /// The page after this one in the navigation's order (Ctrl+Tab), or
     /// before it with `back` (Ctrl+Shift+Tab), going round at either end.
     pub const fn cycle(self, back: bool) -> Page {
@@ -78,11 +92,11 @@ impl Page {
     }
 
     /// Whether the page is a list of rows, which can be searched, selected
-    /// and copied: processes, services, startup entries and connections.
+    /// and copied.
     pub const fn is_list(self) -> bool {
         matches!(
             self,
-            Page::Processes | Page::Services | Page::Startup | Page::Network
+            Page::Processes | Page::Services | Page::Startup | Page::Network | Page::Users
         )
     }
 
@@ -91,7 +105,7 @@ impl Page {
     /// history, rather than the process observation subpage).
     pub const fn search_target(self, history_table: bool) -> SearchTarget {
         match self {
-            Page::Processes | Page::Services | Page::Startup | Page::Network => {
+            Page::Processes | Page::Services | Page::Startup | Page::Network | Page::Users => {
                 SearchTarget::TitleBar
             }
             Page::Components | Page::Settings => SearchTarget::SectionRail,
@@ -145,6 +159,7 @@ mod tests {
             Page::Services,
             Page::Startup,
             Page::Network,
+            Page::Users,
         ] {
             assert_eq!(page.search_target(true), SearchTarget::TitleBar, "{page}");
             assert_eq!(page.search_target(false), SearchTarget::TitleBar, "{page}");
@@ -185,6 +200,16 @@ mod tests {
         }
         assert_eq!(Page::named("connections"), None);
         assert_eq!(Page::named(""), None);
+    }
+
+    #[test]
+    fn user_sessions_have_their_own_shortcut_without_renumbering_other_pages() {
+        assert_eq!(
+            Page::ALL.map(Page::shortcut),
+            [1, 2, 3, 4, 5, 6, 0, 7, 8, 9]
+        );
+        assert_eq!(Page::at_start(Some("users")), Page::Users);
+        assert!(Page::Users.is_list());
     }
 
     #[test]

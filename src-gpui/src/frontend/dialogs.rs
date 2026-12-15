@@ -9,6 +9,7 @@ mod process_actions;
 mod run_task;
 mod scrim;
 mod service_actions;
+mod session_message;
 mod toasts;
 
 pub(super) use frame::{Ask, DialogFrame, Modal, ModalKind};
@@ -99,6 +100,7 @@ impl Desktop {
                 title,
                 body,
                 error: None,
+                message_form: None,
                 ask: Some(Ask {
                     label: confirm,
                     danger,
@@ -475,6 +477,7 @@ impl Desktop {
                 title,
                 body,
                 error: None,
+                message_form: None,
                 ask: ask.map(|(label, danger)| Ask {
                     label,
                     danger,
@@ -668,7 +671,10 @@ impl Desktop {
             | ModalKind::WhatsNew => self.close_overlay(window, cx),
             ModalKind::HistoryRange => self.history_picker_apply(window, cx),
             ModalKind::Fonts => self.apply_font_pick(window, cx),
-            ModalKind::FileLock | ModalKind::Update | ModalKind::Inspector => {}
+            ModalKind::FileLock
+            | ModalKind::Update
+            | ModalKind::Inspector
+            | ModalKind::SessionMessage => {}
             _ => self.act(FrontendAction::Confirm, window, cx),
         }
     }
@@ -822,6 +828,7 @@ impl Desktop {
                 ),
                 cx,
             ),
+            ModalKind::SessionMessage => return self.submit_session_message(modal.id, window, cx),
             ModalKind::FileLock => return,
             _ => {}
         }

@@ -163,6 +163,7 @@ impl Desktop {
                 self.notify_toast(ToastKind::Success, label("tasks.started"));
             }
             PendingCommand::Unit("sign_out_user") => self.signed_out(None),
+            PendingCommand::Session(action) => self.session_finished(*action, None),
             PendingCommand::CreateDump { pid, create_time } => {
                 if let AppReply::Text(path) = reply {
                     self.dump_finished(
@@ -302,6 +303,9 @@ impl Desktop {
                 self.notify_toast_for(ToastKind::Error, message, 8000);
             }
             PendingCommand::Unit("sign_out_user") => self.signed_out(Some((error, &message))),
+            PendingCommand::Session(action) => {
+                self.session_finished(*action, Some((error, &message)))
+            }
             // The host's message is Windows's words alone: say what failed.
             PendingCommand::Unit("reveal_in_explorer") => {
                 self.notify_toast(
