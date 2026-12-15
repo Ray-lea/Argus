@@ -1,0 +1,129 @@
+//! What a block is made of: the list row it stands for, and nothing else.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+use argus_core::ProcessRow;
+
+use super::{Metric, tiles, tiles_filtered};
+
+/// A distinct pid per process: row keys are worked out by pid, so sharing one
+/// would make unrelated programs look like a single row.
+fn process(name: &str, cpu: f32, private_ws: u64) -> ProcessRow {
+    static NEXT: AtomicU32 = AtomicU32::new(100);
+    ProcessRow {
+        pid: NEXT.fetch_add(1, Ordering::Relaxed),
+        name: Arc::from(name),
+        path: Some(Arc::<str>::from(format!("C:\\Apps\\{name}"))),
+        cpu,
+        private_ws,
+        ..ProcessRow::default()
+    }
+}
+
+fn instance(mut p: ProcessRow, pid: u32, ppid: u32) -> ProcessRow {
+    p.pid = pid;
+    p.ppid = ppid;
+    p
+}
+
+#[test]
+fn no_processes_no_blocks() {
+    assert!(tiles(&[], Metric::Cpu).is_empty());
+}
+
+#[test]
+fn a_lone_process_is_one_block_named_without_the_extension() {
+    let blocks = tiles(&[process("notepad.exe", 2.0, 40)], Metric::Cpu);
+    assert_eq!(blocks.len(), 1);
+    assert_eq!(blocks[0].title, "notepad");
+    assert_eq!(blocks[0].members, 1);
+    assert_eq!(blocks[0].value, 2.0);
+}
+
+#[test]
+fn a_programs_own_tree_shares_one_block() {
+    // Same executable, the child's parent still running: one row, one block.
+    let parent = instance(process("brave.exe", 1.0, 100), 10, 4);
+    let child = instance(process("brave.exe", 2.0, 300), 11, 10);
+
+    let blocks = tiles(&[parent, child], Metric::Cpu);
+    assert_eq!(blocks.len(), 1);
+    assert_eq!(blocks[0].members, 2);
+    assert_eq!(blocks[0].value, 3.0);
+}
+
+#[test]
+fn instances_started_apart_are_separate_blocks() {
+    // Neither is the other's parent: two instances started apart, two rows.
+    let first = instance(process("brave.exe", 1.0, 100), 10, 4);
+    let second = instance(process("brave.exe", 2.0, 300), 11, 4);
+
+    let blocks = tiles(&[first, second], Metric::Cpu);
+    assert_eq!(blocks.len(), 2);
+}
+
+#[test]
+fn blocks_run_from_the_heaviest_down() {
+    let list = [
+        process("small.exe", 1.0, 10),
+        process("big.exe", 9.0, 90),
+        process("middle.exe", 5.0, 50),
+    ];
+    let blocks = tiles(&list, Metric::Cpu);
+    let titles: Vec<&str> = blocks.iter().map(|b| b.title.as_str()).collect();
+    assert_eq!(titles, ["big", "middle", "small"]);
+}
+
+#[test]
+fn a_block_is_titled_after_its_heaviest_member() {
+    let mut light = instance(process("a.exe", 1.0, 10), 20, 4);
+    let mut heavy = instance(process("a.exe", 8.0, 10), 21, 20);
+    light.description = Some(Arc::from("Light"));
+    heavy.description = Some(Arc::from("Heavy"));
+
+    let blocks = tiles(&[light, heavy], Metric::Cpu);
+    assert_eq!(blocks.len(), 1);
+    assert_eq!(blocks[0].members, 2);
+    // The block keeps the name of the program, not of one process.
+    assert_eq!(blocks[0].title, "a");
+}
+
+#[test]
+fn zero_and_nan_weigh_nothing() {
+    let list = [
+        process("idle.exe", 0.0, 0),
+        process("broken.exe", f32::NAN, 0),
+        process("real.exe", 1.0, 10),
+    ];
+    let blocks = tiles(&list, Metric::Cpu);
+    assert_eq!(blocks.len(), 1);
+    assert_eq!(blocks[0].title, "real");
+}
+
+#[test]
+fn memory_weighs_the_private_working_set() {
+    let list = [process("a.exe", 9.0, 1_000), process("b.exe", 1.0, 5_000)];
+    let blocks = tiles(&list, Metric::Memory);
+    assert_eq!(blocks[0].title, "b");
+    assert_eq!(blocks[0].value, 5_000.0);
+}
+
+#[test]
+fn search_keeps_only_the_matching_blocks() {
+    let list = [process("alpha.exe", 2.0, 20), process("beta.exe", 3.0, 30)];
+    let blocks = tiles_filtered(&list, Metric::Cpu, |p| p.name.contains("alpha"));
+    assert_eq!(blocks.len(), 1);
+    assert_eq!(blocks[0].title, "alpha");
+}
+
+#[test]
+fn a_block_remembers_its_row() {
+    let p = instance(process("app.exe", 1.0, 10), 42, 4);
+    let blocks = tiles(std::slice::from_ref(&p), Metric::Cpu);
+    assert_eq!(
+        blocks[0].row_key,
+        crate::model::AppKeys::of(std::slice::from_ref(&p)).get(0)
+    );
+    assert_eq!(blocks[0].instance_key, crate::model::identity(&p));
+}

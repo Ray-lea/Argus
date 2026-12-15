@@ -1,0 +1,100 @@
+{
+  "about": "检查分布视图在深浅主题、三种度量、窄窗口与切换时的画面：内存、CPU 与左右分栏各截一张，切换口径时录制一段，核对窄窗口下度量选择移入「更多 → 进程」菜单后视图仍可用。步骤用模拟快照，界面尺寸为逻辑像素。",
+  "window": [
+    1600,
+    1000
+  ],
+  "steps": [
+    {
+      "control": {
+        "page": "processes",
+        "view": "treemap",
+        "treemapMode": "memory",
+        "details": "closed",
+        "theme": "dark"
+      },
+      "wait": 1400,
+      "capture": "bar-chooser"
+    },
+    {
+      "control": {
+        "clickAnchor": "toolbar-treemap-metric"
+      },
+      "wait": 800,
+      "capture": "menu-open"
+    },
+    {
+      "control": {
+        "clickAnchor": "toolbar-treemap-metric"
+      },
+      "wait": 400
+    },
+    {
+      "control": {
+        "page": "processes",
+        "view": "treemap",
+        "treemapMode": "memory",
+        "details": "closed",
+        "theme": "dark"
+      },
+      "wait": 1500,
+      "capture": "dark-memory"
+    },
+    {
+      "control": {
+        "treemapMode": "cpu"
+      },
+      "wait": 1000,
+      "capture": "dark-cpu"
+    },
+    {
+      "control": {
+        "treemapMode": "sideBySide"
+      },
+      "wait": 1000,
+      "capture": "dark-side"
+    },
+    {
+      "record": {
+        "name": "metric-switch",
+        "ms": 2600
+      },
+      "control": {
+        "treemapMode": "memory"
+      }
+    },
+    {
+      "control": {
+        "theme": "light",
+        "treemapMode": "memory"
+      },
+      "wait": 1200,
+      "capture": "light-memory"
+    },
+    {
+      "control": {
+        "treemapMode": "sideBySide"
+      },
+      "wait": 1000,
+      "capture": "light-side"
+    },
+    {
+      "probe": "size 1000 700",
+      "wait": 1000,
+      "capture": "light-narrow"
+    },
+    {
+      "probe": "size 640 480",
+      "wait": 1000,
+      "capture": "light-minimum"
+    },
+    {
+      "control": {
+        "theme": "dark"
+      },
+      "probe": "size 640 480",
+      "wait": 900,
+      "capture": "dark-minimum"
+    }
+  ]
+}

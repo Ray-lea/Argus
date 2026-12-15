@@ -75,6 +75,9 @@
     },
     "list": {
       "label": "清單"
+    },
+    "treemap": {
+      "label": "分佈"
     }
   },
   "status": {

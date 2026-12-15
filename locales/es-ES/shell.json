@@ -79,6 +79,9 @@
     },
     "list": {
       "label": "Lista"
+    },
+    "treemap": {
+      "label": "Distribución"
     }
   },
   "status": {

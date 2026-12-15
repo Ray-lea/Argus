@@ -45,6 +45,7 @@ product_icons! {
     "ExpandAllIcon" => ChevronsUpDown,
     "CollapseAllIcon" => ChevronsDownUp,
     "ListIcon" => List,
+    "TreemapIcon" => LayoutDashboard,
     "PauseIcon" => Pause,
     "PlayIcon" => Play,
     "LockIcon" => Lock,
