@@ -99,20 +99,24 @@ impl Desktop {
         // The page's search narrows the blocks as it narrows the rows.
         let query = self.process.query.trim().to_lowercase();
         let visibility = self.visibility_rules(Page::Processes);
-        let keep = |p: &argus_core::ProcessRow| {
+        // The list's visibility rule, and separately the search: the former
+        // decides whether a group is a group, the latter only which blocks show.
+        let visible = |p: &argus_core::ProcessRow| {
             visibility
                 .as_ref()
                 .is_none_or(|rules| !rules.hides_process(p))
-                && (query.is_empty()
-                    || p.name.to_lowercase().contains(&query)
-                    || p.description
-                        .as_deref()
-                        .is_some_and(|d| d.to_lowercase().contains(&query))
-                    || p.path
-                        .as_deref()
-                        .is_some_and(|s| s.to_lowercase().contains(&query)))
         };
-        let mut views = self.treemap_tiles(snapshot, metric, &palette, &keep);
+        let keep = |p: &argus_core::ProcessRow| {
+            query.is_empty()
+                || p.name.to_lowercase().contains(&query)
+                || p.description
+                    .as_deref()
+                    .is_some_and(|d| d.to_lowercase().contains(&query))
+                || p.path
+                    .as_deref()
+                    .is_some_and(|s| s.to_lowercase().contains(&query))
+        };
+        let mut views = self.treemap_tiles(snapshot, metric, &palette, &visible, &keep);
         views = coalesce_small(views, MIN_SHARE, metric, &palette);
         let _ = laid_out;
 
@@ -407,9 +411,10 @@ impl Desktop {
         snapshot: &argus_core::Snapshot,
         metric: Metric,
         palette: &Palette,
+        visible: &impl Fn(&argus_core::ProcessRow) -> bool,
         keep: &impl Fn(&argus_core::ProcessRow) -> bool,
     ) -> Vec<TileView> {
-        let blocks = tiles::tiles_filtered(&snapshot.processes, metric, keep);
+        let blocks = tiles::tiles_filtered(&snapshot.processes, metric, visible, keep);
         // The machine's own totals ignore the search: what the filtered-out
         // processes use is still in use, so it belongs to Idle / Unattributed
         // rather than making them grow.

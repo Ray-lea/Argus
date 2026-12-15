@@ -60,14 +60,20 @@ impl Metric {
 
 /// Every block of the list, in the order of the processes given.
 pub fn tiles(processes: &[ProcessRow], metric: Metric) -> Vec<Tile> {
-    tiles_filtered(processes, metric, |_| true)
+    tiles_filtered(processes, metric, |_| true, |_| true)
 }
 
-/// The same, keeping only the processes `keep` accepts: the page's search
-/// narrows the blocks the way it narrows the rows.
+/// The same, narrowed twice:
+///
+/// - `visible` is the list's visibility rule (e.g. Hide system processes). It
+///   also decides the row a block stands for: a group whose hidden members are
+///   gone is a singleton to the list, so it must be one here too.
+/// - `keep` is the page's search, applied after the visibility count so a
+///   matched member of a visible group keeps the group's row key.
 pub fn tiles_filtered(
     processes: &[ProcessRow],
     metric: Metric,
+    visible: impl Fn(&ProcessRow) -> bool,
     keep: impl Fn(&ProcessRow) -> bool,
 ) -> Vec<Tile> {
     // One pass over the whole list: a row's key can depend on the processes
@@ -78,14 +84,16 @@ pub fn tiles_filtered(
     // group of two with one member matching is still a group to the list, so
     // its row key stays the group's, not the matched member's identity.
     let mut full_members: HashMap<&str, usize> = HashMap::new();
-    for at in 0..processes.len() {
-        *full_members.entry(keys.get(at)).or_default() += 1;
+    for (at, p) in processes.iter().enumerate() {
+        if visible(p) {
+            *full_members.entry(keys.get(at)).or_default() += 1;
+        }
     }
     let mut by_key: Vec<(String, Vec<usize>)> = Vec::new();
     let mut index: HashMap<String, usize> = HashMap::new();
 
     for (at, p) in processes.iter().enumerate() {
-        if !keep(p) {
+        if !visible(p) || !keep(p) {
             continue;
         }
         let key = keys.get(at).to_owned();
