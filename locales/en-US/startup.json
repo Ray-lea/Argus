@@ -37,7 +37,8 @@
   "search": "Search name, publisher or command",
   "column": {
     "publisher": "Publisher",
-    "location": "Location"
+    "location": "Location",
+    "trigger": "Trigger"
   },
   "missing": {
     "label": "File missing",
@@ -68,5 +69,10 @@
     "folder": "Startup folder",
     "package": "App package",
     "task": "Scheduled task"
+  },
+  "trigger": {
+    "boot": "Boot",
+    "logon": "Logon",
+    "time": "Time"
   }
 }

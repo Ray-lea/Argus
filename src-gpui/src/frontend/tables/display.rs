@@ -183,6 +183,12 @@ pub(super) fn entry_cell(entry: ListEntry<'_>, field: &Field) -> String {
         (ListEntry::Startup(s), CellKind::StartupLocation) => {
             label(&format!("startup.location.{}", s.location))
         }
+        (ListEntry::Startup(s), CellKind::StartupTrigger) => s
+            .triggers
+            .iter()
+            .map(|trigger| label(&format!("startup.trigger.{trigger}")))
+            .collect::<Vec<_>>()
+            .join(" · "),
         (ListEntry::Connection(c), CellKind::Protocol) => c.protocol.to_uppercase(),
         (ListEntry::Connection(c), CellKind::Port | CellKind::PortDim) => match field.key {
             "localPort" => c.local_port.to_string(),

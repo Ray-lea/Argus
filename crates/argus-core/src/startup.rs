@@ -1,6 +1,6 @@
-//! Programs that start at logon or boot: Run keys, Startup folders, packaged
-//! startup tasks and non-system scheduled tasks. Each source retains its own
-//! identity and Windows enabled/disabled state.
+//! Programs that start at logon, boot or on a schedule: Run keys, Startup
+//! folders, packaged startup tasks and non-system scheduled tasks. Each source
+//! retains its own identity and Windows enabled/disabled state.
 
 #[cfg(windows)]
 mod packaged;
@@ -22,6 +22,9 @@ pub struct StartupItem {
     pub path: Option<String>,
     /// Run key, Startup folder or `package`.
     pub location: &'static str,
+    /// Trigger kinds of a scheduled task (`boot`, `logon`, `time`, in that
+    /// order); empty for Run keys, Startup folders and packaged startup tasks.
+    pub triggers: Vec<&'static str>,
     /// Applies to all users (needs administrator rights to change).
     pub machine: bool,
     pub enabled: bool,
@@ -55,6 +58,8 @@ struct StartupItemWire {
     command: String,
     path: Option<String>,
     location: String,
+    #[serde(default)]
+    triggers: Vec<String>,
     machine: bool,
     enabled: bool,
     blocked: Option<String>,
@@ -78,6 +83,11 @@ impl<'de> serde::Deserialize<'de> for StartupItem {
             } else {
                 crate::serde_intern::intern(&w.location, crate::serde_intern::STARTUP_LOCATIONS)
             },
+            triggers: w
+                .triggers
+                .iter()
+                .map(|t| crate::serde_intern::intern(t, crate::serde_intern::STARTUP_TRIGGERS))
+                .collect(),
             machine: w.machine,
             enabled: w.enabled,
             blocked: w
@@ -246,6 +256,7 @@ mod native {
                     command,
                     path,
                     location: loc.id,
+                    triggers: Vec::new(),
                     machine: loc.root == HKEY_LOCAL_MACHINE,
                     enabled,
                     blocked: None,

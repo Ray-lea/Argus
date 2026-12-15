@@ -87,6 +87,21 @@ impl TriggerSummary {
     fn matches_startup(self) -> bool {
         self.has_boot || self.has_logon || self.has_time
     }
+
+    /// The kinds in display order.
+    fn kinds(self) -> Vec<&'static str> {
+        let mut kinds = Vec::new();
+        if self.has_boot {
+            kinds.push("boot");
+        }
+        if self.has_logon {
+            kinds.push("logon");
+        }
+        if self.has_time {
+            kinds.push("time");
+        }
+        kinds
+    }
 }
 
 #[derive(Debug, Default, Clone, Copy)]
@@ -323,6 +338,7 @@ fn inspect_task(
         command,
         path,
         location,
+        triggers: triggers.kinds(),
         machine,
         enabled,
         blocked,
@@ -1062,6 +1078,7 @@ mod tests {
             .find(|item| item.entry == full_path)
             .expect("temporary logon task listed in startup::list");
         assert_eq!(found.location, "userTask");
+        assert_eq!(found.triggers, ["logon"]);
         assert!(!found.machine);
         assert!(!found.enabled);
         assert_eq!(found.name, task_name);
@@ -1169,6 +1186,7 @@ mod tests {
             .find(|item| item.entry == full_path)
             .expect("time-triggered task listed in startup::list");
         assert_eq!(found.location, "userTask");
+        assert_eq!(found.triggers, ["time"]);
         assert!(!found.machine);
         assert!(found.enabled);
     }

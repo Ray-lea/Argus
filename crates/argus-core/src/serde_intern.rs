@@ -109,6 +109,7 @@ pub(crate) const STARTUP_LOCATIONS: &[&str] = &[
     "otherTask",
 ];
 pub(crate) const STARTUP_BLOCKED: &[&str] = &["managed", "unavailable"];
+pub(crate) const STARTUP_TRIGGERS: &[&str] = &["boot", "logon", "time"];
 pub(crate) const CONNECTION_PROTOCOLS: &[&str] = &["tcp", "udp"];
 pub(crate) const CONNECTION_STATES: &[&str] = &[
     "closed",
