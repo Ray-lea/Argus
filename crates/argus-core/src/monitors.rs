@@ -435,7 +435,7 @@ impl Default for DesktopMonitor {
             topmost: true,
             locked: false,
             click_through: false,
-            value_color_mode: ColorMode::System,
+            value_color_mode: ColorMode::Monochrome,
             value_color: DEFAULT_VALUE_COLOR.to_owned(),
             opacity: 100,
             position: None,
@@ -690,17 +690,17 @@ impl ValueFormat {
 #[serde(from = "String", into = "String")]
 pub enum ColorMode {
     #[default]
-    System,
-    Device,
+    Monochrome,
+    Colored,
     Custom,
 }
 
 impl From<String> for ColorMode {
     fn from(name: String) -> Self {
         match name.as_str() {
-            "device" => ColorMode::Device,
+            "device" | "colored" => ColorMode::Colored,
             "custom" => ColorMode::Custom,
-            _ => ColorMode::System,
+            _ => ColorMode::Monochrome,
         }
     }
 }
@@ -708,8 +708,8 @@ impl From<String> for ColorMode {
 impl From<ColorMode> for String {
     fn from(mode: ColorMode) -> Self {
         match mode {
-            ColorMode::System => "system",
-            ColorMode::Device => "device",
+            ColorMode::Monochrome => "monochrome",
+            ColorMode::Colored => "colored",
             ColorMode::Custom => "custom",
         }
         .into()
@@ -774,13 +774,13 @@ pub struct TaskbarMonitor {
     /// One row of labels or two on a horizontal taskbar; the other styles
     /// need two rows and ignore it.
     pub rows: u8,
-    /// How taskbar labels are colored (`system`, `device`, `custom`).
+    /// How taskbar labels are colored (`monochrome`, `colored`, `custom`).
     #[serde(deserialize_with = "lenient_monitor")]
     pub label_color_mode: ColorMode,
     /// Custom `#RRGGBB` color for labels when `label_color_mode` is `custom`.
     #[serde(deserialize_with = "lenient_monitor")]
     pub label_color: String,
-    /// How normal values are colored (`system`, `device`, `custom`).
+    /// How normal values are colored (`monochrome`, `colored`, `custom`).
     #[serde(deserialize_with = "lenient_monitor")]
     pub value_color_mode: ColorMode,
     /// Custom `#RRGGBB` color for normal values when `value_color_mode` is `custom`.
@@ -885,9 +885,9 @@ impl Default for TaskbarMonitor {
             font: String::new(),
             font_weight: 0,
             rows: 2,
-            label_color_mode: ColorMode::Device,
+            label_color_mode: ColorMode::Colored,
             label_color: DEFAULT_LABEL_COLOR.to_owned(),
-            value_color_mode: ColorMode::System,
+            value_color_mode: ColorMode::Monochrome,
             value_color: DEFAULT_VALUE_COLOR.to_owned(),
             opacity: 100,
             display: String::new(),

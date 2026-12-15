@@ -298,7 +298,7 @@
       "title": "Couleur des valeurs",
       "desc": "Couleur des valeurs normales. Les valeurs élevées sont en ambre et les valeurs critiques en rouge.",
       "ink": "Monochrome",
-      "tone": "Par périphérique",
+      "tone": "Coloré",
       "custom": "Personnalisé",
       "pick": "Couleur"
     },
@@ -306,7 +306,7 @@
       "title": "Couleur des libellés",
       "desc": "Couleur des libellés comme CPU, RAM et GPU. Les seuils ne changent pas leur couleur.",
       "system": "Monochrome",
-      "device": "Par périphérique",
+      "device": "Coloré",
       "custom": "Personnalisé",
       "pick": "Couleur"
     },

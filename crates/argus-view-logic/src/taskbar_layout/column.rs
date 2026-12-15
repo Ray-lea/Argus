@@ -1262,7 +1262,7 @@ mod tests {
             1.,
             Look {
                 size: TaskbarSize::Large,
-                value_color_mode: argus_core::monitors::ColorMode::Device,
+                value_color_mode: argus_core::monitors::ColorMode::Colored,
                 opacity: 70,
                 ..look(Style::Labels)
             },

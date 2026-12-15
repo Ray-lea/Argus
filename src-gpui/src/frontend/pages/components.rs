@@ -1328,7 +1328,7 @@ impl Desktop {
         let desk_color = self.segments(
             "setting-desktopColor",
             [
-                (ColorMode::System, "default"),
+                (ColorMode::Monochrome, "default"),
                 (ColorMode::Custom, "custom"),
             ]
             .iter()
@@ -1689,8 +1689,8 @@ impl Desktop {
         let label_color_mode = self.segments(
             "setting-taskbarLabelColor",
             [
-                (ColorMode::System, "system"),
-                (ColorMode::Device, "device"),
+                (ColorMode::Monochrome, "system"),
+                (ColorMode::Colored, "device"),
                 (ColorMode::Custom, "custom"),
             ]
             .iter()
@@ -1721,8 +1721,8 @@ impl Desktop {
         let value_color_mode = self.segments(
             "setting-taskbarColor",
             [
-                (ColorMode::System, "ink"),
-                (ColorMode::Device, "tone"),
+                (ColorMode::Monochrome, "ink"),
+                (ColorMode::Colored, "tone"),
                 (ColorMode::Custom, "custom"),
             ]
             .iter()

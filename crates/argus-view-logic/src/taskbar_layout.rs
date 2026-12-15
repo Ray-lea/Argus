@@ -637,9 +637,9 @@ impl Default for Look {
             style: Style::default(),
             size: TaskbarSize::default(),
             rows: 2,
-            label_color_mode: ColorMode::Device,
+            label_color_mode: ColorMode::Colored,
             label_color: [0, 0, 0],
-            value_color_mode: ColorMode::System,
+            value_color_mode: ColorMode::Monochrome,
             value_color: [0x1F, 0x9D, 0x55],
             opacity: 100,
             font_weight: 0,
@@ -775,10 +775,10 @@ fn figure_from(
 
 pub(super) fn label_paint(look: Look, tone: Tone) -> (Paint, Shade) {
     match look.label_color_mode {
-        ColorMode::System => (Paint::Monochrome, Shade::Full),
+        ColorMode::Monochrome => (Paint::Monochrome, Shade::Full),
         ColorMode::Custom => (Paint::Custom(look.label_color), Shade::Full),
-        ColorMode::Device if tone == Tone::Plain => (Paint::Monochrome, Shade::Full),
-        ColorMode::Device => (Paint::Tone(tone), Shade::Full),
+        ColorMode::Colored if tone == Tone::Plain => (Paint::Monochrome, Shade::Full),
+        ColorMode::Colored => (Paint::Tone(tone), Shade::Full),
     }
 }
 
@@ -790,9 +790,9 @@ pub(super) fn value_paint(cell: &Cell, tone: Tone, look: Look) -> Paint {
         return paint;
     }
     match look.value_color_mode {
-        ColorMode::System => Paint::Monochrome,
-        ColorMode::Device if tone != Tone::Plain => Paint::Tone(tone),
-        ColorMode::Device => Paint::Monochrome,
+        ColorMode::Monochrome => Paint::Monochrome,
+        ColorMode::Colored if tone != Tone::Plain => Paint::Tone(tone),
+        ColorMode::Colored => Paint::Monochrome,
         ColorMode::Custom => Paint::Custom(look.value_color),
     }
 }
@@ -2299,7 +2299,7 @@ mod tests {
             48,
             1.,
             Look {
-                value_color_mode: ColorMode::Device,
+                value_color_mode: ColorMode::Colored,
                 ..look(Style::Labels)
             },
             &Even,
@@ -2309,7 +2309,7 @@ mod tests {
         assert_eq!(values(&colored.runs)[1].paint, Paint::Monochrome);
         let mut high = groups.clone();
         high[0].cells[0].level = Level::High;
-        for value_color_mode in [ColorMode::System, ColorMode::Device] {
+        for value_color_mode in [ColorMode::Monochrome, ColorMode::Colored] {
             let amber = lay_out(
                 &high,
                 48,
@@ -2406,8 +2406,8 @@ mod tests {
             Style::Figures,
         ] {
             for (mode, expected) in [
-                (ColorMode::System, (Paint::Monochrome, Shade::Full)),
-                (ColorMode::Device, (Paint::Tone(Tone::Cpu), Shade::Full)),
+                (ColorMode::Monochrome, (Paint::Monochrome, Shade::Full)),
+                (ColorMode::Colored, (Paint::Tone(Tone::Cpu), Shade::Full)),
                 (ColorMode::Custom, (Paint::Custom([1, 2, 3]), Shade::Full)),
             ] {
                 let look = Look {
@@ -2463,8 +2463,8 @@ mod tests {
         ] {
             let device = Paint::Tone(Tone::Cpu);
             for (mode, expected) in [
-                (ColorMode::System, Paint::Monochrome),
-                (ColorMode::Device, device),
+                (ColorMode::Monochrome, Paint::Monochrome),
+                (ColorMode::Colored, device),
                 (ColorMode::Custom, Paint::Custom([4, 5, 6])),
             ] {
                 let look = Look {

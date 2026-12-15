@@ -298,7 +298,7 @@
       "title": "Wertfarbe",
       "desc": "Farbe für normale Werte. Hohe Werte werden bernsteinfarben, kritische rot.",
       "ink": "Einfarbig",
-      "tone": "Gerätefarben",
+      "tone": "Farbig",
       "custom": "Benutzerdefiniert",
       "pick": "Farbe"
     },
@@ -306,7 +306,7 @@
       "title": "Beschriftungsfarbe",
       "desc": "Farbe für Gerätenamen wie CPU, RAM und GPU. Schwellenwerte ändern ihre Farbe nicht.",
       "system": "Einfarbig",
-      "device": "Gerätefarben",
+      "device": "Farbig",
       "custom": "Benutzerdefiniert",
       "pick": "Farbe"
     },

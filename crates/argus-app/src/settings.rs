@@ -249,7 +249,10 @@ pub struct Settings {
     pub tray_interval: u64,
     #[serde(deserialize_with = "lenient_monitor")]
     pub desktop_monitor: DesktopMonitor,
-    #[serde(deserialize_with = "read_taskbar_monitor")]
+    #[serde(
+        deserialize_with = "read_taskbar_monitor",
+        serialize_with = "write_taskbar_monitor"
+    )]
     pub taskbar_monitor: TaskbarMonitor,
     /// When the readings of the monitors and the tray icon count as high or
     /// critical; only the limits changed from the built-in ones.
@@ -343,10 +346,25 @@ fn read_taskbar_monitor<'de, D: serde::Deserializer<'de>>(
     d: D,
 ) -> Result<TaskbarMonitor, D::Error> {
     let mut raw = serde_json::Value::deserialize(d)?;
-    if raw.get("valueColorMode").is_none() && raw["colored"].as_bool() == Some(true) {
-        raw["valueColorMode"] = "device".into();
+    if raw.get("valueColorMode").is_none()
+        && raw["colored"].as_bool() == Some(true)
+        && !matches!(
+            raw.get("style").and_then(|style| style.as_str()),
+            Some("curves" | "capsules" | "figures")
+        )
+    {
+        raw["valueColorMode"] = "colored".into();
     }
     Ok(serde_json::from_value(raw).unwrap_or_default())
+}
+
+fn write_taskbar_monitor<S: serde::Serializer>(
+    monitor: &TaskbarMonitor,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    let mut raw = serde_json::to_value(monitor).map_err(serde::ser::Error::custom)?;
+    raw["colored"] = (monitor.value_color_mode == argus_core::monitors::ColorMode::Colored).into();
+    raw.serialize(serializer)
 }
 
 /// A missing limit is unchanged. An explicit JSON null clears that limit.
@@ -701,11 +719,23 @@ mod tests {
     #[test]
     fn legacy_colored_only_sets_a_missing_value_mode() {
         for (input, expected) in [
-            (r#"{"colored":false}"#, ColorMode::System),
-            (r#"{"colored":true}"#, ColorMode::Device),
+            (r#"{"colored":false}"#, ColorMode::Monochrome),
+            (r#"{"colored":true}"#, ColorMode::Colored),
+            (
+                r#"{"style":"curves","colored":true}"#,
+                ColorMode::Monochrome,
+            ),
+            (
+                r#"{"style":"capsules","colored":true}"#,
+                ColorMode::Monochrome,
+            ),
+            (
+                r#"{"style":"figures","colored":true}"#,
+                ColorMode::Monochrome,
+            ),
             (
                 r#"{"colored":true,"valueColorMode":"system"}"#,
-                ColorMode::System,
+                ColorMode::Monochrome,
             ),
             (
                 r#"{"colored":true,"valueColorMode":"custom"}"#,
@@ -721,6 +751,30 @@ mod tests {
                     .unwrap()
                     .get("colored")
                     .is_none()
+            );
+        }
+    }
+
+    #[test]
+    fn saved_color_keeps_the_old_version_setting() {
+        for (mode, old_colored) in [
+            (ColorMode::Monochrome, false),
+            (ColorMode::Colored, true),
+            (ColorMode::Custom, false),
+        ] {
+            let mut settings = Settings::default();
+            settings.taskbar_monitor.value_color_mode = mode;
+            let saved = serde_json::to_value(&settings).unwrap();
+            assert_eq!(saved["taskbarMonitor"]["colored"], old_colored);
+            let read: Settings = serde_json::from_value(saved).unwrap();
+            assert_eq!(read.taskbar_monitor.value_color_mode, mode);
+            let stored: serde_json::Value =
+                serde_json::from_slice(&super::store::saved(&settings).unwrap()).unwrap();
+            assert_eq!(
+                stored["taskbarMonitor"]["colored"]
+                    .as_bool()
+                    .unwrap_or(false),
+                old_colored
             );
         }
     }
@@ -774,8 +828,8 @@ mod tests {
         .unwrap();
         assert_eq!(sized.taskbar_monitor.size, TaskbarSize::Large);
         assert_eq!(sized.taskbar_monitor.rows, 1);
-        assert_eq!(sized.taskbar_monitor.label_color_mode, ColorMode::Device);
-        assert_eq!(sized.taskbar_monitor.value_color_mode, ColorMode::Device);
+        assert_eq!(sized.taskbar_monitor.label_color_mode, ColorMode::Colored);
+        assert_eq!(sized.taskbar_monitor.value_color_mode, ColorMode::Colored);
         assert_eq!(sized.taskbar_monitor.opacity, 70);
         let unnamed: Settings =
             serde_json::from_str(r#"{"taskbarMonitor": {"size": "huge"}}"#).unwrap();
@@ -846,7 +900,7 @@ mod tests {
         let mut sparse = Settings::default();
         sparse.taskbar_monitor.size = TaskbarSize::Small;
         sparse.taskbar_monitor.rows = 1;
-        sparse.taskbar_monitor.value_color_mode = ColorMode::Device;
+        sparse.taskbar_monitor.value_color_mode = ColorMode::Colored;
         sparse.taskbar_monitor.opacity = 60;
         sparse.taskbar_monitor.format.average = 3;
         sparse
@@ -1168,13 +1222,13 @@ mod tests {
             ..Default::default()
         };
         taskbar.merge(TaskbarMonitorPatch {
-            value_color_mode: Some(ColorMode::Device),
+            value_color_mode: Some(ColorMode::Colored),
             ..Default::default()
         });
         let mut tb_state = TaskbarMonitor::default();
         taskbar.apply(&mut tb_state);
         assert!(tb_state.enabled && tb_state.rows == 2);
-        assert_eq!(tb_state.value_color_mode, ColorMode::Device);
+        assert_eq!(tb_state.value_color_mode, ColorMode::Colored);
         // Names replace those saved, cut as kept.
         tb_state.names.insert("memory".into(), "RAM".into());
         TaskbarMonitorPatch {

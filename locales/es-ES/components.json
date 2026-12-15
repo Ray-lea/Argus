@@ -298,7 +298,7 @@
       "title": "Color de los valores",
       "desc": "Color de los valores normales. Los valores altos aparecen en ámbar y los críticos en rojo.",
       "ink": "Monocromo",
-      "tone": "Por dispositivo",
+      "tone": "Color",
       "custom": "Personalizado",
       "pick": "Color"
     },
@@ -306,7 +306,7 @@
       "title": "Color de las etiquetas",
       "desc": "Color de las etiquetas de dispositivos como CPU, RAM y GPU. Los umbrales no cambian su color.",
       "system": "Monocromo",
-      "device": "Por dispositivo",
+      "device": "Color",
       "custom": "Personalizado",
       "pick": "Color"
     },
