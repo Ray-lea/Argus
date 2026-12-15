@@ -6,7 +6,7 @@
 
 界面中不依赖 GPUI、操作系统接口及 `argus-app` 的逻辑集中在 [`crates/argus-view-logic`](../../crates/argus-view-logic)，包括：
 
-- `model/`（`core_grid`、`process_rows`、`process_tree`、`sensor_layout`、`timeline`、`user_groups`）
+- `model/`（`core_grid`、`process_rows`、`process_tree`、`sensor_layout`、`session_rows`、`timeline`、`user_groups`）
 - `collation`、`gpu_usage`、`prefs`、`units`、`update_notice`、`regional`
 - `columns` 的列定义与列偏好（`ProcessColumn`）
 - `visibility` 的筛选规则，以及 `selection` 的多选（Ctrl、Shift 与全选）
@@ -15,7 +15,7 @@
 - `disk_health_sheet`（磁盘健康评估与多表响应式 `Sheet` 布局求解）
 - `monitor_projection`（桌面监控、任务栏监控与设备列表共用的仪表、曲线与设备键投影，以及读数在任务栏上的名称）与 `heat`（读数的偏高与严重等级及其持续判定）
 - `value_format`（任务栏监控的数值格式：预设，按格式写出的占比、温度与速率，以及数值平滑所用的最近几次采样）
-- `page`（窗口的九个页面 `Page`：导航顺序，以及偏好、文案键与测试控制使用的名称）
+- `page`（窗口的十个页面 `Page`：导航顺序、数字快捷键，以及偏好、文案键与测试控制使用的名称）
 - `views`（页面内的选择：进程与连接的视图、CPU 图表的模式、设备的概览与详情页，以及各自保存的名称）
 - `catalog::register` 界面文案目录注册
 
@@ -35,11 +35,15 @@
 
 当前页面是 `Page` 枚举。按页面分支的代码对它做穷举匹配，新增页面时由编译器指出每一处；页面的名称只用于偏好键、文案键、控件标识与测试输出。页面内的选择同样是枚举：进程页与连接页的视图、CPU 图表的模式、设备的概览与详情页在 `views.rs`，历史页的系统记录与进程观察是 `Source`。已保存的名称不是其中任何一项时，读作默认值。
 
-`model/` 以 PID 和创建时间标识进程，使用零拷贝的 `(Arc<Snapshot>, u32)` 索引（`RowKind::Process` 与 `RowKind::ProcessGroup`）引用当前快照中的进程，不逐行克隆原始进程数据。表格列定义与排序使用 `ProcessColumn` 枚举，各页面独立保存选择、筛选和排序。
+### 进程行与排序
+
+`model/` 以 PID 和创建时间标识进程，使用零拷贝的 `(Arc<Snapshot>, u32)` 索引（`RowKind::Process` 与 `RowKind::ProcessGroup`）引用当前快照中的进程，不逐行克隆原始进程数据。各页面独立保存选择、筛选和排序。
+
+`model/session_rows.rs` 为用户页按会话编号归集进程，`GroupKind::Session` 引用快照中的登录会话。同一账户可有多个会话行，每行按全部成员汇总读数，GPU 沿用进程页按物理引擎聚合的口径。仅展开或搜索时构建子行，排序由 `SessionSort` 指定。
 
 `model/` 另以 `RowKind::Window` 表示按应用视图中的窗口行，仅保存 `Snapshot::windows` 的下标与所属进程的下标。窗口行不代表进程，`members()`、`pid()` 与 `primary_process()` 均为空，进程操作、多选（`selection::Picks`）与详情窗格会跳过此类行。
 
-各列表的排序列是该表自己的类型（`tables/sorting.rs`）：进程页用 `ProcessColumn`，服务、启动项、连接与历史页的进程表各有一个只列出可排序列的枚举，合为 `SortColumn`。四个列表页的当前顺序集中保存在 `Sorts`，切换页面不必保存和恢复；历史页进程表的顺序只保存在偏好里。表头是否可单击排序，取决于该列在本表的排序列枚举里有没有对应项。
+各列表的排序列是该表自己的类型（`tables/sorting.rs`）。进程页用 `ProcessColumn`，服务、启动项、连接、用户与历史页的进程表各有一个只列出可排序列的枚举，合为 `SortColumn`。五个列表页的当前顺序集中保存在 `Sorts`，切换页面不必保存和恢复。历史页进程表的顺序只保存在偏好里。表头是否可单击排序，取决于该列在本表的排序列枚举里有没有对应项。
 
 `model/timeline.rs` 以强类型 `SeriesKey` 管理曲线时间线，跳过空可选传感器的键构造，并在进程突发退出或降频采样后收缩缓冲区高水位容量。`model/sensor_layout.rs` 的 `SensorFieldMask` 仅记录出现过的传感器字段而非数值，在采样短暂缺测时保留卡片结构。`frontend/leaks.rs` 从 `Snapshot::leaks` 与过滤规则计算不可变的 `LeakAnnotations` 侧表，无泄漏或关闭检测时走零分配快速路径。
 

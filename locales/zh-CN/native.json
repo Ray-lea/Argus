@@ -9,6 +9,7 @@
     "unexplained": "原因未知。",
     "failed": "操作未能完成，原因未知。",
     "settingsUnread": "未能读取设置文件，本次运行暂停此功能，重新启动 Argus 后恢复。",
+    "sessionPassword": "请输入 {user} 的密码以连接到会话 {session}。",
     "io": {
       "notFound": "找不到文件或文件夹。",
       "permissionDenied": "拒绝访问。",

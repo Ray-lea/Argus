@@ -874,7 +874,7 @@ impl NativeTable {
                 // The rows a page holds: the table's height below its header
                 // row, as the component counts them.
                 let delegate = state.delegate();
-                let header = if delegate.page == Page::Processes {
+                let header = if matches!(delegate.page, Page::Processes | Page::Users) {
                     process_header_band()
                 } else {
                     px(34.) + theme::text_growth(12., 1.4)

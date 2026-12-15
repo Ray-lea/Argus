@@ -2,6 +2,7 @@ use argus_app::commands as app_commands;
 use argus_core::actions::{IoPriority, MemoryPriority, Priority, TreeKillReport};
 use argus_core::app_windows::WindowAction;
 use argus_core::details::ProcessDetails;
+use argus_core::sessions::LogonSession;
 
 use super::{HostShellPort, ServicePrivilegeRouter};
 use crate::AppState;
@@ -40,6 +41,41 @@ pub fn open_user_accounts(app: &Host) -> Result<(), crate::tasks::TaskError> {
         "control.exe /name Microsoft.UserAccounts".into(),
         false,
     )
+}
+
+pub fn connect_session(
+    host: &Host,
+    state: &AppState,
+    session: &LogonSession,
+) -> Result<(), crate::app_command::HostActionError> {
+    let owner = host
+        .get_window("main")
+        .and_then(|window| window.hwnd().ok())
+        .map_or(0, |handle| handle.0 as usize);
+    app_commands::connect_session(&state.sampler, session, owner).map_err(Into::into)
+}
+
+pub fn disconnect_session(
+    state: &AppState,
+    session: &LogonSession,
+) -> Result<(), crate::app_command::HostActionError> {
+    app_commands::disconnect_session(&state.sampler, session).map_err(Into::into)
+}
+
+pub fn logoff_session(
+    state: &AppState,
+    session: &LogonSession,
+) -> Result<(), crate::app_command::HostActionError> {
+    app_commands::logoff_session(&state.sampler, session).map_err(Into::into)
+}
+
+pub fn send_session_message(
+    state: &AppState,
+    session: &LogonSession,
+    title: &str,
+    message: &str,
+) -> Result<(), crate::app_command::HostActionError> {
+    app_commands::send_session_message(&state.sampler, session, title, message).map_err(Into::into)
 }
 
 /// Signs a user out of the sessions the process list showed for them. Acts

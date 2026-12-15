@@ -2,6 +2,7 @@
 //! saved orders they keep.
 use super::*;
 use columns::ProcessColumn;
+use model::SessionSort;
 
 /// A table's first column, which orders by name.
 pub(in crate::frontend) fn first_column(page: Page) -> &'static str {
@@ -120,6 +121,7 @@ pub(in crate::frontend) enum SortColumn {
     Service(ServiceSort),
     Startup(StartupSort),
     Connection(ConnectionSort),
+    Session(SessionSort),
     History(HistorySort),
 }
 
@@ -132,6 +134,7 @@ impl SortColumn {
             Page::Services => ServiceSort::of_field(field).map(SortColumn::Service),
             Page::Startup => StartupSort::of_field(field).map(SortColumn::Startup),
             Page::Network => ConnectionSort::of_field(field).map(SortColumn::Connection),
+            Page::Users => SessionSort::of_field(field).map(SortColumn::Session),
             Page::History => HistorySort::of_field(field).map(SortColumn::History),
             Page::Performance | Page::Components | Page::Settings | Page::About => None,
         }
@@ -144,6 +147,7 @@ impl SortColumn {
             SortColumn::Service(_) => Page::Services,
             SortColumn::Startup(_) => Page::Startup,
             SortColumn::Connection(_) => Page::Network,
+            SortColumn::Session(_) => Page::Users,
             SortColumn::History(_) => Page::History,
         }
     }
@@ -155,6 +159,7 @@ impl SortColumn {
             SortColumn::Service(column) => column.field(),
             SortColumn::Startup(column) => column.field(),
             SortColumn::Connection(column) => column.field(),
+            SortColumn::Session(column) => column.field(),
             SortColumn::History(column) => column.field(),
         }
     }
@@ -171,6 +176,7 @@ impl SortColumn {
             ),
             SortColumn::Service(column) => column == ServiceSort::Pid,
             SortColumn::Startup(column) => column == StartupSort::Enabled,
+            SortColumn::Session(column) => column.descending_first(),
             SortColumn::Connection(column) => matches!(
                 column,
                 ConnectionSort::Pid | ConnectionSort::LocalPort | ConnectionSort::RemotePort
@@ -196,6 +202,7 @@ impl Sort {
             Page::Services => (SortColumn::Service(ServiceSort::DisplayName), false),
             Page::Startup => (SortColumn::Startup(StartupSort::Name), false),
             Page::Network => (SortColumn::Connection(ConnectionSort::LocalPort), false),
+            Page::Users => (SortColumn::Session(SessionSort::Id), false),
             Page::History => (SortColumn::History(HistorySort::Cpu), true),
             Page::Performance | Page::Components | Page::Settings | Page::About => return None,
         };
@@ -224,6 +231,7 @@ impl Sort {
             Page::Services => SortColumn::Service(ServiceSort::of_id(id)?),
             Page::Startup => SortColumn::Startup(StartupSort::of_id(id)?),
             Page::Network => SortColumn::Connection(ConnectionSort::of_id(id)?),
+            Page::Users => SortColumn::Session(SessionSort::of_field(id)?),
             Page::History => SortColumn::History(HistorySort::of_id(id)?),
             Page::Processes
             | Page::Performance
@@ -253,6 +261,7 @@ impl Sort {
             SortColumn::Service(column) => (ServiceSort::TABLE, column.id()),
             SortColumn::Startup(column) => (StartupSort::TABLE, column.id()),
             SortColumn::Connection(column) => (ConnectionSort::TABLE, column.id()),
+            SortColumn::Session(column) => ("users", column.field()),
             SortColumn::History(column) => (HistorySort::TABLE, column.id()),
         };
         (
@@ -270,6 +279,7 @@ pub(in crate::frontend) struct Sorts {
     pub services: (ServiceSort, bool),
     pub startup: (StartupSort, bool),
     pub connections: (ConnectionSort, bool),
+    pub users: (SessionSort, bool),
 }
 
 impl Default for Sorts {
@@ -280,6 +290,7 @@ impl Default for Sorts {
             services: (ServiceSort::DisplayName, false),
             startup: (StartupSort::Name, false),
             connections: (ConnectionSort::LocalPort, false),
+            users: (SessionSort::Id, false),
         }
     }
 }
@@ -293,6 +304,7 @@ impl Sorts {
             Page::Services,
             Page::Startup,
             Page::Network,
+            Page::Users,
         ] {
             if let Some(sort) = Sort::saved(page, prefs) {
                 sorts.set(sort);
@@ -307,6 +319,7 @@ impl Sorts {
             Page::Processes => (SortColumn::Process(self.processes.0), self.processes.1),
             Page::Services => (SortColumn::Service(self.services.0), self.services.1),
             Page::Startup => (SortColumn::Startup(self.startup.0), self.startup.1),
+            Page::Users => (SortColumn::Session(self.users.0), self.users.1),
             Page::Network => (
                 SortColumn::Connection(self.connections.0),
                 self.connections.1,
@@ -326,6 +339,7 @@ impl Sorts {
             SortColumn::Service(column) => self.services = (column, sort.descending),
             SortColumn::Startup(column) => self.startup = (column, sort.descending),
             SortColumn::Connection(column) => self.connections = (column, sort.descending),
+            SortColumn::Session(column) => self.users = (column, sort.descending),
             SortColumn::History(_) => {}
         }
     }
@@ -363,8 +377,8 @@ impl Desktop {
 mod tests {
     // Named imports keep the glob-imported GPUI `test` macro out of scope.
     use super::{
-        ConnectionSort, HistorySort, Page, ProcessColumn, ServiceSort, Sort, SortColumn, Sorts,
-        StartupSort, Value, json,
+        ConnectionSort, HistorySort, Page, ProcessColumn, ServiceSort, SessionSort, Sort,
+        SortColumn, Sorts, StartupSort, Value, json,
     };
 
     fn every_key(page: Page) -> Vec<SortColumn> {
@@ -380,6 +394,10 @@ mod tests {
             Page::Network => ConnectionSort::ALL
                 .iter()
                 .map(|c| SortColumn::Connection(*c))
+                .collect(),
+            Page::Users => SessionSort::ALL
+                .into_iter()
+                .map(SortColumn::Session)
                 .collect(),
             Page::History => HistorySort::ALL
                 .iter()
@@ -413,7 +431,13 @@ mod tests {
                 descending: true
             })
         );
-        for page in [Page::Services, Page::Startup, Page::Network, Page::History] {
+        for page in [
+            Page::Services,
+            Page::Startup,
+            Page::Network,
+            Page::Users,
+            Page::History,
+        ] {
             let keys = every_key(page);
             assert!(!keys.is_empty());
             for key in keys {

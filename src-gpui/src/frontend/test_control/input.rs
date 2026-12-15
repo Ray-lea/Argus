@@ -13,6 +13,22 @@ impl Desktop {
         if self.options.fixture.is_some()
             && let Some(fields) = control["formValues"].as_object()
         {
+            if let Some(form) = self
+                .overlay
+                .modal
+                .as_ref()
+                .and_then(|m| m.message_form.as_ref())
+            {
+                if let Some(value) = fields.get("messageTitle").and_then(Value::as_str) {
+                    form.title
+                        .update(cx, |state, cx| state.set_value(value, window, cx));
+                }
+                if let Some(value) = fields.get("messageBody").and_then(Value::as_str) {
+                    form.body
+                        .update(cx, |state, cx| state.set_value(value, window, cx));
+                }
+                return;
+            }
             // A dialog's fields, or the page's own boxes (`historyReadingSearch`).
             for (key, value) in fields {
                 let input = self
@@ -122,6 +138,7 @@ impl Desktop {
                     | Page::Services
                     | Page::Startup
                     | Page::Network
+                    | Page::Users
                     | Page::History
                     | Page::About => {
                         panic!("reveal: {} has no sections", self.nav.page.as_str())

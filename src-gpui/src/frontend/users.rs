@@ -1,8 +1,128 @@
-//! Grouping the process list by user: the preference, its setting, and the
-//! groups the rows are built from (`model::UserGroups`).
+//! User groups on the process page and individual sessions on the Users page.
+mod sessions;
+
 use super::*;
+use crate::app_command::SessionAction;
+use argus_core::sessions::LogonSession;
 use model::{UserGrouping, UserGroups};
-use widgets::ToastKind;
+use widgets::{ButtonExt, ToastKind, Tone};
+
+fn manage_accounts() -> MenuItem {
+    MenuItem::new(
+        label("processes.user.manage"),
+        FrontendAction::Invoke(crate::app_command::UiCommand::OpenUserAccounts),
+    )
+    .icon("AccountsIcon")
+}
+
+impl Desktop {
+    pub(in crate::frontend) fn session_footer(&self, cx: &Context<Self>) -> Div {
+        let sessions = self.snapshot.as_ref().map_or(&[][..], |s| &s.sessions);
+        let disconnected = sessions.iter().filter(|s| s.disconnected).count();
+        let selected = self
+            .process
+            .selected
+            .get(&Page::Users)
+            .and_then(|key| self.process.rows.iter().find(|row| &row.key == key))
+            .and_then(Row::session);
+        let button = |id: &'static str, action: SessionAction| {
+            let disabled = selected.is_none_or(|session| !self.session_enabled(action, session));
+            let target = selected.cloned();
+            self.btn(id, action.label(), None, Tone::Plain)
+                .inert_dimmed(disabled)
+                .when(self.options.test, |button| {
+                    button.child(layout::anchor_probe(id, self.nav.anchors.clone()))
+                })
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    if let Some(session) = &target {
+                        this.session_action(action, session.clone(), window, cx);
+                    }
+                }))
+        };
+        div()
+            .flex_shrink_0()
+            .px_3()
+            .py_2()
+            .border_t_1()
+            .border_color(self.nav.palette.stroke)
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap_3()
+            .text_size(theme::font(12.))
+            .text_color(self.nav.palette.muted)
+            .child(div().min_w_0().truncate().child(format!(
+                "{} {} · {} {}",
+                label("shell.users.station"),
+                sessions.len(),
+                label("processes.user.disconnected"),
+                disconnected
+            )))
+            .child(
+                div()
+                    .flex()
+                    .flex_shrink_0()
+                    .gap_2()
+                    .child(button("disconnect-session", SessionAction::Disconnect))
+                    .when(selected.is_some_and(|session| !session.current), |bar| {
+                        bar.child(button("logoff-session", SessionAction::Logoff))
+                    }),
+            )
+    }
+
+    pub(in crate::frontend) fn session_menu(&self, row: &Row) -> Vec<MenuItem> {
+        if let Some(session) = row.session() {
+            let item = |action: SessionAction| {
+                MenuItem::new(
+                    action.label(),
+                    FrontendAction::Session(action, session.clone()),
+                )
+                .disabled(!self.session_enabled(action, session))
+            };
+            let mut items = vec![
+                MenuItem::new(
+                    label(if row.expanded {
+                        "common.collapse"
+                    } else {
+                        "common.expand"
+                    }),
+                    FrontendAction::Fold(row.key.clone()),
+                )
+                .disabled(!row.expandable || !self.process.query.trim().is_empty()),
+            ];
+            if !session.current {
+                items.push(item(SessionAction::Connect).icon("ComputerIcon"));
+            }
+            items.push(item(SessionAction::Disconnect));
+            if !session.current {
+                items.push(item(SessionAction::Logoff).icon("SignOutIcon").danger());
+                items.push(item(SessionAction::SendMessage).icon("ChatIcon"));
+            }
+            items.extend([MenuItem::separator(), manage_accounts()]);
+            return items;
+        }
+        vec![
+            MenuItem::new(
+                label("common.goToProcess"),
+                FrontendAction::RevealProcess(json!({"pid": row.pid()})),
+            )
+            .icon("GoToIcon"),
+        ]
+    }
+
+    pub(in crate::frontend) fn session_target(session: &LogonSession) -> String {
+        let user = if session.domain.is_empty() {
+            session.user.to_string()
+        } else {
+            format!("{}\\{}", session.domain, session.user)
+        };
+        if session.session_name.is_empty() {
+            user
+        } else {
+            format!("{} · {}", user, session.session_name)
+        }
+    }
+}
 
 impl Desktop {
     /// The saved `groupByUser` choice; automatic until one is saved.
@@ -88,15 +208,7 @@ impl Desktop {
         } else {
             sign_out.detail(label("processes.user.signOut.needsAdmin"))
         };
-        vec![
-            MenuItem::separator(),
-            MenuItem::new(
-                label("processes.user.manage"),
-                FrontendAction::Invoke(crate::app_command::UiCommand::OpenUserAccounts),
-            )
-            .icon("AccountsIcon"),
-            sign_out,
-        ]
+        vec![MenuItem::separator(), manage_accounts(), sign_out]
     }
 
     /// Signs the user of a confirmed `signOut` dialog out. A fixture never

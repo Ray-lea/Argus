@@ -13,6 +13,8 @@ use serde::{Deserialize, Serialize};
 #[serde(default, rename_all = "camelCase")]
 pub struct LogonSession {
     pub id: u32,
+    /// The Windows session name, e.g. Console or RDP-Tcp#7. May be empty.
+    pub session_name: Arc<str>,
     /// The account name of the signed-in user.
     pub user: Arc<str>,
     /// The account's domain; the computer's name for a local account.
@@ -22,6 +24,9 @@ pub struct LogonSession {
     /// Signed in with no display or remote client attached.
     pub disconnected: bool,
 }
+
+#[cfg(windows)]
+mod control;
 
 #[cfg(windows)]
 mod native {
@@ -92,10 +97,13 @@ mod native {
             .then_some(session)
     }
 
+    /// Session ID, account, domain, disconnected flag and station name.
+    pub(super) type SessionRecord = (u32, String, String, bool, String);
+
     /// The sessions a user is signed in to, in session order. The Win32 error
     /// code when the session manager does not answer: the previous list then
     /// stays in use.
-    fn enumerate() -> Result<Vec<(u32, String, String, bool)>, u32> {
+    pub(super) fn enumerate() -> Result<Vec<SessionRecord>, u32> {
         let mut level = 1;
         let mut list = std::ptr::null_mut();
         let mut count = 0;
@@ -119,6 +127,7 @@ mod native {
                         user,
                         unsafe { wide(session.domain_name) },
                         session.state == STATE_DISCONNECTED,
+                        unsafe { wide(session.session_name) },
                     )
                 })
             })
@@ -130,25 +139,29 @@ mod native {
 
     /// Replaces `sessions` with `found` unless they list the same sessions, so
     /// names stay shared and nothing is allocated while nobody signs in or out.
-    fn update(sessions: &mut Vec<LogonSession>, found: Vec<(u32, String, String, bool)>) {
+    pub(super) fn update(sessions: &mut Vec<LogonSession>, found: Vec<SessionRecord>) {
         let unchanged = found.len() == sessions.len()
             && found.iter().zip(sessions.iter()).all(|(new, old)| {
                 new.0 == old.id
                     && *new.1 == *old.user
                     && *new.2 == *old.domain
                     && new.3 == old.disconnected
+                    && *new.4 == *old.session_name
             });
         if !unchanged {
             let current = current_session();
             *sessions = found
                 .into_iter()
-                .map(|(id, user, domain, disconnected)| LogonSession {
-                    id,
-                    user: user.into(),
-                    domain: domain.into(),
-                    current: current == Some(id),
-                    disconnected,
-                })
+                .map(
+                    |(id, user, domain, disconnected, session_name)| LogonSession {
+                        id,
+                        session_name: session_name.into(),
+                        user: user.into(),
+                        domain: domain.into(),
+                        current: current == Some(id),
+                        disconnected,
+                    },
+                )
                 .collect();
         }
     }
@@ -252,12 +265,27 @@ mod native {
     const REASON_PLANNED: u32 = 0x8000_0000;
     const ERROR_ACCESS_DENIED: u32 = 5;
 
+    pub(super) fn session_result(done: i32) -> Result<(), ActionError> {
+        if done != 0 {
+            return Ok(());
+        }
+        Err(match unsafe { GetLastError() } {
+            ERROR_ACCESS_DENIED => ActionError::AccessDenied,
+            code => ActionError::win32(code),
+        })
+    }
+
+    /// Without waiting: the session ends in its own time.
+    pub(super) fn logoff_id(id: u32) -> Result<(), ActionError> {
+        session_result(unsafe { WTSLogoffSession(std::ptr::null_mut(), id, 0) })
+    }
+
     /// The sessions of `asked` that `user` of `domain` is still signed in to,
     /// the interface's own one last: signing out of it ends this process.
     /// Session numbers are reused, so one that another user has signed in to
     /// since the list was shown is left alone. Account names compare without case.
     pub(super) fn sessions_to_end(
-        signed_in: &[(u32, String, String, bool)],
+        signed_in: &[SessionRecord],
         own: Option<u32>,
         user: &str,
         domain: &str,
@@ -292,25 +320,18 @@ mod native {
             return Err(ActionError::NotFound);
         }
         for session in targets {
-            let done = if Some(session) == own {
-                unsafe { ExitWindowsEx(EXIT_LOGOFF, REASON_PLANNED) }
+            if Some(session) == own {
+                session_result(unsafe { ExitWindowsEx(EXIT_LOGOFF, REASON_PLANNED) })?;
             } else {
-                // Without waiting: the session ends in its own time.
-                unsafe { WTSLogoffSession(std::ptr::null_mut(), session, 0) }
-            };
-            if done == 0 {
-                let code = unsafe { GetLastError() };
-                return Err(if code == ERROR_ACCESS_DENIED {
-                    ActionError::AccessDenied
-                } else {
-                    ActionError::win32(code)
-                });
+                logoff_id(session)?;
             }
         }
         Ok(())
     }
 }
 
+#[cfg(windows)]
+pub use control::{connect, disconnect, logoff, requires_password, send_message};
 #[cfg(windows)]
 pub(crate) use native::SessionTracker;
 #[cfg(all(test, windows))]
@@ -323,12 +344,21 @@ mod tests {
     use super::{SessionTracker, current_session, sessions_to_end};
 
     #[test]
+    fn reconnecting_on_a_different_station_refreshes_the_session_name() {
+        let mut sessions = Vec::new();
+        let found = |station: &str| vec![(2, "Ada".into(), "DESK".into(), false, station.into())];
+        super::native::update(&mut sessions, found("Console"));
+        super::native::update(&mut sessions, found("RDP-Tcp#7"));
+        assert_eq!(&*sessions[0].session_name, "RDP-Tcp#7");
+    }
+
+    #[test]
     fn sign_out_keeps_to_the_sessions_the_user_still_has() {
         let signed_in = vec![
-            (1, "Ada".to_owned(), "DESK".to_owned(), false),
-            (2, "Grace".to_owned(), "DESK".to_owned(), true),
-            (3, "ada".to_owned(), "desk".to_owned(), true),
-            (4, "Ada".to_owned(), "CORP".to_owned(), false),
+            (1, "Ada".into(), "DESK".into(), false, "Console".into()),
+            (2, "Grace".into(), "DESK".into(), true, String::new()),
+            (3, "ada".into(), "desk".into(), true, String::new()),
+            (4, "Ada".into(), "CORP".into(), false, "RDP-Tcp#7".into()),
         ];
         // Both of the user's sessions, the own one last; the same name in
         // another domain is another user.

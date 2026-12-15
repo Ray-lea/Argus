@@ -9,6 +9,7 @@
     "unexplained": "A causa é desconhecida.",
     "failed": "Não foi possível concluir a operação; a causa é desconhecida.",
     "settingsUnread": "Não foi possível ler o arquivo de configurações; este recurso ficará pausado até que o Argus seja reiniciado.",
+    "sessionPassword": "Digite a senha de {user} para se conectar à sessão {session}.",
     "io": {
       "notFound": "Arquivo ou pasta não encontrado.",
       "permissionDenied": "Acesso negado.",

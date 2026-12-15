@@ -62,7 +62,7 @@ impl Render for TableFrame {
             delegate.plan_groups(window, cx);
             delegate.group_overlay(process_header_band(), window, cx)
         });
-        // Process headers carry a total above the label; the other tables use the
+        // Process and user headers carry a total above the label; other tables use the
         // 34 px header cell. Both sit in a 4 px padded header row.
         let state = self.state.read(cx);
         let rows = state.vertical_scroll_handle.0.borrow().base_handle.clone();
@@ -70,6 +70,7 @@ impl Render for TableFrame {
         let dark = cx.theme().mode == ThemeMode::Dark;
         let processes = state.delegate().page == Page::Processes;
         let has_rows = !state.delegate().rows.is_empty();
+        let with_totals = processes || state.delegate().page == Page::Users;
         let columns = state.horizontal_scroll_handle.as_ref().clone();
         use gpui_kit::base::actions::{
             SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectUp,
@@ -97,7 +98,7 @@ impl Render for TableFrame {
             .child(
                 DataTable::new(&self.state)
                     .small()
-                    .header_row_height(if processes {
+                    .header_row_height(if with_totals {
                         process_header_band()
                     } else {
                         px(34.) + theme::text_growth(12., 1.4)
@@ -758,6 +759,12 @@ impl Desktop {
             ),
             Page::Startup if self.net_lists.startup.is_none() => (label("startup.loading"), None),
             Page::Startup => (label("startup.noMatch"), None),
+            Page::Users if self.snapshot.is_none() => (label("shell.loadingProcesses"), None),
+            Page::Users if query.is_empty() => (label("shell.users.empty"), None),
+            Page::Users => (
+                label("shell.users.noMatch"),
+                Some(label("shell.search.clear")),
+            ),
             Page::Network if self.net_lists.connections.is_none() => {
                 (label("connections.loading"), None)
             }

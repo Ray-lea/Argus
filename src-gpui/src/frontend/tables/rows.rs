@@ -35,7 +35,7 @@ impl Desktop {
     ) {
         self.table_chrome.pointer_in_table = false;
         self.table_chrome.tips.dismiss(window, cx);
-        if self.nav.page == Page::Processes && !self.holds_order() {
+        if matches!(self.nav.page, Page::Processes | Page::Users) && !self.holds_order() {
             self.rebuild_rows(false, cx);
         }
     }
@@ -98,6 +98,15 @@ impl Desktop {
             } else {
                 Vec::new()
             }
+        } else if self.nav.page == Page::Users {
+            self.snapshot.as_ref().map_or_else(Vec::new, |snapshot| {
+                model::session_rows(
+                    snapshot,
+                    &self.process.open_sessions,
+                    &self.process.query,
+                    self.process.sorts.users,
+                )
+            })
         } else {
             let page = self.nav.page;
             let spec = self.list_spec(page);
@@ -144,7 +153,12 @@ impl Desktop {
             // it is; another view or grouping builds it again.
             self.refresh_width_rows(None, cx);
         }
-        if hold && self.nav.page == Page::Processes {
+        if self.nav.page == Page::Users && self.process.query.trim().is_empty() {
+            self.process
+                .open_sessions
+                .retain(|key| rows.iter().any(|row| row.key == *key));
+        }
+        if hold && matches!(self.nav.page, Page::Processes | Page::Users) {
             let fresh: Vec<String> = rows.iter().map(|r| r.key.clone()).collect();
             rows = Row::keep_places(&self.process.rows, rows);
             self.table_chrome.held_order = !rows.iter().map(|r| &r.key).eq(fresh.iter());

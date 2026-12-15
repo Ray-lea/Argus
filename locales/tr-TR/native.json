@@ -9,6 +9,7 @@
     "unexplained": "Nedeni bilinmiyor.",
     "failed": "İşlem tamamlanamadı; nedeni bilinmiyor.",
     "settingsUnread": "Ayarlar dosyası okunamadı; bu özellik Argus yeniden başlatılana kadar duraklatıldı.",
+    "sessionPassword": "{session} numaralı oturuma bağlanmak için {user} kullanıcısının parolasını girin.",
     "io": {
       "notFound": "Dosya veya klasör bulunamadı.",
       "permissionDenied": "Erişim reddedildi.",

@@ -103,6 +103,17 @@ impl NativeTable {
                         .into(),
                         28. + 8.,
                     )
+                } else if page == Page::Users && field.key == "state" {
+                    (
+                        [
+                            "shell.users.current",
+                            "shell.users.connected",
+                            "processes.user.disconnected",
+                        ]
+                        .map(str::to_owned)
+                        .into(),
+                        0.,
+                    )
                 } else {
                     (labels.collect(), beside)
                 };

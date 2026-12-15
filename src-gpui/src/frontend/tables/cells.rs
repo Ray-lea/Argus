@@ -243,7 +243,13 @@ impl CellSpec {
             | CellKind::ProcessText
             | CellKind::Pid
             | CellKind::Identifier => {
-                spec.color = Some(p.faint);
+                spec.color = Some(
+                    if field.key == "state" && row.session().is_some_and(|s| s.current) {
+                        p.accent
+                    } else {
+                        p.faint
+                    },
+                );
                 spec.truncate = true;
                 spec.hint_area = HintArea::Text;
             }
@@ -263,7 +269,11 @@ impl CellSpec {
                 spec.hint_area = HintArea::Whole;
                 let col = columns::ProcessColumn::from_key(field.key);
                 // Reuse this reading for both the idle tone and the heat fill.
-                let reading = col.and_then(|c| row.metric(c));
+                let reading = if field.key == "disk" {
+                    row.disk_rate()
+                } else {
+                    col.and_then(|c| row.metric(c))
+                };
                 let dim = match field.kind {
                     CellKind::Percent => reading.is_none_or(|v| v < 0.05),
                     CellKind::Rate | CellKind::NetworkRate | CellKind::EventRate => {
@@ -286,7 +296,7 @@ impl CellSpec {
                 {
                     spec.color = Some(p.io);
                 }
-                if processes
+                if (processes || row.session().is_some())
                     && matches!(
                         field.kind,
                         CellKind::Percent
@@ -1089,7 +1099,14 @@ impl NativeTable {
     /// The `title` of the first cell's name: the whole name and what it runs.
     pub(super) fn name_hint(&self, row: &Row, cx: &App) -> Option<String> {
         let hint = match self.page {
-            Page::Processes => {
+            Page::Users if let Some(session) = row.session() => {
+                if session.domain.is_empty() {
+                    row.title.clone()
+                } else {
+                    format!("{}\\{}", session.domain, session.user)
+                }
+            }
+            Page::Processes | Page::Users => {
                 let p = row.primary_process()?;
                 let detail = p.path.as_deref().unwrap_or(&p.name);
                 format!("{}\n{}", row.title, detail)
@@ -1302,12 +1319,16 @@ impl NativeTable {
         }
         let processes = self.page == Page::Processes;
         // Connections gathered under their programs fold as process groups do.
-        let grouped = self.page == Page::Network
-            && app.is_some_and(|desktop| desktop.net_lists.connection_view == ConnectionView::Apps);
+        let grouped = self.page == Page::Users
+            || (self.page == Page::Network
+                && app.is_some_and(|desktop| {
+                    desktop.net_lists.connection_view == ConnectionView::Apps
+                }));
         let mut element = element.gap_2();
         if processes || grouped {
             let visual_depth = row.depth.min(super::widths::MAX_VISUAL_TREE_DEPTH);
-            element = element.pl(px(6. + inset + visual_depth as f32 * 20.));
+            let indent = if self.page == Page::Users { 12. } else { 20. };
+            element = element.pl(px(6. + inset + visual_depth as f32 * indent));
             element = if row.expandable {
                 // The button carries the margin itself: a wrapper for it would
                 // be one more node in every row, laid out on every frame.
@@ -1316,7 +1337,10 @@ impl NativeTable {
                 element.child(plain().w(px(14.)).flex_shrink_0())
             };
         }
-        if self.page != Page::Services {
+        if let Some(session) = row.session() {
+            let color = if session.current { p.accent } else { p.glyph };
+            element = element.child(icon("UserIcon", color).size_4().flex_shrink_0());
+        } else if self.page != Page::Services {
             let image = facts
                 .icon_id
                 .and_then(|id| app.and_then(|desktop| desktop.process_image(id)));
@@ -1349,7 +1373,7 @@ impl NativeTable {
                 }
             });
         }
-        let group = (processes || grouped) && facts.members > 1;
+        let group = row.session().is_some() || ((processes || grouped) && facts.members > 1);
         let off = self.page == Page::Startup && facts.startup_disabled;
         let name = cell_text::cached_inline_text(
             facts.title.clone(),

@@ -87,13 +87,14 @@ const DISK_RAW_HEX: &str = "diskRawHex";
 const RELEASE_HIDDEN_MINUTES: [u64; 4] = [0, 1, 10, 30];
 const DEFAULT_RELEASE_HIDDEN_MINUTES: u64 = 10;
 /// The pages in the navigation's order (`Page::ALL`), each with its icon.
-const PAGES: [(Page, &str); 9] = [
+const PAGES: [(Page, &str); Page::ALL.len()] = [
     (Page::Processes, "ProcessesIcon"),
     (Page::Performance, "PulseIcon"),
     (Page::Services, "ServicesIcon"),
     (Page::Startup, "PowerIcon"),
     (Page::Network, "GlobeIcon"),
     (Page::History, "HistoryIcon"),
+    (Page::Users, "UsersIcon"),
     (Page::Components, "ComponentsIcon"),
     (Page::Settings, "SettingsIcon"),
     (Page::About, "InfoIcon"),
@@ -125,6 +126,10 @@ pub(in crate::frontend) enum FrontendAction {
     Page(Page),
     View(ProcessView),
     ConnectionView(ConnectionView),
+    Session(
+        crate::app_command::SessionAction,
+        argus_core::sessions::LogonSession,
+    ),
     Select(String),
     /// Process rows picked with Ctrl or Shift, or all of them (`picks`).
     Pick(picks::Pick),
@@ -524,6 +529,7 @@ impl Desktop {
                 tree_expanded: HashSet::new(),
                 sections,
                 user_folds,
+                open_sessions: HashSet::new(),
                 rows: Arc::new(vec![]),
                 rows_epoch: 0,
                 rows_deferred: false,
@@ -1025,8 +1031,7 @@ mod tests {
 
     #[test]
     fn the_navigation_lists_every_page_in_its_own_order() {
-        // Ctrl+1–9 and the tabs count along `PAGES`; `Page::index` and
-        // `Page::cycle` along `Page::ALL`.
+        // The tab order can differ from the numeric shortcuts.
         assert_eq!(PAGES.map(|(page, _)| page), Page::ALL);
     }
 
@@ -1055,7 +1060,8 @@ mod tests {
                 Page::Services,
                 Page::Startup,
                 Page::Network,
-                Page::History
+                Page::History,
+                Page::Users
             ]
         );
         for page in &choices {

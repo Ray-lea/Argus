@@ -29,10 +29,11 @@ pub use history::{
 };
 pub(crate) use process::set_extra_counters;
 pub use process::{
-    app_info, control_process_window, create_dump, debug_process, desktop_shell, disk_details,
-    kill_process, kill_process_tree, manage_task_manager, open_native_task_manager,
-    open_user_accounts, process_details, registered_debugger, restart_explorer, reveal_in_explorer,
-    run_task, set_efficiency_mode, set_interval, set_io_priority, set_memory_priority, set_paused,
+    app_info, connect_session, control_process_window, create_dump, debug_process, desktop_shell,
+    disconnect_session, disk_details, kill_process, kill_process_tree, logoff_session,
+    manage_task_manager, open_native_task_manager, open_user_accounts, process_details,
+    registered_debugger, restart_explorer, reveal_in_explorer, run_task, send_session_message,
+    set_efficiency_mode, set_interval, set_io_priority, set_memory_priority, set_paused,
     set_priority, set_suspended, sign_out_user, task_manager_status,
 };
 pub use services::{

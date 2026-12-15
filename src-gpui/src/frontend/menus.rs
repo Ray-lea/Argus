@@ -1468,6 +1468,13 @@ impl Desktop {
         } else if row.user.is_none() {
             return;
         }
+        // Session headings have a dedicated menu. Their child processes
+        // still offer the table's usual cell and row copy commands.
+        if self.nav.page == Page::Users && row.session().is_some() {
+            self.open_popup(self.session_menu(&row), window, cx);
+            cx.notify();
+            return;
+        }
         // The other lists copy the cells shown as their details, taken now:
         // a connection can leave the list while its menu is open.
         let details = self.cells_text(&row, cx);
@@ -1609,6 +1616,7 @@ impl Desktop {
                 ]
             }
             Page::Network => self.connection_menu(row),
+            Page::Users => return self.session_menu(row),
             _ => vec![],
         };
         // A program's heading has no mark of its own: its connections do.
