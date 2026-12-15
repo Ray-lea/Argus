@@ -110,6 +110,19 @@ fn memory_weighs_the_private_working_set() {
 }
 
 #[test]
+fn a_search_does_not_turn_a_group_into_a_singleton() {
+    // A two-process group matched by one member: the list still uses the
+    // group key (it counts before search), so the block must too.
+    let parent = instance(process("brave.exe", 1.0, 100), 10, 4);
+    let child = instance(process("brave.exe", 2.0, 300), 11, 10);
+    let all = tiles(&[parent.clone(), child.clone()], Metric::Cpu);
+    let group_key = all[0].row_key.clone();
+    let matched = tiles_filtered(&[parent, child], Metric::Cpu, |p| p.pid == 11);
+    assert_eq!(matched.len(), 1);
+    assert_eq!(matched[0].row_key, group_key);
+}
+
+#[test]
 fn search_keeps_only_the_matching_blocks() {
     let list = [process("alpha.exe", 2.0, 20), process("beta.exe", 3.0, 30)];
     let blocks = tiles_filtered(&list, Metric::Cpu, |p| p.name.contains("alpha"));
