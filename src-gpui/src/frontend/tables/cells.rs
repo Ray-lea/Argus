@@ -625,6 +625,26 @@ pub(super) enum Content {
 }
 
 impl Desktop {
+    pub(in crate::frontend) fn retained_cells(
+        &self,
+        cx: &App,
+    ) -> [argus_core::diagnostics::memory::Estimate; 2] {
+        use argus_core::diagnostics::memory::Estimate;
+        let mut cells = Estimate::default();
+        let mut shapes = Estimate::default();
+        for (table, _) in self.table_chrome.tables.values() {
+            let values = &table.read(cx).delegate().cell_values;
+            cells += Estimate::vector(&values.names);
+            cells.bytes += Estimate::vector(&values.columns).bytes
+                + Estimate::map(&values.prev_names_by_key).bytes;
+            for column in &values.columns {
+                cells += Estimate::vector(&column.cells);
+            }
+            shapes += values.shape_pool.retained();
+        }
+        [cells, shapes]
+    }
+
     pub(in crate::frontend) fn table_memory(&self, cx: &App) -> serde_json::Value {
         let tables = &self.table_chrome.tables;
         let (mut active, mut active_slots, mut warm, mut warm_slots) = (0, 0, 0, 0);

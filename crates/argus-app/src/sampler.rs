@@ -48,6 +48,36 @@ pub enum WindowState {
 
 type Probe = Box<dyn Fn() -> WindowState + Send>;
 
+/// Last completed sample, including ticks that were not sent to a paused UI.
+#[cfg(windows)]
+#[derive(Clone, Copy, Default)]
+pub struct Activity {
+    pub samples: u64,
+    pub interval_ms: u64,
+    pub state: Option<WindowState>,
+    pub paused: bool,
+    pub threads: Option<u32>,
+    pub at: Option<Instant>,
+}
+
+#[cfg(windows)]
+static ACTIVITY: std::sync::Mutex<Option<Activity>> = std::sync::Mutex::new(None);
+
+#[cfg(windows)]
+static SAMPLES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+#[cfg(windows)]
+pub fn activity() -> Activity {
+    Activity {
+        samples: SAMPLES.load(std::sync::atomic::Ordering::Relaxed),
+        ..ACTIVITY
+            .try_lock()
+            .ok()
+            .and_then(|info| *info)
+            .unwrap_or_default()
+    }
+}
+
 /// Publish an action's refresh once a native process query that started after
 /// it is accepted. Cached rows and late pre-action replies
 /// must not consume it, even when their enclosing snapshot is newly built.
@@ -646,6 +676,23 @@ impl Sampler {
                             "process observation",
                             "recording interrupted",
                         );
+                    }
+                    SAMPLES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let pid = std::process::id();
+                    let threads = snapshot
+                        .processes
+                        .iter()
+                        .find(|p| p.pid == pid)
+                        .map(|p| p.threads);
+                    if let Ok(mut activity) = ACTIVITY.try_lock() {
+                        *activity = Some(Activity {
+                            interval_ms: period.as_millis() as u64,
+                            state: Some(state),
+                            paused,
+                            threads,
+                            at: Some(Instant::now()),
+                            ..Default::default()
+                        });
                     }
                     // Covers collection, enrichment, and history/watch writes.
                     // QPC can also jump across standby/resume; rate-limited.

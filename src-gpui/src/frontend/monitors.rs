@@ -779,6 +779,14 @@ impl Desktop {
         }
     }
 
+    pub(in crate::frontend) fn publish_monitor_state(&self) {
+        crate::memory_report::monitors(
+            self.held.settings.desktop_monitor.enabled,
+            self.monitors.desk.is_some(),
+            self.held.settings.taskbar_monitor.enabled,
+        );
+    }
+
     /// Shows, rearranges or closes the monitors as the settings now say.
     pub(in crate::frontend) fn sync_monitors(
         &mut self,
@@ -797,6 +805,12 @@ impl Desktop {
     /// Shows, rearranges or closes the desktop monitor as the settings now
     /// say.
     fn sync_desk_monitor(&mut self, cx: &mut Context<Self>) {
+        // The first sample also comes here, without a settings change.
+        self.update_desk_monitor(cx);
+        self.publish_monitor_state();
+    }
+
+    fn update_desk_monitor(&mut self, cx: &mut Context<Self>) {
         let desktop = self.held.settings.desktop_monitor.clone();
         let wanted = desktop.enabled && !desktop.metrics.is_empty();
         if !wanted {

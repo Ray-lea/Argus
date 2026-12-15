@@ -303,6 +303,16 @@ pub(in crate::history) fn try_load_warm_sealed_days(
 /// Swept with the indexes and by `forget`.
 static RECENT_HIST_BYTES: LazyLock<Mutex<Vec<CachedHistBytes>>> = LazyLock::new(Default::default);
 
+pub fn index_memory() -> Option<crate::diagnostics::memory::Estimate> {
+    let cache = INDEXES.try_lock().ok()?;
+    let mut size = crate::diagnostics::memory::Estimate::map(&cache);
+    size.bytes += cache.values().map(|entry| entry.cost).sum::<usize>();
+    drop(cache);
+    let recent = RECENT_HIST_BYTES.try_lock().ok()?;
+    size.bytes += recent.iter().map(|entry| entry.bytes.len()).sum::<usize>();
+    Some(size)
+}
+
 struct CachedHistBytes {
     path: PathBuf,
     generation: u64,

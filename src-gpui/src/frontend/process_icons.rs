@@ -270,6 +270,22 @@ impl ProcessIcons {
         self.inner.borrow().entries.len()
     }
 
+    pub(super) fn retained(&self) -> argus_core::diagnostics::memory::Estimate {
+        use argus_core::diagnostics::memory::Estimate;
+        let inner = self.inner.borrow();
+        let mut size = Estimate::map(&inner.entries);
+        size.bytes +=
+            Estimate::map(&inner.shared_images).bytes + Estimate::map(&inner.image_refs).bytes;
+        size.bytes += inner.entries.values().map(|e| e.png.len()).sum::<usize>()
+            + inner
+                .shared_images
+                .values()
+                .filter_map(Weak::upgrade)
+                .map(|i| i.bytes.len())
+                .sum::<usize>();
+        size
+    }
+
     pub(super) fn memory_snapshot(&self, cx: &App) -> serde_json::Value {
         let inner = self.inner.borrow();
         let mut sources = HashSet::new();

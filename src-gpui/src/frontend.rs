@@ -396,6 +396,44 @@ struct Desktop {
     overlay: state::OverlayModalState,
 }
 impl Desktop {
+    fn publish_memory(&self, cx: &App) {
+        use argus_core::diagnostics::memory::Estimate;
+        let (count, bytes) = self.charts.timeline.sample_memory();
+        let [cells, shapes] = self.retained_cells(cx);
+        let [sparks, rasters] = charts::retained(cx);
+        let [mut history, mut tables] = self.perf.history.retained();
+        let [parked, rows] = self.perf.history_parked.retained();
+        history += parked;
+        tables += rows;
+        let connections = self.net_lists.connections.as_ref().map(|items| {
+            let mut size = Estimate::vector(items);
+            let strings: usize = items
+                .iter()
+                .take(32)
+                .map(|c| {
+                    c.local_address.capacity()
+                        + c.remote_address.as_ref().map_or(0, String::capacity)
+                })
+                .sum();
+            size.bytes += items.len()
+                * (size_of::<argus_core::connections::Connection>()
+                    + strings / items.len().clamp(1, 32));
+            size
+        });
+        crate::memory_report::publish_ui([
+            ("connections", connections),
+            ("rows", Some(Estimate::vector(&self.process.rows))),
+            ("icons", Some(self.process.icons.borrow().retained())),
+            ("cells", Some(cells)),
+            ("shapes", Some(shapes)),
+            ("timeline", Some(Estimate::new(count, bytes))),
+            ("history", Some(history)),
+            ("tables", Some(tables)),
+            ("sparks", Some(sparks)),
+            ("rasters", Some(rasters)),
+        ]);
+    }
+
     fn process_image(&self, id: u32) -> Option<Arc<Image>> {
         self.process.icons.borrow_mut().get(id)
     }
@@ -440,6 +478,7 @@ impl Desktop {
         } else {
             start_page(&prefs.get("startPage", Value::Null))
         };
+        crate::memory_report::page(page);
         let ui_scale = appearance::SCALE.load(&prefs);
         let font_size = appearance::FONT_SIZE.load(&prefs);
         let filters = tables::saved_filters(&prefs);
@@ -680,6 +719,7 @@ impl Desktop {
             .push(cx.observe_in(&search, window, |this, _, window, cx| {
                 this.composition_settled(window, cx)
             }));
+        this.publish_monitor_state();
         this.watch_menu_window(window, cx);
         let owner = cx.weak_entity();
         this.subscriptions
@@ -772,6 +812,7 @@ impl Desktop {
         })
         .detach();
         cx.spawn_in(window, async move |this, cx| {
+            let mut last_memory = None;
             loop {
                 smol::Timer::after(Duration::from_millis(250)).await;
                 if this
@@ -807,6 +848,12 @@ impl Desktop {
                             }
                         } else {
                             this.release_hidden_memory(window, cx);
+                        }
+                        if last_memory
+                            .is_none_or(|t: Instant| t.elapsed() >= Duration::from_secs(15))
+                        {
+                            last_memory = Some(Instant::now());
+                            this.publish_memory(cx);
                         }
                     })
                     .is_err()
@@ -959,6 +1006,7 @@ pub fn run(host: Host, options: Options) -> anyhow::Result<()> {
                 return;
             }
             cx.on_app_quit(move |_| {
+                crate::memory_report::finish();
                 owner.exit(0);
                 // A quit and the end of the Windows session both come here.
                 crate::disk_reads::finish();

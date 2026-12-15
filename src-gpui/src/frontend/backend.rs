@@ -1236,6 +1236,7 @@ impl Desktop {
                     .queries
                     .insert(self.nav.page, self.process.query.clone());
                 self.nav.page = page;
+                crate::memory_report::page(page);
                 self.table_chrome.table = self
                     .table_chrome
                     .tables

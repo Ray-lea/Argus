@@ -1195,6 +1195,7 @@ impl PlatformWindow for WindowsWindow {
     }
 
     fn draw(&self, scene: &Scene) {
+        crate::memory_stats::draw();
         let mut renderer = self.state.renderer.borrow_mut();
         // Display-change broadcasts can arrive inside a renderer COM call.
         if self.state.chart_display_dirty.replace(false) {

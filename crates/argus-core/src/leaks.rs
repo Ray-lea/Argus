@@ -217,7 +217,9 @@ impl LeakTracker {
             }
         }
         // Continue established child series even when the last child has exited.
+        let mut size = crate::diagnostics::memory::Estimate::map(&self.instances);
         for (pid, state) in &mut self.instances {
+            size.bytes += state.handles.bytes() + state.children.bytes();
             let family = children.get(pid).map(Vec::as_slice).unwrap_or_default();
             if family.len() < 3 && state.children.is_empty() {
                 continue;
@@ -243,6 +245,8 @@ impl LeakTracker {
             }
         }
         sort_findings(&mut self.findings);
+        size.bytes += self.findings.capacity() * size_of::<Leak>();
+        crate::diagnostics::memory::LEAKS.publish(size);
     }
 
     pub fn findings(&self) -> &[Leak] {

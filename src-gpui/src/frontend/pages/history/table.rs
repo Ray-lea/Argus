@@ -419,6 +419,12 @@ struct PreparedTable {
     rows: Vec<PreparedRow>,
 }
 
+impl CachedHistoryTable {
+    pub(super) fn retained(&self) -> argus_core::diagnostics::memory::Estimate {
+        argus_core::diagnostics::memory::Estimate::vector(&self.data.rows)
+    }
+}
+
 /// What the table lists when it is not the running processes.
 #[derive(Clone)]
 enum Listed {

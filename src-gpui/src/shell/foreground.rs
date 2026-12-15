@@ -279,6 +279,7 @@ pub fn resync_visibility(hwnd: HWND) {
     if before == next as u8 {
         return;
     }
+    crate::memory_report::window(next);
     if next == WindowState::Shown {
         let first_show = !RUNTIME.has_shown.swap(true, Ordering::Relaxed);
         if let Some(app) = RUNTIME.host.get() {
@@ -329,10 +330,11 @@ pub fn follow_visibility(window: &NativeWindow) {
     };
     let _ = RUNTIME.host.set(window.app_handle().clone());
     watch_active_app();
-    unsafe {
-        let _ = SetWindowSubclass(hwnd, Some(procedure), 0x415247, 0);
-    }
+    let installed = unsafe { SetWindowSubclass(hwnd, Some(procedure), 0x415247, 0) };
     let state = window_state(hwnd);
+    if installed.as_bool() {
+        crate::memory_report::follow(hwnd, state);
+    }
     RUNTIME.view.store(state as u8, Ordering::Relaxed);
     RUNTIME
         .has_shown

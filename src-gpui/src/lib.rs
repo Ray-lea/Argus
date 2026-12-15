@@ -20,6 +20,8 @@ mod instance;
 mod leftovers;
 mod logging;
 mod memory_pressure;
+mod memory_report;
+pub use memory_report::allocator::CountingAllocator;
 mod native_runtime;
 mod packaging;
 mod platform;
@@ -455,6 +457,14 @@ pub fn run() -> anyhow::Result<()> {
     }
     options.hidden |= updater::take_relaunch_hidden(&host);
     log_start(options.hidden);
+    memory_report::start(started, {
+        let host = host.clone();
+        move || memory_report::HostStats {
+            metadata: host.app().meta.cache_sizes(),
+            services: host.app().services.config_memory(),
+            taskbar: shell::taskbar_window_count(),
+        }
+    });
     if let Some(seconds) = options.stop_after {
         let host = host.clone();
         std::thread::spawn(move || {
@@ -498,6 +508,7 @@ pub(crate) fn exit_now(host: &Host) -> ! {
 }
 
 pub fn shutdown_all(host: &native_runtime::HostServices) {
+    memory_report::finish();
     graphics_startup::finish();
     automation::shutdown();
     flush_settings(host);

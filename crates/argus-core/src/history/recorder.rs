@@ -12,6 +12,18 @@ pub(super) use recent::live;
 pub use recent::recent_memory;
 use recent::*;
 
+pub fn recent_size() -> crate::diagnostics::memory::Estimate {
+    let mut size = crate::diagnostics::memory::Estimate::default();
+    for live in ACTIVE.load().values() {
+        let live = live.load();
+        size.count += live.samples.len();
+        size.bytes += live.samples.value_capacity_bytes()
+            + live.frames.capacity() * size_of::<i64>()
+            + live.gaps.capacity() * size_of::<Gap>();
+    }
+    size
+}
+
 /// Failures in a row after which the interface hears that the records are
 /// not being saved.
 const FAILING_AFTER: u32 = 2;
@@ -508,6 +520,13 @@ impl HistoryRecorder {
                 acc.net += p.net_sent as f64 + p.net_received as f64;
             }
         }
+        use crate::diagnostics::memory::{Estimate, HISTORY_WINDOW};
+        let mut size = Estimate::vector(&w.procs);
+        size.bytes += Estimate::map(&w.by_pid_birth).bytes
+            + Estimate::map(&w.by_key).bytes
+            + Estimate::vector(&w.values).bytes
+            + Estimate::vector(&w.programs).bytes;
+        HISTORY_WINDOW.publish(size);
     }
 
     fn can_retry_io(&self) -> bool {
@@ -748,6 +767,7 @@ impl HistoryRecorder {
 
 impl Drop for HistoryRecorder {
     fn drop(&mut self) {
+        crate::diagnostics::memory::HISTORY_WINDOW.clear();
         self.stop(false);
     }
 }

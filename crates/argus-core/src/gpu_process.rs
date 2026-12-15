@@ -296,6 +296,13 @@ mod native {
                 entry.shared = entry.shared.zip(shared).map(|(a, b)| a.saturating_add(b));
             }
             self.last_active = out.len();
+            use crate::diagnostics::memory::{Estimate, GPU_COUNTERS};
+            let mut size = Estimate::map(&self.names);
+            size.bytes += self.buf.len();
+            for readings in &self.memory {
+                size += Estimate::map(readings);
+            }
+            GPU_COUNTERS.publish(size);
             GpuSample {
                 usage: out,
                 memory_available: self.memory_available,

@@ -278,6 +278,17 @@ impl MetaStore {
         })
     }
 
+    pub fn cache_sizes(&self) -> Option<[crate::diagnostics::memory::Estimate; 2]> {
+        use crate::diagnostics::memory::Estimate;
+        let inner = self.inner.try_read().ok()?;
+        let mut paths = Estimate::sampled_map(&inner.by_path, |path, _| path.capacity());
+        paths += Estimate::map(&inner.pending);
+        paths.bytes += inner.pending_bytes;
+        let mut icons = Estimate::sampled_map(&inner.icons, |_, png| png.len());
+        icons.bytes += Estimate::map(&inner.icon_ids).bytes;
+        Some([paths, icons])
+    }
+
     /// PNG bytes of a previously resolved icon.
     pub fn icon_png(&self, id: u32) -> Option<Arc<[u8]>> {
         self.inner.read().unwrap().icons.get(&id).cloned()

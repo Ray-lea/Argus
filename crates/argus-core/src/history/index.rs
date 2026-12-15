@@ -12,12 +12,12 @@ mod scan_v5;
 mod scan_v6;
 mod tails;
 
-pub use cache::sweep_index_cache;
 #[cfg(test)]
 pub(super) use cache::{INDEX_IDLE_TTL, record_dir_generation_in, sweep_index_cache_in_at};
 pub(super) use cache::{
     INDEXES, evict_cached_day, forget, read_or_cached_hist_slice, try_load_warm_sealed_days,
 };
+pub use cache::{index_memory, sweep_index_cache};
 #[cfg(test)]
 pub(super) use decoded_sys::MAX_CACHED_SYS_COLUMNS;
 pub(super) use decoded_sys::{

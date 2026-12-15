@@ -744,8 +744,20 @@ impl ProcessTracker {
         // A retained handle keeps the old instance queryable after exit and PID
         // reuse. Include its last interval before releasing the handle. Never
         // subtract sums of cumulative process counters: exits can make them fall.
+        use crate::diagnostics::memory::{self, Estimate};
+        let mut handles = 0;
+        let mut strings = 0;
+        let mut facts = Estimate::default();
         self.tracked.retain(|key, removed| {
             if removed.seen == self.generation {
+                handles += usize::from(removed.handle.is_some());
+                strings += removed.name.len() + removed.path.as_deref().map_or(0, str::len);
+                let f = &removed.facts;
+                if f.command_line.is_some() || f.architecture.is_some() || f.elevated.is_some() {
+                    facts.count += 1;
+                    facts.bytes +=
+                        size_of::<Facts>() + f.command_line.as_deref().map_or(0, str::len);
+                }
                 return true;
             }
             budget.add(
@@ -846,6 +858,19 @@ impl ProcessTracker {
         if self.last_rows.capacity() > reserve * 2 {
             self.last_rows.shrink_to(reserve);
         }
+        let mut instances = Estimate::map(&self.tracked);
+        instances.bytes += Estimate::map(&self.by_pid).bytes + strings;
+        memory::INSTANCES.publish(instances);
+        memory::HANDLE_SLOTS.publish(Estimate::new(handles, handles * size_of::<OwnedHandle>()));
+        memory::FACTS.publish(facts);
+        let mut paths = Estimate::map(&self.path_candidates);
+        paths.bytes += self
+            .path_candidates
+            .values()
+            .map(|(s, _)| s.len())
+            .sum::<usize>();
+        memory::CANDIDATES.publish(paths);
+        memory::ROWS.publish(Estimate::vector(&self.last_rows));
         rows
     }
 }

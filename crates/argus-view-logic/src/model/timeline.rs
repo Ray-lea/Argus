@@ -328,9 +328,7 @@ impl Default for Timeline {
 }
 
 impl Timeline {
-    /// Capacity of the sample deques, independent of hash-table buckets and strings.
-    pub fn memory_snapshot(&self) -> serde_json::Value {
-        let shared_groups: usize = self.shared.values().map(Vec::len).sum();
+    fn sample_sizes(&self) -> (usize, usize, usize, usize, usize) {
         let histories = self.processes.values().chain(self.groups.values()).chain(
             self.shared
                 .values()
@@ -345,6 +343,25 @@ impl Timeline {
         let metric_capacity: usize = self.samples.values().map(VecDeque::capacity).sum();
         let capacity_bytes = (usage_capacity + self.times.capacity()) * size_of::<f64>()
             + metric_capacity * size_of::<(f64, Option<f64>)>();
+        (
+            usage_values,
+            usage_capacity,
+            metric_points,
+            metric_capacity,
+            capacity_bytes,
+        )
+    }
+
+    /// Stored values and capacity of the sample deques, excluding shared keys.
+    pub fn sample_memory(&self) -> (usize, usize) {
+        let (usage, _, metrics, _, bytes) = self.sample_sizes();
+        (usage + metrics, bytes)
+    }
+
+    pub fn memory_snapshot(&self) -> serde_json::Value {
+        let shared_groups: usize = self.shared.values().map(Vec::len).sum();
+        let (usage_values, usage_capacity, metric_points, metric_capacity, capacity_bytes) =
+            self.sample_sizes();
         serde_json::json!({
             "metricSeries":self.samples.len(), "metricPoints":metric_points, "metricCapacity":metric_capacity,
             "processHistories":self.processes.len(), "groupHistories":self.groups.len(), "sharedGroupHistories":shared_groups,

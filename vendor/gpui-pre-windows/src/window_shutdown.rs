@@ -38,6 +38,7 @@ impl WindowsPlatform {
         // DestroyWindow re-enters window procedures. Release the registry
         // lock first, and include windows whose deferred close is pending.
         let windows = std::mem::take(&mut *self.raw_window_handles.write());
+        crate::memory_stats::windows(0);
         let (destroyed, remaining) = close_windows(
             windows.iter().map(|window| window.as_raw()),
             on_this_thread,

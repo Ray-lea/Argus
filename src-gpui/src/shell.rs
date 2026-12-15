@@ -687,6 +687,14 @@ pub(crate) fn set_card_open(open: bool) {
     RUNTIME.card_open.store(open, Ordering::Relaxed);
 }
 
+pub(crate) fn taskbar_window_count() -> Option<u8> {
+    RUNTIME
+        .taskbar
+        .try_lock()
+        .ok()
+        .map(|worker| u8::from(worker.is_some()))
+}
+
 pub fn set_desktop_monitor_shown(shown: bool) {
     let before = RUNTIME.desktop_monitor.swap(shown, Ordering::Relaxed);
     // Shown while the window is away: a fresh sample at the faster pace.
