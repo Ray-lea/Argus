@@ -1,6 +1,6 @@
 //! Pairs of rates the other way up on the taskbar. Before the "⋯" of a pair
 //! the taskbar monitor shows (a disk's rates, an adapter's), the components
-//! page offers ⇅: a click shows the pair received above sent, written above
+//! page offers ⇅: a click shows the pair sent above received, written above
 //! read (first where they stand side by side), another puts it back. While
 //! the pair is the other way up ⇅ stays, in the accent; else it shows while
 //! the pointer is on the option, as "⋯" does.

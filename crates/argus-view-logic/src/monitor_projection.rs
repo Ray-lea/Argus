@@ -1701,7 +1701,7 @@ pub fn taskbar_groups(gauges: &[Gauge], timeline: Option<&model::Timeline>) -> V
             if !follows {
                 run = index + 1;
             }
-            let mut group = TaskbarGroup {
+            TaskbarGroup {
                 tone: t,
                 history: timeline
                     .zip(gauge.trend.as_ref())
@@ -1746,14 +1746,7 @@ pub fn taskbar_groups(gauges: &[Gauge], timeline: Option<&model::Timeline>) -> V
                         })
                         .collect(),
                 },
-            };
-            // The taskbar puts the upload above the download; `with_swapped`
-            // still turns a chosen pair over.
-            if gauge.reading.metric == Metric::Network {
-                group.cells.reverse();
-                group.pair.reverse();
             }
-            group
         })
         .collect()
 }
@@ -1777,9 +1770,8 @@ pub fn with_names(
                 cell.name = name.clone();
             }
             cells => {
-                for cell in cells {
-                    let mark = cell.label.strip_prefix(&gauge.short).unwrap_or("");
-                    cell.label = format!("{name}{mark}");
+                for (cell, part) in cells.iter_mut().zip(&gauge.parts) {
+                    cell.label = format!("{name}{}", part.mark);
                 }
             }
         }
@@ -1789,9 +1781,9 @@ pub fn with_names(
 
 /// `groups`, as `with_names` leaves them for `gauges`, with the pairs of
 /// rates that `swapped` names (`TaskbarMonitor::swapped`) the other way up:
-/// received above sent, written above read, and first where they stand side
+/// sent above received, written above read, and first where they stand side
 /// by side. Each cell keeps its own mark, name and level, so it comes after
-/// `with_names`.
+/// `with_names`, which gives a pair's cells their marks in the gauge's order.
 pub fn with_swapped(
     mut groups: Vec<TaskbarGroup>,
     gauges: &[Gauge],
@@ -2487,7 +2479,7 @@ mod tests {
         let cells = taskbar_groups(&shown, None)[2].cells.clone();
         assert_eq!(
             cells.iter().map(|cell| cell.level).collect::<Vec<_>>(),
-            [Level::Normal, Level::High]
+            [Level::High, Level::Normal]
         );
 
         // Held: amber only once it has stayed past the limit.
@@ -2536,7 +2528,7 @@ mod tests {
                 .iter()
                 .map(|cell| cell.label.as_str())
                 .collect::<Vec<_>>(),
-            ["↑", "↓"]
+            ["↓", "↑"]
         );
         let groups = taskbar_groups(
             &gauges(
@@ -2618,7 +2610,7 @@ mod tests {
         };
         assert_eq!(cells(0), [(text("cpu.short").as_str(), "")]);
         assert_eq!(cells(1), [("核心", "核心")]);
-        assert_eq!(cells(2), [("Net↑", ""), ("Net↓", "")]);
+        assert_eq!(cells(2), [("Net↓", ""), ("Net↑", "")]);
         assert_eq!(cells(3), [(text("memory.short").as_str(), "")]);
         // The reading keeps its run: still one device with the CPU's.
         assert_eq!(groups[0].cells[0].run, groups[1].cells[0].run);
@@ -2679,14 +2671,14 @@ mod tests {
         };
         assert_eq!(
             usual[2],
-            [rate("Net↑", 1, Level::Normal), rate("Net↓", 0, Level::High)]
+            [rate("Net↓", 0, Level::High), rate("Net↑", 1, Level::Normal)]
         );
-        // Swapping puts received above sent, the faster still amber; a
-        // single value and a pair not shown stay as they are.
+        // Sent above received, the faster still amber; a single value and a
+        // pair not shown stay as they are.
         let swapped = cells(&["network", "cpu", "disk"]);
         assert_eq!(
             swapped[2],
-            [rate("Net↓", 0, Level::High), rate("Net↑", 1, Level::Normal)]
+            [rate("Net↑", 1, Level::Normal), rate("Net↓", 0, Level::High)]
         );
         assert_eq!(swapped[..2], usual[..2]);
         // Another adapter's pair is not this one.
@@ -2856,7 +2848,7 @@ mod tests {
             cells[1].cells[0].label,
             format!("C:{}", argus_core::i18n::text("components.metric.read"))
         );
-        assert_eq!(cells[3].cells[0].label, "vEthe…↑");
+        assert_eq!(cells[3].cells[1].label, "vEthe…↑");
         assert_eq!(
             taskbar_groups(
                 &gauges(Some(&snapshot), &[Reading::from(Metric::Network)], false),
@@ -2864,7 +2856,7 @@ mod tests {
             )[0]
             .cells[0]
                 .label,
-            "↑"
+            "↓"
         );
         assert_eq!(texts(&shown[2]), ["7%"]);
         assert_eq!(shown[2].short, gpus[1].short);
@@ -3139,15 +3131,16 @@ mod tests {
         assert_eq!(groups[0].history, [0.1, 0.5, 0.3]);
         assert_eq!(groups[1].history, [0., 0.75, 1.]);
         // The network's two rates keep their own curves, scaled together:
-        // the same span as the merged rate, not each series' own peak. Upload
-        // comes first on the taskbar, and swapping the pair turns them over.
-        assert_eq!(groups[1].pair, [vec![0., 0.25, 0.], vec![0., 0.5, 1.]]);
+        // the same span as the merged rate, not each series' own peak.
+        // Received comes first on the taskbar, and swapping the pair turns
+        // them over.
+        assert_eq!(groups[1].pair, [vec![0., 0.5, 1.], vec![0., 0.25, 0.]]);
         let swapped = with_swapped(
             groups.clone(),
             &shown,
             &std::collections::BTreeSet::from(["network".to_owned()]),
         );
-        assert_eq!(swapped[1].pair, [vec![0., 0.5, 1.], vec![0., 0.25, 0.]]);
+        assert_eq!(swapped[1].pair, [vec![0., 0.25, 0.], vec![0., 0.5, 1.]]);
     }
 
     #[test]

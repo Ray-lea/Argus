@@ -477,14 +477,7 @@ function taskGroups(list: Gauge[]): TaskGroup[] {
       g.parts.length === 1
         ? [{ label: g.short, name: follows ? (metric[g.id].tag ?? "") : "", run, value: g.parts[0].text, widest: g.parts[0].widest, high: g.high }]
         : g.parts.map((p) => ({ label: g.short + p.mark, name: "", run, value: p.text, widest: p.widest, high: false }));
-    const source = g.trend ?? [];
-    const histories = [...source];
-    // The taskbar puts the network's upload first; a disk keeps read first.
-    if (g.id === "net") {
-      cells.reverse();
-      histories.reverse();
-    }
-    return { tone: tone(g), plain: g.family === 6, history: source[0] ?? [], histories, cells };
+    return { tone: tone(g), plain: g.family === 6, history: g.trend?.[0] ?? [], histories: g.trend ?? [], cells };
   });
 }
 // Columns of `rows` cells: a group's cells stay together, single cells share a column.
