@@ -1374,6 +1374,7 @@ mod tests {
         };
         let mut network = rates("12.4 MB/s", "860 KB/s");
         network.history = wave(0.35, 0.3, 4.4);
+        network.pair = vec![wave(0.3, 0.25, 5.1), wave(0.6, 0.3, 6.2)];
         let groups = vec![
             reading(
                 "CPU",
