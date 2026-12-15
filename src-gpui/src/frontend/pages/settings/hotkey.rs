@@ -348,27 +348,30 @@ impl Desktop {
             .child(head)
             .children(drawer)
             .when(!idle, |card| {
-                card.capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                    this.hotkey_key(event, true, window, cx);
-                }))
-                .capture_key_up(cx.listener(|this, event: &KeyUpEvent, window, cx| {
-                    let down = KeyDownEvent {
-                        keystroke: event.keystroke.clone(),
-                        is_held: false,
-                        prefer_character_input: false,
-                    };
-                    this.hotkey_key(&down, false, window, cx);
-                }))
-                .on_modifiers_changed(cx.listener(
-                    |this, event: &ModifiersChangedEvent, window, cx| {
-                        this.hotkey_modifiers(event, window, cx);
-                    },
-                ))
-                .on_mouse_down_out(cx.listener(|this, _, window, cx| {
-                    if this.overlay.hotkey.mode != HotkeyMode::Idle {
-                        this.finish_hotkey(true, false, window, cx);
-                    }
-                }))
+                // Keep focus inside the card when clicking the drawer or header so
+                // the root container does not steal focus and drop key listeners.
+                card.track_focus(&self.focus_for("setting-hotkey", cx))
+                    .capture_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                        this.hotkey_key(event, true, window, cx);
+                    }))
+                    .capture_key_up(cx.listener(|this, event: &KeyUpEvent, window, cx| {
+                        let down = KeyDownEvent {
+                            keystroke: event.keystroke.clone(),
+                            is_held: false,
+                            prefer_character_input: false,
+                        };
+                        this.hotkey_key(&down, false, window, cx);
+                    }))
+                    .on_modifiers_changed(cx.listener(
+                        |this, event: &ModifiersChangedEvent, window, cx| {
+                            this.hotkey_modifiers(event, window, cx);
+                        },
+                    ))
+                    .on_mouse_down_out(cx.listener(|this, _, window, cx| {
+                        if this.overlay.hotkey.mode != HotkeyMode::Idle {
+                            this.finish_hotkey(true, false, window, cx);
+                        }
+                    }))
             });
         // The card clips its drawer, so its ring sits on a wrapper.
         let element = match self.located_ring(tint) {
@@ -718,5 +721,84 @@ impl Desktop {
         if self.overlay.hotkey.mode != HotkeyMode::Idle {
             self.finish_hotkey(true, false, window, cx);
         }
+    }
+}
+
+#[cfg(test)]
+mod focus_tests {
+    use gpui_test::{
+        Context, FocusHandle, InteractiveElement, IntoElement, KeyDownEvent, Keystroke, Modifiers,
+        ParentElement, Render, Styled, TestAppContext, VisualTestContext, Window, div, point, px,
+    };
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    struct HotkeyCardHarness {
+        root: FocusHandle,
+        card: FocusHandle,
+        cancel: FocusHandle,
+        captured: Rc<Cell<usize>>,
+    }
+
+    impl Render for HotkeyCardHarness {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let captured = self.captured.clone();
+            div().id("root").size_full().track_focus(&self.root).child(
+                div()
+                    .id("setting-hotkey")
+                    .w(px(300.))
+                    .h(px(120.))
+                    .track_focus(&self.card)
+                    .capture_key_down(move |_: &KeyDownEvent, _, _| {
+                        captured.set(captured.get() + 1);
+                    })
+                    .child(div().id("drawer").w_full().h(px(60.)))
+                    .child(
+                        div()
+                            .id("hotkey-cancel")
+                            .w(px(80.))
+                            .h(px(32.))
+                            .track_focus(&self.cancel),
+                    ),
+            )
+        }
+    }
+
+    #[test]
+    fn clicking_drawer_area_keeps_focus_and_key_capture_inside_card() {
+        let mut cx = TestAppContext::single();
+        let captured = Rc::new(Cell::new(0));
+        let handles = Rc::new(Cell::new(None::<(FocusHandle, FocusHandle, FocusHandle)>));
+        let window = cx.add_window(|window, cx| {
+            let root = cx.focus_handle();
+            let card = cx.focus_handle();
+            let cancel = cx.focus_handle();
+            cancel.focus(window, cx);
+            handles.set(Some((root.clone(), card.clone(), cancel.clone())));
+            HotkeyCardHarness {
+                root,
+                card,
+                cancel,
+                captured: captured.clone(),
+            }
+        });
+        let mut cx = VisualTestContext::from_window(window.into(), &cx);
+        cx.run_until_parked();
+        let (root, card, _) = handles.take().unwrap();
+
+        // Click inside the drawer area below the header (not on the cancel button).
+        cx.simulate_click(point(px(40.), px(20.)), Modifiers::default());
+        cx.run_until_parked();
+        cx.update(|window, _| {
+            assert!(card.is_focused(window));
+            assert!(!root.is_focused(window));
+        });
+
+        cx.simulate_event(KeyDownEvent {
+            keystroke: Keystroke::parse("ctrl-alt-0").unwrap(),
+            is_held: false,
+            prefer_character_input: false,
+        });
+        assert_eq!(captured.get(), 1);
     }
 }
