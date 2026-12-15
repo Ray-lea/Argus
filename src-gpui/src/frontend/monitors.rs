@@ -932,10 +932,7 @@ impl Desktop {
             &mut shown,
             std::time::Instant::now(),
         );
-        let curves = matches!(
-            taskbar.style,
-            TaskbarStyle::Curves | TaskbarStyle::Graphs
-        );
+        let curves = matches!(taskbar.style, TaskbarStyle::Curves | TaskbarStyle::Graphs);
         let format = taskbar.format;
         write_values(
             &mut shown,

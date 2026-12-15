@@ -1808,13 +1808,22 @@ pub fn with_swapped(
 
 /// What each of `gauges` goes by on the taskbar in `style` on `rows` rows
 /// without a name of its own: a single value's parameter after a reading of
-/// its device ("Temp"), else its short name ("CPU"); in labels, by where it
-/// stands, a column's first name naming its device (issue #553); a pair's
-/// short name, before its rates' marks (none for every disk or adapter).
+/// its device ("Temp"), else its short name ("CPU"); in labels and graphs,
+/// by where it stands, a column's first name naming its device (issue #553);
+/// a pair's short name, before its rates' marks (none for every disk or
+/// adapter).
 pub fn usual_names(gauges: &[Gauge], style: TaskbarStyle, rows: u8) -> Vec<String> {
     let groups = taskbar_groups(gauges, None);
+    // Graphs lays readings out like labels, on two rows whatever is chosen.
+    let rows = if style == TaskbarStyle::Graphs {
+        2
+    } else {
+        usize::from(rows).clamp(1, 2)
+    };
     let placed = match style {
-        TaskbarStyle::Labels => crate::taskbar_layout::label_tags(&groups, usize::from(rows)),
+        TaskbarStyle::Labels | TaskbarStyle::Graphs => {
+            crate::taskbar_layout::label_tags(&groups, rows)
+        }
         _ => vec![None; groups.len()],
     };
     groups
@@ -2631,12 +2640,14 @@ mod tests {
         // names the device.
         assert_eq!(power(TaskbarStyle::Labels, 1), text("gpuPower.tag"));
         assert_eq!(power(TaskbarStyle::Capsules, 2), text("gpuPower.tag"));
+        // Graphs lays out like labels on two rows, whatever rows say.
+        assert_eq!(power(TaskbarStyle::Graphs, 2), text("gpuPower.short"));
+        assert_eq!(power(TaskbarStyle::Graphs, 1), text("gpuPower.short"));
         // Under the GPU's share it goes by its own name on two rows too.
         let under = gauges(Some(&snap), &plain(&[Metric::Gpu, Metric::GpuPower]), false);
-        assert_eq!(
-            usual_names(&under, TaskbarStyle::Labels, 2)[1],
-            text("gpuPower.tag")
-        );
+        for style in [TaskbarStyle::Labels, TaskbarStyle::Graphs] {
+            assert_eq!(usual_names(&under, style, 2)[1], text("gpuPower.tag"));
+        }
     }
 
     #[test]
