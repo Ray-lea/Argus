@@ -73,7 +73,7 @@
   "trigger": {
     "boot": "Démarrage",
     "logon": "Connexion",
-    "time": "Heure",
+    "time": "Planifié",
     "daily": "Quotidien",
     "weekly": "Hebdomadaire",
     "monthly": "Mensuel"

@@ -73,7 +73,7 @@
   "trigger": {
     "boot": "אתחול",
     "logon": "התחברות",
-    "time": "זמן",
+    "time": "מתוזמן",
     "daily": "יומי",
     "weekly": "שבועי",
     "monthly": "חודשי"

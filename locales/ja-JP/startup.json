@@ -73,7 +73,7 @@
   "trigger": {
     "boot": "起動時",
     "logon": "ログオン時",
-    "time": "時間",
+    "time": "定刻",
     "daily": "毎日",
     "weekly": "毎週",
     "monthly": "毎月"

@@ -73,7 +73,7 @@
   "trigger": {
     "boot": "开机",
     "logon": "登录",
-    "time": "时间",
+    "time": "定时",
     "daily": "每天",
     "weekly": "每周",
     "monthly": "每月"

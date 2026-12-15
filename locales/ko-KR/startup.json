@@ -73,7 +73,7 @@
   "trigger": {
     "boot": "부팅",
     "logon": "로그온",
-    "time": "시간",
+    "time": "예약",
     "daily": "매일",
     "weekly": "매주",
     "monthly": "매월"

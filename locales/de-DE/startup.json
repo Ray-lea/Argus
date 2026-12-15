@@ -73,7 +73,7 @@
   "trigger": {
     "boot": "Start",
     "logon": "Anmeldung",
-    "time": "Zeit",
+    "time": "Zeitgesteuert",
     "daily": "Täglich",
     "weekly": "Wöchentlich",
     "monthly": "Monatlich"
