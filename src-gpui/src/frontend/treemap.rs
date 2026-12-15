@@ -26,10 +26,6 @@ const ICON_MIN: f32 = 4.;
 /// No radius and no seam: blocks tile the panel edge to edge.
 const RADIUS: f32 = 0.;
 const GAP: f32 = 0.;
-/// Memory a neutral block must reach before it is worth drawing.
-const UNATTRIBUTED_MIN: f64 = 256. * 1024. * 1024.;
-const IDLE_MIN: f64 = 64. * 1024. * 1024.;
-
 /// One share of the machine, as a panel draws it.
 struct TileView {
     /// The block's stable key: what the pointer keeps pointing at while the
@@ -46,8 +42,6 @@ struct TileView {
     members: usize,
     /// The list row pressing the block selects; empty for a neutral share.
     row_key: String,
-    /// That row's key when it is a lone process row rather than an app group.
-    instance_key: String,
     rect: layout::Rect,
 }
 
@@ -104,15 +98,19 @@ impl Desktop {
         let laid_out = self.process.treemap_size.get();
         // The page's search narrows the blocks as it narrows the rows.
         let query = self.process.query.trim().to_lowercase();
+        let visibility = self.visibility_rules(Page::Processes);
         let keep = |p: &argus_core::ProcessRow| {
-            query.is_empty()
-                || p.name.to_lowercase().contains(&query)
-                || p.description
-                    .as_deref()
-                    .is_some_and(|d| d.to_lowercase().contains(&query))
-                || p.path
-                    .as_deref()
-                    .is_some_and(|s| s.to_lowercase().contains(&query))
+            visibility
+                .as_ref()
+                .is_none_or(|rules| !rules.hides_process(p))
+                && (query.is_empty()
+                    || p.name.to_lowercase().contains(&query)
+                    || p.description
+                        .as_deref()
+                        .is_some_and(|d| d.to_lowercase().contains(&query))
+                    || p.path
+                        .as_deref()
+                        .is_some_and(|s| s.to_lowercase().contains(&query)))
         };
         let mut views = self.treemap_tiles(snapshot, metric, &palette, &keep);
         views = coalesce_small(views, MIN_SHARE, metric, &palette);
@@ -144,10 +142,18 @@ impl Desktop {
         // The card the hovered block shows, looked up by its stable key: the
         // sample reorders the blocks every second, and an index would name
         // another one — or none.
+        let scope = match metric {
+            Metric::Cpu => "cpu",
+            Metric::Memory => "memory",
+        };
         let moved = self.process.treemap_hovered.borrow().clone();
         let card = moved
             .as_deref()
-            .and_then(|key| views.iter().find(|view| view.key == key))
+            .and_then(|key| {
+                views
+                    .iter()
+                    .find(|view| format!("{scope}:{}", view.key) == key)
+            })
             .map(|view| {
                 let text = if view.members > 0 {
                     theme::counted(
@@ -160,10 +166,6 @@ impl Desktop {
                 };
                 (view.rect, text)
             });
-        let scope = match metric {
-            Metric::Cpu => "cpu",
-            Metric::Memory => "memory",
-        };
         let contents: Vec<AnyElement> = views
             .iter()
             .map(|view| self.tile(view, (panel_w, panel_h), &palette, scope, window, cx))
@@ -265,22 +267,18 @@ impl Desktop {
         // frame, so a block's place does not depend on percentage layout.
         // Pressing a block selects the row it stands for; hovering names it.
         let desktop = cx.entity().downgrade();
-        // The row this block stands for, as the current list has it: an app
-        // group of one process is its own instance row, not a group key.
-        let row_key = if self.process.rows.iter().any(|row| row.key == view.row_key) {
-            view.row_key.clone()
-        } else if self
+        // The block already carries the row key the list would use for it
+        // (identity for a lone process, the app key for a group), so folded
+        // sections cannot make a tile unclickable.
+        let row_key = view.row_key.clone();
+        let has_row = !row_key.is_empty();
+        let selected = self
             .process
-            .rows
-            .iter()
-            .any(|row| row.key == view.instance_key)
-        {
-            view.instance_key.clone()
-        } else {
-            String::new()
-        };
+            .selected
+            .get(&Page::Processes)
+            .is_some_and(|key| key == &view.row_key);
         let hovered = self.process.treemap_hovered.clone();
-        let hover_key = view.key.clone();
+        let hover_key = format!("{scope}:{}", view.key);
 
         let block = div()
             .absolute()
@@ -295,7 +293,7 @@ impl Desktop {
                 "treemap-tile:{scope}:{}",
                 view.key
             )))
-            .when(!row_key.is_empty(), |element| {
+            .when(has_row, |element| {
                 element.on_click(move |_, window, cx| {
                     let _ = desktop.update(cx, |this, cx| {
                         this.act(FrontendAction::Select(row_key.clone()), window, cx);
@@ -306,6 +304,16 @@ impl Desktop {
             // from, so the card lasts as long as the pointer does — no tooltip
             // whose state a redraw takes away.
             .hover(move |style| style.border_1().border_color(palette.accent))
+            // A selected block keeps its ring after the pointer leaves: the
+            // list's selection is what Delete acts on.
+            .when(selected, |element| {
+                element.border_1().border_color(palette.accent)
+            })
+            .aria_label(SharedString::from(format!(
+                "{}   {}",
+                view.title, view.value
+            )))
+            .when(has_row, |element| element.role(Role::Button))
             .on_hover({
                 let hovered = hovered.clone();
                 let key = hover_key.clone();
@@ -428,7 +436,6 @@ impl Desktop {
                 icon: block.icon,
                 members: block.members,
                 row_key: block.row_key.clone(),
-                instance_key: block.instance_key.clone(),
                 glyph: tile_glyph(&block.title),
                 rect: layout::Rect::default(),
             })
@@ -447,7 +454,6 @@ impl Desktop {
                 icon: None,
                 members: 0,
                 row_key: String::new(),
-                instance_key: String::new(),
                 glyph: None,
                 rect: layout::Rect::default(),
             });
@@ -457,7 +463,7 @@ impl Desktop {
             Metric::Cpu => {
                 // Nothing charged to a row is idle time: the areas add up to 100%.
                 let idle = 100. - attributed;
-                if idle > 0.5 {
+                if idle > 0. {
                     views.push(TileView {
                         key: "idle".to_string(),
                         title: label("processes.treemap.idle"),
@@ -467,7 +473,6 @@ impl Desktop {
                         icon: None,
                         members: 0,
                         row_key: String::new(),
-                        instance_key: String::new(),
                         glyph: None,
                         rect: layout::Rect::default(),
                     });
@@ -488,7 +493,7 @@ impl Desktop {
                         }
                     } else if attributed < used {
                         let rest = used - attributed;
-                        if rest > UNATTRIBUTED_MIN.max(used / 50.) {
+                        if rest > 0. {
                             views.push(TileView {
                                 key: "unattributed".to_string(),
                                 title: label("processes.treemap.unattributed"),
@@ -498,14 +503,13 @@ impl Desktop {
                                 icon: None,
                                 members: 0,
                                 row_key: String::new(),
-                                instance_key: String::new(),
                                 glyph: None,
                                 rect: layout::Rect::default(),
                             });
                         }
                     }
                     let free = available.max(0.);
-                    if free > IDLE_MIN.max(total / 100.) {
+                    if free > 0. {
                         views.push(TileView {
                             key: "idle".to_string(),
                             title: label("processes.treemap.idle"),
@@ -515,7 +519,6 @@ impl Desktop {
                             icon: None,
                             members: 0,
                             row_key: String::new(),
-                            instance_key: String::new(),
                             glyph: None,
                             rect: layout::Rect::default(),
                         });
@@ -578,7 +581,6 @@ fn coalesce_small(
             icon: None,
             members: rest_members,
             row_key: String::new(),
-            instance_key: String::new(),
             rect: layout::Rect::default(),
         });
     }
