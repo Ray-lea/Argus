@@ -121,9 +121,7 @@ fn search_keeps_only_the_matching_blocks() {
 fn a_block_remembers_its_row() {
     let p = instance(process("app.exe", 1.0, 10), 42, 4);
     let blocks = tiles(std::slice::from_ref(&p), Metric::Cpu);
-    assert_eq!(
-        blocks[0].row_key,
-        crate::model::AppKeys::of(std::slice::from_ref(&p)).get(0)
-    );
+    // A lone process is its own instance row, the same key the list labels it with.
+    assert_eq!(blocks[0].row_key, crate::model::identity(&p));
     assert_eq!(blocks[0].instance_key, crate::model::identity(&p));
 }

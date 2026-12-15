@@ -114,7 +114,11 @@ pub fn tiles_filtered(
             Some(Tile {
                 key,
                 title: title_of(lead),
-                row_key: keys.get(lead_at).to_owned(),
+                row_key: if members.len() == 1 {
+                    model::identity(lead)
+                } else {
+                    keys.get(lead_at).to_owned()
+                },
                 instance_key: model::identity(lead),
                 members: members.len(),
                 value,
