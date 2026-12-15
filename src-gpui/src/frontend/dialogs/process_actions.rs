@@ -681,7 +681,10 @@ impl Desktop {
                     |this: &mut Desktop, window: &mut Window, cx: &mut Context<Desktop>| {
                         this.open_dialog(
                             "task",
-                            json!({"command":"%WINDIR%\\explorer.exe"}),
+                            json!({
+                                "command":"%WINDIR%\\explorer.exe",
+                                "identity":"standard"
+                            }),
                             window,
                             cx,
                         )

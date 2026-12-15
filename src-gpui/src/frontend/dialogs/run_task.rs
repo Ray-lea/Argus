@@ -72,12 +72,16 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         if text(args, "identity").is_empty() {
-            let initial = if boolean(args, "elevated") {
+            let elevated = boolean(args, "elevated");
+            let initial = if elevated {
                 "administrator"
             } else {
-                "standard"
+                argus_view_logic::task_identity::default_identity(&self.prefs)
             };
             args["identity"] = json!(initial);
+            // Only a dialog that started from the remembered choice updates
+            // it: the shell-recovery entry passes its own standard identity.
+            args["rememberIdentity"] = json!(!elevated);
         }
         if boolean(args, "allPrivileges") && text(args, "identity") == "standard" {
             args["identity"] = json!("administrator");
@@ -290,7 +294,7 @@ impl Desktop {
             .map(|v| v.read(cx).value().to_string())
             .unwrap_or_default();
 
-        let Some((identity_key, all_privileges, other_elevated)) =
+        let Some((identity_key, all_privileges, other_elevated, remember_identity)) =
             self.task_modal_mut().map(|modal| {
                 modal.args["failure"] = Value::Null;
                 let mut id_key = text(&modal.args, "identity").to_owned();
@@ -303,15 +307,24 @@ impl Desktop {
                     modal.args["identity"] = json!("administrator");
                 }
                 let other_elev = boolean(&modal.args, "otherElevated");
-                (id_key, all_priv, other_elev)
+                (
+                    id_key,
+                    all_priv,
+                    other_elev,
+                    boolean(&modal.args, "rememberIdentity"),
+                )
             })
         else {
             return;
         };
 
+        let identity = task_identity(&identity_key);
+        if remember_identity {
+            argus_view_logic::task_identity::remember(&mut self.prefs, identity.as_str());
+        }
         let options = crate::tasks::TaskOptions {
             command: command.trim().to_owned(),
-            identity: task_identity(&identity_key),
+            identity,
             all_privileges,
             user: user.trim().to_owned(),
             password: password.into(),
