@@ -74,6 +74,13 @@ pub fn tiles_filtered(
     // around it (a packaged app's Runtime Broker, a parent that shares its
     // executable name), so the keys are worked out together.
     let keys = AppKeys::of(processes);
+    // How many processes each row has before the search narrows the blocks: a
+    // group of two with one member matching is still a group to the list, so
+    // its row key stays the group's, not the matched member's identity.
+    let mut full_members: HashMap<&str, usize> = HashMap::new();
+    for at in 0..processes.len() {
+        *full_members.entry(keys.get(at)).or_default() += 1;
+    }
     let mut by_key: Vec<(String, Vec<usize>)> = Vec::new();
     let mut index: HashMap<String, usize> = HashMap::new();
 
@@ -111,14 +118,15 @@ pub fn tiles_filtered(
                     .total_cmp(&metric.weight(&processes[b]))
             })?;
             let lead = &processes[lead_at];
+            let row_key = if full_members.get(key.as_str()) == Some(&1) {
+                model::identity(lead)
+            } else {
+                keys.get(lead_at).to_owned()
+            };
             Some(Tile {
                 key,
                 title: title_of(lead),
-                row_key: if members.len() == 1 {
-                    model::identity(lead)
-                } else {
-                    keys.get(lead_at).to_owned()
-                },
+                row_key,
                 instance_key: model::identity(lead),
                 members: members.len(),
                 value,
