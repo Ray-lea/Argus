@@ -52,10 +52,12 @@
   flex-basis: 180px;
 }
 .w-styles:not(:has([data-kind="desktop"])) > button {
-  flex: 1 1 calc(50% - 3px);
+  flex: 1 0 max(160px, calc(50% - 3px));
+  min-width: 160px;
 }
 .w-styles:not(:has([data-kind="desktop"])) > button:nth-child(n + 3) {
-  flex: 1 1 calc(33.333% - 4px);
+  flex: 1 0 max(160px, calc(33.333% - 4px));
+  min-width: 160px;
 }
 .w-preview {
   display: flex;
