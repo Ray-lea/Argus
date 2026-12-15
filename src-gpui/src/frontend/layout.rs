@@ -37,6 +37,8 @@ const BAR_INSET: f32 = 12.;
 /// refresh control: their menus or actions hang from them.
 pub(in crate::frontend) const PICK_WINDOW: &str = "toolbar-pick-window";
 pub(in crate::frontend) const MORE: &str = "toolbar-more";
+/// The distribution view's metric chooser; its menu hangs from it.
+pub(in crate::frontend) const TREEMAP_METRIC: &str = "toolbar-treemap-metric";
 pub(in crate::frontend) const PERFORMANCE_DEVICE_PICKER: &str = "performance-device-picker";
 const RATE: &str = "status-rate";
 /// The search box's shortcut, as the menus write shortcuts.
@@ -57,6 +59,7 @@ fn process_view_glyph(view: ProcessView) -> &'static str {
         ProcessView::Apps => "AppsIcon",
         ProcessView::Tree => "TreeIcon",
         ProcessView::List => "ListIcon",
+        ProcessView::Treemap => "TreemapIcon",
     }
 }
 type SelectedTabGeometry = (usize, Bounds<Pixels>, Bounds<Pixels>);
@@ -1167,8 +1170,48 @@ impl Desktop {
                         )
                     })
                     .collect();
-                row.child(self.segments("process-view", views, cx))
-                    .child(self.featured_button(cx))
+                let row = row.child(self.segments("process-view", views, cx));
+                let row = if self.process.view == ProcessView::Treemap {
+                    // The metric is one slot with a menu, not four buttons.
+                    let metric = self.process.treemap_mode;
+                    row.child(
+                        div()
+                            .relative()
+                            .flex_shrink_0()
+                            .child(
+                                self.tool_face(
+                                    TREEMAP_METRIC,
+                                    label(&format!("processes.treemap.mode.{}", metric.as_str())),
+                                    None,
+                                    false,
+                                )
+                                // Fluent's chevron: the button opens a menu.
+                                // A box of its own keeps it centred on the text
+                                // whatever the glyph's own padding is.
+                                .child(
+                                    div()
+                                        .h(px(16.))
+                                        .w(px(14.))
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .flex_shrink_0()
+                                        .child(
+                                            theme::glyph("ChevronDown")
+                                                .size(px(12.))
+                                                .text_color(self.nav.palette.ink.opacity(0.78)),
+                                        ),
+                                )
+                                .on_click(cx.listener(
+                                    |this, _, window, cx| this.open_metric_menu(window, cx),
+                                )),
+                            )
+                            .child(anchor_probe(TREEMAP_METRIC, self.nav.anchors.clone())),
+                    )
+                } else {
+                    row
+                };
+                row.child(self.featured_button(cx))
                     .child(self.visibility_controls(cx))
                     .child(self.details_button(cx))
             }
@@ -1301,6 +1344,21 @@ impl Desktop {
             .child(anchor_probe(MORE, self.nav.anchors.clone()))
             .into_any_element()
     }
+    /// The distribution view's metric: one button, the four choices in its menu.
+    fn open_metric_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let items: Vec<MenuItem> = TreemapMode::ALL
+            .iter()
+            .map(|&mode| {
+                MenuItem::new(
+                    label(&format!("processes.treemap.mode.{}", mode.as_str())),
+                    FrontendAction::TreemapMode(mode),
+                )
+                .checked(self.process.treemap_mode == mode)
+            })
+            .collect();
+        self.open_anchored(items, TREEMAP_METRIC, Side::Below, window, cx);
+    }
+
     fn open_more_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let mut items = vec![
             MenuItem::new(
@@ -1353,6 +1411,20 @@ impl Desktop {
                     .icon("PanelIcon")
                     .checked(self.process.details_mode != DetailsMode::Closed),
             );
+            // The metric choices have no room on a compact bar; they belong in
+            // this menu while the distribution view is the one shown.
+            if self.process.view == ProcessView::Treemap {
+                controls.push(MenuItem::separator());
+                for &mode in TreemapMode::ALL {
+                    controls.push(
+                        MenuItem::new(
+                            label(&format!("processes.treemap.mode.{mode}")),
+                            FrontendAction::TreemapMode(mode),
+                        )
+                        .checked(self.process.treemap_mode == mode),
+                    );
+                }
+            }
             items.push(
                 MenuItem::new(label("shell.page.processes"), FrontendAction::CloseOverlay)
                     .icon("AppsIcon")
