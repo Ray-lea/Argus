@@ -1750,6 +1750,7 @@ impl Desktop {
             "taskbarSize": String::from(taskbar.size),
             "taskbarRows": taskbar.rows,
             "taskbarValueColorMode": taskbar.value_color_mode,
+            "colorPickerOpen": self.overlay.color_picker.is_some(),
             "taskbarOpacity": taskbar.opacity,
             "taskbarFormat": taskbar.format,
             // The values it was last given, in its format: a list per

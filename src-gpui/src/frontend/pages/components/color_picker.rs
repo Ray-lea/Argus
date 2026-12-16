@@ -16,7 +16,7 @@ const MARGIN: f32 = 8.;
 const SV_WIDTH: f32 = 200.;
 const SV_HEIGHT: f32 = 136.;
 const HUE_HEIGHT: f32 = 14.;
-const HEX_INPUT_KEY: &str = "color-picker-hex";
+pub(in crate::frontend) const HEX_INPUT_KEY: &str = "color-picker-hex";
 
 const HUE_STOPS: [(u32, u32); 6] = [
     (0xFF0000, 0xFFFF00),
@@ -301,7 +301,7 @@ impl Desktop {
         cx.notify();
     }
 
-    fn close_color_picker(
+    pub(in crate::frontend) fn close_color_picker(
         &mut self,
         submit_input: bool,
         window: &mut Window,
@@ -311,8 +311,11 @@ impl Desktop {
             self.apply_hex_input(&input, false, false, window, cx);
         }
         if let Some(picker) = self.overlay.color_picker.take() {
-            self.focus_for(anchor_id(picker.target), cx)
-                .focus(window, cx);
+            // On navigation the page releases the hidden input's focus.
+            if self.nav.page == Page::Components {
+                self.focus_for(anchor_id(picker.target), cx)
+                    .focus(window, cx);
+            }
             cx.notify();
         }
     }

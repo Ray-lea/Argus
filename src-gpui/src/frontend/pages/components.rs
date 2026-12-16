@@ -11,6 +11,7 @@ mod swap;
 mod thresholds;
 mod value_format;
 
+pub(in crate::frontend) use color_picker::HEX_INPUT_KEY;
 pub(in crate::frontend) use names::NAME_BOX;
 
 use super::section_rail::{RailEntry, RailSection, SectionCard};

@@ -1270,6 +1270,9 @@ impl Desktop {
                     .queries
                     .insert(self.nav.page, self.process.query.clone());
                 self.nav.page = page;
+                if page != Page::Components && self.overlay.color_picker.is_some() {
+                    self.close_color_picker(true, window, cx);
+                }
                 crate::memory_report::page(page);
                 self.table_chrome.table = self
                     .table_chrome
@@ -1974,6 +1977,9 @@ impl Desktop {
                 self.history_input_drawn(key)
             }
             "componentsSearch" | "taskbarOffset" => self.nav.page == Page::Components,
+            pages::components::HEX_INPUT_KEY => {
+                self.nav.page == Page::Components && self.overlay.color_picker.is_some()
+            }
             pages::components::NAME_BOX => {
                 self.nav.page == Page::Components && self.monitors.naming.is_some()
             }

@@ -349,13 +349,8 @@ fn read_taskbar_monitor<'de, D: serde::Deserializer<'de>>(
     d: D,
 ) -> Result<TaskbarMonitor, D::Error> {
     let mut raw = serde_json::Value::deserialize(d)?;
-    if raw.get("valueColorMode").is_none()
-        && raw["colored"].as_bool() == Some(true)
-        && !matches!(
-            raw.get("style").and_then(|style| style.as_str()),
-            Some("curves" | "capsules" | "figures")
-        )
-    {
+    // Earlier versions kept this choice even while another style was selected.
+    if raw.get("valueColorMode").is_none() && raw["colored"].as_bool() == Some(true) {
         raw["valueColorMode"] = "colored".into();
     }
     Ok(serde_json::from_value(raw).unwrap_or_default())
@@ -725,15 +720,7 @@ mod tests {
             (r#"{"colored":false}"#, ColorMode::Monochrome),
             (r#"{"colored":true}"#, ColorMode::Colored),
             (
-                r#"{"style":"curves","colored":true}"#,
-                ColorMode::Monochrome,
-            ),
-            (
-                r#"{"style":"capsules","colored":true}"#,
-                ColorMode::Monochrome,
-            ),
-            (
-                r#"{"style":"figures","colored":true}"#,
+                r#"{"style":"curves","colored":true,"valueColorMode":"monochrome"}"#,
                 ColorMode::Monochrome,
             ),
             (
@@ -754,6 +741,30 @@ mod tests {
                     .unwrap()
                     .get("colored")
                     .is_none()
+            );
+        }
+    }
+
+    #[test]
+    fn legacy_color_survives_an_unrelated_save_and_return_to_labels() {
+        for style in ["labels", "curves", "capsules", "figures"] {
+            let mut settings: Settings = serde_json::from_value(serde_json::json!({
+                "taskbarMonitor": {"style": style, "colored": true}
+            }))
+            .unwrap();
+            settings.migrate();
+            settings.close_to_tray = !settings.close_to_tray;
+            let mut restored: Settings =
+                serde_json::from_slice(&saved(&settings).unwrap()).unwrap();
+            TaskbarMonitorPatch {
+                style: Some(TaskbarStyle::Labels),
+                ..Default::default()
+            }
+            .apply(&mut restored.taskbar_monitor);
+            assert_eq!(
+                restored.taskbar_monitor.value_color_mode,
+                ColorMode::Colored,
+                "{style}"
             );
         }
     }

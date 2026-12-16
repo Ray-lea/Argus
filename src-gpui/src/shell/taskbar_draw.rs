@@ -1176,7 +1176,7 @@ mod tests {
 
     #[test]
     fn cached_glyphs_match_fresh_text_after_layout_and_theme_changes() {
-        let Some(painter) = Painter::new(16, "") else {
+        let Some(painter) = Painter::new(16, "", 0) else {
             return;
         };
         let mut layout = lay_out(
@@ -1199,7 +1199,7 @@ mod tests {
                 layout.runs[1].size += 1;
                 layout.runs[1].value = !layout.runs[1].value;
             }
-            let fresh = Painter::new(16, "")
+            let fresh = Painter::new(16, "", painter.font_weight)
                 .unwrap()
                 .paint(&layout, light, None, 1.25);
             assert!(painter.paint(&layout, light, None, 1.25) == fresh);
