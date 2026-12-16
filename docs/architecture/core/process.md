@@ -237,7 +237,7 @@ Work Unit 查询在独立的 `argus-work-units` 线程中执行，约每 950 ms 
 
 ### GPU 占用
 
-`gpu_process.rs` 每次采样执行一个 PDH 查询，只统计性能页列出的适配器，Microsoft Basic Render Driver 等软件渲染器不计入；性能页没有列出任何适配器时不建立查询。
+`gpu_process.rs` 每次采样执行一个 PDH 查询，只统计性能页列出的适配器，跳过 Microsoft Basic Render Driver 等软件渲染器。性能页没有列出任何适配器时不建立查询。通过任务管理器入口冷启动时，若首份快照生成时 PDH 查询尚未就绪，每进程 GPU 占用和显存在后续采样中补齐，性能页的显卡整体读数照常采集。
 
 读取 `GPU Engine` 通配计数器时，`pdh::each_where` 先按正利用率过滤数值，跳过空闲引擎实例的 UTF-16 名称扫描与解码。与 `GPU Process Memory` 共用的对齐缓冲区按连续 16 次非扩容读取的窗口峰值判断是否缩容（`AlignedBuf::fit_windowed`，下限 256 KiB），避免大小计数器交替读取触发反复重分配。
 

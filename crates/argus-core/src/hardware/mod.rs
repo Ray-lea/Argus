@@ -218,6 +218,10 @@ impl HardwareTracker {
         self.gpus.forget();
     }
     pub fn new() -> Self {
+        Self::with_counter_start(false)
+    }
+
+    pub(crate) fn with_counter_start(defer_cpu_counters: bool) -> Self {
         use crate::diagnostics::startup_phase;
         let cpu = Arc::new(startup_phase("hardware.cpu-info", cpu::cpu_info));
         let npus = startup_phase("hardware.npus", npu::NpuTracker::new);
@@ -234,6 +238,9 @@ impl HardwareTracker {
             npus,
             batteries: startup_phase("hardware.batteries", battery::BatteryTracker::new),
         };
+        if defer_cpu_counters {
+            t.sensors.defer_counter_init();
+        }
         startup_phase("hardware.prime", || t.sample(BusyGpuSet(&[]))); // establish baselines for rates
         t
     }

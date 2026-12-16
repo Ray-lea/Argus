@@ -619,6 +619,15 @@ impl Sensors {
         }
     }
 
+    pub(super) fn defer_counter_init(&mut self) {
+        if let Some(worker) = &mut self.cpu_pdh {
+            worker.defer_init();
+        }
+        if let Some(worker) = &mut self.energy_pdh {
+            worker.defer_init();
+        }
+    }
+
     pub fn sample(&mut self) -> SensorSample {
         let mut out = SensorSample::default();
         let poll_started = Instant::now();
