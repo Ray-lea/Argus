@@ -260,7 +260,7 @@
 
 - `inspectLayout`：输出 `ui-conditions`、`ui-retained-frames`、`ui-work`、`ui-chart-work` 和 `ui-memory`。窗口信息另有 `ui-caption`、`ui-frame-duration` 和 `ui-render-counts`。有图表层时，另有 `ui-chart-states`。`ui-layout` 的字段见[布局检查的字段](#布局检查的字段)。
 - `inspectColumns`：列的信息包括宽度、可否拖动与移动、所需宽度与边界。
-- `inspectMenu`：输出菜单是否打开、是否持有键盘、当前项、展开的子菜单和各项状态。`items` 记录文字，分隔线为空字符串。`menuScroll` 和 `submenuScroll` 输出视口边界、`withinViewport`、偏移和最大偏移。`hovered` 输出当前悬停项。`submenuItems` 输出子菜单状态。
+- `inspectMenu` 输出开关、键盘焦点、悬停项（`hovered`）、主菜单（`items`，分隔线为空字符串）与子菜单当前页（`submenuItems`）。`menuScroll` 和 `submenuScroll` 输出边界、`withinViewport`、偏移和最大偏移。优先级页签的 `focus.in` 为 `tab`，`focus.index` 从 0 开始，可用 `clickAnchor` 单击 `menu-tab-序号`。
 - `inspectVitals`：读数指名称以 `vital-` 开头的已记录元素。
 - `inspectText`：检查各可见窗口已排版的文字，仅回答判定为问题的条目，字段见[文字检查的字段](#文字检查的字段)。
 - `dumpRows`：用于核对标题与排序。
