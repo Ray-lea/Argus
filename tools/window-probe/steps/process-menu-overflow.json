@@ -33,8 +33,10 @@
       "label": "overflow-menu",
       "expect": {
         "state.open": true,
-        "state.items.14": "打开文件位置",
-        "state.items.15": "复制",
+        "state.items.6": "CPU 核心",
+        "state.items.12": "添加到关注",
+        "state.items.15": "打开文件位置",
+        "state.items.16": "复制",
         "state.menuScroll.withinViewport": true
       },
       "expectNot": { "state.menuScroll.maxY": 0 },
@@ -48,10 +50,10 @@
       "expectNot": { "state.menuScroll.offsetY": 0 }
     },
     {
-      "control": { "menuClick": { "surface": "menu", "index": 15 } },
+      "control": { "menuClick": { "surface": "menu", "index": 16 } },
       "inspect": "menu",
       "label": "bottom-menu-item-reachable-by-mouse",
-      "expect": { "state.open": true, "state.submenu": 15, "state.focus.in": "submenu" },
+      "expect": { "state.open": true, "state.submenu": 16, "state.focus.in": "submenu" },
       "capture": "bottom-menu-item"
     }
   ]
