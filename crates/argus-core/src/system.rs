@@ -28,6 +28,9 @@ pub struct SystemStats {
     pub commit_used: u64,
     #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub commit_limit: u64,
+    /// The highest commit charge since Windows started.
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
+    pub commit_peak: u64,
     #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub cached: u64,
     /// Disjoint memory lists; None when the native query is unavailable.
@@ -191,6 +194,10 @@ pub struct PageFileUsage {
     /// The part holding paged-out memory.
     #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub in_use: u64,
+    /// The most each page file has held since Windows started, summed: with
+    /// one page file, as most systems have, its own peak.
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
+    pub peak: u64,
 }
 
 #[cfg(windows)]
@@ -220,6 +227,7 @@ impl PageFileUsage {
             };
             usage.size = usage.size.checked_add(field(4).checked_mul(page)?)?;
             usage.in_use = usage.in_use.checked_add(field(8).checked_mul(page)?)?;
+            usage.peak = usage.peak.checked_add(field(12).checked_mul(page)?)?;
             match field(0) {
                 0 => break,
                 next => offset = offset.checked_add(next as usize)?,
@@ -460,6 +468,7 @@ mod native {
                     let page = pi.PageSize as u64;
                     s.commit_used = (pi.CommitTotal as u64).saturating_mul(page);
                     s.commit_limit = (pi.CommitLimit as u64).saturating_mul(page);
+                    s.commit_peak = (pi.CommitPeak as u64).saturating_mul(page);
                     s.page_file = page_files(page);
                     s.cached = (pi.SystemCache as u64).saturating_mul(page);
                     s.memory_lists = memory_lists(page, s.mem_total);
@@ -664,22 +673,24 @@ mod tests {
 
     #[test]
     fn page_files_are_totalled_and_an_empty_reply_is_no_page_file() {
-        let record = |next: usize, size: u32, in_use: u32| {
+        let record = |next: usize, size: u32, in_use: u32, peak: u32| {
             let mut bytes = vec![0_u8; crate::nt::SYSTEM_PAGE_FILE_RECORD];
             bytes[..4].copy_from_slice(&(next as u32).to_ne_bytes());
             bytes[4..8].copy_from_slice(&size.to_ne_bytes());
             bytes[8..12].copy_from_slice(&in_use.to_ne_bytes());
+            bytes[12..16].copy_from_slice(&peak.to_ne_bytes());
             bytes
         };
         // Two page files, the first followed by its 40-byte name.
-        let mut reply = record(crate::nt::SYSTEM_PAGE_FILE_RECORD + 40, 1_000, 30);
+        let mut reply = record(crate::nt::SYSTEM_PAGE_FILE_RECORD + 40, 1_000, 30, 90);
         reply.extend([0_u8; 40]);
-        reply.extend(record(0, 256, 2));
+        reply.extend(record(0, 256, 2, 5));
         assert_eq!(
             PageFileUsage::from_records(&reply, 4096),
             Some(PageFileUsage {
                 size: 1_256 * 4096,
-                in_use: 32 * 4096
+                in_use: 32 * 4096,
+                peak: 95 * 4096
             })
         );
         assert_eq!(
@@ -689,7 +700,7 @@ mod tests {
         // A cut-off record leaves the total unknown rather than too small, and
         // so does an offset past the last record.
         assert_eq!(PageFileUsage::from_records(&reply[..20], 4096), None);
-        let dangling = record(crate::nt::SYSTEM_PAGE_FILE_RECORD, 1_000, 30);
+        let dangling = record(crate::nt::SYSTEM_PAGE_FILE_RECORD, 1_000, 30, 90);
         assert_eq!(PageFileUsage::from_records(&dangling, 4096), None);
     }
 
@@ -697,6 +708,7 @@ mod tests {
     fn page_file_query_works_with_standard_rights() {
         let usage = page_files(4096).expect("page file query");
         assert!(usage.in_use <= usage.size);
+        assert!(usage.in_use <= usage.peak);
     }
     fn times(idle: i64, kernel: i64, user: i64) -> CpuReading {
         CpuReading {

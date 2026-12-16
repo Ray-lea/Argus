@@ -220,32 +220,85 @@ impl Desktop {
         } else {
             gb_stat("performance.memory.inUse", used)
         };
+        // How the commit limit is made up, how much of it is left, and the
+        // peaks since Windows started.
+        // Number and unit stay on one line when the card wraps.
+        let amount = |bytes: u64| theme::memory(bytes as f64).replace(' ', "\u{a0}");
+        // A peak of 0 while something is in use is one a snapshot lacks; with
+        // nothing in use since Windows started (no page file), 0 is the peak.
+        let peak_of = |peak: u64, now: u64| {
+            if peak == 0 && now > 0 {
+                missing()
+            } else {
+                amount(peak)
+            }
+        };
+        let mut committed_hint = vec![
+            tr!(
+                "performance.memory.committedValue",
+                value = amount(sys.commit_used)
+            ),
+            label("performance.memory.committedDescription"),
+            String::new(),
+            tr!(
+                "performance.memory.commitLimitValue",
+                value = amount(sys.commit_limit)
+            ),
+        ];
+        if let Some(page_file) = sys.page_file {
+            committed_hint.push(tr!(
+                "performance.memory.commitLimitSplit",
+                memory = amount(sys.commit_limit.saturating_sub(page_file.size)),
+                file = amount(page_file.size)
+            ));
+        }
+        committed_hint.push(tr!(
+            "performance.memory.commitLimitDescription",
+            left = amount(sys.commit_limit.saturating_sub(sys.commit_used)),
+            peak = peak_of(sys.commit_peak, sys.commit_used)
+        ));
+        if let Some(page_file) = sys.page_file {
+            committed_hint.extend([
+                String::new(),
+                tr!(
+                    "performance.memory.pageFileUsage",
+                    used = amount(page_file.in_use),
+                    size = amount(page_file.size),
+                    peak = peak_of(page_file.peak, page_file.in_use)
+                ),
+                label("performance.memory.pageFileDescription"),
+            ]);
+        }
         let stats = vec![
             in_use,
             gb_stat("performance.memory.available", sys.mem_available as f64),
-            self.stat(
-                label("performance.memory.committed"),
-                format!(
-                    "{} / {}",
-                    gb(sys.commit_used as f64),
-                    gb(sys.commit_limit as f64)
+            self.hinted(
+                "memory-stat-committed",
+                Some(committed_hint.join("\n")),
+                self.stat(
+                    label("performance.memory.committed"),
+                    format!(
+                        "{} / {}",
+                        gb(sys.commit_used as f64),
+                        gb(sys.commit_limit as f64)
+                    ),
+                    Some(gb_symbol()),
+                    // Page files in use / allocated, part of the commit limit (a seventh
+                    // figure would narrow the figures to four columns). The value keeps
+                    // to one line, so a narrow column wraps the note after its label.
+                    Some(tr!(
+                        "performance.memory.committedPageFile",
+                        value = sys.page_file.map_or_else(missing, |page_file| {
+                            format!(
+                                "{} / {} {}",
+                                gb(page_file.in_use as f64),
+                                gb(page_file.size as f64),
+                                gb_symbol()
+                            )
+                            .replace(' ', "\u{a0}")
+                        })
+                    )),
                 ),
-                Some(gb_symbol()),
-                // Page files in use / allocated, part of the commit limit (a seventh
-                // figure would narrow the figures to four columns). The value keeps
-                // to one line, so a narrow column wraps the note after its label.
-                Some(tr!(
-                    "performance.memory.committedPageFile",
-                    value = sys.page_file.map_or_else(missing, |page_file| {
-                        format!(
-                            "{} / {} {}",
-                            gb(page_file.in_use as f64),
-                            gb(page_file.size as f64),
-                            gb_symbol()
-                        )
-                        .replace(' ', "\u{a0}")
-                    })
-                )),
             ),
             gb_stat("performance.memory.cached", sys.cached as f64),
             self.stat_parts(
