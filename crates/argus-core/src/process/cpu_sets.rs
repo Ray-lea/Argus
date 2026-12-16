@@ -4,8 +4,18 @@
 //! (`actions`), which names the type as `actions::CpuSets`.
 
 use serde::{Deserialize, Serialize};
+#[cfg(any(windows, test))]
+use std::{
+    sync::Arc,
+    time::{Duration, Instant},
+};
 #[cfg(windows)]
 use windows::Win32::Foundation::HANDLE;
+
+#[cfg(windows)]
+mod system;
+#[cfg(all(windows, test))]
+pub(crate) use system::system_cpu_sets;
 
 /// Which logical processors a process runs on by default, as Windows CPU
 /// Sets: a preference the scheduler keeps to without changing the affinity
@@ -46,59 +56,64 @@ pub(crate) struct HybridSets {
     pub(crate) efficient: Vec<u32>,
 }
 
-/// The hybrid CPU's sets, read once; None on other CPUs. The core kinds come
-/// from Argus's own topology (`hardware::cpu_info`), which also tells P- from
-/// E-cores where Windows ranks them in one efficiency class.
-#[cfg(windows)]
-pub(crate) fn hybrid_sets() -> Option<&'static HybridSets> {
-    static SETS: std::sync::OnceLock<Option<HybridSets>> = std::sync::OnceLock::new();
-    SETS.get_or_init(|| {
-        let cpu = crate::hardware::cpu_info();
-        if cpu.performance_cores == 0 {
-            return None;
-        }
-        split_sets(&system_cpu_sets(), &cpu.threads)
-    })
-    .as_ref()
+#[cfg(any(windows, test))]
+#[derive(Default)]
+struct SetCache {
+    logical: u32,
+    sets: Option<Arc<HybridSets>>,
+    retry_at: Option<Instant>,
 }
 
-/// (Id, group, logical processor) of every CPU Set of the system.
+#[cfg(any(windows, test))]
+impl SetCache {
+    fn get(
+        &mut self,
+        logical: u32,
+        now: Instant,
+        topology: impl FnOnce() -> crate::hardware::CpuInfo,
+        enumerate: impl FnOnce() -> Vec<(u32, u16, u8)>,
+    ) -> Option<Arc<HybridSets>> {
+        if logical == 0 {
+            return None;
+        }
+        if self.logical == logical && self.retry_at.is_none_or(|deadline| now < deadline) {
+            return self.sets.clone();
+        }
+        // Never apply IDs from the previous topology. Only a complete
+        // homogeneous topology is a lasting negative result.
+        self.logical = logical;
+        self.sets = None;
+        self.retry_at = Some(now + Duration::from_secs(5));
+        let cpu = topology();
+        if cpu.logical != logical || cpu.threads.len() != logical as usize {
+            return None;
+        }
+        if cpu.performance_cores > 0 {
+            self.sets = Some(Arc::new(split_sets(&enumerate(), &cpu.threads)?));
+        } else if cpu.hybrid {
+            // CPUID.1A can fail to classify one of the physical cores.
+            return None;
+        }
+        self.retry_at = None;
+        self.sets.clone()
+    }
+}
+
+/// Resolve once per process sample or action, including in the standalone
+/// service. The per-process reads borrow the same immutable snapshot.
 #[cfg(windows)]
-pub(crate) fn system_cpu_sets() -> Vec<(u32, u16, u8)> {
-    use windows::Win32::System::SystemInformation::{
-        CpuSetInformation, GetSystemCpuSetInformation, SYSTEM_CPU_SET_INFORMATION,
-    };
-    let mut len = 0u32;
-    let _ = unsafe { GetSystemCpuSetInformation(None, 0, &mut len, None, None) };
-    if len == 0 {
-        return Vec::new();
-    }
-    // u64 words keep the records aligned.
-    let mut buf = vec![0u64; (len as usize).div_ceil(8)];
-    if !unsafe {
-        GetSystemCpuSetInformation(Some(buf.as_mut_ptr().cast()), len, &mut len, None, None)
-    }
-    .as_bool()
-    {
-        return Vec::new();
-    }
-    let base = buf.as_ptr().cast::<u8>();
-    let mut sets = Vec::new();
-    let mut offset = 0usize;
-    while offset + size_of::<u32>() * 2 <= len as usize {
-        // SAFETY: records are laid out back to back, each `Size` bytes long.
-        let record = unsafe { &*(base.add(offset) as *const SYSTEM_CPU_SET_INFORMATION) };
-        let size = record.Size as usize;
-        if size == 0 || size > len as usize - offset {
-            break;
-        }
-        if record.Type == CpuSetInformation {
-            let set = unsafe { &record.Anonymous.CpuSet };
-            sets.push((set.Id, set.Group, set.LogicalProcessorIndex));
-        }
-        offset += size;
-    }
-    sets
+pub(crate) fn hybrid_sets() -> Option<Arc<HybridSets>> {
+    use std::sync::{LazyLock, Mutex};
+    use windows::Win32::System::Threading::{ALL_PROCESSOR_GROUPS, GetActiveProcessorCount};
+    static CACHE: LazyLock<Mutex<SetCache>> = LazyLock::new(Mutex::default);
+    let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    let logical = unsafe { GetActiveProcessorCount(ALL_PROCESSOR_GROUPS) };
+    cache.get(
+        logical,
+        Instant::now(),
+        crate::hardware::cpu_info,
+        system::system_cpu_sets,
+    )
 }
 
 /// The sets of the performance and of the efficiency logical processors;
@@ -142,13 +157,7 @@ fn classify_sets(ids: &mut [u32], sets: &HybridSets) -> CpuSets {
     }
 }
 
-/// The CPU Sets of a process, through a handle with limited query rights;
-/// None on CPUs without a choice, or when they can't be read.
-#[cfg(windows)]
-pub(crate) fn cpu_sets(process: HANDLE) -> Option<CpuSets> {
-    read_cpu_sets(process, hybrid_sets()?)
-}
-
+/// The CPU Sets of a process through a handle with limited query rights.
 #[cfg(windows)]
 pub(crate) fn read_cpu_sets(process: HANDLE, sets: &HybridSets) -> Option<CpuSets> {
     use windows::Win32::System::Threading::GetProcessDefaultCpuSets;
@@ -173,8 +182,60 @@ pub(crate) fn read_cpu_sets(process: HANDLE, sets: &HybridSets) -> Option<CpuSet
 
 #[cfg(test)]
 mod tests {
-    use super::{CpuSets, HybridSets, classify_sets, split_sets};
-    use crate::hardware::CpuThread;
+    use super::{CpuSets, Duration, HybridSets, Instant, SetCache, classify_sets, split_sets};
+    use crate::hardware::{CpuInfo, CpuThread};
+
+    #[test]
+    fn cpu_sets_retry_incomplete_reads_and_refresh_on_topology_changes() {
+        let mut cache = SetCache::default();
+        let start = Instant::now();
+        let later = start + Duration::from_secs(5);
+        let mut cpu = CpuInfo::default();
+        cpu.logical = 2;
+        cpu.performance_cores = 1;
+        cpu.efficiency_cores = 1;
+        cpu.threads.push(CpuThread::default());
+        let ids = || vec![(10, 0, 0), (20, 0, 1)];
+        let unused = || panic!("unexpected topology query");
+        assert!(cache.get(2, start, || cpu.clone(), ids).is_none());
+        cpu.threads.push(CpuThread {
+            processor: 1,
+            efficient: true,
+            ..Default::default()
+        });
+        assert!(cache.get(2, start, unused, ids).is_none());
+        assert!(cache.get(2, later, || cpu.clone(), Vec::new).is_none());
+        let now = later + Duration::from_secs(5);
+        let first = cache.get(2, now, || cpu.clone(), ids).unwrap();
+        assert_eq!(first.efficient, [20]);
+        assert_eq!(cache.get(2, now, unused, Vec::new).unwrap(), first);
+
+        let single = || {
+            let mut cpu = CpuInfo::default();
+            cpu.logical = 1;
+            cpu.threads.push(CpuThread::default());
+            cpu
+        };
+        assert!(
+            cache
+                .get(1, now, single, || panic!("homogeneous CPU"))
+                .is_none()
+        );
+        assert!(
+            cache
+                .get(1, now + Duration::from_secs(60), unused, ids)
+                .is_none()
+        );
+        let fresh = cache
+            .get(
+                2,
+                now + Duration::from_secs(60),
+                || cpu,
+                || vec![(30, 0, 0), (40, 0, 1)],
+            )
+            .unwrap();
+        assert_eq!(fresh.efficient, [40]);
+    }
 
     #[test]
     fn cpu_sets_split_by_core_kind_and_read_back_as_presets() {

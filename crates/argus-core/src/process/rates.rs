@@ -445,6 +445,7 @@ impl ProcessTracker {
         self.cycle_deltas.clear();
         self.kernel_shares.clear();
         self.webviews.clear();
+        let cpu_sets = super::cpu_sets::hybrid_sets();
 
         for ProcessEntry { info: p, threads } in ProcessIter::new(buf) {
             let pid = p.unique_process_id.0 as usize as u32;
@@ -573,7 +574,8 @@ impl ProcessTracker {
                 entry.cpu_sets = entry
                     .handle
                     .as_ref()
-                    .and_then(|h| super::cpu_sets::cpu_sets(h.0));
+                    .zip(cpu_sets.as_deref())
+                    .and_then(|(h, sets)| super::cpu_sets::read_cpu_sets(h.0, sets));
                 entry.priorities_read = true;
             }
             if !entry.critical

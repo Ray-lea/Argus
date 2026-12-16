@@ -332,7 +332,7 @@ pub fn set_cpu_sets(
         return Err(ActionError::Refused);
     }
     let sets = hybrid_sets().ok_or(ActionError::Refused)?;
-    apply_cpu_sets(pid, create_time, choice, sets)
+    apply_cpu_sets(pid, create_time, choice, &sets)
 }
 
 #[cfg(windows)]
