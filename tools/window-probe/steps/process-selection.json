@@ -11,7 +11,7 @@
     {"control":{"pointer":{"event":"up","modifiers":"shift"}},"wait":300,"inspect":"layout","label":"shift-click","expect":{"selectedRow":"Visual Studio Code","pickedRows":["QQ","Spotify","Steam","Visual Studio Code"]}},
     {"control":{"pointer":{"at":"row:1","event":"down","modifiers":"ctrl-shift"}},"wait":50},
     {"control":{"pointer":{"event":"up","modifiers":"ctrl-shift"}},"wait":600,"inspect":"layout","label":"ctrl-shift-click","expect":{"selectedRow":"微信","pickedRows":["微信","Argus","Google Chrome","QQ","Spotify","Steam","Visual Studio Code"]},"capture":"picked"},
-    {"control":{"pointer":{"at":"row:5","event":"context"}},"wait":400,"inspect":"menu","label":"menu","expect":{"state.items":["结束所选的 7 个进程","","设置优先级","I/O 优先级","内存优先级","效率模式","暂停进程","","复制"]},"capture":"menu"},
+    {"control":{"pointer":{"at":"row:5","event":"context"}},"wait":400,"inspect":"menu","label":"menu","expect":{"state.items":["结束所选的 7 个进程","","设置优先级","I/O 优先级","内存优先级","CPU 核心","效率模式","暂停进程","","复制"]},"capture":"menu"},
     {"control":{"keys":["escape"]},"wait":300,"inspect":"layout","label":"menu-closed","expect":{"pickedRows.length":7}},
     {"control":{"keys":["ctrl-c"]},"inspect":"layout","label":"copied","expect":{"lastCopy":"微信\nArgus\nGoogle Chrome\nQQ\nSpotify\nSteam\nVisual Studio Code"}},
     {"control":{"keys":["delete"]},"wait":400,"inspect":"layout","label":"end-dialog","expect":{"dialog.kind":"end","dialog.title":"结束所选的 7 个进程？"},"capture":"end-dialog"},
