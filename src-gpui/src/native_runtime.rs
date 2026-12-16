@@ -84,6 +84,7 @@ pub enum DeskMenuAction {
 pub struct RestoredInfo {
     pub from: String,
     pub away_ms: u64,
+    pub background_interval_ms: Option<u64>,
     pub first_show: Option<bool>,
 }
 

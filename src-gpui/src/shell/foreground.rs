@@ -270,6 +270,7 @@ pub fn window_state(hwnd: HWND) -> WindowState {
 }
 
 pub fn started_hidden(shown_when_ready: bool) {
+    crate::sampler::begin_away(WindowState::Hidden);
     *RUNTIME.away.lock().unwrap() = Some((true, (!shown_when_ready).then(Instant::now)));
 }
 
@@ -284,8 +285,10 @@ pub fn resync_visibility(hwnd: HWND) {
         let first_show = !RUNTIME.has_shown.swap(true, Ordering::Relaxed);
         if let Some(app) = RUNTIME.host.get() {
             let away = RUNTIME.away.lock().unwrap().take();
+            let background_interval_ms = crate::sampler::end_away();
             app.app().sampler.send(Control::Refresh);
             app.emit(HostEvent::Restored(RestoredInfo {
+                background_interval_ms,
                 from: if away.is_some_and(|a| a.0) {
                     "tray".into()
                 } else {
@@ -298,6 +301,7 @@ pub fn resync_visibility(hwnd: HWND) {
             }));
         }
     } else {
+        crate::sampler::begin_away(next);
         *RUNTIME.away.lock().unwrap() = Some((next == WindowState::Hidden, Some(Instant::now())));
         // Coalesce and decommit freed heap segments immediately on hide/minimize;
         // the flyout window is warmed only once the pointer approaches the tray

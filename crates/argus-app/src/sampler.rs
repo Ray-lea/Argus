@@ -61,7 +61,21 @@ pub struct Activity {
 }
 
 #[cfg(windows)]
-static ACTIVITY: std::sync::Mutex<Option<Activity>> = std::sync::Mutex::new(None);
+mod away;
+#[cfg(windows)]
+pub use away::{begin_away, end_away};
+
+#[cfg(windows)]
+struct Published {
+    last: Option<Activity>,
+    away: Option<away::Period>,
+}
+
+#[cfg(windows)]
+static ACTIVITY: std::sync::Mutex<Published> = std::sync::Mutex::new(Published {
+    last: None,
+    away: None,
+});
 
 #[cfg(windows)]
 static SAMPLES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -73,7 +87,7 @@ pub fn activity() -> Activity {
         ..ACTIVITY
             .try_lock()
             .ok()
-            .and_then(|info| *info)
+            .and_then(|info| info.last)
             .unwrap_or_default()
     }
 }
@@ -684,8 +698,11 @@ impl Sampler {
                         .iter()
                         .find(|p| p.pid == pid)
                         .map(|p| p.threads);
-                    if let Ok(mut activity) = ACTIVITY.try_lock() {
-                        *activity = Some(Activity {
+                    if let Ok(mut published) = ACTIVITY.try_lock() {
+                        if let Some(away) = published.away.as_mut() {
+                            away.sample(tick_started, state, paused, period);
+                        }
+                        published.last = Some(Activity {
                             interval_ms: period.as_millis() as u64,
                             state: Some(state),
                             paused,

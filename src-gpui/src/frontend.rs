@@ -1140,8 +1140,8 @@ mod tests {
     fn tray_page_is_opt_in_and_uses_the_current_default() {
         let restored = crate::native_runtime::RestoredInfo {
             from: "tray".into(),
-            away_ms: 0,
             first_show: Some(false),
+            ..Default::default()
         };
         for mode in ["", "current", "unknown"] {
             assert_eq!(tray_page(mode, &json!("processes"), &restored), None);
@@ -1160,28 +1160,27 @@ mod tests {
         for restored in [
             crate::native_runtime::RestoredInfo {
                 from: "tray".into(),
-                away_ms: 0,
                 first_show: Some(true),
+                ..Default::default()
             },
             crate::native_runtime::RestoredInfo {
                 from: "minimized".into(),
-                away_ms: 0,
                 first_show: Some(false),
+                ..Default::default()
             },
             crate::native_runtime::RestoredInfo {
                 from: "minimized".into(),
-                away_ms: 0,
                 first_show: Some(true),
+                ..Default::default()
             },
             crate::native_runtime::RestoredInfo {
                 from: "tray".into(),
-                away_ms: 0,
-                first_show: None,
+                ..Default::default()
             },
             crate::native_runtime::RestoredInfo {
                 from: "unknown".into(),
-                away_ms: 0,
                 first_show: Some(false),
+                ..Default::default()
             },
         ] {
             assert_eq!(tray_page("default", &json!("processes"), &restored), None);

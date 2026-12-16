@@ -35,10 +35,13 @@ impl Desktop {
             return;
         }
         let away = if tray { "tray" } else { "minimized" };
-        let (field, hidden) = if tray {
-            ("trayInterval", self.held.settings.tray_interval)
+        let Some(hidden) = info.background_interval_ms else {
+            return;
+        };
+        let field = if tray {
+            "trayInterval"
         } else {
-            ("minimizedInterval", self.held.settings.minimized_interval)
+            "minimizedInterval"
         };
         let hidden = hidden as f64;
         let shown = self.interval as f64;
