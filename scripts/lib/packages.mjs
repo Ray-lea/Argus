@@ -1,4 +1,4 @@
-// WinGet and Scoop manifest generation, release asset contracts,
+// WinGet (1.28.0) and Scoop manifest generation, release asset contracts,
 // and GitHub REST API submission for microsoft/winget-pkgs.
 
 import { readFileSync } from "node:fs";
@@ -9,14 +9,36 @@ export const PACKAGE_REPO = "https://github.com/Ray-lea/Argus";
 export const PACKAGE_ORIGIN = "https://argustask.com";
 export const WINGET_ID = "Ray-lea.Argus";
 export const WINGET_UPSTREAM_REPO = "microsoft/winget-pkgs";
-// Use the schema supported by both the hosted validator and winget-pkgs.
-// Older validators check each header against their newest embedded schema.
-export const WINGET_SCHEMA = "1.12.0";
+export const WINGET_SCHEMA = "1.28.0";
 export const WINGET_DEFAULT_LOCALE = "en-US";
 export const WINGET_LOCALES = ["en-US", "zh-CN"];
 export const MINIMUM_OS_VERSION = "10.0.19045.0";
 export const SCOOP_NAME = "argus";
 export const WINGET_MAX_RELEASE_NOTES = 10_000;
+
+// Some hosted validators compare schema URLs against an older embedded schema.
+// Accept only the four exact header diagnostics, after independently checking
+// the generated files. Any additional warning or unrecognized output fails.
+export function onlyWingetSchemaWarnings(result, readManifest) {
+  if (result.error || result.signal || result.status !== 0x8a150028) return false;
+  const lines = [result.stdout, result.stderr].join("\n").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  if (lines.length !== 5 || lines.shift() !== "Manifest validation succeeded with warnings.") return false;
+  const diagnostics = new Set(lines);
+  for (const [suffix, type] of [
+    ["", "version"],
+    [".installer", "installer"],
+    [".locale.en-US", "defaultLocale"],
+    [".locale.zh-CN", "locale"],
+  ]) {
+    const name = `${WINGET_ID}${suffix}.yaml`;
+    const header = `# yaml-language-server: $schema=https://aka.ms/winget-manifest.${type}.${WINGET_SCHEMA}.schema.json`;
+    const warning = `Manifest Warning: The schema header URL does not match the expected pattern. Value: ${header} Line: 1, Column: 25 File: ${name}`;
+    if (!diagnostics.delete(warning)) return false;
+    const file = readManifest(name).split(/\r?\n/);
+    if (file[0] !== header || !file.includes(`ManifestType: ${type}`) || !file.includes(`ManifestVersion: ${WINGET_SCHEMA}`)) return false;
+  }
+  return diagnostics.size === 0;
+}
 
 const STABLE_SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const SHA256_HEX = /^[a-f0-9]{64}$/i;
@@ -250,7 +272,7 @@ function validateHttpsUrl(url, label) {
 }
 
 /**
- * Render the 4 WinGet multi-file manifests for a stable Argus release.
+ * Render the 4 WinGet 1.28.0 multi-file manifests for a stable Argus release.
  * Returns a map of repo-relative paths (`manifests/r/Ray-lea/Argus/<ver>/...`) -> content.
  */
 export function renderWingetManifests({

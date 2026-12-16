@@ -9,6 +9,7 @@ import {
   formatReleaseNotes,
   isStableVersion,
   MINIMUM_OS_VERSION,
+  onlyWingetSchemaWarnings,
   PACKAGE_ORIGIN,
   PACKAGE_REPO,
   parseChecksums,
@@ -361,6 +362,33 @@ test("submitWingetManifests creates a PR via Git Data API, updates existing PRs,
   );
 });
 
+test("only the four verified WinGet schema header warnings are compatible", () => {
+  const files = sampleWingetFiles();
+  const dir = wingetManifestDir("0.8.0");
+  const read = (name) => files[`${dir}/${name}`];
+  const warnings = Object.entries(files).map(([path, body]) =>
+    `Manifest Warning: The schema header URL does not match the expected pattern. Value: ${body.split("\n")[0]} Line: 1, Column: 25 File: ${basename(path)}`,
+  );
+  const result = {
+    status: 0x8a150028,
+    stdout: ["Manifest validation succeeded with warnings.", ...warnings].join("\r\n"),
+    stderr: "",
+  };
+  assert.equal(onlyWingetSchemaWarnings(result, read), true);
+  for (const changed of [
+    { status: 1 },
+    { stderr: "Manifest Warning: An unknown field was found." },
+    { stdout: result.stdout.replace(warnings[0], warnings[1]) },
+    { stdout: result.stdout.replace(WINGET_SCHEMA, "1.12.0") },
+    { stdout: result.stdout.replace(warnings[0], "") },
+  ]) {
+    assert.equal(onlyWingetSchemaWarnings({ ...result, ...changed }, read), false);
+  }
+  for (const field of ["$schema=", "ManifestType:", "ManifestVersion:"]) {
+    assert.equal(onlyWingetSchemaWarnings(result, (name) => read(name).replace(field, "invalid")), false);
+  }
+});
+
 test("generated WinGet manifests for the current repo changelog pass local winget validate when available", async (t) => {
   if (process.platform !== "win32") {
     t.skip("winget CLI is Windows-only");
@@ -403,9 +431,10 @@ test("generated WinGet manifests for the current repo changelog pass local winge
   }
 
   const manifestDir = join(scratch, wingetManifestDir(app.version));
-  const result = spawnSync("winget", ["validate", "--manifest", manifestDir], {
+  const result = spawnSync(process.execPath, [join(repoRoot, "scripts/packages.mjs"), "validate", manifestDir], {
     encoding: "utf8",
     windowsHide: true,
   });
+  if (result.stderr) t.diagnostic(result.stderr.trim());
   assert.equal(result.status, 0, `winget validate failed:\n${result.stdout}\n${result.stderr}`);
 });

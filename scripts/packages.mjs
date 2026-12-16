@@ -1,4 +1,4 @@
-// Generate, validate, and submit official WinGet and Scoop manifests.
+// Generate, validate, and submit official WinGet (1.28.0) and Scoop manifests.
 // Run `node scripts/packages.mjs help`.
 
 import { spawnSync } from "node:child_process";
@@ -9,6 +9,7 @@ import { t } from "./lib/console-language.mjs";
 import {
   isStableVersion,
   normalizeVersion,
+  onlyWingetSchemaWarnings,
   PACKAGE_REPO,
   readReleaseNotesFromRepo,
   releaseAssetsFromChecksums,
@@ -24,7 +25,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const HELP_ZH = `用法：node scripts/packages.mjs <命令>
 
   generate <版本> [--out <目录>] [--checksums <文件> | --from-github] [--release-date <YYYY-MM-DD>]
-      生成正式版的 WinGet 多文件清单（默认 en-US，附 zh-CN）与 Scoop 参考清单。
+      生成正式版的 WinGet 1.28.0 多文件清单（默认 en-US，附 zh-CN）与 Scoop 参考清单。
       未指定 --checksums 时可传 --from-github 从对应 GitHub Release 读取 SHA256SUMS.txt 与发布日期。
   validate <清单目录>
       调用本机 winget validate --manifest 校验 WinGet 清单目录（仅 Windows）。
@@ -35,7 +36,7 @@ const HELP_ZH = `用法：node scripts/packages.mjs <命令>
 const HELP_EN = `Usage: node scripts/packages.mjs <command>
 
   generate <version> [--out <dir>] [--checksums <file> | --from-github] [--release-date <YYYY-MM-DD>]
-      Generates WinGet multi-file manifests (default en-US, plus zh-CN) and the reference Scoop
+      Generates WinGet 1.28.0 multi-file manifests (default en-US, plus zh-CN) and the reference Scoop
       manifest for a stable release. Pass --from-github to fetch SHA256SUMS.txt and the publish date
       from the GitHub Release when --checksums is not given.
   validate <manifest dir>
@@ -196,11 +197,17 @@ function cmdValidate(args) {
     fail(t("winget validate 需要在 Windows 上运行", "winget validate requires Windows"));
   }
   const result = spawnSync("winget", ["validate", "--manifest", manifestDir], {
-    stdio: "inherit",
+    encoding: "utf8",
     windowsHide: true,
   });
+  if (result.stdout) process.stdout.write(result.stdout);
+  if (result.stderr) process.stderr.write(result.stderr);
   if (result.error) {
     fail(t(`无法运行 winget：${result.error.message}`, `Could not run winget: ${result.error.message}`));
+  }
+  if (onlyWingetSchemaWarnings(result, (name) => readFileSync(join(manifestDir, name), "utf8"))) {
+    console.warn(t("已逐份核对 4 个清单的架构地址、类型与版本。", "Verified the schema URL, type and version of all four manifests."));
+    return;
   }
   if (result.status !== 0) {
     fail(t(`winget validate 失败（退出码 ${result.status}）`, `winget validate failed (exit ${result.status})`));
