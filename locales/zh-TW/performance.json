@@ -286,6 +286,7 @@
     "inUseCompressed": "使用中（已壓縮）",
     "available": "可用",
     "committed": "已認可",
+    "committedPageFile": "分頁檔 {value}",
     "cached": "已快取",
     "pagedPool": "分頁集區",
     "nonPagedPool": "非分頁集區",

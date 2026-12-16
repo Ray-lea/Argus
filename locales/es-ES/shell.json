@@ -99,6 +99,7 @@
     "threads": "Subprocesos",
     "handles": "Identificadores",
     "cached": "En caché",
+    "pageFile": "Archivo de paginación",
     "pagedPool": "Bloque paginado",
     "uptime": "Tiempo activo",
     "orderHeld": "Ordenación en pausa",

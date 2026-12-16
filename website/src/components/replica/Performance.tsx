@@ -845,7 +845,7 @@ export default function Performance(p: Props) {
               hint,
             ],
             ["可用", ((totalMemory - used) / GB).toFixed(1), "GB"],
-            ["已提交", `${((used / GB) * 1.27).toFixed(1)} / 48.0`, "GB"],
+            ["已提交", `${((used / GB) * 1.27).toFixed(1)} / 48.0`, "GB", "分页文件 1.0 / 16.0 GB"],
             ["已缓存", "7.7", "GB"],
             ["分页缓冲池", "640.0", "MB"],
             ["非分页缓冲池", "310.0", "MB"],

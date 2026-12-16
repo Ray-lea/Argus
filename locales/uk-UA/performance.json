@@ -306,6 +306,7 @@
     "inUseCompressed": "Використовується (стиснено)",
     "available": "Доступно",
     "committed": "Виділено",
+    "committedPageFile": "Файл підкачки {value}",
     "cached": "Кешовано",
     "pagedPool": "Сторінковий пул",
     "nonPagedPool": "Невивантажуваний пул",

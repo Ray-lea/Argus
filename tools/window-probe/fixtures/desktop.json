@@ -526,6 +526,10 @@
         "resident": 1288490189,
         "stored": 4617089843
       },
+      "pageFile": {
+        "size": 17179869184,
+        "inUse": 1073741824
+      },
       "kernelPaged": 671088640,
       "kernelNonpaged": 325058560,
       "processCount": 120,

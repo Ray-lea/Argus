@@ -449,6 +449,7 @@ export const exact: Record<string, string> = {
   "线程": "Threads",
   "句柄": "Handles",
   "缓存": "Cached",
+  "分页文件": "Page file",
   "分页缓冲池": "Paged pool",
   "已运行": "Up time",
   "已暂停刷新": "Updates paused",
@@ -1932,6 +1933,7 @@ export const patterns: [string, string][] = [
   ["WebView2：{name}", "WebView2: {name}"],
   // The performance page's views; placeholders named as the app's.
   ["使用中 {value}", "In use {value}"],
+  ["分页文件 {value}", "Page file {value}"],
   ["已修改 {value}", "Modified {value}"],
   ["备用 {value}", "Standby {value}"],
   ["空闲 {value}", "Free {value}"],

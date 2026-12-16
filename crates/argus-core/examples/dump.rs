@@ -37,6 +37,14 @@ fn main() {
         ),
         None => println!("compressed: no store"),
     }
+    match sys.page_file {
+        Some(f) => println!(
+            "page file {:.0} MB in use of {:.0} MB allocated",
+            f.in_use as f64 / 1048576.0,
+            f.size as f64 / 1048576.0
+        ),
+        None => println!("page file: unknown"),
+    }
 
     // Let the meta worker resolve descriptions/icons, then sample again.
     std::thread::sleep(Duration::from_millis(1500));

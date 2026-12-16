@@ -302,6 +302,7 @@
     "inUseCompressed": "Em uso (compactada)",
     "available": "Disponível",
     "committed": "Confirmada",
+    "committedPageFile": "Arquivo de paginação {value}",
     "cached": "Em cache",
     "pagedPool": "Pool paginado",
     "nonPagedPool": "Pool não paginado",

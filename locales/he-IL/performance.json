@@ -302,6 +302,7 @@
     "inUseCompressed": "בשימוש (דחוס)",
     "available": "זמין",
     "committed": "מוקצה",
+    "committedPageFile": "קובץ החלפה {value}",
     "cached": "במטמון",
     "pagedPool": "מאגר מדופדף",
     "nonPagedPool": "מאגר לא מדופדף",

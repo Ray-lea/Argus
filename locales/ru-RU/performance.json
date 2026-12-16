@@ -306,6 +306,7 @@
     "inUseCompressed": "Используется (сжатая)",
     "available": "Доступно",
     "committed": "Выделено",
+    "committedPageFile": "Файл подкачки {value}",
     "cached": "Кэшировано",
     "pagedPool": "Выгружаемый пул",
     "nonPagedPool": "Невыгружаемый пул",

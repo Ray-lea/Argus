@@ -294,6 +294,7 @@
     "inUseCompressed": "使用中（圧縮）",
     "available": "利用可能",
     "committed": "コミット済み",
+    "committedPageFile": "ページング ファイル {value}",
     "cached": "キャッシュ済み",
     "pagedPool": "ページ プール",
     "nonPagedPool": "非ページ プール",

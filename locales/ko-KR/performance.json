@@ -286,6 +286,7 @@
     "inUseCompressed": "사용 중(압축)",
     "available": "사용 가능",
     "committed": "커밋됨",
+    "committedPageFile": "페이징 파일 {value}",
     "cached": "캐시됨",
     "pagedPool": "페이지 풀",
     "nonPagedPool": "비페이지 풀",

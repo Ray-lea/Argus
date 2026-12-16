@@ -95,6 +95,7 @@
     "threads": "线程",
     "handles": "句柄",
     "cached": "缓存",
+    "pageFile": "分页文件",
     "pagedPool": "分页缓冲池",
     "uptime": "已运行",
     "orderHeld": "排序已暂停",

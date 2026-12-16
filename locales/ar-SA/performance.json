@@ -314,6 +314,7 @@
     "inUseCompressed": "قيد الاستخدام (مضغوطة)",
     "available": "المتاحة",
     "committed": "الملتزم بها",
+    "committedPageFile": "ملف ترحيل الصفحات {value}",
     "cached": "المخزّنة مؤقتًا",
     "pagedPool": "المجمّع المقسّم إلى صفحات",
     "nonPagedPool": "المجمّع غير المقسّم إلى صفحات",

@@ -298,6 +298,7 @@
     "inUseCompressed": "In use (Compressed)",
     "available": "Available",
     "committed": "Committed",
+    "committedPageFile": "Page file {value}",
     "cached": "Cached",
     "pagedPool": "Paged pool",
     "nonPagedPool": "Non-paged pool",

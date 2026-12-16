@@ -2065,6 +2065,9 @@ export default function Replica({
                   缓存 <b>7.7 GB</b>
                 </span>
                 <span>
+                  分页文件 <b>1.0 / 16.0 GB</b>
+                </span>
+                <span>
                   分页缓冲池 <b>640.0 MB</b>
                 </span>
                 <span>

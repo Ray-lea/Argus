@@ -298,6 +298,7 @@
     "inUseCompressed": "Kullanımda (Sıkıştırılmış)",
     "available": "Kullanılabilir",
     "committed": "Kaydedilen",
+    "committedPageFile": "Disk belleği dosyası {value}",
     "cached": "Önbellekte",
     "pagedPool": "Disk belleğine alınan havuz",
     "nonPagedPool": "Disk belleğine alınmayan havuz",

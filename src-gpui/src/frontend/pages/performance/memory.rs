@@ -231,7 +231,21 @@ impl Desktop {
                     gb(sys.commit_limit as f64)
                 ),
                 Some(gb_symbol()),
-                None,
+                // Page files in use / allocated, part of the commit limit (a seventh
+                // figure would narrow the figures to four columns). The value keeps
+                // to one line, so a narrow column wraps the note after its label.
+                Some(tr!(
+                    "performance.memory.committedPageFile",
+                    value = sys.page_file.map_or_else(missing, |page_file| {
+                        format!(
+                            "{} / {} {}",
+                            gb(page_file.in_use as f64),
+                            gb(page_file.size as f64),
+                            gb_symbol()
+                        )
+                        .replace(' ', "\u{a0}")
+                    })
+                )),
             ),
             gb_stat("performance.memory.cached", sys.cached as f64),
             self.stat_parts(

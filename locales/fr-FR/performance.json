@@ -302,6 +302,7 @@
     "inUseCompressed": "Utilisée (compressée)",
     "available": "Disponible",
     "committed": "Validée",
+    "committedPageFile": "Fichier d’échange {value}",
     "cached": "En cache",
     "pagedPool": "Pool paginé",
     "nonPagedPool": "Pool non paginé",

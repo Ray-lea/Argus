@@ -95,6 +95,7 @@
     "threads": "執行緒",
     "handles": "控制代碼",
     "cached": "快取",
+    "pageFile": "分頁檔",
     "pagedPool": "分頁集區",
     "uptime": "已執行",
     "orderHeld": "排序已暫停",
