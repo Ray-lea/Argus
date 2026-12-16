@@ -108,6 +108,7 @@ struct Device {
     /// Whether telemetry's GPU-chip energy measures the GPU alone.
     chip_energy: bool,
     previous: Option<(f64, f64)>,
+    bandwidth: telemetry::Bandwidth,
 }
 #[derive(Default)]
 struct Queries {
@@ -238,6 +239,7 @@ impl Igcl {
                     telemetry_version: 1,
                     chip_energy,
                     previous: None,
+                    bandwidth: Default::default(),
                 });
             }
             Some(result)
@@ -264,9 +266,12 @@ impl Queries {
             })
         });
         let mut reading = if let Some(data) = telemetry {
-            data.reading(device.chip_energy.then_some(&mut device.previous))
+            let mut reading = data.reading(device.chip_energy.then_some(&mut device.previous));
+            reading.details = data.details(&mut device.bandwidth);
+            reading
         } else {
             device.previous = None;
+            device.bandwidth = Default::default();
             Reading::default()
         };
         if let Some(domain) = &mut device.domain {
@@ -368,6 +373,7 @@ mod tests {
             telemetry_version: 1,
             chip_energy: true,
             previous: None,
+            bandwidth: Default::default(),
         };
         let now = Instant::now();
         assert_eq!(queries.sample(&mut device, now).watts, None);

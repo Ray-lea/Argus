@@ -70,6 +70,8 @@ pub enum SeriesKey {
     GpuFanRpm(String),
     GpuPower(String),
     GpuBoardPower(String),
+    GpuInstantPower(String),
+    GpuAveragePower(String),
     GpuClockMhz(String),
     GpuMemoryClockMhz(String),
     NpuUtil(String),
@@ -230,6 +232,8 @@ impl SeriesKey {
             "fanRpm" => Some(Self::GpuFanRpm(id.to_owned())),
             "power" => Some(Self::GpuPower(id.to_owned())),
             "boardPower" => Some(Self::GpuBoardPower(id.to_owned())),
+            "instantPower" => Some(Self::GpuInstantPower(id.to_owned())),
+            "averagePower" => Some(Self::GpuAveragePower(id.to_owned())),
             "clockMhz" => Some(Self::GpuClockMhz(id.to_owned())),
             "memoryClockMhz" => Some(Self::GpuMemoryClockMhz(id.to_owned())),
             _ => None,
@@ -578,6 +582,14 @@ impl Timeline {
             if let Some(v) = finite_opt(gpu.board_power) {
                 push_some(SeriesKey::GpuBoardPower(id.clone()), v);
             }
+            if let Some(details) = gpu.details.as_deref().filter(|d| !d.power_held) {
+                if let Some(v) = finite_opt(details.instant_watts) {
+                    push_some(SeriesKey::GpuInstantPower(id.clone()), v);
+                }
+                if let Some(v) = finite_opt(details.average_watts) {
+                    push_some(SeriesKey::GpuAveragePower(id.clone()), v);
+                }
+            }
             if let Some(v) = finite_opt(gpu.clock_mhz) {
                 push_some(SeriesKey::GpuClockMhz(id.clone()), v);
             }
@@ -836,6 +848,31 @@ mod tests {
     use super::*;
     use argus_core::{ProcessBirthMs, ProcessRow};
     use std::sync::Arc;
+
+    #[test]
+    fn gpu_detail_power_uses_adapter_id_and_preserves_idle_gaps() {
+        use argus_core::hardware::{GpuDetails, GpuStats};
+        let mut t = Timeline::new();
+        let mut s = Snapshot::default();
+        let mut gpu = GpuStats::default();
+        Arc::make_mut(&mut gpu.info).id = "test".into();
+        s.hardware.gpus.push(gpu);
+        for (i, held) in [false, true, false].into_iter().enumerate() {
+            s.timestamp = (i as i64 + 1) * 1000;
+            s.hardware.gpus[0].details = Some(Arc::new(GpuDetails {
+                instant_watts: Some(0.),
+                average_watts: Some(18.),
+                power_held: held,
+                ..Default::default()
+            }));
+            t.push(&s, 1000.);
+        }
+        for (field, v) in [("averagePower", 18.), ("instantPower", 0.)] {
+            let key = SeriesKey::from_path(&s, &format!("hardware.gpus.0.{field}")).unwrap();
+            let values = t.points(&key).unwrap();
+            assert_eq!(values, [(1000., Some(v)), (2000., None), (3000., Some(v))]);
+        }
+    }
 
     #[test]
     fn rolling_series_keep_the_predecessor_and_grow_for_bursts() {

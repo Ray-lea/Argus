@@ -63,6 +63,21 @@ impl Desktop {
         let memory = &snapshot.hardware.memory;
         let total = sys.mem_total as f64;
         let model = memory_model(snapshot);
+        let page = self.hardware_page("memoryPage");
+        let compact =
+            self.detail_width(window) < f32::from(theme::font_dimension("pageTitleSize")) * 10.;
+        let head = self.perf_head(
+            label(if compact {
+                "components.metric.memory.short"
+            } else {
+                "common.resource.memory"
+            }),
+            Some(model),
+            Some(self.hardware_tabs("memoryPage", page, cx)),
+        );
+        if page == DevicePage::Details {
+            return vec![head, self.memory_details(memory, window, cx)];
+        }
         let (used, modified, standby, free) = memory_composition(sys);
         let compression = sys
             .memory_compression
@@ -258,15 +273,8 @@ impl Desktop {
         let form_factor = memory.form_factor.as_deref();
         let mut rows = vec![
             (
-                label("performance.memory.speed"),
-                plain(
-                    memory
-                        .speed
-                        .map(f64::from)
-                        .filter(|v| *v > 0.)
-                        .map(|v| format!("{v} MT/s"))
-                        .unwrap_or_else(missing),
-                ),
+                super::memory_details::speed_label(memory),
+                plain(super::memory_details::speed_summary(memory)),
             ),
             (
                 label("performance.memory.slotsUsed"),
@@ -296,7 +304,7 @@ impl Desktop {
             ));
         }
         vec![
-            self.perf_head(label("common.resource.memory"), Some(model), None),
+            head,
             self.chart_view(
                 "memory-usage",
                 &[Line::new("system.memUsed", p.memory)],

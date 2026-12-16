@@ -10,6 +10,43 @@ const CELSIUS: i32 = 5;
 const JOULES: i32 = 6;
 const SECONDS: i32 = 7;
 const MILLIVOLTS: i32 = 13;
+const BYTES: i32 = 8;
+const GBPS: i32 = 12;
+
+#[derive(Default)]
+pub(super) struct Bandwidth {
+    read: Option<(u64, f64)>,
+    write: Option<(u64, f64)>,
+}
+
+fn rate(
+    previous: &mut Option<(u64, f64)>,
+    item: &Item,
+    time: Option<f64>,
+    direct: Option<&Item>,
+) -> Option<f32> {
+    // The v0 fields are cumulative bytes. Never round a large integer before subtraction.
+    let bytes = match (item.supported != 0, item.units, item.kind) {
+        (true, BYTES, 7) => Some(item.value),
+        (true, BYTES, 6) if item.value <= i64::MAX as u64 => Some(item.value),
+        _ => item
+            .scalar(BYTES)
+            .filter(|v| (0.0..=9_007_199_254_740_992.).contains(v))
+            .map(|v| v as u64),
+    };
+    let current = bytes.zip(time.filter(|t| *t >= 0.));
+    let before = std::mem::replace(previous, current);
+    let valid = |v| bounded(v, 0., 100_000.);
+    if let Some(v) = direct.and_then(|v| v.scalar(GBPS)).and_then(valid) {
+        return Some(v);
+    }
+    let ((now, t), (old, at)) = current.zip(before)?;
+    let delta = t - at;
+    if !(0.001..=30.).contains(&delta) {
+        return None;
+    }
+    valid(now.checked_sub(old)? as f64 / delta / 1e9)
+}
 
 #[repr(C)]
 #[derive(Clone, Copy, Default)]
@@ -74,8 +111,14 @@ pub(super) struct Telemetry {
     card_energy: Item,
     psu: [Psu; 5],
     fan: [Item; 5],
-    // Nine additional items in struct version 1, unused by this reader.
-    extension: [Item; 9],
+    // Version 1 starts here.
+    gpu_vr_temp: Item,
+    vram_vr_temp: Item,
+    sa_vr_temp: Item,
+    effective_clock: Item,
+    percentages: [Item; 3],
+    read_bandwidth: Item,
+    write_bandwidth: Item,
 }
 
 impl Telemetry {
@@ -83,12 +126,56 @@ impl Telemetry {
         Self {
             header: Header {
                 size: if version == 0 {
-                    std::mem::offset_of!(Self, extension) as u32
+                    std::mem::offset_of!(Self, gpu_vr_temp) as u32
                 } else {
                     size_of::<Self>() as u32
                 },
                 version,
             },
+            ..Default::default()
+        }
+    }
+
+    pub(super) fn details(&self, previous: &mut Bandwidth) -> crate::hardware::GpuDetails {
+        let extended = self.header.version >= 1 && self.header.size >= size_of::<Self>() as u32;
+        let temperature = |item: &Item| item.scalar(CELSIUS).and_then(|v| bounded(v, -40., 160.));
+        let time = self.timestamp.scalar(SECONDS);
+        let limits = self
+            .gpu_limits
+            .iter()
+            .enumerate()
+            .try_fold(0u8, |mask, (i, &flag)| {
+                (flag <= 1).then_some(mask | (flag << i))
+            });
+        crate::hardware::GpuDetails {
+            memory_c: temperature(&self.vram_temperature),
+            core_vr_c: extended.then(|| temperature(&self.gpu_vr_temp)).flatten(),
+            memory_vr_c: extended.then(|| temperature(&self.vram_vr_temp)).flatten(),
+            effective_mhz: extended
+                .then(|| self.effective_clock.scalar(MHZ))
+                .flatten()
+                .and_then(|v| bounded(v, 0., 20000.)),
+            memory_mv: self
+                .vram_voltage
+                .scalar(VOLTS)
+                .map(|v| v * 1000.)
+                .or_else(|| self.vram_voltage.scalar(MILLIVOLTS))
+                .and_then(|v| bounded(v, 0., 5000.)),
+            read_gbps: rate(
+                &mut previous.read,
+                &self.vram_read,
+                time,
+                extended.then_some(&self.read_bandwidth),
+            ),
+            write_gbps: rate(
+                &mut previous.write,
+                &self.vram_write,
+                time,
+                extended.then_some(&self.write_bandwidth),
+            ),
+            policy: limits
+                .filter(|m| *m != 0 || self.gpu_clock.supported != 0)
+                .map(crate::hardware::GpuPolicy::Igcl),
             ..Default::default()
         }
     }
@@ -181,7 +268,54 @@ mod tests {
         assert_eq!(std::mem::offset_of!(Telemetry, gpu_clock), 80);
         assert_eq!(std::mem::offset_of!(Telemetry, gpu_temperature), 104);
         assert_eq!(std::mem::offset_of!(Telemetry, vram_clock), 256);
-        assert_eq!(std::mem::offset_of!(Telemetry, extension), 808);
+        assert_eq!(std::mem::offset_of!(Telemetry, gpu_vr_temp), 808);
+        assert_eq!(std::mem::offset_of!(Telemetry, read_bandwidth), 976);
+    }
+
+    #[test]
+    fn bandwidth_is_versioned_and_uses_device_time_and_integer_deltas() {
+        let mut t = Telemetry::new(0);
+        let mut previous = Bandwidth::default();
+        t.timestamp = item(SECONDS, 1.);
+        t.vram_read = Item {
+            supported: 1,
+            kind: 7,
+            units: BYTES,
+            value: 1 << 60,
+        };
+        t.read_bandwidth = item(GBPS, 51.);
+        t.effective_clock = item(MHZ, 432.);
+        t.gpu_limits = [1, 1, 0, 0, 0];
+        assert_eq!(t.details(&mut previous).read_gbps, None);
+        t.timestamp = item(SECONDS, 1.5);
+        t.vram_read.value += 1_000_000_000;
+        let d = t.details(&mut previous);
+        assert_eq!(
+            (d.read_gbps, d.write_gbps, d.effective_mhz),
+            (Some(2.), None, None)
+        );
+        assert!(matches!(
+            d.policy,
+            Some(crate::hardware::GpuPolicy::Igcl(3))
+        ));
+        t.timestamp = item(SECONDS, 2.);
+        t.vram_read.value = 0;
+        assert_eq!(t.details(&mut previous).read_gbps, None);
+        t.header = Telemetry::new(1).header;
+        t.vram_voltage = item(VOLTS, 1.25);
+        t.vram_temperature = item(CELSIUS, 56.);
+        t.gpu_vr_temp = item(VOLTS, 50.);
+        let d = t.details(&mut previous);
+        assert_eq!(
+            (
+                d.read_gbps,
+                d.effective_mhz,
+                d.memory_mv,
+                d.memory_c,
+                d.core_vr_c
+            ),
+            (Some(51.), Some(432.), Some(1250.), Some(56.), None)
+        );
     }
 
     #[test]
@@ -350,6 +484,7 @@ mod tests {
             telemetry_version: 1,
             chip_energy,
             previous: None,
+            bandwidth: Default::default(),
         };
         let mut integrated = device(false);
         let mut device = device(true);

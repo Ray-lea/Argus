@@ -9,6 +9,7 @@ mod cpu;
 mod disk;
 pub mod disk_details;
 mod gpu;
+mod gpu_details;
 mod kernel_sensors;
 mod memory;
 mod net;
@@ -40,12 +41,13 @@ pub use cpu::cpu_info;
 pub use cpu::{CpuInfo, CpuThread};
 pub use disk::{DiskInfo, DiskStats};
 pub use gpu::{DirectXInfo, GpuInfo, GpuStats, GpuUtilSource};
+pub use gpu_details::{GpuDetails, GpuPolicy};
 pub use kernel_sensors::{
     BoardMetric, BoardMetricKind, CcdTemperature, CoreTemperature, CpuCoreSensors, CpuFanReading,
     CpuLimitReason, CpuLimitStatus, CpuMetric, CpuMetricKind, CpuSensorSource, CpuSensors,
     IntegratedGpuLimit, IntegratedGpuLimitReason, IntegratedGpuSensors, SensorState, SmuState,
 };
-pub use memory::MemoryInfo;
+pub use memory::{MemoryInfo, MemorySlot};
 pub use net::{NicInfo, NicStats};
 pub use npu::NpuStats;
 #[cfg(windows)]

@@ -45,7 +45,8 @@ pub(super) fn powers_down(adapter_type: u32) -> bool {
 
 /// An adapter's device in the PnP tree, kept by instance ID: a device node
 /// handle belongs to the enumeration that returned it.
-pub(super) struct Device(Vec<u16>);
+#[derive(Clone)]
+pub(in crate::hardware) struct Device(Vec<u16>);
 
 impl Device {
     pub(super) fn instance_id(&self) -> String {

@@ -456,6 +456,16 @@ impl Desktop {
         };
         let info = &gpu.info;
         let prefix = format!("hardware.gpus.{}", device.index);
+        let page = self.hardware_page("gpuPage");
+        let head = self.perf_head(
+            format!("{} {}", label("common.resource.gpu"), device.index),
+            Some(info.name.clone()),
+            Some(self.hardware_tabs("gpuPage", page, cx)),
+        );
+        if page == DevicePage::Details {
+            gpu.info.request_details();
+            return vec![head, self.gpu_details(gpu, &prefix, window, cx)];
+        }
         let engines = info.engines.clone();
         let model_name = info.name.clone();
         let choices = self.engine_choices();
@@ -497,11 +507,7 @@ impl Desktop {
             map[&model_name] = next.to_json();
             FrontendAction::Preference("gpuEngines".into(), map)
         };
-        let mut out = vec![self.perf_head(
-            format!("{} {}", label("common.resource.gpu"), device.index),
-            Some(model_name.clone()),
-            None,
-        )];
+        let mut out = vec![head];
         if engines.len() > 1 {
             // The drop-down list opens under the button, not at the pointer.
             let smart = is_smart(choice.as_ref());

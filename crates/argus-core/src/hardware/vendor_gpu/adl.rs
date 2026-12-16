@@ -306,6 +306,19 @@ fn decode(log: &Log, scope: PowerScope) -> Reading {
         PowerScope::Unavailable => None,
     };
     Reading {
+        details: crate::hardware::GpuDetails {
+            // ADL_PMLOG_SENSORS. FAN_PERCENTAGE is relative to maximum RPM.
+            hotspot_c: read(27, 1., 160.),
+            memory_c: read(9, 1., 160.),
+            core_vr_c: read(10, 1., 160.),
+            memory_vr_c: read(11, 1., 160.),
+            soc_vr_c: read(24, 1., 160.),
+            fan_percent: read(15, 0., 100.),
+            memory_activity: read(20, 0., 100.),
+            policy: (log.sensors[35].supported != 0 && log.sensors[35].value >= 0)
+                .then(|| crate::hardware::GpuPolicy::Adl(log.sensors[35].value as u32)),
+            ..Default::default()
+        },
         watts: power.map(|(watts, _)| watts),
         source: power.map(|(_, source)| source),
         temperature: read(8, -20.0, 150.0),
@@ -327,6 +340,43 @@ impl Drop for Adl {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn pmlog_respects_support_and_different_sensors() {
+        let mut log = Log {
+            size: 2052,
+            sensors: [Sensor::default(); 256],
+        };
+        for (id, value) in [
+            (8, 45),
+            (27, 71),
+            (9, 58),
+            (10, 64),
+            (11, 65),
+            (24, 66),
+            (15, 0),
+            (20, 101),
+            (35, 3),
+        ] {
+            log.sensors[id] = Sensor {
+                supported: 1,
+                value,
+            };
+        }
+        let r = decode(&log, PowerScope::Discrete);
+        let d = r.details;
+        assert_eq!(
+            (r.temperature, d.hotspot_c, d.memory_c),
+            (Some(45.), Some(71.), Some(58.))
+        );
+        assert_eq!(
+            (d.core_vr_c, d.memory_vr_c, d.soc_vr_c),
+            (Some(64.), Some(65.), Some(66.))
+        );
+        assert_eq!((d.fan_percent, d.memory_activity), (Some(0.), None));
+        assert!(matches!(d.policy, Some(crate::hardware::GpuPolicy::Adl(3))));
+        log.sensors[27].supported = 0;
+        assert_eq!(decode(&log, PowerScope::Discrete).details.hotspot_c, None);
+    }
     #[test]
     fn distinguishes_board_from_chip_and_missing_from_zero() {
         assert_eq!(size_of::<Adapter>(), 1572);

@@ -35,6 +35,37 @@ fn main() {
     println!("sample: {:?}\n", t.elapsed());
 
     let hw = &s.hardware;
+    if std::env::args().any(|s| s == "--details") {
+        // Only readings, no firmware strings or hardware identifiers.
+        for (i, slot) in hw.memory.slots.iter().enumerate() {
+            println!(
+                "slot {i}: present={} bytes={:?} configured={:?} maximum={:?} ranks={:?} data={:?} total={:?} mV={:?}",
+                slot.populated,
+                slot.capacity,
+                slot.configured_speed,
+                slot.speed,
+                slot.ranks,
+                slot.data_width,
+                slot.total_width,
+                slot.configured_mv
+            );
+        }
+        for g in &hw.gpus {
+            g.info.request_details();
+        }
+        for _ in 0..6 {
+            std::thread::sleep(Duration::from_secs(1));
+            let sample = c.sample();
+            for (i, g) in sample.hardware.gpus.iter().enumerate() {
+                println!(
+                    "gpu {i}: power={:?} low_power={} details={:?}",
+                    g.board_power, g.low_power, g.details
+                );
+                g.info.request_details();
+            }
+        }
+        return;
+    }
     println!("CPU {:?}", hw.cpu);
     println!(
         "  now {:?} MHz, usage {:.1}% (kernel {:.1}%)",
