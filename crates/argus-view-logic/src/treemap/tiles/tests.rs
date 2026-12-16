@@ -117,7 +117,13 @@ fn a_search_does_not_turn_a_group_into_a_singleton() {
     let child = instance(process("brave.exe", 2.0, 300), 11, 10);
     let all = tiles(&[parent.clone(), child.clone()], Metric::Cpu);
     let group_key = all[0].row_key.clone();
-    let matched = tiles_filtered(&[parent, child], Metric::Cpu, |_| true, |p| p.pid == 11);
+    let matched = tiles_filtered(
+        &[parent, child],
+        Metric::Cpu,
+        |_| true,
+        |p| p.pid == 11,
+        None,
+    );
     assert_eq!(matched.len(), 1);
     assert_eq!(matched[0].row_key, group_key);
 }
@@ -133,6 +139,7 @@ fn a_hidden_member_does_not_count_as_a_group_member() {
         Metric::Cpu,
         |p| p.pid != 11,
         |_| true,
+        None,
     );
     assert_eq!(blocks.len(), 1);
     assert_eq!(blocks[0].row_key, crate::model::identity(&parent));
@@ -141,7 +148,13 @@ fn a_hidden_member_does_not_count_as_a_group_member() {
 #[test]
 fn search_keeps_only_the_matching_blocks() {
     let list = [process("alpha.exe", 2.0, 20), process("beta.exe", 3.0, 30)];
-    let blocks = tiles_filtered(&list, Metric::Cpu, |_| true, |p| p.name.contains("alpha"));
+    let blocks = tiles_filtered(
+        &list,
+        Metric::Cpu,
+        |_| true,
+        |p| p.name.contains("alpha"),
+        None,
+    );
     assert_eq!(blocks.len(), 1);
     assert_eq!(blocks[0].title, "alpha");
 }
@@ -153,4 +166,44 @@ fn a_block_remembers_its_row() {
     // A lone process is its own instance row, the same key the list labels it with.
     assert_eq!(blocks[0].row_key, crate::model::identity(&p));
     assert_eq!(blocks[0].instance_key, crate::model::identity(&p));
+}
+
+#[test]
+fn grouping_by_user_gives_each_users_app_its_own_block() {
+    // Group processes by user on: an app shared by two users is one row per
+    // user, and each block must stand for one of those rows.
+    let session = |id, user: &str, current| argus_core::sessions::LogonSession {
+        id,
+        user: user.into(),
+        domain: "PC".into(),
+        current,
+        disconnected: false,
+    };
+    let users =
+        crate::model::UserGroups::new(&[session(1, "alice", true), session(2, "bob", false)]);
+    // Alice's two are a parent-and-child pair (one app group); Bob's is
+    // another instance of the same executable, started on its own.
+    let mut a1 = instance(process("app.exe", 1.0, 100), 10, 4);
+    a1.session_id = 1;
+    let mut a2 = instance(process("app.exe", 2.0, 50), 11, 10);
+    a2.session_id = 1;
+    let mut b1 = instance(process("app.exe", 3.0, 70), 12, 4);
+    b1.session_id = 2;
+    let list = [a1, a2, b1];
+    let blocks = tiles_filtered(&list, Metric::Cpu, |_| true, |_| true, Some(&users));
+    assert_eq!(blocks.len(), 2);
+    let keys = crate::model::AppKeys::of(&list);
+    // Alice's two processes are one group row, scoped to her.
+    let alice = blocks
+        .iter()
+        .find(|b| b.members == 2)
+        .expect("alice's group");
+    assert_eq!(
+        alice.row_key,
+        crate::model::scoped_key(keys.get(0), "user:pc\\alice")
+    );
+    assert_eq!(alice.key, alice.row_key);
+    // Bob's one process is a singleton row, keyed by its own identity.
+    let bob = blocks.iter().find(|b| b.members == 1).expect("bob's block");
+    assert_eq!(bob.row_key, crate::model::identity(&list[2]));
 }

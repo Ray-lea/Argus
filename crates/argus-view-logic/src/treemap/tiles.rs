@@ -13,7 +13,7 @@ use std::collections::HashMap;
 
 use argus_core::ProcessRow;
 
-use crate::model::{self, AppKeys};
+use crate::model::{self, AppKeys, UserGroups};
 
 /// One block: the total of the list row it stands for.
 #[derive(Clone, Debug, PartialEq)]
@@ -60,7 +60,7 @@ impl Metric {
 
 /// Every block of the list, in the order of the processes given.
 pub fn tiles(processes: &[ProcessRow], metric: Metric) -> Vec<Tile> {
-    tiles_filtered(processes, metric, |_| true, |_| true)
+    tiles_filtered(processes, metric, |_| true, |_| true, None)
 }
 
 /// The same, narrowed twice:
@@ -75,18 +75,26 @@ pub fn tiles_filtered(
     metric: Metric,
     visible: impl Fn(&ProcessRow) -> bool,
     keep: impl Fn(&ProcessRow) -> bool,
+    users: Option<&UserGroups>,
 ) -> Vec<Tile> {
     // One pass over the whole list: a row's key can depend on the processes
     // around it (a packaged app's Runtime Broker, a parent that shares its
     // executable name), so the keys are worked out together.
     let keys = AppKeys::of(processes);
+    // The row key the list gives this process's group: the app's, or the
+    // user-scoped one when the list groups by user — then each user's app is
+    // a row of its own, and so must each block be.
+    let group_key = |at: usize| match users {
+        Some(users) => model::scoped_key(keys.get(at), users.id_of(&processes[at])),
+        None => keys.get(at).to_owned(),
+    };
     // How many processes each row has before the search narrows the blocks: a
     // group of two with one member matching is still a group to the list, so
     // its row key stays the group's, not the matched member's identity.
-    let mut full_members: HashMap<&str, usize> = HashMap::new();
+    let mut full_members: HashMap<String, usize> = HashMap::new();
     for (at, p) in processes.iter().enumerate() {
         if visible(p) {
-            *full_members.entry(keys.get(at)).or_default() += 1;
+            *full_members.entry(group_key(at)).or_default() += 1;
         }
     }
     let mut by_key: Vec<(String, Vec<usize>)> = Vec::new();
@@ -96,7 +104,7 @@ pub fn tiles_filtered(
         if !visible(p) || !keep(p) {
             continue;
         }
-        let key = keys.get(at).to_owned();
+        let key = group_key(at);
         match index.get(&key) {
             Some(&slot) => by_key[slot].1.push(at),
             None => {
@@ -129,7 +137,7 @@ pub fn tiles_filtered(
             let row_key = if full_members.get(key.as_str()) == Some(&1) {
                 model::identity(lead)
             } else {
-                keys.get(lead_at).to_owned()
+                key.clone()
             };
             Some(Tile {
                 key,

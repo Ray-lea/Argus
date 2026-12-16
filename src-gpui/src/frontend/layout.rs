@@ -1593,15 +1593,26 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> u8 {
         let navigation_at_top = self.navigation_at_top(window);
+        // The process page's bar carries the metric chooser only in the
+        // distribution view, and its width follows the chosen metric: a bar
+        // with different controls is a different fit to measure.
+        let metric_control =
+            if self.nav.page == Page::Processes && self.process.view == ProcessView::Treemap {
+                self.process.treemap_mode.as_str()
+            } else {
+                ""
+            };
         let key = format!(
-            "{}|{}|{}|{}|{}|{}",
+            "{}|{}|{}|{}|{}|{}|{}|{}",
             self.nav.page,
             self.nav.font_size,
             theme::font_epoch(),
             navigation_at_top,
             argus_core::i18n::locale() as u8,
             // The history page's live button names what a click does.
-            self.nav.page == Page::History && self.history_follows()
+            self.nav.page == Page::History && self.history_follows(),
+            self.process.view,
+            metric_control
         );
         let regions = *self.nav.bar_regions.borrow();
         let room = self.page_bar_width(window);
