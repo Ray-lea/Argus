@@ -1,0 +1,58 @@
+{
+  "about": "分布视图 RTL 验证：阿拉伯语界面（--language ar-SA）下，截取分布视图、悬停与点击一个块，并用 inspectLayout 的 selectedRow 核对命中的是所点的那个进程。",
+  "window": [
+    1000,
+    700
+  ],
+  "steps": [
+    {
+      "control": {
+        "page": "processes",
+        "view": "treemap",
+        "treemapMode": "memory",
+        "details": "closed",
+        "theme": "dark"
+      },
+      "wait": 1400,
+      "capture": "rtl-base"
+    },
+    {
+      "control": {
+        "hoverAnchor": "treemap-tile:memory:0"
+      },
+      "wait": 500,
+      "capture": "rtl-hover-0"
+    },
+    {
+      "control": {
+        "clickAnchor": "treemap-tile:memory:0"
+      },
+      "wait": 500,
+      "inspect": "layout",
+      "label": "rtl-click-0",
+      "capture": "rtl-clicked-0",
+      "expect": {
+        "selectedRow": "Google Chrome"
+      }
+    },
+    {
+      "control": {
+        "hoverAnchor": "treemap-tile:memory:1"
+      },
+      "wait": 500,
+      "capture": "rtl-hover-1"
+    },
+    {
+      "control": {
+        "clickAnchor": "treemap-tile:memory:1"
+      },
+      "wait": 500,
+      "inspect": "layout",
+      "label": "rtl-click-1",
+      "capture": "rtl-clicked-1",
+      "expect": {
+        "selectedRow": "Visual Studio Code"
+      }
+    }
+  ]
+}
