@@ -811,7 +811,7 @@ export default function Performance(p: Props) {
       `剩余 ${bytes(48 * GB - committed)}；自 Windows 启动以来，已提交内存的峰值为 ${bytes(Math.max(34 * GB, committed))}。接近限制时，若设置允许，Windows 会扩大分页文件；无法再扩大时，程序将无法获得更多内存。`,
       "",
       `分页文件：使用中 ${bytes(1 * GB)}（峰值 ${bytes(1.5 * GB)}），已分配 ${bytes(16 * GB)}`,
-      "使用中为移出物理内存的数据；已分配为文件当前的大小，已提交内存接近提交限制时 Windows 会扩大它，之后可能再缩小。",
+      "使用中为移出物理内存的数据；已分配为文件当前的大小，已提交内存接近提交限制时 Windows 会扩大它，之后可能再缩小。有多个分页文件时，峰值为各文件峰值之和。",
     ].join("\n");
     body = (
       <>

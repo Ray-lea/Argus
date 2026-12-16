@@ -293,7 +293,7 @@
     "commitLimitSplit": "물리적 메모리 {memory}와 페이징 파일 {file}",
     "commitLimitDescription": "남은 용량 {left}, Windows 시작 이후 커밋 최대 {peak}. 한도에 가까워지면 설정이 허용하는 경우 Windows가 페이징 파일을 늘리며, 더 늘릴 수 없으면 프로그램이 메모리를 더 얻지 못합니다.",
     "pageFileUsage": "페이징 파일: 사용 중 {used}(최대 {peak}), 할당됨 {size}",
-    "pageFileDescription": "사용 중은 RAM에서 옮겨진 데이터입니다. 할당됨은 파일의 현재 크기이며, 커밋이 한도에 가까워지면 Windows가 늘리고 나중에 다시 줄이기도 합니다.",
+    "pageFileDescription": "사용 중은 RAM에서 옮겨진 데이터입니다. 할당됨은 파일의 현재 크기이며, 커밋이 한도에 가까워지면 Windows가 늘리고 나중에 다시 줄이기도 합니다. 페이징 파일이 여러 개인 경우 최대 사용량은 각 파일 최대 사용량의 합입니다.",
     "cached": "캐시됨",
     "pagedPool": "페이지 풀",
     "nonPagedPool": "비페이지 풀",

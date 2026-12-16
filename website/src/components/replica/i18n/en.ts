@@ -668,7 +668,7 @@ export const exact: Record<string, string> = {
   "内存组成": "Memory composition",
   "由进程、驱动程序或操作系统使用的内存": "Memory used by processes, drivers, or the operating system",
   "Windows 已向进程和系统自身承诺提供的内存。每个已提交的页面都需要物理内存或分页文件中的空间。": "Memory Windows has promised to processes and to itself. Each committed page needs room in RAM or in the page file.",
-  "使用中为移出物理内存的数据；已分配为文件当前的大小，已提交内存接近提交限制时 Windows 会扩大它，之后可能再缩小。": "In use is data moved out of RAM. Allocated is the file's current size; Windows enlarges it when commit nears the limit and may shrink it again later.",
+  "使用中为移出物理内存的数据；已分配为文件当前的大小，已提交内存接近提交限制时 Windows 会扩大它，之后可能再缩小。有多个分页文件时，峰值为各文件峰值之和。": "In use is data moved out of RAM. Allocated is the file's current size; Windows enlarges it when commit nears the limit and may shrink it again later. With several page files, the peak is the sum of each file's peak.",
   "内容必须先写入磁盘才能用于其他用途的内存": "Memory whose contents must be written to disk before it can be used for another purpose",
   "包含未频繁使用的缓存数据和代码的内存": "Memory that contains cached data and code that is not actively in use",
   "使用中": "In use",

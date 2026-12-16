@@ -309,7 +309,7 @@
     "commitLimitSplit": "Memória física {memory} mais arquivo de paginação {file}",
     "commitLimitDescription": "Restam {left}; pico de memória confirmada desde que o Windows foi iniciado: {peak}. Perto do limite, o Windows aumenta o arquivo de paginação se as configurações permitirem; quando não é mais possível, os programas não conseguem obter mais memória.",
     "pageFileUsage": "Arquivo de paginação: {used} em uso (pico {peak}), {size} alocados",
-    "pageFileDescription": "Em uso são os dados retirados da RAM. Alocado é o tamanho atual do arquivo; o Windows o aumenta quando a memória confirmada se aproxima do limite e pode reduzi-lo depois.",
+    "pageFileDescription": "Em uso são os dados retirados da RAM. Alocado é o tamanho atual do arquivo; o Windows o aumenta quando a memória confirmada se aproxima do limite e pode reduzi-lo depois. Com vários arquivos de paginação, o pico é a soma dos picos de cada arquivo.",
     "cached": "Em cache",
     "pagedPool": "Pool paginado",
     "nonPagedPool": "Pool não paginado",

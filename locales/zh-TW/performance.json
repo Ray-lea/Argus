@@ -293,7 +293,7 @@
     "commitLimitSplit": "實體記憶體 {memory} 加分頁檔 {file}",
     "commitLimitDescription": "剩餘 {left}；自 Windows 啟動以來，已認可記憶體的峰值為 {peak}。接近限制時，若設定允許，Windows 會擴大分頁檔；無法再擴大時，程式將無法取得更多記憶體。",
     "pageFileUsage": "分頁檔：使用中 {used}（峰值 {peak}），已配置 {size}",
-    "pageFileDescription": "使用中為移出實體記憶體的資料；已配置為檔案目前的大小，已認可記憶體接近認可限制時 Windows 會擴大它，之後可能再縮小。",
+    "pageFileDescription": "使用中為移出實體記憶體的資料；已配置為檔案目前的大小，已認可記憶體接近認可限制時 Windows 會擴大它，之後可能再縮小。有多個分頁檔時，峰值為各檔案峰值的總和。",
     "cached": "已快取",
     "pagedPool": "分頁集區",
     "nonPagedPool": "非分頁集區",

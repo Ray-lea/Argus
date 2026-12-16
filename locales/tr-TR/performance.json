@@ -305,7 +305,7 @@
     "commitLimitSplit": "Fiziksel bellek {memory} artı disk belleği dosyası {file}",
     "commitLimitDescription": "{left} kaldı; Windows başladığından beri kaydedilen belleğin en yüksek değeri: {peak}. Sınıra yaklaşıldığında, ayarlar izin veriyorsa Windows disk belleği dosyasını büyütür; daha fazla büyütemediğinde programlar daha fazla bellek alamaz.",
     "pageFileUsage": "Disk belleği dosyası: {used} kullanımda (en yüksek {peak}), {size} ayrılmış",
-    "pageFileDescription": "Kullanımda, RAM'den taşınan verilerdir. Ayrılmış, dosyanın şu anki boyutudur; kaydedilen bellek sınıra yaklaştığında Windows bunu büyütür ve daha sonra yeniden küçültebilir.",
+    "pageFileDescription": "Kullanımda, RAM'den taşınan verilerdir. Ayrılmış, dosyanın şu anki boyutudur; kaydedilen bellek sınıra yaklaştığında Windows bunu büyütür ve daha sonra yeniden küçültebilir. Birden fazla disk belleği dosyası varsa en yüksek değer, her dosyanın en yüksek değerinin toplamıdır.",
     "cached": "Önbellekte",
     "pagedPool": "Disk belleğine alınan havuz",
     "nonPagedPool": "Disk belleğine alınmayan havuz",

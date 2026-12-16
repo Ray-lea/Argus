@@ -305,7 +305,7 @@
     "commitLimitSplit": "Physischer Speicher {memory} plus Auslagerungsdatei {file}",
     "commitLimitDescription": "{left} frei; höchste Zusicherung seit dem Start von Windows: {peak}. Nahe der Grenze vergrößert Windows die Auslagerungsdatei, wenn die Einstellungen es erlauben; geht das nicht mehr, erhalten Programme keinen weiteren Speicher.",
     "pageFileUsage": "Auslagerungsdatei: {used} belegt (Höchstwert {peak}), {size} zugeteilt",
-    "pageFileDescription": "Belegt sind Daten, die aus dem RAM ausgelagert wurden. Zugeteilt ist die aktuelle Größe der Datei; Windows vergrößert sie, wenn sich die Zusicherung der Grenze nähert, und kann sie später wieder verkleinern.",
+    "pageFileDescription": "Belegt sind Daten, die aus dem RAM ausgelagert wurden. Zugeteilt ist die aktuelle Größe der Datei; Windows vergrößert sie, wenn sich die Zusicherung der Grenze nähert, und kann sie später wieder verkleinern. Bei mehreren Auslagerungsdateien ist der Höchstwert die Summe der Höchstwerte aller Dateien.",
     "cached": "Im Cache",
     "pagedPool": "Ausgelagerter Pool",
     "nonPagedPool": "Nicht ausgelagerter Pool",

@@ -653,7 +653,7 @@
   "物理内存 {memory} 加分页文件 {file}": "performance.json:memory.commitLimitSplit",
   "剩余 {left}；自 Windows 启动以来，已提交内存的峰值为 {peak}。接近限制时，若设置允许，Windows 会扩大分页文件；无法再扩大时，程序将无法获得更多内存。": "performance.json:memory.commitLimitDescription",
   "分页文件：使用中 {used}（峰值 {peak}），已分配 {size}": "performance.json:memory.pageFileUsage",
-  "使用中为移出物理内存的数据；已分配为文件当前的大小，已提交内存接近提交限制时 Windows 会扩大它，之后可能再缩小。": "performance.json:memory.pageFileDescription",
+  "使用中为移出物理内存的数据；已分配为文件当前的大小，已提交内存接近提交限制时 Windows 会扩大它，之后可能再缩小。有多个分页文件时，峰值为各文件峰值之和。": "performance.json:memory.pageFileDescription",
   "已修改 {value}": "performance.json:memory.legendModified",
   "备用 {value}": "performance.json:memory.legendStandby",
   "空闲 {value}": "performance.json:memory.legendFree",

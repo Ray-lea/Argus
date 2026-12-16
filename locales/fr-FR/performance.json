@@ -309,7 +309,7 @@
     "commitLimitSplit": "Mémoire physique {memory} plus fichier d’échange {file}",
     "commitLimitDescription": "Reste {left} ; pic de mémoire validée depuis le démarrage de Windows : {peak}. Près de la limite, Windows agrandit le fichier d’échange si ses paramètres le permettent ; quand ce n’est plus possible, les programmes ne peuvent plus obtenir de mémoire.",
     "pageFileUsage": "Fichier d’échange : {used} utilisés (pic {peak}), {size} alloués",
-    "pageFileDescription": "Utilisé désigne les données sorties de la RAM. Alloué est la taille actuelle du fichier ; Windows l’agrandit quand la mémoire validée approche de la limite et peut la réduire ensuite.",
+    "pageFileDescription": "Utilisé désigne les données sorties de la RAM. Alloué est la taille actuelle du fichier ; Windows l’agrandit quand la mémoire validée approche de la limite et peut la réduire ensuite. Avec plusieurs fichiers d’échange, le pic est la somme des pics de chaque fichier.",
     "cached": "En cache",
     "pagedPool": "Pool paginé",
     "nonPagedPool": "Pool non paginé",
