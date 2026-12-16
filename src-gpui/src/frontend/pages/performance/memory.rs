@@ -246,9 +246,10 @@ impl Desktop {
             ),
         ];
         if let Some(page_file) = sys.page_file {
+            // RAM as read; limit minus page file mixes two calls a resize can fall between.
             committed_hint.push(tr!(
                 "performance.memory.commitLimitSplit",
-                memory = amount(sys.commit_limit.saturating_sub(page_file.size)),
+                memory = amount(sys.mem_total),
                 file = amount(page_file.size)
             ));
         }
