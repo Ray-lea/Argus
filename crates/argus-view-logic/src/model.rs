@@ -251,8 +251,13 @@ pub(super) fn subprocess_static_role(p: &ProcessRow) -> Option<String> {
         .and_then(subprocess_role_text)
 }
 /// The text beside a process titled by its executable name or WebView2 host.
-pub(super) fn process_detail(p: &ProcessRow) -> String {
-    match subprocess_label(p).or_else(|| web_role(p)) {
+pub(super) fn process_detail(p: &ProcessRow, for_width: bool) -> String {
+    let label = if for_width {
+        subprocess_static_role(p)
+    } else {
+        subprocess_label(p)
+    };
+    match label.or_else(|| web_role(p)) {
         Some(role) => format!("{} · {role}", p.name),
         None if web_title(p).is_some() => p.name.as_ref().to_owned(),
         None => p.description.as_deref().unwrap_or("").to_owned(),

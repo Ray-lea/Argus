@@ -389,15 +389,35 @@ mod parse {
 #[cfg(any(windows, test))]
 use parse::{HostWorkUnits, parse_perf_block};
 
-/// Parses a Chromium- or Gecko-based subprocess role from its command line.
-/// Returns `None` for non-browser processes and main browser processes
-/// (the latter are inferred when they own same-name subprocesses).
+/// Parses a standalone command line. The collector also knows the actual
+/// image name, which is more reliable than argv[0].
 pub fn parse_role(command_line: &str) -> Option<SubprocessRole> {
+    parse_image_role(None, command_line)
+}
+
+pub(crate) fn parse_image_role(image: Option<&str>, command_line: &str) -> Option<SubprocessRole> {
+    if !command_line.contains("--type=") && !command_line.contains("-contentproc") {
+        return None;
+    }
     let args = split_command_line(command_line);
     if args.len() <= 1 {
         return None;
     }
 
+    let name = image.unwrap_or(&args[0]).rsplit(['/', '\\']).next()?;
+    let known_chromium = [
+        "chrome.exe",
+        "chromium.exe",
+        "msedge.exe",
+        "msedgewebview2.exe",
+        "brave.exe",
+        "vivaldi.exe",
+        "opera.exe",
+        "opera_gx.exe",
+        "electron.exe",
+    ]
+    .iter()
+    .any(|exe| name.eq_ignore_ascii_case(exe));
     // Chromium switches appear before `--`.
     let before_sep = args.iter().skip(1).take_while(|a| a.as_str() != "--");
     let mut proc_type: Option<&str> = None;
@@ -405,6 +425,8 @@ pub fn parse_role(command_line: &str) -> Option<SubprocessRole> {
     let mut extension_process = false;
     let mut has_contentproc = false;
     let mut duplicate_type = false;
+    let mut chromium_hint = false;
+    let mut gecko_hint = false;
 
     for arg in before_sep {
         if let Some(value) = arg.strip_prefix("--type=") {
@@ -419,10 +441,32 @@ pub fn parse_role(command_line: &str) -> Option<SubprocessRole> {
             extension_process = true;
         } else if arg == "-contentproc" {
             has_contentproc = true;
+        } else if matches!(arg.as_str(), "-parentBuildID" | "-ipcHandle") {
+            gecko_hint = true;
+        } else if arg.starts_with("--mojo-platform-channel-handle=")
+            || arg.starts_with("--renderer-client-id=")
+            || arg.starts_with("--gpu-preferences=")
+            || arg.starts_with("--field-trial-handle=")
+            || arg.starts_with("--embedded-browser-webview=")
+            || arg.starts_with("--initial-client-data=")
+        {
+            chromium_hint = true;
         }
     }
 
-    if !duplicate_type && let Some(kind) = proc_type {
+    if duplicate_type {
+        return None;
+    }
+    if let Some(kind) = proc_type {
+        // Custom Chromium shells and Electron applications have arbitrary
+        // image names. Require a second engine-specific switch in that case.
+        if !(known_chromium
+            || chromium_hint
+            || (kind == "renderer" && extension_process)
+            || (kind == "utility" && utility_sub_type.is_some_and(|s| s.contains(".mojom."))))
+        {
+            return None;
+        }
         return Some(match kind {
             "renderer" if extension_process => SubprocessRole::Extension,
             "renderer" => SubprocessRole::Renderer,
@@ -445,7 +489,7 @@ pub fn parse_role(command_line: &str) -> Option<SubprocessRole> {
         });
     }
 
-    if has_contentproc {
+    if has_contentproc && (gecko_hint || name.eq_ignore_ascii_case("firefox.exe")) {
         // Gecko child processes pass `-contentproc` and place the process type
         // as the final argument (`tab`, `gpu`, `socket`, `rdd`, `utility`, `gmplugin`).
         return match args.last().map(String::as_str) {
@@ -518,21 +562,16 @@ fn split_command_line(line: &str) -> Vec<String> {
 #[cfg(windows)]
 mod native {
     use std::collections::HashMap;
-    use std::sync::mpsc::SyncSender;
-    use std::sync::{Arc, Mutex, PoisonError};
-    use std::time::{Duration, Instant};
 
-    use windows::Win32::Foundation::{ERROR_NOT_ENOUGH_MEMORY, FILETIME, HANDLE};
+    use windows::Win32::Foundation::{ERROR_NOT_ENOUGH_MEMORY, HANDLE};
     use windows::Win32::System::Performance::{
         PERF_COUNTER_IDENTIFIER, PERF_DATA_HEADER, PERF_WILDCARD_COUNTER, PerfAddCounters,
         PerfCloseQueryHandle, PerfOpenQueryHandle, PerfQueryCounterData,
     };
-    use windows::Win32::System::SystemInformation::GetSystemTimePreciseAsFileTime;
     use windows::core::{GUID, PCWSTR};
 
     use super::{HostWorkUnits, parse_perf_block};
-    use crate::identity::NtBirthTicks;
-    use crate::util::{AlignedBuf, filetime_ticks};
+    use crate::util::AlignedBuf;
 
     /// `{DD36A036-C923-4794-B696-70577630B5CF}`: Windows `Work Unit` counter set.
     const WORK_UNIT_GUID: GUID = GUID::from_u128(0xdd36a036_c923_4794_b696_70577630b5cf);
@@ -540,40 +579,14 @@ mod native {
     const MIN_BUFFER_BYTES: usize = 64 * 1024;
     const MAX_BUFFER_BYTES: usize = 16 * 1024 * 1024;
     const SHRINK_WINDOW_READS: u8 = 16;
-    /// Refresh cadence on the reader thread: close to the default 1 s tick
-    /// while skipping redundant reads during rapid sampling bursts.
-    const REFRESH: Duration = Duration::from_millis(950);
 
-    /// Snapshot returned by the background `Work Unit` reader.
-    #[derive(Debug, Clone)]
-    pub(crate) struct WorkUnitReading {
-        /// Wall-clock FILETIME captured right before `PerfQueryCounterData`.
-        pub(crate) started_ticks: NtBirthTicks,
-        /// Monotonic timestamp captured right before `PerfQueryCounterData`.
-        pub(crate) started_at: Instant,
-        pub(crate) by_host: HashMap<u32, HostWorkUnits>,
-    }
-
-    impl Default for WorkUnitReading {
-        fn default() -> Self {
-            Self {
-                started_ticks: NtBirthTicks(0),
-                started_at: Instant::now(),
-                by_host: HashMap::new(),
-            }
-        }
-    }
-
-    struct PerfQuery {
+    pub(super) struct PerfQuery {
         handle: HANDLE,
         buf: AlignedBuf,
     }
 
-    // PerfLib V2 query handles are accessed exclusively from one thread at a time.
-    unsafe impl Send for PerfQuery {}
-
     impl PerfQuery {
-        fn open() -> Option<Self> {
+        pub(super) fn open() -> Option<Self> {
             let mut handle = HANDLE::default();
             let status = unsafe { PerfOpenQueryHandle(PCWSTR::null(), &mut handle) };
             if status != 0 || handle.is_invalid() {
@@ -616,11 +629,7 @@ mod native {
             })
         }
 
-        fn read(&mut self) -> Option<WorkUnitReading> {
-            let started_at = Instant::now();
-            let ft: FILETIME = unsafe { GetSystemTimePreciseAsFileTime() };
-            let started_ticks = NtBirthTicks(filetime_ticks(ft));
-
+        pub(super) fn read(&mut self) -> Option<HashMap<u32, HostWorkUnits>> {
             for _ in 0..2 {
                 let mut needed = 0u32;
                 let cap = self.buf.len().min(u32::MAX as usize) as u32;
@@ -644,11 +653,7 @@ mod native {
                             SHRINK_WINDOW_READS,
                         );
                     }
-                    return Some(WorkUnitReading {
-                        started_ticks,
-                        started_at,
-                        by_host,
-                    });
+                    return Some(by_host);
                 }
                 if status == ERROR_NOT_ENOUGH_MEMORY.0 {
                     let want = needed as usize;
@@ -673,80 +678,12 @@ mod native {
             }
         }
     }
-
-    /// Non-blocking reader for Windows `Work Unit` performance counters.
-    ///
-    /// PerfLib V2 queries talk to registered user-mode providers and have no
-    /// caller-controlled timeout, so after an initial startup read every
-    /// refresh runs on a dedicated thread; sampling takes the latest snapshot
-    /// without waiting.
-    pub(crate) struct WorkUnitTracker {
-        latest: Arc<Mutex<Arc<WorkUnitReading>>>,
-        ask: Option<SyncSender<()>>,
-        asked: Instant,
-    }
-
-    impl WorkUnitTracker {
-        pub(crate) fn new() -> Self {
-            let Some(mut query) = PerfQuery::open() else {
-                return Self {
-                    latest: Arc::new(Mutex::new(Arc::new(WorkUnitReading::default()))),
-                    ask: None,
-                    asked: Instant::now(),
-                };
-            };
-            let first = query.read().unwrap_or_default();
-            let latest = Arc::new(Mutex::new(Arc::new(first)));
-            let (ask, asks) = std::sync::mpsc::sync_channel::<()>(1);
-            let shared = latest.clone();
-            let ask = std::thread::Builder::new()
-                .name("argus-work-units".into())
-                .spawn(move || {
-                    for () in asks {
-                        if let Some(reading) = query.read() {
-                            let mut guard = shared.lock().unwrap_or_else(PoisonError::into_inner);
-                            // Reuse unchanged `Arc<str>` titles when host units match.
-                            let mut reading = reading;
-                            for (pid, next) in &mut reading.by_host {
-                                if let Some(prev) = guard.by_host.get(pid)
-                                    && prev.units == next.units
-                                {
-                                    next.units = prev.units.clone();
-                                }
-                            }
-                            *guard = Arc::new(reading);
-                        }
-                    }
-                })
-                .ok()
-                .map(|_| ask);
-            Self {
-                latest,
-                ask,
-                asked: Instant::now(),
-            }
-        }
-
-        /// Returns the latest reading and schedules a background refresh when
-        /// `REFRESH` has elapsed and the window is not hidden in the background.
-        pub(crate) fn sample(&mut self, background: bool) -> Arc<WorkUnitReading> {
-            if !background && let Some(ask) = &self.ask {
-                let now = Instant::now();
-                if now.saturating_duration_since(self.asked) >= REFRESH {
-                    let _ = ask.try_send(());
-                    self.asked = now;
-                }
-            }
-            self.latest
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .clone()
-        }
-    }
 }
 
 #[cfg(windows)]
-pub(crate) use native::WorkUnitTracker;
+mod reader;
+#[cfg(windows)]
+pub(crate) use reader::WorkUnitTracker;
 
 #[cfg(test)]
 mod tests {
@@ -877,6 +814,37 @@ mod tests {
         for len in 0..raw.len() {
             let _ = parse_perf_block(&raw[..len]);
         }
+    }
+
+    #[test]
+    fn generic_type_switches_require_evidence_of_a_browser_engine() {
+        assert_eq!(parse_role("probe.exe --type=utility"), None);
+        assert_eq!(parse_role("export.exe --type=renderer --lang=en-US"), None);
+        assert_eq!(
+            parse_role("probe.exe --type=utility -- --utility-sub-type=audio.mojom.AudioService"),
+            None
+        );
+        assert_eq!(
+            parse_image_role(Some("probe.exe"), "chrome.exe --type=utility"),
+            None
+        );
+        assert_eq!(parse_role("probe.exe -contentproc tab"), None);
+        assert_eq!(
+            parse_role("Contoso.exe --type=renderer --renderer-client-id=2"),
+            Some(SubprocessRole::Renderer)
+        );
+        assert_eq!(
+            parse_role("Contoso.exe --type=utility --utility-sub-type=audio.mojom.AudioService"),
+            Some(SubprocessRole::Audio)
+        );
+        assert_eq!(
+            parse_role("Contoso.exe -contentproc -parentBuildID 123 tab"),
+            Some(SubprocessRole::Renderer)
+        );
+        assert_eq!(
+            parse_image_role(Some("CHROME.EXE"), "launcher --type=utility"),
+            Some(SubprocessRole::Utility)
+        );
     }
 
     #[test]

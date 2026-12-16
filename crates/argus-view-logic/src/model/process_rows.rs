@@ -359,11 +359,9 @@ pub(super) fn group_rows(
             && let Some(sub) = p.subprocess.as_deref()
             && let Some(label) = subprocess_label(p)
         {
-            // In tree view, child subprocesses display their task/role directly.
-            // In flat list view (depth == 0), live non-host Work Units (tabs,
-            // extensions, subframes, utilities, GPU) also surface directly while
-            // main browser hosts and generic fallback roles keep the app title.
-            if depth > 0 || (!sub.work_units.is_empty() && !sub.is_browser_host()) {
+            // A browser launched by another application is still the host,
+            // even several levels down the process tree.
+            if !sub.is_browser_host() && (depth > 0 || !sub.work_units.is_empty()) {
                 return Row::labeled(Arc::clone(snapshot), idx, depth, label, name.to_owned());
             }
             let primary = service_title(p, options.hosted).unwrap_or_else(|| title(p));
@@ -377,14 +375,7 @@ pub(super) fn group_rows(
         }
         let primary = service_title(p, options.hosted).unwrap_or_else(|| title(p));
         let detail = if p.web_view.is_some() {
-            if options.open {
-                match web_role(p) {
-                    Some(role) => format!("{name} · {role}"),
-                    None => name.to_owned(),
-                }
-            } else {
-                process_detail(p)
-            }
+            process_detail(p, options.open)
         } else if primary != name {
             name.to_owned()
         } else {
@@ -455,7 +446,7 @@ pub(super) fn group_rows(
                     let detail = if first.web_view.is_none() {
                         detail
                     } else {
-                        process_detail(first)
+                        process_detail(first, options.open)
                     };
                     let mut row = Row::labeled(Arc::clone(snapshot), first_idx, 0, label, detail);
                     // An app of one process unfolds to its windows.
@@ -1522,6 +1513,16 @@ mod tests {
                     "subprocess": {"role": "extension"}
                 }),
             ),
+            process(1, 0, 1, "launcher", 0.),
+            with(
+                process(30, 1, 6, "msedgewebview2", 0.),
+                json!({
+                    "webView": {"browserPid": 30, "hostName": "Contoso", "role": "renderer"},
+                    "subprocess": {
+                        "workUnits": [{"kind": 1005, "title": "Embedded document"}]
+                    }
+                }),
+            ),
         ]);
 
         // Apps view: group header stays the browser name; expanded children show tasks/roles.
@@ -1544,9 +1545,10 @@ mod tests {
         assert_eq!(by_pid(12).detail, "msedge.exe");
         assert_ne!(by_pid(21).title, "chrome.exe");
         assert_eq!(by_pid(21).detail, "chrome.exe");
+        assert!(by_pid(30).detail.contains("Embedded document"));
 
-        // Tree view: root keeps browser description; children show their task/role.
-        let tree_expanded: HashSet<String> = ["10:1".into(), "20:4".into()].into();
+        // Both kinds of host keep the app name under a launcher.
+        let tree_expanded: HashSet<String> = ["1:1".into(), "10:1".into(), "20:4".into()].into();
         let hosted = HashMap::new();
         let none = HashSet::new();
         let tree = process_rows(
@@ -1568,6 +1570,8 @@ mod tests {
             },
         );
         let t_by_pid = |pid: u32| tree.iter().find(|r| r.pid() == Some(pid)).unwrap();
+        assert_eq!(t_by_pid(10).depth, 1);
+        assert_eq!(t_by_pid(20).depth, 1);
         assert_eq!(t_by_pid(10).title, "Contoso Browser");
         assert!(t_by_pid(10).detail.contains("Browser"));
         assert_eq!(t_by_pid(12).title, "Extension: Contoso Adblock");
@@ -1612,7 +1616,8 @@ mod tests {
         assert!(
             measured
                 .iter()
-                .all(|r| !r.title.contains("Extension: Contoso Adblock"))
+                .all(|r| !r.title.contains("Extension: Contoso Adblock")
+                    && !r.detail.contains("Embedded document"))
         );
     }
 }

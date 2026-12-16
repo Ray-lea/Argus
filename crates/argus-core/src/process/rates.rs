@@ -380,6 +380,9 @@ impl ProcessTracker {
                 ..Default::default()
             }
         });
+        // Keep live titles out of both row caches. Even when the process
+        // query stalls, an expired browser reading must leave the display.
+        self.attach_subprocesses(&mut rows);
         if self.extra != ExtraCounters::Off {
             let now = ticks_to_unix_ms(filetime_ticks(unsafe { GetSystemTimePreciseAsFileTime() }));
             count_lineage(&mut rows, now, unsafe { GetTickCount64() });
@@ -401,7 +404,6 @@ impl ProcessTracker {
                 }
             }
         }
-        let work_units = self.work_units.sample(self.background);
         let (queried, poll_started) = match self.query.as_mut() {
             Some(query) => query.read_with_start(logical_cpus),
             None => (None, Instant::now()),
@@ -856,89 +858,6 @@ impl ProcessTracker {
         if self.webviews.capacity() > (self.webviews.len() + 8) * 2 {
             self.webviews.shrink_to(self.webviews.len() + 8);
         }
-        // Populate subprocess descriptions (live Work Units + command-line fallback role).
-        let mut browser_parents: std::collections::HashSet<Instance> =
-            std::collections::HashSet::new();
-        for row in &rows {
-            let Some(&created) = self.by_pid.get(&row.pid) else {
-                continue;
-            };
-            let key = (row.pid, created);
-            let role = {
-                let Some(entry) = self.tracked.get_mut(&key) else {
-                    continue;
-                };
-                if entry.cmd_role.is_none()
-                    && let Some(line) = entry.facts.command_line.as_deref()
-                {
-                    entry.cmd_role = Some(work_units::parse_role(line));
-                }
-                entry.cmd_role.flatten()
-            };
-            if role.is_some()
-                && row.ppid != 0
-                && row.ppid != row.pid
-                && let Some(&parent_created) = self.by_pid.get(&row.ppid)
-                && parent_created <= created
-                && let Some(parent) = self.tracked.get(&(row.ppid, parent_created))
-                && parent.session == row.session_id
-                && parent.name.eq_ignore_ascii_case(&row.name)
-            {
-                browser_parents.insert((row.ppid, parent_created));
-            }
-        }
-        for row in &mut rows {
-            let Some(&created) = self.by_pid.get(&row.pid) else {
-                continue;
-            };
-            let key = (row.pid, created);
-            let units = (row.threads > 0)
-                .then(|| work_units.by_host.get(&row.pid))
-                .flatten()
-                .filter(|host| {
-                    let Some(entry) = self.tracked.get(&key) else {
-                        return false;
-                    };
-                    let predates = created <= work_units.started_ticks
-                        || entry.first_seen <= work_units.started_at;
-                    if !predates {
-                        return false;
-                    }
-                    if host.owner_pid != 0
-                        && host.owner_pid != row.pid
-                        && let Some(&owner_created) = self.by_pid.get(&host.owner_pid)
-                        && let Some(owner) = self.tracked.get(&(host.owner_pid, owner_created))
-                    {
-                        return owner.session == entry.session;
-                    }
-                    true
-                })
-                .map(|host| host.units.as_slice())
-                .unwrap_or(&[]);
-            let Some(entry) = self.tracked.get_mut(&key) else {
-                continue;
-            };
-            let role = entry.cmd_role.flatten().or_else(|| {
-                browser_parents
-                    .contains(&key)
-                    .then_some(SubprocessRole::Browser)
-            });
-            if units.is_empty() && role.is_none() {
-                entry.subprocess = None;
-                continue;
-            }
-            let unchanged = entry
-                .subprocess
-                .as_deref()
-                .is_some_and(|prev| prev.role == role && prev.work_units.as_slice() == units);
-            if !unchanged {
-                entry.subprocess = Some(Arc::new(SubprocessInfo {
-                    work_units: units.to_vec(),
-                    role,
-                }));
-            }
-            row.subprocess = entry.subprocess.clone();
-        }
         if elapsed.is_some()
             && let Some(capacity) = self.cycle_clock.capacity(
                 clock,
@@ -988,6 +907,97 @@ impl ProcessTracker {
         memory::CANDIDATES.publish(paths);
         memory::ROWS.publish(Estimate::vector(&self.last_rows));
         rows
+    }
+
+    fn attach_subprocesses(&mut self, rows: &mut [ProcessRow]) {
+        let Some((snapshot, _)) = self.counted else {
+            return;
+        };
+        // Request the next read only after observing process instances.
+        let reading = self.work_units.sample(self.background);
+        let instance = |row: &ProcessRow| {
+            let &created = self.by_pid.get(&row.pid)?;
+            (!row.counters_pending && row.threads > 0 && created.to_birth_ms() == row.create_time)
+                .then_some((row.pid, created))
+        };
+        let mut browser_parents = std::collections::HashSet::new();
+        for row in rows.iter() {
+            let Some(key) = instance(row) else {
+                continue;
+            };
+            let Some(entry) = self.tracked.get_mut(&key) else {
+                continue;
+            };
+            if entry.cmd_role.is_none()
+                && let Some(line) = entry.facts.command_line.as_deref()
+            {
+                entry.cmd_role = Some(work_units::parse_image_role(Some(&entry.name), line));
+            }
+            if entry.cmd_role.flatten().is_some()
+                && row.ppid != 0
+                && row.ppid != row.pid
+                && let Some(&parent_created) = self.by_pid.get(&row.ppid)
+                && parent_created <= key.1
+                && let Some(parent) = self.tracked.get(&(row.ppid, parent_created))
+                && parent.session == row.session_id
+                && parent.name.eq_ignore_ascii_case(&row.name)
+            {
+                browser_parents.insert((row.ppid, parent_created));
+            }
+        }
+        for row in rows {
+            let Some(key) = instance(row) else {
+                continue;
+            };
+            let units = reading
+                .and_then(|reading| {
+                    let host = reading.by_host.get(&row.pid)?;
+                    let entry = self.tracked.get(&key)?;
+                    let held = entry.handle.is_some();
+                    if (!held && row.sample_reused)
+                        || !reading.covers(entry.first_seen, held, snapshot)
+                        || entry
+                            .sequence_number
+                            .zip(row.sequence_number)
+                            .is_some_and(|(a, b)| a != b)
+                    {
+                        return None;
+                    }
+                    if host.owner_pid != 0
+                        && host.owner_pid != row.pid
+                        && let Some(&owner_created) = self.by_pid.get(&host.owner_pid)
+                        && let Some(owner) = self.tracked.get(&(host.owner_pid, owner_created))
+                        && owner.session != entry.session
+                    {
+                        return None;
+                    }
+                    Some(host.units.as_slice())
+                })
+                .unwrap_or_default();
+            let Some(entry) = self.tracked.get_mut(&key) else {
+                continue;
+            };
+            let role = entry.cmd_role.flatten().or_else(|| {
+                browser_parents
+                    .contains(&key)
+                    .then_some(SubprocessRole::Browser)
+            });
+            if units.is_empty() && role.is_none() {
+                entry.subprocess = None;
+                continue;
+            }
+            let unchanged = entry
+                .subprocess
+                .as_deref()
+                .is_some_and(|prev| prev.role == role && prev.work_units.as_slice() == units);
+            if !unchanged {
+                entry.subprocess = Some(Arc::new(SubprocessInfo {
+                    work_units: units.to_vec(),
+                    role,
+                }));
+            }
+            row.subprocess = entry.subprocess.clone();
+        }
     }
 }
 
