@@ -1429,20 +1429,14 @@ impl Desktop {
             .unwrap_or(self.perf.history.view)
     }
 
-    fn history_trend_of(&self, lane: &state::Lane) -> &'static str {
-        self.history_reading(&lane.reading)
-            .and_then(|reading| reading.process)
-            .unwrap_or("cpu")
-    }
-
+    /// The table's trend follows the topmost lane.
     fn history_trend_key(&self) -> &'static str {
         self.perf
             .history
             .live_lanes()
             .next()
             .and_then(|lane| self.history_reading(&lane.reading))
-            .and_then(|reading| reading.process)
-            .unwrap_or("cpu")
+            .map_or("cpu", |reading| reading.trend)
     }
 
     fn history_ask_table(&mut self, window: &mut Window, cx: &mut Context<Self>) {

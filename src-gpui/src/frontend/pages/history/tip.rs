@@ -55,23 +55,17 @@ fn sample_kind(span: i64) -> String {
     }
 }
 
-impl Desktop {
-    /// The trend column follows the topmost lane's reading.
-    /// The process value that goes with a lane's reading (the tooltip ranks by it).
-    /// What a lane's tooltip lists: the processes by the reading's share of
-    /// each, the programs by their processes for the process count, nothing
-    /// for readings no process adds to (a battery's charge, a temperature):
-    /// ranked by CPU instead, they read as their cause.
-    fn history_tip_list(&self, lane: &state::Lane) -> TipList {
-        match self.history_reading(&lane.reading) {
-            Some(reading) if reading.id == "processes" => TipList::Programs,
-            Some(reading) => reading.process.map_or(TipList::Nothing, TipList::Processes),
-            None => TipList::Nothing,
+impl Reading {
+    fn tip_list(&self) -> TipList {
+        if self.id == "processes" {
+            TipList::Programs
+        } else {
+            self.process.map_or(TipList::Nothing, TipList::Processes)
         }
     }
+}
 
-    /// The five processes busiest by `key` at point `index`, by name, once
-    /// their answer for that point is in.
+impl Desktop {
     /// The processes the tooltip lists, busiest by `key` first: the point's
     /// under the pointer, or while they are asked for, the last point's. The
     /// list keeps its rows as the pointer moves, rather than emptying for a
@@ -150,7 +144,8 @@ impl Desktop {
             .lanes
             .iter()
             .find(|l| l.id == hover.lane)
-            .map_or(TipList::Nothing, |lane| self.history_tip_list(lane));
+            .and_then(|lane| self.history_reading(&lane.reading))
+            .map_or(TipList::Nothing, Reading::tip_list);
         // Buckets use a range table, except when the list counts processes by program.
         let frame_of = point.1 <= FRAME || points.single(index) || list == TipList::Programs;
         let frame = points.frame[index];
@@ -191,15 +186,7 @@ impl Desktop {
                 window,
                 cx,
             );
-        } else {
-            let lane = self
-                .perf
-                .history
-                .lanes
-                .iter()
-                .find(|l| l.id == hover.lane)
-                .cloned();
-            let trend = lane.map_or("cpu", |lane| self.history_trend_of(&lane));
+        } else if let TipList::Processes(trend) = list {
             self.request(
                 crate::app_command::AppCommand::HistoryTable {
                     from: point.0,
@@ -305,13 +292,12 @@ impl Desktop {
                     with_offset(time, start, self.history_offsets_differ() && !split),
                     kind,
                 ));
-                let mut readings = vec![self.history_reading(&lane.reading)];
-                readings.push(
-                    lane.overlay
-                        .as_deref()
-                        .and_then(|id| self.history_reading(id)),
-                );
-                for reading in readings.into_iter().flatten() {
+                let primary = self.history_reading(&lane.reading);
+                let overlay = lane
+                    .overlay
+                    .as_deref()
+                    .and_then(|id| self.history_reading(id));
+                for reading in [primary, overlay].into_iter().flatten() {
                     let value = reading
                         .value(points, index)
                         .map(|v| reading.format(v, bits))
@@ -422,11 +408,9 @@ impl Desktop {
                         .child(div().size(px(16.)).flex_shrink_0())
                         .child("\u{a0}")
                 };
-                match self.history_tip_list(lane) {
+                match primary.map_or(TipList::Nothing, Reading::tip_list) {
                     TipList::Processes(key) => {
-                        let adapter = self
-                            .history_reading(&lane.reading)
-                            .and_then(|reading| reading.adapter.as_deref());
+                        let adapter = primary.and_then(|reading| reading.adapter.as_deref());
                         let (ranked, all_adapters) = self.history_tip_ranking(key, adapter);
                         let mut column = list();
                         if all_adapters {
@@ -579,7 +563,71 @@ impl Desktop {
 
 #[cfg(test)]
 mod tests {
-    use super::cadence_ms;
+    use super::super::readings::{Channel, catalogue, watch_catalogue};
+    use super::{TipList, cadence_ms};
+    use crate::frontend::theme::Palette;
+
+    #[test]
+    fn only_matching_process_metrics_get_a_tooltip_list() {
+        crate::catalog::register();
+        let channels = [
+            "disk.0.read",
+            "disk.0.write",
+            "nic.1.receive",
+            "nic.1.send",
+            "gpu.2.util",
+            "gpu.2.dedicated",
+            "gpu.2.shared",
+            "gpu.2.temp",
+            "gpu.2.power",
+            "gpu.2.clock",
+            "gpu.2.fan",
+        ]
+        .map(|key| Channel {
+            key: key.into(),
+            ..Default::default()
+        });
+        let palette = Palette::default();
+        let readings = catalogue(&channels, &palette, None);
+        let reading = |id: &str| readings.iter().find(|r| r.id == id).unwrap();
+        for (id, key) in [
+            ("cpu", "cpu"),
+            ("memUsed", "mem"),
+            ("disk", "disk"),
+            ("network", "net"),
+            ("gpu", "gpu"),
+            ("gpu.2.util", "gpu"),
+        ] {
+            assert_eq!(reading(id).tip_list(), TipList::Processes(key), "{id}");
+        }
+        assert_eq!(reading("processes").tip_list(), TipList::Programs);
+        for (id, trend) in [
+            ("memCompressed", "mem"),
+            ("commitUsed", "mem"),
+            ("memCached", "mem"),
+            ("pagedPool", "mem"),
+            ("nonpagedPool", "mem"),
+            ("cpuKernel", "cpu"),
+            ("cpuClock", "cpu"),
+            ("cpuTemp", "cpu"),
+            ("cpuVoltage", "cpu"),
+            ("cpuPower", "cpu"),
+            ("disk.0", "disk"),
+            ("nic.1", "net"),
+            ("gpu.2.dedicated", "gpu"),
+            ("gpu.2.shared", "gpu"),
+            ("gpu.2.temp", "gpu"),
+            ("gpu.2.power", "gpu"),
+            ("gpu.2.clock", "gpu"),
+            ("gpu.2.fan", "gpu"),
+        ] {
+            assert_eq!(reading(id).trend, trend, "{id}");
+            assert_eq!(reading(id).tip_list(), TipList::Nothing, "{id}");
+        }
+        for r in watch_catalogue(&palette) {
+            assert_eq!(r.tip_list(), TipList::Nothing, "{}", r.id);
+        }
+    }
 
     #[test]
     fn a_sample_reads_as_its_cadence_however_early_or_late() {

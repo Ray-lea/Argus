@@ -106,8 +106,11 @@ pub(super) struct Reading {
     pub(super) total: Option<String>,
     /// Only the privileged service reads it.
     pub(super) service: bool,
-    /// The per-process value the table's trend column follows for it.
+    /// A matching per-process value for the tooltip and the dashed curve.
     pub(super) process: Option<&'static str>,
+    /// The table labels its trend separately, so it can show a related metric
+    /// even when the lane has no per-process breakdown.
+    pub(super) trend: &'static str,
     /// An adapter's utilization where the history has two or more adapters:
     /// its id (`gpu.<id>.util`), by which the tooltip ranks the processes'
     /// use of that adapter rather than of any.
@@ -154,6 +157,7 @@ impl Reading {
             total: None,
             service: false,
             process: None,
+            trend: "cpu",
             adapter: None,
             recorded: false,
             device: None,
@@ -173,6 +177,10 @@ impl Reading {
     }
     fn process(mut self, key: &'static str) -> Self {
         self.process = Some(key);
+        self.trend(key)
+    }
+    fn trend(mut self, key: &'static str) -> Self {
+        self.trend = key;
         self
     }
     fn total(mut self, key: &str) -> Self {
@@ -516,8 +524,7 @@ pub(super) fn catalogue(
         ("cpuTemp", p.temperature, Unit::Celsius, Axis::Temperature),
         ("cpuVoltage", p.cpu_e, Unit::Volts, Axis::Voltage),
     ] {
-        let mut reading =
-            Reading::new(key, short(key), long(key), Group::Cpu, color, unit, axis).process("cpu");
+        let mut reading = Reading::new(key, short(key), long(key), Group::Cpu, color, unit, axis);
         reading.service = matches!(key, "cpuTemp" | "cpuVoltage") || service(key);
         reading.recorded = has(key);
         out.push(reading);
@@ -575,7 +582,7 @@ pub(super) fn catalogue(
                 Axis::Auto
             },
         )
-        .process("mem");
+        .trend("mem");
         reading.total = total.map(str::to_owned);
         reading.recorded = has(key);
         out.push(reading);
@@ -626,7 +633,7 @@ pub(super) fn catalogue(
                 &key("write"),
                 ("history.part.read", "history.part.write"),
             )
-            .process("disk")
+            .trend("disk")
             .of_device(&name, "diskOf");
             pair.recorded = true;
             out.push(pair);
@@ -715,7 +722,7 @@ pub(super) fn catalogue(
             &format!("nic.{id}.send"),
             ("history.part.receive", "history.part.send"),
         )
-        .process("net")
+        .trend("net")
         .of_device(&name, "nicOf");
         pair.recorded = true;
         out.push(pair);
@@ -836,10 +843,14 @@ pub(super) fn catalogue(
                 unit,
                 axis,
             )
-            .process("gpu")
             .of_device(&device, text.trim_start_matches("history.device."));
             reading.total = total.map(&key);
-            reading.adapter = (part == "util" && gpus.len() > 1).then(|| id.to_owned());
+            if part == "util" {
+                reading = reading.process("gpu");
+                reading.adapter = (gpus.len() > 1).then(|| id.to_owned());
+            } else {
+                reading = reading.trend("gpu");
+            }
             reading.recorded = true;
             out.push(reading);
         }
