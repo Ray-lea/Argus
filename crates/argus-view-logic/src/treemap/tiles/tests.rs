@@ -207,3 +207,42 @@ fn grouping_by_user_gives_each_users_app_its_own_block() {
     let bob = blocks.iter().find(|b| b.members == 1).expect("bob's block");
     assert_eq!(bob.row_key, crate::model::identity(&list[2]));
 }
+
+#[test]
+fn two_users_sharing_an_app_key_get_a_block_each() {
+    // A packaged app's key is shared by every user: Alice and Bob each
+    // run two processes of the same app_id, so AppKeys gives all four the
+    // same key. Grouped by user, the list has one row per user, and the
+    // blocks must follow.
+    let session = |id, user: &str, current| argus_core::sessions::LogonSession {
+        id,
+        user: user.into(),
+        domain: "PC".into(),
+        current,
+        disconnected: false,
+    };
+    let users =
+        crate::model::UserGroups::new(&[session(1, "alice", true), session(2, "bob", false)]);
+    let mut list = Vec::new();
+    for (pid, session_id, cpu) in [(10, 1, 1.0), (11, 1, 2.0), (12, 2, 3.0), (13, 2, 4.0)] {
+        let mut p = process("app.exe", cpu, 100);
+        p.pid = pid;
+        p.app_id = Some("Contoso.App".into());
+        p.session_id = session_id;
+        list.push(p);
+    }
+    // Before grouping by user, all four are one app: one block.
+    assert_eq!(tiles(&list, Metric::Cpu).len(), 1);
+    let blocks = tiles_filtered(&list, Metric::Cpu, |_| true, |_| true, Some(&users));
+    assert_eq!(blocks.len(), 2);
+    let keys: Vec<String> = blocks.iter().map(|b| b.row_key.clone()).collect();
+    assert!(keys.contains(&crate::model::scoped_key(
+        "g:app:contoso.app",
+        "user:pc\\alice"
+    )));
+    assert!(keys.contains(&crate::model::scoped_key(
+        "g:app:contoso.app",
+        "user:pc\\bob"
+    )));
+    assert!(blocks.iter().all(|b| b.members == 2));
+}

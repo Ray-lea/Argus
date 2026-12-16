@@ -11,6 +11,8 @@ use super::*;
 
 use gpui_kit::gpui::{InteractiveElement, StatefulInteractiveElement};
 
+use super::layout::anchor_probe;
+
 use argus_view_logic::treemap as layout;
 use argus_view_logic::treemap::tiles::{self, Metric};
 
@@ -193,7 +195,10 @@ impl Desktop {
             });
         let contents: Vec<AnyElement> = views
             .iter()
-            .map(|view| self.tile(view, (panel_w, panel_h), &palette, scope, window, cx))
+            .enumerate()
+            .map(|(index, view)| {
+                self.tile(index, view, (panel_w, panel_h), &palette, scope, window, cx)
+            })
             .collect();
 
         let measured = self.process.treemap_size.clone();
@@ -261,8 +266,10 @@ impl Desktop {
     }
 
     /// One block: its name and value when they fit whole, its icon always.
+    #[allow(clippy::too_many_arguments)]
     fn tile(
         &self,
+        index: usize,
         view: &TileView,
         panel: (f32, f32),
         palette: &Palette,
@@ -375,7 +382,13 @@ impl Desktop {
                         let _ = desktop.update(app, |_, cx| cx.notify());
                     }
                 }
-            });
+            })
+            // Tests reach a block's bounds through this anchor: hover one at
+            // the panel's edge, or click it in a right-to-left interface.
+            .child(anchor_probe(
+                SharedString::from(format!("treemap-tile:{scope}:{index}")),
+                self.nav.anchors.clone(),
+            ));
 
         if !roomy {
             // Only the icon is left, as large as the block allows and centred.
