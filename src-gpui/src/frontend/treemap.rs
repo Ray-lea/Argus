@@ -89,8 +89,8 @@ impl Desktop {
         &self,
         snapshot: &argus_core::Snapshot,
         metric: Metric,
-        window: &Window,
-        cx: &Context<Self>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
     ) -> AnyElement {
         let palette = Palette::current(cx);
         // This panel's own size, as the last frame laid it out.
@@ -122,7 +122,9 @@ impl Desktop {
                     .as_deref()
                     .is_some_and(|s| s.to_lowercase().contains(&query))
         };
-        let mut views = self.treemap_tiles(snapshot, metric, &palette, &visible, &keep);
+        let users = self.user_groups();
+        let mut views =
+            self.treemap_tiles(snapshot, metric, &palette, &visible, &keep, users.as_ref());
         views = coalesce_small(views, MIN_SHARE, metric, &palette);
         let _ = laid_out;
 
@@ -174,7 +176,20 @@ impl Desktop {
                 } else {
                     format!("{}   {}", view.title, view.value)
                 };
-                (view.rect, text)
+                // The card opens inside the block, but never past the panel's
+                // right or bottom edge: the panel clips what spills out, and
+                // a block at the edge would lose the words the card is for.
+                // The card is text_xs with px_2 / py_1 and a 1px border.
+                let width =
+                    f32::from(theme::text_width(&text, theme::font(12.), window, cx).ceil()) + 24.;
+                let height = f32::from(theme::font(12.)) * 1.4 + 14.;
+                let left = (view.rect.x as f32 * panel_w + 8.)
+                    .min(panel_w - width - 4.)
+                    .max(4.);
+                let top = (view.rect.y as f32 * panel_h + 8.)
+                    .min(panel_h - height - 4.)
+                    .max(4.);
+                (left, top, text)
             });
         let contents: Vec<AnyElement> = views
             .iter()
@@ -225,12 +240,12 @@ impl Desktop {
             )
             .child(probe)
             .children(contents)
-            .when_some(card, |element, (rect, text)| {
+            .when_some(card, |element, (left, top, text)| {
                 element.child(
                     div()
                         .absolute()
-                        .left(px(rect.x as f32 * panel_w + 8.))
-                        .top(px(rect.y as f32 * panel_h + 8.))
+                        .left_at(px(left))
+                        .top(px(top))
                         .px_2()
                         .py_1()
                         .rounded(px(4.))
@@ -252,8 +267,8 @@ impl Desktop {
         panel: (f32, f32),
         palette: &Palette,
         scope: &str,
-        window: &Window,
-        cx: &Context<Self>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
     ) -> AnyElement {
         let width = view.rect.w as f32 * panel.0;
         let height = view.rect.h as f32 * panel.1;
@@ -289,10 +304,25 @@ impl Desktop {
             .is_some_and(|key| key == &view.row_key);
         let hovered = self.process.treemap_hovered.clone();
         let hover_key = format!("{scope}:{}", view.key);
+        // A selectable block is a tab stop: a focused one takes Enter or
+        // Space like a click. Neutral blocks stay out of the tab order.
+        let focus = has_row.then(|| {
+            window
+                .use_keyed_state(
+                    SharedString::from(format!("treemap-tile-focus:{scope}:{}", view.key)),
+                    cx,
+                    |_, cx| cx.focus_handle().tab_stop(true),
+                )
+                .read(cx)
+                .clone()
+        });
 
         let block = div()
             .absolute()
-            .left(px(view.rect.x as f32 * panel.0))
+            // The canvas paints in physical coordinates (left to right), so
+            // the hitbox and the card take theirs the same way: in a right-
+            // to-left interface, .left would mirror them off the colour.
+            .left_at(px(view.rect.x as f32 * panel.0))
             .top(px(view.rect.y as f32 * panel.1))
             .w(px(width.max(1.)))
             .h(px(height.max(1.)))
@@ -324,6 +354,12 @@ impl Desktop {
                 view.title, view.value
             )))
             .when(has_row, |element| element.role(Role::Button))
+            .when(!has_row, |element| element.role(Role::Group))
+            .when_some(focus, |element, handle| {
+                element
+                    .track_focus(&handle)
+                    .focus(move |style| style.border_1().border_color(palette.accent))
+            })
             .on_hover({
                 let hovered = hovered.clone();
                 let key = hover_key.clone();
@@ -419,8 +455,9 @@ impl Desktop {
         palette: &Palette,
         visible: &impl Fn(&argus_core::ProcessRow) -> bool,
         keep: &impl Fn(&argus_core::ProcessRow) -> bool,
+        users: Option<&argus_view_logic::model::UserGroups>,
     ) -> Vec<TileView> {
-        let blocks = tiles::tiles_filtered(&snapshot.processes, metric, visible, keep);
+        let blocks = tiles::tiles_filtered(&snapshot.processes, metric, visible, keep, users);
         // The machine's own totals ignore the search: what the filtered-out
         // processes use is still in use, so it belongs to Idle / Unattributed
         // rather than making them grow.
@@ -487,6 +524,15 @@ impl Desktop {
                         glyph: None,
                         rect: layout::Rect::default(),
                     });
+                } else if attributed > 100. {
+                    // Some samples charge more than a machine's worth (two
+                    // rows of 60%): scale every share to the whole so a
+                    // block's area and its label agree.
+                    let factor = 100. / attributed;
+                    for view in &mut views {
+                        view.weight *= factor;
+                        view.value = format!("{}%", theme::cpu(view.weight));
+                    }
                 }
             }
             Metric::Memory => {
@@ -495,13 +541,19 @@ impl Desktop {
                 let used = (total - available).max(0.);
                 if total > 0. {
                     // Shared pages are counted twice across programs, so the
-                    // shares may claim more than the machine holds: scale them.
-                    if attributed > used && used > 0. {
+                    // shares may claim more than the machine holds: scale
+                    // them. The same holds when no memory is in use: a zero
+                    // budget scales every share to zero, and the idle block
+                    // then takes the whole panel.
+                    if attributed > used {
                         let factor = used / attributed;
                         for view in &mut views {
                             view.weight *= factor;
                             view.value = theme::memory(view.weight);
                         }
+                        // A zero budget leaves nothing to draw (and nothing
+                        // to count in Other): drop the empty blocks.
+                        views.retain(|view| view.weight > 0.);
                     } else if attributed < used {
                         let rest = used - attributed;
                         if rest > 0. {
