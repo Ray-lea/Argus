@@ -646,7 +646,10 @@ mod tests {
                 },
             ]
         );
-        assert!(link(&config).is_some(), "PCIe cap reached through backward link");
+        assert!(
+            link(&config).is_some(),
+            "PCIe cap reached through backward link"
+        );
 
         // Now turn 0x40 back to 0x80: cycle must stop after the three unique entries.
         config[0x41] = 0x80;
@@ -822,8 +825,14 @@ mod tests {
         assert!(aer_status.has_uncorrectable());
         assert!(aer_status.has_correctable());
         assert_eq!(aer_status.first_error_pointer, 14);
-        assert_eq!(aer_status.correctable_labels(), vec!["Receiver Error", "Bad TLP"]);
-        assert_eq!(aer_status.uncorrectable_labels(), vec!["Completion Timeout"]);
+        assert_eq!(
+            aer_status.correctable_labels(),
+            vec!["Receiver Error", "Bad TLP"]
+        );
+        assert_eq!(
+            aer_status.uncorrectable_labels(),
+            vec!["Completion Timeout"]
+        );
 
         assert_eq!(decoded.resizable_bars.len(), 1);
         let rebar = decoded.resizable_bars[0];
