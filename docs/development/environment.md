@@ -28,6 +28,7 @@
 | `ARGUS_GPUI_COMPOSED_PRESENT` | 设置即开启 | 每帧复制到 DirectComposition 位图后提交，不翻转交换链，见[窗口外观](../design/window.md) |
 | `ARGUS_GPUI_USE_DWM_FLUSH` | 设置即开启 | 显示同步改用 `DwmFlush`，不使用合成器时钟 |
 | `ARGUS_GPUI_DEFER_RESIZE_PAINT` | 设置即开启 | 窗口缩放时不预先绘制新尺寸，恢复为 `WM_SIZE` 之后才绘制 |
+| `ARGUS_GPUI_TEST_OUTPUTLESS_RESIZE` | 设置即开启 | 仅带 `--test` 的实例使用无显示输出显卡的窗口缩放路径，验证大幅缩放时的缓冲区调整时机 |
 | `ARGUS_GPUI_DISABLE_CHART_LAYERS` | 设置即开启 | 关闭图表合成图层，曲线经交换链逐帧绘制 |
 | `ARGUS_GPUI_DISABLE_CHART_BACKDROP_CACHE` | 设置即开启 | 填充曲线不交给合成图层，在窗口内逐帧合成 |
 | `ARGUS_GPUI_DISABLE_SCENE_CACHE` | 设置即开启 | 关闭静态画面缓存与局部绘制，每帧完整绘制；滚动复制随之关闭 |

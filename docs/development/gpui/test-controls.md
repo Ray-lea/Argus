@@ -4,6 +4,8 @@
 
 核对曲线的实际呈现路径时，可把布局回执与 `ARGUS_GPUI_CHART_DECISIONS` 的渲染器事件对齐，见[帧跟踪记录](../performance/frame-trace.md#前景与表面回收)。
 
+带 `--test` 的实例可设置 `ARGUS_GPUI_TEST_OUTPUTLESS_RESIZE` 验证无显示输出显卡的缩放路径，见[帧跟踪记录](../performance/frame-trace.md#帧跟踪记录)。
+
 步骤的 `control` 向测试实例发送控制，写法见[步骤的键](verification.md#步骤的键)。一个控制是一个 JSON 对象，可同时带多个键；未知的键被忽略，不报错。以下各节按类别列出控制，表格之后是取值与限制。
 
 同一控制中各键的处理顺序由程序固定，与书写顺序无关。检查类的键（`inspectLayout` 等）先于同一控制中的 `data`、`sample`、`page` 和 `theme` 处理，因此核对结果时，把检查放在改动之后的步骤里。顺序即 `src-gpui/src/frontend/test_control.rs` 中 `Desktop::test_control` 依次调用各组键的顺序，各组的实现在 `test_control/` 下按类别分文件。
@@ -140,7 +142,7 @@
 - `resolve`：`{ "command", "ok", "value", "args"?, "cache"? }`，经正常的完成路径更新界面。成功时，`value` 按该命令的回复类型解码，省略的字段取类型的默认值；无返回值的命令只接受 `null`。
 - `hold` 能挂起的命令限于步骤文件用到的那些，见 `src-gpui/src/app_command.rs` 的 `AppCommand::from_test_control`。没有同名命令等待时，`resolve` 就地构造的命令同样限于这些；界面自己发出、正在等待的命令都可由 `resolve` 完成。
 - 需要挂起或构造其他命令时，在该函数中加入它，单元测试核对步骤文件里的每条命令都能构造。命令不在其中时，测试实例输出 `ui-control-refused` 并忽略该键。
-- `restored`：`{ "from", "firstShow", "awayMs" }`，用于核对页面策略。
+- `restored`：`{ "from", "firstShow", "awayMs", "backgroundIntervalMs" }`，用于核对页面策略和恢复提示。`backgroundIntervalMs` 为后台实际采用的统一采样间隔，缺省时不提示。
 - `chartTime`：数值，输出 `ui-chart-step`。
 - `freezeChartGroups`：组为 `vitals`、`details`、`other`。
 
