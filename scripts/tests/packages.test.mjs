@@ -60,7 +60,7 @@ function sampleWingetFiles(version = "0.8.0") {
   });
 }
 
-test("WinGet manifests render complete 1.28.0 multi-file metadata with en-US defaultLocale and dual arch", () => {
+test("WinGet manifests render complete multi-file metadata with en-US defaultLocale and dual arch", () => {
   const files = sampleWingetFiles("0.8.0");
   const dir = wingetManifestDir("0.8.0");
   assert.equal(dir, "manifests/r/Ray-lea/Argus/0.8.0");
@@ -71,8 +71,19 @@ test("WinGet manifests render complete 1.28.0 multi-file metadata with en-US def
     `${dir}/${WINGET_ID}.yaml`,
   ]);
 
+  for (const [suffix, type] of [
+    ["", "version"],
+    [".installer", "installer"],
+    [".locale.en-US", "defaultLocale"],
+    [".locale.zh-CN", "locale"],
+  ]) {
+    const lines = files[`${dir}/${WINGET_ID}${suffix}.yaml`].split("\n");
+    assert.equal(lines[0], `# yaml-language-server: $schema=https://aka.ms/winget-manifest.${type}.${WINGET_SCHEMA}.schema.json`);
+    assert.ok(lines.includes(`ManifestType: ${type}`));
+    assert.ok(lines.includes(`ManifestVersion: ${WINGET_SCHEMA}`));
+  }
+
   const versionYaml = files[`${dir}/${WINGET_ID}.yaml`];
-  assert.match(versionYaml, new RegExp(`^# yaml-language-server: \\$schema=https://aka\\.ms/winget-manifest\\.version\\.${WINGET_SCHEMA}\\.schema\\.json`));
   assert.match(versionYaml, new RegExp(`^DefaultLocale: ${WINGET_DEFAULT_LOCALE}$`, "m"));
   assert.match(versionYaml, /^PackageVersion: 0\.8\.0$/m);
 

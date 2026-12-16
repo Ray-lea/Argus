@@ -134,7 +134,7 @@ node scripts/live-tests.mjs [组名…]   # --list 列出各组
 
 [`winget.yml`](../../.github/workflows/winget.yml) 可手动运行（支持 `dry_run` 仅生成与校验），也在正式稳定版发布完成后、且仓库变量 `ARGUS_WINGET_PUBLISH=true` 时由 `release.yml` 调用；预发布版本不触发该任务。
 
-工作流从已发布的 GitHub Release 读取 `SHA256SUMS.txt` 与发布日期，调用 `scripts/packages.mjs` 生成 1.28.0 多文件清单。随后在 `windows-latest` 上运行 `winget validate` 校验，通过后由专用 Bot 账号的 fork 向 `microsoft/winget-pkgs` 提交或更新拉取请求。配置见[发布到 WinGet](#发布到-winget)。
+工作流从已发布的 GitHub Release 读取 `SHA256SUMS.txt` 与发布日期，调用 `scripts/packages.mjs` 生成多文件清单。随后在 `windows-latest` 上运行 `winget validate` 校验，通过后由专用 Bot 账号的 fork 向 `microsoft/winget-pkgs` 提交或更新拉取请求。配置见[发布到 WinGet](#发布到-winget)。
 
 ### comment-guard
 
@@ -943,7 +943,7 @@ NSIS 的 `SetCtlColors` 只接受编译时的颜色，因此界面使用 Argus �
 
 ## 发布到 WinGet
 
-`scripts/lib/packages.mjs` 与 `scripts/packages.mjs` 统一生成 WinGet 1.28.0 多文件清单。`PackageIdentifier` 为 `Ray-lea.Argus`，默认语言为 `en-US`，附 `zh-CN` 语言清单与双语更新说明，覆盖 x64 与 ARM64 两个 NSIS 安装包。官网构建复用同一套生成逻辑，见[官网与发行镜像](website.md#邮件与分发清单)。
+`scripts/lib/packages.mjs` 与 `scripts/packages.mjs` 使用 WinGet 清单格式 1.12.0，兼容 Windows 运行器的校验工具与 [WinGet 社区仓库](https://github.com/microsoft/winget-pkgs/blob/master/doc/ValidationFailureGuide.md)。`PackageIdentifier` 为 `Ray-lea.Argus`，默认语言为 `en-US`，附 `zh-CN` 语言清单与双语更新说明，覆盖 x64 与 ARM64 两个 NSIS 安装包。官网构建复用同一套生成逻辑，见[官网与发行镜像](website.md#邮件与分发清单)。
 
 本地生成与校验命令如下：
 

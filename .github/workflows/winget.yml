@@ -1,4 +1,4 @@
-# Generates, validates, and submits official WinGet manifests (schema 1.28.0)
+# Generates, validates, and submits official WinGet manifests
 # to microsoft/winget-pkgs for a published stable release.
 name: Publish to WinGet
 

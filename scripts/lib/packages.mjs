@@ -1,4 +1,4 @@
-// WinGet (1.28.0) and Scoop manifest generation, release asset contracts,
+// WinGet and Scoop manifest generation, release asset contracts,
 // and GitHub REST API submission for microsoft/winget-pkgs.
 
 import { readFileSync } from "node:fs";
@@ -9,7 +9,9 @@ export const PACKAGE_REPO = "https://github.com/Ray-lea/Argus";
 export const PACKAGE_ORIGIN = "https://argustask.com";
 export const WINGET_ID = "Ray-lea.Argus";
 export const WINGET_UPSTREAM_REPO = "microsoft/winget-pkgs";
-export const WINGET_SCHEMA = "1.28.0";
+// Use the schema supported by both the hosted validator and winget-pkgs.
+// Older validators check each header against their newest embedded schema.
+export const WINGET_SCHEMA = "1.12.0";
 export const WINGET_DEFAULT_LOCALE = "en-US";
 export const WINGET_LOCALES = ["en-US", "zh-CN"];
 export const MINIMUM_OS_VERSION = "10.0.19045.0";
@@ -248,7 +250,7 @@ function validateHttpsUrl(url, label) {
 }
 
 /**
- * Render the 4 WinGet 1.28.0 multi-file manifests for a stable Argus release.
+ * Render the 4 WinGet multi-file manifests for a stable Argus release.
  * Returns a map of repo-relative paths (`manifests/r/Ray-lea/Argus/<ver>/...`) -> content.
  */
 export function renderWingetManifests({
