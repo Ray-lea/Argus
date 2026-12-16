@@ -616,8 +616,11 @@
     "off": "已關閉；繼續使用 Windows 提供的感測器。",
     "resume": "PawnIO 安裝尚未完成，其他軟體也可能缺少感測器讀數。重新啟動 Windows 後請再次開啟核心感測器。",
     "driver": "PawnIO 官網",
+    "repair": "修復驅動程式",
     "preparing": "正在準備驅動程式，請完成可能出現的系統管理員授權；首次安裝需要下載檔案。",
-    "needService": "先安裝特殊權限服務，再開啟此項開關。"
+    "needService": "先安裝特殊權限服務，再開啟此項開關。",
+    "driverUnavailable": "PawnIO 驅動程式無法使用或無法存取。按一下「修復驅動程式」重新檢查、安裝或啟動驅動程式。",
+    "moduleRejected": "PawnIO 拒絕感測器模組。按一下「修復驅動程式」檢查或更新官方驅動程式。"
   },
   "administrator": {
     "development": "開發熱更新模式不支援持久系統管理員授權，請使用正式發行組建。",

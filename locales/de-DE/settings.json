@@ -659,8 +659,11 @@
     "off": "Aus; Windows-Sensoren bleiben verfügbar.",
     "resume": "Die Installation von PawnIO ist unvollständig. Auch anderen Apps können Sensorwerte fehlen. Nach dem Neustart von Windows die Kernelsensoren erneut aktivieren.",
     "driver": "PawnIO-Website",
+    "repair": "Treiber reparieren",
     "preparing": "Der Treiber wird vorbereitet. Bestätigen Sie eine gegebenenfalls angezeigte Administratorfreigabe. Bei der ersten Installation müssen Dateien heruntergeladen werden.",
-    "needService": "Installieren Sie zuerst den privilegierten Dienst und aktivieren Sie dann diese Option."
+    "needService": "Installieren Sie zuerst den privilegierten Dienst und aktivieren Sie dann diese Option.",
+    "driverUnavailable": "PawnIO-Treiber nicht verfügbar oder nicht zugänglich. Klicken Sie auf „Treiber reparieren“, um ihn erneut zu prüfen, neu zu installieren oder zu starten.",
+    "moduleRejected": "PawnIO hat das Sensormodul abgelehnt. Klicken Sie auf „Treiber reparieren“, um den offiziellen Treiber zu prüfen oder zu aktualisieren."
   },
   "administrator": {
     "development": "Die dauerhafte Administratorautorisierung ist beim Hot-Reload der Entwicklung nicht verfügbar. Verwenden Sie einen Release-Build.",

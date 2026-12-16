@@ -659,8 +659,11 @@
     "off": "Off; Windows sensors remain available.",
     "resume": "PawnIO setup is incomplete. Other apps may also lose sensor readings. After restarting Windows, turn on kernel sensors again.",
     "driver": "PawnIO website",
+    "repair": "Repair driver",
     "preparing": "Preparing the driver. Complete the administrator prompt if shown; the first installation downloads a package.",
-    "needService": "Install the privileged service first, then turn this on."
+    "needService": "Install the privileged service first, then turn this on.",
+    "driverUnavailable": "PawnIO driver unavailable or inaccessible. Click “Repair driver” to recheck, reinstall, or start it.",
+    "moduleRejected": "PawnIO rejected the sensor module. Click “Repair driver” to check or update the official driver."
   },
   "administrator": {
     "development": "Persistent administrator authorization is unavailable with development hot reload. Use a release build.",

@@ -638,8 +638,11 @@
     "off": "已关闭；继续使用 Windows 提供的传感器。",
     "resume": "PawnIO 安装尚未完成，其他软件也可能缺少传感器读数。重启 Windows 后请再次开启内核传感器。",
     "driver": "PawnIO 官网",
+    "repair": "修复驱动",
     "preparing": "正在准备驱动，请完成可能出现的管理员授权；首次安装需要下载文件。",
-    "needService": "先安装特权服务，再打开此项开关。"
+    "needService": "先安装特权服务，再打开此项开关。",
+    "driverUnavailable": "PawnIO 驱动不可用或无法访问。单击“修复驱动”重新检查、安装或启动驱动。",
+    "moduleRejected": "PawnIO 拒绝传感器模块。单击“修复驱动”检查或更新官方驱动。"
   },
   "administrator": {
     "development": "开发热更新模式不支持持久管理员授权，请使用发布构建。",

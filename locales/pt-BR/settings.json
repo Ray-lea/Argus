@@ -666,8 +666,11 @@
     "off": "Desativado; os sensores do Windows continuam disponíveis.",
     "resume": "A instalação do PawnIO está incompleta. Outros aplicativos também podem perder leituras. Após reiniciar o Windows, ative os sensores do kernel novamente.",
     "driver": "Site do PawnIO",
+    "repair": "Reparar driver",
     "preparing": "Preparando o driver. Conclua a solicitação de permissão de administrador, se exibida; a primeira instalação requer o download de arquivos.",
-    "needService": "Instale primeiro o serviço privilegiado e depois ative esta opção."
+    "needService": "Instale primeiro o serviço privilegiado e depois ative esta opção.",
+    "driverUnavailable": "Driver PawnIO indisponível ou inacessível. Clique em “Reparar driver” para verificar novamente, reinstalar ou iniciar o driver.",
+    "moduleRejected": "O PawnIO rejeitou o módulo de sensor. Clique em “Reparar driver” para verificar ou atualizar o driver oficial."
   },
   "administrator": {
     "development": "A autorização persistente de administrador não está disponível no modo de recarga rápida de desenvolvimento. Use uma compilação de lançamento.",

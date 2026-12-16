@@ -666,8 +666,11 @@
     "off": "Désactivé ; Les capteurs Windows restent disponibles.",
     "resume": "L’installation de PawnIO est incomplète. Les mesures peuvent aussi manquer dans d’autres applications. Après le redémarrage de Windows, réactivez les capteurs du noyau.",
     "driver": "Site Web PawnIO",
+    "repair": "Réparer le pilote",
     "preparing": "Préparation du pilote. Confirmez la demande d’autorisation d’administrateur si elle apparaît ; la première installation nécessite le téléchargement de fichiers.",
-    "needService": "Installez d’abord le service privilégié, puis activez cette option."
+    "needService": "Installez d’abord le service privilégié, puis activez cette option.",
+    "driverUnavailable": "Pilote PawnIO indisponible ou inaccessible. Cliquez sur « Réparer le pilote » pour le revérifier, le réinstaller ou le démarrer.",
+    "moduleRejected": "PawnIO a rejeté le module de capteur. Cliquez sur « Réparer le pilote » pour vérifier ou mettre à jour le pilote officiel."
   },
   "administrator": {
     "development": "L’autorisation d’administrateur persistante n’est pas disponible avec le rechargement à chaud de développement. Utilisez une version release.",
