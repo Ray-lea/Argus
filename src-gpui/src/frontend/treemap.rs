@@ -99,12 +99,18 @@ impl Desktop {
         // The page's search narrows the blocks as it narrows the rows.
         let query = self.process.query.trim().to_lowercase();
         let visibility = self.visibility_rules(Page::Processes);
-        // The list's visibility rule, and separately the search: the former
-        // decides whether a group is a group, the latter only which blocks show.
+        // The list's "shown at all" rule is visibility AND the featured-only
+        // filter; either can turn a group into a singleton (or remove it), so
+        // both belong to the visible set. Search is separate: it only narrows
+        // which blocks are drawn, never a group's identity.
+        let featured = self.featured_filter();
         let visible = |p: &argus_core::ProcessRow| {
             visibility
                 .as_ref()
                 .is_none_or(|rules| !rules.hides_process(p))
+                && featured
+                    .as_ref()
+                    .is_none_or(|featured| featured.features(p))
         };
         let keep = |p: &argus_core::ProcessRow| {
             query.is_empty()
