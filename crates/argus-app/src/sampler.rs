@@ -1017,6 +1017,7 @@ mod tests {
             .max()
             .unwrap();
         assert!(longest <= argus_service::MAX_SENSOR_POLL);
+        assert!(longest.as_millis() as i64 + history::FRAME_MS <= history::MAX_CADENCE_MS);
     }
 
     #[test]

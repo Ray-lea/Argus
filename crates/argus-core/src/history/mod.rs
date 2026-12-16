@@ -181,6 +181,8 @@ use crate::collector::Snapshot;
 
 /// Length of one frame.
 pub const FRAME_MS: i64 = 5_000;
+/// Slowest background cadence plus one frame of slot alignment jitter.
+pub const MAX_CADENCE_MS: i64 = 30_000 + FRAME_MS;
 mod events;
 pub use events::{HistoryEvent, HistoryEvents, HistoryTop, ResourceKind, events};
 mod options;
