@@ -225,6 +225,13 @@
       "stripes": "Faixas de cor",
       "rules": "Divisores"
     },
+    "color": {
+      "title": "Cor dos valores",
+      "desc": "Cor dos valores normais. Valores altos aparecem em âmbar e os críticos, em vermelho.",
+      "default": "Monocromática",
+      "custom": "Personalizada",
+      "pick": "Cor"
+    },
     "topmost": {
       "title": "Sempre no topo"
     },
@@ -289,9 +296,19 @@
     },
     "color": {
       "title": "Cor dos valores",
-      "desc": "No estilo Rótulos, os valores seguem a cor do texto da barra de tarefas por padrão ou usam a cor de cada dispositivo; valores altos continuam âmbar e críticos, vermelhos.",
+      "desc": "Cor dos valores normais. Valores altos aparecem em âmbar e os críticos, em vermelho.",
       "ink": "Monocromática",
-      "tone": "Colorida"
+      "tone": "Colorida",
+      "custom": "Personalizada",
+      "pick": "Cor"
+    },
+    "labelColor": {
+      "title": "Cor dos rótulos",
+      "desc": "Cor apenas dos rótulos dos dispositivos (CPU, RAM, GPU etc.). Não muda ao atingir os limites.",
+      "system": "Monocromática",
+      "device": "Colorida",
+      "custom": "Personalizada",
+      "pick": "Cor"
     },
     "size": {
       "title": "Tamanho do texto",
@@ -420,6 +437,12 @@
       "title": "Fonte",
       "desc": "Fonte do texto do monitor da barra de tarefas, definida separadamente da fonte da interface, nos quatro estilos. Caracteres ausentes na fonte usam as fontes do sistema.",
       "unsuitable": "A fonte {name} não consegue exibir as leituras. A fonte padrão está em uso."
+    },
+    "fontWeight": {
+      "title": "Peso da fonte",
+      "desc": "O padrão usa peso normal nos rótulos e médio nos valores. Negrito destaca todo o texto do monitor da barra de tarefas.",
+      "standard": "Padrão",
+      "bold": "Negrito"
     },
     "offset": {
       "title": "Deslocamento",

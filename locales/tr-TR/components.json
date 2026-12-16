@@ -225,6 +225,13 @@
       "stripes": "Renk şeritleri",
       "rules": "Ayırıcılar"
     },
+    "color": {
+      "title": "Değer rengi",
+      "desc": "Normal değerlerin rengi. Yüksek değerler kehribar, kritik değerler kırmızı renkte gösterilir.",
+      "default": "Tek renk",
+      "custom": "Özel",
+      "pick": "Renk"
+    },
     "topmost": {
       "title": "Her zaman üstte"
     },
@@ -289,9 +296,19 @@
     },
     "color": {
       "title": "Değer rengi",
-      "desc": "Etiketler'deki değerler varsayılan olarak görev çubuğu metniyle aynı renktedir ya da her cihazın rengini kullanır; yüksek değerler yine kehribar, kritik olanlar kırmızı olur.",
-      "ink": "Düz",
-      "tone": "Renkli"
+      "desc": "Normal değerlerin rengi. Yüksek değerler kehribar, kritik değerler kırmızı renkte gösterilir.",
+      "ink": "Tek renk",
+      "tone": "Renkli",
+      "custom": "Özel",
+      "pick": "Renk"
+    },
+    "labelColor": {
+      "title": "Etiket rengi",
+      "desc": "Yalnızca CPU, RAM ve GPU gibi cihaz etiketlerinin rengini belirler. Eşiklere göre değişmez.",
+      "system": "Tek renk",
+      "device": "Renkli",
+      "custom": "Özel",
+      "pick": "Renk"
     },
     "size": {
       "title": "Metin boyutu",
@@ -417,6 +434,12 @@
       "title": "Yazı tipi",
       "desc": "Dört stilin tümünde, arayüz yazı tipinden ayrı olarak görev çubuğu izleyicisi metninin yazı tipi. Yazı tipinde bulunmayan karakterler için sistem yazı tipleri kullanılır.",
       "unsuitable": "{name} yazı tipi değerleri gösteremiyor. Varsayılan yazı tipi kullanılıyor."
+    },
+    "fontWeight": {
+      "title": "Yazı kalınlığı",
+      "desc": "Standart ayarda etiketler normal, değerler orta kalınlıktadır. Kalın ayarında görev çubuğu izleyicisindeki tüm metinler kalın gösterilir.",
+      "standard": "Standart",
+      "bold": "Kalın"
     },
     "offset": {
       "title": "Uzaklık",

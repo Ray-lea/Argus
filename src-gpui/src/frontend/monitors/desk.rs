@@ -20,7 +20,17 @@ pub(in crate::frontend) struct Drawn<'a> {
     pub curves: &'a [Curve],
     pub style: DeskStyle,
     pub grouping: DeskGrouping,
+    pub value_color: Option<[u8; 3]>,
     pub spots: Option<Spots>,
+}
+
+thread_local! {
+    static VALUE_COLOR: Cell<Option<[u8; 3]>> = const { Cell::new(None) };
+}
+
+fn custom_hsla([r, g, b]: [u8; 3]) -> Hsla {
+    gpui_kit::gpui::rgba((u32::from(r) << 24) | (u32::from(g) << 16) | (u32::from(b) << 8) | 0xFF)
+        .into()
 }
 
 /// Where the groups were drawn, each by its first reading's key: what the
@@ -221,7 +231,7 @@ fn level_color(level: Level, p: &Palette) -> Option<Hsla> {
 
 /// A value at `level`: figures and units in its colour when it has one.
 fn leveled(text: &str, level: Level, size: Face, p: &Palette) -> Div {
-    match level_color(level, p) {
+    match level_color(level, p).or_else(|| VALUE_COLOR.get().map(custom_hsla)) {
         Some(color) => value(text, size, color, color),
         None => value(text, size, p.ink, p.muted),
     }
@@ -229,6 +239,11 @@ fn leveled(text: &str, level: Level, size: Face, p: &Palette) -> Div {
 
 /// A gauge's single value, amber when high, red when critical.
 fn reading(gauge: &Gauge, size: Face, p: &Palette) -> Div {
+    if let Some(part) = gauge.parts.first()
+        && part.quiet
+    {
+        return value(&part.text, size, p.muted, p.muted);
+    }
     let text = gauge.parts.first().map_or("", |part| part.text.as_str());
     leveled(text, gauge.level, size, p)
 }
@@ -379,6 +394,7 @@ pub(in crate::frontend) fn panel(
     window: &Window,
     cx: &App,
 ) -> Div {
+    VALUE_COLOR.set(shown.value_color);
     let ranges = groups(shown.gauges);
     let sized = |panel: Div| match width {
         Some(width) => panel.w(px(width)),
@@ -852,14 +868,15 @@ pub(in crate::frontend) type Placed = Rc<RefCell<Vec<Option<Bounds<Pixels>>>>>;
 /// in a row. It wraps between groups at `room` pixels; `extent` learns the
 /// width and height it takes, and `spots` where each group is.
 pub(in crate::frontend) fn strip(
-    gauges: &[Gauge],
+    shown: &Drawn<'_>,
     room: f32,
     extent: Rc<Cell<Option<(f32, f32)>>>,
-    spots: &Spots,
     p: &Palette,
     window: &Window,
     cx: &App,
 ) -> Div {
+    VALUE_COLOR.set(shown.value_color);
+    let gauges = shown.gauges;
     let ranges = groups(gauges);
     let placed: Placed = Rc::new(RefCell::new(vec![None; ranges.len()]));
     let line = p.stroke_strong;
@@ -921,7 +938,7 @@ pub(in crate::frontend) fn strip(
                 }
             });
             let placed = placed.clone();
-            let spots = spots.clone();
+            let spots = shown.spots.clone();
             let reading = first.reading.text();
             div()
                 .relative()
@@ -958,7 +975,9 @@ pub(in crate::frontend) fn strip(
                             if let Some(slot) = placed.borrow_mut().get_mut(index) {
                                 *slot = Some(bounds);
                             }
-                            spots.borrow_mut().push((reading, bounds));
+                            if let Some(spots) = &spots {
+                                spots.borrow_mut().push((reading, bounds));
+                            }
                         },
                         |_, _, _, _| {},
                     )
