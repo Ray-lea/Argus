@@ -404,7 +404,7 @@ ETW 启动失败或消费者退出时返回不可用。名额用尽时，重试�
 
 ### PawnIO 模块
 
-模块固定为 PawnIO.Modules 0.2.11 的 IntelMSR、IntelMCHBAR、AMDFamily10、AMDFamily17、RyzenSMU 与 LpcIO，编译时嵌入签名二进制。[PawnIO 模块目录](../../crates/argus-service/vendor/pawnio) 包含固定 SHA-256、上游版本、完整对应源码及 LGPL 许可证；许可生成脚本同时检查文件摘要。
+模块固定为 PawnIO.Modules 0.2.11 的 IntelMSR、IntelMCHBAR、AMDFamily10、AMDFamily17、RyzenSMU、LpcIO、SmbusI801 与 SmbusPIIX4，编译时嵌入签名二进制。[PawnIO 模块目录](../../crates/argus-service/vendor/pawnio) 包含固定 SHA-256、上游版本、完整对应源码及 LGPL 许可证。许可生成脚本同时检查文件摘要。
 
 CPU 调用仅包含寄存器读取及固定的 SMU 表定位、刷新和读取。SMN 与 SMU 的访问通过 `Global\Access_PCI` 与其他监控工具协调，等待不超过 20 ms。模块本身具有的其他入口不向 IPC 开放。
 
@@ -412,7 +412,7 @@ AMD 的 SMN 温度按寄存器保留最近一次有效读数。等待 PCI 锁超
 
 ### Comet Lake 核显的寄存器
 
-IntelMCHBAR 仅在单插槽 Comet Lake S/H（Family 6、Model A5h）使用 Intel 615212-003 定义的布局，固定读取以下寄存器：
+IntelMCHBAR 的核显读取仅在单插槽 Comet Lake S/H（Family 6、Model A5h）使用 Intel 615212-003 定义的布局，固定读取以下寄存器：
 
 | 寄存器 | 内容 |
 | --- | --- |
@@ -443,6 +443,16 @@ GT／媒体活动率不覆盖 Windows 引擎利用率。核显 RAPL 功耗优先
 能量、APERF／MPERF 与核显活动计数的差分基线，在两次读取相隔不超过 65 秒时继续使用。65 秒覆盖宿主最长的后台间隔（30 秒）错过一次再加请求抖动，因此最小化或隐藏到托盘时的读数同样有功耗与有效频率。间隔更长（如休眠后）时重新建立基线。
 
 刷新期间复用有效期内的完整快照；无有效快照时返回 Pending，底层采集本身产生的 NoData 和错误状态保持原样。GUI 读取在独立线程进行，采样线程不等待 RPC。
+
+### 内存传感器
+
+第 14 版协议增加无参数的 `MemorySnapshot {}`，沿用账户与进程校验。CPU 快照中的 `memorySnapshotAvailable` 表明服务能处理该请求。缺少此标志的开发服务仍能返回原有数据，内存详情提示更新。窗口仅在内核传感器开启、CPU 快照就绪且显示内存详情时请求读数，间隔至少 2 秒。
+
+客户端独立线程收取结果，超过 5 秒的缓存失效。服务端首次请求时创建独立读取线程，1.5 秒内复用快照，15 秒没有请求时释放模块。时序和测温分别返回状态，接口只接受固定请求，模块、控制器、寄存器和读写方向由服务限定。
+
+Intel 时序取自 IntelMCHBAR，AMD 时序取自 AMDFamily17 的 SMN 读取。访问 PCI 配置与 AMD 索引时持有 `Global\Access_PCI`。各代布局及来源见[内存控制器](core/hardware.md#内存控制器)。
+
+SmbusI801 与 SmbusPIIX4 的传输限于 DDR4、DDR5 传感器的身份、配置和温度寄存器。访问前等待 `Global\Access_SMBUS.HTP.Method` 最多 10 毫秒。AMD 仅读取主端口，其他端口跳过。一次发现后只查询已识别地址，60 秒后复查。驱动模块自行管理总线控制器的临时访问状态。服务不切换 SPD 页、不启用传感器、不写入内存条。
 
 ### 处理器的覆盖范围
 

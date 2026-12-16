@@ -98,6 +98,21 @@ CPU 基准速度经 `NtPowerInformation` 读取各活跃处理器组的 `MaxMhz`
 
 核显字段与 PP1 功耗仅在 `SnapshotBuilder::seal` 封口阶段执行一次合并，映射到单插槽 Intel 系统中 PCI `0:2:0` 上唯一的 Intel 适配器，并与显卡驱动提供的读数按来源合并。
 
+## 内存控制器
+
+内存详情通过 [MemorySnapshot](../privileged-service.md#内存传感器) 请求当前时序与温度。控制器的硬件编号、温度传感器的总线地址和 SMBIOS 插槽名称分别保留。单插槽 x64 平台按处理器家族、型号和固件报告的内存代际选择布局。具体组合见 [Intel 适配表](../../../crates/argus-service/src/sensors/cpu/memory/intel.rs)和 [AMD 适配表](../../../crates/argus-service/src/sensors/cpu/memory/amd.rs)。
+
+| 控制器 | 读取方式与字段 |
+| --- | --- |
+| Intel Sandy Bridge、Ivy Bridge、Haswell、Broadwell 客户端 DDR3 | 先检查通道的 DIMM 容量，再按代际解析行、列和刷新时序。布局参照 coreboot 的 [Sandy Bridge](https://github.com/coreboot/coreboot/blob/7127e87c0c2dddbf3359dfeedca52c0f22137564/src/northbridge/intel/sandybridge/raminit_common.h) 与 [Haswell](https://github.com/coreboot/coreboot/blob/7127e87c0c2dddbf3359dfeedca52c0f22137564/src/northbridge/intel/haswell/native_raminit/reg_structs.h) 定义。 |
+| Intel Skylake 至 Comet Lake 的部分型号、Rocket Lake、Tiger Lake | 区分 32 位与 64 位预充电寄存器，按布局处理共用的 tRP 与 tRCD。参照 [Intel 第 10 代数据手册卷二](https://cdrdv2-public.intel.com/615212/615212-003.pdf#page=147)。 |
+| Intel Alder Lake、Raptor Lake 与部分 Core Ultra | 分别读取两个控制器，按代际区分激活、预充电和刷新字段。参照 [Intel 第 12 代数据手册卷二](https://cdrdv2-public.intel.com/742459/742459-001.pdf#page=81)及 [CoreFreq 的控制器布局](https://github.com/cyring/CoreFreq/blob/94e1fb699b44a31a44a1cb480eaa5982c0e20d0a/x86_64/intel_reg.h)。 |
+| AMD Family 17h、19h、1Ah 的部分 Ryzen 客户端型号 | 在节点 0 检查两个 UMC 的禁用位和片选。参照 [CoreFreq 的 UMC 定义](https://github.com/cyring/CoreFreq/blob/94e1fb699b44a31a44a1cb480eaa5982c0e20d0a/x86_64/amd_reg.h)、[ZenStates 的 DDR4 定义](https://github.com/irusanov/ZenStates-Core/blob/aeeabc00b48456e0bf4013667a542c2352ffec58/Dictionaries/DDR4Dictionary.cs)和 [DDR5 状态选择](https://github.com/irusanov/ZenStates-Core/blob/aeeabc00b48456e0bf4013667a542c2352ffec58/Hardware/DRAM/Ddr5Timings.cs)。 |
+
+Intel 在读数前后核对通道容量与预充电寄存器。AMD 按内存性能状态选择时序组，读后复核状态及主要时序。刷新参数按已启用的片选读取，多个值不一致时省略 tRFC。字段越界或读取中发生切换时舍弃对应读数。未知布局保留缺测。读取与时间开销控制见[内存传感器](../privileged-service.md#内存传感器)。
+
+DDR4 的 TSE2004 类器件按大端温度字和 1/16 °C 步长解码。DDR5 SPD5118 按 MR49、MR50 和 1/4 °C 步长解码。设备类型、能力和工作状态检查参照 [STTS2004 手册](https://www.st.com/resource/en/datasheet/stts2004.pdf)及 Linux 的 [JC42](https://github.com/torvalds/linux/blob/master/drivers/hwmon/jc42.c) 和 [SPD5118](https://github.com/torvalds/linux/blob/master/drivers/hwmon/spd5118.c) 驱动。
+
 ## 磁盘的计数与温度
 
 `disk.rs` 与 `disk/worker.rs` 以 `FILE_ANY_ACCESS` 的存储 IOCTL 查询型号、容量、介质、卷及温度。活动时间、传输速率和响应时间通过 `IOCTL_DISK_PERFORMANCE` 计算。温度只向由 `stornvme`、`storahci`、`atapi` 管理的 NVMe、SATA 与 ATA 磁盘查询，原因见[存储驱动的限定](#存储驱动的限定)。
