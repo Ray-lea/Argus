@@ -435,6 +435,36 @@ impl Default for DesktopMonitor {
     }
 }
 
+/// Where the taskbar monitor is hosted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(from = "String", into = "String")]
+pub enum TaskbarHost {
+    /// The native Windows taskbar.
+    #[default]
+    Windows,
+    /// The visible right island of RustyFiles.
+    RustyFiles,
+}
+
+impl From<String> for TaskbarHost {
+    fn from(name: String) -> Self {
+        match name.as_str() {
+            "rustyFiles" | "rustyfiles" => TaskbarHost::RustyFiles,
+            _ => TaskbarHost::Windows,
+        }
+    }
+}
+
+impl From<TaskbarHost> for String {
+    fn from(host: TaskbarHost) -> Self {
+        match host {
+            TaskbarHost::Windows => "windows",
+            TaskbarHost::RustyFiles => "rustyFiles",
+        }
+        .into()
+    }
+}
+
 /// Where on the taskbar the taskbar monitor sits. Stored as its name; one
 /// this version does not know reads as the default.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -682,6 +712,8 @@ impl ValueFormat {
 #[serde(rename_all = "camelCase", default)]
 pub struct TaskbarMonitor {
     pub enabled: bool,
+    /// The window that hosts the monitor.
+    pub host: TaskbarHost,
     /// What it shows, in this order.
     #[serde(deserialize_with = "lenient_metrics")]
     pub metrics: Vec<Reading>,
@@ -798,6 +830,7 @@ impl Default for TaskbarMonitor {
     fn default() -> Self {
         Self {
             enabled: false,
+            host: TaskbarHost::default(),
             metrics: [Metric::Cpu, Metric::Memory, Metric::Network]
                 .map(Reading::from)
                 .to_vec(),
@@ -831,10 +864,27 @@ where
 #[cfg(test)]
 mod tests {
     use super::{
-        Decimals, Limit, Metric, TaskbarMonitor, TaskbarStyle, Thresholds, ValueFormat,
+        Decimals, Limit, Metric, TaskbarHost, TaskbarMonitor, TaskbarStyle, Thresholds, ValueFormat,
         font_family, taskbar_name, taskbar_names, taskbar_swapped,
     };
     use std::collections::{BTreeMap, BTreeSet};
+
+    #[test]
+    fn taskbar_host_defaults_to_windows_and_round_trips() {
+        let old: TaskbarMonitor = serde_json::from_str("{}").unwrap();
+        assert_eq!(old.host, TaskbarHost::Windows);
+
+        let rusty: TaskbarMonitor =
+            serde_json::from_str(r#"{"host":"rustyFiles"}"#).unwrap();
+        assert_eq!(rusty.host, TaskbarHost::RustyFiles);
+
+        let saved = serde_json::to_value(&rusty).unwrap();
+        assert_eq!(saved["host"], "rustyFiles");
+
+        let unknown: TaskbarMonitor =
+            serde_json::from_str(r#"{"host":"futureHost"}"#).unwrap();
+        assert_eq!(unknown.host, TaskbarHost::Windows);
+    }
 
     #[test]
     fn a_font_is_kept_by_name_and_one_that_does_not_read_is_the_default() {

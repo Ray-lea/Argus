@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use argus_core::monitors::{
     DeskGrouping, DeskLayout, DeskStyle, DesktopMonitor, Limit, MAX_AVERAGE, MONITOR_OPACITIES,
-    Metric, Reading, TaskbarMonitor, TaskbarPlace, TaskbarSize, TaskbarStyle, Thresholds,
+    Metric, Reading, TaskbarHost, TaskbarMonitor, TaskbarPlace, TaskbarSize, TaskbarStyle, Thresholds,
     ValueFormat, font_family, taskbar_names, taskbar_swapped,
 };
 use serde::{Deserialize, Serialize};
@@ -119,6 +119,7 @@ impl DesktopMonitorPatch {
 #[serde(default, rename_all = "camelCase")]
 pub struct TaskbarMonitorPatch {
     pub enabled: Option<bool>,
+    pub host: Option<TaskbarHost>,
     pub metrics: Option<Vec<Reading>>,
     pub order: Option<Vec<Metric>>,
     pub place: Option<TaskbarPlace>,
@@ -175,6 +176,9 @@ impl TaskbarMonitorPatch {
     pub fn merge(&mut self, newer: Self) {
         if newer.enabled.is_some() {
             self.enabled = newer.enabled;
+        }
+        if newer.host.is_some() {
+            self.host = newer.host;
         }
         if newer.metrics.is_some() {
             self.metrics = newer.metrics;
@@ -235,6 +239,9 @@ impl TaskbarMonitorPatch {
     pub fn apply(self, monitor: &mut TaskbarMonitor) {
         if let Some(enabled) = self.enabled {
             monitor.enabled = enabled;
+        }
+        if let Some(host) = self.host {
+            monitor.host = host;
         }
         if let Some(metrics) = self.metrics {
             monitor.metrics = distinct(metrics);

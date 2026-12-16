@@ -1586,6 +1586,17 @@ impl Desktop {
                 let order = with_metrics(saved, &metrics);
                 self.arrange_readings(monitor, order, window, cx);
             }
+            TaskbarChoice::Host(host) => {
+                self.close_tray_panel(cx);
+                self.change_monitor(
+                    MonitorPatch::Taskbar(crate::settings::TaskbarMonitorPatch {
+                        host: Some(host),
+                        ..Default::default()
+                    }),
+                    window,
+                    cx,
+                );
+            }
             TaskbarChoice::Display(display) => {
                 // The monitor leaves the panel behind on the taskbar it was on.
                 self.close_tray_panel(cx);

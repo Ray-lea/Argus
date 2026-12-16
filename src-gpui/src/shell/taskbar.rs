@@ -1,15 +1,11 @@
-//! The taskbar monitor: a layered child window of a display's taskbar
-//! (`Shell_TrayWnd` on the primary display, `Shell_SecondaryTrayWnd` on
-//! the others) that shows short readings beside the notification area (or
-//! where a taskbar without one keeps its clock), or at the start of the
-//! taskbar (Windows 11 with its buttons centred). On a vertical taskbar (on
-//! the left or right of its display) the readings stack down its width
-//! (`taskbar_layout::lay_out_column`), above the notification area or at the
-//! taskbar's top. While the display chosen is away or shows no taskbar, it
-//! sits on the primary display's and looks for the one chosen every two
-//! seconds. The shell moves its primary taskbar to whichever display is
-//! primary, so after the displays change the monitor also looks again when
-//! the display chosen became primary or stopped being primary.
+//! The taskbar monitor: a layered child window hosted by either a Windows
+//! taskbar (`Shell_TrayWnd` / `Shell_SecondaryTrayWnd`) or the reserved slot
+//! in RustyFiles' visible right dock island. Windows remains the default
+//! host. On the native taskbar it shows readings beside the notification
+//! area or at the start; on RustyFiles it occupies only the dock's dedicated
+//! overlay slot, leaving tray icons, status controls and the clock alone.
+//! On vertical hosts the readings stack down the available slot. The native
+//! taskbar host retains its existing display discovery and fallback behavior.
 //!
 //! The taskbar's thread belongs to the shell. The monitor's window lives on a
 //! thread of its own with a message loop of its own: a busy interface never
@@ -48,6 +44,7 @@ mod flags;
 mod input;
 mod offset;
 mod parts;
+mod rustyfiles;
 
 pub(crate) use adjust::{Adjust, Adjusted};
 pub(crate) use offset::{Reach, watch as watch_reach};
@@ -58,7 +55,7 @@ use super::taskbar_draw::{
 };
 // The drawing has a `Target` of its own: what it draws into.
 use super::tray_anchor::Edge;
-use crate::settings::{TaskbarOffsets, TaskbarPlace, ValueFormat};
+use crate::settings::{TaskbarHost, TaskbarOffsets, TaskbarPlace, ValueFormat};
 use argus_view_logic::reading_card::Device;
 use argus_view_logic::taskbar_layout::Target;
 use classic::ClassicSpace;
@@ -246,6 +243,7 @@ pub(crate) fn shown_on() -> Option<(String, bool)> {
 
 #[derive(Clone)]
 struct State {
+    host_kind: TaskbarHost,
     place: TaskbarPlace,
     offsets: TaskbarOffsets,
     look: Look,
@@ -297,6 +295,7 @@ impl Monitor {
     /// Starts the monitor's thread; clicks on it are posted to `main`.
     pub fn spawn(
         main: HWND,
+        host_kind: TaskbarHost,
         place: TaskbarPlace,
         offsets: TaskbarOffsets,
         look: Look,
@@ -306,6 +305,7 @@ impl Monitor {
     ) -> std::io::Result<Self> {
         let shared = Arc::new(Shared {
             state: Mutex::new(State {
+                host_kind,
                 place,
                 offsets,
                 look,
@@ -358,8 +358,10 @@ impl Monitor {
         look: Look,
         display: String,
         font: String,
+        host_kind: TaskbarHost,
     ) {
         self.update(|state| {
+            state.host_kind = host_kind;
             state.place = place;
             state.offsets = offsets;
             state.look = look;
@@ -438,6 +440,8 @@ struct Host {
     /// The displays' changes (`displays::changes`) when it was found, or
     /// last seen to be still the display chosen's.
     changes: u64,
+    /// Published geometry when the host is a RustyFiles dock island.
+    dock: Option<rustyfiles::Host>,
 }
 
 /// A taskbar found for the display chosen: its window, whether the primary
@@ -868,6 +872,23 @@ unsafe extern "system" fn stand_in_procedure(
 }
 
 /// The physical pixels of a window, as left, top, right, bottom.
+fn client_screen_rect(hwnd: HWND) -> Option<[i32; 4]> {
+    let mut client = RECT::default();
+    if unsafe { GetClientRect(hwnd, &mut client) }.is_err() {
+        return None;
+    }
+    let mut origin = POINT { x: 0, y: 0 };
+    if !unsafe { ClientToScreen(hwnd, &mut origin) }.as_bool() {
+        return None;
+    }
+    Some([
+        origin.x,
+        origin.y,
+        origin.x.checked_add(client.right)?,
+        origin.y.checked_add(client.bottom)?,
+    ])
+}
+
 fn rect_of(window: HWND) -> Option<[i32; 4]> {
     let mut rect = RECT::default();
     unsafe { GetWindowRect(window, &mut rect) }.ok()?;
@@ -1164,7 +1185,29 @@ impl Worker {
     /// for it (at most every two seconds), and after the displays changed
     /// once it is no longer that display's (`still_serves`). A taskbar
     /// other than the one the monitor sits on takes it over.
-    fn find_host(&mut self, wanted: &str) -> Option<HWND> {
+    fn find_host(&mut self, wanted: &str, host_kind: TaskbarHost) -> Option<HWND> {
+        if host_kind == TaskbarHost::RustyFiles && !self.test {
+            let Some(found) = rustyfiles::find() else {
+                if self.host.is_some() {
+                    self.detach();
+                    self.host = None;
+                }
+                return None;
+            };
+            if self.host.as_ref().is_none_or(|host| host.window != found.hwnd || host.dock.is_none()) {
+                self.detach();
+            }
+            self.host = Some(Host {
+                window: found.hwnd,
+                stand_in: false,
+                wanted: String::new(),
+                fallback: false,
+                primary: true,
+                changes: super::displays::changes(),
+                dock: Some(found),
+            });
+            return Some(found.hwnd);
+        }
         // A display a test took away takes its stand-in along, as the shell
         // closes a display's taskbar.
         if self.test {
@@ -1176,7 +1219,7 @@ impl Worker {
         let current = self
             .host
             .as_mut()
-            .filter(|host| alive(host.window) && host.wanted == wanted)
+            .filter(|host| alive(host.window) && host.dock.is_none() && host.wanted == wanted)
             .map(|host| {
                 // After the displays changed, a taskbar found for the display
                 // chosen is kept only while it is still that display's.
@@ -1202,12 +1245,13 @@ impl Worker {
             shell_taskbar(wanted)
         };
         let Some(found) = found else {
-            if self.host.take().is_some() {
+            if self.host.is_some() {
                 self.detach();
+                self.host = None;
             }
             return None;
         };
-        if self.host.as_ref().map(|host| host.window) != Some(found.window) {
+        if self.host.as_ref().is_none_or(|host| host.window != found.window || host.dock.is_some()) {
             // The monitor's window is a child of the taskbar it was made on.
             self.detach();
         }
@@ -1218,6 +1262,7 @@ impl Worker {
             fallback: found.fallback,
             primary: found.primary,
             changes,
+            dock: None,
         });
         Some(found.window)
     }
@@ -1265,9 +1310,11 @@ impl Worker {
         }
     }
 
-    /// Takes the monitor's window off the taskbar and gives the task buttons
-    /// back their width.
+    /// Detaches from the current host and releases any reserved dock space.
     fn detach(&mut self) {
+        if let Some(host) = self.host.as_ref().and_then(|host| host.dock) {
+            rustyfiles::clear_request(host.hwnd);
+        }
         self.hide();
         self.parts.rest();
         self.classic = ClassicSpace::default();
@@ -1380,6 +1427,16 @@ impl Worker {
         primary: bool,
     ) -> Geometry {
         let flags = self.shell_flags();
+        if let Some(dock) = self.host.as_ref().and_then(|host| host.dock) {
+            self.parts.rest();
+            let slot = dock.slot_client.map(|slot| [
+                bar[0].saturating_add(slot[0]),
+                bar[1].saturating_add(slot[1]),
+                bar[0].saturating_add(slot[2]),
+                bar[1].saturating_add(slot[3]),
+            ]);
+            return Geometry::rustyfiles(bar, slot.unwrap_or([0, 0, 0, 0]), scale);
+        }
         let mut geometry = Geometry::read(host, bar, scale, stand_in, primary, flags);
         let content = geometry
             .content
@@ -1474,6 +1531,7 @@ impl Worker {
             }
             if same_revision
                 && let Some(window) = self.window.filter(|window| alive(*window))
+                && self.host.as_ref().is_some_and(|host| host.dock.is_none())
                 && let Some((host_hwnd, stand_in, primary)) = self
                     .host
                     .as_ref()
@@ -1528,7 +1586,11 @@ impl Worker {
         if state.closed {
             return;
         }
-        let Some(host) = self.find_host(&state.display) else {
+        if state.groups.is_empty() {
+            self.detach();
+            return;
+        }
+        let Some(host) = self.find_host(&state.display, state.host_kind) else {
             self.detach();
             return;
         };
@@ -1536,10 +1598,30 @@ impl Worker {
     }
 
     fn refresh_on(&mut self, host: HWND, state: &State, now: Instant, locale_tag: &str) {
-        let Some(bar) = rect_of(host) else {
+        let dock = self.host.as_ref().and_then(|host| host.dock);
+        if dock.is_some() && !unsafe { IsWindowVisible(host) }.as_bool() {
+            self.hide();
+            return;
+        }
+        let Some(bar) = (if dock.is_some() { client_screen_rect(host) } else { rect_of(host) }) else {
+            if dock.is_some() {
+                self.hide();
+            }
             return;
         };
-        let (width, height) = (bar[2] - bar[0], bar[3] - bar[1]);
+        let slot = dock.and_then(|dock| dock.slot_client).map(|slot| [
+            bar[0].saturating_add(slot[0]),
+            bar[1].saturating_add(slot[1]),
+            bar[0].saturating_add(slot[2]),
+            bar[1].saturating_add(slot[3]),
+        ]);
+        if dock.is_some() && slot.is_none() {
+            self.hide();
+            return;
+        }
+        let (width, height) = slot.map_or((bar[2] - bar[0], bar[3] - bar[1]), |slot| {
+            (slot[2] - slot[0], slot[3] - slot[1])
+        });
         if state.groups.is_empty() || width <= 0 || height <= 0 {
             self.detach();
             return;
@@ -1571,6 +1653,8 @@ impl Worker {
         let stand_in = self.host.as_ref().is_some_and(|host| host.stand_in);
         let primary = self.host.as_ref().is_none_or(|host| host.primary);
         let geometry = self.geometry(host, bar, scale, stand_in, primary);
+        let place = if dock.is_some() { TaskbarPlace::Tray } else { state.place };
+        let base_offsets = if dock.is_some() { TaskbarOffsets::default() } else { state.offsets };
         let Some(painter) = &self.painter else {
             return;
         };
@@ -1602,10 +1686,10 @@ impl Worker {
         // the side it lay on as it began.
         let adjusting = self.adjusting.as_ref().map(|adjusting| adjusting.side);
         let offsets = match (adjusting, &self.adjusting) {
-            (Some(Some(side)), Some(moved)) => state.offsets.with(side, moved.offset),
-            _ => state.offsets,
+            (Some(Some(side)), Some(moved)) => base_offsets.with(side, moved.offset),
+            _ => base_offsets,
         };
-        let found = rooms(&geometry, state.place).into_iter().find_map(|room| {
+        let found = rooms(&geometry, place).into_iter().find_map(|room| {
             let offset = pixels(offsets.of(room.side()));
             if room.narrows
                 && let Some(buttons) = geometry.classic_buttons
@@ -1678,10 +1762,10 @@ impl Worker {
                 .collect::<Vec<_>>();
             self.set_cut(&all);
             self.hide();
-            self.note_place(&geometry, state.place, None);
+            self.note_place(&geometry, place, None);
             return;
         };
-        self.note_place(&geometry, state.place, Some(at_end));
+        self.note_place(&geometry, place, Some(at_end));
         self.set_cut(&layout.cut);
         let Some(window) = self.attach(host) else {
             self.classic.restore();
@@ -1730,11 +1814,14 @@ impl Worker {
                 taskbar: self.taskbar_root(),
             }));
         }
+        let dock_cross = geometry.dock_slot.map(|glass| {
+            (glass[0] - bar[0], glass[1] - bar[1], glass[2] - glass[0], glass[3] - glass[1])
+        });
         let (x, y, width, height) = match band {
-            Some(band) if vertical => (0, at - band.inner[1], band.size[0], band.size[1]),
-            Some(band) => (at - band.inner[0], 0, band.size[0], band.size[1]),
-            None if vertical => (0, at, layout.width, layout.height),
-            None => (at, 0, layout.width, layout.height),
+            Some(band) if vertical => (dock_cross.map_or(0, |cross| cross.0), at - band.inner[1], band.size[0], band.size[1]),
+            Some(band) => (at - band.inner[0], dock_cross.map_or(0, |cross| cross.1), band.size[0], band.size[1]),
+            None if vertical => (dock_cross.map_or(0, |cross| cross.0), at, dock_cross.map_or(layout.width, |cross| cross.2), layout.height),
+            None => (at, dock_cross.map_or(0, |cross| cross.1), layout.width, dock_cross.map_or(layout.height, |cross| cross.3)),
         };
         let placed = (x, y, width, height);
         let on_top = unsafe { GetWindow(host, GW_CHILD) }.ok() == Some(window);
@@ -1772,7 +1859,8 @@ impl Worker {
             }
             self.placed = Some(placed);
         }
-        pass_pointer(window, tucked_away(host, bar));
+        let hidden_taskbar = self.host.as_ref().is_some_and(|host| host.dock.is_none()) && tucked_away(host, bar);
+        pass_pointer(window, hidden_taskbar);
         if changed && !drawn {
             self.draw(window, scale);
         }
@@ -2358,6 +2446,8 @@ pub(crate) struct Geometry {
     /// screen pixels (`leading`).
     pub leading: Option<[i32; 4]>,
     pub scale: f32,
+    /// RustyFiles' reserved overlay slot, in screen device pixels.
+    dock_slot: Option<[i32; 4]>,
     /// The content window of a native Windows 11 taskbar, which draws its
     /// buttons, the tray's and the clock.
     content: Option<HWND>,
@@ -2366,6 +2456,24 @@ pub(crate) struct Geometry {
 }
 
 impl Geometry {
+    fn rustyfiles(bar: [i32; 4], slot: [i32; 4], scale: f32) -> Self {
+        Self {
+            bar,
+            tray: None,
+            feeds: None,
+            classic_buttons: None,
+            windows11: true,
+            centred: false,
+            widgets: false,
+            start: None,
+            leading: None,
+            scale,
+            dock_slot: Some(slot),
+            content: None,
+            parts: None,
+        }
+    }
+
     fn read(
         host: HWND,
         bar: [i32; 4],
@@ -2433,6 +2541,7 @@ impl Geometry {
             start,
             leading,
             scale,
+            dock_slot: None,
             content,
             parts: None,
         }
@@ -2440,7 +2549,8 @@ impl Geometry {
 
     /// The taskbar is taller than wide: on the left or right of its display.
     pub fn vertical(&self) -> bool {
-        self.bar[3] - self.bar[1] > self.bar[2] - self.bar[0]
+        let bounds = self.dock_slot.unwrap_or(self.bar);
+        bounds[3] - bounds[1] > bounds[2] - bounds[0]
     }
 
     /// Window and first tray button, in screen pixels along the taskbar.
@@ -2598,6 +2708,16 @@ impl Room {
 /// the task buttons, however far their labels take them, the widgets button
 /// only where it shows, and the clock of another display's taskbar.
 pub(crate) fn rooms(geometry: &Geometry, place: TaskbarPlace) -> Vec<Room> {
+    if let Some(glass) = geometry.dock_slot {
+        let axis = usize::from(geometry.vertical());
+        let room = Room {
+            start: glass[axis] - geometry.bar[axis],
+            end: glass[axis + 2] - geometry.bar[axis],
+            at_end: place == TaskbarPlace::Tray,
+            narrows: false,
+        };
+        return (room.end > room.start).then_some(room).into_iter().collect();
+    }
     let px = |logical: f32| (logical * geometry.scale).round() as i32;
     let vertical = geometry.vertical();
     let axis = usize::from(vertical);
@@ -2778,7 +2898,7 @@ mod tests {
     #[test]
     fn new_readings_leave_a_missing_taskbar_to_be_looked_for_every_two_seconds() {
         use super::{
-            CHECK, Group, Look, Monitor, Shared, Sought, State, TaskbarOffsets, ValueFormat, Wake,
+            CHECK, Group, Look, Monitor, Shared, Sought, State, TaskbarHost, TaskbarOffsets, ValueFormat, Wake,
         };
         use argus_view_logic::taskbar_layout::Cell;
         use std::sync::atomic::AtomicIsize;
@@ -2788,6 +2908,7 @@ mod tests {
         let monitor = Monitor {
             shared: Arc::new(Shared {
                 state: Mutex::new(State {
+                    host_kind: TaskbarHost::default(),
                     place: TaskbarPlace::default(),
                     offsets: TaskbarOffsets::default(),
                     look: Look::default(),
@@ -2836,6 +2957,7 @@ mod tests {
                     Look::default(),
                     display,
                     font,
+                    TaskbarHost::Windows,
                 );
                 wakes.push(Wake::Changed);
             }
@@ -2943,9 +3065,36 @@ mod tests {
             start: None,
             leading: None,
             scale: 1.,
+            dock_slot: None,
             content: None,
             parts: None,
         }
+    }
+
+    #[test]
+    fn rustyfiles_uses_only_the_reserved_overlay_slot() {
+        let horizontal = Geometry::rustyfiles(
+            [100, 200, 600, 250],
+            [250, 200, 430, 250],
+            1.0,
+        );
+        assert!(!horizontal.vertical());
+        let room = rooms(&horizontal, TaskbarPlace::Tray);
+        assert_eq!(room.len(), 1);
+        assert_eq!((room[0].start, room[0].end), (150, 330));
+        assert!(room[0].at_end);
+        assert!(!room[0].narrows);
+
+        let vertical = Geometry::rustyfiles(
+            [100, 200, 150, 700],
+            [100, 350, 150, 530],
+            1.0,
+        );
+        assert!(vertical.vertical());
+        let room = rooms(&vertical, TaskbarPlace::Start);
+        assert_eq!(room.len(), 1);
+        assert_eq!((room[0].start, room[0].end), (150, 330));
+        assert!(!room[0].at_end);
     }
 
     /// Where a monitor `length` long goes along the taskbar: in the first
