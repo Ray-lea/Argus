@@ -444,8 +444,13 @@ fn submenu_origin_in(
     let top = menu.y + px(owner_top);
     let fits_right = right + sub.width <= viewport.width - margin;
     let fits_left = left - sub.width + px(4.) >= margin;
-    // Toward the side the interface reads to, unless only the other has room.
-    let x = if !fits_right || (right_to_left && fits_left) {
+    // When neither side fits, cover as little of the parent as possible.
+    let on_left = match (fits_left, fits_right) {
+        (false, false) => left > viewport.width - right,
+        (true, true) => right_to_left,
+        (left_only, _) => left_only,
+    };
+    let x = if on_left {
         (left - sub.width + px(4.)).max(margin)
     } else {
         right - px(4.)
@@ -2693,6 +2698,19 @@ mod tests {
             ),
             point(px(311.), px(169.))
         );
+    }
+
+    #[test]
+    fn wide_submenus_leave_the_parent_visible_in_a_narrow_window() {
+        let viewport = size(px(427.), px(320.));
+        let menu_size = size(px(230.), px(304.));
+        let sub = size(px(246.), px(227.));
+        for rtl in [false, true] {
+            let open =
+                |x| submenu_origin_in(point(px(x), px(8.)), menu_size, 80., sub, viewport, rtl);
+            assert!(open(8.).x > px(150.));
+            assert_eq!(open(189.).x, px(8.));
+        }
     }
 
     #[test]
