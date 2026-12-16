@@ -279,6 +279,8 @@ pub(in crate::frontend) struct MenuItem {
     /// A check that toggles in place: the menu stays open for the next one.
     stay: bool,
     separator: bool,
+    /// Children are tab headers, each with its own list of choices.
+    tabbed: bool,
     children: Vec<MenuItem>,
 }
 impl MenuItem {
@@ -295,6 +297,7 @@ impl MenuItem {
             scrollable: false,
             stay: false,
             separator: false,
+            tabbed: false,
             children: Vec::new(),
         }
     }

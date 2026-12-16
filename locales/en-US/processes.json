@@ -433,11 +433,13 @@
       "other": "End all {count} processes"
     },
     "setPriority": "Set priority",
+    "priorityAndCores": "Priority and cores",
     "ioPriority": "I/O priority",
     "memoryPriority": "Memory priority",
     "cpuSets": "CPU cores",
     "suspend": "Suspend process",
     "resume": "Resume process",
+    "advanced": "Advanced",
     "addRule": "Add rule",
     "debug": "Debug",
     "createDump": "Create memory dump file",

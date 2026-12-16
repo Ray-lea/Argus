@@ -429,11 +429,13 @@
       "other": "{count} 件のプロセスをすべて終了"
     },
     "setPriority": "優先度の設定",
+    "priorityAndCores": "優先度とコア",
     "ioPriority": "I/O 優先度",
     "memoryPriority": "メモリ優先度",
     "cpuSets": "CPU コア",
     "suspend": "プロセスの中断",
     "resume": "プロセスの再開",
+    "advanced": "詳細設定",
     "addRule": "ルールを追加",
     "debug": "デバッグ",
     "createDump": "メモリ ダンプ ファイルの作成",

@@ -441,11 +441,13 @@
       "other": "Завершити {count} процесу"
     },
     "setPriority": "Установити пріоритет",
+    "priorityAndCores": "Пріоритет і ядра",
     "ioPriority": "Пріоритет I/O",
     "memoryPriority": "Пріоритет пам’яті",
     "cpuSets": "Ядра CPU",
     "suspend": "Призупинити процес",
     "resume": "Відновити процес",
+    "advanced": "Додатково",
     "addRule": "Додати правило",
     "debug": "Налагодити",
     "createDump": "Створити дамп пам’яті",

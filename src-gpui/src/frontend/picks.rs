@@ -323,16 +323,7 @@ impl Desktop {
                 &label("format.missing"),
             );
             let disabled = value.is_none();
-            copies.push(
-                MenuItem::new(
-                    tr!("processes.menu.copyColumn", column = name),
-                    FrontendAction::CopyAs(
-                        value.unwrap_or_default(),
-                        tr!("processes.menu.columnWhat", column = name),
-                    ),
-                )
-                .disabled(disabled),
-            );
+            list_copy::add_column(&mut copies, name, value.unwrap_or_default(), disabled);
         }
         copies.push(MenuItem::separator());
         // Each row's details are put together only if this is chosen.

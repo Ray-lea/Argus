@@ -433,11 +433,13 @@
       "other": "{count} işlemin tümünü sonlandır"
     },
     "setPriority": "Öncelik ayarla",
+    "priorityAndCores": "Öncelik ve çekirdekler",
     "ioPriority": "I/O önceliği",
     "memoryPriority": "Bellek önceliği",
     "cpuSets": "CPU çekirdekleri",
     "suspend": "İşlemi askıya al",
     "resume": "İşlemi sürdür",
+    "advanced": "Gelişmiş",
     "addRule": "Kural ekle",
     "debug": "Hata ayıkla",
     "createDump": "Bellek dökümü dosyası oluştur",

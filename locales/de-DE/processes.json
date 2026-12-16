@@ -433,11 +433,13 @@
       "other": "Alle {count} Prozesse beenden"
     },
     "setPriority": "Priorität festlegen",
+    "priorityAndCores": "Priorität und Kerne",
     "ioPriority": "I/O-Priorität",
     "memoryPriority": "Speicherpriorität",
     "cpuSets": "CPU-Kerne",
     "suspend": "Prozess anhalten",
     "resume": "Prozess fortsetzen",
+    "advanced": "Erweitert",
     "addRule": "Regel hinzufügen",
     "debug": "Debuggen",
     "createDump": "Speicherabbilddatei erstellen",

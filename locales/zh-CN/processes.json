@@ -421,11 +421,13 @@
   "menu": {
     "endAll": "结束全部 {count} 个进程",
     "setPriority": "设置优先级",
+    "priorityAndCores": "优先级与核心",
     "ioPriority": "I/O 优先级",
     "memoryPriority": "内存优先级",
     "cpuSets": "CPU 核心",
     "suspend": "暂停进程",
     "resume": "恢复进程",
+    "advanced": "高级",
     "addRule": "添加规则",
     "debug": "调试",
     "createDump": "创建内存转储文件",

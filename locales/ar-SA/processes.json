@@ -449,11 +449,13 @@
       "other": "إنهاء جميع العمليات الـ {count}"
     },
     "setPriority": "تعيين الأولوية",
+    "priorityAndCores": "الأولوية والأنوية",
     "ioPriority": "أولوية I/O",
     "memoryPriority": "أولوية الذاكرة",
     "cpuSets": "أنوية CPU",
     "suspend": "تعليق العملية",
     "resume": "استئناف العملية",
+    "advanced": "خيارات متقدمة",
     "addRule": "إضافة قاعدة",
     "debug": "تصحيح",
     "createDump": "إنشاء ملف تفريغ الذاكرة",

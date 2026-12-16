@@ -404,11 +404,13 @@
   "menu": {
     "endAll": "結束全部 {count} 個處理程序",
     "setPriority": "設定優先順序",
+    "priorityAndCores": "優先順序與核心",
     "ioPriority": "I/O 優先順序",
     "memoryPriority": "記憶體優先順序",
     "cpuSets": "CPU 核心",
     "suspend": "暫停處理程序",
     "resume": "繼續處理程序",
+    "advanced": "進階",
     "addRule": "新增規則",
     "debug": "偵錯",
     "createDump": "建立記憶體傾印檔案",

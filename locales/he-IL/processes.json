@@ -437,11 +437,13 @@
       "other": "סיים את כל {count} התהליכים"
     },
     "setPriority": "הגדר עדיפות",
+    "priorityAndCores": "עדיפות וליבות",
     "ioPriority": "עדיפות I/O",
     "memoryPriority": "עדיפות זיכרון",
     "cpuSets": "ליבות CPU",
     "suspend": "השהה תהליך",
     "resume": "המשך תהליך",
+    "advanced": "אפשרויות מתקדמות",
     "addRule": "הוסף כלל",
     "debug": "נפה באגים",
     "createDump": "צור קובץ Dump של הזיכרון",

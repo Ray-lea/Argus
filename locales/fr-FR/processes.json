@@ -437,11 +437,13 @@
       "other": "Terminer les {count} processus"
     },
     "setPriority": "Définir la priorité",
+    "priorityAndCores": "Priorité et cœurs",
     "ioPriority": "Priorité d’I/O",
     "memoryPriority": "Priorité mémoire",
     "cpuSets": "Cœurs du CPU",
     "suspend": "Suspendre le processus",
     "resume": "Reprendre le processus",
+    "advanced": "Avancé",
     "addRule": "Ajouter une règle",
     "debug": "Déboguer",
     "createDump": "Créer un fichier de vidage mémoire",

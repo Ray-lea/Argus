@@ -437,11 +437,13 @@
       "other": "Finalizar los {count} procesos"
     },
     "setPriority": "Establecer prioridad",
+    "priorityAndCores": "Prioridad y núcleos",
     "ioPriority": "Prioridad de I/O",
     "memoryPriority": "Prioridad de memoria",
     "cpuSets": "Núcleos de CPU",
     "suspend": "Suspender proceso",
     "resume": "Reanudar proceso",
+    "advanced": "Avanzado",
     "addRule": "Añadir regla",
     "debug": "Depurar",
     "createDump": "Crear archivo de volcado de memoria",

@@ -441,11 +441,13 @@
       "other": "Завершить все {count} процесса"
     },
     "setPriority": "Задать приоритет",
+    "priorityAndCores": "Приоритет и ядра",
     "ioPriority": "Приоритет I/O",
     "memoryPriority": "Приоритет памяти",
     "cpuSets": "Ядра CPU",
     "suspend": "Приостановить процесс",
     "resume": "Возобновить процесс",
+    "advanced": "Дополнительно",
     "addRule": "Добавить правило",
     "debug": "Отладка",
     "createDump": "Создать файл дампа памяти",

@@ -1,6 +1,8 @@
 //! Context menu geometry, entries and keyboard/pointer interaction.
 use super::*;
 
+mod tabs;
+
 /// `.menu-item`: row height, and its padding and the gap between icon, label and hint.
 const ROW: f32 = 30.;
 const GAP: f32 = 10.;
@@ -33,6 +35,7 @@ const ENTER_SCALE: f32 = 0.96;
 enum MenuFocus {
     None,
     Top(usize),
+    Tab,
     Sub(usize),
 }
 
@@ -46,6 +49,7 @@ enum Entry {
 struct Submenu {
     /// The item of the menu that owns it.
     owner: usize,
+    tab: usize,
     opened: Instant,
     viewport_origin: Cell<Option<Point<Pixels>>>,
     retained_origin: Option<Point<Pixels>>,
@@ -58,6 +62,7 @@ impl Submenu {
     fn new(owner: usize) -> Self {
         Self {
             owner,
+            tab: 0,
             opened: Instant::now(),
             viewport_origin: Cell::new(None),
             retained_origin: None,
@@ -133,10 +138,15 @@ pub(super) struct Popup {
 
 impl Popup {
     fn children(&self) -> &[MenuItem] {
-        self.sub
-            .as_ref()
-            .and_then(|sub| self.items.get(sub.owner))
-            .map_or(&[], |owner| &owner.children)
+        let Some(sub) = &self.sub else { return &[] };
+        let Some(owner) = self.items.get(sub.owner) else {
+            return &[];
+        };
+        if owner.tabbed {
+            owner.children.get(sub.tab).map_or(&[], |tab| &tab.children)
+        } else {
+            &owner.children
+        }
     }
     fn item(&self, entry: Entry) -> Option<&MenuItem> {
         match entry {
@@ -146,7 +156,7 @@ impl Popup {
     }
     /// Whether the keyboard is in the submenu.
     fn in_sub(&self) -> bool {
-        matches!(self.focus, MenuFocus::Sub(_)) && self.sub.is_some()
+        matches!(self.focus, MenuFocus::Tab | MenuFocus::Sub(_)) && self.sub.is_some()
     }
 }
 
@@ -746,9 +756,14 @@ impl Desktop {
         let (place, index) = match popup.focus {
             MenuFocus::None => ("none", None),
             MenuFocus::Top(index) => ("menu", Some(index)),
+            MenuFocus::Tab => ("tab", popup.sub.as_ref().map(|sub| sub.tab)),
             MenuFocus::Sub(index) => ("submenu", Some(index)),
         };
         let focused = index.and_then(|index| match popup.focus {
+            MenuFocus::Tab => popup
+                .tabs()
+                .get(index)
+                .map(|tab| json!({"label":tab.label, "checked":true})),
             MenuFocus::Sub(_) => item(popup.children(), index),
             _ => item(&popup.items, index),
         });
@@ -845,11 +860,16 @@ impl Desktop {
         };
         if popup.sub.as_ref().is_none_or(|sub| sub.owner != owner) {
             // Another item's submenu gives way to this one.
+            if popup.in_sub() {
+                popup.focus = MenuFocus::Top(owner);
+            }
             popup.submenu_scroll.set_offset(point(px(0.), px(0.)));
             popup.sub = Some(Submenu::new(owner));
         }
         let first = enabled(popup.children()).next();
-        if focus && let Some(first) = first {
+        if focus && popup.items[owner].tabbed {
+            popup.focus = MenuFocus::Tab;
+        } else if focus && let Some(first) = first {
             popup.focus = MenuFocus::Sub(first);
         }
         if popup.items[owner].scrollable
@@ -869,7 +889,9 @@ impl Desktop {
         match (refocus, owner) {
             (true, Some(owner)) => popup.focus = MenuFocus::Top(owner),
             // The item that had the keyboard is gone.
-            _ if matches!(popup.focus, MenuFocus::Sub(_)) => popup.focus = MenuFocus::None,
+            _ if matches!(popup.focus, MenuFocus::Tab | MenuFocus::Sub(_)) => {
+                popup.focus = MenuFocus::None
+            }
             _ => {}
         }
     }
@@ -920,7 +942,7 @@ impl Desktop {
         // Only the menu's own items open and close the submenu.
         if hovered && let Entry::Top(index) = entry {
             popup.timer = None;
-            let owner = !popup.items[index].children.is_empty();
+            let owner = !popup.items[index].disabled && !popup.items[index].children.is_empty();
             let open = popup.sub.is_some();
             if owner {
                 self.submenu_later(Some(index), window, cx);
@@ -980,6 +1002,11 @@ impl Desktop {
             return;
         };
         let in_sub = popup.in_sub();
+        if in_sub && popup.tab_key(key) {
+            window.refresh();
+            cx.notify();
+            return;
+        }
         // Inside the open submenu or on its owner, left and right follow the
         // side it was placed on, which is the other one when only that side
         // had room; elsewhere the side the interface reads to, as another
@@ -1152,7 +1179,11 @@ impl Desktop {
             .as_ref()
             .and_then(|sub| Some((sub, popup.items.get(sub.owner)?)))
         {
-            let mut sub_layout = measure(&owner.children, window, cx);
+            let mut sub_layout = if owner.tabbed {
+                tabs::measure_panel(&owner.children, window, cx)
+            } else {
+                measure(&owner.children, window, cx)
+            };
             constrain_menu_layout(&mut sub_layout, viewport, owner.scrollable);
             let parent_scroll = popup
                 .menu_scroll
@@ -1173,7 +1204,7 @@ impl Desktop {
             surfaces.push(
                 self.menu_surface(
                     popup,
-                    &owner.children,
+                    popup.children(),
                     Part::Submenu,
                     sub_origin,
                     &sub_layout,
@@ -1351,6 +1382,9 @@ impl Desktop {
             .line_height(relative(1.4))
             .whitespace_nowrap()
             .when(!sub, |d| d.track_focus(&popup.focus_handle))
+            .when(sub && !popup.tabs().is_empty(), |d| {
+                d.child(self.menu_tabs(popup, cx))
+            })
             .occlude()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
@@ -1418,6 +1452,10 @@ impl MenuItem {
     pub(super) fn submenu(mut self, children: Vec<MenuItem>) -> Self {
         self.children = children;
         self
+    }
+    fn tabbed(mut self, tabs: Vec<MenuItem>) -> Self {
+        self.tabbed = true;
+        self.submenu(tabs)
     }
     pub(super) fn detail(mut self, detail: impl Into<String>) -> Self {
         self.detail = Some(detail.into());
@@ -1495,13 +1533,11 @@ impl Desktop {
             })
             .and_then(|key| self.cell_copy(&row, key, cx));
         let mut items = self.row_menu(&row);
-        let column_item = |(name, value): (String, String)| {
-            let nothing = value.is_empty() || value == label("format.missing");
-            MenuItem::new(
-                tr!("processes.menu.copyColumn", column = &name),
-                FrontendAction::CopyAs(value, tr!("processes.menu.columnWhat", column = &name)),
-            )
-            .disabled(nothing)
+        let add_cell = |copies: &mut Vec<MenuItem>| {
+            if let Some((name, value)) = cell {
+                let nothing = value.is_empty() || value == label("format.missing");
+                list_copy::add_column(copies, &name, value, nothing);
+            }
         };
         // The other lists gather their copies in one submenu, the clicked
         // column's too, so the menu keeps its height whatever it holds (a
@@ -1518,7 +1554,7 @@ impl Desktop {
                     .hint("Ctrl+C"),
                 );
             }
-            more.extend(cell.map(column_item));
+            add_cell(&mut more);
             more.push(MenuItem::separator());
             more.push(
                 MenuItem::new(
@@ -1528,9 +1564,8 @@ impl Desktop {
                 .hint("Ctrl+Shift+C"),
             );
             items = list_copy::gather_copies(items, more, label("common.edit.copy"));
-        } else if let Some(cell) = cell {
-            // The process list's cell copy follows its copy submenu.
-            items.insert(list_copy::copy_position(&items), column_item(cell));
+        } else {
+            add_cell(&mut items);
         }
         self.open_popup(items, window, cx);
         cx.notify();
@@ -1693,8 +1728,9 @@ impl Desktop {
             .as_ref()
             .is_some_and(|snapshot| hybrid_cpu(&snapshot.hardware.cpu));
         items.extend(Self::batch_items(&members, &args, identity_ready, hybrid));
+        let mut advanced = Vec::new();
         if !group && primary.create_time.0 > 0 {
-            items.push(
+            advanced.push(
                 MenuItem::new(
                     label("details.inspector.title"),
                     FrontendAction::Dialog(
@@ -1709,10 +1745,59 @@ impl Desktop {
                 .icon("SearchIcon"),
             );
         }
-        items.push(MenuItem::new(
-            label("processes.menu.addRule"),
-            FrontendAction::Dialog("ruleScope".into(), json!({"name": primary.name})),
-        ));
+        advanced.push(
+            MenuItem::new(
+                label("processes.menu.addRule"),
+                FrontendAction::Dialog("ruleScope".into(), json!({"name": primary.name})),
+            )
+            .icon("AddRuleIcon"),
+        );
+        // Task Manager's "Debug" and "Create memory dump file", for one
+        // process: "Debug" only where a debugger is registered, as there.
+        if !group {
+            advanced.push(MenuItem::separator());
+            let pid = primary.pid;
+            let target = json!({
+                "pid": pid,
+                "createTime": primary.create_time.0,
+                "name": row.title,
+            });
+            // The System process and Idle have no program to debug or dump.
+            let kernel = pid == 0 || pid == 4;
+            let dump = MenuItem::new(
+                label("processes.menu.createDump"),
+                FrontendAction::Dialog("dump".into(), target.clone()),
+            )
+            .icon("DumpIcon")
+            .disabled(!identity_ready || kernel);
+            advanced.push(if argus_core::dump::holds_credentials(&primary.name) {
+                dump.disabled(true)
+                    .detail(label("processes.menu.dumpCredentials"))
+            } else {
+                dump
+            });
+            if let Some(debugger) = self.held.debugger.get() {
+                let mut args = target;
+                args["debugger"] = json!(debugger);
+                advanced.push(
+                    MenuItem::new(
+                        label("processes.menu.debug"),
+                        FrontendAction::Dialog("debug".into(), args),
+                    )
+                    .icon("BugIcon")
+                    .disabled(!identity_ready || kernel),
+                );
+            }
+        }
+        items.push(
+            MenuItem::new(
+                label("processes.menu.advanced"),
+                FrontendAction::CloseOverlay,
+            )
+            .icon("AdvancedIcon")
+            .submenu(advanced),
+        );
+        items.push(MenuItem::separator());
         let watch_target = members
             .iter()
             .copied()
@@ -1743,42 +1828,6 @@ impl Desktop {
                 }),
                 FrontendAction::Fold(row.key.clone()),
             ));
-        }
-        // Task Manager's "Debug" and "Create memory dump file", for one
-        // process: "Debug" only where a debugger is registered, as there.
-        if !group {
-            let pid = primary.pid;
-            let target = json!({
-                "pid": pid,
-                "createTime": primary.create_time.0,
-                "name": row.title,
-            });
-            // The System process and Idle have no program to debug or dump.
-            let kernel = pid == 0 || pid == 4;
-            if let Some(debugger) = self.held.debugger.get() {
-                let mut args = target.clone();
-                args["debugger"] = json!(debugger);
-                items.push(
-                    MenuItem::new(
-                        label("processes.menu.debug"),
-                        FrontendAction::Dialog("debug".into(), args),
-                    )
-                    .icon("BugIcon")
-                    .disabled(!identity_ready || kernel),
-                );
-            }
-            let dump = MenuItem::new(
-                label("processes.menu.createDump"),
-                FrontendAction::Dialog("dump".into(), target),
-            )
-            .icon("DumpIcon")
-            .disabled(!identity_ready || kernel);
-            items.push(if argus_core::dump::holds_credentials(&primary.name) {
-                dump.disabled(true)
-                    .detail(label("processes.menu.dumpCredentials"))
-            } else {
-                dump
-            });
         }
         if let Some(window_menu) = self.process_window_menu(row) {
             items.push(window_menu);
@@ -1852,7 +1901,6 @@ impl Desktop {
                 .icon("CopyIcon")
                 .submenu(copies),
         );
-        items.push(MenuItem::separator());
         items.push(
             MenuItem::new(
                 label("processes.menu.details"),
@@ -1935,9 +1983,7 @@ impl Desktop {
         };
         Some(window_submenu(pid, target.create_time.0, &row.title, shown))
     }
-    /// What acts on every one of `members` alike: the priority, I/O and
-    /// memory priority submenus (checked where all of them agree), the CPU
-    /// cores on a `hybrid` CPU, efficiency mode, and suspending or resuming.
+    /// Actions shared by single processes, groups and multiple selections.
     /// Each item's dialog takes `base` (the members and how to name them)
     /// with its own choice.
     pub(super) fn batch_items(
@@ -1952,123 +1998,6 @@ impl Desktop {
             args
         };
         let mut items = Vec::new();
-        // The priority every process shares, if they agree.
-        let priorities = members
-            .iter()
-            .map(|member| model::priority_class(member))
-            .collect::<HashSet<_>>();
-        let current = (priorities.len() == 1)
-            .then(|| priorities.into_iter().next().flatten())
-            .flatten();
-        let efficient = members.iter().all(|member| member.efficiency);
-        items.push(
-            MenuItem::new(
-                label("processes.menu.setPriority"),
-                FrontendAction::CloseOverlay,
-            )
-            .disabled(!identity_ready)
-            .icon("GaugeIcon")
-            .submenu(
-                PRIORITIES
-                    .into_iter()
-                    .map(|priority| {
-                        MenuItem::new(
-                            label(&format!("processes.priority.{priority}")),
-                            FrontendAction::Dialog(
-                                "priority".into(),
-                                with("priority", json!(priority)),
-                            ),
-                        )
-                        .checked(current == Some(priority))
-                    })
-                    .collect(),
-            ),
-        );
-        // I/O and memory priority submenus, checked where every member agrees.
-        for (kind, levels, glyph, value_of) in [
-            (
-                "ioPriority",
-                &IO_PRIORITIES[..],
-                "DiskIcon",
-                (|m: &argus_core::ProcessRow| m.io_priority.map(|p| p.as_str()))
-                    as fn(&argus_core::ProcessRow) -> Option<&'static str>,
-            ),
-            (
-                "memoryPriority",
-                &MEMORY_PRIORITIES[..],
-                "MemoryIcon",
-                (|m: &argus_core::ProcessRow| m.memory_priority.map(|p| p.as_str()))
-                    as fn(&argus_core::ProcessRow) -> Option<&'static str>,
-            ),
-        ] {
-            let current = shared_text(members, value_of);
-            items.push(
-                MenuItem::new(
-                    label(&format!("processes.menu.{kind}")),
-                    FrontendAction::CloseOverlay,
-                )
-                .disabled(!identity_ready)
-                .icon(glyph)
-                .submenu(
-                    levels
-                        .iter()
-                        .map(|&level| {
-                            MenuItem::new(
-                                label(&format!("processes.{kind}.{level}")),
-                                FrontendAction::Dialog(kind.into(), with("priority", json!(level))),
-                            )
-                            .checked(current == Some(level))
-                        })
-                        .collect(),
-                ),
-            );
-        }
-        // The cores a hybrid CPU's processes run on (CPU Sets). Whether to
-        // offer them is the CPU's to say, not the members': a process Argus
-        // can't query (another user's) reads no sets, yet the privileged
-        // service may still change them, so only the check goes unknown.
-        // A set chosen elsewhere shows as "Custom", checked but not offered.
-        if hybrid {
-            let current = shared_text(members, |m| m.cpu_sets.map(|s| s.as_str()));
-            let mut levels: Vec<MenuItem> = CPU_SETS
-                .iter()
-                .map(|&level| {
-                    MenuItem::new(
-                        label(&format!("processes.cpuSets.{level}")),
-                        FrontendAction::Dialog("cpuSets".into(), with("priority", json!(level))),
-                    )
-                    .checked(current == Some(level))
-                })
-                .collect();
-            if current == Some("custom") {
-                levels.push(
-                    MenuItem::new(
-                        label("processes.cpuSets.custom"),
-                        FrontendAction::CloseOverlay,
-                    )
-                    .checked(true)
-                    .disabled(true),
-                );
-            }
-            items.push(
-                MenuItem::new(
-                    label("processes.menu.cpuSets"),
-                    FrontendAction::CloseOverlay,
-                )
-                .disabled(!identity_ready)
-                .icon("CpuIcon")
-                .submenu(levels),
-            );
-        }
-        items.push(
-            MenuItem::new(
-                label("common.efficiencyMode"),
-                FrontendAction::Dialog("efficiency".into(), with("on", json!(!efficient))),
-            )
-            .icon("LeafIcon")
-            .disabled(!identity_ready)
-            .checked(efficient),
-        );
         // Suspending nests (each call adds one to every thread's suspend count
         // and a resume takes one off), so each action only takes the members
         // in the other state: suspending a process twice would leave it
@@ -2101,6 +2030,80 @@ impl Desktop {
                     .disabled(!identity_ready),
             );
         }
+        let efficient = members.iter().all(|member| member.efficiency);
+        items.push(
+            MenuItem::new(
+                label("common.efficiencyMode"),
+                FrontendAction::Dialog("efficiency".into(), with("on", json!(!efficient))),
+            )
+            .icon("LeafIcon")
+            .disabled(!identity_ready)
+            .checked(efficient),
+        );
+        let page = |title: &str, kind: &str, levels: &[&str], current: Option<&str>| {
+            let mut choices: Vec<_> = levels
+                .iter()
+                .map(|&level| {
+                    MenuItem::new(
+                        label(&format!("processes.{kind}.{level}")),
+                        FrontendAction::Dialog(kind.into(), with("priority", json!(level))),
+                    )
+                    .checked(current == Some(level))
+                })
+                .collect();
+            // Core sets chosen elsewhere are visible but cannot be applied.
+            if current == Some("custom") {
+                choices.push(
+                    MenuItem::new(
+                        label("processes.cpuSets.custom"),
+                        FrontendAction::CloseOverlay,
+                    )
+                    .checked(true)
+                    .disabled(true),
+                );
+            }
+            MenuItem::new(label(title), FrontendAction::CloseOverlay).submenu(choices)
+        };
+        let mut tabs = vec![
+            page(
+                "details.section.process",
+                "priority",
+                &PRIORITIES,
+                shared_text(members, model::priority_class),
+            ),
+            page(
+                "processes.column.io.label",
+                "ioPriority",
+                &IO_PRIORITIES,
+                shared_text(members, |m| m.io_priority.map(|p| p.as_str())),
+            ),
+            page(
+                "common.resource.memory",
+                "memoryPriority",
+                &MEMORY_PRIORITIES,
+                shared_text(members, |m| m.memory_priority.map(|p| p.as_str())),
+            ),
+        ];
+        // The service may still set cores when a member's current set is unknown.
+        if hybrid {
+            tabs.push(page(
+                "processes.menu.cpuSets",
+                "cpuSets",
+                &CPU_SETS,
+                shared_text(members, |m| m.cpu_sets.map(|s| s.as_str())),
+            ));
+        }
+        let title = if hybrid {
+            "processes.menu.priorityAndCores"
+        } else {
+            "details.priority"
+        };
+        items.push(
+            MenuItem::new(label(title), FrontendAction::CloseOverlay)
+                .icon("GaugeIcon")
+                .disabled(!identity_ready)
+                .tabbed(tabs),
+        );
         items
     }
     fn service_menu(&self, row: &Row) -> Vec<MenuItem> {
@@ -2545,6 +2548,54 @@ mod tests {
     }
 
     #[test]
+    fn priority_pages_keep_each_action_and_the_entire_selection() {
+        use super::Desktop;
+        use argus_core::{
+            ProcessRow,
+            actions::{IoPriority, MemoryPriority},
+        };
+        use serde_json::json;
+
+        let row = |pid, base_priority, memory_priority| ProcessRow {
+            pid,
+            base_priority,
+            memory_priority,
+            io_priority: Some(IoPriority::Low),
+            ..Default::default()
+        };
+        let a = row(1, 8, Some(MemoryPriority::Medium));
+        let b = row(2, 13, None);
+        let members = [&a, &b];
+        let base = json!({"members":members,"picked":2});
+        for ready in [true, false] {
+            let menu = Desktop::batch_items(&members, &base, ready, true);
+            let panel = menu.iter().find(|item| item.tabbed).unwrap();
+            assert_eq!(panel.disabled, !ready);
+            assert_eq!(panel.children.len(), 4);
+            for (tab, (kind, count)) in panel.children.iter().zip([
+                ("priority", 6),
+                ("ioPriority", 3),
+                ("memoryPriority", 5),
+                ("cpuSets", 3),
+            ]) {
+                assert_eq!(tab.children.len(), count);
+                for choice in &tab.children {
+                    let FrontendAction::Dialog(action, args) = &choice.action else {
+                        panic!()
+                    };
+                    assert_eq!(action, kind);
+                    assert_eq!(args["members"], base["members"]);
+                    assert_eq!(args["picked"], 2);
+                    assert_eq!(
+                        choice.checked,
+                        kind == "ioPriority" && args["priority"] == "low"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn the_core_submenu_follows_the_cpu_and_checks_what_members_share() {
         use super::{Desktop, hybrid_cpu};
         use argus_core::ProcessRow;
@@ -2565,6 +2616,7 @@ mod tests {
             let base = json!({"name": "Game.exe", "members": members});
             Desktop::batch_items(members, &base, true, hybrid)
                 .into_iter()
+                .flat_map(|item| item.children)
                 .find(|item| {
                     item.children.iter().any(|child| {
                         matches!(&child.action, FrontendAction::Dialog(kind, _) if kind == "cpuSets")
