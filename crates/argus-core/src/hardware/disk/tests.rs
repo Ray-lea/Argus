@@ -431,6 +431,25 @@ fn sata_disk(file: &FileFixture, ssd: bool) -> Disk {
     )
 }
 
+#[test]
+fn sleeping_disk_defers_geometry_until_a_confirmed_wake() {
+    let mut capacity = worker::Capacity::default();
+    assert!(!capacity.due());
+    for state in [Some(false), Some(false), None] {
+        assert_eq!(
+            capacity.query(state, || panic!("unexpected geometry request")),
+            None
+        );
+        assert!(!capacity.due());
+    }
+    assert_eq!(capacity.query(Some(true), || Ok(123)), Some(Ok(123)));
+    assert!(!capacity.due());
+    // No power reporting at all: retain media detection and retry behavior.
+    let mut unsupported = worker::Capacity::default();
+    assert_eq!(unsupported.query(None, || Err(1112)), Some(Err(1112)));
+    assert!(!unsupported.due());
+}
+
 /// One sample whose temperature query is due; counts the queries sent.
 fn sample_power(
     d: &mut Disk,
@@ -503,7 +522,7 @@ fn live_power_state() {
     for (index, found) in discovery::disks() {
         let (info, _) = found
             .handle
-            .read(|raw, _| Ok(describe(raw, index, Vec::new())))
+            .read(|raw, _| Ok(describe(raw, index, Vec::new(), &mut Default::default())))
             .unwrap();
         let report = found.handle.read(|raw, _| {
             let mut on = windows::core::BOOL(0);
@@ -633,7 +652,7 @@ fn live_sync_disks() -> SyncDisks {
         let handle =
             DeviceHandle::open(&format!(r"\\.\PhysicalDrive{index}")).unwrap_or(found.handle);
         let (info, _) = handle
-            .read(|raw, _| Ok(describe(raw, index, vols.clone())))
+            .read(|raw, _| Ok(describe(raw, index, vols.clone(), &mut Default::default())))
             .unwrap_or_else(|_| (unknown_disk(index, vols), None));
         disks.push(Disk::new(Some(handle), info, found.controller));
     }
@@ -816,6 +835,46 @@ impl MockOps {
     }
 }
 
+#[test]
+fn late_capacity_updates_the_snapshot_without_losing_counters_or_volumes() {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let mut info = unknown_disk(4, vec!["D:".into()]);
+    info.history_id = "fixed-test".into();
+    let mut slot = worker::DiskSlot::spawn(
+        1,
+        worker::DiskTarget::Legacy {
+            index: 4,
+            dos_target: "test".into(),
+        },
+        Box::new(MockOps::simple(info)),
+        tx,
+        |_, message| message,
+    )
+    .unwrap();
+    let worker::WorkerMessage::Init(init) = rx.recv_timeout(Duration::from_secs(5)).unwrap() else {
+        panic!("expected init");
+    };
+    slot.apply_init(init);
+    assert!(!slot.needs_describe);
+    let before = slot.snapshot(Instant::now()).unwrap();
+    slot.apply_sample(worker::SampleReply {
+        output: worker::SampleOutput {
+            capacity: Some(Ok(123)),
+            read: Some(41),
+            ..Default::default()
+        },
+        elapsed: Duration::ZERO,
+        observed: Instant::now(),
+    });
+    let after = slot.snapshot(Instant::now()).unwrap();
+    assert_eq!(before.info.size, 0);
+    assert_eq!(after.info.size, 123);
+    assert_eq!(after.info.history_id, "fixed-test");
+    assert_eq!(after.info.volumes, ["D:"]);
+    assert_eq!(after.read, Some(41));
+    assert!(!slot.needs_describe);
+}
+
 impl worker::DiskWorkerOps for MockOps {
     fn init(&mut self) -> worker::InitOutcome {
         let mut geometry_error = None;
@@ -875,6 +934,7 @@ impl worker::DiskWorkerOps for MockOps {
             };
         }
         worker::SampleOutput {
+            capacity: None,
             active: Some(10.0),
             read: Some(n as u64 * 1024),
             write: Some(n as u64 * 512),

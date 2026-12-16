@@ -422,6 +422,7 @@ impl Disk {
             false,
         );
         let mut output = worker::SampleOutput {
+            capacity: None,
             active: None,
             read: None,
             write: None,
@@ -1269,12 +1270,16 @@ mod ops {
         Ok((buf, returned))
     }
 
-    /// Whether the drive is in its working state (D0), as the power manager
-    /// records it; no request is sent to the drive. An unknown state counts as
-    /// working.
+    /// The power manager answers without sending a request to the drive.
+    pub(super) fn power_state(handle: HANDLE) -> Option<bool> {
+        let mut on = windows::core::BOOL(0);
+        unsafe { GetDevicePowerState(handle, &mut on) }
+            .as_bool()
+            .then(|| on.as_bool())
+    }
+
     pub(super) fn working(handle: HANDLE) -> bool {
-        let mut on = windows::core::BOOL(1);
-        !unsafe { GetDevicePowerState(handle, &mut on) }.as_bool() || on.as_bool()
+        power_state(handle).unwrap_or(true)
     }
 
     /// The drive's composite temperature and warning threshold (°C).
@@ -1302,6 +1307,7 @@ mod ops {
         handle: HANDLE,
         index: u32,
         mut volumes: Vec<String>,
+        capacity: &mut worker::Capacity,
     ) -> (DiskInfo, Option<u32>) {
         volumes.sort();
         let mut info = DiskInfo {
@@ -1364,23 +1370,30 @@ mod ops {
             info.ssd = Some(true);
         }
 
-        let mut geo = AlignedBuf::with_capacity(256);
-        let geometry =
-            ioctl(handle, IOCTL_DISK_GET_DRIVE_GEOMETRY_EX, None, &mut geo).and_then(|returned| {
-                if (returned as usize) < std::mem::offset_of!(DISK_GEOMETRY_EX, DiskSize) + 8 {
-                    return Err(13);
+        let error = match capacity.query(power_state(handle), || geometry(handle)) {
+            Some(Ok(size)) => {
+                info.size = size;
+                None
+            }
+            Some(Err(code)) => {
+                if !no_media(&info, Some(code)) {
+                    failure("disk.geometry", index, code);
                 }
-                Ok(())
-            });
-        if geometry.is_ok() {
-            let g = unsafe { &*(geo.as_ptr() as *const DISK_GEOMETRY_EX) };
-            info.size = g.DiskSize.max(0) as u64;
-        } else if let Err(code) = geometry
-            && !no_media(&info, Some(code))
-        {
-            failure("disk.geometry", index, code);
+                Some(code)
+            }
+            None => None,
+        };
+        (info, error)
+    }
+
+    pub(super) fn geometry(handle: HANDLE) -> Result<u64, u32> {
+        let mut geo = AlignedBuf::with_capacity(256);
+        let returned = ioctl(handle, IOCTL_DISK_GET_DRIVE_GEOMETRY_EX, None, &mut geo)?;
+        if (returned as usize) < std::mem::offset_of!(DISK_GEOMETRY_EX, DiskSize) + 8 {
+            return Err(13);
         }
-        (info, geometry.err())
+        let g = unsafe { &*(geo.as_ptr() as *const DISK_GEOMETRY_EX) };
+        Ok(g.DiskSize.max(0) as u64)
     }
 
     /// Maps physical disk number to the drive letters that live on it, with a

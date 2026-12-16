@@ -111,6 +111,7 @@ pub(super) struct DescribeReply {
 
 #[derive(Default)]
 pub(super) struct SampleOutput {
+    pub(super) capacity: Option<Result<u64, u32>>,
     pub(super) active: Option<f32>,
     pub(super) read: Option<u64>,
     pub(super) write: Option<u64>,
@@ -185,11 +186,44 @@ pub(super) trait DiskWorkerOps: Send + 'static {
 pub(super) struct NativeDiskOps {
     target: DiskTarget,
     disk: Option<Disk>,
+    capacity: Capacity,
+}
+
+/// Sleeping disks keep sampling counters instead of retrying missing media.
+#[derive(Default)]
+pub(super) struct Capacity {
+    deferred: Option<Instant>,
+}
+
+impl Capacity {
+    pub(super) fn query(
+        &mut self,
+        awake: Option<bool>,
+        read: impl FnOnce() -> Result<u64, u32>,
+    ) -> Option<Result<u64, u32>> {
+        // Keep the initial query on devices without power reporting. Once
+        // observed asleep, wait for a positive wake indication.
+        if !awake.unwrap_or(self.deferred.is_none()) {
+            self.deferred = Some(Instant::now());
+            return None;
+        }
+        self.deferred = None;
+        Some(read())
+    }
+
+    pub(super) fn due(&self) -> bool {
+        self.deferred
+            .is_some_and(|at| at.elapsed() >= super::TEMPERATURE_EVERY)
+    }
 }
 
 impl NativeDiskOps {
     pub(super) fn new(target: DiskTarget) -> Self {
-        Self { target, disk: None }
+        Self {
+            target,
+            disk: None,
+            capacity: Capacity::default(),
+        }
     }
 }
 
@@ -221,11 +255,12 @@ impl DiskWorkerOps for NativeDiskOps {
                 };
                 let handle =
                     DeviceHandle::open(&format!(r"\\.\PhysicalDrive{index}")).unwrap_or(interface);
-                let (mut info, geometry_error) =
-                    match handle.read(|raw, _| Ok(describe(raw, index, Vec::new()))) {
-                        Ok(result) => result,
-                        Err(code) => (super::unknown_disk(index, Vec::new()), Some(code)),
-                    };
+                let (mut info, geometry_error) = match handle
+                    .read(|raw, _| Ok(describe(raw, index, Vec::new(), &mut self.capacity)))
+                {
+                    Ok(result) => result,
+                    Err(code) => (super::unknown_disk(index, Vec::new()), Some(code)),
+                };
                 if !path.is_empty() {
                     info.history_id = path.clone();
                 }
@@ -254,11 +289,12 @@ impl DiskWorkerOps for NativeDiskOps {
                         };
                     }
                 };
-                let (info, geometry_error) =
-                    match handle.read(|raw, _| Ok(describe(raw, index, Vec::new()))) {
-                        Ok(result) => result,
-                        Err(code) => (super::unknown_disk(index, Vec::new()), Some(code)),
-                    };
+                let (info, geometry_error) = match handle
+                    .read(|raw, _| Ok(describe(raw, index, Vec::new(), &mut self.capacity)))
+                {
+                    Ok(result) => result,
+                    Err(code) => (super::unknown_disk(index, Vec::new()), Some(code)),
+                };
                 let phase = Some(handle.phase_watch());
                 let disk = Disk::new(Some(handle), info.clone(), None);
                 let temperature_supported = disk.temperature_supported;
@@ -284,7 +320,7 @@ impl DiskWorkerOps for NativeDiskOps {
             return DescribeOutcome::Failed { code: 0 };
         };
         let (mut info, geometry_error) =
-            match handle.read(|raw, _| Ok(describe(raw, index, Vec::new()))) {
+            match handle.read(|raw, _| Ok(describe(raw, index, Vec::new(), &mut self.capacity))) {
                 Ok(result) => result,
                 Err(code) => return DescribeOutcome::Failed { code },
             };
@@ -319,12 +355,26 @@ impl DiskWorkerOps for NativeDiskOps {
         if arm_temperature {
             disk.arm_temperature();
         }
-        disk.sample_one(
+        let mut output = disk.sample_one(
             performance,
             volumes::read,
             fallback_volumes,
             before_temperature,
-        )
+        );
+        if self.capacity.due()
+            && let Some(handle) = &disk.handle
+            && let Ok(result) = handle.read(|raw, _| {
+                Ok(self
+                    .capacity
+                    .query(super::ops::power_state(raw), || super::ops::geometry(raw)))
+            })
+        {
+            output.capacity = result;
+            if let Some(Ok(size)) = result {
+                std::sync::Arc::make_mut(&mut disk.info).size = size;
+            }
+        }
+        output
     }
 
     fn reset_baseline(&mut self) {
@@ -666,17 +716,27 @@ impl DiskSlot {
     pub(super) fn apply_sample(&mut self, reply: SampleReply) {
         self.delay_logged = false;
         self.state = SlotPhase::Idle;
-        let cooldown = self
-            .backoff
-            .observe(reply.observed, reply.elapsed, reply.output.error);
+        if let Some(result) = reply.output.capacity {
+            match result {
+                Ok(size) => {
+                    if let Some(info) = &mut self.info {
+                        std::sync::Arc::make_mut(info).size = size;
+                    }
+                }
+                Err(code) => {
+                    self.geometry_error = Some(code);
+                    self.needs_describe = true;
+                    self.next_retry = Some(reply.observed + FAST_RETRY_AFTER);
+                }
+            }
+        }
+        let error = reply
+            .output
+            .error
+            .or_else(|| reply.output.capacity.and_then(Result::err));
+        let cooldown = self.backoff.observe(reply.observed, reply.elapsed, error);
         if let Some(backoff) = cooldown {
-            log_stall(
-                self.index,
-                "sample",
-                reply.elapsed,
-                backoff,
-                reply.output.error,
-            );
+            log_stall(self.index, "sample", reply.elapsed, backoff, error);
         } else if reply.elapsed >= SLOW_STALL_THRESHOLD {
             log_slow(self.index, "sample", reply.elapsed);
         }
