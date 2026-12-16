@@ -605,9 +605,7 @@ impl GpuTracker {
                 }
                 Access::Keep => {
                     a.kept.apply(stats);
-                    if !requested {
-                        stats.details = None;
-                    } else if let Some(values) = &mut stats.details
+                    if let Some(values) = &mut stats.details
                         && !values.power_held
                         && (values.instant_watts.is_some() || values.average_watts.is_some())
                     {
@@ -641,10 +639,11 @@ impl GpuTracker {
                         (stats.board_power, stats.board_power_limit) =
                             nvml.power(bus, device, function);
                         stats.power_source = stats.board_power.map(|_| GpuPowerSource::Nvml);
-                        if requested && a.nvidia {
+                        if a.nvidia {
                             stats.details = nvml
                                 .details(
                                     (bus, device, function),
+                                    requested,
                                     &mut a.throughput,
                                     a.device.as_ref(),
                                     now,

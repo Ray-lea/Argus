@@ -77,6 +77,7 @@ impl Nvml {
     pub(in crate::hardware) fn details(
         &self,
         pci: Pci,
+        requested: bool,
         reader: &mut Throughput,
         node: Option<&power::Device>,
         now: Instant,
@@ -100,39 +101,45 @@ impl Nvml {
             ok(unsafe { f?(device, &mut v) }).then_some(v)
         };
         let q = &self.details;
-        let mut result = GpuDetails {
-            generation: query(q.generation).filter(|n| (1..=7).contains(n)),
-            lanes: query(q.width).filter(|v| matches!(v, 1 | 2 | 4 | 8 | 12 | 16 | 32)),
-            replays: query(q.replays),
-            policy: q.reasons.and_then(|f| {
-                let mut mask = 0;
-                ok(unsafe { f(device, &mut mask) }).then_some(GpuPolicy::Nvml(mask))
-            }),
-            ..Default::default()
+        let mut result = if requested {
+            GpuDetails {
+                generation: query(q.generation).filter(|n| (1..=7).contains(n)),
+                lanes: query(q.width).filter(|v| matches!(v, 1 | 2 | 4 | 8 | 12 | 16 | 32)),
+                replays: query(q.replays),
+                policy: q.reasons.and_then(|f| {
+                    let mut mask = 0;
+                    ok(unsafe { f(device, &mut mask) }).then_some(GpuPolicy::Nvml(mask))
+                }),
+                ..Default::default()
+            }
+        } else {
+            GpuDetails::default()
         };
         if let Some(fields) = q.fields {
-            // Memory temperature and the explicit average / instantaneous power pair, GPU scope.
-            let mut values = [Field::new(82), Field::new(185), Field::new(186)];
-            if ok(unsafe { fields(device, 3, values.as_mut_ptr()) }) {
-                result.memory_c = values[0].number().filter(|v| (1.0..=160.).contains(v));
+            // Power is a timeline source even when the detail view is not mounted.
+            let mut values = [Field::new(185), Field::new(186), Field::new(82)];
+            if ok(unsafe { fields(device, if requested { 3 } else { 2 }, values.as_mut_ptr()) }) {
+                result.memory_c = values[2].number().filter(|v| (1.0..=160.).contains(v));
                 let watts = |f: &Field| {
                     f.number()
                         .filter(|v| (0.0..=2_000_000.).contains(v))
                         .map(|v| v / 1000.)
                 };
-                result.average_watts = watts(&values[1]);
-                result.instant_watts = watts(&values[2]);
+                result.average_watts = watts(&values[0]);
+                result.instant_watts = watts(&values[1]);
                 for field in values {
                     ok(field.status);
                 }
             }
         }
-        if !self.gpu_lost.load(Ordering::Relaxed)
+        if requested
+            && !self.gpu_lost.load(Ordering::Relaxed)
             && let (Some(call), Some(node)) = (q.pcie, node)
         {
             reader.request(now, call, device, node);
         }
-        Some(result)
+        (requested || result.average_watts.is_some() || result.instant_watts.is_some())
+            .then_some(result)
     }
 }
 
@@ -235,6 +242,62 @@ impl Throughput {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn switching_views_keeps_both_power_series_and_gates_link_queries() {
+        unsafe extern "C" fn fields(_: Device, count: i32, out: *mut Field) -> Return {
+            let items = unsafe { std::slice::from_raw_parts_mut(out, count as usize) };
+            for item in items {
+                item.status = SUCCESS;
+                item.kind = 1;
+                item.value = match item.id {
+                    185 => 14200,
+                    186 => 15900,
+                    82 => 55,
+                    _ => return 2,
+                };
+            }
+            SUCCESS
+        }
+        unsafe extern "C" fn count(_: *mut u32) -> Return {
+            3
+        }
+        unsafe extern "C" fn handle(_: u32, _: *mut Device) -> Return {
+            3
+        }
+        unsafe extern "C" fn info(_: Device, _: *mut super::super::PciInfo) -> Return {
+            3
+        }
+        unsafe extern "C" fn link(_: Device, out: *mut u32) -> Return {
+            unsafe { *out = 4 };
+            SUCCESS
+        }
+        let nvml = Nvml {
+            count,
+            by_index: handle,
+            pci_info: info,
+            power_usage: None,
+            power_limit: None,
+            utilization: None,
+            details: Queries {
+                fields: Some(fields),
+                generation: Some(link),
+                ..Default::default()
+            },
+            devices: vec![(1, 0, 0, std::ptr::null_mut())],
+            gpu_lost: Default::default(),
+        };
+        let mut reader = Throughput::default();
+        for shown in [true, false, false, true] {
+            let d = nvml
+                .details((1, 0, 0), shown, &mut reader, None, Instant::now())
+                .unwrap();
+            assert_eq!((d.average_watts, d.instant_watts), (Some(14.2), Some(15.9)));
+            assert_eq!(
+                (d.memory_c, d.generation),
+                (shown.then_some(55.), shown.then_some(4))
+            );
+        }
+    }
     #[test]
     fn fields_validate_individual_results_and_layout() {
         assert_eq!(size_of::<Field>(), 40);
