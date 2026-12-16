@@ -22,7 +22,7 @@
     "title": "Görünüm ve yenileme",
     "body": "Gezinme konumunu, animasyonları ve yenileme hızını seçin.",
     "nav": "Gezinme konumu",
-    "navHint": "Yan bölme varsayılan olarak yalnızca simgeleri gösterir ve sayfa adlarını göstermek için genişler.",
+    "navHint": "Daraltılmış yan panel yalnızca simgeleri gösterir. Sayfa adlarını görmek için paneli genişletin.",
     "motion": "Arayüz animasyonları",
     "motionHint": "Sayfa değiştirirken ve menüler ile iletişim kutuları açılırken geçişler.",
     "chart": "Grafik animasyonları",

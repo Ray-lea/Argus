@@ -48,11 +48,12 @@
     "system": "Windows ile aynı",
     "light": "Açık",
     "dark": "Koyu",
+    "shadcn": "Koyu shadcn",
     "notSaved": "Tema değiştirildi ancak kaydedilemedi; Argus bir sonraki başlangıçta önceki temaya dönebilir. {error}"
   },
   "navigation": {
     "title": "Gezinme konumu",
-    "desc": "Yan bölme varsayılan olarak yalnızca simgeleri gösterir; sol üst köşesindeki ☰ düğmesi onu genişletir.",
+    "desc": "Yan paneli genişletmek veya daraltmak için üstteki ☰ düğmesini kullanın.",
     "side": "Yan",
     "top": "Üst"
   },

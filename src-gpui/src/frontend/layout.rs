@@ -20,6 +20,7 @@ const MIN_PAGE_CONTENT_WIDTH: f32 = 160.;
 /// navigation narrows (down to the rail), its saved width unchanged.
 const MIN_INTERACTIVE_PAGE_WIDTH: f32 = 256.;
 const NAV_INSET: f32 = 4.;
+const EXPANDED_INSET: f32 = 10.;
 /// Navigation width change per arrow key on its edge.
 const NAV_KEY_STEP: f32 = 16.;
 /// The page bar's compact levels (`fit_toolbar`), after the full bar (0):
@@ -44,6 +45,53 @@ const SEARCH_HINT: &str = "Ctrl+F";
 /// The search box's share of the window's width, between its placeholder's
 /// width and `searchWidth`.
 const SEARCH_SHARE: f32 = 0.3;
+
+/// Apply theme defaults only where the user has never picked a layout.
+pub(super) fn layout_preferences(prefs: &prefs::Prefs, shadcn: bool) -> (bool, bool, DetailsMode) {
+    let position = if shadcn { "side" } else { "top" };
+    let details = if shadcn { "auto" } else { "open" };
+    (
+        prefs.get::<String>("navPosition", position.into()) == "top",
+        prefs.get("navExpanded", shadcn),
+        DetailsMode::parse(&prefs.get("detailsPanel", Value::String(details.into()))),
+    )
+}
+
+/// One reusable tile for the workspace, independent of the moving charts.
+fn workspace_dots() -> impl IntoElement {
+    const STEP: u32 = 20;
+    const TILE: u32 = STEP * 16;
+    static DOTS: std::sync::OnceLock<Arc<RenderImage>> = std::sync::OnceLock::new();
+    let tile = DOTS.get_or_init(|| {
+        let dot = theme::token("grid-dot", true).to_rgb();
+        // A 2x master keeps the small dots round at fractional display scales.
+        let offset = |v: u32| (v % (2 * STEP)) as f32 + 0.5 - STEP as f32;
+        let pixels = image::RgbaImage::from_fn(TILE * 2, TILE * 2, |x, y| {
+            let alpha = dot.a * (2.5 - offset(x).hypot(offset(y))).clamp(0., 1.);
+            image::Rgba([dot.b, dot.g, dot.r, alpha].map(|v| (255. * v).round() as u8))
+        });
+        Arc::new(RenderImage::new(vec![image::Frame::new(pixels)]))
+    });
+    canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let side = px(TILE as f32);
+            let mut y = bounds.top();
+            while y < bounds.bottom() {
+                let mut x = bounds.left();
+                while x < bounds.right() {
+                    let at = Bounds::new(point(x, y), gpui_kit::size(side, side));
+                    let _ =
+                        window.paint_image(bounds, at, Corners::default(), tile.clone(), 0, false);
+                    x += side;
+                }
+                y += side;
+            }
+        },
+    )
+    .absolute()
+    .inset_0()
+}
 
 fn search_fit_key(placeholder: &str, font_epoch: u32) -> String {
     format!("{font_epoch}|{placeholder}")
@@ -122,11 +170,21 @@ impl Desktop {
             } else {
                 ThemeMode::Light
             },
+            self.host.settings().get().theme,
             window,
             cx,
         );
         scrollbar::style_library(dark, cx);
-        self.nav.palette = Palette::current(cx);
+        let palette = Palette::current(cx);
+        if self.nav.palette.shadcn != palette.shadcn {
+            (
+                self.nav.nav_top,
+                self.nav.nav_expanded,
+                self.process.details_mode,
+            ) = layout_preferences(&self.prefs, palette.shadcn);
+            window.refresh();
+        }
+        self.nav.palette = palette;
         for (table, frame) in self.table_chrome.tables.values() {
             table.update(cx, |_, cx| cx.notify());
             frame.update(cx, |_, cx| cx.notify());
@@ -160,9 +218,13 @@ impl Desktop {
     /// Whether the navigation is at the top: chosen there, or moved there
     /// while the window is too narrow for it beside the page.
     pub(in crate::frontend) fn navigation_at_top(&self, window: &Window) -> bool {
+        let available = f32::from(window.viewport_size().width) - self.side_nav_width();
+        // Keep the table usable on small screens until the user chooses a position.
         self.nav.nav_top
-            || f32::from(window.viewport_size().width)
-                < self.side_nav_width() + MIN_PAGE_CONTENT_WIDTH
+            || available < MIN_PAGE_CONTENT_WIDTH
+            || (self.nav.palette.shadcn
+                && available < 640.
+                && !self.prefs.values().contains_key("navPosition"))
     }
     /// The expanded side navigation's right edge: drag it, use the arrow keys,
     /// Home or End, or double-click to go back to the default width.
@@ -253,6 +315,11 @@ impl Desktop {
         let names = PAGES.map(|(page, _)| label(&format!("shell.page.{page}")));
         // On a user-narrowed rail, give the translated labels room before
         // spending the remaining width on the two insets and the icon gap.
+        let inset = if p.shadcn && self.nav.nav_expanded {
+            EXPANDED_INSET
+        } else {
+            NAV_INSET
+        };
         let spacing = if !top && self.nav.nav_expanded {
             let widest = names
                 .iter()
@@ -260,7 +327,7 @@ impl Desktop {
                 .max()
                 .unwrap_or_default();
             let space = self.visible_side_nav_width(window)
-                - 2. * NAV_INSET
+                - 2. * inset
                 - f32::from(window.rem_size() + widest.ceil());
             (space / 3.).floor().clamp(0., 12.)
         } else {
@@ -440,7 +507,7 @@ impl Desktop {
                 .flex()
                 .flex_shrink_0()
                 .items_center()
-                .rounded(px(4.))
+                .rounded(px(if p.shadcn { 7. } else { 4. }))
                 .px(px(spacing))
                 .text_color(if chosen { p.ink } else { p.muted })
                 // The chosen page keeps its fill while hovered or pressed
@@ -566,10 +633,13 @@ impl Desktop {
                     )
                 })
                 .when(!top, |tab| {
-                    tab.h(px(36.))
+                    tab.h(px(if p.shadcn { 39. } else { 36. }))
                         .justify_start()
                         .gap(px(spacing))
-                        .when(chosen, |tab| tab.bg(hover_strong))
+                        .when(chosen, |tab| {
+                            tab.bg(hover_strong)
+                                .when(p.shadcn, |tab| tab.font_weight(theme::LABEL_WEIGHT))
+                        })
                         .child(
                             div()
                                 .relative()
@@ -714,10 +784,21 @@ impl Desktop {
             .flex_col()
             .flex_shrink_0()
             .gap(px(4.))
-            .px(px(NAV_INSET))
+            .px(px(inset))
             .pb(px(8.))
             .relative()
             .w(px(self.visible_side_nav_width(window)))
+            .when(p.shadcn, |d| {
+                d.pt(px(6.)).bg(theme::token("sidebar", true)).child(
+                    div()
+                        .absolute()
+                        .right_0()
+                        .top_0()
+                        .bottom_0()
+                        .w(px(1.))
+                        .bg(p.stroke),
+                )
+            })
             .child(
                 // An entry like the pages': its icon lines up with theirs,
                 // at the start of the open pane (Button centres by default).
@@ -727,7 +808,7 @@ impl Desktop {
                     .flex()
                     .items_center()
                     .justify_start()
-                    .rounded(px(4.))
+                    .rounded(px(if p.shadcn { 7. } else { 4. }))
                     .text_color(p.muted)
                     .hover(move |s| s.bg(hover).text_color(p.ink))
                     .active(move |s| s.bg(press))
@@ -801,7 +882,14 @@ impl Desktop {
         let text = text.into();
         let id: SharedString = id.into();
         let p = self.nav.palette;
-        let color = if pressed { p.accent } else { p.ink };
+        let color = if pressed {
+            p.accent
+        } else if p.shadcn {
+            p.muted
+        } else {
+            p.ink
+        };
+        let checked = p.shadcn && pressed;
         Button::new(id.clone())
             .relative()
             .h(px(32.))
@@ -812,14 +900,18 @@ impl Desktop {
             .gap(px(6.))
             .when(text.is_empty(), |b| b.w(px(32.)))
             .when(!text.is_empty(), |b| b.px(px(12.)))
-            .rounded(px(4.))
+            .rounded(px(if p.shadcn { 7. } else { 4. }))
             .border_1()
-            .border_color(p.stroke)
-            .bg(p.control_face)
+            .border_color(if checked { p.stroke_strong } else { p.stroke })
+            .bg(if checked {
+                p.control_checked
+            } else {
+                p.control_face
+            })
             .text_color(color)
             .hover(move |s| s.bg(p.control_hover))
             .active(move |s| s.bg(p.press).text_color(p.muted))
-            .child(widgets::control_edge(&p))
+            .when(!p.shadcn, |d| d.child(widgets::control_edge(&p)))
             .accessibility_label(text.clone())
             .when_some(glyph, |b, name| {
                 b.child(self.moving_icon(&id, name, Some(color), None))
@@ -850,7 +942,8 @@ impl Desktop {
             .when(!navigation_at_top, |d| {
                 d.min_w(px(self.visible_side_nav_width(window)) - px(8.))
             })
-            .text_size(theme::font(14.))
+            .text_size(theme::font(if p.shadcn { 15. } else { 14. }))
+            .when(p.shadcn, |d| d.font_weight(FontWeight::SEMIBOLD))
             .text_color(p.ink)
             // 24 px: a pixel master at every standard scaling
             // (24/30/36/42/48 device pixels, as on the taskbar).
@@ -869,6 +962,17 @@ impl Desktop {
             .flex()
             .flex_col()
             .bg(p.background)
+            .when(p.shadcn, |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .bottom_0()
+                        .left_0()
+                        .right_0()
+                        .h(px(1.))
+                        .bg(p.stroke),
+                )
+            })
             .child(
                 self.title_row(
                     div()
@@ -958,12 +1062,14 @@ impl Desktop {
                     .size_full()
                     .flex()
                     .items_center()
-                    .rounded(px(4.))
+                    .rounded(px(if p.shadcn { 7. } else { 4. }))
                     .border_1()
                     .border_color(border)
                     .bg(background)
                     .when(!filled && !focused, |d| d.hover(move |s| s.bg(hover)))
-                    .when(edge.is_none(), |d| d.child(widgets::control_edge(&p)))
+                    .when(edge.is_none() && !p.shadcn, |d| {
+                        d.child(widgets::control_edge(&p))
+                    })
                     // The icon 10 px from the edge and the text 34 px inside it
                     // (`.process.search > svg`, `padding-left: 34px`).
                     .when_some(shown.filter(|_| empty), |d, shown| {
@@ -1211,8 +1317,12 @@ impl Desktop {
             .h(px(32.))
             .flex_shrink_0()
             .font_family(theme::display_font())
-            .text_size(theme::font(20.))
-            .font_weight(theme::LABEL_WEIGHT)
+            .text_size(theme::font(if p.shadcn { 19. } else { 20. }))
+            .font_weight(if p.shadcn {
+                FontWeight::SEMIBOLD
+            } else {
+                theme::LABEL_WEIGHT
+            })
             .text_color(p.ink)
             .whitespace_nowrap()
             .child(label(&format!("shell.page.{}", self.nav.page)));
@@ -1787,6 +1897,7 @@ impl Desktop {
             && !self.paused;
         let narrow = self.statusbar_narrow(privilege, order_held, window, cx);
         div()
+            .when(p.shadcn, |d| d.bg(p.background))
             .pt(px(if compact { 0. } else { 6. }))
             .pb(px(if compact { 1. } else { 8. }))
             .px(px(if narrow { 8. } else { 16. }))
@@ -2210,14 +2321,13 @@ impl Render for Desktop {
                 .flex_shrink_0(),
             cx,
         );
-        // Beside the side navigation the page bar heads the page: its row
-        // (32 px and the 6 px gap below) and the controls' own row.
+        // The side layout leaves a little space above and below the page bar.
         let header = (!navigation_at_top).then(|| {
             self.region(
                 regions::RegionKind::Header,
                 StyleRefinement::default()
                     .w_full()
-                    .h(px(32. + 6.) + bar_extra)
+                    .h(px(if p.shadcn { 42. } else { 38. }) + bar_extra)
                     .flex_shrink_0(),
                 cx,
             )
@@ -2258,6 +2368,8 @@ impl Render for Desktop {
                     .flex()
                     .flex_col()
                     .when(compact_process, |pane| pane.overflow_y_scroll())
+                    .when(p.shadcn, |pane| pane.relative().child(workspace_dots()))
+                    .when(p.shadcn && !navigation_at_top, |pane| pane.pt(px(10.)))
                     .children(header)
                     .child(
                         div()

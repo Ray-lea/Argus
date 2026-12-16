@@ -22,7 +22,7 @@
     "title": "Visualización y actualización",
     "body": "Elija la posición de navegación, las animaciones y la frecuencia de actualización.",
     "nav": "Posición de navegación",
-    "navHint": "El panel lateral muestra iconos de forma predeterminada; al expandirlo aparecen los nombres de las páginas.",
+    "navHint": "Contrae el panel lateral para ver solo los iconos o expándelo para ver los nombres de las páginas.",
     "motion": "Animaciones de la interfaz",
     "motionHint": "Transiciones al cambiar de página y abrir menús o diálogos.",
     "chart": "Animaciones de los gráficos",

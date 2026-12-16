@@ -22,7 +22,7 @@
     "title": "Exibição e atualização",
     "body": "Escolha a posição da barra de navegação, as animações e a taxa de atualização.",
     "nav": "Posição da barra de navegação",
-    "navHint": "A barra lateral exibe apenas ícones por padrão e pode ser expandida para mostrar os nomes das páginas.",
+    "navHint": "Recolha o painel lateral para ver apenas os ícones ou expanda-o para ver os nomes das páginas.",
     "motion": "Animações da interface",
     "motionHint": "Transições ao alternar páginas e abrir menus e caixas de diálogo.",
     "chart": "Animações dos gráficos",

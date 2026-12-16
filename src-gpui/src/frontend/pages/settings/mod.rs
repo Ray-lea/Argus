@@ -241,7 +241,7 @@ impl Desktop {
                     ),
                     [lang_title],
                 ));
-                let themes = ["system", "light", "dark"]
+                let themes = ["system", "light", "dark", "shadcn"]
                     .map(|value| (value, label(&format!("settings.theme.{value}"))));
                 let theme = String::from(self.held.settings.theme);
                 let theme_title = label("settings.theme.title");

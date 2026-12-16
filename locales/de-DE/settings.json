@@ -48,11 +48,12 @@
     "system": "Wie Windows",
     "light": "Hell",
     "dark": "Dunkel",
+    "shadcn": "Dunkel shadcn",
     "notSaved": "Das Design wurde geändert, konnte aber nicht gespeichert werden; beim nächsten Start verwendet Argus möglicherweise wieder das vorherige Design. {error}"
   },
   "navigation": {
     "title": "Navigationsposition",
-    "desc": "Im Seitenbereich werden standardmäßig nur Symbole angezeigt; die Schaltfläche ☰ oben links erweitert ihn.",
+    "desc": "Mit ☰ oben in der Seitenleiste können Sie diese ein- oder ausklappen.",
     "side": "Seitlich",
     "top": "Oben"
   },

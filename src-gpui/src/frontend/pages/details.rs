@@ -504,7 +504,7 @@ impl Desktop {
             .bg(if dragging {
                 p.accent
             } else {
-                design_color("stroke-strong", cx)
+                theme::role(cx, "stroke-strong")
             })
             .when(!shown, |grip| {
                 grip.opacity(0.)
@@ -1107,7 +1107,7 @@ impl Desktop {
         }
         let danger = p.danger;
         let on_danger = cx.theme().danger_foreground;
-        let control_hover = design_color("control-hover", cx);
+        let control_hover = theme::role(cx, "control-hover");
         let action_button = |id: &'static str, name: String, action: FrontendAction| {
             Button::new(id)
                 .disabled(picked.members.iter().any(|member| member.create_time.0 < 0))
@@ -1244,7 +1244,7 @@ impl Desktop {
             } else {
                 "AppIcon"
             },
-            design_color("glyph-stroke", cx),
+            theme::role(cx, "glyph-stroke"),
         )
         .w(size)
         .h(size)
@@ -1542,7 +1542,7 @@ impl Desktop {
             .flex_col()
             .border_1()
             .border_dashed()
-            .border_color(design_color("stroke-strong", cx))
+            .border_color(theme::role(cx, "stroke-strong"))
             .rounded(px(6.))
             .text_color(p.muted)
             .text_size(theme::font(TIP_SIZE))
@@ -1924,22 +1924,6 @@ fn mix(color: Hsla, other: Hsla, amount: f32) -> Hsla {
         a: channel(a.a, b.a),
     }
     .into()
-}
-
-/// A theme color the native palette does not carry.
-fn design_color(key: &str, cx: &App) -> Hsla {
-    let design = theme::design();
-    let mode = if cx.theme().mode == ThemeMode::Dark {
-        "dark"
-    } else {
-        "light"
-    };
-    theme::parse_color(
-        design[mode][key]
-            .as_str()
-            .or_else(|| design["light"][key].as_str())
-            .expect("theme color"),
-    )
 }
 
 fn tabular() -> FontFeatures {

@@ -296,8 +296,8 @@ impl CellSpec {
                             | CellKind::Power
                     )
                 {
-                    spec.background =
-                        reading.map(|value| p.heat.opacity(theme::heat_alpha(field.key, value)));
+                    spec.background = reading
+                        .map(|value| p.table_heat.opacity(theme::heat_alpha(field.key, value)));
                 }
             }
         }

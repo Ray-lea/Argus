@@ -614,6 +614,16 @@ impl Desktop {
         choices: Vec<(String, Option<&str>, FrontendAction, bool)>,
         cx: &Context<Self>,
     ) -> AnyElement {
+        self.padded_segments(id, choices, 10., cx)
+    }
+
+    pub(in crate::frontend) fn padded_segments(
+        &self,
+        id: impl Into<SharedString>,
+        choices: Vec<(String, Option<&str>, FrontendAction, bool)>,
+        text_padding: f32,
+        cx: &Context<Self>,
+    ) -> AnyElement {
         let id: SharedString = id.into();
         let p = self.nav.palette;
         let selected = choices.iter().position(|choice| choice.3).unwrap_or(0);
@@ -782,7 +792,7 @@ impl Desktop {
                 ))
                 .relative()
                 .h(px(26.))
-                .px(px(if icon_only { 8. } else { 10. }))
+                .px(px(if icon_only { 8. } else { text_padding }))
                 .flex()
                 .items_center()
                 .justify_center()

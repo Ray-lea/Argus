@@ -11,9 +11,16 @@ use std::collections::HashMap;
 /// this weight. Requesting 600 selects YaHei UI Bold for Chinese text.
 pub const LABEL_WEIGHT: FontWeight = FontWeight::MEDIUM;
 
+// Like the GPUI theme, colours used outside a render context belong to
+// the UI thread. Store only the effective style, never the saved choice.
+thread_local! {
+    static SHADCN: Cell<bool> = const { Cell::new(false) };
+}
+
 #[derive(Clone, Copy)]
 #[cfg_attr(test, derive(Default))]
 pub struct Palette {
+    pub shadcn: bool,
     pub ink: Hsla,
     pub muted: Hsla,
     pub faint: Hsla,
@@ -50,6 +57,7 @@ pub struct Palette {
     /// Users' groups, in turn; the system's group takes `group_windows`.
     pub group_users: [Hsla; 3],
     pub heat: Hsla,
+    pub table_heat: Hsla,
     /// Icons standing in for a missing process icon.
     pub glyph: Hsla,
     pub hover_strong: Hsla,
@@ -90,10 +98,15 @@ fn remainder(under: Hsla, over: Hsla) -> Hsla {
 }
 /// A colour token of the active mode, falling back to the light value.
 pub fn token(name: &str, dark: bool) -> Hsla {
+    color_token(name, dark, SHADCN.get())
+}
+fn color_token(name: &str, dark: bool, shadcn: bool) -> Hsla {
     let design = design();
     parse_color(
-        design[if dark { "dark" } else { "light" }][name]
-            .as_str()
+        (dark && shadcn)
+            .then(|| design["shadcn"][name].as_str())
+            .flatten()
+            .or_else(|| design[if dark { "dark" } else { "light" }][name].as_str())
             .or_else(|| design["light"][name].as_str())
             .expect("theme token"),
     )
@@ -132,7 +145,15 @@ impl Palette {
         let theme = cx.theme();
         let colors = &theme.colors;
         let dark = theme.mode == ThemeMode::Dark;
+        let shadcn = dark && SHADCN.get();
+        let heat = parse_color(&format!(
+            "rgb({})",
+            design()[if dark { "dark" } else { "light" }]["heat-rgb"]
+                .as_str()
+                .expect("heat color")
+        ));
         Self {
+            shadcn,
             glyph: token("glyph-stroke", dark),
             hover_strong: token("hover-strong", dark),
             stroke_strong: token("stroke-strong", dark),
@@ -151,16 +172,8 @@ impl Palette {
             dark,
             ink: colors.foreground,
             muted: colors.muted_foreground,
-            faint: parse_color(
-                design()[if theme.mode == ThemeMode::Dark {
-                    "dark"
-                } else {
-                    "light"
-                }]["ink-3"]
-                    .as_str()
-                    .unwrap(),
-            ),
-            background: if crate::platform::supports_backdrop() {
+            faint: token("ink-3", dark),
+            background: if !shadcn && crate::platform::supports_backdrop() {
                 colors.background.opacity(0.)
             } else {
                 colors.background
@@ -193,35 +206,21 @@ impl Palette {
                 token("group-user-2", dark),
                 token("group-user-3", dark),
             ],
-            heat: parse_color(&format!(
-                "rgb({})",
-                design()[if theme.mode == ThemeMode::Dark {
-                    "dark"
-                } else {
-                    "light"
-                }]["heat-rgb"]
-                    .as_str()
-                    .expect("heat color")
-            )),
+            heat,
+            table_heat: if shadcn {
+                token("table-heat", true)
+            } else {
+                heat
+            },
         }
     }
 }
-pub fn apply(mode: ThemeMode, window: &mut Window, cx: &mut App) {
+pub fn apply(mode: ThemeMode, choice: crate::settings::Theme, window: &mut Window, cx: &mut App) {
+    let dark = mode == ThemeMode::Dark;
+    let shadcn = dark && choice == crate::settings::Theme::Shadcn;
+    SHADCN.set(shadcn);
     Theme::change(mode, Some(window), cx);
-    let design = design();
-    let colors = &design[if mode == ThemeMode::Dark {
-        "dark"
-    } else {
-        "light"
-    }];
-    let color = |key: &str| {
-        parse_color(
-            colors[key]
-                .as_str()
-                .or_else(|| design["light"][key].as_str())
-                .expect("theme color"),
-        )
-    };
+    let color = |key: &str| token(key, dark);
     resolve_families(cx);
     let sans = family(Kind::Sans);
     let theme = Theme::global_mut(cx);
@@ -236,7 +235,7 @@ pub fn apply(mode: ThemeMode, window: &mut Window, cx: &mut App) {
     };
     tokens.colors.surface_foreground = color("ink");
     tokens.colors.primary = color("accent");
-    if let Some(accent) = argus_core::theme::accent_colors() {
+    if !shadcn && let Some(accent) = argus_core::theme::accent_colors() {
         tokens.colors.primary = parse_color(if mode == ThemeMode::Dark {
             &accent.light2
         } else {
@@ -871,6 +870,22 @@ pub fn network(value: f64, bits: bool) -> String {
 #[cfg(test)]
 mod tests {
     use gpui_kit::gpui::LineWrapper;
+
+    #[test]
+    fn shadcn_overrides_only_dark_colors_and_inherits_unspecified_roles() {
+        use super::color_token;
+        for key in ["window-bg", "accent", "cpu", "control"] {
+            assert_ne!(color_token(key, true, false), color_token(key, true, true));
+            assert_eq!(
+                color_token(key, false, false),
+                color_token(key, false, true)
+            );
+        }
+        assert_eq!(
+            color_token("danger", true, false),
+            color_token("danger", true, true)
+        );
+    }
 
     #[test]
     fn heat_is_limited_to_live_resource_usage() {

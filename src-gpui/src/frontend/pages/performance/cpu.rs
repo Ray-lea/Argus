@@ -700,7 +700,12 @@ impl Desktop {
         };
         // Where the figures and specs leave it less, the grid takes up to a
         // comfortable height of what shows of the view, and they move below.
-        let floor = shows.min(px(CORE_GRID_COMFORT)).max(px(MAIN_MIN));
+        let comfort = if self.nav.palette.shadcn {
+            232.
+        } else {
+            CORE_GRID_COMFORT
+        };
+        let floor = shows.min(px(comfort)).max(px(MAIN_MIN));
         let room_height = measured.height.max(floor);
         let legend = if hybrid {
             px(6.) + theme::font(12.) * 1.4

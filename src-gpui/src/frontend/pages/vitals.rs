@@ -58,6 +58,17 @@ fn band_transition(measured: bool) -> (&'static str, &'static str) {
     )
 }
 
+/// Keep the sparkline below the readings even at the largest text setting.
+fn card_height(shadcn: bool) -> Pixels {
+    if !shadcn {
+        return theme::dimension("vitalsHeight");
+    }
+    theme::dimension("vitalsHeight")
+        + (theme::text_growth(12., 2.8)
+            + theme::text_growth(f32::from(theme::dimension("figureSize")), 1.05))
+        .max(px(0.))
+}
+
 impl Desktop {
     fn vitals_mode(&self) -> BandMode {
         BandMode::parse(&self.prefs.get::<String>("vitalsMode", "auto".into()))
@@ -74,7 +85,7 @@ impl Desktop {
     }
 
     fn vitals_page_minimum(&self, mode: BandMode) -> Pixels {
-        theme::dimension("vitalsHeight") + px(10.) + self.table_height_below_vitals(mode)
+        card_height(self.nav.palette.shadcn) + px(10.) + self.table_height_below_vitals(mode)
     }
 
     /// The process table's least height: its header and the rows down to
@@ -155,7 +166,8 @@ impl Desktop {
     ) -> AnyElement {
         // Keep the charts at their full size while revealing their viewport;
         // raster dimensions and history never shrink with the accordion.
-        let full = theme::dimension("vitalsHeight") + px(10.);
+        let card = card_height(self.nav.palette.shadcn);
+        let full = card + px(10.);
         let available = self.process.page_height.get().map_or(full, |height| {
             (height - self.minimum_process_table_height()).clamp(px(0.), full)
         });
@@ -175,10 +187,7 @@ impl Desktop {
         let content = (height > px(0.)).then(|| {
             self.region(
                 regions::RegionKind::Vitals,
-                StyleRefinement::default()
-                    .w_full()
-                    .h(theme::dimension("vitalsHeight"))
-                    .flex_shrink_0(),
+                StyleRefinement::default().w_full().h(card).flex_shrink_0(),
                 cx,
             )
         });
@@ -223,7 +232,7 @@ impl Desktop {
             0.
         };
         let target = if shown {
-            f32::from(theme::dimension("vitalsHeight")) + 10.
+            f32::from(card_height(self.nav.palette.shadcn)) + 10.
         } else {
             0.
         };
@@ -234,21 +243,43 @@ impl Desktop {
     }
 }
 
-/// Fractions of the card where the curve and scale rule start and finish fading in.
-const CURVE_FADE: (f32, f32) = (0.22, 0.66);
+/// Keep text measurement, chart masking and the two drawing paths in sync.
+#[derive(Clone, Copy)]
+struct CardStyle {
+    padding: f32,
+    label_top: f32,
+    figure_weight: FontWeight,
+    curve_fade: (f32, f32),
+    scale_line: f32,
+}
+
+fn card_style(separate: bool) -> CardStyle {
+    if separate {
+        CardStyle {
+            padding: 12.,
+            label_top: 12.,
+            figure_weight: FontWeight::SEMIBOLD,
+            curve_fade: (0.05, 0.52),
+            scale_line: 0.16,
+        }
+    } else {
+        CardStyle {
+            padding: 16.,
+            label_top: 3.,
+            figure_weight: FontWeight(330.),
+            curve_fade: (0.22, 0.66),
+            scale_line: 0.3,
+        }
+    }
+}
 /// The plot's bottom over the card's: the band's rounded bottom corners
 /// leave the window's backdrop showing, where curves would stand out of the
 /// band and Windows would draw them again with every frame. The curves meet
 /// the cards' sides.
 const BASELINE: f32 = 8.;
-/// The band's corners inside its border.
-const CORNER: f32 = 7.;
-/// The scale's top line, in the series colour.
-const SCALE_LINE: f32 = 0.3;
+const CARD_GAP: f32 = 10.;
 /// The curve's area fill at the top of the card, fading out downwards.
 const FILL: f32 = 0.2;
-/// The scale's label, in the headroom above its line.
-const LABEL_TOP: f32 = 3.;
 
 /// A vitals card before layout: id, device to open, series, colour, scale top
 /// and its label, figure and unit, readings and the figure's tooltip.
@@ -284,7 +315,7 @@ struct Face {
     readings: Readings,
     /// Where the scale's top is drawn, and its label in the headroom above.
     top: Pixels,
-    scale: String,
+    scale: Option<String>,
     family: SharedString,
     display: SharedString,
     palette: Palette,
@@ -306,6 +337,7 @@ impl Face {
         };
         let tip = |text: &Option<String>| text.clone().filter(|_| desktop.is_some());
         let p = &self.palette;
+        let style = card_style(p.shadcn);
         let small = theme::font(12.);
         let name = div()
             .flex()
@@ -313,7 +345,8 @@ impl Face {
             .gap(px(6.))
             .h(small * 1.4)
             .text_size(small)
-            .text_color(ink(p.muted))
+            .when(p.shadcn, |d| d.font_weight(theme::LABEL_WEIGHT))
+            .text_color(ink(if p.shadcn { p.ink } else { p.muted }))
             .whitespace_nowrap()
             .child(
                 div()
@@ -336,7 +369,7 @@ impl Face {
             .child(
                 div()
                     .text_size(self.figure_size)
-                    .font_weight(FontWeight(330.))
+                    .font_weight(style.figure_weight)
                     .line_height(relative(1.05))
                     .text_color(ink(p.ink))
                     .child(self.figure.clone()),
@@ -397,7 +430,7 @@ impl Face {
             .left_0()
             .size_full()
             .pt(px(11.))
-            .px(px(16.))
+            .px(px(style.padding))
             .flex()
             .flex_col()
             .gap(px(5.))
@@ -413,6 +446,7 @@ impl Face {
     /// what the chart layer draws over the curve Windows has to blend into
     /// every frame of the moving curve it covers.
     fn scale(&self) -> Div {
+        let style = card_style(self.palette.shadcn);
         div()
             .absolute()
             .inset_0()
@@ -425,23 +459,29 @@ impl Face {
                     .h(px(1.))
                     .bg(linear_gradient(
                         90.,
-                        linear_color_stop(self.color.opacity(0.), CURVE_FADE.0),
-                        linear_color_stop(self.color.opacity(SCALE_LINE), CURVE_FADE.1),
+                        linear_color_stop(self.color.opacity(0.), style.curve_fade.0),
+                        linear_color_stop(self.color.opacity(style.scale_line), style.curve_fade.1),
                     )),
             )
-            .child(
-                div()
-                    .absolute()
-                    .top(px(LABEL_TOP))
-                    .right(px(16.))
-                    .font_family(self.family.clone())
-                    .text_size(theme::font(11.))
-                    .line_height(relative(1.4))
-                    .font_features(tabular())
-                    .text_color(self.palette.muted)
-                    .whitespace_nowrap()
-                    .child(self.scale.clone()),
-            )
+            .when_some(self.scale.clone(), |d, scale| {
+                d.child(
+                    div()
+                        .absolute()
+                        .top(px(style.label_top))
+                        .right(px(style.padding))
+                        .font_family(self.family.clone())
+                        .text_size(theme::font(11.))
+                        .line_height(relative(1.4))
+                        .font_features(tabular())
+                        .text_color(if self.palette.shadcn {
+                            self.palette.faint
+                        } else {
+                            self.palette.muted
+                        })
+                        .whitespace_nowrap()
+                        .child(scale),
+                )
+            })
     }
 }
 impl Desktop {
@@ -666,15 +706,32 @@ impl Desktop {
         } else {
             px(self.visible_side_nav_width(window))
         };
-        let band_width = window.viewport_size().width - navigation - px(2. * 12. + 2.);
+        let style = card_style(p.shadcn);
+        let gap = if !p.shadcn {
+            px(0.)
+        } else if window.viewport_size().width - navigation < px(740.) {
+            px(4.)
+        } else {
+            px(CARD_GAP)
+        };
+        let band_width = window.viewport_size().width
+            - navigation
+            - px(if p.shadcn { 24. } else { 26. })
+            - gap * count.saturating_sub(1) as f32;
         let parts = cards
             .iter()
             .map(|card| if card.id == "cpu" { 1.3 } else { 1. })
             .sum::<f32>();
         let fit = |id: &str, index: usize| {
             let share = if id == "cpu" { 1.3 } else { 1. } / parts.max(1.);
-            let border = if index > 0 { px(1.) } else { px(0.) };
-            let content = (band_width * share - px(2. * 16.) - border).max(px(0.));
+            let border = if p.shadcn {
+                2.
+            } else if index > 0 {
+                1.
+            } else {
+                0.
+            };
+            let content = (band_width * share - px(2. * style.padding + border)).max(px(0.));
             (
                 (content * 0.33)
                     .min(theme::font_dimension("figureSize"))
@@ -683,10 +740,17 @@ impl Desktop {
                 content,
             )
         };
-        // The scale's top sits under a headroom that holds its label: the
-        // chart's top is raised so that the scale's top is drawn there.
-        let height = theme::dimension("vitalsHeight") - px(2. + BASELINE);
-        let headroom = px(LABEL_TOP) + theme::font(11.) * 1.4 + px(2.);
+        let card_height = card_height(p.shadcn);
+        let height = card_height - px(2. + BASELINE);
+        let headroom = if p.shadcn {
+            // Separate cards reserve all three lines above the sparkline.
+            (px(style.label_top + 10.)
+                + theme::font(12.) * 2.8
+                + theme::font_dimension("figureSize") * 1.05)
+                .min(height - px(24.))
+        } else {
+            px(style.label_top) + theme::font(11.) * 1.4 + px(2.)
+        };
         let stroke = theme::dimension("chartStrokeWidth");
         let stretch = f64::from(f32::from(height - stroke / 2.))
             / f64::from(f32::from(height - headroom).max(1.));
@@ -698,12 +762,15 @@ impl Desktop {
         let mut band = div()
             .flex()
             .flex_shrink_0()
-            .h(theme::dimension("vitalsHeight"))
+            .h(card_height)
             .mx(px(12.))
-            .border_1()
-            .border_color(p.stroke)
-            .rounded(px(8.))
-            .bg(p.chart_surface);
+            .when(p.shadcn, |band| band.gap(gap))
+            .when(!p.shadcn, |band| {
+                band.border_1()
+                    .border_color(p.stroke)
+                    .rounded(px(8.))
+                    .bg(p.chart_surface)
+            });
         for (index, card) in cards.into_iter().enumerate() {
             let Card {
                 id,
@@ -749,6 +816,11 @@ impl Desktop {
             } else {
                 label(&format!("common.resource.{id}"))
             };
+            let show_scale = !p.shadcn
+                || content
+                    >= self.vital_text_width(&name, theme::font(12.), window, cx)
+                        + self.vital_text_width(&scale, theme::font(11.), window, cx)
+                        + px(20.);
             let face = Rc::new(Face {
                 index,
                 name: name.clone(),
@@ -760,7 +832,7 @@ impl Desktop {
                 figure_tip,
                 readings,
                 top: headroom,
-                scale,
+                scale: show_scale.then_some(scale),
                 family: family.clone(),
                 display: display.clone(),
                 palette: p,
@@ -770,7 +842,7 @@ impl Desktop {
                     bottom: px(BASELINE),
                     ..Edges::default()
                 },
-                curve_fade: CURVE_FADE,
+                curve_fade: style.curve_fade,
                 build: Box::new({
                     let face = face.clone();
                     move || physical(face.body(None)).into_any_element()
@@ -797,11 +869,19 @@ impl Desktop {
                     .when(id == "cpu", |b| b.flex_grow(1.3))
                     .min_w_0()
                     .h_full()
+                    .when(p.shadcn, |b| {
+                        b.border_1()
+                            .border_color(p.stroke)
+                            .rounded(px(9.))
+                            .bg(p.chart_surface)
+                    })
+                    .when(!p.shadcn, |b| {
+                        b.when(index == 0, |b| b.rounded_l(px(7.)))
+                            .when(index + 1 == count, |b| b.rounded_r(px(7.)))
+                            .when(index > 0, |b| b.border_l_1().border_color(p.stroke))
+                    })
                     .hover(move |s| s.bg(hover))
                     .active(move |s| s.bg(press))
-                    .when(index == 0, |b| b.rounded_l(px(CORNER)))
-                    .when(index + 1 == count, |b| b.rounded_r(px(CORNER)))
-                    .when(index > 0, |d| d.border_l_1().border_color(p.stroke))
                     .accessibility_label(open.clone())
                     .tooltip(move |window, cx| widgets::tooltip(open.clone(), window, cx))
                     .child(
@@ -823,7 +903,7 @@ impl Desktop {
         band.into_any_element()
     }
     /// A card's figure and unit as `Face::body` draws them: in the display
-    /// face, the figure light, the unit 3 px after it.
+    /// face, the unit 3 px after the figure.
     fn vital_figure_width(
         &self,
         figure: &str,
@@ -841,8 +921,11 @@ impl Desktop {
                 .layout_line(text, size, &[run], None)
                 .width
         };
-        width(figure, figure_size, FontWeight(330.))
-            + px(3.)
+        width(
+            figure,
+            figure_size,
+            card_style(self.nav.palette.shadcn).figure_weight,
+        ) + px(3.)
             + width(unit, unit_size, FontWeight::NORMAL)
     }
     /// The width of a reading at `size`, in tabular figures.

@@ -182,10 +182,13 @@ impl Desktop {
         control: impl IntoElement,
     ) -> AnyElement {
         let p = self.nav.palette;
+        // The welcome step's selectors may need their own line at large UI scales.
+        let wrap = hint.is_none();
         div()
             .flex()
             .items_center()
             .gap(px(16.))
+            .when(wrap, |row| row.flex_wrap().gap_y(px(8.)))
             .min_h(px(56.))
             .px(px(14.))
             .py(px(10.))
@@ -198,6 +201,7 @@ impl Desktop {
                 div()
                     .flex_1()
                     .min_w_0()
+                    .when(wrap, |title| title.min_w(theme::font(76.)))
                     .flex()
                     .flex_col()
                     .child(title)
@@ -211,7 +215,12 @@ impl Desktop {
                         )
                     }),
             )
-            .child(div().flex_shrink_0().child(control))
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .when(wrap, |d| d.max_w_full())
+                    .child(control),
+            )
             .into_any_element()
     }
 
@@ -512,12 +521,13 @@ impl Desktop {
                         .into_any_element()
                 };
                 let theme = settings.theme;
-                let themes = self.segments(
+                let themes = self.padded_segments(
                     "onboarding-theme",
                     [
                         ("system", Theme::System),
                         ("light", Theme::Light),
                         ("dark", Theme::Dark),
+                        ("shadcn", Theme::Shadcn),
                     ]
                     .into_iter()
                     .map(|(name, value)| {
@@ -531,6 +541,11 @@ impl Desktop {
                         )
                     })
                     .collect(),
+                    if window.viewport_size().width < px(540.) {
+                        5.
+                    } else {
+                        10.
+                    },
                     cx,
                 );
                 body = body
@@ -552,7 +567,18 @@ impl Desktop {
                                 .child(self.language_select("onboarding-language", cx)),
                         ),
                     )
-                    .child(self.onboarding_row(label("settings.theme.title"), None, themes))
+                    .child(
+                        self.onboarding_row(
+                            label("settings.theme.title"),
+                            None,
+                            div()
+                                .id("onboarding-theme-scroll")
+                                .max_w_full()
+                                .overflow_x_scroll()
+                                .flex()
+                                .child(themes),
+                        ),
+                    )
                     .children(portable);
             }
             "display" => {

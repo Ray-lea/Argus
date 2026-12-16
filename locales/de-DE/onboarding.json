@@ -22,7 +22,7 @@
     "title": "Anzeige und Aktualisierung",
     "body": "Position der Navigation, Animationen und Aktualisierungsintervall auswählen.",
     "nav": "Navigationsposition",
-    "navHint": "Die Seitenleiste zeigt zunächst nur Symbole. Im erweiterten Zustand erscheinen auch die Seitennamen.",
+    "navHint": "Die eingeklappte Seitenleiste zeigt nur Symbole. Klappen Sie sie aus, um die Seitennamen zu sehen.",
     "motion": "Oberflächenanimationen",
     "motionHint": "Übergänge beim Seitenwechsel und beim Öffnen von Menüs und Dialogen.",
     "chart": "Diagrammanimationen",

@@ -22,7 +22,7 @@
     "title": "Affichage et actualisation",
     "body": "Choisissez la position de la navigation, les animations et la fréquence d’actualisation.",
     "nav": "Position de navigation",
-    "navHint": "Le volet latéral affiche des icônes par défaut ; déployez-le pour voir le nom des pages.",
+    "navHint": "Repliez le volet pour afficher uniquement les icônes ou dépliez-le pour voir les noms des pages.",
     "motion": "Animations de l’interface",
     "motionHint": "Transitions lors du changement de page et de l’ouverture des menus et des boîtes de dialogue.",
     "chart": "Animations des graphiques",

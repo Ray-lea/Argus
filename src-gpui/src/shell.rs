@@ -295,7 +295,7 @@ fn supports_system_backdrop(build: Option<u32>) -> bool {
 
 pub fn dark(theme: Theme) -> bool {
     match theme {
-        Theme::Dark => true,
+        Theme::Dark | Theme::Shadcn => true,
         Theme::Light => false,
         Theme::System => {
             use windows::Win32::System::Registry::*;

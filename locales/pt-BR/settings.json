@@ -48,11 +48,12 @@
     "system": "Seguir o Windows",
     "light": "Claro",
     "dark": "Escuro",
+    "shadcn": "Escuro shadcn",
     "notSaved": "O tema foi alterado, mas não foi possível salvar esta configuração; o Argus pode voltar ao tema anterior na próxima inicialização. {error}"
   },
   "navigation": {
     "title": "Posição da barra de navegação",
-    "desc": "O painel lateral mostra apenas ícones por padrão; clique no botão ☰ no canto superior esquerdo para expandi-lo.",
+    "desc": "Use ☰ na parte superior do painel lateral para expandi-lo ou recolhê-lo.",
     "side": "Lateral",
     "top": "Superior"
   },

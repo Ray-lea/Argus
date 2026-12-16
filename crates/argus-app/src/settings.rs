@@ -67,7 +67,7 @@ impl From<Language> for String {
     }
 }
 
-/// The color theme: light, dark, or the Windows app mode. Stored as its name;
+/// The color theme, stored as its name;
 /// one this version does not know reads as `System`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(from = "String", into = "String")]
@@ -76,6 +76,7 @@ pub enum Theme {
     System,
     Light,
     Dark,
+    Shadcn,
 }
 
 impl From<String> for Theme {
@@ -83,6 +84,7 @@ impl From<String> for Theme {
         match name.as_str() {
             "light" => Theme::Light,
             "dark" => Theme::Dark,
+            "shadcn" => Theme::Shadcn,
             _ => Theme::System,
         }
     }
@@ -94,6 +96,7 @@ impl From<Theme> for String {
             Theme::System => "system",
             Theme::Light => "light",
             Theme::Dark => "dark",
+            Theme::Shadcn => "shadcn",
         }
         .into()
     }
@@ -593,6 +596,32 @@ mod tests {
         settings.migrate();
         assert_eq!(settings.hotkey, "Ctrl+Alt+KeyK");
         assert!(settings.hotkey_enabled);
+    }
+
+    #[test]
+    fn shadcn_theme_round_trips_without_changing_existing_modes() {
+        for (name, expected) in [
+            ("system", Theme::System),
+            ("light", Theme::Light),
+            ("dark", Theme::Dark),
+            ("shadcn", Theme::Shadcn),
+        ] {
+            let settings: Settings =
+                serde_json::from_value(serde_json::json!({"theme":name})).unwrap();
+            assert_eq!(settings.theme, expected);
+            assert_eq!(String::from(settings.theme), name);
+        }
+        assert_eq!(Theme::default(), Theme::System);
+        assert_eq!(Theme::from("unknown".to_owned()), Theme::System);
+        let directory = scratch();
+        let path = directory.join("settings.json");
+        let store = SettingsStore::load(path.clone());
+        store.update(|s| s.theme = Theme::Shadcn).unwrap();
+        let reopened = SettingsStore::load(path.clone());
+        assert_eq!(reopened.get().theme, Theme::Shadcn);
+        reopened.update(|s| s.theme = Theme::System).unwrap();
+        assert_eq!(SettingsStore::load(path).get().theme, Theme::System);
+        std::fs::remove_dir_all(directory).unwrap();
     }
 
     #[test]

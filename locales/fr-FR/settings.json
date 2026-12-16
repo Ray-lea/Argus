@@ -48,11 +48,12 @@
     "system": "Comme Windows",
     "light": "Clair",
     "dark": "Sombre",
+    "shadcn": "Sombre shadcn",
     "notSaved": "Le thème a été changé, mais le paramètre n’a pas pu être enregistré ; Argus reviendra peut-être au thème précédent au prochain démarrage. {error}"
   },
   "navigation": {
     "title": "Position de navigation",
-    "desc": "Le volet latéral affiche uniquement les icônes par défaut ; le bouton ☰ dans son coin supérieur gauche le développe.",
+    "desc": "Utilisez ☰ en haut du volet latéral pour le déplier ou le replier.",
     "side": "Latérale",
     "top": "En haut"
   },

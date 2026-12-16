@@ -48,11 +48,12 @@
     "system": "Same as Windows",
     "light": "Light",
     "dark": "Dark",
+    "shadcn": "Dark shadcn",
     "notSaved": "The theme was changed but couldn't be saved; Argus may return to the previous theme the next time it starts. {error}"
   },
   "navigation": {
     "title": "Navigation position",
-    "desc": "The side pane shows only icons by default; the ☰ button in its top-left corner expands it.",
+    "desc": "Use ☰ at the top of the sidebar to expand or collapse it.",
     "side": "Side",
     "top": "Top"
   },
