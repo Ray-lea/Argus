@@ -37,6 +37,27 @@ static DISPLAY: AtomicU8 = AtomicU8::new(0);
 static POWER: AtomicU8 = AtomicU8::new(0);
 static MONITORS: AtomicU8 = AtomicU8::new(0);
 
+fn pause_meter(suspended: bool, display: u8, modern_standby: bool) -> bool {
+    suspended || (modern_standby && display == 1)
+}
+
+// Use the same power broadcasts even when diagnostic reporting is inactive.
+// Display off precedes low power on Modern Standby machines. Conventional
+// desktops can continue recording power with the monitor off.
+fn sync_energy_meter() {
+    use windows::Win32::System::Power::{GetPwrCapabilities, SYSTEM_POWER_CAPABILITIES};
+    static MODERN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let modern = MODERN.get_or_init(|| {
+        let mut caps = SYSTEM_POWER_CAPABILITIES::default();
+        unsafe { GetPwrCapabilities(&mut caps) != 0 && caps.AoAc != 0 }
+    });
+    argus_core::hardware::set_energy_meter_paused(pause_meter(
+        POWER.load(Relaxed) != 0,
+        DISPLAY.load(Relaxed),
+        *modern,
+    ));
+}
+
 thread_local! {
     static REGISTRATION: Cell<(bool, Option<HPOWERNOTIFY>)> = const { Cell::new((false, None)) };
 }
@@ -162,6 +183,7 @@ pub(crate) fn message(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) {
         (WM_POWERBROADCAST, PBT_POWERSETTINGCHANGE) => {
             let Some(value) = screen(l) else { return };
             let old = DISPLAY.swap(value, Relaxed);
+            sync_energy_meter();
             // The registration itself sends the initial state.
             if old == 0 || old == value {
                 return;
@@ -174,10 +196,12 @@ pub(crate) fn message(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) {
         }
         (WM_POWERBROADCAST, PBT_APMSUSPEND) => {
             POWER.store(1, Relaxed);
+            sync_energy_meter();
             Event::Sleep
         }
         (WM_POWERBROADCAST, PBT_APMRESUMEAUTOMATIC) => {
             POWER.store(0, Relaxed);
+            sync_energy_meter();
             Event::Resume
         }
         (WM_DISPLAYCHANGE, _) => Event::Displays,
@@ -196,6 +220,8 @@ pub(crate) fn message(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) {
             SESSION.store(0, Relaxed);
             LOCK.store(0, Relaxed);
             DISPLAY.store(0, Relaxed);
+            POWER.store(0, Relaxed);
+            argus_core::hardware::set_energy_meter_paused(false);
             return;
         }
         _ => return,
@@ -294,6 +320,16 @@ pub(super) fn current() -> State {
 #[cfg(test)]
 mod tests {
     use super::{DisplayChange, GUID_CONSOLE_DISPLAY_STATE, LPARAM, screen};
+
+    #[test]
+    fn meter_waits_for_resume_and_on_modern_standby_for_display_return() {
+        for display in 0..=3 {
+            assert!(super::pause_meter(true, display, false));
+            assert!(super::pause_meter(true, display, true));
+            assert!(!super::pause_meter(false, display, false));
+            assert_eq!(super::pause_meter(false, display, true), display == 1);
+        }
+    }
 
     #[test]
     #[ignore = "measure notification registration on a message-only window"]

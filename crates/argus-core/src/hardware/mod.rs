@@ -48,6 +48,8 @@ pub use kernel_sensors::{
 pub use memory::MemoryInfo;
 pub use net::{NicInfo, NicStats};
 pub use npu::NpuStats;
+#[cfg(windows)]
+pub use sensors::set_energy_meter_paused;
 pub use sensors::{CpuIdle, CpuPower, MeterPowerOrigin};
 #[cfg(windows)]
 pub use smooth_motion::smooth_motion_enabled;
