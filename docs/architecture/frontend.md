@@ -57,7 +57,9 @@
 
 ### 进程的多选
 
-进程页的选中行（`Desktop::selected`）是键盘移动与详细信息面板的依据。`selection::Picks` 记录与它一同选中的其他行，以及 Shift 选择的起点；`frontend/picks.rs` 把单击时的修饰键、按住 Shift 的方向键与 Ctrl+A 交给它，并据此生成批量菜单、确认框参数与复制内容。用户可见的行为见[多选与批量操作](../guide/processes.md#多选与批量操作)。
+进程页的选中行（`ProcessPageState::selected`）是键盘移动与进程操作的依据。`selection::Picks` 记录与它一同选中的其他行，以及 Shift 选择的起点；`frontend/picks.rs` 把单击时的修饰键、按住 Shift 的方向键与 Ctrl+A 交给它，并据此生成批量菜单、确认框参数与复制内容。用户可见的行为见[多选与批量操作](../guide/processes.md#多选与批量操作)。
+
+单击选中的可展开行时，`frontend/row_click.rs` 立即清除选择，`Desktop::details_target` 暂时保留右栏的显示目标。双击间隔从首次按下起算。第二次按下命中同一行时恢复选中，松开时展开或折叠。移出双击范围或超时后结束保留，定时器仅更新右栏。
 
 行重建后只保留仍显示的行（`Desktop::follow_picks`），批量操作的进程按 PID 与创建时间去重，再逐个执行。桌面把选中行同步回表格组件时按顺序记下行号（`NativeTable::echo`），组件随后报告的选中事件逐一认领，不当作新的单击。
 
