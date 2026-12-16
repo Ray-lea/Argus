@@ -154,6 +154,7 @@ impl Desktop {
             }
             PendingCommand::Unit("run_task") => {
                 self.overlay.busy.remove("task");
+                self.remember_task_identity();
                 self.close_overlay(window, cx);
                 self.notify_toast(ToastKind::Success, label("tasks.started"));
             }
