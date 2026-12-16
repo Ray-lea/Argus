@@ -9,6 +9,8 @@ use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 #[path = "file_drop.rs"]
 mod file_drop;
+#[path = "file_picker.rs"]
+pub(crate) mod file_picker;
 
 fn attach_indicators(host: &Host, test: bool) {
     if !test || crate::shell::test_tray_delay().is_some() {

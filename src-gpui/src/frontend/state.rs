@@ -338,6 +338,7 @@ pub(in crate::frontend) struct OverlayModalState {
     pub spin_hover: Option<(&'static str, bool)>,
     pub hotkey: widgets::HotkeyCard,
     pub busy: HashSet<String>,
+    pub file_picker: super::file_picker::Slot,
     /// Memory dumps being written, keyed by process instance (`pid:createTime`).
     pub dumps: HashMap<String, u64>,
     /// File-lock searches started.

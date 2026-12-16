@@ -12,6 +12,7 @@ mod crop;
 mod diagnostic_summary;
 mod dialogs;
 mod featured;
+mod file_picker;
 mod fixture;
 mod flip;
 mod gpu_usage;
