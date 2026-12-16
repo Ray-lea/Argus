@@ -15,6 +15,8 @@
     "IntelMCHBAR.bin": "3f82b832d99b4aac37d2a20fdb7c9baa2a3bc0488612c9019c9484eb0e8a6eae",
     "source-0.2.11.tar.gz": "afe6ec8b43189376107d860d9ba875a0d481dbc2a5a5e965d6232d6ce267cc4a",
     "RyzenSMU.bin": "301d9ca397108e09f31bfbd5ac4c9bb4f352a5de68532c32db3ba7ddcde93450",
-    "LpcIO.bin": "b3896a1cab0d808fca31fe2ebcae045d59dac690da87b17c858bb8da357eb45e"
+    "LpcIO.bin": "b3896a1cab0d808fca31fe2ebcae045d59dac690da87b17c858bb8da357eb45e",
+    "SmbusI801.bin": "a0f7d066e7efda28c0e754c1f52dbd8dc280d388ba8575b514a80cb67490530c",
+    "SmbusPIIX4.bin": "91f9b4b1c39e3d399ce48477a89d8f6bd3e58a2241064a4daec3a1513dff56e5"
   }
 }

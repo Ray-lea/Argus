@@ -306,7 +306,15 @@
     "maximum": "최대 지원 속도",
     "ranks": "랭크 수",
     "widths": "데이터 / 전체 폭",
-    "voltage": "설정 전압"
+    "voltage": "설정 전압",
+    "timings": "실시간 메모리 타이밍",
+    "cycles": "클럭 사이클",
+    "temperatures": "메모리 온도",
+    "addressHint": "센서 주소로 표시합니다. 슬롯 위치는 알 수 없습니다.",
+    "enableSensors": "커널 센서를 켜면 지원되는 메모리 타이밍과 온도를 확인할 수 있습니다.",
+    "updateService": "메모리 센서를 읽으려면 권한 서비스를 업데이트하세요.",
+    "noTiming": "유효한 메모리 타이밍이 없습니다.",
+    "noTemperature": "읽을 수 있는 메모리 온도 센서가 없습니다."
   },
   "disk": {
     "title": "디스크 {index}",

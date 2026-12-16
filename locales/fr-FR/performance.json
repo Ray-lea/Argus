@@ -322,7 +322,15 @@
     "maximum": "Débit nominal",
     "ranks": "Rangs",
     "widths": "Largeur utile / totale",
-    "voltage": "Tension configurée"
+    "voltage": "Tension configurée",
+    "timings": "Timings mémoire actuels",
+    "cycles": "Cycles d’horloge",
+    "temperatures": "Températures mémoire",
+    "addressHint": "Par adresse de capteur. Emplacement inconnu.",
+    "enableSensors": "Activer les capteurs du noyau pour afficher les timings et températures disponibles.",
+    "updateService": "Mettre à jour le service privilégié pour lire les capteurs mémoire.",
+    "noTiming": "Aucun timing mémoire valide.",
+    "noTemperature": "Aucun capteur de température mémoire accessible."
   },
   "disk": {
     "performanceUnavailable": "Les compteurs de performances du disque sont temporairement indisponibles.",

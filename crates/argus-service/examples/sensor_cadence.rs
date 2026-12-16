@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 fn main() {
     let args: Vec<_> = std::env::args().collect();
     let direct = args.iter().any(|arg| arg == "--direct");
+    let memory = args.iter().any(|arg| arg == "--memory");
     let mut collector = args
         .iter()
         .any(|arg| arg == "--collector")
@@ -24,6 +25,7 @@ fn main() {
             std::thread::sleep(Duration::from_secs(20));
         }
         let start = Instant::now();
+        let mut details = None;
         let frame = if direct {
             match argus_service::request(Operation::SensorSnapshot {}) {
                 Ok(Some(Reply::Sensors(frame))) => *frame,
@@ -46,16 +48,35 @@ fn main() {
                 snapshot = collector.sample();
             }
             let second = Duration::from_secs(1);
+            if memory {
+                snapshot.hardware.memory.request_sensors();
+            }
             client.enrich(&mut snapshot, true, second, second);
+            details = snapshot.hardware.memory_sensors;
             snapshot.hardware.cpu_sensors.unwrap_or_default()
         };
+        if memory
+            && direct
+            && frame.memory_snapshot_available
+            && let Ok(Some(Reply::Memory(value))) =
+                argus_service::request(Operation::MemorySnapshot {})
+        {
+            details = value.map(std::sync::Arc::new);
+        }
         let millis = start.elapsed().as_secs_f64() * 1000.;
         elapsed.push(millis);
         *states.entry(format!("{:?}", frame.state)).or_default() += 1;
-        println!(
-            "{}",
-            serde_json::json!({"sample":sample,"direct":direct,"state":frame.state,"packageCelsius":frame.package_celsius,"packageWatts":frame.package_watts,"cores":frame.cores.len(),"coreTemperatures":frame.cores.iter().filter(|c|c.celsius.is_some()).count(),"coreClocks":frame.cores.iter().filter(|c|c.clock_mhz.is_some()).count(),"coreEffective":frame.cores.iter().filter(|c|c.effective_mhz.is_some()).count(),"coreVid":frame.cores.iter().filter(|c|c.vid.is_some()).count(),"metrics":frame.metrics.len(),"metricKinds":frame.metrics.iter().map(|m|m.kind).collect::<Vec<_>>(),"coreIds":frame.cores.iter().map(|c|c.core).collect::<Vec<_>>(),"elapsedMs":millis})
-        );
+        if memory {
+            println!(
+                "{}",
+                serde_json::json!({"sample":sample,"direct":direct,"state":frame.state,"supported":frame.memory_snapshot_available,"memory":details,"elapsedMs":millis})
+            );
+        } else {
+            println!(
+                "{}",
+                serde_json::json!({"sample":sample,"direct":direct,"state":frame.state,"packageCelsius":frame.package_celsius,"packageWatts":frame.package_watts,"cores":frame.cores.len(),"coreTemperatures":frame.cores.iter().filter(|c|c.celsius.is_some()).count(),"coreClocks":frame.cores.iter().filter(|c|c.clock_mhz.is_some()).count(),"coreEffective":frame.cores.iter().filter(|c|c.effective_mhz.is_some()).count(),"coreVid":frame.cores.iter().filter(|c|c.vid.is_some()).count(),"metrics":frame.metrics.len(),"metricKinds":frame.metrics.iter().map(|m|m.kind).collect::<Vec<_>>(),"coreIds":frame.cores.iter().map(|c|c.core).collect::<Vec<_>>(),"elapsedMs":millis})
+            );
+        }
         std::thread::sleep(Duration::from_secs(1).saturating_sub(start.elapsed()));
     }
     elapsed.sort_by(f64::total_cmp);

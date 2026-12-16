@@ -318,7 +318,15 @@
     "maximum": "Rated speed",
     "ranks": "Ranks",
     "widths": "Data / total width",
-    "voltage": "Configured voltage"
+    "voltage": "Configured voltage",
+    "timings": "Live memory timings",
+    "cycles": "Clock cycles",
+    "temperatures": "Memory temperatures",
+    "addressHint": "Identified by sensor address. Slot mapping is unknown.",
+    "enableSensors": "Enable kernel sensors to read supported memory timings and temperatures.",
+    "updateService": "Update the privileged service to read memory sensors.",
+    "noTiming": "No valid memory timings available.",
+    "noTemperature": "No readable memory temperature sensors found."
   },
   "disk": {
     "title": "Disk {index}",

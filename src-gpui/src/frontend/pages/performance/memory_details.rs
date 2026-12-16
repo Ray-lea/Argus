@@ -1,6 +1,7 @@
 //! The firmware's Memory Device records, compared in slot order.
 use super::*;
 use argus_core::hardware::{MemoryInfo, MemorySlot};
+mod sensors;
 
 pub(super) fn speed_label(info: &MemoryInfo) -> String {
     label(if info.slots.iter().any(|s| s.configured_speed.is_some()) {
@@ -61,6 +62,18 @@ impl Desktop {
         window: &Window,
         cx: &Context<Self>,
     ) -> AnyElement {
+        info.request_sensors();
+        let mut blocks = self.memory_sensor_cards(window, cx);
+        blocks.push(self.slot_table(info, window, cx));
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .children(blocks)
+            .into_any_element()
+    }
+
+    fn slot_table(&self, info: &MemoryInfo, window: &Window, cx: &Context<Self>) -> AnyElement {
         let p = self.nav.palette;
         let show_all = self.prefs.get("memoryEmptySlots", false) || info.slots_used == 0;
         let mut counts = std::collections::HashMap::new();

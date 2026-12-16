@@ -322,7 +322,15 @@
     "maximum": "Velocidad máxima",
     "ranks": "Rangos",
     "widths": "Ancho de datos / total",
-    "voltage": "Voltaje configurado"
+    "voltage": "Voltaje configurado",
+    "timings": "Temporizaciones de memoria",
+    "cycles": "Ciclos de reloj",
+    "temperatures": "Temperaturas de la memoria",
+    "addressHint": "Por dirección de sensor. Se desconoce la ranura.",
+    "enableSensors": "Active los sensores del kernel para ver las temporizaciones y temperaturas compatibles.",
+    "updateService": "Actualice el servicio privilegiado para leer los sensores de memoria.",
+    "noTiming": "No hay temporizaciones válidas.",
+    "noTemperature": "No se encontraron sensores de temperatura de memoria accesibles."
   },
   "disk": {
     "performanceUnavailable": "Los contadores de rendimiento del disco no están disponibles temporalmente.",

@@ -1545,6 +1545,72 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn memory_snapshot_roundtrip_is_coalesced_across_clients() {
+        use argus_core::hardware::{MemorySensors, MemoryTemperature, MemoryTiming, SensorState};
+        let reads = Arc::new(AtomicU32::new(0));
+        let count = reads.clone();
+        let sensors = crate::sensors::SensorMonitor::with_memory_reader(move || {
+            count.fetch_add(1, Ordering::Relaxed);
+            MemorySensors {
+                timings: vec![MemoryTiming {
+                    controller: 1,
+                    cl: 40,
+                    rcd: 38,
+                    rp: 38,
+                    ras: 76,
+                    ..Default::default()
+                }],
+                temperatures: vec![MemoryTemperature {
+                    address: 0x52,
+                    celsius: 45.75,
+                }],
+                timing_state: SensorState::Ready,
+                temperature_state: SensorState::Ready,
+            }
+        });
+        let server = TestServer::with_context(
+            security::current_sid().unwrap(),
+            Context::with_readers(
+                crate::network::NetworkMonitor::disabled(),
+                sensors,
+                crate::disk::DiskMonitor::disabled(),
+            ),
+        );
+        for _ in 0..3 {
+            let Reply::Memory(Some(frame)) = server.call(Operation::MemorySnapshot {}).unwrap()
+            else {
+                panic!("missing memory snapshot")
+            };
+            assert_eq!(frame.timings[0].cl, 40);
+            assert_eq!(frame.temperatures[0].celsius, 45.75);
+        }
+        assert_eq!(reads.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    #[ignore = "runs the memory sensor worker on a disposable Windows machine without PawnIO"]
+    fn memory_snapshot_without_driver() {
+        assert!(crate::driver::device_version().is_none());
+        let server = TestServer::with_context(
+            security::current_sid().unwrap(),
+            Context::with_readers(
+                crate::network::NetworkMonitor::disabled(),
+                crate::sensors::SensorMonitor::spawn(),
+                crate::disk::DiskMonitor::disabled(),
+            ),
+        );
+        let Reply::Memory(Some(frame)) = server.call(Operation::MemorySnapshot {}).unwrap() else {
+            panic!("no reply")
+        };
+        assert!(frame.timings.is_empty() && frame.temperatures.is_empty());
+        assert_ne!(frame.timing_state, argus_core::hardware::SensorState::Ready);
+        assert_ne!(
+            frame.temperature_state,
+            argus_core::hardware::SensorState::Ready
+        );
+    }
+
+    #[test]
     fn slow_native_reads_leave_the_pipe_responsive_and_keep_recent_snapshots() {
         use argus_core::{
             disk_process::DiskSnapshot,

@@ -318,7 +318,15 @@
     "maximum": "Nennrate",
     "ranks": "Ranks",
     "widths": "Daten- / Gesamtbreite",
-    "voltage": "Sollspannung"
+    "voltage": "Sollspannung",
+    "timings": "Aktuelle RAM-Timings",
+    "cycles": "Taktzyklen",
+    "temperatures": "RAM-Temperaturen",
+    "addressHint": "Nach Sensoradresse. Steckplatzzuordnung unbekannt.",
+    "enableSensors": "Kernelsensoren für verfügbare RAM-Timings und Temperaturen aktivieren.",
+    "updateService": "Für RAM-Sensoren den privilegierten Dienst aktualisieren.",
+    "noTiming": "Keine gültigen RAM-Timings verfügbar.",
+    "noTemperature": "Keine auslesbaren RAM-Temperatursensoren gefunden."
   },
   "disk": {
     "performanceUnavailable": "Festplattenleistungsindikatoren sind vorübergehend nicht verfügbar.",

@@ -9,6 +9,7 @@ mod igpu;
 mod intel;
 mod intel_threads;
 mod known_smu;
+pub(super) mod memory;
 mod smn;
 mod smu;
 mod telemetry;
@@ -128,10 +129,16 @@ impl Module {
         output: &mut [u64],
     ) -> Result<(), (Option<u32>, u32)> {
         // Fixed-size ABI: 32-byte NUL-padded function name, then 64-bit cells.
-        if function.len() >= 32 || input.len() > 2 || output.len() > 512 {
+        // Only the fixed SMBus byte/word reads require four input cells.
+        let valid_input = if function == b"ioctl_smbus_xfer" {
+            memory::thermal::allowed(input) && output.len() == 1
+        } else {
+            input.len() <= 2
+        };
+        if function.len() >= 32 || !valid_input || output.len() > 512 {
             return Err((None, 0));
         }
-        let mut request = [0u64; 6];
+        let mut request = [0u64; 8];
         let name = unsafe { std::slice::from_raw_parts_mut(request.as_mut_ptr().cast::<u8>(), 32) };
         name[..function.len()].copy_from_slice(function);
         request[4..4 + input.len()].copy_from_slice(input);

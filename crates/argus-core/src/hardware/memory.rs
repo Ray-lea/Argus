@@ -1,6 +1,10 @@
 //! Installed memory modules, from the SMBIOS tables (type 17, Memory Device).
 
 use serde::{Deserialize, Serialize};
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
 #[cfg(windows)]
 use windows::Win32::System::SystemInformation::{
     FIRMWARE_TABLE_PROVIDER, GetPhysicallyInstalledSystemMemory, GetSystemFirmwareTable,
@@ -9,6 +13,8 @@ use windows::Win32::System::SystemInformation::{
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct MemoryInfo {
+    #[serde(skip)]
+    pub sensor_request: Arc<AtomicBool>,
     /// Physically installed RAM in bytes (includes hardware-reserved memory).
     pub installed: u64,
     /// Configured speed in MT/s.
@@ -22,6 +28,54 @@ pub struct MemoryInfo {
     /// Firmware order, including empty devices. No serial or asset information.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub slots: Vec<MemorySlot>,
+}
+
+impl MemoryInfo {
+    /// The host consumes the request once at the next sample, independently
+    /// of the number of intervening paints. Never crosses the service pipe.
+    pub fn request_sensors(&self) {
+        self.sensor_request.store(true, Ordering::Relaxed);
+    }
+    pub fn take_sensor_request(&self) -> bool {
+        self.sensor_request.swap(false, Ordering::Relaxed)
+    }
+}
+
+/// Programmed controller timings, in DRAM clock cycles. Indices are physical
+/// controller and channel numbers, independent of firmware slot ordering.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct MemoryTiming {
+    pub controller: u8,
+    pub channel: u8,
+    pub cl: u16,
+    pub rcd: u16,
+    pub rcd_wr: Option<u16>,
+    pub rp: u16,
+    pub ras: u16,
+    pub cwl: Option<u16>,
+    pub rc: Option<u16>,
+    pub rfc: Option<u16>,
+    pub refi: Option<u32>,
+    pub faw: Option<u16>,
+    pub rrd_s: Option<u16>,
+    pub rrd_l: Option<u16>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MemoryTemperature {
+    pub address: u8,
+    pub celsius: f32,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct MemorySensors {
+    pub timings: Vec<MemoryTiming>,
+    pub temperatures: Vec<MemoryTemperature>,
+    pub timing_state: super::SensorState,
+    pub temperature_state: super::SensorState,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

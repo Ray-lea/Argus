@@ -405,6 +405,8 @@ pub struct IntegratedGpuLimit {
 #[serde(default, rename_all = "camelCase")]
 pub struct CpuSensors {
     pub state: SensorState,
+    /// Older builds sharing this development protocol have no memory operation.
+    pub memory_snapshot_available: bool,
     pub package_celsius: Option<f32>,
     /// AMD control temperature; do not silently present Tctl as Tdie.
     pub control_celsius: Option<f32>,

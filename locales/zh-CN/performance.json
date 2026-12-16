@@ -306,7 +306,15 @@
     "maximum": "最高支持速率",
     "ranks": "Rank 数",
     "widths": "数据 / 总位宽",
-    "voltage": "配置电压"
+    "voltage": "配置电压",
+    "timings": "实时内存时序",
+    "cycles": "时钟周期",
+    "temperatures": "内存温度",
+    "addressHint": "按传感器地址显示，插槽位置未知。",
+    "enableSensors": "开启内核传感器后可读取受支持的内存时序和温度。",
+    "updateService": "当前特权服务不支持内存传感器，请更新服务。",
+    "noTiming": "未取得有效的内存时序。",
+    "noTemperature": "未检测到可读取的内存温度传感器。"
   },
   "disk": {
     "title": "磁盘 {index}",

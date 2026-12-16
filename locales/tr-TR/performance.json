@@ -318,7 +318,15 @@
     "maximum": "Azami hız",
     "ranks": "Rank sayısı",
     "widths": "Veri / toplam genişlik",
-    "voltage": "Ayarlanan voltaj"
+    "voltage": "Ayarlanan voltaj",
+    "timings": "Anlık bellek zamanlamaları",
+    "cycles": "Saat döngüleri",
+    "temperatures": "Bellek sıcaklıkları",
+    "addressHint": "Sensör adresine göre gösterilir. Yuva bilinmiyor.",
+    "enableSensors": "Desteklenen bellek zamanlamaları ve sıcaklıkları için çekirdek sensörlerini etkinleştirin.",
+    "updateService": "Bellek sensörleri için ayrıcalıklı hizmeti güncelleyin.",
+    "noTiming": "Geçerli bellek zamanlaması yok.",
+    "noTemperature": "Okunabilir bellek sıcaklık sensörü bulunamadı."
   },
   "disk": {
     "title": "Disk {index}",

@@ -322,7 +322,15 @@
     "maximum": "Taxa máxima",
     "ranks": "Ranks",
     "widths": "Largura de dados / total",
-    "voltage": "Tensão configurada"
+    "voltage": "Tensão configurada",
+    "timings": "Temporizações atuais",
+    "cycles": "Ciclos de clock",
+    "temperatures": "Temperaturas da memória",
+    "addressHint": "Por endereço do sensor. Slot desconhecido.",
+    "enableSensors": "Ative os sensores do kernel para ler as temporizações e temperaturas disponíveis.",
+    "updateService": "Atualize o serviço privilegiado para ler os sensores de memória.",
+    "noTiming": "Nenhuma temporização válida.",
+    "noTemperature": "Nenhum sensor de temperatura da memória acessível."
   },
   "disk": {
     "title": "Disco {index}",
