@@ -98,6 +98,12 @@ mod tests {
         assert!(busy.burst());
         assert!(busy.sci_event());
         assert!(!busy.smi_event());
-        assert_eq!(Ports::STANDARD, Ports { status: 0x66, data: 0x62 });
+        assert_eq!(
+            Ports::STANDARD,
+            Ports {
+                status: 0x66,
+                data: 0x62
+            }
+        );
     }
 }

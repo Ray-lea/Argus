@@ -417,6 +417,12 @@
     "belowNormal": "מתחת לרגילה",
     "normal": "רגילה"
   },
+  "cpuSets": {
+    "all": "כל הליבות",
+    "performance": "ליבות P בלבד",
+    "efficient": "ליבות E בלבד",
+    "custom": "מותאם אישית"
+  },
   "power": {
     "veryLow": "נמוכה מאוד",
     "low": "נמוכה",
@@ -433,6 +439,7 @@
     "setPriority": "הגדר עדיפות",
     "ioPriority": "עדיפות I/O",
     "memoryPriority": "עדיפות זיכרון",
+    "cpuSets": "ליבות CPU",
     "suspend": "השהה תהליך",
     "resume": "המשך תהליך",
     "addRule": "הוסף כלל",

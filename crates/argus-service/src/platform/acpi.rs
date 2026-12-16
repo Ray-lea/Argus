@@ -15,9 +15,7 @@ use windows::Win32::Devices::DeviceAndDriverInstallation::{
 use windows::Win32::Devices::Properties::{
     DEVPKEY_Device_PDOName, DEVPROP_TYPE_STRING, DEVPROPTYPE,
 };
-use windows::Win32::Foundation::{
-    ERROR_BAD_FORMAT, ERROR_FILE_NOT_FOUND, ERROR_INVALID_PARAMETER,
-};
+use windows::Win32::Foundation::{ERROR_BAD_FORMAT, ERROR_FILE_NOT_FOUND, ERROR_INVALID_PARAMETER};
 use windows::Win32::System::SystemInformation::{FIRMWARE_TABLE_PROVIDER, GetSystemFirmwareTable};
 use windows::core::{PCWSTR, w};
 
@@ -108,7 +106,8 @@ pub fn parse_output_buffer(buffer: &[u8]) -> Result<Vec<Answer>> {
             return Err(ERROR_BAD_FORMAT.0);
         }
         let kind = u16::from_le_bytes(buffer[cursor..cursor + 2].try_into().unwrap());
-        let data_len = u16::from_le_bytes(buffer[cursor + 2..cursor + 4].try_into().unwrap()) as usize;
+        let data_len =
+            u16::from_le_bytes(buffer[cursor + 2..cursor + 4].try_into().unwrap()) as usize;
         let data = cursor + 4;
         let end = data.checked_add(data_len).ok_or(ERROR_BAD_FORMAT.0)?;
         if end > length {
@@ -158,9 +157,8 @@ fn checked(code: CONFIGRET) -> Result<()> {
 /// Discovers the NT physical device object name (for example `\Device\0000003c`)
 /// of the present `ACPI_HAL\PNP0C08` device node via Configuration Manager.
 pub fn discover_hal_pdo() -> Result<String> {
-    const FLAGS: u32 = CM_GETIDLIST_FILTER_ENUMERATOR
-        | CM_GETIDLIST_FILTER_PRESENT
-        | CM_GETIDLIST_DONOTGENERATE;
+    const FLAGS: u32 =
+        CM_GETIDLIST_FILTER_ENUMERATOR | CM_GETIDLIST_FILTER_PRESENT | CM_GETIDLIST_DONOTGENERATE;
     for _ in 0..3 {
         let mut size = 0u32;
         checked(unsafe { CM_Get_Device_ID_List_SizeW(&mut size, w!("ACPI_HAL"), FLAGS) })?;
@@ -219,10 +217,7 @@ fn read_pdo_name(node: u32) -> Result<String> {
         return Err(ERROR_BAD_FORMAT.0);
     }
     let units = (size as usize / size_of::<u16>()).min(wide.len());
-    let len = wide[..units]
-        .iter()
-        .position(|&c| c == 0)
-        .unwrap_or(units);
+    let len = wide[..units].iter().position(|&c| c == 0).unwrap_or(units);
     Ok(String::from_utf16_lossy(&wide[..len]))
 }
 

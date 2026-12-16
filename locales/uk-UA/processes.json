@@ -420,6 +420,12 @@
     "belowNormal": "Нижчий за звичайний",
     "normal": "Звичайний"
   },
+  "cpuSets": {
+    "all": "Усі ядра",
+    "performance": "Лише P-ядра",
+    "efficient": "Лише E-ядра",
+    "custom": "Власний набір"
+  },
   "power": {
     "veryLow": "Дуже низьке",
     "low": "Низький",
@@ -437,6 +443,7 @@
     "setPriority": "Установити пріоритет",
     "ioPriority": "Пріоритет I/O",
     "memoryPriority": "Пріоритет пам’яті",
+    "cpuSets": "Ядра CPU",
     "suspend": "Призупинити процес",
     "resume": "Відновити процес",
     "addRule": "Додати правило",

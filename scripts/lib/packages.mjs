@@ -16,6 +16,30 @@ export const MINIMUM_OS_VERSION = "10.0.19045.0";
 export const SCOOP_NAME = "argus";
 export const WINGET_MAX_RELEASE_NOTES = 10_000;
 
+// Some hosted validators compare schema URLs against an older embedded schema.
+// Accept only the four exact header diagnostics, after independently checking
+// the generated files. Any additional warning or unrecognized output fails.
+export function onlyWingetSchemaWarnings(result, readManifest) {
+  if (result.error || result.signal || result.status !== 0x8a150028) return false;
+  const lines = [result.stdout, result.stderr].join("\n").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  if (lines.length !== 5 || lines.shift() !== "Manifest validation succeeded with warnings.") return false;
+  const diagnostics = new Set(lines);
+  for (const [suffix, type] of [
+    ["", "version"],
+    [".installer", "installer"],
+    [".locale.en-US", "defaultLocale"],
+    [".locale.zh-CN", "locale"],
+  ]) {
+    const name = `${WINGET_ID}${suffix}.yaml`;
+    const header = `# yaml-language-server: $schema=https://aka.ms/winget-manifest.${type}.${WINGET_SCHEMA}.schema.json`;
+    const warning = `Manifest Warning: The schema header URL does not match the expected pattern. Value: ${header} Line: 1, Column: 25 File: ${name}`;
+    if (!diagnostics.delete(warning)) return false;
+    const file = readManifest(name).split(/\r?\n/);
+    if (file[0] !== header || !file.includes(`ManifestType: ${type}`) || !file.includes(`ManifestVersion: ${WINGET_SCHEMA}`)) return false;
+  }
+  return diagnostics.size === 0;
+}
+
 const STABLE_SEMVER = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 const SHA256_HEX = /^[a-f0-9]{64}$/i;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;

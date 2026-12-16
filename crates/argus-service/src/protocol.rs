@@ -2,7 +2,7 @@
 //! pairs of the two that clients use. Carrying a request out is in
 //! `operations`.
 
-use argus_core::actions::{ActionError, IoPriority, MemoryPriority, Priority};
+use argus_core::actions::{ActionError, CpuSets, IoPriority, MemoryPriority, Priority};
 use argus_core::services::{ServiceAction, StartType};
 use argus_core::{BirthTime, ProcessBirthMs};
 use serde::{Deserialize, Serialize};
@@ -53,6 +53,11 @@ pub enum Operation {
         pid: u32,
         create_time: ProcessBirthMs,
         priority: MemoryPriority,
+    },
+    CpuSets {
+        pid: u32,
+        create_time: ProcessBirthMs,
+        sets: CpuSets,
     },
     Suspend {
         pid: u32,
@@ -119,7 +124,7 @@ pub enum Reply {
 }
 
 /// Typed binding between a wire `Operation` and the `Reply` variant expected
-/// from the service (`PROTOCOL = 13`).
+/// from the service (`PROTOCOL = 14`).
 pub trait RpcOperation {
     type Output;
     fn into_operation(self) -> Operation;
@@ -235,6 +240,20 @@ impl Operation {
                 if *pid <= 4
                     || *pid == std::process::id()
                     || !matches!(create_time.birth(), BirthTime::Verified(_))
+                {
+                    return Err(ActionError::Refused);
+                }
+            }
+            // A custom set is only read, never sent.
+            Self::CpuSets {
+                pid,
+                create_time,
+                sets,
+            } => {
+                if *pid <= 4
+                    || *pid == std::process::id()
+                    || !matches!(create_time.birth(), BirthTime::Verified(_))
+                    || !sets.settable()
                 {
                     return Err(ActionError::Refused);
                 }
@@ -369,6 +388,41 @@ mod tests {
             r#"{"op":"ioPriority","pid":1234,"create_time":1,"priority":"idle"}"#,
             r#"{"op":"memoryPriority","pid":1234,"create_time":1,"priority":6}"#,
             r#"{"op":"memoryPriority","pid":1234,"create_time":1,"priority":"low","tree":true}"#,
+        ] {
+            assert!(serde_json::from_str::<Operation>(invalid).is_err());
+        }
+    }
+
+    #[test]
+    fn cpu_sets_refuse_custom_sets_and_protected_targets() {
+        let sets = |pid, create_time, sets| Operation::CpuSets {
+            pid,
+            create_time: ProcessBirthMs::from_raw(create_time),
+            sets,
+        };
+        for (pid, create_time) in [(0, 1), (4, 1), (std::process::id(), 1), (1234, 0)] {
+            assert!(matches!(
+                sets(pid, create_time, CpuSets::Performance).validate(),
+                Err(ActionError::Refused)
+            ));
+        }
+        assert!(matches!(
+            sets(1234, 1, CpuSets::Custom).validate(),
+            Err(ActionError::Refused)
+        ));
+        for choice in [CpuSets::All, CpuSets::Performance, CpuSets::Efficient] {
+            assert!(sets(1234, 1, choice).validate().is_ok());
+        }
+        assert!(
+            serde_json::from_str::<Operation>(
+                r#"{"op":"cpuSets","pid":1234,"create_time":1,"sets":"efficient"}"#
+            )
+            .is_ok()
+        );
+        for invalid in [
+            r#"{"op":"cpuSets","pid":1234,"create_time":1,"sets":"pCores"}"#,
+            r#"{"op":"cpuSets","pid":1234,"create_time":1,"sets":[1,2]}"#,
+            r#"{"op":"cpuSets","pid":1234,"create_time":1,"sets":"all","mask":3}"#,
         ] {
             assert!(serde_json::from_str::<Operation>(invalid).is_err());
         }

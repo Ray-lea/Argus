@@ -10,7 +10,9 @@ use serde::{Deserialize, Serialize};
 
 #[cfg(windows)]
 use argus_core::actions;
-use argus_core::actions::{ActionError, IoPriority, MemoryPriority, Priority, TreeKillReport};
+use argus_core::actions::{
+    ActionError, CpuSets, IoPriority, MemoryPriority, Priority, TreeKillReport,
+};
 #[cfg(windows)]
 use argus_core::app_windows;
 use argus_core::app_windows::WindowAction;
@@ -296,6 +298,7 @@ fn operation_name(operation: &PrivilegedOperation) -> &'static str {
         PrivilegedOperation::Efficiency { .. } => "set process efficiency",
         PrivilegedOperation::IoPriority { .. } => "set process I/O priority",
         PrivilegedOperation::MemoryPriority { .. } => "set process memory priority",
+        PrivilegedOperation::CpuSets { .. } => "set process CPU sets",
         PrivilegedOperation::Suspend { .. } => "suspend or resume process",
         PrivilegedOperation::ControlService { .. } => "control Windows service",
         PrivilegedOperation::ServiceStartType { .. } => "set service start type",
@@ -348,6 +351,7 @@ fn guards_itself(operation: &PrivilegedOperation) -> bool {
         | PrivilegedOperation::Efficiency { .. }
         | PrivilegedOperation::IoPriority { .. }
         | PrivilegedOperation::MemoryPriority { .. }
+        | PrivilegedOperation::CpuSets { .. }
         | PrivilegedOperation::Suspend { .. }
         | PrivilegedOperation::ControlService { .. }
         | PrivilegedOperation::ServiceStartType { .. }
@@ -639,6 +643,40 @@ pub fn set_memory_priority(
             #[cfg(not(windows))]
             {
                 let _ = (pid, create_time, priority);
+                unsupported()
+            }
+        },
+    );
+    sampler.send(Control::Refresh);
+    result
+}
+
+pub fn set_cpu_sets(
+    elevated: bool,
+    sampler: &Sampler,
+    router: &dyn PrivilegeRouter,
+    pid: u32,
+    create_time: i64,
+    sets: CpuSets,
+) -> Result<(), AppActionError> {
+    let create_time = ProcessBirthMs::from_raw(create_time);
+    let result = privileged(
+        elevated,
+        router,
+        PrivilegedOperation::CpuSets {
+            pid,
+            create_time,
+            sets,
+        },
+        done,
+        || {
+            #[cfg(windows)]
+            {
+                actions::set_cpu_sets(pid, create_time, sets).map(|_| ())
+            }
+            #[cfg(not(windows))]
+            {
+                let _ = (pid, create_time, sets);
                 unsupported()
             }
         },
@@ -1883,6 +1921,11 @@ mod tests {
                 pid: 4,
                 create_time: birth,
                 priority: MemoryPriority::Low,
+            },
+            PrivilegedOperation::CpuSets {
+                pid: 4,
+                create_time: birth,
+                sets: CpuSets::Performance,
             },
             PrivilegedOperation::Suspend {
                 pid: 4,

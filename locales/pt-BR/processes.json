@@ -417,6 +417,12 @@
     "belowNormal": "Abaixo do normal",
     "normal": "Normal"
   },
+  "cpuSets": {
+    "all": "Todos os núcleos",
+    "performance": "Apenas núcleos P",
+    "efficient": "Apenas núcleos E",
+    "custom": "Personalizado"
+  },
   "power": {
     "veryLow": "Muito baixo",
     "low": "Baixo",
@@ -433,6 +439,7 @@
     "setPriority": "Definir prioridade",
     "ioPriority": "Prioridade de I/O",
     "memoryPriority": "Prioridade de memória",
+    "cpuSets": "Núcleos da CPU",
     "suspend": "Suspender processo",
     "resume": "Retomar processo",
     "addRule": "Adicionar regra",

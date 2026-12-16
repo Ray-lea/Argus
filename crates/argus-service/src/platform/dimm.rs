@@ -54,14 +54,12 @@ pub fn decode_ddr4_tsod(be_register: u16) -> Option<Ddr4Thermal> {
     // Bits 12..=0 are a 13-bit two's-complement signed fixed-point number in 1/16 °C.
     let raw_signed = ((be_register as i16) << 3) >> 3;
     let celsius = f32::from(raw_signed) * 0.0625;
-    (-40.0..=150.0)
-        .contains(&celsius)
-        .then_some(Ddr4Thermal {
-            celsius,
-            above_critical,
-            above_upper,
-            below_lower,
-        })
+    (-40.0..=150.0).contains(&celsius).then_some(Ddr4Thermal {
+        celsius,
+        above_critical,
+        above_upper,
+        below_lower,
+    })
 }
 
 /// Decodes a JEDEC JESD300-5 DDR5 SPD5118 hub temperature from MR49 (`lsb`)
