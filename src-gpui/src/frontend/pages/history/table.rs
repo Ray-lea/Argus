@@ -259,7 +259,7 @@ pub(super) fn process_value(
 /// A value of the trend or tooltip key as the table shows it.
 pub(super) fn format_process(key: &str, value: f64, bits: bool) -> String {
     match key {
-        "mem" => theme::memory(value),
+        "mem" | "gpuMem" => theme::memory(value),
         "disk" => charts::byte_rate(value),
         "net" => charts::net_rate(value, bits),
         _ => format!("{}%", theme::cpu(value)),

@@ -220,6 +220,7 @@
     "frame": "5-Sekunden-Aufzeichnung",
     "average": "Mittelwert",
     "allGpus": "Nutzung aller GPUs (nicht je GPU erfasst)",
+    "gpuMemoryPeaks": "Alle GPU-Adapter · Summe der VRAM-Spitzen je Prozess",
     "hint": "Klicken zum Fixieren · Rechtsklick zu den neuesten · Esc zum Löschen",
     "otherPrograms": {
       "one": "{count} weiteres Programm",

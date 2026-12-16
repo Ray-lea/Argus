@@ -2,6 +2,7 @@
 //! axis, and which recorded channels it is drawn from. The base readings are
 //! always there; the rest come from what was recorded (`history_channels`).
 use super::series::{Part, Points, nice_top};
+use super::tip::TipList;
 use crate::frontend::charts;
 use crate::frontend::theme::{self, Palette, label};
 use crate::frontend::units::{ByteUnit, GIGA, KILO, MEGA, TERA};
@@ -106,8 +107,8 @@ pub(super) struct Reading {
     pub(super) total: Option<String>,
     /// Only the privileged service reads it.
     pub(super) service: bool,
-    /// A matching per-process value for the tooltip and the dashed curve.
-    pub(super) process: Option<&'static str>,
+    /// The breakdown available in a frame or a range table.
+    pub(super) tip: TipList,
     /// The table labels its trend separately, so it can show a related metric
     /// even when the lane has no per-process breakdown.
     pub(super) trend: &'static str,
@@ -156,7 +157,7 @@ impl Reading {
             peak: None,
             total: None,
             service: false,
-            process: None,
+            tip: TipList::Nothing,
             trend: "cpu",
             adapter: None,
             recorded: false,
@@ -176,7 +177,7 @@ impl Reading {
         self
     }
     fn process(mut self, key: &'static str) -> Self {
-        self.process = Some(key);
+        self.tip = TipList::Processes(key);
         self.trend(key)
     }
     fn trend(mut self, key: &'static str) -> Self {
@@ -186,6 +187,15 @@ impl Reading {
     fn total(mut self, key: &str) -> Self {
         self.total = Some(key.into());
         self
+    }
+
+    /// A dashed curve needs the same metric as the lane. Dedicated memory
+    /// has per-process peaks, but the GPU trend is utilization in percent.
+    pub(super) fn process_curve(&self) -> Option<&'static str> {
+        match self.tip {
+            TipList::Processes(key) if key == self.trend => Some(key),
+            _ => None,
+        }
     }
 
     pub(super) fn is_pair(&self) -> bool {
@@ -843,13 +853,17 @@ pub(super) fn catalogue(
                 unit,
                 axis,
             )
+            .trend("gpu")
             .of_device(&device, text.trim_start_matches("history.device."));
             reading.total = total.map(&key);
-            if part == "util" {
-                reading = reading.process("gpu");
-                reading.adapter = (gpus.len() > 1).then(|| id.to_owned());
-            } else {
-                reading = reading.trend("gpu");
+            match part {
+                "util" => {
+                    reading.tip = TipList::Processes("gpu");
+                    reading.adapter = (gpus.len() > 1).then(|| id.to_owned());
+                }
+                // Process memory is recorded across all adapters, without a split.
+                "dedicated" => reading.tip = TipList::Processes("gpuMem"),
+                _ => {}
             }
             reading.recorded = true;
             out.push(reading);
@@ -908,6 +922,9 @@ pub(super) fn catalogue(
             Unit::Count,
             Axis::Count,
         );
+        if key == "processes" {
+            reading.tip = TipList::Programs;
+        }
         reading.recorded = has(key);
         out.push(reading);
     }

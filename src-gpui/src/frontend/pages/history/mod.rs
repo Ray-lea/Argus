@@ -1479,7 +1479,7 @@ impl Desktop {
                 .perf
                 .history
                 .live_lanes()
-                .filter_map(|lane| self.history_reading(&lane.reading).and_then(|r| r.process))
+                .filter_map(|lane| self.history_reading(&lane.reading)?.process_curve())
                 .collect::<Vec<_>>();
             keys.sort();
             keys.dedup();

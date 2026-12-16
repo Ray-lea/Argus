@@ -222,6 +222,7 @@
     "frame": "Registro de 5 segundos",
     "average": "Promedio",
     "allGpus": "Uso en todas las GPU (no registrado por GPU)",
+    "gpuMemoryPeaks": "Todas las GPU · Suma de picos de VRAM por proceso",
     "hint": "Clic para fijar · Clic derecho para lo último · Esc para borrar",
     "otherPrograms": {
       "one": "{count} programa más",

@@ -214,6 +214,7 @@
     "frame": "5 秒の記録",
     "average": "平均",
     "allGpus": "全 GPU での使用（GPU 別の記録なし）",
+    "gpuMemoryPeaks": "全 GPU · プロセスごとの専用 GPU メモリのピーク値の合計",
     "hint": "クリックで固定 · 右クリックで最新に戻る · Esc でクリア",
     "otherPrograms": "ほか {count} 個のプログラム"
   },

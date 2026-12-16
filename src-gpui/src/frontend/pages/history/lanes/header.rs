@@ -244,7 +244,7 @@ impl Desktop {
                 .history
                 .curve
                 .clone()
-                .filter(|_| reading.process.is_some())
+                .filter(|_| reading.process_curve().is_some())
             {
                 extras = extras.child(
                     div()

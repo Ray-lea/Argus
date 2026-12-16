@@ -220,6 +220,7 @@
     "frame": "5 saniyelik kayıt",
     "average": "Ortalama",
     "allGpus": "Tüm GPU'lardaki kullanım (GPU başına kaydedilmez)",
+    "gpuMemoryPeaks": "Tüm GPU’lar · İşlem başına VRAM zirveleri toplamı",
     "hint": "Sabitlemek için tıklayın · En son için sağ tıklayın · Temizlemek için Esc",
     "otherPrograms": {
       "one": "{count} diğer program",
