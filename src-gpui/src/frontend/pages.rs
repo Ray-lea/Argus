@@ -65,6 +65,10 @@ impl Desktop {
                     target,
                     if dragging {
                         gpui_kit::base::motion::Transition::new(Duration::ZERO)
+                    } else if target == px(0.) && self.process.details_hold.is_some() {
+                        // Move on the first frame, gently enough for a second
+                        // press to reverse the same transition near its start.
+                        theme::fluent(220, details::close_progress)
                     } else {
                         theme::transition()
                     },
@@ -77,6 +81,14 @@ impl Desktop {
                 // both replay their last paint instead of laying out their rows
                 // again every frame, and settle at the end.
                 let sliding = (width - target).abs() > px(0.01);
+                // Keep the same visual offset through an in-flight reversal.
+                if !sliding
+                    || width <= px(0.5)
+                    || (target > px(0.)
+                        && self.process_focus() != self.process.closing_details.as_deref())
+                {
+                    self.process.closing_details = None;
+                }
                 let (reserved, hidden) = if sliding {
                     (px(0.), width)
                 } else {
@@ -84,7 +96,13 @@ impl Desktop {
                 };
                 let details = (width > px(0.5)).then(|| {
                     (
-                        div().w(width).h_full().flex_shrink_0(),
+                        div()
+                            .w(width)
+                            .h_full()
+                            .flex_shrink_0()
+                            .when(self.process.closing_details.is_some(), |d| {
+                                d.border_l_1().border_color(self.nav.palette.stroke)
+                            }),
                         self.details_pane(width, window, cx),
                     )
                 });

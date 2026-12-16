@@ -61,8 +61,10 @@ pub(in crate::frontend) struct ProcessPageState {
     pub selected: HashMap<Page, String>,
     /// Process rows picked together with the selected one (`picks`).
     pub picks: argus_view_logic::selection::Picks,
-    /// A row whose pane stays in place while a second press can still fold it.
+    /// A row that can still receive the second press of a double click.
     pub details_hold: Option<row_click::DetailsHold>,
+    /// The outgoing pane's content during a close, never a selection.
+    pub closing_details: Option<String>,
     pub details_mode: DetailsMode,
     /// The row whose details were asked for while the pane is hidden: the
     /// pane shows while it stays selected, without changing the saved mode.

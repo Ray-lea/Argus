@@ -1,8 +1,8 @@
 {
-  "about":"单击已选中的应用组或进程树父项时，松开立即取消选择。用 inspectLayout 检查右栏在第二次按住鼠标期间保持显示，移出双击范围立即收起，切换到其他行和快速连续双击后不受旧定时器影响。覆盖自动显示和隐藏后临时查看。",
+  "about":"单击已选中的应用组或进程树父项时，松开立即取消选择。用 inspectLayout 检查右栏同时开始收起，双击的第二次按下使右栏返回，连续双击和切换到其他行不受旧定时器影响。覆盖自动显示、隐藏后临时查看与关闭动画。",
   "window":[1040,680],
   "steps":[
-    {"control":{"page":"processes","view":"apps","details":"auto","motion":"off","uiMotion":"off","pointerOutside":true,
+    {"control":{"page":"processes","view":"apps","details":"auto","motion":"off","uiMotion":"on","pointerOutside":true,
       "preference":{"processSort":{"key":"cpu","desc":true}},
       "sample":{"set":{"/processes":[
         {"name":"Contoso.exe","pid":101,"createTime":100,"cpu":15,"path":"C:/Contoso.exe","workingSet":64000000},
@@ -11,11 +11,11 @@
       ]}}}},
     {"control":{"selectRow":0},"inspect":"layout","label":"selected","expect":{"selectedRow":"Contoso.exe","details.shown":true}},
     {"control":{"pointer":{"at":[180,290],"event":"down"}},"settle":false},
-    {"control":{"pointer":{"event":"up"}},"inspect":"layout","label":"released","expect":{"selectedRow":null,"details.shown":true}},
+    {"control":{"pointer":{"event":"up"}},"wait":60,"settle":false,"inspect":"layout","label":"released","expect":{"selectedRow":null,"details.shown":false}},
     {"control":{"pointer":{"at":[216,290],"event":"hover"}},"inspect":"layout","label":"left-click-area","expect":{"selectedRow":null,"details.shown":false}},
     {"control":{"selectRow":0}},
     {"control":{"pointer":{"at":[180,290],"event":"down"}},"settle":false},
-    {"control":{"pointer":{"event":"up"}},"wait":65,"settle":false,"inspect":"layout","label":"between","expect":{"selectedRow":null,"details.shown":true}},
+    {"control":{"pointer":{"event":"up"}},"wait":65,"settle":false,"inspect":"layout","label":"between","expect":{"selectedRow":null,"details.shown":false}},
     {"control":{"pointer":{"at":[180,290],"event":"down","clicks":2}},"wait":600,"inspect":"layout","label":"held-second","expect":{"selectedRow":"Contoso.exe","details.shown":true,"processTree.expandedParents":0},"capture":"second-down"},
     {"control":{"pointer":{"event":"up","clicks":2}},"inspect":"layout","label":"expanded","expect":{"selectedRow":"Contoso.exe","details.shown":true,"processTree.expandedParents":1},"capture":"expanded"},
     {"control":{"pointer":{"at":[180,290],"event":"down","clicks":3}},"settle":false},
@@ -25,18 +25,23 @@
     {"control":{"pointer":{"at":[180,290],"event":"down"}},"settle":false},
     {"control":{"pointer":{"event":"up"}},"inspect":"layout","label":"before-delete","expect":{"selectedRow":null}},
     {"control":{"keys":["delete"]},"inspect":"layout","label":"no-target","expect":{"selectedRow":null,"details.shown":false,"dialog":null}},
-    {"control":{"view":"tree","details":"closed","pointerOutside":true}},
+    {"control":{"view":"tree","details":"closed","uiMotion":"off","pointerOutside":true}},
     {"control":{"selectRow":0}},
     {"control":{"keys":["enter"]},"inspect":"layout","label":"tree-peek","expect":{"details.mode":"closed","details.shown":true}},
     {"control":{"pointer":{"at":[180,290],"event":"double"}},"inspect":"layout","label":"tree-double","expect":{"selectedRow":"Contoso.exe","details.shown":true,"processTree.expandedParents":1}},
     {"control":{"pointer":{"at":[180,290],"event":"down"}},"settle":false},
-    {"control":{"pointer":{"event":"up"}},"inspect":"layout","label":"tree-release","expect":{"selectedRow":null}},
+    {"control":{"pointer":{"event":"up"}},"wait":180,"inspect":"layout","label":"tree-release","expect":{"selectedRow":null,"details.shown":false}},
+    {"control":{"pointer":{"at":[180,290],"event":"down","clicks":2}},"inspect":"layout","label":"peek-restored","expect":{"selectedRow":"Contoso.exe","details.shown":true}},
+    {"control":{"pointer":{"event":"up","clicks":2}},"inspect":"layout","label":"peek-folded","expect":{"processTree.expandedParents":0}},
+    {"control":{"foldRow":0}},
+    {"control":{"pointer":{"at":[180,290],"event":"down"}}},
+    {"control":{"pointer":{"event":"up"}},"inspect":"layout","label":"before-switch","expect":{"selectedRow":null}},
     {"control":{"selectRow":2},"wait":700,"inspect":"layout","label":"new-selection","expect":{"selectedRow":"Other.exe","details.shown":false}},
     {"control":{"details":"auto"}},
     {"control":{"pointer":{"at":"row:2","event":"down"}}},
     {"control":{"pointer":{"event":"up"}},"inspect":"layout","label":"leaf-release","expect":{"selectedRow":null,"details.shown":false}},
     {"control":{"selectRow":0}},
     {"control":{"pointer":{"at":[180,290],"event":"down"}}},
-    {"control":{"pointer":{"event":"up"}},"wait":950,"inspect":"layout","label":"stationary","expect":{"selectedRow":null,"details.shown":false}}
+    {"control":{"pointer":{"event":"up"}},"wait":180,"inspect":"layout","label":"stationary","expect":{"selectedRow":null,"details.shown":false}}
   ]
 }

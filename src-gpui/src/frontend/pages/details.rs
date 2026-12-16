@@ -11,15 +11,22 @@ use std::hash::{Hash, Hasher};
 mod picked;
 mod sheet;
 
+/// Move the divider within the pane's padding for the first half. Then
+/// smoothly accelerate the slide without a discontinuity in velocity.
+pub(super) fn close_progress(t: f32) -> f32 {
+    let slide = (2. * t - 1.).max(0.);
+    0.04 * t + 0.96 * slide * slide * (3. - 2. * slide)
+}
+
 impl Desktop {
     /// Whether the process page shows its details pane now.
     pub(in crate::frontend) fn details_shown(&self) -> bool {
         match self.process.details_mode {
             DetailsMode::Open => true,
             DetailsMode::Closed => self
-                .details_target()
+                .details_visible_key()
                 .is_some_and(|key| self.process.details_peek.as_deref() == Some(key)),
-            DetailsMode::Auto => self.details_target().is_some(),
+            DetailsMode::Auto => self.details_visible_key().is_some(),
         }
     }
     /// Sets when the details pane shows, and keeps the choice.
@@ -165,7 +172,18 @@ impl Desktop {
             window.request_animation_frame();
         }
         let progress = ease_out()(entering);
-        let offset = point(pane - width + px((1. - progress) * 24.), px(0.));
+        let delta = pane - width;
+        // The spacer draws the moving separator. Use the first 12 px of
+        // the 16 px inset before shifting text or live charts, so a quick
+        // double click can reverse the movement without moving their pixels.
+        let clip_left = if self.process.closing_details.is_some() {
+            // The spacer already paints the separator at zero displacement.
+            delta.max(px(1.))
+        } else {
+            delta.min(px(0.))
+        };
+        let inset = delta.min(clip_left).clamp(px(0.), px(12.));
+        let offset = point(delta - inset + px((1. - progress) * 24.), px(0.));
         {
             let mut motion = self.charts.pane_motion.borrow_mut();
             motion.offset = offset;
@@ -176,7 +194,6 @@ impl Desktop {
             StyleRefinement::default().w(pane).h_full(),
             cx,
         );
-        let wider = (width - pane).max(px(0.));
         let motion = self.charts.pane_motion.clone();
         super::super::shift::clipped(
             super::super::shift::shifted(
@@ -192,15 +209,15 @@ impl Desktop {
                     // clips are their frames, which move with the pane.
                     .on_prepaint(move |bounds, _, _| {
                         motion.borrow_mut().clip = Some(Bounds::new(
-                            point(bounds.left() - wider, bounds.top()),
-                            size(bounds.size.width + wider, bounds.size.height),
+                            point(bounds.left() + clip_left, bounds.top()),
+                            size(bounds.size.width - clip_left, bounds.size.height),
                         ));
                     })
                     .child(region),
                 offset,
                 progress,
             ),
-            -wider,
+            clip_left,
             px(0.),
         )
         .into_any_element()
@@ -344,7 +361,11 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let p = self.nav.palette;
-        let key = self.details_target().unwrap_or_default().to_owned();
+        let key = self
+            .details_target()
+            .or(self.process.closing_details.as_deref())
+            .unwrap_or_default()
+            .to_owned();
         let picked = self.details_pick(&key);
         let scroll = window
             .use_keyed_state("details-scroll", cx, |_, _| {
@@ -456,7 +477,12 @@ impl Desktop {
             .line_height(relative(1.4))
             .aria_label(label("shell.details.label"))
             .child(content)
-            .child(self.details_splitter(window, cx));
+            .child(self.details_splitter(window, cx))
+            // The outgoing content is visual only. Its controls still have
+            // their original hit boxes while the pane slides away.
+            .when(self.process_focus().is_none() && !key.is_empty(), |d| {
+                d.child(div().absolute().inset_0().occlude())
+            });
         // Its entrance is drawn around the region (`details_pane`).
         panel.into_any_element()
     }
@@ -2031,6 +2057,16 @@ mod tests {
 
     const MB: f64 = 1_048_576.;
     const GB: f64 = 1_073_741_824.;
+
+    #[test]
+    fn closing_starts_at_once_and_a_fast_reversal_stays_in_the_padding() {
+        let step = super::close_progress;
+        assert_eq!(step(0.), 0.);
+        assert!(step(1. / 22.) > 0.);
+        assert!(step(0.5) * super::Desktop::DETAILS_MAX_WIDTH <= 12.);
+        assert_eq!(step(1.), 1.);
+        assert!((1..=100).all(|i| step(i as f32 / 100.) > step((i - 1) as f32 / 100.)));
+    }
 
     #[test]
     fn rates_match_the_table_formats() {

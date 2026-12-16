@@ -1,11 +1,15 @@
-//! A first click can clear the selection immediately. Only the pane needs
-//! to survive the interval in which a second press would fold the row.
+//! Remember a possible double click independently of the pane's visibility.
 use super::*;
+
+// Without animation a close cannot reverse in flight. Coalesce a fast
+// pair before snapping the pane shut, even on a long system interval.
+const SNAP_GRACE: Duration = Duration::from_millis(100);
 
 pub(super) struct DetailsHold {
     key: String,
     origin: Point<Pixels>,
     distance: Size<Pixels>,
+    defer_snap: bool,
     timer: Task<()>,
 }
 
@@ -17,6 +21,17 @@ impl DetailsHold {
 }
 
 impl Desktop {
+    /// An animated pane starts closing as soon as the selection is gone.
+    pub(super) fn details_visible_key(&self) -> Option<&str> {
+        self.process_focus().or_else(|| {
+            self.process
+                .details_hold
+                .as_ref()
+                .filter(|hold| hold.defer_snap)
+                .map(|hold| hold.key.as_str())
+        })
+    }
+
     /// Presentation only. Selection, shortcuts and batch commands always
     /// use the actual selection, even while the previous pane is visible.
     pub(super) fn details_target(&self) -> Option<&str> {
@@ -42,6 +57,11 @@ impl Desktop {
             return;
         }
         let keep_pane = row.expandable && self.details_shown() && !event.is_keyboard();
+        if self.details_shown() && self.process.details_mode != DetailsMode::Open {
+            // Keep the outgoing process on screen through the slide, even
+            // after the pointer leaves the double-click area.
+            self.process.closing_details = Some(row.key.clone());
+        }
         self.process.selected.remove(&Page::Processes);
         self.end_picks(None);
         if keep_pane {
@@ -57,8 +77,23 @@ impl Desktop {
             let scale = window.scale_factor();
             let distance = size(px(x as f32 / scale), px(y as f32 / scale));
             if !remaining.is_zero() {
+                let defer_snap =
+                    cx.reduce_motion() && self.process.details_mode != DetailsMode::Open;
+                let until = Instant::now() + remaining;
                 let timer = cx.spawn(async move |this, cx| {
-                    cx.background_executor().timer(remaining).await;
+                    if defer_snap && remaining > SNAP_GRACE {
+                        cx.background_executor().timer(SNAP_GRACE).await;
+                        let _ = this.update(cx, |this, cx| {
+                            if let Some(hold) = &mut this.process.details_hold {
+                                hold.defer_snap = false;
+                                this.sync_extra_counters(false);
+                                cx.notify();
+                            }
+                        });
+                    }
+                    cx.background_executor()
+                        .timer(until.saturating_duration_since(Instant::now()))
+                        .await;
                     let _ = this.update(cx, |this, cx| {
                         if let Some(hold) = this.process.details_hold.take() {
                             hold.timer.detach();
@@ -71,6 +106,7 @@ impl Desktop {
                     key: row.key.clone(),
                     origin,
                     distance,
+                    defer_snap,
                     timer,
                 });
                 self.details_pointer_moved(event.position(), cx);

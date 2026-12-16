@@ -585,6 +585,7 @@ impl Desktop {
                 selected: HashMap::new(),
                 picks: Default::default(),
                 details_hold: None,
+                closing_details: None,
                 details_mode,
                 details_peek: None,
                 details_width,
