@@ -69,7 +69,7 @@ pub fn gpu_adapters() -> GpuAdapters {
 #[serde(default, rename_all = "camelCase")]
 pub struct Hardware {
     pub cpu: Arc<CpuInfo>,
-    /// Overall clock in MHz; direct Windows readings take priority.
+    /// Overall active clock in MHz, with a complete hybrid sensor frame preferred.
     pub cpu_mhz: Option<u32>,
     /// In CPU thread order, MHz; zero marks an unavailable logical processor.
     pub core_mhz: Vec<u32>,

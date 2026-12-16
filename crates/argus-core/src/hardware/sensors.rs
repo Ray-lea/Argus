@@ -7,6 +7,7 @@
 
 #[cfg(windows)]
 mod energy;
+mod hybrid;
 #[cfg(windows)]
 mod worker;
 #[cfg(windows)]
@@ -825,8 +826,8 @@ fn finish_clocks_each<'a>(
 }
 
 impl super::Hardware {
-    /// Fill missing Windows clocks from a fresh sensor frame before the
-    /// client adds Windows readings to that frame's per-core details.
+    /// Resolve the speed before supplementing the sensor detail rows with
+    /// Windows readings. Never mix partial active-clock ratios into a frame.
     pub fn supplement_cpu_clocks(&mut self) {
         let Some(frame) = self
             .cpu_sensors
@@ -836,6 +837,10 @@ impl super::Hardware {
             return;
         };
         let threads = &self.cpu.threads;
+        if let Some(clocks) = hybrid::active(&self.cpu, &frame.cores) {
+            clocks.apply(&self.cpu, &mut self.core_mhz, &mut self.cpu_mhz);
+            return;
+        }
         if threads.is_empty()
             || frame.cores.is_empty()
             || (self.core_mhz.len() == threads.len() && !self.core_mhz.contains(&0))
