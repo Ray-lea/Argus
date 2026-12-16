@@ -52,20 +52,21 @@ pub fn contains_folded(haystack: &str, needle: &str) -> bool {
     crate::search_fold::contains(haystack, needle)
 }
 
-/// Checks whether decimal `pid` starts with `prefix` without heap allocation.
-pub fn pid_starts_with(mut pid: u32, prefix: &str) -> bool {
-    let mut buf = [0u8; 10];
-    let mut pos = buf.len();
-    loop {
-        pos -= 1;
-        buf[pos] = b'0' + (pid % 10) as u8;
-        pid /= 10;
-        if pid == 0 {
-            break;
-        }
-    }
-    buf[pos..].starts_with(prefix.as_bytes())
+/// Whether the process list shows `process` at all, search aside: neither
+/// hidden by the visibility rules nor left out by the featured filter.
+pub(crate) fn shown_process(options: &ProcessOptions<'_>, process: &ProcessRow) -> bool {
+    options
+        .visibility
+        .is_none_or(|rules| !rules.hides_process(process))
+        && options
+            .featured
+            .is_none_or(|featured| featured.features(process))
 }
+
+/// Lives with the search terms that use it (`search_fold::Query::finds_pid`),
+/// which this module depends on rather than the other way round.
+pub use crate::search_fold::pid_starts_with;
+
 pub fn boolean(value: &Value, key: &str) -> bool {
     value.get(key).and_then(Value::as_bool).unwrap_or(false)
 }
@@ -836,6 +837,8 @@ pub struct ProcessOptions<'a> {
     /// Display names of the services each service-hosting process runs, by PID.
     pub hosted: &'a HashMap<u64, Vec<String>>,
     pub visibility: Option<&'a crate::visibility::Rules>,
+    /// Only the processes these entries name; none shows every process.
+    pub featured: Option<&'a crate::featured::Featured>,
     /// The users to group the list by, outside every other grouping and
     /// order; none leaves the list as it is without them.
     pub users: Option<&'a UserGroups>,
@@ -1274,6 +1277,7 @@ mod tests {
                 sections: &empty,
                 hosted,
                 visibility: None,
+                featured: None,
                 users: None,
                 user_folds: &empty,
                 open: false,
@@ -1313,6 +1317,7 @@ mod tests {
                         sections: &empty,
                         hosted: &hosted,
                         visibility: Some(&rules),
+                        featured: None,
                         users: None,
                         user_folds: &empty,
                         open: false,
@@ -1449,6 +1454,7 @@ mod tests {
                     sections: &empty,
                     hosted: &none,
                     visibility: None,
+                    featured: None,
                     users: None,
                     user_folds: &empty,
                     open: false,
@@ -1495,6 +1501,7 @@ mod tests {
                 sections: &empty,
                 hosted: &HashMap::new(),
                 visibility: None,
+                featured: None,
                 users: None,
                 user_folds: &empty,
                 open: false,
@@ -1558,6 +1565,7 @@ mod tests {
                 sections: &empty,
                 hosted: &HashMap::new(),
                 visibility: None,
+                featured: None,
                 users: None,
                 user_folds: &empty,
                 open: false,
@@ -1591,6 +1599,7 @@ mod tests {
                 sections: &empty,
                 hosted: &HashMap::new(),
                 visibility: None,
+                featured: None,
                 users: None,
                 user_folds: &empty,
                 open: false,
@@ -1695,6 +1704,7 @@ mod tests {
                 sections: &empty,
                 hosted: &HashMap::new(),
                 visibility: None,
+                featured: None,
                 users: None,
                 user_folds: &empty,
                 open: false,
@@ -2110,6 +2120,7 @@ mod tests {
                 sections: &sections,
                 hosted: &HashMap::new(),
                 visibility: view.visibility.then_some(&rules),
+                featured: None,
                 users: Some(&users),
                 user_folds: &folds,
                 open: view.open,
@@ -2412,6 +2423,7 @@ mod tests {
                 sections: &empty,
                 hosted: &HashMap::new(),
                 visibility: None,
+                featured: None,
                 users: Some(&users),
                 user_folds: &empty,
                 open: false,
@@ -2629,6 +2641,7 @@ mod tests {
             sections: &empty,
             hosted: &hosted,
             visibility: None,
+            featured: None,
             users,
             user_folds: &empty,
             open: false,

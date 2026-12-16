@@ -1542,7 +1542,7 @@ impl Desktop {
                     FrontendAction::Fold(row.key.clone()),
                 )
                 // Every match shows while searching: headings cannot fold.
-                .disabled(!self.process.query.trim().is_empty()),
+                .disabled(self.process.searching()),
             ];
             items.extend(self.user_menu(row));
             return items;
@@ -1644,7 +1644,7 @@ impl Desktop {
                         FrontendAction::TreeExpand(row.key.clone(), expand),
                     )
                     .icon(glyph)
-                    .disabled(!self.process.query.trim().is_empty() || row.expanded == expand),
+                    .disabled(self.process.searching() || row.expanded == expand),
                 );
             }
             items.push(MenuItem::separator());
@@ -1727,6 +1727,7 @@ impl Desktop {
             .icon("EyeIcon")
             .disabled(watch_target.is_none()),
         );
+        items.push(self.featured_menu_item(&members));
         items.push(MenuItem::separator());
         if row.expandable && self.process.view != ProcessView::Tree {
             items.push(MenuItem::new(
@@ -2242,7 +2243,7 @@ impl Desktop {
                     FrontendAction::Fold(row.key.clone()),
                 )
                 // Every match shows while searching: headings cannot fold.
-                .disabled(!self.process.query.trim().is_empty()),
+                .disabled(self.process.searching()),
                 MenuItem::separator(),
                 reveal,
                 end,

@@ -83,6 +83,14 @@ pub(in crate::frontend) struct ProcessPageState {
     pub pending_window_pick: Option<(u64, Option<i64>)>,
 }
 
+impl ProcessPageState {
+    /// Whether the search box narrows the list: it names at least one term
+    /// (`a|b`), not just separators or spaces.
+    pub fn searching(&self) -> bool {
+        !argus_view_logic::search_fold::is_blank(&self.query)
+    }
+}
+
 /// Secondary list pages state: services, startup entries, and network connections.
 pub(in crate::frontend) struct NetworkListState {
     pub services: Option<lists::ServiceList>,

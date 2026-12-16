@@ -106,7 +106,7 @@ impl Desktop {
                     .table_scrollbar(cx)
                     .map(|bar| super::shift::shifted(bar, point(-hidden, px(0.)), 1.));
                 // A search narrows the list: an accent ring around it says so at a glance.
-                let filtered = !self.process.query.trim().is_empty();
+                let filtered = self.process.searching();
                 let accent = self.nav.palette.accent;
                 div()
                     .relative()
@@ -533,6 +533,12 @@ impl Desktop {
                 cx.notify();
                 return;
             }
+            argus_view_logic::featured::ONLY | argus_view_logic::featured::PREFERENCE => {
+                self.prefs.set(key, value);
+                self.rebuild_rows(false, cx);
+                cx.notify();
+                return;
+            }
             tables::HOLD_ORDER => {
                 self.prefs.set(key, value.as_bool().unwrap_or(true));
                 // Turned off under the pointer: the rows re-sort at once.
@@ -725,6 +731,13 @@ impl Desktop {
             self.prefs
                 .set(visibility::preference(Page::Processes), false);
         }
+        // Likewise a process the featured filter leaves out.
+        if self
+            .featured_filter()
+            .is_some_and(|featured| !featured.features(process))
+        {
+            self.prefs.set(argus_view_logic::featured::ONLY, false);
+        }
         self.process.query.clear();
         self.process
             .search
@@ -759,12 +772,28 @@ impl Desktop {
                 child = next;
             }
         }
-        // The category of the row it is listed in: its app's, in the apps view.
+        // The category of the row it is listed in: its app's, in the apps view,
+        // from the members the list shows (as `process_rows` files the row).
         let section = match self.snapshot.as_deref() {
             Some(snapshot) if self.process.view == ProcessView::Apps => {
                 let keys = model::AppKeys::of(&snapshot.processes);
                 let (key, _) = model::split_scope(&app);
-                model::SectionKind::of(keys.members(&snapshot.processes, key))
+                let rules = self.visibility_rules(Page::Processes);
+                let featured = self.featured_filter();
+                let shown: Vec<&argus_core::ProcessRow> = keys
+                    .members(&snapshot.processes, key)
+                    .filter(|p| {
+                        rules.as_ref().is_none_or(|rules| !rules.hides_process(p))
+                            && featured
+                                .as_ref()
+                                .is_none_or(|featured| featured.features(p))
+                    })
+                    .collect();
+                if shown.is_empty() {
+                    model::SectionKind::of([process])
+                } else {
+                    model::SectionKind::of(shown)
+                }
             }
             _ => model::SectionKind::of([process]),
         };

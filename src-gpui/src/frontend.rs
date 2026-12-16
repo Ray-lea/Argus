@@ -11,6 +11,7 @@ mod command_backend;
 mod crop;
 mod diagnostic_summary;
 mod dialogs;
+mod featured;
 mod fixture;
 mod flip;
 mod gpu_usage;
@@ -172,6 +173,11 @@ pub(in crate::frontend) enum FrontendAction {
     GoToService(String),
     /// Clears the active list search box.
     ClearSearch,
+    /// Adds these executable names to the featured processes, or with false
+    /// removes them (`featured`).
+    Feature(Vec<String>, bool),
+    /// Shows only the featured processes on the process page, or all again.
+    FeaturedOnly(bool),
     /// Reveals a target process payload (`pid`, optional `createTime`/`historyFrame`).
     RevealProcess(Value),
     /// Toggles a saved process rule by id.
