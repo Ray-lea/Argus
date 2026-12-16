@@ -39,6 +39,10 @@ pub(in crate::frontend) struct NativeTable {
     /// for each is ignored. Several can wait: rows picked with the keyboard
     /// are shown at once, each before the table reports the one before.
     pub(super) echo: std::collections::VecDeque<usize>,
+    /// The table emits SelectRow without the click count. Keep the click
+    /// on the selected row until that event, for both row renderers.
+    pub(super) row_click: Option<(usize, ClickEvent, Option<Instant>)>,
+    pressed_at: Option<Instant>,
     /// Cell hints (`tips`): the row under the pointer reports its hinted
     /// parts, read from the list's scroll handle once this render lays out rows.
     pub(super) tips: tips::Tips,
@@ -94,6 +98,8 @@ impl NativeTable {
         Self {
             owner,
             tips,
+            row_click: None,
+            pressed_at: None,
             list: None,
             vertical: None,
             body: None,
@@ -838,6 +844,18 @@ impl TableDelegate for NativeTable {
             None => tr,
         };
         tr.when_some(refold, |d, refold| d.on_click(refold))
+            .when(self.page == Page::Processes && selected && !picked, |d| {
+                d.on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|state, _, _, _| {
+                        state.delegate_mut().pressed_at = Some(Instant::now());
+                    }),
+                )
+                .on_click(cx.listener(move |state, event: &ClickEvent, _, _| {
+                    let delegate = state.delegate_mut();
+                    delegate.row_click = Some((index, event.clone(), delegate.pressed_at.take()));
+                }))
+            })
             // A group's heading in its colour (`groups`).
             .when_some(tint, |d, tint| d.bg(tint))
             .when(fresh, |d| d.bg(p.network.opacity(0.15)))

@@ -34,6 +34,7 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         self.table_chrome.pointer_in_table = false;
+        self.release_details(cx);
         self.table_chrome.tips.dismiss(window, cx);
         if self.nav.page == Page::Processes && !self.holds_order() {
             self.rebuild_rows(false, cx);

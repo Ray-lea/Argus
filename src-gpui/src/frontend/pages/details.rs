@@ -17,15 +17,9 @@ impl Desktop {
         match self.process.details_mode {
             DetailsMode::Open => true,
             DetailsMode::Closed => self
-                .process
-                .details_peek
-                .as_ref()
-                .is_some_and(|peek| self.process.selected.get(&Page::Processes) == Some(peek)),
-            DetailsMode::Auto => self
-                .process
-                .selected
-                .get(&Page::Processes)
-                .is_some_and(|key| !key.is_empty()),
+                .details_target()
+                .is_some_and(|key| self.process.details_peek.as_deref() == Some(key)),
+            DetailsMode::Auto => self.details_target().is_some(),
         }
     }
     /// Sets when the details pane shows, and keeps the choice.
@@ -295,14 +289,9 @@ impl Desktop {
             if !picked.is_empty() {
                 ExtraCounters::processes(pids(&mut picked.iter().flat_map(|row| row.members())))
             } else {
-                let key = self
-                    .process
-                    .selected
-                    .get(&Page::Processes)
-                    .cloned()
-                    .unwrap_or_default();
                 ExtraCounters::processes(
-                    self.details_pick(&key)
+                    self.details_target()
+                        .and_then(|key| self.details_pick(key))
                         .map(|picked| pids(&mut picked.members.into_iter()))
                         .unwrap_or_default(),
                 )
@@ -355,12 +344,7 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let p = self.nav.palette;
-        let key = self
-            .process
-            .selected
-            .get(&Page::Processes)
-            .cloned()
-            .unwrap_or_default();
+        let key = self.details_target().unwrap_or_default().to_owned();
         let picked = self.details_pick(&key);
         let scroll = window
             .use_keyed_state("details-scroll", cx, |_, _| {
@@ -1667,13 +1651,11 @@ impl Desktop {
             return false;
         }
         use std::hash::{Hash, Hasher};
-        let key = self
-            .process
-            .selected
-            .get(&Page::Processes)
-            .cloned()
-            .unwrap_or_default();
-        if self.details_pick(&key).is_some() {
+        if self
+            .details_target()
+            .and_then(|key| self.details_pick(key))
+            .is_some()
+        {
             return true;
         }
         let mut digest = std::collections::hash_map::DefaultHasher::new();

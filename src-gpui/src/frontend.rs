@@ -38,6 +38,7 @@ mod recorder;
 mod regions;
 mod release_notes;
 mod reorder;
+mod row_click;
 mod scrollbar;
 mod sensor_hint;
 use mirror::{PlacedAt, left_to_right, physical};
@@ -583,8 +584,7 @@ impl Desktop {
                 regular_chrome: Rc::new(Cell::new(None)),
                 selected: HashMap::new(),
                 picks: Default::default(),
-                last_select: None,
-                deselect_due: None,
+                details_hold: None,
                 details_mode,
                 details_peek: None,
                 details_width,

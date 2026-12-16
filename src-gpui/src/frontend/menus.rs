@@ -1494,14 +1494,14 @@ impl Desktop {
         // A right press on one of the rows picked together keeps them and
         // opens what acts on all of them; on another row it picks that one.
         if self.nav.page == Page::Processes && row.section.is_none() && self.is_picked(&row.key) {
-            self.process.deselect_due = None;
+            self.process.details_hold = None;
             let items = self.selection_menu(column, cx);
             self.open_popup(items, window, cx);
             cx.notify();
             return;
         }
         if row.section.is_none() {
-            self.process.deselect_due = None;
+            self.process.details_hold = None;
             if self.nav.page == Page::Processes {
                 self.end_picks(Some(&row.key));
             }
