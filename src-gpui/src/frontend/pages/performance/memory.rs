@@ -246,10 +246,16 @@ impl Desktop {
             ),
         ];
         if let Some(page_file) = sys.page_file {
-            // RAM as read; limit minus page file mixes two calls a resize can fall between.
+            // RAM as read, unknown if that read failed; limit minus page file mixes two calls
+            // a resize can fall between.
+            let physical = if sys.mem_total > 0 {
+                amount(sys.mem_total)
+            } else {
+                missing()
+            };
             committed_hint.push(tr!(
                 "performance.memory.commitLimitSplit",
-                memory = amount(sys.mem_total),
+                memory = physical,
                 file = amount(page_file.size)
             ));
         }
