@@ -175,6 +175,7 @@ pub(super) fn kernel_process(pid: u32, parent: u32, name: &str, has_path: bool) 
 
 #[cfg(windows)]
 pub(super) struct Tracked {
+    first_seen: Instant,
     sequence_number: Option<u64>,
     instance_key: Option<Arc<str>>,
     seen: bool,
@@ -329,6 +330,15 @@ impl ProcessTracker {
     /// When the latest accepted native counter query started.
     pub fn sample_started(&self) -> Option<Instant> {
         self.counted.map(|(started, _)| started)
+    }
+
+    /// The instance the latest accepted snapshot listed with this PID, and
+    /// whether its query handle is held, which keeps the PID its own. Handles
+    /// are opened and released only in `sample`.
+    pub(crate) fn instance(&self, pid: u32) -> Option<(NtBirthTicks, bool, Instant)> {
+        let created = *self.by_pid.get(&pid)?;
+        let entry = self.tracked.get(&(pid, created))?;
+        Some((created, entry.handle.is_some(), entry.first_seen))
     }
 
     /// Starts the next process counter query early so independent hardware
@@ -521,6 +531,7 @@ impl ProcessTracker {
                         sequence_number.map(|sequence| format!("{pid}:seq:{sequence}").into());
                     (
                         slot.insert(Tracked {
+                            first_seen: now,
                             sequence_number,
                             instance_key,
                             seen: self.generation,
