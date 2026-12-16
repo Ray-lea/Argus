@@ -213,19 +213,29 @@ pub(super) struct RowDrag {
     pub(super) pointer: f32,
     /// Where the row was laid out when taken, from the top of the list.
     pub(super) start: f32,
+    /// The list's scroll offset when it took the row, and now (GPUI's: less
+    /// than zero once scrolled down).
+    pub(super) scroll_start: f32,
+    pub(super) scroll: f32,
     /// The rows' order as the drag has arranged them so far, by id, and
     /// when it took the row.
     pub(super) order: Vec<String>,
     pub(super) initial: Vec<String>,
     /// Where the row was last drawn: within the list, wherever the pointer is.
     pub(super) drawn: Option<f32>,
+    /// GPUI's count of cancelled drags when it took the row
+    /// (`App::cancelled_drags`): a different count when it ends means the
+    /// drag was cancelled rather than dropped.
+    pub(super) cancels: u64,
 }
 
 impl RowDrag {
-    /// Where the pointer has taken the row: its start moved as far as the
-    /// pointer has. It decides the row's place, even past either end.
+    /// Where the pointer has taken the row, from the top of the list: its
+    /// start moved as far as the pointer has, and as far as the list has
+    /// scrolled under a still pointer. It decides the row's place, even past
+    /// either end.
     pub(super) fn at(&self) -> f32 {
-        self.start + self.pointer - self.grab
+        self.start + self.pointer - self.grab - (self.scroll - self.scroll_start)
     }
 }
 
@@ -410,16 +420,21 @@ impl RailMotion {
         self.flips.offset(id, now)
     }
 
-    /// Takes row `id`, laid out at `top`, under the pointer at `pointer`.
-    pub(super) fn take(&mut self, id: &str, top: f32, pointer: f32) {
+    /// Takes row `id`, laid out at `top`, under the pointer at `pointer`,
+    /// with the list scrolled to `scroll` and GPUI's count of cancelled
+    /// drags at `cancels`.
+    pub(super) fn take(&mut self, id: &str, top: f32, pointer: f32, scroll: f32, cancels: u64) {
         self.drag = Some(RowDrag {
             id: id.to_owned(),
             grab: pointer,
             pointer,
             start: top,
+            scroll_start: scroll,
+            scroll,
             order: self.order.clone(),
             initial: self.order.clone(),
             drawn: None,
+            cancels,
         });
     }
 
@@ -431,7 +446,30 @@ impl RailMotion {
             return;
         };
         drag.pointer = pointer;
-        let id = drag.id.clone();
+        self.rearrange(gap);
+    }
+
+    /// Follows the list scrolled to `scroll` under a still pointer: the
+    /// dragged row stays under the pointer, so the list moves past it and
+    /// the rows it passes trade places with it as they would for a pointer
+    /// moving the other way.
+    pub(super) fn scrolled(&mut self, scroll: f32, gap: Pixels) {
+        let Some(drag) = self.drag.as_mut() else {
+            return;
+        };
+        if drag.scroll == scroll {
+            return;
+        }
+        drag.scroll = scroll;
+        self.rearrange(gap);
+    }
+
+    /// Trades the dragged row's place with each neighbour whose middle it
+    /// has passed.
+    fn rearrange(&mut self, gap: Pixels) {
+        let Some(id) = self.drag.as_ref().map(|drag| drag.id.clone()) else {
+            return;
+        };
         for _ in 0..self.order.len().max(1) {
             let Some(drag) = self.drag.as_ref() else {
                 return;
@@ -453,9 +491,20 @@ impl RailMotion {
     }
 
     /// Lets go of the dragged row: it glides from under the pointer into
-    /// its place. Returns the drag, with the order it arranged.
-    pub(super) fn release(&mut self, gap: Pixels, animate: bool, now: Instant) -> Option<RowDrag> {
-        let drag = self.drag.take()?;
+    /// its place. Returns the drag, with the order it arranged, or the order
+    /// it found when `cancels` (GPUI's count of cancelled drags) shows the
+    /// drag was cancelled: the row goes back to where it was taken from.
+    pub(super) fn release(
+        &mut self,
+        gap: Pixels,
+        animate: bool,
+        now: Instant,
+        cancels: u64,
+    ) -> Option<RowDrag> {
+        let mut drag = self.drag.take()?;
+        if cancels != drag.cancels {
+            drag.order = drag.initial.clone();
+        }
         if animate && let Some((top, _)) = self.tops(&drag.order, gap).get(&drag.id) {
             self.flips
                 .moved(&drag.id, top - drag.drawn.unwrap_or(drag.at()), now);
@@ -892,7 +941,7 @@ mod tests {
             true,
             start,
         );
-        rail.take("a", 0., 100.);
+        rail.take("a", 0., 100., 0., 0);
         // Not yet past b's middle (91): nothing moves.
         rail.follow(150., gap);
         assert_eq!(rail.drag.as_ref().unwrap().order, ["a", "b", "c"]);
@@ -904,12 +953,73 @@ mod tests {
         rail.arranged(dragged, sizes(&["a", "b", "c"]), gap, true, start);
         assert_eq!(rail.offset("b", start), 62.);
         assert_eq!(rail.offset("a", start), 0.);
-        let drag = rail.release(gap, true, start).unwrap();
+        let drag = rail.release(gap, true, start, 0).unwrap();
         assert_eq!(drag.order, ["b", "a", "c"]);
         // Let go 8 px below its new place (62): it glides up from there.
         assert_eq!(rail.offset("a", start), 8.);
         assert!(rail.moving(start));
         assert!(rail.drag.is_none());
+    }
+
+    #[test]
+    fn a_dragged_row_stays_under_a_still_pointer_while_the_list_scrolls() {
+        let start = Instant::now();
+        let gap = px(4.);
+        let mut rail = RailMotion::default();
+        let ids = ["a", "b", "c", "d"];
+        rail.arranged(
+            ids.iter().map(|id| (*id).to_owned()).collect(),
+            ids.iter()
+                .map(|id| ((*id).to_owned(), (px(58.), 1.)))
+                .collect(),
+            gap,
+            true,
+            start,
+        );
+        // Taken at the top of a list scrolled 10 px down.
+        rail.take("a", 0., 100., -10., 0);
+        // The list scrolls 150 px further down under a still pointer: the
+        // row moves down the list as far, its middle (179) past b's (91) and
+        // c's (153).
+        rail.scrolled(-160., gap);
+        let drag = rail.drag.as_ref().unwrap();
+        assert_eq!(drag.at(), 150.);
+        assert_eq!(drag.order, ["b", "c", "a", "d"]);
+        // The same offset again changes nothing; the pointer still counts.
+        rail.scrolled(-160., gap);
+        rail.follow(90., gap);
+        assert_eq!(rail.drag.as_ref().unwrap().at(), 140.);
+        assert_eq!(rail.drag.as_ref().unwrap().order, ["b", "c", "a", "d"]);
+        // Scrolled back up past both, the row goes back to the top.
+        rail.scrolled(10., gap);
+        assert_eq!(rail.drag.as_ref().unwrap().at(), -30.);
+        assert_eq!(rail.drag.as_ref().unwrap().order, ["a", "b", "c", "d"]);
+    }
+
+    #[test]
+    fn a_cancelled_drag_puts_the_row_back() {
+        let start = Instant::now();
+        let gap = px(4.);
+        let mut rail = RailMotion::default();
+        let ids = ["a", "b", "c"];
+        rail.arranged(
+            ids.iter().map(|id| (*id).to_owned()).collect(),
+            ids.iter()
+                .map(|id| ((*id).to_owned(), (px(58.), 1.)))
+                .collect(),
+            gap,
+            true,
+            start,
+        );
+        rail.take("a", 0., 100., 0., 3);
+        rail.follow(170., gap);
+        assert_eq!(rail.drag.as_ref().unwrap().order, ["b", "a", "c"]);
+        rail.drag.as_mut().unwrap().drawn = Some(70.);
+        // GPUI cancelled a drag since the row was taken.
+        let drag = rail.release(gap, true, start, 4).unwrap();
+        assert_eq!(drag.order, drag.initial);
+        // It glides from where it was drawn back to the top.
+        assert_eq!(rail.offset("a", start), 70.);
     }
 
     #[test]

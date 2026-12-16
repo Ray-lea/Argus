@@ -341,6 +341,7 @@ impl Fallback {
         }
         match DirectXDevices::new() {
             Ok(devices) => {
+                crate::ui_activity::mark(crate::ui_activity::Milestone::DeviceReady);
                 log::info!(
                     target: "argus::graphics",
                     "DirectX window renderer moved to a replacement device",

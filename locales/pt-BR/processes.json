@@ -483,6 +483,7 @@
     "hide": "Ocultar coluna “{name}”",
     "description": "Arraste itens na lista à direita ou os cabeçalhos para reordenar as colunas.",
     "networkUnavailable": "As colunas de rede selecionadas aparecerão quando houver dados de tráfego disponíveis.",
+    "networkSlotsFull": "O Windows não tem mais sessões de rastreamento de eventos disponíveis, então o tráfego de rede por processo não pode ser medido por enquanto. O Argus tenta novamente de forma automática; sessões deixadas por outros programas também ocupam vagas, e reiniciar o computador as libera.",
     "gpuUnavailable": "Nenhuma GPU detectada. As colunas de GPU selecionadas ficam ocultas.",
     "category": {
       "general": "Geral",

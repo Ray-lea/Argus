@@ -110,7 +110,7 @@
     "copyDetails": "Seçimin ayrıntılarını kopyala",
     "endTable": "İşlemler: seçimi onayla sonlandır",
     "endDirect": "İşlemler: seçimi onay olmadan sonlandır",
-    "clear": "Seçimi temizle; etkin bir işlem araması varsa önce onu temizle.",
+    "clear": "Seçimi temizle; etkin bir işlem araması varsa önce onu temizle. Temizlenecek bir şey yoksa pencereyi görev çubuğuna simge durumuna küçült.",
     "scrollSideways": "İşaretçi bir listenin üzerindeyken diğer sütunlara yana kaydır",
     "history": "Geçmiş grafiği odaktayken",
     "time": "Önceki / sonraki zaman noktasını seç",
@@ -782,5 +782,9 @@
       "apply": "Yapılandırma içe aktarılamadı: {error}",
       "restart": "Yapılandırma içe aktarıldı ancak Argus yeniden başlatılamadı: {error}"
     }
+  },
+  "confirmEnd": {
+    "title": "Görevi sonlandırmadan önce onayla",
+    "desc": "Kapalıyken bir görevi veya işlem ağacını sonlandırmak sormadan hemen uygulanır."
   }
 }

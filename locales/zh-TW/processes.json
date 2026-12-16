@@ -450,6 +450,7 @@
     "hide": "隱藏「{name}」欄",
     "description": "拖曳右側清單項目或欄標題即可調整欄位順序。",
     "networkUnavailable": "已選取的網路欄將在擷取可用時顯示。",
+    "networkSlotsFull": "Windows 的事件追蹤工作階段名額已滿，暫時無法統計各處理程序的網路流量。Argus 會自動重試；其他程式遺留的工作階段也會佔用名額，重新啟動電腦即可釋放。",
     "gpuUnavailable": "未偵測到 GPU，已選取的 GPU 欄暫不顯示。",
     "category": {
       "general": "基本資訊",

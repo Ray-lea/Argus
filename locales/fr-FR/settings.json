@@ -110,7 +110,7 @@
     "copyDetails": "Copier les détails de la sélection",
     "endTable": "Processus : terminer la sélection, avec confirmation",
     "endDirect": "Processus : terminer la sélection sans confirmation",
-    "clear": "Effacer la sélection ; effacez d’abord la recherche de processus si elle est active.",
+    "clear": "Effacer la sélection ; effacez d’abord la recherche de processus si elle est active. S’il n’y a rien à effacer, réduit la fenêtre dans la barre des tâches.",
     "scrollSideways": "Le pointeur sur une liste, faire défiler horizontalement vers les autres colonnes",
     "history": "Lorsque le graphique historique a le focus",
     "time": "Sélectionnez le moment précédent/suivant",
@@ -790,5 +790,9 @@
       "apply": "Impossible d’importer la configuration : {error}",
       "restart": "La configuration a été importée, mais Argus n’a pas pu redémarrer : {error}"
     }
+  },
+  "confirmEnd": {
+    "title": "Confirmer avant de mettre fin à une tâche",
+    "desc": "Désactivé, la fin d'une tâche ou d'une arborescence de processus s'applique immédiatement, sans confirmation."
   }
 }

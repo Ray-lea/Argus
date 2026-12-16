@@ -229,6 +229,7 @@ impl TelemetryGen {
             leaks: Vec::new(),
             windows: Vec::new(),
             process_network: true,
+            local_network: Default::default(),
             processes: vec![self.next_row(pid, create_time)],
         }
     }
@@ -521,6 +522,7 @@ fn bench_full_load_watch() {
                 leaks: Vec::new(),
                 windows: Vec::new(),
                 process_network: true,
+                local_network: Default::default(),
                 processes,
             };
             if tick >= fill_ticks
@@ -600,6 +602,7 @@ fn bench_full_load_watch() {
                 leaks: Vec::new(),
                 windows: Vec::new(),
                 process_network: true,
+                local_network: Default::default(),
                 processes,
             };
             rec_s.__bench_arm_persist();
@@ -627,6 +630,7 @@ fn bench_full_load_watch() {
                 leaks: Vec::new(),
                 windows: Vec::new(),
                 process_network: true,
+                local_network: Default::default(),
                 processes,
             };
             rec_s.__bench_arm_persist();

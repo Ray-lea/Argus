@@ -479,6 +479,7 @@
     "hide": "{name} sütununu gizle",
     "description": "Sütunları yeniden sıralamak için sağdaki listedeki öğeleri veya sütun başlıklarını sürükleyin.",
     "networkUnavailable": "Seçilen ağ sütunları, trafik verileri kullanılabilir olduğunda görünür.",
+    "networkSlotsFull": "Windows'ta boş olay izleme oturumu kalmadığından işlem başına ağ trafiği şimdilik ölçülemiyor. Argus otomatik olarak yeniden dener; diğer programların bıraktığı oturumlar da yer kaplar ve bilgisayarı yeniden başlatmak bunları serbest bırakır.",
     "gpuUnavailable": "GPU algılanmadı. Seçilen GPU sütunları gizlendi.",
     "category": {
       "general": "Genel",

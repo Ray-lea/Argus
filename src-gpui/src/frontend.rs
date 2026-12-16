@@ -536,6 +536,7 @@ impl Desktop {
                 last_select: None,
                 deselect_due: None,
                 details_mode,
+                details_peek: None,
                 details_width,
                 overview_seen: Cell::new(None),
                 first_seen: HashMap::new(),

@@ -479,6 +479,7 @@
     "hide": "{name}-Spalte ausblenden",
     "description": "Zum Ändern der Spaltenreihenfolge Einträge in der rechten Liste oder die Spaltenköpfe ziehen.",
     "networkUnavailable": "Ausgewählte Netzwerkspalten werden angezeigt, wenn Verkehrsdaten verfügbar sind.",
+    "networkSlotsFull": "Windows hat keine freien Ereignisablaufverfolgungssitzungen mehr, daher kann der Netzwerkverkehr pro Prozess vorerst nicht gemessen werden. Argus versucht es automatisch erneut; von anderen Programmen zurückgelassene Sitzungen belegen ebenfalls Plätze, ein Neustart des Computers gibt sie frei.",
     "gpuUnavailable": "Keine GPU erkannt. Ausgewählte GPU-Spalten sind ausgeblendet.",
     "category": {
       "general": "Allgemein",

@@ -110,7 +110,7 @@
     "copyDetails": "Details der Auswahl kopieren",
     "endTable": "Prozesse: Auswahl beenden, mit Bestätigung",
     "endDirect": "Prozesse: Auswahl ohne Bestätigung beenden",
-    "clear": "Auswahl löschen; löschen Sie zuerst die Prozesssuche, falls eine aktiv ist.",
+    "clear": "Auswahl löschen; löschen Sie zuerst die Prozesssuche, falls eine aktiv ist. Gibt es nichts zu löschen, wird das Fenster auf die Taskleiste minimiert.",
     "scrollSideways": "Mit dem Zeiger über einer Liste waagerecht zu den übrigen Spalten scrollen",
     "history": "Wenn das Verlaufsdiagramm den Fokus hat",
     "time": "Wählen Sie den vorherigen / nächsten Zeitpunkt aus",
@@ -782,5 +782,9 @@
       "apply": "Konfiguration konnte nicht importiert werden: {error}",
       "restart": "Die Konfiguration wurde importiert, aber Argus konnte nicht neu gestartet werden: {error}"
     }
+  },
+  "confirmEnd": {
+    "title": "Vor dem Beenden eines Tasks bestätigen",
+    "desc": "Wenn deaktiviert, werden Tasks und Prozessstrukturen ohne Rückfrage sofort beendet."
   }
 }

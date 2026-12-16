@@ -467,6 +467,7 @@
     "hide": "隐藏“{name}”列",
     "description": "拖动右侧列表项或表头可调整列顺序。",
     "networkUnavailable": "已选网络列将在采集可用时显示。",
+    "networkSlotsFull": "Windows 的事件跟踪会话名额已满，暂时无法统计逐进程网络流量。Argus 会自动重试；其他程序遗留的会话也会占用名额，重新启动计算机可释放。",
     "gpuUnavailable": "未检测到 GPU，已选 GPU 列暂不显示。",
     "category": {
       "general": "基本信息",

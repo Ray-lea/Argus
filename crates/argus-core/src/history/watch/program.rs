@@ -615,6 +615,7 @@ mod tests {
             sessions: Vec::new(),
             leaks: Vec::new(),
             process_network: false,
+            local_network: Default::default(),
             windows: Vec::new(),
             processes: vec![crate::ProcessRow {
                 pid: std::process::id(),
@@ -636,6 +637,7 @@ mod tests {
             sessions: Vec::new(),
             leaks: Vec::new(),
             process_network: false,
+            local_network: Default::default(),
             windows: Vec::new(),
             processes: Vec::new(),
         };
@@ -690,6 +692,7 @@ mod tests {
                 sessions: vec![],
                 leaks: vec![],
                 process_network: false,
+                local_network: Default::default(),
                 windows: vec![],
                 processes: vec![crate::ProcessRow {
                     pid,
@@ -748,6 +751,7 @@ mod tests {
             sessions: Vec::new(),
             leaks: Vec::new(),
             process_network: false,
+            local_network: Default::default(),
             windows: Vec::new(),
             processes: keys
                 .iter()

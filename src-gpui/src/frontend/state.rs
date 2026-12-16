@@ -66,6 +66,9 @@ pub(in crate::frontend) struct ProcessPageState {
     /// second click makes it a double-click (`Desktop::deselect_later`).
     pub deselect_due: Option<Task<()>>,
     pub details_mode: DetailsMode,
+    /// The row whose details were asked for while the pane is hidden: the
+    /// pane shows while it stays selected, without changing the saved mode.
+    pub details_peek: Option<String>,
     pub details_width: f32,
     /// What the details pane's overview of the machine showed when a sample
     /// last drew it (`Desktop::details_follow_sample`).

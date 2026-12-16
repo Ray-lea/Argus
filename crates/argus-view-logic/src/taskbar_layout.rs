@@ -179,6 +179,42 @@ fn columns(groups: &[Group], rows: usize) -> Vec<Vec<(&Cell, usize)>> {
     columns
 }
 
+/// What the cell at `row` of column `index` of `columns` goes by in the
+/// labels style: a parameter goes by its own name only under (or in one
+/// row, after) a reading of its device; a column's first name names its
+/// device.
+fn column_tag<'a>(
+    columns: &[Vec<(&'a Cell, usize)>],
+    index: usize,
+    row: usize,
+    rows: usize,
+) -> &'a str {
+    let column = &columns[index];
+    let before = match row {
+        0 if rows == 1 && index > 0 => columns[index - 1].last().map(|(cell, _)| *cell),
+        0 => None,
+        row => Some(column[row - 1].0),
+    };
+    column[row].0.tag_after(before)
+}
+
+/// What each of `groups` with a single value goes by in the labels style
+/// on `rows` rows, where it stands among the others (`column_tag`); none
+/// for a pair of rates, whose cells go by their marks.
+pub fn label_tags(groups: &[Group], rows: usize) -> Vec<Option<String>> {
+    let rows = rows.clamp(1, 2);
+    let columns = columns(groups, rows);
+    let mut tags = vec![None; groups.len()];
+    for (index, column) in columns.iter().enumerate() {
+        for (row, (_, place)) in column.iter().enumerate() {
+            if groups[*place].cells.len() == 1 {
+                tags[*place] = Some(column_tag(&columns, index, row, rows).to_owned());
+            }
+        }
+    }
+    tags
+}
+
 /// What a layout measures text with.
 pub trait Fonts {
     /// The width of `text` set `size` pixels high, in a value's weight or a
@@ -1203,20 +1239,8 @@ fn labels(
         if index > 0 {
             x += gap;
         }
-        // A parameter goes by its own name only under (or in one row,
-        // after) a reading of its device: a column's first name names its
-        // device.
-        let tags = column
-            .iter()
-            .enumerate()
-            .map(|(row, (cell, _))| {
-                let before = match row {
-                    0 if rows == 1 && index > 0 => columns[index - 1].last().map(|(cell, _)| *cell),
-                    0 => None,
-                    row => Some(column[row - 1].0),
-                };
-                cell.tag_after(before).to_owned()
-            })
+        let tags = (0..column.len())
+            .map(|row| column_tag(&columns, index, row, rows).to_owned())
             .collect::<Vec<_>>();
         let names = tags
             .iter()

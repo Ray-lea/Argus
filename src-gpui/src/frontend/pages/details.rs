@@ -16,7 +16,11 @@ impl Desktop {
     pub(in crate::frontend) fn details_shown(&self) -> bool {
         match self.process.details_mode {
             DetailsMode::Open => true,
-            DetailsMode::Closed => false,
+            DetailsMode::Closed => self
+                .process
+                .details_peek
+                .as_ref()
+                .is_some_and(|peek| self.process.selected.get(&Page::Processes) == Some(peek)),
             DetailsMode::Auto => self
                 .process
                 .selected
@@ -27,6 +31,7 @@ impl Desktop {
     /// Sets when the details pane shows, and keeps the choice.
     pub(in crate::frontend) fn set_details_mode(&mut self, mode: DetailsMode) {
         self.process.details_mode = mode;
+        self.process.details_peek = None;
         self.prefs.set("detailsPanel", mode.key());
     }
     /// The details button's menu: each mode, the current one checked.
@@ -47,11 +52,12 @@ impl Desktop {
             .collect();
         self.open_popup(items, window, cx);
     }
-    /// A row asked for its details: a hidden pane opens and stays open. The
-    /// automatic pane shows them already, the row being selected.
-    pub(in crate::frontend) fn reveal_details(&mut self) {
-        if self.process.details_mode == DetailsMode::Closed {
-            self.set_details_mode(DetailsMode::Open);
+    /// Row `key` asked for its details. A hidden pane shows them while that
+    /// row stays selected and hides again after, keeping the saved mode
+    /// (issue #551); the other modes show them already, the row being selected.
+    pub(in crate::frontend) fn reveal_details(&mut self, key: &str) {
+        if self.process.details_mode == DetailsMode::Closed && !key.is_empty() {
+            self.process.details_peek = Some(key.to_owned());
         }
     }
 }

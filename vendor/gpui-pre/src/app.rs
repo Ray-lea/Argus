@@ -61,6 +61,7 @@ use crate::{
     hash, init_app_menus,
 };
 
+mod argus_drag;
 mod async_context;
 #[cfg(feature = "bench-support")]
 mod bench_context;

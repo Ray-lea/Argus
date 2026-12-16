@@ -101,7 +101,7 @@ impl ChartComposition {
             // The root handoff was committed while its old tree was still
             // alive. Its final references were dropped afterwards. Flat
             // frames may now only flip, leaving those releases unsubmitted.
-            unsafe { device.Commit()? };
+            crate::ui_activity::commit(|| unsafe { device.Commit() })?;
             if self.pool_release_pending && diagnostics() {
                 println!("{{\"event\":\"gpu-chart-surface-pool\",\"action\":\"submitted\"}}");
             }
