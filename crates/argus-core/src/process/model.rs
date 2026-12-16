@@ -7,6 +7,7 @@ use super::facts::Facts;
 use super::rates::{Rates, Totals};
 use crate::identity::ProcessBirthMs;
 use crate::webview::WebViewInfo;
+use crate::work_units::SubprocessInfo;
 
 fn clone_arc_opt<T: ?Sized>(dst: &mut Option<Arc<T>>, src: &Option<Arc<T>>) {
     match (dst.as_ref(), src.as_ref()) {
@@ -51,6 +52,8 @@ pub struct ProcessRow {
     pub icon: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub web_view: Option<Arc<WebViewInfo>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subprocess: Option<Arc<SubprocessInfo>>,
     /// Percent of total machine capacity, 0–100.
     pub cpu: f32,
     /// Total CPU time consumed, ms.
@@ -166,6 +169,7 @@ impl Clone for ProcessRow {
             facts: self.facts.clone(),
             icon: self.icon,
             web_view: self.web_view.clone(),
+            subprocess: self.subprocess.clone(),
             cpu: self.cpu,
             cpu_time: self.cpu_time,
             counters: self.counters.clone(),
@@ -235,6 +239,7 @@ impl Clone for ProcessRow {
                 },
             icon,
             web_view,
+            subprocess,
             cpu,
             cpu_time,
             counters,
@@ -294,6 +299,7 @@ impl Clone for ProcessRow {
         self.facts.elevated = *elevated;
         self.icon = *icon;
         clone_arc_opt(&mut self.web_view, web_view);
+        clone_arc_opt(&mut self.subprocess, subprocess);
         self.cpu = *cpu;
         self.cpu_time = *cpu_time;
         self.counters.clone_from(counters);
@@ -361,6 +367,7 @@ struct ProcessRowWire {
     facts: Facts,
     icon: Option<u32>,
     web_view: Option<Arc<WebViewInfo>>,
+    subprocess: Option<Arc<SubprocessInfo>>,
     cpu: f32,
     #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     cpu_time: u64,
@@ -520,6 +527,7 @@ impl<'de> Deserialize<'de> for ProcessRow {
             facts: w.facts,
             icon: w.icon,
             web_view: w.web_view,
+            subprocess: w.subprocess,
             cpu: w.cpu,
             cpu_time: w.cpu_time,
             counters: w.counters,
@@ -775,6 +783,13 @@ mod tests {
                 browser_pid: 400,
                 ..WebViewInfo::default()
             })),
+            subprocess: Some(Arc::new(crate::SubprocessInfo {
+                work_units: vec![crate::WorkUnit {
+                    kind: 1005,
+                    title: "Tab: Example".into(),
+                }],
+                role: Some(crate::SubprocessRole::Renderer),
+            })),
             cpu: 12.5,
             cpu_time: 9_000,
             counters: ProcessCounters {
@@ -892,6 +907,10 @@ mod tests {
         assert!(Arc::ptr_eq(
             target.web_view.as_ref().unwrap(),
             source.web_view.as_ref().unwrap()
+        ));
+        assert!(Arc::ptr_eq(
+            target.subprocess.as_ref().unwrap(),
+            source.subprocess.as_ref().unwrap()
         ));
         assert_eq!(target.extra.as_deref().map(std::ptr::from_ref), extra);
         assert_eq!(target.extra.as_ref().unwrap().children, 36);

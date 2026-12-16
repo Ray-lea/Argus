@@ -609,5 +609,13 @@
     "addProcess": "Añadir a destacados",
     "removeProcess": "Quitar de destacados",
     "none": "Ninguno de los procesos destacados está en ejecución."
+  },
+  "subprocess": {
+    "more": "{title} (+{count})",
+    "role": {
+      "extension": "Proceso de extensión",
+      "media": "Servicio de medios",
+      "plugin": "Proceso de complemento"
+    }
   }
 }

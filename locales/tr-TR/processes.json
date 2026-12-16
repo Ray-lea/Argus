@@ -600,5 +600,13 @@
     "addProcess": "Öne çıkanlara ekle",
     "removeProcess": "Öne çıkanlardan kaldır",
     "none": "Öne çıkan işlemlerin hiçbiri çalışmıyor."
+  },
+  "subprocess": {
+    "more": "{title} (+{count})",
+    "role": {
+      "extension": "Uzantı işlemi",
+      "media": "Medya hizmeti",
+      "plugin": "Eklenti işlemi"
+    }
   }
 }

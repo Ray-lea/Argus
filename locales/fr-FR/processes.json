@@ -609,5 +609,13 @@
     "addProcess": "Ajouter aux suivis",
     "removeProcess": "Retirer des suivis",
     "none": "Aucun des processus suivis n’est en cours d’exécution."
+  },
+  "subprocess": {
+    "more": "{title} (+{count})",
+    "role": {
+      "extension": "Processus d’extension",
+      "media": "Service multimédia",
+      "plugin": "Processus de module complémentaire"
+    }
   }
 }

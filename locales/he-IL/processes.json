@@ -609,5 +609,13 @@
     "addProcess": "הוספה למועדפים",
     "removeProcess": "הסרה מהמועדפים",
     "none": "אף אחד מהתהליכים המועדפים אינו פועל."
+  },
+  "subprocess": {
+    "more": "{title} (+{count})",
+    "role": {
+      "extension": "תהליך הרחבה",
+      "media": "שירות מדיה",
+      "plugin": "תהליך תוסף"
+    }
   }
 }

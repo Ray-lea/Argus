@@ -573,5 +573,13 @@
     "addProcess": "加入關注",
     "removeProcess": "取消關注",
     "none": "關注的處理程序均未執行。"
+  },
+  "subprocess": {
+    "more": "{title}（+{count}）",
+    "role": {
+      "extension": "擴充功能處理程序",
+      "media": "媒體服務",
+      "plugin": "外掛程式處理程序"
+    }
   }
 }

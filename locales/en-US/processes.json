@@ -600,5 +600,13 @@
     "addProcess": "Add to featured",
     "removeProcess": "Remove from featured",
     "none": "None of the featured processes is running."
+  },
+  "subprocess": {
+    "more": "{title} (+{count})",
+    "role": {
+      "extension": "Extension process",
+      "media": "Media service",
+      "plugin": "Plugin process"
+    }
   }
 }

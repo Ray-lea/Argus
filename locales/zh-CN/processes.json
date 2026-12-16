@@ -573,5 +573,13 @@
     "addProcess": "添加到关注",
     "removeProcess": "取消关注",
     "none": "关注的进程均未运行。"
+  },
+  "subprocess": {
+    "more": "{title}（+{count}）",
+    "role": {
+      "extension": "扩展进程",
+      "media": "媒体服务",
+      "plugin": "插件进程"
+    }
   }
 }

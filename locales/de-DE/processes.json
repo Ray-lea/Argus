@@ -600,5 +600,13 @@
     "addProcess": "Zu gemerkten hinzufügen",
     "removeProcess": "Aus gemerkten entfernen",
     "none": "Keiner der gemerkten Prozesse läuft."
+  },
+  "subprocess": {
+    "more": "{title} (+{count})",
+    "role": {
+      "extension": "Erweiterungsprozess",
+      "media": "Mediendienst",
+      "plugin": "Plugin-Prozess"
+    }
   }
 }

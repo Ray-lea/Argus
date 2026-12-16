@@ -583,5 +583,13 @@
     "addProcess": "注目に追加",
     "removeProcess": "注目から外す",
     "none": "注目のプロセスはどれも実行されていません。"
+  },
+  "subprocess": {
+    "more": "{title}（+{count}）",
+    "role": {
+      "extension": "拡張機能プロセス",
+      "media": "メディアサービス",
+      "plugin": "プラグインプロセス"
+    }
   }
 }

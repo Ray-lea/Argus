@@ -588,6 +588,14 @@ impl Desktop {
                 process.name,
                 tr!("details.group.count", count = picked.members.len())
             )
+        } else if let Some(role) = process
+            .subprocess
+            .as_deref()
+            .filter(|s| s.work_units.is_empty())
+            .and_then(|s| s.role)
+            .and_then(model::subprocess_role_text)
+        {
+            format!("{} · {role}", process.name)
         } else {
             process.name.to_string()
         });
@@ -729,6 +737,17 @@ impl Desktop {
             body = body
                 .child(self.details_section_title(tr!("details.services", count = hosted.len())))
                 .child(self.details_services(&hosted, cx));
+        }
+        if !picked.group
+            && let Some(units) = process
+                .subprocess
+                .as_deref()
+                .map(|s| s.work_units.as_slice())
+                .filter(|u| !u.is_empty())
+        {
+            body = body
+                .child(self.details_section_title(tr!("details.tasks", count = units.len())))
+                .child(self.details_tasks(units));
         }
 
         let sheet = self.details_sheet(picked, info);
@@ -1006,6 +1025,25 @@ impl Desktop {
         list.into_any_element()
     }
 
+    fn details_tasks(&self, units: &[argus_core::WorkUnit]) -> AnyElement {
+        let p = self.nav.palette;
+        let mut list = div().flex().flex_col().gap(px(2.));
+        for unit in units {
+            list = list.child(
+                div()
+                    .w_full()
+                    .px(px(8.))
+                    .py(px(3.))
+                    .rounded(px(4.))
+                    .text_size(theme::font(13.))
+                    .line_height(relative(1.4))
+                    .text_color(p.ink)
+                    .child(unit.title.to_string()),
+            );
+        }
+        list.into_any_element()
+    }
+
     /// An app group's processes, busiest first; a click opens one on its own.
     fn details_members(
         &self,
@@ -1031,8 +1069,31 @@ impl Desktop {
         let mut list = div().flex().flex_col().gap(px(2.)).font_features(tabular());
         for member in sorted {
             let pid = member.pid;
-            let tip = tr!("details.group.open", pid = pid);
+            let pid_text = format!("{} {pid}", label("processes.column.pid.label"));
+            let sub = model::subprocess_label(member);
+            let open_tip = tr!("details.group.open", pid = pid);
+            let tip = match &sub {
+                Some(sub) => format!("{sub} · {open_tip}"),
+                None => open_tip,
+            };
             let target = json!({"pid": pid, "createTime": member.create_time.0});
+            let lead = match sub {
+                Some(sub) => div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .items_baseline()
+                    .gap(px(6.))
+                    .child(div().flex_1().min_w_0().truncate().child(sub))
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .text_size(theme::font(12.))
+                            .text_color(p.faint)
+                            .child(pid_text),
+                    ),
+                None => div().flex_1().min_w_0().overflow_hidden().child(pid_text),
+            };
             list = list.child(
                 Button::new(SharedString::from(format!(
                     "group-member-{}",
@@ -1049,13 +1110,7 @@ impl Desktop {
                 .hover(move |style| style.bg(p.hover))
                 .accessibility_label(tip.clone())
                 .tooltip(move |window, cx| widgets::tooltip(tip.clone(), window, cx))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .overflow_hidden()
-                        .child(format!("{} {pid}", label("processes.column.pid.label"))),
-                )
+                .child(lead)
                 .child(
                     div()
                         .w(px(56.))

@@ -1112,7 +1112,27 @@ impl NativeTable {
             Page::Processes => {
                 let p = row.primary_process()?;
                 let detail = p.path.as_deref().unwrap_or(&p.name);
-                format!("{}\n{}", row.title, detail)
+                if row.member_count() == 1
+                    && let Some(units) = p
+                        .subprocess
+                        .as_deref()
+                        .map(|s| s.work_units.as_slice())
+                        .filter(|u| u.len() > 1)
+                {
+                    const MAX_TIP_UNITS: usize = 8;
+                    let mut lines: Vec<String> = units
+                        .iter()
+                        .take(MAX_TIP_UNITS)
+                        .map(|u| u.title.as_ref().to_owned())
+                        .collect();
+                    if units.len() > MAX_TIP_UNITS {
+                        lines.push(format!("+{}", units.len() - MAX_TIP_UNITS));
+                    }
+                    lines.push(detail.to_owned());
+                    lines.join("\n")
+                } else {
+                    format!("{}\n{}", row.title, detail)
+                }
             }
             Page::Services => row.title.clone(),
             Page::Startup => {
