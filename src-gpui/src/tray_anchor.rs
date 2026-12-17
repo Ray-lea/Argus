@@ -73,6 +73,19 @@ impl Anchor {
         (bottom - top - 2 * gap).max(0)
     }
 
+    /// A detail card can use the whole work area over a strip, but
+    /// beside a desktop panel it must fit on one side of that panel.
+    pub fn widest(&self, gap: i32) -> i32 {
+        let [left, _, right, _] = self.work;
+        let room = match self.aside {
+            Some([x, y, end, bottom]) if end - x < 2 * (bottom - y) => {
+                (x - left).max(right - end).min(right - left)
+            }
+            _ => right - left,
+        };
+        (room - 2 * gap).max(0)
+    }
+
     /// The top-left corner of a flyout `width` × `height` pixels: `gap`
     /// pixels off the taskbar (or the hidden icons flyout, when the icon is
     /// in it), centred on the icon along the taskbar, and at least `gap`
@@ -211,6 +224,16 @@ mod tests {
         let top = anchor([1700, 8, 1724, 40], [0, 48, 1920, 1080]);
         assert_eq!(top.tallest(12), 1008);
         assert!(inside(top, 252));
+    }
+
+    #[test]
+    fn a_wider_card_still_fits_beside_a_centered_panel() {
+        let mut a = anchor([380, 140, 644, 200], [0, 0, 1024, 768]);
+        a.aside = Some([372, 100, 652, 600]);
+        assert_eq!(a.widest(12), 348);
+        assert_eq!(a.place(a.widest(12), 440, 12), (664, 140));
+        a.aside = Some([372, 100, 652, 200]);
+        assert_eq!(a.widest(12), 1000);
     }
 
     #[test]

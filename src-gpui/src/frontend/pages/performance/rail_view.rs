@@ -1024,10 +1024,18 @@ impl Desktop {
         if rail.read(cx).drag.is_some() && !cx.has_active_drag() {
             self.finish_device_drag(&rail, animate, cx);
         }
-        let device_list = window
-            .use_keyed_state("devices-scroll", cx, |_, _| ScrollHandle::new())
-            .read(cx)
-            .clone();
+        let scroll = window.use_keyed_state("devices-scroll", cx, |_, _| {
+            (ScrollHandle::new(), Cell::new(px(0.)))
+        });
+        let (device_list, previous) = scroll.read(cx);
+        let device_list = device_list.clone();
+        let offset = device_list.offset().y;
+        // GPUI keeps the bounds from when a hover started. Omit the
+        // builder for one frame to discard that tooltip and its timer.
+        let scrolled = previous.replace(offset) != offset;
+        if scrolled {
+            window.request_animation_frame();
+        }
         // A wheel scrolls the list under a dragged row without moving the
         // pointer: the row keeps to the pointer and the order follows.
         if rail.read(cx).drag.is_some() {
@@ -1336,6 +1344,7 @@ impl Desktop {
                     p,
                     height,
                 )
+                .when(!scrolled, |row| device.with_app_card(row, cx))
                 .when(!current, |row| row.hover(move |style| style.bg(p.hover)))
                 .on_click(cx.listener({
                     let id = device.id.clone();

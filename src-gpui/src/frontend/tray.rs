@@ -22,6 +22,7 @@ mod detail;
 mod monitor;
 
 pub(in crate::frontend) use adjust::{AdjustAsk, inspect_adjusted};
+pub(in crate::frontend) use detail::ApplicationList;
 
 use super::monitors::{TaskbarPanel, TaskbarRow};
 use super::pages::components::TaskbarChoice;
@@ -536,11 +537,24 @@ impl Flyout {
         (at, t >= 1.)
     }
 
+    /// Give larger text room beside the rate columns without growing
+    /// over the monitor that opened the card.
+    fn physical_width(&self, scale: f32) -> i32 {
+        let width = self.kind.width();
+        let base = (width * scale).round() as i32;
+        if self.kind != Kind::Detail {
+            return base;
+        }
+        let preferred = (f32::from(theme::font(width)) * scale).round() as i32;
+        let room = self.anchor.widest((GAP * scale).round() as i32);
+        preferred.min(room).max(base)
+    }
+
     /// Gives the window `height` logical pixels beside the icon, or where
     /// it has glided to on its way there, and shows it.
     fn place(&mut self, height: f32, window: &mut Window, cx: &mut Context<Self>) {
         let scale = window.scale_factor();
-        let width = (self.kind.width() * scale).round() as i32;
+        let width = self.physical_width(scale);
         let tall = (height * scale).round() as i32;
         let (x, y) = if self.priming {
             (-32000, -32000)
@@ -560,7 +574,7 @@ impl Flyout {
             return false;
         }
         let scale = window.scale_factor();
-        let width = (self.kind.width() * scale).round() as i32;
+        let width = self.physical_width(scale);
         let tall = (self.placed * scale).round() as i32;
         let ((x, y), there) = self.position(width, tall, (GAP * scale).round() as i32);
         crate::shell::flyout::move_to(self.hwnd, x, y);
@@ -1427,7 +1441,7 @@ impl Render for Flyout {
             Kind::Panel => self.panel(p, cx),
             Kind::Monitor => self.monitor_panel(p, window, cx),
             Kind::Cut => self.cut_card(p, window),
-            Kind::Detail => self.detail_card(p, cx),
+            Kind::Detail => self.detail_card(p, window.viewport_size().width, cx),
             Kind::Adjust => self.adjust_strip(p, cx),
         };
         let content = match self.refilled() {
