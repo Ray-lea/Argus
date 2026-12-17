@@ -1,0 +1,767 @@
+{
+  "sections": {
+    "language": "Nyelv és megjelenés",
+    "startup": "Indítás és értesítési terület",
+    "hotkey": "Billentyűparancsok",
+    "privilege": "Engedélyek",
+    "motion": "Animációk",
+    "data": "Adatok és előzmények",
+    "ai": "AI-hozzáférés",
+    "rules": "Szabályok",
+    "update": "Frissítések",
+    "transfer": "Importálás és exportálás"
+  },
+  "toggle": { "on": "Be", "off": "Ki" },
+  "refreshStatus": "Állapot frissítése",
+  "errorHelp": "Megoldási útmutató",
+  "vitals": {
+    "title": "Folyamatok áttekintősávja",
+    "desc": "Automatikus módban az áttekintősáv összecsukódik, ha nincs elég hely az ablakban.",
+    "auto": "Automatikus",
+    "show": "Mindig látható",
+    "hide": "Rejtett"
+  },
+  "visibility": {
+    "title": "Rendszerfolyamatok elrejtési szabályai",
+    "desc": "A mindig látható és a további rejtett programok testreszabása. A Folyamatok és Kapcsolatok közösen használják e szabályokat; az elrejtés az eszköztár ikonjával engedélyezhető."
+  },
+  "userGroups": {
+    "title": "Folyamatok csoportosítása felhasználónként",
+    "desc": "Automatikus módban csak több bejelentkezett felhasználónál csoportosít, a leválasztott munkameneteket is beleértve.",
+    "auto": "Automatikus",
+    "on": "Mindig csoportosít",
+    "off": "Soha nem csoportosít"
+  },
+  "holdOrder": {
+    "title": "Rendezés szüneteltetése rámutatáskor",
+    "desc": "Az értékek tovább frissülnek; a sorok a mutató távozásakor rendeződnek újra."
+  },
+  "language": {
+    "title": "Megjelenítés nyelve",
+    "notSaved": "A nyelv megváltozott, de nem menthető; az Argus a következő indításkor visszatérhet az előző nyelvre. {error}"
+  },
+  "theme": {
+    "title": "Téma",
+    "system": "A Windows beállítása",
+    "light": "Világos",
+    "dark": "Sötét",
+    "notSaved": "A téma megváltozott, de nem menthető; az Argus a következő indításkor visszatérhet az előző témára. {error}"
+  },
+  "navigation": {
+    "title": "Navigáció helye",
+    "desc": "Az oldalsó panel alapértelmezés szerint csak ikonokat mutat; a bal felső ☰ gombbal bontható ki.",
+    "side": "Oldalt",
+    "top": "Felül"
+  },
+  "startup": {
+    "autostart": {
+      "title": "Indítás a Windowsba bejelentkezéskor",
+      "desc": "Csendben indul az értesítési területen.",
+      "error": "Az indítási beállítás nem módosítható: {error}"
+    },
+    "startPage": {
+      "title": "Alapértelmezett oldal",
+      "desc": "Az Argus indítása után az ablak első megnyitásakor megjelenő oldal."
+    },
+    "trayPage": {
+      "title": "Újbóli megnyitás az értesítési területről",
+      "desc": "Az értesítési területről vagy billentyűparanccsal történő újbóli megnyitásra vonatkozik.",
+      "current": "Jelenlegi oldal megtartása",
+      "default": "Alapértelmezett oldal megnyitása"
+    },
+    "closeToTray": {
+      "title": "Bezáráskor maradjon az értesítési területen",
+      "desc": "Rejtett állapotban az előzmények és szabályok tovább működnek.",
+      "error": "A beállítás nem menthető: {error}"
+    }
+  },
+  "shortcuts": {
+    "title": "Billentyűparancsok",
+    "view": "Billentyűparancsok megtekintése",
+    "scope": "Gyakori műveletek, navigációs és listakezelő parancsok.",
+    "global": "Globális",
+    "globalHint": "Jelenlegi beállítás. Más alkalmazások használata közben is működik.",
+    "inputHint": "Az alkalmazáson belüli billentyűparancsok nem érintenek más alkalmazásokat. A folyamatbefejező parancsok szövegmezőkben, párbeszédpaneleken és menükben inaktívak.",
+    "disabled": "Nincs engedélyezve",
+    "navigation": "Oldalváltás",
+    "cyclePages": "Következő / előző oldal",
+    "pauseTitle": "Szüneteltetés lenyomva tartva",
+    "searchTitle": "Keresés",
+    "search": "Keresés az aktuális oldalon, vagy ugrás a folyamatkereséshez, ha nincs keresőmező. Gépelésen kívül a / billentyű is működik, a Folyamatok oldalon pedig egy betű vagy szám beírása keresést indít.",
+    "runTask": "Program indítása vagy fájl, mappa megnyitása bármely oldalról. Gépelés közben nem működik.",
+    "pause": "Lenyomva tartva szünetelteti a Folyamatok vagy Teljesítmény frissítését; felengedve visszatér az előző állapotba.",
+    "end": "A kijelölt folyamat vagy alkalmazáscsoport befejezése megerősítéssel.",
+    "taskManager": "Az Argus megnyitása, ha a Feladatkezelő helyettesítése engedélyezett.",
+    "close": "Súgó bezárása",
+    "table": "Fókuszban lévő listánál",
+    "select": "Előző / következő elem kijelölése",
+    "page": "Kijelölés egy lappal feljebb / lejjebb",
+    "ends": "Első / utolsó elem kijelölése",
+    "selectRange": "Folyamatok: kijelölés bővítése felfelé / lefelé",
+    "selectAll": "Folyamatok: az összes kijelölése",
+    "pickRow": "Folyamatok: elem hozzáadása a kijelöléshez vagy eltávolítása",
+    "pickRange": "Folyamatok: minden elem kijelölése az utoljára kattintottól eddig",
+    "expand": "Folyamatok: csoport vagy kategória összecsukása / kibontása, vagy szülő / gyermek kijelölése",
+    "details": "Folyamatok: részletek megnyitása",
+    "copyName": "A kijelölés nevének másolása",
+    "copyDetails": "A kijelölés részleteinek másolása",
+    "endTable": "Folyamatok: kijelöltek befejezése megerősítéssel",
+    "endDirect": "Folyamatok: kijelöltek befejezése megerősítés nélkül",
+    "clear": "Kijelölés törlése; előbb az aktív folyamatkeresést törli. Ha nincs mit törölni, kis méretre helyezi az ablakot a tálcán.",
+    "scrollSideways": "Lista fölötti mutatónál oldalirányú görgetés a többi oszlophoz",
+    "history": "Fókuszban lévő előzménydiagramnál",
+    "time": "Előző / következő időpont kijelölése",
+    "timeJump": "Nagyobb ugrás vissza / előre",
+    "timeFirst": "A diagram legkorábbi pontjának kijelölése",
+    "latest": "Visszatérés a legfrissebb értékekhez és folyamatos frissítés",
+    "zoom": "Nagyítás / kicsinyítés",
+    "zoomReset": "Teljes időszak megjelenítése",
+    "clearCursor": "Kurzor és kijelölés törlése",
+    "historyMouse": "Egér az előzménydiagramon",
+    "mouse": {
+      "hover": "Rámutatás",
+      "hoverText": "Az adott időpont értékeinek és folyamatainak megjelenítése",
+      "click": "Kattintás",
+      "clickText": "Kurzor rögzítése; átlagokat mutató görbén a kattintott időköz kijelölése",
+      "drag": "Húzás a diagramon",
+      "dragText": "Időszak kijelölése",
+      "right": "Jobb kattintás a diagramon",
+      "rightText": "Visszatérés a legfrissebb értékekhez és folyamatos frissítés",
+      "pin": "Kattintás a kurzorjelölőre",
+      "pinText": "Kurzor és kijelölés törlése",
+      "wheel": "Görgő",
+      "wheelText": "Az időszak nagyítása; a legfrissebb értékeknél a jobb szél rögzített",
+      "shiftWheel": "Shift + görgő",
+      "shiftWheelText": "Az időszak eltolása és a frissítés szüneteltetése",
+      "ctrlClick": "Ctrl + kattintás",
+      "shiftClick": "Shift + kattintás",
+      "double": "Dupla kattintás a diagramon",
+      "doubleText": "Teljes időszak megjelenítése",
+      "navigator": "Navigátor húzása",
+      "navigatorText": "Eltolás vagy nagyítás; csak szünetelteti a frissítést, magától soha nem tér vissza a legfrissebbhez",
+      "divider": "Sávok közötti vonal húzása",
+      "dividerText": "Sávmagasságok módosítása",
+      "grip": "A sáv címétől balra lévő fogantyú húzása",
+      "gripText": "Sávok átrendezése",
+      "reading": "Érték húzása a diagramra",
+      "readingText": "Rávetítés egy sávra vagy új sáv hozzáadása"
+    }
+  },
+  "hotkey": {
+    "title": "Az Argus megjelenítése vagy elrejtése",
+    "desc": "A legtöbb programban működik.",
+    "help": "A mentéshez nyomja le, majd engedje fel a billentyűkombinációt. Esc: mégse; Backspace: kikapcsolás.",
+    "recording": "Nyomjon le új billentyűkombinációt…",
+    "change": "Módosítás",
+    "reset": "Alapérték visszaállítása",
+    "retry": "Újra",
+    "confirmUse": "Használat mindenképpen",
+    "rerecord": "Újbóli rögzítés",
+    "done": {
+      "saved": "Mentve. A billentyűparancs most: {keys}",
+      "off": "A billentyűparancs ki van kapcsolva; a kapcsolóval újra bekapcsolható."
+    },
+    "unknownKey": "Ez a billentyű",
+    "hint": {
+      "order": "Először tartsa lenyomva a módosítókat (Ctrl, Alt, Shift vagy Win), majd nyomja le a másik billentyűt.",
+      "multipleKeys": "Egy globális billentyűparancs csak egy szokásos billentyűt tartalmazhat.",
+      "lockKey": "A Caps Lock, Num Lock és Scroll Lock nem része a kombinációnak, figyelmen kívül marad.",
+      "maybeTaken": "Ha a kombináció lenyomására nem történik semmi, a Windows vagy más alkalmazás használhatja."
+    },
+    "warning": {
+      "common": "A(z) {shortcut} sok alkalmazásban saját funkcióval rendelkezik. Globális billentyűparancsként ott nem fog működni.",
+      "inApp": "A(z) {shortcut} az Argusban oldalt vált vagy keres. Globális billentyűparancsként ezt már nem végzi el.",
+      "imeSwitch": "A Ctrl+Space általában beviteli módot vált. Globális billentyűparancsként ezt már nem végzi el.",
+      "numpad": "A numerikus billentyűzet számai és tizedesjele csak bekapcsolt Num Lock mellett váltják ki a parancsot.",
+      "printScreen": "A(z) {shortcut} ütközhet a Windows vagy egy képernyőképkészítő alkalmazás parancsával."
+    },
+    "error": {
+      "invalid": "A(z) {shortcut} nem használható billentyűparancsként: {reason}",
+      "taken": "A(z) {shortcut} kombinációt a Windows vagy más alkalmazás használja (esetleg egy másik futó Argus). Válasszon másik kombinációt.",
+      "failed": "A(z) {shortcut} nem regisztrálható (hiba: {code}).",
+      "saveFailed": "A beállítás nem menthető. A billentyűparancs változatlan."
+    },
+    "issue": {
+      "invalid": "A kombináció nem ismerhető fel.",
+      "noKey": "A módosítók önmagukban nem alkothatnak billentyűparancsot; adjon hozzá szokásos billentyűt.",
+      "unsupported": "A(z) {key} nem használható globális billentyűparancsban.",
+      "lockKey": "A Caps Lock, Num Lock és Scroll Lock nem lehet kombináció része.",
+      "needsModifier": "A kombinációhoz Ctrl, Alt vagy Win szükséges (kivéve F13–F24 és Shift+F1–F11). Más, csak Shiftet használó kombinációk minden alkalmazásban zavarnák a gépelést.",
+      "reserved": "A(z) {shortcut} kombinációt a Windows vagy a legtöbb alkalmazás használja.",
+      "taskManager": "A Ctrl+Shift+Esc a Feladatkezelőt nyitja meg. Az Argus megnyitásához kapcsolja be a „Feladatkezelő helyettesítése” funkciót a Beállítások → Engedélyek oldalon.",
+      "editing": "A(z) {shortcut} másolásra, beillesztésre vagy más szerkesztési műveletre szolgál."
+    }
+  },
+  "privilege": {
+    "desc": "Lehetővé teszi az általános jogosultságú Argus számára rendszerfolyamatok és szolgáltatások kezelését, valamint rendszergazdai engedélyt igénylő adatok gyűjtését.",
+    "statusDesc": "Az Argus futás közben automatikusan kapcsolódik a szolgáltatáshoz.",
+    "state": {
+      "busy": "Várakozás rendszergazdai engedélyre vagy szolgáltatásműveletre…",
+      "checking": "Szolgáltatásállapot ellenőrzése…",
+      "unknown": "Az állapot jelenleg nem olvasható",
+      "notInstalled": "Nincs telepítve",
+      "connected": "Csatlakoztatva · {version}",
+      "incompatible": "Fut, nem kompatibilis verzió",
+      "unreachable": "Fut, de jelenleg nem kapcsolódik",
+      "stopped": "Leállítva",
+      "startPending": "Indítás",
+      "stopPending": "Leállítás",
+      "unavailable": "Nem érhető el",
+      "broken": "Sérült",
+      "deletePending": "Eltávolítás alatt"
+    },
+    "outdated": "A szolgáltatás {service} verziója nem egyezik az Argus {app} verziójával. Kattintson a Szolgáltatás frissítése gombra.",
+    "incompatible": "A Szolgáltatás frissítése gomb telepíti az Argushoz illeszkedő verziót; az Argus ezután kapcsolódik hozzá.",
+    "install": {
+      "title": "Engedélyezi az emelt jogosultságú szolgáltatást?",
+      "body": "Telepítés után a jelenlegi Windows-fiók újabb engedélykérés nélkül használhatja a háttérszolgáltatást a következőkre:\n· bármely felhasználó folyamatainak befejezése, felfüggesztése vagy folytatása (a kritikus rendszerfolyamatok kivételével), prioritásuk, I/O-prioritásuk, memóriaprioritásuk, CPU-magjaik és hatékonysági módjuk beállítása;\n· bármely Windows-szolgáltatás indítása, leállítása, törlése és indítási típusának módosítása, a biztonsági szoftverek és a Windows Update szolgáltatásait is beleértve;\n· bármely IPv4 TCP-kapcsolat lezárása, minden folyamat fájlfoglalásainak, hálózati forgalmának, lemezolvasásainak és -írásainak megtekintése;\n· lemezazonosítók, SMART-attribútumok és állapotnaplók lekérdezése rögzített, csak olvasó parancsokkal;\n· CPU-érzékelőadatok és alaplapi ventilátorsebességek olvasása rögzített modulokkal, telepített PawnIO esetén.\n\nA fiók alatt általános jogosultsággal futó más programok is használhatják ezeket a műveleteket, ami gyakorlatilag részleges rendszergazdai jogokat ad a fióknak. Csak saját használatú fiókra telepítse. A szolgáltatás a Windowszal indul. A telepítés rendszergazdai engedélyt igényel; a szolgáltatás később a Beállításokban eltávolítható.",
+      "action": "Telepítés és engedélyezés"
+    },
+    "uninstall": {
+      "title": "Eltávolítja az emelt jogosultságú szolgáltatást?",
+      "body": "Előbb visszaáll a Windows Feladatkezelő, majd a háttérszolgáltatás leáll és törlődik. A rendszerfolyamatokon és szolgáltatásokon végzett műveleteket ezután az Argus jelenlegi jogosultságai korlátozzák. Az eltávolításhoz rendszergazdai engedély szükséges.",
+      "bodyNative": "A háttérszolgáltatás leáll és törlődik. A rendszerfolyamatokon és szolgáltatásokon végzett műveleteket ezután az Argus jelenlegi jogosultságai korlátozzák. Az eltávolításhoz rendszergazdai engedély szükséges.",
+      "bodyOther": "A háttérszolgáltatás leáll és törlődik. A Feladatkezelő indítási pontjainak más program által létrehozott beállítása változatlan marad. A rendszerfolyamatokon és szolgáltatásokon végzett műveleteket ezután az Argus jelenlegi jogosultságai korlátozzák. Az eltávolításhoz rendszergazdai engedély szükséges.",
+      "bodyUnknown": "Ha az Argus helyettesíti a Feladatkezelőt, előbb visszaáll a Windows Feladatkezelő, majd a háttérszolgáltatás leáll és törlődik. A rendszerfolyamatokon és szolgáltatásokon végzett műveleteket ezután az Argus jelenlegi jogosultságai korlátozzák. Az eltávolításhoz rendszergazdai engedély szükséges.",
+      "confirm": "Szolgáltatás eltávolítása",
+      "action": "Eltávolítás"
+    },
+    "start": "Szolgáltatás indítása",
+    "update": "Szolgáltatás frissítése",
+    "ready": "Az emelt jogosultságú szolgáltatás készen áll.",
+    "uninstalled": "Az emelt jogosultságú szolgáltatás eltávolítva.",
+    "broken": {
+      "repair": "A Szolgáltatás javítása újratelepíti a szolgáltatás fájljait és újracsatlakozik; az Eltávolítás a megmaradt szolgáltatásregisztrációt törli. Mindkettő rendszergazdai engedélyt igényel.",
+      "remove": "Az Eltávolítás gombbal törölhető a megmaradt szolgáltatásregisztráció; utána a szolgáltatás újratelepíthető. Rendszergazdai engedély szükséges.",
+      "notice": "Az emelt jogosultságú szolgáltatás sérült és nem indulhat el. Lásd: Beállítások → Engedélyek.",
+      "view": "Megtekintés"
+    },
+    "stopped": "Az emelt jogosultságú szolgáltatás leállt, ezért a kernelszintű érzékelőértékek nem érhetők el. Indítsa újra a Beállítások → Engedélyek oldalon.",
+    "deletePending": "A szolgáltatás eltávolítva. A Windows a szolgáltatást megjelenítő programok, például a Szolgáltatások konzol bezárásakor fejezi be a törlést; frissítse az állapotot az ellenőrzéshez. A Windows újraindítása is befejezi a törlést.",
+    "repair": {
+      "title": "Javítja az emelt jogosultságú szolgáltatást?",
+      "body": "Az engedélyezési adat elveszett, így az engedélyezett fiók nem azonosítható. A javítás újratelepíti a szolgáltatás fájljait, és a jelenlegi Windows-fiókhoz engedélyezi; az aktív Feladatkezelő-helyettesítést előbb visszaállítja a Windows Feladatkezelőre.",
+      "confirm": "Javítás és engedélyezés",
+      "action": "Szolgáltatás javítása"
+    }
+  },
+  "taskManager": {
+    "title": "Feladatkezelő helyettesítése",
+    "desc": "A Ctrl+Shift+Esc és más Feladatkezelő-parancsok az Argust nyitják meg.",
+    "confirm": {
+      "title": "Helyettesíti a Feladatkezelőt?",
+      "body": "A Ctrl+Shift+Esc és a Feladatkezelő egyéb indítási módjai az Argust nyitják meg. A módosítás az egész számítógépre érvényes; más fiókokban továbbra is a Windows Feladatkezelő nyílik meg. A bekapcsoláshoz rendszergazdai engedély szükséges. Ha az Argus nem indul, megpróbálja a beépített Feladatkezelőt megnyitni. Őrizze meg az önálló helyreállító eszközt, hogy a módosítás akkor is visszavonható legyen, ha a felület vagy szolgáltatás nem futtatható."
+    },
+    "enable": "Helyettesítés engedélyezése",
+    "restore": "Windows Feladatkezelő visszaállítása",
+    "openNative": "Windows Feladatkezelő egyszeri megnyitása",
+    "openingNative": "Megnyitás…",
+    "openNativeHint": "Egyszer megnyitja a Windows Feladatkezelőt, a helyettesítés beállítását megtartva.",
+    "openNativeFailed": "A Windows Feladatkezelő nem nyitható meg: {error}",
+    "enabled": "A Feladatkezelő helyettesítése engedélyezve.",
+    "restored": "A Windows Feladatkezelő visszaállítva.",
+    "busy": "Feladatkezelő-beállítások alkalmazása…",
+    "checking": "Feladatkezelő-beállítások ellenőrzése…",
+    "unknown": "A helyettesítés állapota nem olvasható",
+    "state": {
+      "disabled": "Windows Feladatkezelő használata",
+      "revoked": "Helyettesítés eltávolítva",
+      "enabled": "Az Argus helyettesíti",
+      "recoveryNeeded": "Visszaállítás szükséges",
+      "conflict": "Más program állította be"
+    },
+    "retry": "Frissítse az állapotot, majd próbálja újra.",
+    "recovery": "Ha a felület nem nyílik meg, futtassa az önálló helyreállító eszközt: {path}"
+  },
+  "motion": {
+    "window": {
+      "title": "Ablakátmenetek",
+      "desc": "Az ablak elhalványítása megjelenítéskor, elrejtéskor, kis méretre helyezéskor és visszaállításkor. Alapértelmezés szerint a Windows Animációs effektusok beállítását követi."
+    },
+    "ui": {
+      "title": "Felületi animációk",
+      "desc": "Oldal- és párbeszédpanel-átmenetek, csúszó kijelölésjelölő és ikonmozgás. Alapértelmezés szerint a Windows Animációs effektusok beállítását követi."
+    },
+    "chart": {
+      "title": "Diagramanimációk",
+      "desc": "A magasabb képkockasebesség folyamatosabb diagramokat ad, de több erőforrást igényel.",
+      "fluid": "Folyamatos ({fps} fps)",
+      "balanced": "Kiegyensúlyozott ({fps} fps)",
+      "pixel": "Energiatakarékos (képpontonként)",
+      "off": "Ki (mintánként egy lépés)"
+    },
+    "acceleration": {
+      "title": "Hardveres gyorsítás",
+      "desc": "Kikapcsolva a GPU helyett a CPU rajzolja a felületet, így nő a CPU-használat.",
+      "error": "A hardveres gyorsítás nem módosítható: {error}",
+      "recovery": "Az előző indítás a felület rajzolása közben állt le. Ebben a munkamenetben az Argus a CPU-t használja. Ha ismétlődik, kapcsolja ki a hardveres gyorsítást."
+    },
+    "gpu": {
+      "title": "Megjelenítő GPU",
+      "desc": "A felületet rajzoló GPU kiválasztása bekapcsolt hardveres gyorsításnál. Alapértelmezés szerint a rendszer választását követi; ha a kijelölt GPU nem érhető el, másik elérhető GPU-t használ.",
+      "auto": "Automatikus",
+      "numbered": "{name} #{index}",
+      "unavailable": "{name} (nem érhető el)",
+      "error": "A megjelenítő GPU nem módosítható: {error}"
+    }
+  },
+  "data": {
+    "intervalDesc": "A rövidebb időköz részletesebb diagramokat ad, de maga az Argus is több erőforrást használ.",
+    "minimized": {
+      "title": "Frissítési időköz kis méretben",
+      "desc": "A hosszabb időköz kevesebb háttérerőforrást igényel, de az új programokra a szabályok akár egy időközzel később érvényesülnek, és 5 másodperc felett az előzmények ritkábbak. Látható asztali vagy tálcafigyelőnél a mintavétel a frissítési időközt követi."
+    },
+    "tray": {
+      "title": "Frissítési időköz az értesítési területen",
+      "desc": "A hosszabb időköz kevesebb háttérerőforrást igényel, de az új programokra a szabályok akár egy időközzel később érvényesülnek, és 5 másodperc felett az előzmények ritkábbak. Látható asztali vagy tálcafigyelőnél a mintavétel a frissítési időközt követi."
+    },
+    "background": { "error": "A frissítési időköz nem menthető: {error}" },
+    "releaseHidden": {
+      "title": "Memória felszabadítása rejtett állapotban",
+      "desc": "Ha az ablak ennyi ideig kis méretű vagy az értesítési területen van, az Argus felszabadítja a diagramok memóriáját. Az újbóli megnyitás ekkor rövid ideig tarthat.",
+      "option": "{minutes} perc után",
+      "never": "Soha"
+    },
+    "byteUnit": {
+      "title": "Bájtegységek",
+      "desc": "A memória, tárkapacitás, átviteli sebességek és más bájtmennyiségek egységei. A bitsebességek mindig 1000-es váltószámot használnak.",
+      "iec": "Bináris IEC (1 MiB = 1024 KiB)",
+      "si": "Decimális SI (1 MB = 1000 KB)",
+      "traditional": "Hagyományos (1 MB = 1024 KB)"
+    },
+    "netUnit": {
+      "title": "Hálózati sebesség egysége",
+      "desc": "A bájt a lemezsebességekhez, a bit a hálózati adapterek kapcsolati sebességéhez és az internet-előfizetésekhez igazodik."
+    },
+    "history": {
+      "title": "Előzmények rögzítése",
+      "on": "Általában 5 másodpercenként rögzíti az erőforrás-használatot és a legaktívabb folyamatokat. Az adatok ezen a számítógépen maradnak.",
+      "off": "Kikapcsolva. A meglévő adatokat a megőrzési korlátok továbbra is törlik, vagy most is törölhetők.",
+      "error": "Az előzmények beállítása nem módosítható: {error}",
+      "saved": "Mentett előzmények",
+      "counting": "Számítás…",
+      "size": "Felhasznált hely: {size}.",
+      "sizeSince": "Felhasznált hely: {size}, adatok ettől: {date}.",
+      "empty": "Még nincs adat.",
+      "clear": "Törlés",
+      "confirm": {
+        "title": "Törli az előzményeket?",
+        "body": "Minden rögzített előzmény ({size}) törlődik. Ez nem vonható vissza."
+      },
+      "cleared": "Előzmények törölve.",
+      "clearError": "Az előzmények nem törölhetők: {error}",
+      "record": {
+        "title": "Rögzítendő adatok",
+        "desc": "Az emelt jogosultságú szolgáltatást igénylő értékeket annak elérhetővé válásától rögzíti.",
+        "always": "Rendszerértékek",
+        "alwaysDesc": "CPU, memória, lemezek, hálózat, GPU és akkumulátor összesítése",
+        "alwaysBadge": "Mindig rögzítve",
+        "cpuExtra": "Processzor",
+        "cpuExtraDesc": "Kernelidő, sebesség, csomagfogyasztás",
+        "sensors": "Érzékelők",
+        "sensorsDesc": "CPU-hőmérséklet, magfeszültség, ventilátorsebességek és eszközhőmérsékletek",
+        "memoryDetail": "Memóriarészletek",
+        "memoryDetailDesc": "Lefoglalt, gyorsítótárazott, tömörített memória, lapozható és nem lapozható készlet",
+        "counts": "Rendszerszámlálók",
+        "countsDesc": "Folyamatok, szálak, leírók",
+        "disks": "Minden lemez",
+        "disksDesc": "Olvasási és írási sebesség, aktív idő, átlagos válaszidő",
+        "nics": "Minden hálózati adapter",
+        "nicsDesc": "Fogadási és küldési sebesség",
+        "gpus": "Minden GPU",
+        "gpusDesc": "Kihasználtság, dedikált GPU-memória, fogyasztás",
+        "batteryDetail": "Akkumulátorrészletek",
+        "batteryDetailDesc": "Feszültség és hőmérséklet",
+        "processDisk": "Folyamatok: lemez",
+        "processDiskDesc": "Minden rögzített folyamat lemezolvasási és -írási sebessége",
+        "processNetwork": "Folyamatok: hálózat",
+        "processNetworkDesc": "Minden rögzített folyamat küldési és fogadási sebessége",
+        "processGpu": "Folyamatok: GPU-memória és számlálók",
+        "processGpuDesc": "Dedikált GPU-memória, szálak, leírók",
+        "processes": "Folyamatok mintánként",
+        "processesDesc": "Több folyamat teljesebb időszakos rangsort és nagyobb felvételeket eredményez",
+        "processes20": "Körülbelül 20 (alapérték)",
+        "processes40": "Körülbelül 40",
+        "processes0": "Minden aktív folyamat",
+        "estimate": "Ezzel a választással egy teljes napi rögzítés körülbelül {size} helyet igényel."
+      },
+      "limit": {
+        "title": "Megőrzési korlátok",
+        "time": "Idő",
+        "space": "Tárhely",
+        "none": "Nincs korlát",
+        "year": "1 év",
+        "days": { "one": "{count} nap", "other": "{count} nap" },
+        "desc": "Ha mindkettő be van állítva, az előbb elért korlát érvényes; a legrégebbi napok törlődnek először.",
+        "estimate": {
+          "one": "A jelenlegi rögzítéssel körülbelül {count} nap marad meg ({by}, kb. {size}).",
+          "other": "A jelenlegi rögzítéssel körülbelül {count} nap marad meg ({by}, kb. {size})."
+        },
+        "byTime": "időkorlát alapján",
+        "bySpace": "tárhelykorlát alapján",
+        "unbounded": "Korlátok nélkül az előzmények folyamatosan nőnek.",
+        "confirmTitle": "Csökkenti a megőrzési korlátot?",
+        "confirmBody": "Az új korláton túli előzmények törlődnek, a legrégebbi napoktól kezdve. Ez nem vonható vissza.",
+        "apply": "Alkalmaz"
+      },
+      "detail": {
+        "title": "Régebbi adatok részletessége",
+        "full": "Minden 5 másodperces adat megtartása",
+        "minute7": "7 nap után percenként egy",
+        "minute30": "30 nap után percenként egy",
+        "mergedDesc": "Az összevont napok percenként megőrzik az átlagot, csúcsot és legaktívabb folyamatokat, körülbelül nyolcadakkora méretben.",
+        "confirmTitle": "Összevonja a régebbi adatokat?",
+        "confirmBody": {
+          "one": "A(z) {count} napnál régebbi adatok percenként egy mintává olvadnak össze, csak az átlagok, csúcsértékek és legaktívabb folyamatok maradnak meg. Ez nem vonható vissza.",
+          "other": "A(z) {count} napnál régebbi adatok percenként egy mintává olvadnak össze, csak az átlagok, csúcsértékek és legaktívabb folyamatok maradnak meg. Ez nem vonható vissza."
+        },
+        "merge": "Összevonás"
+      },
+      "place": {
+        "title": "Hely",
+        "default": "(alapértelmezett)",
+        "open": "Megnyitás",
+        "change": "Módosítás…",
+        "reset": "Alapérték visszaállítása",
+        "new": "Új hely",
+        "records": "A meglévő adatok ({size}) áthelyezése is; különben az új helyen elölről indul a rögzítés",
+        "pause": "Áthelyezés közben a rögzítés szünetel, utána folytatódik.",
+        "moveAndChange": "Áthelyezés és módosítás",
+        "changeOnly": "Hely módosítása",
+        "moved": "Az előzmények helye megváltozott.",
+        "leftBehind": {
+          "one": "Az előzmények helye megváltozott. {count} fájl nem törölhető a korábbi helyről, kézzel törölhető innen: {dir}",
+          "other": "Az előzmények helye megváltozott. {count} fájl nem törölhető a korábbi helyről, kézzel törölhető innen: {dir}"
+        }
+      },
+      "part": "{name} {size}",
+      "parts": { "system": "Rendszerértékek", "processes": "Folyamatok", "watch": "Megfigyelések" }
+    },
+    "monitorPace": {
+      "desktop": "Az asztali figyelő be van kapcsolva: ez az időköz nem érvényes, a mintavétel {seconds} másodpercenként történik.",
+      "taskbar": "A tálcafigyelő be van kapcsolva: ez az időköz nem érvényes, a mintavétel {seconds} másodpercenként történik.",
+      "both": "Az asztali és tálcafigyelő be van kapcsolva: ez az időköz nem érvényes, a mintavétel {seconds} másodpercenként történik."
+    }
+  },
+  "rules": {
+    "title": "Prioritás vagy hatékonysági mód beállítása programindításkor",
+    "desc": "A mentett szabályok azonnal érvényesülnek a futó folyamatokon. Szabály a folyamatlistán jobb kattintással, a Szabály hozzáadása paranccsal is létrehozható.",
+    "placeholder": "Programnév, pl. chrome.exe",
+    "add": "Hozzáadás",
+    "exists": "A(z) {name} szabálya már létezik.",
+    "error": "A szabályok nem menthetők: {error}",
+    "priority": {
+      "label": "{name} prioritása",
+      "keep": "Prioritás megtartása",
+      "option": "Prioritás: {priority}"
+    },
+    "efficiency": {
+      "label": "{name} hatékonysági módja",
+      "keep": "Hatékonysági mód megtartása",
+      "on": "Hatékonysági mód be",
+      "off": "Hatékonysági mód ki"
+    },
+    "toggle": "A(z) {name} szabályának engedélyezése",
+    "delete": "Szabály törlése",
+    "deleteLabel": "A(z) {name} szabályának törlése",
+    "summary": {
+      "noAction": "Válasszon alkalmazandó prioritást vagy hatékonysági módot.",
+      "disabled": "Letiltva.",
+      "notSeen": "A program még nem volt észlelhető.",
+      "applied": { "one": "{count} folyamatra alkalmazva", "other": "{count} folyamatra alkalmazva" },
+      "denied": {
+        "one": "{count} folyamatnál hozzáférés megtagadva; engedélyezze az emelt jogosultságú szolgáltatást, bár a védett folyamatok továbbra is korlátozottak lehetnek",
+        "other": "{count} folyamatnál hozzáférés megtagadva; engedélyezze az emelt jogosultságú szolgáltatást, bár a védett folyamatok továbbra is korlátozottak lehetnek"
+      },
+      "failed": {
+        "one": "{count} folyamatra nem alkalmazható; ellenőrizze az emelt jogosultságú szolgáltatás állapotát, majd mentse újra a szabályokat",
+        "other": "{count} folyamatra nem alkalmazható; ellenőrizze az emelt jogosultságú szolgáltatás állapotát, majd mentse újra a szabályokat"
+      },
+      "separator": ". ",
+      "sentence": "{parts}."
+    }
+  },
+  "update": {
+    "error": "A frissítési beállítások nem menthetők: {error}",
+    "status": {
+      "loading": "Frissítési állapot beolvasása…",
+      "disabled": "Frissítéskeresés kikapcsolva",
+      "idle": "Még nem történt frissítéskeresés",
+      "checking": "Frissítések keresése…",
+      "upToDate": "Az Argus naprakész",
+      "available": "Új verzió érhető el: {version}",
+      "downloading": "{version} letöltése",
+      "downloadingPercent": "{version} letöltése · {percent}%",
+      "ready": "Az Argus {version} elkészült",
+      "installing": "A(z) {version} telepítőjének indítása…",
+      "error": "A frissítés sikertelen"
+    },
+    "current": "Jelenlegi verzió: {version} · {build}",
+    "detail": {
+      "ready": "A telepítéshez rendszergazdai engedély szükséges. Az Argus a telepítés alatt kilép, majd a végén újraindul.",
+      "portable": "A hordozható verzió nem frissül automatikusan. Töltse le az új verziót a kiadási oldalról.",
+      "downloaded": "{received} letöltve innen: {source}.",
+      "downloadedOf": "{received} / {total} letöltve innen: {source}.",
+      "checked": "Utolsó ellenőrzés: {time}.",
+      "checkedFrom": "Utolsó ellenőrzés: {time}, forrás: {source}.",
+      "source": "A frissítések a GitHub Releases oldalról vagy a hivatalos Argus-tükörről származnak. Az Argus telepítés előtt ellenőrzi a telepítő aláírását."
+    },
+    "restart": "Újraindítás és frissítés",
+    "download": "Letöltés",
+    "check": "Frissítések keresése",
+    "auto": {
+      "title": "Frissítések automatikus keresése",
+      "desc": "Naponta egyszer ellenőriz. Az új verziókat a háttérben tölti le, és csak megerősítés után telepíti."
+    },
+    "whatsNew": {
+      "title": "Újdonságok megjelenítése frissítés után",
+      "desc": "Kikapcsolva csak a jobb alsó sarok értesítése jelzi az Argus frissítését.",
+      "view": "A verzió változásainak megtekintése"
+    },
+    "channel": {
+      "label": "Frissítési csatorna",
+      "desc": "A Béta hamarabb kap új funkciókat, de kevésbé stabil lehet. Bétáról Stabilra váltás után az Argus csak akkor frissül, ha a stabil verzió újabb a jelenleginél.",
+      "stable": "Stabil",
+      "beta": "Béta"
+    },
+    "route": {
+      "label": "Letöltési forrás",
+      "desc": "A GitHub-proxykat harmadik felek üzemeltetik; láthatják a számítógép IP-címét és a letöltött fájlokat. A telepítők aláírásának és verziójának ellenőrzése kötelező.",
+      "auto": "Automatikus (GitHub, hivatalos tükör, majd proxyk)",
+      "direct": "Csak GitHub",
+      "proxy": "Csak GitHub-proxy"
+    },
+    "proxy": {
+      "label": "GitHub-proxy",
+      "fallback": "Ha a GitHub és a hivatalos tükör nem érhető el, az Argus ezt a proxyt, majd a többi beépített proxyt próbálja.",
+      "only": "Minden frissítési kérelem ezen a proxyn halad át.",
+      "custom": "Egyéni…"
+    },
+    "custom": {
+      "title": "Egyéni proxy",
+      "desc": "A GitHub URL-ek elé illesztett előtag. HTTPS szükséges, például https://example.com/.",
+      "label": "Egyéni proxy URL-je",
+      "save": "Mentés"
+    },
+    "star": {
+      "title": "Csillagozási emlékeztető",
+      "desc": "Naponta egyszer megjelenít egy kártyát az ablak jobb alsó sarkában, GitHub-csillagot kérve."
+    },
+    "notify": {
+      "title": "Értesítés elérhető frissítésről",
+      "desc": "Ha az ablak az értesítési területre van rejtve vagy nincs elöl, Windows-értesítés jelzi az új verziót. Kattintással megtekinthetők az újdonságok. Kikapcsolva csak az ablak mutatja a jelzést.",
+      "trayHidden": "Az értesítési ikon rejtett: az új verziók jelzése az ablak megnyitásakor látható."
+    }
+  },
+  "about": {
+    "tagline": "Gyors, modern, részletes Windows-feladatkezelő.",
+    "admin": "Rendszergazdaként fut.",
+    "service": "Általános jogosultsággal fut. Az emelt jogosultságú szolgáltatás kapcsolódik, és elvégzi a rendszergazdai műveleteket.",
+    "standard": "Általános jogosultsággal fut. Egyes rendszerfolyamatok adatai és műveletei korlátozottak.",
+    "whatsNew": "Újdonságok",
+    "quit": "Kilépés az Argusból",
+    "support": "Projekt és támogatás",
+    "links": {
+      "website": {
+        "title": "Argus weboldal",
+        "download": "Letöltés",
+        "guide": "Felhasználói útmutató",
+        "changelog": "Változásnapló"
+      },
+      "repository": {
+        "title": "GitHub-tároló",
+        "issues": "Hibajegyek",
+        "discussions": "Beszélgetések",
+        "releases": "Kiadások"
+      }
+    },
+    "onboarding": {
+      "title": "Első indítási útmutató",
+      "desc": "Az alapbeállítások és tippek ismételt áttekintése.",
+      "open": "Útmutató megnyitása"
+    },
+    "community": {
+      "title": "Visszajelzés és közösség",
+      "desc": "Csatlakozzon a(z) {group} QQ-csoporthoz hibabejelentéshez, funkciójavaslatokhoz vagy tapasztalatcseréhez (kínai nyelven).",
+      "join": "Csatlakozás a QQ-csoporthoz",
+      "copy": "Csoportszám másolása",
+      "number": "csoportszám"
+    },
+    "channel": {
+      "title": "Telegram-csatorna",
+      "desc": "Csatlakozzon a(z) {channel} Telegram-csatornához a kiadási értesítésekért és projekthírekért.",
+      "join": "Csatlakozás a csatornához",
+      "copy": "Hivatkozás másolása",
+      "link": "csatornahivatkozás"
+    },
+    "license": {
+      "title": "Licenc",
+      "desc": "Az Argus szabad szoftver, a GNU Affero General Public License 3. vagy bármely későbbi verziója (AGPL-3.0-or-later) alatt. A licenc feltételei szerint továbbterjeszthető és módosítható. Az Argushoz nem jár jótállás.",
+      "view": "Licenc megtekintése"
+    },
+    "notices": {
+      "title": "Külső összetevők",
+      "desc": "Az Argus nyílt forráskódú összetevői, licenceikkel és szerzői jogi megjegyzéseikkel.",
+      "view": "Megjegyzések megtekintése",
+      "dialog": "Külső összetevők megjegyzései"
+    },
+    "log": {
+      "title": "Napló",
+      "desc": "A diagnosztikai naplók ezen a számítógépen maradnak, parancssorokat, hitelesítő adatokat és fájltartalmakat nem tartalmaznak. Hibabejelentéshez mellékelje a naplót; nyilvános megosztás előtt ellenőrizze az útvonalakban szereplő felhasználóneveket.",
+      "open": "Naplómappa megnyitása"
+    },
+    "diagnostics": {
+      "title": "Diagnosztikai információk",
+      "desc": "A jelenlegi verzió, futási állapot, hardver- és kijelzőbeállítások másolása hibabejelentéshez.",
+      "copy": "Diagnosztikai információk másolása",
+      "unknown": "Ismeretlen",
+      "version": "Teljes Argus-verzió",
+      "windows": "Windows-verzió",
+      "build": "Build típusa",
+      "installation": "Telepítés",
+      "installed": "Telepített verzió",
+      "portable": "Hordozható verzió",
+      "source": "Fejlesztői build",
+      "permission": "Jelenlegi jogosultságok",
+      "administrator": "Rendszergazda",
+      "standard": "Általános felhasználó",
+      "sampleTime": "Pillanatkép ideje (UTC)",
+      "cpuCores": "CPU-magok / szálak",
+      "display": "Jelenlegi kijelzőfelbontás",
+      "window": "Ablak ügyfélterülete",
+      "systemScale": "Windows-méretezés",
+      "fontSize": "Betűméret",
+      "language": "Felület nyelve",
+      "refresh": "Előtérbeli frissítési időköz",
+      "paused": "Mintavétel szünetel",
+      "sensorReadings": "Érzékelőállapot a pillanatképben",
+      "row": "{name}: {value}"
+    }
+  },
+  "sensors": {
+    "title": "Kernelszintű érzékelők",
+    "desc": "CPU-hőmérséklet, magonkénti órajelek és feszültségek, teljesítménykorlátok és alaplapi ventilátorsebességek olvasása. Előbb engedélyezze az emelt jogosultságú szolgáltatást. A PawnIO-illesztőprogram telepítése, frissítése vagy indítása rendszergazdai engedélyt igényel. Kikapcsolva az Argus kernelszintű adatgyűjtése leáll, az illesztőprogram telepítve marad.",
+    "off": "Kikapcsolva; a Windows-érzékelők elérhetők maradnak.",
+    "resume": "A PawnIO beállítása hiányos. Más alkalmazások érzékelőértékei is elveszhetnek. A Windows újraindítása után kapcsolja be újra a kernelszintű érzékelőket.",
+    "driver": "PawnIO weboldal",
+    "preparing": "Az illesztőprogram előkészítése. Ha megjelenik, fogadja el a rendszergazdai kérést; az első telepítés csomagot tölt le.",
+    "needService": "Előbb telepítse az emelt jogosultságú szolgáltatást, majd kapcsolja be."
+  },
+  "administrator": {
+    "development": "A tartós rendszergazdai engedélyezés fejlesztői automatikus újratöltésnél nem érhető el. Használjon kiadási buildet.",
+    "title": "Futtatás rendszergazdaként",
+    "allow": "Rendszergazdai futtatás engedélyezése",
+    "desc": "Egyszeri engedélyezés az Argus rendszergazdai futtatásához bejelentkezéskor, parancsikonokról és a Feladatkezelő indítási pontjairól.",
+    "authorized": "Engedélyezve",
+    "off": "Ki",
+    "busy": "Folyamatban",
+    "repair": "Engedélyezés javítása",
+    "currentAdmin": "Jelenlegi folyamat: rendszergazda",
+    "currentStandard": "Jelenlegi folyamat: általános jogosultság",
+    "restart": "Váltás után az Argus újraindul, a beállítások és előzmények megmaradnak.",
+    "afterOnboarding": "Engedélyezés után folytassa a beállítást. Az Argus a beállítás végén a választott jogosultsággal indul újra.",
+    "standardAccount": "Ehhez a fiókhoz nem tartozik rendszergazdai azonosság, így az automatikus rendszergazdai indítás nem érhető el. Az emelt jogosultságú szolgáltatás elvégezheti a támogatott rendszergazdai műveleteket."
+  },
+  "appearance": {
+    "scaleTitle": "Felület méretezése",
+    "scaleDesc": "Szövegek, ikonok és vezérlők méretezése 80% és 150% között.",
+    "fontTitle": "Betűméret",
+    "fontDesc": "Alapbetűméret: 11–20 px. A címsorok és másodlagos szövegek arányosan változnak.",
+    "familyTitle": "Felület betűtípusa",
+    "familyDesc": "A felület minden szövegéhez. A hiányzó karaktereket a rendszer betűtípusai biztosítják.",
+    "monoTitle": "Rögzített szélességű betűtípus",
+    "monoDesc": "Elérési utakhoz, parancssorokhoz, hálózati címekhez és portokhoz.",
+    "fontDefault": "Alapértelmezett ({name})",
+    "fontMissing": "A(z) {name} betűtípus nincs telepítve. Az alapértelmezett van használatban.",
+    "fontUnsuitable": "A(z) {name} betűtípus nem tudja megjeleníteni a felület szövegét. Az alapértelmezett van használatban.",
+    "reset": "Alaphelyzet",
+    "saveFailed": "A felületi beállítások nem menthetők. Ellenőrizze, hogy a konfigurációs mappa írható-e."
+  },
+  "leaks": {
+    "title": "Erőforrásszivárgási jelzések",
+    "desc": "Megjelöli a Folyamatok oldalon a feltehetően leíró- vagy folyamatszivárgást okozó programokat.",
+    "restore": {
+      "one": "{count} figyelmen kívül hagyott program visszaállítása",
+      "other": "{count} figyelmen kívül hagyott program visszaállítása"
+    }
+  },
+  "ai": {
+    "title": "AI-kliensek engedélyezése",
+    "desc": "A számítógép AI-kliensei MCP-n keresztül olvashatják a folyamatokat, teljesítményt, előzményeket, szolgáltatásokat és indítási elemeket. Folyamatokat nem fejezhetnek be és beállításokat nem módosíthatnak.",
+    "scope": "A parancssorok, fióknevek, hálózati kapcsolatok és címek kimaradnak; az útvonalak felhasználói mappái környezeti változóként jelennek meg.",
+    "guide": "Útmutató",
+    "error": "A beállítás nem menthető: {error}",
+    "state": { "on": "Be", "off": "Ki", "failed": "Sikertelen", "checking": "Ellenőrzés" },
+    "status": {
+      "title": "Hozzáférés állapota",
+      "off": "Kikapcsolva; az AI-kliensek nem kapcsolódhatnak.",
+      "waiting": "Várakozás AI-kliens kapcsolódására.",
+      "last": "Utolsó hozzáférés: {client}, {time}",
+      "unknownClient": "AI-kliens",
+      "failed": "A helyi cső nem hozható létre (hiba: {code}). Az újrapróbálkozáshoz kapcsolja ki, majd be a beállítást."
+    },
+    "client": {
+      "title": "Kliens beállítása",
+      "desc": "Adja ezt a parancsot az AI-kliens MCP-beállításaihoz (stdio). Az adatolvasás közben az Argusnak futnia kell.",
+      "copyConfig": "Konfiguráció másolása",
+      "copyCommand": "Parancs másolása",
+      "config": "MCP-konfiguráció",
+      "command": "parancs"
+    },
+    "prompt": {
+      "title": "Beállítás az AI-klienssel",
+      "desc": "Másolja ezt az utasítást parancsfuttatásra vagy fájlszerkesztésre képes AI-kliensbe; a kliens hozzáadja az Argust a saját MCP-konfigurációjához.",
+      "copy": "Utasítás másolása",
+      "what": "utasítás",
+      "text": "Add hozzá az Argust helyi MCP-kiszolgálóként (név: argus, átvitel: stdio, parancs: `{program}`, argumentumok: `{args}`) ennek az AI-kliensnek az MCP-konfigurációjához, és magyarázd el az újratöltés módját a módosítás érvényesítéséhez."
+    }
+  },
+  "fonts": {
+    "interfaceDesc": "Válassza ki a felület szövegének betűtípusát. Az Alkalmaz gombra kattintva lép érvénybe.",
+    "monoDesc": "Válassza ki az elérési utak, parancssorok és hálózati címek betűtípusát. Csak rögzített szélességű betűtípusok szerepelnek.",
+    "taskbarDesc": "Válassza ki a tálcafigyelő szövegének betűtípusát. Az Alkalmaz gombra kattintva lép érvénybe.",
+    "search": "Betűtípusok keresése",
+    "loading": "Telepített betűtípusok beolvasása…",
+    "noMatch": "Nincs megfelelő betűtípus",
+    "sampleTitle": "Folyamatok és teljesítmény",
+    "sample": "Kövesse valós időben a folyamatokat, teljesítményt és előzményeket, és keresse meg az erőforrásokat használó programokat.",
+    "lacksScript": "A betűtípusból hiányzik a felület nyelvének néhány karaktere. Ezekhez a rendszer betűtípusait használja.",
+    "proportionalDigits": "A betűtípus számjegyei eltérő szélességűek, így a változó értékek oldalra mozdulhatnak.",
+    "notMonospaced": "A betűtípus nem rögzített szélességű, így az útvonalak és címek karakterei nem igazodnak oszlopokba.",
+    "apply": "Alkalmaz"
+  },
+  "unread": {
+    "title": "A beállításfájl nem olvasható",
+    "notice": "Ez a munkamenet az alapbeállításokat használja és nem ment módosításokat; az előzmények, a billentyűparancs és a frissítéskeresés szünetel. Zárja be a fájlt használó programot, és a beállítások visszaállításához indítsa újra az Argust."
+  },
+  "search": { "placeholder": "Beállítások keresése", "noMatch": "Nincs megfelelő beállítás" },
+  "transfer": {
+    "title": "Konfigurációs fájl",
+    "desc": "Beállítások és felületi beállítások exportálása fájlba másik számítógépen vagy újratelepítés után történő importáláshoz. Importálás után az Argus újraindul.",
+    "excluded": "Nem tartalmazza a rögzített előzményeket, a bejelentkezéskori indítást, a rendszergazdai futtatást, a kernelszintű érzékelőket, az AI-hozzáférést, az előzmények mappáját, a hardveres gyorsítást és grafikusadapter-választást, valamint az ablak és asztali figyelő képernyőhelyzetét.",
+    "export": "Exportálás…",
+    "import": "Importálás…",
+    "filter": "Argus-konfiguráció",
+    "fileStem": "Argus-konfiguracio",
+    "exported": "Konfigurációs fájl exportálva.",
+    "confirm": {
+      "title": "Konfiguráció importálása",
+      "body": "Ez lecseréli a jelenlegi beállításokat és felületi beállításokat, majd újraindítja az Argust.\n\nExportálva az Argus {version} verziójából, {time}",
+      "action": "Importálás és újraindítás"
+    },
+    "error": {
+      "export": "A konfigurációs fájl nem exportálható: {error}",
+      "read": "A konfigurációs fájl nem olvasható: {error}",
+      "tooLarge": "A konfigurációs fájl nagyobb 4 MiB-nál, ezért nem importálható.",
+      "notConfig": "A kiválasztott fájl nem Argus-konfiguráció.",
+      "newerVersion": "Ezt a konfigurációs fájlt az Argus újabb verziója exportálta. Előbb frissítse az Argust.",
+      "corrupt": "A konfigurációs fájl sérült és nem importálható.",
+      "apply": "A konfiguráció nem importálható: {error}",
+      "restart": "A konfiguráció importálva, de az Argus nem indítható újra: {error}"
+    }
+  },
+  "confirmEnd": {
+    "title": "Megerősítés feladat befejezése előtt",
+    "desc": "Kikapcsolva egy feladat vagy folyamatfa befejezése kérdés nélkül, azonnal érvényesül."
+  }
+}

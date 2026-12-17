@@ -1,0 +1,66 @@
+{
+  "location": {
+    "hkcuRun": "Beállításjegyzék (jelenlegi felhasználó)",
+    "hklmRun": "Beállításjegyzék (minden felhasználó)",
+    "hklmRun32": "Beállításjegyzék (minden felhasználó, 32 bites)",
+    "userFolder": "Indítópult (jelenlegi felhasználó)",
+    "commonFolder": "Indítópult (minden felhasználó)",
+    "package": "Alkalmazáscsomag (jelenlegi felhasználó)",
+    "userTask": "Ütemezett feladat (jelenlegi felhasználó)",
+    "commonTask": "Ütemezett feladat (minden felhasználó)",
+    "systemTask": "Ütemezett feladat (SYSTEM)",
+    "otherTask": "Ütemezett feladat (másik felhasználó)"
+  },
+  "menu": { "copyCommand": "Parancs másolása" },
+  "delete": {
+    "title": "Törli a(z) {name} indítási alkalmazást?",
+    "registry": "A(z) „{entry}” törlődik innen: {location}. Ez nem vonható vissza; maga a program megmarad.",
+    "file": "A(z) „{entry}” a Lomtárba kerül innen: {location}; maga a program megmarad.",
+    "program": "A(z) „{entry}” a Lomtárba kerül innen: {location}. Ez az indításkor futó program vagy parancsfájl.",
+    "task": "A(z) „{entry}” ütemezett feladat törlődik a Feladatütemezőből. Ez nem vonható vissza; maga a program megmarad.",
+    "done": "A(z) {name} indítási alkalmazás törölve.",
+    "error": {
+      "accessDenied": "Hozzáférés megtagadva: a(z) {name} indítási alkalmazás nem törölhető. A minden felhasználóra vonatkozó elemekhez az Argus rendszergazdai futtatása szükséges; más elemeket fájl- vagy beállításjegyzék-engedélyek védhetnek.",
+      "taskAccessDenied": "Hozzáférés megtagadva: a(z) {name} ütemezett feladat nem törölhető. Futtassa az Argust rendszergazdaként, majd próbálja újra.",
+      "taskAccessDeniedElevated": "Hozzáférés megtagadva: a(z) {name} ütemezett feladat az Argus rendszergazdai futtatásával sem törölhető.",
+      "notFound": "A(z) {name} indítási elem nem található.",
+      "refused": "A(z) {name} indítási alkalmazás nem törölhető. Az alkalmazáscsomagok indítási feladatai csak letilthatók.",
+      "generic": "A(z) {name} indítási alkalmazás nem törölhető: {error}"
+    },
+    "disableOnly": "Csak letiltható"
+  },
+  "copied": { "command": "parancs" },
+  "search": "Keresés név, közzétevő vagy parancs alapján",
+  "column": { "publisher": "Közzétevő", "location": "Hely" },
+  "missing": {
+    "label": "Hiányzó fájl",
+    "title": "A parancs által hivatkozott program már nem létezik; ez az elem letiltható"
+  },
+  "toggle": {
+    "enable": "{name} engedélyezése",
+    "disable": "{name} letiltása",
+    "error": {
+      "accessDenied": "Hozzáférés megtagadva: a(z) {name} indítási elem nem módosítható. A minden felhasználóra, más fiókokra vagy a SYSTEM fiókra vonatkozó elemekhez és ütemezett feladatokhoz az Argus rendszergazdai futtatása szükséges.",
+      "taskAccessDenied": "Hozzáférés megtagadva: a(z) {name} ütemezett feladat nem módosítható. Futtassa az Argust rendszergazdaként, majd próbálja újra.",
+      "taskAccessDeniedElevated": "Hozzáférés megtagadva: a(z) {name} ütemezett feladat az Argus rendszergazdai futtatásával sem módosítható.",
+      "notFound": "A(z) {name} indítási elem nem található.",
+      "refused": "A(z) {name} indítási elem nem módosítható."
+    }
+  },
+  "blocked": {
+    "managed": "Az alkalmazás nem engedélyezi ennek az indítási feladatnak a kézi módosítását.",
+    "unavailable": "Az indítási feladat állapota nem olvasható. Nem történt módosítás."
+  },
+  "stateUnavailable": "Nem érhető el",
+  "loading": "Indítási alkalmazások beolvasása…",
+  "noMatch": "Nincs megfelelő indítási alkalmazás",
+  "summary": "{enabled} / {total} engedélyezve",
+  "note": "A letiltás visszavonható; közös elemekhez rendszergazda szükséges.",
+  "locationFilter": {
+    "all": "Összes",
+    "registry": "Beállításjegyzék",
+    "folder": "Indítópult",
+    "package": "Alkalmazáscsomag",
+    "task": "Ütemezett feladat"
+  }
+}

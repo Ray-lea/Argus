@@ -1,0 +1,78 @@
+{
+  "state": {
+    "running": "Fut",
+    "stopped": "Leállítva",
+    "startPending": "Indítás",
+    "stopPending": "Leállítás",
+    "paused": "Szüneteltetve",
+    "pausePending": "Szüneteltetés",
+    "continuePending": "Folytatás"
+  },
+  "startType": {
+    "auto": "Automatikus",
+    "autoDelayed": "Automatikus (késleltetett indítás)",
+    "manual": "Kézi",
+    "disabled": "Letiltva",
+    "boot": "Rendszerbetöltés",
+    "system": "Rendszer",
+    "pending": "Újraindítás után: {type}"
+  },
+  "filter": { "all": "Összes", "running": "Futó", "stopped": "Leállított" },
+  "search": "Keresés név, leírás vagy PID alapján",
+  "control": {
+    "start": "Szolgáltatás indítása",
+    "stop": "Szolgáltatás leállítása",
+    "restart": "Szolgáltatás újraindítása",
+    "openConsoleTitle": "A Windows Szolgáltatások konzoljának megnyitása"
+  },
+  "menu": { "startType": "Indítás típusa: {type}", "copyName": "Szolgáltatásnév másolása" },
+  "delete": {
+    "title": "Törli a(z) {name} szolgáltatást?",
+    "body": "A(z) {service} szolgáltatás és beállításai törlődnek. Ez nem vonható vissza; a szolgáltatás programfájljai megmaradnak.",
+    "running": "A szolgáltatás még nem állt le; a Windows a leállás után törli.",
+    "system": "A szolgáltatás végrehajtható fájlja a Windows mappájában található. Törlése rendszerfunkciókat tilthat le, vagy megakadályozhatja a Windows indítását.",
+    "done": "A(z) {name} szolgáltatás törölve.",
+    "pending": "A(z) {name} szolgáltatás törlésre jelölve. A Windows akkor törli, ha leállt, és más program nem használja.",
+    "error": {
+      "accessDenied": "Hozzáférés megtagadva: a(z) {name} szolgáltatás nem törölhető. Kapcsolja be az emelt jogosultságú szolgáltatást a Beállításokban, vagy futtassa az Argust rendszergazdaként; a védett szolgáltatások így is elérhetetlenek lehetnek.",
+      "notFound": "A(z) {name} szolgáltatás nem található.",
+      "refused": "A(z) {name} szolgáltatás nem törölhető.",
+      "serviceOutdated": "Hozzáférés megtagadva: a(z) {name} szolgáltatás nem törölhető. Az emelt jogosultságú szolgáltatás verziója nem kompatibilis; frissítse, majd próbálja újra.",
+      "generic": "A(z) {name} szolgáltatás nem törölhető: {error}",
+      "accessDeniedPrivileged": "A Windows megtagadta a(z) „{name}” szolgáltatás törlését. A szolgáltatást a Windows vagy egy biztonsági szoftver védheti."
+    }
+  },
+  "copied": { "name": "szolgáltatásnév" },
+  "column": { "display": "Szolgáltatás", "startType": "Indítás típusa", "description": "Leírás" },
+  "loading": "Szolgáltatások beolvasása…",
+  "noMatch": "Nincs megfelelő szolgáltatás",
+  "clearFilter": "Szűrők törlése",
+  "summary": "{running} / {total} fut",
+  "manageHint": "Többnyire emelt jogosultságú szolgáltatás vagy rendszergazda szükséges.",
+  "packaged": {
+    "title": "Módosítja az indítás típusát a beállításjegyzékben?",
+    "body": "A Windows megtagadta a(z) „{name}” csomagolt szolgáltatás indítási típusának módosítását. Az Argus a szolgáltatás beállításjegyzékbeli kulcsába mentheti a(z) „{type}” értéket.\n\nA szolgáltatáslista jelzi, ha a Windows újraindítása szükséges. Egy alkalmazásfrissítés visszaállíthatja az előző indítási típust.",
+    "confirm": "Írás a beállításjegyzékbe",
+    "done": "Az indítás típusa mentve a beállításjegyzékbe."
+  },
+  "error": {
+    "accessDenied": "Hozzáférés megtagadva a(z) „{name}” szolgáltatáshoz. Engedélyezze az emelt jogosultságú szolgáltatást a Beállításokban, vagy futtassa az Argust rendszergazdaként.",
+    "notFound": "A(z) {name} szolgáltatás nem található.",
+    "refused": "Az Argus nem módosíthatja a(z) {name} szolgáltatást.",
+    "serviceOutdated": "A(z) {name} szolgáltatás nem módosítható: hozzáférés megtagadva. Az emelt jogosultságú szolgáltatás verziója nem kompatibilis; frissítse, majd próbálja újra.",
+    "accessDeniedPrivileged": "A Windows megtagadta a(z) „{name}” szolgáltatás módosítását. A szolgáltatást a Windows vagy egy biztonsági szoftver védheti."
+  },
+  "failed": {
+    "start": "A(z) {name} szolgáltatás nem indítható: {error}",
+    "stop": "A(z) {name} szolgáltatás nem állítható le: {error}",
+    "restart": "A(z) {name} szolgáltatás nem indítható újra: {error}",
+    "startType": "A(z) {name} szolgáltatás indítási típusa nem módosítható: {error}"
+  },
+  "cause": {
+    "accessDenied": "Hozzáférés megtagadva. Engedélyezze az emelt jogosultságú szolgáltatást a Beállításokban, vagy futtassa az Argust rendszergazdaként.",
+    "notFound": "A szolgáltatás nem található.",
+    "refused": "Az Argus nem engedélyezi ezt a műveletet a szolgáltatáson.",
+    "serviceOutdated": "Hozzáférés megtagadva. Az emelt jogosultságú szolgáltatás verziója nem kompatibilis; frissítse, majd próbálja újra.",
+    "accessDeniedPrivileged": "A Windows megtagadta a műveletet. A szolgáltatást a Windows vagy egy biztonsági szoftver védheti."
+  }
+}

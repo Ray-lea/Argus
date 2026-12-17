@@ -1,0 +1,55 @@
+{
+  "updated": "Az Argus a(z) {version} verzióra frissült.",
+  "whatsNew": "Újdonságok",
+  "readyToast": "Az Argus {version} telepítésre kész",
+  "availableToast": "Elérhető az Argus {version}",
+  "view": "Megtekintés",
+  "openDialog": "Újdonságok megtekintése",
+  "button": {
+    "title": "Az Argus {version} elkészült. Kattintson az újdonságok megtekintéséhez és a telepítéshez",
+    "availableTitle": "Elérhető az Argus {version}. Kattintson az újdonságok megtekintéséhez",
+    "downloadingTitle": "Az Argus {version} letöltése folyamatban. Utána telepíthető. Kattintson az újdonságok megtekintéséhez"
+  },
+  "badge": { "ready": "{version} telepítése", "available": "Új verzió: {version}" },
+  "menu": { "view": "Újdonságok megtekintése", "dismiss": "Ne emlékeztessen erre a verzióra" },
+  "dialog": {
+    "ready": "Az Argus {version} elkészült",
+    "available": "Elérhető az Argus {version}",
+    "downloading": "Az Argus {version} letöltése",
+    "installing": "A telepítő indítása",
+    "installed": "Az Argus {version} újdonságai",
+    "current": "Jelenlegi verzió",
+    "previous": "Frissítés előtt",
+    "next": "Új verzió",
+    "stable": "Stabil",
+    "beta": "Béta",
+    "released": "Kiadás: {date}",
+    "verified": "Aláírás ellenőrizve",
+    "source": "Forrás: {source}",
+    "progress": "{received} / {total} letöltve",
+    "changes": { "one": "{count} változás", "other": "{count} változás" },
+    "expandAll": "Az összes kibontása",
+    "collapseAll": "Az összes összecsukása",
+    "earlier": "A korábbi verziók kiadási megjegyzései a GitHubon találhatók.",
+    "empty": "Nincs megjeleníthető kiadási megjegyzés; tekintse meg a kiadásokat a GitHubon.",
+    "language": "E kiadási megjegyzések egy része csak kínaiul érhető el.",
+    "hint": "A telepítéshez rendszergazdai engedély szükséges. Az Argus rövid időre bezárul, majd a telepítés után ugyanazon az oldalon nyílik meg.",
+    "portable": "A hordozható verzió nem frissül automatikusan. Töltse le az új verziót a kiadási oldalról.",
+    "github": "Megtekintés a GitHubon",
+    "install": "Újraindítás és frissítés",
+    "starting": "Indítás…",
+    "download": "Letöltés",
+    "later": "Később",
+    "close": "Bezárás"
+  },
+  "service": {
+    "title": "Frissíti az emelt jogosultságú szolgáltatást?",
+    "body": "Az emelt jogosultságú szolgáltatás verziója {serviceVersion}, amely nem egyezik az Argus {version} verziójával. Egyes funkciók nem működhetnek. A frissítéshez rendszergazdai engedély szükséges.",
+    "bodyOlder": "Az emelt jogosultságú szolgáltatás régebbi verziója nem kompatibilis az Argus {version} verziójával. Frissítéséig a rendszergazdai jogosultságot igénylő műveletek (rendszergazdák vagy más fiókok folyamatainak befejezése, rendszerszolgáltatások kezelése, hálózati kapcsolatok lezárása stb.) nem végezhetők el, és a szolgáltatás adatai, például a folyamatonkénti hálózati forgalom nem jelennek meg. A frissítéshez rendszergazdai engedély szükséges.",
+    "confirm": "Szolgáltatás frissítése"
+  },
+  "notification": {
+    "ready": "A frissítés letöltve, aláírása ellenőrizve. Kattintson az újdonságok megtekintéséhez és a telepítéshez.",
+    "available": "A hordozható verzió a kiadási oldalról letöltött új verzióval frissíthető. Kattintson az újdonságok megtekintéséhez."
+  }
+}

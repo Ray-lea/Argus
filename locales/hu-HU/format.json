@@ -1,0 +1,14 @@
+{
+  "missing": "—",
+  "uptime": {
+    "days": "{days} n {hours} ó",
+    "hours": "{hours} ó {minutes} p",
+    "minutes": "{minutes} p {seconds} mp"
+  },
+  "uptimeExact": "{days}<u>n</u> {clock}",
+  "sinceBoot": "A rendszer indításakor",
+  "monthDay": "{month} {day}.",
+  "monthNames": "jan. febr. márc. ápr. máj. jún. júl. aug. szept. okt. nov. dec.",
+  "dateTime": "{date} {time}",
+  "range": { "times": "{from} – {to}", "dates": "{from} – {to}" }
+}

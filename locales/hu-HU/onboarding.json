@@ -1,0 +1,119 @@
+{
+  "skip": "Kihagyás",
+  "back": "Vissza",
+  "next": "Tovább",
+  "finish": "Kezdés",
+  "saveFailed": "A beállítás nem menthető: {error}",
+  "welcome": {
+    "title": "Üdvözli az Argus",
+    "body": "Az Argus modern Windows-feladatkezelő. Folyamatokat, teljesítményt, szolgáltatásokat, indítási alkalmazásokat és hálózati kapcsolatokat mutat, erőforrás-előzményeket rögzít. Az alapbeállítások lépései kihagyhatók; később minden módosítható a Beállításokban.",
+    "language": "Nyelv"
+  },
+  "portable": {
+    "title": "Ez a hordozható verzió",
+    "update": "Nincs alkalmazáson belüli frissítés: az új verziókat kézzel kell letölteni és lecserélni",
+    "shortcuts": "Nincs Start menübeli parancsikon vagy eltávolítási bejegyzés",
+    "service": "Az emelt jogosultságú szolgáltatás és a Feladatkezelő helyettesítése nem frissül automatikusan",
+    "advice": "Mindennapi használatra a telepített verzió ajánlott.",
+    "website": "Letöltés a weboldalról",
+    "github": "Letöltés a GitHubról"
+  },
+  "display": {
+    "title": "Megjelenítés és frissítés",
+    "body": "Válassza ki a navigáció helyét, az animációkat és a frissítési időközt.",
+    "nav": "Navigáció helye",
+    "navHint": "Az oldalsó panel alapértelmezés szerint csak ikonokat mutat; kibontva az oldalnevek is láthatók.",
+    "motion": "Felületi animációk",
+    "motionHint": "Átmenetek oldalváltáskor, illetve menük és párbeszédpanelek megnyitásakor.",
+    "chart": "Diagramanimációk",
+    "chartHint": "A magasabb képkockasebesség folyamatosabb, de több erőforrást igényel.",
+    "interval": "Frissítési időköz",
+    "intervalHint": "Rövidebb időközzel frissebbek az adatok, de maga az Argus is több erőforrást használ."
+  },
+  "background": {
+    "title": "Működés a háttérben",
+    "body": "Az Argus az értesítési területen maradhat, rögzítheti az előzményeket és alkalmazhatja a szabályokat, hogy szükség esetén kéznél legyen.",
+    "autostart": "Indítás a Windowsba bejelentkezéskor",
+    "autostartHint": "Csendben, ablak nélkül indul az értesítési területen.",
+    "closeToTray": "Bezáráskor maradjon az értesítési területen",
+    "closeToTrayHint": "Kikapcsolva az ablak bezárása kilépteti az Argust.",
+    "hotkey": "A(z) {hotkey} bármikor megjeleníti vagy elrejti az Argust; a Beállításokban módosítható.",
+    "hotkeyOff": "Az Argus megjelenítésének és elrejtésének billentyűparancsa ki van kapcsolva. A Beállításokban újra bekapcsolható.",
+    "hotkeyTaken": "A(z) {shortcut} kombinációt a Windows vagy más alkalmazás használja (esetleg egy másik futó Argus). Válasszon másik kombinációt a Beállításokban.",
+    "hotkeyProblem": "{problem} A billentyűparancs a Beállításokban módosítható."
+  },
+  "components": {
+    "title": "Értesítési terület és figyelők",
+    "body": "A rendszer állapota az ablak megnyitása nélkül is látható: az értesítési terület, a tálca és az asztal is mutathat élő értékeket.",
+    "trayHint": "Az alkalmazásikon kivételével minden stílus élő CPU-használatot mutat.",
+    "taskbarHint": "A tálcán tartja a CPU-, memória- és egyéb értékeket.",
+    "desktopHint": "Egy kis asztali ablakban jeleníti meg az értékeket.",
+    "more": "Az értékek, stílusok és küszöbértékek az Összetevők oldalon választhatók ki."
+  },
+  "update": {
+    "title": "Naprakész alkalmazás",
+    "body": "Az Argus a GitHub Releases oldalról szerzi be az új verziókat. A telepítők aláírását ellenőrzi, és megerősítés nélkül semmit nem telepít.",
+    "check": "Frissítések automatikus keresése",
+    "checkHint": "Körülbelül egy perccel az indítás után, majd naponta egyszer.",
+    "notifyHint": "Windows-értesítést használ, ha az Argus rejtett vagy inaktív.",
+    "channel": "Frissítési csatorna",
+    "stable": "Stabil",
+    "beta": "Béta",
+    "betaHint": "A Béta az előzetes kiadásokat is megkapja: korábban érkező új funkciók, esetleg kisebb stabilitással.",
+    "route": "Letöltési forrás",
+    "routeAuto": "Automatikus",
+    "routeDirect": "Csak GitHub",
+    "routeProxy": "Csak GitHub-proxy",
+    "proxyNotice": "A GitHub-proxykat harmadik felek üzemeltetik; láthatják a számítógép IP-címét és a letöltött fájlokat. A telepítők aláírásának és verziójának ellenőrzése kötelező.",
+    "unavailable": "Ez a verzió nem tudja önmagát frissíteni."
+  },
+  "privilege": {
+    "title": "Emelt jogosultságú szolgáltatás (választható)",
+    "body": "Az Argus alapértelmezés szerint általános jogosultsággal fut, ezért egyes rendszerfolyamatok adatait nem olvashatja, és azokat nem fejezheti be vagy módosíthatja. A választható emelt jogosultságú szolgáltatás SYSTEM-ként fut a háttérben. Segítségével az Argus képes:",
+    "bodyElevated": "Az Argus rendszergazdaként fut, így a folyamatkezeléshez nincs szüksége az emelt jogosultságú szolgáltatásra; a kernelszintű érzékelőkhöz és a Feladatkezelő helyettesítéséhez továbbra is szükséges. A választható szolgáltatás SYSTEM-ként fut a háttérben. Segítségével az Argus képes:",
+    "features": {
+      "end": "Más felhasználók folyamatainak befejezésére, felfüggesztésére és folytatására (a kritikus rendszerfolyamatok kivételével)",
+      "tune": "Prioritás és hatékonysági mód beállítására (szabályokkal is), valamint I/O- és memóriaprioritás módosítására",
+      "inspect": "Fájlfoglalások, folyamatonkénti hálózati és lemezforgalom, valamint lemezek SMART-adatainak megjelenítésére",
+      "control": "Windows-szolgáltatások vezérlésére és törlésére, hálózati kapcsolatok lezárására",
+      "sensors": "Hozzáférés biztosítására a kernelszintű érzékelőkhöz (az illesztőprogram külön engedélyezendő)"
+    },
+    "risk": "Az engedély a jelenlegi Windows-fiókhoz tartozik: bármely, alatta futó program használhatja ezeket a funkciókat, ami részleges rendszergazdai jogosultságnak felel meg. Csak saját használatú fiókra telepítse.",
+    "later": "A telepítéshez rendszergazdai engedély szükséges. A lépés kihagyható; később a Beállítások → Engedélyek oldalon telepíthető vagy eltávolítható.",
+    "replace": "A következő lépések a kernelszintű érzékelőket és a Feladatkezelő helyettesítését kínálják fel.",
+    "manage": "A részletek, a frissítés és az újratelepítés a Beállítások → Engedélyek oldalon érhetők el."
+  },
+  "sensors": {
+    "title": "Kernelszintű érzékelők (választható)",
+    "body": "A processzor belső érzékelőiből olvassa ki a hőmérsékleti és fogyasztási adatokat.",
+    "install": "A PawnIO telepítésekor vagy indításakor rendszergazdai engedélyt kér.",
+    "checking": "Állapot ellenőrzése",
+    "enabled": "Engedélyezve",
+    "disabled": "Nincs engedélyezve",
+    "needsService": "Előbb telepítse és indítsa el az emelt jogosultságú szolgáltatást. A meglévő, de nem kapcsolódó szolgáltatás a Beállításokban frissíthető.",
+    "configureService": "Szolgáltatás beállítása",
+    "enable": "Kernelszintű érzékelők engedélyezése",
+    "later": "Alapértelmezés szerint ki van kapcsolva. A Tovább gombbal kihagyható; később a Beállítások → Engedélyek oldalon engedélyezhető.",
+    "manage": "Az értékek a Teljesítmény oldalon láthatók, az érzékelők a Beállítások → Engedélyek oldalon kapcsolhatók ki. A kikapcsolás nem távolítja el a közösen használt illesztőprogramot."
+  },
+  "taskManager": {
+    "title": "Feladatkezelő helyettesítése (választható)",
+    "body": "Bekapcsolva a Ctrl+Shift+Esc, a tálca helyi menüjének Feladatkezelő parancsa és a Feladatkezelő egyéb indítási módjai az Argust nyitják meg.",
+    "scope": "A beállítás az egész számítógépre érvényes; más fiókokban továbbra is a Windows Feladatkezelő nyílik meg. Ha az Argus nem indítható, helyette a Windows Feladatkezelő nyílik meg.",
+    "undo": "Bármikor kikapcsolható a Beállítások → Engedélyek oldalon, és egy önálló helyreállító eszköz akkor is működik, ha a felület vagy a szolgáltatás nem futtatható.",
+    "later": "A bekapcsoláshoz rendszergazdai engedély szükséges. Kihagyható, és később a Beállítások → Engedélyek oldalon bekapcsolható.",
+    "needsService": "A helyettesítés az emelt jogosultságú szolgáltatásra épül; előbb telepítse és indítsa el a szolgáltatás lépésében."
+  },
+  "tips": {
+    "title": "Minden készen áll",
+    "body": "Néhány lehetőség a gyorsabb használathoz:",
+    "pages": "{keys} vagy {cycle}: oldalváltás; {search}: keresés az aktuális oldalon",
+    "menu": "Jobb kattintás egy folyamaton: befejezés, prioritás módosítása, hatékonysági mód vagy szabály hozzáadása; Ctrl + kattintás vagy Shift + kattintás: több folyamat kijelölése közös műveletekhez",
+    "pick": "Húzza a jobb felső célkeresztgombot egy ablakra a folyamatának megkereséséhez",
+    "drop": "Húzzon egy fájlt vagy mappát az ablakra az azt használó folyamatok megkereséséhez",
+    "history": "Az Előzmények oldal rögzíti az erőforrás-használatot és az adott pillanat legaktívabb folyamatait; a folyamat helyi menüjének Folyamat megfigyelése parancsa folyamatosan rögzíti a program értékeit",
+    "ai": "A Beállítások → AI-hozzáférés bekapcsolásával a számítógép AI-kliensei MCP-n keresztül olvashatják a folyamatokat, teljesítményt és előzményeket",
+    "reopen": "Ez az útmutató bármikor újra megnyitható a Névjegy oldalról."
+  },
+  "administrator": "Az Argus automatikus rendszergazdai futtatásának engedélyezése más felhasználók folyamatainak és indítási elemeinek kezeléséhez. Alapértelmezés szerint kikapcsolva; az első engedélyezéskor a Windows jóváhagyást kér."
+}

@@ -1,0 +1,52 @@
+{
+  "filter": {
+    "all": { "label": "Összes" },
+    "listen": { "label": "Figyelő" },
+    "established": { "label": "Létrejött" }
+  },
+  "protocolFilter": { "tcp": "TCP", "tcp6": "TCPv6", "udp": "UDP", "udp6": "UDPv6" },
+  "state": {
+    "listen": "Figyelő",
+    "established": "Létrejött",
+    "synSent": "SYN elküldve",
+    "synReceived": "SYN fogadva",
+    "finWait1": "Lezárás",
+    "finWait2": "Lezárás",
+    "closeWait": "Várakozás lezárásra",
+    "closing": "Lezárás",
+    "lastAck": "Lezárás",
+    "timeWait": "Időzített várakozás",
+    "closed": "Lezárva"
+  },
+  "menu": {
+    "end": "{name} befejezése",
+    "close": "Kapcsolat lezárása",
+    "copyLocal": "Helyi cím másolása",
+    "copyRemote": "Távoli cím másolása"
+  },
+  "copied": { "local": "helyi cím", "remote": "távoli cím" },
+  "search": "Port, cím vagy folyamat, pl. 8080",
+  "column": {
+    "process": "Folyamat",
+    "protocol": "Protokoll",
+    "localAddress": "Helyi cím",
+    "localPort": "Helyi port",
+    "remoteAddress": "Távoli cím",
+    "remotePort": "Távoli port"
+  },
+  "exited": "Kilépett",
+  "unowned": "Nincs tulajdonos folyamat",
+  "loading": "Kapcsolatok beolvasása…",
+  "noMatch": "Nincs megfelelő kapcsolat",
+  "noMatchPort": "Nincs megfelelő kapcsolat: egyetlen program sem használja ezt a portot: {port}",
+  "clearFilter": "Szűrők törlése",
+  "note": "A folyamathoz ugráshoz kattintson duplán a kapcsolatra.",
+  "close": {
+    "failed": "A kapcsolat nem zárható le: {local} → {remote}. {error}",
+    "error": {
+      "accessDenied": "Hozzáférés megtagadva. Kapcsolja be az emelt jogosultságú szolgáltatást a Beállításokban, vagy futtassa az Argust rendszergazdaként.",
+      "accessDeniedPrivileged": "A Windows rendszergazdai jogosultsággal is megtagadta a műveletet.",
+      "serviceOutdated": "Hozzáférés megtagadva. Az emelt jogosultságú szolgáltatás verziója nem kompatibilis; frissítse a szolgáltatást, majd próbálja újra."
+    }
+  }
+}

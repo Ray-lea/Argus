@@ -1,0 +1,288 @@
+{
+  "endAll": "Az összes befejezése",
+  "end": {
+    "title": "Befejezi a(z) {name} folyamatot?",
+    "body": "PID {pid}. A nem mentett adatok elvesznek.",
+    "done": "{name} befejezve.",
+    "failed": "{name} nem fejezhető be. {error}",
+    "error": {
+      "accessDenied": "Hozzáférés megtagadva. Kapcsolja be az emelt jogosultságú szolgáltatást a Beállításokban, vagy futtassa az Argust rendszergazdaként. A védett folyamatok így sem feltétlenül fejezhetők be.",
+      "accessDeniedPrivileged": "A Windows rendszergazdai jogosultsággal is megtagadta a műveletet. A folyamatot a Windows vagy egy biztonsági szoftver védheti.",
+      "notFound": "A folyamat már kilépett.",
+      "critical": "Ez kritikus rendszerfolyamat. Befejezése a Windows összeomlását okozná, ezért a művelet le lett tiltva.",
+      "refused": "Az Argus nem engedélyezi ennek a folyamatnak a befejezését.",
+      "serviceOutdated": "Hozzáférés megtagadva. Az emelt jogosultságú szolgáltatás verziója nem kompatibilis; frissítse, majd próbálja újra.",
+      "criticalityUnknown": "Az Argus nem tudta ellenőrizni, hogy ez kritikus rendszerfolyamat-e, ezért letiltotta a műveletet."
+    }
+  },
+  "endGroup": {
+    "body": {
+      "one": "A(z) {name} alkalmazás {count} folyamata befejeződik. A nem mentett adatok elvesznek.",
+      "other": "A(z) {name} alkalmazás mind a(z) {count} folyamata befejeződik. A nem mentett adatok elvesznek."
+    },
+    "done": {
+      "one": "A(z) {name} alkalmazás {count} folyamata befejezve.",
+      "other": "A(z) {name} alkalmazás {count} folyamata befejezve."
+    },
+    "partial": "{error} ({count} nem fejeződött be)"
+  },
+  "endTree": {
+    "title": "Leállítja a(z) {name} folyamatfáját?",
+    "body": {
+      "one": "A(z) {pid} PID és gyermekfolyamata befejeződik. A nem mentett adatok elvesznek.",
+      "other": "A(z) {pid} PID és {count} gyermekfolyamata befejeződik. A nem mentett adatok elvesznek."
+    },
+    "bodyAlone": "A(z) {pid} PID nem rendelkezik gyermekfolyamatokkal. Csak ez a folyamat fejeződik be.",
+    "done": { "one": "{count} folyamat befejezve.", "other": "{count} folyamat befejezve." },
+    "partial": {
+      "one": "{count} folyamat befejezve; {failed} nem fejezhető be (hozzáférés megtagadva vagy már kilépett).",
+      "other": "{count} folyamat befejezve; {failed} nem fejezhető be (hozzáférés megtagadva vagy már kilépett)."
+    },
+    "unchecked": "{count} folyamat befejezve; {failed} nem fejeződött be, ebből {unchecked} kritikussága nem ellenőrizhető.",
+    "failed": "A(z) {name} folyamatfája nem állítható le. {error}"
+  },
+  "priority": {
+    "confirmTitle": "Valós idejű prioritást állít be a(z) {name} folyamathoz?",
+    "confirmBody": "A valós idejű folyamatok a rendszerfeladatok előtt futnak. Ha egy ilyen folyamat az összes processzoridőt felhasználja, az egér és a billentyűzet nem reagálhat.",
+    "confirm": "Valós idejű beállítása",
+    "failed": "A(z) {name} prioritása nem módosítható. {error}",
+    "downgraded": "A valós idejű prioritáshoz rendszergazdai jogosultság szükséges, ezért helyette Magas lett beállítva.",
+    "partial": {
+      "one": "{count} folyamat prioritása módosítva; {failed} nem módosítható (hozzáférés megtagadva vagy már kilépett).",
+      "other": "{count} folyamat prioritása módosítva; {failed} nem módosítható (hozzáférés megtagadva vagy már kilépett)."
+    },
+    "done": "A(z) {name} prioritása beállítva: „{priority}”.",
+    "error": {
+      "accessDenied": "Hozzáférés megtagadva. Kapcsolja be az emelt jogosultságú szolgáltatást a Beállításokban, vagy futtassa az Argust rendszergazdaként. A védett folyamatok így is megakadályozhatják a prioritás módosítását.",
+      "accessDeniedPrivileged": "A Windows rendszergazdai jogosultsággal is megtagadta a módosítást. A folyamatot a Windows vagy egy biztonsági szoftver védheti.",
+      "refused": "Az Argus nem engedélyezi ezt a módosítást ennél a folyamatnál.",
+      "serviceOutdated": "Hozzáférés megtagadva. Az emelt jogosultságú szolgáltatás verziója nem kompatibilis; frissítse, majd próbálja újra."
+    }
+  },
+  "ioPriority": {
+    "failed": "A(z) {name} I/O-prioritása nem módosítható. {error}",
+    "error": {
+      "accessDenied": "Hozzáférés megtagadva. Kapcsolja be az emelt jogosultságú szolgáltatást a Beállításokban, vagy futtassa az Argust rendszergazdaként. A védett folyamatok így is megakadályozhatják az I/O-prioritás módosítását.",
+      "accessDeniedPrivileged": "A Windows rendszergazdai jogosultsággal is megtagadta a módosítást. A folyamatot a Windows vagy egy biztonsági szoftver védheti.",
+      "refused": "Az Argus nem engedélyezi ezt a módosítást ennél a folyamatnál.",
+      "serviceOutdated": "Hozzáférés megtagadva. Az emelt jogosultságú szolgáltatás verziója nem kompatibilis; frissítse, majd próbálja újra.",
+      "notFound": "{name} már kilépett."
+    },
+    "partial": {
+      "one": "{count} folyamat I/O-prioritása módosítva; {failed} nem módosítható: {error}",
+      "other": "{count} folyamat I/O-prioritása módosítva; {failed} nem módosítható: {error}"
+    },
+    "done": "A(z) {name} I/O-prioritása beállítva: „{priority}”."
+  },
+  "memoryPriority": {
+    "failed": "A(z) {name} memóriaprioritása nem módosítható. {error}",
+    "error": {
+      "accessDenied": "Hozzáférés megtagadva. Kapcsolja be az emelt jogosultságú szolgáltatást a Beállításokban, vagy futtassa az Argust rendszergazdaként; a védett folyamatok így is elérhetetlenek lehetnek.",
+      "accessDeniedPrivileged": "A Windows rendszergazdai jogosultsággal is megtagadta a módosítást. A folyamatot a Windows vagy egy biztonsági szoftver védheti.",
+      "refused": "Az Argus nem engedélyezi ezt a módosítást ennél a folyamatnál.",
+      "serviceOutdated": "Hozzáférés megtagadva. Az emelt jogosultságú szolgáltatás verziója nem kompatibilis; frissítse, majd próbálja újra.",
+      "notFound": "{name} már kilépett."
+    },
+    "partial": {
+      "one": "{count} folyamat memóriaprioritása módosítva; {failed} nem módosítható: {error}",
+      "other": "{count} folyamat memóriaprioritása módosítva; {failed} nem módosítható: {error}"
+    },
+    "done": "A(z) {name} memóriaprioritása beállítva: „{priority}”."
+  },
+  "cpuSets": {
+    "failed": "A(z) {name} futtatási magjai nem módosíthatók. {error}",
+    "error": {
+      "accessDenied": "Hozzáférés megtagadva. Kapcsolja be az emelt jogosultságú szolgáltatást a Beállításokban, vagy futtassa az Argust rendszergazdaként. A védett folyamatok így is megakadályozhatják a módosítást.",
+      "accessDeniedPrivileged": "A Windows rendszergazdai jogosultsággal is megtagadta a módosítást. A folyamatot a Windows vagy egy biztonsági szoftver védheti.",
+      "refused": "Az Argus nem engedélyezi ezt a módosítást ennél a folyamatnál.",
+      "serviceOutdated": "Hozzáférés megtagadva. Az emelt jogosultságú szolgáltatás verziója nem kompatibilis; frissítse, majd próbálja újra.",
+      "notFound": "{name} már kilépett."
+    },
+    "partial": {
+      "one": "{count} folyamat magjai módosítva; {failed} nem módosítható: {error}",
+      "other": "{count} folyamat magjai módosítva; {failed} nem módosítható: {error}"
+    },
+    "done": "A(z) {name} alapértelmezett magjai beállítva: „{priority}”."
+  },
+  "efficiency": {
+    "on": {
+      "failed": "A(z) {name} hatékonysági módja nem kapcsolható be. {error}",
+      "partial": {
+        "one": "{count} folyamat hatékonysági módja bekapcsolva; {failed} nem módosítható (hozzáférés megtagadva vagy már kilépett).",
+        "other": "{count} folyamat hatékonysági módja bekapcsolva; {failed} nem módosítható (hozzáférés megtagadva vagy már kilépett)."
+      },
+      "done": "A(z) {name} hatékonysági módja bekapcsolva."
+    },
+    "off": {
+      "failed": "A(z) {name} hatékonysági módja nem kapcsolható ki. {error}",
+      "partial": {
+        "one": "{count} folyamat hatékonysági módja kikapcsolva; {failed} nem módosítható (hozzáférés megtagadva vagy már kilépett).",
+        "other": "{count} folyamat hatékonysági módja kikapcsolva; {failed} nem módosítható (hozzáférés megtagadva vagy már kilépett)."
+      },
+      "done": "A(z) {name} hatékonysági módja kikapcsolva."
+    },
+    "error": {
+      "accessDenied": "Hozzáférés megtagadva. Kapcsolja be az emelt jogosultságú szolgáltatást a Beállításokban, vagy futtassa az Argust rendszergazdaként. A védett folyamatok így is megakadályozhatják a hatékonysági mód módosítását.",
+      "accessDeniedPrivileged": "A Windows rendszergazdai jogosultsággal is megtagadta a módosítást. A folyamatot a Windows vagy egy biztonsági szoftver védheti.",
+      "refused": "Az Argus nem engedélyezi ezt a módosítást ennél a folyamatnál.",
+      "serviceOutdated": "Hozzáférés megtagadva. Az emelt jogosultságú szolgáltatás verziója nem kompatibilis; frissítse, majd próbálja újra."
+    }
+  },
+  "suspend": {
+    "title": "Felfüggeszti a(z) {name} folyamatot?",
+    "body": "A(z) {pid} PID összes szála leáll a folytatásig. Ablakai nem reagálnak, hálózati kapcsolatai túlléphetik az időkorlátot; egyes programok (játékok, csalás elleni vagy önvédelmi funkcióval rendelkező alkalmazások) hibásan működhetnek.",
+    "bodyGroup": {
+      "one": "A(z) {name} alkalmazás {count} folyamata leáll a folytatásig. Ablakai nem reagálnak, hálózati kapcsolatai túlléphetik az időkorlátot; egyes programok (játékok, csalás elleni vagy önvédelmi funkcióval rendelkező alkalmazások) hibásan működhetnek.",
+      "other": "A(z) {name} alkalmazás mind a(z) {count} folyamata leáll a folytatásig. Ablakaik nem reagálnak, hálózati kapcsolataik túlléphetik az időkorlátot; egyes programok (játékok, csalás elleni vagy önvédelmi funkcióval rendelkező alkalmazások) hibásan működhetnek."
+    },
+    "confirm": "Felfüggesztés",
+    "error": {
+      "accessDenied": "Hozzáférés megtagadva. Kapcsolja be az emelt jogosultságú szolgáltatást a Beállításokban, vagy futtassa az Argust rendszergazdaként; a védett folyamatok így is elérhetetlenek lehetnek.",
+      "accessDeniedPrivileged": "A Windows rendszergazdai jogosultsággal is megtagadta a műveletet. A folyamatot a Windows vagy egy biztonsági szoftver védheti.",
+      "refused": "Ez rendszerfolyamat, a Windows által befagyasztott folyamat, vagy felfüggesztése miatt a képernyő vagy az Argus nem reagálna.",
+      "serviceOutdated": "Hozzáférés megtagadva. Az emelt jogosultságú szolgáltatás verziója nem kompatibilis; frissítse, majd próbálja újra.",
+      "critical": "A(z) {name} kritikus rendszerfolyamat. Felfüggesztése miatt a Windows nem reagálna, ezért a művelet le lett tiltva.",
+      "stillSuspended": "A(z) {name} még felfüggesztett lehet: egyes szálak nem folytathatók, vagy az állapotuk nem olvasható. Próbálja újra."
+    },
+    "on": {
+      "failed": "{name} nem függeszthető fel. {error}",
+      "partial": {
+        "one": "{count} folyamat felfüggesztve; {failed} nem függeszthető fel: {error}",
+        "other": "{count} folyamat felfüggesztve; {failed} nem függeszthető fel: {error}"
+      },
+      "done": "{name} felfüggesztve."
+    },
+    "off": {
+      "failed": "{name} nem folytatható. {error}",
+      "partial": {
+        "one": "{count} folyamat folytatva; {failed} nem folytatható: {error}",
+        "other": "{count} folyamat folytatva; {failed} nem folytatható: {error}"
+      },
+      "done": "{name} folytatva."
+    }
+  },
+  "ruleScope": {
+    "title": "Minden ilyen nevű folyamathoz hozzáadja a szabályt?",
+    "body": "A szabályok a(z) {name} végrehajthatófájl-névre illeszkednek. A szabály minden ilyen nevű folyamatra érvényes lesz, a gazdafolyamattól és telepítési úttól függetlenül.",
+    "confirm": "Tovább a szabály beállításaihoz"
+  },
+  "copied": "Másolva: {what}.",
+  "staleProcess": "A folyamatpéldány adatai elavultak. Frissítsen, majd próbálja újra.",
+  "copyWhat": {
+    "path": "elérési út",
+    "name": "név",
+    "windowTitle": "ablakcím",
+    "imageName": "lemezkép neve",
+    "commandLine": "parancssor",
+    "details": "részletek",
+    "version": "verziószám"
+  },
+  "dump": {
+    "writing": "A(z) {name} memóriaképfájljának létrehozása…",
+    "done": "A(z) {name} memóriaképfájlja létrehozva",
+    "failed": "A(z) {name} memóriaképfájlja nem hozható létre. {error}",
+    "error": {
+      "accessDenied": "Hozzáférés megtagadva: {name}. A memóriaképfájl létrehozásához futtassa az Argust rendszergazdaként; védett folyamatról nem készíthető memóriakép.",
+      "accessDeniedPrivileged": "A(z) {name} folyamatot a Windows védi, ezért nem készíthető memóriaképfájl.",
+      "notFound": "{name} már kilépett.",
+      "refused": "A(z) {name} memóriaképfájlja nem hozható létre."
+    }
+  },
+  "debug": {
+    "title": "Hibakeresést indít a(z) {name} folyamaton?",
+    "body": "A(z) {debugger} a(z) {pid} PID-hez csatlakozik. A folyamat a hibakeresés alatt szünetelhet, a végén pedig kiléphet; a nem mentett adatok elvesznek.",
+    "started": "A(z) {debugger} elindítva ehhez: {name}.",
+    "failed": "A(z) {name} hibakeresése nem indítható. {error}",
+    "error": {
+      "accessDenied": "Hozzáférés megtagadva: {name}. A hibakereséshez futtassa az Argust rendszergazdaként; védett folyamat nem hibakereshető.",
+      "accessDeniedPrivileged": "A(z) {name} folyamatot a Windows védi, ezért nem hibakereshető.",
+      "notFound": "{name} már kilépett.",
+      "refused": "A(z) {name} nem hibakereshető: szüneteltetése alatt a képernyő vagy az Argus nem reagálna.",
+      "critical": "A(z) {name} kritikus rendszerfolyamat. Ha a hibakeresés végén kilép, a Windows összeomlik, ezért a művelet le lett tiltva.",
+      "criticalityUnknown": "Nem ellenőrizhető, hogy a(z) {name} kritikus rendszerfolyamat-e. A hibakeresés le lett tiltva."
+    }
+  },
+  "selection": {
+    "end": {
+      "title": {
+        "one": "Befejez {count} kijelölt folyamatot?",
+        "other": "Befejez {count} kijelölt folyamatot?"
+      },
+      "body": "Többek között: {names}. A nem mentett adatok elvesznek.",
+      "done": { "one": "{count} folyamat befejezve.", "other": "{count} folyamat befejezve." }
+    },
+    "suspend": {
+      "title": {
+        "one": "Felfüggeszt {count} kijelölt folyamatot?",
+        "other": "Felfüggeszt {count} kijelölt folyamatot?"
+      },
+      "body": "Többek között: {names}. A folytatásig leállnak. Ablakaik nem reagálnak, hálózati kapcsolataik túlléphetik az időkorlátot; egyes programok (játékok, csalás elleni vagy önvédelmi funkcióval rendelkező alkalmazások) hibásan működhetnek.",
+      "on": {
+        "failed": "A kijelölt folyamatok nem függeszthetők fel. {error}",
+        "done": { "one": "{count} folyamat felfüggesztve.", "other": "{count} folyamat felfüggesztve." }
+      },
+      "off": {
+        "failed": "A kijelölt folyamatok nem folytathatók. {error}",
+        "done": { "one": "{count} folyamat folytatva.", "other": "{count} folyamat folytatva." }
+      }
+    },
+    "priority": {
+      "confirmTitle": {
+        "one": "Valós idejű prioritást állít be {count} kijelölt folyamathoz?",
+        "other": "Valós idejű prioritást állít be {count} kijelölt folyamathoz?"
+      },
+      "failed": "A kijelölt folyamatok prioritása nem módosítható. {error}",
+      "done": {
+        "one": "{count} folyamat prioritása beállítva: „{priority}”.",
+        "other": "{count} folyamat prioritása beállítva: „{priority}”."
+      }
+    },
+    "ioPriority": {
+      "failed": "A kijelölt folyamatok I/O-prioritása nem módosítható. {error}",
+      "done": {
+        "one": "{count} folyamat I/O-prioritása beállítva: „{priority}”.",
+        "other": "{count} folyamat I/O-prioritása beállítva: „{priority}”."
+      }
+    },
+    "memoryPriority": {
+      "failed": "A kijelölt folyamatok memóriaprioritása nem módosítható. {error}",
+      "done": {
+        "one": "{count} folyamat memóriaprioritása beállítva: „{priority}”.",
+        "other": "{count} folyamat memóriaprioritása beállítva: „{priority}”."
+      }
+    },
+    "cpuSets": {
+      "failed": "A kijelölt folyamatok futtatási magjai nem módosíthatók. {error}",
+      "done": {
+        "one": "{count} folyamat alapértelmezett magjai beállítva: „{priority}”.",
+        "other": "{count} folyamat alapértelmezett magjai beállítva: „{priority}”."
+      }
+    },
+    "efficiency": {
+      "on": {
+        "failed": "A kijelölt folyamatok hatékonysági módja nem kapcsolható be. {error}",
+        "done": {
+          "one": "{count} folyamat hatékonysági módja bekapcsolva.",
+          "other": "{count} folyamat hatékonysági módja bekapcsolva."
+        }
+      },
+      "off": {
+        "failed": "A kijelölt folyamatok hatékonysági módja nem kapcsolható ki. {error}",
+        "done": {
+          "one": "{count} folyamat hatékonysági módja kikapcsolva.",
+          "other": "{count} folyamat hatékonysági módja kikapcsolva."
+        }
+      }
+    }
+  },
+  "window": {
+    "failed": "A(z) {name} ablaka nem vezérelhető. {error}",
+    "error": {
+      "accessDenied": "Hozzáférés megtagadva. Futtassa az Argust rendszergazdaként, majd próbálja újra.",
+      "accessDeniedPrivileged": "Az ablak rendszergazdai jogosultsággal is megtagadta a műveletet.",
+      "windowRejected": "Az ablak megtagadta a műveletet.",
+      "notFound": "Az ablak bezárult, vagy a folyamat kilépett.",
+      "refused": "Az Argus nem engedélyezi ennek az ablaknak a vezérlését."
+    }
+  }
+}

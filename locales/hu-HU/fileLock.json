@@ -1,0 +1,43 @@
+{
+  "title": "A fájlt használó folyamatok",
+  "intro": "Az ellenőrzéshez húzzon egy fájlt vagy mappát az ablakra.",
+  "dropZone": "Húzzon fájlokat vagy mappákat az ablakra, vagy",
+  "pickFile": "Fájl kiválasztása",
+  "pickFolder": "Mappa kiválasztása",
+  "recheck": "Újraellenőrzés",
+  "checking": "Ellenőrzés…",
+  "error": { "notFound": "A fájl vagy mappa nem található.", "failed": "Az ellenőrzés sikertelen: {error}" },
+  "none": "Nem található elérhető folyamat, amely ezeket a fájlokat használja.",
+  "found": {
+    "one": "{count} folyamat használja ezeket a fájlokat vagy mappákat.",
+    "other": "{count} folyamat használja ezeket a fájlokat vagy mappákat."
+  },
+  "kind": {
+    "service": "Szolgáltatás",
+    "explorer": "Fájlkezelő",
+    "console": "Konzol",
+    "critical": "Kritikus rendszerfolyamat"
+  },
+  "service": "{name} szolgáltatás",
+  "handleCount": { "one": "{count} leíró", "other": "{count} leíró" },
+  "showProcess": "Megjelenítés a Folyamatok között",
+  "end": "Feladat befejezése",
+  "checked": { "one": "{count} fájl ellenőrizve. {handles}", "other": "{count} fájl ellenőrizve. {handles}" },
+  "handles": {
+    "service": {
+      "one": "Az emelt jogosultságú szolgáltatás {count} leírót ellenőrzött.",
+      "other": "Az emelt jogosultságú szolgáltatás {count} leírót ellenőrzött."
+    },
+    "local": { "one": "{count} leíró helyben ellenőrizve.", "other": "{count} leíró helyben ellenőrizve." },
+    "unfinished": "A leírók lekérdezése nem fejeződött be."
+  },
+  "incomplete": "Az eredmények hiányosak. Nem elérhető folyamatok: {denied}; nem olvasható leírók: {skipped}; időtúllépések: {timeouts}. {limit}",
+  "limitReached": "A lekérdezés elérte a korlátot.",
+  "serviceHint": "További rendszerfolyamatok ellenőrzéséhez engedélyezze az emelt jogosultságú szolgáltatást a Beállításokban.",
+  "unchecked": {
+    "one": "{count} további fájl nem ellenőrizhető.",
+    "other": "{count} további fájl nem ellenőrizhető."
+  },
+  "truncated": "A mappában túl sok fájl található; csak az első {count} ellenőrzése történt meg.",
+  "footerHint": "A védett folyamatok fájlhasználata hiányozhat az eredményekből."
+}

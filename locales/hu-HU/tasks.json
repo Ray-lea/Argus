@@ -1,0 +1,79 @@
+{
+  "title": "Új feladat futtatása",
+  "description": "Alkalmazás, mappa vagy dokumentum megnyitása. Indítási argumentumok is megadhatók.",
+  "command": "Megnyitás",
+  "placeholder": "explorer.exe vagy alkalmazás elérési útja",
+  "browse": "Tallózás…",
+  "administrator": "Futtatás rendszergazdaként",
+  "administratorHint": "Indítás előtt a Windows engedélye szükséges.",
+  "standardHint": "Az új feladat általános jogosultsággal fog futni.",
+  "run": "Futtatás",
+  "running": "Indítás…",
+  "waiting": "Várakozás a Windowsra a feladat elindításához vagy az engedélykéréshez.",
+  "started": "Az új feladat indítási kérelme elküldve.",
+  "code": "Hibakód: {code}",
+  "explorer": {
+    "title": "A Windows Intéző újraindítása",
+    "restart": "Újraindítás",
+    "confirm": "Az asztal és a tálca rövid időre eltűnik. Ez érintheti az Intéző ablakait és a folyamatban lévő fájlműveleteket.",
+    "restarting": "A Windows Intéző újraindítása…",
+    "done": "A Windows Intéző újraindult. Az asztal és a tálca használatra kész.",
+    "recover": "A Windows Intéző futtatása",
+    "errorCode": "{error} ({code})",
+    "error": {
+      "stale": "A Windows Intéző kilépett vagy megváltozott. Frissítse a listát, majd próbálja újra.",
+      "unsupported": "Ez az Intéző-példány nem támogatja a biztonságos újraindítást. Nem lett bezárva.",
+      "permission": "A jelenlegi asztal Intézője nem érhető el. Nem lett bezárva.",
+      "prepare": "Az Intéző újraindítási környezete nem készíthető elő. Nem lett bezárva.",
+      "shutdown": "A Windows Intéző újraindítása nem fejeződött be. Próbálja újra rövidesen.",
+      "restore": "A Windows Intéző nem állt helyre. Újbóli megnyitásához válassza „A Windows Intéző futtatása” lehetőséget.",
+      "busy": "A Windows Intéző újraindítása már folyamatban van. Próbálja újra rövidesen."
+    }
+  },
+  "error": {
+    "invalid": "Adjon meg érvényes alkalmazásnevet, elérési utat vagy parancsot, legfeljebb 8192 karakterben.",
+    "emptyUser": "Adjon meg érvényes célfelhasználónevet (például TARTOMÁNY\\Felhasználó vagy helyi fiók).",
+    "cancelled": "A Windows engedélykérése megszakítva. A feladat nem indult el.",
+    "notFound": "Az alkalmazás vagy elérési út nem található. Ellenőrizze a megadott adatokat, vagy válassza a Tallózás lehetőséget.",
+    "accessDenied": "A Windows megtagadta az indítást. Ellenőrizze a hozzáférési engedélyeket.",
+    "logonFailed": "A felhasználónév vagy jelszó helytelen, vagy a fiókkal nem engedélyezett az interaktív bejelentkezés.",
+    "identityUnavailable": "A kiválasztott rendszerazonossághoz nem szerezhető be jogkivonat. Ellenőrizze, hogy a Windows-szolgáltatása nincs-e letiltva.",
+    "standardUnavailable": "Az általános jogosultságú indítás környezete nem készíthető elő.",
+    "elevationRequired": "Az alkalmazáshoz rendszergazdai jogosultság szükséges. Válassza a Futtatás rendszergazdaként lehetőséget, majd próbálja újra.",
+    "noAssociation": "Ehhez az elemhez nincs alkalmazás társítva.",
+    "busy": "Egy másik indítási kérelem még folyamatban van. Próbálja újra rövidesen.",
+    "os": "A Windows nem tudta elindítani a feladatot."
+  },
+  "identity": {
+    "label": "Futtatás mint",
+    "standard": "Jelenlegi felhasználó (általános)",
+    "administrator": "Jelenlegi felhasználó (rendszergazda)",
+    "otherUser": "Másik felhasználó…",
+    "system": "SYSTEM",
+    "trustedInstaller": "TrustedInstaller"
+  },
+  "allPrivileges": "Minden jogosultság engedélyezése",
+  "allPrivilegesHint": "A céljogkivonat összes jogosultságának engedélyezése (hibakeresés, biztonsági mentés, visszaállítás, tulajdonjog átvétele és egyebek).",
+  "administratorReadyHint": "Közvetlenül a jelenlegi rendszergazdai jogosultságokkal indul.",
+  "otherUser": {
+    "user": "Felhasználónév",
+    "userPlaceholder": "TARTOMÁNY\\Felhasználó vagy helyi fiók",
+    "pickSession": "Bejelentkezett fiók kiválasztása",
+    "password": "Jelszó",
+    "passwordPlaceholder": "Fiókjelszó (ha nincs, hagyja üresen)",
+    "showPassword": "Jelszó megjelenítése",
+    "hidePassword": "Jelszó elrejtése",
+    "hint": "A jelenlegi asztalon indul a megadott hitelesítő adatokkal.",
+    "elevatedHint": "A célfiók rendszergazdai jogkivonatával indul; általános jogosultság esetén előbb engedélyt kér a Windowstól."
+  },
+  "danger": {
+    "hint": "Kockázatos rendszerjogosultságok; futtatás előtt megerősítés szükséges.",
+    "title": "Figyelmeztetés magas jogosultságra",
+    "intro": "A feladat a kiválasztott azonossággal és jogosultságokkal fog futni. Védett rendszererőforrásokat módosíthat. Egy hibás parancs károsíthatja a Windowst vagy adatvesztést okozhat. Tartsa szem előtt az alapvető szabályokat:",
+    "rule1": "Tartsa tiszteletben mások magánszféráját.",
+    "rule2": "Futtatás előtt gondolja át, és ellenőrizze a parancsot és argumentumait.",
+    "rule3": "A nagy hatalom nagy felelősséggel jár.",
+    "identityWithPrivileges": "{identity} · Minden jogosultság",
+    "confirm": "Futtatás mindenképpen"
+  }
+}

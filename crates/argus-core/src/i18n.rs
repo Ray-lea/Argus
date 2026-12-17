@@ -44,13 +44,15 @@ pub enum Locale {
     UkUa,
     #[serde(rename = "ar-SA")]
     ArSa,
+    #[serde(rename = "hu-HU")]
+    HuHu,
 }
 
 impl Locale {
     /// The catalog every other one is translated from, and the fallback for a
     /// missing key.
     pub const SOURCE: Locale = Locale::ZhCn;
-    pub const ALL: [Locale; 14] = [
+    pub const ALL: [Locale; 15] = [
         Self::ZhCn,
         Self::ZhTw,
         Self::EnUs,
@@ -65,6 +67,7 @@ impl Locale {
         Self::HeIl,
         Self::UkUa,
         Self::ArSa,
+        Self::HuHu,
     ];
 
     pub fn tag(self) -> &'static str {
@@ -83,6 +86,7 @@ impl Locale {
             Locale::HeIl => "he-IL",
             Locale::UkUa => "uk-UA",
             Locale::ArSa => "ar-SA",
+            Locale::HuHu => "hu-HU",
         }
     }
 
@@ -137,6 +141,7 @@ impl Locale {
             0x0d => Some(Self::HeIl),
             0x22 => Some(Self::UkUa),
             0x01 => Some(Self::ArSa),
+            0x0e => Some(Self::HuHu),
             _ => None,
         }
     }
@@ -202,6 +207,7 @@ impl Locale {
                 Locale::HeIl => include_str!("../../../locales/he-IL/native.json"),
                 Locale::UkUa => include_str!("../../../locales/uk-UA/native.json"),
                 Locale::ArSa => include_str!("../../../locales/ar-SA/native.json"),
+                Locale::HuHu => include_str!("../../../locales/hu-HU/native.json"),
             };
             let mut map = HashMap::new();
             // The catalogs are checked by scripts/i18n.mjs; a broken one only
@@ -411,7 +417,7 @@ fn plural(locale: Locale, count: &str) -> &'static str {
         {
             "many"
         }
-        Locale::EsEs | Locale::TrTr if n == 1. => "one",
+        Locale::EsEs | Locale::TrTr | Locale::HuHu if n == 1. => "one",
         Locale::EnUs | Locale::DeDe if n == 1. && !fraction => "one",
         _ => "other",
     }
@@ -539,6 +545,8 @@ mod tests {
             ("uk", Locale::UkUa),
             ("ar", Locale::ArSa),
             ("AR_eg", Locale::ArSa),
+            ("hu", Locale::HuHu),
+            ("HU_hu", Locale::HuHu),
             ("zh-Hant-TW", Locale::ZhTw),
             ("zh_HK", Locale::ZhTw),
             ("zh-MO", Locale::ZhTw),
@@ -572,6 +580,7 @@ mod tests {
             (0x0422, Locale::UkUa),
             (0x0401, Locale::ArSa),
             (0x0c01, Locale::ArSa),
+            (0x040e, Locale::HuHu),
             (0x0404, Locale::ZhTw),
             (0x0c04, Locale::ZhTw),
             (0x1404, Locale::ZhTw),
@@ -589,6 +598,20 @@ mod tests {
 
     #[test]
     fn cardinal_rules_cover_zero_teens_decimals_and_millions() {
+        for (count, form) in [
+            ("0", "other"),
+            ("1", "one"),
+            ("1.0", "one"),
+            ("-1", "one"),
+            ("0.5", "other"),
+            ("1.5", "other"),
+            ("2", "other"),
+            ("11", "other"),
+            ("21", "other"),
+            ("1000000", "other"),
+        ] {
+            assert_eq!(plural(Locale::HuHu, count), form, "{count}");
+        }
         for (count, form) in [
             ("0", "many"),
             ("1", "one"),

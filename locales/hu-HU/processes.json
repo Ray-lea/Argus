@@ -1,0 +1,526 @@
+{
+  "visibility": {
+    "toggle": "Rendszerfolyamatok elrejtése",
+    "show": "Rendszerfolyamatok megjelenítése",
+    "processHint": "Elrejti a Windows összetevőit és a további elrejtési lista folyamatait, kivéve a mindig látható listát. Csak a megjelenített listát módosítja.",
+    "networkHint": "Elrejti a rendszerfolyamatok kapcsolatait és a tulajdonos folyamat nélküli bejegyzéseket (PID 0). Csak a megjelenített listát módosítja.",
+    "edit": "Elrejtési szabályok szerkesztése",
+    "description": "A Folyamatok és Kapcsolatok közösen használják ezeket a szabályokat. Mindkét oldalnak saját láthatósági kapcsolója van.",
+    "keep": "Mindig látható",
+    "keepHint": "Elsőbbséget élvez a rendszerfolyamat-szűréssel és a további elrejtési listával szemben.",
+    "hide": "További rejtett elemek",
+    "hideHint": "Csak a Rendszerfolyamatok elrejtése bekapcsolásakor érvényes.",
+    "namesHint": "Vesszővel vagy pontosvesszővel elválasztott végrehajthatófájl-nevek, listánként legfeljebb 128. A kis- és nagybetűk nem számítanak.",
+    "invalid": "Érvényes végrehajthatófájl-neveket adjon meg elérési út és helyettesítő karakterek nélkül, listánként legfeljebb 128-at.",
+    "reset": "Alapértelmezett szabályok visszaállítása",
+    "empty": "Nincs a jelenlegi szűrőknek megfelelő elem.",
+    "clear": "Összes megjelenítése, szűrők törlése"
+  },
+  "identityPending": "A folyamat azonosságának ellenőrzése. Próbálja újra rövidesen.",
+  "countersPending": "A folyamat erőforrás-számlálóinak gyűjtése.",
+  "refreshPending": "Folyamatadatok frissítése. Az utolsó sikeres mérés látható.",
+  "diskUnavailable": {
+    "pending": "Egy új folyamat lemezadatai általában a következő frissítés után jelennek meg.",
+    "enable": "A folyamatonkénti lemezadatokhoz engedélyezze az emelt jogosultságú szolgáltatást a Beállításokban.",
+    "update": "Az emelt jogosultságú szolgáltatás nem kompatibilis. A lemezadatokhoz frissítse a Beállításokban.",
+    "start": "Az emelt jogosultságú szolgáltatás leállt. A lemezadatokhoz indítsa el a Beállításokban.",
+    "service": "A lemezadatok nem olvashatók. Ellenőrizze az emelt jogosultságú szolgáltatást a Beállításokban.",
+    "unavailable": "Ehhez a folyamathoz nem érhetők el lemezadatok.",
+    "requests": "Az emelt jogosultságú szolgáltatás túl régi a lemezolvasások és -írások jelentéséhez. Megtekintésükhöz frissítse a Beállításokban."
+  },
+  "serviceHost": "Szolgáltatásgazda: {names}",
+  "webView": {
+    "host": "WebView2: {name}",
+    "role": {
+      "browser": "Böngészőfolyamat",
+      "renderer": "Megjelenítőfolyamat",
+      "gpu": "GPU-folyamat",
+      "network": "Hálózati szolgáltatás",
+      "storage": "Tárolási szolgáltatás",
+      "audio": "Hangszolgáltatás",
+      "utility": "Segédfolyamat",
+      "crashpad": "Összeomláskezelő"
+    }
+  },
+  "total": { "one": "{count} folyamat", "other": "{count} folyamat" },
+  "totalHidden": { "one": "{total} ({count} rejtett)", "other": "{total} ({count} rejtett)" },
+  "filtered": "A listát a keresés szűri",
+  "orderHeld": "A rendezés szünetel, az értékek továbbra is frissülnek. A folytatáshoz vigye el a mutatót, vagy zárja be a menüt vagy párbeszédpanelt.",
+  "groupIn": "{user} · {group}",
+  "groupPlace": "{index} / {total}",
+  "column": {
+    "name": {
+      "label": "Név",
+      "title": "Alkalmazásnév vagy fájlleírás; a másodlagos szöveg a végrehajtható fájl neve."
+    },
+    "pid": { "label": "PID", "title": "Folyamatazonosító" },
+    "cpu": { "label": "CPU", "title": "A teljes processzorkapacitás felhasznált része" },
+    "mem": {
+      "label": "Memória",
+      "title": "Privát munkakészlet: kizárólag e folyamat által használt fizikai memória"
+    },
+    "diskRead": {
+      "label": "Lemezolvasás",
+      "title": "Másodpercenként a lemezről olvasott bájtok; hálózati és egyéb eszköz-I/O nélkül"
+    },
+    "diskWrite": {
+      "label": "Lemezírás",
+      "title": "Másodpercenként a lemezre írt bájtok; hálózati és egyéb eszköz-I/O nélkül"
+    },
+    "io": {
+      "label": "I/O",
+      "title": "Összes olvasási, írási és egyéb I/O, beleértve a fájlokat, hálózatot és eszközöket"
+    },
+    "gpu": { "label": "GPU", "title": "A folyamat legaktívabb GPU-motorjának használati időaránya" },
+    "net": { "label": "Hálózat", "title": "Másodpercenként küldött és fogadott bájtok" },
+    "threads": { "label": "Szálak", "title": "Szálak száma" },
+    "handles": { "label": "Leírók", "title": "Leírók száma" },
+    "imageName": { "label": "Lemezkép neve", "title": "A végrehajtható fájl neve." },
+    "ppid": { "label": "Szülő PID", "title": "A létrehozáskor rögzített szülőfolyamat-azonosító." },
+    "path": {
+      "label": "Lemezkép elérési útja",
+      "title": "A folyamat végrehajtható fájljának teljes elérési útja."
+    },
+    "description": {
+      "label": "Leírás",
+      "title": "A végrehajtható fájl leírása vagy a csomagolt alkalmazás neve."
+    },
+    "company": { "label": "Vállalat", "title": "A végrehajtható fájl verzióadataiban szereplő vállalatnév." },
+    "version": {
+      "label": "Fájlverzió",
+      "title": "A végrehajtható fájl verzióadataiban szereplő fájlverzió."
+    },
+    "architecture": {
+      "label": "Architektúra",
+      "title": "A folyamat futtatásához használt processzorarchitektúra."
+    },
+    "elevated": { "label": "Emelt jogosultság", "title": "Rendszergazdai jogosultsággal fut-e a folyamat." },
+    "commandLine": {
+      "label": "Parancssor",
+      "title": "A folyamat indításának teljes parancssora az argumentumokkal együtt."
+    },
+    "sessionId": { "label": "Munkamenet-azonosító", "title": "A folyamatot tartalmazó Windows-munkamenet." },
+    "createTime": {
+      "label": "Indítás ideje",
+      "title": "A folyamat létrehozásának ideje a helyi időzónában."
+    },
+    "suspended": {
+      "label": "Felfüggesztve",
+      "title": "A folyamat minden szála felfüggesztett állapotban várakozik."
+    },
+    "efficiency": { "label": "Hatékonysági mód", "title": "A folyamat EcoQoS energiahatékonysági állapota." },
+    "power": {
+      "label": "Energiafelhasználás",
+      "title": "CPU-, GPU- és lemezaktivitásból becsült jelenlegi energiafelhasználás; csoportoknál a tagok összege."
+    },
+    "powerTrend": {
+      "label": "Energiafelhasználási trend",
+      "title": "Az utóbbi körülbelül két perc átlagos energiafelhasználása, CPU-, GPU- és lemezaktivitásból becsülve; csoportoknál a tagok összege."
+    },
+    "cpuTime": {
+      "label": "CPU-idő",
+      "title": "Összesített felhasználói és kernel CPU-idő; csoportoknál a tagok összege."
+    },
+    "cpuUserTime": {
+      "label": "Felhasználói CPU-idő",
+      "title": "A felhasználói módban eltöltött összes CPU-idő."
+    },
+    "cpuKernelTime": { "label": "Kernel CPU-idő", "title": "A kernelmódban eltöltött összes CPU-idő." },
+    "basePriority": {
+      "label": "Alapprioritás",
+      "title": "Általában prioritási osztály. Az osztályok közötti alapprioritások számként jelennek meg."
+    },
+    "workingSet": {
+      "label": "Munkakészlet",
+      "title": "A fizikai memóriában lévő adatok, a megosztott lapokkal együtt. Csoportoknál a tagok munkakészleteinek összege."
+    },
+    "peakWorkingSet": {
+      "label": "Munkakészlet csúcsértéke",
+      "title": "Egy folyamat indítás óta mért legnagyobb munkakészlete. A folyamatokhoz bontsa ki az alkalmazáscsoportot."
+    },
+    "commit": { "label": "Lefoglalt memória", "title": "A folyamat privát lefoglalt memóriája." },
+    "virtualSize": {
+      "label": "Virtuális címtér",
+      "title": "Egy folyamat fenntartott és lefoglalt címtartományai. A Lefoglalt memória a lefoglalt privát memóriát mutatja."
+    },
+    "pageFaults": { "label": "Laphibák", "title": "Összes laphiba, az enyhe és súlyos laphibákkal együtt." },
+    "memoryPriority": {
+      "label": "Memóriaprioritás",
+      "title": "Milyen hamar veszi vissza a Windows a folyamat memórialapjait memóriahiány esetén; az alacsonyabbakat előbb."
+    },
+    "ioRead": {
+      "label": "I/O-olvasás",
+      "title": "Másodpercenként olvasott I/O-bájtok, beleértve a fájlokat, hálózatot és eszközöket."
+    },
+    "ioWrite": {
+      "label": "I/O-írás",
+      "title": "Másodpercenként írt I/O-bájtok, beleértve a fájlokat, hálózatot és eszközöket."
+    },
+    "ioOther": { "label": "Egyéb I/O", "title": "Egyéb I/O-műveletekkel másodpercenként átvitt bájtok." },
+    "ioReadTotal": {
+      "label": "Összes I/O-olvasás",
+      "title": "A folyamat élettartama alatt olvasott összes I/O-bájt."
+    },
+    "ioWriteTotal": {
+      "label": "Összes I/O-írás",
+      "title": "A folyamat élettartama alatt írt összes I/O-bájt."
+    },
+    "ioOtherTotal": {
+      "label": "Összes egyéb I/O",
+      "title": "A folyamat élettartama alatt egyéb I/O-val átvitt összes bájt."
+    },
+    "ioPriority": {
+      "label": "I/O-prioritás",
+      "title": "A folyamat lemez- és egyéb I/O-kérelmeinek prioritási ajánlása."
+    },
+    "netReceived": {
+      "label": "Hálózati fogadás",
+      "title": "A folyamat által másodpercenként fogadott hálózati forgalom."
+    },
+    "netSent": {
+      "label": "Hálózati küldés",
+      "title": "A folyamat által másodpercenként küldött hálózati forgalom."
+    },
+    "gpuEngine": { "label": "GPU-motor", "title": "A folyamat legaktívabb GPU-motorja." },
+    "gpuDedicated": {
+      "label": "Dedikált GPU-memória",
+      "title": "A folyamathoz rendelt, jelenleg rezidens dedikált GPU-memória. Csoportoknál a tagok számlálóinak összege."
+    },
+    "gpuShared": {
+      "label": "Megosztott GPU-memória",
+      "title": "A folyamathoz rendelt, jelenleg rezidens megosztott GPU-memória. Csoportoknál a tagok számlálóinak összege."
+    },
+    "peakThreads": {
+      "label": "Szálak csúcsszáma",
+      "title": "Egy folyamat indítás óta egyszerre létező legtöbb szála. A folyamatokhoz bontsa ki az alkalmazáscsoportot."
+    },
+    "children": {
+      "label": "Gyermekfolyamatok",
+      "title": "A folyamat által indított, még futó folyamatok. A folyamatokhoz bontsa ki az alkalmazáscsoportot."
+    },
+    "runtime": {
+      "label": "Futási idő",
+      "title": "Egy folyamat indítása óta eltelt idő. A folyamatokhoz bontsa ki az alkalmazáscsoportot."
+    },
+    "cpuKernel": {
+      "label": "Kernel CPU",
+      "title": "A CPU-használat kernelmódú része az utolsó frissítési időköz kernel- és felhasználói CPU-idejének aránya alapján; csoportoknál a tagok összege."
+    },
+    "cpuUser": {
+      "label": "Felhasználói CPU",
+      "title": "A CPU-használat felhasználói módú része az utolsó frissítési időköz kernel- és felhasználói CPU-idejének aránya alapján; csoportoknál a tagok összege."
+    },
+    "contextSwitchRate": {
+      "label": "Környezetváltás/s",
+      "title": "A folyamat szálainak másodpercenkénti környezetváltásai; csoportoknál a tagok összege."
+    },
+    "contextSwitches": {
+      "label": "Környezetváltások",
+      "title": "A folyamat jelenlegi szálainak összes környezetváltása, a kilépett szálak nélkül; csoportoknál a tagok összege."
+    },
+    "sharedWs": {
+      "label": "Megosztott munkakészlet",
+      "title": "A munkakészlet más folyamatokkal megosztható része: a munkakészlet és a privát munkakészlet különbsége. Csoportoknál a tagok összege."
+    },
+    "peakCommit": {
+      "label": "Lefoglalás csúcsértéke",
+      "title": "Egy folyamat indítás óta mért legnagyobb privát lefoglalt memóriája. A folyamatokhoz bontsa ki az alkalmazáscsoportot."
+    },
+    "peakVirtualSize": {
+      "label": "Virtuális címtér csúcsértéke",
+      "title": "Egy folyamat indítás óta mért legnagyobb fenntartott és lefoglalt címtartományai. A folyamatokhoz bontsa ki az alkalmazáscsoportot."
+    },
+    "pagedPool": {
+      "label": "Lapozható készlet",
+      "title": "A folyamatnak elszámolt lapozható kernelmemória; csoportoknál a tagok összege."
+    },
+    "nonPagedPool": {
+      "label": "Nem lapozható készlet",
+      "title": "A folyamatnak elszámolt, mindig a fizikai memóriában maradó nem lapozható kernelmemória; csoportoknál a tagok összege."
+    },
+    "pageFaultRate": {
+      "label": "Laphiba/s",
+      "title": "Másodpercenkénti laphibák, az enyhe és súlyos laphibákkal együtt; csoportoknál a tagok összege."
+    },
+    "hardFaults": {
+      "label": "Súlyos laphibák",
+      "title": "Összes súlyos laphiba: lemezolvasással feloldott laphibák. Csoportoknál a tagok összege."
+    },
+    "hardFaultRate": {
+      "label": "Súlyos laphiba/s",
+      "title": "Másodpercenként lemezről feloldott laphibák. A tartósan magas érték általában fizikaimemória-hiányra utal. Csoportoknál a tagok összege."
+    },
+    "diskReadOps": {
+      "label": "Lemezolvasás/s",
+      "title": "Másodpercenkénti lemezolvasási kérelmek; hálózati és egyéb eszköz-I/O nélkül."
+    },
+    "diskWriteOps": {
+      "label": "Lemezírás/s",
+      "title": "Másodpercenkénti lemezírási kérelmek; hálózati és egyéb eszköz-I/O nélkül."
+    },
+    "diskReadTotal": {
+      "label": "Összes lemezolvasás",
+      "title": "A folyamat élettartama alatt a lemezről olvasott összes bájt."
+    },
+    "diskWriteTotal": {
+      "label": "Összes lemezírás",
+      "title": "A folyamat élettartama alatt a lemezre írt összes bájt."
+    },
+    "diskReadOpsTotal": {
+      "label": "Összes lemezolvasási művelet",
+      "title": "A folyamat élettartama alatt kiadott összes lemezolvasási kérelem."
+    },
+    "diskWriteOpsTotal": {
+      "label": "Összes lemezírási művelet",
+      "title": "A folyamat élettartama alatt kiadott összes lemezírási kérelem."
+    },
+    "ioReadOps": {
+      "label": "I/O-olvasás/s",
+      "title": "Másodpercenkénti I/O-olvasási műveletek, beleértve a fájlokat, hálózatot és eszközöket."
+    },
+    "ioWriteOps": {
+      "label": "I/O-írás/s",
+      "title": "Másodpercenkénti I/O-írási műveletek, beleértve a fájlokat, hálózatot és eszközöket."
+    },
+    "ioOtherOps": {
+      "label": "Egyéb I/O-művelet/s",
+      "title": "Másodpercenkénti, olvasástól és írástól eltérő I/O-műveletek, például eszközvezérlési kérelmek."
+    },
+    "ioReadOpsTotal": {
+      "label": "Összes I/O-olvasási művelet",
+      "title": "A folyamat élettartama alatti összes I/O-olvasási művelet."
+    },
+    "ioWriteOpsTotal": {
+      "label": "Összes I/O-írási művelet",
+      "title": "A folyamat élettartama alatti összes I/O-írási művelet."
+    },
+    "ioOtherOpsTotal": {
+      "label": "Összes egyéb I/O-művelet",
+      "title": "A folyamat élettartama alatti összes egyéb I/O-művelet."
+    },
+    "type": {
+      "label": "Típus",
+      "title": "A Feladatkezelő besorolása: alkalmazás, háttérfolyamat vagy Windows-folyamat."
+    }
+  },
+  "noMatch": "Nincs a(z) „{query}” keresésnek megfelelő folyamat",
+  "efficiencyCount": {
+    "one": "{count} folyamat hatékonysági módban",
+    "other": "{count} folyamat hatékonysági módban"
+  },
+  "suspended": "Felfüggesztve",
+  "netRates": "Küldés: {sent}, fogadás: {received}",
+  "section": { "apps": "Alkalmazások", "background": "Háttérfolyamatok", "windows": "Windows-folyamatok" },
+  "user": {
+    "system": "Rendszer",
+    "disconnected": "Leválasztva",
+    "manage": "Felhasználói fiókok kezelése",
+    "manageFailed": "A Vezérlőpult Felhasználói fiókok lapja nem nyitható meg.",
+    "signOut": {
+      "action": "Kijelentkeztetés",
+      "title": "Kijelentkezteti a(z) {name} felhasználót?",
+      "body": "A felhasználó összes futó programja bezárul. A nem mentett adatok elveszhetnek.",
+      "bodyCurrent": "A jelenlegi fiók összes futó programja bezárul, az Argust is beleértve. A nem mentett adatok elveszhetnek.",
+      "needsAdmin": "Rendszergazdai jogosultság szükséges",
+      "done": "{name} kijelentkeztetve",
+      "denied": "{name} nem jelentkeztethető ki: hozzáférés megtagadva. Futtassa az Argust rendszergazdaként, majd próbálja újra.",
+      "gone": "{name} már nincs bejelentkezve.",
+      "failed": "{name} nem jelentkeztethető ki: {error}"
+    }
+  },
+  "sectionSearching": "Kereséskor minden találat látható; a csoportok összecsukásához törölje a keresést",
+  "servicesSummary": "{names} és továbbiak ({count} szolgáltatás)",
+  "pidExited": "A(z) {pid} PID már kilépett.",
+  "priority": {
+    "realtime": "Valós idejű",
+    "high": "Magas",
+    "aboveNormal": "Normál feletti",
+    "normal": "Normál",
+    "belowNormal": "Normál alatti",
+    "idle": "Alacsony"
+  },
+  "ioPriority": {
+    "veryLow": "Nagyon alacsony",
+    "low": "Alacsony",
+    "normal": "Normál",
+    "high": "Magas",
+    "critical": "Kritikus"
+  },
+  "memoryPriority": {
+    "veryLow": "Nagyon alacsony",
+    "low": "Alacsony",
+    "medium": "Közepes",
+    "belowNormal": "Normál alatti",
+    "normal": "Normál"
+  },
+  "cpuSets": {
+    "all": "Minden mag",
+    "performance": "Csak P-magok",
+    "efficient": "Csak E-magok",
+    "custom": "Egyéni"
+  },
+  "power": {
+    "veryLow": "Nagyon alacsony",
+    "low": "Alacsony",
+    "moderate": "Mérsékelt",
+    "high": "Magas",
+    "veryHigh": "Nagyon magas"
+  },
+  "menu": {
+    "endAll": { "one": "{count} folyamat befejezése", "other": "Mind a(z) {count} folyamat befejezése" },
+    "setPriority": "Prioritás beállítása",
+    "priorityAndCores": "Prioritás és magok",
+    "ioPriority": "I/O-prioritás",
+    "memoryPriority": "Memóriaprioritás",
+    "cpuSets": "CPU-magok",
+    "suspend": "Folyamat felfüggesztése",
+    "resume": "Folyamat folytatása",
+    "advanced": "Speciális",
+    "addRule": "Szabály hozzáadása",
+    "debug": "Hibakeresés",
+    "createDump": "Memóriaképfájl létrehozása",
+    "dumpCredentials": "Bejelentkezési hitelesítő adatokat tárol",
+    "copyPid": "PID másolása",
+    "copyPidWhat": "PID",
+    "copyColumn": "„{column}” másolása",
+    "columnWhat": "„{column}”",
+    "details": "Részletek"
+  },
+  "tree": { "expandAll": "Az összes kibontása", "collapseAll": "Az összes összecsukása" },
+  "vitals": {
+    "open": "{device} megtekintése a Teljesítmény oldalon",
+    "diskActive": "Aktív: {value}%",
+    "netTitle": "F: fogadás, K: küldés",
+    "netRates": "F: {received} K: {sent}"
+  },
+  "memoryScope": {
+    "vital": "A teljes rendszer fizikaimemória-használata az összes és az elérhető memória különbsége. Tartalmazza a használatban lévő és módosított memóriát.",
+    "header": "A százalék a teljes rendszer fizikaimemória-használata. A sorok privát munkakészleteket mutatnak, csoportoknál összegezve.",
+    "section": "A kategória privát munkakészleteinek összege. A megosztott és rendszermemória külön van számolva."
+  },
+  "columns": {
+    "choose": "Oszlopok kiválasztása",
+    "autoWidth": "Automatikus szélesség",
+    "fullWidth": "Teljes szélesség",
+    "fitWidth": "Oszlopszélesség igazítása",
+    "edgeHint": "Húzással átméretezhető, dupla kattintással igazítható",
+    "yes": "Igen",
+    "no": "Nem",
+    "reset": "Alapértelmezett oszlopok visszaállítása",
+    "apply": "OK",
+    "chooseMore": "Oszlopok kiválasztása…",
+    "sortAscending": "Növekvő rendezés",
+    "sortDescending": "Csökkenő rendezés",
+    "hide": "{name} oszlop elrejtése",
+    "description": "A sorrend módosításához húzza az elemeket a jobb oldali listában, vagy húzza az oszlopfejléceket.",
+    "networkUnavailable": "A kiválasztott hálózati oszlopok a forgalmi adatok elérhetővé válásakor jelennek meg.",
+    "networkSlotsFull": "A Windowsban nincs szabad eseménykövetési munkamenet, ezért a folyamatonkénti hálózati forgalom jelenleg nem mérhető. Az Argus automatikusan újrapróbálkozik; más programok hátrahagyott munkamenetei is helyet foglalnak, amelyet a számítógép újraindítása felszabadít.",
+    "gpuUnavailable": "Nem észlelhető GPU. A kiválasztott GPU-oszlopok rejtve maradnak.",
+    "category": {
+      "general": "Általános",
+      "cpu": "CPU",
+      "memory": "Memória",
+      "io": "Lemez és I/O",
+      "network": "Hálózat",
+      "gpu": "GPU",
+      "all": "Összes"
+    },
+    "order": "Oszlopsorrend",
+    "moveUp": "Feljebb",
+    "moveDown": "Lejjebb",
+    "remove": "Eltávolítás",
+    "search": "Oszlopok vagy leírások keresése",
+    "selectAll": "Az összes kijelölése",
+    "clear": "Törlés",
+    "noMatch": "Nincs megfelelő oszlop",
+    "fixed": "Rögzített",
+    "selectionSummary": "{count} kijelölve",
+    "virtualAliases": "virtuális memória bájtok címtér címfoglalás"
+  },
+  "basePriorityBetween": "A Windows által beállított alapprioritás, {below} és {above} között.",
+  "basePriorityCustom": "A Windows által beállított alapprioritás ehhez a folyamathoz.",
+  "leak": {
+    "kind": {
+      "handles": "Leírószivárgás",
+      "children": "Gyermekfolyamatok halmozódása",
+      "orphans": "Hátramaradt folyamat"
+    },
+    "mark": {
+      "one": "{count} lehetséges erőforrásszivárgás",
+      "other": "{count} lehetséges erőforrásszivárgás"
+    },
+    "handlesExtreme": "{handles} leírót tart nyitva, jóval többet a szokásosnál",
+    "handlesExtremeGrowing": "{handles} leírót tart nyitva, jóval többet a szokásosnál, és {span} alatt további {growth} leíróval bővült",
+    "handlesGrowing": "A leírók száma {span} óta folyamatosan nőtt: {growth} növekedéssel {handles} lett",
+    "childrenGrowing": "{span} alatt {growth} olyan gyermekfolyamatot indított, amely nem lépett ki; jelenleg {children} fut",
+    "orphansIdle": "{instances} darab {name} folyamat túlélte a szülőjét, és legalább {span} óta nem használt processzoridőt",
+    "brief": {
+      "handles": "{handles} leíró",
+      "children": "{children} gyermekfolyamat",
+      "orphans": "{instances} hátramaradt példány"
+    },
+    "title": {
+      "handles": "Lehetséges leírószivárgás",
+      "children": "A gyermekfolyamatok folyamatosan halmozódnak",
+      "orphans": "Hátramaradt folyamatok"
+    },
+    "advice": {
+      "handles": "A folyamat befejezése vagy újraindítása felszabadítja ezeket a leírókat. Ismétlődés esetén frissítse vagy távolítsa el a hozzá tartozó szoftvert.",
+      "children": "Bontsa ki a folyamatot a gyermekfolyamatok megtekintéséhez, és fejezze be a szükségteleneket. Ismétlődés esetén frissítse vagy távolítsa el a hozzá tartozó szoftvert.",
+      "orphans": "Ezeket általában bezárt terminálok vagy eszközök hagyják hátra. Fejezze be őket, ha biztosan nincs már rájuk szükség."
+    },
+    "trend": { "handles": "Leírók · utolsó {span}", "children": "Gyermekfolyamatok · utolsó {span}" },
+    "ignore": "Program figyelmen kívül hagyása",
+    "ignored": "A(z) {name} erőforrásszivárgásait az Argus nem jelzi. Ez a Beállításokban visszaállítható.",
+    "undo": "Visszavonás",
+    "settings": "Szivárgásjelzések beállításai"
+  },
+  "selection": {
+    "end": { "one": "{count} kijelölt folyamat befejezése", "other": "{count} kijelölt folyamat befejezése" },
+    "names": { "one": "{names} ({count} elem)", "other": "{names} és továbbiak, összesen {count} elem" },
+    "count": { "one": "{count} elem kijelölve", "other": "{count} elem kijelölve" },
+    "items": "Kijelölt elemek ({count})",
+    "only": "Csak ennek az elemnek a kijelölése"
+  },
+  "window": {
+    "label": "Ablak",
+    "bringToFront": "Előtérbe hozás",
+    "restore": "Visszaállítás",
+    "minimize": "Kis méret",
+    "maximize": "Teljes méret",
+    "close": "Ablak bezárása",
+    "copyTitle": "Cím másolása"
+  },
+  "type": { "apps": "Alkalmazás", "background": "Háttérfolyamat", "windows": "Windows-folyamat" },
+  "appMark": {
+    "windows": { "one": "Alkalmazás: {count} tálcaablak", "other": "Alkalmazás: {count} tálcaablak" },
+    "suspended": "Alkalmazás: a Windows felfüggesztette"
+  },
+  "featured": {
+    "title": "Kiemelt folyamatok",
+    "description": "Egyenként adja hozzá a szem előtt tartandó programokat. Egy folyamat akkor kiemelt, ha fájlneve kis- és nagybetűktől függetlenül tartalmaz egy bejegyzést: az argus az argus.exe és argus-helper.exe fájlokra is illeszkedik.",
+    "entryHint": "Fájlnév vagy részlete; több név | jellel elválasztva, pl. argus|code.exe",
+    "addEntry": "Hozzáadás",
+    "removeEntry": "„{name}” eltávolítása",
+    "emptyList": "Még nincs kiemelt folyamat",
+    "notRunning": "Nem fut",
+    "duplicate": "Ez a bejegyzés már szerepel a listában.",
+    "full": "Legfeljebb 100 bejegyzés emelhető ki.",
+    "done": "Kész",
+    "showOnly": "Csak kiemelt folyamatok",
+    "showAll": "Összes folyamat megjelenítése",
+    "manage": "Kiemelt folyamatok…",
+    "manageHint": "A kiemelt folyamatok a További műveletek menüben kezelhetők.",
+    "addProcess": "Hozzáadás a kiemeltekhez",
+    "removeProcess": "Eltávolítás a kiemeltek közül",
+    "none": "Egyetlen kiemelt folyamat sem fut."
+  },
+  "subprocess": {
+    "more": "{title} (+{count})",
+    "role": {
+      "extension": "Bővítményfolyamat",
+      "media": "Médiaszolgáltatás",
+      "plugin": "Beépülőmodul-folyamat"
+    }
+  }
+}

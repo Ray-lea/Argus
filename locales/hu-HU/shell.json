@@ -1,0 +1,111 @@
+{
+  "loadingProcesses": "Folyamatok beolvasása…",
+  "nav": {
+    "expand": "Navigáció kibontása",
+    "collapse": "Navigáció összecsukása",
+    "resize": "Navigáció átméretezése"
+  },
+  "page": {
+    "processes": "Folyamatok",
+    "performance": "Teljesítmény",
+    "services": "Szolgáltatások",
+    "startup": "Indítási alkalmazások",
+    "network": "Kapcsolatok",
+    "history": "Előzmények",
+    "components": "Összetevők",
+    "settings": "Beállítások",
+    "about": "Névjegy"
+  },
+  "pageTitle": "{page} (Ctrl+{key})",
+  "elevation": {
+    "admin": "Rendszergazda",
+    "adminHint": "Az Argus rendszergazdaként fut, és szinte minden folyamatot megtekinthet és befejezhet",
+    "service": "Emelt jogosultságú szolgáltatás",
+    "serviceHint": "Az Argus általános jogosultsággal fut; a rendszergazdai műveleteket az emelt jogosultságú szolgáltatás végzi",
+    "standard": "Általános felhasználó",
+    "standardHint": "Egyes rendszerfolyamatok adatainak olvasásához vagy befejezéséhez rendszergazdai jogosultság szükséges"
+  },
+  "interval": { "label": "Frissítési időköz", "option": "{seconds} másodpercenként" },
+  "background": {
+    "confirm": {
+      "minimized": {
+        "title": "Gyakrabban frissítsen kis méretben?",
+        "body": "Kis méretű ablaknál az Argus minden folyamatból és érzékelőből {seconds} másodpercenként vesz mintát. Az 5 másodpercnél rövidebb időköz jelentősen növeli a CPU-használatot és a fogyasztást, különösen akkumulátorról. Az előzmények és szabályok az alapértelmezett 5 másodperccel is megfelelően működnek."
+      },
+      "tray": {
+        "title": "Gyakrabban frissítsen az értesítési területen?",
+        "body": "Az értesítési területre rejtett Argus minden folyamatból és érzékelőből {seconds} másodpercenként vesz mintát. Az 5 másodpercnél rövidebb időköz jelentősen növeli a CPU-használatot és a fogyasztást, különösen akkumulátorról. Az előzmények és szabályok az alapértelmezett 5 másodperccel is megfelelően működnek."
+      },
+      "accept": "{seconds} mp használata mindenképpen"
+    },
+    "notice": {
+      "minimized": "Amíg az ablak kis méretű volt, az Argus erőforrás-kímélés céljából {from} helyett {to} másodpercenként frissített.",
+      "tray": "Amíg az Argus az értesítési területen volt, erőforrás-kímélés céljából {from} helyett {to} másodpercenként frissített.",
+      "adjust": "Módosítás",
+      "quiet": "Ne emlékeztessen"
+    }
+  },
+  "pause": "Frissítés szüneteltetése",
+  "resume": "Frissítés folytatása",
+  "window": { "onTop": "Mindig felül", "onTopOff": "Mindig felül kikapcsolása" },
+  "more": {
+    "label": "További műveletek",
+    "runTask": "Új feladat futtatása…",
+    "fileLock": "Fájlt használó folyamatok keresése…",
+    "fileLockDetail": "Vagy húzzon ide fájlokat",
+    "exportCsv": "Jelenlegi oldal exportálása CSV-ként…",
+    "csvFile": "CSV-fájlok",
+    "csvSaved": "A CSV-fájl exportálva.",
+    "csvFailed": "A CSV-fájl nem menthető. Ellenőrizze, hogy a mappa írható-e, és a fájl nincs-e használatban.",
+    "csvRows": { "one": "{count} sor", "other": "{count} sor" }
+  },
+  "details": {
+    "label": "Részletek panel",
+    "mode": { "open": "Mindig látható", "auto": "Folyamat kijelölésekor", "closed": "Rejtett" },
+    "current": "Részletek panel: {mode}",
+    "next": "Kattintson a(z) „{mode}” módhoz; jobb kattintással választhat"
+  },
+  "search": {
+    "processes": "Név, PID, elérési út vagy szolgáltatás keresése",
+    "short": "Keresés",
+    "clear": "Keresés törlése"
+  },
+  "viewMode": {
+    "apps": { "label": "Alkalmazások" },
+    "tree": { "label": "Fa" },
+    "list": { "label": "Lista" }
+  },
+  "status": {
+    "threads": "Szálak",
+    "handles": "Leírók",
+    "cached": "Gyorsítótárazott",
+    "pagedPool": "Lapozható készlet",
+    "uptime": "Üzemidő",
+    "orderHeld": "Rendezés szünetel",
+    "orderHeldHint": "A mutató a folyamatlista felett van: az értékek frissülnek, a sorok helye megmarad. A rendezés a mutató távozásakor folytatódik.",
+    "paused": "Frissítés szünetel",
+    "holdHint": "A Folyamatok vagy Teljesítmény oldalon tartsa lenyomva a Ctrl billentyűt a rövid szüneteltetéshez",
+    "interval": "Frissítés {seconds} másodpercenként",
+    "version": "v{version}",
+    "versionHint": "Argus {version} · {build}\nKattintson a verzió újdonságaihoz; jobb kattintással másolhatja a verziószámot"
+  },
+  "star": {
+    "title": "Csillag az Argusnak a GitHubon",
+    "body": "Az Argus ingyenes és nyílt forráskódú. Egy GitHub-csillag segít másoknak megtalálni, és támogatja a fejlesztést.",
+    "open": "Csillagozás a GitHubon",
+    "quiet": "Ne emlékeztessen",
+    "off": "A csillagozási emlékeztető kikapcsolva. A Beállításokban újra bekapcsolható.",
+    "settings": "Beállítások megnyitása"
+  },
+  "portable": {
+    "title": "Ez a hordozható verzió",
+    "body": "Nincs alkalmazáson belüli frissítés, Start menübeli parancsikon vagy eltávolítási bejegyzés, és az Argusszal együtt nem frissíti az emelt jogosultságú szolgáltatást vagy a Feladatkezelő helyettesítését. Mindennapi használatra a telepített verzió ajánlott; a jelenlegi beállítások és előzmények megmaradnak.",
+    "website": "Letöltés a weboldalról",
+    "github": "Letöltés a GitHubról"
+  },
+  "pickWindow": {
+    "label": "Ablak folyamatának keresése",
+    "hint": "Nyomja le, húzza egy ablakra, majd engedje fel a folyamat megkereséséhez",
+    "dragNotice": "Nyomja le, húzza a célkeresztet a célablakra, majd engedje fel a folyamat megkereséséhez."
+  }
+}
