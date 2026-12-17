@@ -3435,6 +3435,48 @@ mod tests {
     }
 
     #[test]
+    fn down_a_vertical_taskbar_the_split_group_leaves_room_above_the_tray() {
+        // The taskbar on the right of a 2560 × 1440 display, buttons at the
+        // top (26300.10251): the group of buttons reaches its bottom.
+        let column = |from: i32, to: i32| [2512, from, 2560, to];
+        let merged = Geometry {
+            bar: column(0, 1440),
+            tray: Some(column(1100, 1440)),
+            start: Some(column(0, 48)),
+            centred: false,
+            parts: Some(Parts {
+                buttons: Some(column(0, 1440)),
+                start: Some(column(0, 48)),
+                widgets: None,
+                tray: None,
+            }),
+            ..geometry()
+        };
+        assert!(merged.vertical());
+        // Taken whole, the group leaves no room.
+        assert_eq!(place(&merged, 200, TaskbarPlace::Tray), None);
+        // Split into the task buttons and the tray's, room above the tray.
+        let split = Geometry {
+            parts: Some(Parts {
+                buttons: Some(column(0, 400)),
+                tray: Some(column(1100, 1440)),
+                ..merged.parts.unwrap()
+            }),
+            ..merged
+        };
+        assert_eq!(
+            rooms(&split, TaskbarPlace::Tray)[0],
+            Room {
+                start: 400 + 4,
+                end: 1100 - 4,
+                at_end: true,
+                narrows: false,
+            }
+        );
+        assert_eq!(place(&split, 200, TaskbarPlace::Tray), Some(1096 - 200));
+    }
+
+    #[test]
     fn the_start_button_as_read_outweighs_a_start_window_left_at_the_taskbars_start() {
         // Another display's taskbar, 1440 px long and centred (26300.10251):
         // the start button at 530, its `Start` window at the taskbar's start.
