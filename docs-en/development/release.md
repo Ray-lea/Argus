@@ -430,7 +430,7 @@ After pushing a tag, `release.yml` runs `check.yml` first. Failures there requir
 
 Once CI passes, run `pnpm release`. The resulting release commit touches only version files and `changelog/`, which `node scripts/release.mjs verify` checks locally before push.
 
-Private-key signing, silent install tests, and Release upload in `release.yml` run only on tag push, so their first live run after any modification is an official release—monitor their logs closely after pushing the tag. Once published, inspect `releases/latest/download/latest.json` to verify the version, `argus.releaseNotes`, and `argus.signature`.
+Private-key signing, silent install tests, and Release upload in `release.yml` run only on tag push, so their first live run after any modification is an official release—monitor their logs closely after pushing the tag. Once published, inspect `releases/latest/download/latest.json` to verify the version, `argus.releaseNotes`, and `argus.signature`, and `latest-v2.json` in the same folder to verify the languages listed in `notes`.
 
 ### What Local Verification Checks
 
@@ -507,8 +507,10 @@ Each GitHub Release contains:
 | --- | --- |
 | `Argus_<version>_x64-setup.exe`, `Argus_<version>_arm64-setup.exe` | NSIS installers for x64 and ARM64; see [Installer](#installer) |
 | `Argus_<version>_x64.exe`, `Argus_<version>_arm64.exe` | Portable main executables for x64 and ARM64 (`argus.exe`) |
-| `SHA256SUMS.txt` | SHA-256 checksums for the four binaries above, verifiable with `sha256sum -c SHA256SUMS.txt` |
-| `latest.json`, `beta.json` | Dual-architecture in-app update manifests (`windows-x86_64` and `windows-aarch64`), hosted on the latest stable release; see [Update Channels](#update-channels) |
+| `SHA256SUMS.txt` | SHA-256 checksums for the installers and portable executables above and for each language's release-notes file below, verifiable with `sha256sum -c SHA256SUMS.txt` |
+| `release-notes.<locale>.json` | Signed release notes for each language; 0.9.0 and later download the one for their UI language; see [Signing Release Notes](#signing-release-notes) |
+| `latest.json`, `beta.json` | Dual-architecture in-app update manifests (`windows-x86_64` and `windows-aarch64`) with release notes attached, read by 0.8.0 and earlier; hosted on the latest stable release; see [Update Channels](#update-channels) |
+| `latest-v2.json`, `beta-v2.json` | Manifests read by 0.9.0 and later, without release notes, listing each language's release-notes file instead; hosted on the latest stable release |
 
 Versions with a pre-release suffix are marked as Pre-release.
 
@@ -546,13 +548,31 @@ The release workflow signs final installers with `argus-update-signer`, then ver
 
 Release notes displayed in the update dialog are signed the same way:
 
-1. `node scripts/release.mjs release-notes <version> release-notes.json` generates the release-notes JSON (without private keys).
-2. The signing step runs `argus-update-signer <version> <file>` alongside the installers with the same key, embedding the version in the trusted comment.
-3. `check-signature` verifies the signature (without private keys).
+1. `node scripts/release.mjs release-notes <version> <folder>` writes the release-notes JSON into the folder (without private keys).
+2. The signing step runs `argus-update-signer <version> <file…>` alongside the installers with the same key, signing every file in the folder and embedding the version in the trusted comment.
+3. `check-signature` verifies each signature (without private keys).
+4. `node scripts/release.mjs notes-envelopes <version> <folder> <output folder>` wraps each language's file with its signatures into the `release-notes.<locale>.json` that is published.
 
-The JSON contains `changelog/zh-CN.md` entries for the current release and up to the 15 preceding releases, each with a `translations` map by locale tag (excluding untranslated drafts). Older releases are dropped if total size exceeds the application's 512 KiB limit.
+The folder holds two kinds of files:
 
-The application displays release notes only when the signature is valid and the version matches, selecting the translation for the active UI language (falling back from Traditional Chinese to Simplified Chinese, from other languages to English, and finally to Chinese).
+| File | Reader | Contents |
+| --- | --- | --- |
+| `release-notes.json` | 0.8.0 and earlier, through `argus` in `latest.json` and `beta.json` | Simplified Chinese entries, with full Traditional Chinese and English translations and the other languages in full or as summaries; at most 512 KiB |
+| `release-notes.<locale>.json` | 0.9.0 and later, downloaded for the UI language | Full entries in one language, up to 15 releases; at most 4 MiB |
+
+#### Language Files and Fallback
+
+`locale` in `release-notes.<locale>.json` is the locale tag. Each entry has already fallen back by the rules below and carries no `translations`. Each language in the changelog has a file of its own; translations that are still drafts are not used. `verify` checks the size of both kinds of files before tagging.
+
+The application displays release notes only when the signature is valid, the version matches, and the language matches the downloaded file, selecting the translation for the active UI language. Without that translation, Traditional Chinese falls back to Simplified Chinese and other languages to English; without English, Chinese is shown. 0.9.0 and later request the UI language's file first, and when the manifest does not list that language, try Simplified Chinese and then English. Release-notes files are downloaded from the same source as the installer, up to 8 MiB; if downloading or verification fails, the update dialog shows no release notes, without affecting checking and installing.
+
+After the UI language changes, if the release notes shown came from another language's file, the application downloads the new language's file in the background and, once verified, replaces the dialog's contents and the record of the downloaded update; on failure, the original contents stay.
+
+#### Translations in the Earlier Manifest
+
+Entries in `release-notes.json` come from `changelog/zh-CN.md`, with translations attached by locale tag in `translations`. Traditional Chinese and English are always attached in full.
+
+The other languages are first attached as summaries: the entry's introduction, plus required sections such as "Breaking changes", "Upgrading" and "Known issues", ending with links to the full changelog on the website and on the GitHub Release. If the total computed with summaries exceeds the 512 KiB that earlier versions accept, older releases are dropped. Then, starting from the newest release, each release's summaries are replaced by the full text only if the total stays within 512 KiB. The number of releases kept therefore depends only on the summaries, and releases that fit carry the full text. The output of `release-notes` shows whether each release is all in full.
 
 ### Post-Quantum Signatures
 
@@ -611,7 +631,9 @@ Because `ml-dsa` is unaudited, it is pinned to an exact version. When upgrading 
 
 Before uploading a Release, the workflow runs `node scripts/update-acceptance.mjs` (the `accept` job, once each on x64 and ARM64). First it invokes the newly built `argus.exe --argus-verify-update <manifest> <dir>` to verify every installer and release-notes file in the manifest using the binary's built-in public keys. When post-quantum public keys are listed, this check requires valid ML-DSA signatures regardless of whether the client is in log-only mode.
 
-Next, the script fetches published `latest.json` and `beta.json`, downloads those versions' portable EXEs, and runs the same verification with them. Versions 0.7.0 and earlier lack this command and verify Minisign only, so the script skips downloading and running them. Any failure aborts Release publication.
+`--split <manifest>` also gives `latest-v2.json`, which the new build verifies too, along with every `release-notes.<locale>.json` it lists.
+
+Next, the script fetches published `latest.json` and `beta.json`, downloads those versions' portable EXEs, and runs the same verification with them; 0.9.0 and later (including their pre-releases) also verify `latest-v2.json`. Versions 0.7.0 and earlier lack this command and verify Minisign only, so the script skips downloading and running them. Any failure aborts Release publication.
 
 Because `SHA256SUMS.txt` lives on the same Release as the EXE (so an attacker who could swap the EXE could swap the checksums too), before running any published EXE the script also requires all of the following, failing that version otherwise:
 
@@ -621,9 +643,11 @@ Because `SHA256SUMS.txt` lives on the same Release as the EXE (so an attacker wh
 
 ## Update Channels
 
-The latest stable GitHub Release hosts `releases/latest/download/latest.json` (Stable) and `beta.json` (Beta) in the same directory. The website mirrors both at `update.argustask.com`, and the release pipeline verifies versions and signatures.
+The latest stable GitHub Release hosts `releases/latest/download/latest.json` (Stable) and `beta.json` (Beta) in the same directory. Since 0.9.0 there are also `latest-v2.json` and `beta-v2.json`: the same contents without release notes, listing each language's release-notes file instead, so the download for an update check does not grow with the number of languages. 0.9.0 and later read the `-v2` manifest first and fall back to the original manifest when that address returns 404 (for example, after rolling back to a stable release before 0.9.0).
 
-Publishing a stable release updates both manifests to point to that release and uploads them with it. Publishing a pre-release updates only `beta.json` on the latest stable Release; see [Writing the Beta Manifest](#writing-the-beta-manifest).
+The website mirrors the manifests at `update.argustask.com` and each language's release-notes files at `dl.argustask.com/v<version>/`, and the release pipeline verifies versions and signatures.
+
+Publishing a stable release updates all four manifests to point to that release and uploads them with it. Publishing a pre-release updates only `beta.json` and `beta-v2.json`, replacing the manifests of the same names on the latest stable Release; see [Writing the Beta Manifest](#writing-the-beta-manifest).
 
 Clients on the Stable channel reject pre-release versions: if any source's `latest.json` returns a version with a pre-release suffix (for example, a misrouted beta manifest), that source fails its check regardless of whether the version is higher, equal, or lower than the installed version, rather than reporting "Argus is up to date". When **Download source** is **Automatic**, the client tries remaining sources; an already-downloaded update is not discarded due to a bad manifest, and startup never restores a cached pre-release on the Stable channel.
 
@@ -631,17 +655,24 @@ When **Download source** is **Automatic**, the client tries GitHub, the Argus of
 
 ### Writing the Beta Manifest
 
-`release.yml` sets the `release-publication` concurrency group (`queue: max`) on the `publish` job only, ensuring tags publish serially without canceling one another. Before publishing a beta, the workflow compares SemVer precedence against the current `beta.json` and the latest stable release, overwriting only if the new version is higher.
+`release.yml` sets the `release-publication` concurrency group (`queue: max`) on the `publish` job only, ensuring tags publish serially without canceling one another. Before publishing a beta, the workflow compares SemVer precedence against the current `beta.json` and the latest stable release, overwriting only if the new version is higher. `beta-v2.json` is then written separately by the same rules.
 
-`scripts/publish-beta.mjs` atomically switches `beta.json` via a two-phase rename using temporary names: it uploads `beta.json.next` first, then renames the existing manifest to `beta.json.previous` and the new manifest to `beta.json`, and finally deletes the old manifest. If interrupted mid-rename, the next run automatically recovers from `beta.json.previous` or a valid `beta.json.next`.
+`scripts/publish-beta.mjs <manifest> [beta.json | beta-v2.json]` atomically switches the given manifest (`beta.json` by default) via a two-phase rename using temporary names. For `beta.json`: it uploads `beta.json.next` first, then renames the existing manifest to `beta.json.previous` and the new manifest to `beta.json`, and finally deletes the old manifest. If interrupted mid-rename, the next run automatically recovers from `beta.json.previous` or a valid `beta.json.next`.
 
-If writing fails, download `manifest.json` from the `release-publication` artifact, set `GH_TOKEN` and `GITHUB_REPOSITORY`, and run `node scripts/publish-beta.mjs manifest.json` to backfill it.
+The temporary names of `beta-v2.json` likewise take the `.next` and `.previous` suffixes. When the latest stable release predates 0.9.0 and has no `beta-v2.json` (for example, after a rollback to an older version), that manifest is skipped with a warning.
+
+If writing fails, download `manifest.json` and `manifest-v2.json` from the `release-publication` artifact, set `GH_TOKEN` and `GITHUB_REPOSITORY`, and backfill them:
+
+```bash
+node scripts/publish-beta.mjs manifest.json
+node scripts/publish-beta.mjs manifest-v2.json beta-v2.json
+```
 
 ### Manifest Contents
 
 Manifests are generated by `node scripts/release.mjs manifest` and include `version`, `pub_date`, and per-platform `platforms` entries (installer URL and signature).
 
-`argus.releaseNotes` and `argus.signature` hold the signed release-notes JSON and its signature (see [Signing Release Notes](#signing-release-notes)), which the update dialog reads exclusively.
+`argus.releaseNotes` and `argus.signature` hold the signed release-notes JSON and its signature (see [Signing Release Notes](#signing-release-notes)), the only fields the update dialog of 0.8.0 and earlier reads. The `-v2` manifests (`manifest --split-notes <folder>`) have no `argus` and instead have `notes`: the locale tags for which `release-notes.<locale>.json` is published, in order of preference.
 
 When `resources/app.json` lists post-quantum public keys, each `platforms` entry and `argus` also include `pqSignature` (the ML-DSA signature; see [Post-Quantum Signatures](#post-quantum-signatures)). Older clients ignore this field; if it is not a string, clients treat the post-quantum signature as absent without affecting other fields in that entry.
 
@@ -677,7 +708,7 @@ Mark the broken release as Pre-release, restore the previous stable release as L
    curl -sL https://github.com/Ray-lea/Argus/releases/latest/download/latest.json   # version should match the previous release
    ```
 
-GitHub excludes Pre-releases from Latest, so `releases/latest/download/` immediately points back to the previous stable release's `latest.json` and `beta.json`, and older clients see "up to date".
+GitHub excludes Pre-releases from Latest, so `releases/latest/download/` immediately points back to the previous stable release's manifests, and older clients see "up to date". When the previous stable release predates 0.9.0 and has no `-v2` manifests, 0.9.0 and later get 404 and read `latest.json` instead, also returning to the previous version.
 
 ### Already-Downloaded Updates
 
@@ -719,6 +750,8 @@ gh api -X PATCH repos/Ray-lea/Argus/releases/assets/<beta.json.next-id> -f name=
 gh release delete-asset vX.Y.W beta.json.previous --yes
 curl -sL https://github.com/Ray-lea/Argus/releases/latest/download/beta.json   # Confirm version has reverted to vX.Y.W
 ```
+
+When `vX.Y.W` has `latest-v2.json`, repeat these commands with it as the source, replacing `latest.json` and `beta.json` with `latest-v2.json` and `beta-v2.json`.
 
 [Already-Downloaded Updates](#already-downloaded-updates) and [Syncing Mirrors and Proxies](#syncing-mirrors-and-proxies) apply equally to the beta channel thereafter.
 

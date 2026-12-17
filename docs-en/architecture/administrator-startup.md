@@ -52,6 +52,8 @@ Sign-in startup continues to use the existing `Run` entry and the Windows **Star
 
 System Task Manager replacement first creates a standard-permission entry point, which routes through administrator authorization before creating the single-instance lock and main window. The resident shortcut brings up the already running administrator instance.
 
+Only these programs route through the authorization (`admin::routes_this`): the source program in the authorization record (the same normalized path, ignoring case), the administrator copy, and the Task Manager replacement's interface copy. A copy of Argus elsewhere (for example, a separate portable copy) runs with the permissions it was started with and does not open the authorized build.
+
 Once the authorized task and records are committed, shortcut migration failures leave the active authorization intact; inaccessible Desktop or Start Menu folders are recorded in the diagnostic log by step.
 
 ## Permission Handoff and Failure Handling

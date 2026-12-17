@@ -12,8 +12,8 @@ Service configurations live in [`website/`](../../website/) and build outputs go
 | --- | --- |
 | `argustask.com` | Eleven-language homepage, downloads, changelog, policies, Chinese and English stable and dev docs, doc search, `/llms.txt`, and `/.well-known/security.txt` |
 | `www.argustask.com` | Permanent redirect to the same path on the apex domain |
-| `dl.argustask.com` | Versioned installers, portable executables, and `SHA256SUMS.txt` |
-| `update.argustask.com` | `latest.json` and `beta.json` with a 2-minute cache TTL |
+| `dl.argustask.com` | Versioned installers, portable executables, `SHA256SUMS.txt`, and each language's release-notes file `release-notes.<locale>.json` |
+| `update.argustask.com` | `latest.json` and `beta.json`, plus `latest-v2.json` and `beta-v2.json` since 0.9.0, with a 2-minute cache TTL |
 
 The apex homepage includes the FAQ and interactive demos, and `/llms.txt` serves language models. Legacy `/questions/` URLs permanently redirect to the homepage FAQ.
 
