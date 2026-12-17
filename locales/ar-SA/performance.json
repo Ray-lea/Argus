@@ -462,6 +462,7 @@
     },
     "smart": "سمات SMART",
     "smartSource": "سجل صحة NVMe",
+    "smartSourceBridge": "سجل صحة NVMe (عبر جسر USB)",
     "rawDecimal": "عشري",
     "rawHex": "سداسي عشري",
     "group": {

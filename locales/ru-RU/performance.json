@@ -459,6 +459,7 @@
     },
     "smart": "Атрибуты SMART",
     "smartSource": "Журнал состояния NVMe",
+    "smartSourceBridge": "Журнал состояния NVMe (через USB-мост)",
     "rawDecimal": "Десятичный",
     "rawHex": "Шестнадцатеричный",
     "group": {

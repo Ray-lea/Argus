@@ -449,6 +449,7 @@
     },
     "smart": "SMART-Attribute",
     "smartSource": "NVMe Gesundheitsprotokoll",
+    "smartSourceBridge": "NVMe Gesundheitsprotokoll (über USB-Bridge)",
     "rawDecimal": "Dezimal",
     "rawHex": "Hex",
     "group": {

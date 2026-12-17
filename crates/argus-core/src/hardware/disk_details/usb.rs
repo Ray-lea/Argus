@@ -9,7 +9,9 @@ use windows::Win32::Devices::DeviceAndDriverInstallation::{
     CM_Get_Device_Interface_List_SizeW, CM_Get_Device_Interface_ListW, CM_Get_Parent, CR_SUCCESS,
 };
 #[cfg(windows)]
-use windows::Win32::Devices::Properties::{DEVPROP_TYPE_UINT32, DEVPROPTYPE};
+use windows::Win32::Devices::Properties::{
+    DEVPROP_TYPE_FILETIME, DEVPROP_TYPE_STRING_LIST, DEVPROP_TYPE_UINT32, DEVPROPTYPE,
+};
 #[cfg(windows)]
 use windows::Win32::Foundation::DEVPROPKEY;
 #[cfg(windows)]
@@ -30,6 +32,18 @@ const HUB_INTERFACE: GUID = GUID::from_u128(0xf18a0e88_c30c_11d0_8815_00a0c906be
 const ADDRESS: DEVPROPKEY = DEVPROPKEY {
     fmtid: GUID::from_u128(0xa45c254e_df1c_4efd_8020_67d146a850e0),
     pid: 30,
+};
+/// DEVPKEY_Device_HardwareIds: the first is `USB\VID_xxxx&PID_xxxx&REV_xxxx`.
+#[cfg(windows)]
+const HARDWARE_IDS: DEVPROPKEY = DEVPROPKEY {
+    fmtid: GUID::from_u128(0xa45c254e_df1c_4efd_8020_67d146a850e0),
+    pid: 3,
+};
+/// DEVPKEY_Device_LastArrivalDate: changes each time the device is plugged in.
+#[cfg(windows)]
+const LAST_ARRIVAL: DEVPROPKEY = DEVPROPKEY {
+    fmtid: GUID::from_u128(0x83da6326_97a6_4088_9453_a1923f573b29),
+    pid: 102,
 };
 /// IOCTL_USB_GET_NODE_CONNECTION_INFORMATION_EX and its _V2 (usbioctl.h).
 #[cfg(windows)]
@@ -68,6 +82,94 @@ impl UsbLink {
     pub fn slower_than_capable(&self) -> bool {
         self.super_speed_capable == Some(true) && self.speed != UsbSpeed::Super
     }
+}
+
+/// The USB device a disk sits on, as its hardware ID names it: the bridge
+/// chip's vendor and product, and the device release (bcdDevice).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UsbDevice {
+    pub vendor_id: u16,
+    pub product_id: u16,
+    pub revision: Option<u16>,
+}
+
+/// The USB device above a disk, and a key for this one connection of it:
+/// its instance ID with the time it last arrived. The key holds the serial
+/// number of the device; it stays in memory and is never logged.
+#[cfg(windows)]
+pub(super) fn device(index: u32) -> Option<(UsbDevice, String)> {
+    let node = usb_device(super::pcie::disk_node(index)?)?;
+    let ids = string_list(node, &HARDWARE_IDS)?;
+    let device = ids.iter().find_map(|id| parse_hardware_id(id))?;
+    let mut arrival = [0u8; 8];
+    let mut size = arrival.len() as u32;
+    let mut kind = DEVPROPTYPE::default();
+    let arrived = unsafe {
+        CM_Get_DevNode_PropertyW(
+            node,
+            &LAST_ARRIVAL,
+            &mut kind,
+            Some(arrival.as_mut_ptr()),
+            &mut size,
+            0,
+        )
+    } == CR_SUCCESS
+        && size == 8
+        && kind == DEVPROP_TYPE_FILETIME;
+    let arrival = if arrived {
+        u64::from_le_bytes(arrival)
+    } else {
+        0
+    };
+    Some((device, format!("{}|{arrival}", device_id(node)?)))
+}
+
+#[cfg(windows)]
+fn string_list(node: u32, key: &DEVPROPKEY) -> Option<Vec<String>> {
+    let mut size = 0u32;
+    let mut kind = DEVPROPTYPE::default();
+    unsafe { CM_Get_DevNode_PropertyW(node, key, &mut kind, None, &mut size, 0) };
+    if kind != DEVPROP_TYPE_STRING_LIST || !(4..=4096).contains(&size) {
+        return None;
+    }
+    let mut value = vec![0u8; size as usize];
+    if unsafe {
+        CM_Get_DevNode_PropertyW(node, key, &mut kind, Some(value.as_mut_ptr()), &mut size, 0)
+    } != CR_SUCCESS
+    {
+        return None;
+    }
+    let wide: Vec<u16> = value
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|pair| u16::from_le_bytes(*pair))
+        .collect();
+    Some(
+        wide.split(|&c| c == 0)
+            .filter(|id| !id.is_empty())
+            .map(String::from_utf16_lossy)
+            .collect(),
+    )
+}
+
+/// `USB\VID_0BDA&PID_9210&REV_F001`, case ignored; REV is optional.
+#[cfg(any(windows, test))]
+fn parse_hardware_id(id: &str) -> Option<UsbDevice> {
+    let id = id.to_ascii_uppercase();
+    let rest = id.strip_prefix("USB\\")?;
+    let field = |name: &str| {
+        rest.split('&')
+            .find_map(|part| part.strip_prefix(name))
+            .filter(|hex| hex.len() == 4)
+            .and_then(|hex| u16::from_str_radix(hex, 16).ok())
+    };
+    Some(UsbDevice {
+        vendor_id: field("VID_")?,
+        product_id: field("PID_")?,
+        revision: field("REV_"),
+    })
 }
 
 /// The disk's USB link, when the disk sits on a USB device and the hub port
@@ -253,6 +355,32 @@ mod tests {
         let mut data = vec![0u8; CONNECTION_V2_SIZE];
         data[12..16].copy_from_slice(&flags.to_le_bytes());
         data
+    }
+
+    #[test]
+    fn hardware_ids_give_vendor_product_and_release() {
+        assert_eq!(
+            parse_hardware_id(r"USB\VID_0bda&PID_9210&REV_F001"),
+            Some(UsbDevice {
+                vendor_id: 0x0bda,
+                product_id: 0x9210,
+                revision: Some(0xf001),
+            })
+        );
+        assert_eq!(
+            parse_hardware_id(r"USB\VID_152D&PID_0583")
+                .unwrap()
+                .revision,
+            None
+        );
+        for id in [
+            r"USB\ROOT_HUB30&VID8086&PID7A60",
+            r"USB\VID_12&PID_9210",
+            r"USB\Class_08&SubClass_06",
+            r"SCSI\DiskRealtek_RTL9210",
+        ] {
+            assert!(parse_hardware_id(id).is_none(), "{id}");
+        }
     }
 
     #[test]

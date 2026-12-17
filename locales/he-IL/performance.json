@@ -450,6 +450,7 @@
     },
     "smart": "תכונות SMART",
     "smartSource": "יומן תקינות NVMe",
+    "smartSourceBridge": "יומן תקינות NVMe (דרך גשר USB)",
     "rawDecimal": "עשרוני",
     "rawHex": "הקסדצימלי",
     "group": {

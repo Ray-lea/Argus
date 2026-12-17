@@ -141,6 +141,7 @@ pub(super) fn query(index: u32) -> DiskDetails {
     }
     if usb {
         result.usb_link = super::usb::query(index);
+        result.usb_device = super::usb::device(index).map(|(device, _)| device);
     }
     if result.needs_smart_supplement() {
         super::legacy::prediction(handle.0, &mut result);

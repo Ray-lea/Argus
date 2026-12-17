@@ -446,6 +446,7 @@
     },
     "smart": "SMART attributes",
     "smartSource": "NVMe health log",
+    "smartSourceBridge": "NVMe health log (via USB bridge)",
     "rawDecimal": "Decimal",
     "rawHex": "Hex",
     "group": {

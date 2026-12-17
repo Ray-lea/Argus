@@ -444,6 +444,7 @@
     },
     "smart": "SMART 属性",
     "smartSource": "NVMe ヘルスログ",
+    "smartSourceBridge": "NVMe ヘルスログ（USB ブリッジ経由）",
     "rawDecimal": "10 進数",
     "rawHex": "16 進数",
     "group": {

@@ -9,6 +9,7 @@ mod nvme;
 mod pcie;
 mod scsi;
 mod usb;
+mod usb_bridge;
 
 #[cfg(windows)]
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -22,7 +23,7 @@ pub use scsi::{ScsiCounter, ScsiIdentity};
 
 pub use nvme::{NvmeHealth, NvmeIdentity, NvmeTemperature, NvmeThermalManagement, NvmeVersion};
 pub use pcie::{PcieLink, PcieLinkRate};
-pub use usb::{UsbLink, UsbSpeed};
+pub use usb::{UsbDevice, UsbLink, UsbSpeed};
 
 /// NVMe counters are 128-bit. Decimal strings survive JSON and UI round trips.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -58,6 +59,8 @@ pub struct DiskDetails {
     pub trim_enabled: Option<bool>,
     pub pcie_link: Option<PcieLink>,
     pub usb_link: Option<UsbLink>,
+    /// The USB device (bridge chip) a USB disk sits on.
+    pub usb_device: Option<UsbDevice>,
     pub nvme_identity: Option<NvmeIdentity>,
     pub nvme_health: Option<NvmeHealth>,
     pub ata_identity: Option<AtaIdentity>,
@@ -104,6 +107,9 @@ pub enum DiskQuery {
     ScsiTemperature,
     ScsiReadErrors,
     ScsiWriteErrors,
+    /// NVMe Identify and health log through a USB bridge's vendor commands.
+    UsbBridgeIdentity,
+    UsbBridgeHealth,
     Service,
 }
 
@@ -199,6 +205,7 @@ impl DiskDetails {
             trim_enabled: None,
             pcie_link: None,
             usb_link: None,
+            usb_device: None,
             nvme_identity: None,
             nvme_health: None,
             ata_identity: None,

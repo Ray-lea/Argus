@@ -454,6 +454,7 @@
     },
     "smart": "Attributs SMART",
     "smartSource": "Journal de santé NVMe",
+    "smartSourceBridge": "Journal de santé NVMe (via pont USB)",
     "rawDecimal": "Décimal",
     "rawHex": "Hexadécimal",
     "group": {

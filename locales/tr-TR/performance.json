@@ -446,6 +446,7 @@
     },
     "smart": "SMART öznitelikleri",
     "smartSource": "NVMe sağlık günlüğü",
+    "smartSourceBridge": "NVMe sağlık günlüğü (USB köprüsü üzerinden)",
     "rawDecimal": "Ondalık",
     "rawHex": "Onaltılık",
     "group": {

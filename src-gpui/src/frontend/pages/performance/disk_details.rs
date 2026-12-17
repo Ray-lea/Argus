@@ -263,6 +263,7 @@ impl Desktop {
             } else {
                 failure(DiskQuery::Service)
                     .or_else(|| failure(DiskQuery::SmartAccess))
+                    .or_else(|| failure(DiskQuery::UsbBridgeIdentity))
                     .or_else(|| failure(DiskQuery::AtaAttributes))
                     .or_else(|| failure(DiskQuery::ScsiHealth))
                     .or_else(|| failure(DiskQuery::FailurePrediction))
@@ -290,9 +291,14 @@ impl Desktop {
         cards.push(self.disk_device(details, index, width, window, cx));
         if let Some(health) = &details.nvme_health {
             let body = self.disk_attributes(health, width, window, cx);
+            let source = if health.scope == "bridge" {
+                "performance.disk.smartSourceBridge"
+            } else {
+                "performance.disk.smartSource"
+            };
             cards.push(self.card_with_control(
                 label("performance.disk.smart"),
-                Some(label("performance.disk.smartSource")),
+                Some(label(source)),
                 self.disk_raw_switch(cx),
                 body,
             ));

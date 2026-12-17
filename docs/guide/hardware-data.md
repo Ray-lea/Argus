@@ -146,8 +146,9 @@ CPU 详情页保留当前启用期间已检测到的传感器字段、核心行�
 - HDD：通电、启停、磁头加载、扇区异常和接口 CRC 计数。
 - SCSI／SAS：健康状态、温度与读写错误统计。
 - USB 磁盘：向所在集线器端口查询协商速率，打开集线器时不申请读写权限，无需管理员权限。USB 3 只显示为 5 Gbps 及以上，集线器不区分 10/20 Gbps 与 USB4。经 Thunderbolt 或 USB4 隧道连接的 NVMe 硬盘按 PCIe 设备显示。
+- USB 硬盘盒中的 NVMe 硬盘：经桥接芯片的专用命令读取 NVMe 身份与健康日志。支持 Realtek RTL9210／9211／9220、JMicron JMS583／581 与 ASMedia ASM2362／2364／2464，以及采用这些芯片的部分品牌移动固态硬盘。只向型号表中的 USB 设备发送，表外设备仍按 SAT 读取。
 
-SATA SSD 与 HDD 读数的型号与单位见[ATA 健康数据](../architecture/core/disk-details.md#ata-健康数据)。扩展数据需要已运行且协议兼容的特权服务，设备和驱动需开放对应查询；厂商专用桥接协议见[路线图](../roadmap.md)。界面展示与自动读取规则见[磁盘详情](performance.md#磁盘详情)。
+SATA SSD 与 HDD 读数的型号与单位见[ATA 健康数据](../architecture/core/disk-details.md#ata-健康数据)。扩展数据需要已运行且协议兼容的特权服务，设备和驱动需开放对应查询；USB 桥接的型号表见[USB 桥接](../architecture/core/disk-details.md#usb-桥接)，其余厂商专用协议见[路线图](../roadmap.md)。界面展示与自动读取规则见[磁盘详情](performance.md#磁盘详情)。
 
 #### 每进程磁盘读写
 

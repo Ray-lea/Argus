@@ -454,6 +454,7 @@
     },
     "smart": "Atributos de SMART",
     "smartSource": "Registro de estado NVMe",
+    "smartSourceBridge": "Registro de estado NVMe (mediante puente USB)",
     "rawDecimal": "Decimal",
     "rawHex": "Hexadecimal",
     "group": {

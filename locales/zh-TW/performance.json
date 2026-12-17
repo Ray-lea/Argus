@@ -431,6 +431,7 @@
     },
     "smart": "SMART 屬性",
     "smartSource": "NVMe 健康記錄",
+    "smartSourceBridge": "NVMe 健康記錄（經 USB 橋接）",
     "rawDecimal": "十進位",
     "rawHex": "十六進位",
     "group": {

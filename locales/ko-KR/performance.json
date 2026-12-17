@@ -434,6 +434,7 @@
     },
     "smart": "SMART 특성",
     "smartSource": "NVMe 상태 로그",
+    "smartSourceBridge": "NVMe 상태 로그(USB 브리지 경유)",
     "rawDecimal": "10진수",
     "rawHex": "16진수",
     "group": {

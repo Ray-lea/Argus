@@ -454,6 +454,7 @@
     },
     "smart": "Atributos SMART",
     "smartSource": "Log de saúde NVMe",
+    "smartSourceBridge": "Log de saúde NVMe (via ponte USB)",
     "rawDecimal": "Decimal",
     "rawHex": "Hex",
     "group": {

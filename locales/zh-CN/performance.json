@@ -434,6 +434,7 @@
     },
     "smart": "SMART 属性",
     "smartSource": "NVMe 健康日志",
+    "smartSourceBridge": "NVMe 健康日志（经 USB 桥接）",
     "rawDecimal": "十进制",
     "rawHex": "十六进制",
     "group": {
