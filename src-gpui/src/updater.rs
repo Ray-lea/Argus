@@ -98,6 +98,9 @@ struct NotesPayload {
 struct SplitNotes {
     version: String,
     locale: String,
+    /// The languages the release has files for (the manifest's `notes`), to
+    /// download another one when the interface language changes.
+    listed: Vec<String>,
     signed: SignedNotes,
     releases: Vec<ReleaseEntry>,
 }
@@ -118,6 +121,10 @@ struct Pending {
     date: Option<i64>,
     signed_notes: Option<SignedNotes>,
     source: Option<String>,
+    /// When `signed_notes` came from a language's file: the languages the
+    /// release has files for. Records before 0.9 have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    notes_locales: Option<Vec<String>>,
 }
 
 fn now_ms() -> i64 {
@@ -668,14 +675,26 @@ fn notes_for(
 /// The language whose notes to download, of those a manifest lists
 /// (`notes`): the interface's, or the one the dialog falls back to
 /// (`notes_in` in frontend/welcome.rs).
+#[cfg(test)]
 fn notes_locale(raw: &serde_json::Value, interface: &str) -> Option<String> {
-    let listed: Vec<&str> = raw
-        .get("notes")?
-        .as_array()?
-        .iter()
-        .filter_map(|locale| locale.as_str())
-        .filter(|locale| argus_update_signature::is_locale(locale))
-        .collect();
+    pick_locale(&listed_locales(raw)?, interface)
+}
+
+/// The languages a manifest lists notes files for (`notes`).
+fn listed_locales(raw: &serde_json::Value) -> Option<Vec<String>> {
+    Some(
+        raw.get("notes")?
+            .as_array()?
+            .iter()
+            .filter_map(|locale| locale.as_str())
+            .filter(|locale| argus_update_signature::is_locale(locale))
+            .map(str::to_owned)
+            .collect(),
+    )
+}
+
+/// Of the languages `listed`, the one to show in the `interface` language.
+fn pick_locale(listed: &[String], interface: &str) -> Option<String> {
     let fallback = if interface.starts_with("zh-") {
         ["zh-CN", "en-US"]
     } else {
@@ -683,9 +702,16 @@ fn notes_locale(raw: &serde_json::Value, interface: &str) -> Option<String> {
     };
     std::iter::once(interface)
         .chain(fallback)
-        .chain(listed.first().copied())
-        .find(|locale| listed.contains(locale))
+        .chain(listed.first().map(String::as_str))
+        .find(|locale| listed.iter().any(|l| l == locale))
         .map(str::to_owned)
+}
+
+/// The language a language's file says it is in.
+fn notes_language(signed: &SignedNotes) -> Option<String> {
+    serde_json::from_str::<NotesPayload>(&signed.release_notes)
+        .ok()?
+        .locale
 }
 
 /// The notes of release `version` in this interface's language, when its
@@ -699,12 +725,22 @@ async fn split_notes(
     version: &str,
     sources: &[ReleaseSource],
 ) -> Option<(SignedNotes, Vec<ReleaseEntry>)> {
-    let locale = notes_locale(raw, argus_core::i18n::locale().tag())?;
+    let (signed, releases, _) = split_notes_in(listed_locales(raw)?, version, sources).await?;
+    Some((signed, releases))
+}
+
+/// `split_notes` for the languages `listed`; also says which one it took.
+async fn split_notes_in(
+    listed: Vec<String>,
+    version: &str,
+    sources: &[ReleaseSource],
+) -> Option<(SignedNotes, Vec<ReleaseEntry>, String)> {
+    let locale = pick_locale(&listed, argus_core::i18n::locale().tag())?;
     if let Some(kept) = SPLIT_NOTES.lock().unwrap().as_ref()
         && kept.version == version
         && kept.locale == locale
     {
-        return Some((kept.signed.clone(), kept.releases.clone()));
+        return Some((kept.signed.clone(), kept.releases.clone(), locale));
     }
     let keys = TrustedKeys::embedded();
     let name = format!("release-notes.{locale}.json");
@@ -733,11 +769,12 @@ async fn split_notes(
             Ok((signed, releases)) => {
                 *SPLIT_NOTES.lock().unwrap() = Some(SplitNotes {
                     version: version.to_owned(),
-                    locale,
+                    locale: locale.clone(),
+                    listed,
                     signed: signed.clone(),
                     releases: releases.clone(),
                 });
-                Some((signed, releases))
+                Some((signed, releases, locale))
             }
             Err(e) => {
                 log::warn!("release notes rejected: {e}");
@@ -747,6 +784,79 @@ async fn split_notes(
     }
     log::warn!("release notes download failed: {}", causes.join("; "));
     None
+}
+
+/// The release whose notes to download again after the interface language
+/// changed: the offered release's notes came from a language's file, and
+/// another of its files is now the one to show.
+fn notes_to_relocalize(
+    kept: Option<&SplitNotes>,
+    offered: Option<&str>,
+    interface: &str,
+) -> Option<(String, Vec<String>)> {
+    let kept = kept.filter(|k| offered == Some(k.version.as_str()))?;
+    let wanted = pick_locale(&kept.listed, interface)?;
+    (wanted != kept.locale).then(|| (kept.version.clone(), kept.listed.clone()))
+}
+
+/// Downloads the offered release's notes again in the new interface language
+/// (`crate::catalog::set_locale`). The dialog keeps the notes it has until
+/// those pass, and keeps them when they do not.
+pub fn language_changed(app: &Host) {
+    let offered = status(app).version;
+    let interface = argus_core::i18n::locale().tag();
+    let wanted = notes_to_relocalize(
+        SPLIT_NOTES.lock().unwrap().as_ref(),
+        offered.as_deref(),
+        interface,
+    );
+    let Some((version, listed)) = wanted else {
+        return;
+    };
+    let handle = app.clone();
+    crate::async_runtime::spawn(async move { relocalize(&handle, version, listed).await });
+}
+
+async fn relocalize(app: &Host, version: String, listed: Vec<String>) {
+    let settings = app.settings().get();
+    let order = sources(settings.update_route, &settings.update_proxy);
+    let Some((signed, releases, locale)) = split_notes_in(listed.clone(), &version, &order).await
+    else {
+        return;
+    };
+    // Switched again meanwhile: that switch asks for its own language.
+    if pick_locale(&listed, argus_core::i18n::locale().tag()).as_deref() != Some(&locale) {
+        return;
+    }
+    let mut kept = false;
+    update_status(app, |inner| {
+        if inner.status.version.as_deref() != Some(version.as_str()) {
+            return;
+        }
+        inner.status.releases = Some(releases);
+        kept = inner.ready.as_ref().is_some_and(|r| r.version == version);
+    });
+    if kept {
+        renote(app, &version, signed);
+    }
+}
+
+/// Puts `signed` in place of the notes kept with the downloaded installer of
+/// `version`, so that the next start shows them too.
+fn renote(app: &Host, version: &str, signed: SignedNotes) {
+    let Some(dir) = updates_dir(app) else { return };
+    let record = dir.join(PENDING);
+    let Some(mut pending) = fs::read_to_string(&record)
+        .ok()
+        .and_then(|text| serde_json::from_str::<Pending>(&text).ok())
+        .filter(|p| p.version == version && p.notes_locales.is_some())
+    else {
+        return;
+    };
+    pending.signed_notes = Some(signed);
+    if let Ok(bytes) = serde_json::to_vec(&pending) {
+        let _ = write_new(&record, &bytes);
+    }
 }
 
 /// The release `source` offers in `channel`: from the manifest that lists
@@ -987,6 +1097,9 @@ async fn check_once(app: &Host, generation: u64) {
                     date,
                     signed_notes: signed.clone().filter(|_| releases.is_some()),
                     source: Some(host.clone()),
+                    // Notes from a language's file: the manifest carries none.
+                    notes_locales: listed_locales(&update.raw_json)
+                        .filter(|_| releases.is_some() && update.raw_json.get("argus").is_none()),
                 };
                 match keep(app, pending, &bytes) {
                     Ok(ready) => {
@@ -1266,6 +1379,23 @@ fn restore(app: &Host) {
         }
     };
     let releases = notes_for(pending.signed_notes.as_ref(), &keys, &pending.version);
+    // Notes from a language's file: known, so that another language's file is
+    // downloaded once the interface language changes.
+    if let (Some(listed), Some(signed), Some(releases)) =
+        (&pending.notes_locales, &pending.signed_notes, &releases)
+        && let Some(locale) = notes_language(signed)
+    {
+        SPLIT_NOTES
+            .lock()
+            .unwrap()
+            .get_or_insert_with(|| SplitNotes {
+                version: pending.version.clone(),
+                locale,
+                listed: listed.clone(),
+                signed: signed.clone(),
+                releases: releases.clone(),
+            });
+    }
     update_status(app, |inner| {
         // No check runs before this (`restored`); a reset (another channel)
         // meanwhile removed the installer.
@@ -1883,6 +2013,33 @@ mod tests {
         }
     }
 
+    /// After a language switch, the offered release's notes are downloaded
+    /// again only when they came from a language's file and another of its
+    /// files is now the one to show.
+    #[test]
+    fn a_language_switch_downloads_the_notes_of_the_new_language() {
+        let kept = SplitNotes {
+            version: "1.2.3".into(),
+            locale: "en-US".into(),
+            listed: ["zh-CN", "en-US", "de-DE"].map(String::from).to_vec(),
+            signed: notes(NOTES, None),
+            releases: Vec::new(),
+        };
+        let ask = |offered, interface| notes_to_relocalize(Some(&kept), offered, interface);
+        assert_eq!(
+            ask(Some("1.2.3"), "de-DE"),
+            Some(("1.2.3".to_owned(), kept.listed.clone()))
+        );
+        assert!(ask(Some("1.2.3"), "zh-TW").is_some());
+        // Already in that language, or in the one it falls back to.
+        assert_eq!(ask(Some("1.2.3"), "en-US"), None);
+        assert_eq!(ask(Some("1.2.3"), "fr-FR"), None);
+        // Another release offered now, none, or notes not from a file.
+        assert_eq!(ask(Some("1.2.4"), "de-DE"), None);
+        assert_eq!(ask(None, "de-DE"), None);
+        assert_eq!(notes_to_relocalize(None, Some("1.2.3"), "de-DE"), None);
+    }
+
     /// The interface's language when the release has its notes, else the
     /// one the dialog falls back to; a manifest without the list has none.
     #[test]
@@ -2105,6 +2262,17 @@ mod tests {
         };
         let again: Pending = serde_json::from_str(&serde_json::to_string(&kept).unwrap()).unwrap();
         assert_eq!(again.pq_signature.as_deref(), Some("pq"));
+        assert_eq!(again.notes_locales, None);
+        // Notes from a language's file keep the languages the release has.
+        let split = Pending {
+            notes_locales: Some(vec!["zh-CN".into(), "de-DE".into()]),
+            ..again
+        };
+        let again: Pending = serde_json::from_str(&serde_json::to_string(&split).unwrap()).unwrap();
+        assert_eq!(
+            again.notes_locales.as_deref(),
+            Some(&["zh-CN".to_owned(), "de-DE".to_owned()][..])
+        );
         assert_eq!(
             again.signed_notes.unwrap().pq_signature.as_deref(),
             Some("notes pq")
@@ -2354,6 +2522,7 @@ mod tests {
             date: None,
             signed_notes: None,
             source: None,
+            notes_locales: None,
         };
         assert!(restorable(&kept("999.0.0", stable), stable));
         assert!(!restorable(&kept("999.0.0-beta.1", stable), stable));
