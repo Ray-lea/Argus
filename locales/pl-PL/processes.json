@@ -1,0 +1,630 @@
+{
+  "visibility": {
+    "toggle": "Hide system processes",
+    "show": "Show system processes",
+    "processHint": "Hide Windows components and processes on the additional hide list, keeping the always-show list. Only changes the displayed list.",
+    "networkHint": "Hide connections owned by system processes and entries with no owning process (PID 0). Only changes the displayed list.",
+    "edit": "Edit hiding rules",
+    "description": "Processes and Connections share these rules. Each page has its own visibility switch.",
+    "keep": "Always show",
+    "keepHint": "Takes precedence over system process filtering and the extra hide list.",
+    "hide": "Also hide",
+    "hideHint": "Applies only when Hide system processes is on.",
+    "namesHint": "Enter executable names separated by commas or semicolons, up to 128 per list. Names are case-insensitive.",
+    "invalid": "Enter valid executable names without paths or wildcards, up to 128 per list.",
+    "reset": "Restore default rules",
+    "empty": "No items match the current filters.",
+    "clear": "Show all and clear filters"
+  },
+  "identityPending": "Confirming the process identity. Try again shortly.",
+  "countersPending": "Collecting resource counters for this process.",
+  "refreshPending": "Updating process data. Showing the last successfully collected reading.",
+  "diskUnavailable": {
+    "pending": "Disk readings for a new process usually appear after the next refresh.",
+    "enable": "Enable the privileged service in Settings for per-process disk readings.",
+    "update": "The privileged service is incompatible. Update it in Settings for disk readings.",
+    "start": "The privileged service is stopped. Start it in Settings for disk readings.",
+    "service": "Couldn’t read disk data. Check the privileged service in Settings.",
+    "unavailable": "Disk readings are unavailable for this process.",
+    "requests": "The privileged service is too old to report disk reads and writes. Update it in Settings to view them."
+  },
+  "serviceHost": "Service host: {names}",
+  "webView": {
+    "host": "WebView2: {name}",
+    "role": {
+      "browser": "Browser process",
+      "renderer": "Renderer process",
+      "gpu": "GPU process",
+      "network": "Network service",
+      "storage": "Storage service",
+      "audio": "Audio service",
+      "utility": "Utility process",
+      "crashpad": "Crash handler"
+    }
+  },
+  "total": {
+    "one": "{count} process",
+    "few": "{count} processes",
+    "many": "{count} processes",
+    "other": "{count} processes"
+  },
+  "totalHidden": {
+    "one": "{total} ({count} hidden)",
+    "few": "{total} ({count} hidden)",
+    "many": "{total} ({count} hidden)",
+    "other": "{total} ({count} hidden)"
+  },
+  "filtered": "The list is filtered by the search",
+  "orderHeld": "Sorting is paused. Readings still update. Move the pointer away or close the menu or dialog to resume sorting.",
+  "groupIn": "{user} · {group}",
+  "groupPlace": "{index} / {total}",
+  "column": {
+    "name": {
+      "label": "Name",
+      "title": "App name or file description; secondary text shows the executable name."
+    },
+    "pid": {
+      "label": "PID",
+      "title": "Process ID"
+    },
+    "cpu": {
+      "label": "CPU",
+      "title": "Share of total processor capacity"
+    },
+    "mem": {
+      "label": "Memory",
+      "title": "Private working set: physical memory used by this process alone"
+    },
+    "diskRead": {
+      "label": "Disk read",
+      "title": "Disk bytes read per second; excludes network and other device I/O"
+    },
+    "diskWrite": {
+      "label": "Disk write",
+      "title": "Disk bytes written per second; excludes network and other device I/O"
+    },
+    "io": {
+      "label": "I/O",
+      "title": "All read, write and other I/O, including files, network and devices"
+    },
+    "gpu": {
+      "label": "GPU",
+      "title": "Share of time the process uses its busiest GPU engine"
+    },
+    "net": {
+      "label": "Network",
+      "title": "Bytes sent and received per second"
+    },
+    "threads": {
+      "label": "Threads",
+      "title": "Number of threads"
+    },
+    "handles": {
+      "label": "Handles",
+      "title": "Number of handles"
+    },
+    "imageName": {
+      "label": "Image name",
+      "title": "Name of the executable file."
+    },
+    "ppid": {
+      "label": "Parent PID",
+      "title": "Parent process ID recorded at creation."
+    },
+    "path": {
+      "label": "Image path",
+      "title": "Full path of the process executable."
+    },
+    "description": {
+      "label": "Description",
+      "title": "Executable file description or packaged app name."
+    },
+    "company": {
+      "label": "Company",
+      "title": "Company name from the executable version information."
+    },
+    "version": {
+      "label": "File version",
+      "title": "File version from the executable version information."
+    },
+    "architecture": {
+      "label": "Architecture",
+      "title": "Processor architecture the process runs as."
+    },
+    "elevated": {
+      "label": "Elevated",
+      "title": "Whether the process runs with administrator rights."
+    },
+    "commandLine": {
+      "label": "Command line",
+      "title": "Full command line the process was started with, including arguments."
+    },
+    "sessionId": {
+      "label": "Session ID",
+      "title": "Windows session that contains the process."
+    },
+    "createTime": {
+      "label": "Start time",
+      "title": "Process creation time in the local time zone."
+    },
+    "suspended": {
+      "label": "Suspended",
+      "title": "All threads of the process are waiting in the suspended state."
+    },
+    "efficiency": {
+      "label": "Efficiency mode",
+      "title": "EcoQoS power efficiency state of the process."
+    },
+    "power": {
+      "label": "Power usage",
+      "title": "Current power use estimated from CPU, GPU and disk activity."
+    },
+    "powerTrend": {
+      "label": "Power usage trend",
+      "title": "Estimated average power use over about the last two minutes."
+    },
+    "cpuTime": {
+      "label": "CPU time",
+      "title": "Accumulated user and kernel CPU time."
+    },
+    "cpuUserTime": {
+      "label": "User CPU time",
+      "title": "Accumulated CPU time spent in user mode."
+    },
+    "cpuKernelTime": {
+      "label": "Kernel CPU time",
+      "title": "Accumulated CPU time spent in kernel mode."
+    },
+    "basePriority": {
+      "label": "Base priority",
+      "title": "Usually shown as a priority class. Base priorities between classes appear as numbers."
+    },
+    "workingSet": {
+      "label": "Working set",
+      "title": "Resident physical memory, including shared pages."
+    },
+    "peakWorkingSet": {
+      "label": "Peak working set",
+      "title": "Peak working set of the process since startup."
+    },
+    "commit": {
+      "label": "Commit size",
+      "title": "Private committed memory of the process."
+    },
+    "virtualSize": {
+      "label": "Virtual address space",
+      "title": "Reserved and committed address ranges of one process. Commit size shows committed private memory."
+    },
+    "pageFaults": {
+      "label": "Page faults",
+      "title": "Accumulated page faults, including soft and hard faults."
+    },
+    "memoryPriority": {
+      "label": "Memory priority",
+      "title": "How soon Windows reclaims the process's memory pages under pressure; lower goes first."
+    },
+    "ioRead": {
+      "label": "I/O read",
+      "title": "I/O bytes read per second, including files, network and devices."
+    },
+    "ioWrite": {
+      "label": "I/O write",
+      "title": "I/O bytes written per second, including files, network and devices."
+    },
+    "ioOther": {
+      "label": "Other I/O",
+      "title": "Bytes transferred per second by other I/O operations."
+    },
+    "ioReadTotal": {
+      "label": "Total I/O read",
+      "title": "Total I/O bytes read over the process lifetime."
+    },
+    "ioWriteTotal": {
+      "label": "Total I/O write",
+      "title": "Total I/O bytes written over the process lifetime."
+    },
+    "ioOtherTotal": {
+      "label": "Total other I/O",
+      "title": "Total bytes transferred by other I/O over the process lifetime."
+    },
+    "ioPriority": {
+      "label": "I/O priority",
+      "title": "Priority hint for the process's disk and other I/O requests."
+    },
+    "netReceived": {
+      "label": "Network receive",
+      "title": "Network traffic received by the process per second."
+    },
+    "netSent": {
+      "label": "Network send",
+      "title": "Network traffic sent by the process per second."
+    },
+    "gpuEngine": {
+      "label": "GPU engine",
+      "title": "The busiest GPU engine of the process."
+    },
+    "gpuDedicated": {
+      "label": "Dedicated GPU memory",
+      "title": "Current resident dedicated GPU memory of the process."
+    },
+    "gpuShared": {
+      "label": "Shared GPU memory",
+      "title": "Current resident shared GPU memory of the process."
+    },
+    "peakThreads": {
+      "label": "Peak threads",
+      "title": "Most simultaneous threads the process has had since startup."
+    },
+    "children": {
+      "label": "Child processes",
+      "title": "Running processes started by this process."
+    },
+    "runtime": {
+      "label": "Running time",
+      "title": "Time elapsed since the process started."
+    },
+    "cpuKernel": {
+      "label": "Kernel CPU",
+      "title": "Kernel-mode portion of CPU usage."
+    },
+    "cpuUser": {
+      "label": "User CPU",
+      "title": "User-mode portion of CPU usage."
+    },
+    "contextSwitchRate": {
+      "label": "Context switches/s",
+      "title": "Context switches of the process’s threads per second."
+    },
+    "contextSwitches": {
+      "label": "Context switches",
+      "title": "Accumulated context switches of the process’s current threads."
+    },
+    "sharedWs": {
+      "label": "Shared working set",
+      "title": "Portion of the working set shareable with other processes."
+    },
+    "peakCommit": {
+      "label": "Peak commit size",
+      "title": "Peak private committed memory of the process since startup."
+    },
+    "peakVirtualSize": {
+      "label": "Peak virtual address space",
+      "title": "Peak reserved and committed address space since startup."
+    },
+    "pagedPool": {
+      "label": "Paged pool",
+      "title": "Kernel paged pool memory charged to the process."
+    },
+    "nonPagedPool": {
+      "label": "Non-paged pool",
+      "title": "Kernel non-paged pool memory charged to the process (always resident in physical memory)."
+    },
+    "pageFaultRate": {
+      "label": "Page faults/s",
+      "title": "Page faults per second (soft and hard)."
+    },
+    "hardFaults": {
+      "label": "Hard faults",
+      "title": "Accumulated hard page faults resolved from disk."
+    },
+    "hardFaultRate": {
+      "label": "Hard faults/s",
+      "title": "Hard page faults per second; persistently high values usually indicate low physical memory."
+    },
+    "diskReadOps": {
+      "label": "Disk read ops/s",
+      "title": "Disk read requests per second; excludes network and other device I/O."
+    },
+    "diskWriteOps": {
+      "label": "Disk write ops/s",
+      "title": "Disk write requests per second; excludes network and other device I/O."
+    },
+    "diskReadTotal": {
+      "label": "Total disk read",
+      "title": "Total bytes read from disk over the process lifetime."
+    },
+    "diskWriteTotal": {
+      "label": "Total disk write",
+      "title": "Total bytes written to disk over the process lifetime."
+    },
+    "diskReadOpsTotal": {
+      "label": "Total disk read ops",
+      "title": "Total disk read requests over the process lifetime."
+    },
+    "diskWriteOpsTotal": {
+      "label": "Total disk write ops",
+      "title": "Total disk write requests over the process lifetime."
+    },
+    "ioReadOps": {
+      "label": "I/O read ops/s",
+      "title": "I/O read operations per second, including files, network and devices."
+    },
+    "ioWriteOps": {
+      "label": "I/O write ops/s",
+      "title": "I/O write operations per second, including files, network and devices."
+    },
+    "ioOtherOps": {
+      "label": "Other I/O ops/s",
+      "title": "I/O operations other than reads and writes per second, such as device control requests."
+    },
+    "ioReadOpsTotal": {
+      "label": "Total I/O read ops",
+      "title": "Total I/O read operations over the process lifetime."
+    },
+    "ioWriteOpsTotal": {
+      "label": "Total I/O write ops",
+      "title": "Total I/O write operations over the process lifetime."
+    },
+    "ioOtherOpsTotal": {
+      "label": "Total other I/O ops",
+      "title": "Total other I/O operations over the process lifetime."
+    },
+    "type": {
+      "label": "Type",
+      "title": "Task Manager's classification: app, background process or Windows process."
+    }
+  },
+  "noMatch": "No processes match “{query}”",
+  "efficiencyCount": {
+    "one": "{count} process in Efficiency mode",
+    "few": "{count} processes in Efficiency mode",
+    "many": "{count} processes in Efficiency mode",
+    "other": "{count} processes in Efficiency mode"
+  },
+  "suspended": "Suspended",
+  "netRates": "Send {sent}, receive {received}",
+  "section": {
+    "apps": "Apps",
+    "background": "Background processes",
+    "windows": "Windows processes"
+  },
+  "user": {
+    "system": "System",
+    "disconnected": "Disconnected",
+    "manage": "Manage user accounts",
+    "manageFailed": "Couldn't open User Accounts in Control Panel.",
+    "signOut": {
+      "action": "Sign out",
+      "title": "Sign out {name}?",
+      "body": "All programs this user is running will be closed. Unsaved data may be lost.",
+      "bodyCurrent": "All programs running in the current account will be closed, including Argus. Unsaved data may be lost.",
+      "needsAdmin": "Administrator rights required",
+      "done": "Signed out {name}",
+      "denied": "Couldn't sign out {name}: access denied. Run Argus as administrator and try again.",
+      "gone": "{name} is no longer signed in.",
+      "failed": "Couldn't sign out {name}: {error}"
+    }
+  },
+  "sectionSearching": "While searching, every match shows; clear the search to collapse groups",
+  "servicesSummary": "{names} and others ({count} services)",
+  "pidExited": "PID {pid} has already exited.",
+  "priority": {
+    "realtime": "Realtime",
+    "high": "High",
+    "aboveNormal": "Above normal",
+    "normal": "Normal",
+    "belowNormal": "Below normal",
+    "idle": "Low"
+  },
+  "ioPriority": {
+    "veryLow": "Very low",
+    "low": "Low",
+    "normal": "Normal",
+    "high": "High",
+    "critical": "Critical"
+  },
+  "memoryPriority": {
+    "veryLow": "Very low",
+    "low": "Low",
+    "medium": "Medium",
+    "belowNormal": "Below normal",
+    "normal": "Normal"
+  },
+  "cpuSets": {
+    "all": "All cores",
+    "performance": "P-cores only",
+    "efficient": "E-cores only",
+    "custom": "Custom"
+  },
+  "power": {
+    "veryLow": "Very low",
+    "low": "Low",
+    "moderate": "Moderate",
+    "high": "High",
+    "veryHigh": "Very high"
+  },
+  "menu": {
+    "endAll": {
+      "one": "End {count} process",
+      "few": "End all {count} processes",
+      "many": "End all {count} processes",
+      "other": "End all {count} processes"
+    },
+    "setPriority": "Set priority",
+    "priorityAndCores": "Priority and cores",
+    "ioPriority": "I/O priority",
+    "memoryPriority": "Memory priority",
+    "cpuSets": "CPU cores",
+    "suspend": "Suspend process",
+    "resume": "Resume process",
+    "advanced": "Advanced",
+    "addRule": "Add rule",
+    "debug": "Debug",
+    "createDump": "Create memory dump file",
+    "dumpCredentials": "Holds sign-in credentials",
+    "copyPid": "Copy PID",
+    "copyPidWhat": "PID",
+    "copyColumn": "Copy “{column}”",
+    "columnWhat": "“{column}”",
+    "details": "Details"
+  },
+  "tree": {
+    "expandAll": "Expand all",
+    "collapseAll": "Collapse all"
+  },
+  "vitals": {
+    "open": "View {device} in Performance",
+    "diskActive": "Active {value}%",
+    "netTitle": "R: received, S: sent",
+    "netRates": "R: {received} S: {sent}"
+  },
+  "memoryScope": {
+    "vital": "System-wide physical memory usage is total minus available memory. It includes in-use and modified memory.",
+    "header": "The percentage is system-wide physical memory usage. Rows show private working sets, summed for groups.",
+    "section": "Sum of private working sets in this category. Shared and system memory are counted separately."
+  },
+  "columns": {
+    "choose": "Select columns",
+    "autoWidth": "Automatic widths",
+    "fullWidth": "Full width",
+    "fitWidth": "Auto-fit this column",
+    "edgeHint": "Drag to resize, double-click to auto-fit",
+    "yes": "Yes",
+    "no": "No",
+    "reset": "Restore default columns",
+    "apply": "OK",
+    "chooseMore": "Select columns…",
+    "sortAscending": "Sort ascending",
+    "sortDescending": "Sort descending",
+    "hide": "Hide {name} column",
+    "description": "Drag items in the right-hand list or drag column headers to reorder columns.",
+    "networkUnavailable": "Selected network columns appear when traffic data is available.",
+    "networkSlotsFull": "Windows has no event tracing sessions left, so per-process network traffic cannot be measured for now. Argus retries automatically; sessions left behind by other programs also take up slots, and restarting the computer frees them.",
+    "gpuUnavailable": "No GPU detected. Selected GPU columns are hidden.",
+    "category": {
+      "general": "General",
+      "cpu": "CPU",
+      "memory": "Memory",
+      "io": "Disk and I/O",
+      "network": "Network",
+      "gpu": "GPU",
+      "all": "All"
+    },
+    "order": "Column order",
+    "moveUp": "Move up",
+    "moveDown": "Move down",
+    "remove": "Remove",
+    "search": "Search columns or descriptions",
+    "selectAll": "Select all",
+    "clear": "Clear",
+    "noMatch": "No matching columns",
+    "fixed": "Fixed",
+    "selectionSummary": "{count} selected",
+    "virtualAliases": "virtual memory virtual bytes address reservation"
+  },
+  "basePriorityBetween": "Base priority set by Windows, between {below} and {above}.",
+  "basePriorityCustom": "Base priority set by Windows for this process.",
+  "leak": {
+    "kind": {
+      "handles": "Handle leak",
+      "children": "Piling children",
+      "orphans": "Leftover process"
+    },
+    "mark": {
+      "one": "{count} possible resource leak",
+      "few": "{count} possible resource leaks",
+      "many": "{count} possible resource leaks",
+      "other": "{count} possible resource leaks"
+    },
+    "handlesExtreme": "Holds {handles} handles, far more than processes usually do",
+    "handlesExtremeGrowing": "Holds {handles} handles, far more than processes usually do, and gained {growth} more in {span}",
+    "handlesGrowing": "Handle count kept rising for {span}, up {growth} to {handles}",
+    "childrenGrowing": "Started {growth} child processes in {span} that never exited; {children} are running now",
+    "orphansIdle": "{instances} {name} processes outlived their parent and used no processor time for at least {span}",
+    "brief": {
+      "handles": "{handles} handles",
+      "children": "{children} child processes",
+      "orphans": "{instances} leftover instances"
+    },
+    "title": {
+      "handles": "Possible handle leak",
+      "children": "Child processes keep piling up",
+      "orphans": "Leftover processes"
+    },
+    "advice": {
+      "handles": "Ending or restarting the process releases these handles. If it keeps happening, update or uninstall the software it belongs to.",
+      "children": "Expand the process to see its child processes and end the ones no longer needed. If it keeps happening, update or uninstall the software it belongs to.",
+      "orphans": "These are usually left behind by closed terminals or tools. End them once you're sure they're no longer needed."
+    },
+    "trend": {
+      "handles": "Handles · last {span}",
+      "children": "Child processes · last {span}"
+    },
+    "ignore": "Ignore this program",
+    "ignored": "Resource leaks in {name} won't be pointed out. You can restore this in Settings.",
+    "undo": "Undo",
+    "settings": "Leak alert settings"
+  },
+  "selection": {
+    "end": {
+      "one": "End {count} selected process",
+      "few": "End {count} selected processes",
+      "many": "End {count} selected processes",
+      "other": "End {count} selected processes"
+    },
+    "names": {
+      "one": "{names} ({count} item)",
+      "few": "{names} and more, {count} items in all",
+      "many": "{names} and more, {count} items in all",
+      "other": "{names} and more, {count} items in all"
+    },
+    "count": {
+      "one": "{count} item selected",
+      "few": "{count} items selected",
+      "many": "{count} items selected",
+      "other": "{count} items selected"
+    },
+    "items": "Selected items ({count})",
+    "only": "Select only this item"
+  },
+  "window": {
+    "label": "Window",
+    "bringToFront": "Bring to front",
+    "restore": "Restore",
+    "minimize": "Minimize",
+    "maximize": "Maximize",
+    "close": "Close window",
+    "copyTitle": "Copy title"
+  },
+  "type": {
+    "apps": "App",
+    "background": "Background process",
+    "windows": "Windows process"
+  },
+  "appMark": {
+    "windows": {
+      "one": "App: {count} taskbar window",
+      "few": "App: {count} taskbar windows",
+      "many": "App: {count} taskbar windows",
+      "other": "App: {count} taskbar windows"
+    },
+    "suspended": "App: suspended by Windows"
+  },
+  "featured": {
+    "title": "Featured processes",
+    "description": "Add the programs to keep in view one at a time. A process is featured when its file name contains an entry, regardless of case: argus covers argus.exe and argus-helper.exe.",
+    "entryHint": "File name or part of it; separate several with |, such as argus|code.exe",
+    "addEntry": "Add",
+    "removeEntry": "Remove “{name}”",
+    "emptyList": "No featured processes yet",
+    "notRunning": "Not running",
+    "duplicate": "This entry is already in the list.",
+    "full": "Up to 100 entries can be featured.",
+    "done": "Done",
+    "showOnly": "Show only featured processes",
+    "showAll": "Show all processes",
+    "manage": "Featured Processes…",
+    "manageHint": "Manage featured processes from the More actions menu.",
+    "addProcess": "Add to featured",
+    "removeProcess": "Remove from featured",
+    "none": "None of the featured processes is running."
+  },
+  "subprocess": {
+    "more": "{title} (+{count})",
+    "role": {
+      "extension": "Extension process",
+      "media": "Media service",
+      "plugin": "Plugin process"
+    }
+  }
+}

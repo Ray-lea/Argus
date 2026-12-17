@@ -1401,7 +1401,7 @@ pub fn website_page(homepage: &str, locale: Locale, path: &str) -> String {
         Locale::RuRu => "/ru",
         Locale::TrTr => "/tr",
         Locale::UkUa => "/uk",
-        Locale::PtBr | Locale::HeIl | Locale::ArSa => "/en",
+        Locale::PtBr | Locale::HeIl | Locale::ArSa | Locale::PlPl => "/en",
     };
     format!("{}{folder}{path}", homepage.trim_end_matches('/'))
 }

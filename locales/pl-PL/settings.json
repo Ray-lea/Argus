@@ -1,0 +1,807 @@
+{
+  "sections": {
+    "language": "Language and appearance",
+    "startup": "Startup and tray",
+    "hotkey": "Keyboard shortcuts",
+    "privilege": "Permissions",
+    "motion": "Animations",
+    "data": "Data and history",
+    "ai": "AI access",
+    "rules": "Rules",
+    "update": "Updates",
+    "transfer": "Import and export"
+  },
+  "toggle": {
+    "on": "On",
+    "off": "Off"
+  },
+  "refreshStatus": "Refresh status",
+  "errorHelp": "How to fix",
+  "vitals": {
+    "title": "Process overview band",
+    "desc": "Automatic mode collapses the overview band when the window runs out of room.",
+    "auto": "Automatic",
+    "show": "Always show",
+    "hide": "Hidden"
+  },
+  "visibility": {
+    "title": "System process hiding rules",
+    "desc": "Customize programs to always show or also hide. Processes and Connections share these rules; use the toolbar icon to enable hiding."
+  },
+  "userGroups": {
+    "title": "Group processes by user",
+    "desc": "Automatic mode groups only while more than one user is signed in, including disconnected sessions.",
+    "auto": "Automatic",
+    "on": "Always group",
+    "off": "Never group"
+  },
+  "holdOrder": {
+    "title": "Pause sorting while hovering",
+    "desc": "Readings keep updating; rows re-sort once the pointer leaves the list."
+  },
+  "language": {
+    "title": "Display language",
+    "notSaved": "The language was changed but couldn't be saved; Argus may return to the previous language the next time it starts. {error}"
+  },
+  "theme": {
+    "title": "Theme",
+    "system": "Same as Windows",
+    "light": "Light",
+    "dark": "Dark",
+    "notSaved": "The theme was changed but couldn't be saved; Argus may return to the previous theme the next time it starts. {error}"
+  },
+  "navigation": {
+    "title": "Navigation position",
+    "desc": "The side pane shows only icons by default; the ☰ button in its top-left corner expands it.",
+    "side": "Side",
+    "top": "Top"
+  },
+  "startup": {
+    "autostart": {
+      "title": "Start when signing in to Windows",
+      "desc": "Starts quietly in the system tray.",
+      "error": "Couldn't change the startup setting: {error}"
+    },
+    "startPage": {
+      "title": "Default page"
+    },
+    "trayPage": {
+      "title": "Reopen from tray",
+      "desc": "Applies when reopening through the tray or a shortcut.",
+      "current": "Keep current page",
+      "default": "Open default page"
+    },
+    "closeToTray": {
+      "title": "Keep in the system tray when closed",
+      "desc": "While hidden, history and rules keep working.",
+      "error": "Couldn't save the setting: {error}"
+    }
+  },
+  "shortcuts": {
+    "title": "Keyboard shortcuts",
+    "view": "View shortcuts",
+    "scope": "Everyday actions, navigation and list shortcuts.",
+    "global": "Global",
+    "globalHint": "Current setting. Also works while using other apps.",
+    "inputHint": "In-app shortcuts do not affect other apps. End-process shortcuts are inactive in text fields, dialogs and menus.",
+    "disabled": "Not enabled",
+    "navigation": "Switch pages",
+    "cyclePages": "Next / previous page",
+    "pauseTitle": "Pause while held",
+    "searchTitle": "Search",
+    "search": "Search the current page, or go to process search when the page has no search box. The / key also works when not typing, and on the Processes page typing a letter or digit starts a search.",
+    "runTask": "Start a program or open a file or folder from any page. Not while typing.",
+    "pause": "Hold to pause updates on Processes or Performance; release to return to the previous state.",
+    "end": "End the selected process or app group, with confirmation.",
+    "taskManager": "Open Argus when Task Manager replacement is enabled.",
+    "close": "Close reference",
+    "table": "When a list has focus",
+    "select": "Select the previous / next item",
+    "page": "Select one page up / down",
+    "ends": "Select the first / last item",
+    "selectRange": "Processes: extend the selection up / down",
+    "selectAll": "Processes: select all",
+    "pickRow": "Processes: add the item to the selection, or remove it",
+    "pickRange": "Processes: select every item from the one last clicked to this one",
+    "expand": "Processes: collapse / expand a group or category, or select a parent / child",
+    "details": "Processes: open details",
+    "copyName": "Copy the name of the selection",
+    "copyDetails": "Copy the details of the selection",
+    "endTable": "Processes: end the selection, with confirmation",
+    "endDirect": "Processes: end the selection without confirmation",
+    "clear": "Clear selection; clear the process search first if one is active. With nothing to clear, minimize the window to the taskbar.",
+    "scrollSideways": "With the pointer over a list, scroll sideways to the other columns",
+    "history": "When the history chart has focus",
+    "time": "Select the previous / next point in time",
+    "timeJump": "Move backward / forward by a larger amount",
+    "timeFirst": "Select the earliest point on the chart",
+    "latest": "Go back to the latest readings and keep updating",
+    "zoom": "Zoom in / out",
+    "zoomReset": "Show the whole range",
+    "clearCursor": "Clear the cursor and selection",
+    "historyMouse": "Mouse in the history chart",
+    "mouse": {
+      "hover": "Hover",
+      "hoverText": "Show the readings and the processes at that time",
+      "click": "Click",
+      "clickText": "Pin the cursor; when the curve shows averages, select the clicked span",
+      "drag": "Drag on the chart",
+      "dragText": "Select a range",
+      "right": "Right-click the chart",
+      "rightText": "Go back to the latest readings and keep updating",
+      "pin": "Click the cursor marker",
+      "pinText": "Clear the cursor and selection",
+      "wheel": "Wheel",
+      "wheelText": "Zoom the time range; while showing the latest readings, the right edge stays",
+      "shiftWheel": "Shift + wheel",
+      "shiftWheelText": "Pan the time range and pause updates",
+      "ctrlClick": "Ctrl + click",
+      "shiftClick": "Shift + click",
+      "double": "Double-click the chart",
+      "doubleText": "Show the whole range",
+      "navigator": "Drag the navigator",
+      "navigatorText": "Pan or zoom; this only pauses updates and never returns to the latest by itself",
+      "divider": "Drag the line between lanes",
+      "dividerText": "Change the lane heights",
+      "grip": "Drag the handle left of a lane title",
+      "gripText": "Reorder the lanes",
+      "reading": "Drag a reading onto the chart",
+      "readingText": "Overlay it on a lane, or add a lane"
+    }
+  },
+  "hotkey": {
+    "title": "Show or hide Argus",
+    "help": "Press and release a key combination to save it. Esc cancels; Backspace turns the shortcut off.",
+    "recording": "Press a new key combination…",
+    "change": "Change",
+    "reset": "Restore default",
+    "retry": "Retry",
+    "confirmUse": "Use anyway",
+    "rerecord": "Record again",
+    "done": {
+      "saved": "Saved. The shortcut is now {keys}",
+      "off": "The shortcut is turned off; turn it back on with the switch."
+    },
+    "unknownKey": "This key",
+    "hint": {
+      "order": "Hold the modifiers (Ctrl, Alt, Shift or Win) first, then press the other key.",
+      "multipleKeys": "A global shortcut can have only one ordinary key.",
+      "lockKey": "Caps Lock, Num Lock and Scroll Lock aren't part of a combination and are ignored.",
+      "maybeTaken": "If nothing happens after pressing a combination, Windows or another app may be using it."
+    },
+    "warning": {
+      "common": "{shortcut} has its own use in many apps. As a global shortcut, it will stop working there.",
+      "inApp": "{shortcut} switches pages or searches in Argus. As a global shortcut, it will no longer do that.",
+      "imeSwitch": "Ctrl+Space usually switches the input method. As a global shortcut, it will no longer do that.",
+      "numpad": "Keypad digits and the decimal point trigger the shortcut only while Num Lock is on.",
+      "printScreen": "{shortcut} may conflict with the Windows screenshot or a screenshot app."
+    },
+    "error": {
+      "invalid": "{shortcut} can't be used as a shortcut: {reason}",
+      "taken": "{shortcut} is in use by Windows or another app (possibly another running Argus). Choose a different combination.",
+      "failed": "Couldn't register {shortcut} (error {code}).",
+      "saveFailed": "Couldn't save the setting. The shortcut is unchanged."
+    },
+    "issue": {
+      "invalid": "The combination isn't recognized.",
+      "noKey": "Modifier keys alone can't be a shortcut; add an ordinary key.",
+      "unsupported": "{key} can't be used in a global shortcut.",
+      "lockKey": "Caps Lock, Num Lock and Scroll Lock can't be part of a combination.",
+      "needsModifier": "A combination needs Ctrl, Alt or Win (except F13–F24 and Shift+F1–F11). Other Shift-only combinations would interfere with typing in every app.",
+      "reserved": "{shortcut} is used by Windows or by most apps.",
+      "taskManager": "Ctrl+Shift+Esc opens Task Manager. To have it open Argus, turn on “Replace Task Manager” in Settings → Permissions.",
+      "editing": "{shortcut} is used for copy, paste and other editing."
+    }
+  },
+  "privilege": {
+    "desc": "Lets Argus running as a standard user manage system processes and services, and collect data that requires administrator permission.",
+    "statusDesc": "Argus connects to the service automatically while it runs.",
+    "state": {
+      "busy": "Waiting for administrator permission or working on the service…",
+      "checking": "Checking service status…",
+      "unknown": "Can't read the status right now",
+      "notInstalled": "Not installed",
+      "connected": "Connected · {version}",
+      "incompatible": "Running, incompatible version",
+      "unreachable": "Running, but can't connect right now",
+      "stopped": "Stopped",
+      "startPending": "Starting",
+      "stopPending": "Stopping",
+      "unavailable": "Unavailable",
+      "broken": "Damaged",
+      "deletePending": "Being removed"
+    },
+    "outdated": "Service version {service} doesn't match Argus {app}. Click Update service.",
+    "incompatible": "Click Update service to install the version that matches Argus; Argus then connects to it.",
+    "install": {
+      "title": "Enable the privileged service?",
+      "body": "The background service starts with Windows and lets the current Windows account, without asking for permission again:\n· end, suspend or resume processes of any user (except critical system processes) and change their priority, CPU cores and efficiency mode;\n· start, stop and delete any Windows service and change its startup type, including services of security software and Windows Update;\n· close any IPv4 TCP connection, and see every process's file locks, network traffic, and disk reads and writes;\n· query disk SMART and kernel sensor data, read-only.\n\nOther programs under this account can also call the service, effectively granting partial administrator rights. Install it only on a personal account. Installation requires administrator permission and can be uninstalled anytime in Settings.",
+      "action": "Install and enable"
+    },
+    "uninstall": {
+      "title": "Uninstall the privileged service?",
+      "body": "{lead} Actions on system processes and services are then limited by Argus's current permissions. Uninstalling requires administrator permission.",
+      "confirm": "Uninstall service",
+      "action": "Uninstall",
+      "leadRestore": "Windows Task Manager is restored first, then the background service is stopped and removed.",
+      "leadNative": "The background service is stopped and removed.",
+      "leadOther": "The background service is stopped and removed; another program's Task Manager configuration stays unchanged.",
+      "leadUnknown": "If Argus has replaced Task Manager, Windows Task Manager is restored first, then the background service is stopped and removed."
+    },
+    "start": "Start service",
+    "update": "Update service",
+    "ready": "The privileged service is ready.",
+    "uninstalled": "The privileged service has been uninstalled.",
+    "broken": {
+      "repair": "Click Repair service to reinstall the service files and reconnect, or click Uninstall to remove the leftover service registration. Both require administrator permission.",
+      "remove": "Click Uninstall to remove the leftover service registration; the service can then be installed again. Uninstalling requires administrator permission.",
+      "notice": "The privileged service is damaged and can't start. See Settings → Permissions.",
+      "view": "View"
+    },
+    "stopped": "The privileged service stopped, so kernel sensor readings are unavailable. Start it again in Settings → Permissions.",
+    "deletePending": "The service has been uninstalled. Windows finishes removing it once programs that show the service, such as the Services console, are closed; refresh the status to check. Restarting Windows also completes the removal.",
+    "repair": {
+      "title": "Repair the privileged service?",
+      "body": "The authorization record is missing, so the previously authorized account cannot be verified. Repair reinstalls the service files and authorizes the current Windows account (other programs under this account can call it too; proceed only on a personal account). Any active Task Manager replacement is restored first. Requires administrator permission.",
+      "confirm": "Repair and enable",
+      "action": "Repair service"
+    }
+  },
+  "taskManager": {
+    "title": "Replace Task Manager",
+    "desc": "Makes Ctrl+Shift+Esc and other Task Manager shortcuts open Argus.",
+    "confirm": {
+      "title": "Replace Task Manager?",
+      "body": "Ctrl+Shift+Esc and other ways of opening Task Manager will open Argus. The change applies to the whole PC; other accounts still open Windows Task Manager. Turning it on requires administrator permission. If Argus fails to start, it attempts to open the built-in Task Manager. Keep the standalone recovery tool so the change can be undone if the interface or the service can't run."
+    },
+    "enable": "Enable replacement",
+    "restore": "Restore Windows Task Manager",
+    "openNative": "Open Windows Task Manager once",
+    "openingNative": "Opening…",
+    "openNativeHint": "Opens Windows Task Manager once and keeps the current replacement setting.",
+    "openNativeFailed": "Could not open Windows Task Manager: {error}",
+    "enabled": "Task Manager replacement is enabled.",
+    "restored": "Windows Task Manager has been restored.",
+    "busy": "Applying Task Manager settings…",
+    "checking": "Checking Task Manager settings…",
+    "unknown": "Couldn't read the replacement status",
+    "state": {
+      "disabled": "Using Windows Task Manager",
+      "revoked": "Replacement removed",
+      "enabled": "Replaced by Argus",
+      "recoveryNeeded": "Needs restoring",
+      "conflict": "Configured by something else"
+    },
+    "retry": "Refresh the status and try again.",
+    "recovery": "If the interface won't open, run the standalone recovery tool: {path}"
+  },
+  "motion": {
+    "window": {
+      "title": "Window transitions",
+      "desc": "Fade the window when showing, hiding, minimizing or restoring it. Follows the Windows Animation effects setting by default."
+    },
+    "ui": {
+      "title": "Interface animations",
+      "desc": "Page and dialog transitions, the sliding selection marker, and icon motion. Follows the Windows Animation effects setting by default."
+    },
+    "chart": {
+      "title": "Chart animations",
+      "desc": "Higher frame rates make charts smoother but use more resources.",
+      "fluid": "Smooth ({fps} fps)",
+      "balanced": "Balanced ({fps} fps)",
+      "pixel": "Power saving (pixel steps)",
+      "off": "Off (one step per sample)"
+    },
+    "acceleration": {
+      "title": "Hardware acceleration",
+      "desc": "When off, the CPU draws the interface instead of the GPU, and CPU usage rises.",
+      "error": "Couldn't change hardware acceleration: {error}",
+      "recovery": "The previous startup stopped while drawing the interface. Argus is using the CPU for this session. If this recurs, turn off hardware acceleration."
+    },
+    "gpu": {
+      "title": "Rendering GPU",
+      "desc": "Choose which GPU draws the interface when hardware acceleration is on. Follows the system choice by default, and falls back to another available GPU if the selected GPU is unavailable.",
+      "auto": "Automatic",
+      "numbered": "{name} #{index}",
+      "unavailable": "{name} (unavailable)",
+      "error": "Couldn't change the rendering GPU: {error}"
+    }
+  },
+  "data": {
+    "intervalDesc": "Shorter intervals give finer charts but make Argus itself use more resources.",
+    "minimized": {
+      "title": "Refresh rate while minimized"
+    },
+    "tray": {
+      "title": "Refresh rate in the tray"
+    },
+    "background": {
+      "error": "Couldn't save the refresh rate: {error}",
+      "desc": "Longer intervals reduce background overhead, while rules for new processes and history sampling slow down accordingly.",
+      "fastHint": "Intervals shorter than 5 seconds increase background CPU usage and power draw."
+    },
+    "releaseHidden": {
+      "title": "Free memory when hidden",
+      "desc": "After the window has been minimized or in the tray for this long, Argus frees the memory its charts use. Reopening the window can then take a moment.",
+      "option": "After {minutes} min",
+      "never": "Never"
+    },
+    "byteUnit": {
+      "title": "Byte units",
+      "desc": "The units for memory, storage capacity, transfer rates and other amounts in bytes. Bit rates always count in multiples of 1000.",
+      "iec": "Binary IEC (1 MiB = 1024 KiB)",
+      "si": "Decimal SI (1 MB = 1000 KB)",
+      "traditional": "Traditional (1 MB = 1024 KB)"
+    },
+    "netUnit": {
+      "title": "Network speed unit",
+      "desc": "Bytes match the unit of disk speeds; bits match network adapter link speeds and broadband plans."
+    },
+    "history": {
+      "title": "Record history",
+      "on": "Usually records resource usage and the top processes every 5 seconds. The data stays on this PC.",
+      "off": "Off. Existing records are still removed by the retention limits, or can be cleared now.",
+      "error": "Couldn't change the history setting: {error}",
+      "saved": "Saved history",
+      "counting": "Calculating…",
+      "size": "Using {size}.",
+      "sizeSince": "Using {size}, with records since {date}.",
+      "empty": "No records yet.",
+      "clear": "Clear",
+      "confirm": {
+        "title": "Clear history?",
+        "body": "All recorded history ({size}) will be deleted. This can't be undone."
+      },
+      "cleared": "History cleared.",
+      "clearError": "Couldn't clear history: {error}",
+      "record": {
+        "title": "What to record",
+        "desc": "Readings that need the privileged service are recorded once it is available.",
+        "always": "System readings",
+        "alwaysDesc": "Totals of CPU, memory, disks, network, GPU and battery",
+        "alwaysBadge": "Always recorded",
+        "cpuExtra": "Processor",
+        "cpuExtraDesc": "Kernel time, speed, package power",
+        "sensors": "Sensors",
+        "sensorsDesc": "CPU temperature, core voltage, fan speeds and device temperatures",
+        "memoryDetail": "Memory details",
+        "memoryDetailDesc": "Committed, cached, compressed, paged and non-paged pool",
+        "counts": "System counts",
+        "countsDesc": "Processes, threads, handles",
+        "disks": "Each disk",
+        "disksDesc": "Read and write rates, active time, average response time",
+        "nics": "Each network adapter",
+        "nicsDesc": "Receive and send rates",
+        "gpus": "Each GPU",
+        "gpusDesc": "Utilization, dedicated GPU memory, power",
+        "batteryDetail": "Battery details",
+        "batteryDetailDesc": "Voltage and temperature",
+        "processDisk": "Processes: disk",
+        "processDiskDesc": "Disk read and write rates of each recorded process",
+        "processNetwork": "Processes: network",
+        "processNetworkDesc": "Send and receive rates of each recorded process",
+        "processGpu": "Processes: GPU memory and counts",
+        "processGpuDesc": "Dedicated GPU memory, threads, handles",
+        "processes": "Processes per frame",
+        "processesDesc": "More processes make range rankings more complete and records larger",
+        "processes20": "About 20 (default)",
+        "processes40": "About 40",
+        "processes0": "All active processes",
+        "estimate": "With this selection, a full day of recording takes about {size}."
+      },
+      "limit": {
+        "title": "Retention limits",
+        "time": "Time",
+        "space": "Space",
+        "none": "No limit",
+        "year": "1 year",
+        "days": {
+          "one": "{count} day",
+          "few": "{count} days",
+          "many": "{count} days",
+          "other": "{count} days"
+        },
+        "desc": "With both set, the first limit reached applies; the oldest days are removed first.",
+        "estimate": {
+          "one": "With the current recording, about {count} day is kept ({by}, about {size}).",
+          "few": "With the current recording, about {count} days are kept ({by}, about {size}).",
+          "many": "With the current recording, about {count} days are kept ({by}, about {size}).",
+          "other": "With the current recording, about {count} days are kept ({by}, about {size})."
+        },
+        "byTime": "limited by time",
+        "bySpace": "limited by space",
+        "unbounded": "With no limit on either, the history keeps growing.",
+        "confirmTitle": "Lower the retention limit?",
+        "confirmBody": "History beyond the new limit will be removed, oldest days first. This cannot be undone.",
+        "apply": "Apply"
+      },
+      "detail": {
+        "title": "Detail of older records",
+        "full": "Keep all 5-second records",
+        "minute7": "One per minute after 7 days",
+        "minute30": "One per minute after 30 days",
+        "mergedDesc": "Merged days keep the average, peak and busiest processes of each minute at about one eighth of the size.",
+        "confirmTitle": "Merge older records?",
+        "confirmBody": {
+          "one": "Records older than {count} day will be merged into one frame per minute, keeping only averages, peaks and the busiest processes. This cannot be undone.",
+          "few": "Records older than {count} days will be merged into one frame per minute, keeping only averages, peaks and the busiest processes. This cannot be undone.",
+          "many": "Records older than {count} days will be merged into one frame per minute, keeping only averages, peaks and the busiest processes. This cannot be undone.",
+          "other": "Records older than {count} days will be merged into one frame per minute, keeping only averages, peaks and the busiest processes. This cannot be undone."
+        },
+        "merge": "Merge"
+      },
+      "place": {
+        "title": "Location",
+        "default": "(default)",
+        "open": "Open",
+        "change": "Change…",
+        "reset": "Restore default",
+        "new": "New location",
+        "records": "Move the existing records ({size}) as well; otherwise recording starts afresh in the new location",
+        "pause": "Recording pauses during the move and resumes afterwards.",
+        "moveAndChange": "Move and change",
+        "changeOnly": "Change location",
+        "moved": "The history location has been changed.",
+        "leftBehind": {
+          "one": "The history location has been changed. {count} file could not be deleted from the previous location and can be deleted manually: {dir}",
+          "few": "The history location has been changed. {count} files could not be deleted from the previous location and can be deleted manually: {dir}",
+          "many": "The history location has been changed. {count} files could not be deleted from the previous location and can be deleted manually: {dir}",
+          "other": "The history location has been changed. {count} files could not be deleted from the previous location and can be deleted manually: {dir}"
+        }
+      },
+      "part": "{name} {size}",
+      "parts": {
+        "system": "System readings",
+        "processes": "Processes",
+        "watch": "Observations"
+      }
+    },
+    "monitorPace": {
+      "desktop": "The desktop monitor is on: this interval does not apply, and sampling runs every {seconds} s.",
+      "taskbar": "The taskbar monitor is on: this interval does not apply, and sampling runs every {seconds} s.",
+      "both": "The desktop and taskbar monitors are on: this interval does not apply, and sampling runs every {seconds} s."
+    }
+  },
+  "rules": {
+    "title": "Set priority or efficiency mode when a program starts",
+    "desc": "Saved rules apply to running processes right away. Rules can also be added by right-clicking a process in the list and selecting Add rule.",
+    "placeholder": "Program name, e.g. chrome.exe",
+    "add": "Add",
+    "exists": "A rule for {name} already exists.",
+    "error": "Couldn't save the rules: {error}",
+    "priority": {
+      "label": "Priority for {name}",
+      "keep": "Keep priority",
+      "option": "Priority: {priority}"
+    },
+    "efficiency": {
+      "label": "Efficiency mode for {name}",
+      "keep": "Keep efficiency mode",
+      "on": "Efficiency mode on",
+      "off": "Efficiency mode off"
+    },
+    "toggle": "Enable the rule for {name}",
+    "delete": "Delete rule",
+    "deleteLabel": "Delete the rule for {name}",
+    "summary": {
+      "noAction": "Choose a priority or efficiency mode to apply.",
+      "disabled": "Disabled.",
+      "notSeen": "The program hasn't been detected yet.",
+      "applied": {
+        "one": "Applied to {count} process",
+        "few": "Applied to {count} processes",
+        "many": "Applied to {count} processes",
+        "other": "Applied to {count} processes"
+      },
+      "denied": {
+        "one": "{count} process denied access; turn on the privileged service",
+        "few": "{count} processes denied access; turn on the privileged service",
+        "many": "{count} processes denied access; turn on the privileged service",
+        "other": "{count} processes denied access; turn on the privileged service"
+      },
+      "failed": {
+        "one": "Couldn't apply to {count} process; check the privileged service status, then save the rules again",
+        "few": "Couldn't apply to {count} processes; check the privileged service status, then save the rules again",
+        "many": "Couldn't apply to {count} processes; check the privileged service status, then save the rules again",
+        "other": "Couldn't apply to {count} processes; check the privileged service status, then save the rules again"
+      },
+      "separator": ". ",
+      "sentence": "{parts}."
+    }
+  },
+  "update": {
+    "error": "Couldn't save the update settings: {error}",
+    "status": {
+      "loading": "Reading update status…",
+      "disabled": "Not checking for updates",
+      "idle": "Haven't checked for updates yet",
+      "checking": "Checking for updates…",
+      "upToDate": "Argus is up to date",
+      "available": "New version available: {version}",
+      "downloading": "Downloading {version}",
+      "downloadingPercent": "Downloading {version} · {percent}%",
+      "ready": "Argus {version} is ready",
+      "installing": "Starting the installer for {version}…",
+      "error": "Update failed"
+    },
+    "current": "Current version {version} · {build}",
+    "detail": {
+      "ready": "Installing requires administrator permission. Argus exits during the installation and restarts when it's done.",
+      "downloaded": "Downloaded {received} from {source}.",
+      "downloadedOf": "Downloaded {received} of {total} from {source}.",
+      "checked": "Last checked: {time}.",
+      "checkedFrom": "Last checked: {time}, from {source}.",
+      "source": "Updates come from GitHub Releases or the official Argus mirror. Argus verifies the installer signature before installation."
+    },
+    "restart": "Restart and update",
+    "download": "Download",
+    "check": "Check for updates",
+    "auto": {
+      "title": "Check for updates automatically",
+      "desc": "Checks once a day. New versions download in the background and are installed only after confirmation."
+    },
+    "whatsNew": {
+      "title": "Show what's new after updating",
+      "desc": "When off, only a notice in the bottom-right corner says that Argus was updated.",
+      "view": "See this version's changes"
+    },
+    "channel": {
+      "label": "Update channel",
+      "desc": "Beta gets new features earlier but may be less stable than Stable. After switching from Beta to Stable, Argus updates only once a stable version is newer than the current one.",
+      "stable": "Stable",
+      "beta": "Beta"
+    },
+    "route": {
+      "label": "Download source",
+      "desc": "GitHub proxies are run by third parties and can see this PC's IP address and the files it downloads. Installers must pass signature and version checks.",
+      "auto": "Automatic (GitHub, official mirror, then proxies)",
+      "direct": "GitHub only",
+      "proxy": "GitHub proxy only"
+    },
+    "proxy": {
+      "label": "GitHub proxy",
+      "fallback": "If GitHub and the official mirror are unavailable, Argus tries this proxy, then the other built-in proxies.",
+      "only": "All update requests go through this proxy.",
+      "custom": "Custom…"
+    },
+    "custom": {
+      "title": "Custom proxy",
+      "desc": "A prefix added before GitHub URLs. It must use https, e.g. https://example.com/.",
+      "label": "Custom proxy URL",
+      "save": "Save"
+    },
+    "star": {
+      "title": "Star reminder",
+      "desc": "Shows a card in the bottom-right corner of the window once a day, asking for a star on GitHub."
+    },
+    "notify": {
+      "title": "Notify me when an update is available",
+      "desc": "While the window is hidden in the system tray or not in front, a Windows notification announces new versions. Click it to see what's new. When off, only the window shows the notice.",
+      "trayHidden": "The tray icon is hidden: new versions are announced in the window once it opens."
+    }
+  },
+  "about": {
+    "tagline": "A fast, modern, information-rich Windows task manager.",
+    "admin": "Running as administrator.",
+    "service": "Running as a standard user. The privileged service is connected and carries out actions that need administrator rights.",
+    "standard": "Running as a standard user. Information and actions for some system processes are limited.",
+    "whatsNew": "What's new",
+    "quit": "Exit Argus",
+    "support": "Project and support",
+    "links": {
+      "website": {
+        "title": "Argus website",
+        "download": "Download",
+        "guide": "User guide",
+        "changelog": "Changelog"
+      },
+      "repository": {
+        "title": "GitHub repository",
+        "issues": "Issues",
+        "discussions": "Discussions",
+        "releases": "Releases"
+      }
+    },
+    "onboarding": {
+      "title": "Welcome guide",
+      "desc": "Go through the essential settings and tips again.",
+      "open": "Open guide"
+    },
+    "community": {
+      "title": "Feedback and community",
+      "groupTitle": "QQ group (Chinese)",
+      "desc": "Join the QQ group {group} to report problems, suggest features or share experiences with other users (in Chinese).",
+      "join": "Join QQ group",
+      "copy": "Copy group number",
+      "number": "group number"
+    },
+    "channel": {
+      "title": "Telegram channel",
+      "desc": "Join the Telegram channel {channel} for release updates and project news.",
+      "join": "Join channel",
+      "copy": "Copy link",
+      "link": "channel link"
+    },
+    "license": {
+      "title": "License",
+      "desc": "Argus is free software, released under the GNU Affero General Public License, version 3 or any later version (AGPL-3.0-or-later). It can be redistributed and modified under the terms of that license. Argus comes with no warranty.",
+      "view": "View license"
+    },
+    "notices": {
+      "title": "Third-party components",
+      "view": "View notices",
+      "dialog": "Third-party notices"
+    },
+    "log": {
+      "title": "Log",
+      "desc": "Diagnostic logs stay on this PC and omit command lines, credentials and file contents. Attach the log when reporting a problem; before sharing it publicly, check its paths for user names.",
+      "open": "Open log folder"
+    },
+    "diagnostics": {
+      "title": "Diagnostic information",
+      "desc": "Copy the current version, runtime state, hardware and display settings to paste into an issue report.",
+      "copy": "Copy diagnostic information",
+      "unknown": "Unknown",
+      "version": "Full Argus version",
+      "windows": "Windows version",
+      "build": "Build type",
+      "installation": "Installation",
+      "installed": "Installed version",
+      "portable": "Portable version",
+      "source": "Development build",
+      "permission": "Current permissions",
+      "administrator": "Administrator",
+      "standard": "Standard user",
+      "sampleTime": "Snapshot time (UTC)",
+      "cpuCores": "CPU cores / threads",
+      "display": "Current display resolution",
+      "window": "Window client area",
+      "systemScale": "Windows scaling",
+      "fontSize": "Font size",
+      "language": "Interface language",
+      "refresh": "Foreground refresh interval",
+      "paused": "Sampling paused",
+      "sensorReadings": "Sensor state in snapshot",
+      "row": "{name}: {value}"
+    },
+    "discord": {
+      "title": "Official Discord server",
+      "join": "Join server",
+      "link": "Discord invite link"
+    }
+  },
+  "sensors": {
+    "title": "Kernel sensors",
+    "desc": "Reads CPU temperature, per-core clocks and voltage, power limits and motherboard fan speeds (requires the PawnIO driver; turning off keeps the driver installed).",
+    "off": "Off; Windows sensors remain available.",
+    "resume": "PawnIO setup is incomplete. Other apps may also lose sensor readings. After restarting Windows, turn on kernel sensors again.",
+    "driver": "PawnIO website",
+    "repair": "Repair driver",
+    "preparing": "Preparing the driver. Complete the administrator prompt if shown; the first installation downloads a package.",
+    "needService": "Install the privileged service first, then turn this on.",
+    "driverUnavailable": "PawnIO driver unavailable or inaccessible. Click “Repair driver” to recheck, reinstall, or start it.",
+    "moduleRejected": "PawnIO rejected the sensor module. Click “Repair driver” to check or update the official driver."
+  },
+  "administrator": {
+    "title": "Run as administrator",
+    "allow": "Allow running as administrator",
+    "desc": "Authorize once to run Argus as administrator from sign-in, shortcuts, and Task Manager entry points.",
+    "authorized": "Authorized",
+    "off": "Off",
+    "busy": "Working",
+    "repair": "Repair authorization",
+    "currentAdmin": "Current process: administrator",
+    "currentStandard": "Current process: standard permissions",
+    "restart": "Argus restarts after switching, keeping settings and history.",
+    "afterOnboarding": "Continue setup after authorizing. Argus restarts with the selected permissions when setup finishes."
+  },
+  "appearance": {
+    "scaleTitle": "Interface scale",
+    "scaleDesc": "Resize text, icons and controls from 80% to 150%.",
+    "fontTitle": "Font size",
+    "fontDesc": "Base font size: 11–20 px. Headings and secondary text scale proportionally.",
+    "familyTitle": "Interface font",
+    "familyDesc": "Used for all interface text. Characters the font lacks use the system fonts.",
+    "monoTitle": "Monospaced font",
+    "monoDesc": "Used for paths, command lines, network addresses and ports.",
+    "fontDefault": "Default ({name})",
+    "fontMissing": "The font {name} is not installed. The default font is in use.",
+    "fontUnsuitable": "The font {name} cannot show interface text. The default font is in use.",
+    "reset": "Reset",
+    "saveFailed": "Could not save interface preferences. Check that the configuration folder is writable."
+  },
+  "leaks": {
+    "title": "Resource leak alerts",
+    "desc": "Marks programs on the Processes page that appear to leak handles or processes.",
+    "restore": {
+      "one": "Restore {count} ignored program",
+      "few": "Restore {count} ignored programs",
+      "many": "Restore {count} ignored programs",
+      "other": "Restore {count} ignored programs"
+    }
+  },
+  "ai": {
+    "title": "Allow AI clients",
+    "desc": "AI clients on this computer can read processes, performance, history, services and startup items through MCP. They cannot end processes or change settings.",
+    "scope": "Command lines, account names, network connections and addresses are left out; user folders in paths appear as environment variables.",
+    "guide": "Guide",
+    "error": "Couldn't save the setting: {error}",
+    "state": {
+      "on": "On",
+      "off": "Off",
+      "failed": "Failed",
+      "checking": "Checking"
+    },
+    "status": {
+      "title": "Access status",
+      "off": "Off; AI clients cannot connect.",
+      "waiting": "Waiting for an AI client to connect.",
+      "last": "Last access: {client}, {time}",
+      "unknownClient": "AI client",
+      "failed": "Couldn't create the local pipe (error {code}). Turn the setting off and on again to retry."
+    },
+    "client": {
+      "title": "Client setup",
+      "desc": "Add this command to the AI client's MCP settings (stdio). Argus must be running while the client reads data.",
+      "copyConfig": "Copy configuration",
+      "copyCommand": "Copy command",
+      "config": "MCP configuration",
+      "command": "command"
+    },
+    "prompt": {
+      "title": "Let the AI client set it up",
+      "desc": "Copy this instruction and send it to an AI client that can run commands or edit files; the client adds Argus to its own MCP configuration.",
+      "copy": "Copy instruction",
+      "what": "instruction",
+      "text": "Add Argus as a local MCP server (name argus, transport stdio, command `{program}`, arguments `{args}`) to this AI client's MCP configuration, and explain how to reload it so the change takes effect."
+    }
+  },
+  "fonts": {
+    "monoDesc": "Choose the font for paths, command lines and network addresses. Only monospaced fonts are listed.",
+    "search": "Search fonts",
+    "loading": "Reading installed fonts…",
+    "noMatch": "No matching fonts",
+    "sampleTitle": "Processes and performance",
+    "sample": "Follow processes, performance and history in real time, and find the programs that use resources.",
+    "lacksScript": "This font lacks some characters of the interface language. They use the system fonts.",
+    "proportionalDigits": "The digits of this font differ in width, so changing readings may shift sideways.",
+    "notMonospaced": "This font is not monospaced, so the characters of paths and addresses do not line up in columns.",
+    "apply": "Apply"
+  },
+  "unread": {
+    "title": "Couldn't read the settings file",
+    "notice": "This session uses the default settings and won't save changes; history, the keyboard shortcut and update checks are paused. Close the program that is using the file and restart Argus to restore your settings."
+  },
+  "search": {
+    "placeholder": "Search settings",
+    "noMatch": "No matching settings"
+  },
+  "transfer": {
+    "title": "Configuration file",
+    "desc": "Export settings and interface preferences to a file to import on another computer or after reinstalling. Argus restarts after importing.",
+    "excluded": "Excludes history and machine-specific items (startup at sign-in, permissions, AI access, GPU, folders and window positions).",
+    "export": "Export…",
+    "import": "Import…",
+    "filter": "Argus configuration",
+    "fileStem": "Argus-config",
+    "exported": "Exported configuration file.",
+    "confirm": {
+      "title": "Import configuration",
+      "body": "This replaces the current settings and interface preferences, and restarts Argus.\n\nExported from Argus {version}, {time}",
+      "action": "Import and restart"
+    },
+    "error": {
+      "export": "Could not export configuration file: {error}",
+      "read": "Could not read configuration file: {error}",
+      "tooLarge": "The configuration file exceeds 4 MiB and cannot be imported.",
+      "notConfig": "The selected file is not an Argus configuration file.",
+      "newerVersion": "This configuration file was exported by a newer version of Argus. Update Argus first.",
+      "corrupt": "The configuration file is damaged and cannot be imported.",
+      "apply": "Could not import configuration: {error}",
+      "restart": "Configuration imported, but Argus could not restart: {error}"
+    }
+  },
+  "confirmEnd": {
+    "title": "Confirm before ending a task"
+  }
+}

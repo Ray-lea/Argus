@@ -1,0 +1,66 @@
+{
+  "updated": "Argus has been updated to {version}.",
+  "whatsNew": "What's new",
+  "readyToast": "Argus {version} is ready to install",
+  "availableToast": "Argus {version} is available",
+  "view": "View",
+  "openDialog": "See what's new",
+  "button": {
+    "title": "Argus {version} is ready. Click to see what's new and install it",
+    "availableTitle": "Argus {version} is available. Click to see what's new",
+    "downloadingTitle": "Downloading Argus {version}. It can be installed when done. Click to see what’s new"
+  },
+  "badge": {
+    "ready": "Install {version}",
+    "available": "New version {version}"
+  },
+  "menu": {
+    "view": "See what's new",
+    "dismiss": "Don't remind me about this version"
+  },
+  "dialog": {
+    "ready": "Argus {version} is ready",
+    "available": "Argus {version} is available",
+    "downloading": "Downloading Argus {version}",
+    "installing": "Starting the installer",
+    "installed": "What's new in Argus {version}",
+    "current": "Current version",
+    "previous": "Before the update",
+    "next": "New version",
+    "stable": "Stable",
+    "beta": "Beta",
+    "released": "Released {date}",
+    "verified": "Signature verified",
+    "source": "From {source}",
+    "progress": "{received} of {total} downloaded",
+    "changes": {
+      "one": "{count} change",
+      "few": "{count} changes",
+      "many": "{count} changes",
+      "other": "{count} changes"
+    },
+    "expandAll": "Expand all",
+    "collapseAll": "Collapse all",
+    "earlier": "Notes for earlier versions are on GitHub.",
+    "empty": "No release notes to show here; see the releases on GitHub.",
+    "language": "Some of these release notes are only available in Chinese.",
+    "hint": "Installing requires administrator permission. Argus closes briefly and reopens on the same page when the installation finishes.",
+    "portable": "The portable version doesn't update automatically. Download the new version from the release page.",
+    "github": "View on GitHub",
+    "install": "Restart and update",
+    "starting": "Starting…",
+    "download": "Download",
+    "later": "Later",
+    "close": "Close"
+  },
+  "service": {
+    "title": "Update the privileged service?",
+    "body": "The privileged service is version {serviceVersion}, which doesn't match Argus {version}. Some features may not work. Updating requires administrator permission.",
+    "bodyOlder": "The privileged service is older and incompatible with Argus {version}. Service-backed actions and data are unavailable until updated. Updating requires administrator permission.",
+    "confirm": "Update service"
+  },
+  "notification": {
+    "ready": "The update has been downloaded and its signature verified. Click to see what's new and install it.",
+    "available": "The portable version is updated by downloading the new version from the release page. Click to see what's new."
+  }
+}

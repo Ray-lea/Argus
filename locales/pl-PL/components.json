@@ -1,0 +1,513 @@
+{
+  "sections": {
+    "tray": "System tray",
+    "desktop": "Desktop monitor",
+    "taskbar": "Taskbar monitor",
+    "thresholds": "Thresholds",
+    "planned": "More components"
+  },
+  "tray": {
+    "icon": {
+      "title": "Tray icon",
+      "desc": "Every style except App icon shows live CPU usage. Trend, Share and Number change color by the CPU usage row in Thresholds; Runner's color shows memory use: amber from 70%, red from 90%.",
+      "logo": "App icon",
+      "load": "Trend",
+      "share": "Share",
+      "number": "Number",
+      "runner": "Runner"
+    },
+    "card": {
+      "title": "Hover card",
+      "desc": "Shows live CPU, memory, GPU and network readings while the pointer rests on the tray icon. When off, the system tooltip shows instead."
+    },
+    "menu": {
+      "title": "Right-clicking the tray icon",
+      "desc": "The quick panel shows live readings, the busiest processes and common actions; the menu lists the common actions only.",
+      "panel": "Quick panel",
+      "menu": "Menu"
+    },
+    "moved": {
+      "title": "Tray and components",
+      "desc": "The tray icon, the quick panel, what closing the window does and the refresh rate in the tray.",
+      "open": "Open Components"
+    },
+    "show": {
+      "title": "Show tray icon",
+      "desc": "When off, Argus keeps running in the background; sampling, history and rules carry on.",
+      "onlyRelaunch": "The global shortcut, the taskbar monitor and the desktop monitor are all off: once the window is closed, only starting Argus again opens it."
+    },
+    "hide": {
+      "title": "Hide the tray icon?",
+      "confirm": "Hide icon",
+      "body": "Once hidden, reopen the window by launching Argus again. Background sampling and rules continue running as usual.",
+      "toast": "Tray icon hidden. You can show it again anytime on the Components page."
+    }
+  },
+  "metrics": {
+    "title": "Readings shown",
+    "desc": "Drag a category or a reading to change the order. With more than one GPU, disk or network adapter, readings can be chosen for each device.",
+    "taskbarDesc": "Drag categories or readings to reorder; hover a selected reading to rename it or swap read/write positions.",
+    "group": {
+      "cpu": "CPU",
+      "memory": "Memory",
+      "gpu": "GPU",
+      "disk": "Disk",
+      "network": "Network",
+      "board": "Motherboard",
+      "other": "Other"
+    },
+    "all": {
+      "disk": "Smart disk display",
+      "diskDetail": "Total speed, max activity & temp",
+      "network": "All network adapters",
+      "networkDetail": "Total rate",
+      "board": "All motherboard fans",
+      "boardDetail": "Highest speed"
+    },
+    "gpuMemory": "{memory} dedicated",
+    "gpuMain": "{memory} · Default GPU",
+    "diskNumber": "Disk {index}",
+    "absent": "Not connected"
+  },
+  "metric": {
+    "cpu": {
+      "name": "CPU",
+      "short": "CPU",
+      "option": "Utilization",
+      "tag": "Load"
+    },
+    "cpuTemperature": {
+      "name": "CPU temperature",
+      "short": "CPU",
+      "option": "Temperature",
+      "tag": "Temp"
+    },
+    "cpuClock": {
+      "name": "CPU clock",
+      "short": "CPU",
+      "option": "Clock",
+      "tag": "Clock"
+    },
+    "cpuPower": {
+      "name": "CPU power",
+      "short": "CPU",
+      "option": "Power",
+      "tag": "Power"
+    },
+    "memory": {
+      "name": "Memory",
+      "short": "RAM",
+      "option": "Percentage"
+    },
+    "memoryUsed": {
+      "name": "Memory in use",
+      "short": "RAM",
+      "option": "In use"
+    },
+    "gpu": {
+      "name": "GPU",
+      "short": "GPU",
+      "option": "Utilization",
+      "tag": "Load"
+    },
+    "gpuTemperature": {
+      "name": "GPU temperature",
+      "short": "GPU",
+      "option": "Temperature",
+      "tag": "Temp"
+    },
+    "gpuMemory": {
+      "name": "GPU memory",
+      "short": "VRAM",
+      "option": "Memory",
+      "tag": "VRAM"
+    },
+    "gpuClock": {
+      "name": "GPU clock",
+      "short": "GPU",
+      "option": "Clock",
+      "tag": "Clock"
+    },
+    "gpuPower": {
+      "name": "GPU power",
+      "short": "GPU",
+      "option": "Power",
+      "tag": "Power"
+    },
+    "gpuFan": {
+      "name": "GPU fan",
+      "short": "Fan",
+      "option": "Fan",
+      "tag": "Fan"
+    },
+    "disk": {
+      "name": "Disk",
+      "option": "Read & write"
+    },
+    "diskActive": {
+      "name": "Disk active time",
+      "short": "Disk",
+      "option": "Active time"
+    },
+    "diskTemperature": {
+      "name": "Disk temperature",
+      "short": "Disk",
+      "option": "Temperature"
+    },
+    "network": {
+      "name": "Network",
+      "option": "Receive & send"
+    },
+    "battery": {
+      "name": "Battery",
+      "short": "Batt",
+      "option": "Charge level",
+      "tag": "Charge"
+    },
+    "batteryPower": {
+      "name": "Battery power",
+      "short": "Batt",
+      "option": "Battery power",
+      "tag": "Power"
+    },
+    "uptime": {
+      "name": "Up time",
+      "short": "Up",
+      "option": "Up time"
+    },
+    "read": "R",
+    "write": "W",
+    "onDevice": "{device} {metric}",
+    "gpuHotspot": {
+      "name": "GPU hotspot temperature",
+      "short": "Hotspot",
+      "option": "Hotspot",
+      "tag": "Hotspot"
+    },
+    "gpuMemoryTemperature": {
+      "name": "VRAM temperature",
+      "short": "VRAM",
+      "option": "VRAM temperature",
+      "tag": "VRAM temp"
+    },
+    "memoryTemperature": {
+      "name": "Memory temperature",
+      "short": "RAM",
+      "option": "Temperature"
+    },
+    "boardFan": {
+      "name": "Motherboard fan",
+      "numbered": "Fan {index}",
+      "short": "Fan",
+      "option": "Fan"
+    }
+  },
+  "desktop": {
+    "title": "Desktop monitor",
+    "desc": "Shows the chosen readings in a small window on the desktop. Double-click it to open Argus, or right-click it to open the menu.",
+    "color": {
+      "title": "Value color",
+      "desc": "Value color in normal state; changes by thresholds when exceeded.",
+      "default": "Monochrome",
+      "custom": "Custom",
+      "pick": "Color"
+    },
+    "layout": {
+      "title": "Layout",
+      "desc": "A panel stacks the device groups vertically; a strip lines them up horizontally and wraps between groups when space runs out.",
+      "panel": "Panel",
+      "strip": "Strip"
+    },
+    "style": {
+      "title": "Style",
+      "list": "List",
+      "curves": "Curves",
+      "gauges": "Gauges"
+    },
+    "grouping": {
+      "title": "Grouping",
+      "desc": "How the List and Curves styles set each device’s readings apart.",
+      "cards": "Cards",
+      "stripes": "Color strips",
+      "rules": "Dividers"
+    },
+    "topmost": {
+      "title": "Always on top"
+    },
+    "locked": {
+      "title": "Lock position"
+    },
+    "clickThrough": {
+      "title": "Click-through",
+      "desc": "Clicks and drags go to the window underneath. Once on, it can be turned off only on this page."
+    },
+    "opacity": {
+      "title": "Opacity"
+    },
+    "menu": {
+      "open": "Open Argus",
+      "topmost": "Always on top",
+      "locked": "Lock position",
+      "settings": "Component settings…",
+      "hide": "Turn off desktop monitor",
+      "look": "Layout",
+      "list": "List panel",
+      "curves": "Curves panel",
+      "gauges": "Gauges panel",
+      "strip": "Strip"
+    }
+  },
+  "taskbar": {
+    "title": "Taskbar monitor",
+    "desc": "Shows the chosen readings on the taskbar. A click shows or hides the window; a right-click opens a panel to change the style and the readings shown.",
+    "place": {
+      "title": "Position",
+      "desc": "“Left side” means the top of a vertical taskbar. When the buttons of the native Windows 11 taskbar are aligned left, the monitor still appears next to the tray.",
+      "tray": "Next to tray",
+      "start": "Left side"
+    },
+    "display": {
+      "title": "Display",
+      "desc": "While the chosen display is disconnected or shows no taskbar, the monitor appears on the main display.",
+      "primary": "Main display",
+      "item": "{name} ({width} × {height})",
+      "unnamed": "Display {index}",
+      "absent": "Disconnected display"
+    },
+    "style": {
+      "title": "Style",
+      "desc": "Curves, capsules and large figures need room for two rows of text; on a lower taskbar they show as labels.",
+      "labels": "Labels",
+      "curves": "Curves",
+      "capsules": "Capsules",
+      "figures": "Large figures"
+    },
+    "panel": {
+      "settings": "Component settings…",
+      "adjust": "Adjust position",
+      "hide": "Turn off taskbar monitor"
+    },
+    "rows": {
+      "title": "Rows",
+      "desc": "Arranges labels in two rows or one on a horizontal taskbar; a low taskbar always uses one.",
+      "two": "Two rows",
+      "one": "One row"
+    },
+    "color": {
+      "title": "Value color",
+      "desc": "Value color in normal state; changes by thresholds when exceeded.",
+      "ink": "Monochrome",
+      "tone": "Colored",
+      "custom": "Custom",
+      "pick": "Color"
+    },
+    "labelColor": {
+      "title": "Label color",
+      "desc": "Color for device labels only (CPU, RAM, GPU, etc.); unaffected by thresholds.",
+      "system": "Monochrome",
+      "device": "Colored",
+      "custom": "Custom",
+      "pick": "Color"
+    },
+    "size": {
+      "title": "Text size",
+      "small": "Small",
+      "medium": "Medium",
+      "large": "Large"
+    },
+    "opacity": {
+      "title": "Opacity",
+      "desc": "Opacity of the monitor's text and tiles. Its window draws no background, so the taskbar always shows through."
+    },
+    "format": {
+      "title": "Number format",
+      "standard": {
+        "title": "Standard",
+        "desc": "As on the desktop monitor"
+      },
+      "compact": {
+        "title": "Compact",
+        "desc": "Rates by their unit's first letter"
+      },
+      "steady": {
+        "title": "Steady",
+        "desc": "Average of the latest 3 samples"
+      },
+      "custom": "Custom",
+      "unfold": "Show options",
+      "fold": "Hide options",
+      "brief": {
+        "title": "Rate style",
+        "desc": "Brief rates drop B and /s, keeping only the unit's first letter."
+      },
+      "megabytes": {
+        "title": "Smallest rate unit",
+        "desc": "With {unit}, rates below 1 {unit} show in {unit} too.",
+        "auto": "Auto"
+      },
+      "decimals": {
+        "title": "Decimals",
+        "desc": "Decimal places of percents, temperatures and rates; Auto matches the desktop monitor.",
+        "auto": "Auto",
+        "none": "0",
+        "one": "1"
+      },
+      "percent": {
+        "title": "Percent sign",
+        "show": "Show",
+        "hide": "Hide"
+      },
+      "average": {
+        "title": "Smoothing",
+        "desc": "Shows the average of the latest samples; sampling, thresholds and history are unaffected.",
+        "off": "Off",
+        "two": "Average of 2",
+        "three": "Average of 3"
+      },
+      "summary": {
+        "brief": "Brief rates",
+        "megabytes": "At least {unit}",
+        "whole": "Whole numbers",
+        "tenths": "1 decimal",
+        "bare": "No % sign"
+      }
+    },
+    "name": {
+      "open": "Rename on the taskbar",
+      "label": "Name on the taskbar",
+      "hint": "Only for the taskbar monitor, up to {max} characters. Leave empty to use the default name.",
+      "preview": "Taskbar preview",
+      "reset": "Restore default name",
+      "shown": "“{name}”"
+    },
+    "cut": {
+      "title": {
+        "one": "No room on the taskbar for {count} more reading",
+        "few": "No room on the taskbar for {count} more readings",
+        "many": "No room on the taskbar for {count} more readings",
+        "other": "No room on the taskbar for {count} more readings"
+      },
+      "hint": "Right-click to reorder or remove readings",
+      "note": {
+        "one": "No room on the taskbar: {count} dashed reading is not shown",
+        "few": "No room on the taskbar: {count} dashed readings are not shown",
+        "many": "No room on the taskbar: {count} dashed readings are not shown",
+        "other": "No room on the taskbar: {count} dashed readings are not shown"
+      },
+      "tag": "Not shown"
+    },
+    "detail": {
+      "stat": {
+        "temperature": "Temperature",
+        "clock": "Clock",
+        "power": "Power",
+        "used": "In use",
+        "available": "Available",
+        "committed": "Committed",
+        "memory": "Memory",
+        "read": "Read",
+        "write": "Write",
+        "connection": "Connection",
+        "kind": "Type",
+        "link": "Link speed"
+      },
+      "received": "Received",
+      "sent": "Sent",
+      "busiestDisk": "Busiest: {disk}",
+      "rest": {
+        "one": "{count} more process",
+        "few": "{count} more processes",
+        "many": "{count} more processes",
+        "other": "{count} more processes"
+      },
+      "idle": "No process is using it",
+      "allDiskRates": "Application rates are totals across all disks.",
+      "allNetworkRates": "Application rates are totals across all network adapters.",
+      "networkUnavailable": "Per-process network traffic data is unavailable.",
+      "more": "More actions",
+      "performance": "Open in Performance",
+      "history": "View history"
+    },
+    "swap": {
+      "label": "Swap the order",
+      "undo": "Restore the default order"
+    },
+    "font": {
+      "title": "Font",
+      "unsuitable": "The font {name} cannot show the readings. The default font is in use."
+    },
+    "fontWeight": {
+      "title": "Font weight",
+      "desc": "Standard uses regular labels and medium values; Bold makes all taskbar monitor text bold.",
+      "standard": "Standard",
+      "bold": "Bold"
+    },
+    "offset": {
+      "title": "Offset",
+      "trayDesc": "Gap from the tray (at 100% scale) to leave room for other taskbar widgets.",
+      "startDesc": "Gap from the left edge of the taskbar (at 100% scale) to leave room for other widgets.",
+      "topDesc": "Gap from the top edge of the taskbar (at 100% scale) to leave room for other widgets.",
+      "unit": "px",
+      "pixels": "Pixels",
+      "reset": "Restore default",
+      "roomLeft": "{count} px left before readings hide (tick marks the farthest full position).",
+      "roomRight": "{count} px right before readings hide (tick marks the farthest full position).",
+      "roomUp": "{count} px up before readings hide (tick marks the farthest full position).",
+      "roomDown": "{count} px down before readings hide (tick marks the farthest full position).",
+      "farthest": "At the farthest point that still shows every reading.",
+      "cut": {
+        "one": "Not enough room: {count} reading hidden (+{count}).",
+        "few": "Not enough room: {count} readings hidden (+{count}).",
+        "many": "Not enough room: {count} readings hidden (+{count}).",
+        "other": "Not enough room: {count} readings hidden (+{count})."
+      },
+      "unknown": "Once the taskbar monitor shows, the farthest point that still shows every reading is marked here."
+    },
+    "adjust": {
+      "title": "Adjust the taskbar monitor's position",
+      "fromTray": "From the tray",
+      "fromStart": "From the taskbar's left edge",
+      "fromTop": "From the taskbar's top",
+      "hint": "Drag the monitor to move it; it snaps to the edge and to the farthest point that shows every reading. Clicking elsewhere also finishes.",
+      "done": "Done"
+    }
+  },
+  "planned": {
+    "state": "Planned",
+    "lookout": {
+      "title": "Crow’s nest",
+      "desc": "Live readings and notifications in a capsule at the top of the screen."
+    }
+  },
+  "panel": {
+    "label": "Argus quick panel",
+    "open": "Open Argus",
+    "busiest": "Busiest",
+    "update": "Version {version} is ready",
+    "updateHint": "See what changed and install",
+    "install": "Update",
+    "settings": "Tray settings",
+    "quit": "Exit Argus"
+  },
+  "card": {
+    "click": "Click: show or hide the window",
+    "rightPanel": "Right-click: open the quick panel",
+    "rightMenu": "Right-click: open the menu",
+    "update": "Version {version}"
+  },
+  "thresholds": {
+    "title": "High and critical",
+    "desc": "Shared by the desktop and taskbar monitors; the tray icon follows the CPU usage row, except Runner. Values turn amber at High and red at Critical; Hold sets how long a value must stay past the threshold first.",
+    "reading": "Reading",
+    "now": "Now",
+    "high": "High",
+    "critical": "Critical",
+    "hold": "Hold",
+    "atOnce": "At once",
+    "seconds": "{seconds} s",
+    "reported": "Auto",
+    "reset": "Restore defaults",
+    "resetAll": "Restore all defaults",
+    "note": "Disk temperature defaults to the drive's warning temperature (or 70 °C); battery applies only on battery power."
+  }
+}

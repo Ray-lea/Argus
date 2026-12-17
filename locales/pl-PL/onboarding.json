@@ -1,0 +1,88 @@
+{
+  "skip": "Skip",
+  "back": "Back",
+  "next": "Next",
+  "finish": "Get started",
+  "saveFailed": "Couldn't save the setting: {error}",
+  "welcome": {
+    "title": "Welcome to Argus",
+    "body": "Argus is a modern task manager for Windows. It shows processes, performance, services, startup apps and network connections, and keeps a history of resource usage. The next few steps set up the essentials. Every step can be skipped, and everything can be changed later in Settings."
+  },
+  "display": {
+    "title": "Display and refresh",
+    "navHint": "The side pane shows only icons by default and expands to show page names.",
+    "motionHint": "Transitions when switching pages and opening menus and dialogs.",
+    "intervalHint": "Shorter intervals keep data more current but make Argus itself use more resources."
+  },
+  "background": {
+    "title": "Stay in the background",
+    "body": "Argus can stay in the tray, recording history and applying rules, ready when needed.",
+    "autostartHint": "Starts silently in the system tray, without a window.",
+    "hotkey": "Press {hotkey} anytime to show or hide Argus; it can be changed in Settings.",
+    "hotkeyOff": "The shortcut for showing or hiding Argus is turned off. It can be turned back on in Settings.",
+    "hotkeyTaken": "{shortcut} is in use by Windows or another app (possibly another running Argus). Choose a different combination in Settings.",
+    "hotkeyProblem": "{problem} The shortcut can be changed in Settings."
+  },
+  "components": {
+    "title": "Tray and monitors",
+    "body": "See how the system is doing without opening the window: the tray, the taskbar and the desktop can all show live readings.",
+    "trayHint": "Every style but the app icon shows CPU usage live.",
+    "taskbarHint": "Keeps CPU, memory and other readings on the taskbar.",
+    "desktopHint": "Shows readings in a small window on the desktop.",
+    "more": "Choose the readings, styles and thresholds on the Components page."
+  },
+  "update": {
+    "title": "Stay up to date",
+    "body": "Argus gets new versions from GitHub Releases. Installers must pass a signature check, and nothing is installed without confirmation.",
+    "checkHint": "About a minute after start, then once a day.",
+    "notifyHint": "Uses Windows notifications while Argus is hidden or inactive.",
+    "betaHint": "Beta also receives pre-releases: new features sooner, but possibly less stable.",
+    "routeAuto": "Automatic",
+    "unavailable": "This version can't update itself."
+  },
+  "privilege": {
+    "title": "Privileged service (optional)",
+    "body": "By default, Argus runs as a standard user, so it can't read information about some system processes or end or adjust them. The optional privileged service runs in the background as SYSTEM. With it, Argus can:",
+    "bodyElevated": "Argus is running as administrator, so process management does not need the privileged service; kernel sensors and Task Manager replacement still do. The optional privileged service runs in the background as SYSTEM. With it, Argus can:",
+    "features": {
+      "end": "End, suspend or resume other users' processes (except critical system processes)",
+      "tune": "Set priority and efficiency mode (also through rules), and I/O and memory priority",
+      "inspect": "See file locks, per-process network and disk traffic, and disks' SMART data",
+      "control": "Control and delete Windows services, and close network connections",
+      "sensors": "Provide access to kernel sensors (the driver is enabled separately)"
+    },
+    "risk": "The permission belongs to the current Windows account: any program running under it can use these functions, which amounts to partial administrator rights. Only install it on an account you use yourself.",
+    "replace": "The following steps offer kernel sensors and Task Manager replacement.",
+    "manage": "See the details, update or reinstall it in Settings → Permissions."
+  },
+  "sensors": {
+    "title": "Kernel sensors (optional)",
+    "body": "Read the processor's internal sensors for temperature and power data.",
+    "install": "Administrator permission is requested when PawnIO needs to be installed or started.",
+    "checking": "Checking status",
+    "enabled": "Enabled",
+    "disabled": "Not enabled",
+    "needsService": "Install and start the privileged service first. An existing service that cannot connect can be updated in Settings.",
+    "configureService": "Set up service",
+    "enable": "Enable kernel sensors",
+    "manage": "View readings on the Performance page and turn sensors off in Settings → Permissions. Turning them off does not uninstall the shared driver."
+  },
+  "taskManager": {
+    "title": "Replace Task Manager (optional)",
+    "body": "When on, Ctrl+Shift+Esc, Task Manager in the taskbar's context menu and the other ways to open Task Manager open Argus.",
+    "scope": "This applies to the whole PC; other accounts still open Windows Task Manager. If Argus can't start, Windows Task Manager opens instead.",
+    "undo": "It can be turned off anytime in Settings → Permissions, and a standalone recovery tool works even when the interface or the service can't run.",
+    "needsService": "The replacement relies on the privileged service; install and start it in the Privileged service step first."
+  },
+  "tips": {
+    "title": "You're all set",
+    "body": "A few ways to get around faster:",
+    "pages": "{keys} or {cycle} switches pages, {search} searches the current page",
+    "menu": "Right-click a process to end it, change its priority, turn on efficiency mode or add a rule; Ctrl + click or Shift + click selects several to act on them at once",
+    "pick": "Drag the crosshair button at the top right onto any window to find its process",
+    "drop": "Drop a file or folder onto the window to find the processes using it",
+    "history": "The History page records resource usage and the busiest processes at each moment; Watch process in a process's context menu keeps recording that program's readings",
+    "ai": "Turn on Settings → AI access to let AI clients on this computer read processes, performance and history through MCP",
+    "reopen": "This guide can be reopened anytime from the About page."
+  }
+}

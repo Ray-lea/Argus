@@ -1,0 +1,64 @@
+{
+  "filter": {
+    "all": {
+      "label": "All"
+    },
+    "listen": {
+      "label": "Listening"
+    },
+    "established": {
+      "label": "Established"
+    }
+  },
+  "protocolFilter": {
+    "tcp": "TCP",
+    "tcp6": "TCPv6",
+    "udp": "UDP",
+    "udp6": "UDPv6"
+  },
+  "state": {
+    "listen": "Listening",
+    "established": "Established",
+    "synSent": "SYN sent",
+    "synReceived": "SYN received",
+    "finWait1": "Closing",
+    "finWait2": "Closing",
+    "closeWait": "Close wait",
+    "closing": "Closing",
+    "lastAck": "Closing",
+    "timeWait": "Time wait",
+    "closed": "Closed"
+  },
+  "menu": {
+    "end": "End {name}",
+    "close": "Close this connection",
+    "copyLocal": "Copy local address",
+    "copyRemote": "Copy remote address"
+  },
+  "copied": {
+    "local": "local address",
+    "remote": "remote address"
+  },
+  "search": "Port, address or process, e.g. 8080",
+  "column": {
+    "process": "Process",
+    "protocol": "Protocol",
+    "localAddress": "Local address",
+    "localPort": "Local port",
+    "remoteAddress": "Remote address",
+    "remotePort": "Remote port"
+  },
+  "exited": "Exited",
+  "unowned": "No owning process",
+  "loading": "Reading connections…",
+  "noMatch": "No matching connections",
+  "noMatchPort": "No matching connections: no program is using port {port}",
+  "clearFilter": "Clear filters",
+  "note": "Double-click a connection to go to its process.",
+  "close": {
+    "failed": "Couldn't close the connection {local} → {remote}. {error}",
+    "error": {
+      "accessDeniedPrivileged": "Windows denied the operation, even with administrator rights."
+    }
+  }
+}
