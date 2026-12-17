@@ -787,17 +787,9 @@ impl Desktop {
             // A card opens a device the performance page's list shows.
             let device = self.device_target(id, device);
             let (figure_size, unit_size, content) = fit(id, index);
-            // Short of room for the memory's total beside its figure, the
-            // card gives the unit alone: the scale's label above the curve
-            // gives the total.
-            let unit = if id == "memory"
+            let compact_memory = id == "memory"
                 && self.vital_figure_width(&figure, figure_size, &unit, unit_size, window, cx)
-                    > content
-            {
-                gb_symbol.to_string()
-            } else {
-                unit
-            };
+                    > content;
             let readings = match readings {
                 Readings::Metrics(metrics, small) => {
                     // Smaller text before cut readings, as the card narrows.
@@ -821,6 +813,30 @@ impl Desktop {
                     >= self.vital_text_width(&name, theme::font(12.), window, cx)
                         + self.vital_text_width(&scale, theme::font(11.), window, cx)
                         + px(20.);
+            // Keep the total in the tooltip when neither the figure nor the scale can show it.
+            let figure_tip = if compact_memory && !show_scale {
+                figure_tip.map(|hint| format!("{figure} {unit}\n{hint}"))
+            } else {
+                figure_tip
+            };
+            let unit = if compact_memory {
+                gb_symbol.to_string()
+            } else {
+                unit
+            };
+            // Rate units can take up almost half a narrow card. Keep the 3 px gap fixed.
+            let (figure_size, unit_size) = if p.shadcn && matches!(id, "disk" | "network") {
+                let width =
+                    self.vital_figure_width(&figure, figure_size, &unit, unit_size, window, cx);
+                let ratio =
+                    (f32::from(content - px(3.)) / f32::from(width - px(3.)).max(1.)).clamp(0., 1.);
+                (
+                    (figure_size * ratio).max(px(12.)),
+                    (unit_size * ratio).max(px(8.)),
+                )
+            } else {
+                (figure_size, unit_size)
+            };
             let face = Rc::new(Face {
                 index,
                 name: name.clone(),
@@ -916,6 +932,7 @@ impl Desktop {
         let width = |text: &str, size: Pixels, weight: FontWeight| {
             let mut run = theme::text_run(text, weight, cx);
             run.font.family = theme::display_font();
+            run.font.features = tabular();
             window
                 .text_system()
                 .layout_line(text, size, &[run], None)
