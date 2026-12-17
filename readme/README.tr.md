@@ -40,15 +40,13 @@
 <p align="center">
   <b>Sponsorlar</b> · <a href="mailto:contact@argustask.com">Sponsor olun</a>
   <br>
-  <a href="https://zhenapi.ai/p/argus" target="_blank" rel="sponsored noopener"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/sponsors/zhenapi-en-dark.svg"><img src="../docs/images/sponsors/zhenapi-en-light.svg" width="332" height="76" alt="ZhenAPI — Real official LLM APIs, clear pricing."></picture></a>
+  <a href="https://zhenapi.ai/p/argus" target="_blank" rel="sponsored noopener"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/sponsors/zhenapi-en-dark.svg"><img src="../docs/images/sponsors/zhenapi-en-light.svg" width="332" height="84" alt="ZhenAPI — Real official LLM APIs, clear pricing."></picture></a>
 </p>
 <!-- sponsors:end -->
 
 [Özellikler](#features) · [Karşılaştırma](#comparison) · [İndir](#download) · [Belgeler](#documentation) · [Topluluk](#community)
 
 </div>
-
-<br>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../docs/images/screenshot-en-dark.png">

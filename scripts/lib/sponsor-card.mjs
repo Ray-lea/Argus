@@ -7,7 +7,9 @@ import { readmes as readmeList, themes } from "./supporter-card.mjs";
 export { themes };
 
 export const W = 332;
-export const H = 76;
+export const CARD_H = 76;
+export const TOP_PAD = 8;
+export const H = CARD_H + TOP_PAD;
 export const MAX_LOGO_W = 160;
 export const MAX_LOGO_H = 24;
 export const TAGLINE_BUDGET = W - 40;
@@ -106,14 +108,14 @@ export function sponsorCard({ sponsor, locale, theme, svgMarkup, measure }) {
   }
   const parsed = parseSvg(svgMarkup);
   const { w, h } = fitLogo(parsed.width, parsed.height);
-  const logoY = r1(14 + (MAX_LOGO_H - h) / 2);
+  const logoY = r1(TOP_PAD + 14 + (MAX_LOGO_H - h) / 2);
 
   const svg = [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(name)} — ${esc(say)}">`,
-    `  <rect x=".5" y=".5" width="${W - 1}" height="${H - 1}" rx="11.5" fill="${p.bg}" stroke="${p.line}"/>`,
+    `  <rect x=".5" y="${TOP_PAD + 0.5}" width="${W - 1}" height="${CARD_H - 1}" rx="11.5" fill="${p.bg}" stroke="${p.line}"/>`,
     `  <svg x="20" y="${logoY}" width="${w}" height="${h}" viewBox="${esc(parsed.viewBox)}">${parsed.inner}</svg>`,
-    `  <text x="20" y="58" font-family="${FONT}" font-size="13" fill="${p.muted}" textLength="${r1(textWidth)}" lengthAdjust="spacing">${esc(say)}</text>`,
-    `  <path transform="translate(302 14)" d="M2.5 9.5l7-7M4 2.5h5.5V8" fill="none" stroke="${p.muted}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>`,
+    `  <text x="20" y="${TOP_PAD + 58}" font-family="${FONT}" font-size="13" fill="${p.muted}" textLength="${r1(textWidth)}" lengthAdjust="spacing">${esc(say)}</text>`,
+    `  <path transform="translate(302 ${TOP_PAD + 14})" d="M2.5 9.5l7-7M4 2.5h5.5V8" fill="none" stroke="${p.muted}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>`,
     `</svg>`,
   ].join("\n");
 

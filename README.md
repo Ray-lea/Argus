@@ -40,15 +40,13 @@
 <p align="center">
   <b>赞助商</b> · <a href="mailto:contact@argustask.com">成为赞助商</a>
   <br>
-  <a href="https://zhenapi.ai/p/argus" target="_blank" rel="sponsored noopener"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/sponsors/zhenapi-zh-dark.svg"><img src="docs/images/sponsors/zhenapi-zh-light.svg" width="332" height="76" alt="真 API · ZhenAPI — 官方满血大模型 API，透明计费永不过期"></picture></a>
+  <a href="https://zhenapi.ai/p/argus" target="_blank" rel="sponsored noopener"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/sponsors/zhenapi-zh-dark.svg"><img src="docs/images/sponsors/zhenapi-zh-light.svg" width="332" height="84" alt="真 API · ZhenAPI — 官方满血大模型 API，透明计费永不过期"></picture></a>
 </p>
 <!-- sponsors:end -->
 
 [特性](#-特性) · [对比](#-与系统任务管理器对比) · [下载](#-下载) · [文档](#-文档) · [交流与反馈](#-交流与反馈)
 
 </div>
-
-<br>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/screenshot-dark.png">

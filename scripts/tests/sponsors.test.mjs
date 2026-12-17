@@ -51,7 +51,7 @@ test("sponsorCard renders valid SVG and rejects overlong taglines", async () => 
   const s = list[0];
   const darkSvg = await readFile(join(root, "sponsors", s.id, "dark.svg"), "utf8");
   const { svg } = sponsorCard({ sponsor: s, locale: "zh", theme: "dark", svgMarkup: darkSvg, measure: fakeMeasure });
-  assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="332" height="76"/);
+  assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" width="332" height="84"/);
   assert.ok(svg.includes(s.tagline.zh));
 
   assert.throws(
