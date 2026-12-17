@@ -114,6 +114,63 @@ pub struct NicStats {
     pub tx: u64,
 }
 
+impl NicStats {
+    /// Converts the existing interface view into ports without changing the
+    /// performance page's totals. Virtual adapters stay L1 and never enter the
+    /// physical egress total.
+    pub fn topology_port(&self, at_ms: i64) -> crate::network_topology::Port {
+        self.topology_port_with_counters(at_ms, None, None)
+    }
+
+    pub fn topology_port_with_counters(
+        &self,
+        at_ms: i64,
+        rx_octets: Option<u64>,
+        tx_octets: Option<u64>,
+    ) -> crate::network_topology::Port {
+        use crate::network_topology::{NetworkDomain, Port, PortKind};
+        let description = self.info.description.to_ascii_lowercase();
+        let kind = if self.info.kind != "virtual" {
+            PortKind::Physical
+        } else if description.contains("vethernet")
+            || description.contains("hyper-v virtual ethernet")
+        {
+            PortKind::Veth
+        } else if description.contains("virtual switch") {
+            PortKind::SwitchPort
+        } else {
+            PortKind::Vnic
+        };
+        Port {
+            id: self.info.id.clone(),
+            kind,
+            name: self.info.name.clone(),
+            mac: self.info.mac.clone(),
+            domain: if kind == PortKind::Physical {
+                NetworkDomain::External
+            } else {
+                NetworkDomain::Internal
+            },
+            rx_octets,
+            tx_octets,
+            rx_rate: Some(self.rx as f64),
+            tx_rate: Some(self.tx as f64),
+            link_speed: (self.info.link_speed > 0).then_some(self.info.link_speed),
+            online: true,
+            last_seen: Some(at_ms),
+        }
+    }
+}
+
+#[cfg(windows)]
+pub(crate) struct NicSample {
+    pub stats: Vec<NicStats>,
+    /// Raw interface-octet counters keyed by interface LUID string. `None`
+    /// means the table query failed, not that every adapter disconnected.
+    pub counters: Option<HashMap<String, (u64, u64)>>,
+    pub elapsed_ms: Option<u64>,
+}
+
 #[cfg(windows)]
 pub(crate) struct NicTracker {
     prev: HashMap<u64, (u64, u64)>,
@@ -135,14 +192,14 @@ impl NicTracker {
         }
     }
 
-    pub fn sample(&mut self) -> Vec<NicStats> {
+    pub fn sample(&mut self) -> NicSample {
         const MAX_RATE_INTERVAL_SECS: f64 = 35.0;
         let now = Instant::now();
         let secs = self
             .last
             .map(|t| now.saturating_duration_since(t).as_secs_f64())
             .filter(|&s| s > 0.0 && s <= MAX_RATE_INTERVAL_SECS);
-        self.last = Some(now);
+        let elapsed_ms = secs.map(|secs| (secs * 1000.0).round() as u64);
 
         if self
             .addresses_at
@@ -155,14 +212,22 @@ impl NicTracker {
 
         let mut table: *mut MIB_IF_TABLE2 = std::ptr::null_mut();
         if unsafe { GetIfTable2(&mut table) }.is_err() || table.is_null() {
-            return Vec::new();
+            return NicSample {
+                stats: Vec::new(),
+                counters: None,
+                elapsed_ms,
+            };
         }
         let rows = unsafe {
             std::slice::from_raw_parts((*table).Table.as_ptr(), (*table).NumEntries as usize)
         };
+        // A failed query leaves the previous counters and timestamp intact, so
+        // the next successful difference spans the real interval.
+        self.last = Some(now);
 
         let mut out = Vec::new();
         let mut next_prev = HashMap::new();
+        let mut counters = HashMap::new();
         for row in rows {
             if !wanted(row) {
                 continue;
@@ -189,6 +254,7 @@ impl NicTracker {
                 _ => (0, 0),
             };
             next_prev.insert(luid, (row.InOctets, row.OutOctets));
+            counters.insert(info.id.clone(), (row.InOctets, row.OutOctets));
             out.push(NicStats { info, rx, tx });
         }
         unsafe { FreeMibTable(table.cast()) };
@@ -201,7 +267,11 @@ impl NicTracker {
                 std::cmp::Reverse(n.info.link_speed),
             )
         });
-        out
+        NicSample {
+            stats: out,
+            counters: Some(counters),
+            elapsed_ms,
+        }
     }
 }
 
@@ -360,7 +430,7 @@ use ops::{adapter_addresses_with_query, known_speed};
 
 #[cfg(test)]
 mod wire_tests {
-    use super::NicInfo;
+    use super::{NicInfo, NicStats};
 
     #[test]
     fn each_direction_keeps_its_own_link_speed() {
@@ -379,6 +449,40 @@ mod wire_tests {
             serde_json::from_value(serde_json::json!({ "linkSpeed": 1_000_000_000u64 })).unwrap();
         assert_eq!(info.receive_link_speed, 1_000_000_000);
         assert_eq!(info.transmit_link_speed, 1_000_000_000);
+    }
+
+    #[test]
+    fn topology_keeps_virtual_ethernet_outside_physical_uplinks() {
+        use crate::network_topology::PortKind;
+        use std::sync::Arc;
+        let physical = NicStats {
+            info: Arc::new(NicInfo {
+                id: "1".into(),
+                name: "Ethernet".into(),
+                description: "Contoso PCIe Adapter".into(),
+                kind: "ethernet",
+                ..NicInfo::default()
+            }),
+            rx: 100,
+            tx: 20,
+        };
+        let virtual_nic = NicStats {
+            info: Arc::new(NicInfo {
+                id: "2".into(),
+                name: "vEthernet".into(),
+                description: "Hyper-V Virtual Ethernet Adapter".into(),
+                kind: "virtual",
+                ..NicInfo::default()
+            }),
+            rx: 90,
+            tx: 10,
+        };
+        let physical = physical.topology_port(1000);
+        let virtual_nic = virtual_nic.topology_port(1000);
+        assert_eq!(physical.kind, PortKind::Physical);
+        assert!(physical.contributes_to_physical());
+        assert_eq!(virtual_nic.kind, PortKind::Veth);
+        assert!(!virtual_nic.contributes_to_physical());
     }
 }
 

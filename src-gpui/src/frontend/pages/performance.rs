@@ -9,6 +9,7 @@ mod engines;
 mod kernel_fade;
 mod memory;
 mod network;
+mod network_topology;
 pub(in crate::frontend) mod rail;
 mod rail_view;
 mod telemetry;
@@ -209,6 +210,13 @@ impl Desktop {
             .as_deref()
             .map(|snap| CoreKind::present(&snap.hardware.cpu))
             .unwrap_or_default();
+        let canvas_bounds = self.perf.topology_scroll.bounds();
+        let canvas_origin = [
+            f32::from(canvas_bounds.origin.x),
+            f32::from(canvas_bounds.origin.y),
+        ];
+        let scroll_offset = self.perf.topology_scroll.offset();
+        let scroll_offset = [f32::from(scroll_offset.x), f32::from(scroll_offset.y)];
         json!({
             "devices": devices
                 .iter()
@@ -237,6 +245,69 @@ impl Desktop {
                 .map(CoreKind::key)
                 .collect::<Vec<_>>(),
             "diskDetails": self.disk_details_test_state(),
+            "networkTopology": self.perf.network_topology,
+            "topologyNodes": self
+                .snapshot
+                .as_deref()
+                .map(|snapshot| snapshot.hardware.topology.ports.len())
+                .unwrap_or(0),
+            "topologyFirewallHits": self
+                .snapshot
+                .as_deref()
+                .and_then(|snapshot| snapshot.hardware.topology.firewall.hits),
+            "topologyFirewallBlockedHits": self
+                .snapshot
+                .as_deref()
+                .and_then(|snapshot| snapshot.hardware.topology.firewall.blocked_hits),
+            "topologyFirewallBlockedHitsRate": self
+                .snapshot
+                .as_deref()
+                .and_then(|snapshot| snapshot.hardware.topology.firewall.blocked_hits_rate),
+            "topologyBlockedEdges": self
+                .snapshot
+                .as_deref()
+                .map(|snapshot| {
+                    snapshot
+                        .hardware
+                        .topology
+                        .edges
+                        .iter()
+                        .filter(|edge| edge.blocked)
+                        .count()
+                })
+                .unwrap_or(0),
+            "topologyZoom": self.perf.topology_layout.zoom,
+            "topologySelected": self.perf.topology_selected.len(),
+            "topologySelection": self
+                .perf
+                .topology_selected
+                .iter()
+                .cloned()
+                .collect::<std::collections::BTreeSet<_>>()
+                .into_iter()
+                .collect::<Vec<_>>(),
+            "topologyNodesAt": self
+                .perf
+                .topology_layout
+                .nodes
+                .iter()
+                .map(|node| {
+                    json!({
+                        "id": node.id,
+                        "x": node.x,
+                        "y": node.y,
+                        "collapsed": node.collapsed,
+                    })
+                })
+                .collect::<Vec<_>>(),
+            "topologyMarquee": self.perf.topology_marquee.map(|marquee| {
+                json!({
+                    "start": [f32::from(marquee.start.x), f32::from(marquee.start.y)],
+                    "end": [f32::from(marquee.end.x), f32::from(marquee.end.y)],
+                })
+            }),
+            "topologyCanvasOrigin": canvas_origin,
+            "topologyScrollOffset": scroll_offset,
         })
     }
 
@@ -653,7 +724,7 @@ impl Desktop {
     // ---- Detail views ------------------------------------------------------------
 
     fn device_view(
-        &self,
+        &mut self,
         device: &Device,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -674,7 +745,22 @@ impl Desktop {
             "cpu" => self.cpu_view(window, cx),
             "memory" => self.memory_view(window, cx),
             "disk" => self.disk_view(device, window, cx),
-            "network" => self.nic_view(device, window, cx),
+            "network" => {
+                if self.perf.network_topology {
+                    if self.snapshot.is_some() {
+                        let topology = self
+                            .snapshot
+                            .as_deref()
+                            .map(|snapshot| snapshot.hardware.topology.clone())
+                            .unwrap_or_default();
+                        self.topology_view(&topology, window, cx)
+                    } else {
+                        Vec::new()
+                    }
+                } else {
+                    self.nic_view(device, window, cx)
+                }
+            }
             "gpu" => self.gpu_view(device, window, cx),
             "npu" => self.npu_view(device, window, cx),
             "battery" => self.battery_view(device, window, cx),

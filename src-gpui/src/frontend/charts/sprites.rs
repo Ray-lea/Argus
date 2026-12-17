@@ -286,10 +286,15 @@ const SPARKLINES: usize = 256;
 thread_local! {
     static SPARKS: RefCell<std::collections::VecDeque<(u64, Arc<RenderImage>)>> =
         const { RefCell::new(std::collections::VecDeque::new()) };
+    static TOPOLOGY_SPARKS: RefCell<std::collections::VecDeque<(u64, Arc<RenderImage>)>> =
+        const { RefCell::new(std::collections::VecDeque::new()) };
 }
 
 pub(super) fn release_sparks(window: &mut Window) {
     for (_, image) in SPARKS.with_borrow_mut(std::mem::take) {
+        let _ = window.drop_image(image);
+    }
+    for (_, image) in TOPOLOGY_SPARKS.with_borrow_mut(std::mem::take) {
         let _ = window.drop_image(image);
     }
     for (_, image) in DOTS.with_borrow_mut(std::mem::take) {
@@ -402,6 +407,107 @@ pub(in crate::frontend) fn sparkline_image(
     let buffer = image::RgbaImage::from_raw(width, height, pixels)?;
     let image = Arc::new(RenderImage::new(vec![image::Frame::new(buffer)]));
     let evicted = SPARKS.with_borrow_mut(|sparks| {
+        sparks.push_back((key, image.clone()));
+        let excess = sparks.len().saturating_sub(SPARKLINES);
+        sparks
+            .drain(..excess)
+            .map(|(_, image)| image)
+            .collect::<Vec<_>>()
+    });
+    for old in evicted {
+        let _ = window.drop_image(old);
+    }
+    Some(image)
+}
+
+/// A compact topology sparkline. Unknown samples break the line instead of
+/// being drawn as zero. Unlike table trends this never fills below a gap.
+pub(in crate::frontend) fn topology_sparkline_image(
+    trend: &[Option<f64>],
+    size: (u32, u32),
+    density: f32,
+    color: Hsla,
+    window: &mut Window,
+) -> Option<Arc<RenderImage>> {
+    let top = trend
+        .iter()
+        .flatten()
+        .copied()
+        .filter(|value| value.is_finite() && *value >= 0.0)
+        .fold(0.0_f64, f64::max)
+        .max(1.0);
+    let rgba: Rgba = color.into();
+    let key = {
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        trend.len().hash(&mut hasher);
+        for value in trend {
+            value.map(f64::to_bits).hash(&mut hasher);
+        }
+        size.hash(&mut hasher);
+        [density, rgba.r, rgba.g, rgba.b, rgba.a]
+            .map(f32::to_bits)
+            .hash(&mut hasher);
+        hasher.finish()
+    };
+    let cached = TOPOLOGY_SPARKS.with_borrow_mut(|sparks| {
+        let index = sparks.iter().position(|(cached, _)| *cached == key)?;
+        let entry = sparks.remove(index)?;
+        let image = entry.1.clone();
+        sparks.push_back(entry);
+        Some(image)
+    });
+    if let Some(image) = cached {
+        return Some(image);
+    }
+    let (width, height) = size;
+    let mut pixmap = tiny_skia::Pixmap::new(width, height)?;
+    let (w, h) = (width as f32, height as f32);
+    let last = (trend.len().max(2) - 1) as f32;
+    let mut path = tiny_skia::PathBuilder::new();
+    let mut drawing = false;
+    for (index, value) in trend.iter().enumerate() {
+        let Some(value) = value.filter(|value| value.is_finite() && *value >= 0.0) else {
+            drawing = false;
+            continue;
+        };
+        let x = w * index as f32 / last;
+        let y = h - h * (value / top).clamp(0.0, 1.0) as f32;
+        if !drawing {
+            path.move_to(x, y);
+            drawing = true;
+        } else {
+            path.line_to(x, y);
+        }
+    }
+    let path = path.finish()?;
+    let paint = tiny_skia::Paint {
+        shader: tiny_skia::Shader::SolidColor(tiny_skia::Color::from_rgba(
+            rgba.r,
+            rgba.g,
+            rgba.b,
+            rgba.a * 0.85,
+        )?),
+        anti_alias: true,
+        ..Default::default()
+    };
+    pixmap.stroke_path(
+        &path,
+        &paint,
+        &tiny_skia::Stroke {
+            width: 1.1 * density,
+            line_join: tiny_skia::LineJoin::Round,
+            line_cap: tiny_skia::LineCap::Round,
+            ..Default::default()
+        },
+        tiny_skia::Transform::identity(),
+        None,
+    );
+    let mut pixels = pixmap.take();
+    straight_bgra(&mut pixels);
+    let buffer = image::RgbaImage::from_raw(width, height, pixels)?;
+    let image = Arc::new(RenderImage::new(vec![image::Frame::new(buffer)]));
+    let evicted = TOPOLOGY_SPARKS.with_borrow_mut(|sparks| {
         sparks.push_back((key, image.clone()));
         let excess = sparks.len().saturating_sub(SPARKLINES);
         sparks

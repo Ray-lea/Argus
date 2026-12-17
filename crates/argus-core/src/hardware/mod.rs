@@ -81,6 +81,9 @@ pub struct Hardware {
     pub memory: Arc<MemoryInfo>,
     pub disks: Vec<DiskStats>,
     pub nics: Vec<NicStats>,
+    /// Port-level accounting and totals. Empty until the first interface
+    /// table is read; never substitutes a virtual port for the physical total.
+    pub topology: crate::network_topology::TopologySnapshot,
     pub gpus: Vec<GpuStats>,
     pub npus: Vec<NpuStats>,
     pub batteries: Vec<BatteryStats>,
@@ -188,6 +191,9 @@ pub struct HardwareTracker {
     memory: Arc<MemoryInfo>,
     disks: disk::DiskTracker,
     nics: net::NicTracker,
+    topology: crate::network_topology::TopologyCollector,
+    last_topology: crate::network_topology::TopologySnapshot,
+    firewall: crate::network_topology::FirewallTracker,
     gpus: gpu::GpuTracker,
     npus: npu::NpuTracker,
     batteries: battery::BatteryTracker,
@@ -228,6 +234,9 @@ impl HardwareTracker {
             memory: Arc::new(startup_phase("hardware.memory-info", memory::memory_info)),
             disks: startup_phase("hardware.disks", disk::DiskTracker::new),
             nics: net::NicTracker::new(),
+            topology: crate::network_topology::TopologyCollector::new(),
+            last_topology: crate::network_topology::TopologySnapshot::default(),
+            firewall: crate::network_topology::FirewallTracker::new(),
             gpus: startup_phase("hardware.gpus", || gpu::GpuTracker::new(&npu_luids)),
             npus,
             batteries: startup_phase("hardware.batteries", battery::BatteryTracker::new),
@@ -244,6 +253,29 @@ impl HardwareTracker {
             self.sensors = sensors::Sensors::new(self.cpu.clone());
         }
         let sensed = crate::diagnostics::sample_phase("cpu-counters", || self.sensors.sample());
+        let nics = crate::diagnostics::sample_phase("network", || {
+            startup_phase("hardware.network-sample", || self.nics.sample())
+        });
+        if let Some(counters) = nics.counters {
+            let observed_at = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|duration| duration.as_millis() as i64)
+                .unwrap_or_default();
+            let ports = nics
+                .stats
+                .iter()
+                .map(|nic| {
+                    let (rx_octets, tx_octets) = counters.get(&nic.info.id).copied().unzip();
+                    nic.topology_port_with_counters(observed_at, rx_octets, tx_octets)
+                })
+                .collect();
+            let firewall = self.firewall.sample();
+            self.last_topology =
+                self.topology
+                    .observe_with_firewall(ports, observed_at, nics.elapsed_ms, firewall);
+        } else {
+            self.last_topology.stale = true;
+        }
         Hardware {
             cpu: self.cpu.clone(),
             cpu_mhz: sensed.cpu_mhz,
@@ -256,9 +288,8 @@ impl HardwareTracker {
             disks: crate::diagnostics::sample_phase("disks", || {
                 startup_phase("hardware.disk-sample", || self.disks.sample())
             }),
-            nics: crate::diagnostics::sample_phase("network", || {
-                startup_phase("hardware.network-sample", || self.nics.sample())
-            }),
+            nics: nics.stats,
+            topology: self.last_topology.clone(),
             gpus: crate::diagnostics::sample_phase("gpu", || {
                 startup_phase("hardware.gpu-sample", || self.gpus.sample(busy_gpus))
             }),

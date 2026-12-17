@@ -478,6 +478,13 @@ impl Desktop {
         let cpu_mode = CpuMode::saved(&saved("cpuMode"));
         let cpu_page = DevicePage::saved(&saved("cpuPage"));
         let disk_page = DevicePage::saved(&saved("diskPage"));
+        let network_topology = prefs.get("networkTopology", false);
+        let topology_layout = prefs
+            .get::<argus_core::network_topology::TopologyLayout>(
+                "networkTopologyLayout",
+                Default::default(),
+            )
+            .normalized();
         let disk_raw_hex = prefs.get(DISK_RAW_HEX, false);
         let interval = prefs.get("interval", 1000);
         let mut this = Self {
@@ -568,6 +575,13 @@ impl Desktop {
                 cpu_mode,
                 cpu_page,
                 disk_page,
+                network_topology,
+                topology_layout,
+                topology_selected: HashSet::new(),
+                topology_drag: None,
+                topology_marquee: None,
+                topology_scroll: ScrollHandle::new(),
+                topology_series: Default::default(),
                 disk_raw_hex,
                 disk_details_open: None,
                 sidebar_width,

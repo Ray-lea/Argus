@@ -10,7 +10,7 @@ pub(super) use super::sprites::paint_dot;
 use super::sprites::{IN_FLIGHT, MAX_IN_FLIGHT_BYTES, Reservation, Texture, release_sparks};
 #[cfg(test)]
 use super::sprites::{MAX_BUILD_BYTES, MAX_DIMENSION, RasterBudget, straight_bgra};
-pub(in crate::frontend) use super::sprites::{Surface, sparkline_image};
+pub(in crate::frontend) use super::sprites::{Surface, sparkline_image, topology_sparkline_image};
 use super::worker::{draw_raster, thread_count};
 #[cfg(test)]
 use super::worker::{rasterize, rasterize_in};

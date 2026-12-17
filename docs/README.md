@@ -82,6 +82,7 @@
 - [窗口外观](design/window.md)：材质、标题栏、窗口尺寸、帧时钟与浮层
 - [全局快捷键](design/hotkey.md)：录制与注册，以及 RegisterHotKey 的实测行为
 - [AI 活动时间轨](design/ai-activity-timeline.md)：自动识别、会话边界、调用证据、多轨界面与适配器实施顺序
+- [网络端口计量与拓扑](design/network-topology.md)：物理、端口、路径与机内流量的边界，防火墙事件计数采集，以及驱动实验条件
 
 ## 其他
 

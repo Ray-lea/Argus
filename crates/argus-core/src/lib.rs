@@ -35,6 +35,7 @@ pub mod meta;
 pub mod monitors;
 #[cfg(windows)]
 pub mod net_process;
+pub mod network_topology;
 #[cfg(windows)]
 mod nt;
 pub mod os_message;

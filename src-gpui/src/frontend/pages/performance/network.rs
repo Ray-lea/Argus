@@ -236,8 +236,13 @@ impl Desktop {
             (label("performance.network.ipv6"), ipv6),
             (label("performance.network.mac"), mac),
         ]);
+        let view_controls = self.network_view_controls(cx);
         vec![
-            self.perf_head(device.title.clone(), Some(device.model.clone()), None),
+            self.perf_head(
+                device.title.clone(),
+                Some(device.model.clone()),
+                Some(view_controls),
+            ),
             self.chart_view(
                 "network-throughput",
                 &[

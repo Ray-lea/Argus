@@ -85,6 +85,18 @@ fn main() {
             n.tx / 1024
         );
     }
+    let topology = hw.topology.totals();
+    println!(
+        "TOPOLOGY ports={} aligned={} physical rx={:?} tx={:?} ({} sources); all rx={:?} tx={:?}; machine tx={:?}",
+        hw.topology.ports.len(),
+        hw.topology.source_aligned,
+        topology.physical.rx,
+        topology.physical.tx,
+        topology.physical.rx_known_sources,
+        topology.all_ports.rx,
+        topology.all_ports.tx,
+        topology.machine.tx
+    );
     for g in &hw.gpus {
         println!(
             "GPU metadata {}",

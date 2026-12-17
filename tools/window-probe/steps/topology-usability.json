@@ -1,0 +1,43 @@
+{
+  "about": "走查网络拓扑的易用性：性能与拓扑往返、节点单选和 Ctrl 增减选、拖动及坐标保存、空白框选、缩放上下限、恢复布局、窄窗与 150% 内容缩放，以及英文和日文长文案。检查输出包含 topologySelection、topologyNodesAt、topologyMarquee、画布原点和滚动偏移；截图用于核对控件换行、节点裁切、曲线和框选矩形。",
+  "window": [1400, 900],
+  "steps": [
+    { "control": { "page": "performance", "deviceKind": "network", "networkTopology": false, "motion": "off", "pointerOutside": true }, "inspect": "layout", "label": "start" },
+    { "control": { "clickAnchor": "network-page-topology", "pointerOutside": true }, "inspect": "layout", "label": "opened", "capture": "opened" },
+
+    { "control": { "pointer": { "at": "topology-node-1", "event": "down" } } },
+    { "control": { "pointer": { "event": "up" } }, "inspect": "layout", "label": "single-selected", "capture": "single-selected",
+      "expect": { "performance.topologySelected": 1, "performance.topologySelection.0": "1" } },
+    { "control": { "pointer": { "at": "topology-node-2", "event": "down", "modifiers": "ctrl" } } },
+    { "control": { "pointer": { "event": "up", "modifiers": "ctrl" } }, "inspect": "layout", "label": "multi-selected", "capture": "multi-selected",
+      "expect": { "performance.topologySelected": 2, "performance.topologySelection.0": "1", "performance.topologySelection.1": "2" } },
+
+    { "drag": { "at": "topology-node-1", "dx": 72, "dy": 48, "steps": 12, "interval": 25 }, "wait": 300 },
+    { "inspect": "layout", "label": "dragged", "capture": "dragged" },
+
+    { "control": { "pointer": { "at": "topology-node-2", "fraction": [1.25, 1.4], "event": "down" } } },
+    { "control": { "pointer": { "event": "move", "dx": -80, "dy": -40 } }, "wait": 200, "inspect": "layout", "label": "marquee-moving", "capture": "marquee" },
+    { "control": { "pointer": { "event": "up", "dx": -80, "dy": -40 } }, "inspect": "layout", "label": "marquee-dropped", "capture": "marquee-dropped",
+      "expect": { "performance.topologySelected": 1, "performance.topologySelection.0": "2" } },
+    { "control": { "keys": ["escape"] } },
+    { "control": { "pointer": { "at": "topology-node-1", "event": "down" } } },
+    { "control": { "pointer": { "event": "up" } } },
+    { "control": { "keys": ["right"] }, "inspect": "layout", "label": "keyboard-moved", "capture": "keyboard-moved" },
+
+    { "control": { "clickAnchor": "topology-zoom-in", "pointerOutside": true } },
+    { "control": { "clickAnchor": "topology-zoom-in", "pointerOutside": true } },
+    { "control": { "clickAnchor": "topology-zoom-in", "pointerOutside": true }, "inspect": "layout", "label": "zoomed", "capture": "zoomed" },
+    { "control": { "clickAnchor": "topology-reset-layout", "pointerOutside": true }, "inspect": "layout", "label": "reset", "capture": "reset",
+      "expect": { "performance.topologyZoom": 1.0, "performance.topologySelected": 0 } },
+
+    { "probe": "size 760 720", "wait": 400, "inspect": "layout", "label": "narrow", "capture": "narrow" },
+    { "control": { "clickAnchor": "topology-fit-canvas", "pointerOutside": true }, "inspect": "layout", "label": "fit-narrow", "capture": "fit-narrow",
+      "expectNot": { "performance.topologyZoom": 1.0 } },
+    { "control": { "contentZoom": 1.5 }, "wait": 300, "inspect": "layout", "label": "zoom150", "capture": "zoom150" },
+    { "control": { "clickAnchor": "topology-fit-canvas", "pointerOutside": true }, "capture": "fit-150" },
+    { "control": { "contentZoom": 1.0, "language": "en-US" }, "wait": 500, "capture": "english" },
+    { "control": { "language": "ja-JP" }, "wait": 500, "capture": "japanese" },
+    { "control": { "language": "zh-CN" }, "wait": 300 },
+    { "control": { "clickAnchor": "network-page-performance", "pointerOutside": true }, "capture": "back-to-performance" }
+  ]
+}

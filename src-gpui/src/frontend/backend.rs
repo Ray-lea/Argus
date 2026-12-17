@@ -756,6 +756,11 @@ impl Desktop {
         let start = Instant::now();
         self.charts.timeline.push(&snapshot, self.interval as f64);
         self.charts.sensor_layout.observe(&snapshot.hardware);
+        if !snapshot.hardware.topology.stale {
+            self.perf
+                .topology_series
+                .observe(&snapshot.hardware.topology.ports);
+        }
         self.work.timeline_us += start.elapsed().as_micros() as u64;
         let previous = self.snapshot.replace(snapshot);
         if previous.is_none() {

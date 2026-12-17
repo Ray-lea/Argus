@@ -84,6 +84,13 @@ impl Desktop {
                 pages::performance::rail::DiskOrder::parse(value.as_str().unwrap_or_default()),
             ),
             pages::performance::rail::RESET_ORDER => FrontendAction::ResetDeviceOrder,
+            "networkTopology" => {
+                if let Some(enabled) = value.as_bool() {
+                    self.perf.network_topology = enabled;
+                }
+                self.preference(key, value, window, cx);
+                return;
+            }
             _ if key.starts_with("filter.") => {
                 self.set_filter(&key[7..], value.as_str().unwrap_or("all"), cx);
                 cx.notify();

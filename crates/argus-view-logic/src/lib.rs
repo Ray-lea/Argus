@@ -21,6 +21,7 @@ pub mod history_series;
 pub mod inspector;
 pub mod model;
 pub mod monitor_projection;
+pub mod network_topology;
 pub mod page;
 pub mod prefs;
 pub mod rate_scale;

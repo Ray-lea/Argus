@@ -391,6 +391,76 @@
           "tx": 1174.7692501892725
         }
       ],
+      "topology": {
+        "ts": 1792731865090,
+        "windowMs": 1000,
+        "sourceAligned": true,
+        "ports": [
+          {
+            "id": "1",
+            "kind": "physical",
+            "name": "WLAN",
+            "mac": "02-00-00-00-00-01",
+            "domain": "external",
+            "rxOctets": 1202119570,
+            "txOctets": 356330367,
+            "rxRate": 1202119.57,
+            "txRate": 356330.37,
+            "linkSpeed": 1201000000,
+            "online": true,
+            "lastSeen": 1792731865090
+          },
+          {
+            "id": "2",
+            "kind": "veth",
+            "name": "vEthernet (WSL)",
+            "domain": "internal",
+            "rxOctets": 7222376,
+            "txOctets": 1174769,
+            "rxRate": 7222.38,
+            "txRate": 1174.77,
+            "linkSpeed": 10000000000,
+            "online": true,
+            "lastSeen": 1792731865090
+          },
+          {
+            "id": "offline-vm",
+            "kind": "vnic",
+            "name": "Contoso VM (offline)",
+            "domain": "internal",
+            "rxRate": 51200,
+            "txRate": 20480,
+            "online": false,
+            "lastSeen": 1792731805090
+          }
+        ],
+        "edges": [
+          {
+            "id": "fixture-internal-link",
+            "fromPort": "2",
+            "toPort": "offline-vm",
+            "direction": "tx",
+            "bytes": 1048576,
+            "rate": 16384,
+            "pathId": null,
+            "internal": true,
+            "blocked": true
+          }
+        ],
+        "paths": [],
+        "firewall": {
+          "admittedOctets": 1048576,
+          "blockedOctets": 65536,
+          "hits": 42,
+          "observedInputOctets": 1310720,
+          "admittedRate": 4096,
+          "blockedRate": 256,
+          "admittedHits": 40,
+          "blockedHits": 2,
+          "admittedHitsRate": 12.5,
+          "blockedHitsRate": 0.5
+        }
+      },
       "gpus": [
         {
           "info": {

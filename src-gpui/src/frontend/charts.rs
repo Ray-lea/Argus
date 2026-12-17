@@ -8,7 +8,7 @@ mod sprites;
 mod worker;
 pub(in crate::frontend) use hatch::{Hatch, HatchLabel, label_image};
 pub(in crate::frontend) use raster::{
-    memory_snapshot, release_all as release_textures, sparkline_image,
+    memory_snapshot, release_all as release_textures, sparkline_image, topology_sparkline_image,
 };
 pub(in crate::frontend) use rate::{
     RateScale, ceiling as rate_ceiling, label as rate_ceiling_label,

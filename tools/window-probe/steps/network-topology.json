@@ -1,0 +1,20 @@
+{
+  "about": "检查网络适配器的拓扑视图：从性能页切换到拓扑后显示物理口、虚拟以太网和离线节点，物理合计只包含外部物理口，全部端口保留对照口径；缩放、恢复布局和节点选择更新同一布局状态。模拟快照带有防火墙命中、放行与拦截计数以及一条被阻止的边，核对防火墙卡片、摘要行与警示描边；测试快照使用虚构适配器与保留 MAC。",
+  "window": [1400, 900],
+  "steps": [
+    { "control": { "page": "performance", "deviceKind": "network", "networkTopology": false, "motion": "off", "pointerOutside": true }, "inspect": "layout", "label": "performance", "capture": "performance",
+      "expect": { "performance.networkTopology": false, "performance.topologyNodes": 3 } },
+    { "control": { "clickAnchor": "network-page-topology" }, "inspect": "layout", "label": "topology", "capture": "topology",
+      "expect": { "performance.networkTopology": true, "performance.topologyNodes": 3, "performance.topologyZoom": 1.0, "performance.topologyFirewallHits": 42, "performance.topologyFirewallBlockedHits": 2, "performance.topologyFirewallBlockedHitsRate": 0.5, "performance.topologyBlockedEdges": 1 } },
+    { "control": { "sample": { "at": 1, "set": { "/hardware/topology/ports/0/txRate": 524288 } } } },
+    { "control": { "sample": { "at": 2, "set": { "/hardware/topology/ports/0/txRate": 786432 } } } },
+    { "control": { "sample": { "at": 3, "set": { "/hardware/topology/ports/0/txRate": 262144 } } }, "capture": "with-sparkline" },
+    { "control": { "clickAnchor": "topology-zoom-in", "pointerOutside": true }, "inspect": "layout", "label": "zoomed", "capture": "zoomed",
+      "expect": { "performance.topologyZoom": 1.25 } },
+    { "control": { "clickAnchor": "topology-reset-layout", "pointerOutside": true }, "inspect": "layout", "label": "reset", "capture": "reset",
+      "expect": { "performance.topologyZoom": 1.0, "performance.topologySelected": 0 } },
+    { "control": { "clickAnchor": "topology-node-1", "pointerOutside": true }, "inspect": "layout", "label": "selected", "capture": "selected",
+      "expect": { "performance.topologySelected": 1 } },
+    { "control": { "preference": { "networkTopology": false }, "pointerOutside": true }, "capture": "back-to-performance" }
+  ]
+}

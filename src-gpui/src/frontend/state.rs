@@ -116,6 +116,14 @@ pub(in crate::frontend) struct PerformanceState {
     pub cpu_mode: CpuMode,
     pub cpu_page: DevicePage,
     pub disk_page: DevicePage,
+    /// Network adapter page: ordinary charts or the port topology canvas.
+    pub network_topology: bool,
+    pub topology_layout: argus_core::network_topology::TopologyLayout,
+    pub topology_selected: HashSet<String>,
+    pub topology_drag: Option<TopologyDrag>,
+    pub topology_marquee: Option<TopologyMarquee>,
+    pub topology_scroll: ScrollHandle,
+    pub topology_series: argus_view_logic::network_topology::RecentTopologySeries,
     /// Whether SMART raw values display in hexadecimal rather than decimal.
     pub disk_raw_hex: bool,
     /// Currently open disk details subpage, if one is open.
@@ -152,6 +160,18 @@ pub(in crate::frontend) struct PerformanceState {
     pub watch_query_at: Option<i64>,
     /// Where the About page left room for the hundred dots (`hundred`).
     pub hundred_place: Rc<RefCell<hundred::Place>>,
+}
+
+#[derive(Clone, Debug)]
+pub(in crate::frontend) struct TopologyDrag {
+    pub start: Point<Pixels>,
+    pub origins: Vec<(String, f64, f64)>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(in crate::frontend) struct TopologyMarquee {
+    pub start: Point<Pixels>,
+    pub end: Point<Pixels>,
 }
 
 /// What a fixture run keeps in place of an effect on the system, or is told
