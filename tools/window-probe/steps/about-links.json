@@ -13,6 +13,8 @@
     {"probe": "size 640 600", "wait": 800, "capture": "light-narrow"},
     {"control": {"theme": "dark", "preference": {"uiScale": 150, "fontSize": 20}}, "probe": "size 1100 800", "wait": 900, "capture": "dark-large"},
     {"control": {"wheel": {"x": 420, "y": 250, "lines": -12}}, "capture": "dark-large-community"},
+    {"probe": "size 640 480", "control": {"wheel": {"x": 270, "y": 190, "lines": 100}}, "capture": "minimum-large-header"},
+    {"control": {"wheel": {"x": 270, "y": 190, "lines": -28}}, "capture": "minimum-large-support"},
     {"control": {"preference": {"uiScale": 100, "fontSize": 13}}, "probe": "size 1000 680"},
     {"control": {"wheel": {"x": 420, "y": 250, "lines": 100}}, "capture": "default-community"},
     {"control": {"clickAnchor": "community"}, "inspect": "layout", "label": "join-qq", "expect": {"skippedRequest.command": "open_community"}},

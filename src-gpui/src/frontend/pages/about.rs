@@ -140,8 +140,10 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let p = self.nav.palette;
-        let narrow = width < 420.;
         let content = (width - 24. - scrollbar::SIZE).min(CONTENT);
+        // The actions grow with the font. Stack before they squeeze the
+        // description into a column only one character wide.
+        let narrow = px(content) < theme::font(420.);
         let connected = self.held.privilege.get().is_some_and(service_connected);
         let line = |text: String| {
             div()
