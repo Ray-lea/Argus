@@ -1,22 +1,23 @@
 {
   "name": "PawnIO.Modules",
-  "version": "0.2.11",
+  "version": "0.2.12",
   "license": "LGPL-2.1-or-later",
   "url": "https://github.com/namazso/PawnIO.Modules",
-  "sourceCommit": "7345a80ec8e603ea46b71896044bea90ef77f19f",
-  "source": "https://github.com/namazso/PawnIO.Modules/archive/refs/tags/0.2.11.tar.gz",
-  "binaries": "https://github.com/namazso/PawnIO.Modules/releases/download/0.2.11/release_0_2_11.zip",
+  "sourceCommit": "40a95f0c812b09f78e05b2d5aa4614cbcef67b0a",
+  "source": "https://github.com/namazso/PawnIO.Modules/archive/refs/tags/0.2.12.tar.gz",
+  "binaries": "https://github.com/namazso/PawnIO.Modules/releases/download/0.2.12/release_0_2_12.zip",
   "copyright": "Copyright (C) 2025-2026 namazso; Copyright (C) 2026 Gen Li",
-  "notes": "Unmodified signed sensor modules; complete corresponding source is included. The official installer is downloaded only by an explicit settings action. CPU telemetry uses fixed reads and SMU table-transfer requests. Nuvoton tachometer access restores register selectors and the temporary monitoring I/O access latch; PWM, fan curves and tuning commands are never exposed.",
+  "notes": "Unmodified signed sensor modules; complete corresponding source is included. The official installer is downloaded only by an explicit settings action. CPU telemetry uses fixed reads and SMU table-transfer requests; the IntelMSR write allow-list (power limits, temperature target, turbo and uncore ratio limits) is never called. The PCH temperature uses the read-only IntelPCHThermal module. Nuvoton tachometer access restores register selectors and the temporary monitoring I/O access latch; PWM, fan curves and tuning commands are never exposed.",
   "sha256": {
     "AMDFamily10.bin": "6443080b2968474ffbc38aa4356cc56f9664349fa4b917afdb33027d6bb50525",
     "AMDFamily17.bin": "dae74615761b78bdf064dfb3e136252ddcc6fc727d88f14738d0e5800d427a91",
-    "IntelMSR.bin": "d6ed85d65ab17a22f813ef98207d6d537155ee2ded5976a21cb48413c9b92e5f",
+    "IntelMSR.bin": "30a5a302283de1e080dfee99e686eca91d7e53e911095cb91a320fb961f1ce12",
     "IntelMCHBAR.bin": "3f82b832d99b4aac37d2a20fdb7c9baa2a3bc0488612c9019c9484eb0e8a6eae",
-    "source-0.2.11.tar.gz": "afe6ec8b43189376107d860d9ba875a0d481dbc2a5a5e965d6232d6ce267cc4a",
     "RyzenSMU.bin": "301d9ca397108e09f31bfbd5ac4c9bb4f352a5de68532c32db3ba7ddcde93450",
     "LpcIO.bin": "b3896a1cab0d808fca31fe2ebcae045d59dac690da87b17c858bb8da357eb45e",
     "SmbusI801.bin": "a0f7d066e7efda28c0e754c1f52dbd8dc280d388ba8575b514a80cb67490530c",
-    "SmbusPIIX4.bin": "91f9b4b1c39e3d399ce48477a89d8f6bd3e58a2241064a4daec3a1513dff56e5"
+    "SmbusPIIX4.bin": "91f9b4b1c39e3d399ce48477a89d8f6bd3e58a2241064a4daec3a1513dff56e5",
+    "IntelPCHThermal.bin": "478500ae78aebef3ae7a0b5fe4848d2d5737e8f7c5d51200c284a61c21d7865d",
+    "source-0.2.12.tar.gz": "acceb8c303da50b190df6efce0a7cac94cba967723424a965ba39862f1c4617e"
   }
 }

@@ -167,7 +167,7 @@ impl Board {
         }
         frame.board_sensor = Some(chip.name.into());
         let readings = readings.unwrap();
-        frame.board_metrics = readings.metrics;
+        frame.board_metrics.extend(readings.metrics);
         for (index, rpm) in readings.fans.into_iter().enumerate() {
             let Some(rpm) = rpm else { continue };
             if rpm > 0.0 {

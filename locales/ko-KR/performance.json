@@ -255,7 +255,15 @@
       "criticalTemperature": "임계 온도",
       "power": "전력 제한",
       "current": "전류 제한",
-      "crossDomain": "다른 도메인에 의한 제한"
+      "crossDomain": "다른 도메인에 의한 제한",
+      "powerLimit1": "장기 전력 제한(PL1)",
+      "powerLimit2": "단기 전력 제한(PL2)",
+      "maxTurbo": "터보 배수 제한",
+      "turboAttenuation": "터보 전환 감쇠",
+      "vrThermal": "전압 레귤레이터 온도 경고",
+      "averageThermal": "평균 온도 제한",
+      "residency": "상주 상태 조절",
+      "other": "기타 제한"
     },
     "idlePerCore": "코어별 유휴 상태",
     "boardMetrics": {
@@ -266,7 +274,8 @@
       "standby3v3Volts": "+3.3 V 대기 전압",
       "batteryVolts": "CMOS 배터리",
       "vrmCelsius": "전원부 온도",
-      "motherboardCelsius": "메인보드 온도"
+      "motherboardCelsius": "메인보드 온도",
+      "chipsetCelsius": "칩셋 온도"
     }
   },
   "memory": {

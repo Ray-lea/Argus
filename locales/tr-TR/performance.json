@@ -267,7 +267,15 @@
       "criticalTemperature": "Kritik sıcaklık",
       "power": "Güç sınırı",
       "current": "Akım sınırı",
-      "crossDomain": "Alanlar arası sınır"
+      "crossDomain": "Alanlar arası sınır",
+      "powerLimit1": "Uzun süreli güç sınırı (PL1)",
+      "powerLimit2": "Kısa süreli güç sınırı (PL2)",
+      "maxTurbo": "Turbo çarpan sınırı",
+      "turboAttenuation": "Turbo geçiş zayıflatması",
+      "vrThermal": "Voltaj regülatörü sıcaklık uyarısı",
+      "averageThermal": "Ortalama sıcaklık sınırı",
+      "residency": "Durum düzenlemesi",
+      "other": "Diğer sınır"
     },
     "idlePerCore": "Çekirdek başına boşta durumları",
     "boardMetrics": {
@@ -278,7 +286,8 @@
       "standby3v3Volts": "+3,3 V bekleme",
       "batteryVolts": "CMOS pili",
       "vrmCelsius": "VRM sıcaklığı",
-      "motherboardCelsius": "Anakart sıcaklığı"
+      "motherboardCelsius": "Anakart sıcaklığı",
+      "chipsetCelsius": "Yonga seti sıcaklığı"
     }
   },
   "memory": {

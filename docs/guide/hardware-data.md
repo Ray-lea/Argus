@@ -18,13 +18,13 @@ CPU 与主板各项数据的来源如下：
 | CPU 频率 | 性能计数器 `Processor Information`；内核 MSR | 整体、逻辑处理器与每核的频率，见[CPU 频率](#cpu-频率) |
 | CPU 基准速度 | Windows 处理器电源接口，缺失时使用 CPUID `0x16` | 指针悬停在读数上可查看来源 |
 | CPU 空闲状态 | Windows `Processor Information`、已映射的 AMD SMU 表 | Windows 的 C1／C2／C3 表示系统空闲类别；支持的 AMD 处理器另列 SMU 的 C0／C1／CC6 |
-| CPU 限制状态 | Intel `IA32_THERM_STATUS` 和封装热状态 MSR | 温度、PROCHOT、临界温度、功耗及支持的电流／跨域限制；当前位与历史锁存位分别呈现，读取不清除记录 |
+| CPU 限制状态 | Intel `IA32_THERM_STATUS`、封装热状态 MSR 与核心性能限制原因 MSR | 温度、PROCHOT、临界温度、功耗及支持的电流／跨域限制；支持的型号另分 PL1、PL2 等原因，见 [Intel 处理器](#intel-处理器)。当前位与历史锁存位分别呈现，读取不清除记录 |
 | CPU 温度 | 处理器内部传感器（PawnIO） | 需启用内核传感器，优先采用封装温度，缺失时取最高核心温度 |
 | CPU 功耗 | Windows `Energy Meter`、内核传感器提供的 RAPL／AMD 能量计数器 | 封装与核心功耗，见[CPU 功耗](#cpu-功耗) |
 | 每核温度、CPU 电压 | PawnIO 固定 CPU／SMU 模块，经特权服务读取 | Intel DTS 与 AMD SMU 表的读数，见[内核传感器读数](#内核传感器读数) |
 | 功耗与限制 | Intel RAPL；AMD 能量计数器和 SMU 表 | Intel 功耗、PL1／PL2、TDP 与温度上限；AMD 每核功耗及表中的 PPT／TDC／EDC 与温度上限 |
 | AMD 扩展数据 | SMU 表，按精确版本匹配 | 供电轨、内存与 I/O 芯粒等读数，见[内核传感器读数](#内核传感器读数) |
-| 主板传感器 | Nuvoton NCT6779／NCT679x | 按硬件通道编号显示风扇转速，见[主板传感器](#主板传感器) |
+| 主板传感器 | Nuvoton NCT6779／NCT679x；Intel 芯片组 | 按硬件通道编号显示风扇转速及芯片组温度，见[主板传感器](#主板传感器) |
 
 #### CPU 占用
 
@@ -91,6 +91,8 @@ AMD 扩展数据来自 SMU 表，按精确版本匹配，包括核心、SoC、Mi
 主板传感器按硬件通道编号显示风扇转速。ROG STRIX X670E-A / NCT6799D 另提供 +5 V、+12 V、+3.3 V、AVCC、待机电压、已启用的电池电压，以及主板与供电温度。
 
 未知主板不套用分压与接线，不将未确认的通道标为 CPU 或水泵接口。
+
+Intel 平台另显示芯片组（PCH）温度。只读的 IntelPCHThermal 模块按芯片组型号自行选择寄存器，Argus 按其返回的寄存器类型换算，超出 1～125 °C 的读数不显示。
 
 #### 详情页字段保留
 
@@ -260,7 +262,9 @@ ARM64 系统使用 Windows 标准接口与特权服务，不提供内核传感�
 
 支持的 Family 6 处理器使用 DTS、封装温度与 RAPL MSR。Argus 校验温度有效位和温度目标；Atom 部分代际使用不同能量单位。请求电压仅对已明确编码的型号开放。
 
-当前官方 PawnIO Intel 模块未开放完整的性能限制原因寄存器和硬件核心／封装 C-state 计数器。因此，Intel 提供已允许的热状态与功耗／电流限制，以及 Windows 空闲类别。PL1／PL2 精细原因、原生封装 C6／C10、笔记本 EC 风扇与供电控制器遥测不以估算值代替。
+Skylake 至 Raptor Lake 的客户端型号另读取核心性能限制原因寄存器 `0x64F`。Argus 按 Intel SDM 列出的位区分 PL1、PL2、睿频倍率上限、睿频切换衰减、供电温度告警、电流（VR TDC）、平均温度限制、驻留状态调节与其他限制。PL1 与 PL2 取代封装热状态中笼统的功耗限制。其他型号的位定义尚未核实，只显示热状态。
+
+Ring 与图形域的限制原因、硬件核心／封装 C-state 计数器、笔记本 EC 风扇与供电控制器遥测不以估算值代替。
 
 ### AMD 早期处理器
 

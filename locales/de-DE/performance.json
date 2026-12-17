@@ -267,7 +267,15 @@
       "criticalTemperature": "Kritische Temperatur",
       "power": "Leistungsbegrenzung",
       "current": "Strombegrenzung",
-      "crossDomain": "Domänenübergreifendes Limit"
+      "crossDomain": "Domänenübergreifendes Limit",
+      "powerLimit1": "Langzeit-Leistungslimit (PL1)",
+      "powerLimit2": "Kurzzeit-Leistungslimit (PL2)",
+      "maxTurbo": "Turbo-Multiplikatorgrenze",
+      "turboAttenuation": "Turbo-Übergangsdämpfung",
+      "vrThermal": "Spannungswandler-Temperaturwarnung",
+      "averageThermal": "Mittlere Temperaturgrenze",
+      "residency": "Zustandsregelung",
+      "other": "Andere Begrenzung"
     },
     "idlePerCore": "Leerlaufzustände pro Kern",
     "boardMetrics": {
@@ -278,7 +286,8 @@
       "standby3v3Volts": "+3,3 V Standby",
       "batteryVolts": "CMOS Batterie",
       "vrmCelsius": "VRM Temperatur",
-      "motherboardCelsius": "Motherboard-Temperatur"
+      "motherboardCelsius": "Motherboard-Temperatur",
+      "chipsetCelsius": "Chipsatztemperatur"
     }
   },
   "memory": {

@@ -363,9 +363,9 @@ ETW 启动失败或消费者退出时返回不可用。名额用尽时，重试�
 
 ### PawnIO 模块
 
-模块固定为 PawnIO.Modules 0.2.11 的 IntelMSR、IntelMCHBAR、AMDFamily10、AMDFamily17、RyzenSMU、LpcIO、SmbusI801 与 SmbusPIIX4，编译时嵌入签名二进制。[PawnIO 模块目录](../../crates/argus-service/vendor/pawnio) 包含固定 SHA-256、上游版本、完整对应源码及 LGPL 许可证。许可生成脚本同时检查文件摘要。
+模块固定为 PawnIO.Modules 0.2.12，编译时嵌入 9 个签名二进制。Intel 处理器使用 IntelMSR、IntelMCHBAR 与 IntelPCHThermal；AMD 处理器使用 AMDFamily10、AMDFamily17 与 RyzenSMU。主板与内存使用 LpcIO、SmbusI801 与 SmbusPIIX4。[PawnIO 模块目录](../../crates/argus-service/vendor/pawnio) 包含固定 SHA-256、上游版本、完整对应源码及 LGPL 许可证。许可生成脚本同时检查文件摘要。
 
-CPU 调用仅包含寄存器读取及固定的 SMU 表定位、刷新和读取。SMN 与 SMU 的访问通过 `Global\Access_PCI` 与其他监控工具协调，等待不超过 20 ms。模块本身具有的其他入口不向 IPC 开放。
+CPU 调用仅包含寄存器读取及固定的 SMU 表定位、刷新和读取。IntelMSR 自 0.2.12 起允许写入温度目标、睿频与 Uncore 倍率上限等寄存器，服务只调用其读取入口。IntelPCHThermal 只读且没有输入，由模块按芯片组型号选择寄存器，服务按返回的寄存器类型换算。SMN 与 SMU 的访问通过 `Global\Access_PCI` 与其他监控工具协调，等待不超过 20 ms。模块本身具有的其他入口不向 IPC 开放。
 
 AMD 的 SMN 温度按寄存器保留最近一次有效读数。等待 PCI 锁超时或本次读数无效时，服务可复用该值，满 3 秒即过期。服务从控制温度减去对应型号的偏移量，得到封装温度。
 

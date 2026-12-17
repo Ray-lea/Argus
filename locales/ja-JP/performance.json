@@ -263,7 +263,15 @@
       "criticalTemperature": "臨界温度",
       "power": "消費電力制限",
       "current": "電流制限",
-      "crossDomain": "クロスドメイン制限"
+      "crossDomain": "クロスドメイン制限",
+      "powerLimit1": "長時間電力制限（PL1）",
+      "powerLimit2": "短時間電力制限（PL2）",
+      "maxTurbo": "ターボ倍率上限",
+      "turboAttenuation": "ターボ遷移の抑制",
+      "vrThermal": "電源回路の温度警告",
+      "averageThermal": "平均温度制限",
+      "residency": "レジデンシー状態の調整",
+      "other": "その他の制限"
     },
     "idlePerCore": "コアごとのアイドル状態",
     "boardMetrics": {
@@ -274,7 +282,8 @@
       "standby3v3Volts": "+3.3Vスタンバイ",
       "batteryVolts": "CMOSバッテリー",
       "vrmCelsius": "VRM 温度",
-      "motherboardCelsius": "マザーボード温度"
+      "motherboardCelsius": "マザーボード温度",
+      "chipsetCelsius": "チップセット温度"
     }
   },
   "memory": {

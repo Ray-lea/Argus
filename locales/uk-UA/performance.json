@@ -275,7 +275,15 @@
       "criticalTemperature": "Критична температура",
       "power": "Обмеження потужності",
       "current": "Обмеження струму",
-      "crossDomain": "Міждоменне обмеження"
+      "crossDomain": "Міждоменне обмеження",
+      "powerLimit1": "Тривалий ліміт потужності (PL1)",
+      "powerLimit2": "Короткочасний ліміт потужності (PL2)",
+      "maxTurbo": "Межа множника турбо",
+      "turboAttenuation": "Згладжування переходів турбо",
+      "vrThermal": "Перегрів стабілізатора живлення",
+      "averageThermal": "Межа середньої температури",
+      "residency": "Регулювання станів",
+      "other": "Інше обмеження"
     },
     "idlePerCore": "Стани простою кожного ядра",
     "boardMetrics": {
@@ -286,7 +294,8 @@
       "standby3v3Volts": "+3,3 V (очікування)",
       "batteryVolts": "Батарейка CMOS",
       "vrmCelsius": "Температура VRM",
-      "motherboardCelsius": "Температура материнської плати"
+      "motherboardCelsius": "Температура материнської плати",
+      "chipsetCelsius": "Температура чипсета"
     }
   },
   "memory": {

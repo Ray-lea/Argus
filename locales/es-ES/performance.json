@@ -271,7 +271,15 @@
       "criticalTemperature": "Temperatura crítica",
       "power": "Límite de potencia",
       "current": "Límite de corriente",
-      "crossDomain": "Límite entre dominios"
+      "crossDomain": "Límite entre dominios",
+      "powerLimit1": "Límite de potencia prolongado (PL1)",
+      "powerLimit2": "Límite de potencia breve (PL2)",
+      "maxTurbo": "Límite de multiplicador turbo",
+      "turboAttenuation": "Atenuación de transición turbo",
+      "vrThermal": "Alerta térmica del regulador",
+      "averageThermal": "Límite térmico promedio",
+      "residency": "Regulación de estados de residencia",
+      "other": "Otro límite"
     },
     "idlePerCore": "Estados inactivos por núcleo",
     "boardMetrics": {
@@ -282,7 +290,8 @@
       "standby3v3Volts": "+3.3 V en espera",
       "batteryVolts": "Batería CMOS",
       "vrmCelsius": "Temperatura de alimentación",
-      "motherboardCelsius": "Temperatura de la placa base"
+      "motherboardCelsius": "Temperatura de la placa base",
+      "chipsetCelsius": "Temperatura del chipset"
     }
   },
   "memory": {

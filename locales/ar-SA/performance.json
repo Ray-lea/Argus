@@ -283,7 +283,15 @@
       "criticalTemperature": "درجة الحرارة الحرجة",
       "power": "حد الطاقة",
       "current": "حد التيار",
-      "crossDomain": "حد عبر النطاقات"
+      "crossDomain": "حد عبر النطاقات",
+      "powerLimit1": "حد الطاقة طويل الأمد (PL1)",
+      "powerLimit2": "حد الطاقة قصير الأمد (PL2)",
+      "maxTurbo": "حد مضاعف التوربو",
+      "turboAttenuation": "تخفيف انتقالات التوربو",
+      "vrThermal": "تنبيه حرارة منظم الجهد",
+      "averageThermal": "حد متوسط الحرارة",
+      "residency": "تنظيم حالات الإقامة",
+      "other": "حد آخر"
     },
     "idlePerCore": "حالات الخمول لكل نواة",
     "boardMetrics": {
@@ -294,7 +302,8 @@
       "standby3v3Volts": "+3.3 V الاستعداد",
       "batteryVolts": "بطارية CMOS",
       "vrmCelsius": "درجة حرارة VRM",
-      "motherboardCelsius": "درجة حرارة اللوحة الأم"
+      "motherboardCelsius": "درجة حرارة اللوحة الأم",
+      "chipsetCelsius": "حرارة الشرائح"
     }
   },
   "memory": {

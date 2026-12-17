@@ -255,7 +255,15 @@
       "criticalTemperature": "临界温度",
       "power": "功耗限制",
       "current": "电流限制",
-      "crossDomain": "跨域限制"
+      "crossDomain": "跨域限制",
+      "powerLimit1": "长时功耗限制（PL1）",
+      "powerLimit2": "短时功耗限制（PL2）",
+      "maxTurbo": "睿频倍率上限",
+      "turboAttenuation": "睿频切换衰减",
+      "vrThermal": "供电温度告警",
+      "averageThermal": "平均温度限制",
+      "residency": "驻留状态调节",
+      "other": "其他限制"
     },
     "idlePerCore": "每核空闲状态",
     "boardMetrics": {
@@ -266,7 +274,8 @@
       "standby3v3Volts": "+3.3 V 待机",
       "batteryVolts": "CMOS 电池",
       "vrmCelsius": "供电温度",
-      "motherboardCelsius": "主板温度"
+      "motherboardCelsius": "主板温度",
+      "chipsetCelsius": "芯片组温度"
     }
   },
   "memory": {

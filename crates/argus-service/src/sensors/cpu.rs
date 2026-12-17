@@ -10,6 +10,7 @@ mod intel;
 mod intel_threads;
 mod known_smu;
 pub(super) mod memory;
+mod pch;
 mod smn;
 mod smu;
 mod telemetry;
@@ -276,8 +277,12 @@ pub(super) struct CpuReader {
     telemetry: telemetry::Telemetry,
     smu: smu::Smu,
     board: board::Board,
+    pch: pch::Pch,
     igpu: igpu::Reader,
     intel_threads: Option<intel_threads::Readers>,
+    /// Whether the core performance limit reasons are read; cleared once a
+    /// read fails, so an unreadable register is not asked every sample.
+    perf_limits: std::cell::Cell<bool>,
 }
 
 impl CpuReader {
@@ -346,8 +351,10 @@ impl CpuReader {
             telemetry,
             smu: smu::Smu::default(),
             board: board::Board::default(),
+            pch: pch::Pch::default(),
             igpu: igpu::Reader::new(&info),
             intel_threads,
+            perf_limits: intel::perf_limit_reasons_supported(id).into(),
         })
     }
 
@@ -378,6 +385,9 @@ impl CpuReader {
         }
         if started.elapsed().as_millis() < 500 {
             self.board.sample(&mut frame);
+        }
+        if self.id.intel && started.elapsed().as_millis() < 500 {
+            self.pch.sample(&mut frame);
         }
         self.package_power(&mut frame);
         finish(frame)
@@ -448,6 +458,17 @@ impl CpuReader {
                     frame.package_celsius =
                         target.and_then(|target| intel_temperature(status, target));
                     frame.limits = intel::limits(status, self.id.thermal, true);
+                }
+                if self.perf_limits.get() {
+                    match self.module.msr(0x64f) {
+                        Some(value) => {
+                            frame.limits = intel::with_perf_limit_reasons(
+                                std::mem::take(&mut frame.limits),
+                                value,
+                            );
+                        }
+                        None => self.perf_limits.set(false),
+                    }
                 }
                 // PERF_STATUS[47:32] VID is model specific. Never reinterpret
                 // its frequency fields or use this encoding on future models.

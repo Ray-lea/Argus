@@ -271,7 +271,15 @@
       "criticalTemperature": "טמפרטורה קריטית",
       "power": "מגבלת הספק",
       "current": "מגבלת זרם",
-      "crossDomain": "מגבלה בין-תחומית"
+      "crossDomain": "מגבלה בין-תחומית",
+      "powerLimit1": "מגבלת הספק לטווח ארוך (PL1)",
+      "powerLimit2": "מגבלת הספק לטווח קצר (PL2)",
+      "maxTurbo": "מגבלת מכפיל טורבו",
+      "turboAttenuation": "ריסון מעברי טורבו",
+      "vrThermal": "התראת חום של וסת המתח",
+      "averageThermal": "מגבלת טמפרטורה ממוצעת",
+      "residency": "ויסות מצבי שהייה",
+      "other": "מגבלה אחרת"
     },
     "idlePerCore": "מצבי סרק לכל ליבה",
     "boardMetrics": {
@@ -282,7 +290,8 @@
       "standby3v3Volts": "+3.3 V המתנה",
       "batteryVolts": "סוללת CMOS",
       "vrmCelsius": "טמפרטורת VRM",
-      "motherboardCelsius": "טמפרטורת לוח האם"
+      "motherboardCelsius": "טמפרטורת לוח האם",
+      "chipsetCelsius": "טמפרטורת ערכת השבבים"
     }
   },
   "memory": {
