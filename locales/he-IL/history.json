@@ -122,6 +122,7 @@
       "memCompressed": "זיכרון דחוס",
       "pagedPool": "מאגר מדופדף",
       "nonpagedPool": "מאגר לא מדופדף",
+      "memoryTemp": "טמפרטורת הזיכרון",
       "batteryRate": "הספק טעינה ופריקה של הסוללה",
       "batteryVoltage": "מתח הסוללה",
       "batteryTemp": "טמפרטורת הסוללה",
@@ -140,6 +141,7 @@
       "memCompressed": "דחוס",
       "pagedPool": "מאגר מדופדף",
       "nonpagedPool": "מאגר לא מדופדף",
+      "memoryTemp": "טמפ׳ זיכרון",
       "batteryRate": "הספק סוללה",
       "batteryVoltage": "מתח סוללה",
       "batteryTemp": "טמפ׳ סוללה"
@@ -157,6 +159,8 @@
     "gpuShared": "זיכרון GPU משותף של {name}",
     "gpuPower": "הספק {name}",
     "gpuClock": "מהירות {name}",
+    "gpuHotspot": "טמפרטורת הנקודה החמה ב־{name}",
+    "gpuMemoryTemp": "טמפרטורת VRAM ב־{name}",
     "gpuFan": "מאוורר {name}"
   },
   "part": {
@@ -400,6 +404,8 @@
     "gpuShared": "זיכרון GPU משותף",
     "gpuPower": "הספק",
     "gpuClock": "מהירות",
+    "gpuHotspot": "טמפרטורת הנקודה החמה",
+    "gpuMemoryTemp": "טמפרטורת VRAM",
     "gpuFan": "מאוורר"
   },
   "page": {

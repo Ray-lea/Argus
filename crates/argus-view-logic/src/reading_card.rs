@@ -28,21 +28,25 @@ pub enum Device {
 }
 
 impl Device {
-    /// The card a reading opens: its device's. A battery's charge and the
-    /// time since Windows started have none.
+    /// The card a reading opens: its device's. A battery's charge, a
+    /// motherboard fan and the time since Windows started have none.
     pub fn of(metric: Metric) -> Option<Self> {
         Some(match metric {
             Metric::Cpu | Metric::CpuTemperature | Metric::CpuClock | Metric::CpuPower => Self::Cpu,
-            Metric::Memory | Metric::MemoryUsed => Self::Memory,
+            Metric::Memory | Metric::MemoryUsed | Metric::MemoryTemperature => Self::Memory,
             Metric::Gpu
             | Metric::GpuTemperature
+            | Metric::GpuHotspot
+            | Metric::GpuMemoryTemperature
             | Metric::GpuMemory
             | Metric::GpuClock
             | Metric::GpuPower
             | Metric::GpuFan => Self::Gpu,
             Metric::Disk | Metric::DiskActive | Metric::DiskTemperature => Self::Disk,
             Metric::Network => Self::Network,
-            Metric::Battery | Metric::BatteryPower | Metric::Uptime => return None,
+            Metric::BoardFan | Metric::Battery | Metric::BatteryPower | Metric::Uptime => {
+                return None;
+            }
         })
     }
 

@@ -53,13 +53,16 @@
       "gpu": "GPU",
       "disk": "Disk",
       "network": "Ağ",
+      "board": "Anakart",
       "other": "Diğer"
     },
     "all": {
       "disk": "Akıllı disk gösterimi",
       "diskDetail": "Toplam hız, en yüksek etkinlik ve sıcaklık",
       "network": "Tüm ağ bağdaştırıcıları",
-      "networkDetail": "Toplam hız"
+      "networkDetail": "Toplam hız",
+      "board": "Tüm anakart fanları",
+      "boardDetail": "En yüksek hız"
     },
     "gpuMemory": "{memory} ayrılmış",
     "gpuMain": "{memory} · Varsayılan GPU",
@@ -174,7 +177,30 @@
     },
     "read": "O",
     "write": "Y",
-    "onDevice": "{device} {metric}"
+    "onDevice": "{device} {metric}",
+    "gpuHotspot": {
+      "name": "GPU sıcak nokta sıcaklığı",
+      "short": "Sıcak nokta",
+      "option": "Sıcak nokta",
+      "tag": "Sıcak nokta"
+    },
+    "gpuMemoryTemperature": {
+      "name": "VRAM sıcaklığı",
+      "short": "VRAM",
+      "option": "VRAM sıcaklığı",
+      "tag": "VRAM sıc."
+    },
+    "memoryTemperature": {
+      "name": "Bellek sıcaklığı",
+      "short": "RAM",
+      "option": "Sıcaklık"
+    },
+    "boardFan": {
+      "name": "Anakart fanı",
+      "numbered": "Fan {index}",
+      "short": "Fan",
+      "option": "Fan"
+    }
   },
   "desktop": {
     "title": "Masaüstü izleyicisi",

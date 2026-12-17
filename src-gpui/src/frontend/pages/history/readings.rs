@@ -597,6 +597,22 @@ pub(super) fn catalogue(
         reading.recorded = has(key);
         out.push(reading);
     }
+    // Few memory modules report a temperature, and only to the service.
+    if has("memoryTemp") {
+        let mut reading = Reading::new(
+            "memoryTemp",
+            short("memoryTemp"),
+            long("memoryTemp"),
+            Group::Memory,
+            p.temperature,
+            Unit::Celsius,
+            Axis::Temperature,
+        )
+        .trend("mem");
+        reading.service = true;
+        reading.recorded = true;
+        out.push(reading);
+    }
 
     // Storage: all disks together, then each.
     let mut disk = Reading::new(
@@ -803,6 +819,22 @@ pub(super) fn catalogue(
             (
                 "temp",
                 "history.device.deviceTemp",
+                Unit::Celsius,
+                Axis::Temperature,
+                p.temperature,
+                None,
+            ),
+            (
+                "hotspot",
+                "history.device.gpuHotspot",
+                Unit::Celsius,
+                Axis::Temperature,
+                p.temperature,
+                None,
+            ),
+            (
+                "memoryTemp",
+                "history.device.gpuMemoryTemp",
                 Unit::Celsius,
                 Axis::Temperature,
                 p.temperature,

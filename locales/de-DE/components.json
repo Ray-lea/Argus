@@ -53,13 +53,16 @@
       "gpu": "GPU",
       "disk": "Laufwerk",
       "network": "Netzwerk",
+      "board": "Motherboard",
       "other": "Sonstiges"
     },
     "all": {
       "disk": "Datenträger (smart)",
       "diskDetail": "Summe, Aktivität/Temp. max.",
       "network": "Alle Netzwerkadapter",
-      "networkDetail": "Datenrate summiert"
+      "networkDetail": "Datenrate summiert",
+      "board": "Alle Motherboard-Lüfter",
+      "boardDetail": "Höchste Drehzahl"
     },
     "gpuMemory": "{memory} dediziert",
     "gpuMain": "{memory} · Standard-GPU",
@@ -174,7 +177,30 @@
     },
     "read": "L",
     "write": "S",
-    "onDevice": "{device} {metric}"
+    "onDevice": "{device} {metric}",
+    "gpuHotspot": {
+      "name": "GPU-Hotspot-Temperatur",
+      "short": "Hotspot",
+      "option": "Hotspot",
+      "tag": "Hotspot"
+    },
+    "gpuMemoryTemperature": {
+      "name": "VRAM-Temperatur",
+      "short": "VRAM",
+      "option": "VRAM-Temperatur",
+      "tag": "VRAM-Temp."
+    },
+    "memoryTemperature": {
+      "name": "Speichertemperatur",
+      "short": "RAM",
+      "option": "Temperatur"
+    },
+    "boardFan": {
+      "name": "Motherboard-Lüfter",
+      "numbered": "Lüfter {index}",
+      "short": "Lüfter",
+      "option": "Lüfter"
+    }
   },
   "desktop": {
     "title": "Desktopanzeige",

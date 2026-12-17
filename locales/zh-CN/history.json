@@ -122,6 +122,7 @@
       "memCompressed": "已压缩内存",
       "pagedPool": "分页缓冲池",
       "nonpagedPool": "非分页缓冲池",
+      "memoryTemp": "内存温度",
       "batteryRate": "电池充放电功率",
       "batteryVoltage": "电池电压",
       "batteryTemp": "电池温度",
@@ -140,6 +141,7 @@
       "memCompressed": "已压缩",
       "pagedPool": "分页缓冲池",
       "nonpagedPool": "非分页缓冲池",
+      "memoryTemp": "内存温度",
       "batteryRate": "电池功率",
       "batteryVoltage": "电池电压",
       "batteryTemp": "电池温度"
@@ -157,6 +159,8 @@
     "gpuShared": "{name} 共享 GPU 内存",
     "gpuPower": "{name} 功耗",
     "gpuClock": "{name} 频率",
+    "gpuHotspot": "{name} 热点温度",
+    "gpuMemoryTemp": "{name} 显存温度",
     "gpuFan": "{name} 风扇"
   },
   "part": {
@@ -376,6 +380,8 @@
     "gpuShared": "共享 GPU 内存",
     "gpuPower": "功耗",
     "gpuClock": "频率",
+    "gpuHotspot": "热点温度",
+    "gpuMemoryTemp": "显存温度",
     "gpuFan": "风扇"
   },
   "page": {

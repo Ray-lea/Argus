@@ -53,13 +53,16 @@
       "gpu": "GPU",
       "disk": "דיסק",
       "network": "רשת",
+      "board": "לוח אם",
       "other": "אחר"
     },
     "all": {
       "disk": "תצוגת דיסק חכמה",
       "diskDetail": "מהירות כוללת, פעילות וטמפ׳ מרביות",
       "network": "כל מתאמי הרשת",
-      "networkDetail": "קצב כולל"
+      "networkDetail": "קצב כולל",
+      "board": "כל מאווררי לוח האם",
+      "boardDetail": "המהירות הגבוהה ביותר"
     },
     "gpuMemory": "{memory} ייעודי",
     "gpuMain": "{memory} · GPU ברירת מחדל",
@@ -174,7 +177,30 @@
     },
     "read": "ק",
     "write": "כ",
-    "onDevice": "{metric} של {device}"
+    "onDevice": "{metric} של {device}",
+    "gpuHotspot": {
+      "name": "טמפרטורת הנקודה החמה ב־GPU",
+      "short": "נקודה חמה",
+      "option": "נקודה חמה",
+      "tag": "נקודה חמה"
+    },
+    "gpuMemoryTemperature": {
+      "name": "טמפרטורת VRAM",
+      "short": "VRAM",
+      "option": "טמפרטורת VRAM",
+      "tag": "טמפ׳ VRAM"
+    },
+    "memoryTemperature": {
+      "name": "טמפרטורת הזיכרון",
+      "short": "RAM",
+      "option": "טמפרטורה"
+    },
+    "boardFan": {
+      "name": "מאוורר לוח האם",
+      "numbered": "מאוורר {index}",
+      "short": "מאוורר",
+      "option": "מאוורר"
+    }
   },
   "desktop": {
     "title": "צג בשולחן העבודה",

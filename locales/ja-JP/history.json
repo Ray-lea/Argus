@@ -122,6 +122,7 @@
       "memCompressed": "圧縮メモリ",
       "pagedPool": "ページ プール",
       "nonpagedPool": "非ページ プール",
+      "memoryTemp": "メモリ温度",
       "batteryRate": "バッテリーの充放電電力",
       "batteryVoltage": "バッテリー電圧",
       "batteryTemp": "バッテリー温度",
@@ -140,6 +141,7 @@
       "memCompressed": "圧縮",
       "pagedPool": "ページ プール",
       "nonpagedPool": "非ページ プール",
+      "memoryTemp": "メモリ温度",
       "batteryRate": "バッテリー電力",
       "batteryVoltage": "バッテリー電圧",
       "batteryTemp": "バッテリー温度"
@@ -157,6 +159,8 @@
     "gpuShared": "{name} の共有 GPU メモリ",
     "gpuPower": "{name} の消費電力",
     "gpuClock": "{name} の速度",
+    "gpuHotspot": "{name} のホットスポット温度",
+    "gpuMemoryTemp": "{name} の VRAM 温度",
     "gpuFan": "{name} のファン"
   },
   "part": {
@@ -376,6 +380,8 @@
     "gpuShared": "共有 GPU メモリ",
     "gpuPower": "消費電力",
     "gpuClock": "速度",
+    "gpuHotspot": "ホットスポット温度",
+    "gpuMemoryTemp": "VRAM 温度",
     "gpuFan": "ファン"
   },
   "page": {

@@ -122,6 +122,7 @@
       "memCompressed": "Стиснена пам’ять",
       "pagedPool": "Сторінковий пул",
       "nonpagedPool": "Невивантажуваний пул",
+      "memoryTemp": "Температура пам’яті",
       "batteryRate": "Потужність заряджання та розряджання акумулятора",
       "batteryVoltage": "Напруга акумулятора",
       "batteryTemp": "Температура акумулятора",
@@ -140,6 +141,7 @@
       "memCompressed": "Стиснено",
       "pagedPool": "Сторінковий пул",
       "nonpagedPool": "Невивантажуваний пул",
+      "memoryTemp": "Темп. пам’яті",
       "batteryRate": "Потужність акумулятора",
       "batteryVoltage": "Напруга акумулятора",
       "batteryTemp": "Темп. акумулятора"
@@ -157,6 +159,8 @@
     "gpuShared": "{name}: спільна пам’ять GPU",
     "gpuPower": "{name}: потужність",
     "gpuClock": "{name}: частота",
+    "gpuHotspot": "{name}: температура гарячої точки",
+    "gpuMemoryTemp": "{name}: температура відеопам’яті",
     "gpuFan": "{name}: вентилятор"
   },
   "part": {
@@ -406,6 +410,8 @@
     "gpuShared": "Спільна пам’ять GPU",
     "gpuPower": "Потужність",
     "gpuClock": "Швидкість",
+    "gpuHotspot": "Температура гарячої точки",
+    "gpuMemoryTemp": "Температура відеопам’яті",
     "gpuFan": "Вентилятор"
   },
   "page": {

@@ -19,8 +19,13 @@ pub enum Metric {
     Memory,
     /// Memory in use, bytes.
     MemoryUsed,
+    /// The hottest memory module's temperature.
+    MemoryTemperature,
     Gpu,
     GpuTemperature,
+    /// The GPU's hottest spot, where the driver reports it.
+    GpuHotspot,
+    GpuMemoryTemperature,
     /// Dedicated GPU memory in use, percent.
     GpuMemory,
     GpuClock,
@@ -34,6 +39,8 @@ pub enum Metric {
     DiskTemperature,
     /// Receive and send rates of all adapters.
     Network,
+    /// The fastest motherboard fan's speed.
+    BoardFan,
     /// The battery's charge.
     Battery,
     /// Net battery power across all batteries (negative while discharging, i.e. whole-system DC draw; positive while charging).
@@ -45,15 +52,18 @@ pub enum Metric {
 impl Metric {
     /// Every metric, in the order the components page offers them and the
     /// monitors show them: by device.
-    pub const ALL: [Metric; 19] = [
+    pub const ALL: [Metric; 23] = [
         Metric::Cpu,
         Metric::CpuTemperature,
         Metric::CpuClock,
         Metric::CpuPower,
         Metric::Memory,
         Metric::MemoryUsed,
+        Metric::MemoryTemperature,
         Metric::Gpu,
         Metric::GpuTemperature,
+        Metric::GpuHotspot,
+        Metric::GpuMemoryTemperature,
         Metric::GpuMemory,
         Metric::GpuClock,
         Metric::GpuPower,
@@ -62,18 +72,21 @@ impl Metric {
         Metric::DiskActive,
         Metric::DiskTemperature,
         Metric::Network,
+        Metric::BoardFan,
         Metric::Battery,
         Metric::BatteryPower,
         Metric::Uptime,
     ];
 
     /// The metric reads one device of several when given one: a GPU, a
-    /// disk or a network adapter.
+    /// disk, a network adapter or a motherboard fan.
     pub fn per_device(self) -> bool {
         matches!(
             self,
             Metric::Gpu
                 | Metric::GpuTemperature
+                | Metric::GpuHotspot
+                | Metric::GpuMemoryTemperature
                 | Metric::GpuMemory
                 | Metric::GpuClock
                 | Metric::GpuPower
@@ -82,6 +95,7 @@ impl Metric {
                 | Metric::DiskActive
                 | Metric::DiskTemperature
                 | Metric::Network
+                | Metric::BoardFan
         )
     }
 
@@ -101,14 +115,17 @@ impl Metric {
 
     /// The metrics with limits of their own, in the order the thresholds
     /// list them.
-    pub const LIMITED: [Metric; 16] = [
+    pub const LIMITED: [Metric; 20] = [
         Metric::Cpu,
         Metric::CpuTemperature,
         Metric::CpuClock,
         Metric::CpuPower,
         Metric::Memory,
+        Metric::MemoryTemperature,
         Metric::Gpu,
         Metric::GpuTemperature,
+        Metric::GpuHotspot,
+        Metric::GpuMemoryTemperature,
         Metric::GpuMemory,
         Metric::GpuClock,
         Metric::GpuPower,
@@ -117,6 +134,7 @@ impl Metric {
         Metric::DiskActive,
         Metric::DiskTemperature,
         Metric::Network,
+        Metric::BoardFan,
         Metric::Battery,
     ];
 

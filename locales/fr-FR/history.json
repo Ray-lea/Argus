@@ -122,6 +122,7 @@
       "memCompressed": "Mémoire compressée",
       "pagedPool": "Pool paginé",
       "nonpagedPool": "Pool non paginé",
+      "memoryTemp": "Température de la mémoire",
       "batteryRate": "Puissance de charge et de décharge",
       "batteryVoltage": "Tension de la batterie",
       "batteryTemp": "Température de la batterie",
@@ -140,6 +141,7 @@
       "memCompressed": "Compressée",
       "pagedPool": "Pool paginé",
       "nonpagedPool": "Pool non paginé",
+      "memoryTemp": "Temp. mémoire",
       "batteryRate": "Puissance batterie",
       "batteryVoltage": "Tension batterie",
       "batteryTemp": "Temp. batterie"
@@ -157,6 +159,8 @@
     "gpuShared": "Mémoire GPU partagée de {name}",
     "gpuPower": "Puissance de {name}",
     "gpuClock": "Vitesse de {name}",
+    "gpuHotspot": "Température du point chaud de {name}",
+    "gpuMemoryTemp": "Température VRAM de {name}",
     "gpuFan": "Ventilateur de {name}"
   },
   "part": {
@@ -400,6 +404,8 @@
     "gpuShared": "Mémoire GPU partagée",
     "gpuPower": "Puissance",
     "gpuClock": "Vitesse",
+    "gpuHotspot": "Température du point chaud",
+    "gpuMemoryTemp": "Température VRAM",
     "gpuFan": "Ventilateur"
   },
   "page": {

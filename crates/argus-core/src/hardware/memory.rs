@@ -61,6 +61,17 @@ pub struct MemorySensors {
     pub temperature_state: super::SensorState,
 }
 
+impl MemorySensors {
+    /// The hottest module's temperature, °C; none without a sensor read.
+    pub fn hottest_celsius(&self) -> Option<f32> {
+        self.temperatures
+            .iter()
+            .map(|sensor| sensor.celsius)
+            .filter(|celsius| celsius.is_finite())
+            .reduce(f32::max)
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct MemorySlot {

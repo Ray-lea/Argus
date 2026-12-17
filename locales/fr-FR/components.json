@@ -53,13 +53,16 @@
       "gpu": "GPU",
       "disk": "Disque",
       "network": "Réseau",
+      "board": "Carte mère",
       "other": "Autres"
     },
     "all": {
       "disk": "Disques (intelligent)",
       "diskDetail": "Débit total, activité/temp. max.",
       "network": "Tous les adaptateurs réseau",
-      "networkDetail": "Débit total"
+      "networkDetail": "Débit total",
+      "board": "Tous les ventilateurs de carte mère",
+      "boardDetail": "Vitesse la plus élevée"
     },
     "gpuMemory": "{memory} dédiés",
     "gpuMain": "{memory} · GPU par défaut",
@@ -174,7 +177,30 @@
     },
     "read": "L",
     "write": "É",
-    "onDevice": "{device} {metric}"
+    "onDevice": "{device} {metric}",
+    "gpuHotspot": {
+      "name": "Température du point chaud GPU",
+      "short": "Pt chaud",
+      "option": "Point chaud",
+      "tag": "Pt chaud"
+    },
+    "gpuMemoryTemperature": {
+      "name": "Température VRAM",
+      "short": "VRAM",
+      "option": "Température VRAM",
+      "tag": "Temp. VRAM"
+    },
+    "memoryTemperature": {
+      "name": "Température de la mémoire",
+      "short": "RAM",
+      "option": "Température"
+    },
+    "boardFan": {
+      "name": "Ventilateur de carte mère",
+      "numbered": "Vent. {index}",
+      "short": "Vent.",
+      "option": "Ventilateur"
+    }
   },
   "desktop": {
     "title": "Moniteur de bureau",

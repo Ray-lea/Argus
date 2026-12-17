@@ -53,13 +53,16 @@
       "gpu": "GPU",
       "disk": "Disco",
       "network": "Rede",
+      "board": "Placa-mãe",
       "other": "Outros"
     },
     "all": {
       "disk": "Exibição inteligente de discos",
       "diskDetail": "Velocidade total, atividade e temp. máx.",
       "network": "Todos os adaptadores de rede",
-      "networkDetail": "Taxa total"
+      "networkDetail": "Taxa total",
+      "board": "Todas as ventoinhas da placa-mãe",
+      "boardDetail": "Maior velocidade"
     },
     "gpuMemory": "{memory} dedicada",
     "gpuMain": "{memory} · GPU padrão",
@@ -174,7 +177,30 @@
     },
     "read": "L",
     "write": "G",
-    "onDevice": "{device} {metric}"
+    "onDevice": "{device} {metric}",
+    "gpuHotspot": {
+      "name": "Temperatura do ponto quente da GPU",
+      "short": "P. quente",
+      "option": "Ponto quente",
+      "tag": "P. quente"
+    },
+    "gpuMemoryTemperature": {
+      "name": "Temperatura da VRAM",
+      "short": "VRAM",
+      "option": "Temperatura da VRAM",
+      "tag": "Temp. VRAM"
+    },
+    "memoryTemperature": {
+      "name": "Temperatura da memória",
+      "short": "RAM",
+      "option": "Temperatura"
+    },
+    "boardFan": {
+      "name": "Ventoinha da placa-mãe",
+      "numbered": "Vent. {index}",
+      "short": "Vent.",
+      "option": "Ventoinha"
+    }
   },
   "desktop": {
     "title": "Monitor da área de trabalho",

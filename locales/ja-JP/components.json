@@ -53,13 +53,16 @@
       "gpu": "GPU",
       "disk": "ディスク",
       "network": "ネットワーク",
+      "board": "マザーボード",
       "other": "その他"
     },
     "all": {
       "disk": "ディスク (スマート)",
       "diskDetail": "速度は合計、その他は最大値",
       "network": "すべてのネットワーク アダプター",
-      "networkDetail": "速度は合計"
+      "networkDetail": "速度は合計",
+      "board": "すべてのマザーボードファン",
+      "boardDetail": "最高回転数"
     },
     "gpuMemory": "専用メモリ {memory}",
     "gpuMain": "{memory} · 既定の GPU",
@@ -174,7 +177,30 @@
     },
     "read": "読",
     "write": "書",
-    "onDevice": "{device} {metric}"
+    "onDevice": "{device} {metric}",
+    "gpuHotspot": {
+      "name": "GPU ホットスポット温度",
+      "short": "ホットスポット",
+      "option": "ホットスポット",
+      "tag": "ホットスポット"
+    },
+    "gpuMemoryTemperature": {
+      "name": "VRAM 温度",
+      "short": "VRAM",
+      "option": "VRAM 温度",
+      "tag": "VRAM 温度"
+    },
+    "memoryTemperature": {
+      "name": "メモリ温度",
+      "short": "メモリ",
+      "option": "温度"
+    },
+    "boardFan": {
+      "name": "マザーボードファン",
+      "numbered": "ファン {index}",
+      "short": "ファン",
+      "option": "ファン"
+    }
   },
   "desktop": {
     "title": "デスクトップ モニター",

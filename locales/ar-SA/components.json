@@ -53,13 +53,16 @@
       "gpu": "GPU",
       "disk": "القرص",
       "network": "الشبكة",
+      "board": "اللوحة الأم",
       "other": "أخرى"
     },
     "all": {
       "disk": "عرض القرص الذكي",
       "diskDetail": "السرعة الإجمالية وأقصى نشاط وأعلى حرارة",
       "network": "جميع محوّلات الشبكة",
-      "networkDetail": "المعدل الإجمالي"
+      "networkDetail": "المعدل الإجمالي",
+      "board": "جميع مراوح اللوحة الأم",
+      "boardDetail": "أعلى سرعة"
     },
     "gpuMemory": "{memory} مخصصة",
     "gpuMain": "{memory} · GPU الافتراضي",
@@ -174,7 +177,30 @@
     },
     "read": "R",
     "write": "W",
-    "onDevice": "{device} {metric}"
+    "onDevice": "{device} {metric}",
+    "gpuHotspot": {
+      "name": "حرارة النقطة الساخنة في GPU",
+      "short": "النقطة الساخنة",
+      "option": "النقطة الساخنة",
+      "tag": "النقطة الساخنة"
+    },
+    "gpuMemoryTemperature": {
+      "name": "درجة حرارة VRAM",
+      "short": "VRAM",
+      "option": "درجة حرارة VRAM",
+      "tag": "حرارة VRAM"
+    },
+    "memoryTemperature": {
+      "name": "درجة حرارة الذاكرة",
+      "short": "RAM",
+      "option": "درجة الحرارة"
+    },
+    "boardFan": {
+      "name": "مروحة اللوحة الأم",
+      "numbered": "مروحة {index}",
+      "short": "المروحة",
+      "option": "المروحة"
+    }
   },
   "desktop": {
     "title": "شاشة سطح المكتب",

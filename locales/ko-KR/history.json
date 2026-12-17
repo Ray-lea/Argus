@@ -122,6 +122,7 @@
       "memCompressed": "압축된 메모리",
       "pagedPool": "페이지 풀",
       "nonpagedPool": "비페이지 풀",
+      "memoryTemp": "메모리 온도",
       "batteryRate": "배터리 충전·방전 전력",
       "batteryVoltage": "배터리 전압",
       "batteryTemp": "배터리 온도",
@@ -140,6 +141,7 @@
       "memCompressed": "압축됨",
       "pagedPool": "페이지 풀",
       "nonpagedPool": "비페이지 풀",
+      "memoryTemp": "메모리 온도",
       "batteryRate": "배터리 전력",
       "batteryVoltage": "배터리 전압",
       "batteryTemp": "배터리 온도"
@@ -157,6 +159,8 @@
     "gpuShared": "{name} 공유 GPU 메모리",
     "gpuPower": "{name} 소비 전력",
     "gpuClock": "{name} 클럭",
+    "gpuHotspot": "{name} 핫스팟 온도",
+    "gpuMemoryTemp": "{name} VRAM 온도",
     "gpuFan": "{name} 팬"
   },
   "part": {
@@ -376,6 +380,8 @@
     "gpuShared": "공유 GPU 메모리",
     "gpuPower": "소비 전력",
     "gpuClock": "클럭",
+    "gpuHotspot": "핫스팟 온도",
+    "gpuMemoryTemp": "VRAM 온도",
     "gpuFan": "팬"
   },
   "page": {

@@ -53,13 +53,16 @@
       "gpu": "GPU",
       "disk": "磁碟",
       "network": "網路",
+      "board": "主機板",
       "other": "其他"
     },
     "all": {
       "disk": "磁碟智慧顯示",
       "diskDetail": "合計速度、最高使用時間與溫度",
       "network": "所有網路介面卡",
-      "networkDetail": "合計速率"
+      "networkDetail": "合計速率",
+      "board": "所有主機板風扇",
+      "boardDetail": "取最高轉速"
     },
     "gpuMemory": "專用記憶體 {memory}",
     "gpuMain": "{memory} · 預設顯示卡",
@@ -174,7 +177,30 @@
     },
     "read": "讀",
     "write": "寫",
-    "onDevice": "{device} {metric}"
+    "onDevice": "{device} {metric}",
+    "gpuHotspot": {
+      "name": "GPU 熱點溫度",
+      "short": "熱點",
+      "option": "熱點溫度",
+      "tag": "熱點"
+    },
+    "gpuMemoryTemperature": {
+      "name": "GPU 記憶體溫度",
+      "short": "VRAM",
+      "option": "記憶體溫度",
+      "tag": "VRAM 溫度"
+    },
+    "memoryTemperature": {
+      "name": "記憶體溫度",
+      "short": "記憶體",
+      "option": "溫度"
+    },
+    "boardFan": {
+      "name": "主機板風扇",
+      "numbered": "風扇{index}",
+      "short": "風扇",
+      "option": "風扇"
+    }
   },
   "desktop": {
     "title": "桌面監控",

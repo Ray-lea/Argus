@@ -53,13 +53,16 @@
       "gpu": "GPU",
       "disk": "Диск",
       "network": "Сеть",
+      "board": "Материнская плата",
       "other": "Другое"
     },
     "all": {
       "disk": "Умный показ дисков",
       "diskDetail": "Сумма, прочее — максимум",
       "network": "Все сетевые адаптеры",
-      "networkDetail": "Суммарная скорость"
+      "networkDetail": "Суммарная скорость",
+      "board": "Все вентиляторы материнской платы",
+      "boardDetail": "Наибольшая скорость"
     },
     "gpuMemory": "Выделенная: {memory}",
     "gpuMain": "{memory} · основной",
@@ -174,7 +177,30 @@
     },
     "read": "Ч",
     "write": "З",
-    "onDevice": "{device} {metric}"
+    "onDevice": "{device} {metric}",
+    "gpuHotspot": {
+      "name": "Температура горячей точки GPU",
+      "short": "Гор. точка",
+      "option": "Горячая точка",
+      "tag": "Гор. точка"
+    },
+    "gpuMemoryTemperature": {
+      "name": "Температура видеопамяти",
+      "short": "VRAM",
+      "option": "Температура видеопамяти",
+      "tag": "Темп. VRAM"
+    },
+    "memoryTemperature": {
+      "name": "Температура памяти",
+      "short": "ОЗУ",
+      "option": "Температура"
+    },
+    "boardFan": {
+      "name": "Вентилятор материнской платы",
+      "numbered": "Вент. {index}",
+      "short": "Вент.",
+      "option": "Вентилятор"
+    }
   },
   "desktop": {
     "title": "Монитор на рабочем столе",

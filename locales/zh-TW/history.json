@@ -122,6 +122,7 @@
       "memCompressed": "已壓縮記憶體",
       "pagedPool": "分頁集區",
       "nonpagedPool": "非分頁集區",
+      "memoryTemp": "記憶體溫度",
       "batteryRate": "電池充放電功率",
       "batteryVoltage": "電池電壓",
       "batteryTemp": "電池溫度",
@@ -140,6 +141,7 @@
       "memCompressed": "已壓縮",
       "pagedPool": "分頁集區",
       "nonpagedPool": "非分頁集區",
+      "memoryTemp": "記憶體溫度",
       "batteryRate": "電池功率",
       "batteryVoltage": "電池電壓",
       "batteryTemp": "電池溫度"
@@ -157,6 +159,8 @@
     "gpuShared": "{name} 共用 GPU 記憶體",
     "gpuPower": "{name} 功耗",
     "gpuClock": "{name} 速度",
+    "gpuHotspot": "{name} 熱點溫度",
+    "gpuMemoryTemp": "{name} 顯示記憶體溫度",
     "gpuFan": "{name} 風扇"
   },
   "part": {
@@ -376,6 +380,8 @@
     "gpuShared": "共用 GPU 記憶體",
     "gpuPower": "功耗",
     "gpuClock": "速度",
+    "gpuHotspot": "熱點溫度",
+    "gpuMemoryTemp": "顯示記憶體溫度",
     "gpuFan": "風扇"
   },
   "page": {

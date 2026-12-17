@@ -122,6 +122,7 @@
       "memCompressed": "Сжатая память",
       "pagedPool": "Выгружаемый пул",
       "nonpagedPool": "Невыгружаемый пул",
+      "memoryTemp": "Температура памяти",
       "batteryRate": "Мощность заряда и разряда батареи",
       "batteryVoltage": "Напряжение батареи",
       "batteryTemp": "Температура батареи",
@@ -140,6 +141,7 @@
       "memCompressed": "Сжато",
       "pagedPool": "Выгруж. пул",
       "nonpagedPool": "Невыгруж. пул",
+      "memoryTemp": "Темп. памяти",
       "batteryRate": "Мощность батареи",
       "batteryVoltage": "Напряжение батареи",
       "batteryTemp": "Темп. батареи"
@@ -157,6 +159,8 @@
     "gpuShared": "{name}: общая память GPU",
     "gpuPower": "{name}: мощность",
     "gpuClock": "{name}: частота",
+    "gpuHotspot": "{name}: температура горячей точки",
+    "gpuMemoryTemp": "{name}: температура видеопамяти",
     "gpuFan": "{name}: вентилятор"
   },
   "part": {
@@ -406,6 +410,8 @@
     "gpuShared": "Общая память GPU",
     "gpuPower": "Мощность",
     "gpuClock": "Частота",
+    "gpuHotspot": "Температура горячей точки",
+    "gpuMemoryTemp": "Температура видеопамяти",
     "gpuFan": "Вентилятор"
   },
   "page": {

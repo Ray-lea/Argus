@@ -50,6 +50,10 @@ pub enum SeriesKey {
     TotalsGpu,
     TotalsBatteryPower,
     CpuTemperature,
+    /// The hottest memory module's.
+    MemoryTemperature,
+    /// A motherboard fan, by its channel.
+    BoardFan(u8),
     CpuMhz,
     PowerPackage,
     PowerCores,
@@ -67,6 +71,8 @@ pub enum SeriesKey {
     GpuDedicatedUsed(String),
     GpuSharedUsed(String),
     GpuTemperature(String),
+    GpuHotspot(String),
+    GpuMemoryTemperature(String),
     GpuFanRpm(String),
     GpuPower(String),
     GpuBoardPower(String),
@@ -139,6 +145,7 @@ impl SeriesKey {
             "totals.gpu" => Some(Self::TotalsGpu),
             "totals.batteryPower" => Some(Self::TotalsBatteryPower),
             "derived.cpuTemperature" => Some(Self::CpuTemperature),
+            "derived.memoryTemperature" => Some(Self::MemoryTemperature),
             "hardware.cpuMhz" => Some(Self::CpuMhz),
             "hardware.power.package" => Some(Self::PowerPackage),
             "hardware.power.cores" => Some(Self::PowerCores),
@@ -150,6 +157,9 @@ impl SeriesKey {
                 }
                 if let Some(rest) = key.strip_prefix("system.coreKernel.") {
                     return rest.parse::<usize>().ok().map(Self::CoreKernel);
+                }
+                if let Some(rest) = key.strip_prefix("derived.boardFan.") {
+                    return rest.parse::<u8>().ok().map(Self::BoardFan);
                 }
                 if let Some(rest) = key.strip_prefix("process.") {
                     let (id, metric) = rest.rsplit_once('.')?;
@@ -229,6 +239,8 @@ impl SeriesKey {
             "dedicatedUsed" => Some(Self::GpuDedicatedUsed(id.to_owned())),
             "sharedUsed" => Some(Self::GpuSharedUsed(id.to_owned())),
             "temperature" => Some(Self::GpuTemperature(id.to_owned())),
+            "hotspot" => Some(Self::GpuHotspot(id.to_owned())),
+            "memoryTemperature" => Some(Self::GpuMemoryTemperature(id.to_owned())),
             "fanRpm" => Some(Self::GpuFanRpm(id.to_owned())),
             "power" => Some(Self::GpuPower(id.to_owned())),
             "boardPower" => Some(Self::GpuBoardPower(id.to_owned())),
@@ -573,6 +585,14 @@ impl Timeline {
             if let Some(v) = finite_opt(gpu.temperature) {
                 push_some(SeriesKey::GpuTemperature(id.clone()), v);
             }
+            if let Some(details) = gpu.details.as_deref() {
+                if let Some(v) = finite_opt(details.hotspot_c) {
+                    push_some(SeriesKey::GpuHotspot(id.clone()), v);
+                }
+                if let Some(v) = finite_opt(details.memory_c) {
+                    push_some(SeriesKey::GpuMemoryTemperature(id.clone()), v);
+                }
+            }
             if let Some(v) = gpu.fan_rpm.map(f64::from) {
                 push_some(SeriesKey::GpuFanRpm(id.clone()), v);
             }
@@ -628,6 +648,15 @@ impl Timeline {
 
         if let Some(v) = cpu_temperature(hw) {
             push_some(SeriesKey::CpuTemperature, v);
+        }
+        let memory = hw.memory_sensors.as_deref();
+        if let Some(v) = memory.and_then(|memory| memory.hottest_celsius()) {
+            push_some(SeriesKey::MemoryTemperature, f64::from(v));
+        }
+        for fan in hw.cpu_sensors.iter().flat_map(|s| &s.board_fans) {
+            if let Some(v) = finite(fan.rpm) {
+                push_some(SeriesKey::BoardFan(fan.channel), v);
+            }
         }
         if let Some(v) = disk_rate(&hw.disks) {
             push_some(SeriesKey::TotalsDisk, v);

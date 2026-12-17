@@ -122,6 +122,7 @@
       "memCompressed": "Sıkıştırılmış bellek",
       "pagedPool": "Disk belleğine alınan havuz",
       "nonpagedPool": "Disk belleğine alınmayan havuz",
+      "memoryTemp": "Bellek sıcaklığı",
       "batteryRate": "Pil şarj ve deşarj gücü",
       "batteryVoltage": "Pil voltajı",
       "batteryTemp": "Pil sıcaklığı",
@@ -140,6 +141,7 @@
       "memCompressed": "Sıkıştırılmış",
       "pagedPool": "Disk bel. havuz",
       "nonpagedPool": "Disk bel. olmayan havuz",
+      "memoryTemp": "Bellek sıc.",
       "batteryRate": "Pil gücü",
       "batteryVoltage": "Pil voltajı",
       "batteryTemp": "Pil sıc."
@@ -157,6 +159,8 @@
     "gpuShared": "{name} paylaşılan GPU belleği",
     "gpuPower": "{name} gücü",
     "gpuClock": "{name} hızı",
+    "gpuHotspot": "{name} sıcak nokta sıcaklığı",
+    "gpuMemoryTemp": "{name} VRAM sıcaklığı",
     "gpuFan": "{name} fanı"
   },
   "part": {
@@ -394,6 +398,8 @@
     "gpuShared": "Paylaşılan GPU belleği",
     "gpuPower": "Güç",
     "gpuClock": "Hız",
+    "gpuHotspot": "Sıcak nokta sıcaklığı",
+    "gpuMemoryTemp": "VRAM sıcaklığı",
     "gpuFan": "Fan"
   },
   "page": {

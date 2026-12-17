@@ -23,9 +23,11 @@ pub(in crate::frontend) use argus_view_logic::monitor_projection::*;
 pub(in crate::frontend) fn metric_color(metric: Metric, p: Palette) -> Hsla {
     match metric {
         Metric::Cpu | Metric::CpuTemperature | Metric::CpuClock | Metric::CpuPower => p.cpu,
-        Metric::Memory | Metric::MemoryUsed => p.memory,
+        Metric::Memory | Metric::MemoryUsed | Metric::MemoryTemperature => p.memory,
         Metric::Gpu
         | Metric::GpuTemperature
+        | Metric::GpuHotspot
+        | Metric::GpuMemoryTemperature
         | Metric::GpuMemory
         | Metric::GpuClock
         | Metric::GpuPower
@@ -33,7 +35,7 @@ pub(in crate::frontend) fn metric_color(metric: Metric, p: Palette) -> Hsla {
         Metric::Disk | Metric::DiskActive | Metric::DiskTemperature => p.io,
         Metric::Network => p.network,
         Metric::Battery | Metric::BatteryPower => p.battery,
-        Metric::Uptime => p.muted,
+        Metric::BoardFan | Metric::Uptime => p.muted,
     }
 }
 

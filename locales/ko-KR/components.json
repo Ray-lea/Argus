@@ -53,13 +53,16 @@
       "gpu": "GPU",
       "disk": "디스크",
       "network": "네트워크",
+      "board": "메인보드",
       "other": "기타"
     },
     "all": {
       "disk": "전체 디스크 요약",
       "diskDetail": "속도는 합계, 활성 시간과 온도는 최댓값",
       "network": "모든 네트워크 어댑터",
-      "networkDetail": "속도는 합계"
+      "networkDetail": "속도는 합계",
+      "board": "모든 메인보드 팬",
+      "boardDetail": "최고 속도"
     },
     "gpuMemory": "전용 GPU 메모리 {memory}",
     "gpuMain": "{memory} · 기본 GPU",
@@ -174,7 +177,30 @@
     },
     "read": "R",
     "write": "W",
-    "onDevice": "{device} {metric}"
+    "onDevice": "{device} {metric}",
+    "gpuHotspot": {
+      "name": "GPU 핫스팟 온도",
+      "short": "핫스팟",
+      "option": "핫스팟",
+      "tag": "핫스팟"
+    },
+    "gpuMemoryTemperature": {
+      "name": "VRAM 온도",
+      "short": "VRAM",
+      "option": "VRAM 온도",
+      "tag": "VRAM 온도"
+    },
+    "memoryTemperature": {
+      "name": "메모리 온도",
+      "short": "RAM",
+      "option": "온도"
+    },
+    "boardFan": {
+      "name": "메인보드 팬 속도",
+      "numbered": "팬 {index}",
+      "short": "팬",
+      "option": "팬 속도"
+    }
   },
   "desktop": {
     "title": "데스크톱 모니터",
