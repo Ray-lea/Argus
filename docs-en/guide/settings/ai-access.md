@@ -51,7 +51,7 @@ AI clients can call the following tools:
 | `list_processes` | Processes sorted by CPU, memory, disk, network, or GPU usage, with optional name filtering or grouping by program |
 | `get_process` | A single process's path, publisher and version, parent and child processes, taskbar window titles, resource usage, and whether it is elevated, suspended, or in Efficiency mode |
 | `list_history_metrics` | Which readings were recorded during a time range |
-| `get_history_series` | Average and maximum values for up to 8 readings over a time range, up to 200 points |
+| `get_history_series` | Averages and peaks for up to 8 readings or one named adapter's receive and send rates, up to 200 points |
 | `find_history_events` | Time spans in history with elevated CPU, memory, GPU, disk, or network usage or CPU temperature, along with the busiest programs |
 | `get_history_processes` | Per-process average or peak CPU, peak memory, total disk and network traffic, and average GPU over a time range |
 | `get_history_moment` | System readings and the highest-CPU processes recorded at a specific moment |
@@ -59,6 +59,10 @@ AI clients can call the following tools:
 | `list_startup_items` | Startup items' name, publisher, location, enabled state, whether administrator permission is required to change them, and program path |
 
 History tools read the records stored under [Data and history](data.md). Even after turning off **Record history**, previously saved records remain queryable.
+
+To see one network adapter's receive and send rates, call `get_history_series` with `{"adapter":"Wi-Fi"}`. Use the exact `label` from `list_history_metrics` for the same time range. The result includes the adapter name and both series in bytes per second.
+
+If several adapters share a name, pass their individual metric keys in `keys` instead of `adapter`. Each adapter keeps its keys when renamed. You can request up to eight keys at once.
 
 When Argus runs as administrator, responses include data readable with those permissions, such as scheduled tasks hidden from standard users.
 

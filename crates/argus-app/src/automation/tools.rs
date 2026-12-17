@@ -4,10 +4,11 @@
 //! text: they are not interface text and do not go through `locales/`. The
 //! tools carry no `title` (clients show it to the user) for the same reason.
 
+use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use super::format::parse_time;
-use super::protocol::{HistorySort, ProcessSort, Query};
+use super::protocol::{HistorySort, ProcessSort, Query, SeriesMetrics};
 
 const DAY_MS: i64 = 24 * 3600 * 1000;
 
@@ -93,12 +94,16 @@ const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "get_history_series",
-        description: "Recorded values of up to eight metrics over a time range, averaged into at most `points` buckets, with each bucket's mean and maximum, and the periods with nothing recorded. list_history_metrics names the keys.",
+        description: "Supply either `keys` for up to eight metrics or `adapter` for one network adapter's receive and send rates. Returns means and maxima over at most `points` buckets and periods with no recordings. list_history_metrics gives the keys and adapter labels.",
         arguments: || {
             let mut arguments = vec![
                 (
                     "keys",
                     json!({"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 8, "description": "Metric keys from list_history_metrics."}),
+                ),
+                (
+                    "adapter",
+                    json!({"type": "string", "minLength": 1, "description": "Exact network adapter label for this time range, e.g. Wi-Fi. Use keys instead if the label is ambiguous."}),
                 ),
                 (
                     "points",
@@ -108,7 +113,7 @@ const TOOLS: &[Tool] = &[
             arguments.extend(range_arguments());
             arguments
         },
-        required: &["keys"],
+        required: &[],
     },
     Tool {
         name: "find_history_events",
@@ -276,19 +281,18 @@ pub fn query(
         }
         "get_history_series" => {
             let (from, to) = args.range()?;
-            let keys = match given.get("keys") {
-                Some(Value::Array(keys)) => keys
-                    .iter()
-                    .map(|k| k.as_str().map(str::to_owned))
-                    .collect::<Option<Vec<_>>>()
-                    .ok_or_else(|| bad("`keys` is a list of metric keys."))?,
-                _ => return Err(bad("`keys` is a list of metric keys.")),
+            let metrics = match (given.get("keys"), given.get("adapter")) {
+                (Some(keys), None) => SeriesMetrics::Keys(
+                    Vec::<String>::deserialize(keys)
+                        .map_err(|_| bad("`keys` is a list of metric keys."))?,
+                ),
+                (None, Some(Value::String(name))) => SeriesMetrics::Adapter(name.clone()),
+                (None, Some(_)) => return Err(bad("`adapter` is a network adapter name.")),
+                _ => return Err(bad("Provide exactly one of `keys` or `adapter`.")),
             };
-            if keys.is_empty() || keys.len() > 8 {
-                return Err(bad("Ask for one to eight metric keys."));
-            }
+            metrics.validate().map_err(bad)?;
             Query::HistorySeries {
-                keys,
+                metrics,
                 from,
                 to,
                 points: args.count("points", 60, 200)?,
@@ -526,7 +530,7 @@ mod tests {
                 json!({"keys": ["cpu", "mem"], "points": 30})
             ),
             Ok(Query::HistorySeries {
-                keys: vec!["cpu".into(), "mem".into()],
+                metrics: SeriesMetrics::Keys(vec!["cpu".into(), "mem".into()]),
                 from: NOW - DAY_MS,
                 to: NOW,
                 points: 30
@@ -544,6 +548,18 @@ mod tests {
             ("get_process", json!({})),
             ("get_process", json!({"pid": -1})),
             ("get_history_series", json!({"keys": []})),
+            ("get_history_series", json!({})),
+            ("get_history_series", json!({"adapter": "  "})),
+            ("get_history_series", json!({"adapter": 3})),
+            (
+                "get_history_series",
+                json!({"adapter": "Wi-Fi", "keys": ["cpu"]}),
+            ),
+            (
+                "get_history_series",
+                json!({"adapter": "Wi-Fi", "points": 201}),
+            ),
+            ("get_history_series", json!({"keys": vec!["cpu"; 9]})),
             ("find_history_events", json!({"from": "yesterday"})),
             (
                 "find_history_events",
