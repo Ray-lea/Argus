@@ -473,12 +473,13 @@ impl NetworkClient {
             self.rates.publish_memory();
             return;
         }
-        self.poller.trigger();
         let reply = self
             .poller
             .poll_latest()
-            .filter(|cached| cached.received.elapsed() <= interval * 2 + TIMEOUT);
-        if let Some(frame) = reply.and_then(|cached| cached.value.as_ref()) {
+            .filter(|cached| cached.received.elapsed() <= interval * 2 + TIMEOUT)
+            .cloned();
+        self.poller.trigger();
+        if let Some(frame) = reply.as_ref().and_then(|cached| cached.value.as_ref()) {
             self.startup = NetworkStartup::Done;
             self.rates.apply(frame.clone(), &mut snapshot.processes);
             snapshot.process_network = true;
