@@ -78,6 +78,17 @@ impl Item {
         };
         value.is_finite().then_some(value)
     }
+    /// `units/kind:value` whatever the units, for the diagnostics log.
+    fn describe(&self) -> String {
+        let value = match self.kind {
+            0..=6 | 8 | 9 => Self { units: 0, ..*self }
+                .scalar(0)
+                .map_or_else(|| "nan".into(), |v| format!("{v}")),
+            7 => self.value.to_string(),
+            _ => format!("{:#x}", self.value),
+        };
+        format!("{}/{}:{value}", self.units, self.kind)
+    }
 }
 
 #[repr(C)]
@@ -133,6 +144,64 @@ impl Telemetry {
                 version,
             },
             ..Default::default()
+        }
+    }
+
+    /// The items the driver marks supported, as `name=units/kind:value`.
+    pub(super) fn supported(&self) -> String {
+        let extended = self.header.version >= 1 && self.header.size >= size_of::<Self>() as u32;
+        let mut items: Vec<(String, &Item)> = vec![
+            ("timestamp".into(), &self.timestamp),
+            ("gpuEnergy".into(), &self.gpu_energy),
+            ("gpuVoltage".into(), &self.gpu_voltage),
+            ("gpuClock".into(), &self.gpu_clock),
+            ("gpuTemperature".into(), &self.gpu_temperature),
+            ("vramEnergy".into(), &self.vram_energy),
+            ("vramVoltage".into(), &self.vram_voltage),
+            ("vramClock".into(), &self.vram_clock),
+            ("vramEffectiveClock".into(), &self.vram_effective_clock),
+            ("vramRead".into(), &self.vram_read),
+            ("vramWrite".into(), &self.vram_write),
+            ("vramTemperature".into(), &self.vram_temperature),
+            ("cardEnergy".into(), &self.card_energy),
+        ];
+        for (i, item) in self.activity.iter().enumerate() {
+            items.push((format!("activity{i}"), item));
+        }
+        for (i, psu) in self
+            .psu
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| p.supported != 0)
+        {
+            items.push((format!("psu{i}Energy"), &psu.energy));
+            items.push((format!("psu{i}Voltage"), &psu.voltage));
+        }
+        for (i, item) in self.fan.iter().enumerate() {
+            items.push((format!("fan{i}"), item));
+        }
+        if extended {
+            items.extend([
+                ("gpuVrTemperature".into(), &self.gpu_vr_temp),
+                ("vramVrTemperature".into(), &self.vram_vr_temp),
+                ("saVrTemperature".into(), &self.sa_vr_temp),
+                ("effectiveClock".into(), &self.effective_clock),
+                ("readBandwidth".into(), &self.read_bandwidth),
+                ("writeBandwidth".into(), &self.write_bandwidth),
+            ]);
+            for (i, item) in self.percentages.iter().enumerate() {
+                items.push((format!("percentage{i}"), item));
+            }
+        }
+        let list = items
+            .into_iter()
+            .filter(|(_, item)| item.supported != 0)
+            .map(|(name, item)| format!("{name}={}", item.describe()))
+            .collect::<Vec<_>>();
+        if list.is_empty() {
+            "none".into()
+        } else {
+            list.join(" ")
         }
     }
 
@@ -319,6 +388,20 @@ mod tests {
     }
 
     #[test]
+    fn the_log_lists_supported_items_in_their_own_units() {
+        let mut telemetry = Telemetry::new(0);
+        assert_eq!(telemetry.supported(), "none");
+        telemetry.gpu_clock = item(MHZ, 349.5);
+        telemetry.fan[1] = item(4, 1200.0);
+        // Version-1 items are never read from a version-0 answer.
+        telemetry.effective_clock = item(MHZ, 1.0);
+        assert_eq!(telemetry.supported(), "gpuClock=0/9:349.5 fan1=4/9:1200");
+        telemetry.header.version = 1;
+        telemetry.header.size = size_of::<Telemetry>() as u32;
+        assert!(telemetry.supported().ends_with("effectiveClock=0/9:1"));
+    }
+
+    #[test]
     fn supported_idle_readings_survive_without_fabricating_unsupported_fields() {
         let mut telemetry = Telemetry::new(1);
         let empty = telemetry.reading(Some(&mut None));
@@ -485,6 +568,7 @@ mod tests {
             chip_energy,
             previous: None,
             bandwidth: Default::default(),
+            described: false,
         };
         let mut integrated = device(false);
         let mut device = device(true);

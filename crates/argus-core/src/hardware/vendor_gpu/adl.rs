@@ -74,6 +74,8 @@ struct Device {
     pci: Pci,
     index: i32,
     scope: Option<PowerScope>,
+    /// Whether this enumeration logged the adapter's PMLog sensors yet.
+    described: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -177,6 +179,7 @@ impl Adl {
                         pci,
                         index: adapter.index,
                         scope: initial_scope(&adapter.pnp).or_else(|| initial_scope(&adapter.udid)),
+                        described: false,
                     });
                 }
             }
@@ -216,6 +219,14 @@ impl Adl {
                     };
                     if unsafe { query(self.context, index, &mut log) } == 0 {
                         reading = decode(&log, scope);
+                        if !std::mem::replace(&mut device.described, true) {
+                            log::info!(
+                                target: "argus_diagnostics",
+                                "adl pmlog sensors; bus={}; scope={scope:?}; supported={}",
+                                device.pci.0,
+                                supported(&log)
+                            );
+                        }
                     }
                 }
                 if scope == PowerScope::Discrete
@@ -288,6 +299,23 @@ fn asic_scope(answer: Option<Option<(i32, i32)>>) -> (PowerScope, bool) {
         ),
         Some(None) => (PowerScope::Graphics, false),
         None => (PowerScope::Graphics, true),
+    }
+}
+
+/// The sensors the driver marks supported, as `id=raw` in ADL_PMLOG_SENSORS
+/// order, for telling which a reading came from on an unfamiliar board.
+fn supported(log: &Log) -> String {
+    let list = log
+        .sensors
+        .iter()
+        .enumerate()
+        .filter(|(_, sensor)| sensor.supported != 0)
+        .map(|(id, sensor)| format!("{id}={}", sensor.value))
+        .collect::<Vec<_>>();
+    if list.is_empty() {
+        "none".into()
+    } else {
+        list.join(" ")
     }
 }
 
@@ -376,6 +404,17 @@ mod tests {
         assert!(matches!(d.policy, Some(crate::hardware::GpuPolicy::Adl(3))));
         log.sensors[27].supported = 0;
         assert_eq!(decode(&log, PowerScope::Discrete).details.hotspot_c, None);
+        assert_eq!(
+            supported(&log),
+            "8=45 9=58 10=64 11=65 15=0 20=101 24=66 35=3"
+        );
+        assert_eq!(
+            supported(&Log {
+                size: 2052,
+                sensors: [Sensor::default(); 256]
+            }),
+            "none"
+        );
     }
     #[test]
     fn distinguishes_board_from_chip_and_missing_from_zero() {
