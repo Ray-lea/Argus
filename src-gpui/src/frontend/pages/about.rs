@@ -593,7 +593,7 @@ impl Desktop {
                     .rounded(px(1.))
                     .bg(tone),
                 lift.line.clone(),
-                Anchor::TopLeft,
+                Anchor::TopStart,
                 anchor(),
             ))
             .child(head)

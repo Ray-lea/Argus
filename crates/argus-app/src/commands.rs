@@ -1418,14 +1418,17 @@ pub fn project_page(
     locale: Locale,
     page: &str,
 ) -> Option<String> {
+    let docs = if matches!(locale, Locale::ZhCn | Locale::ZhTw) {
+        "/docs"
+    } else {
+        "/en/docs"
+    };
     Some(match page {
         "download" => website_page(homepage, locale, "/download/"),
         "changelog" => website_page(homepage, locale, "/changelog/"),
-        // The guide is written in Simplified Chinese alone; the website's
-        // own navigation links it from every language.
-        "guide" => format!("{}/docs/guide/", homepage.trim_end_matches('/')),
+        "guide" => format!("{}{docs}/guide/", homepage.trim_end_matches('/')),
         "aiAccess" => format!(
-            "{}/docs/guide/settings/ai-access/",
+            "{}{docs}/guide/settings/ai-access/",
             homepage.trim_end_matches('/')
         ),
         // The issue forms, with the questions forum and the guide among them.
@@ -1442,7 +1445,7 @@ pub fn open_sensor_driver_page(shell: &dyn ShellPort) -> Result<(), String> {
 }
 
 pub fn open_homepage(shell: &dyn ShellPort) -> Result<(), String> {
-    shell.open_url(homepage())
+    shell.open_url(&website_page(homepage(), argus_core::i18n::locale(), "/"))
 }
 
 pub fn open_repository(shell: &dyn ShellPort, repository: &str) -> Result<(), String> {
@@ -2039,6 +2042,14 @@ mod tests {
             website_page("https://argustask.com", Locale::UkUa, "/download/"),
             "https://argustask.com/uk/download/"
         );
+        assert_eq!(
+            website_page("https://argustask.com/", Locale::ZhCn, "/"),
+            "https://argustask.com/"
+        );
+        assert_eq!(
+            website_page("https://argustask.com", Locale::EnUs, "/"),
+            "https://argustask.com/en/"
+        );
     }
 
     #[test]
@@ -2053,12 +2064,32 @@ mod tests {
             page(Locale::ZhCn, "download").as_deref(),
             Some("https://argustask.com/download/")
         );
-        // The guide has one language: every interface opens the same page.
-        assert_eq!(page(Locale::JaJp, "guide"), page(Locale::ZhCn, "guide"));
-        assert_eq!(
-            page(Locale::ZhCn, "guide").as_deref(),
-            Some("https://argustask.com/docs/guide/")
-        );
+        // Chinese interfaces open the Chinese guide; every other language
+        // opens the English guide.
+        for locale in [Locale::ZhCn, Locale::ZhTw] {
+            assert_eq!(
+                page(locale, "guide").as_deref(),
+                Some("https://argustask.com/docs/guide/")
+            );
+            assert_eq!(
+                page(locale, "aiAccess").as_deref(),
+                Some("https://argustask.com/docs/guide/settings/ai-access/")
+            );
+        }
+        for locale in Locale::ALL
+            .iter()
+            .copied()
+            .filter(|l| !matches!(l, Locale::ZhCn | Locale::ZhTw))
+        {
+            assert_eq!(
+                page(locale, "guide").as_deref(),
+                Some("https://argustask.com/en/docs/guide/")
+            );
+            assert_eq!(
+                page(locale, "aiAccess").as_deref(),
+                Some("https://argustask.com/en/docs/guide/settings/ai-access/")
+            );
+        }
         for name in ["issues", "discussions", "releases"] {
             let address = page(Locale::DeDe, name).expect("repository page");
             assert!(address.starts_with(&format!("{repo}/")), "{address}");

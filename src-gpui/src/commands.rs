@@ -761,11 +761,22 @@ mod tests {
             page(Locale::ZhCn, "download").as_deref(),
             Some("https://argustask.com/download/")
         );
-        // The guide has one language: every interface opens the same page.
-        assert_eq!(page(Locale::JaJp, "guide"), page(Locale::ZhCn, "guide"));
+        // The guide is offered in Chinese and English, as `help` routes it.
         assert_eq!(
             page(Locale::ZhCn, "guide").as_deref(),
             Some("https://argustask.com/docs/guide/")
+        );
+        assert_eq!(
+            page(Locale::ZhTw, "guide").as_deref(),
+            Some("https://argustask.com/docs/guide/")
+        );
+        assert_eq!(
+            page(Locale::JaJp, "guide").as_deref(),
+            Some("https://argustask.com/en/docs/guide/")
+        );
+        assert_eq!(
+            page(Locale::EnUs, "aiAccess").as_deref(),
+            Some("https://argustask.com/en/docs/guide/settings/ai-access/")
         );
         for name in ["issues", "discussions", "releases"] {
             let address = page(Locale::DeDe, name).expect("repository page");

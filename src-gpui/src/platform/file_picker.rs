@@ -86,7 +86,7 @@ pub(crate) fn start(
                         "file dialog owner",
                         argus_core::diagnostics::code(err.code().0 as u32),
                     );
-                    return;
+                    dialog
                 }
             };
             let path = if save {
