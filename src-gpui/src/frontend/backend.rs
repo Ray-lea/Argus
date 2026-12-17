@@ -380,6 +380,8 @@ impl Desktop {
                 // The monitors follow their settings wherever those changed,
                 // with changes made meanwhile still shown and sent next.
                 if settings {
+                    self.settings_queue
+                        .apply_monitor_patches(&mut self.held.settings.settings);
                     self.send_queued_monitor_changes(window, cx);
                     self.sync_monitors(Some(window), cx);
                 }
@@ -394,7 +396,36 @@ impl Desktop {
             }
             Err(error) => {
                 if pending.cache == Some(Answer::Settings) {
+                    let mut rejected_thresholds = None;
+                    let restored_monitor = match pending.command.command_name() {
+                        "set_desktop_monitor" => {
+                            self.held.settings.settings.desktop_monitor =
+                                self.host.settings().get().desktop_monitor;
+                            true
+                        }
+                        "set_taskbar_monitor" => {
+                            self.held.settings.settings.taskbar_monitor =
+                                self.host.settings().get().taskbar_monitor;
+                            true
+                        }
+                        "set_thresholds" => {
+                            rejected_thresholds = Some(std::mem::replace(
+                                &mut self.held.settings.settings.thresholds,
+                                self.host.settings().get().thresholds,
+                            ));
+                            true
+                        }
+                        _ => false,
+                    };
+                    self.settings_queue
+                        .apply_monitor_patches(&mut self.held.settings.settings);
                     self.send_queued_monitor_changes(window, cx);
+                    if let Some(previous) = rejected_thresholds {
+                        self.restore_limit_boxes(&previous, window, cx);
+                    }
+                    if restored_monitor {
+                        self.sync_monitors(Some(window), cx);
+                    }
                 }
                 let message = match &error {
                     HostActionError::Message(msg) => msg.clone(),
@@ -1101,15 +1132,13 @@ impl Desktop {
         }
         let kind = error.kind();
         // A cause of Argus's own, worded not to repeat the operation.
-        if let Some(key) = service_failure {
-            let cause = format!("services.cause.{kind}");
-            let text = argus_core::i18n::text(&cause);
-            if text != cause {
-                return argus_core::i18n::format(
-                    key,
-                    &[("name", &service_name(meta)), ("error", &text)],
-                );
-            }
+        if let Some(key) = service_failure
+            && let Some(text) = failure_texts::service_cause(kind)
+        {
+            return argus_core::i18n::format(
+                key,
+                &[("name", &service_name(meta)), ("error", &text)],
+            );
         }
         if let HostActionError::Hotkey(err) = error
             && command.contains("hotkey")
@@ -1135,12 +1164,15 @@ impl Desktop {
             }
         }
         let name = self.process_name(pid, meta);
-        if let Some(action) = failure_texts::own_error_texts(command) {
-            let key = format!("actions.{action}.error.{kind}");
-            let result = argus_core::i18n::format(&key, &[("name", &name)]);
-            if result != key {
-                return result;
-            }
+        if let Some(action) = failure_texts::own_error_texts(command)
+            && let Some(result) = failure_texts::format_action_cause(action, kind, &name)
+        {
+            return result;
+        }
+        if failure_texts::connection_failure(command).is_some()
+            && let Some(result) = failure_texts::connection_cause(kind)
+        {
+            return result;
         }
         let group = if command == "run_task" {
             Some("tasks.error")
@@ -1148,8 +1180,6 @@ impl Desktop {
             Some("startup.toggle.error")
         } else if service {
             Some("services.error")
-        } else if failure_texts::connection_failure(command).is_some() {
-            Some("connections.close.error")
         } else {
             None
         };
@@ -1222,6 +1252,7 @@ impl Desktop {
                 self.rebuild_rows(false, cx);
             }
             FrontendAction::Page(page) => {
+                self.process.details_hold = None;
                 if self.nav.page != page {
                     self.nav.page_epoch = self.nav.page_epoch.wrapping_add(1);
                     self.nav.page_direction =
@@ -1238,6 +1269,9 @@ impl Desktop {
                     .queries
                     .insert(self.nav.page, self.process.query.clone());
                 self.nav.page = page;
+                if page != Page::Components && self.overlay.color_picker.is_some() {
+                    self.close_color_picker(true, window, cx);
+                }
                 crate::memory_report::page(page);
                 self.table_chrome.table = self
                     .table_chrome
@@ -1279,6 +1313,7 @@ impl Desktop {
                 self.poll_page(window, cx);
             }
             FrontendAction::View(view) => {
+                self.release_details(cx);
                 self.process.view = view;
                 self.prefs.set("view", view);
                 self.rebuild_rows(false, cx);
@@ -1291,58 +1326,15 @@ impl Desktop {
                 }
             }
             FrontendAction::Select(key) => {
-                // A plain click or move ends a multiple selection: the row
-                // is then selected alone, also when it was selected before.
-                let picking = self.nav.page == Page::Processes && self.picking();
+                // Only an actual row click toggles selection (see row_click).
                 if self.nav.page == Page::Processes {
-                    self.end_picks(Some(&key).filter(|key| !key.is_empty()).map(String::as_str));
+                    self.process.details_hold = None;
+                    self.end_picks((!key.is_empty()).then_some(key.as_str()));
                 }
-                // A click on the selected process row deselects it; the
-                // keyboard clears `last_select` first and never does.
-                let clicked_again = self.nav.page == Page::Processes
-                    && !picking
-                    && !key.is_empty()
-                    && self.process.selected.get(&self.nav.page) == Some(&key)
-                    && self
-                        .process
-                        .last_select
-                        .as_ref()
-                        .is_some_and(|(prev, _)| prev == &key);
                 if key.is_empty() {
                     self.process.selected.remove(&self.nav.page);
-                    self.process.last_select = None;
-                    self.process.deselect_due = None;
-                } else if clicked_again {
-                    let double = crate::platform::double_click_time();
-                    let recent = self
-                        .process
-                        .last_select
-                        .as_ref()
-                        .is_some_and(|(_, at)| at.elapsed() <= double);
-                    if self.process.deselect_due.take().is_some() {
-                        // The second click of a double-click: the row stays
-                        // selected, and the pane does not close and reopen.
-                        self.process.last_select = Some((key, Instant::now()));
-                    } else if recent {
-                        // The second click of the double-click that selected it.
-                    } else if self
-                        .process
-                        .rows
-                        .iter()
-                        .any(|row| row.key == key && row.expandable)
-                    {
-                        // A double-click unfolds this row: deselect once it
-                        // turns out to be a single click.
-                        self.process.last_select = Some((key, Instant::now()));
-                        self.deselect_later(double, cx);
-                    } else {
-                        self.process.selected.remove(&self.nav.page);
-                        self.process.last_select = None;
-                    }
                 } else {
-                    self.process.deselect_due = None;
                     self.process.selected.insert(self.nav.page, key.clone());
-                    self.process.last_select = Some((key.clone(), Instant::now()));
                     if self.nav.page == Page::Processes {
                         self.details_track(&key, window, cx);
                     }
@@ -1573,24 +1565,6 @@ impl Desktop {
         }
         cx.notify();
     }
-    /// Deselects the selected process row `after` the double-click time,
-    /// unless another click or selection cancels it (`deselect_due`).
-    fn deselect_later(&mut self, after: Duration, cx: &mut Context<Self>) {
-        let task = cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(after).await;
-            let _ = this.update(cx, |this, cx| {
-                // This task is the one running: let it finish rather than cancel it.
-                let Some(task) = this.process.deselect_due.take() else {
-                    return;
-                };
-                task.detach();
-                this.process.selected.remove(&Page::Processes);
-                this.process.last_select = None;
-                cx.notify();
-            });
-        });
-        self.process.deselect_due = Some(task);
-    }
     pub(in crate::frontend) fn key_down(
         &mut self,
         event: &KeyDownEvent,
@@ -1599,6 +1573,13 @@ impl Desktop {
     ) {
         let key = event.keystroke.key.as_str();
         let m = event.keystroke.modifiers;
+        if self.process.details_hold.is_some() {
+            self.release_details(cx);
+            if key == "escape" {
+                cx.stop_propagation();
+                return;
+            }
+        }
         if self.overlay.popup.is_some() {
             self.menu_key(key, window, cx);
             cx.stop_propagation();
@@ -1759,7 +1740,6 @@ impl Desktop {
                 // Keyboard moves select; they never toggle the selection off.
                 // With Shift they take the rows from the anchor on the process
                 // list, with Ctrl too besides those picked.
-                self.process.last_select = None;
                 let action = if m.shift && self.nav.page == Page::Processes {
                     FrontendAction::Pick(picks::Pick::Range(key.clone(), m.control))
                 } else {
@@ -1800,7 +1780,6 @@ impl Desktop {
                     };
                     if let Some(next) = next {
                         let key = next.key.clone();
-                        self.process.last_select = None;
                         self.act(FrontendAction::Select(key), window, cx);
                     }
                 }
@@ -1921,7 +1900,6 @@ impl Desktop {
                 argus_view_logic::type_ahead::next_match(&initials, selected, typed)
             {
                 let key = self.process.rows[index].key.clone();
-                self.process.last_select = None;
                 self.act(FrontendAction::Select(key.clone()), window, cx);
                 self.bring_into_view(key, ScrollStrategy::Nearest, cx);
             }
@@ -1998,6 +1976,9 @@ impl Desktop {
                 self.history_input_drawn(key)
             }
             "componentsSearch" | "taskbarOffset" => self.nav.page == Page::Components,
+            pages::components::HEX_INPUT_KEY => {
+                self.nav.page == Page::Components && self.overlay.color_picker.is_some()
+            }
             pages::components::NAME_BOX => {
                 self.nav.page == Page::Components && self.monitors.naming.is_some()
             }

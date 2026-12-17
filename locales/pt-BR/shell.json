@@ -19,28 +19,14 @@
   "pageTitle": "{page} (Ctrl+{key})",
   "elevation": {
     "admin": "Administrador",
-    "adminHint": "O Argus está sendo executado como administrador e pode visualizar e finalizar quase todos os processos",
     "service": "Serviço privilegiado",
-    "serviceHint": "O Argus é executado como usuário padrão; o serviço privilegiado realiza o que requer privilégios de administrador",
-    "standard": "Usuário padrão",
-    "standardHint": "Alguns processos do sistema exigem privilégios de administrador para leitura ou finalização"
+    "standard": "Usuário padrão"
   },
   "interval": {
     "label": "Taxa de atualização",
     "option": "A cada {seconds} s"
   },
   "background": {
-    "confirm": {
-      "minimized": {
-        "title": "Atualizar com mais frequência quando minimizado?",
-        "body": "Enquanto a janela estiver minimizada, o Argus coletará dados de todos os processos e sensores a cada {seconds} s. Intervalos menores que 5 segundos aumentam sensivelmente o uso de CPU e o consumo de energia, especialmente na bateria. O histórico e as regras funcionam bem no padrão de 5 segundos."
-      },
-      "tray": {
-        "title": "Atualizar com mais frequência na bandeja do sistema?",
-        "body": "Enquanto estiver oculto na bandeja do sistema, o Argus coletará dados de todos os processos e sensores a cada {seconds} s. Intervalos menores que 5 segundos aumentam sensivelmente o uso de CPU e o consumo de energia, especialmente na bateria. O histórico e as regras funcionam bem no padrão de 5 segundos."
-      },
-      "accept": "Usar {seconds} s mesmo assim"
-    },
     "notice": {
       "minimized": "Enquanto a janela esteve minimizada, o Argus atualizou a cada {to} s em vez de a cada {from} s para economizar recursos.",
       "tray": "Enquanto o Argus esteve na bandeja do sistema, ele atualizou a cada {to} s em vez de a cada {from} s para economizar recursos.",
@@ -119,7 +105,7 @@
   },
   "portable": {
     "title": "Esta é a versão portátil",
-    "body": "Ela não possui atualizações no aplicativo, atalho no menu Iniciar nem entrada de desinstalação, e não atualiza o serviço privilegiado nem a substituição do Gerenciador de Tarefas junto com o Argus. A versão instalada é recomendada para o uso diário; as configurações e o histórico atuais serão mantidos.",
+    "body": "A versão portátil não tem atualizações no app, atalho no menu Iniciar nem entrada de desinstalação, e não atualiza o serviço automaticamente. Recomenda-se a versão instalada para uso diário (configurações e histórico são mantidos).",
     "website": "Baixar pelo site",
     "github": "Baixar pelo GitHub"
   },

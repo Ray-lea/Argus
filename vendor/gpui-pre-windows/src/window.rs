@@ -68,6 +68,8 @@ pub struct WindowsWindowState {
     /// A client size already applied and painted on `WM_NCCALCSIZE`, before
     /// the system resized the window; its `WM_SIZE` has nothing left to do.
     pub(crate) presized: Cell<Option<Size<DevicePixels>>>,
+    pub(crate) pending_resize: Cell<Option<Size<DevicePixels>>>,
+    pub(crate) last_maximized: Cell<bool>,
 
     pub callbacks: Callbacks,
     pub frame_signal: Arc<PlatformFrameSignal>,
@@ -200,6 +202,8 @@ impl WindowsWindowState {
             zoom: Cell::new(1.),
             restore_from_minimized: Cell::new(restore_from_minimized),
             presized: Cell::new(None),
+            pending_resize: Cell::new(None),
+            last_maximized: Cell::new(false),
             min_size,
             callbacks,
             frame_signal: Arc::new(PlatformFrameSignal::new()),
@@ -1197,6 +1201,16 @@ impl PlatformWindow for WindowsWindow {
     fn draw(&self, scene: &Scene) {
         crate::memory_stats::draw();
         let mut renderer = self.state.renderer.borrow_mut();
+        if let Some(size) = self.state.pending_resize.take()
+            && let Err(err) = renderer.resize(size)
+        {
+            log::error!("Failed to resize renderer, invalidating devices: {err}");
+            self.state
+                .invalidate_devices
+                .store(true, std::sync::atomic::Ordering::Release);
+            self.state.frame_demand.request();
+            return;
+        }
         // Display-change broadcasts can arrive inside a renderer COM call.
         if self.state.chart_display_dirty.replace(false) {
             renderer.chart_display_changed();

@@ -51,6 +51,7 @@
     "open": "הצג את הפרטים של PID {pid}"
   },
   "services": "שירותים פועלים ({count})",
+  "tasks": "משימות ({count})",
   "section": {
     "process": "תהליך",
     "resources": "משאבים",

@@ -64,8 +64,7 @@
       "error": "Başlangıç ayarı değiştirilemedi: {error}"
     },
     "startPage": {
-      "title": "Varsayılan sayfa",
-      "desc": "Argus başladıktan sonra pencere ilk açıldığında gösterilen sayfa."
+      "title": "Varsayılan sayfa"
     },
     "trayPage": {
       "title": "Sistem tepsisinden yeniden açma",
@@ -153,7 +152,6 @@
   },
   "hotkey": {
     "title": "Argus'u göster veya gizle",
-    "desc": "Çoğu programda çalışır.",
     "help": "Kaydetmek için bir tuş bileşimine basıp bırakın. Esc iptal eder; Backspace kısayolu kapatır.",
     "recording": "Yeni bir tuş bileşimine basın…",
     "change": "Değiştir",
@@ -218,17 +216,18 @@
     "incompatible": "Argus ile eşleşen sürümü yüklemek için Hizmeti güncelle'ye tıklayın; Argus ardından ona bağlanır.",
     "install": {
       "title": "Ayrıcalıklı hizmet etkinleştirilsin mi?",
-      "body": "Yüklendikten sonra geçerli Windows hesabı, yeniden izin istemeden arka plan hizmetini şunlar için kullanabilir:\n· herhangi bir kullanıcının işlemlerini (kritik sistem işlemleri hariç) sonlandırma, askıya alma veya sürdürme ve önceliklerini, I/O önceliklerini, bellek önceliklerini, CPU çekirdeklerini ve verimlilik modlarını ayarlama;\n· güvenlik yazılımlarına ve Windows Update'e ait olanlar dahil herhangi bir Windows hizmetini başlatma, durdurma ve silme ve başlangıç türünü değiştirme;\n· herhangi bir IPv4 TCP bağlantısını kapatma ve her işlemin dosya kilitlerini, ağ trafiğini, disk okuma ve yazmalarını görme;\n· sabit salt okunur komutlarla disk kimliğini, SMART özniteliklerini ve sağlık günlüklerini sorgulama;\n· PawnIO yüklüyse sabit modüller aracılığıyla CPU sensör verilerini ve anakart fan hızlarını okuma.\n\nBu hesap altında standart kullanıcı olarak çalışan diğer programlar da bu işlemleri kullanabilir; bu da hesaba fiilen bazı yönetici hakları verir. Yalnızca kendi kullandığınız bir hesaba yükleyin. Hizmet Windows ile başlar. Yükleme için yönetici izni gerekir; hizmet daha sonra Ayarlar'dan kaldırılabilir.",
+      "body": "Arka plan hizmeti Windows ile başlar ve geçerli Windows hesabının yeniden izin istemeden şunları yapmasını sağlar:\n· herhangi bir kullanıcının işlemlerini (kritik sistem işlemleri hariç) sonlandırma, askıya alma veya sürdürme ve önceliklerini, CPU çekirdeklerini ve verimlilik modlarını değiştirme;\n· güvenlik yazılımlarına ve Windows Update'e ait olanlar dahil herhangi bir Windows hizmetini başlatma, durdurma ve silme ve başlangıç türünü değiştirme;\n· herhangi bir IPv4 TCP bağlantısını kapatma ve her işlemin dosya kilitlerini, ağ trafiğini, disk okuma ve yazmalarını görme;\n· disk SMART ve çekirdek sensörü verilerini salt okunur olarak sorgulama.\n\nBu hesaptaki diğer programlar da bu hizmeti çağırabilir; bu kısmi yönetici hakları vermek anlamına gelir. Yalnızca kişisel hesabınıza yükleyin. Kurulum yönetici izni gerektirir ve Ayarlar'dan istediğiniz zaman kaldırılabilir.",
       "action": "Yükle ve etkinleştir"
     },
     "uninstall": {
       "title": "Ayrıcalıklı hizmet kaldırılsın mı?",
-      "body": "Önce Windows Görev Yöneticisi geri yüklenir, ardından arka plan hizmeti durdurulup kaldırılır. Bundan sonra sistem işlemleri ve hizmetleri üzerindeki eylemler Argus'un geçerli izinleriyle sınırlı olur. Kaldırma için yönetici izni gerekir.",
-      "bodyNative": "Arka plan hizmeti durdurulup kaldırılır. Bundan sonra sistem işlemleri ve hizmetleri üzerindeki eylemler Argus'un geçerli izinleriyle sınırlı olur. Kaldırma için yönetici izni gerekir.",
-      "bodyOther": "Arka plan hizmeti durdurulup kaldırılır. Başka bir programın Görev Yöneticisi giriş noktaları için yaptığı yapılandırma değişmeden kalır. Bundan sonra sistem işlemleri ve hizmetleri üzerindeki eylemler Argus'un geçerli izinleriyle sınırlı olur. Kaldırma için yönetici izni gerekir.",
-      "bodyUnknown": "Argus, Görev Yöneticisi'nin yerine geçtiyse önce Windows Görev Yöneticisi geri yüklenir, ardından arka plan hizmeti durdurulup kaldırılır. Bundan sonra sistem işlemleri ve hizmetleri üzerindeki eylemler Argus'un geçerli izinleriyle sınırlı olur. Kaldırma için yönetici izni gerekir.",
+      "body": "{lead} Bundan sonra sistem işlemleri ve hizmetleri üzerindeki eylemler Argus'un geçerli izinleriyle sınırlı olur. Kaldırma için yönetici izni gerekir.",
       "confirm": "Hizmeti kaldır",
-      "action": "Kaldır"
+      "action": "Kaldır",
+      "leadRestore": "Önce Windows Görev Yöneticisi geri yüklenir, ardından arka plan hizmeti durdurulup kaldırılır.",
+      "leadNative": "Arka plan hizmeti durdurulup kaldırılır.",
+      "leadOther": "Arka plan hizmeti durdurulup kaldırılır; başka bir programın Görev Yöneticisi yapılandırması değişmeden kalır.",
+      "leadUnknown": "Argus, Görev Yöneticisi'nin yerine geçtiyse önce Windows Görev Yöneticisi geri yüklenir, ardından arka plan hizmeti durdurulup kaldırılır."
     },
     "start": "Hizmeti başlat",
     "update": "Hizmeti güncelle",
@@ -244,7 +243,7 @@
     "deletePending": "Hizmet kaldırıldı. Windows, hizmeti gösteren programlar (ör. Hizmetler konsolu) kapatıldığında kaldırmayı tamamlar; denetlemek için durumu yenileyin. Windows'u yeniden başlatmak da kaldırmayı tamamlar.",
     "repair": {
       "title": "Ayrıcalıklı hizmet onarılsın mı?",
-      "body": "Yetkilendirme kaydı kaybolduğu için hizmetin yetkilendirildiği hesap doğrulanamıyor. Onarma, hizmet dosyalarını yeniden yükler ve hizmeti geçerli Windows hesabı için yetkilendirir; etkin bir Görev Yöneticisi değiştirmesi önce Windows Görev Yöneticisi'ne geri döndürülür.",
+      "body": "Yetkilendirme kaydı eksik olduğundan daha önce yetkilendirilen hesap doğrulanamıyor. Onarım, hizmet dosyalarını yeniden yükler ve hizmeti geçerli Windows hesabına yetkilendirir (bu hesaptaki diğer programlar da çağırabilir; yalnızca kişisel hesapta devam edin). Etkin Görev Yöneticisi değişimi varsa önce Windows Görev Yöneticisi geri yüklenir. Yönetici izni gerekir.",
       "confirm": "Onar ve etkinleştir",
       "action": "Hizmeti onar"
     }
@@ -312,15 +311,15 @@
   "data": {
     "intervalDesc": "Kısa aralıklar daha ayrıntılı grafikler verir ancak Argus'un kendisinin daha fazla kaynak kullanmasına neden olur.",
     "minimized": {
-      "title": "Simge durumundayken yenileme hızı",
-      "desc": "Uzun aralıklar arka planda daha az maliyetlidir; ancak kuralların yeni başlatılan programlara uygulanması bir aralık kadar sürebilir ve 5 saniyenin üzerinde geçmiş daha seyrek kaydedilir. Masaüstü veya görev çubuğu izleyicisi gösterilirken örnekleme yenileme hızını izler."
+      "title": "Simge durumundayken yenileme hızı"
     },
     "tray": {
-      "title": "Sistem tepsisindeyken yenileme hızı",
-      "desc": "Uzun aralıklar arka planda daha az maliyetlidir; ancak kuralların yeni başlatılan programlara uygulanması bir aralık kadar sürebilir ve 5 saniyenin üzerinde geçmiş daha seyrek kaydedilir. Masaüstü veya görev çubuğu izleyicisi gösterilirken örnekleme yenileme hızını izler."
+      "title": "Sistem tepsisindeyken yenileme hızı"
     },
     "background": {
-      "error": "Yenileme hızı kaydedilemedi: {error}"
+      "error": "Yenileme hızı kaydedilemedi: {error}",
+      "desc": "Daha uzun aralıklar arka plan yükünü azaltır; ancak yeni işlemler için kurallar ve geçmiş kaydı buna bağlı olarak gecikir.",
+      "fastHint": "5 saniyeden kısa aralıklar arka planda CPU kullanımını ve güç tüketimini artırır."
     },
     "releaseHidden": {
       "title": "Gizliyken belleği boşalt",
@@ -486,8 +485,8 @@
         "other": "{count} işleme uygulandı"
       },
       "denied": {
-        "one": "{count} işlem için erişim reddedildi; ayrıcalıklı hizmeti etkinleştirin, ancak korumalı işlemler yine de kısıtlı olabilir",
-        "other": "{count} işlem için erişim reddedildi; ayrıcalıklı hizmeti etkinleştirin, ancak korumalı işlemler yine de kısıtlı olabilir"
+        "one": "{count} işlem için erişim reddedildi; ayrıcalıklı hizmeti açın",
+        "other": "{count} işlem için erişim reddedildi; ayrıcalıklı hizmeti açın"
       },
       "failed": {
         "one": "{count} işleme uygulanamadı; ayrıcalıklı hizmetin durumunu denetleyin, ardından kuralları yeniden kaydedin",
@@ -515,7 +514,6 @@
     "current": "Geçerli sürüm {version} · {build}",
     "detail": {
       "ready": "Yükleme için yönetici izni gerekir. Argus yükleme sırasında kapanır ve bittiğinde yeniden başlar.",
-      "portable": "Taşınabilir sürüm otomatik olarak güncellenmez. Yeni sürümü sürüm sayfasından indirin.",
       "downloaded": "{source} kaynağından {received} indirildi.",
       "downloadedOf": "{source} kaynağından {total} içinden {received} indirildi.",
       "checked": "Son denetim: {time}.",
@@ -598,6 +596,7 @@
     },
     "community": {
       "title": "Geri bildirim ve topluluk",
+      "groupTitle": "QQ grubu (Çince)",
       "desc": "Sorun bildirmek, özellik önermek veya diğer kullanıcılarla deneyim paylaşmak için {group} QQ grubuna katılın (Çince).",
       "join": "QQ grubuna katıl",
       "copy": "Grup numarasını kopyala",
@@ -617,7 +616,6 @@
     },
     "notices": {
       "title": "Üçüncü taraf bileşenleri",
-      "desc": "Argus'a dahil açık kaynak bileşenleri, lisansları ve telif hakkı bildirimleriyle birlikte.",
       "view": "Bildirimleri görüntüle",
       "dialog": "Üçüncü taraf bildirimleri"
     },
@@ -652,19 +650,26 @@
       "paused": "Örnekleme duraklatıldı",
       "sensorReadings": "Anlık görüntüdeki sensör durumu",
       "row": "{name}: {value}"
+    },
+    "discord": {
+      "title": "Resmî Discord sunucusu",
+      "join": "Sunucuya katıl",
+      "link": "Discord davet bağlantısı"
     }
   },
   "sensors": {
     "title": "Çekirdek sensörleri",
-    "desc": "CPU sıcaklığını, çekirdek başına frekans ve voltajları, güç sınırlarını ve anakart fan hızlarını okur. Önce ayrıcalıklı hizmeti etkinleştirin. PawnIO sürücüsünü yüklemek, güncellemek veya başlatmak için yönetici izni gerekir. Bunu kapatmak, Argus'un çekirdek sensörü toplamasını durdurur ve sürücüyü yüklü bırakır.",
+    "desc": "CPU sıcaklığını, çekirdek başına frekans ve voltajı, güç sınırlarını ve anakart fan hızlarını okur (PawnIO sürücüsü gerekir; kapatmak sürücüyü kaldırmaz).",
     "off": "Kapalı; Windows sensörleri kullanılabilir olmaya devam eder.",
     "resume": "PawnIO kurulumu tamamlanmadı. Diğer uygulamalar da sensör verilerini alamayabilir. Windows yeniden başladıktan sonra çekirdek sensörlerini tekrar açın.",
     "driver": "PawnIO web sitesi",
+    "repair": "Sürücüyü onar",
     "preparing": "Sürücü hazırlanıyor. Gösterilirse yönetici istemini tamamlayın; ilk yükleme bir paket indirir.",
-    "needService": "Önce ayrıcalıklı hizmeti yükleyin, ardından bunu etkinleştirin."
+    "needService": "Önce ayrıcalıklı hizmeti yükleyin, ardından bunu etkinleştirin.",
+    "driverUnavailable": "PawnIO sürücüsü kullanılamıyor veya erişilemiyor. Yeniden denetlemek, yeniden yüklemek veya başlatmak için “Sürücüyü onar” seçeneğine tıklayın.",
+    "moduleRejected": "PawnIO sensör modülünü reddetti. Resmi sürücüyü denetlemek veya güncellemek için “Sürücüyü onar” seçeneğine tıklayın."
   },
   "administrator": {
-    "development": "Kalıcı yönetici yetkilendirmesi, geliştirme anında yeniden yüklemesiyle kullanılamaz. Bir sürüm derlemesi kullanın.",
     "title": "Yönetici olarak çalıştır",
     "allow": "Yönetici olarak çalışmaya izin ver",
     "desc": "Argus'un oturum açıldığında, kısayollardan ve Görev Yöneticisi giriş noktalarından yönetici olarak çalışması için bir kez yetkilendirin.",
@@ -675,8 +680,7 @@
     "currentAdmin": "Geçerli işlem: yönetici",
     "currentStandard": "Geçerli işlem: standart izinler",
     "restart": "Argus geçişten sonra ayarları ve geçmişi koruyarak yeniden başlar.",
-    "afterOnboarding": "Yetkilendirdikten sonra kuruluma devam edin. Kurulum bittiğinde Argus seçilen izinlerle yeniden başlar.",
-    "standardAccount": "Bu hesabın yönetici kimliği olmadığından otomatik yönetici başlatması kullanılamıyor. Ayrıcalıklı hizmet desteklenen yönetim eylemlerini gerçekleştirebilir."
+    "afterOnboarding": "Yetkilendirdikten sonra kuruluma devam edin. Kurulum bittiğinde Argus seçilen izinlerle yeniden başlar."
   },
   "appearance": {
     "scaleTitle": "Arayüz ölçeği",
@@ -738,9 +742,7 @@
     }
   },
   "fonts": {
-    "interfaceDesc": "Arayüz metni için yazı tipini seçin. Uygula'ya tıkladığınızda geçerli olur.",
     "monoDesc": "Yollar, komut satırları ve ağ adresleri için yazı tipini seçin. Yalnızca eş aralıklı yazı tipleri listelenir.",
-    "taskbarDesc": "Görev çubuğu izleyicisinin metni için yazı tipini seçin. Uygula'ya tıkladığınızda geçerli olur.",
     "search": "Yazı tipi ara",
     "loading": "Yüklü yazı tipleri okunuyor…",
     "noMatch": "Eşleşen yazı tipi yok",
@@ -763,7 +765,7 @@
     "title": "Yapılandırma dosyası",
     "desc": "Başka bir bilgisayarda veya yeniden kurulum sonrasında içe aktarmak üzere ayarları ve arayüz tercihlerini bir dosyaya dışa aktarır. İçe aktarma sonrasında Argus yeniden başlatılır.",
     "shadcnCompatibility": "Bu ayarlar içe aktarıldığında “Koyu shadcn” temasını desteklemeyen sürümlerde “Windows ile aynı” seçilir.",
-    "excluded": "Kaydedilen geçmiş, oturum açıldığında başlatma, yönetici olarak çalıştırma, çekirdek sensörleri, yapay zekâ erişimi, geçmiş klasörü, donanım hızlandırma ve ekran kartı seçimi ile pencere ve masaüstü izleyicisinin ekrandaki konumları dahil edilmez.",
+    "excluded": "Geçmişi ve bu bilgisayara özgü öğeleri (oturum açıldığında başlatma, izinler, yapay zekâ erişimi, GPU, klasörler ve pencere konumları) içermez.",
     "export": "Dışa aktar…",
     "import": "İçe aktar…",
     "filter": "Argus yapılandırması",
@@ -786,7 +788,6 @@
     }
   },
   "confirmEnd": {
-    "title": "Görevi sonlandırmadan önce onayla",
-    "desc": "Kapalıyken bir görevi veya işlem ağacını sonlandırmak sormadan hemen uygulanır."
+    "title": "Görevi sonlandırmadan önce onayla"
   }
 }

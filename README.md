@@ -90,7 +90,7 @@ Argus 采用 Rust 直接调用 Windows 原生接口，基于 GPUI Kit 原生组�
 </tr>
 <tr>
 <td width="50%" valign="top"><b>替换任务管理器</b><br>可<a href="docs/architecture/task-manager.md">替换系统任务管理器</a>并响应 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd>；可运行新任务、重新启动资源管理器。运行新任务时可选择五种运行身份。</td>
-<td width="50%" valign="top"><b>外观与语言</b><br>Mica 材质，跟随系统强调色与深浅主题；支持 11 种界面语言</td>
+<td width="50%" valign="top"><b>外观与语言</b><br>Mica 材质，跟随系统强调色与深浅主题；支持 14 种界面语言</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>应用内更新</b><br>稳定版与测试版通道，后台下载，可查看更新说明</td>
@@ -98,30 +98,7 @@ Argus 采用 Rust 直接调用 Windows 原生接口，基于 GPUI Kit 原生组�
 </tr>
 </table>
 
-<details>
-<summary><b>在 AI 客户端中添加 Argus</b></summary>
-
-先在设置页的 **AI 访问**分组中开启**允许 AI 客户端访问**，再按以下任一方式添加：
-
-- **交给 AI 客户端**：单击**交给 AI 配置**卡片中的**复制指令**，发送给可执行命令或编辑文件的 AI 客户端（例如编程助手），由其写入自身的 MCP 配置。
-- **手动添加**：单击**客户端配置**卡片中的**复制配置**，合并到 AI 客户端的 MCP 配置文件中。内容与以下示例类似，程序路径以卡片中显示的为准：
-
-```json
-{
-  "mcpServers": {
-    "argus": {
-      "command": "C:\\Program Files\\Argus\\argus.exe",
-      "args": ["--mcp"]
-    }
-  }
-}
-```
-
-AI 客户端只能读取数据，不能结束进程或更改设置；命令行、窗口标题、账户名、网络连接与地址不对其提供。AI 客户端可能把查询结果发送给其使用的模型服务，开启前请确认该客户端的隐私规则。详见 [AI 访问](docs/guide/settings/ai-access.md)。
-
-</details>
-
-<sub>受 README 篇幅与图片格式所限，以上演示为依据程序界面重新绘制的简化示意，所示进程与数据均为示例，仅供参考；实际界面与功能以程序为准。在 [官方网站](https://argustask.com/) 可直接在浏览器中交互体验完整界面与功能导览，无需下载安装。</sub>
+<sub>以上为示意动画，可在 [官方网站](https://argustask.com/) 直接交互体验。</sub>
 
 ## 📦 下载
 

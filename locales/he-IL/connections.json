@@ -58,9 +58,7 @@
   "close": {
     "failed": "לא ניתן היה לסגור את החיבור {local} ← {remote}. {error}",
     "error": {
-      "accessDenied": "הגישה נדחתה. יש להפעיל את השירות בעל ההרשאות בהגדרות, או להפעיל את Argus כמנהל מערכת.",
-      "accessDeniedPrivileged": "Windows דחה את הפעולה, גם עם הרשאות מנהל מערכת.",
-      "serviceOutdated": "הגישה נדחתה. גרסת השירות בעל ההרשאות אינה תואמת; יש לעדכן את השירות ולנסות שוב."
+      "accessDeniedPrivileged": "Windows דחה את הפעולה, גם עם הרשאות מנהל מערכת."
     }
   }
 }

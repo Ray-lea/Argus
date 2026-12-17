@@ -51,8 +51,7 @@ impl Desktop {
                 // with once that row is no longer selected: selecting it
                 // again later keeps the pane hidden.
                 if self.process.details_peek.is_some()
-                    && self.process.selected.get(&Page::Processes)
-                        != self.process.details_peek.as_ref()
+                    && self.details_target() != self.process.details_peek.as_deref()
                 {
                     self.process.details_peek = None;
                 }
@@ -66,6 +65,10 @@ impl Desktop {
                     target,
                     if dragging {
                         gpui_kit::base::motion::Transition::new(Duration::ZERO)
+                    } else if target == px(0.) && self.process.details_hold.is_some() {
+                        // Move on the first frame, gently enough for a second
+                        // press to reverse the same transition near its start.
+                        theme::fluent(220, details::close_progress)
                     } else {
                         theme::transition()
                     },
@@ -78,6 +81,14 @@ impl Desktop {
                 // both replay their last paint instead of laying out their rows
                 // again every frame, and settle at the end.
                 let sliding = (width - target).abs() > px(0.01);
+                // Keep the same visual offset through an in-flight reversal.
+                if !sliding
+                    || width <= px(0.5)
+                    || (target > px(0.)
+                        && self.process_focus() != self.process.closing_details.as_deref())
+                {
+                    self.process.closing_details = None;
+                }
                 let (reserved, hidden) = if sliding {
                     (px(0.), width)
                 } else {
@@ -85,7 +96,13 @@ impl Desktop {
                 };
                 let details = (width > px(0.5)).then(|| {
                     (
-                        div().w(width).h_full().flex_shrink_0(),
+                        div()
+                            .w(width)
+                            .h_full()
+                            .flex_shrink_0()
+                            .when(self.process.closing_details.is_some(), |d| {
+                                d.border_l_1().border_color(self.nav.palette.stroke)
+                            }),
                         self.details_pane(width, window, cx),
                     )
                 });
@@ -804,7 +821,6 @@ impl Desktop {
         );
         self.rebuild_rows(false, cx);
         self.reveal_details(&identity);
-        self.process.last_select = None;
         self.act(FrontendAction::Select(identity.clone()), window, cx);
         // In the middle of the list, clear of the headings held at its top;
         // a row that shows already stays where it is.

@@ -19,28 +19,14 @@
   "pageTitle": "{page} (Ctrl+{key})",
   "elevation": {
     "admin": "Administrador",
-    "adminHint": "Argus se ejecuta como administrador y puede ver y finalizar casi todos los procesos",
     "service": "Servicio privilegiado",
-    "serviceHint": "Argus se ejecuta como usuario estándar; el servicio privilegiado realiza lo que necesita derechos de administrador",
-    "standard": "Usuario estándar",
-    "standardHint": "Se necesitan permisos de administrador para leer la información de algunos procesos del sistema o finalizarlos"
+    "standard": "Usuario estándar"
   },
   "interval": {
     "label": "Frecuencia de actualización",
     "option": "Cada {seconds} s"
   },
   "background": {
-    "confirm": {
-      "minimized": {
-        "title": "¿Actualizar más a menudo mientras está minimizado?",
-        "body": "Mientras su ventana esté minimizada, Argus muestreará cada proceso y sensor cada {seconds} s. Los intervalos inferiores a 5 segundos aumentan notablemente el uso y el consumo de energía del CPU, especialmente con la batería. El historial y las reglas funcionan bien en los 5 segundos predeterminados."
-      },
-      "tray": {
-        "title": "¿Actualizar más a menudo en la bandeja?",
-        "body": "Mientras está oculto en la bandeja, Argus toma muestras de todos los procesos y datos de hardware cada {seconds} s. Los intervalos inferiores a 5 segundos aumentan notablemente el uso de CPU y el consumo de energía, especialmente al usar la batería. El historial y las reglas funcionan con el intervalo predeterminado de 5 segundos."
-      },
-      "accept": "Usar {seconds} s de todos modos"
-    },
     "notice": {
       "minimized": "Mientras la ventana está minimizada, el intervalo de actualización pasa de {from} s a {to} s para reducir el consumo en segundo plano.",
       "tray": "Mientras Argus permanece en la bandeja, el intervalo de actualización pasa de {from} s a {to} s para reducir el consumo en segundo plano.",
@@ -119,7 +105,7 @@
   },
   "portable": {
     "title": "Esta es la versión portátil",
-    "body": "No incluye actualizaciones integradas, acceso directo en el menú Inicio ni entrada de desinstalación, y no actualiza el servicio privilegiado ni la sustitución del Administrador de tareas junto con Argus. Para el uso diario se recomienda la versión instalada; la configuración y el historial actuales se conservan.",
+    "body": "La versión portátil no incluye actualizaciones integradas, acceso directo en el menú Inicio ni entrada de desinstalación, y no actualiza el servicio automáticamente. Se recomienda la versión instalada para uso diario (se conservan ajustes e historial).",
     "website": "Descargar desde el sitio web",
     "github": "Descargar desde GitHub"
   },

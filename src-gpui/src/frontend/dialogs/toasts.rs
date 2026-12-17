@@ -35,10 +35,13 @@ impl Desktop {
             return;
         }
         let away = if tray { "tray" } else { "minimized" };
-        let (field, hidden) = if tray {
-            ("trayInterval", self.held.settings.tray_interval)
+        let Some(hidden) = info.background_interval_ms else {
+            return;
+        };
+        let field = if tray {
+            "trayInterval"
         } else {
-            ("minimizedInterval", self.held.settings.minimized_interval)
+            "minimizedInterval"
         };
         let hidden = hidden as f64;
         let shown = self.interval as f64;
@@ -288,7 +291,7 @@ impl Desktop {
                     .border_1()
                     .border_color(p.stroke_strong)
                     .rounded(px(8.))
-                    // No shadow, as the interface's toasts (`.toast`).
+                    // Toasts omit drop shadows and separate via border + opaque surface.
                     .bg(widgets::solid(p.flyout))
                     .text_color(p.ink)
                     .text_size(theme::font(13.))

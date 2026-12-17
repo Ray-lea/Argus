@@ -249,11 +249,7 @@ pub(super) fn process_value(
     key: &str,
     seconds: Option<f64>,
 ) -> Option<f64> {
-    let value = match key {
-        "disk" => value_of(process, "disk"),
-        "net" | "mem" | "gpu" => process.reading(key),
-        _ => process.reading("cpu"),
-    }?;
+    let value = value_of(process, key)?;
     Some(match (key, seconds) {
         ("disk" | "net", Some(seconds)) => value / seconds.max(1.),
         _ => value,
@@ -263,7 +259,7 @@ pub(super) fn process_value(
 /// A value of the trend or tooltip key as the table shows it.
 pub(super) fn format_process(key: &str, value: f64, bits: bool) -> String {
     match key {
-        "mem" => theme::memory(value),
+        "mem" | "gpuMem" => theme::memory(value),
         "disk" => charts::byte_rate(value),
         "net" => charts::net_rate(value, bits),
         _ => format!("{}%", theme::cpu(value)),
@@ -1728,7 +1724,6 @@ impl Desktop {
             .child(div().w(px(200.)).child(self.text_field(
                 &search_input,
                 widgets::input(&search_input),
-                widgets::Field::Boxed,
                 label("history.table.search").into(),
                 true,
                 window,
@@ -2050,8 +2045,29 @@ fn sparkline(trend: Option<Rc<Vec<Option<f64>>>>, color: Hsla) -> AnyElement {
 #[cfg(test)]
 mod tests {
     // Named imports keep the glob-imported GPUI `test` macro out of scope.
-    use super::{MOMENT, Page, RANGE, columns_min_width, local_span, px, tables};
+    use super::{
+        FrameProcess, MOMENT, Page, RANGE, TableProcess, columns_min_width, local_span,
+        process_value, px, tables,
+    };
     use time::{Date, Month, PrimitiveDateTime, Time, UtcOffset};
+
+    #[test]
+    fn tooltip_values_never_substitute_cpu_for_a_missing_metric() {
+        let frame = FrameProcess {
+            cpu: 12.,
+            mem: 4096,
+            ..Default::default()
+        };
+        assert_eq!(process_value(&frame, "memCompressed", None), None);
+        assert_eq!(process_value(&frame, "mem", None), Some(4096.));
+        let row = TableProcess {
+            cpu: 24.,
+            disk: Some(6000),
+            ..Default::default()
+        };
+        assert_eq!(process_value(&row, "cpuTemp", Some(60.)), None);
+        assert_eq!(process_value(&row, "disk", Some(60.)), Some(100.));
+    }
 
     #[test]
     fn scrolling_to_the_end_reveals_the_last_column_with_or_without_a_trend() {

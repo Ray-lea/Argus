@@ -1259,7 +1259,6 @@ function HotkeyCard({ enabled, onEnabled }: { enabled: boolean; onEnabled: (on: 
         <Icon name="keyboard" size={20} />
         <div className="a-setting-text">
           <div>显示或隐藏 Argus</div>
-          <span>在大多数程序中可用。</span>
         </div>
         <div className="a-setting-controls">
           {caps(keys, !enabled)}
@@ -1411,16 +1410,7 @@ export function Settings({
     setValues((v) => ({ ...v, [key]: value }));
   const intervals = [500, 1000, 2000, 5000].map((ms) => ({ value: ms, label: `每 ${ms / 1000} 秒` }));
   const slow = backgroundIntervals.map((ms) => ({ value: ms, label: `每 ${ms / 1000} 秒` }));
-  // Under 5 s only after a warning (settings/data.rs `background_select`).
-  const minimized = (ms: number) =>
-    ms >= 5000
-      ? set("minimized", ms)
-      : onAsk({
-          title: "缩短最小化时的刷新间隔？",
-          body: `窗口最小化后，Argus 将每 ${ms / 1000} 秒采样一次全部进程与硬件数据。短于 5 秒的间隔会明显增加 CPU 占用与耗电，使用电池时更为明显。历史记录与规则在默认的 5 秒下即可正常运行。`,
-          accept: `仍然改为 ${ms / 1000} 秒`,
-          run: () => set("minimized", ms),
-        });
+  const minimized = (ms: number) => set("minimized", ms);
   const startGlyph = pageGlyphs[values.startPage] ?? "processes";
   return (
     <SectionPage title="设置分组" entries={sections} target={section}>
@@ -1519,7 +1509,7 @@ export function Settings({
           <Setting icon="power" title="登录 Windows 时启动" desc="在托盘中静默启动。">
             <Switch state label="登录 Windows 时启动" checked={values.autostart} onChange={(v) => set("autostart", v)} />
           </Setting>
-          <Setting icon={startGlyph} title="默认页面" desc="启动 Argus 后首次显示窗口时打开的页面。">
+          <Setting icon={startGlyph} title="默认页面">
             <Select
               label="默认页面"
               value={values.startPage}
@@ -1692,7 +1682,7 @@ export function Settings({
           <Setting
             icon="minimize"
             title="最小化时的刷新间隔"
-            desc="间隔越长，后台开销越低，但规则对新启动程序的生效最多延后一个间隔；长于 5 秒时，历史记录也随之变稀。"
+            desc="间隔越长，后台开销越低，但新进程规则与历史采样会相应延后。"
           >
             <Select label="最小化时的刷新间隔" value={values.minimized} onChange={minimized} options={slow} />
           </Setting>
@@ -2116,7 +2106,7 @@ export function About({
         >
           <Button>查看许可证</Button>
         </Setting>
-        <Setting icon="document" title="第三方组件" desc="Argus 包含的开源组件及其许可证与版权声明。">
+        <Setting icon="document" title="第三方组件">
           <Button>查看许可声明</Button>
         </Setting>
 

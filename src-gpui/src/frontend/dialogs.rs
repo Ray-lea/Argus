@@ -1,7 +1,7 @@
 use super::*;
 mod file_lock;
 mod frame;
-mod hide_tray;
+pub(in crate::frontend) mod hide_tray;
 pub(in crate::frontend) mod inspector;
 mod outcomes;
 mod presence;
@@ -20,7 +20,7 @@ pub(super) use scrim::{Scrim, ScrimState};
 
 pub(super) use gpui_kit::component::WindowExt;
 use gpui_kit::component::dialog::Dialog;
-use widgets::{ButtonExt, Field, Tone};
+use widgets::{ButtonExt, Tone};
 pub(super) use widgets::{Handler, ToastKind};
 
 /// The preference that asks before ending a process (on by default); off,
@@ -377,7 +377,7 @@ impl Desktop {
             "historyRange" => (label("history.picker.title"), String::new(), None),
             "hideTray" => (
                 label("components.tray.hide.title"),
-                label("components.tray.hide.intro"),
+                label("components.tray.hide.body"),
                 Some((label("components.tray.hide.confirm"), false)),
             ),
             "onboarding" => (
@@ -564,7 +564,6 @@ impl Desktop {
                         .gap(px(10.))
                         .child(self.dialog_title(modal.title.clone()))
                         .child(
-                            // `.dialog-text`, in the body's line height.
                             div()
                                 .text_size(theme::font(13.))
                                 .text_color(p.muted)
@@ -854,8 +853,8 @@ impl Desktop {
                         .flex_col()
                         .child(self.dialog_title(modal.title.clone()))
                         .child(
-                            // `.note-target`: one line, 4 px into the title's
-                            // 10 px margin and 16 px above the field.
+                            // Target subtitle: one line, 6 px below the title
+                            // and 16 px above the field.
                             div()
                                 .mt(px(6.))
                                 .mb(px(16.))
@@ -868,7 +867,6 @@ impl Desktop {
                             d.child(self.text_field(
                                 input,
                                 widgets::input(input),
-                                Field::Boxed,
                                 label("common.marks.placeholder").into(),
                                 true,
                                 window,
@@ -932,7 +930,7 @@ impl Desktop {
                                 .max_h(px(560.))
                                 .overflow_y_scroll()
                                 .p(px(12.))
-                                // The gutter is kept (`scrollbar-gutter: stable`).
+                                // Always reserve `scrollbar::SIZE` on the right.
                                 .pr(px(12. + scrollbar::SIZE))
                                 .border_1()
                                 .border_color(p.stroke)

@@ -5,7 +5,7 @@ use super::*;
 use argus_view_logic::visibility::normalize;
 pub(super) use argus_view_logic::visibility::{RULES, Rules, preference};
 use gpui_kit::component::dialog::Dialog;
-use widgets::{Field, Tone};
+use widgets::Tone;
 
 impl Desktop {
     pub(in crate::frontend) fn visibility_rules(&self, page: Page) -> Option<Rules> {
@@ -190,7 +190,6 @@ impl Desktop {
                         .child(self.text_field(
                             input,
                             widgets::input(input),
-                            Field::Boxed,
                             label(label_key).into(),
                             true,
                             window,

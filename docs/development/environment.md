@@ -14,9 +14,6 @@
 
 本节的变量输出渲染器的诊断，或切换渲染路径。用法与各事件的字段见[帧跟踪与资源计数](performance/frame-trace.md)。
 
-> [!IMPORTANT]
-> 渲染开关仅用于定位与同一程序上的对照。正式的跨版本对照记录开关状态，并使用默认配置。
-
 | 变量 | 取值 | 作用 |
 | --- | --- | --- |
 | `ARGUS_GPUI_DIAGNOSTICS` | 设置即开启 | 向标准输出逐行输出渲染器的 JSON 诊断事件 |
@@ -28,6 +25,7 @@
 | `ARGUS_GPUI_COMPOSED_PRESENT` | 设置即开启 | 每帧复制到 DirectComposition 位图后提交，不翻转交换链，见[窗口外观](../design/window.md) |
 | `ARGUS_GPUI_USE_DWM_FLUSH` | 设置即开启 | 显示同步改用 `DwmFlush`，不使用合成器时钟 |
 | `ARGUS_GPUI_DEFER_RESIZE_PAINT` | 设置即开启 | 窗口缩放时不预先绘制新尺寸，恢复为 `WM_SIZE` 之后才绘制 |
+| `ARGUS_GPUI_TEST_OUTPUTLESS_RESIZE` | 设置即开启 | 仅带 `--test` 的实例使用无显示输出显卡的窗口缩放路径，验证大幅缩放时的缓冲区调整时机 |
 | `ARGUS_GPUI_DISABLE_CHART_LAYERS` | 设置即开启 | 关闭图表合成图层，曲线经交换链逐帧绘制 |
 | `ARGUS_GPUI_DISABLE_CHART_BACKDROP_CACHE` | 设置即开启 | 填充曲线不交给合成图层，在窗口内逐帧合成 |
 | `ARGUS_GPUI_DISABLE_SCENE_CACHE` | 设置即开启 | 关闭静态画面缓存与局部绘制，每帧完整绘制；滚动复制随之关闭 |

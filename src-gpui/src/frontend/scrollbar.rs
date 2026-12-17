@@ -3,7 +3,7 @@
 use super::*;
 use gpui_kit::Axis;
 
-/// The gutter (`--scrollbar-size`).
+/// Scrollbar gutter thickness in logical pixels.
 pub(in crate::frontend) const SIZE: f32 = 10.;
 /// The shortest thumb: Blink gives an auto-sized custom thumb the platform
 /// scrollbar's thickness, 17 px on Windows.
@@ -96,7 +96,7 @@ pub(in crate::frontend) struct Scrollbar {
     id: ElementId,
     handle: ScrollHandle,
     axis: Axis,
-    /// `::-webkit-scrollbar-track { margin }` at the track's start and end.
+    /// Margin inset at the track's start and end.
     margin: (Pixels, Pixels),
     /// The scroller's border, which the bar sits inside.
     border: Pixels,
@@ -132,7 +132,7 @@ impl Scrollbar {
         self
     }
 
-    /// Track margin at both ends (`::-webkit-scrollbar-track { margin: N 0 }`).
+    /// Track margin at both ends of the scrollbar.
     pub fn track_margin(mut self, margin: f32) -> Self {
         self.margin = (px(margin), px(margin));
         self
@@ -371,8 +371,8 @@ impl Element for Scrollbar {
             let state = state.borrow();
             state.hovered || state.grab.is_some()
         };
-        // `border: 3px solid transparent` (2 px when active) with `border-radius:
-        // 10px`, which CSS scales down to half the box's narrower side.
+        // Inset 3 px from the gutter (2 px when active) and round the thumb
+        // as a pill capped at half the narrower side (up to 10 px radius).
         let inset = px(if active { 2. } else { 3. });
         let thumb = geometry.thumb;
         let outer = (thumb.size.width.min(thumb.size.height) / 2.).min(px(10.));

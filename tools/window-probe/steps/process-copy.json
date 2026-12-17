@@ -1,5 +1,5 @@
 {
-  "about": "进程的复制与详细信息面板（模拟快照）：经 sample 写入一个进程的累计计数、工作集峰值、虚拟地址空间、电源使用情况与命令行，经 data 写入其详细信息查询结果，选中后截取面板的进程、资源与累计各节（深浅主题）；Ctrl+C 复制名称、Ctrl+Shift+C 复制详细信息，核对 inspectLayout.lastCopy（模拟快照下不写入系统剪贴板）；在 CPU 列与名称列上右键（pointer context），核对菜单中的“复制”子菜单与所在列的复制项，经键盘选择该项与子菜单中的“命令行”；打开快捷键说明的列表分组核对复制快捷键与 Shift+滚轮；最后在按应用视图中对已选中的应用组分两次单击（up 带 clicks 2），核对第一次单击后仍保持选中、双击后展开且未取消选中，单独单击则在双击间隔过后取消选中。",
+  "about": "进程的复制与详细信息面板（模拟快照）。经 sample 写入一个进程的累计计数、工作集峰值、虚拟地址空间、电源使用情况与命令行，经 data 写入详细信息查询结果，选中后截取面板的进程、资源与累计各节（深浅主题）。Ctrl+C 复制名称，Ctrl+Shift+C 复制详细信息，核对 inspectLayout.lastCopy。在 CPU 列与名称列上右键，核对“复制”子菜单中有 CPU 列且名称无重复，经键盘选择 CPU 列与命令行。核对快捷键说明中的复制与 Shift+滚轮。按应用视图中对选中的应用组分两次单击，核对第一次松开后立即取消选中，第二次单击后展开并选中，再单击时立即取消选中。",
   "window": [1500, 900],
   "steps": [
     {"control":{"page":"processes","view":"list","details":"open","motion":"off","sort":"name","pointerOutside":true,
@@ -12,26 +12,27 @@
     {"control":{"keys":["ctrl-c"]},"inspect":"layout","label":"copied-name","expect":{"lastCopy":"Google Chrome"}},
     {"control":{"keys":["ctrl-shift-c"]},"inspect":"layout","label":"copied-details","expectNot":{"lastCopy":"Google Chrome"}},
     {"control":{"pointer":{"at":[482,383],"event":"context"}},"inspect":"menu","label":"cpu-menu",
-      "expect":{"state.items.9":"进程检查","state.items.11":"观察进程","state.disabled.11":false,"state.items.14":"创建内存转储文件","state.items.15":"窗口","state.items.17":"复制","state.items.18":"复制“CPU”","state.disabled.18":false},"capture":"menu-cpu"},
-    {"control":{"keys":["up","up","enter"]},"wait":500,"inspect":"layout","label":"copied-cpu","expect":{"lastCopy":"1.0%"}},
-    {"control":{"pointer":{"at":[200,383],"event":"context"}},"wait":600,"inspect":"menu","label":"name-menu","expect":{"state.items.18":"复制“名称”"}},
-    {"control":{"keys":["up","up","up","right"]},"wait":600,"inspect":"menu","label":"copy-submenu",
-      "expect":{"state.focus.in":"submenu","state.focus.item.label":"名称","state.submenu":17},"capture":"menu-copy"},
+      "expect":{"state.items.6":"高级","state.items.8":"观察进程","state.disabled.8":false,"state.items.11":"窗口","state.items.13":"复制","state.items.14":"详细信息"}},
+    {"control":{"keys":["up","up","enter","up","up"]},"inspect":"menu","label":"cpu-copy","expect":{"state.focus.item.label":"复制“CPU”","state.submenuItems.5.disabled":false},"capture":"menu-cpu"},
+    {"control":{"keys":["enter"]},"wait":500,"inspect":"layout","label":"copied-cpu","expect":{"lastCopy":"1.0%"}},
+    {"control":{"pointer":{"at":[200,383],"event":"context"}},"wait":600,"inspect":"menu","label":"name-menu","expect":{"state.items.length":15}},
+    {"control":{"keys":["up","up","right"]},"wait":600,"inspect":"menu","label":"copy-submenu",
+      "expect":{"state.focus.in":"submenu","state.focus.item.label":"名称","state.submenu":13,"state.submenuItems.length":7,"state.submenuItems.5.label":""},"capture":"menu-copy"},
     {"control":{"keys":["down","down","down","down","enter"]},"wait":500,"inspect":"layout","label":"copied-command",
       "expect":{"lastCopy":"\"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe\" --profile-directory=Default"}},
     {"control":{"dialog":"shortcuts","args":{"open":{"table":true}}},"wait":700},
     {"control":{"wheel":{"x":750,"y":600,"lines":-20}},"wait":600,"capture":"shortcuts-table"},
     {"control":{"dismiss":true,"theme":"dark"},"wait":500},
-    {"note":"An app group: one click selects it, and a double-click on it later unfolds it without deselecting it in between."},
+    {"note":"Release clears selection immediately. A second press folds the same group with its details intact."},
     {"control":{"view":"apps","pointerOutside":true}},
     {"control":{"pointer":{"at":[200,383],"event":"down"}},"wait":50},
     {"control":{"pointer":{"event":"up"}},"wait":900,"inspect":"layout","label":"group-selected","expect":{"selectedRow":"Google Chrome"}},
     {"control":{"pointer":{"at":[200,383],"event":"down"}},"wait":50},
-    {"control":{"pointer":{"event":"up"}},"wait":120,"inspect":"layout","label":"first-click","expect":{"selectedRow":"Google Chrome"}},
+    {"control":{"pointer":{"event":"up"}},"inspect":"layout","label":"first-click","expect":{"selectedRow":null}},
     {"control":{"pointer":{"at":[200,383],"event":"down","clicks":2}},"wait":50},
     {"control":{"pointer":{"event":"up","clicks":2}},"wait":900,"inspect":"layout","label":"double-clicked","expect":{"selectedRow":"Google Chrome"},"capture":"group-unfolded"},
     {"control":{"pointer":{"at":[200,383],"event":"down"}},"wait":50},
-    {"control":{"pointer":{"event":"up"}},"wait":120,"inspect":"layout","label":"single-click","expect":{"selectedRow":"Google Chrome"}},
-    {"control":{"pointerOutside":true},"wait":900,"inspect":"layout","label":"deselected","expect":{"selectedRow":null}}
+    {"control":{"pointer":{"event":"up"}},"inspect":"layout","label":"single-click","expect":{"selectedRow":null}},
+    {"control":{"pointerOutside":true},"inspect":"layout","label":"deselected","expect":{"selectedRow":null}}
   ]
 }

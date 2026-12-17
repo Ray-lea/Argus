@@ -155,15 +155,15 @@
     },
     "power": {
       "label": "Consumo de energía",
-      "title": "Consumo de energía actual estimado a partir de la actividad de CPU, GPU y disco; los grupos muestran la suma de sus miembros."
+      "title": "Consumo de energía actual estimado a partir de la actividad de CPU, GPU y disco."
     },
     "powerTrend": {
       "label": "Tendencia de consumo de energía",
-      "title": "Consumo de energía medio de los últimos dos minutos aproximadamente, estimado a partir de la actividad de CPU, GPU y disco; los grupos muestran la suma de sus miembros."
+      "title": "Consumo de energía medio estimado de los últimos dos minutos aproximadamente."
     },
     "cpuTime": {
       "label": "Tiempo de CPU",
-      "title": "Tiempo acumulado de CPU en modo de usuario y de kernel; los grupos muestran la suma de sus miembros."
+      "title": "Tiempo acumulado de CPU en modo de usuario y de kernel."
     },
     "cpuUserTime": {
       "label": "Tiempo de CPU de usuario",
@@ -179,11 +179,11 @@
     },
     "workingSet": {
       "label": "Conjunto de trabajo",
-      "title": "Memoria física residente, incluidas páginas compartidas. Los grupos suman conjuntos de trabajo de miembros."
+      "title": "Memoria física residente, incluidas páginas compartidas."
     },
     "peakWorkingSet": {
       "label": "Máximo conjunto de trabajo",
-      "title": "Conjunto de trabajo máximo de un proceso desde el inicio. Expanda un grupo de aplicaciones para ver sus procesos."
+      "title": "Conjunto de trabajo máximo del proceso desde el inicio."
     },
     "commit": {
       "label": "Tamaño de confirmación",
@@ -243,71 +243,71 @@
     },
     "gpuDedicated": {
       "label": "Memoria dedicada de GPU",
-      "title": "Memoria GPU dedicada residente actual atribuida al proceso. Los grupos suman contadores de miembros."
+      "title": "Memoria GPU dedicada residente actual del proceso."
     },
     "gpuShared": {
       "label": "Memoria compartida de GPU",
-      "title": "Lectura actual de memoria compartida de GPU residente atribuida al proceso; los grupos muestran la suma de sus miembros."
+      "title": "Memoria GPU compartida residente actual del proceso."
     },
     "peakThreads": {
       "label": "Máximo de subprocesos",
-      "title": "Máximo de subprocesos simultáneos de un proceso desde el inicio. Expanda un grupo de aplicaciones para ver sus procesos."
+      "title": "Máximo de subprocesos simultáneos del proceso desde el inicio."
     },
     "children": {
       "label": "Procesos secundarios",
-      "title": "Procesos en ejecución iniciados por este proceso. Expanda un grupo de aplicaciones para ver sus procesos."
+      "title": "Procesos en ejecución iniciados por este proceso."
     },
     "runtime": {
       "label": "Tiempo en ejecución",
-      "title": "Tiempo transcurrido desde el inicio de un proceso. Expanda un grupo de aplicaciones para ver sus procesos."
+      "title": "Tiempo transcurrido desde el inicio del proceso."
     },
     "cpuKernel": {
       "label": "CPU del kernel",
-      "title": "Parte de uso de CPU en modo de kernel, según la proporción de tiempo de CPU de kernel y de usuario en el último intervalo de actualización; los grupos muestran la suma de sus miembros."
+      "title": "Parte de uso de CPU en modo de kernel."
     },
     "cpuUser": {
       "label": "CPU de usuario",
-      "title": "Parte de uso de CPU en modo de usuario, según la proporción de tiempo de CPU de kernel y de usuario en el último intervalo de actualización; los grupos muestran la suma de sus miembros."
+      "title": "Parte de uso de CPU en modo de usuario."
     },
     "contextSwitchRate": {
       "label": "Cambios de contexto/s",
-      "title": "Cambios de contexto por segundo de los subprocesos del proceso; los grupos muestran la suma de sus miembros."
+      "title": "Cambios de contexto por segundo de los subprocesos del proceso."
     },
     "contextSwitches": {
       "label": "Cambios de contexto",
-      "title": "Cambios de contexto acumulados de los subprocesos actuales del proceso, sin los subprocesos que ya terminaron; los grupos muestran la suma de sus miembros."
+      "title": "Cambios de contexto acumulados de los subprocesos actuales del proceso."
     },
     "sharedWs": {
       "label": "Conjunto de trabajo compartido",
-      "title": "Parte del conjunto de trabajo que otros procesos pueden compartir: el conjunto de trabajo menos el privado. Los grupos suman sus miembros."
+      "title": "Parte del conjunto de trabajo compartible con otros procesos."
     },
     "peakCommit": {
       "label": "Máximo tamaño de confirmación",
-      "title": "Memoria privada confirmada máxima de un proceso desde el inicio. Expanda un grupo de aplicaciones para ver sus procesos."
+      "title": "Memoria privada confirmada máxima del proceso desde el inicio."
     },
     "peakVirtualSize": {
       "label": "Máximo espacio de direcciones virtuales",
-      "title": "Máximo de rangos de direcciones virtuales reservados y confirmados de un proceso desde el inicio. Expanda un grupo de aplicaciones para ver sus procesos."
+      "title": "Máximo de espacio de direcciones reservado y confirmado desde el inicio."
     },
     "pagedPool": {
       "label": "Grupo paginado",
-      "title": "Memoria del grupo paginado del kernel atribuida al proceso; los grupos muestran la suma de sus miembros."
+      "title": "Memoria del grupo paginado del kernel atribuida al proceso."
     },
     "nonPagedPool": {
       "label": "Grupo no paginado",
-      "title": "Memoria del grupo no paginado del kernel atribuida al proceso, siempre residente en memoria física; los grupos muestran la suma de sus miembros."
+      "title": "Memoria del grupo no paginado del kernel atribuida al proceso (siempre residente en memoria física)."
     },
     "pageFaultRate": {
       "label": "Errores de página/s",
-      "title": "Fallos de página por segundo, incluidos fallos leves y graves; los grupos muestran la suma de sus miembros."
+      "title": "Fallos de página por segundo (leves y graves)."
     },
     "hardFaults": {
       "label": "Errores de página graves",
-      "title": "Fallos de página graves acumulados: los que se resuelven leyendo del disco. Los grupos muestran la suma de sus miembros."
+      "title": "Fallos de página graves acumulados resueltos desde el disco."
     },
     "hardFaultRate": {
       "label": "Errores de página graves/s",
-      "title": "Fallos de página resueltos desde el disco por segundo. Unos valores altos y persistentes suelen indicar falta de memoria física. Los grupos muestran la suma de sus miembros."
+      "title": "Fallos de página graves por segundo; valores altos sostenidos suelen indicar falta de memoria física."
     },
     "diskReadOps": {
       "label": "Lecturas de disco/s",
@@ -437,11 +437,13 @@
       "other": "Finalizar los {count} procesos"
     },
     "setPriority": "Establecer prioridad",
+    "priorityAndCores": "Prioridad y núcleos",
     "ioPriority": "Prioridad de I/O",
     "memoryPriority": "Prioridad de memoria",
     "cpuSets": "Núcleos de CPU",
     "suspend": "Suspender proceso",
     "resume": "Reanudar proceso",
+    "advanced": "Avanzado",
     "addRule": "Añadir regla",
     "debug": "Depurar",
     "createDump": "Crear archivo de volcado de memoria",
@@ -607,5 +609,13 @@
     "addProcess": "Añadir a destacados",
     "removeProcess": "Quitar de destacados",
     "none": "Ninguno de los procesos destacados está en ejecución."
+  },
+  "subprocess": {
+    "more": "{title} (+{count})",
+    "role": {
+      "extension": "Proceso de extensión",
+      "media": "Servicio de medios",
+      "plugin": "Proceso de complemento"
+    }
   }
 }

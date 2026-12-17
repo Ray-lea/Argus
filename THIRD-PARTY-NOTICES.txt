@@ -471,7 +471,7 @@ Rust 组件（458 个）
 内核传感器模块（3 个组件）
   CPU sensor register layouts 869b7e825723+63ffcf07f1eb+cd60f10f3290+def79d66d543+44438e1ba2bd+ffd12bf1ec5e（GPL-3.0-only AND LGPL-3.0-only AND MPL-2.0 AND MIT）https://github.com/irusanov/ZenStates-Core
   Native installer templates (Tauri-derived) 2.12.3（MIT OR Apache-2.0）https://github.com/tauri-apps/tauri
-  PawnIO.Modules 0.2.11（LGPL-2.1-or-later）https://github.com/namazso/PawnIO.Modules
+  PawnIO.Modules 0.2.12（LGPL-2.1-or-later）https://github.com/namazso/PawnIO.Modules
 
 内置素材（1 个组件）
   RunCat365 runner frames a6aa5b1（Apache-2.0）https://github.com/runcat-dev/RunCat365
@@ -2650,7 +2650,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 ================================================================================
-适用于：PawnIO.Modules 0.2.11、RunCat365 runner frames a6aa5b1
+适用于：PawnIO.Modules 0.2.12、RunCat365 runner frames a6aa5b1
 ================================================================================
 
 Copyright (C) 2025-2026 namazso; Copyright (C) 2026 Gen Li
@@ -5938,7 +5938,7 @@ permanent authorization f or you to choose that version for the
 Library .
 
 ================================================================================
-适用于：PawnIO.Modules 0.2.11
+适用于：PawnIO.Modules 0.2.12
 ================================================================================
 
 Copyright (C) <year>  <name of author>

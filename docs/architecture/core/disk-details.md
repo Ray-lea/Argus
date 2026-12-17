@@ -102,67 +102,13 @@ ATA 扇区校验长度、校验和及重复属性编号，阈值按属性编号�
 
 未识别的型号保留原始属性，寿命与累计读写保持未知。客户端收到旧服务的原始属性后，也执行相同的解析。厂商专用 USB／RAID 命令及其余型号的映射见[路线图](../../roadmap.md)。
 
-### 已适配的固态硬盘
+### 适配范围与换算原则
 
-以下固态硬盘系列使用各自的映射：
+`ata_health.rs` 与 `ata_health/hdd.rs` 按厂商大类与已确认的属性布局解析读数，未识别型号保留原始属性、不猜测单位：
 
-| 厂商 | 系列 |
-| --- | --- |
-| Samsung | 750／830／840／850／860／870 及部分 OEM，PM/SM863、PM/SM883、PM893 等企业系列 |
-| Crucial | MX100／200／300／500、BX300／500、M500／M550、BX100／BX200 |
-| Micron | 1100／1300／M600、5100／5200／5210／5300／5400 |
-| Intel、Solidigm | Intel 已适配 SATA 系列，Intel/Solidigm S45x0／S46x0，Intel X25/320/540/545 系列 |
-| Kingston | A400／UV400／UV500／KC600、KC310／KC400／HyperX Savage／DC500 |
-| WD、SanDisk | WD Blue／Red／Green SATA，SanDisk Ultra 3D、Ultra II |
-| ADATA | SP550、SU630／635／650／655／800／900 |
-| HP | S700 |
-| Plextor | M3／M5／M6／M7VC／M8VC／S2G |
-| 东芝、铠侠 | 东芝 TR150／TR200／TL100 及部分 OEM，铠侠 EXCERIA SATA |
-| Seagate | BarraCuda/120、IronWolf 125/Pro |
-| SK hynix | Gold S31、SC311／SC401 |
-
-表中部分系列共用一种映射，或只解析部分读数：
-
-- **Micron 映射**：Crucial MX100／200／300／500、BX300／500、M500／M550，以及表中的 Micron 系列。
-- **SMI 映射**：采用 Silicon Motion（SMI）主控的 ADATA SP550、SU630／635／650／655／800／900，HP S700 与 Crucial BX100／BX200。
-- **SK hynix**：Gold S31、SC311／SC401 只解析寿命。各代产品的主机计数单位不同，主机读写只保留原始属性，不换算为字节。
-
-SMI 映射的型号须同时报告 160、161 与 169 号属性。同名产品可能换用其他主控，只有 SMI 的属性布局能确定 32 MiB 的计数单位与 169 号属性的寿命含义；缺少其中任一属性时，按未识别的型号处理。
-
-### 计数单位与寿命
-
-已适配型号的主机读写计数单位如下：
-
-- **512 字节**：Samsung 的主机读写，以及 Micron 映射的主机写入。Micron 映射的型号不提供主机读取总量。
-- **32 MiB**：Intel 与 Solidigm、Kingston KC600，以及 SMI 映射、Plextor、东芝/铠侠的已适配型号。
-- **GiB**：Kingston A400／UV400／UV500、KC310／KC400／HyperX Savage／DC500，以及 WD／SanDisk 与 Seagate 的已适配型号。
-
-寿命分别采用指定属性的归一化值或原始字节：
-
-- Kingston A400 的 `03070009` 固件使用归一化寿命，其余已适配固件使用原始寿命。
-- Samsung 企业系列优先采用 E9 寿命指标。
-- 东芝/铠侠的 AD 归一化值减去 100 得到剩余寿命。
-- Seagate BarraCuda/120 等采用 E7 原始寿命字段。
-- SK hynix Gold S31 使用归一化寿命，SC311／SC401 使用原始寿命。
-
-零寿命保留为 0%，缺失及无效字段保持 `null`。
-
-### 机械硬盘
-
-HDD 映射覆盖以下系列：
-
-- Seagate BarraCuda／IronWolf／Exos 等 ST 系列
-- WD、HGST/Hitachi 与 WD Ultrastar
-- 东芝 DT/HD/MG/MD/MQ/MK 系列
-- 已识别的 Samsung SpinPoint、Maxtor、Fujitsu 和 Hitachi DK 老式 ATA 系列
-
-HDD 显示运行及扇区计数，存在重映射、待映射或离线不可校正扇区时显示“注意”。
-
-部分型号的读数需要换算：
-
-- **通电时间**：部分 Maxtor 和 Hitachi DK 按分钟、旧 Samsung 按半分钟、旧 Fujitsu 按秒换算为小时。
-- **温度**：SV0412H／SV1204H 按十分之一摄氏度换算。
-- **读写量**：Seagate 512 字节逻辑扇区设备的 F1/F2 按 512 字节换算，其余扇区格式保留原始值。
+- **固态硬盘大类**：覆盖 Samsung、Crucial/Micron、Intel/Solidigm、Kingston、WD/SanDisk、SMI 主控、Plextor、东芝/铠侠、Seagate 与 SK hynix（仅解析寿命）。采用 SMI 映射（ADATA、HP 与部分 Crucial）须同时报告 160、161 与 169 号属性，防止同名换主控误判。
+- **主机读写单位与寿命**：主机读写按厂商/主控大类分别以 512 字节、32 MiB 或 GiB 换算；寿命按已确认属性的归一化值或原始字节解析，零寿命保留为 0%，缺失或无效保持 `null`。具体型号与固件例外映射见 `crates/argus-core/src/hardware/disk_details/ata_health.rs`。
+- **机械硬盘大类**：覆盖 Seagate ST、WD/HGST/Ultrastar、东芝及部分旧式 Samsung/Maxtor/Fujitsu/Hitachi ATA 系列，显示运行与扇区计数。存在重映射、待映射或离线不可校正扇区时显示“注意”；特定旧型号的时间、温度与扇区换算见 `ata_health/hdd.rs`。
 
 ### 映射依据
 

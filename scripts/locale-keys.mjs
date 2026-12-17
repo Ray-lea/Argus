@@ -1,26 +1,9 @@
-// Adds or removes catalog keys in every language at once, at the same place
-// in each file, then runs the catalog check. If the check fails, the files are
-// put back as they were.
+// Adds or removes catalog keys across every locale in lockstep and runs the
+// catalog check (rolling back on failure). Input JSON schema and conventions:
+// docs/development/i18n.md#新增文案.
 //
 //   node scripts/locale-keys.mjs add <texts.json>
 //   node scripts/locale-keys.mjs remove <file>.<key> [<file>.<key>…]
-//
-// <texts.json> maps each new key to its text in every language and, when it
-// should not go to the end of its group, the key beside it:
-//
-//   {
-//     "tasks.explorer.note": {
-//       "after": "confirm",
-//       "zh-CN": "…", "zh-TW": "…", "en-US": "…", "es-ES": "…",
-//       "de-DE": "…", "ja-JP": "…", "ko-KR": "…", "fr-FR": "…", "ru-RU": "…"
-//     }
-//   }
-//
-// The first part of a key is the catalog file (`tasks` is tasks.json, `native`
-// is native.json). A text is a string, or plural forms such as
-// { "one": "…", "other": "…" } where the language needs them. "before" works
-// like "after". Write the file with an editor, not on a command line: quotes
-// and non-ASCII text do not survive every shell.
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { relative, resolve } from "node:path";

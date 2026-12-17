@@ -12,6 +12,7 @@ mod crop;
 mod diagnostic_summary;
 mod dialogs;
 mod featured;
+mod file_picker;
 mod fixture;
 mod flip;
 mod gpu_usage;
@@ -38,6 +39,7 @@ mod recorder;
 mod regions;
 mod release_notes;
 mod reorder;
+mod row_click;
 mod scrollbar;
 mod sensor_hint;
 use mirror::{PlacedAt, left_to_right, physical};
@@ -279,6 +281,8 @@ pub(in crate::frontend) struct MenuItem {
     /// A check that toggles in place: the menu stays open for the next one.
     stay: bool,
     separator: bool,
+    /// Children are tab headers, each with its own list of choices.
+    tabbed: bool,
     children: Vec<MenuItem>,
 }
 impl MenuItem {
@@ -295,6 +299,7 @@ impl MenuItem {
             scrollable: false,
             stay: false,
             separator: false,
+            tabbed: false,
             children: Vec::new(),
         }
     }
@@ -578,8 +583,8 @@ impl Desktop {
                 regular_chrome: Rc::new(Cell::new(None)),
                 selected: HashMap::new(),
                 picks: Default::default(),
-                last_select: None,
-                deselect_due: None,
+                details_hold: None,
+                closing_details: None,
                 details_mode,
                 details_peek: None,
                 details_width,
@@ -1135,8 +1140,8 @@ mod tests {
     fn tray_page_is_opt_in_and_uses_the_current_default() {
         let restored = crate::native_runtime::RestoredInfo {
             from: "tray".into(),
-            away_ms: 0,
             first_show: Some(false),
+            ..Default::default()
         };
         for mode in ["", "current", "unknown"] {
             assert_eq!(tray_page(mode, &json!("processes"), &restored), None);
@@ -1155,28 +1160,27 @@ mod tests {
         for restored in [
             crate::native_runtime::RestoredInfo {
                 from: "tray".into(),
-                away_ms: 0,
                 first_show: Some(true),
+                ..Default::default()
             },
             crate::native_runtime::RestoredInfo {
                 from: "minimized".into(),
-                away_ms: 0,
                 first_show: Some(false),
+                ..Default::default()
             },
             crate::native_runtime::RestoredInfo {
                 from: "minimized".into(),
-                away_ms: 0,
                 first_show: Some(true),
+                ..Default::default()
             },
             crate::native_runtime::RestoredInfo {
                 from: "tray".into(),
-                away_ms: 0,
-                first_show: None,
+                ..Default::default()
             },
             crate::native_runtime::RestoredInfo {
                 from: "unknown".into(),
-                away_ms: 0,
                 first_show: Some(false),
+                ..Default::default()
             },
         ] {
             assert_eq!(tray_page("default", &json!("processes"), &restored), None);

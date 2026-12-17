@@ -2126,7 +2126,7 @@ export default function Replica({
                   <Icon name={paused ? "play" : "pause"} size={12} />
                 </button>
               </div>
-              <span className="a-privilege" title="Argus 正以管理员身份运行，可查看和结束绝大多数进程" role={statusNarrow ? "img" : undefined} aria-label={statusNarrow ? "管理员" : undefined}>
+              <span className="a-privilege" title="正在以管理员身份运行。" role={statusNarrow ? "img" : undefined} aria-label={statusNarrow ? "管理员" : undefined}>
                 <Icon name="shield" size={12} />
                 {!statusNarrow && "管理员"}
               </span>
@@ -2236,7 +2236,6 @@ export default function Replica({
                   />
                 </div>
                 <div className="a-dialog-foot">
-                  <p>受保护进程的文件占用可能无法显示。</p>
                   <button type="button" className="a-btn is-wide" onClick={() => setDialog(null)} data-primary>
                     关闭
                   </button>
@@ -2298,7 +2297,7 @@ export default function Replica({
                         以管理员身份运行
                         <Icon name="shield" size={14} />
                       </span>
-                      <small>{elevated ? "启动前需经 Windows 授权。" : "新任务将以普通权限运行。"}</small>
+                      {elevated && <small>启动前需经 Windows 授权。</small>}
                     </div>
                   </div>
                   <div style={{ minHeight: 54 }} />

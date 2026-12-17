@@ -102,7 +102,7 @@ export const COLUMNS: ColumnDef[] = [
   col("suspended", "general", "bool", 90, false, "已暂停", "进程的全部线程处于暂停等待状态。"),
   col("efficiency", "general", "bool", 100, false, "效率模式", "进程的 EcoQoS 节能状态。"),
   col("power", "general", "power", 120, true, "电源使用情况", "按 CPU、GPU 与磁盘活动估算的当前耗电水平；分组显示成员合计。", "power"),
-  col("powerTrend", "general", "power", 140, true, "电源使用情况趋势", "最近约两分钟的平均耗电水平，按 CPU、GPU 与磁盘活动估算；分组显示成员合计。", "power"),
+  col("powerTrend", "general", "power", 140, true, "电源使用情况趋势", "最近约两分钟的估算平均耗电水平。", "power"),
   col("cpu", "cpu", "percent", 70, true, "CPU", "占全部处理器能力的百分比", "percent"),
   col("cpuKernel", "cpu", "percent", 90, true, "内核 CPU", "CPU 占用中内核态的部分，按本次刷新间隔内核态与用户态 CPU 时间之比拆分；分组显示成员合计。", "percent"),
   col("cpuUser", "cpu", "percent", 90, true, "用户 CPU", "CPU 占用中用户态的部分，按本次刷新间隔内核态与用户态 CPU 时间之比拆分；分组显示成员合计。", "percent"),

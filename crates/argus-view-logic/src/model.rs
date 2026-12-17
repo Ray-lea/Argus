@@ -8,7 +8,7 @@ use argus_core::connections::Connection;
 use argus_core::hardware::DiskStats;
 use argus_core::services::ServiceInfo;
 use argus_core::startup::StartupItem;
-use argus_core::{ProcessRow, Snapshot, WebViewRole};
+use argus_core::{ProcessRow, Snapshot, SubprocessRole, WebViewRole};
 use serde_json::Value;
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -206,9 +206,58 @@ pub(super) fn web_role(p: &ProcessRow) -> Option<String> {
         web.role.as_str()
     )))
 }
+/// Localized label for a command-line inferred subprocess role.
+pub fn subprocess_role_text(role: SubprocessRole) -> Option<String> {
+    let key = match role {
+        SubprocessRole::Browser => "processes.webView.role.browser",
+        SubprocessRole::Renderer => "processes.webView.role.renderer",
+        SubprocessRole::Extension => "processes.subprocess.role.extension",
+        SubprocessRole::Gpu => "processes.webView.role.gpu",
+        SubprocessRole::Network => "processes.webView.role.network",
+        SubprocessRole::Storage => "processes.webView.role.storage",
+        SubprocessRole::Audio => "processes.webView.role.audio",
+        SubprocessRole::Media => "processes.subprocess.role.media",
+        SubprocessRole::Utility => "processes.webView.role.utility",
+        SubprocessRole::Crashpad => "processes.webView.role.crashpad",
+        SubprocessRole::Plugin => "processes.subprocess.role.plugin",
+        SubprocessRole::Unknown => return None,
+    };
+    Some(argus_core::i18n::text(key))
+}
+/// Summary label for a subprocess: its primary Work Unit (with `+N` when more
+/// share the same process), or its fallback command-line role.
+pub fn subprocess_label(p: &ProcessRow) -> Option<String> {
+    let sub = p.subprocess.as_deref()?;
+    if let Some(first) = sub.work_units.first() {
+        let extra = sub.work_units.len() - 1;
+        return Some(if extra == 0 {
+            first.title.as_ref().to_owned()
+        } else {
+            argus_core::tr!(
+                "processes.subprocess.more",
+                title = first.title.as_ref(),
+                count = extra
+            )
+        });
+    }
+    sub.role.and_then(subprocess_role_text)
+}
+/// Fallback role label without dynamic Work Unit titles (used for column-width
+/// measurement so long tab titles do not widen the Name column).
+pub(super) fn subprocess_static_role(p: &ProcessRow) -> Option<String> {
+    p.subprocess
+        .as_deref()
+        .and_then(|s| s.role)
+        .and_then(subprocess_role_text)
+}
 /// The text beside a process titled by its executable name or WebView2 host.
-pub(super) fn process_detail(p: &ProcessRow) -> String {
-    match web_role(p) {
+pub(super) fn process_detail(p: &ProcessRow, for_width: bool) -> String {
+    let label = if for_width {
+        subprocess_static_role(p)
+    } else {
+        subprocess_label(p)
+    };
+    match label.or_else(|| web_role(p)) {
         Some(role) => format!("{} · {role}", p.name),
         None if web_title(p).is_some() => p.name.as_ref().to_owned(),
         None => p.description.as_deref().unwrap_or("").to_owned(),

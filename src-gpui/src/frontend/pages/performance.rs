@@ -6,8 +6,10 @@ mod cpu_motion;
 mod disk;
 mod disk_details;
 mod engines;
+mod gpu_details;
 mod kernel_fade;
 mod memory;
+mod memory_details;
 mod network;
 pub(in crate::frontend) mod rail;
 mod rail_view;
@@ -661,6 +663,28 @@ impl Desktop {
 
     // ---- Detail views ------------------------------------------------------------
 
+    fn hardware_page(&self, key: &str) -> DevicePage {
+        DevicePage::saved(&self.prefs.get::<String>(key, String::new()))
+    }
+
+    fn hardware_tabs(&self, key: &'static str, page: DevicePage, cx: &Context<Self>) -> AnyElement {
+        self.segments(
+            key,
+            DevicePage::ALL
+                .iter()
+                .map(|&choice| {
+                    (
+                        label(&format!("performance.cpu.page.{choice}")),
+                        None,
+                        FrontendAction::Preference(key.into(), json!(choice)),
+                        page == choice,
+                    )
+                })
+                .collect(),
+            cx,
+        )
+    }
+
     fn device_view(
         &self,
         device: &Device,
@@ -670,6 +694,8 @@ impl Desktop {
         let details = match device.kind {
             "cpu" => self.perf.cpu_page == DevicePage::Details,
             "disk" => self.perf.disk_page == DevicePage::Details,
+            "memory" => self.hardware_page("memoryPage") == DevicePage::Details,
+            "gpu" => self.hardware_page("gpuPage") == DevicePage::Details,
             _ => false,
         };
         let body = div()

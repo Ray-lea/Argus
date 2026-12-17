@@ -4,6 +4,8 @@
 
 核对曲线的实际呈现路径时，可把布局回执与 `ARGUS_GPUI_CHART_DECISIONS` 的渲染器事件对齐，见[帧跟踪记录](../performance/frame-trace.md#前景与表面回收)。
 
+带 `--test` 的实例可设置 `ARGUS_GPUI_TEST_OUTPUTLESS_RESIZE` 验证无显示输出显卡的缩放路径，见[帧跟踪记录](../performance/frame-trace.md#帧跟踪记录)。
+
 步骤的 `control` 向测试实例发送控制，写法见[步骤的键](verification.md#步骤的键)。一个控制是一个 JSON 对象，可同时带多个键；未知的键被忽略，不报错。以下各节按类别列出控制，表格之后是取值与限制。
 
 同一控制中各键的处理顺序由程序固定，与书写顺序无关。检查类的键（`inspectLayout` 等）先于同一控制中的 `data`、`sample`、`page` 和 `theme` 处理，因此核对结果时，把检查放在改动之后的步骤里。顺序即 `src-gpui/src/frontend/test_control.rs` 中 `Desktop::test_control` 依次调用各组键的顺序，各组的实现在 `test_control/` 下按类别分文件。
@@ -135,12 +137,12 @@
 - 历史页针对单个时刻、通道或范围的查询不能由 `data` 给出，会被拒绝：`historyTip`、`historyOverview`、`historyTrends`、`historyAhead.<范围>` 与 `historyCurve.<读数>`。
 - `data` 另接受界面自己的四项状态：`diskReadsHeld`、`skippedRequest`、`historyMoveTo` 与 `historyMoveRecords`。
 - 模拟快照文件的顶层键按 `data` 的规则读取。其中只供脚本使用的键（如 `historySeries`）被忽略，被拒绝的键同样输出 `ui-control-refused`，`control` 为 `fixture`。
-- `sample`：`{ "at"?, "set"? }`。`at` 为相对当前时刻的毫秒数；`set` 以 JSON Pointer 为键改写字段，指不到的路径被忽略。模拟快照中，`appWindow` 为 `true` 的进程另可设 `windowState`（`normal`、`minimized` 或 `maximized`，省略时为 `normal`），用于核对进程右键菜单的**窗口**子菜单。
+- `sample`：`{ "at"?, "set"? }`。`at` 为相对当前时刻的毫秒数；`set` 以 JSON Pointer 为键改写字段，可补入快照省略的字段，上级也不存在的路径被忽略。模拟快照中，`appWindow` 为 `true` 的进程另可设 `windowState`（`normal`、`minimized` 或 `maximized`，省略时为 `normal`），用于核对进程右键菜单的**窗口**子菜单。
 - `hold`：`{ "command", "cache"?, "args"? }`。`cache` 是回答保存所用的名称，取值同 `data` 的键；`resolve` 的 `cache` 相同。
 - `resolve`：`{ "command", "ok", "value", "args"?, "cache"? }`，经正常的完成路径更新界面。成功时，`value` 按该命令的回复类型解码，省略的字段取类型的默认值；无返回值的命令只接受 `null`。
 - `hold` 能挂起的命令限于步骤文件用到的那些，见 `src-gpui/src/app_command.rs` 的 `AppCommand::from_test_control`。没有同名命令等待时，`resolve` 就地构造的命令同样限于这些；界面自己发出、正在等待的命令都可由 `resolve` 完成。
 - 需要挂起或构造其他命令时，在该函数中加入它，单元测试核对步骤文件里的每条命令都能构造。命令不在其中时，测试实例输出 `ui-control-refused` 并忽略该键。
-- `restored`：`{ "from", "firstShow", "awayMs" }`，用于核对页面策略。
+- `restored`：`{ "from", "firstShow", "awayMs", "backgroundIntervalMs" }`，用于核对页面策略和恢复提示。`backgroundIntervalMs` 为后台实际采用的统一采样间隔，缺省时不提示。
 - `chartTime`：数值，输出 `ui-chart-step`。
 - `freezeChartGroups`：组为 `vitals`、`details`、`other`。
 
@@ -260,7 +262,7 @@
 
 - `inspectLayout`：输出 `ui-conditions`、`ui-retained-frames`、`ui-work`、`ui-chart-work` 和 `ui-memory`。窗口信息另有 `ui-caption`、`ui-frame-duration` 和 `ui-render-counts`。有图表层时，另有 `ui-chart-states`。`ui-layout` 的字段见[布局检查的字段](#布局检查的字段)。
 - `inspectColumns`：列的信息包括宽度、可否拖动与移动、所需宽度与边界。
-- `inspectMenu`：输出菜单是否打开、是否持有键盘、当前项、展开的子菜单和各项状态。`items` 记录文字，分隔线为空字符串。`menuScroll` 和 `submenuScroll` 输出视口边界、`withinViewport`、偏移和最大偏移。`hovered` 输出当前悬停项。`submenuItems` 输出子菜单状态。
+- `inspectMenu` 输出开关、键盘焦点、悬停项（`hovered`）、主菜单（`items`，分隔线为空字符串）与子菜单当前页（`submenuItems`）。`menuScroll` 和 `submenuScroll` 输出边界、`withinViewport`、偏移和最大偏移。优先级页签的 `focus.in` 为 `tab`，`focus.index` 从 0 开始，可用 `clickAnchor` 单击 `menu-tab-序号`。
 - `inspectVitals`：读数指名称以 `vital-` 开头的已记录元素。
 - `inspectText`：检查各可见窗口已排版的文字，仅回答判定为问题的条目，字段见[文字检查的字段](#文字检查的字段)。
 - `dumpRows`：用于核对标题与排序。
@@ -375,38 +377,14 @@
 
 `sections.atTop` 为两页视野顶部所在的分组（`key`）及其顶边高出视野顶边的距离（`above`，保留一位小数），首个分组滚到顶时为负值。视野上方的内容变高或变矮时，页面保持该分组的位置，两项不变。
 
-### 监控与托盘的字段
+### 监控、托盘与历史页字段
 
-`monitors` 为桌面监控与任务栏监控的字段，`tray` 为托盘浮层的字段。
+`monitors`、`tray` 与 `history.pickerState` 导出监控、托盘浮层与历史范围对话框的诊断状态。完整字段定义见 `src-gpui/src/frontend/inspect.rs`（以及 `shell/taskbar.rs` 的投影），常用组摘要如下：
 
-#### 监控
+| 组 | 主要字段 |
+| --- | --- |
+| `monitors` | 格式、读数、溢出、偏移、调整、悬停高亮、名称弹窗与 `desktop.spots` |
+| `tray` | 浮层状态（`adjust`/`cut`/`detail`）、滑移位置（`gliding`/`rect`）与工作区滚动 |
+| `history.pickerState` | 自定义范围对话框状态：`range`、`column`、`picking` 与 `overview` |
 
-`monitors` 中的 `taskbarFormat` 为任务栏监控的数值格式，`taskbarValues` 为按它写出、交给任务栏监控的各项数值，每项读数一组。`taskbarFont` 为保存的任务栏监控字体，默认时为空字符串；字体对话框以 `dialog` 控制的 `{"role":"taskbar"}` 打开。
-
-`monitors.taskbarNames` 为各读数在任务栏上的名称，`taskbarSwapped` 为在任务栏上交换了上下位置的成对速率（读数的保存写法）。`taskbarLabels` 为最近交给任务栏监控的名称，每项读数一组，每个数值一对：标签与参数名称（无参数名称时为空）。`naming` 为组件页打开的名称框：读数 `reading`、标题 `title` 与框中已输入的文字 `typed`，未打开时为 `null`。
-
-`monitors.taskbarCut` 为任务栏监控因空间不足未显示的读数，按读数的顺序，全部显示时为空数组。`monitors.taskbarPanel` 中各读数选项的 `cut` 表示该项已选而未显示。`monitors.desktop.spots` 为桌面监控交给宿主、指针可停留的组数，绘制后应与 `groups` 相同。
-
-`monitors.taskbarOffsets` 为保存的偏移（`tray`、`start`）。`monitors.taskbarAdjust` 为正在调整位置的监控，未在调整时为 `null`。其中 `side`、`whole`、`most` 与 `taskbarReach` 相同，`offset` 为调整中的偏移而非保存的偏移；`cut` 为未显示的读数项数，`moved` 表示调整后偏移已改变。
-
-`monitors.taskbarReach` 为组件页偏移行读到的监控位置，像素均按 100% 缩放计算。其中 `side` 为所在的一侧（`tray` 或 `start`），`vertical` 表示在垂直任务栏上，`offset` 为所在的偏移。`whole` 为读数全部显示的最远偏移，偏移为 0 时也放不下全部读数则为 `null`；`most` 为仍显示一项读数的最远偏移。读取它与组件页绘制偏移行一样，让监控在此后 5 秒内计算这些值，因此首次读取可能为 `null` 或沿用之前的值，经过一次刷新后才是当前的位置；监控不在任务栏上时为 `null`。
-
-`monitors.taskbarLit` 为任务栏监控上次绘制时点亮的部分，未点亮时为 `null`。`target` 为所在块第一项读数的保存写法（“+N”为 `true`），如 CPU 的占用、温度与功耗相邻时停在温度上也为 `cpu`。`rect` 为点亮的范围在监控窗口中的物理像素（左、上、右、下），`parts` 为组成它的各个矩形（两行标签的各行及其间的空隙）。
-
-名称框的输入框在 `formValues` 中为 `taskbarName`。⋯ 的锚点是读数选项的锚点加 `-name`，如 `taskbarMetrics-cpu-cpuTemperature-name`；“恢复默认名称”为 `taskbarName-reset`。
-
-#### 托盘浮层
-
-`tray.adjust` 表示调整位置时的浮动条是否显示。`tray.cut` 表示列出未显示读数的卡片是否显示，`tray.detailMenu` 表示读数卡片中应用的菜单是否打开。`tray.detail` 为读数卡片的内容，未显示时为 `null`。其中有读数 `reading`、设备 `device`、主数值 `figure`、数据项数 `stats`、列出的应用 `listed` 与其余进程数 `rest`。`unknown` 表示缺少进程的磁盘或网络读数，`page` 为**在性能页打开**所转到的设备，指定的网卡未连接时为空，卡片不显示该按钮。
-
-`tray.detail.quiet` 为以状态词代替数值的数据项数，即仅由内核传感器提供而取不到的读数。`tray.detail.sensors` 为三项数据下方的内核传感器说明，未显示时为 `null`。其中 `button` 为按钮转到的设置卡片（`kernelSensors` 或 `privilegedService`，无按钮时为 `null`），`failing` 表示读取失败。
-
-`tray.gliding` 表示卡片正从一块滑向另一块，`tray.rect` 为卡片此刻在屏幕上的位置（物理像素，左、上、右、下）；在动画途中检查时配合 `settle: false`。
-
-`tray.inWork` 表示浮层整个位于所在显示器的工作区内（`taskbarWork` 设定时为设定的工作区）。`tray.cutScrolls` 表示列出未显示读数的卡片中，读数列表因卡片的高度限在工作区内而可以滚动；`tray.cutEnd` 表示该列表已滚到末尾，最后一项读数完整显示在列表与浮层之内。卡片未显示时 `tray.cutScrolls` 与 `tray.cutEnd` 均为 `false`。
-
-`tray.monitorScrolls` 表示任务栏监控的面板因高度限在工作区内，样式与读数部分可以滚动，底部的按钮不随之滚动；面板未显示时为 `false`。
-
-### 历史页的字段
-
-`history.pickerState` 为自定义范围对话框的状态，对话框未打开时为 `null`。`range` 为待应用的范围（毫秒时间戳，起、止），`column` 为范围首日在日历中的列（0 为周一），`picking` 表示已单击首日、等待单击末日，`overview` 表示是否显示 30 天概览与事件。
+`monitors.taskbarReach` 按 100% 缩放像素报告监控位置，首次读取会触发监控此后 5 秒内计算，经一次刷新后为当前值。`monitors.taskbarLit` 报告物理像素高亮区；名称框输入在 `formValues` 中为 `taskbarName`，恢复默认锚点为 `taskbarName-reset`。

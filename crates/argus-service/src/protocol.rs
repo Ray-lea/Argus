@@ -17,6 +17,7 @@ pub enum Operation {
     RestoreTaskManager,
     NetworkSnapshot,
     SensorSnapshot {},
+    MemorySnapshot {},
     DiskSnapshot {},
     DiskDetails {
         index: u32,
@@ -115,6 +116,7 @@ pub enum Reply {
     DiskFailed(argus_core::disk_process::DiskFailure),
     DiskDetails(Box<argus_core::hardware::disk_details::DiskDetails>),
     Sensors(Box<argus_core::hardware::CpuSensors>),
+    Memory(Option<argus_core::hardware::MemorySensors>),
     Handles(argus_core::handles::HandleReport),
     Priority(Priority),
     Error(ActionError),
@@ -157,6 +159,20 @@ impl RpcOperation for NetworkSnapshotOp {
     fn parse_reply(reply: Reply) -> crate::util::Result<Self::Output> {
         match reply {
             Reply::Network(frame) => Ok(frame),
+            _ => Err(crate::util::INCOMPATIBLE),
+        }
+    }
+}
+
+pub(crate) struct MemorySnapshotOp;
+impl RpcOperation for MemorySnapshotOp {
+    type Output = Option<argus_core::hardware::MemorySensors>;
+    fn into_operation(self) -> Operation {
+        Operation::MemorySnapshot {}
+    }
+    fn parse_reply(reply: Reply) -> crate::util::Result<Self::Output> {
+        match reply {
+            Reply::Memory(frame) => Ok(frame),
             _ => Err(crate::util::INCOMPATIBLE),
         }
     }
@@ -298,6 +314,7 @@ impl Operation {
             Self::Ping
             | Self::NetworkSnapshot
             | Self::SensorSnapshot {}
+            | Self::MemorySnapshot {}
             | Self::DiskSnapshot {}
             | Self::RestoreTaskManager => {}
         }

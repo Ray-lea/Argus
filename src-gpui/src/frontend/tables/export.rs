@@ -125,17 +125,30 @@ impl Desktop {
             self.trace.table_csv = Some(serde_json::json!({ "name": name, "content": content }));
             return;
         }
-        let picker = rfd::AsyncFileDialog::new()
-            .set_parent(window)
+        let dialog = rfd::FileDialog::new()
             .add_filter(label("shell.more.csvFile"), &["csv"])
-            .set_file_name(name)
-            .save_file();
+            .set_file_name(name);
+        let Some(picker) = self.start_picker(window, cx, "csv", dialog, true) else {
+            return;
+        };
         cx.spawn(async move |this, cx| {
-            let Some(file) = picker.await else { return };
+            let Some(path) = picker.choose().await else {
+                return;
+            };
+            if this.upgrade().is_none() {
+                return;
+            }
+            let started = std::time::Instant::now();
             let result = cx
                 .background_executor()
-                .spawn(async move { export.save(file.path()) })
+                .spawn(async move { export.save(&path) })
                 .await;
+            log::info!(
+                "csv write returned; success={}; elapsed_ms={}",
+                result.is_ok(),
+                started.elapsed().as_millis()
+            );
+            drop(picker);
             let _ = this.update(cx, |this, cx| {
                 let (kind, key) = match result {
                     Ok(()) => (ToastKind::Success, "shell.more.csvSaved"),

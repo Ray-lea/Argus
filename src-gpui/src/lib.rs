@@ -304,7 +304,11 @@ pub fn run() -> anyhow::Result<()> {
                 move || {
                     let mut collector =
                         argus_core::diagnostics::startup_phase("collector.construct", || {
-                            Collector::new(meta)
+                            if task_manager_start {
+                                Collector::for_task_manager(meta)
+                            } else {
+                                Collector::new(meta)
+                            }
                         });
                     startup_timeline::mark(Step::CollectorBuilt);
                     if !test {

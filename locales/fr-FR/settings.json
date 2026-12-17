@@ -64,8 +64,7 @@
       "error": "Impossible de modifier le paramètre de démarrage : {error}"
     },
     "startPage": {
-      "title": "Page par défaut",
-      "desc": "La page affichée lorsque la fenêtre s’ouvre pour la première fois après le démarrage d’Argus."
+      "title": "Page par défaut"
     },
     "trayPage": {
       "title": "Réouverture depuis la zone de notification",
@@ -153,7 +152,6 @@
   },
   "hotkey": {
     "title": "Afficher ou masquer Argus",
-    "desc": "Fonctionne dans la plupart des programmes.",
     "help": "Appuyez et relâchez une combinaison de touches pour l’enregistrer. Esc annule ; Retour arrière désactive le raccourci.",
     "recording": "Appuyez sur une nouvelle combinaison de touches…",
     "change": "Modifier",
@@ -218,17 +216,18 @@
     "incompatible": "Cliquez sur « Mettre le service à jour » pour installer la version correspondant à Argus et établir la connexion.",
     "install": {
       "title": "Activer le service privilégié ?",
-      "body": "Après l’installation, le compte Windows actuel peut utiliser le service en arrière-plan sans nouvelle autorisation pour :\n· terminer, suspendre ou reprendre les processus de tout utilisateur, sauf les processus système critiques, et régler leur priorité, leur priorité d’I/O, leur priorité mémoire, leurs cœurs du CPU et leur mode d’efficacité ;\n· démarrer, arrêter et supprimer tout service Windows et modifier son type de démarrage, y compris les services des logiciels de sécurité et de Windows Update ;\n· fermer toute connexion IPv4 TCP et consulter les fichiers utilisés, le trafic réseau et les lectures et écritures disque de tous les processus ;\n· consulter l’identité des disques, les attributs SMART et les journaux de santé avec des commandes fixes en lecture seule ;\n· lire les données des capteurs CPU et les vitesses des ventilateurs de la carte mère via des modules fixes lorsque PawnIO est installé.\n\nLes autres programmes exécutés avec des droits standard sous ce compte peuvent aussi utiliser ces opérations, ce qui accorde au compte une partie des droits d’administrateur. Installez le service uniquement sur un compte que vous utilisez personnellement. Il démarre avec Windows. Son installation nécessite une autorisation d’administrateur ; il peut être désinstallé ensuite dans Paramètres.",
+      "body": "Le service en arrière-plan démarre avec Windows et permet au compte Windows actuel, sans nouvelle autorisation, de :\n· terminer, suspendre ou reprendre les processus de tout utilisateur, sauf les processus système critiques, et modifier leur priorité, leurs cœurs du CPU et leur mode d’efficacité ;\n· démarrer, arrêter et supprimer tout service Windows et modifier son type de démarrage, y compris les services des logiciels de sécurité et de Windows Update ;\n· fermer toute connexion IPv4 TCP et consulter les fichiers utilisés, le trafic réseau et les lectures et écritures disque de tous les processus ;\n· consulter, en lecture seule, les données SMART des disques et les capteurs du noyau.\n\nLes autres programmes exécutés sous ce compte peuvent également appeler ce service, ce qui confère des droits d’administrateur partiels ; ne l’installez que sur un compte personnel. L’installation requiert une autorisation d’administrateur et peut être désinstallée à tout moment dans les paramètres.",
       "action": "Installer et activer"
     },
     "uninstall": {
       "title": "Désinstaller le service privilégié ?",
-      "body": "Le Gestionnaire des tâches Windows est d’abord restauré, puis le service en arrière-plan est arrêté et supprimé. Les opérations sur les processus et services système sont ensuite limitées par les droits actuels. La désinstallation nécessite une autorisation d’administrateur.",
-      "bodyNative": "Le service en arrière-plan est arrêté et supprimé. Les opérations sur les processus et services système sont ensuite limitées par les droits actuels. La désinstallation nécessite une autorisation d’administrateur.",
-      "bodyOther": "Le service en arrière-plan est arrêté et supprimé. La configuration des accès au Gestionnaire des tâches effectuée par un autre programme reste inchangée. Les opérations sur les processus et services système sont ensuite limitées par les droits actuels. La désinstallation nécessite une autorisation d’administrateur.",
-      "bodyUnknown": "Si le Gestionnaire des tâches a été remplacé par Argus, le Gestionnaire des tâches Windows est d’abord restauré, puis le service en arrière-plan est arrêté et supprimé. Les opérations sur les processus et services système sont ensuite limitées par les droits actuels. La désinstallation nécessite une autorisation d’administrateur.",
+      "body": "{lead} Les opérations sur les processus et services système sont ensuite limitées par les droits actuels. La désinstallation nécessite une autorisation d’administrateur.",
       "confirm": "Désinstaller le service",
-      "action": "Désinstaller"
+      "action": "Désinstaller",
+      "leadRestore": "Le Gestionnaire des tâches Windows est d’abord restauré, puis le service en arrière-plan est arrêté et supprimé.",
+      "leadNative": "Le service en arrière-plan est arrêté et supprimé.",
+      "leadOther": "Le service en arrière-plan est arrêté et supprimé ; la configuration du Gestionnaire des tâches d’un autre programme reste inchangée.",
+      "leadUnknown": "Si Argus remplace le Gestionnaire des tâches, celui de Windows est d’abord restauré, puis le service en arrière-plan est arrêté et supprimé."
     },
     "start": "Démarrer le service",
     "update": "Mettre le service à jour",
@@ -244,7 +243,7 @@
     "deletePending": "Le service a été désinstallé. Windows termine la suppression une fois fermés les programmes qui l’affichent, comme la console Services ; actualisez l’état pour vérifier. Un redémarrage de Windows la termine également.",
     "repair": {
       "title": "Réparer le service privilégié ?",
-      "body": "L’enregistrement d’autorisation est perdu ; le compte pour lequel le service était autorisé ne peut pas être confirmé. La réparation réinstalle les fichiers du service et autorise le service pour le compte Windows actuel ; si le remplacement du Gestionnaire des tâches est activé, le Gestionnaire des tâches Windows est d’abord restauré.",
+      "body": "L’enregistrement d’autorisation est manquant et le compte initialement autorisé ne peut pas être vérifié. La réparation réinstalle les fichiers du service et l’autorise pour le compte Windows actuel (d’autres programmes de ce compte peuvent aussi l’appeler ; n’effectuez cette opération que sur un compte personnel). Le Gestionnaire des tâches Windows est d’abord restauré s’il était remplacé. Autorisation d’administrateur requise.",
       "confirm": "Réparer et activer",
       "action": "Réparer le service"
     }
@@ -312,15 +311,15 @@
   "data": {
     "intervalDesc": "Des intervalles plus courts donnent des graphiques plus fins mais font que Argus lui-même utilise plus de ressources.",
     "minimized": {
-      "title": "Actualisation lorsque la fenêtre est réduite",
-      "desc": "Un intervalle plus long réduit la consommation en arrière-plan, mais peut retarder l’application des règles aux nouveaux programmes d’un intervalle au maximum. Au-delà de 5 secondes, l’historique est aussi enregistré moins souvent. Tant que le moniteur de bureau ou de barre des tâches est affiché, l’échantillonnage suit la fréquence d’actualisation."
+      "title": "Actualisation lorsque la fenêtre est réduite"
     },
     "tray": {
-      "title": "Actualisation dans la zone de notification",
-      "desc": "Un intervalle plus long réduit la consommation en arrière-plan, mais peut retarder l’application des règles aux nouveaux programmes d’un intervalle au maximum. Au-delà de 5 secondes, l’historique est aussi enregistré moins souvent. Tant que le moniteur de bureau ou de barre des tâches est affiché, l’échantillonnage suit la fréquence d’actualisation."
+      "title": "Actualisation dans la zone de notification"
     },
     "background": {
-      "error": "Impossible d’enregistrer le taux de rafraîchissement : {error}"
+      "error": "Impossible d’enregistrer le taux de rafraîchissement : {error}",
+      "desc": "Un intervalle plus long réduit la charge en arrière-plan, mais retarde les règles pour les nouveaux processus et l’échantillonnage de l’historique.",
+      "fastHint": "Les intervalles inférieurs à 5 secondes augmentent l’utilisation du CPU et la consommation en arrière-plan."
     },
     "releaseHidden": {
       "title": "Libérer la mémoire lorsque la fenêtre est masquée",
@@ -491,9 +490,9 @@
         "other": "Appliqué à {count} processus"
       },
       "denied": {
-        "one": "Accès refusé pour {count} processus. Activez le service privilégié ; les processus protégés peuvent rester inaccessibles",
-        "many": "Accès refusé pour {count} processus. Activez le service privilégié ; les processus protégés peuvent rester inaccessibles",
-        "other": "Accès refusé pour {count} processus. Activez le service privilégié ; les processus protégés peuvent rester inaccessibles"
+        "one": "accès refusé pour {count} processus ; activez le service privilégié",
+        "many": "accès refusé pour {count} processus ; activez le service privilégié",
+        "other": "accès refusé pour {count} processus ; activez le service privilégié"
       },
       "failed": {
         "one": "Impossible d’appliquer la règle à {count} processus. Vérifiez le service privilégié, puis enregistrez à nouveau les règles",
@@ -522,7 +521,6 @@
     "current": "Version actuelle {version} · {build}",
     "detail": {
       "ready": "L’installation nécessite l’autorisation de l’administrateur. Argus se ferme pendant l’installation et redémarre une fois l’opération terminée.",
-      "portable": "La version portable ne se met pas à jour automatiquement. Téléchargez la nouvelle version depuis la page de publication.",
       "downloaded": "Téléchargé {received} depuis {source}.",
       "downloadedOf": "Téléchargé {received} de {total} à partir de {source}.",
       "checked": "Dernière vérification : {time}.",
@@ -605,6 +603,7 @@
     },
     "community": {
       "title": "Commentaires et communauté",
+      "groupTitle": "Groupe QQ (chinois)",
       "desc": "Rejoignez le groupe QQ {group} pour signaler des problèmes, proposer des fonctions ou échanger avec d’autres utilisateurs (en chinois).",
       "join": "Rejoindre le groupe QQ",
       "copy": "Copier le numéro du groupe",
@@ -624,7 +623,6 @@
     },
     "notices": {
       "title": "Composants tiers",
-      "desc": "Composants open source inclus dans Argus, avec leurs licences et mentions de droits d’auteur.",
       "view": "Afficher les avis",
       "dialog": "Avis de tiers"
     },
@@ -659,19 +657,26 @@
       "paused": "Échantillonnage en pause",
       "sensorReadings": "État des capteurs dans l’instantané",
       "row": "{name} : {value}"
+    },
+    "discord": {
+      "title": "Serveur Discord officiel",
+      "join": "Rejoindre le serveur",
+      "link": "lien d’invitation Discord"
     }
   },
   "sensors": {
     "title": "Capteurs du noyau",
-    "desc": "Lit la température du CPU, les fréquences et tensions par cœur, les limites de puissance et la vitesse des ventilateurs de la carte mère. Activez d’abord le service privilégié. L’installation, la mise à jour ou le démarrage du pilote PawnIO nécessite une autorisation d’administrateur. La désactivation arrête la lecture des capteurs du noyau par Argus ; le pilote reste installé.",
+    "desc": "Lit la température du CPU, les fréquences et tensions par cœur, les limites de puissance et les ventilateurs de la carte mère (nécessite le pilote PawnIO ; la désactivation conserve le pilote).",
     "off": "Désactivé ; Les capteurs Windows restent disponibles.",
     "resume": "L’installation de PawnIO est incomplète. Les mesures peuvent aussi manquer dans d’autres applications. Après le redémarrage de Windows, réactivez les capteurs du noyau.",
     "driver": "Site Web PawnIO",
+    "repair": "Réparer le pilote",
     "preparing": "Préparation du pilote. Confirmez la demande d’autorisation d’administrateur si elle apparaît ; la première installation nécessite le téléchargement de fichiers.",
-    "needService": "Installez d’abord le service privilégié, puis activez cette option."
+    "needService": "Installez d’abord le service privilégié, puis activez cette option.",
+    "driverUnavailable": "Pilote PawnIO indisponible ou inaccessible. Cliquez sur « Réparer le pilote » pour le revérifier, le réinstaller ou le démarrer.",
+    "moduleRejected": "PawnIO a rejeté le module de capteur. Cliquez sur « Réparer le pilote » pour vérifier ou mettre à jour le pilote officiel."
   },
   "administrator": {
-    "development": "L’autorisation d’administrateur persistante n’est pas disponible avec le rechargement à chaud de développement. Utilisez une version release.",
     "title": "Exécuter en tant qu’administrateur",
     "allow": "Autoriser l’exécution en tant qu’administrateur",
     "desc": "Autorisez une fois à exécuter Argus en tant qu’administrateur à partir de la connexion, des raccourcis et des points d’entrée Gestionnaire des tâches.",
@@ -682,8 +687,7 @@
     "currentAdmin": "Processus actuel : administrateur",
     "currentStandard": "Processus actuel : autorisations standard",
     "restart": "Argus redémarre après la commutation, en conservant les paramètres et l’historique.",
-    "afterOnboarding": "Après l’autorisation, vous pouvez poursuivre le guide. Argus redémarre avec les droits choisis à la fin du guide.",
-    "standardAccount": "Ce compte n’a pas d’identité d’administrateur, le démarrage automatique de l’administrateur n’est donc pas disponible. Le service privilégié peut effectuer des actions administratives prises en charge."
+    "afterOnboarding": "Après l’autorisation, vous pouvez poursuivre le guide. Argus redémarre avec les droits choisis à la fin du guide."
   },
   "appearance": {
     "scaleTitle": "Échelle de l’interface",
@@ -746,9 +750,7 @@
     }
   },
   "fonts": {
-    "interfaceDesc": "Choisissez la police du texte de l’interface. Elle s’applique dès que vous cliquez sur Appliquer.",
     "monoDesc": "Choisissez la police des chemins, des lignes de commande et des adresses réseau. Seules les polices à chasse fixe sont proposées.",
-    "taskbarDesc": "Choisissez la police du texte du moniteur de barre des tâches. Elle s’applique dès que vous cliquez sur Appliquer.",
     "search": "Rechercher des polices",
     "loading": "Lecture des polices installées…",
     "noMatch": "Aucune police correspondante",
@@ -771,7 +773,7 @@
     "title": "Fichier de configuration",
     "desc": "Exporte les paramètres et les préférences de l’interface dans un fichier afin de les importer sur un autre ordinateur ou après une réinstallation. Argus redémarre après l’importation.",
     "shadcnCompatibility": "Les versions sans le thème « Sombre shadcn » utilisent « Comme Windows » à l’importation de ces paramètres.",
-    "excluded": "N’inclut pas l’historique enregistré, le démarrage à l’ouverture de session, l’exécution en tant qu’administrateur, les capteurs du noyau, l’accès IA, le dossier de l’historique, l’accélération matérielle et le choix de la carte graphique, ni la position à l’écran de la fenêtre et du moniteur de bureau.",
+    "excluded": "N’inclut pas l’historique ni les réglages propres à cet ordinateur (démarrage à l’ouverture de session, autorisations, accès IA, GPU, dossiers et positions des fenêtres).",
     "export": "Exporter…",
     "import": "Importer…",
     "filter": "Configuration Argus",
@@ -794,7 +796,6 @@
     }
   },
   "confirmEnd": {
-    "title": "Confirmer avant de mettre fin à une tâche",
-    "desc": "Désactivé, la fin d'une tâche ou d'une arborescence de processus s'applique immédiatement, sans confirmation."
+    "title": "Confirmer avant de mettre fin à une tâche"
   }
 }

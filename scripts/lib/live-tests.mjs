@@ -113,6 +113,7 @@ export const GROUPS = [
     tests: [
       "activation::pressure_tests::an_unresponsive_topmost_window_does_not_cover_an_explicitly_activated_window",
       "activation::pressure_tests::deactivation_keeps_the_newly_active_normal_window_above_argus",
+      "activation::pressure_tests::deactivation_to_desktop_hosts_keeps_argus_above_the_desktop",
       "activation::pressure_tests::keeping_on_top_outlasts_deactivation_and_ends_when_turned_off",
       "activation::pressure_tests::normal_and_previously_pinned_windows_keep_their_placement_policy",
       "activation::pressure_tests::only_an_ordinary_window_above_covers_argus",

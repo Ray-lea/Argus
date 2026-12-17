@@ -847,7 +847,7 @@ impl Desktop {
         (!pose.settled).then_some(pose.value)
     }
 
-    /// A dialog's title in the display face (`.dialog-title`).
+    /// A dialog's title in `theme::display_font()`.
     pub(in crate::frontend) fn dialog_title(&self, title: impl Into<SharedString>) -> Div {
         div()
             .font_family(theme::display_font())
@@ -857,7 +857,7 @@ impl Desktop {
             .child(title.into())
     }
 
-    /// The footer strip (`.dialog-footer`): a top border on the layer colour.
+    /// The dialog footer strip: a top `Palette::stroke` border on `Palette::layer`.
     pub(in crate::frontend) fn dialog_footer(&self) -> Div {
         div()
             .flex()

@@ -99,14 +99,16 @@ impl Desktop {
             cx.notify();
             return;
         }
-        let picker = rfd::AsyncFileDialog::new()
-            .set_parent(window)
+        let dialog = rfd::FileDialog::new()
             .add_filter(label("settings.transfer.filter"), &["json"])
-            .set_file_name(name)
-            .save_file();
+            .set_file_name(name);
+        let Some(picker) = self.start_picker(window, cx, "config-export", dialog, true) else {
+            return;
+        };
         cx.spawn_in(window, async move |this, cx| {
-            let Some(file) = picker.await else { return };
-            let path = file.path().to_path_buf();
+            let Some(path) = picker.choose().await else {
+                return;
+            };
             let _ = this.update_in(cx, |this, window, cx| {
                 if !this.overlay.busy.insert("configTransfer".into()) {
                     return;
@@ -146,13 +148,15 @@ impl Desktop {
             self.confirm_import_config(imported, window, cx);
             return;
         }
-        let picker = rfd::AsyncFileDialog::new()
-            .set_parent(window)
-            .add_filter(label("settings.transfer.filter"), &["json"])
-            .pick_file();
+        let dialog =
+            rfd::FileDialog::new().add_filter(label("settings.transfer.filter"), &["json"]);
+        let Some(picker) = self.start_picker(window, cx, "config-import", dialog, false) else {
+            return;
+        };
         cx.spawn_in(window, async move |this, cx| {
-            let Some(file) = picker.await else { return };
-            let path = file.path().to_path_buf();
+            let Some(path) = picker.choose().await else {
+                return;
+            };
             let _ = this.update_in(cx, |this, window, cx| {
                 if !this.overlay.busy.insert("configTransfer".into()) {
                     return;

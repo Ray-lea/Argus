@@ -748,6 +748,14 @@ impl Desktop {
                 name,
                 tr!("details.group.count", count = picked.members.len()),
             ])
+        } else if let Some(role) = process
+            .subprocess
+            .as_deref()
+            .filter(|s| s.work_units.is_empty())
+            .and_then(|s| s.role)
+            .and_then(model::subprocess_role_text)
+        {
+            joined([name, role])
         } else {
             name
         };
@@ -774,6 +782,18 @@ impl Desktop {
                 .map(|service| joined([service.display_name.clone(), service.name.clone()]))
                 .collect(),
         ));
+        if !picked.group
+            && let Some(units) = process
+                .subprocess
+                .as_deref()
+                .map(|s| s.work_units.as_slice())
+                .filter(|u| !u.is_empty())
+        {
+            sections.push((
+                heading(tr!("details.tasks", count = units.len())),
+                units.iter().map(|u| u.title.as_ref().to_owned()).collect(),
+            ));
+        }
         if picked.group {
             let mut members = picked.members.clone();
             members.sort_by_key(|m| m.pid);
@@ -783,6 +803,7 @@ impl Desktop {
                     .iter()
                     .map(|member| {
                         joined([
+                            model::subprocess_label(member).unwrap_or_default(),
                             format!("{} {}", label("processes.column.pid.label"), member.pid),
                             columns::ProcessColumn::Cpu
                                 .process_metric(member)

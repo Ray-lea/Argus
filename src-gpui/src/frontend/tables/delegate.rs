@@ -39,6 +39,10 @@ pub(in crate::frontend) struct NativeTable {
     /// for each is ignored. Several can wait: rows picked with the keyboard
     /// are shown at once, each before the table reports the one before.
     pub(super) echo: std::collections::VecDeque<usize>,
+    /// The table emits SelectRow without the click count. Keep the click
+    /// on the selected row until that event, for both row renderers.
+    pub(super) row_click: Option<(usize, ClickEvent, Option<Instant>)>,
+    pressed_at: Option<Instant>,
     /// Cell hints (`tips`): the row under the pointer reports its hinted
     /// parts, read from the list's scroll handle once this render lays out rows.
     pub(super) tips: tips::Tips,
@@ -94,6 +98,8 @@ impl NativeTable {
         Self {
             owner,
             tips,
+            row_click: None,
+            pressed_at: None,
             list: None,
             vertical: None,
             body: None,
@@ -270,9 +276,9 @@ impl TableDelegate for NativeTable {
                 .borrow_mut()
                 .clear();
         }
-        // A search narrows the process list: an accent header with the card's
-        // accent ring (`.workspace.filtered .thead`), rounded into the card's
-        // corner, and the right one too while the details are closed.
+        // When a search filters the process list, tint the header with the
+        // card's accent ring, rounded into the card's top corners (including
+        // the right corner while the details pane is closed).
         let filtered = (self.page == Page::Processes)
             .then(|| self.owner.upgrade())
             .flatten()
@@ -641,8 +647,8 @@ impl TableDelegate for NativeTable {
             .upgrade()
             .map(|owner| owner.read(cx).table_chrome.header_bounds.clone());
         let measured_key = key.clone();
-        // A column the table cannot sort by has a disabled header: no
-        // hover or press fill, and a click does nothing (`.th:disabled`).
+        // Unsortable columns keep a quiet header: no hover or press fill, and
+        // clicking does nothing.
         let sortable = sort_key.is_some();
         // While a column edge is dragged, the headers it passes over stay
         // quiet: no hover fill and no description.
@@ -838,6 +844,18 @@ impl TableDelegate for NativeTable {
             None => tr,
         };
         tr.when_some(refold, |d, refold| d.on_click(refold))
+            .when(self.page == Page::Processes && selected && !picked, |d| {
+                d.on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(|state, _, _, _| {
+                        state.delegate_mut().pressed_at = Some(Instant::now());
+                    }),
+                )
+                .on_click(cx.listener(move |state, event: &ClickEvent, _, _| {
+                    let delegate = state.delegate_mut();
+                    delegate.row_click = Some((index, event.clone(), delegate.pressed_at.take()));
+                }))
+            })
             // A group's heading in its colour (`groups`).
             .when_some(tint, |d, tint| d.bg(tint))
             .when(fresh, |d| d.bg(p.network.opacity(0.15)))

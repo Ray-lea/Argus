@@ -144,9 +144,7 @@ impl Desktop {
                 .range(focus.as_deref(), &order, key, *add),
             Pick::All => self.process.picks.all(focus.as_deref(), &order),
         };
-        // A click that picks is never the first of a click that deselects.
-        self.process.deselect_due = None;
-        self.process.last_select = None;
+        self.process.details_hold = None;
         match &next {
             Some(key) => {
                 self.process.selected.insert(Page::Processes, key.clone());
@@ -323,16 +321,7 @@ impl Desktop {
                 &label("format.missing"),
             );
             let disabled = value.is_none();
-            copies.push(
-                MenuItem::new(
-                    tr!("processes.menu.copyColumn", column = name),
-                    FrontendAction::CopyAs(
-                        value.unwrap_or_default(),
-                        tr!("processes.menu.columnWhat", column = name),
-                    ),
-                )
-                .disabled(disabled),
-            );
+            list_copy::add_column(&mut copies, name, value.unwrap_or_default(), disabled);
         }
         copies.push(MenuItem::separator());
         // Each row's details are put together only if this is chosen.
