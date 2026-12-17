@@ -174,11 +174,12 @@ cargo run -p argus-core --example history --release -- 60        # 记录 60 秒
 cargo run -p argus-core --example history_switch --release -- <历史目录的副本> # 历史页各时间范围（5 分钟至 7 天）按图表宽度查询的耗时
 cargo run -p argus-core --example cpu_identity --release         # CPU 型号、基准频率及其来源、处理器数与 Windows 报告的空闲状态驻留
 cargo run -p argus-core --example process_watch --release        # 用自身启动的辅助进程实测进程观察的记录
+cargo run -p argus-core --example snapshot_trace --release -- record <秒数> <输出文件> # 每秒记录一次快照，匿名后供历史写入回放；改用 check <文件> 校验，keys 列出字段
 cargo run -p argus-service --example sensor_bridge --release     # 传感器快照的序列化耗时、关闭内核传感器时的桥接开销与显卡厂商库的读数
 cargo run -p argus-service --example pawnio_package --release -- <安装包> # 校验 PawnIO 安装包的摘要与 Windows 签名，不运行安装程序
 ```
 
-`pawnio_package` 的参数改为 `--download-check` 时，校验官方下载的安装包。特权服务相关的 `sampling_bridge` 与 `handle_lockers` 见[示例程序](../architecture/privileged-service.md#示例程序)。
+`pawnio_package` 的参数改为 `--download-check` 时，校验官方下载的安装包。特权服务相关的 `sampling_bridge`、`handle_lockers`、`inspect_process`、`network_provider` 与 `admin_startup` 见[示例程序](../architecture/privileged-service.md#示例程序)。
 
 以下各节说明部分示例的参数与输出。
 

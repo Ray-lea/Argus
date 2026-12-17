@@ -712,8 +712,11 @@ gh release delete-asset vX.Y.Z Argus_X.Y.Z_x64-setup.exe
 gh release download vX.Y.W --pattern latest.json --dir rollback
 mv rollback/latest.json rollback/beta.json.next
 gh release upload vX.Y.W rollback/beta.json.next
-gh api repos/Ray-lea/Argus/releases/tags/vX.Y.W --jq '.assets[] | "\(.id) \(.name)"'
-# 按查到的 id 依次把原 beta.json 改为 beta.json.previous、beta.json.next 改为 beta.json，再删除 beta.json.previous
+gh release download vX.Y.W --pattern beta.json.next --output - | cmp - rollback/beta.json.next   # 无输出即相同，再继续
+gh api repos/Ray-lea/Argus/releases/tags/vX.Y.W --jq '.assets[] | "\(.id) \(.name)"'             # 查出各资源的 id
+gh api -X PATCH repos/Ray-lea/Argus/releases/assets/<beta.json 的 id> -f name=beta.json.previous
+gh api -X PATCH repos/Ray-lea/Argus/releases/assets/<beta.json.next 的 id> -f name=beta.json
+gh release delete-asset vX.Y.W beta.json.previous --yes
 curl -sL https://github.com/Ray-lea/Argus/releases/latest/download/beta.json   # 确认 version 已回到 vX.Y.W
 ```
 

@@ -537,6 +537,15 @@ Windows 默认的卸载项权限可包含 Terminal Server User 写权限。执�
 
 `cargo run -p argus-service --example handle_lockers --release -- <绝对路径>` 通过同样的隔离流程打印句柄查询结果，不安装服务或请求提权。回归测试覆盖辅助进程终止、超时续扫、结果保留和按实例合并。
 
+`cargo run -p argus-service --example inspect_process --release` 以普通权限启动查看句柄、文件、模块与线程的辅助进程，查询示例自身并核对结果。
+
+`cargo run -p argus-service --example network_provider --release` 对照各个 ETW 网络来源，记录事件元数据、丢失计数与测试进程的回环字节数，不记录数据内容。
+
+`admin_startup` 是管理员启动传递过程的冒烟测试程序，以 `--release` 构建，会注册计划任务并写入受保护目录。
+
+> [!CAUTION]
+> `admin_startup` 仅在一次性虚拟机中运行，不要在开发机上运行。
+
 ## 诊断传递
 
 宿主按观察到的服务状态变化记录异常停止及退出码。重复查询同一次停止保持原状态，服务重新启动、正常停止或移除后可记录下一次故障。标准权限下本地网络 ETW 因权限不足而转向特权服务的路径记为 INFO；服务侧或管理员环境中的 ETW 启动失败仍记为警告。

@@ -12,11 +12,11 @@
 //! are ignored and restarted in v5 when encountered for today.
 //!
 //! Wire layouts, tags, and quantization bounds live with their implementation
-//! constants in `v5`, `minute_v6`, `quant`, `encoding`, and `minute`, and are
-//! documented end-to-end in `docs/architecture/core/history.md`. Device keys
-//! are built in `catalog` (interface GUIDs for NICs, FNV-1a hashes of hardware
-//! identifiers for disks and GPUs, controller channels for board fans, and
-//! aggregated packs for batteries).
+//! constants in `v5`, `minute_v6`, `quant`, `encoding`, and `minute`;
+//! `docs/architecture/core/history.md` covers the modules, writing, and
+//! maintenance. Device keys are built in `catalog` (interface GUIDs for NICs,
+//! FNV-1a hashes of hardware identifiers for disks and GPUs, controller
+//! channels for board fans, and aggregated packs for batteries).
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::ffi::OsStr;

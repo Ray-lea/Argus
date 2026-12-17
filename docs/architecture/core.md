@@ -45,4 +45,4 @@
 
 ## 示例
 
-`crates/argus-core/examples/` 与 `crates/argus-service/examples/` 下的示例程序用于核对采集行为与耗时，完整清单、运行命令与参数见开发指南的[验证采集数据](../development/README.md#验证采集数据)与特权服务的[示例程序](privileged-service.md#示例程序)。
+`crates/argus-core/examples/` 与 `crates/argus-service/examples/` 下的示例程序用于核对采集行为与耗时。运行命令与参数见开发指南的[验证采集数据](../development/README.md#验证采集数据)，特权服务相关的示例见[示例程序](privileged-service.md#示例程序)。
