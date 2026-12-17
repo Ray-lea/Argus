@@ -18,7 +18,7 @@
 | [`issue-triage.yml`](#issue-triage) | 打开、编辑、标记或关闭 issue 与拉取请求，以及发表评论 | 维护状态标签、执行评论指令、提示缺截图与重复新增的文件 |
 | [`issue-ai.yml`](#issue-ai) | 新建 issue、手动指定编号 | 查重、查找可能的修复提交、推荐领域标签并生成摘要 |
 
-日常提交与普通分支推送前，按改动范围完成相关验证；已覆盖当前改动的结果可复用，纯文档修改核对内容与相关链接即可。正式发布前运行 `start.bat check`，并用 `node scripts/notices.mjs --check` 核对第三方许可声明。
+日常提交与普通分支推送前，按改动范围完成相关验证；已覆盖当前改动的结果可复用，纯文档修改核对内容与相关链接即可。正式发布时，`start.bat check` 的各个步骤与第三方许可声明的核对（`node scripts/notices.mjs --check`）由发布工作流运行，见[发布工作流中的检查](#发布工作流中的检查)。
 
 ### check
 
@@ -356,7 +356,7 @@ pnpm commitlint --message "feat(ui): 新功能"  # 检查一条信息
 > [!IMPORTANT]
 > 第一次发布前，先配置[更新签名密钥](#更新签名密钥)。`resources/app.json` 里没有公钥时，脚本会拒绝发布。
 
-开始前切到 `main`，确保工作区干净、`start.bat check` 通过，并在 CI 上检查 `main`，见[推送标签前在 CI 上检查](#推送标签前在-ci-上检查)。然后按以下步骤创建发布提交与标签：
+开始前切到 `main`，确保工作区干净。完整检查由发布工作流运行，见[发布工作流中的检查](#发布工作流中的检查)。然后按以下步骤创建发布提交与标签：
 
 1. 预览版本号与各语言的发布说明。其他语言的条目没有预先写好时，显示的是待译的草稿。
 
@@ -404,31 +404,11 @@ git push --atomic origin main vX.Y.Z
 
 `release.yml` 完成后，版本出现在 GitHub Releases。
 
-### 推送标签前在 CI 上检查
+### 发布工作流中的检查
 
-推送标签后，`release.yml` 先运行 `check.yml`。此时失败，需要修复后覆盖标签重新发布，见[发布工作流失败时](#发布工作流失败时)。
+推送标签后，`release.yml` 先运行 `check.yml`。它包含 `start.bat check` 的各个步骤、CI 独有的检查项（见 [check](#check)）及英文 Windows / 管理员环境，因此发布前不在本地运行 `start.bat check`，也不另在 CI 上检查 `main`。检查失败时，修复后覆盖标签重新发布，见[发布工作流失败时](#发布工作流失败时)。
 
-`start.bat check` 不覆盖 CI 独有的检查项（见 [check](#check)）及英文 Windows / 管理员环境。因此，运行 `pnpm release` 之前，先在 CI 上检查 `main`：
-
-1. 推送 `main`：
-
-   ```bash
-   git push origin main
-   ```
-
-2. 对 `main` 手动运行 `check.yml`。也可以在 Actions 页面选择 **Check**，对 `main` 运行。
-
-   ```bash
-   gh workflow run check.yml --ref main
-   ```
-
-3. 运行以下命令，选择刚开始的 **Check**，等待检查结束：
-
-   ```bash
-   gh run watch
-   ```
-
-检查通过后，再运行 `pnpm release`。之后的发布提交只改版本号和 `changelog/` 下的更新日志，后者在推送前由 `node scripts/release.mjs verify` 在本地核对。
+发布提交只改版本号和 `changelog/` 下的更新日志，后者在推送前由 `node scripts/release.mjs verify` 在本地核对。
 
 `release.yml` 中带私钥签名、静默安装测试与上传 Release 的步骤只在推送标签后运行，改动后首次运行即正式发布，推送标签后留意其日志。发布完成后，可从 `releases/latest/download/latest.json` 核对版本号、`argus.releaseNotes` 与 `argus.signature`，从同目录的 `latest-v2.json` 核对 `notes` 列出的语言。
 

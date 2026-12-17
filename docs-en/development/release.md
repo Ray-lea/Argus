@@ -18,7 +18,7 @@ The following GitHub Actions workflows handle checks, releases, website deployme
 | [`issue-triage.yml`](#issue-triage) | Opening, editing, labeling, or closing issues and pull requests, plus comments | Maintain status labels, handle slash commands, and flag missing screenshots or overlapping new files |
 | [`issue-ai.yml`](#issue-ai) | New issues, manual dispatch by issue number | Detect duplicates, find likely fix commits, suggest area labels, and generate summaries |
 
-Before routine commits and branch pushes, run verification matching the scope of your changes; results already covering current changes can be reused, and doc-only edits only need content and link checks. Before an official release, run `start.bat check` and verify third-party notices with `node scripts/notices.mjs --check`.
+Before routine commits and branch pushes, run verification matching the scope of your changes; results already covering current changes can be reused, and doc-only edits only need content and link checks. For an official release, the release workflow runs the steps of `start.bat check` and the third-party notices check (`node scripts/notices.mjs --check`); see [Checks in the Release Workflow](#checks-in-the-release-workflow).
 
 ### check
 
@@ -356,7 +356,7 @@ Once preparation is complete, the maintainer confirms the version number and pro
 > [!IMPORTANT]
 > Before the very first release, configure [Update Signing Keys](#update-signing-keys). The release script refuses to proceed if `resources/app.json` lacks a public key.
 
-Switch to `main`, ensure a clean working tree, confirm `start.bat check` passes, and run CI on `main` (see [Checking on CI Before Pushing a Tag](#checking-on-ci-before-pushing-a-tag)). Then create the release commit and tag:
+Switch to `main` and ensure a clean working tree. The release workflow runs the full checks; see [Checks in the Release Workflow](#checks-in-the-release-workflow). Then create the release commit and tag:
 
 1. Preview the version number and per-language release notes (languages without pre-written entries show untranslated drafts):
 
@@ -404,31 +404,11 @@ git push --atomic origin main vX.Y.Z
 
 When `release.yml` finishes, the release is live on GitHub Releases.
 
-### Checking on CI Before Pushing a Tag
+### Checks in the Release Workflow
 
-After pushing a tag, `release.yml` runs `check.yml` first. Failures there require fixing and re-tagging; see [When the Release Workflow Fails](#when-the-release-workflow-fails).
+After pushing a tag, `release.yml` runs `check.yml` first. It covers the steps of `start.bat check`, the CI-only checks (see [check](#check)), and the English Windows / administrator environment, so `start.bat check` is not run locally before a release, and `main` is not checked on CI separately. If the checks fail, fix the problem and re-tag; see [When the Release Workflow Fails](#when-the-release-workflow-fails).
 
-`start.bat check` does not cover CI-only checks (see [check](#check)) or the English Windows / administrator environment. Run CI on `main` before running `pnpm release`:
-
-1. Push `main`:
-
-   ```bash
-   git push origin main
-   ```
-
-2. Manually trigger `check.yml` on `main` (or select **Check** on `main` in Actions):
-
-   ```bash
-   gh workflow run check.yml --ref main
-   ```
-
-3. Watch the run until completion:
-
-   ```bash
-   gh run watch
-   ```
-
-Once CI passes, run `pnpm release`. The resulting release commit touches only version files and `changelog/`, which `node scripts/release.mjs verify` checks locally before push.
+The release commit touches only version files and `changelog/`, which `node scripts/release.mjs verify` checks locally before push.
 
 Private-key signing, silent install tests, and Release upload in `release.yml` run only on tag push, so their first live run after any modification is an official release—monitor their logs closely after pushing the tag. Once published, inspect `releases/latest/download/latest.json` to verify the version, `argus.releaseNotes`, and `argus.signature`, and `latest-v2.json` in the same folder to verify the languages listed in `notes`.
 
