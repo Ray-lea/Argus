@@ -672,6 +672,7 @@
     "coreVr": "Temperatura do VR da GPU",
     "memoryVr": "Temperatura do VR da VRAM",
     "socVr": "Temperatura do VR do SoC",
+    "thermalMargin": "Margem até o limite térmico",
     "fanRatio": "Rotação relativa",
     "activity": "Atividade da VRAM",
     "effective": "Clock efetivo",
@@ -685,7 +686,12 @@
     "pcieWindow": "Taxas médias em 20 ms",
     "noSensors": "Sem leituras dos sensores da GPU.",
     "sensors": "Sensores da GPU",
-    "average": "Potência média (1 s)"
+    "average": "Potência média (1 s)",
+    "slowdownTime": "Tempo de redução de clock",
+    "sinceStart": "Desde que o Argus foi iniciado",
+    "powerCapTime": "Limite de potência",
+    "driverThermalTime": "Limite térmico (driver)",
+    "hardwareThermalTime": "Limite térmico (hardware)"
   },
   "npu": {
     "utilizationChart": "% de utilização",

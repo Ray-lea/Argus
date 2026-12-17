@@ -683,6 +683,7 @@
     "coreVr": "حرارة منظم جهد GPU",
     "memoryVr": "حرارة منظم جهد VRAM",
     "socVr": "حرارة منظم جهد SoC",
+    "thermalMargin": "الهامش حتى حد الحرارة",
     "fanRatio": "نسبة سرعة المروحة",
     "activity": "نشاط ذاكرة الرسومات",
     "effective": "التردد الفعلي",
@@ -696,7 +697,12 @@
     "pcieWindow": "متوسط السرعة خلال 20 مللي ثانية",
     "noSensors": "لا تتوفر قراءات مستشعرات GPU.",
     "sensors": "مستشعرات GPU",
-    "average": "متوسط القدرة خلال ثانية واحدة"
+    "average": "متوسط القدرة خلال ثانية واحدة",
+    "slowdownTime": "مدة خفض التردد",
+    "sinceStart": "منذ بدء Argus",
+    "powerCapTime": "حد الطاقة",
+    "driverThermalTime": "حد الحرارة (برنامج التشغيل)",
+    "hardwareThermalTime": "حد الحرارة (العتاد)"
   },
   "npu": {
     "utilizationChart": "% الاستخدام",

@@ -663,6 +663,7 @@
     "coreVr": "GPU VR sıcaklığı",
     "memoryVr": "VRAM VR sıcaklığı",
     "socVr": "SoC VR sıcaklığı",
+    "thermalMargin": "Sıcaklık sınırına kalan",
     "fanRatio": "Fan hızı oranı",
     "activity": "VRAM etkinliği",
     "effective": "Etkin frekans",
@@ -676,7 +677,12 @@
     "pcieWindow": "20 ms ortalama hızlar",
     "noSensors": "GPU sensör verisi yok.",
     "sensors": "GPU sensörleri",
-    "average": "Ortalama güç (1 sn)"
+    "average": "Ortalama güç (1 sn)",
+    "slowdownTime": "Saat düşürme süresi",
+    "sinceStart": "Argus başlatıldığından beri",
+    "powerCapTime": "Güç sınırı",
+    "driverThermalTime": "Sıcaklık sınırı (sürücü)",
+    "hardwareThermalTime": "Sıcaklık sınırı (donanım)"
   },
   "npu": {
     "utilizationChart": "% Kullanım",

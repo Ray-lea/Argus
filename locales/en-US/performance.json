@@ -663,6 +663,7 @@
     "coreVr": "GPU VR temperature",
     "memoryVr": "VRAM VR temperature",
     "socVr": "SoC VR temperature",
+    "thermalMargin": "Thermal headroom",
     "fanRatio": "Fan speed ratio",
     "activity": "VRAM activity",
     "effective": "Effective clock",
@@ -676,7 +677,12 @@
     "pcieWindow": "Transfer rates averaged over 20 ms",
     "noSensors": "No GPU sensor readings available.",
     "sensors": "GPU sensors",
-    "average": "1 s average power"
+    "average": "1 s average power",
+    "slowdownTime": "Clock slowdown time",
+    "sinceStart": "Since Argus started",
+    "powerCapTime": "Power cap",
+    "driverThermalTime": "Thermal limit (driver)",
+    "hardwareThermalTime": "Thermal limit (hardware)"
   },
   "npu": {
     "utilizationChart": "% Utilization",

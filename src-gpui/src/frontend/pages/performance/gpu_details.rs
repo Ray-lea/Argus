@@ -165,15 +165,19 @@ impl Desktop {
         }
         let mut thermal = Vec::new();
         for (key, temp) in [
+            // The overview has the temperature; here it stands beside the
+            // readings it is compared with.
             (
                 "temperature",
-                gpu.temperature.filter(|_| d.hotspot_c.is_some()),
+                gpu.temperature
+                    .filter(|_| d.hotspot_c.is_some() || d.thermal_margin_c.is_some()),
             ),
             ("hotspot", d.hotspot_c),
             ("vramTemp", d.memory_c),
             ("coreVr", d.core_vr_c),
             ("memoryVr", d.memory_vr_c),
             ("socVr", d.soc_vr_c),
+            ("thermalMargin", d.thermal_margin_c),
         ] {
             if let Some(v) = temp {
                 thermal.push(reading(key, v, 1, "°C"))
@@ -279,6 +283,24 @@ impl Desktop {
         }
         if let Some(row) = policy_row {
             cards.push(self.card_frame(false).child(row).into_any_element());
+        }
+        if let Some(slowdown) = d.slowdown {
+            let times = [
+                ("powerCapTime", slowdown.power_cap),
+                ("driverThermalTime", slowdown.software_thermal),
+                ("hardwareThermalTime", slowdown.hardware_thermal),
+                ("brake", slowdown.power_brake),
+            ]
+            .into_iter()
+            .filter_map(|(key, seconds)| Some(reading(key, seconds?, 1, "s")))
+            .collect::<Vec<_>>();
+            cards.push(self.card(
+                label("performance.gpu.slowdownTime"),
+                None,
+                Some(label("performance.gpu.sinceStart")),
+                false,
+                grid(times, width),
+            ));
         }
         let mut link = Vec::new();
         let connection = match (d.generation, d.lanes) {

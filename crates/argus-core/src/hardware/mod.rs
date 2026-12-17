@@ -41,7 +41,7 @@ pub use cpu::cpu_info;
 pub use cpu::{CpuInfo, CpuThread};
 pub use disk::{DiskInfo, DiskStats};
 pub use gpu::{DirectXInfo, GpuInfo, GpuStats, GpuUtilSource};
-pub use gpu_details::{GpuDetails, GpuPolicy};
+pub use gpu_details::{GpuDetails, GpuPolicy, GpuSlowdown};
 pub use kernel_sensors::{
     BoardMetric, BoardMetricKind, CcdTemperature, CoreTemperature, CpuCoreSensors, CpuFanReading,
     CpuLimitReason, CpuLimitStatus, CpuMetric, CpuMetricKind, CpuSensorSource, CpuSensors,

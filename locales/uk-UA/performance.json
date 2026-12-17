@@ -673,6 +673,7 @@
     "coreVr": "Температура VR GPU",
     "memoryVr": "Температура VR пам’яті",
     "socVr": "Температура VR SoC",
+    "thermalMargin": "Запас до температурної межі",
     "fanRatio": "Відносна швидкість вентилятора",
     "activity": "Активність відеопам’яті",
     "effective": "Ефективна частота",
@@ -686,7 +687,12 @@
     "pcieWindow": "Середні швидкості за 20 мс",
     "noSensors": "Немає показів датчиків GPU.",
     "sensors": "Датчики GPU",
-    "average": "Середня потужність за 1 с"
+    "average": "Середня потужність за 1 с",
+    "slowdownTime": "Час зниження частоти",
+    "sinceStart": "Від запуску Argus",
+    "powerCapTime": "Межа потужності",
+    "driverThermalTime": "Температурна межа (драйвер)",
+    "hardwareThermalTime": "Температурна межа (апаратна)"
   },
   "npu": {
     "utilizationChart": "% використання",

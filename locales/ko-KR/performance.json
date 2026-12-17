@@ -648,6 +648,7 @@
     "coreVr": "GPU 전원부 온도",
     "memoryVr": "VRAM 전원부 온도",
     "socVr": "SoC 전원부 온도",
+    "thermalMargin": "온도 한계까지 여유",
     "fanRatio": "팬 속도 비율",
     "activity": "VRAM 활동률",
     "effective": "유효 클럭",
@@ -661,7 +662,12 @@
     "pcieWindow": "20 ms 평균 전송 속도",
     "noSensors": "GPU 센서 값이 없습니다.",
     "sensors": "GPU 센서",
-    "average": "1초 평균 전력"
+    "average": "1초 평균 전력",
+    "slowdownTime": "클럭 제한 시간",
+    "sinceStart": "Argus 시작 이후",
+    "powerCapTime": "전력 한도",
+    "driverThermalTime": "온도 제한(드라이버)",
+    "hardwareThermalTime": "온도 제한(하드웨어)"
   },
   "npu": {
     "utilizationChart": "사용률 %",

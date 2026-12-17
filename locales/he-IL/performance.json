@@ -668,6 +668,7 @@
     "coreVr": "טמפרטורת וסת GPU",
     "memoryVr": "טמפרטורת וסת VRAM",
     "socVr": "טמפרטורת וסת SoC",
+    "thermalMargin": "מרווח עד מגבלת הטמפרטורה",
     "fanRatio": "יחס מהירות מאוורר",
     "activity": "פעילות VRAM",
     "effective": "תדר אפקטיבי",
@@ -681,7 +682,12 @@
     "pcieWindow": "מהירות ממוצעת במשך 20 מ״ש",
     "noSensors": "אין נתוני חיישני GPU.",
     "sensors": "חיישני GPU",
-    "average": "הספק ממוצע בשנייה"
+    "average": "הספק ממוצע בשנייה",
+    "slowdownTime": "זמן הורדת תדר",
+    "sinceStart": "מאז הפעלת Argus",
+    "powerCapTime": "מגבלת הספק",
+    "driverThermalTime": "מגבלת טמפרטורה (מנהל התקן)",
+    "hardwareThermalTime": "מגבלת טמפרטורה (חומרה)"
   },
   "npu": {
     "utilizationChart": "% ניצול",

@@ -648,6 +648,7 @@
     "coreVr": "GPU 供电温度",
     "memoryVr": "显存供电温度",
     "socVr": "SoC 供电温度",
+    "thermalMargin": "距温度上限",
     "fanRatio": "风扇转速比例",
     "activity": "显存活动率",
     "effective": "有效频率",
@@ -661,7 +662,12 @@
     "pcieWindow": "收发速率为 20 ms 均值",
     "noSensors": "暂无可用的 GPU 传感器读数。",
     "sensors": "显卡传感器",
-    "average": "1 秒平均功耗"
+    "average": "1 秒平均功耗",
+    "slowdownTime": "限频时长",
+    "sinceStart": "本次运行期间",
+    "powerCapTime": "功耗上限",
+    "driverThermalTime": "温度限制（驱动）",
+    "hardwareThermalTime": "温度限制（硬件）"
   },
   "npu": {
     "utilizationChart": "利用率 %",

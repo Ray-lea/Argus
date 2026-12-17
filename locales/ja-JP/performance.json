@@ -660,6 +660,7 @@
     "coreVr": "GPU 電源温度",
     "memoryVr": "VRAM 電源温度",
     "socVr": "SoC 電源温度",
+    "thermalMargin": "温度上限までの余裕",
     "fanRatio": "ファン回転数比",
     "activity": "VRAM アクティビティ",
     "effective": "実効クロック",
@@ -673,7 +674,12 @@
     "pcieWindow": "送受信速度は 20 ms 平均",
     "noSensors": "GPU センサーの値を取得できません。",
     "sensors": "GPU センサー",
-    "average": "平均電力（1 秒）"
+    "average": "平均電力（1 秒）",
+    "slowdownTime": "クロック制限時間",
+    "sinceStart": "Argus の起動以降",
+    "powerCapTime": "電力上限",
+    "driverThermalTime": "温度制限（ドライバー）",
+    "hardwareThermalTime": "温度制限（ハードウェア）"
   },
   "npu": {
     "utilizationChart": "使用率（%）",
