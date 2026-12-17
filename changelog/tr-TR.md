@@ -4,7 +4,7 @@
 
 Her Argus sürümündeki kullanıcının görebileceği değişiklikler. Sürümler [Anlamsal Sürümleme](https://semver.org/) kurallarına uyar. Bu dosya, [Basitleştirilmiş Çince değişiklik günlüğünden](zh-CN.md) madde madde çevrilmiştir.
 
-## [0.9.1] - 2026-12-17
+## [0.9.1](https://github.com/Ray-lea/Argus/compare/v0.9.0...v0.9.1) - 2026-12-17
 
 ### Düzeltmeler
 
