@@ -4,7 +4,7 @@
 
 Argus 各版本的用户可见变更。版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)；本文件由 `pnpm release` 根据 [Conventional Commits](https://www.conventionalcommits.org/zh-hans/v1.0.0/) 提交信息生成，发布说明取自对应条目，其他语言的版本由本文件逐条翻译而来。
 
-## [0.9.0] - 2026-12-17
+## [0.9.0](https://github.com/Ray-lea/Argus/compare/v0.8.0...v0.9.0) - 2026-12-17
 
 v0.9.0 在性能页新增内存与 GPU 详情，可按插槽对比内存参数、查看实时内存时序与温度，以及显卡传感器、功耗曲线、限频时长与 PCIe 链路。磁盘详情支持读取 USB 连接模式与部分 USB 硬盘盒中 NVMe 硬盘的健康信息。进程页新增进程检查窗口、混合架构处理器的 CPU 核心（CPU 集）设置、关注的进程、浏览器子进程任务描述，并在按应用视图中列出任务栏窗口。
 

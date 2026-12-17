@@ -4,7 +4,7 @@
 
 Für Benutzer sichtbare Änderungen der einzelnen Argus-Versionen. Die Versionsnummern folgen der [semantischen Versionierung](https://semver.org/lang/de/). Diese Datei ist eine Übersetzung des [vereinfachten chinesischen Änderungsprotokolls](zh-CN.md) und entspricht ihm Eintrag für Eintrag.
 
-## [0.9.0] - 2026-12-17
+## [0.9.0](https://github.com/Ray-lea/Argus/compare/v0.8.0...v0.9.0) - 2026-12-17
 
 Version v0.9.0 ergänzt auf der Leistungsseite Detailansichten für Arbeitsspeicher und GPU. Damit lassen sich Speichermodule je Steckplatz vergleichen sowie aktuelle RAM-Timings und Temperaturen, GPU-Sensoren, Leistungskurven, Taktdrosselungsdauern und die PCIe-Verbindung einsehen. Die Datenträgerdetails lesen den USB-Verbindungsmodus sowie Zustandsdaten von NVMe-Laufwerken in ausgewählten USB-Gehäusen aus. Auf der Prozessseite kommen ein Fenster zur Prozessuntersuchung, die Auswahl von CPU-Kernen (CPU-Sets) auf Prozessoren mit Hybridarchitektur, gemerkte Prozesse und Aufgabenbeschreibungen für Browser-Unterprozesse hinzu; in der Ansicht „Apps“ werden außerdem Taskleistenfenster aufgeführt.
 

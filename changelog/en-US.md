@@ -4,7 +4,7 @@
 
 User-visible changes in each Argus release. Versions follow [Semantic Versioning](https://semver.org/). This file is translated from the [Simplified Chinese changelog](zh-CN.md), entry for entry.
 
-## [0.9.0] - 2026-12-17
+## [0.9.0](https://github.com/Ray-lea/Argus/compare/v0.8.0...v0.9.0) - 2026-12-17
 
 v0.9.0 adds memory and GPU details on Performance to compare memory specifications by slot and view live memory timings and temperatures, alongside GPU sensors, power curves, clock slowdown time and PCIe link status. Disk details now report USB connection modes and NVMe drive health inside supported USB enclosures. Processes adds a process inspector window, CPU core (CPU Set) assignment on hybrid processors, featured processes and task descriptions for browser subprocesses, and lists taskbar windows in the Apps view.
 

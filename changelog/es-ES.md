@@ -4,7 +4,7 @@
 
 Cambios visibles para el usuario en cada versión de Argus. La numeración sigue el [versionado semántico](https://semver.org/lang/es/). Este archivo es una traducción del [registro de cambios en chino simplificado](zh-CN.md), con correspondencia entrada por entrada.
 
-## [0.9.0] - 2026-12-17
+## [0.9.0](https://github.com/Ray-lea/Argus/compare/v0.8.0...v0.9.0) - 2026-12-17
 
 La versión v0.9.0 incorpora vistas detalladas de memoria y GPU en Rendimiento para comparar parámetros de memoria por ranura y consultar las temporizaciones y temperaturas de la memoria en tiempo real, así como los sensores de GPU, las curvas de potencia, el tiempo de reducción de reloj y el enlace PCIe. Los detalles de disco muestran el modo de conexión USB y leen los datos de estado de unidades NVMe en determinadas cajas USB. Procesos añade una ventana para inspeccionar procesos, la selección de núcleos de CPU (conjuntos de CPU) en procesadores híbridos, procesos destacados, descripciones de tareas de subprocesos del navegador y filas para las ventanas de la barra de tareas en la vista «Aplicaciones».
 

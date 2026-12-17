@@ -4,7 +4,7 @@
 
 Her Argus sürümündeki kullanıcının görebileceği değişiklikler. Sürümler [Anlamsal Sürümleme](https://semver.org/) kurallarına uyar. Bu dosya, [Basitleştirilmiş Çince değişiklik günlüğünden](zh-CN.md) madde madde çevrilmiştir.
 
-## [0.9.0] - 2026-12-17
+## [0.9.0](https://github.com/Ray-lea/Argus/compare/v0.8.0...v0.9.0) - 2026-12-17
 
 v0.9.0, Performans sayfasına bellek ve GPU ayrıntı görünümlerini ekler; bellek parametrelerini yuva bazında karşılaştırmayı, anlık bellek zamanlamalarını ve sıcaklıklarını, ayrıca GPU sensörlerini, güç eğrilerini, saat düşürme süresini ve PCIe bağlantısını izlemeyi sağlar. Disk ayrıntıları artık USB bağlantı modunu ve belirli USB disk kutularındaki NVMe sürücülerinin sağlık verilerini okur. İşlemler sayfasına işlem inceleme penceresi, hibrit mimarili işlemciler için CPU çekirdekleri (CPU kümeleri) seçimi, öne çıkan işlemler, tarayıcı alt işlemi görev açıklamaları ve “Uygulamalar” görünümünde görev çubuğu penceresi satırları eklendi.
 
