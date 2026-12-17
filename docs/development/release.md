@@ -430,7 +430,7 @@ git push --atomic origin main vX.Y.Z
 
 检查通过后，再运行 `pnpm release`。之后的发布提交只改版本号和 `changelog/` 下的更新日志，后者在推送前由 `node scripts/release.mjs verify` 在本地核对。
 
-`release.yml` 中带私钥签名、静默安装测试与上传 Release 的步骤只在推送标签后运行，改动后首次运行即正式发布，推送标签后留意其日志。发布完成后，可从 `releases/latest/download/latest.json` 核对版本号、`argus.releaseNotes` 与 `argus.signature`。
+`release.yml` 中带私钥签名、静默安装测试与上传 Release 的步骤只在推送标签后运行，改动后首次运行即正式发布，推送标签后留意其日志。发布完成后，可从 `releases/latest/download/latest.json` 核对版本号、`argus.releaseNotes` 与 `argus.signature`，从同目录的 `latest-v2.json` 核对 `notes` 列出的语言。
 
 ### 本地核对的内容
 
@@ -507,8 +507,10 @@ GitHub Release 包含以下文件：
 | --- | --- |
 | `Argus_<版本>_x64-setup.exe`、`Argus_<版本>_arm64-setup.exe` | x64 与 ARM64 的 NSIS 安装程序，见[安装程序](#安装程序) |
 | `Argus_<版本>_x64.exe`、`Argus_<版本>_arm64.exe` | x64 与 ARM64 的免安装版主程序，即对应架构的 `argus.exe` |
-| `SHA256SUMS.txt` | 上述四个发布文件的 SHA-256，可用 `sha256sum -c SHA256SUMS.txt` 校验 |
-| `latest.json`、`beta.json` | 应用内更新的双架构清单（含 `windows-x86_64` 与 `windows-aarch64`），只在稳定版上，见[更新通道](#更新通道) |
+| `SHA256SUMS.txt` | 上述安装程序、免安装版与下面各语言更新内容文件的 SHA-256，可用 `sha256sum -c SHA256SUMS.txt` 校验 |
+| `release-notes.<语言>.json` | 各语言签名的更新内容，0.9.0 及之后的应用按界面语言下载其一，见[更新内容的签名](#更新内容的签名) |
+| `latest.json`、`beta.json` | 应用内更新的双架构清单（含 `windows-x86_64` 与 `windows-aarch64`），附带更新内容，供 0.8.0 及之前的应用读取；只在稳定版上，见[更新通道](#更新通道) |
+| `latest-v2.json`、`beta-v2.json` | 0.9.0 及之后的应用读取的清单，不附更新内容，只列出各语言的更新内容文件；只在稳定版上 |
 
 带预发布后缀的版本标记为 Pre-release。
 
@@ -546,13 +548,23 @@ GitHub Release 正文还包含中英文[代码签名策略](../../README.md#code
 
 更新对话框显示的更新内容同样签名，发布工作流依次执行：
 
-1. `node scripts/release.mjs release-notes <版本> release-notes.json` 写出更新内容的 JSON（不带私钥的步骤）。
-2. 签名步骤运行 `argus-update-signer <版本> <文件>`，与安装包一起用同一私钥签名，并把版本号写进可信注释。
-3. `check-signature` 校验签名（不带私钥的步骤）。
+1. `node scripts/release.mjs release-notes <版本> <目录>` 在目录中写出更新内容的 JSON（不带私钥的步骤）。
+2. 签名步骤运行 `argus-update-signer <版本> <文件…>`，与安装包一起用同一私钥为目录中的每个文件签名，并把版本号写进可信注释。
+3. `check-signature` 逐个校验签名（不带私钥的步骤）。
+4. `node scripts/release.mjs notes-envelopes <版本> <目录> <输出目录>` 把各语言的文件连同签名写成发布用的 `release-notes.<语言>.json`。
 
-JSON 包含该版本及之前最近 15 个版本的 `changelog/zh-CN.md` 条目。每个条目以 `translations` 按语言标签附上其他语言同一版本的译文：仍是草稿的译文不附。总大小超过应用接受的 512 KiB 时，省略较早的版本。
+目录中有两类文件：
 
-应用只显示验签通过且版本号一致的更新内容，并按界面语言选用译文。缺少对应译文时，繁体中文界面显示简体中文，其他语言显示英文；英文也缺少时显示中文。
+| 文件 | 读者 | 内容 |
+| --- | --- | --- |
+| `release-notes.json` | 0.8.0 及之前的应用，经 `latest.json`、`beta.json` 的 `argus` | 简体中文条目，附繁体中文、英文的完整译文与其他语言的概要；不超过 512 KiB |
+| `release-notes.<语言>.json` | 0.9.0 及之后的应用，按界面语言下载 | 一种语言的完整条目，最多 15 个版本；不超过 4 MiB |
+
+`release-notes.json` 的条目取自 `changelog/zh-CN.md`，以 `translations` 按语言标签附上译文。繁体中文与英文附完整译文。其他语言只附概要：条目开头的说明，加上“不兼容变更”“升级说明”“已知问题”等必读小节，末尾链接到官网与 GitHub Release 上的完整更新日志。总大小超过旧版应用接受的 512 KiB 时，省略较早的版本。
+
+`release-notes.<语言>.json` 的 `locale` 为语言标签，每个条目已按下文的规则回退，不再附 `translations`。更新日志中的每种语言都有自己的文件；仍是草稿的译文不采用。`verify` 在打标签前即核对两类文件的大小。
+
+应用只显示验签通过、版本号一致且语言与所下载文件相符的更新内容，并按界面语言选用译文。缺少对应译文时，繁体中文界面显示简体中文，其他语言显示英文；英文也缺少时显示中文。0.9.0 及之后的应用先请求界面语言的文件，清单未列出该语言时依次改用简体中文、英文。更新内容文件与安装包从同一线路下载，接受不超过 8 MiB 的文件；下载或验签失败时更新对话框不显示更新内容，不影响检查与安装。
 
 ### 后量子签名
 
@@ -611,7 +623,9 @@ ML-DSA 的实现 `ml-dsa` 尚未经过审计，固定在确切的版本号上。
 
 发布工作流在上传 Release 之前运行 `node scripts/update-acceptance.mjs`（`accept` 任务，x64 与 ARM64 各一次）。脚本先运行新构建的 `argus.exe --argus-verify-update <清单> <文件夹>`，按程序内置的公钥核对清单中的每个安装包与更新内容。列有后量子公钥时，这项检查要求 ML-DSA 签名通过，与客户端是否只记录结果无关。
 
-随后，脚本读取已发布的 `latest.json` 与 `beta.json`，下载这些版本的免安装 EXE，用它们做同样的检查。0.7.0 及之前的版本没有这条命令，只校验 Minisign 签名，脚本跳过它们，不下载也不运行。任一检查不通过时，工作流不发布 Release。
+`--split <清单>` 另给出 `latest-v2.json`，新构建同样核对它及其列出的每个 `release-notes.<语言>.json`。
+
+随后，脚本读取已发布的 `latest.json` 与 `beta.json`，下载这些版本的免安装 EXE，用它们做同样的检查；0.9.0 及之后的版本（含其预发布版本）还核对 `latest-v2.json`。0.7.0 及之前的版本没有这条命令，只校验 Minisign 签名，脚本跳过它们，不下载也不运行。任一检查不通过时，工作流不发布 Release。
 
 `SHA256SUMS.txt` 与 EXE 来自同一个 Release，能替换 EXE 的人也能替换它。因此运行已发布的 EXE 之前，脚本还要求以下各项全部成立，否则该版本记为失败，不运行它：
 
@@ -621,9 +635,11 @@ ML-DSA 的实现 `ml-dsa` 尚未经过审计，固定在确切的版本号上。
 
 ## 更新通道
 
-GitHub 上最新稳定版的 Release 提供 `releases/latest/download/latest.json`（稳定版）与同目录的 `beta.json`（测试版）。官网在 `update.argustask.com` 提供对应清单，发布流程校验版本与签名。
+GitHub 上最新稳定版的 Release 提供 `releases/latest/download/latest.json`（稳定版）与同目录的 `beta.json`（测试版）。0.9.0 起另有 `latest-v2.json` 与 `beta-v2.json`：内容相同，只是不附更新内容，改为列出各语言的更新内容文件，检查更新时下载量不随语言数增长。0.9.0 及之后的应用先读取 `-v2` 清单，该地址返回 404 时（例如回退到 0.9.0 之前的稳定版）改读原清单。
 
-发布稳定版时，两份清单都指向这个版本，随 Release 一起上传。发布预发布版本时，只把 `beta.json` 改为指向它，替换当前最新的稳定版 Release 上的 `beta.json`，见[测试版清单的写入](#测试版清单的写入)。
+官网在 `update.argustask.com` 提供对应清单，并在 `dl.argustask.com/v<版本>/` 提供各语言的更新内容文件，发布流程校验版本与签名。
+
+发布稳定版时，四份清单都指向这个版本，随 Release 一起上传。发布预发布版本时，只把 `beta.json` 与 `beta-v2.json` 改为指向它，替换当前最新的稳定版 Release 上的同名清单，见[测试版清单的写入](#测试版清单的写入)。
 
 选择稳定版通道的客户端不接受预发布版本：某条线路的 `latest.json` 给出带预发布后缀的版本时（例如误送了测试版清单），无论该版本高于、等于还是低于已安装版本，都视为该线路检查失败，不按“已是最新版本”处理。**下载线路**为**自动**时继续尝试其他线路；已下载的更新不因误送而撤下。启动时也不恢复稳定版通道下缓存的预发布版本。
 
@@ -631,17 +647,24 @@ GitHub 上最新稳定版的 Release 提供 `releases/latest/download/latest.jso
 
 ### 测试版清单的写入
 
-`release.yml` 仅对 `publish` 任务设置 `release-publication` 并发组（`queue: max`），保证各标签串行发布而不互相取消。发布测试版前，工作流比对当前 `beta.json` 与最新稳定版的 SemVer，仅更高版本才覆盖。
+`release.yml` 仅对 `publish` 任务设置 `release-publication` 并发组（`queue: max`），保证各标签串行发布而不互相取消。发布测试版前，工作流比对当前 `beta.json` 与最新稳定版的 SemVer，仅更高版本才覆盖。`beta-v2.json` 随后按同样的规则单独写入。
 
-`scripts/publish-beta.mjs` 通过临时名两段改名原子切换 `beta.json`：先上传 `beta.json.next`，再依次将原清单改名为 `beta.json.previous`、新清单改名为 `beta.json`，最后删除旧清单。若改名中断，下次运行自动按 `beta.json.previous` 或有效 `beta.json.next` 恢复。
+`scripts/publish-beta.mjs <清单> [beta.json | beta-v2.json]` 通过临时名两段改名原子切换指定的清单，默认为 `beta.json`。以 `beta.json` 为例：先上传 `beta.json.next`，再依次将原清单改名为 `beta.json.previous`、新清单改名为 `beta.json`，最后删除旧清单。若改名中断，下次运行自动按 `beta.json.previous` 或有效 `beta.json.next` 恢复。
 
-写入失败时可取 `release-publication` 制品中的 `manifest.json`，在设置 `GH_TOKEN` 与 `GITHUB_REPOSITORY` 后运行 `node scripts/publish-beta.mjs manifest.json` 补写。
+`beta-v2.json` 的临时名同样加 `.next`、`.previous` 后缀。最新稳定版早于 0.9.0、没有 `beta-v2.json` 时（例如撤回后回到旧版），跳过这份清单并给出警告。
+
+写入失败时可取 `release-publication` 制品中的 `manifest.json` 与 `manifest-v2.json`，设置 `GH_TOKEN` 与 `GITHUB_REPOSITORY` 后补写：
+
+```bash
+node scripts/publish-beta.mjs manifest.json
+node scripts/publish-beta.mjs manifest-v2.json beta-v2.json
+```
 
 ### 清单的内容
 
 清单由 `node scripts/release.mjs manifest` 生成，包含 `version`、`pub_date` 与按目标平台列出的 `platforms`（安装包地址与签名）。
 
-`argus.releaseNotes` 与 `argus.signature` 是签名的更新内容原文及其签名，见[更新内容的签名](#更新内容的签名)。更新对话框只读这两项。
+`argus.releaseNotes` 与 `argus.signature` 是签名的更新内容原文及其签名，见[更新内容的签名](#更新内容的签名)。0.8.0 及之前的更新对话框只读这两项。`-v2` 清单（`manifest --split-notes <目录>`）没有 `argus`，改有 `notes`：按优先顺序列出发布了 `release-notes.<语言>.json` 的语言标签。
 
 `resources/app.json` 列有后量子公钥时，`platforms` 的每一项与 `argus` 另有 `pqSignature`，即对应文件的 ML-DSA 签名，见[后量子签名](#后量子签名)。旧版客户端忽略这个字段；这个字段不是字符串时，客户端按缺少后量子签名处理，不影响同一项的其他内容。
 
@@ -677,7 +700,7 @@ GitHub 上最新稳定版的 Release 提供 `releases/latest/download/latest.jso
    curl -sL https://github.com/Ray-lea/Argus/releases/latest/download/latest.json   # version 应为上一个版本
    ```
 
-GitHub 的最新稳定版不包括 Pre-release，`releases/latest/download/` 随之指向上一个稳定版的 `latest.json` 与 `beta.json`。旧版本检查时得到“已是最新版本”。
+GitHub 的最新稳定版不包括 Pre-release，`releases/latest/download/` 随之指向上一个稳定版的各份清单。旧版本检查时得到“已是最新版本”。上一个稳定版早于 0.9.0、没有 `-v2` 清单时，0.9.0 及之后的应用得到 404 后改读 `latest.json`，同样回到上一个版本。
 
 ### 已下载的更新
 
@@ -719,6 +742,8 @@ gh api -X PATCH repos/Ray-lea/Argus/releases/assets/<beta.json.next 的 id> -f n
 gh release delete-asset vX.Y.W beta.json.previous --yes
 curl -sL https://github.com/Ray-lea/Argus/releases/latest/download/beta.json   # 确认 version 已回到 vX.Y.W
 ```
+
+`vX.Y.W` 有 `latest-v2.json` 时，以它为源，把以上命令中的 `latest.json`、`beta.json` 换成 `latest-v2.json`、`beta-v2.json` 再执行一遍。
 
 此后，[已下载的更新](#已下载的更新)与[同步镜像与代理](#同步镜像与代理)同样适用于测试版通道。
 

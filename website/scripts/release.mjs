@@ -45,7 +45,8 @@ export function readChecksums(text, names) {
   return checksums;
 }
 
-async function response(url) {
+// With `optional`, a 404 gives null instead of failing.
+async function response(url, optional = false) {
   for (let attempt = 0; attempt < 3; attempt++) {
     let res;
     try {
@@ -60,6 +61,7 @@ async function response(url) {
     if (res?.ok) return res;
     if (res) {
       await res.body?.cancel();
+      if (optional && res.status === 404) return null;
       if (attempt === 2 || (res.status !== 429 && res.status < 500))
         throw Error(`${res.status} fetching ${url}`);
     }
@@ -67,17 +69,23 @@ async function response(url) {
   }
 }
 
-async function smallText(url) {
-  const res = await response(url);
+// Null for a 404 when `optional`.
+async function smallText(url, { limit = 2 * 1024 * 1024, optional = false } = {}) {
+  const res = await response(url, optional);
+  if (!res) return null;
   const parts = [];
   let length = 0;
   for await (const part of res.body) {
     length += part.length;
-    if (length > 2 * 1024 * 1024) throw Error(`Metadata exceeds 2 MiB: ${url}`);
+    if (length > limit) throw Error(`Metadata exceeds ${limit} bytes: ${url}`);
     parts.push(part);
   }
   return Buffer.concat(parts).toString("utf8");
 }
+
+// The app's own limit on a notes file (MAX_NOTES_FILE_BYTES in src-gpui/src/updater.rs).
+const notesFileLimit = 8 * 1024 * 1024;
+const localePattern = /^[a-z]{2,3}-[A-Z]{2}$/;
 
 async function artifact(url, path, expected) {
   try {
@@ -186,6 +194,16 @@ export async function buildRelease(root, cache, downloads, feeds) {
   );
   if (manifests.latest.version !== stableVersion)
     throw Error("Stable release and manifest disagree");
+  // The manifests 0.9.0 and later read, which list the notes by language
+  // instead of carrying them; releases before 0.9.0 have none.
+  const split = Object.fromEntries(
+    await Promise.all(
+      ["latest", "beta"].map(async (channel) => {
+        const text = await smallText(`${repo}/releases/download/${tag}/${channel}-v2.json`, { optional: true });
+        return [channel, text === null ? null : JSON.parse(text)];
+      }),
+    ),
+  );
   const versions = new Map();
   for (const [channel, manifest] of Object.entries(manifests)) {
     const version = manifest.version;
@@ -281,6 +299,35 @@ export async function buildRelease(root, cache, downloads, feeds) {
       await writeFile(notesPath, releaseNotes);
       await check(notesPath, { signature, pqSignature });
     }
+    const v2 = split[channel];
+    if (v2) {
+      // Published with the manifest above: the same installers and signatures,
+      // already checked, and the notes in files of their own, checked here.
+      // Each written at its own moment, so pub_date may differ.
+      const { notes, pub_date: _, ...rest } = v2;
+      const { argus, pub_date: __, ...legacy } = manifest;
+      if (JSON.stringify(rest) !== JSON.stringify(legacy))
+        throw Error(`${channel}-v2.json does not match ${channel}.json`);
+      if (!Array.isArray(notes) || !notes.length || notes.some((l) => !localePattern.test(l)) || new Set(notes).size !== notes.length)
+        throw Error(`Invalid notes list in ${channel}-v2.json`);
+      const notesDir = join(versionCache, `${channel}-notes-v2`);
+      await mkdir(notesDir, { recursive: true });
+      for (const locale of notes) {
+        const name = `release-notes.${locale}.json`;
+        const text = await smallText(`${upstream}/${name}`, { limit: notesFileLimit });
+        const { releaseNotes, signature, pqSignature } = JSON.parse(text);
+        if (typeof releaseNotes !== "string" || typeof signature !== "string")
+          throw Error(`Invalid signed release notes: ${name}`);
+        const payload = JSON.parse(releaseNotes);
+        if (payload.version !== version || payload.locale !== locale)
+          throw Error(`Release notes for another version or language: ${name}`);
+        const notesPath = join(notesDir, name);
+        await writeFile(notesPath, releaseNotes);
+        await check(notesPath, { signature, pqSignature });
+        // Served as it came, beside the installers.
+        await writeFile(join(output, name), text);
+      }
+    }
     const builtFiles = versions.get(version).files;
     for (const p of windowsX64) p.url = builtFiles.installer.url;
     for (const p of windowsArm64) p.url = builtFiles.installerArm64.url;
@@ -288,6 +335,11 @@ export async function buildRelease(root, cache, downloads, feeds) {
       join(feeds, `${channel}.json`),
       JSON.stringify(manifest) + "\n",
     );
+    if (v2)
+      await writeFile(
+        join(feeds, `${channel}-v2.json`),
+        JSON.stringify({ ...manifest, pub_date: v2.pub_date, argus: undefined, notes: v2.notes }) + "\n",
+      );
   }
   return {
     ...versions.get(stableVersion),

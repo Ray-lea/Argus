@@ -12,8 +12,8 @@
 | --- | --- |
 | `argustask.com` | 十一语言首页、下载、更新日志、政策、中英文稳定版与开发版文档、文档搜索、`/llms.txt` 和 `/.well-known/security.txt` |
 | `www.argustask.com` | 永久跳转到主域名的相同路径 |
-| `dl.argustask.com` | 按版本提供安装包、免安装版和 `SHA256SUMS.txt` |
-| `update.argustask.com` | `latest.json` 与 `beta.json`，缓存时间为两分钟 |
+| `dl.argustask.com` | 按版本提供安装包、免安装版、`SHA256SUMS.txt` 和各语言的更新内容文件 `release-notes.<语言>.json` |
+| `update.argustask.com` | `latest.json`、`beta.json` 及 0.9.0 起的 `latest-v2.json`、`beta-v2.json`，缓存时间为两分钟 |
 
 主域名的首页含常见问题与交互演示，`/llms.txt` 供语言模型读取。早先的 `/questions/` 地址永久跳转到首页的常见问题。
 

@@ -107,6 +107,17 @@ fn artifacts_follow_the_release_file_names_and_manifest_keys() {
         Artifact::of_file_name("release-notes.json"),
         Some(Artifact::ReleaseNotes)
     );
+    for name in ["release-notes.de-DE.json", "release-notes.zh-TW.json"] {
+        assert_eq!(Artifact::of_file_name(name), Some(Artifact::ReleaseNotes));
+    }
+    for name in [
+        "release-notes.de.json",
+        "release-notes.DE-de.json",
+        "release-notes..json",
+        "release-notes.de-DE.json.sig",
+    ] {
+        assert_eq!(Artifact::of_file_name(name), None, "{name}");
+    }
     assert_eq!(Artifact::of_file_name("Argus_0.8.0_x64.exe"), None);
     for (key, arch) in [
         ("windows-x86_64", Some(Arch::X64)),

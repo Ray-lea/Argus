@@ -10,7 +10,12 @@
 //! withhold an update but not alter or downgrade one. Builds that list
 //! post-quantum keys also check the ML-DSA signature beside it
 //! (update_signature.rs). The release notes the update dialog shows are signed
-//! the same way; notes that fail the check are not shown.
+//! the same way; notes that fail the check are not shown. From 0.9.0 the
+//! checks read `latest-v2.json` (`beta-v2.json`), which lists the notes by
+//! language instead of carrying them: once a newer release is found, the file
+//! of the interface's language (`release-notes.<locale>.json`) is downloaded
+//! from that release. latest.json stays for earlier copies, which take 512 KiB
+//! of notes at most, and for sources without the new manifest.
 //!
 //! A downloaded installer is kept in the app's local data folder together
 //! with what the dialog shows about it, so it survives a restart. It is
@@ -57,12 +62,18 @@ const RETRY_AFTER_MS: i64 = 6 * 3600 * 1000;
 const MANIFEST_TIMEOUT: Duration = Duration::from_secs(15);
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(300);
 const PROGRESS_EVERY: Duration = Duration::from_millis(250);
-/// Bounds on the release notes a manifest may carry.
-const MAX_NOTES_BYTES: usize = 512 * 1024;
+/// Bounds on the release notes: as a manifest carries them (the manifest
+/// itself stays within 2 MiB) or as a language's file holds them. Copies
+/// before 0.9 take 512 KiB at most, which latest.json keeps to.
+const MAX_NOTES_BYTES: usize = 4 * 1024 * 1024;
+/// A language's file holds the notes as text in JSON, with their signatures.
+pub(crate) const MAX_NOTES_FILE_BYTES: usize = 2 * MAX_NOTES_BYTES;
+const NOTES_TIMEOUT: Duration = Duration::from_secs(60);
 const MAX_RELEASES: usize = 50;
 
-/// Release notes as a manifest carries them (`argus` in latest.json): the
-/// exact text that was signed, and its signatures.
+/// Release notes as a manifest carries them (`argus` in latest.json) or a
+/// language's file holds them (`release-notes.<locale>.json`): the exact
+/// text that was signed, and its signatures.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct SignedNotes {
@@ -75,8 +86,22 @@ pub(crate) struct SignedNotes {
 #[derive(Deserialize)]
 struct NotesPayload {
     version: String,
+    /// The language of a language's file, whose entries are in it already;
+    /// the notes a manifest carries have none.
+    #[serde(default)]
+    locale: Option<String>,
     releases: Vec<ReleaseEntry>,
 }
+
+/// The notes of a language's file last taken up, so that the daily check of
+/// a release still offered does not download them again.
+struct SplitNotes {
+    version: String,
+    locale: String,
+    signed: SignedNotes,
+    releases: Vec<ReleaseEntry>,
+}
+static SPLIT_NOTES: Mutex<Option<SplitNotes>> = Mutex::new(None);
 
 /// A downloaded installer kept for later, saved as `pending.json`.
 #[derive(Serialize, Deserialize)]
@@ -313,10 +338,15 @@ impl ReleaseSource {
         }
     }
 
-    fn manifest(&self, channel: UpdateChannel) -> Result<Url, String> {
-        let file = match channel {
-            UpdateChannel::Stable => "latest.json",
-            UpdateChannel::Beta => "beta.json",
+    /// The manifest of `channel`: the one that lists the notes by language
+    /// (`split`, from 0.9.0), or the one that carries them (latest.json),
+    /// which every release has.
+    fn manifest(&self, channel: UpdateChannel, split: bool) -> Result<Url, String> {
+        let file = match (channel, split) {
+            (UpdateChannel::Stable, false) => "latest.json",
+            (UpdateChannel::Beta, false) => "beta.json",
+            (UpdateChannel::Stable, true) => "latest-v2.json",
+            (UpdateChannel::Beta, true) => "beta-v2.json",
         };
         match self {
             Self::Official => via(&format!("{OFFICIAL_FEEDS}/{file}"), None),
@@ -352,6 +382,26 @@ impl ReleaseSource {
             Self::Proxy(prefix) => via(github_url, Some(prefix)),
             Self::Official if github_url == upstream => via(&mirror, None),
             Self::Official => Err(tr!("updater.notFound")),
+        }
+    }
+
+    /// Another file of release `version` (a language's notes), by its name:
+    /// on GitHub, through the proxy, or on the official mirror.
+    fn release_file(&self, version: &str, name: &str) -> Result<Url, String> {
+        let plain = |text: &str| {
+            !text.is_empty()
+                && text
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+' | '_'))
+        };
+        if !plain(version) || !plain(name) {
+            return Err(tr!("updater.invalidVersion"));
+        }
+        let upstream = format!("{REPO}/releases/download/v{version}/{name}");
+        match self {
+            Self::GitHub => via(&upstream, None),
+            Self::Proxy(prefix) => via(&upstream, Some(prefix)),
+            Self::Official => via(&format!("{OFFICIAL_DOWNLOADS}/v{version}/{name}"), None),
         }
     }
 }
@@ -531,7 +581,11 @@ fn signature_error(e: &Error) -> bool {
 /// (`PlatformEntry::read`): the keys decide whether the notes may show
 /// without one.
 pub(crate) fn signed_notes(raw: &serde_json::Value) -> Option<SignedNotes> {
-    let mut notes = raw.get("argus")?.clone();
+    signed_notes_in(raw.get("argus")?.clone())
+}
+
+/// Signed notes as a manifest's `argus` or a language's file holds them.
+pub(crate) fn signed_notes_in(mut notes: serde_json::Value) -> Option<SignedNotes> {
     if let Some(fields) = notes.as_object_mut()
         && let Some(kind) = fields.get("pqSignature").and_then(not_text)
     {
@@ -558,12 +612,14 @@ fn not_text(value: &serde_json::Value) -> Option<&'static str> {
     }
 }
 
-/// The changelog entries in signed notes, once they pass the signatures. The
-/// error is for the log only.
+/// The changelog entries in signed notes, once they pass the signatures. A
+/// language's file must hold that `locale`: the notes a manifest carries hold
+/// none, so they cannot stand in for one. The error is for the log only.
 pub(crate) fn open_notes(
     notes: &SignedNotes,
     keys: &TrustedKeys,
     version: &str,
+    locale: Option<&str>,
 ) -> Result<Vec<ReleaseEntry>, &'static str> {
     if notes.release_notes.len() > MAX_NOTES_BYTES {
         return Err(SIGNATURE);
@@ -584,6 +640,9 @@ pub(crate) fn open_notes(
     if payload.version != version {
         return Err(SIGNATURE);
     }
+    if locale.is_some_and(|locale| payload.locale.as_deref() != Some(locale)) {
+        return Err("notes in another language");
+    }
     let mut releases = payload.releases;
     releases.truncate(MAX_RELEASES);
     Ok(releases)
@@ -597,7 +656,7 @@ fn notes_for(
     version: &str,
 ) -> Option<Vec<ReleaseEntry>> {
     let signed = signed?;
-    match open_notes(signed, keys, version) {
+    match open_notes(signed, keys, version, None) {
         Ok(releases) => Some(releases),
         Err(e) => {
             log::warn!("release notes rejected: {e}");
@@ -606,17 +665,110 @@ fn notes_for(
     }
 }
 
-/// The release `source` offers in `channel`. A prerelease the stable
-/// channel's manifest names fails the source (`Error::Prerelease`): the next
-/// one is asked, and an installer kept meanwhile stays.
+/// The language whose notes to download, of those a manifest lists
+/// (`notes`): the interface's, or the one the dialog falls back to
+/// (`notes_in` in frontend/welcome.rs).
+fn notes_locale(raw: &serde_json::Value, interface: &str) -> Option<String> {
+    let listed: Vec<&str> = raw
+        .get("notes")?
+        .as_array()?
+        .iter()
+        .filter_map(|locale| locale.as_str())
+        .filter(|locale| argus_update_signature::is_locale(locale))
+        .collect();
+    let fallback = if interface.starts_with("zh-") {
+        ["zh-CN", "en-US"]
+    } else {
+        ["en-US", "zh-CN"]
+    };
+    std::iter::once(interface)
+        .chain(fallback)
+        .chain(listed.first().copied())
+        .find(|locale| listed.contains(locale))
+        .map(str::to_owned)
+}
+
+/// The notes of release `version` in this interface's language, when its
+/// manifest lists them by language (`raw["notes"]`), from the file of that
+/// language, asked of `sources` in turn. Notes found for the same version
+/// and language before are taken again without a download. A file that
+/// fails its signatures fails from every source; the update goes on
+/// without notes either way.
+async fn split_notes(
+    raw: &serde_json::Value,
+    version: &str,
+    sources: &[ReleaseSource],
+) -> Option<(SignedNotes, Vec<ReleaseEntry>)> {
+    let locale = notes_locale(raw, argus_core::i18n::locale().tag())?;
+    if let Some(kept) = SPLIT_NOTES.lock().unwrap().as_ref()
+        && kept.version == version
+        && kept.locale == locale
+    {
+        return Some((kept.signed.clone(), kept.releases.clone()));
+    }
+    let keys = TrustedKeys::embedded();
+    let name = format!("release-notes.{locale}.json");
+    let mut causes = Vec::new();
+    for source in sources {
+        let Ok(url) = source.release_file(version, &name) else {
+            continue;
+        };
+        let bytes =
+            match crate::update_transport::fetch(url, NOTES_TIMEOUT, MAX_NOTES_FILE_BYTES).await {
+                Ok(Some(bytes)) => bytes,
+                Ok(None) => continue,
+                Err(e) => {
+                    causes.push(cause(&e));
+                    continue;
+                }
+            };
+        let opened = serde_json::from_slice(&bytes)
+            .ok()
+            .and_then(signed_notes_in)
+            .ok_or("invalid or unsupported data")
+            .and_then(|signed| {
+                open_notes(&signed, &keys, version, Some(&locale)).map(|r| (signed, r))
+            });
+        return match opened {
+            Ok((signed, releases)) => {
+                *SPLIT_NOTES.lock().unwrap() = Some(SplitNotes {
+                    version: version.to_owned(),
+                    locale,
+                    signed: signed.clone(),
+                    releases: releases.clone(),
+                });
+                Some((signed, releases))
+            }
+            Err(e) => {
+                log::warn!("release notes rejected: {e}");
+                None
+            }
+        };
+    }
+    log::warn!("release notes download failed: {}", causes.join("; "));
+    None
+}
+
+/// The release `source` offers in `channel`: from the manifest that lists
+/// the notes by language, or, where the source has none (a release before
+/// 0.9.0, a mirror not yet updated), from the one that carries them. A
+/// prerelease the stable channel's manifest names fails the source
+/// (`Error::Prerelease`): the next one is asked, and an installer kept
+/// meanwhile stays.
 async fn find(channel: UpdateChannel, source: &ReleaseSource) -> Result<Option<Update>, Failed> {
-    crate::update_transport::check(
-        source.manifest(channel).map_err(Failed::address)?,
-        &TrustedKeys::embedded(),
-        MANIFEST_TIMEOUT,
-        channel == UpdateChannel::Beta,
-    )
-    .await
+    let keys = TrustedKeys::embedded();
+    let ask = |split: bool| -> Result<_, Failed> {
+        Ok(crate::update_transport::check(
+            source.manifest(channel, split).map_err(Failed::address)?,
+            &keys,
+            MANIFEST_TIMEOUT,
+            channel == UpdateChannel::Beta,
+        ))
+    };
+    match ask(true)?.await {
+        Err(e) if crate::update_transport::not_found(&e) => ask(false)?.await,
+        found => found,
+    }
     .map_err(|e| Failed::of(&e))
 }
 
@@ -744,8 +896,23 @@ async fn check_once(app: &Host, generation: u64) {
     };
 
     log::info!("update available");
-    let signed = signed_notes(&update.raw_json);
-    let releases = notes_for(signed.as_ref(), &TrustedKeys::embedded(), &update.version);
+    // Start with the source that answered, then try the others.
+    let mut order: Vec<_> = sources[index..]
+        .iter()
+        .chain(&sources[..index])
+        .cloned()
+        .collect();
+    order.dedup();
+    let (signed, releases) = match signed_notes(&update.raw_json) {
+        Some(signed) => {
+            let releases = notes_for(Some(&signed), &TrustedKeys::embedded(), &update.version);
+            (Some(signed), releases)
+        }
+        None => match split_notes(&update.raw_json, &update.version, &order).await {
+            Some((signed, releases)) => (Some(signed), Some(releases)),
+            None => (None, None),
+        },
+    };
     let date = update.date.map(|d| d.unix_timestamp() * 1000);
     let found = UpdateStatus {
         version: Some(update.version.clone()),
@@ -776,14 +943,7 @@ async fn check_once(app: &Host, generation: u64) {
         return;
     }
 
-    // Start with the source that answered, then try the others.
     let original = &update.download_url;
-    let mut order: Vec<_> = sources[index..]
-        .iter()
-        .chain(&sources[..index])
-        .cloned()
-        .collect();
-    order.dedup();
     failures.clear();
     causes.clear();
     for source in order {
@@ -1559,7 +1719,7 @@ mod tests {
     fn a_proxy_that_makes_no_address_is_told_as_such() {
         crate::catalog::register();
         let source = ReleaseSource::Proxy("contoso proxy/".into());
-        let error = source.manifest(UpdateChannel::Stable).unwrap_err();
+        let error = source.manifest(UpdateChannel::Stable, true).unwrap_err();
         assert_eq!(error, tr!("updater.proxyInvalid"));
         assert_ne!(error, "updater.proxyInvalid");
         assert_eq!(source.label(), "proxy");
@@ -1663,18 +1823,85 @@ mod tests {
                     .is_err()
             );
         }
-        for (channel, file) in [
-            (UpdateChannel::Stable, "latest.json"),
-            (UpdateChannel::Beta, "beta.json"),
+        for (channel, split, file) in [
+            (UpdateChannel::Stable, false, "latest.json"),
+            (UpdateChannel::Beta, false, "beta.json"),
+            (UpdateChannel::Stable, true, "latest-v2.json"),
+            (UpdateChannel::Beta, true, "beta-v2.json"),
         ] {
             assert_eq!(
-                ReleaseSource::Official.manifest(channel).unwrap().as_str(),
+                ReleaseSource::Official
+                    .manifest(channel, split)
+                    .unwrap()
+                    .as_str(),
                 format!("{OFFICIAL_FEEDS}/{file}")
             );
             assert_eq!(
-                ReleaseSource::GitHub.manifest(channel).unwrap().as_str(),
+                ReleaseSource::GitHub
+                    .manifest(channel, split)
+                    .unwrap()
+                    .as_str(),
                 format!("{REPO}/releases/latest/download/{file}")
             );
+        }
+    }
+
+    /// A language's notes come from the release of their version, wherever
+    /// its installer would; a name or version that is not plain makes no
+    /// address.
+    #[test]
+    fn notes_files_are_asked_where_the_release_is() {
+        let (version, name) = ("1.2.3-beta.1", "release-notes.de-DE.json");
+        let upstream = format!("{REPO}/releases/download/v{version}/{name}");
+        assert_eq!(
+            ReleaseSource::GitHub
+                .release_file(version, name)
+                .unwrap()
+                .as_str(),
+            upstream
+        );
+        assert_eq!(
+            ReleaseSource::Official
+                .release_file(version, name)
+                .unwrap()
+                .as_str(),
+            format!("{OFFICIAL_DOWNLOADS}/v{version}/{name}")
+        );
+        assert_eq!(
+            ReleaseSource::Proxy("https://example.org/".into())
+                .release_file(version, name)
+                .unwrap()
+                .as_str(),
+            format!("https://example.org/{upstream}")
+        );
+        crate::catalog::register();
+        for (version, name) in [("1.2.3/../x", name), (version, "a/b.json"), ("", name)] {
+            assert!(
+                ReleaseSource::GitHub.release_file(version, name).is_err(),
+                "{version} {name}"
+            );
+        }
+    }
+
+    /// The interface's language when the release has its notes, else the
+    /// one the dialog falls back to; a manifest without the list has none.
+    #[test]
+    fn notes_are_downloaded_in_the_interface_language_or_its_fallback() {
+        let raw = serde_json::json!({ "notes": ["zh-CN", "zh-TW", "en-US", "de-DE", "x", 1] });
+        let pick = |interface| notes_locale(&raw, interface);
+        assert_eq!(pick("de-DE").as_deref(), Some("de-DE"));
+        assert_eq!(pick("zh-TW").as_deref(), Some("zh-TW"));
+        assert_eq!(pick("fr-FR").as_deref(), Some("en-US"));
+        let chinese = serde_json::json!({ "notes": ["zh-CN", "en-US"] });
+        assert_eq!(notes_locale(&chinese, "zh-TW").as_deref(), Some("zh-CN"));
+        let other = serde_json::json!({ "notes": ["ja-JP"] });
+        assert_eq!(notes_locale(&other, "fr-FR").as_deref(), Some("ja-JP"));
+        for raw in [
+            serde_json::json!({}),
+            serde_json::json!({ "notes": [] }),
+            serde_json::json!({ "notes": "en-US" }),
+        ] {
+            assert_eq!(notes_locale(&raw, "en-US"), None, "{raw}");
         }
     }
 
@@ -1782,17 +2009,20 @@ mod tests {
     fn release_notes_show_only_when_signed() {
         let keys = keys(None, false);
         let signed = notes(NOTES, None);
-        let releases = open_notes(&signed, &keys, "1.2.3").unwrap();
+        let releases = open_notes(&signed, &keys, "1.2.3", None).unwrap();
         assert_eq!(releases.len(), 2);
         assert_eq!(releases[0].version, "1.2.3");
         assert_eq!(releases[1].notes, "- Older");
-        assert!(open_notes(&signed, &keys, "1.2.4").is_err());
+        assert!(open_notes(&signed, &keys, "1.2.4", None).is_err());
 
         let altered = notes(&NOTES.replace("A fix", "A fiX"), None);
-        assert!(open_notes(&altered, &keys, "1.2.3").is_err());
+        assert!(open_notes(&altered, &keys, "1.2.3", None).is_err());
         assert!(notes_for(Some(&signed), &keys, "1.2.3").is_some());
         assert!(notes_for(Some(&altered), &keys, "1.2.3").is_none());
         assert!(notes_for(None, &keys, "1.2.3").is_none());
+        // The notes a manifest carries name no language: they cannot pass
+        // for a language's file.
+        assert!(open_notes(&signed, &keys, "1.2.3", Some("en-US")).is_err());
 
         let manifest = serde_json::json!({
             "version": "1.2.3",
@@ -1816,13 +2046,13 @@ mod tests {
             "argus": { "releaseNotes": NOTES, "signature": NOTES_SIG, "pqSignature": signature },
         });
         let found = signed_notes(&manifest).unwrap();
-        assert!(open_notes(&found, &required, "1.2.3").is_ok());
+        assert!(open_notes(&found, &required, "1.2.3", None).is_ok());
         // An installer's signature does not vouch for the notes.
         let installer = pq.sign(INSTALLER, "1.2.3", NOTES.as_bytes()).unwrap();
-        assert!(open_notes(&notes(NOTES, Some(installer)), &required, "1.2.3").is_err());
-        assert!(open_notes(&notes(NOTES, None), &required, "1.2.3").is_err());
+        assert!(open_notes(&notes(NOTES, Some(installer)), &required, "1.2.3", None).is_err());
+        assert!(open_notes(&notes(NOTES, None), &required, "1.2.3", None).is_err());
         // Until they are required, notes without one still show.
-        assert!(open_notes(&notes(NOTES, None), &keys(Some(&pq), false), "1.2.3").is_ok());
+        assert!(open_notes(&notes(NOTES, None), &keys(Some(&pq), false), "1.2.3", None).is_ok());
     }
 
     /// A post-quantum signature that is not text counts as none, as an
@@ -1917,7 +2147,7 @@ mod tests {
         );
         let altered = notes(&NOTES.replace("A fix", "A fiX"), None);
         assert_eq!(
-            open_notes(&altered, &keys(None, false), "1.2.3").err(),
+            open_notes(&altered, &keys(None, false), "1.2.3", None).err(),
             Some(SIGNATURE)
         );
 
