@@ -576,6 +576,7 @@
     },
     "community": {
       "title": "交流与反馈",
+      "groupTitle": "QQ 群",
       "desc": "加入 QQ 群 {group}，反馈问题、提出建议或交流使用心得。",
       "join": "加入 QQ 群",
       "copy": "复制群号",
@@ -630,6 +631,11 @@
       "paused": "暂停采样",
       "sensorReadings": "快照中的传感器状态",
       "row": "{name}：{value}"
+    },
+    "discord": {
+      "title": "官方 Discord 服务器",
+      "join": "加入服务器",
+      "link": "Discord 邀请链接"
     }
   },
   "sensors": {

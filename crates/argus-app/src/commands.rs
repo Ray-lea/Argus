@@ -1406,9 +1406,8 @@ pub fn homepage() -> &'static str {
     manifest()["homepage"].as_str().expect("project homepage")
 }
 
-/// The address of one of the pages the About page's link cards lead to, by
-/// the name the interface gives it; `None` for any other name, so the
-/// interface can only open these.
+/// A project destination named by the interface. Unknown names and arbitrary
+/// URLs are rejected.
 pub fn project_page(
     homepage: &str,
     repository: &str,
@@ -1429,6 +1428,7 @@ pub fn project_page(
         "issues" => format!("{repository}/issues/new/choose"),
         "discussions" => format!("{repository}/discussions"),
         "releases" => format!("{repository}/releases"),
+        "discord" => manifest()["community"]["discord"].as_str()?.to_owned(),
         _ => return None,
     })
 }
@@ -2038,7 +2038,7 @@ mod tests {
     }
 
     #[test]
-    fn the_link_cards_open_only_their_own_pages() {
+    fn project_links_open_only_known_destinations() {
         let repo = "https://github.com/example/argus";
         let page = |locale, name| project_page("https://argustask.com/", repo, locale, name);
         assert_eq!(
@@ -2059,6 +2059,10 @@ mod tests {
             let address = page(Locale::DeDe, name).expect("repository page");
             assert!(address.starts_with(&format!("{repo}/")), "{address}");
         }
+        let invite = page(Locale::ZhCn, "discord").unwrap();
+        assert!(invite.starts_with("https://discord.gg/"));
+        assert_eq!(invite, manifest()["community"]["discord"]);
+        assert_eq!(page(Locale::EnUs, "discord"), Some(invite));
         // Nothing else, so a request cannot name an address of its own.
         assert_eq!(page(Locale::ZhCn, "https://example.com"), None);
         assert_eq!(page(Locale::ZhCn, ""), None);

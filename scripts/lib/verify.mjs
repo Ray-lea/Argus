@@ -27,7 +27,7 @@ export const STEP_RULES = [
   [/^(src-gpui\/src\/frontend\/pages\/performance\/memory_details(?:\/sensors)?|crates\/argus-service\/src\/sensors\/(?:cpu\/memory\/(?:amd|intel|mod|thermal)|memory)|crates\/argus-core\/src\/hardware\/memory)\.rs$/, ["memory-sensors"]],
   [/^(src-gpui\/src\/frontend\/pages\/performance\/(memory|engines|memory_details|gpu_details)|crates\/argus-core\/src\/hardware\/(memory|gpu_details|gpu|nvml\/details|vendor_gpu\/adl|vendor_gpu\/igcl\/telemetry))\.rs$/, ["hardware-details"]],
   [/^src-gpui\/src\/frontend\/dialogs\/inspector(?:\.rs$|\/)|^crates\/argus-view-logic\/src\/inspector\.rs$/, ["process-inspector"]],
-  [/^src-gpui\/src\/frontend\/pages\/about\.rs$/, ["about-links", "about-scroll", "diagnostic-summary"]],
+  [/^src-gpui\/src\/frontend\/pages\/about(?:\.rs$|\/)/, ["about-links", "about-scroll", "diagnostic-summary"]],
   [/^src-gpui\/src\/frontend\/diagnostic_summary\.rs$/, ["diagnostic-summary"]],
   [/^src-gpui\/src\/frontend\/pages\/(history|watch)\/|^crates\/argus-view-logic\/src\/history_series\.rs$/, ["history-page", "history-menus", "history-picker"]],
   [/^src-gpui\/src\/frontend\/(pages\/history\/(mod|readings|state)|pages\/performance\/rail_view|monitors)\.rs$|^crates\/(argus-core\/src\/history\/mod|argus-view-logic\/src\/monitor_projection)\.rs$/, ["gpu-numbering"]],

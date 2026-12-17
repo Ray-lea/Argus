@@ -604,6 +604,7 @@
     },
     "community": {
       "title": "Feedback e comunidade",
+      "groupTitle": "Grupo do QQ (chinês)",
       "desc": "Entre no grupo do QQ {group} para relatar problemas, sugerir recursos ou trocar experiências com outros usuários (em chinês).",
       "join": "Entrar no grupo do QQ",
       "copy": "Copiar número do grupo",
@@ -658,6 +659,11 @@
       "paused": "Amostragem pausada",
       "sensorReadings": "Status dos sensores no instantâneo",
       "row": "{name}: {value}"
+    },
+    "discord": {
+      "title": "Servidor oficial do Discord",
+      "join": "Entrar no servidor",
+      "link": "link de convite do Discord"
     }
   },
   "sensors": {

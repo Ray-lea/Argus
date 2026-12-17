@@ -604,6 +604,7 @@
     },
     "community": {
       "title": "Comentarios y comunidad",
+      "groupTitle": "Grupo de QQ (chino)",
       "desc": "Únase al grupo de QQ {group} para comunicar problemas, proponer funciones o compartir experiencias con otros usuarios (en chino).",
       "join": "Unirse al grupo de QQ",
       "copy": "Copiar número de grupo",
@@ -658,6 +659,11 @@
       "paused": "Muestreo en pausa",
       "sensorReadings": "Estado de los sensores en la instantánea",
       "row": "{name}: {value}"
+    },
+    "discord": {
+      "title": "Servidor oficial de Discord",
+      "join": "Unirse al servidor",
+      "link": "enlace de invitación a Discord"
     }
   },
   "sensors": {

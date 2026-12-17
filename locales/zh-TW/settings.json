@@ -554,6 +554,7 @@
     },
     "community": {
       "title": "交流與意見反應",
+      "groupTitle": "QQ 群",
       "desc": "加入 QQ 群 {group}，反映問題、提出建議或交流使用心得。",
       "join": "加入 QQ 群",
       "copy": "複製群號",
@@ -608,6 +609,11 @@
       "paused": "暫停取樣",
       "sensorReadings": "快照中的感測器狀態",
       "row": "{name}：{value}"
+    },
+    "discord": {
+      "title": "官方 Discord 伺服器",
+      "join": "加入伺服器",
+      "link": "Discord 邀請連結"
     }
   },
   "sensors": {

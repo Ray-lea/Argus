@@ -597,6 +597,7 @@
     },
     "community": {
       "title": "Feedback und Community",
+      "groupTitle": "QQ-Gruppe (Chinesisch)",
       "desc": "Treten Sie der QQ-Gruppe {group} bei, um Probleme zu melden, Funktionen vorzuschlagen oder Erfahrungen auszutauschen (auf Chinesisch).",
       "join": "QQ-Gruppe beitreten",
       "copy": "Gruppennummer kopieren",
@@ -651,6 +652,11 @@
       "paused": "Abtastung pausiert",
       "sensorReadings": "Sensorstatus in der Momentaufnahme",
       "row": "{name}: {value}"
+    },
+    "discord": {
+      "title": "Offizieller Discord-Server",
+      "join": "Server beitreten",
+      "link": "Discord-Einladungslink"
     }
   },
   "sensors": {

@@ -582,6 +582,7 @@
     },
     "community": {
       "title": "フィードバックとコミュニティ",
+      "groupTitle": "QQ グループ（中国語）",
       "desc": "中国語の QQ グループ {group} に参加して、不具合の報告、機能の提案、利用者同士の交流ができます。",
       "join": "QQ グループに参加",
       "copy": "グループ番号をコピー",
@@ -636,6 +637,11 @@
       "paused": "サンプリングの一時停止",
       "sensorReadings": "スナップショット内のセンサー状態",
       "row": "{name}：{value}"
+    },
+    "discord": {
+      "title": "公式 Discord サーバー",
+      "join": "サーバーに参加",
+      "link": "Discord の招待リンク"
     }
   },
   "sensors": {
