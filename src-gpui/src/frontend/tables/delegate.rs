@@ -276,9 +276,9 @@ impl TableDelegate for NativeTable {
                 .borrow_mut()
                 .clear();
         }
-        // A search narrows the process list: an accent header with the card's
-        // accent ring (`.workspace.filtered .thead`), rounded into the card's
-        // corner, and the right one too while the details are closed.
+        // When a search filters the process list, tint the header with the
+        // card's accent ring, rounded into the card's top corners (including
+        // the right corner while the details pane is closed).
         let filtered = (self.page == Page::Processes)
             .then(|| self.owner.upgrade())
             .flatten()
@@ -647,8 +647,8 @@ impl TableDelegate for NativeTable {
             .upgrade()
             .map(|owner| owner.read(cx).table_chrome.header_bounds.clone());
         let measured_key = key.clone();
-        // A column the table cannot sort by has a disabled header: no
-        // hover or press fill, and a click does nothing (`.th:disabled`).
+        // Unsortable columns keep a quiet header: no hover or press fill, and
+        // clicking does nothing.
         let sortable = sort_key.is_some();
         // While a column edge is dragged, the headers it passes over stay
         // quiet: no hover fill and no description.

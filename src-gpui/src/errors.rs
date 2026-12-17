@@ -11,9 +11,7 @@ use argus_service::{AdminError, DriverError, ForeignDriverReason, ServiceIssue, 
 
 use crate::help::{Guided, Help};
 
-/// Windows's words for a Win32 code in the interface language where Windows
-/// has them, with the code after them; the code alone where the system has
-/// no message for it (`os_message::win32_text`).
+/// See [`os_message::win32_text`].
 pub(crate) fn win32_message(code: u32) -> String {
     os_message::win32_text(code)
 }
@@ -58,10 +56,8 @@ pub(crate) fn format_action_error(error: &ActionError) -> Option<String> {
     }
 }
 
-/// Windows's own words for an HRESULT with the code after them, as
-/// `windows::core::Error` prints itself; the code alone where the system has
-/// no message for it. Looked up here, so in the interface language where
-/// Windows has it and never in that of the service's account.
+/// Resolved in the host's UI language rather than the service's account.
+/// See [`os_message::hresult_text`].
 pub(crate) fn hresult_message(code: u32) -> String {
     os_message::hresult_text(code)
 }

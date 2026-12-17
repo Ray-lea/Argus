@@ -3,16 +3,16 @@ use super::*;
 
 mod tabs;
 
-/// `.menu-item`: row height, and its padding and the gap between icon, label and hint.
+/// Menu row height, padding, and gap between icon, label, and hint.
 const ROW: f32 = 30.;
 const GAP: f32 = 10.;
 const ICON: f32 = 16.;
 /// The submenu arrow (`ChevronRight size={12}`).
 const CHEVRON: f32 = 12.;
-/// `.menu`: padding inside its 1 px border, and its minimum width.
+/// Menu padding inside its 1 px border, and its minimum width.
 const INSET: f32 = 4.;
 const MIN_WIDTH: f32 = 220.;
-/// `.menu-sep`: a 1 px line with 4 px above and below.
+/// Menu separator height: a 1 px line with 4 px above and below.
 const SEPARATOR: f32 = 9.;
 /// Room kept from the window's edges.
 const MARGIN: f32 = 8.;
@@ -28,9 +28,8 @@ const ENTER_SECONDS: f32 = 0.167;
 /// by the difference once grown; menus here are placed the same way.
 const ENTER_SCALE: f32 = 0.96;
 
-/// Where the keyboard is in an open menu. The first item
-/// takes it when the menu opens, and the highlight shows once a key moves it
-/// (`:focus-visible`).
+/// Where the keyboard focus sits in an open menu. The first item takes it
+/// when the menu opens, and the focus highlight shows once a key moves it.
 #[derive(Clone, Copy, PartialEq)]
 enum MenuFocus {
     None,
@@ -1217,7 +1216,7 @@ impl Desktop {
         surfaces
     }
 
-    /// One menu (`.menu`): items and separators on the flyout surface.
+    /// One menu surface: items and separators on `Palette::flyout`.
     #[allow(clippy::too_many_arguments)]
     fn menu_surface(
         &self,
@@ -1258,8 +1257,8 @@ impl Desktop {
                 }
                 let this_entry = entry(index);
                 let owner = !sub && !item.children.is_empty();
-                // `:hover`, `:focus-visible` and the item whose submenu is open;
-                // never a disabled item, which keys pass over too.
+                // Highlight when hovered, keyboard-focused, or owning an open
+                // submenu; never a disabled item, which keys pass over too.
                 let lit = !item.disabled
                     && (popup.hovered == Some(this_entry)
                         || (popup.focus_visible && focused(index))

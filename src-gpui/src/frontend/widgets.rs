@@ -143,12 +143,12 @@ pub(in crate::frontend) struct NavMark {
     pub epoch: u64,
 }
 
-/// A number box's spin button held down (`::-webkit-inner-spin-button`).
+/// A number box's spin button held down.
 pub(in crate::frontend) struct Spin {
     /// The setting whose box it steps.
     pub setting: &'static appearance::Setting,
     /// The half under the pointer (up is `true`), `None` off the button:
-    /// while held it steps that way, as Chromium's does.
+    /// while held it steps in that direction.
     pub over: Option<bool>,
     /// Steps again while it stays held.
     pub repeat: Task<()>,
@@ -381,10 +381,10 @@ pub(in crate::frontend) fn control_edge(p: &Palette) -> Div {
         .bg(p.control_edge)
 }
 
-/// The accent bottom of a Fluent text box (`border-bottom: <width> solid
-/// var(--accent)`, 2 px while focused): over the box's 1 px stroke and the
-/// rest inside it. A box paints its border over its children, so this goes on
-/// a `relative` wrapper without a border, laid over the box.
+/// The accent bottom bar of a Fluent text box (`width` high in `color`,
+/// 2 px in `Palette::accent` while focused): drawn over the box's 1 px stroke
+/// and inside its bottom edge. A box paints its border over its children, so
+/// this goes on a `relative` wrapper without a border, laid over the box.
 pub(in crate::frontend) fn accent_edge(color: Hsla, width: Pixels) -> Div {
     div()
         .absolute()
@@ -395,8 +395,8 @@ pub(in crate::frontend) fn accent_edge(color: Hsla, width: Pixels) -> Div {
         .bg(color)
 }
 
-/// The ring of a focused box (`:focus-visible`: a 2 px outline 1 px outside
-/// its edge, around its 4 px corners). `border` is the box's own border
+/// Focus ring around a keyboard-focused box: a 2 px outline 1 px outside
+/// its edge, around its 4 px corners. `border` is the box's own border
 /// width, which absolutely placed children start inside of. The box must be
 /// `relative`.
 pub(in crate::frontend) fn focus_ring(color: Hsla, border: Pixels) -> Div {
@@ -420,12 +420,13 @@ pub(in crate::frontend) enum Field {
     Boxed,
 }
 
-/// A text box's placeholder (`::placeholder`): `--ink-3` in the interface
-/// face at the 13 px base size, whatever the box's own font. The library's
-/// placeholder takes the input's font and `--ink-2`, so boxes leave theirs
-/// empty and draw this one under the text, where the caret stays visible. It
-/// takes the input's line height, so it sits on the line the text will.
-/// `left` and `right` are the box's padding, where its text starts and ends.
+/// A text box's placeholder: `Palette::faint` in the interface face at the
+/// 13 px base size, whatever the box's own font. The library's built-in
+/// placeholder takes the input's font and `Palette::muted`, so boxes leave
+/// theirs empty and draw this one under the text, where the caret stays
+/// visible. It takes the input's line height, so it sits on the line the text
+/// will. `left` and `right` are the box's padding, where its text starts and
+/// ends.
 pub(in crate::frontend) fn placeholder(
     text: SharedString,
     left: Pixels,
@@ -577,11 +578,10 @@ pub(in crate::frontend) fn brighter(color: Hsla) -> Hsla {
 }
 
 pub(in crate::frontend) trait ButtonExt {
-    /// Disables the button; it looks as before, as the interface's disabled
-    /// `.btn` (its styles do not change for `:disabled`).
+    /// Disables the button while keeping its resting appearance unchanged.
     fn inert(self, disabled: bool) -> Self;
-    /// Disables the button and dims it to half, as it dims a
-    /// disabled `.select` and the hotkey controls while a key is recorded.
+    /// Disables the button and dims it to half opacity (matching disabled
+    /// drop-downs and hotkey controls while recording a key).
     fn inert_dimmed(self, disabled: bool) -> Self;
 }
 impl ButtonExt for gpui_kit::base::Button {
@@ -600,10 +600,10 @@ const SLIDE: Duration = Duration::from_millis(250);
 const SUPERSEDED_OPACITY: f32 = 0.5;
 
 impl Desktop {
-    /// A segmented control (`.segmented`): a layer-coloured track with a
-    /// 1 px stroke, whose raised selection (`.seg-thumb`) slides to the chosen
-    /// option. Like the interface's Indicator it glides only when the choice
-    /// changes in view; shown again (another page visit) it is already there.
+    /// A segmented control: a `Palette::layer` track with a 1 px stroke whose
+    /// raised selection pill slides to the chosen option. It glides only when
+    /// the choice changes in view; shown again on another page visit it is
+    /// already in place.
     pub(in crate::frontend) fn segments(
         &self,
         id: impl Into<SharedString>,
@@ -644,10 +644,10 @@ impl Desktop {
             } else if slide.selected != selected {
                 slide.selected = selected;
                 slide.live = None;
-                // The interface's Indicator: --t-slow on the move curve. Laid out
-                // at the new choice and drawn gliding there with a live
-                // transform (moved, and stretched without thickening its ring
-                // or changing its corners), so that the view around it replays
+                // Glide over `SLIDE` on `theme::ease_move`. Laid out at the
+                // new choice and drawn gliding there with a live transform
+                // (moved, and stretched without thickening its ring or
+                // changing its corners), so that the view around it replays
                 // its paint instead of rendering on every frame of the glide.
                 if let (Some((from_x, from_width)), Some((x, width))) = (slide.to, geometry)
                     && (from_x, from_width) != (x, width)
@@ -716,8 +716,8 @@ impl Desktop {
                 .inset_0()
             });
         if let Some((x, width)) = to {
-            // The option's box plus the interface's 1 px `--stroke` ring around
-            // it. The ring is a border of its own, with the face inside it: GPUI
+            // The option's box plus a 1 px `Palette::stroke` ring around it.
+            // The ring is a border of its own, with the face inside it: GPUI
             // paints a shadow, and a background, under the whole box, where they
             // would show through the translucent dark-theme face and ring.
             // Positions are inside the track's stroke, as the track is measured.
@@ -871,8 +871,8 @@ impl Desktop {
             .when(focused, |d| d.child(accent_edge(p.accent, px(2.))))
     }
 
-    /// A Fluent button (`.btn`): 32 px, 1 px stroke with a stronger bottom
-    /// edge, 4 px radius. Callers add `on_click` and, for disabled, `inert`.
+    /// A Fluent button: 32 px high, 1 px stroke with a stronger bottom edge,
+    /// 4 px radius. Callers add `on_click` and, for disabled, `inert`.
     pub(in crate::frontend) fn btn(
         &self,
         id: impl Into<SharedString>,
@@ -883,7 +883,7 @@ impl Desktop {
         self.button_face(id.into(), text.into(), glyph, tone, false, None)
     }
 
-    /// The small variant (`.btn.small`): 24 px high, 8 px padding.
+    /// The small Fluent button variant: 24 px high, 8 px padding.
     pub(in crate::frontend) fn btn_small(
         &self,
         id: impl Into<SharedString>,
@@ -894,9 +894,9 @@ impl Desktop {
         self.button_face(id.into(), text.into(), glyph, tone, true, None)
     }
 
-    /// A small button with a `size` px glyph (`.btn.small` holding an icon of
-    /// that size). Without text it keeps the 8 px padding, as a `.btn.small`
-    /// that is not also `.icon`.
+    /// A small button with a `size` px glyph. Without text it keeps the 8 px
+    /// horizontal padding of a small button rather than shrinking to a square
+    /// icon button.
     pub(in crate::frontend) fn btn_small_glyph(
         &self,
         id: impl Into<SharedString>,
@@ -1082,8 +1082,8 @@ impl Desktop {
             .into_any_element()
     }
 
-    /// Keycaps (`.keycaps`): one bordered key per part, dashed when `off`;
-    /// `flash` (1 → 0) lights them in the accent after a change.
+    /// Keycaps: one bordered key per part, dashed when `off`; `flash` (1 → 0)
+    /// lights them in `Palette::accent` after a change.
     pub(in crate::frontend) fn keycaps(
         &self,
         keys: &[String],
@@ -1120,7 +1120,7 @@ impl Desktop {
         physical(caps).into_any_element()
     }
 
-    /// The indeterminate ring (`.spinner`): a faint track and an accent arc.
+    /// Indeterminate progress ring: a faint track and an accent arc.
     pub(in crate::frontend) fn spinner(&self, size: f32, color: Hsla) -> AnyElement {
         let track = color.opacity(0.22);
         div()
@@ -1170,8 +1170,8 @@ impl Desktop {
             .into_any_element()
     }
 
-    /// A state pill (`.state-pill`): a raised capsule with a coloured dot, or a
-    /// spinner while busy.
+    /// A state pill: a raised capsule (`Palette::layer_strong`) with a
+    /// coloured dot, or a spinner while busy.
     pub(in crate::frontend) fn state_pill(&self, text: String, tone: &str) -> AnyElement {
         let p = self.nav.palette;
         let color = match tone {
@@ -1298,9 +1298,9 @@ impl Desktop {
         )
     }
 
-    /// A drop-down inside a chart label (`.select.compact`): the label's size
-    /// and colour, a face only on hover or while open, as wide as the current
-    /// choice; the same list opens under it.
+    /// A compact drop-down inside a chart label: the label's size and colour,
+    /// a face only on hover or while open, as wide as the current choice; the
+    /// same list opens under it.
     #[allow(clippy::too_many_arguments)]
     pub(in crate::frontend) fn select_compact(
         &self,
@@ -1688,8 +1688,8 @@ impl Desktop {
             .max_h(px(max_height))
             .overflow_y_scroll()
             .p(px(4.))
-            // The gutter is kept while the list scrolls (`scrollbar-gutter:
-            // stable`); one that fits leaves no room on the right.
+            // Reserve the scrollbar gutter only when the list overflows; a
+            // list that fits needs no extra room on the right.
             .pr(px(4. + if scrolls { scrollbar::SIZE } else { 0. }))
             .border_1()
             .border_color(p.stroke_strong)
@@ -1868,8 +1868,8 @@ pub(in crate::frontend) const PAGE_ENTER: Duration = Duration::from_millis(250);
 /// the address of their state, which is never 1.
 const PAGE_MOTION: usize = 1;
 
-/// The shadow of dialogs (`--shadow-flyout`); the interface's menus, lists and
-/// toasts have none.
+/// Drop shadow for modal dialogs; menus, drop-down lists, and toasts omit
+/// shadows (see `docs/design/window.md`).
 pub(in crate::frontend) fn flyout_shadow(dark: bool) -> Vec<BoxShadow> {
     vec![
         BoxShadow {

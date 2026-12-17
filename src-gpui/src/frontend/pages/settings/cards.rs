@@ -126,7 +126,7 @@ impl Desktop {
         error.map(|error| self.card_error(id, error, cx))
     }
 
-    /// One setting (`.setting`): icon, title and description, controls on the right.
+    /// One setting row: icon, title and description, controls on the right.
     pub(in crate::frontend) fn setting(
         &self,
         id: &str,

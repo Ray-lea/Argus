@@ -1010,9 +1010,7 @@ pub fn set_taskbar_monitor(
     Ok(())
 }
 
-/// The limits that colour the monitors' readings and the tray icon. The
-/// interface colours the monitors from the settings returned; the tray icon
-/// follows with its next sample.
+/// Validates and saves threshold overrides for monitor and tray colour bands.
 pub fn set_thresholds(store: &SettingsStore, patch: ThresholdsPatch) -> Result<(), String> {
     if !patch.valid() {
         return Err(tr!("app.invalidRequest"));

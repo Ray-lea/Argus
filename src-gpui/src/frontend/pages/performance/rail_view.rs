@@ -7,7 +7,7 @@ use charts::{Line, RateScale, Scale};
 use gpui_kit::base::ElementExt;
 use gpui_kit::component::ActiveTheme;
 
-/// Device list geometry (the interface's `.dev` rows).
+/// Device rail row geometry.
 pub(super) const ROW_HEIGHT: f32 = 58.;
 pub(super) const ROW_PADDING_LEFT: f32 = 12.;
 pub(super) const ROW_PADDING: f32 = 8.;
@@ -1148,8 +1148,7 @@ impl Desktop {
         if rail.read(cx).moving(now) {
             window.request_animation_frame();
         }
-        // The rows leave the scrollbar's width free, whether or not it shows
-        // (`.dev` is `100cqw - var(--scrollbar-size)` wide).
+        // Reserve `scrollbar::SIZE` on the right whether or not the bar shows.
         let mut list = div()
             .id("devices")
             .track_scroll(&device_list)
@@ -1275,7 +1274,7 @@ impl Desktop {
                         .text_size(theme::font(12.))
                         .text_color(p.muted)
                         .truncate()
-                        // `.dev-sub` collapsed runs of spaces, as HTML does.
+                        // Collapse runs of whitespace in the device subtitle.
                         .child(
                             self.device_sub(device)
                                 .split_whitespace()
@@ -1542,10 +1541,10 @@ impl Desktop {
             .overflow_y_scroll()
             .flex()
             .flex_col()
-            // The gutter is kept (`scrollbar-gutter: stable`).
+            // Always reserve the scrollbar gutter so content width stays stable.
             .pr(px(scrollbar::SIZE))
             .child(content)
-            // Clear of the card's rounded corners (`.perf-scroll` track margin).
+            // Keep the scrollbar track clear of the card's 8 px rounded corners.
             .child(
                 scrollbar::scrollbar("device-scrollbar", &self.perf.device_scroll, p.dark)
                     .border(1.)

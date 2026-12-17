@@ -191,15 +191,14 @@ impl Desktop {
             .map(str::to_owned)
             .collect::<Vec<_>>();
         let searching = self.awaits(&Answer::Lockers);
-        // `.lock-result`: kept 48 px high so the dialog does not jump while
-        // the search starts and ends.
+        // Reserve at least 48 px so the dialog does not jump while a search
+        // starts and finishes.
         let mut result = div().mt(px(16.)).min_h(px(48.)).flex().flex_col();
         if searching {
             result = result
                 .child(div().text_color(p.muted).child(label("fileLock.checking")))
                 .child(div().mt(px(10.)).child(self.progress_bar(None, cx)));
         } else if let Some(error) = modal.error.clone() {
-            // `.setting-error`
             result = result.child(
                 div()
                     .mt(px(4.))
@@ -214,7 +213,6 @@ impl Desktop {
             result = result.child(self.lock_report(report, cx));
         }
         let has_paths = !paths.is_empty();
-        // `.lock-pick`
         let picker = div()
             .flex()
             .gap(px(8.))
@@ -253,7 +251,7 @@ impl Desktop {
                     })),
                 )
             });
-        // `.lock-paths`: a card per path (name over full path), or the drop zone.
+        // Selected paths: a card per path (name over full path), or the drop zone.
         let chosen = div()
             .mt(px(16.))
             .flex()
@@ -316,7 +314,7 @@ impl Desktop {
                         div()
                             .pt(px(22.))
                             .pl(px(24.))
-                            // The body keeps its scrollbar's gutter (`scrollbar-gutter: stable`).
+                            // Always reserve `scrollbar::SIZE` on the right.
                             .pr(px(24. + scrollbar::SIZE))
                             .pb(px(20.))
                             .flex()
@@ -367,8 +365,8 @@ impl Desktop {
             )
     }
 
-    /// A finished search (`.lock-report`): how many processes use the paths,
-    /// a card for each, and a boxed note per remark on what was checked.
+    /// A finished lock search report: how many processes use the paths, a card
+    /// for each, and a boxed note per remark on what was checked.
     pub(super) fn lock_report(&self, report: &LockReport, cx: &mut Context<Self>) -> AnyElement {
         let p = self.nav.palette;
         let lockers = &report.lockers;
@@ -398,7 +396,7 @@ impl Desktop {
                     })
                     .unwrap_or_default()
             });
-            // `.locker-list`: scrolls past 260 px and keeps its gutter.
+            // Locker list scrolls past 260 px and reserves the scrollbar gutter.
             column = column.child(
                 div()
                     .id("lockers")
@@ -501,7 +499,7 @@ impl Desktop {
                 &[],
             )));
         }
-        // Each result rises into place (`fade-up`, 250 ms).
+        // Each result rises into place over 250 ms (`theme::ease_out`).
         if cx.reduce_motion() {
             column.into_any_element()
         } else {
@@ -515,9 +513,9 @@ impl Desktop {
         }
     }
 
-    /// One process using the paths (`.locker`): its icon, name, executable and
-    /// PID, the handle's path, its kind and handle count, then "show process"
-    /// and End, or Restart for the desktop's own Explorer.
+    /// One process row in the lock report: its icon, name, executable and PID,
+    /// the handle's path, its kind and handle count, then "show process" and
+    /// End, or Restart for the desktop's own Explorer.
     pub(super) fn locker_row(
         &self,
         index: usize,
@@ -541,14 +539,12 @@ impl Desktop {
         let exe = process
             .map(|q| q.name.to_string())
             .unwrap_or_else(|| app.clone());
-        // The interface's source has an ideographic space here, but its JSX
-        // compiler turns it into a plain one, which is what it shows.
         let mut identity = format!("{exe} PID {pid}");
         if let Some(service) = locker.service.as_deref().filter(|name| !name.is_empty()) {
             identity.push(' ');
             identity.push_str(&tr!("fileLock.service", name = service));
         }
-        // ProcIcon: its own icon, else the app glyph, or the kernel one when
+        // Process icon: own icon, else the app glyph, or the kernel glyph when
         // there is no path (a process the snapshot does not know has none).
         let glyph = match process.as_ref().filter(|q| q.icon.is_some()) {
             Some(process) => self.process_icon(Some(process), 16., cx),
@@ -564,7 +560,6 @@ impl Desktop {
             .flex_shrink_0()
             .into_any_element(),
         };
-        // `.tag`
         let tag = |content: String| {
             div()
                 .flex_shrink_0()
