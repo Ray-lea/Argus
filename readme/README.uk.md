@@ -37,11 +37,11 @@
 <a href="https://upstar.dev/r/Ray-lea/Argus"><picture><source media="(prefers-color-scheme: dark)" srcset="https://upstar.dev/badge/Ray-lea/Argus/day/windows-dark.svg"><img alt="Upstar: Argus — проєкт дня в категорії Windows, 6 грудня 2026 року" src="https://upstar.dev/badge/Ray-lea/Argus/day/windows.svg" width="250" height="55"></picture></a>
 
 <!-- sponsors:start · node scripts/sponsors.mjs -->
-<p align="center"><sub>Спонсори</sub></p>
 <p align="center">
+  <b>Спонсори</b> · <a href="mailto:contact@argustask.com">Стати спонсором</a>
+  <br>
   <a href="https://zhenapi.ai/p/argus" target="_blank" rel="sponsored noopener"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/sponsors/zhenapi-en-dark.svg"><img src="../docs/images/sponsors/zhenapi-en-light.svg" width="332" height="76" alt="ZhenAPI — Real official LLM APIs, clear pricing."></picture></a>
 </p>
-<p align="center"><sub><a href="mailto:contact@argustask.com">Стати спонсором</a></sub></p>
 <!-- sponsors:end -->
 
 [Можливості](#features) · [Порівняння](#comparison) · [Завантаження](#download) · [Документація](#documentation) · [Спільнота](#community)

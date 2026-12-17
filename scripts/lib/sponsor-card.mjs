@@ -142,11 +142,11 @@ export function readmeBlock(readmeLang, sponsors, contactHref = SPONSOR_CONTACT)
 
   return [
     MARK_START,
-    `<p align="center"><sub>${esc(meta.heading)}</sub></p>`,
     `<p align="center">`,
+    `  <b>${esc(meta.heading)}</b> · <a href="${esc(contactHref)}">${esc(meta.become)}</a>`,
+    `  <br>`,
     rows.join("\n  <br>\n"),
     `</p>`,
-    `<p align="center"><sub><a href="${esc(contactHref)}">${esc(meta.become)}</a></sub></p>`,
     MARK_END,
   ].join("\n");
 }

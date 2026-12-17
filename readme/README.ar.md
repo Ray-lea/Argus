@@ -37,11 +37,11 @@
 <a href="https://upstar.dev/r/Ray-lea/Argus"><picture><source media="(prefers-color-scheme: dark)" srcset="https://upstar.dev/badge/Ray-lea/Argus/day/windows-dark.svg"><img alt="Upstar: #1 Riser Of The Day in Windows, December 6, 2026" src="https://upstar.dev/badge/Ray-lea/Argus/day/windows.svg" width="250" height="55"></picture></a>
 
 <!-- sponsors:start · node scripts/sponsors.mjs -->
-<p align="center"><sub>الرعاة</sub></p>
 <p align="center">
+  <b>الرعاة</b> · <a href="mailto:contact@argustask.com">كن راعيًا</a>
+  <br>
   <a href="https://zhenapi.ai/p/argus" target="_blank" rel="sponsored noopener"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/sponsors/zhenapi-en-dark.svg"><img src="../docs/images/sponsors/zhenapi-en-light.svg" width="332" height="76" alt="ZhenAPI — Real official LLM APIs, clear pricing."></picture></a>
 </p>
-<p align="center"><sub><a href="mailto:contact@argustask.com">كن راعيًا</a></sub></p>
 <!-- sponsors:end -->
 
 [الميزات](#features) · [المقارنة](#comparison) · [التنزيل](#download) · [التوثيق](#documentation) · [المجتمع](#community)
