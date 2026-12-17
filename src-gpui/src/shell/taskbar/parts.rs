@@ -15,7 +15,11 @@
 //! far their labels take them) with the start button, the widgets button,
 //! and the notification area's first button. The group holds the widgets
 //! button too, first while the buttons are centred and last otherwise: the
-//! task buttons then end at the button before it. Reading crosses into Explorer, which may be busy,
+//! task buttons then end at the button before it. Later builds (26300.10253,
+//! 29728) lay the notification area's buttons and the clock in that group
+//! too, which then reaches the taskbar's end: there the task buttons and the
+//! tray are each told apart by their classes, all the group's children read
+//! in one call (`Automation::split`). Reading crosses into Explorer, which may be busy,
 //! so it runs on a thread of its own (`argus-taskbar-parts`), only while the
 //! monitor sits on such a taskbar: when asked, then every `EVERY`. A reading
 //! that changed wakes the monitor's thread to lay itself out again. Nothing
@@ -32,7 +36,8 @@ use windows::Win32::System::Variant::VARIANT;
 use windows::Win32::UI::Accessibility::{
     CUIAutomation8, IUIAutomation, IUIAutomation2, IUIAutomationCacheRequest,
     IUIAutomationCondition, IUIAutomationElement, IUIAutomationTreeWalker, TreeScope,
-    TreeScope_Children, TreeScope_Descendants, UIA_AutomationIdPropertyId, UIA_ClassNamePropertyId,
+    TreeScope_Children, TreeScope_Descendants, UIA_AutomationIdPropertyId,
+    UIA_BoundingRectanglePropertyId, UIA_ClassNamePropertyId,
 };
 use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 use windows::core::Interface;
@@ -59,7 +64,8 @@ pub(crate) struct Parts {
     pub buttons: Option<[i32; 4]>,
     /// The widgets button.
     pub widgets: Option<[i32; 4]>,
-    /// The notification area's first button, where it starts.
+    /// Where the notification area starts: its first button, or all its
+    /// buttons as one where they lie in the group of task buttons.
     pub tray: Option<[i32; 4]>,
 }
 
@@ -224,6 +230,9 @@ struct Found {
     /// of them.
     site: Option<IUIAutomationElement>,
     tray: Option<IUIAutomationElement>,
+    /// The notification area's buttons lie in the group of buttons, not
+    /// beside it: both are read from the group's children.
+    merged: bool,
     readings: u32,
 }
 
@@ -233,6 +242,11 @@ struct Automation {
     /// Searches every element, not only those UI Automation counts as
     /// controls: the group of buttons is not one.
     raw: IUIAutomationCacheRequest,
+    /// As `raw`, bringing each element's place and class along: the
+    /// group's children read in one call. Not their names or ids, which
+    /// tell a task button's window and program.
+    placed: IUIAutomationCacheRequest,
+    any: IUIAutomationCondition,
     walker: IUIAutomationTreeWalker,
     buttons: IUIAutomationCondition,
     start: IUIAutomationCondition,
@@ -253,6 +267,9 @@ impl Automation {
             let raw = automation.CreateCacheRequest().ok()?;
             raw.SetTreeFilter(&automation.RawViewCondition().ok()?)
                 .ok()?;
+            let placed = raw.Clone().ok()?;
+            placed.AddProperty(UIA_BoundingRectanglePropertyId).ok()?;
+            placed.AddProperty(UIA_ClassNamePropertyId).ok()?;
             let id = |id: &str| {
                 automation.CreatePropertyCondition(UIA_AutomationIdPropertyId, &VARIANT::from(id))
             };
@@ -272,6 +289,8 @@ impl Automation {
                     .ok()?,
                 tray,
                 raw,
+                placed,
+                any: automation.CreateTrueCondition().ok()?,
                 automation,
             })
         }
@@ -299,7 +318,7 @@ impl Automation {
         unsafe {
             let root = self.automation.ElementFromHandle(HWND(content as _)).ok()?;
             let site = self.first(&root, TreeScope_Children, &self.site);
-            let tray = site
+            let beside = site
                 .as_ref()
                 .and_then(|site| self.first(site, TreeScope_Children, &self.tray));
             let buttons = self.first(&root, TreeScope_Descendants, &self.buttons);
@@ -308,6 +327,7 @@ impl Automation {
                     .as_ref()
                     .and_then(|buttons| self.first(buttons, TreeScope_Children, condition))
             };
+            let merged = beside.is_none() && within(&self.tray).is_some();
             let widgets = within(&self.widgets)
                 .or_else(|| self.first(&root, TreeScope_Descendants, &self.widgets));
             Some(Found {
@@ -316,7 +336,8 @@ impl Automation {
                 buttons,
                 widgets,
                 site,
-                tray,
+                tray: beside,
+                merged,
                 readings: 0,
             })
         }
@@ -334,7 +355,7 @@ impl Automation {
     /// Where the elements found lie now; none when one went away.
     fn parts(&self, found: &mut Found) -> Option<Parts> {
         found.readings += 1;
-        if found.readings.is_multiple_of(TRAY_EVERY) {
+        if !found.merged && found.readings.is_multiple_of(TRAY_EVERY) {
             found.tray = found
                 .site
                 .as_ref()
@@ -342,6 +363,17 @@ impl Automation {
         }
         let group = place(found.buttons.as_ref())?;
         let widgets = place(found.widgets.as_ref())?;
+        if found.merged {
+            let (buttons, tray) = match (found.buttons.as_ref(), group) {
+                (Some(within), Some(bounds)) => self.split(within, bounds, widgets)?,
+                _ => (None, None),
+            };
+            return Some(Parts {
+                buttons,
+                widgets,
+                tray,
+            });
+        }
         let buttons = match (&found.buttons, group, widgets) {
             (Some(within), Some(_), Some(widgets)) => {
                 self.buttons_beside(found, within, widgets)?
@@ -386,6 +418,78 @@ impl Automation {
             ]
         }))
     }
+
+    /// Where the task buttons and the notification area's buttons lie in
+    /// the group `within` that holds both (`bounds`, where it lies), the
+    /// widgets button there (`widgets`) apart; none when a child could not
+    /// be read.
+    fn split(
+        &self,
+        within: &IUIAutomationElement,
+        bounds: [i32; 4],
+        widgets: Option<[i32; 4]>,
+    ) -> Option<Split> {
+        unsafe {
+            let all = within
+                .FindAllBuildCache(TreeScope_Children, &self.any, &self.placed)
+                .ok()?;
+            let count = all.Length().ok()?;
+            let mut children = Vec::with_capacity(usize::try_from(count).unwrap_or(0));
+            for index in 0..count {
+                let child = all.GetElement(index).ok()?;
+                let class = child.CachedClassName().ok()?;
+                let tray = String::from_utf16_lossy(&class).starts_with(TRAY_PREFIX);
+                let RECT {
+                    left,
+                    top,
+                    right,
+                    bottom,
+                } = child.CachedBoundingRectangle().ok()?;
+                children.push((tray, [left, top, right, bottom]));
+            }
+            Some(split_group(bounds, widgets, children))
+        }
+    }
+}
+
+/// The prefix of the classes of the notification area's buttons, the clock
+/// and the show desktop button among them (`SystemTray.NormalButton`,
+/// `SystemTray.OmniButtonLeft`, …).
+const TRAY_PREFIX: &str = "SystemTray.";
+
+/// Where the task buttons and the tray's buttons lie, each as one span.
+type Split = (Option<[i32; 4]>, Option<[i32; 4]>);
+
+/// Splits the children of a group of buttons that holds the notification
+/// area's too, each read as whether it is one of the tray's and where it
+/// lies: the task buttons from the start button on, and the tray's buttons,
+/// each as one span. Children are not in the order they show, so each span
+/// takes in all of its own. The widgets button, and children that do not
+/// show or lie outside the group (`bounds`), take no part.
+fn split_group(
+    bounds: [i32; 4],
+    widgets: Option<[i32; 4]>,
+    children: impl IntoIterator<Item = (bool, [i32; 4])>,
+) -> Split {
+    let mut buttons: Option<[i32; 4]> = None;
+    let mut tray: Option<[i32; 4]> = None;
+    for (in_tray, rect) in children {
+        let shows = rect[2] > rect[0] && rect[3] > rect[1];
+        let inside = (0..2).all(|i| bounds[i] <= rect[i] && rect[i + 2] <= bounds[i + 2]);
+        if !shows || !inside || (!in_tray && Some(rect) == widgets) {
+            continue;
+        }
+        let span = if in_tray { &mut tray } else { &mut buttons };
+        *span = Some(span.map_or(rect, |span| {
+            [
+                span[0].min(rect[0]),
+                span[1].min(rect[1]),
+                span[2].max(rect[2]),
+                span[3].max(rect[3]),
+            ]
+        }));
+    }
+    (buttons, tray)
 }
 
 /// Where `element` lies: none when there is no element, or it does not
@@ -405,6 +509,74 @@ fn place(element: Option<&IUIAutomationElement>) -> Option<Option<[i32; 4]>> {
 
 #[cfg(test)]
 mod tests {
+    use super::split_group;
+
+    /// A child along a taskbar 2112 to 2160 down the screen.
+    fn at(tray: bool, from: i32, to: i32) -> (bool, [i32; 4]) {
+        (tray, [from, 2112, to, 2160])
+    }
+
+    #[test]
+    fn a_group_holding_the_tray_splits_into_task_buttons_and_tray() {
+        // Build 29728, centred, as read: the start and search buttons and
+        // eighteen task buttons, then the tray's buttons out of order (one
+        // read last lies between the first two), up to show desktop.
+        let mut children = vec![at(false, 1480, 1525), at(false, 1525, 1569)];
+        children.extend((0..18).map(|i| at(false, 1569 + 44 * i, 1613 + 44 * i)));
+        children.extend([
+            at(true, 3202, 3234),
+            at(true, 3266, 3298),
+            at(true, 3630, 3654),
+            at(true, 3828, 3840),
+            at(true, 3234, 3266),
+        ]);
+        let bounds = [1480, 2112, 3840, 2160];
+        assert_eq!(
+            split_group(bounds, None, children),
+            (
+                Some([1480, 2112, 2361, 2160]),
+                Some([3202, 2112, 3840, 2160])
+            )
+        );
+    }
+
+    #[test]
+    fn another_displays_group_ends_in_its_clock() {
+        let bounds = [5054, 1828, 6396, 1876];
+        let row = |from, to| [from, 1828, to, 1876];
+        let children = [
+            (false, row(5054, 5099)),
+            (false, row(5099, 5143)),
+            (false, row(5143, 5187)),
+            (true, row(6295, 6364)),
+            (true, row(6368, 6392)),
+        ];
+        assert_eq!(
+            split_group(bounds, None, children),
+            (Some(row(5054, 5187)), Some(row(6295, 6392)))
+        );
+    }
+
+    #[test]
+    fn the_widgets_button_and_children_not_showing_take_no_part() {
+        let bounds = [0, 2112, 3840, 2160];
+        let widgets = [12, 2112, 172, 2160];
+        let children = [
+            (false, widgets),
+            at(false, 1480, 1525),
+            at(false, 1525, 1569),
+            at(false, 1569, 1569),             // empty
+            at(false, -44, 0),                 // outside the group
+            (false, [3000, 2112, 3044, 2161]), // below it
+            at(true, 3300, 3300),              // empty
+        ];
+        assert_eq!(
+            split_group(bounds, Some(widgets), children),
+            (Some([1480, 2112, 1569, 2160]), None)
+        );
+        assert_eq!(split_group(bounds, None, []), (None, None));
+    }
+
     /// Reads this desktop's taskbars (`ARGUS_TASKBAR_PARTS=<readings>`):
     /// how long a search and a reading take and what they found, for a
     /// look at a taskbar the tests cannot stand in for. Only reads.

@@ -3352,6 +3352,39 @@ mod tests {
     }
 
     #[test]
+    fn a_tray_read_from_the_buttons_group_leaves_room_beside_it() {
+        // Build 29728 at 3840 px, centred: the group of buttons reaches the
+        // taskbar's end, split into the task buttons and the tray's.
+        let g = Geometry {
+            bar: [0, 2112, 3840, 2160],
+            tray: Some([3202, 2112, 3840, 2160]),
+            start: Some([1480, 2112, 1525, 2160]),
+            parts: Some(Parts {
+                buttons: Some([1480, 2112, 2361, 2160]),
+                widgets: None,
+                tray: Some([3202, 2112, 3840, 2160]),
+            }),
+            ..geometry()
+        };
+        assert_eq!(
+            rooms(&g, TaskbarPlace::Tray)[0],
+            Room {
+                start: 2361 + 4,
+                end: 3202 - 4,
+                at_end: true,
+                narrows: false,
+            }
+        );
+        // Left-aligned, the same room.
+        let left = Geometry {
+            centred: false,
+            ..g
+        };
+        let by_tray = rooms(&left, TaskbarPlace::Tray);
+        assert_eq!((by_tray[0].start, by_tray[0].end), (2361 + 4, 3202 - 4));
+    }
+
+    #[test]
     fn a_bad_tray_reading_leaves_the_window_edge_alone() {
         for tray in [
             [1847, 1392, 1847, 1440], // empty

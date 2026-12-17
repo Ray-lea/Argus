@@ -280,6 +280,8 @@ Explorer 只有一个 `Shell_TrayWnd`，主显示器改变时把它移到新的�
 
 Windows 11 原生任务栏的按钮、小组件与时钟由 XAML 绘制，无独立窗口。线程 `argus-taskbar-parts`（`taskbar/parts.rs`）通过 UI 自动化原始视图（`RawViewCondition`）读取 `TaskbarFrameRepeater` 与 `InputSite` 首个通知图标的矩形。元素缓存后每秒读取位置、每 30 秒或设置变更时重查，仅读坐标与 Explorer 按钮标识（不读含窗口标题/路径的任务按钮名称），读不到时按开始按钮对称关系回退。
 
+较新的版本（已确认 26300.10253 与 29728）把通知图标与时钟也放进 `TaskbarFrameRepeater`，其范围一直延伸到任务栏末端。此时每次读取一次性取回其全部子项的类名与矩形：类名以 `SystemTray.` 开头的合为托盘范围，其余子项（小组件按钮除外）合为任务按钮范围。
+
 ### 偏移与调整位置
 
 设置偏移（`TaskbarOffsets`，100% 缩放像素）作用在监控所在一端，超出可容纳范围时经 `taskbar/offset.rs` 二分退至仍能放下读数与“+N”的最大偏移（保存值不变）。偏移行所需的 `Reach` 仅在界面询问后 5 秒内计算。
