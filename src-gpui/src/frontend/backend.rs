@@ -1132,15 +1132,13 @@ impl Desktop {
         }
         let kind = error.kind();
         // A cause of Argus's own, worded not to repeat the operation.
-        if let Some(key) = service_failure {
-            let cause = format!("services.cause.{kind}");
-            let text = argus_core::i18n::text(&cause);
-            if text != cause {
-                return argus_core::i18n::format(
-                    key,
-                    &[("name", &service_name(meta)), ("error", &text)],
-                );
-            }
+        if let Some(key) = service_failure
+            && let Some(text) = failure_texts::service_cause(kind)
+        {
+            return argus_core::i18n::format(
+                key,
+                &[("name", &service_name(meta)), ("error", &text)],
+            );
         }
         if let HostActionError::Hotkey(err) = error
             && command.contains("hotkey")
@@ -1166,12 +1164,10 @@ impl Desktop {
             }
         }
         let name = self.process_name(pid, meta);
-        if let Some(action) = failure_texts::own_error_texts(command) {
-            let key = format!("actions.{action}.error.{kind}");
-            let result = argus_core::i18n::format(&key, &[("name", &name)]);
-            if result != key {
-                return result;
-            }
+        if let Some(action) = failure_texts::own_error_texts(command)
+            && let Some(result) = failure_texts::format_action_cause(action, kind, &name)
+        {
+            return result;
         }
         let group = if command == "run_task" {
             Some("tasks.error")
@@ -1180,7 +1176,10 @@ impl Desktop {
         } else if service {
             Some("services.error")
         } else if failure_texts::connection_failure(command).is_some() {
-            Some("connections.close.error")
+            if let Some(result) = failure_texts::connection_cause(kind) {
+                return result;
+            }
+            None
         } else {
             None
         };

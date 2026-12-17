@@ -219,12 +219,17 @@ impl Desktop {
         self.onboarding_heading_text(
             glyph,
             label(&format!("onboarding.{step}.title")),
-            label(&format!("onboarding.{step}.body")),
+            Some(label(&format!("onboarding.{step}.body"))),
         )
     }
 
-    /// A step's heading (Heading): icon, title and introduction.
-    fn onboarding_heading_text(&self, glyph: &str, title: String, body: String) -> AnyElement {
+    /// A step's heading (Heading): icon, title and optional introduction.
+    fn onboarding_heading_text(
+        &self,
+        glyph: &str,
+        title: String,
+        body: Option<String>,
+    ) -> AnyElement {
         let p = self.nav.palette;
         div()
             .flex()
@@ -241,7 +246,9 @@ impl Desktop {
                     .child(icon(glyph, p.accent).size(px(22.))),
             )
             .child(self.dialog_title(title).mt(px(12.)).mb(px(6.)))
-            .child(div().text_color(p.muted).child(body))
+            .when_some(body, |d, body| {
+                d.child(div().text_color(p.muted).child(body))
+            })
             .into_any_element()
     }
 
@@ -412,7 +419,7 @@ impl Desktop {
     }
 
     /// A step's state line: a spinner while busy, a check when done.
-    fn onboarding_state(&self, text: String, busy: bool, done: bool, hint: String) -> Div {
+    fn onboarding_state(&self, text: String, busy: bool, done: bool, hint: Option<String>) -> Div {
         let p = self.nav.palette;
         div()
             .flex_1()
@@ -430,13 +437,15 @@ impl Desktop {
                     })
                     .child(div().flex_1().min_w_0().child(text)),
             )
-            .child(
-                div()
-                    .mt(px(2.))
-                    .text_size(theme::font(12.))
-                    .text_color(p.muted)
-                    .child(hint),
-            )
+            .when_some(hint, |d, hint| {
+                d.child(
+                    div()
+                        .mt(px(2.))
+                        .text_size(theme::font(12.))
+                        .text_color(p.muted)
+                        .child(hint),
+                )
+            })
     }
 
     fn state_row(&self, state: Div, control: Option<AnyElement>) -> AnyElement {
@@ -575,7 +584,11 @@ impl Desktop {
                 let intervals = [500u64, 1000, 2000, 5000];
                 let current = self.interval;
                 body = body
-                    .child(self.onboarding_heading("ThemeIcon", "display"))
+                    .child(self.onboarding_heading_text(
+                        "ThemeIcon",
+                        label("onboarding.display.title"),
+                        None,
+                    ))
                     .child(self.onboarding_row(
                         label("onboarding.display.nav"),
                         Some(label("onboarding.display.navHint")),
@@ -646,7 +659,7 @@ impl Desktop {
                     ))
                     .child(self.onboarding_row(
                         label("onboarding.background.closeToTray"),
-                        Some(label("onboarding.background.closeToTrayHint")),
+                        None,
                         self.setting_toggle(
                             "onboarding-tray",
                             "onboarding.background.closeToTray",
@@ -854,7 +867,7 @@ impl Desktop {
                     .child(self.onboarding_heading_text(
                         "ShieldIcon",
                         label("settings.administrator.title"),
-                        label("onboarding.administrator"),
+                        Some(label("onboarding.administrator")),
                     ))
                     .child(
                         div()
@@ -889,11 +902,11 @@ impl Desktop {
                 };
                 let sensors_supported = self.kernel_sensors_supported();
                 let hint = if connected && sensors_supported {
-                    label("onboarding.privilege.replace")
+                    Some(label("onboarding.privilege.replace"))
                 } else if action.is_some() || busy {
-                    label("onboarding.privilege.later")
+                    None
                 } else {
-                    label("onboarding.privilege.manage")
+                    Some(label("onboarding.privilege.manage"))
                 };
                 let control = action.map(|action| {
                     let typed_action = if action == "install" {
@@ -929,7 +942,7 @@ impl Desktop {
                     .child(self.onboarding_heading_text(
                         "ShieldIcon",
                         label("onboarding.privilege.title"),
-                        label(intro),
+                        Some(label(intro)),
                     ))
                     .child(
                         self.onboarding_list(
@@ -974,11 +987,11 @@ impl Desktop {
                     label("onboarding.sensors.disabled")
                 };
                 let hint = if !ready {
-                    label("onboarding.sensors.needsService")
+                    Some(label("onboarding.sensors.needsService"))
                 } else if enabled {
-                    label("onboarding.sensors.manage")
+                    Some(label("onboarding.sensors.manage"))
                 } else {
-                    label("onboarding.sensors.later")
+                    None
                 };
                 let privilege_step = steps.iter().position(|s| *s == "privilege").unwrap_or(0);
                 let control = if !ready {
@@ -1051,13 +1064,13 @@ impl Desktop {
                 let detail =
                     status.map(|status| crate::errors::format_taskmgr_detail(&status.detail));
                 let hint = if !ready {
-                    label("onboarding.taskManager.needsService")
+                    Some(label("onboarding.taskManager.needsService"))
                 } else if enabled || revoked {
-                    detail.clone().unwrap_or_default()
+                    detail.clone()
                 } else if can_enable || busy {
-                    label("onboarding.taskManager.later")
+                    None
                 } else {
-                    detail.unwrap_or_else(|| label("settings.taskManager.retry"))
+                    Some(detail.unwrap_or_else(|| label("settings.taskManager.retry")))
                 };
                 let control = (ready && can_enable).then(|| {
                     self.btn(

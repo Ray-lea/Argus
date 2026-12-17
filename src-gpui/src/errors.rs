@@ -159,33 +159,68 @@ pub(crate) fn format_transfer_error(op: TransferOp, error: &TransferError) -> St
     }
 }
 
+fn format_unsafe_path(
+    target: String,
+    reason: Option<UnsafeReason>,
+    item: Option<bool>,
+    path: Option<&str>,
+) -> String {
+    match (reason, item, path) {
+        (Some(UnsafeReason::Writable), Some(true), Some(path)) => {
+            tr!(
+                "security.unsafePath.itemWritable",
+                target = target,
+                path = path
+            )
+        }
+        (Some(UnsafeReason::Owner), Some(true), Some(path)) => {
+            tr!(
+                "security.unsafePath.itemOwner",
+                target = target,
+                path = path
+            )
+        }
+        (Some(UnsafeReason::ReparsePoint), Some(true), Some(path)) => {
+            tr!("security.unsafePath.itemLink", target = target, path = path)
+        }
+        (Some(UnsafeReason::Permissions), Some(true), Some(path)) => {
+            tr!(
+                "security.unsafePath.itemPermissions",
+                target = target,
+                path = path
+            )
+        }
+        (Some(UnsafeReason::Writable), Some(false), Some(path)) => {
+            tr!("security.unsafePath.writable", target = target, path = path)
+        }
+        (Some(UnsafeReason::Owner), Some(false), Some(path)) => {
+            tr!("security.unsafePath.owner", target = target, path = path)
+        }
+        (Some(UnsafeReason::ReparsePoint), Some(false), Some(path)) => {
+            tr!("security.unsafePath.link", target = target, path = path)
+        }
+        (Some(UnsafeReason::Permissions), Some(false), Some(path)) => {
+            tr!(
+                "security.unsafePath.permissions",
+                target = target,
+                path = path
+            )
+        }
+        _ => tr!("security.unsafePath.general", target = target),
+    }
+}
+
 pub(crate) fn format_service_issue(issue: &ServiceIssue) -> String {
     match issue {
         ServiceIssue::Busy => tr!("service.busy"),
         ServiceIssue::UnsafePath {
-            reason: Some(reason),
-            item: Some(item),
-            path: Some(path),
-            ..
-        } => match (*item, *reason) {
-            (true, UnsafeReason::Writable) => {
-                tr!("service.unsafePathItemWritable", path = path)
-            }
-            (true, UnsafeReason::Owner) => tr!("service.unsafePathItemOwner", path = path),
-            (true, UnsafeReason::ReparsePoint) => {
-                tr!("service.unsafePathItemLink", path = path)
-            }
-            (true, UnsafeReason::Permissions) => {
-                tr!("service.unsafePathItemPermissions", path = path)
-            }
-            (false, UnsafeReason::Writable) => tr!("service.unsafePathWritable", path = path),
-            (false, UnsafeReason::Owner) => tr!("service.unsafePathOwner", path = path),
-            (false, UnsafeReason::ReparsePoint) => tr!("service.unsafePathLink", path = path),
-            (false, UnsafeReason::Permissions) => {
-                tr!("service.unsafePathPermissions", path = path)
-            }
-        },
-        ServiceIssue::UnsafePath { .. } => tr!("service.unsafePath"),
+            reason, item, path, ..
+        } => format_unsafe_path(
+            tr!("security.target.service"),
+            *reason,
+            *item,
+            path.as_deref(),
+        ),
         ServiceIssue::OtherOwner => tr!("service.otherOwner"),
         ServiceIssue::Incompatible => tr!("service.incompatible"),
         ServiceIssue::ForeignService => tr!("service.foreignService"),
@@ -245,37 +280,13 @@ pub(crate) fn format_driver_error(error: &DriverError) -> String {
         },
         DriverError::NotReady => tr!("sensorSetup.notReady"),
         DriverError::UnsafeDriverPath {
-            reason: Some(reason),
-            item: Some(item),
-            path: Some(path),
-            ..
-        } => match (*item, *reason) {
-            (true, UnsafeReason::Writable) => {
-                tr!("sensorSetup.unsafeDriverPathItemWritable", path = path)
-            }
-            (true, UnsafeReason::Owner) => {
-                tr!("sensorSetup.unsafeDriverPathItemOwner", path = path)
-            }
-            (true, UnsafeReason::ReparsePoint) => {
-                tr!("sensorSetup.unsafeDriverPathItemLink", path = path)
-            }
-            (true, UnsafeReason::Permissions) => {
-                tr!("sensorSetup.unsafeDriverPathItemPermissions", path = path)
-            }
-            (false, UnsafeReason::Writable) => {
-                tr!("sensorSetup.unsafeDriverPathWritable", path = path)
-            }
-            (false, UnsafeReason::Owner) => {
-                tr!("sensorSetup.unsafeDriverPathOwner", path = path)
-            }
-            (false, UnsafeReason::ReparsePoint) => {
-                tr!("sensorSetup.unsafeDriverPathLink", path = path)
-            }
-            (false, UnsafeReason::Permissions) => {
-                tr!("sensorSetup.unsafeDriverPathPermissions", path = path)
-            }
-        },
-        DriverError::UnsafeDriverPath { .. } => tr!("sensorSetup.unsafeDriverPath"),
+            reason, item, path, ..
+        } => format_unsafe_path(
+            tr!("security.target.driver"),
+            *reason,
+            *item,
+            path.as_deref(),
+        ),
         DriverError::WritableDriverStore => tr!("sensorSetup.writableDriverStore"),
         DriverError::UnsafeSetupPath => tr!("sensorSetup.unsafeSetupPath"),
         DriverError::LegacyLayout => tr!("sensorSetup.legacyLayout"),
@@ -751,7 +762,7 @@ mod tests {
                 });
                 assert!(text.contains(target), "missing path in: {text}");
                 assert!(
-                    !text.contains("sensorSetup."),
+                    !text.contains("sensorSetup.") && !text.contains("security."),
                     "unresolved locale key: {text}"
                 );
                 assert!(
@@ -766,7 +777,7 @@ mod tests {
             path: None,
             code: Some(0x2000_0106),
         });
-        assert!(!fallback.contains("sensorSetup."));
+        assert!(!fallback.contains("sensorSetup.") && !fallback.contains("security."));
         assert!(seen.insert(fallback));
 
         let missing_file = r"C:\Windows\System32\drivers\PawnIO.sys";

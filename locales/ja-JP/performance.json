@@ -250,7 +250,7 @@
     "limitHistory": "記録",
     "limitLogged": "発生履歴あり",
     "limitNever": "記録なし",
-    "limitHistoryHint": "今回の Argus の起動前の記録も含まれる場合があります。",
+    "limitHistoryHint": "Argus 起動前の履歴を含みます。",
     "columnCoreType": "種類",
     "pCore": "P-コア",
     "eCore": "E-コア",
@@ -355,7 +355,7 @@
     "unavailable": "ディスクの詳細がありません。",
     "held": {
       "title": "自動読み取りを停止中",
-      "reason": "前回の読み取り中または直後に Argus が異常終了しました。その際 Windows がクラッシュした場合、再度読み取ると再発する可能性があります。読み取り完了後、Argus が 2 分間正常に動作すると自動読み取りが再開します。",
+      "reason": "前回のディスク詳細の読み取り時に Argus が異常終了したため、自動読み取りを一時停止しています。手動で再試行できます。",
       "read": "それでも読み取る"
     },
     "openFailed": "このディスクを開けませんでした。",
@@ -551,7 +551,7 @@
     }
   },
   "gpu": {
-    "utilizationHint": "全体の使用率は最も使用率の高いエンジンを基に、プロセスとドライバーの値で補います。測定対象や期間は取得元によって異なります。",
+    "utilizationHint": "最も負荷の高いエンジンを基準に、プロセスとドライバーの値を併用しています。",
     "utilSource": {
       "windows": "Windowsエンジン",
       "process": "プロセスエンジン",
@@ -573,13 +573,13 @@
     "coreVid": "コア VID",
     "vidHint": "内蔵 GPU が要求する目標電源電圧（VID）です。",
     "unsliceClock": "アンスライスクロック",
-    "unsliceClockHint": "内蔵 GPU の Unslice 部分のクロックです。グラフィックス演算用スライスとは別々にクロックを停止できます。",
-    "clockHint": "カーネルの読み取り値はクロック倍率と公称ステップ幅から算出します。コアの休止中や停止中は 0 MHz と表示されることがあります。最低動作周波数はハードウェアの仕様値です。",
+    "unsliceClockHint": "内蔵 GPU の非スライス部（Unslice）のクロック周波数です。",
+    "clockHint": "倍率と公称ステップから換算したカーネル値です。スリープ時は 0 MHz になる場合があります。",
     "sharedMemoryClock": "共有メモリクロック",
-    "sharedMemoryClockHint": "カーネルの読み取り値はメモリ コントローラーの設定と公称基準クロックから算出します。DDR の転送レートはこの周波数の約 2 倍です。",
+    "sharedMemoryClockHint": "メモリ コントローラー設定から換算した周波数です。DDR 転送レートは約 2 倍になります。",
     "gtActivity": "GT アクティビティ",
     "mediaActivity": "メディア活動",
-    "activityHint": "ハードウェア活動率と Windows のエンジン使用率では測定対象が異なります。",
+    "activityHint": "Windows エンジン使用率とは集計範囲が異なります。",
     "minCoreClock": "最低動作クロック",
     "referenceClock": "基準クロック",
     "performanceLimits": "パフォーマンス制限",

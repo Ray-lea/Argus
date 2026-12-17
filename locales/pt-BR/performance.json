@@ -258,7 +258,7 @@
     "limitHistory": "Registrado",
     "limitLogged": "Registrado",
     "limitNever": "Não registrado",
-    "limitHistoryHint": "Os eventos podem ser anteriores a esta sessão do Argus.",
+    "limitHistoryHint": "Pode incluir eventos anteriores ao início do Argus.",
     "columnCoreType": "Tipo",
     "pCore": "Núcleo P",
     "eCore": "Núcleo E",
@@ -360,7 +360,7 @@
     "unavailable": "Nenhum detalhe do disco disponível.",
     "held": {
       "title": "Leitura automática pausada",
-      "reason": "O Argus foi fechado inesperadamente durante ou logo após a última leitura. Se o Windows travou naquele momento, tentar novamente pode reproduzir o problema. A leitura automática é retomada após o Argus funcionar normalmente por 2 minutos depois da leitura.",
+      "reason": "O Argus foi encerrado inesperadamente durante a última leitura de detalhes do disco; a leitura automática foi pausada e você pode tentar manualmente.",
       "read": "Ler mesmo assim"
     },
     "performanceUnavailable": "Os contadores de desempenho do disco estão temporariamente indisponíveis.",
@@ -561,7 +561,7 @@
     }
   },
   "gpu": {
-    "utilizationHint": "O uso geral baseia-se no mecanismo mais ocupado, complementado por leituras de processos e do driver. As fontes podem cobrir atividades e intervalos diferentes.",
+    "utilizationHint": "Usa o mecanismo mais ocupado junto com leituras de processos e drivers.",
     "utilSource": {
       "windows": "Mecanismos do Windows",
       "process": "Mecanismos de processo",
@@ -583,13 +583,13 @@
     "coreVid": "VID do núcleo",
     "vidHint": "Tensão de alimentação alvo solicitada pela GPU integrada (VID).",
     "unsliceClock": "Frequência da lógica compartilhada",
-    "unsliceClockHint": "Frequência da lógica compartilhada (Unslice) da GPU integrada, que pode ter o clock interrompido independentemente dos blocos de computação gráfica.",
-    "clockHint": "As leituras do kernel são calculadas a partir do multiplicador e do passo nominal. Um núcleo em suspensão ou desligado pode exibir 0 MHz. A frequência mínima de operação é uma especificação de hardware.",
+    "unsliceClockHint": "Frequência de clock do domínio Unslice da GPU integrada.",
+    "clockHint": "Leitura do kernel calculada por multiplicador e passo nominal; pode exibir 0 MHz em repouso.",
     "sharedMemoryClock": "Frequência da memória compartilhada",
-    "sharedMemoryClockHint": "As leituras do kernel são calculadas a partir da configuração do controlador de memória e do clock de referência nominal. A taxa de transferência DDR é cerca do dobro desta frequência.",
+    "sharedMemoryClockHint": "Calculada pelas configurações do controlador de memória; a taxa DDR é cerca do dobro.",
     "gtActivity": "Atividade GT",
     "mediaActivity": "Atividade de mídia",
-    "activityHint": "A atividade de hardware e a utilização de mecanismos do Windows medem atividades diferentes.",
+    "activityHint": "Medido de forma diferente do uso de mecanismos do Windows.",
     "minCoreClock": "Frequência mínima de operação",
     "referenceClock": "Clock de referência",
     "performanceLimits": "Limites de desempenho",

@@ -20,7 +20,6 @@
   },
   "display": {
     "title": "Visualización y actualización",
-    "body": "Elija la posición de navegación, las animaciones y la frecuencia de actualización.",
     "nav": "Posición de navegación",
     "navHint": "El panel lateral muestra iconos de forma predeterminada; al expandirlo aparecen los nombres de las páginas.",
     "motion": "Animaciones de la interfaz",
@@ -36,7 +35,6 @@
     "autostart": "Iniciar al iniciar sesión en Windows",
     "autostartHint": "Se inicia en la bandeja del sistema sin abrir una ventana.",
     "closeToTray": "Mantener en la bandeja al cerrar",
-    "closeToTrayHint": "Si está desactivado, cerrar la ventana también cierra Argus.",
     "hotkey": "Pulse {hotkey} para mostrar u ocultar Argus. Puede cambiar el atajo en Configuración.",
     "hotkeyOff": "El atajo para mostrar u ocultar Argus está desactivado. Puede volver a activarlo en Configuración.",
     "hotkeyTaken": "{shortcut} está en uso por Windows u otra aplicación, posiblemente otra instancia de Argus. Elija otro atajo en Configuración.",
@@ -79,7 +77,6 @@
       "sensors": "Acceder a los sensores del kernel; el controlador se activa por separado"
     },
     "risk": "La autorización se concede a la cuenta actual de Windows. Cualquier programa que se ejecute con esa cuenta podrá utilizar estas funciones, que equivalen a parte de los derechos de administrador. Instálelo únicamente en una cuenta de uso personal.",
-    "later": "La instalación requiere autorización de administrador. Puede instalarse o desinstalarse más adelante en Configuración → Permisos.",
     "replace": "Los siguientes pasos permiten activar sensores del kernel y sustituir el Administrador de tareas.",
     "manage": "Consulte los detalles, actualice o reinstale el servicio en Configuración → Permisos."
   },
@@ -93,7 +90,6 @@
     "needsService": "Primero instale e inicie el servicio privilegiado. Si un servicio existente no se conecta, puede actualizarlo en Configuración.",
     "configureService": "Configurar servicio",
     "enable": "Activar sensores del kernel",
-    "later": "Está desactivado de forma predeterminada. Pulse Siguiente para omitirlo y activarlo después en Configuración → Permisos.",
     "manage": "Consulte las lecturas en Rendimiento y desactive los sensores en Configuración → Permisos. El controlador compartido permanece instalado al desactivarlos."
   },
   "taskManager": {
@@ -101,7 +97,6 @@
     "body": "Al activarlo, Ctrl+Shift+Esc, la opción Administrador de tareas de la barra de tareas y las demás formas de abrir el Administrador de tareas abrirán Argus.",
     "scope": "Se aplica a todo el equipo; las demás cuentas siguen abriendo el Administrador de tareas de Windows. Si Argus no puede iniciarse, se abre el de Windows.",
     "undo": "Puede desactivarse en Configuración → Permisos. La herramienta de recuperación independiente funciona aunque la interfaz o el servicio no se inicien.",
-    "later": "La activación requiere autorización de administrador. Puede omitirla y activarla después en Configuración → Permisos.",
     "needsService": "La sustitución requiere el servicio privilegiado. Instálelo e inícielo primero en el paso Servicio privilegiado."
   },
   "tips": {

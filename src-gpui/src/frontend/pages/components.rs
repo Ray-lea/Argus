@@ -1935,13 +1935,18 @@ impl Desktop {
             .folded("taskbarColor", on),
         );
         cards.push(format.folded("taskbarFormat", on));
+        let size_title = label("components.taskbar.size.title");
         let rest = [
-            self.setting_text(
-                "taskbarSize",
-                "FontSizeIcon",
-                "components.taskbar.size.title",
-                "components.taskbar.size.desc",
-                vec![size],
+            SectionCard::new(
+                self.setting(
+                    "taskbarSize",
+                    self.glyph("FontSizeIcon"),
+                    size_title.clone(),
+                    None,
+                    None,
+                    vec![size],
+                ),
+                [size_title],
             ),
             self.taskbar_font_setting(cx),
             self.setting_text(

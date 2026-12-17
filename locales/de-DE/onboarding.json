@@ -20,7 +20,6 @@
   },
   "display": {
     "title": "Anzeige und Aktualisierung",
-    "body": "Position der Navigation, Animationen und Aktualisierungsintervall auswählen.",
     "nav": "Navigationsposition",
     "navHint": "Die Seitenleiste zeigt zunächst nur Symbole. Im erweiterten Zustand erscheinen auch die Seitennamen.",
     "motion": "Oberflächenanimationen",
@@ -36,7 +35,6 @@
     "autostart": "Bei Windows-Anmeldung starten",
     "autostartHint": "Startet ohne Fenster im Infobereich.",
     "closeToTray": "Beim Schließen im Infobereich behalten",
-    "closeToTrayHint": "Wenn deaktiviert, wird Argus beim Schließen des Fensters beendet.",
     "hotkey": "Mit {hotkey} lässt sich Argus jederzeit ein- oder ausblenden. Die Tastenkombination kann in den Einstellungen geändert werden.",
     "hotkeyOff": "Die Tastenkombination zum Ein- und Ausblenden von Argus ist deaktiviert. Sie kann in den Einstellungen wieder aktiviert werden.",
     "hotkeyTaken": "{shortcut} wird von Windows oder einer anderen Anwendung verwendet, möglicherweise von einer weiteren Argus-Instanz. In den Einstellungen eine andere Kombination wählen.",
@@ -79,7 +77,6 @@
       "sensors": "Zugriff auf Kernelsensoren bereitstellen; der Treiber wird separat aktiviert"
     },
     "risk": "Die Berechtigung gilt für das aktuelle Windows-Konto. Jedes unter diesem Konto ausgeführte Programm kann diese Funktionen nutzen und erhält damit einen Teil der Administratorrechte. Den Dienst nur für ein selbst genutztes Konto installieren.",
-    "later": "Die Installation erfordert Administratorrechte. Der Dienst kann später unter Einstellungen → Berechtigungen installiert oder deinstalliert werden.",
     "replace": "In den nächsten Schritten können Kernelsensoren und die Task-Manager-Ersetzung eingerichtet werden.",
     "manage": "Details anzeigen oder den Dienst aktualisieren bzw. neu installieren unter Einstellungen → Berechtigungen."
   },
@@ -93,7 +90,6 @@
     "needsService": "Zuerst den privilegierten Dienst installieren und starten. Ein vorhandener Dienst ohne Verbindung kann in den Einstellungen aktualisiert werden.",
     "configureService": "Dienst einrichten",
     "enable": "Kernelsensoren aktivieren",
-    "later": "Standardmäßig deaktiviert. Mit Weiter überspringen und später unter Einstellungen → Berechtigungen aktivieren.",
     "manage": "Messwerte werden unter Leistung angezeigt. Die Sensoren lassen sich unter Einstellungen → Berechtigungen deaktivieren; der gemeinsam genutzte Treiber bleibt installiert."
   },
   "taskManager": {
@@ -101,7 +97,6 @@
     "body": "Nach der Aktivierung öffnen Ctrl+Shift+Esc, der Task-Manager-Eintrag im Kontextmenü der Taskleiste und die anderen Task-Manager-Aufrufe Argus.",
     "scope": "Die Einstellung gilt für den gesamten PC. Andere Konten öffnen weiterhin den Windows-Task-Manager. Kann Argus nicht starten, wird der Windows-Task-Manager geöffnet.",
     "undo": "Die Ersetzung kann jederzeit unter Einstellungen → Berechtigungen deaktiviert werden. Ein eigenständiges Wiederherstellungsprogramm funktioniert auch, wenn Oberfläche oder Dienst nicht starten.",
-    "later": "Die Aktivierung erfordert Administratorrechte. Sie kann übersprungen und später unter Einstellungen → Berechtigungen vorgenommen werden.",
     "needsService": "Die Ersetzung benötigt den privilegierten Dienst. Diesen zuerst im Schritt Privilegierter Dienst installieren und starten."
   },
   "tips": {

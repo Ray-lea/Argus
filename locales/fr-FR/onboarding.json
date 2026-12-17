@@ -20,7 +20,6 @@
   },
   "display": {
     "title": "Affichage et actualisation",
-    "body": "Choisissez la position de la navigation, les animations et la fréquence d’actualisation.",
     "nav": "Position de navigation",
     "navHint": "Le volet latéral affiche des icônes par défaut ; déployez-le pour voir le nom des pages.",
     "motion": "Animations de l’interface",
@@ -36,7 +35,6 @@
     "autostart": "Lancer à l’ouverture de session Windows",
     "autostartHint": "Démarre dans la zone de notification sans ouvrir de fenêtre.",
     "closeToTray": "Conserver dans la zone de notification à la fermeture",
-    "closeToTrayHint": "Si cette option est désactivée, fermer la fenêtre quitte Argus.",
     "hotkey": "Appuyez sur {hotkey} pour afficher ou masquer Argus. Ce raccourci peut être modifié dans les paramètres.",
     "hotkeyOff": "Le raccourci permettant d’afficher ou de masquer Argus est désactivé. Vous pouvez le réactiver dans les paramètres.",
     "hotkeyTaken": "{shortcut} est utilisé par Windows ou une autre application, éventuellement une autre instance d’Argus. Choisissez une autre combinaison dans les paramètres.",
@@ -79,7 +77,6 @@
       "sensors": "Accéder aux capteurs du noyau ; le pilote est activé séparément"
     },
     "risk": "L’autorisation est accordée au compte Windows actuel. Tout programme exécuté sous ce compte peut utiliser ces fonctions, qui donnent une partie des droits d’administrateur. Installez ce service uniquement sur un compte que vous utilisez personnellement.",
-    "later": "L’installation nécessite une autorisation d’administrateur. Le service peut être installé ou désinstallé plus tard dans Paramètres → Autorisations.",
     "replace": "Les étapes suivantes proposent les capteurs du noyau et le remplacement du Gestionnaire des tâches.",
     "manage": "Consultez les détails, mettez à jour ou réinstallez le service dans Paramètres → Autorisations."
   },
@@ -93,7 +90,6 @@
     "needsService": "Installez et démarrez d’abord le service privilégié. Si un service existant ne se connecte pas, mettez-le à jour dans les paramètres.",
     "configureService": "Configurer le service",
     "enable": "Activer les capteurs du noyau",
-    "later": "Désactivé par défaut. Sélectionnez Suivant pour passer cette étape et activez-le plus tard dans Paramètres → Autorisations.",
     "manage": "Consultez les mesures sur la page Performances et désactivez les capteurs dans Paramètres → Autorisations. Le pilote partagé reste installé lorsque les capteurs sont désactivés."
   },
   "taskManager": {
@@ -101,7 +97,6 @@
     "body": "Une fois activé, Ctrl+Shift+Esc, l’entrée Gestionnaire des tâches du menu de la barre des tâches et les autres moyens d’ouvrir le Gestionnaire des tâches ouvrent Argus.",
     "scope": "Ce réglage s’applique à tout le PC ; les autres comptes ouvrent toujours le Gestionnaire des tâches Windows. Si Argus ne peut pas démarrer, celui de Windows s’ouvre.",
     "undo": "Le remplacement peut être désactivé dans Paramètres → Autorisations. Un outil de récupération autonome fonctionne même si l’interface ou le service ne démarre pas.",
-    "later": "L’activation nécessite une autorisation d’administrateur. Vous pouvez passer cette étape et l’activer plus tard dans Paramètres → Autorisations.",
     "needsService": "Le remplacement nécessite le service privilégié. Installez et démarrez celui-ci à l’étape Service privilégié."
   },
   "tips": {

@@ -17,7 +17,7 @@
     "start": "Observer le processus",
     "stop": "Arrêter l’enregistrement",
     "delete": "Supprimer l’enregistrement",
-    "note": "Chaque lancement depuis le même chemin est enregistré séparément. Les données sont conservées jusqu’à 7 jours. Les plus anciennes sont effacées plus tôt si le stockage est plein. L’arrêt conserve les données. La suppression met fin à l’observation et efface l’enregistrement. Après un redémarrage d’Argus, relancez l’observation.",
+    "note": "Les enregistrements sont conservés jusqu’à 7 jours ; la surveillance doit être relancée après un redémarrage d’Argus.",
     "metric": {
       "memory": "Jeu de travail privé",
       "commit": "Mémoire privée engagée"

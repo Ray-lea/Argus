@@ -401,23 +401,8 @@ impl Desktop {
         let host_elevated = self.held.info.elevated;
         let context_hint: Option<(&str, bool)> = match identity {
             _ if high_risk => Some(("tasks.danger.hint", true)),
-            "standard" if host_elevated => Some(("tasks.standardHint", false)),
-            "administrator" => Some((
-                if host_elevated {
-                    "tasks.administratorReadyHint"
-                } else {
-                    "tasks.administratorHint"
-                },
-                false,
-            )),
-            "otherUser" => Some((
-                if other_elevated {
-                    "tasks.otherUser.elevatedHint"
-                } else {
-                    "tasks.otherUser.hint"
-                },
-                false,
-            )),
+            "administrator" if !host_elevated => Some(("tasks.administratorHint", false)),
+            "otherUser" if other_elevated => Some(("tasks.otherUser.elevatedHint", false)),
             _ => None,
         };
 
@@ -1070,14 +1055,6 @@ impl Desktop {
         let header_bg = p.danger.opacity(if p.dark { 0.16 } else { 0.10 });
         let header_border = p.danger.opacity(if p.dark { 0.34 } else { 0.26 });
         let badge_bg = p.danger.opacity(if p.dark { 0.24 } else { 0.15 });
-        let rules_bg = p.danger.opacity(if p.dark { 0.09 } else { 0.05 });
-        let rules_border = p.danger.opacity(if p.dark { 0.30 } else { 0.24 });
-
-        let rules = [
-            ("1.", label("tasks.danger.rule1")),
-            ("2.", label("tasks.danger.rule2")),
-            ("3.", label("tasks.danger.rule3")),
-        ];
 
         dialog
             .border_color(p.danger.opacity(if p.dark { 0.65 } else { 0.52 }))
@@ -1137,39 +1114,6 @@ impl Desktop {
                                         .line_height(relative(1.6))
                                         .text_color(p.ink)
                                         .child(label("tasks.danger.intro")),
-                                )
-                                .child(
-                                    div()
-                                        .p(px(12.))
-                                        .rounded(px(6.))
-                                        .border_1()
-                                        .border_color(rules_border)
-                                        .bg(rules_bg)
-                                        .flex()
-                                        .flex_col()
-                                        .gap(px(6.))
-                                        .children(rules.into_iter().map(|(num, rule)| {
-                                            div()
-                                                .flex()
-                                                .items_start()
-                                                .gap(px(8.))
-                                                .line_height(relative(1.5))
-                                                .child(
-                                                    div()
-                                                        .font_family(theme::mono_font())
-                                                        .font_weight(theme::LABEL_WEIGHT)
-                                                        .text_color(p.danger)
-                                                        .flex_shrink_0()
-                                                        .child(num),
-                                                )
-                                                .child(
-                                                    div()
-                                                        .flex_1()
-                                                        .min_w_0()
-                                                        .text_color(p.ink)
-                                                        .child(rule),
-                                                )
-                                        })),
                                 )
                                 .child(
                                     div()

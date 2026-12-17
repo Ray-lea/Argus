@@ -17,7 +17,7 @@
     "start": "İşlemi izle",
     "stop": "Kaydı durdur",
     "delete": "Kaydı sil",
-    "note": "Aynı yoldan yapılan her başlatma ayrı kaydedilir. Veriler en fazla 7 gün tutulur. Depolama dolarsa eski veriler daha erken temizlenir. Durdurmak verileri korur. Silmek gözlemi sonlandırır ve kaydı siler. Argus'u yeniden başlattıktan sonra gözlemi yeniden başlatın.",
+    "note": "Kayıtlar en fazla 7 gün saklanır; Argus yeniden başlatıldığında izlemenin yeniden başlatılması gerekir.",
     "metric": {
       "memory": "Özel çalışma kümesi",
       "commit": "Özel kaydetme"

@@ -39,11 +39,11 @@
     "logPath": "Diagnostic log: {path}",
     "logFailed": "The log could not be written. Error code: {code}",
     "locationRisk": "Setup cannot make sure that only administrators can change the install location “{path}”:",
-    "locationDrive": "The drive does not keep file permissions or is not a fixed drive of this computer (for example, a USB drive, a network location or a FAT partition).",
+    "locationDrive": "The drive does not support file permissions or is not a local fixed drive (e.g., USB, network or FAT).",
     "locationParent": "Other accounts can rename the parent folder “{path}” or change its permissions.",
     "locationShared": "The folder already contains other files, and Setup does not change their permissions.",
-    "locationEffect": "Installing, updating and uninstalling Argus, and installing the privileged service, run programs from this location as an administrator. Other accounts could replace them there to gain administrator rights.",
-    "locationAdvice": "Installing to the default location, {default}, or to a new folder in the root of a drive, such as {example}, is recommended.",
+    "locationEffect": "Updates and service setup run files here as administrator; other accounts could replace them to gain administrator rights.",
+    "locationAdvice": "Recommended: {default}, or a new folder at the drive root such as {example}.",
     "locationAdviceDefault": "Installing to the default location, {default}, is recommended.",
     "locationContinue": "Install to this location anyway?"
   },
@@ -126,15 +126,6 @@
     "displayNameDev": "Argus Privileged Service (Dev)",
     "description": "Provides Argus process and service management operations to an authorized local account.",
     "busy": "Another service operation is in progress",
-    "unsafePath": "The owner, permissions or links of the protected folder are unsafe; the operation was stopped",
-    "unsafePathWritable": "The folder “{path}” allows non-administrator accounts to write or modify it; the operation was stopped. Restore the folder's default permissions, then try again",
-    "unsafePathOwner": "The owner of “{path}” isn't SYSTEM, Administrators or TrustedInstaller; the operation was stopped. Restore the folder's default owner, then try again",
-    "unsafePathLink": "The path “{path}” is a symbolic link or directory junction; the operation was stopped",
-    "unsafePathPermissions": "The folder “{path}” lacks a valid security permissions configuration; the operation was stopped. Ask an administrator to restore its permissions, then try again",
-    "unsafePathItemWritable": "A file or subfolder in “{path}” allows non-administrator accounts to write or modify it; the operation was stopped. Ask an administrator to restore the permissions of this folder and its contents, then try again",
-    "unsafePathItemOwner": "A file or subfolder in “{path}” isn't owned by SYSTEM, Administrators or TrustedInstaller; the operation was stopped. Ask an administrator to restore its owner, then try again",
-    "unsafePathItemLink": "The folder “{path}” contains a symbolic link or directory junction; the operation was stopped",
-    "unsafePathItemPermissions": "A file or subfolder in “{path}” lacks a valid security permissions configuration; the operation was stopped. Ask an administrator to restore its permissions, then try again",
     "otherOwner": "The privileged service is authorized for another Windows account; uninstall it before installing",
     "incompatible": "The privileged service version is incompatible; update the service in Settings",
     "foreignService": "A service with the same name isn't configured by Argus; the operation was stopped",
@@ -224,7 +215,7 @@
     "registryCallFailed": "{api} failed: {error}",
     "refused": {
       "withCause": "{error}. {cause}",
-      "blocked": "The registry access check passed, but the operation was refused. Registry protection in security software such as 360, or a system policy, may be responsible. Check the corresponding block log; if it identifies Argus's Task Manager replacement operation, allow this change and retry. If no matching record exists, provide the Argus diagnostic log",
+      "blocked": "The change was blocked by system policy or security software registry protection. Allow it in your security software's block log and try again",
       "permissions": "The registry access check failed; the current token wasn't granted the access required by this call"
     },
     "notAllowed": "This operation isn't allowed in the current state; refresh and try again",
@@ -276,15 +267,6 @@
     "foreignDriverIdentity": "The existing PawnIO driver file failed version identity validation, so the service was not changed. Version details are in the diagnostic log; verify its source, then repair with the official installer and retry.",
     "legacyLayout": "An older PawnIO driver was found, but its location or uninstall information does not match the official default installation. Automatic migration was stopped. Uninstall the old version using Windows Apps, then install the latest version from the PawnIO website.",
     "driverInUse": "PawnIO cannot stop right now or is still in use by another application. The upgrade was stopped. Close other applications that use hardware sensors and retry; if it still fails, restart Windows and retry.",
-    "unsafeDriverPath": "The PawnIO driver path failed its ownership, permissions or link check. Enabling was stopped. Ask an administrator to check the driver file and its parent directories.",
-    "unsafeDriverPathWritable": "The folder “{path}” in the PawnIO driver path grants write access to accounts other than SYSTEM, Administrators or TrustedInstaller. Enabling was stopped. Restore the folder's default permissions, then try again.",
-    "unsafeDriverPathOwner": "The owner of “{path}” in the PawnIO driver path isn't SYSTEM, Administrators or TrustedInstaller. Enabling was stopped. Restore the folder's default owner, then try again.",
-    "unsafeDriverPathLink": "The path “{path}” in the PawnIO driver path is a symbolic link or directory junction. Enabling was stopped.",
-    "unsafeDriverPathPermissions": "The folder “{path}” in the PawnIO driver path lacks a valid security permissions configuration. Enabling was stopped. Ask an administrator to restore its permissions, then try again.",
-    "unsafeDriverPathItemWritable": "A file or subfolder in the PawnIO driver folder “{path}” grants write access to accounts other than SYSTEM, Administrators or TrustedInstaller. Enabling was stopped. Ask an administrator to restore the permissions of this folder and its contents, then try again.",
-    "unsafeDriverPathItemOwner": "A file or subfolder in the PawnIO driver folder “{path}” isn't owned by SYSTEM, Administrators or TrustedInstaller. Enabling was stopped. Ask an administrator to restore its owner, then try again.",
-    "unsafeDriverPathItemLink": "The PawnIO driver folder “{path}” contains a symbolic link or directory junction. Enabling was stopped.",
-    "unsafeDriverPathItemPermissions": "A file or subfolder in the PawnIO driver folder “{path}” lacks a valid security permissions configuration. Enabling was stopped. Ask an administrator to restore its permissions, then try again.",
     "writableDriverStore": "The Windows driver store directory DriverStore\\FileRepository allows standard users to write. PawnIO was not enabled. Ask an administrator to restore this directory's permissions, then try again.",
     "unsafeSetupPath": "The PawnIO installer staging directory failed its ownership, permissions or link check. The operation was stopped. Ask an administrator to check Program Files\\Argus Privileged\\setup and its parent directory.",
     "notReady": "PawnIO is not running correctly. Kernel sensors remain off. Check the driver status or system messages and try again.",
@@ -305,7 +287,24 @@
     "standardAccount": "This account has no administrator identity, so automatic administrator startup is unavailable. The privileged service can perform supported administrative actions.",
     "fallback": "Automatic administrator startup did not finish. Argus is running with standard permissions. Repair authorization in Settings.",
     "notReady": "Administrator startup authorization is not ready.",
-    "taskRejected": "Windows Task Scheduler could not create the administrator startup task, so administrator startup is not enabled. Scheduled task protection in security software such as 360 may be responsible. Check the corresponding block log; if it identifies an Argus operation, allow this change and retry. If no matching record exists, provide the Argus diagnostic log.",
+    "taskRejected": "Windows Task Scheduler could not create the administrator launch task, likely blocked by security software. Allow it in your security software's block log and try again.",
     "revokedRestartFailed": "Administrator startup authorization was revoked. This process still has administrator permissions; exit and reopen Argus to run with standard permissions."
+  },
+  "security": {
+    "target": {
+      "service": "Privileged service",
+      "driver": "PawnIO driver"
+    },
+    "unsafePath": {
+      "general": "{target}: the protected folder's owner, permissions or links are unsafe; operation stopped.",
+      "writable": "{target}: the folder “{path}” allows non-administrator accounts to write or modify it; operation stopped. Restore default permissions and try again.",
+      "owner": "{target}: the folder “{path}” is not owned by SYSTEM, Administrators or TrustedInstaller; operation stopped. Restore the default owner and try again.",
+      "link": "{target}: the path “{path}” is a symbolic link or directory junction; operation stopped.",
+      "permissions": "{target}: the folder “{path}” lacks valid security permissions; operation stopped. Have an administrator restore permissions and try again.",
+      "itemWritable": "{target}: files or subfolders in “{path}” allow non-administrator accounts to write or modify them; operation stopped. Have an administrator restore permissions and try again.",
+      "itemOwner": "{target}: files or subfolders in “{path}” are not owned by SYSTEM, Administrators or TrustedInstaller; operation stopped. Have an administrator restore the owner and try again.",
+      "itemLink": "{target}: the folder “{path}” contains a symbolic link or directory junction; operation stopped.",
+      "itemPermissions": "{target}: files or subfolders in “{path}” lack valid security permissions; operation stopped. Have an administrator restore permissions and try again."
+    }
   }
 }

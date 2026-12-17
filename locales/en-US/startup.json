@@ -55,7 +55,6 @@
     }
   },
   "blocked": {
-    "managed": "This app does not allow manual changes to this startup task.",
     "unavailable": "The state of this startup task could not be read. No changes were made."
   },
   "stateUnavailable": "Unavailable",

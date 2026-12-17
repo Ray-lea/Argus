@@ -225,19 +225,19 @@ impl Desktop {
             FontTarget::Theme(FontRole::Interface) => (
                 FontRole::Interface.key(),
                 "settings.appearance.familyTitle",
-                "settings.appearance.familyDesc",
+                Some("settings.appearance.familyDesc"),
                 "FontFamilyIcon",
             ),
             FontTarget::Theme(FontRole::Mono) => (
                 FontRole::Mono.key(),
                 "settings.appearance.monoTitle",
-                "settings.appearance.monoDesc",
+                Some("settings.appearance.monoDesc"),
                 "MonoFontIcon",
             ),
             FontTarget::Taskbar => (
                 "taskbarFont",
                 "components.taskbar.font.title",
-                "components.taskbar.font.desc",
+                None,
                 "FontFamilyIcon",
             ),
         };
@@ -297,16 +297,17 @@ impl Desktop {
             }))
             .into_any_element();
         let title_text = label(title);
-        let desc_text = label(desc);
+        let desc_text = desc.map(label);
         let element = self.setting(
             key,
             self.glyph(glyph),
             title_text.clone(),
-            Some(desc_text.clone().into_any_element()),
+            desc_text.clone().map(|d| d.into_any_element()),
             error.map(IntoElement::into_any_element),
             vec![choose, reset],
         );
-        super::super::section_rail::SectionCard::new(element, [title_text, desc_text])
+        let terms: Vec<String> = std::iter::once(title_text).chain(desc_text).collect();
+        super::super::section_rail::SectionCard::new(element, terms)
     }
 
     /// A family's name in the interface language, once the dialog has read
@@ -588,19 +589,14 @@ impl Desktop {
                                 .flex_col()
                                 .gap(px(6.))
                                 .child(self.dialog_title(modal.title.clone()))
-                                .child(
-                                    div().text_color(p.muted).text_size(theme::font(13.)).child(
-                                        label(match target {
-                                            FontTarget::Theme(FontRole::Interface) => {
-                                                "settings.fonts.interfaceDesc"
-                                            }
-                                            FontTarget::Theme(FontRole::Mono) => {
-                                                "settings.fonts.monoDesc"
-                                            }
-                                            FontTarget::Taskbar => "settings.fonts.taskbarDesc",
-                                        }),
-                                    ),
-                                ),
+                                .when(target == FontTarget::Theme(FontRole::Mono), |d| {
+                                    d.child(
+                                        div()
+                                            .text_color(p.muted)
+                                            .text_size(theme::font(13.))
+                                            .child(label("settings.fonts.monoDesc")),
+                                    )
+                                }),
                         )
                         .children(search)
                         .child(

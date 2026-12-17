@@ -19,11 +19,8 @@
   "pageTitle": "{page} (Ctrl+{key})",
   "elevation": {
     "admin": "Administrador",
-    "adminHint": "O Argus está sendo executado como administrador e pode visualizar e finalizar quase todos os processos",
     "service": "Serviço privilegiado",
-    "serviceHint": "O Argus é executado como usuário padrão; o serviço privilegiado realiza o que requer privilégios de administrador",
-    "standard": "Usuário padrão",
-    "standardHint": "Alguns processos do sistema exigem privilégios de administrador para leitura ou finalização"
+    "standard": "Usuário padrão"
   },
   "interval": {
     "label": "Taxa de atualização",

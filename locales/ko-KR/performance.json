@@ -242,7 +242,7 @@
     "limitHistory": "기록",
     "limitLogged": "발생 기록 있음",
     "limitNever": "기록 없음",
-    "limitHistoryHint": "이번에 Argus를 실행하기 전에 발생한 기록도 포함될 수 있습니다.",
+    "limitHistoryHint": "Argus 시작 이전의 이력이 포함될 수 있습니다.",
     "columnCoreType": "유형",
     "pCore": "P 코어",
     "eCore": "E 코어",
@@ -344,7 +344,7 @@
     "unavailable": "표시할 디스크 세부 정보가 없습니다.",
     "held": {
       "title": "자동 읽기 일시 중지됨",
-      "reason": "지난번 디스크 세부 정보를 읽는 도중이나 읽은 직후에 Argus가 비정상적으로 종료되었습니다. 당시 Windows가 다운됐다면 다시 읽을 때 같은 문제가 발생할 수 있습니다. 정보를 읽은 뒤 Argus가 2분 동안 정상적으로 작동하면 자동 읽기가 재개됩니다.",
+      "reason": "마지막 디스크 세부 정보 읽기 중 Argus가 비정상 종료되어 자동 읽기가 일시 중지되었습니다. 수동으로 다시 시도할 수 있습니다.",
       "read": "그래도 읽기"
     },
     "performanceUnavailable": "현재 디스크 성능 카운터를 읽을 수 없습니다.",
@@ -541,7 +541,7 @@
     }
   },
   "gpu": {
-    "utilizationHint": "전체 사용률은 가장 바쁜 엔진을 기준으로 하며, 프로세스와 드라이버의 측정값도 참고합니다. 측정 범위와 기간은 출처마다 다를 수 있습니다.",
+    "utilizationHint": "가장 바쁜 엔진을 기준으로 프로세스 및 드라이버 수치를 함께 반영합니다.",
     "utilSource": {
       "windows": "Windows 엔진",
       "process": "프로세스별 엔진 카운터",
@@ -563,13 +563,13 @@
     "coreVid": "코어 VID",
     "vidHint": "내장 GPU가 요청하는 목표 공급 전압(VID)입니다.",
     "unsliceClock": "공유 로직 클럭",
-    "unsliceClockHint": "내장 GPU의 공유 로직(Unslice) 클럭입니다. 그래픽 연산 슬라이스와 별도로 클럭을 끌 수 있습니다.",
-    "clockHint": "커널 측정값은 클럭 배수와 규격상 클럭 간격으로 계산합니다. 코어가 절전 상태이거나 꺼져 있으면 0 MHz로 표시될 수 있습니다. 최저 작동 클럭은 하드웨어 사양값입니다.",
+    "unsliceClockHint": "내장 GPU의 Unslice 영역 클럭 주파수입니다.",
+    "clockHint": "배수와 기준 단계로 환산한 커널 수치이며, 절전 시 0 MHz로 표시될 수 있습니다.",
     "sharedMemoryClock": "공유 메모리 클럭",
-    "sharedMemoryClockHint": "커널 측정값은 메모리 컨트롤러 설정과 기준 클럭 사양값으로 계산합니다. DDR 전송 속도는 이 클럭의 약 두 배입니다.",
+    "sharedMemoryClockHint": "메모리 컨트롤러 설정으로 환산한 주파수이며, DDR 전송률은 약 2배입니다.",
     "gtActivity": "GT 활성 비율",
     "mediaActivity": "미디어 활성 비율",
-    "activityHint": "하드웨어 활성 비율과 Windows 엔진 사용률은 측정 범위가 다릅니다.",
+    "activityHint": "Windows 엔진 사용률과 측정 기준이 다릅니다.",
     "minCoreClock": "최저 작동 클럭",
     "referenceClock": "기준 클럭",
     "performanceLimits": "성능 제한",

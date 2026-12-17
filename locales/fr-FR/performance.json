@@ -258,7 +258,7 @@
     "limitHistory": "Enregistré",
     "limitLogged": "Enregistré",
     "limitNever": "Non enregistré",
-    "limitHistoryHint": "Les événements peuvent être antérieurs au démarrage d’Argus.",
+    "limitHistoryHint": "Peut inclure des événements antérieurs au démarrage d’Argus.",
     "columnCoreType": "Type",
     "pCore": "Cœur P",
     "eCore": "Cœur E",
@@ -363,7 +363,7 @@
     "unavailable": "Aucun détail sur le disque.",
     "held": {
       "title": "Lecture automatique suspendue",
-      "reason": "Argus s’est fermé de façon inattendue pendant ou peu après la dernière lecture. Si Windows a planté à ce moment-là, un nouvel essai pourrait provoquer le même problème. La lecture automatique reprend si Argus fonctionne normalement pendant 2 minutes après la lecture.",
+      "reason": "Argus s’est fermé de façon inattendue lors de la dernière lecture des détails du disque ; la lecture automatique est en pause et peut être relancée manuellement.",
       "read": "Lire quand même"
     },
     "openFailed": "Ce disque n’a pas pu être ouvert.",
@@ -561,7 +561,7 @@
     }
   },
   "gpu": {
-    "utilizationHint": "L’utilisation globale se base sur le moteur le plus sollicité, complété par les mesures des processus et du pilote. Les sources peuvent couvrir des activités et des périodes différentes.",
+    "utilizationHint": "Utilise le moteur le plus actif ainsi que les relevés des processus et pilotes.",
     "utilSource": {
       "windows": "Moteurs Windows",
       "process": "Moteurs de processus",
@@ -583,13 +583,13 @@
     "coreVid": "VID du cœur",
     "vidHint": "Tension d’alimentation cible demandée par le GPU intégré (VID).",
     "unsliceClock": "Fréquence de la logique partagée",
-    "unsliceClockHint": "Horloge de la logique partagée (Unslice) du GPU intégré. Elle peut être arrêtée indépendamment de celle des blocs de calcul graphique.",
-    "clockHint": "Les mesures du noyau sont calculées à partir du multiplicateur et du pas nominal. Un cœur en veille ou à l’arrêt peut afficher 0 MHz. La fréquence minimale de fonctionnement est une caractéristique du matériel.",
+    "unsliceClockHint": "Fréquence d’horloge de la partie Unslice du GPU intégré.",
+    "clockHint": "Relevé noyau calculé par multiplicateur et pas nominal ; peut afficher 0 MHz en veille.",
     "sharedMemoryClock": "Horloge de la mémoire partagée",
-    "sharedMemoryClockHint": "Les mesures du noyau sont calculées à partir de la configuration du contrôleur mémoire et de l’horloge de référence nominale. Le débit de transfert DDR est environ le double de cette fréquence.",
+    "sharedMemoryClockHint": "Calculée d’après le contrôleur mémoire ; le débit DDR vaut environ le double.",
     "gtActivity": "Activité GT",
     "mediaActivity": "Activité multimédia",
-    "activityHint": "L’activité matérielle et l’utilisation du moteur par Windows couvrent des activités différentes.",
+    "activityHint": "Mesuré différemment de l’utilisation des moteurs Windows.",
     "minCoreClock": "Horloge de fonctionnement min.",
     "referenceClock": "Horloge de référence",
     "performanceLimits": "Limites de performances",

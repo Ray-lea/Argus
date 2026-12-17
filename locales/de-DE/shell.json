@@ -19,11 +19,8 @@
   "pageTitle": "{page} (Strg+{key})",
   "elevation": {
     "admin": "Administrator",
-    "adminHint": "Argus wird als Administrator ausgeführt und kann fast alle Prozesse anzeigen und beenden",
     "service": "Privilegierter Dienst",
-    "serviceHint": "Argus läuft mit Standardrechten; der privilegierte Dienst übernimmt Vorgänge, die Administratorrechte erfordern",
-    "standard": "Standardbenutzer",
-    "standardHint": "Zum Lesen oder Beenden einiger Systemprozesse sind Administratorrechte erforderlich"
+    "standard": "Standardbenutzer"
   },
   "interval": {
     "label": "Aktualisierungsintervall",

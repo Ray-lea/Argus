@@ -165,10 +165,10 @@ pub(in crate::frontend) fn administrator_view(
         },
     ];
     if status.is_some() && !supported {
-        notes.push("settings.administrator.development");
+        notes.push("admin.development");
     }
     if supported && !eligible {
-        notes.push("settings.administrator.standardAccount");
+        notes.push("admin.standardAccount");
     }
     AdministratorView {
         state,
@@ -386,18 +386,17 @@ impl Desktop {
             ),
             argus_service::ManageServiceAction::Repair => (
                 label("settings.privilege.repair.title"),
-                format!(
-                    "{}\n\n{}",
-                    label("settings.privilege.repair.body"),
-                    label("settings.privilege.install.body")
-                ),
+                label("settings.privilege.repair.body"),
                 "settings.privilege.repair.confirm",
             ),
             argus_service::ManageServiceAction::Uninstall => (
                 label("settings.privilege.uninstall.title"),
-                label(uninstall_body(
-                    self.held.taskmgr.get().map(|status| status.state),
-                )),
+                tr!(
+                    "settings.privilege.uninstall.body",
+                    lead = label(uninstall_lead(
+                        self.held.taskmgr.get().map(|status| status.state),
+                    ))
+                ),
                 "settings.privilege.uninstall.confirm",
             ),
             argus_service::ManageServiceAction::Update
@@ -1051,16 +1050,16 @@ impl Desktop {
 /// state the card shows: the removal restores Windows Task Manager only where
 /// Argus's value is in the entry, and keeps another program's configuration
 /// as it is. Unread, it says what is done in either case.
-fn uninstall_body(replacement: Option<TaskmgrState>) -> &'static str {
+fn uninstall_lead(replacement: Option<TaskmgrState>) -> &'static str {
     match replacement {
         Some(TaskmgrState::Enabled | TaskmgrState::RecoveryNeeded) => {
-            "settings.privilege.uninstall.body"
+            "settings.privilege.uninstall.leadRestore"
         }
         Some(TaskmgrState::Disabled | TaskmgrState::Revoked) => {
-            "settings.privilege.uninstall.bodyNative"
+            "settings.privilege.uninstall.leadNative"
         }
-        Some(TaskmgrState::Conflict) => "settings.privilege.uninstall.bodyOther",
-        None => "settings.privilege.uninstall.bodyUnknown",
+        Some(TaskmgrState::Conflict) => "settings.privilege.uninstall.leadOther",
+        None => "settings.privilege.uninstall.leadUnknown",
     }
 }
 
@@ -1093,7 +1092,7 @@ fn stopped(scm: Option<ServiceState>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        AdministratorView, SensorsView, administrator_view, sensors_view, stopped, uninstall_body,
+        AdministratorView, SensorsView, administrator_view, sensors_view, stopped, uninstall_lead,
     };
     use crate::help::Help;
     use argus_core::hardware::SensorState;
@@ -1105,26 +1104,26 @@ mod tests {
         // Argus's value is in the entry: the removal restores it first.
         for state in [Enabled, RecoveryNeeded] {
             assert_eq!(
-                uninstall_body(Some(state)),
-                "settings.privilege.uninstall.body"
+                uninstall_lead(Some(state)),
+                "settings.privilege.uninstall.leadRestore"
             );
         }
         // Windows Task Manager opens already: nothing to restore.
         for state in [Disabled, Revoked] {
             assert_eq!(
-                uninstall_body(Some(state)),
-                "settings.privilege.uninstall.bodyNative"
+                uninstall_lead(Some(state)),
+                "settings.privilege.uninstall.leadNative"
             );
         }
         // Another program's configuration, which the removal keeps.
         assert_eq!(
-            uninstall_body(Some(Conflict)),
-            "settings.privilege.uninstall.bodyOther"
+            uninstall_lead(Some(Conflict)),
+            "settings.privilege.uninstall.leadOther"
         );
         // Not read: what is done in either case.
         assert_eq!(
-            uninstall_body(None),
-            "settings.privilege.uninstall.bodyUnknown"
+            uninstall_lead(None),
+            "settings.privilege.uninstall.leadUnknown"
         );
     }
 
@@ -1263,7 +1262,7 @@ mod tests {
         development.supported = false;
         let view = administrator_view(Some(&development), false, false, false);
         assert!(view.disabled);
-        assert!(view.notes.contains(&"settings.administrator.development"));
+        assert!(view.notes.contains(&"admin.development"));
         // An enabled grant can still be turned off there, but not repaired.
         development.enabled = true;
         let view = administrator_view(Some(&development), false, false, false);
@@ -1273,10 +1272,7 @@ mod tests {
         standard.eligible = false;
         let view = administrator_view(Some(&standard), false, false, false);
         assert!(view.disabled);
-        assert!(
-            view.notes
-                .contains(&"settings.administrator.standardAccount")
-        );
+        assert!(view.notes.contains(&"admin.standardAccount"));
         // A failed read: no status, nothing to explain beyond the two lines.
         let failed = administrator_view(None, false, false, false);
         assert_eq!(

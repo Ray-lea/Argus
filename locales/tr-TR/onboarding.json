@@ -20,7 +20,6 @@
   },
   "display": {
     "title": "Görünüm ve yenileme",
-    "body": "Gezinme konumunu, animasyonları ve yenileme hızını seçin.",
     "nav": "Gezinme konumu",
     "navHint": "Yan bölme varsayılan olarak yalnızca simgeleri gösterir ve sayfa adlarını göstermek için genişler.",
     "motion": "Arayüz animasyonları",
@@ -36,7 +35,6 @@
     "autostart": "Windows'ta oturum açılınca başlat",
     "autostartHint": "Pencere açmadan, sistem tepsisinde sessizce başlar.",
     "closeToTray": "Kapatıldığında sistem tepsisinde tut",
-    "closeToTrayHint": "Bu kapalıyken pencereyi kapatmak Argus'tan çıkar.",
     "hotkey": "Argus'u göstermek veya gizlemek için istediğiniz zaman {hotkey} tuşlarına basın; bu, Ayarlar'dan değiştirilebilir.",
     "hotkeyOff": "Argus'u gösterme veya gizleme kısayolu kapalı. Ayarlar'dan yeniden açılabilir.",
     "hotkeyTaken": "{shortcut}, Windows veya başka bir uygulama (muhtemelen çalışan başka bir Argus) tarafından kullanılıyor. Ayarlar'dan farklı bir tuş bileşimi seçin.",
@@ -79,7 +77,6 @@
       "sensors": "Çekirdek sensörlerine erişim sağlama (sürücü ayrıca etkinleştirilir)"
     },
     "risk": "İzin, geçerli Windows hesabına aittir: bu hesap altında çalışan her program bu işlevleri kullanabilir; bu da kısmi yönetici hakları anlamına gelir. Yalnızca kendi kullandığınız bir hesaba yükleyin.",
-    "later": "Yükleme için yönetici izni gerekir. Daha sonra Ayarlar → İzinler'den yüklemek veya kaldırmak için bu adımı atlayın.",
     "replace": "Sonraki adımlar çekirdek sensörlerini ve Görev Yöneticisi değiştirmesini sunar.",
     "manage": "Ayrıntıları görmek, güncellemek veya yeniden yüklemek için Ayarlar → İzinler'e gidin."
   },
@@ -93,7 +90,6 @@
     "needsService": "Önce ayrıcalıklı hizmeti yükleyip başlatın. Bağlanamayan mevcut bir hizmet Ayarlar'dan güncellenebilir.",
     "configureService": "Hizmeti ayarla",
     "enable": "Çekirdek sensörlerini etkinleştir",
-    "later": "Varsayılan olarak kapalı. Bu seçeneği atlayıp daha sonra Ayarlar → İzinler'den etkinleştirmek için İleri'yi seçin.",
     "manage": "Değerleri Performans sayfasında görüntüleyin; sensörleri Ayarlar → İzinler'den kapatın. Kapatmak, paylaşılan sürücüyü kaldırmaz."
   },
   "taskManager": {
@@ -101,7 +97,6 @@
     "body": "Açıkken Ctrl+Shift+Esc, görev çubuğunun bağlam menüsündeki Görev Yöneticisi ve Görev Yöneticisi'ni açmanın diğer yolları Argus'u açar.",
     "scope": "Bu, tüm bilgisayara uygulanır; diğer hesaplar yine Windows Görev Yöneticisi'ni açar. Argus başlayamazsa bunun yerine Windows Görev Yöneticisi açılır.",
     "undo": "İstediğiniz zaman Ayarlar → İzinler'den kapatılabilir; arayüz veya hizmet çalışamadığında bile bağımsız bir kurtarma aracı çalışır.",
-    "later": "Açmak için yönetici izni gerekir. Bu adım atlanıp daha sonra Ayarlar → İzinler'den de açılabilir.",
     "needsService": "Değiştirme özelliği ayrıcalıklı hizmete dayanır; önce Ayrıcalıklı hizmet adımında hizmeti yükleyip başlatın."
   },
   "tips": {

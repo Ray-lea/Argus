@@ -19,11 +19,8 @@
   "pageTitle": "{page} (Ctrl+{key})",
   "elevation": {
     "admin": "Administrador",
-    "adminHint": "Argus se ejecuta como administrador y puede ver y finalizar casi todos los procesos",
     "service": "Servicio privilegiado",
-    "serviceHint": "Argus se ejecuta como usuario estándar; el servicio privilegiado realiza lo que necesita derechos de administrador",
-    "standard": "Usuario estándar",
-    "standardHint": "Se necesitan permisos de administrador para leer la información de algunos procesos del sistema o finalizarlos"
+    "standard": "Usuario estándar"
   },
   "interval": {
     "label": "Frecuencia de actualización",

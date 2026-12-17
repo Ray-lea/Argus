@@ -1777,7 +1777,7 @@ impl Desktop {
         } else {
             badge_color.opacity(0.4)
         };
-        let hint = label(&format!("shell.elevation.{privilege}Hint"));
+        let hint = label(&format!("settings.about.{privilege}"));
         let order_held = self.table_chrome.held_order
             && self.table_chrome.pointer_in_table
             && self.hover_holds_order()

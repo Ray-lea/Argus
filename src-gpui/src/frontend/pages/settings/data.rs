@@ -261,7 +261,7 @@ impl Desktop {
         let superseded = self.background_superseded(away);
         let select = self.background_select(place, away, superseded.is_some(), cx);
         let title = label(&format!("settings.data.{away}.title"));
-        let desc_text = label(&format!("settings.data.{away}.desc"));
+        let desc_text = label("settings.data.background.desc");
         let note = SharedString::from(format!("{place}-{id}-pace"));
         let last = window
             .use_keyed_state(SharedString::from(format!("{note}-last")), cx, |_, _| {

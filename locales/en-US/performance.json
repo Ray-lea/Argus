@@ -254,7 +254,7 @@
     "limitHistory": "Logged",
     "limitLogged": "Recorded",
     "limitNever": "Not recorded",
-    "limitHistoryHint": "Events may predate this Argus session.",
+    "limitHistoryHint": "May include events from before Argus started.",
     "columnCoreType": "Type",
     "pCore": "P-core",
     "eCore": "E-core",
@@ -356,7 +356,7 @@
     "unavailable": "No disk details.",
     "held": {
       "title": "Automatic reading paused",
-      "reason": "Argus closed unexpectedly during or shortly after the last read. If Windows crashed, trying again could trigger another crash. Automatic reads resume after Argus runs normally for 2 minutes following the read.",
+      "reason": "Argus exited unexpectedly during the last disk details read, so automatic reads are paused; you can retry manually.",
       "read": "Read anyway"
     },
     "performanceUnavailable": "Disk performance counters are temporarily unavailable.",
@@ -553,7 +553,7 @@
     }
   },
   "gpu": {
-    "utilizationHint": "Overall usage is based on the busiest engine, supplemented by process and driver readings. Sources may cover different activity and intervals.",
+    "utilizationHint": "Uses the busiest engine alongside process and driver readings.",
     "utilSource": {
       "windows": "Windows engines",
       "process": "Process engines",
@@ -575,13 +575,13 @@
     "coreVid": "Core VID",
     "vidHint": "Target supply voltage requested by the integrated GPU (VID).",
     "unsliceClock": "Un-slice clock",
-    "unsliceClockHint": "Clock of the integrated GPU's shared logic (unslice), which can be gated independently of its graphics slices.",
-    "clockHint": "Kernel readings are derived from the clock ratio and nominal step size. A sleeping or powered-down core can show 0 MHz. The minimum operating frequency is a hardware specification.",
+    "unsliceClockHint": "Clock frequency of the integrated GPU's Unslice domain.",
+    "clockHint": "Kernel reading scaled from multiplier and nominal step; may show 0 MHz when asleep.",
     "sharedMemoryClock": "Shared memory clock",
-    "sharedMemoryClockHint": "Kernel readings are derived from the memory controller configuration and nominal reference clock. The DDR transfer rate is about twice this frequency.",
+    "sharedMemoryClockHint": "Calculated from memory controller settings; DDR transfer rate is roughly twice this clock.",
     "gtActivity": "GT activity",
     "mediaActivity": "Media activity",
-    "activityHint": "Hardware activity and Windows engine utilization measure different activity.",
+    "activityHint": "Measured differently from Windows engine utilization.",
     "minCoreClock": "Min operating clock",
     "referenceClock": "Reference clock",
     "performanceLimits": "Performance limits",

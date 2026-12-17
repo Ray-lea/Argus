@@ -115,14 +115,7 @@ impl Desktop {
                     .min_w_0()
                     .flex()
                     .flex_col()
-                    .child(label("settings.hotkey.title"))
-                    .child(
-                        div()
-                            .mt(px(2.))
-                            .text_size(theme::font(12.))
-                            .text_color(p.muted)
-                            .child(label("settings.hotkey.desc")),
-                    ),
+                    .child(label("settings.hotkey.title")),
             )
             .child(
                 div()
@@ -381,13 +374,7 @@ impl Desktop {
                 .into_any_element(),
             None => card.into_any_element(),
         };
-        SectionCard::new(
-            element,
-            [
-                label("settings.hotkey.title"),
-                label("settings.hotkey.desc"),
-            ],
-        )
+        SectionCard::new(element, [label("settings.hotkey.title")])
     }
 
     pub(in crate::frontend) fn begin_hotkey(

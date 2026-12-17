@@ -153,15 +153,15 @@
     },
     "power": {
       "label": "Power usage",
-      "title": "Current power use estimated from CPU, GPU and disk activity; groups show the member total."
+      "title": "Current power use estimated from CPU, GPU and disk activity."
     },
     "powerTrend": {
       "label": "Power usage trend",
-      "title": "Average power use over about the last two minutes, estimated from CPU, GPU and disk activity; groups show the member total."
+      "title": "Average power use over about the last two minutes."
     },
     "cpuTime": {
       "label": "CPU time",
-      "title": "Accumulated user and kernel CPU time; groups show the member total."
+      "title": "Accumulated user and kernel CPU time."
     },
     "cpuUserTime": {
       "label": "User CPU time",
@@ -177,11 +177,11 @@
     },
     "workingSet": {
       "label": "Working set",
-      "title": "Resident physical memory, including shared pages. Groups sum member working sets."
+      "title": "Resident physical memory, including shared pages."
     },
     "peakWorkingSet": {
       "label": "Peak working set",
-      "title": "Peak working set of one process since startup. Expand an app group to view its processes."
+      "title": "Peak working set of the process since startup."
     },
     "commit": {
       "label": "Commit size",
@@ -241,71 +241,71 @@
     },
     "gpuDedicated": {
       "label": "Dedicated GPU memory",
-      "title": "Current resident dedicated GPU memory attributed to the process. Groups sum member counters."
+      "title": "Current resident dedicated GPU memory of the process."
     },
     "gpuShared": {
       "label": "Shared GPU memory",
-      "title": "Current resident shared GPU memory attributed to the process. Groups sum member counters."
+      "title": "Current resident shared GPU memory of the process."
     },
     "peakThreads": {
       "label": "Peak threads",
-      "title": "Most threads one process has had at once since startup. Expand an app group to view its processes."
+      "title": "Most simultaneous threads the process has had since startup."
     },
     "children": {
       "label": "Child processes",
-      "title": "Running processes started by this process. Expand an app group to view its processes."
+      "title": "Running processes started by this process."
     },
     "runtime": {
       "label": "Running time",
-      "title": "Time since one process started. Expand an app group to view its processes."
+      "title": "Time elapsed since the process started."
     },
     "cpuKernel": {
       "label": "Kernel CPU",
-      "title": "The kernel-mode part of CPU usage, split by the ratio of kernel to user CPU time in the latest refresh interval; groups show the member total."
+      "title": "Kernel-mode portion of CPU usage."
     },
     "cpuUser": {
       "label": "User CPU",
-      "title": "The user-mode part of CPU usage, split by the ratio of kernel to user CPU time in the latest refresh interval; groups show the member total."
+      "title": "User-mode portion of CPU usage."
     },
     "contextSwitchRate": {
       "label": "Context switches/s",
-      "title": "Context switches of the process’s threads per second; groups show the member total."
+      "title": "Context switches of the process’s threads per second."
     },
     "contextSwitches": {
       "label": "Context switches",
-      "title": "Accumulated context switches of the process’s current threads, excluding threads that have exited; groups show the member total."
+      "title": "Accumulated context switches of the process’s current threads."
     },
     "sharedWs": {
       "label": "Shared working set",
-      "title": "The part of the working set other processes can share: the working set minus the private working set. Groups sum their members."
+      "title": "Portion of the working set shareable with other processes."
     },
     "peakCommit": {
       "label": "Peak commit size",
-      "title": "Peak private committed memory of one process since startup. Expand an app group to view its processes."
+      "title": "Peak private committed memory of the process since startup."
     },
     "peakVirtualSize": {
       "label": "Peak virtual address space",
-      "title": "Peak reserved and committed address ranges of one process since startup. Expand an app group to view its processes."
+      "title": "Peak reserved and committed address space since startup."
     },
     "pagedPool": {
       "label": "Paged pool",
-      "title": "Kernel paged pool memory charged to the process; groups show the member total."
+      "title": "Kernel paged pool memory charged to the process."
     },
     "nonPagedPool": {
       "label": "Non-paged pool",
-      "title": "Kernel non-paged pool memory charged to the process, always resident in physical memory; groups show the member total."
+      "title": "Kernel non-paged pool memory charged to the process (always resident in physical memory)."
     },
     "pageFaultRate": {
       "label": "Page faults/s",
-      "title": "Page faults per second, including soft and hard faults; groups show the member total."
+      "title": "Page faults per second (soft and hard)."
     },
     "hardFaults": {
       "label": "Hard faults",
-      "title": "Accumulated hard faults: page faults resolved by reading from disk. Groups show the member total."
+      "title": "Accumulated hard page faults resolved from disk."
     },
     "hardFaultRate": {
       "label": "Hard faults/s",
-      "title": "Page faults resolved from disk per second. Persistently high values usually mean physical memory is short. Groups show the member total."
+      "title": "Hard page faults per second; persistently high values usually indicate low physical memory."
     },
     "diskReadOps": {
       "label": "Disk read ops/s",

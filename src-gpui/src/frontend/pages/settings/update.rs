@@ -91,7 +91,7 @@ impl Desktop {
             match status.state {
                 UpdatePhase::Disabled => status.error.clone().unwrap_or_default(),
                 UpdatePhase::Ready => label("settings.update.detail.ready"),
-                UpdatePhase::Available => label("settings.update.detail.portable"),
+                UpdatePhase::Available => label("updates.dialog.portable"),
                 UpdatePhase::Downloading => match total {
                     Some(total) => tr!(
                         "settings.update.detail.downloadedOf",

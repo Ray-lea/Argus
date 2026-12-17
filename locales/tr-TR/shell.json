@@ -19,11 +19,8 @@
   "pageTitle": "{page} (Ctrl+{key})",
   "elevation": {
     "admin": "Yönetici",
-    "adminHint": "Argus yönetici olarak çalışıyor; neredeyse tüm işlemleri görüntüleyip sonlandırabilir",
     "service": "Ayrıcalıklı hizmet",
-    "serviceHint": "Argus standart kullanıcı olarak çalışıyor; yönetici hakları gerektiren işleri ayrıcalıklı hizmet yürütüyor",
-    "standard": "Standart kullanıcı",
-    "standardHint": "Bazı sistem işlemlerini okumak veya sonlandırmak için yönetici hakları gerekir"
+    "standard": "Standart kullanıcı"
   },
   "interval": {
     "label": "Yenileme hızı",

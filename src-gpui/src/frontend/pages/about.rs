@@ -307,26 +307,28 @@ impl Desktop {
             )
             .element,
         );
-        for (id, key) in [
-            ("license", "settings.about.license.view"),
-            ("notices", "settings.about.notices.view"),
+        for (id, key, desc) in [
+            (
+                "license",
+                "settings.about.license.view",
+                Some("settings.about.license.desc"),
+            ),
+            ("notices", "settings.about.notices.view", None),
         ] {
-            cards.push(
-                self.setting_text(
-                    id,
-                    "DocumentIcon",
-                    &format!("settings.about.{id}.title"),
-                    &format!("settings.about.{id}.desc"),
-                    vec![
-                        self.btn(id, label(key), None, Tone::Plain)
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                this.open_dialog(id, json!({}), window, cx)
-                            }))
-                            .into_any_element(),
-                    ],
-                )
-                .element,
-            );
+            cards.push(self.setting(
+                id,
+                self.glyph("DocumentIcon"),
+                label(&format!("settings.about.{id}.title")),
+                desc.map(|d| label(d).into_any_element()),
+                None,
+                vec![
+                    self.btn(id, label(key), None, Tone::Plain)
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.open_dialog(id, json!({}), window, cx)
+                        }))
+                        .into_any_element(),
+                ],
+            ));
         }
         cards.push(
             self.setting_text(

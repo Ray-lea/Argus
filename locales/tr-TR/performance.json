@@ -254,7 +254,7 @@
     "limitHistory": "Günlüğe alınan",
     "limitLogged": "Kaydedildi",
     "limitNever": "Kaydedilmedi",
-    "limitHistoryHint": "Olaylar bu Argus oturumundan önceye ait olabilir.",
+    "limitHistoryHint": "Argus başlamadan önceki tetiklemeleri içerebilir.",
     "columnCoreType": "Tür",
     "pCore": "P çekirdeği",
     "eCore": "E çekirdeği",
@@ -356,7 +356,7 @@
     "unavailable": "Disk ayrıntısı yok.",
     "held": {
       "title": "Otomatik okuma duraklatıldı",
-      "reason": "Argus son okuma sırasında veya hemen sonrasında beklenmedik şekilde kapandı. Windows çöktüyse yeniden denemek başka bir çökmeyi tetikleyebilir. Otomatik okumalar, okumanın ardından Argus 2 dakika normal çalıştıktan sonra sürer.",
+      "reason": "Son disk ayrıntıları okunurken Argus beklenmedik şekilde kapandığı için otomatik okuma duraklatıldı; elle yeniden deneyebilirsiniz.",
       "read": "Yine de oku"
     },
     "performanceUnavailable": "Disk performans sayaçları geçici olarak kullanılamıyor.",
@@ -553,7 +553,7 @@
     }
   },
   "gpu": {
-    "utilizationHint": "Genel kullanım, en yoğun altyapıya dayanır ve işlem ile sürücü değerleriyle tamamlanır. Kaynaklar farklı etkinlikleri ve aralıkları kapsayabilir.",
+    "utilizationHint": "En yoğun motoru, işlem ve sürücü okumalarıyla birlikte temel alır.",
     "utilSource": {
       "windows": "Windows altyapıları",
       "process": "İşlem altyapıları",
@@ -575,13 +575,13 @@
     "coreVid": "Çekirdek VID",
     "vidHint": "Tümleşik GPU'nun istediği hedef besleme voltajı (VID).",
     "unsliceClock": "Un-slice saat hızı",
-    "unsliceClockHint": "Tümleşik GPU'nun paylaşılan mantığının (unslice) saat hızı; grafik dilimlerinden bağımsız olarak kapatılabilir.",
-    "clockHint": "Çekirdek değerleri, saat oranından ve nominal adım boyutundan türetilir. Uyuyan veya kapatılmış bir çekirdek 0 MHz gösterebilir. En düşük çalışma frekansı bir donanım özelliğidir.",
+    "unsliceClockHint": "Tümleşik GPU'nun Unslice bölümünün saat frekansı.",
+    "clockHint": "Çarpan ve nominal adımdan hesaplanan çekirdek okuması; uykuda 0 MHz gösterebilir.",
     "sharedMemoryClock": "Paylaşılan bellek saat hızı",
-    "sharedMemoryClockHint": "Çekirdek değerleri, bellek denetleyicisi yapılandırmasından ve nominal referans saatinden türetilir. DDR aktarım hızı bu frekansın yaklaşık iki katıdır.",
+    "sharedMemoryClockHint": "Bellek denetleyicisi ayarlarından hesaplanır; DDR aktarım hızı bunun yaklaşık iki katıdır.",
     "gtActivity": "GT etkinliği",
     "mediaActivity": "Medya etkinliği",
-    "activityHint": "Donanım etkinliği ve Windows altyapı kullanımı farklı etkinlikleri ölçer.",
+    "activityHint": "Windows motor kullanımından farklı bir kapsamla ölçülür.",
     "minCoreClock": "En düşük çalışma saat hızı",
     "referenceClock": "Referans saat hızı",
     "performanceLimits": "Performans sınırları",

@@ -19,11 +19,8 @@
   "pageTitle": "{page} (Ctrl+{key})",
   "elevation": {
     "admin": "Administrateur",
-    "adminHint": "Argus s’exécute en tant qu’administrateur et peut afficher et terminer presque tous les processus",
     "service": "Service privilégié",
-    "serviceHint": "Argus s’exécute en tant qu’utilisateur standard ; le service privilégié effectue ce qui nécessite des droits d’administrateur",
-    "standard": "Utilisateur standard",
-    "standardHint": "Certains processus système nécessitent des droits d’administrateur pour lire ou terminer"
+    "standard": "Utilisateur standard"
   },
   "interval": {
     "label": "Fréquence d’actualisation",

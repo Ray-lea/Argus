@@ -364,12 +364,17 @@ impl Desktop {
                     window,
                     cx,
                 );
-                cards.push(self.setting_text(
-                    "confirmEnd",
-                    "EndIcon",
-                    "settings.confirmEnd.title",
-                    "settings.confirmEnd.desc",
-                    vec![confirm_end],
+                let confirm_end_title = label("settings.confirmEnd.title");
+                cards.push(SectionCard::new(
+                    self.setting(
+                        "confirmEnd",
+                        self.glyph("EndIcon"),
+                        confirm_end_title.clone(),
+                        None,
+                        None,
+                        vec![confirm_end],
+                    ),
+                    [confirm_end_title],
                 ));
                 cards.push(self.leak_setting(window, cx));
             }

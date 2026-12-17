@@ -19,11 +19,8 @@
   "pageTitle": "{page}（Ctrl+{key}）",
   "elevation": {
     "admin": "系統管理員",
-    "adminHint": "Argus 正以系統管理員身分執行，可檢視和結束絕大多數處理程序",
     "service": "特殊權限服務",
-    "serviceHint": "Argus 以標準權限執行，需要系統管理員權限的操作由特殊權限服務代為執行",
-    "standard": "標準權限",
-    "standardHint": "部分系統處理程序的資訊需要系統管理員權限才能讀取或結束"
+    "standard": "標準權限"
   },
   "interval": {
     "label": "重新整理頻率",

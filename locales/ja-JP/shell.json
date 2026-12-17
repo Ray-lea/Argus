@@ -19,11 +19,8 @@
   "pageTitle": "{page}（Ctrl+{key}）",
   "elevation": {
     "admin": "管理者",
-    "adminHint": "Argus は管理者として実行されており、ほぼすべてのプロセスを表示および終了できます",
     "service": "特権サービス",
-    "serviceHint": "Argus は標準ユーザーとして実行します。特権サービスは管理者権限が必要なものを実行します",
-    "standard": "標準ユーザー",
-    "standardHint": "一部のシステム プロセスには、読み取りまたは終了するために管理者権限が必要です"
+    "standard": "標準ユーザー"
   },
   "interval": {
     "label": "更新間隔",

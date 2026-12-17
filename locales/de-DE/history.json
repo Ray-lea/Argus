@@ -17,7 +17,7 @@
     "start": "Prozess beobachten",
     "stop": "Aufzeichnung stoppen",
     "delete": "Aufzeichnung löschen",
-    "note": "Jeder Start vom selben Pfad wird separat aufgezeichnet. Die Daten bleiben bis zu 7 Tage erhalten. Bei Erreichen des Speicherlimits werden die ältesten Daten früher gelöscht. Stoppen behält die Daten bei. Löschen beendet die Beobachtung und entfernt die Aufzeichnung. Nach einem Neustart von Argus die Beobachtung erneut starten.",
+    "note": "Aufzeichnungen bleiben bis zu 7 Tage erhalten; nach einem Neustart von Argus muss die Beobachtung neu gestartet werden.",
     "metric": {
       "memory": "Privater Arbeitssatz",
       "commit": "Privat zugesicherter Speicher"

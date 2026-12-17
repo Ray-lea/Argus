@@ -20,7 +20,6 @@
   },
   "display": {
     "title": "Exibição e atualização",
-    "body": "Escolha a posição da barra de navegação, as animações e a taxa de atualização.",
     "nav": "Posição da barra de navegação",
     "navHint": "A barra lateral exibe apenas ícones por padrão e pode ser expandida para mostrar os nomes das páginas.",
     "motion": "Animações da interface",
@@ -36,7 +35,6 @@
     "autostart": "Iniciar ao entrar no Windows",
     "autostartHint": "Inicia silenciosamente na bandeja do sistema, sem abrir janela.",
     "closeToTray": "Manter na bandeja do sistema ao fechar",
-    "closeToTrayHint": "Quando desativada, fechar a janela encerra o Argus.",
     "hotkey": "Pressione {hotkey} a qualquer momento para exibir ou ocultar o Argus; o atalho pode ser alterado em Configurações.",
     "hotkeyOff": "O atalho global para exibir ou ocultar o Argus está desativado. Ele pode ser reativado em Configurações.",
     "hotkeyTaken": "{shortcut} já está em uso pelo Windows ou por outro aplicativo (inclusive outra instância do Argus). Escolha outra combinação em Configurações.",
@@ -79,7 +77,6 @@
       "sensors": "Fornecer acesso aos sensores de kernel (o driver é ativado separadamente)"
     },
     "risk": "A autorização pertence à conta atual do Windows: qualquer programa executado nessa conta pode usar essas funções, o que equivale a privilégios parciais de administrador. Instale apenas em uma conta de uso próprio.",
-    "later": "A instalação exige permissão de administrador. Também é possível pular esta etapa e instalar ou desinstalar depois em Configurações → Permissões.",
     "replace": "As próximas etapas oferecem os sensores de kernel e a substituição do Gerenciador de Tarefas.",
     "manage": "Consulte os detalhes, atualize ou reinstale o serviço em Configurações → Permissões."
   },
@@ -93,7 +90,6 @@
     "needsService": "Instale e inicie o serviço privilegiado primeiro. Se um serviço existente não conseguir conectar, atualize-o em Configurações.",
     "configureService": "Configurar serviço privilegiado",
     "enable": "Ativar sensores de kernel",
-    "later": "Desativado por padrão. Clique em Avançar para pular esta etapa e ativar depois em Configurações → Permissões.",
     "manage": "Visualize as leituras na página Desempenho e desative os sensores em Configurações → Permissões. Desativá-los não desinstala o driver compartilhado."
   },
   "taskManager": {
@@ -101,7 +97,6 @@
     "body": "Quando ativada, Ctrl+Shift+Esc, a opção Gerenciador de Tarefas no menu da barra de tarefas e demais formas de abrir o Gerenciador de Tarefas abrirão o Argus.",
     "scope": "Esta alteração se aplica a todo o computador; outras contas continuam abrindo o Gerenciador de Tarefas do Windows. Se o Argus não conseguir iniciar, o Gerenciador de Tarefas do Windows será aberto.",
     "undo": "É possível restaurar a qualquer momento em Configurações → Permissões; caso a interface ou o serviço não iniciem, também há uma ferramenta independente de recuperação.",
-    "later": "A ativação exige permissão de administrador. Também é possível pular e ativar depois em Configurações → Permissões.",
     "needsService": "A substituição depende do serviço privilegiado; instale-o e inicie-o primeiro na etapa Serviço privilegiado."
   },
   "tips": {
