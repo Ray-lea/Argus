@@ -31,6 +31,10 @@
 
 设备以零访问权限打开，通过 Windows 存储属性查询读取。PCIe 参数通过匹配物理磁盘编号的 PnP 设备树取得，只采用最近 PCI 控制器节点的属性。查询使用系统现有的权限，设备或驱动拒绝时返回对应的状态。
 
+经 Thunderbolt 或 USB4 连接的 NVMe 控制器由 PCI 总线驱动的 `DEVPKEY_PciDevice_IsTunneledDevice` 属性识别，Intel Thunderbolt 驱动与 Windows USB4 连接管理器下均会设置。缺少此属性时，沿设备树向上查找：PCIe 交换机的其他下游端口挂有 Thunderbolt 或 USB4 主机接口时，视为经隧道连接；根端口不参与判断。主机接口按驱动服务 `nhi`、`TbtBusDrv`、`Usb4HostRouter` 或类代码 `0C0340` 识别。
+
+USB 链路先查端口的连接信息与 SuperSpeed、SuperSpeedPlus 标志。以 SuperSpeedPlus 运行时再查 `IOCTL_USB_GET_NODE_CONNECTION_SUPERSPEEDPLUS_INFORMATION`，取收发两个方向中较低的每通道速率与通道数。
+
 ## 返回项
 
 `DiskDetails` 的返回项如下：
@@ -39,8 +43,8 @@
 | --- | --- |
 | `identity`、`capacityBytes`、`volumes` | 型号、固件、序列号、总线与原始总线编号、可移动标记、字节容量和盘符 |
 | `solidState`、`logicalSectorBytes`、`physicalSectorBytes`、`trimEnabled` | 介质类型、逻辑／物理扇区字节数、Windows 存储栈的 TRIM 支持 |
-| `pcieLink` | 当前与控制器最大链路的 PCIe 代数、通道数；缺失的部分为 `null`，最大值取控制器端点能力 |
-| `usbLink` | USB 磁盘与集线器端口协商的速率，以及设备是否支持 SuperSpeed |
+| `pcieLink` | 当前与控制器最大链路的 PCIe 代数、通道数；缺失的部分为 `null`，最大值取控制器端点能力；`tunneled` 表示经 Thunderbolt／USB4 隧道连接 |
+| `usbLink` | USB 磁盘与集线器端口协商的速率，设备是否支持 SuperSpeed 与 SuperSpeedPlus；SuperSpeedPlus 链路另有每通道速率与通道数 |
 | `usbDevice` | USB 磁盘所在 USB 设备的厂商 ID、产品 ID 与版本号（bcdDevice），用于选择桥接命令 |
 | `nvmeIdentity` | NVMe 版本、固件与身份、易失性写入缓存能力、Dataset Management 能力、告警／严重温度阈值 |
 | `nvmeHealth` | NVMe 健康日志的读数，字段见表后 |

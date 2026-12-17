@@ -35,7 +35,7 @@ const ADDRESS: DEVPROPKEY = DEVPROPKEY {
 };
 /// DEVPKEY_Device_HardwareIds: the first is `USB\VID_xxxx&PID_xxxx&REV_xxxx`.
 #[cfg(windows)]
-const HARDWARE_IDS: DEVPROPKEY = DEVPROPKEY {
+pub(super) const HARDWARE_IDS: DEVPROPKEY = DEVPROPKEY {
     fmtid: GUID::from_u128(0xa45c254e_df1c_4efd_8020_67d146a850e0),
     pid: 3,
 };
@@ -50,6 +50,13 @@ const LAST_ARRIVAL: DEVPROPKEY = DEVPROPKEY {
 const CONNECTION: u32 = 0x22_0448;
 #[cfg(windows)]
 const CONNECTION_V2: u32 = 0x22_045c;
+/// IOCTL_USB_GET_NODE_CONNECTION_SUPERSPEEDPLUS_INFORMATION (Windows 10 1709).
+#[cfg(windows)]
+const SUPER_SPEED_PLUS: u32 = 0x22_0484;
+/// USB_NODE_CONNECTION_SUPERSPEEDPLUS_INFORMATION: the port, the length, then
+/// the receive and transmit lane speeds, each followed by its lane count - 1.
+#[cfg(any(windows, test))]
+const SUPER_SPEED_PLUS_SIZE: usize = 24;
 /// USB_NODE_CONNECTION_INFORMATION_EX up to its pipe list (packed).
 #[cfg(any(windows, test))]
 const CONNECTION_SIZE: usize = 35;
@@ -75,12 +82,33 @@ pub struct UsbLink {
     pub speed: UsbSpeed,
     /// Whether the device supports SuperSpeed; none when the hub cannot say.
     pub super_speed_capable: Option<bool>,
+    /// Whether the link runs at SuperSpeedPlus (USB 3.2 at 10 Gbps or more,
+    /// Gen 2 or two lanes); none when the hub cannot say.
+    #[serde(default)]
+    pub super_speed_plus: Option<bool>,
+    /// Whether the device supports SuperSpeedPlus; none when the hub cannot say.
+    #[serde(default)]
+    pub super_speed_plus_capable: Option<bool>,
+    /// A SuperSpeedPlus link's rate per lane in Mbps and its lane count.
+    #[serde(default)]
+    pub lane_mbps: Option<u32>,
+    #[serde(default)]
+    pub lanes: Option<u8>,
 }
 
 impl UsbLink {
-    /// A USB 3 device held to a slower link, by its cable, port or hub.
+    /// A USB 3 device held to a slower link, by its cable, port or hub: a
+    /// SuperSpeed device below SuperSpeed, or a SuperSpeedPlus one at 5 Gbps.
     pub fn slower_than_capable(&self) -> bool {
-        self.super_speed_capable == Some(true) && self.speed != UsbSpeed::Super
+        (self.super_speed_capable == Some(true) && self.speed != UsbSpeed::Super)
+            || (self.super_speed_plus_capable == Some(true) && self.super_speed_plus != Some(true))
+    }
+
+    /// The link's total rate in Mbps, when the hub gave the lanes.
+    pub fn total_mbps(&self) -> Option<u32> {
+        (self.super_speed_plus == Some(true))
+            .then(|| self.lane_mbps?.checked_mul(u32::from(self.lanes?)))
+            .flatten()
     }
 }
 
@@ -126,7 +154,7 @@ pub(super) fn device(index: u32) -> Option<(UsbDevice, String)> {
 }
 
 #[cfg(windows)]
-fn string_list(node: u32, key: &DEVPROPKEY) -> Option<Vec<String>> {
+pub(super) fn string_list(node: u32, key: &DEVPROPKEY) -> Option<Vec<String>> {
     let mut size = 0u32;
     let mut kind = DEVPROPTYPE::default();
     unsafe { CM_Get_DevNode_PropertyW(node, key, &mut kind, None, &mut size, 0) };
@@ -207,7 +235,41 @@ pub(super) fn query(index: u32) -> Option<UsbLink> {
     // USB 1.1, 2.0 and 3.x, the protocols the caller asks about.
     input[8..12].copy_from_slice(&7u32.to_le_bytes());
     let v2 = super::io::control(handle.0, CONNECTION_V2, &input, CONNECTION_V2_SIZE).ok();
-    decode(&connection, v2.as_deref())
+    let mut link = decode(&connection, v2.as_deref())?;
+    if link.super_speed_plus == Some(true) {
+        let mut input = [0u8; SUPER_SPEED_PLUS_SIZE];
+        input[..4].copy_from_slice(&port.to_le_bytes());
+        input[4..8].copy_from_slice(&(SUPER_SPEED_PLUS_SIZE as u32).to_le_bytes());
+        if let Ok(answer) =
+            super::io::control(handle.0, SUPER_SPEED_PLUS, &input, SUPER_SPEED_PLUS_SIZE)
+            && let Some((lane_mbps, lanes)) = lanes(&answer)
+        {
+            link.lane_mbps = Some(lane_mbps);
+            link.lanes = Some(lanes);
+        }
+    }
+    Some(link)
+}
+
+/// The slower direction's lane rate in Mbps and lane count from
+/// USB_NODE_CONNECTION_SUPERSPEEDPLUS_INFORMATION. Each speed is a
+/// USB_DEVICE_CAPABILITY_SUPERSPEEDPLUS_SPEED: the exponent (b/s, Kb/s,
+/// Mb/s, Gb/s) at bits 4-5 and the mantissa at bits 16-31.
+#[cfg(any(windows, test))]
+fn lanes(answer: &[u8]) -> Option<(u32, u8)> {
+    if answer.len() < SUPER_SPEED_PLUS_SIZE {
+        return None;
+    }
+    let word = |at: usize| u32::from_le_bytes(answer[at..at + 4].try_into().unwrap());
+    let mbps = |speed: u32| {
+        let mantissa = u64::from(speed >> 16);
+        let bps = mantissa * 1000u64.pow((speed >> 4) & 0b11);
+        u32::try_from(bps / 1_000_000).ok().filter(|&mbps| mbps > 0)
+    };
+    let count = |lanes: u32| lanes.checked_add(1).filter(|lanes| (1..=4).contains(lanes));
+    let lane_mbps = mbps(word(8))?.min(mbps(word(16))?);
+    let lanes = count(word(12))?.min(count(word(20))?);
+    Some((lane_mbps, lanes as u8))
 }
 
 /// The USB device above the disk: the composite parent when the disk hangs
@@ -335,6 +397,10 @@ fn decode(connection: &[u8], v2: Option<&[u8]>) -> Option<UsbLink> {
     Some(UsbLink {
         speed,
         super_speed_capable: flags.map(|flags| flags & 0b1111 != 0),
+        super_speed_plus: flags.map(|flags| flags & 0b0100 != 0),
+        super_speed_plus_capable: flags.map(|flags| flags & 0b1100 != 0),
+        lane_mbps: None,
+        lanes: None,
     })
 }
 
@@ -397,6 +463,67 @@ mod tests {
         let usb2 = decode(&connection(2, 0, 1), Some(&v2(0))).unwrap();
         assert_eq!(usb2.super_speed_capable, Some(false));
         assert!(!usb2.slower_than_capable());
+    }
+
+    #[test]
+    fn super_speed_plus_is_told_apart_from_super_speed() {
+        let gen1 = decode(&connection(3, 0, 1), Some(&v2(0b1011))).unwrap();
+        assert_eq!(gen1.super_speed_plus, Some(false));
+        assert!(gen1.slower_than_capable(), "a 10 Gbps device at 5 Gbps");
+        let plus = decode(&connection(3, 0, 1), Some(&v2(0b1111))).unwrap();
+        assert_eq!(plus.super_speed_plus, Some(true));
+        assert!(!plus.slower_than_capable());
+        assert_eq!(plus.total_mbps(), None, "no lanes yet");
+        let usb3 = decode(&connection(3, 0, 1), Some(&v2(0b0011))).unwrap();
+        assert!(!usb3.slower_than_capable());
+    }
+
+    fn speed(mantissa: u32, exponent: u32) -> u32 {
+        mantissa << 16 | exponent << 4
+    }
+
+    fn super_speed_plus(rx: u32, rx_lanes: u32, tx: u32, tx_lanes: u32) -> Vec<u8> {
+        [1, SUPER_SPEED_PLUS_SIZE as u32, rx, rx_lanes, tx, tx_lanes]
+            .iter()
+            .flat_map(|word| word.to_le_bytes())
+            .collect()
+    }
+
+    #[test]
+    fn lane_rates_and_counts_give_the_usb_3_2_modes() {
+        // Gen 2x1, Gen 2x2 and Gen 1x2, the lane count stored minus one.
+        assert_eq!(
+            lanes(&super_speed_plus(speed(10, 3), 0, speed(10, 3), 0)),
+            Some((10_000, 1))
+        );
+        assert_eq!(
+            lanes(&super_speed_plus(speed(10, 3), 1, speed(10, 3), 1)),
+            Some((10_000, 2))
+        );
+        assert_eq!(
+            lanes(&super_speed_plus(speed(5000, 2), 1, speed(5, 3), 1)),
+            Some((5_000, 2))
+        );
+        // The slower direction, and nothing for an empty or short answer.
+        assert_eq!(
+            lanes(&super_speed_plus(speed(10, 3), 1, speed(5, 3), 0)),
+            Some((5_000, 1))
+        );
+        assert_eq!(lanes(&super_speed_plus(0, 0, speed(10, 3), 0)), None);
+        assert_eq!(
+            lanes(&super_speed_plus(speed(10, 3), 7, speed(10, 3), 0)),
+            None
+        );
+        assert_eq!(lanes(&[0; 16]), None);
+        let link = UsbLink {
+            speed: UsbSpeed::Super,
+            super_speed_capable: Some(true),
+            super_speed_plus: Some(true),
+            super_speed_plus_capable: Some(true),
+            lane_mbps: Some(10_000),
+            lanes: Some(2),
+        };
+        assert_eq!(link.total_mbps(), Some(20_000));
     }
 
     #[test]

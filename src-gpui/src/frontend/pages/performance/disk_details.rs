@@ -5,6 +5,7 @@
 use super::*;
 use argus_core::hardware::disk_details::{
     DiskCounter, DiskDetails, DiskQuery, DiskQueryState, DiskQueryStatus, NvmeHealth, SmartHealth,
+    UsbSpeed,
 };
 use argus_view_logic::disk_health_sheet::{
     Arrangement, Attribute, CELL_GAP, Condition, GROUP_GAP, IdentityText, SPLIT_ROWS, SPLIT_TABLES,
@@ -785,11 +786,31 @@ impl Desktop {
         } {
             link_rows.push((label("performance.disk.transfer"), plain(transfer)));
         }
+        if details.pcie_link.as_ref().is_some_and(|link| link.tunneled) {
+            link_rows.push((
+                label("performance.disk.tunnel"),
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child("Thunderbolt / USB4")
+                    .child(
+                        div()
+                            .text_color(p.muted)
+                            .child(label("performance.disk.tunnelHint")),
+                    )
+                    .into_any_element(),
+            ));
+        }
         if let Some(usb) = details.usb_link {
             let hint = usb.slower_than_capable().then(|| {
                 div()
                     .text_color(p.muted)
-                    .child(label("performance.disk.usbSlower"))
+                    .child(label(if usb.speed == UsbSpeed::Super {
+                        "performance.disk.usbSlowerPlus"
+                    } else {
+                        "performance.disk.usbSlower"
+                    }))
             });
             link_rows.push((
                 label("performance.disk.usbLink"),

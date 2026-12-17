@@ -173,23 +173,54 @@ pub fn sata_link(speed: Option<f32>) -> Option<String> {
     speed.map(|speed| format!("SATA {} Gb/s", f64::from(speed)))
 }
 
-/// The negotiated USB rate, and the fastest when a USB 3 device runs slower.
-/// The hub does not tell how far above 5 Gbps a USB 3 link runs.
+/// The negotiated USB rate, and the fastest the device supports when it runs
+/// slower. A SuperSpeedPlus link names its USB 3.2 mode from its lanes; the
+/// hub tells only whether a device supports SuperSpeedPlus, not which mode.
 pub fn usb_link(link: UsbLink) -> String {
-    let rate = |speed| match speed {
-        UsbSpeed::Low => "USB 1.1 · 1.5 Mbps",
-        UsbSpeed::Full => "USB 1.1 · 12 Mbps",
-        UsbSpeed::High => "USB 2.0 · 480 Mbps",
-        UsbSpeed::Super => "USB 3 · ≥ 5 Gbps",
+    let current = match link.speed {
+        UsbSpeed::Low => "USB 1.1 · 1.5 Mbps".into(),
+        UsbSpeed::Full => "USB 1.1 · 12 Mbps".into(),
+        UsbSpeed::High => "USB 2.0 · 480 Mbps".into(),
+        UsbSpeed::Super => super_speed(link),
     };
     if link.slower_than_capable() {
+        let maximum = if link.super_speed_plus_capable == Some(true) {
+            "USB 3 · ≥ 10 Gbps"
+        } else {
+            "USB 3 · ≥ 5 Gbps"
+        };
         tr!(
             "performance.disk.linkMaximum",
-            current = rate(link.speed),
-            maximum = rate(UsbSpeed::Super)
+            current = current,
+            maximum = maximum
         )
     } else {
-        rate(link.speed).into()
+        current
+    }
+}
+
+fn super_speed(link: UsbLink) -> String {
+    match link.super_speed_plus {
+        None => "USB 3 · ≥ 5 Gbps".into(),
+        Some(false) => "USB 3.2 Gen 1 · 5 Gbps".into(),
+        Some(true) => {
+            let (Some(lane), Some(lanes), Some(total)) =
+                (link.lane_mbps, link.lanes, link.total_mbps())
+            else {
+                return "USB 3 · ≥ 10 Gbps".into();
+            };
+            let rate = if total % 1000 == 0 {
+                format!("{} Gbps", total / 1000)
+            } else {
+                format!("{:.1} Gbps", f64::from(total) / 1000.0)
+            };
+            match (lane, lanes) {
+                (5000, 2) => format!("USB 3.2 Gen 1×2 · {rate}"),
+                (10_000, 1) => format!("USB 3.2 Gen 2 · {rate}"),
+                (10_000, 2) => format!("USB 3.2 Gen 2×2 · {rate}"),
+                _ => format!("USB 3 · {rate}"),
+            }
+        }
     }
 }
 
@@ -761,6 +792,10 @@ mod tests {
         let link = |speed, capable| UsbLink {
             speed,
             super_speed_capable: capable,
+            super_speed_plus: None,
+            super_speed_plus_capable: None,
+            lane_mbps: None,
+            lanes: None,
         };
         assert_eq!(
             usb_link(link(UsbSpeed::Super, Some(true))),
@@ -769,6 +804,39 @@ mod tests {
         assert_eq!(usb_link(link(UsbSpeed::High, None)), "USB 2.0 · 480 Mbps");
         let slow = usb_link(link(UsbSpeed::High, Some(true)));
         assert!(slow.contains("USB 2.0 · 480 Mbps") && slow.contains("USB 3 · ≥ 5 Gbps"));
+    }
+
+    #[test]
+    fn a_super_speed_plus_link_names_its_usb_3_2_mode() {
+        let link = |plus, capable, lane, lanes| UsbLink {
+            speed: UsbSpeed::Super,
+            super_speed_capable: Some(true),
+            super_speed_plus: Some(plus),
+            super_speed_plus_capable: Some(capable),
+            lane_mbps: lane,
+            lanes,
+        };
+        assert_eq!(
+            usb_link(link(false, false, None, None)),
+            "USB 3.2 Gen 1 · 5 Gbps"
+        );
+        assert_eq!(
+            usb_link(link(true, true, Some(10_000), Some(1))),
+            "USB 3.2 Gen 2 · 10 Gbps"
+        );
+        assert_eq!(
+            usb_link(link(true, true, Some(10_000), Some(2))),
+            "USB 3.2 Gen 2×2 · 20 Gbps"
+        );
+        assert_eq!(
+            usb_link(link(true, true, Some(5000), Some(2))),
+            "USB 3.2 Gen 1×2 · 10 Gbps"
+        );
+        assert_eq!(usb_link(link(true, true, None, None)), "USB 3 · ≥ 10 Gbps");
+        // A 10 Gbps device on a 5 Gbps port is held back; its rate stays exact.
+        let slow = link(false, true, None, None);
+        assert!(slow.slower_than_capable());
+        assert_eq!(super_speed(slow), "USB 3.2 Gen 1 · 5 Gbps");
     }
 
     #[test]
