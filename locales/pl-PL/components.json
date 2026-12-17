@@ -1,513 +1,513 @@
 {
   "sections": {
-    "tray": "System tray",
-    "desktop": "Desktop monitor",
-    "taskbar": "Taskbar monitor",
-    "thresholds": "Thresholds",
-    "planned": "More components"
+    "tray": "Zasobnik systemowy",
+    "desktop": "Monitor pulpitu",
+    "taskbar": "Monitor paska zadań",
+    "thresholds": "Progi",
+    "planned": "Więcej komponentów"
   },
   "tray": {
     "icon": {
-      "title": "Tray icon",
-      "desc": "Every style except App icon shows live CPU usage. Trend, Share and Number change color by the CPU usage row in Thresholds; Runner's color shows memory use: amber from 70%, red from 90%.",
-      "logo": "App icon",
+      "title": "Ikona w zasobniku",
+      "desc": "Każdy styl oprócz Ikony aplikacji pokazuje na żywo wykorzystanie CPU. Trend, Udział i Liczba zmieniają kolor według wiersza wykorzystania CPU w Progach; kolor Biegacza pokazuje wykorzystanie pamięci: bursztynowy od 70%, czerwony od 90%.",
+      "logo": "Ikona aplikacji",
       "load": "Trend",
-      "share": "Share",
-      "number": "Number",
-      "runner": "Runner"
+      "share": "Udział",
+      "number": "Liczba",
+      "runner": "Biegacz"
     },
     "card": {
-      "title": "Hover card",
-      "desc": "Shows live CPU, memory, GPU and network readings while the pointer rests on the tray icon. When off, the system tooltip shows instead."
+      "title": "Karta po najechaniu",
+      "desc": "Pokazuje na żywo odczyty CPU, pamięci, GPU i sieci, gdy wskaźnik spoczywa na ikonie w zasobniku. Po wyłączeniu wyświetlana jest systemowa podpowiedź."
     },
     "menu": {
-      "title": "Right-clicking the tray icon",
-      "desc": "The quick panel shows live readings, the busiest processes and common actions; the menu lists the common actions only.",
-      "panel": "Quick panel",
+      "title": "Kliknięcie ikony w zasobniku prawym przyciskiem",
+      "desc": "Szybki panel pokazuje odczyty na żywo, najbardziej obciążające procesy i typowe działania; menu zawiera tylko typowe działania.",
+      "panel": "Szybki panel",
       "menu": "Menu"
     },
     "moved": {
-      "title": "Tray and components",
-      "desc": "The tray icon, the quick panel, what closing the window does and the refresh rate in the tray.",
-      "open": "Open Components"
+      "title": "Zasobnik i komponenty",
+      "desc": "Ikona w zasobniku, szybki panel, zachowanie przy zamykaniu okna i częstotliwość odświeżania w zasobniku.",
+      "open": "Otwórz Komponenty"
     },
     "show": {
-      "title": "Show tray icon",
-      "desc": "When off, Argus keeps running in the background; sampling, history and rules carry on.",
-      "onlyRelaunch": "The global shortcut, the taskbar monitor and the desktop monitor are all off: once the window is closed, only starting Argus again opens it."
+      "title": "Pokazuj ikonę w zasobniku",
+      "desc": "Po wyłączeniu Argus nadal działa w tle; próbkowanie, historia i reguły działają dalej.",
+      "onlyRelaunch": "Skrót globalny, monitor paska zadań i monitor pulpitu są wyłączone: po zamknięciu okna otworzy je tylko ponowne uruchomienie programu Argus."
     },
     "hide": {
-      "title": "Hide the tray icon?",
-      "confirm": "Hide icon",
-      "body": "Once hidden, reopen the window by launching Argus again. Background sampling and rules continue running as usual.",
-      "toast": "Tray icon hidden. You can show it again anytime on the Components page."
+      "title": "Ukryć ikonę w zasobniku?",
+      "confirm": "Ukryj ikonę",
+      "body": "Po ukryciu otworzysz okno ponownie, uruchamiając Argusa jeszcze raz. Próbkowanie w tle i reguły działają normalnie.",
+      "toast": "Ikona w zasobniku ukryta. Możesz ją ponownie pokazać w dowolnej chwili na stronie Komponenty."
     }
   },
   "metrics": {
-    "title": "Readings shown",
-    "desc": "Drag a category or a reading to change the order. With more than one GPU, disk or network adapter, readings can be chosen for each device.",
-    "taskbarDesc": "Drag categories or readings to reorder; hover a selected reading to rename it or swap read/write positions.",
+    "title": "Wyświetlane odczyty",
+    "desc": "Przeciągnij kategorię lub odczyt, aby zmienić kolejność. Przy więcej niż jednym GPU, dysku lub karcie sieciowej odczyty można wybrać dla każdego urządzenia.",
+    "taskbarDesc": "Przeciągaj kategorie lub odczyty, aby zmienić kolejność; najedź na wybrany odczyt, aby zmienić jego nazwę lub zamienić miejscami odczyt i zapis.",
     "group": {
       "cpu": "CPU",
-      "memory": "Memory",
+      "memory": "Pamięć",
       "gpu": "GPU",
-      "disk": "Disk",
-      "network": "Network",
-      "board": "Motherboard",
-      "other": "Other"
+      "disk": "Dysk",
+      "network": "Sieć",
+      "board": "Płyta główna",
+      "other": "Inne"
     },
     "all": {
-      "disk": "Smart disk display",
-      "diskDetail": "Total speed, max activity & temp",
-      "network": "All network adapters",
-      "networkDetail": "Total rate",
-      "board": "All motherboard fans",
-      "boardDetail": "Highest speed"
+      "disk": "Inteligentne wyświetlanie dysków",
+      "diskDetail": "Łączna szybkość, maks. aktywność i temp.",
+      "network": "Wszystkie karty sieciowe",
+      "networkDetail": "Łączna szybkość",
+      "board": "Wszystkie wentylatory płyty głównej",
+      "boardDetail": "Najwyższe obroty"
     },
-    "gpuMemory": "{memory} dedicated",
-    "gpuMain": "{memory} · Default GPU",
-    "diskNumber": "Disk {index}",
-    "absent": "Not connected"
+    "gpuMemory": "{memory} dedykowanej",
+    "gpuMain": "{memory} · domyślny GPU",
+    "diskNumber": "Dysk {index}",
+    "absent": "Niepodłączony"
   },
   "metric": {
     "cpu": {
       "name": "CPU",
       "short": "CPU",
-      "option": "Utilization",
-      "tag": "Load"
+      "option": "Wykorzystanie",
+      "tag": "Obc."
     },
     "cpuTemperature": {
-      "name": "CPU temperature",
+      "name": "Temperatura CPU",
       "short": "CPU",
-      "option": "Temperature",
+      "option": "Temperatura",
       "tag": "Temp"
     },
     "cpuClock": {
-      "name": "CPU clock",
+      "name": "Zegar CPU",
       "short": "CPU",
-      "option": "Clock",
-      "tag": "Clock"
+      "option": "Zegar",
+      "tag": "Zegar"
     },
     "cpuPower": {
-      "name": "CPU power",
+      "name": "Moc CPU",
       "short": "CPU",
-      "option": "Power",
-      "tag": "Power"
+      "option": "Moc",
+      "tag": "Moc"
     },
     "memory": {
-      "name": "Memory",
+      "name": "Pamięć",
       "short": "RAM",
-      "option": "Percentage"
+      "option": "Procent"
     },
     "memoryUsed": {
-      "name": "Memory in use",
+      "name": "Używana pamięć",
       "short": "RAM",
-      "option": "In use"
+      "option": "W użyciu"
     },
     "gpu": {
       "name": "GPU",
       "short": "GPU",
-      "option": "Utilization",
-      "tag": "Load"
+      "option": "Wykorzystanie",
+      "tag": "Obc."
     },
     "gpuTemperature": {
-      "name": "GPU temperature",
+      "name": "Temperatura GPU",
       "short": "GPU",
-      "option": "Temperature",
+      "option": "Temperatura",
       "tag": "Temp"
     },
     "gpuMemory": {
-      "name": "GPU memory",
+      "name": "Pamięć GPU",
       "short": "VRAM",
-      "option": "Memory",
+      "option": "Pamięć",
       "tag": "VRAM"
     },
     "gpuClock": {
-      "name": "GPU clock",
+      "name": "Zegar GPU",
       "short": "GPU",
-      "option": "Clock",
-      "tag": "Clock"
+      "option": "Zegar",
+      "tag": "Zegar"
     },
     "gpuPower": {
-      "name": "GPU power",
+      "name": "Moc GPU",
       "short": "GPU",
-      "option": "Power",
-      "tag": "Power"
+      "option": "Moc",
+      "tag": "Moc"
     },
     "gpuFan": {
-      "name": "GPU fan",
-      "short": "Fan",
-      "option": "Fan",
-      "tag": "Fan"
+      "name": "Wentylator GPU",
+      "short": "Went.",
+      "option": "Wentylator",
+      "tag": "Went."
     },
     "disk": {
-      "name": "Disk",
-      "option": "Read & write"
+      "name": "Dysk",
+      "option": "Odczyt i zapis"
     },
     "diskActive": {
-      "name": "Disk active time",
-      "short": "Disk",
-      "option": "Active time"
+      "name": "Czas aktywności dysku",
+      "short": "Dysk",
+      "option": "Czas aktywności"
     },
     "diskTemperature": {
-      "name": "Disk temperature",
-      "short": "Disk",
-      "option": "Temperature"
+      "name": "Temperatura dysku",
+      "short": "Dysk",
+      "option": "Temperatura"
     },
     "network": {
-      "name": "Network",
-      "option": "Receive & send"
+      "name": "Sieć",
+      "option": "Odbieranie i wysyłanie"
     },
     "battery": {
-      "name": "Battery",
-      "short": "Batt",
-      "option": "Charge level",
-      "tag": "Charge"
+      "name": "Bateria",
+      "short": "Bat.",
+      "option": "Poziom naładowania",
+      "tag": "Nał."
     },
     "batteryPower": {
-      "name": "Battery power",
-      "short": "Batt",
-      "option": "Battery power",
-      "tag": "Power"
+      "name": "Moc baterii",
+      "short": "Bat.",
+      "option": "Moc baterii",
+      "tag": "Moc"
     },
     "uptime": {
-      "name": "Up time",
-      "short": "Up",
-      "option": "Up time"
+      "name": "Czas działania",
+      "short": "Czas",
+      "option": "Czas działania"
     },
-    "read": "R",
-    "write": "W",
+    "read": "Odc",
+    "write": "Zap",
     "onDevice": "{device} {metric}",
     "gpuHotspot": {
-      "name": "GPU hotspot temperature",
+      "name": "Temperatura hotspotu GPU",
       "short": "Hotspot",
       "option": "Hotspot",
       "tag": "Hotspot"
     },
     "gpuMemoryTemperature": {
-      "name": "VRAM temperature",
+      "name": "Temperatura VRAM",
       "short": "VRAM",
-      "option": "VRAM temperature",
-      "tag": "VRAM temp"
+      "option": "Temperatura VRAM",
+      "tag": "Temp VRAM"
     },
     "memoryTemperature": {
-      "name": "Memory temperature",
+      "name": "Temperatura pamięci",
       "short": "RAM",
-      "option": "Temperature"
+      "option": "Temperatura"
     },
     "boardFan": {
-      "name": "Motherboard fan",
-      "numbered": "Fan {index}",
-      "short": "Fan",
-      "option": "Fan"
+      "name": "Wentylator płyty głównej",
+      "numbered": "Wentylator {index}",
+      "short": "Went.",
+      "option": "Wentylator"
     }
   },
   "desktop": {
-    "title": "Desktop monitor",
-    "desc": "Shows the chosen readings in a small window on the desktop. Double-click it to open Argus, or right-click it to open the menu.",
+    "title": "Monitor pulpitu",
+    "desc": "Pokazuje wybrane odczyty w małym oknie na pulpicie. Kliknij je dwukrotnie, aby otworzyć Argusa, albo prawym przyciskiem, aby otworzyć menu.",
     "color": {
-      "title": "Value color",
-      "desc": "Value color in normal state; changes by thresholds when exceeded.",
-      "default": "Monochrome",
-      "custom": "Custom",
-      "pick": "Color"
+      "title": "Kolor wartości",
+      "desc": "Kolor wartości w stanie normalnym; po przekroczeniu progów zmienia się zgodnie z nimi.",
+      "default": "Jednokolorowy",
+      "custom": "Własny",
+      "pick": "Kolor"
     },
     "layout": {
-      "title": "Layout",
-      "desc": "A panel stacks the device groups vertically; a strip lines them up horizontally and wraps between groups when space runs out.",
+      "title": "Układ",
+      "desc": "Panel układa grupy urządzeń pionowo; pasek ustawia je poziomo i zawija między grupami, gdy brakuje miejsca.",
       "panel": "Panel",
-      "strip": "Strip"
+      "strip": "Pasek"
     },
     "style": {
-      "title": "Style",
-      "list": "List",
-      "curves": "Curves",
-      "gauges": "Gauges"
+      "title": "Styl",
+      "list": "Lista",
+      "curves": "Krzywe",
+      "gauges": "Wskaźniki"
     },
     "grouping": {
-      "title": "Grouping",
-      "desc": "How the List and Curves styles set each device’s readings apart.",
-      "cards": "Cards",
-      "stripes": "Color strips",
-      "rules": "Dividers"
+      "title": "Grupowanie",
+      "desc": "Jak style Lista i Krzywe oddzielają odczyty poszczególnych urządzeń.",
+      "cards": "Karty",
+      "stripes": "Kolorowe paski",
+      "rules": "Linie podziału"
     },
     "topmost": {
-      "title": "Always on top"
+      "title": "Zawsze na wierzchu"
     },
     "locked": {
-      "title": "Lock position"
+      "title": "Zablokuj położenie"
     },
     "clickThrough": {
-      "title": "Click-through",
-      "desc": "Clicks and drags go to the window underneath. Once on, it can be turned off only on this page."
+      "title": "Przepuszczanie kliknięć",
+      "desc": "Kliknięcia i przeciągnięcia trafiają do okna pod spodem. Po włączeniu można to wyłączyć tylko na tej stronie."
     },
     "opacity": {
-      "title": "Opacity"
+      "title": "Krycie"
     },
     "menu": {
-      "open": "Open Argus",
-      "topmost": "Always on top",
-      "locked": "Lock position",
-      "settings": "Component settings…",
-      "hide": "Turn off desktop monitor",
-      "look": "Layout",
-      "list": "List panel",
-      "curves": "Curves panel",
-      "gauges": "Gauges panel",
-      "strip": "Strip"
+      "open": "Otwórz Argusa",
+      "topmost": "Zawsze na wierzchu",
+      "locked": "Zablokuj położenie",
+      "settings": "Ustawienia komponentów…",
+      "hide": "Wyłącz monitor pulpitu",
+      "look": "Układ",
+      "list": "Panel listy",
+      "curves": "Panel krzywych",
+      "gauges": "Panel wskaźników",
+      "strip": "Pasek"
     }
   },
   "taskbar": {
-    "title": "Taskbar monitor",
-    "desc": "Shows the chosen readings on the taskbar. A click shows or hides the window; a right-click opens a panel to change the style and the readings shown.",
+    "title": "Monitor paska zadań",
+    "desc": "Pokazuje wybrane odczyty na pasku zadań. Kliknięcie pokazuje lub ukrywa okno; kliknięcie prawym przyciskiem otwiera panel do zmiany stylu i wyświetlanych odczytów.",
     "place": {
-      "title": "Position",
-      "desc": "“Left side” means the top of a vertical taskbar. When the buttons of the native Windows 11 taskbar are aligned left, the monitor still appears next to the tray.",
-      "tray": "Next to tray",
-      "start": "Left side"
+      "title": "Położenie",
+      "desc": "„Lewa strona” oznacza górę pionowego paska zadań. Gdy przyciski natywnego paska zadań Windows 11 są wyrównane do lewej, monitor nadal pojawia się obok zasobnika.",
+      "tray": "Obok zasobnika",
+      "start": "Lewa strona"
     },
     "display": {
-      "title": "Display",
-      "desc": "While the chosen display is disconnected or shows no taskbar, the monitor appears on the main display.",
-      "primary": "Main display",
+      "title": "Ekran",
+      "desc": "Gdy wybrany ekran jest odłączony lub nie wyświetla paska zadań, monitor pojawia się na ekranie głównym.",
+      "primary": "Ekran główny",
       "item": "{name} ({width} × {height})",
-      "unnamed": "Display {index}",
-      "absent": "Disconnected display"
+      "unnamed": "Ekran {index}",
+      "absent": "Odłączony ekran"
     },
     "style": {
-      "title": "Style",
-      "desc": "Curves, capsules and large figures need room for two rows of text; on a lower taskbar they show as labels.",
-      "labels": "Labels",
-      "curves": "Curves",
-      "capsules": "Capsules",
-      "figures": "Large figures"
+      "title": "Styl",
+      "desc": "Krzywe, kapsułki i duże cyfry wymagają miejsca na dwa wiersze tekstu; na niższym pasku zadań są wyświetlane jako etykiety.",
+      "labels": "Etykiety",
+      "curves": "Krzywe",
+      "capsules": "Kapsułki",
+      "figures": "Duże cyfry"
     },
     "panel": {
-      "settings": "Component settings…",
-      "adjust": "Adjust position",
-      "hide": "Turn off taskbar monitor"
+      "settings": "Ustawienia komponentów…",
+      "adjust": "Dostosuj położenie",
+      "hide": "Wyłącz monitor paska zadań"
     },
     "rows": {
-      "title": "Rows",
-      "desc": "Arranges labels in two rows or one on a horizontal taskbar; a low taskbar always uses one.",
-      "two": "Two rows",
-      "one": "One row"
+      "title": "Wiersze",
+      "desc": "Układa etykiety w dwóch wierszach lub jednym na poziomym pasku zadań; niski pasek zawsze używa jednego.",
+      "two": "Dwa wiersze",
+      "one": "Jeden wiersz"
     },
     "color": {
-      "title": "Value color",
-      "desc": "Value color in normal state; changes by thresholds when exceeded.",
-      "ink": "Monochrome",
-      "tone": "Colored",
-      "custom": "Custom",
-      "pick": "Color"
+      "title": "Kolor wartości",
+      "desc": "Kolor wartości w stanie normalnym; po przekroczeniu progów zmienia się zgodnie z nimi.",
+      "ink": "Jednokolorowy",
+      "tone": "Kolorowy",
+      "custom": "Własny",
+      "pick": "Kolor"
     },
     "labelColor": {
-      "title": "Label color",
-      "desc": "Color for device labels only (CPU, RAM, GPU, etc.); unaffected by thresholds.",
-      "system": "Monochrome",
-      "device": "Colored",
-      "custom": "Custom",
-      "pick": "Color"
+      "title": "Kolor etykiet",
+      "desc": "Kolor tylko etykiet urządzeń (CPU, RAM, GPU itp.); progi go nie zmieniają.",
+      "system": "Jednokolorowy",
+      "device": "Kolorowy",
+      "custom": "Własny",
+      "pick": "Kolor"
     },
     "size": {
-      "title": "Text size",
-      "small": "Small",
-      "medium": "Medium",
-      "large": "Large"
+      "title": "Rozmiar tekstu",
+      "small": "Mały",
+      "medium": "Średni",
+      "large": "Duży"
     },
     "opacity": {
-      "title": "Opacity",
-      "desc": "Opacity of the monitor's text and tiles. Its window draws no background, so the taskbar always shows through."
+      "title": "Krycie",
+      "desc": "Krycie tekstu i kafelków monitora. Jego okno nie rysuje tła, więc pasek zadań zawsze prześwituje."
     },
     "format": {
-      "title": "Number format",
+      "title": "Format liczb",
       "standard": {
-        "title": "Standard",
-        "desc": "As on the desktop monitor"
+        "title": "Standardowy",
+        "desc": "Jak w monitorze pulpitu"
       },
       "compact": {
-        "title": "Compact",
-        "desc": "Rates by their unit's first letter"
+        "title": "Kompaktowy",
+        "desc": "Szybkości z pierwszą literą jednostki"
       },
       "steady": {
-        "title": "Steady",
-        "desc": "Average of the latest 3 samples"
+        "title": "Stabilny",
+        "desc": "Średnia z 3 ostatnich próbek"
       },
-      "custom": "Custom",
-      "unfold": "Show options",
-      "fold": "Hide options",
+      "custom": "Własny",
+      "unfold": "Pokaż opcje",
+      "fold": "Ukryj opcje",
       "brief": {
-        "title": "Rate style",
-        "desc": "Brief rates drop B and /s, keeping only the unit's first letter."
+        "title": "Zapis szybkości",
+        "desc": "Skrócony zapis pomija B i /s, zostawiając tylko pierwszą literę jednostki."
       },
       "megabytes": {
-        "title": "Smallest rate unit",
-        "desc": "With {unit}, rates below 1 {unit} show in {unit} too.",
-        "auto": "Auto"
+        "title": "Najmniejsza jednostka szybkości",
+        "desc": "Przy {unit} szybkości poniżej 1 {unit} też są pokazywane w {unit}.",
+        "auto": "Automatycznie"
       },
       "decimals": {
-        "title": "Decimals",
-        "desc": "Decimal places of percents, temperatures and rates; Auto matches the desktop monitor.",
-        "auto": "Auto",
+        "title": "Miejsca po przecinku",
+        "desc": "Miejsca po przecinku dla procentów, temperatur i szybkości; Automatycznie jak w monitorze pulpitu.",
+        "auto": "Automatycznie",
         "none": "0",
         "one": "1"
       },
       "percent": {
-        "title": "Percent sign",
-        "show": "Show",
-        "hide": "Hide"
+        "title": "Znak procentu",
+        "show": "Pokaż",
+        "hide": "Ukryj"
       },
       "average": {
-        "title": "Smoothing",
-        "desc": "Shows the average of the latest samples; sampling, thresholds and history are unaffected.",
-        "off": "Off",
-        "two": "Average of 2",
-        "three": "Average of 3"
+        "title": "Wygładzanie",
+        "desc": "Pokazuje średnią z ostatnich próbek; nie wpływa na próbkowanie, progi ani historię.",
+        "off": "Wył.",
+        "two": "Średnia z 2",
+        "three": "Średnia z 3"
       },
       "summary": {
-        "brief": "Brief rates",
-        "megabytes": "At least {unit}",
-        "whole": "Whole numbers",
-        "tenths": "1 decimal",
-        "bare": "No % sign"
+        "brief": "Skrócone szybkości",
+        "megabytes": "Co najmniej {unit}",
+        "whole": "Liczby całkowite",
+        "tenths": "1 miejsce po przecinku",
+        "bare": "Bez znaku %"
       }
     },
     "name": {
-      "open": "Rename on the taskbar",
-      "label": "Name on the taskbar",
-      "hint": "Only for the taskbar monitor, up to {max} characters. Leave empty to use the default name.",
-      "preview": "Taskbar preview",
-      "reset": "Restore default name",
-      "shown": "“{name}”"
+      "open": "Zmień nazwę na pasku zadań",
+      "label": "Nazwa na pasku zadań",
+      "hint": "Tylko dla monitora paska zadań, do {max} znaków. Pozostaw puste, aby użyć nazwy domyślnej.",
+      "preview": "Podgląd paska zadań",
+      "reset": "Przywróć nazwę domyślną",
+      "shown": "„{name}”"
     },
     "cut": {
       "title": {
-        "one": "No room on the taskbar for {count} more reading",
-        "few": "No room on the taskbar for {count} more readings",
-        "many": "No room on the taskbar for {count} more readings",
-        "other": "No room on the taskbar for {count} more readings"
+        "one": "Na pasku zadań brak miejsca na {count} kolejny odczyt",
+        "few": "Na pasku zadań brak miejsca na {count} kolejne odczyty",
+        "many": "Na pasku zadań brak miejsca na {count} kolejnych odczytów",
+        "other": "Na pasku zadań brak miejsca na {count} kolejnego odczytu"
       },
-      "hint": "Right-click to reorder or remove readings",
+      "hint": "Kliknij prawym przyciskiem, aby zmienić kolejność lub usunąć odczyty",
       "note": {
-        "one": "No room on the taskbar: {count} dashed reading is not shown",
-        "few": "No room on the taskbar: {count} dashed readings are not shown",
-        "many": "No room on the taskbar: {count} dashed readings are not shown",
-        "other": "No room on the taskbar: {count} dashed readings are not shown"
+        "one": "Brak miejsca na pasku zadań: {count} odczyt z przerywaną linią nie jest wyświetlany",
+        "few": "Brak miejsca na pasku zadań: {count} odczyty z przerywaną linią nie są wyświetlane",
+        "many": "Brak miejsca na pasku zadań: {count} odczytów z przerywaną linią nie jest wyświetlanych",
+        "other": "Brak miejsca na pasku zadań: odczyty z przerywaną linią ({count}) nie są wyświetlane"
       },
-      "tag": "Not shown"
+      "tag": "Niewyświetlany"
     },
     "detail": {
       "stat": {
-        "temperature": "Temperature",
-        "clock": "Clock",
-        "power": "Power",
-        "used": "In use",
-        "available": "Available",
-        "committed": "Committed",
-        "memory": "Memory",
-        "read": "Read",
-        "write": "Write",
-        "connection": "Connection",
-        "kind": "Type",
-        "link": "Link speed"
+        "temperature": "Temperatura",
+        "clock": "Zegar",
+        "power": "Moc",
+        "used": "W użyciu",
+        "available": "Dostępna",
+        "committed": "Zadeklarowana",
+        "memory": "Pamięć",
+        "read": "Odczyt",
+        "write": "Zapis",
+        "connection": "Połączenie",
+        "kind": "Typ",
+        "link": "Szybkość łącza"
       },
-      "received": "Received",
-      "sent": "Sent",
-      "busiestDisk": "Busiest: {disk}",
+      "received": "Odebrano",
+      "sent": "Wysłano",
+      "busiestDisk": "Najbardziej obciążony: {disk}",
       "rest": {
-        "one": "{count} more process",
-        "few": "{count} more processes",
-        "many": "{count} more processes",
-        "other": "{count} more processes"
+        "one": "jeszcze {count} proces",
+        "few": "jeszcze {count} procesy",
+        "many": "jeszcze {count} procesów",
+        "other": "jeszcze {count} procesu"
       },
-      "idle": "No process is using it",
-      "allDiskRates": "Application rates are totals across all disks.",
-      "allNetworkRates": "Application rates are totals across all network adapters.",
-      "networkUnavailable": "Per-process network traffic data is unavailable.",
-      "more": "More actions",
-      "performance": "Open in Performance",
-      "history": "View history"
+      "idle": "Żaden proces go nie używa",
+      "allDiskRates": "Szybkości aplikacji to sumy dla wszystkich dysków.",
+      "allNetworkRates": "Szybkości aplikacji to sumy dla wszystkich kart sieciowych.",
+      "networkUnavailable": "Dane o ruchu sieciowym poszczególnych procesów są niedostępne.",
+      "more": "Więcej działań",
+      "performance": "Otwórz na stronie Wydajność",
+      "history": "Pokaż historię"
     },
     "swap": {
-      "label": "Swap the order",
-      "undo": "Restore the default order"
+      "label": "Zamień kolejność",
+      "undo": "Przywróć domyślną kolejność"
     },
     "font": {
-      "title": "Font",
-      "unsuitable": "The font {name} cannot show the readings. The default font is in use."
+      "title": "Czcionka",
+      "unsuitable": "Czcionka {name} nie może wyświetlić odczytów. Używana jest czcionka domyślna."
     },
     "fontWeight": {
-      "title": "Font weight",
-      "desc": "Standard uses regular labels and medium values; Bold makes all taskbar monitor text bold.",
-      "standard": "Standard",
-      "bold": "Bold"
+      "title": "Grubość czcionki",
+      "desc": "Standardowa używa zwykłych etykiet i średnio pogrubionych wartości; Pogrubiona pogrubia cały tekst monitora paska zadań.",
+      "standard": "Standardowa",
+      "bold": "Pogrubiona"
     },
     "offset": {
-      "title": "Offset",
-      "trayDesc": "Gap from the tray (at 100% scale) to leave room for other taskbar widgets.",
-      "startDesc": "Gap from the left edge of the taskbar (at 100% scale) to leave room for other widgets.",
-      "topDesc": "Gap from the top edge of the taskbar (at 100% scale) to leave room for other widgets.",
+      "title": "Przesunięcie",
+      "trayDesc": "Odstęp od zasobnika (przy skali 100%), aby zostawić miejsce na inne widżety paska zadań.",
+      "startDesc": "Odstęp od lewej krawędzi paska zadań (przy skali 100%), aby zostawić miejsce na inne widżety.",
+      "topDesc": "Odstęp od górnej krawędzi paska zadań (przy skali 100%), aby zostawić miejsce na inne widżety.",
       "unit": "px",
-      "pixels": "Pixels",
-      "reset": "Restore default",
-      "roomLeft": "{count} px left before readings hide (tick marks the farthest full position).",
-      "roomRight": "{count} px right before readings hide (tick marks the farthest full position).",
-      "roomUp": "{count} px up before readings hide (tick marks the farthest full position).",
-      "roomDown": "{count} px down before readings hide (tick marks the farthest full position).",
-      "farthest": "At the farthest point that still shows every reading.",
+      "pixels": "Piksele",
+      "reset": "Przywróć domyślne",
+      "roomLeft": "Jeszcze {count} px w lewo, zanim odczyty zaczną się chować (znacznik pokazuje najdalsze pełne położenie).",
+      "roomRight": "Jeszcze {count} px w prawo, zanim odczyty zaczną się chować (znacznik pokazuje najdalsze pełne położenie).",
+      "roomUp": "Jeszcze {count} px w górę, zanim odczyty zaczną się chować (znacznik pokazuje najdalsze pełne położenie).",
+      "roomDown": "Jeszcze {count} px w dół, zanim odczyty zaczną się chować (znacznik pokazuje najdalsze pełne położenie).",
+      "farthest": "W najdalszym punkcie, w którym widać jeszcze wszystkie odczyty.",
       "cut": {
-        "one": "Not enough room: {count} reading hidden (+{count}).",
-        "few": "Not enough room: {count} readings hidden (+{count}).",
-        "many": "Not enough room: {count} readings hidden (+{count}).",
-        "other": "Not enough room: {count} readings hidden (+{count})."
+        "one": "Za mało miejsca: ukryto {count} odczyt (+{count}).",
+        "few": "Za mało miejsca: ukryto {count} odczyty (+{count}).",
+        "many": "Za mało miejsca: ukryto {count} odczytów (+{count}).",
+        "other": "Za mało miejsca: ukryto {count} odczytu (+{count})."
       },
-      "unknown": "Once the taskbar monitor shows, the farthest point that still shows every reading is marked here."
+      "unknown": "Gdy monitor paska zadań się pojawi, zostanie tu zaznaczony najdalszy punkt, w którym widać jeszcze wszystkie odczyty."
     },
     "adjust": {
-      "title": "Adjust the taskbar monitor's position",
-      "fromTray": "From the tray",
-      "fromStart": "From the taskbar's left edge",
-      "fromTop": "From the taskbar's top",
-      "hint": "Drag the monitor to move it; it snaps to the edge and to the farthest point that shows every reading. Clicking elsewhere also finishes.",
-      "done": "Done"
+      "title": "Dostosuj położenie monitora paska zadań",
+      "fromTray": "Od zasobnika",
+      "fromStart": "Od lewej krawędzi paska zadań",
+      "fromTop": "Od górnej krawędzi paska zadań",
+      "hint": "Przeciągnij monitor, aby go przesunąć; przyciąga się do krawędzi i do najdalszego punktu, w którym widać wszystkie odczyty. Kliknięcie w innym miejscu również kończy.",
+      "done": "Gotowe"
     }
   },
   "planned": {
-    "state": "Planned",
+    "state": "Planowane",
     "lookout": {
-      "title": "Crow’s nest",
-      "desc": "Live readings and notifications in a capsule at the top of the screen."
+      "title": "Bocianie gniazdo",
+      "desc": "Odczyty na żywo i powiadomienia w kapsule u góry ekranu."
     }
   },
   "panel": {
-    "label": "Argus quick panel",
-    "open": "Open Argus",
-    "busiest": "Busiest",
-    "update": "Version {version} is ready",
-    "updateHint": "See what changed and install",
-    "install": "Update",
-    "settings": "Tray settings",
-    "quit": "Exit Argus"
+    "label": "Szybki panel programu Argus",
+    "open": "Otwórz Argusa",
+    "busiest": "Najbardziej obciążające",
+    "update": "Wersja {version} jest gotowa",
+    "updateHint": "Zobacz zmiany i zainstaluj",
+    "install": "Aktualizuj",
+    "settings": "Ustawienia zasobnika",
+    "quit": "Zamknij Argusa"
   },
   "card": {
-    "click": "Click: show or hide the window",
-    "rightPanel": "Right-click: open the quick panel",
-    "rightMenu": "Right-click: open the menu",
-    "update": "Version {version}"
+    "click": "Kliknięcie: pokaż lub ukryj okno",
+    "rightPanel": "Prawy przycisk: otwórz szybki panel",
+    "rightMenu": "Prawy przycisk: otwórz menu",
+    "update": "Wersja {version}"
   },
   "thresholds": {
-    "title": "High and critical",
-    "desc": "Shared by the desktop and taskbar monitors; the tray icon follows the CPU usage row, except Runner. Values turn amber at High and red at Critical; Hold sets how long a value must stay past the threshold first.",
-    "reading": "Reading",
-    "now": "Now",
-    "high": "High",
-    "critical": "Critical",
-    "hold": "Hold",
-    "atOnce": "At once",
+    "title": "Wysoki i krytyczny",
+    "desc": "Wspólne dla monitorów pulpitu i paska zadań; ikona w zasobniku (oprócz Biegacza) używa wiersza wykorzystania CPU. Wartości zmieniają kolor na bursztynowy przy progu Wysoki i na czerwony przy Krytyczny; Utrzymanie określa, jak długo wartość musi przekraczać próg, zanim to nastąpi.",
+    "reading": "Odczyt",
+    "now": "Teraz",
+    "high": "Wysoki",
+    "critical": "Krytyczny",
+    "hold": "Utrzymanie",
+    "atOnce": "Od razu",
     "seconds": "{seconds} s",
-    "reported": "Auto",
-    "reset": "Restore defaults",
-    "resetAll": "Restore all defaults",
-    "note": "Disk temperature defaults to the drive's warning temperature (or 70 °C); battery applies only on battery power."
+    "reported": "Automatycznie",
+    "reset": "Przywróć domyślne",
+    "resetAll": "Przywróć wszystkie domyślne",
+    "note": "Temperatura dysku domyślnie przyjmuje temperaturę ostrzegawczą dysku (lub 70 °C); bateria dotyczy tylko zasilania z baterii."
   }
 }

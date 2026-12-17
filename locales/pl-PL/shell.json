@@ -1,118 +1,118 @@
 {
-  "loadingProcesses": "Reading processes…",
+  "loadingProcesses": "Odczytywanie procesów…",
   "nav": {
-    "expand": "Expand navigation",
-    "collapse": "Collapse navigation",
-    "resize": "Resize the navigation"
+    "expand": "Rozwiń nawigację",
+    "collapse": "Zwiń nawigację",
+    "resize": "Zmień szerokość nawigacji"
   },
   "page": {
-    "processes": "Processes",
-    "performance": "Performance",
-    "services": "Services",
-    "startup": "Startup",
-    "network": "Connections",
-    "history": "History",
-    "components": "Components",
-    "settings": "Settings",
-    "about": "About"
+    "processes": "Procesy",
+    "performance": "Wydajność",
+    "services": "Usługi",
+    "startup": "Autostart",
+    "network": "Połączenia",
+    "history": "Historia",
+    "components": "Komponenty",
+    "settings": "Ustawienia",
+    "about": "O programie"
   },
   "pageTitle": "{page} (Ctrl+{key})",
   "elevation": {
     "admin": "Administrator",
-    "service": "Privileged service",
-    "standard": "Standard user"
+    "service": "Usługa uprzywilejowana",
+    "standard": "Zwykły użytkownik"
   },
   "interval": {
-    "label": "Refresh rate",
-    "option": "Every {seconds} s"
+    "label": "Częstotliwość odświeżania",
+    "option": "Co {seconds} s"
   },
   "background": {
     "notice": {
-      "minimized": "While the window was minimized, Argus refreshed every {to} s instead of every {from} s to save resources.",
-      "tray": "While Argus was in the tray, it refreshed every {to} s instead of every {from} s to save resources.",
-      "adjust": "Adjust",
-      "quiet": "Don't remind me"
+      "minimized": "Gdy okno było zminimalizowane, Argus odświeżał co {to} s zamiast co {from} s, aby oszczędzać zasoby.",
+      "tray": "Gdy Argus był w zasobniku, odświeżał co {to} s zamiast co {from} s, aby oszczędzać zasoby.",
+      "adjust": "Dostosuj",
+      "quiet": "Nie przypominaj"
     }
   },
-  "pause": "Pause updates",
-  "resume": "Resume updates",
+  "pause": "Wstrzymaj aktualizacje",
+  "resume": "Wznów aktualizacje",
   "window": {
-    "onTop": "Always on top",
-    "onTopOff": "Turn off always on top"
+    "onTop": "Zawsze na wierzchu",
+    "onTopOff": "Wyłącz „Zawsze na wierzchu”"
   },
   "more": {
-    "label": "More actions",
-    "runTask": "Run new task…",
-    "fileLock": "Find processes using a file…",
-    "fileLockDetail": "Or drop files",
-    "exportCsv": "Export current page as CSV…",
-    "csvFile": "CSV files",
-    "csvSaved": "CSV file exported.",
-    "csvFailed": "Could not save the CSV file. Check that the folder is writable and the file is not in use.",
+    "label": "Więcej działań",
+    "runTask": "Uruchom nowe zadanie…",
+    "fileLock": "Znajdź procesy używające pliku…",
+    "fileLockDetail": "Lub upuść pliki",
+    "exportCsv": "Eksportuj bieżącą stronę jako CSV…",
+    "csvFile": "Pliki CSV",
+    "csvSaved": "Wyeksportowano plik CSV.",
+    "csvFailed": "Nie udało się zapisać pliku CSV. Sprawdź, czy folder ma prawo zapisu i czy plik nie jest używany.",
     "csvRows": {
-      "one": "{count} row",
-      "few": "{count} rows",
-      "many": "{count} rows",
-      "other": "{count} rows"
+      "one": "{count} wiersz",
+      "few": "{count} wiersze",
+      "many": "{count} wierszy",
+      "other": "{count} wiersza"
     }
   },
   "details": {
-    "label": "Details pane",
+    "label": "Panel szczegółów",
     "mode": {
-      "open": "Always show",
-      "auto": "Show when a process is selected",
-      "closed": "Hide"
+      "open": "Zawsze pokazuj",
+      "auto": "Pokazuj po zaznaczeniu procesu",
+      "closed": "Ukryj"
     },
-    "current": "Details pane: {mode}",
-    "next": "Click for “{mode}”; right-click to choose"
+    "current": "Panel szczegółów: {mode}",
+    "next": "Kliknij, aby wybrać „{mode}”; kliknij prawym przyciskiem, aby wybrać z listy"
   },
   "search": {
-    "processes": "Search name, PID, path or service",
-    "short": "Search",
-    "clear": "Clear search"
+    "processes": "Szukaj nazwy, PID, ścieżki lub usługi",
+    "short": "Szukaj",
+    "clear": "Wyczyść wyszukiwanie"
   },
   "viewMode": {
     "apps": {
-      "label": "Apps"
+      "label": "Aplikacje"
     },
     "tree": {
-      "label": "Tree"
+      "label": "Drzewo"
     },
     "list": {
-      "label": "List"
+      "label": "Lista"
     }
   },
   "status": {
-    "threads": "Threads",
-    "handles": "Handles",
-    "cached": "Cached",
-    "pagedPool": "Paged pool",
-    "uptime": "Up time",
-    "orderHeld": "Sorting paused",
-    "orderHeldHint": "The pointer is over the process list: rows keep their places while readings update, and re-sort once the pointer leaves the list.",
-    "paused": "Updates paused",
-    "holdHint": "Hold Ctrl on the Processes or Performance page to pause briefly",
-    "interval": "Updates every {seconds} s",
+    "threads": "Wątki",
+    "handles": "Dojścia",
+    "cached": "W pamięci podręcznej",
+    "pagedPool": "Pula stronicowana",
+    "uptime": "Czas działania",
+    "orderHeld": "Sortowanie wstrzymane",
+    "orderHeldHint": "Wskaźnik jest nad listą procesów: wiersze pozostają na swoich miejscach, gdy odczyty się aktualizują, i zostaną ponownie posortowane, gdy wskaźnik opuści listę.",
+    "paused": "Aktualizacje wstrzymane",
+    "holdHint": "Przytrzymaj Ctrl na stronie Procesy lub Wydajność, aby na chwilę wstrzymać",
+    "interval": "Aktualizacja co {seconds} s",
     "version": "v{version}",
-    "versionHint": "Argus {version} · {build}\nClick to see what’s new in this version; right-click to copy the version number"
+    "versionHint": "Argus {version} · {build}\nKliknij, aby zobaczyć nowości w tej wersji; kliknij prawym przyciskiem, aby skopiować numer wersji"
   },
   "star": {
-    "title": "Star Argus on GitHub",
-    "body": "Argus is free and open source. A star on GitHub helps more people find it and keeps development going.",
-    "open": "Star on GitHub",
-    "quiet": "Don't remind me",
-    "off": "Star reminder turned off. It can be turned on again in Settings.",
-    "settings": "Open Settings"
+    "title": "Daj programowi Argus gwiazdkę w serwisie GitHub",
+    "body": "Argus jest darmowy i ma otwarty kod źródłowy. Gwiazdka w serwisie GitHub pomaga innym go znaleźć i wspiera dalszy rozwój.",
+    "open": "Daj gwiazdkę w serwisie GitHub",
+    "quiet": "Nie przypominaj",
+    "off": "Przypomnienie o gwiazdce wyłączone. Można je ponownie włączyć w Ustawieniach.",
+    "settings": "Otwórz Ustawienia"
   },
   "portable": {
-    "title": "This is the portable version",
-    "body": "The portable build has no in-app updates, no Start menu shortcut or uninstall entry, and doesn't update the service automatically. The installed version is recommended for daily use (your settings and history are preserved).",
-    "website": "Download from the website",
-    "github": "Download from GitHub"
+    "title": "To jest wersja przenośna",
+    "body": "Wersja przenośna nie ma aktualizacji w aplikacji, skrótu w menu Start ani wpisu do odinstalowania i nie aktualizuje automatycznie usługi. Do codziennego użytku zalecana jest wersja zainstalowana (ustawienia i historia zostaną zachowane).",
+    "website": "Pobierz z witryny",
+    "github": "Pobierz z serwisu GitHub"
   },
   "pickWindow": {
-    "label": "Find window’s process",
-    "hint": "Press and drag onto a window, then release to locate its process",
-    "dragNotice": "Press and drag the crosshair onto a target window, then release to locate its process."
+    "label": "Znajdź proces okna",
+    "hint": "Naciśnij i przeciągnij na okno, a następnie puść, aby znaleźć jego proces",
+    "dragNotice": "Naciśnij i przeciągnij celownik na docelowe okno, a następnie puść, aby znaleźć jego proces."
   }
 }

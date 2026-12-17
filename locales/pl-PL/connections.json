@@ -1,13 +1,13 @@
 {
   "filter": {
     "all": {
-      "label": "All"
+      "label": "Wszystkie"
     },
     "listen": {
-      "label": "Listening"
+      "label": "Nasłuchujące"
     },
     "established": {
-      "label": "Established"
+      "label": "Nawiązane"
     }
   },
   "protocolFilter": {
@@ -17,48 +17,48 @@
     "udp6": "UDPv6"
   },
   "state": {
-    "listen": "Listening",
-    "established": "Established",
-    "synSent": "SYN sent",
-    "synReceived": "SYN received",
-    "finWait1": "Closing",
-    "finWait2": "Closing",
-    "closeWait": "Close wait",
-    "closing": "Closing",
-    "lastAck": "Closing",
-    "timeWait": "Time wait",
-    "closed": "Closed"
+    "listen": "Nasłuchiwanie",
+    "established": "Nawiązane",
+    "synSent": "Wysłano SYN",
+    "synReceived": "Odebrano SYN",
+    "finWait1": "Zamykanie",
+    "finWait2": "Zamykanie",
+    "closeWait": "Oczekiwanie na zamknięcie",
+    "closing": "Zamykanie",
+    "lastAck": "Zamykanie",
+    "timeWait": "Oczekiwanie czasowe",
+    "closed": "Zamknięte"
   },
   "menu": {
-    "end": "End {name}",
-    "close": "Close this connection",
-    "copyLocal": "Copy local address",
-    "copyRemote": "Copy remote address"
+    "end": "Zakończ {name}",
+    "close": "Zamknij to połączenie",
+    "copyLocal": "Kopiuj adres lokalny",
+    "copyRemote": "Kopiuj adres zdalny"
   },
   "copied": {
-    "local": "local address",
-    "remote": "remote address"
+    "local": "adres lokalny",
+    "remote": "adres zdalny"
   },
-  "search": "Port, address or process, e.g. 8080",
+  "search": "Port, adres lub proces, np. 8080",
   "column": {
-    "process": "Process",
-    "protocol": "Protocol",
-    "localAddress": "Local address",
-    "localPort": "Local port",
-    "remoteAddress": "Remote address",
-    "remotePort": "Remote port"
+    "process": "Proces",
+    "protocol": "Protokół",
+    "localAddress": "Adres lokalny",
+    "localPort": "Port lokalny",
+    "remoteAddress": "Adres zdalny",
+    "remotePort": "Port zdalny"
   },
-  "exited": "Exited",
-  "unowned": "No owning process",
-  "loading": "Reading connections…",
-  "noMatch": "No matching connections",
-  "noMatchPort": "No matching connections: no program is using port {port}",
-  "clearFilter": "Clear filters",
-  "note": "Double-click a connection to go to its process.",
+  "exited": "Zakończony",
+  "unowned": "Brak procesu właściciela",
+  "loading": "Odczytywanie połączeń…",
+  "noMatch": "Brak pasujących połączeń",
+  "noMatchPort": "Brak pasujących połączeń: żaden program nie używa portu {port}",
+  "clearFilter": "Wyczyść filtry",
+  "note": "Kliknij dwukrotnie połączenie, aby przejść do jego procesu.",
   "close": {
-    "failed": "Couldn't close the connection {local} → {remote}. {error}",
+    "failed": "Nie udało się zamknąć połączenia {local} → {remote}. {error}",
     "error": {
-      "accessDeniedPrivileged": "Windows denied the operation, even with administrator rights."
+      "accessDeniedPrivileged": "Windows odmówił wykonania operacji, mimo uprawnień administratora."
     }
   }
 }

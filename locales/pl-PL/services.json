@@ -1,89 +1,89 @@
 {
   "state": {
-    "running": "Running",
-    "stopped": "Stopped",
-    "startPending": "Starting",
-    "stopPending": "Stopping",
-    "paused": "Paused",
-    "pausePending": "Pausing",
-    "continuePending": "Resuming"
+    "running": "Uruchomiona",
+    "stopped": "Zatrzymana",
+    "startPending": "Uruchamianie",
+    "stopPending": "Zatrzymywanie",
+    "paused": "Wstrzymana",
+    "pausePending": "Wstrzymywanie",
+    "continuePending": "Wznawianie"
   },
   "startType": {
-    "auto": "Automatic",
-    "autoDelayed": "Automatic (Delayed Start)",
-    "manual": "Manual",
-    "disabled": "Disabled",
-    "boot": "Boot",
+    "auto": "Automatyczny",
+    "autoDelayed": "Automatyczny (opóźnione uruchomienie)",
+    "manual": "Ręczny",
+    "disabled": "Wyłączony",
+    "boot": "Rozruch",
     "system": "System",
-    "pending": "{type} after restart"
+    "pending": "{type} po ponownym uruchomieniu"
   },
   "filter": {
-    "all": "All",
-    "running": "Running",
-    "stopped": "Stopped"
+    "all": "Wszystkie",
+    "running": "Uruchomione",
+    "stopped": "Zatrzymane"
   },
-  "search": "Search name, description or PID",
+  "search": "Szukaj nazwy, opisu lub PID",
   "control": {
-    "start": "Start service",
-    "stop": "Stop service",
-    "restart": "Restart service",
-    "openConsoleTitle": "Open the Windows Services console"
+    "start": "Uruchom usługę",
+    "stop": "Zatrzymaj usługę",
+    "restart": "Uruchom ponownie usługę",
+    "openConsoleTitle": "Otwórz konsolę usług Windows"
   },
   "menu": {
-    "startType": "Startup type: {type}",
-    "copyName": "Copy service name"
+    "startType": "Typ uruchomienia: {type}",
+    "copyName": "Kopiuj nazwę usługi"
   },
   "delete": {
-    "title": "Delete service {name}?",
-    "body": "The service {service} and its settings will be removed. This cannot be undone; the service’s program files are kept.",
-    "running": "The service has not stopped yet; Windows removes it once it stops.",
-    "system": "The service executable is in the Windows folder. Deleting the service may disable system features or prevent Windows from starting.",
-    "done": "Deleted service {name}.",
-    "pending": "Service {name} is marked for deletion. Windows removes it once it stops and no other program is using it.",
+    "title": "Usunąć usługę {name}?",
+    "body": "Usługa {service} i jej ustawienia zostaną usunięte. Tej operacji nie można cofnąć; pliki programu usługi zostaną zachowane.",
+    "running": "Usługa nie została jeszcze zatrzymana; Windows usunie ją po zatrzymaniu.",
+    "system": "Plik wykonywalny usługi znajduje się w folderze Windows. Usunięcie usługi może wyłączyć funkcje systemu lub uniemożliwić uruchomienie Windows.",
+    "done": "Usunięto usługę {name}.",
+    "pending": "Usługa {name} jest oznaczona do usunięcia. Windows usunie ją, gdy się zatrzyma i żaden inny program nie będzie jej używał.",
     "error": {
-      "accessDenied": "Access denied: service {name} could not be deleted. Turn on the privileged service in Settings, or run Argus as administrator.",
-      "notFound": "Service {name} was not found.",
-      "refused": "Service {name} cannot be deleted.",
-      "serviceOutdated": "Access denied: service {name} could not be deleted. The privileged service version is incompatible; update the service and try again.",
-      "generic": "Could not delete service {name}: {error}",
-      "accessDeniedPrivileged": "Windows denied the request to delete service “{name}”. Windows or security software may protect this service."
+      "accessDenied": "Odmowa dostępu: nie udało się usunąć usługi {name}. Włącz usługę uprzywilejowaną w Ustawieniach lub uruchom Argusa jako administrator.",
+      "notFound": "Nie znaleziono usługi {name}.",
+      "refused": "Nie można usunąć usługi {name}.",
+      "serviceOutdated": "Odmowa dostępu: nie udało się usunąć usługi {name}. Wersja usługi uprzywilejowanej jest niezgodna; zaktualizuj usługę i spróbuj ponownie.",
+      "generic": "Nie udało się usunąć usługi {name}: {error}",
+      "accessDeniedPrivileged": "Windows odrzucił żądanie usunięcia usługi „{name}”. Usługa może być chroniona przez Windows lub oprogramowanie zabezpieczające."
     }
   },
   "copied": {
-    "name": "service name"
+    "name": "nazwa usługi"
   },
   "column": {
-    "display": "Service",
-    "startType": "Startup type",
-    "description": "Description"
+    "display": "Usługa",
+    "startType": "Typ uruchomienia",
+    "description": "Opis"
   },
-  "loading": "Reading services…",
-  "noMatch": "No matching services",
-  "clearFilter": "Clear filters",
-  "summary": "{running} of {total} running",
-  "manageHint": "Managing most services requires the privileged service or administrator rights.",
+  "loading": "Odczytywanie usług…",
+  "noMatch": "Brak pasujących usług",
+  "clearFilter": "Wyczyść filtry",
+  "summary": "Uruchomione: {running} z {total}",
+  "manageHint": "Zarządzanie większością usług wymaga usługi uprzywilejowanej lub uprawnień administratora.",
   "packaged": {
-    "title": "Change startup type in the registry?",
-    "body": "Windows denied the startup type change for the packaged service “{name}”. Argus can save “{type}” in the service’s registry key.\n\nThe services list shows when a Windows restart is needed. An app update may restore the previous startup type.",
-    "confirm": "Write to registry",
-    "done": "Startup type written to the registry."
+    "title": "Zmienić typ uruchomienia w rejestrze?",
+    "body": "Windows odmówił zmiany typu uruchomienia spakowanej usługi „{name}”. Argus może zapisać wartość „{type}” w kluczu rejestru usługi.\n\nLista usług pokaże, kiedy potrzebne jest ponowne uruchomienie Windows. Aktualizacja aplikacji może przywrócić poprzedni typ uruchomienia.",
+    "confirm": "Zapisz w rejestrze",
+    "done": "Typ uruchomienia zapisano w rejestrze."
   },
   "error": {
-    "accessDenied": "Permission denied for service “{name}”. Enable the privileged service in Settings or run Argus as administrator.",
-    "notFound": "Service {name} wasn't found.",
-    "refused": "Argus can't change service {name}.",
-    "serviceOutdated": "Couldn't change service {name}: access denied. The privileged service version is incompatible; update the service and try again.",
-    "accessDeniedPrivileged": "Windows denied the change to service “{name}”. Windows or security software may protect this service."
+    "accessDenied": "Brak uprawnień do usługi „{name}”. Włącz usługę uprzywilejowaną w Ustawieniach lub uruchom Argusa jako administrator.",
+    "notFound": "Nie znaleziono usługi {name}.",
+    "refused": "Argus nie może zmienić usługi {name}.",
+    "serviceOutdated": "Nie udało się zmienić usługi {name}: odmowa dostępu. Wersja usługi uprzywilejowanej jest niezgodna; zaktualizuj usługę i spróbuj ponownie.",
+    "accessDeniedPrivileged": "Windows odrzucił zmianę usługi „{name}”. Usługa może być chroniona przez Windows lub oprogramowanie zabezpieczające."
   },
   "failed": {
-    "start": "Couldn't start service {name}: {error}",
-    "stop": "Couldn't stop service {name}: {error}",
-    "restart": "Couldn't restart service {name}: {error}",
-    "startType": "Couldn't change the startup type of service {name}: {error}"
+    "start": "Nie udało się uruchomić usługi {name}: {error}",
+    "stop": "Nie udało się zatrzymać usługi {name}: {error}",
+    "restart": "Nie udało się ponownie uruchomić usługi {name}: {error}",
+    "startType": "Nie udało się zmienić typu uruchomienia usługi {name}: {error}"
   },
   "cause": {
-    "notFound": "The service wasn't found.",
-    "refused": "Argus doesn't allow this operation on the service.",
-    "accessDeniedPrivileged": "Windows denied the operation. Windows or security software may protect this service."
+    "notFound": "Nie znaleziono usługi.",
+    "refused": "Argus nie zezwala na tę operację na usłudze.",
+    "accessDeniedPrivileged": "Windows odrzucił operację. Usługa może być chroniona przez Windows lub oprogramowanie zabezpieczające."
   }
 }

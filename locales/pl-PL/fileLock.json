@@ -1,66 +1,66 @@
 {
-  "title": "What's using the file",
-  "intro": "Drop a file or folder onto the window to check it.",
-  "dropZone": "Drop files or folders onto the window, or",
-  "pickFile": "Choose file",
-  "pickFolder": "Choose folder",
-  "recheck": "Check again",
-  "checking": "Checking…",
+  "title": "Co używa pliku",
+  "intro": "Upuść plik lub folder na okno, aby go sprawdzić.",
+  "dropZone": "Upuść pliki lub foldery na okno albo",
+  "pickFile": "Wybierz plik",
+  "pickFolder": "Wybierz folder",
+  "recheck": "Sprawdź ponownie",
+  "checking": "Sprawdzanie…",
   "error": {
-    "notFound": "Couldn't find the file or folder.",
-    "failed": "Check failed: {error}"
+    "notFound": "Nie znaleziono pliku ani folderu.",
+    "failed": "Sprawdzanie nie powiodło się: {error}"
   },
-  "none": "No processes found using this path.",
+  "none": "Nie znaleziono procesów używających tej ścieżki.",
   "found": {
-    "one": "Found {count} process using these files or folders.",
-    "few": "Found {count} processes using these files or folders.",
-    "many": "Found {count} processes using these files or folders.",
-    "other": "Found {count} processes using these files or folders."
+    "one": "Znaleziono {count} proces używający tych plików lub folderów.",
+    "few": "Znaleziono {count} procesy używające tych plików lub folderów.",
+    "many": "Znaleziono {count} procesów używających tych plików lub folderów.",
+    "other": "Znaleziono {count} procesu używającego tych plików lub folderów."
   },
   "kind": {
-    "service": "Service",
-    "explorer": "File Explorer",
-    "console": "Console",
-    "critical": "System critical"
+    "service": "Usługa",
+    "explorer": "Eksplorator plików",
+    "console": "Konsola",
+    "critical": "Krytyczny dla systemu"
   },
-  "service": "Service {name}",
+  "service": "Usługa {name}",
   "handleCount": {
-    "one": "{count} handle",
-    "few": "{count} handles",
-    "many": "{count} handles",
-    "other": "{count} handles"
+    "one": "{count} dojście",
+    "few": "{count} dojścia",
+    "many": "{count} dojść",
+    "other": "{count} dojścia"
   },
-  "showProcess": "Show in Processes",
-  "end": "End task",
+  "showProcess": "Pokaż w Procesach",
+  "end": "Zakończ zadanie",
   "checked": {
-    "one": "Checked {count} file. {handles}",
-    "few": "Checked {count} files. {handles}",
-    "many": "Checked {count} files. {handles}",
-    "other": "Checked {count} files. {handles}"
+    "one": "Sprawdzono {count} plik. {handles}",
+    "few": "Sprawdzono {count} pliki. {handles}",
+    "many": "Sprawdzono {count} plików. {handles}",
+    "other": "Sprawdzono {count} pliku. {handles}"
   },
   "handles": {
     "service": {
-      "one": "The privileged service checked {count} handle.",
-      "few": "The privileged service checked {count} handles.",
-      "many": "The privileged service checked {count} handles.",
-      "other": "The privileged service checked {count} handles."
+      "one": "Usługa uprzywilejowana sprawdziła {count} dojście.",
+      "few": "Usługa uprzywilejowana sprawdziła {count} dojścia.",
+      "many": "Usługa uprzywilejowana sprawdziła {count} dojść.",
+      "other": "Usługa uprzywilejowana sprawdziła {count} dojścia."
     },
     "local": {
-      "one": "Checked {count} handle locally.",
-      "few": "Checked {count} handles locally.",
-      "many": "Checked {count} handles locally.",
-      "other": "Checked {count} handles locally."
+      "one": "Sprawdzono lokalnie {count} dojście.",
+      "few": "Sprawdzono lokalnie {count} dojścia.",
+      "many": "Sprawdzono lokalnie {count} dojść.",
+      "other": "Sprawdzono lokalnie {count} dojścia."
     },
-    "unfinished": "The handle query didn't finish."
+    "unfinished": "Zapytanie o dojścia nie zostało ukończone."
   },
-  "incomplete": "Results are incomplete. Inaccessible processes: {denied}; unreadable handles: {skipped}; timed-out queries: {timeouts}. {limit}",
-  "limitReached": "The query limit was reached.",
-  "serviceHint": "Enable the privileged service in Settings to check more system processes.",
+  "incomplete": "Wyniki są niepełne. Niedostępne procesy: {denied}; nieczytelne dojścia: {skipped}; zapytania po limicie czasu: {timeouts}. {limit}",
+  "limitReached": "Osiągnięto limit zapytania.",
+  "serviceHint": "Włącz usługę uprzywilejowaną w Ustawieniach, aby sprawdzać więcej procesów systemowych.",
   "unchecked": {
-    "one": "Couldn’t check {count} other file.",
-    "few": "Couldn’t check {count} other files.",
-    "many": "Couldn’t check {count} other files.",
-    "other": "Couldn’t check {count} other files."
+    "one": "Nie udało się sprawdzić {count} innego pliku.",
+    "few": "Nie udało się sprawdzić {count} innych plików.",
+    "many": "Nie udało się sprawdzić {count} innych plików.",
+    "other": "Nie udało się sprawdzić {count} innego pliku."
   },
-  "truncated": "The folder has too many files; only the first {count} were checked."
+  "truncated": "Folder zawiera za dużo plików; sprawdzono tylko pierwsze {count}."
 }

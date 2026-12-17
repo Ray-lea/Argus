@@ -1,317 +1,317 @@
 {
-  "endAll": "End all",
+  "endAll": "Zakończ wszystkie",
   "end": {
-    "title": "End {name}?",
-    "body": "PID {pid}. Unsaved data will be lost.",
-    "done": "Ended {name}.",
-    "failed": "Couldn't end {name}. {error}",
+    "title": "Zakończyć {name}?",
+    "body": "PID {pid}. Niezapisane dane zostaną utracone.",
+    "done": "Zakończono {name}.",
+    "failed": "Nie udało się zakończyć {name}. {error}",
     "error": {
-      "critical": "This is a critical system process. Ending it would crash Windows, so the action was blocked.",
-      "criticalityUnknown": "Argus couldn't check whether this is a critical system process, so the action was blocked."
+      "critical": "To krytyczny proces systemowy. Jego zakończenie spowodowałoby awarię Windows, więc działanie zostało zablokowane.",
+      "criticalityUnknown": "Argus nie mógł sprawdzić, czy to krytyczny proces systemowy, więc działanie zostało zablokowane."
     }
   },
   "endGroup": {
     "body": {
-      "one": "{count} process of {name} will be ended. Unsaved data will be lost.",
-      "few": "All {count} processes of {name} will be ended. Unsaved data will be lost.",
-      "many": "All {count} processes of {name} will be ended. Unsaved data will be lost.",
-      "other": "All {count} processes of {name} will be ended. Unsaved data will be lost."
+      "one": "{count} proces programu {name} zostanie zakończony. Niezapisane dane zostaną utracone.",
+      "few": "Wszystkie {count} procesy programu {name} zostaną zakończone. Niezapisane dane zostaną utracone.",
+      "many": "Wszystkie {count} procesów programu {name} zostanie zakończonych. Niezapisane dane zostaną utracone.",
+      "other": "Procesy programu {name} ({count}) zostaną zakończone. Niezapisane dane zostaną utracone."
     },
     "done": {
-      "one": "Ended {count} process of {name}.",
-      "few": "Ended {count} processes of {name}.",
-      "many": "Ended {count} processes of {name}.",
-      "other": "Ended {count} processes of {name}."
+      "one": "Zakończono {count} proces programu {name}.",
+      "few": "Zakończono {count} procesy programu {name}.",
+      "many": "Zakończono {count} procesów programu {name}.",
+      "other": "Zakończono {count} procesu programu {name}."
     },
-    "partial": "{error} ({count} not ended)"
+    "partial": "{error} (niezakończone: {count})"
   },
   "endTree": {
-    "title": "End the process tree of {name}?",
+    "title": "Zakończyć drzewo procesów {name}?",
     "body": {
-      "one": "PID {pid} and its child process will be ended. Unsaved data will be lost.",
-      "few": "PID {pid} and its {count} child processes will be ended. Unsaved data will be lost.",
-      "many": "PID {pid} and its {count} child processes will be ended. Unsaved data will be lost.",
-      "other": "PID {pid} and its {count} child processes will be ended. Unsaved data will be lost."
+      "one": "PID {pid} i jego proces podrzędny zostaną zakończone. Niezapisane dane zostaną utracone.",
+      "few": "PID {pid} i jego {count} procesy podrzędne zostaną zakończone. Niezapisane dane zostaną utracone.",
+      "many": "PID {pid} i jego {count} procesów podrzędnych zostanie zakończonych. Niezapisane dane zostaną utracone.",
+      "other": "PID {pid} i jego procesy podrzędne ({count}) zostaną zakończone. Niezapisane dane zostaną utracone."
     },
-    "bodyAlone": "PID {pid} has no child processes. Only this process will be ended.",
+    "bodyAlone": "PID {pid} nie ma procesów podrzędnych. Zostanie zakończony tylko ten proces.",
     "done": {
-      "one": "Ended {count} process.",
-      "few": "Ended {count} processes.",
-      "many": "Ended {count} processes.",
-      "other": "Ended {count} processes."
+      "one": "Zakończono {count} proces.",
+      "few": "Zakończono {count} procesy.",
+      "many": "Zakończono {count} procesów.",
+      "other": "Zakończono {count} procesu."
     },
     "partial": {
-      "one": "Ended {count} process; {failed} couldn't be ended (access denied or already exited).",
-      "few": "Ended {count} processes; {failed} couldn't be ended (access denied or already exited).",
-      "many": "Ended {count} processes; {failed} couldn't be ended (access denied or already exited).",
-      "other": "Ended {count} processes; {failed} couldn't be ended (access denied or already exited)."
+      "one": "Zakończono {count} proces; nie udało się zakończyć: {failed} (odmowa dostępu lub już zakończone).",
+      "few": "Zakończono {count} procesy; nie udało się zakończyć: {failed} (odmowa dostępu lub już zakończone).",
+      "many": "Zakończono {count} procesów; nie udało się zakończyć: {failed} (odmowa dostępu lub już zakończone).",
+      "other": "Zakończono {count} procesu; nie udało się zakończyć: {failed} (odmowa dostępu lub już zakończone)."
     },
-    "unchecked": "Ended {count} processes; {failed} were not ended, including {unchecked} whose criticality could not be checked.",
-    "failed": "Couldn't end the process tree of {name}. {error}"
+    "unchecked": "Zakończone procesy: {count}; niezakończone: {failed}, w tym {unchecked}, których krytyczności nie dało się sprawdzić.",
+    "failed": "Nie udało się zakończyć drzewa procesów {name}. {error}"
   },
   "priority": {
-    "confirmTitle": "Set {name} to Realtime priority?",
-    "confirmBody": "Realtime processes run ahead of system tasks. If one uses all processor time, the mouse and keyboard may stop responding.",
-    "confirm": "Set to Realtime",
-    "failed": "Couldn't change the priority of {name}. {error}",
-    "downgraded": "Realtime priority needs administrator rights, so High was set instead.",
+    "confirmTitle": "Ustawić dla {name} priorytet czasu rzeczywistego?",
+    "confirmBody": "Procesy czasu rzeczywistego mają pierwszeństwo przed zadaniami systemu. Jeśli taki proces zajmie cały czas procesora, mysz i klawiatura mogą przestać reagować.",
+    "confirm": "Ustaw czas rzeczywisty",
+    "failed": "Nie udało się zmienić priorytetu {name}. {error}",
+    "downgraded": "Priorytet czasu rzeczywistego wymaga uprawnień administratora, więc ustawiono priorytet wysoki.",
     "partial": {
-      "one": "Changed the priority of {count} process; {failed} couldn't be changed (access denied or already exited).",
-      "few": "Changed the priority of {count} processes; {failed} couldn't be changed (access denied or already exited).",
-      "many": "Changed the priority of {count} processes; {failed} couldn't be changed (access denied or already exited).",
-      "other": "Changed the priority of {count} processes; {failed} couldn't be changed (access denied or already exited)."
+      "one": "Zmieniono priorytet {count} procesu; nie udało się zmienić: {failed} (odmowa dostępu lub już zakończone).",
+      "few": "Zmieniono priorytet {count} procesów; nie udało się zmienić: {failed} (odmowa dostępu lub już zakończone).",
+      "many": "Zmieniono priorytet {count} procesów; nie udało się zmienić: {failed} (odmowa dostępu lub już zakończone).",
+      "other": "Zmieniono priorytet {count} procesu; nie udało się zmienić: {failed} (odmowa dostępu lub już zakończone)."
     },
-    "done": "The priority of {name} has been set to “{priority}”."
+    "done": "Priorytet {name} ustawiono na „{priority}”."
   },
   "ioPriority": {
-    "failed": "Couldn't change the I/O priority of {name}. {error}",
+    "failed": "Nie udało się zmienić priorytetu I/O {name}. {error}",
     "partial": {
-      "one": "Changed the I/O priority of {count} process; {failed} couldn't be changed: {error}",
-      "few": "Changed the I/O priority of {count} processes; {failed} couldn't be changed: {error}",
-      "many": "Changed the I/O priority of {count} processes; {failed} couldn't be changed: {error}",
-      "other": "Changed the I/O priority of {count} processes; {failed} couldn't be changed: {error}"
+      "one": "Zmieniono priorytet I/O {count} procesu; nie udało się zmienić: {failed}: {error}",
+      "few": "Zmieniono priorytet I/O {count} procesów; nie udało się zmienić: {failed}: {error}",
+      "many": "Zmieniono priorytet I/O {count} procesów; nie udało się zmienić: {failed}: {error}",
+      "other": "Zmieniono priorytet I/O {count} procesu; nie udało się zmienić: {failed}: {error}"
     },
-    "done": "The I/O priority of {name} has been set to “{priority}”."
+    "done": "Priorytet I/O {name} ustawiono na „{priority}”."
   },
   "memoryPriority": {
-    "failed": "Couldn't change the memory priority of {name}. {error}",
+    "failed": "Nie udało się zmienić priorytetu pamięci {name}. {error}",
     "partial": {
-      "one": "Changed the memory priority of {count} process; {failed} couldn't be changed: {error}",
-      "few": "Changed the memory priority of {count} processes; {failed} couldn't be changed: {error}",
-      "many": "Changed the memory priority of {count} processes; {failed} couldn't be changed: {error}",
-      "other": "Changed the memory priority of {count} processes; {failed} couldn't be changed: {error}"
+      "one": "Zmieniono priorytet pamięci {count} procesu; nie udało się zmienić: {failed}: {error}",
+      "few": "Zmieniono priorytet pamięci {count} procesów; nie udało się zmienić: {failed}: {error}",
+      "many": "Zmieniono priorytet pamięci {count} procesów; nie udało się zmienić: {failed}: {error}",
+      "other": "Zmieniono priorytet pamięci {count} procesu; nie udało się zmienić: {failed}: {error}"
     },
-    "done": "The memory priority of {name} has been set to “{priority}”."
+    "done": "Priorytet pamięci {name} ustawiono na „{priority}”."
   },
   "cpuSets": {
-    "failed": "Couldn't change the cores {name} runs on. {error}",
+    "failed": "Nie udało się zmienić rdzeni, na których działa {name}. {error}",
     "partial": {
-      "one": "Changed the cores of {count} process; {failed} couldn't be changed: {error}",
-      "few": "Changed the cores of {count} processes; {failed} couldn't be changed: {error}",
-      "many": "Changed the cores of {count} processes; {failed} couldn't be changed: {error}",
-      "other": "Changed the cores of {count} processes; {failed} couldn't be changed: {error}"
+      "one": "Zmieniono rdzenie {count} procesu; nie udało się zmienić: {failed}: {error}",
+      "few": "Zmieniono rdzenie {count} procesów; nie udało się zmienić: {failed}: {error}",
+      "many": "Zmieniono rdzenie {count} procesów; nie udało się zmienić: {failed}: {error}",
+      "other": "Zmieniono rdzenie {count} procesu; nie udało się zmienić: {failed}: {error}"
     },
-    "done": "The default cores of {name} have been set to “{priority}”."
+    "done": "Domyślne rdzenie {name} ustawiono na „{priority}”."
   },
   "efficiency": {
     "on": {
-      "failed": "Couldn't turn on Efficiency mode for {name}. {error}",
+      "failed": "Nie udało się włączyć trybu wydajności dla {name}. {error}",
       "partial": {
-        "one": "Turned on Efficiency mode for {count} process; {failed} couldn't be changed (access denied or already exited).",
-        "few": "Turned on Efficiency mode for {count} processes; {failed} couldn't be changed (access denied or already exited).",
-        "many": "Turned on Efficiency mode for {count} processes; {failed} couldn't be changed (access denied or already exited).",
-        "other": "Turned on Efficiency mode for {count} processes; {failed} couldn't be changed (access denied or already exited)."
+        "one": "Włączono tryb wydajności dla {count} procesu; nie udało się zmienić: {failed} (odmowa dostępu lub już zakończone).",
+        "few": "Włączono tryb wydajności dla {count} procesów; nie udało się zmienić: {failed} (odmowa dostępu lub już zakończone).",
+        "many": "Włączono tryb wydajności dla {count} procesów; nie udało się zmienić: {failed} (odmowa dostępu lub już zakończone).",
+        "other": "Włączono tryb wydajności dla {count} procesu; nie udało się zmienić: {failed} (odmowa dostępu lub już zakończone)."
       },
-      "done": "Turned on Efficiency mode for {name}."
+      "done": "Włączono tryb wydajności dla {name}."
     },
     "off": {
-      "failed": "Couldn't turn off Efficiency mode for {name}. {error}",
+      "failed": "Nie udało się wyłączyć trybu wydajności dla {name}. {error}",
       "partial": {
-        "one": "Turned off Efficiency mode for {count} process; {failed} couldn't be changed (access denied or already exited).",
-        "few": "Turned off Efficiency mode for {count} processes; {failed} couldn't be changed (access denied or already exited).",
-        "many": "Turned off Efficiency mode for {count} processes; {failed} couldn't be changed (access denied or already exited).",
-        "other": "Turned off Efficiency mode for {count} processes; {failed} couldn't be changed (access denied or already exited)."
+        "one": "Wyłączono tryb wydajności dla {count} procesu; nie udało się zmienić: {failed} (odmowa dostępu lub już zakończone).",
+        "few": "Wyłączono tryb wydajności dla {count} procesów; nie udało się zmienić: {failed} (odmowa dostępu lub już zakończone).",
+        "many": "Wyłączono tryb wydajności dla {count} procesów; nie udało się zmienić: {failed} (odmowa dostępu lub już zakończone).",
+        "other": "Wyłączono tryb wydajności dla {count} procesu; nie udało się zmienić: {failed} (odmowa dostępu lub już zakończone)."
       },
-      "done": "Turned off Efficiency mode for {name}."
+      "done": "Wyłączono tryb wydajności dla {name}."
     }
   },
   "suspend": {
-    "title": "Suspend {name}?",
-    "body": "PID {pid} will stop running until resumed; its windows will stop responding and network connections may drop.",
+    "title": "Wstrzymać {name}?",
+    "body": "PID {pid} przestanie działać do czasu wznowienia; jego okna przestaną odpowiadać, a połączenia sieciowe mogą zostać zerwane.",
     "bodyGroup": {
-      "one": "{count} process of {name} will stop running until resumed; its windows will stop responding and network connections may drop.",
-      "few": "All {count} processes of {name} will stop running until resumed; their windows will stop responding and network connections may drop.",
-      "many": "All {count} processes of {name} will stop running until resumed; their windows will stop responding and network connections may drop.",
-      "other": "All {count} processes of {name} will stop running until resumed; their windows will stop responding and network connections may drop."
+      "one": "{count} proces programu {name} przestanie działać do czasu wznowienia; jego okna przestaną odpowiadać, a połączenia sieciowe mogą zostać zerwane.",
+      "few": "Wszystkie {count} procesy programu {name} przestaną działać do czasu wznowienia; ich okna przestaną odpowiadać, a połączenia sieciowe mogą zostać zerwane.",
+      "many": "Wszystkie {count} procesów programu {name} przestanie działać do czasu wznowienia; ich okna przestaną odpowiadać, a połączenia sieciowe mogą zostać zerwane.",
+      "other": "Procesy programu {name} ({count}) przestaną działać do czasu wznowienia; ich okna przestaną odpowiadać, a połączenia sieciowe mogą zostać zerwane."
     },
-    "confirm": "Suspend",
+    "confirm": "Wstrzymaj",
     "error": {
-      "refused": "It is a system process, frozen by Windows, or one whose suspension would stop the screen or Argus from responding.",
-      "critical": "{name} is a critical system process. Suspending it would make Windows stop responding, so the action was blocked.",
-      "stillSuspended": "{name} may still be suspended: some threads couldn't be resumed, or their state couldn't be read. Try again."
+      "refused": "To proces systemowy, proces zamrożony przez Windows albo taki, którego wstrzymanie sprawiłoby, że ekran lub Argus przestaną odpowiadać.",
+      "critical": "{name} to krytyczny proces systemowy. Jego wstrzymanie sprawiłoby, że Windows przestanie odpowiadać, więc działanie zostało zablokowane.",
+      "stillSuspended": "{name} może być nadal wstrzymany: nie udało się wznowić części wątków lub odczytać ich stanu. Spróbuj ponownie."
     },
     "on": {
-      "failed": "Couldn't suspend {name}. {error}",
+      "failed": "Nie udało się wstrzymać {name}. {error}",
       "partial": {
-        "one": "Suspended {count} process; {failed} couldn't be suspended: {error}",
-        "few": "Suspended {count} processes; {failed} couldn't be suspended: {error}",
-        "many": "Suspended {count} processes; {failed} couldn't be suspended: {error}",
-        "other": "Suspended {count} processes; {failed} couldn't be suspended: {error}"
+        "one": "Wstrzymano {count} proces; nie udało się wstrzymać: {failed}: {error}",
+        "few": "Wstrzymano {count} procesy; nie udało się wstrzymać: {failed}: {error}",
+        "many": "Wstrzymano {count} procesów; nie udało się wstrzymać: {failed}: {error}",
+        "other": "Wstrzymano {count} procesu; nie udało się wstrzymać: {failed}: {error}"
       },
-      "done": "Suspended {name}."
+      "done": "Wstrzymano {name}."
     },
     "off": {
-      "failed": "Couldn't resume {name}. {error}",
+      "failed": "Nie udało się wznowić {name}. {error}",
       "partial": {
-        "one": "Resumed {count} process; {failed} couldn't be resumed: {error}",
-        "few": "Resumed {count} processes; {failed} couldn't be resumed: {error}",
-        "many": "Resumed {count} processes; {failed} couldn't be resumed: {error}",
-        "other": "Resumed {count} processes; {failed} couldn't be resumed: {error}"
+        "one": "Wznowiono {count} proces; nie udało się wznowić: {failed}: {error}",
+        "few": "Wznowiono {count} procesy; nie udało się wznowić: {failed}: {error}",
+        "many": "Wznowiono {count} procesów; nie udało się wznowić: {failed}: {error}",
+        "other": "Wznowiono {count} procesu; nie udało się wznowić: {failed}: {error}"
       },
-      "done": "Resumed {name}."
+      "done": "Wznowiono {name}."
     }
   },
   "ruleScope": {
-    "title": "Add a rule for all processes with this name?",
-    "body": "Rules match the executable name {name}. The rule will apply to all processes with this name, across hosts and installation paths.",
-    "confirm": "Continue to rule settings"
+    "title": "Dodać regułę dla wszystkich procesów o tej nazwie?",
+    "body": "Reguły dopasowują nazwę pliku wykonywalnego {name}. Reguła będzie dotyczyć wszystkich procesów o tej nazwie, niezależnie od hosta i ścieżki instalacji.",
+    "confirm": "Przejdź do ustawień reguły"
   },
-  "copied": "Copied {what}.",
-  "staleProcess": "The process instance information is out of date. Refresh and try again.",
+  "copied": "Skopiowano: {what}.",
+  "staleProcess": "Informacje o instancji procesu są nieaktualne. Odśwież i spróbuj ponownie.",
   "copyWhat": {
-    "path": "path",
-    "name": "name",
-    "windowTitle": "window title",
-    "imageName": "image name",
-    "commandLine": "command line",
-    "details": "details",
-    "version": "version number"
+    "path": "ścieżka",
+    "name": "nazwa",
+    "windowTitle": "tytuł okna",
+    "imageName": "nazwa obrazu",
+    "commandLine": "wiersz polecenia",
+    "details": "szczegóły",
+    "version": "numer wersji"
   },
   "dump": {
-    "writing": "Creating a memory dump file of {name}…",
-    "done": "Memory dump file of {name} created",
-    "failed": "Couldn't create a memory dump file of {name}. {error}",
+    "writing": "Tworzenie pliku zrzutu pamięci {name}…",
+    "done": "Utworzono plik zrzutu pamięci {name}",
+    "failed": "Nie udało się utworzyć pliku zrzutu pamięci {name}. {error}",
     "error": {
-      "accessDenied": "Access to {name} was denied. Run Argus as administrator to create its memory dump file.",
-      "accessDeniedPrivileged": "{name} is protected by Windows, so its memory dump file can't be created.",
-      "refused": "A memory dump file can't be created for {name}."
+      "accessDenied": "Odmowa dostępu do {name}. Uruchom Argusa jako administrator, aby utworzyć plik zrzutu pamięci.",
+      "accessDeniedPrivileged": "{name} jest chroniony przez Windows, więc nie można utworzyć jego pliku zrzutu pamięci.",
+      "refused": "Nie można utworzyć pliku zrzutu pamięci dla {name}."
     }
   },
   "debug": {
-    "title": "Debug {name}?",
-    "body": "{debugger} will attach to PID {pid}. The process may pause while it is debugged and may exit when debugging ends; unsaved data will be lost.",
-    "started": "Started {debugger} for {name}.",
-    "failed": "Couldn't debug {name}. {error}",
+    "title": "Debugować {name}?",
+    "body": "{debugger} dołączy do PID {pid}. Proces może się zatrzymać podczas debugowania i zakończyć po jego zakończeniu; niezapisane dane zostaną utracone.",
+    "started": "Uruchomiono {debugger} dla {name}.",
+    "failed": "Nie udało się debugować {name}. {error}",
     "error": {
-      "accessDenied": "Access to {name} was denied. Run Argus as administrator to debug it.",
-      "accessDeniedPrivileged": "{name} is protected by Windows and can't be debugged.",
-      "refused": "{name} can't be debugged: while it is paused, the screen or Argus stops responding.",
-      "critical": "{name} is a critical system process. If it exits when debugging ends, Windows crashes, so the action was blocked.",
-      "criticalityUnknown": "Could not check whether {name} is a critical system process. Debugging was blocked."
+      "accessDenied": "Odmowa dostępu do {name}. Uruchom Argusa jako administrator, aby go debugować.",
+      "accessDeniedPrivileged": "{name} jest chroniony przez Windows i nie można go debugować.",
+      "refused": "Nie można debugować {name}: gdy jest zatrzymany, ekran lub Argus przestają odpowiadać.",
+      "critical": "{name} to krytyczny proces systemowy. Jeśli zakończy się po zakończeniu debugowania, nastąpi awaria Windows, więc działanie zostało zablokowane.",
+      "criticalityUnknown": "Nie udało się sprawdzić, czy {name} jest krytycznym procesem systemowym. Debugowanie zostało zablokowane."
     }
   },
   "selection": {
     "end": {
       "title": {
-        "one": "End {count} selected process?",
-        "few": "End {count} selected processes?",
-        "many": "End {count} selected processes?",
-        "other": "End {count} selected processes?"
+        "one": "Zakończyć {count} zaznaczony proces?",
+        "few": "Zakończyć {count} zaznaczone procesy?",
+        "many": "Zakończyć {count} zaznaczonych procesów?",
+        "other": "Zakończyć {count} zaznaczonego procesu?"
       },
-      "body": "Includes {names}. Unsaved data will be lost.",
+      "body": "W tym: {names}. Niezapisane dane zostaną utracone.",
       "done": {
-        "one": "Ended {count} process.",
-        "few": "Ended {count} processes.",
-        "many": "Ended {count} processes.",
-        "other": "Ended {count} processes."
+        "one": "Zakończono {count} proces.",
+        "few": "Zakończono {count} procesy.",
+        "many": "Zakończono {count} procesów.",
+        "other": "Zakończono {count} procesu."
       }
     },
     "suspend": {
       "title": {
-        "one": "Suspend {count} selected process?",
-        "few": "Suspend {count} selected processes?",
-        "many": "Suspend {count} selected processes?",
-        "other": "Suspend {count} selected processes?"
+        "one": "Wstrzymać {count} zaznaczony proces?",
+        "few": "Wstrzymać {count} zaznaczone procesy?",
+        "many": "Wstrzymać {count} zaznaczonych procesów?",
+        "other": "Wstrzymać {count} zaznaczonego procesu?"
       },
-      "body": "Including {names}. These processes will stop running until resumed; their windows will stop responding and network connections may drop.",
+      "body": "W tym: {names}. Te procesy przestaną działać do czasu wznowienia; ich okna przestaną odpowiadać, a połączenia sieciowe mogą zostać zerwane.",
       "on": {
-        "failed": "Couldn't suspend the selected processes. {error}",
+        "failed": "Nie udało się wstrzymać zaznaczonych procesów. {error}",
         "done": {
-          "one": "Suspended {count} process.",
-          "few": "Suspended {count} processes.",
-          "many": "Suspended {count} processes.",
-          "other": "Suspended {count} processes."
+          "one": "Wstrzymano {count} proces.",
+          "few": "Wstrzymano {count} procesy.",
+          "many": "Wstrzymano {count} procesów.",
+          "other": "Wstrzymano {count} procesu."
         }
       },
       "off": {
-        "failed": "Couldn't resume the selected processes. {error}",
+        "failed": "Nie udało się wznowić zaznaczonych procesów. {error}",
         "done": {
-          "one": "Resumed {count} process.",
-          "few": "Resumed {count} processes.",
-          "many": "Resumed {count} processes.",
-          "other": "Resumed {count} processes."
+          "one": "Wznowiono {count} proces.",
+          "few": "Wznowiono {count} procesy.",
+          "many": "Wznowiono {count} procesów.",
+          "other": "Wznowiono {count} procesu."
         }
       }
     },
     "priority": {
       "confirmTitle": {
-        "one": "Set {count} selected process to Realtime priority?",
-        "few": "Set {count} selected processes to Realtime priority?",
-        "many": "Set {count} selected processes to Realtime priority?",
-        "other": "Set {count} selected processes to Realtime priority?"
+        "one": "Ustawić priorytet czasu rzeczywistego dla {count} zaznaczonego procesu?",
+        "few": "Ustawić priorytet czasu rzeczywistego dla {count} zaznaczonych procesów?",
+        "many": "Ustawić priorytet czasu rzeczywistego dla {count} zaznaczonych procesów?",
+        "other": "Ustawić priorytet czasu rzeczywistego dla {count} zaznaczonego procesu?"
       },
-      "failed": "Couldn't change the priority of the selected processes. {error}",
+      "failed": "Nie udało się zmienić priorytetu zaznaczonych procesów. {error}",
       "done": {
-        "one": "The priority of {count} process has been set to “{priority}”.",
-        "few": "The priority of {count} processes has been set to “{priority}”.",
-        "many": "The priority of {count} processes has been set to “{priority}”.",
-        "other": "The priority of {count} processes has been set to “{priority}”."
+        "one": "Priorytet {count} procesu ustawiono na „{priority}”.",
+        "few": "Priorytet {count} procesów ustawiono na „{priority}”.",
+        "many": "Priorytet {count} procesów ustawiono na „{priority}”.",
+        "other": "Priorytet {count} procesu ustawiono na „{priority}”."
       }
     },
     "ioPriority": {
-      "failed": "Couldn't change the I/O priority of the selected processes. {error}",
+      "failed": "Nie udało się zmienić priorytetu I/O zaznaczonych procesów. {error}",
       "done": {
-        "one": "The I/O priority of {count} process has been set to “{priority}”.",
-        "few": "The I/O priority of {count} processes has been set to “{priority}”.",
-        "many": "The I/O priority of {count} processes has been set to “{priority}”.",
-        "other": "The I/O priority of {count} processes has been set to “{priority}”."
+        "one": "Priorytet I/O {count} procesu ustawiono na „{priority}”.",
+        "few": "Priorytet I/O {count} procesów ustawiono na „{priority}”.",
+        "many": "Priorytet I/O {count} procesów ustawiono na „{priority}”.",
+        "other": "Priorytet I/O {count} procesu ustawiono na „{priority}”."
       }
     },
     "memoryPriority": {
-      "failed": "Couldn't change the memory priority of the selected processes. {error}",
+      "failed": "Nie udało się zmienić priorytetu pamięci zaznaczonych procesów. {error}",
       "done": {
-        "one": "The memory priority of {count} process has been set to “{priority}”.",
-        "few": "The memory priority of {count} processes has been set to “{priority}”.",
-        "many": "The memory priority of {count} processes has been set to “{priority}”.",
-        "other": "The memory priority of {count} processes has been set to “{priority}”."
+        "one": "Priorytet pamięci {count} procesu ustawiono na „{priority}”.",
+        "few": "Priorytet pamięci {count} procesów ustawiono na „{priority}”.",
+        "many": "Priorytet pamięci {count} procesów ustawiono na „{priority}”.",
+        "other": "Priorytet pamięci {count} procesu ustawiono na „{priority}”."
       }
     },
     "cpuSets": {
-      "failed": "Couldn't change the cores the selected processes run on. {error}",
+      "failed": "Nie udało się zmienić rdzeni, na których działają zaznaczone procesy. {error}",
       "done": {
-        "one": "The default cores of {count} process have been set to “{priority}”.",
-        "few": "The default cores of {count} processes have been set to “{priority}”.",
-        "many": "The default cores of {count} processes have been set to “{priority}”.",
-        "other": "The default cores of {count} processes have been set to “{priority}”."
+        "one": "Domyślne rdzenie {count} procesu ustawiono na „{priority}”.",
+        "few": "Domyślne rdzenie {count} procesów ustawiono na „{priority}”.",
+        "many": "Domyślne rdzenie {count} procesów ustawiono na „{priority}”.",
+        "other": "Domyślne rdzenie {count} procesu ustawiono na „{priority}”."
       }
     },
     "efficiency": {
       "on": {
-        "failed": "Couldn't turn on Efficiency mode for the selected processes. {error}",
+        "failed": "Nie udało się włączyć trybu wydajności dla zaznaczonych procesów. {error}",
         "done": {
-          "one": "Turned on Efficiency mode for {count} process.",
-          "few": "Turned on Efficiency mode for {count} processes.",
-          "many": "Turned on Efficiency mode for {count} processes.",
-          "other": "Turned on Efficiency mode for {count} processes."
+          "one": "Włączono tryb wydajności dla {count} procesu.",
+          "few": "Włączono tryb wydajności dla {count} procesów.",
+          "many": "Włączono tryb wydajności dla {count} procesów.",
+          "other": "Włączono tryb wydajności dla {count} procesu."
         }
       },
       "off": {
-        "failed": "Couldn't turn off Efficiency mode for the selected processes. {error}",
+        "failed": "Nie udało się wyłączyć trybu wydajności dla zaznaczonych procesów. {error}",
         "done": {
-          "one": "Turned off Efficiency mode for {count} process.",
-          "few": "Turned off Efficiency mode for {count} processes.",
-          "many": "Turned off Efficiency mode for {count} processes.",
-          "other": "Turned off Efficiency mode for {count} processes."
+          "one": "Wyłączono tryb wydajności dla {count} procesu.",
+          "few": "Wyłączono tryb wydajności dla {count} procesów.",
+          "many": "Wyłączono tryb wydajności dla {count} procesów.",
+          "other": "Wyłączono tryb wydajności dla {count} procesu."
         }
       }
     }
   },
   "window": {
-    "failed": "Couldn't control the window of {name}. {error}",
+    "failed": "Nie udało się sterować oknem {name}. {error}",
     "error": {
-      "accessDenied": "Access denied. Run Argus as administrator and try again.",
-      "accessDeniedPrivileged": "The window refused the operation, even with administrator rights.",
-      "windowRejected": "The window refused the operation.",
-      "notFound": "The window has closed or the process has exited.",
-      "refused": "Argus doesn't allow controlling this window."
+      "accessDenied": "Odmowa dostępu. Uruchom Argusa jako administrator i spróbuj ponownie.",
+      "accessDeniedPrivileged": "Okno odrzuciło operację, mimo uprawnień administratora.",
+      "windowRejected": "Okno odrzuciło operację.",
+      "notFound": "Okno zostało zamknięte lub proces się zakończył.",
+      "refused": "Argus nie zezwala na sterowanie tym oknem."
     }
   },
   "error": {
-    "accessDenied": "Access denied. Turn on the privileged service in Settings, or run Argus as administrator.",
-    "accessDeniedPrivileged": "Windows denied the operation, even with administrator rights. Windows or security software may protect this process.",
-    "serviceOutdated": "Access denied. The privileged service version is incompatible; update the service and try again.",
-    "refused": "Argus doesn't allow this operation on this process.",
-    "notFound": "The process has already exited.",
-    "notFoundNamed": "{name} has already exited."
+    "accessDenied": "Odmowa dostępu. Włącz usługę uprzywilejowaną w Ustawieniach lub uruchom Argusa jako administrator.",
+    "accessDeniedPrivileged": "Windows odmówił wykonania operacji, mimo uprawnień administratora. Proces może być chroniony przez Windows lub oprogramowanie zabezpieczające.",
+    "serviceOutdated": "Odmowa dostępu. Wersja usługi uprzywilejowanej jest niezgodna; zaktualizuj usługę i spróbuj ponownie.",
+    "refused": "Argus nie zezwala na tę operację na tym procesie.",
+    "notFound": "Proces już się zakończył.",
+    "notFoundNamed": "{name} już się zakończył."
   }
 }
