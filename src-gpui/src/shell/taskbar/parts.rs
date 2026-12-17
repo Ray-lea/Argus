@@ -62,6 +62,10 @@ pub(crate) struct Parts {
     /// opens those that do not fit), with the search and task view buttons
     /// between.
     pub buttons: Option<[i32; 4]>,
+    /// The start button itself. The shell's `Start` window, meant to lie
+    /// over it, may lie at the taskbar's start instead for a while
+    /// (26300.10251, on another display's taskbar).
+    pub start: Option<[i32; 4]>,
     /// The widgets button.
     pub widgets: Option<[i32; 4]>,
     /// Where the notification area starts: its first button, or all its
@@ -363,6 +367,7 @@ impl Automation {
         }
         let group = place(found.buttons.as_ref())?;
         let widgets = place(found.widgets.as_ref())?;
+        let start = place(found.start.as_ref())?;
         if found.merged {
             let (buttons, tray) = match (found.buttons.as_ref(), group) {
                 (Some(within), Some(bounds)) => self.split(within, bounds, widgets)?,
@@ -370,6 +375,7 @@ impl Automation {
             };
             return Some(Parts {
                 buttons,
+                start,
                 widgets,
                 tray,
             });
@@ -382,6 +388,7 @@ impl Automation {
         };
         Some(Parts {
             buttons,
+            start,
             widgets,
             tray: place(found.tray.as_ref())?,
         })
