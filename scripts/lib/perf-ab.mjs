@@ -12,6 +12,9 @@ export const FIGURES = [
   { key: "uiThreadCpuMsPerSecond", name: "UI thread ms/s", digits: 1 },
   { key: "gpuBusiestEnginePercent", name: "GPU busiest engine %", digits: 2 },
   { key: "privateMiB", name: "private MiB", digits: 1 },
+  { key: "privateWorkingSetMiB", name: "private WS MiB", digits: 1 },
+  { key: "gpuLocalMiB", name: "GPU local MiB", digits: 1 },
+  { key: "gpuNonLocalMiB", name: "GPU non-local MiB", digits: 1 },
   { key: "presentedFps", name: "presented fps", digits: 1 },
   { key: "frameP95Ms", name: "frame P95 ms", digits: 2 },
 ];
@@ -40,6 +43,22 @@ export function sides(pair) {
 
 const finite = (value) => (Number.isFinite(value) ? value : null);
 const cycles = (mark) => mark.processes.reduce((total, process) => total + (process.cpuCycles ?? 0), 0);
+
+// PDH reports one instance per process and adapter. A missing counter or
+// failed read must stay distinct from a valid zero on a software device.
+function gpuMemoryMiB(mark, counter) {
+  const entries = mark?.gpu?.[counter];
+  if (!entries || entries.error != null || mark.gpu.status !== 0) return null;
+  const pids = new Set(mark.processes.map((process) => process.pid));
+  let bytes = null;
+  for (const [name, value] of Object.entries(entries)) {
+    const match = /^pid_(\d+)_/.exec(name);
+    if (!match || !pids.has(Number(match[1]))) continue;
+    if (!Number.isFinite(value) || value < 0) return null;
+    bytes = (bytes ?? 0) + value;
+  }
+  return bytes === null ? null : bytes / 1048576;
+}
 
 const quantile = (sorted, q) => (sorted.length ? sorted[Math.floor((sorted.length - 1) * q)] : null);
 
@@ -73,6 +92,9 @@ export function phaseFigures(result) {
         uiThreadCpuMsPerSecond: finite(summary.uiThreadCpuMsPerSecond),
         gpuBusiestEnginePercent: finite(summary.gpuBusiestEnginePercent),
         privateMiB: finite(summary.privateMiB),
+        privateWorkingSetMiB: finite(summary.privateWorkingSetMiB),
+        gpuLocalMiB: gpuMemoryMiB(after, "gpuDedicated"),
+        gpuNonLocalMiB: gpuMemoryMiB(after, "gpuShared"),
         presentedFps: finite(summary.presentedFps),
         frameP95Ms: finite(summary.frameP95Ms),
       },

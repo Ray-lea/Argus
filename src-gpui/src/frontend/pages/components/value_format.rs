@@ -163,11 +163,11 @@ impl Desktop {
             .child(custom_row)
             .children(items)
             .into_any_element();
-        self.setting_with_body(
+        self.setting_with_body_opt(
             "taskbarFormat",
             "NumberFormatIcon",
             "components.taskbar.format.title",
-            "components.taskbar.format.desc",
+            None,
             body,
         )
     }
@@ -181,7 +181,7 @@ impl Desktop {
         cx: &Context<Self>,
     ) -> Vec<AnyElement> {
         let p = self.nav.palette;
-        let row = |key: &str, desc: String, choices: Vec<(String, ValueFormat)>| {
+        let row = |key: &str, desc: Option<String>, choices: Vec<(String, ValueFormat)>| {
             let control = self.segments(
                 format!("setting-taskbarFormat-{key}"),
                 choices
@@ -217,12 +217,14 @@ impl Desktop {
                         .flex()
                         .flex_col()
                         .child(wording(&format!("{key}.title")))
-                        .child(
-                            div()
-                                .text_size(theme::font(12.))
-                                .text_color(p.muted)
-                                .child(desc),
-                        ),
+                        .when_some(desc, |d, desc| {
+                            d.child(
+                                div()
+                                    .text_size(theme::font(12.))
+                                    .text_color(p.muted)
+                                    .child(desc),
+                            )
+                        }),
                 )
                 .child(control)
                 .into_any_element()
@@ -245,7 +247,7 @@ impl Desktop {
         vec![
             row(
                 "brief",
-                wording("brief.desc"),
+                Some(wording("brief.desc")),
                 vec![
                     (
                         rate(false),
@@ -265,7 +267,7 @@ impl Desktop {
             ),
             row(
                 "megabytes",
-                tr!("components.taskbar.format.megabytes.desc", unit = unit),
+                Some(tr!("components.taskbar.format.megabytes.desc", unit = unit)),
                 vec![
                     (
                         wording("megabytes.auto"),
@@ -285,7 +287,7 @@ impl Desktop {
             ),
             row(
                 "decimals",
-                wording("decimals.desc"),
+                Some(wording("decimals.desc")),
                 [
                     ("auto", Decimals::Auto),
                     ("none", Decimals::None),
@@ -302,7 +304,7 @@ impl Desktop {
             ),
             row(
                 "percent",
-                wording("percent.desc"),
+                None,
                 vec![
                     (
                         wording("percent.show"),
@@ -322,7 +324,7 @@ impl Desktop {
             ),
             row(
                 "average",
-                wording("average.desc"),
+                Some(wording("average.desc")),
                 [("off", 1), ("two", 2), ("three", 3)]
                     .into_iter()
                     .map(|(name, average)| {

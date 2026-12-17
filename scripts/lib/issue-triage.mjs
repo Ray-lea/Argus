@@ -22,7 +22,6 @@ export const LABELS = {
   PLANNED: "planned",
   OUT_OF_SCOPE: "out-of-scope",
   WAITING_FOR_AUTHOR: "waiting-for-author",
-  NEEDS_REBASE: "needs-rebase",
   NEEDS_SCREENSHOT: "needs-screenshot",
   DUPLICATE: "duplicate",
   WONTFIX: "wontfix",
@@ -84,7 +83,6 @@ export const MARKERS = {
   DUP_PR: marker("dup-pr"),
   SCOPE: marker("scope"),
   WONTFIX: marker("wontfix"),
-  REBASE: marker("rebase"),
   SCREENSHOT: marker("screenshot"),
   DIGEST: marker("digest"),
 };
@@ -259,14 +257,6 @@ export function wontfixMessage() {
     "经评估，暂不处理此问题，已关闭。",
     "After review, this will not be worked on, so it is closed.",
     MARKERS.WONTFIX,
-  );
-}
-
-export function rebaseMessage() {
-  return withMarker(
-    "此拉取请求与 `main` 存在冲突。请将最新的 `main` 变基或合并进来后再推送；冲突解决后标签会自动移除。",
-    "This pull request conflicts with `main`. Rebase on or merge the latest `main` and push again. The label is removed once the conflict is resolved.",
-    MARKERS.REBASE,
   );
 }
 
@@ -671,28 +661,6 @@ export function findDuplicateAddedFiles(prFiles, otherPrsFiles) {
   };
 }
 
-/** Decides whether a pull request should gain or lose `needs-rebase`. */
-export function evaluatePrConflict({ draft = false, mergeable, labels, comments = [] }) {
-  const hasRebase = labelNames(labels).includes(LABELS.NEEDS_REBASE);
-  if (mergeable === true && hasRebase) {
-    return { action: "unflag", removeLabel: true };
-  }
-  if (draft || mergeable === null || mergeable === undefined) return { action: "skip" };
-
-  if (mergeable === false) {
-    if (hasRebase) return { action: "none" };
-    const alreadyWarned = hasBotMarker(comments, MARKERS.REBASE);
-    return {
-      action: "flag",
-      addLabel: true,
-      postMessage: !alreadyWarned,
-      message: alreadyWarned ? null : rebaseMessage(),
-    };
-  }
-
-  return { action: "none" };
-}
-
 function isCommittedByAuthor(ev, authorLogin) {
   const actorObj = ev.actor ?? ev.user ?? (ev.author?.login ? ev.author : null);
   if (actorObj?.login) {
@@ -921,7 +889,7 @@ export function buildDigest({
     sortedPrs.length > 0
       ? sortedPrs.map((pr) => {
           const names = labelNames(pr.labels);
-          const flags = [LABELS.NEEDS_REBASE, LABELS.NEEDS_SCREENSHOT]
+          const flags = [LABELS.NEEDS_SCREENSHOT]
             .filter((flag) => names.includes(flag))
             .map((flag) => `\`${flag}\``);
           const author = sanitizeLogin(pr.user?.login);

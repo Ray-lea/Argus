@@ -6,7 +6,12 @@
 //! ACPI thermal zones, latching CPU throttling until reboot.
 
 #[cfg(windows)]
+mod energy;
+mod hybrid;
+#[cfg(windows)]
 mod worker;
+#[cfg(windows)]
+pub use energy::set_energy_meter_paused;
 
 use serde::{Deserialize, Serialize};
 #[cfg(windows)]
@@ -471,14 +476,23 @@ struct EnergyPdhState {
 
 #[cfg(windows)]
 impl EnergyPdhState {
-    fn open() -> Option<Self> {
-        Self::open_with(Self::open_counter())
+    fn open(epoch: energy::Epoch) -> Option<Self> {
+        Self::open_with(Self::open_counter(epoch))
     }
 
-    fn open_counter() -> Result<(Query, PDH_HCOUNTER), u32> {
+    fn open_counter(epoch: energy::Epoch) -> Result<(Query, PDH_HCOUNTER), u32> {
+        use windows::Win32::Foundation::ERROR_CANCELLED;
+        if !epoch.current() {
+            return Err(ERROR_CANCELLED.0);
+        }
         let query = Query::try_open()?;
+        if !epoch.current() {
+            return Err(ERROR_CANCELLED.0);
+        }
         let energy = query.try_add(w!(r"\Energy Meter(*)\Power"))?;
-        query.collect();
+        if epoch.current() {
+            query.collect();
+        }
         Ok((query, energy))
     }
 
@@ -503,6 +517,9 @@ impl EnergyPdhState {
                 self.watch = MeterWatch::default();
             }
             Err(status) => {
+                if status == windows::Win32::Foundation::ERROR_CANCELLED.0 {
+                    return true;
+                }
                 log_sources(&[], PowerSource::None);
                 if matches!(status, PDH_CSTATUS_BAD_COUNTERNAME | PDH_NOT_IMPLEMENTED) {
                     return false;
@@ -513,13 +530,16 @@ impl EnergyPdhState {
         true
     }
 
-    fn sample(&mut self) -> SampleOutcome<CpuPower> {
+    fn sample(&mut self, epoch: energy::Epoch) -> SampleOutcome<CpuPower> {
         let now = Instant::now();
         if self.counter.is_none()
             && self.watch.due(now)
-            && !self.connected(Self::open_counter(), now)
+            && !self.connected(Self::open_counter(epoch), now)
         {
             return SampleOutcome::stop(None);
+        }
+        if !epoch.current() {
+            return SampleOutcome::keep(None);
         }
         let Some((query, energy)) = &self.counter else {
             return SampleOutcome::keep(None);
@@ -566,7 +586,7 @@ impl EnergyPdhState {
 pub(crate) struct Sensors {
     raw_clocks: Option<clock::Query>,
     cpu_pdh: Option<BoundedWorker<CpuPdhRequest, CpuPdhReading>>,
-    energy_pdh: Option<BoundedWorker<i64, (i64, CpuPower)>>,
+    energy_pdh: Option<energy::Worker>,
     nominal_mhz: OnceCell<Vec<Option<u32>>>,
     cpu: Arc<CpuInfo>,
     /// The performance percentages the last sample was given, for the live
@@ -587,18 +607,7 @@ impl Sensors {
             move || CpuPdhState::open(cpu_for_pdh, need_direct_freq),
             CpuPdhState::sample,
         );
-        let energy_pdh = BoundedWorker::spawn(
-            "argus-energy-pdh",
-            "energy-meter",
-            EnergyPdhState::open,
-            |state, request_ms| {
-                let reply = state.sample();
-                SampleOutcome {
-                    value: reply.value.map(|power| (request_ms, power)),
-                    stop: reply.stop,
-                }
-            },
-        );
+        let energy_pdh = energy::spawn();
         Self {
             raw_clocks,
             cpu_pdh,
@@ -607,6 +616,15 @@ impl Sensors {
             cpu,
             #[cfg(test)]
             last_perf: Vec::new(),
+        }
+    }
+
+    pub(super) fn defer_counter_init(&mut self) {
+        if let Some(worker) = &mut self.cpu_pdh {
+            worker.defer_init();
+        }
+        if let Some(worker) = &mut self.energy_pdh {
+            worker.defer_init();
         }
     }
 
@@ -622,8 +640,9 @@ impl Sensors {
         if let Some(worker) = &mut self.cpu_pdh {
             worker.start_poll(req);
         }
-        if let Some(worker) = &mut self.energy_pdh {
-            worker.start_poll(meter_request_ms());
+        let meter_epoch = energy::active();
+        if let (Some(worker), Some(epoch)) = (&mut self.energy_pdh, meter_epoch) {
+            worker.start_poll((epoch, meter_request_ms()));
         }
 
         let cpu_reading = self
@@ -664,11 +683,9 @@ impl Sensors {
         if let Some(reading) = cpu_reading {
             out.idle = reading.idle.clone();
         }
-        (out.power, out.meter_power_origin) = meter_power(
-            self.energy_pdh
-                .as_mut()
-                .and_then(|worker| worker.finish_poll(poll_started, meter_request_ms)),
-        );
+        if let (Some(worker), Some(epoch)) = (&mut self.energy_pdh, meter_epoch) {
+            (out.power, out.meter_power_origin) = energy::finish(worker, poll_started, epoch);
+        }
         if self
             .energy_pdh
             .as_ref()
@@ -818,8 +835,8 @@ fn finish_clocks_each<'a>(
 }
 
 impl super::Hardware {
-    /// Fill missing Windows clocks from a fresh sensor frame before the
-    /// client adds Windows readings to that frame's per-core details.
+    /// Resolve the speed before supplementing the sensor detail rows with
+    /// Windows readings. Never mix partial active-clock ratios into a frame.
     pub fn supplement_cpu_clocks(&mut self) {
         let Some(frame) = self
             .cpu_sensors
@@ -829,6 +846,10 @@ impl super::Hardware {
             return;
         };
         let threads = &self.cpu.threads;
+        if let Some(clocks) = hybrid::active(&self.cpu, &frame.cores) {
+            clocks.apply(&self.cpu, &mut self.core_mhz, &mut self.cpu_mhz);
+            return;
+        }
         if threads.is_empty()
             || frame.cores.is_empty()
             || (self.core_mhz.len() == threads.len() && !self.core_mhz.contains(&0))

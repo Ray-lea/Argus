@@ -50,7 +50,15 @@ pub(super) struct ChartMotion {
 }
 
 impl ChartMotion {
-    pub(super) fn observe(&mut self, scene: &Scene) {
+    pub(super) fn observe(&mut self, scene: &Scene, software: bool) {
+        // A new sample can move the old tile before its replacement arrives.
+        // On WARP a tree built for that single frame costs more than the draw.
+        if software && scene.sample_only_charts {
+            self.last_move = None;
+            self.revision = 0;
+            self.positions.clear();
+            return;
+        }
         if scene.paint_revision != 0 && scene.paint_revision == self.revision {
             self.last_move = Some(std::time::Instant::now());
             return;
@@ -281,13 +289,14 @@ fn standard_sdr_window(hwnd: HWND) -> bool {
 }
 
 struct Tree {
+    _layer_count: crate::memory_stats::Layers,
     key: FrameKey,
     layers: Vec<Layer>,
     visuals: Skeleton,
     stationary: Option<scene_cache::Snapshot>,
     bar_count: usize,
     clips: Vec<RECT>,
-    /// Additional coverage of an unsplit foreground above the backdrop.
+    /// Foreground surface protected from ordinary backdrop patches.
     overlay_bounds: Option<RECT>,
     overlay: Option<foreground::Overlay>,
 }
@@ -549,7 +558,8 @@ fn common_motion(
     moved: impl Iterator<Item = (f32, f32)>,
     current: (f32, f32),
 ) -> Option<(f32, f32)> {
-    let mut motions: Vec<((f32, f32), usize)> = Vec::new();
+    // A scrolling grid usually has one shared translation.
+    let mut motions = smallvec::SmallVec::<[((f32, f32), usize); 4]>::new();
     for moved in moved {
         match motions.iter_mut().find(|(at, _)| near(*at, moved)) {
             Some((_, count)) => *count += 1,
@@ -1589,6 +1599,12 @@ impl DirectXRenderer {
                 overlay: Some(patch),
             });
         }
+        if comp.charts.software_device && tree.overlay.is_some() {
+            // Rebuild the split foreground and retire any promoted dots
+            // together when the ordinary overlay repair could not match.
+            *cached_stationary = Some(Some(stationary));
+            return None;
+        }
         let Some(scene_cache::Repair::Region(rect)) = tree
             .stationary
             .as_ref()
@@ -1813,7 +1829,7 @@ impl DirectXRenderer {
                     tree.visuals.release_sheets(&output.bitmap.surface)?;
                 }
             }
-            comp.comp_device.Commit()?;
+            crate::ui_activity::commit(|| comp.comp_device.Commit())?;
         }
         r.backdrop_damage = suffix;
         if let Some(tree) = comp.charts.tree.take() {
@@ -1938,7 +1954,7 @@ impl DirectXRenderer {
         if comp.charts.active() || had_overlay {
             unsafe {
                 comp.comp_target.SetRoot(comp.swap_visual.as_ref())?;
-                comp.comp_device.Commit()?;
+                crate::ui_activity::commit(|| comp.comp_device.Commit())?;
             }
         }
         comp.overlay = None;
@@ -2089,7 +2105,7 @@ impl DirectXRenderer {
         }
         if changed || commit_background {
             unsafe {
-                comp.comp_device.Commit()?;
+                crate::ui_activity::commit(|| comp.comp_device.Commit())?;
             }
         }
         Ok(true)
@@ -2208,8 +2224,12 @@ impl DirectXRenderer {
             }
             return Ok(false);
         };
+        let software_readout = comp.charts.software_device
+            && foreground.detached.is_none()
+            && foreground.near.is_some()
+            && readout::has_marker(scene, &foreground_batches);
         let foreground_rect = foreground.paint_bounds(
-            comp.charts.grouped_foreground && !comp.charts.software_device,
+            software_readout || (comp.charts.grouped_foreground && !comp.charts.software_device),
             self.width,
             self.height,
         );
@@ -2547,7 +2567,7 @@ impl DirectXRenderer {
                     && s.prefix_generation == prefix_generation
                     && s.regions == scan_regions
                     && foreground.detached.is_none()
-                    && !comp.charts.software_device
+                    && (!comp.charts.software_device || (software_readout && !s.with_foreground))
                     && overlay_area.bytes() <= available
             });
             if !bare_scan
@@ -3122,7 +3142,7 @@ impl DirectXRenderer {
             (None, None) => (Vec::new(), Vec::new()),
         };
         if let Some(view) = foreground_view.as_ref() {
-            for rect in composed_foreground {
+            for &rect in &composed_foreground {
                 if let Some(damage) = &mut baked {
                     damage.add(rect);
                 }
@@ -3167,7 +3187,7 @@ impl DirectXRenderer {
             } else {
                 comp.comp_target.SetRoot(skeleton.root())?;
             }
-            dev.Commit()?;
+            crate::ui_activity::commit(|| dev.Commit())?;
         }
         resources.backdrop_damage = baked;
         if previous.is_none() {
@@ -3194,6 +3214,7 @@ impl DirectXRenderer {
         charts.flat_since = None;
         charts.admission("installed", tree_bytes, budget);
         charts.tree = Some(Tree {
+            _layer_count: crate::memory_stats::Layers::new(layers.len()),
             key,
             layers,
             visuals: skeleton,
@@ -3201,16 +3222,16 @@ impl DirectXRenderer {
             bar_count: scene.retained_bars.len(),
             clips: chart_clips,
             overlay_bounds: foreground_rect
-                .filter(|_| grouped_foreground && foreground_split.is_none()),
+                .filter(|_| grouped_foreground && (foreground_split.is_none() || software_readout)),
             overlay: (grouped_foreground
-                && foreground_split.is_none()
                 && foreground.detached.is_none()
-                && !charts.software_device)
+                && (!charts.software_device || software_readout))
                 .then(|| {
                     foreground::Overlay::new(
                         scene,
                         &foreground_batches,
                         charts.foreground_overlay.as_ref(),
+                        composed_foreground,
                         readout::Readouts::new(
                             &group,
                             &factory,
@@ -3238,6 +3259,32 @@ pub(super) fn diagnostics() -> bool {
 #[cfg(test)]
 mod tests {
     use super::{filtered_rows, row_phase};
+
+    #[test]
+    fn sample_only_charts_stop_software_promotion_until_motion_resumes() {
+        let mut scene = gpui::Scene::default();
+        let mut motion = super::ChartMotion::default();
+        scene.clear();
+        motion.observe(&scene, true);
+        motion.observe(&scene, true);
+        assert!(motion.recent());
+
+        scene.clear();
+        scene.sample_only_charts = true;
+        motion.observe(&scene, true);
+        motion.observe(&scene, true);
+        assert!(!motion.recent());
+
+        scene.clear();
+        assert!(!scene.sample_only_charts);
+        motion.observe(&scene, true);
+        assert!(!motion.recent());
+        motion.observe(&scene, true);
+        assert!(motion.recent());
+        scene.sample_only_charts = true;
+        motion.observe(&scene, false);
+        assert!(motion.recent());
+    }
 
     #[test]
     fn grouped_foreground_only_blocks_backdrop_patches_in_its_coverage() {

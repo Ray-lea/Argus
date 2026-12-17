@@ -324,6 +324,10 @@ export default function Replica({
   const [navOpen, setNavOpen] = useState(false);
   // The expanded rail's width, dragged at its edge (layout.rs `nav_splitter`).
   const [navWidth, setNavWidth] = useState(184);
+  // The window's width in its scaled layout pixels, up to the 576 px (the
+  // widest navigation and a 256 px page) beyond which it no longer moves or
+  // narrows the side navigation: wider windows resize without a render.
+  const [navRoom, setNavRoom] = useState(576);
   const [navDrag, setNavDrag] = useState<{ x: number; width: number } | null>(null);
   const [dialog, setDialogState] = useState<Dialog | null>(null);
   const exitTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -422,12 +426,24 @@ export default function Replica({
   useEffect(() => {
     const appWindow = root.current?.querySelector<HTMLElement>(".a-window");
     if (!appWindow) return;
-    const updateCaptionMode = () => setCompactCaption(Number.parseFloat(getComputedStyle(appWindow).width) < 280);
-    updateCaptionMode();
-    const observer = new ResizeObserver(updateCaptionMode);
+    const updateLayout = () => {
+      const width = Number.parseFloat(getComputedStyle(appWindow).width);
+      setCompactCaption(width < 280);
+      setNavRoom(Math.min(width, 576));
+    };
+    updateLayout();
+    const observer = new ResizeObserver(updateLayout);
     observer.observe(appWindow);
     return () => observer.disconnect();
   }, [scale]);
+  // As the app (layout.rs): the side navigation, expanded or the rail, moves
+  // to the top while the window is narrower than it plus a 160 px page
+  // (`navigation_at_top`); beside the page it narrows, down to the rail,
+  // while the page would be under 256 px (`visible_side_nav_width`), its
+  // saved width unchanged.
+  const navSaved = navOpen ? navWidth : 48;
+  const navMoved = navRoom < navSaved + 160;
+  const navShown = Math.min(navSaved, Math.max(navRoom - 256, 48));
   const sampledBefore = useRef(false);
   useEffect(() => {
     if (!running) return;
@@ -946,7 +962,8 @@ export default function Replica({
       return;
     }
     if (pids.includes(16072)) {
-      say(`${row.label} 不能暂停或恢复。`, "error");
+      const cause = "该进程为系统进程、已由 Windows 冻结，或暂停后屏幕或 Argus 会停止响应。";
+      say(on ? `无法暂停 ${row.label}。${cause}` : `无法恢复 ${row.label}。${cause}`, "error");
       return;
     }
     setSuspension((m) => {
@@ -1542,6 +1559,24 @@ export default function Replica({
   );
   const pageBar = useRef<HTMLDivElement>(null);
   usePageBarFit(pageBar, [page, navLeft, lang, compactPerformance, performancePages.hidden]);
+  // The status bar keeps only the icons of its badges and of the refresh
+  // control, closer together, while its column is narrower than the bar with
+  // their names (layout.rs `statusbar`, `statusbar_narrow`).
+  const statusBar = useRef<HTMLElement>(null);
+  const [statusNarrow, setStatusNarrow] = useState(false);
+  const readingPaused = paused || (ctrlHeld && sampled);
+  const sortHeld = hold && heldOrder && !paused;
+  useIsoLayoutEffect(() => {
+    const bar = statusBar.current;
+    if (!bar) return;
+    const reading = readingPaused ? "已暂停刷新" : `每 ${interval / 1000} 秒刷新`;
+    const fit = () =>
+      setStatusNarrow(statusWithNames(bar, "v" + appVersion, reading, sortHeld) > Number.parseFloat(getComputedStyle(bar).width));
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, [lang, fontSize, scale, readingPaused, interval, sortHeld]);
   const goHistorySettings = () => {
     setSettingsSection("data");
     go("settings");
@@ -1555,6 +1590,7 @@ export default function Replica({
         "argus-app" +
         (navLeft ? " is-nav-left" : "") +
         (navLeft && navOpen ? " is-nav-open" : "") +
+        (navLeft && navMoved ? " is-nav-moved" : "") +
         (navDrag ? " is-nav-resizing" : "") +
         (maximized ? " is-max" : "") +
         (dragging ? " is-dragging" : "") +
@@ -1575,7 +1611,7 @@ export default function Replica({
       onBlur={(event) => {
         if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget as Node)) {focused.current=false;setForeground(false)}
       }}
-      style={{ ...accent, "--a-rail": navLeft && navOpen ? navWidth + "px" : "48px", "--a-text": fontSize / 13 } as CSSProperties}
+      style={{ ...accent, "--a-rail": navLeft ? navShown + "px" : "48px", "--a-text": fontSize / 13 } as CSSProperties}
       onKeyDown={keys}
       onPointerOver={hoverIcons}
       onDragOver={(event) => {
@@ -2005,7 +2041,7 @@ export default function Replica({
                 </div>
               )}
             </main>
-            <footer className="a-status">
+            <footer ref={statusBar} className={"a-status" + (statusNarrow ? " is-narrow" : "")}>
               {/* This version's notes; a right click copies the version (layout.rs `version_badge`). */}
               <button
                 type="button"
@@ -2037,13 +2073,13 @@ export default function Replica({
                 </span>
               </span>
               {/* Only while held rows are out of order and the pointer holds them (layout.rs). */}
-              {hold && heldOrder && !paused && (
+              {sortHeld && (
                 <span
                   className="a-sort-held"
                   title="指针位于进程列表上，行位置保持不变，读数照常刷新；移出列表后按当前排序重新排列。"
                 >
                   <Icon name="pointer" size={12} />
-                  {!compactCaption && "排序已暂停"}
+                  {!statusNarrow && "排序已暂停"}
                 </span>
               )}
               {/* The reading opens the rates above it; the pause button stays at the
@@ -2076,7 +2112,7 @@ export default function Replica({
                   }}
                 >
                   <i className="a-refresh-dot" />
-                  {!compactCaption && (paused || (ctrlHeld && sampled) ? "已暂停刷新" : `每 ${interval / 1000} 秒刷新`)}
+                  {!statusNarrow && (readingPaused ? "已暂停刷新" : `每 ${interval / 1000} 秒刷新`)}
                   <Icon name="chevronUp" size={12} />
                 </button>
                 <button
@@ -2091,9 +2127,9 @@ export default function Replica({
                   <Icon name={paused ? "play" : "pause"} size={12} />
                 </button>
               </div>
-              <span className="a-privilege" title="Argus 正以管理员身份运行，可查看和结束绝大多数进程" role={compactCaption ? "img" : undefined} aria-label={compactCaption ? "管理员" : undefined}>
+              <span className="a-privilege" title="正在以管理员身份运行。" role={statusNarrow ? "img" : undefined} aria-label={statusNarrow ? "管理员" : undefined}>
                 <Icon name="shield" size={12} />
-                {!compactCaption && "管理员"}
+                {!statusNarrow && "管理员"}
               </span>
             </footer>
           </div>
@@ -2201,7 +2237,6 @@ export default function Replica({
                   />
                 </div>
                 <div className="a-dialog-foot">
-                  <p>受保护进程的文件占用可能无法显示。</p>
                   <button type="button" className="a-btn is-wide" onClick={() => setDialog(null)} data-primary>
                     关闭
                   </button>
@@ -2263,7 +2298,7 @@ export default function Replica({
                         以管理员身份运行
                         <Icon name="shield" size={14} />
                       </span>
-                      <small>{elevated ? "启动前需经 Windows 授权。" : "新任务将以普通权限运行。"}</small>
+                      {elevated && <small>启动前需经 Windows 授权。</small>}
                     </div>
                   </div>
                   <div style={{ minHeight: 54 }} />
@@ -2335,8 +2370,8 @@ export default function Replica({
                   <h3 id="a-dialog-title">{`暂停 ${dialog.row.label}？`}</h3>
                   <p className="a-dialog-text">
                     {dialog.pids.length > 1
-                      ? `将暂停 ${dialog.row.label} 的全部 ${dialog.pids.length} 个进程，直到恢复。其窗口会停止响应，网络连接可能超时；部分程序（如游戏、带反作弊或自我保护的软件）可能因此出错。`
-                      : `PID ${dialog.pids[0]} 的所有线程将停止运行，直到恢复。其窗口会停止响应，网络连接可能超时；部分程序（如游戏、带反作弊或自我保护的软件）可能因此出错。`}
+                      ? `将暂停 ${dialog.row.label} 的全部 ${dialog.pids.length} 个进程直到恢复，其窗口将无响应，网络连接可能断开。`
+                      : `PID ${dialog.pids[0]} 将停止运行直到恢复，其窗口将无响应，网络连接可能断开。`}
                   </p>
                 </div>
                 <div className="a-dialog-foot">
@@ -2568,6 +2603,36 @@ const Navigation = memo(function Navigation({
     </div>
   );
 });
+
+let statusPen: CanvasRenderingContext2D | null = null;
+// The status bar's width with every name shown, the figures left out: they
+// make way first (layout.rs `statusbar_narrow`). Measured from the text, as
+// the app does, so the bar does not flip between its two forms as it lays out.
+function statusWithNames(bar: HTMLElement, version: string, reading: string, sortHeld: boolean) {
+  statusPen ??= document.createElement("canvas").getContext("2d");
+  const text = (selector: string, value: string) => {
+    const style = getComputedStyle(bar.querySelector(selector) ?? bar);
+    statusPen!.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    return Math.ceil(statusPen!.measureText(translate(value)).width);
+  };
+  // An outlined badge's insets and border, with an icon and a gap before its name.
+  const badge = 8 * 2 + 2;
+  const named = badge + 12 + 5;
+  // The border; the reading's insets, dot, gaps and chevron; the divider; the pause button.
+  const refresh = 2 + (7 + 6 + 6 + 6 + 12 + 6) + 1 + (6 + 12 + 6);
+  // The insets, and the gaps between the version, the figures, the refresh control and the privilege.
+  let need =
+    16 * 2 +
+    20 * 3 +
+    badge +
+    text(".a-version", version) +
+    refresh +
+    text(".a-refresh-rate", reading) +
+    named +
+    text(".a-privilege", "管理员");
+  if (sortHeld) need += 20 + named + text(".a-sort-held", "排序已暂停");
+  return need;
+}
 
 // The page bar as the app lays it out (layout.rs): when the navigation's tabs,
 // the page's controls and "More actions" do not fit in one row, the tabs first

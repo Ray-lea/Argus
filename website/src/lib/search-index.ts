@@ -164,8 +164,7 @@ function devBreadcrumbs(ed: SiteEdition): Map<string, string[]> {
   return map;
 }
 
-// Lightweight raw-Markdown indexer used only in `next dev` without importing
-// `@/lib/source` (fumadocs-mdx), avoiding spawning 10-20 esbuild/Node workers.
+// Index raw Markdown in `next dev` to avoid loading the MDX compiler for search.
 async function buildDevEditionIndex(edition: Edition): Promise<CompactSearchIndex> {
   const isEn = edition.startsWith("en-");
   const isDev = edition.endsWith("dev");

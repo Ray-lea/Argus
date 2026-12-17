@@ -54,6 +54,7 @@
     "open": "Показать сведения о PID {pid}"
   },
   "services": "Работающие службы ({count})",
+  "tasks": "Задачи ({count})",
   "section": {
     "process": "Процесс",
     "resources": "Ресурсы",

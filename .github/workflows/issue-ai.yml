@@ -1,0 +1,57 @@
+# Only the triage scripts are checked out, with no persisted credentials.
+# Issue numbers come from the event file and issue text comes from the API.
+# The model has no tools. Only the separate apply step writes to GitHub,
+# using the workflow token without access to the OpenAI secret.
+name: Issue AI
+
+on:
+  issues:
+    types: [opened]
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Issue number
+        type: number
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: issue-ai-${{ github.event.issue.number || inputs.issue }}
+  cancel-in-progress: false
+
+jobs:
+  triage:
+    if: >-
+      (vars.ISSUE_AI_MODE == 'dry' || vars.ISSUE_AI_MODE == 'live') && (
+        github.event_name == 'workflow_dispatch' || (
+          github.event_name == 'issues' &&
+          github.event.sender.type != 'Bot' &&
+          !contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.issue.author_association)
+        )
+      )
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/issue-ai.mjs
+            scripts/lib/issue-ai.mjs
+            scripts/lib/issue-triage.mjs
+            scripts/lib/console-language.mjs
+          sparse-checkout-cone-mode: false
+      - name: Judge issue
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/issue-ai.mjs judge --out "${{ runner.temp }}/issue-ai.json"
+      - name: Apply triage
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_AI_MODE: ${{ vars.ISSUE_AI_MODE }}
+        run: node scripts/issue-ai.mjs apply --in "${{ runner.temp }}/issue-ai.json"

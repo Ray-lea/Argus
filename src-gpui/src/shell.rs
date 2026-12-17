@@ -40,7 +40,7 @@ pub use foreground::{
     dismiss_on_foreground, follow_visibility, open_url, resync_visibility, show_main,
     started_hidden, toggle_main, window_state,
 };
-pub(crate) use foreground::{ignored_pointer, ignores_pointer};
+pub(crate) use foreground::{ignored_pointer, ignores_pointer, show_task_manager};
 pub(crate) use gdi_icon::{TaskbarGroup, TaskbarLook, clear_preview_painter};
 pub use gdi_icon::{taskbar_color, taskbar_preview};
 pub use main_wndproc::{mark_right_press, right_press, sample_anchor, tray_hover};
@@ -685,6 +685,14 @@ pub(crate) fn flyout_open() -> bool {
 
 pub(crate) fn set_card_open(open: bool) {
     RUNTIME.card_open.store(open, Ordering::Relaxed);
+}
+
+pub(crate) fn taskbar_window_count() -> Option<u8> {
+    RUNTIME
+        .taskbar
+        .try_lock()
+        .ok()
+        .map(|worker| u8::from(worker.is_some()))
 }
 
 pub fn set_desktop_monitor_shown(shown: bool) {

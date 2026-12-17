@@ -21,13 +21,18 @@ pub(in crate::hardware) fn of_disk(disk: u32) -> Option<String> {
     if unsafe { CM_Get_Parent(&mut parent, disk, 0) } != CR_SUCCESS || parent == disk {
         return None;
     }
+    service(parent)
+}
+
+/// Service name of a device node's function driver.
+pub(in crate::hardware) fn service(node: u32) -> Option<String> {
     // A service name is a registry key name, at most 255 characters.
     let mut value = [0u8; 512];
     let mut size = value.len() as u32;
     let mut kind = DEVPROPTYPE::default();
     let status = unsafe {
         CM_Get_DevNode_PropertyW(
-            parent,
+            node,
             &SERVICE,
             &mut kind,
             Some(value.as_mut_ptr()),

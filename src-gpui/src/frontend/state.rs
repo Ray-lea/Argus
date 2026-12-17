@@ -48,6 +48,8 @@ pub(in crate::frontend) struct ProcessPageState {
     pub user_folds: HashSet<String>,
     pub rows: Arc<Vec<Row>>,
     pub rows_epoch: u64,
+    /// The latest sample arrived while the main process table was hidden.
+    pub rows_deferred: bool,
     /// Process list as automatic column widths measure it (`tables::WidthRows`).
     pub width_rows: Option<tables::WidthRows>,
     /// A build of `width_rows` is under way off the UI thread.
@@ -59,23 +61,34 @@ pub(in crate::frontend) struct ProcessPageState {
     pub selected: HashMap<Page, String>,
     /// Process rows picked together with the selected one (`picks`).
     pub picks: argus_view_logic::selection::Picks,
-    pub last_select: Option<(String, Instant)>,
-    /// Pending click on the selected process row that will deselect it unless a
-    /// second click makes it a double-click (`Desktop::deselect_later`).
-    pub deselect_due: Option<Task<()>>,
+    /// A row that can still receive the second press of a double click.
+    pub details_hold: Option<row_click::DetailsHold>,
+    /// The outgoing pane's content during a close, never a selection.
+    pub closing_details: Option<String>,
     pub details_mode: DetailsMode,
+    /// The row whose details were asked for while the pane is hidden: the
+    /// pane shows while it stays selected, without changing the saved mode.
+    pub details_peek: Option<String>,
     pub details_width: f32,
     /// What the details pane's overview of the machine showed when a sample
     /// last drew it (`Desktop::details_follow_sample`).
     pub overview_seen: Cell<Option<u64>>,
     /// The sample each running process first appeared in; 0 for those present at start.
-    pub first_seen: HashMap<String, u64>,
+    pub first_seen: HashMap<Arc<str>, u64>,
     pub leaks: Arc<leaks::LeakAnnotations>,
     pub icons: RefCell<process_icons::ProcessIcons>,
     /// Whether the crosshair window picker is currently held down / targeting.
     pub picking_window: bool,
     /// Picked `(pid, create_time)` awaiting the next sample before revealing.
     pub pending_window_pick: Option<(u64, Option<i64>)>,
+}
+
+impl ProcessPageState {
+    /// Whether the search box narrows the list: it names at least one term
+    /// (`a|b`), not just separators or spaces.
+    pub fn searching(&self) -> bool {
+        !argus_view_logic::search_fold::is_blank(&self.query)
+    }
 }
 
 /// Secondary list pages state: services, startup entries, and network connections.
@@ -307,6 +320,8 @@ pub(in crate::frontend) struct OverlayModalState {
     pub star: star::State,
     pub portable_ready: Option<Instant>,
     pub welcome_checked: bool,
+    /// Recovery notices wait for a visible window and any startup dialogs.
+    pub recovery_checked: bool,
     /// The notice that the saved settings could not be read has been shown
     /// (`check_welcome`).
     pub unread_noticed: bool,
@@ -321,8 +336,10 @@ pub(in crate::frontend) struct OverlayModalState {
     pub proxy_draft: Option<String>,
     pub spin: Option<widgets::Spin>,
     pub spin_hover: Option<(&'static str, bool)>,
+    pub color_picker: Option<ColorPickerState>,
     pub hotkey: widgets::HotkeyCard,
     pub busy: HashSet<String>,
+    pub file_picker: super::file_picker::Slot,
     /// Memory dumps being written, keyed by process instance (`pid:createTime`).
     pub dumps: HashMap<String, u64>,
     /// File-lock searches started.
@@ -362,6 +379,33 @@ pub(in crate::frontend) struct OverlayModalState {
     pub import_prefs_backup: Option<argus_app::preferences::Preferences>,
     /// The installed families the font dialog lists.
     pub fonts: FontCatalog,
+}
+
+/// Which monitor colour field is being edited in the colour picker popover.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::frontend) enum ColorTarget {
+    DesktopValue,
+    TaskbarLabel,
+    TaskbarValue,
+}
+
+/// Active mouse drag inside the colour picker popover.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::frontend) enum ColorDrag {
+    Sv,
+    Hue,
+}
+
+/// Open state and HSV working coordinates of the colour picker popover.
+#[derive(Debug, Clone, Copy)]
+pub(in crate::frontend) struct ColorPickerState {
+    pub target: ColorTarget,
+    pub hue: f32,
+    pub sat: f32,
+    pub val: f32,
+    pub drag: Option<ColorDrag>,
+    /// Whether the hex field has a user edit not yet submitted.
+    pub hex_dirty: bool,
 }
 
 /// The installed font families the font dialog lists, read off the

@@ -83,6 +83,27 @@ pub enum WindowsGraphicsRequest {
 static WINDOWS_GRAPHICS_REQUEST: Mutex<WindowsGraphicsRequest> =
     Mutex::new(WindowsGraphicsRequest::Auto);
 static WINDOWS_GRAPHICS_ENUMERATOR: OnceLock<fn() -> Vec<WindowsAdapterInfo>> = OnceLock::new();
+static WINDOWS_GRAPHICS_FILTER: OnceLock<fn(u32, u32, u64) -> bool> = OnceLock::new();
+pub(super) static OPAQUE_WINDOW: OnceLock<bool> = OnceLock::new();
+
+/// Use an HWND swap chain if the window mode hasn't already been selected.
+/// Returns false if the process has already chosen composition windows.
+pub fn request_windows_opaque_window() -> bool {
+    *OPAQUE_WINDOW.get_or_init(|| true)
+}
+
+/// Installs a process-wide driver compatibility check before device creation.
+/// The callback receives the DXGI vendor ID, device ID and adapter LUID.
+pub fn register_windows_graphics_filter(allowed: fn(u32, u32, u64) -> bool) {
+    let _ = WINDOWS_GRAPHICS_FILTER.set(allowed);
+}
+
+/// Whether the host permits Direct3D on this hardware adapter.
+pub fn windows_graphics_adapter_allowed(vendor: u32, device: u32, luid: u64) -> bool {
+    WINDOWS_GRAPHICS_FILTER
+        .get()
+        .is_none_or(|allowed| allowed(vendor, device, luid))
+}
 
 /// Sets the adapter request for the Windows renderer. Set before the
 /// application starts, it decides the first device; set later, open windows

@@ -263,6 +263,12 @@ impl Window {
         })
     }
 
+    /// Mark the live charts in this frame as updated only by new samples.
+    /// The hint expires on the next complete paint.
+    pub fn mark_sample_only_charts(&mut self) {
+        self.next_frame.scene.sample_only_charts = true;
+    }
+
     /// Request a complete paint and rebuild the platform's cached drawing.
     pub fn invalidate_render_cache(&mut self) {
         self.force_full_render = true;

@@ -51,6 +51,7 @@
     "open": "Mostrar detalhes do PID {pid}"
   },
   "services": "Serviços em execução ({count})",
+  "tasks": "Tarefas ({count})",
   "section": {
     "process": "Processo",
     "resources": "Recursos",

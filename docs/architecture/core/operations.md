@@ -11,6 +11,7 @@
 - 结束进程或进程树
 - 设置优先级
 - 设置 I/O 优先级（`ProcessIoPriority`，仅非常低、低与正常）与内存优先级（`ProcessMemoryPriority`）
+- 混合架构处理器上设置 CPU 集（`SetProcessDefaultCpuSets`）：全部核心、仅性能核或仅能效核；其他处理器不提供，由其他程序设置的组合（`Custom`）不能设置
 - 开关效率模式（EcoQoS 加低优先级，与系统任务管理器相同）
 - 暂停与恢复进程（`NtSuspendProcess`／`NtResumeProcess` 各调用一次，并等待至多 250 ms 确认线程状态）
 

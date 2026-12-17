@@ -63,8 +63,7 @@
       "error": "Não foi possível alterar a inicialização automática: {error}"
     },
     "startPage": {
-      "title": "Página padrão",
-      "desc": "Página exibida quando a janela abre pela primeira vez após iniciar o Argus."
+      "title": "Página padrão"
     },
     "trayPage": {
       "title": "Reabrir pela bandeja do sistema",
@@ -110,7 +109,7 @@
     "copyDetails": "Copiar os detalhes da seleção",
     "endTable": "Processos: encerrar a seleção, com confirmação",
     "endDirect": "Processos: encerrar a seleção sem confirmação",
-    "clear": "Limpar seleção; limpa a pesquisa de processos primeiro se houver uma ativa.",
+    "clear": "Limpar seleção; limpa a pesquisa de processos primeiro se houver uma ativa. Sem nada para limpar, minimiza a janela para a barra de tarefas.",
     "scrollSideways": "Com o ponteiro sobre uma lista, rolar horizontalmente para ver as outras colunas",
     "history": "Quando o gráfico de histórico está em foco",
     "time": "Selecionar o ponto anterior / seguinte no tempo",
@@ -152,7 +151,6 @@
   },
   "hotkey": {
     "title": "Mostrar ou ocultar o Argus",
-    "desc": "Funciona na maioria dos programas.",
     "help": "Pressione e solte uma combinação de teclas para salvar. Esc cancela; Backspace desativa o atalho.",
     "recording": "Pressione uma nova combinação de teclas…",
     "change": "Alterar",
@@ -217,17 +215,18 @@
     "incompatible": "Clique em “Atualizar serviço” para instalar a versão compatível com o Argus e conectar-se.",
     "install": {
       "title": "Ativar o serviço privilegiado?",
-      "body": "Após a instalação, a conta atual do Windows poderá usar o serviço em segundo plano, sem pedir permissão novamente, para:\n· encerrar, suspender ou retomar processos de qualquer usuário (exceto processos críticos do sistema) e definir prioridade, prioridade de I/O, prioridade de memória e modo de eficiência;\n· iniciar, parar e excluir qualquer serviço do Windows e alterar seu tipo de inicialização, incluindo serviços de software de segurança e do Windows Update;\n· encerrar qualquer conexão IPv4 TCP e consultar arquivos em uso, tráfego de rede e leituras e gravações em disco de todos os processos;\n· consultar identidade de discos, atributos SMART e registros de integridade por meio de comandos fixos somente leitura;\n· ler dados de sensores da CPU e velocidades das ventoinhas da placa-mãe por módulos fixos quando o PawnIO estiver instalado.\n\nOutros programas executados como usuário padrão nesta conta também podem invocar essas operações, o que efetivamente concede à conta parte das permissões de administrador. Instale apenas em uma conta usada por você. O serviço inicia com o Windows; a instalação requer permissão de administrador e pode ser desinstalada depois em Configurações.",
+      "body": "O serviço em segundo plano inicia com o Windows e permite que a conta atual do Windows, sem pedir permissão novamente, possa:\n· encerrar, suspender ou retomar processos de qualquer usuário (exceto processos críticos do sistema) e alterar sua prioridade, núcleos da CPU e modo de eficiência;\n· iniciar, parar e excluir qualquer serviço do Windows e alterar seu tipo de inicialização, incluindo serviços de software de segurança e do Windows Update;\n· encerrar qualquer conexão IPv4 TCP e consultar arquivos em uso, tráfego de rede e leituras e gravações em disco de todos os processos;\n· consultar, somente para leitura, dados SMART dos discos e dos sensores do kernel.\n\nOutros programas nesta conta também podem chamar o serviço, concedendo parte dos direitos de administrador; instale apenas em uma conta pessoal. A instalação exige permissão de administrador e pode ser desinstalada a qualquer momento em Configurações.",
       "action": "Instalar e ativar"
     },
     "uninstall": {
       "title": "Desinstalar o serviço privilegiado?",
-      "body": "O Gerenciador de Tarefas do Windows será restaurado primeiro e, em seguida, o serviço em segundo plano será parado e removido. Depois disso, as ações em processos e serviços do sistema ficarão limitadas às permissões atuais. A desinstalação requer permissão de administrador.",
-      "bodyNative": "O serviço em segundo plano será parado e removido. Depois disso, as ações em processos e serviços do sistema ficarão limitadas às permissões atuais. A desinstalação requer permissão de administrador.",
-      "bodyOther": "O serviço em segundo plano será parado e removido; a configuração feita por outro programa para os pontos de entrada do Gerenciador de Tarefas permanecerá inalterada. Depois disso, as ações em processos e serviços do sistema ficarão limitadas às permissões atuais. A desinstalação requer permissão de administrador.",
-      "bodyUnknown": "Se o Argus tiver substituído o Gerenciador de Tarefas, o Gerenciador de Tarefas do Windows será restaurado primeiro e, em seguida, o serviço em segundo plano será parado e removido. Depois disso, as ações em processos e serviços do sistema ficarão limitadas às permissões atuais. A desinstalação requer permissão de administrador.",
+      "body": "{lead} Depois disso, as ações em processos e serviços do sistema ficarão limitadas às permissões atuais. A desinstalação requer permissão de administrador.",
       "confirm": "Desinstalar serviço",
-      "action": "Desinstalar"
+      "action": "Desinstalar",
+      "leadRestore": "O Gerenciador de Tarefas do Windows será restaurado primeiro e, em seguida, o serviço em segundo plano será parado e removido.",
+      "leadNative": "O serviço em segundo plano será parado e removido.",
+      "leadOther": "O serviço em segundo plano será parado e removido; a configuração do Gerenciador de Tarefas de outro programa permanecerá inalterada.",
+      "leadUnknown": "Se o Argus tiver substituído o Gerenciador de Tarefas, ele será restaurado primeiro e, em seguida, o serviço em segundo plano será parado e removido."
     },
     "start": "Iniciar serviço",
     "update": "Atualizar serviço",
@@ -243,7 +242,7 @@
     "deletePending": "O serviço foi desinstalado. O Windows concluirá a remoção assim que programas que exibem o serviço, como o console Serviços, forem fechados; atualize o status para verificar. Reiniciar o Windows também conclui a remoção.",
     "repair": {
       "title": "Reparar o serviço privilegiado?",
-      "body": "O registro de autorização foi perdido, portanto não é possível confirmar para qual conta o serviço estava autorizado. O reparo reinstala os arquivos do serviço e autoriza o serviço para a conta atual do Windows; se a substituição do Gerenciador de Tarefas estiver ativada, o Gerenciador de Tarefas do Windows será restaurado primeiro.",
+      "body": "O registro de autorização está ausente e não é possível confirmar a conta autorizada originalmente. O reparo reinstala os arquivos do serviço e o autoriza para a conta atual do Windows (outros programas nesta conta também podem chamá-lo; prossiga apenas em uma conta pessoal). Se o Gerenciador de Tarefas estiver substituído, ele será restaurado primeiro. Requer permissão de administrador.",
       "confirm": "Reparar e ativar",
       "action": "Reparar serviço"
     }
@@ -296,7 +295,8 @@
     "acceleration": {
       "title": "Aceleração de hardware",
       "desc": "Quando desativada, a CPU desenha a interface em vez da GPU e o uso da CPU aumenta.",
-      "error": "Não foi possível alterar a aceleração de hardware: {error}"
+      "error": "Não foi possível alterar a aceleração de hardware: {error}",
+      "recovery": "A inicialização anterior foi interrompida ao desenhar a interface. O Argus usará a CPU nesta sessão. Se voltar a ocorrer, desative a aceleração de hardware."
     },
     "gpu": {
       "title": "GPU de renderização",
@@ -310,15 +310,15 @@
   "data": {
     "intervalDesc": "Intervalos mais curtos produzem gráficos mais detalhados, mas fazem o próprio Argus consumir mais recursos.",
     "minimized": {
-      "title": "Taxa de atualização quando minimizado",
-      "desc": "Intervalos mais longos reduzem o consumo em segundo plano, mas as regras podem levar até um intervalo para entrar em vigor em programas recém-iniciados; acima de 5 segundos, o histórico também fica mais esparso. Enquanto o monitor da área de trabalho ou o monitor da barra de tarefas estiver visível, a amostragem segue a taxa de atualização."
+      "title": "Taxa de atualização quando minimizado"
     },
     "tray": {
-      "title": "Taxa de atualização na bandeja do sistema",
-      "desc": "Intervalos mais longos reduzem o consumo em segundo plano, mas as regras podem levar até um intervalo para entrar em vigor em programas recém-iniciados; acima de 5 segundos, o histórico também fica mais esparso. Enquanto o monitor da área de trabalho ou o monitor da barra de tarefas estiver visível, a amostragem segue a taxa de atualização."
+      "title": "Taxa de atualização na bandeja do sistema"
     },
     "background": {
-      "error": "Não foi possível salvar a taxa de atualização: {error}"
+      "error": "Não foi possível salvar a taxa de atualização: {error}",
+      "desc": "Intervalos maiores reduzem o uso em segundo plano, mas atrasam regras para novos processos e a amostragem do histórico.",
+      "fastHint": "Intervalos menores que 5 segundos aumentam o uso de CPU e o consumo de energia em segundo plano."
     },
     "releaseHidden": {
       "title": "Liberar memória quando oculto",
@@ -489,9 +489,9 @@
         "other": "Aplicada a {count} processos"
       },
       "denied": {
-        "one": "Acesso negado para {count} processo; ative o serviço privilegiado, embora processos protegidos ainda possam ficar restritos",
-        "many": "Acesso negado para {count} processos; ative o serviço privilegiado, embora processos protegidos ainda possam ficar restritos",
-        "other": "Acesso negado para {count} processos; ative o serviço privilegiado, embora processos protegidos ainda possam ficar restritos"
+        "one": "acesso negado para {count} processo; ative o serviço privilegiado",
+        "many": "acesso negado para {count} processos; ative o serviço privilegiado",
+        "other": "acesso negado para {count} processos; ative o serviço privilegiado"
       },
       "failed": {
         "one": "Não foi possível aplicar a {count} processo; verifique o status do serviço privilegiado e salve as regras novamente",
@@ -520,7 +520,6 @@
     "current": "Versão atual {version} · {build}",
     "detail": {
       "ready": "A instalação requer permissão de administrador. O Argus será fechado durante a instalação e reiniciado automaticamente ao concluir.",
-      "portable": "A versão portátil não atualiza automaticamente. Baixe a nova versão na página de lançamentos.",
       "downloaded": "Baixado {received} de {source}.",
       "downloadedOf": "Baixado {received} de {total} de {source}.",
       "checked": "Última verificação: {time}.",
@@ -603,6 +602,7 @@
     },
     "community": {
       "title": "Feedback e comunidade",
+      "groupTitle": "Grupo do QQ (chinês)",
       "desc": "Entre no grupo do QQ {group} para relatar problemas, sugerir recursos ou trocar experiências com outros usuários (em chinês).",
       "join": "Entrar no grupo do QQ",
       "copy": "Copiar número do grupo",
@@ -622,7 +622,6 @@
     },
     "notices": {
       "title": "Componentes de terceiros",
-      "desc": "Componentes de código aberto incluídos no Argus, com suas licenças e avisos de direitos autorais.",
       "view": "Ver avisos",
       "dialog": "Avisos de componentes de terceiros"
     },
@@ -657,18 +656,26 @@
       "paused": "Amostragem pausada",
       "sensorReadings": "Status dos sensores no instantâneo",
       "row": "{name}: {value}"
+    },
+    "discord": {
+      "title": "Servidor oficial do Discord",
+      "join": "Entrar no servidor",
+      "link": "link de convite do Discord"
     }
   },
   "sensors": {
     "title": "Sensores do kernel",
-    "desc": "Lê a temperatura da CPU, as frequências e tensões por núcleo, os limites de potência e a velocidade das ventoinhas da placa-mãe. Ative o serviço privilegiado primeiro. Instalar, atualizar ou iniciar o driver PawnIO requer permissão de administrador. Desativar esta opção interrompe a coleta de sensores do kernel pelo Argus e mantém o driver instalado.",
+    "desc": "Lê temperatura da CPU, frequências e tensão por núcleo, limites de energia e ventoinhas da placa-mãe (requer o driver PawnIO; desativar mantém o driver instalado).",
     "off": "Desativado; os sensores do Windows continuam disponíveis.",
+    "resume": "A instalação do PawnIO está incompleta. Outros aplicativos também podem perder leituras. Após reiniciar o Windows, ative os sensores do kernel novamente.",
     "driver": "Site do PawnIO",
+    "repair": "Reparar driver",
     "preparing": "Preparando o driver. Conclua a solicitação de permissão de administrador, se exibida; a primeira instalação requer o download de arquivos.",
-    "needService": "Instale primeiro o serviço privilegiado e depois ative esta opção."
+    "needService": "Instale primeiro o serviço privilegiado e depois ative esta opção.",
+    "driverUnavailable": "Driver PawnIO indisponível ou inacessível. Clique em “Reparar driver” para verificar novamente, reinstalar ou iniciar o driver.",
+    "moduleRejected": "O PawnIO rejeitou o módulo de sensor. Clique em “Reparar driver” para verificar ou atualizar o driver oficial."
   },
   "administrator": {
-    "development": "A autorização persistente de administrador não está disponível no modo de recarga rápida de desenvolvimento. Use uma compilação de lançamento.",
     "title": "Executar como administrador",
     "allow": "Permitir execução como administrador",
     "desc": "Autorize uma vez para executar o Argus como administrador na inicialização do sistema, por atalhos e pelos pontos de entrada do Gerenciador de Tarefas.",
@@ -679,8 +686,7 @@
     "currentAdmin": "Processo atual: administrador",
     "currentStandard": "Processo atual: permissões padrão",
     "restart": "O Argus será reiniciado após a alteração, mantendo configurações e histórico.",
-    "afterOnboarding": "Após autorizar, continue o guia de boas-vindas. O Argus será reiniciado com as permissões selecionadas ao final.",
-    "standardAccount": "Esta conta não possui privilégios de administrador, portanto a inicialização automática como administrador não está disponível. O serviço privilegiado pode realizar as ações administrativas suportadas."
+    "afterOnboarding": "Após autorizar, continue o guia de boas-vindas. O Argus será reiniciado com as permissões selecionadas ao final."
   },
   "appearance": {
     "scaleTitle": "Escala da interface",
@@ -743,9 +749,7 @@
     }
   },
   "fonts": {
-    "interfaceDesc": "Escolha a fonte para o texto da interface. Ela entra em vigor ao clicar em “Aplicar”.",
     "monoDesc": "Escolha a fonte para caminhos, linhas de comando e endereços de rede. Apenas fontes monoespaçadas são listadas.",
-    "taskbarDesc": "Escolha a fonte para o texto do monitor da barra de tarefas. Ela entra em vigor ao clicar em “Aplicar”.",
     "search": "Pesquisar fontes",
     "loading": "Lendo fontes instaladas…",
     "noMatch": "Nenhuma fonte correspondente",
@@ -767,7 +771,7 @@
   "transfer": {
     "title": "Arquivo de configuração",
     "desc": "Exporta as configurações e preferências da interface para um arquivo para importar em outro computador ou após reinstalar. O Argus será reiniciado após a importação.",
-    "excluded": "Não inclui o histórico gravado, a inicialização ao entrar, a execução como administrador, os sensores do kernel, o acesso de IA, a pasta de histórico, a aceleração de hardware e a seleção de placa gráfica, nem a posição na tela da janela e do monitor da área de trabalho.",
+    "excluded": "Não inclui histórico nem itens específicos deste computador (inicialização ao entrar, permissões, acesso de IA, GPU, pastas e posições das janelas).",
     "export": "Exportar…",
     "import": "Importar…",
     "filter": "Configuração do Argus",
@@ -788,5 +792,8 @@
       "apply": "Não foi possível importar a configuração: {error}",
       "restart": "A configuração foi importada, mas não foi possível reiniciar o Argus: {error}"
     }
+  },
+  "confirmEnd": {
+    "title": "Confirmar antes de finalizar uma tarefa"
   }
 }

@@ -67,8 +67,8 @@ Times are medians on an idle PC, from the mouse click (for a cold start, from la
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-en-dark.svg"><img src="../docs/images/features/processes-en-light.svg" width="390" alt="The Processes page switches from the apps view to the process tree; a search for code then leaves Visual Studio Code and its child processes"></picture><br><b>Processes</b>: browse by app, process tree, or list; search, sort, and end a whole tree. Select multiple processes to end them or change their priority together. Programs that appear to leak handles or processes are marked.</td>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-en-dark.svg"><img src="../docs/images/features/performance-en-light.svg" width="390" alt="The Performance page shows CPU utilization, speed, temperature, and power, with a chart for each P-core and E-core"></picture><br><b>Performance</b>: per-core CPU load, speed, temperature, and power, plus memory, disks (including health and SMART attributes), network, and GPU</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-en-dark.svg"><img src="../docs/images/features/processes-en-light.svg" width="390" alt="The Processes page switches from the apps view to the process tree; a search for code then leaves Visual Studio Code and its child processes"></picture><br><b>Processes</b>: browse by app, process tree, or list; search, sort, and end a whole tree. Select multiple processes to end them or change priority together, choose CPU cores, inspect handles, modules, and threads, and spot suspected resource leaks.</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-en-dark.svg"><img src="../docs/images/features/performance-en-light.svg" width="390" alt="The Performance page shows CPU utilization, speed, temperature, and power, with a chart for each P-core and E-core"></picture><br><b>Performance</b>: per-core CPU load, speed, temperature, and power, network throughput, plus memory, disk (SMART), and GPU details</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/history-en-dark.svg"><img src="../docs/images/features/history-en-light.svg" width="390" alt="On the History page, 3 days is chosen from the time range list, then two periods on the chart are clicked in turn, and the busiest processes in each are listed below"></picture><br><b>History</b>: choose a time range and click any moment on the chart to see the busiest processes at that time</td>
@@ -90,7 +90,7 @@ Times are medians on an idle PC, from the mouse click (for a cold start, from la
 </tr>
 <tr>
 <td width="50%" valign="top"><b>Task Manager replacement</b><br>Can <a href="../docs-en/architecture/task-manager.md">replace Windows Task Manager</a> and open on <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd>; runs new tasks and restarts Windows Explorer. Run new task offers five choices under Run as.</td>
-<td width="50%" valign="top"><b>Look and languages</b><br>Mica backdrop, following the system accent color and light or dark theme; 11 interface languages</td>
+<td width="50%" valign="top"><b>Look and languages</b><br>Mica backdrop, following the system accent color and light or dark theme; 14 interface languages</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>In-app updates</b><br>Stable and Beta channels, background downloads, and release notes in the app</td>
@@ -98,30 +98,7 @@ Times are medians on an idle PC, from the mouse click (for a cold start, from la
 </tr>
 </table>
 
-<details>
-<summary><b>Adding Argus to an AI client</b></summary>
-
-Turn on **Allow AI clients** in the **AI access** group of Settings, then add Argus in either of these ways:
-
-- **Let the AI client do it**: click **Copy instruction** on the **Let the AI client set it up** card and send the instruction to an AI client that can run commands or edit files, such as a coding assistant; the client adds Argus to its own MCP configuration.
-- **Add it by hand**: click **Copy configuration** on the **Client setup** card and merge it into the AI client's MCP configuration file. It looks like the example below; the program path is the one shown on the card.
-
-```json
-{
-  "mcpServers": {
-    "argus": {
-      "command": "C:\\Program Files\\Argus\\argus.exe",
-      "args": ["--mcp"]
-    }
-  }
-}
-```
-
-AI clients can only read data: they cannot end processes or change settings, and they are not given command lines, window titles, account names, network connections or addresses. An AI client may send query results to the model service it uses, so check its privacy terms before turning this on. See [AI access](../docs-en/guide/settings/ai-access.md) for details.
-
-</details>
-
-<sub>Owing to the space and image formats a README allows, the demos above are simplified redrawings of the Argus interface with sample processes and data. They are for reference only; the application itself is authoritative. Try the full interactive interface and guided tour right in your browser on the [official website](https://argustask.com/en/) — no installation required.</sub>
+<sub>The demos above are illustrative animations; try the live interactive interface on the [official website](https://argustask.com/en/).</sub>
 
 ## 📦 Download
 
@@ -142,7 +119,7 @@ See [compatibility](../docs-en/guide/hardware-data.md#system-compatibility) for 
 | --- | --- |
 | Switch pages | <kbd>Ctrl</kbd>+<kbd>1</kbd> … <kbd>Ctrl</kbd>+<kbd>9</kbd> |
 | Next / previous page | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> |
-| Search processes | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
+| Search the current page | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
 | Temporarily pause updates | Hold <kbd>Ctrl</kbd>; release to resume (Processes and Performance) |
 | Open details | <kbd>Enter</kbd> |
 | End task | <kbd>Alt</kbd>+<kbd>E</kbd> or <kbd>Delete</kbd> (<kbd>Shift</kbd>+<kbd>Delete</kbd> skips the confirmation) |
@@ -166,16 +143,16 @@ Official documentation is available in English (`docs-en/`) and Chinese (`docs/`
 
 ## 💬 Community
 
-[![GitHub Discussions](https://img.shields.io/badge/GitHub-Discussions-181717?logo=github&logoColor=white)](https://github.com/Ray-lea/Argus/discussions) [![QQ group 453803497](https://img.shields.io/badge/QQ%20group-453803497-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/97YqJAQRNK) [![Telegram channel @argustask](https://img.shields.io/badge/Telegram-%40argustask-26A5E4?logo=telegram&logoColor=white)](https://t.me/argustask)
+[![GitHub Discussions](https://img.shields.io/badge/GitHub-Discussions-181717?logo=github&logoColor=white)](https://github.com/Ray-lea/Argus/discussions) [![Official Discord server](https://img.shields.io/badge/Discord-Argus-5865F2?logo=discord&logoColor=white)](https://discord.gg/DUJzvrTNDq) [![QQ group 453803497](https://img.shields.io/badge/QQ%20group-453803497-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/97YqJAQRNK) [![Telegram channel @argustask](https://img.shields.io/badge/Telegram-%40argustask-26A5E4?logo=telegram&logoColor=white)](https://t.me/argustask)
 
-Ask usage questions in [GitHub Discussions](https://github.com/Ray-lea/Argus/discussions/categories/q-a). Join the Chinese-speaking QQ group to report problems, suggest features, or share experiences with other users. The Telegram channel posts release updates and project news. Both are also accessible from Argus via About → Join QQ group and About → Join channel.
+Ask usage questions in [GitHub Discussions](https://github.com/Ray-lea/Argus/discussions/categories/q-a). Join the [official Discord server](https://discord.gg/DUJzvrTNDq) or the Chinese-speaking QQ group to report problems, suggest features, or share experiences with other users. The Telegram channel posts release updates and project news. All three are also accessible from Argus under About (Join server, Join QQ group, and Join channel).
 
 ## 🔧 Build from source
 
 Prerequisites:
 
 - Rust `stable-x86_64-pc-windows-msvc` or `stable-aarch64-pc-windows-msvc` toolchain (1.100.0 or later)
-- Node.js 26.x from 26.13.1 (24.x LTS from 24.22.3 is also supported) and pnpm 12.26.0
+- Node.js 26.x from 26.15.0 (24.x LTS from 24.24.0 is also supported) and pnpm 12.29.0
 - Visual Studio Build Tools ("Desktop development with C++" workload)
 
 Run the following commands in PowerShell from the repository root:

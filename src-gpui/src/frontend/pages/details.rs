@@ -11,22 +11,28 @@ use std::hash::{Hash, Hasher};
 mod picked;
 mod sheet;
 
+/// Move the divider within the pane's padding for the first half. Then
+/// smoothly accelerate the slide without a discontinuity in velocity.
+pub(super) fn close_progress(t: f32) -> f32 {
+    let slide = (2. * t - 1.).max(0.);
+    0.04 * t + 0.96 * slide * slide * (3. - 2. * slide)
+}
+
 impl Desktop {
     /// Whether the process page shows its details pane now.
     pub(in crate::frontend) fn details_shown(&self) -> bool {
         match self.process.details_mode {
             DetailsMode::Open => true,
-            DetailsMode::Closed => false,
-            DetailsMode::Auto => self
-                .process
-                .selected
-                .get(&Page::Processes)
-                .is_some_and(|key| !key.is_empty()),
+            DetailsMode::Closed => self
+                .details_visible_key()
+                .is_some_and(|key| self.process.details_peek.as_deref() == Some(key)),
+            DetailsMode::Auto => self.details_visible_key().is_some(),
         }
     }
     /// Sets when the details pane shows, and keeps the choice.
     pub(in crate::frontend) fn set_details_mode(&mut self, mode: DetailsMode) {
         self.process.details_mode = mode;
+        self.process.details_peek = None;
         self.prefs.set("detailsPanel", mode.key());
     }
     /// The details button's menu: each mode, the current one checked.
@@ -47,11 +53,12 @@ impl Desktop {
             .collect();
         self.open_popup(items, window, cx);
     }
-    /// A row asked for its details: a hidden pane opens and stays open. The
-    /// automatic pane shows them already, the row being selected.
-    pub(in crate::frontend) fn reveal_details(&mut self) {
-        if self.process.details_mode == DetailsMode::Closed {
-            self.set_details_mode(DetailsMode::Open);
+    /// Row `key` asked for its details. A hidden pane shows them while that
+    /// row stays selected and hides again after, keeping the saved mode
+    /// (issue #551); the other modes show them already, the row being selected.
+    pub(in crate::frontend) fn reveal_details(&mut self, key: &str) {
+        if self.process.details_mode == DetailsMode::Closed && !key.is_empty() {
+            self.process.details_peek = Some(key.to_owned());
         }
     }
 }
@@ -99,16 +106,15 @@ const FACT_NAME_SHARE: f32 = 0.4;
 const KEY_STEP: f32 = 16.;
 /// Largest share of the window the pane takes.
 const WINDOW_SHARE: f32 = 0.45;
-/// The overview tips' text (`.overview-tips`).
+/// Overview tip text size and line height.
 const TIP_SIZE: f32 = 12.;
 const TIP_LINE_HEIGHT: f32 = 1.5;
 /// The tips' heading row: 6 px above and below one line of tip text, the
 /// same space the tips keep between themselves.
 const TIP_HEADING_HEIGHT: f32 = 30.;
-/// The toolbar's panel button drawn in a tip (`.overview-key`): its box, the
-/// margin on either side, its glyph, how far below its top its baseline lies
-/// (the bottom of the glyph, centred inside the 1 px border), and how far that
-/// sits below the text's baseline (`vertical-align: -4px`).
+/// Inline panel-button badge drawn inside the overview tip: its box, horizontal
+/// margin, glyph size, baseline offset from top (bottom of the glyph centred
+/// inside the 1 px border), and drop below the surrounding text baseline.
 const KEY_WIDTH: f32 = 20.;
 const KEY_HEIGHT: f32 = 18.;
 const KEY_MARGIN: f32 = 2.;
@@ -165,7 +171,18 @@ impl Desktop {
             window.request_animation_frame();
         }
         let progress = ease_out()(entering);
-        let offset = point(pane - width + px((1. - progress) * 24.), px(0.));
+        let delta = pane - width;
+        // The spacer draws the moving separator. Use the first 12 px of
+        // the 16 px inset before shifting text or live charts, so a quick
+        // double click can reverse the movement without moving their pixels.
+        let clip_left = if self.process.closing_details.is_some() {
+            // The spacer already paints the separator at zero displacement.
+            delta.max(px(1.))
+        } else {
+            delta.min(px(0.))
+        };
+        let inset = delta.min(clip_left).clamp(px(0.), px(12.));
+        let offset = point(delta - inset + px((1. - progress) * 24.), px(0.));
         {
             let mut motion = self.charts.pane_motion.borrow_mut();
             motion.offset = offset;
@@ -176,7 +193,6 @@ impl Desktop {
             StyleRefinement::default().w(pane).h_full(),
             cx,
         );
-        let wider = (width - pane).max(px(0.));
         let motion = self.charts.pane_motion.clone();
         super::super::shift::clipped(
             super::super::shift::shifted(
@@ -192,15 +208,15 @@ impl Desktop {
                     // clips are their frames, which move with the pane.
                     .on_prepaint(move |bounds, _, _| {
                         motion.borrow_mut().clip = Some(Bounds::new(
-                            point(bounds.left() - wider, bounds.top()),
-                            size(bounds.size.width + wider, bounds.size.height),
+                            point(bounds.left() + clip_left, bounds.top()),
+                            size(bounds.size.width - clip_left, bounds.size.height),
                         ));
                     })
                     .child(region),
                 offset,
                 progress,
             ),
-            -wider,
+            clip_left,
             px(0.),
         )
         .into_any_element()
@@ -289,14 +305,9 @@ impl Desktop {
             if !picked.is_empty() {
                 ExtraCounters::processes(pids(&mut picked.iter().flat_map(|row| row.members())))
             } else {
-                let key = self
-                    .process
-                    .selected
-                    .get(&Page::Processes)
-                    .cloned()
-                    .unwrap_or_default();
                 ExtraCounters::processes(
-                    self.details_pick(&key)
+                    self.details_target()
+                        .and_then(|key| self.details_pick(key))
                         .map(|picked| pids(&mut picked.members.into_iter()))
                         .unwrap_or_default(),
                 )
@@ -350,11 +361,10 @@ impl Desktop {
     ) -> AnyElement {
         let p = self.nav.palette;
         let key = self
-            .process
-            .selected
-            .get(&Page::Processes)
-            .cloned()
-            .unwrap_or_default();
+            .details_target()
+            .or(self.process.closing_details.as_deref())
+            .unwrap_or_default()
+            .to_owned();
         let picked = self.details_pick(&key);
         let scroll = window
             .use_keyed_state("details-scroll", cx, |_, _| {
@@ -466,7 +476,12 @@ impl Desktop {
             .line_height(relative(1.4))
             .aria_label(label("shell.details.label"))
             .child(content)
-            .child(self.details_splitter(window, cx));
+            .child(self.details_splitter(window, cx))
+            // The outgoing content is visual only. Its controls still have
+            // their original hit boxes while the pane slides away.
+            .when(self.process_focus().is_none() && !key.is_empty(), |d| {
+                d.child(div().absolute().inset_0().occlude())
+            });
         // Its entrance is drawn around the region (`details_pane`).
         panel.into_any_element()
     }
@@ -572,6 +587,14 @@ impl Desktop {
                 process.name,
                 tr!("details.group.count", count = picked.members.len())
             )
+        } else if let Some(role) = process
+            .subprocess
+            .as_deref()
+            .filter(|s| s.work_units.is_empty())
+            .and_then(|s| s.role)
+            .and_then(model::subprocess_role_text)
+        {
+            format!("{} · {role}", process.name)
         } else {
             process.name.to_string()
         });
@@ -713,6 +736,17 @@ impl Desktop {
             body = body
                 .child(self.details_section_title(tr!("details.services", count = hosted.len())))
                 .child(self.details_services(&hosted, cx));
+        }
+        if !picked.group
+            && let Some(units) = process
+                .subprocess
+                .as_deref()
+                .map(|s| s.work_units.as_slice())
+                .filter(|u| !u.is_empty())
+        {
+            body = body
+                .child(self.details_section_title(tr!("details.tasks", count = units.len())))
+                .child(self.details_tasks(units));
         }
 
         let sheet = self.details_sheet(picked, info);
@@ -990,6 +1024,25 @@ impl Desktop {
         list.into_any_element()
     }
 
+    fn details_tasks(&self, units: &[argus_core::WorkUnit]) -> AnyElement {
+        let p = self.nav.palette;
+        let mut list = div().flex().flex_col().gap(px(2.));
+        for unit in units {
+            list = list.child(
+                div()
+                    .w_full()
+                    .px(px(8.))
+                    .py(px(3.))
+                    .rounded(px(4.))
+                    .text_size(theme::font(13.))
+                    .line_height(relative(1.4))
+                    .text_color(p.ink)
+                    .child(unit.title.to_string()),
+            );
+        }
+        list.into_any_element()
+    }
+
     /// An app group's processes, busiest first; a click opens one on its own.
     fn details_members(
         &self,
@@ -1015,8 +1068,31 @@ impl Desktop {
         let mut list = div().flex().flex_col().gap(px(2.)).font_features(tabular());
         for member in sorted {
             let pid = member.pid;
-            let tip = tr!("details.group.open", pid = pid);
+            let pid_text = format!("{} {pid}", label("processes.column.pid.label"));
+            let sub = model::subprocess_label(member);
+            let open_tip = tr!("details.group.open", pid = pid);
+            let tip = match &sub {
+                Some(sub) => format!("{sub} · {open_tip}"),
+                None => open_tip,
+            };
             let target = json!({"pid": pid, "createTime": member.create_time.0});
+            let lead = match sub {
+                Some(sub) => div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .items_baseline()
+                    .gap(px(6.))
+                    .child(div().flex_1().min_w_0().truncate().child(sub))
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .text_size(theme::font(12.))
+                            .text_color(p.faint)
+                            .child(pid_text),
+                    ),
+                None => div().flex_1().min_w_0().overflow_hidden().child(pid_text),
+            };
             list = list.child(
                 Button::new(SharedString::from(format!(
                     "group-member-{}",
@@ -1033,13 +1109,7 @@ impl Desktop {
                 .hover(move |style| style.bg(p.hover))
                 .accessibility_label(tip.clone())
                 .tooltip(move |window, cx| widgets::tooltip(tip.clone(), window, cx))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .overflow_hidden()
-                        .child(format!("{} {pid}", label("processes.column.pid.label"))),
-                )
+                .child(lead)
                 .child(
                     div()
                         .w(px(56.))
@@ -1620,8 +1690,8 @@ impl Desktop {
         body.into_any_element()
     }
 
-    /// The second tip, with the toolbar's panel button set in the sentence
-    /// like the interface's inline `.overview-key`.
+    /// The second tip, with the toolbar's panel button rendered inline inside
+    /// the sentence.
     fn overview_close_tip(&self) -> AnyElement {
         let p = self.nav.palette;
         const MARK: char = '\u{FFFC}';
@@ -1661,13 +1731,11 @@ impl Desktop {
             return false;
         }
         use std::hash::{Hash, Hasher};
-        let key = self
-            .process
-            .selected
-            .get(&Page::Processes)
-            .cloned()
-            .unwrap_or_default();
-        if self.details_pick(&key).is_some() {
+        if self
+            .details_target()
+            .and_then(|key| self.details_pick(key))
+            .is_some()
+        {
             return true;
         }
         let mut digest = std::collections::hash_map::DefaultHasher::new();
@@ -1940,7 +2008,7 @@ fn tabular() -> FontFeatures {
     FontFeatures(Arc::new(vec![("tnum".into(), 1)]))
 }
 
-/// The theme's decelerating curve (`--ease-out`).
+/// The theme's decelerating easing curve (`ease-out` token in `theme.json`).
 fn ease_out() -> impl Fn(f32) -> f32 {
     let curve = theme::design()["light"]["ease-out"]
         .as_str()
@@ -2044,6 +2112,16 @@ mod tests {
 
     const MB: f64 = 1_048_576.;
     const GB: f64 = 1_073_741_824.;
+
+    #[test]
+    fn closing_starts_at_once_and_a_fast_reversal_stays_in_the_padding() {
+        let step = super::close_progress;
+        assert_eq!(step(0.), 0.);
+        assert!(step(1. / 22.) > 0.);
+        assert!(step(0.5) * super::Desktop::DETAILS_MAX_WIDTH <= 12.);
+        assert_eq!(step(1.), 1.);
+        assert!((1..=100).all(|i| step(i as f32 / 100.) > step((i - 1) as f32 / 100.)));
+    }
 
     #[test]
     fn rates_match_the_table_formats() {

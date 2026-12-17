@@ -33,6 +33,8 @@ use crate::frame_clock::{FrameDemand, FrameWake};
 use crate::*;
 use gpui::*;
 
+#[path = "popup_size.rs"]
+mod popup_size;
 #[path = "task_dialog.rs"]
 mod task_dialog;
 
@@ -66,6 +68,8 @@ pub struct WindowsWindowState {
     /// A client size already applied and painted on `WM_NCCALCSIZE`, before
     /// the system resized the window; its `WM_SIZE` has nothing left to do.
     pub(crate) presized: Cell<Option<Size<DevicePixels>>>,
+    pub(crate) pending_resize: Cell<Option<Size<DevicePixels>>>,
+    pub(crate) last_maximized: Cell<bool>,
 
     pub callbacks: Callbacks,
     pub frame_signal: Arc<PlatformFrameSignal>,
@@ -118,6 +122,7 @@ pub struct WindowsWindowState {
 
 pub(crate) struct WindowsWindowInner {
     pub(crate) hwnd: HWND,
+    destroyed: Cell<bool>,
     pub(crate) dialog_owner: Rc<crate::dialog::DialogOwner>,
     drop_target_helper: IDropTargetHelper,
     pub(crate) state: WindowsWindowState,
@@ -197,6 +202,8 @@ impl WindowsWindowState {
             zoom: Cell::new(1.),
             restore_from_minimized: Cell::new(restore_from_minimized),
             presized: Cell::new(None),
+            pending_resize: Cell::new(None),
+            last_maximized: Cell::new(false),
             min_size,
             callbacks,
             frame_signal: Arc::new(PlatformFrameSignal::new()),
@@ -322,6 +329,7 @@ impl WindowsWindowInner {
 
         Ok(Rc::new(Self {
             hwnd,
+            destroyed: Cell::new(false),
             dialog_owner: crate::dialog::DialogOwner::new(hwnd),
             drop_target_helper: context.drop_target_helper.clone(),
             state,
@@ -564,6 +572,12 @@ impl WindowsWindow {
         .or_else(WindowsDisplay::primary_monitor)
         .context("failed to find any monitor")?;
         let appearance = system_appearance().unwrap_or_default();
+        let (initial_width, initial_height) = popup_size::creation_size(
+            &params.kind,
+            params.show,
+            params.bounds.size,
+            display.scale_factor(),
+        );
         let mut context = WindowCreateContext {
             inner: None,
             handle,
@@ -600,8 +614,8 @@ impl WindowsWindow {
                     dwstyle,
                     CW_USEDEFAULT,
                     CW_USEDEFAULT,
-                    CW_USEDEFAULT,
-                    CW_USEDEFAULT,
+                    initial_width,
+                    initial_height,
                     parent_hwnd,
                     None,
                     Some(hinstance.into()),
@@ -623,6 +637,10 @@ impl WindowsWindow {
         let this = context.inner.take().transpose()?;
         let hwnd = creation_result?;
         let this = this.unwrap();
+        let destroy_on_error = gpui_util::defer(|| destroy_window(hwnd));
+        if params.kind == WindowKind::PopUp {
+            this.state.renderer.borrow().prepare_popup_atlas();
+        }
 
         register_drag_drop(&this)?;
         set_non_rude_hwnd(hwnd, true);
@@ -643,6 +661,7 @@ impl WindowsWindow {
             }));
         }
 
+        destroy_on_error.abort();
         Ok(Self(this))
     }
 }
@@ -665,6 +684,9 @@ impl rwh::HasDisplayHandle for WindowsWindow {
 
 impl Drop for WindowsWindow {
     fn drop(&mut self) {
+        if self.0.destroyed.get() {
+            return;
+        }
         self.0.dialog_owner.close();
         unsafe { ShowWindowAsync(self.0.hwnd, SW_HIDE).ok().log_err() };
         // `DestroyWindow` below sends `WM_SHOWWINDOW`; without a callback the
@@ -676,10 +698,8 @@ impl Drop for WindowsWindow {
             .executor
             .spawn(async move {
                 this.dialog_owner.when_idle().await;
-                let handle = this.hwnd;
-                unsafe {
-                    RevokeDragDrop(handle).log_err();
-                    DestroyWindow(handle).log_err();
+                if !this.destroyed.get() {
+                    destroy_window(this.hwnd);
                 }
             })
             .detach();
@@ -1179,7 +1199,18 @@ impl PlatformWindow for WindowsWindow {
     }
 
     fn draw(&self, scene: &Scene) {
+        crate::memory_stats::draw();
         let mut renderer = self.state.renderer.borrow_mut();
+        if let Some(size) = self.state.pending_resize.take()
+            && let Err(err) = renderer.resize(size)
+        {
+            log::error!("Failed to resize renderer, invalidating devices: {err}");
+            self.state
+                .invalidate_devices
+                .store(true, std::sync::atomic::Ordering::Release);
+            self.state.frame_demand.request();
+            return;
+        }
         // Display-change broadcasts can arrive inside a renderer COM call.
         if self.state.chart_display_dirty.replace(false) {
             renderer.chart_display_changed();
@@ -1627,6 +1658,7 @@ unsafe extern "system" fn window_procedure(
     wparam: WPARAM,
     lparam: LPARAM,
 ) -> LRESULT {
+    let _work = crate::ui_activity::window_dispatch(msg);
     if msg == WM_NCCREATE {
         let window_params = unsafe { &*(lparam.0 as *const CREATESTRUCTW) };
         let window_creation_context = window_params.lpCreateParams as *mut WindowCreateContext;
@@ -1652,6 +1684,7 @@ unsafe extern "system" fn window_procedure(
     let inner = unsafe { &*ptr };
     let result = if let Some(inner) = inner.upgrade() {
         if msg == WM_NCDESTROY {
+            inner.destroyed.set(true);
             inner.dialog_owner.close();
         }
         inner.handle_msg(hwnd, msg, wparam, lparam)

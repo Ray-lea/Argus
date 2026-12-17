@@ -50,8 +50,24 @@ test("a raised revision clears that kind's files once", () => {
   try {
     const id = `${release}.devbuild.abc`;
     const profile = developmentProfile(id, env, release);
-    const days = ["2026-11-20.hist", "2026-11-20.proc", "2026-11-20.roll", "2026-11-20.idx", "2026-11-20.measure", "2026-11-12.merge-tmp"];
-    const watch = ["process-watch.jsonl", "program-watch.v1.bin"];
+    const days = [
+      "2026-11-20.hist",
+      "2026-11-20.proc",
+      "2026-11-20.roll",
+      "2026-11-20.idx",
+      "2026-11-20.tail",
+      "2026-11-20.tail1",
+      "2026-11-20.tail.bad",
+      "2026-11-20.tail1.bad",
+      "2026-11-20.measure",
+      "2026-11-12.merge-tmp",
+    ];
+    const watch = [
+      "process-watch.jsonl",
+      "program-watch.v1.bin",
+      "program-watch.v2.bin",
+      "program-watch.v2.upgrade-tmp",
+    ];
     const kept = ["notes.txt", "2026-11-20.hist.bak", ".argus-history-maintenance.lock"];
     files(profile.history, [...days, ...watch, ...kept]);
     mkdirSync(join(profile.history, "2026-11-21.hist"));

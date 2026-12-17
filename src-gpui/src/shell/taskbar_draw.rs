@@ -19,6 +19,9 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use windows::Win32::Graphics::DirectWrite::*;
 use windows::core::{BOOL, HSTRING, IUnknown, Interface, Ref, implement};
 
+mod masks;
+use masks::{Mask, RunMasks};
+
 const MAX_PAINTER_WIDTHS: usize = 512;
 
 fn width_cache_key(size: i32, value: bool, text: &str) -> u64 {
@@ -121,6 +124,12 @@ impl Colors {
     fn paint(&self, paint: Paint) -> Rgb {
         match paint {
             Paint::Ink => self.ink,
+            Paint::Monochrome => hex(if self.light { 0x000000 } else { 0xffffff }),
+            Paint::Custom([r, g, b]) => [
+                f32::from(r) / 255.,
+                f32::from(g) / 255.,
+                f32::from(b) / 255.,
+            ],
             Paint::High => self.high,
             Paint::Critical => self.critical,
             Paint::Tone(tone) => self.tone(tone),
@@ -143,8 +152,11 @@ pub(super) fn rounded(x: f32, y: f32, rect: [f32; 4], radius: f32) -> f32 {
     let radius = radius.min(hw).min(hh).max(0.);
     let qx = (x - (left + hw)).abs() - (hw - radius);
     let qy = (y - (top + hh)).abs() - (hh - radius);
-    let outside = (qx.max(0.).powi(2) + qy.max(0.).powi(2)).sqrt();
-    let distance = outside + qx.max(qy).min(0.) - radius;
+    let distance = if qx > 0. && qy > 0. {
+        (qx * qx + qy * qy).sqrt()
+    } else {
+        qx.max(qy)
+    } - radius;
     (0.5 - distance).clamp(0., 1.)
 }
 
@@ -381,12 +393,22 @@ fn sparkline(
         let cx = x as f32 + 0.5;
         let curve = at(cx);
         let slope = at(cx + 0.5) - at(cx - 0.5);
-        for y in (rect[1]).max(0)..(rect[3]).min(height) {
+        let norm = (1. + slope * slope).sqrt();
+        // Only a band along the line needs both coverage calculations.
+        let margin = 1.15 * norm + 0.5;
+        let start = rect[1].max(0);
+        let end = rect[3].min(height);
+        let first = start.max((curve - margin).floor() as i32);
+        let solid = (curve + margin).ceil() as i32;
+        for y in first..end.min(solid) {
             let cy = y as f32 + 0.5;
             let pixel = &mut pixels[(y * width + x) as usize];
             blend(pixel, color, fill * (cy - curve + 0.5).clamp(0., 1.));
-            let distance = (cy - curve).abs() / (1. + slope * slope).sqrt();
+            let distance = (cy - curve).abs() / norm;
             blend(pixel, color, line * (1.15 - distance).clamp(0., 1.));
+        }
+        for y in solid.max(start)..end {
+            blend(&mut pixels[(y * width + x) as usize], color, fill);
         }
     }
 }
@@ -447,7 +469,7 @@ pub(crate) fn text_image(text: &str, family: &str, size: f32, color: Rgb) -> Opt
                 if painters.len() >= 2 {
                     painters.remove(0);
                 }
-                painters.push(Painter::new(size.round() as i32, &chosen)?);
+                painters.push(Painter::new(size.round() as i32, &chosen, 0)?);
                 painters.len() - 1
             }
         };
@@ -469,10 +491,11 @@ pub(crate) struct Painter {
     formats: RefCell<HashMap<(u32, bool), IDWriteTextFormat>>,
     /// Cached `Fonts::width` measurements keyed by `(size, value, text)` hash.
     widths: RefCell<HashMap<u64, (i32, bool, String, i32)>>,
+    masks: RefCell<RunMasks>,
     typography: IDWriteTypography,
     /// The capitals' height per pixel of size.
     cap: f32,
-    value_weight: f32,
+    pub font_weight: u16,
     /// The display's alpha correction, as the interface applies it.
     gamma: [f32; 4],
     contrast: f32,
@@ -489,11 +512,7 @@ impl Painter {
     /// A painter for labels `font` pixels high, set in the family `chosen`
     /// when the system has it and it can show the readings, else in the
     /// default (`FAMILIES`).
-    pub fn new(font: i32, chosen: &str) -> Option<Self> {
-        Self::with_weight(font, chosen, VALUE_WEIGHT)
-    }
-
-    fn with_weight(font: i32, chosen: &str, value_weight: f32) -> Option<Self> {
+    pub fn new(font: i32, chosen: &str, font_weight: u16) -> Option<Self> {
         unsafe {
             let factory: IDWriteFactory3 = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED).ok()?;
             let params: IDWriteRenderingParams1 =
@@ -560,9 +579,10 @@ impl Painter {
                 locale_tag,
                 formats: RefCell::new(HashMap::new()),
                 widths: RefCell::new(HashMap::new()),
+                masks: RefCell::default(),
                 typography,
                 cap: f32::from(metrics.capHeight) / f32::from(metrics.designUnitsPerEm.max(1)),
-                value_weight,
+                font_weight,
                 gamma: gpui_kit::gpui::get_gamma_correction_ratios(params.GetGamma()),
                 contrast: params.GetGrayscaleEnhancedContrast(),
                 weights,
@@ -580,10 +600,10 @@ impl Painter {
         if let Some(format) = self.formats.borrow().get(&(size.to_bits(), value)) {
             return Some(format.clone());
         }
-        let weight = if value {
-            self.value_weight
-        } else {
-            NAME_WEIGHT
+        let weight = match self.font_weight {
+            0 if value => VALUE_WEIGHT,
+            0 => NAME_WEIGHT,
+            weight => f32::from(weight),
         };
         let format = unsafe {
             let format = self
@@ -635,42 +655,28 @@ impl Painter {
         }
     }
 
-    /// Draws `text` into premultiplied `pixels`, `width` × `height`, its
-    /// baseline starting at `origin`.
-    #[allow(clippy::too_many_arguments)]
-    fn draw(
+    fn rasterize(
         &self,
-        pixels: &mut [[f32; 4]],
+        layout: &IDWriteTextLayout,
+        mask: &mut Mask,
         samples: &mut Vec<u8>,
-        width: i32,
-        height: i32,
-        text: &str,
-        size: f32,
-        value: bool,
         origin: [f32; 2],
-        color: Rgb,
-        alpha: f32,
-    ) {
-        let Some(layout) = self.text(text, size, value) else {
-            return;
-        };
+    ) -> bool {
         let mut target = Target {
             painter: self,
-            pixels,
+            mask,
             samples,
-            width,
-            height,
             baseline: origin[1],
-            color,
-            alpha,
         };
         unsafe {
-            let _ = layout.Draw(
-                Some((&raw mut target).cast::<std::ffi::c_void>().cast_const()),
-                &self.renderer,
-                origin[0],
-                origin[1],
-            );
+            layout
+                .Draw(
+                    Some((&raw mut target).cast::<std::ffi::c_void>().cast_const()),
+                    &self.renderer,
+                    origin[0],
+                    origin[1],
+                )
+                .is_ok()
         }
     }
 
@@ -693,19 +699,9 @@ impl Painter {
         // On a whole row, as the interface places its glyphs.
         let origin = [pad, (pad + line[0].baseline).round()];
         let mut pixels = vec![[0f32; 4]; (width * height) as usize];
-        let mut samples = Vec::new();
-        self.draw(
-            &mut pixels,
-            &mut samples,
-            width,
-            height,
-            text,
-            size,
-            false,
-            origin,
-            color,
-            1.,
-        );
+        let mut mask = Mask::default();
+        self.rasterize(&layout, &mut mask, &mut Vec::new(), origin);
+        mask.paint(self, &mut pixels, width, color, 1.);
         let byte = |v: f32| (v.clamp(0., 1.) * 255. + 0.5) as u8;
         Some(TextImage {
             width: width as u32,
@@ -805,20 +801,13 @@ impl Painter {
             );
         }
         let mark = layout.more.as_ref().map(|more| &more.run);
-        for run in layout.runs.iter().chain(mark) {
-            self.draw(
-                &mut scratch.pixels,
-                &mut scratch.samples,
-                width,
-                height,
-                &run.text,
-                run.size as f32,
-                run.value,
-                [run.x as f32, run.baseline as f32],
-                colors.paint(run.paint),
-                colors.shade(run.shade),
-            );
-        }
+        self.masks.borrow_mut().paint(
+            self,
+            layout.runs.iter().chain(mark),
+            scratch,
+            width,
+            &colors,
+        );
         // The monitor's opacity scales its premultiplied text and tiles in
         // step; the hover fill underneath keeps the taskbar's own strength,
         // and every pixel keeps a trace of alpha for pointer hit-testing.
@@ -854,11 +843,14 @@ impl Painter {
         } else if scratch.backdrop.capacity() > 0 {
             scratch.backdrop = Vec::new();
         }
-        bytes.clear();
-        bytes.reserve(len * 4);
-        for &[r, g, b, a] in &scratch.pixels {
+        bytes.resize(len * 4, 0);
+        for (dst, &[r, g, b, a]) in bytes.as_chunks_mut::<4>().0.iter_mut().zip(&scratch.pixels) {
             let byte = |v: f32| (v.clamp(0., 1.) * 255. + 0.5) as u8;
-            bytes.extend([byte(b), byte(g), byte(r), byte(a).max(1)]);
+            *dst = if a == 0. {
+                [0, 0, 0, 1]
+            } else {
+                [byte(b), byte(g), byte(r), byte(a).max(1)]
+            };
         }
         true
     }
@@ -932,14 +924,10 @@ fn apply_alpha_correction(alpha: f32, brightness: f32, gamma_ratios: [f32; 4]) -
 /// Where one run's glyphs go while DirectWrite hands them over.
 struct Target<'a> {
     painter: &'a Painter,
-    pixels: &'a mut [[f32; 4]],
+    mask: &'a mut Mask,
     samples: &'a mut Vec<u8>,
-    width: i32,
-    height: i32,
     /// The row's baseline, pixels from the image's top.
     baseline: f32,
-    color: Rgb,
-    alpha: f32,
 }
 
 impl Target<'_> {
@@ -1005,42 +993,8 @@ impl Target<'_> {
         self.samples.clear();
         self.samples.resize((columns * rows) as usize * stride, 0);
         unsafe { analysis.CreateAlphaTexture(texture, &bounds, self.samples)? };
-        let [wr, wg, wb] = self.painter.weights;
-        let brightness = color_brightness(self.color);
-        let contrast = light_on_dark_contrast(self.painter.contrast, brightness);
-        for row in 0..rows {
-            let y = bounds.top + row;
-            if y < 0 || y >= self.height {
-                continue;
-            }
-            for column in 0..columns {
-                let x = bounds.left + column;
-                if x < 0 || x >= self.width {
-                    continue;
-                }
-                let at = (row * columns + column) as usize * stride;
-                let coverage = if stride == 3 {
-                    ((wr * u16::from(self.samples[at])
-                        + wg * u16::from(self.samples[at + 1])
-                        + wb * u16::from(self.samples[at + 2])
-                        + 128)
-                        >> 8) as f32
-                        / 255.
-                } else {
-                    f32::from(self.samples[at]) / 255.
-                };
-                if coverage <= 0. {
-                    continue;
-                }
-                let corrected = apply_alpha_correction(
-                    enhance_contrast(coverage, contrast),
-                    brightness,
-                    self.painter.gamma,
-                );
-                let pixel = &mut self.pixels[(y * self.width + x) as usize];
-                blend(pixel, self.color, corrected.clamp(0., 1.) * self.alpha);
-            }
-        }
+        self.mask
+            .record(bounds, self.samples, stride, self.painter.weights);
         Ok(())
     }
 }
@@ -1143,6 +1097,25 @@ mod tests {
     use argus_view_logic::heat::Level;
 
     #[test]
+    fn font_weight_applies_to_names_and_values() {
+        let Some(default) = Painter::new(16, "", 0) else {
+            return;
+        };
+        let weights = |painter: &Painter| {
+            [false, true]
+                .map(|value| unsafe { painter.format(16.0, value).unwrap().GetFontWeight().0 })
+        };
+        assert_eq!(weights(&default), [400, 500]);
+        for weight in argus_core::monitors::TASKBAR_FONT_WEIGHTS
+            .into_iter()
+            .filter(|&weight| weight != 0)
+        {
+            let painter = Painter::new(16, "", weight).unwrap();
+            assert_eq!(weights(&painter), [i32::from(weight); 2]);
+        }
+    }
+
+    #[test]
     fn joined_parts_fill_as_one_shape_with_round_corners() {
         let white = [1., 1., 1.];
         let (width, height) = (48, 24);
@@ -1201,24 +1174,57 @@ mod tests {
         }
     }
 
+    #[test]
+    fn cached_glyphs_match_fresh_text_after_layout_and_theme_changes() {
+        let Some(painter) = Painter::new(16, "", 0) else {
+            return;
+        };
+        let mut layout = lay_out(
+            &[rates("11 MB/s", "0 B/s")],
+            60,
+            1.25,
+            look(Style::Curves),
+            &painter,
+            None,
+        );
+        assert!(layout.runs.len() >= 2);
+        layout.runs[0].text = "文 A ↓".into();
+        for (index, light) in [false, true, true, false].into_iter().enumerate() {
+            if index == 2 {
+                layout.runs[1].text = "4.7".into();
+                layout.runs[0].x = -2;
+            }
+            if index == 3 {
+                layout.runs[0].baseline += 1;
+                layout.runs[1].size += 1;
+                layout.runs[1].value = !layout.runs[1].value;
+            }
+            let fresh = Painter::new(16, "", painter.font_weight)
+                .unwrap()
+                .paint(&layout, light, None, 1.25);
+            assert!(painter.paint(&layout, light, None, 1.25) == fresh);
+            assert!(painter.paint(&layout, light, None, 1.25) == fresh);
+        }
+    }
+
     /// The chosen family sets the text (Consolas: narrow and wide letters of
     /// one advance); one the system lacks, or a symbol font, gives way to the
     /// default.
     #[test]
     fn text_is_set_in_the_chosen_family_or_else_the_default() {
-        let Some(usual) = Painter::new(16, "") else {
+        let Some(usual) = Painter::new(16, "", 0) else {
             return;
         };
         let widths =
             |painter: &Painter| ["iiii", "MMMM"].map(|text| painter.width(text, 16, false));
         let [narrow, wide] = widths(&usual);
         assert!(narrow < wide, "{narrow} {wide}");
-        let mono = Painter::new(16, " Consolas ").unwrap();
+        let mono = Painter::new(16, " Consolas ", 0).unwrap();
         assert_eq!(mono.chosen, "Consolas");
         let [narrow, wide] = widths(&mono);
         assert_eq!(narrow, wide);
         for missing in ["Contoso Sans", "Wingdings"] {
-            let painter = Painter::new(16, missing).unwrap();
+            let painter = Painter::new(16, missing, 0).unwrap();
             assert_eq!(painter.chosen, missing);
             assert_eq!(widths(&painter), widths(&usual), "{missing}");
         }
@@ -1226,7 +1232,7 @@ mod tests {
 
     #[test]
     fn text_shows_in_its_runs_and_the_rest_keeps_a_trace_of_alpha() {
-        let Some(painter) = Painter::new(16, "") else {
+        let Some(painter) = Painter::new(16, "", 0) else {
             return;
         };
         let groups = vec![Group {
@@ -1378,7 +1384,7 @@ mod tests {
             ),
             network,
         ];
-        let painter = Painter::new(15, "").unwrap();
+        let painter = Painter::new(15, "", 0).unwrap();
         let mut strips = Vec::new();
         for (height, style) in [48, 40].into_iter().flat_map(|height| {
             [

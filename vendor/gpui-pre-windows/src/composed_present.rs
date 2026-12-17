@@ -68,7 +68,7 @@ impl DirectXRenderer {
             None => chart_composition::copy_scene(&flat.surface, devices, source, None)?,
         }
         flat.drawn = true;
-        unsafe { comp.comp_device.Commit()? };
+        crate::ui_activity::commit(|| unsafe { comp.comp_device.Commit() })?;
         self.note_presented();
         Ok(())
     }

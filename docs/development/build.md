@@ -60,20 +60,13 @@ GPUI 提供应用的 Windows manifest，声明普通权限、PerMonitorV2 DPI �
 
 开发配置对依赖、`argus`、`argus-view-logic` 与 `argus-core` 使用 `opt-level = 2`，兼顾表格滚动与采样性能。项目代码保留行号以供回溯。
 
-`cargo test` 继承开发配置，只有 `argus-view-logic` 的测试按 `opt-level = 0` 编译。
+`cargo test` 继承开发配置，其中 `argus`、`argus-core`、`argus-view-logic` 在测试配置下按 `opt-level = 0` 编译。第三方依赖仍按开发配置编译。运行开发实例用 `cargo build -p argus --bin argus` 的产物。
 
 开发构建的 DirectX 着色器启用优化并保留调试信息。性能对照使用发行构建，统一窗口尺寸、画质和显示条件。
 
 ## 界面逻辑的编译耗时
 
-界面中不依赖 GPUI 的逻辑在 `argus-view-logic`（见[原生界面](../architecture/frontend.md)），它的测试不经过界面 crate。
-
-以下耗时均为开发配置下改动一个函数体后的增量编译（i5-13500HX，机器上同时有其他编译）：
-
-- **测试编译**：函数在 `argus-view-logic` 中时，`cargo test -p argus-view-logic --lib --no-run` 约 4 秒。同样的改动在界面 crate 中时，`cargo test -p argus --lib --no-run` 约 22 秒。两者交替测量 4 对。
-- **开发构建**：函数在 `argus-view-logic` 中时，`cargo build -p argus` 约 15 秒，界面 crate 的增量编译几乎全部复用；同一函数在界面 crate 中时约 68 秒。
-
-单独构建 `argus-view-logic` 时，依赖按它自己的特性组合另编一份，首次约 2 分钟，之后复用。
+界面中不依赖 GPUI 的逻辑在 `argus-view-logic`（见[原生界面](../architecture/frontend.md)），它的测试不经过界面 crate。在 i5-13500HX 开发配置下改动单个函数体时，测试编译从约 22 秒（`argus`）降至约 4 秒（`argus-view-logic`），开发构建从约 68 秒降至约 15 秒；首次单独构建该 crate 的独立依赖约 2 分钟，之后复用。
 
 ## 构建目录与缓存
 
@@ -81,6 +74,25 @@ GPUI 提供应用的 Windows manifest，声明普通权限、PerMonitorV2 DPI �
 
 > [!IMPORTANT]
 > 更改链接器、`RUSTFLAGS` 或工具链会触发依赖重编译。
+
+## 回收旧缓存
+
+`node scripts/build-cache.mjs` 预览各目录可回收的构建单元和字节数。加 `--apply` 执行清理，可用 `--profile` 限定一个目录。
+
+| 配置 | 目录 | 默认预算 |
+| --- | --- | ---: |
+| `debug` | `target/debug` | 40 GiB |
+| `check` | `target/rust-analyzer/debug` | 48 GiB |
+| `quick` | `target/quick` | 12 GiB |
+| `release` | `target/release` | 16 GiB |
+
+本地 `pnpm verify` 包含 Rust 测试且所有检查通过时，以及用脚本删除工作树后，每个检出目录每天最多触发一次低优先级后台清理。CI 和设置了自定义 Cargo 输出目录环境变量的会话跳过自动清理。关闭自动清理和调整各项预算见[环境变量](environment.md#构建与发布)。
+
+脚本用 `rustc` 在临时目录中编译扫描工具。扫描范围为 Cargo 1.100 布局中可识别的构建单元和增量缓存。候选包括锁文件已移除的依赖版本、至少 7 天没有写入的旧编译器产物，以及同名 crate 最近 3 份以外的增量缓存。始终保留最近写入的编译器对应的在用依赖、构建脚本的增量缓存和最近 24 小时的文件。
+
+候选距上次写入满 14 天后回收。超过预算时，另按写入时间从早到晚回收其余候选。预算为软上限，按文件长度统计，硬链接等因素会影响实际释放空间。重新使用旧分支或旧工具链时可能需要重编。
+
+构建目录正在使用、缺少 Cargo 标记或锁文件时跳过。逐项取得 Cargo 的文件锁并复查候选，再移除内容未变的目录。编辑器可在编译结束后继续加载过程宏，因此保留含可执行文件或动态库的整个构建单元。工作树、开发实例副本、配置目录顶层的程序和打包文件均保留。
 
 ## quick 构建
 
@@ -92,9 +104,7 @@ GPUI 提供应用的 Windows manifest，声明普通权限、PerMonitorV2 DPI �
 
 发行构建在任何改动之后都要对整个依赖图重新做 LTO，重编时间几乎全部花在这一步；`quick` 省去了它。
 
-改动一个界面源文件后，`quick` 重编约 1 分 40 秒，发行构建约 7 分 30 秒。全新构建分别约 8.5 分钟与 16 分钟（i5-13500HX，编译以低于正常的优先级运行，机器同时有其他负载）。
-
-改用 thin LTO 时重编仍需 3–4 分钟，因此没有采用。
+改动一个界面源文件后（i5-13500HX），`quick` 重编约 1 分 40 秒，发行构建约 7 分 30 秒（thin LTO 仍需 3–4 分钟故未采用）；全新构建分别约 8.5 分钟与 16 分钟。
 
 ### 适用场合
 
@@ -121,10 +131,6 @@ GPUI 提供应用的 Windows manifest，声明普通权限、PerMonitorV2 DPI �
 
 工作树位于仓库目录之内，沿用该目录的 rustup override。不带 `--branch` 时，工作树停在指定的提交上，默认为 `HEAD`。
 
-`--seed quick`（或 `debug`、`release`）把主工作区该配置下已编译的依赖复制过去。新工作树的首次构建只需重新编译工作区自己的 crate、vendored GPUI 和依赖它的组件库。
+`--seed quick`（或 `debug`、`release`）按新工作树的 `Cargo.lock` 中的包名筛选主工作区已编译的注册表和 Git 依赖。复制时保留文件时间，两个工作树各自写入独立副本。工作区自己的 crate、vendored GPUI 和增量缓存留给新工作树生成，依赖本地包的组件库也会重新编译。
 
-`quick` 配置下，复制约 3.4 GB，用时十几秒，首次构建约 3 分 20 秒；不复制时约 8.5 分钟（i5-13500HX，编译以低于正常的优先级运行，机器同时有其他负载）。
-
-## 依赖与版本号
-
-修改依赖后，运行 `node scripts/notices.mjs`。版本号仅由 `pnpm release` 修改。
+`quick` 配置下，复制约 3.4 GB，首次构建从约 8.5 分钟缩短至约 3 分 20 秒（i5-13500HX）。

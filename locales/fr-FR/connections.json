@@ -58,9 +58,7 @@
   "close": {
     "failed": "Impossible de fermer la connexion {local} → {remote}. {error}",
     "error": {
-      "accessDenied": "Accès refusé. Activez le service privilégié dans les paramètres ou exécutez Argus en tant qu’administrateur.",
-      "accessDeniedPrivileged": "Windows a refusé l’opération, même avec les droits d’administrateur.",
-      "serviceOutdated": "Accès refusé. La version du service privilégié est incompatible ; mettez le service à jour et réessayez."
+      "accessDeniedPrivileged": "Windows a refusé l’opération, même avec les droits d’administrateur."
     }
   }
 }

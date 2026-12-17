@@ -13,6 +13,10 @@ pub(in crate::frontend) use raster::{
 pub(in crate::frontend) use rate::{
     RateScale, ceiling as rate_ceiling, label as rate_ceiling_label,
 };
+pub(super) fn retained(cx: &App) -> [argus_core::diagnostics::memory::Estimate; 2] {
+    [sprites::retained_sparks(), raster::retained_rasters(cx)]
+}
+
 pub(super) fn raster_metrics() -> (u64, u64, usize) {
     raster::metrics()
 }
@@ -996,6 +1000,9 @@ impl Render for ChartLayer {
                     let now = clock.end(Instant::now());
                     let mut elements = Vec::new();
                     let active = active.borrow();
+                    if clock.mode == motion::Mode::Off && !active.is_empty() {
+                        window.mark_sample_only_charts();
+                    }
                     let dense_grid = active.len() >= 32;
                     let large_chart_layer = cfg!(target_os = "windows") && {
                         let area: f32 = active
@@ -2239,50 +2246,66 @@ fn curve_at(points: &[(f64, Option<f64>)], at: f64) -> Option<f64> {
     }
     let (before, after) = (known(right - 1)?, known(right)?);
     // Tangents depend only on neighbouring slopes, so four points reproduce the run's.
-    let first = right.checked_sub(2).and_then(known);
-    let mut window = Vec::with_capacity(4);
-    window.extend(first);
-    window.push(before);
-    window.push(after);
-    window.extend(known(right + 1));
-    let tangent = curve_tangents(&window);
-    let offset = usize::from(first.is_some());
-    let span = (after.0 - before.0).max(f64::EPSILON);
+    let middle = Slope::between(before, after);
+    let left = right
+        .checked_sub(2)
+        .and_then(known)
+        .map_or(middle.value, |p| Slope::between(p, before).tangent(middle));
+    let right = known(right + 1).map_or(middle.value, |p| middle.tangent(Slope::between(after, p)));
+    let span = middle.span;
     let t = ((at - before.0) / span).clamp(0., 1.);
     let (t2, t3) = (t * t, t * t * t);
     Some(
         (2. * t3 - 3. * t2 + 1.) * before.1
-            + (t3 - 2. * t2 + t) * span * tangent[offset]
+            + (t3 - 2. * t2 + t) * span * left
             + (-2. * t3 + 3. * t2) * after.1
-            + (t3 - t2) * span * tangent[offset + 1],
+            + (t3 - t2) * span * right,
     )
 }
-// Shape-preserving Hermite interpolation is prepared only when samples change.
-// Native plot paths keep the original timestamps and never bridge unknown runs.
-fn curve_tangents(points: &[(f64, f64)]) -> Vec<f64> {
-    if points.len() < 2 {
-        return vec![0.; points.len()];
-    }
-    let spans = points
-        .windows(2)
-        .map(|pair| (pair[1].0 - pair[0].0).max(f64::EPSILON))
-        .collect::<Vec<_>>();
-    let slopes = points
-        .windows(2)
-        .zip(&spans)
-        .map(|(pair, span)| (pair[1].1 - pair[0].1) / span)
-        .collect::<Vec<_>>();
-    let mut tangent = vec![0.; points.len()];
-    tangent[0] = slopes[0];
-    tangent[points.len() - 1] = slopes[slopes.len() - 1];
-    for index in 1..points.len() - 1 {
-        if slopes[index - 1] * slopes[index] > 0. {
-            let left = 2. * spans[index] + spans[index - 1];
-            let right = spans[index] + 2. * spans[index - 1];
-            tangent[index] = (left + right) / (left / slopes[index - 1] + right / slopes[index]);
+
+#[derive(Clone, Copy)]
+struct Slope {
+    span: f64,
+    value: f64,
+}
+
+impl Slope {
+    fn between(a: (f64, f64), b: (f64, f64)) -> Self {
+        let span = (b.0 - a.0).max(f64::EPSILON);
+        Self {
+            span,
+            value: (b.1 - a.1) / span,
         }
     }
-    tangent
+
+    fn tangent(self, next: Self) -> f64 {
+        if self.value * next.value > 0. {
+            let left = 2. * next.span + self.span;
+            let right = next.span + 2. * self.span;
+            (left + right) / (left / self.value + right / next.value)
+        } else {
+            0.
+        }
+    }
+}
+
+/// Both Hermite tangents per segment. The next slope suffices to finish
+/// the current segment, including on a long, unevenly sampled curve.
+fn curve_tangents(points: &[(f64, f64)]) -> impl Iterator<Item = (f64, f64)> {
+    let mut slopes = points
+        .windows(2)
+        .map(|p| Slope::between(p[0], p[1]))
+        .peekable();
+    let mut previous = None;
+    std::iter::from_fn(move || {
+        let slope = slopes.next()?;
+        let left = previous.unwrap_or(slope.value);
+        let right = slopes
+            .peek()
+            .map_or(slope.value, |&next| slope.tangent(next));
+        previous = Some(right);
+        Some((left, right))
+    })
 }
 
 #[cfg(test)]
@@ -2290,14 +2313,13 @@ fn smooth_run(points: &[(f64, f64)]) -> Vec<(f64, f64)> {
     if points.len() < 2 {
         return points.to_vec();
     }
-    let tangent = curve_tangents(points);
     let spans = points
         .windows(2)
         .map(|pair| pair[1].0 - pair[0].0)
         .collect::<Vec<_>>();
     let subdivisions = 12;
     let mut geometry = Vec::with_capacity((points.len() - 1) * subdivisions + 1);
-    for index in 0..points.len() - 1 {
+    for (index, (left, right)) in curve_tangents(points).enumerate() {
         let (x, y) = points[index];
         let (end_x, end_y) = points[index + 1];
         for step in 0..subdivisions {
@@ -2305,9 +2327,9 @@ fn smooth_run(points: &[(f64, f64)]) -> Vec<(f64, f64)> {
             let t2 = t * t;
             let t3 = t2 * t;
             let value = (2. * t3 - 3. * t2 + 1.) * y
-                + (t3 - 2. * t2 + t) * spans[index] * tangent[index]
+                + (t3 - 2. * t2 + t) * spans[index] * left
                 + (-2. * t3 + 3. * t2) * end_y
-                + (t3 - t2) * spans[index] * tangent[index + 1];
+                + (t3 - t2) * spans[index] * right;
             geometry.push((x + (end_x - x) * t, value.clamp(y.min(end_y), y.max(end_y))));
         }
     }
@@ -2465,12 +2487,21 @@ mod tests {
     }
     #[test]
     fn smoothing_preserves_peaks_and_uneven_sample_times() {
-        let points = [(0., 0.), (10., 100.), (37., 20.), (40., 20.), (100., 80.)];
+        let points = [
+            (0., 0.),
+            (3., 15.),
+            (10., 100.),
+            (37., 20.),
+            (40., 20.),
+            (100., 80.),
+        ];
+        let readings = points.map(|(at, value)| (at, Some(value)));
         let curve = smooth_run(&points);
         for point in points {
             assert!(curve.contains(&point));
         }
         for (at, value) in curve {
+            assert!((super::curve_at(&readings, at).unwrap() - value).abs() < 1e-8);
             let right = points.partition_point(|p| p.0 < at).min(points.len() - 1);
             let left = right.saturating_sub(1);
             assert!(value >= points[left].1.min(points[right].1) - 1e-8);

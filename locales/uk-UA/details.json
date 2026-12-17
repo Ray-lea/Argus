@@ -54,6 +54,7 @@
     "open": "Показати відомості про PID {pid}"
   },
   "services": "Запущені служби ({count})",
+  "tasks": "Завдання ({count})",
   "section": {
     "process": "Процес",
     "resources": "Ресурси",

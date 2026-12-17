@@ -3,6 +3,86 @@
 use super::*;
 
 #[test]
+fn popups_start_with_compact_pages_and_text_grows_on_demand() {
+    let Some(atlas) = create_atlas() else { return };
+    atlas.prepare_popup();
+    let mut lock = atlas.0.lock();
+    let backend = &mut lock.backend;
+    let tile = |side| Size {
+        width: DevicePixels(side),
+        height: DevicePixels(side),
+    };
+    for kind in [AtlasTextureKind::Monochrome, AtlasTextureKind::Subpixel] {
+        let first = backend.allocate(tile(24), kind).unwrap();
+        let page = backend.texture(first.texture_id).unwrap();
+        assert_eq!(page.allocator.size(), etagere::Size::new(512, 512));
+        let another = backend.allocate(tile(24), kind).unwrap();
+        assert_eq!(first.texture_id, another.texture_id);
+        let overflow = backend.allocate(tile(512), kind).unwrap();
+        let page = backend.texture(overflow.texture_id).unwrap();
+        assert_eq!(page.allocator.size(), etagere::Size::new(1024, 1024));
+    }
+}
+
+#[test]
+fn table_windows_keep_text_together() {
+    let Some(atlas) = create_atlas() else { return };
+    let tile = Size {
+        width: DevicePixels(24),
+        height: DevicePixels(24),
+    };
+    for kind in [AtlasTextureKind::Monochrome, AtlasTextureKind::Subpixel] {
+        let first = atlas.0.lock().backend.allocate(tile, kind).unwrap();
+        let mut lock = atlas.0.lock();
+        let other = lock.backend.allocate(tile, kind).unwrap();
+        assert_eq!(first.texture_id, other.texture_id);
+        let page = lock.backend.texture(first.texture_id).unwrap();
+        assert_eq!(page.allocator.size(), etagere::Size::new(1024, 1024));
+    }
+}
+
+#[test]
+fn popup_previews_share_an_icon_page_but_wide_images_stay_separate() {
+    let Some(atlas) = create_atlas() else { return };
+    atlas.prepare_popup();
+    let size = |width, height| Size {
+        width: DevicePixels(width),
+        height: DevicePixels(height),
+    };
+    let icon = insert_tile(&atlas, make_image_key(1), size(32, 32));
+    let preview = insert_tile(&atlas, make_image_key(2), size(360, 110));
+    let wide = insert_tile(&atlas, make_image_key(3), size(768, 110));
+    let next = insert_tile(&atlas, make_image_key(4), size(320, 110));
+    assert_eq!(icon.texture_id, preview.texture_id);
+    assert_ne!(wide.texture_id, icon.texture_id);
+    assert_eq!(next.texture_id, icon.texture_id);
+    let lock = atlas.0.lock();
+    assert_eq!(
+        lock.backend.texture(icon.texture_id).unwrap().bytes(),
+        1 << 20
+    );
+}
+
+#[test]
+fn small_icons_and_shared_chart_strips_do_not_keep_each_other_resident() {
+    let Some(atlas) = create_atlas() else { return };
+    let size = |width, height| Size {
+        width: DevicePixels(width),
+        height: DevicePixels(height),
+    };
+    let icon = insert_tile(&atlas, make_image_key(1), size(32, 32));
+    let chart = insert_tile(&atlas, make_image_key(2), size(360, 110));
+    let dot = insert_tile(&atlas, make_image_key(3), size(16, 16));
+    assert_ne!(chart.texture_id, icon.texture_id);
+    assert_eq!(dot.texture_id, icon.texture_id);
+    atlas.remove(&make_image_key(2));
+    let lock = atlas.0.lock();
+    let page = lock.backend.texture(icon.texture_id).unwrap();
+    assert_eq!(page.bytes(), 1 << 20);
+    assert!(lock.backend.texture(chart.texture_id).is_none());
+}
+
+#[test]
 fn chart_ink_extent_preserves_even_a_single_faint_texel() {
     let mut pixels = [0; 3 * 6 * 4];
     pixels[0] = 255; // Transparent RGB makes no contribution.

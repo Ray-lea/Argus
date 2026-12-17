@@ -6,7 +6,6 @@
   "browse": "浏览…",
   "administrator": "以管理员身份运行",
   "administratorHint": "启动前需经 Windows 授权。",
-  "standardHint": "新任务将以普通权限运行。",
   "run": "运行",
   "running": "正在启动…",
   "waiting": "正在等待 Windows 完成启动或授权。",
@@ -54,7 +53,6 @@
   },
   "allPrivileges": "启用全部特权",
   "allPrivilegesHint": "启用目标令牌中的全部系统特权（调试、备份、还原与取得所有权等）。",
-  "administratorReadyHint": "将以当前管理员权限直接启动。",
   "otherUser": {
     "user": "用户名",
     "userPlaceholder": "DOMAIN\\User 或本地用户名",
@@ -63,16 +61,12 @@
     "passwordPlaceholder": "账户密码（无密码可留空）",
     "showPassword": "显示密码",
     "hidePassword": "隐藏密码",
-    "hint": "使用所填账户凭据在当前桌面启动。",
     "elevatedHint": "将以目标账户的管理员令牌启动；当前为标准权限时需先经 Windows 授权。"
   },
   "danger": {
-    "hint": "属于系统高危权限，单击“运行”后须先确认风险说明。",
+    "hint": "此身份可修改受保护的系统文件与注册表。",
     "title": "高危权限警告",
-    "intro": "任务将以所选身份和特权运行，可更改受保护的系统资源。错误操作可能损坏 Windows 或导致数据丢失。继续前请遵循以下准则：",
-    "rule1": "尊重他人隐私。",
-    "rule2": "执行前审慎核对命令与参数。",
-    "rule3": "权力越大，责任越大。",
+    "intro": "任务将以所选身份和特权运行，可修改受保护的系统文件与注册表。错误操作可能损坏 Windows 或导致数据丢失，请确认下方命令与参数无误后再继续。",
     "identityWithPrivileges": "{identity} · 启用全部特权",
     "confirm": "知晓风险，继续运行"
   }

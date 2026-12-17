@@ -73,8 +73,8 @@ Los tiempos son medianas en un equipo inactivo, desde el clic (en un arranque en
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-es-dark.svg"><img src="../docs/images/features/processes-es-light.svg" width="390" alt="La página Procesos pasa de la vista de aplicaciones al árbol de procesos; después, una búsqueda de code deja Visual Studio Code y sus procesos secundarios"></picture><br><b>Procesos</b>: vistas por aplicación, árbol de procesos o lista; buscar, ordenar y finalizar árboles completos. Seleccione varios procesos para finalizarlos o cambiar su prioridad a la vez. Los programas que parecen tener fugas de identificadores o de procesos aparecen marcados.</td>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-es-dark.svg"><img src="../docs/images/features/performance-es-light.svg" width="390" alt="La página Rendimiento muestra el uso, la velocidad, la temperatura y la potencia de la CPU, con un gráfico por cada núcleo P y E"></picture><br><b>Rendimiento</b>: carga por núcleo, velocidad, temperatura y potencia de la CPU, además de memoria, discos (con su estado y atributos SMART), red y GPU</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-es-dark.svg"><img src="../docs/images/features/processes-es-light.svg" width="390" alt="La página Procesos pasa de la vista de aplicaciones al árbol de procesos; después, una búsqueda de code deja Visual Studio Code y sus procesos secundarios"></picture><br><b>Procesos</b>: vistas por aplicación, árbol de procesos o lista; buscar, ordenar y finalizar árboles completos. Permite finalizar varios procesos o cambiar su prioridad a la vez, elegir núcleos de CPU, inspeccionar identificadores, módulos e hilos, y detectar posibles fugas de recursos.</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-es-dark.svg"><img src="../docs/images/features/performance-es-light.svg" width="390" alt="La página Rendimiento muestra el uso, la velocidad, la temperatura y la potencia de la CPU, con un gráfico por cada núcleo P y E"></picture><br><b>Rendimiento</b>: carga por núcleo, velocidad, temperatura y potencia de la CPU, tráfico de red y detalles de memoria, discos (SMART) y GPU</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/history-es-dark.svg"><img src="../docs/images/features/history-es-light.svg" width="390" alt="En la página Historial se elige 3 días en la lista de intervalos y luego se hace clic en dos periodos del gráfico; debajo aparecen los procesos más ocupados de cada uno"></picture><br><b>Historial</b>: tras elegir un intervalo, al hacer clic en un momento del gráfico se muestran los procesos más ocupados</td>
@@ -96,7 +96,7 @@ Los tiempos son medianas en un equipo inactivo, desde el clic (en un arranque en
 </tr>
 <tr>
 <td width="50%" valign="top"><b>Sustitución del Administrador de tareas</b><br>Puede <a href="../docs-en/architecture/task-manager.md">sustituir el Administrador de tareas de Windows</a> —documentación en inglés— y abrirse con <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd>; ejecuta tareas nuevas y reinicia el Explorador de Windows. Ejecutar nueva tarea ofrece cinco opciones en «Ejecutar como».</td>
-<td width="50%" valign="top"><b>Aspecto e idiomas</b><br>Fondo Mica, color de énfasis y tema claro u oscuro según Windows; 11 idiomas de interfaz</td>
+<td width="50%" valign="top"><b>Aspecto e idiomas</b><br>Fondo Mica, color de énfasis y tema claro u oscuro según Windows; 14 idiomas de interfaz</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>Actualizaciones integradas</b><br>Canales Estable y Beta, descarga en segundo plano y notas de la versión en la aplicación</td>
@@ -104,30 +104,7 @@ Los tiempos son medianas en un equipo inactivo, desde el clic (en un arranque en
 </tr>
 </table>
 
-<details>
-<summary><b>Añadir Argus a un cliente de IA</b></summary>
-
-Active **Permitir clientes de IA** en el grupo **Acceso de IA** de la configuración y añada Argus de una de estas formas:
-
-- **Mediante el cliente de IA**: haga clic en **Copiar instrucción** en la tarjeta **Configuración por el cliente de IA** y envíe la instrucción a un cliente de IA que pueda ejecutar comandos o editar archivos, como un asistente de programación; el cliente añadirá Argus a su propia configuración de MCP.
-- **Manualmente**: haga clic en **Copiar configuración** en la tarjeta **Configuración del cliente** e incorpórela al archivo de configuración de MCP del cliente de IA. Es similar al ejemplo siguiente; la ruta del programa es la que muestra la tarjeta.
-
-```json
-{
-  "mcpServers": {
-    "argus": {
-      "command": "C:\\Program Files\\Argus\\argus.exe",
-      "args": ["--mcp"]
-    }
-  }
-}
-```
-
-Los clientes de IA solo pueden leer datos: no pueden finalizar procesos ni cambiar la configuración, y no reciben líneas de comandos, títulos de ventana, nombres de cuenta, conexiones de red ni direcciones. Un cliente de IA puede enviar los resultados de las consultas al servicio de modelos que utiliza; revise su política de privacidad antes de activar esta opción. Más información en [Acceso de IA](../docs-en/guide/settings/ai-access.md), en inglés.
-
-</details>
-
-<sub>Debido a las limitaciones de espacio y de formato de imagen de un README, las demostraciones anteriores son recreaciones simplificadas de la interfaz de Argus con procesos y datos de ejemplo. Son solo orientativas; la aplicación real es la referencia. Explore la interfaz interactiva y el recorrido de funciones en el [sitio oficial](https://argustask.com/es/) desde el navegador, sin instalar la aplicación.</sub>
+<sub>Las demostraciones anteriores son animaciones orientativas; pruebe la interfaz interactiva en el [sitio oficial](https://argustask.com/es/).</sub>
 
 <a id="download"></a>
 
@@ -154,7 +131,7 @@ Las versiones de Windows verificadas, las diferencias entre funciones y los perm
 | --- | --- |
 | Cambiar de página | <kbd>Ctrl</kbd>+<kbd>1</kbd> … <kbd>Ctrl</kbd>+<kbd>9</kbd> |
 | Página siguiente / anterior | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> |
-| Buscar procesos | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
+| Buscar en la página actual | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
 | Pausar temporalmente las actualizaciones | Mantener <kbd>Ctrl</kbd>; soltar para reanudar, en Procesos y Rendimiento |
 | Abrir detalles | <kbd>Enter</kbd> |
 | Finalizar tarea | <kbd>Alt</kbd>+<kbd>E</kbd> o <kbd>Delete</kbd>; <kbd>Shift</kbd>+<kbd>Delete</kbd> omite la confirmación |
@@ -182,9 +159,9 @@ Las guías detalladas están en inglés. La [documentación en línea](https://a
 
 ## 💬 Comunidad
 
-[![GitHub Discussions](https://img.shields.io/badge/GitHub-Discussions-181717?logo=github&logoColor=white)](https://github.com/Ray-lea/Argus/discussions) [![Grupo de QQ 453803497](https://img.shields.io/badge/QQ-453803497-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/97YqJAQRNK) [![Canal de Telegram @argustask](https://img.shields.io/badge/Telegram-%40argustask-26A5E4?logo=telegram&logoColor=white)](https://t.me/argustask)
+[![GitHub Discussions](https://img.shields.io/badge/GitHub-Discussions-181717?logo=github&logoColor=white)](https://github.com/Ray-lea/Argus/discussions) [![Servidor oficial de Discord](https://img.shields.io/badge/Discord-Argus-5865F2?logo=discord&logoColor=white)](https://discord.gg/DUJzvrTNDq) [![Grupo de QQ 453803497](https://img.shields.io/badge/QQ-453803497-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/97YqJAQRNK) [![Canal de Telegram @argustask](https://img.shields.io/badge/Telegram-%40argustask-26A5E4?logo=telegram&logoColor=white)](https://t.me/argustask)
 
-Las preguntas de uso pueden plantearse en [GitHub Discussions](https://github.com/Ray-lea/Argus/discussions/categories/q-a). El grupo de QQ, de habla china, permite comunicar problemas, proponer funciones y conversar con otros usuarios. El canal de Telegram publica novedades de las versiones y del proyecto. Ambos se abren también desde **Acerca de → Unirse al grupo de QQ** y **Acerca de → Unirse al canal** en Argus.
+Las preguntas de uso pueden plantearse en [GitHub Discussions](https://github.com/Ray-lea/Argus/discussions/categories/q-a). En el [servidor oficial de Discord](https://discord.gg/DUJzvrTNDq) y en el grupo de QQ (en chino) se pueden comunicar problemas, proponer funciones y conversar con otros usuarios. El canal de Telegram publica novedades de las versiones y del proyecto. Los tres están disponibles también en **Acerca de** dentro de Argus (**Unirse al servidor**, **Unirse al grupo de QQ** y **Unirse al canal**).
 
 <a id="build-from-source"></a>
 
@@ -193,7 +170,7 @@ Las preguntas de uso pueden plantearse en [GitHub Discussions](https://github.co
 Requisitos:
 
 - Cadena de herramientas Rust `stable-x86_64-pc-windows-msvc` o `stable-aarch64-pc-windows-msvc`, versión 1.100.0 o posterior.
-- Node.js 26.x desde 26.13.1, o 24.x LTS desde 24.22.3, y pnpm 12.26.0.
+- Node.js 26.x desde 26.15.0, o 24.x LTS desde 24.24.0, y pnpm 12.29.0.
 - Visual Studio Build Tools con la carga de trabajo de desarrollo de escritorio con C++.
 
 Ejecutar en PowerShell desde la raíz del repositorio:

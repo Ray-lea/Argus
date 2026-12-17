@@ -28,6 +28,8 @@
 
 计划任务将用户 SID 规范化为账户名后，校验仍按用户 SID 进行。裸账户名命中同名计算机或域对象时，使用查询返回的域限定账户名重新解析，并确认结果为用户账户。
 
+仅当账户名解析返回 `ERROR_NONE_MAPPED`（1332）时，从已注册任务的 XML 读取主体的 `UserId`。该值须为唯一且规范的用户 SID，并与授权账户的 SID 完全一致。其他解析错误仍按原错误码返回，已解析出的不同账户仍会被拒绝。
+
 ### 注册与校验的诊断
 
 授权助手在解析 Shell 文件夹之前初始化 COM 安全，采用 Packet Privacy 与 Impersonate，符合[任务计划程序初始化示例](https://learn.microsoft.com/en-us/windows/win32/taskschd/time-trigger-example--c---)。

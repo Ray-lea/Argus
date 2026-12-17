@@ -55,7 +55,6 @@
     }
   },
   "blocked": {
-    "managed": "Este aplicativo não permite alterações manuais nesta tarefa de inicialização.",
     "unavailable": "Não foi possível ler o estado desta tarefa de inicialização. Nenhuma alteração foi feita."
   },
   "stateUnavailable": "Indisponível",

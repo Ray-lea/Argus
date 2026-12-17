@@ -58,7 +58,7 @@ impl RecordGroups {
     pub(super) fn includes(self, key: &str) -> bool {
         match key {
             "cpuKernel" | "cpuClock" | "cpuPower" => self.cpu_extra,
-            "cpuTemp" | "cpuVoltage" => self.sensors,
+            "cpuTemp" | "cpuVoltage" | "memoryTemp" => self.sensors,
             "commitUsed" | "commitLimit" | "memCached" | "memCompressed" | "pagedPool"
             | "nonpagedPool" => self.memory_detail,
             "processes" | "threads" | "handles" => self.counts,
@@ -69,7 +69,10 @@ impl RecordGroups {
             }
             _ if key.starts_with("nic.") => self.nics,
             _ if key.starts_with("gpu.") => {
-                self.gpus && (self.sensors || !(key.ends_with(".temp") || key.ends_with(".fan")))
+                let sensor = [".temp", ".hotspot", ".memoryTemp", ".fan"]
+                    .iter()
+                    .any(|metric| key.ends_with(metric));
+                self.gpus && (self.sensors || !sensor)
             }
             _ => true,
         }
@@ -107,25 +110,22 @@ impl Default for Recording {
 impl Recording {
     pub(super) fn fallback_frame_bytes(self) -> u64 {
         let g = self.groups;
-        let system = 94
-            + 12 * u64::from(g.cpu_extra)
-            + 16 * u64::from(g.sensors)
-            + 48 * u64::from(g.memory_detail)
-            + 12 * u64::from(g.counts)
-            + 40 * u64::from(g.disks)
-            + 16 * u64::from(g.nics)
-            + 52 * u64::from(g.gpus)
-            + 8 * u64::from(g.battery_detail);
-        let process = 13
-            + 5 * u64::from(g.process_disk)
-            + 3 * u64::from(g.process_network)
-            + 7 * u64::from(g.process_gpu);
+        let system = 7
+            + 2 * u64::from(g.cpu_extra)
+            + 2 * u64::from(g.sensors)
+            + 3 * u64::from(g.memory_detail)
+            + u64::from(g.counts)
+            + 3 * u64::from(g.disks)
+            + 2 * u64::from(g.nics)
+            + 3 * u64::from(g.gpus)
+            + u64::from(g.battery_detail);
+        let process = 1 + u64::from(g.process_disk || g.process_network || g.process_gpu);
         system
             + process
                 * match self.processes {
-                    0 => 200,
-                    40 => 40,
-                    _ => 20,
+                    0 => 85,
+                    40 => 28,
+                    _ => 14,
                 }
     }
 }

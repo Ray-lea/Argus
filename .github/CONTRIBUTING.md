@@ -1,6 +1,6 @@
 # 参与贡献
 
-**简体中文** · [繁體中文](/.github/contributing/CONTRIBUTING.zh-TW.md) · [English](/.github/contributing/CONTRIBUTING.en.md) · [Español](/.github/contributing/CONTRIBUTING.es.md) · [Deutsch](/.github/contributing/CONTRIBUTING.de.md) · [日本語](/.github/contributing/CONTRIBUTING.ja.md) · [한국어](/.github/contributing/CONTRIBUTING.ko.md) · [Français](/.github/contributing/CONTRIBUTING.fr.md) · [Русский](/.github/contributing/CONTRIBUTING.ru.md)
+**简体中文** · [繁體中文](/.github/contributing/CONTRIBUTING.zh-TW.md) · [English](/.github/contributing/CONTRIBUTING.en.md) · [Español](/.github/contributing/CONTRIBUTING.es.md) · [Deutsch](/.github/contributing/CONTRIBUTING.de.md) · [日本語](/.github/contributing/CONTRIBUTING.ja.md) · [한국어](/.github/contributing/CONTRIBUTING.ko.md) · [Français](/.github/contributing/CONTRIBUTING.fr.md) · [Русский](/.github/contributing/CONTRIBUTING.ru.md) · [Türkçe](/.github/contributing/CONTRIBUTING.tr.md)
 
 感谢关注 Argus。提交问题和拉取请求之前，请先阅读本页。
 

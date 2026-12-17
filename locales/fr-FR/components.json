@@ -9,7 +9,7 @@
   "tray": {
     "icon": {
       "title": "Icône de la zone de notification",
-      "desc": "Tendance affiche les dernières mesures du CPU en colonnes, Part allume une grille de points selon l’utilisation actuelle et Chiffre affiche le pourcentage ; les trois passent à l’ambre ou au rouge selon les seuils d’utilisation du CPU, à l’ambre dès 80 % par défaut. Coureur fait courir le chat au rythme de l’utilisation du CPU et le colore selon la mémoire utilisée : ambre à partir de 70 %, rouge à partir de 90 %.",
+      "desc": "Tous les styles sauf l’icône de l’application reflètent l’utilisation du CPU en direct. Tendance, Part et Chiffre changent de couleur selon l’utilisation du CPU dans « Seuils » ; la couleur de Coureur indique la mémoire utilisée : ambre à partir de 70 %, rouge à partir de 90 %.",
       "logo": "Icône de l’application",
       "load": "Tendance",
       "share": "Part",
@@ -38,55 +38,31 @@
     },
     "hide": {
       "title": "Masquer l’icône de la zone de notification ?",
-      "intro": "Argus continue de s’exécuter en arrière-plan ; l’échantillonnage, l’historique et les règles se poursuivent normalement.",
-      "lost": "Indisponible tant que l’icône est masquée",
-      "icon": {
-        "title": "Icône de la zone de notification",
-        "desc": "Argus n’apparaît plus dans la zone de notification ; cliquer sur l’icône pour afficher ou masquer la fenêtre n’est plus possible."
-      },
-      "card": {
-        "title": "Carte au survol",
-        "desc": "Les mesures en temps réel affichées tant que le pointeur reste sur l’icône."
-      },
-      "panel": {
-        "title": "Panneau rapide",
-        "desc": "Mesures en temps réel, processus les plus actifs et actions courantes, ouverts par un clic droit sur l’icône."
-      },
-      "menu": {
-        "title": "Menu de l’icône",
-        "desc": "Actions courantes, ouvertes par un clic droit sur l’icône."
-      },
-      "notify": {
-        "title": "Notifications de nouvelle version",
-        "desc": "Aucune notification Windows n’est envoyée ; la fenêtre affiche l’avis à son ouverture."
-      },
-      "ways": "La fenêtre s’ouvre toujours par",
-      "way": {
-        "taskbar": "Clic sur le moniteur de barre des tâches",
-        "desktop": "Double-clic sur le moniteur de bureau",
-        "relaunch": "Nouveau lancement d’Argus"
-      },
-      "later": "L’icône peut être réaffichée à tout moment depuis la page Composants.",
-      "confirm": "Masquer l’icône"
+      "confirm": "Masquer l’icône",
+      "body": "Une fois masquée, relancez Argus pour rouvrir la fenêtre. L’échantillonnage et les règles continuent en arrière-plan.",
+      "toast": "Icône masquée. Vous pouvez la réafficher à tout moment dans Composants."
     }
   },
   "metrics": {
     "title": "Mesures affichées",
     "desc": "Faites glisser une catégorie ou une mesure pour changer l’ordre. Avec plusieurs GPU, disques ou adaptateurs réseau, les mesures peuvent être choisies pour chaque périphérique.",
-    "taskbarDesc": "Faites glisser une catégorie ou une mesure pour changer l’ordre. Avec plusieurs GPU, disques ou adaptateurs réseau, les mesures peuvent être choisies pour chaque périphérique. Pour renommer une mesure choisie dans la barre des tâches, placez le pointeur dessus et cliquez sur ⋯ à côté. Pour les débits disque et réseau, ⇅ intervertit les deux valeurs.",
+    "taskbarDesc": "Faites glisser les catégories ou mesures pour les réordonner ; survolez une mesure sélectionnée pour la renommer ou inverser lecture et écriture.",
     "group": {
       "cpu": "CPU",
       "memory": "Mémoire",
       "gpu": "GPU",
       "disk": "Disque",
       "network": "Réseau",
+      "board": "Carte mère",
       "other": "Autres"
     },
     "all": {
       "disk": "Disques (intelligent)",
       "diskDetail": "Débit total, activité/temp. max.",
       "network": "Tous les adaptateurs réseau",
-      "networkDetail": "Débit total"
+      "networkDetail": "Débit total",
+      "board": "Tous les ventilateurs de carte mère",
+      "boardDetail": "Vitesse la plus élevée"
     },
     "gpuMemory": "{memory} dédiés",
     "gpuMain": "{memory} · GPU par défaut",
@@ -201,11 +177,41 @@
     },
     "read": "L",
     "write": "É",
-    "onDevice": "{device} {metric}"
+    "onDevice": "{device} {metric}",
+    "gpuHotspot": {
+      "name": "Température du point chaud GPU",
+      "short": "Pt chaud",
+      "option": "Point chaud",
+      "tag": "Pt chaud"
+    },
+    "gpuMemoryTemperature": {
+      "name": "Température VRAM",
+      "short": "VRAM",
+      "option": "Température VRAM",
+      "tag": "Temp. VRAM"
+    },
+    "memoryTemperature": {
+      "name": "Température de la mémoire",
+      "short": "RAM",
+      "option": "Température"
+    },
+    "boardFan": {
+      "name": "Ventilateur de carte mère",
+      "numbered": "Vent. {index}",
+      "short": "Vent.",
+      "option": "Ventilateur"
+    }
   },
   "desktop": {
     "title": "Moniteur de bureau",
     "desc": "Affiche les mesures choisies dans une petite fenêtre sur le bureau. Double-cliquez pour ouvrir Argus et cliquez avec le bouton droit pour ouvrir le menu.",
+    "color": {
+      "title": "Couleur des valeurs",
+      "desc": "Couleur des valeurs à l’état normal ; change selon les seuils en cas de dépassement.",
+      "default": "Monochrome",
+      "custom": "Personnalisé",
+      "pick": "Couleur"
+    },
     "layout": {
       "title": "Disposition",
       "desc": "Un panneau empile les groupes de périphériques ; une bande les dispose horizontalement et passe à la ligne entre les groupes si la place manque.",
@@ -289,13 +295,22 @@
     },
     "color": {
       "title": "Couleur des valeurs",
-      "desc": "Dans Étiquettes, les valeurs prennent par défaut la couleur du texte de la barre, ou celle de l’appareil ; les valeurs élevées restent ambre, et les valeurs critiques rouges.",
-      "ink": "Unie",
-      "tone": "Couleur"
+      "desc": "Couleur des valeurs à l’état normal ; change selon les seuils en cas de dépassement.",
+      "ink": "Monochrome",
+      "tone": "Coloré",
+      "custom": "Personnalisé",
+      "pick": "Couleur"
+    },
+    "labelColor": {
+      "title": "Couleur des libellés",
+      "desc": "Couleur des libellés comme CPU, RAM et GPU. Les seuils ne changent pas leur couleur.",
+      "system": "Monochrome",
+      "device": "Coloré",
+      "custom": "Personnalisé",
+      "pick": "Couleur"
     },
     "size": {
       "title": "Taille du texte",
-      "desc": "Taille du texte, des tuiles de courbe et des capsules sur la barre des tâches, pour les quatre styles.",
       "small": "Petite",
       "medium": "Moyenne",
       "large": "Grande"
@@ -306,7 +321,6 @@
     },
     "format": {
       "title": "Format des valeurs",
-      "desc": "Façon dont le moniteur de barre des tâches écrit les valeurs ; le moniteur de bureau n’est pas modifié.",
       "standard": {
         "title": "Standard",
         "desc": "Comme sur le moniteur de bureau"
@@ -340,7 +354,6 @@
       },
       "percent": {
         "title": "Signe pour cent",
-        "desc": "Masqué, les pourcentages s’affichent comme de simples nombres.",
         "show": "Afficher",
         "hide": "Masquer"
       },
@@ -418,26 +431,31 @@
     },
     "font": {
       "title": "Police",
-      "desc": "Police du texte du moniteur de barre des tâches, distincte de la police de l’interface, pour les quatre styles. Les caractères absents de la police s’affichent avec les polices du système.",
       "unsuitable": "La police {name} ne peut pas afficher les mesures. La police par défaut est utilisée."
+    },
+    "fontWeight": {
+      "title": "Graisse du texte",
+      "desc": "Standard utilise des libellés de graisse normale et des valeurs de graisse moyenne. Gras s’applique à tout le texte du moniteur.",
+      "standard": "Standard",
+      "bold": "Gras"
     },
     "offset": {
       "title": "Décalage",
-      "trayDesc": "Espace entre le moniteur et la zone de notification, pour laisser de la place aux widgets que d’autres applications placent dans la barre des tâches ; mesuré à l’échelle 100 %.",
-      "startDesc": "Espace entre le moniteur et le bord gauche de la barre des tâches, pour laisser de la place aux widgets que d’autres applications y placent ; mesuré à l’échelle 100 %.",
-      "topDesc": "Espace entre le moniteur et le haut de la barre des tâches, pour laisser de la place aux widgets que d’autres applications y placent ; mesuré à l’échelle 100 %.",
+      "trayDesc": "Écart par rapport à la zone de notification (à 100 %) pour laisser place à d’autres widgets.",
+      "startDesc": "Écart par rapport au bord gauche de la barre des tâches (à 100 %) pour d’autres widgets.",
+      "topDesc": "Écart par rapport au haut de la barre des tâches (à 100 %) pour d’autres widgets.",
       "unit": "px",
       "pixels": "Pixels",
       "reset": "Rétablir",
-      "roomLeft": "Encore {count} px vers la gauche sans masquer de mesure ; le repère indique la position la plus éloignée.",
-      "roomRight": "Encore {count} px vers la droite sans masquer de mesure ; le repère indique la position la plus éloignée.",
-      "roomUp": "Encore {count} px vers le haut sans masquer de mesure ; le repère indique la position la plus éloignée.",
-      "roomDown": "Encore {count} px vers le bas sans masquer de mesure ; le repère indique la position la plus éloignée.",
+      "roomLeft": "Encore {count} px vers la gauche (le repère indique la limite où tout reste affiché).",
+      "roomRight": "Encore {count} px vers la droite (le repère indique la limite où tout reste affiché).",
+      "roomUp": "Encore {count} px vers le haut (le repère indique la limite où tout reste affiché).",
+      "roomDown": "Encore {count} px vers le bas (le repère indique la limite où tout reste affiché).",
       "farthest": "À la position la plus éloignée où toutes les mesures s’affichent.",
       "cut": {
-        "one": "Pas assez de place : {count} mesure n’est pas affichée et apparaît comme +{count} dans la barre des tâches.",
-        "many": "Pas assez de place : {count} mesures ne sont pas affichées et apparaissent comme +{count} dans la barre des tâches.",
-        "other": "Pas assez de place : {count} mesures ne sont pas affichées et apparaissent comme +{count} dans la barre des tâches."
+        "one": "Espace insuffisant : {count} mesure masquée (+{count}).",
+        "many": "Espace insuffisant : {count} mesures masquées (+{count}).",
+        "other": "Espace insuffisant : {count} mesures masquées (+{count})."
       },
       "unknown": "Une fois le moniteur de barre des tâches affiché, la position la plus éloignée où toutes les mesures s’affichent est indiquée ici."
     },
@@ -475,7 +493,7 @@
   },
   "thresholds": {
     "title": "Élevé et critique",
-    "desc": "Les valeurs passent à l’ambre au seuil Élevé et au rouge au seuil Critique, sur le moniteur de bureau comme sur celui de la barre des tâches ; l’icône de la zone de notification suit la ligne Utilisation du CPU. Durée : une valeur ne change de couleur qu’après avoir dépassé un seuil pendant ce temps, et reprend sa couleur une fois un peu en deçà.",
+    "desc": "Communs au moniteur de bureau et à celui de la barre des tâches ; l’icône de la zone de notification suit la ligne Utilisation du CPU, sauf Coureur. Les valeurs passent à l’ambre à « Élevé » et au rouge à « Critique » ; « Durée » fixe le temps de dépassement avant le changement de couleur.",
     "reading": "Mesure",
     "now": "Actuel",
     "high": "Élevé",
@@ -486,6 +504,6 @@
     "reported": "Auto",
     "reset": "Rétablir les valeurs par défaut",
     "resetAll": "Tout rétablir",
-    "note": "La température du disque suit la température d’alerte signalée par le disque, ou 70 °C à défaut ; la charge de la batterie ne compte que sur batterie ; les débits réseau n’ont pas de seuil sauf s’il est défini."
+    "note": "La température du disque utilise par défaut son seuil d’alerte (ou 70 °C) ; la batterie ne s’applique que sur batterie."
   }
 }

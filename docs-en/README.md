@@ -2,9 +2,7 @@
 
 This page is the index of all Argus documentation. New users can start with [Quick start](start/quick-start.md); see the [User guide](guide/README.md) for everyday use and the [Development guide](development/README.md) for contributing.
 
-This is the official English documentation (synced from the Chinese source before releases). For the Chinese source documentation, see [简体中文文档](../docs/README.md).
-
-Project overview and download links: [简体中文](../README.md) · [繁體中文](../readme/README.zh-TW.md) · [English](../readme/README.en.md) · [Español](../readme/README.es.md) · [Deutsch](../readme/README.de.md) · [日本語](../readme/README.ja.md) · [한국어](../readme/README.ko.md) · [Français](../readme/README.fr.md) · [Русский](../readme/README.ru.md).
+For the project overview and download links, see the [English README](../readme/README.en.md) (switch to other languages at the top); for the Chinese source documentation, see [简体中文文档](../docs/README.md).
 
 ## Getting started
 
@@ -17,12 +15,12 @@ Project overview and download links: [简体中文](../README.md) · [繁體中�
 
 - [Interface and navigation](guide/README.md): window layout, page overview, cross-page actions, keyboard shortcuts, and permissions
 - [Processes](guide/processes.md): views, grouping, columns, details, and process actions
-- [Performance](guide/performance.md): per-device charts, readings, and disk details
+- [Performance](guide/performance.md): per-device charts and readings, plus memory, disk, and GPU details
 - [Services and startup](guide/services.md): managing services and startup apps, column widths, and deletion
 - [Connections](guide/connections.md): TCP and UDP endpoints, closing connections, and grouping by app
 - [History](guide/history.md): recorded data, chart controls, storage location, and watching processes
 - [Background mode, tray, and shortcuts](guide/resident-mode.md): system tray, hover card, desktop monitor, and taskbar monitor
-- [Settings](guide/settings.md): layout and general behavior of the Settings page
+- [Settings](guide/settings.md): layout, search, general behavior, and importing or exporting settings
   - [Language and appearance](guide/settings/appearance.md): display language, regional format, theme, navigation bar, UI scaling, and Processes page display
   - [Startup and background](guide/settings/startup.md): launch at sign-in, default page, system tray, and Components entry
   - [Keyboard shortcuts](guide/settings/shortcuts.md): changing and disabling global shortcuts, key combination rules, and conflict notices
@@ -48,7 +46,7 @@ Project overview and download links: [简体中文](../README.md) · [繁體中�
   - [Probe commands and related tests](development/gpui/probe.md): window probe commands, UI platform tests, and utilities
   - [Vendored GPUI patches and upgrades](development/gpui/vendor.md): patch organization and scripts, fresh clones and switching machines, and upstream upgrades
 - [Performance measurement](development/performance.md): measurement conditions, window probe, and build comparisons
-  - [VM interaction comparison](development/performance/vm.md): comparing interaction latency between Argus and Windows Task Manager in a lab VM
+  - [Interaction latency comparison](development/performance/vm.md): comparing interaction latency between Argus and Windows Task Manager in a lab VM or on a physical machine
   - [Resource and stress testing](development/performance/stress.md): accelerated-clock resource tests, fault injection, and resource stress
   - [Frame trace and resource counters](development/performance/frame-trace.md): output format, frame trace, and diagnostic event fields
   - [UI comparison scenarios](development/performance/scenarios.md): `ui-smoke.mjs` options and drawing path comparisons

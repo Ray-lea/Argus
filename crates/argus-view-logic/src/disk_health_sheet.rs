@@ -3,7 +3,7 @@
 
 use argus_core::hardware::disk_details::{
     AtaHealth, AtaMetric, DiskCounter, DiskDetails, NvmeHealth, PcieLinkRate, SmartHealth,
-    SmartSource,
+    SmartSource, UsbLink, UsbSpeed,
 };
 use argus_core::tr;
 
@@ -173,6 +173,57 @@ pub fn sata_link(speed: Option<f32>) -> Option<String> {
     speed.map(|speed| format!("SATA {} Gb/s", f64::from(speed)))
 }
 
+/// The negotiated USB rate, and the fastest the device supports when it runs
+/// slower. A SuperSpeedPlus link names its USB 3.2 mode from its lanes; the
+/// hub tells only whether a device supports SuperSpeedPlus, not which mode.
+pub fn usb_link(link: UsbLink) -> String {
+    let current = match link.speed {
+        UsbSpeed::Low => "USB 1.1 · 1.5 Mbps".into(),
+        UsbSpeed::Full => "USB 1.1 · 12 Mbps".into(),
+        UsbSpeed::High => "USB 2.0 · 480 Mbps".into(),
+        UsbSpeed::Super => super_speed(link),
+    };
+    if link.slower_than_capable() {
+        let maximum = if link.super_speed_plus_capable == Some(true) {
+            "USB 3 · ≥ 10 Gbps"
+        } else {
+            "USB 3 · ≥ 5 Gbps"
+        };
+        tr!(
+            "performance.disk.linkMaximum",
+            current = current,
+            maximum = maximum
+        )
+    } else {
+        current
+    }
+}
+
+fn super_speed(link: UsbLink) -> String {
+    match link.super_speed_plus {
+        None => "USB 3 · ≥ 5 Gbps".into(),
+        Some(false) => "USB 3.2 Gen 1 · 5 Gbps".into(),
+        Some(true) => {
+            let (Some(lane), Some(lanes), Some(total)) =
+                (link.lane_mbps, link.lanes, link.total_mbps())
+            else {
+                return "USB 3 · ≥ 10 Gbps".into();
+            };
+            let rate = if total % 1000 == 0 {
+                format!("{} Gbps", total / 1000)
+            } else {
+                format!("{:.1} Gbps", f64::from(total) / 1000.0)
+            };
+            match (lane, lanes) {
+                (5000, 2) => format!("USB 3.2 Gen 1×2 · {rate}"),
+                (10_000, 1) => format!("USB 3.2 Gen 2 · {rate}"),
+                (10_000, 2) => format!("USB 3.2 Gen 2×2 · {rate}"),
+                _ => format!("USB 3 · {rate}"),
+            }
+        }
+    }
+}
+
 pub fn udma_link(mode: Option<u8>) -> Option<String> {
     let rate = [16, 25, 33, 44, 66, 100, 133].get(usize::from(mode?))?;
     Some(format!("UDMA/{rate}"))
@@ -294,7 +345,15 @@ pub enum Arrangement {
     Bands,
 }
 
-/// Whole groups side by side where that leaves the columns about even;
+/// How many rows each table of a band takes when a group of `rows` is laid
+/// across `tables` tables: no table of a single row while another has several.
+pub fn band_rows(rows: usize, tables: usize) -> usize {
+    let tables = tables.min(rows.div_ceil(2)).max(1);
+    rows.div_ceil(tables).max(1)
+}
+
+/// Whole groups side by side where that leaves the columns about even, or
+/// where laying each group's rows across the width would come out taller;
 /// otherwise each group's rows across the width, so that a short group does
 /// not leave the space under it empty.
 pub fn arrange(rows: &[usize], tables: usize) -> Arrangement {
@@ -303,6 +362,10 @@ pub fn arrange(rows: &[usize], tables: usize) -> Arrangement {
     }
     // Each group's rows plus its header and the gap under it.
     let weights = rows.iter().map(|count| count + 2).collect::<Vec<_>>();
+    let bands = rows
+        .iter()
+        .map(|count| band_rows(*count, tables) + 2)
+        .sum::<usize>();
     let (tallest, runs) = balance(&weights, tables);
     let mut taken = 0;
     let shortest = runs
@@ -315,7 +378,8 @@ pub fn arrange(rows: &[usize], tables: usize) -> Arrangement {
         .min()
         .unwrap_or(0);
     let (part, whole) = EVEN_COLUMNS;
-    if runs.len() == tables && shortest * whole >= tallest * part {
+    let even = shortest * whole >= tallest * part;
+    if runs.len() == tables && (even || tallest < bands) {
         Arrangement::Columns(runs)
     } else {
         Arrangement::Bands
@@ -467,11 +531,6 @@ pub fn attributes(health: &NvmeHealth, hex: bool) -> Vec<(&'static str, Vec<Attr
         raw: raw(health.media_errors),
         alert: health.media_errors.0 > 0,
     });
-    state.push(attribute(
-        "errorLogEntries",
-        grouped(health.error_log_entries.0),
-        raw(health.error_log_entries),
-    ));
     let units = ByteUnit::current();
     let bytes = |value: Option<DiskCounter>| {
         value
@@ -518,6 +577,13 @@ pub fn attributes(health: &NvmeHealth, hex: bool) -> Vec<(&'static str, Vec<Attr
             "unsafeShutdowns",
             grouped(health.unsafe_shutdowns.0),
             raw(health.unsafe_shutdowns),
+        ),
+        // A lifetime count that also grows with commands the drive does not
+        // support: not a sign of its health.
+        attribute(
+            "errorLogEntries",
+            grouped(health.error_log_entries.0),
+            raw(health.error_log_entries),
         ),
     ];
     let mut temperature = vec![attribute(
@@ -741,6 +807,58 @@ mod tests {
     }
 
     #[test]
+    fn a_usb_link_names_the_fastest_only_when_running_slower() {
+        let link = |speed, capable| UsbLink {
+            speed,
+            super_speed_capable: capable,
+            super_speed_plus: None,
+            super_speed_plus_capable: None,
+            lane_mbps: None,
+            lanes: None,
+        };
+        assert_eq!(
+            usb_link(link(UsbSpeed::Super, Some(true))),
+            "USB 3 · ≥ 5 Gbps"
+        );
+        assert_eq!(usb_link(link(UsbSpeed::High, None)), "USB 2.0 · 480 Mbps");
+        let slow = usb_link(link(UsbSpeed::High, Some(true)));
+        assert!(slow.contains("USB 2.0 · 480 Mbps") && slow.contains("USB 3 · ≥ 5 Gbps"));
+    }
+
+    #[test]
+    fn a_super_speed_plus_link_names_its_usb_3_2_mode() {
+        let link = |plus, capable, lane, lanes| UsbLink {
+            speed: UsbSpeed::Super,
+            super_speed_capable: Some(true),
+            super_speed_plus: Some(plus),
+            super_speed_plus_capable: Some(capable),
+            lane_mbps: lane,
+            lanes,
+        };
+        assert_eq!(
+            usb_link(link(false, false, None, None)),
+            "USB 3.2 Gen 1 · 5 Gbps"
+        );
+        assert_eq!(
+            usb_link(link(true, true, Some(10_000), Some(1))),
+            "USB 3.2 Gen 2 · 10 Gbps"
+        );
+        assert_eq!(
+            usb_link(link(true, true, Some(10_000), Some(2))),
+            "USB 3.2 Gen 2×2 · 20 Gbps"
+        );
+        assert_eq!(
+            usb_link(link(true, true, Some(5000), Some(2))),
+            "USB 3.2 Gen 1×2 · 10 Gbps"
+        );
+        assert_eq!(usb_link(link(true, true, None, None)), "USB 3 · ≥ 10 Gbps");
+        // A 10 Gbps device on a 5 Gbps port is held back; its rate stays exact.
+        let slow = link(false, true, None, None);
+        assert!(slow.slower_than_capable());
+        assert_eq!(super_speed(slow), "USB 3.2 Gen 1 · 5 Gbps");
+    }
+
+    #[test]
     fn manufacturer_serial_precedes_namespace_and_bridge_identity() {
         let windows = "0000_0000_0000_0000_0123_4567_89AB_CDEF.";
         let mut details: DiskDetails = serde_json::from_value(json!({
@@ -902,6 +1020,19 @@ mod tests {
         assert_eq!(arrange(&[6, 8, 15], 3), Arrangement::Bands);
         // A somewhat shorter group still gets its column.
         assert_eq!(arrange(&[6, 8, 5], 3), Arrangement::Columns(vec![1, 1, 1]));
+        // Uneven, yet across the width the three bands would stand taller
+        // than the tallest column and part each group's related rows.
+        assert_eq!(arrange(&[5, 9, 9], 3), Arrangement::Columns(vec![1, 1, 1]));
+        assert_eq!(arrange(&[3, 9, 9], 3), Arrangement::Columns(vec![1, 1, 1]));
+    }
+
+    #[test]
+    fn bands_spread_rows_without_a_lone_row_table() {
+        assert_eq!(band_rows(5, 3), 2);
+        assert_eq!(band_rows(9, 3), 3);
+        assert_eq!(band_rows(3, 3), 2);
+        assert_eq!(band_rows(1, 3), 1);
+        assert_eq!(band_rows(0, 3), 1);
     }
 
     #[test]

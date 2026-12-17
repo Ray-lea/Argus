@@ -17,7 +17,9 @@ use crate::tasks::{TaskError, TaskOptions};
 use crate::updater::{InstallError, UpdateStatus};
 use argus_app::preferences::Preferences;
 use argus_app::settings::transfer::{ImportedConfig, TransferError, TransferOp};
-use argus_core::actions::{ActionError, IoPriority, MemoryPriority, Priority, TreeKillReport};
+use argus_core::actions::{
+    ActionError, CpuSets, IoPriority, MemoryPriority, Priority, TreeKillReport,
+};
 use argus_core::app_windows::WindowAction;
 use argus_core::connections::Connection;
 use argus_core::details::ProcessDetails;
@@ -317,6 +319,9 @@ pub struct RequestMeta {
     /// The startup entry a `set_startup_enabled` or `delete_startup_item`
     /// request names is a scheduled task, as its ID said when it was sent.
     pub scheduled_task: bool,
+    /// Hides the tray icon without asking first: a notice says so once the
+    /// change is saved.
+    pub tray_hidden: bool,
     pub generation: Option<u64>,
     pub inspector_opening: Option<u64>,
     pub history_tip: Option<(i64, i64)>,
@@ -376,6 +381,7 @@ impl RequestMeta {
             connection: end("localAddress", "localPort").zip(end("remoteAddress", "remotePort")),
             // Read from a startup request's ID (`startup`), not its arguments.
             scheduled_task: false,
+            tray_hidden: false,
             generation: args.get("generation").and_then(Value::as_u64),
             inspector_opening: args.get("inspectorOpening").and_then(Value::as_u64),
             history_tip: args
@@ -403,6 +409,7 @@ pub enum BatchOperation {
     SetEfficiencyMode(bool),
     SetIoPriority(IoPriority),
     SetMemoryPriority(MemoryPriority),
+    SetCpuSets(CpuSets),
     SetSuspended(bool),
 }
 
@@ -415,6 +422,7 @@ impl BatchOperation {
             Self::SetEfficiencyMode(_) => "set_efficiency_mode",
             Self::SetIoPriority(_) => "set_io_priority",
             Self::SetMemoryPriority(_) => "set_memory_priority",
+            Self::SetCpuSets(_) => "set_cpu_sets",
             Self::SetSuspended(_) => "set_suspended",
         }
     }
@@ -441,6 +449,9 @@ impl BatchOperation {
                     .map(Self::SetMemoryPriority)
                     .map_err(|_| invalid())
             }
+            "set_cpu_sets" => serde_json::from_value(priority.cloned().unwrap_or(Value::Null))
+                .map(Self::SetCpuSets)
+                .map_err(|_| invalid()),
             "set_suspended" => Ok(Self::SetSuspended(on.unwrap_or(false))),
             _ => Err(invalid()),
         }
@@ -570,7 +581,6 @@ pub enum AppCommand {
     ManageTaskManager {
         action: argus_service::taskmgr::ManageTaskmgrAction,
     },
-    TaskManagerReady,
     SetInterval {
         ms: u64,
     },
@@ -1136,7 +1146,6 @@ impl AppCommand {
             Self::TaskManagerStatus => "task_manager_status",
             Self::OpenNativeTaskManager => "open_native_task_manager",
             Self::ManageTaskManager { .. } => "manage_task_manager",
-            Self::TaskManagerReady => "task_manager_ready",
             Self::SetInterval { .. } => "set_interval",
             Self::SetPaused { .. } => "set_paused",
             Self::ProcessDetails { .. } => "process_details",
@@ -1243,7 +1252,6 @@ impl AppCommand {
                 | Self::SuspendHotkey
                 | Self::ResumeHotkey
                 | Self::Quit
-                | Self::TaskManagerReady
         )
     }
 

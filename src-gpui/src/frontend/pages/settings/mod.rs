@@ -353,6 +353,29 @@ impl Desktop {
                     "settings.holdOrder.desc",
                     vec![hold],
                 ));
+                let confirm_end = self.toggle(
+                    "confirmEnd",
+                    label("settings.confirmEnd.title"),
+                    self.prefs.get(dialogs::CONFIRM_END, true),
+                    false,
+                    |this, on, window, cx| {
+                        this.preference(dialogs::CONFIRM_END, json!(on), window, cx);
+                    },
+                    window,
+                    cx,
+                );
+                let confirm_end_title = label("settings.confirmEnd.title");
+                cards.push(SectionCard::new(
+                    self.setting(
+                        "confirmEnd",
+                        self.glyph("EndIcon"),
+                        confirm_end_title.clone(),
+                        None,
+                        None,
+                        vec![confirm_end],
+                    ),
+                    [confirm_end_title],
+                ));
                 cards.push(self.leak_setting(window, cx));
             }
             "startup" => {
@@ -406,7 +429,7 @@ impl Desktop {
                 ));
             }
             "privilege" => {
-                cards.push(self.administrator_card(false, window, cx));
+                cards.push(self.administrator_card(window, cx));
                 cards.push(self.service_card(cx));
                 if self.kernel_sensors_supported() {
                     cards.push(self.sensors_card(window, cx));

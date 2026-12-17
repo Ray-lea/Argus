@@ -1,10 +1,10 @@
 # Disk details API
 
-This page describes the file responsibilities, call flow, and returned fields of the disk details API, NVMe, ATA, and SCSI queries, health status evaluation, and ATA health data mappings, units, and references.
+This page describes the file responsibilities, call flow, and returned fields of the disk details API, NVMe, ATA, SCSI, and USB bridge queries, health status evaluation, and supported models, counter units, and mapping references for ATA health data.
 
 Disk details is a one-shot read-only query keyed by physical disk number, triggered only by an explicit frontend request and separate from periodic sampling. Disk temperature and active time continue to be maintained by periodic sampling.
 
-Local reads retrieve basic identity, sectors, TRIM, NVMe controller identity and health log, PCIe link, and Windows failure prediction. The existing privileged service supplements ATA/SAT identity, SMART attributes, and SCSI health logs.
+Local reads retrieve basic identity, sectors, TRIM, NVMe controller identity and health log, PCIe link, and Windows failure prediction. The existing privileged service supplements ATA/SAT identity, SMART attributes, SCSI health logs, as well as NVMe identity and health logs read through USB bridges.
 
 ## File responsibilities
 
@@ -16,7 +16,9 @@ The responsibilities of `hardware/disk_details.rs` and the files under `hardware
 | `io.rs` | Executes local queries with a zero-access handle: storage properties, NVMe protocol queries, and PCIe link |
 | `nvme.rs` | Parses NVMe Identify Controller and health log (02h) |
 | `pcie.rs` | Reads PnP link properties of the matching disk controller (without reading PCI registers) and returns the controller's driver service name |
-| `legacy.rs` | Fixed read-only health queries: Windows failure prediction and ATA, SAT, and SCSI commands |
+| `legacy.rs` | Fixed read-only health queries: Windows failure prediction and ATA, SAT, and SCSI commands; orders USB bridge queries according to the USB device model table |
+| `usb.rs` | Locates the USB device hosting the disk in the PnP device tree: speed negotiated on the hub port, plus vendor ID, product ID, and revision from hardware IDs |
+| `usb_bridge.rs` | USB bridge model table, Realtek / JMicron / ASMedia vendor command construction and response validation, and per-connection outcome tracking; see [USB bridges](#usb-bridges) |
 | `ata.rs` | Parses ATA IDENTIFY and SMART sectors, preserving vendor raw bytes as-is |
 | `scsi.rs` | Parses length-bounded SCSI INQUIRY and LOG SENSE responses |
 | `ata_health.rs`, `ata_health/hdd.rs` | Interprets existing SMART attributes by drive model, with separate handling for HDDs; see [ATA health data](#ata-health-data) |
@@ -29,6 +31,10 @@ Reading first calls `hardware::disk_details::query(index)` using a local zero-ac
 
 Devices are opened with zero access and queried via Windows storage property IOCTLs. PCIe parameters are retrieved from the PnP device tree matching the physical disk number, using only properties from the nearest PCI controller node. Queries use existing system permissions and report the corresponding status when denied by the device or driver.
 
+NVMe controllers connected over Thunderbolt or USB4 are identified via the PCI bus driver's `DEVPKEY_PciDevice_IsTunneledDevice` property, which is set under both Intel Thunderbolt drivers and the Windows USB4 Connection Manager. When that property is absent, Argus walks up the device tree: if another downstream port of the same PCIe switch hosts a Thunderbolt or USB4 host interface, the drive is treated as tunneled; root ports are excluded from this check. Host interfaces are identified by driver service `nhi`, `TbtBusDrv`, or `Usb4HostRouter`, or class code `0C0340`.
+
+USB link speed queries the hub port's connection info and SuperSpeed / SuperSpeedPlus flags first. When operating at SuperSpeedPlus, Argus queries `IOCTL_USB_GET_NODE_CONNECTION_SUPERSPEEDPLUS_INFORMATION` and takes the lower per-lane speed and lane count across the receive and transmit directions.
+
 ## Return fields
 
 The fields returned in `DiskDetails` are:
@@ -37,7 +43,9 @@ The fields returned in `DiskDetails` are:
 | --- | --- |
 | `identity`, `capacityBytes`, `volumes` | Model, firmware, serial number, bus and raw bus number, removable flag, capacity in bytes, and drive letters |
 | `solidState`, `logicalSectorBytes`, `physicalSectorBytes`, `trimEnabled` | Media type, logical/physical sector sizes in bytes, and TRIM support in the Windows storage stack |
-| `pcieLink` | Current and controller-maximum PCIe generation and lane width; missing fields are `null`, maximum uses controller endpoint capability |
+| `pcieLink` | Current and controller-maximum PCIe generation and lane width; missing fields are `null`, maximum uses controller endpoint capability; `tunneled` indicates a Thunderbolt/USB4 tunneled connection |
+| `usbLink` | Speed negotiated between the USB disk and hub port, whether the device supports SuperSpeed and SuperSpeedPlus; SuperSpeedPlus links also report per-lane speed and lane count |
+| `usbDevice` | Vendor ID, product ID, and device revision (`bcdDevice`) of the USB device hosting the USB disk, used to select bridge commands |
 | `nvmeIdentity` | NVMe version, firmware and identity, volatile write cache support, Dataset Management support, and warning/critical temperature thresholds |
 | `nvmeHealth` | NVMe health log readings; see details below |
 | `ataIdentity` | ATA IDENTIFY identity readings; see details below |
@@ -66,7 +74,7 @@ Query scope depends on the device:
 - Devices on USB storage drivers presenting as SCSI/USB buses that are not confirmed HDDs, as well as confirmed SSDs on unknown buses, attempt device-level properties only so the query stays bound to the target physical disk.
 - Disks on other storage drivers do not receive NVMe protocol queries; see [Storage driver restrictions](hardware.md#storage-driver-restrictions).
 
-The returned `scope` is `controller` or `device`; multiple namespaces on the same controller may share counters.
+The returned `scope` is `controller` or `device`, or `bridge` when read through a USB bridge; multiple namespaces on the same controller may share counters.
 
 128-bit cumulative counters are serialized as decimal strings to preserve full precision. NVMe read/write data units are converted at 512,000 bytes per unit while also returning the raw count; on multiplication overflow the converted value is `null`. Temperatures keep their raw Kelvin values alongside Celsius values, preserving slots for unreported sensors.
 
@@ -84,11 +92,45 @@ Among SAT commands, only SMART RETURN STATUS sets `CK_COND` to request ATA regis
 
 Data-reading commands leave this bit clear, matching smartmontools and CrystalDiskInfo. Setting it causes even successful commands to complete with `CHECK CONDITION`, which can cause USB bridges and storage drivers to drop data or sense data.
 
-Each pass-through command times out after 2 seconds, and no further commands are issued once the 20-second budget is exhausted. Only one disk details query may run in the service at a time. Queries never enable SMART, trigger self-tests, or send write commands.
+Each pass-through command times out after 2 seconds, and no further commands are issued once the 20-second budget is exhausted. Only one disk details query may run in the service at a time. Queries never enable SMART, trigger self-tests, write to storage media, or alter device settings; the only command that sends data to the device is the JMicron bridge command block, see [USB bridges](#usb-bridges).
 
 ATA IDENTIFY also parses ATA standard, current and maximum SATA speed, write cache, and NCQ support; new identity fields absent from older service versions remain unknown.
 
 ATA sectors validate length, checksum, and duplicate attribute IDs; thresholds are matched by attribute ID and raw attribute bytes are preserved. SCSI pages validate page code, parameter length, and duplicate IDs, preserving ASC/ASCQ.
+
+## USB bridges
+
+NVMe drives inside USB enclosures connect through a USB-to-PCIe bridge chip. Windows USB storage drivers (`UASPStor`, `USBSTOR`) return `ERROR_INVALID_FUNCTION` for NVMe protocol queries and failure prediction, and SAT commands work only on USB-to-SATA bridges. `usb_bridge.rs` instead issues bridge-specific SCSI pass-through commands, sending only two NVMe Admin commands—Identify Controller (CNS 1, 4,096 bytes) and Health Information log 02h (512 bytes)—matching the layout in [smartmontools (`scsinvme.cpp`)](https://github.com/smartmontools/smartmontools/blob/main/lib/scsinvme.cpp):
+
+| Bridge | Command | Data direction |
+| --- | --- | --- |
+| Realtek RTL92xx | 16-byte CDB `E4h` carrying transfer length, opcode, and low byte of CDW10 | Data-in |
+| ASMedia ASM236x/2464 | 16-byte CDB `E6h` carrying opcode and CDW10 | Data-in |
+| JMicron JMS58x | Three-phase 12-byte CDB `A1h`: send a 512-byte command block bearing the `NVME` signature, read data in, then read back a 512-byte reply and verify signature and NVMe status | Phase 1 data-out, remaining phases data-in |
+
+The command block is consumed by the bridge chip and translated into an NVMe Admin command without writing to storage media. Throughout JMicron's three-phase sequence, Argus holds the global mutex `Global\Access_JMicron_SMART`—shared with CrystalDiskInfo, SIV, and similar tools—to prevent command interleaving across processes; if the mutex cannot be acquired within 2 seconds, the read is skipped.
+
+The health log transfer is capped at 512 bytes: reading a longer log resets JMicron bridges and causes Realtek bridges to return leftover bytes from the previous command. Responses with an empty Identify model or an all-`00h` or all-`FFh` health log are rejected as invalid. Valid results populate `nvmeIdentity` and `nvmeHealth` with `scope` set to `bridge` and query statuses recorded under `usbBridgeIdentity` and `usbBridgeHealth`.
+
+### Model table
+
+Bridge commands are sent only to USB devices listed in the model table, matched by vendor ID, product ID, and device revision from hardware IDs using first-match order. Because the same SCSI opcode means different things to different bridge chips, blind probing causes hardware faults (see smartmontools' [drivedb.h](https://github.com/smartmontools/smartmontools/blob/main/drivedb/drivedb.h)):
+
+- JMS583's default IDs are also reused by USB-to-SATA adapters. JMicron's `A1h` opcode is SAT `ATA PASS-THROUGH(12)`, which acts as an ATA hardware reset on such adapters and hangs USB-to-mSATA adapters until timeout. Accordingly, `152d:0583` and `152d:a583` use JMicron NVMe commands only when the device revision matches known NVMe bridge firmware.
+- Samsung SD card readers and T9 portable SSDs share `04e8:61fd`, and the card reader disconnects upon receiving an ASMedia command. Devices with revision `0005` receive no pass-through commands at all.
+- Sending NVMe commands first to JMS581 (`152d:0581`) can hang until timeout, so SAT is tried first; dual-protocol bridges such as RTL9211/9220 and JMS581 `a581`/`b581` (which can host either NVMe or SATA drives) try the bridge NVMe command first and fall back to SAT if rejected.
+
+USB devices outside the model table receive only SAT and SCSI commands as before.
+
+### Failure tracking
+
+The privileged service tracks per-connection outcomes in memory keyed by USB device instance and most recent arrival timestamp, resetting when a device is unplugged and reconnected:
+
+- **Rejected**: once the bridge or drive rejects a bridge command, no further bridge commands are sent for that connection, falling back to SAT when available.
+- **Timed out**: if a command times out or takes 2 seconds or longer, bridge commands are suppressed for 30 minutes.
+- **Disconnected**: if a command returns a device-removed error, or if the hosting USB device is no longer present afterward, all pass-through commands are disabled for devices sharing that vendor ID, product ID, and revision for the remainder of the service run, and a single diagnostic log line is written containing only those three IDs and the bridge type.
+
+Tracking state clears when the service restarts. System crashes or hangs triggered by disk reads continue to be guarded by the host's [Disk-Read Marker](../host.md#disk-read-marker).
 
 ## Health status evaluation
 
@@ -102,67 +144,13 @@ When failure prediction is unavailable, the UI (`argus-view-logic::disk_health_s
 
 Unrecognized models keep their raw attributes while life and cumulative reads/writes remain unknown. The client runs the same parser when receiving raw attributes from an older service. Vendor-specific USB/RAID commands and mappings for additional models are tracked in the [Roadmap](../../roadmap.md).
 
-### Recognized SSDs
+### Supported scope and conversion rules
 
-The following SSD families use dedicated mappings:
+`ata_health.rs` and `ata_health/hdd.rs` parse readings by vendor family and confirmed attribute layouts, leaving unrecognized models with raw attributes rather than guessing units:
 
-| Vendor | Series |
-| --- | --- |
-| Samsung | 750/830/840/850/860/870 and select OEMs; PM/SM863, PM/SM883, PM893, and other enterprise series |
-| Crucial | MX100/200/300/500, BX300/500, M500/M550, BX100/BX200 |
-| Micron | 1100/1300/M600, 5100/5200/5210/5300/5400 |
-| Intel, Solidigm | Recognized Intel SATA series, Intel/Solidigm S45x0/S46x0, Intel X25/320/540/545 series |
-| Kingston | A400/UV400/UV500/KC600, KC310/KC400/HyperX Savage/DC500 |
-| WD, SanDisk | WD Blue/Red/Green SATA, SanDisk Ultra 3D, Ultra II |
-| ADATA | SP550, SU630/635/650/655/800/900 |
-| HP | S700 |
-| Plextor | M3/M5/M6/M7VC/M8VC/S2G |
-| Toshiba, Kioxia | Toshiba TR150/TR200/TL100 and select OEMs, Kioxia EXCERIA SATA |
-| Seagate | BarraCuda/120, IronWolf 125/Pro |
-| SK hynix | Gold S31, SC311/SC401 |
-
-Some families in the table share a mapping or parse only a subset of readings:
-
-- **Micron mapping**: Crucial MX100/200/300/500, BX300/500, M500/M550, and the Micron series listed above.
-- **SMI mapping**: Silicon Motion (SMI) controller drives including ADATA SP550, SU630/635/650/655/800/900, HP S700, and Crucial BX100/BX200.
-- **SK hynix**: Gold S31 and SC311/SC401 parse life only. Because host counter units vary across generations, host reads and writes keep their raw attributes without byte conversion.
-
-Models using the SMI mapping must report attributes 160, 161, and 169 together. Drives sold under the same name may switch controllers, and only the SMI attribute layout confirms the 32 MiB counter unit and the life meaning of attribute 169; if any of the three is missing, the drive is treated as unrecognized.
-
-### Counter units and life
-
-Host read/write counter units for recognized models are:
-
-- **512 bytes**: Samsung host reads and writes, and Micron-mapped host writes. Micron-mapped models do not report total host reads.
-- **32 MiB**: Intel and Solidigm, Kingston KC600, and recognized SMI-mapped, Plextor, and Toshiba/Kioxia models.
-- **GiB**: Kingston A400/UV400/UV500, KC310/KC400/HyperX Savage/DC500, and recognized WD/SanDisk and Seagate models.
-
-Remaining life uses either the normalized value or raw bytes of the designated attribute:
-
-- Kingston A400 firmware `03070009` uses normalized life; other recognized firmwares use raw life.
-- Samsung enterprise series prefer attribute E9 for life.
-- Toshiba/Kioxia subtract 100 from the normalized value of attribute AD to obtain remaining life.
-- Seagate BarraCuda/120 and related models use the raw life field of attribute E7.
-- SK hynix Gold S31 uses normalized life; SC311/SC401 use raw life.
-
-Zero remaining life is preserved as 0%, while missing or invalid fields remain `null`.
-
-### Hard disk drives
-
-HDD mappings cover the following series:
-
-- Seagate BarraCuda / IronWolf / Exos and other ST series
-- WD, HGST/Hitachi, and WD Ultrastar
-- Toshiba DT/HD/MG/MD/MQ/MK series
-- Recognized legacy ATA series from Samsung SpinPoint, Maxtor, Fujitsu, and Hitachi DK
-
-HDDs display runtime and sector counts, showing "Caution" when reallocated, pending, or offline uncorrectable sectors are present.
-
-Certain models require unit conversions:
-
-- **Power-on time**: converted to hours from minutes on select Maxtor and Hitachi DK drives, half-minutes on older Samsung drives, and seconds on older Fujitsu drives.
-- **Temperature**: converted from tenths of a degree Celsius on SV0412H/SV1204H.
-- **Read/write totals**: F1/F2 on Seagate 512-byte logical-sector drives are converted in 512-byte units; other sector formats retain raw values.
+- **SSD families**: covers Samsung, Crucial/Micron, Intel/Solidigm, Kingston, WD/SanDisk, SMI controllers, Plextor, Toshiba/Kioxia, Seagate, and SK hynix (life only). Models using the SMI mapping (ADATA, HP, and select Crucial drives) must report attributes 160, 161, and 169 together to prevent misidentifying drives that switched controllers under the same product name.
+- **Host read/write units and life**: host reads and writes are converted in 512-byte, 32 MiB, or GiB units by vendor/controller family; remaining life is parsed from either the normalized value or raw bytes of confirmed attributes, preserving zero life as 0% and keeping missing or invalid fields as `null`. For exact model and firmware exception mappings, see `crates/argus-core/src/hardware/disk_details/ata_health.rs`.
+- **HDD families**: covers Seagate ST, WD/HGST/Ultrastar, Toshiba, and select legacy Samsung/Maxtor/Fujitsu/Hitachi ATA series, displaying runtime and sector counts. Displays "Caution" when reallocated, pending, or offline uncorrectable sectors are present; for model-specific time, temperature, and sector conversions on legacy drives, see `ata_health/hdd.rs`.
 
 ### Mapping references
 

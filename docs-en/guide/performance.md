@@ -1,6 +1,6 @@
 # Performance
 
-The Performance page displays live readings, curves, and specifications per device for CPU, Memory, Disks, Network adapters, GPUs, NPU, and Battery. This page explains device list controls, responsive layout, individual device views, disk details, and chart scales.
+The Performance page displays live readings, curves, and specifications per device for CPU, Memory, Disks, Network adapters, GPUs, NPU, and Battery. This page explains device list controls, responsive layout, individual device views, memory, disk, and GPU details, and chart scales.
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="../../docs/images/guide/performance-en-dark.png">
@@ -9,11 +9,11 @@ The Performance page displays live readings, curves, and specifications per devi
 
 ## Device List
 
-The device list displays CPU, Memory, each Disk, Network adapter, GPU, NPU, and Battery; NPU shows utilization and a curve for Windows-recognized hardware NPUs. Drag the divider on the right edge of the device list to resize it, or double-click the divider to restore the default width.
+The device list displays CPU, Memory, each Disk, Network adapter, GPU, NPU, and Battery; NPU shows utilization and a curve for Windows-recognized hardware NPUs. By default, each entry shows its device name on a second line below the title—model name for CPU, Disks, Network adapters, GPUs, NPU, and Battery, and capacity with type for Memory—making devices of the same kind easy to tell apart. Drag the divider on the right edge of the device list to resize it, or double-click the divider to restore the default width.
 
 ### Hiding Devices
 
-Right-click any item in the device list to hide it—for example, a rarely used removable drive or virtual network adapter—and the remaining items shift up. The context menu's **Shown devices** submenu lets you toggle individual devices, and **Restore default visibility** restores all devices.
+Right-click any item in the device list to hide it—for example, a rarely used removable drive or virtual network adapter—and the remaining items shift up. In the context menu, **Shown devices** toggles individual devices, **Shown device names** hides or restores individual device names, and **Restore default view** restores all devices and their names.
 
 Hidden devices are remembered by model, capacity, connection name, and similar attributes, staying hidden after unplugging/replugging or restarting. At least one device remains visible; hiding the currently selected device selects the next item. Jumping to a hidden device from the overview band or Details pane unhides it.
 
@@ -25,7 +25,7 @@ The context menu's **Disk order** submenu offers three options:
 
 - **By disk number** (default): Matches Windows Disk Management disk numbers.
 - **By drive letter**: Sorts disks by their first drive letter, placing disks without drive letters last.
-- **Custom (dragged)**: Selected automatically when dragging changes the disk order; dragging only other devices keeps the previous disk order setting.
+- **Custom (drag to arrange)**: Selected automatically when dragging changes the disk order; dragging only other devices keeps the previous disk order setting.
 
 **Restore default order** resets all devices to their original order. Order is saved per device identity: temporarily disconnected devices return to their previous spot when reconnected, and newly connected devices appear after their neighbor in the saved order.
 
@@ -50,7 +50,7 @@ The CPU view shows the utilization curve along with clock speed, temperature, an
 
 The Logical processors view shows a mini-chart for each logical processor, preferring an even grid with no empty slots and leaving gaps only when the processor count cannot fill a clean grid at the current window size. Mini-charts keep proportions close to Windows Task Manager.
 
-When space tightens, mini-chart headers drop clock speed first and then hide the header row completely, moving omitted details to hover tooltips. In small windows, mini-charts take priority while live metrics and specifications move below; see [Hardware data](hardware-data.md).
+When space tightens, mini-chart headers drop clock speed first and then hide the header row completely, moving omitted details to hover tooltips. In short windows, mini-charts stay visible while live metrics and specifications scroll below.
 
 On hybrid processors, performance cores, efficiency cores, and low-power efficiency cores use distinct colors labeled P, E, and LP. In Logical processors view, the context menu also lets you choose **All cores** or filter to a single core class such as **P-cores only**.
 
@@ -62,6 +62,12 @@ On hybrid processors, performance cores, efficiency cores, and low-power efficie
 - **Details**: Cards for processor information (including instruction sets), temperature and power curves, internal sensors, per-core readings, motherboard sensors, package limits, and idle states, with summary text in each card header.
 
 ## Memory
+
+Click **Details** next to the Memory heading to compare capacity, configured speed, rated speed, ranks, data and total bit width, and configured voltage per slot. Installed modules are shown by default; click **All** to include empty slots reported by firmware. In narrow windows, slots arrange into sequential groups.
+
+**Overview** prefers configured speed, showing a range when modules run at different speeds and falling back to rated speed when no configured value is reported. Readings come from firmware; see [Memory module parameters](hardware-data.md#memory-module-parameters).
+
+When **Settings → Permissions → Kernel sensors** is turned on, Memory details adds **Live memory timings** and **Memory temperatures** on supported hardware. Sampling continues every 2 seconds or more even after switching pages. Channels sharing identical timings are merged, and temperatures are listed by sensor address. If Argus reports that the privileged service does not support memory sensors, click **Update service** under **Settings → Permissions → Privileged service**.
 
 The Memory view's composition bar breaks physical memory into "In use", "Modified", "Standby", and "Free". Modified pages must be written to disk before reuse; Standby memory holds cached data and code not actively in use; Free memory is ready for immediate allocation. "Cached" equals Standby plus Modified, and "Available" equals Standby plus Free.
 
@@ -77,11 +83,9 @@ When the system does not report compressed storage, the bar and legend omit it a
 
 ### Reading Disk Information
 
-The Details page reads disk information once each time it is opened. Click **Re-read** beside the switcher to refresh manually; the read timestamp appears in the top-right corner of the Health card. Temperature updates live, while other values remain as of the last read.
+The Details page reads disk information once each time it is opened. Click **Read again** to refresh manually; temperature updates live while other values remain as of the last read.
 
-Reading sends read-only queries to the disk's storage driver. If Argus exits abnormally during a read or within 2 minutes after a read returns (system crash, power loss, forced reset after hang, or process kill), automatic reading is paused on subsequent launches and the Details page displays "Automatic reading paused" with the reason.
-
-Click **Read anyway** in that notice or **Re-read** beside the title to query normally without changing the selected page or disk. Once Argus stays running normally for 2 minutes after a read returns, automatic reading resumes; exiting earlier keeps the notice on the next launch.
+If Argus does not exit normally during a read or within 2 minutes after a read returns (such as a system crash, power loss, or forced termination), automatic reading pauses on subsequent launches and the Details page displays "Automatic reading paused" with the reason. Click **Read anyway** or **Read again** to query normally; if Windows crashed during the previous read, retrying could trigger another crash. Automatic reading resumes once Argus runs normally for 2 minutes after a read returns; exiting earlier keeps it paused on the next launch.
 
 ### Health Status
 
@@ -96,7 +100,9 @@ The NVMe temperature bar scales to the drive's reported critical temperature wit
 
 ### Device Information
 
-The Device information card lists model, firmware version, serial number, capacity, volumes, interface, PCIe / SATA / PATA UDMA transfer mode, NVMe or ATA standard version, sector size, and supported features. When current link speed differs from the drive's maximum supported link, both are shown; supported features include SMART, TRIM, write cache, and NCQ as reported by the drive.
+The Device information card lists model, firmware version, serial number, capacity, volumes, interface, PCIe / SATA / PATA UDMA transfer mode, NVMe or ATA standard version, sector size, and supported features. When current link speed differs from the drive's maximum supported link, both are shown; supported features include SMART, TRIM, write cache, and NCQ as reported by the drive. USB drives also list **USB link**, showing the speed and USB 3.2 mode negotiated with the hub port; when a USB 3 drive connects at a lower speed than it supports, Argus lists its maximum speed and suggests trying another port or cable.
+
+NVMe drives connected over Thunderbolt or USB4 also list **External link**, noting that the transfer mode reflects the PCIe link inside the enclosure.
 
 Serial numbers are hidden by default; click **Show** to reveal them. Argus prefers vendor NVMe/ATA serial numbers and falls back to SCSI unit serial numbers and generic Windows storage descriptors. Spindle RPM is shown as reported by ATA drives.
 
@@ -108,13 +114,7 @@ The SMART attributes card adapts to the drive type:
 - **ATA/SATA and SAT-capable bridges**: Attribute ID, name, current value, worst value, threshold, and raw value. The 6 raw bytes combine into one integer, and recognized SSD models use model-specific attribute names.
 - **SCSI/SAS**: Drive-reported health status, temperature, and read/write error statistics.
 
-Abnormal values highlight in red. **Decimal** / **Hex** in the top-right corner switches raw value formatting (Decimal by default) across all disks and persists across restarts.
-
-Attribute tables adapt to window width: columns size to their widest text with names adjacent to values, distributing extra width evenly across numeric columns.
-
-NVMe's Health, Usage, and Temperature groups sit side by side when their heights are similar, or stack vertically with multi-column rows inside each group. ATA/SATA attributes split into up to 3 side-by-side tables of at least 5 rows each when width allows.
-
-When tables no longer split further, each table caps at twice its text width with remaining space between tables. In narrow windows, names wrap, and if space is still insufficient, values move below names. The hovered row is highlighted.
+Abnormal values highlight in red. **Decimal** / **Hex** in the top-right corner switches raw value formatting (Decimal by default) across all disks and persists across restarts. Attribute tables arrange automatically into columns according to window width.
 
 ### Health Status Criteria
 
@@ -122,23 +122,29 @@ Health status is determined as follows:
 
 | Status | Conditions |
 | --- | --- |
-| Critical | Critical warning flags for spare below threshold, degraded reliability, read-only media, volatile memory backup failure, or persistent memory region read-only; or available spare below threshold |
+| Bad | Critical warning flags for spare below threshold, degraded reliability, read-only media, volatile memory backup failure, or persistent memory region read-only; or available spare below threshold |
 | Caution | Critical warning flags for temperature threshold exceeded or undefined warning bits, media and data integrity errors present, remaining life ≤ 10%, or HDD reallocated / pending / offline uncorrectable sectors present |
 | Good | None of the above |
 
 NVMe remaining life is `100 − Percentage Used`; Percentage Used is the vendor's endurance estimate and may exceed 100%. Critical warnings and remaining life are evaluated independently. Missing thresholds and readings show "—".
 
-USB bridges often omit SMART status prediction. When device failure prediction is unavailable, Argus evaluates attributes against thresholds: any pre-fail attribute at or below threshold yields "Critical", otherwise the table above applies; if thresholds are also unavailable, status shows "Unknown". Reading preserves the drive's SMART enabled state.
+USB bridges often omit SMART status prediction. When device failure prediction is unavailable, Argus evaluates attributes against thresholds: any pre-fail attribute at or below threshold yields "Bad", otherwise the table above applies; if thresholds are also unavailable, status shows "Unknown". Reading preserves the drive's SMART enabled state.
 
-Extended data for ATA/SATA, USB-SAT, and SCSI/SAS is read through the running privileged service, which can be installed, started, or updated in **Settings → Permissions**. Coverage of vendor-specific USB/RAID tunnels is tracked in the [Roadmap](../roadmap.md).
+Extended data for ATA/SATA, USB-SAT, NVMe drives in USB enclosures, and SCSI/SAS is read through the running privileged service, which can be installed, started, or updated in **Settings → Permissions**. When read over a USB bridge, the SMART card lists **NVMe health log (via USB bridge)** as its source. Coverage of proprietary vendor RAID channels is tracked in the [Roadmap](../roadmap.md).
 
 ## Network
+
+Wi-Fi adapters display **Receive link speed** and **Send link speed** separately, reflecting the rates negotiated with the access point as signal strength changes. Other adapters display a single **Link speed** when both directions match, and split them when they differ.
 
 Each network adapter's IPv4 addresses, IPv6 addresses, and physical (MAC) address have a copy button on the right. When more than 3 IPv4 or IPv6 addresses exist, click **Show all** to view the rest. For rate units, see [Network rate units](metrics.md#network-rate-units).
 
 ## GPU
 
-GPU engine charts default to **Smart display**: only engines active within the chart time range are shown, and an engine collapses only after staying idle for a full time range. You can switch to a fixed chart count and pick which engine each mini-chart displays; selections are saved per GPU model.
+Click **Details** next to the GPU heading to view sensors, power curves, and PCIe link status for the selected GPU. While the GPU is active, these readings update alongside regular sampling and continue collecting after switching pages. Available fields depend on the driver; see [GPU readings](hardware-data.md#gpu-readings). **Overview** keeps the engine and GPU memory curves. Memory and GPU each remember their last viewed subpage independently.
+
+The Details page pairs related measurement points for comparison—for example, GPU temperature alongside hotspot temperature, and core clock alongside effective clock when reported by the driver.
+
+GPU engine charts default to **Smart**: only engines active within the chart time range are shown, and an engine collapses only after staying idle for a full time range. You can switch to a fixed chart count and pick which engine each mini-chart displays; selections are saved per GPU model.
 
 Temperature, clocks, voltage, and power (watts) appear according to driver support. For GPU calculation details, see [GPU metrics](metrics.md#gpu-metrics).
 
@@ -154,10 +160,10 @@ All mini-charts except an enlarged first engine share the same size. Drag the di
 
 ### Power State
 
-When Windows powers down an idle GPU (such as the discrete GPU in a hybrid-graphics laptop), a **Power state** row displays "Asleep" with a tooltip explanation. While asleep, Argus skips querying temperature, fan speed, clocks, voltage, and power so it does not wake the GPU, while utilization and memory continue updating normally. Once the GPU wakes, the row disappears and telemetry resumes.
+When Windows powers down an idle GPU, **Power state** displays "Sleeping", leaving temperature, fan speed, clocks, voltage, and power blank so querying does not wake the GPU; the row disappears once the GPU resumes work. For details, see [Low-power GPUs](hardware-data.md#low-power-gpus).
 
 ## Curves and Scales
 
 Disk and network curves select preset scale tiers based on peak values, starting at 100 KB/s and 100 Kbps respectively (100 KB/s when using byte units); see [Rate scales](../design/charts.md#rate-scales) for all tiers. Other dynamic scales such as power round to clean integers or tens.
 
-When the upper scale limit changes, curves transition smoothly and the limit label fades in according to **Curve animations**, or switches immediately when curve animations are off.
+When the upper scale limit changes, curves transition smoothly and the limit label fades in according to **Chart animations**, or switches immediately when chart animations are off.

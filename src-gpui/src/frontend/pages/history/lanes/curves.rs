@@ -182,7 +182,7 @@ impl Desktop {
     /// asked for, its instances summed: points spread evenly across it.
     fn history_process_curve(&self, reading: &Reading) -> Option<Vec<(f64, Option<f64>)>> {
         let name = self.perf.history.curve.as_deref()?;
-        let key = reading.process?;
+        let key = reading.process_curve()?;
         // A fixture's one range table stands for every reading's.
         let (from, to, table) = if self.options.fixture.is_some() {
             let given = self.held.history_given.table.as_ref()?;

@@ -41,7 +41,7 @@
     "done": "Le service {name} a été supprimé.",
     "pending": "Le service {name} est marqué pour suppression. Windows le supprimera une fois qu’il sera arrêté et qu’aucun autre programme ne l’utilisera.",
     "error": {
-      "accessDenied": "Accès refusé : impossible de supprimer le service {name}. Activez le service privilégié dans les paramètres ou exécutez Argus en tant qu’administrateur ; les services protégés peuvent rester inaccessibles.",
+      "accessDenied": "Accès refusé : impossible de supprimer le service {name}. Activez le service privilégié dans les paramètres ou exécutez Argus en tant qu’administrateur.",
       "notFound": "Le service {name} est introuvable.",
       "refused": "Le service {name} ne peut pas être supprimé.",
       "serviceOutdated": "Accès refusé : impossible de supprimer le service {name}. La version du service privilégié est incompatible ; mettez le service à jour et réessayez.",
@@ -82,10 +82,8 @@
     "startType": "Impossible de modifier le type de démarrage du service {name} : {error}"
   },
   "cause": {
-    "accessDenied": "Droits insuffisants. Activez le service privilégié dans les paramètres ou exécutez Argus en tant qu’administrateur.",
     "notFound": "Le service est introuvable.",
     "refused": "Argus n’autorise pas cette opération sur le service.",
-    "serviceOutdated": "Accès refusé. La version du service privilégié n’est pas compatible ; mettez le service à jour et réessayez.",
     "accessDeniedPrivileged": "Windows a refusé l’opération. Ce service est peut-être protégé par Windows ou par un logiciel de sécurité."
   }
 }

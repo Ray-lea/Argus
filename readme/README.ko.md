@@ -73,8 +73,8 @@ Argus는 Rust에서 Windows 네이티브 API를 직접 호출하고 GPUI Kit 네
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-ko-dark.svg"><img src="../docs/images/features/processes-ko-light.svg" width="390" alt="프로세스 페이지에서 앱별 보기를 프로세스 트리로 전환한 뒤 code를 검색해 Visual Studio Code와 자식 프로세스만 남깁니다"></picture><br><b>프로세스</b>: 앱별, 프로세스 트리 또는 목록으로 보기, 검색·정렬 및 프로세스 트리 전체 끝내기 지원. 여러 프로세스를 선택해 한꺼번에 끝내거나 우선 순위를 변경할 수 있습니다. 핸들이나 프로세스 누수가 의심되는 프로그램은 따로 표시됩니다.</td>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-ko-dark.svg"><img src="../docs/images/features/performance-ko-light.svg" width="390" alt="성능 페이지에서 CPU 사용률, 속도, 온도, 소비 전력과 각 P 코어 및 E 코어별 그래프를 표시합니다"></picture><br><b>성능</b>: CPU 코어별 부하, 클럭, 온도, 소비 전력과 메모리, 디스크(상태 및 SMART 특성 포함), 네트워크, GPU 모니터링</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-ko-dark.svg"><img src="../docs/images/features/processes-ko-light.svg" width="390" alt="프로세스 페이지에서 앱별 보기를 프로세스 트리로 전환한 뒤 code를 검색해 Visual Studio Code와 자식 프로세스만 남깁니다"></picture><br><b>프로세스</b>: 앱별, 프로세스 트리 또는 목록으로 보기, 검색·정렬 및 프로세스 트리 끝내기 지원. 여러 프로세스 일괄 끝내기 및 우선 순위 변경, CPU 코어 선택, 프로세스 검사(핸들·모듈·스레드), 리소스 누수 의심 표시를 지원합니다.</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-ko-dark.svg"><img src="../docs/images/features/performance-ko-light.svg" width="390" alt="성능 페이지에서 CPU 사용률, 속도, 온도, 소비 전력과 각 P 코어 및 E 코어별 그래프를 표시합니다"></picture><br><b>성능</b>: CPU 코어별 부하, 클럭, 온도, 소비 전력, 네트워크 처리량과 메모리, 디스크(SMART), GPU 세부 정보</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/history-ko-dark.svg"><img src="../docs/images/features/history-ko-light.svg" width="390" alt="기록 페이지의 시간 범위 목록에서 3일을 선택한 뒤 그래프 위의 두 구간을 차례로 클릭해 각 구간에서 가장 바빴던 프로세스를 아래에 표시합니다"></picture><br><b>기록 조회</b>: 시간 범위를 고른 뒤 그래프의 원하는 시점을 클릭해 당시 리소스를 가장 많이 사용한 프로세스 확인</td>
@@ -96,7 +96,7 @@ Argus는 Rust에서 Windows 네이티브 API를 직접 호출하고 GPUI Kit 네
 </tr>
 <tr>
 <td width="50%" valign="top"><b>작업 관리자 대체</b><br><a href="../docs-en/architecture/task-manager.md">Windows 작업 관리자 대체</a>(문서는 영어) 후 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd>로 열기, 새 작업 실행 및 Windows 탐색기 다시 시작. ‘새 작업 실행’에서 다섯 가지 실행 계정 옵션 중 하나를 선택할 수 있습니다.</td>
-<td width="50%" valign="top"><b>모양 및 언어</b><br>Mica 배경, 시스템 강조색과 밝은·어두운 테마 연동, 11개 인터페이스 언어 지원</td>
+<td width="50%" valign="top"><b>모양 및 언어</b><br>Mica 배경, 시스템 강조색과 밝은·어두운 테마 연동, 14개 인터페이스 언어 지원</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>앱 내 업데이트</b><br>안정 버전과 베타 채널, 백그라운드 다운로드, 앱 내 업데이트 내역 확인</td>
@@ -104,30 +104,7 @@ Argus는 Rust에서 Windows 네이티브 API를 직접 호출하고 GPUI Kit 네
 </tr>
 </table>
 
-<details>
-<summary><b>AI 클라이언트에 Argus 추가하기</b></summary>
-
-설정의 **AI 액세스** 그룹에서 **AI 클라이언트 허용**을 켠 다음, 다음 중 한 가지 방법으로 추가합니다.
-
-- **AI 클라이언트에 맡기기**: **AI 클라이언트에 설정 맡기기** 카드에서 **지시문 복사**를 클릭해 명령을 실행하거나 파일을 편집할 수 있는 AI 클라이언트(예: 코딩 도우미)에 보내면, 클라이언트가 자체 MCP 구성에 Argus를 추가합니다.
-- **직접 추가하기**: **클라이언트 설정** 카드에서 **구성 복사**를 클릭해 AI 클라이언트의 MCP 구성 파일에 병합합니다. 내용은 아래 예와 비슷하며, 프로그램 경로는 카드에 표시된 경로를 사용합니다.
-
-```json
-{
-  "mcpServers": {
-    "argus": {
-      "command": "C:\\Program Files\\Argus\\argus.exe",
-      "args": ["--mcp"]
-    }
-  }
-}
-```
-
-AI 클라이언트는 데이터를 읽기만 할 수 있으며 프로세스를 끝내거나 설정을 변경할 수 없습니다. 명령줄, 창 제목, 계정 이름, 네트워크 연결과 주소는 제공되지 않습니다. AI 클라이언트가 조회 결과를 사용하는 모델 서비스로 보낼 수 있으므로, 켜기 전에 해당 클라이언트의 개인정보 처리 방침을 확인하세요. 자세한 내용은 [AI 액세스](../docs-en/guide/settings/ai-access.md)(영어)를 참고하세요.
-
-</details>
-
-<sub>README의 공간과 이미지 형식 제약으로 인해 위 데모는 프로그램 화면을 바탕으로 단순화해 다시 그린 예시이며, 표시된 프로세스와 데이터는 참고용 가상 값입니다. 실제 화면과 기능은 프로그램을 기준으로 합니다. [공식 웹 사이트](https://argustask.com/ko/)에서 설치 없이 브라우저로 인터페이스를 직접 조작하고 기능 둘러보기를 체험할 수 있습니다.</sub>
+<sub>위 애니메이션은 예시이며, [공식 웹 사이트](https://argustask.com/ko/)에서 인터페이스를 직접 체험할 수 있습니다.</sub>
 
 <a id="download"></a>
 
@@ -154,7 +131,7 @@ AI 클라이언트는 데이터를 읽기만 할 수 있으며 프로세스를 �
 | --- | --- |
 | 페이지 전환 | <kbd>Ctrl</kbd>+<kbd>1</kbd> … <kbd>Ctrl</kbd>+<kbd>9</kbd> |
 | 다음 / 이전 페이지 | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> |
-| 프로세스 검색 | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
+| 현재 페이지 검색 | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
 | 새로 고침 일시 중지 | <kbd>Ctrl</kbd> 키를 누르는 동안 일시 중지, 떼면 재개(프로세스·성능 페이지) |
 | 세부 정보 열기 | <kbd>Enter</kbd> |
 | 작업 끝내기 | <kbd>Alt</kbd>+<kbd>E</kbd> 또는 <kbd>Delete</kbd>(<kbd>Shift</kbd>+<kbd>Delete</kbd>는 확인 생략) |
@@ -182,9 +159,9 @@ AI 클라이언트는 데이터를 읽기만 할 수 있으며 프로세스를 �
 
 ## 💬 커뮤니티
 
-[![GitHub Discussions](https://img.shields.io/badge/GitHub-Discussions-181717?logo=github&logoColor=white)](https://github.com/Ray-lea/Argus/discussions) [![QQ 그룹 453803497](https://img.shields.io/badge/QQ-453803497-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/97YqJAQRNK) [![Telegram 채널 @argustask](https://img.shields.io/badge/Telegram-%40argustask-26A5E4?logo=telegram&logoColor=white)](https://t.me/argustask)
+[![GitHub Discussions](https://img.shields.io/badge/GitHub-Discussions-181717?logo=github&logoColor=white)](https://github.com/Ray-lea/Argus/discussions) [![공식 Discord 서버](https://img.shields.io/badge/Discord-Argus-5865F2?logo=discord&logoColor=white)](https://discord.gg/DUJzvrTNDq) [![QQ 그룹 453803497](https://img.shields.io/badge/QQ-453803497-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/97YqJAQRNK) [![Telegram 채널 @argustask](https://img.shields.io/badge/Telegram-%40argustask-26A5E4?logo=telegram&logoColor=white)](https://t.me/argustask)
 
-사용 방법에 관한 질문은 [GitHub Discussions](https://github.com/Ray-lea/Argus/discussions/categories/q-a)에서 할 수 있습니다. 중국어 QQ 그룹에서 문제를 제보하거나 기능을 제안하고 사용 경험을 나눌 수 있으며, Telegram 채널에서 새 버전과 프로젝트 소식을 받아 볼 수 있습니다. 앱 안의 **앱 정보 → QQ 그룹 참여** 또는 **앱 정보 → 채널 참여**에서도 열 수 있습니다.
+사용 방법에 관한 질문은 [GitHub Discussions](https://github.com/Ray-lea/Argus/discussions/categories/q-a)에서 할 수 있습니다. [공식 Discord 서버](https://discord.gg/DUJzvrTNDq)나 중국어 QQ 그룹에서 문제를 제보하거나 기능을 제안하고 사용 경험을 나눌 수 있으며, Telegram 채널에서 새 버전과 프로젝트 소식을 받아 볼 수 있습니다. 앱 안의 **앱 정보**(**서버 참여**, **QQ 그룹 참여**, **채널 참여**)에서도 열 수 있습니다.
 
 <a id="build-from-source"></a>
 
@@ -193,7 +170,7 @@ AI 클라이언트는 데이터를 읽기만 할 수 있으며 프로세스를 �
 빌드 전 준비할 환경:
 
 - Rust `stable-x86_64-pc-windows-msvc` 또는 `stable-aarch64-pc-windows-msvc` 툴체인(1.100.0 이상)
-- Node.js 26.13.1 이상의 26.x(또는 24.22.3 이상의 24.x LTS) 및 pnpm 12.26.0
+- Node.js 26.15.0 이상의 26.x(또는 24.24.0 이상의 24.x LTS) 및 pnpm 12.29.0
 - Visual Studio Build Tools(‘C++를 사용한 데스크톱 개발’ 워크로드 선택)
 
 저장소 루트 디렉터리에서 PowerShell로 실행합니다.

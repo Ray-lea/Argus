@@ -73,8 +73,8 @@ Argus обращается к нативным API Windows напрямую из
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-ru-dark.svg"><img src="../docs/images/features/processes-ru-light.svg" width="390" alt="Страница «Процессы» переключается с вида по приложениям на дерево процессов, затем поиск code оставляет Visual Studio Code и его дочерние процессы"></picture><br><b>Процессы</b>: по приложениям, деревом или списком; поиск, сортировка и завершение всего дерева. Можно выбрать несколько процессов и одновременно завершить их или изменить их приоритет. Программы, у которых, по-видимому, утекают дескрипторы или процессы, отмечаются.</td>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-ru-dark.svg"><img src="../docs/images/features/performance-ru-light.svg" width="390" alt="Страница «Производительность» показывает загрузку, частоту, температуру и мощность CPU и графики по каждому P- и E-ядру"></picture><br><b>Производительность</b>: нагрузка по ядрам, частота, температура и мощность CPU, а также память, диски (включая состояние и атрибуты SMART), сеть и GPU</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-ru-dark.svg"><img src="../docs/images/features/processes-ru-light.svg" width="390" alt="Страница «Процессы» переключается с вида по приложениям на дерево процессов, затем поиск code оставляет Visual Studio Code и его дочерние процессы"></picture><br><b>Процессы</b>: по приложениям, деревом или списком; поиск, сортировка и завершение всего дерева. Групповое завершение и смена приоритета, выбор ядер CPU, исследование процесса (дескрипторы, модули, потоки) и отметка возможных утечек ресурсов.</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-ru-dark.svg"><img src="../docs/images/features/performance-ru-light.svg" width="390" alt="Страница «Производительность» показывает загрузку, частоту, температуру и мощность CPU и графики по каждому P- и E-ядру"></picture><br><b>Производительность</b>: нагрузка по ядрам, частота, температура и мощность CPU, сетевой обмен, а также подробные сведения о памяти, дисках (SMART) и GPU</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/history-ru-dark.svg"><img src="../docs/images/features/history-ru-light.svg" width="390" alt="На странице «История» в списке диапазонов выбирается «3 дня», затем на графике по очереди выбираются два периода, и ниже появляются самые загруженные процессы для каждого"></picture><br><b>История</b>: после выбора диапазона времени щелчок по любому моменту на графике показывает самые загруженные процессы в то время</td>
@@ -96,7 +96,7 @@ Argus обращается к нативным API Windows напрямую из
 </tr>
 <tr>
 <td width="50%" valign="top"><b>Замена Диспетчера задач</b><br>Можно <a href="../docs-en/architecture/task-manager.md">заменить Диспетчер задач Windows</a> —описание на английском— и открывать Argus по <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd>; запуск новых задач и перезапуск Проводника. В окне «Запустить новую задачу» доступны пять вариантов в поле «Запуск от имени».</td>
-<td width="50%" valign="top"><b>Внешний вид и языки</b><br>Фон Mica, цвет акцента и светлая или тёмная тема по Windows; 11 языков интерфейса</td>
+<td width="50%" valign="top"><b>Внешний вид и языки</b><br>Фон Mica, цвет акцента и светлая или тёмная тема по Windows; 14 языков интерфейса</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>Обновления в приложении</b><br>Стабильный и бета-каналы, загрузка в фоне, список изменений в приложении</td>
@@ -104,30 +104,7 @@ Argus обращается к нативным API Windows напрямую из
 </tr>
 </table>
 
-<details>
-<summary><b>Добавление Argus в ИИ-клиент</b></summary>
-
-Включите **Разрешить доступ ИИ-клиентам** в группе **Доступ для ИИ** в параметрах и добавьте Argus одним из способов:
-
-- **Силами ИИ-клиента**: нажмите **Копировать инструкцию** на карточке **Настройка силами ИИ-клиента** и отправьте инструкцию ИИ-клиенту, который может выполнять команды или редактировать файлы, например помощнику для программирования; клиент добавит Argus в свою конфигурацию MCP.
-- **Вручную**: нажмите **Копировать конфигурацию** на карточке **Настройка клиента** и объедините её с файлом конфигурации MCP ИИ-клиента. Она похожа на пример ниже; путь к программе — тот, что показан на карточке.
-
-```json
-{
-  "mcpServers": {
-    "argus": {
-      "command": "C:\\Program Files\\Argus\\argus.exe",
-      "args": ["--mcp"]
-    }
-  }
-}
-```
-
-ИИ-клиенты могут только читать данные: они не могут завершать процессы или менять настройки и не получают командные строки, заголовки окон, имена учётных записей, сетевые подключения и адреса. ИИ-клиент может отправлять результаты запросов в используемый им сервис моделей, поэтому перед включением проверьте его правила конфиденциальности. Подробнее — в руководстве [Доступ для ИИ](../docs-en/guide/settings/ai-access.md) на английском.
-
-</details>
-
-<sub>Из-за ограничений README по объёму и форматам изображений демонстрации выше — упрощённые перерисовки интерфейса Argus с примерными процессами и данными. Они приведены только для справки; ориентиром служит сама программа. На [официальном сайте](https://argustask.com/ru/) можно опробовать интерактивный интерфейс и обзор функций прямо в браузере, без установки приложения.</sub>
+<sub>Выше приведены схематичные анимации; опробовать интерактивный интерфейс можно на [официальном сайте](https://argustask.com/ru/).</sub>
 
 <a id="download"></a>
 
@@ -154,7 +131,7 @@ Argus обращается к нативным API Windows напрямую из
 | --- | --- |
 | Переключить страницу | <kbd>Ctrl</kbd>+<kbd>1</kbd> … <kbd>Ctrl</kbd>+<kbd>9</kbd> |
 | Следующая / предыдущая страница | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> |
-| Найти процесс | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
+| Поиск на текущей странице | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
 | Временно приостановить обновление | Удерживать <kbd>Ctrl</kbd>, отпустить для продолжения; страницы «Процессы» и «Производительность» |
 | Открыть подробности | <kbd>Enter</kbd> |
 | Снять задачу | <kbd>Alt</kbd>+<kbd>E</kbd> или <kbd>Delete</kbd>; <kbd>Shift</kbd>+<kbd>Delete</kbd> пропускает подтверждение |
@@ -182,9 +159,9 @@ Argus обращается к нативным API Windows напрямую из
 
 ## 💬 Сообщество
 
-[![GitHub Discussions](https://img.shields.io/badge/GitHub-Discussions-181717?logo=github&logoColor=white)](https://github.com/Ray-lea/Argus/discussions) [![Группа QQ 453803497](https://img.shields.io/badge/QQ-453803497-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/97YqJAQRNK) [![Канал в Telegram @argustask](https://img.shields.io/badge/Telegram-%40argustask-26A5E4?logo=telegram&logoColor=white)](https://t.me/argustask)
+[![GitHub Discussions](https://img.shields.io/badge/GitHub-Discussions-181717?logo=github&logoColor=white)](https://github.com/Ray-lea/Argus/discussions) [![Официальный сервер Discord](https://img.shields.io/badge/Discord-Argus-5865F2?logo=discord&logoColor=white)](https://discord.gg/DUJzvrTNDq) [![Группа QQ 453803497](https://img.shields.io/badge/QQ-453803497-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/97YqJAQRNK) [![Канал в Telegram @argustask](https://img.shields.io/badge/Telegram-%40argustask-26A5E4?logo=telegram&logoColor=white)](https://t.me/argustask)
 
-Вопросы по использованию можно задать в [GitHub Discussions](https://github.com/Ray-lea/Argus/discussions/categories/q-a). В китайскоязычной группе QQ можно сообщить о проблеме, предложить функцию и пообщаться с другими пользователями. В канале в Telegram публикуются новости о выпусках и проекте. Ссылки также доступны в Argus: **О программе → Присоединиться к группе QQ** и **О программе → Подписаться на канал**.
+Вопросы по использованию можно задать в [GitHub Discussions](https://github.com/Ray-lea/Argus/discussions/categories/q-a). На [официальном сервере Discord](https://discord.gg/DUJzvrTNDq) и в китайскоязычной группе QQ можно сообщить о проблеме, предложить функцию и пообщаться с другими пользователями. В канале в Telegram публикуются новости о выпусках и проекте. Все три ссылки также доступны в Argus в разделе **О программе** (**Войти на сервер**, **Присоединиться к группе QQ** и **Подписаться на канал**).
 
 <a id="build-from-source"></a>
 
@@ -193,7 +170,7 @@ Argus обращается к нативным API Windows напрямую из
 Необходимы:
 
 - Набор инструментов Rust `stable-x86_64-pc-windows-msvc` или `stable-aarch64-pc-windows-msvc`, версия 1.100.0 или новее.
-- Node.js 26.x начиная с 26.13.1 либо 24.x LTS начиная с 24.22.3, а также pnpm 12.26.0.
+- Node.js 26.x начиная с 26.15.0 либо 24.x LTS начиная с 24.24.0, а также pnpm 12.29.0.
 - Visual Studio Build Tools с рабочей нагрузкой «Разработка классических приложений на C++».
 
 Выполнить в PowerShell из корня репозитория:

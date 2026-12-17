@@ -39,6 +39,8 @@ use composition_overlay::CompositionOverlay;
 
 #[path = "scene_cache.rs"]
 mod scene_cache;
+#[path = "scroll_canvas.rs"]
+mod scroll_canvas;
 #[path = "scroll_copy.rs"]
 mod scroll_copy;
 #[cfg(debug_assertions)]
@@ -68,6 +70,8 @@ mod composed_present;
 use composed_present::{FlatBitmap, composed_present_requested};
 #[path = "argus_renderer.rs"]
 mod argus_renderer;
+#[path = "resize_timing.rs"]
+mod resize_timing;
 pub(crate) use argus_renderer::{PresentOutcome, is_device_lost_error};
 
 const TAKEOVER_PASSES: usize = 4;
@@ -149,6 +153,7 @@ struct Retired(
 #[derive(Clone)]
 pub(crate) struct DirectXRendererDevices {
     pub(crate) adapter: IDXGIAdapter1,
+    outputless: bool,
     pub(crate) dxgi_factory: IDXGIFactory6,
     pub(crate) device: ID3D11Device,
     pub(crate) device_context: ID3D11DeviceContext,
@@ -285,6 +290,7 @@ impl DirectXRendererDevices {
 
         Ok(Self {
             adapter: adapter.clone(),
+            outputless: resize_timing::outputless(adapter),
             dxgi_factory: dxgi_factory.clone(),
             device: device.clone(),
             device_context: device_context.clone(),
@@ -469,6 +475,7 @@ impl DirectXRenderer {
         if self.width == width && self.height == height {
             return Ok(());
         }
+        let timing = resize_timing::Resize::begin(width, height);
         self.atlas.finish_page_updates(false);
         if let Some(comp) = &mut self.direct_composition {
             comp.charts.resize_surfaces(width, height);
@@ -484,6 +491,7 @@ impl DirectXRenderer {
         let resources = self.resources.as_mut().context("resources missing")?;
         resources.render_target.take();
         resources.render_target_view.take();
+        let buffers = timing.buffers();
 
         // Resizing the swap chain requires a call to the underlying DXGI adapter, which can return the device removed error.
         // The app might have moved to a monitor that's attached to a different graphics device.
@@ -502,7 +510,9 @@ impl DirectXRenderer {
                 .context("Failed to resize swap chain")?;
         }
 
+        let views = timing.views();
         resources.recreate_resources(devices, width, height)?;
+        timing.finish(buffers, views, devices.outputless);
         if chart_composition::diagnostics()
             && let Ok(desc) = unsafe { resources.swap_chain.GetDesc1() }
         {
@@ -986,7 +996,7 @@ impl DirectComposition {
                         cover.AddVisual(&old, false, None)?;
                         cover.AddVisual(&first, true, &old)?;
                         comp_target.SetRoot(&cover)?;
-                        comp_device.Commit()?;
+                        crate::ui_activity::commit(|| comp_device.Commit())?;
                         for _ in 0..TAKEOVER_PASSES {
                             if windows::Win32::Graphics::Dwm::DwmFlush().is_err() {
                                 break;
@@ -994,7 +1004,7 @@ impl DirectComposition {
                         }
                     }
                     comp_target.SetRoot(&visual)?;
-                    comp_device.Commit()?;
+                    crate::ui_activity::commit(|| comp_device.Commit())?;
                     Some(visual)
                 } else {
                     // A native swap chain already presents into the HWND.

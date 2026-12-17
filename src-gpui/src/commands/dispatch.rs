@@ -126,10 +126,6 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
         AppCommand::ManageTaskManager { action } => Ok(AppReply::TaskManagerStatus(
             commands::manage_task_manager(action)?,
         )),
-        AppCommand::TaskManagerReady => {
-            commands::task_manager_ready(host);
-            Ok(AppReply::Unit)
-        }
         AppCommand::SetInterval { ms } => {
             commands::set_interval(app, ms);
             Ok(AppReply::Unit)
@@ -503,6 +499,10 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
                                 *priority,
                             )
                             .map(|()| BatchItemValue::Done)
+                        }
+                        BatchOperation::SetCpuSets(sets) => {
+                            commands::set_cpu_sets(app, target.pid, target.create_time, *sets)
+                                .map(|()| BatchItemValue::Done)
                         }
                         BatchOperation::SetSuspended(suspend) => {
                             commands::set_suspended(app, target.pid, target.create_time, *suspend)

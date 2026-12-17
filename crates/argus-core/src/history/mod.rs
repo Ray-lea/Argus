@@ -1,82 +1,22 @@
 //! Append-only system and process history, partitioned by UTC day. The live
 //! sampler publishes ten minutes of unrounded system samples independently of
-//! the five-second frames. Times and spans are milliseconds. System readings
-//! average finite samples independently; CPU peak is their maximum. Process
-//! working set, dedicated GPU memory, threads and handles are frame maxima.
+//! the five-second frames. Times and spans are milliseconds; system readings
+//! average finite samples independently while CPU peak and process working set,
+//! dedicated GPU memory, threads, and handles take frame maxima.
 //!
-//! Sealed days use ARGH v4. The minute packets keep independent system and
-//! process blocks, the observed intervals, and exact gap evidence. See the
-//! minute module for the reader and atomic writer.
+//! Raw days write v5 (`ARGH\x05`, see `v5`) and background maintenance merges
+//! completed days into v6 (`ARGH\x06`, see `minute_v6`). Legacy `0.8` raw v3
+//! (`ARGH\x03`, see `encoding` and `checkpoints`) and merged v4 (`ARGH\x04`,
+//! see `minute`) days remain readable in place; an active UTC day opened in v3
+//! before upgrade continues in v3 until UTC midnight, while pre-0.6 v1/v2 files
+//! are ignored and restarted in v5 when encountered for today.
 //!
-//! # Version 3
-//!
-//! `YYYY-MM-DD.hist` begins with `ARGH\x03`. Each record is a u8 tag, u32
-//! payload length and payload. Fixed-width numbers are little endian.
-//!
-//! * 3, channel definition: UTF-8 JSON pair [local index, HistoryChannel].
-//!   A new index appends a channel; a repeated index changes its display label.
-//! * 4, process identity: UTF-8 JSON pair [local index, {name,pid,created}].
-//!   Creation time is Unix ms; nonpositive denotes unavailable.
-//! * 5, session: kind u8 (1 start, 2 disabled, 3 exit), wall time, estimated
-//!   boot time and unbiased interrupt time, each i64 ms. Day rollover repeats
-//!   the session evidence. Boot estimates within two seconds are the same boot.
-//! * 6, frame: timestamp and unbiased clock i64, span u32, process offset u64,
-//!   process length u32, then channel values in index order. Byte quantities use
-//!   f64, other units f32. NaN means a known channel with no reading. Negative
-//!   infinity means the device was absent. Later catalog entries have no slot in
-//!   earlier frames. The count and widths follow from the record and catalog.
-//! * 7, quarter-hour system acceleration record: first, last and CPU peak frame
-//!   i64, frame count u32 and highest peak f64, followed per channel by count
-//!   u32 and sum, minimum and maximum f64. Partial groups fall back to frames.
-//! * 8, channel presence: a bitmap in catalog order, low bit first, effective
-//!   at the next frame. A new record is written on device arrival or removal.
-//!
-//! `YYYY-MM-DD.proc` contains byte ranges committed by tag 6. Each entry has a
-//! ULEB128 identity index (bit 16 omits network, bit 17 omits threads and handles), flags u8, nonzero CPU/GPU f32 (bits 0/1), working
-//! set, I/O rate, network rate, threads and handles, then optional disk read,
-//! disk write, GPU memory and power (bits 2..5). Bit 6 stores nonzero power as
-//! f32. A present zero power has no payload. Bit 7 adds a four-rate mask and
-//! the divisors of fractional I/O, network, disk-read and disk-write means.
-//! Their integer payload holds the numerator. Integer fields use ULEB128.
-//! Working set and GPU memory encode page count plus one for aligned values,
-//! or zero followed by the exact byte count. Bit 18 of the identity index
-//! appends the GPU use by adapter (`gpu_shares`), written on days with two
-//! or more adapters: a ULEB128 count shifted left once (the low bit says the
-//! means follow), the adapters' `gpu.<id>.util` channel indices, then their
-//! f32 means; one adapter without a mean has all of the row's GPU use. A row
-//! without it has none of its GPU use told by adapter. The writer flushes process bytes
-//! before committing the main frame. Reopening truncates incomplete records
-//! and unreferenced process tails to the last matching committed boundary.
-//!
-//! `YYYY-MM-DD.roll` accelerates process tables. Tag 1 with a u32 length
-//! contains first timestamp, exclusive end and covered milliseconds (i64),
-//! then pairs of identity index and mergeable Totals. These retain weighted
-//! sums, maxima and observed durations for nullable fields and each trend.
-//! Bit 18 of the index (as in v4 minutes, after the row) appends the GPU sums
-//! by adapter: a ULEB128 count, channel index and f64 sum pairs, then the
-//! f64 sum of the use told by no adapter.
-//! Writers build summaries during regular frame appends. Queries combine whole
-//! groups only inside one trend bin and decode detail at the edges. A missing
-//! summary file or torn final summary falls back to the underlying frames. Process
-//! summaries span up to five minutes.
-//!
-//! `.idx` contains optional append-only checkpoints of committed main-file byte
-//! ranges. Each tag-1 packet begins with the start and end u32 offsets, followed
-//! by copies of metadata and tag-9 runs. A run stores first/last clock stamps
-//! (wall i64, unbiased i64, span u32), process end u64, and pairs of u32 UTC-day
-//! milliseconds and main-file offsets. Gaps split runs. Queries load these compact
-//! addresses and system summaries, then index the uncheckpointed main-file tail.
-//! Missing or incomplete checkpoints fall back to the primary day file.
-//!
-//! NICs use the Windows interface GUID. Disks use the PnP interface path
-//! or descriptor serial; GPUs use the PnP instance or PCI address. The last fallback
-//! is an unambiguous model (and capacity for disks). Without a distinguishable
-//! identity only the system total is recorded. Disk/GPU identity strings use
-//! case-folded FNV-1a 64. Board fans use the controller channel, batteries are
-//! aggregated across packs. All device data comes from the collected snapshot.
-//!
-//! Day files of other versions (the v1/v2 of releases before 0.6) are not
-//! read, and a day begun in one starts over in v3.
+//! Wire layouts, tags, and quantization bounds live with their implementation
+//! constants in `v5`, `minute_v6`, `quant`, `encoding`, and `minute`;
+//! `docs/architecture/core/history.md` covers the modules, writing, and
+//! maintenance. Device keys are built in `catalog` (interface GUIDs for NICs,
+//! FNV-1a hashes of hardware identifiers for disks and GPUs, controller
+//! channels for board fans, and aggregated packs for batteries).
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::ffi::OsStr;
@@ -100,6 +40,8 @@ use crate::collector::Snapshot;
 
 /// Length of one frame.
 pub const FRAME_MS: i64 = 5_000;
+/// Slowest background cadence plus one frame of slot alignment jitter.
+pub const MAX_CADENCE_MS: i64 = 30_000 + FRAME_MS;
 mod events;
 pub use events::{HistoryEvent, HistoryEvents, HistoryTop, ResourceKind, events};
 mod options;
@@ -118,7 +60,8 @@ pub use health::{
     WriteFailure, latest_write_failure, write_failure, write_failures_begun, write_failures_changed,
 };
 mod minute;
-use minute::{MINUTE_MAGIC, MINUTE_MS, MINUTE_VERSION, Minute};
+mod minute_v6;
+use minute::{MINUTE_MAGIC, MINUTE_MS, MINUTE_VERSION, Minute, V4_MAGIC, V4_VERSION};
 
 mod catalog;
 mod checkpoints;
@@ -126,12 +69,15 @@ mod encoding;
 mod files;
 mod gpu_shares;
 mod index;
+mod lz;
+mod quant;
 mod reading;
 mod recorder;
 mod series;
 mod summaries;
 mod table;
 mod usage;
+mod v5;
 /// The observation of chosen programs. Its file lives in the history folder
 /// and falls under that folder's lease, retention and moves, so it is kept
 /// here; other code names it as `crate::watch`.
@@ -141,12 +87,15 @@ mod writer;
 pub use catalog::{HistoryChannel, channels};
 pub use files::clear;
 pub use gpu_shares::GpuAdapterUse;
-pub use index::{Gap, sweep_index_cache};
+pub use index::{Gap, index_memory, sweep_index_cache};
 pub use reading::{FrameProcess, HistoryFrame, ProgramCount, frame, range};
-pub use recorder::{HistoryRecorder, recent_memory};
+pub use recorder::{HistoryRecorder, recent_memory, recent_size};
 pub use series::{Column, HistorySeries, SERIES_BUCKETS_MS, series};
 pub use table::{HistoryTable, TableProcess, TableSort, table, table_sorted};
 pub use usage::{Breakdown, HistoryEstimate, HistoryUsage, usage, usage_with};
+#[cfg(feature = "seal-breakdown")]
+#[doc(hidden)]
+pub use writer::{reset_seal_breakdown, seal_breakdown, stage_marks, worker_phase};
 
 // The parts share their items with one another and with the modules above
 // (`use super::*`) through this module.
@@ -164,13 +113,30 @@ use table::*;
 use usage::*;
 use writer::*;
 
-/// The day file format written and read: v3 (frames, with process rows in
-/// a `.proc` sidecar). Sealed days may be v4 (`minute::MINUTE_MAGIC`).
-/// Files of other versions, such as the v1/v2 days of releases before 0.6,
-/// are not read: as if nothing had been recorded that day.
-const MAGIC: &[u8; 5] = b"ARGH\x03";
-/// The version byte of `MAGIC`, which also tells a raw day (`Index::version`)
-/// from a sealed one (`MINUTE_VERSION`).
+/// The live adapter index for a recorded `gpu.<id>.<metric>` device id.
+/// Only a unique match in the current hardware snapshot has a number.
+pub fn gpu_index(hw: &crate::hardware::Hardware, id: &str) -> Option<usize> {
+    let mut matches = hw
+        .gpus
+        .iter()
+        .enumerate()
+        .filter_map(|(index, gpu)| (gpu_id(hw, gpu)? == id.as_bytes()).then_some(index));
+    let index = matches.next()?;
+    matches.next().is_none().then_some(index)
+}
+
+/// Legacy v3 raw day format (`0.8.0`), read seamlessly and continued if today's
+/// file was already opened in v3 before upgrade.
+const V3_MAGIC: &[u8; 5] = b"ARGH\x03";
+const V3_VERSION: u8 = V3_MAGIC[4];
+/// Current v5 raw day format (`ARGH\x05`, causal LZ77 + columnar sealed chunks
+/// with process payloads in `.proc`, pre-seal frame WAL in `ARGT\x01` `.tail`,
+/// checkpoints in `ARGI\x01` `.idx`, and quarter-hour / one-hour summaries in
+/// `ARGR\x01` `.roll`).
+/// Sealed days may be v6 (`minute::MINUTE_MAGIC`) or legacy v4 (`minute::V4_MAGIC`).
+const MAGIC: &[u8; 5] = v5::V5_MAGIC;
+/// The version byte of `MAGIC`, which also tells a current raw day (`Index::version`)
+/// from legacy raw (`V3_VERSION`) or sealed days (`MINUTE_VERSION`, `V4_VERSION`).
 const VERSION: u8 = MAGIC[4];
 const DAY_MS: i64 = 86_400_000;
 // A normal day holds 17,280 frames. Reject oversized files before allocating or repairing.

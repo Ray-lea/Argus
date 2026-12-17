@@ -7,6 +7,7 @@ use std::path::Path;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+pub mod memory;
 mod startup;
 pub use startup::{startup_native, startup_phase, startup_query};
 
@@ -33,6 +34,10 @@ pub fn code(value: u32) -> String {
         0x2000_0109 => "unsupported legacy installation layout",
         0x2000_010a => "driver device disabled",
         0x2000_010b => "registered driver image missing",
+        0x2000_010c => "PawnIO driver store image missing",
+        0x2000_010d => "PawnIO device failed to load (Code 39)",
+        0x2000_010e => "conflicting PawnIO installation records",
+        0x2000_010f => "newer PawnIO installation registered",
         0x2000_0110 => "foreign driver (service type)",
         0x2000_0111 => "foreign driver (driver path)",
         0x2000_0112 => "foreign driver (third-party location)",

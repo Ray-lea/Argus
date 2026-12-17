@@ -1,15 +1,78 @@
 //! Compact in-memory observation points and `Arc`-chunked rings shared between
 //! the active recorder and concurrent series queries without whole-ring copies.
 use super::{WatchPoint, WatchState};
-use std::{collections::VecDeque, ops::RangeBounds, sync::Arc};
+#[cfg(test)]
+use std::ops::RangeBounds;
+use std::{collections::VecDeque, sync::Arc};
 
 pub(super) const PRESENT_MASK: u16 = (1 << 14) - 1;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub(super) enum MetricField {
+    Memory = 0,
+    Commit = 1,
+    WorkingSet = 2,
+    Cpu = 3,
+    Gpu = 4,
+    GpuMemory = 5,
+    DiskRead = 6,
+    DiskWrite = 7,
+    IoRead = 8,
+    IoWrite = 9,
+    NetReceived = 10,
+    NetSent = 11,
+    Threads = 12,
+    Handles = 13,
+}
+
+impl MetricField {
+    #[inline]
+    pub(super) fn from_key(key: &str) -> Option<Self> {
+        Some(match key {
+            "memory" => Self::Memory,
+            "commit" => Self::Commit,
+            "workingSet" => Self::WorkingSet,
+            "cpu" => Self::Cpu,
+            "gpu" => Self::Gpu,
+            "gpuMemory" => Self::GpuMemory,
+            "diskRead" => Self::DiskRead,
+            "diskWrite" => Self::DiskWrite,
+            "ioRead" => Self::IoRead,
+            "ioWrite" => Self::IoWrite,
+            "netReceived" => Self::NetReceived,
+            "netSent" => Self::NetSent,
+            "threads" => Self::Threads,
+            "handles" => Self::Handles,
+            _ => return None,
+        })
+    }
+}
 
 pub(super) trait PointSample {
     fn ts(&self) -> i64;
     fn state(&self) -> WatchState;
     fn has_any_metric(&self) -> bool;
     fn metric(&self, key: &str) -> Option<f64>;
+    fn metric_field(&self, field: MetricField) -> Option<f64> {
+        let key = match field {
+            MetricField::Memory => "memory",
+            MetricField::Commit => "commit",
+            MetricField::WorkingSet => "workingSet",
+            MetricField::Cpu => "cpu",
+            MetricField::Gpu => "gpu",
+            MetricField::GpuMemory => "gpuMemory",
+            MetricField::DiskRead => "diskRead",
+            MetricField::DiskWrite => "diskWrite",
+            MetricField::IoRead => "ioRead",
+            MetricField::IoWrite => "ioWrite",
+            MetricField::NetReceived => "netReceived",
+            MetricField::NetSent => "netSent",
+            MetricField::Threads => "threads",
+            MetricField::Handles => "handles",
+        };
+        self.metric(key)
+    }
 }
 
 impl PointSample for WatchPoint {
@@ -33,7 +96,7 @@ impl PointSample for WatchPoint {
 /// Lossless compact representation of [`WatchPoint`] packing all 14 presence
 /// flags into a single bitmask instead of per-field `Option` discriminants.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) struct CompactPoint {
+pub(crate) struct CompactPoint {
     pub ts: i64,
     pub memory: u64,
     pub commit: u64,
@@ -54,7 +117,7 @@ pub(super) struct CompactPoint {
 }
 
 impl CompactPoint {
-    pub(super) fn from_watch_point(p: &WatchPoint) -> Self {
+    pub(crate) fn from_watch_point(p: &WatchPoint) -> Self {
         let present: u16 = u16::from(p.memory.is_some())
             | (u16::from(p.commit.is_some()) << 1)
             | (u16::from(p.working_set.is_some()) << 2)
@@ -121,27 +184,33 @@ impl CompactPoint {
         self.present & 1 != 0
     }
 
-    pub(super) fn metric(&self, key: &str) -> Option<f64> {
-        let has = |bit: u16| self.present & (1 << bit) != 0;
-        let u64_at = |bit: u16, v: u64| has(bit).then_some(v as f64);
-        match key {
-            "memory" => u64_at(0, self.memory),
-            "commit" => u64_at(1, self.commit),
-            "workingSet" => u64_at(2, self.working_set),
-            "cpu" => has(3).then_some(f64::from(self.cpu)),
-            "gpu" => has(4).then_some(f64::from(self.gpu)),
-            "gpuMemory" => u64_at(5, self.gpu_memory),
-            "diskRead" => u64_at(6, self.disk_read),
-            "diskWrite" => u64_at(7, self.disk_write),
-            "ioRead" => u64_at(8, self.io_read),
-            "ioWrite" => u64_at(9, self.io_write),
-            "netReceived" => u64_at(10, self.net_received),
-            "netSent" => u64_at(11, self.net_sent),
-            "threads" => has(12).then_some(f64::from(self.threads)),
-            "handles" => has(13).then_some(f64::from(self.handles)),
-            _ => None,
+    #[inline]
+    pub(super) fn metric_field(&self, field: MetricField) -> Option<f64> {
+        let bit = field as u16;
+        if self.present & (1 << bit) == 0 {
+            return None;
         }
-        .filter(|v| v.is_finite())
+        let v = match field {
+            MetricField::Memory => self.memory as f64,
+            MetricField::Commit => self.commit as f64,
+            MetricField::WorkingSet => self.working_set as f64,
+            MetricField::Cpu => f64::from(self.cpu),
+            MetricField::Gpu => f64::from(self.gpu),
+            MetricField::GpuMemory => self.gpu_memory as f64,
+            MetricField::DiskRead => self.disk_read as f64,
+            MetricField::DiskWrite => self.disk_write as f64,
+            MetricField::IoRead => self.io_read as f64,
+            MetricField::IoWrite => self.io_write as f64,
+            MetricField::NetReceived => self.net_received as f64,
+            MetricField::NetSent => self.net_sent as f64,
+            MetricField::Threads => f64::from(self.threads),
+            MetricField::Handles => f64::from(self.handles),
+        };
+        v.is_finite().then_some(v)
+    }
+
+    pub(super) fn metric(&self, key: &str) -> Option<f64> {
+        MetricField::from_key(key).and_then(|f| self.metric_field(f))
     }
 }
 
@@ -160,6 +229,11 @@ impl PointSample for CompactPoint {
 
     fn metric(&self, key: &str) -> Option<f64> {
         Self::metric(self, key)
+    }
+
+    #[inline]
+    fn metric_field(&self, field: MetricField) -> Option<f64> {
+        Self::metric_field(self, field)
     }
 }
 
@@ -201,6 +275,7 @@ impl<T, const CHUNK: usize> ChunkedRing<T, CHUNK> {
         }
     }
 
+    #[cfg(test)]
     pub(super) fn from_vec(items: Vec<T>) -> Self {
         const { assert!(CHUNK > 0 && CHUNK.is_power_of_two()) };
         let len = items.len();
@@ -277,6 +352,7 @@ impl<T, const CHUNK: usize> ChunkedRing<T, CHUNK> {
         true
     }
 
+    #[cfg(test)]
     pub(super) fn partition_point(&self, mut pred: impl FnMut(&T) -> bool) -> usize {
         let (mut left, mut right) = (0, self.len);
         while left < right {
@@ -298,6 +374,7 @@ impl<T, const CHUNK: usize> ChunkedRing<T, CHUNK> {
         }
     }
 
+    #[cfg(test)]
     pub(super) fn range(&self, bounds: impl RangeBounds<usize>) -> RingIter<'_, T, CHUNK> {
         use std::ops::Bound;
         let start = match bounds.start_bound() {
@@ -324,8 +401,13 @@ impl<T, const CHUNK: usize> ChunkedRing<T, CHUNK> {
 
 impl<T: Clone, const CHUNK: usize> ChunkedRing<T, CHUNK> {
     pub(super) fn push_back(&mut self, value: T) {
-        {
-            let tail = Arc::make_mut(&mut self.tail);
+        if Arc::strong_count(&self.tail) > 1 {
+            let mut cloned = Vec::with_capacity(CHUNK);
+            cloned.extend(self.tail.iter().cloned());
+            cloned.push(value);
+            self.tail = Arc::new(cloned);
+        } else {
+            let tail = Arc::get_mut(&mut self.tail).unwrap();
             if tail.capacity() == 0 {
                 tail.reserve_exact(CHUNK);
             }

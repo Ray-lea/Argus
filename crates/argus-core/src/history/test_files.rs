@@ -3,9 +3,8 @@
 use super::*;
 use std::cell::RefCell;
 use std::io::Cursor;
-use std::rc::Rc;
 
-type Bytes = Rc<RefCell<Vec<u8>>>;
+type Bytes = Arc<Mutex<Vec<u8>>>;
 struct Day {
     dir: PathBuf,
     number: i64,
@@ -23,6 +22,14 @@ pub(super) fn install(dir: &Path, number: i64) {
 
 pub(super) fn day(dir: &Path) -> Option<i64> {
     STORE.with_borrow(|s| Some(s.as_ref().filter(|s| s.dir == dir)?.number))
+}
+
+pub(super) fn remove(path: &Path) -> Option<io::Result<()>> {
+    STORE.with_borrow_mut(|s| {
+        let s = s.as_mut().filter(|s| path.parent() == Some(&s.dir))?;
+        s.files.remove(path);
+        Some(Ok(()))
+    })
 }
 
 pub(super) enum File {
@@ -50,6 +57,18 @@ pub(super) fn open(path: &Path, create: bool) -> Option<io::Result<File>> {
         )
     })
 }
+
+pub(super) fn create_new(path: &Path) -> Option<io::Result<File>> {
+    STORE.with_borrow_mut(|s| {
+        let s = s.as_mut().filter(|s| path.parent() == Some(&s.dir))?;
+        if s.files.contains_key(path) {
+            return Some(Err(io::ErrorKind::AlreadyExists.into()));
+        }
+        let bytes = Arc::new(Mutex::new(Vec::new()));
+        s.files.insert(path.into(), bytes.clone());
+        Some(Ok(File::Memory { bytes, pos: 0 }))
+    })
+}
 impl File {
     pub(super) fn open(path: impl AsRef<Path>) -> io::Result<Self> {
         let path = path.as_ref();
@@ -58,16 +77,27 @@ impl File {
     pub(super) fn metadata(&self) -> io::Result<Metadata> {
         match self {
             Self::Disk(f) => f.metadata().map(Metadata::Disk),
-            Self::Memory { bytes, .. } => Ok(Metadata::Memory(bytes.borrow().len() as u64)),
+            Self::Memory { bytes, .. } => Ok(Metadata::Memory(
+                bytes.lock().unwrap_or_else(|e| e.into_inner()).len() as u64,
+            )),
         }
     }
     pub(super) fn set_len(&self, len: u64) -> io::Result<()> {
         match self {
             Self::Disk(f) => f.set_len(len),
             Self::Memory { bytes, .. } => {
-                bytes.borrow_mut().resize(len as usize, 0);
+                bytes
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .resize(len as usize, 0);
                 Ok(())
             }
+        }
+    }
+    pub(super) fn sync_data(&self) -> io::Result<()> {
+        match self {
+            Self::Disk(f) => f.sync_data(),
+            Self::Memory { .. } => Ok(()),
         }
     }
     fn with_cursor<T>(
@@ -77,7 +107,7 @@ impl File {
         let Self::Memory { bytes, pos } = self else {
             unreachable!()
         };
-        let mut bytes = bytes.borrow_mut();
+        let mut bytes = bytes.lock().unwrap_or_else(|e| e.into_inner());
         let mut c = Cursor::new(&mut *bytes);
         c.set_position(*pos);
         let result = run(&mut c);
@@ -124,6 +154,18 @@ impl Metadata {
         match self {
             Self::Disk(m) => m.len(),
             Self::Memory(n) => *n,
+        }
+    }
+    pub(super) fn is_file(&self) -> bool {
+        match self {
+            Self::Disk(m) => m.is_file(),
+            Self::Memory(_) => true,
+        }
+    }
+    pub(super) fn is_dir(&self) -> bool {
+        match self {
+            Self::Disk(m) => m.is_dir(),
+            Self::Memory(_) => false,
         }
     }
     pub(super) fn modified(&self) -> io::Result<SystemTime> {

@@ -6,7 +6,6 @@
   "browse": "Browse…",
   "administrator": "Run as administrator",
   "administratorHint": "Windows authorization is required before launch.",
-  "standardHint": "The new task will run with standard permissions.",
   "run": "Run",
   "running": "Starting…",
   "waiting": "Waiting for Windows to finish starting the task or request authorization.",
@@ -54,7 +53,6 @@
   },
   "allPrivileges": "Enable all privileges",
   "allPrivilegesHint": "Enable all privileges present in the target token (debug, backup, restore, take ownership, and others).",
-  "administratorReadyHint": "Starts directly with current administrator privileges.",
   "otherUser": {
     "user": "User name",
     "userPlaceholder": "DOMAIN\\User or local account",
@@ -63,16 +61,12 @@
     "passwordPlaceholder": "Account password (leave blank if none)",
     "showPassword": "Show password",
     "hidePassword": "Hide password",
-    "hint": "Starts on the current desktop with the provided credentials.",
     "elevatedHint": "Starts with the target account’s administrator token; asks Windows for permission first when running with standard rights."
   },
   "danger": {
-    "hint": "High-risk system privileges; running asks for confirmation first.",
+    "hint": "This identity can modify protected system files and the registry.",
     "title": "High-privilege warning",
-    "intro": "This task will run with the selected identity and privileges. It may change protected system resources. An incorrect command can damage Windows or cause data loss. Keep the classic rules in mind:",
-    "rule1": "Respect the privacy of others.",
-    "rule2": "Think before running, and verify the command and arguments.",
-    "rule3": "With great power comes great responsibility.",
+    "intro": "This task will run with the selected identity and privileges and can modify protected system files and the registry. Mistakes can damage Windows or cause data loss; verify the command and arguments below before continuing.",
     "identityWithPrivileges": "{identity} · All privileges",
     "confirm": "Run anyway"
   }

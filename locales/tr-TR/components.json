@@ -9,7 +9,7 @@
   "tray": {
     "icon": {
       "title": "Sistem tepsisi simgesi",
-      "desc": "Eğilim, son CPU örneklerini sütunlar olarak gösterir; Pay, geçerli kullanım için bir nokta ızgarasını yakar; Sayı ise yüzdeyi gösterir. Üçü de CPU kullanımı eşiklerinde (varsayılan olarak 80% ve üzerinde) kehribar veya kırmızıya döner. Koşucu, kediyi CPU kullanımına göre belirlenen bir hızda koşturur ve bellek kullanımına göre renklendirir: 70% ve üzerinde kehribar, 90% ve üzerinde kırmızı.",
+      "desc": "Uygulama simgesi dışındaki tüm stiller canlı CPU kullanımını gösterir. Eğilim, Pay ve Sayı, “Eşikler” bölümündeki CPU kullanımına göre renk değiştirir; Koşucu'nun rengi bellek kullanımını gösterir: %70 ve üzerinde kehribar, %90 ve üzerinde kırmızı.",
       "logo": "Uygulama simgesi",
       "load": "Eğilim",
       "share": "Pay",
@@ -38,55 +38,31 @@
     },
     "hide": {
       "title": "Sistem tepsisi simgesi gizlensin mi?",
-      "intro": "Argus arka planda çalışmaya devam eder; örnekleme, geçmiş ve kurallar her zamanki gibi sürer.",
-      "lost": "Gizliyken kullanılamaz",
-      "icon": {
-        "title": "Sistem tepsisi simgesi",
-        "desc": "Argus bildirim alanında artık görünmez; simgeye tıklayarak pencereyi gösterme veya gizleme de kullanılamaz."
-      },
-      "card": {
-        "title": "Üzerine gelme kartı",
-        "desc": "İşaretçi simgenin üzerinde dururken gösterilen canlı değerler."
-      },
-      "panel": {
-        "title": "Hızlı panel",
-        "desc": "Simgeye sağ tıklayınca açılan canlı değerler, en yoğun işlemler ve sık kullanılan eylemler."
-      },
-      "menu": {
-        "title": "Sistem tepsisi menüsü",
-        "desc": "Simgeye sağ tıklayınca açılan sık kullanılan eylemler."
-      },
-      "notify": {
-        "title": "Yeni sürüm bildirimleri",
-        "desc": "Windows bildirimi gönderilmez; bildirim pencere açıldığında gösterilir."
-      },
-      "ways": "Pencere hâlâ şu yollarla açılır",
-      "way": {
-        "taskbar": "Görev çubuğu izleyicisine tıklama",
-        "desktop": "Masaüstü izleyicisine çift tıklama",
-        "relaunch": "Argus'u yeniden başlatma"
-      },
-      "later": "Sistem tepsisi simgesi Bileşenler sayfasından istediğiniz zaman yeniden gösterilebilir.",
-      "confirm": "Simgeyi gizle"
+      "confirm": "Simgeyi gizle",
+      "body": "Gizlendikten sonra pencereyi açmak için Argus'u yeniden başlatmanız gerekir. Arka plan örneklemesi ve kurallar normal şekilde sürer.",
+      "toast": "Tepsi simgesi gizlendi. Bileşenler sayfasından istediğiniz zaman yeniden gösterebilirsiniz."
     }
   },
   "metrics": {
     "title": "Gösterilen değerler",
     "desc": "Sırayı değiştirmek için bir kategoriyi veya değeri sürükleyin. Birden fazla GPU, disk veya ağ bağdaştırıcısı varsa değerler her cihaz için ayrı seçilebilir.",
-    "taskbarDesc": "Sırayı değiştirmek için bir kategoriyi veya değeri sürükleyin. Birden fazla GPU, disk veya ağ bağdaştırıcısı varsa değerler her cihaz için ayrı seçilebilir. Görev çubuğunda seçilen bir değeri yeniden adlandırmak için üzerine gelip yanındaki ⋯ simgesine tıklayın. Disk ve ağ hızlarında ⇅, ikisinden hangisinin üstte olacağını değiştirir.",
+    "taskbarDesc": "Sıralamak için kategorileri veya değerleri sürükleyin; seçili bir değerin üzerine gelerek adını değiştirin veya okuma/yazma yerlerini değiştirin.",
     "group": {
       "cpu": "CPU",
       "memory": "Bellek",
       "gpu": "GPU",
       "disk": "Disk",
       "network": "Ağ",
+      "board": "Anakart",
       "other": "Diğer"
     },
     "all": {
       "disk": "Akıllı disk gösterimi",
       "diskDetail": "Toplam hız, en yüksek etkinlik ve sıcaklık",
       "network": "Tüm ağ bağdaştırıcıları",
-      "networkDetail": "Toplam hız"
+      "networkDetail": "Toplam hız",
+      "board": "Tüm anakart fanları",
+      "boardDetail": "En yüksek hız"
     },
     "gpuMemory": "{memory} ayrılmış",
     "gpuMain": "{memory} · Varsayılan GPU",
@@ -201,7 +177,30 @@
     },
     "read": "O",
     "write": "Y",
-    "onDevice": "{device} {metric}"
+    "onDevice": "{device} {metric}",
+    "gpuHotspot": {
+      "name": "GPU sıcak nokta sıcaklığı",
+      "short": "Sıcak nokta",
+      "option": "Sıcak nokta",
+      "tag": "Sıcak nokta"
+    },
+    "gpuMemoryTemperature": {
+      "name": "VRAM sıcaklığı",
+      "short": "VRAM",
+      "option": "VRAM sıcaklığı",
+      "tag": "VRAM sıc."
+    },
+    "memoryTemperature": {
+      "name": "Bellek sıcaklığı",
+      "short": "RAM",
+      "option": "Sıcaklık"
+    },
+    "boardFan": {
+      "name": "Anakart fanı",
+      "numbered": "Fan {index}",
+      "short": "Fan",
+      "option": "Fan"
+    }
   },
   "desktop": {
     "title": "Masaüstü izleyicisi",
@@ -224,6 +223,13 @@
       "cards": "Kartlar",
       "stripes": "Renk şeritleri",
       "rules": "Ayırıcılar"
+    },
+    "color": {
+      "title": "Değer rengi",
+      "desc": "Normal durumdaki değer rengi; eşikler aşıldığında renklendirilir.",
+      "default": "Tek renk",
+      "custom": "Özel",
+      "pick": "Renk"
     },
     "topmost": {
       "title": "Her zaman üstte"
@@ -289,13 +295,22 @@
     },
     "color": {
       "title": "Değer rengi",
-      "desc": "Etiketler'deki değerler varsayılan olarak görev çubuğu metniyle aynı renktedir ya da her cihazın rengini kullanır; yüksek değerler yine kehribar, kritik olanlar kırmızı olur.",
-      "ink": "Düz",
-      "tone": "Renkli"
+      "desc": "Normal durumdaki değer rengi; eşikler aşıldığında renklendirilir.",
+      "ink": "Tek renk",
+      "tone": "Renkli",
+      "custom": "Özel",
+      "pick": "Renk"
+    },
+    "labelColor": {
+      "title": "Etiket rengi",
+      "desc": "Yalnızca CPU, RAM ve GPU gibi cihaz etiketlerinin rengini belirler. Eşiklere göre değişmez.",
+      "system": "Tek renk",
+      "device": "Renkli",
+      "custom": "Özel",
+      "pick": "Renk"
     },
     "size": {
       "title": "Metin boyutu",
-      "desc": "Dört stilin tümünde görev çubuğundaki metnin, eğri kutucuklarının ve kapsüllerin boyutu.",
       "small": "Küçük",
       "medium": "Orta",
       "large": "Büyük"
@@ -306,7 +321,6 @@
     },
     "format": {
       "title": "Sayı biçimi",
-      "desc": "Görev çubuğu izleyicisinin değerleri nasıl yazdığı; masaüstü izleyicisi etkilenmez.",
       "standard": {
         "title": "Standart",
         "desc": "Masaüstü izleyicisindeki gibi"
@@ -340,7 +354,6 @@
       },
       "percent": {
         "title": "Yüzde işareti",
-        "desc": "Gizlendiğinde yüzdeler yalnızca sayı olarak gösterilir.",
         "show": "Göster",
         "hide": "Gizle"
       },
@@ -415,25 +428,30 @@
     },
     "font": {
       "title": "Yazı tipi",
-      "desc": "Dört stilin tümünde, arayüz yazı tipinden ayrı olarak görev çubuğu izleyicisi metninin yazı tipi. Yazı tipinde bulunmayan karakterler için sistem yazı tipleri kullanılır.",
       "unsuitable": "{name} yazı tipi değerleri gösteremiyor. Varsayılan yazı tipi kullanılıyor."
+    },
+    "fontWeight": {
+      "title": "Yazı kalınlığı",
+      "desc": "Standart ayarda etiketler normal, değerler orta kalınlıktadır. Kalın ayarında görev çubuğu izleyicisindeki tüm metinler kalın gösterilir.",
+      "standard": "Standart",
+      "bold": "Kalın"
     },
     "offset": {
       "title": "Uzaklık",
-      "trayDesc": "İzleyici ile sistem tepsisi arasında bırakılan uzaklık; diğer uygulamaların görev çubuğuna yerleştirdiği pencere öğelerine yer açar. %100 ölçekte hesaplanır.",
-      "startDesc": "İzleyici ile görev çubuğunun sol kenarı arasında bırakılan uzaklık; diğer uygulamaların görev çubuğuna yerleştirdiği pencere öğelerine yer açar. %100 ölçekte hesaplanır.",
-      "topDesc": "İzleyici ile görev çubuğunun üst kenarı arasında bırakılan uzaklık; diğer uygulamaların görev çubuğuna yerleştirdiği pencere öğelerine yer açar. %100 ölçekte hesaplanır.",
+      "trayDesc": "Diğer görev çubuğu araçlarına yer açmak için tepsiden bırakılan boşluk (%100 ölçekte).",
+      "startDesc": "Diğer araçlara yer açmak için görev çubuğunun sol kenarından bırakılan boşluk (%100 ölçekte).",
+      "topDesc": "Diğer araçlara yer açmak için görev çubuğunun üst kenarından bırakılan boşluk (%100 ölçekte).",
       "unit": "px",
       "pixels": "Piksel",
       "reset": "Varsayılana dön",
-      "roomLeft": "Tüm değerler gösterilmeye devam ederken {count} px daha sola taşınabilir; çentik en uzak konumu gösterir.",
-      "roomRight": "Tüm değerler gösterilmeye devam ederken {count} px daha sağa taşınabilir; çentik en uzak konumu gösterir.",
-      "roomUp": "Tüm değerler gösterilmeye devam ederken {count} px daha yukarı taşınabilir; çentik en uzak konumu gösterir.",
-      "roomDown": "Tüm değerler gösterilmeye devam ederken {count} px daha aşağı taşınabilir; çentik en uzak konumu gösterir.",
+      "roomLeft": "Sola {count} px daha kaydırılabilir (işaret tüm değerlerin göründüğü en uzak konumdur).",
+      "roomRight": "Sağa {count} px daha kaydırılabilir (işaret tüm değerlerin göründüğü en uzak konumdur).",
+      "roomUp": "Yukarı {count} px daha kaydırılabilir (işaret tüm değerlerin göründüğü en uzak konumdur).",
+      "roomDown": "Aşağı {count} px daha kaydırılabilir (işaret tüm değerlerin göründüğü en uzak konumdur).",
       "farthest": "Tüm değerlerin gösterildiği en uzak konumda.",
       "cut": {
-        "one": "Yeterli yer yok: {count} değer gösterilmiyor ve görev çubuğunda +{count} olarak görünüyor.",
-        "other": "Yeterli yer yok: {count} değer gösterilmiyor ve görev çubuğunda +{count} olarak görünüyor."
+        "one": "Alan yetersiz: {count} değer gizlendi (+{count}).",
+        "other": "Alan yetersiz: {count} değer gizlendi (+{count})."
       },
       "unknown": "Görev çubuğu izleyicisi göründüğünde, tüm değerlerin gösterildiği en uzak konum burada işaretlenir."
     },
@@ -471,7 +489,7 @@
   },
   "thresholds": {
     "title": "Yüksek ve kritik",
-    "desc": "Değerler, hem masaüstü hem görev çubuğu izleyicisinde Yüksek'te kehribar, Kritik'te kırmızı olur; sistem tepsisi simgesi CPU kullanımı satırını izler. Bekleme: bir değer ancak bir eşiği bu süre boyunca aştıktan sonra renk değiştirir ve yeniden biraz altına indiğinde eski rengine döner.",
+    "desc": "Masaüstü ve görev çubuğu izleyicileri için ortaktır; sistem tepsisi simgesi, Koşucu dışında, CPU kullanımı satırını izler. Değerler “Yüksek”te kehribar, “Kritik”te kırmızı olur; “Bekleme”, renk değişmeden önce eşiğin ne kadar süre aşılması gerektiğini belirler.",
     "reading": "Değer",
     "now": "Şimdi",
     "high": "Yüksek",
@@ -482,6 +500,6 @@
     "reported": "Otomatik",
     "reset": "Varsayılanları geri yükle",
     "resetAll": "Tüm varsayılanları geri yükle",
-    "note": "Disk sıcaklığı, diskin bildirdiği uyarı sıcaklığını, yoksa 70 °C'yi izler; pil şarjı yalnızca pille çalışırken dikkate alınır; ağ hızları için ayarlanmadıkça eşik yoktur."
+    "note": "Disk sıcaklığı varsayılan olarak diskin uyarı sıcaklığını (bildirilmiyorsa 70 °C) kullanır; pil yalnızca pil gücünde değerlendirilir."
   }
 }
