@@ -934,7 +934,12 @@ pub fn apply_imported_settings(
 
 /// Restores `previous` settings after a post-settings import step failed.
 pub fn rollback_imported_settings(store: &SettingsStore, previous: Settings) {
-    let _ = store.update(|current| *current = previous);
+    if let Err(error) = store.update(|current| *current = previous) {
+        argus_core::diagnostics::warn(
+            "rollback imported settings",
+            argus_core::diagnostics::io(&error),
+        );
+    }
 }
 
 /// Saves whether AI clients are answered; `apply` opens or closes the pipe.
