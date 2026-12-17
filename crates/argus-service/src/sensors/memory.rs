@@ -1,4 +1,4 @@
-//! On-demand controller and DIMM samples, independent of CPU sensor cadence.
+//! Controller and DIMM samples follow the host clock independently of the active page.
 use super::{HostSnapshotPoller, SensorMonitor, cpu};
 use crate::snapshot::{Policy, Reader};
 use argus_core::hardware::{MemorySensors, SensorState};
@@ -107,14 +107,68 @@ mod tests {
         assert!(serde_json::from_slice::<Reply>(&serde_json::to_vec(&response).unwrap()).is_ok());
     }
     #[test]
-    fn request_coalesces_and_never_travels_with_serialized_data() {
-        let info = argus_core::hardware::MemoryInfo::default();
-        info.request_sensors();
-        info.request_sensors();
-        let copy: argus_core::hardware::MemoryInfo =
-            serde_json::from_value(serde_json::to_value(&info).unwrap()).unwrap();
-        assert!(!copy.take_sensor_request());
-        assert!(info.take_sensor_request());
-        assert!(!info.take_sensor_request());
+    fn ordinary_snapshots_refresh_memory_only_with_enabled_supported_sensors() {
+        use super::super::{SensorClient, tests::empty_snapshot};
+        use argus_core::hardware::CpuSensors;
+        use std::sync::mpsc;
+
+        let (send, reads) = mpsc::channel();
+        let mut client = SensorClient::with_reader(|| CpuSensors {
+            state: SensorState::Ready,
+            memory_snapshot_available: true,
+            ..Default::default()
+        });
+        client.memory.worker = Some(HostSnapshotPoller::spawn_triggered(
+            "test-memory-client",
+            move || {
+                send.send(()).unwrap();
+                Arc::new(MemorySensors {
+                    temperature_state: SensorState::Ready,
+                    ..Default::default()
+                })
+            },
+        ));
+        let mut snapshot = empty_snapshot();
+        let tick = Duration::from_secs(1);
+        let mut sample = |client: &mut SensorClient, enabled| {
+            client.enrich(&mut snapshot, enabled, tick, tick);
+            snapshot.hardware.memory_sensors.clone()
+        };
+        assert!(sample(&mut client, false).is_none());
+        assert!(client.memory.last.is_none());
+        // No page has been rendered. Wait for the asynchronous CPU and DIMM workers.
+        let deadline = Instant::now() + PERIOD;
+        let first = loop {
+            if let Some(data) = sample(&mut client, true) {
+                break data;
+            }
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(1));
+        };
+        assert_eq!(first.temperature_state, SensorState::Ready);
+        assert!(Arc::ptr_eq(&first, &sample(&mut client, true).unwrap()));
+        assert_eq!(reads.try_iter().count(), 1);
+
+        client.memory.last = Some(Instant::now() - PERIOD);
+        sample(&mut client, true);
+        reads.recv_timeout(PERIOD).unwrap();
+        assert!(sample(&mut client, false).is_none());
+        assert!(client.memory.last.is_none());
+        assert!(client.memory.enabled_at.is_none());
+
+        // A CPU-only service must never receive the memory operation.
+        let mut old = SensorClient::with_reader(|| CpuSensors {
+            state: SensorState::Ready,
+            ..Default::default()
+        });
+        *old.poller.cache().lock().unwrap() = Some(crate::poller::CachedSnapshot {
+            value: Arc::new(CpuSensors {
+                state: SensorState::Ready,
+                ..Default::default()
+            }),
+            received: Instant::now(),
+        });
+        assert!(sample(&mut old, true).is_none());
+        assert!(old.memory.worker.is_none());
     }
 }

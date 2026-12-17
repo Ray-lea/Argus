@@ -48,9 +48,6 @@ fn main() {
                 snapshot = collector.sample();
             }
             let second = Duration::from_secs(1);
-            if memory {
-                snapshot.hardware.memory.request_sensors();
-            }
             client.enrich(&mut snapshot, true, second, second);
             details = snapshot.hardware.memory_sensors;
             snapshot.hardware.cpu_sensors.unwrap_or_default()

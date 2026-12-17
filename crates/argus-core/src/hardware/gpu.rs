@@ -10,7 +10,6 @@
 #[cfg(windows)]
 use std::collections::HashSet;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 #[cfg(windows)]
 use std::time::Instant;
 
@@ -57,9 +56,6 @@ use power::Access;
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct GpuInfo {
-    // A one-sample request local to this adapter. Never part of persisted snapshots.
-    #[serde(skip)]
-    pub(crate) details_requested: Arc<AtomicBool>,
     /// Adapter LUID as a string.
     pub id: String,
     #[serde(skip)]
@@ -75,13 +71,6 @@ pub struct GpuInfo {
     pub driver_version: Option<String>,
     pub driver_date: Option<String>,
     pub direct_x: Option<DirectXInfo>,
-}
-
-impl GpuInfo {
-    /// Ask for optional diagnostics on the next sample. Power gating takes precedence.
-    pub fn request_details(&self) {
-        self.details_requested.store(true, Ordering::Relaxed);
-    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
@@ -582,7 +571,8 @@ impl GpuTracker {
 
         let mut capabilities = None;
         for (a, (stats, access)) in self.adapters.iter_mut().zip(&mut samples) {
-            let requested = a.info.details_requested.swap(false, Ordering::Relaxed);
+            // Retire the previous transfer before deciding if the next one is due.
+            a.throughput.poll();
             // Only the fixed DirectX version row needs this capability query.
             // Keep the first snapshot immutable, including its engine labels.
             if a.direct_x.due(*access)
@@ -643,7 +633,6 @@ impl GpuTracker {
                             stats.details = nvml
                                 .details(
                                     (bus, device, function),
-                                    requested,
                                     &mut a.throughput,
                                     a.device.as_ref(),
                                     now,
@@ -672,7 +661,7 @@ impl GpuTracker {
                     }
                 }
             }
-            if requested && let Some(details) = stats.details.as_mut() {
+            if let Some(details) = stats.details.as_mut() {
                 a.throughput.collect(now, details);
             }
             // Keep the synchronous and asynchronous sources independently: a
@@ -686,7 +675,7 @@ impl GpuTracker {
                 .vendor
                 .sample(now, timeout, *access == Access::Read, reply)
             {
-                if requested && stats.details.is_none() {
+                if stats.details.is_none() {
                     stats.details = Some(Arc::new(reading.details.clone()));
                 }
                 if reading.watts.is_some() {
@@ -1008,7 +997,6 @@ fn describe(
             handle: a.hAdapter,
             luid,
             info: Arc::new(GpuInfo {
-                details_requested: Default::default(),
                 history_id: driver
                     .device
                     .as_ref()
@@ -1481,7 +1469,6 @@ mod tests {
         GpuStats {
             details: None,
             info: Arc::new(GpuInfo {
-                details_requested: Default::default(),
                 id: "1".into(),
                 history_id: None,
                 name: "test".into(),

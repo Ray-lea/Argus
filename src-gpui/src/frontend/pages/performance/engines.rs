@@ -463,7 +463,6 @@ impl Desktop {
             Some(self.hardware_tabs("gpuPage", page, cx)),
         );
         if page == DevicePage::Details {
-            gpu.info.request_details();
             return vec![head, self.gpu_details(gpu, &prefix, window, cx)];
         }
         let engines = info.engines.clone();

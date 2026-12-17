@@ -77,7 +77,6 @@ impl Nvml {
     pub(in crate::hardware) fn details(
         &self,
         pci: Pci,
-        requested: bool,
         reader: &mut Throughput,
         node: Option<&power::Device>,
         now: Instant,
@@ -101,24 +100,19 @@ impl Nvml {
             ok(unsafe { f?(device, &mut v) }).then_some(v)
         };
         let q = &self.details;
-        let mut result = if requested {
-            GpuDetails {
-                generation: query(q.generation).filter(|n| (1..=7).contains(n)),
-                lanes: query(q.width).filter(|v| matches!(v, 1 | 2 | 4 | 8 | 12 | 16 | 32)),
-                replays: query(q.replays),
-                policy: q.reasons.and_then(|f| {
-                    let mut mask = 0;
-                    ok(unsafe { f(device, &mut mask) }).then_some(GpuPolicy::Nvml(mask))
-                }),
-                ..Default::default()
-            }
-        } else {
-            GpuDetails::default()
+        let mut result = GpuDetails {
+            generation: query(q.generation).filter(|n| (1..=7).contains(n)),
+            lanes: query(q.width).filter(|v| matches!(v, 1 | 2 | 4 | 8 | 12 | 16 | 32)),
+            replays: query(q.replays),
+            policy: q.reasons.and_then(|f| {
+                let mut mask = 0;
+                ok(unsafe { f(device, &mut mask) }).then_some(GpuPolicy::Nvml(mask))
+            }),
+            ..Default::default()
         };
         if let Some(fields) = q.fields {
-            // Power is a timeline source even when the detail view is not mounted.
             let mut values = [Field::new(185), Field::new(186), Field::new(82)];
-            if ok(unsafe { fields(device, if requested { 3 } else { 2 }, values.as_mut_ptr()) }) {
+            if ok(unsafe { fields(device, values.len() as i32, values.as_mut_ptr()) }) {
                 result.memory_c = values[2].number().filter(|v| (1.0..=160.).contains(v));
                 let watts = |f: &Field| {
                     f.number()
@@ -132,14 +126,12 @@ impl Nvml {
                 }
             }
         }
-        if requested
-            && !self.gpu_lost.load(Ordering::Relaxed)
+        if !self.gpu_lost.load(Ordering::Relaxed)
             && let (Some(call), Some(node)) = (q.pcie, node)
         {
             reader.request(now, call, device, node);
         }
-        (requested || result.average_watts.is_some() || result.instant_watts.is_some())
-            .then_some(result)
+        Some(result)
     }
 }
 
@@ -218,14 +210,17 @@ impl Throughput {
             self.pending = worker.request.try_send(now).is_ok();
         }
     }
-    pub(in crate::hardware) fn collect(&mut self, now: Instant, d: &mut Arc<GpuDetails>) {
-        if let Some(worker) = &self.worker
+    pub(in crate::hardware) fn poll(&mut self) {
+        if self.pending
+            && let Some(worker) = &self.worker
             && let Ok(reply) = worker.reply.try_recv()
         {
             self.pending = false;
             self.unsupported = reply.unsupported;
             self.cache = Some(reply);
         }
+    }
+    pub(in crate::hardware) fn collect(&self, now: Instant, d: &mut Arc<GpuDetails>) {
         let cache = self
             .cache
             .as_ref()
@@ -243,7 +238,7 @@ impl Throughput {
 mod tests {
     use super::*;
     #[test]
-    fn switching_views_keeps_both_power_series_and_gates_link_queries() {
+    fn regular_samples_include_both_power_series_temperature_and_link() {
         unsafe extern "C" fn fields(_: Device, count: i32, out: *mut Field) -> Return {
             let items = unsafe { std::slice::from_raw_parts_mut(out, count as usize) };
             for item in items {
@@ -287,15 +282,12 @@ mod tests {
             gpu_lost: Default::default(),
         };
         let mut reader = Throughput::default();
-        for shown in [true, false, false, true] {
+        for _ in 0..3 {
             let d = nvml
-                .details((1, 0, 0), shown, &mut reader, None, Instant::now())
+                .details((1, 0, 0), &mut reader, None, Instant::now())
                 .unwrap();
             assert_eq!((d.average_watts, d.instant_watts), (Some(14.2), Some(15.9)));
-            assert_eq!(
-                (d.memory_c, d.generation),
-                (shown.then_some(55.), shown.then_some(4))
-            );
+            assert_eq!((d.memory_c, d.generation), (Some(55.), Some(4)));
         }
     }
     #[test]
@@ -318,9 +310,34 @@ mod tests {
         assert_eq!(f.number(), Some(0.));
     }
     #[test]
+    fn completed_transfer_frees_the_next_sample_without_an_extra_tick() {
+        let now = Instant::now();
+        let (request, _rx) = mpsc::sync_channel(1);
+        let (tx, reply) = mpsc::sync_channel(1);
+        let mut t = Throughput {
+            pending: true,
+            worker: Some(Worker { request, reply }),
+            ..Default::default()
+        };
+        t.poll();
+        assert!(t.pending);
+        tx.send(Reply {
+            at: now,
+            tx: Some(100),
+            rx: Some(200),
+            unsupported: false,
+        })
+        .unwrap();
+        t.poll();
+        assert!(!t.pending);
+        let mut d = Arc::new(GpuDetails::default());
+        t.collect(now + Duration::from_secs(2), &mut d);
+        assert_eq!((d.tx_kbps, d.rx_kbps), (Some(100), Some(200)));
+    }
+    #[test]
     fn traffic_expires_and_directions_are_independent() {
         let now = Instant::now();
-        let mut t = Throughput {
+        let t = Throughput {
             cache: Some(Reply {
                 at: now,
                 tx: Some(0),

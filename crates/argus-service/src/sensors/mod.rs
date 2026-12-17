@@ -330,7 +330,6 @@ impl SensorClient {
         cadence: Duration,
         stale_after: Duration,
     ) {
-        let requested = snapshot.hardware.memory.take_sensor_request();
         snapshot.hardware.memory_sensors = None;
         if !enabled {
             self.disable();
@@ -354,15 +353,14 @@ impl SensorClient {
                 .map(|c| (*c.value).clone())
                 .unwrap_or_default(),
         );
-        if requested
-            && snapshot
-                .hardware
-                .cpu_sensors
-                .as_ref()
-                .is_some_and(|c| c.state == SensorState::Ready && c.memory_snapshot_available)
+        if snapshot
+            .hardware
+            .cpu_sensors
+            .as_ref()
+            .is_some_and(|c| c.state == SensorState::Ready && c.memory_snapshot_available)
         {
             snapshot.hardware.memory_sensors = self.memory.sample();
-        } else if !requested {
+        } else {
             self.memory.reset();
         }
         if snapshot.hardware.power.package.is_none() {
@@ -442,7 +440,7 @@ mod tests {
 
     const SECOND: Duration = Duration::from_secs(1);
 
-    fn empty_snapshot() -> argus_core::Snapshot {
+    pub(super) fn empty_snapshot() -> argus_core::Snapshot {
         argus_core::Snapshot {
             seq: 0,
             timestamp: 0,

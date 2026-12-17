@@ -62,7 +62,6 @@ impl Desktop {
         window: &Window,
         cx: &Context<Self>,
     ) -> AnyElement {
-        info.request_sensors();
         let mut blocks = self.memory_sensor_cards(window, cx);
         blocks.push(self.slot_table(info, window, cx));
         div()

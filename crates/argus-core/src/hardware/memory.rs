@@ -1,10 +1,6 @@
 //! Installed memory modules, from the SMBIOS tables (type 17, Memory Device).
 
 use serde::{Deserialize, Serialize};
-use std::sync::{
-    Arc,
-    atomic::{AtomicBool, Ordering},
-};
 #[cfg(windows)]
 use windows::Win32::System::SystemInformation::{
     FIRMWARE_TABLE_PROVIDER, GetPhysicallyInstalledSystemMemory, GetSystemFirmwareTable,
@@ -13,8 +9,6 @@ use windows::Win32::System::SystemInformation::{
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct MemoryInfo {
-    #[serde(skip)]
-    pub sensor_request: Arc<AtomicBool>,
     /// Physically installed RAM in bytes (includes hardware-reserved memory).
     pub installed: u64,
     /// Configured speed in MT/s.
@@ -28,17 +22,6 @@ pub struct MemoryInfo {
     /// Firmware order, including empty devices. No serial or asset information.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub slots: Vec<MemorySlot>,
-}
-
-impl MemoryInfo {
-    /// The host consumes the request once at the next sample, independently
-    /// of the number of intervening paints. Never crosses the service pipe.
-    pub fn request_sensors(&self) {
-        self.sensor_request.store(true, Ordering::Relaxed);
-    }
-    pub fn take_sensor_request(&self) -> bool {
-        self.sensor_request.swap(false, Ordering::Relaxed)
-    }
 }
 
 /// Programmed controller timings, in DRAM clock cycles. Indices are physical

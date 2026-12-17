@@ -50,9 +50,6 @@ fn main() {
                 slot.configured_mv
             );
         }
-        for g in &hw.gpus {
-            g.info.request_details();
-        }
         for _ in 0..6 {
             std::thread::sleep(Duration::from_secs(1));
             let sample = c.sample();
@@ -61,7 +58,6 @@ fn main() {
                     "gpu {i}: power={:?} low_power={} details={:?}",
                     g.board_power, g.low_power, g.details
                 );
-                g.info.request_details();
             }
         }
         return;
