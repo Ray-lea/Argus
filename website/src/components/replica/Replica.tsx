@@ -962,7 +962,8 @@ export default function Replica({
       return;
     }
     if (pids.includes(16072)) {
-      say(`${row.label} 不能暂停或恢复。`, "error");
+      const cause = "该进程为系统进程、已由 Windows 冻结，或暂停后屏幕或 Argus 会停止响应。";
+      say(on ? `无法暂停 ${row.label}。${cause}` : `无法恢复 ${row.label}。${cause}`, "error");
       return;
     }
     setSuspension((m) => {
@@ -2369,8 +2370,8 @@ export default function Replica({
                   <h3 id="a-dialog-title">{`暂停 ${dialog.row.label}？`}</h3>
                   <p className="a-dialog-text">
                     {dialog.pids.length > 1
-                      ? `将暂停 ${dialog.row.label} 的全部 ${dialog.pids.length} 个进程，直到恢复。其窗口会停止响应，网络连接可能超时；部分程序（如游戏、带反作弊或自我保护的软件）可能因此出错。`
-                      : `PID ${dialog.pids[0]} 的所有线程将停止运行，直到恢复。其窗口会停止响应，网络连接可能超时；部分程序（如游戏、带反作弊或自我保护的软件）可能因此出错。`}
+                      ? `将暂停 ${dialog.row.label} 的全部 ${dialog.pids.length} 个进程直到恢复，其窗口将无响应，网络连接可能断开。`
+                      : `PID ${dialog.pids[0]} 将停止运行直到恢复，其窗口将无响应，网络连接可能断开。`}
                   </p>
                 </div>
                 <div className="a-dialog-foot">

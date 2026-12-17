@@ -1569,7 +1569,7 @@ export function Settings({
           <Setting
             icon="bolt"
             title="内核传感器"
-            desc="需先启用特权服务。安装、更新或启动 PawnIO 驱动需要管理员授权。关闭后停止 Argus 的内核采集，保留驱动。"
+            desc="读取 CPU 温度、每核频率与电压、功耗限制及主板风扇转速（需 PawnIO 驱动；关闭不卸载驱动）。"
             note={<span data-i18n="sensor">已连接</span>}
           >
             <Button icon="external">PawnIO 官网</Button>
@@ -1787,7 +1787,7 @@ export function Settings({
             icon="bot"
             title="允许 AI 客户端访问"
             desc="本机的 AI 客户端可通过 MCP 只读查询进程、性能、历史记录、服务与启动项，不能结束进程或更改设置。"
-            note={<span className="a-faint">不提供命令行、窗口标题、账户名、网络连接与地址；路径中的用户文件夹以环境变量代替。</span>}
+            note={<span className="a-faint">不提供命令行、账户名、网络连接与地址；路径中的用户文件夹以环境变量代替。</span>}
           >
             <Button icon="external">使用说明</Button>
             <Switch state label="允许 AI 客户端访问" checked={values.aiAccess} onChange={(v) => set("aiAccess", v)} />
@@ -2032,6 +2032,8 @@ export function About({
   onWelcome: () => void;
   onWhatsNew: () => void;
 }) {
+  const lang = language();
+  const guideUrl = `https://argustask.com${lang === "zh" || lang === "zh-TW" ? "" : "/en"}/docs/guide/`;
   return (
     <div className="a-page a-about a-scroll">
       <div className="a-about-inner">
@@ -2055,14 +2057,14 @@ export function About({
         </div>
         <div className="a-about-links">
           <LinkCard
-            href="https://argustask.com/"
+            href={"https://argustask.com" + localized(lang, "/")}
             mark={<Logo size={40} className="a-link-mark" />}
             title="Argus 官网"
             address="argustask.com"
             pages={[
-              ["download", "下载", "https://argustask.com" + localized(language(), "/download/")],
-              ["guide", "使用指南", "https://argustask.com/docs/guide/"],
-              ["notes", "更新日志", "https://argustask.com" + localized(language(), "/changelog/")],
+              ["download", "下载", "https://argustask.com" + localized(lang, "/download/")],
+              ["guide", "使用指南", guideUrl],
+              ["notes", "更新日志", "https://argustask.com" + localized(lang, "/changelog/")],
             ]}
           />
           <LinkCard
@@ -2088,14 +2090,31 @@ export function About({
             复制诊断信息
           </Button>
         </Setting>
-        <Setting icon="chat" title="交流与反馈" desc="加入 QQ 群 453803497，反馈问题、提出建议或交流使用心得。">
-          <Button onClick={() => onCopy("453803497", "群号")}>复制群号</Button>
-          <Button tone="accent">加入 QQ 群</Button>
-        </Setting>
-        <Setting icon="channel" title="Telegram 频道" desc="加入 Telegram 频道 t.me/argustask，获取版本更新与项目动态。">
-          <Button onClick={() => onCopy("https://t.me/argustask", "频道链接")}>复制链接</Button>
-          <Button tone="accent">加入频道</Button>
-        </Setting>
+        <div className="a-community">
+          {(
+            [
+              ["chat", "QQ 群", "453803497", "453803497", "复制群号", "群号", "加入 QQ 群", "https://qm.qq.com/q/97YqJAQRNK"],
+              ["discussion", "官方 Discord 服务器", "discord.gg/DUJzvrTNDq", "https://discord.gg/DUJzvrTNDq", "复制链接", "Discord 邀请链接", "加入服务器", "https://discord.gg/DUJzvrTNDq"],
+              ["channel", "Telegram 频道", "t.me/argustask", "https://t.me/argustask", "复制链接", "频道链接", "加入频道", "https://t.me/argustask"],
+            ] as [UiIcon, string, string, string, string, string, string, string][]
+          ).map(([icon, title, address, copied, copyText, what, joinText, href]) => (
+            <div key={address} className="a-community-row">
+              <div className="a-community-head">
+                <Icon name={icon} />
+                <div className="a-community-name">
+                  <span>{title}</span>
+                  <small translate="no">{address}</small>
+                </div>
+              </div>
+              <div className="a-community-actions">
+                <Button onClick={() => onCopy(copied, what)}>{copyText}</Button>
+                <a className="a-btn is-accent" href={href} target="_blank" rel="noopener">
+                  {joinText}
+                </a>
+              </div>
+            </div>
+          ))}
+        </div>
         <Setting icon="sparkle" title="首次启动引导" desc="重新查看常用设置与使用提示。">
           <Button onClick={onWelcome}>打开引导</Button>
         </Setting>
