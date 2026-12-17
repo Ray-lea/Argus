@@ -1,0 +1,72 @@
+{
+  "location": {
+    "hkcuRun": "Registro (utente corrente)",
+    "hklmRun": "Registro (tutti gli utenti)",
+    "hklmRun32": "Registro (tutti gli utenti, 32 bit)",
+    "userFolder": "Cartella Esecuzione automatica (utente corrente)",
+    "commonFolder": "Cartella Esecuzione automatica (tutti gli utenti)",
+    "package": "Pacchetto app (utente corrente)",
+    "userTask": "Attività pianificata (utente corrente)",
+    "commonTask": "Attività pianificata (tutti gli utenti)",
+    "systemTask": "Attività pianificata (SYSTEM)",
+    "otherTask": "Attività pianificata (altro utente)"
+  },
+  "menu": {
+    "copyCommand": "Copia comando"
+  },
+  "delete": {
+    "title": "Eliminare l'app di avvio {name}?",
+    "registry": "«{entry}» verrà rimosso da {location}. L'operazione non può essere annullata; il programma stesso viene mantenuto.",
+    "file": "«{entry}» in {location} verrà spostato nel Cestino; il programma stesso viene mantenuto.",
+    "program": "«{entry}» in {location} verrà spostato nel Cestino. Questo file è il programma o lo script eseguito all'avvio.",
+    "task": "L'attività pianificata «{entry}» verrà rimossa dall'Utilità di pianificazione. L'operazione non può essere annullata; il programma stesso viene mantenuto.",
+    "done": "App di avvio {name} eliminata.",
+    "error": {
+      "accessDenied": "Accesso negato: impossibile eliminare l'app di avvio {name}. Gli elementi per tutti gli utenti richiedono l'esecuzione di Argus come amministratore; altri elementi potrebbero essere protetti da autorizzazioni di file o registro.",
+      "taskAccessDenied": "Accesso negato: impossibile eliminare l'attività pianificata {name}. Eseguire Argus come amministratore e riprovare.",
+      "taskAccessDeniedElevated": "Accesso negato: impossibile eliminare l'attività pianificata {name}, anche con Argus eseguito come amministratore.",
+      "notFound": "Elemento di avvio {name} non trovato.",
+      "refused": "Impossibile eliminare l'app di avvio {name}. Le attività di avvio dei pacchetti app possono solo essere disabilitate.",
+      "generic": "Impossibile eliminare l'app di avvio {name}: {error}"
+    },
+    "disableOnly": "Può solo essere disabilitato"
+  },
+  "copied": {
+    "command": "comando"
+  },
+  "search": "Cerca nome, autore o comando",
+  "column": {
+    "publisher": "Autore",
+    "location": "Posizione"
+  },
+  "missing": {
+    "label": "File mancante",
+    "title": "Il programma a cui punta questo comando non esiste più; questo elemento può essere disabilitato"
+  },
+  "toggle": {
+    "enable": "Abilita {name}",
+    "disable": "Disabilita {name}",
+    "error": {
+      "accessDenied": "Accesso negato: impossibile modificare l'elemento di avvio {name}. Gli elementi e le attività pianificati per tutti gli utenti, altri account o SYSTEM richiedono l'esecuzione di Argus come amministratore.",
+      "taskAccessDenied": "Accesso negato: impossibile modificare l'attività pianificata {name}. Eseguire Argus come amministratore e riprovare.",
+      "taskAccessDeniedElevated": "Accesso negato: impossibile modificare l'attività pianificata {name}, anche con Argus eseguito come amministratore.",
+      "notFound": "Elemento di avvio {name} non trovato.",
+      "refused": "Impossibile modificare l'elemento di avvio {name}."
+    }
+  },
+  "blocked": {
+    "unavailable": "Impossibile leggere lo stato di questa attività di avvio. Nessuna modifica apportata."
+  },
+  "stateUnavailable": "Non disponibile",
+  "loading": "Lettura app di avvio in corso…",
+  "noMatch": "Nessuna app di avvio corrispondente",
+  "summary": "{enabled} su {total} abilitate",
+  "note": "Gli elementi disabilitati possono essere riabilitati. La modifica di un elemento di avvio per tutti gli utenti richiede i diritti di amministratore.",
+  "locationFilter": {
+    "all": "Tutte",
+    "registry": "Registro",
+    "folder": "Cartella Esecuzione automatica",
+    "package": "Pacchetto app",
+    "task": "Attività pianificata"
+  }
+}
