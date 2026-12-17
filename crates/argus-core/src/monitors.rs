@@ -826,8 +826,8 @@ pub struct TaskbarMonitor {
     /// read (a hand edit) is empty, keeping the other settings.
     #[serde(deserialize_with = "lenient_monitor")]
     pub names: BTreeMap<String, String>,
-    /// Pairs of rates shown the other way up on the taskbar, received above
-    /// sent, written above read; by reading as saved in `metrics`. A
+    /// Pairs of rates shown the other way up on the taskbar, sent above
+    /// received, written above read; by reading as saved in `metrics`. A
     /// reading stays here while it is not shown, as a name does. A set that
     /// does not read (a hand edit) is empty, keeping the other settings.
     #[serde(deserialize_with = "lenient_monitor")]
