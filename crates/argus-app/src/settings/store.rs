@@ -419,19 +419,19 @@ fn write_with_stage(path: &Path, bytes: &[u8], stage: &mut &'static str) -> std:
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    let partial = path.with_extension("json.partial");
     *stage = "create temporary settings file";
-    let result = std::fs::File::create(&partial)
-        .and_then(|mut file| {
-            *stage = "write temporary settings file";
-            file.write_all(bytes)?;
-            *stage = "flush settings file";
-            file.sync_all()
-        })
-        .and_then(|_| {
-            *stage = "replace settings file";
-            std::fs::rename(&partial, path)
-        });
+    let (partial, mut file) = crate::staging::create(path)?;
+    let result = (|| {
+        *stage = "write temporary settings file";
+        file.write_all(bytes)?;
+        *stage = "flush settings file";
+        file.sync_all()
+    })();
+    drop(file);
+    let result = result.and_then(|_| {
+        *stage = "replace settings file";
+        std::fs::rename(&partial, path)
+    });
     if result.is_err() {
         let _ = std::fs::remove_file(&partial);
     }
