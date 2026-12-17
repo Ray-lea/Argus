@@ -610,5 +610,8 @@
   "Let AI clients on this computer read data through MCP": "이 컴퓨터의 AI 클라이언트가 MCP로 읽기 전용 조회하도록 허용",
   "The status shows the client and time of the latest query": "액세스 상태에 마지막으로 조회한 클라이언트와 시간 표시",
   "Copy one instruction and let the AI client set itself up": "지시문 하나를 복사해 AI 클라이언트에 설정 맡기기",
-  "Turned off, AI clients can no longer connect": "끄면 AI 클라이언트가 더 이상 연결할 수 없습니다"
+  "Turned off, AI clients can no longer connect": "끄면 AI 클라이언트가 더 이상 연결할 수 없습니다",
+  "Sponsors": "스폰서",
+  "Become a sponsor": "스폰서 되기",
+  "All {count} sponsors": "전체 {count}곳"
 }

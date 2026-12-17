@@ -610,5 +610,8 @@
   "Let AI clients on this computer read data through MCP": "允許本機的 AI 用戶端透過 MCP 唯讀查詢",
   "The status shows the client and time of the latest query": "存取狀態顯示最近一次查詢的用戶端與時間",
   "Copy one instruction and let the AI client set itself up": "複製一句指令，交給 AI 用戶端完成設定",
-  "Turned off, AI clients can no longer connect": "關閉後，AI 用戶端無法再連線"
+  "Turned off, AI clients can no longer connect": "關閉後，AI 用戶端無法再連線",
+  "Sponsors": "贊助商",
+  "Become a sponsor": "成為贊助商",
+  "All {count} sponsors": "全部 {count} 家"
 }

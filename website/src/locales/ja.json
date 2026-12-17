@@ -610,5 +610,8 @@
   "Let AI clients on this computer read data through MCP": "このコンピューターの AI クライアントに MCP での読み取りを許可",
   "The status shows the client and time of the latest query": "アクセスの状態に、最後に照会したクライアントと時刻を表示",
   "Copy one instruction and let the AI client set itself up": "指示を 1 つコピーし、AI クライアントに設定を任せる",
-  "Turned off, AI clients can no longer connect": "オフにすると、AI クライアントは接続できなくなります"
+  "Turned off, AI clients can no longer connect": "オフにすると、AI クライアントは接続できなくなります",
+  "Sponsors": "スポンサー",
+  "Become a sponsor": "スポンサーになる",
+  "All {count} sponsors": "全 {count} 社"
 }

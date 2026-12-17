@@ -610,5 +610,8 @@
   "Let AI clients on this computer read data through MCP": "Autoriser les clients IA de cet ordinateur à lire via MCP",
   "The status shows the client and time of the latest query": "L’état indique le client et l’heure de la dernière requête",
   "Copy one instruction and let the AI client set itself up": "Copier une instruction et laisser le client IA se configurer",
-  "Turned off, AI clients can no longer connect": "Désactivé, les clients IA ne peuvent plus se connecter"
+  "Turned off, AI clients can no longer connect": "Désactivé, les clients IA ne peuvent plus se connecter",
+  "Sponsors": "Sponsors",
+  "Become a sponsor": "Devenir sponsor",
+  "All {count} sponsors": "Les {count} sponsors"
 }

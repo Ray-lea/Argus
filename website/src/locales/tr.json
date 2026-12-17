@@ -610,5 +610,8 @@
   "Let AI clients on this computer read data through MCP": "Bu bilgisayardaki yapay zekâ istemcilerinin MCP üzerinden veri okumasına izin ver",
   "The status shows the client and time of the latest query": "Durum, en son sorguyu yapan istemciyi ve zamanı gösterir",
   "Copy one instruction and let the AI client set itself up": "Tek bir talimatı kopyalayın ve yapay zekâ istemcisinin kendini kurmasına izin verin",
-  "Turned off, AI clients can no longer connect": "Kapatıldığında yapay zekâ istemcileri artık bağlanamaz"
+  "Turned off, AI clients can no longer connect": "Kapatıldığında yapay zekâ istemcileri artık bağlanamaz",
+  "Sponsors": "Sponsorlar",
+  "Become a sponsor": "Sponsor olun",
+  "All {count} sponsors": "Tüm {count} sponsor"
 }

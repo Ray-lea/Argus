@@ -610,5 +610,8 @@
   "Let AI clients on this computer read data through MCP": "Дозволити клієнтам ШІ на цьому комп’ютері читати дані через MCP",
   "The status shows the client and time of the latest query": "У стані показано клієнта й час останнього запиту",
   "Copy one instruction and let the AI client set itself up": "Скопіюйте одну інструкцію, щоб клієнт ШІ налаштував себе сам",
-  "Turned off, AI clients can no longer connect": "Після вимкнення клієнти ШІ більше не зможуть підключатися"
+  "Turned off, AI clients can no longer connect": "Після вимкнення клієнти ШІ більше не зможуть підключатися",
+  "Sponsors": "Спонсори",
+  "Become a sponsor": "Стати спонсором",
+  "All {count} sponsors": "Усі {count}"
 }
