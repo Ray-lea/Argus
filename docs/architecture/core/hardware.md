@@ -2,39 +2,17 @@
 
 `hardware/` 读取性能页的设备数据。本页说明各模块的职责，以及 CPU、传感器、磁盘、显卡与 NPU 的采集方式和查询限制。
 
-面向用户的来源与限制说明见[硬件数据的来源与限制](../../guide/hardware-data.md)。下表列出各模块的职责，机制见各行链接的章节。
+面向用户的来源与限制说明见[硬件数据的来源与限制](../../guide/hardware-data.md)。下表按子模块列出各部分职责，机制见各行链接的章节。
 
-| 模块 | 职责 | 详见 |
+| 子模块 | 职责 | 详见 |
 | --- | --- | --- |
-| `mod.rs` | 按 `BusyGpuSet` 合成设备读数 `Hardware`，封口时统一补齐唯一单插槽 Intel 核显功耗与传感器 | [内核传感器](#内核传感器) |
-| `cpu.rs` | 型号、拓扑、缓存与虚拟化 | [CPU 拓扑与虚拟化](#cpu-拓扑与虚拟化) |
-| `clock.rs` | 经 Windows PCW 读取 CPU 的原始频率计数 | [CPU 频率](#cpu-频率) |
-| `sensors.rs` | 合并 CPU 频率，用 PDH 采集空闲驻留时间和功耗 | [CPU 频率](#cpu-频率)、[温度与功耗](#温度与功耗) |
-| `kernel_sensors.rs` | 与特权服务共享的固定 CPU 传感器快照 | [内核传感器](#内核传感器) |
-| `battery.rs` | 经电池类驱动 IOCTL 读取电量、充放电功率、电压、设计与完全充电容量和循环次数；标准用户可只读打开电池设备 | 无 |
-| `memory.rs` | 从 SMBIOS 类型 17 提取各插槽的容量、速率、排数、位宽与配置电压，保留外形规格和 DDR 代数 | [内存条参数](../../guide/hardware-data.md#内存条参数) |
-| `disk.rs` | 磁盘协调器与纯逻辑：非阻塞汇总型号、容量、介质、卷、温度与性能计数 | [磁盘的计数与温度](#磁盘的计数与温度) |
-| `disk/controller.rs` | 从 PnP 设备树读取磁盘父设备的驱动服务名 | [存储驱动的限定](#存储驱动的限定) |
-| `disk/discovery.rs` | 零 I/O 枚举 PnP 磁盘接口、监听热插拔通知并读取 `\GLOBAL??` 的 `PhysicalDrive` 符号链接 | [磁盘的计数与温度](#磁盘的计数与温度) |
-| `disk/access.rs` | 为缓存的磁盘句柄注册 PnP 移除通知，并提供无锁移除阶段镜像 | [设备移除](#设备移除) |
-| `disk/worker.rs` | 单盘独立后台工作线程：执行打开、几何查询、计数采样、过期清零与超时指数退避 | [磁盘的计数与温度](#磁盘的计数与温度) |
-| `disk/volume_probe.rs` | 按盘符隔离的卷映射探测：以 `QueryDosDeviceW` 检测变更，并提供有界并发卷查询 | [盘符的归属](#盘符的归属) |
-| `disk/volumes.rs` | 物理计数接口不支持时读取卷层计数 | [卷层计数](#卷层计数) |
-| `disk_details.rs`、`disk_details/` | 磁盘详情的单次只读查询 | [磁盘详情接口](disk-details.md) |
-| `net.rs` | 网络适配器：`GetIfTable2` 的接口表取吞吐量与两个方向的链路速度，`GetAdaptersAddresses` 取地址 | 无 |
-| `gpu.rs` | 经 D3DKMT 查询显卡的节点计时、显存和性能数据 | [显卡](#显卡) |
-| `gpu/metadata.rs` | 读取驱动版本、INF 驱动日期、位置标志和 DirectX 能力 | [显卡](#显卡) |
-| `smooth_motion.rs` | 读取 NVIDIA 插帧配置，供能力查询和窗口渲染共同判断是否可使用 Direct3D | [显卡](#显卡) |
-| `gpu/power.rs` | 决定每次采样是否访问显卡驱动 | [显卡的电源状态](#显卡的电源状态) |
-| `vendor_gpu.rs` | 厂商库的工作线程与缓存：AMD ADL2 与 Intel IGCL 的电源域及设备遥测，只查询采样线程指定的适配器 | [显卡厂商库](#显卡厂商库) |
-| `vendor_gpu/adl.rs` | AMD ADL2 的只读接口：新版 Radeon 用 PMLog，旧版驱动用 Overdrive 5/6 | [显卡厂商库](#显卡厂商库) |
-| `vendor_gpu/igcl.rs`、`vendor_gpu/igcl/telemetry.rs` | Intel IGCL 的只读遥测与电源域接口 | [显卡厂商库](#显卡厂商库) |
-| `gpu_details.rs` | 设备详情中的传感器读数与各厂商的频率策略 | [显卡厂商库](#显卡厂商库) |
-| `nvml.rs`、`nvml/details.rs` | NVIDIA 板卡功耗、功耗上限、核心利用率与详情页的测点和链路 | [显卡厂商库](#显卡厂商库) |
-| `npu.rs` | 枚举硬件 NPU 适配器，计算最忙节点的利用率 | [NPU](#npu) |
-| `query.rs` | 可选驱动查询的退避：查询失败后 5 秒内不再发送，之后重试 | [显卡](#显卡) |
-| `registry.rs` | 读取 `HKLM` 下的字符串值，用于 CPU 型号、厂商标识与即时调试器的登记 | 无 |
-| `startup_probe.rs` | 开发用的探针：不加载厂商库单独运行 Windows 的显卡查询，或只加载并读取 NVML | [启动诊断](../../development/README.md#启动诊断) |
+| `mod.rs`、`registry.rs`、`query.rs`、`startup_probe.rs` | 汇总设备读数 `Hardware`、注册表辅助、可选驱动查询退避与启动探针 | [内核传感器](#内核传感器)、[启动诊断](../../development/README.md#启动诊断) |
+| `cpu.rs`、`clock.rs`、`sensors.rs`、`kernel_sensors.rs` | CPU 拓扑与虚拟化、PCW/PDH 频率与功耗采集、特权服务内核传感器快照合并 | [CPU 拓扑与虚拟化](#cpu-拓扑与虚拟化)、[CPU 频率](#cpu-频率)、[温度与功耗](#温度与功耗) |
+| `memory.rs`、`battery.rs`、`net.rs` | SMBIOS 内存条参数、电池 IOCTL 与 `GetIfTable2`/`GetAdaptersAddresses` 网络接口 | [内存控制器](#内存控制器) |
+| `disk.rs`、`disk/` | 零 I/O 磁盘发现、单盘后台工作线程、PnP 移除通知、卷层计数与控制器驱动白名单 | [磁盘的计数与温度](#磁盘的计数与温度)、[存储驱动的限定](#存储驱动的限定) |
+| `disk_details.rs`、`disk_details/` | 按物理磁盘编号的单次只读详情与 SMART/NVMe/SCSI 健康解析 | [磁盘详情接口](disk-details.md) |
+| `gpu.rs`、`gpu/`、`smooth_motion.rs`、`npu.rs` | D3DKMT 显卡/NPU 节点计时与显存、PnP 元数据、D3 电源门控与 Smooth Motion 探测 | [显卡](#显卡)、[显卡的电源状态](#显卡的电源状态)、[NPU](#npu) |
+| `vendor_gpu/`、`nvml/`、`gpu_details.rs` | AMD ADL2、Intel IGCL 与 NVIDIA NVML 厂商遥测、电源域与设备详情 | [显卡厂商库](#显卡厂商库) |
 
 ## CPU 拓扑与虚拟化
 
@@ -215,7 +193,7 @@ NVIDIA 插帧模块可能在 Direct3D 初始化期间终止进程（[#357](https
 
 ### AMD 与 Intel
 
-ADL 按 `ADL2_Adapter_ASICFamilyType_Get` 区分独显与核显，只有确认为独显时才采用板卡或整芯片功耗。查询失败时不记住结果，下次读取时重新查询。
+ADL 按 `ADL2_Adapter_ASICFamilyType_Get` 区分独显与核显，只有确认为独显时才采用板卡或整芯片功耗；查询失败时不记住结果，下次重新查询。Granite Ridge（PCI 设备 ID `13C0`）与 Raphael（`164E`）的 Radeon 610M 核显在空闲时 ADL 图形核心读数仍可达数十瓦且测量范围未确认，采集器跳过其瓦数读数，仅保留 Windows TDP 百分比。
 
 > [!WARNING]
 > `ControlLib.dll` 加载后固定在进程中直至退出，不能卸载：它注册的 ETW 提供程序不随 `ctlClose` 和卸载注销。卸载后一旦有跟踪会话启用该提供程序，系统就会调用已卸载的回调，进程随之崩溃。

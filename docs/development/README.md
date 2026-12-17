@@ -35,9 +35,7 @@ rustup override set stable-x86_64-pc-windows-msvc
 | `start.bat build installer` | 构建原生程序并生成 NSIS 安装包 |
 | `start.bat clean` | 清理应用产物，保留依赖缓存 |
 | `start.bat clean all` | 清空 Cargo 构建缓存 |
-| `node scripts/vendor-patches.mjs init` | 新克隆或换机后运行一次，建立 vendored GPUI 的上游分支 |
-
-`node scripts/vendor-patches.mjs init` 建立本地分支 `vendor-upstream`，即 vendored GPUI 的上游原样包，查看与升级 GPUI 补丁时使用。该分支不随克隆到来，见[新克隆与换机](gpui/vendor.md#新克隆与换机)。
+| `node scripts/vendor-patches.mjs init` | 新克隆或换机后运行一次，建立 vendored GPUI 的上游分支，见[新克隆与换机](gpui/vendor.md#新克隆与换机) |
 
 ## 按改动运行检查
 
@@ -93,12 +91,7 @@ node scripts/dev-hold.mjs                          # 显示当前的暂停
 
 ### 提示语言
 
-开发脚本的提示语言按以下顺序确定：
-
-1. 设置了 `ARGUS_LOCALE` 时，按该变量。
-2. 未设置时，按 Windows 显示语言，用户设置优先于系统默认。
-
-中文显示为简体中文，其他语言显示为英文。例如，在英文 Windows 上使用中文提示，先在 PowerShell 或 cmd 中运行对应的命令：
+开发脚本的控制台提示优先读取 `ARGUS_LOCALE`（见[环境变量](environment.md#语言)），未设置时跟随 Windows 显示语言（中文显示简体中文，其余显示英文）。在 PowerShell 或 cmd 中临时切换示例：
 
 ```powershell tab="PowerShell"
 $env:ARGUS_LOCALE = "zh-CN"
@@ -108,7 +101,7 @@ $env:ARGUS_LOCALE = "zh-CN"
 set ARGUS_LOCALE=zh-CN
 ```
 
-该变量不改变应用界面的语言：界面语言取自设置，未设置时取 Windows 显示语言。脚本生成的文件也不受影响，例如第三方许可声明、README 卡片与演示。批处理文件运行结束后，恢复控制台原来的代码页。
+批处理文件运行结束后自动恢复控制台代码页；脚本生成的文件（许可声明、README 素材等）按自身语言规则生成，不受提示语言影响。
 
 ### 开发数据的清除
 
@@ -185,7 +178,7 @@ cargo run -p argus-service --example sensor_bridge --release     # 传感器快�
 cargo run -p argus-service --example pawnio_package --release -- <安装包> # 校验 PawnIO 安装包的摘要与 Windows 签名，不运行安装程序
 ```
 
-`pawnio_package` 的参数改为 `--download-check` 时，校验官方下载的安装包。各示例的作用另见[采集层的示例](../architecture/core.md#示例)。
+`pawnio_package` 的参数改为 `--download-check` 时，校验官方下载的安装包。特权服务相关的 `sampling_bridge` 与 `handle_lockers` 见[示例程序](../architecture/privileged-service.md#示例程序)。
 
 以下各节说明部分示例的参数与输出。
 
@@ -295,9 +288,7 @@ node scripts/triage-dump.mjs <转储文件>
 - 系统时间与开机时长
 - 出错线程所属进程的映像名
 - 处理器上下文与陷阱帧所在的位置
-- 出错线程栈上指向已加载驱动的地址，格式为 `模块+偏移`，由内向外排列，同一模块的连续地址合并为一行
-
-栈上的值包含过期的数据，应按驱动链的整体走向判读，不逐项当作调用帧。没有符号时，只能得到模块与偏移，得不到函数名。
+- 出错线程栈上指向已加载驱动的地址（`模块+偏移`，由内向外合并连续地址；含过期栈值，按驱动链整体走向判读）
 
 ### 子命令
 

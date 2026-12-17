@@ -377,40 +377,14 @@
 
 `sections.atTop` 为两页视野顶部所在的分组（`key`）及其顶边高出视野顶边的距离（`above`，保留一位小数），首个分组滚到顶时为负值。视野上方的内容变高或变矮时，页面保持该分组的位置，两项不变。
 
-### 监控与托盘的字段
+### 监控、托盘与历史页字段
 
-`monitors` 为桌面监控与任务栏监控的字段，`tray` 为托盘浮层的字段。
+`monitors`、`tray` 与 `history.pickerState` 导出监控、托盘浮层与历史范围对话框的诊断状态。完整字段定义见 `src-gpui/src/frontend/inspect.rs`（以及 `shell/taskbar.rs` 的投影），常用组摘要如下：
 
-#### 监控
+| 组 | 主要字段 |
+| --- | --- |
+| `monitors` | 格式、读数、溢出、偏移、调整、悬停高亮、名称弹窗与 `desktop.spots` |
+| `tray` | 浮层状态（`adjust`/`cut`/`detail`）、滑移位置（`gliding`/`rect`）与工作区滚动 |
+| `history.pickerState` | 自定义范围对话框状态：`range`、`column`、`picking` 与 `overview` |
 
-`monitors` 中的 `taskbarFormat` 为任务栏监控的数值格式，`taskbarValues` 为按它写出、交给任务栏监控的各项数值，每项读数一组。`taskbarFont` 为保存的任务栏监控字体，默认时为空字符串；字体对话框以 `dialog` 控制的 `{"role":"taskbar"}` 打开。
-
-`monitors.taskbarValueColorMode` 为正常数值的颜色模式（`monochrome`、`colored` 或 `custom`）。`monitors.colorPickerOpen` 表示组件页的取色盘是否打开，切换到其他页面时取色盘关闭。
-
-`monitors.taskbarNames` 为各读数在任务栏上的名称，`taskbarSwapped` 为在任务栏上交换了上下位置的成对速率（读数的保存写法）。`taskbarLabels` 为最近交给任务栏监控的名称，每项读数一组，每个数值一对：标签与参数名称（无参数名称时为空）。`naming` 为组件页打开的名称框：读数 `reading`、标题 `title` 与框中已输入的文字 `typed`，未打开时为 `null`。
-
-`monitors.taskbarCut` 为任务栏监控因空间不足未显示的读数，按读数的顺序，全部显示时为空数组。`monitors.taskbarPanel` 中各读数选项的 `cut` 表示该项已选而未显示。`monitors.desktop.spots` 为桌面监控交给宿主、指针可停留的组数，绘制后应与 `groups` 相同。
-
-`monitors.taskbarOffsets` 为保存的偏移（`tray`、`start`）。`monitors.taskbarAdjust` 为正在调整位置的监控，未在调整时为 `null`。其中 `side`、`whole`、`most` 与 `taskbarReach` 相同，`offset` 为调整中的偏移而非保存的偏移；`cut` 为未显示的读数项数，`moved` 表示调整后偏移已改变。
-
-`monitors.taskbarReach` 为组件页偏移行读到的监控位置，像素均按 100% 缩放计算。其中 `side` 为所在的一侧（`tray` 或 `start`），`vertical` 表示在垂直任务栏上，`offset` 为所在的偏移。`whole` 为读数全部显示的最远偏移，偏移为 0 时也放不下全部读数则为 `null`；`most` 为仍显示一项读数的最远偏移。读取它与组件页绘制偏移行一样，让监控在此后 5 秒内计算这些值，因此首次读取可能为 `null` 或沿用之前的值，经过一次刷新后才是当前的位置；监控不在任务栏上时为 `null`。
-
-`monitors.taskbarLit` 为任务栏监控上次绘制时点亮的部分，未点亮时为 `null`。`target` 为所在块第一项读数的保存写法（“+N”为 `true`），如 CPU 的占用、温度与功耗相邻时停在温度上也为 `cpu`。`rect` 为点亮的范围在监控窗口中的物理像素（左、上、右、下），`parts` 为组成它的各个矩形（两行标签的各行及其间的空隙）。
-
-名称框的输入框在 `formValues` 中为 `taskbarName`。⋯ 的锚点是读数选项的锚点加 `-name`，如 `taskbarMetrics-cpu-cpuTemperature-name`；“恢复默认名称”为 `taskbarName-reset`。
-
-#### 托盘浮层
-
-`tray.adjust` 表示调整位置时的浮动条是否显示。`tray.cut` 表示列出未显示读数的卡片是否显示，`tray.detailMenu` 表示读数卡片中应用的菜单是否打开。`tray.detail` 为读数卡片的内容，未显示时为 `null`。其中有读数 `reading`、设备 `device`、主数值 `figure`、数据项数 `stats`、列出的应用 `listed` 与其余进程数 `rest`。`unknown` 表示缺少进程的磁盘或网络读数，`page` 为**在性能页打开**所转到的设备，指定的网卡未连接时为空，卡片不显示该按钮。
-
-`tray.detail.quiet` 为以状态词代替数值的数据项数，即仅由内核传感器提供而取不到的读数。`tray.detail.sensors` 为三项数据下方的内核传感器说明，未显示时为 `null`。其中 `button` 为按钮转到的设置卡片（`kernelSensors` 或 `privilegedService`，无按钮时为 `null`），`failing` 表示读取失败。
-
-`tray.gliding` 表示卡片正从一块滑向另一块，`tray.rect` 为卡片此刻在屏幕上的位置（物理像素，左、上、右、下）；在动画途中检查时配合 `settle: false`。
-
-`tray.inWork` 表示浮层整个位于所在显示器的工作区内（`taskbarWork` 设定时为设定的工作区）。`tray.cutScrolls` 表示列出未显示读数的卡片中，读数列表因卡片的高度限在工作区内而可以滚动；`tray.cutEnd` 表示该列表已滚到末尾，最后一项读数完整显示在列表与浮层之内。卡片未显示时 `tray.cutScrolls` 与 `tray.cutEnd` 均为 `false`。
-
-`tray.monitorScrolls` 表示任务栏监控的面板因高度限在工作区内，样式与读数部分可以滚动，底部的按钮不随之滚动；面板未显示时为 `false`。
-
-### 历史页的字段
-
-`history.pickerState` 为自定义范围对话框的状态，对话框未打开时为 `null`。`range` 为待应用的范围（毫秒时间戳，起、止），`column` 为范围首日在日历中的列（0 为周一），`picking` 表示已单击首日、等待单击末日，`overview` 表示是否显示 30 天概览与事件。
+`monitors.taskbarReach` 按 100% 缩放像素报告监控位置，首次读取会触发监控此后 5 秒内计算，经一次刷新后为当前值。`monitors.taskbarLit` 报告物理像素高亮区；名称框输入在 `formValues` 中为 `taskbarName`，恢复默认锚点为 `taskbarName-reset`。
