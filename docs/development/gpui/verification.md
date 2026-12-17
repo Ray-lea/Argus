@@ -218,7 +218,7 @@ cargo build --release -p argus-window-probe --features capture
 
 ### 运行全部步骤文件
 
-`node scripts/ui-steps.mjs [名称…]` 依次运行 `tools/window-probe/steps` 下的步骤文件，省略名称时运行全部（96 个文件，开发构建约 35 分钟）。每个文件使用独立的测试窗口。
+`node scripts/ui-steps.mjs [名称…]` 依次运行 `tools/window-probe/steps` 下的步骤文件，省略名称时运行全部步骤文件（可用 `--list` 查看完整清单）。每个文件使用独立的测试窗口。
 
 每个文件的输出在 `target/native-validation/steps-<名称>`，运行结束后删去其中的程序副本。各文件的结果与 `findings` 计数汇总在 `target/native-validation/steps/summary.json`，结尾输出各文件 `error`、`allowed`、`note` 的统计及 `*` 豁免条目的过期判断。
 
