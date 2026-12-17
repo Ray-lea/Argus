@@ -435,6 +435,8 @@
       "other": "אחר"
     },
     "transfer": "מצב העברה",
+    "usbLink": "חיבור USB",
+    "usbSlower": "ההתקן תומך ב-USB 3 אך מחובר במהירות נמוכה יותר. נסו יציאה או כבל USB 3.",
     "linkMaximum": "{current} (עד {maximum})",
     "standard": "תקן",
     "sectors": "גודל סקטור",

@@ -416,6 +416,8 @@
       "other": "其他"
     },
     "transfer": "傳輸模式",
+    "usbLink": "USB 連線",
+    "usbSlower": "裝置支援 USB 3，目前以較低速率連線。可改用 USB 3 連接埠或線材。",
     "linkMaximum": "{current}（最高 {maximum}）",
     "standard": "標準",
     "sectors": "磁區大小",

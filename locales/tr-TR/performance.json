@@ -431,6 +431,8 @@
       "other": "Diğer"
     },
     "transfer": "Aktarım modu",
+    "usbLink": "USB bağlantısı",
+    "usbSlower": "Cihaz USB 3’ü destekliyor ancak daha düşük hızda bağlı. Bir USB 3 bağlantı noktası veya kablosu deneyin.",
     "linkMaximum": "{current} (en fazla {maximum})",
     "standard": "Standart",
     "sectors": "Sektör boyutu",

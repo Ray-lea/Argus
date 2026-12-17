@@ -439,6 +439,8 @@
       "other": "Outro"
     },
     "transfer": "Modo de transferência",
+    "usbLink": "Conexão USB",
+    "usbSlower": "O dispositivo suporta USB 3, mas está conectado a uma velocidade menor. Experimente uma porta ou um cabo USB 3.",
     "linkMaximum": "{current} (até {maximum})",
     "standard": "Padrão",
     "sectors": "Tamanho do setor",

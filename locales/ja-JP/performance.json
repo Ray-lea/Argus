@@ -429,6 +429,8 @@
       "other": "その他"
     },
     "transfer": "転送モード",
+    "usbLink": "USB 接続",
+    "usbSlower": "このデバイスは USB 3 に対応していますが、低い速度で接続されています。USB 3 のポートやケーブルをお試しください。",
     "linkMaximum": "{current}（{maximum}まで）",
     "standard": "規格",
     "sectors": "セクターサイズ",

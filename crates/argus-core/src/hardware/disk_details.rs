@@ -8,6 +8,7 @@ mod legacy;
 mod nvme;
 mod pcie;
 mod scsi;
+mod usb;
 
 #[cfg(windows)]
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -21,6 +22,7 @@ pub use scsi::{ScsiCounter, ScsiIdentity};
 
 pub use nvme::{NvmeHealth, NvmeIdentity, NvmeTemperature, NvmeThermalManagement, NvmeVersion};
 pub use pcie::{PcieLink, PcieLinkRate};
+pub use usb::{UsbLink, UsbSpeed};
 
 /// NVMe counters are 128-bit. Decimal strings survive JSON and UI round trips.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -55,6 +57,7 @@ pub struct DiskDetails {
     /// Windows storage-stack TRIM support, independent of the NVMe capability bit.
     pub trim_enabled: Option<bool>,
     pub pcie_link: Option<PcieLink>,
+    pub usb_link: Option<UsbLink>,
     pub nvme_identity: Option<NvmeIdentity>,
     pub nvme_health: Option<NvmeHealth>,
     pub ata_identity: Option<AtaIdentity>,
@@ -195,6 +198,7 @@ impl DiskDetails {
             physical_sector_bytes: None,
             trim_enabled: None,
             pcie_link: None,
+            usb_link: None,
             nvme_identity: None,
             nvme_health: None,
             ata_identity: None,

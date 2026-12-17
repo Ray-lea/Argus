@@ -77,6 +77,11 @@ pub(super) fn query(index: u32) -> Option<PcieLink> {
             return (current.is_some() || maximum.is_some())
                 .then_some(PcieLink { current, maximum });
         }
+        // A bridge in a USB enclosure may pass NVMe commands through, but the
+        // PCI device further up is the USB host controller.
+        if id.starts_with(&[b'U' as u16, b'S' as u16, b'B' as u16, b'\\' as u16]) {
+            return None;
+        }
         let mut parent = 0;
         if unsafe { CM_Get_Parent(&mut parent, node, 0) } != CR_SUCCESS || parent == node {
             return None;
@@ -124,7 +129,7 @@ fn rate(generation: Option<u32>, lanes: Option<u32>) -> Option<PcieLinkRate> {
 }
 
 #[cfg(windows)]
-fn disk_node(index: u32) -> Option<u32> {
+pub(super) fn disk_node(index: u32) -> Option<u32> {
     let set = DeviceSet(unsafe {
         SetupDiGetClassDevsW(
             Some(&DISK_INTERFACE),

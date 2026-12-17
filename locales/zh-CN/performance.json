@@ -419,6 +419,8 @@
       "other": "其他"
     },
     "transfer": "传输模式",
+    "usbLink": "USB 连接",
+    "usbSlower": "设备支持 USB 3，当前以较低速率连接。可换用 USB 3 接口或线缆。",
     "linkMaximum": "{current}（最高 {maximum}）",
     "standard": "标准",
     "sectors": "扇区大小",

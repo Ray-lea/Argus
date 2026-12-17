@@ -3,7 +3,7 @@
 
 use argus_core::hardware::disk_details::{
     AtaHealth, AtaMetric, DiskCounter, DiskDetails, NvmeHealth, PcieLinkRate, SmartHealth,
-    SmartSource,
+    SmartSource, UsbLink, UsbSpeed,
 };
 use argus_core::tr;
 
@@ -171,6 +171,26 @@ pub fn percent(value: u8) -> String {
 
 pub fn sata_link(speed: Option<f32>) -> Option<String> {
     speed.map(|speed| format!("SATA {} Gb/s", f64::from(speed)))
+}
+
+/// The negotiated USB rate, and the fastest when a USB 3 device runs slower.
+/// The hub does not tell how far above 5 Gbps a USB 3 link runs.
+pub fn usb_link(link: UsbLink) -> String {
+    let rate = |speed| match speed {
+        UsbSpeed::Low => "USB 1.1 · 1.5 Mbps",
+        UsbSpeed::Full => "USB 1.1 · 12 Mbps",
+        UsbSpeed::High => "USB 2.0 · 480 Mbps",
+        UsbSpeed::Super => "USB 3 · ≥ 5 Gbps",
+    };
+    if link.slower_than_capable() {
+        tr!(
+            "performance.disk.linkMaximum",
+            current = rate(link.speed),
+            maximum = rate(UsbSpeed::Super)
+        )
+    } else {
+        rate(link.speed).into()
+    }
 }
 
 pub fn udma_link(mode: Option<u8>) -> Option<String> {
@@ -735,6 +755,21 @@ mod tests {
     use super::*;
     use argus_core::hardware::disk_details::{AtaAttribute, NvmeTemperature};
     use serde_json::json;
+
+    #[test]
+    fn a_usb_link_names_the_fastest_only_when_running_slower() {
+        let link = |speed, capable| UsbLink {
+            speed,
+            super_speed_capable: capable,
+        };
+        assert_eq!(
+            usb_link(link(UsbSpeed::Super, Some(true))),
+            "USB 3 · ≥ 5 Gbps"
+        );
+        assert_eq!(usb_link(link(UsbSpeed::High, None)), "USB 2.0 · 480 Mbps");
+        let slow = usb_link(link(UsbSpeed::High, Some(true)));
+        assert!(slow.contains("USB 2.0 · 480 Mbps") && slow.contains("USB 3 · ≥ 5 Gbps"));
+    }
 
     #[test]
     fn manufacturer_serial_precedes_namespace_and_bridge_identity() {

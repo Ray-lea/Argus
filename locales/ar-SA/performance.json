@@ -447,6 +447,8 @@
       "other": "أخرى"
     },
     "transfer": "وضع النقل",
+    "usbLink": "اتصال USB",
+    "usbSlower": "يدعم الجهاز USB 3 لكنه متصل بسرعة أقل. جرّب منفذ USB 3 أو كبل USB 3.",
     "linkMaximum": "{current} (حتى {maximum})",
     "standard": "المعيار",
     "sectors": "حجم القطاع",

@@ -434,6 +434,8 @@
       "other": "Sonstiges"
     },
     "transfer": "Übertragungsmodus",
+    "usbLink": "USB-Verbindung",
+    "usbSlower": "Das Gerät unterstützt USB 3, ist aber langsamer verbunden. Versuchen Sie einen USB-3-Anschluss oder ein USB-3-Kabel.",
     "linkMaximum": "{current} (bis {maximum})",
     "standard": "Standard",
     "sectors": "Sektorgröße",

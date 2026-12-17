@@ -45,6 +45,7 @@
     {"control":{"device":"disk:1","pointerOutside":true},"capture":"sata-1496-scaled-top"},
     {"control":{"wheel":{"x":917,"y":414,"lines":-400}},"capture":"sata-1496-scaled-end"},
     {"control":{"wheel":{"x":917,"y":414,"lines":400}}},
-    {"control":{"preference":{"uiScale":100,"fontSize":13}}}
+    {"control":{"preference":{"uiScale":100,"fontSize":13}}},
+    {"note":"a USB 3 enclosure on a USB 2 link: the rate, the fastest it supports and the hint","control":{"device":"disk:1","data":{"diskDetails.1":{"index":1,"queriedAt":1794211200000,"volumes":["F:"],"identity":{"model":"Contoso Portable SSD 1TB","serialNumber":"CP1TA1B2C3","firmwareRevision":"1.00","bus":"usb","busCode":7,"removable":false},"capacityBytes":1000204886016,"solidState":true,"logicalSectorBytes":512,"physicalSectorBytes":512,"trimEnabled":true,"usbLink":{"speed":"high","superSpeedCapable":true},"viaService":false,"queries":[{"query":"open","state":"ready"},{"query":"identity","state":"ready"}]}},"pointerOutside":true},"wait":700,"capture":"usb-slower"}
   ]
 }

@@ -419,6 +419,8 @@
       "other": "기타"
     },
     "transfer": "전송 모드",
+    "usbLink": "USB 연결",
+    "usbSlower": "장치가 USB 3을 지원하지만 더 낮은 속도로 연결되어 있습니다. USB 3 포트나 케이블을 사용해 보세요.",
     "linkMaximum": "{current} (최대 {maximum})",
     "standard": "표준",
     "sectors": "섹터 크기",
