@@ -1147,12 +1147,13 @@
   .hero h1 span,
   .lead,
   .hero .button-row,
-  .hero-replace {
+  .hero-replace,
+  .hero-sponsors {
     position: relative;
     animation: hero-rise 800ms var(--ease) both;
   }
-  :is(.hero h1 span, .lead, .hero .button-row, .hero-replace)::before,
-  :is(.hero h1 span, .lead, .hero .button-row, .hero-replace)::after {
+  :is(.hero h1 span, .lead, .hero .button-row, .hero-replace, .hero-sponsors)::before,
+  :is(.hero h1 span, .lead, .hero .button-row, .hero-replace, .hero-sponsors)::after {
     content: "";
     position: absolute;
     z-index: 1;
@@ -1162,21 +1163,21 @@
     animation-delay: inherit;
   }
   /* Over the part's ink: the title's descenders reach below its 1.12 lines. */
-  :is(.hero h1 span, .lead, .hero .button-row, .hero-replace)::before {
+  :is(.hero h1 span, .lead, .hero .button-row, .hero-replace, .hero-sponsors)::before {
     inset: 0 -0.06em -0.1em;
     background: var(--bg);
   }
   /* Over most of the blur's spread around the part. A blurred and a sharp
      image cross-faded read sharper than one blur of the same weight, so the
      blur clears over a little longer than the part takes to rise. */
-  :is(.hero h1 span, .lead, .hero .button-row, .hero-replace)::after {
+  :is(.hero h1 span, .lead, .hero .button-row, .hero-replace, .hero-sponsors)::after {
     inset: -12px;
     backdrop-filter: blur(6px);
     animation-duration: 1000ms;
   }
   /* Small text loses its shape to the blur sooner and regains it later than
      the title: its blur holds longer, then clears as fast. */
-  :is(.lead, .hero .button-row, .hero-replace)::after {
+  :is(.lead, .hero .button-row, .hero-replace, .hero-sponsors)::after {
     animation-timing-function: cubic-bezier(0.3, 0.3, 0.2, 1);
   }
   .hero h1 span:nth-child(2) {
@@ -1187,6 +1188,9 @@
   }
   .hero .button-row {
     animation-delay: 210ms;
+  }
+  .hero-sponsors {
+    animation-delay: 250ms;
   }
   .stage {
     animation: stage-rise 900ms var(--ease) 200ms both;
