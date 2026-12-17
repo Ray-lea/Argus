@@ -19,6 +19,7 @@
 - [服务与启动项](guide/services.md)：服务与启动项的管理、列宽与删除
 - [连接](guide/connections.md)：TCP 与 UDP 端点、断开连接与按应用分组
 - [历史](guide/history.md)：记录内容、图表操作、保存位置与观察进程
+- [任务时间轨](guide/tasks.md)：多程序任务归组、阶段、资源累计与能耗口径
 - [常驻、托盘与快捷键](guide/resident-mode.md)：托盘、悬停卡片、桌面监控与任务栏监控
 - [设置](guide/settings.md)：设置页的布局与通用行为
   - [语言与外观](guide/settings/appearance.md)：界面语言、区域格式、主题、导航栏、界面缩放与进程页的显示
@@ -80,6 +81,7 @@
 - [曲线与时间轴](design/charts.md)：采样与显示、纹理缓存、合成、局部重绘与历史曲线
 - [窗口外观](design/window.md)：材质、标题栏、窗口尺寸、帧时钟与浮层
 - [全局快捷键](design/hotkey.md)：录制与注册，以及 RegisterHotKey 的实测行为
+- [AI 活动时间轨](design/ai-activity-timeline.md)：自动识别、会话边界、调用证据、多轨界面与适配器实施顺序
 
 ## 其他
 

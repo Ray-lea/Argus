@@ -13,3 +13,4 @@ pub mod reveal;
 pub mod sampler;
 pub mod settings;
 pub mod tasks;
+pub mod tasks_timeline;

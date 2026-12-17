@@ -1,0 +1,3184 @@
+{
+  "about": "检查“任务”页的多轨时间轴：空状态、并行会话与已结束会话、共享时间尺及小分度、阶段分界、进程展开与父子缩进、进程检查器、缩放和全量适配、共享时间标签与整机/任务/进程曲线、类别添加删除和排序；核对尺与曲线绘图区等宽、首尾手柄位于选区端点、左右手柄分别按下拖动和松开、指针移出后清除游标，随后核对自动/手动按钮与资源曲线标题及排序按钮同处一行，在 1024×768 与 700×620 逻辑窗口核对自适应和浅色主题，并检查任务资源合计及估算/实测能耗。使用 clickAnchor 和指针相对元素位置操作隔离的模拟实例；taskOverview 与 taskSeries 以模拟回答注入，程序、时间和曲线数值均为虚构，不启动、附加或结束真实进程，也不写真实任务记录。",
+  "window": [
+    1180,
+    860
+  ],
+  "steps": [
+    {
+      "control": {
+        "page": "tasksTimeline",
+        "pointerOutside": true,
+        "data": {
+          "taskOverview": {
+            "tasks": [],
+            "activeCount": 0,
+            "power": {
+              "cpuPackageWatts": 62.4,
+              "cpuCoresWatts": 49.1,
+              "cpuGraphicsWatts": 0,
+              "cpuMemoryWatts": 0,
+              "gpus": [
+                {
+                  "id": "gpu-0",
+                  "name": "Contoso Display Adapter",
+                  "watts": 27.3,
+                  "limitWatts": 120
+                }
+              ],
+              "batteryRateMw": null,
+              "measured": true
+            },
+            "machineEnergy": {
+              "cpuPackageJoules": 0,
+              "gpuBoardJoules": 0,
+              "batteryDischargeJoules": 0,
+              "cpuMeasured": false,
+              "gpuMeasured": false
+            },
+            "storageAvailable": true,
+            "automation": {
+              "enabled": true,
+              "customPrograms": [
+                "Contoso.Agent.exe"
+              ]
+            }
+          }
+        }
+      },
+      "capture": "empty"
+    },
+    {
+      "control": {
+        "pointerOutside": true,
+        "data": {
+          "taskOverview": {
+            "tasks": [
+              {
+                "id": 7,
+                "title": "Contoso 结构仿真 · 方案 A",
+                "kind": "engineering",
+                "category": "engineering",
+                "origin": "manual",
+                "status": "active",
+                "startedAt": 1796365800000,
+                "endedAt": null,
+                "durationMs": 3725000,
+                "phases": [
+                  {
+                    "name": "准备网格",
+                    "startedAt": 1796365800000,
+                    "endedAt": 1796366400000
+                  },
+                  {
+                    "name": "并行求解",
+                    "startedAt": 1796366400000,
+                    "endedAt": 1796368200000
+                  },
+                  {
+                    "name": "导出结果",
+                    "startedAt": 1796368200000,
+                    "endedAt": null
+                  }
+                ],
+                "processes": [
+                  {
+                    "pid": 4102,
+                    "createTime": 1796365801000,
+                    "name": "Contoso.Simulation.exe",
+                    "path": "C:\\Program Files\\Contoso\\Simulation.exe",
+                    "root": true,
+                    "firstSeen": 1796365800000,
+                    "lastSeen": 1796369525000,
+                    "explicit": true,
+                    "cpuMs": 1834000,
+                    "ioReadBytes": 829440000,
+                    "ioWriteBytes": 126877696,
+                    "diskReadBytes": 817889280,
+                    "diskWriteBytes": 125829120,
+                    "networkReceivedBytes": 1048576,
+                    "networkSentBytes": 262144,
+                    "gpuPercentSeconds": 18250,
+                    "memoryPeakBytes": 3435973836,
+                    "estimatedCpuJoules": 86400,
+                    "estimatedGpuJoules": 9200,
+                    "cpuEnergyMeasured": true,
+                    "gpuEnergyMeasured": true
+                  },
+                  {
+                    "pid": 5188,
+                    "createTime": 1796365860000,
+                    "name": "Contoso.Solver.exe",
+                    "path": null,
+                    "root": false,
+                    "parent": {
+                      "pid": 4102,
+                      "createTime": 1796365801000
+                    },
+                    "firstSeen": 1796365860000,
+                    "lastSeen": 1796369525000,
+                    "explicit": false,
+                    "cpuMs": 12648000,
+                    "ioReadBytes": 419430400,
+                    "ioWriteBytes": 65011712,
+                    "diskReadBytes": 402653184,
+                    "diskWriteBytes": 62914560,
+                    "networkReceivedBytes": null,
+                    "networkSentBytes": null,
+                    "gpuPercentSeconds": 92800,
+                    "memoryPeakBytes": 12884901888,
+                    "estimatedCpuJoules": 200000,
+                    "estimatedGpuJoules": 32000,
+                    "cpuEnergyMeasured": true,
+                    "gpuEnergyMeasured": true
+                  }
+                ],
+                "resources": {
+                  "cpuSeconds": 14482,
+                  "memoryPeakBytes": 12884901888,
+                  "ioReadBytes": 1248870400,
+                  "ioWriteBytes": 191889408,
+                  "diskReadBytes": 1220542464,
+                  "diskWriteBytes": 188743680,
+                  "networkReceivedBytes": null,
+                  "networkSentBytes": null,
+                  "gpuPercentSeconds": 111050
+                },
+                "energy": {
+                  "estimatedCpuJoules": 286400,
+                  "estimatedGpuJoules": 41200,
+                  "observedCpuJoules": 391200,
+                  "observedGpuJoules": 61800,
+                  "cpuMeasured": true,
+                  "gpuMeasured": true
+                },
+                "samples": 744,
+                "gaps": 1,
+                "truncated": false
+              },
+              {
+                "id": 8,
+                "title": "Contoso Chat",
+                "kind": "ai",
+                "category": "conversation",
+                "origin": "automatic",
+                "status": "active",
+                "startedAt": 1796365800000,
+                "endedAt": null,
+                "durationMs": 1825000,
+                "phases": [
+                  {
+                    "name": "应用活动",
+                    "startedAt": 1796365800000,
+                    "endedAt": null
+                  }
+                ],
+                "processes": [
+                  {
+                    "pid": 6100,
+                    "createTime": 1796365801000,
+                    "name": "Contoso.Chat.exe",
+                    "path": "C:\\Program Files\\Contoso\\Chat.exe",
+                    "root": true,
+                    "firstSeen": 1796365800000,
+                    "lastSeen": 1796367625000,
+                    "explicit": true,
+                    "cpuMs": 183400,
+                    "memoryPeakBytes": 1073741824
+                  }
+                ],
+                "resources": {
+                  "cpuSeconds": 183.4,
+                  "memoryPeakBytes": 1073741824,
+                  "ioReadBytes": 0,
+                  "ioWriteBytes": 0,
+                  "diskReadBytes": null,
+                  "diskWriteBytes": null,
+                  "networkReceivedBytes": null,
+                  "networkSentBytes": null,
+                  "gpuPercentSeconds": 0
+                },
+                "energy": {
+                  "estimatedCpuJoules": 0,
+                  "estimatedGpuJoules": 0,
+                  "observedCpuJoules": 0,
+                  "observedGpuJoules": 0,
+                  "cpuMeasured": false,
+                  "gpuMeasured": false
+                },
+                "samples": 365,
+                "gaps": 0,
+                "truncated": false
+              },
+              {
+                "id": 9,
+                "title": "Contoso Chat",
+                "kind": "ai",
+                "category": "conversation",
+                "origin": "automatic",
+                "status": "ended",
+                "startedAt": 1796366400000,
+                "endedAt": 1796367000000,
+                "durationMs": 600000,
+                "phases": [
+                  {
+                    "name": "应用活动",
+                    "startedAt": 1796366400000,
+                    "endedAt": 1796367000000
+                  }
+                ],
+                "processes": [
+                  {
+                    "pid": 6200,
+                    "createTime": 1796366401000,
+                    "name": "Contoso.Chat.exe",
+                    "path": "C:\\Program Files\\Contoso\\Chat.exe",
+                    "root": true,
+                    "firstSeen": 1796366400000,
+                    "lastSeen": 1796367000000,
+                    "explicit": true,
+                    "cpuMs": 93400,
+                    "memoryPeakBytes": 734003200
+                  }
+                ],
+                "resources": {
+                  "cpuSeconds": 93.4,
+                  "memoryPeakBytes": 734003200,
+                  "ioReadBytes": 0,
+                  "ioWriteBytes": 0,
+                  "diskReadBytes": null,
+                  "diskWriteBytes": null,
+                  "networkReceivedBytes": null,
+                  "networkSentBytes": null,
+                  "gpuPercentSeconds": 0
+                },
+                "energy": {
+                  "estimatedCpuJoules": 0,
+                  "estimatedGpuJoules": 0,
+                  "observedCpuJoules": 0,
+                  "observedGpuJoules": 0,
+                  "cpuMeasured": false,
+                  "gpuMeasured": false
+                },
+                "samples": 245,
+                "gaps": 0,
+                "truncated": false
+              },
+              {
+                "id": 10,
+                "title": "Contoso Code",
+                "kind": "ai",
+                "category": "coding",
+                "origin": "automatic",
+                "status": "active",
+                "startedAt": 1796365800000,
+                "endedAt": null,
+                "durationMs": 1825000,
+                "phases": [
+                  {
+                    "name": "应用活动",
+                    "startedAt": 1796365800000,
+                    "endedAt": null
+                  }
+                ],
+                "processes": [
+                  {
+                    "pid": 7100,
+                    "createTime": 1796365801000,
+                    "name": "Contoso.Code.exe",
+                    "path": "C:\\Program Files\\Contoso\\Code.exe",
+                    "root": true,
+                    "firstSeen": 1796365800000,
+                    "lastSeen": 1796367625000,
+                    "explicit": true,
+                    "cpuMs": 883400,
+                    "memoryPeakBytes": 2147483648
+                  }
+                ],
+                "resources": {
+                  "cpuSeconds": 883.4,
+                  "memoryPeakBytes": 2147483648,
+                  "ioReadBytes": 0,
+                  "ioWriteBytes": 0,
+                  "diskReadBytes": null,
+                  "diskWriteBytes": null,
+                  "networkReceivedBytes": null,
+                  "networkSentBytes": null,
+                  "gpuPercentSeconds": 0
+                },
+                "energy": {
+                  "estimatedCpuJoules": 0,
+                  "estimatedGpuJoules": 0,
+                  "observedCpuJoules": 0,
+                  "observedGpuJoules": 0,
+                  "cpuMeasured": false,
+                  "gpuMeasured": false
+                },
+                "samples": 365,
+                "gaps": 0,
+                "truncated": false
+              }
+            ],
+            "activeCount": 3,
+            "power": {
+              "cpuPackageWatts": 73.8,
+              "cpuCoresWatts": 61.2,
+              "cpuGraphicsWatts": 0,
+              "cpuMemoryWatts": 0,
+              "gpus": [
+                {
+                  "id": "gpu-0",
+                  "name": "Contoso Display Adapter",
+                  "watts": 28.1,
+                  "limitWatts": 120
+                }
+              ],
+              "batteryRateMw": null,
+              "measured": true
+            },
+            "machineEnergy": {
+              "cpuPackageJoules": 391200,
+              "gpuBoardJoules": 61800,
+              "batteryDischargeJoules": 0,
+              "cpuMeasured": true,
+              "gpuMeasured": true
+            },
+            "storageAvailable": true,
+            "automation": {
+              "enabled": true,
+              "customPrograms": [
+                "Contoso.Agent.exe"
+              ]
+            }
+          },
+          "taskSeries": {
+            "machine": [
+              {
+                "at": 1796365740000,
+                "cpuPercent": 24,
+                "memoryBytes": 16200000000,
+                "gpuPercent": 19,
+                "gpuMemoryBytes": 1000000000,
+                "diskBytesPerSecond": 150994944,
+                "networkBytesPerSecond": 8808038.399999999,
+                "cpuWatts": 47.5,
+                "gpuWatts": 20
+              },
+              {
+                "at": 1796365860000,
+                "cpuPercent": 32.6,
+                "memoryBytes": 16486942436,
+                "gpuPercent": 26.9,
+                "gpuMemoryBytes": 1143471218,
+                "diskBytesPerSecond": 218693158.23339522,
+                "networkBytesPerSecond": 13321252.682226347,
+                "cpuWatts": 56.466951136244035,
+                "gpuWatts": 25.73884872719618
+              },
+              {
+                "at": 1796365980000,
+                "cpuPercent": 36,
+                "memoryBytes": 16599829441,
+                "gpuPercent": 30,
+                "gpuMemoryBytes": 1199914721,
+                "diskBytesPerSecond": 245326544.13445643,
+                "networkBytesPerSecond": 15096811.742297094,
+                "cpuWatts": 59.99467003801881,
+                "gpuWatts": 27.99658882433204
+              },
+              {
+                "at": 1796366100000,
+                "cpuPercent": 32.1,
+                "memoryBytes": 16470185272,
+                "gpuPercent": 26.4,
+                "gpuMemoryBytes": 1135092636,
+                "diskBytesPerSecond": 214739647.20086432,
+                "networkBytesPerSecond": 13057685.28005762,
+                "cpuWatts": 55.943289756889385,
+                "gpuWatts": 25.403705444409205
+              },
+              {
+                "at": 1796366220000,
+                "cpuPercent": 23.3,
+                "memoryBytes": 16176650343,
+                "gpuPercent": 18.4,
+                "gpuMemoryBytes": 988325171,
+                "diskBytesPerSecond": 145486068.67631537,
+                "networkBytesPerSecond": 8440780.045087691,
+                "cpuWatts": 46.77032320715525,
+                "gpuWatts": 19.53300685257936
+              },
+              {
+                "at": 1796366340000,
+                "cpuPercent": 14.9,
+                "memoryBytes": 15897279002,
+                "gpuPercent": 10.7,
+                "gpuMemoryBytes": 848639501,
+                "diskBytesPerSecond": 79574100.00119945,
+                "networkBytesPerSecond": 4046648.800079963,
+                "cpuWatts": 38.0399688086509,
+                "gpuWatts": 13.945580037536574
+              },
+              {
+                "at": 1796366460000,
+                "cpuPercent": 12,
+                "memoryBytes": 15801534156,
+                "gpuPercent": 8,
+                "gpuMemoryBytes": 800767078,
+                "diskBytesPerSecond": 56985056.921281464,
+                "networkBytesPerSecond": 2540712.594752098,
+                "cpuWatts": 35.04794238955199,
+                "gpuWatts": 12.030683129313275
+              },
+              {
+                "at": 1796366580000,
+                "cpuPercent": 16.4,
+                "memoryBytes": 15947493345,
+                "gpuPercent": 12.1,
+                "gpuMemoryBytes": 873746672,
+                "diskBytesPerSecond": 91421149.85337539,
+                "networkBytesPerSecond": 4836452.12355836,
+                "cpuWatts": 39.60916702659599,
+                "gpuWatts": 14.949866897021433
+              },
+              {
+                "at": 1796366700000,
+                "cpuPercent": 25.4,
+                "memoryBytes": 16246619682,
+                "gpuPercent": 20.3,
+                "gpuMemoryBytes": 1023309841,
+                "diskBytesPerSecond": 161993906.912278,
+                "networkBytesPerSecond": 9541302.59415187,
+                "cpuWatts": 48.95686506063117,
+                "gpuWatts": 20.93239363880395
+              },
+              {
+                "at": 1796366820000,
+                "cpuPercent": 33.5,
+                "memoryBytes": 16517467146,
+                "gpuPercent": 27.7,
+                "gpuMemoryBytes": 1158733573,
+                "diskBytesPerSecond": 225894840.66031408,
+                "networkBytesPerSecond": 13801364.844020937,
+                "cpuWatts": 57.420848298114414,
+                "gpuWatts": 26.349342910793226
+              },
+              {
+                "at": 1796366940000,
+                "cpuPercent": 35.9,
+                "memoryBytes": 16595743299,
+                "gpuPercent": 29.9,
+                "gpuMemoryBytes": 1197871649,
+                "diskBytesPerSecond": 244362502.15302235,
+                "networkBytesPerSecond": 15032542.276868155,
+                "cpuWatts": 59.86697808279227,
+                "gpuWatts": 27.914865972987055
+              },
+              {
+                "at": 1796367060000,
+                "cpuPercent": 31,
+                "memoryBytes": 16433966877,
+                "gpuPercent": 25.4,
+                "gpuMemoryBytes": 1116983439,
+                "diskBytesPerSecond": 206194655.74083048,
+                "networkBytesPerSecond": 12488019.18272203,
+                "cpuWatts": 54.81146491114702,
+                "gpuWatts": 24.679337543134093
+              },
+              {
+                "at": 1796367180000,
+                "cpuPercent": 21.9,
+                "memoryBytes": 16130269288,
+                "gpuPercent": 17.1,
+                "gpuMemoryBytes": 965134644,
+                "diskBytesPerSecond": 134543404.8947098,
+                "networkBytesPerSecond": 7711269.126313987,
+                "cpuWatts": 45.32091523471273,
+                "gpuWatts": 18.60538575021615
+              },
+              {
+                "at": 1796367300000,
+                "cpuPercent": 14.1,
+                "memoryBytes": 15868869412,
+                "gpuPercent": 9.9,
+                "gpuMemoryBytes": 834434706,
+                "diskBytesPerSecond": 72871436.91168374,
+                "networkBytesPerSecond": 3599804.5941122496,
+                "cpuWatts": 37.15216913642933,
+                "gpuWatts": 13.37738824731477
+              },
+              {
+                "at": 1796367420000,
+                "cpuPercent": 12.2,
+                "memoryBytes": 15808328908,
+                "gpuPercent": 8.2,
+                "gpuMemoryBytes": 804164454,
+                "diskBytesPerSecond": 58588140.01296858,
+                "networkBytesPerSecond": 2647584.800864572,
+                "cpuWatts": 35.26027838560854,
+                "gpuWatts": 12.166578166789463
+              },
+              {
+                "at": 1796367540000,
+                "cpuPercent": 17.6,
+                "memoryBytes": 15985370833,
+                "gpuPercent": 13.1,
+                "gpuMemoryBytes": 892685416,
+                "diskBytesPerSecond": 100357570.43412983,
+                "networkBytesPerSecond": 5432213.495608656,
+                "cpuWatts": 40.792838524994565,
+                "gpuWatts": 15.707416655996521
+              },
+              {
+                "at": 1796367660000,
+                "cpuPercent": 26.8,
+                "memoryBytes": 16292603930,
+                "gpuPercent": 21.5,
+                "gpuMemoryBytes": 1046301965,
+                "diskBytesPerSecond": 172842952.17291042,
+                "networkBytesPerSecond": 10264572.278194029,
+                "cpuWatts": 50.393872813769235,
+                "gpuWatts": 21.852078600812312
+              },
+              {
+                "at": 1796367780000,
+                "cpuPercent": 34.3,
+                "memoryBytes": 16543664726,
+                "gpuPercent": 28.5,
+                "gpuMemoryBytes": 1171832363,
+                "diskBytesPerSecond": 232075625.32574695,
+                "networkBytesPerSecond": 14213417.155049795,
+                "cpuWatts": 58.239522685706206,
+                "gpuWatts": 26.873294518851974
+              },
+              {
+                "at": 1796367900000,
+                "cpuPercent": 35.6,
+                "memoryBytes": 16586263111,
+                "gpuPercent": 29.6,
+                "gpuMemoryBytes": 1193131555,
+                "diskBytesPerSecond": 242125845.18326417,
+                "networkBytesPerSecond": 14883431.812217612,
+                "cpuWatts": 59.570722206865966,
+                "gpuWatts": 27.72526221239422
+              },
+              {
+                "at": 1796368020000,
+                "cpuPercent": 29.8,
+                "memoryBytes": 16394559476,
+                "gpuPercent": 24.4,
+                "gpuMemoryBytes": 1097279738,
+                "diskBytesPerSecond": 196897283.2407204,
+                "networkBytesPerSecond": 11868194.349381361,
+                "cpuWatts": 53.57998361067247,
+                "gpuWatts": 23.891189510830387
+              },
+              {
+                "at": 1796368140000,
+                "cpuPercent": 20.5,
+                "memoryBytes": 16084838673,
+                "gpuPercent": 15.8,
+                "gpuMemoryBytes": 942419337,
+                "diskBytesPerSecond": 123824978.26421513,
+                "networkBytesPerSecond": 6996707.350947674,
+                "cpuWatts": 43.901208541686685,
+                "gpuWatts": 17.696773466679478
+              },
+              {
+                "at": 1796368260000,
+                "cpuPercent": 13.3,
+                "memoryBytes": 15844973187,
+                "gpuPercent": 9.2,
+                "gpuMemoryBytes": 822486593,
+                "diskBytesPerSecond": 67233609.91757162,
+                "networkBytesPerSecond": 3223949.4611714417,
+                "cpuWatts": 36.405412080231194,
+                "gpuWatts": 12.899463731347964
+              },
+              {
+                "at": 1796368380000,
+                "cpuPercent": 12.6,
+                "memoryBytes": 15820462201,
+                "gpuPercent": 8.6,
+                "gpuMemoryBytes": 810231100,
+                "diskBytesPerSecond": 61450742.85759047,
+                "networkBytesPerSecond": 2838424.9905060316,
+                "cpuWatts": 35.63944377602345,
+                "gpuWatts": 12.409244016655009
+              },
+              {
+                "at": 1796368500000,
+                "cpuPercent": 18.8,
+                "memoryBytes": 16026173751,
+                "gpuPercent": 14.2,
+                "gpuMemoryBytes": 913086876,
+                "diskBytesPerSecond": 109984186.6443308,
+                "networkBytesPerSecond": 6073987.909622053,
+                "cpuWatts": 42.06792972410133,
+                "gpuWatts": 16.52347502342485
+              },
+              {
+                "at": 1796368620000,
+                "cpuPercent": 28.1,
+                "memoryBytes": 16337325972,
+                "gpuPercent": 22.8,
+                "gpuMemoryBytes": 1068662986,
+                "diskBytesPerSecond": 183394205.53220287,
+                "networkBytesPerSecond": 10967989.168813523,
+                "cpuWatts": 51.79143661024874,
+                "gpuWatts": 22.74651943055919
+              },
+              {
+                "at": 1796368740000,
+                "cpuPercent": 35,
+                "memoryBytes": 16565178100,
+                "gpuPercent": 29,
+                "gpuMemoryBytes": 1182589050,
+                "diskBytesPerSecond": 237151267.13042757,
+                "networkBytesPerSecond": 14551793.275361836,
+                "cpuWatts": 58.91181563409535,
+                "gpuWatts": 27.30356200582102
+              },
+              {
+                "at": 1796368860000,
+                "cpuPercent": 35.1,
+                "memoryBytes": 16571518094,
+                "gpuPercent": 29.2,
+                "gpuMemoryBytes": 1185759047,
+                "diskBytesPerSecond": 238647059.2230999,
+                "networkBytesPerSecond": 14651512.748206656,
+                "cpuWatts": 59.109940425965505,
+                "gpuWatts": 27.430361872617922
+              },
+              {
+                "at": 1796368980000,
+                "cpuPercent": 28.6,
+                "memoryBytes": 16352500197,
+                "gpuPercent": 23.2,
+                "gpuMemoryBytes": 1076250098,
+                "diskBytesPerSecond": 186974254.39838135,
+                "networkBytesPerSecond": 11206659.093225423,
+                "cpuWatts": 52.265631145686754,
+                "gpuWatts": 23.050003933239523
+              },
+              {
+                "at": 1796369100000,
+                "cpuPercent": 19.2,
+                "memoryBytes": 16040977727,
+                "gpuPercent": 14.6,
+                "gpuMemoryBytes": 920488863,
+                "diskBytesPerSecond": 113476882.6813731,
+                "networkBytesPerSecond": 6306834.312091542,
+                "cpuWatts": 42.53055396098205,
+                "gpuWatts": 16.81955453502851
+              },
+              {
+                "at": 1796369220000,
+                "cpuPercent": 12.8,
+                "memoryBytes": 15825916034,
+                "gpuPercent": 8.7,
+                "gpuMemoryBytes": 812958017,
+                "diskBytesPerSecond": 62737463.51684728,
+                "networkBytesPerSecond": 2924206.367789819,
+                "cpuWatts": 35.80987606006825,
+                "gpuWatts": 12.51832067844368
+              },
+              {
+                "at": 1796369340000,
+                "cpuPercent": 13.1,
+                "memoryBytes": 15837768655,
+                "gpuPercent": 9,
+                "gpuMemoryBytes": 818884328,
+                "diskBytesPerSecond": 65533847.71324882,
+                "networkBytesPerSecond": 3110631.9808832547,
+                "cpuWatts": 36.1802704749172,
+                "gpuWatts": 12.75537310394701
+              },
+              {
+                "at": 1796369460000,
+                "cpuPercent": 20.1,
+                "memoryBytes": 16069345950,
+                "gpuPercent": 15.4,
+                "gpuMemoryBytes": 934672975,
+                "diskBytesPerSecond": 120169786.14086534,
+                "networkBytesPerSecond": 6753027.876057688,
+                "cpuWatts": 43.41706092369097,
+                "gpuWatts": 17.386918991162222
+              },
+              {
+                "at": 1796369580000,
+                "cpuPercent": 29.4,
+                "memoryBytes": 16380176238,
+                "gpuPercent": 24,
+                "gpuMemoryBytes": 1090088119,
+                "diskBytesPerSecond": 193503851.69246197,
+                "networkBytesPerSecond": 11641965.579497464,
+                "cpuWatts": 53.13050742844237,
+                "gpuWatts": 23.603524754203114
+              }
+            ],
+            "tasks": {
+              "7": [
+                {
+                  "at": 1796365740000,
+                  "cpuPercent": 51,
+                  "memoryBytes": 5600000000,
+                  "gpuPercent": 51.5,
+                  "gpuMemoryBytes": 2600000000,
+                  "diskBytesPerSecond": 35232153.6,
+                  "networkBytesPerSecond": 1761607.68,
+                  "cpuWatts": 34,
+                  "gpuWatts": 17.5
+                },
+                {
+                  "at": 1796365860000,
+                  "cpuPercent": 66.1,
+                  "memoryBytes": 5886942436,
+                  "gpuPercent": 71.2,
+                  "gpuMemoryBytes": 2743471218,
+                  "diskBytesPerSecond": 51028403.58779222,
+                  "networkBytesPerSecond": 2664250.5364452694,
+                  "cpuWatts": 45.47769745439236,
+                  "gpuWatts": 24.314882863545467
+                },
+                {
+                  "at": 1796365980000,
+                  "cpuPercent": 72,
+                  "memoryBytes": 5999829441,
+                  "gpuPercent": 79,
+                  "gpuMemoryBytes": 2799914721,
+                  "diskBytesPerSecond": 57242860.29803983,
+                  "networkBytesPerSecond": 3019362.348459419,
+                  "cpuWatts": 49.99317764866408,
+                  "gpuWatts": 26.995949228894297
+                },
+                {
+                  "at": 1796366100000,
+                  "cpuPercent": 65.2,
+                  "memoryBytes": 5870185272,
+                  "gpuPercent": 70.1,
+                  "gpuMemoryBytes": 2735092636,
+                  "diskBytesPerSecond": 50105917.68020167,
+                  "networkBytesPerSecond": 2611537.0560115236,
+                  "cpuWatts": 44.80741088881841,
+                  "gpuWatts": 23.91690021523593
+                },
+                {
+                  "at": 1796366220000,
+                  "cpuPercent": 49.8,
+                  "memoryBytes": 5576650343,
+                  "gpuPercent": 49.9,
+                  "gpuMemoryBytes": 2588325171,
+                  "diskBytesPerSecond": 33946749.35780692,
+                  "networkBytesPerSecond": 1688156.009017538,
+                  "cpuWatts": 33.06601370515872,
+                  "gpuWatts": 16.94544563743799
+                },
+                {
+                  "at": 1796366340000,
+                  "cpuPercent": 35.1,
+                  "memoryBytes": 5297279002,
+                  "gpuPercent": 30.7,
+                  "gpuMemoryBytes": 2448639501,
+                  "diskBytesPerSecond": 18567290.00027987,
+                  "networkBytesPerSecond": 809329.7600159927,
+                  "cpuWatts": 21.89116007507315,
+                  "gpuWatts": 10.310376294574683
+                },
+                {
+                  "at": 1796366460000,
+                  "cpuPercent": 30.1,
+                  "memoryBytes": 5201534156,
+                  "gpuPercent": 24.1,
+                  "gpuMemoryBytes": 2400767078,
+                  "diskBytesPerSecond": 13296513.281632341,
+                  "networkBytesPerSecond": 508142.51895041956,
+                  "cpuWatts": 18.06136625862655,
+                  "gpuWatts": 8.036436216059515
+                },
+                {
+                  "at": 1796366580000,
+                  "cpuPercent": 37.7,
+                  "memoryBytes": 5347493345,
+                  "gpuPercent": 34.1,
+                  "gpuMemoryBytes": 2473746672,
+                  "diskBytesPerSecond": 21331601.632454257,
+                  "networkBytesPerSecond": 967290.4247116719,
+                  "cpuWatts": 23.899733794042866,
+                  "gpuWatts": 11.502966940212952
+                },
+                {
+                  "at": 1796366700000,
+                  "cpuPercent": 53.4,
+                  "memoryBytes": 5646619682,
+                  "gpuPercent": 54.7,
+                  "gpuMemoryBytes": 2623309841,
+                  "diskBytesPerSecond": 37798578.27953153,
+                  "networkBytesPerSecond": 1908260.5188303737,
+                  "cpuWatts": 35.8647872776079,
+                  "gpuWatts": 18.60721744607969
+                },
+                {
+                  "at": 1796366820000,
+                  "cpuPercent": 67.7,
+                  "memoryBytes": 5917467146,
+                  "gpuPercent": 73.3,
+                  "gpuMemoryBytes": 2758733573,
+                  "diskBytesPerSecond": 52708796.15407328,
+                  "networkBytesPerSecond": 2760272.9688041876,
+                  "cpuWatts": 46.69868582158645,
+                  "gpuWatts": 25.039844706566956,
+                  "gapBefore": true
+                },
+                {
+                  "at": 1796366940000,
+                  "cpuPercent": 71.8,
+                  "memoryBytes": 5995743299,
+                  "gpuPercent": 78.7,
+                  "gpuMemoryBytes": 2797871649,
+                  "diskBytesPerSecond": 57017917.16903855,
+                  "networkBytesPerSecond": 3006508.455373631,
+                  "cpuWatts": 49.82973194597411,
+                  "gpuWatts": 26.89890334292213
+                },
+                {
+                  "at": 1796367060000,
+                  "cpuPercent": 63.3,
+                  "memoryBytes": 5833966877,
+                  "gpuPercent": 67.6,
+                  "gpuMemoryBytes": 2716983439,
+                  "diskBytesPerSecond": 48112086.33952711,
+                  "networkBytesPerSecond": 2497603.836544406,
+                  "cpuWatts": 43.358675086268185,
+                  "gpuWatts": 23.056713332471737
+                },
+                {
+                  "at": 1796367180000,
+                  "cpuPercent": 47.3,
+                  "memoryBytes": 5530269288,
+                  "gpuPercent": 46.7,
+                  "gpuMemoryBytes": 2565134644,
+                  "diskBytesPerSecond": 31393461.14209895,
+                  "networkBytesPerSecond": 1542253.8252627973,
+                  "cpuWatts": 31.210771500432298,
+                  "gpuWatts": 15.843895578381677
+                },
+                {
+                  "at": 1796367300000,
+                  "cpuPercent": 33.6,
+                  "memoryBytes": 5268869412,
+                  "gpuPercent": 28.7,
+                  "gpuMemoryBytes": 2434434706,
+                  "diskBytesPerSecond": 17003335.279392872,
+                  "networkBytesPerSecond": 719960.9188224499,
+                  "cpuWatts": 20.75477649462954,
+                  "gpuWatts": 9.63564854368629
+                },
+                {
+                  "at": 1796367420000,
+                  "cpuPercent": 30.4,
+                  "memoryBytes": 5208328908,
+                  "gpuPercent": 24.6,
+                  "gpuMemoryBytes": 2404164454,
+                  "diskBytesPerSecond": 13670566.003026001,
+                  "networkBytesPerSecond": 529516.9601729144,
+                  "cpuWatts": 18.333156333578927,
+                  "gpuWatts": 8.19781157306249
+                },
+                {
+                  "at": 1796367540000,
+                  "cpuPercent": 39.7,
+                  "memoryBytes": 5385370833,
+                  "gpuPercent": 36.7,
+                  "gpuMemoryBytes": 2492685416,
+                  "diskBytesPerSecond": 23416766.434630293,
+                  "networkBytesPerSecond": 1086442.699121731,
+                  "cpuWatts": 25.414833311993043,
+                  "gpuWatts": 12.402557278995868
+                },
+                {
+                  "at": 1796367660000,
+                  "cpuPercent": 55.9,
+                  "memoryBytes": 5692603930,
+                  "gpuPercent": 57.9,
+                  "gpuMemoryBytes": 2646301965,
+                  "diskBytesPerSecond": 40330022.1736791,
+                  "networkBytesPerSecond": 2052914.4556388054,
+                  "cpuWatts": 37.704157201624625,
+                  "gpuWatts": 19.699343338464622
+                },
+                {
+                  "at": 1796367780000,
+                  "cpuPercent": 69,
+                  "memoryBytes": 5943664726,
+                  "gpuPercent": 75.1,
+                  "gpuMemoryBytes": 2771832363,
+                  "diskBytesPerSecond": 54150979.24267429,
+                  "networkBytesPerSecond": 2842683.431009959,
+                  "cpuWatts": 47.74658903770395,
+                  "gpuWatts": 25.66203724113672
+                },
+                {
+                  "at": 1796367900000,
+                  "cpuPercent": 71.3,
+                  "memoryBytes": 5986263111,
+                  "gpuPercent": 78.1,
+                  "gpuMemoryBytes": 2793131555,
+                  "diskBytesPerSecond": 56496030.54276164,
+                  "networkBytesPerSecond": 2976686.362443522,
+                  "cpuWatts": 49.45052442478844,
+                  "gpuWatts": 26.673748877218138
+                },
+                {
+                  "at": 1796368020000,
+                  "cpuPercent": 61.2,
+                  "memoryBytes": 5794559476,
+                  "gpuPercent": 64.9,
+                  "gpuMemoryBytes": 2697279738,
+                  "diskBytesPerSecond": 45942699.42283476,
+                  "networkBytesPerSecond": 2373638.8698762725,
+                  "cpuWatts": 41.78237902166077,
+                  "gpuWatts": 22.12078754411108
+                },
+                {
+                  "at": 1796368140000,
+                  "cpuPercent": 45,
+                  "memoryBytes": 5484838673,
+                  "gpuPercent": 43.6,
+                  "gpuMemoryBytes": 2542419337,
+                  "diskBytesPerSecond": 28892494.928316865,
+                  "networkBytesPerSecond": 1399341.4701895348,
+                  "cpuWatts": 29.393546933358955,
+                  "gpuWatts": 14.764918491681879
+                },
+                {
+                  "at": 1796368260000,
+                  "cpuPercent": 32.4,
+                  "memoryBytes": 5244973187,
+                  "gpuPercent": 27.1,
+                  "gpuMemoryBytes": 2422486593,
+                  "diskBytesPerSecond": 15687842.314100046,
+                  "networkBytesPerSecond": 644789.8922342883,
+                  "cpuWatts": 19.79892746269593,
+                  "gpuWatts": 9.068113180975706
+                },
+                {
+                  "at": 1796368380000,
+                  "cpuPercent": 31.1,
+                  "memoryBytes": 5220462201,
+                  "gpuPercent": 25.4,
+                  "gpuMemoryBytes": 2410231100,
+                  "diskBytesPerSecond": 14338506.66677111,
+                  "networkBytesPerSecond": 567684.9981012063,
+                  "cpuWatts": 18.818488033310018,
+                  "gpuWatts": 8.485977269777822
+                },
+                {
+                  "at": 1796368500000,
+                  "cpuPercent": 41.9,
+                  "memoryBytes": 5426173751,
+                  "gpuPercent": 39.5,
+                  "gpuMemoryBytes": 2513086876,
+                  "diskBytesPerSecond": 25662976.883677185,
+                  "networkBytesPerSecond": 1214797.5819244105,
+                  "cpuWatts": 27.0469500468497,
+                  "gpuWatts": 13.37162659031701
+                },
+                {
+                  "at": 1796368620000,
+                  "cpuPercent": 58.2,
+                  "memoryBytes": 5737325972,
+                  "gpuPercent": 60.9,
+                  "gpuMemoryBytes": 2668662986,
+                  "diskBytesPerSecond": 42791981.29084734,
+                  "networkBytesPerSecond": 2193597.833762705,
+                  "cpuWatts": 39.49303886111838,
+                  "gpuWatts": 20.761491823789036
+                },
+                {
+                  "at": 1796368740000,
+                  "cpuPercent": 70.2,
+                  "memoryBytes": 5965178100,
+                  "gpuPercent": 76.6,
+                  "gpuMemoryBytes": 2782589050,
+                  "diskBytesPerSecond": 55335295.66376644,
+                  "networkBytesPerSecond": 2910358.6550723673,
+                  "cpuWatts": 48.60712401164204,
+                  "gpuWatts": 26.17297988191246
+                },
+                {
+                  "at": 1796368860000,
+                  "cpuPercent": 70.5,
+                  "memoryBytes": 5971518094,
+                  "gpuPercent": 77,
+                  "gpuMemoryBytes": 2785759047,
+                  "diskBytesPerSecond": 55684313.818723306,
+                  "networkBytesPerSecond": 2930302.549641331,
+                  "cpuWatts": 48.860723745235845,
+                  "gpuWatts": 26.323554723733782
+                },
+                {
+                  "at": 1796368980000,
+                  "cpuPercent": 59,
+                  "memoryBytes": 5752500197,
+                  "gpuPercent": 62,
+                  "gpuMemoryBytes": 2676250098,
+                  "diskBytesPerSecond": 43627326.02628898,
+                  "networkBytesPerSecond": 2241331.8186450847,
+                  "cpuWatts": 40.10000786647905,
+                  "gpuWatts": 21.12187967072193
+                },
+                {
+                  "at": 1796369100000,
+                  "cpuPercent": 42.7,
+                  "memoryBytes": 5440977727,
+                  "gpuPercent": 40.6,
+                  "gpuMemoryBytes": 2520488863,
+                  "diskBytesPerSecond": 26477939.292320393,
+                  "networkBytesPerSecond": 1261366.8624183084,
+                  "cpuWatts": 27.63910907005702,
+                  "gpuWatts": 13.723221010346357
+                },
+                {
+                  "at": 1796369220000,
+                  "cpuPercent": 31.4,
+                  "memoryBytes": 5225916034,
+                  "gpuPercent": 25.8,
+                  "gpuMemoryBytes": 2412958017,
+                  "diskBytesPerSecond": 14638741.487264365,
+                  "networkBytesPerSecond": 584841.2735579638,
+                  "cpuWatts": 19.03664135688736,
+                  "gpuWatts": 8.615505805651868
+                },
+                {
+                  "at": 1796369340000,
+                  "cpuPercent": 32,
+                  "memoryBytes": 5237768655,
+                  "gpuPercent": 26.6,
+                  "gpuMemoryBytes": 2418884328,
+                  "diskBytesPerSecond": 15291231.133091392,
+                  "networkBytesPerSecond": 622126.396176651,
+                  "cpuWatts": 19.51074620789402,
+                  "gpuWatts": 8.897005560937075
+                },
+                {
+                  "at": 1796369460000,
+                  "cpuPercent": 44.1,
+                  "memoryBytes": 5469345950,
+                  "gpuPercent": 42.5,
+                  "gpuMemoryBytes": 2534672975,
+                  "diskBytesPerSecond": 28039616.766201913,
+                  "networkBytesPerSecond": 1350605.5752115375,
+                  "cpuWatts": 28.773837982324444,
+                  "gpuWatts": 14.39696630200514
+                },
+                {
+                  "at": 1796369580000,
+                  "cpuPercent": 60.5,
+                  "memoryBytes": 5780176238,
+                  "gpuPercent": 63.9,
+                  "gpuMemoryBytes": 2690088119,
+                  "diskBytesPerSecond": 45150898.72824112,
+                  "networkBytesPerSecond": 2328393.1158994925,
+                  "cpuWatts": 41.20704950840623,
+                  "gpuWatts": 21.7791856456162
+                }
+              ],
+              "8": [
+                {
+                  "at": 1796365740000,
+                  "cpuPercent": 24,
+                  "memoryBytes": 16200000000,
+                  "gpuPercent": 19,
+                  "gpuMemoryBytes": 1000000000,
+                  "diskBytesPerSecond": 150994944,
+                  "networkBytesPerSecond": 8808038.399999999,
+                  "cpuWatts": 47.5,
+                  "gpuWatts": 20
+                },
+                {
+                  "at": 1796365860000,
+                  "cpuPercent": 32.6,
+                  "memoryBytes": 16486942436,
+                  "gpuPercent": 26.9,
+                  "gpuMemoryBytes": 1143471218,
+                  "diskBytesPerSecond": 218693158.23339522,
+                  "networkBytesPerSecond": 13321252.682226347,
+                  "cpuWatts": 56.466951136244035,
+                  "gpuWatts": 25.73884872719618
+                },
+                {
+                  "at": 1796365980000,
+                  "cpuPercent": 36,
+                  "memoryBytes": 16599829441,
+                  "gpuPercent": 30,
+                  "gpuMemoryBytes": 1199914721,
+                  "diskBytesPerSecond": 245326544.13445643,
+                  "networkBytesPerSecond": 15096811.742297094,
+                  "cpuWatts": 59.99467003801881,
+                  "gpuWatts": 27.99658882433204
+                },
+                {
+                  "at": 1796366100000,
+                  "cpuPercent": 32.1,
+                  "memoryBytes": 16470185272,
+                  "gpuPercent": 26.4,
+                  "gpuMemoryBytes": 1135092636,
+                  "diskBytesPerSecond": 214739647.20086432,
+                  "networkBytesPerSecond": 13057685.28005762,
+                  "cpuWatts": 55.943289756889385,
+                  "gpuWatts": 25.403705444409205
+                },
+                {
+                  "at": 1796366220000,
+                  "cpuPercent": 23.3,
+                  "memoryBytes": 16176650343,
+                  "gpuPercent": 18.4,
+                  "gpuMemoryBytes": 988325171,
+                  "diskBytesPerSecond": 145486068.67631537,
+                  "networkBytesPerSecond": 8440780.045087691,
+                  "cpuWatts": 46.77032320715525,
+                  "gpuWatts": 19.53300685257936
+                },
+                {
+                  "at": 1796366340000,
+                  "cpuPercent": 14.9,
+                  "memoryBytes": 15897279002,
+                  "gpuPercent": 10.7,
+                  "gpuMemoryBytes": 848639501,
+                  "diskBytesPerSecond": 79574100.00119945,
+                  "networkBytesPerSecond": 4046648.800079963,
+                  "cpuWatts": 38.0399688086509,
+                  "gpuWatts": 13.945580037536574
+                },
+                {
+                  "at": 1796366460000,
+                  "cpuPercent": 12,
+                  "memoryBytes": 15801534156,
+                  "gpuPercent": 8,
+                  "gpuMemoryBytes": 800767078,
+                  "diskBytesPerSecond": 56985056.921281464,
+                  "networkBytesPerSecond": 2540712.594752098,
+                  "cpuWatts": 35.04794238955199,
+                  "gpuWatts": 12.030683129313275
+                },
+                {
+                  "at": 1796366580000,
+                  "cpuPercent": 16.4,
+                  "memoryBytes": 15947493345,
+                  "gpuPercent": 12.1,
+                  "gpuMemoryBytes": 873746672,
+                  "diskBytesPerSecond": 91421149.85337539,
+                  "networkBytesPerSecond": 4836452.12355836,
+                  "cpuWatts": 39.60916702659599,
+                  "gpuWatts": 14.949866897021433
+                },
+                {
+                  "at": 1796366700000,
+                  "cpuPercent": 25.4,
+                  "memoryBytes": 16246619682,
+                  "gpuPercent": 20.3,
+                  "gpuMemoryBytes": 1023309841,
+                  "diskBytesPerSecond": 161993906.912278,
+                  "networkBytesPerSecond": 9541302.59415187,
+                  "cpuWatts": 48.95686506063117,
+                  "gpuWatts": 20.93239363880395
+                },
+                {
+                  "at": 1796366820000,
+                  "cpuPercent": 33.5,
+                  "memoryBytes": 16517467146,
+                  "gpuPercent": 27.7,
+                  "gpuMemoryBytes": 1158733573,
+                  "diskBytesPerSecond": 225894840.66031408,
+                  "networkBytesPerSecond": 13801364.844020937,
+                  "cpuWatts": 57.420848298114414,
+                  "gpuWatts": 26.349342910793226
+                },
+                {
+                  "at": 1796366940000,
+                  "cpuPercent": 35.9,
+                  "memoryBytes": 16595743299,
+                  "gpuPercent": 29.9,
+                  "gpuMemoryBytes": 1197871649,
+                  "diskBytesPerSecond": 244362502.15302235,
+                  "networkBytesPerSecond": 15032542.276868155,
+                  "cpuWatts": 59.86697808279227,
+                  "gpuWatts": 27.914865972987055
+                },
+                {
+                  "at": 1796367060000,
+                  "cpuPercent": 31,
+                  "memoryBytes": 16433966877,
+                  "gpuPercent": 25.4,
+                  "gpuMemoryBytes": 1116983439,
+                  "diskBytesPerSecond": 206194655.74083048,
+                  "networkBytesPerSecond": 12488019.18272203,
+                  "cpuWatts": 54.81146491114702,
+                  "gpuWatts": 24.679337543134093
+                },
+                {
+                  "at": 1796367180000,
+                  "cpuPercent": 21.9,
+                  "memoryBytes": 16130269288,
+                  "gpuPercent": 17.1,
+                  "gpuMemoryBytes": 965134644,
+                  "diskBytesPerSecond": 134543404.8947098,
+                  "networkBytesPerSecond": 7711269.126313987,
+                  "cpuWatts": 45.32091523471273,
+                  "gpuWatts": 18.60538575021615
+                },
+                {
+                  "at": 1796367300000,
+                  "cpuPercent": 14.1,
+                  "memoryBytes": 15868869412,
+                  "gpuPercent": 9.9,
+                  "gpuMemoryBytes": 834434706,
+                  "diskBytesPerSecond": 72871436.91168374,
+                  "networkBytesPerSecond": 3599804.5941122496,
+                  "cpuWatts": 37.15216913642933,
+                  "gpuWatts": 13.37738824731477
+                },
+                {
+                  "at": 1796367420000,
+                  "cpuPercent": 12.2,
+                  "memoryBytes": 15808328908,
+                  "gpuPercent": 8.2,
+                  "gpuMemoryBytes": 804164454,
+                  "diskBytesPerSecond": 58588140.01296858,
+                  "networkBytesPerSecond": 2647584.800864572,
+                  "cpuWatts": 35.26027838560854,
+                  "gpuWatts": 12.166578166789463
+                },
+                {
+                  "at": 1796367540000,
+                  "cpuPercent": 17.6,
+                  "memoryBytes": 15985370833,
+                  "gpuPercent": 13.1,
+                  "gpuMemoryBytes": 892685416,
+                  "diskBytesPerSecond": 100357570.43412983,
+                  "networkBytesPerSecond": 5432213.495608656,
+                  "cpuWatts": 40.792838524994565,
+                  "gpuWatts": 15.707416655996521
+                },
+                {
+                  "at": 1796367660000,
+                  "cpuPercent": 26.8,
+                  "memoryBytes": 16292603930,
+                  "gpuPercent": 21.5,
+                  "gpuMemoryBytes": 1046301965,
+                  "diskBytesPerSecond": 172842952.17291042,
+                  "networkBytesPerSecond": 10264572.278194029,
+                  "cpuWatts": 50.393872813769235,
+                  "gpuWatts": 21.852078600812312
+                },
+                {
+                  "at": 1796367780000,
+                  "cpuPercent": 34.3,
+                  "memoryBytes": 16543664726,
+                  "gpuPercent": 28.5,
+                  "gpuMemoryBytes": 1171832363,
+                  "diskBytesPerSecond": 232075625.32574695,
+                  "networkBytesPerSecond": 14213417.155049795,
+                  "cpuWatts": 58.239522685706206,
+                  "gpuWatts": 26.873294518851974
+                },
+                {
+                  "at": 1796367900000,
+                  "cpuPercent": 35.6,
+                  "memoryBytes": 16586263111,
+                  "gpuPercent": 29.6,
+                  "gpuMemoryBytes": 1193131555,
+                  "diskBytesPerSecond": 242125845.18326417,
+                  "networkBytesPerSecond": 14883431.812217612,
+                  "cpuWatts": 59.570722206865966,
+                  "gpuWatts": 27.72526221239422
+                },
+                {
+                  "at": 1796368020000,
+                  "cpuPercent": 29.8,
+                  "memoryBytes": 16394559476,
+                  "gpuPercent": 24.4,
+                  "gpuMemoryBytes": 1097279738,
+                  "diskBytesPerSecond": 196897283.2407204,
+                  "networkBytesPerSecond": 11868194.349381361,
+                  "cpuWatts": 53.57998361067247,
+                  "gpuWatts": 23.891189510830387
+                },
+                {
+                  "at": 1796368140000,
+                  "cpuPercent": 20.5,
+                  "memoryBytes": 16084838673,
+                  "gpuPercent": 15.8,
+                  "gpuMemoryBytes": 942419337,
+                  "diskBytesPerSecond": 123824978.26421513,
+                  "networkBytesPerSecond": 6996707.350947674,
+                  "cpuWatts": 43.901208541686685,
+                  "gpuWatts": 17.696773466679478
+                },
+                {
+                  "at": 1796368260000,
+                  "cpuPercent": 13.3,
+                  "memoryBytes": 15844973187,
+                  "gpuPercent": 9.2,
+                  "gpuMemoryBytes": 822486593,
+                  "diskBytesPerSecond": 67233609.91757162,
+                  "networkBytesPerSecond": 3223949.4611714417,
+                  "cpuWatts": 36.405412080231194,
+                  "gpuWatts": 12.899463731347964
+                },
+                {
+                  "at": 1796368380000,
+                  "cpuPercent": 12.6,
+                  "memoryBytes": 15820462201,
+                  "gpuPercent": 8.6,
+                  "gpuMemoryBytes": 810231100,
+                  "diskBytesPerSecond": 61450742.85759047,
+                  "networkBytesPerSecond": 2838424.9905060316,
+                  "cpuWatts": 35.63944377602345,
+                  "gpuWatts": 12.409244016655009
+                },
+                {
+                  "at": 1796368500000,
+                  "cpuPercent": 18.8,
+                  "memoryBytes": 16026173751,
+                  "gpuPercent": 14.2,
+                  "gpuMemoryBytes": 913086876,
+                  "diskBytesPerSecond": 109984186.6443308,
+                  "networkBytesPerSecond": 6073987.909622053,
+                  "cpuWatts": 42.06792972410133,
+                  "gpuWatts": 16.52347502342485
+                },
+                {
+                  "at": 1796368620000,
+                  "cpuPercent": 28.1,
+                  "memoryBytes": 16337325972,
+                  "gpuPercent": 22.8,
+                  "gpuMemoryBytes": 1068662986,
+                  "diskBytesPerSecond": 183394205.53220287,
+                  "networkBytesPerSecond": 10967989.168813523,
+                  "cpuWatts": 51.79143661024874,
+                  "gpuWatts": 22.74651943055919
+                },
+                {
+                  "at": 1796368740000,
+                  "cpuPercent": 35,
+                  "memoryBytes": 16565178100,
+                  "gpuPercent": 29,
+                  "gpuMemoryBytes": 1182589050,
+                  "diskBytesPerSecond": 237151267.13042757,
+                  "networkBytesPerSecond": 14551793.275361836,
+                  "cpuWatts": 58.91181563409535,
+                  "gpuWatts": 27.30356200582102
+                },
+                {
+                  "at": 1796368860000,
+                  "cpuPercent": 35.1,
+                  "memoryBytes": 16571518094,
+                  "gpuPercent": 29.2,
+                  "gpuMemoryBytes": 1185759047,
+                  "diskBytesPerSecond": 238647059.2230999,
+                  "networkBytesPerSecond": 14651512.748206656,
+                  "cpuWatts": 59.109940425965505,
+                  "gpuWatts": 27.430361872617922
+                },
+                {
+                  "at": 1796368980000,
+                  "cpuPercent": 28.6,
+                  "memoryBytes": 16352500197,
+                  "gpuPercent": 23.2,
+                  "gpuMemoryBytes": 1076250098,
+                  "diskBytesPerSecond": 186974254.39838135,
+                  "networkBytesPerSecond": 11206659.093225423,
+                  "cpuWatts": 52.265631145686754,
+                  "gpuWatts": 23.050003933239523
+                },
+                {
+                  "at": 1796369100000,
+                  "cpuPercent": 19.2,
+                  "memoryBytes": 16040977727,
+                  "gpuPercent": 14.6,
+                  "gpuMemoryBytes": 920488863,
+                  "diskBytesPerSecond": 113476882.6813731,
+                  "networkBytesPerSecond": 6306834.312091542,
+                  "cpuWatts": 42.53055396098205,
+                  "gpuWatts": 16.81955453502851
+                },
+                {
+                  "at": 1796369220000,
+                  "cpuPercent": 12.8,
+                  "memoryBytes": 15825916034,
+                  "gpuPercent": 8.7,
+                  "gpuMemoryBytes": 812958017,
+                  "diskBytesPerSecond": 62737463.51684728,
+                  "networkBytesPerSecond": 2924206.367789819,
+                  "cpuWatts": 35.80987606006825,
+                  "gpuWatts": 12.51832067844368
+                },
+                {
+                  "at": 1796369340000,
+                  "cpuPercent": 13.1,
+                  "memoryBytes": 15837768655,
+                  "gpuPercent": 9,
+                  "gpuMemoryBytes": 818884328,
+                  "diskBytesPerSecond": 65533847.71324882,
+                  "networkBytesPerSecond": 3110631.9808832547,
+                  "cpuWatts": 36.1802704749172,
+                  "gpuWatts": 12.75537310394701
+                },
+                {
+                  "at": 1796369460000,
+                  "cpuPercent": 20.1,
+                  "memoryBytes": 16069345950,
+                  "gpuPercent": 15.4,
+                  "gpuMemoryBytes": 934672975,
+                  "diskBytesPerSecond": 120169786.14086534,
+                  "networkBytesPerSecond": 6753027.876057688,
+                  "cpuWatts": 43.41706092369097,
+                  "gpuWatts": 17.386918991162222
+                },
+                {
+                  "at": 1796369580000,
+                  "cpuPercent": 29.4,
+                  "memoryBytes": 16380176238,
+                  "gpuPercent": 24,
+                  "gpuMemoryBytes": 1090088119,
+                  "diskBytesPerSecond": 193503851.69246197,
+                  "networkBytesPerSecond": 11641965.579497464,
+                  "cpuWatts": 53.13050742844237,
+                  "gpuWatts": 23.603524754203114
+                }
+              ],
+              "9": [
+                {
+                  "at": 1796365740000,
+                  "cpuPercent": 24,
+                  "memoryBytes": 16200000000,
+                  "gpuPercent": 19,
+                  "gpuMemoryBytes": 1000000000,
+                  "diskBytesPerSecond": 150994944,
+                  "networkBytesPerSecond": 8808038.399999999,
+                  "cpuWatts": 47.5,
+                  "gpuWatts": 20
+                },
+                {
+                  "at": 1796365860000,
+                  "cpuPercent": 32.6,
+                  "memoryBytes": 16486942436,
+                  "gpuPercent": 26.9,
+                  "gpuMemoryBytes": 1143471218,
+                  "diskBytesPerSecond": 218693158.23339522,
+                  "networkBytesPerSecond": 13321252.682226347,
+                  "cpuWatts": 56.466951136244035,
+                  "gpuWatts": 25.73884872719618
+                },
+                {
+                  "at": 1796365980000,
+                  "cpuPercent": 36,
+                  "memoryBytes": 16599829441,
+                  "gpuPercent": 30,
+                  "gpuMemoryBytes": 1199914721,
+                  "diskBytesPerSecond": 245326544.13445643,
+                  "networkBytesPerSecond": 15096811.742297094,
+                  "cpuWatts": 59.99467003801881,
+                  "gpuWatts": 27.99658882433204
+                },
+                {
+                  "at": 1796366100000,
+                  "cpuPercent": 32.1,
+                  "memoryBytes": 16470185272,
+                  "gpuPercent": 26.4,
+                  "gpuMemoryBytes": 1135092636,
+                  "diskBytesPerSecond": 214739647.20086432,
+                  "networkBytesPerSecond": 13057685.28005762,
+                  "cpuWatts": 55.943289756889385,
+                  "gpuWatts": 25.403705444409205
+                },
+                {
+                  "at": 1796366220000,
+                  "cpuPercent": 23.3,
+                  "memoryBytes": 16176650343,
+                  "gpuPercent": 18.4,
+                  "gpuMemoryBytes": 988325171,
+                  "diskBytesPerSecond": 145486068.67631537,
+                  "networkBytesPerSecond": 8440780.045087691,
+                  "cpuWatts": 46.77032320715525,
+                  "gpuWatts": 19.53300685257936
+                },
+                {
+                  "at": 1796366340000,
+                  "cpuPercent": 14.9,
+                  "memoryBytes": 15897279002,
+                  "gpuPercent": 10.7,
+                  "gpuMemoryBytes": 848639501,
+                  "diskBytesPerSecond": 79574100.00119945,
+                  "networkBytesPerSecond": 4046648.800079963,
+                  "cpuWatts": 38.0399688086509,
+                  "gpuWatts": 13.945580037536574
+                },
+                {
+                  "at": 1796366460000,
+                  "cpuPercent": 12,
+                  "memoryBytes": 15801534156,
+                  "gpuPercent": 8,
+                  "gpuMemoryBytes": 800767078,
+                  "diskBytesPerSecond": 56985056.921281464,
+                  "networkBytesPerSecond": 2540712.594752098,
+                  "cpuWatts": 35.04794238955199,
+                  "gpuWatts": 12.030683129313275
+                },
+                {
+                  "at": 1796366580000,
+                  "cpuPercent": 16.4,
+                  "memoryBytes": 15947493345,
+                  "gpuPercent": 12.1,
+                  "gpuMemoryBytes": 873746672,
+                  "diskBytesPerSecond": 91421149.85337539,
+                  "networkBytesPerSecond": 4836452.12355836,
+                  "cpuWatts": 39.60916702659599,
+                  "gpuWatts": 14.949866897021433
+                },
+                {
+                  "at": 1796366700000,
+                  "cpuPercent": 25.4,
+                  "memoryBytes": 16246619682,
+                  "gpuPercent": 20.3,
+                  "gpuMemoryBytes": 1023309841,
+                  "diskBytesPerSecond": 161993906.912278,
+                  "networkBytesPerSecond": 9541302.59415187,
+                  "cpuWatts": 48.95686506063117,
+                  "gpuWatts": 20.93239363880395
+                },
+                {
+                  "at": 1796366820000,
+                  "cpuPercent": 33.5,
+                  "memoryBytes": 16517467146,
+                  "gpuPercent": 27.7,
+                  "gpuMemoryBytes": 1158733573,
+                  "diskBytesPerSecond": 225894840.66031408,
+                  "networkBytesPerSecond": 13801364.844020937,
+                  "cpuWatts": 57.420848298114414,
+                  "gpuWatts": 26.349342910793226
+                },
+                {
+                  "at": 1796366940000,
+                  "cpuPercent": 35.9,
+                  "memoryBytes": 16595743299,
+                  "gpuPercent": 29.9,
+                  "gpuMemoryBytes": 1197871649,
+                  "diskBytesPerSecond": 244362502.15302235,
+                  "networkBytesPerSecond": 15032542.276868155,
+                  "cpuWatts": 59.86697808279227,
+                  "gpuWatts": 27.914865972987055
+                },
+                {
+                  "at": 1796367060000,
+                  "cpuPercent": 31,
+                  "memoryBytes": 16433966877,
+                  "gpuPercent": 25.4,
+                  "gpuMemoryBytes": 1116983439,
+                  "diskBytesPerSecond": 206194655.74083048,
+                  "networkBytesPerSecond": 12488019.18272203,
+                  "cpuWatts": 54.81146491114702,
+                  "gpuWatts": 24.679337543134093
+                },
+                {
+                  "at": 1796367180000,
+                  "cpuPercent": 21.9,
+                  "memoryBytes": 16130269288,
+                  "gpuPercent": 17.1,
+                  "gpuMemoryBytes": 965134644,
+                  "diskBytesPerSecond": 134543404.8947098,
+                  "networkBytesPerSecond": 7711269.126313987,
+                  "cpuWatts": 45.32091523471273,
+                  "gpuWatts": 18.60538575021615
+                },
+                {
+                  "at": 1796367300000,
+                  "cpuPercent": 14.1,
+                  "memoryBytes": 15868869412,
+                  "gpuPercent": 9.9,
+                  "gpuMemoryBytes": 834434706,
+                  "diskBytesPerSecond": 72871436.91168374,
+                  "networkBytesPerSecond": 3599804.5941122496,
+                  "cpuWatts": 37.15216913642933,
+                  "gpuWatts": 13.37738824731477
+                },
+                {
+                  "at": 1796367420000,
+                  "cpuPercent": 12.2,
+                  "memoryBytes": 15808328908,
+                  "gpuPercent": 8.2,
+                  "gpuMemoryBytes": 804164454,
+                  "diskBytesPerSecond": 58588140.01296858,
+                  "networkBytesPerSecond": 2647584.800864572,
+                  "cpuWatts": 35.26027838560854,
+                  "gpuWatts": 12.166578166789463
+                },
+                {
+                  "at": 1796367540000,
+                  "cpuPercent": 17.6,
+                  "memoryBytes": 15985370833,
+                  "gpuPercent": 13.1,
+                  "gpuMemoryBytes": 892685416,
+                  "diskBytesPerSecond": 100357570.43412983,
+                  "networkBytesPerSecond": 5432213.495608656,
+                  "cpuWatts": 40.792838524994565,
+                  "gpuWatts": 15.707416655996521
+                },
+                {
+                  "at": 1796367660000,
+                  "cpuPercent": 26.8,
+                  "memoryBytes": 16292603930,
+                  "gpuPercent": 21.5,
+                  "gpuMemoryBytes": 1046301965,
+                  "diskBytesPerSecond": 172842952.17291042,
+                  "networkBytesPerSecond": 10264572.278194029,
+                  "cpuWatts": 50.393872813769235,
+                  "gpuWatts": 21.852078600812312
+                },
+                {
+                  "at": 1796367780000,
+                  "cpuPercent": 34.3,
+                  "memoryBytes": 16543664726,
+                  "gpuPercent": 28.5,
+                  "gpuMemoryBytes": 1171832363,
+                  "diskBytesPerSecond": 232075625.32574695,
+                  "networkBytesPerSecond": 14213417.155049795,
+                  "cpuWatts": 58.239522685706206,
+                  "gpuWatts": 26.873294518851974
+                },
+                {
+                  "at": 1796367900000,
+                  "cpuPercent": 35.6,
+                  "memoryBytes": 16586263111,
+                  "gpuPercent": 29.6,
+                  "gpuMemoryBytes": 1193131555,
+                  "diskBytesPerSecond": 242125845.18326417,
+                  "networkBytesPerSecond": 14883431.812217612,
+                  "cpuWatts": 59.570722206865966,
+                  "gpuWatts": 27.72526221239422
+                },
+                {
+                  "at": 1796368020000,
+                  "cpuPercent": 29.8,
+                  "memoryBytes": 16394559476,
+                  "gpuPercent": 24.4,
+                  "gpuMemoryBytes": 1097279738,
+                  "diskBytesPerSecond": 196897283.2407204,
+                  "networkBytesPerSecond": 11868194.349381361,
+                  "cpuWatts": 53.57998361067247,
+                  "gpuWatts": 23.891189510830387
+                },
+                {
+                  "at": 1796368140000,
+                  "cpuPercent": 20.5,
+                  "memoryBytes": 16084838673,
+                  "gpuPercent": 15.8,
+                  "gpuMemoryBytes": 942419337,
+                  "diskBytesPerSecond": 123824978.26421513,
+                  "networkBytesPerSecond": 6996707.350947674,
+                  "cpuWatts": 43.901208541686685,
+                  "gpuWatts": 17.696773466679478
+                },
+                {
+                  "at": 1796368260000,
+                  "cpuPercent": 13.3,
+                  "memoryBytes": 15844973187,
+                  "gpuPercent": 9.2,
+                  "gpuMemoryBytes": 822486593,
+                  "diskBytesPerSecond": 67233609.91757162,
+                  "networkBytesPerSecond": 3223949.4611714417,
+                  "cpuWatts": 36.405412080231194,
+                  "gpuWatts": 12.899463731347964
+                },
+                {
+                  "at": 1796368380000,
+                  "cpuPercent": 12.6,
+                  "memoryBytes": 15820462201,
+                  "gpuPercent": 8.6,
+                  "gpuMemoryBytes": 810231100,
+                  "diskBytesPerSecond": 61450742.85759047,
+                  "networkBytesPerSecond": 2838424.9905060316,
+                  "cpuWatts": 35.63944377602345,
+                  "gpuWatts": 12.409244016655009
+                },
+                {
+                  "at": 1796368500000,
+                  "cpuPercent": 18.8,
+                  "memoryBytes": 16026173751,
+                  "gpuPercent": 14.2,
+                  "gpuMemoryBytes": 913086876,
+                  "diskBytesPerSecond": 109984186.6443308,
+                  "networkBytesPerSecond": 6073987.909622053,
+                  "cpuWatts": 42.06792972410133,
+                  "gpuWatts": 16.52347502342485
+                },
+                {
+                  "at": 1796368620000,
+                  "cpuPercent": 28.1,
+                  "memoryBytes": 16337325972,
+                  "gpuPercent": 22.8,
+                  "gpuMemoryBytes": 1068662986,
+                  "diskBytesPerSecond": 183394205.53220287,
+                  "networkBytesPerSecond": 10967989.168813523,
+                  "cpuWatts": 51.79143661024874,
+                  "gpuWatts": 22.74651943055919
+                },
+                {
+                  "at": 1796368740000,
+                  "cpuPercent": 35,
+                  "memoryBytes": 16565178100,
+                  "gpuPercent": 29,
+                  "gpuMemoryBytes": 1182589050,
+                  "diskBytesPerSecond": 237151267.13042757,
+                  "networkBytesPerSecond": 14551793.275361836,
+                  "cpuWatts": 58.91181563409535,
+                  "gpuWatts": 27.30356200582102
+                },
+                {
+                  "at": 1796368860000,
+                  "cpuPercent": 35.1,
+                  "memoryBytes": 16571518094,
+                  "gpuPercent": 29.2,
+                  "gpuMemoryBytes": 1185759047,
+                  "diskBytesPerSecond": 238647059.2230999,
+                  "networkBytesPerSecond": 14651512.748206656,
+                  "cpuWatts": 59.109940425965505,
+                  "gpuWatts": 27.430361872617922
+                },
+                {
+                  "at": 1796368980000,
+                  "cpuPercent": 28.6,
+                  "memoryBytes": 16352500197,
+                  "gpuPercent": 23.2,
+                  "gpuMemoryBytes": 1076250098,
+                  "diskBytesPerSecond": 186974254.39838135,
+                  "networkBytesPerSecond": 11206659.093225423,
+                  "cpuWatts": 52.265631145686754,
+                  "gpuWatts": 23.050003933239523
+                },
+                {
+                  "at": 1796369100000,
+                  "cpuPercent": 19.2,
+                  "memoryBytes": 16040977727,
+                  "gpuPercent": 14.6,
+                  "gpuMemoryBytes": 920488863,
+                  "diskBytesPerSecond": 113476882.6813731,
+                  "networkBytesPerSecond": 6306834.312091542,
+                  "cpuWatts": 42.53055396098205,
+                  "gpuWatts": 16.81955453502851
+                },
+                {
+                  "at": 1796369220000,
+                  "cpuPercent": 12.8,
+                  "memoryBytes": 15825916034,
+                  "gpuPercent": 8.7,
+                  "gpuMemoryBytes": 812958017,
+                  "diskBytesPerSecond": 62737463.51684728,
+                  "networkBytesPerSecond": 2924206.367789819,
+                  "cpuWatts": 35.80987606006825,
+                  "gpuWatts": 12.51832067844368
+                },
+                {
+                  "at": 1796369340000,
+                  "cpuPercent": 13.1,
+                  "memoryBytes": 15837768655,
+                  "gpuPercent": 9,
+                  "gpuMemoryBytes": 818884328,
+                  "diskBytesPerSecond": 65533847.71324882,
+                  "networkBytesPerSecond": 3110631.9808832547,
+                  "cpuWatts": 36.1802704749172,
+                  "gpuWatts": 12.75537310394701
+                },
+                {
+                  "at": 1796369460000,
+                  "cpuPercent": 20.1,
+                  "memoryBytes": 16069345950,
+                  "gpuPercent": 15.4,
+                  "gpuMemoryBytes": 934672975,
+                  "diskBytesPerSecond": 120169786.14086534,
+                  "networkBytesPerSecond": 6753027.876057688,
+                  "cpuWatts": 43.41706092369097,
+                  "gpuWatts": 17.386918991162222
+                },
+                {
+                  "at": 1796369580000,
+                  "cpuPercent": 29.4,
+                  "memoryBytes": 16380176238,
+                  "gpuPercent": 24,
+                  "gpuMemoryBytes": 1090088119,
+                  "diskBytesPerSecond": 193503851.69246197,
+                  "networkBytesPerSecond": 11641965.579497464,
+                  "cpuWatts": 53.13050742844237,
+                  "gpuWatts": 23.603524754203114
+                }
+              ],
+              "10": [
+                {
+                  "at": 1796365740000,
+                  "cpuPercent": 24,
+                  "memoryBytes": 16200000000,
+                  "gpuPercent": 19,
+                  "gpuMemoryBytes": 1000000000,
+                  "diskBytesPerSecond": 150994944,
+                  "networkBytesPerSecond": 8808038.399999999,
+                  "cpuWatts": 47.5,
+                  "gpuWatts": 20
+                },
+                {
+                  "at": 1796365860000,
+                  "cpuPercent": 32.6,
+                  "memoryBytes": 16486942436,
+                  "gpuPercent": 26.9,
+                  "gpuMemoryBytes": 1143471218,
+                  "diskBytesPerSecond": 218693158.23339522,
+                  "networkBytesPerSecond": 13321252.682226347,
+                  "cpuWatts": 56.466951136244035,
+                  "gpuWatts": 25.73884872719618
+                },
+                {
+                  "at": 1796365980000,
+                  "cpuPercent": 36,
+                  "memoryBytes": 16599829441,
+                  "gpuPercent": 30,
+                  "gpuMemoryBytes": 1199914721,
+                  "diskBytesPerSecond": 245326544.13445643,
+                  "networkBytesPerSecond": 15096811.742297094,
+                  "cpuWatts": 59.99467003801881,
+                  "gpuWatts": 27.99658882433204
+                },
+                {
+                  "at": 1796366100000,
+                  "cpuPercent": 32.1,
+                  "memoryBytes": 16470185272,
+                  "gpuPercent": 26.4,
+                  "gpuMemoryBytes": 1135092636,
+                  "diskBytesPerSecond": 214739647.20086432,
+                  "networkBytesPerSecond": 13057685.28005762,
+                  "cpuWatts": 55.943289756889385,
+                  "gpuWatts": 25.403705444409205
+                },
+                {
+                  "at": 1796366220000,
+                  "cpuPercent": 23.3,
+                  "memoryBytes": 16176650343,
+                  "gpuPercent": 18.4,
+                  "gpuMemoryBytes": 988325171,
+                  "diskBytesPerSecond": 145486068.67631537,
+                  "networkBytesPerSecond": 8440780.045087691,
+                  "cpuWatts": 46.77032320715525,
+                  "gpuWatts": 19.53300685257936
+                },
+                {
+                  "at": 1796366340000,
+                  "cpuPercent": 14.9,
+                  "memoryBytes": 15897279002,
+                  "gpuPercent": 10.7,
+                  "gpuMemoryBytes": 848639501,
+                  "diskBytesPerSecond": 79574100.00119945,
+                  "networkBytesPerSecond": 4046648.800079963,
+                  "cpuWatts": 38.0399688086509,
+                  "gpuWatts": 13.945580037536574
+                },
+                {
+                  "at": 1796366460000,
+                  "cpuPercent": 12,
+                  "memoryBytes": 15801534156,
+                  "gpuPercent": 8,
+                  "gpuMemoryBytes": 800767078,
+                  "diskBytesPerSecond": 56985056.921281464,
+                  "networkBytesPerSecond": 2540712.594752098,
+                  "cpuWatts": 35.04794238955199,
+                  "gpuWatts": 12.030683129313275
+                },
+                {
+                  "at": 1796366580000,
+                  "cpuPercent": 16.4,
+                  "memoryBytes": 15947493345,
+                  "gpuPercent": 12.1,
+                  "gpuMemoryBytes": 873746672,
+                  "diskBytesPerSecond": 91421149.85337539,
+                  "networkBytesPerSecond": 4836452.12355836,
+                  "cpuWatts": 39.60916702659599,
+                  "gpuWatts": 14.949866897021433
+                },
+                {
+                  "at": 1796366700000,
+                  "cpuPercent": 25.4,
+                  "memoryBytes": 16246619682,
+                  "gpuPercent": 20.3,
+                  "gpuMemoryBytes": 1023309841,
+                  "diskBytesPerSecond": 161993906.912278,
+                  "networkBytesPerSecond": 9541302.59415187,
+                  "cpuWatts": 48.95686506063117,
+                  "gpuWatts": 20.93239363880395
+                },
+                {
+                  "at": 1796366820000,
+                  "cpuPercent": 33.5,
+                  "memoryBytes": 16517467146,
+                  "gpuPercent": 27.7,
+                  "gpuMemoryBytes": 1158733573,
+                  "diskBytesPerSecond": 225894840.66031408,
+                  "networkBytesPerSecond": 13801364.844020937,
+                  "cpuWatts": 57.420848298114414,
+                  "gpuWatts": 26.349342910793226
+                },
+                {
+                  "at": 1796366940000,
+                  "cpuPercent": 35.9,
+                  "memoryBytes": 16595743299,
+                  "gpuPercent": 29.9,
+                  "gpuMemoryBytes": 1197871649,
+                  "diskBytesPerSecond": 244362502.15302235,
+                  "networkBytesPerSecond": 15032542.276868155,
+                  "cpuWatts": 59.86697808279227,
+                  "gpuWatts": 27.914865972987055
+                },
+                {
+                  "at": 1796367060000,
+                  "cpuPercent": 31,
+                  "memoryBytes": 16433966877,
+                  "gpuPercent": 25.4,
+                  "gpuMemoryBytes": 1116983439,
+                  "diskBytesPerSecond": 206194655.74083048,
+                  "networkBytesPerSecond": 12488019.18272203,
+                  "cpuWatts": 54.81146491114702,
+                  "gpuWatts": 24.679337543134093
+                },
+                {
+                  "at": 1796367180000,
+                  "cpuPercent": 21.9,
+                  "memoryBytes": 16130269288,
+                  "gpuPercent": 17.1,
+                  "gpuMemoryBytes": 965134644,
+                  "diskBytesPerSecond": 134543404.8947098,
+                  "networkBytesPerSecond": 7711269.126313987,
+                  "cpuWatts": 45.32091523471273,
+                  "gpuWatts": 18.60538575021615
+                },
+                {
+                  "at": 1796367300000,
+                  "cpuPercent": 14.1,
+                  "memoryBytes": 15868869412,
+                  "gpuPercent": 9.9,
+                  "gpuMemoryBytes": 834434706,
+                  "diskBytesPerSecond": 72871436.91168374,
+                  "networkBytesPerSecond": 3599804.5941122496,
+                  "cpuWatts": 37.15216913642933,
+                  "gpuWatts": 13.37738824731477
+                },
+                {
+                  "at": 1796367420000,
+                  "cpuPercent": 12.2,
+                  "memoryBytes": 15808328908,
+                  "gpuPercent": 8.2,
+                  "gpuMemoryBytes": 804164454,
+                  "diskBytesPerSecond": 58588140.01296858,
+                  "networkBytesPerSecond": 2647584.800864572,
+                  "cpuWatts": 35.26027838560854,
+                  "gpuWatts": 12.166578166789463
+                },
+                {
+                  "at": 1796367540000,
+                  "cpuPercent": 17.6,
+                  "memoryBytes": 15985370833,
+                  "gpuPercent": 13.1,
+                  "gpuMemoryBytes": 892685416,
+                  "diskBytesPerSecond": 100357570.43412983,
+                  "networkBytesPerSecond": 5432213.495608656,
+                  "cpuWatts": 40.792838524994565,
+                  "gpuWatts": 15.707416655996521
+                },
+                {
+                  "at": 1796367660000,
+                  "cpuPercent": 26.8,
+                  "memoryBytes": 16292603930,
+                  "gpuPercent": 21.5,
+                  "gpuMemoryBytes": 1046301965,
+                  "diskBytesPerSecond": 172842952.17291042,
+                  "networkBytesPerSecond": 10264572.278194029,
+                  "cpuWatts": 50.393872813769235,
+                  "gpuWatts": 21.852078600812312
+                },
+                {
+                  "at": 1796367780000,
+                  "cpuPercent": 34.3,
+                  "memoryBytes": 16543664726,
+                  "gpuPercent": 28.5,
+                  "gpuMemoryBytes": 1171832363,
+                  "diskBytesPerSecond": 232075625.32574695,
+                  "networkBytesPerSecond": 14213417.155049795,
+                  "cpuWatts": 58.239522685706206,
+                  "gpuWatts": 26.873294518851974
+                },
+                {
+                  "at": 1796367900000,
+                  "cpuPercent": 35.6,
+                  "memoryBytes": 16586263111,
+                  "gpuPercent": 29.6,
+                  "gpuMemoryBytes": 1193131555,
+                  "diskBytesPerSecond": 242125845.18326417,
+                  "networkBytesPerSecond": 14883431.812217612,
+                  "cpuWatts": 59.570722206865966,
+                  "gpuWatts": 27.72526221239422
+                },
+                {
+                  "at": 1796368020000,
+                  "cpuPercent": 29.8,
+                  "memoryBytes": 16394559476,
+                  "gpuPercent": 24.4,
+                  "gpuMemoryBytes": 1097279738,
+                  "diskBytesPerSecond": 196897283.2407204,
+                  "networkBytesPerSecond": 11868194.349381361,
+                  "cpuWatts": 53.57998361067247,
+                  "gpuWatts": 23.891189510830387
+                },
+                {
+                  "at": 1796368140000,
+                  "cpuPercent": 20.5,
+                  "memoryBytes": 16084838673,
+                  "gpuPercent": 15.8,
+                  "gpuMemoryBytes": 942419337,
+                  "diskBytesPerSecond": 123824978.26421513,
+                  "networkBytesPerSecond": 6996707.350947674,
+                  "cpuWatts": 43.901208541686685,
+                  "gpuWatts": 17.696773466679478
+                },
+                {
+                  "at": 1796368260000,
+                  "cpuPercent": 13.3,
+                  "memoryBytes": 15844973187,
+                  "gpuPercent": 9.2,
+                  "gpuMemoryBytes": 822486593,
+                  "diskBytesPerSecond": 67233609.91757162,
+                  "networkBytesPerSecond": 3223949.4611714417,
+                  "cpuWatts": 36.405412080231194,
+                  "gpuWatts": 12.899463731347964
+                },
+                {
+                  "at": 1796368380000,
+                  "cpuPercent": 12.6,
+                  "memoryBytes": 15820462201,
+                  "gpuPercent": 8.6,
+                  "gpuMemoryBytes": 810231100,
+                  "diskBytesPerSecond": 61450742.85759047,
+                  "networkBytesPerSecond": 2838424.9905060316,
+                  "cpuWatts": 35.63944377602345,
+                  "gpuWatts": 12.409244016655009
+                },
+                {
+                  "at": 1796368500000,
+                  "cpuPercent": 18.8,
+                  "memoryBytes": 16026173751,
+                  "gpuPercent": 14.2,
+                  "gpuMemoryBytes": 913086876,
+                  "diskBytesPerSecond": 109984186.6443308,
+                  "networkBytesPerSecond": 6073987.909622053,
+                  "cpuWatts": 42.06792972410133,
+                  "gpuWatts": 16.52347502342485
+                },
+                {
+                  "at": 1796368620000,
+                  "cpuPercent": 28.1,
+                  "memoryBytes": 16337325972,
+                  "gpuPercent": 22.8,
+                  "gpuMemoryBytes": 1068662986,
+                  "diskBytesPerSecond": 183394205.53220287,
+                  "networkBytesPerSecond": 10967989.168813523,
+                  "cpuWatts": 51.79143661024874,
+                  "gpuWatts": 22.74651943055919
+                },
+                {
+                  "at": 1796368740000,
+                  "cpuPercent": 35,
+                  "memoryBytes": 16565178100,
+                  "gpuPercent": 29,
+                  "gpuMemoryBytes": 1182589050,
+                  "diskBytesPerSecond": 237151267.13042757,
+                  "networkBytesPerSecond": 14551793.275361836,
+                  "cpuWatts": 58.91181563409535,
+                  "gpuWatts": 27.30356200582102
+                },
+                {
+                  "at": 1796368860000,
+                  "cpuPercent": 35.1,
+                  "memoryBytes": 16571518094,
+                  "gpuPercent": 29.2,
+                  "gpuMemoryBytes": 1185759047,
+                  "diskBytesPerSecond": 238647059.2230999,
+                  "networkBytesPerSecond": 14651512.748206656,
+                  "cpuWatts": 59.109940425965505,
+                  "gpuWatts": 27.430361872617922
+                },
+                {
+                  "at": 1796368980000,
+                  "cpuPercent": 28.6,
+                  "memoryBytes": 16352500197,
+                  "gpuPercent": 23.2,
+                  "gpuMemoryBytes": 1076250098,
+                  "diskBytesPerSecond": 186974254.39838135,
+                  "networkBytesPerSecond": 11206659.093225423,
+                  "cpuWatts": 52.265631145686754,
+                  "gpuWatts": 23.050003933239523
+                },
+                {
+                  "at": 1796369100000,
+                  "cpuPercent": 19.2,
+                  "memoryBytes": 16040977727,
+                  "gpuPercent": 14.6,
+                  "gpuMemoryBytes": 920488863,
+                  "diskBytesPerSecond": 113476882.6813731,
+                  "networkBytesPerSecond": 6306834.312091542,
+                  "cpuWatts": 42.53055396098205,
+                  "gpuWatts": 16.81955453502851
+                },
+                {
+                  "at": 1796369220000,
+                  "cpuPercent": 12.8,
+                  "memoryBytes": 15825916034,
+                  "gpuPercent": 8.7,
+                  "gpuMemoryBytes": 812958017,
+                  "diskBytesPerSecond": 62737463.51684728,
+                  "networkBytesPerSecond": 2924206.367789819,
+                  "cpuWatts": 35.80987606006825,
+                  "gpuWatts": 12.51832067844368
+                },
+                {
+                  "at": 1796369340000,
+                  "cpuPercent": 13.1,
+                  "memoryBytes": 15837768655,
+                  "gpuPercent": 9,
+                  "gpuMemoryBytes": 818884328,
+                  "diskBytesPerSecond": 65533847.71324882,
+                  "networkBytesPerSecond": 3110631.9808832547,
+                  "cpuWatts": 36.1802704749172,
+                  "gpuWatts": 12.75537310394701
+                },
+                {
+                  "at": 1796369460000,
+                  "cpuPercent": 20.1,
+                  "memoryBytes": 16069345950,
+                  "gpuPercent": 15.4,
+                  "gpuMemoryBytes": 934672975,
+                  "diskBytesPerSecond": 120169786.14086534,
+                  "networkBytesPerSecond": 6753027.876057688,
+                  "cpuWatts": 43.41706092369097,
+                  "gpuWatts": 17.386918991162222
+                },
+                {
+                  "at": 1796369580000,
+                  "cpuPercent": 29.4,
+                  "memoryBytes": 16380176238,
+                  "gpuPercent": 24,
+                  "gpuMemoryBytes": 1090088119,
+                  "diskBytesPerSecond": 193503851.69246197,
+                  "networkBytesPerSecond": 11641965.579497464,
+                  "cpuWatts": 53.13050742844237,
+                  "gpuWatts": 23.603524754203114
+                }
+              ]
+            },
+            "processes": {
+              "7": [
+                {
+                  "pid": 5188,
+                  "createTime": 1796365860000,
+                  "samples": [
+                    {
+                      "at": 1796365740000,
+                      "cpuPercent": 30,
+                      "memoryBytes": 3500000000,
+                      "gpuPercent": 19,
+                      "gpuMemoryBytes": 1000000000,
+                      "diskBytesPerSecond": 150994944,
+                      "networkBytesPerSecond": 8808038.399999999,
+                      "cpuWatts": 47.5,
+                      "gpuWatts": 20
+                    },
+                    {
+                      "at": 1796365860000,
+                      "cpuPercent": 38.6,
+                      "memoryBytes": 3786942436,
+                      "gpuPercent": 26.9,
+                      "gpuMemoryBytes": 1143471218,
+                      "diskBytesPerSecond": 218693158.23339522,
+                      "networkBytesPerSecond": 13321252.682226347,
+                      "cpuWatts": 56.466951136244035,
+                      "gpuWatts": 25.73884872719618
+                    },
+                    {
+                      "at": 1796365980000,
+                      "cpuPercent": 42,
+                      "memoryBytes": 3899829441,
+                      "gpuPercent": 30,
+                      "gpuMemoryBytes": 1199914721,
+                      "diskBytesPerSecond": 245326544.13445643,
+                      "networkBytesPerSecond": 15096811.742297094,
+                      "cpuWatts": 59.99467003801881,
+                      "gpuWatts": 27.99658882433204
+                    },
+                    {
+                      "at": 1796366100000,
+                      "cpuPercent": 38.1,
+                      "memoryBytes": 3770185272,
+                      "gpuPercent": 26.4,
+                      "gpuMemoryBytes": 1135092636,
+                      "diskBytesPerSecond": 214739647.20086432,
+                      "networkBytesPerSecond": 13057685.28005762,
+                      "cpuWatts": 55.943289756889385,
+                      "gpuWatts": 25.403705444409205
+                    },
+                    {
+                      "at": 1796366220000,
+                      "cpuPercent": 29.3,
+                      "memoryBytes": 3476650343,
+                      "gpuPercent": 18.4,
+                      "gpuMemoryBytes": 988325171,
+                      "diskBytesPerSecond": 145486068.67631537,
+                      "networkBytesPerSecond": 8440780.045087691,
+                      "cpuWatts": 46.77032320715525,
+                      "gpuWatts": 19.53300685257936
+                    },
+                    {
+                      "at": 1796366340000,
+                      "cpuPercent": 20.9,
+                      "memoryBytes": 3197279002,
+                      "gpuPercent": 10.7,
+                      "gpuMemoryBytes": 848639501,
+                      "diskBytesPerSecond": 79574100.00119945,
+                      "networkBytesPerSecond": 4046648.800079963,
+                      "cpuWatts": 38.0399688086509,
+                      "gpuWatts": 13.945580037536574
+                    },
+                    {
+                      "at": 1796366460000,
+                      "cpuPercent": 18,
+                      "memoryBytes": 3101534156,
+                      "gpuPercent": 8,
+                      "gpuMemoryBytes": 800767078,
+                      "diskBytesPerSecond": 56985056.921281464,
+                      "networkBytesPerSecond": 2540712.594752098,
+                      "cpuWatts": 35.04794238955199,
+                      "gpuWatts": 12.030683129313275
+                    },
+                    {
+                      "at": 1796366580000,
+                      "cpuPercent": 22.4,
+                      "memoryBytes": 3247493345,
+                      "gpuPercent": 12.1,
+                      "gpuMemoryBytes": 873746672,
+                      "diskBytesPerSecond": 91421149.85337539,
+                      "networkBytesPerSecond": 4836452.12355836,
+                      "cpuWatts": 39.60916702659599,
+                      "gpuWatts": 14.949866897021433
+                    },
+                    {
+                      "at": 1796366700000,
+                      "cpuPercent": 31.4,
+                      "memoryBytes": 3546619682,
+                      "gpuPercent": 20.3,
+                      "gpuMemoryBytes": 1023309841,
+                      "diskBytesPerSecond": 161993906.912278,
+                      "networkBytesPerSecond": 9541302.59415187,
+                      "cpuWatts": 48.95686506063117,
+                      "gpuWatts": 20.93239363880395
+                    },
+                    {
+                      "at": 1796366820000,
+                      "cpuPercent": 39.5,
+                      "memoryBytes": 3817467146,
+                      "gpuPercent": 27.7,
+                      "gpuMemoryBytes": 1158733573,
+                      "diskBytesPerSecond": 225894840.66031408,
+                      "networkBytesPerSecond": 13801364.844020937,
+                      "cpuWatts": 57.420848298114414,
+                      "gpuWatts": 26.349342910793226
+                    },
+                    {
+                      "at": 1796366940000,
+                      "cpuPercent": 41.9,
+                      "memoryBytes": 3895743299,
+                      "gpuPercent": 29.9,
+                      "gpuMemoryBytes": 1197871649,
+                      "diskBytesPerSecond": 244362502.15302235,
+                      "networkBytesPerSecond": 15032542.276868155,
+                      "cpuWatts": 59.86697808279227,
+                      "gpuWatts": 27.914865972987055
+                    },
+                    {
+                      "at": 1796367060000,
+                      "cpuPercent": 37,
+                      "memoryBytes": 3733966877,
+                      "gpuPercent": 25.4,
+                      "gpuMemoryBytes": 1116983439,
+                      "diskBytesPerSecond": 206194655.74083048,
+                      "networkBytesPerSecond": 12488019.18272203,
+                      "cpuWatts": 54.81146491114702,
+                      "gpuWatts": 24.679337543134093
+                    },
+                    {
+                      "at": 1796367180000,
+                      "cpuPercent": null,
+                      "memoryBytes": 3430269288,
+                      "gpuPercent": 17.1,
+                      "gpuMemoryBytes": 965134644,
+                      "diskBytesPerSecond": 134543404.8947098,
+                      "networkBytesPerSecond": 7711269.126313987,
+                      "cpuWatts": 45.32091523471273,
+                      "gpuWatts": 18.60538575021615
+                    },
+                    {
+                      "at": 1796367300000,
+                      "cpuPercent": 20.1,
+                      "memoryBytes": 3168869412,
+                      "gpuPercent": 9.9,
+                      "gpuMemoryBytes": 834434706,
+                      "diskBytesPerSecond": 72871436.91168374,
+                      "networkBytesPerSecond": 3599804.5941122496,
+                      "cpuWatts": 37.15216913642933,
+                      "gpuWatts": 13.37738824731477
+                    },
+                    {
+                      "at": 1796367420000,
+                      "cpuPercent": 18.2,
+                      "memoryBytes": 3108328908,
+                      "gpuPercent": 8.2,
+                      "gpuMemoryBytes": 804164454,
+                      "diskBytesPerSecond": 58588140.01296858,
+                      "networkBytesPerSecond": 2647584.800864572,
+                      "cpuWatts": 35.26027838560854,
+                      "gpuWatts": 12.166578166789463
+                    },
+                    {
+                      "at": 1796367540000,
+                      "cpuPercent": 23.6,
+                      "memoryBytes": 3285370833,
+                      "gpuPercent": 13.1,
+                      "gpuMemoryBytes": 892685416,
+                      "diskBytesPerSecond": 100357570.43412983,
+                      "networkBytesPerSecond": 5432213.495608656,
+                      "cpuWatts": 40.792838524994565,
+                      "gpuWatts": 15.707416655996521
+                    },
+                    {
+                      "at": 1796367660000,
+                      "cpuPercent": 32.8,
+                      "memoryBytes": 3592603930,
+                      "gpuPercent": 21.5,
+                      "gpuMemoryBytes": 1046301965,
+                      "diskBytesPerSecond": 172842952.17291042,
+                      "networkBytesPerSecond": 10264572.278194029,
+                      "cpuWatts": 50.393872813769235,
+                      "gpuWatts": 21.852078600812312
+                    },
+                    {
+                      "at": 1796367780000,
+                      "cpuPercent": 40.3,
+                      "memoryBytes": 3843664726,
+                      "gpuPercent": 28.5,
+                      "gpuMemoryBytes": 1171832363,
+                      "diskBytesPerSecond": 232075625.32574695,
+                      "networkBytesPerSecond": 14213417.155049795,
+                      "cpuWatts": 58.239522685706206,
+                      "gpuWatts": 26.873294518851974
+                    },
+                    {
+                      "at": 1796367900000,
+                      "cpuPercent": 41.6,
+                      "memoryBytes": 3886263111,
+                      "gpuPercent": 29.6,
+                      "gpuMemoryBytes": 1193131555,
+                      "diskBytesPerSecond": 242125845.18326417,
+                      "networkBytesPerSecond": 14883431.812217612,
+                      "cpuWatts": 59.570722206865966,
+                      "gpuWatts": 27.72526221239422
+                    },
+                    {
+                      "at": 1796368020000,
+                      "cpuPercent": 35.8,
+                      "memoryBytes": 3694559476,
+                      "gpuPercent": 24.4,
+                      "gpuMemoryBytes": 1097279738,
+                      "diskBytesPerSecond": 196897283.2407204,
+                      "networkBytesPerSecond": 11868194.349381361,
+                      "cpuWatts": 53.57998361067247,
+                      "gpuWatts": 23.891189510830387
+                    },
+                    {
+                      "at": 1796368140000,
+                      "cpuPercent": 26.5,
+                      "memoryBytes": 3384838673,
+                      "gpuPercent": 15.8,
+                      "gpuMemoryBytes": 942419337,
+                      "diskBytesPerSecond": 123824978.26421513,
+                      "networkBytesPerSecond": 6996707.350947674,
+                      "cpuWatts": 43.901208541686685,
+                      "gpuWatts": 17.696773466679478
+                    },
+                    {
+                      "at": 1796368260000,
+                      "cpuPercent": 19.3,
+                      "memoryBytes": 3144973187,
+                      "gpuPercent": 9.2,
+                      "gpuMemoryBytes": 822486593,
+                      "diskBytesPerSecond": 67233609.91757162,
+                      "networkBytesPerSecond": 3223949.4611714417,
+                      "cpuWatts": 36.405412080231194,
+                      "gpuWatts": 12.899463731347964
+                    },
+                    {
+                      "at": 1796368380000,
+                      "cpuPercent": 18.6,
+                      "memoryBytes": 3120462201,
+                      "gpuPercent": 8.6,
+                      "gpuMemoryBytes": 810231100,
+                      "diskBytesPerSecond": 61450742.85759047,
+                      "networkBytesPerSecond": 2838424.9905060316,
+                      "cpuWatts": 35.63944377602345,
+                      "gpuWatts": 12.409244016655009
+                    },
+                    {
+                      "at": 1796368500000,
+                      "cpuPercent": 24.8,
+                      "memoryBytes": 3326173751,
+                      "gpuPercent": 14.2,
+                      "gpuMemoryBytes": 913086876,
+                      "diskBytesPerSecond": 109984186.6443308,
+                      "networkBytesPerSecond": 6073987.909622053,
+                      "cpuWatts": 42.06792972410133,
+                      "gpuWatts": 16.52347502342485
+                    },
+                    {
+                      "at": 1796368620000,
+                      "cpuPercent": 34.1,
+                      "memoryBytes": 3637325972,
+                      "gpuPercent": 22.8,
+                      "gpuMemoryBytes": 1068662986,
+                      "diskBytesPerSecond": 183394205.53220287,
+                      "networkBytesPerSecond": 10967989.168813523,
+                      "cpuWatts": 51.79143661024874,
+                      "gpuWatts": 22.74651943055919
+                    },
+                    {
+                      "at": 1796368740000,
+                      "cpuPercent": 41,
+                      "memoryBytes": 3865178100,
+                      "gpuPercent": 29,
+                      "gpuMemoryBytes": 1182589050,
+                      "diskBytesPerSecond": 237151267.13042757,
+                      "networkBytesPerSecond": 14551793.275361836,
+                      "cpuWatts": 58.91181563409535,
+                      "gpuWatts": 27.30356200582102
+                    },
+                    {
+                      "at": 1796368860000,
+                      "cpuPercent": 41.1,
+                      "memoryBytes": 3871518094,
+                      "gpuPercent": 29.2,
+                      "gpuMemoryBytes": 1185759047,
+                      "diskBytesPerSecond": 238647059.2230999,
+                      "networkBytesPerSecond": 14651512.748206656,
+                      "cpuWatts": 59.109940425965505,
+                      "gpuWatts": 27.430361872617922
+                    },
+                    {
+                      "at": 1796368980000,
+                      "cpuPercent": 34.6,
+                      "memoryBytes": 3652500197,
+                      "gpuPercent": 23.2,
+                      "gpuMemoryBytes": 1076250098,
+                      "diskBytesPerSecond": 186974254.39838135,
+                      "networkBytesPerSecond": 11206659.093225423,
+                      "cpuWatts": 52.265631145686754,
+                      "gpuWatts": 23.050003933239523
+                    },
+                    {
+                      "at": 1796369100000,
+                      "cpuPercent": 25.2,
+                      "memoryBytes": 3340977727,
+                      "gpuPercent": 14.6,
+                      "gpuMemoryBytes": 920488863,
+                      "diskBytesPerSecond": 113476882.6813731,
+                      "networkBytesPerSecond": 6306834.312091542,
+                      "cpuWatts": 42.53055396098205,
+                      "gpuWatts": 16.81955453502851
+                    },
+                    {
+                      "at": 1796369220000,
+                      "cpuPercent": 18.8,
+                      "memoryBytes": 3125916034,
+                      "gpuPercent": 8.7,
+                      "gpuMemoryBytes": 812958017,
+                      "diskBytesPerSecond": 62737463.51684728,
+                      "networkBytesPerSecond": 2924206.367789819,
+                      "cpuWatts": 35.80987606006825,
+                      "gpuWatts": 12.51832067844368
+                    },
+                    {
+                      "at": 1796369340000,
+                      "cpuPercent": 19.1,
+                      "memoryBytes": 3137768655,
+                      "gpuPercent": 9,
+                      "gpuMemoryBytes": 818884328,
+                      "diskBytesPerSecond": 65533847.71324882,
+                      "networkBytesPerSecond": 3110631.9808832547,
+                      "cpuWatts": 36.1802704749172,
+                      "gpuWatts": 12.75537310394701
+                    },
+                    {
+                      "at": 1796369460000,
+                      "cpuPercent": 26.1,
+                      "memoryBytes": 3369345950,
+                      "gpuPercent": 15.4,
+                      "gpuMemoryBytes": 934672975,
+                      "diskBytesPerSecond": 120169786.14086534,
+                      "networkBytesPerSecond": 6753027.876057688,
+                      "cpuWatts": 43.41706092369097,
+                      "gpuWatts": 17.386918991162222
+                    },
+                    {
+                      "at": 1796369580000,
+                      "cpuPercent": 35.4,
+                      "memoryBytes": 3680176238,
+                      "gpuPercent": 24,
+                      "gpuMemoryBytes": 1090088119,
+                      "diskBytesPerSecond": 193503851.69246197,
+                      "networkBytesPerSecond": 11641965.579497464,
+                      "cpuWatts": 53.13050742844237,
+                      "gpuWatts": 23.603524754203114
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      },
+      "capture": "active",
+      "inspect": "layout",
+      "label": "active-overview"
+    },
+    {
+      "control": {
+        "clickAnchor": "timeline-session-7",
+        "pointerOutside": true
+      },
+      "capture": "engineering-selected"
+    },
+    {
+      "control": {
+        "clickAnchor": "timeline-process-5188-1796365860000",
+        "pointerOutside": true
+      },
+      "capture": "process-inspector"
+    },
+    {
+      "control": {
+        "clickAnchor": "timeline-zoom-in",
+        "pointerOutside": true
+      },
+      "capture": "zoomed-in",
+      "inspect": "layout",
+      "label": "zoomed-in"
+    },
+    {
+      "control": {
+        "clickAnchor": "timeline-pan-earlier",
+        "pointerOutside": true
+      },
+      "capture": "panned-earlier"
+    },
+    {
+      "control": {
+        "clickAnchor": "timeline-latest",
+        "pointerOutside": true
+      },
+      "capture": "latest"
+    },
+    {
+      "control": {
+        "clickAnchor": "timeline-fit",
+        "pointerOutside": true
+      },
+      "capture": "fit-again"
+    },
+    {
+      "control": {
+        "clickAnchor": "task-range-mode-manual",
+        "pointerOutside": true
+      },
+      "capture": "range-manual"
+    },
+    {
+      "control": {
+        "pointerOutside": true
+      },
+      "inspect": "layout",
+      "label": "range-mode-position",
+      "expect": {
+        "tasksTimeline.modeRowAligned": true
+      }
+    },
+    {
+      "control": {
+        "clickAnchor": "task-range-start",
+        "pointerOutside": true
+      },
+      "capture": "range-start-picker"
+    },
+    {
+      "control": {
+        "keys": ["escape"]
+      }
+    },
+    {
+      "control": {
+        "clickAnchor": "task-range-end",
+        "pointerOutside": true
+      },
+      "capture": "range-end-picker"
+    },
+    {
+      "control": {
+        "keys": ["escape"]
+      }
+    },
+    {
+      "control": {
+        "clickAnchor": "task-range-mode-auto",
+        "pointerOutside": true
+      },
+      "capture": "range-auto"
+    },
+    {
+      "control": {
+        "clickSelect": "task-track-order"
+      }
+    },
+    {
+      "control": {
+        "keys": ["down", "down", "enter"],
+        "pointerOutside": true
+      },
+      "capture": "track-order-cpu"
+    },
+    {
+      "control": {
+        "clickAnchor": "task-track-order-direction",
+        "pointerOutside": true
+      }
+    },
+    {
+      "control": {
+        "clickSelect": "task-track-order"
+      }
+    },
+    {
+      "control": {
+        "keys": ["home", "enter"],
+        "pointerOutside": true
+      },
+      "capture": "track-order-category"
+    },
+    {
+      "control": {
+        "pointer": {
+          "event": "hover",
+          "at": "timeline-bar-timeline-session-8",
+          "fraction": [0.5, 0.5]
+        }
+      },
+      "capture": "hover-task",
+      "inspect": "layout",
+      "label": "hover-task"
+    },
+    {
+      "control": {
+        "pointer": {
+          "event": "hover",
+          "at": "timeline-bar-timeline-process-5188-1796365860000",
+          "fraction": [0.5, 0.5]
+        }
+      },
+      "capture": "hover-process"
+    },
+    {
+      "control": {
+        "pointer": {
+          "event": "hover",
+          "at": "timeline-bar-timeline-process-5188-1796365860000",
+          "fraction": [0.94, 0.5]
+        }
+      },
+      "capture": "hover-right-edge"
+    },
+    {
+      "control": {
+        "pointerOutside": true
+      },
+      "capture": "cursor-outside"
+    },
+    {
+      "control": {
+        "clickSelect": "task-chart-add"
+      }
+    },
+    {
+      "control": {
+        "keys": ["down", "down", "down", "enter"]
+      },
+      "capture": "chart-added"
+    },
+    {
+      "control": {
+        "clickAnchor": "task-chart-arrange",
+        "pointerOutside": true
+      },
+      "capture": "chart-arrange"
+    },
+    {
+      "control": {
+        "clickAnchor": "task-chart-down-cpu",
+        "pointerOutside": true
+      },
+      "capture": "chart-reordered"
+    },
+    {
+      "control": {
+        "dragAnchor": ["task-chart-cpu", "task-chart-memory", 0.5]
+      },
+      "wait": 300,
+      "capture": "chart-dragged"
+    },
+    {
+      "control": {
+        "clickAnchor": "task-chart-remove-cpuPower",
+        "pointerOutside": true
+      },
+      "capture": "chart-removed"
+    },
+    {
+      "control": {
+        "clickAnchor": "task-chart-arrange",
+        "pointerOutside": true
+      }
+    },
+    {
+      "control": {
+        "clickSelect": "task-chart-add"
+      }
+    },
+    {
+      "control": {
+        "keys": ["end", "enter"]
+      }
+    },
+    {
+      "control": {
+        "clickSelect": "task-chart-add"
+      }
+    },
+    {
+      "control": {
+        "keys": ["down", "enter"]
+      }
+    },
+    {
+      "control": {
+        "clickSelect": "task-chart-add"
+      }
+    },
+    {
+      "control": {
+        "keys": ["down", "enter"]
+      }
+    },
+    {
+      "control": {
+        "clickSelect": "task-chart-add"
+      }
+    },
+    {
+      "control": {
+        "keys": ["end", "enter"]
+      }
+    },
+    {
+      "control": {
+        "clickSelect": "task-chart-add"
+      }
+    },
+    {
+      "control": {
+        "keys": ["down", "down", "enter"]
+      }
+    },
+    {
+      "control": {
+        "clickAnchor": "task-chart-remove-memory",
+        "pointerOutside": true
+      }
+    },
+    {
+      "control": {
+        "clickAnchor": "task-chart-remove-gpu",
+        "pointerOutside": true
+      }
+    },
+    {
+      "control": {
+        "clickAnchor": "task-chart-remove-network",
+        "pointerOutside": true
+      }
+    },
+    {
+      "control": {
+        "clickAnchor": "task-chart-remove-gpuTemperature",
+        "pointerOutside": true
+      }
+    },
+    {
+      "control": {
+        "clickAnchor": "task-chart-remove-cpuTemperature",
+        "pointerOutside": true
+      }
+    },
+    {
+      "control": {
+        "clickAnchor": "task-chart-remove-cpu",
+        "pointerOutside": true
+      }
+    },
+    {
+      "control": {
+        "clickAnchor": "task-chart-remove-gpuMemory",
+        "pointerOutside": true
+      }
+    },
+    {
+      "control": {
+        "clickAnchor": "task-chart-remove-disk",
+        "pointerOutside": true
+      }
+    },
+    {
+      "control": {
+        "clickAnchor": "task-chart-remove-gpuPower",
+        "pointerOutside": true
+      },
+      "capture": "charts-empty"
+    },
+    {
+      "control": {
+        "clickSelect": "task-chart-add"
+      }
+    },
+    {
+      "control": {
+        "keys": ["down", "enter"]
+      }
+    },
+    {
+      "control": {
+        "clickSelect": "task-chart-add"
+      }
+    },
+    {
+      "control": {
+        "keys": ["down", "enter"]
+      }
+    },
+    {
+      "control": {
+        "clickSelect": "task-chart-add"
+      }
+    },
+    {
+      "control": {
+        "keys": ["down", "enter"]
+      }
+    },
+    {
+      "control": {
+        "clickSelect": "task-chart-add"
+      }
+    },
+    {
+      "control": {
+        "keys": ["down", "down", "down", "enter"]
+      },
+      "capture": "charts-restored"
+    },
+    {
+      "control": {
+        "clickAnchor": "timeline-session-8",
+        "pointerOutside": true
+      },
+      "capture": "parallel-session"
+    },
+    {
+      "control": {
+        "clickAnchor": "timeline-zoom-out",
+        "pointerOutside": true
+      },
+      "capture": "zoomed-out"
+    },
+    {
+      "control": {
+        "pointer": {
+          "event": "move",
+          "at": "task-time-ruler",
+          "fraction": [0.62, 0.5]
+        }
+      },
+      "inspect": "layout",
+      "label": "cursor-geometry",
+      "expect": {
+        "tasksTimeline.plotAligned": true,
+        "tasksTimeline.dotsAligned": true,
+        "tasksTimeline.startAtOrigin": true,
+        "tasksTimeline.endAtOrigin": true,
+        "tasksTimeline.cursorInRange": false
+      },
+      "capture": "cursor-time-label"
+    },
+    {
+      "control": {
+        "pointer": {
+          "event": "down",
+          "at": "task-range-start-handle",
+          "fraction": [0.5, 0.5]
+        }
+      },
+      "inspect": "layout",
+      "label": "range-handle-down",
+      "expect": {
+        "tasksTimeline.dragging": true
+      }
+    },
+    {
+      "control": {
+        "pointer": {
+          "event": "move",
+          "dx": 18,
+          "dy": 0
+        }
+      },
+      "inspect": "layout",
+      "label": "range-handle-moved",
+      "expect": {
+        "tasksTimeline.dragging": true
+      }
+    },
+    {
+      "control": {
+        "pointer": {
+          "event": "up",
+          "dx": 18,
+          "dy": 0
+        }
+      },
+      "inspect": "layout",
+      "label": "range-handle-up",
+      "expect": {
+        "tasksTimeline.dragging": false
+      },
+      "capture": "range-handle-dragged"
+    },
+    {
+      "control": {
+        "pointer": {
+          "event": "down",
+          "at": "task-range-end-handle",
+          "fraction": [0.5, 0.5]
+        }
+      },
+      "inspect": "layout",
+      "label": "range-end-down",
+      "expect": {
+        "tasksTimeline.dragging": true
+      }
+    },
+    {
+      "control": {
+        "pointer": {
+          "event": "move",
+          "dx": -24,
+          "dy": 0
+        }
+      },
+      "inspect": "layout",
+      "label": "range-end-moved",
+      "expect": {
+        "tasksTimeline.dragging": true
+      }
+    },
+    {
+      "control": {
+        "pointer": {
+          "event": "up",
+          "dx": -24,
+          "dy": 0
+        }
+      },
+      "inspect": "layout",
+      "label": "range-end-up",
+      "expect": {
+        "tasksTimeline.dragging": false
+      }
+    },
+    {
+      "control": {
+        "pointer": {
+          "event": "hover",
+          "at": "task-time-ruler",
+          "fraction": [0.5, 0.5]
+        }
+      }
+    },
+    {
+      "control": {
+        "pointerOutside": true
+      },
+      "inspect": "layout",
+      "label": "cursor-left-surface",
+      "expect": {
+        "tasksTimeline.cursorAt": null,
+        "tasksTimeline.cursorFraction": null
+      }
+    },
+    {
+      "probe": "size 1024 768",
+      "control": {
+        "pointerOutside": true
+      },
+      "capture": "narrow-dark",
+      "inspect": "layout",
+      "label": "narrow",
+      "expect": {
+        "tasksTimeline.plotAligned": true,
+        "tasksTimeline.startAtOrigin": true,
+        "tasksTimeline.endAtOrigin": true,
+        "tasksTimeline.modeRowAligned": true,
+        "tasksTimeline.tickLabelsCentered": true
+      }
+    },
+    {
+      "probe": "size 700 620",
+      "control": {
+        "pointerOutside": true
+      },
+      "capture": "narrowest-range",
+      "inspect": "layout",
+      "label": "narrowest",
+      "expect": {
+        "tasksTimeline.plotAligned": true,
+        "tasksTimeline.startAtOrigin": true,
+        "tasksTimeline.endAtOrigin": true,
+        "tasksTimeline.modeRowAligned": true,
+        "tasksTimeline.tickLabelsCentered": true
+      }
+    },
+    {
+      "control": {
+        "theme": "light",
+        "pointerOutside": true
+      },
+      "wait": 400,
+      "capture": "narrow-light"
+    },
+    {
+      "probe": "size 1180 860",
+      "control": {
+        "theme": "dark",
+        "pointerOutside": true
+      }
+    },
+    {
+      "control": {
+        "clickAnchor": "timeline-fit",
+        "pointerOutside": true
+      }
+    },
+    {
+      "control": {
+        "clickAnchor": "task-range-mode-manual",
+        "pointerOutside": true
+      }
+    },
+    {
+      "control": {
+        "pointer": {
+          "event": "down",
+          "at": "task-range-end-handle",
+          "fraction": [0.5, 0.5]
+        }
+      }
+    },
+    {
+      "control": {
+        "pointer": {
+          "event": "move",
+          "dx": -900,
+          "dy": 0
+        }
+      },
+      "inspect": "layout",
+      "label": "range-tight-moved",
+      "expect": {
+        "tasksTimeline.dragging": true
+      }
+    },
+    {
+      "control": {
+        "pointer": {
+          "event": "up",
+          "dx": -900,
+          "dy": 0
+        }
+      },
+      "inspect": "layout",
+      "label": "range-tight",
+      "expect": {
+        "tasksTimeline.dragging": false,
+        "tasksTimeline.startAtOrigin": true,
+        "tasksTimeline.endAtOrigin": true,
+        "tasksTimeline.tickLabelsCentered": true
+      },
+      "capture": "range-tight"
+    },
+    {
+      "control": {
+        "pointer": {
+          "event": "hover",
+          "at": "task-range-track",
+          "fraction": [0.002, 0.75]
+        }
+      },
+      "inspect": "layout",
+      "label": "range-tight-hover",
+      "expect": {
+        "tasksTimeline.cursorInRange": true,
+        "tasksTimeline.cursorFraction": null
+      },
+      "capture": "range-tight-hover"
+    },
+    {
+      "control": {
+        "pointer": {
+          "event": "move",
+          "at": "task-time-ruler",
+          "fraction": [0.02, 0.5]
+        }
+      },
+      "inspect": "layout",
+      "label": "tight-cursor-label",
+      "expect": {
+        "tasksTimeline.cursorInRange": false
+      },
+      "capture": "tight-cursor-label"
+    }
+  ]
+}

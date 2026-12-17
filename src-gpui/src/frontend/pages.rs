@@ -6,6 +6,8 @@ pub(in crate::frontend) mod history;
 pub(in crate::frontend) mod performance;
 pub(in crate::frontend) mod section_rail;
 mod settings;
+mod tasks;
+mod tasks_charts;
 mod vitals;
 pub(in crate::frontend) mod watch;
 use super::*;
@@ -13,6 +15,7 @@ use argus_view_logic::fonts::FontRole;
 pub(super) use details::{cpu_time, date_time};
 use gpui_kit::component::ActiveTheme;
 pub(super) use settings::AdapterListing;
+pub(super) use tasks::TasksState;
 impl Desktop {
     pub(in crate::frontend) fn page_content(
         &mut self,
@@ -187,6 +190,7 @@ impl Desktop {
             }
             Page::Performance => self.performance_view(window, cx),
             Page::History => self.history_view(window, cx),
+            Page::Tasks => self.tasks_view(window, cx),
             Page::Components => self.components_view(window, cx),
             Page::Settings => self.settings_view(window, cx),
             Page::About => self.about_view(window, cx),

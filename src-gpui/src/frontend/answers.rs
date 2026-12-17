@@ -25,6 +25,10 @@ pub(in crate::frontend) enum Answer {
     AiAccess,
     /// The process watch: its state, runs and points.
     ProcessWatch,
+    /// Task timelines and current power readings.
+    TaskOverview,
+    /// Resource samples for the visible task time window.
+    TaskSeries,
     Services,
     Startup,
     Connections,
@@ -61,7 +65,7 @@ pub(in crate::frontend) enum Answer {
 }
 
 /// The answers without a parameter, each with its name.
-const NAMED: [(Answer, &str); 27] = [
+const NAMED: [(Answer, &str); 29] = [
     (Answer::Inspector, "inspector"),
     (Answer::Settings, "settings"),
     (Answer::Info, "info"),
@@ -71,6 +75,8 @@ const NAMED: [(Answer, &str); 27] = [
     (Answer::Administrator, "administrator"),
     (Answer::AiAccess, "aiAccess"),
     (Answer::ProcessWatch, "processWatch"),
+    (Answer::TaskOverview, "taskOverview"),
+    (Answer::TaskSeries, "taskSeries"),
     (Answer::Services, "services"),
     (Answer::Startup, "startup"),
     (Answer::Connections, "connections"),

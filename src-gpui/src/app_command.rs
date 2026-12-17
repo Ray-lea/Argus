@@ -652,6 +652,39 @@ pub enum AppCommand {
         enabled: bool,
     },
     AiAccessStatus,
+    TaskOverview,
+    TaskSeries {
+        start_ms: i64,
+        end_ms: i64,
+    },
+    StartTask {
+        title: Option<String>,
+        kind: argus_app::tasks_timeline::TaskKind,
+        roots: Vec<argus_app::tasks_timeline::ProcessInstance>,
+    },
+    AttachTask {
+        task_id: u64,
+        process: argus_app::tasks_timeline::ProcessInstance,
+    },
+    TaskPhase {
+        task_id: u64,
+        name: Option<String>,
+    },
+    EndTask {
+        task_id: u64,
+    },
+    RemoveTask {
+        task_id: u64,
+    },
+    SetTaskAutomation {
+        enabled: bool,
+    },
+    AddTaskProgram {
+        rule: String,
+    },
+    RemoveTaskProgram {
+        rule: String,
+    },
     SetTray(TrayPatch),
     SetDesktopMonitor(DesktopMonitorPatch),
     SetTaskbarMonitor(TaskbarMonitorPatch),
@@ -907,6 +940,8 @@ pub enum AppReply {
     PrivilegedServiceStatus(ServiceStatus),
     AdministratorStatus(argus_service::admin::Status),
     AiAccessStatus(argus_app::automation::AccessStatus),
+    TaskOverview(argus_app::tasks_timeline::TaskOverview),
+    TaskSeries(argus_app::tasks_timeline::TaskSeriesView),
     RuleStats(HashMap<String, RuleStats>),
     HistoryRange(Option<(i64, i64)>),
     Series(history::HistorySeries),
@@ -957,6 +992,8 @@ impl AppReply {
             Self::AiAccessStatus(v) => {
                 serde_json::to_value(v).expect("serializable AI access status")
             }
+            Self::TaskOverview(v) => serde_json::to_value(v).expect("serializable task overview"),
+            Self::TaskSeries(v) => serde_json::to_value(v).expect("serializable task series"),
             Self::RuleStats(v) => serde_json::to_value(v).expect("serializable rule stats"),
             Self::HistoryRange(v) => serde_json::to_value(v).expect("serializable history range"),
             Self::Series(v) => serde_json::to_value(v).expect("serializable history series"),
@@ -1022,6 +1059,20 @@ impl AppReply {
                 .map_err(|_| decode_err()),
             "registered_debugger" | "pick_path" => serde_json::from_value(value)
                 .map(Self::OptionalText)
+                .map_err(|_| decode_err()),
+            "task_overview"
+            | "start_task"
+            | "attach_task"
+            | "task_phase"
+            | "end_task"
+            | "remove_task"
+            | "set_task_automation"
+            | "add_task_program"
+            | "remove_task_program" => serde_json::from_value(value)
+                .map(Self::TaskOverview)
+                .map_err(|_| decode_err()),
+            "task_series" => serde_json::from_value(value)
+                .map(Self::TaskSeries)
                 .map_err(|_| decode_err()),
             "get_settings"
             | "set_language"
@@ -1163,6 +1214,16 @@ impl AppCommand {
             Self::SetCloseToTray { .. } => "set_close_to_tray",
             Self::SetAiAccess { .. } => "set_ai_access",
             Self::AiAccessStatus => "ai_access_status",
+            Self::TaskOverview => "task_overview",
+            Self::TaskSeries { .. } => "task_series",
+            Self::StartTask { .. } => "start_task",
+            Self::AttachTask { .. } => "attach_task",
+            Self::TaskPhase { .. } => "task_phase",
+            Self::EndTask { .. } => "end_task",
+            Self::RemoveTask { .. } => "remove_task",
+            Self::SetTaskAutomation { .. } => "set_task_automation",
+            Self::AddTaskProgram { .. } => "add_task_program",
+            Self::RemoveTaskProgram { .. } => "remove_task_program",
             Self::SetTray(_) => "set_tray",
             Self::SetDesktopMonitor(_) => "set_desktop_monitor",
             Self::SetTaskbarMonitor(_) => "set_taskbar_monitor",
@@ -1426,6 +1487,8 @@ impl AppCommand {
                 | Self::TaskManagerStatus
                 | Self::PrivilegedServiceStatus
                 | Self::AiAccessStatus
+                | Self::TaskOverview
+                | Self::TaskSeries { .. }
                 | Self::UpdateStatus
                 | Self::RuleStats
         )
@@ -1606,6 +1669,9 @@ impl AppCommand {
             Self::HistoryEvents { from, to } | Self::HistoryChannels { from, to } => {
                 json!({ "from": from, "to": to })
             }
+            Self::TaskSeries { start_ms, end_ms } => {
+                json!({ "startMs": start_ms, "endMs": end_ms })
+            }
             Self::HistoryFrame { ts } => json!({ "ts": ts }),
             Self::HistoryTable {
                 from,
@@ -1687,6 +1753,19 @@ impl AppCommand {
                 .and_then(|v| serde_json::from_value(v).ok())
                 .unwrap_or_default()
         }
+        fn optional_i64_arg(args: &Value, keys: &[&str]) -> Result<Option<i64>, HostActionError> {
+            let invalid = || HostActionError::Message(argus_core::tr!("app.invalidRequest"));
+            for key in keys {
+                let Some(value) = args.get(*key) else {
+                    continue;
+                };
+                if value.is_null() {
+                    return Ok(None);
+                }
+                return value.as_i64().map(Some).ok_or_else(invalid);
+            }
+            Ok(None)
+        }
         let meta = RequestMeta::from_json(args);
         let cmd = match command {
             "inspect_process" => Self::InspectProcess(arg_or_default(args, "request")),
@@ -1730,6 +1809,40 @@ impl AppCommand {
             },
             "watch_process" => Self::WatchProcess {
                 action: arg(args, "action")?,
+            },
+            "task_overview" => Self::TaskOverview,
+            "task_series" => Self::TaskSeries {
+                start_ms: optional_i64_arg(args, &["startMs", "start_ms", "start"])?
+                    .unwrap_or(i64::MIN),
+                end_ms: optional_i64_arg(args, &["endMs", "end_ms", "end"])?.unwrap_or(i64::MAX),
+            },
+            "start_task" => Self::StartTask {
+                title: arg_or_default(args, "title"),
+                kind: arg_or_default(args, "kind"),
+                roots: arg_or_default(args, "roots"),
+            },
+            "attach_task" => Self::AttachTask {
+                task_id: arg(args, "taskId")?,
+                process: arg(args, "process")?,
+            },
+            "task_phase" => Self::TaskPhase {
+                task_id: arg(args, "taskId")?,
+                name: arg_or_default(args, "name"),
+            },
+            "end_task" => Self::EndTask {
+                task_id: arg(args, "taskId")?,
+            },
+            "remove_task" => Self::RemoveTask {
+                task_id: arg(args, "taskId")?,
+            },
+            "set_task_automation" => Self::SetTaskAutomation {
+                enabled: arg(args, "enabled")?,
+            },
+            "add_task_program" => Self::AddTaskProgram {
+                rule: arg(args, "rule")?,
+            },
+            "remove_task_program" => Self::RemoveTaskProgram {
+                rule: arg(args, "rule")?,
             },
             "delete_service" => Self::DeleteService {
                 name: arg_or_default(args, "name"),
@@ -1792,6 +1905,60 @@ mod tests {
                 fields.values().for_each(|inner| held(inner, found));
             }
             _ => {}
+        }
+    }
+
+    #[test]
+    fn task_series_args_default_to_the_full_i64_range_and_keep_json_i64() {
+        let (command, _) = AppCommand::from_test_control("task_series", &json!({})).unwrap();
+        match command {
+            AppCommand::TaskSeries { start_ms, end_ms } => {
+                assert_eq!((start_ms, end_ms), (i64::MIN, i64::MAX));
+            }
+            _ => panic!("expected task series"),
+        }
+        let (command, _) = AppCommand::from_test_control(
+            "task_series",
+            &json!({ "startMs": i64::MIN, "endMs": i64::MAX }),
+        )
+        .unwrap();
+        let value = command.skipped_args(&Default::default());
+        assert_eq!(value["startMs"], json!(i64::MIN));
+        assert_eq!(value["endMs"], json!(i64::MAX));
+        assert!(AppCommand::from_test_control("task_series", &json!({ "startMs": 1.5 })).is_err());
+        assert!(
+            AppCommand::from_test_control("task_series", &json!({ "startMs": "1000" })).is_err()
+        );
+
+        let mut reply = argus_app::tasks_timeline::TaskSeriesView::default();
+        reply.tasks.insert(
+            7,
+            vec![argus_app::tasks_timeline::TaskResourceSample {
+                at: 1000,
+                ..Default::default()
+            }],
+        );
+        reply.processes.insert(
+            7,
+            vec![argus_app::tasks_timeline::TaskProcessSeries {
+                pid: 100,
+                create_time: 500,
+                samples: vec![argus_app::tasks_timeline::TaskResourceSample {
+                    at: 1000,
+                    ..Default::default()
+                }],
+            }],
+        );
+        let encoded = serde_json::to_value(&reply).unwrap();
+        assert_eq!(encoded["tasks"]["7"][0]["at"], 1000);
+        assert_eq!(encoded["processes"]["7"][0]["pid"], 100);
+        let decoded = AppReply::from_resolve("task_series", encoded).unwrap();
+        match decoded {
+            AppReply::TaskSeries(view) => {
+                assert_eq!(view.tasks[&7].len(), 1);
+                assert_eq!(view.processes[&7][0].create_time, 500);
+            }
+            _ => panic!("expected task series reply"),
         }
     }
 

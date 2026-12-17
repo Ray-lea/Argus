@@ -70,6 +70,7 @@ const pageIcons = {
   "docs/guide/services.md": "ServerCog",
   "docs/guide/connections.md": "Network",
   "docs/guide/history.md": "History",
+  "docs/guide/tasks.md": "Timer",
   "docs/guide/resident-mode.md": "Keyboard",
   "docs/guide/settings.md": "Settings",
   "docs/guide/metrics.md": "Calculator",
@@ -98,6 +99,7 @@ const pageIcons = {
   "docs/design/charts.md": "ChartSpline",
   "docs/design/window.md": "PanelTop",
   "docs/design/hotkey.md": "Command",
+  "docs/design/ai-activity-timeline.md": "Timer",
   "docs/roadmap.md": "Map",
   "docs/known-issues.md": "TriangleAlert",
 };

@@ -228,6 +228,34 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
         AppCommand::AiAccessStatus => {
             Ok(AppReply::AiAccessStatus(commands::ai_access_status(host)))
         }
+        AppCommand::TaskOverview => Ok(AppReply::TaskOverview(commands::task_overview(host)?)),
+        AppCommand::TaskSeries { start_ms, end_ms } => Ok(AppReply::TaskSeries(
+            commands::task_series(host, start_ms, end_ms)?,
+        )),
+        AppCommand::StartTask { title, kind, roots } => Ok(AppReply::TaskOverview(
+            commands::start_task(host, title, kind, roots)?,
+        )),
+        AppCommand::AttachTask { task_id, process } => Ok(AppReply::TaskOverview(
+            commands::attach_task(host, task_id, process)?,
+        )),
+        AppCommand::TaskPhase { task_id, name } => Ok(AppReply::TaskOverview(
+            commands::task_phase(host, task_id, name)?,
+        )),
+        AppCommand::EndTask { task_id } => {
+            Ok(AppReply::TaskOverview(commands::end_task(host, task_id)?))
+        }
+        AppCommand::RemoveTask { task_id } => Ok(AppReply::TaskOverview(commands::remove_task(
+            host, task_id,
+        )?)),
+        AppCommand::SetTaskAutomation { enabled } => Ok(AppReply::TaskOverview(
+            commands::set_task_automation(host, enabled)?,
+        )),
+        AppCommand::AddTaskProgram { rule } => Ok(AppReply::TaskOverview(
+            commands::add_task_program(host, rule)?,
+        )),
+        AppCommand::RemoveTaskProgram { rule } => Ok(AppReply::TaskOverview(
+            commands::remove_task_program(host, rule)?,
+        )),
         AppCommand::SetTray(patch) => Ok(AppReply::Settings(commands::set_tray(host, patch)?)),
         AppCommand::SetDesktopMonitor(patch) => Ok(AppReply::Settings(
             commands::set_desktop_monitor(host, patch)?,

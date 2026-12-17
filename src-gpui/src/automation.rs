@@ -299,6 +299,11 @@ impl Sources for HostSources {
         argus_app::commands::list_startup(&self.host.app().meta)
     }
 
+    fn tasks(&self) -> Option<argus_app::tasks_timeline::TaskOverview> {
+        let timeline = self.host.tasks().lock().ok()?;
+        Some(timeline.overview(argus_app::tasks_timeline::now_ms()))
+    }
+
     fn now(&self) -> i64 {
         now_ms()
     }

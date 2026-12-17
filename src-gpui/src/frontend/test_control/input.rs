@@ -123,6 +123,7 @@ impl Desktop {
                     | Page::Startup
                     | Page::Network
                     | Page::History
+                    | Page::Tasks
                     | Page::About => {
                         panic!("reveal: {} has no sections", self.nav.page.as_str())
                     }

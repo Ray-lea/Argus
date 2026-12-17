@@ -87,6 +87,7 @@ pub struct AppState {
     meta: Arc<MetaStore>,
     services: ServiceCatalog,
     rules: Arc<RuleRunner>,
+    tasks: argus_app::sampler::TaskTimelineHandle,
 }
 #[derive(Default)]
 pub struct Latest(pub RwLock<Option<Arc<Snapshot>>>);
@@ -323,6 +324,10 @@ pub fn run() -> anyhow::Result<()> {
             rules.clone(),
         )
     };
+    let task_path = local_data.join("tasks.json");
+    let tasks = Arc::new(std::sync::Mutex::new(
+        argus_app::tasks_timeline::TaskTimeline::load(task_path),
+    ));
     let app_state = AppState {
         sampler,
         elevated,
@@ -330,6 +335,7 @@ pub fn run() -> anyhow::Result<()> {
         meta,
         services: ServiceCatalog::default(),
         rules,
+        tasks,
     };
     let saved = settings.get();
     let default = local_data.join("history");
@@ -376,6 +382,11 @@ pub fn run() -> anyhow::Result<()> {
         updates,
     );
     let state = host.app();
+    state
+        .sampler
+        .send(Control::Tasks(argus_app::sampler::TaskControl::Install(
+            state.tasks.clone(),
+        )));
     if record_history {
         state.sampler.send(Control::SetHistoryOptions(
             history.clone(),
@@ -501,7 +512,12 @@ pub fn shutdown_all(host: &native_runtime::HostServices) {
     graphics_startup::finish();
     automation::shutdown();
     flush_settings(host);
+    // Stop sampling before the final task-file write so the two cannot race
+    // the same recorder or leave the last interval unpersisted.
     host.app().sampler.shutdown();
+    if let Ok(mut tasks) = host.tasks().lock() {
+        tasks.shutdown();
+    }
     shell::shutdown(host);
     instance::shutdown(host);
 }

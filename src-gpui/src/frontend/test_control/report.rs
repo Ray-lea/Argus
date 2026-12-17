@@ -234,6 +234,7 @@ impl Desktop {
                 "aboutScroll":{"max":about_max,"offset":about_offset,"canScroll":about_max > 0.5,
                     "atEnd":about_max > 0.5 && (about_offset-about_max).abs() < 0.5},
                 "settingsScrollY":f32::from(self.nav.settings_rail.scroll.max_offset().y),"settingsTop":self.nav.settings_rail.scroll.top_item(),"sections":self.section_rail_state()});
+            layout["tasksTimeline"] = self.tasks_timeline_inspect();
             layout["keyboardFocus"] = json!(self.keyboard_focus_state(window, cx));
             // The details pane's saved mode, and whether it shows now: a
             // hidden one shows for a row whose details were asked for.
@@ -359,6 +360,209 @@ impl Desktop {
             drop(anchors);
             println!("{layout}");
         }
+    }
+
+    fn tasks_timeline_inspect(&self) -> Value {
+        let anchors = self.nav.anchors.borrow();
+        let rect = |id: &str| {
+            anchors.get(id).map(|bounds| {
+                [
+                    f32::from(bounds.left()),
+                    f32::from(bounds.top()),
+                    f32::from(bounds.size.width),
+                    f32::from(bounds.size.height),
+                ]
+            })
+        };
+        let close = |a: f32, b: f32| (a - b).abs() <= 1.5;
+        let ruler = anchors.get("task-time-ruler").copied();
+        let range = anchors.get("task-range-track").copied();
+        let auto_mode = anchors.get("task-range-mode-auto").copied();
+        let manual_mode = anchors.get("task-range-mode-manual").copied();
+        let arrange = anchors.get("task-chart-arrange").copied();
+        let add_chart = anchors.get("task-chart-add").copied();
+        let mode_row_aligned = auto_mode
+            .zip(manual_mode)
+            .zip(arrange)
+            .zip(add_chart)
+            .is_some_and(|(((auto, manual), arrange), add)| {
+                let same_row = |a: Bounds<Pixels>, b: Bounds<Pixels>| {
+                    close(f32::from(a.center().y), f32::from(b.center().y))
+                };
+                // Button probes cover the content box, while the select probe
+                // already includes its 1 px border. Compare outer heights.
+                let same_height = |a: Bounds<Pixels>, b: Bounds<Pixels>| {
+                    close(
+                        f32::from(a.dilate(px(1.)).size.height),
+                        f32::from(b.size.height),
+                    )
+                };
+                same_row(auto, manual)
+                    && same_row(auto, arrange)
+                    && same_row(auto, add)
+                    && same_height(auto, add)
+                    && same_height(manual, add)
+                    && same_height(arrange, add)
+                    && f32::from(auto.right()) < f32::from(manual.left())
+                    && f32::from(manual.right()) < f32::from(arrange.left())
+                    && f32::from(arrange.right()) < f32::from(add.left())
+            });
+        let mut tick_labels = serde_json::Map::new();
+        let mut tick_labels_centered = true;
+        let visible_ticks = self
+            .held
+            .task_overview
+            .get()
+            .and_then(|overview| self.timeline_window(overview))
+            .map(|window| {
+                window
+                    .ticks()
+                    .into_iter()
+                    .map(|(at, _)| at)
+                    .collect::<std::collections::HashSet<_>>()
+            })
+            .unwrap_or_default();
+        for (id, label) in anchors.iter() {
+            let Some(at) = id
+                .strip_prefix("task-tick-label-")
+                .and_then(|at| at.parse::<i64>().ok())
+                .filter(|at| visible_ticks.contains(at))
+            else {
+                continue;
+            };
+            let Some(line) = anchors.get(format!("task-tick-line-{at}").as_str()) else {
+                continue;
+            };
+            let offset = f32::from(label.center().x - line.center().x).abs();
+            let half_label = f32::from(label.size.width) / 2.;
+            let edge_clamped = ruler.is_some_and(|ruler| {
+                f32::from(line.center().x - ruler.left()) < half_label
+                    || f32::from(ruler.right() - line.center().x) < half_label
+            });
+            let inside_ruler = ruler.is_some_and(|ruler| {
+                label.left() >= ruler.left() - px(1.) && label.right() <= ruler.right() + px(1.)
+            });
+            let centered = (edge_clamped || offset <= 1.5) && inside_ruler;
+            tick_labels_centered &= centered;
+            tick_labels.insert(
+                id.to_string(),
+                json!({
+                    "labelCenter": label.center().x,
+                    "lineCenter": line.center().x,
+                    "offset": offset,
+                    "edgeClamped": edge_clamped,
+                    "insideRuler": inside_ruler,
+                }),
+            );
+        }
+        let visible_metrics = self
+            .tasks
+            .chart_prefs
+            .as_ref()
+            .map(|prefs| {
+                prefs
+                    .visible()
+                    .into_iter()
+                    .map(|metric| metric.key())
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        let plots = visible_metrics
+            .iter()
+            .filter_map(|key| {
+                let id = format!("task-chart-plot-{key}");
+                Some(((*key).to_owned(), json!(rect(&id)?)))
+            })
+            .collect::<serde_json::Map<_, _>>();
+        let plot_aligned = ruler.is_some()
+            && plots.values().all(|value| {
+                value.as_array().is_some_and(|values| {
+                    let left = values[0].as_f64().unwrap_or_default() as f32;
+                    let width = values[2].as_f64().unwrap_or_default() as f32;
+                    ruler.is_some_and(|ruler| {
+                        close(left, f32::from(ruler.left()))
+                            && close(width, f32::from(ruler.size.width))
+                    })
+                })
+            });
+        let expected_x = ruler.zip(self.tasks.hover_at).and_then(|(ruler, at)| {
+            let start = self.tasks.timeline_start?;
+            let end = self.tasks.timeline_end?;
+            let span = end.saturating_sub(start).max(1) as f32;
+            let fraction = ((at.saturating_sub(start)) as f32 / span).clamp(0., 1.);
+            Some(f32::from(ruler.left()) + fraction * f32::from(ruler.size.width))
+        });
+        let mut dots_aligned = true;
+        let mut dots = serde_json::Map::new();
+        for metric in &visible_metrics {
+            // The machine line is always present; the second dot belongs to
+            // the previously hovered task and disappears with that scope.
+            let id = format!("task-chart-dot-{metric}-0");
+            let Some(bounds) = anchors.get(id.as_str()) else {
+                continue;
+            };
+            let x = f32::from(bounds.center().x);
+            let aligned = expected_x.is_none_or(|expected| close(x, expected));
+            dots_aligned &= aligned;
+            dots.insert(id, json!({"x": x, "aligned": aligned}));
+        }
+        let overview = self.held.task_overview.get();
+        let has_full_range = overview
+            .is_some_and(|overview| overview.monitor_range.is_some() || !overview.tasks.is_empty());
+        let full_range = overview
+            .and_then(Desktop::full_task_window)
+            .filter(|_| has_full_range);
+        let endpoint = |handle_id: &str, selected_time: Option<i64>| {
+            let (Some(handle), Some(range), Some(full)) =
+                (anchors.get(handle_id), range, full_range)
+            else {
+                return false;
+            };
+            if selected_time.is_none() {
+                return false;
+            }
+            let (Some(selected_start), Some(selected_end)) =
+                (self.tasks.timeline_start, self.tasks.timeline_end)
+            else {
+                return false;
+            };
+            let raw_start = full.fraction_at(selected_start).clamp(0., 1.);
+            let raw_end = full.fraction_at(selected_end).clamp(0., 1.);
+            let start_fraction = raw_start.min(0.996);
+            let end_fraction = raw_end.max(start_fraction + 0.004).min(1.);
+            let fraction = if handle_id == "task-range-start-handle" {
+                start_fraction
+            } else {
+                end_fraction
+            };
+            let target = f32::from(range.left()) + fraction * f32::from(range.size.width);
+            close(f32::from(handle.center().x), target)
+        };
+        json!({
+            "ruler": rect("task-time-ruler"),
+            "range": rect("task-range-track"),
+            "plots": plots,
+            "plotAligned": plot_aligned,
+            "dots": dots,
+            "dotsAligned": dots_aligned,
+            "startHandle": rect("task-range-start-handle"),
+            "endHandle": rect("task-range-end-handle"),
+            "modeControls": {
+                "auto": rect("task-range-mode-auto"),
+                "manual": rect("task-range-mode-manual"),
+                "arrange": rect("task-chart-arrange"),
+                "add": rect("task-chart-add"),
+            },
+            "modeRowAligned": mode_row_aligned,
+            "tickLabels": tick_labels,
+            "tickLabelsCentered": tick_labels_centered,
+            "startAtOrigin": endpoint("task-range-start-handle", self.tasks.timeline_start),
+            "endAtOrigin": endpoint("task-range-end-handle", self.tasks.timeline_end),
+            "cursorAt": self.tasks.hover_at,
+            "cursorFraction": self.tasks.hover_fraction,
+            "cursorInRange": self.tasks.hover_in_range,
+            "dragging": self.tasks.range_drag.is_some(),
+        })
     }
 
     /// What currently holds keyboard focus in the window (`inspectLayout.keyboardFocus`).

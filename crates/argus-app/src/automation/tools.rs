@@ -164,6 +164,12 @@ const TOOLS: &[Tool] = &[
         required: &[],
     },
     Tool {
+        name: "list_tasks",
+        description: "Task timelines defined in Argus, with phases, process instances, CPU, memory, disk, network and GPU totals, and measured versus estimated energy. Read-only; does not start, attach to, end or delete tasks.",
+        arguments: Vec::new,
+        required: &[],
+    },
+    Tool {
         name: "list_startup_items",
         description: "Programs set to start when the user signs in, whether each is enabled, and whether changing it requires administrator rights (needsAdmin).",
         arguments: Vec::new,
@@ -336,6 +342,7 @@ pub fn query(
             limit: args.limit(50, 300)?,
         },
         "list_startup_items" => Query::Startup,
+        "list_tasks" => Query::Tasks,
         _ => return Err(CallError::Unknown),
     })
 }

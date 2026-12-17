@@ -13,6 +13,7 @@ use std::time::Duration;
 use std::time::Instant;
 
 use crate::channel::Channel;
+use crate::tasks_timeline::TaskTimeline;
 #[cfg(windows)]
 use argus_core::Collector;
 use argus_core::Snapshot;
@@ -92,6 +93,19 @@ fn publish_sample(
     }
 }
 
+/// Task state is shared with host command handlers. The sampler takes the
+/// mutex once per accepted sample; commands hold it only for the short state
+/// mutation and atomic file write, never during collection.
+pub type TaskTimelineHandle = Arc<std::sync::Mutex<TaskTimeline>>;
+
+/// Immediate operations that must be acknowledged before the UI reports them.
+pub enum TaskControl {
+    /// Create or replace the shared recorder after startup.
+    Install(TaskTimelineHandle),
+    /// Ask the sampler to persist after a completed mutation.
+    Save,
+}
+
 pub enum Control {
     Shutdown(Sender<()>),
     Subscribe(Channel<Snapshot>),
@@ -116,6 +130,9 @@ pub enum Control {
     SetWindowProbe(Probe),
     /// Starts recording history into this folder, or stops with None.
     SetHistoryDir(Option<PathBuf>),
+    /// Replaces the task-timeline recorder state. Commands use the same lock
+    /// through `TaskControl` so a task is never mutated concurrently.
+    Tasks(TaskControl),
     SetHistoryOptions(PathBuf, history::HistoryOptions),
     /// Close both writers and acknowledge after maintenance has quiesced.
     PauseHistory(Sender<()>),
@@ -475,6 +492,7 @@ impl Sampler {
                 let mut subscriber: Option<Channel<Snapshot>> = None;
                 let mut window: Option<Probe> = None;
                 let mut history: Option<HistoryRecorder> = None;
+                let mut tasks: Option<TaskTimelineHandle> = None;
                 let mut watch = WatchSlot::default();
                 let mut maintenance = Maintenance::start();
                 let mut history_options = history::HistoryOptions::default();
@@ -556,6 +574,18 @@ impl Sampler {
                             maintenance.tick(options, ts, Instant::now(), history.as_ref());
                             continue;
                         }
+                        Ok(Control::Tasks(TaskControl::Install(handle))) => {
+                            tasks = Some(handle);
+                            continue;
+                        }
+                        Ok(Control::Tasks(TaskControl::Save)) => {
+                            if let Some(tasks) = &tasks
+                                && let Ok(mut timeline) = tasks.lock()
+                            {
+                                timeline.persist_best_effort();
+                            }
+                            continue;
+                        }
                         Ok(Control::PauseHistory(reply)) => {
                             drop(history.take());
                             watch.pause();
@@ -600,7 +630,12 @@ impl Sampler {
                     if !forced {
                         schedule.tick(now, period);
                     }
-                    if subscriber.is_none() {
+                    let task_recording = tasks.as_ref().is_some_and(|tasks| {
+                        tasks.lock().is_ok_and(|timeline| {
+                            timeline.active_count() > 0 || timeline.automatic_recording_enabled()
+                        })
+                    });
+                    if subscriber.is_none() && !task_recording {
                         continue;
                     }
                     if forced {
@@ -646,6 +681,11 @@ impl Sampler {
                             "process observation",
                             "recording interrupted",
                         );
+                    }
+                    if let Some(tasks) = &tasks
+                        && let Ok(mut timeline) = tasks.lock()
+                    {
+                        timeline.observe(&snapshot);
                     }
                     // Covers collection, enrichment, and history/watch writes.
                     // QPC can also jump across standby/resume; rate-limited.

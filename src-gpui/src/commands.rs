@@ -7,6 +7,7 @@ mod history;
 mod process;
 mod services;
 mod settings;
+mod tasks;
 mod updates;
 
 use crate::native_runtime::Host;
@@ -49,6 +50,11 @@ pub use settings::{
     set_hardware_acceleration, set_hotkey, set_hotkey_enabled, set_kernel_sensors, set_language,
     set_rules, set_taskbar_monitor, set_theme, set_thresholds, set_tray, set_update_notify,
     set_whats_new, suspend_hotkey,
+};
+pub use tasks::{
+    add_program as add_task_program, attach as attach_task, end as end_task, phase as task_phase,
+    remove as remove_task, remove_program as remove_task_program, series as task_series,
+    set_automation as set_task_automation, start as start_task, status as task_overview,
 };
 pub use updates::{
     check_update, install_update, open_channel, open_community, open_download_page, open_help,
@@ -526,6 +532,9 @@ mod tests {
                 elevated: false,
                 task_manager_start: false,
                 services: Default::default(),
+                tasks: std::sync::Arc::new(std::sync::Mutex::new(
+                    argus_app::tasks_timeline::TaskTimeline::default(),
+                )),
             },
         );
         let ask = |cmd: AppCommand| execute(&host, cmd).unwrap();
@@ -820,6 +829,9 @@ mod tests {
                     meta: argus_core::meta::MetaStore::inactive(),
                     services: argus_core::services::ServiceCatalog::default(),
                     rules: std::sync::Arc::new(argus_service::RuleRunner::inactive()),
+                    tasks: std::sync::Arc::new(std::sync::Mutex::new(
+                        argus_app::tasks_timeline::TaskTimeline::default(),
+                    )),
                 },
                 store,
                 crate::hotkey::HotkeyState::default(),

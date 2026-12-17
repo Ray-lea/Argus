@@ -275,6 +275,9 @@ impl HostServices {
             meta: argus_core::meta::MetaStore::inactive(),
             services: argus_core::services::ServiceCatalog::default(),
             rules: Arc::new(argus_service::RuleRunner::inactive()),
+            tasks: Arc::new(std::sync::Mutex::new(
+                argus_app::tasks_timeline::TaskTimeline::default(),
+            )),
         };
         Self::for_test_with(identifier, &root.join("settings.json"), root, true, app)
     }
@@ -327,6 +330,9 @@ impl HostServices {
     }
     pub fn latest(&self) -> &Latest {
         &self.0.latest
+    }
+    pub fn tasks(&self) -> &argus_app::sampler::TaskTimelineHandle {
+        &self.0.app.tasks
     }
     pub fn history_dir(&self) -> &HistoryDir {
         &self.0.history_dir

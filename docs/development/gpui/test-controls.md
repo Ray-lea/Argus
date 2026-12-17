@@ -334,6 +334,7 @@
 | `performanceCardHeight` | 性能页详情卡片的内容高度，首次布局前为 `null` |
 | `cpuTemperatureHistory` | CPU 温度曲线最近 60 个样本的个数、其中缺测的个数与最新读数 |
 | `history` | 历史页的时间范围、视图区间、选区、曲线、数据点与悬停位置，以及自定义范围对话框的状态（`pickerState`） |
+| `tasksTimeline` | 任务页时间轴的主尺、范围轨、曲线绘图区与首尾手柄边界，绘图区和数据点对齐、手柄位于选区端点、四个范围与曲线控件的边界（`modeControls`）及同排同高状态（`modeRowAligned`），主尺时间标签与刻度的居中及边缘收拢状态（`tickLabels`、`tickLabelsCentered`），以及游标和范围拖拽状态 |
 | `watch` | 进程观察的 PID、状态、运行次数、数据点与缺测数，以及历史页上的曲线 |
 | `watchAction` | 仅模拟快照：最近一次发出的进程观察操作 |
 | `sections` | 两页列表中标出的分组、卡片的左侧位置与宽度，搜索后可见的分组与卡片数（`search`），收起的卡片（`folded`）与视野顶部的分组（`atTop`） |

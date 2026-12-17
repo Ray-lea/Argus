@@ -132,12 +132,26 @@ fn main() {
         );
     }
     let t = Instant::now();
+    let mut power_samples = Vec::new();
     for _ in 0..10 {
-        c.sample();
+        std::thread::sleep(Duration::from_secs(1));
+        let snapshot = c.sample();
+        power_samples.push((
+            snapshot.hardware.power.clone(),
+            snapshot
+                .hardware
+                .gpus
+                .iter()
+                .map(|gpu| (gpu.info.name.to_string(), gpu.board_power))
+                .collect::<Vec<_>>(),
+        ));
+    }
+    for (index, (cpu, gpus)) in power_samples.into_iter().enumerate() {
+        println!("POWER {} CPU {:?}; GPU {:?}", index + 1, cpu, gpus);
     }
     println!(
         "
-sample x10: {:?} each",
+sample x10 (including 1 s waits): {:?} each",
         t.elapsed() / 10
     );
 }

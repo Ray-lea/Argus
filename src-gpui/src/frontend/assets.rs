@@ -138,6 +138,7 @@ product_icons! {
     "GripIcon" => GripVertical,
     "MapPinIcon" => MapPin,
     "PlusIcon" => Plus,
+    "MinusIcon" => Minus,
     "LayersIcon" => Layers,
     "ShieldAlertIcon" => ShieldAlert,
     "ShieldCheckIcon" => ShieldCheck,

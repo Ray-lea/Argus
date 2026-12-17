@@ -65,6 +65,7 @@ pub(in crate::frontend) fn polled(command: &str) -> bool {
             | "task_manager_status"
             | "privileged_service_status"
             | "ai_access_status"
+            | "task_overview"
             | "update_status"
             | "rule_stats"
     )
@@ -981,6 +982,7 @@ impl Desktop {
             Page::Settings => self.poll_settings(window, cx),
             Page::About => self.poll_about(window, cx),
             Page::History => self.load_history(window, cx),
+            Page::Tasks => self.load_tasks(window, cx),
             _ => {}
         }
     }
@@ -1667,7 +1669,7 @@ impl Desktop {
             return;
         }
         // Ctrl+Tab and Ctrl+Shift+Tab: the next and the previous page, as
-        // Ctrl+1–9 also while typing in the search box.
+        // Ctrl+1–9 and Ctrl+0 also while typing in the search box.
         if key == "tab" && m.control && !m.alt && !m.platform {
             self.act(
                 FrontendAction::Page(self.nav.page.cycle(m.shift)),
@@ -1678,11 +1680,16 @@ impl Desktop {
             return;
         }
         if m.control && !m.alt && !m.shift && !m.platform {
-            if let Ok(index) = key.parse::<usize>()
-                && index > 0
-                && index <= PAGES.len()
-            {
-                self.act(FrontendAction::Page(PAGES[index - 1].0), window, cx);
+            let page_index = match key {
+                "0" if PAGES.len() == 10 => Some(9),
+                _ => key
+                    .parse::<usize>()
+                    .ok()
+                    .filter(|index| *index > 0 && *index <= PAGES.len())
+                    .map(|index| index - 1),
+            };
+            if let Some(index) = page_index {
+                self.act(FrontendAction::Page(PAGES[index].0), window, cx);
                 cx.stop_propagation();
                 return;
             }

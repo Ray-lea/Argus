@@ -489,7 +489,7 @@ impl Desktop {
 
     /// An inline text box kept across frames; Enter runs `submit`. The card
     /// draws its placeholder (`Desktop::text_field`).
-    pub(super) fn inline_input(
+    pub(in crate::frontend) fn inline_input(
         &mut self,
         key: &str,
         initial: &str,

@@ -37,6 +37,10 @@ pub trait Sources {
     fn recording(&self) -> bool;
     fn services(&self) -> Result<Vec<ServiceInfo>, String>;
     fn startup(&self) -> Vec<StartupItem>;
+    /// Task records are optional for non-window hosts and test sources.
+    fn tasks(&self) -> Option<crate::tasks_timeline::TaskOverview> {
+        None
+    }
     /// Unix milliseconds.
     fn now(&self) -> i64;
     /// Seconds east of UTC in local time at that moment.
@@ -143,6 +147,19 @@ pub fn answer(query: &Query, sources: &dyn Sources) -> Result<Value, Refused> {
             services(sources, state.as_deref(), name.as_deref(), *limit)
         }
         Query::Startup => Ok(startup(sources)),
+        Query::Tasks => {
+            let mut overview = sources
+                .tasks()
+                .ok_or_else(|| unavailable("Task recording is not available."))?;
+            // Keep the stdio reply below the host's 1 MiB bound even after
+            // long tasks with hundreds of descendants.
+            overview.tasks.truncate(30);
+            for task in &mut overview.tasks {
+                task.processes.truncate(100);
+                task.phases.truncate(100);
+            }
+            serde_json::to_value(overview).map_err(|_| unavailable("Task records cannot be read."))
+        }
     }
 }
 

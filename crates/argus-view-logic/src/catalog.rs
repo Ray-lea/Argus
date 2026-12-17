@@ -26,6 +26,7 @@ pub fn register() {
                     "shell",
                     "startup",
                     "tasks",
+                    "tasksTimeline",
                     "updates"
                 ),
             );
@@ -62,6 +63,13 @@ mod tests {
             assert_eq!(
                 text_in(locale, "common.cancel"),
                 common["cancel"].as_str().unwrap()
+            );
+            let tasks =
+                std::fs::read(locales.join(locale.tag()).join("tasksTimeline.json")).unwrap();
+            let tasks: serde_json::Value = serde_json::from_slice(&tasks).unwrap();
+            assert_eq!(
+                text_in(locale, "tasksTimeline.newAi"),
+                tasks["newAi"].as_str().unwrap()
             );
         }
     }

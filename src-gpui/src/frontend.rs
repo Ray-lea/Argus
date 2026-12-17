@@ -87,13 +87,14 @@ const DISK_RAW_HEX: &str = "diskRawHex";
 const RELEASE_HIDDEN_MINUTES: [u64; 4] = [0, 1, 10, 30];
 const DEFAULT_RELEASE_HIDDEN_MINUTES: u64 = 10;
 /// The pages in the navigation's order (`Page::ALL`), each with its icon.
-const PAGES: [(Page, &str); 9] = [
+const PAGES: [(Page, &str); 10] = [
     (Page::Processes, "ProcessesIcon"),
     (Page::Performance, "PulseIcon"),
     (Page::Services, "ServicesIcon"),
     (Page::Startup, "PowerIcon"),
     (Page::Network, "GlobeIcon"),
     (Page::History, "HistoryIcon"),
+    (Page::Tasks, "TimerIcon"),
     (Page::Components, "ComponentsIcon"),
     (Page::Settings, "SettingsIcon"),
     (Page::About, "InfoIcon"),
@@ -388,6 +389,7 @@ struct Desktop {
 
     // ---- Seven inline UI sub-structs (zero extra Entity<T> allocations) ----
     process: state::ProcessPageState,
+    tasks: pages::TasksState,
     net_lists: state::NetworkListState,
     perf: state::PerformanceState,
     charts: state::ChartRuntime,
@@ -513,6 +515,7 @@ impl Desktop {
             view_trace: None,
             tray: tray::Flyouts::default(),
             monitors: monitors::Monitors::default(),
+            tasks: pages::TasksState::default(),
             process: state::ProcessPageState {
                 view,
                 sorts,

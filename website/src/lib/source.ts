@@ -272,6 +272,7 @@ const docIconNames = new Set<string>([
   "Shield",
   "ShieldCheck",
   "Tag",
+  "Timer",
   "Terminal",
   "TriangleAlert",
   "Variable",

@@ -248,6 +248,8 @@ fn answer(answer: Answer, given: &Value) -> Result<Entry, Refused> {
         Answer::ProcessWatch => {
             answered::<Option<WatchView>>(answer, given, AppReply::WatchProcess)
         }
+        Answer::TaskOverview => answered(answer, given, AppReply::TaskOverview),
+        Answer::TaskSeries => answered(answer, given, AppReply::TaskSeries),
         Answer::Lockers => answered::<LockReport>(answer, given, AppReply::LockReport),
         Answer::DesktopShell => answered(answer, given, AppReply::DesktopShell),
         Answer::Debugger => answered(answer, given, AppReply::OptionalText),

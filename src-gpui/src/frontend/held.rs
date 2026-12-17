@@ -117,6 +117,8 @@ pub(in crate::frontend) struct Held {
     pub(in crate::frontend) ai_access: Heard<argus_app::automation::AccessStatus>,
     /// The process watch; nothing while no process is watched.
     pub(in crate::frontend) process_watch: Heard<WatchView>,
+    pub(in crate::frontend) task_overview: Heard<argus_app::tasks_timeline::TaskOverview>,
+    pub(in crate::frontend) task_series: Heard<argus_app::tasks_timeline::TaskSeriesView>,
     pub(in crate::frontend) lockers: Heard<LockReport>,
     pub(in crate::frontend) desktop_shell: Heard<Identity>,
     /// The registered debugger; nothing when none is.
@@ -149,6 +151,8 @@ impl Held {
             administrator: Heard::NotYet,
             ai_access: Heard::NotYet,
             process_watch: Heard::NotYet,
+            task_overview: Heard::NotYet,
+            task_series: Heard::NotYet,
             lockers: Heard::NotYet,
             desktop_shell: Heard::NotYet,
             debugger: Heard::NotYet,
@@ -208,6 +212,12 @@ impl Held {
             (Answer::ProcessWatch, AppReply::WatchProcess(told)) => {
                 self.process_watch = told.clone().into();
             }
+            (Answer::TaskOverview, AppReply::TaskOverview(told)) => {
+                self.task_overview = Heard::Told(told.clone());
+            }
+            (Answer::TaskSeries, AppReply::TaskSeries(told)) => {
+                self.task_series = Heard::Told(told.clone());
+            }
             (Answer::Lockers, AppReply::LockReport(told)) => {
                 self.lockers = Heard::Told(told.clone());
             }
@@ -253,6 +263,8 @@ impl Held {
             Answer::Administrator => self.administrator = Heard::NotYet,
             Answer::AiAccess => self.ai_access = Heard::NotYet,
             Answer::ProcessWatch => self.process_watch = Heard::NotYet,
+            Answer::TaskOverview => self.task_overview = Heard::NotYet,
+            Answer::TaskSeries => self.task_series = Heard::NotYet,
             Answer::Lockers => self.lockers = Heard::NotYet,
             Answer::DesktopShell => self.desktop_shell = Heard::NotYet,
             Answer::Debugger => self.debugger = Heard::NotYet,
@@ -286,6 +298,8 @@ impl Held {
             Answer::Administrator => self.administrator.came(),
             Answer::AiAccess => self.ai_access.came(),
             Answer::ProcessWatch => self.process_watch.came(),
+            Answer::TaskOverview => self.task_overview.came(),
+            Answer::TaskSeries => self.task_series.came(),
             Answer::Lockers => self.lockers.came(),
             Answer::DesktopShell => self.desktop_shell.came(),
             Answer::Debugger => self.debugger.came(),

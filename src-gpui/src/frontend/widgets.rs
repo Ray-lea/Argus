@@ -924,6 +924,26 @@ impl Desktop {
         )
     }
 
+    /// An icon-only small button with a localized accessibility name.
+    pub(in crate::frontend) fn btn_small_icon_named(
+        &self,
+        id: impl Into<SharedString>,
+        name: impl Into<SharedString>,
+        glyph: &str,
+        size: f32,
+        tone: Tone,
+    ) -> gpui_kit::base::Button {
+        self.button_face(
+            id.into(),
+            String::new().into(),
+            Some(glyph),
+            tone,
+            true,
+            Some(px(size)),
+        )
+        .accessibility_label(name.into())
+    }
+
     fn button_face(
         &self,
         id: SharedString,
@@ -1231,7 +1251,24 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         self.select_with(
-            id, name, options, selected, disabled, false, false, None, pick, cx,
+            id, name, options, selected, disabled, false, 32., false, None, pick, cx,
+        )
+    }
+
+    /// A 28 px drop-down for compact toolbars, using the same list and
+    /// keyboard behavior as the regular 32 px control.
+    #[allow(clippy::too_many_arguments)]
+    pub(in crate::frontend) fn select_small(
+        &self,
+        id: impl Into<SharedString>,
+        name: impl Into<SharedString>,
+        options: Vec<String>,
+        selected: Option<usize>,
+        pick: impl Fn(&mut Desktop, usize, &mut Window, &mut Context<Desktop>) + 'static,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        self.select_with(
+            id, name, options, selected, false, false, 28., false, None, pick, cx,
         )
     }
 
@@ -1251,7 +1288,7 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         self.select_with(
-            id, name, options, selected, false, false, superseded, None, pick, cx,
+            id, name, options, selected, false, false, 32., superseded, None, pick, cx,
         )
     }
 
@@ -1300,6 +1337,7 @@ impl Desktop {
             selected,
             false,
             false,
+            32.,
             superseded,
             Some(opening),
             pick,
@@ -1321,7 +1359,7 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         self.select_with(
-            id, name, options, selected, false, true, false, None, pick, cx,
+            id, name, options, selected, false, true, 18., false, None, pick, cx,
         )
     }
 
@@ -1334,6 +1372,7 @@ impl Desktop {
         selected: Option<usize>,
         disabled: bool,
         compact: bool,
+        height: f32,
         superseded: bool,
         opening: Option<Handler>,
         pick: impl Fn(&mut Desktop, usize, &mut Window, &mut Context<Desktop>) + 'static,
@@ -1395,7 +1434,7 @@ impl Desktop {
                 if compact {
                     button
                         .min_w_0()
-                        .h(px(18.))
+                        .h(px(height))
                         .ml(px(-4.))
                         .pl(px(4.))
                         .pr(px(2.))
@@ -1412,7 +1451,7 @@ impl Desktop {
                         )
                 } else {
                     button
-                        .h(px(32.))
+                        .h(px(height))
                         .pl(px(11.))
                         .pr(px(10.))
                         .gap(px(10.))
@@ -1423,7 +1462,10 @@ impl Desktop {
                             p.control_face
                         })
                         .text_color(p.ink)
-                        .text_size(theme::font(13.))
+                        .text_size(theme::font(if height <= 28. { 12. } else { 13. }))
+                        .when(height <= 28., |button| {
+                            button.line_height(px(16.)).items_center()
+                        })
                         .active(move |s| s.text_color(p.muted))
                         .child(control_edge(&p))
                         .child(
@@ -1442,7 +1484,7 @@ impl Desktop {
                         )
                 }
             })
-            .child(icon("ChevronDown", p.muted).size(px(12.)))
+            .child(icon("ChevronDown", p.muted).size(px(if height <= 28. { 16. } else { 12. })))
             // The button's border box, which the list lines up with: an absolute
             // child fills the padding box (`on_prepaint` would measure from where
             // its probe sits after the padding), plus the 1 px border.

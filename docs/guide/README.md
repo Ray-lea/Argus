@@ -121,9 +121,10 @@ CPU 温度与功耗的来源可悬停查看；GPU 功耗优先显示瓦数，仅
 | 启动 | Ctrl+4 | 启用或禁用登录时启动的程序，见[启动页](services.md#启动页) |
 | 连接 | Ctrl+5 | TCP / UDP 端点及其所属进程，见[连接页](connections.md) |
 | 历史 | Ctrl+6 | 记录的系统读数与当时占用最高的进程，见[历史](history.md) |
-| 组件 | Ctrl+7 | 托盘图标、悬停卡片、快捷面板与常驻行为，[桌面监控](resident-mode.md#桌面监控)与[任务栏监控](resident-mode.md#任务栏监控)的设置与读数的[阈值](resident-mode.md#阈值)，见[组件页](resident-mode.md#组件页) |
-| 设置 | Ctrl+8 | 见[设置](settings.md) |
-| 关于 | Ctrl+9 | 版本、权限、更新内容、项目主页、许可证与日志，见[关于](#关于) |
+| 任务 | Ctrl+7 | 多个工程软件或 AI 辅助任务的阶段、进程资源与能耗时间轨，见[任务时间轨](tasks.md) |
+| 组件 | Ctrl+8 | 托盘图标、悬停卡片、快捷面板与常驻行为，[桌面监控](resident-mode.md#桌面监控)与[任务栏监控](resident-mode.md#任务栏监控)的设置与读数的[阈值](resident-mode.md#阈值)，见[组件页](resident-mode.md#组件页) |
+| 设置 | Ctrl+9 | 见[设置](settings.md) |
+| 关于 | Ctrl+0 | 版本、权限、更新内容、项目主页、许可证与日志，见[关于](#关于) |
 
 ## 历史
 
@@ -226,7 +227,7 @@ CSV 使用带 BOM 的 UTF-8 编码，可在 Excel 中打开。名称、描述或
 
 | 操作 | 按键 |
 | --- | --- |
-| 切换页面 | Ctrl+1 … Ctrl+9 |
+| 切换页面 | Ctrl+1 … Ctrl+9、Ctrl+0（关于） |
 | 下一个 / 上一个页面 | Ctrl+Tab / Ctrl+Shift+Tab（到末尾后从另一端继续） |
 | 搜索 | Ctrl+F 或 /（当前页无搜索框时转到进程页）；进程页直接键入字母或数字，见[搜索与筛选](processes.md#搜索与筛选) |
 | 运行新任务 | Ctrl+N（输入文字时不生效） |
