@@ -14,12 +14,13 @@ mod smn;
 mod smu;
 mod telemetry;
 
+use crate::platform::locks::{Bus, BusLock};
 use crate::util::Handle;
 use argus_core::hardware::{
     CoreTemperature, CpuMetricKind, CpuSensorSource, CpuSensors, SensorState,
 };
 use std::time::{Duration, Instant};
-use windows::Win32::Foundation::{GENERIC_READ, GENERIC_WRITE, WAIT_ABANDONED, WAIT_OBJECT_0};
+use windows::Win32::Foundation::{GENERIC_READ, GENERIC_WRITE};
 use windows::Win32::Storage::FileSystem::{
     CreateFileW, FILE_ATTRIBUTE_NORMAL, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
     OPEN_EXISTING,
@@ -27,8 +28,7 @@ use windows::Win32::Storage::FileSystem::{
 use windows::Win32::System::IO::DeviceIoControl;
 use windows::Win32::System::SystemInformation::GROUP_AFFINITY;
 use windows::Win32::System::Threading::{
-    CreateMutexW, GetActiveProcessorCount, GetActiveProcessorGroupCount, GetCurrentThread,
-    ReleaseMutex, SetThreadGroupAffinity, WaitForSingleObject,
+    GetActiveProcessorCount, GetActiveProcessorGroupCount, GetCurrentThread, SetThreadGroupAffinity,
 };
 use windows::core::w;
 
@@ -215,22 +215,10 @@ impl Drop for Affinity {
 
 /// Coordinate the SMN selector with other hardware monitors. Skip this
 /// sample's bus access if the mutex is still busy after 20 ms.
-struct PciGuard(Handle);
+struct PciGuard;
 impl PciGuard {
-    fn acquire() -> Option<Self> {
-        let handle = Handle(unsafe { CreateMutexW(None, false, w!(r"Global\Access_PCI")) }.ok()?);
-        matches!(
-            unsafe { WaitForSingleObject(handle.0, 20) },
-            WAIT_OBJECT_0 | WAIT_ABANDONED
-        )
-        .then(|| Self(handle))
-    }
-}
-impl Drop for PciGuard {
-    fn drop(&mut self) {
-        unsafe {
-            let _ = ReleaseMutex(self.0.0);
-        }
+    fn acquire() -> Option<BusLock> {
+        BusLock::acquire(Bus::Pci, Duration::from_millis(20))
     }
 }
 

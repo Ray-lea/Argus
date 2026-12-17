@@ -3,34 +3,18 @@
 use std::time::{Duration, Instant};
 
 use argus_core::hardware::{BoardMetric, BoardMetricKind as Kind, CpuFanReading, CpuSensors};
-use windows::Win32::Foundation::{WAIT_ABANDONED, WAIT_OBJECT_0};
-use windows::Win32::System::Threading::{CreateMutexW, ReleaseMutex, WaitForSingleObject};
 use windows::core::{PCWSTR, w};
 
 use super::Module;
-use crate::util::Handle;
+use crate::platform::locks::{Bus, BusLock};
 
 const BLOB: &[u8] = include_bytes!("../../../vendor/pawnio/LpcIO.bin");
 const FAN_REGISTERS: [u16; 7] = [0x4b0, 0x4b2, 0x4b4, 0x4b6, 0x4b8, 0x4ba, 0x4cc];
 
-struct IsaGuard(Handle);
+struct IsaGuard;
 impl IsaGuard {
-    fn acquire() -> Option<Self> {
-        let handle = Handle(
-            unsafe { CreateMutexW(None, false, w!(r"Global\Access_ISABUS.HTP.Method")) }.ok()?,
-        );
-        matches!(
-            unsafe { WaitForSingleObject(handle.0, 20) },
-            WAIT_OBJECT_0 | WAIT_ABANDONED
-        )
-        .then(|| Self(handle))
-    }
-}
-impl Drop for IsaGuard {
-    fn drop(&mut self) {
-        unsafe {
-            let _ = ReleaseMutex(self.0.0);
-        }
+    fn acquire() -> Option<BusLock> {
+        BusLock::acquire(Bus::IsaSuperIo, Duration::from_millis(20))
     }
 }
 
