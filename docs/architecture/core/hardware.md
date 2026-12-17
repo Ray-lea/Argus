@@ -100,7 +100,7 @@ CPU 基准速度经 `NtPowerInformation` 读取各活跃处理器组的 `MaxMhz`
 
 ## 内存控制器
 
-内存详情通过 [MemorySnapshot](../privileged-service.md#内存传感器) 请求当前时序与温度。控制器的硬件编号、温度传感器的总线地址和 SMBIOS 插槽名称分别保留。单插槽 x64 平台按处理器家族、型号和固件报告的内存代际选择布局。具体组合见 [Intel 适配表](../../../crates/argus-service/src/sensors/cpu/memory/intel.rs)和 [AMD 适配表](../../../crates/argus-service/src/sensors/cpu/memory/amd.rs)。
+内核传感器开启后，采样器通过 [MemorySnapshot](../privileged-service.md#内存传感器) 定期获取当前时序与温度，内存详情直接显示最近的有效快照。控制器的硬件编号、温度传感器的总线地址和 SMBIOS 插槽名称分别保留。单插槽 x64 平台按处理器家族、型号和固件报告的内存代际选择布局。具体组合见 [Intel 适配表](../../../crates/argus-service/src/sensors/cpu/memory/intel.rs)和 [AMD 适配表](../../../crates/argus-service/src/sensors/cpu/memory/amd.rs)。
 
 | 控制器 | 读取方式与字段 |
 | --- | --- |
@@ -226,7 +226,7 @@ IGCL 的温度、频率、电压及芯片能量不依赖电源域枚举。各项
 
 `nvml.rs` 读取 NVIDIA 板卡功耗、功耗上限及可选的 GPU 核心利用率。它只从 System32 加载驱动附带的 `nvml.dll`，按 PCI 位置匹配，不支持或无效的读数不参与补充。
 
-GPU 详情通过适配器的 `GpuInfo::request_details` 为下一轮采样请求扩展字段。AMD 与 Intel 复用现有遥测响应。NVML 在显卡允许读取时随常规采样查询平均与瞬时功耗，切换页面时继续记录两条实时曲线。显存温度、频率策略和链路信息按需查询。各字段单独校验返回码与值类型。
+GPU 详情直接使用常规采样结果，切换页面时继续更新。AMD 与 Intel 复用现有遥测响应。显卡电源状态允许读取时，NVML 将显存温度、平均功耗和瞬时功耗合并为一次查询，同一轮读取频率策略、链路代际、宽度和重放次数。各字段单独校验返回码与值类型。
 
 PCIe 收发查询会等待驱动的观测窗口。每块显卡按需建立独立线程，最多同时处理一个请求，发起间隔至少 2 秒，读取前复核设备仍处于 D0。采样线程只取已经到达的结果，超过 6 秒的读数失效，断电或重新枚举时丢弃旧请求和缓存。
 
