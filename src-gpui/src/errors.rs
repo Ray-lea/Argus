@@ -167,32 +167,28 @@ pub(crate) fn format_service_issue(issue: &ServiceIssue) -> String {
     match issue {
         ServiceIssue::Busy => tr!("service.busy"),
         ServiceIssue::UnsafePath {
-            reason,
-            item,
+            reason: Some(reason),
+            item: Some(item),
             path: Some(path),
             ..
-        } if reason.is_some() && item.is_some() => {
-            let reason = reason.unwrap();
-            let item = item.unwrap();
-            match (item, reason) {
-                (true, UnsafeReason::Writable) => {
-                    tr!("service.unsafePathItemWritable", path = path)
-                }
-                (true, UnsafeReason::Owner) => tr!("service.unsafePathItemOwner", path = path),
-                (true, UnsafeReason::ReparsePoint) => {
-                    tr!("service.unsafePathItemLink", path = path)
-                }
-                (true, UnsafeReason::Permissions) => {
-                    tr!("service.unsafePathItemPermissions", path = path)
-                }
-                (false, UnsafeReason::Writable) => tr!("service.unsafePathWritable", path = path),
-                (false, UnsafeReason::Owner) => tr!("service.unsafePathOwner", path = path),
-                (false, UnsafeReason::ReparsePoint) => tr!("service.unsafePathLink", path = path),
-                (false, UnsafeReason::Permissions) => {
-                    tr!("service.unsafePathPermissions", path = path)
-                }
+        } => match (*item, *reason) {
+            (true, UnsafeReason::Writable) => {
+                tr!("service.unsafePathItemWritable", path = path)
             }
-        }
+            (true, UnsafeReason::Owner) => tr!("service.unsafePathItemOwner", path = path),
+            (true, UnsafeReason::ReparsePoint) => {
+                tr!("service.unsafePathItemLink", path = path)
+            }
+            (true, UnsafeReason::Permissions) => {
+                tr!("service.unsafePathItemPermissions", path = path)
+            }
+            (false, UnsafeReason::Writable) => tr!("service.unsafePathWritable", path = path),
+            (false, UnsafeReason::Owner) => tr!("service.unsafePathOwner", path = path),
+            (false, UnsafeReason::ReparsePoint) => tr!("service.unsafePathLink", path = path),
+            (false, UnsafeReason::Permissions) => {
+                tr!("service.unsafePathPermissions", path = path)
+            }
+        },
         ServiceIssue::UnsafePath { .. } => tr!("service.unsafePath"),
         ServiceIssue::OtherOwner => tr!("service.otherOwner"),
         ServiceIssue::Incompatible => tr!("service.incompatible"),

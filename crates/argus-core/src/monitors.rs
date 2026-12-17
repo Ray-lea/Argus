@@ -724,7 +724,8 @@ pub const TASKBAR_FONT_WEIGHTS: [u16; 2] = [0, 700];
 
 /// Parses `#RRGGBB` or `RRGGBB` into `[r, g, b]`.
 pub fn parse_hex_color(text: &str) -> Option<[u8; 3]> {
-    let raw = text.trim().strip_prefix('#').unwrap_or(text.trim());
+    let trimmed = text.trim();
+    let raw = trimmed.strip_prefix('#').unwrap_or(trimmed);
     if raw.len() != 6 || !raw.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }
@@ -734,12 +735,9 @@ pub fn parse_hex_color(text: &str) -> Option<[u8; 3]> {
     Some([r, g, b])
 }
 
-/// Normalizes a `#RRGGBB` color string, returning empty string when invalid.
-pub fn normalize_hex_color(text: &str) -> String {
-    match parse_hex_color(text) {
-        Some([r, g, b]) => format!("#{r:02X}{g:02X}{b:02X}"),
-        None => String::new(),
-    }
+/// Normalizes a `#RRGGBB` color string, returning `None` when invalid.
+pub fn normalize_hex_color(text: &str) -> Option<String> {
+    parse_hex_color(text).map(|[r, g, b]| format!("#{r:02X}{g:02X}{b:02X}"))
 }
 
 /// The taskbar monitor: live readings on the primary display's taskbar.

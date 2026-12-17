@@ -19,7 +19,9 @@ use argus_core::app_windows::WindowAction;
 #[cfg(windows)]
 use argus_core::connections;
 use argus_core::connections::Connection;
-use argus_core::details::{self, ProcessDetails};
+#[cfg(windows)]
+use argus_core::details;
+use argus_core::details::ProcessDetails;
 #[cfg(windows)]
 use argus_core::filelock;
 use argus_core::filelock::LockReport;
@@ -206,7 +208,6 @@ pub fn process_details_instance(
     #[cfg(not(windows))]
     {
         let _ = (pid, create_time, path);
-        let _ = details::ProcessDetails::default();
         ProcessDetails::default()
     }
 }

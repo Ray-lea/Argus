@@ -118,12 +118,8 @@ impl DesktopMonitorPatch {
             monitor.value_color_mode = mode;
         }
         if let Some(color) = self.value_color {
-            let norm = normalize_hex_color(&color);
-            monitor.value_color = if norm.is_empty() {
-                DEFAULT_VALUE_COLOR.to_owned()
-            } else {
-                norm
-            };
+            monitor.value_color =
+                normalize_hex_color(&color).unwrap_or_else(|| DEFAULT_VALUE_COLOR.to_owned());
         }
         if let Some(opacity) = self.opacity {
             monitor.opacity = opacity;
@@ -303,23 +299,15 @@ impl TaskbarMonitorPatch {
             monitor.label_color_mode = mode;
         }
         if let Some(color) = self.label_color {
-            let norm = normalize_hex_color(&color);
-            monitor.label_color = if norm.is_empty() {
-                DEFAULT_LABEL_COLOR.to_owned()
-            } else {
-                norm
-            };
+            monitor.label_color =
+                normalize_hex_color(&color).unwrap_or_else(|| DEFAULT_LABEL_COLOR.to_owned());
         }
         if let Some(mode) = self.value_color_mode {
             monitor.value_color_mode = mode;
         }
         if let Some(color) = self.value_color {
-            let norm = normalize_hex_color(&color);
-            monitor.value_color = if norm.is_empty() {
-                DEFAULT_VALUE_COLOR.to_owned()
-            } else {
-                norm
-            };
+            monitor.value_color =
+                normalize_hex_color(&color).unwrap_or_else(|| DEFAULT_VALUE_COLOR.to_owned());
         }
         if let Some(opacity) = self.opacity {
             monitor.opacity = opacity;
@@ -328,7 +316,7 @@ impl TaskbarMonitorPatch {
             monitor.display = display;
         }
         if let Some(format) = self.format {
-            monitor.format = format.sanitized();
+            monitor.format = format;
         }
         if let Some(names) = self.names {
             monitor.names = taskbar_names(&names);

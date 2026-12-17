@@ -415,13 +415,9 @@ pub(in crate::frontend) fn focus_ring(color: Hsla, border: Pixels) -> Div {
 /// How a single-line text box draws itself.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(in crate::frontend) enum Field {
-    /// `.input`: 32 px, the control face in a 1 px stroke with a stronger
-    /// bottom edge; focused, the bottom becomes a 2 px accent line.
+    /// 32 px high, the control face in a 1 px stroke with a stronger bottom
+    /// edge; focused, the bottom becomes a 2 px accent line.
     Boxed,
-    /// The run dialog's command box (`.new-task-input > input`): 36 px with no
-    /// face of its own; focused, the 2 px accent ring of `:focus-visible`.
-    #[allow(dead_code)]
-    Bare,
 }
 
 /// A text box's placeholder (`::placeholder`): `--ink-3` in the interface
@@ -844,23 +840,19 @@ impl Desktop {
         let state = state.read(cx);
         let focused = enabled && state.focus_handle(cx).is_focused(window);
         let empty = state.value().is_empty();
-        let (height, pad) = match field {
-            Field::Boxed => (px(32.), px(10.)),
-            Field::Bare => (px(36.), px(11.)),
-        };
+        let Field::Boxed = field;
+        let (height, pad) = (px(32.), px(10.));
         let face = div()
             .relative()
             .size_full()
             .px(pad)
             .flex()
             .items_center()
-            .when(field == Field::Boxed, |d| {
-                d.border_1()
-                    .border_color(p.stroke)
-                    .rounded(px(4.))
-                    .bg(p.control_face)
-                    .when(!focused, |d| d.child(control_edge(&p)))
-            })
+            .border_1()
+            .border_color(p.stroke)
+            .rounded(px(4.))
+            .bg(p.control_face)
+            .when(!focused, |d| d.child(control_edge(&p)))
             .when(empty, |d| {
                 d.child(placeholder(placeholder_text.clone(), pad, pad, &p))
             })
@@ -872,12 +864,11 @@ impl Desktop {
                     .text_size(theme::font(13.))
                     .aria_label(placeholder_text),
             );
-        div().relative().h(height).child(face).when(focused, |d| {
-            d.child(match field {
-                Field::Boxed => accent_edge(p.accent, px(2.)),
-                Field::Bare => focus_ring(p.accent, px(0.)),
-            })
-        })
+        div()
+            .relative()
+            .h(height)
+            .child(face)
+            .when(focused, |d| d.child(accent_edge(p.accent, px(2.))))
     }
 
     /// A Fluent button (`.btn`): 32 px, 1 px stroke with a stronger bottom

@@ -141,11 +141,7 @@ pub(super) fn encode_v6_sys_raw(
                 && low_c.to_bits() == high_c.to_bits()
                 && sum.to_bits() == mul_sum.to_bits()
             {
-                if prev_val.is_finite()
-                    && low_c.to_bits() == prev_val.to_bits()
-                    && b.n == 12
-                    && (prev_val * 12.0).is_finite()
-                {
+                if b.n == 12 && low_c.to_bits() == prev_val.to_bits() {
                     mode_stream.push(2);
                 } else {
                     push_mode_n(&mut val_stream, 3);
