@@ -359,7 +359,7 @@
     "unavailable": "Keine Datenträgerdetails.",
     "held": {
       "title": "Automatisches Lesen angehalten",
-      "reason": "Argus wurde beim letzten Auslesen der Datenträgerdetails unerwartet beendet. Das automatische Auslesen ist pausiert und kann manuell wiederholt werden.",
+      "reason": "Argus wurde während oder kurz nach dem letzten Auslesen unerwartet beendet. Falls Windows dabei abgestürzt ist, kann ein neuer Versuch erneut einen Absturz auslösen. Das automatische Auslesen wird fortgesetzt, wenn Argus danach 2 Minuten lang normal läuft.",
       "read": "Trotzdem lesen"
     },
     "openFailed": "Dieser Datenträger konnte nicht geöffnet werden.",

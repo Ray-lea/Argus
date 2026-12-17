@@ -9,7 +9,7 @@
   "tray": {
     "icon": {
       "title": "Icône de la zone de notification",
-      "desc": "Les styles autres que l’icône d’application reflètent l’utilisation du CPU en direct ; les couleurs se règlent dans « Seuils » (« Coureur » suit la mémoire).",
+      "desc": "Tous les styles sauf l’icône de l’application reflètent l’utilisation du CPU en direct. Tendance, Part et Chiffre changent de couleur selon l’utilisation du CPU dans « Seuils » ; la couleur de Coureur indique la mémoire utilisée : ambre à partir de 70 %, rouge à partir de 90 %.",
       "logo": "Icône de l’application",
       "load": "Tendance",
       "share": "Part",
@@ -40,7 +40,7 @@
       "title": "Masquer l’icône de la zone de notification ?",
       "confirm": "Masquer l’icône",
       "body": "Une fois masquée, relancez Argus pour rouvrir la fenêtre. L’échantillonnage et les règles continuent en arrière-plan.",
-      "toast": "Icône masquée. L’échantillonnage et les règles continuent ; vous pouvez la réafficher à tout moment dans Composants."
+      "toast": "Icône masquée. Vous pouvez la réafficher à tout moment dans Composants."
     }
   },
   "metrics": {
@@ -467,7 +467,7 @@
   },
   "thresholds": {
     "title": "Élevé et critique",
-    "desc": "Partagé entre le moniteur de bureau, la barre des tâches et l’icône de zone de notification. Passe à l’ambre à « Élevé » et au rouge à « Critique » ; « Maintien » définit le délai avant changement.",
+    "desc": "Communs au moniteur de bureau et à celui de la barre des tâches ; l’icône de la zone de notification suit la ligne Utilisation du CPU, sauf Coureur. Les valeurs passent à l’ambre à « Élevé » et au rouge à « Critique » ; « Durée » fixe le temps de dépassement avant le changement de couleur.",
     "reading": "Mesure",
     "now": "Actuel",
     "high": "Élevé",

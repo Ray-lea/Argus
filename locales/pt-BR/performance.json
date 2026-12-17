@@ -360,7 +360,7 @@
     "unavailable": "Nenhum detalhe do disco disponível.",
     "held": {
       "title": "Leitura automática pausada",
-      "reason": "O Argus foi encerrado inesperadamente durante a última leitura de detalhes do disco; a leitura automática foi pausada e você pode tentar manualmente.",
+      "reason": "O Argus foi fechado inesperadamente durante ou logo após a última leitura. Se o Windows travou naquele momento, tentar novamente pode reproduzir o problema. A leitura automática é retomada após o Argus funcionar normalmente por 2 minutos depois da leitura.",
       "read": "Ler mesmo assim"
     },
     "performanceUnavailable": "Os contadores de desempenho do disco estão temporariamente indisponíveis.",

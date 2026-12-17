@@ -215,7 +215,7 @@
     "registryCallFailed": "{api} failed: {error}",
     "refused": {
       "withCause": "{error}. {cause}",
-      "blocked": "The change was blocked by system policy or security software registry protection. Allow it in your security software's block log and try again",
+      "blocked": "The registry access check passed, but the change was refused, possibly by security software registry protection or system policy. Allow it in the block log and try again; if there is no matching record, provide the Argus diagnostic log",
       "permissions": "The registry access check failed; the current token wasn't granted the access required by this call"
     },
     "notAllowed": "This operation isn't allowed in the current state; refresh and try again",
@@ -287,7 +287,7 @@
     "standardAccount": "This account has no administrator identity, so automatic administrator startup is unavailable. The privileged service can perform supported administrative actions.",
     "fallback": "Automatic administrator startup did not finish. Argus is running with standard permissions. Repair authorization in Settings.",
     "notReady": "Administrator startup authorization is not ready.",
-    "taskRejected": "Windows Task Scheduler could not create the administrator launch task, likely blocked by security software. Allow it in your security software's block log and try again.",
+    "taskRejected": "Windows Task Scheduler could not create the administrator launch task, possibly because security software blocked it. Allow it in the block log and try again; if there is no matching record, provide the Argus diagnostic log.",
     "revokedRestartFailed": "Administrator startup authorization was revoked. This process still has administrator permissions; exit and reopen Argus to run with standard permissions."
   },
   "security": {

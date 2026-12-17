@@ -216,7 +216,7 @@
     "registryCallFailed": "Échec de {api} : {error}",
     "refused": {
       "withCause": "{error}. {cause}",
-      "blocked": "La modification a été bloquée par une stratégie système ou par la protection du registre d’un logiciel de sécurité. Autorisez-la dans le journal de blocage puis réessayez",
+      "blocked": "La vérification de l’accès au registre a réussi, mais la modification a été refusée, peut-être par la protection du registre d’un logiciel de sécurité ou par une stratégie système. Autorisez-la dans le journal de blocage puis réessayez ; si aucun enregistrement ne correspond, fournissez le journal de diagnostic Argus",
       "permissions": "La vérification de l’accès au registre a échoué ; le jeton actuel n’a pas obtenu l’accès requis par cet appel"
     },
     "notAllowed": "Cette opération n’est pas autorisée dans l’état actuel ; actualisez et réessayez",
@@ -288,7 +288,7 @@
     "standardAccount": "Ce compte n’a pas d’identité d’administrateur, le démarrage automatique de l’administrateur n’est donc pas disponible. Le service privilégié peut effectuer des actions administratives prises en charge.",
     "fallback": "Le démarrage automatique en tant qu’administrateur n’a pas abouti. Argus fonctionne avec des droits standard. Utilisez « Réparer l’autorisation » dans Paramètres.",
     "notReady": "L’autorisation de démarrage de l’administrateur n’est pas prête.",
-    "taskRejected": "Le Planificateur de tâches Windows n’a pas pu créer la tâche de lancement administrateur, probablement bloquée par un logiciel de sécurité. Autorisez-la dans le journal de blocage puis réessayez.",
+    "taskRejected": "Le Planificateur de tâches Windows n’a pas pu créer la tâche de lancement administrateur, peut-être bloquée par un logiciel de sécurité. Autorisez-la dans le journal de blocage puis réessayez ; si aucun enregistrement ne correspond, fournissez le journal de diagnostic Argus.",
     "revokedRestartFailed": "L’autorisation de démarrage en tant qu’administrateur a été révoquée. Ce processus conserve ses droits d’administrateur ; quittez puis rouvrez Argus pour l’exécuter avec des droits standard."
   },
   "security": {

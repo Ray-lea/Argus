@@ -363,7 +363,7 @@
     "unavailable": "No hay detalles del disco.",
     "held": {
       "title": "Lectura automática en pausa",
-      "reason": "Argus se cerró inesperadamente durante la última lectura de detalles del disco, por lo que la lectura automática está en pausa; puede reintentarlo manualmente.",
+      "reason": "Argus se cerró de forma inesperada durante la última lectura o poco después. Si Windows sufrió un bloqueo, podría volver a ocurrir al reintentar. La lectura automática se reanuda si Argus funciona con normalidad durante 2 minutos tras la lectura.",
       "read": "Leer de todos modos"
     },
     "openFailed": "Este disco no se pudo abrir.",

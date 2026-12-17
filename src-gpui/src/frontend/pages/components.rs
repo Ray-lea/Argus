@@ -23,7 +23,7 @@ use crate::frontend::monitors::{
 use crate::frontend::reorder::{Flow, Lift, Lifted, Unseen};
 use crate::frontend::shift;
 use crate::frontend::state::ColorTarget;
-use crate::frontend::widgets::{ToastKind, Tone};
+use crate::frontend::widgets::Tone;
 use crate::settings::{
     DeskLayout, DeskStyle, MONITOR_OPACITIES, Metric, Reading, TaskbarStyle, TrayIcon, TrayMenu,
     TrayPatch,
@@ -263,8 +263,9 @@ impl Desktop {
 
     /// Whether the tray icon shows, its look, its hover card, what a right
     /// click opens, and how Argus stays in the tray. Hiding the icon asks
-    /// first (`hideTray`); while it is hidden the settings that go with it
-    /// fold away.
+    /// first (`hideTray`) only when nothing but starting Argus again would
+    /// open the window; while it is hidden the settings that go with it fold
+    /// away.
     fn tray_cards(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Vec<SectionCard> {
         let settings = &self.held.settings;
         let (visible, look, menu, card, close) = (
@@ -301,14 +302,12 @@ impl Desktop {
                             ..TrayPatch::default()
                         }),
                         Some(Answer::Settings),
-                        crate::app_command::RequestMeta::default(),
+                        crate::app_command::RequestMeta {
+                            tray_hidden: true,
+                            ..Default::default()
+                        },
                         window,
                         cx,
-                    );
-                    this.notify_toast_for(
-                        ToastKind::Info,
-                        label("components.tray.hide.toast"),
-                        4500,
                     );
                 }
             },

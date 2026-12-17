@@ -9,7 +9,7 @@
   "tray": {
     "icon": {
       "title": "Tray icon",
-      "desc": "Styles other than App icon reflect live CPU usage; color rules can be adjusted in Thresholds (Runner colors by memory usage).",
+      "desc": "Every style except App icon shows live CPU usage. Trend, Share and Number change color by the CPU usage row in Thresholds; Runner's color shows memory use: amber from 70%, red from 90%.",
       "logo": "App icon",
       "load": "Trend",
       "share": "Share",
@@ -40,7 +40,7 @@
       "title": "Hide the tray icon?",
       "confirm": "Hide icon",
       "body": "Once hidden, reopen the window by launching Argus again. Background sampling and rules continue running as usual.",
-      "toast": "Tray icon hidden. Background sampling and rules keep running; you can show it again anytime on the Components page."
+      "toast": "Tray icon hidden. You can show it again anytime on the Components page."
     }
   },
   "metrics": {
@@ -463,7 +463,7 @@
   },
   "thresholds": {
     "title": "High and critical",
-    "desc": "Shared by desktop monitor, taskbar monitor and tray icon. Turns amber at High and red at Critical; Hold sets how long a reading must stay above the limit.",
+    "desc": "Shared by the desktop and taskbar monitors; the tray icon follows the CPU usage row, except Runner. Values turn amber at High and red at Critical; Hold sets how long a value must stay past the threshold first.",
     "reading": "Reading",
     "now": "Now",
     "high": "High",

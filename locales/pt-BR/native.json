@@ -216,7 +216,7 @@
     "registryCallFailed": "Falha na chamada {api}: {error}",
     "refused": {
       "withCause": "{error}. {cause}",
-      "blocked": "A alteração foi bloqueada por política do sistema ou pela proteção do registro do software de segurança. Permita a ação no registro de bloqueios e tente novamente",
+      "blocked": "A verificação de acesso ao Registro foi aprovada, mas a alteração foi recusada, possivelmente pela proteção do Registro do software de segurança ou por uma política do sistema. Permita a ação no registro de bloqueios e tente novamente; se não houver registro correspondente, forneça o log de diagnóstico do Argus",
       "permissions": "A verificação de acesso ao Registro falhou; o token atual não recebeu o acesso exigido por esta chamada"
     },
     "notAllowed": "Esta operação não é permitida no estado atual; atualize e tente novamente",
@@ -288,7 +288,7 @@
     "standardAccount": "Esta conta não tem privilégios de administrador, portanto a inicialização automática como administrador não está disponível. O serviço privilegiado pode executar as ações administrativas suportadas.",
     "fallback": "A inicialização automática como administrador não foi concluída. O Argus está em execução com permissões de usuário padrão. Repare a autorização em Configurações.",
     "notReady": "A autorização de inicialização como administrador não está pronta.",
-    "taskRejected": "O Agendador de Tarefas do Windows não pôde criar a tarefa de inicialização como administrador, possivelmente bloqueada pelo software de segurança. Permita-a no registro de bloqueios e tente novamente.",
+    "taskRejected": "O Agendador de Tarefas do Windows não pôde criar a tarefa de inicialização como administrador, possivelmente bloqueada pelo software de segurança. Permita-a no registro de bloqueios e tente novamente; se não houver registro correspondente, forneça o log de diagnóstico do Argus.",
     "revokedRestartFailed": "A autorização de inicialização como administrador foi revogada. Este processo ainda está sendo executado com privilégios de administrador; feche e abra o Argus novamente para executá-lo com permissões de usuário padrão."
   },
   "security": {

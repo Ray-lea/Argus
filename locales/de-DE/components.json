@@ -9,7 +9,7 @@
   "tray": {
     "icon": {
       "title": "Symbol im Infobereich",
-      "desc": "Alle Stile außer dem App-Symbol zeigen die aktuelle CPU-Auslastung; Farbregeln lassen sich unter „Schwellenwerte“ anpassen („Läufer“ färbt sich nach Speicher).",
+      "desc": "Alle Stile außer dem App-Symbol zeigen die aktuelle CPU-Auslastung. Verlauf, Anteil und Zahl wechseln die Farbe nach der CPU-Auslastung unter „Schwellenwerte“; die Farbe von Läufer zeigt die Speicherauslastung: ab 70 % bernsteinfarben, ab 90 % rot.",
       "logo": "App-Symbol",
       "load": "Verlauf",
       "share": "Anteil",
@@ -40,7 +40,7 @@
       "title": "Symbol im Infobereich ausblenden?",
       "confirm": "Symbol ausblenden",
       "body": "Nach dem Ausblenden lässt sich das Fenster nur durch erneutes Starten von Argus öffnen. Datenerfassung und Regeln laufen im Hintergrund weiter.",
-      "toast": "Tray-Symbol ausgeblendet. Datenerfassung und Regeln laufen weiter; das Symbol lässt sich unter „Komponenten“ jederzeit wieder einblenden."
+      "toast": "Tray-Symbol ausgeblendet. Es lässt sich unter „Komponenten“ jederzeit wieder einblenden."
     }
   },
   "metrics": {
@@ -463,7 +463,7 @@
   },
   "thresholds": {
     "title": "Hoch und kritisch",
-    "desc": "Gilt für Desktop-, Taskleistenmonitor und Tray-Symbol. Ab „Hoch“ bernsteinfarben, ab „Kritisch“ rot; „Halten“ legt die Dauer vor dem Farbwechsel fest.",
+    "desc": "Gilt für Desktop- und Taskleistenanzeige; das Infobereichssymbol folgt der Zeile CPU-Auslastung, ausgenommen Läufer. Ab „Hoch“ bernsteinfarben, ab „Kritisch“ rot; „Dauer“ legt fest, wie lange der Schwellenwert bis zum Farbwechsel überschritten sein muss.",
     "reading": "Messwert",
     "now": "Aktuell",
     "high": "Hoch",

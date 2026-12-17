@@ -104,7 +104,7 @@
   },
   "portable": {
     "title": "Dies ist die portable Version",
-    "body": "Die portable Version unterstützt keine In-App-Updates, Verknüpfungen oder automatischen Dienstupdates. Für den Alltag wird das Installationsprogramm empfohlen (Einstellungen und Verlauf bleiben erhalten).",
+    "body": "Die portable Version bietet keine In-App-Updates, keine Startmenüverknüpfung und keinen Deinstallationseintrag und aktualisiert den Dienst nicht automatisch. Für den Alltag wird die installierte Version empfohlen (Einstellungen und Verlauf bleiben erhalten).",
     "website": "Von der Website herunterladen",
     "github": "Von GitHub herunterladen"
   },

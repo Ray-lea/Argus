@@ -9,7 +9,7 @@
   "tray": {
     "icon": {
       "title": "Ícone da bandeja",
-      "desc": "Os estilos além do ícone do app refletem o uso de CPU em tempo real; as cores podem ser ajustadas em “Limites” (“Corrida” muda de cor pela memória).",
+      "desc": "Todos os estilos, exceto o ícone do aplicativo, mostram o uso da CPU em tempo real. Tendência, Distribuição e Número mudam de cor conforme o uso da CPU em “Limites”; a cor de Corrida indica o uso de memória: âmbar a partir de 70%, vermelho a partir de 90%.",
       "logo": "Ícone do aplicativo",
       "load": "Tendência",
       "share": "Distribuição",
@@ -40,7 +40,7 @@
       "title": "Ocultar o ícone da bandeja?",
       "confirm": "Ocultar ícone",
       "body": "Ao ocultar, abra a janela iniciando o Argus novamente. A amostragem e as regras continuam rodando em segundo plano.",
-      "toast": "Ícone da bandeja oculto. A amostragem e as regras continuam ativas; você pode exibi-lo novamente na página Componentes."
+      "toast": "Ícone da bandeja oculto. Você pode exibi-lo novamente a qualquer momento na página Componentes."
     }
   },
   "metrics": {
@@ -467,7 +467,7 @@
   },
   "thresholds": {
     "title": "Alto e crítico",
-    "desc": "Compartilhado pelo monitor da área de trabalho, barra de tarefas e ícone da bandeja. Fica âmbar em “Alto” e vermelho em “Crítico”; “Manter” define o tempo acima do limite.",
+    "desc": "Compartilhados pelo monitor da área de trabalho e pelo da barra de tarefas; o ícone da bandeja segue a linha de utilização da CPU, exceto Corrida. Os valores ficam âmbar em “Alto” e vermelhos em “Crítico”; “Duração” define por quanto tempo o limite deve ser ultrapassado antes da mudança.",
     "reading": "Leitura",
     "now": "Atual",
     "high": "Alto",

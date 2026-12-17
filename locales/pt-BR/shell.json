@@ -105,7 +105,7 @@
   },
   "portable": {
     "title": "Esta é a versão portátil",
-    "body": "A versão portátil não tem atualizações no app, atalhos nem atualização automática do serviço. Recomenda-se a versão instalada para uso diário (configurações e histórico são mantidos).",
+    "body": "A versão portátil não tem atualizações no app, atalho no menu Iniciar nem entrada de desinstalação, e não atualiza o serviço automaticamente. Recomenda-se a versão instalada para uso diário (configurações e histórico são mantidos).",
     "website": "Baixar pelo site",
     "github": "Baixar pelo GitHub"
   },

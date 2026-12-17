@@ -104,7 +104,7 @@
   },
   "portable": {
     "title": "This is the portable version",
-    "body": "The portable build lacks in-app updates, shortcuts and automatic service updates. The installer is recommended for daily use (your settings and history are preserved).",
+    "body": "The portable build has no in-app updates, no Start menu shortcut or uninstall entry, and doesn't update the service automatically. The installed version is recommended for daily use (your settings and history are preserved).",
     "website": "Download from the website",
     "github": "Download from GitHub"
   },

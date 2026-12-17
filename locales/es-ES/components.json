@@ -9,7 +9,7 @@
   "tray": {
     "icon": {
       "title": "Icono de la bandeja",
-      "desc": "Los estilos distintos del icono de la app muestran el uso de CPU en tiempo real; los colores se ajustan en «Umbrales» («Corredor» usa la memoria).",
+      "desc": "Todos los estilos salvo el icono de la aplicación muestran el uso de CPU en tiempo real. Tendencia, Proporción y Cifra cambian de color según el uso de CPU en «Umbrales»; el color de Corredor indica el uso de memoria: ámbar a partir del 70 % y rojo a partir del 90 %.",
       "logo": "Icono de la aplicación",
       "load": "Tendencia",
       "share": "Proporción",
@@ -40,7 +40,7 @@
       "title": "¿Ocultar el icono de la bandeja?",
       "confirm": "Ocultar icono",
       "body": "Al ocultarlo, deberá volver a iniciar Argus para abrir la ventana. El muestreo y las reglas seguirán ejecutándose en segundo plano.",
-      "toast": "Icono de bandeja oculto. El muestreo y las reglas siguen activos; puede volver a mostrarlo en cualquier momento en Componentes."
+      "toast": "Icono de bandeja oculto. Puede volver a mostrarlo en cualquier momento en Componentes."
     }
   },
   "metrics": {
@@ -467,7 +467,7 @@
   },
   "thresholds": {
     "title": "Alto y crítico",
-    "desc": "Compartido entre el monitor de escritorio, barra de tareas e icono de bandeja. Cambia a ámbar en «Alto» y a rojo en «Crítico»; «Mantener» indica cuánto tiempo debe superarse.",
+    "desc": "Compartidos por el monitor de escritorio y el de la barra de tareas; el icono de la bandeja sigue la fila de uso de CPU, salvo Corredor. Los valores se vuelven ámbar en «Alto» y rojos en «Crítico»; «Duración» indica cuánto tiempo deben superar el umbral antes del cambio.",
     "reading": "Lectura",
     "now": "Actual",
     "high": "Alto",

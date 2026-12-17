@@ -215,7 +215,7 @@
     "incompatible": "Clique em “Atualizar serviço” para instalar a versão compatível com o Argus e conectar-se.",
     "install": {
       "title": "Ativar o serviço privilegiado?",
-      "body": "O serviço em segundo plano inicia com o Windows, permitindo que sua conta atual gerencie processos do sistema, serviços e conexões de rede, além de coletar dados SMART, tráfego por processo e sensores do kernel sem novas solicitações de permissão.\n\nOutros programas nesta conta também podem chamar o serviço, concedendo parte dos direitos de administrador; instale apenas em uma conta pessoal. A instalação exige permissão de administrador e pode ser desinstalada a qualquer momento em Configurações.",
+      "body": "O serviço em segundo plano inicia com o Windows e permite que a conta atual do Windows, sem pedir permissão novamente, possa:\n· encerrar, suspender ou retomar processos de qualquer usuário (exceto processos críticos do sistema) e alterar sua prioridade, núcleos da CPU e modo de eficiência;\n· iniciar, parar e excluir qualquer serviço do Windows e alterar seu tipo de inicialização, incluindo serviços de software de segurança e do Windows Update;\n· encerrar qualquer conexão IPv4 TCP e consultar arquivos em uso, tráfego de rede e leituras e gravações em disco de todos os processos;\n· consultar, somente para leitura, dados SMART dos discos e dos sensores do kernel.\n\nOutros programas nesta conta também podem chamar o serviço, concedendo parte dos direitos de administrador; instale apenas em uma conta pessoal. A instalação exige permissão de administrador e pode ser desinstalada a qualquer momento em Configurações.",
       "action": "Instalar e ativar"
     },
     "uninstall": {
@@ -771,7 +771,7 @@
   "transfer": {
     "title": "Arquivo de configuração",
     "desc": "Exporta as configurações e preferências da interface para um arquivo para importar em outro computador ou após reinstalar. O Argus será reiniciado após a importação.",
-    "excluded": "Não inclui histórico nem itens específicos deste computador (permissões, GPU, pastas e posições das janelas).",
+    "excluded": "Não inclui histórico nem itens específicos deste computador (inicialização ao entrar, permissões, acesso de IA, GPU, pastas e posições das janelas).",
     "export": "Exportar…",
     "import": "Importar…",
     "filter": "Configuração do Argus",

@@ -215,7 +215,7 @@
     "incompatible": "Click Update service to install the version that matches Argus; Argus then connects to it.",
     "install": {
       "title": "Enable the privileged service?",
-      "body": "The background service starts with Windows, letting your current account manage system processes, services and network connections, and collect disk SMART, per-process network and kernel sensor data without prompting again.\n\nOther programs under this account can also call the service, effectively granting partial administrator rights. Install it only on a personal account. Installation requires administrator permission and can be uninstalled anytime in Settings.",
+      "body": "The background service starts with Windows and lets the current Windows account, without asking for permission again:\n· end, suspend or resume processes of any user (except critical system processes) and change their priority, CPU cores and efficiency mode;\n· start, stop and delete any Windows service and change its startup type, including services of security software and Windows Update;\n· close any IPv4 TCP connection, and see every process's file locks, network traffic, and disk reads and writes;\n· query disk SMART and kernel sensor data, read-only.\n\nOther programs under this account can also call the service, effectively granting partial administrator rights. Install it only on a personal account. Installation requires administrator permission and can be uninstalled anytime in Settings.",
       "action": "Install and enable"
     },
     "uninstall": {
@@ -763,7 +763,7 @@
   "transfer": {
     "title": "Configuration file",
     "desc": "Export settings and interface preferences to a file to import on another computer or after reinstalling. Argus restarts after importing.",
-    "excluded": "Excludes history and machine-specific items (permissions, GPU, folders and window positions).",
+    "excluded": "Excludes history and machine-specific items (startup at sign-in, permissions, AI access, GPU, folders and window positions).",
     "export": "Export…",
     "import": "Import…",
     "filter": "Argus configuration",

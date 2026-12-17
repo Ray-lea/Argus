@@ -242,7 +242,7 @@
     "limitHistory": "记录",
     "limitLogged": "曾触发",
     "limitNever": "无记录",
-    "limitHistoryHint": "含本次启动前的历史触发。",
+    "limitHistoryHint": "记录可能早于本次启动 Argus。",
     "columnCoreType": "类型",
     "pCore": "P 核",
     "eCore": "E 核",
@@ -344,7 +344,7 @@
     "unavailable": "暂无磁盘详情。",
     "held": {
       "title": "已暂停自动读取",
-      "reason": "上次读取磁盘详情时 Argus 异常退出，已暂停自动读取；可手动重试。",
+      "reason": "上次读取磁盘详情期间或随后不久，Argus 异常退出。若当时系统崩溃，重试可能使问题重现。读取完成后正常运行满 2 分钟，自动读取即恢复。",
       "read": "仍要读取"
     },
     "performanceUnavailable": "暂时无法读取磁盘性能计数。",

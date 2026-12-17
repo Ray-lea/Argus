@@ -356,7 +356,7 @@
     "unavailable": "No disk details.",
     "held": {
       "title": "Automatic reading paused",
-      "reason": "Argus exited unexpectedly during the last disk details read, so automatic reads are paused; you can retry manually.",
+      "reason": "Argus closed unexpectedly during or shortly after the last read. If Windows crashed, trying again could trigger another crash. Automatic reads resume after Argus runs normally for 2 minutes following the read.",
       "read": "Read anyway"
     },
     "performanceUnavailable": "Disk performance counters are temporarily unavailable.",

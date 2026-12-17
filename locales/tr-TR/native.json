@@ -215,7 +215,7 @@
     "registryCallFailed": "{api} başarısız oldu: {error}",
     "refused": {
       "withCause": "{error}. {cause}",
-      "blocked": "Değişiklik, sistem ilkesi veya güvenlik yazılımının kayıt defteri koruması tarafından engellendi. Güvenlik yazılımının engelleme günlüğünde izin verip tekrar deneyin",
+      "blocked": "Kayıt defteri erişim denetimi geçti ancak değişiklik reddedildi; güvenlik yazılımının kayıt defteri koruması veya sistem ilkesi engellemiş olabilir. Engelleme günlüğünde izin verip tekrar deneyin; eşleşen bir kayıt yoksa Argus tanılama günlüğünü sağlayın",
       "permissions": "Kayıt defteri erişim denetimi başarısız oldu; geçerli belirtece bu çağrının gerektirdiği erişim verilmedi"
     },
     "notAllowed": "Bu işleme geçerli durumda izin verilmiyor; yenileyip tekrar deneyin",
@@ -287,7 +287,7 @@
     "standardAccount": "Bu hesabın yönetici kimliği olmadığından otomatik yönetici başlatması kullanılamıyor. Ayrıcalıklı hizmet desteklenen yönetim eylemlerini gerçekleştirebilir.",
     "fallback": "Otomatik yönetici başlatması tamamlanmadı. Argus standart izinlerle çalışıyor. Ayarlar'dan yetkilendirmeyi onarın.",
     "notReady": "Yönetici başlatma yetkilendirmesi hazır değil.",
-    "taskRejected": "Windows Görev Zamanlayıcı yönetici başlatma görevini oluşturamadı; güvenlik yazılımı engellemiş olabilir. Engelleme günlüğünde izin verip tekrar deneyin.",
+    "taskRejected": "Windows Görev Zamanlayıcı yönetici başlatma görevini oluşturamadı; güvenlik yazılımı engellemiş olabilir. Engelleme günlüğünde izin verip tekrar deneyin; eşleşen bir kayıt yoksa Argus tanılama günlüğünü sağlayın.",
     "revokedRestartFailed": "Yönetici başlatma yetkilendirmesi iptal edildi. Bu işlem hâlâ yönetici izinlerine sahip; standart izinlerle çalışmak için Argus'tan çıkıp yeniden açın."
   },
   "security": {

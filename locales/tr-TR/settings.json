@@ -215,7 +215,7 @@
     "incompatible": "Argus ile eşleşen sürümü yüklemek için Hizmeti güncelle'ye tıklayın; Argus ardından ona bağlanır.",
     "install": {
       "title": "Ayrıcalıklı hizmet etkinleştirilsin mi?",
-      "body": "Arka plan hizmeti Windows ile başlar; geçerli hesabın yeniden izin istemeden sistem işlemlerini, hizmetleri ve ağ bağlantılarını yönetmesini, disk SMART verilerini, işlem bazlı ağ trafiğini ve çekirdek sensörlerini okumasını sağlar.\n\nBu hesaptaki diğer programlar da bu hizmeti çağırabilir; bu kısmi yönetici hakları vermek anlamına gelir. Yalnızca kişisel hesabınıza yükleyin. Kurulum yönetici izni gerektirir ve Ayarlar'dan istediğiniz zaman kaldırılabilir.",
+      "body": "Arka plan hizmeti Windows ile başlar ve geçerli Windows hesabının yeniden izin istemeden şunları yapmasını sağlar:\n· herhangi bir kullanıcının işlemlerini (kritik sistem işlemleri hariç) sonlandırma, askıya alma veya sürdürme ve önceliklerini, CPU çekirdeklerini ve verimlilik modlarını değiştirme;\n· güvenlik yazılımlarına ve Windows Update'e ait olanlar dahil herhangi bir Windows hizmetini başlatma, durdurma ve silme ve başlangıç türünü değiştirme;\n· herhangi bir IPv4 TCP bağlantısını kapatma ve her işlemin dosya kilitlerini, ağ trafiğini, disk okuma ve yazmalarını görme;\n· disk SMART ve çekirdek sensörü verilerini salt okunur olarak sorgulama.\n\nBu hesaptaki diğer programlar da bu hizmeti çağırabilir; bu kısmi yönetici hakları vermek anlamına gelir. Yalnızca kişisel hesabınıza yükleyin. Kurulum yönetici izni gerektirir ve Ayarlar'dan istediğiniz zaman kaldırılabilir.",
       "action": "Yükle ve etkinleştir"
     },
     "uninstall": {
@@ -763,7 +763,7 @@
   "transfer": {
     "title": "Yapılandırma dosyası",
     "desc": "Başka bir bilgisayarda veya yeniden kurulum sonrasında içe aktarmak üzere ayarları ve arayüz tercihlerini bir dosyaya dışa aktarır. İçe aktarma sonrasında Argus yeniden başlatılır.",
-    "excluded": "Geçmişi ve bu bilgisayara özgü öğeleri (izinler, GPU, klasörler ve pencere konumları) içermez.",
+    "excluded": "Geçmişi ve bu bilgisayara özgü öğeleri (oturum açıldığında başlatma, izinler, yapay zekâ erişimi, GPU, klasörler ve pencere konumları) içermez.",
     "export": "Dışa aktar…",
     "import": "İçe aktar…",
     "filter": "Argus yapılandırması",

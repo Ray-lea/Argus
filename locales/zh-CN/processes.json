@@ -151,7 +151,7 @@
     },
     "powerTrend": {
       "label": "电源使用情况趋势",
-      "title": "最近约两分钟的平均耗电水平。"
+      "title": "最近约两分钟的估算平均耗电水平。"
     },
     "cpuTime": {
       "label": "CPU 时间",

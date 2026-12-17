@@ -105,7 +105,7 @@
   },
   "portable": {
     "title": "Esta es la versión portátil",
-    "body": "La versión portátil no incluye actualizaciones integradas, accesos directos ni actualización automática del servicio. Se recomienda la versión instalada para uso diario (se conservan ajustes e historial).",
+    "body": "La versión portátil no incluye actualizaciones integradas, acceso directo en el menú Inicio ni entrada de desinstalación, y no actualiza el servicio automáticamente. Se recomienda la versión instalada para uso diario (se conservan ajustes e historial).",
     "website": "Descargar desde el sitio web",
     "github": "Descargar desde GitHub"
   },

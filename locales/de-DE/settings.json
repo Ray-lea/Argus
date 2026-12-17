@@ -215,7 +215,7 @@
     "incompatible": "Klicken Sie auf „Dienst aktualisieren“, um die zu Argus passende Version zu installieren und die Verbindung herzustellen.",
     "install": {
       "title": "Privilegierten Dienst aktivieren?",
-      "body": "Der Hintergrunddienst startet mit Windows und ermöglicht Ihrem Konto ohne erneute Freigabe das Verwalten von Systemprozessen, Diensten und Netzwerkverbindungen sowie das Auslesen von SMART-Daten, Prozess-Netzwerkverkehr und Kernelsensoren.\n\nAndere Programme dieses Kontos können den Dienst ebenfalls nutzen, was teilweisen Administratorrechten entspricht. Installieren Sie ihn nur auf einem persönlichen Konto. Die Installation erfordert Administratorrechte und lässt sich jederzeit in den Einstellungen entfernen.",
+      "body": "Der Hintergrunddienst startet mit Windows. Das aktuelle Windows-Konto kann damit ohne erneute Freigabe:\n· Prozesse beliebiger Benutzer beenden, anhalten oder fortsetzen, ausgenommen kritische Systemprozesse, und deren Priorität, CPU-Kerne und Effizienzmodus ändern;\n· beliebige Windows-Dienste starten, beenden und löschen und ihren Starttyp ändern, einschließlich Diensten von Sicherheitssoftware und Windows Update;\n· beliebige IPv4 TCP-Verbindungen schließen und Dateisperren, Netzwerkverkehr sowie Datenträger-Lese- und Schreibzugriffe aller Prozesse abfragen;\n· SMART-Daten der Datenträger und Kernelsensoren ausschließlich lesend abfragen.\n\nAndere Programme dieses Kontos können den Dienst ebenfalls nutzen, was teilweisen Administratorrechten entspricht. Installieren Sie ihn nur auf einem persönlichen Konto. Die Installation erfordert Administratorrechte und lässt sich jederzeit in den Einstellungen entfernen.",
       "action": "Installieren und aktivieren"
     },
     "uninstall": {
@@ -763,7 +763,7 @@
   "transfer": {
     "title": "Konfigurationsdatei",
     "desc": "Einstellungen und Oberflächeneinstellungen in eine Datei exportieren, um sie auf einem anderen Computer oder nach einer Neuinstallation zu importieren. Argus wird nach dem Import neu gestartet.",
-    "excluded": "Ohne Verlauf und gerätespezifische Einstellungen (Berechtigungen, GPU, Ordner und Fensterpositionen).",
+    "excluded": "Ohne Verlauf und gerätespezifische Einstellungen (Autostart bei der Anmeldung, Berechtigungen, KI-Zugriff, GPU, Ordner und Fensterpositionen).",
     "export": "Exportieren…",
     "import": "Importieren…",
     "filter": "Argus-Konfiguration",

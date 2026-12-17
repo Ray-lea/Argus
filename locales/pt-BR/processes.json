@@ -159,7 +159,7 @@
     },
     "powerTrend": {
       "label": "Tendência de uso de energia",
-      "title": "Consumo médio de energia nos últimos dois minutos aproximadamente."
+      "title": "Consumo médio estimado de energia nos últimos dois minutos aproximadamente."
     },
     "cpuTime": {
       "label": "Tempo de CPU",

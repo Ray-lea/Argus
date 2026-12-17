@@ -215,7 +215,7 @@
     "registryCallFailed": "{api} fehlgeschlagen: {error}",
     "refused": {
       "withCause": "{error}. {cause}",
-      "blocked": "Die Änderung wurde durch eine Systemrichtlinie oder den Registrierungsschutz einer Sicherheitssoftware blockiert. Lassen Sie den Vorgang im Schutzprotokoll zu und versuchen Sie es erneut",
+      "blocked": "Die Registrierungszugriffsprüfung wurde bestanden, die Änderung jedoch abgelehnt, möglicherweise durch den Registrierungsschutz einer Sicherheitssoftware oder eine Systemrichtlinie. Lassen Sie den Vorgang im Schutzprotokoll zu und versuchen Sie es erneut; fehlt ein passender Eintrag, stellen Sie das Argus-Diagnoseprotokoll bereit",
       "permissions": "Die Überprüfung des Registrierungszugriffs ist fehlgeschlagen. Dem aktuellen Token wurde nicht der für diesen Aufruf erforderliche Zugriff gewährt"
     },
     "notAllowed": "Dieser Vorgang ist im aktuellen Zustand nicht zulässig. Aktualisieren Sie den Status und versuchen Sie es erneut",
@@ -287,7 +287,7 @@
     "standardAccount": "Dieses Konto hat keine Administratoridentität, daher ist der automatische Administratorstart nicht verfügbar. Der privilegierte Dienst kann unterstützte Verwaltungsaktionen ausführen.",
     "fallback": "Der automatische Administratorstart wurde nicht abgeschlossen. Argus läuft mit Standardrechten. Verwenden Sie „Berechtigung reparieren“ in den Einstellungen.",
     "notReady": "Die Administrator-Startautorisierung ist nicht bereit.",
-    "taskRejected": "Die Windows-Aufgabenplanung konnte die Administratorstart-Aufgabe nicht erstellen, möglicherweise wegen des Schutzes einer Sicherheitssoftware. Lassen Sie den Vorgang im Schutzprotokoll zu und versuchen Sie es erneut.",
+    "taskRejected": "Die Windows-Aufgabenplanung konnte die Administratorstart-Aufgabe nicht erstellen, möglicherweise wegen des Schutzes einer Sicherheitssoftware. Lassen Sie den Vorgang im Schutzprotokoll zu und versuchen Sie es erneut; fehlt ein passender Eintrag, stellen Sie das Argus-Diagnoseprotokoll bereit.",
     "revokedRestartFailed": "Die Freigabe für den Administratorstart wurde widerrufen. Dieser Prozess hat weiterhin Administratorrechte. Argus beenden und erneut öffnen, um es mit Standardrechten auszuführen."
   },
   "security": {

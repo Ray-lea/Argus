@@ -157,7 +157,7 @@
     },
     "powerTrend": {
       "label": "Power usage trend",
-      "title": "Average power use over about the last two minutes."
+      "title": "Estimated average power use over about the last two minutes."
     },
     "cpuTime": {
       "label": "CPU time",

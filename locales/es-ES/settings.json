@@ -215,7 +215,7 @@
     "incompatible": "Haga clic en «Actualizar servicio» para instalar la versión correspondiente a Argus y establecer la conexión.",
     "install": {
       "title": "¿Habilitar el servicio privilegiado?",
-      "body": "El servicio en segundo plano se inicia con Windows y permite a su cuenta actual gestionar procesos del sistema, servicios y conexiones de red, así como recopilar datos SMART, tráfico por proceso y sensores del kernel sin volver a pedir autorización.\n\nOtros programas de esta cuenta también podrán invocar el servicio, lo que equivale a otorgar permisos parciales de administrador; instálelo solo en una cuenta personal. La instalación requiere permisos de administrador y puede desinstalarse en cualquier momento en Configuración.",
+      "body": "El servicio en segundo plano se inicia con Windows y permite a la cuenta actual de Windows, sin volver a pedir autorización:\n· finalizar, suspender o reanudar procesos de cualquier usuario, excepto los críticos del sistema, y cambiar su prioridad, núcleos de CPU y modo de eficiencia;\n· iniciar, detener y eliminar cualquier servicio de Windows y cambiar su tipo de inicio, incluidos los del software de seguridad y Windows Update;\n· cerrar cualquier conexión IPv4 TCP y consultar los archivos en uso, el tráfico de red y las lecturas y escrituras de disco de todos los procesos;\n· consultar, en modo de solo lectura, los datos SMART de los discos y los sensores del núcleo.\n\nOtros programas de esta cuenta también podrán invocar el servicio, lo que equivale a otorgar permisos parciales de administrador; instálelo solo en una cuenta personal. La instalación requiere permisos de administrador y puede desinstalarse en cualquier momento en Configuración.",
       "action": "Instalar y habilitar"
     },
     "uninstall": {
@@ -771,7 +771,7 @@
   "transfer": {
     "title": "Archivo de configuración",
     "desc": "Exporta los ajustes y las preferencias de la interfaz a un archivo para importarlos en otro equipo o tras reinstalar. Argus se reiniciará después de importar.",
-    "excluded": "No incluye el historial ni los elementos propios de este equipo (permisos, GPU, carpetas y posiciones de ventana).",
+    "excluded": "No incluye el historial ni los elementos propios de este equipo (inicio al iniciar sesión, permisos, acceso de IA, GPU, carpetas y posiciones de ventana).",
     "export": "Exportar…",
     "import": "Importar…",
     "filter": "Configuración de Argus",

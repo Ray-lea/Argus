@@ -1,10 +1,10 @@
 {
-  "about": "检查组件页的“显示托盘图标”开关：存在全局快捷键或监控组件时关闭开关直接发出 `set_tray`（`visible: false`）并弹出轻提示；停用全局快捷键且无监控组件（仅能再次启动 Argus 打开窗口）时弹出简明确认框（`hideTray`），Esc 取消、Enter 确认。再以 `data` 给出隐藏后的设置，截取托盘分组收起依赖图标的设置、仅能再次启动时的警告，以及“更新”分组中新版本通知的说明。使用模拟快照，不创建真实托盘图标。",
+  "about": "检查组件页的“显示托盘图标”开关：存在全局快捷键或监控组件时关闭开关直接发出 `set_tray`（`visible: false`），不弹确认框（保存成功后才弹出轻提示，模拟快照不执行命令，因此不显示）；停用全局快捷键且无监控组件（仅能再次启动 Argus 打开窗口）时弹出简明确认框（`hideTray`），Esc 取消、Enter 确认。再以 `data` 给出隐藏后的设置，截取托盘分组收起依赖图标的设置、仅能再次启动时的警告，以及“更新”分组中新版本通知的说明。使用模拟快照，不创建真实托盘图标。",
   "window": [1100, 760],
   "steps": [
     {"control":{"page":"components","pointerOutside":true},"capture":"tray-shown-dark"},
-    {"note":"With the global shortcut active, hiding the tray icon toggles directly with a toast."},
-    {"control":{"clickAnchor":"trayVisible"},"inspect":"layout","label":"hide-direct","expect":{"dialog":null,"skippedRequest.command":"set_tray","skippedRequest.args.visible":false},"capture":"hide-toast-dark"},
+    {"note":"With the global shortcut active, hiding the tray icon toggles directly; its toast waits for the saved answer, which a fixture never gives."},
+    {"control":{"clickAnchor":"trayVisible"},"inspect":"layout","label":"hide-direct","expect":{"dialog":null,"skippedRequest.command":"set_tray","skippedRequest.args.visible":false},"capture":"hide-direct-dark"},
     {"note":"Without the global shortcut or monitors, only starting Argus again opens the window: a concise confirmation asks first."},
     {"control":{"data":{"settings":{"hotkeyEnabled":false},"skippedRequest":{"command":"none"}}}},
     {"control":{"clickAnchor":"trayVisible"},"inspect":"layout","label":"hide-relaunch-only","expect":{"dialog.kind":"hideTray","dialog.title":"隐藏托盘图标？","skippedRequest.command":"none"},"capture":"hide-dialog-relaunch-dark"},

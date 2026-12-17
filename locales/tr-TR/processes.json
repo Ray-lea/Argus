@@ -157,7 +157,7 @@
     },
     "powerTrend": {
       "label": "Güç kullanımı eğilimi",
-      "title": "Yaklaşık son iki dakikadaki ortalama güç kullanımı."
+      "title": "Yaklaşık son iki dakikadaki tahmini ortalama güç kullanımı."
     },
     "cpuTime": {
       "label": "CPU süresi",

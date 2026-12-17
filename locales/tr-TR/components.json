@@ -9,7 +9,7 @@
   "tray": {
     "icon": {
       "title": "Sistem tepsisi simgesi",
-      "desc": "Uygulama simgesi dışındaki stiller canlı CPU kullanımını yansıtır; renk kuralları “Eşikler” bölümünden ayarlanır (“Koşucu” belleğe göre renklenir).",
+      "desc": "Uygulama simgesi dışındaki tüm stiller canlı CPU kullanımını gösterir. Eğilim, Pay ve Sayı, “Eşikler” bölümündeki CPU kullanımına göre renk değiştirir; Koşucu'nun rengi bellek kullanımını gösterir: %70 ve üzerinde kehribar, %90 ve üzerinde kırmızı.",
       "logo": "Uygulama simgesi",
       "load": "Eğilim",
       "share": "Pay",
@@ -40,7 +40,7 @@
       "title": "Sistem tepsisi simgesi gizlensin mi?",
       "confirm": "Simgeyi gizle",
       "body": "Gizlendikten sonra pencereyi açmak için Argus'u yeniden başlatmanız gerekir. Arka plan örneklemesi ve kurallar normal şekilde sürer.",
-      "toast": "Tepsi simgesi gizlendi. Arka plan örneklemesi ve kurallar sürer; Bileşenler sayfasından istediğiniz zaman yeniden gösterebilirsiniz."
+      "toast": "Tepsi simgesi gizlendi. Bileşenler sayfasından istediğiniz zaman yeniden gösterebilirsiniz."
     }
   },
   "metrics": {
@@ -463,7 +463,7 @@
   },
   "thresholds": {
     "title": "Yüksek ve kritik",
-    "desc": "Masaüstü, görev çubuğu izleyicisi ve tepsi simgesi arasında paylaşılır. “Yüksek”te kehribar, “Kritik”te kırmızı olur; “Süre” renk değişimi öncesi aşım süresidir.",
+    "desc": "Masaüstü ve görev çubuğu izleyicileri için ortaktır; sistem tepsisi simgesi, Koşucu dışında, CPU kullanımı satırını izler. Değerler “Yüksek”te kehribar, “Kritik”te kırmızı olur; “Bekleme”, renk değişmeden önce eşiğin ne kadar süre aşılması gerektiğini belirler.",
     "reading": "Değer",
     "now": "Şimdi",
     "high": "Yüksek",

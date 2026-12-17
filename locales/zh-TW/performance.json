@@ -242,7 +242,7 @@
     "limitHistory": "記錄",
     "limitLogged": "曾觸發",
     "limitNever": "無記錄",
-    "limitHistoryHint": "包含本次啟動前的歷史觸發。",
+    "limitHistoryHint": "記錄可能早於本次啟動 Argus。",
     "columnCoreType": "類型",
     "pCore": "P 核心",
     "eCore": "E 核心",
@@ -344,7 +344,7 @@
     "unavailable": "暫無磁碟詳細資料。",
     "held": {
       "title": "已暫停自動讀取",
-      "reason": "上次讀取磁碟詳細資料時 Argus 異常結束，已暫停自動讀取；可手動重試。",
+      "reason": "上次讀取磁碟詳細資料期間或隨後不久，Argus 異常結束。若當時系統當機，重試可能使問題重現。讀取完成後正常執行滿 2 分鐘，即恢復自動讀取。",
       "read": "仍要讀取"
     },
     "openFailed": "無法開啟此磁碟。",
