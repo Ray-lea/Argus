@@ -367,9 +367,17 @@ pub(super) fn chart_card(
         .h(px(plot_height))
         .w_full()
         .overflow_hidden()
-        .bg(p.chart_surface.opacity(0.38))
-        .rounded(px(3.))
+        .bg(p.chart_surface)
+        .rounded(px(4.))
         .child(grid(p, plot_height))
+        .child(
+            div()
+                .absolute()
+                .inset_0()
+                .rounded(px(4.))
+                .border_1()
+                .border_color(p.stroke_strong.opacity(0.45)),
+        )
         .when(!has_samples, |plot| {
             plot.child(
                 div()
@@ -617,9 +625,9 @@ pub(super) fn chart_card(
         .pr(px(scrollbar::SIZE))
         .border_b_1()
         .border_color(if arrange {
-            p.accent.opacity(0.5)
+            p.accent.opacity(0.6)
         } else {
-            p.stroke.opacity(0.3)
+            p.stroke_strong.opacity(0.55)
         })
         .when(arrange, |row| row.bg(p.accent.opacity(0.045)))
         .child(directory)
@@ -660,17 +668,16 @@ fn grid(p: Palette, height: f32) -> AnyElement {
     let mut grid = div().absolute().inset_0();
     for index in 0..5 {
         let top = height * index as f32 / 4.;
-        grid = grid.child(
-            div()
-                .absolute()
-                .left_0()
-                .right_0()
-                .top(px(top))
-                .h(px(1.))
-                .bg(p
-                    .stroke
-                    .opacity(if index == 0 || index == 4 { 0.3 } else { 0.18 })),
-        );
+        let edge = index == 0 || index == 4;
+        let line = div().absolute().left_0().right_0().top(px(top));
+        grid = grid.child(if edge {
+            line.h(px(1.)).bg(p.stroke_strong.opacity(0.85))
+        } else {
+            line.h(px(0.))
+                .border_t_1()
+                .border_dashed()
+                .border_color(p.stroke_strong.opacity(0.55))
+        });
     }
     grid.into_any_element()
 }

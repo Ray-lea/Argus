@@ -10,7 +10,7 @@ use argus_app::tasks_timeline::{
 };
 use argus_view_logic::task_timeline::TimeWindow;
 use gpui_kit::gpui::{CursorStyle, linear_color_stop, linear_gradient};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use widgets::{ButtonExt, Tone};
 
@@ -99,6 +99,9 @@ pub(in crate::frontend) struct TasksState {
     order_prefs_loaded: bool,
     range_mode: TaskRangeMode,
     range_picker: Option<RangeEnd>,
+    range_picker_month: Option<(i32, u8)>,
+    surface_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
+    range_row_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
     pub(in crate::frontend) range_drag: Option<RangeDrag>,
     range_picker_invalid: bool,
 }
@@ -185,6 +188,50 @@ fn chip_lines(at: i64) -> (String, String) {
             value.second()
         ),
     )
+}
+
+fn local_parts(at: i64) -> Option<(i32, u8, u8, u8, u8, u8)> {
+    let value = time::OffsetDateTime::from_unix_timestamp(at.div_euclid(1000)).ok()?;
+    let offset = time::UtcOffset::local_offset_at(value).unwrap_or(time::UtcOffset::UTC);
+    let value = value.to_offset(offset);
+    Some((
+        value.year(),
+        value.month() as u8,
+        value.day(),
+        value.hour(),
+        value.minute(),
+        value.second(),
+    ))
+}
+
+fn shift_month(year: i32, month: u8, delta: i32) -> (i32, u8) {
+    let index = year * 12 + i32::from(month) - 1 + delta;
+    (index.div_euclid(12), (index.rem_euclid(12) + 1) as u8)
+}
+
+fn days_in_month(year: i32, month: u8) -> u8 {
+    match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 => {
+            if (year % 4 == 0 && year % 100 != 0) || year % 400 == 0 {
+                29
+            } else {
+                28
+            }
+        }
+        _ => 30,
+    }
+}
+
+fn first_weekday_offset(year: i32, month: u8) -> usize {
+    time::Date::from_calendar_date(
+        year,
+        time::Month::try_from(month).unwrap_or(time::Month::January),
+        1,
+    )
+    .ok()
+    .map_or(0, |date| date.weekday().number_days_from_monday() as usize)
 }
 
 const MINOR_TICK_STEPS: &[i64] = &[
@@ -2014,9 +2061,9 @@ impl Desktop {
         };
         let selected_task =
             selected_id.and_then(|id| overview.tasks.iter().find(|task| task.id == id));
-        let surface_bounds: Rc<Cell<Option<Bounds<Pixels>>>> = Rc::new(Cell::new(None));
+        let surface_bounds = self.tasks.surface_bounds.clone();
         let surface_bounds_reader = surface_bounds.clone();
-        let range_row_bounds: Rc<Cell<Option<Bounds<Pixels>>>> = Rc::new(Cell::new(None));
+        let range_row_bounds = self.tasks.range_row_bounds.clone();
         let range_row_bounds_reader = range_row_bounds.clone();
         let lanes_bounds: Rc<Cell<Option<Bounds<Pixels>>>> = Rc::new(Cell::new(None));
         let lanes_bounds_reader = lanes_bounds.clone();
@@ -2680,7 +2727,7 @@ impl Desktop {
             .w(relative((end_frac - start_frac).max(0.004)))
             .rounded(px(5.))
             .border_1()
-            .border_color(p.ink.opacity(0.72))
+            .border_color(p.ink.opacity(0.46))
             .bg(p.accent.opacity(0.16))
             .cursor_grab()
             .child(
@@ -2706,7 +2753,7 @@ impl Desktop {
                 .ml(px(-5.5))
                 .rounded(px(4.))
                 .border_1()
-                .border_color(p.ink.opacity(0.55))
+                .border_color(p.ink.opacity(0.34))
                 .bg(p.accent)
                 .cursor_col_resize()
                 .flex()
@@ -2786,7 +2833,13 @@ impl Desktop {
             )
             .child(div().line_height(px(10.)).child(start_time))
             .child(anchor_probe("task-range-start", self.nav.anchors.clone()))
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _, window, cx| {
+                    cx.stop_propagation();
+                    this.open_range_picker(RangeEnd::Start, window, cx);
+                }),
+            )
             .on_click(cx.listener(|this, _, window, cx| {
                 this.open_range_picker(RangeEnd::Start, window, cx);
             }));
@@ -2828,7 +2881,13 @@ impl Desktop {
             )
             .child(div().line_height(px(10.)).child(end_time))
             .child(anchor_probe("task-range-end", self.nav.anchors.clone()))
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _, window, cx| {
+                    cx.stop_propagation();
+                    this.open_range_picker(RangeEnd::End, window, cx);
+                }),
+            )
             .on_click(cx.listener(|this, _, window, cx| {
                 this.open_range_picker(RangeEnd::End, window, cx);
             }));
@@ -3035,7 +3094,7 @@ impl Desktop {
 
     fn range_picker_popup(
         &mut self,
-        surface: Bounds<Pixels>,
+        _surface: Bounds<Pixels>,
         row: Bounds<Pixels>,
         directory_width: f32,
         window: &mut Window,
@@ -3070,6 +3129,148 @@ impl Desktop {
             RangeEnd::Start => "tasksTimeline.rangePickStart",
             RangeEnd::End => "tasksTimeline.rangePickEnd",
         });
+        let draft_text = input.read(cx).value().to_owned();
+        let draft_ms = parse_local_seconds(&draft_text).unwrap_or(value);
+        let selected = local_parts(draft_ms).unwrap_or((1970, 1, 1, 0, 0, 0));
+        let (selected_year, selected_month, selected_day, ..) = selected;
+        let (display_year, display_month) = self
+            .tasks
+            .range_picker_month
+            .unwrap_or((selected_year, selected_month));
+        let month_label = div()
+            .font_family(theme::mono_font())
+            .text_size(theme::font(10.5))
+            .text_color(p.muted)
+            .child(format!("{display_year:04}-{display_month:02}"));
+        let month_nav =
+            |label_text: &'static str, anchor: &'static str, delta: i32, cx: &mut Context<Self>| {
+                div()
+                    .id(anchor)
+                    .size(px(20.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(3.))
+                    .border_1()
+                    .border_color(p.stroke)
+                    .bg(p.control_face)
+                    .text_size(theme::font(11.))
+                    .text_color(p.muted)
+                    .cursor_pointer()
+                    .hover(move |style| style.bg(p.control_hover).text_color(p.ink))
+                    .child(label_text)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let (year, month) = this
+                            .tasks
+                            .range_picker_month
+                            .unwrap_or((display_year, display_month));
+                        this.tasks.range_picker_month = Some(shift_month(year, month, delta));
+                        cx.notify();
+                    }))
+            };
+        let month_row = div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .child(month_nav("‹", "task-range-prev-month", -1, cx))
+            .child(month_label)
+            .child(month_nav("›", "task-range-next-month", 1, cx));
+        let weekday_labels = label("history.picker.weekdays");
+        let weekday_row =
+            div()
+                .flex()
+                .flex_row()
+                .children(weekday_labels.split_whitespace().take(7).map(|name| {
+                    div()
+                        .w(px(42.))
+                        .flex()
+                        .justify_center()
+                        .text_size(theme::font(8.5))
+                        .text_color(p.faint)
+                        .child(name.to_owned())
+                }));
+        let leading = first_weekday_offset(display_year, display_month);
+        let days = days_in_month(display_year, display_month) as usize;
+        let weeks = (leading + days).div_ceil(7).max(5);
+        let anchors = self.nav.anchors.clone();
+        let mut day_grid = div().flex().flex_col().gap(px(1.));
+        for week in 0..weeks {
+            let mut day_row = div().flex().flex_row();
+            for column in 0..7 {
+                let index = week * 7 + column;
+                if index < leading || index >= leading + days {
+                    day_row = day_row.child(div().w(px(42.)).h(px(20.)));
+                    continue;
+                }
+                let day = (index - leading + 1) as u8;
+                let is_selected = display_year == selected_year
+                    && display_month == selected_month
+                    && day == selected_day;
+                let day_input = input.clone();
+                let mut cell = div()
+                    .id(SharedString::from(format!(
+                        "task-range-day-{display_year}-{display_month}-{day}"
+                    )))
+                    .relative()
+                    .w(px(42.))
+                    .h(px(20.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(3.))
+                    .font_family(theme::mono_font())
+                    .font_features(theme::tabular())
+                    .text_size(theme::font(10.))
+                    .cursor_pointer();
+                if is_selected {
+                    cell = cell
+                        .bg(p.accent.opacity(0.28))
+                        .border_1()
+                        .border_color(p.accent.opacity(0.85))
+                        .text_color(p.ink);
+                } else {
+                    cell = cell
+                        .text_color(p.muted)
+                        .hover(move |style| style.bg(p.control_hover).text_color(p.ink));
+                }
+                day_row = day_row.child(cell.child(format!("{day}")).child(anchor_probe(
+                    SharedString::from(format!("task-range-day-{display_year}-{display_month}-{day}")),
+                    anchors.clone(),
+                )).on_click(cx.listener(
+                    move |this, _, window, cx| {
+                        let base_text = day_input.read(cx).value().to_owned();
+                        let base = parse_local_seconds(&base_text).unwrap_or(value);
+                        let (_, _, _, hour, minute, second) = local_parts(base)
+                            .unwrap_or((display_year, display_month, day, 0, 0, 0));
+                        let text = format!(
+                            "{display_year:04}-{display_month:02}-{day:02} {hour:02}:{minute:02}:{second:02}"
+                        );
+                        if let Some(next) = parse_local_seconds(&text) {
+                            day_input.update(cx, |state, cx| {
+                                state.set_value(format_local_seconds(next), window, cx)
+                            });
+                        }
+                        this.tasks.range_picker_invalid = false;
+                        this.tasks.range_picker_month = Some((display_year, display_month));
+                        cx.notify();
+                    },
+                )));
+            }
+            day_grid = day_grid.child(day_row);
+        }
+        let calendar = div()
+            .flex()
+            .flex_col()
+            .gap(px(2.))
+            .p(px(4.))
+            .rounded(px(5.))
+            .border_1()
+            .border_color(p.stroke)
+            .bg(p.chart_surface.opacity(0.75))
+            .child(month_row)
+            .child(weekday_row)
+            .child(day_grid);
         let steps = [
             ("tasksTimeline.rangeMinusDay", -86_400_000i64),
             ("tasksTimeline.rangeMinusHour", -3_600_000),
@@ -3078,19 +3279,19 @@ impl Desktop {
             ("tasksTimeline.rangePlusHour", 3_600_000),
             ("tasksTimeline.rangePlusDay", 86_400_000),
         ];
+        let viewport = window.viewport_size();
         let popup_width = 320.;
-        let row_left = f32::from(row.left() - surface.left());
-        let row_top = f32::from(row.top() - surface.top());
+        let row_left = f32::from(row.left());
         let row_width = f32::from(row.size.width);
-        let surface_width = f32::from(surface.size.width);
+        let viewport_width = f32::from(viewport.width);
         let left = match end {
             RangeEnd::Start => row_left + directory_width + 4.,
             RangeEnd::End => {
                 row_left + row_width - scrollbar::SIZE - tasks_charts::AXIS_WIDTH - popup_width
             }
         }
-        .clamp(0., (surface_width - popup_width).max(0.));
-        let top = row_top + f32::from(row.size.height) - 4.;
+        .clamp(0., (viewport_width - popup_width).max(0.));
+        let top = (f32::from(row.bottom()) - 4.).min((f32::from(viewport.height) - 350.).max(0.));
         let panel =
             div()
                 .id("task-range-popup")
@@ -3098,7 +3299,7 @@ impl Desktop {
                 .left(px(left))
                 .top(px(top))
                 .w(px(popup_width))
-                .p(px(10.))
+                .p(px(8.))
                 .rounded(px(7.))
                 .border_1()
                 .border_color(p.stroke_strong)
@@ -3115,7 +3316,7 @@ impl Desktop {
                 }))
                 .flex()
                 .flex_col()
-                .gap(px(8.))
+                .gap(px(6.))
                 .child(
                     div()
                         .text_size(theme::font(11.5))
@@ -3146,6 +3347,7 @@ impl Desktop {
                             )
                         }),
                 )
+                .child(calendar)
                 .child(div().flex().flex_row().flex_wrap().gap(px(5.)).children(
                     steps.into_iter().map(|(key, delta)| {
                         let input = input.clone();
@@ -3201,10 +3403,28 @@ impl Desktop {
                             }),
                         )),
                 );
+        let layer = div()
+            .id("task-range-picker-layer")
+            .relative()
+            .w(viewport.width)
+            .h(viewport.height)
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| {
+                    this.tasks.range_picker = None;
+                    this.tasks.range_picker_invalid = false;
+                    cx.notify();
+                }),
+            )
+            .child(panel);
         Some(
-            deferred(panel)
-                .with_priority(gpui_kit::base::POPUP_PRIORITY.saturating_sub(2))
-                .into_any_element(),
+            deferred(
+                gpui_kit::gpui::anchored()
+                    .position(gpui_kit::gpui::point(px(0.), px(0.)))
+                    .child(layer),
+            )
+            .with_priority(gpui_kit::base::POPUP_PRIORITY - 1)
+            .into_any_element(),
         )
     }
 
@@ -3223,6 +3443,7 @@ impl Desktop {
         };
         let text = format_local_seconds(value);
         self.tasks.range_picker = Some(end);
+        self.tasks.range_picker_month = local_parts(value).map(|(year, month, ..)| (year, month));
         self.tasks.range_picker_invalid = false;
         self.tasks.range_drag = None;
         if let Some(input) = self.overlay.inputs.get(key).cloned() {
