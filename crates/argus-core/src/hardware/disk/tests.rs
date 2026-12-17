@@ -51,6 +51,7 @@ fn disk(index: u32) -> Disk {
         temperature: Some((37., None)),
         temperature_at: None,
         temperature_supported: true,
+        temperature_refusals: Some(0),
         temperature_transfers: None,
     }
 }
@@ -417,6 +418,51 @@ fn a_declining_nvme_disk_is_asked_again_only_after_a_rescan_or_reopen() {
     );
     assert_eq!(asked, 3);
     assert_eq!(d.temperature, Some((42., None)));
+}
+
+/// Samples `d` once, with its temperature query armed and due, answered with
+/// `answer`; returns whether it was sent.
+fn ask_again(d: &mut Disk, second: i64, answer: Option<f32>) -> bool {
+    let mut sent = false;
+    d.arm_temperature();
+    d.temperature_at = None;
+    d.sample_with_queries(
+        |_| Ok(counters(second, second * 100)),
+        |_| {
+            sent = true;
+            answer.map(|celsius| (celsius, None))
+        },
+    );
+    sent
+}
+
+#[test]
+fn a_disk_that_never_answers_stops_being_asked_until_it_is_reopened() {
+    use windows::Win32::Devices::DeviceAndDriverInstallation::{
+        CM_NOTIFY_ACTION_DEVICEQUERYREMOVE, CM_NOTIFY_ACTION_DEVICEQUERYREMOVEFAILED,
+    };
+    let file = FileFixture::new();
+    let mut d = Disk::new(
+        Some(DeviceHandle::fixture(&file.path)),
+        (*disk(0).info).clone(),
+        Some("stornvme".into()),
+    );
+    let asked = (1..=20)
+        .filter(|second| ask_again(&mut d, *second, None))
+        .count();
+    assert_eq!(asked, usize::from(TEMPERATURE_REFUSALS));
+    {
+        let handle = d.handle.as_ref().unwrap();
+        handle.notify(CM_NOTIFY_ACTION_DEVICEQUERYREMOVE);
+        handle.notify(CM_NOTIFY_ACTION_DEVICEQUERYREMOVEFAILED);
+    }
+    assert!(ask_again(&mut d, 21, Some(40.)));
+    assert_eq!(d.temperature, Some((40., None)));
+    // Having answered once, it is asked again however often it declines.
+    let asked = (22..=41)
+        .filter(|second| ask_again(&mut d, *second, None))
+        .count();
+    assert_eq!(asked, 20);
 }
 
 /// A disk on the inbox AHCI driver; `ssd` false makes it a hard disk.

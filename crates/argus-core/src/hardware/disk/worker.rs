@@ -327,15 +327,13 @@ impl DiskWorkerOps for NativeDiskOps {
         if !disk.info.history_id.is_empty() {
             info.history_id = disk.info.history_id.clone();
         }
-        let temperature_supported =
-            super::temperature_query_allowed(info.bus, disk.controller.as_deref());
-        disk.temperature_supported = temperature_supported;
+        disk.info = std::sync::Arc::new(info.clone());
+        disk.arm_temperature();
+        let temperature_supported = disk.temperature_supported;
         if !temperature_supported {
-            disk.temperature = None;
             disk.temperature_at = None;
             disk.temperature_transfers = None;
         }
-        disk.info = std::sync::Arc::new(info.clone());
         DescribeOutcome::Updated {
             info,
             geometry_error,
