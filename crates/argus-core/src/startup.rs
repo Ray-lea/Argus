@@ -425,7 +425,12 @@ mod native {
                 .map(Path::to_path_buf)
                 .into_iter()
                 .chain(std::iter::once(Path::new(&root).join("System32")))
-                .chain(search_path.into_iter().flat_map(std::env::split_paths));
+                .chain(
+                    search_path
+                        .into_iter()
+                        .flat_map(std::env::split_paths)
+                        .filter(|p| !p.as_os_str().is_empty()),
+                );
             let with_exe = Path::new(first)
                 .extension()
                 .is_none()
@@ -762,6 +767,14 @@ mod tests {
             );
         }
         assert_eq!(missing.as_deref(), Some("ContosoMissing.exe"));
+    }
+
+    #[test]
+    fn empty_path_entries_do_not_search_argus_current_directory() {
+        assert!(std::path::Path::new("Cargo.toml").is_file());
+        let dir = std::env::temp_dir().join(unique("argus-empty-path-"));
+        let search = std::ffi::OsString::from(format!(";{};;", dir.display()));
+        assert_eq!(find_executable("Cargo.toml", None, Some(&search)), None);
     }
 
     #[test]
