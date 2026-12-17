@@ -9,9 +9,9 @@ use argus_core::hardware::disk_details::{
 };
 use argus_view_logic::disk_health_sheet::{
     Arrangement, Attribute, CELL_GAP, Condition, GROUP_GAP, IdentityText, SPLIT_ROWS, SPLIT_TABLES,
-    Sheet, arrange, assess, assess_legacy, ata_name, ata_standard, attributes, counter, grouped,
-    grouped_known, identity_text, interface, link, missing, raw_bytes, reason_list, sata_link,
-    sector, source, temperature_condition, time_of_day, udma_link, usb_link,
+    Sheet, arrange, assess, assess_legacy, ata_name, ata_standard, attributes, band_rows, counter,
+    grouped, grouped_known, identity_text, interface, link, missing, raw_bytes, reason_list,
+    sata_link, sector, source, temperature_condition, time_of_day, udma_link, usb_link,
 };
 use widgets::ButtonExt as _;
 mod legacy;
@@ -1145,10 +1145,8 @@ impl Desktop {
                 .flex_col()
                 .gap(px(20.))
                 .children(groups.iter().map(|(title, list)| {
-                    // No table of a single row while another has several.
-                    let tables = sheet.tables.min(list.len().div_ceil(2)).max(1);
                     let mut lanes = list
-                        .chunks(list.len().div_ceil(tables).max(1))
+                        .chunks(band_rows(list.len(), sheet.tables))
                         .enumerate()
                         .map(|(index, rows)| {
                             self.table_lane(&sheet)
