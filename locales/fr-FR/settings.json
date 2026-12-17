@@ -770,6 +770,7 @@
   "transfer": {
     "title": "Fichier de configuration",
     "desc": "Exporte les paramètres et les préférences de l’interface dans un fichier afin de les importer sur un autre ordinateur ou après une réinstallation. Argus redémarre après l’importation.",
+    "shadcnCompatibility": "Les versions sans le thème « Sombre shadcn » utilisent « Comme Windows » à l’importation de ces paramètres.",
     "excluded": "N’inclut pas l’historique enregistré, le démarrage à l’ouverture de session, l’exécution en tant qu’administrateur, les capteurs du noyau, l’accès IA, le dossier de l’historique, l’accélération matérielle et le choix de la carte graphique, ni la position à l’écran de la fenêtre et du moniteur de bureau.",
     "export": "Exporter…",
     "import": "Importer…",

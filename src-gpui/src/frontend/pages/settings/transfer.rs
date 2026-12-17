@@ -45,7 +45,11 @@ impl Desktop {
             .on_click(cx.listener(|this, _, window, cx| this.import_config(window, cx)))
             .into_any_element();
         let title = label("settings.transfer.title");
-        let desc_text = label("settings.transfer.desc");
+        let mut desc_text = label("settings.transfer.desc");
+        if self.held.settings.theme == crate::settings::Theme::Shadcn {
+            desc_text.push('\n');
+            desc_text.push_str(&label("settings.transfer.shadcnCompatibility"));
+        }
         let excluded_text = label("settings.transfer.excluded");
         let desc = div()
             .flex()

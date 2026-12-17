@@ -770,6 +770,7 @@
   "transfer": {
     "title": "Archivo de configuración",
     "desc": "Exporta los ajustes y las preferencias de la interfaz a un archivo para importarlos en otro equipo o tras reinstalar. Argus se reiniciará después de importar.",
+    "shadcnCompatibility": "Al importar esta configuración, las versiones sin «Oscuro shadcn» usan «Igual que Windows».",
     "excluded": "No incluye el historial grabado, el inicio al iniciar sesión, la ejecución como administrador, los sensores del núcleo, el acceso de IA, la carpeta del historial, la aceleración por hardware y la selección de tarjeta gráfica, ni la posición en pantalla de la ventana y del monitor de escritorio.",
     "export": "Exportar…",
     "import": "Importar…",

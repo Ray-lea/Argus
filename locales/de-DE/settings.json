@@ -762,6 +762,7 @@
   "transfer": {
     "title": "Konfigurationsdatei",
     "desc": "Einstellungen und Oberflächeneinstellungen in eine Datei exportieren, um sie auf einem anderen Computer oder nach einer Neuinstallation zu importieren. Argus wird nach dem Import neu gestartet.",
+    "shadcnCompatibility": "Versionen ohne „Dunkel shadcn“ verwenden beim Import dieser Einstellungen „Wie Windows“.",
     "excluded": "Nicht enthalten sind aufgezeichneter Verlauf, Autostart bei der Anmeldung, Ausführung als Administrator, Kernelsensoren, KI-Zugriff, der Verlaufsordner, Hardwarebeschleunigung und Grafikkartenauswahl sowie die Bildschirmpositionen von Fenster und Desktop-Monitor.",
     "export": "Exportieren…",
     "import": "Importieren…",

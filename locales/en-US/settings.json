@@ -762,6 +762,7 @@
   "transfer": {
     "title": "Configuration file",
     "desc": "Export settings and interface preferences to a file to import on another computer or after reinstalling. Argus restarts after importing.",
+    "shadcnCompatibility": "Versions without Dark shadcn use Same as Windows when importing these settings.",
     "excluded": "Excludes recorded history, startup at sign-in, running as administrator, kernel sensors, AI access, the history folder, hardware acceleration and graphics adapter selection, and the on-screen positions of the window and desktop monitor.",
     "export": "Export…",
     "import": "Import…",

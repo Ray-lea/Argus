@@ -762,6 +762,7 @@
   "transfer": {
     "title": "Yapılandırma dosyası",
     "desc": "Başka bir bilgisayarda veya yeniden kurulum sonrasında içe aktarmak üzere ayarları ve arayüz tercihlerini bir dosyaya dışa aktarır. İçe aktarma sonrasında Argus yeniden başlatılır.",
+    "shadcnCompatibility": "Bu ayarlar içe aktarıldığında “Koyu shadcn” temasını desteklemeyen sürümlerde “Windows ile aynı” seçilir.",
     "excluded": "Kaydedilen geçmiş, oturum açıldığında başlatma, yönetici olarak çalıştırma, çekirdek sensörleri, yapay zekâ erişimi, geçmiş klasörü, donanım hızlandırma ve ekran kartı seçimi ile pencere ve masaüstü izleyicisinin ekrandaki konumları dahil edilmez.",
     "export": "Dışa aktar…",
     "import": "İçe aktar…",

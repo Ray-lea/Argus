@@ -770,6 +770,7 @@
   "transfer": {
     "title": "Arquivo de configuração",
     "desc": "Exporta as configurações e preferências da interface para um arquivo para importar em outro computador ou após reinstalar. O Argus será reiniciado após a importação.",
+    "shadcnCompatibility": "Ao importar estas configurações, as versões sem o tema “Escuro shadcn” usam “Seguir o Windows”.",
     "excluded": "Não inclui o histórico gravado, a inicialização ao entrar, a execução como administrador, os sensores do kernel, o acesso de IA, a pasta de histórico, a aceleração de hardware e a seleção de placa gráfica, nem a posição na tela da janela e do monitor da área de trabalho.",
     "export": "Exportar…",
     "import": "Importar…",

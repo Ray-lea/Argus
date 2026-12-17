@@ -377,6 +377,18 @@ mod tests {
     }
 
     #[test]
+    fn shadcn_theme_survives_config_transfer() {
+        let settings = Settings {
+            theme: Theme::Shadcn,
+            ..Settings::default()
+        };
+        let bytes = export(&settings, &BTreeMap::new(), "0.8.0", sample_time()).unwrap();
+        let imported = parse(&bytes).unwrap();
+        let merged = merge_settings(&imported.settings, &Settings::default());
+        assert_eq!(merged.theme, Theme::Shadcn);
+    }
+
+    #[test]
     fn export_omits_defaults_and_local_only_settings() {
         let mut settings = custom_local_settings();
         settings.theme = Theme::Dark;
