@@ -152,7 +152,7 @@
   color: var(--accent-text);
 }
 .package-badge {
-  margin-left: auto;
+  margin-inline-start: auto;
   padding: 2px 10px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--accent) 16%, transparent);
@@ -170,7 +170,7 @@
 }
 @container download-package (max-width: 400px) {
   .package-head { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 14px; }
-  .package-badge { grid-column: 2; justify-self: start; margin-left: 0; }
+  .package-badge { grid-column: 2; justify-self: start; margin-inline-start: 0; }
 }
 .package-points li {
   display: flex;
@@ -217,8 +217,8 @@
   .package-get { align-self: stretch; }
 }
 .package-size {
-  padding-left: 10px;
-  border-left: 1px solid color-mix(in srgb, currentColor 30%, transparent);
+  padding-inline-start: 10px;
+  border-inline-start: 1px solid color-mix(in srgb, currentColor 30%, transparent);
   opacity: 0.9;
   font-size: 0.875rem;
 }
@@ -396,12 +396,16 @@
 .dl-history a::after {
   content: "→";
   display: inline-block;
-  margin-left: 6px;
+  margin-inline-start: 6px;
   opacity: 0;
   transform: translateX(-4px);
   transition:
     opacity 160ms ease,
     transform 220ms var(--ease);
+}
+[dir="rtl"] .dl-history a::after {
+  content: "←";
+  transform: translateX(4px);
 }
 .dl-history a:hover::after {
   opacity: 1;
@@ -511,7 +515,7 @@
   position: absolute;
   top: 12px;
   bottom: 12px;
-  left: 4.5px;
+  inset-inline-start: 4.5px;
   width: 1px;
   background: var(--stroke-2);
 }
@@ -523,7 +527,7 @@
 .cl-nav-dot {
   position: absolute;
   top: 0;
-  left: 1px;
+  inset-inline-start: 1px;
   z-index: 1;
   width: 7px;
   height: 7px;
@@ -540,7 +544,8 @@
   display: grid;
   grid-template-columns: auto 1fr;
   column-gap: 8px;
-  padding: 7px 10px 7px 24px;
+  padding-block: 7px;
+  padding-inline: 24px 10px;
   border-radius: var(--radius-sm);
   color: var(--ink-2);
   text-decoration: none;
@@ -552,7 +557,7 @@
   content: "";
   position: absolute;
   top: 14px;
-  left: 1px;
+  inset-inline-start: 1px;
   width: 7px;
   height: 7px;
   border: 1px solid var(--bg);
@@ -708,7 +713,7 @@
 .cl-copy {
   width: 26px;
   height: 26px;
-  margin-left: -6px;
+  margin-inline-start: -6px;
   border-color: transparent;
   opacity: 0;
   transition:
@@ -736,7 +741,7 @@
     position: absolute;
     top: 0.35em;
     bottom: 0.35em;
-    left: -18px;
+    inset-inline-start: -18px;
     width: 3px;
     border-radius: 2px;
     background: var(--accent);
@@ -779,7 +784,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 4px 16px;
-  margin-left: auto;
+  margin-inline-start: auto;
   font-size: 0.8125rem;
 }
 .cl-links a {
@@ -855,7 +860,8 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 3px 11px 3px 9px;
+  padding-block: 3px;
+  padding-inline: 9px 11px;
   border-radius: 999px;
   background: color-mix(in srgb, var(--kind) 14%, transparent);
   color: color-mix(in srgb, var(--kind) 60%, var(--ink));
@@ -915,7 +921,8 @@
 }
 .cl-items li {
   position: relative;
-  padding: 8px 0 8px 20px;
+  padding-block: 8px;
+  padding-inline: 20px 0;
   color: var(--ink-2);
   font-size: 0.9375rem;
   line-height: 1.75;
@@ -924,7 +931,7 @@
   content: "";
   position: absolute;
   top: 1.05em;
-  left: 4px;
+  inset-inline-start: 4px;
   width: 6px;
   height: 6px;
   border-radius: 50%;
@@ -941,7 +948,7 @@
   transform: scale(1.5);
 }
 .cl-items b {
-  margin-right: 0.5em;
+  margin-inline-end: 0.5em;
   color: var(--ink);
 }
 .cl-list a:not(.cl-release-head a),
@@ -999,13 +1006,13 @@
     border-color: color-mix(in srgb, var(--accent) 50%, var(--stroke));
   }
   .cl-release.is-arrived .cl-release-head::before {
-    left: -12px;
+    inset-inline-start: -12px;
   }
   .cl-cards {
     grid-template-columns: minmax(0, 1fr);
   }
   .cl-links {
-    margin-left: 0;
+    margin-inline-start: 0;
     flex-basis: 100%;
   }
 }

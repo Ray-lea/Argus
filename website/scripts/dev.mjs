@@ -23,6 +23,7 @@ async function releaseData() {
   await mkdir(devDir, { recursive: true });
   const session = await mkdtemp(join(devDir, "release-"));
   try {
+    await mkdir(join(session, "feeds"));
     const release = await buildRelease(
       repoRoot,
       join(workDir, "cache"),

@@ -261,8 +261,9 @@ export default function Taskbar({ lang = "zh" }: { lang?: Language }) {
             {glyph("M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11")}
           </span>
           <span className="tb-clock figures" aria-hidden="true">
-            <span>{clockText ? clockText.time : " "}</span>
-            <span>{clockText ? clockText.date : " "}</span>
+            {/* Right-to-left locales mark their dates with RLM; inside the left-to-right demo they need their own direction. */}
+            <span dir="auto">{clockText ? clockText.time : " "}</span>
+            <span dir="auto">{clockText ? clockText.date : " "}</span>
           </span>
           <span className="tb-small tb-bell" aria-hidden="true">
             {glyph("M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0")}

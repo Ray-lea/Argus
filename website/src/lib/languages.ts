@@ -11,6 +11,7 @@ export const languages = [
   { id: "ru", tag: "ru-RU", name: "Русский", readme: "readme/README.ru.md", requirements: "Системные требования" },
   { id: "tr", tag: "tr-TR", name: "Türkçe", readme: "readme/README.tr.md", requirements: "Sistem gereksinimleri" },
   { id: "uk", tag: "uk-UA", name: "Українська", readme: "readme/README.uk.md", requirements: "Системні вимоги" },
+  { id: "ar", tag: "ar-SA", name: "العربية", readme: "readme/README.ar.md", requirements: "متطلبات النظام" },
 ] as const;
 export type Language = typeof languages[number]["id"];
 export type SourceLanguage = "zh" | "en";
@@ -23,7 +24,9 @@ export const languageOfPath = (path: string): Language => {
 };
 // The language shown in place of a page's own release notes and preview image when it has none.
 export const notesLanguage = (lang: Language): SourceLanguage => lang === "zh" || lang === "zh-TW" ? "zh" : "en";
-export const dateLocale = (lang: Language) => languageInfo(lang).tag;
+// ar-SA alone dates in the Hijri calendar with Arabic-Indic digits; the application shows Gregorian dates in Latin digits.
+export const dateLocale = (lang: Language) => lang === "ar" ? "ar-SA-u-ca-gregory-nu-latn" : languageInfo(lang).tag;
+export const textDirection = (lang: Language): "ltr" | "rtl" => lang === "ar" ? "rtl" : "ltr";
 
 // The browser provides the display-language preference for the web demo.
 export function preferredLanguage(tags: readonly string[]): Language {
@@ -56,6 +59,7 @@ export const offers: Record<Language, { text: string; action: string; close: str
   ru: { text: "Эта страница доступна и на *русском* языке.", action: "Открыть на русском", close: "Закрыть" },
   tr: { text: "Bu sayfa *Türkçe* olarak da mevcuttur.", action: "Türkçe görüntüle", close: "Kapat" },
   uk: { text: "Цю сторінку також можна переглянути *українською*.", action: "Переглянути українською", close: "Закрити" },
+  ar: { text: "هذه الصفحة متاحة أيضًا باللغة *العربية*.", action: "عرض النسخة العربية", close: "إغلاق" },
 };
 
 /*

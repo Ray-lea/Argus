@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
-import { choiceKeys, languages, localized, languageOfPath, notesLanguage, offeredLanguage, offerMark, offerMarkKey, offers, preferredLanguage } from "../../website/src/lib/languages.ts";
+import { choiceKeys, dateLocale, languages, textDirection, localized, languageOfPath, notesLanguage, offeredLanguage, offerMark, offerMarkKey, offers, preferredLanguage } from "../../website/src/lib/languages.ts";
 import { translateValue } from "../../website/src/lib/translate.ts";
 import { renderPrivacy } from "../../website/scripts/content.mjs";
 import { labelTables, translateHtml } from "../../website/scripts/translate-html.mjs";
@@ -25,7 +25,15 @@ test("the demo's system choice follows the first supported browser language", ()
   assert.equal(preferredLanguage(["ja-JP"]), "ja");
   assert.equal(preferredLanguage(["ko-KR"]), "ko");
   assert.equal(preferredLanguage(["tr-TR"]), "tr");
+  assert.equal(preferredLanguage(["ar-EG"]), "ar");
+  assert.equal(preferredLanguage(["ar_AE"]), "ar");
+  assert.equal(preferredLanguage(["ar"]), "ar");
   assert.equal(preferredLanguage(["pt-BR"]), "en");
+});
+test("Arabic pages read right to left and date in the Gregorian calendar", () => {
+  assert.equal(textDirection("ar"), "rtl");
+  assert.equal(textDirection("en"), "ltr");
+  assert.match(new Date(Date.UTC(2026, 11, 13)).toLocaleDateString(dateLocale("ar"), { year: "numeric" }), /2026/);
 });
 test("a page offers the visitor's language until one is chosen or the offer is closed", () => {
   assert.equal(offeredLanguage("zh", null, null, ["en-US", "zh-CN"]), "en");
@@ -60,6 +68,11 @@ test("page copy translates nested values and formatter results without changing 
   assert.deepEqual(translated.rows, ["完成", "/en/download/"]);
   assert.equal(translated.show(21), "數量：21");
   assert.equal(source.label, "Ready");
+});
+test("a sentence pattern wins over a shorter pattern it also matches", () => {
+  const messages = { "{a}, {b}": "{a}، {b}", "{recent} commits in the last {days} days, {total} in all.": "{days}: {recent} / {total}" };
+  assert.equal(translateValue(messages, "1,132 commits in the last 35 days, 1,783 in all."), "35: 1,132 / 1,783");
+  assert.equal(translateValue(messages, "Disk, Memory"), "Disk، Memory");
 });
 test("policy translations retain URLs and literal code while escaping translated HTML", () => {
   const html = '<p>Read <a href="/docs/?mode=1">the guide</a> and <code>--hidden</code>.</p>';

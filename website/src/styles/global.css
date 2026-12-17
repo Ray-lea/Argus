@@ -214,6 +214,11 @@
   padding: 0 14px;
   font-size: 0.875rem;
 }
+/* Code and keys read left to right inside right-to-left text. */
+[dir="rtl"] :is(code, pre, kbd) {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
 .text-link {
   display: inline-flex;
   align-items: center;
@@ -229,6 +234,13 @@
 }
 .text-link:hover svg {
   transform: translateX(3px);
+}
+/* Right to left, the arrow points and moves the other way. */
+[dir="rtl"] .text-link svg {
+  scale: -1 1;
+}
+[dir="rtl"] .text-link:hover svg {
+  transform: translateX(-3px);
 }
 
 /* Header: a floating pill in the same glass as the app window. */
@@ -307,7 +319,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .tool {
   position: relative;
@@ -346,8 +358,8 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding-left: 8px;
-  border-left: 1px solid var(--stroke);
+  padding-inline-start: 8px;
+  border-inline-start: 1px solid var(--stroke);
   color: var(--ink);
   font-weight: 600;
 }
@@ -381,7 +393,7 @@
 .language-menu {
   position: absolute;
   top: calc(100% + 8px);
-  right: 0;
+  inset-inline-end: 0;
   z-index: 60;
   display: grid;
   gap: 2px;
@@ -407,7 +419,8 @@
   align-items: center;
   gap: 12px;
   min-height: 34px;
-  padding: 0 8px 0 12px;
+  padding-block: 0;
+  padding-inline: 12px 8px;
   border-radius: 6px;
   color: var(--ink-2);
   font-size: 0.875rem;
@@ -502,7 +515,8 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 7px 7px 7px 9px;
+  padding-block: 7px;
+  padding-inline: 9px 7px;
   border: 1px solid var(--stroke-2);
   border-top: 0;
   border-radius: 0 0 14px 14px;
@@ -519,6 +533,10 @@
   line-height: 1.45;
   pointer-events: auto;
   animation: offer-in 480ms var(--ease) both;
+}
+/* The offer reads in its own language's direction, whatever the page's. */
+.language-offer:dir(rtl) {
+  --offer-light: calc(100% - 24px) 50%;
 }
 :root[data-theme="dark"] .language-offer {
   --offer-shade: rgb(0 0 0 / 0.55);
@@ -559,14 +577,20 @@
 .language-offer-go {
   flex: none;
   gap: 6px;
-  margin-left: 4px;
-  padding-right: 12px;
+  margin-inline-start: 4px;
+  padding-inline-end: 12px;
 }
 .language-offer-go svg {
   transition: transform 160ms var(--ease);
 }
 .language-offer-go:hover svg {
   transform: translateX(2px);
+}
+.language-offer:dir(rtl) .language-offer-go svg {
+  scale: -1 1;
+}
+.language-offer:dir(rtl) .language-offer-go:hover svg {
+  transform: translateX(-2px);
 }
 .language-offer-close {
   display: grid;
@@ -646,7 +670,11 @@
     grid-template-areas: "mark text close" "mark go go";
     align-items: start;
     gap: 10px 12px;
-    padding: 12px 8px 12px 12px;
+    padding-block: 12px;
+    padding-inline: 12px 8px;
+  }
+  .language-offer:dir(rtl) {
+    --offer-light: calc(100% - 27px) 27px;
   }
   .language-offer-mark {
     grid-area: mark;
@@ -668,7 +696,8 @@
   .language-offer-close {
     width: 40px;
     height: 40px;
-    margin: -5px -4px -5px 0;
+    margin-block: -5px;
+    margin-inline: 0 -4px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -726,7 +755,7 @@
 .theme-menu {
   position: absolute;
   top: calc(100% + 8px);
-  right: 0;
+  inset-inline-end: 0;
   z-index: 50;
   display: grid;
   gap: 2px;
@@ -750,7 +779,7 @@
   background: transparent;
   color: var(--ink-2);
   font-size: 0.875rem;
-  text-align: left;
+  text-align: start;
 }
 .theme-menu button:hover,
 .theme-menu button:focus-visible {
@@ -783,7 +812,7 @@
   }
 }
 .theme-menu button > svg:last-child:not(:first-child) {
-  margin-left: auto;
+  margin-inline-start: auto;
   color: var(--accent-text);
 }
 .theme-menu span {
