@@ -3,7 +3,7 @@
 use super::*;
 use gpui_kit::base::ElementExt;
 use gpui_kit::component::dialog::Dialog;
-use widgets::{ButtonExt, Field, Tone};
+use widgets::{ButtonExt, Tone};
 
 /// The order list beside the choices: about a third of the body, within these bounds.
 const ORDER_MIN: f32 = 220.;
@@ -1074,7 +1074,6 @@ impl Desktop {
             self.text_field(
                 input,
                 widgets::input(input).cleanable(true),
-                Field::Boxed,
                 label("processes.columns.search").into(),
                 true,
                 window,

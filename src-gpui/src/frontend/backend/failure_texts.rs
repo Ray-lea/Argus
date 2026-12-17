@@ -49,14 +49,12 @@ pub(super) fn resolve_action_cause_key(
         return Some("actions.error.notFoundNamed".to_owned());
     }
     if !matches!(action, "dump" | "debug" | "window") {
-        let shared = match kind {
-            "accessDenied" => Some("actions.error.accessDenied"),
+        let shared = shared_permission_cause(kind).or(match kind {
             "accessDeniedPrivileged" => Some("actions.error.accessDeniedPrivileged"),
-            "serviceOutdated" => Some("actions.error.serviceOutdated"),
             "refused" => Some("actions.error.refused"),
             "notFound" => Some("actions.error.notFound"),
             _ => None,
-        };
+        });
         if let Some(key) = shared.filter(|key| has_key(key)) {
             return Some(key.to_owned());
         }
@@ -70,9 +68,10 @@ pub(super) fn format_action_cause(action: &str, kind: &str, name: &str) -> Optio
     Some(argus_core::i18n::format(&key, &[("name", &name)]))
 }
 
-/// Resolves the localized cause for closing a connection.
-pub(super) fn connection_cause(kind: &str) -> Option<String> {
-    let specific = format!("connections.close.error.{kind}");
+/// The localized cause under `group`, or the shared permission text when the
+/// group has none of its own for `kind`.
+fn cause_in(group: &str, kind: &str) -> Option<String> {
+    let specific = format!("{group}.{kind}");
     let text = argus_core::i18n::text(&specific);
     if text != specific {
         return Some(text);
@@ -80,14 +79,14 @@ pub(super) fn connection_cause(kind: &str) -> Option<String> {
     shared_permission_cause(kind).map(argus_core::i18n::text)
 }
 
+/// Resolves the localized cause for closing a connection.
+pub(super) fn connection_cause(kind: &str) -> Option<String> {
+    cause_in("connections.close.error", kind)
+}
+
 /// Resolves the localized cause for a service operation (after `services.failed.*`).
 pub(super) fn service_cause(kind: &str) -> Option<String> {
-    let specific = format!("services.cause.{kind}");
-    let text = argus_core::i18n::text(&specific);
-    if text != specific {
-        return Some(text);
-    }
-    shared_permission_cause(kind).map(argus_core::i18n::text)
+    cause_in("services.cause", kind)
 }
 
 /// The text that names which process action failed, before every cause,

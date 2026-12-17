@@ -928,23 +928,21 @@ impl Desktop {
         );
     }
 
-    /// Running Argus as administrator through the one-time grant.
-    pub(in crate::frontend) fn administrator_card(
+    /// What the administrator setting shows, its error and its controls, under
+    /// `id`: the same on the settings card and in the onboarding.
+    fn administrator_parts(
         &self,
+        id: &'static str,
+        onboarding: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> SectionCard {
+    ) -> (AdministratorView, Option<AnyElement>, Vec<AnyElement>) {
         let status = self.held.administrator.get();
         let busy = self.overlay.busy.contains("administrator");
         let loading = (!self.held.administrator.came()
             && !self.overlay.errors.contains_key("administratorStatus"))
             || self.overlay.busy.contains("administratorStatus");
-        let view = administrator_view(status, loading, busy, false);
-        let note = div()
-            .flex()
-            .flex_col()
-            .children(view.notes.iter().map(|key| div().child(label(key))))
-            .into_any_element();
+        let view = administrator_view(status, loading, busy, onboarding);
         let error = self
             .overlay
             .errors
@@ -961,7 +959,7 @@ impl Desktop {
                     })
             })
             .or_else(|| self.overlay.errors.get("administratorStatus").cloned());
-        let error = self.card_error_opt("administrator", error, cx);
+        let error = self.card_error_opt(id, error, cx);
         let mut controls = vec![];
         if view.repair {
             controls.push(
@@ -972,21 +970,36 @@ impl Desktop {
                     Tone::Plain,
                 )
                 .inert(busy)
-                .on_click(cx.listener(|this, _, window, cx| {
-                    this.set_administrator(true, true, false, window, cx)
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.set_administrator(true, true, onboarding, window, cx)
                 }))
                 .into_any_element(),
             );
         }
         controls.push(self.toggle(
-            "administrator",
+            id,
             label("settings.administrator.allow"),
             view.checked,
             view.disabled,
-            |this, on, window, cx| this.set_administrator(on, false, false, window, cx),
+            move |this, on, window, cx| this.set_administrator(on, false, onboarding, window, cx),
             window,
             cx,
         ));
+        (view, error, controls)
+    }
+
+    /// Running Argus as administrator through the one-time grant.
+    pub(in crate::frontend) fn administrator_card(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> SectionCard {
+        let (view, error, controls) = self.administrator_parts("administrator", false, window, cx);
+        let note = div()
+            .flex()
+            .flex_col()
+            .children(view.notes.iter().map(|key| div().child(label(key))))
+            .into_any_element();
         self.feature(
             "administrator",
             "ShieldIcon",
@@ -1009,54 +1022,8 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let p = self.nav.palette;
-        let status = self.held.administrator.get();
-        let busy = self.overlay.busy.contains("administrator");
-        let loading = (!self.held.administrator.came()
-            && !self.overlay.errors.contains_key("administratorStatus"))
-            || self.overlay.busy.contains("administratorStatus");
-        let view = administrator_view(status, loading, busy, true);
-        let error = self
-            .overlay
-            .errors
-            .get("administrator")
-            .cloned()
-            .or_else(|| {
-                status
-                    .and_then(|status| status.error.as_ref())
-                    .map(|error| {
-                        CardError::new(
-                            crate::errors::format_admin_error(error),
-                            crate::errors::admin_error_help(error),
-                        )
-                    })
-            })
-            .or_else(|| self.overlay.errors.get("administratorStatus").cloned());
-        let error = self.card_error_opt("onboarding-administrator", error, cx);
-        let mut controls = vec![];
-        if view.repair {
-            controls.push(
-                self.btn(
-                    "administrator-repair",
-                    label("settings.administrator.repair"),
-                    None,
-                    Tone::Plain,
-                )
-                .inert(busy)
-                .on_click(cx.listener(|this, _, window, cx| {
-                    this.set_administrator(true, true, true, window, cx)
-                }))
-                .into_any_element(),
-            );
-        }
-        controls.push(self.toggle(
-            "onboarding-administrator",
-            label("settings.administrator.allow"),
-            view.checked,
-            view.disabled,
-            |this, on, window, cx| this.set_administrator(on, false, true, window, cx),
-            window,
-            cx,
-        ));
+        let (view, error, controls) =
+            self.administrator_parts("onboarding-administrator", true, window, cx);
         let state = div()
             .flex_1()
             .min_w_0()

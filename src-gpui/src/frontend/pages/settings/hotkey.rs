@@ -664,7 +664,8 @@ impl Desktop {
     }
 
     /// The card's timers: 15 s without keys ends a recording; modifiers held
-    /// for 1.5 s say the key may be taken; a saved message goes after 1.6 s.
+    /// for 1.5 s say the key may be taken; a saved message goes after 1.6 s, or
+    /// 4.5 s when it carries advice about the key.
     pub(in crate::frontend) fn tick_hotkey(
         &mut self,
         window: &mut Window,

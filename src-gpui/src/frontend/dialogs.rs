@@ -20,7 +20,7 @@ pub(super) use scrim::{Scrim, ScrimState};
 
 pub(super) use gpui_kit::component::WindowExt;
 use gpui_kit::component::dialog::Dialog;
-use widgets::{ButtonExt, Field, Tone};
+use widgets::{ButtonExt, Tone};
 pub(super) use widgets::{Handler, ToastKind};
 
 /// The preference that asks before ending a process (on by default); off,
@@ -867,7 +867,6 @@ impl Desktop {
                             d.child(self.text_field(
                                 input,
                                 widgets::input(input),
-                                Field::Boxed,
                                 label("common.marks.placeholder").into(),
                                 true,
                                 window,

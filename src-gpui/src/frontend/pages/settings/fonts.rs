@@ -10,7 +10,7 @@
 use super::*;
 use crate::frontend::monitors::{MonitorPatch, taskbar_ground};
 use crate::frontend::theme::Chosen;
-use crate::frontend::widgets::{ButtonExt, Field, Tone};
+use crate::frontend::widgets::{ButtonExt, Tone};
 use argus_view_logic::fonts::{self, Family, FontRole};
 use gpui_kit::component::dialog::Dialog;
 use std::cell::RefCell;
@@ -539,7 +539,6 @@ impl Desktop {
                 self.text_field(
                     input,
                     widgets::input(input).cleanable(true),
-                    Field::Boxed,
                     label("settings.fonts.search").into(),
                     true,
                     window,

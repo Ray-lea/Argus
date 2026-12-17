@@ -1169,17 +1169,17 @@ impl Desktop {
         {
             return result;
         }
+        if failure_texts::connection_failure(command).is_some()
+            && let Some(result) = failure_texts::connection_cause(kind)
+        {
+            return result;
+        }
         let group = if command == "run_task" {
             Some("tasks.error")
         } else if command == "set_startup_enabled" {
             Some("startup.toggle.error")
         } else if service {
             Some("services.error")
-        } else if failure_texts::connection_failure(command).is_some() {
-            if let Some(result) = failure_texts::connection_cause(kind) {
-                return result;
-            }
-            None
         } else {
             None
         };

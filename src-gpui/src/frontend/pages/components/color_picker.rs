@@ -5,7 +5,6 @@ use super::*;
 use crate::frontend::layout::anchor_probe;
 use crate::frontend::monitors::MonitorPatch;
 use crate::frontend::state::{ColorDrag, ColorPickerState, ColorTarget};
-use crate::frontend::widgets::Field;
 use crate::settings::{DesktopMonitorPatch, TaskbarMonitorPatch};
 use argus_core::monitors::parse_hex_color;
 use gpui_kit::gpui::{linear_color_stop, linear_gradient, point, rgb};
@@ -524,7 +523,6 @@ impl Desktop {
             .child(div().flex_1().child(self.text_field(
                 &input,
                 widgets::input(&input),
-                Field::Boxed,
                 "#RRGGBB".into(),
                 true,
                 window,

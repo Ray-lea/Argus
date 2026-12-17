@@ -412,14 +412,6 @@ pub(in crate::frontend) fn focus_ring(color: Hsla, border: Pixels) -> Div {
         .rounded(px(7.))
 }
 
-/// How a single-line text box draws itself.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(in crate::frontend) enum Field {
-    /// 32 px high, the control face in a 1 px stroke with a stronger bottom
-    /// edge; focused, the bottom becomes a 2 px accent line.
-    Boxed,
-}
-
 /// A text box's placeholder: `Palette::faint` in the interface face at the
 /// 13 px base size, whatever the box's own font. The library's built-in
 /// placeholder takes the input's font and `Palette::muted`, so boxes leave
@@ -820,17 +812,16 @@ impl Desktop {
         track.into_any_element()
     }
 
-    /// A single-line text box drawn as the interface's (`field`), around
-    /// `input` (built by the caller from `state` with the [`input`] function,
-    /// with its own font or read-only state). `enabled` is false while the
-    /// box is disabled: the appearance stays unchanged except for the focus
-    /// ring.
-    #[allow(clippy::too_many_arguments)]
+    /// A single-line text box drawn as the interface's: 32 px high, the
+    /// control face in a 1 px stroke with a stronger bottom edge; focused, the
+    /// bottom becomes a 2 px accent line. Drawn around `input` (built by the
+    /// caller from `state` with the [`input`] function, with its own font or
+    /// read-only state). `enabled` is false while the box is disabled: the
+    /// appearance stays unchanged except for the focus ring.
     pub(in crate::frontend) fn text_field(
         &self,
         state: &Entity<InputState>,
         input: Input,
-        field: Field,
         placeholder_text: SharedString,
         enabled: bool,
         window: &Window,
@@ -840,7 +831,6 @@ impl Desktop {
         let state = state.read(cx);
         let focused = enabled && state.focus_handle(cx).is_focused(window);
         let empty = state.value().is_empty();
-        let Field::Boxed = field;
         let (height, pad) = (px(32.), px(10.));
         let face = div()
             .relative()

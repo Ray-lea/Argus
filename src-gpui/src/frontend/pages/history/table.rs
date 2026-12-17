@@ -1724,7 +1724,6 @@ impl Desktop {
             .child(div().w(px(200.)).child(self.text_field(
                 &search_input,
                 widgets::input(&search_input),
-                widgets::Field::Boxed,
                 label("history.table.search").into(),
                 true,
                 window,

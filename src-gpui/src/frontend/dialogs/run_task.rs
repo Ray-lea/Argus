@@ -3,7 +3,7 @@
 
 use super::*;
 use gpui_kit::component::dialog::Dialog;
-use widgets::{ButtonExt, Field, Tone};
+use widgets::{ButtonExt, Tone};
 
 const IDENTITIES: [&str; 5] = [
     "standard",
@@ -543,7 +543,6 @@ impl Desktop {
                                                                 widgets::input(input)
                                                                     .font_family(theme::mono_font())
                                                                     .readonly(pending),
-                                                                Field::Boxed,
                                                                 label("tasks.placeholder").into(),
                                                                 !pending,
                                                                 window,
@@ -788,7 +787,6 @@ impl Desktop {
                                     d.child(self.text_field(
                                         input,
                                         widgets::input(input).readonly(pending),
-                                        Field::Boxed,
                                         label("tasks.otherUser.userPlaceholder").into(),
                                         !pending,
                                         window,
@@ -887,7 +885,6 @@ impl Desktop {
                                     d.child(self.text_field(
                                         input,
                                         widgets::input(input).readonly(pending),
-                                        Field::Boxed,
                                         label("tasks.otherUser.passwordPlaceholder").into(),
                                         !pending,
                                         window,

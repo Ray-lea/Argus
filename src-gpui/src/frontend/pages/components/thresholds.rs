@@ -6,7 +6,7 @@
 use super::*;
 use crate::frontend::monitors::{Gauge, Level, MonitorPatch, metric_key, pair_level};
 use crate::frontend::pages::settings::BODY_INDENT;
-use crate::frontend::widgets::{ButtonExt, Field};
+use crate::frontend::widgets::ButtonExt;
 use crate::settings::{LIMIT_HOLDS, Limit, ThresholdsPatch};
 use argus_view_logic::heat::{HIGH, LOW_BATTERY};
 use argus_view_logic::units::{ByteUnit, MEGA};
@@ -984,7 +984,6 @@ impl Desktop {
         let field = self.text_field(
             &input,
             widgets::input(&input).disabled(!enabled),
-            Field::Boxed,
             placeholder.into(),
             enabled,
             window,

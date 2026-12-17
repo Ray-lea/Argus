@@ -631,7 +631,6 @@ impl Desktop {
             .child(self.text_field(
                 &input,
                 widgets::input(&input),
-                widgets::Field::Boxed,
                 label("history.chooser.search").into(),
                 true,
                 window,
