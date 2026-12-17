@@ -6,35 +6,18 @@
   "saveFailed": "无法保存设置：{error}",
   "welcome": {
     "title": "欢迎使用 Argus",
-    "body": "Argus 是一款现代的 Windows 任务管理器，可以查看进程、性能、服务、启动项与网络连接，并记录资源占用的历史。接下来用几步完成常用设置；每一步都可以跳过，之后也能在设置中修改。",
-    "language": "界面语言"
-  },
-  "portable": {
-    "title": "当前运行的是免安装版",
-    "update": "不支持应用内更新，新版本需手动下载并替换程序文件",
-    "shortcuts": "没有开始菜单快捷方式与卸载入口",
-    "service": "特权服务与任务管理器替换不随版本自动更新",
-    "advice": "日常使用建议改用安装版。",
-    "website": "前往官网下载",
-    "github": "前往 GitHub 下载"
+    "body": "Argus 是一款现代的 Windows 任务管理器，可以查看进程、性能、服务、启动项与网络连接，并记录资源占用的历史。接下来用几步完成常用设置；每一步都可以跳过，之后也能在设置中修改。"
   },
   "display": {
     "title": "显示与刷新",
-    "nav": "导航栏位置",
     "navHint": "侧边导航栏默认仅显示图标，可展开显示页面名称。",
-    "motion": "界面动画",
     "motionHint": "切换页面、打开菜单和对话框时的过渡效果。",
-    "chart": "曲线动画",
-    "chartHint": "帧率越高，曲线越流畅，资源占用也越高。",
-    "interval": "刷新频率",
     "intervalHint": "间隔越短，数据越及时，Argus 自身的开销也越高。"
   },
   "background": {
     "title": "常驻后台",
     "body": "Argus 可以常驻在托盘中，持续记录历史并执行规则，需要时立即打开。",
-    "autostart": "登录 Windows 时启动",
     "autostartHint": "在托盘中静默启动，不显示窗口。",
-    "closeToTray": "关闭窗口时保留在托盘",
     "hotkey": "按 {hotkey} 可随时显示或隐藏 Argus，可在设置中更改。",
     "hotkeyOff": "显示或隐藏 Argus 的全局快捷键已停用，可在设置中重新开启。",
     "hotkeyTaken": "{shortcut} 已被 Windows 或其他程序（包括另一个正在运行的 Argus）占用，可在设置中更换组合键。",
@@ -51,18 +34,10 @@
   "update": {
     "title": "保持最新",
     "body": "Argus 从 GitHub Releases 获取新版本。安装包须通过签名校验，安装前需手动确认。",
-    "check": "自动检查更新",
     "checkHint": "启动约 1 分钟后检查一次，此后每天检查一次。",
     "notifyHint": "窗口隐藏或不在前台时，通过 Windows 通知提示新版本。",
-    "channel": "更新通道",
-    "stable": "稳定版",
-    "beta": "测试版",
     "betaHint": "测试版同时接收预发布版本，提前提供新功能，稳定性可能不及稳定版。",
-    "route": "下载线路",
     "routeAuto": "自动",
-    "routeDirect": "仅连接 GitHub",
-    "routeProxy": "仅使用加速代理",
-    "proxyNotice": "加速代理由第三方提供，可获知本机的 IP 地址及所下载的文件；安装包须通过签名与版本号校验。",
     "unavailable": "此版本不支持应用内更新。"
   },
   "privilege": {
@@ -109,6 +84,5 @@
     "history": "历史页记录资源占用以及当时最忙的进程；在进程的右键菜单中选择“观察进程”，可持续记录该程序的读数",
     "ai": "在“设置 → AI 访问”中开启后，本机的 AI 客户端可通过 MCP 只读查询进程、性能与历史记录",
     "reopen": "可随时在“关于”页重新打开本引导。"
-  },
-  "administrator": "可允许 Argus 自动以管理员身份运行，以管理其他账户的进程与启动项。默认关闭；首次开启时由 Windows 请求授权。"
+  }
 }

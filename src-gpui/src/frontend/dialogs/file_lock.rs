@@ -338,29 +338,19 @@ impl Desktop {
             )
             .footer(
                 self.measure(id, 1).child(
-                    self.dialog_footer()
-                        .line_height(relative(1.4))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .text_size(theme::font(12.))
-                                .text_color(p.faint)
-                                .child(label("fileLock.footerHint")),
+                    self.dialog_footer().line_height(relative(1.4)).child(
+                        self.btn(
+                            format!("modal-{id}-close"),
+                            label("common.close"),
+                            None,
+                            Tone::Plain,
                         )
-                        .child(
-                            self.btn(
-                                format!("modal-{id}-close"),
-                                label("common.close"),
-                                None,
-                                Tone::Plain,
-                            )
-                            .min_w(px(96.))
-                            .track_focus(&self.primary_focus(id, cx))
-                            .on_click(
-                                cx.listener(|this, _, window, cx| this.close_overlay(window, cx)),
-                            ),
+                        .min_w(px(96.))
+                        .track_focus(&self.primary_focus(id, cx))
+                        .on_click(
+                            cx.listener(|this, _, window, cx| this.close_overlay(window, cx)),
                         ),
+                    ),
                 ),
             )
     }

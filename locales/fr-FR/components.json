@@ -38,36 +38,9 @@
     },
     "hide": {
       "title": "Masquer l’icône de la zone de notification ?",
-      "intro": "Argus continue de s’exécuter en arrière-plan ; l’échantillonnage, l’historique et les règles se poursuivent normalement.",
-      "lost": "Indisponible tant que l’icône est masquée",
-      "icon": {
-        "title": "Icône de la zone de notification",
-        "desc": "Argus n’apparaît plus dans la zone de notification ; cliquer sur l’icône pour afficher ou masquer la fenêtre n’est plus possible."
-      },
-      "card": {
-        "title": "Carte au survol",
-        "desc": "Les mesures en temps réel affichées tant que le pointeur reste sur l’icône."
-      },
-      "panel": {
-        "title": "Panneau rapide",
-        "desc": "Mesures en temps réel, processus les plus actifs et actions courantes, ouverts par un clic droit sur l’icône."
-      },
-      "menu": {
-        "title": "Menu de l’icône",
-        "desc": "Actions courantes, ouvertes par un clic droit sur l’icône."
-      },
-      "notify": {
-        "title": "Notifications de nouvelle version",
-        "desc": "Aucune notification Windows n’est envoyée ; la fenêtre affiche l’avis à son ouverture."
-      },
-      "ways": "La fenêtre s’ouvre toujours par",
-      "way": {
-        "taskbar": "Clic sur le moniteur de barre des tâches",
-        "desktop": "Double-clic sur le moniteur de bureau",
-        "relaunch": "Nouveau lancement d’Argus"
-      },
-      "later": "L’icône peut être réaffichée à tout moment depuis la page Composants.",
-      "confirm": "Masquer l’icône"
+      "confirm": "Masquer l’icône",
+      "body": "Une fois masquée, relancez Argus pour rouvrir la fenêtre. L’échantillonnage et les règles continuent en arrière-plan.",
+      "toast": "Icône masquée. L’échantillonnage et les règles continuent ; vous pouvez la réafficher à tout moment dans Composants."
     }
   },
   "metrics": {

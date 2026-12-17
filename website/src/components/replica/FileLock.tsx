@@ -174,7 +174,6 @@ export default function FileLock({
           </div>
         )}
       </div>
-      {footer && <p className="a-lock-foot">受保护进程的文件占用可能无法显示。</p>}
     </div>
   );
 }

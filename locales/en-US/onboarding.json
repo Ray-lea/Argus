@@ -6,35 +6,18 @@
   "saveFailed": "Couldn't save the setting: {error}",
   "welcome": {
     "title": "Welcome to Argus",
-    "body": "Argus is a modern task manager for Windows. It shows processes, performance, services, startup apps and network connections, and keeps a history of resource usage. The next few steps set up the essentials. Every step can be skipped, and everything can be changed later in Settings.",
-    "language": "Display language"
-  },
-  "portable": {
-    "title": "This is the portable version",
-    "update": "No in-app updates: new versions are downloaded and replaced by hand",
-    "shortcuts": "No Start menu shortcut or uninstall entry",
-    "service": "The privileged service and Task Manager replacement don't update automatically",
-    "advice": "The installed version is recommended for everyday use.",
-    "website": "Download from the website",
-    "github": "Download from GitHub"
+    "body": "Argus is a modern task manager for Windows. It shows processes, performance, services, startup apps and network connections, and keeps a history of resource usage. The next few steps set up the essentials. Every step can be skipped, and everything can be changed later in Settings."
   },
   "display": {
     "title": "Display and refresh",
-    "nav": "Navigation position",
     "navHint": "The side pane shows only icons by default and expands to show page names.",
-    "motion": "Interface animations",
     "motionHint": "Transitions when switching pages and opening menus and dialogs.",
-    "chart": "Chart animations",
-    "chartHint": "Higher frame rates are smoother but use more resources.",
-    "interval": "Refresh rate",
     "intervalHint": "Shorter intervals keep data more current but make Argus itself use more resources."
   },
   "background": {
     "title": "Stay in the background",
     "body": "Argus can stay in the tray, recording history and applying rules, ready when needed.",
-    "autostart": "Start when signing in to Windows",
     "autostartHint": "Starts silently in the system tray, without a window.",
-    "closeToTray": "Keep in the system tray when closed",
     "hotkey": "Press {hotkey} anytime to show or hide Argus; it can be changed in Settings.",
     "hotkeyOff": "The shortcut for showing or hiding Argus is turned off. It can be turned back on in Settings.",
     "hotkeyTaken": "{shortcut} is in use by Windows or another app (possibly another running Argus). Choose a different combination in Settings.",
@@ -51,18 +34,10 @@
   "update": {
     "title": "Stay up to date",
     "body": "Argus gets new versions from GitHub Releases. Installers must pass a signature check, and nothing is installed without confirmation.",
-    "check": "Check for updates automatically",
     "checkHint": "About a minute after start, then once a day.",
     "notifyHint": "Uses Windows notifications while Argus is hidden or inactive.",
-    "channel": "Update channel",
-    "stable": "Stable",
-    "beta": "Beta",
     "betaHint": "Beta also receives pre-releases: new features sooner, but possibly less stable.",
-    "route": "Download source",
     "routeAuto": "Automatic",
-    "routeDirect": "GitHub only",
-    "routeProxy": "GitHub proxy only",
-    "proxyNotice": "GitHub proxies are run by third parties and can see this PC's IP address and the files it downloads. Installers must pass signature and version checks.",
     "unavailable": "This version can't update itself."
   },
   "privilege": {
@@ -109,6 +84,5 @@
     "history": "The History page records resource usage and the busiest processes at each moment; Watch process in a process's context menu keeps recording that program's readings",
     "ai": "Turn on Settings → AI access to let AI clients on this computer read processes, performance and history through MCP",
     "reopen": "This guide can be reopened anytime from the About page."
-  },
-  "administrator": "Allow Argus to run automatically as administrator to manage other users’ processes and startup items. Off by default; Windows requests authorization when first enabled."
+  }
 }

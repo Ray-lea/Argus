@@ -23,7 +23,7 @@ use crate::frontend::monitors::{
 use crate::frontend::reorder::{Flow, Lift, Lifted, Unseen};
 use crate::frontend::shift;
 use crate::frontend::state::ColorTarget;
-use crate::frontend::widgets::Tone;
+use crate::frontend::widgets::{ToastKind, Tone};
 use crate::settings::{
     DeskLayout, DeskStyle, MONITOR_OPACITIES, Metric, Reading, TaskbarStyle, TrayIcon, TrayMenu,
     TrayPatch,
@@ -292,8 +292,24 @@ impl Desktop {
                         window,
                         cx,
                     );
-                } else {
+                } else if dialogs::hide_tray::Reopen::of(&this.held.settings).only_relaunch() {
                     this.open_dialog("hideTray", json!({}), window, cx);
+                } else {
+                    this.request(
+                        crate::app_command::AppCommand::SetTray(TrayPatch {
+                            visible: Some(false),
+                            ..TrayPatch::default()
+                        }),
+                        Some(Answer::Settings),
+                        crate::app_command::RequestMeta::default(),
+                        window,
+                        cx,
+                    );
+                    this.notify_toast_for(
+                        ToastKind::Info,
+                        label("components.tray.hide.toast"),
+                        4500,
+                    );
                 }
             },
             window,

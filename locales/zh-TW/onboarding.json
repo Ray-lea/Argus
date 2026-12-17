@@ -6,35 +6,18 @@
   "saveFailed": "無法儲存設定：{error}",
   "welcome": {
     "title": "歡迎使用 Argus",
-    "body": "Argus 是一款現代化的 Windows 工作管理員，可以檢視處理程序、效能、服務、啟動項目與網路連線，並記錄資源佔用的歷程記錄。接下來用幾個步驟完成常用設定；每一步都可以略過，之後也能在設定中修改。",
-    "language": "介面語言"
-  },
-  "portable": {
-    "title": "目前執行的是免安裝版",
-    "update": "不支援應用程式內更新，新版本需手動下載並取代程式檔案",
-    "shortcuts": "沒有「開始」功能表捷徑與解除安裝入口",
-    "service": "特殊權限服務與工作管理員取代不會隨版本自動更新",
-    "advice": "日常使用建議改用安裝版。",
-    "website": "前往官網下載",
-    "github": "前往 GitHub 下載"
+    "body": "Argus 是一款現代化的 Windows 工作管理員，可以檢視處理程序、效能、服務、啟動項目與網路連線，並記錄資源佔用的歷程記錄。接下來用幾個步驟完成常用設定；每一步都可以略過，之後也能在設定中修改。"
   },
   "display": {
     "title": "顯示與重新整理",
-    "nav": "導覽列位置",
     "navHint": "側邊導覽列預設僅顯示圖示，可展開顯示頁面名稱。",
-    "motion": "介面動畫",
     "motionHint": "切換頁面、開啟功能表和對話方塊時的轉場效果。",
-    "chart": "折線動畫",
-    "chartHint": "畫面播放速率越高，折線越流暢，資源佔用也越高。",
-    "interval": "重新整理頻率",
     "intervalHint": "間隔越短，資料越即時，Argus 本身的負擔也越高。"
   },
   "background": {
     "title": "常駐背景",
     "body": "Argus 可以常駐在系統匣中，持續記錄歷程並執行規則，需要時可立即開啟。",
-    "autostart": "登入 Windows 時啟動",
     "autostartHint": "在系統匣中無訊息啟動，不顯示視窗。",
-    "closeToTray": "關閉視窗時保留在系統匣",
     "hotkey": "按 {hotkey} 可隨時顯示或隱藏 Argus，可在設定中變更。",
     "hotkeyOff": "顯示或隱藏 Argus 的全域快速鍵已停用，可在設定中重新開啟。",
     "hotkeyTaken": "{shortcut} 已被 Windows 或其他程式（包括另一個執行中的 Argus）佔用，可在設定中更換組合鍵。",
@@ -51,18 +34,10 @@
   "update": {
     "title": "保持最新",
     "body": "Argus 從 GitHub Releases 取得新版本。安裝套件須通過簽章驗證，安裝前須手動確認。",
-    "check": "自動檢查更新",
     "checkHint": "啟動約 1 分鐘後檢查一次，此後每天檢查一次。",
     "notifyHint": "視窗隱藏或不在前景時，透過 Windows 通知提示新版本。",
-    "channel": "更新通道",
-    "stable": "穩定版",
-    "beta": "測試版",
     "betaHint": "測試版同時接收預發行版本，提前提供新功能，穩定性可能不及穩定版。",
-    "route": "下載線路",
     "routeAuto": "自動",
-    "routeDirect": "僅連線 GitHub",
-    "routeProxy": "僅使用加速 Proxy",
-    "proxyNotice": "加速 Proxy 由第三方提供，可得知本機的 IP 位址及所下載的檔案；安裝套件須通過簽章與版本號驗證。",
     "unavailable": "此版本不支援應用程式內更新。"
   },
   "privilege": {
@@ -109,6 +84,5 @@
     "history": "歷程記錄頁記錄資源佔用以及當時最忙碌的處理程序；在處理程序的右鍵功能表中選擇「觀察處理程序」，可持續記錄該程式的讀數",
     "ai": "在「設定 → AI 存取」中開啟後，本機的 AI 用戶端可透過 MCP 唯讀查詢處理程序、效能與歷程記錄",
     "reopen": "可隨時在「關於」頁重新開啟本導覽。"
-  },
-  "administrator": "可允許 Argus 自動以系統管理員身分執行，以管理其他帳戶的處理程序與啟動項目。預設關閉；首次開啟時由 Windows 請求授權。"
+  }
 }

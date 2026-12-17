@@ -928,12 +928,9 @@ impl Desktop {
         );
     }
 
-    /// Running Argus as administrator through the one-time grant
-    ///; the onboarding shows the same
-    /// card and defers the restart to its end.
+    /// Running Argus as administrator through the one-time grant.
     pub(in crate::frontend) fn administrator_card(
         &self,
-        onboarding: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> SectionCard {
@@ -942,7 +939,7 @@ impl Desktop {
         let loading = (!self.held.administrator.came()
             && !self.overlay.errors.contains_key("administratorStatus"))
             || self.overlay.busy.contains("administratorStatus");
-        let view = administrator_view(status, loading, busy, onboarding);
+        let view = administrator_view(status, loading, busy, false);
         let note = div()
             .flex()
             .flex_col()
@@ -964,15 +961,7 @@ impl Desktop {
                     })
             })
             .or_else(|| self.overlay.errors.get("administratorStatus").cloned());
-        let error = self.card_error_opt(
-            if onboarding {
-                "onboarding-administrator"
-            } else {
-                "administrator"
-            },
-            error,
-            cx,
-        );
+        let error = self.card_error_opt("administrator", error, cx);
         let mut controls = vec![];
         if view.repair {
             controls.push(
@@ -983,22 +972,18 @@ impl Desktop {
                     Tone::Plain,
                 )
                 .inert(busy)
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.set_administrator(true, true, onboarding, window, cx)
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.set_administrator(true, true, false, window, cx)
                 }))
                 .into_any_element(),
             );
         }
         controls.push(self.toggle(
-            if onboarding {
-                "onboarding-administrator"
-            } else {
-                "administrator"
-            },
+            "administrator",
             label("settings.administrator.allow"),
             view.checked,
             view.disabled,
-            move |this, on, window, cx| this.set_administrator(on, false, onboarding, window, cx),
+            |this, on, window, cx| this.set_administrator(on, false, false, window, cx),
             window,
             cx,
         ));
@@ -1014,6 +999,120 @@ impl Desktop {
             controls,
             None,
         )
+    }
+
+    /// Compact administrator status row for the onboarding step, avoiding
+    /// repeating the step's heading title and description.
+    pub(in crate::frontend) fn administrator_onboarding(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let p = self.nav.palette;
+        let status = self.held.administrator.get();
+        let busy = self.overlay.busy.contains("administrator");
+        let loading = (!self.held.administrator.came()
+            && !self.overlay.errors.contains_key("administratorStatus"))
+            || self.overlay.busy.contains("administratorStatus");
+        let view = administrator_view(status, loading, busy, true);
+        let error = self
+            .overlay
+            .errors
+            .get("administrator")
+            .cloned()
+            .or_else(|| {
+                status
+                    .and_then(|status| status.error.as_ref())
+                    .map(|error| {
+                        CardError::new(
+                            crate::errors::format_admin_error(error),
+                            crate::errors::admin_error_help(error),
+                        )
+                    })
+            })
+            .or_else(|| self.overlay.errors.get("administratorStatus").cloned());
+        let error = self.card_error_opt("onboarding-administrator", error, cx);
+        let mut controls = vec![];
+        if view.repair {
+            controls.push(
+                self.btn(
+                    "administrator-repair",
+                    label("settings.administrator.repair"),
+                    None,
+                    Tone::Plain,
+                )
+                .inert(busy)
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.set_administrator(true, true, true, window, cx)
+                }))
+                .into_any_element(),
+            );
+        }
+        controls.push(self.toggle(
+            "onboarding-administrator",
+            label("settings.administrator.allow"),
+            view.checked,
+            view.disabled,
+            |this, on, window, cx| this.set_administrator(on, false, true, window, cx),
+            window,
+            cx,
+        ));
+        let state = div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .when(view.tone == "busy", |d| {
+                        d.child(self.spinner(14., p.accent))
+                    })
+                    .when(view.tone == "ok", |d| {
+                        d.child(icon("CheckIcon", p.accent).size(px(14.)))
+                    })
+                    .child(div().flex_1().min_w_0().child(label(view.state))),
+            )
+            .child(
+                div()
+                    .mt(px(2.))
+                    .flex()
+                    .flex_col()
+                    .text_size(theme::font(12.))
+                    .text_color(p.muted)
+                    .children(view.notes.iter().map(|key| div().child(label(key)))),
+            );
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .flex_shrink_0()
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(16.))
+                    .min_h(px(56.))
+                    .px(px(14.))
+                    .py(px(10.))
+                    .border_1()
+                    .border_color(p.stroke)
+                    .rounded(px(6.))
+                    .bg(p.layer)
+                    .child(state)
+                    .child(div().flex().items_center().gap(px(8.)).children(controls)),
+            )
+            .when_some(error, |d, error| {
+                d.child(
+                    div()
+                        .text_size(theme::font(12.))
+                        .text_color(p.danger)
+                        .child(error),
+                )
+            })
+            .into_any_element()
     }
 
     /// Turns the administrator start on or off, or repairs it. Outside the

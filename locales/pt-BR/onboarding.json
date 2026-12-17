@@ -6,35 +6,18 @@
   "saveFailed": "Não foi possível salvar a configuração: {error}",
   "welcome": {
     "title": "Bem-vindo ao Argus",
-    "body": "O Argus é um gerenciador de tarefas moderno para Windows. Ele exibe processos, desempenho, serviços, aplicativos de inicialização e conexões de rede, além de registrar o histórico de uso de recursos. As próximas etapas configuram os ajustes principais; cada etapa pode ser pulada e tudo pode ser alterado depois em Configurações.",
-    "language": "Idioma da interface"
-  },
-  "portable": {
-    "title": "Você está usando a versão portátil",
-    "update": "Sem atualizações no aplicativo: novas versões precisam ser baixadas e substituídas manualmente",
-    "shortcuts": "Sem atalho no menu Iniciar nem entrada de desinstalação",
-    "service": "O serviço privilegiado e a substituição do Gerenciador de Tarefas não são atualizados automaticamente",
-    "advice": "A versão instalada é recomendada para uso diário.",
-    "website": "Baixar pelo site",
-    "github": "Baixar pelo GitHub"
+    "body": "O Argus é um gerenciador de tarefas moderno para Windows. Ele exibe processos, desempenho, serviços, aplicativos de inicialização e conexões de rede, além de registrar o histórico de uso de recursos. As próximas etapas configuram os ajustes principais; cada etapa pode ser pulada e tudo pode ser alterado depois em Configurações."
   },
   "display": {
     "title": "Exibição e atualização",
-    "nav": "Posição da barra de navegação",
     "navHint": "A barra lateral exibe apenas ícones por padrão e pode ser expandida para mostrar os nomes das páginas.",
-    "motion": "Animações da interface",
     "motionHint": "Transições ao alternar páginas e abrir menus e caixas de diálogo.",
-    "chart": "Animações dos gráficos",
-    "chartHint": "Taxas de quadros mais altas deixam os gráficos mais fluidos, mas consomem mais recursos.",
-    "interval": "Taxa de atualização",
     "intervalHint": "Intervalos menores mantêm os dados mais atualizados, mas aumentam o consumo de recursos do próprio Argus."
   },
   "background": {
     "title": "Manter em segundo plano",
     "body": "O Argus pode permanecer na bandeja do sistema, registrando o histórico e aplicando regras, pronto para abrir a qualquer momento.",
-    "autostart": "Iniciar ao entrar no Windows",
     "autostartHint": "Inicia silenciosamente na bandeja do sistema, sem abrir janela.",
-    "closeToTray": "Manter na bandeja do sistema ao fechar",
     "hotkey": "Pressione {hotkey} a qualquer momento para exibir ou ocultar o Argus; o atalho pode ser alterado em Configurações.",
     "hotkeyOff": "O atalho global para exibir ou ocultar o Argus está desativado. Ele pode ser reativado em Configurações.",
     "hotkeyTaken": "{shortcut} já está em uso pelo Windows ou por outro aplicativo (inclusive outra instância do Argus). Escolha outra combinação em Configurações.",
@@ -51,18 +34,10 @@
   "update": {
     "title": "Manter atualizado",
     "body": "O Argus obtém novas versões pelo GitHub Releases. Os instaladores passam por verificação de assinatura e nada é instalado sem confirmação manual.",
-    "check": "Verificar atualizações automaticamente",
     "checkHint": "Verifica cerca de 1 minuto após iniciar e depois uma vez por dia.",
     "notifyHint": "Usa notificações do Windows enquanto o Argus estiver oculto ou em segundo plano.",
-    "channel": "Canal de atualização",
-    "stable": "Estável",
-    "beta": "Beta",
     "betaHint": "O canal Beta também recebe pré-lançamentos, trazendo novidades antes, porém com estabilidade possivelmente menor.",
-    "route": "Origem do download",
     "routeAuto": "Automática",
-    "routeDirect": "Somente GitHub",
-    "routeProxy": "Somente proxy do GitHub",
-    "proxyNotice": "Os proxies do GitHub são mantidos por terceiros, que podem ver o endereço IP deste computador e os arquivos baixados. Os instaladores precisam passar pelas verificações de assinatura e versão.",
     "unavailable": "Esta versão não suporta atualizações no aplicativo."
   },
   "privilege": {
@@ -109,6 +84,5 @@
     "history": "A página Histórico registra o uso de recursos e os processos mais ocupados em cada momento; escolher “Observar processo” no menu de contexto de um processo mantém o registro contínuo das leituras desse programa",
     "ai": "Ao ativar Configurações → Acesso de IA, clientes de IA neste computador podem consultar processos, desempenho e histórico em modo somente leitura via MCP",
     "reopen": "Este Guia de boas-vindas pode ser reaberto a qualquer momento na página Sobre."
-  },
-  "administrator": "Permite que o Argus seja executado automaticamente como administrador para gerenciar processos e itens de inicialização de outras contas. Desativado por padrão; o Windows solicita autorização na primeira ativação."
+  }
 }

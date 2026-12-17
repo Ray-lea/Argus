@@ -317,7 +317,8 @@
     },
     "background": {
       "error": "Não foi possível salvar a taxa de atualização: {error}",
-      "desc": "Intervalos maiores reduzem o uso em segundo plano, mas atrasam regras para novos processos e a amostragem do histórico."
+      "desc": "Intervalos maiores reduzem o uso em segundo plano, mas atrasam regras para novos processos e a amostragem do histórico.",
+      "fastHint": "Intervalos menores que 5 segundos aumentam o uso de CPU e o consumo de energia em segundo plano."
     },
     "releaseHidden": {
       "title": "Liberar memória quando oculto",

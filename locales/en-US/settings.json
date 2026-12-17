@@ -317,7 +317,8 @@
     },
     "background": {
       "error": "Couldn't save the refresh rate: {error}",
-      "desc": "Longer intervals reduce background overhead, while rules for new processes and history sampling slow down accordingly."
+      "desc": "Longer intervals reduce background overhead, while rules for new processes and history sampling slow down accordingly.",
+      "fastHint": "Intervals shorter than 5 seconds increase background CPU usage and power draw."
     },
     "releaseHidden": {
       "title": "Free memory when hidden",

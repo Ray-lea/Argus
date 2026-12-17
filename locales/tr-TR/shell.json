@@ -27,17 +27,6 @@
     "option": "Her {seconds} sn"
   },
   "background": {
-    "confirm": {
-      "minimized": {
-        "title": "Simge durumundayken daha sık yenilensin mi?",
-        "body": "Penceresi simge durumundayken Argus, tüm işlemlerden ve sensörlerden her {seconds} saniyede bir örnek alacak. 5 saniyenin altındaki aralıklar, özellikle pille çalışırken CPU kullanımını ve güç tüketimini belirgin şekilde artırır. Geçmiş ve kurallar varsayılan 5 saniyede sorunsuz çalışır."
-      },
-      "tray": {
-        "title": "Sistem tepsisindeyken daha sık yenilensin mi?",
-        "body": "Sistem tepsisinde gizliyken Argus, tüm işlemlerden ve sensörlerden her {seconds} saniyede bir örnek alacak. 5 saniyenin altındaki aralıklar, özellikle pille çalışırken CPU kullanımını ve güç tüketimini belirgin şekilde artırır. Geçmiş ve kurallar varsayılan 5 saniyede sorunsuz çalışır."
-      },
-      "accept": "Yine de {seconds} sn kullan"
-    },
     "notice": {
       "minimized": "Pencere simge durumundayken Argus, kaynak tasarrufu için her {from} sn yerine her {to} sn'de bir yenilendi.",
       "tray": "Argus sistem tepsisindeyken, kaynak tasarrufu için her {from} sn yerine her {to} sn'de bir yenilendi.",
@@ -115,7 +104,7 @@
   },
   "portable": {
     "title": "Bu, taşınabilir sürüm",
-    "body": "Uygulama içi güncellemesi, Başlat menüsü kısayolu veya kaldırma girdisi yoktur ve ayrıcalıklı hizmeti ya da Görev Yöneticisi değiştirmesini Argus ile birlikte güncellemez. Günlük kullanım için yüklü sürüm önerilir; mevcut ayarlar ve geçmiş korunur.",
+    "body": "Taşınabilir sürüm uygulama içi güncellemeleri, kısayolları ve otomatik hizmet güncellemelerini desteklemez. Günlük kullanım için kurulum sürümü önerilir (ayarlar ve geçmiş korunur).",
     "website": "Web sitesinden indir",
     "github": "GitHub'dan indir"
   },

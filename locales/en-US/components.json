@@ -38,36 +38,9 @@
     },
     "hide": {
       "title": "Hide the tray icon?",
-      "intro": "Argus keeps running in the background; sampling, history and rules carry on as usual.",
-      "lost": "Unavailable while hidden",
-      "icon": {
-        "title": "Tray icon",
-        "desc": "Argus no longer appears in the notification area, so the window cannot be shown or hidden by clicking the icon."
-      },
-      "card": {
-        "title": "Hover card",
-        "desc": "The live readings shown while the pointer rests on the icon."
-      },
-      "panel": {
-        "title": "Quick panel",
-        "desc": "Live readings, the busiest processes and common actions, opened by right-clicking the icon."
-      },
-      "menu": {
-        "title": "Tray menu",
-        "desc": "Common actions, opened by right-clicking the icon."
-      },
-      "notify": {
-        "title": "New version notifications",
-        "desc": "No Windows notification is sent; the window shows the notice once opened."
-      },
-      "ways": "The window still opens by",
-      "way": {
-        "taskbar": "Clicking the taskbar monitor",
-        "desktop": "Double-clicking the desktop monitor",
-        "relaunch": "Starting Argus again"
-      },
-      "later": "The tray icon can be shown again on the Components page at any time.",
-      "confirm": "Hide icon"
+      "confirm": "Hide icon",
+      "body": "Once hidden, reopen the window by launching Argus again. Background sampling and rules continue running as usual.",
+      "toast": "Tray icon hidden. Background sampling and rules keep running; you can show it again anytime on the Components page."
     }
   },
   "metrics": {

@@ -317,7 +317,8 @@
     },
     "background": {
       "error": "Das Aktualisierungsintervall konnte nicht gespeichert werden: {error}",
-      "desc": "Ein längeres Intervall senkt die Hintergrundlast, verzögert aber Regeln für neue Prozesse und die Verlaufsaufzeichnung entsprechend."
+      "desc": "Ein längeres Intervall senkt die Hintergrundlast, verzögert aber Regeln für neue Prozesse und die Verlaufsaufzeichnung entsprechend.",
+      "fastHint": "Intervalle unter 5 Sekunden erhöhen CPU-Auslastung und Stromverbrauch im Hintergrund."
     },
     "releaseHidden": {
       "title": "Speicher bei ausgeblendetem Fenster freigeben",

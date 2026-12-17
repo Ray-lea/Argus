@@ -317,7 +317,8 @@
     },
     "background": {
       "error": "Yenileme hızı kaydedilemedi: {error}",
-      "desc": "Daha uzun aralıklar arka plan yükünü azaltır; ancak yeni işlemler için kurallar ve geçmiş kaydı buna bağlı olarak gecikir."
+      "desc": "Daha uzun aralıklar arka plan yükünü azaltır; ancak yeni işlemler için kurallar ve geçmiş kaydı buna bağlı olarak gecikir.",
+      "fastHint": "5 saniyeden kısa aralıklar arka planda CPU kullanımını ve güç tüketimini artırır."
     },
     "releaseHidden": {
       "title": "Gizliyken belleği boşalt",

@@ -38,36 +38,9 @@
     },
     "hide": {
       "title": "¿Ocultar el icono de la bandeja?",
-      "intro": "Argus seguirá ejecutándose en segundo plano; el muestreo, el historial y las reglas continúan como siempre.",
-      "lost": "No disponible mientras esté oculto",
-      "icon": {
-        "title": "Icono de la bandeja",
-        "desc": "Argus deja de aparecer en el área de notificación, por lo que no se puede mostrar u ocultar la ventana haciendo clic en el icono."
-      },
-      "card": {
-        "title": "Tarjeta al pasar el puntero",
-        "desc": "Las lecturas en tiempo real que aparecen con el puntero sobre el icono."
-      },
-      "panel": {
-        "title": "Panel rápido",
-        "desc": "Lecturas en tiempo real, los procesos más activos y acciones habituales, al hacer clic derecho en el icono."
-      },
-      "menu": {
-        "title": "Menú de la bandeja",
-        "desc": "Acciones habituales, al hacer clic derecho en el icono."
-      },
-      "notify": {
-        "title": "Notificaciones de nuevas versiones",
-        "desc": "No se envía ninguna notificación de Windows; la ventana muestra el aviso al abrirse."
-      },
-      "ways": "La ventana sigue abriéndose con",
-      "way": {
-        "taskbar": "Clic en el monitor en la barra de tareas",
-        "desktop": "Doble clic en el monitor de escritorio",
-        "relaunch": "Iniciar Argus de nuevo"
-      },
-      "later": "El icono de la bandeja puede volver a mostrarse en cualquier momento desde la página Componentes.",
-      "confirm": "Ocultar icono"
+      "confirm": "Ocultar icono",
+      "body": "Al ocultarlo, deberá volver a iniciar Argus para abrir la ventana. El muestreo y las reglas seguirán ejecutándose en segundo plano.",
+      "toast": "Icono de bandeja oculto. El muestreo y las reglas siguen activos; puede volver a mostrarlo en cualquier momento en Componentes."
     }
   },
   "metrics": {

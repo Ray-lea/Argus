@@ -6,35 +6,18 @@
   "saveFailed": "Impossible d’enregistrer le paramètre : {error}",
   "welcome": {
     "title": "Bienvenue dans Argus",
-    "body": "Argus est un gestionnaire de tâches moderne pour Windows. Il affiche les processus, les performances, les services, les applications au démarrage et les connexions réseau, et conserve l’historique d’utilisation des ressources. Les étapes suivantes configurent les options essentielles. Chaque étape peut être ignorée et chaque réglage modifié ensuite dans les paramètres.",
-    "language": "Langue d’affichage"
-  },
-  "portable": {
-    "title": "Vous utilisez la version portable",
-    "update": "Pas de mise à jour intégrée : remplacement manuel à chaque nouvelle version",
-    "shortcuts": "Ni raccourci dans le menu Démarrer ni entrée de désinstallation",
-    "service": "Le service privilégié et le remplacement du Gestionnaire des tâches ne se mettent pas à jour automatiquement",
-    "advice": "La version installée est recommandée pour un usage quotidien.",
-    "website": "Télécharger depuis le site Web",
-    "github": "Télécharger depuis GitHub"
+    "body": "Argus est un gestionnaire de tâches moderne pour Windows. Il affiche les processus, les performances, les services, les applications au démarrage et les connexions réseau, et conserve l’historique d’utilisation des ressources. Les étapes suivantes configurent les options essentielles. Chaque étape peut être ignorée et chaque réglage modifié ensuite dans les paramètres."
   },
   "display": {
     "title": "Affichage et actualisation",
-    "nav": "Position de navigation",
     "navHint": "Le volet latéral affiche des icônes par défaut ; déployez-le pour voir le nom des pages.",
-    "motion": "Animations de l’interface",
     "motionHint": "Transitions lors du changement de page et de l’ouverture des menus et des boîtes de dialogue.",
-    "chart": "Animations des graphiques",
-    "chartHint": "Une fréquence d’images plus élevée rend l’affichage plus fluide et utilise davantage de ressources.",
-    "interval": "Fréquence d’actualisation",
     "intervalHint": "Des intervalles plus courts affichent des données plus récentes et augmentent les ressources utilisées par Argus."
   },
   "background": {
     "title": "Fonctionnement en arrière-plan",
     "body": "Argus peut rester dans la zone de notification, enregistrer l’historique et appliquer les règles, tout en restant disponible.",
-    "autostart": "Lancer à l’ouverture de session Windows",
     "autostartHint": "Démarre dans la zone de notification sans ouvrir de fenêtre.",
-    "closeToTray": "Conserver dans la zone de notification à la fermeture",
     "hotkey": "Appuyez sur {hotkey} pour afficher ou masquer Argus. Ce raccourci peut être modifié dans les paramètres.",
     "hotkeyOff": "Le raccourci permettant d’afficher ou de masquer Argus est désactivé. Vous pouvez le réactiver dans les paramètres.",
     "hotkeyTaken": "{shortcut} est utilisé par Windows ou une autre application, éventuellement une autre instance d’Argus. Choisissez une autre combinaison dans les paramètres.",
@@ -51,18 +34,10 @@
   "update": {
     "title": "Rester à jour",
     "body": "Argus récupère les nouvelles versions sur GitHub Releases. Leur signature est vérifiée et rien n’est installé sans confirmation.",
-    "check": "Rechercher automatiquement les mises à jour",
     "checkHint": "Environ une minute après le démarrage, puis une fois par jour.",
     "notifyHint": "Par notification Windows quand Argus est en arrière-plan.",
-    "channel": "Canal de mise à jour",
-    "stable": "Stable",
-    "beta": "Bêta",
     "betaHint": "Le canal Bêta reçoit aussi les préversions. Il donne accès plus tôt aux nouvelles fonctions, mais peut être moins stable.",
-    "route": "Source de téléchargement",
     "routeAuto": "Automatique",
-    "routeDirect": "GitHub uniquement",
-    "routeProxy": "Via le proxy GitHub uniquement",
-    "proxyNotice": "Les proxys GitHub sont exploités par des tiers, qui peuvent voir l’adresse IP de ce PC et les fichiers téléchargés. Les programmes d’installation doivent passer la vérification de signature et de version.",
     "unavailable": "Cette version ne peut pas se mettre à jour."
   },
   "privilege": {
@@ -109,6 +84,5 @@
     "history": "La page Historique conserve l’utilisation des ressources et les processus les plus actifs à chaque instant ; Observer le processus, dans le menu contextuel d’un processus, enregistre en continu les mesures de ce programme",
     "ai": "Une fois Paramètres → Accès IA activé, les clients IA de cet ordinateur peuvent lire les processus, les performances et l’historique via MCP",
     "reopen": "Ce guide peut être rouvert à tout moment depuis la page À propos."
-  },
-  "administrator": "Autoriser l’exécution automatique d’Argus en tant qu’administrateur pour gérer les processus et éléments de démarrage d’autres utilisateurs. Désactivé par défaut ; Windows demande une autorisation lors de la première activation."
+  }
 }

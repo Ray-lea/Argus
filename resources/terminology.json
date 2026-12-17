@@ -137,8 +137,6 @@
     "processes.column.cpuTime.title": ["CPU"],
     "processes.column.cpuUserTime.title": ["CPU"],
     "processes.column.cpuKernelTime.title": ["CPU"],
-    "shell.background.confirm.minimized.body": ["CPU"],
-    "shell.background.confirm.tray.body": ["CPU"],
     "processes.column.diskRead.title": ["I/O"],
     "processes.column.diskWrite.title": ["I/O"],
     "processes.column.io.title": ["I/O"],

@@ -56,6 +56,9 @@ impl Desktop {
             self.act(FrontendAction::CloseOverlay, window, cx);
             return;
         }
+        if self.portable() {
+            self.mark_portable_noticed();
+        }
         self.overlay.busy.insert("onboarding".into());
         // Not keyed to the settings cache: a settings change still under way
         // must not swallow this request.
@@ -325,8 +328,8 @@ impl Desktop {
             .into_any_element()
     }
 
-    /// The first step's note on a portable copy: what it lacks beside the
-    /// installed version, and the two places to download the installer from.
+    /// The first step's note on a portable copy: concise summary shared with
+    /// the standalone toast (`shell.portable.*`), plus the two download links.
     fn onboarding_portable(&self, cx: &mut Context<Self>) -> AnyElement {
         let p = self.nav.palette;
         let mut downloads = div().flex().flex_wrap().gap(px(8.)).mt(px(4.));
@@ -343,7 +346,7 @@ impl Desktop {
             downloads = downloads.child(
                 self.btn(
                     format!("onboarding-portable-{id}"),
-                    label(&format!("onboarding.portable.{id}")),
+                    label(&format!("shell.portable.{id}")),
                     Some("ExternalIcon"),
                     Tone::Plain,
                 )
@@ -380,39 +383,14 @@ impl Desktop {
                             .flex_1()
                             .min_w_0()
                             .font_weight(theme::LABEL_WEIGHT)
-                            .child(label("onboarding.portable.title")),
+                            .child(label("shell.portable.title")),
                     ),
             )
             .child(
                 div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(4.))
                     .text_size(theme::font(12.))
-                    .text_color(p.muted)
-                    .children(["update", "shortcuts", "service"].into_iter().map(|item| {
-                        div()
-                            .flex()
-                            .items_start()
-                            .gap(px(8.))
-                            .pl(px(4.))
-                            .child(
-                                div()
-                                    .mt(px(7.))
-                                    .size(px(4.))
-                                    .flex_shrink_0()
-                                    .rounded_full()
-                                    .bg(p.accent),
-                            )
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .text_color(p.ink)
-                                    .child(label(&format!("onboarding.portable.{item}"))),
-                            )
-                    }))
-                    .child(label("onboarding.portable.advice")),
+                    .text_color(p.ink)
+                    .child(label("shell.portable.body")),
             )
             .child(downloads)
             .into_any_element()
@@ -551,7 +529,7 @@ impl Desktop {
                     )
                     .child(
                         self.onboarding_row(
-                            label("onboarding.welcome.language"),
+                            label("settings.language.title"),
                             None,
                             div()
                                 .flex()
@@ -590,27 +568,27 @@ impl Desktop {
                         None,
                     ))
                     .child(self.onboarding_row(
-                        label("onboarding.display.nav"),
+                        label("settings.navigation.title"),
                         Some(label("onboarding.display.navHint")),
                         nav,
                     ))
                     .child(self.onboarding_row(
-                        label("onboarding.display.motion"),
+                        label("settings.motion.ui.title"),
                         Some(label("onboarding.display.motionHint")),
                         self.motion_toggle("onboarding-motion", window, cx),
                     ))
                     .child(self.onboarding_row(
-                        label("onboarding.display.chart"),
-                        Some(label("onboarding.display.chartHint")),
+                        label("settings.motion.chart.title"),
+                        Some(label("settings.motion.chart.desc")),
                         self.chart_select("onboarding-chart", window, cx),
                     ))
                     .child(
                         self.onboarding_row(
-                            label("onboarding.display.interval"),
+                            label("shell.interval.label"),
                             Some(label("onboarding.display.intervalHint")),
                             self.select(
                                 "onboarding-interval",
-                                label("onboarding.display.interval"),
+                                label("shell.interval.label"),
                                 intervals
                                     .iter()
                                     .map(|ms| {
@@ -646,11 +624,11 @@ impl Desktop {
                 body = body
                     .child(self.onboarding_heading("TrayIcon", "background"))
                     .child(self.onboarding_row(
-                        label("onboarding.background.autostart"),
+                        label("settings.startup.autostart.title"),
                         Some(label("onboarding.background.autostartHint")),
                         self.setting_toggle(
                             "onboarding-autostart",
-                            "onboarding.background.autostart",
+                            "settings.startup.autostart.title",
                             settings.autostart,
                             |enabled| crate::app_command::AppCommand::SetAutostart { enabled },
                             window,
@@ -658,11 +636,11 @@ impl Desktop {
                         ),
                     ))
                     .child(self.onboarding_row(
-                        label("onboarding.background.closeToTray"),
+                        label("settings.startup.closeToTray.title"),
                         None,
                         self.setting_toggle(
                             "onboarding-tray",
-                            "onboarding.background.closeToTray",
+                            "settings.startup.closeToTray.title",
                             settings.close_to_tray,
                             |enabled| crate::app_command::AppCommand::SetCloseToTray { enabled },
                             window,
@@ -776,11 +754,11 @@ impl Desktop {
                 body = body
                     .child(self.onboarding_heading("UpdateIcon", "update"))
                     .child(self.onboarding_row(
-                        label("onboarding.update.check"),
+                        label("settings.update.auto.title"),
                         Some(label("onboarding.update.checkHint")),
                         self.toggle(
                             "onboarding-check",
-                            label("onboarding.update.check"),
+                            label("settings.update.auto.title"),
                             settings.update_check,
                             false,
                             |this, on, window, cx| {
@@ -804,7 +782,7 @@ impl Desktop {
                     ))
                     .child(
                         self.onboarding_row(
-                            label("onboarding.update.channel"),
+                            label("settings.update.channel.label"),
                             (channel == UpdateChannel::Beta)
                                 .then(|| label("onboarding.update.betaHint")),
                             self.segments(
@@ -814,8 +792,12 @@ impl Desktop {
                                     .map(|value| {
                                         (
                                             label(match value {
-                                                UpdateChannel::Stable => "onboarding.update.stable",
-                                                UpdateChannel::Beta => "onboarding.update.beta",
+                                                UpdateChannel::Stable => {
+                                                    "settings.update.channel.stable"
+                                                }
+                                                UpdateChannel::Beta => {
+                                                    "settings.update.channel.beta"
+                                                }
                                             }),
                                             None,
                                             FrontendAction::Preference(
@@ -831,15 +813,15 @@ impl Desktop {
                         ),
                     )
                     .child(self.onboarding_row(
-                        label("onboarding.update.route"),
+                        label("settings.update.route.label"),
                         None,
                         self.select(
                             "onboarding-route",
-                            label("onboarding.update.route"),
+                            label("settings.update.route.label"),
                             vec![
                                 label("onboarding.update.routeAuto"),
-                                label("onboarding.update.routeDirect"),
-                                label("onboarding.update.routeProxy"),
+                                label("settings.update.route.direct"),
+                                label("settings.update.route.proxy"),
                             ],
                             routes.iter().position(|r| *r == route),
                             false,
@@ -849,7 +831,9 @@ impl Desktop {
                             cx,
                         ),
                     ))
-                    .child(self.onboarding_note(label("onboarding.update.proxyNotice"), false))
+                    .when(route != UpdateRoute::Direct, |d| {
+                        d.child(self.onboarding_note(label("settings.update.route.desc"), false))
+                    })
                     .when_some(disabled, |d, status| {
                         d.child(
                             self.onboarding_note(
@@ -867,13 +851,9 @@ impl Desktop {
                     .child(self.onboarding_heading_text(
                         "ShieldIcon",
                         label("settings.administrator.title"),
-                        Some(label("onboarding.administrator")),
+                        Some(label("settings.administrator.desc")),
                     ))
-                    .child(
-                        div()
-                            .flex_shrink_0()
-                            .child(self.administrator_card(true, window, cx).element),
-                    );
+                    .child(self.administrator_onboarding(window, cx));
             }
             "privilege" => {
                 // Nothing once the status could not be read: the state is

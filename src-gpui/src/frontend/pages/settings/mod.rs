@@ -429,7 +429,7 @@ impl Desktop {
                 ));
             }
             "privilege" => {
-                cards.push(self.administrator_card(false, window, cx));
+                cards.push(self.administrator_card(window, cx));
                 cards.push(self.service_card(cx));
                 if self.kernel_sensors_supported() {
                     cards.push(self.sensors_card(window, cx));

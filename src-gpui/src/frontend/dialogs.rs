@@ -1,7 +1,7 @@
 use super::*;
 mod file_lock;
 mod frame;
-mod hide_tray;
+pub(in crate::frontend) mod hide_tray;
 pub(in crate::frontend) mod inspector;
 mod outcomes;
 mod presence;
@@ -377,7 +377,7 @@ impl Desktop {
             "historyRange" => (label("history.picker.title"), String::new(), None),
             "hideTray" => (
                 label("components.tray.hide.title"),
-                label("components.tray.hide.intro"),
+                label("components.tray.hide.body"),
                 Some((label("components.tray.hide.confirm"), false)),
             ),
             "onboarding" => (

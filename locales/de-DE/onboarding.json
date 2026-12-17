@@ -6,35 +6,18 @@
   "saveFailed": "Die Einstellung konnte nicht gespeichert werden: {error}",
   "welcome": {
     "title": "Willkommen bei Argus",
-    "body": "Argus ist ein moderner Task-Manager für Windows. Er zeigt Prozesse, Leistung, Dienste, Autostart-Apps und Netzwerkverbindungen an und zeichnet die Ressourcennutzung auf. Die folgenden Schritte richten die wichtigsten Optionen ein. Jeder Schritt kann übersprungen und jede Einstellung später geändert werden.",
-    "language": "Anzeigesprache"
-  },
-  "portable": {
-    "title": "Dies ist die portable Version",
-    "update": "Keine Updates in der Anwendung: Neue Versionen werden manuell ersetzt",
-    "shortcuts": "Keine Startmenüverknüpfung und kein Deinstallationseintrag",
-    "service": "Privilegierter Dienst und Task-Manager-Ersetzung werden nicht automatisch aktualisiert",
-    "advice": "Für den täglichen Gebrauch wird die installierte Version empfohlen.",
-    "website": "Von der Website herunterladen",
-    "github": "Von GitHub herunterladen"
+    "body": "Argus ist ein moderner Task-Manager für Windows. Er zeigt Prozesse, Leistung, Dienste, Autostart-Apps und Netzwerkverbindungen an und zeichnet die Ressourcennutzung auf. Die folgenden Schritte richten die wichtigsten Optionen ein. Jeder Schritt kann übersprungen und jede Einstellung später geändert werden."
   },
   "display": {
     "title": "Anzeige und Aktualisierung",
-    "nav": "Navigationsposition",
     "navHint": "Die Seitenleiste zeigt zunächst nur Symbole. Im erweiterten Zustand erscheinen auch die Seitennamen.",
-    "motion": "Oberflächenanimationen",
     "motionHint": "Übergänge beim Seitenwechsel und beim Öffnen von Menüs und Dialogen.",
-    "chart": "Diagrammanimationen",
-    "chartHint": "Höhere Bildraten wirken flüssiger und benötigen mehr Ressourcen.",
-    "interval": "Aktualisierungsintervall",
     "intervalHint": "Kürzere Intervalle liefern aktuellere Daten und erhöhen den Ressourcenbedarf von Argus."
   },
   "background": {
     "title": "Im Hintergrund verfügbar",
     "body": "Argus kann im Infobereich weiterlaufen, den Verlauf aufzeichnen und Regeln anwenden. Das Fenster lässt sich bei Bedarf öffnen.",
-    "autostart": "Bei Windows-Anmeldung starten",
     "autostartHint": "Startet ohne Fenster im Infobereich.",
-    "closeToTray": "Beim Schließen im Infobereich behalten",
     "hotkey": "Mit {hotkey} lässt sich Argus jederzeit ein- oder ausblenden. Die Tastenkombination kann in den Einstellungen geändert werden.",
     "hotkeyOff": "Die Tastenkombination zum Ein- und Ausblenden von Argus ist deaktiviert. Sie kann in den Einstellungen wieder aktiviert werden.",
     "hotkeyTaken": "{shortcut} wird von Windows oder einer anderen Anwendung verwendet, möglicherweise von einer weiteren Argus-Instanz. In den Einstellungen eine andere Kombination wählen.",
@@ -51,18 +34,10 @@
   "update": {
     "title": "Aktuell bleiben",
     "body": "Argus bezieht neue Versionen aus GitHub Releases. Installationspakete müssen die Signaturprüfung bestehen und werden erst nach Bestätigung installiert.",
-    "check": "Automatisch nach Updates suchen",
     "checkHint": "Etwa eine Minute nach dem Start, danach einmal täglich.",
     "notifyHint": "Per Windows-Benachrichtigung, wenn Argus im Hintergrund ist.",
-    "channel": "Updatekanal",
-    "stable": "Stabil",
-    "beta": "Beta",
     "betaHint": "Beta erhält auch Vorabversionen: neue Funktionen früher, aber möglicherweise weniger stabil.",
-    "route": "Downloadquelle",
     "routeAuto": "Automatisch",
-    "routeDirect": "Nur GitHub",
-    "routeProxy": "Nur über GitHub-Proxy",
-    "proxyNotice": "GitHub-Proxys werden von Dritten betrieben. Sie können die IP-Adresse dieses PCs und die heruntergeladenen Dateien sehen. Installationspakete müssen die Signatur- und Versionsprüfung bestehen.",
     "unavailable": "Diese Version kann sich nicht selbst aktualisieren."
   },
   "privilege": {
@@ -109,6 +84,5 @@
     "history": "Der Verlauf enthält die Ressourcennutzung und die jeweils aktivsten Prozesse; „Prozess beobachten“ im Kontextmenü eines Prozesses zeichnet dessen Werte laufend auf",
     "ai": "Unter Einstellungen → KI-Zugriff lässt sich KI-Clients auf diesem Computer erlauben, Prozesse, Leistung und Verlauf über MCP zu lesen",
     "reopen": "Diese Einführung lässt sich jederzeit auf der Seite Info erneut öffnen."
-  },
-  "administrator": "Argus automatisch als Administrator ausführen, um Prozesse und Autostart-Einträge anderer Benutzer zu verwalten. Standardmäßig deaktiviert; bei der ersten Aktivierung fordert Windows eine Freigabe an."
+  }
 }

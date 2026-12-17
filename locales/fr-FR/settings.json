@@ -317,7 +317,8 @@
     },
     "background": {
       "error": "Impossible d’enregistrer le taux de rafraîchissement : {error}",
-      "desc": "Un intervalle plus long réduit la charge en arrière-plan, mais retarde les règles pour les nouveaux processus et l’échantillonnage de l’historique."
+      "desc": "Un intervalle plus long réduit la charge en arrière-plan, mais retarde les règles pour les nouveaux processus et l’échantillonnage de l’historique.",
+      "fastHint": "Les intervalles inférieurs à 5 secondes augmentent l’utilisation du CPU et la consommation en arrière-plan."
     },
     "releaseHidden": {
       "title": "Libérer la mémoire lorsque la fenêtre est masquée",

@@ -38,36 +38,9 @@
     },
     "hide": {
       "title": "Sistem tepsisi simgesi gizlensin mi?",
-      "intro": "Argus arka planda çalışmaya devam eder; örnekleme, geçmiş ve kurallar her zamanki gibi sürer.",
-      "lost": "Gizliyken kullanılamaz",
-      "icon": {
-        "title": "Sistem tepsisi simgesi",
-        "desc": "Argus bildirim alanında artık görünmez; simgeye tıklayarak pencereyi gösterme veya gizleme de kullanılamaz."
-      },
-      "card": {
-        "title": "Üzerine gelme kartı",
-        "desc": "İşaretçi simgenin üzerinde dururken gösterilen canlı değerler."
-      },
-      "panel": {
-        "title": "Hızlı panel",
-        "desc": "Simgeye sağ tıklayınca açılan canlı değerler, en yoğun işlemler ve sık kullanılan eylemler."
-      },
-      "menu": {
-        "title": "Sistem tepsisi menüsü",
-        "desc": "Simgeye sağ tıklayınca açılan sık kullanılan eylemler."
-      },
-      "notify": {
-        "title": "Yeni sürüm bildirimleri",
-        "desc": "Windows bildirimi gönderilmez; bildirim pencere açıldığında gösterilir."
-      },
-      "ways": "Pencere hâlâ şu yollarla açılır",
-      "way": {
-        "taskbar": "Görev çubuğu izleyicisine tıklama",
-        "desktop": "Masaüstü izleyicisine çift tıklama",
-        "relaunch": "Argus'u yeniden başlatma"
-      },
-      "later": "Sistem tepsisi simgesi Bileşenler sayfasından istediğiniz zaman yeniden gösterilebilir.",
-      "confirm": "Simgeyi gizle"
+      "confirm": "Simgeyi gizle",
+      "body": "Gizlendikten sonra pencereyi açmak için Argus'u yeniden başlatmanız gerekir. Arka plan örneklemesi ve kurallar normal şekilde sürer.",
+      "toast": "Tepsi simgesi gizlendi. Arka plan örneklemesi ve kurallar sürer; Bileşenler sayfasından istediğiniz zaman yeniden gösterebilirsiniz."
     }
   },
   "metrics": {
