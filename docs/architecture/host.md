@@ -20,7 +20,7 @@
 
 `commands.rs` 与 `commands/`（`dispatch`、`history`、`process`、`services`、`settings`、`updates`）通过端口适配器连接应用层用例。`errors.rs` 在宿主与界面边界将各类结构化错误译为界面文案，`autostart.rs` 管理登录启动项。平台职责见 [GPUI 开发](../development/gpui.md#平台边界)。
 
-`crates/argus-app` 作为不依赖界面的应用层，通过 `ports.rs` 定义 `PrivilegeRouter`、`ShellPort`、`GraphicsPort` 与 `DialogPromptPort` 端口。`commands.rs` 返回 `AppActionError`，设置模块拆分为 `settings/{store,monitors,graphics}.rs`，界面偏好由 `preferences.rs` 的 `FilePreferenceStore` 持久化。
+`crates/argus-app` 作为不依赖界面的应用层，通过 `ports.rs` 定义 `PrivilegeRouter`、`ShellPort`、`GraphicsPort` 与 `DialogPromptPort` 端口。`commands.rs` 返回 `AppActionError`，设置模块拆分为 `settings/{store,monitors,graphics,transfer}.rs`。界面偏好由 `preferences.rs` 的 `FilePreferenceStore` 持久化。
 
 `crates/argus-service` 使用第 14 版协议（`PROTOCOL = 14`）与 `Reply::ProtocolMismatch`。`VerifiedService` 缓存已校验的服务 PID 与同步句柄（5 秒 TTL），`HostSnapshotPoller<T>` 为网络、磁盘和传感器客户端提供非阻塞工作线程与双缓冲缓存。
 
@@ -318,7 +318,7 @@ Windows 11 原生任务栏位置参考 `TaskbarAl`、`TaskbarDa`、组策略 `Al
 
 ## 设置与界面偏好
 
-`crates/argus-app/src/settings.rs` 与 `settings/{store,monitors,graphics}.rs` 管理 `settings.json`。其中仅保存与默认值不同的设置，桌面监控、任务栏监控与历史记录内容等分组内同样只保存改动过的项。未保存的设置按读取它的版本的默认值处理，调整默认值时无需迁移。
+`crates/argus-app/src/settings.rs` 与 `settings/{store,monitors,graphics,transfer}.rs` 管理 `settings.json`。其中仅保存与默认值不同的设置，桌面监控、任务栏监控与历史记录内容等分组内同样只保存改动过的项。未保存的设置按读取它的版本的默认值处理，调整默认值时无需迁移。
 
 界面线程不写入、刷盘或替换 `settings.json`。在后台执行的设置命令（托盘、监控、历史记录等）经 `SettingsStore::update` 保存：先把文件写入磁盘，成功后才让读取方看到新值；写入失败时设置保持原值。
 

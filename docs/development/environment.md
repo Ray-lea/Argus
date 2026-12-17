@@ -36,6 +36,7 @@
 | `ARGUS_GPUI_TEST_DYNAMIC_CHARTS` | 设置即开启 | 仅带 `--test` 的实例：强制使用局部重绘表面的路径 |
 | `ARGUS_GPUI_TEST_MAX_CHART_BUDGET` | 设置即开启 | 带 `--test` 的实例使用 256 MiB 合成树预算，便于在小显存设备上复查大预算下的图层选择 |
 | `ARGUS_GPUI_TEST_STALL_COMPOSITOR_CLOCK` | 设置即开启 | 仅开发构建且带 `--test` 的实例：模拟合成器时钟等待超时，验证 `DwmFlush` 回退 |
+| `ARGUS_GPUI_TEST_FAIL_RENDERER` | `hardware` | 仅开发构建且带 `--test` 的实例：使硬件显卡上的窗口渲染器创建按设备移除失败，验证回退路径 |
 | `ARGUS_TABLE_ROWS` | `component` | 表格的行改由组件库绘制，用于与 Argus 自行绘制的行逐像素对照，见[表格行的两种绘制](performance/scenarios.md#表格行的两种绘制) |
 
 诊断变量输出的事件：
@@ -138,6 +139,7 @@
 | --- | --- | --- | --- |
 | `ARGUS_SERVICE_SOAK_SECONDS` | 5–300 的整数 | `argus-service` | `slow_native_reads_leave_the_pipe_responsive_and_keep_recent_snapshots` |
 | `ARGUS_TASKBAR_SAMPLES` | PNG 输出路径 | `argus` | `cargo test -p argus --lib taskbar_samples -- --ignored` |
+| `ARGUS_TASKBAR_PARTS` | 正整数（采样次数） | `argus` | `cargo test -p argus --lib read_this_desktops_taskbars -- --ignored` |
 | `ARGUS_TASKS_HOST` | 已构建的 `argus.exe` | `argus-app` | `live_shell_helper` |
 | `ARGUS_TEST_LAUNCHER` | 已构建的发布版启动器 | `argus-service` | `release_launcher_runs_normally_and_after_debug_detachment` |
 | `ARGUS_PAWNIO_SAMPLES` | 解压后的官方安装包样本目录 | `argus-service` | `official_driver_samples` |
@@ -154,6 +156,7 @@
 
 - `ARGUS_SERVICE_SOAK_SECONDS`：慢读取阶段持续的秒数。
 - `ARGUS_TASKBAR_SAMPLES`：测试输出任务栏监控各样式的样张，另存一张放大 4 倍的图。
+- `ARGUS_TASKBAR_PARTS`：只读读取当前桌面各任务栏的部件位置与耗时，不修改任务栏。
 - `ARGUS_TASKS_HOST`：测试经桌面外壳启动其辅助进程。
 - `ARGUS_VM_ACCOUNT`：`vm_ambiguous_account_principal` 要求该账户名与计算机名相同。
 - `vm_reads_the_other_accounts_loaded_environment` 在普通权限下运行。保持目标实验账户的配置已加载，用户环境变量 `ARGUS_VM_PROFILE` 设为 `loaded`，通过标准输入传入一次性口令。

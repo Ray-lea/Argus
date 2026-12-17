@@ -73,8 +73,8 @@ Argus は Rust から Windows のネイティブ API を直接呼び出し、GPU
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-ja-dark.svg"><img src="../docs/images/features/processes-ja-light.svg" width="390" alt="プロセス ページでアプリ別表示からプロセス ツリーに切り替え、code を検索して Visual Studio Code と子プロセスに絞り込む"></picture><br><b>プロセス</b>：アプリ別、プロセス ツリー、一覧で表示。検索、並べ替え、ツリー全体の終了に対応。複数のプロセスを選択して、一括で終了したり優先度を変更したりできます。ハンドルやプロセスをリークしているとみられるプログラムには印が付きます。</td>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-ja-dark.svg"><img src="../docs/images/features/performance-ja-light.svg" width="390" alt="パフォーマンス ページに CPU の使用率、速度、温度、消費電力と、P コア・E コアごとのグラフが表示される"></picture><br><b>パフォーマンス</b>：CPU のコア別負荷、速度、温度、消費電力に加え、メモリ、ディスク（正常性と SMART 属性を含む）、ネットワーク、GPU</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-ja-dark.svg"><img src="../docs/images/features/processes-ja-light.svg" width="390" alt="プロセス ページでアプリ別表示からプロセス ツリーに切り替え、code を検索して Visual Studio Code と子プロセスに絞り込む"></picture><br><b>プロセス</b>：アプリ別、プロセス ツリー、一覧で表示。検索、並べ替え、ツリー全体の終了、複数プロセスの一括終了や優先度変更、CPU コアの選択、プロセス検査（ハンドル・モジュール・スレッド）、リソース リークの検出に対応。</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-ja-dark.svg"><img src="../docs/images/features/performance-ja-light.svg" width="390" alt="パフォーマンス ページに CPU の使用率、速度、温度、消費電力と、P コア・E コアごとのグラフが表示される"></picture><br><b>パフォーマンス</b>：CPU のコア別負荷、速度、温度、消費電力、ネットワーク通信量に加え、メモリ、ディスク（SMART）、GPU の詳細</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/history-ja-dark.svg"><img src="../docs/images/features/history-ja-light.svg" width="390" alt="履歴ページの期間の一覧で 3 日を選び、グラフ上の 2 つの時間帯を順にクリックすると、それぞれの時間帯で最もビジーなプロセスが下に表示される"></picture><br><b>履歴</b>：期間を選んでグラフ上の時刻をクリックすると、その時点で最もビジーなプロセスを表示</td>
@@ -96,7 +96,7 @@ Argus は Rust から Windows のネイティブ API を直接呼び出し、GPU
 </tr>
 <tr>
 <td width="50%" valign="top"><b>タスク マネージャーの置き換え</b><br><a href="../docs-en/architecture/task-manager.md">Windows タスク マネージャーを置き換え</a>（説明は英語）、<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd> で開けます。新しいタスクの実行とエクスプローラーの再起動にも対応。「新しいタスクの実行」では「実行する資格情報」を 5 種類から選べます。</td>
-<td width="50%" valign="top"><b>外観と言語</b><br>Mica 背景。アクセント カラーとライト・ダーク テーマは Windows に連動。11 言語に対応</td>
+<td width="50%" valign="top"><b>外観と言語</b><br>Mica 背景。アクセント カラーとライト・ダーク テーマは Windows に連動。14 言語に対応</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>アプリ内更新</b><br>安定版とベータ版のチャネル、バックグラウンドでのダウンロード、アプリ内での更新内容の確認</td>
@@ -104,30 +104,7 @@ Argus は Rust から Windows のネイティブ API を直接呼び出し、GPU
 </tr>
 </table>
 
-<details>
-<summary><b>AI クライアントに Argus を追加する</b></summary>
-
-設定の **AI アクセス** グループで **AI クライアントを許可** をオンにしてから、次のいずれかの方法で追加します。
-
-- **AI クライアントに任せる**：**AI クライアントに設定を任せる** カードの **指示をコピー** をクリックし、コマンドの実行やファイルの編集ができる AI クライアント（コーディング アシスタントなど）に送信します。クライアントが自身の MCP 構成に Argus を追加します。
-- **手動で追加する**：**クライアントの設定** カードの **構成をコピー** をクリックし、AI クライアントの MCP 構成ファイルに統合します。内容は次の例のようになります。プログラムのパスはカードに表示されたものを使用してください。
-
-```json
-{
-  "mcpServers": {
-    "argus": {
-      "command": "C:\\Program Files\\Argus\\argus.exe",
-      "args": ["--mcp"]
-    }
-  }
-}
-```
-
-AI クライアントはデータを読み取るだけで、プロセスの終了や設定の変更はできません。コマンド ライン、ウィンドウ タイトル、アカウント名、ネットワーク接続とアドレスは提供されません。AI クライアントは照会結果を利用中のモデル サービスに送信する場合があるため、オンにする前にそのクライアントのプライバシー規約を確認してください。詳しくは [AI アクセス](../docs-en/guide/settings/ai-access.md)（英語）を参照してください。
-
-</details>
-
-<sub>README の表示領域と画像形式の制約により、上記のデモはプログラムの画面をもとに簡略化して再描画したもので、表示しているプロセスとデータは例です。参考用であり、実際の画面と機能はプログラムを基準とします。[公式サイト](https://argustask.com/ja/)では、インストールせずにブラウザー上で画面を操作し、機能ガイドを体験できます。</sub>
+<sub>上記はイメージ アニメーションです。[公式サイト](https://argustask.com/ja/)でインタラクティブな画面を体験できます。</sub>
 
 <a id="download"></a>
 
@@ -154,7 +131,7 @@ AI クライアントはデータを読み取るだけで、プロセスの終�
 | --- | --- |
 | ページの切り替え | <kbd>Ctrl</kbd>+<kbd>1</kbd> … <kbd>Ctrl</kbd>+<kbd>9</kbd> |
 | 次 / 前のページ | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> |
-| プロセスの検索 | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
+| 現在のページを検索 | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
 | 更新の一時停止 | <kbd>Ctrl</kbd> を押している間は停止し、離すと再開（プロセス・パフォーマンス ページ） |
 | 詳細を開く | <kbd>Enter</kbd> |
 | タスクの終了 | <kbd>Alt</kbd>+<kbd>E</kbd> または <kbd>Delete</kbd>。<kbd>Shift</kbd>+<kbd>Delete</kbd> は確認を省略 |
@@ -182,9 +159,9 @@ AI クライアントはデータを読み取るだけで、プロセスの終�
 
 ## 💬 コミュニティ
 
-[![GitHub Discussions](https://img.shields.io/badge/GitHub-Discussions-181717?logo=github&logoColor=white)](https://github.com/Ray-lea/Argus/discussions) [![QQ グループ 453803497](https://img.shields.io/badge/QQ-453803497-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/97YqJAQRNK) [![Telegram チャンネル @argustask](https://img.shields.io/badge/Telegram-%40argustask-26A5E4?logo=telegram&logoColor=white)](https://t.me/argustask)
+[![GitHub Discussions](https://img.shields.io/badge/GitHub-Discussions-181717?logo=github&logoColor=white)](https://github.com/Ray-lea/Argus/discussions) [![公式 Discord サーバー](https://img.shields.io/badge/Discord-Argus-5865F2?logo=discord&logoColor=white)](https://discord.gg/DUJzvrTNDq) [![QQ グループ 453803497](https://img.shields.io/badge/QQ-453803497-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/97YqJAQRNK) [![Telegram チャンネル @argustask](https://img.shields.io/badge/Telegram-%40argustask-26A5E4?logo=telegram&logoColor=white)](https://t.me/argustask)
 
-使い方に関する質問は [GitHub Discussions](https://github.com/Ray-lea/Argus/discussions/categories/q-a) で受け付けています。中国語の QQ グループで、不具合の報告、機能の提案、利用者同士の交流ができます。Telegram チャンネルでは、新しいバージョンやプロジェクトの最新情報を配信しています。Argus の **バージョン情報 → QQ グループに参加**、**バージョン情報 → チャンネルに参加** からも開けます。
+使い方に関する質問は [GitHub Discussions](https://github.com/Ray-lea/Argus/discussions/categories/q-a) で受け付けています。[公式 Discord サーバー](https://discord.gg/DUJzvrTNDq)や中国語の QQ グループで、不具合の報告、機能の提案、利用者同士の交流ができます。Telegram チャンネルでは、新しいバージョンやプロジェクトの最新情報を配信しています。いずれも Argus の **バージョン情報**（**サーバーに参加**、**QQ グループに参加**、**チャンネルに参加**）からも開けます。
 
 <a id="build-from-source"></a>
 

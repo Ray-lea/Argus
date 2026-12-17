@@ -4,7 +4,7 @@ This page describes CI workflows, commit message and version number conventions,
 
 ## Continuous Integration
 
-The following GitHub Actions workflows handle checks, releases, and website deployment. Windows builds and tests use stable MSVC Rust. A separate [SignPath test signing workflow](signing.md#test-workflow) also exists.
+The following GitHub Actions workflows handle checks, releases, website deployment, comment protection, and issue triage. Windows builds and tests use stable MSVC Rust. A separate [SignPath test signing workflow](signing.md#test-workflow) also exists.
 
 | Workflow | Triggers | Purpose |
 | --- | --- | --- |
@@ -13,6 +13,10 @@ The following GitHub Actions workflows handle checks, releases, and website depl
 | [`nightly.yml`](#nightly) | Daily at 18:23 UTC (02:23 Beijing time), manual dispatch | Run checks on `main` that cannot run on a dev machine |
 | [`release.yml`](#release) | Pushing a `v*` tag | Verify tag, build, sign, and publish GitHub Release |
 | [`website.yml`](#website) | Manual dispatch, called after release | Build and deploy the website from the published stable release |
+| [`winget.yml`](#winget) | Manual dispatch, called after stable release | Generate, validate, and submit WinGet manifests to `microsoft/winget-pkgs` |
+| [`comment-guard.yml`](#comment-guard) | Creating or editing comments on issues, pull requests, and discussions | Minimize comments asking users to run "download and execute" commands and post a warning in place |
+| [`issue-triage.yml`](#issue-triage) | Opening, editing, labeling, or closing issues and pull requests, plus comments | Maintain status labels, handle slash commands, and flag missing screenshots or overlapping new files |
+| [`issue-ai.yml`](#issue-ai) | New issues, manual dispatch by issue number | Detect duplicates, find likely fix commits, suggest area labels, and generate summaries |
 
 Before routine commits and branch pushes, run verification matching the scope of your changes; results already covering current changes can be reused, and doc-only edits only need content and link checks. Before an official release, run `start.bat check` and verify third-party notices with `node scripts/notices.mjs --check`.
 
@@ -37,7 +41,7 @@ Before routine commits and branch pushes, run verification matching the scope of
 
 Nightly also runs machine-mutating checks that require a disposable environment: each hosted runner job is ephemeral, runs elevated, and has UAC disabled.
 
-When `main` has no new commits since the last successful nightly, only dependency security audits and external link checks run, since new advisories and broken URLs occur independently of code changes. Manual runs execute all jobs by default.
+When `main` has no new commits since the last successful nightly, only dependency security audits, external link checks, and issue triage run, since advisories, external URLs, and pending items do not depend on code changes. Manual runs execute all jobs by default.
 
 Nightly jobs:
 
@@ -46,6 +50,7 @@ Nightly jobs:
 | Check | `windows-latest` | Invokes `check.yml`, same as PR checks except commitlint |
 | Security audit | `ubuntu-latest` | Runs `pnpm audit` and `cargo audit` alone when `main` has not changed |
 | External links | `ubuntu-latest` | Checks external URLs in docs nightly with lychee (configured in `lychee.toml`) |
+| [Issue triage](#issue-triage) | `ubuntu-latest` | Processes inactivity reminders and closures and locks old closed items nightly; updates the weekly maintenance digest every Monday |
 | Package | `windows-latest`, `windows-11-arm` | Invokes `package.yml` to build unsigned installers and portable binaries for both architectures with install smoke checks |
 | [Upgrade](#upgrade) | `windows-latest` | Runs `scripts/upgrade-smoke.mjs` to test in-place upgrade from the latest official release |
 | [Privileged Service and Task Manager Replacement](#privileged-service-and-task-manager-replacement) | `windows-latest`, `windows-2022` | Runs `scripts/privileged-smoke.mjs` to verify the privileged service and Task Manager replacement |
@@ -95,12 +100,7 @@ Adjustments on CI runners:
 
 #### Running in a Lab VM
 
-Upgrade, privileged-service, and live-test scripts modify the host machine. They execute only in GitHub Actions or in a lab VM with `ARGUS_DISPOSABLE_MACHINE=1`, exiting immediately otherwise.
-
-> [!CAUTION]
-> Never set `ARGUS_DISPOSABLE_MACHINE=1` on a development machine: these scripts will modify that machine.
-
-Usage inside a VM is identical, for example:
+Upgrade, privileged-service, and live-test scripts modify the host machine and run only in GitHub Actions or in a lab VM with `ARGUS_DISPOSABLE_MACHINE=1` (for variable details and constraints, see [Build and Release](environment.md#build-and-release)). Usage inside a VM:
 
 ```powershell
 node scripts/upgrade-smoke.mjs <old-installer> <new-installer>
@@ -124,6 +124,44 @@ node scripts/live-tests.mjs [group...]   # --list lists all groups
 ### website
 
 [`website.yml`](../../.github/workflows/website.yml) can be run manually on `main` and is also invoked by `release.yml` after release publication. It builds docs and download pages from the published stable release, syncs both update manifests, and verifies public downloads, update manifests, website pages, and domain redirects; see [Website and Release Mirror](website.md).
+
+### WinGet
+
+[`winget.yml`](../../.github/workflows/winget.yml) can be run manually (supporting `dry_run` to generate and validate without submitting) and is also invoked by `release.yml` after an official stable release finishes when the repository variable `ARGUS_WINGET_PUBLISH=true` is set; pre-releases do not trigger this job.
+
+The workflow reads `SHA256SUMS.txt` and the publication date from the published GitHub Release, invokes `scripts/packages.mjs` to generate 1.28.0 multi-file manifests, runs `winget validate` on `windows-latest`, and then opens or updates a pull request against `microsoft/winget-pkgs` from a dedicated bot account's fork. See [Publishing to WinGet](#publishing-to-winget) for setup.
+
+### comment-guard
+
+[`comment-guard.yml`](../../.github/workflows/comment-guard.yml) inspects comments created or edited by external accounts on other users' issues, pull requests, or discussions (excluding org members, contributors, bots, and the thread author). The script detects malicious "download and execute" commands disguised as troubleshooting advice (such as `irm … | iex`, excluding quoted lines, security warnings, and official Scoop/uv/Chocolatey bootstrap commands). Matching comments are minimized and receive a one-time bilingual warning in place; false positives can be manually restored via **Unhide**. Matching rules live in `scripts/lib/comment-guard.mjs`, and local verification runs via `node scripts/comment-guard.mjs <file>`.
+
+### issue-triage
+
+[`issue-triage.yml`](../../.github/workflows/issue-triage.yml) and the `triage` job in `nightly.yml` maintain status labels, respond to maintainer slash commands, and perform nightly sweeps via `scripts/lib/issue-triage.mjs` (sparse-checking out scripts only from the default branch and never executing PR code):
+
+- **Status and check labels**: Automatically transitions `needs-triage`, `needs-info`, `waiting-for-author`, `confirmed`/`planned`, and closure resolution labels. Non-draft PRs touching UI, locales, or the website without screenshots or an exemption note receive `needs-screenshot`, and PRs adding new files that overlap with another open PR receive a comment notice.
+- **Maintainer slash commands**: Supports `/dup <number>`, `/info [logs|steps|diag|shot|perfmon]`, `/scope`, `/wontfix`, `/confirm`, and `/plan` in comments, reacting with `+1` on success and `confused` on failure.
+- **Nightly sweep and weekly digest**: Reminds and closes stale items awaiting author info (auto-reopening on activity within 30 days), locks closed items inactive for 90 days as `resolved`, and updates the weekly maintenance digest in Discussions **General** every Monday.
+
+Pass `--dry-run` for local dry runs or backfills (requires `GH_TOKEN`):
+
+```powershell
+node scripts/issue-triage.mjs event --event <event-file> --event-name <event-name> --dry-run
+node scripts/issue-triage.mjs nightly --repo Ray-lea/Argus --digest --dry-run
+node scripts/issue-triage.mjs backfill --repo Ray-lea/Argus --dry-run
+```
+
+### issue-ai
+
+[`issue-ai.yml`](../../.github/workflows/issue-ai.yml) checks newly opened external issues (or manually specified issue numbers) for duplicates, correlates recent fix commits, and recommends area labels. Execution mode is controlled by the repository variable `ISSUE_AI_MODE` (`dry` writes job summaries only, `live` conditionally applies `area:*` labels and `possible-duplicate` comments, and unset skips execution) using the Secret `OPENAI_API_KEY`. Daily/monthly budgets, candidate filtering, and duplicate-chain resolution live in `scripts/lib/issue-ai.mjs`; the script never alters status labels or closes issues.
+
+Local single-issue judgment and historical backtesting commands (omitting `--dry-run` calls OpenAI and incurs API usage; `apply` writes back to the repository when `ISSUE_AI_MODE=live`):
+
+```powershell
+node scripts/issue-ai.mjs judge --repo Ray-lea/Argus --issue 412 --out target/issue-ai.json
+node scripts/issue-ai.mjs apply --repo Ray-lea/Argus --in target/issue-ai.json
+node scripts/issue-ai.mjs backtest --repo Ray-lea/Argus --sample dup:3,other:2 --dry-run
+```
 
 ## Commit Messages
 
@@ -278,7 +316,7 @@ Link related issues at the end using `https://github.com/Ray-lea/Argus/issues/nu
 
 ### Per-Language Changelogs
 
-`changelog/zh-CN.md` is the Simplified Chinese changelog. Other languages under `changelog/` are named by their `locales/` tags: `zh-TW.md`, `en-US.md`, `es-ES.md`, `de-DE.md`, `ja-JP.md`, `ko-KR.md`, `fr-FR.md`, and `ru-RU.md`. Each corresponds entry by entry to the Chinese changelog and is translated at release time.
+`changelog/zh-CN.md` is the Simplified Chinese changelog. Other languages under `changelog/` are named by their `locales/` tags, covering all supported languages. Each corresponds entry by entry to the Chinese changelog and is translated at release time.
 
 Language names and section titles are maintained in `resources/changelog.json`, used by release scripts, the application, and the website to distinguish Features, Fixes, and other sections.
 
@@ -288,16 +326,13 @@ Keep script-generated level-2 release headings `## [X.Y.Z](compare-url) - YYYY-M
 
 ## Pre-Release Preparation
 
-After deciding to cut a release and before running [Release Steps](#release-steps), complete these preparations covering all commits since the previous tag (`git log v<prev>..main`).
-
-> [!CAUTION]
-> Run candidate installers only inside a VM, never on a development machine.
+After deciding to cut a release and before running [Release Steps](#release-steps), complete these preparations covering all commits since the previous tag (`git log v<prev>..main`); run candidate installers only inside a VM, never installing them on a development machine.
 
 Prepare in order:
 
 1. Code review: review all commits in the cycle for regressions, half-finished changes, leftover debug code, and out-of-sync docs; commit fixes by type. Request an independent review for large cycles.
 2. Update documentation: update `docs/guide/` and `docs/architecture/` for behavior changes (shortcuts, settings, defaults, module responsibilities), and remove resolved entries from `docs/known-issues.md` and `docs/roadmap.md`. Then sync the English documentation in `docs-en/` against all `docs/` changes from the cycle.
-3. Verify READMEs: keep feature lists, shortcut tables, and system requirements aligned across all nine languages. If the UI changed noticeably, regenerate previews, feature demos, and guide screenshots and inspect every language:
+3. Verify READMEs: keep feature lists, shortcut tables, and system requirements aligned across all language editions. If the UI changed noticeably, regenerate previews, feature demos, and guide screenshots and inspect every language:
 
    ```powershell
    node scripts/readme-previews.mjs
@@ -361,10 +396,7 @@ Switch to `main`, ensure a clean working tree, confirm `start.bat check` passes,
 
    Use `node scripts/release.mjs notes X.Y.Z` to print the GitHub Release body; see [GitHub Release Body](#github-release-body).
 
-> [!CAUTION]
-> Pushing the tag immediately triggers `release.yml` to check, build, and publish. Always complete step 7 locally before pushing.
-
-Once local verification passes, push the branch and tag atomically:
+Once step 7 passes locally, push the branch and tag atomically (pushing the tag immediately triggers `release.yml` to check, build, and publish):
 
 ```bash
 git push --atomic origin main vX.Y.Z
@@ -376,7 +408,7 @@ When `release.yml` finishes, the release is live on GitHub Releases.
 
 After pushing a tag, `release.yml` runs `check.yml` first. Failures there require fixing and re-tagging; see [When the Release Workflow Fails](#when-the-release-workflow-fails).
 
-`start.bat check` does not cover dependency security audits, ARM64 and macOS Clippy, notice verification, or release builds, nor does it match CI's environment (English Windows, administrator account, latest stable Rust, `--locked` Clippy and tests). Run CI on `main` before running `pnpm release`:
+`start.bat check` does not cover CI-only checks (see [check](#check)) or the English Windows / administrator environment. Run CI on `main` before running `pnpm release`:
 
 1. Push `main`:
 
@@ -398,12 +430,7 @@ After pushing a tag, `release.yml` runs `check.yml` first. Failures there requir
 
 Once CI passes, run `pnpm release`. The resulting release commit touches only version files and `changelog/`, which `node scripts/release.mjs verify` checks locally before push.
 
-Build and publish steps in `release.yml` run only on tag push and cannot be pre-checked on CI—including signing installers with Secrets, signing release notes, silent install/uninstall, manifest generation, acceptance checks, and Release upload.
-
-> [!WARNING]
-> Whenever these steps are added or modified, their first live execution is an official release. Monitor their logs closely after pushing the tag.
-
-After release completion, fetch `releases/latest/download/latest.json` and verify the version, `argus.releaseNotes`, and `argus.signature`.
+Private-key signing, silent install tests, and Release upload in `release.yml` run only on tag push, so their first live run after any modification is an official release—monitor their logs closely after pushing the tag. Once published, inspect `releases/latest/download/latest.json` to verify the version, `argus.releaseNotes`, and `argus.signature`.
 
 ### What Local Verification Checks
 
@@ -487,12 +514,7 @@ Versions with a pre-release suffix are marked as Pre-release.
 
 ### Installed vs. Portable Version
 
-The installer installs into Program Files with administrator elevation, checks native OS architecture on startup, and upgrades older versions in place. Uninstalling can optionally remove the privileged service and checks whether Windows Task Manager has been restored.
-
-> [!WARNING]
-> Installing the privileged service from a portable binary placed in a standard-user-writable folder creates a privilege-escalation risk; see [Risks of the portable version](../guide/settings/permissions.md#risks-of-the-portable-version).
-
-The portable version shares settings, history, and startup entries under `%APPDATA%` and `%LOCALAPPDATA%`, but does not support in-app updates.
+The installer installs into Program Files with administrator elevation, checks native OS architecture on startup, and supports in-place upgrades and uninstall cleanup; for differences between the installed and portable versions, data directories, and privilege-escalation risk boundaries, see [Installation and Updates](../start/install.md) and [Risks of the portable version](../guide/settings/permissions.md#risks-of-the-portable-version).
 
 ### GitHub Release Body
 
@@ -511,9 +533,6 @@ The GitHub Release body also includes Chinese and English links to the [Code sig
 These keys verify in-app updates and are managed separately from Windows code signing certificates. For Windows Authenticode test signing, see [Windows Code Signing](signing.md); the test signing workflow is independent of official releases.
 
 In-app updates install only packages signed with this key. The signature also covers the version number (the `version:` field in the trusted comment, re-verified before installation). This is unrelated to Authenticode and does not remove SmartScreen prompts.
-
-> [!CAUTION]
-> Never pass private keys on the command line or write them to logs.
 
 The repository keeps its existing release key, public key, and Actions Secrets without rotating keys. The release workflow maps Secrets to `ARGUS_SIGNING_PRIVATE_KEY` and `ARGUS_SIGNING_PRIVATE_KEY_PASSWORD`, read only inside the signer process. The signer expects the Base64 private key text, so the environment variable must hold the Base64 content.
 
@@ -606,27 +625,17 @@ The latest stable GitHub Release hosts `releases/latest/download/latest.json` (S
 
 Publishing a stable release updates both manifests to point to that release and uploads them with it. Publishing a pre-release updates only `beta.json` on the latest stable Release; see [Writing the Beta Manifest](#writing-the-beta-manifest).
 
-Clients on the Stable channel reject pre-release versions: if any source's `latest.json` returns a version with a pre-release suffix (for example, a misrouted beta manifest), that source fails its check regardless of whether the version is higher, equal, or lower than the installed version, rather than reporting "up to date". When **Download source** is **Auto**, the client tries remaining sources; an already-downloaded update is not discarded due to a bad manifest, and startup never restores a cached pre-release on the Stable channel.
+Clients on the Stable channel reject pre-release versions: if any source's `latest.json` returns a version with a pre-release suffix (for example, a misrouted beta manifest), that source fails its check regardless of whether the version is higher, equal, or lower than the installed version, rather than reporting "Argus is up to date". When **Download source** is **Automatic**, the client tries remaining sources; an already-downloaded update is not discarded due to a bad manifest, and startup never restores a cached pre-release on the Stable channel.
 
-When **Download source** is **Auto**, the client tries GitHub, the Argus official mirror, and GitHub proxies in order. Proxies prefix the GitHub URL, while the official mirror uses versioned download URLs. Direct GitHub mode requests only GitHub URLs: if a manifest gives an official-mirror URL, it rewrites to the same version's GitHub URL, and any other host fails that source. See [Settings → Updates](../guide/settings/updates.md).
+When **Download source** is **Automatic**, the client tries GitHub, the Argus official mirror, and GitHub proxies in order. Proxies prefix the GitHub URL, while the official mirror uses versioned download URLs. Direct GitHub mode requests only GitHub URLs: if a manifest gives an official-mirror URL, it rewrites to the same version's GitHub URL, and any other host fails that source. See [Settings → Updates](../guide/settings/updates.md).
 
 ### Writing the Beta Manifest
 
-Release workflow concurrency groups are keyed per tag so checks and builds for different tags run in parallel. Only the `publish` job declares the shared `release-publication` concurrency group so publications serialize and never interleave stable releases with `beta.json` updates.
+`release.yml` sets the `release-publication` concurrency group (`queue: max`) on the `publish` job only, ensuring tags publish serially without canceling one another. Before publishing a beta, the workflow compares SemVer precedence against the current `beta.json` and the latest stable release, overwriting only if the new version is higher.
 
-That group sets `queue: max` so queued publications are not canceled by newer arrivals. Per GitHub's [Control the concurrency of workflows and jobs](https://docs.github.com/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency), up to 100 queued jobs are retained before excess jobs are canceled.
+`scripts/publish-beta.mjs` atomically switches `beta.json` via a two-phase rename using temporary names: it uploads `beta.json.next` first, then renames the existing manifest to `beta.json.previous` and the new manifest to `beta.json`, and finally deletes the old manifest. If interrupted mid-rename, the next run automatically recovers from `beta.json.previous` or a valid `beta.json.next`.
 
-Before publishing a beta, the workflow reads the current manifest via the GitHub asset API and compares via SemVer, overwriting only if the new version is higher than both the latest stable release and the current beta. Older tags finishing late or rerun never overwrite a newer release. If the current manifest is invalid, unreadable, or missing and unrecoverable as described below, publication aborts.
-
-`scripts/publish-beta.mjs` never deletes `beta.json` first: it uploads the new manifest as `beta.json.next`, renames the existing one to `beta.json.previous`, renames `beta.json.next` to `beta.json`, and finally deletes `beta.json.previous`. `beta.json` is absent only briefly between the two renames; if another tag's acceptance check hits 404 during that window, it retries every 2 seconds up to three times.
-
-If upload fails, the original manifest is untouched. If a rename fails or times out, the script inspects both assets by ID: if the new asset is already named `beta.json`, it treats the write as succeeded; otherwise it restores the original name and fails the step so the beta channel keeps serving the previous version. Name conflicts are not retried, and ambiguous outcomes print both asset IDs.
-
-If a prior run aborted between the two renames and left `beta.json` missing, the next run recovers before reading: if `beta.json.previous` parses cleanly and is at least the latest stable version, it is renamed back to `beta.json`; otherwise, if `beta.json.next` is a valid pre-release newer than the latest stable, it is renamed to `beta.json`. If neither qualifies, the run aborts with asset IDs. Leftover `beta.json.next` and `beta.json.previous` files are cleaned before writing.
-
-If writing fails after the pre-release is already public, rerunning the workflow fails because the Release already exists. To backfill the manifest, download `manifest.json` from that run's `release-publication` artifact (retained 1 day), set `GH_TOKEN` and `GITHUB_REPOSITORY`, and run `node scripts/publish-beta.mjs manifest.json`.
-
-If querying the latest stable release explicitly returns 404, the workflow warns that the beta channel will not receive the update. Network, permission, or GitHub API errors fail the publish step instead of being treated as a missing stable release.
+If writing fails, download `manifest.json` from the `release-publication` artifact, set `GH_TOKEN` and `GITHUB_REPOSITORY`, and run `node scripts/publish-beta.mjs manifest.json` to backfill it.
 
 ### Manifest Contents
 
@@ -645,7 +654,7 @@ The subsections below cover stopping rollout, handling already-downloaded update
 ### Stopping Rollout
 
 > [!WARNING]
-> Do not simply delete `latest.json` and `beta.json` from the broken release. Returning 404 causes update checks to fail, leaving already-downloaded updates installable, and when **Download source** is **Auto** the client falls back to proxies that may still cache the broken manifest.
+> Do not simply delete `latest.json` and `beta.json` from the broken release. Returning 404 causes update checks to fail, leaving already-downloaded updates installable, and when **Download source** is **Automatic** the client falls back to proxies that may still cache the broken manifest.
 
 Mark the broken release as Pre-release, restore the previous stable release as Latest, and confirm the manifest served to clients reverts to the previous version:
 
@@ -678,9 +687,9 @@ Automatic checks run roughly 1 minute after startup and daily thereafter. Startu
 
 ### Syncing Mirrors and Proxies
 
-When **Download source** is **Auto**, clients try GitHub first and bypass proxies whenever GitHub is reachable, then try the official mirror and proxies.
+When **Download source** is **Automatic**, clients try GitHub first and bypass proxies whenever GitHub is reachable, then try the official mirror and proxies.
 
-After rolling back a release, redeploy the website to sync both manifests and purge edge cache for withdrawn files if necessary.
+After rolling back a release, redeploy the website to sync both manifests and purge edge cache for withdrawn files if necessary. If the release was already merged into `microsoft/winget-pkgs`, open a pull request there to remove that version's manifest; `ScoopInstaller/Extras` tracks the latest stable GitHub Release and updates automatically once a higher patch release ships.
 
 Third-party proxies may retain stale manifests. Signatures verify package integrity while proxy caches determine manifest freshness; if the broken installer still exists on the Release, clients hitting stale proxy manifests will still download it. Remove the asset if needed:
 
@@ -697,40 +706,21 @@ After fixing the issue, publish a patch release through the normal release steps
 
 ### Rolling Back a Beta Release
 
-When the broken release is a beta, [Stopping Rollout](#stopping-rollout) does not apply: the beta is already a Pre-release, and `release.yml` overwrote `beta.json` on the latest stable Release, discarding its original `beta.json`.
+Publishing a beta overwrites `beta.json` on the latest stable Release. To restore it, download `latest.json` from the latest stable release (`vX.Y.W`, identical to that release's initial `beta.json`) and write it back using the two-phase rename in [Writing the Beta Manifest](#writing-the-beta-manifest) (never use `--clobber`, which could leave the channel without a manifest if upload fails):
 
-Because the latest stable release's `latest.json` has the same contents as its original `beta.json`, restore the beta channel from it:
+```bash
+gh release download vX.Y.W --pattern latest.json --dir rollback
+mv rollback/latest.json rollback/beta.json.next
+gh release upload vX.Y.W rollback/beta.json.next
+gh release download vX.Y.W --pattern beta.json.next --output - | cmp - rollback/beta.json.next   # No output means identical; continue only if identical
+gh api repos/Ray-lea/Argus/releases/tags/vX.Y.W --jq '.assets[] | "\(.id) \(.name)"'             # Look up asset IDs
+gh api -X PATCH repos/Ray-lea/Argus/releases/assets/<beta.json-id> -f name=beta.json.previous
+gh api -X PATCH repos/Ray-lea/Argus/releases/assets/<beta.json.next-id> -f name=beta.json
+gh release delete-asset vX.Y.W beta.json.previous --yes
+curl -sL https://github.com/Ray-lea/Argus/releases/latest/download/beta.json   # Confirm version has reverted to vX.Y.W
+```
 
-1. Download `latest.json` from the latest stable release:
-
-   ```bash
-   gh release download vX.Y.W --pattern latest.json --dir rollback   # Latest stable release
-   ```
-
-2. Rename it to `beta.json.next`, upload it to the latest stable release, and download it back to verify byte-for-byte equality:
-
-   ```bash
-   mv rollback/latest.json rollback/beta.json.next
-   gh release upload vX.Y.W rollback/beta.json.next
-   gh release download vX.Y.W --pattern beta.json.next --output - | cmp - rollback/beta.json.next   # No output means identical
-   ```
-
-3. Look up asset IDs, rename the existing `beta.json` to `beta.json.previous`, rename `beta.json.next` to `beta.json`, and delete `beta.json.previous`. Do not use `--clobber`, which deletes `beta.json` before uploading and leaves the channel without a manifest if upload fails:
-
-   ```bash
-   gh api repos/Ray-lea/Argus/releases/tags/vX.Y.W --jq '.assets[] | "\(.id) \(.name)"'
-   gh api -X PATCH repos/Ray-lea/Argus/releases/assets/<beta.json-id> -f name=beta.json.previous
-   gh api -X PATCH repos/Ray-lea/Argus/releases/assets/<beta.json.next-id> -f name=beta.json
-   gh release delete-asset vX.Y.W beta.json.previous --yes
-   ```
-
-4. Confirm the beta manifest has reverted to the stable release:
-
-   ```bash
-   curl -sL https://github.com/Ray-lea/Argus/releases/latest/download/beta.json   # version should match the stable release
-   ```
-
-[Already-Downloaded Updates](#already-downloaded-updates) and [Syncing Mirrors and Proxies](#syncing-mirrors-and-proxies) apply equally to beta-channel users. Publishing the next fixed beta or stable release updates `beta.json` again via `release.yml`.
+[Already-Downloaded Updates](#already-downloaded-updates) and [Syncing Mirrors and Proxies](#syncing-mirrors-and-proxies) apply equally to the beta channel thereafter.
 
 ## Installer
 
@@ -756,40 +746,40 @@ Passive mode (in-app updates) shows only the Progress page, and silent mode (`/S
 
 ### Install Location Permissions
 
-Elevated install and uninstall steps execute binaries inside the installation folder. Before writing, the installer checks effective permissions on the target folder and all ancestor directories via `argus_service::folder`, including subdirectories under Program Files.
+Before writing, the installer checks permissions on the target directory and its ancestors (including Program Files subdirectories) via `argus_service::folder`. Newly created folders and missing parent folders are owned by Administrators with a non-inheriting DACL (writable only by SYSTEM/Administrators, read/execute for Users and application packages). Folders containing only an older `argus.exe` and `uninstall.exe` are moved aside and recreated, or hardened in place with junction-safe deletion.
 
-Newly created folders (and missing parent folders) are owned by Administrators with a non-inheriting DACL granting write access only to SYSTEM and Administrators, and read/execute to Users and application packages.
-
-An older installation folder containing only `argus.exe` and `uninstall.exe` is moved aside before creating a fresh folder so handles already open on the old folder or files cannot affect the new one; if moving fails, permissions are hardened in place. Those two old files are then deleted by name only inside the pinned old folder, never following a directory junction. During in-place hardening, failing to pin the old folder or delete either old file stops installation with a retry option; incomplete cleanup of a moved-aside folder is logged only.
-
-The following locations cannot be protected this way:
-
-- Volumes that are not local fixed disks or do not support file permissions (USB drives, network shares, SUBST, FAT)
-- Ancestor folders not owned by SYSTEM, Administrators, or TrustedInstaller, or where other accounts can rename the folder, delete child folders, or alter permissions (drive roots allow other accounts to create folders)
-- Folders already containing other files with unsafe permissions, whose existing permissions the installer preserves
-
-When choosing such a location for a fresh install, clicking **Install now** explains the reason and offers to proceed anyway or go back and choose another folder. Upgrades, passive installs, and silent installs proceed without prompting and record the finding in [Installer Check Logs](#installer-check-logs). The installer never alters ancestor folder permissions.
+Volumes other than local fixed NTFS drives, directories with uncontrolled ancestor ownership or permissions, or directories already containing other files with unsafe permissions cannot be hardened automatically: fresh installs prompt with the reason and an option to change location, while upgrade, passive, and silent modes proceed and record the finding in [Installer Check Logs](#installer-check-logs) without altering ancestor permissions.
 
 ### Overwriting the Binary and File Locks
 
-Before overwriting, the installer extracts the new executable and invokes it in internal install mode to check and copy the main binary. The check verifies running Argus instances inside the target directory by process path and creation time, then requests each to exit individually.
-
-When the installation folder does not need permission hardening, the new binary is written completely to `argus.exe.partial` in the same folder and flushed to disk before atomically replacing `argus.exe`. On copy failure, disk full, cancellation, or interruption, the existing executable stays intact. Failed copies or replacements attempt to delete `argus.exe.partial`, and any leftover file from an interrupted install is cleaned up on the next install or uninstall.
-
-When an old folder containing only `argus.exe` and `uninstall.exe` requires hardening per [Install Location Permissions](#install-location-permissions), the old binary is deleted before copying whether moved aside or hardened in place. If copying fails at that point, no `argus.exe` remains in the folder and the installer must be run again.
-
-If another program blocks replacement, a dialog lists detectable locking processes and the raw error code. Any process holding the old binary open blocks replacement, including processes allowing shared read/write (such as antivirus scanners). The installer retries replacement for up to 1 second before entering the diagnostic and retry prompt, preserving the specific failure reason even when Windows reports no locker info.
-
-After releasing the lock, click **Retry**; canceling while locked leaves the existing executable unchanged. Silent mode exits with a non-zero code when locked.
+After extracting the new binary, the installer runs it in internal mode to exit existing instances in the target directory verified by path and creation time; when folder permissions need no resetting, it writes `argus.exe.partial` first and replaces atomically, preserving the existing binary on failure or cancellation. If locked by another process (such as an antivirus scan), it retries for up to 1 second before prompting with locking processes and the error code to retry or cancel (exiting non-zero in silent mode).
 
 ### Installer Check Logs
 
-Installer check logs are written to `%TEMP%\Argus-installer-<random-id>.log` under the installing account, with the exact path shown in the prompt. Each check creates a fresh log file that can be read immediately while waiting to retry.
-
-Logs record the target path, failing API, decimal and hexadecimal error codes, locking process paths, and retry outcomes, omitting process command lines and window titles.
-
-During cross-account elevation, the installer identifies the original desktop user from the interactive window station and grants read-only access on the newly created log file to that account while preserving existing permissions and parent-directory protection. If granting access fails, the step and error code are logged while retaining the log under the installing account.
+Installer check logs are written to `%TEMP%\Argus-installer-<random-id>.log` (path shown in the prompt), recording target path, failing API, error codes, locking process paths, and retry outcomes while omitting command lines and window titles; during cross-account elevation, read-only access on the file is granted to the original signed-in desktop account.
 
 ## Publishing to WinGet
 
-Website builds generate draft WinGet manifests with versioned GitHub installer URLs and SHA-256 checksums. After validating the manifest, maintainers can submit a pull request to `microsoft/winget-pkgs` using [wingetcreate](https://github.com/microsoft/winget-create). For the output location, see [Email and Package Manifests](website.md#email-and-package-manifests).
+`scripts/lib/packages.mjs` and `scripts/packages.mjs` generate WinGet 1.28.0 multi-file manifests (`PackageIdentifier` `Ray-lea.Argus`, default locale `en-US` plus `zh-CN` locale manifest and bilingual release notes, covering both x64 and ARM64 NSIS installers). Website builds reuse the same generator; see [Website and Release Mirror](website.md#email-and-package-manifests).
+
+On some runners, WinGet simultaneously emits schema URL format warnings on all four manifest files. Only when the exit code is `0x8A150028` and output contains solely the validation-succeeded notice plus those four known warnings, the script verifies each manifest's header schema URL, manifest type, and manifest version—passing only if all three match across every file. Any other warning or error still aborts submission.
+
+Local generation and validation commands:
+
+```powershell
+node scripts/packages.mjs generate <version> --from-github --out target/packages/v<version>
+node scripts/packages.mjs validate target/packages/v<version>/manifests/r/Ray-lea/Argus/<version>
+```
+
+Automated submission requires the following one-time setup and repository configuration:
+
+1. Sign the Microsoft CLA once using a dedicated bot account that holds only a fork of `microsoft/winget-pkgs` and has no write access to `Ray-lea/Argus`.
+2. Create a Classic PAT for that bot account with `public_repo` scope (plus `workflow` when syncing upstream workflow changes) and store it as the repository Secret `WINGET_GITHUB_TOKEN`.
+3. Optionally set the repository variable `ARGUS_WINGET_FORK_OWNER` (defaults to the token owner's login) and set `ARGUS_WINGET_PUBLISH` to `true`.
+4. Once enabled, disable third-party automated submission tasks (such as `Tasks/Ray-lea.Argus` in `SpecterShell/Dumplings`) to avoid duplicate pull requests for the same release.
+
+## Publishing to Scoop
+
+Scoop distributes the dual-architecture portable single-file executables (`Argus_<version>_x64.exe` and `Argus_<version>_arm64.exe`) primarily through the official community bucket `ScoopInstaller/Extras`. Following Scoop community conventions, repository workflows do not open version-bump-only pull requests against `ScoopInstaller/Extras`; instead, the manifest's `checkver` and `autoupdate` fields (pointing to GitHub Releases and `SHA256SUMS.txt`) allow upstream Excavator to update automatically on schedule.
+
+`scripts/packages.mjs generate` also produces the reference manifest `scoop/argus.json` conforming to `ScoopInstaller/Extras` conventions (4-space indentation, standard field ordering, SPDX license, and permission `notes`). `scripts/tests/packages.test.mjs` verifies release asset naming and `SHA256SUMS.txt` formatting so changes never break upstream auto-updates.

@@ -6,14 +6,16 @@
 
 界面中不依赖 GPUI、操作系统接口及 `argus-app` 的逻辑集中在 [`crates/argus-view-logic`](../../crates/argus-view-logic)，包括：
 
-- `model/`（`core_grid`、`process_rows`、`process_tree`、`sensor_layout`、`timeline`、`user_groups`）
-- `collation`、`gpu_usage`、`prefs`、`units`、`update_notice`、`regional`
+- `model/`（`app_keys`、`core_grid`、`process_rows`、`process_tree`、`sensor_layout`、`timeline`、`user_groups`）
+- `collation`、`fonts`、`gpu_usage`、`prefs`、`units`、`update_notice`、`regional`
 - `columns` 的列定义与列偏好（`ProcessColumn`）
-- `visibility` 的筛选规则，以及 `selection` 的多选（Ctrl、Shift 与全选）
+- `visibility` 的系统进程筛选规则、`featured` 的关注进程匹配、`search_fold` 与 `type_ahead` 的列表搜索和直接键入，以及 `selection` 的多选（Ctrl、Shift 与全选）
+- `section_search`（设置页与组件页的分组和设置项搜索）与 `inspector`（进程检查页签与导出格式）
 - `history_series`（历史曲线分桶）与 `taskbar_layout`（任务栏监控排版）
 - `rate_scale`（磁盘、网络吞吐量图表的纵轴上限和单位标签）
 - `disk_health_sheet`（磁盘健康评估与多表响应式 `Sheet` 布局求解）
 - `monitor_projection`（桌面监控、任务栏监控与设备列表共用的仪表、曲线与设备键投影，以及读数在任务栏上的名称）与 `heat`（读数的偏高与严重等级及其持续判定）
+- `reading_card`（悬停读数卡片的数据与前 5 名应用聚合）与 `sensor_gap`（内核传感器缺失原因与引导动作）
 - `value_format`（任务栏监控的数值格式：预设，按格式写出的占比、温度与速率，以及数值平滑所用的最近几次采样）
 - `page`（窗口的九个页面 `Page`：导航顺序，以及偏好、文案键与测试控制使用的名称）
 - `views`（页面内的选择：进程与连接的视图、CPU 图表的模式、设备的概览与详情页，以及各自保存的名称）
@@ -98,9 +100,13 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 | `connections.protocolFilter` | 连接按协议的筛选条件 |
 | `connectionView` | 连接页的视图：`list`，或按应用分组的 `apps` |
 | `openedConnectionApps` | 按应用视图中展开的分组 |
+| `processes.featured`、`processes.featuredOnly` | 关注的进程列表，以及是否仅显示关注的进程 |
+| `confirmEndProcess` | 结束进程或进程树前是否确认，默认开启 |
 | `cpuKernelTime` | 性能页的 CPU 图表是否叠加内核时间，默认开启 |
 | `perfHiddenDevices` | 性能页设备列表中已隐藏设备的标识 |
 | `perfHiddenDeviceNames` | 性能页设备列表中不显示设备名称的设备标识，默认为空，即全部显示 |
+| `perfDeviceOrder`、`perfDiskOrder` | 性能页设备列表的拖动顺序，以及磁盘之间的排序方式 |
+| `memoryEmptySlots` | 内存详情是否显示空插槽，默认关闭 |
 
 `openedConnectionApps` 以规范化的可执行文件路径记录分组，路径缺失时使用小写文件名。
 
@@ -271,8 +277,8 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 `frontend/charts/` 与 `frontend/pages/performance/` 按职责拆分为以下子模块：
 
-- `frontend/charts/`：几何（`geometry.rs`）、速率刻度（`rate.rs`）、纹理精灵（`sprites.rs`）、栅格化（`raster.rs`）与后台线程（`worker.rs`）。
-- `frontend/pages/performance/`：设备子页面（CPU、内存、磁盘及详情、网络、GPU 引擎、电池与 NPU）与共享轨道模块（`rail.rs`、`rail_view.rs`、`telemetry.rs`）。
+- `frontend/charts/`：几何（`geometry.rs`）、斜线填充（`hatch.rs`）、速率刻度（`rate.rs`）、纹理精灵（`sprites.rs`）、栅格化（`raster.rs`）与后台线程（`worker.rs`）。
+- `frontend/pages/performance/`：各设备的子页面（CPU、内存及详情、磁盘及详情、网络、GPU 引擎与详情、电池与 NPU）。另有共享轨道与过渡模块（`rail.rs`、`rail_view.rs`、`telemetry.rs`、`cpu_motion.rs`、`kernel_fade.rs`）。
 
 `ChartLayer` 在滚动帧平移缓存的曲线纹理，更新数据或绘制样式时重新栅格化。图层、显存预算和量程变化见[曲线与时间轴](../design/charts.md)。
 

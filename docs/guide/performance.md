@@ -1,6 +1,6 @@
 # 性能页
 
-性能页按设备显示 CPU、内存、磁盘、网络、GPU、NPU 与电池的实时读数、曲线与规格。本页说明设备列表的操作、视图的布局、各设备视图的内容、磁盘详情与曲线的量程。
+性能页按设备显示 CPU、内存、磁盘、网络、GPU、NPU 与电池的实时读数、曲线与规格。本页说明设备列表的操作、视图的布局、各设备视图的内容、内存与磁盘及 GPU 详情，以及曲线的量程。
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="../images/guide/performance-dark.png">
