@@ -58,8 +58,9 @@ export function strayHeadings(markdown: string): { line: number; text: string }[
 
 /**
  * The languages the manifest of the copies released before 0.9 (`argus` in
- * latest.json) carries in full; the others get their summary and links to
- * the full text, so that the notes stay within the 512 KiB those copies take.
+ * latest.json) always carries in full. The others are in full where the
+ * 512 KiB those copies take leave room (`fullWhereRoom`), else their summary
+ * and links to the full text.
  */
 export const FULL_IN_MANIFEST = ["zh-CN", "zh-TW", "en-US"];
 
@@ -154,6 +155,36 @@ export function fitting<T>(releases: T[], render: (releases: T[]) => string, lim
     if (new TextEncoder().encode(text).length <= limit) return { text, kept };
   }
   return null;
+}
+
+/**
+ * As many releases as `fitting` keeps of `brief` (newest first), each then
+ * taken from `full` instead, newest first, while the text still fits: the
+ * same releases, in full where the room allows. Null when not even the first
+ * brief one fits.
+ */
+export function fullWhereRoom<T>(
+  full: T[],
+  brief: T[],
+  render: (releases: T[]) => string,
+  limit: number,
+): { text: string; kept: number; releases: T[]; inFull: boolean[] } | null {
+  const fit = fitting(brief, render, limit);
+  if (!fit) return null;
+  const chosen = brief.slice(0, fit.kept);
+  let text = fit.text;
+  const inFull = chosen.map(() => false);
+  const size = (value: string) => new TextEncoder().encode(value).length;
+  for (let i = 0; i < chosen.length; i++) {
+    const candidate = chosen.with(i, full[i]);
+    const rendered = render(candidate);
+    if (size(rendered) <= limit) {
+      chosen[i] = full[i];
+      text = rendered;
+      inFull[i] = true;
+    }
+  }
+  return { text, kept: fit.kept, releases: chosen, inFull };
 }
 
 // ---- Translations ------------------------------------------------------------

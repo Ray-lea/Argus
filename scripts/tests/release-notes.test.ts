@@ -11,6 +11,7 @@ import {
   changelogEntries,
   changelogUrl,
   fitting,
+  fullWhereRoom,
   notesIn,
   outline,
   strayHeadings,
@@ -19,6 +20,24 @@ import {
   untranslatedLines,
   withTranslation,
 } from "../lib/release-notes.ts";
+
+test("the manifest keeps as many releases as their summaries allow, and the newest in full where they fit", () => {
+  const render = (releases: string[]) => releases.join("|");
+  const full = ["A".repeat(6), "B".repeat(20), "C".repeat(3)];
+  const brief = ["a", "b", "c"];
+  // All three summaries fit in 12 bytes; the first and the last also in full,
+  // the second only as its summary.
+  assert.deepEqual(fullWhereRoom(full, brief, render, 12), {
+    text: "AAAAAA|b|CCC",
+    kept: 3,
+    releases: ["AAAAAA", "b", "CCC"],
+    inFull: [true, false, true],
+  });
+  // In full, no release would give room for an older one: the summaries keep it.
+  assert.equal(fullWhereRoom(full, brief, render, 5)?.text, "a|b|c");
+  assert.equal(fullWhereRoom(full, brief, render, 3)?.kept, 2);
+  assert.equal(fullWhereRoom(full, brief, render, 0), null);
+});
 
 test("a summary keeps the introduction and the sections a reader must not miss", () => {
   const notes = "> Withdrawn.\n\nAdds a thing.\n\n### Fixes\n\n- A fix.\n\n### Upgrade notes\n\n- Read first.\n\n### Other\n\n- More.";
