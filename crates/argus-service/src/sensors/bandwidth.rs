@@ -2,6 +2,8 @@
 use super::{HostSnapshotPoller, SensorMonitor, cpu};
 use crate::snapshot::{Policy, Reader};
 use argus_core::hardware::{Hardware, MemoryBandwidth, SensorState, SmuState};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 impl super::SensorClient {
@@ -40,8 +42,8 @@ impl SensorMonitor {
         if let Some(traffic) = &self.smu_traffic {
             return Some(traffic.snapshot());
         }
-        let reader = self.bandwidth.as_ref()?.get_or_init(|| {
-            Reader::spawn(
+        let reader = self.bandwidth.get_or_init(|| {
+            Some(Reader::spawn(
                 "argus-imc",
                 Policy {
                     period: Duration::from_millis(400),
@@ -50,24 +52,71 @@ impl SensorMonitor {
                     idle: super::COUNTER_GAP,
                 },
                 cpu::memory::bandwidth::Source::default,
-            )
+            ))
         });
-        reader.snapshot().as_deref().copied()
+        reader.as_ref()?.snapshot().as_deref().copied()
+    }
+}
+
+const MIN_INTERVAL: Duration = Duration::from_millis(450);
+
+struct Worker {
+    // Triggers only wake the worker. Zero cancels queued work, and a newer
+    // request can replace an older one without queuing a second RPC.
+    pending: Arc<AtomicU64>,
+    poller: HostSnapshotPoller<(u64, MemoryBandwidth)>,
+}
+
+impl Worker {
+    fn spawn(mut read: impl FnMut() -> MemoryBandwidth + Send + 'static) -> Self {
+        let pending = Arc::new(AtomicU64::new(0));
+        let requests = pending.clone();
+        let mut last_start: Option<Instant> = None;
+        let poller = HostSnapshotPoller::spawn_filtered("argus-imc-client", move || {
+            if requests.load(Ordering::Acquire) == 0 {
+                return None;
+            }
+            // A slow RPC can leave a trigger waiting in the channel. Space
+            // actual starts, including across a rapid off/on transition.
+            if let Some(start) = last_start
+                && let Some(delay) = MIN_INTERVAL.checked_sub(start.elapsed())
+            {
+                std::thread::sleep(delay);
+            }
+            // Claim only demand still current after the wait. Once claimed,
+            // an in-flight call may finish, but its reply keeps its generation.
+            let generation = requests.swap(0, Ordering::AcqRel);
+            if generation == 0 {
+                return None;
+            }
+            last_start = Some(Instant::now());
+            Some((generation, read()))
+        });
+        Self { pending, poller }
+    }
+}
+
+impl Drop for Worker {
+    fn drop(&mut self) {
+        self.pending.store(0, Ordering::Release);
     }
 }
 
 #[derive(Default)]
 pub(super) struct Client {
     pub(super) enabled: bool,
-    worker: Option<HostSnapshotPoller<MemoryBandwidth>>,
-    since: Option<Instant>,
+    worker: Option<Worker>,
+    generation: u64,
     last: Option<Instant>,
 }
 
 impl Client {
     pub(super) fn reset(&mut self) {
-        self.since = None;
-        self.last = None;
+        if self.last.take().is_some()
+            && let Some(worker) = &self.worker
+        {
+            worker.pending.store(0, Ordering::Release);
+        }
     }
 
     pub(super) fn sample(
@@ -76,9 +125,8 @@ impl Client {
         stale_after: Duration,
     ) -> Option<MemoryBandwidth> {
         let now = Instant::now();
-        let since = *self.since.get_or_insert(now);
         let worker = self.worker.get_or_insert_with(|| {
-            HostSnapshotPoller::spawn_triggered("argus-imc-client", || {
+            Worker::spawn(|| {
                 match crate::service().call(
                     crate::PIPE_NAME,
                     crate::protocol::MemoryBandwidthOp,
@@ -93,17 +141,24 @@ impl Client {
             })
         });
         // Requests follow the sampler, including pause and background throttling.
+        if self.last.is_none() {
+            self.generation = self.generation.wrapping_add(1).max(1);
+        }
         if self
             .last
-            .is_none_or(|last| now.saturating_duration_since(last) >= Duration::from_millis(450))
+            .is_none_or(|last| now.saturating_duration_since(last) >= MIN_INTERVAL)
         {
-            worker.trigger();
+            worker.pending.store(self.generation, Ordering::Release);
+            worker.poller.trigger();
             self.last = Some(now);
         }
         worker
+            .poller
             .poll_latest()
-            .filter(|s| s.received >= since && s.received.elapsed() <= stale_after.max(cadence) * 3)
-            .map(|s| s.value)
+            .filter(|s| {
+                s.value.0 == self.generation && s.received.elapsed() <= stale_after.max(cadence) * 3
+            })
+            .map(|s| s.value.1)
     }
 }
 
@@ -114,6 +169,106 @@ mod tests {
     use crate::sensors::{SensorClient, tests::empty_snapshot};
     use argus_core::hardware::CpuSensors;
     use std::sync::mpsc;
+
+    const TIMEOUT: Duration = Duration::from_secs(3);
+
+    fn controlled_client() -> (Client, mpsc::Receiver<Instant>, mpsc::Sender<()>) {
+        let (started, calls) = mpsc::channel();
+        let (release, gate) = mpsc::channel();
+        let mut read = 0;
+        let worker = Worker::spawn(move || {
+            let _ = started.send(Instant::now());
+            let _ = gate.recv_timeout(TIMEOUT);
+            read += 1;
+            MemoryBandwidth {
+                state: SensorState::Ready,
+                read,
+                ..Default::default()
+            }
+        });
+        (
+            Client {
+                worker: Some(worker),
+                ..Default::default()
+            },
+            calls,
+            release,
+        )
+    }
+
+    #[test]
+    fn reset_cancels_a_queued_trigger_while_an_rpc_is_in_flight() {
+        let (mut client, calls, release) = controlled_client();
+        assert!(client.sample(TIMEOUT, TIMEOUT).is_none());
+        calls.recv_timeout(TIMEOUT).unwrap();
+        // Simulate another sampler tick while the first call is blocked.
+        client.last = Some(Instant::now() - MIN_INTERVAL);
+        assert!(client.sample(TIMEOUT, TIMEOUT).is_none());
+        let pending = client.worker.as_ref().unwrap().pending.clone();
+        assert_ne!(pending.load(Ordering::Acquire), 0);
+        client.reset();
+        assert_eq!(pending.load(Ordering::Acquire), 0);
+        release.send(()).unwrap();
+        // Keep the worker alive beyond the next eligible dispatch.
+        assert!(matches!(
+            calls.recv_timeout(MIN_INTERVAL + Duration::from_millis(100)),
+            Err(mpsc::RecvTimeoutError::Timeout)
+        ));
+    }
+
+    #[test]
+    fn quick_reenable_spaces_calls_and_discards_the_previous_reply() {
+        let (mut client, calls, release) = controlled_client();
+        let before_first = Instant::now();
+        assert!(client.sample(TIMEOUT, TIMEOUT).is_none());
+        calls.recv_timeout(TIMEOUT).unwrap();
+        client.reset();
+        assert!(client.sample(TIMEOUT, TIMEOUT).is_none());
+        release.send(()).unwrap();
+        let second = calls.recv_timeout(TIMEOUT).unwrap();
+        assert!(second.duration_since(before_first) >= MIN_INTERVAL);
+        // The old reply arrived after re-enable and the new one is still blocked.
+        let old = client
+            .worker
+            .as_mut()
+            .unwrap()
+            .poller
+            .poll_latest()
+            .unwrap();
+        assert_eq!(old.value.1.read, 1);
+        client.last = Some(Instant::now());
+        assert!(client.sample(TIMEOUT, TIMEOUT).is_none());
+        release.send(()).unwrap();
+        let deadline = Instant::now() + TIMEOUT;
+        loop {
+            if let Some(frame) = client.sample(TIMEOUT, TIMEOUT) {
+                assert_eq!(frame.read, 2);
+                break;
+            }
+            assert!(Instant::now() < deadline);
+            std::thread::yield_now();
+        }
+    }
+
+    #[test]
+    fn shutdown_closes_an_unused_bandwidth_slot_and_stops_an_existing_reader() {
+        let mut cold = SensorMonitor::disabled();
+        cold.bandwidth = Default::default();
+        cold.shutdown();
+        assert!(matches!(cold.bandwidth.get(), Some(None)));
+        assert!(cold.bandwidth().is_none());
+
+        let mut warm = SensorMonitor::disabled();
+        warm.bandwidth = Some(Reader::spawn(
+            "test-imc",
+            crate::snapshot::tests::POLICY,
+            || crate::snapshot::tests::Callback(MemoryBandwidth::default),
+        ))
+        .into();
+        assert!(warm.bandwidth().is_some());
+        warm.shutdown();
+        assert!(warm.bandwidth().is_none());
+    }
 
     fn machine(vendor: &str, family: u32, model: u32, sockets: u32) -> Hardware {
         let mut hw = Hardware::default();
@@ -197,15 +352,14 @@ mod tests {
             ..Default::default()
         });
         let (send, calls) = mpsc::channel();
-        client.bandwidth.worker =
-            Some(HostSnapshotPoller::spawn_triggered("test-imc", move || {
-                send.send(()).unwrap();
-                MemoryBandwidth {
-                    state: SensorState::Ready,
-                    read: 64,
-                    ..Default::default()
-                }
-            }));
+        client.bandwidth.worker = Some(Worker::spawn(move || {
+            send.send(()).unwrap();
+            MemoryBandwidth {
+                state: SensorState::Ready,
+                read: 64,
+                ..Default::default()
+            }
+        }));
         let mut snapshot = empty_snapshot();
         snapshot.hardware = machine("GenuineIntel", 6, 0xb7, 1);
         let tick = Duration::from_secs(1);

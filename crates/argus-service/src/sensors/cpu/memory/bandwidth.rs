@@ -111,17 +111,24 @@ pub(in crate::sensors) struct Source {
 }
 
 impl Source {
-    fn open() -> Result<(Layout, Module), SensorState> {
+    fn open() -> Result<Option<(Layout, Module)>, SensorState> {
         let layout = Identity::current()
             .filter(|id| id.intel && id.family == 6)
             .and_then(|id| Layout::detect(id.model))
             .filter(|_| argus_core::hardware::cpu_info().sockets == 1)
             .ok_or(SensorState::Unsupported)?;
-        let _guard = PciGuard::acquire().ok_or(SensorState::NoData)?;
-        Ok((layout, Module::open(INTEL)?))
+        // Bus contention skips only this sample. It says nothing about the
+        // device or the module, so don't start the device retry timer.
+        let Some(_guard) = PciGuard::acquire() else {
+            return Ok(None);
+        };
+        Ok(Some((layout, Module::open(INTEL)?)))
     }
 
-    fn sample(&mut self) -> Result<MemoryBandwidth, SensorState> {
+    fn sample(
+        &mut self,
+        open: impl FnOnce() -> Result<Option<(Layout, Module)>, SensorState>,
+    ) -> Result<MemoryBandwidth, SensorState> {
         if let Some((at, state)) = self.failure {
             if at.elapsed() < super::RETRY {
                 return Err(state);
@@ -129,9 +136,9 @@ impl Source {
             self.failure = None;
         }
         if self.reader.is_none() {
-            self.reader = Some(Self::open().inspect_err(|&state| {
+            self.reader = open().inspect_err(|&state| {
                 self.failure = Some((Instant::now(), state));
-            })?);
+            })?;
         }
         let (layout, module) = self.reader.as_ref().ok_or(SensorState::NoData)?;
         let now = Instant::now();
@@ -164,10 +171,11 @@ impl crate::snapshot::Source for Source {
     type Value = MemoryBandwidth;
 
     fn read(&mut self) -> MemoryBandwidth {
-        self.sample().unwrap_or_else(|state| MemoryBandwidth {
-            state,
-            ..Default::default()
-        })
+        self.sample(Self::open)
+            .unwrap_or_else(|state| MemoryBandwidth {
+                state,
+                ..Default::default()
+            })
     }
 
     fn idle(&mut self) {
@@ -177,7 +185,22 @@ impl crate::snapshot::Source for Source {
 
 #[cfg(test)]
 mod tests {
-    use super::{Counters, Duration, Layout};
+    use super::{Counters, Duration, Layout, SensorState, Source};
+
+    #[test]
+    fn busy_pci_retries_next_sample_but_module_failures_back_off() {
+        let mut source = Source::default();
+        assert_eq!(source.sample(|| Ok(None)), Err(SensorState::NoData));
+        assert!(source.failure.is_none());
+        assert_eq!(
+            source.sample(|| Err(SensorState::ModuleRejected)),
+            Err(SensorState::ModuleRejected)
+        );
+        assert_eq!(
+            source.sample(|| panic!("reopened during device backoff")),
+            Err(SensorState::ModuleRejected)
+        );
+    }
 
     #[test]
     fn xeon_e3_never_selects_a_server_uncore_layout() {

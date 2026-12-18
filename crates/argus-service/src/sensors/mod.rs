@@ -35,7 +35,7 @@ const POLICY: crate::snapshot::Policy = crate::snapshot::Policy {
 pub(crate) struct SensorMonitor {
     smu_traffic: Option<Arc<cpu::SmuTraffic>>,
     bandwidth:
-        Option<std::sync::OnceLock<crate::snapshot::Reader<argus_core::hardware::MemoryBandwidth>>>,
+        std::sync::OnceLock<Option<crate::snapshot::Reader<argus_core::hardware::MemoryBandwidth>>>,
     memory:
         Option<std::sync::OnceLock<crate::snapshot::Reader<argus_core::hardware::MemorySensors>>>,
     reader: crate::snapshot::Reader<CpuSensors>,
@@ -48,7 +48,7 @@ impl SensorMonitor {
         Self {
             smu_traffic: smu_traffic.clone(),
             memory: Some(Default::default()),
-            bandwidth: Some(Default::default()),
+            bandwidth: Default::default(),
             reader: crate::snapshot::Reader::spawn("argus-service-sensors", POLICY, move || {
                 NativeSource {
                     smu_traffic,
@@ -69,7 +69,7 @@ impl SensorMonitor {
         Self {
             smu_traffic: None,
             memory: None,
-            bandwidth: None,
+            bandwidth: None.into(),
             reader: crate::snapshot::Reader::disabled(POLICY),
             package: None,
         }
@@ -87,7 +87,9 @@ impl SensorMonitor {
     }
 
     pub fn shutdown(&self) {
-        if let Some(worker) = self.bandwidth.as_ref().and_then(|slot| slot.get()) {
+        // Closing an unused slot and starting its first reader are mutually
+        // exclusive. If initialization won, wait for it and stop that reader.
+        if let Some(worker) = self.bandwidth.get_or_init(|| None) {
             worker.stop();
         }
         if let Some(worker) = self.memory.as_ref().and_then(|slot| slot.get()) {
@@ -104,7 +106,7 @@ impl SensorMonitor {
         Self {
             smu_traffic: None,
             memory: None,
-            bandwidth: None,
+            bandwidth: None.into(),
             reader: crate::snapshot::Reader::spawn(
                 "sensor-test",
                 crate::snapshot::tests::POLICY,

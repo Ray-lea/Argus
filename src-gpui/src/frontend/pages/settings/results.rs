@@ -210,6 +210,8 @@ impl Desktop {
                     return;
                 };
                 let prefs_write = self.prefs.replace(prefs);
+                // The current process keeps running if relaunch fails.
+                self.sync_memory_bandwidth();
                 self.request(
                     AppCommand::FinishConfigImport {
                         previous_settings: previous_settings.clone(),
@@ -447,6 +449,7 @@ impl Desktop {
                     )
                 {
                     self.prefs.restore_in_memory(backup);
+                    self.sync_memory_bandwidth();
                 }
                 self.notify_toast(ToastKind::Error, message.to_owned());
             }
