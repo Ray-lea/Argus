@@ -49,7 +49,9 @@ pub use kernel_sensors::{
 };
 #[cfg(windows)]
 pub use memory::memory_info;
-pub use memory::{MemoryInfo, MemorySensors, MemorySlot, MemoryTemperature, MemoryTiming};
+pub use memory::{
+    MemoryBandwidth, MemoryInfo, MemorySensors, MemorySlot, MemoryTemperature, MemoryTiming,
+};
 pub use net::{NicInfo, NicStats};
 pub use npu::NpuStats;
 #[cfg(windows)]
@@ -87,6 +89,8 @@ pub struct Hardware {
     pub memory: Arc<MemoryInfo>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub memory_sensors: Option<Arc<MemorySensors>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub memory_bandwidth: Option<MemoryBandwidth>,
     pub disks: Vec<DiskStats>,
     pub nics: Vec<NicStats>,
     pub gpus: Vec<GpuStats>,
@@ -269,6 +273,7 @@ impl HardwareTracker {
             cpu_sensors: None,
             memory: self.memory.clone(),
             memory_sensors: None,
+            memory_bandwidth: None,
             disks: crate::diagnostics::sample_phase("disks", || {
                 startup_phase("hardware.disk-sample", || self.disks.sample())
             }),

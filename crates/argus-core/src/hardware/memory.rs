@@ -61,6 +61,17 @@ pub struct MemorySensors {
     pub temperature_state: super::SensorState,
 }
 
+/// Traffic observed at the memory controllers, in bytes per second.
+/// A missing reading is distinct from an idle controller.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default, rename_all = "camelCase")]
+pub struct MemoryBandwidth {
+    pub state: super::SensorState,
+    pub read: u64,
+    pub write: u64,
+    pub total: u64,
+}
+
 impl MemorySensors {
     /// The hottest module's temperature, °C; none without a sensor read.
     pub fn hottest_celsius(&self) -> Option<f32> {

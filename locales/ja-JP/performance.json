@@ -331,7 +331,11 @@
     "enableSensors": "カーネルセンサーを有効にすると対応するメモリタイミングと温度を取得できます。",
     "updateService": "メモリセンサーを読み取るには特権サービスを更新してください。",
     "noTiming": "有効なメモリタイミングがありません。",
-    "noTemperature": "読み取り可能なメモリ温度センサーがありません。"
+    "noTemperature": "読み取り可能なメモリ温度センサーがありません。",
+    "bandwidth": "メモリ帯域幅",
+    "bandwidthTotal": "合計",
+    "bandwidthChart": "読み書き速度",
+    "bandwidthEnable": "メモリ帯域幅を監視するには、カーネルセンサーを有効にしてください。"
   },
   "disk": {
     "performanceUnavailable": "ディスク パフォーマンス カウンターは一時的に利用できません。",

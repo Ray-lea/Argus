@@ -335,7 +335,11 @@
     "enableSensors": "Desteklenen bellek zamanlamaları ve sıcaklıkları için çekirdek sensörlerini etkinleştirin.",
     "updateService": "Bellek sensörleri için ayrıcalıklı hizmeti güncelleyin.",
     "noTiming": "Geçerli bellek zamanlaması yok.",
-    "noTemperature": "Okunabilir bellek sıcaklık sensörü bulunamadı."
+    "noTemperature": "Okunabilir bellek sıcaklık sensörü bulunamadı.",
+    "bandwidth": "Bellek bant genişliği",
+    "bandwidthTotal": "Toplam",
+    "bandwidthChart": "Okuma ve yazma hızları",
+    "bandwidthEnable": "Bellek bant genişliğini izlemek için çekirdek sensörlerini etkinleştirin."
   },
   "disk": {
     "title": "Disk {index}",

@@ -52,6 +52,8 @@ pub enum SeriesKey {
     CpuTemperature,
     /// The hottest memory module's.
     MemoryTemperature,
+    MemoryRead,
+    MemoryWrite,
     /// A motherboard fan, by its channel.
     BoardFan(u8),
     CpuMhz,
@@ -146,6 +148,8 @@ impl SeriesKey {
             "totals.batteryPower" => Some(Self::TotalsBatteryPower),
             "derived.cpuTemperature" => Some(Self::CpuTemperature),
             "derived.memoryTemperature" => Some(Self::MemoryTemperature),
+            "hardware.memoryBandwidth.read" => Some(Self::MemoryRead),
+            "hardware.memoryBandwidth.write" => Some(Self::MemoryWrite),
             "hardware.cpuMhz" => Some(Self::CpuMhz),
             "hardware.power.package" => Some(Self::PowerPackage),
             "hardware.power.cores" => Some(Self::PowerCores),
@@ -653,6 +657,13 @@ impl Timeline {
         if let Some(v) = memory.and_then(|memory| memory.hottest_celsius()) {
             push_some(SeriesKey::MemoryTemperature, f64::from(v));
         }
+        if let Some(bw) = hw
+            .memory_bandwidth
+            .filter(|b| b.state == argus_core::hardware::SensorState::Ready)
+        {
+            push_some(SeriesKey::MemoryRead, bw.read as f64);
+            push_some(SeriesKey::MemoryWrite, bw.write as f64);
+        }
         for fan in hw.cpu_sensors.iter().flat_map(|s| &s.board_fans) {
             if let Some(v) = finite(fan.rpm) {
                 push_some(SeriesKey::BoardFan(fan.channel), v);
@@ -877,6 +888,44 @@ mod tests {
     use super::*;
     use argus_core::{ProcessBirthMs, ProcessRow};
     use std::sync::Arc;
+
+    #[test]
+    fn memory_bandwidth_keeps_idle_zero_and_gaps() {
+        use argus_core::hardware::{MemoryBandwidth, SensorState};
+        let mut timeline = Timeline::new();
+        let mut sample = Snapshot::default();
+        for (i, state) in [
+            Some(SensorState::Ready),
+            None,
+            Some(SensorState::NoData),
+            Some(SensorState::Ready),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            sample.timestamp = (i as i64 + 1) * 1000;
+            sample.hardware.memory_bandwidth = state.map(|state| MemoryBandwidth {
+                state,
+                read: 0,
+                write: 2048,
+                total: 2048,
+            });
+            timeline.push(&sample, 1000.);
+        }
+        for (field, value) in [("read", 0.), ("write", 2048.)] {
+            let key = SeriesKey::from_path(&sample, &format!("hardware.memoryBandwidth.{field}"))
+                .unwrap();
+            assert_eq!(
+                timeline.points(&key).unwrap(),
+                [
+                    (1000., Some(value)),
+                    (2000., None),
+                    (3000., None),
+                    (4000., Some(value))
+                ]
+            );
+        }
+    }
 
     #[test]
     fn gpu_detail_power_uses_adapter_id_and_preserves_idle_gaps() {

@@ -1,6 +1,7 @@
 //! Fixed, client-processor-only memory diagnostics. Nothing from the caller
 //! selects a bus, DIMM, register, transfer size or access mode.
 mod amd;
+pub(in crate::sensors) mod bandwidth;
 mod intel;
 pub(super) mod thermal;
 

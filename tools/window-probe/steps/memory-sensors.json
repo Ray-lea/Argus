@@ -1,5 +1,5 @@
 {
-  "about":"内存详情：模拟 Intel 双控制器与 AMD 读写时序，核对相同时序合并、不同通道分列、DDR4/DDR5 温度地址、空值、窄窗口和概览切换。",
+  "about":"模拟 Intel 双控制器与 AMD 读写时序，核对时序、温度、空值和窄窗口。概览仅在支持的处理器上显示带宽开关，覆盖未开启内核传感器、多路服务器、未知 SMU 表和有效读数。",
   "window":[1150,790],
   "steps":[
     {"control":{"page":"performance","deviceKind":"memory","motion":"off","pointerOutside":true,"preference":{"memoryPage":"details"},"sample":{"set":{"/hardware":{
@@ -25,6 +25,28 @@
     }}},"capture":"zen"},
     {"probe":"size 760 560","control":{"theme":"light","pointerOutside":true},"wait":650,"capture":"narrow"},
     {"control":{"sample":{"set":{"/hardware/memorySensors":{"timingState":"noData","temperatureState":"unsupported"}}}},"capture":"no-readings"},
-    {"control":{"clickAnchor":"seg:memoryPage:0"},"capture":"overview"}
+    {"control":{"clickAnchor":"seg:memoryPage:0"},"capture":"overview"},
+    {"probe":"size 1150 790","control":{"pointerOutside":true,"data":{"settings":{"kernelSensors":false}},"sample":{"set":{
+      "/hardware/cpu":{"name":"Contoso Unknown","vendor":"GenuineIntel","family":6,"model":85,"sockets":1},
+      "/hardware/cpuSensors":null,"/hardware/memoryBandwidth":null
+    }}},"wait":600,"capture":"bandwidth-unsupported-off"},
+    {"control":{"sample":{"set":{"/hardware/cpu":{"name":"Contoso Xeon E3","vendor":"GenuineIntel","family":6,"model":60,"sockets":1}}}},"capture":"bandwidth-switch"},
+    {"control":{"clickAnchor":"memory-bandwidth"},"capture":"bandwidth-offline"},
+    {"control":{"pointerOutside":true,"data":{"settings":{"kernelSensors":true}},"sample":{"set":{
+      "/hardware/cpuSensors":{"state":"ready","memoryBandwidthAvailable":true},
+      "/hardware/memoryBandwidth":{"state":"ready","read":1073741824,"write":536870912,"total":1610612736}
+    }}},"wait":550},
+    {"control":{"sample":{"set":{"/hardware/memoryBandwidth":{"state":"ready","read":4294967296,"write":2147483648,"total":6442450944}}}},"capture":"bandwidth","inspect":"layout","label":"traffic","expect":{"performance.selected":"memory"}},
+    {"control":{"sample":{"set":{"/hardware/cpu":{"name":"Contoso Xeon Scalable","vendor":"GenuineIntel","family":6,"model":85,"sockets":2},"/hardware/cpuSensors":{"state":"unsupported","memoryBandwidthAvailable":true},"/hardware/memoryBandwidth":null}}},"capture":"bandwidth-server-unsupported"},
+    {"control":{"sample":{"set":{
+      "/hardware/cpu":{"name":"Contoso Vermeer","vendor":"AuthenticAMD","family":25,"model":33,"sockets":1},
+      "/hardware/cpuSensors":{"state":"ready","memoryBandwidthAvailable":true,"smuState":"ready","smuTableVersion":4194309}
+    }}},"capture":"bandwidth-unsupported-table"},
+    {"control":{"sample":{"set":{
+      "/hardware/cpuSensors":{"state":"ready","memoryBandwidthAvailable":true,"smuState":"ready","smuTableVersion":3672325},
+      "/hardware/memoryBandwidth":{"state":"ready","read":1610612736,"write":268435456,"total":1879048192}
+    }}},"capture":"bandwidth-ryzen"},
+    {"probe":"size 760 560","control":{"pointerOutside":true},"wait":600,"capture":"bandwidth-narrow"},
+    {"control":{"clickAnchor":"memory-bandwidth"},"capture":"bandwidth-disabled"}
   ]
 }

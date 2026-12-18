@@ -976,6 +976,7 @@ pub fn run(host: Host, options: Options) -> anyhow::Result<()> {
                     cx.new(|cx| Desktop::new(host.clone(), options.clone(), prefs, window, cx));
                 // The rows carry the counters of the saved columns from the start.
                 view.read(cx).sync_extra_counters(true);
+                view.read(cx).sync_memory_bandwidth();
                 // Apply platform integration after the component root is constructed.
                 window.defer(cx, move |window, cx| {
                     crate::platform::attach_window(&host, &options, window, cx);
