@@ -303,14 +303,15 @@ pub fn apply(mode: ThemeMode, window: &mut Window, cx: &mut App) {
     }
 }
 /// Whether text on the Mica window is blended by colour channel, as on an
-/// opaque window (`ARGUS_GPUI_MICA_CLEARTYPE`). The backdrop is taken to have
-/// the theme's window background, the colour Mica has behind an inactive
-/// window and is tinted from behind an active one.
+/// opaque window. The backdrop is taken to have the theme's window
+/// background, the colour Mica has behind an inactive window and is tinted
+/// from behind an active one. `ARGUS_GPUI_DISABLE_MICA_CLEARTYPE` keeps the
+/// text in grayscale, to compare the two.
 fn backdrop_subpixel_text() -> bool {
-    static REQUESTED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *REQUESTED.get_or_init(|| {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| {
         crate::platform::supports_backdrop()
-            && std::env::var_os("ARGUS_GPUI_MICA_CLEARTYPE").is_some()
+            && std::env::var_os("ARGUS_GPUI_DISABLE_MICA_CLEARTYPE").is_none()
     })
 }
 pub fn install_surface(cx: &mut App) {
