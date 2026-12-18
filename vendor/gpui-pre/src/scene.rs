@@ -1213,8 +1213,6 @@ pub struct MonochromeSprite {
 pub struct SpriteAnimationId(u32);
 
 impl SpriteAnimationId {
-    /// A stationary text glyph whose coverage uses LCD contrast.
-    pub const GLYPH: Self = Self(u32::MAX - 1);
     /// No animation.
     pub const NONE: Self = Self(u32::MAX);
 }

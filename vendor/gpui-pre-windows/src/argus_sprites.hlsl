@@ -12,6 +12,25 @@ float sample_atlas_tile_border(float2 texel, float4 tile_bounds, float2 atlas_si
     return weights.x * weights.y;
 }
 
+// The value of a monochrome or subpixel atlas tile at `texel`. A stationary
+// sprite's pixels lie on the centres of its tile's texels and take those
+// texels' own values: the interpolated coordinate is a rounding error off the
+// centre, by an amount that depends on where on the target the sprite is
+// drawn, and the linear filter then mixed in up to 1/256 of the next texel.
+// The same glyph drawn at two places differed by a level on a few pixels, on
+// its edges above all, where the next texel is empty or full; a frame that
+// copies a list's pixels from where they were drawn before it scrolled
+// (scroll_copy.rs) then differed from a complete paint.
+float4 sample_atlas_tile(float2 texel, float4 tile_bounds, float2 atlas_size) {
+    float2 off_centre = abs(frac(texel) - 0.5);
+    if (max(off_centre.x, off_centre.y) < 1.0 / 64.0) {
+        return t_sprite.Load(int3(floor(texel), 0));
+    }
+    float2 uv;
+    float border = sample_atlas_tile_border(texel, tile_bounds, atlas_size, uv);
+    return t_sprite.Sample(s_sprite, uv) * border;
+}
+
 struct PolychromeSprite {
     uint order;
     uint pad;

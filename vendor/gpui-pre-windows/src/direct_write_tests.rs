@@ -11,50 +11,74 @@ use windows::Win32::Graphics::DirectWrite::{
     DWRITE_TEXT_RANGE, IDWriteTextLayout,
 };
 
+/// A glyph blended with one alpha takes DirectWrite's grayscale coverage,
+/// as Direct2D draws grayscale text. The three LCD samples of a pixel
+/// weighted into one value spread every edge over more pixels: the same
+/// ink then lies on more, lighter pixels.
 #[test]
-fn grayscale_diagonals_keep_the_lcd_footprint_and_intermediate_coverage() -> Result<()> {
+fn grayscale_glyphs_keep_their_edges_sharper_than_weighted_lcd_samples() -> Result<()> {
     let system = DirectWriteTextSystem::new()?;
     let font_id = system.font_id(&gpui::font("Segoe UI"))?;
-    let glyph_id = system
-        .glyph_for_char(font_id, 'A')
-        .expect("Segoe UI capital A");
-    let [wr, wg, wb] = system.components.grayscale_weights;
+    // Mean coverage of the ink, weighted by itself: one for a glyph of
+    // full and empty pixels only, lower the more of it is partly covered.
+    let sharpness = |coverage: &[f64]| {
+        let ink: f64 = coverage.iter().sum();
+        coverage.iter().map(|c| c * c).sum::<f64>() / ink
+    };
     let mut levels = [false; 256];
-    for scale in [1.0, 1.25, 1.5] {
-        for x in 0..gpui::SUBPIXEL_VARIANTS_X as u8 {
-            let gray = RenderGlyphParams {
-                font_id,
-                glyph_id,
-                font_size: px(18.),
-                subpixel_variant: point(x, 0),
-                scale_factor: scale,
-                is_emoji: false,
-                subpixel_rendering: false,
-                dilation: 0,
-            };
-            let lcd = RenderGlyphParams {
-                subpixel_rendering: true,
-                ..gray.clone()
-            };
-            let bounds = system.glyph_raster_bounds(&gray)?;
-            assert_eq!(bounds, system.glyph_raster_bounds(&lcd)?);
-            let (size, alpha) = system.rasterize_glyph(&gray, bounds)?;
-            let (lcd_size, rgba) = system.rasterize_glyph(&lcd, bounds)?;
-            assert_eq!(size, lcd_size);
-            assert_eq!(alpha.len(), (size.width.0 * size.height.0) as usize);
-            assert_eq!(rgba.len(), 4 * alpha.len());
-            for (&a, pixel) in alpha.iter().zip(rgba.chunks_exact(4)) {
-                let expected = (wr * u16::from(pixel[0])
-                    + wg * u16::from(pixel[1])
-                    + wb * u16::from(pixel[2])
-                    + 128)
-                    >> 8;
-                assert_eq!(u16::from(a), expected);
-                levels[a as usize] = true;
+    for character in ['A', 'l', 'e'] {
+        let glyph_id = system
+            .glyph_for_char(font_id, character)
+            .expect("a Segoe UI letter");
+        let (mut gray_sharpness, mut lcd_sharpness) = (0., 0.);
+        for scale in [1.0, 1.25, 1.5] {
+            for x in 0..gpui::SUBPIXEL_VARIANTS_X as u8 {
+                let gray = RenderGlyphParams {
+                    font_id,
+                    glyph_id,
+                    font_size: px(13.),
+                    subpixel_variant: point(x, 0),
+                    scale_factor: scale,
+                    is_emoji: false,
+                    subpixel_rendering: false,
+                    dilation: 0,
+                };
+                let lcd = RenderGlyphParams {
+                    subpixel_rendering: true,
+                    ..gray.clone()
+                };
+                let bounds = system.glyph_raster_bounds(&gray)?;
+                let (size, alpha) = system.rasterize_glyph(&gray, bounds)?;
+                assert_eq!(alpha.len(), (size.width.0 * size.height.0) as usize);
+                let lcd_bounds = system.glyph_raster_bounds(&lcd)?;
+                let (lcd_size, rgba) = system.rasterize_glyph(&lcd, lcd_bounds)?;
+                assert_eq!(rgba.len(), 4 * (lcd_size.width.0 * lcd_size.height.0) as usize);
+                // The filter of the LCD samples reaches past the grayscale
+                // ink on either side.
+                assert!(size.width <= lcd_size.width);
+                for &a in &alpha {
+                    levels[a as usize] = true;
+                }
+                let gray: Vec<f64> = alpha.iter().map(|&a| f64::from(a) / 255.).collect();
+                let weighted: Vec<f64> = rgba
+                    .chunks_exact(4)
+                    .map(|p| {
+                        (54. * f64::from(p[0]) + 183. * f64::from(p[1]) + 19. * f64::from(p[2]))
+                            / (256. * 255.)
+                    })
+                    .collect();
+                gray_sharpness += sharpness(&gray);
+                lcd_sharpness += sharpness(&weighted);
             }
         }
+        assert!(
+            gray_sharpness > lcd_sharpness,
+            "{character}: {gray_sharpness} against {lcd_sharpness}"
+        );
     }
-    assert!(levels.into_iter().filter(|used| *used).count() > 32);
+    // Antialiased both ways: DirectWrite samples a grayscale pixel four
+    // times across and four times down.
+    assert!(levels.into_iter().filter(|used| *used).count() > 8);
     Ok(())
 }
 
