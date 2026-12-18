@@ -12,7 +12,7 @@ use super::*;
 pub(super) enum RegionKind {
     /// The current page, below the navigation (entering pages move it whole).
     Page,
-    /// The process details pane.
+    /// The process or event details pane.
     Details,
     /// The resource cards above the process list.
     Vitals,
@@ -179,6 +179,9 @@ impl Desktop {
                     }
                 }
                 element
+            }
+            RegionKind::Details if self.nav.page == Page::Events => {
+                self.event_details_pane(window, cx)
             }
             RegionKind::Details => self.details_view(window, cx),
             RegionKind::Vitals => div()

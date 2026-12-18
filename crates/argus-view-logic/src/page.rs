@@ -24,20 +24,22 @@ pub enum Page {
     Startup,
     Network,
     History,
+    Events,
     Components,
     Settings,
     About,
 }
 
 impl Page {
-    /// Every page, in the navigation's order (Ctrl+1 and up).
-    pub const ALL: [Page; 9] = [
+    /// Every page, in navigation order (independent of keyboard shortcuts).
+    pub const ALL: [Page; 10] = [
         Page::Processes,
         Page::Performance,
         Page::Services,
         Page::Startup,
         Page::Network,
         Page::History,
+        Page::Events,
         Page::Components,
         Page::Settings,
         Page::About,
@@ -53,6 +55,7 @@ impl Page {
             Page::Startup => "startup",
             Page::Network => "network",
             Page::History => "history",
+            Page::Events => "events",
             Page::Components => "components",
             Page::Settings => "settings",
             Page::About => "about",
@@ -69,6 +72,27 @@ impl Page {
         self as usize
     }
 
+    /// Keep existing shortcuts stable when inserting a page in the navigation.
+    pub const fn digit(self) -> u8 {
+        match self {
+            Page::Processes => 1,
+            Page::Performance => 2,
+            Page::Services => 3,
+            Page::Startup => 4,
+            Page::Network => 5,
+            Page::History => 6,
+            Page::Components => 7,
+            Page::Settings => 8,
+            Page::About => 9,
+            Page::Events => 0,
+        }
+    }
+
+    /// The page Ctrl and `digit` go to.
+    pub fn of_digit(digit: u8) -> Option<Page> {
+        Page::ALL.into_iter().find(|page| page.digit() == digit)
+    }
+
     /// The page after this one in the navigation's order (Ctrl+Tab), or
     /// before it with `back` (Ctrl+Shift+Tab), going round at either end.
     pub const fn cycle(self, back: bool) -> Page {
@@ -78,11 +102,12 @@ impl Page {
     }
 
     /// Whether the page is a list of rows, which can be searched, selected
-    /// and copied: processes, services, startup entries and connections.
+    /// and copied: processes, services, startup entries, connections and
+    /// events.
     pub const fn is_list(self) -> bool {
         matches!(
             self,
-            Page::Processes | Page::Services | Page::Startup | Page::Network
+            Page::Processes | Page::Services | Page::Startup | Page::Network | Page::Events
         )
     }
 
@@ -91,7 +116,7 @@ impl Page {
     /// history, rather than the process observation subpage).
     pub const fn search_target(self, history_table: bool) -> SearchTarget {
         match self {
-            Page::Processes | Page::Services | Page::Startup | Page::Network => {
+            Page::Processes | Page::Services | Page::Startup | Page::Network | Page::Events => {
                 SearchTarget::TitleBar
             }
             Page::Components | Page::Settings => SearchTarget::SectionRail,
@@ -145,6 +170,7 @@ mod tests {
             Page::Services,
             Page::Startup,
             Page::Network,
+            Page::Events,
         ] {
             assert_eq!(page.search_target(true), SearchTarget::TitleBar, "{page}");
             assert_eq!(page.search_target(false), SearchTarget::TitleBar, "{page}");
@@ -185,6 +211,29 @@ mod tests {
         }
         assert_eq!(Page::named("connections"), None);
         assert_eq!(Page::named(""), None);
+    }
+
+    #[test]
+    fn ctrl_and_a_digit_reach_every_page_without_renumbering_existing_shortcuts() {
+        assert_eq!(Page::Processes.digit(), 1);
+        assert_eq!(Page::History.digit(), 6);
+        assert_eq!(Page::Events.digit(), 0);
+        assert_eq!(Page::Components.digit(), 7);
+        assert_eq!(Page::Settings.digit(), 8);
+        assert_eq!(Page::About.digit(), 9);
+        let mut digits: Vec<u8> = Page::ALL.into_iter().map(Page::digit).collect();
+        digits.sort_unstable();
+        assert_eq!(digits, (0..=9).collect::<Vec<u8>>());
+        for page in Page::ALL {
+            assert_eq!(Page::of_digit(page.digit()), Some(page));
+        }
+        assert_eq!(Page::of_digit(10), None);
+    }
+
+    #[test]
+    fn the_event_page_is_a_list_a_start_can_open_on() {
+        assert!(Page::Events.is_list());
+        assert_eq!(Page::at_start(Some("events")), Page::Events);
     }
 
     #[test]

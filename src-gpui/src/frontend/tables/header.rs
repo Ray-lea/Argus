@@ -406,7 +406,8 @@ impl NativeTable {
             .table_chrome
             .filters
             .get(filter.preference)
-            .is_some_and(|f| f != "all");
+            .is_some_and(|f| f != "all")
+            || (self.page == Page::Events && column == "level" && app.event_crashes());
         let anchor: SharedString = filter.anchor().into();
         let anchors = app.nav.anchors.clone();
         let p = Palette::current(cx);

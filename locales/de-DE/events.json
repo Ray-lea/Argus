@@ -1,0 +1,63 @@
+{
+  "column": {
+    "source": "Quelle",
+    "level": "Ebene",
+    "time": "Datum und Uhrzeit",
+    "eventId": "Ereignis-ID",
+    "log": "Protokoll",
+    "message": "Beschreibung"
+  },
+  "level": {
+    "critical": "Kritisch",
+    "error": "Fehler",
+    "warning": "Warnung",
+    "information": "Informationen",
+    "verbose": "Ausführlich"
+  },
+  "log": {
+    "application": "Anwendung",
+    "system": "System"
+  },
+  "logName": {
+    "application": "Anwendungsprotokoll",
+    "system": "Systemprotokoll"
+  },
+  "bothLogs": "Anwendungs- und Systemprotokoll",
+  "filter": {
+    "all": "Alle",
+    "allLevels": "Alle Ebenen"
+  },
+  "span": {
+    "day": "24 Stunden",
+    "week": "7 Tage",
+    "month": "30 Tage",
+    "all": "Alle"
+  },
+  "visibility": {
+    "hide": "Nur Fehler und Warnungen anzeigen",
+    "show": "Andere Ereignisebenen wieder anzeigen"
+  },
+  "crashes": {
+    "label": "Abstürze"
+  },
+  "summary": "Fehler: {errors} · Warnungen: {warnings} · Gesamt: {total}",
+  "filteredSummary": "{visible} von {total} angezeigt · Fehler: {errors} · Warnungen: {warnings}",
+  "note": "Schreibgeschützt. Liest das Anwendungs- und Systemprotokoll.",
+  "truncated": "Viele Einträge im gewählten Zeitraum; je Protokoll werden nur die neuesten {limit} angezeigt: {logs}",
+  "unreadable": "Nicht lesbar: {logs}",
+  "loading": "Ereignisprotokolle werden gelesen…",
+  "noMatch": "Keine passenden Ereignisse",
+  "clearFilter": "Filter zurücksetzen",
+  "search": "Nach Quelle, Ereignis-ID oder Beschreibung suchen",
+  "details": {
+    "auto": "Bei ausgewähltem Ereignis anzeigen",
+    "select": "Wählen Sie ein Ereignis aus, um die Details und die vollständige Beschreibung anzuzeigen.",
+    "open": "Details anzeigen",
+    "copy": "Beschreibung kopieren",
+    "provider": "Anbieter",
+    "noDescription": "Dieses Ereignis hat keine Beschreibung."
+  },
+  "copied": {
+    "description": "Beschreibung"
+  }
+}

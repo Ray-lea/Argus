@@ -118,6 +118,16 @@ const chapters: Chapter[] = [
     ],
   },
   {
+    label: "事件",
+    steps: [
+      { label: "打开事件页，查看应用程序和系统日志", find: nav("events", "事件") },
+      { label: "切换时间范围", find: tour("event-week") },
+      { label: "搜索 BugCheck，查看蓝屏停止代码", find: tour("search"), type: "BugCheck" },
+      { label: "查看详细信息", find: tour("event-bugcheck"), hold: 2600 },
+      { label: "清除筛选", find: tour("search"), type: "" },
+    ],
+  },
+  {
     label: "工具",
     steps: [
       { label:"更多操作",find:tour("more") },

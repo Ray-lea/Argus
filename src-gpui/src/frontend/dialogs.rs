@@ -1,4 +1,5 @@
 use super::*;
+pub(in crate::frontend) mod event_details;
 mod file_lock;
 mod frame;
 pub(in crate::frontend) mod hide_tray;
@@ -363,6 +364,8 @@ impl Desktop {
                 None,
             ),
             "shortcuts" => (label("settings.shortcuts.title"), String::new(), None),
+            // The description is among the arguments (`event_details::dialog_args`).
+            "eventDetails" => (name.clone(), String::new(), None),
             "fonts" => (
                 label(match args["role"].as_str() {
                     Some("taskbar") => "components.taskbar.font.title",
@@ -666,7 +669,8 @@ impl Desktop {
             ModalKind::License
             | ModalKind::Notices
             | ModalKind::Shortcuts
-            | ModalKind::WhatsNew => self.close_overlay(window, cx),
+            | ModalKind::WhatsNew
+            | ModalKind::EventDetails => self.close_overlay(window, cx),
             ModalKind::HistoryRange => self.history_picker_apply(window, cx),
             ModalKind::Fonts => self.apply_font_pick(window, cx),
             ModalKind::FileLock | ModalKind::Update | ModalKind::Inspector => {}

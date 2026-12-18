@@ -227,7 +227,17 @@ impl CellSpec {
             | CellKind::ServiceState
             | CellKind::ProcessType
             | CellKind::ConnectionState
-            | CellKind::Protocol => return spec,
+            | CellKind::Protocol
+            | CellKind::EventLevel => return spec,
+            CellKind::EventTime | CellKind::EventId => {
+                spec.truncate = true;
+                spec.hint_area = HintArea::Text;
+            }
+            CellKind::EventLog => {
+                spec.color = Some(p.faint);
+                spec.truncate = true;
+                spec.hint_area = HintArea::Text;
+            }
             CellKind::Mono | CellKind::MonoDim | CellKind::Port | CellKind::PortDim => {
                 spec.font_family = Some(style.key.mono_font.clone());
                 spec.font_size = style.key.small_font;
@@ -707,6 +717,7 @@ impl NativeTable {
                 | CellKind::ProcessType
                 | CellKind::ConnectionState
                 | CellKind::Protocol
+                | CellKind::EventLevel
         );
         if column > 0 && (row.section.is_some() || !marked) {
             let pool = self.cell_values.shape_pool.clone();
@@ -837,6 +848,21 @@ impl NativeTable {
                     .child(value)
                     .when(ipv6, |d| d.child(tag("v6", p.stroke_strong, p.muted)));
             }
+            CellKind::EventLevel => {
+                use argus_core::eventlog::EventLevel;
+                let level = row
+                    .event_info()
+                    .map_or(EventLevel::Information, |e| e.level);
+                element = element
+                    .gap(px(7.))
+                    .child(dot(match level {
+                        EventLevel::Critical | EventLevel::Error => p.danger,
+                        EventLevel::Warning => p.io,
+                        EventLevel::Information => p.cpu,
+                        EventLevel::Verbose => faint,
+                    }))
+                    .child(value);
+            }
             // Every other kind is text (`text_cell`).
             _ => element = element.child(value),
         }
@@ -887,7 +913,7 @@ fn row_icon_id(
             .then(|| owners.and_then(|o| o.get(&conn.pid)).and_then(|o| o.icon))
             .flatten(),
         model::RowKind::ConnectionGroup { icon, .. } => *icon,
-        model::RowKind::Service(_) => None,
+        model::RowKind::Service(_) | model::RowKind::Event(_) => None,
     }
 }
 /// A small outlined label, with the shared tag style.
@@ -1095,6 +1121,11 @@ impl NativeTable {
                 let cmd = &row.startup_info()?.command;
                 (!cmd.is_empty()).then(|| cmd.clone())
             }
+            // The description beyond its first line, cut short when long;
+            // the details dialog shows it whole.
+            (Page::Events, "message") => {
+                argus_view_logic::events::preview(row.event_info()?).filter(|hint| !hint.is_empty())
+            }
             // What the cell shows, localized levels included.
             (Page::Processes, _) if field.kind == CellKind::ProcessText => col
                 .and_then(|c| row.column_text(c))
@@ -1149,6 +1180,15 @@ impl NativeTable {
                 let owner = self.owner.upgrade()?;
                 let app = owner.read(cx);
                 app.process(pid)?.path.as_deref()?.to_owned()
+            }
+            // The provider as recorded, where the source shows it shorter.
+            Page::Events => {
+                let record = row.event_info()?;
+                if record.provider == record.source {
+                    record.source.clone()
+                } else {
+                    format!("{}\n{}", record.source, record.provider)
+                }
             }
             _ => return None,
         };
@@ -1356,7 +1396,8 @@ impl NativeTable {
                 element.child(plain().w(px(14.)).flex_shrink_0())
             };
         }
-        if self.page != Page::Services {
+        // Services and event sources have no image of their own.
+        if !matches!(self.page, Page::Services | Page::Events) {
             let image = facts
                 .icon_id
                 .and_then(|id| app.and_then(|desktop| desktop.process_image(id)));

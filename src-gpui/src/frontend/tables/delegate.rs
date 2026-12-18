@@ -276,10 +276,8 @@ impl TableDelegate for NativeTable {
                 .borrow_mut()
                 .clear();
         }
-        // When a search filters the process list, tint the header with the
-        // card's accent ring, rounded into the card's top corners (including
-        // the right corner while the details pane is closed).
-        let filtered = (self.page == Page::Processes)
+        // Tint the filtered list's header up to the details pane.
+        let filtered = matches!(self.page, Page::Processes | Page::Events)
             .then(|| self.owner.upgrade())
             .flatten()
             .map(|owner| {
@@ -352,7 +350,7 @@ impl TableDelegate for NativeTable {
             // on an edge and a dragged column's strip are drawn by them).
             .when(!processes, |d| d.px(px(ROW_INSET)))
             .pt(px(4.))
-            .when(filtered.is_none(), |d| d.pb(px(4.)))
+            .when(!processes, |d| d.pb(px(4.)))
             .when_some(filtered.filter(|(on, _)| *on), |d, (_, details)| {
                 d.bg(p.accent.opacity(0.08))
                     .rounded_tl(px(7.))
@@ -457,9 +455,14 @@ impl TableDelegate for NativeTable {
                                                     );
                                                 }
                                             }
+                                            if this.nav.page == Page::Events {
+                                                this.prefs.set(event_list::CRASHES, false);
+                                                this.prefs.set(event_list::ERRORS_WARNINGS, false);
+                                            }
                                             this.clear_search(window, cx);
                                             let page = this.nav.page;
                                             this.clear_filters(page, cx);
+                                            cx.notify();
                                         });
                                     });
                                 }),
@@ -844,18 +847,24 @@ impl TableDelegate for NativeTable {
             None => tr,
         };
         tr.when_some(refold, |d, refold| d.on_click(refold))
-            .when(self.page == Page::Processes && selected && !picked, |d| {
-                d.on_mouse_down(
-                    MouseButton::Left,
-                    cx.listener(|state, _, _, _| {
-                        state.delegate_mut().pressed_at = Some(Instant::now());
-                    }),
-                )
-                .on_click(cx.listener(move |state, event: &ClickEvent, _, _| {
-                    let delegate = state.delegate_mut();
-                    delegate.row_click = Some((index, event.clone(), delegate.pressed_at.take()));
-                }))
-            })
+            .when(
+                matches!(self.page, Page::Processes | Page::Events) && selected && !picked,
+                |d| {
+                    d.on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|state, _, _, _| {
+                            state.delegate_mut().pressed_at = Some(Instant::now());
+                        }),
+                    )
+                    .on_click(cx.listener(
+                        move |state, event: &ClickEvent, _, _| {
+                            let delegate = state.delegate_mut();
+                            delegate.row_click =
+                                Some((index, event.clone(), delegate.pressed_at.take()));
+                        },
+                    ))
+                },
+            )
             // A group's heading in its colour (`groups`).
             .when_some(tint, |d, tint| d.bg(tint))
             .when(fresh, |d| d.bg(p.network.opacity(0.15)))

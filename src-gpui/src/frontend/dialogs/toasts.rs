@@ -239,7 +239,8 @@ impl Desktop {
         let width = px(380.).min(viewport.width - px(40.));
         // Clear of the details pane where the list leaves room beside it: its
         // buttons at the bottom ("End all") stay in reach (issue #495).
-        let pane = (self.nav.page == Page::Processes && self.details_shown())
+        let pane = self
+            .details_shown()
             .then(|| px(self.details_display_width(window)) + px(28.))
             .filter(|&right| viewport.width - right >= width + px(20.));
         let mut animating = star_moving.unwrap_or(false);

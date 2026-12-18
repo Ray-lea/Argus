@@ -1,0 +1,63 @@
+{
+  "column": {
+    "source": "Kaynak",
+    "level": "Düzey",
+    "time": "Tarih ve Saat",
+    "eventId": "Olay Kimliği",
+    "log": "Günlük",
+    "message": "Açıklama"
+  },
+  "level": {
+    "critical": "Kritik",
+    "error": "Hata",
+    "warning": "Uyarı",
+    "information": "Bilgi",
+    "verbose": "Ayrıntılı"
+  },
+  "log": {
+    "application": "Uygulama",
+    "system": "Sistem"
+  },
+  "logName": {
+    "application": "Uygulama günlüğü",
+    "system": "Sistem günlüğü"
+  },
+  "bothLogs": "Uygulama ve Sistem günlükleri",
+  "filter": {
+    "all": "Tümü",
+    "allLevels": "Tüm düzeyler"
+  },
+  "span": {
+    "day": "24 saat",
+    "week": "7 gün",
+    "month": "30 gün",
+    "all": "Tümü"
+  },
+  "visibility": {
+    "hide": "Yalnızca hataları ve uyarıları göster",
+    "show": "Diğer düzeylerdeki olayları tekrar göster"
+  },
+  "crashes": {
+    "label": "Çökmeler"
+  },
+  "summary": "Hata: {errors} · Uyarı: {warnings} · Toplam: {total}",
+  "filteredSummary": "Gösterilen: {visible} / {total} · Hata: {errors} · Uyarı: {warnings}",
+  "note": "Salt okunur. Uygulama ve Sistem günlüklerini okur.",
+  "truncated": "Bu süre içinde çok sayıda kayıt var; her günlükten yalnızca en yeni {limit} kayıt gösteriliyor: {logs}",
+  "unreadable": "Okunamadı: {logs}",
+  "loading": "Olay günlükleri okunuyor…",
+  "noMatch": "Eşleşen olay yok",
+  "clearFilter": "Filtreleri temizle",
+  "search": "Kaynak, olay kimliği veya açıklama ara",
+  "details": {
+    "auto": "Bir olay seçildiğinde göster",
+    "select": "Ayrıntıları ve tam açıklamayı görmek için bir olay seçin.",
+    "open": "Ayrıntıları görüntüle",
+    "copy": "Açıklamayı kopyala",
+    "provider": "Sağlayıcı",
+    "noDescription": "Bu olayın açıklaması yok."
+  },
+  "copied": {
+    "description": "Açıklama"
+  }
+}

@@ -299,7 +299,9 @@ impl Desktop {
             (0., 0., false)
         };
         let icons = !morphing && morph >= 1.;
-        let icon_tab = window.rem_size() + px(2. * spacing);
+        // Compact top tabs keep ten icons and the process controls on one
+        // row at 720 px. Named tabs and the side rail keep their own insets.
+        let icon_tab = window.rem_size() + px(2. * 10.);
         // Each tab's width while morphing: its name's in the selected weight
         // (as the tab reserves at rest), or the icon's, and the insets.
         let widths = if morphing {
@@ -427,7 +429,7 @@ impl Desktop {
             let name = &names[index];
             let chosen = index == selected;
             let control = SharedString::from(format!("page-nav-{page}"));
-            let title = tr!("shell.pageTitle", page = name.clone(), key = index + 1);
+            let title = tr!("shell.pageTitle", page = name.clone(), key = page.digit());
             let has_dot = page == Page::Settings && update_waiting;
             let dot =
                 move || has_dot.then(|| div().absolute().size(px(6.)).rounded_full().bg(p.accent));
@@ -1191,6 +1193,10 @@ impl Desktop {
                 row.child(self.segments("connection-view", views, cx))
                     .child(self.visibility_controls(cx))
             }
+            // The level and log filters are in their columns' headers.
+            Page::Events => row
+                .child(self.event_controls(cx))
+                .child(self.details_button(cx)),
             _ => row.child(self.page_controls(compact, window, cx)),
         };
         Some(row.into_any_element())
@@ -1215,12 +1221,12 @@ impl Desktop {
             .child(label(&format!("shell.page.{}", self.nav.page)));
         self.page_bar(title.into_any_element(), window, cx)
     }
-    /// The details pane's button: three modes in turn (always, when a process
+    /// The details pane's button: three modes in turn (always, when a row
     /// is selected, never), a right click picks one. Lit while the pane can
     /// show; the automatic mode has its own glyph.
     fn details_button(&self, cx: &mut Context<Self>) -> AnyElement {
-        let mode = self.process.details_mode;
-        let name = |mode: DetailsMode| label(&format!("shell.details.mode.{}", mode.key()));
+        let mode = self.details_panel().mode;
+        let name = |mode| self.details_mode_label(mode);
         let tip = format!(
             "{}\n{}",
             tr!("shell.details.current", mode = name(mode)),
@@ -1239,6 +1245,7 @@ impl Desktop {
             cx,
         )
         .accessibility_label(label("shell.details.label"))
+        .child(anchor_probe("details-panel", self.nav.anchors.clone()))
         .tooltip(move |window, cx| widgets::tooltip(tip.clone(), window, cx))
         .on_mouse_down(
             MouseButton::Right,
@@ -1348,7 +1355,7 @@ impl Desktop {
             controls.push(
                 MenuItem::new(label("shell.details.label"), FrontendAction::Details(None))
                     .icon("PanelIcon")
-                    .checked(self.process.details_mode != DetailsMode::Closed),
+                    .checked(self.process.details.mode != DetailsMode::Closed),
             );
             items.push(
                 MenuItem::new(label("shell.page.processes"), FrontendAction::CloseOverlay)
@@ -1467,7 +1474,7 @@ impl Desktop {
         }
         matches!(
             self.nav.page,
-            Page::Processes | Page::Services | Page::Network | Page::History
+            Page::Processes | Page::Services | Page::Network | Page::Events | Page::History
         ) || (self.nav.page == Page::Performance && self.compact_device_layout(window))
     }
     /// The update state the toolbar's update button shows, if it shows one.
@@ -2142,8 +2149,9 @@ impl Desktop {
     fn end_drag(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.commit_picker_drag(window, cx);
         if let Some((kind, _, _)) = self.nav.drag.take() {
-            if kind == "details" {
-                self.prefs.set("detailsWidth", self.process.details_width);
+            if let Some(panel) = self.dragged_details(&kind) {
+                let (key, width) = (panel.width_key, panel.width);
+                self.prefs.set(key, width);
             } else if kind == "perf-sidebar" {
                 self.prefs.set("perfSideWidth", self.perf.sidebar_width);
             } else if kind == "nav" {
@@ -2172,20 +2180,20 @@ impl Desktop {
             self.end_drag(window, cx);
             return;
         }
-        if let Some((kind, origin, start)) = &self.nav.drag {
-            if kind == "details" {
-                self.process.details_width = Self::clamp_details_width(
-                    *start - mirror::logical_x(event.position.x - origin.x),
-                    window,
-                );
+        if let Some((kind, origin, start)) = self.nav.drag.clone() {
+            let moved = mirror::logical_x(event.position.x - origin.x);
+            if self.dragged_details(&kind).is_some() {
+                // The pane sits right of its edge: moving the edge left widens it.
+                let width = Self::clamp_details_width(start - moved, window);
+                if let Some(panel) = self.dragged_details(&kind) {
+                    panel.width = width;
+                }
                 cx.notify();
             } else if kind == "perf-sidebar" {
-                self.perf.sidebar_width =
-                    (*start + mirror::logical_x(event.position.x - origin.x)).clamp(200., 440.);
+                self.perf.sidebar_width = (start + moved).clamp(200., 440.);
                 cx.notify();
             } else if kind == "nav" {
-                self.nav.nav_width =
-                    Self::clamp_nav_width(*start + mirror::logical_x(event.position.x - origin.x));
+                self.nav.nav_width = Self::clamp_nav_width(start + moved);
                 cx.notify();
             }
         }

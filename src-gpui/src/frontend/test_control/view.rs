@@ -37,6 +37,11 @@ impl Desktop {
         if let Some(page) = control["page"].as_str().and_then(Page::named) {
             self.act(FrontendAction::Page(page), window, cx);
         }
+        // The details pane's width, as dragging its edge sets it (test only):
+        // after the page, since each page keeps its own pane.
+        if let Some(width) = control["detailsWidth"].as_f64() {
+            self.details_panel_mut().width = Self::clamp_details_width(width as f32, window);
+        }
         if let Some(query) = control["query"].as_str() {
             self.process.query = query.into();
             self.process
@@ -110,7 +115,9 @@ impl Desktop {
             }
         }
         if !control["details"].is_null() {
-            self.process.details_mode = DetailsMode::parse(&control["details"]);
+            let panel = self.details_panel_mut();
+            panel.mode = DetailsMode::parse(&control["details"]);
+            panel.peek = None;
         }
         if let Some(dialog) = control["dialog"].as_str() {
             self.open_dialog(dialog, control["args"].clone(), window, cx);

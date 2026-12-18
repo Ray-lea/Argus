@@ -1,0 +1,63 @@
+{
+  "column": {
+    "source": "Fonte",
+    "level": "Nível",
+    "time": "Data e Hora",
+    "eventId": "Identificação do Evento",
+    "log": "Log",
+    "message": "Descrição"
+  },
+  "level": {
+    "critical": "Crítico",
+    "error": "Erro",
+    "warning": "Aviso",
+    "information": "Informações",
+    "verbose": "Detalhado"
+  },
+  "log": {
+    "application": "Aplicativo",
+    "system": "Sistema"
+  },
+  "logName": {
+    "application": "log de Aplicativo",
+    "system": "log de Sistema"
+  },
+  "bothLogs": "logs de Aplicativo e Sistema",
+  "filter": {
+    "all": "Todos",
+    "allLevels": "Todos os níveis"
+  },
+  "span": {
+    "day": "24 horas",
+    "week": "7 dias",
+    "month": "30 dias",
+    "all": "Tudo"
+  },
+  "visibility": {
+    "hide": "Mostrar apenas erros e avisos",
+    "show": "Voltar a mostrar os outros níveis de evento"
+  },
+  "crashes": {
+    "label": "Falhas"
+  },
+  "summary": "Erros: {errors} · Avisos: {warnings} · Total: {total}",
+  "filteredSummary": "Exibindo {visible} de {total} · Erros: {errors} · Avisos: {warnings}",
+  "note": "Somente leitura. Lê os logs de Aplicativo e Sistema.",
+  "truncated": "Muitos eventos neste período; apenas os {limit} mais recentes de cada log são mostrados: {logs}",
+  "unreadable": "Não foi possível ler: {logs}",
+  "loading": "Lendo logs de eventos…",
+  "noMatch": "Nenhum evento correspondente",
+  "clearFilter": "Limpar filtros",
+  "search": "Pesquisar fonte, identificação do evento ou descrição",
+  "details": {
+    "auto": "Mostrar ao selecionar um evento",
+    "select": "Selecione um evento para ver os detalhes e a descrição completa.",
+    "open": "Ver detalhes",
+    "copy": "Copiar descrição",
+    "provider": "Provedor",
+    "noDescription": "Este evento não tem descrição."
+  },
+  "copied": {
+    "description": "descrição"
+  }
+}

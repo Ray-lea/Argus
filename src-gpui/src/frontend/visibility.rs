@@ -1,4 +1,4 @@
-//! Display-only process filtering. Collection and system totals remain complete.
+//! Display-only visibility controls. Collection and system totals remain complete.
 //! The rules are in `argus_view_logic::visibility` (no GPUI); their editor is here.
 use super::dialogs::Modal;
 use super::*;
@@ -14,16 +14,20 @@ impl Desktop {
     }
 
     pub(in crate::frontend) fn visibility_controls(&self, cx: &Context<Self>) -> AnyElement {
-        let active = self.prefs.get(preference(self.nav.page), false);
-        let key = preference(self.nav.page);
-        let p = self.nav.palette;
-        let title = label("processes.visibility.toggle");
-        let hint = label(if active {
-            "processes.visibility.show"
-        } else if self.nav.page == Page::Network {
-            "processes.visibility.networkHint"
+        let page = self.nav.page;
+        let (id, key) = if page == Page::Events {
+            ("event-visibility", event_list::ERRORS_WARNINGS)
         } else {
-            "processes.visibility.processHint"
+            ("hide-system", preference(page))
+        };
+        let active = self.prefs.get(key, false);
+        let p = self.nav.palette;
+        let hint = label(match (page, active) {
+            (Page::Events, true) => "events.visibility.show",
+            (Page::Events, false) => "events.visibility.hide",
+            (_, true) => "processes.visibility.show",
+            (Page::Network, false) => "processes.visibility.networkHint",
+            _ => "processes.visibility.processHint",
         });
         let anchors = self.nav.anchors.clone();
         div()
@@ -35,7 +39,7 @@ impl Desktop {
                     .relative()
                     .child(
                         self.tool_button(
-                            "hide-system",
+                            id,
                             "",
                             Some("EyeOffIcon"),
                             FrontendAction::Preference(key.into(), json!(!active)),
@@ -43,10 +47,10 @@ impl Desktop {
                             cx,
                         )
                         .selected(active)
-                        .accessibility_label(if active {
-                            label("processes.visibility.show")
+                        .accessibility_label(if active || page == Page::Events {
+                            hint.clone()
                         } else {
-                            title
+                            label("processes.visibility.toggle")
                         })
                         .when(active, |b| {
                             b.bg(p.accent.opacity(0.14))
@@ -56,16 +60,7 @@ impl Desktop {
                             widgets::wrapping_tooltip(hint.clone().into(), px(320.), window, cx)
                         }),
                     )
-                    .child(
-                        canvas(
-                            move |bounds, _, _| {
-                                anchors.borrow_mut().insert("hide-system".into(), bounds);
-                            },
-                            |_, _, _, _| {},
-                        )
-                        .absolute()
-                        .inset_0(),
-                    ),
+                    .child(layout::anchor_probe(id, anchors)),
             )
             .into_any_element()
     }

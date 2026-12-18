@@ -5,6 +5,7 @@ use crate::gpu_usage::GpuUsage;
 use crate::views::ProcessView;
 use argus_core::app_windows::TaskbarWindow;
 use argus_core::connections::Connection;
+use argus_core::eventlog::EventRecord;
 use argus_core::hardware::DiskStats;
 use argus_core::services::ServiceInfo;
 use argus_core::startup::StartupItem;
@@ -366,6 +367,8 @@ pub enum RowKind {
         count: usize,
         app_key: String,
     },
+    /// A record of the Application or System event log.
+    Event(Arc<EventRecord>),
 }
 
 pub struct RowMembers<'a> {
@@ -475,6 +478,10 @@ impl Row {
 
     pub fn connection(conn: Arc<Connection>, key: String, title: String) -> Self {
         Self::empty_item(RowKind::Connection(conn), key, title)
+    }
+
+    pub fn event(record: Arc<EventRecord>, key: String, title: String) -> Self {
+        Self::empty_item(RowKind::Event(record), key, title)
     }
 
     pub fn connection_group(
@@ -689,7 +696,7 @@ impl Row {
             } => self.primary_process().map(|p| p.pid),
             RowKind::ProcessGroup { .. } | RowKind::Window { .. } => None,
             RowKind::Service(s) => Some(s.pid),
-            RowKind::Startup(_) => None,
+            RowKind::Startup(_) | RowKind::Event(_) => None,
             RowKind::Connection(c) => Some(c.pid),
             RowKind::ConnectionGroup { pid, .. } => *pid,
         }
@@ -769,6 +776,13 @@ impl Row {
     pub fn connection_info(&self) -> Option<&Arc<Connection>> {
         match &self.kind {
             RowKind::Connection(c) => Some(c),
+            _ => None,
+        }
+    }
+
+    pub fn event_info(&self) -> Option<&Arc<EventRecord>> {
+        match &self.kind {
+            RowKind::Event(e) => Some(e),
             _ => None,
         }
     }

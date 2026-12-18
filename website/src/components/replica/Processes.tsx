@@ -1636,23 +1636,38 @@ const settle = (el: HTMLDivElement | null) => slideIn(el, { y: 6, fade: true });
 const DETAILS_WIDTH = 348;
 const DETAILS_MIN = 300;
 const DETAILS_MAX = 560;
-let detailsWidth = DETAILS_WIDTH;
+const detailsWidths = { processes: DETAILS_WIDTH, events: DETAILS_WIDTH };
 export function Details(d: DetailsProps) {
   const row = d.row;
   const proc = row ? d.list.find((p) => p.pid === row.pids[0]) : undefined;
-  // The pane, opened, moves in from the right.
+  return (
+    <DetailsPane page="processes" entering={!!d.entering}>
+      {row && proc ? (
+        <ProcessDetails key={row.key} {...d} row={row} proc={proc} />
+      ) : (
+        <Overview key="overview" onDevice={d.onDevice} onCopy={d.onCopy} />
+      )}
+    </DetailsPane>
+  );
+}
+
+export function DetailsPane({ page, entering, children }: {
+  page: keyof typeof detailsWidths;
+  entering: boolean;
+  children: ReactNode;
+}) {
   const pane = useRef<HTMLElement>(null);
   useIsoLayoutEffect(() => {
-    if (d.entering) slideIn(pane.current, { x: 24 });
-  }, [d.entering]);
+    if (entering) slideIn(pane.current, { x: 24 });
+  }, [entering]);
   // The handle on the pane's left edge: drag it, use the arrow keys, Home or
   // End, or double-click to go back to the default. Never more than 45% of
   // the window.
-  const [width, setWidth] = useState(detailsWidth);
+  const [width, setWidth] = useState(detailsWidths[page]);
   const [dragging, setDragging] = useState(false);
   const resize = (next: number) => {
-    detailsWidth = Math.round(Math.min(DETAILS_MAX, Math.max(DETAILS_MIN, next)));
-    setWidth(detailsWidth);
+    detailsWidths[page] = Math.round(Math.min(DETAILS_MAX, Math.max(DETAILS_MIN, next)));
+    setWidth(detailsWidths[page]);
   };
   const press = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 || event.detail >= 2) return;
@@ -1710,11 +1725,7 @@ export function Details(d: DetailsProps) {
           resize(next);
         }}
       />
-      {row && proc ? (
-        <ProcessDetails key={row.key} {...d} row={row} proc={proc} />
-      ) : (
-        <Overview key="overview" onDevice={d.onDevice} onCopy={d.onCopy} />
-      )}
+      {children}
     </aside>
   );
 }

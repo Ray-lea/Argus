@@ -73,6 +73,16 @@ export const GROUPS = [
     requires: ["standard rights"],
   },
   {
+    // The logs' access lists let interactive logons read them, not network
+    // logons: run this group in the account's own desktop session, not
+    // over SSH.
+    name: "event logs as a standard user",
+    about: "the Application and System logs read by a standard account in its desktop session",
+    cargo: ["-p", "argus-core", "--lib"],
+    tests: ["eventlog::read::tests::live_both_logs_are_readable"],
+    requires: ["standard rights"],
+  },
+  {
     name: "privileged helpers",
     about: "the protected helper report, sensor thread affinity",
     cargo: ["-p", "argus-service", "--lib"],

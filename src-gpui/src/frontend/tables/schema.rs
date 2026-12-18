@@ -36,6 +36,13 @@ pub(super) enum CellKind {
     AddressSpace,
     /// A power estimate shown as its level.
     Power,
+    /// An event's level, after a dot in its colour.
+    EventLevel,
+    /// When an event was written, as a date and a time.
+    EventTime,
+    EventId,
+    /// The log an event is in.
+    EventLog,
 }
 /// A CSS grid track from the tables: a fixed width or `minmax(min, fr)`.
 /// The service and startup lists size theirs by their contents instead
@@ -149,6 +156,16 @@ pub(super) fn fields(page: Page, sources: columns::Sources, _available: f32) -> 
             ),
             ("state", "common.status", ConnectionState, Fixed(96.)),
         ],
+        // Thousands of records: the columns follow the window, not the
+        // records, and the label columns their widest label (`fit_fixed`).
+        Page::Events => vec![
+            ("source", "events.column.source", Name, Flex(160., 0.7)),
+            ("level", "events.column.level", EventLevel, Fixed(0.)),
+            ("time", "events.column.time", EventTime, Fixed(0.)),
+            ("eventId", "events.column.eventId", EventId, Fixed(80.)),
+            ("log", "events.column.log", EventLog, Fixed(0.)),
+            ("message", "events.column.message", Dim, Flex(240., 1.6)),
+        ],
         _ => return process_fields(&columns::Preferences::default(), sources),
     };
     definitions
@@ -160,7 +177,7 @@ pub(super) fn fields(page: Page, sources: columns::Sources, _available: f32) -> 
             track,
             end: matches!(
                 kind,
-                Count | Pid | ServicePid | Port | PortDim | Percent | Memory | Rate
+                Count | Pid | ServicePid | Port | PortDim | Percent | Memory | Rate | EventId
             ),
         })
         .collect()
@@ -263,6 +280,12 @@ pub(super) fn cell_labels(kind: CellKind) -> (&'static str, &'static [&'static s
             14.,
         ),
         CellKind::ProcessType => ("processes.type", &["apps", "background", "windows"], 14.),
+        CellKind::EventLevel => (
+            "events.level",
+            &["critical", "error", "warning", "information", "verbose"],
+            14.,
+        ),
+        CellKind::EventLog => ("events.log", &["application", "system"], 0.),
         _ => ("", &[], 0.),
     }
 }

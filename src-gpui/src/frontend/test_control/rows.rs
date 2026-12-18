@@ -57,8 +57,7 @@ impl Desktop {
     }
 
     /// The render counts `inspectLayout` also prints, `dumpRows`, `sort`,
-    /// `foldRow`, `detailsWidth` and the preferences a control names by their
-    /// own key.
+    /// `foldRow` and the preferences a control names by their own key.
     pub(super) fn control_rows(
         &mut self,
         control: &Value,
@@ -115,10 +114,6 @@ impl Desktop {
             && let Some(row) = self.process.rows.get(index as usize)
         {
             self.act(FrontendAction::Fold(row.key.clone()), window, cx);
-        }
-        // The details pane's width, as dragging its edge sets it (test only).
-        if let Some(width) = control["detailsWidth"].as_f64() {
-            self.process.details_width = Self::clamp_details_width(width as f32, window);
         }
         for key in [
             "navPosition",

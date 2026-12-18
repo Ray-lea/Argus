@@ -29,8 +29,9 @@ impl Desktop {
             self.monitors.naming = None;
         }
         match self.nav.page {
-            Page::Processes => {
-                if self.snapshot.is_none() {
+            Page::Processes | Page::Events => {
+                let processes = self.nav.page == Page::Processes;
+                if processes && self.snapshot.is_none() {
                     return div()
                         .flex_1()
                         .flex()
@@ -39,21 +40,20 @@ impl Desktop {
                         .child(tr!("shell.loadingProcesses"))
                         .into_any_element();
                 }
-                let vitals = self.vitals_band(window, cx);
+                let vitals = processes.then(|| self.vitals_band(window, cx));
+                let footer = (!processes).then(|| self.list_footer(self.event_footer()));
                 let table = self.table_view(window, cx);
                 // The pane follows its handle without easing while dragged.
                 let dragging = self
                     .nav
                     .drag
                     .as_ref()
-                    .is_some_and(|drag| drag.0 == "details");
-                // A hidden pane shown for one row (`details_peek`) is done
-                // with once that row is no longer selected: selecting it
-                // again later keeps the pane hidden.
-                if self.process.details_peek.is_some()
-                    && self.details_target() != self.process.details_peek.as_deref()
+                    .is_some_and(|drag| drag.0 == self.details_drag_kind());
+                // Keep a temporary peek through a possible double click.
+                if self.details_panel().peek.is_some()
+                    && self.details_target() != self.details_panel().peek.as_deref()
                 {
-                    self.process.details_peek = None;
+                    self.details_panel_mut().peek = None;
                 }
                 let target = if self.details_shown() {
                     px(self.details_display_width(window))
@@ -61,7 +61,11 @@ impl Desktop {
                     px(0.)
                 };
                 let width = gpui_kit::base::motion::transition(
-                    "details-width",
+                    if processes {
+                        "details-width"
+                    } else {
+                        "event-details-width"
+                    },
                     target,
                     if dragging {
                         gpui_kit::base::motion::Transition::new(Duration::ZERO)
@@ -85,7 +89,7 @@ impl Desktop {
                 if !sliding
                     || width <= px(0.5)
                     || (target > px(0.)
-                        && self.process_focus() != self.process.closing_details.as_deref())
+                        && self.details_focus() != self.process.closing_details.as_deref())
                 {
                     self.process.closing_details = None;
                 }
@@ -125,13 +129,19 @@ impl Desktop {
                 // A search narrows the list: an accent ring around it says so at a glance.
                 let filtered = self.process.searching();
                 let accent = self.nav.palette.accent;
+                let header_height = if processes {
+                    tables::process_header_height()
+                } else {
+                    // The separator precedes the bottom padding.
+                    tables::list_header_band() + px(4.)
+                };
                 div()
                     .relative()
                     .size_full()
                     .min_h_0()
                     .flex()
                     .flex_col()
-                    .child(vitals)
+                    .children(vitals)
                     .child(
                         div()
                             .flex_1()
@@ -171,33 +181,39 @@ impl Desktop {
                                     .rounded(px(8.))
                                     .overflow_hidden()
                                     .bg(self.nav.palette.layer)
-                                    .child(list)
+                                    .flex_col()
                                     .child(
                                         div()
-                                            .flex_1()
-                                            .min_w_0()
-                                            .min_h_0()
                                             .relative()
-                                            // The accent header separator, over the
-                                            // table's own (its component colour).
-                                            .when(filtered, |d| {
-                                                d.child(
-                                                    div()
-                                                        .absolute()
-                                                        .top(
-                                                            tables::process_header_height()
-                                                                - px(1.),
+                                            .flex_1()
+                                            .min_h_0()
+                                            .flex()
+                                            .child(list)
+                                            .child(
+                                                div()
+                                                    .flex_1()
+                                                    .min_w_0()
+                                                    .min_h_0()
+                                                    .relative()
+                                                    // The accent header separator, over the
+                                                    // table's own (its component colour).
+                                                    .when(filtered, |d| {
+                                                        d.child(
+                                                            div()
+                                                                .absolute()
+                                                                .top(header_height - px(1.))
+                                                                .left_0()
+                                                                .right_0()
+                                                                .h(px(1.))
+                                                                .bg(accent.opacity(0.4)),
                                                         )
-                                                        .left_0()
-                                                        .right_0()
-                                                        .h(px(1.))
-                                                        .bg(accent.opacity(0.4)),
-                                                )
-                                            }),
+                                                    }),
+                                            )
+                                            .children(spacer)
+                                            .children(pane)
+                                            .children(bar),
                                     )
-                                    .children(spacer)
-                                    .children(pane)
-                                    .children(bar),
+                                    .children(footer),
                             ),
                     )
                     .into_any_element()
@@ -267,27 +283,47 @@ impl Desktop {
                     .overflow_hidden()
                     .bg(self.nav.palette.layer)
                     .child(div().flex_1().min_h_0().child(table))
-                    .when_some(footer, |d, (summary, note)| {
-                        d.child(
-                            div()
-                                .flex_shrink_0()
-                                .px_3()
-                                .py_1p5()
-                                .border_t_1()
-                                .border_color(self.nav.palette.stroke)
-                                .flex()
-                                .justify_between()
-                                .items_center()
-                                .gap_3()
-                                .text_size(theme::font(12.))
-                                .text_color(self.nav.palette.muted)
-                                .child(summary)
-                                .child(div().truncate().child(note)),
-                        )
-                    })
+                    .children(footer.map(|text| self.list_footer(text)))
                     .into_any_element()
             }
         }
+    }
+
+    fn list_footer(&self, (summary, note): (String, String)) -> AnyElement {
+        div()
+            .flex_shrink_0()
+            .px_3()
+            .py_1p5()
+            .border_t_1()
+            .border_color(self.nav.palette.stroke)
+            .flex()
+            .justify_between()
+            .items_center()
+            .gap_3()
+            .text_size(theme::font(12.))
+            .text_color(self.nav.palette.muted)
+            .when(self.nav.page == Page::Events, |d| {
+                d.flex_wrap().gap_y(px(2.))
+            })
+            .child(summary)
+            .child(if self.nav.page == Page::Events {
+                // The note may name a log that could not be read. Wrapped onto
+                // a row of its own and still too long for it, the note ends in
+                // an ellipsis rather than past the list's edge; its tooltip
+                // holds the whole.
+                div()
+                    .id("event-log-note")
+                    .min_w_0()
+                    .truncate()
+                    .child(note.clone())
+                    .tooltip(move |window, cx| {
+                        widgets::wrapping_tooltip(note.clone().into(), px(360.), window, cx)
+                    })
+                    .into_any_element()
+            } else {
+                div().truncate().child(note).into_any_element()
+            })
+            .into_any_element()
     }
     /// A column filter of the page's list as its header menu offers it: each
     /// choice, checked when it is the one in force.
@@ -298,7 +334,7 @@ impl Desktop {
             .get(filter.preference)
             .map(String::as_str)
             .unwrap_or("all");
-        filter
+        let mut items: Vec<_> = filter
             .choices
             .iter()
             .map(|&(choice, text)| {
@@ -311,7 +347,19 @@ impl Desktop {
                 )
                 .checked(selected == choice)
             })
-            .collect()
+            .collect();
+        if self.nav.page == Page::Events && filter.column == "level" {
+            let crashes = self.event_crashes();
+            items.push(MenuItem::separator());
+            items.push(
+                MenuItem::new(
+                    label("events.crashes.label"),
+                    FrontendAction::Preference(event_list::CRASHES.into(), json!(!crashes)),
+                )
+                .checked(crashes),
+            );
+        }
+        items
     }
     /// The history page's time range in the page bar (`compact`: as a
     /// drop-down), and its "Latest".
@@ -490,7 +538,7 @@ impl Desktop {
     ) {
         if let Some(peek) = key
             .map(str::to_owned)
-            .or_else(|| self.process.selected.get(&Page::Processes).cloned())
+            .or_else(|| self.process.selected.get(&self.nav.page).cloned())
         {
             self.reveal_details(&peek);
         }
@@ -544,7 +592,14 @@ impl Desktop {
                 cx.notify();
                 return;
             }
-            "hideSystem.processes" | "hideSystem.network" => {
+            event_list::SPAN => {
+                self.set_event_span(&value, window, cx);
+                return;
+            }
+            event_list::CRASHES
+            | event_list::ERRORS_WARNINGS
+            | "hideSystem.processes"
+            | "hideSystem.network" => {
                 self.prefs.set(key, value.as_bool().unwrap_or(false));
                 self.rebuild_rows(false, cx);
                 cx.notify();

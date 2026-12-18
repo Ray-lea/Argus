@@ -11,6 +11,7 @@ mod command_backend;
 mod crop;
 mod diagnostic_summary;
 mod dialogs;
+mod event_list;
 mod featured;
 mod file_picker;
 mod fixture;
@@ -62,7 +63,7 @@ use answers::Answer;
 use argus_core::tr;
 pub(in crate::frontend) use argus_view_logic::page::Page;
 pub(in crate::frontend) use argus_view_logic::views::{
-    ConnectionView, CpuMode, DevicePage, ProcessView,
+    ConnectionView, CpuMode, DevicePage, EventSpan, ProcessView,
 };
 use gpui_kit::base::Button;
 use gpui_kit::component::{
@@ -90,13 +91,14 @@ const DISK_RAW_HEX: &str = "diskRawHex";
 const RELEASE_HIDDEN_MINUTES: [u64; 4] = [0, 1, 10, 30];
 const DEFAULT_RELEASE_HIDDEN_MINUTES: u64 = 10;
 /// The pages in the navigation's order (`Page::ALL`), each with its icon.
-const PAGES: [(Page, &str); 9] = [
+const PAGES: [(Page, &str); 10] = [
     (Page::Processes, "ProcessesIcon"),
     (Page::Performance, "PulseIcon"),
     (Page::Services, "ServicesIcon"),
     (Page::Startup, "PowerIcon"),
     (Page::Network, "GlobeIcon"),
     (Page::History, "HistoryIcon"),
+    (Page::Events, "EventsIcon"),
     (Page::Components, "ComponentsIcon"),
     (Page::Settings, "SettingsIcon"),
     (Page::About, "InfoIcon"),
@@ -229,10 +231,10 @@ pub(in crate::frontend) enum FrontendAction {
     CloseOverlay,
     Confirm,
 }
-/// When the process page shows its details pane.
+/// When a list shows its details pane.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum DetailsMode {
-    /// Always, with this computer's parts while no row is selected.
+    /// Always, with an overview while no row is selected.
     Open,
     /// While a row is selected: it slides in on a click and out once the
     /// selection is cleared.
@@ -495,11 +497,14 @@ impl Desktop {
         let ui_scale = appearance::SCALE.load(&prefs);
         let font_size = appearance::FONT_SIZE.load(&prefs);
         let filters = tables::saved_filters(&prefs);
-        let details_mode =
-            DetailsMode::parse(&prefs.get("detailsPanel", Value::String("open".into())));
-        let details_width = prefs
-            .get("detailsWidth", f32::from(theme::dimension("detailsWidth")))
-            .clamp(Self::DETAILS_MIN_WIDTH, Self::DETAILS_MAX_WIDTH);
+        let details =
+            state::DetailsPanel::load(&prefs, "detailsPanel", "detailsWidth", DetailsMode::Open);
+        let event_details = state::DetailsPanel::load(
+            &prefs,
+            "events.detailsPanel",
+            "events.detailsWidth",
+            DetailsMode::Auto,
+        );
         let nav_top = prefs.get::<String>("navPosition", "top".into()) == "top";
         let nav_expanded = prefs.get("navExpanded", false);
         let nav_width = Desktop::clamp_nav_width(prefs.get("navWidth", layout::NAV_WIDTH));
@@ -587,9 +592,7 @@ impl Desktop {
                 picks: Default::default(),
                 details_hold: None,
                 closing_details: None,
-                details_mode,
-                details_peek: None,
-                details_width,
+                details,
                 overview_seen: Cell::new(None),
                 first_seen: HashMap::new(),
                 leaks: Arc::default(),
@@ -600,6 +603,9 @@ impl Desktop {
             net_lists: state::NetworkListState {
                 services: None,
                 startup: None,
+                events: None,
+                events_asked: EventSpan::default(),
+                event_details,
                 connections: None,
                 connection_counts: (0, 0, 0),
                 connections_read: 0,
@@ -1086,8 +1092,8 @@ mod tests {
 
     #[test]
     fn the_navigation_lists_every_page_in_its_own_order() {
-        // Ctrl+1–9 and the tabs count along `PAGES`; `Page::index` and
-        // `Page::cycle` along `Page::ALL`.
+        // Ctrl and a digit (`Page::digit`) and the tabs count along `PAGES`;
+        // `Page::index` and `Page::cycle` along `Page::ALL`.
         assert_eq!(PAGES.map(|(page, _)| page), Page::ALL);
     }
 
@@ -1116,7 +1122,8 @@ mod tests {
                 Page::Services,
                 Page::Startup,
                 Page::Network,
-                Page::History
+                Page::History,
+                Page::Events
             ]
         );
         for page in &choices {

@@ -38,8 +38,8 @@ pub use process::{
 };
 pub use services::{
     close_connection, control_service, delete_service, delete_startup_item, find_lockers,
-    list_connections, list_services, list_startup, open_services_console, set_service_start_type,
-    set_service_start_type_registry, set_startup_enabled,
+    list_connections, list_events, list_services, list_startup, open_services_console,
+    set_service_start_type, set_service_start_type_registry, set_startup_enabled,
 };
 pub use settings::{
     administrator_status, ai_access_status, apply_administrator_mode, apply_imported_settings,

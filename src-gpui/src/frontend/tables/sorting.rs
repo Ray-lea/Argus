@@ -91,6 +91,16 @@ sort_columns! {
     }
 }
 sort_columns! {
+    /// A column the event list is ordered by; not the description.
+    EventSort in "events" {
+        Source = "source", "source";
+        Level = "level", "level";
+        Time = "time", "time";
+        EventId = "eventId", "id";
+        Log = "log", "log";
+    }
+}
+sort_columns! {
     /// A column the history page's process table is ordered by: every
     /// column it shows (`history::table`'s `MOMENT` and `RANGE`).
     HistorySort in "history" {
@@ -120,6 +130,7 @@ pub(in crate::frontend) enum SortColumn {
     Service(ServiceSort),
     Startup(StartupSort),
     Connection(ConnectionSort),
+    Event(EventSort),
     History(HistorySort),
 }
 
@@ -132,6 +143,7 @@ impl SortColumn {
             Page::Services => ServiceSort::of_field(field).map(SortColumn::Service),
             Page::Startup => StartupSort::of_field(field).map(SortColumn::Startup),
             Page::Network => ConnectionSort::of_field(field).map(SortColumn::Connection),
+            Page::Events => EventSort::of_field(field).map(SortColumn::Event),
             Page::History => HistorySort::of_field(field).map(SortColumn::History),
             Page::Performance | Page::Components | Page::Settings | Page::About => None,
         }
@@ -144,6 +156,7 @@ impl SortColumn {
             SortColumn::Service(_) => Page::Services,
             SortColumn::Startup(_) => Page::Startup,
             SortColumn::Connection(_) => Page::Network,
+            SortColumn::Event(_) => Page::Events,
             SortColumn::History(_) => Page::History,
         }
     }
@@ -155,6 +168,7 @@ impl SortColumn {
             SortColumn::Service(column) => column.field(),
             SortColumn::Startup(column) => column.field(),
             SortColumn::Connection(column) => column.field(),
+            SortColumn::Event(column) => column.field(),
             SortColumn::History(column) => column.field(),
         }
     }
@@ -175,6 +189,8 @@ impl SortColumn {
                 column,
                 ConnectionSort::Pid | ConnectionSort::LocalPort | ConnectionSort::RemotePort
             ),
+            // The newest first; a level by severity, the most severe first.
+            SortColumn::Event(column) => matches!(column, EventSort::Time | EventSort::Level),
             // Every column but the name is a figure.
             SortColumn::History(column) => column != HistorySort::Name,
         }
@@ -196,6 +212,7 @@ impl Sort {
             Page::Services => (SortColumn::Service(ServiceSort::DisplayName), false),
             Page::Startup => (SortColumn::Startup(StartupSort::Name), false),
             Page::Network => (SortColumn::Connection(ConnectionSort::LocalPort), false),
+            Page::Events => (SortColumn::Event(EventSort::Time), true),
             Page::History => (SortColumn::History(HistorySort::Cpu), true),
             Page::Performance | Page::Components | Page::Settings | Page::About => return None,
         };
@@ -224,6 +241,7 @@ impl Sort {
             Page::Services => SortColumn::Service(ServiceSort::of_id(id)?),
             Page::Startup => SortColumn::Startup(StartupSort::of_id(id)?),
             Page::Network => SortColumn::Connection(ConnectionSort::of_id(id)?),
+            Page::Events => SortColumn::Event(EventSort::of_id(id)?),
             Page::History => SortColumn::History(HistorySort::of_id(id)?),
             Page::Processes
             | Page::Performance
@@ -253,6 +271,7 @@ impl Sort {
             SortColumn::Service(column) => (ServiceSort::TABLE, column.id()),
             SortColumn::Startup(column) => (StartupSort::TABLE, column.id()),
             SortColumn::Connection(column) => (ConnectionSort::TABLE, column.id()),
+            SortColumn::Event(column) => (EventSort::TABLE, column.id()),
             SortColumn::History(column) => (HistorySort::TABLE, column.id()),
         };
         (
@@ -270,6 +289,7 @@ pub(in crate::frontend) struct Sorts {
     pub services: (ServiceSort, bool),
     pub startup: (StartupSort, bool),
     pub connections: (ConnectionSort, bool),
+    pub events: (EventSort, bool),
 }
 
 impl Default for Sorts {
@@ -280,6 +300,7 @@ impl Default for Sorts {
             services: (ServiceSort::DisplayName, false),
             startup: (StartupSort::Name, false),
             connections: (ConnectionSort::LocalPort, false),
+            events: (EventSort::Time, true),
         }
     }
 }
@@ -293,6 +314,7 @@ impl Sorts {
             Page::Services,
             Page::Startup,
             Page::Network,
+            Page::Events,
         ] {
             if let Some(sort) = Sort::saved(page, prefs) {
                 sorts.set(sort);
@@ -311,6 +333,7 @@ impl Sorts {
                 SortColumn::Connection(self.connections.0),
                 self.connections.1,
             ),
+            Page::Events => (SortColumn::Event(self.events.0), self.events.1),
             Page::Performance | Page::History | Page::Components | Page::Settings | Page::About => {
                 return None;
             }
@@ -326,6 +349,7 @@ impl Sorts {
             SortColumn::Service(column) => self.services = (column, sort.descending),
             SortColumn::Startup(column) => self.startup = (column, sort.descending),
             SortColumn::Connection(column) => self.connections = (column, sort.descending),
+            SortColumn::Event(column) => self.events = (column, sort.descending),
             SortColumn::History(_) => {}
         }
     }
@@ -363,8 +387,8 @@ impl Desktop {
 mod tests {
     // Named imports keep the glob-imported GPUI `test` macro out of scope.
     use super::{
-        ConnectionSort, HistorySort, Page, ProcessColumn, ServiceSort, Sort, SortColumn, Sorts,
-        StartupSort, Value, json,
+        ConnectionSort, EventSort, HistorySort, Page, ProcessColumn, ServiceSort, Sort, SortColumn,
+        Sorts, StartupSort, Value, json,
     };
 
     fn every_key(page: Page) -> Vec<SortColumn> {
@@ -380,6 +404,10 @@ mod tests {
             Page::Network => ConnectionSort::ALL
                 .iter()
                 .map(|c| SortColumn::Connection(*c))
+                .collect(),
+            Page::Events => EventSort::ALL
+                .iter()
+                .map(|c| SortColumn::Event(*c))
                 .collect(),
             Page::History => HistorySort::ALL
                 .iter()
@@ -413,7 +441,13 @@ mod tests {
                 descending: true
             })
         );
-        for page in [Page::Services, Page::Startup, Page::Network, Page::History] {
+        for page in [
+            Page::Services,
+            Page::Startup,
+            Page::Network,
+            Page::Events,
+            Page::History,
+        ] {
             let keys = every_key(page);
             assert!(!keys.is_empty());
             for key in keys {
@@ -448,6 +482,7 @@ mod tests {
     fn only_supported_columns_sort() {
         assert_eq!(SortColumn::of(Page::Services, "description"), None);
         assert_eq!(SortColumn::of(Page::Startup, "command"), None);
+        assert_eq!(SortColumn::of(Page::Events, "message"), None);
         assert!(SortColumn::of(Page::Services, "startType").is_some());
         assert!(SortColumn::of(Page::Processes, "threads").is_some());
         // A column of another list's table is none of this one's.
@@ -496,6 +531,7 @@ mod tests {
             Page::Services,
             Page::Startup,
             Page::Network,
+            Page::Events,
         ] {
             assert_eq!(sorts.of(page), Sort::initial(page));
         }

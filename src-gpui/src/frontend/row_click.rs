@@ -21,21 +21,31 @@ impl DetailsHold {
 }
 
 impl Desktop {
+    pub(super) fn details_focus(&self) -> Option<&str> {
+        self.process
+            .selected
+            .get(&self.nav.page)
+            .map(String::as_str)
+            .filter(|key| !key.is_empty())
+    }
+
     /// An animated pane starts closing as soon as the selection is gone.
     pub(super) fn details_visible_key(&self) -> Option<&str> {
-        self.process_focus().or_else(|| {
-            self.process
-                .details_hold
-                .as_ref()
-                .filter(|hold| hold.defer_snap)
-                .map(|hold| hold.key.as_str())
-        })
+        self.details_focus()
+            .or_else(|| {
+                self.process
+                    .details_hold
+                    .as_ref()
+                    .filter(|hold| hold.defer_snap)
+                    .map(|hold| hold.key.as_str())
+            })
+            .filter(|key| self.nav.page != Page::Events || self.event_for_key(key).is_some())
     }
 
     /// Presentation only. Selection, shortcuts and batch commands always
     /// use the actual selection, even while the previous pane is visible.
     pub(super) fn details_target(&self) -> Option<&str> {
-        self.process_focus().or_else(|| {
+        self.details_focus().or_else(|| {
             self.process
                 .details_hold
                 .as_ref()
@@ -51,19 +61,23 @@ impl Desktop {
         window: &Window,
         cx: &mut Context<Self>,
     ) {
-        // The table folds on the second click of each pair. Its click
+        // The table folds a process or opens an event on the second click. Its click
         // count already accounts for both timing and pointer position.
         if event.click_count().is_multiple_of(2) {
             return;
         }
-        let keep_pane = row.expandable && self.details_shown() && !event.is_keyboard();
-        if self.details_shown() && self.process.details_mode != DetailsMode::Open {
-            // Keep the outgoing process on screen through the slide, even
+        let shown = self.details_shown();
+        let keep_pane =
+            (row.expandable || self.nav.page == Page::Events) && shown && !event.is_keyboard();
+        if shown && self.details_panel().mode != DetailsMode::Open {
+            // Keep the outgoing row on screen through the slide, even
             // after the pointer leaves the double-click area.
             self.process.closing_details = Some(row.key.clone());
         }
-        self.process.selected.remove(&Page::Processes);
-        self.end_picks(None);
+        self.process.selected.remove(&self.nav.page);
+        if self.nav.page == Page::Processes {
+            self.end_picks(None);
+        }
         if keep_pane {
             let (origin, elapsed) = match event {
                 ClickEvent::Mouse(mouse) => (
@@ -78,7 +92,7 @@ impl Desktop {
             let distance = size(px(x as f32 / scale), px(y as f32 / scale));
             if !remaining.is_zero() {
                 let defer_snap =
-                    cx.reduce_motion() && self.process.details_mode != DetailsMode::Open;
+                    cx.reduce_motion() && self.details_panel().mode != DetailsMode::Open;
                 let until = Instant::now() + remaining;
                 let timer = cx.spawn(async move |this, cx| {
                     if defer_snap && remaining > SNAP_GRACE {
@@ -154,8 +168,10 @@ impl Desktop {
                 .row_bounds(index, cx)
                 .is_some_and(|bounds| bounds.contains(&event.position))
         {
-            self.end_picks(Some(&hold.key));
-            self.process.selected.insert(Page::Processes, hold.key);
+            if self.nav.page == Page::Processes {
+                self.end_picks(Some(&hold.key));
+            }
+            self.process.selected.insert(self.nav.page, hold.key);
         }
         self.sync_extra_counters(false);
         cx.notify();

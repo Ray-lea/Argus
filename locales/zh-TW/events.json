@@ -1,0 +1,63 @@
+{
+  "column": {
+    "source": "來源",
+    "level": "層級",
+    "time": "日期和時間",
+    "eventId": "事件識別碼",
+    "log": "記錄",
+    "message": "描述"
+  },
+  "level": {
+    "critical": "重大",
+    "error": "錯誤",
+    "warning": "警告",
+    "information": "資訊",
+    "verbose": "詳細資訊"
+  },
+  "log": {
+    "application": "應用程式",
+    "system": "系統"
+  },
+  "logName": {
+    "application": "應用程式記錄",
+    "system": "系統記錄"
+  },
+  "bothLogs": "應用程式和系統記錄",
+  "filter": {
+    "all": "全部",
+    "allLevels": "所有層級"
+  },
+  "span": {
+    "day": "24 小時",
+    "week": "7 天",
+    "month": "30 天",
+    "all": "全部"
+  },
+  "visibility": {
+    "hide": "僅顯示錯誤和警告",
+    "show": "恢復顯示其他層級的事件"
+  },
+  "crashes": {
+    "label": "當機與藍色畫面"
+  },
+  "summary": "錯誤 {errors} · 警告 {warnings} · 共 {total} 筆",
+  "filteredSummary": "已顯示 {visible} / {total} 筆 · 錯誤 {errors} · 警告 {warnings}",
+  "note": "唯讀，讀取應用程式和系統記錄",
+  "truncated": "{logs}在所選時間範圍內的記錄較多，每個記錄僅顯示最新的 {limit} 筆",
+  "unreadable": "無法讀取{logs}",
+  "loading": "正在讀取事件記錄…",
+  "noMatch": "沒有相符的事件",
+  "clearFilter": "清除篩選",
+  "search": "搜尋來源、事件識別碼或描述",
+  "details": {
+    "auto": "選取事件時顯示",
+    "select": "選取一筆事件記錄，查看詳細資料和完整描述。",
+    "open": "檢視詳細資料",
+    "copy": "複製描述",
+    "provider": "提供者",
+    "noDescription": "此事件沒有描述。"
+  },
+  "copied": {
+    "description": "描述"
+  }
+}

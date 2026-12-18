@@ -61,6 +61,7 @@ pub(in crate::frontend) fn polled(command: &str) -> bool {
             | "list_services"
             | "list_startup"
             | "list_connections"
+            | "list_events"
             | "history_usage"
             | "task_manager_status"
             | "privileged_service_status"
@@ -324,6 +325,10 @@ impl Desktop {
                     return;
                 }
                 self.rebuild_rows(self.holds_order(), cx);
+            }
+            Ok(AppReply::Events(list)) => {
+                self.events_read(list, window, cx);
+                return;
             }
             Ok(AppReply::Connections(list)) => {
                 // The rows are built off the UI thread from the shared list
@@ -709,6 +714,7 @@ impl Desktop {
             Page::Services
                 | Page::Startup
                 | Page::Network
+                | Page::Events
                 | Page::Components
                 | Page::About
                 | Page::History
@@ -895,6 +901,7 @@ impl Desktop {
         Duration::from_millis(match self.nav.page {
             Page::Services | Page::Processes => 3000,
             Page::Startup => 10000,
+            Page::Events => event_list::POLL.as_millis() as u64,
             _ => 2000,
         })
     }
@@ -1011,6 +1018,7 @@ impl Desktop {
                 window,
                 cx,
             ),
+            Page::Events => self.read_events(window, cx),
             Page::Settings => self.poll_settings(window, cx),
             Page::About => self.poll_about(window, cx),
             Page::History => self.load_history(window, cx),
@@ -1023,6 +1031,7 @@ impl Desktop {
             Page::Services => "services.search",
             Page::Startup => "startup.search",
             Page::Network => "connections.search",
+            Page::Events => "events.search",
             _ => "shell.search.processes",
         }
     }
@@ -1254,6 +1263,7 @@ impl Desktop {
             FrontendAction::Page(page) => {
                 self.process.details_hold = None;
                 if self.nav.page != page {
+                    self.process.closing_details = None;
                     self.nav.page_epoch = self.nav.page_epoch.wrapping_add(1);
                     self.nav.page_direction =
                         (page.index() as f32 - self.nav.page.index() as f32).signum();
@@ -1327,8 +1337,8 @@ impl Desktop {
             }
             FrontendAction::Select(key) => {
                 // Only an actual row click toggles selection (see row_click).
+                self.process.details_hold = None;
                 if self.nav.page == Page::Processes {
-                    self.process.details_hold = None;
                     self.end_picks((!key.is_empty()).then_some(key.as_str()));
                 }
                 if key.is_empty() {
@@ -1433,7 +1443,7 @@ impl Desktop {
                 self.rebuild_rows(self.holds_order(), cx);
             }
             FrontendAction::Details(mode) => {
-                self.set_details_mode(mode.unwrap_or(self.process.details_mode.next()));
+                self.set_details_mode(mode.unwrap_or_else(|| self.details_panel().mode.next()));
             }
             FrontendAction::Pause => {
                 self.paused = !self.paused;
@@ -1654,7 +1664,7 @@ impl Desktop {
             return;
         }
         // Ctrl+Tab and Ctrl+Shift+Tab: the next and the previous page, as
-        // Ctrl+1–9 also while typing in the search box.
+        // Ctrl+0–9 also while typing in the search box.
         if key == "tab" && m.control && !m.alt && !m.platform {
             self.act(
                 FrontendAction::Page(self.nav.page.cycle(m.shift)),
@@ -1665,11 +1675,8 @@ impl Desktop {
             return;
         }
         if m.control && !m.alt && !m.shift && !m.platform {
-            if let Ok(index) = key.parse::<usize>()
-                && index > 0
-                && index <= PAGES.len()
-            {
-                self.act(FrontendAction::Page(PAGES[index - 1].0), window, cx);
+            if let Some(page) = key.parse::<u8>().ok().and_then(Page::of_digit) {
+                self.act(FrontendAction::Page(page), window, cx);
                 cx.stop_propagation();
                 return;
             }
@@ -2083,6 +2090,17 @@ impl Desktop {
             // A program's heading folds its connections.
             Page::Network if row.expandable => {
                 self.act(FrontendAction::Fold(row.key.clone()), window, cx);
+            }
+            // The record in full.
+            Page::Events => {
+                if let Some(record) = row.event_info() {
+                    let args = dialogs::event_details::dialog_args(record);
+                    self.act(
+                        FrontendAction::Dialog("eventDetails".into(), args),
+                        window,
+                        cx,
+                    );
+                }
             }
             _ => {
                 if let Some(pid) = row.pid().filter(|&pid| pid != 0) {

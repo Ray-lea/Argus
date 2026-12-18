@@ -1652,6 +1652,30 @@ impl Desktop {
                 ]
             }
             Page::Network => self.connection_menu(row),
+            // A record is read-only and has no marks: a log keeps it as written.
+            Page::Events => {
+                let Some(record) = row.event_info() else {
+                    return Vec::new();
+                };
+                let description = argus_view_logic::events::full_text(record);
+                return vec![
+                    MenuItem::new(
+                        label("events.details.open"),
+                        FrontendAction::Dialog(
+                            "eventDetails".into(),
+                            dialogs::event_details::dialog_args(record),
+                        ),
+                    )
+                    .icon("InfoIcon")
+                    .hint("Enter"),
+                    MenuItem::new(
+                        label("events.details.copy"),
+                        FrontendAction::Copy(description.clone(), "events.copied.description"),
+                    )
+                    .icon("CopyIcon")
+                    .disabled(description.is_empty()),
+                ];
+            }
             _ => vec![],
         };
         // A program's heading has no mark of its own: its connections do.

@@ -23,6 +23,7 @@ use argus_core::actions::{
 use argus_core::app_windows::WindowAction;
 use argus_core::connections::Connection;
 use argus_core::details::ProcessDetails;
+use argus_core::eventlog::{EventList, EventQuery};
 use argus_core::filelock::LockReport;
 use argus_core::hardware::disk_details::DiskDetails;
 use argus_core::history;
@@ -799,6 +800,9 @@ pub enum AppCommand {
         id: String,
     },
     ListConnections,
+    ListEvents {
+        query: EventQuery,
+    },
     CloseConnection {
         local_address: String,
         local_port: u16,
@@ -932,6 +936,7 @@ pub enum AppReply {
     ServiceDeletion(argus_app::commands::ServiceDeletion),
     Startup(Vec<StartupItem>),
     Connections(Vec<Connection>),
+    Events(EventList),
     LockReport(LockReport),
     Batch(BatchReply),
     /// Preparing the kernel sensors stopped at a PawnIO registration other
@@ -986,6 +991,7 @@ impl AppReply {
             }
             Self::Startup(v) => serde_json::to_value(v).expect("serializable startup items"),
             Self::Connections(v) => serde_json::to_value(v).expect("serializable connections"),
+            Self::Events(v) => serde_json::to_value(v).expect("serializable events"),
             Self::LockReport(v) => serde_json::to_value(v).expect("serializable lock report"),
             Self::ImportedConfig(v) => json!({ "appVersion": v.app_version }),
             Self::SettingsBackup(v) => {
@@ -1117,6 +1123,9 @@ impl AppReply {
             "list_connections" => serde_json::from_value(value)
                 .map(Self::Connections)
                 .map_err(|_| decode_err()),
+            "list_events" => serde_json::from_value(value)
+                .map(Self::Events)
+                .map_err(|_| decode_err()),
             "batch" => BatchReply::from_resolve(value).map(Self::Batch),
             "rule_stats" => serde_json::from_value(value)
                 .map(Self::RuleStats)
@@ -1228,6 +1237,7 @@ impl AppCommand {
             Self::SetStartupEnabled { .. } => "set_startup_enabled",
             Self::DeleteStartupItem { .. } => "delete_startup_item",
             Self::ListConnections => "list_connections",
+            Self::ListEvents { .. } => "list_events",
             Self::CloseConnection { .. } => "close_connection",
             Self::FindLockers { .. } => "find_lockers",
             Self::PickPath { .. } => "pick_path",
@@ -1433,6 +1443,7 @@ impl AppCommand {
                 | Self::ListServices
                 | Self::ListStartup
                 | Self::ListConnections
+                | Self::ListEvents { .. }
                 | Self::HistoryUsage
                 | Self::TaskManagerStatus
                 | Self::PrivilegedServiceStatus
@@ -1741,6 +1752,9 @@ impl AppCommand {
             },
             "watch_process" => Self::WatchProcess {
                 action: arg(args, "action")?,
+            },
+            "list_events" => Self::ListEvents {
+                query: arg_or_default(args, "query"),
             },
             "delete_service" => Self::DeleteService {
                 name: arg_or_default(args, "name"),

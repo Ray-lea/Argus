@@ -18,6 +18,7 @@
 | `gpu_process.rs`、`disk_process.rs`、`net_process.rs`、`power.rs`、`leaks.rs` | 每进程 GPU、磁盘、ETW 网络收发（含快速刷新）、电源估算与泄漏检测 | [进程与系统采集](core/process.md) |
 | `actions.rs`、`error.rs`、`dump.rs`、`debugger.rs`、`rules.rs` | `InstancePolicy` 核验的进程控制、结构化错误、内存转储、即时调试器与规则引擎 | [进程操作与会话](core/operations.md) |
 | `services.rs`、`startup.rs`、`sessions.rs`、`connections.rs`、`filelock.rs`、`handles.rs` | 服务、启动项与计划任务、登录会话、网络连接、Restart Manager 与 File 句柄枚举 | [进程操作与会话](core/operations.md) |
+| `eventlog.rs`、`eventlog/read.rs` | 按需读取应用程序和系统事件日志，复用上次读取时格式化的描述 | [事件](../guide/README.md#事件) |
 | `history/`、`history/watch/`、`watch.rs` | 按日五秒帧与分钟合并历史记录、空闲索引回收与 `WatchRecorder` 进程观察 | [历史记录与进程观察](core/history.md) |
 | `hardware/` | CPU、传感器、内存、磁盘（含按需详情）、网络、显卡与 NPU 设备采集 | [硬件采集](core/hardware.md) |
 | `diagnostics.rs`、`diagnostics/`、`i18n.rs`、`os_message.rs` | 诊断日志、启动跟踪与集合内存估算、内嵌原生文案及 Windows 系统消息查询 | [诊断与文案](#诊断与文案) |

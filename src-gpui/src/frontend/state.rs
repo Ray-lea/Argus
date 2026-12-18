@@ -65,11 +65,7 @@ pub(in crate::frontend) struct ProcessPageState {
     pub details_hold: Option<row_click::DetailsHold>,
     /// The outgoing pane's content during a close, never a selection.
     pub closing_details: Option<String>,
-    pub details_mode: DetailsMode,
-    /// The row whose details were asked for while the pane is hidden: the
-    /// pane shows while it stays selected, without changing the saved mode.
-    pub details_peek: Option<String>,
-    pub details_width: f32,
+    pub details: DetailsPanel,
     /// What the details pane's overview of the machine showed when a sample
     /// last drew it (`Desktop::details_follow_sample`).
     pub overview_seen: Cell<Option<u64>>,
@@ -91,10 +87,47 @@ impl ProcessPageState {
     }
 }
 
-/// Secondary list pages state: services, startup entries, and network connections.
+/// The two lists use the same controls but remember independent choices.
+pub(in crate::frontend) struct DetailsPanel {
+    pub mode: DetailsMode,
+    /// The row whose details were asked for while the pane is hidden: the
+    /// pane shows while it stays selected, without changing the saved mode.
+    pub peek: Option<String>,
+    pub width: f32,
+    pub mode_key: &'static str,
+    pub width_key: &'static str,
+}
+
+impl DetailsPanel {
+    pub fn load(
+        prefs: &prefs::Prefs,
+        mode_key: &'static str,
+        width_key: &'static str,
+        default: DetailsMode,
+    ) -> Self {
+        Self {
+            mode: DetailsMode::parse(&prefs.get(mode_key, json!(default.key()))),
+            peek: None,
+            width: prefs
+                .get(width_key, f32::from(theme::dimension("detailsWidth")))
+                .clamp(Desktop::DETAILS_MIN_WIDTH, Desktop::DETAILS_MAX_WIDTH),
+            mode_key,
+            width_key,
+        }
+    }
+}
+
+/// Secondary list pages state: services, startup entries, network connections
+/// and event log records.
 pub(in crate::frontend) struct NetworkListState {
     pub services: Option<lists::ServiceList>,
     pub startup: Option<Arc<Vec<Arc<argus_core::startup::StartupItem>>>>,
+    /// The event logs as last read: their records, the newest first, the
+    /// logs the read took only part of and those it could not read.
+    pub events: Option<lists::EventRead>,
+    /// How far back the last read of the event logs was asked to go.
+    pub events_asked: EventSpan,
+    pub event_details: DetailsPanel,
     /// Connection list as last read, shared with row builds off the UI thread.
     pub connections: Option<Arc<Vec<Arc<argus_core::connections::Connection>>>>,
     /// Precomputed `(listen, established, udp)` counts for the Network page footer.

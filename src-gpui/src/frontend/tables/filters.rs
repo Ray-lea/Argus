@@ -62,12 +62,38 @@ const CONNECTION_FILTERS: &[ColumnFilter] = &[
         ],
     },
 ];
+/// Levels and logs by the names `EventLevel::as_str` and `EventLog::as_str`
+/// give them.
+const EVENT_FILTERS: &[ColumnFilter] = &[
+    ColumnFilter {
+        column: "level",
+        preference: "events.levelFilter",
+        choices: &[
+            ("all", "events.filter.allLevels"),
+            ("critical", "events.level.critical"),
+            ("error", "events.level.error"),
+            ("warning", "events.level.warning"),
+            ("information", "events.level.information"),
+            ("verbose", "events.level.verbose"),
+        ],
+    },
+    ColumnFilter {
+        column: "log",
+        preference: "events.logFilter",
+        choices: &[
+            ("all", "events.filter.all"),
+            ("application", "events.log.application"),
+            ("system", "events.log.system"),
+        ],
+    },
+];
 /// The column filters of `page`'s list.
 pub(in crate::frontend) fn column_filters(page: Page) -> &'static [ColumnFilter] {
     match page {
         Page::Services => SERVICE_FILTERS,
         Page::Startup => STARTUP_FILTERS,
         Page::Network => CONNECTION_FILTERS,
+        Page::Events => EVENT_FILTERS,
         _ => &[],
     }
 }
@@ -85,6 +111,7 @@ fn all_filters() -> impl Iterator<Item = &'static ColumnFilter> {
         .iter()
         .chain(STARTUP_FILTERS)
         .chain(CONNECTION_FILTERS)
+        .chain(EVENT_FILTERS)
 }
 /// The column filter's button, and the key its menus hang from.
 pub(super) const FILTER_BUTTON: f32 = 22.;
