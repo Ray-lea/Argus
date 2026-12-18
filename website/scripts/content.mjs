@@ -692,7 +692,9 @@ export async function prepareContent(release, { worktree = !process.env.ARGUS_DO
   const cleanSvg = (raw) =>
     raw
       .replace(/<\?xml[\s\S]*?\?>/gi, "")
-      .replace(/\s+(?:width|height|role|aria-label)=["'][^"']*["']/gi, "")
+      .replace(/<svg\b[^>]*>/i, (tag) =>
+        tag.replace(/\s+(?:width|height|role|aria-label)=["'][^"']*["']/gi, ""),
+      )
       .trim();
   const sponsorsData = await Promise.all(
     sponsorEntries.map(async (entry) => {

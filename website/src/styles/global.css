@@ -969,7 +969,8 @@
 }
 /* In the footer, show monochrome at rest and full colour on hover. */
 .footer-sponsors li a .sponsor-logo-light,
-.footer-sponsors li a .sponsor-logo-dark {
+.footer-sponsors li a .sponsor-logo-dark,
+:root[data-theme="dark"] .footer-sponsors li a .sponsor-logo-dark {
   display: none;
 }
 .footer-sponsors li a:hover .sponsor-logo-mono {
