@@ -70,7 +70,8 @@
     "pickTask": "Elija una aplicación o archivo para ejecutar",
     "pickFailed": "No se pudo abrir el cuadro de diálogo para elegir un archivo o una carpeta.",
     "invalidInterval": "Este intervalo de actualización no es compatible",
-    "autostartNotInstalled": "Esta ventana se ha abierto mediante la sustitución del Administrador de tareas y no se ha encontrado una instalación de Argus. No se puede activar aquí el inicio automático al iniciar sesión. Cierre Argus, ejecútelo directamente y vuelva a activar esta opción."
+    "autostartNotInstalled": "Esta ventana se ha abierto mediante la sustitución del Administrador de tareas y no se ha encontrado una instalación de Argus. No se puede activar aquí el inicio automático al iniciar sesión. Cierre Argus, ejecútelo directamente y vuelva a activar esta opción.",
+    "openSystemToolFailed": "No se pudo abrir la herramienta del sistema «{target}»."
   },
   "updater": {
     "devBuild": "Las compilaciones de desarrollo no buscan actualizaciones.",

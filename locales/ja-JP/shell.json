@@ -8,6 +8,7 @@
   "page": {
     "processes": "プロセス",
     "performance": "パフォーマンス",
+    "hardware": "ハードウェア",
     "services": "サービス",
     "startup": "スタートアップ",
     "network": "接続",

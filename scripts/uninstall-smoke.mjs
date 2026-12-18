@@ -20,7 +20,15 @@ foreach ($file in $files) {
 }
 # _?= must be the final argument, without quotes even when the path has spaces.
 # The external copy can delete the installed uninstaller and runs the full hooks.
-$process = Start-Process -FilePath $uninstaller -ArgumentList "/S", "_?=$directory" -WorkingDirectory $PSScriptRoot -WindowStyle Hidden -PassThru
+# ProcessStartInfo passes the exact argument string; Start-Process appends a
+# trailing space under Windows PowerShell 5.1, which ends up in the path.
+$start = New-Object System.Diagnostics.ProcessStartInfo
+$start.FileName = $uninstaller
+$start.Arguments = "/S _?=$directory"
+$start.WorkingDirectory = $PSScriptRoot
+$start.UseShellExecute = $false
+$start.CreateNoWindow = $true
+$process = [System.Diagnostics.Process]::Start($start)
 if (-not $process.WaitForExit($timeout)) {
   $process.Kill()
   $process.WaitForExit()

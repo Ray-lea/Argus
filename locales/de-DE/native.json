@@ -69,7 +69,8 @@
     "pickTask": "Wählen Sie eine App oder Datei zum Ausführen aus",
     "pickFailed": "Das Dialogfeld zum Auswählen einer Datei oder eines Ordners konnte nicht geöffnet werden.",
     "invalidInterval": "Dieses Aktualisierungsintervall wird nicht unterstützt",
-    "autostartNotInstalled": "Dieses Fenster wurde durch den Task-Manager-Ersatz geöffnet und es wurde kein installiertes Argus gefunden, daher kann „Starten bei der Anmeldung“ hier nicht aktiviert werden. Beenden Sie Argus, führen Sie es direkt aus und schalten Sie es dann ein."
+    "autostartNotInstalled": "Dieses Fenster wurde durch den Task-Manager-Ersatz geöffnet und es wurde kein installiertes Argus gefunden, daher kann „Starten bei der Anmeldung“ hier nicht aktiviert werden. Beenden Sie Argus, führen Sie es direkt aus und schalten Sie es dann ein.",
+    "openSystemToolFailed": "Das Systemtool „{target}“ konnte nicht geöffnet werden."
   },
   "updater": {
     "devBuild": "Dev-Builds suchen nicht nach Updates.",

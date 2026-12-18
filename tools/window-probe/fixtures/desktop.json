@@ -5183,6 +5183,635 @@
       "icon": null
     }
   ],
+  "deviceOp": {
+    "ok": true,
+    "rebootRequired": false
+  },
+  "driverPackages": [
+    {
+      "infName": "oem12.inf",
+      "provider": "Contoso",
+      "class": "Display adapters",
+      "version": "31.0.101.4500",
+      "date": "2024-11-12",
+      "signer": "Contoso Corporation",
+      "sizeBytes": 5242880
+    },
+    {
+      "infName": "oem18.inf",
+      "provider": "Contoso",
+      "class": "Network adapters",
+      "version": "2.4.108.0",
+      "date": "2024-08-20",
+      "signer": "Contoso Corporation",
+      "sizeBytes": 1048576
+    }
+  ],
+  "driverUpdates": {
+    "updates": [
+      {
+        "title": "Contoso Graphics 3D - driver update",
+        "description": "Improves stability for Contoso Graphics 3D adapters.",
+        "updateId": "contoso-driver-0001",
+        "revision": 1
+      },
+      {
+        "title": "Contoso Wireless Adapter - driver update",
+        "description": "Fixes wake behavior for Contoso Wi-Fi 6 adapters.",
+        "updateId": "contoso-driver-0002",
+        "revision": 2
+      }
+    ],
+    "unavailable": false
+  },
+  "installedApps": [
+    {
+      "id": "hklm64|ContosoNotes",
+      "name": "Contoso Notes",
+      "version": "2.4.1",
+      "publisher": "Contoso",
+      "sizeBytes": 209715200,
+      "installDate": "20260115",
+      "hive": "hklm64",
+      "machineWide": true,
+      "uninstallString": "\"C:\\Program Files\\Contoso\\Notes\\unins000.exe\"",
+      "quietUninstallString": ""
+    },
+    {
+      "id": "hklm64|ContosoPhoto",
+      "name": "Contoso Photo Studio",
+      "version": "5.1.0",
+      "publisher": "Contoso",
+      "sizeBytes": 734003200,
+      "installDate": "20251103",
+      "hive": "hklm64",
+      "machineWide": true,
+      "uninstallString": "MsiExec.exe /X{11111111-2222-3333-4444-555555555555}",
+      "quietUninstallString": "MsiExec.exe /X{11111111-2222-3333-4444-555555555555} /qn"
+    },
+    {
+      "id": "hkcu|ContosoClip",
+      "name": "Contoso Clipboard",
+      "version": "1.2.3",
+      "publisher": "Contoso Labs",
+      "sizeBytes": 15728640,
+      "installDate": "20260201",
+      "hive": "hkcu",
+      "machineWide": false,
+      "uninstallString": "\"C:\\Users\\Public\\Contoso\\Clipboard\\unins000.exe\"",
+      "quietUninstallString": ""
+    },
+    {
+      "id": "hklm32|ContosoLegacy",
+      "name": "Contoso Legacy Reader",
+      "version": "9.0.4",
+      "publisher": "Contoso",
+      "sizeBytes": 52428800,
+      "installDate": "20240320",
+      "hive": "hklm32",
+      "machineWide": true,
+      "uninstallString": "\"C:\\Program Files (x86)\\Contoso\\Reader\\unins000.exe\"",
+      "quietUninstallString": ""
+    },
+    {
+      "id": "hklm64|ContosoCodec",
+      "name": "Contoso Media Codec Pack",
+      "version": "3.8.0",
+      "publisher": "Contoso Media",
+      "sizeBytes": 104857600,
+      "installDate": "20250712",
+      "hive": "hklm64",
+      "machineWide": true,
+      "uninstallString": "\"C:\\Program Files\\Contoso\\Codec\\unins000.exe\"",
+      "quietUninstallString": ""
+    }
+  ],
+  "cleanupScan": [
+    {
+      "id": "userTemp",
+      "titleKey": "hardware.cleanup.category.userTemp",
+      "bytes": 734003200,
+      "itemCount": 1284,
+      "risk": "low",
+      "needsAdmin": false
+    },
+    {
+      "id": "windowsTemp",
+      "titleKey": "hardware.cleanup.category.windowsTemp",
+      "bytes": 268435456,
+      "itemCount": 96,
+      "risk": "low",
+      "needsAdmin": true
+    },
+    {
+      "id": "recycleBin",
+      "titleKey": "hardware.cleanup.category.recycleBin",
+      "bytes": 1572864000,
+      "itemCount": 42,
+      "risk": "medium",
+      "needsAdmin": false
+    },
+    {
+      "id": "recent",
+      "titleKey": "hardware.cleanup.category.recent",
+      "bytes": 4194304,
+      "itemCount": 17,
+      "risk": "low",
+      "needsAdmin": false
+    },
+    {
+      "id": "thumbnails",
+      "titleKey": "hardware.cleanup.category.thumbnails",
+      "bytes": 209715200,
+      "itemCount": 4,
+      "risk": "low",
+      "needsAdmin": false
+    },
+    {
+      "id": "updateCache",
+      "titleKey": "hardware.cleanup.category.updateCache",
+      "bytes": 0,
+      "itemCount": 0,
+      "risk": "low",
+      "needsAdmin": true
+    }
+  ],
+  "cleanupResult": {
+    "freedBytes": 734003200,
+    "removedCount": 1284,
+    "skippedCount": 3,
+    "categories": ["userTemp"]
+  },
+  "volumes": [
+    {
+      "letter": "C:",
+      "totalBytes": 549755813888,
+      "freeBytes": 225485783040
+    },
+    {
+      "letter": "D:",
+      "totalBytes": 1099511627776,
+      "freeBytes": 109951162777
+    }
+  ],
+  "devices": {
+    "generatedAtMs": 1797400000000,
+    "truncated": false,
+    "devices": [
+      {
+        "id": "ACPI\\CONTOSO0001\\1",
+        "name": "Contoso Core i5-13500HX",
+        "description": "Contoso Core i5-13500HX Processor",
+        "classKey": "Processor",
+        "classGuid": "{50127dc3-0f36-415e-a6cc-4cb3be910b65}",
+        "manufacturer": "Contoso",
+        "status": "started",
+        "problemCode": 0,
+        "parent": "ACPI\\CONTOSO0000\\0",
+        "present": true,
+        "location": "Socket 0",
+        "service": "processor",
+        "hardwareIds": ["ACPI\\CONTOSO0001", "ACPI\\GenuineIntel"],
+        "capabilities": 0,
+        "driver": {
+          "version": "10.0.22621.1",
+          "date": "2023-06-01",
+          "provider": "Contoso",
+          "inf": "cpu.inf",
+          "description": "Contoso Processor"
+        }
+      },
+      {
+        "id": "PCI\\VEN_1AF4&DEV_1050&SUBSYS_11001AF4&REV_01",
+        "name": "Contoso Graphics 3D",
+        "description": "Contoso Graphics 3D Adapter",
+        "classKey": "Display",
+        "classGuid": "{4d36e968-e325-11ce-bfc1-08002be10318}",
+        "manufacturer": "Contoso",
+        "status": "started",
+        "problemCode": 0,
+        "parent": "ACPI\\CONTOSO0000\\0",
+        "present": true,
+        "location": "PCI bus 0, device 2, function 0",
+        "service": "contoso_gfx",
+        "hardwareIds": ["PCI\\VEN_1AF4&DEV_1050", "PCI\\VEN_1AF4&DEV_1050&SUBSYS_11001AF4"],
+        "capabilities": 0,
+        "driver": {
+          "version": "31.0.101.4500",
+          "date": "2024-11-12",
+          "provider": "Contoso",
+          "inf": "oem12.inf",
+          "description": "Contoso Graphics 3D Adapter"
+        }
+      },
+      {
+        "id": "DISPLAY\\CONTOSO0004\\1",
+        "name": "Contoso 27-inch Display",
+        "description": "Generic PnP Monitor",
+        "classKey": "Monitor",
+        "classGuid": "{4d36e96e-e325-11ce-bfc1-08002be10318}",
+        "manufacturer": "Contoso",
+        "status": "started",
+        "problemCode": 0,
+        "parent": "PCI\\VEN_1AF4&DEV_1050&SUBSYS_11001AF4&REV_01",
+        "present": true,
+        "location": "",
+        "service": "",
+        "hardwareIds": ["DISPLAY\\CONTOSO0004"],
+        "capabilities": 0,
+        "driver": {
+          "version": "10.0.22621.1",
+          "date": "2006-06-21",
+          "provider": "Contoso",
+          "inf": "monitor.inf",
+          "description": "Generic PnP Monitor"
+        }
+      },
+      {
+        "id": "PCI\\VEN_1AF4&DEV_1041&SUBSYS_11001AF4&REV_02",
+        "name": "Contoso Ethernet Adapter",
+        "description": "Contoso Gigabit Ethernet Adapter",
+        "classKey": "Net",
+        "classGuid": "{4d36e972-e325-11ce-bfc1-08002be10318}",
+        "manufacturer": "Contoso",
+        "status": "started",
+        "problemCode": 0,
+        "parent": "ACPI\\CONTOSO0000\\0",
+        "present": true,
+        "location": "PCI bus 0, device 3, function 0",
+        "service": "contoso_net",
+        "hardwareIds": ["PCI\\VEN_1AF4&DEV_1041"],
+        "capabilities": 0,
+        "driver": {
+          "version": "2.4.108.0",
+          "date": "2024-08-20",
+          "provider": "Contoso",
+          "inf": "oem18.inf",
+          "description": "Contoso Gigabit Ethernet Adapter"
+        }
+      },
+      {
+        "id": "PCI\\VEN_1AF4&DEV_1042&SUBSYS_11001AF4&REV_02",
+        "name": "Contoso Wireless Adapter",
+        "description": "Contoso Wi-Fi 6 Adapter",
+        "classKey": "Net",
+        "classGuid": "{4d36e972-e325-11ce-bfc1-08002be10318}",
+        "manufacturer": "Contoso",
+        "status": "disabled",
+        "problemCode": 22,
+        "parent": "ACPI\\CONTOSO0000\\0",
+        "present": true,
+        "location": "PCI bus 0, device 4, function 0",
+        "service": "contoso_wifi",
+        "hardwareIds": ["PCI\\VEN_1AF4&DEV_1042"],
+        "capabilities": 0,
+        "driver": {
+          "version": "3.1.0.12",
+          "date": "2024-03-02",
+          "provider": "Contoso",
+          "inf": "oem21.inf",
+          "description": "Contoso Wi-Fi 6 Adapter"
+        }
+      },
+      {
+        "id": "PCI\\VEN_1AF4&DEV_1001&SUBSYS_11001AF4&REV_03",
+        "name": "Contoso Storage Controller",
+        "description": "Contoso NVMe Storage Controller",
+        "classKey": "SCSIAdapter",
+        "classGuid": "{4d36e97b-e325-11ce-bfc1-08002be10318}",
+        "manufacturer": "Contoso",
+        "status": "started",
+        "problemCode": 0,
+        "parent": "ACPI\\CONTOSO0000\\0",
+        "present": true,
+        "location": "PCI bus 0, device 5, function 0",
+        "service": "stornvme",
+        "hardwareIds": ["PCI\\VEN_1AF4&DEV_1001"],
+        "capabilities": 0,
+        "driver": {
+          "version": "10.0.22621.1",
+          "date": "2023-06-01",
+          "provider": "Contoso",
+          "inf": "stornvme.inf",
+          "description": "Contoso NVMe Storage Controller"
+        }
+      },
+      {
+        "id": "SCSI\\DISK&VEN_CONTOSO&PROD_SSD&REV_0001\\4&0000&0&000000",
+        "name": "Contoso NVMe SSD 2 TB",
+        "description": "Disk drive",
+        "classKey": "DiskDrive",
+        "classGuid": "{4d36e967-e325-11ce-bfc1-08002be10318}",
+        "manufacturer": "Contoso",
+        "status": "started",
+        "problemCode": 0,
+        "parent": "PCI\\VEN_1AF4&DEV_1001&SUBSYS_11001AF4&REV_03",
+        "present": true,
+        "location": "",
+        "service": "disk",
+        "hardwareIds": ["SCSI\\DISK&VEN_CONTOSO&PROD_SSD&REV_0001"],
+        "capabilities": 0,
+        "driver": {
+          "version": "10.0.22621.1",
+          "date": "2006-06-21",
+          "provider": "Contoso",
+          "inf": "disk.inf",
+          "description": "Disk drive"
+        }
+      },
+      {
+        "id": "PCI\\VEN_1AF4&DEV_1043&SUBSYS_11001AF4&REV_01",
+        "name": "Contoso USB 3.2 Host Controller",
+        "description": "Contoso USB xHCI Host Controller",
+        "classKey": "USB",
+        "classGuid": "{36fc9e60-c465-11cf-8056-444553540000}",
+        "manufacturer": "Contoso",
+        "status": "started",
+        "problemCode": 0,
+        "parent": "ACPI\\CONTOSO0000\\0",
+        "present": true,
+        "location": "PCI bus 0, device 6, function 0",
+        "service": "contoso_usb",
+        "hardwareIds": ["PCI\\VEN_1AF4&DEV_1043"],
+        "capabilities": 0,
+        "driver": {
+          "version": "10.0.22621.1",
+          "date": "2023-06-01",
+          "provider": "Contoso",
+          "inf": "usbxhci.inf",
+          "description": "Contoso USB xHCI Host Controller"
+        }
+      },
+      {
+        "id": "USB\\VID_1AF4&PID_0001\\5&0000&0&1",
+        "name": "Contoso USB Hub",
+        "description": "USB Composite Device",
+        "classKey": "USB",
+        "classGuid": "{36fc9e60-c465-11cf-8056-444553540000}",
+        "manufacturer": "Contoso",
+        "status": "started",
+        "problemCode": 0,
+        "parent": "PCI\\VEN_1AF4&DEV_1043&SUBSYS_11001AF4&REV_01",
+        "present": true,
+        "location": "Port_#0001.Hub_#0001",
+        "service": "usbccgp",
+        "hardwareIds": ["USB\\VID_1AF4&PID_0001"],
+        "capabilities": 0,
+        "driver": {
+          "version": "10.0.22621.1",
+          "date": "2023-06-01",
+          "provider": "Contoso",
+          "inf": "usb.inf",
+          "description": "USB Composite Device"
+        }
+      },
+      {
+        "id": "HID\\VID_1AF4&PID_0002\\6&0000&0&1",
+        "name": "Contoso Optical Mouse",
+        "description": "HID-compliant mouse",
+        "classKey": "Mouse",
+        "classGuid": "{4d36e96f-e325-11ce-bfc1-08002be10318}",
+        "manufacturer": "Contoso",
+        "status": "started",
+        "problemCode": 0,
+        "parent": "USB\\VID_1AF4&PID_0001\\5&0000&0&1",
+        "present": true,
+        "location": "",
+        "service": "mouhid",
+        "hardwareIds": ["HID\\VID_1AF4&PID_0002"],
+        "capabilities": 0,
+        "driver": {
+          "version": "10.0.22621.1",
+          "date": "2006-06-21",
+          "provider": "Contoso",
+          "inf": "mouhid.inf",
+          "description": "HID-compliant mouse"
+        }
+      },
+      {
+        "id": "USB\\VID_1AF4&PID_0003\\5&0000&0&2",
+        "name": "Contoso Bluetooth Radio",
+        "description": "Contoso Bluetooth 5.3 Radio",
+        "classKey": "Bluetooth",
+        "classGuid": "{e0cbf06c-cd8b-4647-bb8a-263b43f0f974}",
+        "manufacturer": "Contoso",
+        "status": "problem",
+        "problemCode": 43,
+        "parent": "USB\\VID_1AF4&PID_0001\\5&0000&0&1",
+        "present": true,
+        "location": "Port_#0002.Hub_#0001",
+        "service": "contoso_bt",
+        "hardwareIds": ["USB\\VID_1AF4&PID_0003"],
+        "capabilities": 0,
+        "driver": {
+          "version": "1.9.2.0",
+          "date": "2024-05-14",
+          "provider": "Contoso",
+          "inf": "oem27.inf",
+          "description": "Contoso Bluetooth 5.3 Radio"
+        }
+      },
+      {
+        "id": "ACPI\\CONTOSO0002\\2",
+        "name": "Contoso Power Button",
+        "description": "Power Button",
+        "classKey": "System",
+        "classGuid": "{4d36e97d-e325-11ce-bfc1-08002be10318}",
+        "manufacturer": "Contoso",
+        "status": "started",
+        "problemCode": 0,
+        "parent": "ACPI\\CONTOSO0000\\0",
+        "present": true,
+        "location": "",
+        "service": "",
+        "hardwareIds": ["ACPI\\CONTOSO0002"],
+        "capabilities": 0,
+        "driver": {
+          "version": "10.0.22621.1",
+          "date": "2006-06-21",
+          "provider": "Contoso",
+          "inf": "machine.inf",
+          "description": "Power Button"
+        }
+      },
+      {
+        "id": "ACPI\\CONTOSO0003\\3",
+        "name": "Contoso TPM 2.0",
+        "description": "Trusted Platform Module 2.0",
+        "classKey": "SecurityDevices",
+        "classGuid": "{d94ee5d8-d189-4994-83d2-f68d7d41b0e6}",
+        "manufacturer": "Contoso",
+        "status": "started",
+        "problemCode": 0,
+        "parent": "ACPI\\CONTOSO0000\\0",
+        "present": true,
+        "location": "",
+        "service": "tpm",
+        "hardwareIds": ["ACPI\\CONTOSO0003"],
+        "capabilities": 0,
+        "driver": {
+          "version": "10.0.22621.1",
+          "date": "2023-06-01",
+          "provider": "Contoso",
+          "inf": "tpm.inf",
+          "description": "Trusted Platform Module 2.0"
+        }
+      },
+      {
+        "id": "HDAUDIO\\FUNC_01&VEN_1AF4&DEV_0001\\4&0000&0&1",
+        "name": "Contoso High Definition Audio",
+        "description": "Contoso High Definition Audio Controller",
+        "classKey": "MEDIA",
+        "classGuid": "{4d36e96c-e325-11ce-bfc1-08002be10318}",
+        "manufacturer": "Contoso",
+        "status": "started",
+        "problemCode": 0,
+        "parent": "ACPI\\CONTOSO0000\\0",
+        "present": true,
+        "location": "",
+        "service": "contoso_audio",
+        "hardwareIds": ["HDAUDIO\\FUNC_01&VEN_1AF4&DEV_0001"],
+        "capabilities": 0,
+        "driver": {
+          "version": "10.0.22621.1",
+          "date": "2023-06-01",
+          "provider": "Contoso",
+          "inf": "hdaudio.inf",
+          "description": "Contoso High Definition Audio Controller"
+        }
+      },
+      {
+        "id": "USB\\VID_1AF4&PID_0099\\5&0000&0&3",
+        "name": "Contoso Legacy Serial Adapter",
+        "description": "USB-to-Serial Converter",
+        "classKey": "Ports",
+        "classGuid": "{4d36e978-e325-11ce-bfc1-08002be10318}",
+        "manufacturer": "Contoso",
+        "status": "notPresent",
+        "problemCode": 45,
+        "parent": "USB\\VID_1AF4&PID_0001\\5&0000&0&1",
+        "present": false,
+        "location": "Port_#0003.Hub_#0001",
+        "service": "",
+        "hardwareIds": ["USB\\VID_1AF4&PID_0099"],
+        "capabilities": 0,
+        "driver": {
+          "version": "1.2.0.0",
+          "date": "2019-02-11",
+          "provider": "Contoso",
+          "inf": "oem33.inf",
+          "description": "USB-to-Serial Converter"
+        }
+      }
+    ]
+  },
+  "deviceDetails.PCI\\VEN_1AF4&DEV_1043&SUBSYS_11001AF4&REV_01": {
+    "id": "PCI\\VEN_1AF4&DEV_1043&SUBSYS_11001AF4&REV_01",
+    "properties": [
+      {"key": "name", "labelKey": "hardware.deviceDetail.prop.name", "value": "Contoso USB 3.2 Host Controller"},
+      {"key": "description", "labelKey": "hardware.deviceDetail.prop.description", "value": "Contoso USB xHCI Host Controller"},
+      {"key": "manufacturer", "labelKey": "hardware.deviceDetail.prop.manufacturer", "value": "Contoso"},
+      {"key": "class", "labelKey": "hardware.deviceDetail.prop.class", "value": "USB"},
+      {"key": "service", "labelKey": "hardware.deviceDetail.prop.service", "value": "contoso_usb"},
+      {"key": "driverVersion", "labelKey": "hardware.deviceDetail.prop.driverVersion", "value": "10.0.22621.1"},
+      {"key": "driverDate", "labelKey": "hardware.deviceDetail.prop.driverDate", "value": "2023-06-01"},
+      {"key": "driverProvider", "labelKey": "hardware.deviceDetail.prop.driverProvider", "value": "Contoso"},
+      {"key": "driverInf", "labelKey": "hardware.deviceDetail.prop.driverInf", "value": "usbxhci.inf"}
+    ],
+    "resources": {
+      "memory": [{"start": 4173332480, "length": 65536}],
+      "io": [],
+      "interrupts": [18],
+      "dma": []
+    },
+    "power": {"canWake": true, "wakeArmed": false},
+    "events": [
+      {"time": "2026-12-15 09:11:18", "level": "information", "source": "Microsoft-Windows-Kernel-PnP", "eventId": 410, "message": "Device started."}
+    ]
+  },
+  "deviceDetails.HDAUDIO\\FUNC_01&VEN_1AF4&DEV_0001\\4&0000&0&1": {
+    "id": "HDAUDIO\\FUNC_01&VEN_1AF4&DEV_0001\\4&0000&0&1",
+    "properties": [
+      {"key": "name", "labelKey": "hardware.deviceDetail.prop.name", "value": "Contoso High Definition Audio"},
+      {"key": "description", "labelKey": "hardware.deviceDetail.prop.description", "value": "Contoso High Definition Audio Controller"},
+      {"key": "manufacturer", "labelKey": "hardware.deviceDetail.prop.manufacturer", "value": "Contoso"},
+      {"key": "class", "labelKey": "hardware.deviceDetail.prop.class", "value": "MEDIA"},
+      {"key": "service", "labelKey": "hardware.deviceDetail.prop.service", "value": "contoso_audio"},
+      {"key": "driverVersion", "labelKey": "hardware.deviceDetail.prop.driverVersion", "value": "10.0.22621.1"},
+      {"key": "driverDate", "labelKey": "hardware.deviceDetail.prop.driverDate", "value": "2023-06-01"},
+      {"key": "driverProvider", "labelKey": "hardware.deviceDetail.prop.driverProvider", "value": "Contoso"},
+      {"key": "driverInf", "labelKey": "hardware.deviceDetail.prop.driverInf", "value": "hdaudio.inf"}
+    ],
+    "resources": {"memory": [], "io": [], "interrupts": [22], "dma": []},
+    "power": {"canWake": false, "wakeArmed": false},
+    "events": []
+  },
+  "deviceDetails.PCI\\VEN_1AF4&DEV_1050&SUBSYS_11001AF4&REV_01": {
+    "id": "PCI\\VEN_1AF4&DEV_1050&SUBSYS_11001AF4&REV_01",
+    "properties": [
+      {"key": "name", "labelKey": "hardware.deviceDetail.prop.name", "value": "Contoso Graphics 3D"},
+      {"key": "description", "labelKey": "hardware.deviceDetail.prop.description", "value": "Contoso Graphics 3D Adapter"},
+      {"key": "manufacturer", "labelKey": "hardware.deviceDetail.prop.manufacturer", "value": "Contoso"},
+      {"key": "class", "labelKey": "hardware.deviceDetail.prop.class", "value": "Display"},
+      {"key": "classGuid", "labelKey": "hardware.deviceDetail.prop.classGuid", "value": "{4d36e968-e325-11ce-bfc1-08002be10318}"},
+      {"key": "location", "labelKey": "hardware.deviceDetail.prop.location", "value": "PCI bus 0, device 2, function 0"},
+      {"key": "service", "labelKey": "hardware.deviceDetail.prop.service", "value": "contoso_gfx"},
+      {"key": "hardwareIds", "labelKey": "hardware.deviceDetail.prop.hardwareIds", "value": "PCI\\VEN_1AF4&DEV_1050; PCI\\VEN_1AF4&DEV_1050&SUBSYS_11001AF4"},
+      {"key": "driverVersion", "labelKey": "hardware.deviceDetail.prop.driverVersion", "value": "31.0.101.4500"},
+      {"key": "driverDate", "labelKey": "hardware.deviceDetail.prop.driverDate", "value": "2024-11-12"},
+      {"key": "driverProvider", "labelKey": "hardware.deviceDetail.prop.driverProvider", "value": "Contoso"},
+      {"key": "driverInf", "labelKey": "hardware.deviceDetail.prop.driverInf", "value": "oem12.inf"},
+      {"key": "capabilities", "labelKey": "hardware.deviceDetail.prop.capabilities", "value": "0x00000000"}
+    ],
+    "resources": {
+      "memory": [{"start": 4026531840, "length": 16777216}],
+      "io": [],
+      "interrupts": [16],
+      "dma": []
+    },
+    "power": {"canWake": false, "wakeArmed": false},
+    "events": [
+      {"time": "2026-12-15 09:12:03", "level": "information", "source": "Microsoft-Windows-Kernel-PnP", "eventId": 400, "message": "Device started."}
+    ]
+  },
+  "deviceDetails.PCI\\VEN_1AF4&DEV_1042&SUBSYS_11001AF4&REV_02": {
+    "id": "PCI\\VEN_1AF4&DEV_1042&SUBSYS_11001AF4&REV_02",
+    "properties": [
+      {"key": "name", "labelKey": "hardware.deviceDetail.prop.name", "value": "Contoso Wireless Adapter"},
+      {"key": "description", "labelKey": "hardware.deviceDetail.prop.description", "value": "Contoso Wi-Fi 6 Adapter"},
+      {"key": "manufacturer", "labelKey": "hardware.deviceDetail.prop.manufacturer", "value": "Contoso"},
+      {"key": "class", "labelKey": "hardware.deviceDetail.prop.class", "value": "Net"},
+      {"key": "service", "labelKey": "hardware.deviceDetail.prop.service", "value": "contoso_wifi"},
+      {"key": "driverVersion", "labelKey": "hardware.deviceDetail.prop.driverVersion", "value": "3.1.0.12"},
+      {"key": "driverDate", "labelKey": "hardware.deviceDetail.prop.driverDate", "value": "2024-03-02"},
+      {"key": "driverProvider", "labelKey": "hardware.deviceDetail.prop.driverProvider", "value": "Contoso"},
+      {"key": "driverInf", "labelKey": "hardware.deviceDetail.prop.driverInf", "value": "oem21.inf"}
+    ],
+    "resources": {"memory": [], "io": [], "interrupts": [], "dma": []},
+    "power": {"canWake": true, "wakeArmed": false},
+    "events": [
+      {"time": "2026-12-15 09:10:41", "level": "information", "source": "Microsoft-Windows-Kernel-PnP", "eventId": 411, "message": "Device disabled."}
+    ]
+  },
+  "deviceDetails.USB\\VID_1AF4&PID_0003\\5&0000&0&2": {
+    "id": "USB\\VID_1AF4&PID_0003\\5&0000&0&2",
+    "properties": [
+      {"key": "name", "labelKey": "hardware.deviceDetail.prop.name", "value": "Contoso Bluetooth Radio"},
+      {"key": "description", "labelKey": "hardware.deviceDetail.prop.description", "value": "Contoso Bluetooth 5.3 Radio"},
+      {"key": "manufacturer", "labelKey": "hardware.deviceDetail.prop.manufacturer", "value": "Contoso"},
+      {"key": "class", "labelKey": "hardware.deviceDetail.prop.class", "value": "Bluetooth"},
+      {"key": "service", "labelKey": "hardware.deviceDetail.prop.service", "value": "contoso_bt"},
+      {"key": "driverVersion", "labelKey": "hardware.deviceDetail.prop.driverVersion", "value": "1.9.2.0"},
+      {"key": "driverDate", "labelKey": "hardware.deviceDetail.prop.driverDate", "value": "2024-05-14"},
+      {"key": "driverProvider", "labelKey": "hardware.deviceDetail.prop.driverProvider", "value": "Contoso"},
+      {"key": "driverInf", "labelKey": "hardware.deviceDetail.prop.driverInf", "value": "oem27.inf"}
+    ],
+    "resources": {"memory": [], "io": [], "interrupts": [], "dma": []},
+    "power": {"canWake": true, "wakeArmed": true},
+    "events": [
+      {"time": "2026-12-15 09:14:22", "level": "error", "source": "Microsoft-Windows-Kernel-PnP", "eventId": 411, "message": "Device reported a problem and was stopped."}
+    ]
+  },
   "connections": [
     {
       "protocol": "tcp",

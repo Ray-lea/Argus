@@ -33,6 +33,8 @@ export const STEP_RULES = [
   [/^src-gpui\/src\/frontend\/pages\/performance\/disk_details|^crates\/argus-view-logic\/src\/disk_health_sheet\.rs$/, ["disk-details-layout", "disk-details-held", "disk-counters-unavailable"]],
   [/^src-gpui\/src\/disk_reads\.rs$|^crates\/argus-app\/src\/read_marker\.rs$/, ["disk-details-held"]],
   [/^src-gpui\/src\/frontend\/pages\/performance\/network|^crates\/argus-core\/src\/network_topology|^crates\/argus-view-logic\/src\/network_topology\.rs$/, ["network-topology", "topology-usability", "byte-units"]],
+  // The hardware center: the 3D board scene, the self-check and the device manager.
+  [/^src-gpui\/src\/frontend\/pages\/hardware|^src-gpui\/src\/commands\/(devices|cleanup|apps)\.rs$|^crates\/argus-view-logic\/src\/hardware_(scene|check)|^crates\/argus-core\/src\/(devices|device_drivers|device_resources|cleanup|apps|volumes)\.rs$|^crates\/argus-service\/src\/(device_ops|cleanup)\.rs$/, ["hardware-center"]],
   [/^src-gpui\/src\/frontend\/pages\/performance/, ["performance-menus", "cpu-cores", "device-order", "device-drag-scroll", "gpu-low-power"]],
   [/^src-gpui\/src\/frontend\/(charts|gpu_usage|hundred)|^crates\/argus-view-logic\/src\/(gpu_usage|rate_scale)\.rs$/, ["performance-menus", "cpu-cores", "gpu-low-power", "desk-live"]],
   [/^src-gpui\/src\/frontend\/pages\/(settings\/|section_rail\.rs$)/, ["section-rail", "setting-folds", "service-damaged", "hardware-acceleration", "history-settings"]],

@@ -70,7 +70,8 @@
     "pickTask": "Escolha um aplicativo ou arquivo para executar",
     "pickFailed": "Não foi possível abrir a caixa de diálogo para escolher um arquivo ou pasta.",
     "invalidInterval": "Este intervalo de atualização não é suportado",
-    "autostartNotInstalled": "Esta janela foi aberta pela substituição do Gerenciador de Tarefas e nenhuma instalação do Argus foi encontrada, portanto não é possível ativar a inicialização automática aqui. Feche o Argus, execute-o diretamente e ative esta opção."
+    "autostartNotInstalled": "Esta janela foi aberta pela substituição do Gerenciador de Tarefas e nenhuma instalação do Argus foi encontrada, portanto não é possível ativar a inicialização automática aqui. Feche o Argus, execute-o diretamente e ative esta opção.",
+    "openSystemToolFailed": "Não foi possível abrir a ferramenta do sistema “{target}”."
   },
   "updater": {
     "devBuild": "Versões de desenvolvimento não verificam atualizações.",

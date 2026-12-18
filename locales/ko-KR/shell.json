@@ -8,6 +8,7 @@
   "page": {
     "processes": "프로세스",
     "performance": "성능",
+    "hardware": "하드웨어",
     "services": "서비스",
     "startup": "시작 프로그램",
     "network": "연결",

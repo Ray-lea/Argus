@@ -66,7 +66,8 @@
     "pickTask": "選取要執行的程式或檔案",
     "pickFailed": "無法開啟選擇檔案或資料夾的對話方塊。",
     "invalidInterval": "不支援此重新整理間隔",
-    "autostartNotInstalled": "此視窗透過工作管理員取代功能開啟，找不到已安裝的 Argus，無法在此開啟開機啟動。請結束 Argus，直接執行 Argus 後再開啟。"
+    "autostartNotInstalled": "此視窗透過工作管理員取代功能開啟，找不到已安裝的 Argus，無法在此開啟開機啟動。請結束 Argus，直接執行 Argus 後再開啟。",
+    "openSystemToolFailed": "無法開啟系統工具「{target}」。"
   },
   "updater": {
     "devBuild": "開發版不檢查更新。",

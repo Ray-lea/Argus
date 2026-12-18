@@ -8,6 +8,7 @@
   "page": {
     "processes": "Процессы",
     "performance": "Производительность",
+    "hardware": "Оборудование",
     "services": "Службы",
     "startup": "Автозагрузка",
     "network": "Подключения",

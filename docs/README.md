@@ -16,6 +16,7 @@
 - [界面与操作](guide/README.md)：窗口布局、页面一览、跨页面的操作、键盘与权限
 - [进程](guide/processes.md)：视图、分组、列、详细信息与进程操作
 - [性能](guide/performance.md)：各设备的曲线、读数与磁盘详情
+- [硬件中心](guide/hardware-center.md)：主板概览、硬件自检、设备与驱动管理、空间清理与已安装应用
 - [服务与启动项](guide/services.md)：服务与启动项的管理、列宽与删除
 - [连接](guide/connections.md)：TCP 与 UDP 端点、断开连接与按应用分组
 - [历史](guide/history.md)：记录内容、图表操作、保存位置与观察进程

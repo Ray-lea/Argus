@@ -69,7 +69,8 @@
     "pickTask": "Çalıştırılacak uygulamayı veya dosyayı seçin",
     "pickFailed": "Dosya veya klasör seçme iletişim kutusu açılamadı.",
     "invalidInterval": "Bu yenileme aralığı desteklenmiyor",
-    "autostartNotInstalled": "Bu pencere Görev Yöneticisi değiştirmesi tarafından açıldı ve yüklü bir Argus bulunamadı; bu yüzden oturum açılınca başlatma buradan açılamıyor. Argus'tan çıkın, doğrudan çalıştırın, ardından bunu açın."
+    "autostartNotInstalled": "Bu pencere Görev Yöneticisi değiştirmesi tarafından açıldı ve yüklü bir Argus bulunamadı; bu yüzden oturum açılınca başlatma buradan açılamıyor. Argus'tan çıkın, doğrudan çalıştırın, ardından bunu açın.",
+    "openSystemToolFailed": "Sistem aracı “{target}” açılamadı."
   },
   "updater": {
     "devBuild": "Geliştirme derlemeleri güncellemeleri denetlemez.",
