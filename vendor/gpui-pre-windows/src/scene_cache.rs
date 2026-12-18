@@ -3856,6 +3856,65 @@ mod tests {
     }
 
     #[::core::prelude::v1::test]
+    fn showing_the_swap_chain_again_waits_until_its_frame_is_drawn() -> Result<()> {
+        use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
+        struct Com;
+        impl Drop for Com {
+            fn drop(&mut self) {
+                unsafe { CoUninitialize() };
+            }
+        }
+        unsafe {
+            CoInitializeEx(None, COINIT_MULTITHREADED).ok()?;
+        }
+        let _com = Com;
+
+        for software in [false, true] {
+            let devices = DirectXDevices::create(software)?;
+            let tested = hidden_renderer(&devices, 512, 512)?;
+            let context = &devices.device_context;
+            let view = tested
+                .renderer
+                .resources
+                .as_ref()
+                .and_then(|r| r.render_target_view.clone())
+                .context("render target view missing")?;
+            let mut query = None;
+            unsafe {
+                devices.device.CreateQuery(
+                    &D3D11_QUERY_DESC {
+                        Query: D3D11_QUERY_EVENT,
+                        MiscFlags: 0,
+                    },
+                    Some(&mut query),
+                )?
+            };
+            let query = query.context("event query missing")?;
+            // Work for the GPU to be busy with when the frame is "presented".
+            for step in 0..64 {
+                unsafe { context.ClearRenderTargetView(&view, &[step as f32 / 64., 0., 0., 1.]) };
+            }
+            unsafe { context.End(&query) };
+
+            assert!(tested.renderer.wait_for_presented_frame().is_some());
+            let mut drawn = windows::core::BOOL(0);
+            let _ = unsafe {
+                context.GetData(
+                    &query,
+                    Some((&raw mut drawn).cast()),
+                    std::mem::size_of::<windows::core::BOOL>() as u32,
+                    D3D11_ASYNC_GETDATA_DONOTFLUSH.0 as u32,
+                )
+            };
+            assert!(
+                drawn.as_bool(),
+                "everything submitted before the wait is drawn (software: {software})"
+            );
+        }
+        Ok(())
+    }
+
+    #[::core::prelude::v1::test]
     fn hiding_before_first_present_frees_retired_device_and_binds_on_restore() -> Result<()> {
         use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
         struct Com;

@@ -1,6 +1,11 @@
 //! Windows retained presentation, buffer reuse and scoped depth rendering.
 use super::*;
 
+/// The longest a frame that puts the swap chain on screen again waits for the
+/// GPU to draw it (`wait_for_presented_frame`): a frame takes a millisecond or
+/// two; a device that stops responding is left to the device-lost path.
+const PRESENTED_FRAME_WAIT_MS: u32 = 50;
+
 /// A full-window depth pass pays for itself only if later opaque rectangles
 /// can hide substantial work. The first background cannot cover earlier
 /// quads. Bound the potential savings by the clipped area of the rest,
@@ -174,6 +179,38 @@ impl DirectXRenderer {
         if let Some(r) = &mut self.resources {
             r.frames.presented();
         }
+    }
+
+    /// Waits until the GPU has drawn the frame just presented, for at most
+    /// [`PRESENTED_FRAME_WAIT_MS`], and returns how long that took. DWM shows
+    /// a flip once its frame is drawn but applies a commit at its next
+    /// composition. A commit that puts the swap chain on screen again while
+    /// the new frame is still being drawn would show the chain's previous
+    /// frame for a refresh: after a chart tree, an overlay or another device
+    /// showed the window, one from seconds before, with rows, values or a
+    /// pane that have since changed. Frames through the compositor's bitmap
+    /// (`ARGUS_GPUI_COMPOSED_PRESENT`) reach it with the commit itself.
+    pub(super) fn wait_for_presented_frame(&self) -> Option<std::time::Duration> {
+        use windows::Win32::System::Threading::{CreateEventW, ResetEvent, WaitForSingleObject};
+        thread_local! {
+            // Auto-reset, and reset again before each use: a wait that timed
+            // out may be signalled later.
+            static DRAWN: Option<windows::Win32::Foundation::HANDLE> =
+                unsafe { CreateEventW(None, false, false, None) }.ok();
+        }
+        if composed_present_requested() {
+            return None;
+        }
+        let device = self.devices.as_ref()?.device.cast::<IDXGIDevice2>().ok()?;
+        let event = DRAWN.with(|event| *event)?;
+        let started = std::time::Instant::now();
+        unsafe {
+            ResetEvent(event).ok()?;
+            // Flushes, then signals once everything submitted so far is drawn.
+            device.EnqueueSetEvent(event).ok()?;
+            WaitForSingleObject(event, PRESENTED_FRAME_WAIT_MS);
+        }
+        Some(started.elapsed())
     }
 
     #[inline]
@@ -723,6 +760,11 @@ impl DirectXRenderer {
         if outcome == PresentOutcome::Busy {
             return Ok(PresentOutcome::Busy);
         }
+        // The swap chain is about to be shown again, or from another device:
+        // its previous frame may be old.
+        let waited = (restore_root || self.swapchain_bind_pending)
+            .then(|| self.wait_for_presented_frame())
+            .flatten();
         // A changed device takes the window once it has presented a frame;
         // after a failed or deferred present the old frame stays until recovery.
         self.finish_device_change()?;
@@ -743,8 +785,10 @@ impl DirectXRenderer {
                 comp.charts.deactivate();
                 if chart_composition::diagnostics() {
                     println!(
-                        "{{\"event\":\"gpu-chart-detached\",\"width\":{},\"height\":{}}}",
-                        self.width, self.height
+                        "{{\"event\":\"gpu-chart-detached\",\"width\":{},\"height\":{},\"drawnWaitUs\":{}}}",
+                        self.width,
+                        self.height,
+                        waited.map_or(-1, |waited| waited.as_micros() as i64)
                     );
                 }
             }

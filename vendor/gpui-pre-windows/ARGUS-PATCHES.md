@@ -57,6 +57,13 @@ comparison with the renderer. When a scroll offset changes, both detail panes
 and wide lists give row copies priority over chart backdrop patches. The first
 complete frame replaces the chart visuals in the same compositor transaction.
 Subsequent scrolling frames present their dirty rectangles on the flip chain.
+A frame that shows the swap chain again (the root returns from chart visuals
+or a composition overlay, or a new device's chain is bound) waits, at most
+50 ms, until the GPU has drawn it before the commit
+(`wait_for_presented_frame` in `src/argus_renderer.rs`): DWM shows a flip once
+its frame is drawn but applies a commit at its next composition, and showed
+the chain's previous flip, often seconds old, for a refresh in between.
+`gpu-chart-detached.drawnWaitUs` reports the wait.
 Stationary viewports resume chart composition at their settled offset.
 When the optional scroll texture runs out of memory, the completed frame is
 presented and a later scroll retries the allocation.

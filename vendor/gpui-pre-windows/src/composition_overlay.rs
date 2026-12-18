@@ -334,6 +334,8 @@ impl DirectXRenderer {
         if self.present()? == PresentOutcome::Busy {
             return Ok(PresentOutcome::Busy);
         }
+        // The swap chain last showed the window before the overlay did.
+        self.wait_for_presented_frame();
         let comp = self
             .direct_composition
             .as_mut()
