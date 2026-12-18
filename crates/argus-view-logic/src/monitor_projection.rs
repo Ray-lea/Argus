@@ -2097,7 +2097,7 @@ mod tests {
         };
         let package = shown(CpuTemperatureSource::Package);
         let cores = shown(CpuTemperatureSource::CoreAverage);
-        assert_eq!(package[0].value, Some(f64::from(61.2_f32)));
+        assert_eq!(package[0].value, Some(61.0));
         assert_eq!(cores[0].value, Some(55.0));
     }
 

@@ -1496,6 +1496,13 @@ impl Desktop {
                     window,
                     cx,
                 ),
+                UiCommand::SetCpuTemperatureSource { source } => self.request(
+                    AppCommand::SetCpuTemperatureSource { source },
+                    Some(Answer::Settings),
+                    RequestMeta::default(),
+                    window,
+                    cx,
+                ),
                 other => {
                     let (cmd, meta) = other.into_request();
                     self.request(cmd, None, meta, window, cx);

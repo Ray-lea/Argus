@@ -7,7 +7,8 @@
 use super::pages::components::{TASKBAR_STYLES, TaskbarChoice};
 use super::*;
 use crate::settings::{
-    DeskLayout, DeskStyle, DesktopMonitor, Metric, Reading, TaskbarStyle, ValueFormat, taskbar_name,
+    CpuTemperatureSource, DeskLayout, DeskStyle, DesktopMonitor, Metric, Reading, TaskbarStyle,
+    ValueFormat, taskbar_name,
 };
 use argus_view_logic::units::ByteUnit;
 use argus_view_logic::value_format::PRESETS;
@@ -195,6 +196,8 @@ pub(in crate::frontend) struct Monitors {
     heat: Heat,
     /// The taskbar's latest values, for a format that averages them.
     recent: Recent,
+    /// The CPU temperature source those values were last taken with.
+    recent_source: CpuTemperatureSource,
     /// The taskbar monitor's labels in each format on offer, for the
     /// components page, and what they were drawn for.
     format_previews: Option<(u64, Vec<Option<Arc<RenderImage>>>)>,
@@ -236,6 +239,17 @@ pub(in crate::frontend) struct TaskbarRow {
     pub name: String,
     pub value: String,
     pub metric: Metric,
+}
+
+impl Monitors {
+    /// Averages of the CPU temperature start again when the chosen source
+    /// changes: the value a part is read with is no longer the same reading.
+    fn follow_cpu_temperature_source(&mut self, source: CpuTemperatureSource) {
+        if self.recent_source != source {
+            self.recent_source = source;
+            self.recent.forget("cpuTemperature");
+        }
+    }
 }
 
 impl TaskbarRow {
@@ -921,6 +935,8 @@ impl Desktop {
     }
 
     fn refresh_taskbar_monitor(&mut self) {
+        self.monitors
+            .follow_cpu_temperature_source(self.held.settings.cpu_temperature_source);
         let taskbar = &self.held.settings.taskbar_monitor;
         if !taskbar.enabled {
             // Averages start again once it shows again.
@@ -1827,9 +1843,10 @@ impl Desktop {
 #[cfg(test)]
 mod tests {
     use super::{
-        Gauge, Level, Part, curves_visually_equal, gauges_visually_equal, release_page_previews,
+        Gauge, Level, Monitors, Part, curves_visually_equal, gauges_visually_equal,
+        release_page_previews,
     };
-    use crate::settings::{DeskLayout, DeskStyle, Reading};
+    use crate::settings::{CpuTemperatureSource, DeskLayout, DeskStyle, Reading};
     use gpui_kit::gpui::{RenderImage, Styled, px};
     use gpui_test::{AppContext, Context, IntoElement, Render, TestAppContext, Window, img};
     use std::sync::Arc;
@@ -1862,6 +1879,32 @@ mod tests {
             trend: None,
             pair: None,
         }
+    }
+
+    #[test]
+    fn a_new_cpu_temperature_source_starts_the_taskbar_average_again() {
+        let mut monitors = Monitors::default();
+        monitors.recent.keep(
+            1,
+            [
+                ("cpuTemperature#0".to_owned(), 70.),
+                ("cpu#0".to_owned(), 20.),
+            ],
+        );
+        monitors.follow_cpu_temperature_source(CpuTemperatureSource::CoreAverage);
+        assert_eq!(monitors.recent.average("cpuTemperature#0", 3), None);
+        assert_eq!(monitors.recent.average("cpu#0", 1), Some(20.));
+        monitors.recent.keep(
+            2,
+            [
+                ("cpuTemperature#0".to_owned(), 55.),
+                ("cpu#0".to_owned(), 25.),
+            ],
+        );
+        assert_eq!(monitors.recent.average("cpuTemperature#0", 3), Some(55.));
+        // The same source again leaves the average alone.
+        monitors.follow_cpu_temperature_source(CpuTemperatureSource::CoreAverage);
+        assert_eq!(monitors.recent.average("cpuTemperature#0", 3), Some(55.));
     }
 
     #[test]

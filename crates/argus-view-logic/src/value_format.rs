@@ -259,6 +259,13 @@ impl Recent {
         self.values = kept;
     }
 
+    /// Drops every part of `reading`, so that what follows starts its average
+    /// again: the value it is read with may have changed with its source.
+    pub fn forget(&mut self, reading: &str) {
+        let prefix = format!("{reading}#");
+        self.values.retain(|key, _| !key.starts_with(&prefix));
+    }
+
     /// The average of `key`'s latest `count` values; none before it has any.
     pub fn average(&self, key: &str, count: u8) -> Option<f64> {
         let values = self.values.get(key)?;
@@ -454,5 +461,24 @@ mod tests {
         assert_eq!(recent.average("cpu#0", 1), Some(120.));
         // A reading missing from a sample starts again.
         assert_eq!(recent.average("gpu#0", 3), None);
+    }
+
+    #[test]
+    fn forgetting_a_reading_drops_its_parts_only() {
+        let mut recent = Recent::default();
+        recent.keep(
+            1,
+            [
+                ("cpuTemperature#0".to_owned(), 70.),
+                ("cpuTemperature#1".to_owned(), 3.),
+                ("cpu#0".to_owned(), 40.),
+            ],
+        );
+        recent.keep(2, [("cpuTemperature#0".to_owned(), 65.)]);
+        assert_eq!(recent.average("cpuTemperature#0", 2), Some(67.5));
+        recent.forget("cpuTemperature");
+        assert_eq!(recent.average("cpuTemperature#0", 2), None);
+        assert_eq!(recent.average("cpuTemperature#1", 2), None);
+        assert_eq!(recent.average("cpu#0", 2), Some(40.));
     }
 }
