@@ -175,6 +175,26 @@ impl BatchConstants {
             )
         }
     }
+
+    /// Binds the parameters of a draw that begins at `first_instance` inside
+    /// a batch, where `prepare` made none; the next `bind` replaces them.
+    pub(super) fn bind_within(
+        &self,
+        context: &ID3D11DeviceContext,
+        first_instance: u32,
+    ) -> Result<()> {
+        update_batch_start(
+            context,
+            self.legacy
+                .as_ref()
+                .context("batch constant buffer missing")?,
+            first_instance,
+        )?;
+        if self.context.is_some() {
+            unsafe { context.VSSetConstantBuffers(1, Some(slice::from_ref(&self.legacy))) };
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]

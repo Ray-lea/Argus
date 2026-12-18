@@ -64,6 +64,9 @@ pub struct WindowsWindowState {
     pub dpi_scale: Cell<f32>,
     /// The content zoom (`PlatformWindow::set_content_zoom`), 1 by default.
     pub zoom: Cell<f32>,
+    /// The colour expected behind the window
+    /// (`PlatformWindow::set_subpixel_backdrop`), none by default.
+    pub(crate) subpixel_backdrop: Cell<Option<Rgba>>,
     pub restore_from_minimized: Cell<Option<Box<dyn FnMut(RequestFrameOptions)>>>,
     /// A client size already applied and painted on `WM_NCCALCSIZE`, before
     /// the system resized the window; its `WM_SIZE` has nothing left to do.
@@ -200,6 +203,7 @@ impl WindowsWindowState {
             scale_factor: Cell::new(scale_factor),
             dpi_scale: Cell::new(scale_factor),
             zoom: Cell::new(1.),
+            subpixel_backdrop: Cell::new(None),
             restore_from_minimized: Cell::new(restore_from_minimized),
             presized: Cell::new(None),
             pending_resize: Cell::new(None),
@@ -1030,6 +1034,15 @@ impl PlatformWindow for WindowsWindow {
 
     fn is_subpixel_rendering_supported(&self) -> bool {
         true
+    }
+
+    fn set_subpixel_backdrop(&self, color: Option<Rgba>) {
+        self.state.subpixel_backdrop.set(color);
+        self.state.renderer.borrow_mut().set_subpixel_backdrop(color);
+    }
+
+    fn subpixel_backdrop(&self) -> Option<Rgba> {
+        self.state.subpixel_backdrop.get()
     }
 
     fn set_title(&mut self, title: &str) {

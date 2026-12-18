@@ -93,7 +93,8 @@ impl DirectXRenderer {
             linear_area_filter,
             depth_scale: 0.,
             target_origin: resources.target_origin,
-            _padding: [0; 2],
+            subpixel_backdrop: self.subpixel_backdrop.packed(),
+            _padding: 0,
         };
         if self.globals.last_params != Some(params) {
             update_buffer(
@@ -462,6 +463,7 @@ impl DirectXRenderer {
         self.resources = Some(resources);
         self.globals = globals;
         self.pipelines = pipelines;
+        self.subpixel_backdrop.release_device();
         self.direct_composition = direct_composition;
         self.disable_direct_composition = disable_direct_composition;
         self.request = directx_devices.request;
@@ -1290,7 +1292,7 @@ impl<T> PipelineState<T> {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn draw_cached_texture(
+    pub(super) fn draw_cached_texture(
         &self,
         device_context: &ID3D11DeviceContext,
         texture: &[Option<ID3D11ShaderResourceView>],

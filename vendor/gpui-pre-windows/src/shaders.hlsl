@@ -14,6 +14,10 @@ cbuffer GlobalParams: register(b0) {
     // too (`dithered_ink`). Only `y` is read; `x` takes no more room in the
     // last 16-byte register.
     int2 target_origin;
+    // The colour expected behind a translucent window, `0xff` above its red,
+    // green and blue bytes, and zero when none is set
+    // (argus_subpixel_backdrop.hlsl).
+    uint subpixel_backdrop;
 };
 
 cbuffer BatchParams: register(b1) {
@@ -1317,15 +1321,24 @@ MonochromeSpriteFragmentInput subpixel_sprite_vertex(uint vertex_id: SV_VertexID
     return monochrome_sprite_vertex(vertex_id, instance_id);
 }
 
-SubpixelSpriteFragmentOutput subpixel_sprite_fragment(MonochromeSpriteFragmentInput input) {
+// How much of each colour channel of a pixel a subpixel sprite covers.
+float3 subpixel_sprite_alpha(MonochromeSpriteFragmentInput input) {
     float3 sample = sample_atlas_tile(input.tile_position, input.tile_bounds, input.atlas_size).rgb;
     if (is_bgr) {
         sample = sample.bgr;
     }
     float3 alpha_corrected = apply_contrast_and_gamma_correction3(sample, input.color.rgb, subpixel_enhanced_contrast, gamma_ratios);
+    return input.color.a * alpha_corrected;
+}
 
+SubpixelSpriteFragmentOutput subpixel_sprite_fragment(MonochromeSpriteFragmentInput input) {
+    float3 alpha = subpixel_sprite_alpha(input);
     SubpixelSpriteFragmentOutput output;
-    output.foreground = float4(input.color.rgb, 1.0f);
-    output.alpha = float4(input.color.a * alpha_corrected, 1.0f);
+    // Argus patch: the alpha a pixel takes where the blend writes one
+    // (argus_subpixel_backdrop.hlsl); the blend of an opaque window does not.
+    output.foreground = float4(input.color.rgb, max(alpha.r, max(alpha.g, alpha.b)));
+    output.alpha = float4(alpha, 1.0f);
     return output;
 }
+
+#include "argus_subpixel_backdrop.hlsl"

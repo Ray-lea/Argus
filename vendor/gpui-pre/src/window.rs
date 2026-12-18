@@ -5639,7 +5639,11 @@ impl Window {
             return false;
         }
 
-        if self.platform_window.background_appearance() != WindowBackgroundAppearance::Opaque {
+        // Argus patch: a translucent window that knows the colour behind it
+        // blends by colour channel too (`Window::set_subpixel_backdrop`).
+        if self.platform_window.background_appearance() != WindowBackgroundAppearance::Opaque
+            && self.platform_window.subpixel_backdrop().is_none()
+        {
             return false;
         }
 

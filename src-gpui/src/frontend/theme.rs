@@ -298,6 +298,20 @@ pub fn apply(mode: ThemeMode, window: &mut Window, cx: &mut App) {
     theme.radius_lg = px(8.);
     theme.tokens = theme.colors.into();
     Theme::sync_base(cx);
+    if backdrop_subpixel_text() {
+        window.set_subpixel_backdrop(Some(color("window-bg").into()));
+    }
+}
+/// Whether text on the Mica window is blended by colour channel, as on an
+/// opaque window (`ARGUS_GPUI_MICA_CLEARTYPE`). The backdrop is taken to have
+/// the theme's window background, the colour Mica has behind an inactive
+/// window and is tinted from behind an active one.
+fn backdrop_subpixel_text() -> bool {
+    static REQUESTED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *REQUESTED.get_or_init(|| {
+        crate::platform::supports_backdrop()
+            && std::env::var_os("ARGUS_GPUI_MICA_CLEARTYPE").is_some()
+    })
 }
 pub fn install_surface(cx: &mut App) {
     gpui_kit::base::Root::register_plugin(cx, |_, _| ProductSurface);

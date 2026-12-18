@@ -72,6 +72,8 @@ use composed_present::{FlatBitmap, composed_present_requested};
 mod argus_renderer;
 #[path = "resize_timing.rs"]
 mod resize_timing;
+#[path = "subpixel_backdrop.rs"]
+mod subpixel_backdrop;
 pub(crate) use argus_renderer::{PresentOutcome, is_device_lost_error};
 
 const TAKEOVER_PASSES: usize = 4;
@@ -108,6 +110,7 @@ pub(crate) struct DirectXRenderer {
     local: Scene,
     local_batches: Vec<PrimitiveBatch>,
     chart_motion: chart_composition::ChartMotion,
+    subpixel_backdrop: subpixel_backdrop::SubpixelBackdrop,
 
     width: u32,
     height: u32,
@@ -407,6 +410,7 @@ impl DirectXRenderer {
             local: Scene::default(),
             local_batches: Vec::new(),
             chart_motion: Default::default(),
+            subpixel_backdrop: Default::default(),
             width: 1,
             height: 1,
             skip_draws: false,
@@ -1093,7 +1097,9 @@ struct GlobalParams {
     /// Added to target rows where a coverage image's ink dithers by window
     /// row (the shaders read only `y`; the pair fits the last 16 bytes).
     target_origin: [i32; 2],
-    _padding: [u32; 2],
+    /// `SubpixelBackdrop::packed`.
+    subpixel_backdrop: u32,
+    _padding: u32,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -1718,6 +1724,7 @@ pub(crate) mod shader_resources {
         PolychromeSprite,
         ChartFilter,
         ChartBackdrop,
+        SubpixelBackdrop,
     }
 
     #[derive(Copy, Clone, Debug, Eq, PartialEq)]
@@ -1794,6 +1801,10 @@ pub(crate) mod shader_resources {
                 ShaderModule::ChartBackdrop => match target {
                     ShaderTarget::Vertex => CHART_BACKDROP_VERTEX_BYTES,
                     ShaderTarget::Fragment => CHART_BACKDROP_FRAGMENT_BYTES,
+                },
+                ShaderModule::SubpixelBackdrop => match target {
+                    ShaderTarget::Vertex => SUBPIXEL_BACKDROP_VERTEX_BYTES,
+                    ShaderTarget::Fragment => SUBPIXEL_BACKDROP_FRAGMENT_BYTES,
                 },
                 ShaderModule::PolychromeSprite => match target {
                     ShaderTarget::Vertex => POLYCHROME_SPRITE_VERTEX_BYTES,
@@ -1881,6 +1892,7 @@ pub(crate) mod shader_resources {
                 ShaderModule::PolychromeSprite => "polychrome_sprite",
                 ShaderModule::ChartFilter => "chart_filter",
                 ShaderModule::ChartBackdrop => "chart_backdrop",
+                ShaderModule::SubpixelBackdrop => "subpixel_backdrop",
             }
         }
     }

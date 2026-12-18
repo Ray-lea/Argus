@@ -27,6 +27,7 @@ mod shader_compilation {
         println!("cargo:rerun-if-changed=src/shaders.hlsl");
         println!("cargo:rerun-if-changed=src/alpha_correction.hlsl");
         println!("cargo:rerun-if-changed=src/argus_sprites.hlsl");
+        println!("cargo:rerun-if-changed=src/argus_subpixel_backdrop.hlsl");
 
         // Check if fxc.exe is available
         let fxc_path = find_fxc_compiler();
@@ -43,6 +44,7 @@ mod shader_compilation {
             "polychrome_sprite",
             "chart_filter",
             "chart_backdrop",
+            "subpixel_backdrop",
         ];
 
         let rust_binding_path = format!("{}/shaders_bytes.rs", out_dir);
