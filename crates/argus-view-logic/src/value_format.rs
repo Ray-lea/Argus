@@ -243,9 +243,16 @@ pub struct Recent {
 
 impl Recent {
     /// Keeps the figures of sample `seq` by their keys, unless that sample
-    /// was kept already; a key without a figure in it starts again.
+    /// was kept already; a key without a figure in it starts again. A key
+    /// kept then forgotten since (the reading changed source) starts again
+    /// with this sample, while the keys kept already are not counted twice.
     pub fn keep(&mut self, seq: u64, figures: impl IntoIterator<Item = (String, f64)>) {
         if self.seq == Some(seq) {
+            for (key, value) in figures {
+                if !self.values.contains_key(&key) {
+                    self.values.insert(key, vec![value]);
+                }
+            }
             return;
         }
         self.seq = Some(seq);
@@ -471,7 +478,7 @@ mod tests {
             [
                 ("cpuTemperature#0".to_owned(), 70.),
                 ("cpuTemperature#1".to_owned(), 3.),
-                ("cpu#0".to_owned(), 40.),
+                ("cpu#0".to_owned(), 30.),
             ],
         );
         recent.keep(
@@ -486,6 +493,26 @@ mod tests {
         recent.forget("cpuTemperature");
         assert_eq!(recent.average("cpuTemperature#0", 2), None);
         assert_eq!(recent.average("cpuTemperature#1", 2), None);
-        assert_eq!(recent.average("cpu#0", 2), Some(40.));
+        assert_eq!(recent.average("cpu#0", 2), Some(35.));
+        // The refreshed sample gives the forgotten parts their first value
+        // again, without counting the others a second time.
+        recent.keep(
+            2,
+            [
+                ("cpuTemperature#0".to_owned(), 55.),
+                ("cpu#0".to_owned(), 40.),
+            ],
+        );
+        assert_eq!(recent.average("cpuTemperature#0", 2), Some(55.));
+        assert_eq!(recent.average("cpu#0", 2), Some(35.));
+        recent.keep(
+            3,
+            [
+                ("cpuTemperature#0".to_owned(), 65.),
+                ("cpu#0".to_owned(), 40.),
+            ],
+        );
+        assert_eq!(recent.average("cpuTemperature#0", 2), Some(60.));
+        assert_eq!(recent.average("cpu#0", 2), Some((40. + 40.) / 2.));
     }
 }
