@@ -87,11 +87,6 @@ export function Footer({ lang = "zh" }: { lang?: Language }) {
                     aria-label={`${localize(lang, en ? "Sponsors" : "赞助商")}: ${name}`}
                   >
                     <span
-                      className="sponsor-logo sponsor-logo-mono"
-                      aria-hidden="true"
-                      dangerouslySetInnerHTML={{ __html: scopeSvgIds(s.mono, `foot-m-${s.id}`) }}
-                    />
-                    <span
                       className="sponsor-logo sponsor-logo-light"
                       aria-hidden="true"
                       dangerouslySetInnerHTML={{ __html: scopeSvgIds(s.light, `foot-l-${s.id}`) }}
