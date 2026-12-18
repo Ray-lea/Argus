@@ -474,7 +474,14 @@ mod tests {
                 ("cpu#0".to_owned(), 40.),
             ],
         );
-        recent.keep(2, [("cpuTemperature#0".to_owned(), 65.)]);
+        recent.keep(
+            2,
+            [
+                ("cpuTemperature#0".to_owned(), 65.),
+                ("cpuTemperature#1".to_owned(), 3.),
+                ("cpu#0".to_owned(), 40.),
+            ],
+        );
         assert_eq!(recent.average("cpuTemperature#0", 2), Some(67.5));
         recent.forget("cpuTemperature");
         assert_eq!(recent.average("cpuTemperature#0", 2), None);
