@@ -47,11 +47,11 @@ impl NativeTable {
 
     /// The table's rows as its body, for a table that draws them itself:
     /// the component's list of rows, on the same scroll handle, and over it
-    /// what follows how far it is scrolled (the process list's held headings
-    /// and its groups beside the scrollbar, the other lists' scrollbar). The
-    /// frame draws those for the component's rows (`TableFrame`); here they
-    /// are drawn by `view`, the body's own, which a glide of the list draws
-    /// alone.
+    /// what follows how far it is scrolled (the process list's held headings,
+    /// the other lists' scrollbar). The frame draws those for the component's
+    /// rows (`TableFrame`); here they are drawn by `view`, the body's own,
+    /// which a glide of the list draws alone. The process page draws the
+    /// list's scrollbar and its groups beside it (`groups::Rail`).
     fn body(
         &mut self,
         view: EntityId,
@@ -66,11 +66,12 @@ impl NativeTable {
         self.near_due = self.tips.begin(window);
         self.near = None;
         // Planned before the rows render, from where the list is scrolled,
-        // and laid out from the frame's top as the frame lays it out.
+        // and laid out from the frame's top as the frame lays it out: over
+        // the list, below the header.
         let groups = processes
             .then(|| {
                 self.plan_groups(window, cx);
-                self.group_overlay(process_header_band(), window, cx)
+                self.group_overlay(process_list_top(window), window, cx)
             })
             .flatten()
             .map(|overlay| FromFrameTop {
@@ -209,7 +210,7 @@ impl Element for FromFrameTop {
         let child = self.child.take()?;
         // The header's height as its layout has it: its padding and its
         // band, each rounded to the device pixels on its own (`to_taffy`).
-        let header = window.pixel_snap(px(4.)) + window.pixel_snap(process_header_band());
+        let header = process_list_top(window);
         // The frame's box, which the overlay takes its place in.
         let mut frame = div()
             .relative()

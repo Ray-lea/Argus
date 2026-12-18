@@ -118,10 +118,14 @@ impl Desktop {
                     px(0.),
                     hidden,
                 );
-                // Drawn here rather than in the table, at the edge the list shows.
+                // Drawn here rather than in the table, at the edge the list
+                // shows: the bar, and under it the list's groups beside it.
                 let bar = self
                     .table_scrollbar(cx)
                     .map(|bar| super::shift::shifted(bar, point(-hidden, px(0.)), 1.));
+                let rail = self
+                    .table_group_rail()
+                    .map(|rail| super::shift::shifted(rail, point(-hidden, px(0.)), 1.));
                 // A search narrows the list: an accent ring around it says so at a glance.
                 let filtered = self.process.searching();
                 let accent = self.nav.palette.accent;
@@ -197,6 +201,7 @@ impl Desktop {
                                     )
                                     .children(spacer)
                                     .children(pane)
+                                    .children(rail)
                                     .children(bar),
                             ),
                     )

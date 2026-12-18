@@ -51,16 +51,16 @@ impl Render for TableFrame {
         if gliding {
             window.request_animation_frame();
         }
-        // The process list's held headings and its groups beside the scrollbar
-        // (`groups`): planned before the table renders, from where it is
-        // scrolled. The rows Argus draws come with their own (`body`).
+        // The process list's held headings (`groups`): planned before the
+        // table renders, from where it is scrolled, over the list below the
+        // header. The rows Argus draws come with their own (`body`).
         let groups = self.state.update(cx, |state, cx| {
             let delegate = state.delegate_mut();
             if own_rows || delegate.page != Page::Processes {
                 return None;
             }
             delegate.plan_groups(window, cx);
-            delegate.group_overlay(process_header_band(), window, cx)
+            delegate.group_overlay(process_list_top(window), window, cx)
         });
         // Process headers carry a total above the label; the other tables use the
         // 34 px header cell. Both sit in a 4 px padded header row.
@@ -248,6 +248,15 @@ impl Desktop {
             scrollbar::scrollbar("table-scrollbar", &rows, self.nav.palette.dark)
                 .view(table.entity_id()),
         )
+    }
+    /// The process list's groups beside its scrollbar (`groups::Rail`), for
+    /// the page to draw under the bar, where it draws the bar.
+    pub(in crate::frontend) fn table_group_rail(&self) -> Option<AnyElement> {
+        if self.process.rows.is_empty() {
+            return None;
+        }
+        let table = self.table_chrome.table.as_ref()?;
+        Some(groups::Rail::new(table).into_any_element())
     }
     /// Scrolls the list to the row `key` as `strategy` says, once the table
     /// shows the selection. Resolve the key after any pending row reorder.
