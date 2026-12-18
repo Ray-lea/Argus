@@ -21,28 +21,14 @@
   "pageTitle": "{page} (Strg+{key})",
   "elevation": {
     "admin": "Administrator",
-    "adminHint": "Argus wird als Administrator ausgeführt und kann fast alle Prozesse anzeigen und beenden",
     "service": "Privilegierter Dienst",
-    "serviceHint": "Argus läuft mit Standardrechten; der privilegierte Dienst übernimmt Vorgänge, die Administratorrechte erfordern",
-    "standard": "Standardbenutzer",
-    "standardHint": "Zum Lesen oder Beenden einiger Systemprozesse sind Administratorrechte erforderlich"
+    "standard": "Standardbenutzer"
   },
   "interval": {
     "label": "Aktualisierungsintervall",
     "option": "Alle {seconds} s"
   },
   "background": {
-    "confirm": {
-      "minimized": {
-        "title": "Im minimierten Zustand häufiger aktualisieren?",
-        "body": "Bei minimiertem Fenster erfasst Argus alle Prozesse und Sensoren alle {seconds} s. Intervalle unter 5 Sekunden erhöhen CPU-Auslastung und Energieverbrauch spürbar, besonders im Akkubetrieb. Verlauf und Regeln funktionieren mit dem Standardintervall von 5 Sekunden."
-      },
-      "tray": {
-        "title": "Öfter im Infobereich aktualisieren?",
-        "body": "Bei ausgeblendetem Fenster erfasst Argus alle Prozesse und Sensoren alle {seconds} s. Intervalle unter 5 Sekunden erhöhen CPU-Auslastung und Energieverbrauch spürbar, besonders im Akkubetrieb. Verlauf und Regeln funktionieren mit dem Standardintervall von 5 Sekunden."
-      },
-      "accept": "Trotzdem {seconds} s verwenden"
-    },
     "notice": {
       "minimized": "Bei minimiertem Fenster hat Argus alle {to} s statt alle {from} s aktualisiert, um Ressourcen zu sparen.",
       "tray": "Während Argus im Infobereich ausgeblendet war, wurde alle {to} s statt alle {from} s aktualisiert, um Ressourcen zu sparen.",
@@ -120,7 +106,7 @@
   },
   "portable": {
     "title": "Dies ist die portable Version",
-    "body": "Sie bietet keine Updates in der Anwendung, keine Startmenüverknüpfung und keinen Deinstallationseintrag; der privilegierte Dienst und die Task-Manager-Ersetzung werden nicht zusammen mit Argus aktualisiert. Für den täglichen Gebrauch wird die installierte Version empfohlen; Einstellungen und Verlauf bleiben erhalten.",
+    "body": "Die portable Version bietet keine In-App-Updates, keine Startmenüverknüpfung und keinen Deinstallationseintrag und aktualisiert den Dienst nicht automatisch. Für den Alltag wird die installierte Version empfohlen (Einstellungen und Verlauf bleiben erhalten).",
     "website": "Von der Website herunterladen",
     "github": "Von GitHub herunterladen"
   },

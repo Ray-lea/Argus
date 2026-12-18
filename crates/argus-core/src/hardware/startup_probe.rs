@@ -24,3 +24,9 @@ pub fn windows_gpu() -> usize {
 pub fn nvidia() -> Option<usize> {
     startup_phase("probe.nvml", super::nvml::Nvml::probe_once)
 }
+
+/// Keep the diagnostic example on the same NVML implementation as the collector.
+pub fn nvidia_utilization() -> Option<impl Fn(u32, u32, u32) -> Option<f32>> {
+    let nvml = super::nvml::Nvml::load()?;
+    Some(move |bus, device, function| nvml.utilization(bus, device, function))
+}

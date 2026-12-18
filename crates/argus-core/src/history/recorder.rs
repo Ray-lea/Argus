@@ -12,6 +12,18 @@ pub(super) use recent::live;
 pub use recent::recent_memory;
 use recent::*;
 
+pub fn recent_size() -> crate::diagnostics::memory::Estimate {
+    let mut size = crate::diagnostics::memory::Estimate::default();
+    for live in ACTIVE.load().values() {
+        let live = live.load();
+        size.count += live.samples.len();
+        size.bytes += live.samples.value_capacity_bytes()
+            + live.frames.capacity() * size_of::<i64>()
+            + live.gaps.capacity() * size_of::<Gap>();
+    }
+    size
+}
+
 /// Failures in a row after which the interface hears that the records are
 /// not being saved.
 const FAILING_AFTER: u32 = 2;
@@ -508,6 +520,13 @@ impl HistoryRecorder {
                 acc.net += p.net_sent as f64 + p.net_received as f64;
             }
         }
+        use crate::diagnostics::memory::{Estimate, HISTORY_WINDOW};
+        let mut size = Estimate::vector(&w.procs);
+        size.bytes += Estimate::map(&w.by_pid_birth).bytes
+            + Estimate::map(&w.by_key).bytes
+            + Estimate::vector(&w.values).bytes
+            + Estimate::vector(&w.programs).bytes;
+        HISTORY_WINDOW.publish(size);
     }
 
     fn can_retry_io(&self) -> bool {
@@ -748,6 +767,7 @@ impl HistoryRecorder {
 
 impl Drop for HistoryRecorder {
     fn drop(&mut self) {
+        crate::diagnostics::memory::HISTORY_WINDOW.clear();
         self.stop(false);
     }
 }
@@ -933,6 +953,109 @@ mod tests {
         assert_eq!(m.processes.len(), 1);
         assert_eq!(m.processes[0].cpu, 30.);
         let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn background_frames_keep_their_real_span_without_inventing_downtime() {
+        let base = 20_737 * DAY_MS;
+        let start = Stamp {
+            ts: base,
+            span: FRAME_MS,
+            boot: 42,
+            awake: 1000,
+            stop: 0,
+        };
+        let later = |delta| Stamp {
+            ts: base + delta,
+            awake: start.awake + delta,
+            ..start
+        };
+        for delta in [5_000, 10_000, 15_000, 25_000, 30_000, 35_000] {
+            assert!(gap(start, later(delta)).is_none());
+        }
+        let next = later(30_000);
+        for (prev, current, reason) in [
+            (Stamp { stop: 2, ..start }, next, "off"),
+            (Stamp { stop: 3, ..start }, next, "notRunning"),
+            (start, Stamp { boot: 4000, ..next }, "shutdown"),
+            (
+                start,
+                Stamp {
+                    awake: 1100,
+                    ..next
+                },
+                "sleep",
+            ),
+            (start, Stamp { awake: -1, ..next }, "unknown"),
+            (start, Stamp { boot: 52, ..next }, "unknown"),
+            (start, later(20_000), "unknown"),
+            (start, later(30_123), "unknown"),
+            (start, later(40_000), "notRunning"),
+        ] {
+            let missing = gap(prev, current).unwrap();
+            assert_eq!(
+                (missing.from, missing.to, missing.reason),
+                (base + FRAME_MS, current.ts, reason)
+            );
+        }
+    }
+
+    #[test]
+    fn live_series_skips_a_scheduled_gap_without_filling_in_readings() {
+        let dir = temp_dir("sparse-live");
+        let base = 20_737 * DAY_MS;
+        let mut rec = HistoryRecorder::new(dir.clone());
+        rec.boot = Some(42);
+        rec.record(&snapshot(base, 10., vec![]));
+        let awake = unbiased_ms();
+        // The injected clock includes an awake 30-second interval.
+        rec.window.awake = awake - 30_000;
+        rec.record(&snapshot(base + 30_000, 20., vec![]));
+        let data = series(&dir, base, base + 31_000, 1000, base, &["cpu".into()]);
+        assert_eq!(data.ts, [base, base + 30_000]);
+        if awake >= 30_000 {
+            assert!(data.gaps.is_empty());
+        } else {
+            assert!(data.gaps.iter().all(|gap| gap.reason == "unknown"));
+        }
+        drop(rec);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn sparse_samples_survive_midnight_reopen_and_minute_merge() {
+        let dir = temp_dir("sparse-frames");
+        let midnight = 20_737 * DAY_MS;
+        let mut rec = HistoryRecorder::new(dir.clone());
+        rec.boot = Some(12345);
+        for delta in [0, 10_000, 40_000, 70_000, 100_000, 110_000] {
+            rec.record(&snapshot(midnight - 60_000 + delta, 1., vec![]));
+            rec.window.awake = 500_000 + delta;
+        }
+        rec.stop(false);
+        drop(rec);
+        for merged in [false, true] {
+            if merged {
+                for day in [20_736, 20_737] {
+                    minute::merge(&dir, day, 0).unwrap();
+                }
+            }
+            let data = series(
+                &dir,
+                midnight - 60_000,
+                midnight + 55_000,
+                FRAME_MS,
+                0,
+                &["cpu".into()],
+            );
+            assert!(!data.ts.is_empty());
+            assert!(data.gaps.is_empty(), "{:?}", data.gaps);
+            if !merged {
+                assert_eq!(data.ts.len(), 6);
+                assert!(data.span.iter().all(|&s| s <= FRAME_MS));
+            }
+        }
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

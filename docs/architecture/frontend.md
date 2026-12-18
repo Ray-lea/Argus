@@ -6,14 +6,16 @@
 
 界面中不依赖 GPUI、操作系统接口及 `argus-app` 的逻辑集中在 [`crates/argus-view-logic`](../../crates/argus-view-logic)，包括：
 
-- `model/`（`core_grid`、`process_rows`、`process_tree`、`sensor_layout`、`timeline`、`user_groups`）
-- `collation`、`gpu_usage`、`prefs`、`units`、`update_notice`、`regional`
+- `model/`（`app_keys`、`core_grid`、`process_rows`、`process_tree`、`sensor_layout`、`timeline`、`user_groups`）
+- `collation`、`fonts`、`gpu_usage`、`prefs`、`units`、`update_notice`、`regional`
 - `columns` 的列定义与列偏好（`ProcessColumn`）
-- `visibility` 的筛选规则，以及 `selection` 的多选（Ctrl、Shift 与全选）
+- `visibility` 的系统进程筛选规则、`featured` 的关注进程匹配、`search_fold` 与 `type_ahead` 的列表搜索和直接键入，以及 `selection` 的多选（Ctrl、Shift 与全选）
+- `section_search`（设置页与组件页的分组和设置项搜索）与 `inspector`（进程检查页签与导出格式）
 - `history_series`（历史曲线分桶）与 `taskbar_layout`（任务栏监控排版）
 - `rate_scale`（磁盘、网络吞吐量图表的纵轴上限和单位标签）
 - `disk_health_sheet`（磁盘健康评估与多表响应式 `Sheet` 布局求解）
 - `monitor_projection`（桌面监控、任务栏监控与设备列表共用的仪表、曲线与设备键投影，以及读数在任务栏上的名称）与 `heat`（读数的偏高与严重等级及其持续判定）
+- `reading_card`（悬停读数卡片的数据与前 5 名应用聚合）与 `sensor_gap`（内核传感器缺失原因与引导动作）
 - `value_format`（任务栏监控的数值格式：预设，按格式写出的占比、温度与速率，以及数值平滑所用的最近几次采样）
 - `page`（窗口的九个页面 `Page`：导航顺序，以及偏好、文案键与测试控制使用的名称）
 - `views`（页面内的选择：进程与连接的视图、CPU 图表的模式、设备的概览与详情页，以及各自保存的名称）
@@ -53,11 +55,15 @@
 
 历史页针对当前窗口的查询（曲线点、通道、某一时刻的进程、某一范围的进程表、记录范围）与提问时的窗口有关，回答连同所问的窗口由页面自己保存在 `HistoryState`，同样是宿主回答所用的类型；`Held` 只保存范围选择器的逐小时数据与事件。模拟快照没有提问的过程，它给出的这几项连同各自的窗口放在 `Held::history_given`，由页面取用。
 
-模拟快照文件与 `data` 测试控制给出的回答经 `fixture.rs` 进入界面。它按宿主回答该项所用的类型读取每一项，再与宿主的回答经同一入口（`Held::keep`）保存：省略的字段取类型的默认值，宿主不会给出的字段与类型容不下的取值被拒绝。测试数据因此不会显示出应用实际不会出现的状态。
+模拟快照文件与 `data` 测试控制经 `fixture.rs` 按宿主回答类型强类型解码后从 `Held::keep` 进入界面（规则见[数据与命令](../development/gpui/test-controls.md#数据与命令)）。
 
 ### 进程的多选
 
-进程页的选中行（`Desktop::selected`）是键盘移动与详细信息面板的依据。`selection::Picks` 记录与它一同选中的其他行，以及 Shift 选择的起点；`frontend/picks.rs` 把单击时的修饰键、按住 Shift 的方向键与 Ctrl+A 交给它，并据此生成批量菜单、确认框参数与复制内容。用户可见的行为见[多选与批量操作](../guide/processes.md#多选与批量操作)。
+进程页的选中行（`ProcessPageState::selected`）是键盘移动与进程操作的依据。`selection::Picks` 记录与它一同选中的其他行，以及 Shift 选择的起点；`frontend/picks.rs` 把单击时的修饰键、按住 Shift 的方向键与 Ctrl+A 交给它，并据此生成批量菜单、确认框参数与复制内容。用户可见的行为见[多选与批量操作](../guide/processes.md#多选与批量操作)。
+
+单击选中的可展开行时，`frontend/row_click.rs` 立即清除选择。双击间隔从首次按下起算。第二次按下命中同一行时恢复选中，松开时展开或折叠。`Desktop::details_target` 在双击范围内暂时保留进程标识，用于常显面板和恢复临时查看。
+
+自动显示和临时查看的面板由 `Desktop::details_visible_key` 决定是否收起。开启动画时，分隔线随取消选择开始移动，先用面板内边距容纳短距离移动，随后滑出。收起期间 `closing_details` 保留原进程内容，第二次按下可反向播放同一段过渡。关闭动画时，面板最多等待 100 ms 合并快速双击，系统的双击识别时限照常生效。
 
 行重建后只保留仍显示的行（`Desktop::follow_picks`），批量操作的进程按 PID 与创建时间去重，再逐个执行。桌面把选中行同步回表格组件时按顺序记下行号（`NativeTable::echo`），组件随后报告的选中事件逐一认领，不当作新的单击。
 
@@ -94,14 +100,19 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 | `connections.protocolFilter` | 连接按协议的筛选条件 |
 | `connectionView` | 连接页的视图：`list`，或按应用分组的 `apps` |
 | `openedConnectionApps` | 按应用视图中展开的分组 |
+| `processes.featured`、`processes.featuredOnly` | 关注的进程列表，以及是否仅显示关注的进程 |
+| `confirmEndProcess` | 结束进程或进程树前是否确认，默认开启 |
 | `cpuKernelTime` | 性能页的 CPU 图表是否叠加内核时间，默认开启 |
 | `perfHiddenDevices` | 性能页设备列表中已隐藏设备的标识 |
+| `perfHiddenDeviceNames` | 性能页设备列表中不显示设备名称的设备标识，默认为空，即全部显示 |
+| `perfDeviceOrder`、`perfDiskOrder` | 性能页设备列表的拖动顺序，以及磁盘之间的排序方式 |
+| `memoryEmptySlots` | 内存详情是否显示空插槽，默认关闭 |
 
 `openedConnectionApps` 以规范化的可执行文件路径记录分组，路径缺失时使用小写文件名。
 
 ### 隐藏设备的标识
 
-`perfHiddenDevices` 中的标识由 `argus-view-logic` 中 `monitor_projection::stable_key`（由 `performance/rail.rs` 重导出）生成：
+`perfHiddenDevices` 与 `perfHiddenDeviceNames` 中的标识由 `argus-view-logic` 中 `monitor_projection::stable_key`（由 `performance/rail.rs` 重导出）生成：
 
 - **磁盘**：总线、型号与容量。
 - **网络适配器**：适配器型号与连接名称。
@@ -206,6 +217,8 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 菜单由 `menus` 在指针附近布局，靠近窗口边缘时调整方向。方向键可移动焦点和进入子菜单，Esc 返回。
 
+进程优先级与核心共用一个子菜单。`menus/tabs.rs` 按所有页签中最宽和最高的内容确定面板位置，切换时保留页签栏的位置，面板高度随当前选项数变化。单选、应用组与多选共用 `Desktop::batch_items` 生成的选项。
+
 菜单及其子菜单关闭时直接消失，不播放退出动画；菜单打开期间，表格与控件的悬停提示都不显示。
 
 ## 区域绘制与曲线
@@ -264,8 +277,8 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 `frontend/charts/` 与 `frontend/pages/performance/` 按职责拆分为以下子模块：
 
-- `frontend/charts/`：几何（`geometry.rs`）、速率刻度（`rate.rs`）、纹理精灵（`sprites.rs`）、栅格化（`raster.rs`）与后台线程（`worker.rs`）。
-- `frontend/pages/performance/`：设备子页面（CPU、内存、磁盘及详情、网络、GPU 引擎、电池与 NPU）与共享轨道模块（`rail.rs`、`rail_view.rs`、`telemetry.rs`）。
+- `frontend/charts/`：几何（`geometry.rs`）、斜线填充（`hatch.rs`）、速率刻度（`rate.rs`）、纹理精灵（`sprites.rs`）、栅格化（`raster.rs`）与后台线程（`worker.rs`）。
+- `frontend/pages/performance/`：各设备的子页面（CPU、内存及详情、磁盘及详情、网络、GPU 引擎与详情、电池与 NPU）。另有共享轨道与过渡模块（`rail.rs`、`rail_view.rs`、`telemetry.rs`、`cpu_motion.rs`、`kernel_fade.rs`）。
 
 `ChartLayer` 在滚动帧平移缓存的曲线纹理，更新数据或绘制样式时重新栅格化。图层、显存预算和量程变化见[曲线与时间轴](../design/charts.md)。
 
@@ -295,9 +308,7 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 ### 遮罩
 
-首个对话框出现和最后一个对话框关闭时，遮罩在 167 ms 内线性淡入或淡出，中途反向时从当前暗度继续。开关嵌套对话框时，底层遮罩保持原亮度。
-
-云母窗口在面板显示期间保留页面、遮罩与面板的合成顺序，DirectComposition 独立驱动遮罩暗度。实色窗口直接绘制渐变，分层不可用的云母窗口使用固定暗度。详见[对话框遮罩](../design/window.md#对话框遮罩)。
+首个对话框出现与最后一个对话框关闭时，遮罩在 167 ms 内线性淡入或淡出，嵌套弹窗保持底层遮罩亮度；云母与实色窗口的分层合成方案见[对话框遮罩](../design/window.md#对话框遮罩)。
 
 ### 高度变化
 
@@ -325,11 +336,7 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 ### 窄窗口的布局
 
-概况带根据卡片宽度调整大号数字和单位，辅助读数排成一行，空间不足时缩小字号。标题栏只有标识、搜索框与窗口按钮，搜索框宽度随窗口宽度变化。
-
-窄窗口时，页面栏先把带文字的选项改为下拉按钮，再把页面控件移到下一行。级别按实际测得的宽度判断，随语言、字号和字体变化。
-
-每个页面（连同字号、字体、语言与导航位置）记住各级别所需的宽度，切换回来时直接按当前宽度选定级别。尚未测得时，放不下的级别所画的帧只测量布局、不呈现（`Window::defer_presentation_until_layout`），控件不会先出现在行尾再跳到下一行。
+概况带随卡片宽度调整数字字号，标题栏与页面栏的紧凑分级策略见[标题栏与页面栏](../design/window.md#标题栏与页面栏)。每个页面按字号、字体、语言与导航位置缓存各级别所需宽度，切回时直接选定；未测得时以 `Window::defer_presentation_until_layout` 仅测量不呈现，避免控件先出现在行尾再跳行。
 
 ### 字体与行高
 
@@ -359,7 +366,7 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 文字抗锯齿采用 DirectWrite 的亮度自适应对比度校正：额外增强在前景亮度 50%–75% 之间逐渐减弱，更亮的文字保留原始覆盖率与 Gamma 校正。深色背景上的浅色文字据此避免边缘额外加厚，Markdown 的加粗字重和强调层级保持原设定。参考 [DirectWrite 混合实现](https://github.com/microsoft/terminal/blob/1283c0f5b99a2961673249fa77c6b986efb5086c/src/renderer/atlas/dwrite.hlsl)。
 
-云母窗口将 DirectWrite 的子像素覆盖率按亮度加权为灰阶遮罩，合成时应用系统对比度和 Gamma。整窗实色模式可按系统设置使用 RGB ClearType；直接画在曲线之上的文字和图表读数框的文字除外，这些文字始终为灰阶，原因见[静态前景](../design/charts.md#静态前景)。区域级 ClearType 方案及取舍见[窗口外观](../design/window.md)。
+云母与实色窗口的灰阶 / RGB ClearType 策略及曲线前景文字规则分别见[按区域使用 ClearType 的方案](../design/window.md#按区域使用-cleartype-的方案)与[静态前景](../design/charts.md#静态前景)。
 
 ### 行内控件
 

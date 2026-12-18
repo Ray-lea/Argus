@@ -775,6 +775,18 @@ impl AutoWidths {
     ) -> Option<f32> {
         let row = contents.rows.get(index)?;
         if field.kind == CellKind::Name {
+            // Automatic sizing already measures a static role in WidthRows.
+            // Do not let a visible tab widen it between builds. Explicit
+            // fitting (no column hint) still measures the displayed text.
+            if column_hint.is_some()
+                && row.member_count() == 1
+                && row
+                    .primary_process()
+                    .and_then(|p| p.subprocess.as_deref())
+                    .is_some_and(|sub| !sub.work_units.is_empty())
+            {
+                return None;
+            }
             return Some(self.name_width(Name::of(row, &contents.values.leaks), system, cx));
         }
         let spec = match column_hint.filter(|&col| col > 0) {

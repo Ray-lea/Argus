@@ -1975,7 +1975,6 @@ impl Desktop {
                     .child(self.text_field(
                         &search_input,
                         widgets::input(&search_input),
-                        widgets::Field::Boxed,
                         label("hardware.devices.search").into(),
                         true,
                         window,

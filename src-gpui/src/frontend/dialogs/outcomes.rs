@@ -198,6 +198,9 @@ impl Desktop {
                     self.recheck_lockers(window, cx);
                 }
             }
+            PendingCommand::Unit("set_tray") if meta.tray_hidden => {
+                self.notify_toast_for(ToastKind::Info, label("components.tray.hide.toast"), 4500)
+            }
             PendingCommand::Unit("set_theme") => {
                 let saved = self.host.settings().get();
                 self.set_theme(crate::platform::is_dark(saved.theme), window, cx);

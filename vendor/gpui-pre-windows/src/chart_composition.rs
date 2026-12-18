@@ -289,6 +289,7 @@ fn standard_sdr_window(hwnd: HWND) -> bool {
 }
 
 struct Tree {
+    _layer_count: crate::memory_stats::Layers,
     key: FrameKey,
     layers: Vec<Layer>,
     visuals: Skeleton,
@@ -3213,6 +3214,7 @@ impl DirectXRenderer {
         charts.flat_since = None;
         charts.admission("installed", tree_bytes, budget);
         charts.tree = Some(Tree {
+            _layer_count: crate::memory_stats::Layers::new(layers.len()),
             key,
             layers,
             visuals: skeleton,

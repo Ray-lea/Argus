@@ -67,6 +67,7 @@ mod util;
 pub mod volumes;
 pub mod watch;
 mod webview;
+pub mod work_units;
 
 #[cfg(windows)]
 pub use collector::Collector;
@@ -79,3 +80,4 @@ pub use meta::MetaStore;
 pub use process::{ExtraCounters, ProcessExtra, ProcessRow};
 pub use system::SystemStats;
 pub use webview::{WebViewInfo, WebViewRole};
+pub use work_units::{SubprocessInfo, SubprocessRole, WorkUnit};

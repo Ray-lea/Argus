@@ -188,7 +188,7 @@ impl Desktop {
                             .flatten();
                         row.members().map(|p| p.pid).chain(owner)
                     }).collect::<std::collections::BTreeSet<_>>()},
-                "processTree":{"view":self.process.view,"visibleRows":self.process.rows.len(),"visibleChildren":self.process.rows.iter().filter(|row|row.depth > 0).count(),"expandedParents":self.process.rows.iter().filter(|row|row.section.is_none() && row.expandable && row.expanded).count(),"searching":!self.process.query.trim().is_empty(),"titles":self.process.rows.iter().map(|row|row.title.as_str()).collect::<Vec<_>>(),"heldOrder":self.table_chrome.held_order,"selectedInView":self.selected_row_in_view(cx)},
+                "processTree":{"view":self.process.view,"visibleRows":self.process.rows.len(),"visibleChildren":self.process.rows.iter().filter(|row|row.depth > 0).count(),"expandedParents":self.process.rows.iter().filter(|row|row.section.is_none() && row.expandable && row.expanded).count(),"searching":self.process.searching(),"titles":self.process.rows.iter().map(|row|row.title.as_str()).collect::<Vec<_>>(),"heldOrder":self.table_chrome.held_order,"selectedInView":self.selected_row_in_view(cx)},
                 "selectedRow":self.process.rows.iter().find(|row|self.process.selected.get(&self.nav.page)==Some(&row.key)).map(|row|row.title.as_str()),
                 "animations":{"ui":!cx.reduce_motion(),"window":crate::window_motion::enabled(),"charts":format!("{:?}",self.charts.clock.borrow().mode)},
                 "cpuTemperatureHistory":{"recentSamples":temperature.len().min(60),"recentMissing":temperature.iter().rev().take(60).filter(|(_,value)|value.is_none()).count(),"last":temperature.last().and_then(|(_,value)|*value)},

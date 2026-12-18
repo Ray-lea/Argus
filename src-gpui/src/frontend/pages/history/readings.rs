@@ -2,6 +2,7 @@
 //! axis, and which recorded channels it is drawn from. The base readings are
 //! always there; the rest come from what was recorded (`history_channels`).
 use super::series::{Part, Points, nice_top};
+use super::tip::TipList;
 use crate::frontend::charts;
 use crate::frontend::theme::{self, Palette, label};
 use crate::frontend::units::{ByteUnit, GIGA, KILO, MEGA, TERA};
@@ -106,8 +107,11 @@ pub(super) struct Reading {
     pub(super) total: Option<String>,
     /// Only the privileged service reads it.
     pub(super) service: bool,
-    /// The per-process value the table's trend column follows for it.
-    pub(super) process: Option<&'static str>,
+    /// The breakdown available in a frame or a range table.
+    pub(super) tip: TipList,
+    /// The table labels its trend separately, so it can show a related metric
+    /// even when the lane has no per-process breakdown.
+    pub(super) trend: &'static str,
     /// An adapter's utilization where the history has two or more adapters:
     /// its id (`gpu.<id>.util`), by which the tooltip ranks the processes'
     /// use of that adapter rather than of any.
@@ -153,7 +157,8 @@ impl Reading {
             peak: None,
             total: None,
             service: false,
-            process: None,
+            tip: TipList::Nothing,
+            trend: "cpu",
             adapter: None,
             recorded: false,
             device: None,
@@ -172,12 +177,25 @@ impl Reading {
         self
     }
     fn process(mut self, key: &'static str) -> Self {
-        self.process = Some(key);
+        self.tip = TipList::Processes(key);
+        self.trend(key)
+    }
+    fn trend(mut self, key: &'static str) -> Self {
+        self.trend = key;
         self
     }
     fn total(mut self, key: &str) -> Self {
         self.total = Some(key.into());
         self
+    }
+
+    /// A dashed curve needs the same metric as the lane. Dedicated memory
+    /// has per-process peaks, but the GPU trend is utilization in percent.
+    pub(super) fn process_curve(&self) -> Option<&'static str> {
+        match self.tip {
+            TipList::Processes(key) if key == self.trend => Some(key),
+            _ => None,
+        }
     }
 
     pub(super) fn is_pair(&self) -> bool {
@@ -516,8 +534,7 @@ pub(super) fn catalogue(
         ("cpuTemp", p.temperature, Unit::Celsius, Axis::Temperature),
         ("cpuVoltage", p.cpu_e, Unit::Volts, Axis::Voltage),
     ] {
-        let mut reading =
-            Reading::new(key, short(key), long(key), Group::Cpu, color, unit, axis).process("cpu");
+        let mut reading = Reading::new(key, short(key), long(key), Group::Cpu, color, unit, axis);
         reading.service = matches!(key, "cpuTemp" | "cpuVoltage") || service(key);
         reading.recorded = has(key);
         out.push(reading);
@@ -575,9 +592,25 @@ pub(super) fn catalogue(
                 Axis::Auto
             },
         )
-        .process("mem");
+        .trend("mem");
         reading.total = total.map(str::to_owned);
         reading.recorded = has(key);
+        out.push(reading);
+    }
+    // Few memory modules report a temperature, and only to the service.
+    if has("memoryTemp") {
+        let mut reading = Reading::new(
+            "memoryTemp",
+            short("memoryTemp"),
+            long("memoryTemp"),
+            Group::Memory,
+            p.temperature,
+            Unit::Celsius,
+            Axis::Temperature,
+        )
+        .trend("mem");
+        reading.service = true;
+        reading.recorded = true;
         out.push(reading);
     }
 
@@ -626,7 +659,7 @@ pub(super) fn catalogue(
                 &key("write"),
                 ("history.part.read", "history.part.write"),
             )
-            .process("disk")
+            .trend("disk")
             .of_device(&name, "diskOf");
             pair.recorded = true;
             out.push(pair);
@@ -715,7 +748,7 @@ pub(super) fn catalogue(
             &format!("nic.{id}.send"),
             ("history.part.receive", "history.part.send"),
         )
-        .process("net")
+        .trend("net")
         .of_device(&name, "nicOf");
         pair.recorded = true;
         out.push(pair);
@@ -792,6 +825,22 @@ pub(super) fn catalogue(
                 None,
             ),
             (
+                "hotspot",
+                "history.device.gpuHotspot",
+                Unit::Celsius,
+                Axis::Temperature,
+                p.temperature,
+                None,
+            ),
+            (
+                "memoryTemp",
+                "history.device.gpuMemoryTemp",
+                Unit::Celsius,
+                Axis::Temperature,
+                p.temperature,
+                None,
+            ),
+            (
                 "power",
                 "history.device.gpuPower",
                 Unit::Watts,
@@ -836,10 +885,18 @@ pub(super) fn catalogue(
                 unit,
                 axis,
             )
-            .process("gpu")
+            .trend("gpu")
             .of_device(&device, text.trim_start_matches("history.device."));
             reading.total = total.map(key);
-            reading.adapter = (part == "util" && gpus.len() > 1).then(|| id.to_owned());
+            match part {
+                "util" => {
+                    reading.tip = TipList::Processes("gpu");
+                    reading.adapter = (gpus.len() > 1).then(|| id.to_owned());
+                }
+                // Process memory is recorded across all adapters, without a split.
+                "dedicated" => reading.tip = TipList::Processes("gpuMem"),
+                _ => {}
+            }
             reading.recorded = true;
             out.push(reading);
         }
@@ -897,6 +954,9 @@ pub(super) fn catalogue(
             Unit::Count,
             Axis::Count,
         );
+        if key == "processes" {
+            reading.tip = TipList::Programs;
+        }
         reading.recorded = has(key);
         out.push(reading);
     }

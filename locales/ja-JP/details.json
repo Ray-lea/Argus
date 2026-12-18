@@ -45,6 +45,7 @@
     "open": "PID {pid} の詳細を表示"
   },
   "services": "実行中のサービス（{count}）",
+  "tasks": "タスク（{count}）",
   "section": {
     "process": "プロセス",
     "resources": "リソース",

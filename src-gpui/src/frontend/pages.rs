@@ -56,8 +56,7 @@ impl Desktop {
                 // with once that row is no longer selected: selecting it
                 // again later keeps the pane hidden.
                 if self.process.details_peek.is_some()
-                    && self.process.selected.get(&Page::Processes)
-                        != self.process.details_peek.as_ref()
+                    && self.details_target() != self.process.details_peek.as_deref()
                 {
                     self.process.details_peek = None;
                 }
@@ -71,6 +70,10 @@ impl Desktop {
                     target,
                     if dragging {
                         gpui_kit::base::motion::Transition::new(Duration::ZERO)
+                    } else if target == px(0.) && self.process.details_hold.is_some() {
+                        // Move on the first frame, gently enough for a second
+                        // press to reverse the same transition near its start.
+                        theme::fluent(220, details::close_progress)
                     } else {
                         theme::transition()
                     },
@@ -83,6 +86,14 @@ impl Desktop {
                 // both replay their last paint instead of laying out their rows
                 // again every frame, and settle at the end.
                 let sliding = (width - target).abs() > px(0.01);
+                // Keep the same visual offset through an in-flight reversal.
+                if !sliding
+                    || width <= px(0.5)
+                    || (target > px(0.)
+                        && self.process_focus() != self.process.closing_details.as_deref())
+                {
+                    self.process.closing_details = None;
+                }
                 let (reserved, hidden) = if sliding {
                     (px(0.), width)
                 } else {
@@ -90,7 +101,13 @@ impl Desktop {
                 };
                 let details = (width > px(0.5)).then(|| {
                     (
-                        div().w(width).h_full().flex_shrink_0(),
+                        div()
+                            .w(width)
+                            .h_full()
+                            .flex_shrink_0()
+                            .when(self.process.closing_details.is_some(), |d| {
+                                d.border_l_1().border_color(self.nav.palette.stroke)
+                            }),
                         self.details_pane(width, window, cx),
                     )
                 });
@@ -111,7 +128,7 @@ impl Desktop {
                     .table_scrollbar(cx)
                     .map(|bar| super::shift::shifted(bar, point(-hidden, px(0.)), 1.));
                 // A search narrows the list: an accent ring around it says so at a glance.
-                let filtered = !self.process.query.trim().is_empty();
+                let filtered = self.process.searching();
                 let accent = self.nav.palette.accent;
                 div()
                     .relative()
@@ -540,6 +557,12 @@ impl Desktop {
                 cx.notify();
                 return;
             }
+            argus_view_logic::featured::ONLY | argus_view_logic::featured::PREFERENCE => {
+                self.prefs.set(key, value);
+                self.rebuild_rows(false, cx);
+                cx.notify();
+                return;
+            }
             tables::HOLD_ORDER => {
                 self.prefs.set(key, value.as_bool().unwrap_or(true));
                 // Turned off under the pointer: the rows re-sort at once.
@@ -732,6 +755,13 @@ impl Desktop {
             self.prefs
                 .set(visibility::preference(Page::Processes), false);
         }
+        // Likewise a process the featured filter leaves out.
+        if self
+            .featured_filter()
+            .is_some_and(|featured| !featured.features(process))
+        {
+            self.prefs.set(argus_view_logic::featured::ONLY, false);
+        }
         self.process.query.clear();
         self.process
             .search
@@ -766,12 +796,28 @@ impl Desktop {
                 child = next;
             }
         }
-        // The category of the row it is listed in: its app's, in the apps view.
+        // The category of the row it is listed in: its app's, in the apps view,
+        // from the members the list shows (as `process_rows` files the row).
         let section = match self.snapshot.as_deref() {
             Some(snapshot) if self.process.view == ProcessView::Apps => {
                 let keys = model::AppKeys::of(&snapshot.processes);
                 let (key, _) = model::split_scope(&app);
-                model::SectionKind::of(keys.members(&snapshot.processes, key))
+                let rules = self.visibility_rules(Page::Processes);
+                let featured = self.featured_filter();
+                let shown: Vec<&argus_core::ProcessRow> = keys
+                    .members(&snapshot.processes, key)
+                    .filter(|p| {
+                        rules.as_ref().is_none_or(|rules| !rules.hides_process(p))
+                            && featured
+                                .as_ref()
+                                .is_none_or(|featured| featured.features(p))
+                    })
+                    .collect();
+                if shown.is_empty() {
+                    model::SectionKind::of([process])
+                } else {
+                    model::SectionKind::of(shown)
+                }
             }
             _ => model::SectionKind::of([process]),
         };
@@ -782,7 +828,6 @@ impl Desktop {
         );
         self.rebuild_rows(false, cx);
         self.reveal_details(&identity);
-        self.process.last_select = None;
         self.act(FrontendAction::Select(identity.clone()), window, cx);
         // In the middle of the list, clear of the headings held at its top;
         // a row that shows already stays where it is.

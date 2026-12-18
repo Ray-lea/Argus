@@ -165,8 +165,8 @@ pub fn set_history_options(
     Ok(settings_view(app))
 }
 
-/// Changes the history folder; the answer tells what the folder given up
-/// kept (`SettingsView::history_left_behind`).
+/// Attaches any leftovers to [`SettingsView::history_left_behind`]. See
+/// [`app_commands::history_move`].
 pub fn history_move(app: &Host, dir: String, move_records: bool) -> Result<SettingsView, String> {
     let location = app.history_dir();
     let left_behind = app_commands::history_move(

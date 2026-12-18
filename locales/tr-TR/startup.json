@@ -55,7 +55,6 @@
     }
   },
   "blocked": {
-    "managed": "Bu uygulama, bu başlangıç görevinde elle değişiklik yapılmasına izin vermiyor.",
     "unavailable": "Bu başlangıç görevinin durumu okunamadı. Hiçbir değişiklik yapılmadı."
   },
   "stateUnavailable": "Kullanılamıyor",

@@ -35,6 +35,8 @@ product_icons! {
     "GlobeIcon" | "LanguageIcon" => Globe,
     "HistoryIcon" | "DataIcon" => RotateCcwClock,
     "SettingsIcon" => Settings,
+    "AdvancedIcon" => Settings2,
+    "AddRuleIcon" => ListPlus,
     "MenuIcon" => Menu,
     "CrosshairIcon" => Crosshair,
     "MoreIcon" => Ellipsis,

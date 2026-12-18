@@ -2,7 +2,7 @@
 
 本页是 Argus 全部文档的索引。初次使用从[快速入门](start/quick-start.md)开始；日常操作见[使用指南](guide/README.md)，参与开发见[开发指南](development/README.md)。
 
-项目介绍与下载指引：[简体中文](../README.md) · [繁體中文](../readme/README.zh-TW.md) · [English](../readme/README.en.md) · [Español](../readme/README.es.md) · [Deutsch](../readme/README.de.md) · [日本語](../readme/README.ja.md) · [한국어](../readme/README.ko.md) · [Français](../readme/README.fr.md) · [Русский](../readme/README.ru.md) · [Türkçe](../readme/README.tr.md) · [Português (Brasil)](../readme/README.pt-BR.md)。英文文档见 [English Documentation](../docs-en/README.md)。
+项目介绍与下载指引见根目录 [README](../README.md)（顶部可切换其他语言）；英文文档见 [English Documentation](../docs-en/README.md)。
 
 ## 入门
 
@@ -15,14 +15,14 @@
 
 - [界面与操作](guide/README.md)：窗口布局、页面一览、跨页面的操作、键盘与权限
 - [进程](guide/processes.md)：视图、分组、列、详细信息与进程操作
-- [性能](guide/performance.md)：各设备的曲线、读数与磁盘详情
+- [性能](guide/performance.md)：各设备的曲线、读数，以及内存、磁盘与 GPU 详情
 - [硬件中心](guide/hardware-center.md)：主板概览、硬件自检、设备与驱动管理、空间清理与已安装应用
 - [服务与启动项](guide/services.md)：服务与启动项的管理、列宽与删除
 - [连接](guide/connections.md)：TCP 与 UDP 端点、断开连接与按应用分组
 - [历史](guide/history.md)：记录内容、图表操作、保存位置与观察进程
 - [任务时间轨](guide/tasks.md)：多程序任务归组、阶段、资源累计与能耗口径
 - [常驻、托盘与快捷键](guide/resident-mode.md)：托盘、悬停卡片、桌面监控与任务栏监控
-- [设置](guide/settings.md)：设置页的布局与通用行为
+- [设置](guide/settings.md)：设置页的布局、搜索、通用行为与配置的导入导出
   - [语言与外观](guide/settings/appearance.md)：界面语言、区域格式、主题、导航栏、界面缩放与进程页的显示
   - [启动与后台](guide/settings/startup.md)：登录时启动、默认页面、托盘与组件入口
   - [快捷键](guide/settings/shortcuts.md)：全局快捷键的更改与停用、组合键规则与冲突提示

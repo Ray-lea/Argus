@@ -11,6 +11,16 @@ use crate::hotkey::HotkeyError;
 const HOTKEY_IDLE_MS: u64 = 15_000;
 const HOTKEY_QUIET_MS: u64 = 1_500;
 const HOTKEY_DONE_MS: u64 = 1_600;
+const HOTKEY_ADVISORY_DONE_MS: u64 = 4_500;
+
+/// Warnings that only advise on key behavior (NumLock or screenshot clash)
+/// without warranting a blocking confirmation before saving.
+fn advisory_only(warnings: &[&str]) -> bool {
+    !warnings.is_empty()
+        && warnings
+            .iter()
+            .all(|w| matches!(*w, "numpad" | "printScreen"))
+}
 
 impl Desktop {
     // ---- Hotkey card ------------------------------------------------------------
@@ -88,8 +98,12 @@ impl Desktop {
             ),
             _ => None,
         };
-        let confirming =
-            mode == HotkeyMode::Confirm || (mode == HotkeyMode::Saving && warning.is_some());
+        let advisory = matches!(
+            &card.message,
+            Some(HotkeyMessage::Warning(warnings, _)) if advisory_only(warnings)
+        );
+        let confirming = mode == HotkeyMode::Confirm
+            || (mode == HotkeyMode::Saving && warning.is_some() && !advisory);
         let failed = enabled
             && matches!(
                 settings.hotkey_error,
@@ -115,14 +129,7 @@ impl Desktop {
                     .min_w_0()
                     .flex()
                     .flex_col()
-                    .child(label("settings.hotkey.title"))
-                    .child(
-                        div()
-                            .mt(px(2.))
-                            .text_size(theme::font(12.))
-                            .text_color(p.muted)
-                            .child(label("settings.hotkey.desc")),
-                    ),
+                    .child(label("settings.hotkey.title")),
             )
             .child(
                 div()
@@ -381,13 +388,7 @@ impl Desktop {
                 .into_any_element(),
             None => card.into_any_element(),
         };
-        SectionCard::new(
-            element,
-            [
-                label("settings.hotkey.title"),
-                label("settings.hotkey.desc"),
-            ],
-        )
+        SectionCard::new(element, [label("settings.hotkey.title")])
     }
 
     pub(in crate::frontend) fn begin_hotkey(
@@ -472,7 +473,14 @@ impl Desktop {
         card.mode = HotkeyMode::Idle;
         card.recording = recorder::Recording::default();
         card.candidate.clear();
-        card.message = None;
+        let keep_advisory = !off
+            && matches!(
+                &card.message,
+                Some(HotkeyMessage::Warning(warnings, _)) if advisory_only(warnings)
+            );
+        if !keep_advisory {
+            card.message = None;
+        }
         card.last_key = None;
         card.done = Some((off, hotkey, Instant::now()));
         if !off {
@@ -513,6 +521,11 @@ impl Desktop {
         match recorder::judge(&hotkey) {
             Verdict::Block(issue) => {
                 self.overlay.hotkey.message = Some(HotkeyMessage::Issue(issue, hotkey));
+            }
+            Verdict::Warn(warnings) if advisory_only(&warnings) => {
+                self.overlay.hotkey.message =
+                    Some(HotkeyMessage::Warning(warnings, hotkey.clone()));
+                self.save_hotkey(hotkey, window, cx);
             }
             Verdict::Warn(warnings) => {
                 let card = &mut self.overlay.hotkey;
@@ -651,7 +664,8 @@ impl Desktop {
     }
 
     /// The card's timers: 15 s without keys ends a recording; modifiers held
-    /// for 1.5 s say the key may be taken; a saved message goes after 1.6 s.
+    /// for 1.5 s say the key may be taken; a saved message goes after 1.6 s, or
+    /// 4.5 s when it carries advice about the key.
     pub(in crate::frontend) fn tick_hotkey(
         &mut self,
         window: &mut Window,
@@ -678,12 +692,26 @@ impl Desktop {
             card.quiet_since = None;
             changed = true;
         }
+        let done_ms = if matches!(
+            &card.message,
+            Some(HotkeyMessage::Warning(warnings, _)) if advisory_only(warnings)
+        ) {
+            HOTKEY_ADVISORY_DONE_MS
+        } else {
+            HOTKEY_DONE_MS
+        };
         if card
             .done
             .as_ref()
-            .is_some_and(|(_, _, at)| at.elapsed() > Duration::from_millis(HOTKEY_DONE_MS))
+            .is_some_and(|(_, _, at)| at.elapsed() > Duration::from_millis(done_ms))
         {
             card.done = None;
+            if matches!(
+                &card.message,
+                Some(HotkeyMessage::Warning(warnings, _)) if advisory_only(warnings)
+            ) {
+                card.message = None;
+            }
             changed = true;
         }
         if card

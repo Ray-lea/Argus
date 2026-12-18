@@ -255,6 +255,24 @@ pub enum WatchError {
 type SharedWatch = Arc<RwLock<Option<program::WatchSnapshot>>>;
 static ACTIVE: LazyLock<ArcSwap<HashMap<PathBuf, SharedWatch>>> = LazyLock::new(Default::default);
 
+pub fn memory() -> Option<[crate::diagnostics::memory::Estimate; 2]> {
+    use crate::diagnostics::memory::Estimate;
+    let mut entries = Estimate::default();
+    let mut recent = Estimate::default();
+    for watch in ACTIVE.load().values() {
+        // Release the read lock before examining the immutable shared chunks.
+        let snapshot = watch.try_read().ok()?.clone();
+        if let Some(snapshot) = snapshot {
+            entries += snapshot.entries.memory();
+            recent.bytes += Estimate::map(&snapshot.recent).bytes;
+            for run in snapshot.recent.values() {
+                recent += run.memory();
+            }
+        }
+    }
+    Some([entries, recent])
+}
+
 fn register_active(dir: PathBuf, shared: SharedWatch) {
     ACTIVE.rcu(|active| {
         let mut entries = (**active).clone();
@@ -286,6 +304,7 @@ pub struct WatchRecorder {
 
 impl Drop for WatchRecorder {
     fn drop(&mut self) {
+        crate::diagnostics::memory::WATCH_INSTANCES.clear();
         unregister_active(&self.dir, &self.shared);
         let old = self
             .shared
@@ -298,6 +317,11 @@ impl Drop for WatchRecorder {
 
 impl WatchRecorder {
     fn publish(&mut self) {
+        crate::diagnostics::memory::WATCH_INSTANCES.publish(
+            self.watch
+                .as_ref()
+                .map_or_else(Default::default, program::ProgramWatch::instance_memory),
+        );
         let (next, generation) = match &self.watch {
             Some(watch) => (Some(watch.snapshot()), Some(watch.snapshot_generation())),
             None => (None, None),

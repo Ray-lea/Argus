@@ -5,17 +5,13 @@
 //! comes back, with no button held.
 use super::App;
 use crate::{MouseMoveEvent, PlatformInput, Window};
-use std::sync::atomic::{AtomicU64, Ordering};
-
-/// How many internal drags have ended without a drop or a mouse up.
-static CANCELLED: AtomicU64 = AtomicU64::new(0);
 
 impl App {
-    /// How many internal drags have been cancelled so far: a view that sees
+    /// How many internal drags this app has cancelled so far: a view that sees
     /// the count change between taking an item and letting it go knows the
     /// drag was not dropped, and can put the item back.
     pub fn cancelled_drags(&self) -> u64 {
-        CANCELLED.load(Ordering::Relaxed)
+        self.cancelled_drags
     }
 
     /// Ends the internal drag before `event` is dispatched when it is a move
@@ -44,7 +40,7 @@ impl App {
             return;
         }
         if self.stop_active_drag(window) {
-            CANCELLED.fetch_add(1, Ordering::Relaxed);
+            self.cancelled_drags = self.cancelled_drags.wrapping_add(1);
         }
     }
 }

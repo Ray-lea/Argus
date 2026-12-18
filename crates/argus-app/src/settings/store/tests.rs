@@ -247,7 +247,8 @@ fn a_file_unread_at_start_is_not_written_in_that_run() {
     assert_eq!((now.onboarding, now.theme), (0, Theme::Dark));
     assert!(!now.whats_new);
     assert_eq!(std::fs::read(&path).unwrap(), before);
-    assert!(!path.with_extension("json.partial").exists());
+    // No temporary file is left behind.
+    assert_eq!(std::fs::read_dir(&directory).unwrap().count(), 1);
     std::fs::remove_dir_all(directory).unwrap();
 }
 

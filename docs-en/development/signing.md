@@ -62,7 +62,7 @@ The production certificate is issued to SignPath Foundation and made available t
 
 Only integrate the verified pipeline into the release workflow with the `release-signing` policy after approval to use the production certificate.
 
-Windows Authenticode identifies the executable's publisher, while Minisign lets the Argus client verify update installers and release notes. The production pipeline completes Authenticode signing first, then generates Minisign signatures and download hashes for the final installer. Keep the client-trusted update public key intact. `verify_signed` in `src-gpui/src/update_signature.rs` must verify the signature-protected version number; for the rollout phases of post-quantum signatures, see [Post-Quantum Signatures](release.md#post-quantum-signatures).
+Windows Authenticode identifies the executable's publisher, while Minisign and ML-DSA let the Argus client verify update installers and release notes. The production pipeline completes Authenticode signing first, then generates update signatures and download hashes for the final installer; for signature verification and post-quantum signature constraints, see [Update Signing Keys](release.md#update-signing-keys).
 
 ### Foundation Requirements
 

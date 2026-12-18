@@ -52,6 +52,11 @@ impl Desktop {
                 for (pointer, value) in set {
                     if let Some(slot) = raw.pointer_mut(pointer) {
                         *slot = value.clone();
+                    } else if let Some((parent, key)) = pointer.rsplit_once('/')
+                        && let Some(serde_json::Value::Object(parent)) = raw.pointer_mut(parent)
+                    {
+                        // A field a sample leaves out while it is unknown.
+                        parent.insert(key.to_owned(), value.clone());
                     }
                 }
             }

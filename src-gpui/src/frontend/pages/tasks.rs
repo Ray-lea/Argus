@@ -1100,7 +1100,6 @@ impl Desktop {
                     .child(div().w(px(300.)).child(self.text_field(
                         &input,
                         widgets::input(&input),
-                        widgets::Field::Boxed,
                         label("tasksTimeline.programPlaceholder").into(),
                         true,
                         window,
@@ -3331,7 +3330,6 @@ impl Desktop {
                         .child(self.text_field(
                             &input,
                             widgets::input(&input),
-                            widgets::Field::Boxed,
                             label("tasksTimeline.rangeInputPlaceholder").into(),
                             true,
                             window,

@@ -454,6 +454,7 @@ impl WindowsPlatform {
     /// Creates the DirectX devices that windows draw with, and starts vsync.
     fn attach_gpu(&self) -> Result<()> {
         let devices = DirectXDevices::new().context("Creating DirectX devices")?;
+        crate::memory_stats::adapter(&devices);
         crate::ui_activity::mark(crate::ui_activity::Milestone::DeviceReady);
         *self.inner.state.directx_devices.borrow_mut() = Some(devices);
         self.begin_vsync_thread();
@@ -469,6 +470,7 @@ impl WindowsPlatform {
         if current.is_none() {
             return;
         }
+        crate::memory_stats::adapter(&devices);
         *current = Some(devices);
         drop(current);
         self.invalidate_devices.store(true, Ordering::Release);
@@ -515,6 +517,7 @@ impl WindowsPlatform {
                 let mut next_recovery_at: Option<std::time::Instant> = None;
                 let mut recovery_failures: u32 = 0;
                 let mut busy_retries: u32 = 0;
+                let mut recovery = crate::memory_stats::DeviceRecovery::default();
                 let mut last_recovery_error: Option<(Option<u32>, std::time::Instant)> = None;
                 loop {
                     if stop.load(Ordering::Acquire) {
@@ -523,8 +526,12 @@ impl WindowsPlatform {
                     if refresh_interval_dirty.swap(false, Ordering::AcqRel) {
                         vsync_provider.refresh_interval();
                     }
-                    let lost = frame_clock::device_needs_recovery(&invalidate_devices, || {
-                        check_device_lost(&directx_device.device)
+                    let needs_recovery = frame_clock::device_needs_recovery(&invalidate_devices, || {
+                        let lost = check_device_lost(&directx_device.device);
+                        if lost {
+                            recovery.lost();
+                        }
+                        lost
                     });
                     // The application asked for another graphics adapter or
                     // software rendering (`gpui::set_windows_graphics_request`):
@@ -538,13 +545,13 @@ impl WindowsPlatform {
                         busy_retries = 0;
                     }
                     let switched = directx_device.request != requested;
-                    if lost || switched {
+                    if needs_recovery || switched {
                         if !request_changed
                             && let Some(until) = next_recovery_at
                             && let Some(rem) =
                                 until.checked_duration_since(std::time::Instant::now())
                         {
-                            if lost {
+                            if needs_recovery {
                                 invalidate_devices.store(true, Ordering::Release);
                             }
                             let retry_epoch = frame_wake.epoch();
@@ -560,11 +567,13 @@ impl WindowsPlatform {
                             platform_window.as_raw(),
                             validation_number,
                             &all_windows,
-                            lost,
+                            needs_recovery,
                             verbose_log,
                             &stop,
                         ) {
                             RecoveryOutcome::Recovered => {
+                                crate::memory_stats::adapter(&directx_device);
+                                recovery.recovered();
                                 next_recovery_at = None;
                                 recovery_failures = 0;
                                 busy_retries = 0;
@@ -581,7 +590,7 @@ impl WindowsPlatform {
                                 );
                                 busy_retries = busy_retries.saturating_add(1);
                                 next_recovery_at = Some(std::time::Instant::now() + delay);
-                                if lost {
+                                if needs_recovery {
                                     invalidate_devices.store(true, Ordering::Release);
                                 }
                                 let retry_epoch = frame_wake.epoch();
@@ -616,7 +625,7 @@ impl WindowsPlatform {
                                     );
                                 }
                                 log::error!("DirectX device recovery failed: {err:#}");
-                                if lost {
+                                if needs_recovery {
                                     invalidate_devices.store(true, Ordering::Release);
                                 }
                                 let retry_epoch = frame_wake.epoch();
@@ -963,12 +972,15 @@ impl Platform for WindowsPlatform {
         })?;
         crate::ui_activity::mark(crate::ui_activity::Milestone::WindowCreated);
         let handle = window.get_raw_handle();
-        self.raw_window_handles.write().push(TrackedWindow {
+        let mut windows = self.raw_window_handles.write();
+        windows.push(TrackedWindow {
             handle: handle.into(),
             frame_signal: window.state.frame_signal.clone(),
             frame_demand: window.state.frame_demand.clone(),
             presentable: Arc::new(AtomicBool::new(false)),
         });
+        crate::memory_stats::windows(windows.len());
+        drop(windows);
         if let Some(devices) = replaced {
             self.adopt_replacement_devices(devices);
         }
@@ -1559,6 +1571,7 @@ impl WindowsPlatformInner {
             return false;
         };
         lock.remove(index);
+        crate::memory_stats::windows(lock.len());
 
         lock.is_empty()
     }

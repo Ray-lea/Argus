@@ -79,6 +79,7 @@ impl Desktop {
                 value.as_str().unwrap_or_default(),
             )),
             pages::performance::rail::HIDE => FrontendAction::SetDeviceHidden(value),
+            pages::performance::rail::HIDE_NAME => FrontendAction::SetDeviceNameHidden(value),
             pages::performance::rail::RESTORE => FrontendAction::RestoreDevices,
             pages::performance::rail::DISK_ORDER => FrontendAction::SetDiskOrder(
                 pages::performance::rail::DiskOrder::parse(value.as_str().unwrap_or_default()),

@@ -92,10 +92,12 @@ jobs:
           cargo build --locked -p argus-update-signer
 
       # The update dialog shows only notes signed with the same key, bound to
-      # the version like the installer; the next step signs them.
+      # the version like the installer; the next step signs them:
+      # release-notes.json for the manifest earlier copies read, and a file
+      # per language that 0.9.0 and later download.
       - name: Release notes
         if: matrix.arch == 'x64'
-        run: node scripts/release.mjs release-notes "$VERSION" release-notes.json
+        run: node scripts/release.mjs release-notes "$VERSION" notes
 
       # The keys reach the signer built above and nothing else. With
       # ARGUS_PQ_SIGNING_KEY set it also writes the ML-DSA signature (.pqsig),
@@ -108,7 +110,7 @@ jobs:
         run: |
           target/debug/argus-update-signer.exe "$VERSION" "target/release/bundle/nsis/Argus_${VERSION}_${{ matrix.arch }}-setup.exe"
           if [[ "${{ matrix.arch }}" == "x64" ]]; then
-            target/debug/argus-update-signer.exe "$VERSION" release-notes.json
+            target/debug/argus-update-signer.exe "$VERSION" notes/*.json
           fi
 
       # A secret that does not match the public key would ship an update that
@@ -118,7 +120,9 @@ jobs:
           setup="target/release/bundle/nsis/Argus_${VERSION}_${{ matrix.arch }}-setup.exe"
           node scripts/release.mjs check-signature "$VERSION" "$setup" "$setup.sig"
           if [[ "${{ matrix.arch }}" == "x64" ]]; then
-            node scripts/release.mjs check-signature "$VERSION" release-notes.json release-notes.json.sig
+            for notes in notes/*.json; do
+              node scripts/release.mjs check-signature "$VERSION" "$notes" "$notes.sig"
+            done
           fi
 
       # PowerShell, not bash: Git Bash rewrites /S and /D=... into paths.
@@ -173,8 +177,8 @@ jobs:
           if [[ -f "$setup.pqsig" ]]; then cp "$setup.pqsig" staged/; fi
           cp target/release/argus.exe "staged/Argus_${VERSION}_${{ matrix.arch }}.exe"
           if [[ "${{ matrix.arch }}" == "x64" ]]; then
-            cp release-notes.json release-notes.json.sig staged/
-            if [[ -f release-notes.json.pqsig ]]; then cp release-notes.json.pqsig staged/; fi
+            mkdir staged/notes
+            cp notes/* staged/notes/
           fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -213,16 +217,28 @@ jobs:
           arm64_setup="incoming/arm64/Argus_${VERSION}_arm64-setup.exe"
           node scripts/release.mjs check-signature "$VERSION" "$x64_setup" "$x64_setup.sig"
           node scripts/release.mjs check-signature "$VERSION" "$arm64_setup" "$arm64_setup.sig"
-          node scripts/release.mjs check-signature "$VERSION" incoming/x64/release-notes.json incoming/x64/release-notes.json.sig
+          notes=incoming/x64/notes
+          for file in "$notes"/*.json; do
+            node scripts/release.mjs check-signature "$VERSION" "$file" "$file.sig"
+          done
           cp "$x64_setup" "incoming/x64/Argus_${VERSION}_x64.exe" publication/assets/
           cp "$arm64_setup" "incoming/arm64/Argus_${VERSION}_arm64.exe" publication/assets/
+          # Each language's notes with their signatures, which 0.9.0 and later
+          # download from the release (release-notes.<locale>.json).
+          node scripts/release.mjs notes-envelopes "$VERSION" "$notes" publication/assets
           (cd publication/assets && sha256sum -- * > SHA256SUMS.txt && cat SHA256SUMS.txt)
           # Update manifests; the beta channel also offers stable releases.
+          # manifest.json (latest.json, beta.json) carries the notes for the
+          # copies before 0.9.0; manifest-v2.json lists the files by language.
           node scripts/release.mjs manifest "$VERSION" \
             "$x64_setup" "$x64_setup.sig" \
             --arm64 "$arm64_setup" "$arm64_setup.sig" \
-            incoming/x64/release-notes.json incoming/x64/release-notes.json.sig > publication/manifest.json
-          cat publication/manifest.json
+            "$notes/release-notes.json" "$notes/release-notes.json.sig" > publication/manifest.json
+          node scripts/release.mjs manifest "$VERSION" \
+            "$x64_setup" "$x64_setup.sig" \
+            --arm64 "$arm64_setup" "$arm64_setup.sig" \
+            --split-notes "$notes" > publication/manifest-v2.json
+          cat publication/manifest-v2.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-publication
@@ -264,7 +280,7 @@ jobs:
           name: release-publication
           path: publication
       - name: The new and the published updaters accept the release
-        run: node scripts/update-acceptance.mjs "$VERSION" "${{ matrix.arch }}" publication/manifest.json publication/assets
+        run: node scripts/update-acceptance.mjs "$VERSION" "${{ matrix.arch }}" publication/manifest.json publication/assets --split publication/manifest-v2.json
 
   publish:
     name: Publish release
@@ -296,6 +312,7 @@ jobs:
           gh run download "$GITHUB_RUN_ID" -n release-publication -D publication
           mv publication/assets assets
           mv publication/manifest.json manifest.json
+          mv publication/manifest-v2.json manifest-v2.json
 
       - name: Publish release
         env:
@@ -313,10 +330,13 @@ jobs:
               --title "Argus $GITHUB_REF_NAME" --notes-file notes.md
             # Both channels read their manifest from the latest stable release.
             node scripts/publish-beta.mjs manifest.json
+            node scripts/publish-beta.mjs manifest-v2.json beta-v2.json
           else
             cp manifest.json latest.json
             cp manifest.json beta.json
-            gh release create "$GITHUB_REF_NAME" assets/* latest.json beta.json --verify-tag \
+            cp manifest-v2.json latest-v2.json
+            cp manifest-v2.json beta-v2.json
+            gh release create "$GITHUB_REF_NAME" assets/* latest.json beta.json latest-v2.json beta-v2.json --verify-tag \
               --title "Argus $GITHUB_REF_NAME" --notes-file notes.md
           fi
 

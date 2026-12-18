@@ -31,7 +31,7 @@
   "ArgusUninstalledText": "O Argus foi removido deste PC.",
   "appRunningOkKill": "{product} está em execução.\nClique em OK para encerrá-lo.",
   "failedToKillApp": "Não foi possível encerrar {product}. Feche-o e tente novamente.",
-  "silentDowngrades": "O downgrade está desativado neste instalador. A instalação silenciosa não pode continuar; use o instalador gráfico.\n",
+  "silentDowngrades": "O downgrade não é suportado. Para instalar uma versão anterior, desinstale a versão atual primeiro.\n",
   "ArgusServiceUpdating": "Atualizando o serviço privilegiado do Argus…",
   "ArgusDisableAdmin": "Desative “Executar como administrador” nas Configurações do Argus antes de desinstalar.",
   "ArgusRemoveService": "O serviço privilegiado do Argus está instalado. Deseja desinstalá-lo também?\n\nA desinstalação do serviço requer permissão de administrador e restaura o Gerenciador de Tarefas do Windows primeiro. Escolha Não para manter o serviço; ele continuará iniciando com o Windows.",

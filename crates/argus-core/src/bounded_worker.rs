@@ -68,7 +68,7 @@ struct Latest<Val> {
 }
 
 enum WorkerState {
-    InitInFlight,
+    Initializing { wait: bool },
     InitDelayed,
     Idle,
     InFlight,
@@ -214,9 +214,17 @@ impl<Req: Send + 'static, Val: Send + 'static> BoundedWorker<Req, Val> {
             spawned_at: Instant::now(),
             requests,
             replies,
-            state: WorkerState::InitInFlight,
+            state: WorkerState::Initializing { wait: true },
             latest: None,
         })
+    }
+
+    /// Let startup proceed while the provider opens. A ready provider
+    /// still gets the normal collection budget on its very first poll.
+    pub(crate) fn defer_init(&mut self) {
+        if let WorkerState::Initializing { wait } = &mut self.state {
+            *wait = false;
+        }
     }
 
     /// Starts or advances a background read without waiting. Call `finish_poll`
@@ -225,7 +233,7 @@ impl<Req: Send + 'static, Val: Send + 'static> BoundedWorker<Req, Val> {
     pub(crate) fn start_poll(&mut self, req: Req) {
         match self.state {
             WorkerState::Stopped | WorkerState::InFlight => {}
-            WorkerState::InitInFlight => match self.replies.try_recv() {
+            WorkerState::Initializing { .. } => match self.replies.try_recv() {
                 Ok(WorkerReply::Ready { elapsed }) => {
                     self.log_slow("init", elapsed);
                     self.dispatch(req, WorkerState::InFlight);
@@ -294,15 +302,19 @@ impl<Req: Send + 'static, Val: Send + 'static> BoundedWorker<Req, Val> {
         loop {
             match self.state {
                 WorkerState::Stopped => return None,
-                WorkerState::InitInFlight => {
-                    // Normal PDH initialization takes ~100-350 ms on the first
-                    // process query, most of which overlaps disk/GPU discovery.
-                    // Bound total elapsed init wait by `init_budget` from spawn
-                    // (at least `wait_budget` if spawn was long ago).
+                WorkerState::Initializing { wait } => {
+                    // A background open may span several polls. Keep the
+                    // original deadline and report a timeout only once.
                     let from_spawn = self.init_budget.saturating_sub(self.spawned_at.elapsed());
-                    let wait =
-                        from_spawn.max(self.wait_budget.saturating_sub(poll_started.elapsed()));
-                    match self.replies.recv_timeout(wait) {
+                    if !wait && !from_spawn.is_zero() {
+                        break;
+                    }
+                    let timeout = if wait {
+                        from_spawn.max(self.wait_budget.saturating_sub(poll_started.elapsed()))
+                    } else {
+                        Duration::ZERO
+                    };
+                    match self.replies.recv_timeout(timeout) {
                         Ok(WorkerReply::Ready { elapsed }) => {
                             self.log_slow("init", elapsed);
                             if let Some(make_req) = req_if_ready.take() {
@@ -497,6 +509,64 @@ mod tests {
             assert_eq!(value, Some(expected));
             assert!(started.elapsed() < Duration::from_millis(100));
         }
+    }
+
+    #[test]
+    fn a_background_init_skips_the_wait_and_collects_on_the_first_ready_poll() {
+        let (release, gate) = mpsc::channel();
+        let mut worker = BoundedWorker::spawn_with_limits(
+            "test-pdh-background",
+            "background",
+            Duration::from_secs(5),
+            Duration::from_secs(1),
+            Duration::from_secs(5),
+            move || gate.recv_timeout(Duration::from_secs(5)).ok(),
+            |_, req: u32| SampleOutcome::keep(Some(req)),
+        )
+        .unwrap();
+        worker.defer_init();
+        // The discarded baseline and the first snapshot need no PDH data.
+        for req in [1, 2] {
+            worker.start_poll(req);
+            assert!(worker.finish_poll(Instant::now(), || req).is_none());
+            assert!(matches!(
+                worker.state,
+                super::WorkerState::Initializing { wait: false }
+            ));
+        }
+        release.send(()).unwrap();
+        let start = Instant::now();
+        loop {
+            worker.start_poll(3);
+            if !matches!(worker.state, super::WorkerState::Initializing { .. }) {
+                break;
+            }
+            assert!(start.elapsed() < Duration::from_secs(3));
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert_eq!(*worker.finish_poll(Instant::now(), || 3).unwrap().value, 3);
+        worker.start_poll(4);
+        assert_eq!(*worker.finish_poll(Instant::now(), || 4).unwrap().value, 4);
+    }
+
+    #[test]
+    fn a_background_open_keeps_its_original_deadline() {
+        let (release, gate) = mpsc::channel();
+        let mut worker = BoundedWorker::spawn_with_limits(
+            "test-pdh-deadline",
+            "deadline",
+            Duration::ZERO,
+            Duration::from_secs(1),
+            Duration::from_secs(5),
+            move || gate.recv_timeout(Duration::from_secs(3)).ok(),
+            |_, ()| SampleOutcome::keep(Some(())),
+        )
+        .unwrap();
+        worker.defer_init();
+        worker.start_poll(());
+        assert!(worker.finish_poll(Instant::now(), || ()).is_none());
+        assert!(matches!(worker.state, super::WorkerState::InitDelayed));
+        release.send(()).unwrap();
     }
 
     #[test]

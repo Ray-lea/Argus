@@ -11,7 +11,7 @@ Connections support notes and pinning; see [Notes and pinning](README.md#notes-a
 
 ## Refresh and Search
 
-While visible, the Connections page refreshes TCP and UDP endpoints and their owning processes every 2 seconds. The search box supports exact port matching.
+While visible, the Connections page refreshes TCP and UDP endpoints and their owning processes every 2 seconds. The search box supports exact port or PID matching, and also searches process names, addresses, and notes; separate multiple keywords with `|`.
 
 ## Filtering Connections
 

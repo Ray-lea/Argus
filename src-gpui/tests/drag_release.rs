@@ -114,6 +114,17 @@ fn moves_with_the_button_held_keep_the_drag() {
 }
 
 #[test]
+fn a_cancelled_drag_is_local_to_its_app() {
+    let mut cx = TestAppContext::single();
+    let other = cx.new_app();
+    let (mut visual, _) = dragging(&mut cx);
+    let before = other.read(|app| app.cancelled_drags());
+    visual.deactivate_window();
+    assert!(!visual.update(|_, app| app.has_active_drag()));
+    assert_eq!(other.read(|app| app.cancelled_drags()), before);
+}
+
+#[test]
 fn a_window_that_stops_being_active_cancels_the_drag() {
     let _serial = SERIAL.lock().unwrap_or_else(|error| error.into_inner());
     let mut cx = TestAppContext::single();

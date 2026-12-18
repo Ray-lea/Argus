@@ -281,6 +281,27 @@ struct Rates {
 }
 
 impl Rates {
+    fn publish_memory(&self) {
+        use argus_core::diagnostics::memory::{self, Estimate};
+        if let Some(frame) = &self.previous {
+            memory::NET_FRAME.publish(Estimate::vector(&frame.counters));
+            memory::NET_IDS.publish(Estimate::map(&self.identities));
+            memory::NET_RATES.publish(Estimate::map(&self.values));
+            memory::NET_OLD.publish(Estimate::map(&self.old_scratch));
+            memory::NET_CURRENT.publish(Estimate::map(&self.current_scratch));
+        } else {
+            for gauge in [
+                &memory::NET_FRAME,
+                &memory::NET_IDS,
+                &memory::NET_RATES,
+                &memory::NET_OLD,
+                &memory::NET_CURRENT,
+            ] {
+                gauge.clear();
+            }
+        }
+    }
+
     fn apply(&mut self, frame: Arc<NetworkFrame>, processes: &mut [ProcessRow]) {
         let same_epoch = self
             .previous
@@ -449,14 +470,16 @@ impl NetworkClient {
         if snapshot.process_network {
             self.startup = NetworkStartup::Done;
             self.rates = Rates::default();
+            self.rates.publish_memory();
             return;
         }
-        self.poller.trigger();
         let reply = self
             .poller
             .poll_latest()
-            .filter(|cached| cached.received.elapsed() <= interval * 2 + TIMEOUT);
-        if let Some(frame) = reply.and_then(|cached| cached.value.as_ref()) {
+            .filter(|cached| cached.received.elapsed() <= interval * 2 + TIMEOUT)
+            .cloned();
+        self.poller.trigger();
+        if let Some(frame) = reply.as_ref().and_then(|cached| cached.value.as_ref()) {
             self.startup = NetworkStartup::Done;
             self.rates.apply(frame.clone(), &mut snapshot.processes);
             snapshot.process_network = true;
@@ -466,6 +489,7 @@ impl NetworkClient {
             }
             self.rates = Rates::default();
         }
+        self.rates.publish_memory();
     }
 
     /// Report an unsuccessful fallback once, after the service has answered.

@@ -447,8 +447,7 @@ impl Desktop {
                 .rounded(px(4.))
                 .px(px(spacing))
                 .text_color(if chosen { p.ink } else { p.muted })
-                // The chosen page keeps its fill while hovered or pressed
-                // (`.nav-item[aria-selected]` follows `:hover` and `:active`).
+                // The chosen page keeps its stronger fill while hovered or pressed.
                 .hover(move |s| {
                     s.bg(if chosen { hover_strong } else { hover })
                         .text_color(p.ink)
@@ -936,14 +935,13 @@ impl Desktop {
                         + px(34. + 12. + 2.);
                     (room <= width).then(|| short.into())
                 };
-                // A Fluent text box (`.process.search input`): the control face with a
-                // stronger bottom edge; focused, a 2 px accent bottom on the raised
-                // layer; while it filters the list, it wears the accent.
+                // Search input: `Palette::control_face` with a stronger bottom
+                // edge; focused, a 2 px accent bottom on `Palette::layer_strong`;
+                // while filtering the list, tinted with `Palette::accent`.
                 let hover = p.control_hover;
                 let (border, background) = if filled {
                     (
                         p.accent.opacity(0.55),
-                        // `color-mix(in srgb, var(--accent) 9%, var(--control))`
                         theme::mix(p.control_face, p.accent, 0.09),
                     )
                 } else if focused {
@@ -968,8 +966,7 @@ impl Desktop {
                     .bg(background)
                     .when(!filled && !focused, |d| d.hover(move |s| s.bg(hover)))
                     .when(edge.is_none(), |d| d.child(widgets::control_edge(&p)))
-                    // The icon 10 px from the edge and the text 34 px inside it
-                    // (`.process.search > svg`, `padding-left: 34px`).
+                    // Icon sits 10 px from the left edge; text starts at 34 px.
                     .when_some(shown.filter(|_| empty), |d, shown| {
                         d.child(widgets::placeholder(
                             shown,
@@ -1172,6 +1169,7 @@ impl Desktop {
                     })
                     .collect();
                 row.child(self.segments("process-view", views, cx))
+                    .child(self.featured_button(cx))
                     .child(self.visibility_controls(cx))
                     .child(self.details_button(cx))
             }
@@ -1334,6 +1332,15 @@ impl Desktop {
             let preference = visibility::preference(Page::Processes);
             let filtered = self.prefs.get::<bool>(preference, false);
             controls.push(MenuItem::separator());
+            let featured_only = self.featured_only();
+            controls.push(
+                MenuItem::new(
+                    label("processes.featured.showOnly"),
+                    FrontendAction::FeaturedOnly(!featured_only),
+                )
+                .icon("StarIcon")
+                .checked(featured_only),
+            );
             controls.push(
                 MenuItem::new(
                     label("processes.visibility.toggle"),
@@ -1366,6 +1373,15 @@ impl Desktop {
         if self.nav.page == Page::History {
             items.push(MenuItem::separator());
             items.extend(self.history_more_items());
+        }
+        if self.nav.page == Page::Processes {
+            items.push(
+                MenuItem::new(
+                    label("processes.featured.manage"),
+                    FrontendAction::Dialog("featured".into(), json!({})),
+                )
+                .icon("StarIcon"),
+            );
         }
         if self.nav.page == Page::Services {
             items.push(
@@ -1448,7 +1464,7 @@ impl Desktop {
             })
     }
 
-    /// Pages with controls of their own in the page bar (`.page-controls`).
+    /// Pages with controls of their own in the page bar.
     fn has_controls(&self, window: &Window) -> bool {
         if self.compact_process_toolbar(window) {
             return false;
@@ -1474,8 +1490,8 @@ impl Desktop {
                     != status.version.as_deref().unwrap_or_default()
             })
     }
-    /// The narrowest the search box gets: its placeholder and the room around
-    /// it (`--fit` in the interface's SearchBox), measured for the current face and size.
+    /// Minimum search box width: placeholder plus icon/padding, measured for
+    /// the current font face and size.
     fn search_fit(&self, window: &Window, cx: &App) -> Pixels {
         let placeholder = label(self.search_placeholder());
         let size = theme::font(13.);
@@ -1765,7 +1781,7 @@ impl Desktop {
         } else {
             badge_color.opacity(0.4)
         };
-        let hint = label(&format!("shell.elevation.{privilege}Hint"));
+        let hint = label(&format!("settings.about.{privilege}"));
         let order_held = self.table_chrome.held_order
             && self.table_chrome.pointer_in_table
             && self.hover_holds_order()
@@ -2116,9 +2132,9 @@ impl Desktop {
                     }
                 });
                 let ending = desktop.clone();
-                window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
+                window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
                     if phase == DispatchPhase::Capture && event.button == MouseButton::Left {
-                        let _ = ending.update(cx, |this, cx| this.end_drag(cx));
+                        let _ = ending.update(cx, |this, cx| this.end_drag(window, cx));
                     }
                 });
             },
@@ -2127,7 +2143,8 @@ impl Desktop {
         .size_0()
     }
     /// Ends a splitter drag and keeps the width it left.
-    fn end_drag(&mut self, cx: &mut Context<Self>) {
+    fn end_drag(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.commit_picker_drag(window, cx);
         if let Some((kind, _, _)) = self.nav.drag.take() {
             if kind == "details" {
                 self.prefs.set("detailsWidth", self.process.details_width);
@@ -2145,10 +2162,18 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if let Some(drag) = self.overlay.color_picker.and_then(|open| open.drag) {
+            if event.pressed_button != Some(MouseButton::Left) {
+                self.commit_picker_drag(window, cx);
+            } else {
+                self.update_from_pointer(drag, event.position, window, cx);
+            }
+            return;
+        }
         // A release can come before the listeners above are painted (a click
         // within one frame); a move without the button means it came.
         if self.nav.drag.is_some() && event.pressed_button != Some(MouseButton::Left) {
-            self.end_drag(cx);
+            self.end_drag(window, cx);
             return;
         }
         if let Some((kind, origin, start)) = &self.nav.drag {
@@ -2179,7 +2204,7 @@ impl Render for Desktop {
             .render_count
             .set(self.nav.render_count.get().wrapping_add(1));
         if std::mem::take(&mut self.nav.page_enter_pending) {
-            // As a CSS animation: it starts when first drawn, after the switch's work.
+            // Start the entrance motion on first paint, after page-switch work finishes.
             self.nav.page_switched = Instant::now();
             self.hold_entrance(window, cx);
         }
@@ -2271,7 +2296,10 @@ impl Render for Desktop {
             .on_drop(cx.listener(Self::accept_dropped_files))
             // Before any text input, which then takes over from it.
             .children(composer)
-            .when(self.nav.drag.is_some(), |d| d.child(self.drag_capture(cx)))
+            .when(
+                self.nav.drag.is_some() || self.overlay.color_picker.is_some(),
+                |d| d.child(self.drag_capture(cx)),
+            )
             // First, so its press and wheel listeners precede the page's.
             .child(self.table_chrome.tip_layer.clone())
             .child(toolbar)

@@ -407,6 +407,8 @@ impl Desktop {
                         if echo {
                             return;
                         }
+                        let click =
+                            source.update(cx, |state, _| state.delegate_mut().row_click.take());
                         if let Some(row) = this.process.rows.get(*index).cloned() {
                             // Ctrl or Shift with the click picks process rows
                             // together (`picks`).
@@ -428,6 +430,13 @@ impl Desktop {
                             } else if let Some(pick) = pick {
                                 this.act(FrontendAction::Pick(pick), window, cx);
                                 this.sync_table_selection(cx);
+                            } else if let Some((clicked, event, pressed)) = click
+                                && clicked == *index
+                                && this.nav.page == Page::Processes
+                                && this.process_focus() == Some(&row.key)
+                                && !this.picking()
+                            {
+                                this.click_selected(&row, &event, pressed, window, cx);
                             } else {
                                 this.act(FrontendAction::Select(row.key.clone()), window, cx);
                             }
@@ -624,6 +633,16 @@ impl Desktop {
             // not render for the pointer moving over it. What a row shows for
             // the pointer otherwise asks for its own render (`tips`).
             .hover_fills_in_place()
+            .when(self.process.details_hold.is_some(), |table| {
+                table
+                    .capture_any_mouse_down(cx.listener(|this, event, _, cx| {
+                        this.details_second_press(event, cx);
+                    }))
+                    .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, _, cx| {
+                        this.details_pointer_moved(event.position, cx);
+                    }))
+                    .on_scroll(cx.listener(|this, _, _, cx| this.release_details(cx)))
+            })
             .on_hover(cx.listener(|this, hovered, window, cx| {
                 if *hovered {
                     this.table_chrome.pointer_in_table = true;
@@ -730,6 +749,12 @@ impl Desktop {
     /// What an empty table says, and the label of the button that clears its filter.
     pub(in crate::frontend) fn empty_message(&self) -> (String, Option<String>) {
         let query = self.process.query.trim();
+        if self.featured_none_running() {
+            return (
+                label("processes.featured.none"),
+                Some(label("processes.featured.showAll")),
+            );
+        }
         if matches!(self.nav.page, Page::Processes | Page::Network)
             && self.prefs.get(visibility::preference(self.nav.page), false)
         {

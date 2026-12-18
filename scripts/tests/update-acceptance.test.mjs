@@ -4,7 +4,17 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { checksumOf, fetchPublished, hasCheck, installerEntry, portableName, publishedVersions, readPublishedChannels, readReport } from "../lib/update-acceptance.mjs";
+import {
+  checksumOf,
+  fetchPublished,
+  hasCheck,
+  installerEntry,
+  portableName,
+  publishedVersions,
+  readPublishedChannels,
+  readReport,
+  readsSplitNotes,
+} from "../lib/update-acceptance.mjs";
 import { pqFixture, pqSign } from "./pq-test-key.mjs";
 import { releaseFixture } from "./release-fixture.mjs";
 
@@ -26,6 +36,12 @@ test("builds without the check are told apart by version, without running them",
   // An unreadable version is run, so a broken channel fails instead of passing unchecked.
   assert(hasCheck("latest"));
   assert.equal(portableName("1.2.0", "arm64"), "Argus_1.2.0_arm64.exe");
+});
+
+test("builds that read the notes by language are told apart by version", () => {
+  for (const version of ["0.8.0", "0.8.0-beta.2", "0.7.1"]) assert(!readsSplitNotes(version), version);
+  for (const version of ["0.9.0", "0.9.0-beta.1", "0.8.1", "1.0.0", "0.10.0"]) assert(readsSplitNotes(version), version);
+  assert(readsSplitNotes("latest"));
 });
 
 test("both channels require a complete version, including valid prerelease and build identifiers", () => {

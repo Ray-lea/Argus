@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
+import { existsSync } from "node:fs";
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
@@ -80,11 +81,27 @@ test("release building retains both channels through serialization and verifies 
         platforms["windows-aarch64"] = arm64Platform;
         platforms["windows-aarch64-nsis"] = arm64Platform;
       }
-      upstream.set(`${repo}/releases/download/v1.0.0/${channel}.json`, JSON.stringify({ version, platforms }));
+      const pub_date = "2026-01-01T00:00:00Z";
+      upstream.set(`${repo}/releases/download/v1.0.0/${channel}.json`, JSON.stringify({ version, pub_date, platforms }));
+      // The last run also publishes the manifests 0.9.0 and later read, with a notes file by language.
+      if (pq) {
+        const releaseNotes = JSON.stringify({ version, locale: "en-US", releases: [] });
+        const envelope = {
+          releaseNotes,
+          signature: signature(Buffer.from(releaseNotes), version),
+          ...pqSigned(version, "release-notes", Buffer.from(releaseNotes)),
+        };
+        upstream.set(`${repo}/releases/download/v${version}/release-notes.en-US.json`, JSON.stringify(envelope));
+        upstream.set(
+          `${repo}/releases/download/v1.0.0/${channel}-v2.json`,
+          JSON.stringify({ version, pub_date: "2026-01-01T00:00:01Z", platforms, notes: ["en-US"] }),
+        );
+      }
     }
     const upstreamCalls = [];
     t.mock.method(globalThis, "fetch", async url => {
       upstreamCalls.push(url);
+      if (!upstream.has(url) && url.endsWith("-v2.json")) return response("Not Found", url, 404);
       assert(upstream.has(url), `Unexpected upstream request: ${url}`);
       return response(upstream.get(url), url);
     });
@@ -105,6 +122,24 @@ test("release building retains both channels through serialization and verifies 
       await mkdir(join(dist, "rejected"));
       await assert.rejects(buildRelease(root, join(dist, "cache"), dir.downloads, join(dist, "rejected")), error => /check-signature 1\.1\.0-beta\.1 \S+_x64-setup\.exe/.test(error.message));
       upstream.set(`${repo}/releases/download/v1.0.0/beta.json`, JSON.stringify(source));
+      // The split manifest points at the mirrored installers and lists the
+      // notes, whose file is served beside them as it came.
+      const split = JSON.parse(await readFile(join(dir.updates, "beta-v2.json"), "utf8"));
+      assert.deepEqual(split.notes, ["en-US"]);
+      assert.equal(split.argus, undefined);
+      assert.equal(split.platforms["windows-x86_64"].url, feed.platforms["windows-x86_64"].url);
+      const notesFile = `${repo}/releases/download/v${beta}/release-notes.en-US.json`;
+      assert.equal(await readFile(join(dir.downloads, `v${beta}`, "release-notes.en-US.json"), "utf8"), upstream.get(notesFile));
+      // A notes file that fails its check is not mirrored.
+      const envelope = JSON.parse(upstream.get(notesFile));
+      upstream.set(notesFile, JSON.stringify({ ...envelope, releaseNotes: envelope.releaseNotes.replace("en-US", "de-DE") }));
+      await mkdir(join(dist, "rejected-notes"));
+      await assert.rejects(buildRelease(root, join(dist, "cache"), dir.downloads, join(dist, "rejected-notes")), /another version or language/);
+      upstream.set(notesFile, JSON.stringify({ ...envelope, signature: JSON.parse(upstream.get(`${repo}/releases/download/v1.0.0/latest-v2.json`)).platforms["windows-x86_64"].signature }));
+      await assert.rejects(buildRelease(root, join(dist, "cache"), dir.downloads, join(dist, "rejected-notes")), /check-signature/);
+      upstream.set(notesFile, JSON.stringify(envelope));
+    } else {
+      assert(!existsSync(join(dir.updates, "beta-v2.json")));
     }
     assert.deepEqual(built.downloads.map(item => item.version), f.release.downloads.map(item => item.version));
     assert.equal(built.files.installer.url, f.release.files.installer.url);

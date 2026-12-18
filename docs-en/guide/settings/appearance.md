@@ -6,22 +6,23 @@ This section contains the following settings:
 
 | Setting | Values | Effect |
 | --- | --- | --- |
-| Display language | Same as Windows (default) or one of nine interface languages | Language used for the interface |
+| Display language | Same as Windows (default) or one of 14 interface languages | Language used for the interface |
 | Theme | Same as Windows (default), Light, Dark | Light or dark appearance for the window, tray hover card, and quick panel |
 | Navigation position | Top (default), Side | Placement of the page navigation bar |
 | Interface scale | 80%–150%, default 100% | Overall size of text, icons, and controls |
 | Font size | 11–20 px, default 13 px | Base font size; headings and secondary text scale proportionally |
 | Interface font | Default (Segoe UI Variable) or an installed font | Font used for all interface text |
 | Monospaced font | Default (Cascadia Mono) or an installed monospaced font | Font used for paths, command lines, network addresses, and ports |
-| Process overview band | Automatic (default), Always show, Hidden | How the overview band is shown on the Processes page |
-| System process hiding rules | Always-show and also-hide lists | Hiding rules shared by the Processes and Connections pages |
-| Group processes by user | Automatic (default), Always group, Never group | Whether the process list is grouped by user |
-| Pause sorting while hovering | On (default), Off | Keeps row positions fixed while the pointer rests over the process list |
-| Resource leak alerts | On (default), Off | Marks programs on the Processes page that appear to leak handles or processes |
+| Process overview band | Automatic (default), Always show, Hidden | How the overview band is shown on the Processes page; see [Overview band](../README.md#overview-band) |
+| System process hiding rules | Always-show and also-hide lists | Hiding rules shared by the Processes and Connections pages; see [Hiding system processes](../processes.md#hiding-system-processes) |
+| Group processes by user | Automatic (default), Always group, Never group | Whether the process list is grouped by user; see [Grouping by user](../processes.md#grouping-by-user) |
+| Pause sorting while hovering | On (default), Off | Keeps row positions fixed while the pointer rests over the process list; see [Sorting paused](../processes.md#sorting-paused) |
+| Confirm before ending a task | On (default), Off | Whether to ask before ending a process or process tree (Shift+Delete skips confirmation once while on) |
+| Resource leak alerts | On (default), Off | Marks programs that appear to leak handles or processes and restores ignored items; see [Resource leak alerts](../processes.md#resource-leak-alerts) |
 
 ## Display language
 
-The interface supports Simplified Chinese, Traditional Chinese, English, Spanish, German, Japanese, Korean, French, and Russian. Each option is always shown in its native name. Switching takes effect immediately, updating the tray hover card, quick panel, tray menu, window title, and error notices as well.
+The interface supports Simplified Chinese, Traditional Chinese, English, Spanish, German, Japanese, Korean, French, Russian, Turkish, Brazilian Portuguese, Ukrainian, Arabic, and Hebrew. Each option is always shown in its native name. Switching takes effect immediately, updating the tray hover card, quick panel, tray menu, window title, and error notices as well.
 
 When **Same as Windows** is selected, Argus chooses the interface language in the following order:
 
@@ -34,7 +35,7 @@ Regional variants of the same language share translations, such as Mexican Spani
 - Traditional script, or Taiwan, Hong Kong, or Macao regions, use Traditional Chinese.
 - Simplified script, or other Chinese regions, use Simplified Chinese.
 
-The privileged service and elevated maintenance helper use the Windows display language. The installer and uninstaller also support all nine languages. Windows file dialogs, administrator elevation prompts, and process names or service descriptions supplied by other apps keep their own source language.
+The privileged service and elevated maintenance helper use the Windows display language. The installer and uninstaller also support all 14 languages. Windows file dialogs, administrator elevation prompts, and process names or service descriptions supplied by other apps keep their own source language.
 
 ## Regional formats
 
@@ -59,15 +60,7 @@ If chart curve brightness on a physical display differs from screenshots, exit A
 
 ## Interface scale and font size
 
-**Interface scale** resizes text, icons, and controls together, while **Font size** sets the base font size with headings and secondary text scaling proportionally. Both settings are independent, can be combined, take effect immediately, save automatically, and can each be reset to default.
-
-Values can be adjusted in the following ways:
-
-- Type a value and press Enter.
-- Press ↑ or ↓ to step through values.
-- Hover over the input box to reveal up and down arrows on its right edge. Click to step once, or press and hold to adjust continuously; the value applies on release.
-
-The input box accepts regional decimal separators, periods, and full-width digits. IME composition is preserved while typing, and validation runs on confirmation.
+**Interface scale** and **Font size** are configured independently and can be combined; type a value and press Enter, or use ↑/↓ and the step arrows to adjust and save immediately, or reset each to its default.
 
 ## Interface font and monospaced font
 
@@ -84,13 +77,3 @@ Characters missing from the chosen font fall back first to the theme's other int
 If a saved font is not installed on this computer (uninstalled or copied from another PC), is a symbol font, or lacks Latin letters, Argus falls back to the theme font and explains why in red text on the card. The saved setting is preserved and takes effect again after installing the font and restarting Argus. Fonts are stored by English name, so switching the display language does not affect saved font choices.
 
 The taskbar monitor renders directly on the taskbar and does not follow the interface font; its font is configured separately on the Components page. See [Taskbar monitor font](../resident-mode.md#taskbar-monitor-font).
-
-## Processes page display
-
-The following settings adjust how the Processes page is displayed, with system process hiding rules also shared with the Connections page:
-
-- **Process overview band**: Automatic mode reserves a fixed height budget for the overview band plus 10 virtual process rows, collapsing the band only when the window runs out of room; actual row count, collapse state, and filtering do not affect the decision. Toggling follows the interface animation setting.
-- **System process hiding rules**: Edits the always-show and also-hide lists shared by the Processes and Connections pages. Each page provides its own toolbar toggle icon, off by default. For rule matching, see [Hiding system processes](../processes.md#hiding-system-processes); for connection ownership, see [Hiding entries without an owning process](../connections.md#hiding-entries-without-an-owning-process).
-- **Group processes by user**: Automatic mode groups only when more than one user is signed in, including disconnected sessions that have not signed out; when only one user is signed in, the list stays ungrouped. For group membership and behavior, see [Grouping by user](../processes.md#grouping-by-user).
-- **Pause sorting while hovering**: Keeps process row positions fixed while the pointer rests over the list while readings continue to update, and re-sorts once the pointer leaves. When off, the list re-sorts on every refresh; row positions still stay fixed while a context menu or confirmation dialog is open. For visual indicators, see [Sorting paused](../processes.md#sorting-paused).
-- **Resource leak alerts**: Marks programs on the Processes page that appear to leak handles or processes. For detection criteria and display, see [Resource leak alerts](../processes.md#resource-leak-alerts). Turning this off hides all markers; previously ignored programs can be restored together here.

@@ -268,6 +268,8 @@ fn overview(sources: &dyn Sources) -> Result<Value, Refused> {
                 "dedicatedTotalMiB": mib(g.info.dedicated_total),
                 "sharedUsedMiB": mib(g.shared_used),
                 "celsius": round_opt(g.temperature),
+                "hotspotCelsius": round_opt(g.details.as_deref().and_then(|d| d.hotspot_c)),
+                "memoryCelsius": round_opt(g.details.as_deref().and_then(|d| d.memory_c)),
                 "watts": round_opt(g.board_power.or(g.power)),
             })
         })
@@ -324,6 +326,9 @@ fn overview(sources: &dyn Sources) -> Result<Value, Refused> {
             "committedMiB": mib(system.commit_used),
             "commitLimitMiB": mib(system.commit_limit),
             "cachedMiB": mib(system.cached),
+            "hottestModuleCelsius": round_opt(
+                hardware.memory_sensors.as_deref().and_then(|m| m.hottest_celsius()),
+            ),
         },
         "disks": disks,
         "networkAdapters": adapters,

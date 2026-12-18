@@ -209,6 +209,7 @@ impl DirectXRenderer {
         };
         let presenting = crate::ui_activity::enter(crate::ui_activity::Stage::Present);
         let mut result = unsafe { resources.swap_chain.Present1(1, flags, &parameters) };
+        crate::memory_stats::present(result);
         if result == DXGI_ERROR_INVALID_CALL && used_do_not_wait {
             if let Some(r) = self.resources.as_mut() {
                 r.do_not_wait_supported = false;
@@ -220,6 +221,7 @@ impl DirectXRenderer {
                     .swap_chain
                     .Present1(1, DXGI_PRESENT(0), &retry_parameters)
             };
+            crate::memory_stats::present(result);
         }
         drop(presenting);
         if result == DXGI_ERROR_WAS_STILL_DRAWING {

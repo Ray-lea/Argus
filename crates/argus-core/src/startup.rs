@@ -770,6 +770,14 @@ mod tests {
     }
 
     #[test]
+    fn empty_path_entries_do_not_search_argus_current_directory() {
+        assert!(std::path::Path::new("Cargo.toml").is_file());
+        let dir = std::env::temp_dir().join(unique("argus-empty-path-"));
+        let search = std::ffi::OsString::from(format!(";{};;", dir.display()));
+        assert_eq!(find_executable("Cargo.toml", None, Some(&search)), None);
+    }
+
+    #[test]
     fn startup_names_prefer_program_metadata_without_losing_shortcut_names() {
         assert_eq!(
             display_name(

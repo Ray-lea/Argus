@@ -153,15 +153,15 @@
     },
     "power": {
       "label": "Energieverbrauch",
-      "title": "Aktueller Energieverbrauch, geschätzt aus CPU-, GPU- und Datenträgeraktivität; Gruppen zeigen die Summe ihrer Mitglieder."
+      "title": "Aktueller Energieverbrauch, geschätzt aus CPU-, GPU- und Datenträgeraktivität."
     },
     "powerTrend": {
       "label": "Energieverbrauchstrend",
-      "title": "Durchschnittlicher Energieverbrauch der letzten etwa zwei Minuten, geschätzt aus CPU-, GPU- und Datenträgeraktivität; Gruppen zeigen die Summe ihrer Mitglieder."
+      "title": "Geschätzter durchschnittlicher Energieverbrauch der letzten etwa zwei Minuten."
     },
     "cpuTime": {
       "label": "CPU-Zeit",
-      "title": "Kumulierte CPU-Zeit im Benutzer- und Kernelmodus; Gruppen zeigen die Summe der Zeiten ihrer Mitglieder."
+      "title": "Kumulierte CPU-Zeit im Benutzer- und Kernelmodus."
     },
     "cpuUserTime": {
       "label": "Benutzer-CPU-Zeit",
@@ -177,11 +177,11 @@
     },
     "workingSet": {
       "label": "Arbeitssatz",
-      "title": "Residenter physischer Speicher, einschließlich freigegebener Seiten. Gruppen summieren die Arbeitssätze der Mitglieder."
+      "title": "Residenter physischer Speicher, einschließlich freigegebener Seiten."
     },
     "peakWorkingSet": {
       "label": "Maximaler Arbeitssatz",
-      "title": "Spitzenarbeitssatz eines Prozesses seit dem Start. Erweitern Sie eine App-Gruppe, um ihre Prozesse anzuzeigen."
+      "title": "Spitzenarbeitssatz eines Prozesses seit dem Start."
     },
     "commit": {
       "label": "Zugesicherte Größe",
@@ -241,71 +241,71 @@
     },
     "gpuDedicated": {
       "label": "Dedizierter GPU-Speicher",
-      "title": "Aktueller residenter dedizierter GPU-Speicher, der dem Prozess zugeordnet ist. Gruppen summieren die Mitgliederzähler."
+      "title": "Aktueller residenter dedizierter GPU-Speicher des Prozesses."
     },
     "gpuShared": {
       "label": "Gemeinsamer GPU-Speicher",
-      "title": "Aktueller residenter gemeinsam genutzter GPU-Speicher, der dem Prozess zugeordnet ist. Gruppen summieren die Mitgliederzähler."
+      "title": "Aktueller residenter gemeinsam genutzter GPU-Speicher des Prozesses."
     },
     "peakThreads": {
       "label": "Maximale Threads",
-      "title": "Höchste gleichzeitige Threadanzahl eines Prozesses seit dem Start. Erweitern Sie eine App-Gruppe, um ihre Prozesse anzuzeigen."
+      "title": "Höchste gleichzeitige Threadanzahl des Prozesses seit dem Start."
     },
     "children": {
       "label": "Untergeordnete Prozesse",
-      "title": "Laufende Prozesse, die von diesem Prozess gestartet wurden. Erweitern Sie eine App-Gruppe, um ihre Prozesse anzuzeigen."
+      "title": "Laufende Prozesse, die von diesem Prozess gestartet wurden."
     },
     "runtime": {
       "label": "Laufzeit",
-      "title": "Zeit seit dem Start eines Prozesses. Erweitern Sie eine App-Gruppe, um ihre Prozesse anzuzeigen."
+      "title": "Zeit seit dem Start des Prozesses."
     },
     "cpuKernel": {
       "label": "Kernel-CPU",
-      "title": "Kernelmodus-Anteil der CPU-Auslastung, aufgeteilt nach dem Verhältnis von Kernel- zu Benutzer-CPU-Zeit im letzten Aktualisierungsintervall; Gruppen zeigen die Summe ihrer Mitglieder."
+      "title": "Kernelmodus-Anteil der CPU-Auslastung."
     },
     "cpuUser": {
       "label": "Benutzer-CPU",
-      "title": "Benutzermodus-Anteil der CPU-Auslastung, aufgeteilt nach dem Verhältnis von Kernel- zu Benutzer-CPU-Zeit im letzten Aktualisierungsintervall; Gruppen zeigen die Summe ihrer Mitglieder."
+      "title": "Benutzermodus-Anteil der CPU-Auslastung."
     },
     "contextSwitchRate": {
       "label": "Kontextwechsel/s",
-      "title": "Kontextwechsel der Threads des Prozesses pro Sekunde; Gruppen zeigen die Summe ihrer Mitglieder."
+      "title": "Kontextwechsel der Threads des Prozesses pro Sekunde."
     },
     "contextSwitches": {
       "label": "Kontextwechsel",
-      "title": "Kumulierte Kontextwechsel der aktuellen Threads des Prozesses, ohne beendete Threads; Gruppen zeigen die Summe ihrer Mitglieder."
+      "title": "Kumulierte Kontextwechsel der aktuellen Threads des Prozesses."
     },
     "sharedWs": {
       "label": "Freigegebener Arbeitssatz",
-      "title": "Der Teil des Arbeitssatzes, den andere Prozesse mitnutzen können: Arbeitssatz abzüglich des privaten Arbeitssatzes. Gruppen summieren ihre Mitglieder."
+      "title": "Teil des Arbeitssatzes, den andere Prozesse mitnutzen können."
     },
     "peakCommit": {
       "label": "Maximale zugesicherte Größe",
-      "title": "Höchster privater zugesicherter Speicher eines Prozesses seit dem Start. Erweitern Sie eine App-Gruppe, um ihre Prozesse anzuzeigen."
+      "title": "Höchster privater zugesicherter Speicher des Prozesses seit dem Start."
     },
     "peakVirtualSize": {
       "label": "Maximaler virtueller Adressraum",
-      "title": "Höchstwert der reservierten und zugesicherten Adressbereiche eines Prozesses seit dem Start. Erweitern Sie eine App-Gruppe, um ihre Prozesse anzuzeigen."
+      "title": "Höchstwert der reservierten und zugesicherten Adressbereiche seit dem Start."
     },
     "pagedPool": {
       "label": "Ausgelagerter Pool",
-      "title": "Dem Prozess zugerechneter Speicher im ausgelagerten Kernelpool; Gruppen zeigen die Summe ihrer Mitglieder."
+      "title": "Dem Prozess zugerechneter Speicher im ausgelagerten Kernelpool."
     },
     "nonPagedPool": {
       "label": "Nicht ausgelagerter Pool",
-      "title": "Dem Prozess zugerechneter Speicher im nicht ausgelagerten Kernelpool, stets im physischen Speicher; Gruppen zeigen die Summe ihrer Mitglieder."
+      "title": "Dem Prozess zugerechneter Speicher im nicht ausgelagerten Kernelpool (stets physisch resident)."
     },
     "pageFaultRate": {
       "label": "Seitenfehler/s",
-      "title": "Seitenfehler pro Sekunde, einschließlich Soft- und Hard-Fehler; Gruppen zeigen die Summe ihrer Mitglieder."
+      "title": "Seitenfehler pro Sekunde (Soft- und Hard-Fehler)."
     },
     "hardFaults": {
       "label": "Hard-Seitenfehler",
-      "title": "Kumulierte Hard-Seitenfehler: Seitenfehler, für die vom Datenträger gelesen wird. Gruppen zeigen die Summe ihrer Mitglieder."
+      "title": "Kumulierte Hard-Seitenfehler (vom Datenträger gelesen)."
     },
     "hardFaultRate": {
       "label": "Hard-Seitenfehler/s",
-      "title": "Vom Datenträger aufgelöste Seitenfehler pro Sekunde. Dauerhaft hohe Werte deuten meist auf zu wenig physischen Speicher hin. Gruppen zeigen die Summe ihrer Mitglieder."
+      "title": "Vom Datenträger aufgelöste Seitenfehler pro Sekunde; dauerhaft hohe Werte deuten auf zu wenig physischen Speicher hin."
     },
     "diskReadOps": {
       "label": "Datenträger-Lesevorgänge/s",
@@ -414,6 +414,12 @@
     "belowNormal": "Niedriger als normal",
     "normal": "Normal"
   },
+  "cpuSets": {
+    "all": "Alle Kerne",
+    "performance": "Nur P-Kerne",
+    "efficient": "Nur E-Kerne",
+    "custom": "Benutzerdefiniert"
+  },
   "power": {
     "veryLow": "Sehr niedrig",
     "low": "Niedrig",
@@ -427,10 +433,13 @@
       "other": "Alle {count} Prozesse beenden"
     },
     "setPriority": "Priorität festlegen",
+    "priorityAndCores": "Priorität und Kerne",
     "ioPriority": "I/O-Priorität",
     "memoryPriority": "Speicherpriorität",
+    "cpuSets": "CPU-Kerne",
     "suspend": "Prozess anhalten",
     "resume": "Prozess fortsetzen",
+    "advanced": "Erweitert",
     "addRule": "Regel hinzufügen",
     "debug": "Debuggen",
     "createDump": "Speicherabbilddatei erstellen",
@@ -572,5 +581,32 @@
       "other": "App: {count} Fenster in der Taskleiste"
     },
     "suspended": "App: von Windows angehalten"
+  },
+  "featured": {
+    "title": "Gemerkte Prozesse",
+    "description": "Programme, die im Blick bleiben sollen, einzeln hinzufügen. Ein Prozess gilt als gemerkt, wenn sein Dateiname einen Eintrag enthält, unabhängig von Groß- und Kleinschreibung: argus umfasst argus.exe und argus-helper.exe.",
+    "entryHint": "Dateiname oder Teil davon; mehrere mit | trennen, z. B. argus|code.exe",
+    "addEntry": "Hinzufügen",
+    "removeEntry": "„{name}“ entfernen",
+    "emptyList": "Noch keine gemerkten Prozesse",
+    "notRunning": "Läuft nicht",
+    "duplicate": "Dieser Eintrag ist bereits in der Liste.",
+    "full": "Es lassen sich höchstens 100 Einträge merken.",
+    "done": "Fertig",
+    "showOnly": "Nur gemerkte Prozesse anzeigen",
+    "showAll": "Alle Prozesse anzeigen",
+    "manage": "Gemerkte Prozesse…",
+    "manageHint": "Gemerkte Prozesse lassen sich im Menü „Weitere Aktionen“ verwalten.",
+    "addProcess": "Zu gemerkten hinzufügen",
+    "removeProcess": "Aus gemerkten entfernen",
+    "none": "Keiner der gemerkten Prozesse läuft."
+  },
+  "subprocess": {
+    "more": "{title} (+{count})",
+    "role": {
+      "extension": "Erweiterungsprozess",
+      "media": "Mediendienst",
+      "plugin": "Plugin-Prozess"
+    }
   }
 }

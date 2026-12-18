@@ -28,6 +28,10 @@ type Result<T> = DiskResult<T>;
 #[cfg(all(test, not(windows)))]
 use super::DiskQueryState;
 #[cfg(windows)]
+use super::usb::UsbDevice;
+#[cfg(windows)]
+use super::usb_bridge::{self, Bridge, Outcome, Plan};
+#[cfg(windows)]
 use super::{DiskDetails, DiskQuery, DiskQueryState, ata, scsi};
 #[cfg(windows)]
 use crate::util::{OwnedHandle, wide};
@@ -42,6 +46,9 @@ const SCSI_PASS_THROUGH: u32 = 0x0004d004;
 const SENSE_SIZE: usize = 64;
 #[cfg(windows)]
 const BUDGET: Duration = Duration::from_secs(20);
+/// Each pass-through command's timeout: one that takes this long timed out.
+#[cfg(windows)]
+const COMMAND_LIMIT: Duration = Duration::from_secs(2);
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -122,6 +129,22 @@ pub(super) fn supplement(details: &mut DiskDetails) {
     if !details.needs_smart_supplement() {
         return;
     }
+    // A disk on a USB device: its IDs decide which pass-through it gets.
+    let usb = super::usb::device(details.index);
+    if let Some((device, _)) = &usb {
+        details.usb_device.get_or_insert(*device);
+    }
+    let plan = usb
+        .as_ref()
+        .and_then(|(device, _)| usb_bridge::plan(*device));
+    if plan == Some(Plan::Nothing)
+        || usb
+            .as_ref()
+            .is_some_and(|(device, _)| usb_bridge::is_dropped(*device))
+    {
+        record::<()>(details, DiskQuery::UsbBridgeIdentity, Err(unsupported()));
+        return;
+    }
     let path = wide(&format!(r"\\.\PhysicalDrive{}", details.index));
     let opened = unsafe {
         CreateFileW(
@@ -136,10 +159,97 @@ pub(super) fn supplement(details: &mut DiskDetails) {
     }
     .map(OwnedHandle)
     .map_err(Failure::native);
-    let Some(handle) = record(details, DiskQuery::SmartAccess, opened) else {
+    // Closed when this returns.
+    let Some(owned) = record(details, DiskQuery::SmartAccess, opened) else {
         return;
     };
     let start = Instant::now();
+    let handle = owned.0;
+    let bridge = |details: &mut DiskDetails, bridge| {
+        let (device, connection) = usb.as_ref().expect("a plan comes from a USB device");
+        read_bridge(details, handle, *device, connection, bridge, start)
+    };
+    match plan {
+        Some(Plan::Nvme(chip)) => {
+            bridge(details, chip);
+        }
+        Some(Plan::NvmeThenSat(chip)) => {
+            if !bridge(details, chip) && !ata(details, handle, start) {
+                scsi_health(details, handle, start);
+            }
+        }
+        Some(Plan::SatThenNvme(chip)) => {
+            if !ata(details, handle, start) && !bridge(details, chip) {
+                scsi_health(details, handle, start);
+            }
+        }
+        Some(Plan::Nothing) | None => {
+            if !ata(details, handle, start) {
+                scsi_health(details, handle, start);
+            }
+        }
+    }
+}
+
+/// NVMe Identify and health log through the bridge. True when they were
+/// read, or when the device dropped off the bus: nothing more is sent then.
+#[cfg(windows)]
+fn read_bridge(
+    details: &mut DiskDetails,
+    handle: HANDLE,
+    device: UsbDevice,
+    connection: &str,
+    bridge: Bridge,
+    start: Instant,
+) -> bool {
+    if start.elapsed() >= BUDGET || !usb_bridge::may_read(device, connection) {
+        record::<()>(details, DiskQuery::UsbBridgeIdentity, Err(unavailable()));
+        return false;
+    }
+    let reading = usb_bridge::read(handle, bridge);
+    let failure = reading.identity.as_ref().err().or_else(|| {
+        reading
+            .health
+            .as_ref()
+            .and_then(|health| health.as_ref().err())
+    });
+    let gone = failure.is_some_and(|failure| {
+        usb_bridge::gone(failure)
+            || super::usb::device(details.index)
+                .map(|(_, key)| key)
+                .as_deref()
+                != Some(connection)
+    });
+    let slow = reading.slowest >= COMMAND_LIMIT || failure.is_some_and(usb_bridge::timed_out);
+    let read = reading.identity.is_ok();
+    if gone {
+        usb_bridge::dropped(device, bridge);
+    } else {
+        usb_bridge::remember(
+            connection,
+            if slow {
+                Outcome::Slow(Instant::now())
+            } else if read {
+                Outcome::Read
+            } else {
+                Outcome::Refused
+            },
+        );
+    }
+    details.nvme_identity = record(details, DiskQuery::UsbBridgeIdentity, reading.identity);
+    if let Some(health) = reading.health {
+        details.nvme_health = record(details, DiskQuery::UsbBridgeHealth, health);
+    }
+    if read {
+        details.solid_state = Some(true);
+    }
+    read || gone
+}
+
+/// ATA IDENTIFY through ATA or SAT pass-through, then SMART. False when no
+/// transport identified the drive.
+#[cfg(windows)]
+fn ata(details: &mut DiskDetails, handle: HANDLE, start: Instant) -> bool {
     let bus = details
         .identity
         .as_ref()
@@ -156,7 +266,7 @@ pub(super) fn supplement(details: &mut DiskDetails) {
         if start.elapsed() >= BUDGET {
             break;
         }
-        identified = ata_command(handle.0, *transport, AtaRead::Identify)
+        identified = ata_command(handle, *transport, AtaRead::Identify)
             .and_then(|reply| ata::identify(&reply.data).ok_or_else(Failure::invalid));
         if identified.is_ok() {
             selected = Some(*transport);
@@ -172,7 +282,7 @@ pub(super) fn supplement(details: &mut DiskDetails) {
         // Reading must not implicitly enable SMART on a disabled drive.
         if identity.smart_supported == Some(false) || identity.smart_enabled == Some(false) {
             record::<()>(details, DiskQuery::AtaAttributes, Err(unsupported()));
-            return;
+            return true;
         }
         let mut health = details
             .smart_health
@@ -187,7 +297,7 @@ pub(super) fn supplement(details: &mut DiskDetails) {
             if start.elapsed() >= BUDGET {
                 Err(unavailable())
             } else {
-                ata_command(handle.0, transport, command)
+                ata_command(handle, transport, command)
             }
         };
         let attributes = read(AtaRead::Attributes)
@@ -216,12 +326,18 @@ pub(super) fn supplement(details: &mut DiskDetails) {
         if health.predict_failure.is_some() || !health.attributes.is_empty() {
             details.smart_health = Some(health);
         }
-        return;
+        return true;
     }
+    false
+}
+
+/// SCSI unit serial number and log pages, for drives no ATA transport reaches.
+#[cfg(windows)]
+fn scsi_health(details: &mut DiskDetails, handle: HANDLE, start: Instant) {
     if start.elapsed() >= BUDGET {
         return;
     }
-    let serial = scsi_read(handle.0, &[0x12, 1, 0x80, 0, 252, 0], 252)
+    let serial = scsi_read(handle, &[0x12, 1, 0x80, 0, 252, 0], 252)
         .and_then(|reply| scsi::serial(&reply.data).ok_or_else(Failure::invalid));
     details.scsi_identity = record(details, DiskQuery::ScsiIdentity, serial);
     let mut health = details
@@ -238,8 +354,8 @@ pub(super) fn supplement(details: &mut DiskDetails) {
         if start.elapsed() >= BUDGET {
             break;
         }
-        let answer = scsi_read(handle.0, &[0x4d, 0, 0x40 | page, 0, 0, 0, 0, 2, 0, 0], 512)
-            .and_then(|reply| {
+        let answer = scsi_read(handle, &[0x4d, 0, 0x40 | page, 0, 0, 0, 0, 2, 0, 0], 512).and_then(
+            |reply| {
                 match page {
                     0x2f => {
                         let (asc, ascq, temp) =
@@ -263,7 +379,8 @@ pub(super) fn supplement(details: &mut DiskDetails) {
                     ),
                 }
                 Ok(())
-            });
+            },
+        );
         read_any |= record(details, query, answer).is_some();
     }
     if read_any {
@@ -356,8 +473,8 @@ struct ScsiHeader {
     cdb: [u8; 16],
 }
 #[cfg(windows)]
-struct Answer {
-    data: Vec<u8>,
+pub(super) struct Answer {
+    pub data: Vec<u8>,
     registers: Option<[u8; 8]>,
 }
 
@@ -434,13 +551,43 @@ fn sat_cdb(transport: Transport, task: [u8; 8], length: usize) -> Vec<u8> {
 
 #[cfg(windows)]
 fn scsi_read(handle: HANDLE, cdb: &[u8], length: usize) -> Result<Answer> {
+    let data = if length == 0 {
+        Data::None
+    } else {
+        Data::In(length)
+    };
+    scsi(handle, cdb, data, matches!(cdb[0], 0x85 | 0xa1))
+}
+
+/// The data phase of a SCSI command.
+#[cfg(windows)]
+#[derive(Clone, Copy)]
+pub(super) enum Data<'a> {
+    None,
+    In(usize),
+    /// Bytes sent to the device: only a USB bridge's command block, never
+    /// data for the medium (see `usb_bridge`).
+    Out(&'a [u8]),
+}
+
+/// One SCSI pass-through command with a 2-second timeout. `sat` reads ATA
+/// return registers from CHECK CONDITION sense data and requires the whole
+/// transfer; data-in commands otherwise accept a short transfer.
+#[cfg(windows)]
+pub(super) fn scsi(handle: HANDLE, cdb: &[u8], data: Data, sat: bool) -> Result<Answer> {
     let sense_at = size_of::<ScsiHeader>();
     let payload = (sense_at + SENSE_SIZE).next_multiple_of(64);
+    let (direction, length) = match data {
+        // SCSI_IOCTL_DATA_UNSPECIFIED, _IN and _OUT.
+        Data::None => (2, 0),
+        Data::In(length) => (1, length),
+        Data::Out(bytes) => (0, bytes.len()),
+    };
     let mut buffer = vec![0; payload + length];
     buffer[..2].copy_from_slice(&(sense_at as u16).to_le_bytes());
     buffer[offset_of!(ScsiHeader, cdb_length)] = cdb.len() as u8;
     buffer[offset_of!(ScsiHeader, sense_length)] = SENSE_SIZE as u8;
-    buffer[offset_of!(ScsiHeader, data_in)] = if length == 0 { 2 } else { 1 };
+    buffer[offset_of!(ScsiHeader, data_in)] = direction;
     put32(&mut buffer, offset_of!(ScsiHeader, transfer), length as u32);
     put32(&mut buffer, offset_of!(ScsiHeader, timeout), 2);
     put_size(
@@ -455,25 +602,45 @@ fn scsi_read(handle: HANDLE, cdb: &[u8], length: usize) -> Result<Answer> {
     );
     let at = offset_of!(ScsiHeader, cdb);
     buffer[at..at + cdb.len()].copy_from_slice(cdb);
-    let returned = exchange(handle, SCSI_PASS_THROUGH, &mut buffer, payload)?;
+    if let Data::Out(bytes) = data {
+        buffer[payload..].copy_from_slice(bytes);
+    }
+    // Data-out bytes travel in the input buffer; data-in needs only the header.
+    let input = if direction == 0 {
+        payload + length
+    } else {
+        payload
+    };
+    let returned = exchange(handle, SCSI_PASS_THROUGH, &mut buffer, input)?;
     if returned < sense_at {
         return Err(Failure::invalid());
     }
-    let is_sat = matches!(cdb[0], 0x85 | 0xa1);
     let sense_len = (buffer[offset_of!(ScsiHeader, sense_length)] as usize).min(SENSE_SIZE);
     let sense = buffer
         .get(sense_at..(sense_at + sense_len).min(returned))
         .unwrap_or(&[]);
-    let registers = scsi_status(buffer[offset_of!(ScsiHeader, status)], sense, is_sat)?;
+    let registers = scsi_status(buffer[offset_of!(ScsiHeader, status)], sense, sat)?;
     let transferred = get32(&buffer, offset_of!(ScsiHeader, transfer)) as usize;
-    if transferred > length
-        || (length > 0
-            && (get_size(&buffer, offset_of!(ScsiHeader, offset)) != payload
-                || returned < payload + transferred))
+    if transferred > length {
+        return Err(Failure::invalid());
+    }
+    if let Data::Out(_) = data {
+        // The whole command block must have reached the bridge.
+        if transferred < length {
+            return Err(Failure::invalid());
+        }
+        return Ok(Answer {
+            data: Vec::new(),
+            registers,
+        });
+    }
+    if length > 0
+        && (get_size(&buffer, offset_of!(ScsiHeader, offset)) != payload
+            || returned < payload + transferred)
     {
         return Err(Failure::invalid());
     }
-    if is_sat && transferred < length {
+    if sat && transferred < length {
         return Err(Failure::invalid());
     }
     Ok(Answer {

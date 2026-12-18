@@ -9,6 +9,7 @@ mod cpu;
 mod disk;
 pub mod disk_details;
 mod gpu;
+mod gpu_details;
 mod kernel_sensors;
 mod memory;
 mod net;
@@ -40,14 +41,19 @@ pub use cpu::cpu_info;
 pub use cpu::{CpuInfo, CpuThread};
 pub use disk::{DiskInfo, DiskStats};
 pub use gpu::{DirectXInfo, GpuInfo, GpuStats, GpuUtilSource};
+pub use gpu_details::{GpuDetails, GpuPolicy, GpuSlowdown};
 pub use kernel_sensors::{
     BoardMetric, BoardMetricKind, CcdTemperature, CoreTemperature, CpuCoreSensors, CpuFanReading,
     CpuLimitReason, CpuLimitStatus, CpuMetric, CpuMetricKind, CpuSensorSource, CpuSensors,
     IntegratedGpuLimit, IntegratedGpuLimitReason, IntegratedGpuSensors, SensorState, SmuState,
 };
-pub use memory::MemoryInfo;
+#[cfg(windows)]
+pub use memory::memory_info;
+pub use memory::{MemoryInfo, MemorySensors, MemorySlot, MemoryTemperature, MemoryTiming};
 pub use net::{NicInfo, NicStats};
 pub use npu::NpuStats;
+#[cfg(windows)]
+pub use sensors::set_energy_meter_paused;
 pub use sensors::{CpuIdle, CpuPower, MeterPowerOrigin};
 #[cfg(windows)]
 pub use smooth_motion::smooth_motion_enabled;
@@ -67,7 +73,7 @@ pub fn gpu_adapters() -> GpuAdapters {
 #[serde(default, rename_all = "camelCase")]
 pub struct Hardware {
     pub cpu: Arc<CpuInfo>,
-    /// Overall clock in MHz; direct Windows readings take priority.
+    /// Overall active clock in MHz, with a complete hybrid sensor frame preferred.
     pub cpu_mhz: Option<u32>,
     /// In CPU thread order, MHz; zero marks an unavailable logical processor.
     pub core_mhz: Vec<u32>,
@@ -79,6 +85,8 @@ pub struct Hardware {
     pub meter_power_origin: MeterPowerOrigin,
     pub cpu_sensors: Option<CpuSensors>,
     pub memory: Arc<MemoryInfo>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub memory_sensors: Option<Arc<MemorySensors>>,
     pub disks: Vec<DiskStats>,
     pub nics: Vec<NicStats>,
     /// Port-level accounting and totals. Empty until the first interface
@@ -222,6 +230,10 @@ impl HardwareTracker {
         self.gpus.forget();
     }
     pub fn new() -> Self {
+        Self::with_counter_start(false)
+    }
+
+    pub(crate) fn with_counter_start(defer_cpu_counters: bool) -> Self {
         use crate::diagnostics::startup_phase;
         let cpu = Arc::new(startup_phase("hardware.cpu-info", cpu::cpu_info));
         let npus = startup_phase("hardware.npus", npu::NpuTracker::new);
@@ -241,6 +253,9 @@ impl HardwareTracker {
             npus,
             batteries: startup_phase("hardware.batteries", battery::BatteryTracker::new),
         };
+        if defer_cpu_counters {
+            t.sensors.defer_counter_init();
+        }
         startup_phase("hardware.prime", || t.sample(BusyGpuSet(&[]))); // establish baselines for rates
         t
     }
@@ -285,6 +300,7 @@ impl HardwareTracker {
             meter_power_origin: sensed.meter_power_origin,
             cpu_sensors: None,
             memory: self.memory.clone(),
+            memory_sensors: None,
             disks: crate::diagnostics::sample_phase("disks", || {
                 startup_phase("hardware.disk-sample", || self.disks.sample())
             }),

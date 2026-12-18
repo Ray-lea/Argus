@@ -6,6 +6,12 @@ This page describes the modules and mechanisms of the native host: startup and s
 
 `src-gpui/src/lib.rs` orchestrates application startup: it first dispatches installer, task-launch, service, and Task Manager helper modes, then loads settings, diagnostic logging, single-instance IPC, the sampler, and the GPUI window. Before exiting or restarting for an update, `shutdown_all` tears down the sampler, shell threads, and single-instance IPC in order. After the update installer starts, `exit_now` performs the same cleanup as a normal exit (persisting window placement and UI preferences, clearing the disk-read marker, and calling `shutdown_all`) before terminating immediately.
 
+### Process and Thread Priorities
+
+At entry, the main process raises its priority to `HIGH_PRIORITY_CLASS`. The sampler, async runtime, system tray, startup diagnostic probes, and core collector worker threads run at `THREAD_PRIORITY_BELOW_NORMAL` so UI interactions take scheduling priority under heavy CPU load.
+
+### Core Runtime and Ports
+
 `admin.rs` handles administrator startup and privilege handoff before window creation. The Settings page applies switches immediately, while onboarding applies them upon completion; see [Administrator Startup](administrator-startup.md). Before installation or uninstallation, `argus.exe --argus-close-copies` terminates UI copies in the administrator startup and Task Manager replacement directories to release the single-instance lock and files pending replacement.
 
 `native_runtime.rs` provides the statically typed `HostServices` (`Host`), a coalesced `HostEvent` queue, and main-thread scheduling without a dynamic service locator. State owned by `Host` is defined in modules that do not reference it: shortcut rules and state machines live in `hotkey.rs`, update state in `update_state.rs`, and tray anchor geometry in `tray_anchor.rs`.
@@ -14,9 +20,9 @@ This page describes the modules and mechanisms of the native host: startup and s
 
 `commands.rs` and `commands/` (`dispatch`, `history`, `process`, `services`, `settings`, `updates`) connect application use cases through port adapters. `errors.rs` translates structured errors into localized UI copy at the host-UI boundary, and `autostart.rs` manages the sign-in startup entry. For platform responsibilities, see [GPUI Development](../development/gpui.md#platform-boundaries).
 
-`crates/argus-app` serves as the UI-independent application layer, defining the `PrivilegeRouter`, `ShellPort`, `GraphicsPort`, and `DialogPromptPort` ports in `ports.rs`. `commands.rs` returns `AppActionError`, the settings module is split into `settings/{store,monitors,graphics}.rs`, and UI preferences are persisted by `FilePreferenceStore` in `preferences.rs`.
+`crates/argus-app` serves as the UI-independent application layer, defining the `PrivilegeRouter`, `ShellPort`, `GraphicsPort`, and `DialogPromptPort` ports in `ports.rs`. `commands.rs` returns `AppActionError`, the settings module is split into `settings/{store,monitors,graphics,transfer}.rs`, and UI preferences are persisted by `FilePreferenceStore` in `preferences.rs`.
 
-`crates/argus-service` uses protocol version 13 (`PROTOCOL = 13`) with `Reply::ProtocolMismatch`. `VerifiedService` caches the verified service PID and synchronization handle (5-second TTL), and `HostSnapshotPoller<T>` provides a non-blocking worker thread and double-buffered cache for the network, disk, and sensor clients.
+`crates/argus-service` uses protocol version 15 (`PROTOCOL = 15`) with `Reply::ProtocolMismatch`. `VerifiedService` caches the verified service PID and synchronization handle (5-second TTL), and `HostSnapshotPoller<T>` provides a non-blocking worker thread and double-buffered cache for the network, disk, and sensor clients.
 
 Service and driver maintenance is handled by `ServiceState`, `ManageServiceAction`, `install/{scm,health,tx,uac}.rs`, `driver/{probe,plan}.rs`, `pe_version.rs`, and `uac.rs`. They return structured `ServiceIssue`, `DriverError`, `AdminError`, and `HandleFailure` values to the host.
 
@@ -24,11 +30,43 @@ Service and driver maintenance is handled by `ServiceState`, `ManageServiceActio
 
 Once the collector finishes its baseline setup, the sampler produces the first snapshot at the end of the shortest sampling interval (250 ms). Foreground, background, and pause settings loaded during startup preserve this initial deadline; subsequent snapshots are scheduled from the first sample timestamp at the chosen interval.
 
-Task Manager replacement still confirms readiness and shows the window only after the first snapshot reaches the UI.
+Task Manager replacement begins its [readiness handshake](task-manager.md#readiness-handshake-and-single-instance-handoff) once the first snapshot enters the UI, verifying the launcher's identity in the background and waiting for display permission. Show requests display the window on the UI thread and confirm after a repaint, while self-test requests reply directly. A process started solely for the self-test that holds the single-instance lock defers creating the tray icon and taskbar monitor, exiting cleanly once its reply succeeds.
+
+If a show request or a sign-in hidden-start request arrives during the self-test, the process stays running and restores both features; once taken over by a normal or hidden start, the process remains alive and logs the failure even if the self-test times out. Once a self-test process decides to exit, it closes its receiver window immediately and releases the instance lock after cleanup finishes. If a sender encounters an explicit rejection or an invalid window handle, it retries acquiring the instance lock or forwarding the request.
+
+When **Hardware acceleration** is enabled, before entering the graphics event loop, the host creates an empty versioned marker file `graphics-start-<version>.pending` in the application's local data directory. The host clears the marker once the first snapshot reaches the UI and is painted, or on a clean exit. If the process terminates abnormally and leaves the marker behind, the next launch consumes it and temporarily requests the Windows software renderer without modifying saved settings.
+
+When registering the GPU adapter filter, the host checks the previous launch's marker first, then uses a normal-priority background thread to look up the preferred GPU and read NVIDIA driver configuration. When [NVIDIA Smooth Motion](core/hardware.md#gpus) is detected as active, the host launches its internal `--probe-hwnd-presentation <LUID>` mode in parallel with collector initialization. The child process creates only a hidden window, submits three frames at each of two sizes using the same Direct3D 11 renderer, checks device status, and exits—without reading user settings, contesting the single-instance lock, or starting the collector.
+
+The child process is placed in a host-owned Job object at creation so the OS terminates it on probe timeout or host exit. Adapter selection waits only for the time remaining in that probe's 3-second deadline, probing the actual candidate LUID if it differs from the pre-queried one. If the child exits abnormally, times out, or another device is chosen, the main process skips that GPU. Once the probe passes, the main process enables the [HWND swap chain](../design/window.md#graphics-device-and-hardware-acceleration) for that LUID only, reusing the result for the current process lifetime. Probing is skipped when hardware acceleration is off or when recovering from an interrupted startup.
 
 When the window is minimized or hidden, charts pause rendering while sampling continues at the corresponding background interval, calling `Collector::set_background` to reuse cached priority and efficiency-mode properties for running instances. Periodic sampling also triggers idle reclamation of daily history indices and stale service configuration caches. When the window is restored, a fresh snapshot is requested so the elapsed interval is shown using actual sample timestamps.
 
 While the tray flyout is open, or while the desktop monitor or taskbar monitor is visible, the sampler's window probe calculates the interval as if the window were visible so readings update at the foreground refresh rate.
+
+## Startup and Stall Diagnostics
+
+The startup line in `argus.log` records the `hidden` flag (including hidden restarts after updating from the tray) and the process `entry`: `show` for display requests, `probe` for the enable-time replacement self-test, `invalid` for malformed Task Manager entry arguments, and `none` for all other launches. A standard-permission instance exiting after handing off to an administrator copy logs `handed over to an administrator start`, while processes that merely forward a request exit before initializing logging.
+
+A Task Manager launch process holding the single-instance lock writes a `startup timeline` line. All timestamps are cumulative milliseconds since process entry (with parallel stages ordered by timestamp value and `-` marking skipped or incomplete steps). Self-test reply timeouts and window repaint timeouts are reported separately, with `last` naming the final completed stage.
+
+| Field | Recorded moment |
+| --- | --- |
+| `log_ready` | Host logging initialized |
+| `presentation_probe`, `presentation_result` | Presentation probe outcome obtained during adapter selection (probe logs also record `elapsed_ms`) |
+| `device_ready`, `window_created` | First successful device creation (including fallback devices) and first native window creation |
+| `collector_built`, `network_ready` | Collector construction completed and per-process network initialization returned |
+| `first_snapshot_sent`, `first_snapshot_accepted` | First snapshot sent by the sampler and accepted by the UI |
+| `ready_set`, `commit_received` | Readiness signaled to the launcher and display permission received from the launcher |
+| `shown`, `done` | Window show requested and completion confirmed (pure self-tests skip display) |
+
+When the launcher succeeds but total elapsed time exceeds 2 seconds, it writes a `slow activation` line to `taskmgr.log`, where `ready_ms` and `done_ms` measure from when the launcher started handling the request through readiness and final confirmation (including process creation and handoff).
+
+A low-priority watchdog thread checks in-flight message handling or frame painting once per second—including before the window is shown. If a single operation reaches 2 seconds, it logs `ui thread stalled` once and logs total duration via `ui thread recovered` once responsive again. `stage` identifies message dispatch, frame painting, presentation, composition commit, device creation or recovery, handshake result handling, or synchronous shell calls, while `ready_worker` indicates whether launcher verification is running in the background.
+
+System sleep, hibernation, and idle message waits are excluded from stall timing. During window move, resize, and menu loops, each inner dispatch is timed individually and the outer timer resets once the modal loop exits. When a regular dispatch runs for at least 500 ms, the watchdog inspects the UI thread's wait reason from a process hard-fault snapshot and resets the timer if the thread is simply waiting for user messages, while named stages continue timing so blocking synchronous shell calls are still caught.
+
+`sample_ms` is the counter observation window, `cycles_ms` is the UI thread's average CPU cycles consumed per millisecond, `cpu_ms` is that thread's CPU time delta, `page_faults` and `hard_faults` are process-wide total and hard page-fault deltas, and `available_mb` is available system physical memory (`-` when unavailable).
 
 ## Window and Shortcuts
 
@@ -72,6 +110,12 @@ When started hidden, restoring the maximized state is deferred until the first s
 
 If the GPUI context is mid-update, the window coalesces and defers display-change notifications to avoid native callback re-entrancy crashes at startup: restoring a cross-monitor placement can synchronously trigger display-change callbacks inside `SetWindowPlacement`. Once the window borrow is released, it reads the latest display and refresh interval; when the context is idle, notifications are handled immediately.
 
+## File Picker
+
+CSV export and configuration import and export share a single file-picker entry point, allowing at most one active request at a time on a dedicated thread. Under standard permissions, the main window owns the dialog. Under administrator permissions, the dialog runs unowned—or owned by a hidden topmost window on the same thread when the main window is set to always on top—so the main window is not disabled while choosing a file.
+
+Diagnostic logs record dialog start, waits exceeding 10 seconds, dialog return, and CSV write results, logging only the operation kind, window state, elapsed time, and outcome without file paths or contents.
+
 ## File Drag and Drop
 
 File drag and drop is handled jointly by frontend OLE drop targets and native Windows file-drop messages. An administrator window uses the native file-drop channel to accept drops from standard-permission programs; decoding caps file count, single-path length, and total length before forwarding to the existing file-lock query.
@@ -81,6 +125,8 @@ When the window is destroyed, the message subclass is removed and the host refer
 ## System Tray
 
 `shell.rs` centralizes shell state in a static `ShellRuntime`, splitting window procedures, foreground tracking, GDI icon drawing, and flyout behavior across `shell/{gdi_icon,foreground,main_wndproc,flyout}.rs`. Tray creation, tooltip updates, and icon updates run on a dedicated thread in `shell/tray.rs` calling Windows Shell, while the sampling thread and UI only submit the latest state. Stale tooltips never queue up if Explorer stalls—the latest state is applied once it recovers—and `TaskbarCreated` plus subsequent updates rebuild the tray icon.
+
+When **Show tray icon** is turned off, the tray thread remains alive, removes the icon via `NIM_DELETE`, and frees icon handles; subsequent readings update state without waking the thread, and re-enabling calls `NIM_ADD` with the latest state.
 
 On exit, icon removal is given at most 100 ms so tray failures never block window shutdown.
 
@@ -117,7 +163,7 @@ The hover card, quick panel, and taskbar monitor panel (`frontend/tray.rs`) shar
 
 ### Pre-Creation
 
-Creating a new window initializes a renderer, swap chain, and glyph atlas, and in development builds also compiles shaders on the fly. On an i5-13500HX, creating the window takes ~30 ms in a release build and ~0.6 s in a development build, whereas showing an existing window up to the start of its fade-in takes ~10–20 ms.
+Creating a new window initializes a renderer, swap chain, and glyph atlas; in development builds, the first renderer created in the process also compiles shaders on the fly (~0.6 s), with subsequent windows reusing the compiled shaders (`shader_cache.rs`). On an i5-13500HX, creating a window takes ~30 ms in a release build and ~35–40 ms in a development build, whereas showing an existing window up to the start of its fade-in takes ~10–20 ms.
 
 When the tray icon or taskbar monitor receives pointer movement (`WM_MOUSEMOVE`), the popup window is pre-created on demand and lays out the quick panel once off-screen at full transparency, completing text layout and glyph rasterization ahead of time and recording its height. Hiding to the tray or starting in background mode does not pre-create the popup window, avoiding a second GPUI window, swap chain, and glyph atlas while unused.
 
@@ -194,7 +240,9 @@ The card is the same reading card (`Kind::Detail`) used by the taskbar monitor, 
 
 ## Taskbar Monitor
 
-The taskbar monitor (`shell/taskbar.rs`) is a layered child window of the chosen display's taskbar, running on its own message-loop thread `argus-taskbar`. Cross-thread parent/child windows share an input queue, so isolating it on a dedicated thread keeps a busy UI thread from blocking the taskbar and limits any Explorer stall to that thread. The window uses `WS_EX_NOPARENTNOTIFY` so creation and destruction do not notify Explorer.
+The taskbar monitor (`shell/taskbar.rs`) is a layered child window of the chosen display's taskbar, running on its own message-loop thread `argus-taskbar`. Isolating it on a dedicated thread keeps a busy UI thread from blocking the taskbar and limits any Explorer stall to that thread. The window uses `WS_EX_NOPARENTNOTIFY` so creation and destruction do not notify Explorer.
+
+Creating a child window of another thread's window attaches the two threads' input states (equivalent to `AttachThreadInput`). When Argus runs as administrator, that attachment causes the taskbar to stop accepting `SendInput` events from standard-permission programs (dropped by UIPI), breaking right-clicks and clicks replayed by mouse-gesture or key-remapping utilities (#398). The monitor thread detaches input state immediately after creating the window (`taskbar/input.rs`) while continuing to receive pointer messages on the monitor itself.
 
 ### Multiple Displays
 
@@ -207,7 +255,7 @@ If the chosen display is disconnected or has no taskbar, the monitor temporarily
 
 Explorer maintains a single `Shell_TrayWnd` and moves it when the primary display changes. On `WM_DISPLAYCHANGE`, the monitor checks whether the chosen display is still present and whether its primary status changed; if it differs from when it attached, it re-searches. For example, switching projection modes with Win+P can temporarily make a secondary display the sole display so the monitor attaches to `Shell_TrayWnd` on it; restoring Extended mode moves `Shell_TrayWnd` back to the original primary display and reattaches the monitor to the chosen display's `Shell_SecondaryTrayWnd`.
 
-Secondary taskbars lack a tray area and widgets button, so readings are placed before the trailing clock: available space reserves 160 px at the end of the taskbar for the clock (72 px on a vertical taskbar, both DPI-scaled). On classic taskbars, the monitor likewise shrinks the taskbar's button band; see [Position on Windows 11 and Windows 10](#position-on-windows-11-and-windows-10).
+Secondary taskbars lack a tray-area window, placing readings before the trailing clock. On the native Windows 11 taskbar, the clock's bounds are read via UI Automation (see [Reading Native Taskbar Buttons](#reading-native-taskbar-buttons)), falling back to reserving 160 px at the end of the taskbar (72 px on a vertical taskbar, both DPI-scaled) when unavailable; on build 26300, secondary taskbars also display the widgets button. On classic taskbars, the monitor likewise shrinks the taskbar's button band; see [Position on Windows 11 and Windows 10](#position-on-windows-11-and-windows-10).
 
 ### Text Rendering
 
@@ -222,122 +270,59 @@ Earlier GDI grayscale antialiasing offered only a few coverage levels, snapped c
 
 ### Styles and Sizing
 
-Style dimensions are authored for the 48 px Windows 11 taskbar and scale between 0.85× and 1.25× with actual taskbar height (`taskbar_layout::size_scale`), filling most of the taskbar height. The four styles are:
-
-- **Labels**: 15 px text on a 48 px taskbar with ~4 px padding above and below two rows; 13 px (the UI base font size) on a 40 px Windows 10 taskbar, still in two rows.
-- **Curves**: a rounded tile per reading with label and value on top and a sparkline below. The UI submits the latest 40 samples from the timeline normalized to 0–1 on each reading's scale, and the thread draws the area fill and stroke in the device's color.
-- **Capsules**: a 30 px tall rounded capsule per reading with a device-colored dot, label, and value on a single line.
-- **Large figures**: a 12 px device-colored label beside a left-aligned 20 px figure with a smaller, dimmer unit.
-
-All four styles are laid out by the same function (`taskbar_layout::lay_out`), caching text formats by font size.
-
-In **Labels**, **Capsules**, and **Large figures**, reserved value width tracks the widest value actually seen in the last 60 seconds (`taskbar_layout::Reserve`, kept on the taskbar thread) rather than permanently reserving space for rare wide values. Changing number format or byte units recomputes reserved widths under the new formatting immediately. **Curves** and panel previews use fixed widths sized to the widest possible value.
-
-### Vertical Taskbars
-
-Vertical taskbars (taller than wide) switch to `taskbar_layout::lay_out_column`: readings stack top to bottom with the label above the value, scaled to taskbar width. If the value and unit do not fit together, the unit moves after the label; if it still does not fit, the unit wraps onto its own line. Fit is decided using each value's maximum possible width so row height never jumps as readings change.
+`argus-view-logic::taskbar_layout` scales dimensions adaptively with taskbar height (0.85–1.25×) across the four styles (**Labels**, **Curves**, **Capsules**, and **Large figures**), switching to vertical stacking on vertical taskbars. **Labels**, **Capsules**, and **Large figures** reserve value widths using the widest value seen in the last 60 seconds (`Reserve`) to avoid both frequent jitter and permanent padding; only complete readings that fit are laid out (paired disk or network rates are never split), folding overflowing items into "+N" and recording them in `Layout::cut` for cards and the panel.
 
 ### Placement
 
-Measured on Windows 11 build 26300 at 2560×1440, 100% scale, a vertical taskbar behaves as follows:
+The taskbar thread computes available room (`taskbar::rooms`): on the native Windows 11 taskbar with centered buttons, slots exist both before and after the Start button (trying the chosen end first and falling back to the other if nothing fits); in all other cases, available room spans from after the Start button to before the tray/widgets area (while also narrowing the button band on classic taskbars).
 
-- 48 px wide.
-- The tray area `TrayNotifyWnd` sits at the bottom and matches the bounds of the tray buttons.
-- The hidden `Start` window tracks the Start button's position.
-- When buttons are centered, they are symmetric around the taskbar midpoint, shifting upward together when pushed by the tray.
+### Reading Native Taskbar Buttons
 
-Symmetry holds on horizontal taskbars as well: with the Start button at 796 on a 2560 px taskbar, buttons end at 1765.
+Buttons, widgets, and the clock on the native Windows 11 taskbar are drawn by XAML without individual `HWND`s. The `argus-taskbar-parts` thread (`taskbar/parts.rs`) queries the bounding rectangles of `TaskbarFrameRepeater` and the first notification icon in `InputSite` through the UI Automation raw view (`RawViewCondition`). Once cached, element positions are read once per second and re-queried every 30 seconds or on settings changes, reading only coordinates and Explorer button identifiers (never task-button names containing window titles or paths) and falling back to Start-button symmetry when unavailable.
 
-From this, the thread computes available slots (`taskbar::rooms`), whose count depends on button alignment:
+Newer builds (confirmed on 26300.10253 and 29728) also place the notification icons and the clock inside `TaskbarFrameRepeater`, whose bounds then reach the end of the taskbar. Each reading then fetches the class names and rectangles of all its children at once: children whose class name starts with `SystemTray.` are merged into the tray's span, and the others (except the widgets button) into the task buttons' span.
 
-- **Native Windows 11 taskbar with centered buttons**: two slots exist on both horizontal and vertical taskbars—one from the taskbar start (or after the widgets button if shown) to before the Start button, and one after the buttons to before the tray (measuring the button trailing edge symmetrically from the Start button). The slot selected by **Position** is tried first, falling back to the other if no reading fits.
-- **All other cases**: a single slot runs from after the Start button to before the tray (and any widgets button beside the tray). The monitor sits near the tray end, and classic taskbars also narrow their button band to make room.
+The Start button's position likewise comes from the `StartButton` read through UI Automation, falling back to the `Start` window only when it cannot be read. The `Start` window does not always lie over the Start button; when it stays at the taskbar's start, neither room computed from it on a centered taskbar fits the readings. When there is no room, the layout log also records the taskbar's length, the Start button from both sources, the task buttons, the tray edge and the span of each room.
 
-Positions are computed solely from window rectangles without querying taskbar buttons via UI Automation, so left- or top-aligned layouts only know the Start button's position. If the `Start` window cannot be read, available space starts from the taskbar edge.
+### Offsets and Adjusting Position
 
-All pixels keep at least 1/255 opacity so the entire region receives pointer input. Identical frames skip redrawing.
+Configured offsets (`TaskbarOffsets`, in 100%-scale pixels) apply from the monitor's end; when an offset exceeds available room, `taskbar/offset.rs` bisects back to the largest offset that still fits the readings and "+N" without altering the saved value. The `Reach` bounds needed by the offset row are computed only within 5 seconds of a UI query.
 
-### Overflowing Readings
+**Adjust position** in the panel (`taskbar/adjust.rs`) expands the monitor window across the entire available slot for dragging, endpoint snapping, and arrow-key nudging while pausing click, right-click, and hover interactions. Because pressing the monitor activates the taskbar in Explorer, the floating bar (`Kind::Adjust`) does not close on losing foreground focus; instead, `EVENT_SYSTEM_FOREGROUND` commits and closes it once a window outside both the floating bar and the monitor's taskbar activates.
 
-The monitor lays out only complete readings that fit, never splitting paired disk or network rates:
+### Pointer Input and Auto-Hide
 
-- `lay_out_within` records breakpoints after each label column or reading, skipping breakpoints that would split a reading. Scanning backward, it picks the first breakpoint that still leaves room for "+N" (`Layout::more`), or if "+N" does not fit anywhere, the last breakpoint that fits the readings alone.
-- `lay_out_column` likewise truncates on whole readings and places "+N" underneath.
-
-Omitted readings are recorded in `Layout::cut`. The thread updates `taskbar::cut` and notifies the main window on changes so cards and the panel can list hidden readings.
+All pixels retain at least 1/255 opacity to receive pointer input, skipping updates when the frame is unchanged. When an auto-hidden taskbar slides off the display edge (`taskbar::tucked_away`), the monitor window adds `WS_EX_TRANSPARENT` so pointer input passes through to wake the taskbar (cross-thread `HTTRANSPARENT` has no effect on Explorer), syncing state every 500 ms.
 
 ### Position on Windows 11 and Windows 10
 
-On the native Windows 11 taskbar, buttons are rendered by XAML content, so the monitor overlays the empty space to the left of the tray or at the start of the taskbar. Placement consults `TaskbarAl`, `TaskbarDa`, the **Allow widgets** Group Policy (`AllowNewsAndInterests`), and whether the widgets package is present. When that policy is disabled, the taskbar hides the widgets button even though `TaskbarDa` keeps its value.
+Native Windows 11 taskbar placement consults `TaskbarAl`, `TaskbarDa`, the `AllowNewsAndInterests` Group Policy, and widgets package presence, watching for changes via `RegNotifyChangeKeyValue` and `WM_SETTINGCHANGE`.
 
-On classic taskbars, the monitor narrows the button band to make space. Primary-display buttons live in `MSTaskSwWClass` inside `ReBarWindow32`, and secondary-display buttons live in `MSTaskListWClass` inside `WorkerW`. On Windows 11, if the taskbar has no native XAML container and exposes a classic button band (such as StartAllBack), this layout is used as well. Vertical taskbars shorten vertically. Whenever Explorer relays out the button band, the monitor reclaims space against the new bounds.
-
-The monitor lays out complete readings within the width or height the button band can yield while leaving space for the tray or clock. If Explorer enforces a minimum size on the button band, the monitor relays out against the actual bounds read back. If not even one reading fits, the monitor returns the space and hides temporarily. Subsequent refreshes reuse the known minimum size and re-evaluate when the button band relays out or system settings change.
-
-The monitor records the button band's size and origin before and after narrowing relative to the parent client area. On shutdown, it restores the original dimensions if the band still matches the layout set by the monitor; translating the whole taskbar still restores cleanly, while a band resized by Explorer itself keeps its new layout.
+Classic taskbars (Windows 10, StartAllBack, and other taskbars without a XAML container) narrow the button band (`MSTaskSwWClass` / `MSTaskListWClass`) to make room while avoiding the Windows 10 News and interests child window (`DynamicContent2`). The monitor records its pre- and post-narrowing bounds so it preserves narrowing applied by third-party tools such as TrafficMonitor when coexisting (#176), restoring original bounds on close only if the button band still matches Argus's layout.
 
 ### Tracking the Taskbar
 
-Every 500 ms the thread checks the position, DPI, and Z-order of the taskbar and tray area (`TrayNotifyWnd`), repositioning and raising itself back to the top of its child Z-order when needed. When readings, geometry, and reserved widths are unchanged, layout and drawing are skipped and the layered window's `LayeredSurface` (GDI DC, DIB, and pixel buffer) is reused.
+Every 500 ms the thread checks the position, DPI, and child-window hierarchy of the taskbar and `TrayNotifyWnd`, combining 1-second UIA readings to refine bounds on the native Windows 11 taskbar; when readings, geometry, and reserved widths are unchanged, it skips redrawing and reuses `LayeredSurface`. Elevated instances allow `TaskbarCreated` broadcasts through `ChangeWindowMessageFilterEx` to reattach after Explorer restarts, logging rate-limited diagnostics when placement mode or boundary deltas change. Turning off the monitor releases timers, preview textures, and the DirectWrite painter.
 
-After an Explorer restart, the monitor reattaches via `TaskbarCreated` or invalid taskbar handle detection; while the taskbar is missing—or while the primary taskbar is standing in for a chosen display—it polls every 2 s. Turning off the taskbar monitor releases timers, unregisters the window class, removes the main window's preview texture (borrowing `&mut Window` directly inside the callback), and frees the DirectWrite painter and idle heap pages.
+### Clicks, Panel, and Reading Cards
 
-### Clicks and Panel
+Left-clicking shows or hides the main window through the same path as the tray icon, and pointer arrival pre-creates the popup window. Right-clicking toggles the monitor panel (`frontend/tray/monitor.rs`), while pointer hover opens either a device reading card (`Kind::Detail`) or the hidden-readings card (`Kind::Cut`), sharing the tray hover card's popup window without taking foreground focus.
 
-Left-clicks, right-clicks, and pointer arrival are forwarded to the main window:
+#### Hover and Reading Cards
 
-- Left-click shows or hides the main window through the same path as the tray icon.
-- Pointer arrival pre-creates the popup window.
-- Right-click opens or closes the monitor panel (`frontend/tray/monitor.rs`) anchored to the monitor's rectangle. Like the quick panel, it takes foreground focus and closes on deactivation.
-- Resting the pointer for the system hover time (`TrackMouseEvent` with `TME_HOVER`) while no other flyout is open displays the card for the hovered section, described below.
+Adjacent readings belonging to the same device merge into a single hover block (`Spot::target`) that highlights together and centers the card on hover (battery and up time have no card). `argus_view_logic::reading_card` computes the primary reading, three summary stats, a 60-point sparkline, and the top 5 applications aggregated by application (GPU cards aggregate by busiest engine on that adapter, while disk and network cards note system-wide scope or disconnected state).
 
-Hovering over a reading opens that device's reading card (`frontend/tray/detail.rs`, `Kind::Detail`); hovering over "+N" opens the card listing hidden readings (`Kind::Cut`). Both open through `Desktop::taskbar_card` in `frontend/tray.rs`, sharing the tray hover card's popup window without taking foreground focus.
+#### Switching and Closing Cards
 
-Panel options are generated by the UI from the Components page's reading options, with selected-but-omitted readings outlined in dashed borders. Toggling readings or switching styles updates settings while keeping the panel open and refreshed.
+Moving the pointer to another block on the monitor slides the card smoothly over 200 ms when system and window animations are enabled (fading in new content over 150 ms when switching devices), or swaps in place when animations are off. Leaving the monitor (`WM_MOUSELEAVE`) does not close the card immediately; instead, the UI polls pointer position every 100 ms and closes the card 350 ms after the pointer leaves both the monitor and the card, or immediately on left-click, right-click, or hiding the monitor.
 
-### Hover Highlight and Reading Cards
+### Style Previews and Stand-In Taskbar
 
-During layout, each visible reading and "+N" records its hit region (`Layout::spots`), extending halfway into the gap with its neighbors so regions tile the entire monitor. Two-row labels split their column vertically, while paired rates occupy one column together.
-
-Adjacent readings in display order that open the same card merge into one block—same device (same unit within a device class, matched by device tone and device key consistent with `reading_card::Device`), such as CPU utilization, temperature, and power. A block is represented by its first reading (`Spot::target`); non-adjacent readings of the same device form separate blocks, and battery, up time, and "+N" each stand alone. The thread maps the pointer position to its block and records the union bounding box in screen coordinates (`shell::taskbar_hovered`), centering the card on the block. Moving within the same block changes neither the highlight nor the card.
-
-A hovered block lights up if it has a card, leaving the rest unchanged to show which readings share that card. Layout also records each reading's highlight bounds (`Layout::lit`), lighting all items in the block together:
-
-- **Labels**: the row height, 4 px wider than the column; paired rates combine into one highlight, spanning two columns in single-row mode.
-- **Large figures**: the full reading height, 4 px wider than the reading.
-- **Capsules**, **Curves** tiles, and "+N": each item brightens its own fill individually across the block.
-
-In **Labels** and **Large figures**, gaps between adjacent items in the same block are filled as well (`Glow::rects`) and painted as one unified polygon: convex corners use a 4 px radius, and concave corners (such as an L-shape where CPU fills one column and only the top row of the next) use matching arcs capped at half the edge length. The highlight uses the taskbar button hover fill, painted beneath the readings with a 2 px margin from the taskbar edges across the taskbar axis. Battery and up time have no card and do not highlight on hover. The thread repaints only when the hovered block changes.
-
-The hidden-readings card uses the same values submitted to the taskbar monitor and updates on each sample; it closes automatically if all readings fit again.
-
-Reading card contents are computed from the snapshot by `argus_view_logic::reading_card`: the device's primary reading and three summary stats, plus the top 5 applications aggregated by application (`model::application_key`) and the remainder total. The sparkline uses the latest 60 samples from the UI timeline. The card updates on each sample while freezing the list if a row's context menu is open.
-
-GPU cards count only engines belonging to that GPU (matched by adapter LUID). Each application and the remainder sum usage per physical engine and take the busiest engine (`gpu_usage::aggregate`) rather than summing percentages across different engines. Per-process disk and network rates are totals across all disks or adapters, which device-specific cards note explicitly. When per-process network counters are unavailable, the card states that data is unavailable rather than showing zero usage. When a chosen network adapter is absent from the snapshot, the card keeps its name, notes it is not connected, and does not switch to another adapter.
-
-### Switching and Closing Cards
-
-After resting, moving the pointer to another block switches the card to that block. When both window transitions and Windows Animation effects are enabled, the card slides from its old position to the new one over 200 ms on the Fluent move curve (`theme::ease_move`), moving the window each frame without resizing (`shell::flyout::move_to`); when switching to a different device's card, new content also fades in over 150 ms. When animations are off, the card swaps in place immediately. Resting on battery or up time closes the card.
-
-If the new content has a different height, the window resizes immediately after measurement and continues sliding with start and end positions recalculated for the new size. Switching blocks mid-slide starts from the card's current position.
-
-Leaving the monitor (`WM_MOUSELEAVE`) does not close the card so the pointer can move onto it. The UI polls pointer position every 100 ms (`Desktop::watch_monitor_card`) and closes the card 350 ms after the pointer leaves both the monitor and the card. Left-click, right-click, or hiding the monitor closes it immediately: hiding or removing the taskbar monitor emits a leave event that closes only taskbar monitor cards, and polling also closes the card if its owning monitor is no longer visible even when the pointer is over the card.
-
-### Style Previews
-
-Style card previews in the panel are rendered by the host using the taskbar monitor's own layout and painter (`shell::taskbar_preview`): laid out for a 48 px taskbar, cropped by 4 px top and bottom, and composited as an opaque image over the taskbar background color. Previews redraw only when the first two readings, taskbar light/dark theme, or scale factor change, not on every sample.
-
-Style cards on the Components page reuse the same preview, scaling down proportionally to fit without upscaling. Separate copies are kept if the panel and main window sit on displays with different scale factors; previews no longer displayed by the main window are evicted from its atlas.
-
-### Stand-In Taskbar for Test Instances
-
-Test instances (`--test`) never touch Explorer and instead attach to a self-created stand-in taskbar (`ArgusTestTaskbar`, containing a child `TrayNotifyWnd`), placed at the bottom of the Z-order without activation.
-
-Test control `taskbarEdge` places the stand-in on any edge of the primary display (vertical stand-ins also include a hidden `Start` window); `taskbarLength` resizes it to test overflow layout. `taskbarDisplays` creates one stand-in per virtual display; when displays change, the primary stand-in stays and moves to the new primary display (matching Explorer's `Shell_TrayWnd`), while the remaining stand-ins are rebuilt.
+Style cards in the panel and on the Components page share `shell::taskbar_preview` (laid out for a 48 px taskbar and redrawn only when the first two readings, light/dark theme, or scale factor change). Test instances (`--test`) never touch Explorer and attach instead to a non-activating bottom-Z-order stand-in taskbar `ArgusTestTaskbar`; for test controls (`taskbarEdge`, `taskbarLength`, `taskbarDisplays`), see [Test Controls](../development/gpui/test-controls.md).
 
 ## Settings and UI Preferences
 
-`crates/argus-app/src/settings.rs` and `settings/{store,monitors,graphics}.rs` manage `settings.json`. Only values differing from defaults are saved—including inside nested groups such as desktop monitor, taskbar monitor, and history content. Unsaved settings take the reading version's defaults, so changing defaults requires no migration.
+`crates/argus-app/src/settings.rs` and `settings/{store,monitors,graphics,transfer}.rs` manage `settings.json`. Only values differing from defaults are saved—including inside nested groups such as desktop monitor, taskbar monitor, and history content. Unsaved settings take the reading version's defaults, so changing defaults requires no migration.
 
 The UI thread never writes, flushes, or replaces `settings.json`. Settings commands executed in the background (tray, monitors, history, etc.) save through `SettingsStore::update`: the file is written to disk first, and readers see the new value only after the write succeeds; on failure, settings stay unchanged.
 
@@ -378,6 +363,10 @@ Requests under other cache keys are page reads; duplicates while an earlier read
 
 Preferences are stored under `values` and window placement under `window`, preserving other keys on update; see [Upgrading from Older Versions and Data](../guide/settings/updates.md#upgrading-from-older-versions-and-data).
 
+Both `preferences.json` and `settings.json` are first written to a temporary file in the same folder, flushed to disk, and then replace the original file whole. Each write uses a temporary file of its own (`crates/argus-app/src/staging.rs`: the name carries the process ID and a counter, and the file is created only if it does not exist), so writes that overlap in time do not overwrite each other. Temporary files left by a power loss or crash during a write are removed by later writes: a temporary file of the same file still present after 10 minutes is deleted. Earlier versions shared one fixed temporary file name; when two processes saved at once, the shorter content could keep the end of the longer one after it, leaving a file that could not be parsed.
+
+When `preferences.json` cannot be parsed as a whole, it is read from the complete JSON object at the start of the file, so a file with such a leftover end keeps all preferences; when the start is not a complete object, defaults are used. Before the next write, the original file is copied to `preferences.json.bad`, and then the repaired file is written from the object read (or an empty configuration); if the copy fails, nothing is written and the original file stays unchanged.
+
 ### Preference Migrations
 
 When previously saved values must also change on upgrade, `MIGRATIONS` in `crates/argus-view-logic/src/prefs.rs` runs sequentially by step number, once per profile. Preference changes and the completed step count are written in the same atomic file replacement, recording the step count in `migrations` inside `preferences.json`.
@@ -385,6 +374,28 @@ When previously saved values must also change on upgrade, `MIGRATIONS` in `crate
 If a batch of preference writes fails (for example, disk full), it is retained and prepended ahead of the next write for that profile. Migrations run based on the step count stored in the file at write time rather than what was read at startup. If saving a migration fails, pending steps are saved alongside the next preference write while preserving choices made after the migration. If the file could not be read at startup (for example, locked by another program), already-recorded steps in the file are not re-executed; if all steps are recorded and no other changes exist, no write occurs.
 
 Step 1 removes the History page's saved time range: v0.5.0 and earlier saved clicked ranges even though opening History always defaulted to the last 1 hour.
+
+### Configuration Import and Export
+
+`crates/argus-app/src/settings/transfer.rs` handles writing, validating, and merging configuration files. Exported files are indented UTF-8 JSON containing format version `argusConfig` (currently `1`), application version `appVersion`, timezone-offset timestamp `exportedAt`, and two sections:
+
+- `settings`: identical to `settings.json`, containing only values differing from defaults taken from `SettingsStore`'s current in-memory state (including unsaved edits).
+- `preferences`: all preferences currently held in frontend `Prefs`, including the `migrations` step count, while omitting `window` placement.
+
+Machine-, installation-, and security-specific settings are excluded from export and retain their local values on import, governed jointly by `keep_local`:
+
+- Onboarding and version state: `onboarding`, `seenVersion`
+- Local paths and graphics adapter: `historyDir`, `hardwareAcceleration`, `graphicsAdapter`
+- Driver and privacy switches requiring explicit opt-in: `kernelSensors`, `aiAccess`
+- Screen coordinates: `desktopMonitor.position`
+
+Import reads the file on a background thread, rejecting files larger than 4 MiB, missing `argusConfig`, or carrying a version newer than supported. Settings omitted from the file revert to defaults, and preference keys are filtered through `FilePreferenceStore::valid_key`.
+
+Once confirmed, the host writes the merged settings via `SettingsStore::update` (still rejecting saves in `unread` mode) and replaces preferences in `preferences.json` via `Prefs::replace`; if writing preferences fails, settings roll back to their pre-import snapshot. After restarting, `Prefs::migrate` runs any migration steps missing from older files.
+
+Changes take effect by restarting through `src-gpui/src/restart.rs`: the old process spawns a new instance of its own executable and then saves and exits cleanly. The new process receives only identity flags (`--test`, `--identifier`), `--hidden` if the window was hidden, and `--after-exit <old PID>`, without forwarding other one-shot arguments.
+
+The new process inherits the old process's privilege level directly—bypassing scheduled tasks, the privileged service, and administrator-startup handoff—and waits up to 20 seconds for the `--after-exit` process to terminate before acquiring the single-instance lock so activation is not handed back to the exiting instance.
 
 ## Data Directories and Identifiers
 
@@ -396,19 +407,25 @@ Release identifiers come from `resources/app.json`. Development builds append `.
 
 All builds default to storing history under `history` in the application's local data directory. `StorageController` in `crates/argus-app/src/sampler.rs` coordinates history and process-observation storage actions (`pause_history`, `resume_history`, and `clear_history`) on the sampling thread.
 
-`WatchRecorder` registers the active directory in an `ArcSwap` table and publishes chunk-shared observation snapshots so `WatchRecorder::query_series` can serve read-only queries without blocking the sampling thread. When executing a process-observation command, `commands::watch_process` holds the history-directory read lock until the sampling thread confirms. The sampling thread's `WatchSlot` tracks the active history directory and pause state, rejecting requests while paused or targeting a superseded directory; test instances without automatic background recording still sync the observation directory without starting background history writes.
+For the read-only snapshot mechanism of process observation, see [Process observation](core/history.md#process-observation). When executing a process-observation command, `commands::watch_process` holds the history-directory read lock until the sampling thread confirms; `WatchSlot` rejects requests while paused or targeting a superseded directory, and test instances without automatic recording sync the directory without writing.
 
 ### Changing the History Directory
 
 Moving the history directory follows this sequence:
 
-1. The host validates the path and performs a write test.
+1. The host validates the path and performs a write test. When running as administrator with a split token, it also fetches the account's standard token (`TokenLinkedToken` at Identification level) and runs `AccessCheck` to verify that standard permissions can list and create files and subfolders in the target directory and read, write, and delete the test file (`history::standard_access`). Because the history folder is shared across privilege modes, missing access returns `StandardRights`; if the check call itself fails, it logs a diagnostic without rejecting the folder.
 2. Through the sampler, recording pauses, observation files close, and background maintenance finishes.
 3. All copies are staged on the target volume, verified by file length, and flushed to disk.
 4. The staging directory is renamed to begin publishing.
-5. Once all target files are in place, the new setting is saved, source files are cleaned up, and sampling resumes.
+5. Once all target files are in place, the new setting is saved, source files are cleaned up, and sampling resumes. Any source files that could not be deleted are reported in `historyLeftBehind` (count and previous directory) so the UI can notify the user.
 
 If the process exits mid-migration, the next use of the target directory either discards incomplete staging files or finishes an already-started publish.
+
+### Write Failures
+
+When the recorder fails to open or write daily files twice in a row (retrying 5 seconds after the first failure), it records the failure category for that directory in `history::health` (access denied or read-only, disk full, or other), clearing it once writes succeed, history is cleared, or the recorder stops. In its sampling callback, the host compares `write_failures_begun` and emits `HistoryNotSaved` once for each new failure episode so the UI shows a notice.
+
+The storage location row in Settings displays the cause from `notSaved` in `history_usage`. Whenever a failure clears or changes category, `write_failures_changed` increments and the host emits `HistorySavingChanged` so the UI refreshes.
 
 ### History Event Queries
 
@@ -444,9 +461,7 @@ The pipe server reads the bridge process's creation time during the connection. 
 
 ## Disk Details
 
-`disk_details` reads identity, PCIe link info, and available health fields by physical disk index. NVMe and generic storage properties are read locally, while extended ATA/SAT/SCSI identity and health queries are supplemented by a running privileged service.
-
-Details are fetched once per request; periodic sampling updates only regular disk metrics. For response fields and units, see [Disk Details Return Fields](core/disk-details.md#return-fields).
+`commands::disk_details` executes a one-shot read-only query by physical disk index under the protection of the disk-read marker; for call flow and returned structures, see [Disk details API](core/disk-details.md).
 
 ## Disk-Read Marker
 
@@ -463,13 +478,50 @@ Marker creation, retention, and evaluation work as follows:
 - **Resuming automatic reads**: User-requested reads proceed normally; once a read returns and survives the retention window, the marker is deleted and automatic reads resume. Until then, the marker remains—even across normal exits—so the problem does not recur automatically on later launches.
 - **Detection and failures**: Abnormal exit detection checks only file existence; file contents are used solely to log which disk was read. Write, flush, or delete failures are logged without blocking reads; if deletion fails, the file is overwritten to indicate no pending read so the next startup treats it as absent.
 
-A normal exit within 120 seconds of a read followed by a system crash falls outside the marker's coverage because Argus is no longer running and cannot tell whether the system remained healthy afterward.
+## Argus Memory Logging
 
-## Diagnostic Log Rate Limiting
+`argus.log` uses single-line short records to mark state transitions and three-line full records to track memory changes over time. Both formats carry the trigger `reason` and elapsed seconds `uptime_s`, reporting memory sizes in MiB.
+
+### When Records Are Written
+
+Main-window show, hide, minimize, and restore events, session lock and unlock, console and remote connect or disconnect, display off, on, and dim transitions, sleep and wake, and display configuration changes all trigger a `memory: event` short record. Session and display notifications are registered when creating the main window and are received even when starting hidden to the tray.
+
+Graphics device loss logs `device_lost` and recovery logs `device_rebuilt`. Normal device replacement or adapter switching logs `device_switched` without incrementing the `losses` counter.
+
+Notifications arriving within roughly 2 seconds of the first event coalesce into a single line, deduplicating reasons in order of first appearance joined with `+` (such as `reason=unlock+screen_on+show`). Each coalescing window is logged independently so re-locking shortly afterward appears on the next line, capturing state as of write time.
+
+A background thread checks once per minute, writing a full `baseline` record ~1 minute after startup, `exit` on clean exit, and `growth` whenever private commit grows by at least 64 MiB and 25% over the previous full record (spaced at least 5 minutes apart).
+
+After each full record, an hourly check decides whether to write a full `hourly` record: if both private commit and live Rust bytes changed by less than 4 MiB since the previous full record, only a single-line `reason=hourly` heartbeat is written, with at least one full record written every 6 hours. Short records preserve the hourly schedule and growth baseline.
+
+Including heartbeats, at most 60 short lines are written in any rolling 1-hour window (counted after coalescing); excess lines are reported via `suppressed_events` on the next short line or the `process` line of the next full record.
+
+### Readings and Interpretation
+
+Short records report private commit, private working set, live Rust bytes, their gap, handle count, and current state. `draws`, `presents`, and `occluded` are cumulative counts since startup; subtracting lock and unlock rows reveals rendering activity while locked for comparison against changes in `gap`.
+
+The `process`, `activity`, and `app` lines of a full record share the same `reason` and `uptime_s`. Comparing readings before and after growth within a run narrows down investigation targets as follows:
+
+| Reading | Meaning and investigation target |
+| --- | --- |
+| `private_ws`, `ws`, `commit` | Private working set, total working set, and private commit (private working set is omitted when unavailable from the OS) |
+| `rust`, `blocks`, `rust_peak` | Live Rust heap bytes, allocation count, and observed peak; when live bytes grow, inspect collections growing in tandem on the `app` line |
+| `gap`, `heap_commit`, `heap_alloc` | Private commit minus live Rust bytes; when widening, compare against default-heap commit and allocation to check heap reservation, native libraries, or drivers |
+| `private`, `mapped`, `image` | Committed sizes of private, mapped, and image address-space regions (shared pages can count here, so their sum differs from private commit) |
+| `local`, `nonlocal` | Usage and budget for the UI adapter's local and non-local memory segments (integrated GPUs may back local segments with system memory) |
+| `handles`, `threads`, `gdi`, `user` | When climbing steadily, check handle, thread, or GDI/USER object cleanup |
+
+Both `activity` and short records include active page, window, lock, session, display, and power state (`console`, `remote`, `disconnected`, or `n/a` after `session=`), while `activity` also records display and monitor states. Sample, draw, present, non-zero present result, occlusion, and device-loss counts are deltas since the previous full record.
+
+Atlases and collections on the `app` line are logged as `entries/estimated_size` (shared data may be counted in multiple places, so compare trends). `ui_age_s` is the age in seconds of UI cache stats, `n/a` indicates no reading yet, and `unavailable` indicates the counting allocator is not registered.
+
+## Diagnostic Log Rate Limiting and Disk Fault Tolerance
 
 When the same failure persists, diagnostic logging backs off repeated reports across 1, 2, 4, 8, and 15 minutes, then reports at most once every 15 minutes; `suppressed_repeats` records how many duplicates were coalesced in between.
 
 Each failure is rate-limited independently: new errors report immediately, and 1 minute of silence resets a failure's backoff. Queries and sensor statuses when the service is not running are coalesced, and code 1077 (never started) on a freshly registered service is treated as normally stopped.
+
+When free disk space reaches zero, `src-gpui/src/logging.rs` allows normal startup to continue in fileless mode while retrying log-file creation every 60 seconds so window startup is never blocked; log rotation renames files in place without requiring double free space.
 
 ## Restarting Windows Explorer
 
@@ -487,12 +539,12 @@ Process and thread object DACLs and integrity labels are copied from the desktop
 
 Once the replacement process is ready, the desktop is replaced in order:
 
-1. Request the taskbar to exit and wait up to 5 seconds.
+1. If both the desktop window and current taskbar respond to messages, request the taskbar to exit and wait up to 5 seconds; if unresponsive or the taskbar is missing, skip waiting and terminate the old instance directly.
 2. If the old desktop is still running, terminate that instance via the handle opened earlier and wait up to 5 seconds for exit.
 3. If Windows already recovered the desktop, use that instance; otherwise resume the prepared Explorer.
 4. Report completion once the new desktop and taskbar respond to messages continuously for 1 second.
 
-Process termination entry points recognize the current desktop Explorer, and the file-lock dialog offers a **Restart** button for it as well.
+Even if the existing Explorer is hung or lacks a taskbar, the preparation phase still verifies and inherits its account token through a kernel handle—avoiding a deadlock where a hung desktop prevents restarting the desktop—while rejecting the action outright if the taskbar belongs to a third-party shell process. Process termination entry points recognize the current desktop Explorer, and the file-lock dialog offers a **Restart** button for it as well.
 
 ## Launching Programs with Standard Permissions
 
@@ -564,7 +616,7 @@ The installer exits running UI copies, updates existing administrator startup re
 
 ## Update Notifications
 
-Windows notifications for new versions are emitted from the tray icon (`NIF_INFO` via `Shell_NotifyIcon`, `shell::notify_update`). The UI decides when to send them (`update_notice` in `argus-view-logic`): once per version, switching to a bottom-right in-window notice when the window is in the foreground.
+Windows notifications for new versions are emitted from the tray icon (`NIF_INFO` via `Shell_NotifyIcon`, `shell::notify_update`). The UI decides when to send them (`update_notice` in `argus-view-logic`): once per version, switching to a bottom-right in-window notice when the window is in the foreground. When the tray icon is hidden, the UI suppresses system notifications in favor of the bottom-right in-window notice; the tray thread likewise discards notifications received while hidden and does not replay them when the icon is shown again.
 
 The tray thread keeps only the latest numbered notification and hands it to Shell on the next icon write, never repeating it once accepted. Notifications omit a body icon, show the app's own name and icon in the title bar, and set `NIIF_RESPECT_QUIET_TIME`.
 

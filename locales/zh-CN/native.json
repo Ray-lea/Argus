@@ -36,11 +36,11 @@
     "logPath": "诊断日志：{path}",
     "logFailed": "日志写入失败，错误代码：{code}",
     "locationRisk": "无法保证只有管理员能修改安装位置“{path}”：",
-    "locationDrive": "该磁盘不保存文件权限，或不是本机的固定磁盘（例如 U 盘、网络位置或 FAT 格式的分区）。",
+    "locationDrive": "该磁盘不支持文件权限或非本机固定磁盘（如 U 盘、网络位置或 FAT 分区）。",
     "locationParent": "其他账户可以重命名上层文件夹“{path}”或更改其权限。",
     "locationShared": "文件夹中已有其他文件，安装程序不会更改它们的权限。",
-    "locationEffect": "安装、更新和卸载 Argus 以及安装特权服务时，会以管理员身份运行该位置的程序。其他账户可借此替换程序，获得管理员权限。",
-    "locationAdvice": "建议安装到默认位置 {default}，或磁盘根目录下的新文件夹，例如 {example}。",
+    "locationEffect": "更新和安装服务时会以管理员身份运行此位置程序，其他账户可能借此替换文件获取管理员权限。",
+    "locationAdvice": "建议安装到 {default}，或磁盘根目录下的新文件夹（如 {example}）。",
     "locationAdviceDefault": "建议安装到默认位置 {default}。",
     "locationContinue": "仍要安装到此位置吗？"
   },
@@ -124,15 +124,6 @@
     "displayNameDev": "Argus 特权服务（开发版）",
     "description": "为授权的本机账户提供 Argus 进程和服务管理操作。",
     "busy": "已有服务操作正在进行",
-    "unsafePath": "受保护目录的所有者、权限或链接不安全，已停止操作",
-    "unsafePathWritable": "目录“{path}”允许非管理员账户写入或修改，已停止操作。请恢复该目录的默认权限后重试",
-    "unsafePathOwner": "目录“{path}”的所有者不是 SYSTEM、Administrators 或 TrustedInstaller，已停止操作。请恢复该目录的默认所有者后重试",
-    "unsafePathLink": "路径“{path}”是符号链接或目录联接，已停止操作",
-    "unsafePathPermissions": "目录“{path}”缺少有效的安全权限配置，已停止操作。请由管理员恢复目录权限后重试",
-    "unsafePathItemWritable": "目录“{path}”中的文件或子文件夹允许非管理员账户写入或修改，已停止操作。请由管理员恢复该目录及其内容的权限后重试",
-    "unsafePathItemOwner": "目录“{path}”中的文件或子文件夹所有者不是 SYSTEM、Administrators 或 TrustedInstaller，已停止操作。请由管理员恢复所有者后重试",
-    "unsafePathItemLink": "目录“{path}”中包含符号链接或目录联接，已停止操作",
-    "unsafePathItemPermissions": "目录“{path}”中的文件或子文件夹缺少有效的安全权限配置，已停止操作。请由管理员恢复权限后重试",
     "otherOwner": "特权服务已授权给另一个 Windows 账户，请先卸载再安装",
     "incompatible": "特权服务版本不兼容，请在设置中更新服务",
     "foreignService": "同名服务的配置不属于 Argus，已停止操作",
@@ -222,7 +213,7 @@
     "registryCallFailed": "{api} 调用失败：{error}",
     "refused": {
       "withCause": "{error}。{cause}",
-      "blocked": "注册表访问权限检查通过，操作仍被拒绝，可能受到 360 等安全软件的注册表防护或系统策略限制。可查看对应的拦截记录，确认是 Argus 的任务管理器替换操作后允许本次修改，再重试；若无对应记录，请提供 Argus 诊断日志",
+      "blocked": "注册表访问权限检查通过，但修改仍被拒绝，可能被安全软件的注册表防护或系统策略拦截。请在拦截记录中放行后重试；若无对应记录，请提供 Argus 诊断日志",
       "permissions": "注册表访问权限检查未通过，当前令牌未获得本次调用所需的访问权限"
     },
     "notAllowed": "当前状态不允许此操作，请刷新后重试",
@@ -274,15 +265,6 @@
     "foreignDriverIdentity": "现有 PawnIO 驱动文件的版本标识未通过校验，未更改服务。具体版本信息已记录到诊断日志，可确认来源后通过官方安装程序修复并重试。",
     "legacyLayout": "检测到旧版 PawnIO，但安装位置或卸载信息不符合官方默认安装，已停止自动迁移。请通过 Windows 的应用管理卸载旧版，再从 PawnIO 官网安装新版。",
     "driverInUse": "PawnIO 暂时无法停止或仍被其他程序使用，升级已停止。请退出使用硬件传感器的其他程序后重试；若仍失败，请重启 Windows 后重试。",
-    "unsafeDriverPath": "PawnIO 驱动路径的所有者、权限或链接未通过安全检查，已停止启用。请由管理员检查驱动文件及其父目录的权限。",
-    "unsafeDriverPathWritable": "PawnIO 驱动路径中的目录“{path}”向 SYSTEM、Administrators 或 TrustedInstaller 以外的账户授予了写入权限，已停止启用。请恢复该目录的默认权限后重试。",
-    "unsafeDriverPathOwner": "PawnIO 驱动路径中的目录“{path}”所有者不是 SYSTEM、Administrators 或 TrustedInstaller，已停止启用。请恢复该目录的默认所有者后重试。",
-    "unsafeDriverPathLink": "PawnIO 驱动路径中的“{path}”是符号链接或目录联接，已停止启用。",
-    "unsafeDriverPathPermissions": "PawnIO 驱动路径中的目录“{path}”缺少有效的安全权限配置，已停止启用。请由管理员恢复目录权限后重试。",
-    "unsafeDriverPathItemWritable": "PawnIO 驱动目录“{path}”中的文件或子文件夹向 SYSTEM、Administrators 或 TrustedInstaller 以外的账户授予了写入权限，已停止启用。请由管理员恢复该目录及其内容的权限后重试。",
-    "unsafeDriverPathItemOwner": "PawnIO 驱动目录“{path}”中的文件或子文件夹所有者不是 SYSTEM、Administrators 或 TrustedInstaller，已停止启用。请由管理员恢复所有者后重试。",
-    "unsafeDriverPathItemLink": "PawnIO 驱动目录“{path}”中包含符号链接或目录联接，已停止启用。",
-    "unsafeDriverPathItemPermissions": "PawnIO 驱动目录“{path}”中的文件或子文件夹缺少有效的安全权限配置，已停止启用。请由管理员恢复权限后重试。",
     "writableDriverStore": "Windows 驱动存储目录 DriverStore\\FileRepository 允许普通用户写入，已停止启用 PawnIO。请由管理员恢复此目录的权限后重试。",
     "unsafeSetupPath": "PawnIO 安装暂存目录的所有者、权限或链接未通过安全检查，已停止操作。请由管理员检查 Program Files\\Argus Privileged\\setup 及其父目录的权限。",
     "notReady": "PawnIO 尚未正常运行，内核传感器保持关闭。请检查驱动状态或系统提示后重试。",
@@ -303,7 +285,24 @@
     "standardAccount": "当前账户没有管理员身份，无法开启自动管理员运行。可使用特权服务执行受支持的管理操作。",
     "fallback": "自动管理员启动未完成，当前仍以普通权限运行。可在设置中修复授权。",
     "notReady": "管理员启动授权尚未就绪。",
-    "taskRejected": "Windows 任务计划程序未能创建管理员启动任务，管理员运行未开启。可能受到 360 等安全软件的计划任务防护：可查看对应的拦截记录，确认是 Argus 的操作后允许本次修改，再重试；若无对应记录，请提供 Argus 诊断日志。",
+    "taskRejected": "Windows 任务计划程序未能创建管理员启动任务，可能被安全软件的计划任务防护拦截。请在拦截记录中放行后重试；若无对应记录，请提供 Argus 诊断日志。",
     "revokedRestartFailed": "管理员启动授权已撤销。当前进程仍以管理员权限运行；退出后重新打开 Argus 可按普通权限启动。"
+  },
+  "security": {
+    "target": {
+      "service": "特权服务",
+      "driver": "PawnIO 驱动"
+    },
+    "unsafePath": {
+      "general": "{target}：受保护目录的所有者、权限或链接不安全，已停止操作。",
+      "writable": "{target}：目录“{path}”允许非管理员账户写入或修改，已停止操作。请恢复默认权限后重试。",
+      "owner": "{target}：目录“{path}”的所有者不是 SYSTEM、Administrators 或 TrustedInstaller，已停止操作。请恢复默认所有者后重试。",
+      "link": "{target}：路径“{path}”是符号链接或目录联接，已停止操作。",
+      "permissions": "{target}：目录“{path}”缺少有效的安全权限配置，已停止操作。请由管理员恢复权限后重试。",
+      "itemWritable": "{target}：目录“{path}”中的文件或子文件夹允许非管理员账户写入或修改，已停止操作。请由管理员恢复权限后重试。",
+      "itemOwner": "{target}：目录“{path}”中的文件或子文件夹所有者不是 SYSTEM、Administrators 或 TrustedInstaller，已停止操作。请由管理员恢复所有者后重试。",
+      "itemLink": "{target}：目录“{path}”中包含符号链接或目录联接，已停止操作。",
+      "itemPermissions": "{target}：目录“{path}”中的文件或子文件夹缺少有效的安全权限配置，已停止操作。请由管理员恢复权限后重试。"
+    }
   }
 }

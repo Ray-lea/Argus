@@ -58,9 +58,7 @@
   "close": {
     "failed": "無法中斷連線 {local} → {remote}。{error}",
     "error": {
-      "accessDenied": "沒有權限。請在設定中啟用特殊權限服務，或以系統管理員身分執行 Argus。",
-      "accessDeniedPrivileged": "即使以系統管理員權限執行，Windows 仍拒絕了此操作。",
-      "serviceOutdated": "沒有權限。特殊權限服務版本不相容，請更新服務後重試。"
+      "accessDeniedPrivileged": "即使以系統管理員權限執行，Windows 仍拒絕了此操作。"
     }
   }
 }
