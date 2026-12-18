@@ -87,9 +87,10 @@ const DISK_RAW_HEX: &str = "diskRawHex";
 const RELEASE_HIDDEN_MINUTES: [u64; 4] = [0, 1, 10, 30];
 const DEFAULT_RELEASE_HIDDEN_MINUTES: u64 = 10;
 /// The pages in the navigation's order (`Page::ALL`), each with its icon.
-const PAGES: [(Page, &str); 10] = [
+const PAGES: [(Page, &str); 11] = [
     (Page::Processes, "ProcessesIcon"),
     (Page::Performance, "PulseIcon"),
+    (Page::Hardware, "HardwareCenterIcon"),
     (Page::Services, "ServicesIcon"),
     (Page::Startup, "PowerIcon"),
     (Page::Network, "GlobeIcon"),
@@ -360,6 +361,7 @@ struct Desktop {
     /// The graphics adapters listed again in the background as Settings and
     /// its rendering GPU list open (`read_graphics_adapters`).
     adapter_listing: pages::AdapterListing,
+    hardware: pages::HardwareState,
     next_request: u64,
     interval: u64,
     paused: bool,
@@ -523,6 +525,7 @@ impl Desktop {
             tray: tray::Flyouts::default(),
             monitors: monitors::Monitors::default(),
             tasks: pages::TasksState::default(),
+            hardware: pages::HardwareState::default(),
             process: state::ProcessPageState {
                 view,
                 sorts,
@@ -1069,10 +1072,12 @@ mod tests {
             [
                 Page::Processes,
                 Page::Performance,
+                Page::Hardware,
                 Page::Services,
                 Page::Startup,
                 Page::Network,
-                Page::History
+                Page::History,
+                Page::Tasks
             ]
         );
         for page in &choices {

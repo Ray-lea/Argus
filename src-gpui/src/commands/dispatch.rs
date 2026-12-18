@@ -442,6 +442,76 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
             Ok(AppReply::Unit)
         }
         AppCommand::ListStartup => Ok(AppReply::Startup(commands::list_startup(app))),
+        AppCommand::ListDevices { include_hidden } => {
+            Ok(AppReply::Devices(commands::list_devices(include_hidden)))
+        }
+        AppCommand::DeviceDetails { id } => {
+            Ok(AppReply::DeviceDetails(commands::device_details(&id)))
+        }
+        AppCommand::ListVolumes => Ok(AppReply::Volumes(commands::list_volumes())),
+        AppCommand::ScanCleanup => Ok(AppReply::CleanupScan(commands::scan_cleanup())),
+        AppCommand::ApplyCleanup { categories } => {
+            Ok(AppReply::CleanupResult(commands::apply_cleanup(categories)))
+        }
+        AppCommand::SetDeviceState {
+            instance_id,
+            enable,
+        } => commands::set_device_state(app, instance_id, enable).map(AppReply::DeviceOp),
+        AppCommand::RemoveDevice {
+            instance_id,
+            delete_driver,
+        } => commands::remove_device(app, instance_id, delete_driver).map(AppReply::DeviceOp),
+        AppCommand::RescanDevices { synchronous } => {
+            commands::rescan_devices(app, synchronous).map(AppReply::DeviceOp)
+        }
+        AppCommand::ListDriverPackages => {
+            Ok(AppReply::DriverPackages(commands::list_driver_packages()))
+        }
+        AppCommand::SearchDriverUpdates => {
+            Ok(AppReply::DriverUpdates(commands::search_driver_updates()))
+        }
+        AppCommand::InstallDriver { inf_path } => {
+            commands::install_driver(app, inf_path).map(AppReply::DeviceOp)
+        }
+        AppCommand::RollbackDriver { instance_id } => {
+            commands::rollback_driver(app, instance_id).map(AppReply::DeviceOp)
+        }
+        AppCommand::SetWakeArmed {
+            instance_id,
+            enable,
+        } => commands::set_wake_armed(app, instance_id, enable).map(AppReply::DeviceOp),
+        AppCommand::OpenDeviceManager => {
+            commands::open_device_manager()?;
+            Ok(AppReply::Unit)
+        }
+        AppCommand::OpenAddHardwareWizard => {
+            commands::open_add_hardware_wizard()?;
+            Ok(AppReply::Unit)
+        }
+        AppCommand::PickDriverInf => Ok(AppReply::OptionalText(commands::pick_driver_inf(host))),
+        AppCommand::ListInstalledApps => {
+            Ok(AppReply::InstalledApps(commands::list_installed_apps()))
+        }
+        AppCommand::UninstallApp { id } => match commands::uninstall_app(&id) {
+            Ok(()) => Ok(AppReply::Unit),
+            Err(error) => Err(HostActionError::Message(
+                argus_core::tr!(
+                    "hardware.apps.error.unavailable",
+                    reason = match error {
+                        argus_core::apps::UninstallError::NotElevated => {
+                            argus_core::tr!("hardware.apps.error.notElevated")
+                        }
+                        argus_core::apps::UninstallError::NoUninstaller => {
+                            argus_core::tr!("hardware.apps.error.noUninstaller")
+                        }
+                        argus_core::apps::UninstallError::LaunchFailed => {
+                            argus_core::tr!("hardware.apps.error.launchFailed")
+                        }
+                    }
+                )
+                .to_string(),
+            )),
+        },
         AppCommand::SetStartupEnabled { id, enabled } => {
             commands::set_startup_enabled(id, enabled)?;
             Ok(AppReply::Unit)

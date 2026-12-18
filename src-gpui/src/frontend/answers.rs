@@ -31,6 +31,24 @@ pub(in crate::frontend) enum Answer {
     TaskSeries,
     Services,
     Startup,
+    /// The plug-and-play device tree.
+    Devices,
+    /// One device's details, by its instance id.
+    DeviceDetails(String),
+    /// The fixed local volumes and their space.
+    Volumes,
+    /// The cleanup scan of the whitelisted categories.
+    CleanupScan,
+    /// The result of the last cleanup.
+    CleanupResult,
+    /// The installed programs and their uninstallers.
+    InstalledApps,
+    /// The outcome of the last device write operation.
+    DeviceOp,
+    /// The third-party driver packages installed on the machine.
+    DriverPackages,
+    /// The result of the last online driver search.
+    DriverUpdates,
     Connections,
     /// What holds the files a search for lockers named.
     Lockers,
@@ -65,7 +83,7 @@ pub(in crate::frontend) enum Answer {
 }
 
 /// The answers without a parameter, each with its name.
-const NAMED: [(Answer, &str); 29] = [
+const NAMED: [(Answer, &str); 37] = [
     (Answer::Inspector, "inspector"),
     (Answer::Settings, "settings"),
     (Answer::Info, "info"),
@@ -79,6 +97,14 @@ const NAMED: [(Answer, &str); 29] = [
     (Answer::TaskSeries, "taskSeries"),
     (Answer::Services, "services"),
     (Answer::Startup, "startup"),
+    (Answer::Devices, "devices"),
+    (Answer::Volumes, "volumes"),
+    (Answer::CleanupScan, "cleanupScan"),
+    (Answer::CleanupResult, "cleanupResult"),
+    (Answer::InstalledApps, "installedApps"),
+    (Answer::DeviceOp, "deviceOp"),
+    (Answer::DriverPackages, "driverPackages"),
+    (Answer::DriverUpdates, "driverUpdates"),
     (Answer::Connections, "connections"),
     (Answer::Lockers, "lockers"),
     (Answer::DesktopShell, "desktopShell"),
@@ -98,6 +124,7 @@ const NAMED: [(Answer, &str); 29] = [
 ];
 
 const DETAILS: &str = "details:";
+const DEVICE_DETAILS: &str = "deviceDetails.";
 const DISK_DETAILS: &str = "diskDetails.";
 const HISTORY_AHEAD: &str = "historyAhead.";
 const HISTORY_CURVE: &str = "historyCurve.";
@@ -108,6 +135,9 @@ impl Answer {
     pub(in crate::frontend) fn named(name: &str) -> Option<Answer> {
         if let Some(key) = name.strip_prefix(DETAILS) {
             return Some(Answer::Details(key.to_owned()));
+        }
+        if let Some(id) = name.strip_prefix(DEVICE_DETAILS) {
+            return Some(Answer::DeviceDetails(id.to_owned()));
         }
         if let Some(index) = name.strip_prefix(DISK_DETAILS) {
             return index.parse().ok().map(Answer::DiskDetails);

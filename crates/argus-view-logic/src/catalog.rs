@@ -17,6 +17,7 @@ pub fn register() {
                     "details",
                     "fileLock",
                     "format",
+                    "hardware",
                     "history",
                     "onboarding",
                     "performance",

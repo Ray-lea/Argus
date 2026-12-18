@@ -58,7 +58,7 @@ product_icons! {
     "MinimizeIcon" => Minimize2,
     "MaximizeIcon" | "StopIcon" => Square,
     "DismissIcon" | "CloseIcon" => X,
-    "CpuIcon" | "ChipIcon" => Cpu,
+    "CpuIcon" | "ChipIcon" | "HardwareCenterIcon" => Cpu,
     "KernelIcon" => Microchip,
     "MemoryIcon" => MemoryStick,
     "DiskIcon" => HardDrive,

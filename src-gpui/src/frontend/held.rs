@@ -124,6 +124,24 @@ pub(in crate::frontend) struct Held {
     /// The registered debugger; nothing when none is.
     pub(in crate::frontend) debugger: Heard<String>,
     pub(in crate::frontend) rule_stats: Heard<HashMap<String, RuleStats>>,
+    /// The plug-and-play device tree read for the hardware page.
+    pub(in crate::frontend) devices: Heard<argus_core::devices::DeviceTree>,
+    /// Each device's details, by its instance id.
+    pub(in crate::frontend) device_details: HashMap<String, argus_core::devices::DeviceDetails>,
+    /// The fixed local volumes and their space.
+    pub(in crate::frontend) volumes: Heard<Vec<argus_core::volumes::VolumeSpace>>,
+    /// The cleanup scan of the whitelisted categories.
+    pub(in crate::frontend) cleanup_scan: Heard<Vec<argus_core::cleanup::CleanupCategory>>,
+    /// The result of the last cleanup.
+    pub(in crate::frontend) cleanup_result: Heard<argus_core::cleanup::CleanupResult>,
+    /// The installed programs and their uninstallers.
+    pub(in crate::frontend) installed_apps: Heard<Vec<argus_core::apps::InstalledApp>>,
+    /// The outcome of the last device write operation.
+    pub(in crate::frontend) device_op: Heard<argus_service::DeviceOpOutcome>,
+    /// The third-party driver packages read for the driver manager.
+    pub(in crate::frontend) driver_packages: Heard<Vec<argus_core::device_drivers::DriverPackage>>,
+    /// The result of the last online driver search.
+    pub(in crate::frontend) driver_updates: Heard<argus_core::device_drivers::DriverUpdateSearch>,
     pub(in crate::frontend) history_usage: Heard<HistoryUsageView>,
     /// The range picker's hours: the days recorded, in buckets of an hour.
     pub(in crate::frontend) history_days: Heard<HistorySeries>,
@@ -157,6 +175,15 @@ impl Held {
             desktop_shell: Heard::NotYet,
             debugger: Heard::NotYet,
             rule_stats: Heard::NotYet,
+            devices: Heard::NotYet,
+            device_details: HashMap::new(),
+            volumes: Heard::NotYet,
+            cleanup_scan: Heard::NotYet,
+            cleanup_result: Heard::NotYet,
+            installed_apps: Heard::NotYet,
+            device_op: Heard::NotYet,
+            driver_packages: Heard::NotYet,
+            driver_updates: Heard::NotYet,
             history_usage: Heard::NotYet,
             history_days: Heard::NotYet,
             history_events: Heard::NotYet,
@@ -182,6 +209,18 @@ impl Held {
             }
             (Answer::Debugger, AppReply::OptionalText(told)) => self.debugger.said(told.as_ref()),
             (Answer::RuleStats, AppReply::RuleStats(told)) => self.rule_stats.said(Some(told)),
+            (Answer::Devices, AppReply::Devices(told)) => self.devices.said(Some(told)),
+            (Answer::Volumes, AppReply::Volumes(told)) => self.volumes.said(Some(told)),
+            (Answer::CleanupScan, AppReply::CleanupScan(told)) => {
+                self.cleanup_scan.said(Some(told))
+            }
+            (Answer::CleanupResult, AppReply::CleanupResult(told)) => {
+                self.cleanup_result.said(Some(told))
+            }
+            (Answer::InstalledApps, AppReply::InstalledApps(told)) => {
+                self.installed_apps.said(Some(told))
+            }
+            (Answer::DeviceOp, AppReply::DeviceOp(told)) => self.device_op.said(Some(told)),
             (Answer::HistoryUsage, AppReply::HistoryUsage(told)) => {
                 self.history_usage.said(Some(told))
             }
@@ -230,6 +269,38 @@ impl Held {
             (Answer::RuleStats, AppReply::RuleStats(told)) => {
                 self.rule_stats = Heard::Told(told.clone());
             }
+            (Answer::Devices, AppReply::Devices(told)) => {
+                self.devices = Heard::Told(told.clone());
+            }
+            (Answer::DeviceDetails(id), AppReply::DeviceDetails(told)) => match told {
+                Some(details) => {
+                    self.device_details.insert(id.clone(), details.clone());
+                }
+                None => {
+                    self.device_details.remove(id);
+                }
+            },
+            (Answer::Volumes, AppReply::Volumes(told)) => {
+                self.volumes = Heard::Told(told.clone());
+            }
+            (Answer::CleanupScan, AppReply::CleanupScan(told)) => {
+                self.cleanup_scan = Heard::Told(told.clone());
+            }
+            (Answer::CleanupResult, AppReply::CleanupResult(told)) => {
+                self.cleanup_result = Heard::Told(told.clone());
+            }
+            (Answer::InstalledApps, AppReply::InstalledApps(told)) => {
+                self.installed_apps = Heard::Told(told.clone());
+            }
+            (Answer::DeviceOp, AppReply::DeviceOp(told)) => {
+                self.device_op = Heard::Told(told.clone());
+            }
+            (Answer::DriverPackages, AppReply::DriverPackages(told)) => {
+                self.driver_packages = Heard::Told(told.clone());
+            }
+            (Answer::DriverUpdates, AppReply::DriverUpdates(told)) => {
+                self.driver_updates = Heard::Told(told.clone());
+            }
             (Answer::HistoryUsage, AppReply::HistoryUsage(told)) => {
                 self.history_usage = Heard::Told(told.clone());
             }
@@ -269,6 +340,17 @@ impl Held {
             Answer::DesktopShell => self.desktop_shell = Heard::NotYet,
             Answer::Debugger => self.debugger = Heard::NotYet,
             Answer::RuleStats => self.rule_stats = Heard::NotYet,
+            Answer::Devices => self.devices = Heard::NotYet,
+            Answer::DeviceDetails(id) => {
+                self.device_details.remove(id);
+            }
+            Answer::Volumes => self.volumes = Heard::NotYet,
+            Answer::CleanupScan => self.cleanup_scan = Heard::NotYet,
+            Answer::CleanupResult => self.cleanup_result = Heard::NotYet,
+            Answer::InstalledApps => self.installed_apps = Heard::NotYet,
+            Answer::DeviceOp => self.device_op = Heard::NotYet,
+            Answer::DriverPackages => self.driver_packages = Heard::NotYet,
+            Answer::DriverUpdates => self.driver_updates = Heard::NotYet,
             Answer::HistoryUsage => self.history_usage = Heard::NotYet,
             Answer::HistoryDays => self.history_days = Heard::NotYet,
             Answer::HistoryEvents => self.history_events = Heard::NotYet,
@@ -304,6 +386,15 @@ impl Held {
             Answer::DesktopShell => self.desktop_shell.came(),
             Answer::Debugger => self.debugger.came(),
             Answer::RuleStats => self.rule_stats.came(),
+            Answer::Devices => self.devices.came(),
+            Answer::DeviceDetails(id) => self.device_details.contains_key(id),
+            Answer::Volumes => self.volumes.came(),
+            Answer::CleanupScan => self.cleanup_scan.came(),
+            Answer::CleanupResult => self.cleanup_result.came(),
+            Answer::InstalledApps => self.installed_apps.came(),
+            Answer::DeviceOp => self.device_op.came(),
+            Answer::DriverPackages => self.driver_packages.came(),
+            Answer::DriverUpdates => self.driver_updates.came(),
             Answer::HistoryUsage => self.history_usage.came(),
             Answer::HistoryDays => self.history_days.came(),
             Answer::HistoryEvents => self.history_events.came(),

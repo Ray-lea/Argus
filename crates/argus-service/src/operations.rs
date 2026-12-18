@@ -166,6 +166,34 @@ pub fn execute(operation: Operation, context: &Context, client_pid: u32) -> Repl
             remote_address,
             remote_port,
         } => connections::close_tcp(&local_address, local_port, &remote_address, remote_port),
+        Operation::SetDeviceState {
+            instance_id,
+            enable,
+        } => return Reply::DeviceOp(crate::device_ops::set_device_state(&instance_id, enable)),
+        Operation::RemoveDevice {
+            instance_id,
+            delete_driver,
+        } => {
+            return Reply::DeviceOp(crate::device_ops::remove_device(
+                &instance_id,
+                delete_driver,
+            ));
+        }
+        Operation::RescanDevices { synchronous } => {
+            return Reply::DeviceOp(crate::device_ops::rescan_devices(synchronous));
+        }
+        Operation::InstallDriver { inf_path } => {
+            return Reply::DeviceOp(crate::device_ops::install_driver(&inf_path));
+        }
+        Operation::RollbackDriver { instance_id } => {
+            return Reply::DeviceOp(crate::device_ops::rollback_driver(&instance_id));
+        }
+        Operation::SetWakeArmed {
+            instance_id,
+            enable,
+        } => {
+            return Reply::DeviceOp(crate::device_ops::set_wake_armed(&instance_id, enable));
+        }
     };
     result.map_or_else(Reply::Error, |_| Reply::Done)
 }

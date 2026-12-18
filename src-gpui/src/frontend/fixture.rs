@@ -237,6 +237,17 @@ fn answer(answer: Answer, given: &Value) -> Result<Entry, Refused> {
     match answer {
         Answer::Services => read(given).map(|(list, _)| Entry::Services(list)),
         Answer::Startup => read(given).map(|(list, _)| Entry::Startup(list)),
+        Answer::Devices => answered(answer, given, AppReply::Devices),
+        Answer::DeviceDetails(_) => {
+            answered::<argus_core::devices::DeviceDetails>(answer, given, |details| {
+                AppReply::DeviceDetails(Some(details))
+            })
+        }
+        Answer::Volumes => answered(answer, given, AppReply::Volumes),
+        Answer::CleanupScan => answered(answer, given, AppReply::CleanupScan),
+        Answer::CleanupResult => answered(answer, given, AppReply::CleanupResult),
+        Answer::InstalledApps => answered(answer, given, AppReply::InstalledApps),
+        Answer::DeviceOp => answered(answer, given, AppReply::DeviceOp),
         Answer::Connections => read(given).map(|(list, _)| Entry::Connections(list)),
         Answer::Settings => answered(answer, given, AppReply::Settings),
         Answer::Info => info(given),
@@ -253,6 +264,8 @@ fn answer(answer: Answer, given: &Value) -> Result<Entry, Refused> {
         Answer::Lockers => answered::<LockReport>(answer, given, AppReply::LockReport),
         Answer::DesktopShell => answered(answer, given, AppReply::DesktopShell),
         Answer::Debugger => answered(answer, given, AppReply::OptionalText),
+        Answer::DriverPackages => answered(answer, given, AppReply::DriverPackages),
+        Answer::DriverUpdates => answered(answer, given, AppReply::DriverUpdates),
         Answer::RuleStats => {
             answered::<HashMap<String, RuleStats>>(answer, given, AppReply::RuleStats)
         }

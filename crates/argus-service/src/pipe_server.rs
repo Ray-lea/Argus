@@ -678,8 +678,8 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn protocol_mismatch_handshake_handles_v12_and_v14_peers() {
-        // 1. v13 client -> simulated v12 server (Ping(v1) returns protocol 12,
+    fn protocol_mismatch_handshake_handles_older_and_newer_peers() {
+        // 1. current client -> simulated older server (Ping(v1) returns protocol 12,
         //    non-Ping disconnects without a reply) -> INCOMPATIBLE.
         let name = self::name();
         let server = dropping_server(&name, 12, 2);
@@ -697,9 +697,9 @@ pub(crate) mod tests {
         );
         assert_eq!(server.join().unwrap(), ["Terminate", "Ping"]);
 
-        // 2. Simulated v12 client (protocol 12) -> v13 server: server closes
+        // 2. Simulated older client (protocol 12) -> current server: server closes
         //    without Reply::ProtocolMismatch so client gets pipe disconnect
-        //    (109/232/233), then Ping(v1) reports protocol 13 -> INCOMPATIBLE.
+        //    (109/232/233), then Ping(v1) reports the current protocol -> INCOMPATIBLE.
         let v13 = TestServer::new(security::current_sid().unwrap());
         let raw = v13.connect();
         let deadline = Instant::now() + READ_TIMEOUT;
@@ -728,9 +728,9 @@ pub(crate) mod tests {
             }
         ));
 
-        // 3. v14 client -> v13 server returns Reply::ProtocolMismatch { protocol: 13 }
-        //    directly without Ping(v1), and v13 client maps ProtocolMismatch directly
-        //    to INCOMPATIBLE in a single RTT (even for periodic snapshots & ApplyRule).
+        // 3. A newer client -> current server returns Reply::ProtocolMismatch
+        //    directly without Ping(v1), and the current client maps ProtocolMismatch
+        //    directly to INCOMPATIBLE in a single RTT (even for periodic snapshots & ApplyRule).
         for op in [
             Operation::NetworkSnapshot,
             Operation::DiskSnapshot {},
@@ -746,7 +746,7 @@ pub(crate) mod tests {
             send(
                 raw.0,
                 &Request {
-                    protocol: 14,
+                    protocol: crate::PROTOCOL + 1,
                     operation: op,
                 },
                 None,
@@ -761,7 +761,7 @@ pub(crate) mod tests {
             ));
         }
 
-        // Verify v13 client handles Reply::ProtocolMismatch from a peer in 1 RTT
+        // Verify the current client handles Reply::ProtocolMismatch from a peer in 1 RTT
         // without issuing a follow-up Ping(v1).
         let mismatch_name = self::name();
         let (ready, listening) = std::sync::mpsc::channel();

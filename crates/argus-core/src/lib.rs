@@ -6,8 +6,10 @@
 
 pub mod actions;
 pub mod app_windows;
+pub mod apps;
 #[cfg(windows)]
 pub(crate) mod bounded_worker;
+pub mod cleanup;
 pub mod collector;
 pub mod connections;
 #[cfg(windows)]
@@ -16,6 +18,9 @@ mod cycles;
 #[cfg(windows)]
 pub mod debugger;
 pub mod details;
+pub mod device_drivers;
+pub mod device_resources;
+pub mod devices;
 pub mod diagnostics;
 #[cfg(windows)]
 pub mod disk_process;
@@ -59,6 +64,7 @@ pub mod theme;
 pub mod units;
 #[cfg(windows)]
 mod util;
+pub mod volumes;
 pub mod watch;
 mod webview;
 

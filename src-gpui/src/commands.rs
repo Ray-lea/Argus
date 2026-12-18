@@ -2,6 +2,9 @@
 //! (`HostShellPort`, `ServicePrivilegeRouter`, `HostGraphicsPort`) and keeps
 //! host-only operations (hotkeys, autostart, updater, admin/taskmgr bridges).
 
+mod apps;
+mod cleanup;
+mod devices;
 mod dispatch;
 mod history;
 mod process;
@@ -22,6 +25,13 @@ use argus_core::handles::HandleReport;
 use argus_core::{os_message, tr};
 use argus_service::{Operation, Reply, Routed};
 
+pub use apps::{list_installed_apps, uninstall_app};
+pub use cleanup::{apply_cleanup, scan_cleanup};
+pub use devices::{
+    device_details, install_driver, list_devices, list_driver_packages, list_volumes,
+    open_add_hardware_wizard, open_device_manager, remove_device, rescan_devices, rollback_driver,
+    search_driver_updates, set_device_state, set_wake_armed,
+};
 pub use dispatch::{OnMain, execute, execute_on_main};
 pub use history::{
     clear_history, history_channels, history_events, history_frame, history_move, history_open_dir,
@@ -227,6 +237,36 @@ fn to_service_operation(op: &PrivilegedOperation) -> Operation {
             remote_address: remote_address.clone(),
             remote_port: *remote_port,
         },
+        PrivilegedOperation::SetDeviceState {
+            instance_id,
+            enable,
+        } => Operation::SetDeviceState {
+            instance_id: instance_id.clone(),
+            enable: *enable,
+        },
+        PrivilegedOperation::RemoveDevice {
+            instance_id,
+            delete_driver,
+        } => Operation::RemoveDevice {
+            instance_id: instance_id.clone(),
+            delete_driver: *delete_driver,
+        },
+        PrivilegedOperation::RescanDevices { synchronous } => Operation::RescanDevices {
+            synchronous: *synchronous,
+        },
+        PrivilegedOperation::InstallDriver { inf_path } => Operation::InstallDriver {
+            inf_path: inf_path.clone(),
+        },
+        PrivilegedOperation::RollbackDriver { instance_id } => Operation::RollbackDriver {
+            instance_id: instance_id.clone(),
+        },
+        PrivilegedOperation::SetWakeArmed {
+            instance_id,
+            enable,
+        } => Operation::SetWakeArmed {
+            instance_id: instance_id.clone(),
+            enable: *enable,
+        },
     }
 }
 
@@ -248,6 +288,7 @@ impl PrivilegeRouter for ServicePrivilegeRouter {
             Routed::Replied(reply) => PrivilegedRoute::Replied(Box::new(match *reply {
                 Reply::Done => PrivilegedReply::Done,
                 Reply::Priority(p) => PrivilegedReply::Priority(p),
+                Reply::DeviceOp(outcome) => PrivilegedReply::DeviceOp(outcome),
                 Reply::Error(e) => PrivilegedReply::Error(e),
                 _ => PrivilegedReply::Error(ActionError::UnexpectedReply),
             })),
@@ -306,6 +347,15 @@ pub fn open_log_dir(app: &Host) -> Result<(), String> {
 /// Native file or folder picker.
 pub fn pick_path(_app: &Host, folder: bool, task: Option<bool>) -> Option<String> {
     app_commands::pick_path(&HostShellPort(None), folder, task)
+}
+
+/// Native picker limited to INF driver packages.
+pub fn pick_driver_inf(_app: &Host) -> Option<String> {
+    rfd::FileDialog::new()
+        .set_title(tr!("host.pickFile"))
+        .add_filter("INF", &["inf"])
+        .pick_file()
+        .map(|path| path.to_string_lossy().into_owned())
 }
 
 #[cfg(test)]

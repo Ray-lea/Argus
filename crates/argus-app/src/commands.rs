@@ -304,6 +304,12 @@ fn operation_name(operation: &PrivilegedOperation) -> &'static str {
             "set packaged service start type in registry"
         }
         PrivilegedOperation::CloseConnection { .. } => "close TCP connection",
+        PrivilegedOperation::SetDeviceState { .. } => "enable or disable device",
+        PrivilegedOperation::RemoveDevice { .. } => "remove device",
+        PrivilegedOperation::RescanDevices { .. } => "rescan devices",
+        PrivilegedOperation::InstallDriver { .. } => "install device driver",
+        PrivilegedOperation::RollbackDriver { .. } => "roll back device driver",
+        PrivilegedOperation::SetWakeArmed { .. } => "change device wake setting",
     }
 }
 
@@ -353,7 +359,13 @@ fn guards_itself(operation: &PrivilegedOperation) -> bool {
         | PrivilegedOperation::ServiceStartType { .. }
         | PrivilegedOperation::DeleteService { .. }
         | PrivilegedOperation::ServiceStartTypeRegistry { .. } => true,
-        PrivilegedOperation::CloseConnection { .. } => false,
+        PrivilegedOperation::CloseConnection { .. }
+        | PrivilegedOperation::SetDeviceState { .. }
+        | PrivilegedOperation::RemoveDevice { .. }
+        | PrivilegedOperation::RescanDevices { .. }
+        | PrivilegedOperation::InstallDriver { .. }
+        | PrivilegedOperation::RollbackDriver { .. }
+        | PrivilegedOperation::SetWakeArmed { .. } => false,
     }
 }
 
@@ -1532,6 +1544,154 @@ pub fn set_service_start_type(
                 unsupported()
             }
         },
+    )
+}
+
+#[cfg(windows)]
+pub fn set_device_state(
+    elevated: bool,
+    router: &dyn PrivilegeRouter,
+    instance_id: String,
+    enable: bool,
+) -> Result<argus_service::DeviceOpOutcome, AppActionError> {
+    let operation = PrivilegedOperation::SetDeviceState {
+        instance_id: instance_id.clone(),
+        enable,
+    };
+    router
+        .validate_operation(&operation)
+        .map_err(AppActionError::from)?;
+    privileged(
+        elevated,
+        router,
+        operation,
+        |reply| match reply {
+            PrivilegedReply::DeviceOp(outcome) => Some(outcome),
+            _ => None,
+        },
+        || Ok(argus_service::set_device_state(&instance_id, enable)),
+    )
+}
+
+#[cfg(windows)]
+pub fn remove_device(
+    elevated: bool,
+    router: &dyn PrivilegeRouter,
+    instance_id: String,
+    delete_driver: bool,
+) -> Result<argus_service::DeviceOpOutcome, AppActionError> {
+    let operation = PrivilegedOperation::RemoveDevice {
+        instance_id: instance_id.clone(),
+        delete_driver,
+    };
+    router
+        .validate_operation(&operation)
+        .map_err(AppActionError::from)?;
+    privileged(
+        elevated,
+        router,
+        operation,
+        |reply| match reply {
+            PrivilegedReply::DeviceOp(outcome) => Some(outcome),
+            _ => None,
+        },
+        || Ok(argus_service::remove_device(&instance_id, delete_driver)),
+    )
+}
+
+#[cfg(windows)]
+pub fn rescan_devices(
+    elevated: bool,
+    router: &dyn PrivilegeRouter,
+    synchronous: bool,
+) -> Result<argus_service::DeviceOpOutcome, AppActionError> {
+    let operation = PrivilegedOperation::RescanDevices { synchronous };
+    router
+        .validate_operation(&operation)
+        .map_err(AppActionError::from)?;
+    privileged(
+        elevated,
+        router,
+        operation,
+        |reply| match reply {
+            PrivilegedReply::DeviceOp(outcome) => Some(outcome),
+            _ => None,
+        },
+        || Ok(argus_service::rescan_devices(synchronous)),
+    )
+}
+
+#[cfg(windows)]
+pub fn install_driver(
+    elevated: bool,
+    router: &dyn PrivilegeRouter,
+    inf_path: String,
+) -> Result<argus_service::DeviceOpOutcome, AppActionError> {
+    let operation = PrivilegedOperation::InstallDriver {
+        inf_path: inf_path.clone(),
+    };
+    router
+        .validate_operation(&operation)
+        .map_err(AppActionError::from)?;
+    privileged(
+        elevated,
+        router,
+        operation,
+        |reply| match reply {
+            PrivilegedReply::DeviceOp(outcome) => Some(outcome),
+            _ => None,
+        },
+        || Ok(argus_service::install_driver(&inf_path)),
+    )
+}
+
+#[cfg(windows)]
+pub fn rollback_driver(
+    elevated: bool,
+    router: &dyn PrivilegeRouter,
+    instance_id: String,
+) -> Result<argus_service::DeviceOpOutcome, AppActionError> {
+    let operation = PrivilegedOperation::RollbackDriver {
+        instance_id: instance_id.clone(),
+    };
+    router
+        .validate_operation(&operation)
+        .map_err(AppActionError::from)?;
+    privileged(
+        elevated,
+        router,
+        operation,
+        |reply| match reply {
+            PrivilegedReply::DeviceOp(outcome) => Some(outcome),
+            _ => None,
+        },
+        || Ok(argus_service::rollback_driver(&instance_id)),
+    )
+}
+
+#[cfg(windows)]
+pub fn set_wake_armed(
+    elevated: bool,
+    router: &dyn PrivilegeRouter,
+    instance_id: String,
+    enable: bool,
+) -> Result<argus_service::DeviceOpOutcome, AppActionError> {
+    let operation = PrivilegedOperation::SetWakeArmed {
+        instance_id: instance_id.clone(),
+        enable,
+    };
+    router
+        .validate_operation(&operation)
+        .map_err(AppActionError::from)?;
+    privileged(
+        elevated,
+        router,
+        operation,
+        |reply| match reply {
+            PrivilegedReply::DeviceOp(outcome) => Some(outcome),
+            _ => None,
+        },
+        || Ok(argus_service::set_wake_armed(&instance_id, enable)),
     )
 }
 

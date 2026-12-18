@@ -427,7 +427,11 @@ impl Desktop {
             let name = &names[index];
             let chosen = index == selected;
             let control = SharedString::from(format!("page-nav-{page}"));
-            let title = tr!("shell.pageTitle", page = name.clone(), key = index + 1);
+            let title = if index < 9 {
+                tr!("shell.pageTitle", page = name.clone(), key = index + 1)
+            } else {
+                name.to_string()
+            };
             let has_dot = page == Page::Settings && update_waiting;
             let dot =
                 move || has_dot.then(|| div().absolute().size(px(6.)).rounded_full().bg(p.accent));

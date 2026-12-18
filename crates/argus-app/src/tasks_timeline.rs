@@ -664,7 +664,9 @@ impl TaskTimeline {
                         None => (first.at, last.at),
                     });
                 }
-                range
+                range.map(|(start, end)| {
+                    (start.max(now.saturating_sub(COMPLETED_RETENTION_MS)), end)
+                })
             },
             power: self.current_power(),
             machine_energy: self.store.machine_energy.clone(),
@@ -710,7 +712,7 @@ impl TaskTimeline {
                 .iter()
                 .filter_map(|process| {
                     let points = in_range(&process.samples, start_ms, end_ms);
-                    (!points.is_empty()).then(|| TaskProcessSeries {
+                    (!points.is_empty()).then_some(TaskProcessSeries {
                         pid: process.pid,
                         create_time: process.create_time,
                         samples: points,
@@ -814,10 +816,10 @@ impl TaskTimeline {
         let Some(task) = self.active_task_mut(task_id) else {
             return false;
         };
-        if let Some(phase) = task.phases.last_mut() {
-            if phase.ended_at.is_none() {
-                phase.ended_at = Some(now);
-            }
+        if let Some(phase) = task.phases.last_mut()
+            && phase.ended_at.is_none()
+        {
+            phase.ended_at = Some(now);
         }
         let index = task.phases.len() + 1;
         if task.phases.len() >= MAX_PHASES_PER_TASK {
@@ -846,10 +848,10 @@ impl TaskTimeline {
         };
         task.status = TaskStatus::Ended;
         task.ended_at = Some(now);
-        if let Some(phase) = task.phases.last_mut() {
-            if phase.ended_at.is_none() {
-                phase.ended_at = Some(now);
-            }
+        if let Some(phase) = task.phases.last_mut()
+            && phase.ended_at.is_none()
+        {
+            phase.ended_at = Some(now);
         }
         self.dirty = true;
         true
@@ -876,6 +878,13 @@ impl TaskTimeline {
     pub fn observe(&mut self, snapshot: &Snapshot) {
         let now = snapshot.timestamp;
         let retained_start = now.saturating_sub(COMPLETED_RETENTION_MS);
+        let before = self.store.machine_samples.len();
+        self.store
+            .machine_samples
+            .retain(|sample| sample.at >= retained_start);
+        if self.store.machine_samples.len() != before {
+            self.dirty = true;
+        }
         match self.store.monitor_range {
             Some((start, end)) => {
                 let next_start = start.min(now).max(retained_start);
@@ -1110,20 +1119,20 @@ impl TaskTimeline {
                 }
 
                 let cpu_watts = (cpu_known && power_energy.cpu_measured && total_cpu_delta > 0)
-                    .then(|| {
+                    .then_some(
                         power_energy.cpu_package_joules * task_cpu as f64
                             / total_cpu_delta as f64
-                            / seconds
-                    });
+                            / seconds,
+                    );
                 let gpu_watts =
-                    (gpu_known && power_energy.gpu_measured && total_gpu_activity > 0.0).then(
-                        || power_energy.gpu_board_joules * task_gpu / total_gpu_activity / seconds,
+                    (gpu_known && power_energy.gpu_measured && total_gpu_activity > 0.0).then_some(
+                        power_energy.gpu_board_joules * task_gpu / total_gpu_activity / seconds,
                     );
                 let sample = TaskResourceSample {
                     at: now,
-                    cpu_percent: cpu_known.then(|| (task_cpu as f64 / ms as f64 * 100.0) as f32),
+                    cpu_percent: cpu_known.then_some((task_cpu as f64 / ms as f64 * 100.0) as f32),
                     memory_bytes: task_memory,
-                    gpu_percent: gpu_known.then(|| (task_gpu / seconds) as f32),
+                    gpu_percent: gpu_known.then_some((task_gpu / seconds) as f32),
                     gpu_memory_bytes: task_gpu_memory,
                     disk_bytes_per_second: task_disk.map(|bytes| bytes as f64 / seconds),
                     network_bytes_per_second: task_network.map(|bytes| bytes as f64 / seconds),
@@ -1164,30 +1173,26 @@ impl TaskTimeline {
                     if point.cpu_percent.is_some()
                         && power_energy.cpu_measured
                         && total_cpu_delta > 0
-                    {
-                        if let Some((_, cpu, _)) = allocations
+                        && let Some((_, cpu, _)) = allocations
                             .iter()
                             .find(|(index, _, _)| index == process_index)
-                        {
-                            point.cpu_watts = Some(
-                                power_energy.cpu_package_joules * *cpu as f64
-                                    / total_cpu_delta as f64
-                                    / seconds,
-                            );
-                        }
+                    {
+                        point.cpu_watts = Some(
+                            power_energy.cpu_package_joules * *cpu as f64
+                                / total_cpu_delta as f64
+                                / seconds,
+                        );
                     }
                     if point.gpu_percent.is_some()
                         && power_energy.gpu_measured
                         && total_gpu_activity > 0.0
-                    {
-                        if let Some((_, _, gpu)) = allocations
+                        && let Some((_, _, gpu)) = allocations
                             .iter()
                             .find(|(index, _, _)| index == process_index)
-                        {
-                            point.gpu_watts = Some(
-                                power_energy.gpu_board_joules * *gpu / total_gpu_activity / seconds,
-                            );
-                        }
+                    {
+                        point.gpu_watts = Some(
+                            power_energy.gpu_board_joules * *gpu / total_gpu_activity / seconds,
+                        );
                     }
                 }
                 for (_, pid, create_time, point) in process_points {
@@ -1706,7 +1711,7 @@ fn merge_optional_u64(a: Option<u64>, b: Option<u64>) -> Option<u64> {
         (Some(a), Some(b)) => {
             // Round half up without overflowing either input.
             let sum = a as u128 + b as u128;
-            Some(((sum + 1) / 2) as u64)
+            Some(sum.div_ceil(2) as u64)
         }
         _ => None,
     }

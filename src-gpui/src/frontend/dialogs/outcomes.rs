@@ -157,6 +157,12 @@ impl Desktop {
                     _ => {}
                 }
             }
+            PendingCommand::Unit("pick_driver_inf") => {
+                if let AppReply::OptionalText(Some(path)) = reply {
+                    self.driver_inf_picked(path.clone());
+                    cx.notify();
+                }
+            }
             PendingCommand::Unit("run_task") => {
                 self.overlay.busy.remove("task");
                 self.close_overlay(window, cx);
@@ -240,6 +246,18 @@ impl Desktop {
     ) {
         use crate::app_command::{HostActionError, PendingCommand};
         match pending {
+            PendingCommand::Unit(
+                "set_device_state" | "remove_device" | "rescan_devices" | "install_driver"
+                | "rollback_driver" | "set_wake_armed",
+            ) => {
+                self.device_action_failed(error, &message);
+                self.notify_toast(ToastKind::Error, message);
+            }
+            PendingCommand::Unit(
+                "pick_driver_inf" | "open_device_manager" | "open_add_hardware_wizard",
+            ) => {
+                self.notify_toast(ToastKind::Error, message);
+            }
             PendingCommand::Unit("run_task") => {
                 self.overlay.busy.remove("task");
                 let err_kind = error.kind();

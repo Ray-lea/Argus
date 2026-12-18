@@ -20,6 +20,7 @@ pub enum Page {
     #[default]
     Processes,
     Performance,
+    Hardware,
     Services,
     Startup,
     Network,
@@ -32,9 +33,10 @@ pub enum Page {
 
 impl Page {
     /// Every page, in the navigation's order (Ctrl+1 and up).
-    pub const ALL: [Page; 10] = [
+    pub const ALL: [Page; 11] = [
         Page::Processes,
         Page::Performance,
+        Page::Hardware,
         Page::Services,
         Page::Startup,
         Page::Network,
@@ -51,6 +53,7 @@ impl Page {
         match self {
             Page::Processes => "processes",
             Page::Performance => "performance",
+            Page::Hardware => "hardware",
             Page::Services => "services",
             Page::Startup => "startup",
             Page::Network => "network",
@@ -105,7 +108,9 @@ impl Page {
                     SearchTarget::Processes
                 }
             }
-            Page::Performance | Page::Tasks | Page::About => SearchTarget::Processes,
+            Page::Performance | Page::Hardware | Page::Tasks | Page::About => {
+                SearchTarget::Processes
+            }
         }
     }
 
@@ -169,7 +174,7 @@ mod tests {
             SearchTarget::HistoryTable
         );
         assert_eq!(Page::History.search_target(false), SearchTarget::Processes);
-        for page in [Page::Performance, Page::About] {
+        for page in [Page::Performance, Page::Hardware, Page::About] {
             assert_eq!(page.search_target(true), SearchTarget::Processes, "{page}");
             assert_eq!(page.search_target(false), SearchTarget::Processes, "{page}");
         }

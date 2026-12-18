@@ -100,6 +100,27 @@ pub enum PrivilegedOperation {
         remote_address: String,
         remote_port: u16,
     },
+    SetDeviceState {
+        instance_id: String,
+        enable: bool,
+    },
+    RemoveDevice {
+        instance_id: String,
+        delete_driver: bool,
+    },
+    RescanDevices {
+        synchronous: bool,
+    },
+    InstallDriver {
+        inf_path: String,
+    },
+    RollbackDriver {
+        instance_id: String,
+    },
+    SetWakeArmed {
+        instance_id: String,
+        enable: bool,
+    },
 }
 
 /// Reply returned by a privileged service execution.
@@ -107,6 +128,8 @@ pub enum PrivilegedOperation {
 pub enum PrivilegedReply {
     Done,
     Priority(Priority),
+    #[cfg(windows)]
+    DeviceOp(argus_service::DeviceOpOutcome),
     Error(ActionError),
 }
 

@@ -2,6 +2,7 @@
 mod about;
 pub(in crate::frontend) mod components;
 mod details;
+mod hardware;
 pub(in crate::frontend) mod history;
 pub(in crate::frontend) mod performance;
 pub(in crate::frontend) mod section_rail;
@@ -14,6 +15,7 @@ use super::*;
 use argus_view_logic::fonts::FontRole;
 pub(super) use details::{cpu_time, date_time};
 use gpui_kit::component::ActiveTheme;
+pub(super) use hardware::HardwareState;
 pub(super) use settings::AdapterListing;
 pub(super) use tasks::TasksState;
 impl Desktop {
@@ -189,6 +191,7 @@ impl Desktop {
                     .into_any_element()
             }
             Page::Performance => self.performance_view(window, cx),
+            Page::Hardware => self.hardware_view(window, cx),
             Page::History => self.history_view(window, cx),
             Page::Tasks => self.tasks_view(window, cx),
             Page::Components => self.components_view(window, cx),

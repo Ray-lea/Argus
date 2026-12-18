@@ -83,6 +83,47 @@ pub enum Operation {
         remote_address: String,
         remote_port: u16,
     },
+    /// Enables or disables one device by its instance id.
+    SetDeviceState {
+        instance_id: String,
+        enable: bool,
+    },
+    /// Removes one device subtree; with `delete_driver` also uninstalls its
+    /// third-party OEM INF package when the device uses one.
+    RemoveDevice {
+        instance_id: String,
+        delete_driver: bool,
+    },
+    /// Asks Configuration Manager to rescan for hardware changes.
+    RescanDevices {
+        synchronous: bool,
+    },
+    /// Installs a driver package from the INF file the user picked.
+    InstallDriver {
+        inf_path: String,
+    },
+    /// Rolls one device back to its previously installed driver.
+    RollbackDriver {
+        instance_id: String,
+    },
+    /// Arms or disarms a device's wake capability.
+    SetWakeArmed {
+        instance_id: String,
+        enable: bool,
+    },
+}
+
+/// The outcome of a device write operation: success or the Configuration
+/// Manager / Win32 code that refused it, and whether a restart is needed.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct DeviceOpOutcome {
+    pub ok: bool,
+    pub reboot_required: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub configret: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub win32_error: Option<u32>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -112,6 +153,7 @@ pub enum Reply {
     Sensors(Box<argus_core::hardware::CpuSensors>),
     Handles(argus_core::handles::HandleReport),
     Priority(Priority),
+    DeviceOp(DeviceOpOutcome),
     Error(ActionError),
     ProtocolMismatch {
         protocol: u32,
@@ -119,7 +161,7 @@ pub enum Reply {
 }
 
 /// Typed binding between a wire `Operation` and the `Reply` variant expected
-/// from the service (`PROTOCOL = 13`).
+/// from the service (`PROTOCOL = 14`).
 pub trait RpcOperation {
     type Output;
     fn into_operation(self) -> Operation;
@@ -207,6 +249,40 @@ impl RpcOperation for ApplyRuleOp {
     }
 }
 
+/// A driver installation takes only a local absolute INF file path: a drive
+/// letter, no UNC or device prefix, no parent-directory segments, no control
+/// characters or quotes, and a bounded length.
+fn valid_inf_path(path: &str) -> bool {
+    if path.is_empty()
+        || path.len() > 1024
+        || path.chars().any(char::is_control)
+        || path.contains('"')
+        || !path.to_ascii_lowercase().ends_with(".inf")
+    {
+        return false;
+    }
+    let bytes = path.as_bytes();
+    let drive_letter = bytes[0].is_ascii_alphabetic()
+        && bytes.get(1) == Some(&b':')
+        && matches!(bytes.get(2), Some(b'\\' | b'/'));
+    if !drive_letter {
+        return false;
+    }
+    let rest = &path[3..];
+    let mut segments = rest.split(['\\', '/']);
+    let mut last = "";
+    for segment in segments.by_ref() {
+        if segment == ".." || segment.contains(':') {
+            return false;
+        }
+        if !segment.is_empty() {
+            last = segment;
+        }
+    }
+    // The file name must carry a non-empty stem before the extension.
+    last.len() > 4
+}
+
 impl Operation {
     pub fn validate(&self) -> Result<(), ActionError> {
         match self {
@@ -276,6 +352,24 @@ impl Operation {
                     return Err(ActionError::Refused);
                 }
             }
+            Self::SetDeviceState { instance_id, .. }
+            | Self::RemoveDevice { instance_id, .. }
+            | Self::RollbackDriver { instance_id }
+            | Self::SetWakeArmed { instance_id, .. } => {
+                if instance_id.is_empty()
+                    || instance_id.len() > 200
+                    || instance_id.chars().any(char::is_control)
+                    || !instance_id.contains('\\')
+                {
+                    return Err(ActionError::Refused);
+                }
+            }
+            Self::InstallDriver { inf_path } => {
+                if !valid_inf_path(inf_path) {
+                    return Err(ActionError::Refused);
+                }
+            }
+            Self::RescanDevices { .. } => {}
             Self::Ping
             | Self::NetworkSnapshot
             | Self::SensorSnapshot {}
@@ -314,6 +408,144 @@ mod tests {
             r#"{"op":"serviceStartTypeRegistry","name":"CoworkVMService","start_type":"manual"}"#;
         assert!(serde_json::from_str::<Operation>(json).is_ok());
         assert!(serde_json::from_str::<Operation>(&json.replace("manual", "boot")).is_err());
+    }
+
+    #[test]
+    fn device_operations_reject_bad_instance_ids_and_round_trip() {
+        let long = "A".repeat(201);
+        for id in ["", "x\0y", "a\nb", long.as_str()] {
+            assert!(matches!(
+                Operation::SetDeviceState {
+                    instance_id: id.into(),
+                    enable: true
+                }
+                .validate(),
+                Err(ActionError::Refused)
+            ));
+            assert!(matches!(
+                Operation::RemoveDevice {
+                    instance_id: id.into(),
+                    delete_driver: false
+                }
+                .validate(),
+                Err(ActionError::Refused)
+            ));
+        }
+        let ok = Operation::SetDeviceState {
+            instance_id: r"USB\VID_046D&PID_C52B\CONTOSO".into(),
+            enable: false,
+        };
+        assert!(ok.validate().is_ok());
+        let json = r#"{"op":"setDeviceState","instance_id":"USB\\VID_046D","enable":false}"#;
+        assert!(serde_json::from_str::<Operation>(json).is_ok());
+        assert!(
+            serde_json::from_str::<Operation>(
+                r#"{"op":"setDeviceState","instance_id":"x","enable":false,"extra":1}"#
+            )
+            .is_err()
+        );
+        assert!(
+            serde_json::from_str::<Operation>(r#"{"op":"rescanDevices","synchronous":true}"#)
+                .is_ok()
+        );
+        let reply = Reply::DeviceOp(DeviceOpOutcome {
+            ok: false,
+            reboot_required: false,
+            configret: Some(51),
+            win32_error: None,
+        });
+        let text = serde_json::to_string(&reply).unwrap();
+        assert!(text.contains("deviceOp") && text.contains("configret"));
+    }
+
+    #[test]
+    fn driver_and_wake_operations_validate_their_arguments() {
+        for path in [
+            "",
+            r"C:\Drivers\contoso.exe",
+            "contoso.inf\0",
+            r#"C:\Drivers\"quoted.inf"#,
+            r"\\server\share\contoso.inf",
+            r"\\?\C:\Drivers\contoso.inf",
+            r"Drivers\contoso.inf",
+            r"C:\Drivers\..\contoso.inf",
+            r"C:\.inf",
+            &format!("C:\\{}.inf", "a".repeat(1024)),
+        ] {
+            assert!(
+                matches!(
+                    Operation::InstallDriver {
+                        inf_path: path.into()
+                    }
+                    .validate(),
+                    Err(ActionError::Refused)
+                ),
+                "{path}"
+            );
+        }
+        assert!(
+            Operation::InstallDriver {
+                inf_path: r"C:\Drivers\Contoso Test.INF".into()
+            }
+            .validate()
+            .is_ok()
+        );
+        for id in ["", "x\0y", "a\nb", "not-a-device-id"] {
+            assert!(matches!(
+                Operation::RollbackDriver {
+                    instance_id: id.into()
+                }
+                .validate(),
+                Err(ActionError::Refused)
+            ));
+            assert!(matches!(
+                Operation::SetWakeArmed {
+                    instance_id: id.into(),
+                    enable: true
+                }
+                .validate(),
+                Err(ActionError::Refused)
+            ));
+        }
+        assert!(
+            Operation::RollbackDriver {
+                instance_id: r"PCI\VEN_1AF4&DEV_1050".into()
+            }
+            .validate()
+            .is_ok()
+        );
+        assert!(
+            Operation::SetWakeArmed {
+                instance_id: r"USB\VID_046D&PID_C52B".into(),
+                enable: false
+            }
+            .validate()
+            .is_ok()
+        );
+        assert!(
+            serde_json::from_str::<Operation>(
+                r#"{"op":"installDriver","inf_path":"C:\\Drivers\\contoso.inf"}"#
+            )
+            .is_ok()
+        );
+        assert!(
+            serde_json::from_str::<Operation>(
+                r#"{"op":"rollbackDriver","instance_id":"PCI\\VEN_1AF4"}"#
+            )
+            .is_ok()
+        );
+        assert!(
+            serde_json::from_str::<Operation>(
+                r#"{"op":"setWakeArmed","instance_id":"PCI\\VEN_1AF4","enable":true}"#
+            )
+            .is_ok()
+        );
+        assert!(
+            serde_json::from_str::<Operation>(
+                r#"{"op":"installDriver","inf_path":"x.inf","args":"/q"}"#
+            )
+            .is_err()
+        );
     }
 
     #[test]

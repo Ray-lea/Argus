@@ -4,6 +4,7 @@
 pub mod admin;
 mod background;
 mod cleanup;
+mod device_ops;
 mod diagnostics;
 mod disk;
 pub mod driver;
@@ -35,6 +36,10 @@ mod verified;
 
 pub use admin::AdminError;
 pub use background::{NetworkClient, RuleRunner};
+pub use device_ops::{
+    install_driver, remove_device, rescan_devices, rollback_driver, set_device_state,
+    set_wake_armed,
+};
 pub use diagnostics::ServiceDiagnostics;
 pub use disk::DiskClient;
 pub use driver::{DriverError, ForeignDriverReason};
@@ -42,7 +47,7 @@ pub use install::{
     Damage, ManageServiceAction, RepairAction, ServiceState, ServiceStatus, manage, status,
 };
 pub use network::NetworkFrame;
-pub use protocol::{Operation, Reply, RpcOperation};
+pub use protocol::{DeviceOpOutcome, Operation, Reply, RpcOperation};
 pub use sensors::{MAX_SENSOR_POLL, SensorClient};
 pub use util::{ServiceIssue, UnsafeReason, issue_for_path};
 
@@ -70,7 +75,7 @@ const REMOVE_ARG: &str = "--argus-service-remove";
 /// installed service in the same elevation.
 const REFRESH_ARG: &str = "--argus-service-refresh";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
-const PROTOCOL: u32 = 13;
+const PROTOCOL: u32 = 14;
 
 /// Handle service/helper modes before starting the native UI, its singleton or sampler.
 pub fn run_mode() -> Option<i32> {

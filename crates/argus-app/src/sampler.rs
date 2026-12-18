@@ -3,7 +3,6 @@
 
 use std::io;
 use std::path::PathBuf;
-#[cfg(any(windows, test))]
 use std::sync::Arc;
 #[cfg(any(windows, test))]
 use std::sync::mpsc::RecvTimeoutError;

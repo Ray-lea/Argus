@@ -813,6 +813,47 @@ pub enum AppCommand {
     },
     OpenServicesConsole,
     ListStartup,
+    ListDevices {
+        include_hidden: bool,
+    },
+    DeviceDetails {
+        id: String,
+    },
+    ListVolumes,
+    ScanCleanup,
+    ApplyCleanup {
+        categories: Vec<String>,
+    },
+    ListInstalledApps,
+    UninstallApp {
+        id: String,
+    },
+    SetDeviceState {
+        instance_id: String,
+        enable: bool,
+    },
+    RemoveDevice {
+        instance_id: String,
+        delete_driver: bool,
+    },
+    RescanDevices {
+        synchronous: bool,
+    },
+    ListDriverPackages,
+    SearchDriverUpdates,
+    InstallDriver {
+        inf_path: String,
+    },
+    RollbackDriver {
+        instance_id: String,
+    },
+    SetWakeArmed {
+        instance_id: String,
+        enable: bool,
+    },
+    OpenDeviceManager,
+    OpenAddHardwareWizard,
+    PickDriverInf,
     SetStartupEnabled {
         id: String,
         enabled: bool,
@@ -955,6 +996,15 @@ pub enum AppReply {
     Services(Vec<ServiceInfo>),
     ServiceDeletion(argus_app::commands::ServiceDeletion),
     Startup(Vec<StartupItem>),
+    Devices(argus_core::devices::DeviceTree),
+    DeviceDetails(Option<argus_core::devices::DeviceDetails>),
+    Volumes(Vec<argus_core::volumes::VolumeSpace>),
+    CleanupScan(Vec<argus_core::cleanup::CleanupCategory>),
+    CleanupResult(argus_core::cleanup::CleanupResult),
+    InstalledApps(Vec<argus_core::apps::InstalledApp>),
+    DeviceOp(argus_service::DeviceOpOutcome),
+    DriverPackages(Vec<argus_core::device_drivers::DriverPackage>),
+    DriverUpdates(argus_core::device_drivers::DriverUpdateSearch),
     Connections(Vec<Connection>),
     LockReport(LockReport),
     Batch(BatchReply),
@@ -1011,6 +1061,17 @@ impl AppReply {
                 serde_json::to_value(v).expect("serializable service deletion")
             }
             Self::Startup(v) => serde_json::to_value(v).expect("serializable startup items"),
+            Self::Devices(v) => serde_json::to_value(v).expect("serializable devices"),
+            Self::DeviceDetails(v) => serde_json::to_value(v).expect("serializable device details"),
+            Self::Volumes(v) => serde_json::to_value(v).expect("serializable volumes"),
+            Self::CleanupScan(v) => serde_json::to_value(v).expect("serializable cleanup scan"),
+            Self::CleanupResult(v) => serde_json::to_value(v).expect("serializable cleanup result"),
+            Self::InstalledApps(v) => serde_json::to_value(v).expect("serializable installed apps"),
+            Self::DeviceOp(v) => serde_json::to_value(v).expect("serializable device outcome"),
+            Self::DriverPackages(v) => {
+                serde_json::to_value(v).expect("serializable driver packages")
+            }
+            Self::DriverUpdates(v) => serde_json::to_value(v).expect("serializable driver updates"),
             Self::Connections(v) => serde_json::to_value(v).expect("serializable connections"),
             Self::LockReport(v) => serde_json::to_value(v).expect("serializable lock report"),
             Self::ImportedConfig(v) => json!({ "appVersion": v.app_version }),
@@ -1057,9 +1118,11 @@ impl AppReply {
             "create_dump" => serde_json::from_value(value)
                 .map(Self::Text)
                 .map_err(|_| decode_err()),
-            "registered_debugger" | "pick_path" => serde_json::from_value(value)
-                .map(Self::OptionalText)
-                .map_err(|_| decode_err()),
+            "registered_debugger" | "pick_path" | "pick_driver_inf" => {
+                serde_json::from_value(value)
+                    .map(Self::OptionalText)
+                    .map_err(|_| decode_err())
+            }
             "task_overview"
             | "start_task"
             | "attach_task"
@@ -1153,6 +1216,34 @@ impl AppReply {
                 .map_err(|_| decode_err()),
             "list_startup" => serde_json::from_value(value)
                 .map(Self::Startup)
+                .map_err(|_| decode_err()),
+            "list_devices" => serde_json::from_value(value)
+                .map(Self::Devices)
+                .map_err(|_| decode_err()),
+            "device_details" => serde_json::from_value(value)
+                .map(Self::DeviceDetails)
+                .map_err(|_| decode_err()),
+            "list_volumes" => serde_json::from_value(value)
+                .map(Self::Volumes)
+                .map_err(|_| decode_err()),
+            "scan_cleanup" => serde_json::from_value(value)
+                .map(Self::CleanupScan)
+                .map_err(|_| decode_err()),
+            "apply_cleanup" => serde_json::from_value(value)
+                .map(Self::CleanupResult)
+                .map_err(|_| decode_err()),
+            "list_installed_apps" => serde_json::from_value(value)
+                .map(Self::InstalledApps)
+                .map_err(|_| decode_err()),
+            "set_device_state" | "remove_device" | "rescan_devices" | "install_driver"
+            | "rollback_driver" | "set_wake_armed" => serde_json::from_value(value)
+                .map(Self::DeviceOp)
+                .map_err(|_| decode_err()),
+            "list_driver_packages" => serde_json::from_value(value)
+                .map(Self::DriverPackages)
+                .map_err(|_| decode_err()),
+            "search_driver_updates" => serde_json::from_value(value)
+                .map(Self::DriverUpdates)
                 .map_err(|_| decode_err()),
             "list_connections" => serde_json::from_value(value)
                 .map(Self::Connections)
@@ -1275,6 +1366,24 @@ impl AppCommand {
             Self::SetServiceStartTypeRegistry { .. } => "set_service_start_type_registry",
             Self::OpenServicesConsole => "open_services_console",
             Self::ListStartup => "list_startup",
+            Self::ListDevices { .. } => "list_devices",
+            Self::DeviceDetails { .. } => "device_details",
+            Self::ListVolumes => "list_volumes",
+            Self::ScanCleanup => "scan_cleanup",
+            Self::ApplyCleanup { .. } => "apply_cleanup",
+            Self::ListInstalledApps => "list_installed_apps",
+            Self::UninstallApp { .. } => "uninstall_app",
+            Self::SetDeviceState { .. } => "set_device_state",
+            Self::RemoveDevice { .. } => "remove_device",
+            Self::RescanDevices { .. } => "rescan_devices",
+            Self::ListDriverPackages => "list_driver_packages",
+            Self::SearchDriverUpdates => "search_driver_updates",
+            Self::InstallDriver { .. } => "install_driver",
+            Self::RollbackDriver { .. } => "rollback_driver",
+            Self::SetWakeArmed { .. } => "set_wake_armed",
+            Self::OpenDeviceManager => "open_device_manager",
+            Self::OpenAddHardwareWizard => "open_add_hardware_wizard",
+            Self::PickDriverInf => "pick_driver_inf",
             Self::SetStartupEnabled { .. } => "set_startup_enabled",
             Self::DeleteStartupItem { .. } => "delete_startup_item",
             Self::ListConnections => "list_connections",
@@ -1482,6 +1591,11 @@ impl AppCommand {
                 | Self::RegisteredDebugger
                 | Self::ListServices
                 | Self::ListStartup
+                | Self::ListDevices { .. }
+                | Self::DeviceDetails { .. }
+                | Self::ListDriverPackages
+                | Self::SearchDriverUpdates
+                | Self::ListVolumes
                 | Self::ListConnections
                 | Self::HistoryUsage
                 | Self::TaskManagerStatus
@@ -1726,6 +1840,12 @@ impl AppCommand {
             }),
             Self::FindLockers { paths } => json!({ "paths": paths }),
             Self::PickPath { folder, task } => json!({ "folder": folder, "task": task }),
+            Self::InstallDriver { inf_path } => json!({ "infPath": inf_path }),
+            Self::RollbackDriver { instance_id } => json!({ "instanceId": instance_id }),
+            Self::SetWakeArmed {
+                instance_id,
+                enable,
+            } => json!({ "instanceId": instance_id, "enable": enable }),
             _ => json!({}),
         }
     }
@@ -1861,6 +1981,21 @@ impl AppCommand {
                 folder: arg_or_default(args, "folder"),
                 task: arg_or_default(args, "task"),
             },
+            "pick_driver_inf" => Self::PickDriverInf,
+            "list_driver_packages" => Self::ListDriverPackages,
+            "search_driver_updates" => Self::SearchDriverUpdates,
+            "install_driver" => Self::InstallDriver {
+                inf_path: arg_or_default(args, "infPath"),
+            },
+            "rollback_driver" => Self::RollbackDriver {
+                instance_id: arg_or_default(args, "instanceId"),
+            },
+            "set_wake_armed" => Self::SetWakeArmed {
+                instance_id: arg_or_default(args, "instanceId"),
+                enable: arg_or_default(args, "enable"),
+            },
+            "open_device_manager" => Self::OpenDeviceManager,
+            "open_add_hardware_wizard" => Self::OpenAddHardwareWizard,
             "batch" => Self::ProcessBatch(ProcessBatchRequest {
                 kind: "end".into(),
                 operation: BatchOperation::KillProcess { force: false },
