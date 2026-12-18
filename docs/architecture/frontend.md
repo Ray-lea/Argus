@@ -45,7 +45,7 @@
 
 `model/timeline.rs` 以强类型 `SeriesKey` 管理曲线时间线，跳过空可选传感器的键构造，并在进程突发退出或降频采样后收缩缓冲区高水位容量。`model/sensor_layout.rs` 的 `SensorFieldMask` 仅记录出现过的传感器字段而非数值，在采样短暂缺测时保留卡片结构。`frontend/leaks.rs` 从 `Snapshot::leaks` 与过滤规则计算不可变的 `LeakAnnotations` 侧表，无泄漏或关闭检测时走零分配快速路径。
 
-`collation` 经 `CollationProvider` 在 Windows 上调用 ICU 按界面语言生成排序键并缓存，数字按数值比较，字母忽略大小写与重音；列表搜索提供零分配 ASCII 大小写折叠匹配与栈上 PID 前缀匹配。
+`collation` 经 `CollationProvider` 在 Windows 上调用 Win32 NLS（`LCMapStringEx`）按界面语言生成排序键并缓存：数字按数值比较，拉丁字母排在汉字之前，忽略大小写与重音。列表搜索提供零分配 ASCII 大小写折叠匹配与栈上 PID 前缀匹配。
 
 暂停排序期间行位置固定，数值继续更新；展开或折叠时同样保持，新显示的行跟在所属条目之后（`Desktop::holds_order`）。新出现的进程仅在同一层级中排位，不插入其他条目的子树（`Row::keep_places`）。在指针处打开的右键菜单或对话框会结束表格的悬停，但不算指针离开列表：此后指针是否离开，由表格区域外的鼠标移动或指针移出窗口判断（`Desktop::leave_watch`），菜单关闭时指针仍在列表上则继续保持行位置。
 
