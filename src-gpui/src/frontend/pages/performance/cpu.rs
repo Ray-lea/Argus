@@ -100,7 +100,7 @@ impl CoreKind {
     }
 }
 
-pub(in crate::frontend) use model::cpu_temperature;
+pub(in crate::frontend) use model::cpu_temperature_with;
 
 /// The CPU's one power figure and the label naming its source: the package,
 /// or the cores where the package has no reading.
@@ -288,13 +288,27 @@ impl Desktop {
                 }
             }
         }
-        match (cpu_temperature(hw), self.missing_sensor_gap()) {
-            (Some(celsius), _) => stats.push(self.stat(
-                label("common.resource.temperature"),
-                format!("{}", celsius.round()),
-                Some("°C".into()),
-                None,
-            )),
+        match (
+            cpu_temperature_with(hw, self.held.settings.cpu_temperature_source),
+            self.missing_sensor_gap(),
+        ) {
+            (Some(celsius), _) => {
+                let stat = self.stat(
+                    label("common.resource.temperature"),
+                    format!("{}", celsius.round()),
+                    Some("°C".into()),
+                    None,
+                );
+                let source = match self.held.settings.cpu_temperature_source {
+                    crate::settings::CpuTemperatureSource::Package => {
+                        "settings.cpuTemperatureSource.package"
+                    }
+                    crate::settings::CpuTemperatureSource::CoreAverage => {
+                        "settings.cpuTemperatureSource.coreAverage"
+                    }
+                };
+                stats.push(self.hinted("cpu-stat-temperature", Some(label(source)), stat));
+            }
             // Why there is none, rather than no tile: a missing tile read
             // as Argus not knowing processors' temperatures at all (#448).
             (None, Some(gap)) => stats.push(self.sensor_stat(gap, cx)),

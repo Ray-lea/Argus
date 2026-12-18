@@ -25,7 +25,10 @@ pub use core_grid::{CoreArrangement, CoreCaption, CoreGrid, core_grid_columns};
 pub use process_rows::{process_rows, scoped_key, split_scope, summarize_services, window_key};
 pub use process_tree::tree_parents;
 pub use sensor_layout::{PresentedCpuSensors, PresentedLimit, PresentedMetric, SensorFieldMask};
-pub use timeline::{CPU_TEMPERATURE_SERIES, SeriesKey, Timeline, battery_power, cpu_temperature};
+pub use timeline::{
+    CPU_TEMPERATURE_SERIES, SeriesKey, Timeline, battery_power, cpu_temperature,
+    cpu_temperature_with,
+};
 pub use user_groups::{
     USER_FOLDS, USER_GROUPING, USER_SECTION, UserGroup, UserGrouping, UserGroups, UserHeading,
 };
@@ -1166,7 +1169,8 @@ mod tests {
 
     use argus_core::ProcessBirthMs;
     use argus_core::hardware::{
-        CoreTemperature, CpuSensors, DiskStats, Hardware, NpuStats, SensorState,
+        CoreTemperature, CpuSensors, CpuTemperatureSource, DiskStats, Hardware, NpuStats,
+        SensorState,
     };
     use argus_core::sessions::LogonSession;
     use serde_json::json;
@@ -2087,6 +2091,43 @@ mod tests {
             ]
         );
     }
+
+    #[test]
+    fn cpu_temperature_history_records_the_selected_source() {
+        let mut timeline = Timeline::new();
+        let snapshot = |timestamp| Snapshot {
+            timestamp,
+            hardware: Hardware {
+                cpu_sensors: Some(CpuSensors {
+                    package_celsius: Some(70.),
+                    core_temperatures: vec![
+                        CoreTemperature {
+                            celsius: 50.,
+                            ..Default::default()
+                        },
+                        CoreTemperature {
+                            celsius: 60.,
+                            ..Default::default()
+                        },
+                    ],
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        timeline.push_with_source(&snapshot(0), 1000., CpuTemperatureSource::CoreAverage);
+        assert_eq!(
+            timeline.points(&SeriesKey::CpuTemperature).unwrap(),
+            vec![(0., Some(55.))]
+        );
+        timeline.push_with_source(&snapshot(1000), 1000., CpuTemperatureSource::Package);
+        assert_eq!(
+            timeline.points(&SeriesKey::CpuTemperature).unwrap(),
+            vec![(0., Some(55.)), (1000., Some(70.))]
+        );
+    }
+
     /// A two-user machine: alice (the interface's user) in session 1, bob
     /// disconnected in session 2, the services in session 0.
     fn two_users() -> Vec<LogonSession> {

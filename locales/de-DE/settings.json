@@ -787,5 +787,11 @@
   },
   "confirmEnd": {
     "title": "Vor dem Beenden eines Tasks bestätigen"
+  },
+  "cpuTemperatureSource": {
+    "title": "CPU-Temperaturquelle",
+    "desc": "Wählen Sie die CPU-Temperatur, die in Leistung, den Monitoren und im Verlauf angezeigt wird. Ist kein Kerndurchschnitt verfügbar, wird die Paket-Temperatur verwendet.",
+    "package": "Paket-Temperatur",
+    "coreAverage": "Kerndurchschnitt"
   }
 }

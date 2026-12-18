@@ -655,6 +655,7 @@ fn merged_process_minute(
     rec.configure(Recording {
         groups,
         processes: 0,
+        ..Default::default()
     });
     // The 13th frame closes the minute.
     for f in 0..=12i64 {
@@ -713,6 +714,7 @@ fn merged_quarter_roll_mean_keeps_bound() {
     rec.configure(Recording {
         groups: RecordGroups::default(),
         processes: 0,
+        ..Default::default()
     });
     let half = 1.0 / 128.0 - 1e-4;
     let reading = |f: i64| {

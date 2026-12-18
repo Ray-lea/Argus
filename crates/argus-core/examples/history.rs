@@ -148,6 +148,7 @@ fn recording(all_procs: bool) -> Recording {
     Recording {
         groups: RecordGroups::default(),
         processes: if all_procs { 0 } else { 20 },
+        ..Default::default()
     }
 }
 

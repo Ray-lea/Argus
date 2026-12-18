@@ -25,6 +25,7 @@ use argus_core::details::ProcessDetails;
 #[cfg(windows)]
 use argus_core::filelock;
 use argus_core::filelock::LockReport;
+use argus_core::hardware::CpuTemperatureSource;
 use argus_core::history::{self, HistoryUsage};
 use argus_core::i18n::Locale;
 use argus_core::rules::ProcessRule;
@@ -891,6 +892,20 @@ pub fn set_close_to_tray(store: &SettingsStore, value: bool) -> Result<(), Strin
     store
         .update(|s| s.close_to_tray = value)
         .map_err(|e| os_message::io_error(&e))?;
+    Ok(())
+}
+
+/// Chooses the CPU temperature the interface shows and history records.
+/// Already recorded history keeps the readings it was written with.
+pub fn set_cpu_temperature_source(
+    store: &SettingsStore,
+    sampler: &Sampler,
+    source: CpuTemperatureSource,
+) -> Result<(), String> {
+    store
+        .update(|s| s.cpu_temperature_source = source)
+        .map_err(|e| os_message::io_error(&e))?;
+    sampler.send(Control::SetCpuTemperatureSource(source));
     Ok(())
 }
 

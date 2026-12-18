@@ -448,6 +448,66 @@ pub struct CpuSensors {
     pub limits: Vec<CpuLimitStatus>,
 }
 
+/// The CPU temperature shown in the interface and written to history.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "String", into = "String")]
+pub enum CpuTemperatureSource {
+    /// The package sensor, with the hottest core as its fallback.
+    #[default]
+    Package,
+    /// The mean of the reported core temperatures, with the package sensor
+    /// as its fallback.
+    CoreAverage,
+}
+
+impl From<String> for CpuTemperatureSource {
+    fn from(name: String) -> Self {
+        match name.as_str() {
+            "coreAverage" => Self::CoreAverage,
+            _ => Self::default(),
+        }
+    }
+}
+
+impl From<CpuTemperatureSource> for String {
+    fn from(source: CpuTemperatureSource) -> Self {
+        match source {
+            CpuTemperatureSource::Package => "package",
+            CpuTemperatureSource::CoreAverage => "coreAverage",
+        }
+        .into()
+    }
+}
+
+impl CpuTemperatureSource {
+    /// Whether this is the default package reading.
+    pub fn is_package(&self) -> bool {
+        *self == Self::Package
+    }
+
+    /// The temperature from the package reading and the available core
+    /// readings, ignoring unavailable values. Core average falls back to the
+    /// package reading, which itself falls back to the hottest core.
+    pub fn select(self, package: Option<f32>, cores: impl Iterator<Item = f32>) -> Option<f32> {
+        let package = package.filter(|value| value.is_finite());
+        let mut sum = 0.0f32;
+        let mut count = 0u32;
+        let mut hottest: Option<f32> = None;
+        for value in cores.filter(|value| value.is_finite()) {
+            sum += value;
+            count += 1;
+            hottest = Some(hottest.map_or(value, |highest| highest.max(value)));
+        }
+        match self {
+            Self::Package => package.or(hottest),
+            Self::CoreAverage => (count > 0)
+                .then(|| sum / count as f32)
+                .or(package)
+                .or(hottest),
+        }
+    }
+}
+
 impl CpuSensors {
     pub fn unavailable(state: SensorState) -> Self {
         Self {
@@ -481,15 +541,13 @@ impl CpuSensors {
             .map(|m| m.value)
     }
 
-    /// Package temperature for history: package sensor first, else the hottest core.
-    pub fn history_celsius(&self) -> Option<f32> {
-        self.package_celsius.filter(|v| v.is_finite()).or_else(|| {
-            self.core_temperatures
-                .iter()
-                .map(|c| c.celsius)
-                .filter(|v| v.is_finite())
-                .reduce(f32::max)
-        })
+    /// The temperature selected in the settings. Core average falls back to
+    /// the package temperature when no core reports one.
+    pub fn temperature_celsius(&self, source: CpuTemperatureSource) -> Option<f32> {
+        source.select(
+            self.package_celsius,
+            self.core_temperatures.iter().map(|core| core.celsius),
+        )
     }
 
     /// Core voltage for history: measured SVI2/SVI3 rail voltage, else average
@@ -502,5 +560,83 @@ impl CpuSensors {
                     .filter(|v| v.is_finite())
             })
             .or_else(|| self.core_vid.filter(|v| v.is_finite()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn read(package: Option<f32>, cores: &[f32]) -> CpuSensors {
+        CpuSensors {
+            package_celsius: package,
+            core_temperatures: cores
+                .iter()
+                .enumerate()
+                .map(|(processor, &celsius)| CoreTemperature {
+                    processor: processor as u8,
+                    celsius,
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn source_selects_package_or_core_average_with_fallbacks() {
+        let both = read(Some(70.0), &[50.0, 60.0]);
+        assert_eq!(
+            both.temperature_celsius(CpuTemperatureSource::Package),
+            Some(70.0)
+        );
+        assert_eq!(
+            both.temperature_celsius(CpuTemperatureSource::CoreAverage),
+            Some(55.0)
+        );
+        let cores_only = read(None, &[50.0, 62.0]);
+        assert_eq!(
+            cores_only.temperature_celsius(CpuTemperatureSource::Package),
+            Some(62.0)
+        );
+        assert_eq!(
+            cores_only.temperature_celsius(CpuTemperatureSource::CoreAverage),
+            Some(56.0)
+        );
+        let partial = read(None, &[f32::NAN, 61.0]);
+        assert_eq!(
+            partial.temperature_celsius(CpuTemperatureSource::CoreAverage),
+            Some(61.0)
+        );
+        let package_only = read(Some(64.0), &[]);
+        assert_eq!(
+            package_only.temperature_celsius(CpuTemperatureSource::CoreAverage),
+            Some(64.0)
+        );
+        let neither = read(None, &[]);
+        assert_eq!(
+            neither.temperature_celsius(CpuTemperatureSource::Package),
+            None
+        );
+        assert_eq!(
+            neither.temperature_celsius(CpuTemperatureSource::CoreAverage),
+            None
+        );
+    }
+
+    #[test]
+    fn temperature_source_round_trips_and_unknown_names_read_as_package() {
+        for source in [
+            CpuTemperatureSource::Package,
+            CpuTemperatureSource::CoreAverage,
+        ] {
+            let saved = serde_json::to_string(&source).unwrap();
+            assert_eq!(
+                serde_json::from_str::<CpuTemperatureSource>(&saved).unwrap(),
+                source
+            );
+        }
+        let old: CpuTemperatureSource = serde_json::from_str(r#""brandNew""#).unwrap();
+        assert_eq!(old, CpuTemperatureSource::Package);
     }
 }

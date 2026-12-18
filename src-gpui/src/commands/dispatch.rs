@@ -327,6 +327,9 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
                 )),
             }
         }
+        AppCommand::SetCpuTemperatureSource { source } => Ok(AppReply::Settings(
+            commands::set_cpu_temperature_source(host, source)?,
+        )),
         AppCommand::ClearHistory => {
             commands::clear_history(host)?;
             Ok(AppReply::Unit)

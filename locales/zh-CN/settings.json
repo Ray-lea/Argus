@@ -763,5 +763,11 @@
   },
   "confirmEnd": {
     "title": "结束进程前确认"
+  },
+  "cpuTemperatureSource": {
+    "title": "CPU 温度来源",
+    "desc": "选择性能页、监控和历史记录中显示的 CPU 温度。核心平均不可用时使用封装温度。",
+    "package": "封装温度",
+    "coreAverage": "核心平均"
   }
 }
