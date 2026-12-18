@@ -73,6 +73,9 @@ struct BarHit {
     process_key: Option<(u32, i64)>,
 }
 
+type BarHits = HashMap<(u64, Option<(u32, i64)>), BarHit>;
+type ModeClick = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(in crate::frontend) struct TasksState {
     pub selected: Option<u64>,
@@ -262,8 +265,7 @@ fn minor_tick_step(major_step: i64) -> Option<i64> {
     MINOR_TICK_STEPS
         .iter()
         .copied()
-        .filter(|step| *step <= major_step / 4)
-        .next_back()
+        .rfind(|step| *step <= major_step / 4)
 }
 
 fn tick_color(p: Palette, minor: bool) -> Hsla {
@@ -1262,13 +1264,14 @@ impl Desktop {
         Some(argus_view_logic::task_timeline::TimeWindow::new(start, end))
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn update_timeline_cursor(
         &mut self,
         position: gpui_kit::gpui::Point<Pixels>,
         plot: Option<Bounds<Pixels>>,
         plot_window: TimeWindow,
         visible_window: TimeWindow,
-        bar_hits: &HashMap<(u64, Option<(u32, i64)>), BarHit>,
+        bar_hits: &BarHits,
         preserve_target_below: bool,
         in_range_strip: bool,
         cx: &mut Context<Self>,
@@ -1525,12 +1528,12 @@ impl Desktop {
         if self.tasks.timeline_start.is_none() {
             self.fit_task_window(overview);
         }
-        if self.tasks.range_mode == TaskRangeMode::Auto {
-            if let Some(full) = Self::full_task_window(overview) {
-                self.tasks.timeline_start = Some(full.start_ms);
-                self.tasks.timeline_end = Some(full.end_ms);
-                self.tasks.follow_now = false;
-            }
+        if self.tasks.range_mode == TaskRangeMode::Auto
+            && let Some(full) = Self::full_task_window(overview)
+        {
+            self.tasks.timeline_start = Some(full.start_ms);
+            self.tasks.timeline_end = Some(full.end_ms);
+            self.tasks.follow_now = false;
         }
         self.advance_follow_now(overview);
         let Some(window_time) = self.timeline_window(overview) else {
@@ -1770,8 +1773,7 @@ impl Desktop {
                 .inset_0(),
             )
             .child(anchor_probe("task-time-ruler", self.nav.anchors.clone()));
-        let bar_hits: Rc<RefCell<HashMap<(u64, Option<(u32, i64)>), BarHit>>> =
-            Rc::new(RefCell::new(HashMap::new()));
+        let bar_hits: Rc<RefCell<BarHits>> = Rc::new(RefCell::new(HashMap::new()));
         bar_hits.borrow_mut().clear();
         let bar_hits_reader = bar_hits.clone();
         let mut lanes = div().relative().flex().flex_col().gap(px(1.));
@@ -2004,7 +2006,7 @@ impl Desktop {
         let hover_stats = self
             .tasks
             .hover_bar
-            .then(|| self.tasks.hover_task)
+            .then_some(self.tasks.hover_task)
             .flatten()
             .and_then(|id| {
                 overview
@@ -2322,7 +2324,7 @@ impl Desktop {
                     .child(lanes),
             )
             .child(self.timeline_range_selector(
-                &overview,
+                overview,
                 directory_width,
                 native_window,
                 &window,
@@ -2346,7 +2348,7 @@ impl Desktop {
                     )
                     .child(
                         self.resource_charts(
-                            &overview,
+                            overview,
                             ruler_bounds_reader.get().map_or(
                                 (viewport_width
                                     - 100.
@@ -2454,13 +2456,12 @@ impl Desktop {
                                 window.paint_path(path, green);
                             }
                         };
-                        if cursor_in_range {
-                            if let (Some(range), Some(fraction)) =
+                        if cursor_in_range
+                            && let (Some(range), Some(fraction)) =
                                 (range_bounds_reader.get(), cursor_range_fraction)
-                            {
-                                let x = range.left() + px(fraction * f32::from(range.size.width));
-                                draw_line(x, range.top() + px(33.), range.bottom() - px(2.));
-                            }
+                        {
+                            let x = range.left() + px(fraction * f32::from(range.size.width));
+                            draw_line(x, range.top() + px(33.), range.bottom() - px(2.));
                         }
                         let Some(fraction) = cursor_fraction else {
                             return;
@@ -2512,7 +2513,7 @@ impl Desktop {
         let hover_task = self
             .tasks
             .hover_bar
-            .then(|| self.tasks.hover_task)
+            .then_some(self.tasks.hover_task)
             .flatten()
             .and_then(|id| overview.tasks.iter().find(|task| task.id == id));
         let scope = match (self.tasks.hover_process, hover_task) {
@@ -3103,9 +3104,7 @@ impl Desktop {
         let p = self.nav.palette;
         let end = self.tasks.range_picker?;
         let overview = self.held.task_overview.get().cloned().unwrap_or_default();
-        let Some(full) = Self::full_task_window(&overview) else {
-            return None;
-        };
+        let full = Self::full_task_window(&overview)?;
         let current = self
             .timeline_window(&overview)
             .unwrap_or(full)
@@ -3550,11 +3549,7 @@ impl Desktop {
         let auto_active = self.tasks.range_mode == TaskRangeMode::Auto;
         let anchors = self.nav.anchors.clone();
         let mode_control =
-            |id: &'static str,
-             text: String,
-             active: bool,
-             tip: String,
-             on_click: Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>| {
+            |id: &'static str, text: String, active: bool, tip: String, on_click: ModeClick| {
                 let mut button = div()
                     .id(id)
                     .relative()
@@ -3692,7 +3687,7 @@ impl Desktop {
         process_key: Option<(u32, i64)>,
         edge_times: Option<(i64, i64)>,
         tip: Option<String>,
-        bar_hits: Rc<RefCell<HashMap<(u64, Option<(u32, i64)>), BarHit>>>,
+        bar_hits: Rc<RefCell<BarHits>>,
         on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> AnyElement {
         let p = self.nav.palette;
@@ -3901,15 +3896,15 @@ impl Desktop {
                         )
                 }))
                 .children(phase_segments.into_iter().skip(1).filter_map(|(left, _)| {
-                    (left > 0.001 && left < 0.999).then(|| {
+                    (left > 0.001 && left < 0.999).then_some(
                         div()
                             .absolute()
                             .top(px(4.))
                             .h(px(13.))
                             .left(relative(left))
                             .w(px(1.))
-                            .bg(p.layer.opacity(0.85))
-                    })
+                            .bg(p.layer.opacity(0.85)),
+                    )
                 })),
         );
         row.into_any_element()

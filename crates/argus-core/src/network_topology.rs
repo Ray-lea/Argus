@@ -447,17 +447,19 @@ mod tests {
 
     #[test]
     fn u1_physical_total_is_not_doubled_by_a_shared_host_vnic() {
-        let mut snapshot = TopologySnapshot::default();
-        snapshot.ports = vec![
-            port(
-                "eth0",
-                PortKind::Physical,
-                NetworkDomain::External,
-                90.,
-                10.,
-            ),
-            port("veth0", PortKind::Veth, NetworkDomain::Internal, 88., 12.),
-        ];
+        let mut snapshot = TopologySnapshot {
+            ports: vec![
+                port(
+                    "eth0",
+                    PortKind::Physical,
+                    NetworkDomain::External,
+                    90.,
+                    10.,
+                ),
+                port("veth0", PortKind::Veth, NetworkDomain::Internal, 88., 12.),
+            ],
+            ..TopologySnapshot::default()
+        };
         snapshot.ports[1].mac = snapshot.ports[0].mac.clone();
         let totals = snapshot.totals();
         assert_eq!(totals.physical.rx, Some(90.));
@@ -470,11 +472,13 @@ mod tests {
 
     #[test]
     fn u2_internal_link_counts_sender_once_even_when_both_directions_exist() {
-        let mut snapshot = TopologySnapshot::default();
-        snapshot.ports = vec![
-            port("vm1", PortKind::Vnic, NetworkDomain::Internal, 4., 40.),
-            port("vm2", PortKind::Vnic, NetworkDomain::Internal, 40., 4.),
-        ];
+        let mut snapshot = TopologySnapshot {
+            ports: vec![
+                port("vm1", PortKind::Vnic, NetworkDomain::Internal, 4., 40.),
+                port("vm2", PortKind::Vnic, NetworkDomain::Internal, 40., 4.),
+            ],
+            ..TopologySnapshot::default()
+        };
         snapshot.edges.push(Edge {
             id: "link1".into(),
             from_port: "vm1".into(),
@@ -492,30 +496,32 @@ mod tests {
 
     #[test]
     fn u3_paths_and_switch_ports_never_change_physical_total() {
-        let mut snapshot = TopologySnapshot::default();
-        snapshot.ports = vec![
-            port(
-                "uplink",
-                PortKind::Physical,
-                NetworkDomain::External,
-                100.,
-                20.,
-            ),
-            port(
-                "sw1",
-                PortKind::SwitchPort,
-                NetworkDomain::Internal,
-                80.,
-                70.,
-            ),
-            port(
-                "sw2",
-                PortKind::SwitchPort,
-                NetworkDomain::Internal,
-                60.,
-                50.,
-            ),
-        ];
+        let mut snapshot = TopologySnapshot {
+            ports: vec![
+                port(
+                    "uplink",
+                    PortKind::Physical,
+                    NetworkDomain::External,
+                    100.,
+                    20.,
+                ),
+                port(
+                    "sw1",
+                    PortKind::SwitchPort,
+                    NetworkDomain::Internal,
+                    80.,
+                    70.,
+                ),
+                port(
+                    "sw2",
+                    PortKind::SwitchPort,
+                    NetworkDomain::Internal,
+                    60.,
+                    50.,
+                ),
+            ],
+            ..TopologySnapshot::default()
+        };
         snapshot.paths.push(Path {
             id: "path-a".into(),
             in_port: "sw1".into(),

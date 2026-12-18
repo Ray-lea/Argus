@@ -1,0 +1,17 @@
+Microsoft PnP Utility
+
+Published Name:     oem12.inf
+Original Name:      contoso_graphics.inf
+Provider Name:      Contoso
+Class Name:         Display adapters
+Class GUID:         {4d36e968-e325-11ce-bfc1-08002be10318}
+Driver Version:     11/12/2024 31.0.101.4500
+Signer Name:        Contoso Corporation
+
+Published Name:     oem18.inf
+Original Name:      contoso_net.inf
+Provider Name:      Contoso
+Class Name:         Network adapters
+Class GUID:         {4d36e972-e325-11ce-bfc1-08002be10318}
+Driver Version:     08/20/2024 2.4.108.0
+Signer Name:        Contoso Corporation

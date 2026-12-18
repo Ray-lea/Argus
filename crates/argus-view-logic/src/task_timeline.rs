@@ -124,10 +124,10 @@ impl TimeWindow {
         let mut ticks = Vec::new();
         let mut at = first;
         while at <= self.end_ms && ticks.len() < 40 {
-            if at >= self.start_ms {
-                if let Some((left, _)) = self.interval(at, at) {
-                    ticks.push((at, left));
-                }
+            if at >= self.start_ms
+                && let Some((left, _)) = self.interval(at, at)
+            {
+                ticks.push((at, left));
             }
             at = at.saturating_add(step);
         }

@@ -84,7 +84,10 @@ mod tests {
     #[test]
     fn bus_mutex_names_follow_open_monitor_conventions() {
         assert_eq!(Bus::Pci.mutex_name(), r"Global\Access_PCI");
-        assert_eq!(Bus::IsaSuperIo.mutex_name(), r"Global\Access_ISABUS.HTP.Method");
+        assert_eq!(
+            Bus::IsaSuperIo.mutex_name(),
+            r"Global\Access_ISABUS.HTP.Method"
+        );
         assert_eq!(Bus::Smbus.mutex_name(), r"Global\Access_SMBUS.HTP.Method");
         assert_eq!(Bus::EmbeddedController.mutex_name(), r"Global\Access_EC");
         assert_eq!(

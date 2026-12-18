@@ -226,8 +226,8 @@ fn stretched_image_does_not_sample_neighboring_atlas_texels() {
                             None,
                             0,
                             0,
-                            520,
-                            240,
+                            640,
+                            360,
                             SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOZORDER,
                         )
                         .unwrap();

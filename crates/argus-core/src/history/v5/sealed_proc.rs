@@ -625,8 +625,8 @@ pub(in crate::history) fn pack_v5_lz_chunk_arenas(
             concat
         }
     };
-    *lz_arena = Vec::new();
-    *lz_offs = Vec::new();
+    lz_arena.clear();
+    lz_offs.clear();
     Some((sys_arena, sys_offs, packed_proc, t0.ns()))
 }
 

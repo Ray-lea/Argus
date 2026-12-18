@@ -87,7 +87,7 @@ thread_local! {
 }
 
 pub(super) fn clear_width_cache() {
-    WIDTH_CACHE.with_borrow_mut(|cache| *cache = HashMap::new());
+    WIDTH_CACHE.with_borrow_mut(|cache| cache.clear());
 }
 
 /// The width of `text` at `size`, in the display face when `display`.

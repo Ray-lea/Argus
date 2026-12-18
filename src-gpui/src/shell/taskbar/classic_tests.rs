@@ -69,6 +69,7 @@ struct Fixture {
     buttons: HWND,
     worker: Worker,
     axis: usize,
+    previous_dpi: windows::Win32::UI::HiDpi::DPI_AWARENESS_CONTEXT,
 }
 
 impl Fixture {
@@ -81,6 +82,13 @@ impl Fixture {
         }
         register(buttons, Some(button_proc), None);
         register(WINDOW_CLASS, Some(window_procedure), None);
+        // The simulated taskbar is laid out in 96-DPI pixels so the fixed
+        // lengths below hold on high-DPI displays as they do in CI.
+        let previous_dpi = unsafe {
+            windows::Win32::UI::HiDpi::SetThreadDpiAwarenessContext(
+                windows::Win32::UI::HiDpi::DPI_AWARENESS_CONTEXT_UNAWARE,
+            )
+        };
         let along = |start, length| {
             if vertical {
                 [0, start, 48, length]
@@ -142,6 +150,7 @@ impl Fixture {
             buttons,
             worker,
             axis: usize::from(vertical),
+            previous_dpi,
         }
     }
 
@@ -246,6 +255,7 @@ impl Drop for Fixture {
         self.worker.detach();
         unsafe {
             let _ = DestroyWindow(self.host);
+            windows::Win32::UI::HiDpi::SetThreadDpiAwarenessContext(self.previous_dpi);
         }
     }
 }

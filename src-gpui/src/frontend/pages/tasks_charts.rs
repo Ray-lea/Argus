@@ -190,11 +190,11 @@ pub(super) fn chart_manager(
                 .collect(),
             Some(0),
             move |this, index, _, cx| {
-                if let Some(metric) = index.checked_sub(1).and_then(|index| available.get(index)) {
-                    if let Some(prefs) = &mut this.tasks.chart_prefs {
-                        prefs.set_shown(*metric, true);
-                        this.prefs.set("taskCharts", prefs);
-                    }
+                if let Some(metric) = index.checked_sub(1).and_then(|index| available.get(index))
+                    && let Some(prefs) = &mut this.tasks.chart_prefs
+                {
+                    prefs.set_shown(*metric, true);
+                    this.prefs.set("taskCharts", prefs);
                 }
                 this.close_select();
                 cx.notify();
@@ -261,6 +261,7 @@ pub(super) fn chart_manager(
         .into_any_element()
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn chart_card(
     desktop: &Desktop,
     cx: &mut Context<Desktop>,
@@ -731,6 +732,7 @@ fn curve_element(line: ChartLine, start: i64, end: i64, max: f64) -> AnyElement 
         .into_any_element()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn paint_polyline(
     window: &mut Window,
     bounds: Bounds<Pixels>,

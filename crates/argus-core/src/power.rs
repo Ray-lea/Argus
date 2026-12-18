@@ -105,7 +105,7 @@ impl Trend {
             .buckets
             .iter()
             .fold((0.0, 0.0), |(sum, secs), (s, t)| (sum + s, secs + t));
-        (secs >= TREND_MIN_SECS).then(|| sum / secs)
+        (secs >= TREND_MIN_SECS).then_some(sum / secs)
     }
 }
 

@@ -1,0 +1,17 @@
+Microsoft PnP 工具
+
+已发布名称:     oem12.inf
+原始名称:      contoso_graphics.inf
+提供程序名称:      Contoso
+类名:         Display adapters
+类 GUID:         {4d36e968-e325-11ce-bfc1-08002be10318}
+驱动程序版本:     11/12/2024 31.0.101.4500
+签名者姓名:        Contoso Corporation
+
+已发布名称:     oem18.inf
+原始名称:      contoso_net.inf
+提供程序名称:      Contoso
+类名:         Network adapters
+类 GUID:         {4d36e972-e325-11ce-bfc1-08002be10318}
+驱动程序版本:     08/20/2024 2.4.108.0
+签名者姓名:        Contoso Corporation

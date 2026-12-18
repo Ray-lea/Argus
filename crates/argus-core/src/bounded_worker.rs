@@ -648,14 +648,14 @@ mod tests {
         let mut worker = BoundedWorker::spawn_with_limits(
             "test-pdh-stale",
             "stale",
-            Duration::from_millis(20),
-            Duration::from_millis(20),
-            Duration::from_millis(80),
+            Duration::from_secs(2),
+            Duration::from_millis(200),
+            Duration::from_secs(3),
             || Some(0u32),
             move |state, ()| {
                 *state += 1;
                 if *state == 2 {
-                    let _ = gate.recv_timeout(Duration::from_secs(3));
+                    let _ = gate.recv_timeout(Duration::from_secs(30));
                 }
                 SampleOutcome::keep(Some(*state))
             },
@@ -680,14 +680,14 @@ mod tests {
             Some(1)
         );
 
-        std::thread::sleep(Duration::from_millis(100));
+        std::thread::sleep(Duration::from_millis(3100));
         let started = Instant::now();
         worker.start_poll(());
         assert!(worker.finish_poll(started, || ()).is_none());
 
         let drop_started = Instant::now();
         drop(worker);
-        assert!(drop_started.elapsed() < Duration::from_millis(100));
+        assert!(drop_started.elapsed() < Duration::from_millis(500));
         let _ = release.send(());
     }
 

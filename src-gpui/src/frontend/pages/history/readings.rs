@@ -838,7 +838,7 @@ pub(super) fn catalogue(
             )
             .process("gpu")
             .of_device(&device, text.trim_start_matches("history.device."));
-            reading.total = total.map(&key);
+            reading.total = total.map(key);
             reading.adapter = (part == "util" && gpus.len() > 1).then(|| id.to_owned());
             reading.recorded = true;
             out.push(reading);

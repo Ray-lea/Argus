@@ -119,6 +119,7 @@ impl Desktop {
                     Page::Components => &mut self.nav.components_rail,
                     Page::Processes
                     | Page::Performance
+                    | Page::Hardware
                     | Page::Services
                     | Page::Startup
                     | Page::Network

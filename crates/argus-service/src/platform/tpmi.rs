@@ -291,12 +291,8 @@ mod tests {
     fn perf_limit_reasons_separate_live_and_latched_bits() {
         // Live: Thermal (bit 1) + PL1 (bit 10) + EDP (bit 14).
         // Latched: PROCHOT (bit 16) + PL2 (bit 27) + TVB (bit 31).
-        let raw = (1u64 << 1)
-            | (1u64 << 10)
-            | (1u64 << 14)
-            | (1u64 << 16)
-            | (1u64 << 27)
-            | (1u64 << 31);
+        let raw =
+            (1u64 << 1) | (1u64 << 10) | (1u64 << 14) | (1u64 << 16) | (1u64 << 27) | (1u64 << 31);
         let decoded = PerfLimitReasons::from_msr(raw);
         assert!(decoded.is_throttling());
         assert_eq!(

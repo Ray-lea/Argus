@@ -467,29 +467,6 @@ fn publish_phases(
     true
 }
 
-#[cfg(test)]
-mod phase_tests {
-    use super::{AtomicBool, HashMap, publish_phases};
-    #[test]
-    fn superseded_raster_cannot_overwrite_newer_dash_phases() {
-        let history = Default::default();
-        let revision = |at| vec![(0, HashMap::from([(at, 3.)]))];
-        assert!(publish_phases(
-            &history,
-            1,
-            revision(10),
-            &AtomicBool::new(false)
-        ));
-        assert!(!publish_phases(
-            &history,
-            1,
-            revision(9),
-            &AtomicBool::new(true)
-        ));
-        assert_eq!(history.lock().unwrap()[0], HashMap::from([(10, 3.)]));
-    }
-}
-
 struct BandPool {
     state: std::sync::Mutex<BandPoolState>,
     wake: std::sync::Condvar,
@@ -630,4 +607,27 @@ where
         pool.submit(erased);
     }
     draw(here);
+}
+
+#[cfg(test)]
+mod phase_tests {
+    use super::{AtomicBool, HashMap, publish_phases};
+    #[test]
+    fn superseded_raster_cannot_overwrite_newer_dash_phases() {
+        let history = Default::default();
+        let revision = |at| vec![(0, HashMap::from([(at, 3.)]))];
+        assert!(publish_phases(
+            &history,
+            1,
+            revision(10),
+            &AtomicBool::new(false)
+        ));
+        assert!(!publish_phases(
+            &history,
+            1,
+            revision(9),
+            &AtomicBool::new(true)
+        ));
+        assert_eq!(history.lock().unwrap()[0], HashMap::from([(10, 3.)]));
+    }
 }

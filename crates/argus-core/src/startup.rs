@@ -425,7 +425,12 @@ mod native {
                 .map(Path::to_path_buf)
                 .into_iter()
                 .chain(std::iter::once(Path::new(&root).join("System32")))
-                .chain(search_path.into_iter().flat_map(std::env::split_paths));
+                .chain(
+                    search_path
+                        .into_iter()
+                        .flat_map(std::env::split_paths)
+                        .filter(|dir| !dir.as_os_str().is_empty()),
+                );
             let with_exe = Path::new(first)
                 .extension()
                 .is_none()

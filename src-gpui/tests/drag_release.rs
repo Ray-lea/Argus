@@ -10,6 +10,9 @@ use gpui_test::{
 use std::cell::Cell;
 use std::rc::Rc;
 
+/// `cancelled_drags` is a process-wide counter, so these tests take turns.
+static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 struct Payload;
 
 struct Ghost;
@@ -73,6 +76,7 @@ fn dragging(cx: &mut TestAppContext) -> (VisualTestContext, Rc<Cell<usize>>) {
 
 #[test]
 fn a_move_with_no_button_held_cancels_the_drag_before_it_is_dispatched() {
+    let _serial = SERIAL.lock().unwrap_or_else(|error| error.into_inner());
     let mut cx = TestAppContext::single();
     let (mut visual, moves) = dragging(&mut cx);
     let cancelled = visual.update(|_, cx| cx.cancelled_drags());
@@ -89,6 +93,7 @@ fn a_move_with_no_button_held_cancels_the_drag_before_it_is_dispatched() {
 
 #[test]
 fn moves_with_the_button_held_keep_the_drag() {
+    let _serial = SERIAL.lock().unwrap_or_else(|error| error.into_inner());
     let mut cx = TestAppContext::single();
     let (mut visual, _) = dragging(&mut cx);
     let cancelled = visual.update(|_, cx| cx.cancelled_drags());
@@ -110,6 +115,7 @@ fn moves_with_the_button_held_keep_the_drag() {
 
 #[test]
 fn a_window_that_stops_being_active_cancels_the_drag() {
+    let _serial = SERIAL.lock().unwrap_or_else(|error| error.into_inner());
     let mut cx = TestAppContext::single();
     let (mut visual, _) = dragging(&mut cx);
     let cancelled = visual.update(|_, cx| cx.cancelled_drags());
