@@ -2,6 +2,7 @@
 //! IPC accepts only a snapshot request, never an address, module, or write.
 
 mod cpu;
+mod memory;
 
 use crate::poller::HostSnapshotPoller;
 use argus_core::hardware::{CpuSensors, SensorState};
@@ -31,6 +32,8 @@ const POLICY: crate::snapshot::Policy = crate::snapshot::Policy {
 };
 
 pub(crate) struct SensorMonitor {
+    memory:
+        Option<std::sync::OnceLock<crate::snapshot::Reader<argus_core::hardware::MemorySensors>>>,
     reader: crate::snapshot::Reader<CpuSensors>,
     package: Option<crate::snapshot::Reader<CpuSensors>>,
 }
@@ -38,6 +41,7 @@ pub(crate) struct SensorMonitor {
 impl SensorMonitor {
     pub fn spawn() -> Self {
         Self {
+            memory: Some(Default::default()),
             reader: crate::snapshot::Reader::spawn(
                 "argus-service-sensors",
                 POLICY,
@@ -55,6 +59,7 @@ impl SensorMonitor {
     #[cfg(test)]
     pub fn disabled() -> Self {
         Self {
+            memory: None,
             reader: crate::snapshot::Reader::disabled(POLICY),
             package: None,
         }
@@ -72,6 +77,9 @@ impl SensorMonitor {
     }
 
     pub fn shutdown(&self) {
+        if let Some(worker) = self.memory.as_ref().and_then(|slot| slot.get()) {
+            worker.stop();
+        }
         self.reader.stop();
         if let Some(package) = &self.package {
             package.stop();
@@ -81,6 +89,7 @@ impl SensorMonitor {
     #[cfg(test)]
     pub(crate) fn with_reader(read: impl FnMut() -> CpuSensors + Send + 'static) -> Self {
         Self {
+            memory: None,
             reader: crate::snapshot::Reader::spawn(
                 "sensor-test",
                 crate::snapshot::tests::POLICY,
@@ -229,6 +238,7 @@ impl DriverReport {
 }
 
 pub struct SensorClient {
+    memory: memory::Client,
     poller: HostSnapshotPoller<Arc<CpuSensors>>,
     /// When the poll cadence was last sent, and which.
     last: Option<(Instant, Duration)>,
@@ -292,6 +302,7 @@ impl SensorClient {
 
     fn with_reader(mut read: impl FnMut() -> CpuSensors + Send + 'static) -> Self {
         Self {
+            memory: Default::default(),
             poller: HostSnapshotPoller::spawn_cadence("argus-sensor-client", move || {
                 Arc::new(read())
             }),
@@ -300,6 +311,7 @@ impl SensorClient {
     }
 
     pub fn disable(&mut self) {
+        self.memory.reset();
         if self.last.take().is_some() {
             let _ = self.poller.set_cadence(None);
         }
@@ -318,6 +330,7 @@ impl SensorClient {
         cadence: Duration,
         stale_after: Duration,
     ) {
+        snapshot.hardware.memory_sensors = None;
         if !enabled {
             self.disable();
             snapshot.hardware.cpu_sensors = None;
@@ -340,6 +353,16 @@ impl SensorClient {
                 .map(|c| (*c.value).clone())
                 .unwrap_or_default(),
         );
+        if snapshot
+            .hardware
+            .cpu_sensors
+            .as_ref()
+            .is_some_and(|c| c.state == SensorState::Ready && c.memory_snapshot_available)
+        {
+            snapshot.hardware.memory_sensors = self.memory.sample();
+        } else {
+            self.memory.reset();
+        }
         if snapshot.hardware.power.package.is_none() {
             snapshot.hardware.power.package = snapshot
                 .hardware
@@ -417,7 +440,7 @@ mod tests {
 
     const SECOND: Duration = Duration::from_secs(1);
 
-    fn empty_snapshot() -> argus_core::Snapshot {
+    pub(super) fn empty_snapshot() -> argus_core::Snapshot {
         argus_core::Snapshot {
             seq: 0,
             timestamp: 0,

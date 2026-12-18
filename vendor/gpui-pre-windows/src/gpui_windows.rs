@@ -15,6 +15,7 @@ mod frame_clock;
 mod frame_trace;
 mod gpu_timing;
 mod keyboard;
+pub mod memory_stats;
 mod platform;
 mod presentation_probe;
 mod system_notifications;

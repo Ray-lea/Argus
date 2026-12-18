@@ -21,7 +21,10 @@ function ignoredFunctions(directory, found = []) {
 /** The root file of the test program a group runs (`--lib` or `--test <name>`), and the folder of its module files. */
 function programOf(root, group) {
   const name = group.cargo[group.cargo.indexOf("-p") + 1];
-  const crate = join(root, name === "argus" ? "src-gpui" : join("crates", name));
+  const crate = join(
+    root,
+    name === "argus" ? "src-gpui" : name === "gpui-pre-windows" ? join("vendor", "gpui-pre-windows") : join("crates", name),
+  );
   const test = group.cargo.indexOf("--test");
   if (test === -1) return { file: join(crate, "src", "lib.rs"), folder: join(crate, "src") };
   const target = group.cargo[test + 1];
@@ -40,7 +43,11 @@ function modulePath(file, program) {
 
 test("every listed live test is an ignored test at its full path in its group's program, listed once", () => {
   const root = join(import.meta.dirname, "..", "..");
-  const ignored = [...ignoredFunctions(join(root, "crates")), ...ignoredFunctions(join(root, "src-gpui"))];
+  const ignored = [
+    ...ignoredFunctions(join(root, "crates")),
+    ...ignoredFunctions(join(root, "src-gpui")),
+    ...ignoredFunctions(join(root, "vendor", "gpui-pre-windows")),
+  ];
   const all = GROUPS.flatMap((group) => group.tests);
   assert.equal(new Set(all).size, all.length, "a test is listed twice");
   for (const group of GROUPS) {

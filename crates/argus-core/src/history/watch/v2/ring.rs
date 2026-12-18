@@ -121,6 +121,17 @@ impl WatchEntryRing {
         Self::from_segments_and_tail(segments, 0, tail)
     }
 
+    pub(in crate::history::watch) fn memory(&self) -> crate::diagnostics::memory::Estimate {
+        let bytes = self.sealed.capacity() * size_of::<Arc<WatchSegment>>()
+            + self
+                .sealed
+                .iter()
+                .map(|s| size_of::<WatchSegment>() + s.data.len())
+                .sum::<usize>()
+            + self.tail.capacity() * size_of::<Entry>();
+        crate::diagnostics::memory::Estimate::new(self.len, bytes)
+    }
+
     #[cfg(test)]
     #[inline]
     pub(in crate::history::watch) fn len(&self) -> usize {

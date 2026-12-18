@@ -13,6 +13,10 @@ pub(in crate::frontend) use raster::{
 pub(in crate::frontend) use rate::{
     RateScale, ceiling as rate_ceiling, label as rate_ceiling_label,
 };
+pub(super) fn retained(cx: &App) -> [argus_core::diagnostics::memory::Estimate; 2] {
+    [sprites::retained_sparks(), raster::retained_rasters(cx)]
+}
+
 pub(super) fn raster_metrics() -> (u64, u64, usize) {
     raster::metrics()
 }

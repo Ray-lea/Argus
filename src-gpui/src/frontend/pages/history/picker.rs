@@ -10,7 +10,7 @@ use super::series::{DAY, GapReason, HOUR, MINUTE, Part, Points};
 use super::state::Range;
 use super::*;
 use crate::frontend::dialogs::Modal;
-use crate::frontend::widgets::{Field, Tone};
+use crate::frontend::widgets::Tone;
 use argus_core::history::{HistoryEvent, ResourceKind};
 use gpui_kit::component::dialog::Dialog;
 use gpui_kit::component::input::{InputEvent, InputState};
@@ -920,7 +920,6 @@ impl Desktop {
                         .child(div().flex_1().min_w_0().child(this.text_field(
                             &input,
                             widgets::input(&input),
-                            Field::Boxed,
                             format_local(0).into(),
                             enabled,
                             window,

@@ -50,6 +50,10 @@ pub enum SeriesKey {
     TotalsGpu,
     TotalsBatteryPower,
     CpuTemperature,
+    /// The hottest memory module's.
+    MemoryTemperature,
+    /// A motherboard fan, by its channel.
+    BoardFan(u8),
     CpuMhz,
     PowerPackage,
     PowerCores,
@@ -67,9 +71,13 @@ pub enum SeriesKey {
     GpuDedicatedUsed(String),
     GpuSharedUsed(String),
     GpuTemperature(String),
+    GpuHotspot(String),
+    GpuMemoryTemperature(String),
     GpuFanRpm(String),
     GpuPower(String),
     GpuBoardPower(String),
+    GpuInstantPower(String),
+    GpuAveragePower(String),
     GpuClockMhz(String),
     GpuMemoryClockMhz(String),
     NpuUtil(String),
@@ -137,6 +145,7 @@ impl SeriesKey {
             "totals.gpu" => Some(Self::TotalsGpu),
             "totals.batteryPower" => Some(Self::TotalsBatteryPower),
             "derived.cpuTemperature" => Some(Self::CpuTemperature),
+            "derived.memoryTemperature" => Some(Self::MemoryTemperature),
             "hardware.cpuMhz" => Some(Self::CpuMhz),
             "hardware.power.package" => Some(Self::PowerPackage),
             "hardware.power.cores" => Some(Self::PowerCores),
@@ -148,6 +157,9 @@ impl SeriesKey {
                 }
                 if let Some(rest) = key.strip_prefix("system.coreKernel.") {
                     return rest.parse::<usize>().ok().map(Self::CoreKernel);
+                }
+                if let Some(rest) = key.strip_prefix("derived.boardFan.") {
+                    return rest.parse::<u8>().ok().map(Self::BoardFan);
                 }
                 if let Some(rest) = key.strip_prefix("process.") {
                     let (id, metric) = rest.rsplit_once('.')?;
@@ -227,9 +239,13 @@ impl SeriesKey {
             "dedicatedUsed" => Some(Self::GpuDedicatedUsed(id.to_owned())),
             "sharedUsed" => Some(Self::GpuSharedUsed(id.to_owned())),
             "temperature" => Some(Self::GpuTemperature(id.to_owned())),
+            "hotspot" => Some(Self::GpuHotspot(id.to_owned())),
+            "memoryTemperature" => Some(Self::GpuMemoryTemperature(id.to_owned())),
             "fanRpm" => Some(Self::GpuFanRpm(id.to_owned())),
             "power" => Some(Self::GpuPower(id.to_owned())),
             "boardPower" => Some(Self::GpuBoardPower(id.to_owned())),
+            "instantPower" => Some(Self::GpuInstantPower(id.to_owned())),
+            "averagePower" => Some(Self::GpuAveragePower(id.to_owned())),
             "clockMhz" => Some(Self::GpuClockMhz(id.to_owned())),
             "memoryClockMhz" => Some(Self::GpuMemoryClockMhz(id.to_owned())),
             _ => None,
@@ -328,9 +344,7 @@ impl Default for Timeline {
 }
 
 impl Timeline {
-    /// Capacity of the sample deques, independent of hash-table buckets and strings.
-    pub fn memory_snapshot(&self) -> serde_json::Value {
-        let shared_groups: usize = self.shared.values().map(Vec::len).sum();
+    fn sample_sizes(&self) -> (usize, usize, usize, usize, usize) {
         let histories = self.processes.values().chain(self.groups.values()).chain(
             self.shared
                 .values()
@@ -345,6 +359,25 @@ impl Timeline {
         let metric_capacity: usize = self.samples.values().map(VecDeque::capacity).sum();
         let capacity_bytes = (usage_capacity + self.times.capacity()) * size_of::<f64>()
             + metric_capacity * size_of::<(f64, Option<f64>)>();
+        (
+            usage_values,
+            usage_capacity,
+            metric_points,
+            metric_capacity,
+            capacity_bytes,
+        )
+    }
+
+    /// Stored values and capacity of the sample deques, excluding shared keys.
+    pub fn sample_memory(&self) -> (usize, usize) {
+        let (usage, _, metrics, _, bytes) = self.sample_sizes();
+        (usage + metrics, bytes)
+    }
+
+    pub fn memory_snapshot(&self) -> serde_json::Value {
+        let shared_groups: usize = self.shared.values().map(Vec::len).sum();
+        let (usage_values, usage_capacity, metric_points, metric_capacity, capacity_bytes) =
+            self.sample_sizes();
         serde_json::json!({
             "metricSeries":self.samples.len(), "metricPoints":metric_points, "metricCapacity":metric_capacity,
             "processHistories":self.processes.len(), "groupHistories":self.groups.len(), "sharedGroupHistories":shared_groups,
@@ -552,6 +585,14 @@ impl Timeline {
             if let Some(v) = finite_opt(gpu.temperature) {
                 push_some(SeriesKey::GpuTemperature(id.clone()), v);
             }
+            if let Some(details) = gpu.details.as_deref() {
+                if let Some(v) = finite_opt(details.hotspot_c) {
+                    push_some(SeriesKey::GpuHotspot(id.clone()), v);
+                }
+                if let Some(v) = finite_opt(details.memory_c) {
+                    push_some(SeriesKey::GpuMemoryTemperature(id.clone()), v);
+                }
+            }
             if let Some(v) = gpu.fan_rpm.map(f64::from) {
                 push_some(SeriesKey::GpuFanRpm(id.clone()), v);
             }
@@ -560,6 +601,14 @@ impl Timeline {
             }
             if let Some(v) = finite_opt(gpu.board_power) {
                 push_some(SeriesKey::GpuBoardPower(id.clone()), v);
+            }
+            if let Some(details) = gpu.details.as_deref().filter(|d| !d.power_held) {
+                if let Some(v) = finite_opt(details.instant_watts) {
+                    push_some(SeriesKey::GpuInstantPower(id.clone()), v);
+                }
+                if let Some(v) = finite_opt(details.average_watts) {
+                    push_some(SeriesKey::GpuAveragePower(id.clone()), v);
+                }
             }
             if let Some(v) = finite_opt(gpu.clock_mhz) {
                 push_some(SeriesKey::GpuClockMhz(id.clone()), v);
@@ -599,6 +648,15 @@ impl Timeline {
 
         if let Some(v) = cpu_temperature(hw) {
             push_some(SeriesKey::CpuTemperature, v);
+        }
+        let memory = hw.memory_sensors.as_deref();
+        if let Some(v) = memory.and_then(|memory| memory.hottest_celsius()) {
+            push_some(SeriesKey::MemoryTemperature, f64::from(v));
+        }
+        for fan in hw.cpu_sensors.iter().flat_map(|s| &s.board_fans) {
+            if let Some(v) = finite(fan.rpm) {
+                push_some(SeriesKey::BoardFan(fan.channel), v);
+            }
         }
         if let Some(v) = disk_rate(&hw.disks) {
             push_some(SeriesKey::TotalsDisk, v);
@@ -819,6 +877,31 @@ mod tests {
     use super::*;
     use argus_core::{ProcessBirthMs, ProcessRow};
     use std::sync::Arc;
+
+    #[test]
+    fn gpu_detail_power_uses_adapter_id_and_preserves_idle_gaps() {
+        use argus_core::hardware::{GpuDetails, GpuStats};
+        let mut t = Timeline::new();
+        let mut s = Snapshot::default();
+        let mut gpu = GpuStats::default();
+        Arc::make_mut(&mut gpu.info).id = "test".into();
+        s.hardware.gpus.push(gpu);
+        for (i, held) in [false, true, false].into_iter().enumerate() {
+            s.timestamp = (i as i64 + 1) * 1000;
+            s.hardware.gpus[0].details = Some(Arc::new(GpuDetails {
+                instant_watts: Some(0.),
+                average_watts: Some(18.),
+                power_held: held,
+                ..Default::default()
+            }));
+            t.push(&s, 1000.);
+        }
+        for (field, v) in [("averagePower", 18.), ("instantPower", 0.)] {
+            let key = SeriesKey::from_path(&s, &format!("hardware.gpus.0.{field}")).unwrap();
+            let values = t.points(&key).unwrap();
+            assert_eq!(values, [(1000., Some(v)), (2000., None), (3000., Some(v))]);
+        }
+    }
 
     #[test]
     fn rolling_series_keep_the_predecessor_and_grow_for_bursts() {

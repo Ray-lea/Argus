@@ -135,6 +135,29 @@ impl ShapePool {
 pub(super) struct ShapePoolHandle(Rc<RefCell<ShapePool>>);
 
 impl ShapePoolHandle {
+    pub(super) fn retained(&self) -> argus_core::diagnostics::memory::Estimate {
+        use argus_core::diagnostics::memory::Estimate;
+        let pool = self.0.borrow();
+        let mut total = Estimate::default();
+        for map in [&pool.active, &pool.warm] {
+            total += Estimate::map(map);
+            // Bound glyph sampling independently of table size.
+            let mut bytes = 0;
+            for (key, shape) in map.iter().take(32) {
+                let line = &shape.line.unwrapped_layout;
+                bytes += key.text.len()
+                    + line.runs.capacity() * size_of::<gpui_kit::gpui::ShapedRun>()
+                    + line
+                        .runs
+                        .iter()
+                        .map(|r| r.glyphs.capacity() * size_of::<gpui_kit::gpui::ShapedGlyph>())
+                        .sum::<usize>();
+            }
+            total.bytes += bytes * map.len() / map.len().clamp(1, 32);
+        }
+        total
+    }
+
     pub(super) fn run_buffer_bytes(
         &self,
         seen: &mut std::collections::HashSet<*const gpui_kit::gpui::LineLayout>,

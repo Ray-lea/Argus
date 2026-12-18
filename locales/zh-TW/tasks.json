@@ -6,7 +6,6 @@
   "browse": "瀏覽…",
   "administrator": "以系統管理員身分執行",
   "administratorHint": "啟動前需經 Windows 授權。",
-  "standardHint": "新工作將以標準權限執行。",
   "run": "執行",
   "running": "正在啟動…",
   "waiting": "正在等待 Windows 完成啟動或授權。",
@@ -54,7 +53,6 @@
   },
   "allPrivileges": "啟用全部特權",
   "allPrivilegesHint": "啟用目標權杖中的全部系統特權（偵錯、備份、還原與取得擁有權等）。",
-  "administratorReadyHint": "將以目前的系統管理員權限直接啟動。",
   "otherUser": {
     "user": "使用者名稱",
     "userPlaceholder": "DOMAIN\\User 或本機使用者名稱",
@@ -63,16 +61,12 @@
     "passwordPlaceholder": "帳戶密碼（無密碼可留空）",
     "showPassword": "顯示密碼",
     "hidePassword": "隱藏密碼",
-    "hint": "使用所填帳戶認證在目前桌面啟動。",
     "elevatedHint": "將以目標帳戶的系統管理員權杖啟動；目前為標準權限時需先經 Windows 授權。"
   },
   "danger": {
-    "hint": "屬於系統高風險權限，按一下「執行」後須先確認風險說明。",
+    "hint": "此身分可修改受保護的系統檔案與登錄。",
     "title": "高風險權限警告",
-    "intro": "工作將以所選身分和特權執行，可變更受保護的系統資源。錯誤操作可能損壞 Windows 或造成資料遺失。繼續前請遵循以下準則：",
-    "rule1": "尊重他人隱私。",
-    "rule2": "執行前審慎核對命令與參數。",
-    "rule3": "權力越大，責任越大。",
+    "intro": "工作將以所選身分與特殊權限執行，可修改受保護的系統檔案與登錄。錯誤操作可能損壞 Windows 或導致資料遺失，請確認下方命令與參數無誤後再繼續。",
     "identityWithPrivileges": "{identity} · 啟用全部特權",
     "confirm": "知悉風險，繼續執行"
   }

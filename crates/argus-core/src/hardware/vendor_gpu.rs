@@ -61,6 +61,7 @@ impl GpuPowerSource {
 #[cfg(windows)]
 #[derive(Clone, Default)]
 pub(super) struct Reading {
+    pub details: super::GpuDetails,
     pub watts: Option<f32>,
     pub limit: Option<f32>,
     pub source: Option<GpuPowerSource>,

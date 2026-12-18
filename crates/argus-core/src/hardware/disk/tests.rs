@@ -51,6 +51,7 @@ fn disk(index: u32) -> Disk {
         temperature: Some((37., None)),
         temperature_at: None,
         temperature_supported: true,
+        temperature_refusals: Some(0),
         temperature_transfers: None,
     }
 }
@@ -419,6 +420,51 @@ fn a_declining_nvme_disk_is_asked_again_only_after_a_rescan_or_reopen() {
     assert_eq!(d.temperature, Some((42., None)));
 }
 
+/// Samples `d` once, with its temperature query armed and due, answered with
+/// `answer`; returns whether it was sent.
+fn ask_again(d: &mut Disk, second: i64, answer: Option<f32>) -> bool {
+    let mut sent = false;
+    d.arm_temperature();
+    d.temperature_at = None;
+    d.sample_with_queries(
+        |_| Ok(counters(second, second * 100)),
+        |_| {
+            sent = true;
+            answer.map(|celsius| (celsius, None))
+        },
+    );
+    sent
+}
+
+#[test]
+fn a_disk_that_never_answers_stops_being_asked_until_it_is_reopened() {
+    use windows::Win32::Devices::DeviceAndDriverInstallation::{
+        CM_NOTIFY_ACTION_DEVICEQUERYREMOVE, CM_NOTIFY_ACTION_DEVICEQUERYREMOVEFAILED,
+    };
+    let file = FileFixture::new();
+    let mut d = Disk::new(
+        Some(DeviceHandle::fixture(&file.path)),
+        (*disk(0).info).clone(),
+        Some("stornvme".into()),
+    );
+    let asked = (1..=20)
+        .filter(|second| ask_again(&mut d, *second, None))
+        .count();
+    assert_eq!(asked, usize::from(TEMPERATURE_REFUSALS));
+    {
+        let handle = d.handle.as_ref().unwrap();
+        handle.notify(CM_NOTIFY_ACTION_DEVICEQUERYREMOVE);
+        handle.notify(CM_NOTIFY_ACTION_DEVICEQUERYREMOVEFAILED);
+    }
+    assert!(ask_again(&mut d, 21, Some(40.)));
+    assert_eq!(d.temperature, Some((40., None)));
+    // Having answered once, it is asked again however often it declines.
+    let asked = (22..=41)
+        .filter(|second| ask_again(&mut d, *second, None))
+        .count();
+    assert_eq!(asked, 20);
+}
+
 /// A disk on the inbox AHCI driver; `ssd` false makes it a hard disk.
 fn sata_disk(file: &FileFixture, ssd: bool) -> Disk {
     let mut info = (*disk(0).info).clone();
@@ -429,6 +475,25 @@ fn sata_disk(file: &FileFixture, ssd: bool) -> Disk {
         info,
         Some("storahci".into()),
     )
+}
+
+#[test]
+fn sleeping_disk_defers_geometry_until_a_confirmed_wake() {
+    let mut capacity = worker::Capacity::default();
+    assert!(!capacity.due());
+    for state in [Some(false), Some(false), None] {
+        assert_eq!(
+            capacity.query(state, || panic!("unexpected geometry request")),
+            None
+        );
+        assert!(!capacity.due());
+    }
+    assert_eq!(capacity.query(Some(true), || Ok(123)), Some(Ok(123)));
+    assert!(!capacity.due());
+    // No power reporting at all: retain media detection and retry behavior.
+    let mut unsupported = worker::Capacity::default();
+    assert_eq!(unsupported.query(None, || Err(1112)), Some(Err(1112)));
+    assert!(!unsupported.due());
 }
 
 /// One sample whose temperature query is due; counts the queries sent.
@@ -503,7 +568,7 @@ fn live_power_state() {
     for (index, found) in discovery::disks() {
         let (info, _) = found
             .handle
-            .read(|raw, _| Ok(describe(raw, index, Vec::new())))
+            .read(|raw, _| Ok(describe(raw, index, Vec::new(), &mut Default::default())))
             .unwrap();
         let report = found.handle.read(|raw, _| {
             let mut on = windows::core::BOOL(0);
@@ -633,7 +698,7 @@ fn live_sync_disks() -> SyncDisks {
         let handle =
             DeviceHandle::open(&format!(r"\\.\PhysicalDrive{index}")).unwrap_or(found.handle);
         let (info, _) = handle
-            .read(|raw, _| Ok(describe(raw, index, vols.clone())))
+            .read(|raw, _| Ok(describe(raw, index, vols.clone(), &mut Default::default())))
             .unwrap_or_else(|_| (unknown_disk(index, vols), None));
         disks.push(Disk::new(Some(handle), info, found.controller));
     }
@@ -816,6 +881,46 @@ impl MockOps {
     }
 }
 
+#[test]
+fn late_capacity_updates_the_snapshot_without_losing_counters_or_volumes() {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let mut info = unknown_disk(4, vec!["D:".into()]);
+    info.history_id = "fixed-test".into();
+    let mut slot = worker::DiskSlot::spawn(
+        1,
+        worker::DiskTarget::Legacy {
+            index: 4,
+            dos_target: "test".into(),
+        },
+        Box::new(MockOps::simple(info)),
+        tx,
+        |_, message| message,
+    )
+    .unwrap();
+    let worker::WorkerMessage::Init(init) = rx.recv_timeout(Duration::from_secs(5)).unwrap() else {
+        panic!("expected init");
+    };
+    slot.apply_init(init);
+    assert!(!slot.needs_describe);
+    let before = slot.snapshot(Instant::now()).unwrap();
+    slot.apply_sample(worker::SampleReply {
+        output: worker::SampleOutput {
+            capacity: Some(Ok(123)),
+            read: Some(41),
+            ..Default::default()
+        },
+        elapsed: Duration::ZERO,
+        observed: Instant::now(),
+    });
+    let after = slot.snapshot(Instant::now()).unwrap();
+    assert_eq!(before.info.size, 0);
+    assert_eq!(after.info.size, 123);
+    assert_eq!(after.info.history_id, "fixed-test");
+    assert_eq!(after.info.volumes, ["D:"]);
+    assert_eq!(after.read, Some(41));
+    assert!(!slot.needs_describe);
+}
+
 impl worker::DiskWorkerOps for MockOps {
     fn init(&mut self) -> worker::InitOutcome {
         let mut geometry_error = None;
@@ -875,6 +980,7 @@ impl worker::DiskWorkerOps for MockOps {
             };
         }
         worker::SampleOutput {
+            capacity: None,
             active: Some(10.0),
             read: Some(n as u64 * 1024),
             write: Some(n as u64 * 512),

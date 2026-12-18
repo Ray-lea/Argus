@@ -902,6 +902,90 @@
 .footer-links a:hover {
   color: var(--ink);
 }
+.footer-sponsors {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--stroke);
+  --sponsor-lh: 18px;
+  --sponsor-lw: 96px;
+}
+.footer-sponsors > span {
+  color: var(--ink-3);
+  font-size: 0.78125rem;
+}
+.footer-sponsors ul {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 26px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.footer-sponsors li a {
+  display: inline-flex;
+  align-items: center;
+  color: var(--ink-3);
+  text-decoration: none;
+  transition: color 180ms ease;
+}
+.footer-sponsors li a:hover {
+  color: var(--ink);
+}
+.footer-sponsors-cta {
+  margin-left: auto;
+  color: var(--ink-2);
+  font-size: 0.78125rem;
+  text-decoration: none;
+  transition: color 160ms ease;
+}
+.footer-sponsors-cta:hover {
+  color: var(--accent-text);
+}
+
+/* Shared inline sponsor SVG sizing & theme switching */
+.sponsor-logo {
+  display: inline-flex;
+  align-items: center;
+}
+.sponsor-logo svg {
+  display: block;
+  width: auto;
+  height: var(--sponsor-lh, 20px);
+  max-width: var(--sponsor-lw, 136px);
+}
+.sponsor-logo-dark {
+  display: none;
+}
+:root[data-theme="dark"] .sponsor-logo-light {
+  display: none;
+}
+:root[data-theme="dark"] .sponsor-logo-dark {
+  display: inline-flex;
+}
+/* In the footer, show monochrome at rest and full colour on hover. */
+.footer-sponsors li a .sponsor-logo-light,
+.footer-sponsors li a .sponsor-logo-dark,
+:root[data-theme="dark"] .footer-sponsors li a .sponsor-logo-dark {
+  display: none;
+}
+.footer-sponsors li a:hover .sponsor-logo-mono {
+  display: none;
+}
+.footer-sponsors li a:hover .sponsor-logo-light {
+  display: inline-flex;
+}
+:root[data-theme="dark"] .footer-sponsors li a:hover .sponsor-logo-light {
+  display: none;
+}
+:root[data-theme="dark"] .footer-sponsors li a:hover .sponsor-logo-dark {
+  display: inline-flex;
+}
+
 .footer-fine {
   grid-column: 1 / -1;
   color: var(--ink-3);

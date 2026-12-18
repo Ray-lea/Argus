@@ -109,6 +109,32 @@ test("beta publication replaces the manifest on the latest stable release", asyn
   assert.deepEqual(hub.calls.slice(2), ["POST beta.json.next", "PATCH beta.json", "PATCH beta.json.next", "DELETE beta.json.previous"]);
 });
 
+test("the manifest of 0.9.0 and later is replaced on its own, the other one left as it is", async (t) => {
+  const old = JSON.stringify({ version: "1.0.0" });
+  const hub = github({
+    assets: [
+      { id: 42, name: "beta.json", text: old },
+      { id: 43, name: "beta-v2.json", text: old },
+    ],
+  });
+  const f = await fixture(t, hub);
+  assert.equal(await publishBeta(f.path, { ...f.options, name: "beta-v2.json" }), true);
+  assert.deepEqual(hub.names(), ["beta-v2.json", "beta.json"]);
+  assert.equal(hub.beta(), old);
+  assert.deepEqual(hub.calls.slice(2), ["POST beta-v2.json.next", "PATCH beta-v2.json", "PATCH beta-v2.json.next", "DELETE beta-v2.json.previous"]);
+  // Only the channel's manifests.
+  await assert.rejects(publishBeta(f.path, { ...f.options, name: "latest.json" }));
+});
+
+test("a stable release from before the split manifest keeps only beta.json", async (t) => {
+  const hub = github();
+  const f = await fixture(t, hub);
+  assert.equal(await publishBeta(f.path, { ...f.options, name: "beta-v2.json" }), false);
+  assert.deepEqual(hub.names(), ["beta.json"]);
+  assert.equal(hub.uploads(), 0);
+  assert(f.messages.some((message) => message.includes("beta-v2.json")));
+});
+
 test("requests go only through the function the caller passes", async (t) => {
   const hub = github();
   const f = await fixture(t, hub);

@@ -153,15 +153,15 @@
     },
     "power": {
       "label": "Güç kullanımı",
-      "title": "CPU, GPU ve disk etkinliğinden tahmin edilen geçerli güç kullanımı; gruplar üyelerin toplamını gösterir."
+      "title": "CPU, GPU ve disk etkinliğinden tahmin edilen geçerli güç kullanımı."
     },
     "powerTrend": {
       "label": "Güç kullanımı eğilimi",
-      "title": "CPU, GPU ve disk etkinliğinden tahmin edilen, yaklaşık son iki dakikadaki ortalama güç kullanımı; gruplar üyelerin toplamını gösterir."
+      "title": "Yaklaşık son iki dakikadaki tahmini ortalama güç kullanımı."
     },
     "cpuTime": {
       "label": "CPU süresi",
-      "title": "Biriken kullanıcı ve çekirdek CPU süresi; gruplar üyelerin toplamını gösterir."
+      "title": "Biriken kullanıcı ve çekirdek CPU süresi."
     },
     "cpuUserTime": {
       "label": "Kullanıcı CPU süresi",
@@ -177,11 +177,11 @@
     },
     "workingSet": {
       "label": "Çalışma kümesi",
-      "title": "Paylaşılan sayfalar dahil, fiziksel bellekte duran bellek. Gruplar üyelerin çalışma kümelerini toplar."
+      "title": "Paylaşılan sayfalar dahil fiziksel bellekteki çalışma kümesi."
     },
     "peakWorkingSet": {
       "label": "En yüksek çalışma kümesi",
-      "title": "Tek bir işlemin başlangıçtan bu yana en yüksek çalışma kümesi. İşlemlerini görüntülemek için bir uygulama grubunu genişletin."
+      "title": "İşlemin başlangıçtan bu yana en yüksek çalışma kümesi."
     },
     "commit": {
       "label": "Kaydetme boyutu",
@@ -241,71 +241,71 @@
     },
     "gpuDedicated": {
       "label": "Ayrılmış GPU belleği",
-      "title": "İşleme atfedilen, şu anda yerleşik ayrılmış GPU belleği. Gruplar üyelerin sayaçlarını toplar."
+      "title": "İşlemin geçerli yerleşik ayrılmış GPU belleği."
     },
     "gpuShared": {
       "label": "Paylaşılan GPU belleği",
-      "title": "İşleme atfedilen, şu anda yerleşik paylaşılan GPU belleği. Gruplar üyelerin sayaçlarını toplar."
+      "title": "İşlemin geçerli yerleşik paylaşılan GPU belleği."
     },
     "peakThreads": {
       "label": "En yüksek iş parçacığı",
-      "title": "Tek bir işlemin başlangıçtan bu yana aynı anda sahip olduğu en fazla iş parçacığı. İşlemlerini görüntülemek için bir uygulama grubunu genişletin."
+      "title": "İşlemin başlangıçtan bu yana aynı anda sahip olduğu en fazla iş parçacığı."
     },
     "children": {
       "label": "Alt işlemler",
-      "title": "Bu işlemin başlattığı çalışan işlemler. İşlemlerini görüntülemek için bir uygulama grubunu genişletin."
+      "title": "Bu işlemin başlattığı çalışan alt işlemler."
     },
     "runtime": {
       "label": "Çalışma süresi",
-      "title": "Tek bir işlemin başlamasından bu yana geçen süre. İşlemlerini görüntülemek için bir uygulama grubunu genişletin."
+      "title": "İşlemin başlamasından bu yana geçen süre."
     },
     "cpuKernel": {
       "label": "Çekirdek CPU",
-      "title": "CPU kullanımının çekirdek modu kısmı; son yenileme aralığındaki çekirdek ve kullanıcı CPU süresi oranına göre bölünür; gruplar üyelerin toplamını gösterir."
+      "title": "CPU kullanımının çekirdek modu kısmı."
     },
     "cpuUser": {
       "label": "Kullanıcı CPU",
-      "title": "CPU kullanımının kullanıcı modu kısmı; son yenileme aralığındaki çekirdek ve kullanıcı CPU süresi oranına göre bölünür; gruplar üyelerin toplamını gösterir."
+      "title": "CPU kullanımının kullanıcı modu kısmı."
     },
     "contextSwitchRate": {
       "label": "Bağlam geçişi/sn",
-      "title": "İşlemin iş parçacıklarının saniyedeki bağlam geçişleri; gruplar üyelerin toplamını gösterir."
+      "title": "İşlemin iş parçacıklarının saniyedeki bağlam geçişleri."
     },
     "contextSwitches": {
       "label": "Bağlam geçişleri",
-      "title": "İşlemin geçerli iş parçacıklarının biriken bağlam geçişleri, sonlanmış iş parçacıkları hariç; gruplar üyelerin toplamını gösterir."
+      "title": "İşlemin geçerli iş parçacıklarının biriken bağlam geçişleri."
     },
     "sharedWs": {
       "label": "Paylaşılan çalışma kümesi",
-      "title": "Çalışma kümesinin diğer işlemlerin paylaşabildiği kısmı: çalışma kümesi eksi özel çalışma kümesi. Gruplar üyelerini toplar."
+      "title": "Çalışma kümesinin diğer işlemlerle paylaşılabilen kısmı."
     },
     "peakCommit": {
       "label": "En yüksek kaydetme boyutu",
-      "title": "Tek bir işlemin başlangıçtan bu yana en yüksek özel kaydedilen belleği. İşlemlerini görüntülemek için bir uygulama grubunu genişletin."
+      "title": "İşlemin başlangıçtan bu yana en yüksek özel kaydedilen belleği."
     },
     "peakVirtualSize": {
       "label": "En yüksek sanal adres alanı",
-      "title": "Tek bir işlemin başlangıçtan bu yana en yüksek ayrılmış ve kaydedilmiş adres aralıkları. İşlemlerini görüntülemek için bir uygulama grubunu genişletin."
+      "title": "İşlemin başlangıçtan bu yana en yüksek sanal adres alanı."
     },
     "pagedPool": {
       "label": "Disk belleğine alınan havuz",
-      "title": "İşleme yüklenen, çekirdeğin disk belleğine alınan havuz belleği; gruplar üyelerin toplamını gösterir."
+      "title": "İşleme yüklenen çekirdek disk belleğine alınan havuz belleği."
     },
     "nonPagedPool": {
       "label": "Disk belleğine alınmayan havuz",
-      "title": "İşleme yüklenen, her zaman fiziksel bellekte duran çekirdeğin disk belleğine alınmayan havuz belleği; gruplar üyelerin toplamını gösterir."
+      "title": "İşleme yüklenen çekirdek disk belleğine alınmayan havuz belleği (her zaman fiziksel bellekte)."
     },
     "pageFaultRate": {
       "label": "Sayfa hatası/sn",
-      "title": "Hafif ve sabit hatalar dahil saniyedeki sayfa hataları; gruplar üyelerin toplamını gösterir."
+      "title": "Saniyedeki sayfa hataları (hafif ve sabit)."
     },
     "hardFaults": {
       "label": "Sabit hatalar",
-      "title": "Biriken sabit hatalar: diskten okunarak çözülen sayfa hataları. Gruplar üyelerin toplamını gösterir."
+      "title": "Diskten okunarak çözülen birikimli sabit sayfa hataları."
     },
     "hardFaultRate": {
       "label": "Sabit hata/sn",
-      "title": "Saniyede diskten çözülen sayfa hataları. Sürekli yüksek değerler genellikle fiziksel belleğin yetersiz olduğu anlamına gelir. Gruplar üyelerin toplamını gösterir."
+      "title": "Saniyedeki sabit sayfa hataları; sürekli yüksek değerler genellikle yetersiz fiziksel belleği gösterir."
     },
     "diskReadOps": {
       "label": "Disk okuma işlemi/sn",
@@ -414,6 +414,12 @@
     "belowNormal": "Normalin altında",
     "normal": "Normal"
   },
+  "cpuSets": {
+    "all": "Tüm çekirdekler",
+    "performance": "Yalnızca P çekirdekleri",
+    "efficient": "Yalnızca E çekirdekleri",
+    "custom": "Özel"
+  },
   "power": {
     "veryLow": "Çok düşük",
     "low": "Düşük",
@@ -427,10 +433,13 @@
       "other": "{count} işlemin tümünü sonlandır"
     },
     "setPriority": "Öncelik ayarla",
+    "priorityAndCores": "Öncelik ve çekirdekler",
     "ioPriority": "I/O önceliği",
     "memoryPriority": "Bellek önceliği",
+    "cpuSets": "CPU çekirdekleri",
     "suspend": "İşlemi askıya al",
     "resume": "İşlemi sürdür",
+    "advanced": "Gelişmiş",
     "addRule": "Kural ekle",
     "debug": "Hata ayıkla",
     "createDump": "Bellek dökümü dosyası oluştur",
@@ -572,5 +581,32 @@
       "other": "Uygulama: görev çubuğunda {count} pencere"
     },
     "suspended": "Uygulama: Windows tarafından askıya alındı"
+  },
+  "featured": {
+    "title": "Öne çıkan işlemler",
+    "description": "İzlenecek programları tek tek ekleyin. Dosya adı bir girdiyi içeren işlem, büyük/küçük harf fark etmeksizin öne çıkar: argus, argus.exe ve argus-helper.exe dosyalarını kapsar.",
+    "entryHint": "Dosya adı veya bir kısmı; birden çoğunu | ile ayırın, örneğin argus|code.exe",
+    "addEntry": "Ekle",
+    "removeEntry": "“{name}” öğesini kaldır",
+    "emptyList": "Henüz öne çıkan işlem yok",
+    "notRunning": "Çalışmıyor",
+    "duplicate": "Bu girdi zaten listede.",
+    "full": "En fazla 100 girdi öne çıkarılabilir.",
+    "done": "Bitti",
+    "showOnly": "Yalnızca öne çıkan işlemleri göster",
+    "showAll": "Tüm işlemleri göster",
+    "manage": "Öne çıkan işlemler…",
+    "manageHint": "Öne çıkan işlemleri Diğer eylemler menüsünden yönetin.",
+    "addProcess": "Öne çıkanlara ekle",
+    "removeProcess": "Öne çıkanlardan kaldır",
+    "none": "Öne çıkan işlemlerin hiçbiri çalışmıyor."
+  },
+  "subprocess": {
+    "more": "{title} (+{count})",
+    "role": {
+      "extension": "Uzantı işlemi",
+      "media": "Medya hizmeti",
+      "plugin": "Eklenti işlemi"
+    }
   }
 }

@@ -55,7 +55,6 @@
     }
   },
   "blocked": {
-    "managed": "此應用程式不允許手動變更該啟動工作。",
     "unavailable": "暫時無法讀取此啟動項目的狀態，未進行變更。"
   },
   "stateUnavailable": "無法讀取",

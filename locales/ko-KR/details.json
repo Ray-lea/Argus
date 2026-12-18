@@ -39,6 +39,7 @@
     "open": "PID {pid} 프로세스의 세부 정보 표시"
   },
   "services": "실행 중인 서비스 ({count})",
+  "tasks": "작업 ({count})",
   "section": {
     "process": "프로세스",
     "resources": "리소스",

@@ -9,7 +9,7 @@ use argus_core::eventlog::EventRecord;
 use argus_core::hardware::DiskStats;
 use argus_core::services::ServiceInfo;
 use argus_core::startup::StartupItem;
-use argus_core::{ProcessRow, Snapshot, WebViewRole};
+use argus_core::{ProcessRow, Snapshot, SubprocessRole, WebViewRole};
 use serde_json::Value;
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -53,20 +53,21 @@ pub fn contains_folded(haystack: &str, needle: &str) -> bool {
     crate::search_fold::contains(haystack, needle)
 }
 
-/// Checks whether decimal `pid` starts with `prefix` without heap allocation.
-pub fn pid_starts_with(mut pid: u32, prefix: &str) -> bool {
-    let mut buf = [0u8; 10];
-    let mut pos = buf.len();
-    loop {
-        pos -= 1;
-        buf[pos] = b'0' + (pid % 10) as u8;
-        pid /= 10;
-        if pid == 0 {
-            break;
-        }
-    }
-    buf[pos..].starts_with(prefix.as_bytes())
+/// Whether the process list shows `process` at all, search aside: neither
+/// hidden by the visibility rules nor left out by the featured filter.
+pub(crate) fn shown_process(options: &ProcessOptions<'_>, process: &ProcessRow) -> bool {
+    options
+        .visibility
+        .is_none_or(|rules| !rules.hides_process(process))
+        && options
+            .featured
+            .is_none_or(|featured| featured.features(process))
 }
+
+/// Lives with the search terms that use it (`search_fold::Query::finds_pid`),
+/// which this module depends on rather than the other way round.
+pub use crate::search_fold::pid_starts_with;
+
 pub fn boolean(value: &Value, key: &str) -> bool {
     value.get(key).and_then(Value::as_bool).unwrap_or(false)
 }
@@ -206,9 +207,58 @@ pub(super) fn web_role(p: &ProcessRow) -> Option<String> {
         web.role.as_str()
     )))
 }
+/// Localized label for a command-line inferred subprocess role.
+pub fn subprocess_role_text(role: SubprocessRole) -> Option<String> {
+    let key = match role {
+        SubprocessRole::Browser => "processes.webView.role.browser",
+        SubprocessRole::Renderer => "processes.webView.role.renderer",
+        SubprocessRole::Extension => "processes.subprocess.role.extension",
+        SubprocessRole::Gpu => "processes.webView.role.gpu",
+        SubprocessRole::Network => "processes.webView.role.network",
+        SubprocessRole::Storage => "processes.webView.role.storage",
+        SubprocessRole::Audio => "processes.webView.role.audio",
+        SubprocessRole::Media => "processes.subprocess.role.media",
+        SubprocessRole::Utility => "processes.webView.role.utility",
+        SubprocessRole::Crashpad => "processes.webView.role.crashpad",
+        SubprocessRole::Plugin => "processes.subprocess.role.plugin",
+        SubprocessRole::Unknown => return None,
+    };
+    Some(argus_core::i18n::text(key))
+}
+/// Summary label for a subprocess: its primary Work Unit (with `+N` when more
+/// share the same process), or its fallback command-line role.
+pub fn subprocess_label(p: &ProcessRow) -> Option<String> {
+    let sub = p.subprocess.as_deref()?;
+    if let Some(first) = sub.work_units.first() {
+        let extra = sub.work_units.len() - 1;
+        return Some(if extra == 0 {
+            first.title.as_ref().to_owned()
+        } else {
+            argus_core::tr!(
+                "processes.subprocess.more",
+                title = first.title.as_ref(),
+                count = extra
+            )
+        });
+    }
+    sub.role.and_then(subprocess_role_text)
+}
+/// Fallback role label without dynamic Work Unit titles (used for column-width
+/// measurement so long tab titles do not widen the Name column).
+pub(super) fn subprocess_static_role(p: &ProcessRow) -> Option<String> {
+    p.subprocess
+        .as_deref()
+        .and_then(|s| s.role)
+        .and_then(subprocess_role_text)
+}
 /// The text beside a process titled by its executable name or WebView2 host.
-pub(super) fn process_detail(p: &ProcessRow) -> String {
-    match web_role(p) {
+pub(super) fn process_detail(p: &ProcessRow, for_width: bool) -> String {
+    let label = if for_width {
+        subprocess_static_role(p)
+    } else {
+        subprocess_label(p)
+    };
+    match label.or_else(|| web_role(p)) {
         Some(role) => format!("{} · {role}", p.name),
         None if web_title(p).is_some() => p.name.as_ref().to_owned(),
         None => p.description.as_deref().unwrap_or("").to_owned(),
@@ -850,6 +900,8 @@ pub struct ProcessOptions<'a> {
     /// Display names of the services each service-hosting process runs, by PID.
     pub hosted: &'a HashMap<u64, Vec<String>>,
     pub visibility: Option<&'a crate::visibility::Rules>,
+    /// Only the processes these entries name; none shows every process.
+    pub featured: Option<&'a crate::featured::Featured>,
     /// The users to group the list by, outside every other grouping and
     /// order; none leaves the list as it is without them.
     pub users: Option<&'a UserGroups>,
@@ -1288,6 +1340,7 @@ mod tests {
                 sections: &empty,
                 hosted,
                 visibility: None,
+                featured: None,
                 users: None,
                 user_folds: &empty,
                 open: false,
@@ -1327,6 +1380,7 @@ mod tests {
                         sections: &empty,
                         hosted: &hosted,
                         visibility: Some(&rules),
+                        featured: None,
                         users: None,
                         user_folds: &empty,
                         open: false,
@@ -1463,6 +1517,7 @@ mod tests {
                     sections: &empty,
                     hosted: &none,
                     visibility: None,
+                    featured: None,
                     users: None,
                     user_folds: &empty,
                     open: false,
@@ -1509,6 +1564,7 @@ mod tests {
                 sections: &empty,
                 hosted: &HashMap::new(),
                 visibility: None,
+                featured: None,
                 users: None,
                 user_folds: &empty,
                 open: false,
@@ -1572,6 +1628,7 @@ mod tests {
                 sections: &empty,
                 hosted: &HashMap::new(),
                 visibility: None,
+                featured: None,
                 users: None,
                 user_folds: &empty,
                 open: false,
@@ -1605,6 +1662,7 @@ mod tests {
                 sections: &empty,
                 hosted: &HashMap::new(),
                 visibility: None,
+                featured: None,
                 users: None,
                 user_folds: &empty,
                 open: false,
@@ -1709,6 +1767,7 @@ mod tests {
                 sections: &empty,
                 hosted: &HashMap::new(),
                 visibility: None,
+                featured: None,
                 users: None,
                 user_folds: &empty,
                 open: false,
@@ -2124,6 +2183,7 @@ mod tests {
                 sections: &sections,
                 hosted: &HashMap::new(),
                 visibility: view.visibility.then_some(&rules),
+                featured: None,
                 users: Some(&users),
                 user_folds: &folds,
                 open: view.open,
@@ -2426,6 +2486,7 @@ mod tests {
                 sections: &empty,
                 hosted: &HashMap::new(),
                 visibility: None,
+                featured: None,
                 users: Some(&users),
                 user_folds: &empty,
                 open: false,
@@ -2643,6 +2704,7 @@ mod tests {
             sections: &empty,
             hosted: &hosted,
             visibility: None,
+            featured: None,
             users,
             user_folds: &empty,
             open: false,

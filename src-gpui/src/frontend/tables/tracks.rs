@@ -249,13 +249,9 @@ impl NativeTable {
         if page == Page::Processes && preferences.auto_width {
             self.measured = match measured {
                 Some(measured) => measured,
-                // Until the list is built, the rows shown stand in for it.
-                None if rows_changed || self.measured.is_empty() => Arc::new(
-                    self.rows
-                        .iter()
-                        .map(|row| widths::WidthRow::of(row, &fields, bits, leaks))
-                        .collect(),
-                ),
+                // Until the static list is ready, measured_widths falls back
+                // to row_width, which excludes live tab titles.
+                None if rows_changed || self.measured.is_empty() => Arc::default(),
                 None => self.measured.clone(),
             };
             let visible = self.visible_range();

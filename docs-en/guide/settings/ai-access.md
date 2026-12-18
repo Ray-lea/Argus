@@ -8,7 +8,7 @@ This page describes the **AI access** section on the Settings page: allowing loc
 
 AI clients can only read data—they cannot end processes or change services, startup items, or settings. Process and performance readings come from the latest sample, history tools query saved records, and service and startup tools read the current list on demand. Queries never trigger extra sampling in Argus.
 
-The **Access status** card shows whether the switch is active, along with the time of the last query since Argus started and which client made it. If the pipe cannot be created, the card shows the error code; turn the switch off and on again to retry.
+When off, the access status and setup cards below collapse, expanding once turned on. The **Access status** card shows whether the switch is active, along with the time of the last query since Argus started and which client made it. If the pipe cannot be created, the card shows the error code; turn the switch off and on again to retry.
 
 ## Adding Argus to an AI client
 
@@ -39,7 +39,7 @@ The copied configuration looks like the example below; use the exact program pat
 }
 ```
 
-For the portable version, the path points to the executable's current location; copy the configuration again if you move the program. When running as administrator, the configuration points to the source executable recorded during authorization; when opened through [Task Manager replacement](task-manager.md), it points to the main executable registered by the installer. In both cases, Argus falls back to the current executable path only if the recorded target cannot be found.
+For the portable version, the path points to the executable's current location (copy the configuration again if you move the program); administrator startup and [Task Manager replacement](task-manager.md) automatically point to the corresponding main executable path.
 
 ## What can be queried
 
@@ -49,7 +49,7 @@ AI clients can call the following tools:
 | --- | --- |
 | `get_overview` | Current readings for CPU, memory, disks, network adapters, GPUs, and battery, plus process counts, possible resource leaks, and the available history time range |
 | `list_processes` | Processes sorted by CPU, memory, disk, network, or GPU usage, with optional name filtering or grouping by program |
-| `get_process` | A single process's path, publisher and version, parent and child processes, resource usage, and whether it is elevated, suspended, or in Efficiency mode |
+| `get_process` | A single process's path, publisher and version, parent and child processes, taskbar window titles, resource usage, and whether it is elevated, suspended, or in Efficiency mode |
 | `list_history_metrics` | Which readings were recorded during a time range |
 | `get_history_series` | Average and maximum values for up to 8 readings over a time range, up to 200 points |
 | `find_history_events` | Time spans in history with elevated CPU, memory, GPU, disk, or network usage or CPU temperature, along with the busiest programs |
@@ -66,7 +66,7 @@ When Argus runs as administrator, responses include data readable with those per
 
 The following data is never exposed through AI access:
 
-- Process command lines, window titles, and user account names.
+- Process command lines and user account names.
 - Network connections, IP addresses, and MAC addresses.
 - Hardware serial numbers, as well as disk SMART attributes and health logs. System overview still provides disk model, capacity, volumes, and media type.
 - Open process handles and file locks. Overview and process responses include handle counts only.

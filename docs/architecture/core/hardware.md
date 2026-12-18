@@ -2,38 +2,17 @@
 
 `hardware/` 读取性能页的设备数据。本页说明各模块的职责，以及 CPU、传感器、磁盘、显卡与 NPU 的采集方式和查询限制。
 
-面向用户的来源与限制说明见[硬件数据的来源与限制](../../guide/hardware-data.md)。下表列出各模块的职责，机制见各行链接的章节。
+面向用户的来源与限制说明见[硬件数据的来源与限制](../../guide/hardware-data.md)。下表按子模块列出各部分职责，机制见各行链接的章节。
 
-| 模块 | 职责 | 详见 |
+| 子模块 | 职责 | 详见 |
 | --- | --- | --- |
-| `mod.rs` | 按 `BusyGpuSet` 合成设备读数 `Hardware`，封口时统一补齐唯一单插槽 Intel 核显功耗与传感器 | [内核传感器](#内核传感器) |
-| `cpu.rs` | 型号、拓扑、缓存与虚拟化 | [CPU 拓扑与虚拟化](#cpu-拓扑与虚拟化) |
-| `clock.rs` | 经 Windows PCW 读取 CPU 的原始频率计数 | [CPU 频率](#cpu-频率) |
-| `sensors.rs` | 合并 CPU 频率，用 PDH 采集空闲驻留时间和功耗 | [CPU 频率](#cpu-频率)、[温度与功耗](#温度与功耗) |
-| `kernel_sensors.rs` | 与特权服务共享的固定 CPU 传感器快照 | [内核传感器](#内核传感器) |
-| `battery.rs` | 经电池类驱动 IOCTL 读取电量、充放电功率、电压、设计与完全充电容量和循环次数；标准用户可只读打开电池设备 | 无 |
-| `memory.rs` | 解析 SMBIOS（类型 17）中的内存条：速度、插槽、外形规格、DDR 代数 | 无 |
-| `disk.rs` | 磁盘协调器与纯逻辑：非阻塞汇总型号、容量、介质、卷、温度与性能计数 | [磁盘的计数与温度](#磁盘的计数与温度) |
-| `disk/controller.rs` | 从 PnP 设备树读取磁盘父设备的驱动服务名 | [存储驱动的限定](#存储驱动的限定) |
-| `disk/discovery.rs` | 零 I/O 枚举 PnP 磁盘接口、监听热插拔通知并读取 `\GLOBAL??` 的 `PhysicalDrive` 符号链接 | [磁盘的计数与温度](#磁盘的计数与温度) |
-| `disk/access.rs` | 为缓存的磁盘句柄注册 PnP 移除通知，并提供无锁移除阶段镜像 | [设备移除](#设备移除) |
-| `disk/worker.rs` | 单盘独立后台工作线程：执行打开、几何查询、计数采样、过期清零与超时指数退避 | [磁盘的计数与温度](#磁盘的计数与温度) |
-| `disk/volume_probe.rs` | 按盘符隔离的卷映射探测：以 `QueryDosDeviceW` 检测变更，并提供有界并发卷查询 | [盘符的归属](#盘符的归属) |
-| `disk/volumes.rs` | 物理计数接口不支持时读取卷层计数 | [卷层计数](#卷层计数) |
-| `disk_details.rs`、`disk_details/` | 磁盘详情的单次只读查询 | [磁盘详情接口](disk-details.md) |
-| `net.rs` | 网络适配器：`GetIfTable2` 的接口表取吞吐量与两个方向的链路速度，`GetAdaptersAddresses` 取地址 | 无 |
-| `gpu.rs` | 经 D3DKMT 查询显卡的节点计时、显存和性能数据 | [显卡](#显卡) |
-| `gpu/metadata.rs` | 读取驱动版本、INF 驱动日期、位置标志和 DirectX 能力 | [显卡](#显卡) |
-| `smooth_motion.rs` | 读取 NVIDIA 插帧配置，供能力查询和窗口渲染共同判断是否可使用 Direct3D | [显卡](#显卡) |
-| `gpu/power.rs` | 决定每次采样是否访问显卡驱动 | [显卡的电源状态](#显卡的电源状态) |
-| `vendor_gpu.rs` | 厂商库的工作线程与缓存：AMD ADL2 与 Intel IGCL 的电源域及设备遥测，只查询采样线程指定的适配器 | [显卡厂商库](#显卡厂商库) |
-| `vendor_gpu/adl.rs` | AMD ADL2 的只读接口：新版 Radeon 用 PMLog，旧版驱动用 Overdrive 5/6 | [显卡厂商库](#显卡厂商库) |
-| `vendor_gpu/igcl.rs`、`vendor_gpu/igcl/telemetry.rs` | Intel IGCL 的只读遥测与电源域接口 | [显卡厂商库](#显卡厂商库) |
-| `nvml.rs` | NVIDIA 板卡功耗、功耗上限及可选的 GPU 核心利用率 | [显卡厂商库](#显卡厂商库) |
-| `npu.rs` | 枚举硬件 NPU 适配器，计算最忙节点的利用率 | [NPU](#npu) |
-| `query.rs` | 可选驱动查询的退避：查询失败后 5 秒内不再发送，之后重试 | [显卡](#显卡) |
-| `registry.rs` | 读取 `HKLM` 下的字符串值，用于 CPU 型号、厂商标识与即时调试器的登记 | 无 |
-| `startup_probe.rs` | 开发用的探针：不加载厂商库单独运行 Windows 的显卡查询，或只加载并读取 NVML | [启动诊断](../../development/README.md#启动诊断) |
+| `mod.rs`、`registry.rs`、`query.rs`、`startup_probe.rs` | 汇总设备读数 `Hardware`、注册表辅助、可选驱动查询退避与启动探针 | [内核传感器](#内核传感器)、[启动诊断](../../development/README.md#启动诊断) |
+| `cpu.rs`、`clock.rs`、`sensors.rs`、`kernel_sensors.rs` | CPU 拓扑与虚拟化、PCW/PDH 频率与功耗采集、特权服务内核传感器快照合并 | [CPU 拓扑与虚拟化](#cpu-拓扑与虚拟化)、[CPU 频率](#cpu-频率)、[温度与功耗](#温度与功耗) |
+| `memory.rs`、`battery.rs`、`net.rs` | SMBIOS 内存条参数、电池 IOCTL 与 `GetIfTable2`/`GetAdaptersAddresses` 网络接口 | [内存控制器](#内存控制器) |
+| `disk.rs`、`disk/` | 零 I/O 磁盘发现、单盘后台工作线程、PnP 移除通知、卷层计数与控制器驱动白名单 | [磁盘的计数与温度](#磁盘的计数与温度)、[存储驱动的限定](#存储驱动的限定) |
+| `disk_details.rs`、`disk_details/` | 按物理磁盘编号的单次只读详情与 SMART/NVMe/SCSI 健康解析 | [磁盘详情接口](disk-details.md) |
+| `gpu.rs`、`gpu/`、`smooth_motion.rs`、`npu.rs` | D3DKMT 显卡/NPU 节点计时与显存、PnP 元数据、D3 电源门控与 Smooth Motion 探测 | [显卡](#显卡)、[显卡的电源状态](#显卡的电源状态)、[NPU](#npu) |
+| `vendor_gpu/`、`nvml/`、`gpu_details.rs` | AMD ADL2、Intel IGCL 与 NVIDIA NVML 厂商遥测、电源域与设备详情 | [显卡厂商库](#显卡厂商库) |
 
 ## CPU 拓扑与虚拟化
 
@@ -49,7 +28,9 @@ CPU 虚拟化状态优先使用 Windows 的可用标志。Hyper-V 或 VBS 占用
 
 ## CPU 频率
 
-`clock.rs` 在标准权限下通过 Windows PCW 读取 CPU 整体和各逻辑处理器的原始频率计数。它按实例配对连续样本，并处理 32 位基数回绕及实例替换。`sensors.rs` 合并这些频率读数，PCW 与 PDH 查询相互独立。已启用内核传感器时，可用物理核心时钟补齐对应线程。
+Intel 混合架构处理器收到就绪的内核传感器帧后，`sensors/hybrid.rs` 按处理器组、组内编号、物理核心与类型核对读数。每个物理核心的有效频率除以 C0 活跃比例得到工作频率，同核线程共用。整体速度取各物理核心有效频率之和除以活跃比例之和。任一核心缺测、活跃比例低于 0.5% 或结果越界时保留原有频率路径。首次取得完整对照时，日志按核心类型记录两种来源的平均频率。
+
+`clock.rs` 在标准权限下通过 Windows PCW 读取 CPU 整体和各逻辑处理器的原始频率计数。它按实例配对连续样本，并处理 32 位基数回绕及实例替换。`sensors.rs` 合并这些频率读数，PCW 与 PDH 查询相互独立。已启用内核传感器时，可用物理核心时钟补齐对应线程。通过任务管理器入口冷启动时，首份快照照常使用 PCW 频率。若后台的 PDH 查询尚未就绪，依赖该查询的频率、空闲驻留时间和功耗读数在后续采样中补齐。
 
 Windows 10 22H2 的 `Processor Information` 提供第 33、34 号计数器，其英文名称目录缺少 `Actual Frequency`。该版本的任务管理器按编号查询 PCW，取两次采样的 `Δ33 / Δ34` 得到 MHz。Argus 使用相同的来源和算法，优先采用 `_Total` 的整体读数。
 
@@ -70,6 +51,8 @@ CPU 基准速度经 `NtPowerInformation` 读取各活跃处理器组的 `MaxMhz`
 `sensors.rs` 使用 PDH 采集空闲驻留时间和功耗，不查询 `\Thermal Zone Information(*)`。部分笔记本固件在默认不轮询的 ACPI 热区中保留了较低的参考阈值（如 `_PSV = 323K`、`_CRT = 363K`）；用户态读取会触发 `_TMP` 求值，唤醒内核被动限频循环直至重启。CPU 温度仅由[内核传感器](#内核传感器)提供。功耗按域合计多个封装的有效读数，保留有效零值，过滤缺失、负数和非有限值。
 
 能量计量的 PDH 查询在后台线程执行，每次采样至多等候 50 ms，未及时返回的读数留给下一次采样取走。提供程序迟缓期间，界面沿用最近一次读数，自读数取得起最长 10 秒。历史按请求发起时刻确定所属的 5 秒帧，只接纳在该帧首次交付的读数。跨帧晚到或重复显示的 CPU 功耗和计量器核显功耗在历史中记为缺测。内核传感器补上的功耗照常记录。
+
+宿主在系统挂起时暂停发起能量计量查询。支持现代待机的设备还会在控制台显示器关闭时暂停，调暗亮度不触发暂停。电源通知只更新状态，已发出的调用在原线程返回。恢复后工作线程重建查询，首轮建立基线，丢弃暂停前的缓存和迟到结果。其他传感器沿用各自的采样策略。
 
 核心功耗的来源按以下规则选择：
 
@@ -93,6 +76,21 @@ CPU 基准速度经 `NtPowerInformation` 读取各活跃处理器组的 `MaxMhz`
 
 核显字段与 PP1 功耗仅在 `SnapshotBuilder::seal` 封口阶段执行一次合并，映射到单插槽 Intel 系统中 PCI `0:2:0` 上唯一的 Intel 适配器，并与显卡驱动提供的读数按来源合并。
 
+## 内存控制器
+
+内核传感器开启后，采样器通过 [MemorySnapshot](../privileged-service.md#内存传感器) 定期获取当前时序与温度，内存详情直接显示最近的有效快照。控制器的硬件编号、温度传感器的总线地址和 SMBIOS 插槽名称分别保留。单插槽 x64 平台按处理器家族、型号和固件报告的内存代际选择布局。具体组合见 [Intel 适配表](../../../crates/argus-service/src/sensors/cpu/memory/intel.rs)和 [AMD 适配表](../../../crates/argus-service/src/sensors/cpu/memory/amd.rs)。
+
+| 控制器 | 读取方式与字段 |
+| --- | --- |
+| Intel Sandy Bridge、Ivy Bridge、Haswell、Broadwell 客户端 DDR3 | 先检查通道的 DIMM 容量，再按代际解析行、列和刷新时序。布局参照 coreboot 的 [Sandy Bridge](https://github.com/coreboot/coreboot/blob/7127e87c0c2dddbf3359dfeedca52c0f22137564/src/northbridge/intel/sandybridge/raminit_common.h) 与 [Haswell](https://github.com/coreboot/coreboot/blob/7127e87c0c2dddbf3359dfeedca52c0f22137564/src/northbridge/intel/haswell/native_raminit/reg_structs.h) 定义。 |
+| Intel Skylake 至 Comet Lake 的部分型号、Rocket Lake、Tiger Lake | 区分 32 位与 64 位预充电寄存器，按布局处理共用的 tRP 与 tRCD。参照 [Intel 第 10 代数据手册卷二](https://cdrdv2-public.intel.com/615212/615212-003.pdf#page=147)。 |
+| Intel Alder Lake、Raptor Lake 与部分 Core Ultra | 分别读取两个控制器，按代际区分激活、预充电和刷新字段。参照 [Intel 第 12 代数据手册卷二](https://cdrdv2-public.intel.com/742459/742459-001.pdf#page=81)及 [CoreFreq 的控制器布局](https://github.com/cyring/CoreFreq/blob/94e1fb699b44a31a44a1cb480eaa5982c0e20d0a/x86_64/intel_reg.h)。 |
+| AMD Family 17h、19h、1Ah 的部分 Ryzen 客户端型号 | 在节点 0 检查两个 UMC 的禁用位和片选。参照 [CoreFreq 的 UMC 定义](https://github.com/cyring/CoreFreq/blob/94e1fb699b44a31a44a1cb480eaa5982c0e20d0a/x86_64/amd_reg.h)、[ZenStates 的 DDR4 定义](https://github.com/irusanov/ZenStates-Core/blob/aeeabc00b48456e0bf4013667a542c2352ffec58/Dictionaries/DDR4Dictionary.cs)和 [DDR5 状态选择](https://github.com/irusanov/ZenStates-Core/blob/aeeabc00b48456e0bf4013667a542c2352ffec58/Hardware/DRAM/Ddr5Timings.cs)。 |
+
+Intel 在读数前后核对通道容量与预充电寄存器。AMD 按内存性能状态选择时序组，读后复核状态及主要时序。刷新参数按已启用的片选读取，多个值不一致时省略 tRFC。字段越界或读取中发生切换时舍弃对应读数。未知布局保留缺测。读取与时间开销控制见[内存传感器](../privileged-service.md#内存传感器)。
+
+DDR4 的 TSE2004 类器件按大端温度字和 1/16 °C 步长解码。DDR5 SPD5118 按 MR49、MR50 和 1/4 °C 步长解码。设备类型、能力和工作状态检查参照 [STTS2004 手册](https://www.st.com/resource/en/datasheet/stts2004.pdf)及 Linux 的 [JC42](https://github.com/torvalds/linux/blob/master/drivers/hwmon/jc42.c) 和 [SPD5118](https://github.com/torvalds/linux/blob/master/drivers/hwmon/spd5118.c) 驱动。
+
 ## 磁盘的计数与温度
 
 `disk.rs` 与 `disk/worker.rs` 以 `FILE_ANY_ACCESS` 的存储 IOCTL 查询型号、容量、介质、卷及温度。活动时间、传输速率和响应时间通过 `IOCTL_DISK_PERFORMANCE` 计算。温度只向由 `stornvme`、`storahci`、`atapi` 管理的 NVMe、SATA 与 ATA 磁盘查询，原因见[存储驱动的限定](#存储驱动的限定)。
@@ -101,10 +99,13 @@ CPU 基准速度经 `NtPowerInformation` 读取各活跃处理器组的 `MaxMhz`
 
 启动初始化与首轮预热共享 400 ms 有界预算（与显卡和电池初始化重叠），稳态每拍至多等待 50 ms。超时未返回的磁盘进入延迟状态：10 秒内沿用上次读数，超过 10 秒清空实时速率与温度但保留磁盘条目，并在延迟调用最终返回时重置计数基线。发生 `ERROR_SEM_TIMEOUT`、2 秒以上的慢失败或 10 秒以上的严重阻塞时，该磁盘进入 30 s、60 s、120 s 指数退避；PnP 到达事件或未超时的成功读取会重置冷却。
 
-温度查询是稳态周期采样中唯一到达磁盘本身的请求，发送前按磁盘的状态判断：
+初次识别和重新枚举时，几何查询先检查设备电源状态。低功耗设备保留型号和性能计数，容量暂时未知。仅有待补容量的磁盘每隔至少 5 秒检查一次电源状态，确认唤醒后才补查容量。首次查询电源状态失败时沿用原有的容量读取方式。
+
+温度查询发送前按磁盘的状态判断：
 
 - `GetDevicePowerState` 报告磁盘不在工作状态时，不发送，并清除读数；磁盘恢复工作后查询一次。
 - 机械硬盘只在 `IOCTL_DISK_PERFORMANCE` 的读写次数较上次查询有变化时发送，空闲时保留上次读数。
+- 磁盘拒绝查询后每 60 秒重试一次。句柄打开以来从未成功的磁盘，拒绝 3 次后不再查询，直到句柄重新打开，并在诊断日志中记录一次。部分 NVMe 固盘会为每次不支持的请求增加一条错误日志（[#593](https://github.com/Ray-lea/Argus/issues/593)）。
 
 ## 存储驱动的限定
 
@@ -191,14 +192,22 @@ NVIDIA 插帧模块可能在 Direct3D 初始化期间终止进程（[#357](https
 
 采样线程按适配器保存厂商读数（`VendorSlot`），空闲适配器在两次查询之间沿用上次读数。答复按所答的请求排序，较早请求的答复不覆盖较新的读数；答复中缺测的项立即生效。再次查询后超过采样间隔的三倍（间隔按 1–30 秒计）仍无答复，或适配器断电、重新枚举时，清除读数。答复是否过期按驱动实际读取的时刻判断：启动与重新枚举时，请求要等厂商库加载完成才被读取。
 
-ADL 按 `ADL2_Adapter_ASICFamilyType_Get` 区分独显与核显，只有确认为独显时才采用板卡或整芯片功耗。查询失败时不记住结果，下次读取时重新查询。
+### AMD 与 Intel
+
+ADL 按 `ADL2_Adapter_ASICFamilyType_Get` 区分独显与核显，只有确认为独显时才采用板卡或整芯片功耗；查询失败时不记住结果，下次重新查询。Granite Ridge（PCI 设备 ID `13C0`）与 Raphael（`164E`）的 Radeon 610M 核显在空闲时 ADL 图形核心读数仍可达数十瓦且测量范围未确认，采集器跳过其瓦数读数，仅保留 Windows TDP 百分比。
 
 > [!WARNING]
 > `ControlLib.dll` 加载后固定在进程中直至退出，不能卸载：它注册的 ETW 提供程序不随 `ctlClose` 和卸载注销。卸载后一旦有跟踪会话启用该提供程序，系统就会调用已卸载的回调，进程随之崩溃。
 
 IGCL 的温度、频率、电压及芯片能量不依赖电源域枚举。各项逐一校验支持标记、单位、类型与范围，保留有效零值，失败后间隔 5 秒重试。
 
+### NVIDIA 与按需采集
+
 `nvml.rs` 读取 NVIDIA 板卡功耗、功耗上限及可选的 GPU 核心利用率。它只从 System32 加载驱动附带的 `nvml.dll`，按 PCI 位置匹配，不支持或无效的读数不参与补充。
+
+GPU 详情直接使用常规采样结果，切换页面时继续更新。AMD 与 Intel 复用现有遥测响应。显卡电源状态允许读取时，NVML 将显存温度、平均功耗和瞬时功耗合并为一次查询，同一轮读取频率策略、链路代际、宽度和重放次数。各字段单独校验返回码与值类型。
+
+PCIe 收发查询会等待驱动的观测窗口。每块显卡按需建立独立线程，最多同时处理一个请求，发起间隔至少 2 秒，读取前复核设备仍处于 D0。采样线程只取已经到达的结果，超过 6 秒的读数失效，断电或重新枚举时丢弃旧请求和缓存。
 
 NVML 的初始化会唤醒全部 NVIDIA 适配器，因此推迟到首个 NVIDIA 适配器允许查询时加载。核心利用率用于覆盖部分驱动原生节点计时遗漏的 CUDA 等负载，不替代单独的 Windows 引擎曲线。
 

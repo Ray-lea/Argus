@@ -44,6 +44,14 @@ pub(super) struct ProgramWatch {
 }
 
 impl ProgramWatch {
+    pub(super) fn instance_memory(&self) -> crate::diagnostics::memory::Estimate {
+        use crate::diagnostics::memory::Estimate;
+        let mut size = Estimate::map(&self.handles);
+        size += Estimate::map(&self.unconfirmed);
+        size.bytes += self.seen.capacity() * size_of::<Key>();
+        size
+    }
+
     pub fn start(
         dir: &Path,
         pid: u32,

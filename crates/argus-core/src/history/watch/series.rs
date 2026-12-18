@@ -18,6 +18,14 @@ pub(super) struct RecentRun {
 }
 
 impl RecentRun {
+    pub(super) fn memory(&self) -> crate::diagnostics::memory::Estimate {
+        let n = self.samples.len();
+        crate::diagnostics::memory::Estimate::new(
+            n,
+            n.next_multiple_of(RECENT_CHUNK) * size_of::<(CompactPoint, i64)>(),
+        )
+    }
+
     pub(super) fn latest(&self) -> Option<&CompactPoint> {
         self.samples.back().map(|(p, _)| p)
     }

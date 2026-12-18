@@ -9,7 +9,7 @@ import { Icon, type UiIcon } from "./icons";
 import { appVersion } from "./model";
 import type { ThemeChoice } from "./Pages";
 import { setMonitor, setWidgets, useShared } from "./store";
-import { Button, FeatureCard, Segments, Select, slideIn, Switch, useIsoLayoutEffect, useRefreshRate } from "./widgets";
+import { Button, Segments, Select, slideIn, Switch, useIsoLayoutEffect, useRefreshRate } from "./widgets";
 
 // The onboarding (onboarding.rs `onboarding_dialog`), as the demo runs it: as
 // administrator, with the privileged service and the kernel sensors on.
@@ -17,14 +17,14 @@ const steps = ["welcome", "display", "background", "components", "update", "admi
 type Step = (typeof steps)[number];
 
 // A step's heading: its icon on an accent tile, the title and the introduction.
-function Heading({ icon, title, body }: { icon: UiIcon; title: string; body: string }) {
+function Heading({ icon, title, body }: { icon: UiIcon; title: string; body?: string }) {
   return (
     <div className="a-onboarding-heading">
       <span className="a-onboarding-glyph">
         <Icon name={icon} size={22} />
       </span>
       <h3 id="a-dialog-title">{title}</h3>
-      <p>{body}</p>
+      {body && <p>{body}</p>}
     </div>
   );
 }
@@ -41,7 +41,7 @@ function Row({ title, hint, children }: { title: string; hint?: string; children
   );
 }
 // A state with a check once done, and what it means below.
-function State({ text, hint, done, children }: { text: string; hint: string; done: boolean; children?: ReactNode }) {
+function State({ text, hint, done, children }: { text: string; hint?: string; done: boolean; children?: ReactNode }) {
   return (
     <div className="a-onboarding-row">
       <div className="a-onboarding-text">
@@ -181,7 +181,7 @@ export default function Welcome({
     ),
     display: (
       <>
-        <Heading icon="theme" title="显示与刷新" body="选择导航栏的位置、动画效果与数据的刷新频率。" />
+        <Heading icon="theme" title="显示与刷新" />
         <Row title="导航栏位置" hint="侧边导航栏默认仅显示图标，可展开显示页面名称。">
           <Segments
             label="导航栏位置"
@@ -220,7 +220,7 @@ export default function Welcome({
         <Row title="登录 Windows 时启动" hint="在托盘中静默启动，不显示窗口。">
           <Switch state label="登录 Windows 时启动" checked={values.autostart} onChange={(v) => set("autostart", v)} />
         </Row>
-        <Row title="关闭窗口时保留在托盘" hint="关闭此项后，关闭窗口即退出 Argus。">
+        <Row title="关闭窗口时保留在托盘">
           <Switch state label="关闭窗口时保留在托盘" checked={widgets.closeToTray} onChange={(closeToTray) => setWidgets({ closeToTray })} />
         </Row>
         <p className="a-onboarding-note is-rich">
@@ -275,7 +275,9 @@ export default function Welcome({
             ]}
           />
         </Row>
-        <Note>加速代理由第三方提供，可获知本机的 IP 地址及所下载的文件；安装包须通过签名与版本号校验。</Note>
+        {values.route !== "direct" && (
+          <Note>加速代理由第三方提供，可获知本机的 IP 地址及所下载的文件；安装包须通过签名与版本号校验。</Note>
+        )}
       </>
     ),
     administrator: (
@@ -283,22 +285,11 @@ export default function Welcome({
         <Heading
           icon="shield"
           title="管理员运行"
-          body="可允许 Argus 自动以管理员身份运行，以管理其他账户的进程与启动项。默认关闭；首次开启时由 Windows 请求授权。"
+          body="授权一次后，登录启动、快捷键及任务管理器入口将以管理员身份运行。"
         />
-        <FeatureCard
-          icon="shield"
-          title="管理员运行"
-          desc="授权一次后，登录启动、快捷键及任务管理器入口将以管理员身份运行。"
-          state="已授权"
-          tone="ok"
-          note={
-            <>
-              <span>当前进程：管理员权限</span>
-              <span>授权后可继续完成引导，结束引导时重新启动并应用权限。</span>
-            </>
-          }
-          controls={<Switch state label="允许以管理员身份运行" checked onChange={() => {}} />}
-        />
+        <State text="已授权" hint="当前进程：管理员权限" done>
+          <Switch state label="允许以管理员身份运行" checked onChange={() => {}} />
+        </State>
       </>
     ),
     privilege: (
@@ -341,7 +332,7 @@ export default function Welcome({
         <Note>可随时在“设置 → 权限”中恢复；界面或服务无法运行时，还可使用独立的恢复程序。</Note>
         <State
           text={values.taskManager ? "已替换为 Argus" : "使用 Windows 任务管理器"}
-          hint={values.taskManager ? "任务管理器入口已交给 Argus；启动失败时尝试打开原生任务管理器。" : "开启需要管理员授权；也可跳过，之后在“设置 → 权限”中开启。"}
+          hint={values.taskManager ? "任务管理器入口已交给 Argus；启动失败时尝试打开原生任务管理器。" : undefined}
           done={values.taskManager}
         >
           {!values.taskManager && <Button onClick={() => set("taskManager", true)}>启用替换</Button>}

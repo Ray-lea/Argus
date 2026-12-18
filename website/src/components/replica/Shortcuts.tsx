@@ -28,7 +28,7 @@ export function Keys({ keys }: { keys: string }) {
 const common: [UiIcon, string, string, string][] = [
   ["pause", "临时暂停刷新", "在进程页或性能页按住时暂停刷新，松开后恢复原状态。", "Ctrl"],
   ["end", "结束进程", "结束选中的进程或应用组，操作前确认。", "Alt+E"],
-  ["search", "搜索进程", "转到进程搜索。未输入文字时，也可按 /；在进程页直接键入字母或数字也会开始搜索。", "Ctrl+F"],
+  ["search", "搜索", "在当前页面中搜索，当前页面无搜索框时转到进程搜索。未输入文字时，也可按 /；在进程页直接键入字母或数字也会开始搜索。", "Ctrl+F"],
   ["runTask", "运行新任务", "在任意页面启动程序，或打开文件、文件夹；输入文字时不生效。", "Ctrl+N"],
 ];
 // The groups that fold, and their keys (or gestures, named in words).

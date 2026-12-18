@@ -60,6 +60,7 @@
     "open": "عرض تفاصيل PID {pid}"
   },
   "services": "الخدمات قيد التشغيل ({count})",
+  "tasks": "المهام ({count})",
   "section": {
     "process": "العملية",
     "resources": "الموارد",

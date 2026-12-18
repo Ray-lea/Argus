@@ -300,6 +300,30 @@ pub fn enabled(id: &str) -> bool {
         .is_some_and(|sid| grant(id, &sid).is_ok_and(|r| r.is_some()))
 }
 
+/// Whether the grant starts the program now running as administrator: the
+/// program the grant was given from, which shortcuts and pins start, its
+/// administrator copy, or the Task Manager replacement's interface copy.
+/// Any other copy of Argus, such as a portable one beside an installed one,
+/// runs as it was started rather than opening the granted build.
+pub fn routes_this(id: &str) -> bool {
+    let Ok(current) = std::env::current_exe() else {
+        return false;
+    };
+    is_copy(&current, id)
+        || crate::taskmgr::is_interface_copy(&current)
+        || source(id).is_some_and(|source| same_program(&current, &source))
+}
+
+/// Whether `a` and `b` name the same program file: as resolved where both
+/// exist, else as written, letter case aside.
+fn same_program(a: &Path, b: &Path) -> bool {
+    let named = |path: &Path| path.to_string_lossy().to_lowercase();
+    match (fs::canonicalize(a), fs::canonicalize(b)) {
+        (Ok(a), Ok(b)) => named(&a) == named(&b),
+        _ => named(a) == named(b),
+    }
+}
+
 fn own_token() -> Result<Handle> {
     let mut raw = HANDLE::default();
     unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut raw) }.map_err(win)?;
@@ -1122,6 +1146,30 @@ fn remove_retrying(directory: &crate::cleanup::Directory, name: &str) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_the_granted_program_is_the_same_program() {
+        let dir = std::env::temp_dir().join(format!("argus-same-{}", guid().unwrap()));
+        fs::create_dir_all(dir.join("Portable")).unwrap();
+        let installed = dir.join("argus.exe");
+        let portable = dir.join("Portable").join("Argus_0.9.0_x64.exe");
+        fs::write(&installed, b"").unwrap();
+        fs::write(&portable, b"").unwrap();
+        assert!(same_program(&installed, &installed));
+        // Written in another case, or through `..`: the same file.
+        let upper = PathBuf::from(installed.to_string_lossy().to_uppercase());
+        assert!(same_program(&upper, &installed));
+        assert!(same_program(
+            &dir.join("Portable").join("..").join("argus.exe"),
+            &installed
+        ));
+        assert!(!same_program(&portable, &installed));
+        // A granted program since removed still matches only its own path.
+        let removed = dir.join("removed").join("argus.exe");
+        assert!(same_program(&removed, &removed));
+        assert!(!same_program(&installed, &removed));
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn an_unconfigured_host_cannot_create_an_administrator_grant() {
         assert_eq!(

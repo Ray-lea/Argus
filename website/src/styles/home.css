@@ -164,6 +164,99 @@
   }
 }
 
+/* Sponsors strip above the desktop demo (scheme 2: flat horizontal mini-cards,
+   capped at one row so the demo remains visible on the first screen). */
+.hero-sponsors {
+  margin-top: 14px;
+  text-align: center;
+}
+.hero-sponsors-head {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  color: var(--ink-3);
+  font-size: 0.75rem;
+  line-height: 18px;
+}
+.hero-sponsors-head a {
+  color: var(--accent-text);
+  text-decoration: none;
+}
+.hero-sponsors-head a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.hero-sponsors-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+.hero-sponsor-card {
+  position: relative;
+  display: grid;
+  align-content: space-between;
+  gap: 6px;
+  width: 260px;
+  min-height: 60px;
+  padding: 9px 14px 8px;
+  border: 1px solid var(--stroke);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
+  color: var(--ink);
+  text-align: left;
+  text-decoration: none;
+  transition:
+    border-color 180ms ease,
+    background-color 180ms ease,
+    transform 220ms var(--ease);
+  --sponsor-lh: 20px;
+  --sponsor-lw: 136px;
+}
+.hero-sponsor-card:hover {
+  border-color: var(--stroke-2);
+  background: var(--surface-solid);
+  transform: translateY(-2px);
+}
+.hero-sponsor-card p {
+  margin: 0;
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: 0.78125rem;
+  line-height: 1.35;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.hero-sponsor-go {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: var(--ink-3);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: stroke 180ms ease, transform 220ms var(--ease);
+}
+.hero-sponsor-card:hover .hero-sponsor-go {
+  stroke: var(--ink);
+  transform: translate(1px, -1px);
+}
+.hero:has(.hero-sponsors) .stage {
+  margin-top: 14px;
+}
+@media (max-width: 640px) {
+  .hero-sponsor-card {
+    width: 100%;
+  }
+}
+
 /* The desktop: a 16:9 Windows 11 screen as wide as the page, drawn at the scale
    a 1920 × 1080 screen has on a wide page (the stage at its widest, 1600 px):
    its resolution (--dw wide) follows the stage down to 1024 × 576, so a laptop
@@ -1054,12 +1147,13 @@
   .hero h1 span,
   .lead,
   .hero .button-row,
-  .hero-replace {
+  .hero-replace,
+  .hero-sponsors {
     position: relative;
     animation: hero-rise 800ms var(--ease) both;
   }
-  :is(.hero h1 span, .lead, .hero .button-row, .hero-replace)::before,
-  :is(.hero h1 span, .lead, .hero .button-row, .hero-replace)::after {
+  :is(.hero h1 span, .lead, .hero .button-row, .hero-replace, .hero-sponsors)::before,
+  :is(.hero h1 span, .lead, .hero .button-row, .hero-replace, .hero-sponsors)::after {
     content: "";
     position: absolute;
     z-index: 1;
@@ -1069,21 +1163,21 @@
     animation-delay: inherit;
   }
   /* Over the part's ink: the title's descenders reach below its 1.12 lines. */
-  :is(.hero h1 span, .lead, .hero .button-row, .hero-replace)::before {
+  :is(.hero h1 span, .lead, .hero .button-row, .hero-replace, .hero-sponsors)::before {
     inset: 0 -0.06em -0.1em;
     background: var(--bg);
   }
   /* Over most of the blur's spread around the part. A blurred and a sharp
      image cross-faded read sharper than one blur of the same weight, so the
      blur clears over a little longer than the part takes to rise. */
-  :is(.hero h1 span, .lead, .hero .button-row, .hero-replace)::after {
+  :is(.hero h1 span, .lead, .hero .button-row, .hero-replace, .hero-sponsors)::after {
     inset: -12px;
     backdrop-filter: blur(6px);
     animation-duration: 1000ms;
   }
   /* Small text loses its shape to the blur sooner and regains it later than
      the title: its blur holds longer, then clears as fast. */
-  :is(.lead, .hero .button-row, .hero-replace)::after {
+  :is(.lead, .hero .button-row, .hero-replace, .hero-sponsors)::after {
     animation-timing-function: cubic-bezier(0.3, 0.3, 0.2, 1);
   }
   .hero h1 span:nth-child(2) {
@@ -1094,6 +1188,9 @@
   }
   .hero .button-row {
     animation-delay: 210ms;
+  }
+  .hero-sponsors {
+    animation-delay: 250ms;
   }
   .stage {
     animation: stage-rise 900ms var(--ease) 200ms both;

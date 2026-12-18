@@ -55,7 +55,6 @@
     }
   },
   "blocked": {
-    "managed": "Cette application n’autorise pas les modifications manuelles de cette tâche de démarrage.",
     "unavailable": "L’état de cette tâche de démarrage n’a pas pu être lu. Aucune modification n’a été apportée."
   },
   "stateUnavailable": "Indisponible",

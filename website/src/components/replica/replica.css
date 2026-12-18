@@ -313,6 +313,7 @@ html:is(:lang(zh-TW), :lang(ja), :lang(ko)) .argus-app { font-family: var(--font
   border-radius: 4px;
   background: var(--a-control);
   color: var(--a-ink);
+  text-decoration: none;
   white-space: nowrap;
   transition: background-color 83ms linear;
 }
@@ -3906,6 +3907,57 @@ button.a-th:active {
   color: var(--a-ink-2);
   font-size: calc(13px * var(--a-text));
   font-variant-numeric: tabular-nums;
+}
+/* Community destinations in one card (about/community.rs `community_links`). */
+.a-community {
+  display: flex;
+  flex-direction: column;
+  padding: 0 16px;
+  border: 1px solid var(--a-stroke);
+  border-radius: 6px;
+  background: var(--a-layer);
+}
+.a-community-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: 8px 0;
+}
+.a-community-row + .a-community-row {
+  border-top: 1px solid var(--a-stroke);
+}
+.a-community-head {
+  display: flex;
+  flex: 1 1 240px;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+.a-community-head > .ico {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+.a-community-name {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 24px;
+  min-width: 0;
+}
+.a-community-name > span {
+  min-width: 172px;
+}
+.a-community-name > small {
+  color: var(--a-ink-2);
+  font-size: calc(12px * var(--a-text));
+}
+.a-community-actions {
+  display: grid;
+  grid-template-columns: minmax(92px, auto) minmax(108px, auto);
+  gap: 8px;
 }
 /* The website and the repository side by side, each in its own colour: the
    accent under the app's mark, ink under GitHub's. The head is the link, its

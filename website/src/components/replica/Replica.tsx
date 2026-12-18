@@ -975,7 +975,8 @@ export default function Replica({
       return;
     }
     if (pids.includes(16072)) {
-      say(`${row.label} 不能暂停或恢复。`, "error");
+      const cause = "该进程为系统进程、已由 Windows 冻结，或暂停后屏幕或 Argus 会停止响应。";
+      say(on ? `无法暂停 ${row.label}。${cause}` : `无法恢复 ${row.label}。${cause}`, "error");
       return;
     }
     setSuspension((m) => {
@@ -2184,7 +2185,7 @@ export default function Replica({
                   <Icon name={paused ? "play" : "pause"} size={12} />
                 </button>
               </div>
-              <span className="a-privilege" title="Argus 正以管理员身份运行，可查看和结束绝大多数进程" role={statusNarrow ? "img" : undefined} aria-label={statusNarrow ? "管理员" : undefined}>
+              <span className="a-privilege" title="正在以管理员身份运行。" role={statusNarrow ? "img" : undefined} aria-label={statusNarrow ? "管理员" : undefined}>
                 <Icon name="shield" size={12} />
                 {!statusNarrow && "管理员"}
               </span>
@@ -2297,7 +2298,6 @@ export default function Replica({
                   />
                 </div>
                 <div className="a-dialog-foot">
-                  <p>受保护进程的文件占用可能无法显示。</p>
                   <button type="button" className="a-btn is-wide" onClick={() => setDialog(null)} data-primary>
                     关闭
                   </button>
@@ -2359,7 +2359,7 @@ export default function Replica({
                         以管理员身份运行
                         <Icon name="shield" size={14} />
                       </span>
-                      <small>{elevated ? "启动前需经 Windows 授权。" : "新任务将以普通权限运行。"}</small>
+                      {elevated && <small>启动前需经 Windows 授权。</small>}
                     </div>
                   </div>
                   <div style={{ minHeight: 54 }} />
@@ -2431,8 +2431,8 @@ export default function Replica({
                   <h3 id="a-dialog-title">{`暂停 ${dialog.row.label}？`}</h3>
                   <p className="a-dialog-text">
                     {dialog.pids.length > 1
-                      ? `将暂停 ${dialog.row.label} 的全部 ${dialog.pids.length} 个进程，直到恢复。其窗口会停止响应，网络连接可能超时；部分程序（如游戏、带反作弊或自我保护的软件）可能因此出错。`
-                      : `PID ${dialog.pids[0]} 的所有线程将停止运行，直到恢复。其窗口会停止响应，网络连接可能超时；部分程序（如游戏、带反作弊或自我保护的软件）可能因此出错。`}
+                      ? `将暂停 ${dialog.row.label} 的全部 ${dialog.pids.length} 个进程直到恢复，其窗口将无响应，网络连接可能断开。`
+                      : `PID ${dialog.pids[0]} 将停止运行直到恢复，其窗口将无响应，网络连接可能断开。`}
                   </p>
                 </div>
                 <div className="a-dialog-foot">

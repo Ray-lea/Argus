@@ -36,6 +36,8 @@ product_icons! {
     "HistoryIcon" | "DataIcon" => RotateCcwClock,
     "EventsIcon" => Logs,
     "SettingsIcon" => Settings,
+    "AdvancedIcon" => Settings2,
+    "AddRuleIcon" => ListPlus,
     "MenuIcon" => Menu,
     "CrosshairIcon" => Crosshair,
     "MoreIcon" => Ellipsis,

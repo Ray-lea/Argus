@@ -54,7 +54,7 @@
   "service": {
     "title": "Ayrıcalıklı hizmet güncellensin mi?",
     "body": "Ayrıcalıklı hizmetin sürümü {serviceVersion}; bu, Argus {version} ile eşleşmiyor. Bazı özellikler çalışmayabilir. Güncelleme için yönetici izni gerekir.",
-    "bodyOlder": "Ayrıcalıklı hizmet, Argus {version} ile uyumlu olmayan eski bir sürüm. Güncellenene kadar yönetici hakları gerektiren işlemler (yöneticilere veya diğer hesaplara ait işlemleri sonlandırma, sistem hizmetlerini yönetme, ağ bağlantılarını kapatma vb.) tamamlanamaz ve hizmetin sağladığı veriler (ör. işlem başına ağ trafiği) gösterilmez. Güncelleme için yönetici izni gerekir.",
+    "bodyOlder": "Ayrıcalıklı hizmet daha eski ve Argus {version} ile uyumsuz. Güncellenene kadar hizmete bağlı işlemler ve veriler kullanılamaz. Güncelleme için yönetici izni gerekir.",
     "confirm": "Hizmeti güncelle"
   },
   "notification": {

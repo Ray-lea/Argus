@@ -2,7 +2,7 @@
 
 本页规定仓库文档的分类、页面结构、行文、格式与检查方法，适用于 `docs/`、`docs-en/` 及面向公众的 Markdown 文件。修改或新增文档前先阅读本页；提交前运行 `pnpm docs:lint` 检查。
 
-规范参考 Diátaxis、Google 开发者文档风格指南、Microsoft 写作风格指南、《中文技术文档的写作规范》、《中文文案排版指北》与 ASD-STE100，来源见[参考资料](#参考资料)。这些来源与本项目的情况不一致时，按本项目取舍：文档以简体中文书写，同时在 GitHub 和[官网](website.md)上渲染。
+规范综合参考 Diátaxis、Google/Microsoft 开发者文档风格指南、《中文技术文档的写作规范》、《中文文案排版指北》与 ASD-STE100，按本项目实际取舍：文档以简体中文书写，同时在 GitHub 和[官网](website.md)上渲染。
 
 ## 适用范围与读者
 
@@ -22,28 +22,14 @@
 
 ## 文档类型
 
-文档按 Diátaxis 分为四类，每类回答读者的一种需要。
+文档按读者需要分为教程、操作指南、参考与说明四类。一个页面以一种类型为主，一个章节只写一种类型：参考页中的原理说明移到说明类章节，操作步骤中的背景知识只留完成操作所需的一句，其余用链接指向说明。
 
-| 类型 | 读者的需要 | 写法 |
-| --- | --- | --- |
-| 教程 | 第一次上手，边做边学 | 一条完整的路线，每步都有可见的结果 |
-| 操作指南 | 完成一项具体任务 | 以目标为标题，按顺序写出步骤 |
-| 参考 | 查阅准确的事实 | 按产品结构组织，用表格和列表列出条目 |
-| 说明 | 理解原因与原理 | 讲清背景、机制、取舍与依据 |
+`docs/README.md` 是全部文档的索引，各子目录的 `README.md` 为入口页。各目录的主要类型如下：
 
-判断一段内容的类型，先问两个问题：读者是在操作还是在理解，是在学习还是在工作。操作且学习是教程，操作且工作是操作指南，理解且工作是参考，理解且学习是说明。
-
-一个页面以一种类型为主，一个章节只写一种类型。参考页中插入的原理说明移到说明类章节或页面；操作步骤中的背景知识只保留完成操作所需的一句，其余链接到说明。
-
-`docs/README.md` 是全部文档的索引；每个子目录的 `README.md` 是该部分的入口页，概述这一部分的内容。各目录的主要类型如下：
-
-- `start/`：教程与说明。快速入门是全库唯一的教程，从安装到完成第一项操作；其余页面介绍 Argus 是什么、如何安装，以及与其他工具的区别。
-- `guide/`：参考与操作指南，按界面的页面组织；统计口径与数据来源等说明单独成页。
-- `development/`：操作指南与参考，按任务组织，命令与变量用表格列出。
-- `architecture/`：说明，按模块组织，写职责、数据流和边界。
-- `design/`：说明，写设计决策、实测依据与被否决的方案。
-
-不必为凑齐四种类型而新建页面或空的章节。结构随内容增加而调整，确有一条完整的上手路线时再写教程。
+- `start/`：教程与说明（快速入门为全库唯一教程，其余介绍概览、安装与对比）。
+- `guide/`：参考与操作指南（按界面组织，数据口径与来源单独成页）。
+- `development/`：操作指南与参考（按任务组织，命令与变量用表格列出）。
+- `architecture/`、`design/`：说明（分别按模块写职责与边界，按主题写设计取舍与依据）。
 
 ## 页面结构
 
@@ -334,30 +320,3 @@ CPU 温度优先取自处理器的内部传感器，这需要开启**内核传�
 | --- | --- |
 <!-- markdownlint-enable argus-table-cell-length -->
 ```
-
-## 取舍说明
-
-参考的规范之间有不一致之处，也有不适用于中文的条款。本项目的取舍如下：
-
-| 事项 | 参考规范的做法 | 本项目 |
-| --- | --- | --- |
-| 人称 | Google 与 Microsoft 用第二人称和对话式语气 | 不用“你”“您”，省略主语或用“用户” |
-| 引号 | 《中文文案排版指北》建议直角引号 | 用“”，与界面文案和《中文技术文档的写作规范》一致 |
-| 界面路径 | Google 整条加粗并用“>”；Microsoft 用“>”且不加粗 | 整条加粗，层级之间用“ → ” |
-| 按键 | Google 用 `<kbd>` 标记；Microsoft 在操作说明中加粗 | 正文，不加格式 |
-| 提示框 | Google 定义四类；Microsoft Learn 与 GitHub 定义五类 | 采用 GitHub 的五类语法 |
-| 句子长度 | ASD-STE100 按英文词数限制：步骤 20 词，说明 25 词 | 按字数：步骤宜 35 字以内，说明宜 50 字以内，检查上限 120 字 |
-| 文档体系 | 《中文技术文档的写作规范》按入门、进阶分篇 | 按 Diátaxis 的读者需要分类 |
-
-ASD-STE100 的核准词表、名词串长度与禁用分号等条款针对英文，不适用于中文；本项目采用其中一步一个指令、条件在前、一段一个主题、一个概念一个术语与警告先写指令的原则。
-
-## 参考资料
-
-- [Diátaxis](https://diataxis.fr/)：文档的四种类型，以及判断类型的[罗盘](https://diataxis.fr/compass/)。
-- [Google developer documentation style guide](https://developers.google.com/style)：[文本格式](https://developers.google.com/style/text-formatting)、列表、表格、操作步骤与提示框。
-- [Microsoft Writing Style Guide](https://learn.microsoft.com/style-guide/welcome/)：界面元素与按键的格式、操作步骤与易于扫读的内容。
-- [Microsoft Learn 的告警语法](https://learn.microsoft.com/contribute/content/markdown-reference)：五种告警块的用途与数量建议。
-- [中文技术文档的写作规范](https://github.com/ruanyf/document-style-guide)：标题、段落、句子、数值与标点。
-- [中文文案排版指北](https://github.com/sparanoid/chinese-copywriting-guidelines)：中英文混排的空格、标点与专有名词。
-- [ASD-STE100 Simplified Technical English](https://www.asd-ste100.org/)：一步一个指令、条件在前、主动语态与警告的写法。
-- [GitHub 的告警语法](https://docs.github.com/get-started/writing-on-github/getting-started-with-writing-and-formatting-on-github/basic-writing-and-formatting-syntax#alerts)：告警块的写法与渲染。

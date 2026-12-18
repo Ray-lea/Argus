@@ -39,6 +39,10 @@ pub(in crate::frontend) struct NativeTable {
     /// for each is ignored. Several can wait: rows picked with the keyboard
     /// are shown at once, each before the table reports the one before.
     pub(super) echo: std::collections::VecDeque<usize>,
+    /// The table emits SelectRow without the click count. Keep the click
+    /// on the selected row until that event, for both row renderers.
+    pub(super) row_click: Option<(usize, ClickEvent, Option<Instant>)>,
+    pressed_at: Option<Instant>,
     /// Cell hints (`tips`): the row under the pointer reports its hinted
     /// parts, read from the list's scroll handle once this render lays out rows.
     pub(super) tips: tips::Tips,
@@ -94,6 +98,8 @@ impl NativeTable {
         Self {
             owner,
             tips,
+            row_click: None,
+            pressed_at: None,
             list: None,
             vertical: None,
             body: None,
@@ -270,15 +276,13 @@ impl TableDelegate for NativeTable {
                 .borrow_mut()
                 .clear();
         }
-        // A search narrows the process or event list: an accent header with the card's
-        // accent ring (`.workspace.filtered .thead`), rounded into the card's
-        // corner, and the right one too while the details are closed.
+        // Tint the filtered list's header up to the details pane.
         let filtered = matches!(self.page, Page::Processes | Page::Events)
             .then(|| self.owner.upgrade())
             .flatten()
             .map(|owner| {
                 let app = owner.read(cx);
-                (!app.process.query.trim().is_empty(), app.details_shown())
+                (app.process.searching(), app.details_shown())
             });
         let p = Palette::current(cx);
         let now = Instant::now();
@@ -387,10 +391,14 @@ impl TableDelegate for NativeTable {
         }
         let p = Palette::current(cx);
         let owner = self.owner.clone();
-        let (message, clear) = self
+        let (message, clear, anchors) = self
             .owner
             .upgrade()
-            .map(|owner| owner.read(cx).empty_message())
+            .map(|owner| {
+                let app = owner.read(cx);
+                let (message, clear) = app.empty_message();
+                (message, clear, Some(app.nav.anchors.clone()))
+            })
             .unwrap_or_default();
         div()
             .size_full()
@@ -403,37 +411,67 @@ impl TableDelegate for NativeTable {
             .child(message)
             .when_some(clear, |d, text| {
                 d.child(
-                    Button::new("table-clear-filter")
-                        .px_3()
-                        .h(px(32.))
-                        .rounded(px(4.))
-                        .border_1()
-                        .border_color(p.stroke)
-                        .bg(p.control)
-                        .text_color(p.ink)
-                        .hover(move |s| s.bg(p.hover))
-                        .child(text)
-                        .on_click(move |_, window, cx| {
-                            let owner = owner.clone();
-                            window.defer(cx, move |window, cx| {
-                                let _ = owner.update(cx, |this, cx| {
-                                    if matches!(this.nav.page, Page::Processes | Page::Network) {
-                                        this.prefs
-                                            .set(visibility::preference(this.nav.page), false);
-                                    }
-                                    if this.nav.page == Page::Events {
-                                        this.prefs.set(event_list::CRASHES, false);
-                                        this.prefs.set(event_list::ERRORS_WARNINGS, false);
-                                    }
-                                    this.clear_search(window, cx);
-                                    let page = this.nav.page;
-                                    this.clear_filters(page, cx);
-                                    // The toggles and the page around the
-                                    // list show the cleared choices too.
-                                    cx.notify();
-                                });
-                            });
-                        }),
+                    div()
+                        .relative()
+                        .child(
+                            Button::new("table-clear-filter")
+                                .px_3()
+                                .h(px(32.))
+                                .rounded(px(4.))
+                                .border_1()
+                                .border_color(p.stroke)
+                                .bg(p.control)
+                                .text_color(p.ink)
+                                .hover(move |s| s.bg(p.hover))
+                                .child(text)
+                                .on_click(move |_, window, cx| {
+                                    let owner = owner.clone();
+                                    window.defer(cx, move |window, cx| {
+                                        let _ = owner.update(cx, |this, cx| {
+                                            // The button does what its label says
+                                            // (`empty_message`): "Show all processes"
+                                            // leaves only the featured filter, and
+                                            // "Clear search" keeps it.
+                                            if this.featured_none_running() {
+                                                this.set_featured_only(false, window, cx);
+                                                return;
+                                            }
+                                            if matches!(
+                                                this.nav.page,
+                                                Page::Processes | Page::Network
+                                            ) && this
+                                                .prefs
+                                                .get(visibility::preference(this.nav.page), false)
+                                            {
+                                                this.prefs.set(
+                                                    visibility::preference(this.nav.page),
+                                                    false,
+                                                );
+                                                // "Show all and clear filters".
+                                                if this.nav.page == Page::Processes {
+                                                    this.prefs.set(
+                                                        argus_view_logic::featured::ONLY,
+                                                        false,
+                                                    );
+                                                }
+                                            }
+                                            if this.nav.page == Page::Events {
+                                                this.prefs.set(event_list::CRASHES, false);
+                                                this.prefs.set(event_list::ERRORS_WARNINGS, false);
+                                            }
+                                            this.clear_search(window, cx);
+                                            let page = this.nav.page;
+                                            this.clear_filters(page, cx);
+                                            cx.notify();
+                                        });
+                                    });
+                                }),
+                        )
+                        // Tests press it there (`clickAnchor`).
+                        .children(
+                            anchors
+                                .map(|anchors| layout::anchor_probe("table-clear-filter", anchors)),
+                        ),
                 )
             })
             .into_any_element()
@@ -536,22 +574,19 @@ impl TableDelegate for NativeTable {
                     .whitespace_nowrap()
                     .max_w_full()
                     .overflow_hidden()
-                    .when(
-                        field.key == "name" && !app.process.query.trim().is_empty(),
-                        |d| {
-                            let tip = label("processes.filtered");
-                            d.child(
-                                div()
-                                    .id("filter-mark")
-                                    .flex()
-                                    .flex_shrink_0()
-                                    .child(icon("FilterIcon", p.accent).size(px(13.)))
-                                    .tooltip(move |window, cx| {
-                                        widgets::tooltip(tip.clone(), window, cx)
-                                    }),
-                            )
-                        },
-                    )
+                    .when(field.key == "name" && app.process.searching(), |d| {
+                        let tip = label("processes.filtered");
+                        d.child(
+                            div()
+                                .id("filter-mark")
+                                .flex()
+                                .flex_shrink_0()
+                                .child(icon("FilterIcon", p.accent).size(px(13.)))
+                                .tooltip(move |window, cx| {
+                                    widgets::tooltip(tip.clone(), window, cx)
+                                }),
+                        )
+                    })
                     .child(raised_brackets(total, theme::font(15.)))
                     .children(leak_mark),
             );
@@ -615,8 +650,8 @@ impl TableDelegate for NativeTable {
             .upgrade()
             .map(|owner| owner.read(cx).table_chrome.header_bounds.clone());
         let measured_key = key.clone();
-        // A column the table cannot sort by has a disabled header: no
-        // hover or press fill, and a click does nothing (`.th:disabled`).
+        // Unsortable columns keep a quiet header: no hover or press fill, and
+        // clicking does nothing.
         let sortable = sort_key.is_some();
         // While a column edge is dragged, the headers it passes over stay
         // quiet: no hover fill and no description.
@@ -730,7 +765,7 @@ impl TableDelegate for NativeTable {
                         .get(&self.page)
                         .is_some_and(|key| *key == row.key),
                     self.page == Page::Processes && app.is_fresh(row),
-                    !app.process.query.trim().is_empty(),
+                    app.process.searching(),
                 )
             })
             .unwrap_or_default();
@@ -812,6 +847,24 @@ impl TableDelegate for NativeTable {
             None => tr,
         };
         tr.when_some(refold, |d, refold| d.on_click(refold))
+            .when(
+                matches!(self.page, Page::Processes | Page::Events) && selected && !picked,
+                |d| {
+                    d.on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|state, _, _, _| {
+                            state.delegate_mut().pressed_at = Some(Instant::now());
+                        }),
+                    )
+                    .on_click(cx.listener(
+                        move |state, event: &ClickEvent, _, _| {
+                            let delegate = state.delegate_mut();
+                            delegate.row_click =
+                                Some((index, event.clone(), delegate.pressed_at.take()));
+                        },
+                    ))
+                },
+            )
             // A group's heading in its colour (`groups`).
             .when_some(tint, |d, tint| d.bg(tint))
             .when(fresh, |d| d.bg(p.network.opacity(0.15)))

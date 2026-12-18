@@ -16,11 +16,77 @@ pub(super) fn own_error_texts(command: &str) -> Option<&'static str> {
         "set_suspended" => Some("suspend"),
         "set_io_priority" => Some("ioPriority"),
         "set_memory_priority" => Some("memoryPriority"),
+        "set_cpu_sets" => Some("cpuSets"),
         "create_dump" => Some("dump"),
         "debug_process" => Some("debug"),
         "control_process_window" => Some("window"),
         _ => None,
     }
+}
+
+/// Shared permission/outdated error keys reused across process actions,
+/// connections, and services.
+pub(super) fn shared_permission_cause(kind: &str) -> Option<&'static str> {
+    match kind {
+        "accessDenied" => Some("actions.error.accessDenied"),
+        "serviceOutdated" => Some("actions.error.serviceOutdated"),
+        _ => None,
+    }
+}
+
+/// Resolves a process action's error text key: action-specific first, then
+/// shared `actions.error.*` fallbacks.
+pub(super) fn resolve_action_cause_key(
+    action: &str,
+    kind: &str,
+    has_key: impl Fn(&str) -> bool,
+) -> Option<String> {
+    let specific = format!("actions.{action}.error.{kind}");
+    if has_key(&specific) {
+        return Some(specific);
+    }
+    if matches!(action, "dump" | "debug") && kind == "notFound" {
+        return Some("actions.error.notFoundNamed".to_owned());
+    }
+    if !matches!(action, "dump" | "debug" | "window") {
+        let shared = shared_permission_cause(kind).or(match kind {
+            "accessDeniedPrivileged" => Some("actions.error.accessDeniedPrivileged"),
+            "refused" => Some("actions.error.refused"),
+            "notFound" => Some("actions.error.notFound"),
+            _ => None,
+        });
+        if let Some(key) = shared.filter(|key| has_key(key)) {
+            return Some(key.to_owned());
+        }
+    }
+    None
+}
+
+/// Formats the localized cause for a process action.
+pub(super) fn format_action_cause(action: &str, kind: &str, name: &str) -> Option<String> {
+    let key = resolve_action_cause_key(action, kind, |k| argus_core::i18n::text(k) != k)?;
+    Some(argus_core::i18n::format(&key, &[("name", &name)]))
+}
+
+/// The localized cause under `group`, or the shared permission text when the
+/// group has none of its own for `kind`.
+fn cause_in(group: &str, kind: &str) -> Option<String> {
+    let specific = format!("{group}.{kind}");
+    let text = argus_core::i18n::text(&specific);
+    if text != specific {
+        return Some(text);
+    }
+    shared_permission_cause(kind).map(argus_core::i18n::text)
+}
+
+/// Resolves the localized cause for closing a connection.
+pub(super) fn connection_cause(kind: &str) -> Option<String> {
+    cause_in("connections.close.error", kind)
+}
+
+/// Resolves the localized cause for a service operation (after `services.failed.*`).
+pub(super) fn service_cause(kind: &str) -> Option<String> {
+    cause_in("services.cause", kind)
 }
 
 /// The text that names which process action failed, before every cause,
@@ -100,7 +166,7 @@ pub(super) fn service_failure(
 mod tests {
     use super::{
         changes_service, connection_failure, connection_notice, names_what_failed, own_error_texts,
-        process_failure, service_failure,
+        process_failure, resolve_action_cause_key, service_failure, shared_permission_cause,
     };
     use crate::app_command::{HostActionError, RequestMeta, UiCommand};
     use argus_core::actions::ActionError;
@@ -129,21 +195,12 @@ mod tests {
         for command in ["set_priority", "set_efficiency_mode"] {
             let group = own_error_texts(command).expect("own texts");
             for kind in ["accessDenied", "refused", "serviceOutdated"] {
-                let own = format!("actions.{group}.error.{kind}");
                 for locale in Locale::ALL {
-                    assert!(exists(locale, &own), "{own} missing in {locale:?}");
-                    // An outdated service is told alike for every action.
-                    if kind == "serviceOutdated" {
-                        continue;
-                    }
-                    assert_ne!(
-                        format_in(locale, &own, &[("name", &"x.exe")]),
-                        format_in(
-                            locale,
-                            &format!("actions.end.error.{kind}"),
-                            &[("name", &"x.exe")]
-                        ),
-                        "{own} in {locale:?}"
+                    let key = resolve_action_cause_key(group, kind, |k| exists(locale, k))
+                        .unwrap_or_else(|| panic!("{group}.{kind} missing in {locale:?}"));
+                    assert!(
+                        !key.starts_with("actions.end."),
+                        "{group}.{kind} resolved to ending key {key}"
                     );
                 }
             }
@@ -192,9 +249,9 @@ mod tests {
                 assert!(process_failure(command).is_some(), "{command}");
             }
             for kind in kinds {
-                let key = format!("actions.{group}.error.{kind}");
                 for locale in Locale::ALL {
-                    assert!(exists(locale, &key), "{key} missing in {locale:?}");
+                    let key = resolve_action_cause_key(group, kind, |k| exists(locale, k));
+                    assert!(key.is_some(), "{group}.{kind} missing in {locale:?}");
                 }
             }
         }
@@ -208,10 +265,10 @@ mod tests {
         for group in ["end", "window"] {
             for locale in Locale::ALL {
                 for kind in KINDS {
-                    let key = format!("actions.{group}.error.{kind}");
-                    if !exists(locale, &key) {
+                    let Some(key) = resolve_action_cause_key(group, kind, |k| exists(locale, k))
+                    else {
                         continue;
-                    }
+                    };
                     let cause = format_in(locale, &key, &[("name", &"x.exe")]);
                     assert!(
                         !cause.contains("x.exe"),
@@ -228,11 +285,12 @@ mod tests {
     fn a_cause_does_not_repeat_what_failed() {
         crate::catalog::register();
         // Dumps and debugging show their causes alone, never after `failed`.
-        let heads: [(&str, &[&str]); 7] = [
+        let heads: [(&str, &[&str]); 8] = [
             ("end", &["actions.end.failed", "actions.endTree.failed"]),
             ("window", &["actions.window.failed"]),
             ("ioPriority", &["actions.ioPriority.failed"]),
             ("memoryPriority", &["actions.memoryPriority.failed"]),
+            ("cpuSets", &["actions.cpuSets.failed"]),
             ("priority", &["actions.priority.failed"]),
             (
                 "efficiency",
@@ -253,10 +311,11 @@ mod tests {
                     let head = format_in(locale, failed, &[("name", &"x.exe"), ("error", &"")]);
                     let head = head.trim().trim_end_matches(['.', '。', ':', '：']);
                     for kind in KINDS {
-                        let key = format!("actions.{group}.error.{kind}");
-                        if !exists(locale, &key) {
+                        let Some(key) =
+                            resolve_action_cause_key(group, kind, |k| exists(locale, k))
+                        else {
                             continue;
-                        }
+                        };
                         let cause = format_in(locale, &key, &[("name", &"x.exe")]);
                         assert!(
                             !cause.contains(head),
@@ -296,6 +355,7 @@ mod tests {
             "set_suspended",
             "set_io_priority",
             "set_memory_priority",
+            "set_cpu_sets",
             "create_dump",
             "debug_process",
             "control_service",
@@ -345,8 +405,10 @@ mod tests {
                 assert!(text.contains(part), "{key} in {locale:?}: {text}");
             }
             for kind in ["accessDenied", "accessDeniedPrivileged", "serviceOutdated"] {
-                let cause = format!("connections.close.error.{kind}");
-                assert!(exists(locale, &cause), "{cause} missing in {locale:?}");
+                let specific = format!("connections.close.error.{kind}");
+                let has = exists(locale, &specific)
+                    || shared_permission_cause(kind).is_some_and(|k| exists(locale, k));
+                assert!(has, "{specific} missing in {locale:?}");
             }
         }
     }
@@ -446,17 +508,31 @@ mod tests {
                 "serviceOutdated",
                 "accessDeniedPrivileged",
             ] {
-                let cause = format!("services.cause.{kind}");
-                assert!(exists(locale, &cause), "{cause} missing in {locale:?}");
+                let specific = format!("services.cause.{kind}");
+                let has = exists(locale, &specific)
+                    || shared_permission_cause(kind).is_some_and(|k| exists(locale, k));
+                assert!(has, "{specific} missing in {locale:?}");
+            }
+            for group in [
+                "end",
+                "priority",
+                "ioPriority",
+                "memoryPriority",
+                "cpuSets",
+                "efficiency",
+                "suspend",
+            ] {
+                assert!(
+                    resolve_action_cause_key(group, "accessDeniedPrivileged", |k| exists(
+                        locale, k
+                    ))
+                    .is_some(),
+                    "{group}.accessDeniedPrivileged missing in {locale:?}"
+                );
             }
             for key in [
-                "actions.end.error.accessDeniedPrivileged",
                 "connections.close.error.accessDeniedPrivileged",
-                "actions.priority.error.accessDeniedPrivileged",
-                "actions.ioPriority.error.accessDeniedPrivileged",
-                "actions.memoryPriority.error.accessDeniedPrivileged",
-                "actions.efficiency.error.accessDeniedPrivileged",
-                "actions.suspend.error.accessDeniedPrivileged",
+                "actions.error.notFoundNamed",
                 "app.unexplained",
                 "app.failed",
             ] {
@@ -478,7 +554,7 @@ mod tests {
             "connections.close.failed".to_owned(),
         ];
         for scope in ["actions", "actions.selection"] {
-            for group in ["priority", "ioPriority", "memoryPriority"] {
+            for group in ["priority", "ioPriority", "memoryPriority", "cpuSets"] {
                 keys.push(format!("{scope}.{group}.failed"));
             }
             for group in ["efficiency", "suspend"] {

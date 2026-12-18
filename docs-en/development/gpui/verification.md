@@ -18,12 +18,7 @@ The following startup arguments are used for test instances and startup diagnost
 | `--fixture` | Use a mock fixture directly without starting real collectors or the collector-side service client |
 | `--startup-trace` | Record fixed startup stages in the diagnostic log to diagnose startup freezes |
 
-`--fixture` can be used to verify graphics initialization in isolation.
-
-> [!IMPORTANT]
-> Do not use `--startup-trace` during performance measurements: this mode increases startup and first-sample latency.
-
-`--startup-trace` records fixed stage names, adapter or query indices, and native return codes in the existing diagnostic log, flushing each entry to disk. Repeated queries are logged only on their first call; if writing a diagnostic entry fails, the instance exits with code 74.
+`--fixture` can be used to verify graphics initialization in isolation. `--startup-trace` records fixed stage names, adapter or query indices, and native return codes in the existing diagnostic log and flushes each entry to disk (increasing startup and first-sample latency, so do not use it during performance measurements); repeated queries are logged only on their first call, and if writing a diagnostic entry fails, the instance exits with code 74.
 
 With this flag appended, the main window still honors `--hidden`, test identifiers, and other startup flags. Collection and graphics initialization entries may interleave and should be paired by stage, instance, and operation index.
 
@@ -37,9 +32,7 @@ For live-machine verification, omit the mock fixture; the test identifier and te
 
 ## UI smoke checks
 
-`node scripts/ui-smoke.mjs <tag>` checks each page, theme, language, and narrow window size against a fixed sample, covering column-header sorting and window hit-test regions. It also verifies device overviews on the Performance page: full display at the default size, logical-processor view in a 1240×800 window, and vertical scrolling at the minimum window size.
-
-`--dev` uses the debug build, and `--live --fluid --move` checks actual presentation cadence along with continuous window movement, hiding, and restoring. Results are written to `target/native-validation`.
+`node scripts/ui-smoke.mjs <tag>` checks each page, theme, language, narrow window size, and Performance overview against a fixed sample, writing output to `target/native-validation`. For all flags and rendering-path comparison scenarios, see [UI Comparison Scenarios](../performance/scenarios.md).
 
 ## Screenshots and recordings
 
@@ -65,14 +58,16 @@ Arguments for `ui-shots.mjs`:
 | `--theme`, `--language` | Set the appearance theme and interface language |
 | `--width`, `--height` | Set the client-area logical dimensions, overriding `window` in the step file |
 | `--keep-executable` | Keep the copied executable for later baseline comparisons |
+| `--no-audit` | Disable text auditing for this run |
+| `--audit-report-only` | Run automated checks and write reports as usual without letting unexempted errors affect the exit code |
 
 ### Output and results
 
-Screenshots, recorded frames, contact sheets, and `results.json` are written to `target/native-validation/<tag>`. The test identifier's data directory is deleted when the run finishes, after copying its diagnostic logs to `logs/` in the output directory.
+Screenshots, recorded frames, contact sheets, `findings.json`, and `results.json` are written to `target/native-validation/<tag>`. The test identifier's data directory is deleted when the run finishes, after copying its diagnostic logs to `logs/` in the output directory.
 
 The instance runs from a copy of the executable placed in the output directory, which is deleted on exit unless `--keep-executable` is passed.
 
-If any assertion fails, the script exits with code 1. If the test instance aborts due to a panic (exit code `0xc0000409`), the failure output includes the `panic at` line from the log.
+If any assertion fails, an unexempted automated-check error occurs, or an exemption entry is stale, the script exits with code 1. If the test instance aborts due to a panic (exit code `0xc0000409`), the failure output includes the `panic at` line from the log.
 
 If the test instance rejects any item in the mock fixture or a test control (emitting `ui-control-refused`), the run is also marked as failed even if all subsequent assertions pass. A rejected item did not take effect, so later steps would not be checking the state described in the step file.
 
@@ -87,6 +82,7 @@ Fields in `results.json`:
 | `failures` | Failed assertions and errors |
 | `events` | All events emitted by the probe and the test instance |
 | `stderr`, `exitCode` | Probe standard error output and exit code |
+| `findings` | Category counts from automated checks, text-audit status, and relative path to `findings.json` |
 
 Each entry in `results` has `step`; entries with a `label` also include `label` and `inspect`, and steps that waited to settle also include `settled.ms`. Steps that failed mid-run and any subsequent steps are omitted.
 
@@ -104,6 +100,7 @@ Both `window` and the probe command `size` use logical pixels matching UI layout
 - `"env"`: environment variables for the test instance; only names starting with `ARGUS_` are allowed.
 - `"settings"`: pre-saved settings loaded when the instance starts, overriding top-level keys from the per-run settings and mock fixture. Used to verify startup behavior driven by saved settings, such as `desk-start.json` starting with the desktop monitor enabled.
 - `"parity"`: a set of environment variables under which every screenshot must match the baseline run pixel for pixel; compared by `ui-steps.mjs`, see [Environment-variable parity runs](#environment-variable-parity-runs).
+- `"audit": false`: disable text auditing for the entire step file.
 
 ### Step keys
 
@@ -124,6 +121,7 @@ A step can combine the following keys, executed in the order shown:
 | `capture` | Capture the window as a PNG |
 | `captureFlyout` | Capture the tray hover card or quick panel as a PNG |
 | `captureWindow` | Capture a specific visible window owned by the test instance |
+| `audit` | Force or skip text auditing on this step, overriding the default |
 | `crop` | Crop and upscale an existing screenshot |
 | `sheet` | Stitch the same region from a recording or set of screenshots into one contact sheet |
 
@@ -136,7 +134,8 @@ Values for each key:
 - `expectNot`: e.g. `{ "state.scroll.y": 0 }`, used when a state only needs to have moved away from a specific value.
 - `expectSame`: e.g. `{ "state.visible.0.width": "folded-widths" }`, where the value is the `label` of an earlier inspection. Used for machine-dependent values that must remain unchanged, such as column widths affected by system fonts.
 - `captureFlyout`: captures the test instance's visible tool window.
-- `captureWindow`: `{ "name", "class", "title"? }`, capturing a visible window with the given class whose title contains `title`, such as the desktop monitor (`Zed::Window`, titled **Desktop monitor** in the active UI language) or the stand-in taskbar (`ArgusTestTaskbar`).
+- `captureWindow`: `{ "name", "class", "title"? }`, capturing a visible window with the given class whose title contains `title`, such as the desktop monitor (`Zed::Window`, titled "Desktop monitor" in the active UI language) or the stand-in taskbar (`ArgusTestTaskbar`).
+- `audit`: `true` or `false`. Settled capture steps run a text audit by default; non-capture steps with `true` run a text audit labeled `step-<index>`; steps under a mock fixture with `"settle": false` still run an audit when `true` is set, useful for intentionally animating screens (such as a spinner on a held request).
 - `crop`: `{ "from", "name", "region": [x, y, width, height], "scale"? }`.
 - `sheet`: `{ "name", "from", "region", "columns"?, "scale"?, "every"?, "limit"? }`.
 
@@ -162,17 +161,65 @@ With live data, ongoing sampling and scrolling charts keep the window continuous
 
 Older builds that do not recognize `settle` (passed via `--executable`) do not reply; after the first missed reply, the script falls back to a fixed 600 ms pause per step.
 
+### Automated checks
+
+Every run automatically executes a text audit and four general guards without requiring explicit assertions. Any unexempted `error` or stale exemption entry causes `ui-shots.mjs` to exit with code 1; passing `--audit-report-only` writes the report and cropped images as usual without letting unexempted `error` findings affect the exit code.
+
+#### Text audit and general guards
+
+After any settled capture step (`capture`, `captureFlyout`, `captureWindow`), as well as any settled non-capture step with `"audit": true`, the script sends the `inspectText` [test control](test-controls.md#inspection-and-diagnostics) to inspect text layout across all windows. Steps with `"settle": false` (unless `"audit": true` is also set under a mock fixture) or live-data steps without `"settle": true` skip the text audit. Screens that animate continuously by design (such as held requests) never become idle; mark those steps `"settle": false` so they are not flagged as unsettled.
+
+Set `"audit": false` on a step to skip that step, `run.audit: false` in the step file to disable text auditing for the whole file, or `--no-audit` on the command line to disable all text auditing. Older builds that do not recognize `inspectText` stop auditing after the first 5-second timeout and record status `unsupported` without failing.
+
+Severity rules for the text audit and four general guards:
+
+- **Text overflow and clipping**: `overflow` (text exceeds its own layout box without truncation) and `clipped` (clipped by a non-scrolling container or window edge) are recorded as `error`.
+- **Text truncation**: Static UI strings truncated verbatim (`key` non-null and `filled` not `true`) outside table cells are recorded as `error`. Dynamic data (`key` is `null`), template strings populated with data (`filled`), and table cells (`role` is `cell`, where column widths are user-adjustable) are recorded as `note` when truncated.
+- **Diagnostic logs**: Each `ERROR` line in `logs/argus.log` in the output directory is recorded as an `error` of `kind: "log"`, and each `WARN` line as a `note` (warnings written by test instances mostly reflect machine load, sampling/query timeouts, or GPU drivers unrelated to the step file).
+- **Unsettled steps**: Under mock fixtures, `start` in `unsettled` is recorded as a `note`, while any other unsettled step is recorded as an `error` of `kind: "unsettled"`; ignored under live data.
+- **Blank captures**: `capture`, `captureFlyout`, and `captureWindow` images where 99.5% or more of pixels share a single color are recorded as a `blank` `error`. `crop`, `sheet`, and recorded frames are excluded.
+- **Out-of-viewport menus**: When `inspect` is `menu` and a menu is open, `withinViewport: false` on a mounted `menuScroll` or `submenuScroll` is recorded as a `menu` `error`.
+
+Within a single run, text findings sharing the same window title, `kind`, `text`, `key`, and rounded `ink` are reported once, with `captures` listing every screenshot where they appeared.
+
+#### Output and cropped images
+
+Check results are written to `findings.json` in the output directory, with top-level arrays `errors`, `allowed`, `notes`, and `stale` plus text-audit status `audit` (`on`, `off`, or `unsupported`). Each finding includes `kind`, `severity`, `captures` (or `step`), `window`, `text`, `shown`, `key`, `ink`, `clip`, `edges`, and `crop`, with `allowed` entries also carrying `reason`.
+
+For `error` and `allowed` items carrying `ink` on a main-window (`main: true`) `capture` screenshot, a region padded by 24 device pixels around `ink` is cropped to `findings/<index>-<capture>-<kind>.png`; other windows and non-main captures are recorded without cropping.
+
+Main-window captures carry a 1-device-pixel border on all four sides, so image coordinates convert via `round(logical * scale) + 1`. Crops are upscaled 4x with nearest-neighbor interpolation (falling back to 2x or 1x if upscaled width or height would exceed 1,600 px) and outline `ink` in 1 px magenta (`#FF00FF`) and `clip` (when present) in cyan (`#00FFFF`).
+
+#### Exemption list
+
+`tools/window-probe/audit-allow.json` registers known issues keyed by step filename (without `.json`) or the global wildcard `*` (treated as empty if the file is absent):
+
+```json
+{
+  "*": [
+    { "kind": "clipped", "key": "app.devTitle", "reason": "Dev title 'Argus Dev' is longer than release 'Argus' and extends ~4 px into title-bar buttons at minimum window width; release builds are unaffected" }
+  ],
+  "localization": [
+    { "kind": "truncated", "key": "history.column.moment.power", "language": "de-DE", "reason": "Known bug: History process table uses fixed column widths (pages/history/table.rs), truncating this header in German" }
+  ]
+}
+```
+
+Every exemption must specify `kind`, `reason`, and at least one matching field (bare `kind`-only entries are rejected). Optional matching fields are `key`, `text` (exact match), `pattern` (regex against `text` or log line), `window` (substring of window title), `language` (`--language` value; matches any language when omitted), and `step` (step index). Matching `error` findings are downgraded to `allowed` and do not affect the exit code.
+
+After a step file finishes, if any exemption entry under that filename whose language filter applies to the run matched zero findings, it is recorded in `stale` and fails the run so outdated exemptions are removed. Entries under `*` are checked for staleness only when `ui-steps.mjs` runs the full suite without file arguments.
+
 ### Running all step files
 
-`node scripts/ui-steps.mjs [name…]` runs step files under `tools/window-probe/steps` in sequence, or all of them when no names are given (72 files, taking about 18 minutes on a debug build). Each file uses a separate test window.
+`node scripts/ui-steps.mjs [name…]` runs step files under `tools/window-probe/steps` in sequence, or all step files when no names are given (pass `--list` to view the full list). Each file uses a separate test window.
 
-Each file writes its output to `target/native-validation/steps-<name>`, deleting its copied executable when finished. Results across all files are summarized in `target/native-validation/steps/summary.json`.
+Each file writes its output to `target/native-validation/steps-<name>`, deleting its copied executable when finished. Results and `findings` counts across all files are summarized in `target/native-validation/steps/summary.json`, printing per-file `error`, `allowed`, and `note` totals plus staleness checks for `*` exemptions at the end.
 
 Arguments for `ui-steps.mjs`:
 
 | Argument | Purpose |
 | --- | --- |
-| `--release`, `--executable`, `--probe`, `--language`, `--theme` | Forwarded to each `ui-shots.mjs` invocation |
+| `--release`, `--executable`, `--probe`, `--language`, `--theme`, `--no-audit`, `--audit-report-only` | Forwarded to each `ui-shots.mjs` invocation |
 | `--list` | List step files and their descriptions without running them |
 | `--skip-recordings` | Skip step files containing `record` steps and mark them as skipped; used in nightly runs |
 | `--parity-tolerance N` | Allow per-channel pixel differences up to N in parity runs |

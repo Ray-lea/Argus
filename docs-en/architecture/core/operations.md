@@ -11,6 +11,7 @@ Failures are returned as unlocalized structured `ActionError` values and transla
 - End a process or process tree
 - Set priority
 - Set I/O priority (`ProcessIoPriority`, very low, low, and normal only) and memory priority (`ProcessMemoryPriority`)
+- Set CPU sets (`SetProcessDefaultCpuSets`) on hybrid processors: all cores, P-cores only, or E-cores only; unavailable on other processors, and combinations set by other programs (`Custom`) cannot be set
 - Toggle efficiency mode (EcoQoS plus low priority, matching Windows Task Manager)
 - Suspend and resume a process (calling `NtSuspendProcess` / `NtResumeProcess` once and waiting up to 250 ms to confirm thread state)
 

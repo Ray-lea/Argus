@@ -15,6 +15,7 @@ pub mod collation;
 pub mod columns;
 pub mod disk_health_sheet;
 pub mod events;
+pub mod featured;
 pub mod fonts;
 pub mod gpu_usage;
 pub mod heat;

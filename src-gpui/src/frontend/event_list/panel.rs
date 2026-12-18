@@ -6,12 +6,11 @@ use gpui_kit::base::SelectableText;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 impl Desktop {
-    pub(in crate::frontend) fn selected_event(&self) -> Option<&Arc<EventRecord>> {
-        let key = self.process.selected.get(&Page::Events)?;
+    pub(in crate::frontend) fn event_for_key(&self, key: &str) -> Option<&Arc<EventRecord>> {
         self.process
             .rows
             .iter()
-            .find(|row| &row.key == key)?
+            .find(|row| row.key == key)?
             .event_info()
     }
 
@@ -23,7 +22,9 @@ impl Desktop {
         let p = self.nav.palette;
         // Keep the outgoing record only for the lifetime of the pane. Switching
         // to the overview as soon as the selection clears would flash it on exit.
-        let selected = self.selected_event();
+        let selected = self
+            .details_target()
+            .and_then(|key| self.event_for_key(key));
         let closing = selected.is_none() && self.details_panel().mode != DetailsMode::Open;
         let last = window.use_keyed_state("event-pane-record", cx, |_, _| None::<Arc<EventRecord>>);
         if !closing {

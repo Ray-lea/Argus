@@ -1,25 +1,11 @@
-// The local patches of vendored GPUI, as diffs against the packages they were
-// taken from. The local branch `vendor-upstream` holds the published packages
-// of each upstream version, laid out as vendor/ is and without the files the
-// snapshots leave out (scripts/lib/vendor-patches.mjs), so that
-// `git diff vendor-upstream -- vendor/` is the whole patch set.
+// Tracks and upgrades local patches under vendor/ against the `vendor-upstream`
+// branch. Workflow and subcommand details: docs/development/gpui/vendor.md.
 //
 //   node scripts/vendor-patches.mjs init [--force]
 //   node scripts/vendor-patches.mjs stat [--rev <commit>] [--upstream <ref>] [--limit N] [--json] [<path>…]
 //   node scripts/vendor-patches.mjs diff [--rev <commit>] [--upstream <ref>] [<git diff option>…] [<path>…]
 //   node scripts/vendor-patches.mjs import <version>
 //   node scripts/vendor-patches.mjs upgrade <version>
-//
-// `init` creates the branch from the versions vendor/ is at, `import` adds a
-// version on top of it. `stat` lists the added and removed lines of every
-// vendored file against the upstream version the files are at (by their
-// manifests), `diff` prints the patches; both compare the working tree, or
-// <commit> with --rev. Paths are relative to vendor/ or to the repository.
-// `upgrade` imports <version> and merges the patches into it in the working
-// tree: files without patches take the new upstream file, patched files are
-// merged three ways, and what needs a decision is listed. The packages come
-// from Cargo's registry cache; a version not there is fetched with
-// `cargo fetch` in a temporary project.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";

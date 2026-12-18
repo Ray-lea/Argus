@@ -75,12 +75,11 @@ pub(super) fn canonicalize_v6_minute_proc(mp: V6MinuteProcess) -> V6MinuteProces
         (Some(r), Some(w)) => r + w,
         _ => 0.0,
     };
-    let same_rw_window = t.read.is_some()
-        && t.write.is_some()
+    let disk_explicit = if let (Some(orig_r), Some(orig_w)) = (mp.totals.read, mp.totals.write)
         && t.disk_ms == mp.read_ms
-        && t.disk_ms == mp.write_ms;
-    let disk_explicit = if same_rw_window {
-        let orig_expected = mp.totals.read.unwrap_or(0.0) + mp.totals.write.unwrap_or(0.0);
+        && t.disk_ms == mp.write_ms
+    {
+        let orig_expected = orig_r + orig_w;
         let sum_exceeds_bound = if t.disk_ms > 0 {
             let df = t.disk_ms as f64;
             let disk_bps = mp.totals.disk / df;

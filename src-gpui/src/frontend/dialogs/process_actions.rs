@@ -92,6 +92,7 @@ impl Desktop {
             "priority" => "set_priority",
             "ioPriority" => "set_io_priority",
             "memoryPriority" => "set_memory_priority",
+            "cpuSets" => "set_cpu_sets",
             "suspend" => "set_suspended",
             _ => "set_efficiency_mode",
         };
@@ -301,7 +302,7 @@ impl Desktop {
                     )
                 }
             }
-            "ioPriority" | "memoryPriority" => {
+            "ioPriority" | "memoryPriority" | "cpuSets" => {
                 let wanted = batch
                     .priority
                     .as_ref()

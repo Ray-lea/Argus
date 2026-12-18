@@ -288,6 +288,22 @@ thread_local! {
         const { RefCell::new(std::collections::VecDeque::new()) };
 }
 
+pub(super) fn retained_sparks() -> argus_core::diagnostics::memory::Estimate {
+    let mut size = argus_core::diagnostics::memory::Estimate::default();
+    for cache in [&SPARKS, &DOTS] {
+        cache.with_borrow(|images| {
+            size.count += images.len();
+            size.bytes += images.capacity() * size_of::<(u64, Arc<RenderImage>)>()
+                + images
+                    .iter()
+                    .filter_map(|(_, i)| i.as_bytes(0))
+                    .map(<[u8]>::len)
+                    .sum::<usize>();
+        });
+    }
+    size
+}
+
 pub(super) fn release_sparks(window: &mut Window) {
     for (_, image) in SPARKS.with_borrow_mut(std::mem::take) {
         let _ = window.drop_image(image);

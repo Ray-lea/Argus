@@ -5,12 +5,13 @@
 use super::*;
 use argus_core::hardware::disk_details::{
     DiskCounter, DiskDetails, DiskQuery, DiskQueryState, DiskQueryStatus, NvmeHealth, SmartHealth,
+    UsbSpeed,
 };
 use argus_view_logic::disk_health_sheet::{
     Arrangement, Attribute, CELL_GAP, Condition, GROUP_GAP, IdentityText, SPLIT_ROWS, SPLIT_TABLES,
-    Sheet, arrange, assess, assess_legacy, ata_name, ata_standard, attributes, counter, grouped,
-    grouped_known, identity_text, interface, link, missing, raw_bytes, reason_list, sata_link,
-    sector, source, temperature_condition, time_of_day, udma_link,
+    Sheet, arrange, assess, assess_legacy, ata_name, ata_standard, attributes, band_rows, counter,
+    grouped, grouped_known, identity_text, interface, link, missing, raw_bytes, reason_list,
+    sata_link, sector, source, temperature_condition, time_of_day, udma_link, usb_link,
 };
 use widgets::ButtonExt as _;
 mod legacy;
@@ -263,6 +264,7 @@ impl Desktop {
             } else {
                 failure(DiskQuery::Service)
                     .or_else(|| failure(DiskQuery::SmartAccess))
+                    .or_else(|| failure(DiskQuery::UsbBridgeIdentity))
                     .or_else(|| failure(DiskQuery::AtaAttributes))
                     .or_else(|| failure(DiskQuery::ScsiHealth))
                     .or_else(|| failure(DiskQuery::FailurePrediction))
@@ -290,9 +292,14 @@ impl Desktop {
         cards.push(self.disk_device(details, index, width, window, cx));
         if let Some(health) = &details.nvme_health {
             let body = self.disk_attributes(health, width, window, cx);
+            let source = if health.scope == "bridge" {
+                "performance.disk.smartSourceBridge"
+            } else {
+                "performance.disk.smartSource"
+            };
             cards.push(self.card_with_control(
                 label("performance.disk.smart"),
-                Some(label("performance.disk.smartSource")),
+                Some(label(source)),
                 self.disk_raw_switch(cx),
                 body,
             ));
@@ -779,6 +786,43 @@ impl Desktop {
         } {
             link_rows.push((label("performance.disk.transfer"), plain(transfer)));
         }
+        if details.pcie_link.as_ref().is_some_and(|link| link.tunneled) {
+            link_rows.push((
+                label("performance.disk.tunnel"),
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child("Thunderbolt / USB4")
+                    .child(
+                        div()
+                            .text_color(p.muted)
+                            .child(label("performance.disk.tunnelHint")),
+                    )
+                    .into_any_element(),
+            ));
+        }
+        if let Some(usb) = details.usb_link {
+            let hint = usb.slower_than_capable().then(|| {
+                div()
+                    .text_color(p.muted)
+                    .child(label(if usb.speed == UsbSpeed::Super {
+                        "performance.disk.usbSlowerPlus"
+                    } else {
+                        "performance.disk.usbSlower"
+                    }))
+            });
+            link_rows.push((
+                label("performance.disk.usbLink"),
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1()
+                    .child(usb_link(usb))
+                    .children(hint)
+                    .into_any_element(),
+            ));
+        }
         if let Some(version) = nvme.and_then(|nvme| nvme.version) {
             let (major, minor, tertiary) = (version.major, version.minor, version.tertiary);
             link_rows.push((
@@ -1101,10 +1145,8 @@ impl Desktop {
                 .flex_col()
                 .gap(px(20.))
                 .children(groups.iter().map(|(title, list)| {
-                    // No table of a single row while another has several.
-                    let tables = sheet.tables.min(list.len().div_ceil(2)).max(1);
                     let mut lanes = list
-                        .chunks(list.len().div_ceil(tables).max(1))
+                        .chunks(band_rows(list.len(), sheet.tables))
                         .enumerate()
                         .map(|(index, rows)| {
                             self.table_lane(&sheet)

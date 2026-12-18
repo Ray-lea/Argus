@@ -16,8 +16,8 @@ pub struct EventFilter<'a> {
     pub crashes: bool,
     /// Only the two named levels; critical is a separate level in the list.
     pub errors_and_warnings: bool,
-    /// The search, folded (`search_fold::fold`); empty for none.
-    pub query: &'a str,
+    /// Folded alternatives from `search_fold::Query::terms`; empty for none.
+    pub terms: &'a [String],
 }
 
 impl EventFilter<'_> {
@@ -33,13 +33,14 @@ impl EventFilter<'_> {
         {
             return false;
         }
-        let query = self.query;
-        query.is_empty()
-            || query.parse::<u32>().is_ok_and(|id| record.event_id == id)
-            || record
-                .search_text
-                .get_or_init(|| search_text(record))
-                .contains(query)
+        self.terms.is_empty()
+            || self.terms.iter().any(|term| {
+                term.parse::<u32>().is_ok_and(|id| record.event_id == id)
+                    || record
+                        .search_text
+                        .get_or_init(|| search_text(record))
+                        .contains(term)
+            })
     }
 }
 
@@ -191,9 +192,9 @@ mod tests {
         );
         event.message = "Faulting application name: Contoso.exe".into();
         let found = |event: &EventRecord, query: &str| {
-            let query = fold(query);
+            let query = crate::search_fold::Query::parse(query);
             EventFilter {
-                query: &query,
+                terms: query.terms(),
                 ..EventFilter::default()
             }
             .shows(event)
@@ -201,6 +202,9 @@ mod tests {
         assert!(found(&event, "application error"));
         assert!(found(&event, "CONTOSO"));
         assert!(found(&event, "1000"));
+        assert!(found(&event, "fabrikam | 1000"));
+        assert!(found(&event, "  |  "));
+        assert!(!found(&event, "fabrikam | 100"));
         // A number finds an event ID whole, not a part of one.
         assert!(!found(&event, "100"));
         assert!(!found(&event, "fabrikam"));

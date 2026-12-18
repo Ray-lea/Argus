@@ -35,6 +35,7 @@ pub(in crate::frontend) enum ModalKind {
     Inspector,
     Columns,
     Visibility,
+    Featured,
     Note,
     Update,
     License,
@@ -69,6 +70,7 @@ impl ModalKind {
             "inspector" => Some(Self::Inspector),
             "columns" => Some(Self::Columns),
             "visibility" => Some(Self::Visibility),
+            "featured" => Some(Self::Featured),
             "note" => Some(Self::Note),
             "update" => Some(Self::Update),
             "license" => Some(Self::License),
@@ -104,6 +106,7 @@ impl ModalKind {
             Self::Inspector => "inspector",
             Self::Columns => "columns",
             Self::Visibility => "visibility",
+            Self::Featured => "featured",
             Self::Note => "note",
             Self::Update => "update",
             Self::License => "license",
@@ -272,7 +275,10 @@ impl Desktop {
             }
         });
         modal.shell = window.focused(cx);
-        if !matches!(modal.kind, ModalKind::Task | ModalKind::Note) {
+        if !matches!(
+            modal.kind,
+            ModalKind::Task | ModalKind::Note | ModalKind::Featured
+        ) {
             primary.focus(window, cx);
         }
         self.overlay.modal = Some(modal);
@@ -844,7 +850,7 @@ impl Desktop {
         (!pose.settled).then_some(pose.value)
     }
 
-    /// A dialog's title in the display face (`.dialog-title`).
+    /// A dialog's title in `theme::display_font()`.
     pub(in crate::frontend) fn dialog_title(&self, title: impl Into<SharedString>) -> Div {
         div()
             .font_family(theme::display_font())
@@ -854,7 +860,7 @@ impl Desktop {
             .child(title.into())
     }
 
-    /// The footer strip (`.dialog-footer`): a top border on the layer colour.
+    /// The dialog footer strip: a top `Palette::stroke` border on `Palette::layer`.
     pub(in crate::frontend) fn dialog_footer(&self) -> Div {
         div()
             .flex()
@@ -962,6 +968,10 @@ impl Desktop {
             ModalKind::Visibility => {
                 let dialog = self.surface(dialog, id, 580., 16., window, cx);
                 self.visibility_dialog(dialog, &modal, window, cx)
+            }
+            ModalKind::Featured => {
+                let dialog = self.surface(dialog, id, 640., 16., window, cx);
+                self.featured_dialog(dialog, &modal, window, cx)
             }
             ModalKind::Fonts => {
                 let dialog = self.surface(dialog, id, 640., 16., window, cx);

@@ -33,7 +33,7 @@ When cross-compiling for another architecture, `build.mjs` outputs to `target/<t
 
 ## Application Resources and Icons
 
-GPUI provides the application's Windows manifest, declaring standard privileges, PerMonitorV2 DPI awareness, and Common Controls. The application build script embeds icons and version resources.
+GPUI provides the application's Windows manifest, declaring standard privileges, PerMonitorV2 DPI awareness, and Common Controls. The application build script embeds icons and version resources; the Task Manager launcher and recovery helpers embed version resources only, and `argus-launcher.exe` used for administrator startup is a copy of that launcher.
 
 The main executable does not rely on Common Controls 6 from the manifest to start. The installer runs a copy of the main executable (`argus-version.exe`) from a temporary directory to compare versions, and on some machines that process loads `comctl32.dll` 5.82 from `System32`. Importing a function missing from 5.82 causes the executable to fail at startup with a missing entry point error.
 
@@ -60,27 +60,39 @@ This notification must be sent by a process matching File Explorer's bitness; se
 
 The development profile compiles dependencies, `argus`, `argus-view-logic`, and `argus-core` with `opt-level = 2` to maintain table scrolling and sampling performance. Project crates retain line tables for backtraces.
 
-`cargo test` inherits the development profile, except `argus-view-logic` tests compile at `opt-level = 0`.
+`cargo test` inherits the development profile, compiling `argus`, `argus-core`, and `argus-view-logic` at `opt-level = 0` under the test profile while third-party dependencies still use the development profile. Running a development instance uses the binary produced by `cargo build -p argus --bin argus`.
 
 DirectX shaders in development builds enable optimization while retaining debug info. Performance comparisons use release builds with consistent window size, visual settings, and display conditions.
 
 ## UI Logic Compile Times
 
-UI logic that does not depend on GPUI lives in `argus-view-logic` (see [Native UI](../architecture/frontend.md)), so its tests do not go through the UI crate.
-
-The following timings measure incremental compilation after editing a single function body under the development profile (i5-13500HX, with concurrent builds on the machine):
-
-- **Test compilation**: When the function is in `argus-view-logic`, `cargo test -p argus-view-logic --lib --no-run` takes about 4 seconds. The same change in the UI crate takes about 22 seconds with `cargo test -p argus --lib --no-run` (measured across 4 alternating pairs).
-- **Development build**: When the function is in `argus-view-logic`, `cargo build -p argus` takes about 15 seconds, reusing almost all incremental state in the UI crate; the same change in the UI crate takes about 68 seconds.
-
-Building `argus-view-logic` standalone compiles dependencies with its own feature set once (about 2 minutes initially), then reuses that cache.
+UI logic that does not depend on GPUI lives in `argus-view-logic` (see [Native UI](../architecture/frontend.md)), so its tests do not go through the UI crate. Editing a single function body under the development profile (i5-13500HX) cuts test compilation from about 22 seconds (`argus`) to about 4 seconds (`argus-view-logic`) and development builds from about 68 seconds to about 15 seconds; building `argus-view-logic`'s standalone dependency set takes about 2 minutes the first time and is reused thereafter.
 
 ## Build Directory and Cache
 
 The development script launches copies from `target/native-dev/runs` so the compiler can continue updating build outputs. Project checks use a separate `target/rust-analyzer` directory.
 
 > [!IMPORTANT]
-> Changing the linker, `RUSTFLAGS`, or toolchain invalidates the dependency cache and triggers a full recompile.
+> Changing the linker, `RUSTFLAGS`, or toolchain triggers a dependency recompile.
+
+## Reclaiming Stale Cache
+
+`node scripts/build-cache.mjs` previews reclaimable build units and byte totals across target directories. Pass `--apply` to delete them, and `--profile` to restrict cleanup to a single directory.
+
+| Profile | Directory | Default budget |
+| --- | --- | ---: |
+| `debug` | `target/debug` | 40 GiB |
+| `check` | `target/rust-analyzer/debug` | 48 GiB |
+| `quick` | `target/quick` | 12 GiB |
+| `release` | `target/release` | 16 GiB |
+
+When a local `pnpm verify` run includes Rust tests and all checks pass, or after removing a worktree via the script, a low-priority background cleanup triggers at most once per day per checkout directory. CI and sessions with custom Cargo output-directory environment variables skip automatic cleanup. To disable automatic cleanup or adjust per-profile budgets, see [Environment Variables](environment.md#build-and-release).
+
+The script compiles a scanner tool with `rustc` in a temporary directory, scanning recognizable build units and incremental caches in the Cargo 1.100 layout. Candidates include dependency versions removed from the lockfile, older compiler outputs untouched for at least 7 days, and incremental caches beyond the 3 most recent copies per crate name. In-use dependencies matching the most recently written compiler, build-script incremental caches, and files modified within the last 24 hours are always retained.
+
+Candidates untouched for 14 days are reclaimed automatically. When a directory exceeds its budget, remaining candidates are also reclaimed oldest-write-first. Budgets act as soft caps measured by file length; hard links and similar filesystem features affect actual freed disk space. Switching back to an older branch or toolchain may require recompiling reclaimed units.
+
+Directories currently in use or missing Cargo markers or lockfiles are skipped. Cleanup acquires Cargo's file lock per directory, re-verifies candidates, and removes only directories whose contents have not changed. Because editors may continue loading proc-macros after compilation finishes, entire build units containing executables or dynamic libraries are preserved. Worktrees, development instance copies, and top-level binaries or packaging artifacts in profile directories are all preserved.
 
 ## Quick Builds
 
@@ -92,9 +104,7 @@ The `quick` profile inherits from the release profile: no debug assertions, and 
 
 Release builds re-run LTO across the entire dependency graph after any change, which accounts for nearly all rebuild time; `quick` skips this step.
 
-After editing a single UI source file, `quick` rebuilds in about 1 minute 40 seconds, compared to about 7 minutes 30 seconds for a release build. Clean builds take about 8.5 minutes and 16 minutes respectively (i5-13500HX, running at below-normal priority under concurrent machine load).
-
-Thin LTO still required 3–4 minutes per rebuild and was therefore not adopted.
+After editing a single UI source file (i5-13500HX), `quick` rebuilds in about 1 minute 40 seconds versus about 7 minutes 30 seconds for a release build (thin LTO still took 3–4 minutes and was not adopted); clean builds take about 8.5 minutes and 16 minutes respectively.
 
 ### When to Use Quick Builds
 
@@ -121,10 +131,6 @@ Subcommands of `node scripts/worktree.mjs`:
 
 Worktrees live inside the repository directory and inherit its rustup override. Without `--branch`, the worktree checks out the specified commit (default `HEAD`).
 
-`--seed quick` (or `debug`, `release`) copies precompiled dependencies for that profile from the main workspace. The first build in the new worktree only needs to recompile workspace crates, vendored GPUI, and the UI component library depending on it.
+`--seed quick` (or `debug`, `release`) filters precompiled registry and Git dependencies from the main workspace by package names present in the new worktree's `Cargo.lock`. File timestamps are preserved during copying, and the two worktrees write to independent copies thereafter. Workspace crates, vendored GPUI, and incremental caches are left for the new worktree to generate, and UI component crates depending on local packages also recompile.
 
-Under the `quick` profile, seeding copies about 3.4 GB in a dozen seconds, cutting the first build from about 8.5 minutes to about 3 minutes 20 seconds (i5-13500HX, running at below-normal priority under concurrent machine load).
-
-## Dependencies and Version Numbers
-
-After changing dependencies, run `node scripts/notices.mjs`. Version numbers are modified exclusively by `pnpm release`.
+Under the `quick` profile, seeding copies about 3.4 GB and cuts the first build from about 8.5 minutes to about 3 minutes 20 seconds (i5-13500HX).
