@@ -38,6 +38,7 @@ pub(in crate::frontend) enum Answer {
     HistoryUsage,
     HistoryRange,
     HistoryDays,
+    HistoryTraffic,
     HistoryPoints,
     HistoryEvents,
     HistoryChannels,
@@ -61,7 +62,7 @@ pub(in crate::frontend) enum Answer {
 }
 
 /// The answers without a parameter, each with its name.
-const NAMED: [(Answer, &str); 27] = [
+const NAMED: [(Answer, &str); 28] = [
     (Answer::Inspector, "inspector"),
     (Answer::Settings, "settings"),
     (Answer::Info, "info"),
@@ -81,6 +82,7 @@ const NAMED: [(Answer, &str); 27] = [
     (Answer::HistoryUsage, "historyUsage"),
     (Answer::HistoryRange, "historyRange"),
     (Answer::HistoryDays, "historyDays"),
+    (Answer::HistoryTraffic, "historyTraffic"),
     (Answer::HistoryPoints, "historyPoints"),
     (Answer::HistoryEvents, "historyEvents"),
     (Answer::HistoryChannels, "historyChannels"),

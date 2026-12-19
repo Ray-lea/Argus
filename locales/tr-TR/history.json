@@ -410,5 +410,23 @@
     "full": "Geçmiş kaydedilmiyor: geçmiş klasörünün bulunduğu sürücü dolu.",
     "other": "Geçmiş kaydedilmiyor: geçmiş klasörüne yazılamadı. Ayrıntılar için tanılama günlüğüne bakın.",
     "locate": "Konumu değiştir"
+  },
+  "traffic": {
+    "title": "Günlük trafik",
+    "date": "Tarih",
+    "upload": "Yükleme",
+    "download": "İndirme",
+    "total": "Toplam",
+    "error": "Günlük trafik kayıtları okunamadı.",
+    "lastYear": "Geçen yıl",
+    "all": "Fiziksel bağdaştırıcılar",
+    "legacy": "Eski kayıtlar yalnızca toplam içerir. Bağdaştırıcı bazında kayıt bu sürümle başlar.",
+    "thisMonth": "Bu ay",
+    "year": "{year}",
+    "month": "{month}",
+    "noApps": "Bu gün için uygulama kaydı yok",
+    "appUsage": "Uygulama trafiği",
+    "allCards": "Tüm bağdaştırıcılar",
+    "historical": "Geçmiş hızlardan, sanal bağdaştırıcıları içerebilir"
   }
 }

@@ -492,6 +492,8 @@ impl LiveSamples {
 
 #[derive(Clone, Default)]
 pub(in crate::history) struct Live {
+    pub(in crate::history) traffic: Option<Arc<traffic::Partition>>,
+    pub(in crate::history) pending_traffic: Vec<Arc<traffic::Partition>>,
     pub(in crate::history) measurement: Measurement,
     pub(in crate::history) open_day: Option<i64>,
     pub(in crate::history) evicted: bool,

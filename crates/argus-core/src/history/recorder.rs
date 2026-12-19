@@ -192,6 +192,7 @@ pub struct HistoryRecorder {
     window: Window,
     pub(super) catalog: Catalog,
     live: Live,
+    traffic: traffic::Ledger,
     shared: SharedLive,
     boot: Option<i64>,
     clock_is_live: bool,
@@ -304,6 +305,7 @@ impl HistoryRecorder {
         Self {
             shared,
             live: Live::default(),
+            traffic: traffic::Ledger::default(),
             catalog: Catalog::default(),
             boot: None,
             clock_is_live: false,
@@ -331,6 +333,7 @@ impl HistoryRecorder {
         }
         self.window = Window::default();
         self.boot = None;
+        self.traffic = traffic::Ledger::default();
         self.live = Live::default();
         self.catalog = Catalog::default();
         self.shared.store(Arc::default());
@@ -416,6 +419,12 @@ impl HistoryRecorder {
             .is_some_and(|p| p.ts.div_euclid(DAY_MS) != slot.div_euclid(DAY_MS))
         {
             self.catalog = Catalog::default();
+        }
+        if self.file.is_some() {
+            self.traffic
+                .record(&self.dir, s.timestamp, &s.hardware.nics);
+            self.live.traffic = self.traffic.current();
+            self.live.pending_traffic.clone_from(&self.traffic.pending);
         }
         let values = readings(&mut self.catalog, s, self.recording.groups);
         self.tell_adapters(s);
@@ -676,6 +685,7 @@ impl HistoryRecorder {
             return;
         }
         self.stopped = true;
+        self.traffic.flush(&self.dir);
         let ts = if self.clock_is_live {
             unix_ms()
         } else {

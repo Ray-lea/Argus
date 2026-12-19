@@ -427,6 +427,7 @@ pub(in crate::frontend) struct HistoryState {
     pub(super) toast: Option<(String, Instant)>,
     /// The range picker, while it is open.
     pub(super) picker: Option<super::picker::Picker>,
+    pub(super) traffic: Option<super::traffic::View>,
     /// The reading chooser, while it is open.
     pub(super) chooser: Option<super::chooser::Chooser>,
     /// While the window glides with the clock: where the curves' textures
@@ -465,6 +466,8 @@ pub(in crate::frontend) struct HistoryState {
     pub(super) folded: std::collections::HashSet<String>,
     /// A lane dragged by its grip, and the lanes gliding aside (`LANES`).
     pub(super) lanes_order: crate::frontend::reorder::Reorder,
+    /// Keep the measured tab width and horizontal offset while the calendar is open.
+    pub(super) tabs_scroll: gpui_kit::gpui::ScrollHandle,
     /// The lanes that do not fit the card scroll there.
     pub(super) lanes_scroll: gpui_kit::gpui::ScrollHandle,
     /// Scroll handle of the virtualized history process table.
@@ -756,6 +759,7 @@ impl Default for HistoryState {
             first: None,
             toast: None,
             picker: None,
+            traffic: None,
             chooser: None,
             flow_windows: None,
             glides: Vec::new(),
@@ -775,6 +779,7 @@ impl Default for HistoryState {
             kinds: Kinds::default(),
             folded: Default::default(),
             lanes_order: Default::default(),
+            tabs_scroll: gpui_kit::gpui::ScrollHandle::new(),
             lanes_scroll: gpui_kit::gpui::ScrollHandle::new(),
             table_scroll,
             table_cache: None,

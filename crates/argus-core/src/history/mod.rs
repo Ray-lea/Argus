@@ -76,6 +76,7 @@ mod recorder;
 mod series;
 mod summaries;
 mod table;
+mod traffic;
 mod usage;
 mod v5;
 /// The observation of chosen programs. Its file lives in the history folder
@@ -92,6 +93,7 @@ pub use reading::{FrameProcess, HistoryFrame, ProgramCount, frame, range};
 pub use recorder::{HistoryRecorder, recent_memory, recent_size};
 pub use series::{Column, HistorySeries, SERIES_BUCKETS_MS, series};
 pub use table::{HistoryTable, TableProcess, TableSort, table, table_sorted};
+pub use traffic::{TrafficDay, daily_traffic, traffic_with_history};
 pub use usage::{Breakdown, HistoryEstimate, HistoryUsage, usage, usage_with};
 #[cfg(feature = "seal-breakdown")]
 #[doc(hidden)]

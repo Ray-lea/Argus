@@ -125,6 +125,7 @@ pub(in crate::frontend) struct Held {
     pub(in crate::frontend) history_usage: Heard<HistoryUsageView>,
     /// The range picker's hours: the days recorded, in buckets of an hour.
     pub(in crate::frontend) history_days: Heard<HistorySeries>,
+    pub(in crate::frontend) history_traffic: Heard<Vec<argus_core::history::TrafficDay>>,
     /// The range picker's events.
     pub(in crate::frontend) history_events: Heard<HistoryEvents>,
     /// A fixture's answers to the history page's own queries.
@@ -155,6 +156,7 @@ impl Held {
             rule_stats: Heard::NotYet,
             history_usage: Heard::NotYet,
             history_days: Heard::NotYet,
+            history_traffic: Heard::NotYet,
             history_events: Heard::NotYet,
             history_given: GivenHistory::default(),
             details: HashMap::new(),
@@ -226,6 +228,9 @@ impl Held {
             (Answer::HistoryDays, AppReply::Series(told)) => {
                 self.history_days = Heard::Told(told.clone());
             }
+            (Answer::HistoryTraffic, AppReply::HistoryTraffic(told)) => {
+                self.history_traffic = Heard::Told(told.clone());
+            }
             (Answer::HistoryEvents, AppReply::HistoryEvents(told)) => {
                 self.history_events = Heard::Told(told.clone());
             }
@@ -259,6 +264,7 @@ impl Held {
             Answer::RuleStats => self.rule_stats = Heard::NotYet,
             Answer::HistoryUsage => self.history_usage = Heard::NotYet,
             Answer::HistoryDays => self.history_days = Heard::NotYet,
+            Answer::HistoryTraffic => self.history_traffic = Heard::NotYet,
             Answer::HistoryEvents => self.history_events = Heard::NotYet,
             Answer::Details(key) => {
                 self.details.remove(key);
@@ -292,6 +298,7 @@ impl Held {
             Answer::RuleStats => self.rule_stats.came(),
             Answer::HistoryUsage => self.history_usage.came(),
             Answer::HistoryDays => self.history_days.came(),
+            Answer::HistoryTraffic => self.history_traffic.came(),
             Answer::HistoryEvents => self.history_events.came(),
             Answer::HistoryPoints => given.points.is_some(),
             Answer::HistoryChannels => given.channels.is_some(),

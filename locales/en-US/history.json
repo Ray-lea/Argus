@@ -410,5 +410,23 @@
     "full": "History is not being saved: the drive of the history folder is full.",
     "other": "History is not being saved: writing to the history folder failed. See the diagnostic log for details.",
     "locate": "Change location"
+  },
+  "traffic": {
+    "title": "Daily traffic",
+    "date": "Date",
+    "upload": "Upload",
+    "download": "Download",
+    "total": "Total",
+    "error": "Could not read daily traffic records.",
+    "lastYear": "Last year",
+    "all": "All physical adapters",
+    "legacy": "Older records contain totals only. Per-adapter usage starts with this version.",
+    "thisMonth": "This month",
+    "year": "{year}",
+    "month": "{month}",
+    "noApps": "No app usage recorded for this day",
+    "appUsage": "App usage",
+    "allCards": "All adapters",
+    "historical": "From past rates, may include virtual adapters"
   }
 }

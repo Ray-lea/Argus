@@ -416,5 +416,23 @@
     "full": "L’historique n’est pas enregistré : le lecteur du dossier de l’historique est plein.",
     "other": "L’historique n’est pas enregistré : l’écriture dans le dossier de l’historique a échoué. Consultez le journal de diagnostic pour en savoir plus.",
     "locate": "Modifier l’emplacement"
+  },
+  "traffic": {
+    "title": "Trafic par jour",
+    "date": "Date",
+    "upload": "Envoi",
+    "download": "Réception",
+    "total": "Total",
+    "error": "Impossible de lire le trafic quotidien.",
+    "lastYear": "Il y a un an",
+    "all": "Cartes physiques",
+    "legacy": "Les anciens relevés ne contiennent que les totaux. Le détail par carte commence avec cette version.",
+    "thisMonth": "Ce mois",
+    "year": "{year}",
+    "month": "{month}",
+    "noApps": "Aucun trafic par application enregistré ce jour",
+    "appUsage": "Trafic par application",
+    "allCards": "Toutes les cartes",
+    "historical": "D’après les débits enregistrés, cartes virtuelles possibles"
   }
 }
