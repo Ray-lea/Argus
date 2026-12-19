@@ -103,7 +103,18 @@ pub(super) struct Frames {
     changes: VecDeque<(u64, Damage)>,
     /// What changed since a frame last reached the screen.
     pub(super) unpresented: Damage,
+    /// Flips still to report the whole window (`showing_again`).
+    whole_flips: u8,
 }
+
+/// How many flips report the whole window after the swap chain shows the
+/// window again. DWM composes the screen into buffers of its own and redraws
+/// in each only what was reported changed; after a chart tree, an overlay or
+/// another chain showed the window, those that have not been redrawn whole
+/// still hold that earlier picture there. Reporting only dirty rectangles
+/// flashed, for a refresh, rows from before an expansion or a pane's values
+/// from before a scroll, on screen though in no window capture.
+const WHOLE_FLIPS_AFTER_SHOWING_AGAIN: u8 = 4;
 
 impl Frames {
     pub(super) fn new(count: usize) -> Self {
@@ -112,7 +123,19 @@ impl Frames {
             buffers: vec![None; count].into_boxed_slice(),
             changes: VecDeque::new(),
             unpresented: Damage::Full,
+            whole_flips: 0,
         }
+    }
+
+    /// The swap chain shows the window again after something else did:
+    /// the next flips report the whole window.
+    pub(super) fn showing_again(&mut self) {
+        self.whole_flips = WHOLE_FLIPS_AFTER_SHOWING_AGAIN;
+    }
+
+    /// Whether the next flip may report only what changed.
+    pub(super) fn reports_dirty_rects(&self) -> bool {
+        self.whole_flips == 0
     }
 
     /// What the back buffer lacks of the last drawn frame.
@@ -155,6 +178,7 @@ impl Frames {
     /// The swap chain presented its back buffer and returns the next one.
     pub(super) fn flipped(&mut self) {
         self.buffers.rotate_left(1);
+        self.whole_flips = self.whole_flips.saturating_sub(1);
     }
 
     pub(super) fn forget(&mut self) {

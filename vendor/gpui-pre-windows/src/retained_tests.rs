@@ -1,8 +1,29 @@
 use super::{
-    independent_sprite_regions, merge_damage, split_batches, subtract_rect, suffix_damage,
+    Frames, independent_sprite_regions, merge_damage, split_batches, subtract_rect,
+    suffix_damage,
 };
 use gpui::{Bounds, ContentMask, PrimitiveBatch, Quad, ScaledPixels, Scene, point, size};
 use windows::Win32::Foundation::RECT;
+
+#[test]
+fn showing_the_swap_chain_again_reports_whole_windows_for_a_few_flips() {
+    let mut frames = Frames::new(3);
+    assert!(frames.reports_dirty_rects());
+    frames.showing_again();
+    let mut whole = 0;
+    while !frames.reports_dirty_rects() {
+        frames.flipped();
+        whole += 1;
+        assert!(whole <= 8, "dirty rectangles resume");
+    }
+    // DWM keeps two or three buffers of its own; each is redrawn whole.
+    assert!(whole >= 3);
+    // A present that did not flip leaves the count unchanged.
+    frames.showing_again();
+    frames.presented();
+    frames.forget();
+    assert!(!frames.reports_dirty_rects());
+}
 
 #[test]
 fn full_depth_needs_enough_clipped_opaque_ink_above_the_background() {

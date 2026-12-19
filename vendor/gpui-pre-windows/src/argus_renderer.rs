@@ -6,6 +6,15 @@ use super::*;
 /// two; a device that stops responding is left to the device-lost path.
 const PRESENTED_FRAME_WAIT_MS: u32 = 50;
 
+/// `ARGUS_GPUI_FULL_PRESENT` flips every frame without dirty rectangles, so
+/// the compositor takes the whole buffer each time. A diagnostic: it tells
+/// whether a stale region on screen comes from how a driver or DWM applies
+/// partial presents. Frames are still drawn only where they changed.
+fn full_present_requested() -> bool {
+    static FULL: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *FULL.get_or_init(|| std::env::var_os("ARGUS_GPUI_FULL_PRESENT").is_some())
+}
+
 /// A full-window depth pass pays for itself only if later opaque rectangles
 /// can hide substantial work. The first background cannot cover earlier
 /// quads. Bound the potential savings by the clipped area of the rest,
@@ -231,6 +240,7 @@ impl DirectXRenderer {
         let present_parameters = |r: &DirectXResources| {
             r.present_dirty
                 .as_ref()
+                .filter(|_| !full_present_requested() && r.frames.reports_dirty_rects())
                 .map(|rects| DXGI_PRESENT_PARAMETERS {
                     DirtyRectsCount: rects.len() as u32,
                     pDirtyRects: rects.as_ptr() as *mut RECT,
@@ -544,6 +554,9 @@ impl DirectXRenderer {
             Ok(comp) => {
                 self.direct_composition = comp;
                 self.swapchain_bind_pending = false;
+                if let Some(r) = self.resources.as_mut() {
+                    r.frames.showing_again();
+                }
                 Ok(())
             }
             Err(error) => {
@@ -781,6 +794,9 @@ impl DirectXRenderer {
                     // the swap chain, as for other compositor failures above.
                     comp.charts.disable();
                     return Err(error.into());
+                }
+                if let Some(r) = self.resources.as_mut() {
+                    r.frames.showing_again();
                 }
                 comp.charts.deactivate();
                 if chart_composition::diagnostics() {

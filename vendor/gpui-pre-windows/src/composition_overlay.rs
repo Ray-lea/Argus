@@ -346,6 +346,9 @@ impl DirectXRenderer {
                 crate::ui_activity::commit(|| comp.comp_device.Commit())
             })?;
         }
+        if let Some(r) = self.resources.as_mut() {
+            r.frames.showing_again();
+        }
         if chart_composition::diagnostics() {
             println!("{{\"event\":\"gpu-composition-overlay\",\"active\":false}}");
         }

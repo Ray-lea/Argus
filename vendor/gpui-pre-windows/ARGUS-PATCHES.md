@@ -63,7 +63,14 @@ or a composition overlay, or a new device's chain is bound) waits, at most
 (`wait_for_presented_frame` in `src/argus_renderer.rs`): DWM shows a flip once
 its frame is drawn but applies a commit at its next composition, and showed
 the chain's previous flip, often seconds old, for a refresh in between.
-`gpu-chart-detached.drawnWaitUs` reports the wait.
+`gpu-chart-detached.drawnWaitUs` reports the wait. The next four flips after
+such a switch report the whole window (`Frames::showing_again` in
+`src/frame_damage.rs`): DWM composes the screen into buffers of its own and
+redraws in each only the reported regions, so with dirty rectangles alone a
+buffer not yet redrawn whole showed the picture from before the switch for a
+refresh, on screen though in no window capture (seen on an RTX 4080 SUPER at
+3840×2160). `ARGUS_GPUI_FULL_PRESENT` reports the whole window on every flip,
+to tell such a stale region apart.
 Stationary viewports resume chart composition at their settled offset.
 When the optional scroll texture runs out of memory, the completed frame is
 presented and a later scroll retries the allocation.
