@@ -46,6 +46,7 @@ pub(in crate::frontend) enum ModalKind {
     WhatsNew,
     Fonts,
     HideTray,
+    PortableCleanup,
 }
 
 impl ModalKind {
@@ -80,6 +81,7 @@ impl ModalKind {
             "whatsnew" => Some(Self::WhatsNew),
             "fonts" => Some(Self::Fonts),
             "hideTray" => Some(Self::HideTray),
+            "portableCleanup" => Some(Self::PortableCleanup),
             _ => None,
         }
     }
@@ -115,6 +117,7 @@ impl ModalKind {
             Self::WhatsNew => "whatsnew",
             Self::Fonts => "fonts",
             Self::HideTray => "hideTray",
+            Self::PortableCleanup => "portableCleanup",
         }
     }
 
@@ -148,6 +151,9 @@ pub(in crate::frontend) struct Ask {
     pub label: String,
     pub danger: bool,
     pub then: Handler,
+    /// Optional secondary action shown at the leading side of the footer
+    /// (for example, opening the installer download page from a portable warning).
+    pub alt: Option<(String, Handler)>,
 }
 
 #[derive(Clone)]
@@ -973,6 +979,10 @@ impl Desktop {
             ModalKind::HideTray => {
                 let dialog = self.surface(dialog, id, 480., 16., window, cx);
                 self.hide_tray_dialog(dialog, &modal, cx)
+            }
+            ModalKind::PortableCleanup => {
+                let dialog = self.surface(dialog, id, 520., 16., window, cx);
+                self.portable_cleanup_dialog(dialog, &modal, window, cx)
             }
             _ => {
                 let dialog = self.surface(dialog, id, 420., 16., window, cx);

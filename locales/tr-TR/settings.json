@@ -60,6 +60,7 @@
     "autostart": {
       "title": "Windows'ta oturum açılınca başlat",
       "desc": "Sistem tepsisinde sessizce başlar.",
+      "portableNote": "Taşınabilir sürüm bu dosyanın yolunu başlangıca yazar; dosyayı taşımadan veya silmeden önce kapatın.",
       "error": "Başlangıç ayarı değiştirilemedi: {error}"
     },
     "startPage": {
@@ -216,6 +217,7 @@
     "install": {
       "title": "Ayrıcalıklı hizmet etkinleştirilsin mi?",
       "body": "Arka plan hizmeti Windows ile başlar ve geçerli Windows hesabının yeniden izin istemeden şunları yapmasını sağlar:\n· herhangi bir kullanıcının işlemlerini (kritik sistem işlemleri hariç) sonlandırma, askıya alma veya sürdürme ve önceliklerini, CPU çekirdeklerini ve verimlilik modlarını değiştirme;\n· güvenlik yazılımlarına ve Windows Update'e ait olanlar dahil herhangi bir Windows hizmetini başlatma, durdurma ve silme ve başlangıç türünü değiştirme;\n· herhangi bir IPv4 TCP bağlantısını kapatma ve her işlemin dosya kilitlerini, ağ trafiğini, disk okuma ve yazmalarını görme;\n· disk SMART ve çekirdek sensörü verilerini salt okunur olarak sorgulama.\n\nBu hesaptaki diğer programlar da bu hizmeti çağırabilir; bu kısmi yönetici hakları vermek anlamına gelir. Yalnızca kişisel hesabınıza yükleyin. Kurulum yönetici izni gerektirir ve Ayarlar'dan istediğiniz zaman kaldırılabilir.",
+      "portableWarning": "Windows kaldırma girdisi olmayan taşınabilir sürümü kullanıyorsunuz. Kurulum, Program Files\\Argus Privileged altında otomatik başlayan bir hizmet kaydeder; bu dosyayı silmeden önce hizmeti kaldırın veya Ayarlar'da “Sistem bileşenlerini temizle” seçeneğini kullanın. Günlük kullanım için yükleyici önerilir.",
       "action": "Yükle ve etkinleştir"
     },
     "uninstall": {
@@ -252,7 +254,8 @@
     "desc": "Ctrl+Shift+Esc ve diğer Görev Yöneticisi kısayollarının Argus'u açmasını sağlar.",
     "confirm": {
       "title": "Görev Yöneticisi değiştirilsin mi?",
-      "body": "Ctrl+Shift+Esc ve Görev Yöneticisi'ni açmanın diğer yolları Argus'u açacak. Değişiklik tüm bilgisayara uygulanır; diğer hesaplar yine Windows Görev Yöneticisi'ni açar. Açmak için yönetici izni gerekir. Argus başlatılamazsa yerleşik Görev Yöneticisi açılmaya çalışılır. Arayüz veya hizmet çalışamazsa değişikliğin geri alınabilmesi için bağımsız kurtarma aracını saklayın."
+      "body": "Ctrl+Shift+Esc ve Görev Yöneticisi'ni açmanın diğer yolları Argus'u açacak. Değişiklik tüm bilgisayara uygulanır; diğer hesaplar yine Windows Görev Yöneticisi'ni açar. Açmak için yönetici izni gerekir. Argus başlatılamazsa yerleşik Görev Yöneticisi açılmaya çalışılır. Arayüz veya hizmet çalışamazsa değişikliğin geri alınabilmesi için bağımsız kurtarma aracını saklayın.",
+      "portableWarning": "Windows kaldırma girdisi olmayan taşınabilir sürümü kullanıyorsunuz. Değiştirme etkinken bu dosyayı veya Argus Privileged klasörünü doğrudan silmeyin; aksi halde Görev Yöneticisi kısayolları açılmaz. Kaldırmadan önce Windows Görev Yöneticisi'ni geri yükleyin veya “Sistem bileşenlerini temizle” seçeneğini kullanın."
     },
     "enable": "Değiştirmeyi etkinleştir",
     "restore": "Windows Görev Yöneticisi'ni geri yükle",
@@ -666,7 +669,12 @@
     "preparing": "Sürücü hazırlanıyor. Gösterilirse yönetici istemini tamamlayın; ilk yükleme bir paket indirir.",
     "needService": "Önce ayrıcalıklı hizmeti yükleyin, ardından bunu etkinleştirin.",
     "driverUnavailable": "PawnIO sürücüsü kullanılamıyor veya erişilemiyor. Yeniden denetlemek, yeniden yüklemek veya başlatmak için “Sürücüyü onar” seçeneğine tıklayın.",
-    "moduleRejected": "PawnIO sensör modülünü reddetti. Resmi sürücüyü denetlemek veya güncellemek için “Sürücüyü onar” seçeneğine tıklayın."
+    "moduleRejected": "PawnIO sensör modülünü reddetti. Resmi sürücüyü denetlemek veya güncellemek için “Sürücüyü onar” seçeneğine tıklayın.",
+    "portableConfirm": {
+      "title": "Taşınabilir sürümde çekirdek sensörleri açılsın mı?",
+      "body": "Çekirdek sensörlerini açmak gerektiğinde paylaşılan sistem sürücüsü PawnIO'yu yükler. Diğer donanım izleyicileri de kullanabileceğinden anahtarı kapatmak veya taşınabilir dosyayı silmek PawnIO'yu kaldırmaz; artık gerekmiyorsa Windows Ayarlar → Uygulamalar'dan ayrı olarak kaldırın.",
+      "confirm": "Devam et"
+    }
   },
   "administrator": {
     "title": "Yönetici olarak çalıştır",
@@ -679,7 +687,12 @@
     "currentAdmin": "Geçerli işlem: yönetici",
     "currentStandard": "Geçerli işlem: standart izinler",
     "restart": "Argus geçişten sonra ayarları ve geçmişi koruyarak yeniden başlar.",
-    "afterOnboarding": "Yetkilendirdikten sonra kuruluma devam edin. Kurulum bittiğinde Argus seçilen izinlerle yeniden başlar."
+    "afterOnboarding": "Yetkilendirdikten sonra kuruluma devam edin. Kurulum bittiğinde Argus seçilen izinlerle yeniden başlar.",
+    "portableConfirm": {
+      "title": "Taşınabilir sürümde yönetici olarak çalıştırma açılsın mı?",
+      "body": "Bu seçenek Görev Zamanlayıcı'ya kalıcı bir görev kaydeder ve Program Files\\Argus Privileged altında korumalı bir kopya tutar. Taşınabilir sürümde kaldırma girdisi yoktur; bu dosyayı taşımadan veya silmeden önce kapatın ya da “Sistem bileşenlerini temizle” seçeneğini kullanın. Günlük kullanım için yükleyici önerilir.",
+      "confirm": "Yine de aç"
+    }
   },
   "appearance": {
     "scaleTitle": "Arayüz ölçeği",
@@ -787,5 +800,38 @@
   },
   "confirmEnd": {
     "title": "Görevi sonlandırmadan önce onayla"
+  },
+  "portable": {
+    "useInstaller": "Yükleyiciyi indir"
+  },
+  "portableCleanup": {
+    "title": "Taşınabilir sürümü kaldır",
+    "desc": "Tek dosyayı silmeden önce Görev Yöneticisi'ni geri yükleyin, ayrıcalıklı hizmeti kaldırın ve zamanlanmış görev ile başlangıç girdisini tek adımda temizleyin.",
+    "activeSummary": "Şu anda etkin: {items}. Arka plan hizmetlerinin kalmaması ve Görev Yöneticisi kısayollarının bozulmaması için dosyayı silmeden önce temizleyin.",
+    "cleanSummary": "Etkin sistem bileşeni yok. Argus'tan çıkıp dosyayı doğrudan silebilirsiniz.",
+    "open": "Sistem bileşenlerini temizle",
+    "dialogTitle": "Taşınabilir sistem bileşenlerini temizle",
+    "dialogLead": "Etkin sistem öğeleri güvenli sırayla geri yüklenip kaldırılır (gerekirse tek bir yönetici onayı istenir):",
+    "statusWillRestore": "Windows Görev Yöneticisi geri yüklenecek",
+    "statusWillUninstall": "Hizmet ve korumalı dosyalar durdurulup kaldırılacak",
+    "statusWillRemove": "Kaldırılacak",
+    "statusDeletePending": "Windows'un kaldırmayı tamamlaması bekleniyor",
+    "statusNotEnabled": "Etkin değil",
+    "statusChecking": "Denetleniyor…",
+    "pawnioNote": "Paylaşılan PawnIO sürücüsü burada kaldırılmaz; başka yazılım kullanmıyorsa Windows Ayarlar → Uygulamalar'dan ayrı olarak kaldırın.",
+    "openApps": "Uygulama ayarlarını aç",
+    "deleteData": "Ayarları, geçmişi ve tanılama günlüklerini de sil",
+    "deleteDataHint": "Bu hesabın yapılandırma ve geçmiş klasörlerini kalıcı olarak siler.",
+    "run": "Temizle",
+    "running": "Sistem bileşenleri temizleniyor; yönetici istemi görünürse onaylayın…",
+    "doneTitle": "Sistem bileşenleri temizlendi",
+    "doneBody": "Artık Argus'tan çıkıp taşınabilir dosyayı silebilirsiniz.",
+    "doneDeletePending": "Ayrıcalıklı hizmet kaldırılmak üzere işaretlendi; onu inceleyen programlar kapandığında veya Windows yeniden başladığında tamamen silinir. Artık çıkıp dosyayı silebilirsiniz.",
+    "doneCopyLocked": "Hizmet, zamanlanmış görev ve Görev Yöneticisi değiştirmesi kaldırıldı; çalışan korumalı kopya bir sonraki Windows yeniden başlatmasında silinecek. Artık çıkıp dosyayı silebilirsiniz.",
+    "doneDataLeft": "Bu veri klasörlerindeki bazı dosyalar hâlâ kullanımda; Argus'tan çıktıktan sonra el ile silebilirsiniz: {paths}",
+    "nothingToClean": "Temizlenecek sistem bileşeni yok. Çıkıp dosyayı doğrudan silebilirsiniz.",
+    "revealAndQuit": "Dosyayı göster ve çık",
+    "quitOnly": "Argus'tan çık",
+    "failed": "Temizleme başarısız oldu: {error}"
   }
 }

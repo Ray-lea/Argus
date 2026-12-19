@@ -286,6 +286,31 @@ impl Desktop {
             .element,
         );
         cards.push(self.community_links(content, window, cx));
+        if self.portable() {
+            cards.push(
+                self.setting_text(
+                    "portableCleanup",
+                    "TrashIcon",
+                    "settings.portableCleanup.title",
+                    "settings.portableCleanup.desc",
+                    vec![
+                        self.btn(
+                            "about-portable-cleanup",
+                            label("settings.portableCleanup.open"),
+                            None,
+                            Tone::Plain,
+                        )
+                        .on_click(
+                            cx.listener(|this, _, window, cx| {
+                                this.open_portable_cleanup(window, cx)
+                            }),
+                        )
+                        .into_any_element(),
+                    ],
+                )
+                .element,
+            );
+        }
         cards.push(
             self.setting_text(
                 "onboarding",

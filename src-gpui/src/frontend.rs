@@ -958,11 +958,13 @@ pub fn run(host: Host, options: Options) -> anyhow::Result<()> {
                         owner.exit(0);
                         // A quit and the end of the Windows session both come here.
                         crate::disk_reads::finish();
-                        crate::window_state::flush();
-                        // Preferences are written in the background: finish before exit.
-                        prefs::flush(Duration::from_secs(2));
-                        // So are the settings changed on the interface thread.
-                        crate::flush_settings(&owner);
+                        if !crate::portable_cleanup::data_deleted() {
+                            crate::window_state::flush();
+                            // Preferences are written in the background: finish before exit.
+                            prefs::flush(Duration::from_secs(2));
+                            // So are the settings changed on the interface thread.
+                            crate::flush_settings(&owner);
+                        }
                     }
                     async {}
                 }

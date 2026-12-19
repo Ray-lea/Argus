@@ -121,6 +121,11 @@ impl Desktop {
                 self.poll_page(window, cx);
             }
             PendingCommand::Unit("complete_onboarding") => self.onboarding_saved(window, cx),
+            PendingCommand::Unit("portable_cleanup") => {
+                if let AppReply::PortableCleanup(report) = reply {
+                    self.portable_cleanup_finished(report.clone(), window, cx);
+                }
+            }
             PendingCommand::Unit("batch") => {
                 if let AppReply::Batch(batch) = reply {
                     self.batch_done(batch);
@@ -305,6 +310,7 @@ impl Desktop {
                 self.notify_toast_for(ToastKind::Error, message, 8000);
             }
             PendingCommand::Unit("sign_out_user") => self.signed_out(Some((error, &message))),
+            PendingCommand::Unit("portable_cleanup") => self.portable_cleanup_failed(message),
             // The host's message is Windows's words alone: say what failed.
             PendingCommand::Unit("reveal_in_explorer") => {
                 self.notify_toast(
