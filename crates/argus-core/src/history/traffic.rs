@@ -22,6 +22,9 @@ pub struct TrafficDay {
     pub breakdown: Vec<AdapterTraffic>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub estimated: bool,
+    /// Query-only marker. Do not substitute a zero or a cached estimate.
+    #[serde(skip)]
+    pub unavailable: bool,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -49,7 +52,11 @@ impl TrafficDay {
     pub fn include_history(rows: &mut Vec<Self>, history: &[Self]) {
         for prior in history {
             if let Some(row) = rows.iter_mut().find(|r| r.day == prior.day) {
-                if !row.estimated && prior.since_ms.is_some() && prior.since_ms == row.since_ms {
+                if !row.unavailable
+                    && !row.estimated
+                    && prior.since_ms.is_some()
+                    && prior.since_ms == row.since_ms
+                {
                     let mut joined = prior.clone();
                     joined.append(row);
                     *row = joined;
@@ -80,7 +87,9 @@ impl TrafficDay {
 
     fn record(&mut self, rx: u64, tx: u64, name: &str, id: &str) {
         self.add(rx, tx, name);
-        self.add_adapter(id, name, rx, tx);
+        if !id.is_empty() {
+            self.add_adapter(id, name, rx, tx);
+        }
     }
 
     fn add(&mut self, rx: u64, tx: u64, name: &str) {
@@ -109,7 +118,29 @@ impl Partition {
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Self { utc, rows: vec![] }),
             Err(e) => return Err(e),
         };
-        if !file.metadata()?.is_file() || file.metadata()?.len() > MAX_BYTES {
+        // Older versions clear .hist but do not know about .traffic. Never
+        // attach an orphan to a new recording after a downgrade.
+        let hist = day_path(dir, utc);
+        let meta = file.metadata()?;
+        let history = match fs::metadata(&hist) {
+            Ok(history) => history,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Self { utc, rows: vec![] }),
+            Err(e) => return Err(e),
+        };
+        if let (Ok(created), Ok(saved)) = (history.created(), meta.modified())
+            && created > saved
+        {
+            // Compaction and migration can also replace the history file.
+            let saved_ms = saved
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_err(|_| invalid())?
+                .as_millis() as i64;
+            let idx = index(&hist).ok_or_else(invalid)?;
+            if idx.first.is_none_or(|first| first.ts > saved_ms) {
+                return Ok(Self { utc, rows: vec![] });
+            }
+        }
+        if !meta.is_file() || meta.len() > MAX_BYTES {
             return Err(invalid());
         }
         let mut bytes = Vec::new();
@@ -189,11 +220,11 @@ impl Ledger {
         self.part.clone()
     }
 
-    pub(super) fn record(&mut self, dir: &Path, ts: i64, nics: &[NicStats]) {
-        self.sample(dir, ts, local_ms(ts), nics);
+    pub(super) fn record(&mut self, dir: &Path, ts: i64, nics: &[NicStats], detail: bool) {
+        self.sample(dir, ts, local_ms(ts), nics, detail);
     }
 
-    fn sample(&mut self, dir: &Path, ts: i64, local: i64, nics: &[NicStats]) {
+    fn sample(&mut self, dir: &Path, ts: i64, local: i64, nics: &[NicStats], detail: bool) {
         // Enabling history or clearing it starts a fresh baseline, even
         // though the performance sampler may already have been running.
         let previous = self.previous.replace(ts);
@@ -219,7 +250,7 @@ impl Ledger {
                 .map(|index| self.pending.remove(index));
             self.dirty = self.part.is_some();
         }
-        self.accumulate(dir, ts, local, previous, nics);
+        self.accumulate(dir, ts, local, previous, nics, detail);
         if (self.dirty || !self.pending.is_empty()) && ts >= self.next_save {
             self.flush(dir);
             self.next_save = ts + SAVE_MS;
@@ -233,6 +264,7 @@ impl Ledger {
         local: i64,
         previous: Option<i64>,
         nics: &[NicStats],
+        detail: bool,
     ) {
         let utc = ts.div_euclid(DAY_MS);
         let day = local.div_euclid(DAY_MS);
@@ -278,8 +310,8 @@ impl Ledger {
         };
         let split = |bytes: u64| (u128::from(bytes) * before as u128 / elapsed as u128) as u64;
         for ((rx, tx), info) in samples {
-            let name = info.name.as_str();
-            let id = if info.history_guid.is_empty() {
+            let name = if detail { info.name.as_str() } else { "" };
+            let id = if !detail || info.history_guid.is_empty() {
                 name
             } else {
                 info.history_guid.as_str()
@@ -288,9 +320,10 @@ impl Ledger {
                 && tx == 0
                 && part.rows.iter().any(|r| {
                     r.day == day
-                        && r.breakdown
-                            .iter()
-                            .any(|a| a.id.as_ref() == id && a.name.as_ref() == name)
+                        && (!detail
+                            || r.breakdown
+                                .iter()
+                                .any(|a| a.id.as_ref() == id && a.name.as_ref() == name))
                 })
             {
                 continue;
@@ -311,7 +344,7 @@ impl Ledger {
         }
     }
 
-    pub(super) fn flush(&mut self, dir: &Path) {
+    pub(super) fn flush(&mut self, dir: &Path) -> bool {
         self.pending.retain(|part| part.save(dir).is_err());
         if self.dirty
             && let Some(part) = &self.part
@@ -325,6 +358,7 @@ impl Ledger {
                 ),
             }
         }
+        !self.dirty && self.pending.is_empty()
     }
 }
 
@@ -336,6 +370,7 @@ pub fn daily_traffic(dir: &Path, from: i64, to: i64) -> io::Result<Vec<TrafficDa
     }
     let live = live(dir);
     let mut days = BTreeMap::new();
+    let mut unavailable = Vec::new();
     for utc in from - 1..=to + 1 {
         let saved;
         let part = match live
@@ -346,7 +381,13 @@ pub fn daily_traffic(dir: &Path, from: i64, to: i64) -> io::Result<Vec<TrafficDa
         {
             Some(part) => part.as_ref(),
             None => {
-                saved = Partition::load(dir, utc)?;
+                let Ok(part) = Partition::load(dir, utc) else {
+                    let start = local_ms(utc * DAY_MS).div_euclid(DAY_MS);
+                    let end = local_ms((utc + 1) * DAY_MS - 1).div_euclid(DAY_MS);
+                    unavailable.extend(start..=end);
+                    continue;
+                };
+                saved = part;
                 &saved
             }
         };
@@ -358,6 +399,19 @@ pub fn daily_traffic(dir: &Path, from: i64, to: i64) -> io::Result<Vec<TrafficDa
             });
             total.append(row);
         }
+    }
+    for day in unavailable
+        .into_iter()
+        .filter(|day| (from..=to).contains(day))
+    {
+        days.insert(
+            day,
+            TrafficDay {
+                day,
+                unavailable: true,
+                ..Default::default()
+            },
+        );
     }
     Ok(days.into_values().rev().collect())
 }
@@ -523,6 +577,9 @@ mod tests {
     #[test]
     fn local_midnight_splits_once_and_utc_rollover_joins_the_same_local_date() {
         let dir = temp_dir("daily-midnight");
+        for utc in [19999, 20000] {
+            fs::File::create(day_path(&dir, utc)).unwrap();
+        }
         let offset = 8 * 3_600_000;
         let midnight = 20_000 * DAY_MS - offset;
         let mut ledger = Ledger::default();
@@ -532,7 +589,7 @@ mod tests {
             (midnight + offset - 500, 0, 1),
             (midnight + offset + 500, 8, 30),
         ] {
-            ledger.sample(&dir, ts, ts + offset, &[nic("WLAN", Some((rx, tx)))]);
+            ledger.sample(&dir, ts, ts + offset, &[nic("WLAN", Some((rx, tx)))], true);
         }
         ledger.flush(&dir);
         let days = daily_traffic(&dir, 19999, 20000).unwrap();
@@ -590,15 +647,18 @@ mod tests {
     #[test]
     fn failed_rollover_retries_without_losing_either_day() {
         let dir = temp_dir("traffic-retry");
+        for utc in [19999, 20000] {
+            fs::File::create(day_path(&dir, utc)).unwrap();
+        }
         let mut ledger = Ledger::default();
         let midnight = 20_000 * DAY_MS;
         let cards = [nic("LAN", Some((10, 5)))];
         for ts in [midnight - 3000, midnight - 2000, midnight - 1000] {
-            ledger.sample(&dir, ts, ts, &cards);
+            ledger.sample(&dir, ts, ts, &cards, true);
         }
         let blocked = day_path(&dir, 19999).with_extension("traffic-tmp");
         fs::create_dir(&blocked).unwrap();
-        ledger.sample(&dir, midnight + 1000, midnight + 1000, &cards);
+        ledger.sample(&dir, midnight + 1000, midnight + 1000, &cards, true);
         assert_eq!(ledger.pending.len(), 1);
         fs::remove_dir(blocked).unwrap();
         ledger.flush(&dir);
@@ -667,11 +727,62 @@ mod tests {
     }
 
     #[test]
+    fn aggregate_only_survives_a_failed_handoff_and_ignores_orphans() {
+        let dir = temp_dir("traffic-handoff");
+        let ts = 20_000 * DAY_MS + 3_600_000;
+        let day = local_ms(ts).div_euclid(DAY_MS);
+        let hist = day_path(&dir, 20_000);
+        let blocked = hist.with_extension("traffic-tmp");
+        let mut rec = HistoryRecorder::new(dir.clone());
+        let mut options = super::super::options::Recording::default();
+        options.groups.nics = false;
+        rec.configure(options);
+        let mut card = nic("Test LAN", Some((5, 3)));
+        Arc::get_mut(&mut card.info).unwrap().history_guid = "private-id".into();
+        let mut sample = snapshot(ts, 0., vec![]);
+        sample.hardware.nics = vec![card];
+        rec.record(&sample);
+        sample.timestamp += 1000;
+        rec.record(&sample);
+        fs::create_dir(&blocked).unwrap();
+        assert!(rec.flush_traffic().is_err());
+        fs::remove_dir(blocked).unwrap();
+        sample.timestamp += 1000;
+        rec.record(&sample);
+        rec.flush_traffic().unwrap();
+        rec.stop(false);
+        drop(rec);
+        let rows = daily_traffic(&dir, day, day).unwrap();
+        assert_eq!((rows[0].received, rows[0].sent), (10, 6));
+        assert!(rows[0].adapters.is_empty() && rows[0].breakdown.is_empty());
+        fs::remove_file(hist).unwrap();
+        assert!(daily_traffic(&dir, day, day).unwrap().is_empty());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn broken_partition_does_not_hide_healthy_days() {
+        let dir = temp_dir("traffic-isolation");
+        for utc in [20000, 20004] {
+            fs::File::create(day_path(&dir, utc)).unwrap();
+        }
+        fs::write(day_path(&dir, 20000).with_extension("traffic"), b"broken").unwrap();
+        let mut part = Partition::load(&dir, 20004).unwrap();
+        part.row(20004, 20004 * DAY_MS).record(17, 9, "LAN", "test");
+        part.save(&dir).unwrap();
+        let rows = traffic_with_history(&dir, 19999, 20004).unwrap();
+        assert!(rows.iter().any(|r| r.unavailable));
+        assert!(rows.iter().any(|r| r.day == 20004 && r.received == 17));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn periodic_save_is_replaced_not_added_and_corrupt_files_are_preserved() {
         let dir = temp_dir("daily-save");
+        fs::File::create(day_path(&dir, 0)).unwrap();
         let mut ledger = Ledger::default();
         for ts in [100, 1100, 31100, 61100] {
-            ledger.sample(&dir, ts, ts, &[nic("LAN", Some((7, 11)))]);
+            ledger.sample(&dir, ts, ts, &[nic("LAN", Some((7, 11)))], true);
         }
         assert_eq!(daily_traffic(&dir, 0, 0).unwrap()[0].sent, 33);
         ledger.flush(&dir);
@@ -680,10 +791,11 @@ mod tests {
         fs::write(&path, b"broken").unwrap();
         let mut ledger = Ledger::default();
         for ts in [100, 1100] {
-            ledger.sample(&dir, ts, ts, &[nic("LAN", Some((1, 1)))]);
+            ledger.sample(&dir, ts, ts, &[nic("LAN", Some((1, 1)))], true);
         }
         ledger.flush(&dir);
-        assert!(daily_traffic(&dir, 0, 0).is_err());
+        let day = local_ms(0).div_euclid(DAY_MS);
+        assert!(daily_traffic(&dir, day, day).unwrap()[0].unavailable);
         assert_eq!(fs::read(path).unwrap(), b"broken");
         fs::remove_dir_all(dir).unwrap();
     }

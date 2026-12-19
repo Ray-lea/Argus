@@ -1262,7 +1262,10 @@ pub fn history_move(
         saved.history,
         saved.history_options(),
     )
-    .map_err(|_| HistoryCommandError::SamplerStalled)?;
+    .map_err(|error| match error {
+        ClearHistoryError::Io(_) => HistoryCommandError::Move,
+        ClearHistoryError::SamplerStalled => HistoryCommandError::SamplerStalled,
+    })?;
     let requested = requested.map(|_| destination.clone());
     let mut save_failed = false;
     let save = || {
@@ -2169,7 +2172,7 @@ mod tests {
                     Control::SetHistoryOptions(dir, _) => slot.set_active_dir(dir),
                     Control::SetHistoryDir(Some(dir)) => slot.set_active_dir(dir),
                     Control::SetHistoryDir(None) => {}
-                    Control::PauseHistory(reply) => {
+                    Control::PauseHistory { reply, .. } => {
                         pause_count += 1;
                         if pause_count == 2 {
                             gate_second_pause = true;
@@ -2180,7 +2183,7 @@ mod tests {
                             let _ = pause_entered_tx.send(());
                             let _ = pause_release_rx.recv_timeout(Duration::from_secs(5));
                         }
-                        let _ = reply.send(());
+                        let _ = reply.send(Ok(()));
                     }
                     Control::ResumeWatch {
                         dir,
@@ -2401,9 +2404,9 @@ mod tests {
                     Control::SetHistoryOptions(_, _) | Control::SetHistoryDir(_) => {
                         started_flag.store(true, Ordering::SeqCst);
                     }
-                    Control::PauseHistory(reply) => {
+                    Control::PauseHistory { reply, .. } => {
                         slot.pause();
-                        let _ = reply.send(());
+                        let _ = reply.send(Ok(()));
                     }
                     Control::ResumeWatch {
                         dir,
@@ -2519,8 +2522,8 @@ mod tests {
         let worker = std::thread::spawn(move || {
             while let Ok(control) = rx.recv() {
                 match control {
-                    Control::PauseHistory(reply) => {
-                        let _ = reply.send(());
+                    Control::PauseHistory { reply, .. } => {
+                        let _ = reply.send(Ok(()));
                     }
                     Control::Shutdown(reply) => {
                         let _ = reply.send(());

@@ -421,8 +421,12 @@ impl HistoryRecorder {
             self.catalog = Catalog::default();
         }
         if self.file.is_some() {
-            self.traffic
-                .record(&self.dir, s.timestamp, &s.hardware.nics);
+            self.traffic.record(
+                &self.dir,
+                s.timestamp,
+                &s.hardware.nics,
+                self.recording.groups.nics,
+            );
             self.live.traffic = self.traffic.current();
             self.live.pending_traffic.clone_from(&self.traffic.pending);
         }
@@ -680,6 +684,15 @@ impl HistoryRecorder {
         self.note_io_failure(error);
         crate::diagnostics::file_failure("history frame write", &err_path, error);
     }
+    /// Keep the recorder alive if the directory cannot be handed off safely.
+    pub fn flush_traffic(&mut self) -> io::Result<()> {
+        if self.traffic.flush(&self.dir) {
+            Ok(())
+        } else {
+            Err(io::Error::other("traffic save failed"))
+        }
+    }
+
     pub fn stop(&mut self, disabled: bool) {
         if self.stopped {
             return;

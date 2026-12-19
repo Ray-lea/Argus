@@ -860,6 +860,11 @@ impl Desktop {
     /// learned again from the next sample.
     pub(in crate::frontend) fn history_forget_kinds(&mut self) {
         self.held.forget(&Answer::HistoryTraffic);
+        for state in [&mut self.perf.history, &mut self.perf.history_parked] {
+            if let Some(view) = &mut state.traffic {
+                view.invalidate();
+            }
+        }
         self.perf.history.kinds.clear();
         self.perf.history.kinds.loaded = true;
         self.prefs.set("history.kinds", Value::Null);

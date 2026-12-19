@@ -20,6 +20,25 @@ pub(super) struct View {
     adapter: Option<(std::sync::Arc<str>, std::sync::Arc<str>)>,
 }
 
+impl View {
+    pub(super) fn invalidate(&mut self) {
+        *self = Self {
+            month: self.month,
+            ..Default::default()
+        };
+    }
+
+    fn reset_month(&mut self, from: i64) {
+        if self.asked.is_some_and(|(previous, _)| previous != from) {
+            self.selected = None;
+            self.apps = None;
+            self.scroll.set_offset(point(px(0.), px(0.)));
+        }
+        self.backfilled = false;
+        self.estimates.clear();
+    }
+}
+
 #[derive(Clone, Copy)]
 enum Popup {
     Year(i32),
@@ -261,8 +280,7 @@ impl Desktop {
                 return;
             }
         } else {
-            view.backfilled = false;
-            view.estimates.clear();
+            view.reset_month(from);
             self.held.forget(&Answer::HistoryTraffic);
         }
         let backfill = !view.backfilled;
@@ -650,6 +668,9 @@ impl Desktop {
             filtered = all_rows
                 .iter()
                 .filter_map(|row| {
+                    if row.unavailable {
+                        return Some((*row).clone());
+                    }
                     let a = row.breakdown.iter().find(|a| &a.id == id)?;
                     Some(TrafficDay {
                         day: row.day,
@@ -665,11 +686,11 @@ impl Desktop {
         } else {
             all_rows.clone()
         };
-        let selected = rows
-            .iter()
-            .copied()
+        let available = rows.iter().copied().filter(|r| !r.unavailable);
+        let selected = available
+            .clone()
             .find(|r| Some(r.day) == view.selected)
-            .or_else(|| rows.iter().copied().max_by_key(|r| r.day));
+            .or_else(|| available.max_by_key(|r| r.day));
         let names = label("format.monthNames");
         let name = names
             .split_whitespace()
@@ -853,6 +874,7 @@ impl Desktop {
                 .child(entry.flex_none());
         } else {
             let key = match &self.held.history_traffic {
+                _ if rows.iter().any(|r| r.unavailable) => "history.traffic.error",
                 Heard::Nothing => "history.traffic.error",
                 Heard::NotYet if self.options.fixture.is_none() => "history.table.loading",
                 _ => "history.picker.error.empty",
@@ -990,7 +1012,9 @@ impl Desktop {
                             .when(day == today, |d| d.font_weight(FontWeight::BOLD))
                             .child(number.to_string()),
                     );
-                if let Some(row) = row {
+                if row.is_some_and(|r| r.unavailable) {
+                    tile = tile.child(div().text_color(p.muted).child("!"));
+                } else if let Some(row) = row {
                     tile = tile
                         .cursor_pointer()
                         .when(!active, |d| d.hover(move |s| s.bg(p.hover)))
@@ -1039,5 +1063,31 @@ impl Desktop {
             .child(header)
             .child(grid)
             .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Apps, Heard, Instant, TrafficDay, View};
+
+    #[test]
+    fn rollover_drops_app_selection_and_clear_invalidates_replies() {
+        let mut view = View {
+            asked: Some((10, Instant::now())),
+            selected: Some(11),
+            apps: Some(Apps {
+                generation: 2,
+                rows: Heard::NotYet,
+            }),
+            generation: Some(3),
+            ..Default::default()
+        };
+        view.reset_month(41);
+        assert!(view.selected.is_none() && view.apps.is_none());
+        view.estimates.push(TrafficDay::default());
+        view.backfilled = true;
+        view.invalidate();
+        assert!(view.asked.is_none() && view.generation.is_none());
+        assert!(view.estimates.is_empty() && !view.backfilled);
     }
 }
