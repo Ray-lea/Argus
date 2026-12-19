@@ -54,7 +54,12 @@
     "title": "Gezinme konumu",
     "desc": "Yan bölme varsayılan olarak yalnızca simgeleri gösterir; sol üst köşesindeki ☰ düğmesi onu genişletir.",
     "side": "Yan",
-    "top": "Üst"
+    "top": "Üst",
+    "itemsTitle": "Gezinme öğeleri",
+    "itemsDesc": "Sırayı değiştirmek için öğeleri sürükleyin veya yukarı ve aşağı oklarını kullanın. Gizli sayfaları klavye kısayollarıyla açabilirsiniz.",
+    "always": "Her zaman görünür",
+    "reset": "Varsayılanları geri yükle",
+    "customize": "Özelleştir"
   },
   "startup": {
     "autostart": {

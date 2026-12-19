@@ -37,6 +37,7 @@ export const STEP_RULES = [
   [/^src-gpui\/src\/frontend\/pages\/performance/, ["performance-menus", "cpu-cores", "device-order", "device-drag-scroll", "gpu-low-power"]],
   [/^src-gpui\/src\/frontend\/(charts|gpu_usage|hundred)|^crates\/argus-view-logic\/src\/(gpu_usage|rate_scale)\.rs$/, ["performance-menus", "cpu-cores", "gpu-low-power", "desk-live"]],
   [/^src-gpui\/src\/frontend\/pages\/(settings\/|section_rail\.rs$)/, ["section-rail", "setting-folds", "service-damaged", "hardware-acceleration", "history-settings"]],
+  [/^src-gpui\/src\/frontend\/(layout|backend|pages\/settings\/(mod|navigation))\.rs$|^crates\/argus-view-logic\/src\/page(\/navigation)?\.rs$/, ["navigation-items"]],
   [/^src-gpui\/src\/frontend\/pages\/settings\/data\.rs$/, ["byte-units"]],
   [/^src-gpui\/src\/frontend\/pages\/settings\/ai\.rs$/, ["ai-access"]],
   [/^src-gpui\/src\/frontend\/pages\/settings\/transfer\.rs$|^crates\/argus-app\/src\/settings\/transfer\.rs$|^src-gpui\/src\/restart\.rs$/, ["config-transfer"]],

@@ -93,6 +93,7 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 | 键 | 保存的内容 |
 | --- | --- |
+| `navigationItems` | 顶部和侧边导航栏共用的页面顺序（`order`）和隐藏项（`hidden`），按页面名称保存 |
 | `tableSort.<表>` | 各表的排序 |
 | `tableWidths.<表>` | 服务表与启动项表中拖动过的列宽 |
 | `services.filter` | 服务按状态的筛选条件 |

@@ -54,7 +54,12 @@
     "title": "Posição da barra de navegação",
     "desc": "O painel lateral mostra apenas ícones por padrão; clique no botão ☰ no canto superior esquerdo para expandi-lo.",
     "side": "Lateral",
-    "top": "Superior"
+    "top": "Superior",
+    "itemsTitle": "Itens de navegação",
+    "itemsDesc": "Arraste os itens ou use as setas para cima e para baixo para reordená-los. Os atalhos de teclado continuam abrindo as páginas ocultas.",
+    "always": "Sempre visível",
+    "reset": "Restaurar padrões",
+    "customize": "Personalizar"
   },
   "startup": {
     "autostart": {

@@ -18,6 +18,7 @@ mod data;
 mod fonts;
 mod hotkey;
 mod language;
+mod navigation;
 mod privilege;
 mod results;
 mod rules;
@@ -292,6 +293,7 @@ impl Desktop {
                         cx,
                     )],
                 ));
+                cards.push(self.navigation_setting(window, cx));
                 cards.push(self.appearance_setting(
                     &appearance::SCALE,
                     "ui-scale",

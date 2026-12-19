@@ -1,0 +1,33 @@
+{
+  "about": "在设置页搜索导航项，使用 clickAnchor、dragAnchor 核对上移、拖动、隐藏和恢复默认。通过 keys 和 inspectLayout.page 验证 Ctrl+Tab 按可见顺序跳转、隐藏页的数字快捷键仍可用，并检查侧边与顶部导航的选中项。",
+  "window": [1000, 680],
+  "steps": [
+    {"control":{"page":"settings","motion":"off","theme":"light","navPosition":"side","navExpanded":true,"pointerOutside":true},"capture":"settings"},
+    {"control":{"formValues":{"settingsSearch":"导航项"}},"inspect":"layout","label":"search","expect":{"sections.search.settings.cards":1}},
+    {"control":{"clickAnchor":"nav-items-edit"},"capture":"editor"},
+    {"control":{"clickAnchor":"nav-up-performance"},"capture":"move-up"},
+    {"control":{"dragAnchor":["nav-grip-history","nav-grip-performance"]},"capture":"dragged-history"},
+    {"control":{"clickAnchor":"nav-visible-services"}},
+    {"control":{"pointerOutside":true},"inspect":"layout","label":"custom","expect":{"pageBar.sideMarker.fullWidth":true},"capture":"custom"},
+    {"control":{"keys":["ctrl-6"]},"inspect":"layout","label":"history","expect":{"page":"history"}},
+    {"control":{"keys":["ctrl-tab"]},"inspect":"layout","label":"dragged","expect":{"page":"performance"}},
+    {"control":{"keys":["ctrl-tab"]},"inspect":"layout","label":"arrow","expect":{"page":"processes"}},
+    {"control":{"keys":["ctrl-tab"]},"inspect":"layout","label":"hidden","expect":{"page":"startup"}},
+    {"control":{"navPosition":"top","theme":"dark","keys":["ctrl-3"]},"inspect":"layout","label":"direct","expect":{"page":"services","pageBar.selectedTabVisible":true},"capture":"direct"},
+    {"control":{"keys":["ctrl-shift-tab"]},"inspect":"layout","label":"back","expect":{"page":"processes","pageBar.selectedTabVisible":true},"capture":"top"},
+    {"control":{"keys":["ctrl-8"]}},
+    {"control":{"formValues":{"settingsSearch":"导航项"}}},
+    {"control":{"clickAnchor":"nav-visible-startup"}},
+    {"control":{"clickAnchor":"nav-visible-network"}},
+    {"control":{"clickAnchor":"nav-visible-history"}},
+    {"control":{"clickAnchor":"nav-visible-components"}},
+    {"control":{"clickAnchor":"nav-visible-about"}},
+    {"control":{"pointerOutside":true},"capture":"required-only"},
+    {"control":{"keys":["ctrl-tab"]},"inspect":"layout","label":"wrap","expect":{"page":"performance"}},
+    {"control":{"keys":["ctrl-shift-tab"]},"inspect":"layout","label":"reverse","expect":{"page":"settings"}},
+    {"control":{"formValues":{"settingsSearch":"导航项"}}},
+    {"probe":"size 640 480","control":{"pointerOutside":true},"capture":"small"},
+    {"probe":"size 1000 680","control":{"clickAnchor":"nav-items-reset"},"capture":"reset"},
+    {"control":{"keys":["ctrl-1","ctrl-tab","ctrl-tab"]},"inspect":"layout","label":"restored","expect":{"page":"services"}}
+  ]
+}

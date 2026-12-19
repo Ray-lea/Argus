@@ -54,7 +54,12 @@
     "title": "Navigation position",
     "desc": "The side pane shows only icons by default; the ☰ button in its top-left corner expands it.",
     "side": "Side",
-    "top": "Top"
+    "top": "Top",
+    "itemsTitle": "Navigation items",
+    "itemsDesc": "Drag items or use the up and down arrows to reorder them. Keyboard shortcuts still open hidden pages.",
+    "always": "Always visible",
+    "reset": "Restore defaults",
+    "customize": "Customize"
   },
   "startup": {
     "autostart": {

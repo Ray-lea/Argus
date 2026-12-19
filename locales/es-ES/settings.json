@@ -54,7 +54,12 @@
     "title": "Posición de navegación",
     "desc": "El panel lateral muestra solo iconos de forma predeterminada; el botón ☰ de la esquina superior izquierda lo expande.",
     "side": "Lateral",
-    "top": "Superior"
+    "top": "Superior",
+    "itemsTitle": "Elementos de navegación",
+    "itemsDesc": "Arrastre los elementos o use las flechas arriba y abajo para cambiar el orden. Los atajos de teclado también abren las páginas ocultas.",
+    "always": "Siempre visible",
+    "reset": "Restablecer valores predeterminados",
+    "customize": "Personalizar"
   },
   "startup": {
     "autostart": {
