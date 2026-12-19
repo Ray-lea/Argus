@@ -134,6 +134,18 @@
       "option": "الطاقة",
       "tag": "الطاقة"
     },
+    "ecFan1": {
+      "name": "مروحة EC 1",
+      "short": "EC1",
+      "option": "مروحة EC 1",
+      "tag": "EC1"
+    },
+    "ecFan2": {
+      "name": "مروحة EC 2",
+      "short": "EC2",
+      "option": "مروحة EC 2",
+      "tag": "EC2"
+    },
     "gpuFan": {
       "name": "مروحة GPU",
       "short": "المروحة",

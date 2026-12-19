@@ -147,6 +147,8 @@
     },
     "coreName": "Núcleo {index}",
     "fan": "Ventoinha da placa-mãe {index}",
+    "ecTarget1": "Meta da ventoinha EC 1",
+    "ecTarget2": "Meta da ventoinha EC 2",
     "boardSensor": "Sensor da placa-mãe",
     "fanCount": {
       "one": "{count} ventoinha",
@@ -292,6 +294,12 @@
       "vrmCelsius": "Temperatura do VRM",
       "motherboardCelsius": "Temperatura da placa-mãe",
       "chipsetCelsius": "Temperatura do chipset"
+    },
+    "ecMode": {
+      "balance": "Equilibrado",
+      "performance": "Desempenho",
+      "geek": "Entusiasta",
+      "quiet": "Silencioso"
     }
   },
   "memory": {

@@ -50,6 +50,7 @@ pub enum SeriesKey {
     TotalsGpu,
     TotalsBatteryPower,
     CpuTemperature,
+    EcFanRpm(usize),
     /// The hottest memory module's.
     MemoryTemperature,
     /// A motherboard fan, by its channel.
@@ -648,6 +649,11 @@ impl Timeline {
 
         if let Some(v) = cpu_temperature(hw) {
             push_some(SeriesKey::CpuTemperature, v);
+        }
+        if let Some(ec) = &hw.aibook {
+            for (index, rpm) in ec.rpm.into_iter().enumerate() {
+                push_some(SeriesKey::EcFanRpm(index), f64::from(rpm));
+            }
         }
         let memory = hw.memory_sensors.as_deref();
         if let Some(v) = memory.and_then(|memory| memory.hottest_celsius()) {

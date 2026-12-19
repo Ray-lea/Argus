@@ -134,6 +134,18 @@
       "option": "Potencia",
       "tag": "Pot."
     },
+    "ecFan1": {
+      "name": "Ventilador EC 1",
+      "short": "EC1",
+      "option": "Ventilador EC 1",
+      "tag": "EC1"
+    },
+    "ecFan2": {
+      "name": "Ventilador EC 2",
+      "short": "EC2",
+      "option": "Ventilador EC 2",
+      "tag": "EC2"
+    },
     "gpuFan": {
       "name": "Ventilador de GPU",
       "short": "Vent.",

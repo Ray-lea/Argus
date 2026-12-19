@@ -68,6 +68,8 @@ impl Bounds {
                     | Metric::GpuClock
                     | Metric::GpuPower
                     | Metric::GpuFan
+                    | Metric::EcFan1
+                    | Metric::EcFan2
                     | Metric::BoardFan
             ),
         })

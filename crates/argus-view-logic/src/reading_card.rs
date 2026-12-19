@@ -32,7 +32,12 @@ impl Device {
     /// motherboard fan and the time since Windows started have none.
     pub fn of(metric: Metric) -> Option<Self> {
         Some(match metric {
-            Metric::Cpu | Metric::CpuTemperature | Metric::CpuClock | Metric::CpuPower => Self::Cpu,
+            Metric::Cpu
+            | Metric::CpuTemperature
+            | Metric::CpuClock
+            | Metric::CpuPower
+            | Metric::EcFan1
+            | Metric::EcFan2 => Self::Cpu,
             Metric::Memory | Metric::MemoryUsed | Metric::MemoryTemperature => Self::Memory,
             Metric::Gpu
             | Metric::GpuTemperature

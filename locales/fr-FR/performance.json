@@ -147,6 +147,8 @@
     },
     "coreName": "Cœur {index}",
     "fan": "Ventilateur de carte mère {index}",
+    "ecTarget1": "Cible ventilateur EC 1",
+    "ecTarget2": "Cible ventilateur EC 2",
     "boardSensor": "Capteur de la carte mère",
     "fanCount": {
       "one": "{count} ventilateur",
@@ -292,6 +294,12 @@
       "vrmCelsius": "Température VRM",
       "motherboardCelsius": "Température de la carte mère",
       "chipsetCelsius": "Température du chipset"
+    },
+    "ecMode": {
+      "balance": "Équilibré",
+      "performance": "Performances",
+      "geek": "Geek",
+      "quiet": "Silencieux"
     }
   },
   "memory": {

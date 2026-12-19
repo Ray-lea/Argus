@@ -150,6 +150,8 @@
     },
     "coreName": "Ядро {index}",
     "fan": "Вентилятор материнської плати {index}",
+    "ecTarget1": "Ціль вентилятора EC 1",
+    "ecTarget2": "Ціль вентилятора EC 2",
     "boardSensor": "Датчик материнської плати",
     "fanCount": {
       "one": "{count} вентилятор",
@@ -296,6 +298,12 @@
       "vrmCelsius": "Температура VRM",
       "motherboardCelsius": "Температура материнської плати",
       "chipsetCelsius": "Температура чипсета"
+    },
+    "ecMode": {
+      "balance": "Баланс",
+      "performance": "Продуктивність",
+      "geek": "Ентузіаст",
+      "quiet": "Тихий"
     }
   },
   "memory": {

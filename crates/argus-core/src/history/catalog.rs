@@ -196,6 +196,31 @@ pub(super) fn readings(catalog: &mut Catalog, s: &Snapshot, groups: RecordGroups
     ] {
         set(key, unit, "cpu", "", None, value);
     }
+    if let Some(ec) = &hw.aibook {
+        for (idx, key) in ["aibook.fan1", "aibook.fan2"].into_iter().enumerate() {
+            set(key, "rpm", "cpu", "", None, Some(f64::from(ec.rpm[idx])));
+        }
+        for (idx, key) in ["aibook.target1", "aibook.target2"].into_iter().enumerate() {
+            set(
+                key,
+                "rpm",
+                "cpu",
+                "",
+                None,
+                Some(f64::from(ec.target_rpm[idx])),
+            );
+        }
+        for (idx, name) in crate::hardware::Aibook::TEMPERATURES.iter().enumerate() {
+            set(
+                &format!("aibook.{name}"),
+                "celsius",
+                "cpu",
+                name,
+                None,
+                Some(f64::from(ec.celsius[idx])),
+            );
+        }
+    }
     let mut key_buf = String::with_capacity(64);
     let mut label_buf = String::new();
     let mut id_buf = String::new();
@@ -499,6 +524,39 @@ pub fn channels(dir: &Path, from: i64, to: i64) -> Vec<HistoryChannel> {
 mod tests {
     use super::*;
     use crate::history::tests::{battery, snapshot, temp_dir};
+
+    #[test]
+    fn aibook_history_uses_sensor_settings_without_requiring_pawnio() {
+        let mut s = snapshot(1000, 5.0, vec![]);
+        s.hardware.aibook = Some(
+            serde_json::from_value(serde_json::json!({
+                "schema":1,"timestampMs":1000,"rpm":[0,4813],"targetRpm":[1800,4800],
+                "celsius":[100,62,39,43],"level":8,"mode":2
+            }))
+            .unwrap(),
+        );
+        let mut cat = Catalog::default();
+        let disabled = RecordGroups {
+            sensors: false,
+            ..Default::default()
+        };
+        readings(&mut cat, &s, disabled);
+        assert!(!cat.by_key.contains_key("aibook.fan1"));
+        let data = readings(&mut cat, &s, RecordGroups::default());
+        for (key, value) in [
+            ("aibook.fan1", 0.),
+            ("aibook.fan2", 4813.),
+            ("aibook.target1", 1800.),
+            ("aibook.CPUT", 100.),
+        ] {
+            let idx = cat.by_key[key];
+            assert_eq!(data[idx], value);
+            assert!(!cat.rows[idx].service);
+        }
+        s.hardware.aibook = None;
+        let gap = readings(&mut cat, &s, RecordGroups::default());
+        assert!(!gap[cat.by_key["aibook.fan1"]].is_finite());
+    }
 
     #[test]
     fn sensors_few_computers_have_get_a_channel_only_once_they_read() {

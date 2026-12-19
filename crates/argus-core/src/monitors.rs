@@ -15,6 +15,8 @@ pub enum Metric {
     CpuClock,
     /// The CPU package's power, or its cores' where there is no package figure.
     CpuPower,
+    EcFan1,
+    EcFan2,
     /// Memory in use, percent.
     Memory,
     /// Memory in use, bytes.
@@ -52,11 +54,13 @@ pub enum Metric {
 impl Metric {
     /// Every metric, in the order the components page offers them and the
     /// monitors show them: by device.
-    pub const ALL: [Metric; 23] = [
+    pub const ALL: [Metric; 25] = [
         Metric::Cpu,
         Metric::CpuTemperature,
         Metric::CpuClock,
         Metric::CpuPower,
+        Metric::EcFan1,
+        Metric::EcFan2,
         Metric::Memory,
         Metric::MemoryUsed,
         Metric::MemoryTemperature,
@@ -115,11 +119,13 @@ impl Metric {
 
     /// The metrics with limits of their own, in the order the thresholds
     /// list them.
-    pub const LIMITED: [Metric; 20] = [
+    pub const LIMITED: [Metric; 22] = [
         Metric::Cpu,
         Metric::CpuTemperature,
         Metric::CpuClock,
         Metric::CpuPower,
+        Metric::EcFan1,
+        Metric::EcFan2,
         Metric::Memory,
         Metric::MemoryTemperature,
         Metric::Gpu,
@@ -927,10 +933,27 @@ where
 #[cfg(test)]
 mod tests {
     use super::{
-        Decimals, Limit, Metric, TaskbarMonitor, TaskbarStyle, Thresholds, ValueFormat,
-        font_family, taskbar_name, taskbar_names, taskbar_swapped,
+        Decimals, DesktopMonitor, Limit, Metric, TaskbarMonitor, TaskbarStyle, Thresholds,
+        ValueFormat, font_family, taskbar_name, taskbar_names, taskbar_swapped,
     };
     use std::collections::{BTreeMap, BTreeSet};
+
+    #[test]
+    fn ec_fan_selections_and_order_survive_saving_both_monitors() {
+        let selected = serde_json::json!({
+            "metrics": ["ecFan2", "cpu", "ecFan1"],
+            "order": ["ecFan1", "ecFan2", "cpu"]
+        });
+        let desktop: DesktopMonitor = serde_json::from_value(selected.clone()).unwrap();
+        let taskbar: TaskbarMonitor = serde_json::from_value(selected.clone()).unwrap();
+        for saved in [
+            serde_json::to_value(desktop).unwrap(),
+            serde_json::to_value(taskbar).unwrap(),
+        ] {
+            assert_eq!(saved["metrics"], selected["metrics"]);
+            assert_eq!(saved["order"], selected["order"]);
+        }
+    }
 
     #[test]
     fn a_font_is_kept_by_name_and_one_that_does_not_read_is_the_default() {

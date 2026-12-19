@@ -133,6 +133,8 @@ pub fn metric_key(metric: Metric) -> &'static str {
         Metric::CpuTemperature => "cpuTemperature",
         Metric::CpuClock => "cpuClock",
         Metric::CpuPower => "cpuPower",
+        Metric::EcFan1 => "ecFan1",
+        Metric::EcFan2 => "ecFan2",
         Metric::Memory => "memory",
         Metric::MemoryUsed => "memoryUsed",
         Metric::MemoryTemperature => "memoryTemperature",
@@ -203,6 +205,8 @@ pub fn offered(
                 | Metric::GpuMemoryTemperature
                 | Metric::MemoryTemperature
                 | Metric::BoardFan
+                | Metric::EcFan1
+                | Metric::EcFan2
         );
     };
     let gpu = |reads: fn(&argus_core::hardware::GpuDetails) -> Option<f32>| {
@@ -220,6 +224,7 @@ pub fn offered(
         Metric::GpuMemoryTemperature => gpu(|details| details.memory_c),
         Metric::MemoryTemperature => memory_temperature(hardware).is_some(),
         Metric::BoardFan => !board_fans(hardware).is_empty(),
+        Metric::EcFan1 | Metric::EcFan2 => hardware.aibook.is_some(),
         _ => true,
     }
 }
@@ -499,6 +504,8 @@ pub const KINDS: [(&str, &[Metric]); 7] = [
             Metric::CpuTemperature,
             Metric::CpuClock,
             Metric::CpuPower,
+            Metric::EcFan1,
+            Metric::EcFan2,
         ],
     ),
     (
@@ -877,7 +884,6 @@ pub fn gauges(
         )
     };
     let revolutions = |rpm: Option<f64>| {
-        let rpm = finite(rpm).filter(|rpm| *rpm > 0.);
         single(
             rpm.map(|rpm| format!("{rpm:.0} RPM")),
             "8888 RPM".into(),
@@ -1092,13 +1098,25 @@ pub fn gauges(
                     }
                     gpu => watts_shown(gpu.and_then(|gpu| gpu.board_power.map(f64::from))),
                 },
-                Metric::GpuFan => revolutions(gpu.and_then(|gpu| gpu.fan_rpm.map(f64::from))),
+                Metric::EcFan1 | Metric::EcFan2 => {
+                    let index = usize::from(metric == Metric::EcFan2);
+                    revolutions(
+                        hardware
+                            .and_then(|h| h.aibook.as_ref())
+                            .map(|ec| f64::from(ec.rpm[index])),
+                    )
+                }
+                Metric::GpuFan => revolutions(
+                    gpu.and_then(|gpu| gpu.fan_rpm)
+                        .filter(|&rpm| rpm > 0)
+                        .map(f64::from),
+                ),
                 // The fastest of them without one named.
                 Metric::BoardFan => revolutions(
                     fan_list
                         .iter()
                         .map(|fan| f64::from(fan.rpm))
-                        .filter(|rpm| rpm.is_finite())
+                        .filter(|rpm| rpm.is_finite() && *rpm > 0.)
                         .reduce(f64::max),
                 ),
                 Metric::Disk => pair(
@@ -1202,6 +1220,10 @@ pub fn gauges(
                     Some(Trend::one(SeriesKey::CpuTemperature, Scale::Percent))
                 }
                 Metric::CpuClock => Some(Trend::one(SeriesKey::CpuMhz, Scale::Span)),
+                Metric::EcFan1 | Metric::EcFan2 => Some(Trend::one(
+                    SeriesKey::EcFanRpm(usize::from(metric == Metric::EcFan2)),
+                    Scale::Span,
+                )),
                 Metric::CpuPower => Some(Trend::one(
                     if hardware.is_some_and(|h| h.power.package.is_some()) {
                         SeriesKey::PowerPackage
@@ -1626,9 +1648,12 @@ pub fn scaled(values: &[Option<f64>], (bottom, top): (f64, f64)) -> Vec<f32> {
 /// The colour a metric's readings take on the taskbar: its device's.
 pub fn tone(metric: Metric) -> TaskbarTone {
     match metric {
-        Metric::Cpu | Metric::CpuTemperature | Metric::CpuClock | Metric::CpuPower => {
-            TaskbarTone::Cpu
-        }
+        Metric::Cpu
+        | Metric::CpuTemperature
+        | Metric::CpuClock
+        | Metric::CpuPower
+        | Metric::EcFan1
+        | Metric::EcFan2 => TaskbarTone::Cpu,
         Metric::Memory | Metric::MemoryUsed | Metric::MemoryTemperature => TaskbarTone::Memory,
         Metric::Gpu
         | Metric::GpuTemperature
@@ -1849,7 +1874,12 @@ pub fn panel_width(style: DeskStyle) -> f32 {
 /// started is a group of its own.
 fn family(metric: Metric) -> u8 {
     match metric {
-        Metric::Cpu | Metric::CpuTemperature | Metric::CpuClock | Metric::CpuPower => 0,
+        Metric::Cpu
+        | Metric::CpuTemperature
+        | Metric::CpuClock
+        | Metric::CpuPower
+        | Metric::EcFan1
+        | Metric::EcFan2 => 0,
         Metric::Memory | Metric::MemoryUsed | Metric::MemoryTemperature => 1,
         Metric::BoardFan => 5,
         Metric::Battery | Metric::BatteryPower => 6,
@@ -2047,6 +2077,32 @@ mod tests {
 
     fn texts(gauge: &Gauge) -> Vec<String> {
         gauge.parts.iter().map(|part| part.text.clone()).collect()
+    }
+
+    #[test]
+    fn ec_monitors_use_measured_rpm_including_zero_and_leave_gpu_alone() {
+        let mut s = snapshot();
+        let readings = plain(&[Metric::EcFan1, Metric::EcFan2, Metric::GpuFan]);
+        for metric in [Metric::EcFan1, Metric::EcFan2] {
+            assert!(!offered(None, metric, None));
+            assert!(!offered_anywhere(Some(&s), metric));
+        }
+        let before = gauges(Some(&s), &readings, false);
+        s.hardware.aibook = Some(
+            serde_json::from_value(serde_json::json!({
+                "schema": 1, "timestampMs": 12, "rpm": [0, 4345], "targetRpm": [1800, 4400],
+                "celsius": [83, 70, 52, 42], "level": 5, "mode": 1
+            }))
+            .unwrap(),
+        );
+        let after = gauges(Some(&s), &readings, false);
+        for metric in [Metric::EcFan1, Metric::EcFan2] {
+            assert!(offered_anywhere(Some(&s), metric));
+        }
+        assert_eq!(texts(&after[0]), ["0 RPM"]);
+        assert_eq!(texts(&after[1]), ["4345 RPM"]);
+        assert_eq!(texts(&before[2]), texts(&after[2]));
+        assert_ne!(texts(&before[0]), texts(&after[0]));
     }
 
     #[test]
@@ -2971,6 +3027,7 @@ mod tests {
 
     #[test]
     fn a_fan_keeps_its_number_while_it_stands_still() {
+        crate::catalog::register();
         let fan = Reading {
             metric: Metric::BoardFan,
             device: Some(fan_key(1)),
@@ -3035,7 +3092,9 @@ mod tests {
                 Metric::CpuPower,
                 Metric::CpuTemperature,
                 Metric::CpuClock,
-                Metric::Cpu
+                Metric::Cpu,
+                Metric::EcFan1,
+                Metric::EcFan2
             ]
         );
         let other = with_metrics(&order, &[Metric::Battery]);

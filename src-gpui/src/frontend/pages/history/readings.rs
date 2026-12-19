@@ -36,7 +36,7 @@ pub(super) enum Axis {
     Total,
     /// 0 to a round value above the highest.
     Auto,
-    /// 30 °C to a round ten above the highest (60 … 110).
+    /// 30 °C to a round ten above the highest (60 … 130).
     Temperature,
     /// 0.6 V to 1.4 V, widened in 0.2 V steps when readings reach past either end.
     Voltage,
@@ -298,10 +298,10 @@ impl Reading {
                 (0., total.unwrap_or_else(|| self.round_top(high)))
             }
             Axis::Auto => (0., self.round_top(high)),
-            Axis::Temperature => {
-                let top = (((high.max(50.) + 4.) / 10.).ceil() * 10.).clamp(60., 110.);
-                (30_f64.min(lowest.unwrap_or(30.)).max(0.), top)
-            }
+            Axis::Temperature => (
+                30_f64.min(lowest.unwrap_or(30.)).max(0.),
+                temperature_axis_top(high),
+            ),
             Axis::Voltage => voltage_axis_range(lowest, highest),
             Axis::Signed => {
                 let far = high.abs().max(lowest.unwrap_or(0.).abs()).max(1.);
@@ -423,6 +423,12 @@ impl Reading {
     }
 }
 
+/// Keep the normal scale through 110 °C. EC channels can report up to 125 °C.
+fn temperature_axis_top(high: f64) -> f64 {
+    let limit = if high > 110. { 130. } else { 110. };
+    (((high + 4.) / 10.).ceil() * 10.).clamp(60., limit)
+}
+
 /// Core voltage spans 0.6–1.4 V by default and widens in 0.2 V steps when a
 /// processor idles lower or boosts higher.
 fn voltage_axis_range(lowest: Option<f64>, highest: Option<f64>) -> (f64, f64) {
@@ -538,6 +544,42 @@ pub(super) fn catalogue(
         reading.service = matches!(key, "cpuTemp" | "cpuVoltage") || service(key);
         reading.recorded = has(key);
         out.push(reading);
+    }
+    for (key, text) in [
+        ("aibook.fan1", "components.metric.ecFan1.name"),
+        ("aibook.fan2", "components.metric.ecFan2.name"),
+        ("aibook.target1", "performance.cpu.ecTarget1"),
+        ("aibook.target2", "performance.cpu.ecTarget2"),
+    ] {
+        if has(key) {
+            let mut entry = Reading::new(
+                key,
+                label(text),
+                label(text),
+                Group::Cpu,
+                p.cpu_e,
+                Unit::Rpm,
+                Axis::Auto,
+            );
+            entry.recorded = true;
+            out.push(entry);
+        }
+    }
+    for name in argus_core::hardware::Aibook::TEMPERATURES {
+        let key = format!("aibook.{name}");
+        if has(&key) {
+            let mut entry = Reading::new(
+                &key,
+                format!("EC {name}"),
+                format!("EC {name}"),
+                Group::Cpu,
+                p.temperature,
+                Unit::Celsius,
+                Axis::Temperature,
+            );
+            entry.recorded = true;
+            out.push(entry);
+        }
     }
     for channel in channels.iter().filter(|c| c.key.starts_with("fan.")) {
         let name = channel
@@ -1167,7 +1209,7 @@ pub(super) fn sensors_down(
 mod tests {
     use super::{
         Channel, Palette, SensorsDown, catalogue, device_of, label, sensors_down, tab_ids,
-        voltage_axis_range,
+        temperature_axis_top, voltage_axis_range,
     };
     use argus_core::hardware::{GpuStats, Hardware};
     use std::sync::Arc;
@@ -1233,6 +1275,16 @@ mod tests {
             offline.iter().find(|r| r.id == key).unwrap().name,
             discrete.1
         );
+    }
+
+    #[test]
+    fn temperature_axis_preserves_normal_scale_and_covers_ec_peaks() {
+        assert_eq!(temperature_axis_top(0.), 60.);
+        assert_eq!(temperature_axis_top(100.), 110.);
+        assert_eq!(temperature_axis_top(110.), 110.);
+        assert_eq!(temperature_axis_top(111.), 120.);
+        assert_eq!(temperature_axis_top(120.), 130.);
+        assert_eq!(temperature_axis_top(125.), 130.);
     }
 
     #[test]

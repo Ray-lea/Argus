@@ -141,6 +141,8 @@
     },
     "coreName": "コア{index}",
     "fan": "マザーボードファン {index}",
+    "ecTarget1": "EC ファン 1 目標",
+    "ecTarget2": "EC ファン 2 目標",
     "boardSensor": "マザーボードセンサー",
     "fanCount": {
       "other": "{count} ファン"
@@ -284,6 +286,12 @@
       "vrmCelsius": "VRM 温度",
       "motherboardCelsius": "マザーボード温度",
       "chipsetCelsius": "チップセット温度"
+    },
+    "ecMode": {
+      "balance": "バランス",
+      "performance": "パフォーマンス",
+      "geek": "ギーク",
+      "quiet": "静音"
     }
   },
   "memory": {

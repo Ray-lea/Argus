@@ -135,6 +135,8 @@
     "coreCount": "{count} 个核心",
     "coreName": "核心 {index}",
     "fan": "主板风扇 {index}",
+    "ecTarget1": "EC 风扇 1 目标",
+    "ecTarget2": "EC 风扇 2 目标",
     "boardSensor": "主板传感器",
     "fanCount": "{count} 个风扇",
     "thermalThrottle": "温度节流",
@@ -276,6 +278,12 @@
       "vrmCelsius": "供电温度",
       "motherboardCelsius": "主板温度",
       "chipsetCelsius": "芯片组温度"
+    },
+    "ecMode": {
+      "balance": "平衡",
+      "performance": "性能",
+      "geek": "极客",
+      "quiet": "静音"
     }
   },
   "memory": {

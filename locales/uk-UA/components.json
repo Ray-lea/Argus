@@ -134,6 +134,18 @@
       "option": "Потужність",
       "tag": "Потужність"
     },
+    "ecFan1": {
+      "name": "Вентилятор EC 1",
+      "short": "EC1",
+      "option": "Вентилятор EC 1",
+      "tag": "EC1"
+    },
+    "ecFan2": {
+      "name": "Вентилятор EC 2",
+      "short": "EC2",
+      "option": "Вентилятор EC 2",
+      "tag": "EC2"
+    },
     "gpuFan": {
       "name": "Вентилятор GPU",
       "short": "Вентилятор",

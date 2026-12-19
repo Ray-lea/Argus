@@ -134,6 +134,18 @@
       "option": "הספק",
       "tag": "הספק"
     },
+    "ecFan1": {
+      "name": "מאוורר EC 1",
+      "short": "EC1",
+      "option": "מאוורר EC 1",
+      "tag": "EC1"
+    },
+    "ecFan2": {
+      "name": "מאוורר EC 2",
+      "short": "EC2",
+      "option": "מאוורר EC 2",
+      "tag": "EC2"
+    },
     "gpuFan": {
       "name": "מאוורר GPU",
       "short": "מאוורר",

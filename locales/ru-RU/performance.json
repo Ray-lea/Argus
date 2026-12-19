@@ -150,6 +150,8 @@
     },
     "coreName": "Ядро {index}",
     "fan": "Вентилятор материнской платы {index}",
+    "ecTarget1": "Цель вентилятора EC 1",
+    "ecTarget2": "Цель вентилятора EC 2",
     "boardSensor": "Датчик материнской платы",
     "fanCount": {
       "one": "{count} вентилятор",
@@ -296,6 +298,12 @@
       "vrmCelsius": "Температура VRM",
       "motherboardCelsius": "Температура материнской платы",
       "chipsetCelsius": "Температура чипсета"
+    },
+    "ecMode": {
+      "balance": "Баланс",
+      "performance": "Производительность",
+      "geek": "Энтузиаст",
+      "quiet": "Тихий"
     }
   },
   "memory": {

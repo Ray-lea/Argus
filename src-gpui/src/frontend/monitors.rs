@@ -22,7 +22,12 @@ pub(in crate::frontend) use argus_view_logic::monitor_projection::*;
 /// The colour of a metric's bar: its device's.
 pub(in crate::frontend) fn metric_color(metric: Metric, p: Palette) -> Hsla {
     match metric {
-        Metric::Cpu | Metric::CpuTemperature | Metric::CpuClock | Metric::CpuPower => p.cpu,
+        Metric::Cpu
+        | Metric::CpuTemperature
+        | Metric::CpuClock
+        | Metric::CpuPower
+        | Metric::EcFan1
+        | Metric::EcFan2 => p.cpu,
         Metric::Memory | Metric::MemoryUsed | Metric::MemoryTemperature => p.memory,
         Metric::Gpu
         | Metric::GpuTemperature

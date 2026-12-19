@@ -144,6 +144,8 @@
     },
     "coreName": "Kern {index}",
     "fan": "Motherboard-Lüfter {index}",
+    "ecTarget1": "EC-Lüfter 1 Soll",
+    "ecTarget2": "EC-Lüfter 2 Soll",
     "boardSensor": "Motherboard-Sensor",
     "fanCount": {
       "one": "{count} Lüfter",
@@ -288,6 +290,12 @@
       "vrmCelsius": "VRM Temperatur",
       "motherboardCelsius": "Motherboard-Temperatur",
       "chipsetCelsius": "Chipsatztemperatur"
+    },
+    "ecMode": {
+      "balance": "Ausgewogen",
+      "performance": "Leistung",
+      "geek": "Enthusiast",
+      "quiet": "Leise"
     }
   },
   "memory": {

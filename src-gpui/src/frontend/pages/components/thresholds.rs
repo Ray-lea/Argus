@@ -57,9 +57,12 @@ fn reading_part(name: impl IntoElement, now: impl IntoElement, name_width: f32) 
 /// ("温度"), as the monitors' readings are named on this page.
 fn reading_names(metric: Metric) -> (String, String) {
     let device = match metric {
-        Metric::Cpu | Metric::CpuTemperature | Metric::CpuClock | Metric::CpuPower => {
-            label("components.metrics.group.cpu")
-        }
+        Metric::Cpu
+        | Metric::CpuTemperature
+        | Metric::CpuClock
+        | Metric::CpuPower
+        | Metric::EcFan1
+        | Metric::EcFan2 => label("components.metrics.group.cpu"),
         Metric::Memory | Metric::MemoryTemperature => label("components.metrics.group.memory"),
         Metric::Gpu
         | Metric::GpuTemperature
@@ -158,7 +161,7 @@ impl Unit {
             | Metric::DiskTemperature => Unit::Celsius,
             Metric::CpuClock | Metric::GpuClock => Unit::Gigahertz,
             Metric::CpuPower | Metric::GpuPower => Unit::Watts,
-            Metric::GpuFan | Metric::BoardFan => Unit::Rpm,
+            Metric::GpuFan | Metric::BoardFan | Metric::EcFan1 | Metric::EcFan2 => Unit::Rpm,
             Metric::Disk | Metric::Network => Unit::Rate,
             _ => Unit::Percent,
         }
@@ -205,6 +208,8 @@ fn built_in(metric: Metric) -> Option<f64> {
         | Metric::GpuClock
         | Metric::GpuPower
         | Metric::GpuFan
+        | Metric::EcFan1
+        | Metric::EcFan2
         | Metric::BoardFan
         | Metric::Disk
         | Metric::Network => None,
@@ -402,6 +407,7 @@ impl Desktop {
             Metric::CpuPower => self.power_limit(metric).map_or(65., |w| (w * 0.8).round()),
             Metric::GpuPower => self.power_limit(metric).map_or(80., |w| (w * 0.8).round()),
             Metric::GpuFan | Metric::BoardFan => 2500.,
+            Metric::EcFan1 | Metric::EcFan2 => 4500.,
             Metric::Disk => 50. * self.limit_scale(metric),
             Metric::Network => self.offered_rate(),
             _ => built_in(metric).unwrap_or(HIGH),
@@ -427,6 +433,7 @@ impl Desktop {
             ),
             Metric::GpuFan | Metric::BoardFan => 3200.,
             Metric::GpuHotspot | Metric::GpuMemoryTemperature => 105.,
+            Metric::EcFan1 | Metric::EcFan2 => 5200.,
             Metric::Disk | Metric::Network => {
                 high.unwrap_or_else(|| self.offered_high(metric)) * 4.
             }

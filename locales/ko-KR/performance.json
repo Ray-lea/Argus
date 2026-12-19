@@ -135,6 +135,8 @@
     "coreCount": "코어 {count}개",
     "coreName": "코어 {index}",
     "fan": "메인보드 팬 {index}",
+    "ecTarget1": "EC 팬 1 목표",
+    "ecTarget2": "EC 팬 2 목표",
     "boardSensor": "메인보드 센서",
     "fanCount": "팬 {count}개",
     "thermalThrottle": "온도 스로틀링",
@@ -276,6 +278,12 @@
       "vrmCelsius": "전원부 온도",
       "motherboardCelsius": "메인보드 온도",
       "chipsetCelsius": "칩셋 온도"
+    },
+    "ecMode": {
+      "balance": "균형",
+      "performance": "성능",
+      "geek": "긱",
+      "quiet": "저소음"
     }
   },
   "memory": {
