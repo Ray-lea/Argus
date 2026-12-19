@@ -29,4 +29,6 @@ pwsh -NoProfile -File .\integrations\aibook\Watch-Aibook.ps1 -TuningRoot 'D:\thu
 
 [采集脚本](Watch-Aibook.ps1)每隔约 2 秒替换一次 `%USERPROFILE%\.argus-aibook\telemetry.json`，其中只保留最近一条样本。Argus 检查版本、时间戳、数值和长度。超过 7 秒的样本会在下一次读取时失效。关闭脚本后无需手动清理文件。
 
+如果替换文件时遇到短暂占用，采集脚本会保留上一条完整样本，最多重试 5 次。若仍然无法替换文件，脚本会报错退出。请检查文件占用和目录写入权限，排除问题后重新启动采集脚本。
+
 如果缺少卡片，先检查单次诊断能否输出 JSON，再确认 Argus 与采集脚本使用同一 Windows 账号。若雷神接口读取失败，先检查原调优项目能否正常显示状态。

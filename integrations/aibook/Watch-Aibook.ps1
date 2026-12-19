@@ -62,6 +62,21 @@ function Get-AibookPolicy {
     } catch { return $null }
 }
 
+function Publish-AibookSample([string]$TempPath, [string]$TargetPath) {
+    # Windows can deny replacement even when the reader shares delete access.
+    # Retry only that rename. Never truncate or delete the previous sample.
+    for ($delay = 25; ; $delay *= 2) {
+        try {
+            [IO.File]::Move($TempPath, $TargetPath, $true)
+            return
+        } catch [IO.IOException], [UnauthorizedAccessException] {
+            $code = $_.Exception.HResult -band 0xffff
+            if ($code -notin 5, 32, 33 -or $delay -gt 400) { throw }
+            Start-Sleep -Milliseconds $delay
+        }
+    }
+}
+
 $folder = Join-Path $env:USERPROFILE '.argus-aibook'
 [void][IO.Directory]::CreateDirectory($folder)
 $target = Join-Path $folder 'telemetry.json'
@@ -86,7 +101,7 @@ try {
             policy = Get-AibookPolicy
         } | ConvertTo-Json -Compress
         [IO.File]::WriteAllText($temp, $sample)
-        [IO.File]::Move($temp, $target, $true)
+        Publish-AibookSample $temp $target
         if ($Once) { $sample; break }
         Start-Sleep -Seconds 2
     } while ($true)
