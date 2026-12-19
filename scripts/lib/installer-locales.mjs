@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 export const installerLanguages = {
+  "hu-HU": "HUNGARIAN",
   "en-US": "ENGLISH", "zh-CN": "SIMPCHINESE", "zh-TW": "TRADCHINESE", "es-ES": "SPANISH",
   "de-DE": "GERMAN", "ja-JP": "JAPANESE", "ko-KR": "KOREAN", "fr-FR": "FRENCH", "ru-RU": "RUSSIAN",
   "tr-TR": "TURKISH", "pt-BR": "PORTUGUESEBR", "he-IL": "HEBREW", "uk-UA": "UKRAINIAN", "ar-SA": "ARABIC",

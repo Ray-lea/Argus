@@ -1,0 +1,394 @@
+{
+  "sections": {
+    "tray": "Értesítési terület",
+    "desktop": "Asztali figyelő",
+    "taskbar": "Tálcafigyelő",
+    "thresholds": "Küszöbértékek",
+    "planned": "További összetevők"
+  },
+  "tray": {
+    "icon": {
+      "title": "Értesítési ikon",
+      "desc": "A Trend a legutóbbi CPU-mintákat oszlopokként mutatja, az Arány a pillanatnyi használatnak megfelelő pontokat világítja meg, a Szám pedig százalékot ír ki. Mindhárom borostyánra vagy pirosra vált a CPU-küszöböknél, alapértelmezés szerint 80%-tól borostyánra. A Futó macska sebességét a CPU-használat, színét a memóriahasználat adja: 70%-tól borostyán, 90%-tól piros.",
+      "logo": "Alkalmazásikon",
+      "load": "Trend",
+      "share": "Arány",
+      "number": "Szám",
+      "runner": "Futó"
+    },
+    "card": {
+      "title": "Információs kártya",
+      "desc": "Élő CPU-, memória-, GPU- és hálózati értékeket mutat, amikor a mutató az értesítési ikonon áll. Kikapcsolva a rendszer elemleírása jelenik meg."
+    },
+    "menu": {
+      "title": "Jobb kattintás az értesítési ikonon",
+      "desc": "A gyorspanel élő értékeket, a legaktívabb folyamatokat és gyakori műveleteket mutat; a menü csak a gyakori műveleteket sorolja fel.",
+      "panel": "Gyorspanel",
+      "menu": "Menü"
+    },
+    "moved": {
+      "title": "Értesítési terület és összetevők",
+      "desc": "Az értesítési ikon, a gyorspanel, az ablakbezárás működése és a frissítési időköz az értesítési területen.",
+      "open": "Összetevők megnyitása"
+    },
+    "show": {
+      "title": "Értesítési ikon megjelenítése",
+      "desc": "Kikapcsolva az Argus tovább fut a háttérben; a mintavétel, az előzmények és a szabályok működnek.",
+      "onlyRelaunch": "A globális billentyűparancs, a tálcafigyelő és az asztali figyelő is ki van kapcsolva: bezárás után az ablak csak az Argus újbóli elindításával nyitható meg."
+    },
+    "hide": {
+      "title": "Elrejti az értesítési ikont?",
+      "intro": "Az Argus tovább fut a háttérben; a mintavétel, az előzmények és a szabályok a megszokott módon működnek.",
+      "lost": "Rejtett állapotban nem érhető el",
+      "icon": {
+        "title": "Értesítési ikon",
+        "desc": "Az Argus nem jelenik meg az értesítési területen, így az ikonra kattintva nem jeleníthető meg vagy rejthető el az ablaka."
+      },
+      "card": { "title": "Információs kártya", "desc": "Az ikon fölé vitt mutatónál megjelenő élő értékek." },
+      "panel": {
+        "title": "Gyorspanel",
+        "desc": "Élő értékek, legaktívabb folyamatok és gyakori műveletek, az ikonra jobb gombbal kattintva."
+      },
+      "menu": { "title": "Értesítési menü", "desc": "Gyakori műveletek, az ikonra jobb gombbal kattintva." },
+      "notify": {
+        "title": "Új verzió értesítései",
+        "desc": "Nem küld Windows-értesítést; a jelzés az ablak megnyitásakor látható."
+      },
+      "ways": "Az ablak továbbra is megnyitható",
+      "way": {
+        "taskbar": "A tálcafigyelőre kattintva",
+        "desktop": "Az asztali figyelőre duplán kattintva",
+        "relaunch": "Az Argus újbóli indításával"
+      },
+      "later": "Az értesítési ikon az Összetevők oldalon bármikor újra megjeleníthető.",
+      "confirm": "Ikon elrejtése"
+    }
+  },
+  "metrics": {
+    "title": "Megjelenített értékek",
+    "desc": "A sorrend módosításához húzzon egy kategóriát vagy értéket. Több GPU, lemez vagy hálózati adapter esetén eszközönként választhatók értékek.",
+    "taskbarDesc": "A sorrend módosításához húzzon egy kategóriát vagy értéket. Több GPU, lemez vagy hálózati adapter esetén eszközönként választhatók értékek. Egy tálcán megjelenő érték átnevezéséhez mutasson rá, és kattintson a mellette lévő ⋯ gombra. A lemez- és hálózati sebességeknél a ⇅ megcseréli a két érték sorrendjét.",
+    "group": {
+      "cpu": "CPU",
+      "memory": "Memória",
+      "gpu": "GPU",
+      "disk": "Lemez",
+      "network": "Hálózat",
+      "other": "Egyéb"
+    },
+    "all": {
+      "disk": "Intelligens lemeznézet",
+      "diskDetail": "Összsebesség, legnagyobb aktivitás és hőm.",
+      "network": "Összes hálózati adapter",
+      "networkDetail": "Összesített sebesség"
+    },
+    "gpuMemory": "{memory} dedikált",
+    "gpuMain": "{memory} · Alapértelmezett GPU",
+    "diskNumber": "{index}. lemez",
+    "absent": "Nincs csatlakoztatva"
+  },
+  "metric": {
+    "cpu": { "name": "CPU", "short": "CPU", "option": "Kihasználtság", "tag": "Terhelés" },
+    "cpuTemperature": { "name": "CPU-hőmérséklet", "short": "CPU", "option": "Hőmérséklet", "tag": "Hőm." },
+    "cpuClock": { "name": "CPU-órajel", "short": "CPU", "option": "Órajel", "tag": "Órajel" },
+    "cpuPower": { "name": "CPU-fogyasztás", "short": "CPU", "option": "Fogyasztás", "tag": "Fogy." },
+    "memory": { "name": "Memória", "short": "RAM", "option": "Százalék" },
+    "memoryUsed": { "name": "Használt memória", "short": "RAM", "option": "Használatban" },
+    "gpu": { "name": "GPU", "short": "GPU", "option": "Kihasználtság", "tag": "Terhelés" },
+    "gpuTemperature": { "name": "GPU-hőmérséklet", "short": "GPU", "option": "Hőmérséklet", "tag": "Hőm." },
+    "gpuMemory": { "name": "GPU-memória", "short": "VRAM", "option": "Memória", "tag": "VRAM" },
+    "gpuClock": { "name": "GPU-órajel", "short": "GPU", "option": "Órajel", "tag": "Órajel" },
+    "gpuPower": { "name": "GPU-fogyasztás", "short": "GPU", "option": "Fogyasztás", "tag": "Fogy." },
+    "gpuFan": { "name": "GPU-ventilátor", "short": "Vent.", "option": "Ventilátor", "tag": "Vent." },
+    "disk": { "name": "Lemez", "option": "Olvasás és írás" },
+    "diskActive": { "name": "Lemez aktív ideje", "short": "Lemez", "option": "Aktív idő" },
+    "diskTemperature": { "name": "Lemezhőmérséklet", "short": "Lemez", "option": "Hőmérséklet" },
+    "network": { "name": "Hálózat", "option": "Fogadás és küldés" },
+    "battery": { "name": "Akkumulátor", "short": "Akku", "option": "Töltöttség", "tag": "Töltés" },
+    "batteryPower": {
+      "name": "Akkumulátorteljesítmény",
+      "short": "Akku",
+      "option": "Akkumulátorteljesítmény",
+      "tag": "Telj."
+    },
+    "uptime": { "name": "Üzemidő", "short": "Idő", "option": "Üzemidő" },
+    "read": "O",
+    "write": "Í",
+    "onDevice": "{device} {metric}"
+  },
+  "desktop": {
+    "title": "Asztali figyelő",
+    "desc": "A kiválasztott értékeket egy kis asztali ablakban mutatja. Dupla kattintással megnyílik az Argus, jobb kattintással a menü.",
+    "color": {
+      "title": "Érték színe",
+      "desc": "A normál értékek színe; a magas értékek borostyánra, a kritikusak pirosra váltanak.",
+      "default": "Egyszínű",
+      "custom": "Egyéni",
+      "pick": "Szín"
+    },
+    "layout": {
+      "title": "Elrendezés",
+      "desc": "A panel függőlegesen rendezi az eszközcsoportokat; a sáv vízszintesen sorolja őket, és helyhiány esetén a csoportok között sort tör.",
+      "panel": "Panel",
+      "strip": "Sáv"
+    },
+    "style": { "title": "Stílus", "list": "Lista", "curves": "Görbék", "gauges": "Mérők" },
+    "grouping": {
+      "title": "Csoportosítás",
+      "desc": "Az eszközök értékeinek elkülönítése a Lista és Görbék stílusban.",
+      "cards": "Kártyák",
+      "stripes": "Színsávok",
+      "rules": "Elválasztók"
+    },
+    "topmost": { "title": "Mindig felül" },
+    "locked": { "title": "Helyzet rögzítése" },
+    "clickThrough": {
+      "title": "Átkattinthatóság",
+      "desc": "A kattintások és húzások az alatta lévő ablakhoz jutnak. Bekapcsolás után csak ezen az oldalon kapcsolható ki."
+    },
+    "opacity": { "title": "Átlátszatlanság" },
+    "menu": {
+      "open": "Az Argus megnyitása",
+      "topmost": "Mindig felül",
+      "locked": "Helyzet rögzítése",
+      "settings": "Összetevő beállításai…",
+      "hide": "Asztali figyelő kikapcsolása",
+      "look": "Elrendezés",
+      "list": "Listapanel",
+      "curves": "Görbepanel",
+      "gauges": "Mérőpanel",
+      "strip": "Sáv"
+    }
+  },
+  "taskbar": {
+    "title": "Tálcafigyelő",
+    "desc": "A kiválasztott értékeket a tálcán mutatja. Kattintással az ablak megjeleníthető vagy elrejthető; jobb kattintással megnyílik a stílust és értékeket módosító panel.",
+    "place": {
+      "title": "Elhelyezés",
+      "desc": "Függőleges tálcán a „Bal oldal” a felső részt jelenti. A natív Windows 11-tálca balra igazított gombjainál a figyelő továbbra is az értesítési terület mellett jelenik meg.",
+      "tray": "Értesítési terület mellett",
+      "start": "Bal oldal"
+    },
+    "display": {
+      "title": "Kijelző",
+      "desc": "Ha a kiválasztott kijelző nincs csatlakoztatva vagy nincs rajta tálca, a figyelő az elsődleges kijelzőn jelenik meg.",
+      "primary": "Elsődleges kijelző",
+      "item": "{name} ({width} × {height})",
+      "unnamed": "{index}. kijelző",
+      "absent": "Leválasztott kijelző"
+    },
+    "style": {
+      "title": "Stílus",
+      "desc": "A görbékhez, kapszulákhoz és nagy számokhoz két szövegsor helye szükséges; alacsonyabb tálcán feliratként jelennek meg.",
+      "labels": "Feliratok",
+      "curves": "Görbék",
+      "capsules": "Kapszulák",
+      "figures": "Nagy számok"
+    },
+    "panel": {
+      "settings": "Összetevő beállításai…",
+      "adjust": "Helyzet módosítása",
+      "hide": "Tálcafigyelő kikapcsolása"
+    },
+    "rows": {
+      "title": "Sorok",
+      "desc": "Vízszintes tálcán egy vagy két sorba rendezi a feliratokat; alacsony tálcán mindig egy sorba.",
+      "two": "Két sor",
+      "one": "Egy sor"
+    },
+    "color": {
+      "title": "Érték színe",
+      "desc": "A normál értékek színe; a magas értékek borostyánra, a kritikusak pirosra váltanak.",
+      "ink": "Egyszínű",
+      "tone": "Színes",
+      "custom": "Egyéni",
+      "pick": "Szín"
+    },
+    "labelColor": {
+      "title": "Felirat színe",
+      "desc": "Csak az eszközfeliratok (CPU, RAM, GPU stb.) színe; a küszöbértékek nem befolyásolják.",
+      "system": "Egyszínű",
+      "device": "Színes",
+      "custom": "Egyéni",
+      "pick": "Szín"
+    },
+    "size": {
+      "title": "Szövegméret",
+      "desc": "A tálca szövegének, görbecsempéinek és kapszuláinak mérete mind a négy stílusban.",
+      "small": "Kicsi",
+      "medium": "Közepes",
+      "large": "Nagy"
+    },
+    "opacity": {
+      "title": "Átlátszatlanság",
+      "desc": "A figyelő szövegének és csempéinek átlátszatlansága. Az ablak nem rajzol hátteret, így a tálca mindig átlátszik."
+    },
+    "format": {
+      "title": "Számformátum",
+      "desc": "A tálcafigyelő értékeinek formátuma; az asztali figyelőt nem érinti.",
+      "standard": { "title": "Szokásos", "desc": "Mint az asztali figyelőn" },
+      "compact": { "title": "Tömör", "desc": "Sebességek az egység kezdőbetűjével" },
+      "steady": { "title": "Kiegyenlített", "desc": "A legutóbbi 3 minta átlaga" },
+      "custom": "Egyéni",
+      "unfold": "Beállítások megjelenítése",
+      "fold": "Beállítások elrejtése",
+      "brief": {
+        "title": "Sebességjelölés",
+        "desc": "A rövid jelölés elhagyja a B és /s részt, csak az egység első betűjét tartja meg."
+      },
+      "megabytes": {
+        "title": "Legkisebb sebességegység",
+        "desc": "{unit} esetén az 1 {unit} alatti sebességek is {unit} egységben jelennek meg.",
+        "auto": "Auto"
+      },
+      "decimals": {
+        "title": "Tizedesjegyek",
+        "desc": "Százalékok, hőmérsékletek és sebességek tizedesjegyei; az Auto az asztali figyelőhöz igazodik.",
+        "auto": "Auto",
+        "none": "0",
+        "one": "1"
+      },
+      "percent": {
+        "title": "Százalékjel",
+        "desc": "Elrejtve a százalékok csak számként jelennek meg.",
+        "show": "Látható",
+        "hide": "Rejtett"
+      },
+      "average": {
+        "title": "Simítás",
+        "desc": "A legutóbbi minták átlagát mutatja; a mintavételt, küszöbértékeket és előzményeket nem érinti.",
+        "off": "Ki",
+        "two": "2 minta átlaga",
+        "three": "3 minta átlaga"
+      },
+      "summary": {
+        "brief": "Rövid sebességek",
+        "megabytes": "Legalább {unit}",
+        "whole": "Egész számok",
+        "tenths": "1 tizedesjegy",
+        "bare": "% jel nélkül"
+      }
+    },
+    "name": {
+      "open": "Átnevezés a tálcán",
+      "label": "Név a tálcán",
+      "hint": "Csak a tálcafigyelőn, legfeljebb {max} karakter. Üresen az alapértelmezett név érvényes.",
+      "preview": "Tálcaelőnézet",
+      "reset": "Alapértelmezett név visszaállítása",
+      "shown": "„{name}”"
+    },
+    "cut": {
+      "title": {
+        "one": "A tálcán {count} további értéknek nincs hely",
+        "other": "A tálcán {count} további értéknek nincs hely"
+      },
+      "hint": "Jobb kattintással átrendezheti vagy eltávolíthatja az értékeket",
+      "note": {
+        "one": "Nincs hely a tálcán: {count} szaggatottan jelölt érték nem látható",
+        "other": "Nincs hely a tálcán: {count} szaggatottan jelölt érték nem látható"
+      },
+      "tag": "Nem látható"
+    },
+    "detail": {
+      "stat": {
+        "temperature": "Hőmérséklet",
+        "clock": "Órajel",
+        "power": "Fogyasztás",
+        "used": "Használatban",
+        "available": "Elérhető",
+        "committed": "Lefoglalt",
+        "memory": "Memória",
+        "read": "Olvasás",
+        "write": "Írás",
+        "connection": "Kapcsolat",
+        "kind": "Típus",
+        "link": "Kapcsolati sebesség"
+      },
+      "received": "Fogadott",
+      "sent": "Küldött",
+      "busiestDisk": "Legaktívabb: {disk}",
+      "rest": { "one": "{count} további folyamat", "other": "{count} további folyamat" },
+      "idle": "Egyetlen folyamat sem használja",
+      "allDiskRates": "Az alkalmazássebességek az összes lemez együttes értékei.",
+      "allNetworkRates": "Az alkalmazássebességek az összes hálózati adapter együttes értékei.",
+      "networkUnavailable": "A folyamatonkénti hálózati forgalom adatai nem érhetők el.",
+      "more": "További műveletek",
+      "performance": "Megnyitás a Teljesítmény oldalon",
+      "history": "Előzmények megtekintése"
+    },
+    "swap": { "label": "Sorrend felcserélése", "undo": "Alapértelmezett sorrend visszaállítása" },
+    "font": {
+      "title": "Betűtípus",
+      "desc": "A tálcafigyelő szövegének betűtípusa, a felülettől függetlenül, mind a négy stílusban. A hiányzó karaktereket a rendszer betűtípusai biztosítják.",
+      "unsuitable": "A(z) {name} betűtípus nem tudja megjeleníteni az értékeket. Az alapértelmezett betűtípus van használatban."
+    },
+    "fontWeight": {
+      "title": "Betűvastagság",
+      "desc": "A Szokásos normál feliratokat és közepes vastagságú értékeket használ; a Félkövér a tálcafigyelő minden szövegét félkövérré teszi.",
+      "standard": "Szokásos",
+      "bold": "Félkövér"
+    },
+    "offset": {
+      "title": "Eltolás",
+      "trayDesc": "A figyelő és az értesítési terület közötti hely, más alkalmazások tálcára helyezett vezérlőinek; 100%-os méretezésnél mérve.",
+      "startDesc": "A figyelő és a tálca bal széle közötti hely, más alkalmazások tálcára helyezett vezérlőinek; 100%-os méretezésnél mérve.",
+      "topDesc": "A figyelő és a tálca teteje közötti hely, más alkalmazások tálcára helyezett vezérlőinek; 100%-os méretezésnél mérve.",
+      "unit": "px",
+      "pixels": "Képpont",
+      "reset": "Alapérték visszaállítása",
+      "roomLeft": "Még {count} px balra, és minden érték látható; a jelölés a legtávolabbi pont.",
+      "roomRight": "Még {count} px jobbra, és minden érték látható; a jelölés a legtávolabbi pont.",
+      "roomUp": "Még {count} px felfelé, és minden érték látható; a jelölés a legtávolabbi pont.",
+      "roomDown": "Még {count} px lefelé, és minden érték látható; a jelölés a legtávolabbi pont.",
+      "farthest": "A legtávolabbi ponton, ahol még minden érték látható.",
+      "cut": {
+        "one": "Nincs elég hely: {count} érték nem látható, és +{count} jelként jelenik meg a tálcán.",
+        "other": "Nincs elég hely: {count} érték nem látható, és +{count} jelként jelenik meg a tálcán."
+      },
+      "unknown": "A tálcafigyelő megjelenése után itt lesz jelölve a legtávolabbi pont, ahol még minden érték látható."
+    },
+    "adjust": {
+      "title": "A tálcafigyelő helyzetének módosítása",
+      "fromTray": "Az értesítési területtől",
+      "fromStart": "A tálca bal szélétől",
+      "fromTop": "A tálca tetejétől",
+      "hint": "Húzással mozgatható; a szélhez és a minden értéket megjelenítő legtávolabbi ponthoz illeszkedik. Máshová kattintva is befejezhető.",
+      "done": "Kész"
+    }
+  },
+  "planned": {
+    "state": "Tervezett",
+    "lookout": { "title": "Kilátó", "desc": "Élő értékek és értesítések egy kapszulában a képernyő tetején." }
+  },
+  "panel": {
+    "label": "Argus gyorspanel",
+    "open": "Az Argus megnyitása",
+    "busiest": "Legaktívabb",
+    "update": "A(z) {version} verzió elkészült",
+    "updateHint": "Változások megtekintése és telepítés",
+    "install": "Frissítés",
+    "settings": "Értesítési terület beállításai",
+    "quit": "Kilépés az Argusból"
+  },
+  "card": {
+    "click": "Kattintás: ablak megjelenítése vagy elrejtése",
+    "rightPanel": "Jobb kattintás: gyorspanel megnyitása",
+    "rightMenu": "Jobb kattintás: menü megnyitása",
+    "update": "{version} verzió"
+  },
+  "thresholds": {
+    "title": "Magas és kritikus",
+    "desc": "Az értékek a Magas küszöbnél borostyánra, a Kritikusnál pirosra váltanak az asztali és tálcafigyelőn is; az értesítési ikon a CPU-használat sorát követi. Kivárás: az érték csak ennyi időnyi küszöbátlépés után vált színt, és akkor vált vissza, ha ismét kissé a küszöbön belülre kerül.",
+    "reading": "Érték",
+    "now": "Most",
+    "high": "Magas",
+    "critical": "Kritikus",
+    "hold": "Kivárás",
+    "atOnce": "Azonnal",
+    "seconds": "{seconds} mp",
+    "reported": "Auto",
+    "reset": "Alapértékek visszaállítása",
+    "resetAll": "Minden alapérték visszaállítása",
+    "note": "A lemezhőmérséklet a lemez által jelentett figyelmeztetési hőmérsékletet követi, ennek hiányában 70 °C-ot; az akkumulátortöltöttség csak akkumulátoros üzemben számít; a hálózati sebességekhez alapértelmezés szerint nincs küszöbérték."
+  }
+}
