@@ -24,7 +24,6 @@ use windows::{
         Security::Credentials::*,
         System::{
             Com::*,
-            LibraryLoader::*,
             Ole::*,
             Power::*,
             SystemInformation::*,
@@ -37,6 +36,7 @@ use windows::{
 };
 
 use crate::frame_clock::{FrameDemand, FrameWake};
+use crate::window_icon::WindowIcons;
 use crate::*;
 use gpui::*;
 
@@ -90,7 +90,7 @@ pub struct WindowsPlatform {
     // The below members will never change throughout the entire lifecycle of the app.
     /// Created with `headless()`: never windowed, and without a real text system.
     headless: bool,
-    icon: HICON,
+    icon: WindowIcons,
     background_executor: BackgroundExecutor,
     foreground_executor: ForegroundExecutor,
     text_system: Arc<dyn PlatformTextSystem>,
@@ -301,9 +301,9 @@ impl WindowsPlatform {
             None
         };
         let icon = if !headless {
-            load_icon().unwrap_or_default()
+            WindowIcons::load().unwrap_or_default()
         } else {
-            HICON::default()
+            WindowIcons::default()
         };
 
         destroy_on_error.abort();
@@ -1776,7 +1776,7 @@ impl Drop for WindowsPlatform {
 }
 
 pub(crate) struct WindowCreationInfo {
-    pub(crate) icon: HICON,
+    pub(crate) icon: WindowIcons,
     pub(crate) executor: ForegroundExecutor,
     pub(crate) current_cursor: Option<HCURSOR>,
     pub(crate) cursor_visible: Arc<AtomicBool>,
@@ -1986,22 +1986,6 @@ fn file_save_dialog(
         string
     };
     Ok(Some(PathBuf::from(file_path_string)))
-}
-
-fn load_icon() -> Result<HICON> {
-    let module = unsafe { GetModuleHandleW(None).context("unable to get module handle")? };
-    let handle = unsafe {
-        LoadImageW(
-            Some(module.into()),
-            windows::core::PCWSTR(1 as _),
-            IMAGE_ICON,
-            0,
-            0,
-            LR_DEFAULTSIZE | LR_SHARED,
-        )
-        .context("unable to load icon file")?
-    };
-    Ok(HICON(handle.0))
 }
 
 #[inline]

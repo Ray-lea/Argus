@@ -30,6 +30,7 @@ use windows::{
 
 use crate::direct_manipulation::DirectManipulationHandler;
 use crate::frame_clock::{FrameDemand, FrameWake};
+use crate::window_icon::WindowIcons;
 use crate::*;
 use gpui::*;
 
@@ -642,6 +643,7 @@ impl WindowsWindow {
         let hwnd = creation_result?;
         let this = this.unwrap();
         let destroy_on_error = gpui_util::defer(|| destroy_window(hwnd));
+        icon.apply(hwnd);
         if params.kind == WindowKind::PopUp {
             this.state.renderer.borrow().prepare_popup_atlas();
         }
@@ -1649,12 +1651,12 @@ enum WindowOpenState {
 
 const WINDOW_CLASS_NAME: PCWSTR = w!("Zed::Window");
 
-fn register_window_class(icon_handle: HICON) {
+fn register_window_class(icons: WindowIcons) {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
         let wc = WNDCLASSW {
             lpfnWndProc: Some(window_procedure),
-            hIcon: icon_handle,
+            hIcon: icons.large(),
             lpszClassName: PCWSTR(WINDOW_CLASS_NAME.as_ptr()),
             style: CS_HREDRAW | CS_VREDRAW,
             hInstance: get_module_handle().into(),
