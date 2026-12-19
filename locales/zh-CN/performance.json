@@ -323,7 +323,11 @@
     "enableSensors": "开启内核传感器后可读取受支持的内存时序和温度。",
     "updateService": "当前特权服务不支持内存传感器，请更新服务。",
     "noTiming": "未取得有效的内存时序。",
-    "noTemperature": "未检测到可读取的内存温度传感器。"
+    "noTemperature": "未检测到可读取的内存温度传感器。",
+    "bandwidth": "内存带宽",
+    "bandwidthTotal": "总计",
+    "bandwidthChart": "读写速率",
+    "bandwidthEnable": "开启内核传感器后可监视内存带宽。"
   },
   "disk": {
     "title": "磁盘 {index}",

@@ -78,6 +78,18 @@ CPU 基准速度经 `NtPowerInformation` 读取各活跃处理器组的 `MaxMhz`
 
 ## 内存控制器
 
+内存概览通过 [MemoryBandwidthSnapshot](../privileged-service.md#内存传感器) 获取每秒字节数。Intel 平台按[处理器型号](../../../crates/argus-service/src/sensors/cpu/memory/bandwidth.rs)选择 IntelMCHBAR 的只读计数器。部分 Xeon E3 与客户端共用 [Intel PCM 的 ClientBW 布局](https://github.com/intel/pcm/blob/0fe632f6bde267eb1fa3102d5af982197f130a9d/src/bw.cpp)。Xeon E5 和 Xeon Scalable 的服务器计数器使用不同的访问方式，排除这些型号。
+
+旧布局使用两个 32 位读写计数器，按模差计算增量，间隔超过 3 秒时重新取样。双控制器布局分别累加各控制器的 64 位读、写和总量增量。每个计数单位为 64 字节，按单调时钟的实际间隔换算。控制器集合变化或 64 位计数器回退时丢弃该区间。
+
+AMD 平台按家族、型号和表版本匹配 [RyzenSMU 带宽字段](../../../crates/argus-service/src/sensors/cpu/smu/traffic.rs)。下表是 [ryzen_monitor](https://github.com/hattedsquirrel/ryzen_monitor/blob/7529c7cfc2688d9781912c84adfc0343d83dc78c/src/pm_tables.c) 中 `CS_UMC_READS` 和 `CS_UMC_WRITES` 从零开始的浮点字段索引。沿用 [ryzen_smu 的 GiB/s 口径](https://github.com/leogx9r/ryzen_smu/blob/master/userspace/monitor_cpu.c)换算为每秒字节数，不对速率做差分。不同固件的单位仍需在对应硬件上交叉核对。
+
+| 架构 | 家族与型号 | SMU 表版本 | 读取和写入索引 |
+| --- | --- | --- | --- |
+| Matisse | `17h / 71h` | `0x240803`、`0x240903` | 64、65 |
+| Vermeer | `19h / 21h` | `0x380804`、`0x380805`、`0x380904`、`0x380905` | 68、69 |
+| Cezanne | `19h / 50h` | `0x400005` | 190、191 |
+
 内核传感器开启后，采样器通过 [MemorySnapshot](../privileged-service.md#内存传感器) 定期获取当前时序与温度，内存详情直接显示最近的有效快照。控制器的硬件编号、温度传感器的总线地址和 SMBIOS 插槽名称分别保留。单插槽 x64 平台按处理器家族、型号和固件报告的内存代际选择布局。具体组合见 [Intel 适配表](../../../crates/argus-service/src/sensors/cpu/memory/intel.rs)和 [AMD 适配表](../../../crates/argus-service/src/sensors/cpu/memory/amd.rs)。
 
 | 控制器 | 读取方式与字段 |

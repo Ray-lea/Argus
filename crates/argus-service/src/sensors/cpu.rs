@@ -13,6 +13,7 @@ pub(super) mod memory;
 mod pch;
 mod smn;
 mod smu;
+pub(super) use smu::Traffic as SmuTraffic;
 mod telemetry;
 
 use crate::platform::locks::{Bus, BusLock};
