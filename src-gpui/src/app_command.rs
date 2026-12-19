@@ -702,6 +702,16 @@ pub enum AppCommand {
         from: i64,
         to: i64,
     },
+    /// Inclusive local calendar days since 1970-01-01.
+    HistoryTraffic {
+        from: i64,
+        to: i64,
+        backfill: bool,
+    },
+    HistoryTrafficApps {
+        from: i64,
+        to: i64,
+    },
     HistoryFrame {
         ts: i64,
     },
@@ -923,6 +933,7 @@ pub enum AppReply {
     Series(history::HistorySeries),
     HistoryEvents(history::HistoryEvents),
     HistoryChannels(Vec<history::HistoryChannel>),
+    HistoryTraffic(Vec<history::TrafficDay>),
     HistoryFrame(Option<history::HistoryFrame>),
     HistoryTable(history::HistoryTable),
     HistoryUsage(argus_app::commands::HistoryUsageView),
@@ -975,6 +986,7 @@ impl AppReply {
             Self::HistoryChannels(v) => {
                 serde_json::to_value(v).expect("serializable history channels")
             }
+            Self::HistoryTraffic(v) => serde_json::to_value(v).expect("serializable daily traffic"),
             Self::HistoryFrame(v) => serde_json::to_value(v).expect("serializable history frame"),
             Self::HistoryTable(v) => serde_json::to_value(v).expect("serializable history table"),
             Self::HistoryUsage(v) => serde_json::to_value(v).expect("serializable history usage"),
@@ -1083,6 +1095,9 @@ impl AppReply {
             "history_channels" => serde_json::from_value(value)
                 .map(Self::HistoryChannels)
                 .map_err(|_| decode_err()),
+            "history_traffic" => serde_json::from_value(value)
+                .map(Self::HistoryTraffic)
+                .map_err(|_| decode_err()),
             "history_points" | "watch_points" => serde_json::from_value(value)
                 .map(Self::Series)
                 .map_err(|_| decode_err()),
@@ -1093,7 +1108,7 @@ impl AppReply {
             "history_frame" => serde_json::from_value(value)
                 .map(Self::HistoryFrame)
                 .map_err(|_| decode_err()),
-            "history_table" => serde_json::from_value(value)
+            "history_table" | "history_traffic_apps" => serde_json::from_value(value)
                 .map(Self::HistoryTable)
                 .map_err(|_| decode_err()),
             "watch_process" => serde_json::from_value(value)
@@ -1190,6 +1205,8 @@ impl AppCommand {
             Self::HistoryPoints { .. } => "history_points",
             Self::HistoryEvents { .. } => "history_events",
             Self::HistoryChannels { .. } => "history_channels",
+            Self::HistoryTraffic { .. } => "history_traffic",
+            Self::HistoryTrafficApps { .. } => "history_traffic_apps",
             Self::HistoryFrame { .. } => "history_frame",
             Self::HistoryTable { .. } => "history_table",
             Self::HistoryUsage => "history_usage",
@@ -1614,8 +1631,13 @@ impl AppCommand {
             } => {
                 json!({ "from": from, "to": to, "bucket": bucket, "origin": origin, "keys": keys })
             }
-            Self::HistoryEvents { from, to } | Self::HistoryChannels { from, to } => {
+            Self::HistoryEvents { from, to }
+            | Self::HistoryChannels { from, to }
+            | Self::HistoryTrafficApps { from, to } => {
                 json!({ "from": from, "to": to })
+            }
+            Self::HistoryTraffic { from, to, backfill } => {
+                json!({"from":from,"to":to,"backfill":backfill})
             }
             Self::HistoryFrame { ts } => json!({ "ts": ts }),
             Self::HistoryTable {

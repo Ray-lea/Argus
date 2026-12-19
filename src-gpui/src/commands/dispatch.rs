@@ -267,6 +267,24 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
         AppCommand::HistoryChannels { from, to } => Ok(AppReply::HistoryChannels(
             commands::history_channels(dir, from, to),
         )),
+        AppCommand::HistoryTrafficApps { from, to } => {
+            Ok(AppReply::HistoryTable(argus_core::history::table_sorted(
+                &dir.read(),
+                from,
+                to,
+                "net",
+                0,
+                argus_core::history::TableSort::Network,
+            )))
+        }
+        AppCommand::HistoryTraffic { from, to, backfill } => Ok(AppReply::HistoryTraffic(
+            (if backfill {
+                argus_core::history::traffic_with_history
+            } else {
+                argus_core::history::daily_traffic
+            })(&dir.read(), from, to)
+            .map_err(|_| argus_core::tr!("history.traffic.error"))?,
+        )),
         AppCommand::HistoryFrame { ts } => {
             Ok(AppReply::HistoryFrame(commands::history_frame(dir, ts)))
         }

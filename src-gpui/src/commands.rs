@@ -355,7 +355,13 @@ mod tests {
                     mem_total: 100,
                     ..Default::default()
                 },
-                hardware: Default::default(),
+                hardware: argus_core::hardware::Hardware {
+                    nics: vec![argus_core::hardware::NicStats {
+                        physical_delta: Some((100, 20)),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
                 processes: Vec::new(),
                 sessions: Vec::new(),
                 leaks: Vec::new(),
@@ -489,6 +495,20 @@ mod tests {
             .into_value();
         assert_eq!(usage["days"], 1);
         assert_eq!(usage["breakdown"]["watch"], 0);
+        let day = base.div_euclid(86_400_000);
+        let AppReply::HistoryTraffic(rows) = execute(
+            &host,
+            AppCommand::HistoryTraffic {
+                backfill: true,
+                from: day - 1,
+                to: day + 1,
+            },
+        )
+        .unwrap() else {
+            panic!("expected daily traffic");
+        };
+        assert_eq!(rows.iter().map(|r| r.received).sum::<u64>(), 900);
+        assert_eq!(rows.iter().map(|r| r.sent).sum::<u64>(), 180);
         std::fs::remove_dir_all(dir).unwrap();
     }
 

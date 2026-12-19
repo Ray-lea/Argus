@@ -19,6 +19,7 @@ mod settings;
 mod state;
 mod table;
 mod tip;
+mod traffic;
 mod transition;
 
 use crate::frontend::held::Heard;
@@ -492,6 +493,7 @@ impl Desktop {
     /// motion on. Longer windows move a second or a minute at a time.
     fn history_flowing(&self, cx: &App) -> bool {
         self.perf.history.follow
+            && self.perf.history.traffic.is_none()
             && self.history_source_live()
             && self.perf.history.span() <= FLOW_SPAN
             && self.history_motion(cx)
@@ -732,7 +734,7 @@ impl Desktop {
 
     /// Whether the history page currently draws its process table search box.
     pub(in crate::frontend) fn history_has_search(&self) -> bool {
-        self.perf.history.source == Source::System
+        self.perf.history.source == Source::System && self.perf.history.traffic.is_none()
     }
 
     /// Whether a history input stored in `overlay.inputs` is currently drawn.
@@ -857,6 +859,7 @@ impl Desktop {
     /// Forgets the names learned (history cleared); the running programs are
     /// learned again from the next sample.
     pub(in crate::frontend) fn history_forget_kinds(&mut self) {
+        self.held.forget(&Answer::HistoryTraffic);
         self.perf.history.kinds.clear();
         self.perf.history.kinds.loaded = true;
         self.prefs.set("history.kinds", Value::Null);
@@ -1087,6 +1090,10 @@ impl Desktop {
     ) {
         self.load_watch(window, cx);
         self.history_restore();
+        if self.perf.history.traffic.is_some() {
+            self.load_traffic(window, cx);
+            return;
+        }
         if self.options.fixture.is_some() {
             self.history_fixture();
             self.perf.history.release_hold();
@@ -1193,6 +1200,10 @@ impl Desktop {
     /// when the page was last shown.
     pub(in crate::frontend) fn history_enter(&mut self) {
         self.history_restore();
+        if let Some(view) = &mut self.perf.history.traffic {
+            view.asked = None;
+            view.apps = None;
+        }
         let clock = self.history_clock();
         self.perf.history.anchor(clock);
         self.perf.history.settle();
@@ -1210,7 +1221,7 @@ impl Desktop {
             self.history_redraw(window, cx);
         }
         if self.nav.page == Page::History
-            && self.perf.history.follow
+            && (self.perf.history.follow || self.perf.history.traffic.is_some())
             && self.options.fixture.is_none()
         {
             self.load_history(window, cx);
@@ -1598,6 +1609,46 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> bool {
         use crate::app_command::{AppReply, HistoryPart, PendingCommand};
+        if matches!(pending, PendingCommand::Unit("history_traffic_apps")) {
+            if let Some(apps) = self
+                .perf
+                .history
+                .traffic
+                .as_mut()
+                .and_then(|v| v.apps.as_mut())
+                && Some(apps.generation) == meta.generation
+            {
+                apps.rows = match result {
+                    Ok(AppReply::HistoryTable(table)) => Heard::Told(traffic::app_totals(table)),
+                    _ => Heard::Nothing,
+                };
+                self.history_redraw(window, cx);
+            }
+            return true;
+        }
+        if cache == Some(&Answer::HistoryTraffic) {
+            if let Ok(AppReply::HistoryTraffic(parts)) = result {
+                if let Some(view) = &mut self.perf.history.traffic {
+                    let mut rows = Vec::new();
+                    for part in parts {
+                        if part.estimated {
+                            view.estimates.push(part.clone());
+                        } else {
+                            rows.push(part.clone());
+                        }
+                    }
+                    argus_core::history::TrafficDay::include_history(&mut rows, &view.estimates);
+                    self.held.history_traffic = Heard::Told(rows);
+                }
+            } else {
+                self.held.history_traffic = Heard::Nothing;
+            }
+            if self.perf.history.traffic.is_some() {
+                self.load_traffic(window, cx);
+                self.history_redraw(window, cx);
+            }
+            return true;
+        }
         if !matches!(
             pending,
             PendingCommand::HistoryPoints { .. }
@@ -2019,6 +2070,15 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        if self.perf.history.traffic.is_some() {
+            if key == "escape" {
+                if !self.dismiss_traffic_popup(window, cx) {
+                    self.toggle_traffic(window, cx);
+                }
+                return true;
+            }
+            return false;
+        }
         // The range's drop-down takes the arrows, Enter, Space and Esc while
         // open, as a combo box holding the focus does.
         if self.history_ranges_open() {
@@ -2156,7 +2216,7 @@ impl Desktop {
         );
         let mut row = div().flex().items_center().gap(px(8.));
         // An observed run that ended has nothing newer to follow.
-        if self.history_source_live() {
+        if self.history_source_live() && self.perf.history.traffic.is_none() {
             let follow = self.perf.history.follow;
             let live = if follow {
                 // Following: a quiet mark rather than a button; a click pauses.
@@ -2261,6 +2321,9 @@ impl Desktop {
         // No observation yet, or one that cannot be read: what to do instead.
         if self.perf.history.source == Source::Watch && self.held.process_watch.get().is_none() {
             return self.watch_view(window, cx);
+        }
+        if let Some(view) = &self.perf.history.traffic {
+            return self.traffic_view(view, cx);
         }
         self.history_restore();
         if self.perf.history.catalogue_key

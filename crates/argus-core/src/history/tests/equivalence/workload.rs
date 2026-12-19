@@ -271,6 +271,7 @@ pub(super) fn generate_deterministic_snapshots() -> Vec<Snapshot> {
                             (r >> 12) % 800_000
                         },
                         tx: (r >> 28) % 250_000,
+                        physical_delta: None,
                     }],
                     gpus: vec![
                         GpuStats {

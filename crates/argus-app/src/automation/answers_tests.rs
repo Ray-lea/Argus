@@ -96,6 +96,7 @@ fn machine() -> Fake {
     nic.ipv6 = vec!["2001:db8::10".into()];
     snapshot.hardware.nics = vec![NicStats {
         info: Arc::new(nic),
+        physical_delta: None,
         rx: 2048,
         tx: 1024,
     }];

@@ -410,5 +410,23 @@
     "full": "Der Verlauf wird nicht gespeichert: Das Laufwerk des Verlaufsordners ist voll.",
     "other": "Der Verlauf wird nicht gespeichert: Das Schreiben in den Verlaufsordner ist fehlgeschlagen. Details stehen im Diagnoseprotokoll.",
     "locate": "Speicherort ändern"
+  },
+  "traffic": {
+    "title": "Tagesverbrauch",
+    "date": "Datum",
+    "upload": "Upload",
+    "download": "Download",
+    "total": "Gesamt",
+    "error": "Der Tagesverbrauch konnte nicht gelesen werden.",
+    "lastYear": "Vorjahr",
+    "all": "Physische Adapter",
+    "legacy": "Ältere Daten enthalten nur Summen. Einzelwerte gibt es ab dieser Version.",
+    "thisMonth": "Dieser Monat",
+    "year": "{year}",
+    "month": "{month}",
+    "noApps": "Keine App-Daten für diesen Tag",
+    "appUsage": "App-Verbrauch",
+    "allCards": "Alle Adapter",
+    "historical": "Aus Verlaufsdaten, ggf. mit virtuellen Adaptern"
   }
 }

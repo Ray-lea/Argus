@@ -51,6 +51,8 @@ pub(super) fn owned_day(name: &OsStr) -> Option<i64> {
                 .or_else(|| text.strip_suffix(".tail.bad"))
                 .or_else(|| text.strip_suffix(".tail1.bad"))
                 .or_else(|| text.strip_suffix(".measure"))
+                .or_else(|| text.strip_suffix(".traffic"))
+                .or_else(|| text.strip_suffix(".traffic-tmp"))
                 .or_else(|| text.strip_suffix(".merge-tmp"))?,
         )
     })

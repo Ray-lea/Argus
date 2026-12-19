@@ -416,5 +416,23 @@
     "full": "El historial no se está guardando: la unidad de la carpeta del historial está llena.",
     "other": "El historial no se está guardando: no se pudo escribir en la carpeta del historial. Consulte el registro de diagnóstico para obtener más detalles.",
     "locate": "Cambiar ubicación"
+  },
+  "traffic": {
+    "title": "Tráfico diario",
+    "date": "Fecha",
+    "upload": "Subida",
+    "download": "Bajada",
+    "total": "Total",
+    "error": "No se pudo leer el tráfico diario.",
+    "lastYear": "Hace un año",
+    "all": "Adaptadores físicos",
+    "legacy": "Los registros antiguos solo tienen totales. El desglose empieza con esta versión.",
+    "thisMonth": "Este mes",
+    "year": "{year}",
+    "month": "{month}",
+    "noApps": "Sin tráfico de aplicaciones registrado ese día",
+    "appUsage": "Tráfico por aplicación",
+    "allCards": "Todos los adaptadores",
+    "historical": "Según velocidades anteriores, puede incluir adaptadores virtuales"
   }
 }
