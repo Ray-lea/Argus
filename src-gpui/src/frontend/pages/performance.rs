@@ -1,5 +1,6 @@
 use super::*;
 use crate::frontend::units::{ByteUnit, ByteUnitExt, GIGA};
+mod app_card;
 mod battery_npu;
 mod cpu;
 mod cpu_motion;

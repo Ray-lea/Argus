@@ -1,0 +1,40 @@
+{
+  "about": "Hover devices without selecting them. Follow a new sample and open the busiest application's process from the updated CPU card.",
+  "window": [1240, 860],
+  "steps": [
+    { "control": { "page": "performance", "device": "memory", "pointerOutside": true } },
+    { "control": { "hoverAnchor": "device-cpu" }, "wait": 900, "capture": "cpu",
+      "inspect": "layout", "label": "hover", "expect": { "page": "performance", "performance.selected": "memory" } },
+    { "control": { "sample": { "at": 0, "set": { "/processes/0/cpu": 48 } } }, "capture": "new-leader" },
+    { "control": { "hoverAnchor": "device-app-0" }, "wait": 600, "capture": "over-list" },
+    { "control": { "clickAnchor": "device-app-0" }, "inspect": "layout", "label": "reveal",
+      "expect": { "page": "processes", "selectedRow": "System", "processTree.selectedInView": true } },
+    { "control": { "page": "performance", "device": "cpu", "pointerOutside": true } },
+    { "control": { "hoverAnchor": "device-memory" }, "wait": 900, "capture": "memory" },
+    { "control": { "pointerOutside": true }, "wait": 500, "capture": "dismissed" },
+    { "control": { "hoverAnchor": "device-disk:0" }, "wait": 900, "capture": "disk" },
+    { "control": { "pointerOutside": true }, "wait": 500 },
+    { "control": { "hoverAnchor": "device-nic:1" }, "wait": 900, "capture": "network" },
+    { "control": { "sample": { "at": 0, "set": { "/processNetwork": false } } }, "capture": "unavailable" },
+    { "control": { "pointerOutside": true }, "wait": 500 },
+    { "control": { "hoverAnchor": "device-gpu:7001" }, "wait": 900, "capture": "gpu",
+      "inspect": "layout", "label": "still-cpu", "expect": { "performance.selected": "cpu" } },
+
+    { "note": "The original device stays clickable when the tooltip would otherwise cover the pointer." },
+    { "control": { "pointerOutside": true, "fontSize": 20, "navPosition": "side", "preference": { "navExpanded": false } }, "probe": "size 640 480", "wait": 650 },
+    { "control": { "hoverAnchor": "device-memory" }, "wait": 900, "capture": "large-type" },
+    { "control": { "clickAnchor": "device-memory" }, "inspect": "layout", "label": "select-device",
+      "expect": { "page": "performance", "performance.selected": "memory" } },
+
+    { "note": "The memory card should disappear when a different device scrolls under the pointer." },
+    { "control": { "pointerOutside": true, "fontSize": 13, "navPosition": "top" }, "probe": "size 1100 480", "wait": 650 },
+    { "control": { "hoverAnchor": "device-memory" }, "wait": 900, "capture": "before-scroll" },
+    { "control": { "wheel": { "x": 130, "y": 190, "lines": -6 } }, "wait": 700, "capture": "after-scroll" },
+    { "note": "Hover the lower row, scroll back up, then move within the old bounds. The Memory card must be usable again." },
+    { "control": { "pointer": { "at": [130, 190], "event": "hover" } }, "wait": 900, "capture": "lower-row" },
+    { "control": { "wheel": { "x": 130, "y": 190, "lines": 6 } }, "wait": 700 },
+    { "control": { "pointer": { "at": "device-memory", "dx": 3, "event": "hover" } }, "wait": 900, "capture": "memory-back" },
+    { "control": { "clickAnchor": "device-app-0" }, "inspect": "layout", "label": "reveal-after-scroll",
+      "expect": { "page": "processes", "selectedRow": "chrome.exe", "processTree.selectedInView": true } }
+  ]
+}
