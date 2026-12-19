@@ -424,6 +424,7 @@ impl HistoryRecorder {
             self.traffic
                 .record(&self.dir, s.timestamp, &s.hardware.nics);
             self.live.traffic = self.traffic.current();
+            self.live.pending_traffic.clone_from(&self.traffic.pending);
         }
         let values = readings(&mut self.catalog, s, self.recording.groups);
         self.tell_adapters(s);

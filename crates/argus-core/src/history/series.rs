@@ -139,8 +139,8 @@ impl Bucket {
         for (b, col) in self.bands.into_iter().zip(out.series.values_mut()) {
             col.mean.push((b.n > 0).then(|| {
                 if integrate {
-                    // Each finite observation covers one recorded frame. Minute
-                    // summaries retain the sum, including only observed frames.
+                    // Raw observations are weighted by their coverage below.
+                    // Sealed minutes only retain the sum of observed rates.
                     b.sum * (FRAME_MS as f64 / 1000.)
                 } else {
                     b.sum / f64::from(b.n)
@@ -513,7 +513,8 @@ fn read_series(
                               acc: &mut Option<Bucket>,
                               out: &mut HistorySeries| {
                 let read = || DayRead::by_frames(path, idx.clone(), range.clone(), false);
-                if idx.version == VERSION {
+                // The projected system cache omits frame durations.
+                if idx.version == VERSION && !integrate {
                     let mut visit = |ts, values: &[f64]| {
                         if bucket < FRAME_MS && ts < from {
                             return;
@@ -555,13 +556,16 @@ fn read_series(
                     let bin = grid.bin(acc, out, ts, resolution);
                     if let Reading::Minute(_, bands) = &r {
                         bin.add_minute(ts, r.get(peak), bands, &ids);
+                    } else if integrate {
+                        let weight = r.span() as f64 / FRAME_MS as f64;
+                        bin.update(ts, r.get(peak), ids.iter().map(|&j| r.get(j) * weight));
                     } else {
                         bin.update(ts, r.get(peak), ids.iter().map(|&j| r.get(j)));
                     }
                 }
             };
             let mut cursor = range.start;
-            if bucket >= ROLL_MS {
+            if bucket >= ROLL_MS && (!integrate || sealed) {
                 for summary in &idx.summaries {
                     if summary.first < cursor || summary.last > range.end {
                         continue;

@@ -990,6 +990,14 @@ impl Desktop {
         )
     }
 
+    fn system_traffic_mut(&mut self) -> Option<&mut traffic::View> {
+        if self.perf.history.source == Source::Watch {
+            self.perf.history_parked.traffic.as_mut()
+        } else {
+            self.perf.history.traffic.as_mut()
+        }
+    }
+
     /// The observation's state, shown or waiting.
     fn watch_state_mut(&mut self) -> &mut HistoryState {
         if self.perf.history.source == Source::Watch {
@@ -1610,12 +1618,7 @@ impl Desktop {
     ) -> bool {
         use crate::app_command::{AppReply, HistoryPart, PendingCommand};
         if matches!(pending, PendingCommand::Unit("history_traffic_apps")) {
-            if let Some(apps) = self
-                .perf
-                .history
-                .traffic
-                .as_mut()
-                .and_then(|v| v.apps.as_mut())
+            if let Some(apps) = self.system_traffic_mut().and_then(|v| v.apps.as_mut())
                 && Some(apps.generation) == meta.generation
             {
                 apps.rows = match result {
@@ -1627,8 +1630,11 @@ impl Desktop {
             return true;
         }
         if cache == Some(&Answer::HistoryTraffic) {
-            if let Ok(AppReply::HistoryTraffic(parts)) = result {
-                if let Some(view) = &mut self.perf.history.traffic {
+            if let Some(view) = self.system_traffic_mut()
+                && view.generation == meta.generation
+            {
+                if let Ok(AppReply::HistoryTraffic(parts)) = result {
+                    view.backfilled = true;
                     let mut rows = Vec::new();
                     for part in parts {
                         if part.estimated {
@@ -1639,9 +1645,9 @@ impl Desktop {
                     }
                     argus_core::history::TrafficDay::include_history(&mut rows, &view.estimates);
                     self.held.history_traffic = Heard::Told(rows);
+                } else {
+                    self.held.history_traffic = Heard::Nothing;
                 }
-            } else {
-                self.held.history_traffic = Heard::Nothing;
             }
             if self.perf.history.traffic.is_some() {
                 self.load_traffic(window, cx);

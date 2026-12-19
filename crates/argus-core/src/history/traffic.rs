@@ -177,8 +177,10 @@ fn local_ms(ts: i64) -> i64 {
 #[derive(Default)]
 pub(super) struct Ledger {
     part: Option<Arc<Partition>>,
+    pub(super) pending: Vec<Arc<Partition>>,
     previous: Option<i64>,
     next_save: i64,
+    next_load: i64,
     dirty: bool,
 }
 
@@ -198,12 +200,27 @@ impl Ledger {
         let utc = ts.div_euclid(DAY_MS);
         if self.part.as_ref().is_some_and(|p| p.utc != utc) {
             self.flush(dir);
-            self.part = None;
-            self.dirty = false;
+            if let Some(old) = self.part.take().filter(|_| self.dirty) {
+                // Bound memory even if storage remains unavailable for weeks.
+                if self.pending.len() >= 31 {
+                    self.pending.remove(0);
+                }
+                self.pending.push(old);
+            }
+            self.next_load = 0;
             self.next_save = 0;
         }
+        // A backwards clock adjustment can reopen an unsaved day.
+        if self.part.is_none() && !self.pending.is_empty() {
+            self.part = self
+                .pending
+                .iter()
+                .position(|p| p.utc == utc)
+                .map(|index| self.pending.remove(index));
+            self.dirty = self.part.is_some();
+        }
         self.accumulate(dir, ts, local, previous, nics);
-        if self.dirty && ts >= self.next_save {
+        if (self.dirty || !self.pending.is_empty()) && ts >= self.next_save {
             self.flush(dir);
             self.next_save = ts + SAVE_MS;
         }
@@ -230,13 +247,16 @@ impl Ledger {
             return;
         }
         if self.part.is_none() {
-            if ts < self.next_save {
+            if ts < self.next_load {
                 return;
             }
-            self.next_save = ts + SAVE_MS;
             match Partition::load(dir, utc) {
-                Ok(part) => self.part = Some(Arc::new(part)),
+                Ok(part) => {
+                    self.part = Some(Arc::new(part));
+                    self.next_save = ts + SAVE_MS;
+                }
                 Err(e) => {
+                    self.next_load = ts + SAVE_MS;
                     crate::diagnostics::file_failure(
                         "traffic read",
                         &day_path(dir, utc).with_extension("traffic"),
@@ -292,6 +312,7 @@ impl Ledger {
     }
 
     pub(super) fn flush(&mut self, dir: &Path) {
+        self.pending.retain(|part| part.save(dir).is_err());
         if self.dirty
             && let Some(part) = &self.part
         {
@@ -317,8 +338,13 @@ pub fn daily_traffic(dir: &Path, from: i64, to: i64) -> io::Result<Vec<TrafficDa
     let mut days = BTreeMap::new();
     for utc in from - 1..=to + 1 {
         let saved;
-        let part = match live.traffic.as_deref().filter(|p| p.utc == utc) {
-            Some(part) => part,
+        let part = match live
+            .traffic
+            .iter()
+            .chain(&live.pending_traffic)
+            .find(|p| p.utc == utc)
+        {
+            Some(part) => part.as_ref(),
             None => {
                 saved = Partition::load(dir, utc)?;
                 &saved
@@ -562,12 +588,34 @@ mod tests {
     }
 
     #[test]
+    fn failed_rollover_retries_without_losing_either_day() {
+        let dir = temp_dir("traffic-retry");
+        let mut ledger = Ledger::default();
+        let midnight = 20_000 * DAY_MS;
+        let cards = [nic("LAN", Some((10, 5)))];
+        for ts in [midnight - 3000, midnight - 2000, midnight - 1000] {
+            ledger.sample(&dir, ts, ts, &cards);
+        }
+        let blocked = day_path(&dir, 19999).with_extension("traffic-tmp");
+        fs::create_dir(&blocked).unwrap();
+        ledger.sample(&dir, midnight + 1000, midnight + 1000, &cards);
+        assert_eq!(ledger.pending.len(), 1);
+        fs::remove_dir(blocked).unwrap();
+        ledger.flush(&dir);
+        assert!(ledger.pending.is_empty());
+        let rows = daily_traffic(&dir, 19999, 20000).unwrap();
+        // The final two-second interval straddles local midnight equally.
+        assert_eq!((rows[0].received, rows[1].received), (5, 25));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn old_rates_use_observed_frames_only_and_never_overlap_the_ledger() {
         let dir = temp_dir("daily-history");
         let start = 20_000 * DAY_MS + 6 * 3_600_000;
         let day = local_ms(start).div_euclid(DAY_MS);
         let mut rec = HistoryRecorder::new(dir.clone());
-        for i in 0..10 {
+        for i in 0..6 {
             let mut sample = snapshot(start + i * 1000, 0., vec![]);
             let mut card = nic("LAN", None);
             Arc::get_mut(&mut card.info).unwrap().history_guid = "abc".into();
@@ -580,8 +628,8 @@ mod tests {
         let rows = traffic_with_history(&dir, day, day).unwrap();
         assert_eq!(rows.len(), 1);
         assert!(rows[0].estimated);
-        assert_eq!((rows[0].received, rows[0].sent), (1000, 200));
-        assert_eq!(rows[0].breakdown[0].received, 1000);
+        assert_eq!((rows[0].received, rows[0].sent), (600, 120));
+        assert_eq!(rows[0].breakdown[0].received, 600);
         assert!(daily_traffic(&dir, day, day).unwrap().is_empty());
         let mut part = Partition::load(&dir, 20000).unwrap();
         part.row(day, start).record(7, 2, "LAN", "abc");

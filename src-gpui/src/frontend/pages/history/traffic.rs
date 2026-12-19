@@ -14,6 +14,8 @@ pub(super) struct View {
     scroll: ScrollHandle,
     pub(super) estimates: Vec<TrafficDay>,
     pub(super) asked: Option<(i64, Instant)>,
+    pub(super) backfilled: bool,
+    pub(super) generation: Option<u64>,
     popup: Option<Popup>,
     adapter: Option<(std::sync::Arc<str>, std::sync::Arc<str>)>,
 }
@@ -251,22 +253,29 @@ impl Desktop {
         };
         let from = calendar_day(first);
         let to = from + i64::from(count) - 1;
-        let backfill = view.asked.is_none_or(|(asked, _)| asked != from);
         if let Some((asked, when)) = view.asked
             && asked == from
         {
-            if view.month.is_some() || when.elapsed() < Duration::from_secs(30) {
+            if (view.month.is_some() && view.backfilled) || when.elapsed() < Duration::from_secs(30)
+            {
                 return;
             }
         } else {
+            view.backfilled = false;
             view.estimates.clear();
             self.held.forget(&Answer::HistoryTraffic);
         }
+        let backfill = !view.backfilled;
+        let generation = self.next_request;
+        view.generation = Some(generation);
         view.asked = Some((from, Instant::now()));
         self.request(
             AppCommand::HistoryTraffic { from, to, backfill },
             Some(Answer::HistoryTraffic),
-            RequestMeta::default(),
+            RequestMeta {
+                generation: Some(generation),
+                ..Default::default()
+            },
             window,
             cx,
         );

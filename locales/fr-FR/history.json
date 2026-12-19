@@ -430,7 +430,7 @@
     "thisMonth": "Ce mois",
     "year": "{year}",
     "month": "{month}",
-    "noApps": "Aucun trafic enregistré ce jour",
+    "noApps": "Aucun trafic par application enregistré ce jour",
     "appUsage": "Trafic par application",
     "allCards": "Toutes les cartes",
     "historical": "D’après les débits enregistrés, cartes virtuelles possibles"
