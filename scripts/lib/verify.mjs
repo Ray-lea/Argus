@@ -120,9 +120,9 @@ export const STEP_RULES = [
   // no rule names.
   [/^crates\/argus-view-logic\/src\/(model|prefs|catalog|regional)\.rs$|^src-gpui\/src\/(catalog|regional)\.rs$/, ["localization"]],
   [/^locales\//, ["localization"]],
-  [/^vendor\/gpui-pre-windows\/src\/(device_fallback|adapter_selection|directx_devices)\.rs$/, ["renderer-fallback", "hardware-acceleration"]],
-  [/^vendor\/gpui-pre-windows\/src\/(frame_clock|vsync)\.rs$/, ["compositor-clock-fallback"]],
-  [/^vendor\/gpui-pre[\w-]*\/src\//, ["table-rows", "localization", "scale-scroll", "touch-input"]],
+  [/^vendor\/gpui_renderer_d3d11\/src\/(device_fallback|adapter_selection|directx_devices)\.rs$/, ["renderer-fallback", "hardware-acceleration"]],
+  [/^vendor\/gpui_platform_windows\/src\/(frame_clock|vsync)\.rs$|^vendor\/gpui_renderer_d3d11\/src\/compositor_clock\.rs$/, ["compositor-clock-fallback"]],
+  [/^vendor\/gpui\w*\/src\//, ["table-rows", "localization", "scale-scroll", "touch-input"]],
 ];
 
 /** Workspace packages by folder (the tests hold it to Cargo.toml's members). */
@@ -209,7 +209,7 @@ export function plan(files, { dependents = {}, ui = true, stepNames = null } = {
   const reasons = new Map();
   for (const file of files.filter(isRust)) {
     const own = packageOf(file);
-    const name = own ?? (/^vendor\/gpui-pre/.test(file) ? "argus" : /^Cargo\.(toml|lock)$/.test(file) ? "*" : null);
+    const name = own ?? (/^vendor\/gpui/.test(file) ? "argus" : /^Cargo\.(toml|lock)$/.test(file) ? "*" : null);
     if (!name) continue;
     changed.add(name);
     reasons.set(name, [...(reasons.get(name) ?? []), file]);
@@ -234,8 +234,11 @@ export function plan(files, { dependents = {}, ui = true, stepNames = null } = {
     add("portable clippy", "cargo", PORTABLE_CLIPPY, portable);
     add("rust tests", "cargo", ["test", "--locked", ...own.flatMap((p) => ["-p", p]), ...RUST_TARGET], allRust, { env: TEST_ENV });
   }
-  const windowsVendor = why((f) => /^vendor\/gpui-pre-windows\/.*\.rs$/.test(f));
-  add("gpui-pre-windows tests", "cargo", ["test", "--locked", "-p", "gpui-pre-windows", "--lib", ...RUST_TARGET], windowsVendor);
+  // The vendored Windows packages' own tests.
+  for (const vendored of ["gpui_platform_windows", "gpui_renderer_d3d11"]) {
+    const changedFiles = why((f) => f.startsWith(`vendor/${vendored}/`) && f.endsWith(".rs"));
+    add(`${vendored} tests`, "cargo", ["test", "--locked", "-p", vendored, "--lib", ...RUST_TARGET], changedFiles);
+  }
   // The notices list the crates linked into argus.exe, the vendored code and bundled assets.
   add("third-party notices", "node", ["scripts/notices.mjs", "--check"], why((f) => /(^|\/)Cargo\.toml$|^Cargo\.lock$|^vendor\/[^/]+\/LICENSE|^resources\/tray\/runner\//.test(f)));
 

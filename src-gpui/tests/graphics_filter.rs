@@ -37,7 +37,7 @@ fn blocked_preferred_and_automatic_hardware_fall_back_before_the_first_window() 
     gpui_kit::application().run(move |cx| {
         gpui_kit::init(cx);
         assert!(gpui::windows_graphics_adapters().is_empty());
-        gpui_kit::open_window(
+        let opened = gpui_kit::open_window(
             WindowOptions {
                 show: false,
                 focus: false,
@@ -53,7 +53,11 @@ fn blocked_preferred_and_automatic_hardware_fall_back_before_the_first_window() 
                 });
                 cx.new(|_| View)
             },
-        )
-        .unwrap();
+        );
+        // GPUI opens windows from a task.
+        cx.spawn(async move |_| {
+            opened.await.unwrap();
+        })
+        .detach();
     });
 }

@@ -60,4 +60,4 @@ GPUI 负责点按、双击、滑动、惯性与长按；Windows 上未被文本�
 
 ## vendored GPUI 的补丁与升级
 
-`vendor/gpui-pre` 与 `vendor/gpui-pre-windows` 是 crates.io 上同名包的快照加本地补丁。补丁脚本的用法、新克隆中建立上游分支与升级上游的方法见[vendored GPUI 的补丁与升级](gpui/vendor.md)。
+`vendor/gpui`、`vendor/gpui_platform_windows` 与 `vendor/gpui_renderer_d3d11` 是 crates.io 上同名包的快照加本地补丁。补丁脚本的用法、新克隆中建立上游分支与升级上游的方法见[vendored GPUI 的补丁与升级](gpui/vendor.md)。
