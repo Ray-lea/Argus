@@ -2,20 +2,21 @@
 
 本页说明 vendored GPUI 的快照与本地补丁如何组织，以及查看补丁、在新克隆中建立上游分支和升级上游版本的方法。
 
-[`vendor/gpui-pre`](../../../vendor/gpui-pre) 与 [`vendor/gpui-pre-windows`](../../../vendor/gpui-pre-windows) 是 crates.io 上同名包的快照加本地补丁。本地补丁分别记录在 [GPUI](../../../vendor/gpui-pre/ARGUS-PATCHES.md) 和 [Windows 平台层](../../../vendor/gpui-pre-windows/ARGUS-PATCHES.md) 的 `ARGUS-PATCHES.md` 中。
+[`vendor/gpui`](../../../vendor/gpui)、[`vendor/gpui_platform_windows`](../../../vendor/gpui_platform_windows) 与 [`vendor/gpui_renderer_d3d11`](../../../vendor/gpui_renderer_d3d11) 是 crates.io 上同名包的快照加本地补丁，即 GPUI Kit 所依赖的官方 GPUI、Windows 平台层与 Direct3D 11 渲染器。本地补丁分别记录在 [GPUI](../../../vendor/gpui/ARGUS-PATCHES.md)、[Windows 平台层](../../../vendor/gpui_platform_windows/ARGUS-PATCHES.md) 和 [Windows 渲染器](../../../vendor/gpui_renderer_d3d11/ARGUS-PATCHES.md) 的 `ARGUS-PATCHES.md` 中。GPUI Kit 1.0 之前依赖的是 `gpui-pre` 与 `gpui-pre-windows`，后者同时包含平台层与渲染器。
 
-快照省略 Cargo 打包时加入的文件：`Cargo.lock`、`Cargo.toml.orig`、`.cargo_vcs_info.json`。`gpui-pre` 另省略独立示例及其素材和基准测试，保留上游源码测试读取的 EXIF 样图。规则见 [`scripts/lib/vendor-patches.mjs`](../../../scripts/lib/vendor-patches.mjs) 的 `VENDORED`。
+快照省略 Cargo 打包时加入的文件：`Cargo.lock`、`Cargo.toml.orig`、`.cargo_vcs_info.json`。`gpui` 另省略独立示例及其素材和基准测试，保留上游源码测试读取的 EXIF 样图。规则见 [`scripts/lib/vendor-patches.mjs`](../../../scripts/lib/vendor-patches.mjs) 的 `VENDORED`。
 
 本地新增的类型、函数和整段逻辑放在独立的文件中，上游文件只保留接入点。例如：
 
-- `gpui-pre-windows/src` 下的 `scene_cache.rs`、`chart_composition.rs`、`retained_frame.rs`、`scroll_copy.rs`、`batch_constants.rs`
-- `gpui-pre/src` 下的 `window/argus_*.rs`、`elements/text/argus_text.rs`、`util/argus_layout.rs`、`text_style_stack.rs`
+- `gpui_renderer_d3d11/src` 下的 `scene_cache.rs`、`chart_composition.rs`、`retained_frame.rs`、`scroll_copy.rs`、`batch_constants.rs`
+- `gpui_platform_windows/src` 下的 `paint_messages.rs`、`pointer_messages.rs`、`direct_write_rtl.rs`、`frame_clock.rs`
+- `gpui/src` 下的 `window/argus_*.rs`、`elements/text/argus_text.rs`、`util/argus_layout.rs`、`text_style_stack.rs`
 
 因此升级时，只有上游文件中的补丁可能与上游的改动冲突，其规模即 `stat` 中 `M` 一类的行数，见[补丁脚本](#补丁脚本)。
 
 本地分支 `vendor-upstream` 按同样的路径与取舍保存各上游版本的原样包，每个版本一个提交，提交说明记录包的 SHA-256。该分支只在本地，不随克隆或拉取到来，建立方法见[新克隆与换机](#新克隆与换机)。
 
-`git diff vendor-upstream -- vendor/gpui-pre vendor/gpui-pre-windows` 即完整的补丁集。
+`git diff vendor-upstream -- vendor/gpui vendor/gpui_platform_windows vendor/gpui_renderer_d3d11` 即完整的补丁集。
 
 ## 补丁脚本
 
@@ -37,7 +38,7 @@
 
 `stat` 与 `diff` 比较工作区，`--rev <提交>` 改为比较该提交。上游一侧取分支中与被比较一侧清单版本相同的提交，`--upstream <引用>` 可直接指定。
 
-路径相对 `vendor/` 或仓库根目录，不给路径时比较两个包。比较不计重命名：从上游文件移出的代码计为本地文件的新增行。
+路径相对 `vendor/` 或仓库根目录，不给路径时比较全部三个包。比较不计重命名：从上游文件移出的代码计为本地文件的新增行。
 
 ## 新克隆与换机
 
@@ -56,9 +57,9 @@
 node scripts/vendor-patches.mjs init
 ```
 
-`init` 读取 `vendor/` 中两个包清单的版本，取得这一版本的原样包，用 crates.io 索引核对 SHA-256，再提交到新建的分支。
+`init` 读取 `vendor/` 中各包清单的版本，取得这一版本的原样包，用 crates.io 索引核对 SHA-256，再提交到新建的分支。
 
-Argus 构建时这两个包走 `vendor/` 中的路径依赖，Cargo 缓存里通常没有它们。因此 `init` 在临时工程中运行 `cargo fetch`，从 crates.io 下载这两个包；它们的依赖一并下载，已在缓存中的跳过。
+Argus 构建时这些包走 `vendor/` 中的路径依赖，Cargo 缓存里通常没有它们。因此 `init` 在临时工程中运行 `cargo fetch`，从 crates.io 下载这些包；它们的依赖一并下载，已在缓存中的跳过。
 
 同一版本在任何机器上建出的分支内容相同（目录树哈希一致）。只有提交的作者与时间不同，因而提交哈希不同；比较只看内容，不受影响。
 
@@ -66,7 +67,7 @@ Argus 构建时这两个包走 `vendor/` 中的路径依赖，Cargo 缓存里通
 
 之后有人提交了 vendored GPUI 的升级时，其他克隆的分支里还没有新版本，`stat` 与 `diff` 会提示用 `import <新版本>` 加入。分支损坏或想从头建立时，运行 `init --force`。
 
-需要各克隆共用同一个分支时，也可以推送这个分支。分支只含两个包的原样源码，与 `main` 没有共同的历史。
+需要各克隆共用同一个分支时，也可以推送这个分支。分支只含各包的原样源码，与 `main` 没有共同的历史。
 
 ```powershell
 git push origin vendor-upstream                    # 推送分支
@@ -75,7 +76,7 @@ git fetch origin vendor-upstream:vendor-upstream   # 在其他克隆中取得分
 
 ## 升级上游
 
-`gpui-kit` 以 `=x.y.z` 固定 `gpui-pre` 的版本，因此组件库与快照一起升级，`src-gpui/Cargo.toml` 中的 `gpui-kit`、`gpui_test`、`gpui_windows` 同步修改。
+`gpui-kit` 以 `=x.y.z` 固定 `gpui`、`gpui_platform_windows` 与 `gpui_renderer_d3d11` 的版本，因此组件库与快照一起升级，`src-gpui/Cargo.toml` 中的 `gpui-kit`、`gpui_test`、`gpui_windows` 同步修改（后两者是 `gpui` 与 `gpui_platform_windows` 的别名）。
 
 升级在 `target/worktrees/` 下的工作树中进行，以免主工作区的开发脚本因升级中途的源码反复重建。`upgrade` 要求 `vendor/` 没有未提交的改动。
 
@@ -84,7 +85,7 @@ git fetch origin vendor-upstream:vendor-upstream   # 在其他克隆中取得分
 1. 运行 `node scripts/worktree.mjs add <名称>` 建立工作树，在其中进行以下各步。
 2. 运行 `node scripts/vendor-patches.mjs upgrade <新版本>`，导入新版本并合并本地补丁，处理方式见[合并的方式](#合并的方式)。
 3. 解决冲突与待定的文件。上游整体重写过的文件，从上游的新文件出发，按 `ARGUS-PATCHES.md` 的记录与旧补丁重新实现补丁。
-4. 合并完成后，更新两份 `ARGUS-PATCHES.md` 中的来源版本。此后 `stat` 与 `diff` 相对新版本比较，补丁量应与升级前相当。
+4. 合并完成后，更新三份 `ARGUS-PATCHES.md` 中的来源版本。此后 `stat` 与 `diff` 相对新版本比较，补丁量应与升级前相当。
 5. 按[验证升级](#验证升级)核对结果。
 
 放弃升级时，运行 `git restore --source=HEAD --staged --worktree -- vendor/`。再次运行 `upgrade` 会沿用分支上已导入的版本。
@@ -107,6 +108,6 @@ git fetch origin vendor-upstream:vendor-upstream   # 在其他克隆中取得分
 4. 运行 `node scripts/perf-ab.mjs`，对照新旧发布构建。
 5. 用新构建运行 `node scripts/ui-smoke.mjs <标签> --live --fluid --move --exercise-updates`，复验窗口的移动与缩放。
 6. 运行 `cargo test -p argus --lib theme::tests::cjk`，复验中日文界面文案的断行。
-7. 运行 Windows 平台层自带的测试 `cargo test -p gpui-pre-windows --lib`，复验 Windows 渲染。各绘制路径的截图对照见[界面对照场景](../performance/scenarios.md)。
+7. 运行 Windows 平台层与渲染器自带的测试 `cargo test -p gpui_platform_windows -p gpui_renderer_d3d11 --lib`，复验 Windows 渲染。各绘制路径的截图对照见[界面对照场景](../performance/scenarios.md)。
 8. 运行 `cargo tree -d -p argus` 检查重复依赖，再用 `cargo tree -p argus -i windows@<版本> -e features` 核对 `windows` 的份数。vendored GPUI、GPUI Kit 的组件库与 `accesskit_windows` 暂用 0.62，工作区用 0.101，两份并存。上游升到工作区的版本后应合并为一份，不应出现第三份。
 9. 运行 `node scripts/notices.mjs`。

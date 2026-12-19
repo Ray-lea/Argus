@@ -68,7 +68,7 @@ impl Render for Text {
 fn text_over_the_expected_backdrop_matches_text_on_an_opaque_background() {
     gpui_kit::application().run(|cx| {
         cx.set_text_rendering_mode(TextRenderingMode::Subpixel);
-        gpui_kit::gpui::App::open_window(
+        let opened = gpui_kit::gpui::App::open_window(
             cx,
             WindowOptions {
                 show: false,
@@ -143,7 +143,11 @@ fn text_over_the_expected_backdrop_matches_text_on_an_opaque_background() {
                 });
                 view
             },
-        )
-        .unwrap();
+        );
+        // GPUI opens windows from a task.
+        cx.spawn(async move |_| {
+            opened.await.unwrap();
+        })
+        .detach();
     });
 }

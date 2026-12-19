@@ -3,7 +3,7 @@
 //! taskbar or down a vertical one, is laid out in
 //! `argus_view_logic::taskbar_layout` (no GPUI), re-exported here.
 //!
-//! The text is set as the interface sets its own (`gpui-pre-windows`
+//! The text is set as the interface sets its own (`gpui_platform_windows`
 //! `direct_write.rs`): DirectWrite lays it out in the interface's face, with
 //! tabular figures and the interface language's fallback for other scripts;
 //! each glyph is sampled three times per pixel across, the samples averaged
@@ -890,8 +890,8 @@ pub(super) fn blend(pixel: &mut [f32; 4], color: Rgb, a: f32) {
     pixel[3] = a + pixel[3] * (1. - a);
 }
 
-// The interface's alpha correction (`gpui-pre-windows` `direct_write.rs`,
-// after `alpha_correction.hlsl`): grey-scale coverage looks right only once
+// The interface's alpha correction (`gpui_platform_windows` `direct_write.rs`,
+// after `gpui_renderer_d3d11` `shaders.hlsl`): grey-scale coverage looks right only once
 // corrected for the display's gamma and, for dark text, its contrast.
 
 fn color_brightness([red, green, blue]: Rgb) -> f32 {

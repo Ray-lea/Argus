@@ -944,7 +944,31 @@ pub fn run(host: Host, options: Options) -> anyhow::Result<()> {
                 ..TitleBar::window_options()
             };
             let owner = host.clone();
-            if let Err(error) = gpui_kit::open_window(opts, cx, move |window, cx| {
+            // GPUI makes the window in a task: the quit handler is in place
+            // before it, so that a quit meanwhile (the end of the Windows
+            // session) still saves. A window that could not be made leaves the
+            // exit code at 1, as no handler ran then.
+            let failed = Rc::new(Cell::new(false));
+            cx.on_app_quit({
+                let owner = owner.clone();
+                let failed = failed.clone();
+                move |_| {
+                    if !failed.get() {
+                        crate::memory_report::finish();
+                        owner.exit(0);
+                        // A quit and the end of the Windows session both come here.
+                        crate::disk_reads::finish();
+                        crate::window_state::flush();
+                        // Preferences are written in the background: finish before exit.
+                        prefs::flush(Duration::from_secs(2));
+                        // So are the settings changed on the interface thread.
+                        crate::flush_settings(&owner);
+                    }
+                    async {}
+                }
+            })
+            .detach();
+            let opened = gpui_kit::open_window(opts, cx, move |window, cx| {
                 window.set_window_title(&argus_app::config::app_title());
                 let mut prefs = prefs::Prefs::load(
                     host.path()
@@ -1008,27 +1032,18 @@ pub fn run(host: Host, options: Options) -> anyhow::Result<()> {
                     hundred,
                     scrim,
                 })
-            }) {
-                argus_core::diagnostics::warn(
-                    "native window creation",
-                    argus_core::diagnostics::error_chain(error.as_ref()),
-                );
-                *run_open_error.lock().unwrap_or_else(|e| e.into_inner()) = Some(error);
-                owner.exit(1);
-                cx.quit();
-                return;
-            }
-            cx.on_app_quit(move |_| {
-                crate::memory_report::finish();
-                owner.exit(0);
-                // A quit and the end of the Windows session both come here.
-                crate::disk_reads::finish();
-                crate::window_state::flush();
-                // Preferences are written in the background: finish before exit.
-                prefs::flush(Duration::from_secs(2));
-                // So are the settings changed on the interface thread.
-                crate::flush_settings(&owner);
-                async {}
+            });
+            cx.spawn(async move |cx| {
+                if let Err(error) = opened.await {
+                    argus_core::diagnostics::warn(
+                        "native window creation",
+                        argus_core::diagnostics::error_chain(error.as_ref()),
+                    );
+                    *run_open_error.lock().unwrap_or_else(|e| e.into_inner()) = Some(error);
+                    failed.set(true);
+                    owner.exit(1);
+                    cx.update(|cx| cx.quit());
+                }
             })
             .detach();
         });
