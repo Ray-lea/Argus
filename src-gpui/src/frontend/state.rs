@@ -24,6 +24,10 @@ impl From<String> for CardError {
     }
 }
 
+/// The key of the block under the pointer, kept by the block's own hover so
+/// it survives the sample reordering them.
+pub(in crate::frontend) type TreemapHovered = Rc<RefCell<Option<String>>>;
+
 #[derive(Clone, Copy, PartialEq)]
 pub(in crate::frontend) struct ProcessChromeMeasurement {
     pub bar_width: Pixels,
@@ -35,6 +39,13 @@ pub(in crate::frontend) struct ProcessChromeMeasurement {
 /// details pane sizing, process icons, and window picker tracking.
 pub(in crate::frontend) struct ProcessPageState {
     pub view: ProcessView,
+    /// What the distribution view shows when that view is chosen.
+    pub treemap_mode: TreemapMode,
+    /// The distribution panel as last laid out, recorded from its paint.
+    /// Shared so the paint callback writes the same cell the view reads.
+    pub treemap_size: Rc<Cell<Option<(f32, f32)>>>,
+    /// The block under the pointer, by its stable key.
+    pub treemap_hovered: TreemapHovered,
     /// The order of each list page, the process list's among them.
     pub sorts: tables::Sorts,
     pub query: String,

@@ -70,6 +70,9 @@ impl Desktop {
         if let Some(view) = control["view"].as_str().and_then(ProcessView::named) {
             self.act(FrontendAction::View(view), window, cx);
         }
+        if let Some(mode) = control["treemapMode"].as_str().and_then(TreemapMode::named) {
+            self.act(FrontendAction::TreemapMode(mode), window, cx);
+        }
         if let Some(view) = control["connectionView"]
             .as_str()
             .and_then(ConnectionView::named)

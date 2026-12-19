@@ -64,6 +64,21 @@ named_choice! {
         Apps = "apps",
         Tree = "tree",
         List = "list",
+        /// The machine's load as area, one block per program.
+        Treemap = "treemap",
+    }
+}
+
+named_choice! {
+    /// What a distribution view measures, and whether it shows both.
+    pub enum TreemapMode {
+        #[default]
+        Cpu = "cpu",
+        Memory = "memory",
+        /// Both measures, one beside the other.
+        SideBySide = "sideBySide",
+        /// Both measures, one above the other.
+        Stacked = "stacked",
     }
 }
 

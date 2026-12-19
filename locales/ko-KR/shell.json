@@ -75,6 +75,9 @@
     },
     "list": {
       "label": "목록"
+    },
+    "treemap": {
+      "label": "분포"
     }
   },
   "status": {
