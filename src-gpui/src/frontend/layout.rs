@@ -1728,6 +1728,19 @@ impl Desktop {
             super::units::GIGA,
             1,
         );
+        // In use / allocated, as under Committed on the Memory page.
+        let page_file = sys.and_then(|s| s.page_file).map_or_else(
+            || label("format.missing"),
+            |page_file| {
+                let unit = super::units::ByteUnit::current();
+                format!(
+                    "{} / {} {}",
+                    unit.gigabytes(page_file.in_use as f64),
+                    unit.gigabytes(page_file.size as f64),
+                    unit.symbol(super::units::GIGA)
+                )
+            },
+        );
         for (index, (key, value)) in [
             (
                 "shell.status.threads",
@@ -1738,6 +1751,7 @@ impl Desktop {
                 theme::count(sys.map_or(0., |s| f64::from(s.handle_count))),
             ),
             ("shell.status.cached", cached),
+            ("shell.status.pageFile", page_file),
             (
                 "shell.status.pagedPool",
                 theme::memory(sys.map_or(0., |s| s.kernel_paged as f64)),

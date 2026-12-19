@@ -516,6 +516,7 @@
       "memAvailable": 9299067240.00618,
       "commitUsed": 31325838909.992275,
       "commitLimit": 51539607552,
+      "commitPeak": 36507222016,
       "cached": 8214124953.6,
       "memoryLists": {
         "modified": 268435456,
@@ -525,6 +526,11 @@
       "memoryCompression": {
         "resident": 1288490189,
         "stored": 4617089843
+      },
+      "pageFile": {
+        "size": 17179869184,
+        "inUse": 1073741824,
+        "peak": 1610612736
       },
       "kernelPaged": 671088640,
       "kernelNonpaged": 325058560,

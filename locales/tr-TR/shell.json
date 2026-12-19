@@ -84,6 +84,7 @@
     "threads": "İş parçacıkları",
     "handles": "Tanıtıcılar",
     "cached": "Önbellekte",
+    "pageFile": "Disk belleği dosyası",
     "pagedPool": "Disk belleğine alınan havuz",
     "uptime": "Çalışma süresi",
     "orderHeld": "Sıralama duraklatıldı",

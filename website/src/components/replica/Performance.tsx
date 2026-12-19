@@ -800,6 +800,19 @@ export default function Performance(p: Props) {
       `已压缩 ${bytes(resident)}`,
       `压缩内存估计存储了 ${bytes(stored)} 的数据，为系统节省了 ${bytes(stored - resident)} 内存`,
     ].join("\n");
+    // The Committed hover card (memory.rs): the limit's parts, what is left and the peaks.
+    const committed = (used / GB) * 1.27 * GB;
+    const committedHint = [
+      `已提交 ${bytes(committed)}`,
+      "Windows 已向进程和系统自身承诺提供的内存。每个已提交的页面都需要物理内存或分页文件中的空间。",
+      "",
+      `提交限制 ${bytes(48 * GB)}`,
+      `物理内存 ${bytes(32 * GB)} 加分页文件 ${bytes(16 * GB)}`,
+      `剩余 ${bytes(48 * GB - committed)}；自 Windows 启动以来，已提交内存的峰值为 ${bytes(Math.max(34 * GB, committed))}。接近限制时，若设置允许，Windows 会扩大分页文件；无法再扩大时，程序将无法获得更多内存。`,
+      "",
+      `分页文件：使用中 ${bytes(1 * GB)}（峰值 ${bytes(1.5 * GB)}），已分配 ${bytes(16 * GB)}`,
+      "使用中为移出物理内存的数据；已分配为文件当前的大小，已提交内存接近提交限制时 Windows 会扩大它，之后可能再缩小。有多个分页文件时，峰值为各文件峰值之和。",
+    ].join("\n");
     body = (
       <>
         <Head title="内存" model="32 GB DDR5" />
@@ -845,7 +858,7 @@ export default function Performance(p: Props) {
               hint,
             ],
             ["可用", ((totalMemory - used) / GB).toFixed(1), "GB"],
-            ["已提交", `${((used / GB) * 1.27).toFixed(1)} / 48.0`, "GB"],
+            ["已提交", `${((used / GB) * 1.27).toFixed(1)} / 48.0`, "GB", "分页文件 1.0 / 16.0 GB", committedHint],
             ["已缓存", "7.7", "GB"],
             ["分页缓冲池", "640.0", "MB"],
             ["非分页缓冲池", "310.0", "MB"],

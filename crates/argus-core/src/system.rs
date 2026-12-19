@@ -28,6 +28,9 @@ pub struct SystemStats {
     pub commit_used: u64,
     #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub commit_limit: u64,
+    /// The highest commit charge since Windows started.
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
+    pub commit_peak: u64,
     #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub cached: u64,
     /// Disjoint memory lists; None when the native query is unavailable.
@@ -38,6 +41,8 @@ pub struct SystemStats {
     pub kernel_nonpaged: u64,
     /// The memory compression store; None when Windows reports none.
     pub memory_compression: Option<MemoryCompression>,
+    /// All page files together; None when the native query is unavailable.
+    pub page_file: Option<PageFileUsage>,
     #[serde(deserialize_with = "crate::serde_intern::flex_u32")]
     pub process_count: u32,
     #[serde(deserialize_with = "crate::serde_intern::flex_u32")]
@@ -176,6 +181,62 @@ impl CompressionStore {
     }
 }
 
+/// The page files together, as "Currently allocated" in the system's Virtual
+/// Memory dialog totals them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct PageFileUsage {
+    /// As the dialog's "Currently allocated", which can be less than
+    /// pagefile.sys takes on disk. Windows grows a page file toward its
+    /// maximum size when committed memory nears the commit limit.
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
+    pub size: u64,
+    /// The part holding paged-out memory.
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
+    pub in_use: u64,
+    /// The most each page file has held since Windows started, summed: with
+    /// one page file, as most systems have, its own peak.
+    #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
+    pub peak: u64,
+}
+
+#[cfg(windows)]
+impl PageFileUsage {
+    /// Totals a `SystemPageFileInformation` reply: one record per page file,
+    /// chained by their offsets. An empty reply means there is no page file.
+    fn from_records(reply: &[u8], page: u64) -> Option<Self> {
+        if page == 0 {
+            return None;
+        }
+        let mut usage = Self::default();
+        if reply.is_empty() {
+            return Some(usage);
+        }
+        // An offset past the end leaves the total unknown, as a cut-off record does.
+        let mut offset = 0_usize;
+        loop {
+            let end = offset.checked_add(crate::nt::SYSTEM_PAGE_FILE_RECORD)?;
+            let record = reply.get(offset..end)?;
+            let field = |at: usize| {
+                u64::from(u32::from_ne_bytes([
+                    record[at],
+                    record[at + 1],
+                    record[at + 2],
+                    record[at + 3],
+                ]))
+            };
+            usage.size = usage.size.checked_add(field(4).checked_mul(page)?)?;
+            usage.in_use = usage.in_use.checked_add(field(8).checked_mul(page)?)?;
+            usage.peak = usage.peak.checked_add(field(12).checked_mul(page)?)?;
+            match field(0) {
+                0 => break,
+                next => offset = offset.checked_add(next as usize)?,
+            }
+        }
+        Some(usage)
+    }
+}
+
 /// Queries the memory compression store; about 6 µs with standard rights.
 #[cfg(windows)]
 mod native {
@@ -191,7 +252,7 @@ mod native {
         ALL_PROCESSOR_GROUPS, GetActiveProcessorCount, GetActiveProcessorGroupCount,
     };
 
-    use super::{CompressionStore, MemoryLists, SystemStats};
+    use super::{CompressionStore, MemoryLists, PageFileUsage, SystemStats};
     use crate::cpu::{IdleTimes, PROCESSOR_IDLE};
     pub(super) use crate::nt::SystemProcessorPerformanceInformation as Times;
 
@@ -238,6 +299,27 @@ mod native {
             return None;
         }
         MemoryLists::from_native(&lists, page, total)
+    }
+
+    /// All page files; well under a microsecond with standard rights.
+    pub(super) fn page_files(page: u64) -> Option<PageFileUsage> {
+        // Up to 16 page files, each a 32-byte record followed by its name.
+        #[repr(align(8))]
+        struct Reply([u8; 8192]);
+        let mut reply = Reply([0; 8192]);
+        let mut returned = 0;
+        let status = unsafe {
+            NtQuerySystemInformation(
+                crate::nt::SYSTEM_PAGE_FILE_INFORMATION,
+                reply.0.as_mut_ptr().cast(),
+                reply.0.len() as u32,
+                &mut returned,
+            )
+        };
+        if status.is_err() {
+            return None;
+        }
+        PageFileUsage::from_records(reply.0.get(..returned as usize)?, page)
     }
 
     type Address = (u16, u8);
@@ -386,6 +468,8 @@ mod native {
                     let page = pi.PageSize as u64;
                     s.commit_used = (pi.CommitTotal as u64).saturating_mul(page);
                     s.commit_limit = (pi.CommitLimit as u64).saturating_mul(page);
+                    s.commit_peak = (pi.CommitPeak as u64).saturating_mul(page);
+                    s.page_file = page_files(page);
                     s.cached = (pi.SystemCache as u64).saturating_mul(page);
                     s.memory_lists = memory_lists(page, s.mem_total);
                     if let Some(lists) = s.memory_lists {
@@ -585,6 +669,46 @@ mod tests {
         if let Some(store) = compression_store() {
             assert!(store.data >= store.compressed || store.compressed == 0);
         }
+    }
+
+    #[test]
+    fn page_files_are_totalled_and_an_empty_reply_is_no_page_file() {
+        let record = |next: usize, size: u32, in_use: u32, peak: u32| {
+            let mut bytes = vec![0_u8; crate::nt::SYSTEM_PAGE_FILE_RECORD];
+            bytes[..4].copy_from_slice(&(next as u32).to_ne_bytes());
+            bytes[4..8].copy_from_slice(&size.to_ne_bytes());
+            bytes[8..12].copy_from_slice(&in_use.to_ne_bytes());
+            bytes[12..16].copy_from_slice(&peak.to_ne_bytes());
+            bytes
+        };
+        // Two page files, the first followed by its 40-byte name.
+        let mut reply = record(crate::nt::SYSTEM_PAGE_FILE_RECORD + 40, 1_000, 30, 90);
+        reply.extend([0_u8; 40]);
+        reply.extend(record(0, 256, 2, 5));
+        assert_eq!(
+            PageFileUsage::from_records(&reply, 4096),
+            Some(PageFileUsage {
+                size: 1_256 * 4096,
+                in_use: 32 * 4096,
+                peak: 95 * 4096
+            })
+        );
+        assert_eq!(
+            PageFileUsage::from_records(&[], 4096),
+            Some(PageFileUsage::default())
+        );
+        // A cut-off record leaves the total unknown rather than too small, and
+        // so does an offset past the last record.
+        assert_eq!(PageFileUsage::from_records(&reply[..20], 4096), None);
+        let dangling = record(crate::nt::SYSTEM_PAGE_FILE_RECORD, 1_000, 30, 90);
+        assert_eq!(PageFileUsage::from_records(&dangling, 4096), None);
+    }
+
+    #[test]
+    fn page_file_query_works_with_standard_rights() {
+        let usage = page_files(4096).expect("page file query");
+        assert!(usage.in_use <= usage.size);
+        assert!(usage.in_use <= usage.peak);
     }
     fn times(idle: i64, kernel: i64, user: i64) -> CpuReading {
         CpuReading {

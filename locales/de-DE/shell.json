@@ -84,6 +84,7 @@
     "threads": "Threads",
     "handles": "Handles",
     "cached": "Im Cache",
+    "pageFile": "Auslagerungsdatei",
     "pagedPool": "Ausgelagerter Pool",
     "uptime": "Betriebszeit",
     "orderHeld": "Sortierung angehalten",

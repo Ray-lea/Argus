@@ -81,6 +81,7 @@
     "threads": "스레드",
     "handles": "핸들",
     "cached": "캐시됨",
+    "pageFile": "페이징 파일",
     "pagedPool": "페이지 풀",
     "uptime": "작동 시간",
     "orderHeld": "정렬 일시 중지",

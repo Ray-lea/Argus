@@ -46,6 +46,11 @@ pub const SYSTEM_BASIC_PROCESS_INFORMATION: SYSTEM_INFORMATION_CLASS =
 pub const SYSTEM_EXTENDED_HANDLE_INFORMATION: SYSTEM_INFORMATION_CLASS =
     SYSTEM_INFORMATION_CLASS(64);
 pub const SYSTEM_MEMORY_LIST_INFORMATION: SYSTEM_INFORMATION_CLASS = SYSTEM_INFORMATION_CLASS(80);
+pub const SYSTEM_PAGE_FILE_INFORMATION: SYSTEM_INFORMATION_CLASS = SYSTEM_INFORMATION_CLASS(18);
+/// A `SYSTEM_PAGEFILE_INFORMATION` record without the file name after it: the
+/// next record's offset, the total, in-use and peak size in pages (`u32` each),
+/// then the name as a `UNICODE_STRING`.
+pub const SYSTEM_PAGE_FILE_RECORD: usize = 16 + size_of::<UnicodeString>();
 
 #[repr(C)]
 #[derive(Default)]

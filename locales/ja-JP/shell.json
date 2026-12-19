@@ -83,6 +83,7 @@
     "threads": "スレッド",
     "handles": "ハンドル",
     "cached": "キャッシュ済み",
+    "pageFile": "ページング ファイル",
     "pagedPool": "ページ プール",
     "uptime": "稼働時間",
     "orderHeld": "並べ替えを一時停止中",
