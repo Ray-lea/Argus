@@ -285,6 +285,17 @@ fn normalized(attribute: &AtaAttribute) -> Option<u8> {
     (attribute.current <= 100).then_some(attribute.current)
 }
 
+/// ADATA firmwares that leave normalized A9 at 100 while raw byte 0 keeps the
+/// remaining-life percentage.
+fn raw_a9_firmware(model: &str, firmware: &str) -> bool {
+    [("ADATA SU800", "02K0S86D"), ("ADATA SU650", "XD0R024F")]
+        .iter()
+        .any(|(name, revision)| {
+            model.trim().eq_ignore_ascii_case(name)
+                && firmware.trim().eq_ignore_ascii_case(revision)
+        })
+}
+
 pub(super) fn decode(details: &DiskDetails) -> Option<AtaHealth> {
     let health = details.smart_health.as_ref()?;
     if details.nvme_health.is_some() || health.attributes.is_empty() {
@@ -370,13 +381,13 @@ pub(super) fn decode(details: &DiskDetails) -> Option<AtaHealth> {
                 Profile::WdSandisk => {
                     raw(attribute, 2).map(|value| 100u8.saturating_sub((value >> 8) as u8))
                 }
-                // This SU800 firmware leaves normalized A9 at 100. Other SMI
-                // drives may report wear used or a multi-byte counter instead.
+                // These ADATA firmwares leave normalized A9 at 100 while raw
+                // byte 0 keeps the remaining-life percentage. Other SMI drives
+                // may report wear used or a multi-byte counter instead.
                 Profile::SiliconMotion
                     if attribute.id == 169
                         && attribute.current == 100
-                        && firmware.trim().eq_ignore_ascii_case("02K0S86D")
-                        && model.trim().eq_ignore_ascii_case("ADATA SU800") =>
+                        && raw_a9_firmware(model, firmware) =>
                 {
                     raw(attribute, 6)
                         .filter(|value| (1..=99).contains(value))
@@ -415,7 +426,10 @@ pub(super) fn decode(details: &DiskDetails) -> Option<AtaHealth> {
     result.unsafe_shutdowns = find(unsafe_ids, AtaMetric::UnsafeShutdowns)
         .and_then(|attribute| raw(attribute, 6))
         .map(DiskCounter);
-    let error_id = if matches!(profile, Profile::KingstonKc600 | Profile::SiliconMotion) {
+    // SMI's A0 is a nonzero vendor counter even on healthy drives and
+    // CrystalDiskInfo derives no status from it; SMI uses the standard
+    // reported-uncorrectable attribute instead.
+    let error_id = if matches!(profile, Profile::KingstonKc600) {
         160
     } else {
         187
@@ -478,7 +492,7 @@ mod tests {
     }
 
     #[test]
-    fn su800_uses_only_the_confirmed_firmwares_complete_raw_a9() {
+    fn smi_raw_a9_is_scoped_to_confirmed_model_and_firmware() {
         for (model, firmware, current, value, expected) in [
             ("ADATA SU800", "02K0S86D", 100, 77, 77),
             ("ADATA SU800", "02K0S86D", 86, 14, 86),
@@ -488,6 +502,10 @@ mod tests {
             ("ADATA SU800", "", 100, 77, 100),
             ("ADATA SU800", "OTHER", 100, 77, 100),
             ("ADATA SU650", "XD0R3C0A", 100, 77, 100),
+            ("ADATA SU650", "XD0R024F", 100, 98, 98),
+            ("ADATA SU650", "XD0R024F", 86, 14, 86),
+            ("ADATA SU650", "XD0R024F", 100, 0, 100),
+            ("ADATA SU650", "OTHER", 100, 98, 100),
             ("ADATA SU900", "02K0S86D", 100, 77, 100),
         ] {
             let mut drive = details(
@@ -507,6 +525,50 @@ mod tests {
             drive.smart_health.as_mut().unwrap().attributes.pop();
             assert!(decode(&drive).is_none());
         }
+    }
+
+    #[test]
+    fn silicon_motion_vendor_a0_is_not_an_uncorrectable_error() {
+        for model in ["ADATA SU650", "ADATA SU800", "HP SSD S700 512GB"] {
+            let disk = details(
+                model,
+                vec![
+                    attribute(160, 100, 832),
+                    attribute(161, 100, 98),
+                    attribute(169, 100, 98),
+                ],
+            );
+            let health = decode(&disk).unwrap();
+            assert!(health.uncorrectable_errors.is_none(), "{model}");
+            assert!(
+                health.attributes.iter().all(|source| source.id != 160),
+                "{model}"
+            );
+        }
+        let disk = details(
+            "ADATA SU650",
+            vec![
+                attribute(160, 100, 832),
+                attribute(161, 100, 98),
+                attribute(169, 100, 98),
+                attribute(187, 100, 2),
+            ],
+        );
+        assert_eq!(
+            decode(&disk)
+                .unwrap()
+                .uncorrectable_errors
+                .map(|count| count.0),
+            Some(2)
+        );
+        let disk = details("KINGSTON SKC6001024G", vec![attribute(160, 100, 2)]);
+        assert_eq!(
+            decode(&disk)
+                .unwrap()
+                .uncorrectable_errors
+                .map(|count| count.0),
+            Some(2)
+        );
     }
 
     #[test]
