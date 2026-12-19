@@ -8,6 +8,8 @@ use std::{
 };
 
 const PERIOD: Duration = Duration::from_secs(2);
+/// The oldest frame shown at the host's quicker cadences; slower ones allow
+/// for their own (`max_age`).
 const MAX_AGE: Duration = Duration::from_secs(5);
 // Allow for transport jitter between two polls. At expiry wait for the new
 // sample on the dedicated client thread, not for another polling interval.
@@ -57,8 +59,12 @@ impl Client {
         self.enabled_at = None;
         self.last = None;
     }
-    pub(super) fn sample(&mut self) -> Option<Arc<MemorySensors>> {
+    /// The latest frame young enough to show. A frame requested at one
+    /// sample arrives for the next, as old as the cadence between them:
+    /// `stale_after` (`SensorClient::enrich`).
+    pub(super) fn sample(&mut self, stale_after: Duration) -> Option<Arc<MemorySensors>> {
         let now = Instant::now();
+        let max_age = max_age(stale_after);
         let since = *self.enabled_at.get_or_insert(now);
         let worker = self.worker.get_or_insert_with(|| {
             HostSnapshotPoller::spawn_triggered("argus-memory-client", || {
@@ -87,9 +93,17 @@ impl Client {
         }
         worker
             .poll_latest()
-            .filter(|c| c.received >= since && c.received.elapsed() <= MAX_AGE)
+            .filter(|c| c.received >= since && c.received.elapsed() <= max_age)
             .map(|c| c.value.clone())
     }
+}
+
+/// How old a frame may be when a sample collects it: three of the host's
+/// samples apart, as the CPU's frames may be (`SensorClient::enrich`). A
+/// fixed 5 s at the tray's 5 s cadence dropped about every other frame, and
+/// the modules' temperature with it, by the jitter of the samples alone.
+fn max_age(stale_after: Duration) -> Duration {
+    MAX_AGE.max(stale_after * 3)
 }
 #[cfg(test)]
 mod tests {
@@ -170,5 +184,44 @@ mod tests {
         });
         assert!(sample(&mut old, true).is_none());
         assert!(old.memory.worker.is_none());
+    }
+
+    #[test]
+    fn a_frame_as_old_as_the_cadence_still_shows() {
+        let start = Instant::now();
+        let ago = |seconds: f32| start.checked_sub(Duration::from_secs_f32(seconds)).unwrap();
+        let mut client = Client {
+            worker: Some(HostSnapshotPoller::spawn_triggered(
+                "test-memory-age",
+                || Arc::new(MemorySensors::default()),
+            )),
+            ..Default::default()
+        };
+        // Whether a frame received `age` seconds ago shows at `cadence`.
+        let mut shown = |age: f32, cadence: u64| {
+            client.enabled_at = Some(ago(20.));
+            // Requested just now: no new read races the frame set here.
+            client.last = Some(Instant::now());
+            *client.worker.as_ref().unwrap().cache().lock().unwrap() =
+                Some(crate::poller::CachedSnapshot {
+                    value: Arc::new(MemorySensors {
+                        temperature_state: SensorState::Ready,
+                        ..Default::default()
+                    }),
+                    received: ago(age),
+                });
+            client.sample(Duration::from_secs(cadence)).is_some()
+        };
+        // At the tray's 5 s cadence the frame requested at the last sample
+        // is a little over 5 s old whenever this sample came a little late.
+        assert!(shown(5.2, 5));
+        assert!(shown(14.5, 5));
+        // Two requests missed.
+        assert!(!shown(15.5, 5));
+        // Quicker cadences keep the floor.
+        assert!(shown(4.8, 1));
+        assert!(!shown(5.2, 1));
+        // A frame from before the sensors were turned on never shows.
+        assert!(!shown(25., 30));
     }
 }
