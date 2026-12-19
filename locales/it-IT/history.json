@@ -1,0 +1,420 @@
+{
+  "metric": {
+    "peak": "Picco {value}"
+  },
+  "copied": {
+    "name": "nome",
+    "namePid": "nome e PID"
+  },
+  "noRecordAt": "Nessuna registrazione in questo momento",
+  "earliest": "Prima registrazione",
+  "note": "Registrato solitamente ogni 5 secondi, o meno frequentemente se il campionamento in background è più lento. Ogni campione è disponibile per gli ultimi 10 minuti.",
+  "off": "La registrazione della cronologia è disattivata. <link>Apri Impostazioni</link>",
+  "watch": {
+    "title": "Osservazione processo",
+    "empty": "Scegliere «Osserva processo» dal menu contestuale o dai dettagli di un processo per continuare a registrare le letture di memoria, CPU, GPU, disco e rete del programma, anche fuori dall'elenco principale.",
+    "openProcesses": "Vai a Processi",
+    "start": "Osserva processo",
+    "stop": "Interrompi registrazione",
+    "delete": "Elimina registrazione",
+    "note": "Le registrazioni vengono conservate fino a 7 giorni; l'osservazione va riavviata dopo il riavvio di Argus.",
+    "metric": {
+      "memory": "Working set privato",
+      "commit": "Memoria privata vincolata"
+    },
+    "state": {
+      "recording": "Registrazione in corso",
+      "gap": "Nessun campione valido",
+      "exited": "Questa istanza è terminata",
+      "stopped": "Registrazione interrotta",
+      "interrupted": "Registrazione interrotta; non ripresa",
+      "limit": "Limite di registrazione raggiunto"
+    },
+    "error": {
+      "unavailable": "Il campionatore non ha risposto in tempo. L'esito è sconosciuto; controllare lo stato della registrazione prima di riprovare.",
+      "identity": "Impossibile confermare l'istanza selezionata. Aggiornare e riprovare.",
+      "access": "Impossibile leggere questa istanza con le autorizzazioni correnti.",
+      "existing": "Esiste già un'osservazione. Interromperla ed eliminarla prima di avviarne un'altra.",
+      "missing": "Nessuna osservazione esistente.",
+      "storage": "Impossibile leggere o scrivere la registrazione. La registrazione è stata interrotta.",
+      "invalid": "La registrazione è danneggiata o usa un formato non supportato. Può essere eliminata."
+    },
+    "runSummary": "Mostrati {shown}/{total} avvii; {points} punti salvati in questo avvio",
+    "damaged": "Alcune registrazioni sono danneggiate. Gli intervalli interessati sono vuoti.",
+    "earlierRuns": "Avvii precedenti",
+    "latestRuns": "Ultimi avvii",
+    "waiting": "In attesa di un altro avvio",
+    "liveCount": "{count} in esecuzione",
+    "unconfirmed": "Impossibile confermare {count} istanze con lo stesso nome; nuovo tentativo una volta al minuto.",
+    "column": {
+      "pid": "PID",
+      "started": "Avviato",
+      "last": "Ultima registrazione",
+      "duration": "Durata",
+      "points": "Registrazioni",
+      "state": "Stato"
+    }
+  },
+  "instanceUnavailable": "L'istanza registrata di {name} (PID {pid}) è terminata o la sua identità non può essere confermata.",
+  "range": {
+    "5m": "5 minuti",
+    "1h": "1 ora",
+    "3h": "3 ore",
+    "6h": "6 ore",
+    "1d": "1 giorno",
+    "3d": "3 giorni",
+    "7d": "7 giorni",
+    "30d": "30 giorni",
+    "all": "Tutto",
+    "custom": "Personalizzato",
+    "customMenu": "Personalizzato…"
+  },
+  "now": "Adesso",
+  "withOffset": "{time} ({offset})",
+  "live": {
+    "on": "In diretta",
+    "onTitle": "Smetti di seguire le ultime letture",
+    "off": "Torna alle ultime",
+    "offTitle": "Riprendi a seguire le ultime letture (clic destro sul grafico o premi Fine)"
+  },
+  "toast": {
+    "latest": "Tornato alle ultime letture",
+    "paused": "Aggiornamenti in pausa"
+  },
+  "menu": {
+    "band": "Mostra l'intervallo dal minimo al massimo",
+    "settings": "Impostazioni cronologia…",
+    "needsService": "Richiede il servizio privilegiato",
+    "notRecorded": "Non registrato",
+    "curve": "Mostra curva sul grafico",
+    "curveOff": "Rimuovi curva dal grafico",
+    "copy": "Copia nome e PID",
+    "none": "Nessuna",
+    "showTitle": "Mostra nella traccia corrente",
+    "addTitle": "Aggiungi una traccia",
+    "overlayTitle": "Sovrapponi una seconda lettura (asse destro)",
+    "byService": "Fornito dal servizio privilegiato"
+  },
+  "group": {
+    "cpu": "Processore",
+    "memory": "Memoria",
+    "disk": "Archiviazione",
+    "network": "Rete",
+    "gpu": "Grafica",
+    "battery": "Batteria",
+    "system": "Sistema"
+  },
+  "reading": {
+    "long": {
+      "cpu": "Utilizzo CPU",
+      "memUsed": "Memoria in uso",
+      "disk": "Lettura e scrittura disco",
+      "network": "Invio e ricezione rete",
+      "gpu": "Utilizzo GPU",
+      "battery": "Carica batteria",
+      "cpuKernel": "Tempo kernel CPU",
+      "cpuClock": "Velocità CPU",
+      "cpuPower": "Potenza package CPU",
+      "cpuTemp": "Temperatura CPU",
+      "cpuVoltage": "Tensione core CPU",
+      "commitUsed": "Memoria vincolata",
+      "memCached": "Memoria in cache",
+      "memCompressed": "Memoria compressa",
+      "pagedPool": "Pool di paging",
+      "nonpagedPool": "Pool non di paging",
+      "memoryTemp": "Temperatura memoria",
+      "batteryRate": "Potenza di carica e scarica batteria",
+      "batteryVoltage": "Tensione batteria",
+      "batteryTemp": "Temperatura batteria",
+      "processes": "Processi",
+      "threads": "Thread",
+      "handles": "Handle"
+    },
+    "short": {
+      "cpuKernel": "Tempo kernel",
+      "cpuClock": "Velocità CPU",
+      "cpuPower": "Potenza CPU",
+      "cpuTemp": "Temp. CPU",
+      "cpuVoltage": "Tensione CPU",
+      "commitUsed": "Vincolata",
+      "memCached": "In cache",
+      "memCompressed": "Compressa",
+      "pagedPool": "Pool di paging",
+      "nonpagedPool": "Pool non di paging",
+      "memoryTemp": "Temp. memoria",
+      "batteryRate": "Potenza batteria",
+      "batteryVoltage": "Tensione batteria",
+      "batteryTemp": "Temp. batteria"
+    }
+  },
+  "device": {
+    "fan": "Ventola {name}",
+    "diskOf": "Lettura e scrittura di {name}",
+    "nicOf": "Invio e ricezione di {name}",
+    "diskActive": "Tempo di attività di {name}",
+    "diskResponse": "Tempo medio di risposta di {name}",
+    "deviceTemp": "Temperatura di {name}",
+    "gpuUtil": "Utilizzo di {name}",
+    "gpuDedicated": "Memoria GPU dedicata di {name}",
+    "gpuShared": "Memoria GPU condivisa di {name}",
+    "gpuPower": "Potenza di {name}",
+    "gpuClock": "Velocità di {name}",
+    "gpuHotspot": "Temperatura hotspot di {name}",
+    "gpuMemoryTemp": "Temperatura VRAM di {name}",
+    "gpuFan": "Ventola di {name}"
+  },
+  "part": {
+    "read": "Lettura",
+    "write": "Scrittura",
+    "receive": "Ricezione",
+    "send": "Invio"
+  },
+  "gap": {
+    "sleep": "Sospensione",
+    "shutdown": "Arresto o riavvio",
+    "notRunning": "Argus non in esecuzione",
+    "off": "Registrazione disattivata",
+    "unknown": "Nessuna registrazione",
+    "tip": "Nessuna registrazione: {reason}",
+    "missing": "Nessun campione valido"
+  },
+  "duration": {
+    "seconds": {
+      "one": "{count} secondo",
+      "many": "{count} di secondi",
+      "other": "{count} secondi"
+    },
+    "minutes": {
+      "one": "{count} minuto",
+      "many": "{count} di minuti",
+      "other": "{count} minuti"
+    },
+    "hoursMinutes": "{hours} h {minutes} min",
+    "daysHours": "{days} g {hours} h"
+  },
+  "drop": {
+    "overlay": "Sovrapponi in questa traccia (asse destro)",
+    "lane": "Nuova traccia",
+    "move": "Sposta qui"
+  },
+  "lane": {
+    "add": "Traccia",
+    "addTitle": "Aggiungi una traccia",
+    "grip": "Trascina per riordinare",
+    "remove": "Rimuovi questa traccia"
+  },
+  "overlay": {
+    "add": "Sovrapponi",
+    "addTitle": "Sovrapponi una seconda lettura sull'asse destro",
+    "shared": "Condivide l'asse sinistro",
+    "right": "Asse destro",
+    "remove": "Rimuovi sovrapposizione",
+    "change": "Cambia lettura sovrapposta"
+  },
+  "unrecorded": {
+    "title": "Nessuna registrazione di {name}",
+    "hint": "Il dispositivo o il contatore richiesto potrebbe non essere disponibile.",
+    "serviceTitle": "{name} richiede il servizio privilegiato",
+    "serviceHint": "La registrazione inizia dal campione successivo all'attivazione del servizio. Gli intervalli precedenti restano vuoti.",
+    "install": "Installa il servizio privilegiato…",
+    "sensorsState": "Sensori del kernel: {state}",
+    "sensorsOff": "I sensori del kernel sono disattivati"
+  },
+  "tip": {
+    "second": "Lettura al secondo",
+    "every": "Lettura ogni {seconds} s",
+    "frame": "Registrazione di 5 secondi",
+    "average": "Media",
+    "allGpus": "Utilizzo su tutte le GPU (non registrato per singola GPU)",
+    "gpuMemoryPeaks": "Tutte le GPU · Somma dei picchi VRAM per processo",
+    "hint": "Clic per fissare · Clic destro per le ultime · Esc per annullare",
+    "otherPrograms": {
+      "one": "{count} altro programma",
+      "many": "{count} di altri programmi",
+      "other": "{count} altri programmi"
+    }
+  },
+  "tab": {
+    "add": "Mostra in una nuova traccia",
+    "title": "Clic per mostrare nella traccia corrente; trascina sul grafico per sovrapporre o aggiungere una traccia",
+    "more": "Altre letture"
+  },
+  "table": {
+    "latest": "Processi alle {time} (ultimi)",
+    "moment": "Processi alle {time}",
+    "range": "Processi nell'intervallo {range}",
+    "pid": "PID {pid}",
+    "loading": "Lettura in corso…",
+    "modeMoment": "Momento",
+    "modeRange": "Intervallo",
+    "columns": "Colonne",
+    "chooser": {
+      "moment": "Colonne per «Momento»",
+      "range": "Colonne per «Intervallo»"
+    },
+    "trend": "Minigrafici di tendenza",
+    "resetColumns": "Ripristina colonne predefinite",
+    "rest": {
+      "one": "{count} altro processo",
+      "many": "{count} di altri processi",
+      "other": "{count} altri processi"
+    },
+    "search": "Cerca processi",
+    "emptyRange": "Nessun processo registrato in questo intervallo",
+    "netService": "La registrazione dell'utilizzo di rete per processo con autorizzazioni standard richiede il servizio privilegiato.",
+    "live": "Ultimi processi"
+  },
+  "column": {
+    "moment": {
+      "cpu": "CPU",
+      "mem": "Memoria",
+      "disk": "Disco",
+      "diskRead": "Lettura disco",
+      "diskWrite": "Scrittura disco",
+      "io": "I/O",
+      "net": "Rete",
+      "gpu": "GPU",
+      "gpuMem": "Memoria GPU dedicata",
+      "power": "Consumo energetico",
+      "threads": "Thread",
+      "handles": "Handle"
+    },
+    "range": {
+      "cpu": "CPU media",
+      "cpuMax": "Picco CPU",
+      "mem": "Picco memoria",
+      "disk": "Letti e scritti su disco",
+      "diskRead": "Letti da disco",
+      "diskWrite": "Scritti su disco",
+      "io": "Traffico I/O",
+      "net": "Traffico di rete",
+      "gpu": "GPU media",
+      "gpuMem": "Picco memoria GPU dedicata",
+      "power": "Consumo energetico",
+      "seen": "Tempo registrato",
+      "threads": "Thread",
+      "handles": "Handle"
+    },
+    "trend": "Tendenza · {name}",
+    "trendTitle": "Variazione nell'intervallo selezionato, nella lettura della traccia superiore"
+  },
+  "trend": {
+    "cpu": "CPU",
+    "mem": "Memoria",
+    "disk": "Disco",
+    "net": "Rete",
+    "gpu": "GPU"
+  },
+  "clearCursor": "Rimuovi cursore (Esc)",
+  "selection": {
+    "zoom": "Ingrandisci selezione"
+  },
+  "copy": {
+    "text": "{name} (PID {pids})"
+  },
+  "error": {
+    "directory": "Scegliere una cartella scrivibile indicata con il percorso completo; la nuova posizione e quella attuale non possono contenersi a vicenda.",
+    "standardRights": "Argus eseguito con autorizzazioni standard non può scrivere in questa cartella, quindi la cronologia non verrebbe salvata dopo un avvio con autorizzazioni standard. Scegliere un'altra cartella.",
+    "move": "Impossibile spostare la cronologia. Verificare se la destinazione contiene file con gli stessi nomi e i diritti di accesso di entrambe le cartelle.",
+    "save": "Impossibile salvare le impostazioni della cronologia.",
+    "open": "Impossibile aprire la cartella della cronologia in Esplora file.",
+    "clear": "Impossibile cancellare la cronologia. Verificare le autorizzazioni della cartella e se i file sono in uso."
+  },
+  "picker": {
+    "title": "Intervallo personalizzato",
+    "last5m": "Ultimi 5 minuti",
+    "last15m": "Ultimi 15 minuti",
+    "last1h": "Ultima ora",
+    "last6h": "Ultime 6 ore",
+    "last24h": "Ultime 24 ore",
+    "today": "Oggi",
+    "yesterday": "Ieri",
+    "last7d": "Ultimi 7 giorni",
+    "last30d": "Ultimi 30 giorni",
+    "all": "Tutte le registrazioni",
+    "month": "{month} {year}",
+    "weekdays": "lu ma me gi ve sa do",
+    "start": "Inizio",
+    "end": "Fine",
+    "apply": "Applica",
+    "follow": "Segui le ultime registrazioni quando termina adesso",
+    "overview": "Mostra panoramica di 30 giorni ed eventi",
+    "dayTip": {
+      "one": "{date} · {count} ora registrata · CPU media {cpu}",
+      "many": "{date} · {count} di ore registrate · CPU media {cpu}",
+      "other": "{date} · {count} ore registrate · CPU media {cpu}"
+    },
+    "error": {
+      "format": "Inserire gli orari come {example}",
+      "order": "La fine deve essere successiva all'inizio",
+      "none": "Nulla è stato registrato allora (la prima registrazione risale a {first})",
+      "empty": "Ancora nessuna registrazione"
+    },
+    "heatTitle": "Panoramica di 30 giorni",
+    "heatHint": "Una cella per ora",
+    "noRecord": "Nessuna registrazione",
+    "heat": {
+      "cpu": "Utilizzo CPU",
+      "gpu": "Utilizzo GPU",
+      "mem": "Utilizzo memoria",
+      "temp": "Temperatura CPU",
+      "net": "Ricezione rete"
+    },
+    "eventsTitle": "Eventi",
+    "eventsCount": {
+      "one": "{range} · {count} evento",
+      "many": "{range} · {count} di eventi",
+      "other": "{range} · {count} eventi"
+    },
+    "noEvents": "Nessun evento nei giorni scelti",
+    "eventsLoading": "Ricerca eventi in corso…",
+    "filter": {
+      "all": "Tutti",
+      "cpu": "CPU",
+      "temp": "Temperatura",
+      "mem": "Memoria",
+      "gpu": "GPU",
+      "net": "Rete",
+      "disk": "Disco",
+      "gap": "Nessuna registrazione"
+    },
+    "event": {
+      "cpu": "Carico CPU elevato",
+      "temp": "CPU troppo calda",
+      "mem": "Pressione sulla memoria",
+      "gpu": "Carico GPU elevato prolungato",
+      "net": "Download intenso",
+      "disk": "Disco occupato"
+    },
+    "eventPeak": "{time} · picco {peak}"
+  },
+  "chooser": {
+    "search": "Cerca letture",
+    "all": "Tutte",
+    "empty": "Nessuna lettura corrispondente"
+  },
+  "devicePart": {
+    "diskOf": "Lettura e scrittura",
+    "diskActive": "Tempo di attività",
+    "diskResponse": "Tempo medio di risposta",
+    "deviceTemp": "Temperatura",
+    "nicOf": "Invio e ricezione",
+    "gpuUtil": "Utilizzo",
+    "gpuDedicated": "Memoria GPU dedicata",
+    "gpuShared": "Memoria GPU condivisa",
+    "gpuPower": "Potenza",
+    "gpuClock": "Velocità",
+    "gpuHotspot": "Temperatura hotspot",
+    "gpuMemoryTemp": "Temperatura VRAM",
+    "gpuFan": "Ventola"
+  },
+  "page": {
+    "system": "Cronologia di sistema"
+  },
+  "notSaved": {
+    "denied": "La cronologia non viene salvata: Argus non può scrivere nella cartella della cronologia.",
+    "full": "La cronologia non viene salvata: l'unità della cartella della cronologia è piena.",
+    "other": "La cronologia non viene salvata: scrittura nella cartella della cronologia non riuscita. Consultare il log di diagnostica per i dettagli.",
+    "locate": "Cambia posizione"
+  }
+}

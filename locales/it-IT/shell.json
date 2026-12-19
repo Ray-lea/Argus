@@ -1,0 +1,117 @@
+{
+  "loadingProcesses": "Lettura processi…",
+  "nav": {
+    "expand": "Espandi navigazione",
+    "collapse": "Comprimi navigazione",
+    "resize": "Ridimensiona la navigazione"
+  },
+  "page": {
+    "processes": "Processi",
+    "performance": "Prestazioni",
+    "services": "Servizi",
+    "startup": "Avvio",
+    "network": "Connessioni",
+    "history": "Cronologia",
+    "components": "Componenti",
+    "settings": "Impostazioni",
+    "about": "Informazioni"
+  },
+  "pageTitle": "{page} (Ctrl+{key})",
+  "elevation": {
+    "admin": "Amministratore",
+    "service": "Servizio privilegiato",
+    "standard": "Utente standard"
+  },
+  "interval": {
+    "label": "Frequenza di aggiornamento",
+    "option": "Ogni {seconds} s"
+  },
+  "background": {
+    "notice": {
+      "minimized": "Mentre la finestra era ridotta a icona, Argus si è aggiornato ogni {to} s invece che ogni {from} s per risparmiare risorse.",
+      "tray": "Mentre Argus era nell'area di notifica, si è aggiornato ogni {to} s invece che ogni {from} s per risparmiare risorse.",
+      "adjust": "Regola",
+      "quiet": "Non ricordarmelo"
+    }
+  },
+  "pause": "Sospendi aggiornamenti",
+  "resume": "Riprendi aggiornamenti",
+  "window": {
+    "onTop": "Sempre in primo piano",
+    "onTopOff": "Disattiva sempre in primo piano"
+  },
+  "more": {
+    "label": "Altre azioni",
+    "runTask": "Esegui nuova attività…",
+    "fileLock": "Trova processi che usano un file…",
+    "fileLockDetail": "Oppure trascina i file",
+    "exportCsv": "Esporta pagina corrente come CSV…",
+    "csvFile": "File CSV",
+    "csvSaved": "File CSV esportato.",
+    "csvFailed": "Impossibile salvare il file CSV. Verificare che la cartella sia scrivibile e che il file non sia in uso.",
+    "csvRows": {
+      "one": "{count} riga",
+      "many": "{count} di righe",
+      "other": "{count} righe"
+    }
+  },
+  "details": {
+    "label": "Riquadro dettagli",
+    "mode": {
+      "open": "Mostra sempre",
+      "auto": "Mostra quando è selezionato un processo",
+      "closed": "Nascondi"
+    },
+    "current": "Riquadro dettagli: {mode}",
+    "next": "Fare clic per «{mode}»; clic destro per scegliere"
+  },
+  "search": {
+    "processes": "Cerca nome, PID, percorso o servizio",
+    "short": "Cerca",
+    "clear": "Cancella ricerca"
+  },
+  "viewMode": {
+    "apps": {
+      "label": "App"
+    },
+    "tree": {
+      "label": "Albero"
+    },
+    "list": {
+      "label": "Elenco"
+    }
+  },
+  "status": {
+    "threads": "Thread",
+    "handles": "Handle",
+    "cached": "In cache",
+    "pagedPool": "Pool di paging",
+    "uptime": "Tempo di attività",
+    "orderHeld": "Ordinamento in pausa",
+    "orderHeldHint": "Il puntatore è sopra l'elenco dei processi: le righe mantengono la posizione mentre le letture si aggiornano e si riordinano quando il puntatore esce dall'elenco.",
+    "paused": "Aggiornamenti in pausa",
+    "holdHint": "Tenere premuto Ctrl nella pagina Processi o Prestazioni per mettere brevemente in pausa",
+    "interval": "Aggiorna ogni {seconds} s",
+    "version": "v{version}",
+    "versionHint": "Argus {version} · {build}\nFare clic per vedere le novità di questa versione; clic destro per copiare il numero di versione"
+  },
+  "star": {
+    "title": "Aggiungi una stella ad Argus su GitHub",
+    "body": "Argus è gratuito e open source. Una stella su GitHub aiuta più persone a scoprirlo e sostiene lo sviluppo.",
+    "open": "Metti una stella su GitHub",
+    "quiet": "Non ricordarmelo",
+    "off": "Promemoria stella disattivato. Può essere riattivato in Impostazioni.",
+    "settings": "Apri Impostazioni"
+  },
+  "portable": {
+    "title": "Questa è la versione portatile",
+    "body": "La versione portatile non ha aggiornamenti integrati, nessun collegamento nel menu Start o voce di disinstallazione e non aggiorna automaticamente il servizio. Per l'uso quotidiano si consiglia la versione installata (impostazioni e cronologia vengono conservate).",
+    "website": "Scarica dal sito web",
+    "github": "Scarica da GitHub"
+  },
+  "pickWindow": {
+    "label": "Trova processo della finestra",
+    "hint": "Premere e trascinare su una finestra, poi rilasciare per individuarne il processo",
+    "dragNotice": "Premere e trascinare il mirino su una finestra di destinazione, poi rilasciare per individuarne il processo."
+  }
+}
