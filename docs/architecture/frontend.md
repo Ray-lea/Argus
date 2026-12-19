@@ -304,7 +304,7 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 对话框从首个可见帧起由 96% 放大到原尺寸（250 ms，曲线 `cubic-bezier(0, 0, 0, 1)`），前 83 ms 线性淡入。关闭时从当时的尺寸和透明度开始，向 96% 缩小（167 ms，同一曲线），100 ms 内线性淡出后移除（`dialogs/presence.rs`）。
 
-组件以自身的不透明度与投影覆盖表面样式，缩放和淡入淡出因此放进样式携带的变换（`Styled::paint_transform`，见 [GPUI 补丁](../../vendor/gpui/ARGUS-PATCHES.md)）。表面的投影、底色、边框与内容一同变换；静止时不带变换，文字按整像素绘制。
+组件以自身的不透明度覆盖表面样式，投影则沿用 Argus 设置的浮层投影（`widgets::flyout_shadow`）；缩放和淡入淡出因此放进样式携带的变换（`Styled::paint_transform`，见 [GPUI 补丁](../../vendor/gpui/ARGUS-PATCHES.md)）。表面的投影、底色、边框与内容一同变换；静止时不带变换，文字按整像素绘制。
 
 关闭**界面动画**后，对话框与遮罩直接出现和消失。
 

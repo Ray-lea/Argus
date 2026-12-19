@@ -746,8 +746,8 @@ impl Desktop {
                 }
                 let top = frame.top;
                 drop(frames);
-                // The component sets the surface's opacity and shadow itself;
-                // a transform in the style scales and fades all of it.
+                // The component sets the surface's opacity itself, after our
+                // style; a transform in the style scales and fades all of it.
                 let pose = self.dialog_pose(id, window, cx);
                 dialog
                     .margin_top(top - shift)
