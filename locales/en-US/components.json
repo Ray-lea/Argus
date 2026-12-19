@@ -276,8 +276,9 @@
     },
     "style": {
       "title": "Style",
-      "desc": "Curves, capsules and large figures need room for two rows of text; on a lower taskbar they show as labels.",
+      "desc": "Curves, two-row curves, capsules and large figures need room for two rows of text; on a lower taskbar they show as labels.",
       "labels": "Labels",
+      "graphs": "Two-row curves",
       "curves": "Curves",
       "capsules": "Capsules",
       "figures": "Large figures"

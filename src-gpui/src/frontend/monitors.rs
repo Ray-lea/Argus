@@ -932,6 +932,7 @@ impl Desktop {
             &mut shown,
             std::time::Instant::now(),
         );
+        let curves = matches!(taskbar.style, TaskbarStyle::Curves | TaskbarStyle::Graphs);
         let format = taskbar.format;
         write_values(
             &mut shown,
@@ -939,8 +940,8 @@ impl Desktop {
             &mut self.monitors.recent,
             self.snapshot.as_ref().map(|snapshot| snapshot.seq),
         );
-        // Only curves need the readings' recent values.
-        let timeline = (taskbar.style == TaskbarStyle::Curves).then_some(&self.charts.timeline);
+        // Only the styles that draw curves need the readings' recent values.
+        let timeline = curves.then_some(&self.charts.timeline);
         let groups = with_swapped(
             with_names(taskbar_groups(&shown, timeline), &shown, &taskbar.names),
             &shown,

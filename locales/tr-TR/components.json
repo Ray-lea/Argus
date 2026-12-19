@@ -276,8 +276,9 @@
     },
     "style": {
       "title": "Stil",
-      "desc": "Eğriler, kapsüller ve büyük rakamlar iki satır metin için yer ister; daha alçak bir görev çubuğunda etiket olarak gösterilirler.",
+      "desc": "Eğriler, iki satır eğri, kapsüller ve büyük rakamlar iki satır metin için yer ister; daha alçak bir görev çubuğunda etiket olarak gösterilirler.",
       "labels": "Etiketler",
+      "graphs": "İki satır eğri",
       "curves": "Eğriler",
       "capsules": "Kapsüller",
       "figures": "Büyük rakamlar"
