@@ -786,7 +786,11 @@ impl Desktop {
             .borrow_mut()
             .synchronize(icon_ids, |id| self.icon_png(id), window, cx);
         let start = Instant::now();
-        self.charts.timeline.push(&snapshot, self.interval as f64);
+        self.charts.timeline.push_with_source(
+            &snapshot,
+            self.interval as f64,
+            self.held.settings.cpu_temperature_source,
+        );
         self.charts.sensor_layout.observe(&snapshot.hardware);
         self.work.timeline_us += start.elapsed().as_micros() as u64;
         let previous = self.snapshot.replace(snapshot);
@@ -1489,6 +1493,13 @@ impl Desktop {
                 ),
                 UiCommand::SetTaskbarMonitor(patch) => self.change_monitor(
                     crate::frontend::monitors::MonitorPatch::Taskbar(patch),
+                    window,
+                    cx,
+                ),
+                UiCommand::SetCpuTemperatureSource { source } => self.request(
+                    AppCommand::SetCpuTemperatureSource { source },
+                    Some(Answer::Settings),
+                    RequestMeta::default(),
                     window,
                     cx,
                 ),

@@ -3,8 +3,8 @@
 
 use argus_core::hardware::{
     BoardMetric, CcdTemperature, CoreTemperature, CpuCoreSensors, CpuFanReading, CpuInfo,
-    CpuLimitReason, CpuMetricKind, CpuSensorSource, CpuSensors, Hardware, IntegratedGpuSensors,
-    SensorState, SmuState,
+    CpuLimitReason, CpuMetricKind, CpuSensorSource, CpuSensors, CpuTemperatureSource, Hardware,
+    IntegratedGpuSensors, SensorState, SmuState,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -73,6 +73,17 @@ pub struct PresentedCpuSensors {
     pub board_fans: Vec<CpuFanReading>,
     pub board_metrics: Vec<BoardMetric>,
     pub limits: Vec<PresentedLimit>,
+}
+
+impl PresentedCpuSensors {
+    /// The CPU temperature `source` selects: package first, else the hottest
+    /// core; the core average falls back to the package temperature.
+    pub fn temperature_celsius(&self, source: CpuTemperatureSource) -> Option<f32> {
+        source.select(
+            self.package_celsius,
+            self.core_temperatures.iter().map(|core| core.celsius),
+        )
+    }
 }
 
 #[derive(Default)]

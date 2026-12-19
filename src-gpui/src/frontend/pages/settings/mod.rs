@@ -433,6 +433,39 @@ impl Desktop {
                 cards.push(self.service_card(cx));
                 if self.kernel_sensors_supported() {
                     cards.push(self.sensors_card(window, cx));
+                    use crate::settings::CpuTemperatureSource;
+                    let source = self.held.settings.cpu_temperature_source;
+                    let selected = match source {
+                        CpuTemperatureSource::Package => "package",
+                        CpuTemperatureSource::CoreAverage => "coreAverage",
+                    };
+                    cards.push(self.setting_text(
+                        "cpuTemperatureSource",
+                        "ThermometerIcon",
+                        "settings.cpuTemperatureSource.title",
+                        "settings.cpuTemperatureSource.desc",
+                        vec![self.setting_choices(
+                            "cpuTemperatureSource",
+                            selected,
+                            &[
+                                ("package", label("settings.cpuTemperatureSource.package")),
+                                (
+                                    "coreAverage",
+                                    label("settings.cpuTemperatureSource.coreAverage"),
+                                ),
+                            ],
+                            Some(
+                                |value| crate::app_command::UiCommand::SetCpuTemperatureSource {
+                                    source: if value == "coreAverage" {
+                                        CpuTemperatureSource::CoreAverage
+                                    } else {
+                                        CpuTemperatureSource::Package
+                                    },
+                                },
+                            ),
+                            cx,
+                        )],
+                    ));
                 }
                 cards.push(self.task_manager_card(cx));
             }

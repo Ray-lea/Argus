@@ -1,7 +1,7 @@
 use std::collections::{HashMap, VecDeque};
 
 use argus_core::Snapshot;
-use argus_core::hardware::Hardware;
+use argus_core::hardware::{CpuTemperatureSource, Hardware};
 
 use super::process_rows::split_scope;
 use super::user_groups::UserGroups;
@@ -11,19 +11,16 @@ pub const CPU_TEMPERATURE_SERIES: &str = "derived.cpuTemperature";
 
 /// Match the live figure for each sample, before the available source changes.
 pub fn cpu_temperature(hw: &Hardware) -> Option<f64> {
-    let sensors = hw.cpu_sensors.as_ref()?;
-    sensors
-        .package_celsius
+    cpu_temperature_with(hw, CpuTemperatureSource::Package)
+}
+
+/// The CPU temperature `source` selects, as the performance page and the
+/// monitors show it.
+pub fn cpu_temperature_with(hw: &Hardware, source: CpuTemperatureSource) -> Option<f64> {
+    hw.cpu_sensors
+        .as_ref()?
+        .temperature_celsius(source)
         .map(f64::from)
-        .filter(|v| v.is_finite())
-        .or_else(|| {
-            sensors
-                .core_temperatures
-                .iter()
-                .map(|core| f64::from(core.celsius))
-                .filter(|v| v.is_finite())
-                .reduce(f64::max)
-        })
 }
 
 /// Net battery power across all batteries in watts: negative while
@@ -468,6 +465,16 @@ impl Timeline {
     }
 
     pub fn push(&mut self, snapshot: &Snapshot, interval: f64) {
+        self.push_with_source(snapshot, interval, CpuTemperatureSource::Package);
+    }
+
+    /// Records the sample with the CPU temperature `source` selects.
+    pub fn push_with_source(
+        &mut self,
+        snapshot: &Snapshot,
+        interval: f64,
+        source: CpuTemperatureSource,
+    ) {
         let now = snapshot.timestamp as f64;
         if !now.is_finite() {
             return;
@@ -646,7 +653,7 @@ impl Timeline {
             }
         }
 
-        if let Some(v) = cpu_temperature(hw) {
+        if let Some(v) = cpu_temperature_with(hw, source) {
             push_some(SeriesKey::CpuTemperature, v);
         }
         let memory = hw.memory_sensors.as_deref();

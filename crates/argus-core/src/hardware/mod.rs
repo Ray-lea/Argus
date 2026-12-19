@@ -45,7 +45,8 @@ pub use gpu_details::{GpuDetails, GpuPolicy, GpuSlowdown};
 pub use kernel_sensors::{
     BoardMetric, BoardMetricKind, CcdTemperature, CoreTemperature, CpuCoreSensors, CpuFanReading,
     CpuLimitReason, CpuLimitStatus, CpuMetric, CpuMetricKind, CpuSensorSource, CpuSensors,
-    IntegratedGpuLimit, IntegratedGpuLimitReason, IntegratedGpuSensors, SensorState, SmuState,
+    CpuTemperatureSource, IntegratedGpuLimit, IntegratedGpuLimitReason, IntegratedGpuSensors,
+    SensorState, SmuState,
 };
 #[cfg(windows)]
 pub use memory::memory_info;

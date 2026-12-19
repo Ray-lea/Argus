@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use crate::hardware::CpuTemperatureSource;
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum HistoryDetail {
@@ -94,15 +96,20 @@ impl Default for HistoryLimit {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct Recording {
     pub groups: RecordGroups,
     pub processes: u32,
+    /// Which CPU temperature the frames record.
+    #[serde(skip_serializing_if = "CpuTemperatureSource::is_package")]
+    pub temperature_source: CpuTemperatureSource,
 }
 impl Default for Recording {
     fn default() -> Self {
         Self {
             groups: RecordGroups::default(),
             processes: 20,
+            temperature_source: CpuTemperatureSource::Package,
         }
     }
 }

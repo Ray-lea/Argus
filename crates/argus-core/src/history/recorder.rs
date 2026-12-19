@@ -417,7 +417,12 @@ impl HistoryRecorder {
         {
             self.catalog = Catalog::default();
         }
-        let values = readings(&mut self.catalog, s, self.recording.groups);
+        let values = readings(
+            &mut self.catalog,
+            s,
+            self.recording.groups,
+            self.recording.temperature_source,
+        );
         self.tell_adapters(s);
         let interval = self
             .live

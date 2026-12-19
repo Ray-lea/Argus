@@ -2,8 +2,8 @@
 
 use std::borrow::Cow;
 use std::path::{Path, PathBuf};
-use std::sync::RwLock;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, RwLock};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -25,6 +25,7 @@ use argus_core::details::ProcessDetails;
 #[cfg(windows)]
 use argus_core::filelock;
 use argus_core::filelock::LockReport;
+use argus_core::hardware::CpuTemperatureSource;
 use argus_core::history::{self, HistoryUsage};
 use argus_core::i18n::Locale;
 use argus_core::rules::ProcessRule;
@@ -52,6 +53,9 @@ use crate::tasks::TaskError;
 
 static OUTDATED_LOGGED: AtomicBool = AtomicBool::new(false);
 static SENSOR_CHANGE: AtomicBool = AtomicBool::new(false);
+/// Serializes saving recording options and telling the sampler about them:
+/// a notification follows the save it belongs to, in the same order.
+static RECORDING: Mutex<()> = Mutex::new(());
 
 /// Application-layer failure independent of UI-only errors (such as hotkeys or updater transport).
 #[derive(Debug, Clone)]
@@ -894,6 +898,21 @@ pub fn set_close_to_tray(store: &SettingsStore, value: bool) -> Result<(), Strin
     Ok(())
 }
 
+/// Chooses the CPU temperature the interface shows and history records.
+/// Already recorded history keeps the readings it was written with.
+pub fn set_cpu_temperature_source(
+    store: &SettingsStore,
+    sampler: &Sampler,
+    source: CpuTemperatureSource,
+) -> Result<(), String> {
+    let _recording = RECORDING.lock().unwrap_or_else(|e| e.into_inner());
+    store
+        .update(|s| s.cpu_temperature_source = source)
+        .map_err(|e| os_message::io_error(&e))?;
+    sampler.send(Control::SetCpuTemperatureSource(source));
+    Ok(())
+}
+
 /// Exports current in-memory settings and preferences to `path`.
 pub fn export_config(
     store: &SettingsStore,
@@ -1181,6 +1200,7 @@ pub fn set_history_enabled(
     location: &HistoryLocation<'_>,
     enabled: bool,
 ) -> Result<(), String> {
+    let _recording = RECORDING.lock().unwrap_or_else(|e| e.into_inner());
     let path = location.write();
     store
         .update(|s| s.history = enabled)
@@ -1200,6 +1220,7 @@ pub fn set_history_options(
     if !options.valid() {
         return Err(HistoryCommandError::InvalidRequest);
     }
+    let _recording = RECORDING.lock().unwrap_or_else(|e| e.into_inner());
     let path = location.write();
     let saved = store
         .update(|s| options.apply(s))
@@ -1227,6 +1248,7 @@ pub fn history_move(
     if store.unread() {
         return Err(HistoryCommandError::SettingsUnread);
     }
+    let _recording = RECORDING.lock().unwrap_or_else(|e| e.into_inner());
     let mut current = location.write();
     let saved = store.get();
     let requested = (!dir.is_empty()).then(|| PathBuf::from(dir));
@@ -1365,6 +1387,7 @@ pub fn clear_history(
     if store.unread() {
         return Err(HistoryCommandError::SettingsUnread);
     }
+    let _recording = RECORDING.lock().unwrap_or_else(|e| e.into_inner());
     let path = location.write();
     let saved = store.get();
     StorageController::clear_history(
@@ -2558,6 +2581,55 @@ mod tests {
         drop(held);
         sampler.shutdown();
         worker.join().unwrap();
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn cpu_temperature_source_reaches_the_sampler_and_history_options() {
+        use std::sync::mpsc;
+
+        let root = std::env::temp_dir().join(format!(
+            "argus-cpu-source-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let history_dir = root.join("history");
+        history::prepare_directory(&history_dir, None).unwrap();
+        let store = SettingsStore::load(root.join("settings.json"));
+        let (tx, rx) = mpsc::channel();
+        let sampler = Sampler::from_sender(tx);
+
+        set_cpu_temperature_source(&store, &sampler, CpuTemperatureSource::CoreAverage).unwrap();
+        assert!(matches!(
+            rx.recv_timeout(Duration::from_secs(5)).unwrap(),
+            Control::SetCpuTemperatureSource(CpuTemperatureSource::CoreAverage)
+        ));
+        assert_eq!(
+            SettingsStore::load(root.join("settings.json"))
+                .get()
+                .cpu_temperature_source,
+            CpuTemperatureSource::CoreAverage
+        );
+
+        // A later history options change carries the source chosen before it.
+        let path = RwLock::new(history_dir.clone());
+        let location = HistoryLocation {
+            path: &path,
+            default: &history_dir,
+            recording_allowed: true,
+        };
+        set_history_options(&store, &sampler, &location, HistoryOptionsPatch::default()).unwrap();
+        match rx.recv_timeout(Duration::from_secs(5)).unwrap() {
+            Control::SetHistoryOptions(_, options) => assert_eq!(
+                options.recording.temperature_source,
+                CpuTemperatureSource::CoreAverage
+            ),
+            _ => panic!("expected SetHistoryOptions"),
+        }
+
         std::fs::remove_dir_all(root).unwrap();
     }
 }

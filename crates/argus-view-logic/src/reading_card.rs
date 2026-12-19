@@ -8,6 +8,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use argus_core::hardware::CpuTemperatureSource;
 use argus_core::monitors::{Metric, Reading, Thresholds};
 use argus_core::{ProcessBirthMs, ProcessRow, Snapshot};
 
@@ -512,6 +513,27 @@ pub fn summary(
     thresholds: &Thresholds,
     gap: Option<SensorGap>,
 ) -> Summary {
+    summary_with_source(
+        snapshot,
+        reading,
+        device,
+        bits,
+        thresholds,
+        gap,
+        CpuTemperatureSource::Package,
+    )
+}
+
+/// What `reading`'s card shows, with the CPU temperature `source` selects.
+pub fn summary_with_source(
+    snapshot: &Snapshot,
+    reading: &Reading,
+    device: Device,
+    bits: bool,
+    thresholds: &Thresholds,
+    gap: Option<SensorGap>,
+    source: CpuTemperatureSource,
+) -> Summary {
     let at = |metric: Metric| Reading {
         metric,
         device: reading.device.clone(),
@@ -531,7 +553,8 @@ pub fn summary(
         .iter()
         .map(|metric| at(*metric)),
     );
-    let mut gauges = monitor_projection::gauges(Some(snapshot), &readings, bits, thresholds);
+    let mut gauges =
+        monitor_projection::gauges_with_source(Some(snapshot), &readings, bits, thresholds, source);
     monitor_projection::mark_sensor_gaps(&mut gauges, Some(snapshot), gap);
     let text = |gauge: &Gauge, part: usize| {
         gauge

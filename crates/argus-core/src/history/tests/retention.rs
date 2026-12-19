@@ -480,6 +480,7 @@ fn recording_profile_changes_split_the_pending_frame_and_preserve_old_readings()
     rec.configure(Recording {
         groups,
         processes: 0,
+        ..Default::default()
     });
     rec.record(&snapshot(BASE + 1000, 2., rows.clone()));
     rec.record(&snapshot(BASE + FRAME_MS, 3., rows));
@@ -502,6 +503,7 @@ fn recording_profile_changes_split_the_pending_frame_and_preserve_old_readings()
             recording: Recording {
                 groups,
                 processes: 0,
+                ..Default::default()
             },
             ..Default::default()
         },

@@ -795,5 +795,11 @@
   },
   "confirmEnd": {
     "title": "Confirmar antes de finalizar uma tarefa"
+  },
+  "cpuTemperatureSource": {
+    "title": "Origem da temperatura da CPU",
+    "desc": "Escolha a temperatura da CPU exibida em Desempenho, nos monitores e no histórico. Se a média dos núcleos não estiver disponível, a temperatura do pacote é usada.",
+    "package": "Temperatura do pacote",
+    "coreAverage": "Média dos núcleos"
   }
 }

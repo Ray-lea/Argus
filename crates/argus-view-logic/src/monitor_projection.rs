@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ops::Range;
 use std::time::Instant;
 
+use argus_core::hardware::CpuTemperatureSource;
 use argus_core::monitors::{DeskStyle, Metric, Reading, TaskbarStyle, Thresholds, ValueFormat};
 use argus_core::tr;
 use serde_json::Value;
@@ -785,6 +786,23 @@ pub fn gauges(
     bits: bool,
     thresholds: &Thresholds,
 ) -> Vec<Gauge> {
+    gauges_with_source(
+        snapshot,
+        readings,
+        bits,
+        thresholds,
+        CpuTemperatureSource::Package,
+    )
+}
+
+/// The gauges of `readings`, with the CPU temperature `source` selects.
+pub fn gauges_with_source(
+    snapshot: Option<&argus_core::Snapshot>,
+    readings: &[Reading],
+    bits: bool,
+    thresholds: &Thresholds,
+    source: CpuTemperatureSource,
+) -> Vec<Gauge> {
     let system = snapshot.map(|s| &s.system);
     let hardware = snapshot.map(|s| &s.hardware);
     let missing = argus_core::i18n::text("format.missing");
@@ -1026,7 +1044,10 @@ pub fn gauges(
                 });
             let shown = match metric {
                 Metric::Cpu => percent(system.map(|s| f64::from(s.cpu))),
-                Metric::CpuTemperature => celsius(hardware.and_then(model::cpu_temperature), HIGH),
+                Metric::CpuTemperature => celsius(
+                    hardware.and_then(|h| model::cpu_temperature_with(h, source)),
+                    HIGH,
+                ),
                 Metric::CpuClock => gigahertz(hardware.and_then(|h| h.cpu_mhz.map(f64::from))),
                 Metric::CpuPower => watts_shown(
                     hardware.and_then(|h| h.power.package.or(h.power.cores).map(f64::from)),
@@ -1959,8 +1980,9 @@ mod tests {
     use super::*;
     use crate::taskbar_layout::Tone as TaskbarTone;
     use argus_core::hardware::{
-        BatteryStats, CpuFanReading, CpuPower, CpuSensors, DiskInfo, DiskStats, GpuDetails,
-        GpuInfo, GpuStats, Hardware, MemorySensors, MemoryTemperature, NicInfo, NicStats,
+        BatteryStats, CoreTemperature, CpuFanReading, CpuPower, CpuSensors, DiskInfo, DiskStats,
+        GpuDetails, GpuInfo, GpuStats, Hardware, MemorySensors, MemoryTemperature, NicInfo,
+        NicStats,
     };
     use argus_core::monitors::{Decimals, Limit};
     use argus_core::{Snapshot, SystemStats};
@@ -2086,6 +2108,36 @@ mod tests {
 
     fn texts(gauge: &Gauge) -> Vec<String> {
         gauge.parts.iter().map(|part| part.text.clone()).collect()
+    }
+
+    #[test]
+    fn gauges_use_the_selected_cpu_temperature_source() {
+        let mut sample = snapshot();
+        let sensors = sample.hardware.cpu_sensors.as_mut().unwrap();
+        sensors.core_temperatures = vec![
+            CoreTemperature {
+                celsius: 50.0,
+                ..Default::default()
+            },
+            CoreTemperature {
+                celsius: 60.0,
+                ..Default::default()
+            },
+        ];
+        let reading = plain(&[Metric::CpuTemperature]);
+        let shown = |source| {
+            super::gauges_with_source(
+                Some(&sample),
+                &reading,
+                false,
+                &Thresholds::default(),
+                source,
+            )
+        };
+        let package = shown(CpuTemperatureSource::Package);
+        let cores = shown(CpuTemperatureSource::CoreAverage);
+        assert_eq!(package[0].value, Some(61.0));
+        assert_eq!(cores[0].value, Some(55.0));
     }
 
     #[test]

@@ -17,8 +17,9 @@ use crate::help::Guided;
 use crate::hotkey::HotkeyError;
 use crate::native_runtime::{Host, HostEvent};
 use crate::settings::{
-    DesktopMonitorPatch, GraphicsAdapter, HostGraphicsPort, Language, Settings, SettingsView,
-    TaskbarMonitorPatch, Theme, ThresholdsPatch, TrayPatch, Unsaved, graphics_adapter_log,
+    CpuTemperatureSource, DesktopMonitorPatch, GraphicsAdapter, HostGraphicsPort, Language,
+    Settings, SettingsView, TaskbarMonitorPatch, Theme, ThresholdsPatch, TrayPatch, Unsaved,
+    graphics_adapter_log,
 };
 use crate::shell::hotkey::{HotkeyChange, HotkeyFinish};
 
@@ -169,6 +170,15 @@ pub fn note_version_seen(app: &Host) -> Result<SettingsView, String> {
 
 pub fn set_close_to_tray(app: &Host, value: bool) -> Result<SettingsView, String> {
     app_commands::set_close_to_tray(app.settings(), value)?;
+    Ok(settings_view(app))
+}
+
+/// Selects which CPU temperature the interface shows and history records.
+pub fn set_cpu_temperature_source(
+    app: &Host,
+    source: CpuTemperatureSource,
+) -> Result<SettingsView, String> {
+    app_commands::set_cpu_temperature_source(app.settings(), &app.app().sampler, source)?;
     Ok(settings_view(app))
 }
 

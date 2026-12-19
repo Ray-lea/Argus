@@ -795,5 +795,11 @@
   },
   "confirmEnd": {
     "title": "Confirmer avant de mettre fin à une tâche"
+  },
+  "cpuTemperatureSource": {
+    "title": "Source de la température du CPU",
+    "desc": "Choisissez la température du CPU affichée dans Performances, les moniteurs et l’historique. Si aucune moyenne des cœurs n’est disponible, la température du paquet est utilisée.",
+    "package": "Température du paquet",
+    "coreAverage": "Moyenne des cœurs"
   }
 }
