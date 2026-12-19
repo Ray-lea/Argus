@@ -860,18 +860,7 @@ impl TableDelegate for NativeTable {
             .when_some(tint, |d, tint| d.bg(tint))
             .when(fresh, |d| d.bg(p.network.opacity(0.15)))
             .when_some(picked_fill, |d, fill| d.bg(fill))
-            .when(selected, |d| {
-                d.child(
-                    div()
-                        .absolute()
-                        .left_0()
-                        .top(px(8.))
-                        .bottom(px(8.))
-                        .w(px(3.))
-                        .rounded(px(2.))
-                        .bg(p.accent),
-                )
-            })
+            .when(selected, |d| d.child(widgets::selection_mark(p.accent)))
             .when(last_pinned, |d| {
                 d.child(
                     div()

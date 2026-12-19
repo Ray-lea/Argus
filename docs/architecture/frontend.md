@@ -237,6 +237,8 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 **历史**页进程表在独立的 `HistoryTable` 区域内以 `uniform_list` 与 `isolate_glides` 按视口虚拟化渲染，不包裹弹性越界变换，使纵向滚轮保持整设备像素偏移。表格经 `ProcRef` 统一读取实时 `ProcessRow` 与历史记录中的 `FrameProcess` 或 `TableProcess`，暂停态平移或缩放未改变采样时刻时直接复用已缓存区域（`CachedHistoryTable`）。
 
+各行外层是持有键盘焦点的列表（`Role::List`），每行是带位置与名称的列表项，选中行标出选中状态，并在列表持有焦点时作为辅助技术跟随的活动后代。↑ ↓ 与 Enter 由 `history_key` 交给 `history_table_step` 与 `history_table_enter`，按缓存的行在同名进程的行之间移动选择，并滚动到可见位置。
+
 ### 表格滚动的重绘
 
 表格纵向平滑滚动的各帧只重建行所在的视图：行、固定分组标题，其他表格连同纵向滚动条。表头、页面区域和桌面不重建自身的元素树，重放上一帧的绘制结果，行在原位置重新绘制。横向滚动的各帧重建整张表格。

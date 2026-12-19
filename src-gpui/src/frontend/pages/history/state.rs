@@ -477,6 +477,10 @@ pub(in crate::frontend) struct HistoryState {
     pub(super) fixture_watch: Heard<WatchView>,
     /// The table's selected row (name, or name and PID).
     pub(super) selected: Option<String>,
+    /// The process table's keyboard focus, made with its first drawing: while
+    /// it holds the focus, the selected row is the node assistive technology
+    /// follows.
+    pub(super) table_focus: Option<gpui_kit::gpui::FocusHandle>,
     /// The processes the tooltip ranks, for the point (start, span) they were asked for.
     pub(super) tip: Option<((i64, i64), super::tip::TipAnswer)>,
     pub(super) tip_for: Option<(i64, i64)>,
@@ -781,6 +785,7 @@ impl Default for HistoryState {
             fixture_points: None,
             fixture_watch: Heard::NotYet,
             selected: None,
+            table_focus: None,
             tip: None,
             tip_for: None,
             tip_kind: super::tip::TipList::Nothing,

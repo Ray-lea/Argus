@@ -266,8 +266,9 @@ pub fn apply(mode: ThemeMode, window: &mut Window, cx: &mut App) {
     theme.colors.table_head_foreground = color("ink-2");
     theme.colors.table_hover = color("hover");
     theme.colors.table_row_border = color("stroke").opacity(0.);
-    // Selected rows: the accent at 15%, with the bar drawn by the row itself.
-    theme.colors.table_active = theme.colors.primary.opacity(0.15);
+    // Selected rows: the accent at 15%, with the mark drawn by the row itself
+    // (`widgets::selection_mark`).
+    theme.colors.table_active = theme.colors.primary.opacity(super::widgets::SELECTED_TINT);
     theme.colors.table_active_border = theme.colors.primary.opacity(0.);
     theme.list.active_highlight = true;
     // The library's danger role colours the caption close button: Windows red, white glyph.
