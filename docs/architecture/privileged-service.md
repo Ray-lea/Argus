@@ -411,7 +411,9 @@ GT／媒体活动率不覆盖 Windows 引擎利用率。核显 RAPL 功耗优先
 
 Intel 时序取自 IntelMCHBAR，AMD 时序取自 AMDFamily17 的 SMN 读取。访问 PCI 配置与 AMD 索引时持有 `Global\Access_PCI`。各代布局及来源见[内存控制器](core/hardware.md#内存控制器)。
 
-SmbusI801 与 SmbusPIIX4 的传输限于 DDR4、DDR5 传感器的身份、配置和温度寄存器。访问前等待 `Global\Access_SMBUS.HTP.Method` 最多 10 毫秒。AMD 仅读取主端口，其他端口跳过。一次发现后只查询已识别地址，60 秒后复查。驱动模块自行管理总线控制器的临时访问状态。服务不切换 SPD 页、不启用传感器、不写入内存条。
+SmbusI801 与 SmbusPIIX4 的传输限于 DDR4、DDR5 传感器的身份、配置和温度寄存器。访问前等待 `Global\Access_SMBUS.HTP.Method` 最多 10 毫秒。AMD 仅读取主端口，其他端口跳过。驱动模块自行管理总线控制器的临时访问状态。服务不切换 SPD 页、不启用传感器、不写入内存条。
+
+一次发现后只查询已识别地址，60 秒后复查并补充新识别的地址。完整扫描未识别任何传感器时，测温状态为 Unsupported。总线被占用、端口不在主端口或读取失败时，各地址沿用 10 秒内的上次读数；连续失败 10 秒后关闭总线，60 秒后重新发现。
 
 ### 处理器的覆盖范围
 
