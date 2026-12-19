@@ -40,11 +40,15 @@ pub fn set_update_settings(
             s.update_proxy = proxy;
         })
         .map_err(|e| argus_core::os_message::io_error(&e))?;
-    // A downloaded update belongs to the old channel; look at the new one now.
+    // A downloaded update belongs to the old channel. Look at the new one
+    // now only while automatic checks are on; "Check now" is the request
+    // when they are off.
     if previous != channel {
         updater::reset(app);
-        let handle = app.clone();
-        crate::async_runtime::spawn(async move { updater::check(&handle).await });
+        if updater::channel_change_looks_now(check) {
+            let handle = app.clone();
+            crate::async_runtime::spawn(async move { updater::check(&handle).await });
+        }
     }
     Ok(settings_view(app))
 }
