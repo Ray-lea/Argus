@@ -417,8 +417,8 @@ fn plural(locale: Locale, count: &str) -> &'static str {
         {
             "many"
         }
-        Locale::EsEs | Locale::TrTr | Locale::ItIt if n == 1. => "one",
-        Locale::EnUs | Locale::DeDe if n == 1. && !fraction => "one",
+        Locale::EsEs | Locale::TrTr if n == 1. => "one",
+        Locale::EnUs | Locale::DeDe | Locale::ItIt if n == 1. && !fraction => "one",
         _ => "other",
     }
 }
@@ -602,7 +602,7 @@ mod tests {
         for (count, form) in [
             ("0", "other"),
             ("1", "one"),
-            ("1.0", "one"),
+            ("1.0", "other"),
             ("0.5", "other"),
             ("1.5", "other"),
             ("2", "other"),
