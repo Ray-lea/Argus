@@ -876,13 +876,18 @@ impl Desktop {
             if !self.kernel_sensors_supported() || !self.held.settings.kernel_sensors {
                 return None;
             }
-            let sensors = self.snapshot.as_ref()?.hardware.cpu_sensors.as_ref()?;
+            let hardware = &self.snapshot.as_ref()?.hardware;
+            let sensors = hardware.cpu_sensors.as_ref()?;
             if sensors.state != argus_core::hardware::SensorState::Ready {
                 return None;
             }
             let available = match key.as_str() {
                 "cpuTemp" => sensors.history_celsius().is_some(),
                 "cpuVoltage" => sensors.history_voltage().is_some(),
+                "memoryTemp" => hardware
+                    .memory_sensors
+                    .as_deref()
+                    .is_some_and(|memory| memory.hottest_celsius().is_some()),
                 _ => true,
             };
             (!available).then_some(SensorsDown::ReadingUnavailable)

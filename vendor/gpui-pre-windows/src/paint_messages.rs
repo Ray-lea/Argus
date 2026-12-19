@@ -41,6 +41,25 @@ pub(crate) fn acknowledge_hidden_paint(handle: HWND) -> bool {
 }
 
 impl WindowsWindowInner {
+    pub(super) fn report_new_size(&self, device_size: Size<DevicePixels>, scale_factor: f32) {
+        let new_logical_size = device_size.to_pixels(scale_factor);
+        self.state.logical_size.set(new_logical_size);
+        if let Some(mut callback) = self.state.callbacks.resize.take() {
+            callback(new_logical_size, scale_factor);
+            self.state.callbacks.resize.set(Some(callback));
+        }
+    }
+
+    /// On a GPU without display outputs, resizing the flip chain can wait
+    /// for the presentation GPU. Let Windows finish placing the window first.
+    /// Until the next draw only the most recent confirmed size is needed.
+    pub(super) fn defer_resize(&self, size: Size<DevicePixels>, maximized: bool) -> bool {
+        self.state.pending_resize.get().is_some()
+            || self.state.renderer.try_borrow().is_ok_and(|renderer| {
+                renderer.defer_resize(size, self.state.last_maximized.get() != maximized)
+            })
+    }
+
     /// Paints and presents the client size the system is about to apply.
     ///
     /// The window takes its new rectangle when this message returns, and DWM
@@ -73,6 +92,7 @@ impl WindowsWindowInner {
         // `WM_SIZE` path.
         if new_size == size(DevicePixels(current.right), DevicePixels(current.bottom))
             || self.state.draw_coordinator.drawing.get()
+            || self.defer_resize(new_size, self.state.is_maximized())
         {
             return;
         }

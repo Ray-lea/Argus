@@ -52,6 +52,7 @@ struct DirectXAtlasTextures {
 }
 
 struct DirectXAtlasTexture {
+    accounting: crate::memory_stats::Page,
     id: AtlasTextureId,
     bytes_per_pixel: u32,
     allocator: BucketedAtlasAllocator,
@@ -266,6 +267,7 @@ impl AtlasBackend for DirectXAtlasTextures {
                         <= MAX_SPARE_BYTES
                 {
                     texture.allocator.clear();
+                    texture.accounting = crate::memory_stats::Page::new(None, texture.bytes());
                     self.spares.push(texture);
                 } else {
                     textures.free_list.push(id.index as usize);
@@ -367,6 +369,7 @@ impl DirectXAtlasTextures {
             let index = page.id.index as usize;
             if let Some(tile) = page.allocate(min_size) {
                 page.trace_page("reuse");
+                page.accounting = crate::memory_stats::Page::new(Some(kind), page.bytes());
                 self.polychrome_textures.textures[index] = Some(page);
                 return Some(tile);
             }
@@ -433,6 +436,12 @@ impl DirectXAtlasTextures {
             [view]
         };
         let mut atlas_texture = DirectXAtlasTexture {
+            accounting: crate::memory_stats::Page::new(
+                Some(kind),
+                u64::from(texture_desc.Width)
+                    * u64::from(texture_desc.Height)
+                    * u64::from(bytes_per_pixel),
+            ),
             id: AtlasTextureId {
                 index: index.unwrap_or(texture_list.textures.len()) as u32,
                 kind,

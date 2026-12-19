@@ -2,8 +2,84 @@
 // entries in the format release.mjs writes and in hand-written ones.
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { changelogEntries, outline, strayHeadings, untranslatedLines, withTranslation } from "../lib/release-notes.ts";
+import {
+  FULL_NOTES_LABEL,
+  FULL_IN_MANIFEST,
+  SITE_PATHS,
+  changelogEntries,
+  changelogUrl,
+  fitting,
+  fullWhereRoom,
+  notesIn,
+  outline,
+  strayHeadings,
+  summarized,
+  summary,
+  untranslatedLines,
+  withTranslation,
+} from "../lib/release-notes.ts";
+
+test("the manifest keeps as many releases as their summaries allow, and the newest in full where they fit", () => {
+  const render = (releases: string[]) => releases.join("|");
+  const full = ["A".repeat(6), "B".repeat(20), "C".repeat(3)];
+  const brief = ["a", "b", "c"];
+  // All three summaries fit in 12 bytes; the first and the last also in full,
+  // the second only as its summary.
+  assert.deepEqual(fullWhereRoom(full, brief, render, 12), {
+    text: "AAAAAA|b|CCC",
+    kept: 3,
+    releases: ["AAAAAA", "b", "CCC"],
+    inFull: [true, false, true],
+  });
+  // In full, no release would give room for an older one: the summaries keep it.
+  assert.equal(fullWhereRoom(full, brief, render, 5)?.text, "a|b|c");
+  assert.equal(fullWhereRoom(full, brief, render, 3)?.kept, 2);
+  assert.equal(fullWhereRoom(full, brief, render, 0), null);
+});
+
+test("a summary keeps the introduction and the sections a reader must not miss", () => {
+  const notes = "> Withdrawn.\n\nAdds a thing.\n\n### Fixes\n\n- A fix.\n\n### Upgrade notes\n\n- Read first.\n\n### Other\n\n- More.";
+  assert.equal(summary(notes), "> Withdrawn.\n\nAdds a thing.");
+  assert.equal(summary(notes, ["upgrade NOTES"]), "> Withdrawn.\n\nAdds a thing.\n\n### Upgrade notes\n\n- Read first.");
+  assert.equal(summary("### Fixes\n\n- A fix."), "");
+  assert.equal(summarized("de-DE", "### Fixes\n\n- A fix.", "1.2.3", "https://github.com/o/r"), null);
+  assert.equal(
+    summarized("pt-BR", "Adds a thing.\n\n### Fixes\n\n- A fix.", "1.2.3", "https://github.com/o/r"),
+    "Adds a thing.\n\nNotas completas da versão: [argustask.com](https://argustask.com/en/changelog/#v1.2.3) · " +
+      "[GitHub](https://github.com/o/r/releases/tag/v1.2.3)",
+  );
+});
+
+test("each summarized language has its label, and site paths follow the website's editions", () => {
+  const languages = JSON.parse(readFileSync(new URL("../../resources/changelog.json", import.meta.url), "utf8")).languages;
+  for (const { locale } of languages)
+    if (!FULL_IN_MANIFEST.includes(locale)) assert(FULL_NOTES_LABEL[locale], `${locale} has no label`);
+  const site = readFileSync(new URL("../../website/src/lib/languages.ts", import.meta.url), "utf8");
+  const editions = [...site.matchAll(/\{ id: "([^"]+)", tag: "([^"]+)"/g)].map(([, id, tag]) => [tag, id === "zh" ? "" : `/${id}`]);
+  assert(editions.length > 5);
+  assert.deepEqual(Object.fromEntries(editions), SITE_PATHS);
+  assert.equal(changelogUrl("he-IL", "1.0.0"), "https://argustask.com/en/changelog/#v1.0.0");
+  assert.equal(changelogUrl("zh-CN", "1.0.0"), "https://argustask.com/changelog/#v1.0.0");
+});
+
+test("notes in a language fall back as the app shows them", () => {
+  const release = { version: "1.0.0", date: "2026-01-01", notes: "源", translations: { "en-US": "en", "de-DE": "de", "ja-JP": " " } };
+  assert.equal(notesIn("de-DE", release), "de");
+  assert.equal(notesIn("ja-JP", release), "en");
+  assert.equal(notesIn("zh-TW", release), "源");
+  assert.equal(notesIn("fr-FR", { ...release, translations: {} }), "源");
+});
+
+test("the oldest releases go first until the text fits", () => {
+  const render = (kept: string[]) => kept.join("");
+  assert.deepEqual(fitting(["aa", "bb", "cc"], render, 4), { text: "aabb", kept: 2 });
+  assert.deepEqual(fitting(["aa", "bb"], render, 10), { text: "aabb", kept: 2 });
+  assert.equal(fitting(["aaaa"], render, 3), null);
+  // Bytes, not characters.
+  assert.equal(fitting(["ää"], render, 3), null);
+});
 
 test("changelog entries split at their headings", () => {
   const changelog = [

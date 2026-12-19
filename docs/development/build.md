@@ -66,14 +66,7 @@ GPUI 提供应用的 Windows manifest，声明普通权限、PerMonitorV2 DPI �
 
 ## 界面逻辑的编译耗时
 
-界面中不依赖 GPUI 的逻辑在 `argus-view-logic`（见[原生界面](../architecture/frontend.md)），它的测试不经过界面 crate。
-
-以下耗时均为开发配置下改动一个函数体后的增量编译（i5-13500HX，机器上同时有其他编译）：
-
-- **测试编译**：函数在 `argus-view-logic` 中时，`cargo test -p argus-view-logic --lib --no-run` 约 4 秒。同样的改动在界面 crate 中时，`cargo test -p argus --lib --no-run` 约 22 秒。两者交替测量 4 对。
-- **开发构建**：函数在 `argus-view-logic` 中时，`cargo build -p argus` 约 15 秒，界面 crate 的增量编译几乎全部复用；同一函数在界面 crate 中时约 68 秒。
-
-单独构建 `argus-view-logic` 时，依赖按它自己的特性组合另编一份，首次约 2 分钟，之后复用。
+界面中不依赖 GPUI 的逻辑在 `argus-view-logic`（见[原生界面](../architecture/frontend.md)），它的测试不经过界面 crate。在 i5-13500HX 开发配置下改动单个函数体时，测试编译从约 22 秒（`argus`）降至约 4 秒（`argus-view-logic`），开发构建从约 68 秒降至约 15 秒；首次单独构建该 crate 的独立依赖约 2 分钟，之后复用。
 
 ## 构建目录与缓存
 
@@ -111,9 +104,7 @@ GPUI 提供应用的 Windows manifest，声明普通权限、PerMonitorV2 DPI �
 
 发行构建在任何改动之后都要对整个依赖图重新做 LTO，重编时间几乎全部花在这一步；`quick` 省去了它。
 
-改动一个界面源文件后，`quick` 重编约 1 分 40 秒，发行构建约 7 分 30 秒。全新构建分别约 8.5 分钟与 16 分钟（i5-13500HX，编译以低于正常的优先级运行，机器同时有其他负载）。
-
-改用 thin LTO 时重编仍需 3–4 分钟，因此没有采用。
+改动一个界面源文件后（i5-13500HX），`quick` 重编约 1 分 40 秒，发行构建约 7 分 30 秒（thin LTO 仍需 3–4 分钟故未采用）；全新构建分别约 8.5 分钟与 16 分钟。
 
 ### 适用场合
 
@@ -142,8 +133,4 @@ GPUI 提供应用的 Windows manifest，声明普通权限、PerMonitorV2 DPI �
 
 `--seed quick`（或 `debug`、`release`）按新工作树的 `Cargo.lock` 中的包名筛选主工作区已编译的注册表和 Git 依赖。复制时保留文件时间，两个工作树各自写入独立副本。工作区自己的 crate、vendored GPUI 和增量缓存留给新工作树生成，依赖本地包的组件库也会重新编译。
 
-`quick` 配置下，复制约 3.4 GB，用时十几秒，首次构建约 3 分 20 秒；不复制时约 8.5 分钟（i5-13500HX，编译以低于正常的优先级运行，机器同时有其他负载）。
-
-## 依赖与版本号
-
-修改依赖后，运行 `node scripts/notices.mjs`。版本号仅由 `pnpm release` 修改。
+`quick` 配置下，复制约 3.4 GB，首次构建从约 8.5 分钟缩短至约 3 分 20 秒（i5-13500HX）。

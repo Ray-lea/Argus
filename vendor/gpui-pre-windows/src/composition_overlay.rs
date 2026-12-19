@@ -313,7 +313,7 @@ impl DirectXRenderer {
             if attaching {
                 comp.comp_target.SetRoot(&layers.root)?;
             }
-            comp.comp_device.Commit()?;
+            crate::ui_activity::commit(|| comp.comp_device.Commit())?;
         }
         self.overlay_clock = clocks;
         if attaching && chart_composition::diagnostics() {
@@ -340,7 +340,9 @@ impl DirectXRenderer {
             .context("missing compositor")?;
         unsafe {
             comp.comp_target.SetRoot(comp.swap_visual.as_ref())?;
-            commit_overlay_handoff(&mut comp.overlay, || comp.comp_device.Commit())?;
+            commit_overlay_handoff(&mut comp.overlay, || {
+                crate::ui_activity::commit(|| comp.comp_device.Commit())
+            })?;
         }
         if chart_composition::diagnostics() {
             println!("{{\"event\":\"gpu-composition-overlay\",\"active\":false}}");

@@ -12,12 +12,12 @@ mod scan_v5;
 mod scan_v6;
 mod tails;
 
-pub use cache::sweep_index_cache;
 #[cfg(test)]
 pub(super) use cache::{INDEX_IDLE_TTL, record_dir_generation_in, sweep_index_cache_in_at};
 pub(super) use cache::{
     INDEXES, evict_cached_day, forget, read_or_cached_hist_slice, try_load_warm_sealed_days,
 };
+pub use cache::{index_memory, sweep_index_cache};
 #[cfg(test)]
 pub(super) use decoded_sys::MAX_CACHED_SYS_COLUMNS;
 pub(super) use decoded_sys::{
@@ -91,6 +91,25 @@ pub(super) fn gap(a: Stamp, b: Stamp) -> Option<Gap> {
         && i128::from(b.ts) - i128::from(a.ts) - i128::from(b.awake - a.awake) > 2000
     {
         "sleep"
+    } else if a.stop == 0 && b.ts.saturating_sub(a.ts) <= MAX_CADENCE_MS {
+        // A frame never spans more than five seconds, even on a 10 s or
+        // 30 s schedule. The recorder keeps the same boot stamp throughout
+        // a run and starts subsequent frames on the slot grid. An explicit
+        // stop, sleep or reboot always takes precedence over this inference.
+        let elapsed = b.ts - a.ts;
+        let aligned = b.ts.rem_euclid(FRAME_MS) == 0;
+        let continuous = a.boot == b.boot
+            && a.awake >= 0
+            && b.awake >= a.awake
+            && (b.awake - a.awake).abs_diff(elapsed) <= 2_000;
+        let sparse = [10_000_i64, 30_000]
+            .iter()
+            .any(|&period| elapsed.abs_diff(period) <= FRAME_MS as u64);
+        if aligned && continuous && sparse {
+            return None;
+        }
+        // Without a stop marker a short ambiguous gap is not proof of exit.
+        "unknown"
     } else {
         "notRunning"
     };

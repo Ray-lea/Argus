@@ -39,11 +39,11 @@
     "logPath": "Tanılama günlüğü: {path}",
     "logFailed": "Günlük yazılamadı. Hata kodu: {code}",
     "locationRisk": "Kurulum, “{path}” yükleme konumunu yalnızca yöneticilerin değiştirebildiğinden emin olamıyor:",
-    "locationDrive": "Sürücü dosya izinlerini tutmuyor veya bu bilgisayarın sabit bir sürücüsü değil (ör. bir USB sürücü, bir ağ konumu veya bir FAT bölümü).",
+    "locationDrive": "Sürücü dosya izinlerini desteklemiyor veya yerel sabit sürücü değil (USB, ağ veya FAT gibi).",
     "locationParent": "Diğer hesaplar “{path}” üst klasörünü yeniden adlandırabilir veya izinlerini değiştirebilir.",
     "locationShared": "Klasör zaten başka dosyalar içeriyor ve Kurulum bunların izinlerini değiştirmez.",
-    "locationEffect": "Argus'u yüklemek, güncellemek ve kaldırmak ile ayrıcalıklı hizmeti yüklemek, bu konumdaki programları yönetici olarak çalıştırır. Diğer hesaplar yönetici hakları elde etmek için bunları orada değiştirebilir.",
-    "locationAdvice": "Varsayılan konuma ({default}) veya bir sürücünün kökünde yeni bir klasöre (ör. {example}) yüklemeniz önerilir.",
+    "locationEffect": "Güncelleme ve hizmet kurulumu buradaki dosyaları yönetici olarak çalıştırır; diğer hesaplar bunları değiştirebilir.",
+    "locationAdvice": "Önerilen: {default} veya {example} gibi sürücü kökünde yeni bir klasör.",
     "locationAdviceDefault": "Varsayılan konuma ({default}) yüklemeniz önerilir.",
     "locationContinue": "Yine de bu konuma yüklensin mi?"
   },
@@ -126,15 +126,6 @@
     "displayNameDev": "Argus Ayrıcalıklı Hizmeti (Dev)",
     "description": "Argus işlem ve hizmet yönetimi işlemlerini yetkili bir yerel hesaba sağlar.",
     "busy": "Başka bir hizmet işlemi sürüyor",
-    "unsafePath": "Korumalı klasörün sahibi, izinleri veya bağlantıları güvenli değil; işlem durduruldu",
-    "unsafePathWritable": "“{path}” klasörü, yönetici olmayan hesapların yazmasına veya değiştirmesine izin veriyor; işlem durduruldu. Klasörün varsayılan izinlerini geri yükleyip tekrar deneyin",
-    "unsafePathOwner": "“{path}” öğesinin sahibi SYSTEM, Administrators veya TrustedInstaller değil; işlem durduruldu. Klasörün varsayılan sahibini geri yükleyip tekrar deneyin",
-    "unsafePathLink": "“{path}” yolu bir sembolik bağlantı veya dizin birleşim noktası; işlem durduruldu",
-    "unsafePathPermissions": "“{path}” klasöründe geçerli bir güvenlik izinleri yapılandırması yok; işlem durduruldu. Bir yöneticiden izinlerini geri yüklemesini isteyip tekrar deneyin",
-    "unsafePathItemWritable": "“{path}” içindeki bir dosya veya alt klasör, yönetici olmayan hesapların yazmasına veya değiştirmesine izin veriyor; işlem durduruldu. Bir yöneticiden bu klasörün ve içeriğinin izinlerini geri yüklemesini isteyip tekrar deneyin",
-    "unsafePathItemOwner": "“{path}” içindeki bir dosyanın veya alt klasörün sahibi SYSTEM, Administrators veya TrustedInstaller değil; işlem durduruldu. Bir yöneticiden sahibini geri yüklemesini isteyip tekrar deneyin",
-    "unsafePathItemLink": "“{path}” klasörü bir sembolik bağlantı veya dizin birleşim noktası içeriyor; işlem durduruldu",
-    "unsafePathItemPermissions": "“{path}” içindeki bir dosya veya alt klasörde geçerli bir güvenlik izinleri yapılandırması yok; işlem durduruldu. Bir yöneticiden izinlerini geri yüklemesini isteyip tekrar deneyin",
     "otherOwner": "Ayrıcalıklı hizmet başka bir Windows hesabı için yetkilendirilmiş; yüklemeden önce onu kaldırın",
     "incompatible": "Ayrıcalıklı hizmet sürümü uyumsuz; hizmeti Ayarlar'dan güncelleyin",
     "foreignService": "Aynı ada sahip bir hizmet Argus tarafından yapılandırılmamış; işlem durduruldu",
@@ -224,7 +215,7 @@
     "registryCallFailed": "{api} başarısız oldu: {error}",
     "refused": {
       "withCause": "{error}. {cause}",
-      "blocked": "Kayıt defteri erişim denetimi geçti ancak işlem reddedildi. Bunun nedeni 360 gibi güvenlik yazılımlarındaki kayıt defteri koruması veya bir sistem ilkesi olabilir. İlgili engelleme günlüğünü denetleyin; Argus'un Görev Yöneticisi değiştirme işlemini belirtiyorsa bu değişikliğe izin verip yeniden deneyin. Eşleşen bir kayıt yoksa Argus tanılama günlüğünü sağlayın",
+      "blocked": "Kayıt defteri erişim denetimi geçti ancak değişiklik reddedildi; güvenlik yazılımının kayıt defteri koruması veya sistem ilkesi engellemiş olabilir. Engelleme günlüğünde izin verip tekrar deneyin; eşleşen bir kayıt yoksa Argus tanılama günlüğünü sağlayın",
       "permissions": "Kayıt defteri erişim denetimi başarısız oldu; geçerli belirtece bu çağrının gerektirdiği erişim verilmedi"
     },
     "notAllowed": "Bu işleme geçerli durumda izin verilmiyor; yenileyip tekrar deneyin",
@@ -276,15 +267,6 @@
     "foreignDriverIdentity": "Mevcut PawnIO sürücü dosyası sürüm kimliği doğrulamasından geçemediğinden hizmet değiştirilmedi. Sürüm ayrıntıları tanılama günlüğünde; kaynağını doğrulayın, ardından resmi yükleyiciyle onarıp yeniden deneyin.",
     "legacyLayout": "Eski bir PawnIO sürücüsü bulundu ancak konumu veya kaldırma bilgileri resmi varsayılan kurulumla eşleşmiyor. Otomatik geçiş durduruldu. Eski sürümü Windows Uygulamalar'dan kaldırın, ardından PawnIO web sitesinden en son sürümü yükleyin.",
     "driverInUse": "PawnIO şu anda durdurulamıyor veya başka bir uygulama tarafından hâlâ kullanılıyor. Yükseltme durduruldu. Donanım sensörlerini kullanan diğer uygulamaları kapatıp yeniden deneyin; yine başarısız olursa Windows'u yeniden başlatıp yeniden deneyin.",
-    "unsafeDriverPath": "PawnIO sürücü yolu sahiplik, izin veya bağlantı denetiminden geçemedi. Etkinleştirme durduruldu. Bir yöneticiden sürücü dosyasını ve üst dizinlerini denetlemesini isteyin.",
-    "unsafeDriverPathWritable": "PawnIO sürücü yolundaki “{path}” klasörü SYSTEM, Administrators veya TrustedInstaller dışındaki hesaplara yazma erişimi veriyor. Etkinleştirme durduruldu. Klasörün varsayılan izinlerini geri yükleyip tekrar deneyin.",
-    "unsafeDriverPathOwner": "PawnIO sürücü yolundaki “{path}” klasörünün sahibi SYSTEM, Administrators veya TrustedInstaller değil. Etkinleştirme durduruldu. Klasörün varsayılan sahibini geri yükleyip tekrar deneyin.",
-    "unsafeDriverPathLink": "PawnIO sürücü yolundaki “{path}” bir sembolik bağlantı veya dizin birleşim noktası. Etkinleştirme durduruldu.",
-    "unsafeDriverPathPermissions": "PawnIO sürücü yolundaki “{path}” klasöründe geçerli bir güvenlik izinleri yapılandırması yok. Etkinleştirme durduruldu. Bir yöneticiden izinlerini geri yüklemesini isteyip tekrar deneyin.",
-    "unsafeDriverPathItemWritable": "PawnIO sürücü klasörü “{path}” içindeki bir dosya veya alt klasör SYSTEM, Administrators veya TrustedInstaller dışındaki hesaplara yazma erişimi veriyor. Etkinleştirme durduruldu. Bir yöneticiden bu klasörün ve içeriğinin izinlerini geri yüklemesini isteyip tekrar deneyin.",
-    "unsafeDriverPathItemOwner": "PawnIO sürücü klasörü “{path}” içindeki bir dosyanın veya alt klasörün sahibi SYSTEM, Administrators veya TrustedInstaller değil. Etkinleştirme durduruldu. Bir yöneticiden sahibini geri yüklemesini isteyip tekrar deneyin.",
-    "unsafeDriverPathItemLink": "PawnIO sürücü klasörü “{path}” bir sembolik bağlantı veya dizin birleşim noktası içeriyor. Etkinleştirme durduruldu.",
-    "unsafeDriverPathItemPermissions": "PawnIO sürücü klasörü “{path}” içindeki bir dosya veya alt klasörde geçerli bir güvenlik izinleri yapılandırması yok. Etkinleştirme durduruldu. Bir yöneticiden izinlerini geri yüklemesini isteyip tekrar deneyin.",
     "writableDriverStore": "Windows sürücü deposu dizini DriverStore\\FileRepository, standart kullanıcıların yazmasına izin veriyor. PawnIO etkinleştirilmedi. Bir yöneticiden bu dizinin izinlerini geri yüklemesini isteyip tekrar deneyin.",
     "unsafeSetupPath": "PawnIO yükleyicisinin hazırlık dizini sahiplik, izin veya bağlantı denetiminden geçemedi. İşlem durduruldu. Bir yöneticiden Program Files\\Argus Privileged\\setup ve üst dizinini denetlemesini isteyin.",
     "notReady": "PawnIO düzgün çalışmıyor. Çekirdek sensörleri kapalı kalıyor. Sürücü durumunu veya sistem iletilerini denetleyip tekrar deneyin.",
@@ -305,7 +287,24 @@
     "standardAccount": "Bu hesabın yönetici kimliği olmadığından otomatik yönetici başlatması kullanılamıyor. Ayrıcalıklı hizmet desteklenen yönetim eylemlerini gerçekleştirebilir.",
     "fallback": "Otomatik yönetici başlatması tamamlanmadı. Argus standart izinlerle çalışıyor. Ayarlar'dan yetkilendirmeyi onarın.",
     "notReady": "Yönetici başlatma yetkilendirmesi hazır değil.",
-    "taskRejected": "Windows Görev Zamanlayıcı yönetici başlatma görevini oluşturamadığından yönetici başlatması etkinleştirilmedi. Bunun nedeni 360 gibi güvenlik yazılımlarındaki zamanlanmış görev koruması olabilir. İlgili engelleme günlüğünü denetleyin; bir Argus işlemini belirtiyorsa bu değişikliğe izin verip yeniden deneyin. Eşleşen bir kayıt yoksa Argus tanılama günlüğünü sağlayın.",
+    "taskRejected": "Windows Görev Zamanlayıcı yönetici başlatma görevini oluşturamadı; güvenlik yazılımı engellemiş olabilir. Engelleme günlüğünde izin verip tekrar deneyin; eşleşen bir kayıt yoksa Argus tanılama günlüğünü sağlayın.",
     "revokedRestartFailed": "Yönetici başlatma yetkilendirmesi iptal edildi. Bu işlem hâlâ yönetici izinlerine sahip; standart izinlerle çalışmak için Argus'tan çıkıp yeniden açın."
+  },
+  "security": {
+    "target": {
+      "service": "Ayrıcalıklı hizmet",
+      "driver": "PawnIO sürücüsü"
+    },
+    "unsafePath": {
+      "general": "{target}: korunan klasörün sahibi, izinleri veya bağlantıları güvenli değil; işlem durduruldu.",
+      "writable": "{target}: “{path}” klasörü yönetici olmayan hesapların yazmasına veya değiştirmesine izin veriyor; işlem durduruldu. Varsayılan izinleri geri yükleyip tekrar deneyin.",
+      "owner": "{target}: “{path}” klasörünün sahibi SYSTEM, Administrators veya TrustedInstaller değil; işlem durduruldu. Varsayılan sahibi geri yükleyip tekrar deneyin.",
+      "link": "{target}: “{path}” yolu bir sembolik bağlantı veya dizin bağlantısı; işlem durduruldu.",
+      "permissions": "{target}: “{path}” klasöründe geçerli güvenlik izinleri yok; işlem durduruldu. Yönetici olarak izinleri geri yükleyip tekrar deneyin.",
+      "itemWritable": "{target}: “{path}” içindeki dosya veya alt klasörler yönetici olmayan hesapların yazmasına veya değiştirmesine izin veriyor; işlem durduruldu. Yönetici olarak izinleri geri yükleyip tekrar deneyin.",
+      "itemOwner": "{target}: “{path}” içindeki dosya veya alt klasörlerin sahibi SYSTEM, Administrators veya TrustedInstaller değil; işlem durduruldu. Yönetici olarak sahibi geri yükleyip tekrar deneyin.",
+      "itemLink": "{target}: “{path}” klasörü sembolik bağlantı veya dizin bağlantısı içeriyor; işlem durduruldu.",
+      "itemPermissions": "{target}: “{path}” içindeki dosya veya alt klasörlerde geçerli güvenlik izinleri yok; işlem durduruldu. Yönetici olarak izinleri geri yükleyip tekrar deneyin."
+    }
   }
 }

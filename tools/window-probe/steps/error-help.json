@@ -1,5 +1,5 @@
 {
-  "about": "核对报错下方的“查看解决办法”：用 `data` 注入特权服务与管理员运行因 `C:\\Program Files` 允许其他账户写入而失败的状态，两张卡片各显示链接，单击后请求打开对应小节（`open_help` 的 `help` 参数），所有者不正确时改指另一小节；用 `resolve` 给出宿主带小节的失败结果（读取服务状态被拒绝、内核传感器的设备异常、首次启动引导中安装服务失败），核对链接随错误一起显示并指向各自的小节。断言不含文案，可更换 `--language` 查看各语言的排版。",
+  "about": "核对报错下方的“查看解决办法”与内核传感器驱动故障时的修复引导：用 `data` 注入特权服务与管理员运行因 `C:\\Program Files` 允许其他账户写入而失败的状态，两张卡片各显示链接，单击后请求打开对应小节（`open_help` 的 `help` 参数），所有者不正确时改指另一小节；用 `data` 与 `sample` 注入内核传感器已开启但 PawnIO 驱动不可用的运行态，核对“修复驱动”按钮与“查看解决办法”链接并分别验证触发 `set_kernel_sensors` 与 `open_help`；用 `resolve` 给出宿主带小节的失败结果（读取服务状态被拒绝、内核传感器的设备异常、首次启动引导中安装服务失败），核对链接随错误一起显示并指向各自的小节。断言不含文案，可更换 `--language` 查看各语言的排版。",
   "window": [1280, 860],
   "steps": [
     { "note": "The folder check refused both: each card says so, with the way to the guide's section." },
@@ -35,6 +35,16 @@
       "wait": 500, "inspect": "layout", "label": "read-denied", "expect": { "toasts": [] }, "capture": "read-denied" },
     { "control": { "clickAnchor": "privilegedService-help" }, "wait": 300, "inspect": "layout", "label": "denied-link",
       "expect": { "skippedRequest.command": "open_help", "skippedRequest.args.help": "accessDenied" } },
+
+    { "note": "The sensors are on while PawnIO is unavailable: the card offers Repair driver and the device guide." },
+    { "control": { "pointerOutside": true,
+        "data": { "settings": { "kernelSensors": true } },
+        "sample": { "set": { "/hardware/cpuSensors": { "state": "driverUnavailable" } } } },
+      "wait": 500, "inspect": "layout", "label": "sensors-driver-unavailable", "capture": "sensors-driver-unavailable" },
+    { "control": { "clickAnchor": "sensor-repair" }, "wait": 300, "inspect": "layout", "label": "sensors-repair-action",
+      "expect": { "skippedRequest.command": "set_kernel_sensors", "skippedRequest.args.enabled": true, "skippedRequest.args.replace": false } },
+    { "control": { "clickAnchor": "kernelSensors-help" }, "wait": 300, "inspect": "layout", "label": "sensors-runtime-link",
+      "expect": { "skippedRequest.command": "open_help", "skippedRequest.args.help": "sensorDevice" } },
 
     { "note": "The sensors' device is disabled." },
     { "control": { "pointerOutside": true, "resolve": { "command": "set_kernel_sensors", "args": { "enabled": true },

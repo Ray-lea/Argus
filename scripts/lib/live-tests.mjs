@@ -113,13 +113,33 @@ export const GROUPS = [
     tests: [
       "activation::pressure_tests::an_unresponsive_topmost_window_does_not_cover_an_explicitly_activated_window",
       "activation::pressure_tests::deactivation_keeps_the_newly_active_normal_window_above_argus",
+      "activation::pressure_tests::deactivation_to_desktop_hosts_keeps_argus_above_the_desktop",
       "activation::pressure_tests::keeping_on_top_outlasts_deactivation_and_ends_when_turned_off",
       "activation::pressure_tests::normal_and_previously_pinned_windows_keep_their_placement_policy",
       "activation::pressure_tests::only_an_ordinary_window_above_covers_argus",
       "activation::pressure_tests::switching_to_a_topmost_window_and_hiding_both_end_temporary_elevation",
       "window_motion::native_tests::disabling_window_motion_releases_native_commands_and_cleans_an_active_fade",
+      "window_motion::native_tests::task_manager_opens_opaque_even_with_a_stalled_fade",
       "window_motion::native_tests::window_placement_survives_hiding_and_reopening",
     ],
+  },
+  {
+    name: "memory report",
+    about: "the memory report worker writing baseline, transition and exit entries to a temporary log",
+    cargo: ["-p", "argus", "--lib"],
+    tests: ["memory_report::tests::worker_writes_baseline_transition_and_exit_to_a_temporary_log"],
+  },
+  {
+    name: "hidden window paint",
+    about: "a hidden Win32 window with an update region painted once on an inactive desktop",
+    cargo: ["-p", "gpui-pre-windows", "--lib"],
+    tests: ["events::paint_tests::a_hidden_window_with_an_update_region_is_painted_once"],
+  },
+  {
+    name: "renderer memory counters",
+    about: "process-wide atlas page, layer and present counters",
+    cargo: ["-p", "gpui-pre-windows", "--lib"],
+    tests: ["memory_stats::tests::page_lifetime_reuse_layers_and_present_status"],
   },
 ];
 

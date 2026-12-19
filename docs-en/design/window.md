@@ -16,6 +16,10 @@ Recovery after a graphics device error copies the window list, releases the list
 
 When a specific GPU is selected, `D3DKMTOpenAdapterFromLuid` reads the kernel-recorded adapter type and PCI address without waking a discrete GPU sleeping in D3. Matching prefers PCI address plus device ID, falls back to a unique device ID if the card moved slots or ports, and falls back to system order if unavailable.
 
+When [NVIDIA Smooth Motion is active for Direct3D](../architecture/core/hardware.md#gpus), the host first [tests presentation in a separate process](../architecture/host.md#sampling-scheduling). If the test succeeds, the main window and tray flyout use an opaque background and an HWND swap chain while keeping NVIDIA hardware acceleration; the driver decides on its own whether to interpolate frames.
+
+The host restricts eligible NVIDIA adapters for the session by adapter LUID via `register_windows_graphics_filter`. Automatic selection, explicit GPU selection, runtime switching, and device recovery all run this check before creating a device. If the test fails or the window has already chosen transparent composition mode, Argus tries GPUs from other vendors in system order and finally falls back to WARP.
+
 Settings are read before creating windows. When toggling **Hardware acceleration** or **Rendering GPU** at runtime, the frame clock thread detects that the current device no longer matches the requested setting and runs the same recovery flow to switch devices, rebuilding rendering resources and repainting both the main window and tray popup. Because the previous device is still valid, the two post-device-loss waits are skipped.
 
 Visible composited windows keep their previous device's composition target and last frame (`Retired`) until the new device commits its first frame, preventing blank flashes during the switch. Pending visual-tree binding (`swapchain_bind_pending`) is tracked separately from `Retired` old resources: if the window is minimized or hidden before the first present completes, old device textures and swap chains are freed immediately, and the first frame after restoring still binds the new swap chain without leaving a blank window. Already hidden or minimized windows and `--opaque-window` windows free old device resources upfront.
@@ -36,7 +40,7 @@ Controls are separated by scope:
 
 - **Title bar**: holds only the brand mark, current page search box, and window caption buttons.
 - **Page bar**: holds page controls, the **Find window’s process** button, and the **More actions** menu.
-- **Status bar**: places pause and refresh rate next to the refresh status display, and shows update notices via the version badge.
+- **Status bar**: places pause and refresh rate next to the refresh status display, and shows update notices via the version badge. When labeled indicators and the refresh status no longer fit on one row, the status bar keeps only their icons while tightening padding and spacing; fit is computed from text widths and does not depend on the previous frame's layout.
 
 Separating them prevents buttons clustered in the title bar from fragmenting the drag region or forcing controls and the search box to wrap when the window narrows.
 
@@ -48,13 +52,11 @@ Caption buttons are drawn at Windows system caption dimensions—46×32 px each�
 
 The last three register as native window control areas (`WindowControlArea::Min`, `Max`, `Close`) so Windows performs native hit testing and **Maximize** preserves Snap Layouts. **Always on top** is a regular client-area control.
 
-When the client area is narrower than 280 logical pixels, the title bar hides the pin button and icon and shows the short title **Argus**. Always on top moves into the page bar's **More actions** menu. Minimize, Maximize, and Close retain their 46 px width.
-
 The 16 px strip beneath the caption buttons and the rest of the title bar register as a drag region (`WindowControlArea::Drag`), with double-click to maximize.
 
 ### Page bar compact levels
 
-The page bar sits to the right of tabs in top navigation, and at the top of the page in side navigation. Top navigation stays on a single horizontally scrollable row when window height is below 280 logical pixels; side navigation scrolls vertically when height is insufficient.
+The page bar sits to the right of tabs in top navigation, and at the top of the page in side navigation. When the **Processes** page uses a compact page bar, top navigation stays on a single horizontally scrollable row; side navigation scrolls vertically when height is insufficient.
 
 As the window narrows, the side navigation temporarily narrows without changing its saved width. When the side pane and at least 160 logical pixels of page content cannot fit together, navigation temporarily moves to the top; when width returns, navigation restores its saved position and width. At least 16 px of gap is kept between tabs or page title and controls, registered as a drag region.
 
@@ -70,7 +72,9 @@ Tabs morph between text and icons: width follows a 250 ms easing curve while tex
 
 ## Window sizing and restoration
 
-Default launch size is 1000×680 and minimum client size across all pages is 309×312 in logical pixels, both defined in [Application configuration](../../resources/app.json). Windows adds window borders when computing minimum tracking size. At both 125% and 200% display scaling, the window shrinks down to Windows Task Manager's minimum outer height (~328 logical pixels). In measurements, left and right borders totaled 26 physical pixels, yielding minimum outer widths of 329.6 and 322 logical pixels—both fitting inside a 384-logical-pixel snap region.
+Default launch size is 1000×680 and minimum client size across all pages is 640×480 in logical pixels, both defined in [Application configuration](../../resources/app.json). Windows adds window borders when computing minimum tracking size.
+
+The minimum width matches the narrowest common snap region: half of a 1920×1080 screen at 150% display scaling and one-third at 100% display scaling are both 640 logical pixels wide. Narrower windows can show only a few lines of content. UI scaling does not change the minimum window size; at 150% UI scaling a minimum-sized window has a 427×320 layout space, where the sidebar narrows, the **Performance** page under side navigation collapses its device list, and the page bar enters the compact levels described above.
 
 When saved window bounds exist, the saved size is restored. If the primary monitor's work area (excluding the taskbar) is smaller than the minimum size, the minimum size clamps to the work area. On hidden startup, the platform layer calibrates the initial client area by DPI while preserving current desktop focus. Dragging, resizing, system buttons, and hit testing are handled by the native framework.
 
@@ -84,7 +88,7 @@ When opening Task Manager via Ctrl+Shift+Esc or the taskbar menu, the replacemen
 
 On explicit window activation, if an independent topmost window covers the main window's center and occludes at least one-third of its area, Argus temporarily enters the topmost band and moves to the front. Detection reads window properties only without sending synchronous messages, so it still works even if the occluding window is hung.
 
-Upon losing activation or hiding, Argus returns to the normal band; when switching to another normal window, Argus places itself behind the newly activated window to preserve z-order. An Argus window that was already pinned on top stays pinned. Small tooltips and popups owned by the main window keep their own z-order.
+Upon losing activation or hiding, Argus returns to the normal band; when switching to another normal window, Argus places itself behind the newly activated window to preserve z-order; when switching to the desktop, it only clears temporary topmost promotion without ordering itself behind the desktop host (`Progman` or the desktop-hosting `WorkerW`). An Argus window that was already pinned on top stays pinned. Small tooltips and popups owned by the main window keep their own z-order.
 
 **Always on top** places the main window in the topmost band (`activation::keep_on_top`), and the `alwaysOnTop` preference applies after window creation. Enabling it ends any active temporary promotion, after which losing activation or hiding no longer reverts to the normal band; turning it off returns the window to the normal band and temporary promotion on activation resumes normally.
 
@@ -104,19 +108,17 @@ Visible windows whose content has not changed no longer receive `WM_PAINT` on ev
 
 When a hidden window receives `WM_PAINT`, it only validates via `BeginPaint` / `EndPaint` without painting, deferring painting until the window is shown.
 
-Restoring opacity after a window fade-out leaves a dirty region on the hidden window. `ValidateRect` returns success on a hidden window without clearing that region, causing Windows to keep generating `WM_PAINT` whenever the message queue is idle and preventing the UI thread from sleeping.
-
-In a release-build test instance on an i5-13500HX with a 5-second background interval, closing to the tray previously kept the UI thread burning ~0.84 cores continuously, while minimizing was unaffected. After switching to `BeginPaint` / `EndPaint`, tray and minimized process CPU time matched at ~10 ms/s, no frames are submitted while hidden, and memory released after the hidden-memory timer is no longer re-allocated.
+Restoring opacity after a window fade-out leaves a dirty region on the hidden window. `ValidateRect` returns success on a hidden window without clearing that region, causing Windows to keep generating `WM_PAINT` and preventing the UI thread from sleeping (previously burning ~0.84 cores continuously in a release build at a 5-second background sampling interval). Validating with `BeginPaint` / `EndPaint` brings tray and minimized process CPU time to ~10 ms/s each, with no frames submitted while hidden.
 
 ### Painting during resize
 
-When the window resizes, the platform layer draws and presents a frame inside `WM_NCCALCSIZE` for the incoming client size before Windows applies the new size.
+When the window resizes, the platform layer usually draws and presents a frame inside `WM_NCCALCSIZE` for the incoming client size before Windows applies the new size.
+
+When the rendering GPU has no display outputs, resizing swap-chain buffers may have to wait on another GPU. In that case, when maximizing, restoring, or doubling or halving the client area (or more), the window updates its layout on `WM_SIZE` first and resizes buffers only once for the latest dimensions right before painting the next frame. Small incremental edge drags still pre-paint.
 
 DWM displays the new size on the very next composition after `WM_NCCALCSIZE` returns, whereas `WM_SIZE` does not arrive until `SetWindowPos` completes—4–13 ms later in cross-process resize measurements. Waiting for `WM_SIZE` to paint leaves the new size displaying old content for two to three refreshes, exposing blank background strips with caption buttons stranded at their old positions.
 
-Across 32 resizes on the **Performance** page on a 165 Hz display, the duration showing stale content at the new size dropped from 10.0 ms average (18.7 ms max) to 2.3 ms in release builds (20 resizes had zero stale frames), and from 12.3 ms to 1.6 ms in development builds (24 resizes had zero stale frames). Remaining occurrences showed a single stale refresh.
-
-That remaining single refresh comes from DWM occasionally displaying the committed frame one composition after the new size. Waiting for the GPU before returning does not reduce it; waiting for the next compositor clock or presenting with sync interval 0 instead causes new content to appear one refresh before the new size, leaving total mismatches no lower.
+On the **Performance** page on a 165 Hz display, pre-painting lowers the average time spent showing stale content at the new size from 10.0 ms (release build) to 2.3 ms (most resizes show zero stale frames, and the rest at most one refresh). That remaining single refresh comes from DWM composition timing and cannot be reduced further by waiting for GPU completion before returning or presenting with sync interval 0.
 
 ## Overlays and shadows
 
@@ -138,9 +140,7 @@ Nested panels share one scrim. Closing an upper panel leaves the underlying pane
 
 Caption buttons remain interactive while the scrim is active: their icons keep full brightness while button backgrounds dim along with the title bar.
 
-In dark theme, regular cards overlay 3.5% white (`layer` in theme config) onto Mica, while chart plot areas use an opaque background. v0.6.0 drew both the scrim and cards into the same surface. On an NVIDIA GeForce RTX 4080 SUPER, v0.6.0 reproduced a white flash on both the default swap chain and `ARGUS_GPUI_COMPOSED_PRESENT=1` composed bitmaps, while opaque windows restored card brightness normally.
-
-Locked-exposure external camera recordings captured cards on the **Processes** page and **Performance** disk view briefly brightening above their resting state, whereas window captures showed luminance recovering monotonically. Repeatedly closing **Run new task** on the **About** page on the same monitor flashed cards in v0.6.0; a fixed scrim eliminated the flash, and the layered scrim brightened smoothly with no flash. When verifying, watch both card interiors and adjacent blank Mica regions.
+Using a separate layered scrim avoids a brief white flash seen on certain NVIDIA setups (such as dark-theme Mica windows on an RTX 4080 SUPER), where earlier versions compositing the scrim and 3.5%-white translucent cards into the same surface flashed cards on dialog close; the layered scrim brightens smoothly without flashing. When verifying, watch both card interiors and adjacent blank Mica regions.
 
 ## Regional ClearType proposal
 

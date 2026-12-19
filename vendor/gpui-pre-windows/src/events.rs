@@ -298,6 +298,11 @@ impl WindowsWindowInner {
         let height = lparam.hiword().max(1) as i32;
         let new_size = size(DevicePixels(width), DevicePixels(height));
         let presized = self.state.presized.take() == Some(new_size);
+        let maximized = wparam.0 == SIZE_MAXIMIZED as usize;
+        let defer = !presized
+            && unsafe { IsWindowVisible(self.hwnd) }.as_bool()
+            && self.defer_resize(new_size, maximized);
+        self.state.last_maximized.set(maximized);
         crate::frame_trace::record(17, u64::from(presized));
 
         let scale_factor = self.state.scale_factor.get();
@@ -310,14 +315,18 @@ impl WindowsWindowInner {
             return Some(0);
         }
 
-        self.handle_size_change(new_size, scale_factor);
+        if defer {
+            self.state.pending_resize.set(Some(new_size));
+            self.state.frame_demand.request();
+            self.report_new_size(new_size, scale_factor);
+        } else {
+            self.handle_size_change(new_size, scale_factor);
+        }
         Some(0)
     }
 
     fn handle_size_change(&self, device_size: Size<DevicePixels>, scale_factor: f32) {
-        let new_logical_size = device_size.to_pixels(scale_factor);
-
-        self.state.logical_size.set(new_logical_size);
+        self.state.pending_resize.set(None);
         // A restored window may be maximized or moved to a different DPI. The
         // renderer reuses unchanged dimensions and resizes before layout/drawing.
         if let Err(e) = self.state.renderer.borrow_mut().resize(device_size) {
@@ -326,10 +335,7 @@ impl WindowsWindowInner {
                 .invalidate_devices
                 .store(true, std::sync::atomic::Ordering::Release);
         }
-        if let Some(mut callback) = self.state.callbacks.resize.take() {
-            callback(new_logical_size, scale_factor);
-            self.state.callbacks.resize.set(Some(callback));
-        }
+        self.report_new_size(device_size, scale_factor);
     }
 
     fn handle_size_move_loop(&self, handle: HWND) -> Option<isize> {
@@ -1482,6 +1488,7 @@ impl WindowsWindowInner {
     }
 
     fn handle_device_lost(&self, lparam: LPARAM) -> Option<isize> {
+        let _stage = crate::ui_activity::enter(crate::ui_activity::Stage::Recovery);
         if lparam.0 == 0 {
             return None;
         }
@@ -1520,6 +1527,7 @@ impl WindowsWindowInner {
 
     #[inline]
     fn draw_window(&self, handle: HWND, force_render: bool) -> Option<isize> {
+        let _stage = crate::ui_activity::enter(crate::ui_activity::Stage::Frame);
         crate::frame_trace::record(1, u64::from(force_render));
         let Some(_guard) = self.state.draw_coordinator.try_begin_draw() else {
             log::debug!("deferring re-entrant draw of window {handle:?}");

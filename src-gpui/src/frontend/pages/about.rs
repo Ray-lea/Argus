@@ -1,6 +1,8 @@
 //! About: the app and this build (its version, permissions and the notes of
 //! what it changed), then where to find help. A page of its own in the
 //! navigation, after Settings.
+mod community;
+
 use super::*;
 use crate::frontend::widgets::{ToastKind, Tone, service_connected};
 
@@ -95,7 +97,7 @@ impl Desktop {
         } else {
             self.visible_side_nav_width(window)
         };
-        let narrow = f32::from(window.viewport_size().width) - side_width < 420.;
+        let width = f32::from(window.viewport_size().width) - side_width;
         let p = self.nav.palette;
         div()
             .size_full()
@@ -119,7 +121,7 @@ impl Desktop {
                             .min_w_0()
                             .pt(px(4.))
                             .pb(px(32.))
-                            .child(self.about_overview(narrow, cx)),
+                            .child(self.about_overview(width, window, cx)),
                     )
                     .child(scrollbar::scrollbar(
                         "about-scrollbar",
@@ -131,12 +133,18 @@ impl Desktop {
     }
 
     /// The app and this build, then where to find help.
-    fn about_overview(&mut self, narrow: bool, cx: &mut Context<Self>) -> AnyElement {
+    fn about_overview(
+        &mut self,
+        width: f32,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let p = self.nav.palette;
-        let manifest = argus_app::config::manifest();
+        let content = (width - 24. - scrollbar::SIZE).min(CONTENT);
+        // The actions grow with the font. Stack before they squeeze the
+        // description into a column only one character wide.
+        let narrow = px(content) < theme::font(420.);
         let connected = self.held.privilege.get().is_some_and(service_connected);
-        let group = text(&manifest["community"], "group").to_owned();
-        let channel = text(&manifest["community"], "channel").to_owned();
         let line = |text: String| {
             div()
                 .mt(px(2.))
@@ -277,93 +285,7 @@ impl Desktop {
             )
             .element,
         );
-        let copy_group = group.clone();
-        cards.push(self.setting(
-            "community",
-            self.glyph("ChatIcon"),
-            label("settings.about.community.title"),
-            Some(tr!("settings.about.community.desc", group = group).into_any_element()),
-            None,
-            vec![
-                self.btn(
-                    "copy-community",
-                    label("settings.about.community.copy"),
-                    None,
-                    Tone::Plain,
-                )
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    cx.write_to_clipboard(ClipboardItem::new_string(copy_group.clone()));
-                    this.notify_toast_for(
-                        ToastKind::Success,
-                        tr!(
-                            "actions.copied",
-                            what = label("settings.about.community.number")
-                        ),
-                        1800,
-                    );
-                    cx.notify();
-                }))
-                .into_any_element(),
-                self.btn(
-                    "community",
-                    label("settings.about.community.join"),
-                    None,
-                    Tone::Accent,
-                )
-                .on_click(cx.listener(|this, _, window, cx| {
-                    this.request(
-                        crate::app_command::AppCommand::OpenCommunity,
-                        None,
-                        crate::app_command::RequestMeta::default(),
-                        window,
-                        cx,
-                    )
-                }))
-                .into_any_element(),
-            ],
-        ));
-        let channel_address = channel.trim_start_matches("https://").to_owned();
-        cards.push(self.setting(
-            "channel",
-            self.glyph("ChannelIcon"),
-            label("settings.about.channel.title"),
-            Some(tr!("settings.about.channel.desc", channel = channel_address).into_any_element()),
-            None,
-            vec![
-                self.btn(
-                    "copy-channel",
-                    label("settings.about.channel.copy"),
-                    None,
-                    Tone::Plain,
-                )
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    cx.write_to_clipboard(ClipboardItem::new_string(channel.clone()));
-                    this.notify_toast_for(
-                        ToastKind::Success,
-                        tr!("actions.copied", what = label("settings.about.channel.link")),
-                        1800,
-                    );
-                    cx.notify();
-                }))
-                .into_any_element(),
-                self.btn(
-                    "channel",
-                    label("settings.about.channel.join"),
-                    None,
-                    Tone::Accent,
-                )
-                .on_click(cx.listener(|this, _, window, cx| {
-                    this.request(
-                        crate::app_command::AppCommand::OpenChannel,
-                        None,
-                        crate::app_command::RequestMeta::default(),
-                        window,
-                        cx,
-                    )
-                }))
-                .into_any_element(),
-            ],
-        ));
+        cards.push(self.community_links(content, window, cx));
         cards.push(
             self.setting_text(
                 "onboarding",
@@ -385,26 +307,28 @@ impl Desktop {
             )
             .element,
         );
-        for (id, key) in [
-            ("license", "settings.about.license.view"),
-            ("notices", "settings.about.notices.view"),
+        for (id, key, desc) in [
+            (
+                "license",
+                "settings.about.license.view",
+                Some("settings.about.license.desc"),
+            ),
+            ("notices", "settings.about.notices.view", None),
         ] {
-            cards.push(
-                self.setting_text(
-                    id,
-                    "DocumentIcon",
-                    &format!("settings.about.{id}.title"),
-                    &format!("settings.about.{id}.desc"),
-                    vec![
-                        self.btn(id, label(key), None, Tone::Plain)
-                            .on_click(cx.listener(move |this, _, window, cx| {
-                                this.open_dialog(id, json!({}), window, cx)
-                            }))
-                            .into_any_element(),
-                    ],
-                )
-                .element,
-            );
+            cards.push(self.setting(
+                id,
+                self.glyph("DocumentIcon"),
+                label(&format!("settings.about.{id}.title")),
+                desc.map(|d| label(d).into_any_element()),
+                None,
+                vec![
+                    self.btn(id, label(key), None, Tone::Plain)
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.open_dialog(id, json!({}), window, cx)
+                        }))
+                        .into_any_element(),
+                ],
+            ));
         }
         cards.push(
             self.setting_text(
@@ -669,7 +593,7 @@ impl Desktop {
                     .rounded(px(1.))
                     .bg(tone),
                 lift.line.clone(),
-                Anchor::TopLeft,
+                Anchor::TopStart,
                 anchor(),
             ))
             .child(head)

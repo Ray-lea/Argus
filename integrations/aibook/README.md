@@ -15,6 +15,10 @@
 pwsh -NoProfile -File .\integrations\aibook\Watch-Aibook.ps1 -TuningRoot 'D:\thunderobot-aibook15-tuning' -Once
 ```
 
+组件设置只在收到有效样本后才提供两项 EC 风扇读数。已经选中的读数在采集暂停时保留，等待新样本。
+
+如果要退回不支持 EC 风扇的旧版，先备份 `settings.json`。旧版保存设置时会忽略这两项读数和它们的排列顺序。再次升级后，可恢复备份，或在桌面和任务栏组件中重新选择并排序。
+
 ## 如何读数
 
 - **风扇 1、2** 按固件编号显示。实测转速与目标转速均以 RPM 为单位。风扇停转时保留 0 RPM，采集断开时显示缺失。

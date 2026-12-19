@@ -21,8 +21,13 @@ pub enum Metric {
     Memory,
     /// Memory in use, bytes.
     MemoryUsed,
+    /// The hottest memory module's temperature.
+    MemoryTemperature,
     Gpu,
     GpuTemperature,
+    /// The GPU's hottest spot, where the driver reports it.
+    GpuHotspot,
+    GpuMemoryTemperature,
     /// Dedicated GPU memory in use, percent.
     GpuMemory,
     GpuClock,
@@ -36,6 +41,8 @@ pub enum Metric {
     DiskTemperature,
     /// Receive and send rates of all adapters.
     Network,
+    /// The fastest motherboard fan's speed.
+    BoardFan,
     /// The battery's charge.
     Battery,
     /// Net battery power across all batteries (negative while discharging, i.e. whole-system DC draw; positive while charging).
@@ -47,7 +54,7 @@ pub enum Metric {
 impl Metric {
     /// Every metric, in the order the components page offers them and the
     /// monitors show them: by device.
-    pub const ALL: [Metric; 21] = [
+    pub const ALL: [Metric; 25] = [
         Metric::Cpu,
         Metric::CpuTemperature,
         Metric::CpuClock,
@@ -56,8 +63,11 @@ impl Metric {
         Metric::EcFan2,
         Metric::Memory,
         Metric::MemoryUsed,
+        Metric::MemoryTemperature,
         Metric::Gpu,
         Metric::GpuTemperature,
+        Metric::GpuHotspot,
+        Metric::GpuMemoryTemperature,
         Metric::GpuMemory,
         Metric::GpuClock,
         Metric::GpuPower,
@@ -66,18 +76,21 @@ impl Metric {
         Metric::DiskActive,
         Metric::DiskTemperature,
         Metric::Network,
+        Metric::BoardFan,
         Metric::Battery,
         Metric::BatteryPower,
         Metric::Uptime,
     ];
 
     /// The metric reads one device of several when given one: a GPU, a
-    /// disk or a network adapter.
+    /// disk, a network adapter or a motherboard fan.
     pub fn per_device(self) -> bool {
         matches!(
             self,
             Metric::Gpu
                 | Metric::GpuTemperature
+                | Metric::GpuHotspot
+                | Metric::GpuMemoryTemperature
                 | Metric::GpuMemory
                 | Metric::GpuClock
                 | Metric::GpuPower
@@ -86,6 +99,7 @@ impl Metric {
                 | Metric::DiskActive
                 | Metric::DiskTemperature
                 | Metric::Network
+                | Metric::BoardFan
         )
     }
 
@@ -105,7 +119,7 @@ impl Metric {
 
     /// The metrics with limits of their own, in the order the thresholds
     /// list them.
-    pub const LIMITED: [Metric; 18] = [
+    pub const LIMITED: [Metric; 22] = [
         Metric::Cpu,
         Metric::CpuTemperature,
         Metric::CpuClock,
@@ -113,8 +127,11 @@ impl Metric {
         Metric::EcFan1,
         Metric::EcFan2,
         Metric::Memory,
+        Metric::MemoryTemperature,
         Metric::Gpu,
         Metric::GpuTemperature,
+        Metric::GpuHotspot,
+        Metric::GpuMemoryTemperature,
         Metric::GpuMemory,
         Metric::GpuClock,
         Metric::GpuPower,
@@ -123,6 +140,7 @@ impl Metric {
         Metric::DiskActive,
         Metric::DiskTemperature,
         Metric::Network,
+        Metric::BoardFan,
         Metric::Battery,
     ];
 
@@ -407,6 +425,12 @@ pub struct DesktopMonitor {
     pub locked: bool,
     /// Clicks pass through it to the windows below.
     pub click_through: bool,
+    /// Normal value color mode (`system` or `custom`).
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub value_color_mode: ColorMode,
+    /// Custom `#RRGGBB` color for normal values when `value_color_mode` is `custom`.
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub value_color: String,
     /// Percent; one of `MONITOR_OPACITIES`.
     pub opacity: u8,
     /// Its top-left corner on the virtual screen, physical pixels; none
@@ -435,6 +459,8 @@ impl Default for DesktopMonitor {
             topmost: true,
             locked: false,
             click_through: false,
+            value_color_mode: ColorMode::Monochrome,
+            value_color: DEFAULT_VALUE_COLOR.to_owned(),
             opacity: 100,
             position: None,
         }
@@ -683,6 +709,61 @@ impl ValueFormat {
     }
 }
 
+/// How a monitor colors its labels or normal values.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(from = "String", into = "String")]
+pub enum ColorMode {
+    #[default]
+    Monochrome,
+    Colored,
+    Custom,
+}
+
+impl From<String> for ColorMode {
+    fn from(name: String) -> Self {
+        match name.as_str() {
+            "device" | "colored" => ColorMode::Colored,
+            "custom" => ColorMode::Custom,
+            _ => ColorMode::Monochrome,
+        }
+    }
+}
+
+impl From<ColorMode> for String {
+    fn from(mode: ColorMode) -> Self {
+        match mode {
+            ColorMode::Monochrome => "monochrome",
+            ColorMode::Colored => "colored",
+            ColorMode::Custom => "custom",
+        }
+        .into()
+    }
+}
+
+/// Default custom color for labels (pure black) and values (status green).
+pub const DEFAULT_LABEL_COLOR: &str = "#000000";
+pub const DEFAULT_VALUE_COLOR: &str = "#1F9D55";
+
+pub const TASKBAR_FONT_WEIGHTS: [u16; 2] = [0, 700];
+
+/// Parses `#RRGGBB` or `RRGGBB` into `[r, g, b]`.
+pub fn parse_hex_color(text: &str) -> Option<[u8; 3]> {
+    let trimmed = text.trim();
+    let raw = trimmed.strip_prefix('#').unwrap_or(trimmed);
+    if raw.len() != 6 || !raw.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let r = u8::from_str_radix(&raw[0..2], 16).ok()?;
+    let g = u8::from_str_radix(&raw[2..4], 16).ok()?;
+    let b = u8::from_str_radix(&raw[4..6], 16).ok()?;
+    Some([r, g, b])
+}
+
+/// Normalizes a `#RRGGBB` color string, returning `None` when invalid.
+pub fn normalize_hex_color(text: &str) -> Option<String> {
+    parse_hex_color(text).map(|[r, g, b]| format!("#{r:02X}{g:02X}{b:02X}"))
+}
+
 /// The taskbar monitor: live readings on the primary display's taskbar.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -709,13 +790,24 @@ pub struct TaskbarMonitor {
     /// value that does not read (a hand edit) is the default too.
     #[serde(deserialize_with = "lenient_monitor")]
     pub font: String,
+    /// Text weight, with zero keeping the default weights for names and values.
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub font_weight: u16,
     /// One row of labels or two on a horizontal taskbar; the other styles
     /// need two rows and ignore it.
     pub rows: u8,
-    /// Values in their device's colour rather than the taskbar's own, in the
-    /// labels style (`false` by default, matching the taskbar text as the
-    /// other styles do).
-    pub colored: bool,
+    /// How taskbar labels are colored (`monochrome`, `colored`, `custom`).
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub label_color_mode: ColorMode,
+    /// Custom `#RRGGBB` color for labels when `label_color_mode` is `custom`.
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub label_color: String,
+    /// How normal values are colored (`monochrome`, `colored`, `custom`).
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub value_color_mode: ColorMode,
+    /// Custom `#RRGGBB` color for normal values when `value_color_mode` is `custom`.
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub value_color: String,
     /// How opaque the monitor is, percent; one of `MONITOR_OPACITIES`. The
     /// taskbar's own background always shows through.
     pub opacity: u8,
@@ -813,8 +905,12 @@ impl Default for TaskbarMonitor {
             style: TaskbarStyle::default(),
             size: TaskbarSize::default(),
             font: String::new(),
+            font_weight: 0,
             rows: 2,
-            colored: false,
+            label_color_mode: ColorMode::Colored,
+            label_color: DEFAULT_LABEL_COLOR.to_owned(),
+            value_color_mode: ColorMode::Monochrome,
+            value_color: DEFAULT_VALUE_COLOR.to_owned(),
             opacity: 100,
             display: String::new(),
             format: ValueFormat::default(),
@@ -837,10 +933,27 @@ where
 #[cfg(test)]
 mod tests {
     use super::{
-        Decimals, Limit, Metric, TaskbarMonitor, TaskbarStyle, Thresholds, ValueFormat,
-        font_family, taskbar_name, taskbar_names, taskbar_swapped,
+        Decimals, DesktopMonitor, Limit, Metric, TaskbarMonitor, TaskbarStyle, Thresholds,
+        ValueFormat, font_family, taskbar_name, taskbar_names, taskbar_swapped,
     };
     use std::collections::{BTreeMap, BTreeSet};
+
+    #[test]
+    fn ec_fan_selections_and_order_survive_saving_both_monitors() {
+        let selected = serde_json::json!({
+            "metrics": ["ecFan2", "cpu", "ecFan1"],
+            "order": ["ecFan1", "ecFan2", "cpu"]
+        });
+        let desktop: DesktopMonitor = serde_json::from_value(selected.clone()).unwrap();
+        let taskbar: TaskbarMonitor = serde_json::from_value(selected.clone()).unwrap();
+        for saved in [
+            serde_json::to_value(desktop).unwrap(),
+            serde_json::to_value(taskbar).unwrap(),
+        ] {
+            assert_eq!(saved["metrics"], selected["metrics"]);
+            assert_eq!(saved["order"], selected["order"]);
+        }
+    }
 
     #[test]
     fn a_font_is_kept_by_name_and_one_that_does_not_read_is_the_default() {

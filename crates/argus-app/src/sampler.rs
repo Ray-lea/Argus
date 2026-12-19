@@ -48,6 +48,50 @@ pub enum WindowState {
 
 type Probe = Box<dyn Fn() -> WindowState + Send>;
 
+/// Last completed sample, including ticks that were not sent to a paused UI.
+#[cfg(windows)]
+#[derive(Clone, Copy, Default)]
+pub struct Activity {
+    pub samples: u64,
+    pub interval_ms: u64,
+    pub state: Option<WindowState>,
+    pub paused: bool,
+    pub threads: Option<u32>,
+    pub at: Option<Instant>,
+}
+
+#[cfg(windows)]
+mod away;
+#[cfg(windows)]
+pub use away::{begin_away, end_away};
+
+#[cfg(windows)]
+struct Published {
+    last: Option<Activity>,
+    away: Option<away::Period>,
+}
+
+#[cfg(windows)]
+static ACTIVITY: std::sync::Mutex<Published> = std::sync::Mutex::new(Published {
+    last: None,
+    away: None,
+});
+
+#[cfg(windows)]
+static SAMPLES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+#[cfg(windows)]
+pub fn activity() -> Activity {
+    Activity {
+        samples: SAMPLES.load(std::sync::atomic::Ordering::Relaxed),
+        ..ACTIVITY
+            .try_lock()
+            .ok()
+            .and_then(|info| info.last)
+            .unwrap_or_default()
+    }
+}
+
 /// Publish an action's refresh once a native process query that started after
 /// it is accepted. Cached rows and late pre-action replies
 /// must not consume it, even when their enclosing snapshot is newly built.
@@ -61,6 +105,35 @@ fn publish_refresh(pending: &mut Option<Instant>, observed: Option<Instant>) -> 
         *pending = None;
     }
     ready
+}
+
+/// Send the first snapshot before starting ETW. Once the initial decision
+/// has been made, even paused history ticks may retry a missing source.
+#[cfg(any(windows, test))]
+fn publish_sample(
+    subscriber: &mut Option<Channel<Snapshot>>,
+    snapshot: Snapshot,
+    send: bool,
+    poll_network: impl FnOnce(bool),
+) {
+    use argus_core::collector::LocalNetworkState;
+    let Some(ch) = subscriber else { return };
+    let local = snapshot.local_network;
+    if send && ch.send(snapshot).is_err() {
+        *subscriber = None;
+        return;
+    }
+    // Column visibility includes both provisional and service data. Neither
+    // determines when the local reader should start or restart.
+    match local {
+        LocalNetworkState::Starting if send => poll_network(true),
+        LocalNetworkState::Stopped
+        | LocalNetworkState::Other(_)
+        | LocalNetworkState::SystemLoggersFull
+        | LocalNetworkState::SessionsFull
+        | LocalNetworkState::ProviderLimit => poll_network(false),
+        _ => {}
+    }
 }
 
 pub enum Control {
@@ -589,6 +662,12 @@ impl Sampler {
                     let snapshot = builder.snapshot_mut();
                     sensors.enrich(snapshot, kernel_sensors, period, stale_after);
                     network.enrich(snapshot, stale_after);
+                    if network.take_startup_failure() {
+                        log::info!(
+                            "per-process network: unavailable; local={:?}",
+                            snapshot.local_network
+                        );
+                    }
                     disk.enrich(snapshot, stale_after);
                     if let Some(failure) = disk.new_failure() {
                         log::warn!("per-process disk I/O unavailable: {failure}");
@@ -612,6 +691,26 @@ impl Sampler {
                             "recording interrupted",
                         );
                     }
+                    SAMPLES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let pid = std::process::id();
+                    let threads = snapshot
+                        .processes
+                        .iter()
+                        .find(|p| p.pid == pid)
+                        .map(|p| p.threads);
+                    if let Ok(mut published) = ACTIVITY.try_lock() {
+                        if let Some(away) = published.away.as_mut() {
+                            away.sample(tick_started, state, paused, period);
+                        }
+                        published.last = Some(Activity {
+                            interval_ms: period.as_millis() as u64,
+                            state: Some(state),
+                            paused,
+                            threads,
+                            at: Some(Instant::now()),
+                            ..Default::default()
+                        });
+                    }
                     // Covers collection, enrichment, and history/watch writes.
                     // QPC can also jump across standby/resume; rate-limited.
                     if tick_started.elapsed() >= Duration::from_secs(5) {
@@ -623,12 +722,12 @@ impl Sampler {
                     // A paused view stays as it is, except right after an action.
                     let send =
                         publish_refresh(&mut owed, collector.process_sample_started()) || !paused;
-                    if let Some(ch) = &subscriber
-                        && send
-                        && ch.send(snapshot).is_err()
-                    {
-                        subscriber = None;
-                    }
+                    publish_sample(&mut subscriber, snapshot, send, |starting| {
+                        let state = collector.poll_process_network();
+                        if starting {
+                            network.local_decided(state);
+                        }
+                    });
                 }
             })
             .expect("spawn sampler thread");
@@ -729,6 +828,72 @@ impl StorageController {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_network_starts_after_the_first_successful_delivery() {
+        use argus_core::collector::LocalNetworkState;
+        let (tx, rx) = mpsc::channel();
+        let mut subscriber = Some(Channel::new(move |s: Snapshot| {
+            assert_eq!(s.local_network, LocalNetworkState::Starting);
+            tx.send(())?;
+            Ok(())
+        }));
+        let pending = |elevated| Snapshot {
+            local_network: LocalNetworkState::Starting,
+            process_network: elevated,
+            ..Default::default()
+        };
+        for elevated in [false, true] {
+            publish_sample(&mut subscriber, pending(elevated), false, |_| {
+                panic!("paused")
+            });
+            let mut attempted = false;
+            publish_sample(&mut subscriber, pending(elevated), true, |starting| {
+                assert!(starting);
+                rx.try_recv().expect("first snapshot sent");
+                attempted = true;
+            });
+            assert!(attempted);
+        }
+        let mut closed = Some(Channel::new(|_| anyhow::bail!("closed")));
+        publish_sample(&mut closed, pending(true), true, |_| {
+            panic!("not delivered")
+        });
+        assert!(closed.is_none());
+    }
+
+    #[test]
+    fn service_frames_do_not_cancel_local_restarts() {
+        use argus_core::collector::LocalNetworkState;
+        let mut subscriber = Some(Channel::new(|s: Snapshot| {
+            assert!(s.process_network);
+            Ok(())
+        }));
+        let visible = |local_network| Snapshot {
+            local_network,
+            process_network: true,
+            ..Default::default()
+        };
+        for state in [
+            LocalNetworkState::Stopped,
+            LocalNetworkState::Other(87),
+            LocalNetworkState::ProviderLimit,
+        ] {
+            for send in [true, false] {
+                let mut polled = false;
+                publish_sample(&mut subscriber, visible(state), send, |starting| {
+                    assert!(!starting);
+                    polled = true;
+                });
+                assert!(polled);
+            }
+        }
+        for state in [LocalNetworkState::AccessDenied, LocalNetworkState::Running] {
+            publish_sample(&mut subscriber, visible(state), true, |_| {
+                panic!("no restart")
+            });
+        }
+    }
 
     #[test]
     fn shutdown_returns_while_a_worker_still_holds_the_request() {
@@ -852,6 +1017,7 @@ mod tests {
             .max()
             .unwrap();
         assert!(longest <= argus_service::MAX_SENSOR_POLL);
+        assert!(longest.as_millis() as i64 + history::FRAME_MS <= history::MAX_CADENCE_MS);
     }
 
     #[test]

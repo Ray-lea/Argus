@@ -1,6 +1,6 @@
 //! Argus patch: platform callbacks that arrive while the app is borrowed,
-//! moves that change only the position, content zoom and the native
-//! caption hit test.
+//! moves that change only the position, content zoom, the colour expected
+//! behind a translucent window and the native caption hit test.
 use super::*;
 
 impl Window {
@@ -97,6 +97,21 @@ impl Window {
         {
             self.bounds_changed(cx);
         }
+    }
+
+    /// Tells the platform which colour lies behind a translucent window, so
+    /// that its text can be blended by colour channel as on an opaque one:
+    /// the edges of a stroke let through a different share of the backdrop in
+    /// each channel, which a window with one alpha for a pixel can only show
+    /// against a colour known beforehand. `None` returns to text blended with
+    /// one alpha. Platforms without support ignore it.
+    pub fn set_subpixel_backdrop(&mut self, color: Option<crate::Rgba>) {
+        if self.platform_window.subpixel_backdrop() == color {
+            return;
+        }
+        self.platform_window.set_subpixel_backdrop(color);
+        // Glyphs are painted as another kind of sprite, or against another colour.
+        self.refresh();
     }
 
     /// Return the native window control under a point in local window coordinates.

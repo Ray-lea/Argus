@@ -883,10 +883,19 @@ impl DirectXRenderer {
                     let view = view_at(*texture_id);
                     let rebind = bound_pipeline != Some(4);
                     let drew = range.len() > 0 && view.is_some();
-                    let res =
-                        self.draw_subpixel_sprites_fast(view, range.start, range.len(), rebind);
+                    let backdrop = self.subpixel_backdrop.expected();
+                    let res = if backdrop {
+                        self.draw_subpixel_sprites_on_backdrop(
+                            view,
+                            &scene.subpixel_sprites[range.clone()],
+                            range.start,
+                        )
+                    } else {
+                        self.draw_subpixel_sprites_fast(view, range.start, range.len(), rebind)
+                    };
                     if drew {
-                        bound_pipeline = Some(4);
+                        // Drawn against a backdrop, they leave a state of their own.
+                        bound_pipeline = (!backdrop).then_some(4);
                     }
                     res
                 }

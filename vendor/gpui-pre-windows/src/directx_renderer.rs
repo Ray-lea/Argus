@@ -70,6 +70,10 @@ mod composed_present;
 use composed_present::{FlatBitmap, composed_present_requested};
 #[path = "argus_renderer.rs"]
 mod argus_renderer;
+#[path = "resize_timing.rs"]
+mod resize_timing;
+#[path = "subpixel_backdrop.rs"]
+mod subpixel_backdrop;
 pub(crate) use argus_renderer::{PresentOutcome, is_device_lost_error};
 
 const TAKEOVER_PASSES: usize = 4;
@@ -106,6 +110,7 @@ pub(crate) struct DirectXRenderer {
     local: Scene,
     local_batches: Vec<PrimitiveBatch>,
     chart_motion: chart_composition::ChartMotion,
+    subpixel_backdrop: subpixel_backdrop::SubpixelBackdrop,
 
     width: u32,
     height: u32,
@@ -151,6 +156,7 @@ struct Retired(
 #[derive(Clone)]
 pub(crate) struct DirectXRendererDevices {
     pub(crate) adapter: IDXGIAdapter1,
+    outputless: bool,
     pub(crate) dxgi_factory: IDXGIFactory6,
     pub(crate) device: ID3D11Device,
     pub(crate) device_context: ID3D11DeviceContext,
@@ -287,6 +293,7 @@ impl DirectXRendererDevices {
 
         Ok(Self {
             adapter: adapter.clone(),
+            outputless: resize_timing::outputless(adapter),
             dxgi_factory: dxgi_factory.clone(),
             device: device.clone(),
             device_context: device_context.clone(),
@@ -403,6 +410,7 @@ impl DirectXRenderer {
             local: Scene::default(),
             local_batches: Vec::new(),
             chart_motion: Default::default(),
+            subpixel_backdrop: Default::default(),
             width: 1,
             height: 1,
             skip_draws: false,
@@ -471,6 +479,7 @@ impl DirectXRenderer {
         if self.width == width && self.height == height {
             return Ok(());
         }
+        let timing = resize_timing::Resize::begin(width, height);
         self.atlas.finish_page_updates(false);
         if let Some(comp) = &mut self.direct_composition {
             comp.charts.resize_surfaces(width, height);
@@ -486,6 +495,7 @@ impl DirectXRenderer {
         let resources = self.resources.as_mut().context("resources missing")?;
         resources.render_target.take();
         resources.render_target_view.take();
+        let buffers = timing.buffers();
 
         // Resizing the swap chain requires a call to the underlying DXGI adapter, which can return the device removed error.
         // The app might have moved to a monitor that's attached to a different graphics device.
@@ -504,7 +514,9 @@ impl DirectXRenderer {
                 .context("Failed to resize swap chain")?;
         }
 
+        let views = timing.views();
         resources.recreate_resources(devices, width, height)?;
+        timing.finish(buffers, views, devices.outputless);
         if chart_composition::diagnostics()
             && let Ok(desc) = unsafe { resources.swap_chain.GetDesc1() }
         {
@@ -988,7 +1000,7 @@ impl DirectComposition {
                         cover.AddVisual(&old, false, None)?;
                         cover.AddVisual(&first, true, &old)?;
                         comp_target.SetRoot(&cover)?;
-                        comp_device.Commit()?;
+                        crate::ui_activity::commit(|| comp_device.Commit())?;
                         for _ in 0..TAKEOVER_PASSES {
                             if windows::Win32::Graphics::Dwm::DwmFlush().is_err() {
                                 break;
@@ -996,7 +1008,7 @@ impl DirectComposition {
                         }
                     }
                     comp_target.SetRoot(&visual)?;
-                    comp_device.Commit()?;
+                    crate::ui_activity::commit(|| comp_device.Commit())?;
                     Some(visual)
                 } else {
                     // A native swap chain already presents into the HWND.
@@ -1085,7 +1097,9 @@ struct GlobalParams {
     /// Added to target rows where a coverage image's ink dithers by window
     /// row (the shaders read only `y`; the pair fits the last 16 bytes).
     target_origin: [i32; 2],
-    _padding: [u32; 2],
+    /// `SubpixelBackdrop::packed`.
+    subpixel_backdrop: u32,
+    _padding: u32,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -1710,6 +1724,7 @@ pub(crate) mod shader_resources {
         PolychromeSprite,
         ChartFilter,
         ChartBackdrop,
+        SubpixelBackdrop,
     }
 
     #[derive(Copy, Clone, Debug, Eq, PartialEq)]
@@ -1786,6 +1801,10 @@ pub(crate) mod shader_resources {
                 ShaderModule::ChartBackdrop => match target {
                     ShaderTarget::Vertex => CHART_BACKDROP_VERTEX_BYTES,
                     ShaderTarget::Fragment => CHART_BACKDROP_FRAGMENT_BYTES,
+                },
+                ShaderModule::SubpixelBackdrop => match target {
+                    ShaderTarget::Vertex => SUBPIXEL_BACKDROP_VERTEX_BYTES,
+                    ShaderTarget::Fragment => SUBPIXEL_BACKDROP_FRAGMENT_BYTES,
                 },
                 ShaderModule::PolychromeSprite => match target {
                     ShaderTarget::Vertex => POLYCHROME_SPRITE_VERTEX_BYTES,
@@ -1873,6 +1892,7 @@ pub(crate) mod shader_resources {
                 ShaderModule::PolychromeSprite => "polychrome_sprite",
                 ShaderModule::ChartFilter => "chart_filter",
                 ShaderModule::ChartBackdrop => "chart_backdrop",
+                ShaderModule::SubpixelBackdrop => "subpixel_backdrop",
             }
         }
     }

@@ -41,6 +41,8 @@ Recording starts timing from capture-session creation by default. With `--from-f
 
 ## Related tests and tools
 
+With `ARGUS_GPUI_TEST_OUTPUTLESS_RESIZE` set on a test instance, alternate `size` commands can verify large and small resizes on outputless adapters; see [Frame trace records](../performance/frame-trace.md#frame-trace-records) for stage timestamps.
+
 The following tests and tools verify UI platform paths or generate UI assets:
 
 | Test or tool | Purpose |
@@ -55,13 +57,7 @@ The following tests and tools verify UI platform paths or generate UI assets:
 | `tools/window-probe/steps/backdrop-fallback.json` | Simulate Windows 11 21H2 backdrop capability detection and verify solid-color fallback in light and dark themes |
 | `pnpm test:startup` | Run the dev script on an isolated Windows desktop to check window visibility for default launch and `--hidden` |
 | `pnpm test:hold` | Run the dev script with a hidden isolated instance to check that file changes during hold do not trigger rebuilds, releasing triggers a single rebuild, and subsequent changes rebuild immediately |
-| `node scripts/readme-previews.mjs` | Generate the four README preview images |
-| `node scripts/guide-shots.mjs` | Generate light and dark screenshots for the user guide |
 
-`image_atlas_edges` places high-contrast colors around test tiles to verify that linear sampling stays inside tile bounds and prevents upscaled image edges from bleeding into adjacent icons. The `display_reentry` example keeps its window hidden and does not change display settings.
+`image_atlas_edges` places high-contrast colors around test tiles to verify that linear sampling stays inside tile bounds and prevents upscaled image edges from bleeding into adjacent icons. The `display_reentry` example keeps its window hidden and does not change display settings. `backdrop-fallback.json` uses `ARGUS_TEST_BACKDROP_BUILD=22000` (see [Environment Variables](../environment.md#test-instances)), and `inspectLayout` outputs `systemBackdrop` and `backgroundAlpha`. `pnpm test:hold` temporarily writes a marker file under `vendor/` that is excluded from builds.
 
-`backdrop-fallback.json` sets `ARGUS_TEST_BACKDROP_BUILD=22000`; isolated debug-build tests can also set this variable directly. The variable applies only to debug instances launched with both `--test` and an isolated test identifier, preserving the normal composition rendering path; `inspectLayout` outputs `systemBackdrop` and `backgroundAlpha`.
-
-`pnpm test:hold` temporarily writes a marker file under `vendor/` that is excluded from builds.
-
-README preview images are lossless 1600×1000 PNGs. An isolated instance renders text and icons directly at 125% UI scale, calibrates client dimensions against the capture border, and exports native pixels. Previews show Name, PID, CPU, Memory, Disk read/write, Network, and GPU columns and verify that all columns display in full alongside the hardware details pane without horizontal scrolling.
+For usage and generation rules of the README preview and user-guide screenshot scripts, see [README Assets](../README.md#readme-assets) and [User Guide Screenshots](../README.md#user-guide-screenshots).

@@ -116,6 +116,7 @@ mod native {
 
     #[derive(Clone, Default)]
     struct GpuSample {
+        started: Option<Instant>,
         usage: HashMap<u32, ProcessGpu>,
         memory_available: [bool; 2],
         unknown: HashSet<u64>,
@@ -180,6 +181,7 @@ mod native {
         }
 
         fn sample(&mut self) -> GpuSample {
+            let started = Instant::now();
             let mut out: HashMap<u32, ProcessGpu> =
                 HashMap::with_capacity(self.last_active.max(16));
             self.memory_available = [false; 2];
@@ -296,7 +298,15 @@ mod native {
                 entry.shared = entry.shared.zip(shared).map(|(a, b)| a.saturating_add(b));
             }
             self.last_active = out.len();
+            use crate::diagnostics::memory::{Estimate, GPU_COUNTERS};
+            let mut size = Estimate::map(&self.names);
+            size.bytes += self.buf.len();
+            for readings in &self.memory {
+                size += Estimate::map(readings);
+            }
+            GPU_COUNTERS.publish(size);
             GpuSample {
+                started: Some(started),
                 usage: out,
                 memory_available: self.memory_available,
                 unknown: self.unknown.clone(),
@@ -306,6 +316,7 @@ mod native {
 
     pub struct GpuProcessTracker {
         worker: BoundedWorker<(), GpuSample>,
+        reading_started: Option<Instant>,
         pending_adapters: Arc<Mutex<Option<GpuAdapters>>>,
         memory_available: [bool; 2],
         unknown: HashSet<u64>,
@@ -342,10 +353,15 @@ mod native {
             )?;
             Some(Self {
                 worker,
+                reading_started: None,
                 pending_adapters,
                 memory_available: [false; 2],
                 unknown: HashSet::new(),
             })
+        }
+
+        pub(crate) fn defer_counter_init(&mut self) {
+            self.worker.defer_init();
         }
 
         pub fn is_stopped(&self) -> bool {
@@ -358,16 +374,22 @@ mod native {
             self.worker.start_poll(());
             match self.worker.finish_poll(started, || ()) {
                 Some(reading) => {
+                    self.reading_started = reading.value.started;
                     self.memory_available = reading.value.memory_available;
                     self.unknown = reading.value.unknown.clone();
                     reading.value.usage.clone()
                 }
                 None => {
+                    self.reading_started = None;
                     self.memory_available = [false; 2];
                     self.unknown.clear();
                     HashMap::new()
                 }
             }
+        }
+
+        pub(crate) fn reading_started(&self) -> Option<Instant> {
+            self.reading_started
         }
 
         pub fn memory_available(&self) -> [bool; 2] {

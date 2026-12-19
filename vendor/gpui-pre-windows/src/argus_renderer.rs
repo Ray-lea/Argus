@@ -93,7 +93,8 @@ impl DirectXRenderer {
             linear_area_filter,
             depth_scale: 0.,
             target_origin: resources.target_origin,
-            _padding: [0; 2],
+            subpixel_backdrop: self.subpixel_backdrop.packed(),
+            _padding: 0,
         };
         if self.globals.last_params != Some(params) {
             update_buffer(
@@ -207,7 +208,9 @@ impl DirectXRenderer {
         } else {
             (DXGI_PRESENT(0), false)
         };
+        let presenting = crate::ui_activity::enter(crate::ui_activity::Stage::Present);
         let mut result = unsafe { resources.swap_chain.Present1(1, flags, &parameters) };
+        crate::memory_stats::present(result);
         if result == DXGI_ERROR_INVALID_CALL && used_do_not_wait {
             if let Some(r) = self.resources.as_mut() {
                 r.do_not_wait_supported = false;
@@ -219,7 +222,9 @@ impl DirectXRenderer {
                     .swap_chain
                     .Present1(1, DXGI_PRESENT(0), &retry_parameters)
             };
+            crate::memory_stats::present(result);
         }
+        drop(presenting);
         if result == DXGI_ERROR_WAS_STILL_DRAWING {
             // DXGI did not flip or rotate the back buffer, so `r.frames`
             // remains valid: buffer 0 still holds the drawn frame and
@@ -458,6 +463,7 @@ impl DirectXRenderer {
         self.resources = Some(resources);
         self.globals = globals;
         self.pipelines = pipelines;
+        self.subpixel_backdrop.release_device();
         self.direct_composition = direct_composition;
         self.disable_direct_composition = disable_direct_composition;
         self.request = directx_devices.request;
@@ -725,7 +731,7 @@ impl DirectXRenderer {
                 let bound = unsafe {
                     comp.comp_target
                         .SetRoot(comp.swap_visual.as_ref())
-                        .and_then(|()| comp.comp_device.Commit())
+                        .and_then(|()| crate::ui_activity::commit(|| comp.comp_device.Commit()))
                 };
                 if let Err(error) = bound {
                     // The flip succeeded, so the last chart bitmap can no longer
@@ -1286,7 +1292,7 @@ impl<T> PipelineState<T> {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn draw_cached_texture(
+    pub(super) fn draw_cached_texture(
         &self,
         device_context: &ID3D11DeviceContext,
         texture: &[Option<ID3D11ShaderResourceView>],

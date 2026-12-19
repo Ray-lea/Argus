@@ -28,9 +28,11 @@ pub(in crate::frontend) fn metric_color(metric: Metric, p: Palette) -> Hsla {
         | Metric::CpuPower
         | Metric::EcFan1
         | Metric::EcFan2 => p.cpu,
-        Metric::Memory | Metric::MemoryUsed => p.memory,
+        Metric::Memory | Metric::MemoryUsed | Metric::MemoryTemperature => p.memory,
         Metric::Gpu
         | Metric::GpuTemperature
+        | Metric::GpuHotspot
+        | Metric::GpuMemoryTemperature
         | Metric::GpuMemory
         | Metric::GpuClock
         | Metric::GpuPower
@@ -38,7 +40,7 @@ pub(in crate::frontend) fn metric_color(metric: Metric, p: Palette) -> Hsla {
         Metric::Disk | Metric::DiskActive | Metric::DiskTemperature => p.io,
         Metric::Network => p.network,
         Metric::Battery | Metric::BatteryPower => p.battery,
-        Metric::Uptime => p.muted,
+        Metric::BoardFan | Metric::Uptime => p.muted,
     }
 }
 
@@ -419,8 +421,17 @@ impl DeskMonitor {
         gauges: Vec<Gauge>,
         curves: Vec<Curve>,
         window: &mut Window,
+        cx: &mut Context<Self>,
     ) -> Self {
-        let hwnd = crate::shell::desk::install(window);
+        let (hwnd, changes) = crate::shell::desk::install(window);
+        cx.spawn_in(window, async move |this, cx| {
+            while changes.recv().await.is_ok() {
+                if this.update_in(cx, Self::displays_changed).is_err() {
+                    break;
+                }
+            }
+        })
+        .detach();
         Self {
             gauges,
             curves,
@@ -428,6 +439,18 @@ impl DeskMonitor {
             hwnd,
             measured: Rc::new(Cell::new((0., 0.))),
             placed: None,
+        }
+    }
+
+    fn displays_changed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some((width, height, _)) = self.placed
+            && crate::shell::desk::reposition(self.hwnd, self.settings.position)
+        {
+            // Moving can synchronously change the platform DPI. Measure the
+            // frame at that scale and use the same anchor as on first show.
+            window.bounds_changed(cx);
+            self.placed = None;
+            self.place(width, height, window, cx);
         }
     }
 
@@ -443,7 +466,9 @@ impl DeskMonitor {
             |s: &DesktopMonitor| (s.locked, s.opacity, s.click_through, s.topmost, s.position);
         let restyled = window_attrs(&settings) != window_attrs(&self.settings);
         let look = |s: &DesktopMonitor| (s.layout, s.style, s.grouping);
-        let relooked = look(&settings) != look(&self.settings);
+        let relooked = look(&settings) != look(&self.settings)
+            || settings.value_color_mode != self.settings.value_color_mode
+            || settings.value_color != self.settings.value_color;
         let drawn_changed = relooked
             || !gauges_visually_equal(&gauges, &self.gauges, settings.layout, settings.style)
             || !curves_visually_equal(&curves, &self.curves, settings.layout, settings.style);
@@ -483,24 +508,18 @@ impl DeskMonitor {
     /// that display's work area.
     fn place(&mut self, width: f32, height: f32, window: &mut Window, cx: &mut Context<Self>) {
         let scale = window.scale_factor();
-        let (wide, tall) = (
-            (width * scale).round() as i32,
-            (height * scale).round() as i32,
-        );
+        let (wide, tall) = crate::shell::desk::client_size(width, height, scale);
         let (x, y) = match self.placed {
             Some((before, _, at)) => {
                 let (x, y) = crate::shell::desk::position(self.hwnd);
                 crate::shell::desk::resized(x, y, (before * at).round() as i32, wide, tall)
             }
-            None => {
-                let (x, y) = crate::shell::desk::origin(
-                    self.settings.position,
-                    wide,
-                    tall,
-                    (MARGIN * scale).round() as i32,
-                );
-                crate::shell::desk::resized(x, y, wide, wide, tall)
-            }
+            None => crate::shell::desk::origin(
+                self.settings.position,
+                wide,
+                tall,
+                (MARGIN * scale).round() as i32,
+            ),
         };
         crate::shell::desk::show(self.hwnd, &self.settings, x, y, wide, tall);
         self.placed = Some((width, height, scale));
@@ -549,23 +568,26 @@ impl Render for DeskMonitor {
         let extent = Rc::new(Cell::new(None));
         // Where the groups are drawn, for the pointer resting on them.
         let spots = desk::Spots::default();
+        let shown = Drawn {
+            gauges: &self.gauges,
+            curves: &self.curves,
+            style: settings.style,
+            grouping: settings.grouping,
+            value_color: (settings.value_color_mode == crate::settings::ColorMode::Custom)
+                .then(|| crate::settings::parse_hex_color(&settings.value_color))
+                .flatten(),
+            spots: Some(spots.clone()),
+        };
         let (width, content) = match settings.layout {
             DeskLayout::Strip => {
                 let room = self.room(scale);
                 (
                     room,
-                    desk::strip(&self.gauges, room, extent.clone(), &spots, &p, window, cx),
+                    desk::strip(&shown, room, extent.clone(), &p, window, cx),
                 )
             }
             DeskLayout::Panel => {
                 let width = desk::panel_width(settings.style);
-                let shown = Drawn {
-                    gauges: &self.gauges,
-                    curves: &self.curves,
-                    style: settings.style,
-                    grouping: settings.grouping,
-                    spots: Some(spots.clone()),
-                };
                 (width, desk::panel(&shown, Some(width), &p, window, cx))
             }
         };
@@ -769,6 +791,14 @@ impl Desktop {
         }
     }
 
+    pub(in crate::frontend) fn publish_monitor_state(&self) {
+        crate::memory_report::monitors(
+            self.held.settings.desktop_monitor.enabled,
+            self.monitors.desk.is_some(),
+            self.held.settings.taskbar_monitor.enabled,
+        );
+    }
+
     /// Shows, rearranges or closes the monitors as the settings now say.
     pub(in crate::frontend) fn sync_monitors(
         &mut self,
@@ -787,6 +817,12 @@ impl Desktop {
     /// Shows, rearranges or closes the desktop monitor as the settings now
     /// say.
     fn sync_desk_monitor(&mut self, cx: &mut Context<Self>) {
+        // The first sample also comes here, without a settings change.
+        self.update_desk_monitor(cx);
+        self.publish_monitor_state();
+    }
+
+    fn update_desk_monitor(&mut self, cx: &mut Context<Self>) {
         let desktop = self.held.settings.desktop_monitor.clone();
         let wanted = desktop.enabled && !desktop.metrics.is_empty();
         if !wanted {
@@ -859,7 +895,7 @@ impl Desktop {
             ..Default::default()
         };
         let opened = gpui_kit::open_window(options, cx, move |window, cx| {
-            cx.new(|_| DeskMonitor::new(settings, gauges, curves, window))
+            cx.new(|cx| DeskMonitor::new(settings, gauges, curves, window, cx))
         });
         match opened {
             Ok((window, view)) => {
@@ -1050,13 +1086,14 @@ impl Desktop {
             thresholds.clone().apply(&mut settings.thresholds);
         }
         if let Some(patch) = self.monitors.queued.take_next() {
-            self.request(
-                patch.into_command(),
-                Some(Answer::Settings),
-                crate::app_command::RequestMeta::default(),
-                window,
-                cx,
-            );
+            let command = patch.into_command();
+            let meta = crate::app_command::RequestMeta::default();
+            if self.settings_queue.waiting() > 0 {
+                // A patch moved here earlier must be saved first.
+                self.settings_queue.push(command, meta);
+            } else {
+                self.request(command, Some(Answer::Settings), meta, window, cx);
+            }
         }
     }
 
@@ -1155,6 +1192,9 @@ impl Desktop {
                 return;
             }
         };
+        if patch.layout.is_some() {
+            return self.desk_look(patch, window, cx);
+        }
         self.request(
             crate::app_command::AppCommand::SetDesktopMonitor(patch),
             Some(Answer::Settings),
@@ -1238,9 +1278,14 @@ impl Desktop {
             readings,
             String::from(monitor.size),
             monitor.rows,
-            monitor.colored,
+            (
+                monitor.label_color_mode,
+                &monitor.label_color,
+                monitor.value_color_mode,
+                &monitor.value_color,
+            ),
             monitor.opacity,
-            monitor.font.clone(),
+            (&monitor.font, monitor.font_weight),
             light,
             scale.to_bits(),
         ));
@@ -1292,9 +1337,14 @@ impl Desktop {
             String::from(look.style),
             String::from(look.size),
             look.rows,
-            look.colored,
+            (
+                look.label_color_mode,
+                look.label_color,
+                look.value_color_mode,
+                look.value_color,
+            ),
             look.opacity,
-            family,
+            (family, look.font_weight),
             light,
             scale.to_bits(),
         ));
@@ -1346,14 +1396,19 @@ impl Desktop {
         let swapped = monitor.swapped.clone();
         let key = super::charts::hash_of((
             String::from(monitor.size),
-            monitor.colored,
+            (
+                monitor.label_color_mode,
+                &monitor.label_color,
+                monitor.value_color_mode,
+                &monitor.value_color,
+            ),
             monitor.opacity,
             light,
             scale.to_bits(),
             bits,
             ByteUnit::current().key(),
             swapped.clone(),
-            monitor.font.clone(),
+            (&monitor.font, monitor.font_weight),
         ));
         if let Some((drawn, previews)) = &self.monitors.format_previews
             && *drawn == key
@@ -1411,6 +1466,8 @@ impl Desktop {
         };
         let swapped = monitor.swapped.clone();
         let family = monitor.font.clone();
+        let (style, rows) = (monitor.style, monitor.rows);
+        let named = names.contains_key(key);
         let mut shown = self.preview_gauges(&metrics);
         write_values(&mut shown, &format, &mut Recent::default(), None);
         let mut group = with_swapped(
@@ -1420,12 +1477,13 @@ impl Desktop {
         )
         .into_iter()
         .nth(index)?;
-        // Alone, a value would go by its device's name: it goes by its
-        // parameter's where a reading of its device stands before it.
+        // Alone, a value would go by its device's name: without a name of
+        // its own it goes by the one it shows under where it stands on the
+        // taskbar (issue #553).
         if let [cell] = group.cells.as_mut_slice()
-            && !cell.name.is_empty()
+            && !named
         {
-            cell.label = cell.name.clone();
+            cell.label = usual_names(&shown, style, rows).swap_remove(index);
         }
         let look = crate::shell::TaskbarLook {
             style: TaskbarStyle::Labels,
@@ -1436,9 +1494,14 @@ impl Desktop {
             format!("{:?}", group.cells),
             look.rows,
             String::from(look.size),
-            look.colored,
+            (
+                look.label_color_mode,
+                look.label_color,
+                look.value_color_mode,
+                look.value_color,
+            ),
             look.opacity,
-            &family,
+            (&family, look.font_weight),
             light,
             scale.to_bits(),
         ));
@@ -1455,9 +1518,11 @@ impl Desktop {
     /// What the reading `key` (as saved) goes by on the taskbar without a
     /// name of its own (`usual_names`); nothing once it no longer shows.
     pub(in crate::frontend) fn usual_name(&self, key: &str) -> String {
-        let metrics = &self.held.settings.taskbar_monitor.metrics;
+        let monitor = &self.held.settings.taskbar_monitor;
+        let metrics = &monitor.metrics;
         match metrics.iter().position(|reading| reading.text() == key) {
-            Some(index) => usual_names(&self.preview_gauges(metrics)).swap_remove(index),
+            Some(index) => usual_names(&self.preview_gauges(metrics), monitor.style, monitor.rows)
+                .swap_remove(index),
             None => String::new(),
         }
     }
@@ -1623,6 +1688,9 @@ impl Desktop {
             curves: &curves,
             style,
             grouping: desktop.grouping,
+            value_color: (desktop.value_color_mode == crate::settings::ColorMode::Custom)
+                .then(|| crate::settings::parse_hex_color(&desktop.value_color))
+                .flatten(),
             spots: None,
         };
         div()
@@ -1688,7 +1756,8 @@ impl Desktop {
             "taskbarStyle": taskbar.style,
             "taskbarSize": String::from(taskbar.size),
             "taskbarRows": taskbar.rows,
-            "taskbarColored": taskbar.colored,
+            "taskbarValueColorMode": taskbar.value_color_mode,
+            "colorPickerOpen": self.overlay.color_picker.is_some(),
             "taskbarOpacity": taskbar.opacity,
             "taskbarFormat": taskbar.format,
             // The values it was last given, in its format: a list per

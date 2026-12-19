@@ -41,7 +41,7 @@
     "done": "已删除服务 {name}。",
     "pending": "已将服务 {name} 标记为删除，该服务停止且不再被其他程序使用后由 Windows 移除。",
     "error": {
-      "accessDenied": "没有权限删除服务 {name}。请在设置中启用特权服务，或以管理员身份运行 Argus；受保护的服务仍可能无法删除。",
+      "accessDenied": "没有权限删除服务 {name}。请在设置中启用特权服务，或以管理员身份运行 Argus。",
       "notFound": "找不到服务 {name}。",
       "refused": "不能删除服务 {name}。",
       "serviceOutdated": "没有权限删除服务 {name}。特权服务版本不兼容，请更新服务后重试。",
@@ -82,10 +82,8 @@
     "startType": "无法更改服务 {name} 的启动类型：{error}"
   },
   "cause": {
-    "accessDenied": "没有权限。可在设置中启用特权服务，或以管理员身份运行 Argus。",
     "notFound": "未找到该服务。",
     "refused": "Argus 不允许对该服务执行此操作。",
-    "serviceOutdated": "访问被拒绝。特权服务版本不兼容，请更新服务后重试。",
     "accessDeniedPrivileged": "Windows 拒绝了此操作。该服务可能受系统或安全软件保护。"
   }
 }

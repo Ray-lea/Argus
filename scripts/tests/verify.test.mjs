@@ -32,6 +32,8 @@ test("locale texts are linted, checked for translations, and seen on every page"
   assert.deepEqual(names(result), ["biome", "translations", "development build", "step files"]);
   assert.deepEqual(find(result, "step files").args, ["scripts/ui-steps.mjs", "localization"]);
   assert.deepEqual(names(plan(["locales/zh-CN/app.json"], { ui: false })), ["biome", "translations"]);
+  assert.deepEqual(names(plan(["resources/terminology.json"], { ui: false })), ["biome", "translations"]);
+  assert.deepEqual(names(plan(["website/src/locales/de.json"], { ui: false })), ["translations", "website"]);
 });
 
 test("a script or scenario gets a syntax check and the script tests", () => {
@@ -113,10 +115,10 @@ test("a frontend file runs its step files; one no rule names runs localization",
   assert.deepEqual(stepFilesFor("resources/desktop.json"), ["onboarding-steps"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/dialogs/frame.rs"), ["localization"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/charts/sprites.rs"), ["performance-menus", "cpu-cores", "gpu-low-power", "desk-live"]);
-  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/pages/performance/cpu.rs"), ["performance-menus", "cpu-cores", "device-order", "gpu-low-power"]);
+  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/pages/performance/cpu.rs"), ["performance-menus", "cpu-cores", "device-order", "device-drag-scroll", "gpu-low-power"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/state.rs"), ["localization", "status-rate", "nav-icons", "window-picker"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/command_backend.rs"), ["localization", "process-order-held", "nav-icons"]);
-  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/flip.rs"), ["device-order", "monitor-order", "column-drag"]);
+  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/flip.rs"), ["device-order", "device-drag-scroll", "monitor-order", "column-drag"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/test_control/memory.rs"), ["localization"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/shell.rs"), ["tray-flyouts", "tray-reopen", "tray-page", "tray-icon"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/shell/foreground.rs"), ["tray-flyouts", "tray-reopen", "tray-page", "tray-icon"]);
@@ -127,6 +129,13 @@ test("a frontend file runs its step files; one no rule names runs localization",
   assert.deepEqual(stepFilesFor("src-gpui/src/shell/desk/hover.rs"), ["desk-detail"]);
   assert(stepFilesFor("src-gpui/src/shell/desk.rs").includes("desk-looks"));
   assert(stepFilesFor("src-gpui/src/shell/desk.rs").includes("desk-detail"));
+  assert(stepFilesFor("src-gpui/src/shell/taskbar/parts.rs").includes("taskbar-overflow"));
+  assert(stepFilesFor("src-gpui/src/shell/taskbar/input.rs").includes("taskbar-detail"));
+  assert(stepFilesFor("src-gpui/src/shell/taskbar/flags.rs").includes("monitors"));
+  assert(stepFilesFor("src-gpui/src/shell/taskbar_draw/masks.rs").includes("taskbar-format"));
+  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/pages/components/color_picker.rs"), ["monitors", "desk-looks", "taskbar-font"]);
+  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/sensor_hint.rs"), ["cpu-cores", "sensor-metrics", "taskbar-detail", "taskbar-format"]);
+  assert.deepEqual(stepFilesFor("crates/argus-view-logic/src/sensor_gap.rs"), ["cpu-cores", "sensor-metrics", "taskbar-detail", "taskbar-format"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/errors.rs"), ["service-damaged", "criticality-unknown", "file-lock-layout", "error-help"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/disk_reads.rs"), ["disk-details-held"]);
   assert.deepEqual(stepFilesFor("crates/argus-app/src/read_marker.rs"), ["disk-details-held"]);

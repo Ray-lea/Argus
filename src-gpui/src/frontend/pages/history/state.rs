@@ -447,6 +447,8 @@ pub(in crate::frontend) struct HistoryState {
     pub(super) restored: bool,
     /// Theme and language the readings' names and colours were made for.
     pub(super) catalogue_key: (bool, u8),
+    /// The sampler shares each adapter's immutable info across snapshots.
+    pub(super) catalogue_gpus: Vec<std::sync::Arc<argus_core::hardware::GpuInfo>>,
     /// When each query was last sent, and what the table's answer is for.
     pub(super) channels_asked: Option<Instant>,
     pub(super) range_asked: Option<Instant>,
@@ -633,6 +635,53 @@ impl Kinds {
 }
 
 impl HistoryState {
+    pub(in crate::frontend) fn retained(&self) -> [argus_core::diagnostics::memory::Estimate; 2] {
+        use argus_core::diagnostics::memory::Estimate;
+        let mut series = Estimate::default();
+        for p in self
+            .points
+            .iter()
+            .chain(&self.previous)
+            .chain(&self.overview)
+            .chain(&self.stash)
+        {
+            series += Estimate::vector(&p.ts);
+            series.bytes += Estimate::vector(&p.span).bytes
+                + Estimate::vector(&p.frame).bytes
+                + Estimate::vector(&p.peak).bytes
+                + Estimate::vector(&p.gaps).bytes
+                + Estimate::map(&p.columns).bytes;
+            for column in p.columns.values() {
+                series.bytes += Estimate::vector(&column.mean).bytes
+                    + Estimate::vector(&column.low).bytes
+                    + Estimate::vector(&column.high).bytes;
+            }
+        }
+        let mut rows = Estimate::default();
+        if let Some(frame) = self.frame.get() {
+            rows += Estimate::vector(&frame.processes);
+        }
+        if let Some(cache) = &self.table_cache {
+            rows += cache.retained();
+        }
+        for table in self
+            .table
+            .iter()
+            .chain(&self.trends)
+            .chain(self.curves.values().map(|c| &c.table))
+        {
+            let list = &table.processes;
+            rows += Estimate::vector(list);
+            let bytes: usize = list
+                .iter()
+                .take(16)
+                .map(|p| p.name.capacity() + Estimate::vector(&p.trend).bytes)
+                .sum();
+            rows.bytes += bytes * list.len() / list.len().clamp(1, 16);
+        }
+        [series, rows]
+    }
+
     pub(super) fn request_tip(
         &mut self,
         point: (i64, i64),
@@ -715,6 +764,7 @@ impl Default for HistoryState {
             range_name: None,
             restored: false,
             catalogue_key: (false, u8::MAX),
+            catalogue_gpus: Vec::new(),
             channels_asked: None,
             range_asked: None,
             points_asked: None,

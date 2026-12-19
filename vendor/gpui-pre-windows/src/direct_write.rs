@@ -60,7 +60,6 @@ struct DirectWriteComponents {
     text_renderer: TextRendererWrapper,
     system_ui_font_name: SharedString,
     system_subpixel_rendering: bool,
-    grayscale_weights: [u16; 3],
 }
 
 impl Drop for DirectWriteComponents {
@@ -98,16 +97,6 @@ impl DirectWriteTextSystem {
 
         let system_subpixel_rendering = get_system_subpixel_rendering();
         let system_ui_font_name = get_system_ui_font_name();
-        // Luminance in stripe order, in units of 1/256. An unspecified order
-        // gets a symmetric filter with the same emphasis on the center.
-        let geometry = unsafe { factory.CreateRenderingParams() }
-            .map(|params| unsafe { params.GetPixelGeometry() })
-            .unwrap_or(DWRITE_PIXEL_GEOMETRY_FLAT);
-        let grayscale_weights = match geometry {
-            DWRITE_PIXEL_GEOMETRY_RGB => [54, 183, 19],
-            DWRITE_PIXEL_GEOMETRY_BGR => [19, 183, 54],
-            _ => [37, 182, 37],
-        };
         let components = DirectWriteComponents {
             locale,
             factory,
@@ -116,7 +105,6 @@ impl DirectWriteTextSystem {
             text_renderer,
             system_ui_font_name,
             system_subpixel_rendering,
-            grayscale_weights,
         };
 
         let system_font_collection = unsafe {
@@ -817,11 +805,10 @@ impl DirectWriteState {
         params: &RenderGlyphParams,
     ) -> Result<(IDWriteGlyphRunAnalysis, DWRITE_TEXTURE_TYPE)> {
         let (rendering_mode, grid_fit_mode) = self.rendering_mode(params)?;
-        // Argus patch: sample the three LCD positions even for translucent
-        // windows. Their atlas stores a single neutral coverage value for
-        // normal alpha blending.
+        // Argus patch: an aliased rendering mode has one sample for a pixel,
+        // also where the glyph is blended by colour channel.
         let (antialias_mode, texture_type) =
-            if !params.is_emoji && rendering_mode != DWRITE_RENDERING_MODE1_ALIASED {
+            if params.subpixel_rendering && rendering_mode != DWRITE_RENDERING_MODE1_ALIASED {
                 (
                     DWRITE_TEXT_ANTIALIAS_MODE_CLEARTYPE,
                     DWRITE_TEXTURE_CLEARTYPE_3x1,
@@ -1025,16 +1012,6 @@ impl DirectWriteState {
                 };
                 bitmap_data[i * 4..i * 4 + 4].copy_from_slice(&[r, g, b, 0]);
             }
-        } else if lcd {
-            let [wr, wg, wb] = components.grayscale_weights;
-            for i in 0..pixel_count {
-                let src = i * 3;
-                let coverage = wr * u16::from(bitmap_data[src])
-                    + wg * u16::from(bitmap_data[src + 1])
-                    + wb * u16::from(bitmap_data[src + 2]);
-                bitmap_data[i] = ((coverage + 128) >> 8) as u8;
-            }
-            bitmap_data.truncate(pixel_count);
         }
 
         Ok(bitmap_data)

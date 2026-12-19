@@ -28,8 +28,8 @@ pub enum Device {
 }
 
 impl Device {
-    /// The card a reading opens: its device's. A battery's charge and the
-    /// time since Windows started have none.
+    /// The card a reading opens: its device's. A battery's charge, a
+    /// motherboard fan and the time since Windows started have none.
     pub fn of(metric: Metric) -> Option<Self> {
         Some(match metric {
             Metric::Cpu
@@ -38,16 +38,20 @@ impl Device {
             | Metric::CpuPower
             | Metric::EcFan1
             | Metric::EcFan2 => Self::Cpu,
-            Metric::Memory | Metric::MemoryUsed => Self::Memory,
+            Metric::Memory | Metric::MemoryUsed | Metric::MemoryTemperature => Self::Memory,
             Metric::Gpu
             | Metric::GpuTemperature
+            | Metric::GpuHotspot
+            | Metric::GpuMemoryTemperature
             | Metric::GpuMemory
             | Metric::GpuClock
             | Metric::GpuPower
             | Metric::GpuFan => Self::Gpu,
             Metric::Disk | Metric::DiskActive | Metric::DiskTemperature => Self::Disk,
             Metric::Network => Self::Network,
-            Metric::Battery | Metric::BatteryPower | Metric::Uptime => return None,
+            Metric::BoardFan | Metric::Battery | Metric::BatteryPower | Metric::Uptime => {
+                return None;
+            }
         })
     }
 
@@ -153,17 +157,26 @@ pub struct Busiest {
     /// No process tells what it takes (a disk's, without per-process
     /// counters).
     pub unknown: bool,
+    /// The figures are dedicated GPU memory in bytes, not the engines'
+    /// share: the card of the GPU memory reading (issue #525).
+    pub memory: bool,
 }
 
 /// The `count` applications using `reading`'s device the most in
 /// `snapshot` (`busiest`): of a GPU, only its own engines, none of one no
-/// longer there; of the network, unknown without per-process counters.
+/// longer there; of the GPU memory reading, by dedicated GPU memory; of the
+/// network, unknown without per-process counters.
 pub fn busiest_of(snapshot: &Snapshot, reading: &Reading, device: Device, count: usize) -> Busiest {
     match device {
         Device::Network if !snapshot.process_network => Busiest {
             unknown: true,
             ..Busiest::default()
         },
+        // A process's dedicated memory is its total over every adapter:
+        // Windows does not split it by GPU.
+        Device::Gpu if reading.metric == Metric::GpuMemory => {
+            gpu_memory_busiest(&snapshot.processes, count)
+        }
         Device::Gpu => {
             let gpus = &snapshot.hardware.gpus;
             let place = match &reading.device {
@@ -202,6 +215,31 @@ pub fn busiest(processes: &[ProcessRow], device: Device, count: usize) -> Busies
     if device == Device::Gpu {
         return gpu_busiest(processes, None, count);
     }
+    ranked(processes, |p| device.figures(p), device.most(), count)
+}
+
+/// The `count` applications among `processes` holding the most dedicated
+/// GPU memory, in bytes.
+pub fn gpu_memory_busiest(processes: &[ProcessRow], count: usize) -> Busiest {
+    Busiest {
+        memory: true,
+        ..ranked(
+            processes,
+            |p| p.gpu_dedicated.map(|bytes| [bytes as f64, 0.]),
+            None,
+            count,
+        )
+    }
+}
+
+/// The `count` applications whose processes' `figures` add up the most,
+/// each capped at `most`.
+fn ranked(
+    processes: &[ProcessRow],
+    figures_of: impl Fn(&ProcessRow) -> Option<[f64; 2]>,
+    most: Option<f64>,
+    count: usize,
+) -> Busiest {
     struct Group<'a> {
         figures: [f64; 2],
         processes: usize,
@@ -217,7 +255,7 @@ pub fn busiest(processes: &[ProcessRow], device: Device, count: usize) -> Busies
     let mut groups: HashMap<String, Group> = HashMap::new();
     let keys = model::AppKeys::of(processes);
     for (index, p) in processes.iter().enumerate().filter(|(_, p)| p.pid > 0) {
-        let figures = device.figures(p);
+        let figures = figures_of(p);
         known |= figures.is_some();
         let figures = figures.unwrap_or_default();
         let total = figures[0] + figures[1];
@@ -269,7 +307,7 @@ pub fn busiest(processes: &[ProcessRow], device: Device, count: usize) -> Busies
         .iter()
         .map(|(key, group)| {
             let p = group.top;
-            let figures = match device.most() {
+            let figures = match most {
                 Some(most) => [group.figures[0].min(most), group.figures[1]],
                 None => group.figures,
             };
@@ -304,7 +342,7 @@ pub fn busiest(processes: &[ProcessRow], device: Device, count: usize) -> Busies
                 ],
             })
         })
-        .map(|rest| match device.most() {
+        .map(|rest| match most {
             Some(most) => Rest {
                 figures: [rest.figures[0].min(most), rest.figures[1]],
                 ..rest
@@ -315,6 +353,7 @@ pub fn busiest(processes: &[ProcessRow], device: Device, count: usize) -> Busies
         apps,
         rest,
         unknown: false,
+        memory: false,
     }
 }
 
@@ -436,6 +475,7 @@ fn gpu_busiest(processes: &[ProcessRow], adapter: Option<&Adapter>, count: usize
             .collect(),
         rest,
         unknown: false,
+        memory: false,
     }
 }
 
@@ -935,6 +975,38 @@ mod tests {
         assert_eq!(rank(&snapshot), Busiest::default());
         snapshot.processes.clear();
         assert_eq!(rank(&snapshot), Busiest::default());
+    }
+
+    #[test]
+    fn the_gpu_memory_card_ranks_by_dedicated_memory() {
+        const MIB: u64 = 1 << 20;
+        let snapshot = Snapshot {
+            processes: processes(&[
+                // Busy engines, little memory.
+                process(
+                    1,
+                    r"C:\Apps\game.exe",
+                    json!({"gpu": 90., "gpuDedicated": 100 * MIB}),
+                ),
+                process(
+                    2,
+                    r"C:\Apps\model.exe",
+                    json!({"gpu": 0., "gpuDedicated": 600 * MIB}),
+                ),
+                process(3, r"C:\Apps\worker.exe", json!({"gpuDedicated": 400 * MIB})),
+                process(4, r"C:\Apps\idle.exe", json!({})),
+            ]),
+            ..Snapshot::default()
+        };
+        let ranked = busiest_of(&snapshot, &Reading::from(Metric::GpuMemory), Device::Gpu, 1);
+        assert!(ranked.memory);
+        assert_eq!((ranked.apps[0].pid, ranked.apps[0].count), (2, 1));
+        assert_eq!(ranked.apps[0].figures, [(600 * MIB) as f64, 0.]);
+        assert_eq!(ranked.apps[0].engine, None);
+        let rest = ranked.rest.unwrap();
+        assert_eq!((rest.count, rest.figures[0]), (2, (500 * MIB) as f64));
+        // The utilization reading of the same GPU keeps its engines' order.
+        assert!(!busiest_of(&snapshot, &Reading::from(Metric::Gpu), Device::Gpu, 1).memory);
     }
 
     #[test]

@@ -63,8 +63,7 @@
       "error": "Couldn't change the startup setting: {error}"
     },
     "startPage": {
-      "title": "Default page",
-      "desc": "The page shown when the window first opens after Argus starts."
+      "title": "Default page"
     },
     "trayPage": {
       "title": "Reopen from tray",
@@ -110,7 +109,7 @@
     "copyDetails": "Copy the details of the selection",
     "endTable": "Processes: end the selection, with confirmation",
     "endDirect": "Processes: end the selection without confirmation",
-    "clear": "Clear selection; clear the process search first if one is active.",
+    "clear": "Clear selection; clear the process search first if one is active. With nothing to clear, minimize the window to the taskbar.",
     "scrollSideways": "With the pointer over a list, scroll sideways to the other columns",
     "history": "When the history chart has focus",
     "time": "Select the previous / next point in time",
@@ -152,7 +151,6 @@
   },
   "hotkey": {
     "title": "Show or hide Argus",
-    "desc": "Works in most programs.",
     "help": "Press and release a key combination to save it. Esc cancels; Backspace turns the shortcut off.",
     "recording": "Press a new key combination…",
     "change": "Change",
@@ -217,17 +215,18 @@
     "incompatible": "Click Update service to install the version that matches Argus; Argus then connects to it.",
     "install": {
       "title": "Enable the privileged service?",
-      "body": "Once it's installed, the current Windows account can use the background service, without asking for permission again, to:\n· end, suspend or resume processes of any user (except critical system processes) and set their priority, I/O priority, memory priority and efficiency mode;\n· start, stop and delete any Windows service and change its startup type, including services of security software and Windows Update;\n· close any IPv4 TCP connection, and see every process's file locks, network traffic, and disk reads and writes;\n· query disk identity, SMART attributes, and health logs using fixed read-only commands;\n· read CPU sensor data and motherboard fan speeds through fixed modules when PawnIO is installed.\n\nOther programs running as a standard user under this account can use these operations too, which effectively gives the account some administrator rights. Install it only on an account that you use yourself. The service starts with Windows. Installing requires administrator permission; the service can be uninstalled in Settings later.",
+      "body": "The background service starts with Windows and lets the current Windows account, without asking for permission again:\n· end, suspend or resume processes of any user (except critical system processes) and change their priority, CPU cores and efficiency mode;\n· start, stop and delete any Windows service and change its startup type, including services of security software and Windows Update;\n· close any IPv4 TCP connection, and see every process's file locks, network traffic, and disk reads and writes;\n· query disk SMART and kernel sensor data, read-only.\n\nOther programs under this account can also call the service, effectively granting partial administrator rights. Install it only on a personal account. Installation requires administrator permission and can be uninstalled anytime in Settings.",
       "action": "Install and enable"
     },
     "uninstall": {
       "title": "Uninstall the privileged service?",
-      "body": "Windows Task Manager is restored first, then the background service is stopped and removed. Actions on system processes and services are then limited by Argus's current permissions. Uninstalling requires administrator permission.",
-      "bodyNative": "The background service is stopped and removed. Actions on system processes and services are then limited by Argus's current permissions. Uninstalling requires administrator permission.",
-      "bodyOther": "The background service is stopped and removed. The configuration another program made for Task Manager entry points stays unchanged. Actions on system processes and services are then limited by Argus's current permissions. Uninstalling requires administrator permission.",
-      "bodyUnknown": "If Argus has replaced Task Manager, Windows Task Manager is restored first, then the background service is stopped and removed. Actions on system processes and services are then limited by Argus's current permissions. Uninstalling requires administrator permission.",
+      "body": "{lead} Actions on system processes and services are then limited by Argus's current permissions. Uninstalling requires administrator permission.",
       "confirm": "Uninstall service",
-      "action": "Uninstall"
+      "action": "Uninstall",
+      "leadRestore": "Windows Task Manager is restored first, then the background service is stopped and removed.",
+      "leadNative": "The background service is stopped and removed.",
+      "leadOther": "The background service is stopped and removed; another program's Task Manager configuration stays unchanged.",
+      "leadUnknown": "If Argus has replaced Task Manager, Windows Task Manager is restored first, then the background service is stopped and removed."
     },
     "start": "Start service",
     "update": "Update service",
@@ -243,7 +242,7 @@
     "deletePending": "The service has been uninstalled. Windows finishes removing it once programs that show the service, such as the Services console, are closed; refresh the status to check. Restarting Windows also completes the removal.",
     "repair": {
       "title": "Repair the privileged service?",
-      "body": "The authorization record is lost, so the account that the service was authorized for can't be confirmed. Repairing reinstalls the service files and authorizes the service for the current Windows account; an enabled Task Manager replacement is first restored to Windows Task Manager.",
+      "body": "The authorization record is missing, so the previously authorized account cannot be verified. Repair reinstalls the service files and authorizes the current Windows account (other programs under this account can call it too; proceed only on a personal account). Any active Task Manager replacement is restored first. Requires administrator permission.",
       "confirm": "Repair and enable",
       "action": "Repair service"
     }
@@ -311,15 +310,15 @@
   "data": {
     "intervalDesc": "Shorter intervals give finer charts but make Argus itself use more resources.",
     "minimized": {
-      "title": "Refresh rate while minimized",
-      "desc": "Longer intervals cost less in the background, but rules can take up to one interval to apply to newly started programs, and above 5 seconds history is recorded more sparsely. While the desktop or taskbar monitor is shown, sampling follows the refresh rate."
+      "title": "Refresh rate while minimized"
     },
     "tray": {
-      "title": "Refresh rate in the tray",
-      "desc": "Longer intervals cost less in the background, but rules can take up to one interval to apply to newly started programs, and above 5 seconds history is recorded more sparsely. While the desktop or taskbar monitor is shown, sampling follows the refresh rate."
+      "title": "Refresh rate in the tray"
     },
     "background": {
-      "error": "Couldn't save the refresh rate: {error}"
+      "error": "Couldn't save the refresh rate: {error}",
+      "desc": "Longer intervals reduce background overhead, while rules for new processes and history sampling slow down accordingly.",
+      "fastHint": "Intervals shorter than 5 seconds increase background CPU usage and power draw."
     },
     "releaseHidden": {
       "title": "Free memory when hidden",
@@ -485,8 +484,8 @@
         "other": "Applied to {count} processes"
       },
       "denied": {
-        "one": "Access denied for {count} process; enable the privileged service, though protected processes may still be restricted",
-        "other": "Access denied for {count} processes; enable the privileged service, though protected processes may still be restricted"
+        "one": "{count} process denied access; turn on the privileged service",
+        "other": "{count} processes denied access; turn on the privileged service"
       },
       "failed": {
         "one": "Couldn't apply to {count} process; check the privileged service status, then save the rules again",
@@ -514,7 +513,6 @@
     "current": "Current version {version} · {build}",
     "detail": {
       "ready": "Installing requires administrator permission. Argus exits during the installation and restarts when it's done.",
-      "portable": "The portable version doesn't update automatically. Download the new version from the release page.",
       "downloaded": "Downloaded {received} from {source}.",
       "downloadedOf": "Downloaded {received} of {total} from {source}.",
       "checked": "Last checked: {time}.",
@@ -597,6 +595,7 @@
     },
     "community": {
       "title": "Feedback and community",
+      "groupTitle": "QQ group (Chinese)",
       "desc": "Join the QQ group {group} to report problems, suggest features or share experiences with other users (in Chinese).",
       "join": "Join QQ group",
       "copy": "Copy group number",
@@ -616,7 +615,6 @@
     },
     "notices": {
       "title": "Third-party components",
-      "desc": "Open-source components included in Argus, with their licenses and copyright notices.",
       "view": "View notices",
       "dialog": "Third-party notices"
     },
@@ -651,19 +649,26 @@
       "paused": "Sampling paused",
       "sensorReadings": "Sensor state in snapshot",
       "row": "{name}: {value}"
+    },
+    "discord": {
+      "title": "Official Discord server",
+      "join": "Join server",
+      "link": "Discord invite link"
     }
   },
   "sensors": {
     "title": "Kernel sensors",
-    "desc": "Reads the CPU temperature, per-core clocks and voltages, power limits and motherboard fan speeds. Enable the privileged service first. Installing, updating or starting the PawnIO driver requires administrator permission. Turning this off stops Argus's kernel sensor collection and leaves the driver installed.",
+    "desc": "Reads CPU temperature, per-core clocks and voltage, power limits and motherboard fan speeds (requires the PawnIO driver; turning off keeps the driver installed).",
     "off": "Off; Windows sensors remain available.",
     "resume": "PawnIO setup is incomplete. Other apps may also lose sensor readings. After restarting Windows, turn on kernel sensors again.",
     "driver": "PawnIO website",
+    "repair": "Repair driver",
     "preparing": "Preparing the driver. Complete the administrator prompt if shown; the first installation downloads a package.",
-    "needService": "Install the privileged service first, then turn this on."
+    "needService": "Install the privileged service first, then turn this on.",
+    "driverUnavailable": "PawnIO driver unavailable or inaccessible. Click “Repair driver” to recheck, reinstall, or start it.",
+    "moduleRejected": "PawnIO rejected the sensor module. Click “Repair driver” to check or update the official driver."
   },
   "administrator": {
-    "development": "Persistent administrator authorization is unavailable with development hot reload. Use a release build.",
     "title": "Run as administrator",
     "allow": "Allow running as administrator",
     "desc": "Authorize once to run Argus as administrator from sign-in, shortcuts, and Task Manager entry points.",
@@ -674,8 +679,7 @@
     "currentAdmin": "Current process: administrator",
     "currentStandard": "Current process: standard permissions",
     "restart": "Argus restarts after switching, keeping settings and history.",
-    "afterOnboarding": "Continue setup after authorizing. Argus restarts with the selected permissions when setup finishes.",
-    "standardAccount": "This account has no administrator identity, so automatic administrator startup is unavailable. The privileged service can perform supported administrative actions."
+    "afterOnboarding": "Continue setup after authorizing. Argus restarts with the selected permissions when setup finishes."
   },
   "appearance": {
     "scaleTitle": "Interface scale",
@@ -737,9 +741,7 @@
     }
   },
   "fonts": {
-    "interfaceDesc": "Choose the font for interface text. It takes effect when you click Apply.",
     "monoDesc": "Choose the font for paths, command lines and network addresses. Only monospaced fonts are listed.",
-    "taskbarDesc": "Choose the font for the taskbar monitor's text. It takes effect when you click Apply.",
     "search": "Search fonts",
     "loading": "Reading installed fonts…",
     "noMatch": "No matching fonts",
@@ -761,7 +763,7 @@
   "transfer": {
     "title": "Configuration file",
     "desc": "Export settings and interface preferences to a file to import on another computer or after reinstalling. Argus restarts after importing.",
-    "excluded": "Excludes recorded history, startup at sign-in, running as administrator, kernel sensors, AI access, the history folder, hardware acceleration and graphics adapter selection, and the on-screen positions of the window and desktop monitor.",
+    "excluded": "Excludes history and machine-specific items (startup at sign-in, permissions, AI access, GPU, folders and window positions).",
     "export": "Export…",
     "import": "Import…",
     "filter": "Argus configuration",
@@ -782,5 +784,8 @@
       "apply": "Could not import configuration: {error}",
       "restart": "Configuration imported, but Argus could not restart: {error}"
     }
+  },
+  "confirmEnd": {
+    "title": "Confirm before ending a task"
   }
 }

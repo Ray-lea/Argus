@@ -58,9 +58,7 @@
   "close": {
     "failed": "Couldn't close the connection {local} → {remote}. {error}",
     "error": {
-      "accessDenied": "Access denied. Turn on the privileged service in Settings, or run Argus as administrator.",
-      "accessDeniedPrivileged": "Windows denied the operation, even with administrator rights.",
-      "serviceOutdated": "Access denied. The privileged service version is incompatible; update the service and try again."
+      "accessDeniedPrivileged": "Windows denied the operation, even with administrator rights."
     }
   }
 }

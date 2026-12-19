@@ -38,7 +38,7 @@ pub const BANDED: i64 = 10 * SECOND;
 pub const STEP_CORNER: f32 = 2.5;
 /// The widest spacing of readings recorded while running: the slowest background
 /// refresh plus a frame. Points further apart than this break the line.
-const MAX_CADENCE: i64 = 35 * SECOND;
+const MAX_CADENCE: i64 = argus_core::history::MAX_CADENCE_MS;
 
 /// The bucket for a window of `span` drawn `width` pixels wide.
 pub fn bucket_for(span: i64, width: f32) -> i64 {

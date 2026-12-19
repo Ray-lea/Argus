@@ -19,28 +19,14 @@
   "pageTitle": "{page} (Ctrl+{key})",
   "elevation": {
     "admin": "Administrator",
-    "adminHint": "Argus is running as administrator and can view and end almost every process",
     "service": "Privileged service",
-    "serviceHint": "Argus runs as a standard user; the privileged service carries out what needs administrator rights",
-    "standard": "Standard user",
-    "standardHint": "Some system processes need administrator rights to read or end"
+    "standard": "Standard user"
   },
   "interval": {
     "label": "Refresh rate",
     "option": "Every {seconds} s"
   },
   "background": {
-    "confirm": {
-      "minimized": {
-        "title": "Refresh more often while minimized?",
-        "body": "While its window is minimized, Argus will sample every process and sensor every {seconds} s. Intervals under 5 seconds noticeably increase CPU use and power draw, especially on battery. History and rules work fine at the default 5 seconds."
-      },
-      "tray": {
-        "title": "Refresh more often in the tray?",
-        "body": "While hidden in the tray, Argus will sample every process and sensor every {seconds} s. Intervals under 5 seconds noticeably increase CPU use and power draw, especially on battery. History and rules work fine at the default 5 seconds."
-      },
-      "accept": "Use {seconds} s anyway"
-    },
     "notice": {
       "minimized": "While the window was minimized, Argus refreshed every {to} s instead of every {from} s to save resources.",
       "tray": "While Argus was in the tray, it refreshed every {to} s instead of every {from} s to save resources.",
@@ -118,7 +104,7 @@
   },
   "portable": {
     "title": "This is the portable version",
-    "body": "It has no in-app updates, no Start menu shortcut or uninstall entry, and doesn't update the privileged service or Task Manager replacement along with Argus. The installed version is recommended for everyday use; current settings and history are kept.",
+    "body": "The portable build has no in-app updates, no Start menu shortcut or uninstall entry, and doesn't update the service automatically. The installed version is recommended for daily use (your settings and history are preserved).",
     "website": "Download from the website",
     "github": "Download from GitHub"
   },

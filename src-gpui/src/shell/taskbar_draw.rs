@@ -124,6 +124,12 @@ impl Colors {
     fn paint(&self, paint: Paint) -> Rgb {
         match paint {
             Paint::Ink => self.ink,
+            Paint::Monochrome => hex(if self.light { 0x000000 } else { 0xffffff }),
+            Paint::Custom([r, g, b]) => [
+                f32::from(r) / 255.,
+                f32::from(g) / 255.,
+                f32::from(b) / 255.,
+            ],
             Paint::High => self.high,
             Paint::Critical => self.critical,
             Paint::Tone(tone) => self.tone(tone),
@@ -463,7 +469,7 @@ pub(crate) fn text_image(text: &str, family: &str, size: f32, color: Rgb) -> Opt
                 if painters.len() >= 2 {
                     painters.remove(0);
                 }
-                painters.push(Painter::new(size.round() as i32, &chosen)?);
+                painters.push(Painter::new(size.round() as i32, &chosen, 0)?);
                 painters.len() - 1
             }
         };
@@ -489,12 +495,10 @@ pub(crate) struct Painter {
     typography: IDWriteTypography,
     /// The capitals' height per pixel of size.
     cap: f32,
-    value_weight: f32,
+    pub font_weight: u16,
     /// The display's alpha correction, as the interface applies it.
     gamma: [f32; 4],
     contrast: f32,
-    /// How the three samples of a pixel make one coverage.
-    weights: [u16; 3],
     /// The labels' size it was made for.
     pub font: i32,
     /// The family it was asked for (`TaskbarMonitor::font`), whether or not
@@ -506,20 +510,11 @@ impl Painter {
     /// A painter for labels `font` pixels high, set in the family `chosen`
     /// when the system has it and it can show the readings, else in the
     /// default (`FAMILIES`).
-    pub fn new(font: i32, chosen: &str) -> Option<Self> {
-        Self::with_weight(font, chosen, VALUE_WEIGHT)
-    }
-
-    fn with_weight(font: i32, chosen: &str, value_weight: f32) -> Option<Self> {
+    pub fn new(font: i32, chosen: &str, font_weight: u16) -> Option<Self> {
         unsafe {
             let factory: IDWriteFactory3 = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED).ok()?;
             let params: IDWriteRenderingParams1 =
                 factory.CreateRenderingParams().ok()?.cast().ok()?;
-            let weights = match params.GetPixelGeometry() {
-                DWRITE_PIXEL_GEOMETRY_RGB => [54, 183, 19],
-                DWRITE_PIXEL_GEOMETRY_BGR => [19, 183, 54],
-                _ => [37, 182, 37],
-            };
             let chosen = argus_core::monitors::font_family(chosen);
             let read = |fresh: bool| {
                 let mut collection = None;
@@ -580,10 +575,9 @@ impl Painter {
                 masks: RefCell::default(),
                 typography,
                 cap: f32::from(metrics.capHeight) / f32::from(metrics.designUnitsPerEm.max(1)),
-                value_weight,
+                font_weight,
                 gamma: gpui_kit::gpui::get_gamma_correction_ratios(params.GetGamma()),
                 contrast: params.GetGrayscaleEnhancedContrast(),
-                weights,
                 factory,
                 font,
                 chosen: chosen.unwrap_or_default(),
@@ -598,10 +592,10 @@ impl Painter {
         if let Some(format) = self.formats.borrow().get(&(size.to_bits(), value)) {
             return Some(format.clone());
         }
-        let weight = if value {
-            self.value_weight
-        } else {
-            NAME_WEIGHT
+        let weight = match self.font_weight {
+            0 if value => VALUE_WEIGHT,
+            0 => NAME_WEIGHT,
+            weight => f32::from(weight),
         };
         let format = unsafe {
             let format = self
@@ -929,8 +923,8 @@ struct Target<'a> {
 }
 
 impl Target<'_> {
-    /// Rasterizes a run of glyphs as the interface does: sampled three
-    /// times per pixel across, averaged into one coverage, and corrected.
+    /// Rasterizes a run of glyphs as the interface does on a translucent
+    /// window: DirectWrite's grayscale coverage, corrected when painted.
     fn glyphs(&mut self, run: &DWRITE_GLYPH_RUN, x: f32) -> windows::core::Result<()> {
         let Some(face) = run.fontFace.as_ref() else {
             return Ok(());
@@ -958,19 +952,6 @@ impl Target<'_> {
         if mode == DWRITE_RENDERING_MODE1_OUTLINE {
             mode = DWRITE_RENDERING_MODE1_NATURAL_SYMMETRIC;
         }
-        let (antialias, texture, stride) = if mode == DWRITE_RENDERING_MODE1_ALIASED {
-            (
-                DWRITE_TEXT_ANTIALIAS_MODE_GRAYSCALE,
-                DWRITE_TEXTURE_ALIASED_1x1,
-                1,
-            )
-        } else {
-            (
-                DWRITE_TEXT_ANTIALIAS_MODE_CLEARTYPE,
-                DWRITE_TEXTURE_CLEARTYPE_3x1,
-                3,
-            )
-        };
         let analysis = unsafe {
             self.painter.factory.CreateGlyphRunAnalysis(
                 run,
@@ -978,21 +959,20 @@ impl Target<'_> {
                 mode,
                 DWRITE_MEASURING_MODE_NATURAL,
                 grid,
-                antialias,
+                DWRITE_TEXT_ANTIALIAS_MODE_GRAYSCALE,
                 x,
                 self.baseline,
             )?
         };
-        let bounds = unsafe { analysis.GetAlphaTextureBounds(texture)? };
+        let bounds = unsafe { analysis.GetAlphaTextureBounds(DWRITE_TEXTURE_ALIASED_1x1)? };
         let (columns, rows) = (bounds.right - bounds.left, bounds.bottom - bounds.top);
         if columns <= 0 || rows <= 0 {
             return Ok(());
         }
         self.samples.clear();
-        self.samples.resize((columns * rows) as usize * stride, 0);
-        unsafe { analysis.CreateAlphaTexture(texture, &bounds, self.samples)? };
-        self.mask
-            .record(bounds, self.samples, stride, self.painter.weights);
+        self.samples.resize((columns * rows) as usize, 0);
+        unsafe { analysis.CreateAlphaTexture(DWRITE_TEXTURE_ALIASED_1x1, &bounds, self.samples)? };
+        self.mask.record(bounds, self.samples);
         Ok(())
     }
 }
@@ -1095,6 +1075,25 @@ mod tests {
     use argus_view_logic::heat::Level;
 
     #[test]
+    fn font_weight_applies_to_names_and_values() {
+        let Some(default) = Painter::new(16, "", 0) else {
+            return;
+        };
+        let weights = |painter: &Painter| {
+            [false, true]
+                .map(|value| unsafe { painter.format(16.0, value).unwrap().GetFontWeight().0 })
+        };
+        assert_eq!(weights(&default), [400, 500]);
+        for weight in argus_core::monitors::TASKBAR_FONT_WEIGHTS
+            .into_iter()
+            .filter(|&weight| weight != 0)
+        {
+            let painter = Painter::new(16, "", weight).unwrap();
+            assert_eq!(weights(&painter), [i32::from(weight); 2]);
+        }
+    }
+
+    #[test]
     fn joined_parts_fill_as_one_shape_with_round_corners() {
         let white = [1., 1., 1.];
         let (width, height) = (48, 24);
@@ -1155,7 +1154,7 @@ mod tests {
 
     #[test]
     fn cached_glyphs_match_fresh_text_after_layout_and_theme_changes() {
-        let Some(painter) = Painter::new(16, "") else {
+        let Some(painter) = Painter::new(16, "", 0) else {
             return;
         };
         let mut layout = lay_out(
@@ -1178,7 +1177,7 @@ mod tests {
                 layout.runs[1].size += 1;
                 layout.runs[1].value = !layout.runs[1].value;
             }
-            let fresh = Painter::new(16, "")
+            let fresh = Painter::new(16, "", painter.font_weight)
                 .unwrap()
                 .paint(&layout, light, None, 1.25);
             assert!(painter.paint(&layout, light, None, 1.25) == fresh);
@@ -1191,19 +1190,19 @@ mod tests {
     /// default.
     #[test]
     fn text_is_set_in_the_chosen_family_or_else_the_default() {
-        let Some(usual) = Painter::new(16, "") else {
+        let Some(usual) = Painter::new(16, "", 0) else {
             return;
         };
         let widths =
             |painter: &Painter| ["iiii", "MMMM"].map(|text| painter.width(text, 16, false));
         let [narrow, wide] = widths(&usual);
         assert!(narrow < wide, "{narrow} {wide}");
-        let mono = Painter::new(16, " Consolas ").unwrap();
+        let mono = Painter::new(16, " Consolas ", 0).unwrap();
         assert_eq!(mono.chosen, "Consolas");
         let [narrow, wide] = widths(&mono);
         assert_eq!(narrow, wide);
         for missing in ["Contoso Sans", "Wingdings"] {
-            let painter = Painter::new(16, missing).unwrap();
+            let painter = Painter::new(16, missing, 0).unwrap();
             assert_eq!(painter.chosen, missing);
             assert_eq!(widths(&painter), widths(&usual), "{missing}");
         }
@@ -1211,7 +1210,7 @@ mod tests {
 
     #[test]
     fn text_shows_in_its_runs_and_the_rest_keeps_a_trace_of_alpha() {
-        let Some(painter) = Painter::new(16, "") else {
+        let Some(painter) = Painter::new(16, "", 0) else {
             return;
         };
         let groups = vec![Group {
@@ -1363,7 +1362,7 @@ mod tests {
             ),
             network,
         ];
-        let painter = Painter::new(15, "").unwrap();
+        let painter = Painter::new(15, "", 0).unwrap();
         let mut strips = Vec::new();
         for (height, style) in [48, 40].into_iter().flat_map(|height| {
             [

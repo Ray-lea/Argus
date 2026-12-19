@@ -625,6 +625,26 @@ pub(super) enum Content {
 }
 
 impl Desktop {
+    pub(in crate::frontend) fn retained_cells(
+        &self,
+        cx: &App,
+    ) -> [argus_core::diagnostics::memory::Estimate; 2] {
+        use argus_core::diagnostics::memory::Estimate;
+        let mut cells = Estimate::default();
+        let mut shapes = Estimate::default();
+        for (table, _) in self.table_chrome.tables.values() {
+            let values = &table.read(cx).delegate().cell_values;
+            cells += Estimate::vector(&values.names);
+            cells.bytes += Estimate::vector(&values.columns).bytes
+                + Estimate::map(&values.prev_names_by_key).bytes;
+            for column in &values.columns {
+                cells += Estimate::vector(&column.cells);
+            }
+            shapes += values.shape_pool.retained();
+        }
+        [cells, shapes]
+    }
+
     pub(in crate::frontend) fn table_memory(&self, cx: &App) -> serde_json::Value {
         let tables = &self.table_chrome.tables;
         let (mut active, mut active_slots, mut warm, mut warm_slots) = (0, 0, 0, 0);
@@ -1079,10 +1099,10 @@ impl NativeTable {
             (Page::Processes, _) if field.kind == CellKind::ProcessText => col
                 .and_then(|c| row.column_text(c))
                 .map(|value| columns::shown(field.key, value).into_owned()),
-            (Page::Startup, "enabled") => row
-                .startup_info()?
-                .blocked
-                .map(|reason| label(&format!("startup.blocked.{reason}"))),
+            (Page::Startup, "enabled") => row.startup_info()?.blocked.map(|reason| match reason {
+                "managed" => label("startup.managed"),
+                _ => label(&format!("startup.blocked.{reason}")),
+            }),
             _ => None,
         }
     }
@@ -1092,7 +1112,27 @@ impl NativeTable {
             Page::Processes => {
                 let p = row.primary_process()?;
                 let detail = p.path.as_deref().unwrap_or(&p.name);
-                format!("{}\n{}", row.title, detail)
+                if row.member_count() == 1
+                    && let Some(units) = p
+                        .subprocess
+                        .as_deref()
+                        .map(|s| s.work_units.as_slice())
+                        .filter(|u| u.len() > 1)
+                {
+                    const MAX_TIP_UNITS: usize = 8;
+                    let mut lines: Vec<String> = units
+                        .iter()
+                        .take(MAX_TIP_UNITS)
+                        .map(|u| u.title.as_ref().to_owned())
+                        .collect();
+                    if units.len() > MAX_TIP_UNITS {
+                        lines.push(format!("+{}", units.len() - MAX_TIP_UNITS));
+                    }
+                    lines.push(detail.to_owned());
+                    lines.join("\n")
+                } else {
+                    format!("{}\n{}", row.title, detail)
+                }
             }
             Page::Services => row.title.clone(),
             Page::Startup => {
@@ -1190,7 +1230,7 @@ impl NativeTable {
             .tone(row_index)
             .map_or(p.accent, |tone| tone.color(p));
         if let Some(user) = row.user {
-            let locked = app.is_some_and(|desktop| !desktop.process.query.trim().is_empty());
+            let locked = app.is_some_and(|desktop| desktop.process.searching());
             return element
                 .pl(px(6.))
                 .gap_2()
@@ -1247,7 +1287,7 @@ impl NativeTable {
                 );
         }
         if let Some(section) = &row.section {
-            let locked = app.is_some_and(|desktop| !desktop.process.query.trim().is_empty());
+            let locked = app.is_some_and(|desktop| desktop.process.searching());
             let _ = section;
             return element
                 .pl(px(6. + inset))

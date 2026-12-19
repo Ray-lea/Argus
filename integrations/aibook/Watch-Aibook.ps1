@@ -1,4 +1,4 @@
-#Requires -Version 7.2
+﻿#Requires -Version 7.2
 <#
 .SYNOPSIS
     Publish read-only aibook 15 sensor samples for Argus. Ctrl+C to stop.
@@ -53,9 +53,12 @@ function Get-AibookPolicy {
         $state = [IO.File]::ReadAllText((Join-Path $core 'daemon_state.json')) | ConvertFrom-Json
         $updated = [datetime]::ParseExact($state.updated_at, 'yyyy-MM-dd HH:mm:ss', [cultureinfo]::InvariantCulture)
         $age = ([datetime]::Now - $updated).TotalSeconds
-        if ($age -ge 0 -and $age -lt 25 -and $state.mode -match '^[a-zA-Z0-9_]{1,48}$') {
+        # Match the Rust reader's ASCII policy names, including DC_H-EARtH.
+        if ($age -ge 0 -and $age -lt 25 -and $state.mode -is [string] -and
+            $state.mode -cmatch '\A[A-Za-z0-9_-]{1,48}\z') {
             return $state.mode
         }
+        return $null
     } catch { return $null }
 }
 

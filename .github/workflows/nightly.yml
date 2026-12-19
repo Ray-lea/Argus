@@ -109,7 +109,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # Issue timeouts, old-thread locking, conflict checks, and Monday's digest
+  # Issue timeouts, old-thread locking, and Monday's digest
   # advance on wall-clock time, so they run every night even without new commits.
   triage:
     name: Issue triage

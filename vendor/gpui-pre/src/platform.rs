@@ -1324,6 +1324,17 @@ pub trait PlatformWindow: HasWindowHandle + HasDisplayHandle {
     /// Must not invoke callbacks ([`crate::Window::set_content_zoom`]
     /// refreshes the window). Platforms without support ignore it.
     fn set_content_zoom(&self, _zoom: f32) {}
+    /// Argus patch: the colour expected behind a translucent window, `None`
+    /// (the default) when there is none to expect. With one, text is blended
+    /// by colour channel as on an opaque window, and what the window lets
+    /// through on the edges of a stroke is taken to have this colour. Must
+    /// not invoke callbacks ([`crate::Window::set_subpixel_backdrop`]
+    /// refreshes the window). Platforms without support ignore it.
+    fn set_subpixel_backdrop(&self, _color: Option<crate::Rgba>) {}
+    /// The colour last given to [`Self::set_subpixel_backdrop`].
+    fn subpixel_backdrop(&self) -> Option<crate::Rgba> {
+        None
+    }
     fn appearance(&self) -> WindowAppearance;
     fn display(&self) -> Option<Rc<dyn PlatformDisplay>>;
     fn mouse_position(&self) -> Point<Pixels>;
@@ -3032,8 +3043,7 @@ pub enum WindowAppearance {
 /// Whether the Windows host and renderer should use an opaque HWND swap chain.
 #[cfg(target_os = "windows")]
 pub fn windows_opaque_window_requested() -> bool {
-    static REQUESTED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *REQUESTED.get_or_init(|| {
+    *argus_graphics::OPAQUE_WINDOW.get_or_init(|| {
         std::env::args_os()
             .skip(1)
             .any(|arg| arg == "--opaque-window")

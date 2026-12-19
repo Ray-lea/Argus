@@ -2373,6 +2373,9 @@ impl Window {
                 handle
                     .update(&mut cx, |_, window, cx| {
                         window.active.set(active);
+                        if !active {
+                            cx.end_drag_on_deactivation(window);
+                        }
                         window.modifiers = window.platform_window.modifiers();
                         window.capslock = window.platform_window.capslock();
                         window
@@ -5617,7 +5620,7 @@ impl Window {
             } else {
                 self.next_frame.scene.insert_primitive(MonochromeSprite {
                     order: 0,
-                    animation: SpriteAnimationId::GLYPH,
+                    animation: SpriteAnimationId::NONE,
                     bounds,
                     content_mask,
                     color: color.opacity(element_opacity),
@@ -5636,7 +5639,11 @@ impl Window {
             return false;
         }
 
-        if self.platform_window.background_appearance() != WindowBackgroundAppearance::Opaque {
+        // Argus patch: a translucent window that knows the colour behind it
+        // blends by colour channel too (`Window::set_subpixel_backdrop`).
+        if self.platform_window.background_appearance() != WindowBackgroundAppearance::Opaque
+            && self.platform_window.subpixel_backdrop().is_none()
+        {
             return false;
         }
 
@@ -6583,6 +6590,7 @@ impl Window {
             PlatformInput::KeyDown(_) | PlatformInput::KeyUp(_) => event,
         };
 
+        cx.end_released_drag(&event, self);
         if let Some(any_mouse_event) = event.mouse_event() {
             self.dispatch_mouse_event(any_mouse_event, cx);
         } else if let Some(any_key_event) = event.keyboard_event() {

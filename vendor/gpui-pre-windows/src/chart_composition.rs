@@ -289,6 +289,7 @@ fn standard_sdr_window(hwnd: HWND) -> bool {
 }
 
 struct Tree {
+    _layer_count: crate::memory_stats::Layers,
     key: FrameKey,
     layers: Vec<Layer>,
     visuals: Skeleton,
@@ -1828,7 +1829,7 @@ impl DirectXRenderer {
                     tree.visuals.release_sheets(&output.bitmap.surface)?;
                 }
             }
-            comp.comp_device.Commit()?;
+            crate::ui_activity::commit(|| comp.comp_device.Commit())?;
         }
         r.backdrop_damage = suffix;
         if let Some(tree) = comp.charts.tree.take() {
@@ -1953,7 +1954,7 @@ impl DirectXRenderer {
         if comp.charts.active() || had_overlay {
             unsafe {
                 comp.comp_target.SetRoot(comp.swap_visual.as_ref())?;
-                comp.comp_device.Commit()?;
+                crate::ui_activity::commit(|| comp.comp_device.Commit())?;
             }
         }
         comp.overlay = None;
@@ -2104,7 +2105,7 @@ impl DirectXRenderer {
         }
         if changed || commit_background {
             unsafe {
-                comp.comp_device.Commit()?;
+                crate::ui_activity::commit(|| comp.comp_device.Commit())?;
             }
         }
         Ok(true)
@@ -3186,7 +3187,7 @@ impl DirectXRenderer {
             } else {
                 comp.comp_target.SetRoot(skeleton.root())?;
             }
-            dev.Commit()?;
+            crate::ui_activity::commit(|| dev.Commit())?;
         }
         resources.backdrop_damage = baked;
         if previous.is_none() {
@@ -3213,6 +3214,7 @@ impl DirectXRenderer {
         charts.flat_since = None;
         charts.admission("installed", tree_bytes, budget);
         charts.tree = Some(Tree {
+            _layer_count: crate::memory_stats::Layers::new(layers.len()),
             key,
             layers,
             visuals: skeleton,

@@ -176,6 +176,15 @@ fn cell(core: &argus_core::hardware::CpuCoreSensors, column: &Column) -> String 
 fn join(parts: Vec<Option<String>>) -> String {
     parts.into_iter().flatten().collect::<Vec<_>>().join(" · ")
 }
+fn ec_mode(mode: u8) -> String {
+    label(match mode {
+        0 => "performance.cpu.ecMode.balance",
+        1 => "performance.cpu.ecMode.performance",
+        2 => "performance.cpu.ecMode.geek",
+        3 => "performance.cpu.ecMode.quiet",
+        _ => return missing(),
+    })
+}
 /// "54 – 61 °C": two readings with a spaced dash between them, so that the
 /// figures of each end stay apart; one value when they agree.
 fn range(low: String, high: String, unit: &str) -> String {
@@ -350,7 +359,7 @@ impl Desktop {
                 );
             }
             let summary = join(vec![
-                Some(format!("{} · L{}", ec.mode_name(), ec.level)),
+                Some(format!("{} · L{}", ec_mode(ec.mode), ec.level)),
                 ec.policy.clone(),
             ]);
             let available = self.detail_width(window) - 34.;
@@ -1188,5 +1197,27 @@ impl Desktop {
             );
         }
         body.into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ec_mode, label, missing};
+
+    #[test]
+    fn ec_cooling_modes_follow_the_firmware_codes() {
+        crate::catalog::register();
+        for (code, key) in [
+            (0, "balance"),
+            (1, "performance"),
+            (2, "geek"),
+            (3, "quiet"),
+        ] {
+            assert_eq!(
+                ec_mode(code),
+                label(&format!("performance.cpu.ecMode.{key}"))
+            );
+        }
+        assert_eq!(ec_mode(4), missing());
     }
 }

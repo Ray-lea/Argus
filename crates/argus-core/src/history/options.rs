@@ -58,7 +58,7 @@ impl RecordGroups {
     pub(super) fn includes(self, key: &str) -> bool {
         match key {
             "cpuKernel" | "cpuClock" | "cpuPower" => self.cpu_extra,
-            "cpuTemp" | "cpuVoltage" => self.sensors,
+            "cpuTemp" | "cpuVoltage" | "memoryTemp" => self.sensors,
             "commitUsed" | "commitLimit" | "memCached" | "memCompressed" | "pagedPool"
             | "nonpagedPool" => self.memory_detail,
             "processes" | "threads" | "handles" => self.counts,
@@ -69,7 +69,10 @@ impl RecordGroups {
             }
             _ if key.starts_with("nic.") => self.nics,
             _ if key.starts_with("gpu.") => {
-                self.gpus && (self.sensors || !(key.ends_with(".temp") || key.ends_with(".fan")))
+                let sensor = [".temp", ".hotspot", ".memoryTemp", ".fan"]
+                    .iter()
+                    .any(|metric| key.ends_with(metric));
+                self.gpus && (self.sensors || !sensor)
             }
             _ => true,
         }

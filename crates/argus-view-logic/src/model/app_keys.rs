@@ -1,17 +1,27 @@
-//! Which row of the apps view each process goes under, as Task Manager
-//! groups them: a packaged app's processes by the app they run as (its
-//! console hosts and WebView2 included); each package's Runtime Broker and
-//! services with the package's app, when the package runs just one; another
-//! program's WebView2 by its runtime instance; any other process with its
-//! live parent when that parent has the same executable name. A program's
-//! own tree is one row (a browser and its renderers), while instances started
-//! apart are rows of their own, and so is a child of another name.
+//! Which row of the apps view each process goes under, following Windows 11
+//! Task Manager's `SemanticAggregationManager`:
+//! - Core Windows system hosts (`ProcessRow::windows_core`: `explorer.exe`,
+//!   `svchost.exe`, `services.exe`, `conhost.exe`, `WerFault.exe`, critical
+//!   and kernel processes) neither merge into a parent nor absorb children,
+//!   unless they carry a package app identity of their own.
+//! - A packaged app's processes group by the app they run as (its console
+//!   hosts and WebView2 included); each package's Runtime Broker and services
+//!   join the package's app when the package runs just one.
+//! - Any other non-`windows_core` process merges up its live parent chain
+//!   while the parent predates it, is not `windows_core`, and either shares
+//!   the same executable name or the child does not own an app entry of its
+//!   own (`!child.in_apps()`). Headless helpers, renderers and embedded
+//!   WebView2 trees fold into their host app, whereas an app with a taskbar
+//!   window launched by another program detaches into its own row.
+//! - An orphaned WebView2 tree (or one started directly by a `windows_core`
+//!   host such as `explorer.exe`) falls back to grouping by its WebView2
+//!   runtime instance.
 
 use std::collections::HashMap;
 
 use argus_core::{ProcessBirthMs, ProcessRow};
 
-use super::{identity, parent_predates};
+use super::{identity, parent_predates, same_executable_name};
 
 /// The key of each process's row, in the order of the processes given.
 #[derive(Debug, Default, Clone)]
@@ -21,11 +31,22 @@ pub struct AppKeys {
 
 impl AppKeys {
     pub fn of(processes: &[ProcessRow]) -> Self {
+        Self::of_shown(processes, |_| true)
+    }
+
+    pub(crate) fn of_shown(
+        processes: &[ProcessRow],
+        mut shown: impl FnMut(&ProcessRow) -> bool,
+    ) -> Self {
+        let visible: Vec<bool> = processes.iter().map(&mut shown).collect();
         let mut keys: Vec<Option<String>> = processes.iter().map(own_key).collect();
         // Each package's Runtime Broker has an ID the shell knows no app of:
         // it goes with the package's app, when there is only one to choose.
         let mut package_apps: HashMap<&str, Option<&str>> = HashMap::new();
-        for (p, key) in processes.iter().zip(&keys) {
+        for ((p, key), &is_shown) in processes.iter().zip(&keys).zip(&visible) {
+            if !is_shown {
+                continue;
+            }
             let Some(key) = key else { continue };
             if let (Some(package), Some(_)) = (p.package.as_deref(), p.app_id.as_deref()) {
                 package_apps
@@ -41,7 +62,7 @@ impl AppKeys {
         let package_keys: Vec<(usize, String)> = processes
             .iter()
             .enumerate()
-            .filter(|(_, p)| p.app_id.is_none() && p.web_view.is_none())
+            .filter(|&(i, p)| visible[i] && p.app_id.is_none())
             .filter_map(|(i, p)| {
                 let app = (*package_apps.get(p.package.as_deref()?)?)?;
                 Some((i, app.to_owned()))
@@ -50,20 +71,36 @@ impl AppKeys {
         for (i, key) in package_keys {
             keys[i] = Some(key);
         }
-        // Any other process goes with its parent while the parent runs and has
-        // the same executable name (in any folder): up the chain to the first
-        // with a row of its own, such as a packaged app's, or to the top.
-        let by_pid: HashMap<u32, usize> = processes
-            .iter()
-            .enumerate()
-            .map(|(i, p)| (p.pid, i))
-            .collect();
-        let same_name_parent = |i: usize| {
+        // Any remaining process goes with its live non-`windows_core` parent
+        // when they share an executable name or the child has no app window
+        // of its own: up the chain to the first ancestor with a key (such as
+        // a packaged app's) or to the root of the tree.
+        let mut by_pid: HashMap<u32, usize> = HashMap::with_capacity(processes.len());
+        for (i, p) in processes.iter().enumerate() {
+            if !visible[i] || p.pid == 0 || p.pid == 4 {
+                continue;
+            }
+            by_pid
+                .entry(p.pid)
+                .and_modify(|prev| {
+                    if processes[*prev].stale && !p.stale {
+                        *prev = i;
+                    }
+                })
+                .or_insert(i);
+        }
+        let parent_of = |i: usize| {
             let p = &processes[i];
+            if !visible[i] || p.pid == 0 || p.ppid == 0 || p.windows_core {
+                return None;
+            }
             let &j = by_pid.get(&p.ppid)?;
             let parent = &processes[j];
-            (j != i && parent.name.eq_ignore_ascii_case(&p.name) && parent_predates(parent, p))
-                .then_some(j)
+            (j != i
+                && !parent.windows_core
+                && parent_predates(parent, p)
+                && (same_executable_name(&parent.name, &p.name) || !p.in_apps()))
+            .then_some(j)
         };
         let mut chain = Vec::new();
         for i in 0..processes.len() {
@@ -74,7 +111,7 @@ impl AppKeys {
             chain.push(i);
             let mut top = i;
             let key = loop {
-                match same_name_parent(top) {
+                match parent_of(top) {
                     // A PID reused within the chain could make it a loop.
                     Some(j) if !chain.contains(&j) => {
                         if let Some(key) = &keys[j] {
@@ -83,7 +120,7 @@ impl AppKeys {
                         chain.push(j);
                         top = j;
                     }
-                    _ => break tree_key(&processes[top]),
+                    _ => break root_key(&processes[top]),
                 }
             };
             for &k in &chain[1..] {
@@ -116,11 +153,17 @@ impl AppKeys {
 }
 
 /// Orders an app row's members: first the one that stands for the app and
-/// names the row, the app's own executable before its other processes and
-/// those only sharing its package (a Runtime Broker, a service started before
-/// the app); the earliest-started first.
-pub fn lead_order(p: &ProcessRow) -> (bool, bool, ProcessBirthMs) {
-    (!p.listed_app, p.app_id.is_none(), p.create_time)
+/// names the row (Start-listed packaged executable, then window-owning app
+/// process, non-WebView before embedded WebView2, packaged app before
+/// package-only broker or service); the earliest-started first.
+pub fn lead_order(p: &ProcessRow) -> (bool, bool, bool, bool, ProcessBirthMs) {
+    (
+        !p.listed_app,
+        !p.in_apps(),
+        p.web_view.is_some(),
+        p.app_id.is_none(),
+        p.create_time,
+    )
 }
 
 /// The key of the row `process` (one of `processes`) goes under.
@@ -134,30 +177,28 @@ pub fn app_key(processes: &[ProcessRow], process: &ProcessRow) -> String {
             processes.iter().position(|p| identity(p) == id)
         })
         .map_or_else(
-            || own_key(process).unwrap_or_else(|| tree_key(process)),
+            || own_key(process).unwrap_or_else(|| root_key(process)),
             |i| keys.get(i).to_owned(),
         )
 }
 
-/// The key a process has by itself, before the package rule looks at the
-/// processes around it; none for one that goes by its parents.
+/// The key a process has by itself, before the package and ancestry rules
+/// look at the processes around it; none for one that goes by its parents.
 fn own_key(p: &ProcessRow) -> Option<String> {
     if let Some(app) = p.app_id.as_deref() {
         return Some(format!("g:app:{}", app.to_lowercase()));
-    }
-    if let Some(web) = &p.web_view {
-        return Some(format!(
-            "g:webview:{}:{}",
-            web.browser_pid, web.browser_create_time
-        ));
     }
     p.package
         .as_deref()
         .map(|package| format!("g:package:{}", package.to_lowercase()))
 }
 
-/// The row of the process at the top of a same-name chain.
-fn tree_key(top: &ProcessRow) -> String {
+/// The row of the process at the top of an ancestry chain; an orphaned or
+/// system-hosted WebView2 process groups by its WebView2 runtime instance.
+fn root_key(top: &ProcessRow) -> String {
+    if let Some(web) = &top.web_view {
+        return format!("g:webview:{}:{}", web.browser_pid, web.browser_create_time);
+    }
     match top.instance_key.as_deref() {
         Some(key) => format!("g:tree:{key}"),
         None => format!("g:tree:{}", identity(top)),
@@ -261,65 +302,102 @@ mod tests {
     }
 
     #[test]
-    fn a_programs_own_tree_is_one_row_and_instances_started_apart_are_not() {
+    fn a_programs_headless_tree_merges_while_a_windowed_child_of_another_name_detaches() {
         let processes = [
-            process(10, 1, 1, "browser.exe", json!({})),
+            process(10, 1, 1, "browser.exe", json!({"appWindow": true})),
             process(11, 10, 2, "browser.exe", json!({})),
-            // A grandchild along the chain, from another folder.
+            // A same-name descendant stays in the row even when it owns a window.
             process(
                 12,
                 11,
                 3,
                 "BROWSER.EXE",
-                json!({"path": "D:/Portable/browser.exe"}),
+                json!({"path": "D:/Portable/browser.exe", "appWindow": true}),
             ),
             // Another instance, started by something else.
             process(20, 1, 4, "browser.exe", json!({})),
-            // A child of another name, and a same-name child under it.
+            // A headless child of another name, and its worker, fold into the parent.
             process(30, 10, 5, "helper.exe", json!({})),
-            process(31, 30, 6, "browser.exe", json!({})),
+            process(31, 30, 6, "worker.exe", json!({})),
+            // A different executable with an app window detaches, taking its own helper.
+            process(35, 10, 7, "client.exe", json!({"appWindow": true})),
+            process(36, 35, 8, "crashpad_handler.exe", json!({})),
             // Its parent's PID belongs to a later process now.
-            process(40, 50, 7, "tool.exe", json!({})),
-            process(50, 1, 8, "tool.exe", json!({})),
+            process(40, 50, 9, "tool.exe", json!({})),
+            process(50, 1, 10, "tool.exe", json!({})),
         ];
         let keys = keys(&processes);
         assert_eq!(keys[0], "g:tree:10:1");
         assert_eq!(keys[1], keys[0]);
         assert_eq!(keys[2], keys[0]);
         assert_eq!(keys[3], "g:tree:20:4");
-        assert_eq!(keys[4], "g:tree:30:5");
-        assert_eq!(keys[5], "g:tree:31:6");
-        assert_eq!(keys[6], "g:tree:40:7");
-        assert_eq!(keys[7], "g:tree:50:8");
-        assert_eq!(app_key(&processes, &processes[2]), keys[0]);
+        assert_eq!(keys[4], keys[0]);
+        assert_eq!(keys[5], keys[0]);
+        assert_eq!(keys[6], "g:tree:35:7");
+        assert_eq!(keys[7], keys[6]);
+        assert_eq!(keys[8], "g:tree:40:9");
+        assert_eq!(keys[9], "g:tree:50:10");
+        assert_eq!(app_key(&processes, &processes[5]), keys[0]);
     }
 
     #[test]
-    fn a_same_name_child_outside_the_package_goes_with_the_packaged_app() {
+    fn windows_core_hosts_neither_absorb_children_nor_merge_into_parents() {
+        let core = json!({"windowsCore": true});
+        let processes = [
+            process(
+                10,
+                1,
+                1,
+                "explorer.exe",
+                json!({"windowsCore": true, "appWindow": true}),
+            ),
+            process(11, 10, 2, "editor.exe", json!({"appWindow": true})),
+            process(12, 10, 3, "daemon.exe", json!({})),
+            process(13, 11, 4, "conhost.exe", core.clone()),
+            process(20, 1, 1, "services.exe", core),
+            process(21, 20, 2, "central-service.exe", json!({})),
+            process(22, 21, 3, "agent-service.exe", json!({})),
+        ];
+        let keys = keys(&processes);
+        assert_eq!(keys[0], "g:tree:10:1");
+        assert_eq!(keys[1], "g:tree:11:2");
+        assert_eq!(keys[2], "g:tree:12:3");
+        // Console host stays under Windows processes instead of joining the editor.
+        assert_eq!(keys[3], "g:tree:13:4");
+        // Service tree merges under its own root below services.exe.
+        assert_eq!(keys[4], "g:tree:20:1");
+        assert_eq!(keys[5], "g:tree:21:2");
+        assert_eq!(keys[6], keys[5]);
+    }
+
+    #[test]
+    fn unpackaged_children_join_a_packaged_app_unless_windowed_or_core() {
         let app = json!({"appId": "Contoso.Chat_abc!App", "package": "Contoso.Chat_1_x64__abc"});
         let processes = [
             process(10, 1, 1, "chat.exe", app.clone()),
             process(11, 10, 2, "chat.exe", app),
-            // Started without the package's identity, and its own child.
+            // Breakaway child without package identity, and its headless worker.
             process(
                 12,
-                11,
+                10,
                 3,
-                "chat.exe",
-                json!({"path": "C:/Users/Example/chat.exe"}),
+                "node.exe",
+                json!({"path": "C:/Program Files/nodejs/node.exe"}),
             ),
-            process(13, 12, 4, "chat.exe", json!({})),
-            process(14, 12, 5, "shell.exe", json!({})),
+            process(13, 12, 4, "worker.exe", json!({})),
+            process(14, 12, 5, "conhost.exe", json!({"windowsCore": true})),
+            process(15, 12, 6, "viewer.exe", json!({"appWindow": true})),
         ];
         let keys = keys(&processes);
         assert_eq!(keys[0], "g:app:contoso.chat_abc!app");
         assert_eq!(keys[2], keys[0]);
         assert_eq!(keys[3], keys[0]);
         assert_eq!(keys[4], "g:tree:14:5");
+        assert_eq!(keys[5], "g:tree:15:6");
     }
 
     #[test]
-    fn another_programs_webview_is_a_row_of_its_own_by_runtime_instance() {
+    fn webview_folds_into_a_live_host_and_groups_by_runtime_when_orphaned() {
         let web = |pid, ppid, created, browser| {
             process(
                 pid,
@@ -330,16 +408,25 @@ mod tests {
             )
         };
         let processes = [
-            process(10, 1, 1, "host.exe", json!({})),
+            process(10, 1, 1, "host.exe", json!({"appWindow": true})),
             web(20, 10, 200, 20),
             web(21, 20, 210, 20),
-            web(30, 10, 300, 30),
+            // Started under Explorer (`windows_core`): keeps its own WebView2 row.
+            process(30, 1, 1, "explorer.exe", json!({"windowsCore": true})),
+            web(31, 30, 310, 31),
+            web(32, 31, 320, 31),
+            // Host process already exited: orphaned runtime shares one WebView2 row.
+            web(40, 999, 400, 40),
+            web(41, 40, 410, 40),
         ];
         let keys = keys(&processes);
         assert_eq!(keys[0], "g:tree:10:1");
-        assert_eq!(keys[1], "g:webview:20:200");
-        assert_eq!(keys[2], keys[1]);
-        assert_eq!(keys[3], "g:webview:30:300");
+        assert_eq!(keys[1], keys[0]);
+        assert_eq!(keys[2], keys[0]);
+        assert_eq!(keys[4], "g:webview:31:310");
+        assert_eq!(keys[5], keys[4]);
+        assert_eq!(keys[6], "g:webview:40:400");
+        assert_eq!(keys[7], keys[6]);
     }
 
     #[test]
