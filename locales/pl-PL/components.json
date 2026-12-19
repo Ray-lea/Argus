@@ -1,0 +1,513 @@
+{
+  "sections": {
+    "tray": "Zasobnik systemowy",
+    "desktop": "Monitor pulpitu",
+    "taskbar": "Monitor paska zadań",
+    "thresholds": "Progi",
+    "planned": "Więcej komponentów"
+  },
+  "tray": {
+    "icon": {
+      "title": "Ikona w zasobniku",
+      "desc": "Każdy styl oprócz Ikony aplikacji pokazuje na żywo wykorzystanie CPU. Trend, Udział i Liczba zmieniają kolor według wiersza wykorzystania CPU w Progach; kolor Biegacza pokazuje wykorzystanie pamięci: bursztynowy od 70%, czerwony od 90%.",
+      "logo": "Ikona aplikacji",
+      "load": "Trend",
+      "share": "Udział",
+      "number": "Liczba",
+      "runner": "Biegacz"
+    },
+    "card": {
+      "title": "Karta po najechaniu",
+      "desc": "Pokazuje na żywo odczyty CPU, pamięci, GPU i sieci, gdy wskaźnik spoczywa na ikonie w zasobniku. Po wyłączeniu wyświetlana jest systemowa podpowiedź."
+    },
+    "menu": {
+      "title": "Kliknięcie ikony w zasobniku prawym przyciskiem",
+      "desc": "Szybki panel pokazuje odczyty na żywo, najbardziej obciążające procesy i typowe działania; menu zawiera tylko typowe działania.",
+      "panel": "Szybki panel",
+      "menu": "Menu"
+    },
+    "moved": {
+      "title": "Zasobnik i komponenty",
+      "desc": "Ikona w zasobniku, szybki panel, zachowanie przy zamykaniu okna i częstotliwość odświeżania w zasobniku.",
+      "open": "Otwórz Komponenty"
+    },
+    "show": {
+      "title": "Pokazuj ikonę w zasobniku",
+      "desc": "Po wyłączeniu Argus nadal działa w tle; próbkowanie, historia i reguły działają dalej.",
+      "onlyRelaunch": "Skrót globalny, monitor paska zadań i monitor pulpitu są wyłączone: po zamknięciu okna otworzy je tylko ponowne uruchomienie programu Argus."
+    },
+    "hide": {
+      "title": "Ukryć ikonę w zasobniku?",
+      "confirm": "Ukryj ikonę",
+      "body": "Po ukryciu otworzysz okno ponownie, uruchamiając Argusa jeszcze raz. Próbkowanie w tle i reguły działają normalnie.",
+      "toast": "Ikona w zasobniku ukryta. Możesz ją ponownie pokazać w dowolnej chwili na stronie Komponenty."
+    }
+  },
+  "metrics": {
+    "title": "Wyświetlane odczyty",
+    "desc": "Przeciągnij kategorię lub odczyt, aby zmienić kolejność. Przy więcej niż jednym GPU, dysku lub karcie sieciowej odczyty można wybrać dla każdego urządzenia.",
+    "taskbarDesc": "Przeciągaj kategorie lub odczyty, aby zmienić kolejność; najedź na wybrany odczyt, aby zmienić jego nazwę lub zamienić miejscami odczyt i zapis.",
+    "group": {
+      "cpu": "CPU",
+      "memory": "Pamięć",
+      "gpu": "GPU",
+      "disk": "Dysk",
+      "network": "Sieć",
+      "board": "Płyta główna",
+      "other": "Inne"
+    },
+    "all": {
+      "disk": "Inteligentne wyświetlanie dysków",
+      "diskDetail": "Łączna szybkość, maks. aktywność i temp.",
+      "network": "Wszystkie karty sieciowe",
+      "networkDetail": "Łączna szybkość",
+      "board": "Wszystkie wentylatory płyty głównej",
+      "boardDetail": "Najwyższe obroty"
+    },
+    "gpuMemory": "{memory} dedykowanej",
+    "gpuMain": "{memory} · domyślny GPU",
+    "diskNumber": "Dysk {index}",
+    "absent": "Niepodłączony"
+  },
+  "metric": {
+    "cpu": {
+      "name": "CPU",
+      "short": "CPU",
+      "option": "Wykorzystanie",
+      "tag": "Obc."
+    },
+    "cpuTemperature": {
+      "name": "Temperatura CPU",
+      "short": "CPU",
+      "option": "Temperatura",
+      "tag": "Temp"
+    },
+    "cpuClock": {
+      "name": "Zegar CPU",
+      "short": "CPU",
+      "option": "Zegar",
+      "tag": "Zegar"
+    },
+    "cpuPower": {
+      "name": "Moc CPU",
+      "short": "CPU",
+      "option": "Moc",
+      "tag": "Moc"
+    },
+    "memory": {
+      "name": "Pamięć",
+      "short": "RAM",
+      "option": "Procent"
+    },
+    "memoryUsed": {
+      "name": "Używana pamięć",
+      "short": "RAM",
+      "option": "W użyciu"
+    },
+    "gpu": {
+      "name": "GPU",
+      "short": "GPU",
+      "option": "Wykorzystanie",
+      "tag": "Obc."
+    },
+    "gpuTemperature": {
+      "name": "Temperatura GPU",
+      "short": "GPU",
+      "option": "Temperatura",
+      "tag": "Temp"
+    },
+    "gpuMemory": {
+      "name": "Pamięć GPU",
+      "short": "VRAM",
+      "option": "Pamięć",
+      "tag": "VRAM"
+    },
+    "gpuClock": {
+      "name": "Zegar GPU",
+      "short": "GPU",
+      "option": "Zegar",
+      "tag": "Zegar"
+    },
+    "gpuPower": {
+      "name": "Moc GPU",
+      "short": "GPU",
+      "option": "Moc",
+      "tag": "Moc"
+    },
+    "gpuFan": {
+      "name": "Wentylator GPU",
+      "short": "Went.",
+      "option": "Wentylator",
+      "tag": "Went."
+    },
+    "disk": {
+      "name": "Dysk",
+      "option": "Odczyt i zapis"
+    },
+    "diskActive": {
+      "name": "Czas aktywności dysku",
+      "short": "Dysk",
+      "option": "Czas aktywności"
+    },
+    "diskTemperature": {
+      "name": "Temperatura dysku",
+      "short": "Dysk",
+      "option": "Temperatura"
+    },
+    "network": {
+      "name": "Sieć",
+      "option": "Odbieranie i wysyłanie"
+    },
+    "battery": {
+      "name": "Bateria",
+      "short": "Bat.",
+      "option": "Poziom naładowania",
+      "tag": "Nał."
+    },
+    "batteryPower": {
+      "name": "Moc baterii",
+      "short": "Bat.",
+      "option": "Moc baterii",
+      "tag": "Moc"
+    },
+    "uptime": {
+      "name": "Czas działania",
+      "short": "Czas",
+      "option": "Czas działania"
+    },
+    "read": "Odc",
+    "write": "Zap",
+    "onDevice": "{device} {metric}",
+    "gpuHotspot": {
+      "name": "Temperatura hotspotu GPU",
+      "short": "Hotspot",
+      "option": "Hotspot",
+      "tag": "Hotspot"
+    },
+    "gpuMemoryTemperature": {
+      "name": "Temperatura VRAM",
+      "short": "VRAM",
+      "option": "Temperatura VRAM",
+      "tag": "Temp VRAM"
+    },
+    "memoryTemperature": {
+      "name": "Temperatura pamięci",
+      "short": "RAM",
+      "option": "Temperatura"
+    },
+    "boardFan": {
+      "name": "Wentylator płyty głównej",
+      "numbered": "Wentylator {index}",
+      "short": "Went.",
+      "option": "Wentylator"
+    }
+  },
+  "desktop": {
+    "title": "Monitor pulpitu",
+    "desc": "Pokazuje wybrane odczyty w małym oknie na pulpicie. Kliknij je dwukrotnie, aby otworzyć Argusa, albo prawym przyciskiem, aby otworzyć menu.",
+    "color": {
+      "title": "Kolor wartości",
+      "desc": "Kolor wartości w stanie normalnym; po przekroczeniu progów zmienia się zgodnie z nimi.",
+      "default": "Jednokolorowy",
+      "custom": "Własny",
+      "pick": "Kolor"
+    },
+    "layout": {
+      "title": "Układ",
+      "desc": "Panel układa grupy urządzeń pionowo; pasek ustawia je poziomo i zawija między grupami, gdy brakuje miejsca.",
+      "panel": "Panel",
+      "strip": "Pasek"
+    },
+    "style": {
+      "title": "Styl",
+      "list": "Lista",
+      "curves": "Krzywe",
+      "gauges": "Wskaźniki"
+    },
+    "grouping": {
+      "title": "Grupowanie",
+      "desc": "Jak style Lista i Krzywe oddzielają odczyty poszczególnych urządzeń.",
+      "cards": "Karty",
+      "stripes": "Kolorowe paski",
+      "rules": "Linie podziału"
+    },
+    "topmost": {
+      "title": "Zawsze na wierzchu"
+    },
+    "locked": {
+      "title": "Zablokuj położenie"
+    },
+    "clickThrough": {
+      "title": "Przepuszczanie kliknięć",
+      "desc": "Kliknięcia i przeciągnięcia trafiają do okna pod spodem. Po włączeniu można to wyłączyć tylko na tej stronie."
+    },
+    "opacity": {
+      "title": "Krycie"
+    },
+    "menu": {
+      "open": "Otwórz Argusa",
+      "topmost": "Zawsze na wierzchu",
+      "locked": "Zablokuj położenie",
+      "settings": "Ustawienia komponentów…",
+      "hide": "Wyłącz monitor pulpitu",
+      "look": "Układ",
+      "list": "Panel listy",
+      "curves": "Panel krzywych",
+      "gauges": "Panel wskaźników",
+      "strip": "Pasek"
+    }
+  },
+  "taskbar": {
+    "title": "Monitor paska zadań",
+    "desc": "Pokazuje wybrane odczyty na pasku zadań. Kliknięcie pokazuje lub ukrywa okno; kliknięcie prawym przyciskiem otwiera panel do zmiany stylu i wyświetlanych odczytów.",
+    "place": {
+      "title": "Położenie",
+      "desc": "„Lewa strona” oznacza górę pionowego paska zadań. Gdy przyciski natywnego paska zadań Windows 11 są wyrównane do lewej, monitor nadal pojawia się obok zasobnika.",
+      "tray": "Obok zasobnika",
+      "start": "Lewa strona"
+    },
+    "display": {
+      "title": "Ekran",
+      "desc": "Gdy wybrany ekran jest odłączony lub nie wyświetla paska zadań, monitor pojawia się na ekranie głównym.",
+      "primary": "Ekran główny",
+      "item": "{name} ({width} × {height})",
+      "unnamed": "Ekran {index}",
+      "absent": "Odłączony ekran"
+    },
+    "style": {
+      "title": "Styl",
+      "desc": "Krzywe, kapsułki i duże cyfry wymagają miejsca na dwa wiersze tekstu; na niższym pasku zadań są wyświetlane jako etykiety.",
+      "labels": "Etykiety",
+      "curves": "Krzywe",
+      "capsules": "Kapsułki",
+      "figures": "Duże cyfry"
+    },
+    "panel": {
+      "settings": "Ustawienia komponentów…",
+      "adjust": "Dostosuj położenie",
+      "hide": "Wyłącz monitor paska zadań"
+    },
+    "rows": {
+      "title": "Wiersze",
+      "desc": "Układa etykiety w dwóch wierszach lub jednym na poziomym pasku zadań; niski pasek zawsze używa jednego.",
+      "two": "Dwa wiersze",
+      "one": "Jeden wiersz"
+    },
+    "color": {
+      "title": "Kolor wartości",
+      "desc": "Kolor wartości w stanie normalnym; po przekroczeniu progów zmienia się zgodnie z nimi.",
+      "ink": "Jednokolorowy",
+      "tone": "Kolorowy",
+      "custom": "Własny",
+      "pick": "Kolor"
+    },
+    "labelColor": {
+      "title": "Kolor etykiet",
+      "desc": "Kolor tylko etykiet urządzeń (CPU, RAM, GPU itp.); progi go nie zmieniają.",
+      "system": "Jednokolorowy",
+      "device": "Kolorowy",
+      "custom": "Własny",
+      "pick": "Kolor"
+    },
+    "size": {
+      "title": "Rozmiar tekstu",
+      "small": "Mały",
+      "medium": "Średni",
+      "large": "Duży"
+    },
+    "opacity": {
+      "title": "Krycie",
+      "desc": "Krycie tekstu i kafelków monitora. Jego okno nie rysuje tła, więc pasek zadań zawsze prześwituje."
+    },
+    "format": {
+      "title": "Format liczb",
+      "standard": {
+        "title": "Standardowy",
+        "desc": "Jak w monitorze pulpitu"
+      },
+      "compact": {
+        "title": "Kompaktowy",
+        "desc": "Szybkości z pierwszą literą jednostki"
+      },
+      "steady": {
+        "title": "Stabilny",
+        "desc": "Średnia z 3 ostatnich próbek"
+      },
+      "custom": "Własny",
+      "unfold": "Pokaż opcje",
+      "fold": "Ukryj opcje",
+      "brief": {
+        "title": "Zapis szybkości",
+        "desc": "Skrócony zapis pomija B i /s, zostawiając tylko pierwszą literę jednostki."
+      },
+      "megabytes": {
+        "title": "Najmniejsza jednostka szybkości",
+        "desc": "Przy {unit} szybkości poniżej 1 {unit} też są pokazywane w {unit}.",
+        "auto": "Automatycznie"
+      },
+      "decimals": {
+        "title": "Miejsca po przecinku",
+        "desc": "Miejsca po przecinku dla procentów, temperatur i szybkości; Automatycznie jak w monitorze pulpitu.",
+        "auto": "Automatycznie",
+        "none": "0",
+        "one": "1"
+      },
+      "percent": {
+        "title": "Znak procentu",
+        "show": "Pokaż",
+        "hide": "Ukryj"
+      },
+      "average": {
+        "title": "Wygładzanie",
+        "desc": "Pokazuje średnią z ostatnich próbek; nie wpływa na próbkowanie, progi ani historię.",
+        "off": "Wył.",
+        "two": "Średnia z 2",
+        "three": "Średnia z 3"
+      },
+      "summary": {
+        "brief": "Skrócone szybkości",
+        "megabytes": "Co najmniej {unit}",
+        "whole": "Liczby całkowite",
+        "tenths": "1 miejsce po przecinku",
+        "bare": "Bez znaku %"
+      }
+    },
+    "name": {
+      "open": "Zmień nazwę na pasku zadań",
+      "label": "Nazwa na pasku zadań",
+      "hint": "Tylko dla monitora paska zadań, do {max} znaków. Pozostaw puste, aby użyć nazwy domyślnej.",
+      "preview": "Podgląd paska zadań",
+      "reset": "Przywróć nazwę domyślną",
+      "shown": "„{name}”"
+    },
+    "cut": {
+      "title": {
+        "one": "Na pasku zadań brak miejsca na {count} kolejny odczyt",
+        "few": "Na pasku zadań brak miejsca na {count} kolejne odczyty",
+        "many": "Na pasku zadań brak miejsca na {count} kolejnych odczytów",
+        "other": "Na pasku zadań brak miejsca na {count} kolejnego odczytu"
+      },
+      "hint": "Kliknij prawym przyciskiem, aby zmienić kolejność lub usunąć odczyty",
+      "note": {
+        "one": "Brak miejsca na pasku zadań: {count} odczyt z przerywaną linią nie jest wyświetlany",
+        "few": "Brak miejsca na pasku zadań: {count} odczyty z przerywaną linią nie są wyświetlane",
+        "many": "Brak miejsca na pasku zadań: {count} odczytów z przerywaną linią nie jest wyświetlanych",
+        "other": "Brak miejsca na pasku zadań: odczyty z przerywaną linią ({count}) nie są wyświetlane"
+      },
+      "tag": "Niewyświetlany"
+    },
+    "detail": {
+      "stat": {
+        "temperature": "Temperatura",
+        "clock": "Zegar",
+        "power": "Moc",
+        "used": "W użyciu",
+        "available": "Dostępna",
+        "committed": "Zadeklarowana",
+        "memory": "Pamięć",
+        "read": "Odczyt",
+        "write": "Zapis",
+        "connection": "Połączenie",
+        "kind": "Typ",
+        "link": "Szybkość łącza"
+      },
+      "received": "Odebrano",
+      "sent": "Wysłano",
+      "busiestDisk": "Najbardziej obciążony: {disk}",
+      "rest": {
+        "one": "jeszcze {count} proces",
+        "few": "jeszcze {count} procesy",
+        "many": "jeszcze {count} procesów",
+        "other": "jeszcze {count} procesu"
+      },
+      "idle": "Żaden proces go nie używa",
+      "allDiskRates": "Szybkości aplikacji to sumy dla wszystkich dysków.",
+      "allNetworkRates": "Szybkości aplikacji to sumy dla wszystkich kart sieciowych.",
+      "networkUnavailable": "Dane o ruchu sieciowym poszczególnych procesów są niedostępne.",
+      "more": "Więcej działań",
+      "performance": "Otwórz na stronie Wydajność",
+      "history": "Pokaż historię"
+    },
+    "swap": {
+      "label": "Zamień kolejność",
+      "undo": "Przywróć domyślną kolejność"
+    },
+    "font": {
+      "title": "Czcionka",
+      "unsuitable": "Czcionka {name} nie może wyświetlić odczytów. Używana jest czcionka domyślna."
+    },
+    "fontWeight": {
+      "title": "Grubość czcionki",
+      "desc": "Standardowa używa zwykłych etykiet i średnio pogrubionych wartości; Pogrubiona pogrubia cały tekst monitora paska zadań.",
+      "standard": "Standardowa",
+      "bold": "Pogrubiona"
+    },
+    "offset": {
+      "title": "Przesunięcie",
+      "trayDesc": "Odstęp od zasobnika (przy skali 100%), aby zostawić miejsce na inne widżety paska zadań.",
+      "startDesc": "Odstęp od lewej krawędzi paska zadań (przy skali 100%), aby zostawić miejsce na inne widżety.",
+      "topDesc": "Odstęp od górnej krawędzi paska zadań (przy skali 100%), aby zostawić miejsce na inne widżety.",
+      "unit": "px",
+      "pixels": "Piksele",
+      "reset": "Przywróć domyślne",
+      "roomLeft": "Jeszcze {count} px w lewo, zanim odczyty zaczną się chować (znacznik pokazuje najdalsze pełne położenie).",
+      "roomRight": "Jeszcze {count} px w prawo, zanim odczyty zaczną się chować (znacznik pokazuje najdalsze pełne położenie).",
+      "roomUp": "Jeszcze {count} px w górę, zanim odczyty zaczną się chować (znacznik pokazuje najdalsze pełne położenie).",
+      "roomDown": "Jeszcze {count} px w dół, zanim odczyty zaczną się chować (znacznik pokazuje najdalsze pełne położenie).",
+      "farthest": "W najdalszym punkcie, w którym widać jeszcze wszystkie odczyty.",
+      "cut": {
+        "one": "Za mało miejsca: ukryto {count} odczyt (+{count}).",
+        "few": "Za mało miejsca: ukryto {count} odczyty (+{count}).",
+        "many": "Za mało miejsca: ukryto {count} odczytów (+{count}).",
+        "other": "Za mało miejsca: ukryto {count} odczytu (+{count})."
+      },
+      "unknown": "Gdy monitor paska zadań się pojawi, zostanie tu zaznaczony najdalszy punkt, w którym widać jeszcze wszystkie odczyty."
+    },
+    "adjust": {
+      "title": "Dostosuj położenie monitora paska zadań",
+      "fromTray": "Od zasobnika",
+      "fromStart": "Od lewej krawędzi paska zadań",
+      "fromTop": "Od górnej krawędzi paska zadań",
+      "hint": "Przeciągnij monitor, aby go przesunąć; przyciąga się do krawędzi i do najdalszego punktu, w którym widać wszystkie odczyty. Kliknięcie w innym miejscu również kończy.",
+      "done": "Gotowe"
+    }
+  },
+  "planned": {
+    "state": "Planowane",
+    "lookout": {
+      "title": "Bocianie gniazdo",
+      "desc": "Odczyty na żywo i powiadomienia w kapsule u góry ekranu."
+    }
+  },
+  "panel": {
+    "label": "Szybki panel programu Argus",
+    "open": "Otwórz Argusa",
+    "busiest": "Najbardziej obciążające",
+    "update": "Wersja {version} jest gotowa",
+    "updateHint": "Zobacz zmiany i zainstaluj",
+    "install": "Aktualizuj",
+    "settings": "Ustawienia zasobnika",
+    "quit": "Zamknij Argusa"
+  },
+  "card": {
+    "click": "Kliknięcie: pokaż lub ukryj okno",
+    "rightPanel": "Prawy przycisk: otwórz szybki panel",
+    "rightMenu": "Prawy przycisk: otwórz menu",
+    "update": "Wersja {version}"
+  },
+  "thresholds": {
+    "title": "Wysoki i krytyczny",
+    "desc": "Wspólne dla monitorów pulpitu i paska zadań; ikona w zasobniku (oprócz Biegacza) używa wiersza wykorzystania CPU. Wartości zmieniają kolor na bursztynowy przy progu Wysoki i na czerwony przy Krytyczny; Utrzymanie określa, jak długo wartość musi przekraczać próg, zanim to nastąpi.",
+    "reading": "Odczyt",
+    "now": "Teraz",
+    "high": "Wysoki",
+    "critical": "Krytyczny",
+    "hold": "Utrzymanie",
+    "atOnce": "Od razu",
+    "seconds": "{seconds} s",
+    "reported": "Automatycznie",
+    "reset": "Przywróć domyślne",
+    "resetAll": "Przywróć wszystkie domyślne",
+    "note": "Temperatura dysku domyślnie przyjmuje temperaturę ostrzegawczą dysku (lub 70 °C); bateria dotyczy tylko zasilania z baterii."
+  }
+}

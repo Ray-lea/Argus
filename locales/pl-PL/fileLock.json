@@ -1,0 +1,66 @@
+{
+  "title": "Co używa pliku",
+  "intro": "Upuść plik lub folder na okno, aby go sprawdzić.",
+  "dropZone": "Upuść pliki lub foldery na okno albo",
+  "pickFile": "Wybierz plik",
+  "pickFolder": "Wybierz folder",
+  "recheck": "Sprawdź ponownie",
+  "checking": "Sprawdzanie…",
+  "error": {
+    "notFound": "Nie znaleziono pliku ani folderu.",
+    "failed": "Sprawdzanie nie powiodło się: {error}"
+  },
+  "none": "Nie znaleziono procesów używających tej ścieżki.",
+  "found": {
+    "one": "Znaleziono {count} proces używający tych plików lub folderów.",
+    "few": "Znaleziono {count} procesy używające tych plików lub folderów.",
+    "many": "Znaleziono {count} procesów używających tych plików lub folderów.",
+    "other": "Znaleziono {count} procesu używającego tych plików lub folderów."
+  },
+  "kind": {
+    "service": "Usługa",
+    "explorer": "Eksplorator plików",
+    "console": "Konsola",
+    "critical": "Krytyczny dla systemu"
+  },
+  "service": "Usługa {name}",
+  "handleCount": {
+    "one": "{count} dojście",
+    "few": "{count} dojścia",
+    "many": "{count} dojść",
+    "other": "{count} dojścia"
+  },
+  "showProcess": "Pokaż w Procesach",
+  "end": "Zakończ zadanie",
+  "checked": {
+    "one": "Sprawdzono {count} plik. {handles}",
+    "few": "Sprawdzono {count} pliki. {handles}",
+    "many": "Sprawdzono {count} plików. {handles}",
+    "other": "Sprawdzono {count} pliku. {handles}"
+  },
+  "handles": {
+    "service": {
+      "one": "Usługa uprzywilejowana sprawdziła {count} dojście.",
+      "few": "Usługa uprzywilejowana sprawdziła {count} dojścia.",
+      "many": "Usługa uprzywilejowana sprawdziła {count} dojść.",
+      "other": "Usługa uprzywilejowana sprawdziła {count} dojścia."
+    },
+    "local": {
+      "one": "Sprawdzono lokalnie {count} dojście.",
+      "few": "Sprawdzono lokalnie {count} dojścia.",
+      "many": "Sprawdzono lokalnie {count} dojść.",
+      "other": "Sprawdzono lokalnie {count} dojścia."
+    },
+    "unfinished": "Zapytanie o dojścia nie zostało ukończone."
+  },
+  "incomplete": "Wyniki są niepełne. Niedostępne procesy: {denied}; nieczytelne dojścia: {skipped}; zapytania po limicie czasu: {timeouts}. {limit}",
+  "limitReached": "Osiągnięto limit zapytania.",
+  "serviceHint": "Włącz usługę uprzywilejowaną w Ustawieniach, aby sprawdzać więcej procesów systemowych.",
+  "unchecked": {
+    "one": "Nie udało się sprawdzić {count} innego pliku.",
+    "few": "Nie udało się sprawdzić {count} innych plików.",
+    "many": "Nie udało się sprawdzić {count} innych plików.",
+    "other": "Nie udało się sprawdzić {count} innego pliku."
+  },
+  "truncated": "Folder zawiera za dużo plików; sprawdzono tylko pierwsze {count}."
+}

@@ -1,0 +1,118 @@
+{
+  "loadingProcesses": "Odczytywanie procesów…",
+  "nav": {
+    "expand": "Rozwiń nawigację",
+    "collapse": "Zwiń nawigację",
+    "resize": "Zmień szerokość nawigacji"
+  },
+  "page": {
+    "processes": "Procesy",
+    "performance": "Wydajność",
+    "services": "Usługi",
+    "startup": "Autostart",
+    "network": "Połączenia",
+    "history": "Historia",
+    "components": "Komponenty",
+    "settings": "Ustawienia",
+    "about": "O programie"
+  },
+  "pageTitle": "{page} (Ctrl+{key})",
+  "elevation": {
+    "admin": "Administrator",
+    "service": "Usługa uprzywilejowana",
+    "standard": "Zwykły użytkownik"
+  },
+  "interval": {
+    "label": "Częstotliwość odświeżania",
+    "option": "Co {seconds} s"
+  },
+  "background": {
+    "notice": {
+      "minimized": "Gdy okno było zminimalizowane, Argus odświeżał co {to} s zamiast co {from} s, aby oszczędzać zasoby.",
+      "tray": "Gdy Argus był w zasobniku, odświeżał co {to} s zamiast co {from} s, aby oszczędzać zasoby.",
+      "adjust": "Dostosuj",
+      "quiet": "Nie przypominaj"
+    }
+  },
+  "pause": "Wstrzymaj aktualizacje",
+  "resume": "Wznów aktualizacje",
+  "window": {
+    "onTop": "Zawsze na wierzchu",
+    "onTopOff": "Wyłącz „Zawsze na wierzchu”"
+  },
+  "more": {
+    "label": "Więcej działań",
+    "runTask": "Uruchom nowe zadanie…",
+    "fileLock": "Znajdź procesy używające pliku…",
+    "fileLockDetail": "Lub upuść pliki",
+    "exportCsv": "Eksportuj bieżącą stronę jako CSV…",
+    "csvFile": "Pliki CSV",
+    "csvSaved": "Wyeksportowano plik CSV.",
+    "csvFailed": "Nie udało się zapisać pliku CSV. Sprawdź, czy folder ma prawo zapisu i czy plik nie jest używany.",
+    "csvRows": {
+      "one": "{count} wiersz",
+      "few": "{count} wiersze",
+      "many": "{count} wierszy",
+      "other": "{count} wiersza"
+    }
+  },
+  "details": {
+    "label": "Panel szczegółów",
+    "mode": {
+      "open": "Zawsze pokazuj",
+      "auto": "Pokazuj po zaznaczeniu procesu",
+      "closed": "Ukryj"
+    },
+    "current": "Panel szczegółów: {mode}",
+    "next": "Kliknij, aby wybrać „{mode}”; kliknij prawym przyciskiem, aby wybrać z listy"
+  },
+  "search": {
+    "processes": "Szukaj nazwy, PID, ścieżki lub usługi",
+    "short": "Szukaj",
+    "clear": "Wyczyść wyszukiwanie"
+  },
+  "viewMode": {
+    "apps": {
+      "label": "Aplikacje"
+    },
+    "tree": {
+      "label": "Drzewo"
+    },
+    "list": {
+      "label": "Lista"
+    }
+  },
+  "status": {
+    "threads": "Wątki",
+    "handles": "Dojścia",
+    "cached": "W pamięci podręcznej",
+    "pagedPool": "Pula stronicowana",
+    "uptime": "Czas działania",
+    "orderHeld": "Sortowanie wstrzymane",
+    "orderHeldHint": "Wskaźnik jest nad listą procesów: wiersze pozostają na swoich miejscach, gdy odczyty się aktualizują, i zostaną ponownie posortowane, gdy wskaźnik opuści listę.",
+    "paused": "Aktualizacje wstrzymane",
+    "holdHint": "Przytrzymaj Ctrl na stronie Procesy lub Wydajność, aby na chwilę wstrzymać",
+    "interval": "Aktualizacja co {seconds} s",
+    "version": "v{version}",
+    "versionHint": "Argus {version} · {build}\nKliknij, aby zobaczyć nowości w tej wersji; kliknij prawym przyciskiem, aby skopiować numer wersji"
+  },
+  "star": {
+    "title": "Daj programowi Argus gwiazdkę w serwisie GitHub",
+    "body": "Argus jest darmowy i ma otwarty kod źródłowy. Gwiazdka w serwisie GitHub pomaga innym go znaleźć i wspiera dalszy rozwój.",
+    "open": "Daj gwiazdkę w serwisie GitHub",
+    "quiet": "Nie przypominaj",
+    "off": "Przypomnienie o gwiazdce wyłączone. Można je ponownie włączyć w Ustawieniach.",
+    "settings": "Otwórz Ustawienia"
+  },
+  "portable": {
+    "title": "To jest wersja przenośna",
+    "body": "Wersja przenośna nie ma aktualizacji w aplikacji, skrótu w menu Start ani wpisu do odinstalowania i nie aktualizuje automatycznie usługi. Do codziennego użytku zalecana jest wersja zainstalowana (ustawienia i historia zostaną zachowane).",
+    "website": "Pobierz z witryny",
+    "github": "Pobierz z serwisu GitHub"
+  },
+  "pickWindow": {
+    "label": "Znajdź proces okna",
+    "hint": "Naciśnij i przeciągnij na okno, a następnie puść, aby znaleźć jego proces",
+    "dragNotice": "Naciśnij i przeciągnij celownik na docelowe okno, a następnie puść, aby znaleźć jego proces."
+  }
+}

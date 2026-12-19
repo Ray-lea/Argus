@@ -1,0 +1,72 @@
+{
+  "location": {
+    "hkcuRun": "Rejestr (bieżący użytkownik)",
+    "hklmRun": "Rejestr (wszyscy użytkownicy)",
+    "hklmRun32": "Rejestr (wszyscy użytkownicy, 32-bit)",
+    "userFolder": "Folder autostartu (bieżący użytkownik)",
+    "commonFolder": "Folder autostartu (wszyscy użytkownicy)",
+    "package": "Pakiet aplikacji (bieżący użytkownik)",
+    "userTask": "Zaplanowane zadanie (bieżący użytkownik)",
+    "commonTask": "Zaplanowane zadanie (wszyscy użytkownicy)",
+    "systemTask": "Zaplanowane zadanie (SYSTEM)",
+    "otherTask": "Zaplanowane zadanie (inny użytkownik)"
+  },
+  "menu": {
+    "copyCommand": "Kopiuj polecenie"
+  },
+  "delete": {
+    "title": "Usunąć aplikację autostartu {name}?",
+    "registry": "Wpis „{entry}” zostanie usunięty z lokalizacji {location}. Tej operacji nie można cofnąć; sam program zostanie zachowany.",
+    "file": "Element „{entry}” w lokalizacji {location} zostanie przeniesiony do Kosza; sam program zostanie zachowany.",
+    "program": "Element „{entry}” w lokalizacji {location} zostanie przeniesiony do Kosza. Ten plik to program lub skrypt uruchamiany przy starcie.",
+    "task": "Zaplanowane zadanie „{entry}” zostanie usunięte z Harmonogramu zadań. Tej operacji nie można cofnąć; sam program zostanie zachowany.",
+    "done": "Usunięto aplikację autostartu {name}.",
+    "error": {
+      "accessDenied": "Odmowa dostępu: nie udało się usunąć aplikacji autostartu {name}. Elementy dla wszystkich użytkowników wymagają uruchomienia programu Argus jako administrator; inne elementy mogą być chronione przez uprawnienia plików lub rejestru.",
+      "taskAccessDenied": "Odmowa dostępu: nie udało się usunąć zaplanowanego zadania {name}. Uruchom Argusa jako administrator i spróbuj ponownie.",
+      "taskAccessDeniedElevated": "Odmowa dostępu: nie udało się usunąć zaplanowanego zadania {name}, nawet gdy Argus działa jako administrator.",
+      "notFound": "Nie znaleziono elementu autostartu {name}.",
+      "refused": "Nie można usunąć aplikacji autostartu {name}. Zadania autostartu pakietów aplikacji można tylko wyłączyć.",
+      "generic": "Nie udało się usunąć aplikacji autostartu {name}: {error}"
+    },
+    "disableOnly": "Można tylko wyłączyć"
+  },
+  "copied": {
+    "command": "polecenie"
+  },
+  "search": "Szukaj nazwy, wydawcy lub polecenia",
+  "column": {
+    "publisher": "Wydawca",
+    "location": "Lokalizacja"
+  },
+  "missing": {
+    "label": "Brak pliku",
+    "title": "Program, na który wskazuje to polecenie, już nie istnieje; ten element można wyłączyć"
+  },
+  "toggle": {
+    "enable": "Włącz {name}",
+    "disable": "Wyłącz {name}",
+    "error": {
+      "accessDenied": "Odmowa dostępu: nie udało się zmienić elementu autostartu {name}. Elementy i zaplanowane zadania wszystkich użytkowników, innych kont lub konta SYSTEM wymagają uruchomienia programu Argus jako administrator.",
+      "taskAccessDenied": "Odmowa dostępu: nie udało się zmienić zaplanowanego zadania {name}. Uruchom Argusa jako administrator i spróbuj ponownie.",
+      "taskAccessDeniedElevated": "Odmowa dostępu: nie udało się zmienić zaplanowanego zadania {name}, nawet gdy Argus działa jako administrator.",
+      "notFound": "Nie znaleziono elementu autostartu {name}.",
+      "refused": "Nie można zmienić elementu autostartu {name}."
+    }
+  },
+  "blocked": {
+    "unavailable": "Nie udało się odczytać stanu tego zadania autostartu. Nie wprowadzono zmian."
+  },
+  "stateUnavailable": "Niedostępne",
+  "loading": "Odczytywanie aplikacji autostartu…",
+  "noMatch": "Brak pasujących aplikacji autostartu",
+  "summary": "Włączone: {enabled} z {total}",
+  "note": "Wyłączone elementy można ponownie włączyć. Zmiana elementu autostartu dla wszystkich użytkowników wymaga uprawnień administratora.",
+  "locationFilter": {
+    "all": "Wszystkie",
+    "registry": "Rejestr",
+    "folder": "Folder autostartu",
+    "package": "Pakiet aplikacji",
+    "task": "Zaplanowane zadanie"
+  }
+}

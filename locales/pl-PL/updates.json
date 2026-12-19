@@ -1,0 +1,66 @@
+{
+  "updated": "Argus został zaktualizowany do wersji {version}.",
+  "whatsNew": "Co nowego",
+  "readyToast": "Argus {version} jest gotowy do instalacji",
+  "availableToast": "Dostępny jest Argus {version}",
+  "view": "Pokaż",
+  "openDialog": "Zobacz, co nowego",
+  "button": {
+    "title": "Argus {version} jest gotowy. Kliknij, aby zobaczyć nowości i zainstalować",
+    "availableTitle": "Dostępny jest Argus {version}. Kliknij, aby zobaczyć nowości",
+    "downloadingTitle": "Pobieranie programu Argus {version}. Po zakończeniu będzie można go zainstalować. Kliknij, aby zobaczyć nowości"
+  },
+  "badge": {
+    "ready": "Zainstaluj {version}",
+    "available": "Nowa wersja {version}"
+  },
+  "menu": {
+    "view": "Zobacz, co nowego",
+    "dismiss": "Nie przypominaj o tej wersji"
+  },
+  "dialog": {
+    "ready": "Argus {version} jest gotowy",
+    "available": "Dostępny jest Argus {version}",
+    "downloading": "Pobieranie programu Argus {version}",
+    "installing": "Uruchamianie instalatora",
+    "installed": "Co nowego w programie Argus {version}",
+    "current": "Bieżąca wersja",
+    "previous": "Przed aktualizacją",
+    "next": "Nowa wersja",
+    "stable": "Stabilna",
+    "beta": "Beta",
+    "released": "Wydano {date}",
+    "verified": "Podpis zweryfikowany",
+    "source": "Źródło: {source}",
+    "progress": "Pobrano {received} z {total}",
+    "changes": {
+      "one": "{count} zmiana",
+      "few": "{count} zmiany",
+      "many": "{count} zmian",
+      "other": "{count} zmiany"
+    },
+    "expandAll": "Rozwiń wszystko",
+    "collapseAll": "Zwiń wszystko",
+    "earlier": "Informacje o wcześniejszych wersjach są w serwisie GitHub.",
+    "empty": "Brak informacji o wersji do wyświetlenia; zobacz wydania w serwisie GitHub.",
+    "language": "Część tych informacji o wersji jest dostępna tylko po chińsku.",
+    "hint": "Instalacja wymaga uprawnień administratora. Argus na chwilę się zamknie i po zakończeniu instalacji otworzy się ponownie na tej samej stronie.",
+    "portable": "Wersja przenośna nie aktualizuje się automatycznie. Pobierz nową wersję ze strony wydania.",
+    "github": "Pokaż w serwisie GitHub",
+    "install": "Uruchom ponownie i zaktualizuj",
+    "starting": "Uruchamianie…",
+    "download": "Pobierz",
+    "later": "Później",
+    "close": "Zamknij"
+  },
+  "service": {
+    "title": "Zaktualizować usługę uprzywilejowaną?",
+    "body": "Usługa uprzywilejowana ma wersję {serviceVersion}, która nie pasuje do programu Argus {version}. Niektóre funkcje mogą nie działać. Aktualizacja wymaga uprawnień administratora.",
+    "bodyOlder": "Usługa uprzywilejowana jest starsza i niezgodna z programem Argus {version}. Działania i dane zależne od usługi są niedostępne do czasu aktualizacji. Aktualizacja wymaga uprawnień administratora.",
+    "confirm": "Aktualizuj usługę"
+  },
+  "notification": {
+    "ready": "Aktualizacja została pobrana, a jej podpis zweryfikowany. Kliknij, aby zobaczyć nowości i zainstalować.",
+    "available": "Wersję przenośną aktualizuje się, pobierając nową wersję ze strony wydania. Kliknij, aby zobaczyć nowości."
+  }
+}
