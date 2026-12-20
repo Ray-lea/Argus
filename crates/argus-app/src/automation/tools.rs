@@ -99,11 +99,11 @@ const TOOLS: &[Tool] = &[
             let mut arguments = vec![
                 (
                     "keys",
-                    json!({"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 8, "description": "Metric keys from list_history_metrics."}),
+                    json!({"type": ["array", "null"], "items": {"type": "string"}, "minItems": 1, "maxItems": 8, "description": "Metric keys from list_history_metrics."}),
                 ),
                 (
                     "adapter",
-                    json!({"type": "string", "minLength": 1, "description": "Exact network adapter label for this time range, e.g. Wi-Fi. Use keys instead if the label is ambiguous."}),
+                    json!({"type": ["string", "null"], "pattern": r"\S", "description": "Exact network adapter label for this time range, e.g. Wi-Fi. Use keys if the label is ambiguous or only one direction was recorded."}),
                 ),
                 (
                     "points",
@@ -185,15 +185,23 @@ pub fn list() -> Value {
                 .into_iter()
                 .map(|(name, schema)| (name.to_owned(), schema))
                 .collect();
+            let mut schema = json!({
+                "type": "object",
+                "properties": properties,
+                "required": tool.required,
+                "additionalProperties": false,
+            });
+            if tool.name == "get_history_series" {
+                // An absent or null adapter requires keys. A named adapter excludes non-null keys.
+                schema["if"] = json!({"properties": {"adapter": {"type": "null"}}});
+                schema["then"] =
+                    json!({"required": ["keys"], "properties": {"keys": {"type": "array"}}});
+                schema["else"] = json!({"properties": {"keys": {"type": "null"}}});
+            }
             json!({
                 "name": tool.name,
                 "description": tool.description,
-                "inputSchema": {
-                    "type": "object",
-                    "properties": properties,
-                    "required": tool.required,
-                    "additionalProperties": false,
-                },
+                "inputSchema": schema,
                 "annotations": {
                     "readOnlyHint": true,
                     "destructiveHint": false,
@@ -576,6 +584,7 @@ mod tests {
             ("get_process", json!({"pid": -1})),
             ("get_history_series", json!({"keys": []})),
             ("get_history_series", json!({})),
+            ("get_history_series", json!({"keys": null, "adapter": null})),
             ("get_history_series", json!({"adapter": "  "})),
             ("get_history_series", json!({"adapter": 3})),
             (

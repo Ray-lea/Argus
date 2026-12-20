@@ -572,17 +572,23 @@ fn ranges_must_run_forward_and_stay_within_400_days() {
 
 #[test]
 fn adapter_labels_must_identify_one_network_device() {
-    let channel = |group: &str, name: &str, id: &str| history::HistoryChannel {
+    let channel = |group: &str, name: &str, id: &str, direction: &str| history::HistoryChannel {
+        key: format!("nic.{id}.{direction}"),
         group: group.into(),
         label: name.into(),
         device: Some(id.into()),
         ..Default::default()
     };
     let mut channels = vec![
-        channel("disk", "Wi-Fi", "disk"),
-        channel("network", "Wi-Fi 2", "b"),
-        channel("network", "Wi-Fi", "a"),
+        channel("disk", "Wi-Fi", "disk", "read"),
+        channel("network", "Wi-Fi 2", "b", "send"),
+        channel("network", "Wi-Fi", "a", "receive"),
     ];
+    assert_eq!(
+        adapter_keys(&channels, "Wi-Fi").unwrap_err().0,
+        Refusal::Unavailable
+    );
+    channels.push(channel("network", "Wi-Fi", "a", "send"));
     assert_eq!(
         adapter_keys(&channels, "Wi-Fi").unwrap(),
         ["nic.a.receive", "nic.a.send"]
@@ -591,7 +597,7 @@ fn adapter_labels_must_identify_one_network_device() {
         adapter_keys(&channels, "Wi").unwrap_err().0,
         Refusal::Invalid
     );
-    channels.push(channel("network", "Wi-Fi", "c"));
+    channels.push(channel("network", "Wi-Fi", "c", "receive"));
     assert_eq!(
         adapter_keys(&channels, "Wi-Fi").unwrap_err().0,
         Refusal::Invalid
@@ -633,6 +639,23 @@ fn named_adapter_reads_both_directions_from_history() {
         assert_eq!(column["mean"], json!([rate]));
         assert_eq!(column["max"], json!([rate]));
     }
+}
+
+#[test]
+fn explicit_keys_still_return_the_recorded_subset() {
+    let query = Query::HistorySeries {
+        metrics: SeriesMetrics::Keys(vec!["cpu".into(), "missing".into()]),
+        from: NOW - 60_000,
+        to: NOW,
+        points: 1,
+    };
+    let result = recorded_answer("partial", query, |rec| {
+        for at in [NOW - 15_000, NOW - 10_000, NOW - 5000] {
+            record_cpu(rec, at, 37.);
+        }
+    });
+    assert_eq!(result["series"]["cpu"]["mean"], json!([37.]));
+    assert_eq!(result["notRecorded"], json!(["missing"]));
 }
 
 #[test]

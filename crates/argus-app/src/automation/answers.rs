@@ -567,7 +567,16 @@ fn adapter_keys(channels: &[history::HistoryChannel], name: &str) -> Result<[Str
             "Several adapters share this label. Use the keys from list_history_metrics.",
         ));
     }
-    Ok([format!("nic.{id}.receive"), format!("nic.{id}.send")])
+    let keys = [format!("nic.{id}.receive"), format!("nic.{id}.send")];
+    if keys
+        .iter()
+        .any(|key| !channels.iter().any(|c| &c.key == key))
+    {
+        return Err(unavailable(
+            "Both directions are needed. Use the available key from list_history_metrics.",
+        ));
+    }
+    Ok(keys)
 }
 
 fn series(
@@ -592,24 +601,26 @@ fn series(
             return Err(unavailable("Nothing was recorded in this range."));
         }
         let adapter;
-        let keys: &[String] = match metrics {
-            SeriesMetrics::Keys(keys) => keys,
+        let (keys, unknown): (&[String], Vec<_>) = match metrics {
+            SeriesMetrics::Keys(keys) => {
+                let unknown: Vec<_> = keys
+                    .iter()
+                    .filter(|k| !channels.iter().any(|c| &c.key == *k))
+                    .cloned()
+                    .collect();
+                if unknown.len() == keys.len() {
+                    return Err(invalid(format!(
+                        "No such metrics in this range: {}. list_history_metrics names them.",
+                        unknown.join(", ")
+                    )));
+                }
+                (keys, unknown)
+            }
             SeriesMetrics::Adapter(name) => {
                 adapter = adapter_keys(&channels, name)?;
-                &adapter
+                (&adapter, Vec::new())
             }
         };
-        let unknown: Vec<_> = keys
-            .iter()
-            .filter(|k| !channels.iter().any(|c| &c.key == *k))
-            .cloned()
-            .collect();
-        if unknown.len() == keys.len() {
-            return Err(invalid(format!(
-                "No such metrics in this range: {}. list_history_metrics names them.",
-                unknown.join(", ")
-            )));
-        }
         let series = history::series(dir, from, to, bucket, from, keys);
         Ok((series, channels, unknown))
     })??;
