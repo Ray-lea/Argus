@@ -1047,6 +1047,12 @@ mod native {
             argus_core::privilege::is_elevated(),
             diagnostics::path(&target)
         ));
+        // Before the instances end: an AI client that starts its bridge again
+        // at once finds the file being replaced and the bridge exits.
+        let installing = crate::installing::hold(&target);
+        if installing.is_none() {
+            log.event("installing mutex unavailable");
+        }
         loop {
             // Argus instances running from the folder end first: replacing the
             // folder moves it aside, which a running program can prevent.
