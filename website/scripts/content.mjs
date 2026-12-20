@@ -617,7 +617,6 @@ export async function prepareContent(release, { worktree = !process.env.ARGUS_DO
   const privacyEnglish = renderPrivacy(privacy, "English");
   for (const { id: lang, readme: readmeFile, requirements: heading } of languages) {
     const en = lang === "en";
-    const prefix = lang === "zh" ? "" : "/" + lang;
     const readme = (await source(at, readmeFile)).toString();
     const requirements = section(readme, heading);
     if (!requirements.trim()) throw Error("Missing system requirements: " + readmeFile);
@@ -640,10 +639,6 @@ export async function prepareContent(release, { worktree = !process.env.ARGUS_DO
           : href;
       }),
       privacy: labelTables(lang === "zh" ? renderPrivacy(privacy, "简体中文") : en ? privacyEnglish : translateHtml(privacyEnglish, messages)),
-      signing: render(section(readme, "code signing policy"), (link) => {
-        const href = fromReadme(readmeFile, link);
-        return href.startsWith("PRIVACY.md") ? prefix + "/privacy/" : href;
-      }),
     };
   }
   await putAsset("argus.svg", await readFile(join(root, "resources/logo.svg")));
@@ -686,6 +681,36 @@ export async function prepareContent(release, { worktree = !process.env.ARGUS_DO
     if (note) await putAsset(`release-notes-${id}.json`, JSON.stringify(note));
   }
   await prune(assetsDir, assetsWritten);
+  // Sponsors live in the repository-level sponsors/ directory (shared with README generation).
+  const sponsorsRoot = join(root, "sponsors");
+  const sponsorEntries = JSON.parse(await readFile(join(sponsorsRoot, "sponsors.json"), "utf8"));
+  const cleanSvg = (raw) =>
+    raw
+      .replace(/<\?xml[\s\S]*?\?>/gi, "")
+      .replace(/<svg\b[^>]*>/i, (tag) =>
+        tag.replace(/\s+(?:width|height|role|aria-label)=["'][^"']*["']/gi, ""),
+      )
+      .trim();
+  const sponsorsData = await Promise.all(
+    sponsorEntries.map(async (entry) => {
+      const dir = join(sponsorsRoot, entry.id);
+      const [light, dark, mono] = await Promise.all([
+        readFile(join(dir, "light.svg"), "utf8"),
+        readFile(join(dir, "dark.svg"), "utf8"),
+        readFile(join(dir, "mono.svg"), "utf8"),
+      ]);
+      return {
+        id: entry.id,
+        name: entry.name,
+        url: entry.url,
+        tagline: entry.tagline,
+        light: cleanSvg(light),
+        dark: cleanSvg(dark),
+        mono: cleanSvg(mono),
+      };
+    }),
+  );
+  await putIfChanged(contentDir, "sponsors.json", JSON.stringify(sponsorsData, null, 2));
   await putIfChanged(
     contentDir,
     "site.json",

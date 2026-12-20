@@ -355,8 +355,9 @@ pub(super) fn unregister<S: ScmControl>(system: &mut S) -> Result<bool> {
 /// Deletes what a removed service leaves in its folder: the authorization
 /// record first, which without a service authorizes nobody and must not meet
 /// a later installation for another account, then every service executable,
-/// including those an update could not delete. Tries every service image and
-/// reports the first failure. Retires the recovery files only after the caller
+/// including those an update could not delete, and the record of hardware
+/// probes to skip. Tries every file and reports the first failure. Retires
+/// the recovery files only after the caller
 /// has checked their journal and the live task manager entry.
 pub(super) fn clean(
     directory: &crate::cleanup::Directory,
@@ -365,6 +366,9 @@ pub(super) fn clean(
     let mut result = directory.remove_file(OWNER_FILE);
     for image in directory.names(image_name)? {
         result = result.and(directory.remove_file(&image));
+    }
+    for name in crate::sensors::guard::FILES {
+        result = result.and(directory.remove_file(name));
     }
     if recovery_files_unused {
         result = result.and(

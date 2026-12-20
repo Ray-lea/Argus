@@ -125,7 +125,7 @@ export default function FileLock({
             <p className="a-lock-status">
               {result.holders.length
                 ? `找到 ${result.holders.length} 个进程正在使用这些文件或文件夹。`
-                : "本次查询未发现可访问的占用进程。"}
+                : "未发现占用此路径的进程。"}
             </p>
             <ul className="a-lock-list">
               {result.holders.map(({ proc, handles }) => {

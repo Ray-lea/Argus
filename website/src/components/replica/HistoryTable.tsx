@@ -105,7 +105,7 @@ export function WatchPanel({ tick, alive }: { tick: number; alive: Process[] }) 
         ]}
       />
       <small className="h-watch-note">
-        同一路径的各次运行分别记录。最多保留 7 天，达到容量上限时提前清理最旧记录。停止后保留数据，删除会结束观察并清除记录。重启 Argus 后需重新开始观察。
+        记录最多保留 7 天，重启 Argus 后需重新开始观察。
       </small>
     </div>
   );

@@ -294,13 +294,15 @@ impl Desktop {
             .into_iter()
             .filter_map(|(key, seconds)| Some(reading(key, seconds?, 1, "s")))
             .collect::<Vec<_>>();
-            cards.push(self.card(
-                label("performance.gpu.slowdownTime"),
-                None,
-                Some(label("performance.gpu.sinceStart")),
-                false,
-                grid(times, width),
-            ));
+            if !times.is_empty() {
+                cards.push(self.card(
+                    label("performance.gpu.slowdownTime"),
+                    None,
+                    Some(label("performance.gpu.sinceStart")),
+                    false,
+                    grid(times, width),
+                ));
+            }
         }
         let mut link = Vec::new();
         let connection = match (d.generation, d.lanes) {

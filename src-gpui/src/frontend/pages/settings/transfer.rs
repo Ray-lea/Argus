@@ -5,6 +5,7 @@ use super::super::section_rail::SectionCard;
 use super::*;
 use crate::app_command::{AppCommand, RequestMeta};
 use crate::frontend::widgets::ButtonExt;
+use crate::platform::file_picker::Pick;
 use argus_app::settings::transfer::{self, ImportedConfig};
 use time::OffsetDateTime;
 
@@ -98,7 +99,8 @@ impl Desktop {
         let dialog = rfd::FileDialog::new()
             .add_filter(label("settings.transfer.filter"), &["json"])
             .set_file_name(name);
-        let Some(picker) = self.start_picker(window, cx, "config-export", dialog, true) else {
+        let Some(picker) = self.start_picker(window, cx, "config-export", dialog, Pick::Save)
+        else {
             return;
         };
         cx.spawn_in(window, async move |this, cx| {
@@ -146,7 +148,8 @@ impl Desktop {
         }
         let dialog =
             rfd::FileDialog::new().add_filter(label("settings.transfer.filter"), &["json"]);
-        let Some(picker) = self.start_picker(window, cx, "config-import", dialog, false) else {
+        let Some(picker) = self.start_picker(window, cx, "config-import", dialog, Pick::File)
+        else {
             return;
         };
         cx.spawn_in(window, async move |this, cx| {

@@ -300,6 +300,30 @@ pub fn enabled(id: &str) -> bool {
         .is_some_and(|sid| grant(id, &sid).is_ok_and(|r| r.is_some()))
 }
 
+/// Whether the grant starts the program now running as administrator: the
+/// program the grant was given from, which shortcuts and pins start, its
+/// administrator copy, or the Task Manager replacement's interface copy.
+/// Any other copy of Argus, such as a portable one beside an installed one,
+/// runs as it was started rather than opening the granted build.
+pub fn routes_this(id: &str) -> bool {
+    let Ok(current) = std::env::current_exe() else {
+        return false;
+    };
+    is_copy(&current, id)
+        || crate::taskmgr::is_interface_copy(&current)
+        || source(id).is_some_and(|source| same_program(&current, &source))
+}
+
+/// Whether `a` and `b` name the same program file: as resolved where both
+/// exist, else as written, letter case aside.
+fn same_program(a: &Path, b: &Path) -> bool {
+    let named = |path: &Path| path.to_string_lossy().to_lowercase();
+    match (fs::canonicalize(a), fs::canonicalize(b)) {
+        (Ok(a), Ok(b)) => named(&a) == named(&b),
+        _ => named(a) == named(b),
+    }
+}
+
 fn own_token() -> Result<Handle> {
     let mut raw = HANDLE::default();
     unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut raw) }.map_err(win)?;
@@ -1065,6 +1089,109 @@ fn remove_runtime(id: &str) -> Result<()> {
     result
 }
 
+/// Removes every administrator startup scheduled task and runtime file for `id`
+/// during portable cleanup. If a copy is still mapped by the running process,
+/// schedules that locked copy (and its ancestor folders up to the protected
+/// root) for deletion on the next restart and returns `Ok(true)`.
+pub(crate) fn remove_for_cleanup(id: &str) -> Result<bool> {
+    if !argus_core::privilege::is_elevated() {
+        return Err(5);
+    }
+    if !valid_id(id) {
+        return Err(87);
+    }
+    task::Scheduler::new()?.remove_all(id)?;
+    let mut locked = false;
+    let mut first_err: Option<u32> = None;
+    for root in [root(id)?, legacy_root(id)?] {
+        match remove_runtime_in_cleanup(&root) {
+            Ok(root_locked) => locked |= root_locked,
+            Err(code) => {
+                first_err.get_or_insert(code);
+            }
+        }
+        remove_empty_runtime(&root);
+    }
+    if let Ok(base) = crate::layout::root()
+        && let Ok(Some(base_dir)) = crate::cleanup::Directory::open(&base)
+        && base_dir.remove_empty().is_err()
+        && locked
+    {
+        schedule_delete_on_reboot(&base);
+    }
+    match first_err {
+        Some(code) => Err(code),
+        None => Ok(locked),
+    }
+}
+
+fn remove_runtime_in_cleanup(root: &Path) -> Result<bool> {
+    let Some(guard) = crate::cleanup::Directory::open(root)? else {
+        return Ok(false);
+    };
+    let mut locked = false;
+    for entry in fs::read_dir(root).map_err(io)? {
+        let entry = entry.map_err(io)?;
+        let sid = entry.file_name().to_string_lossy().into_owned();
+        if security::validate_sid(&sid).is_err() {
+            continue;
+        }
+        let dir = root.join(&sid);
+        if let Some(pin) = crate::cleanup::Directory::open(&dir)? {
+            let dir_locked = remove_runtime_files_cleanup(&dir)?;
+            locked |= dir_locked;
+            if pin.remove_empty().is_err() && dir_locked {
+                schedule_delete_on_reboot(&dir);
+            }
+        }
+    }
+    if guard.remove_empty().is_err() && locked {
+        schedule_delete_on_reboot(root);
+        if let Some(parent) = root.parent() {
+            schedule_delete_on_reboot(parent);
+        }
+    }
+    Ok(locked)
+}
+
+fn remove_runtime_files_cleanup(dir: &Path) -> Result<bool> {
+    let Some(directory) = crate::cleanup::Directory::open(dir)? else {
+        return Ok(false);
+    };
+    let mut locked = false;
+    for file in fs::read_dir(dir).map_err(io)? {
+        let file = file.map_err(io)?;
+        let name = file.file_name();
+        let Some(name_str) = name.to_str() else {
+            continue;
+        };
+        if !runtime_file(name_str) {
+            continue;
+        }
+        match remove_retrying(&directory, name_str) {
+            Ok(()) => {}
+            Err(5 | 32) if copy_name(name_str) => {
+                schedule_delete_on_reboot(&dir.join(name_str));
+                locked = true;
+            }
+            Err(code) => return Err(code),
+        }
+    }
+    Ok(locked)
+}
+
+fn schedule_delete_on_reboot(path: &Path) {
+    use windows::Win32::Storage::FileSystem::{MOVEFILE_DELAY_UNTIL_REBOOT, MoveFileExW};
+    let wide_path = wide(&path.to_string_lossy());
+    let _ = unsafe {
+        MoveFileExW(
+            PCWSTR(wide_path.as_ptr()),
+            None,
+            MOVEFILE_DELAY_UNTIL_REBOOT,
+        )
+    };
+}
+
 fn remove_runtime_in(root: &Path) -> Result<()> {
     let Some(guard) = crate::cleanup::Directory::open(root)? else {
         return Ok(());
@@ -1122,6 +1249,30 @@ fn remove_retrying(directory: &crate::cleanup::Directory, name: &str) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_the_granted_program_is_the_same_program() {
+        let dir = std::env::temp_dir().join(format!("argus-same-{}", guid().unwrap()));
+        fs::create_dir_all(dir.join("Portable")).unwrap();
+        let installed = dir.join("argus.exe");
+        let portable = dir.join("Portable").join("Argus_0.9.0_x64.exe");
+        fs::write(&installed, b"").unwrap();
+        fs::write(&portable, b"").unwrap();
+        assert!(same_program(&installed, &installed));
+        // Written in another case, or through `..`: the same file.
+        let upper = PathBuf::from(installed.to_string_lossy().to_uppercase());
+        assert!(same_program(&upper, &installed));
+        assert!(same_program(
+            &dir.join("Portable").join("..").join("argus.exe"),
+            &installed
+        ));
+        assert!(!same_program(&portable, &installed));
+        // A granted program since removed still matches only its own path.
+        let removed = dir.join("removed").join("argus.exe");
+        assert!(same_program(&removed, &removed));
+        assert!(!same_program(&installed, &removed));
+        fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn an_unconfigured_host_cannot_create_an_administrator_grant() {
         assert_eq!(

@@ -344,7 +344,15 @@ pub enum Arrangement {
     Bands,
 }
 
-/// Whole groups side by side where that leaves the columns about even;
+/// How many rows each table of a band takes when a group of `rows` is laid
+/// across `tables` tables: no table of a single row while another has several.
+pub fn band_rows(rows: usize, tables: usize) -> usize {
+    let tables = tables.min(rows.div_ceil(2)).max(1);
+    rows.div_ceil(tables).max(1)
+}
+
+/// Whole groups side by side where that leaves the columns about even, or
+/// where laying each group's rows across the width would come out taller;
 /// otherwise each group's rows across the width, so that a short group does
 /// not leave the space under it empty.
 pub fn arrange(rows: &[usize], tables: usize) -> Arrangement {
@@ -353,6 +361,10 @@ pub fn arrange(rows: &[usize], tables: usize) -> Arrangement {
     }
     // Each group's rows plus its header and the gap under it.
     let weights = rows.iter().map(|count| count + 2).collect::<Vec<_>>();
+    let bands = rows
+        .iter()
+        .map(|count| band_rows(*count, tables) + 2)
+        .sum::<usize>();
     let (tallest, runs) = balance(&weights, tables);
     let mut taken = 0;
     let shortest = runs
@@ -365,7 +377,8 @@ pub fn arrange(rows: &[usize], tables: usize) -> Arrangement {
         .min()
         .unwrap_or(0);
     let (part, whole) = EVEN_COLUMNS;
-    if runs.len() == tables && shortest * whole >= tallest * part {
+    let even = shortest * whole >= tallest * part;
+    if runs.len() == tables && (even || tallest < bands) {
         Arrangement::Columns(runs)
     } else {
         Arrangement::Bands
@@ -1001,6 +1014,19 @@ mod tests {
         assert_eq!(arrange(&[6, 8, 15], 3), Arrangement::Bands);
         // A somewhat shorter group still gets its column.
         assert_eq!(arrange(&[6, 8, 5], 3), Arrangement::Columns(vec![1, 1, 1]));
+        // Uneven, yet across the width the three bands would stand taller
+        // than the tallest column and part each group's related rows.
+        assert_eq!(arrange(&[5, 9, 9], 3), Arrangement::Columns(vec![1, 1, 1]));
+        assert_eq!(arrange(&[3, 9, 9], 3), Arrangement::Columns(vec![1, 1, 1]));
+    }
+
+    #[test]
+    fn bands_spread_rows_without_a_lone_row_table() {
+        assert_eq!(band_rows(5, 3), 2);
+        assert_eq!(band_rows(9, 3), 3);
+        assert_eq!(band_rows(3, 3), 2);
+        assert_eq!(band_rows(1, 3), 1);
+        assert_eq!(band_rows(0, 3), 1);
     }
 
     #[test]

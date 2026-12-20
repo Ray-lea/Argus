@@ -15,12 +15,12 @@
 
 - [界面与操作](guide/README.md)：窗口布局、页面一览、跨页面的操作、键盘与权限
 - [进程](guide/processes.md)：视图、分组、列、详细信息与进程操作
-- [性能](guide/performance.md)：各设备的曲线、读数与磁盘详情
+- [性能](guide/performance.md)：各设备的曲线、读数，以及内存、磁盘与 GPU 详情
 - [服务与启动项](guide/services.md)：服务与启动项的管理、列宽与删除
 - [连接](guide/connections.md)：TCP 与 UDP 端点、断开连接与按应用分组
 - [历史](guide/history.md)：记录内容、图表操作、保存位置与观察进程
 - [常驻、托盘与快捷键](guide/resident-mode.md)：托盘、悬停卡片、桌面监控与任务栏监控
-- [设置](guide/settings.md)：设置页的布局与通用行为
+- [设置](guide/settings.md)：设置页的布局、搜索、通用行为与配置的导入导出
   - [语言与外观](guide/settings/appearance.md)：界面语言、区域格式、主题、导航栏、界面缩放与进程页的显示
   - [启动与后台](guide/settings/startup.md)：登录时启动、默认页面、托盘与组件入口
   - [快捷键](guide/settings/shortcuts.md)：全局快捷键的更改与停用、组合键规则与冲突提示
@@ -54,7 +54,7 @@
 - [多语言](development/i18n.md)：文案目录、用法、检查、增加语言与术语表
 - [提交与发布](development/release.md)：持续集成、提交信息、版本号、发布步骤与更新通道
 - [官网与发行镜像](development/website.md)：站点构建、发行镜像、部署与分发清单
-- [Windows 代码签名](development/signing.md)：SignPath 配置、测试工作流与正式签名
+- [Windows 代码签名](development/signing.md)：`evsign` 签名配置、派生程序范围、验证工作流与更新签名衔接
 - [依赖与安全维护](development/security.md)：工具链与依赖、安全边界与停维护依赖的迁移
 - [文档规范](development/docs-style.md)：文档的分类、结构、写法、格式与检查
 

@@ -17,11 +17,7 @@ The following sections describe the rules for process operations, the privileged
 
 ### Process Operations
 
-Operations targeting a process verify its identity by PID and creation time.
-
-Termination checks the critical-process flag on the same identity-verified handle using [`IsProcessCritical`](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-isprocesscritical), without requesting full query rights separately. A confirmed negative result, a critical process, and a failed check are handled distinctly; if the check fails, termination is refused even when forced termination was requested.
-
-When running a new task as another user, the password enters `argus_app::tasks` by value as a `SecretString`, `TaskOptions` debug formatting redacts the command and credentials, and both UTF-8 and UTF-16 password buffers are zeroized on drop.
+Process operations verify target identity by PID and creation time and block critical processes; see [Process Operations and Sessions](../architecture/core/operations.md). When running a new task as another user, the password enters `argus_app::tasks` by value as a `SecretString`, `TaskOptions` debug formatting redacts the command and credentials, and both UTF-8 and UTF-16 buffers are zeroized on drop.
 
 ### Privileged Service
 
@@ -29,14 +25,11 @@ The privileged service authorizes requests by calling account and command type, 
 
 ### Update Signing
 
-> [!IMPORTANT]
-> Preserve the public keys trusted by installed clients (including post-quantum public keys in `updater.pqPubkeys`) and signature verification of the version number.
-
-Clients use the public key in `resources/app.json` to verify the signatures and version numbers of update installers and release notes. When post-quantum public keys are listed, clients also verify ML-DSA-65 signatures; see [Post-Quantum Signatures](release.md#post-quantum-signatures). The signing workflow reads private keys from GitHub Secrets; see [Commits and Releases](release.md) for the full process.
+Clients use the public key (and optional post-quantum public keys) in `resources/app.json` to verify the signatures and version numbers of update installers and release notes; for key management and the signing pipeline, see [Update Signing Keys](release.md#update-signing-keys).
 
 ### Diagnostic Logs
 
-Diagnostic logs record the failing stage, system error code, and the path directly involved in the failure, rate-limiting repeated errors by category.
+Diagnostic logs record only the failing stage, system error code, and the path directly involved in the failure, rate-limiting repeated errors by category; for the mechanism, see [Collection Layer](../architecture/core.md).
 
 ### Verification Environments
 

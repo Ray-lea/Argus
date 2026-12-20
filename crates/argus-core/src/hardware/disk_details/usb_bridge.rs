@@ -260,7 +260,7 @@ impl JmicronLock {
             .ok()
             .map(OwnedHandle)?;
         let waited = unsafe { WaitForSingleObject(handle.0, 2000) };
-        (waited == WAIT_OBJECT_0 || waited == WAIT_ABANDONED).then_some(Self(handle))
+        (waited == WAIT_OBJECT_0 || waited == WAIT_ABANDONED).then(|| Self(handle))
     }
 }
 

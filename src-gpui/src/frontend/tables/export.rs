@@ -2,6 +2,7 @@
 use super::{
     CellKind, Desktop, Field, NativeTable, Page, Row, copied_cell, label, widgets::ToastKind,
 };
+use crate::platform::file_picker::Pick;
 use gpui_kit::{App, Context, Window};
 use std::{
     io::{self, BufWriter, Write},
@@ -128,7 +129,7 @@ impl Desktop {
         let dialog = rfd::FileDialog::new()
             .add_filter(label("shell.more.csvFile"), &["csv"])
             .set_file_name(name);
-        let Some(picker) = self.start_picker(window, cx, "csv", dialog, true) else {
+        let Some(picker) = self.start_picker(window, cx, "csv", dialog, Pick::Save) else {
             return;
         };
         cx.spawn(async move |this, cx| {

@@ -9,18 +9,36 @@ The left sidebar lists the full name of each section, sizing its width to the di
 <img src="../../docs/images/guide/settings-en-light.png" alt="Settings page: the left sidebar lists Language and appearance, Startup and tray, Keyboard shortcuts, Permissions, Animations, Data and history, AI access, Rules, and Updates, while the right pane displays Language and appearance options including Display language, Theme, and Navigation position">
 </picture>
 
+When a feature is off, settings that apply only while it is on collapse so the section shows just the toggle, expanding once turned on; searching still lists collapsed settings.
+
 The Processes, Services, Startup, and Connections lists each remember their sort column and direction; views, common filters, navigation layout, refresh intervals, and other preferences are also saved automatically.
 
 If the settings file remains locked at startup, Argus leaves the existing file untouched and runs with default settings; once the lock is released, restart Argus to restore your settings. For paused features and wait times, see [Known issues](../known-issues.md).
 
 ## Kernel Sensors
 
-The **Kernel sensors** toggle under **Permissions** is off by default and available on x64 systems only. When enabled manually, Argus downloads and installs the PawnIO driver on demand to read internal processor, motherboard, and select integrated GPU sensors. For prerequisites, PawnIO installation and upgrades, troubleshooting, and disabling, see [Kernel sensors](settings/kernel-sensors.md).
+The **Kernel sensors** toggle under **Permissions** is off by default and available on x64 systems only. For enabling, driver preparation, and troubleshooting, see [Kernel sensors](settings/kernel-sensors.md).
 
 ## AI Access
 
-The **Allow AI client access** toggle under **AI access** is off by default. When enabled, local AI clients running under the same Windows user can perform read-only queries via MCP for processes, performance, history, services, and startup items, without the ability to end processes or change settings. AI clients that can run commands or edit files can configure themselves automatically after receiving the one-line prompt copied by **Copy instructions**. For client setup and what data is exposed or excluded, see [AI access](settings/ai-access.md).
+The **AI access** section is off by default. For client setup and what data is exposed or excluded, see [AI access](settings/ai-access.md).
 
 ## Updates
 
-Argus checks for new releases from GitHub Releases and can download packages directly, through the official mirror, or via an acceleration proxy, installing only packages whose signature and version verification succeed. For automatic checks, notifications, update channels, and download routes, see [Updates](settings/updates.md); for proxy privacy notes and signature verification, see [Acceleration proxies and signature verification](settings/updates.md#proxies-and-signature-verification).
+For automatic checks, update channels, download sources, and signature verification, see [Updates](settings/updates.md).
+
+## Import and Export
+
+When running as administrator, the main window remains interactive while choosing a configuration file or save location. Only one file picker opens at a time across configuration import, export, and CSV export.
+
+The **Configuration file** card under **Settings → Import and export** saves settings and interface preferences to a `.json` file for importing on another computer or after reinstalling. Click **Export…** and choose a save location; the file includes modified settings, monitor and tray options, process rules, and interface preferences such as column widths, sort orders, filters, navigation layout, scale, and fonts.
+
+The following machine-, installation-, or privacy-specific items are excluded from export and keep their existing local values on import:
+
+- Recorded history data and the history folder
+- **Start when signing in to Windows**, **Run as administrator**, and **Kernel sensors**
+- **Allow AI clients**
+- **Hardware acceleration** and **Rendering GPU**
+- Screen positions of the main window and desktop monitor
+
+Click **Import…** and select a configuration file; Argus validates it and shows the version and time it was exported from. Click **Import and restart** to replace current settings and interface preferences with the file's configuration (resetting unlisted settings to defaults) and restart Argus to apply them. Files over 4 MiB, files from other programs, and files exported by a newer version of Argus cannot be imported.

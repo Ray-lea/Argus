@@ -343,11 +343,11 @@ export default function RangeDialog({
                     })}
                   </div>
                   <label>
-                    <span>开始</span>
+                    <span data-i18n="picker">开始</span>
                     <input className="a-input" autoFocus value={from} onChange={(e) => setFrom(e.target.value)} />
                   </label>
                   <label>
-                    <span>结束</span>
+                    <span data-i18n="picker">结束</span>
                     <input className="a-input" value={follow ? formatLocal(now) : to} disabled={follow} onChange={(e) => setTo(e.target.value)} />
                   </label>
                   <label className="h-range-follow">

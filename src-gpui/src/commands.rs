@@ -94,12 +94,16 @@ impl ShellPort for HostShellPort<'_> {
         } else {
             tr!("host.pickFile")
         });
-        let picked = if folder {
-            dialog.pick_folder()
-        } else {
-            dialog.pick_file()
-        };
-        picked.map(|p| p.to_string_lossy().into_owned())
+        use crate::platform::file_picker::{Pick, show};
+        let pick = if folder { Pick::Folder } else { Pick::File };
+        // Owned as the interface's other dialogs are, so that it stays
+        // above the main window.
+        let main = self
+            .0
+            .and_then(Host::hwnd)
+            .map_or(0, |hwnd| hwnd.0 as isize);
+        show(dialog, main, argus_core::privilege::is_elevated(), pick)
+            .map(|p| p.to_string_lossy().into_owned())
     }
 
     fn apply_language(&self) {
@@ -307,9 +311,10 @@ pub fn open_log_dir(app: &Host) -> Result<(), String> {
     app_commands::open_log_dir(&HostShellPort(None), &dir)
 }
 
-/// Native file or folder picker.
-pub fn pick_path(_app: &Host, folder: bool, task: Option<bool>) -> Option<String> {
-    app_commands::pick_path(&HostShellPort(None), folder, task)
+/// Native file or folder picker, kept above the main window
+/// (`platform::file_picker`).
+pub fn pick_path(app: &Host, folder: bool, task: Option<bool>) -> Option<String> {
+    app_commands::pick_path(&HostShellPort(Some(app)), folder, task)
 }
 
 #[cfg(test)]
@@ -761,11 +766,22 @@ mod tests {
             page(Locale::ZhCn, "download").as_deref(),
             Some("https://argustask.com/download/")
         );
-        // The guide has one language: every interface opens the same page.
-        assert_eq!(page(Locale::JaJp, "guide"), page(Locale::ZhCn, "guide"));
+        // The guide is offered in Chinese and English, as `help` routes it.
         assert_eq!(
             page(Locale::ZhCn, "guide").as_deref(),
             Some("https://argustask.com/docs/guide/")
+        );
+        assert_eq!(
+            page(Locale::ZhTw, "guide").as_deref(),
+            Some("https://argustask.com/docs/guide/")
+        );
+        assert_eq!(
+            page(Locale::JaJp, "guide").as_deref(),
+            Some("https://argustask.com/en/docs/guide/")
+        );
+        assert_eq!(
+            page(Locale::EnUs, "aiAccess").as_deref(),
+            Some("https://argustask.com/en/docs/guide/settings/ai-access/")
         );
         for name in ["issues", "discussions", "releases"] {
             let address = page(Locale::DeDe, name).expect("repository page");

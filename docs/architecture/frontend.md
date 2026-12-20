@@ -6,14 +6,16 @@
 
 界面中不依赖 GPUI、操作系统接口及 `argus-app` 的逻辑集中在 [`crates/argus-view-logic`](../../crates/argus-view-logic)，包括：
 
-- `model/`（`core_grid`、`process_rows`、`process_tree`、`sensor_layout`、`timeline`、`user_groups`）
-- `collation`、`gpu_usage`、`prefs`、`units`、`update_notice`、`regional`
+- `model/`（`app_keys`、`core_grid`、`process_rows`、`process_tree`、`sensor_layout`、`timeline`、`user_groups`）
+- `collation`、`fonts`、`gpu_usage`、`prefs`、`units`、`update_notice`、`regional`
 - `columns` 的列定义与列偏好（`ProcessColumn`）
-- `visibility` 的筛选规则，以及 `selection` 的多选（Ctrl、Shift 与全选）
+- `visibility` 的系统进程筛选规则、`featured` 的关注进程匹配、`search_fold` 与 `type_ahead` 的列表搜索和直接键入，以及 `selection` 的多选（Ctrl、Shift 与全选）
+- `section_search`（设置页与组件页的分组和设置项搜索）与 `inspector`（进程检查页签与导出格式）
 - `history_series`（历史曲线分桶）与 `taskbar_layout`（任务栏监控排版）
 - `rate_scale`（磁盘、网络吞吐量图表的纵轴上限和单位标签）
 - `disk_health_sheet`（磁盘健康评估与多表响应式 `Sheet` 布局求解）
 - `monitor_projection`（桌面监控、任务栏监控与设备列表共用的仪表、曲线与设备键投影，以及读数在任务栏上的名称）与 `heat`（读数的偏高与严重等级及其持续判定）
+- `reading_card`（悬停读数卡片的数据与前 5 名应用聚合）与 `sensor_gap`（内核传感器缺失原因与引导动作）
 - `value_format`（任务栏监控的数值格式：预设，按格式写出的占比、温度与速率，以及数值平滑所用的最近几次采样）
 - `page`（窗口的九个页面 `Page`：导航顺序，以及偏好、文案键与测试控制使用的名称）
 - `views`（页面内的选择：进程与连接的视图、CPU 图表的模式、设备的概览与详情页，以及各自保存的名称）
@@ -43,7 +45,7 @@
 
 `model/timeline.rs` 以强类型 `SeriesKey` 管理曲线时间线，跳过空可选传感器的键构造，并在进程突发退出或降频采样后收缩缓冲区高水位容量。`model/sensor_layout.rs` 的 `SensorFieldMask` 仅记录出现过的传感器字段而非数值，在采样短暂缺测时保留卡片结构。`frontend/leaks.rs` 从 `Snapshot::leaks` 与过滤规则计算不可变的 `LeakAnnotations` 侧表，无泄漏或关闭检测时走零分配快速路径。
 
-`collation` 经 `CollationProvider` 在 Windows 上调用 ICU 按界面语言生成排序键并缓存，数字按数值比较，字母忽略大小写与重音；列表搜索提供零分配 ASCII 大小写折叠匹配与栈上 PID 前缀匹配。
+`collation` 经 `CollationProvider` 在 Windows 上调用 Win32 NLS（`LCMapStringEx`）按界面语言生成排序键并缓存：数字按数值比较，拉丁字母排在汉字之前，忽略大小写与重音。列表搜索提供零分配 ASCII 大小写折叠匹配与栈上 PID 前缀匹配。
 
 暂停排序期间行位置固定，数值继续更新；展开或折叠时同样保持，新显示的行跟在所属条目之后（`Desktop::holds_order`）。新出现的进程仅在同一层级中排位，不插入其他条目的子树（`Row::keep_places`）。在指针处打开的右键菜单或对话框会结束表格的悬停，但不算指针离开列表：此后指针是否离开，由表格区域外的鼠标移动或指针移出窗口判断（`Desktop::leave_watch`），菜单关闭时指针仍在列表上则继续保持行位置。
 
@@ -98,9 +100,13 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 | `connections.protocolFilter` | 连接按协议的筛选条件 |
 | `connectionView` | 连接页的视图：`list`，或按应用分组的 `apps` |
 | `openedConnectionApps` | 按应用视图中展开的分组 |
+| `processes.featured`、`processes.featuredOnly` | 关注的进程列表，以及是否仅显示关注的进程 |
+| `confirmEndProcess` | 结束进程或进程树前是否确认，默认开启 |
 | `cpuKernelTime` | 性能页的 CPU 图表是否叠加内核时间，默认开启 |
 | `perfHiddenDevices` | 性能页设备列表中已隐藏设备的标识 |
 | `perfHiddenDeviceNames` | 性能页设备列表中不显示设备名称的设备标识，默认为空，即全部显示 |
+| `perfDeviceOrder`、`perfDiskOrder` | 性能页设备列表的拖动顺序，以及磁盘之间的排序方式 |
+| `memoryEmptySlots` | 内存详情是否显示空插槽，默认关闭 |
 
 `openedConnectionApps` 以规范化的可执行文件路径记录分组，路径缺失时使用小写文件名。
 
@@ -129,7 +135,9 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 `tables::groups` 由进程行求出用户与分类分组的行范围和颜色（`Tone`，色值为主题的 `group-*`）。它在列表之上、页面绘制的滚动条之下，绘制固定在顶部的分组标题、滚动条旁的分组标记与组名。
 
-这些内容由表格行所在的视图画在列表之外，不随行重排；该视图为 `TableBody`，组件绘制行时为表格框架 `TableFrame`。滚轮平滑滚动在列表自身的预绘制阶段推进偏移，固定标题与组名在各自的预绘制阶段按推进后的偏移重新定位（`Follow`），与行在同一帧对齐。
+这些内容画在列表之外，不随行重排。固定标题由表格行所在的视图绘制，该视图为 `TableBody`，组件绘制行时为表格框架 `TableFrame`；它与行按同一种像素取整排在表头之下（`process_list_top`），与列表顶边对齐。分组标记与组名由页面与滚动条一起绘制（`Rail`），详情窗格滑动时与滚动条一同停在列表露出的边缘。
+
+滚轮平滑滚动在列表自身的预绘制阶段推进偏移，固定标题在其预绘制阶段按推进后的偏移重新定位（`Follow`）；`Rail` 在列表之后预绘制，按此时的行数、偏移与可滚动范围排布，展开、折叠与滑动的当帧即与行和滚动条滑块一致。组名在最后一次滚动后保留一秒再淡出，计时结束时通知绘制它的视图。
 
 固定标题以不透明底色遮住下方的行，阻止其悬停与点按，但保留滚轮。
 
@@ -199,7 +207,27 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 `scrollbar` 从滚动句柄取得范围与偏移，在内容边缘绘制滑块。拖动可直接定位，单击轨道翻过 87.5% 的视口。
 
-虚拟表格的纵向滚轮、横向滚轮和 Shift+滚轮共用平滑滚动，内层到达边缘后再由外层处理。实现见 [GPUI 补丁](../../vendor/gpui-pre/ARGUS-PATCHES.md)。
+虚拟表格的纵向滚轮、横向滚轮和 Shift+滚轮共用平滑滚动，内层到达边缘后再由外层处理。实现见 [GPUI 补丁](../../vendor/gpui/ARGUS-PATCHES.md)。
+
+### 滚动手感
+
+滚轮的滑行曲线由 `charts.rs` 的 `apply_motion` 随**界面动画**选择（`smooth_scroll::set_curve`）。开启时用三阶临界阻尼曲线（`WheelCurve::Spring`），参照 Apple 界面的物理动画：内容前往的点按 UIKit 的减速方式指数地趋近滚轮目标，内容再以同一速率的临界阻尼弹簧跟随该点。关闭时用缓入缓出曲线，约 200 ms。
+
+一格 100 px 从静止起步，速度与加速度都从零开始，但立即移动：最初 16 ms 移动 6 px，约 36 ms 时最快（约 1500 px/s），170 ms 内停在半像素以内。WebKit 的动画滚动最长 200 ms，曲线的停稳时间落在其中。
+
+曲线是线性的：滑行中再转一格，这一格的运动叠加在进行中的滑行上，速度与加速度都不跳变。按曲线计算，每 20–40 ms 转一格时速度起伏在 2%–16% 以内，最后一格之后约 160 ms 停在 1 px 以内，与转动多快无关。参数的取舍见 `smooth_scroll.rs` 中 `SPRING_OMEGA` 的说明。
+
+高速连转时曲线一直在滑行。`quick` 构建、固定快照、每 16 ms 转 15 行时（`high-speed-scroll.json`），之前的 impulse 曲线使进程页的呈现帧率从缓入缓出曲线的 72–76 fps 升到约 100 fps，进程 CPU 时间随之增加三到四成。三阶曲线同样一直在滑行，帧率约 93 fps，每帧开销与 impulse 曲线相差不到一成。普通速度的滚动（`process-scroll.json`）开销不变。
+
+触控板与触摸滑过两端时，内容被拉出一段后弹回（gpui-base 的 `ScrollBounce`），拉伸量取其触控板默认值：跟随约 7.5% 的滑动距离，最多 36 px。启用的范围与原因如下：
+
+- 各表格：`ScrollBounce` 自行处理纵向滚动；滚轮先经 `scrollbar::wheel_glide` 滑行，不受影响。
+- 设置页、组件页（`section_rail`）与关于页：由 `bounce::bouncing` 包裹，滚动容器自行滚动与滑行，只有滚不动的触控板增量才拉伸。这需要手指抬起时的结束事件，由 Windows 平台补丁在进入惯性时发出（[GPUI 补丁](../../vendor/gpui_platform_windows/ARGUS-PATCHES.md)）。
+- 性能页、历史页进程表与详情窗格含图表层，对话框正文按子元素位置测量高度，均不拉伸。
+
+拉伸平移的是滚动句柄的边界，滚动条与进程页的分组标记据此定位，因此扣除拉伸量（`bounce::Stretch`）：表格在列表布局后记下拉伸距离，滚动条画在后面；页面容器在内容平移前记下未拉伸的顶边，滚动条画在容器内。滚动条与分组标记因此停在原处。
+
+表格的 PageUp、PageDown、Home 与 End 以滚轮的滑行曲线滚到所选行（`tables::paging`），从进行中的滑行的终点算起，连按时依次接续；↑ ↓ 每次一行，直接定位。行数自上次布局后变化时，按原方式直接定位。
 
 ### 悬停提示
 
@@ -229,17 +257,19 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 **历史**页进程表在独立的 `HistoryTable` 区域内以 `uniform_list` 与 `isolate_glides` 按视口虚拟化渲染，不包裹弹性越界变换，使纵向滚轮保持整设备像素偏移。表格经 `ProcRef` 统一读取实时 `ProcessRow` 与历史记录中的 `FrameProcess` 或 `TableProcess`，暂停态平移或缩放未改变采样时刻时直接复用已缓存区域（`CachedHistoryTable`）。
 
+各行外层是持有键盘焦点的列表（`Role::List`），每行是带位置与名称的列表项，选中行标出选中状态，并在列表持有焦点时作为辅助技术跟随的活动后代。↑ ↓ 与 Enter 由 `history_key` 交给 `history_table_step` 与 `history_table_enter`，按缓存的行在同名进程的行之间移动选择，并滚动到可见位置。
+
 ### 表格滚动的重绘
 
-表格纵向平滑滚动的各帧只重建行所在的视图：行、固定分组标题与组名，其他表格连同纵向滚动条。表头、页面区域和桌面不重建自身的元素树，重放上一帧的绘制结果，行在原位置重新绘制。横向滚动的各帧重建整张表格。
+表格纵向平滑滚动的各帧只重建行所在的视图：行、固定分组标题，其他表格连同纵向滚动条。表头、页面区域和桌面不重建自身的元素树，重放上一帧的绘制结果，行在原位置重新绘制。横向滚动的各帧重建整张表格。
 
 这由表格两个滚动句柄的 `isolate_glides` 请求（`Window::request_isolated_animation_frame`）。纵向滑动只重绘 `TableBody`（组件绘制行时为 `TableFrame`），横向滑动重绘 `TableFrame`，外层把它拼回原位置。
 
-固定分组标题、组名与非进程页的纵向滚动条因此画在 `TableBody` 里。`TableBody` 以 `following` 缓存，随表格渲染，自身不保存状态。
+固定分组标题与非进程页的纵向滚动条因此画在 `TableBody` 里。`TableBody` 以 `following` 缓存，随表格渲染，自身不保存状态。
 
 在这些视图之外按滚动偏移绘制的内容（如由别的视图绘制的 `scrollbar::Scrollbar`）在滑动期间自行请求隔离帧，否则停在滑动开始时的位置。
 
-滚轮每转一格的那一帧仍完整重建。进程页的纵向滚动条由页面区域绘制，滑动期间页面区域随之逐帧重建。
+滚轮每转一格的那一帧仍完整重建。进程页的纵向滚动条与其旁的分组标记、组名由页面区域绘制，滑动期间页面区域随之逐帧重建。
 
 ### 采样后的重建范围
 
@@ -257,7 +287,7 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 表格和详情窗格以 `hover_fills_in_place` 标记：其中悬停样式只改变底色的元素（列表行、详情条目和按钮）直接修改已呈现画面中的底色并提交，不重建视图。
 
-这两处随指针变化的内容自行请求重绘：单元格提示由 `tips` 在指针停稳后请求，带动效的图标由 `icon_probe` 自带的悬停样式触发。实现见 [GPUI 补丁](../../vendor/gpui-pre/ARGUS-PATCHES.md)。
+这两处随指针变化的内容自行请求重绘：单元格提示由 `tips` 在指针停稳后请求，带动效的图标由 `icon_probe` 自带的悬停样式触发。实现见 [GPUI 补丁](../../vendor/gpui/ARGUS-PATCHES.md)。
 
 ### 页面切换
 
@@ -271,8 +301,8 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 `frontend/charts/` 与 `frontend/pages/performance/` 按职责拆分为以下子模块：
 
-- `frontend/charts/`：几何（`geometry.rs`）、速率刻度（`rate.rs`）、纹理精灵（`sprites.rs`）、栅格化（`raster.rs`）与后台线程（`worker.rs`）。
-- `frontend/pages/performance/`：设备子页面（CPU、内存、磁盘及详情、网络、GPU 引擎、电池与 NPU）与共享轨道模块（`rail.rs`、`rail_view.rs`、`telemetry.rs`）。
+- `frontend/charts/`：几何（`geometry.rs`）、斜线填充（`hatch.rs`）、速率刻度（`rate.rs`）、纹理精灵（`sprites.rs`）、栅格化（`raster.rs`）与后台线程（`worker.rs`）。
+- `frontend/pages/performance/`：各设备的子页面（CPU、内存及详情、磁盘及详情、网络、GPU 引擎与详情、电池与 NPU）。另有共享轨道与过渡模块（`rail.rs`、`rail_view.rs`、`telemetry.rs`、`cpu_motion.rs`、`kernel_fade.rs`）。
 
 `ChartLayer` 在滚动帧平移缓存的曲线纹理，更新数据或绘制样式时重新栅格化。图层、显存预算和量程变化见[曲线与时间轴](../design/charts.md)。
 
@@ -296,7 +326,7 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 对话框从首个可见帧起由 96% 放大到原尺寸（250 ms，曲线 `cubic-bezier(0, 0, 0, 1)`），前 83 ms 线性淡入。关闭时从当时的尺寸和透明度开始，向 96% 缩小（167 ms，同一曲线），100 ms 内线性淡出后移除（`dialogs/presence.rs`）。
 
-组件以自身的不透明度与投影覆盖表面样式，缩放和淡入淡出因此放进样式携带的变换（`Styled::paint_transform`，见 [GPUI 补丁](../../vendor/gpui-pre/ARGUS-PATCHES.md)）。表面的投影、底色、边框与内容一同变换；静止时不带变换，文字按整像素绘制。
+组件以自身的不透明度覆盖表面样式，投影则沿用 Argus 设置的浮层投影（`widgets::flyout_shadow`）；缩放和淡入淡出因此放进样式携带的变换（`Styled::paint_transform`，见 [GPUI 补丁](../../vendor/gpui/ARGUS-PATCHES.md)）。表面的投影、底色、边框与内容一同变换；静止时不带变换，文字按整像素绘制。
 
 关闭**界面动画**后，对话框与遮罩直接出现和消失。
 
@@ -358,15 +388,17 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 行的上伸与下伸取文字所请求字体的度量，不取回退字体，纯中文、纯西文与中西混排在相同行高中基线一致。
 
+主窗口的文字按系统设置取 RGB 子像素覆盖率；云母窗口的每个像素只有一个 alpha，笔画边缘按主题的窗口底色预先合成。系统设置为灰阶抗锯齿，或文字位于曲线上方时，取 DirectWrite 的灰阶覆盖率（每个像素横向、纵向各采样 4 次），笔画边缘的过渡宽度与 Direct2D 的灰阶文字相同。任务栏监控的文字同样取灰阶覆盖率。
+
 文字抗锯齿采用 DirectWrite 的亮度自适应对比度校正：额外增强在前景亮度 50%–75% 之间逐渐减弱，更亮的文字保留原始覆盖率与 Gamma 校正。深色背景上的浅色文字据此避免边缘额外加厚，Markdown 的加粗字重和强调层级保持原设定。参考 [DirectWrite 混合实现](https://github.com/microsoft/terminal/blob/1283c0f5b99a2961673249fa77c6b986efb5086c/src/renderer/atlas/dwrite.hlsl)。
 
-云母与实色窗口的灰阶 / RGB ClearType 策略及曲线前景文字规则分别见[按区域使用 ClearType 的方案](../design/window.md#按区域使用-cleartype-的方案)与[静态前景](../design/charts.md#静态前景)。
+云母窗口使用 RGB 子像素抗锯齿的做法与曲线前景文字的规则分别见[云母窗口的 ClearType](../design/window.md#云母窗口的-cleartype)与[静态前景](../design/charts.md#静态前景)；此前评估过的按区域方案见[按区域使用 ClearType 的方案](../design/window.md#按区域使用-cleartype-的方案)。
 
 ### 行内控件
 
 `inline` 用等宽占位将按钮和键帽嵌入一行文字，使控件随文本整体换行。数字与单位、标题与型号按首行基线对齐，基线取整到设备像素。
 
-`vendor/gpui-pre` 中的独立扩展包括像素对齐辅助 `argus_layout.rs`、文本排版扩展 `argus_text.rs` 与零克隆样式栈 `text_style_stack.rs`。图像侧另有单通道覆盖率 `argus_coverage.rs` 与解码缓存只读查询 `argus_cached_image.rs`。相关补丁见 [GPUI 补丁](../../vendor/gpui-pre/ARGUS-PATCHES.md) 与 [Windows 平台层补丁](../../vendor/gpui-pre-windows/ARGUS-PATCHES.md)。
+`vendor/gpui` 中的独立扩展包括像素对齐辅助 `argus_layout.rs`、文本排版扩展 `argus_text.rs` 与零克隆样式栈 `text_style_stack.rs`。图像侧另有单通道覆盖率 `argus_coverage.rs` 与解码缓存只读查询 `argus_cached_image.rs`。相关补丁见 [GPUI 补丁](../../vendor/gpui/ARGUS-PATCHES.md)、[Windows 平台层补丁](../../vendor/gpui_platform_windows/ARGUS-PATCHES.md) 与 [Windows 渲染器补丁](../../vendor/gpui_renderer_d3d11/ARGUS-PATCHES.md)。
 
 ## 辅助技术
 
@@ -390,4 +422,4 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 区域重放的帧不携带辅助功能节点，这样的帧不发送树。辅助技术保留上一棵完整的树，随后补绘一帧完整画面：停顿后立即补绘，动画持续时至多每 250 ms 一次。焦点变化本身就完整重绘。
 
-辅助技术读取窗口期间，表格行由组件绘制（`NativeTable::draws_rows`），单元格以文字为名称。实现见 [GPUI 补丁](../../vendor/gpui-pre/ARGUS-PATCHES.md)。
+辅助技术读取窗口期间，表格行由组件绘制（`NativeTable::draws_rows`），单元格以显示的文字为名称（`cell_label`）。行以名称列的文字开头，其后依次为其余各列的列名与读数，略去缺失的读数（`row_label`）；选中行在表格持有焦点时作为活动后代。实现见 [GPUI 补丁](../../vendor/gpui/ARGUS-PATCHES.md)。

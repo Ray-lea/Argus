@@ -36,11 +36,17 @@
 <a href="https://trendshift.io/repositories/310031?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-310031" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/310031/daily?language=Rust" alt="Ray-lea/Argus | Trendshift Rust" width="250" height="55"/></a>
 <a href="https://upstar.dev/r/Ray-lea/Argus"><picture><source media="(prefers-color-scheme: dark)" srcset="https://upstar.dev/badge/Ray-lea/Argus/day/windows-dark.svg"><img alt="Upstar: #1 Riser Of The Day in Windows, December 6, 2026" src="https://upstar.dev/badge/Ray-lea/Argus/day/windows.svg" width="250" height="55"></picture></a>
 
+<!-- sponsors:start · node scripts/sponsors.mjs -->
+<p align="center">
+  <b>Спонсоры</b> · <a href="mailto:contact@argustask.com">Стать спонсором</a>
+  <br>
+  <a href="https://zhenapi.ai/p/argus" target="_blank" rel="sponsored noopener"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/sponsors/zhenapi-en-dark.svg"><img src="../docs/images/sponsors/zhenapi-en-light.svg" width="332" height="84" alt="ZhenAPI — Real official LLM APIs, clear pricing."></picture></a>
+</p>
+<!-- sponsors:end -->
+
 [Возможности](#features) · [Сравнение](#comparison) · [Загрузка](#download) · [Документация](#documentation) · [Сообщество](#community)
 
 </div>
-
-<br>
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="../docs/images/screenshot-en-dark.png">
@@ -73,8 +79,8 @@ Argus обращается к нативным API Windows напрямую из
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-ru-dark.svg"><img src="../docs/images/features/processes-ru-light.svg" width="390" alt="Страница «Процессы» переключается с вида по приложениям на дерево процессов, затем поиск code оставляет Visual Studio Code и его дочерние процессы"></picture><br><b>Процессы</b>: по приложениям, деревом или списком; поиск, сортировка и завершение всего дерева. Можно выбрать несколько процессов и одновременно завершить их или изменить их приоритет. Программы, у которых, по-видимому, утекают дескрипторы или процессы, отмечаются.</td>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-ru-dark.svg"><img src="../docs/images/features/performance-ru-light.svg" width="390" alt="Страница «Производительность» показывает загрузку, частоту, температуру и мощность CPU и графики по каждому P- и E-ядру"></picture><br><b>Производительность</b>: нагрузка по ядрам, частота, температура и мощность CPU, а также память, диски (включая состояние и атрибуты SMART), сеть и GPU</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-ru-dark.svg"><img src="../docs/images/features/processes-ru-light.svg" width="390" alt="Страница «Процессы» переключается с вида по приложениям на дерево процессов, затем поиск code оставляет Visual Studio Code и его дочерние процессы"></picture><br><b>Процессы</b>: по приложениям, деревом или списком; поиск, сортировка и завершение всего дерева. Групповое завершение и смена приоритета, выбор ядер CPU, исследование процесса (дескрипторы, модули, потоки) и отметка возможных утечек ресурсов.</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-ru-dark.svg"><img src="../docs/images/features/performance-ru-light.svg" width="390" alt="Страница «Производительность» показывает загрузку, частоту, температуру и мощность CPU и графики по каждому P- и E-ядру"></picture><br><b>Производительность</b>: нагрузка по ядрам, частота, температура и мощность CPU, сетевой обмен, а также подробные сведения о памяти, дисках (SMART) и GPU</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/history-ru-dark.svg"><img src="../docs/images/features/history-ru-light.svg" width="390" alt="На странице «История» в списке диапазонов выбирается «3 дня», затем на графике по очереди выбираются два периода, и ниже появляются самые загруженные процессы для каждого"></picture><br><b>История</b>: после выбора диапазона времени щелчок по любому моменту на графике показывает самые загруженные процессы в то время</td>
@@ -96,7 +102,7 @@ Argus обращается к нативным API Windows напрямую из
 </tr>
 <tr>
 <td width="50%" valign="top"><b>Замена Диспетчера задач</b><br>Можно <a href="../docs-en/architecture/task-manager.md">заменить Диспетчер задач Windows</a> —описание на английском— и открывать Argus по <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd>; запуск новых задач и перезапуск Проводника. В окне «Запустить новую задачу» доступны пять вариантов в поле «Запуск от имени».</td>
-<td width="50%" valign="top"><b>Внешний вид и языки</b><br>Фон Mica, цвет акцента и светлая или тёмная тема по Windows; 11 языков интерфейса</td>
+<td width="50%" valign="top"><b>Внешний вид и языки</b><br>Фон Mica, цвет акцента и светлая или тёмная тема по Windows; 14 языков интерфейса</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>Обновления в приложении</b><br>Стабильный и бета-каналы, загрузка в фоне, список изменений в приложении</td>
@@ -104,30 +110,7 @@ Argus обращается к нативным API Windows напрямую из
 </tr>
 </table>
 
-<details>
-<summary><b>Добавление Argus в ИИ-клиент</b></summary>
-
-Включите **Разрешить доступ ИИ-клиентам** в группе **Доступ для ИИ** в параметрах и добавьте Argus одним из способов:
-
-- **Силами ИИ-клиента**: нажмите **Копировать инструкцию** на карточке **Настройка силами ИИ-клиента** и отправьте инструкцию ИИ-клиенту, который может выполнять команды или редактировать файлы, например помощнику для программирования; клиент добавит Argus в свою конфигурацию MCP.
-- **Вручную**: нажмите **Копировать конфигурацию** на карточке **Настройка клиента** и объедините её с файлом конфигурации MCP ИИ-клиента. Она похожа на пример ниже; путь к программе — тот, что показан на карточке.
-
-```json
-{
-  "mcpServers": {
-    "argus": {
-      "command": "C:\\Program Files\\Argus\\argus.exe",
-      "args": ["--mcp"]
-    }
-  }
-}
-```
-
-ИИ-клиенты могут только читать данные: они не могут завершать процессы или менять настройки и не получают командные строки, заголовки окон, имена учётных записей, сетевые подключения и адреса. ИИ-клиент может отправлять результаты запросов в используемый им сервис моделей, поэтому перед включением проверьте его правила конфиденциальности. Подробнее — в руководстве [Доступ для ИИ](../docs-en/guide/settings/ai-access.md) на английском.
-
-</details>
-
-<sub>Из-за ограничений README по объёму и форматам изображений демонстрации выше — упрощённые перерисовки интерфейса Argus с примерными процессами и данными. Они приведены только для справки; ориентиром служит сама программа. На [официальном сайте](https://argustask.com/ru/) можно опробовать интерактивный интерфейс и обзор функций прямо в браузере, без установки приложения.</sub>
+<sub>Выше приведены схематичные анимации; опробовать интерактивный интерфейс можно на [официальном сайте](https://argustask.com/ru/).</sub>
 
 <a id="download"></a>
 
@@ -136,6 +119,12 @@ Argus обращается к нативным API Windows напрямую из
 Последняя версия доступна в [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) или на [официальной странице загрузки](https://argustask.com/ru/download/).
 
 Различия между установленной и портативной версиями, проверка загрузок и обновление описаны на странице [Установка и обновление](../docs-en/start/install.md) на английском.
+
+## 🔒 Политика конфиденциальности
+
+Argus обрабатывает данные о процессах, оборудовании, сетевых подключениях и использовании ресурсов локально. Настройки, история и журналы диагностики хранятся на устройстве. Argus не собирает телеметрию использования, не отслеживает рекламу и не отправляет отчёты о сбоях автоматически.
+
+Об обработке данных при обновлении, загрузке драйверов, работе со сторонними сервисами и отправке отзывов см. [политику конфиденциальности](../PRIVACY.md#english) ([简体中文](../PRIVACY.md#简体中文)).
 
 <a id="system-requirements"></a>
 
@@ -154,7 +143,7 @@ Argus обращается к нативным API Windows напрямую из
 | --- | --- |
 | Переключить страницу | <kbd>Ctrl</kbd>+<kbd>1</kbd> … <kbd>Ctrl</kbd>+<kbd>9</kbd> |
 | Следующая / предыдущая страница | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> |
-| Найти процесс | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
+| Поиск на текущей странице | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
 | Временно приостановить обновление | Удерживать <kbd>Ctrl</kbd>, отпустить для продолжения; страницы «Процессы» и «Производительность» |
 | Открыть подробности | <kbd>Enter</kbd> |
 | Снять задачу | <kbd>Alt</kbd>+<kbd>E</kbd> или <kbd>Delete</kbd>; <kbd>Shift</kbd>+<kbd>Delete</kbd> пропускает подтверждение |
@@ -182,9 +171,9 @@ Argus обращается к нативным API Windows напрямую из
 
 ## 💬 Сообщество
 
-[![GitHub Discussions](https://img.shields.io/badge/GitHub-Discussions-181717?logo=github&logoColor=white)](https://github.com/Ray-lea/Argus/discussions) [![Группа QQ 453803497](https://img.shields.io/badge/QQ-453803497-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/97YqJAQRNK) [![Канал в Telegram @argustask](https://img.shields.io/badge/Telegram-%40argustask-26A5E4?logo=telegram&logoColor=white)](https://t.me/argustask)
+[![GitHub Discussions](https://img.shields.io/badge/GitHub-Discussions-181717?logo=github&logoColor=white)](https://github.com/Ray-lea/Argus/discussions) [![Официальный сервер Discord](https://img.shields.io/badge/Discord-Argus-5865F2?logo=discord&logoColor=white)](https://discord.gg/DUJzvrTNDq) [![Группа QQ 453803497](https://img.shields.io/badge/QQ-453803497-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/97YqJAQRNK) [![Канал в Telegram @argustask](https://img.shields.io/badge/Telegram-%40argustask-26A5E4?logo=telegram&logoColor=white)](https://t.me/argustask)
 
-Вопросы по использованию можно задать в [GitHub Discussions](https://github.com/Ray-lea/Argus/discussions/categories/q-a). В китайскоязычной группе QQ можно сообщить о проблеме, предложить функцию и пообщаться с другими пользователями. В канале в Telegram публикуются новости о выпусках и проекте. Ссылки также доступны в Argus: **О программе → Присоединиться к группе QQ** и **О программе → Подписаться на канал**.
+Вопросы по использованию можно задать в [GitHub Discussions](https://github.com/Ray-lea/Argus/discussions/categories/q-a). На [официальном сервере Discord](https://discord.gg/DUJzvrTNDq) и в китайскоязычной группе QQ можно сообщить о проблеме, предложить функцию и пообщаться с другими пользователями. В канале в Telegram публикуются новости о выпусках и проекте. Все три ссылки также доступны в Argus в разделе **О программе** (**Войти на сервер**, **Присоединиться к группе QQ** и **Подписаться на канал**).
 
 <a id="build-from-source"></a>
 
@@ -219,22 +208,6 @@ Argus обращается к нативным API Windows напрямую из
 
 - [ ] **Больше аппаратных датчиков**: расширение поддержки потребительского оборудования через официальный драйвер PawnIO; см. [поддерживаемое оборудование](../docs-en/guide/hardware-data.md) на английском.
 - [ ] **Расширенные сочетания клавиш**: различать левые и правые модификаторы и поддерживать комбинации только из модификаторов либо из двух обычных клавиш.
-
-<a id="code-signing-policy"></a>
-
-## 🔐 Политика подписи кода
-
-Бесплатную услугу подписи кода предоставляет [SignPath.io](https://about.signpath.io/), сертификат — [SignPath Foundation](https://signpath.org/).
-
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
-
-Тестовая подпись уже интегрирована. Официальные выпуски пока распространяются без подписей Windows Authenticode. После включения подписи для официальных выпусков она будет охватывать приложение Argus, вспомогательные программы Диспетчера задач, деинсталлятор и установщик, собранные GitHub Actions из исходников этого репозитория. Включённые сторонние программы сохранят исходные подписи.
-
-- **Сопровождение кода и проверка изменений**: [@Ray-lea](https://github.com/Ray-lea), отвечает за поддержку кода и проверку внешних вкладов.
-- **Утверждение подписи**: [@Ray-lea](https://github.com/Ray-lea), вручную одобряет каждый запрос подписи для официального выпуска.
-- **Политика конфиденциальности**: [English](../PRIVACY.md#english) · [简体中文](../PRIVACY.md#简体中文). Описывает включённую по умолчанию проверку обновлений, резервные прокси, загрузку PawnIO по необходимости, добровольную обратную связь и обработку данных третьими лицами.
-
-Обновления из приложения используют отдельный ключ выпуска Minisign для проверки установщиков и номеров версий. Windows Authenticode определяет подписанта исполняемого файла.
 
 <a id="acknowledgements"></a>
 

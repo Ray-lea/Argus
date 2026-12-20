@@ -14,20 +14,22 @@
 | --- | --- | --- |
 | `collector.rs`、`identity.rs`、`units.rs`、`monitors.rs` | `CollectorWith` 采集源特征、进程身份值对象、单位换算与监控领域模型 | [进程快照](core/process.md#进程快照) |
 | `process.rs`、`process/`、`cycles.rs`、`cpu.rs`、`system.rs` | 完整快照、轻量名单、异步查询与缓存句柄、CPU 周期占用、内存与可选列读取 | [进程与系统采集](core/process.md) |
-| `paths.rs`、`meta.rs`、`package.rs`、`webview.rs`、`app_windows.rs`、`details.rs` | 映像路径、文件描述与图标、MSIX 应用包、WebView2、任务栏窗口与单进程详情 | [进程与系统采集](core/process.md) |
+| `paths.rs`、`meta.rs`、`package.rs`、`webview.rs`、`work_units.rs`、`app_windows.rs`、`details.rs` | 映像路径、文件描述与图标、MSIX 应用包、WebView2、浏览器子进程任务与角色、任务栏窗口及单进程详情 | [进程与系统采集](core/process.md) |
 | `gpu_process.rs`、`disk_process.rs`、`net_process.rs`、`power.rs`、`leaks.rs` | 每进程 GPU、磁盘、ETW 网络收发（含快速刷新）、电源估算与泄漏检测 | [进程与系统采集](core/process.md) |
 | `actions.rs`、`error.rs`、`dump.rs`、`debugger.rs`、`rules.rs` | `InstancePolicy` 核验的进程控制、结构化错误、内存转储、即时调试器与规则引擎 | [进程操作与会话](core/operations.md) |
 | `services.rs`、`startup.rs`、`sessions.rs`、`connections.rs`、`filelock.rs`、`handles.rs` | 服务、启动项与计划任务、登录会话、网络连接、Restart Manager 与 File 句柄枚举 | [进程操作与会话](core/operations.md) |
-| `history/`、`history/watch/` | 按日五秒帧与分钟合并历史记录、空闲索引回收与 `WatchRecorder` 进程观察 | [历史记录与进程观察](core/history.md) |
+| `history/`、`history/watch/`、`watch.rs` | 按日五秒帧与分钟合并历史记录、空闲索引回收与 `WatchRecorder` 进程观察 | [历史记录与进程观察](core/history.md) |
 | `hardware/` | CPU、传感器、内存、磁盘（含按需详情）、网络、显卡与 NPU 设备采集 | [硬件采集](core/hardware.md) |
-| `diagnostics.rs`、`i18n.rs`、`os_message.rs` | 诊断日志与启动跟踪、内嵌原生文案与 Windows 系统消息查询 | [诊断与文案](#诊断与文案) |
-| `pdh.rs`、`nt.rs`、`privilege.rs`、`theme.rs`、`serde_intern.rs`、`util.rs` | PDH/NT 原生封装、提权检查、系统主题与版本识别、夹具驻留与共用工具 | 无 |
+| `diagnostics.rs`、`diagnostics/`、`i18n.rs`、`os_message.rs` | 诊断日志、启动跟踪与集合内存估算、内嵌原生文案及 Windows 系统消息查询 | [诊断与文案](#诊断与文案) |
+| `pdh.rs`、`nt.rs`、`bounded_worker.rs`、`privilege.rs`、`theme.rs`、`serde_intern.rs`、`util.rs` | PDH/NT 原生封装、有界后台工作线程、提权检查、系统主题与版本识别、夹具驻留与共用工具 | 无 |
 
 ## 诊断与文案
 
 `diagnostics.rs` 记录原始错误码、固定的错误类别及直接参与失败的路径。路径限长并转义，重复失败按原因限频。服务和提权助手通过有界缓冲区向宿主传递诊断。
 
 `diagnostics/startup.rs` 提供启动跟踪：宿主以 `--startup-trace` 启动（见[启动参数](../development/gpui/verification.md#启动参数)）或运行[启动诊断](../development/README.md#启动诊断)工具时，日志目标 `argus_startup` 才启用。每个阶段或设备查询只记录首次调用的开始、结束与耗时，原生调用另记返回码。阶段名与查询编号固定，不记录调用方的数据。
+
+`diagnostics/memory.rs` 仅汇总缓存与容器的条目数和估算字节数，不读取键或有效载荷内容。
 
 `i18n.rs` 在编译时嵌入 `locales/*/native.json`，向外提供 `tr!` 宏按当前语言查找文案。进程级语言默认取父进程通过 `ARGUS_LOCALE` 传入的值，否则为 Windows 显示语言，宿主再按设置覆盖。
 

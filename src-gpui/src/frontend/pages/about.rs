@@ -99,16 +99,20 @@ impl Desktop {
         };
         let width = f32::from(window.viewport_size().width) - side_width;
         let p = self.nav.palette;
+        let stretch = bounce::Stretch::inside();
+        let scroll = self.nav.about_scroll.clone();
         div()
             .size_full()
             .min_h_0()
             .px(px(12.))
-            .child(
+            .child(bounce::bouncing(
+                "about-bounce",
+                &scroll,
                 div()
                     .id("about-content")
                     .size_full()
                     .overflow_y_scroll()
-                    .track_scroll(&self.nav.about_scroll)
+                    .track_scroll(&scroll)
                     .flex()
                     .items_start()
                     .justify_center()
@@ -123,12 +127,12 @@ impl Desktop {
                             .pb(px(32.))
                             .child(self.about_overview(width, window, cx)),
                     )
-                    .child(scrollbar::scrollbar(
-                        "about-scrollbar",
-                        &self.nav.about_scroll,
-                        p.dark,
-                    )),
-            )
+                    .child(
+                        scrollbar::scrollbar("about-scrollbar", &scroll, p.dark)
+                            .stretch(stretch.clone()),
+                    ),
+                &stretch,
+            ))
             .into_any_element()
     }
 
@@ -286,6 +290,31 @@ impl Desktop {
             .element,
         );
         cards.push(self.community_links(content, window, cx));
+        if self.portable() {
+            cards.push(
+                self.setting_text(
+                    "portableCleanup",
+                    "TrashIcon",
+                    "settings.portableCleanup.title",
+                    "settings.portableCleanup.desc",
+                    vec![
+                        self.btn(
+                            "about-portable-cleanup",
+                            label("settings.portableCleanup.open"),
+                            None,
+                            Tone::Plain,
+                        )
+                        .on_click(
+                            cx.listener(|this, _, window, cx| {
+                                this.open_portable_cleanup(window, cx)
+                            }),
+                        )
+                        .into_any_element(),
+                    ],
+                )
+                .element,
+            );
+        }
         cards.push(
             self.setting_text(
                 "onboarding",
@@ -593,7 +622,7 @@ impl Desktop {
                     .rounded(px(1.))
                     .bg(tone),
                 lift.line.clone(),
-                Anchor::TopLeft,
+                Anchor::TopStart,
                 anchor(),
             ))
             .child(head)
