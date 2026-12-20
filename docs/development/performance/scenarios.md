@@ -40,7 +40,7 @@ node scripts/ui-smoke.mjs <标签> --retained --executable <EXE路径> --probe <
 渲染器的几何回归用以下命令运行：
 
 ```powershell
-cargo test --locked -p gpui-pre-windows --lib --target-dir target/rust-analyzer retained_tests
+cargo test --locked -p gpui_renderer_d3d11 --lib --target-dir target/rust-analyzer retained_tests
 ```
 
 ## 曲线尺寸与图集

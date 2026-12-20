@@ -25,6 +25,7 @@ pub use memory_report::allocator::CountingAllocator;
 mod native_runtime;
 mod packaging;
 mod platform;
+mod portable_cleanup;
 mod regional;
 mod restart;
 mod sampler;
@@ -158,6 +159,7 @@ pub fn run() -> anyhow::Result<()> {
         installer::run_mode,
         explorer::run_mode,
         tasks::run_mode,
+        portable_cleanup::run_mode,
         argus_app::reveal::run_mode,
     ] {
         if let Some(code) = mode() {

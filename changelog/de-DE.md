@@ -4,7 +4,16 @@
 
 Für Benutzer sichtbare Änderungen der einzelnen Argus-Versionen. Die Versionsnummern folgen der [semantischen Versionierung](https://semver.org/lang/de/). Diese Datei ist eine Übersetzung des [vereinfachten chinesischen Änderungsprotokolls](zh-CN.md) und entspricht ihm Eintrag für Eintrag.
 
-## [0.9.0] - 2026-12-17
+## [0.9.1](https://github.com/Ray-lea/Argus/compare/v0.9.0...v0.9.1) - 2026-12-17
+
+### Fehlerbehebungen
+
+- **Taskleistenanzeige auf der neueren Taskleiste**: Neuere Windows-11-Versionen legen die Infobereichssymbole und die Uhr in denselben Bereich wie die Schaltflächen der Taskleiste. v0.9.0 fand deshalb „Neben dem Infobereich“ keinen Platz: Bei zentrierten Schaltflächen wich die Anzeige auf die „Linke Seite“ aus, bei linksbündigen Schaltflächen oder vertikaler Taskleiste erschien sie nicht. Die Taskleistenanzeige erscheint jetzt wieder neben dem Infobereich. ([#639](https://github.com/Ray-lea/Argus/issues/639), [#640](https://github.com/Ray-lea/Argus/issues/640), [#641](https://github.com/Ray-lea/Argus/issues/641))
+- **Taskleistenanzeige erscheint und verschwindet**: Es wurde versucht zu beheben, dass die Taskleistenanzeige unter Windows 11 bei zentrierten Schaltflächen, etwa auf einem zweiten Bildschirm, wiederholt verschwand und wieder erschien und nach dem Verwenden eines Screenshot-Werkzeugs verschwand. Die Position der Startschaltfläche stammt jetzt von der gelesenen Schaltfläche selbst.
+- **Ausführung als Administrator und portable Version**: Ist „Ausführung als Administrator zulassen“ aktiviert, öffnet eine separat abgelegte portable Version beim Start mit Standardrechten jetzt sich selbst statt der autorisierten installierten Version. Für Administratorrechte führen Sie sie als Administrator aus.
+- **Speichern der Oberflächeneinstellungen**: Behoben wurde, dass die Datei der Oberflächeneinstellungen bei zwei sich überschneidenden Speichervorgängen das Ende älterer Inhalte behielt; danach schlug jedes Speichern fehl und die Einstellungen fielen auf die Standardwerte zurück. Eine so beschädigte Datei wird beim nächsten Speichern repariert, wobei Einstellungen und Fensterpositionen erhalten bleiben; das Original bleibt als `preferences.json.bad` erhalten.
+
+## [0.9.0](https://github.com/Ray-lea/Argus/compare/v0.8.0...v0.9.0) - 2026-12-17
 
 Version v0.9.0 ergänzt auf der Leistungsseite Detailansichten für Arbeitsspeicher und GPU. Damit lassen sich Speichermodule je Steckplatz vergleichen sowie aktuelle RAM-Timings und Temperaturen, GPU-Sensoren, Leistungskurven, Taktdrosselungsdauern und die PCIe-Verbindung einsehen. Die Datenträgerdetails lesen den USB-Verbindungsmodus sowie Zustandsdaten von NVMe-Laufwerken in ausgewählten USB-Gehäusen aus. Auf der Prozessseite kommen ein Fenster zur Prozessuntersuchung, die Auswahl von CPU-Kernen (CPU-Sets) auf Prozessoren mit Hybridarchitektur, gemerkte Prozesse und Aufgabenbeschreibungen für Browser-Unterprozesse hinzu; in der Ansicht „Apps“ werden außerdem Taskleistenfenster aufgeführt.
 

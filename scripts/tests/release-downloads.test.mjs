@@ -75,11 +75,17 @@ test("the guide stays bilingual when an older release has no translated changes"
 
 test("the GitHub download guide does not enter signed in-app release notes", async t => {
   const f = await fixture(t, "1.2.3");
-  f.run("release-notes", "1.2.3", "notes.json");
-  const notes = JSON.parse(await readFile(join(f.root, "notes.json"), "utf8"));
+  f.run("release-notes", "1.2.3", "notes");
+  const notes = JSON.parse(await readFile(join(f.root, "notes/release-notes.json"), "utf8"));
   assert.equal(notes.releases.length, 1);
   assert.equal(notes.releases[0].notes, "### 修复\n\n- 版本变更示例。");
   assert.equal(notes.releases[0].translations["en-US"], "### Fixes\n\n- Example release change.");
+  const english = JSON.parse(await readFile(join(f.root, "notes/release-notes.en-US.json"), "utf8"));
+  assert.deepEqual(english, {
+    version: "1.2.3",
+    locale: "en-US",
+    releases: [{ version: "1.2.3", date: notes.releases[0].date, notes: "### Fixes\n\n- Example release change." }],
+  });
 });
 
 const german = "# Änderungsprotokoll\n\n## 1.2.3 - 2026-11-10\n\n### Fehlerbehebungen\n\n- Beispielhafte Änderung.\n";
@@ -103,10 +109,31 @@ test("signed in-app notes carry every finished translation and leave drafts out"
   // A draft as pnpm release writes it: the heading translated, the item not yet.
   const ja = "# 更新履歴\n\n## 1.2.3 - 2026-11-10\n\n### 修正\n\n- 版本变更示例。\n";
   const f = await fixture(t, "1.2.3", true, { "de-DE": german, "ja-JP": ja });
-  f.run("release-notes", "1.2.3", "notes.json");
-  const notes = JSON.parse(await readFile(join(f.root, "notes.json"), "utf8"));
-  assert.deepEqual(Object.keys(notes.releases[0].translations).sort(), ["de-DE", "en-US"]);
-  assert.equal(notes.releases[0].translations["de-DE"], "### Fehlerbehebungen\n\n- Beispielhafte Änderung.");
+  f.run("release-notes", "1.2.3", "notes");
+  const read = async (name) => JSON.parse(await readFile(join(f.root, "notes", name), "utf8"));
+  // Each language in full in its own file, as the app shows it: a draft
+  // falls back to English, Traditional Chinese to the source.
+  const de = await read("release-notes.de-DE.json");
+  assert.equal(de.locale, "de-DE");
+  assert.equal(de.releases[0].notes, "### Fehlerbehebungen\n\n- Beispielhafte Änderung.");
+  assert.equal(de.releases[0].translations, undefined);
+  assert.equal((await read("release-notes.ja-JP.json")).releases[0].notes, "### Fixes\n\n- Example release change.");
+  assert.equal((await read("release-notes.zh-TW.json")).releases[0].notes, "### 修复\n\n- 版本变更示例。");
+  // The manifest's notes: English, and German in full as they fit; the
+  // Japanese draft left out.
+  assert.deepEqual(Object.keys((await read("release-notes.json")).releases[0].translations), ["en-US", "de-DE"]);
+});
+
+test("the manifest's notes carry the other languages in full where they fit", async t => {
+  const de =
+    "# Änderungsprotokoll\n\n## 1.2.3 - 2026-11-10\n\nDiese Version bringt Beispiele.\n\n" +
+    "### Fehlerbehebungen\n\n- Beispielhafte Änderung.\n\n### Hinweise zur Aktualisierung\n\n- Zuerst lesen.\n";
+  const f = await fixture(t, "1.2.3", true, { "de-DE": de });
+  f.run("release-notes", "1.2.3", "notes");
+  const legacy = JSON.parse(await readFile(join(f.root, "notes/release-notes.json"), "utf8"));
+  assert(legacy.releases[0].translations["de-DE"].includes("- Beispielhafte Änderung."));
+  const full = JSON.parse(await readFile(join(f.root, "notes/release-notes.de-DE.json"), "utf8"));
+  assert(full.releases[0].notes.includes("- Beispielhafte Änderung."));
 });
 
 test("manifest includes both x64 and arm64 platforms when --arm64 is supplied", async t => {

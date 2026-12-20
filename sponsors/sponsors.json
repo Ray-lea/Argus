@@ -1,0 +1,14 @@
+[
+  {
+    "id": "zhenapi",
+    "name": {
+      "zh": "真 API · ZhenAPI",
+      "en": "ZhenAPI"
+    },
+    "url": "https://zhenapi.ai/p/argus",
+    "tagline": {
+      "zh": "官方满血大模型 API，透明计费永不过期",
+      "en": "Real official LLM APIs, clear pricing."
+    }
+  }
+]

@@ -36,11 +36,17 @@
 <a href="https://trendshift.io/repositories/310031?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-310031" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/310031/daily?language=Rust" alt="Ray-lea/Argus | Trendshift Rust" width="250" height="55"/></a>
 <a href="https://upstar.dev/r/Ray-lea/Argus"><picture><source media="(prefers-color-scheme: dark)" srcset="https://upstar.dev/badge/Ray-lea/Argus/day/windows-dark.svg"><img alt="Upstar: #1 Riser Of The Day in Windows, December 6, 2026" src="https://upstar.dev/badge/Ray-lea/Argus/day/windows.svg" width="250" height="55"></picture></a>
 
+<!-- sponsors:start · node scripts/sponsors.mjs -->
+<p align="center">
+  <b>الرعاة</b> · <a href="mailto:contact@argustask.com">كن راعيًا</a>
+  <br>
+  <a href="https://zhenapi.ai/p/argus" target="_blank" rel="sponsored noopener"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/sponsors/zhenapi-en-dark.svg"><img src="../docs/images/sponsors/zhenapi-en-light.svg" width="332" height="84" alt="ZhenAPI — Real official LLM APIs, clear pricing."></picture></a>
+</p>
+<!-- sponsors:end -->
+
 [الميزات](#features) · [المقارنة](#comparison) · [التنزيل](#download) · [التوثيق](#documentation) · [المجتمع](#community)
 
 </div>
-
-<br>
 
 <div dir="rtl">
 
@@ -115,6 +121,12 @@
 احصل على أحدث إصدار من [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) أو من [صفحة التنزيل الرسمية](https://argustask.com/en/download/).
 
 لمعرفة الفروق بين النسخة المثبّتة والنسخة المحمولة، والتحقق من التنزيلات، وطريقة التحديث، انظر [التثبيت والتحديثات](../docs-en/start/install.md) (بالإنجليزية).
+
+## 🔒 سياسة الخصوصية
+
+يعالج Argus بيانات العمليات والأجهزة واتصالات الشبكة واستهلاك الموارد محليًا. تُحفظ الإعدادات والسجل وسجلات التشخيص على الجهاز. لا يجمع Argus بيانات قياس الاستخدام ولا يتتبع الإعلانات ولا يرسل تقارير الأعطال تلقائيًا.
+
+لمعرفة كيفية التعامل مع البيانات عند التحديث وتنزيل برامج التشغيل واستخدام الخدمات الخارجية وإرسال الملاحظات، راجع [سياسة الخصوصية](../PRIVACY.md#english) ([简体中文](../PRIVACY.md#简体中文)).
 
 <a id="system-requirements"></a>
 
@@ -198,22 +210,6 @@
 
 - [ ] **توسيع مستشعرات العتاد**: مواصلة توسيع تغطية مستشعرات عتاد المستهلكين عبر مشغّل PawnIO الرسمي (انظر [تغطية العتاد](../docs-en/guide/hardware-data.md)، بالإنجليزية)
 - [ ] **توسيع اختصارات لوحة المفاتيح**: التمييز بين مفاتيح التعديل اليسرى واليمنى، ودعم التركيبات المكوّنة من مفاتيح التعديل وحدها أو من مفتاحين غير تعديليين
-
-<a id="code-signing-policy"></a>
-
-## 🔐 سياسة توقيع الشيفرة
-
-توقيع الشيفرة المجاني مقدَّم من [SignPath.io](https://about.signpath.io/)، والشهادة من [SignPath Foundation](https://signpath.org/).
-
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
-
-التوقيع التجريبي مدمج؛ وتصدر الإصدارات الرسمية حاليًا دون توقيعات Windows Authenticode. وعند تفعيل التوقيع الإنتاجي سيشمل تطبيق Argus ومساعدات مدير المهام وبرنامج إلغاء التثبيت وبرنامج التثبيت المبنية من مصدر هذا المستودع عبر GitHub Actions. أما البرامج الخارجية المضمّنة فتحتفظ بتواقيعها الأصلية.
-
-- **المُودِعون والمراجعون**: [@Ray-lea](https://github.com/Ray-lea)، المسؤول عن صيانة الشيفرة ومراجعة المساهمات الخارجية.
-- **المعتمِدون**: [@Ray-lea](https://github.com/Ray-lea)، المسؤول عن الموافقة يدويًا على كل طلب توقيع إنتاجي.
-- **سياسة الخصوصية**: [English](../PRIVACY.md#english) · [简体中文](../PRIVACY.md#简体中文). وتغطي فحوص التحديث المفعّلة افتراضيًا، والرجوع إلى الوكيل، وتنزيلات PawnIO عند الطلب، وملاحظات المستخدمين الطوعية، والتعامل مع بيانات الأطراف الخارجية.
-
-تستخدم التحديثات داخل التطبيق مفتاح إصدار Minisign مستقلًا للتحقق من برامج التثبيت وأرقام الإصدارات؛ أما Windows Authenticode فيحدد هوية موقّع الملف التنفيذي.
 
 ## 🙏 شكر وتقدير
 

@@ -54,7 +54,7 @@
 - [多语言](development/i18n.md)：文案目录、用法、检查、增加语言与术语表
 - [提交与发布](development/release.md)：持续集成、提交信息、版本号、发布步骤与更新通道
 - [官网与发行镜像](development/website.md)：站点构建、发行镜像、部署与分发清单
-- [Windows 代码签名](development/signing.md)：SignPath 配置、测试工作流与正式签名
+- [Windows 代码签名](development/signing.md)：`evsign` 签名配置、派生程序范围、验证工作流与更新签名衔接
 - [依赖与安全维护](development/security.md)：工具链与依赖、安全边界与停维护依赖的迁移
 - [文档规范](development/docs-style.md)：文档的分类、结构、写法、格式与检查
 

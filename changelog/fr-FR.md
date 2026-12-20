@@ -4,7 +4,16 @@
 
 Modifications visibles par les utilisateurs dans chaque version d’Argus. Les numéros de version suivent la [gestion sémantique de version](https://semver.org/lang/fr/). Ce fichier est traduit du [journal des modifications en chinois simplifié](zh-CN.md), auquel il correspond entrée par entrée.
 
-## [0.9.0] - 2026-12-17
+## [0.9.1](https://github.com/Ray-lea/Argus/compare/v0.9.0...v0.9.1) - 2026-12-17
+
+### Corrections
+
+- **Moniteur de barre des tâches sur la nouvelle barre des tâches**: Les versions récentes de Windows 11 placent les icônes de notification et l’horloge dans la même zone que les boutons de la barre des tâches. La version v0.9.0 ne trouvait donc pas de place « Près de la zone de notification » : avec les boutons centrés, le moniteur passait sur le « Côté gauche », et avec les boutons alignés à gauche ou une barre des tâches verticale, il ne s’affichait pas. Le moniteur s’affiche de nouveau près de la zone de notification. ([#639](https://github.com/Ray-lea/Argus/issues/639), [#640](https://github.com/Ray-lea/Argus/issues/640), [#641](https://github.com/Ray-lea/Argus/issues/641))
+- **Moniteur qui apparaît et disparaît**: Tentative de correction du moniteur de barre des tâches qui disparaissait et réapparaissait sans cesse sous Windows 11 avec les boutons centrés, par exemple sur un écran secondaire, et qui disparaissait après l’utilisation d’un outil de capture d’écran. La position du bouton Démarrer provient désormais du bouton lu lui-même.
+- **Exécution en tant qu’administrateur et version portable**: Avec « Autoriser l’exécution en tant qu’administrateur » activé, lancer avec des droits standard une version portable placée à part ouvre désormais cette version, et non la version installée autorisée. Pour disposer des droits d’administrateur, exécutez-la en tant qu’administrateur.
+- **Enregistrement des préférences de l’interface**: Correction du fichier des préférences de l’interface qui gardait la fin d’un contenu antérieur lorsque deux enregistrements se chevauchaient ; ensuite, chaque enregistrement échouait et les préférences revenaient à leurs valeurs par défaut. Un fichier ainsi endommagé est réparé au prochain enregistrement, en conservant les préférences et les positions des fenêtres, et l’original est conservé sous le nom `preferences.json.bad`.
+
+## [0.9.0](https://github.com/Ray-lea/Argus/compare/v0.8.0...v0.9.0) - 2026-12-17
 
 La version v0.9.0 ajoute des vues détaillées pour la mémoire et le GPU dans Performances, permettant de comparer les paramètres mémoire par emplacement et de consulter les timings mémoire actuels et les températures, ainsi que les capteurs GPU, les courbes de puissance, les durées de réduction d’horloge et la liaison PCIe. Les détails de disque lisent le mode de liaison USB ainsi que l’état de santé des SSD NVMe logés dans certains boîtiers USB. La page Processus accueille une fenêtre d’inspection des processus, le réglage des cœurs du CPU (jeux de CPU) sur les processeurs à architecture hybride, les processus suivis et la description des tâches des sous-processus de navigateur, tout en listant les fenêtres de la barre des tâches dans la vue Applications.
 

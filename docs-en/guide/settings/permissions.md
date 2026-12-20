@@ -15,6 +15,8 @@ After turning on **Allow running as administrator** and completing one Windows a
 - Regular shortcuts and pinned icons
 - Ctrl+Shift+Esc and the taskbar **Task Manager** entry point, when Task Manager replacement is also enabled
 
+The authorization applies only to the program file that was running when it was turned on. A copy of Argus elsewhere, such as a portable copy kept apart from the installed one, runs with the permissions it was started with and does not open the authorized build instead; to run it with administrator permissions, run it as administrator.
+
 The global shortcut shows the running administrator instance; it does not launch Argus when it is not running.
 
 The card displays both the authorization state and the current process permissions. Switching permissions restarts Argus while keeping settings and history; when switched during the welcome guide, the restart happens after the guide finishes or is skipped. Revoking authorization keeps the sign-in startup preference.

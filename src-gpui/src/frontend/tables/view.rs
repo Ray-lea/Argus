@@ -31,6 +31,12 @@ impl Render for TableFrame {
             let delegate = state.delegate_mut();
             delegate.cell_values.prepare(cx);
             delegate.own_rows = delegate.draws_rows(now, window);
+            // The count the list lays its rows out for this frame (`paging`).
+            delegate.laid_rows = delegate.rows.len();
+            if !delegate.own_rows {
+                // The component's rows do not stretch (`body`).
+                delegate.stretch.set(px(0.));
+            }
             delegate.own_rows && !delegate.rows.is_empty()
         });
         let gliding = self.state.update(cx, |state, cx| {
@@ -51,16 +57,16 @@ impl Render for TableFrame {
         if gliding {
             window.request_animation_frame();
         }
-        // The process list's held headings and its groups beside the scrollbar
-        // (`groups`): planned before the table renders, from where it is
-        // scrolled. The rows Argus draws come with their own (`body`).
+        // The process list's held headings (`groups`): planned before the
+        // table renders, from where it is scrolled, over the list below the
+        // header. The rows Argus draws come with their own (`body`).
         let groups = self.state.update(cx, |state, cx| {
             let delegate = state.delegate_mut();
             if own_rows || delegate.page != Page::Processes {
                 return None;
             }
             delegate.plan_groups(window, cx);
-            delegate.group_overlay(process_header_band(), window, cx)
+            delegate.group_overlay(process_list_top(window), window, cx)
         });
         // Process headers carry a total above the label; the other tables use the
         // 34 px header cell. Both sit in a 4 px padded header row.
@@ -237,17 +243,22 @@ impl Desktop {
             return None;
         }
         let table = self.table_chrome.table.as_ref()?;
-        let rows = table
-            .read(cx)
-            .vertical_scroll_handle
-            .0
-            .borrow()
-            .base_handle
-            .clone();
+        let state = table.read(cx);
+        let rows = state.vertical_scroll_handle.0.borrow().base_handle.clone();
         Some(
             scrollbar::scrollbar("table-scrollbar", &rows, self.nav.palette.dark)
+                .stretch(bounce::Stretch::By(state.delegate().stretch.clone()))
                 .view(table.entity_id()),
         )
+    }
+    /// The process list's groups beside its scrollbar (`groups::Rail`), for
+    /// the page to draw under the bar, where it draws the bar.
+    pub(in crate::frontend) fn table_group_rail(&self) -> Option<AnyElement> {
+        if self.process.rows.is_empty() {
+            return None;
+        }
+        let table = self.table_chrome.table.as_ref()?;
+        Some(groups::Rail::new(table).into_any_element())
     }
     /// Scrolls the list to the row `key` as `strategy` says, once the table
     /// shows the selection. Resolve the key after any pending row reorder.
@@ -255,9 +266,10 @@ impl Desktop {
         &mut self,
         key: String,
         strategy: ScrollStrategy,
+        glide: bool,
         cx: &mut Context<Self>,
     ) {
-        self.table_chrome.reveal = Some((key, strategy));
+        self.table_chrome.reveal = Some((key, strategy, glide));
         cx.notify();
     }
     /// Whether the selected row shows whole in the list, scrolled as it is
@@ -541,9 +553,12 @@ impl Desktop {
             .get(&page)
             .and_then(|key| rows.iter().position(|r| &r.key == key));
         let picked = self.picked_indices();
-        let reveal =
-            self.table_chrome.reveal.take().and_then(|(key, strategy)| {
-                Some((rows.iter().position(|r| r.key == key)?, strategy))
+        let reveal = self
+            .table_chrome
+            .reveal
+            .take()
+            .and_then(|(key, strategy, glide)| {
+                Some((rows.iter().position(|r| r.key == key)?, strategy, glide))
             });
         // Whether the table is laid out anew. The column totals read every
         // process and only that uses them: a frame that scrolls the list or
@@ -609,9 +624,20 @@ impl Desktop {
                     state.clear_selection(cx);
                 }
             }
-            if let Some((index, strategy)) = reveal {
+            if let Some((index, strategy, glide)) = reveal {
                 changed = true;
-                state.vertical_scroll_handle.scroll_to_item(index, strategy);
+                let (rows, laid) = (state.delegate().rows.len(), state.delegate().laid_rows);
+                if !(glide
+                    && paging::glide_to_row(
+                        &state.vertical_scroll_handle,
+                        index,
+                        rows,
+                        laid,
+                        strategy,
+                    ))
+                {
+                    state.vertical_scroll_handle.scroll_to_item(index, strategy);
+                }
             }
             if *state.delegate().picked != picked {
                 changed = true;
