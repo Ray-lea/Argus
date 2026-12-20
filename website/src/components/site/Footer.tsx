@@ -40,7 +40,6 @@ export function Footer({ lang = "zh" }: { lang?: Language }) {
       title: localize(lang, en ? "Policies" : "政策"),
       links: [
         [localized(lang, "/privacy/"), t.privacy],
-        [localized(lang, "/signing/"), t.signing],
         [localized(lang, "/security/"), t.security],
       ],
     },
@@ -86,11 +85,6 @@ export function Footer({ lang = "zh" }: { lang?: Language }) {
                     title={`${name} — ${say}`}
                     aria-label={`${localize(lang, en ? "Sponsors" : "赞助商")}: ${name}`}
                   >
-                    <span
-                      className="sponsor-logo sponsor-logo-mono"
-                      aria-hidden="true"
-                      dangerouslySetInnerHTML={{ __html: scopeSvgIds(s.mono, `foot-m-${s.id}`) }}
-                    />
                     <span
                       className="sponsor-logo sponsor-logo-light"
                       aria-hidden="true"

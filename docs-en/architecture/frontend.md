@@ -205,7 +205,7 @@ Single-line text cells—such as readings, PIDs, paths, descriptions, and catego
 
 `scrollbar` reads range and offset from the scroll handle and draws the thumb along the content edge. Dragging jumps directly, and clicking the track pages by 87.5% of the viewport.
 
-Vertical wheel, horizontal wheel, and Shift+wheel in virtual tables share smooth scrolling, chaining to outer containers once an inner scroll reaches its edge. See [GPUI Patches](../../vendor/gpui-pre/ARGUS-PATCHES.md).
+Vertical wheel, horizontal wheel, and Shift+wheel in virtual tables share smooth scrolling, chaining to outer containers once an inner scroll reaches its edge. See [GPUI Patches](../../vendor/gpui/ARGUS-PATCHES.md).
 
 ### Hover Tooltips
 
@@ -263,7 +263,7 @@ Hover, press, release, and tooltip appearance/dismissal repaint only the view co
 
 Tables and the Details pane are marked with `hover_fills_in_place`: elements whose hover style changes only their background fill (list rows, detail items, and buttons) patch the fill directly in the already-presented scene and commit without rebuilding the view.
 
-Two pointer-driven features request their own repaints: cell tooltips via `tips` once the pointer settles, and animated icons via hover styles on `icon_probe`. See [GPUI Patches](../../vendor/gpui-pre/ARGUS-PATCHES.md).
+Two pointer-driven features request their own repaints: cell tooltips via `tips` once the pointer settles, and animated icons via hover styles on `icon_probe`. See [GPUI Patches](../../vendor/gpui/ARGUS-PATCHES.md).
 
 ### Page Transitions
 
@@ -302,7 +302,7 @@ Dialogs open centered. On the first frame measuring body and footer height, a pa
 
 From its first visible frame, a dialog scales from 96% to 100% (250 ms, `cubic-bezier(0, 0, 0, 1)`) with a linear fade-in over the first 83 ms. On close, it shrinks from its current scale and opacity toward 96% (167 ms, same curve) and fades out linearly over 100 ms before removal (`dialogs/presence.rs`).
 
-Because components override surface styling with their own opacity and shadow, scale and fade are carried via `Styled::paint_transform` (see [GPUI Patches](../../vendor/gpui-pre/ARGUS-PATCHES.md)) so shadow, fill, border, and content transform together; at rest no transform is attached and text renders on whole pixels.
+Because components override surface styling with their own opacity and shadow, scale and fade are carried via `Styled::paint_transform` (see [GPUI Patches](../../vendor/gpui/ARGUS-PATCHES.md)) so shadow, fill, border, and content transform together; at rest no transform is attached and text renders on whole pixels.
 
 When **Interface animations** is off, dialogs and backdrops appear and disappear immediately.
 
@@ -372,7 +372,7 @@ For grayscale vs. RGB ClearType policies on Mica and solid windows and rules for
 
 `inline` embeds buttons and keycaps inside a line of text using equal-width placeholders so controls wrap together with prose. Numbers and units, as well as headings and model names, align on their first-line baseline snapped to device pixels.
 
-Standalone extensions in `vendor/gpui-pre` include pixel-alignment helpers (`argus_layout.rs`), text layout extensions (`argus_text.rs`), and a zero-clone style stack (`text_style_stack.rs`). On the image side, `argus_coverage.rs` adds single-channel coverage and `argus_cached_image.rs` adds read-only decode-cache queries. See [GPUI Patches](../../vendor/gpui-pre/ARGUS-PATCHES.md) and [Windows Platform Layer Patches](../../vendor/gpui-pre-windows/ARGUS-PATCHES.md).
+Standalone extensions in `vendor/gpui` include pixel-alignment helpers (`argus_layout.rs`), text layout extensions (`argus_text.rs`), and a zero-clone style stack (`text_style_stack.rs`). On the image side, `argus_coverage.rs` adds single-channel coverage and `argus_cached_image.rs` adds read-only decode-cache queries. See [GPUI Patches](../../vendor/gpui/ARGUS-PATCHES.md) and [Windows Platform Layer Patches](../../vendor/gpui_platform_windows/ARGUS-PATCHES.md).
 
 ## Assistive Technology
 
@@ -396,4 +396,4 @@ Special cases:
 
 Frames that replay cached regions do not carry accessibility nodes and therefore do not push a tree update. Assistive technologies keep the previous complete tree while a full repaint is scheduled—immediately once motion pauses, or at most once every 250 ms during continuous animation. Focus changes always trigger a full repaint.
 
-While assistive technology is reading the window, table rows are painted by the component (`NativeTable::draws_rows`) with cells named by their text. See [GPUI Patches](../../vendor/gpui-pre/ARGUS-PATCHES.md).
+While assistive technology is reading the window, table rows are painted by the component (`NativeTable::draws_rows`) with cells named by their text. See [GPUI Patches](../../vendor/gpui/ARGUS-PATCHES.md).

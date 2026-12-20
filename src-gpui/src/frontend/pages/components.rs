@@ -86,7 +86,8 @@ struct OptionRow {
     /// The device its readings name; none for the default.
     device: Option<String>,
     /// The device's own key, when the row holds the readings without one
-    /// (the main GPU): readings that name it are checked here too.
+    /// (the main GPU, or the only device of its kind): readings that name it
+    /// are checked here too.
     alias: Option<String>,
     metrics: Vec<Metric>,
 }
@@ -522,7 +523,11 @@ impl Desktop {
                         .collect::<Vec<_>>()
                         .join(" · ")
                 };
-                vec![row(group.into(), group_title, detail, None)]
+                // Readings chosen under its key while there were several,
+                // such as a docked GPU's, stay visible and removable here.
+                let mut only_row = row(group.into(), group_title, detail, None);
+                only_row.alias = Some(only.key.clone());
+                vec![only_row]
             }
             many if kind == "gpu" => {
                 // The main GPU's row holds the readings without a device,

@@ -929,12 +929,11 @@
 .footer-sponsors li a {
   display: inline-flex;
   align-items: center;
-  color: var(--ink-3);
   text-decoration: none;
-  transition: color 180ms ease;
+  transition: transform 200ms var(--ease);
 }
 .footer-sponsors li a:hover {
-  color: var(--ink);
+  transform: translateY(-1px);
 }
 .footer-sponsors-cta {
   margin-left: auto;
@@ -965,23 +964,6 @@
   display: none;
 }
 :root[data-theme="dark"] .sponsor-logo-dark {
-  display: inline-flex;
-}
-/* In the footer, show monochrome at rest and full colour on hover. */
-.footer-sponsors li a .sponsor-logo-light,
-.footer-sponsors li a .sponsor-logo-dark {
-  display: none;
-}
-.footer-sponsors li a:hover .sponsor-logo-mono {
-  display: none;
-}
-.footer-sponsors li a:hover .sponsor-logo-light {
-  display: inline-flex;
-}
-:root[data-theme="dark"] .footer-sponsors li a:hover .sponsor-logo-light {
-  display: none;
-}
-:root[data-theme="dark"] .footer-sponsors li a:hover .sponsor-logo-dark {
   display: inline-flex;
 }
 

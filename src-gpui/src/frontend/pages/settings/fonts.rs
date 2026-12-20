@@ -707,16 +707,8 @@ impl Desktop {
                                 .text_size(theme::font(13.))
                                 .text_color(p.ink)
                                 .when(selected, |d| {
-                                    d.bg(p.hover).child(
-                                        div()
-                                            .absolute()
-                                            .left_0()
-                                            .top(px((ROW - 16.) / 2.))
-                                            .w(px(3.))
-                                            .h(px(16.))
-                                            .rounded(px(2.))
-                                            .bg(p.accent),
-                                    )
+                                    d.bg(p.accent.opacity(widgets::SELECTED_TINT))
+                                        .child(widgets::selection_mark(p.accent))
                                 })
                                 .when(!selected, |d| d.hover(move |s| s.bg(p.hover)))
                                 .active(move |s| s.bg(p.press))

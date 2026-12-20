@@ -617,7 +617,6 @@ export async function prepareContent(release, { worktree = !process.env.ARGUS_DO
   const privacyEnglish = renderPrivacy(privacy, "English");
   for (const { id: lang, readme: readmeFile, requirements: heading } of languages) {
     const en = lang === "en";
-    const prefix = lang === "zh" ? "" : "/" + lang;
     const readme = (await source(at, readmeFile)).toString();
     const requirements = section(readme, heading);
     if (!requirements.trim()) throw Error("Missing system requirements: " + readmeFile);
@@ -640,10 +639,6 @@ export async function prepareContent(release, { worktree = !process.env.ARGUS_DO
           : href;
       }),
       privacy: labelTables(lang === "zh" ? renderPrivacy(privacy, "简体中文") : en ? privacyEnglish : translateHtml(privacyEnglish, messages)),
-      signing: render(section(readme, "code signing policy"), (link) => {
-        const href = fromReadme(readmeFile, link);
-        return href.startsWith("PRIVACY.md") ? prefix + "/privacy/" : href;
-      }),
     };
   }
   await putAsset("argus.svg", await readFile(join(root, "resources/logo.svg")));
@@ -692,7 +687,9 @@ export async function prepareContent(release, { worktree = !process.env.ARGUS_DO
   const cleanSvg = (raw) =>
     raw
       .replace(/<\?xml[\s\S]*?\?>/gi, "")
-      .replace(/\s+(?:width|height|role|aria-label)=["'][^"']*["']/gi, "")
+      .replace(/<svg\b[^>]*>/i, (tag) =>
+        tag.replace(/\s+(?:width|height|role|aria-label)=["'][^"']*["']/gi, ""),
+      )
       .trim();
   const sponsorsData = await Promise.all(
     sponsorEntries.map(async (entry) => {

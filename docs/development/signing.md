@@ -1,91 +1,81 @@
 # Windows 代码签名
 
-本页说明 Argus 的 Windows 代码签名：SignPath 的项目配置、测试签名工作流的签名顺序与产物验证，以及接入正式签名的要求。
+本页说明 Argus 的 Windows Authenticode 签名配置、构建与验证顺序，以及安装后各运行副本的来源。
 
-## 代码签名策略
+## 签名配置
 
-对外公开的 [Code signing policy](../../README.md#code-signing-policy) 与[英文版](../../readme/README.en.md#code-signing-policy)说明签名状态、负责成员及[隐私策略](../../PRIVACY.md)。首页、下载区域及 GitHub Release 正文均须提供该策略的入口；签名状态变化时，同步更新中英文说明。
+GitHub Actions 从[签名脚本](../../scripts/lib/evsign.mjs)指定的版本地址下载 `evsign` 客户端，校验客户端的 Authenticode 签名。仅客户端自身的签名允许省略时间戳，Argus 的所有签名文件仍须带有时间戳。脚本在下载后和每次调用前核对客户端文件的 SHA-256。升级客户端时，核实新文件后同时更新版本地址与摘要。
 
-## SignPath 配置
+工作流读取以下仓库 Secrets 与 Variables：
 
-组织 ID 为 `82b3b085-ac3e-4e09-a287-9d29857fb8a6`，项目 slug 为 `Argus`，测试策略为 `test-signing`。使用具有该策略提交者权限的 CI 用户，将其令牌保存在 GitHub 仓库的 Actions Secret `SIGNPATH_API_TOKEN` 中。
+| 名称 | 类型 | 默认值 | 作用 |
+| --- | --- | --- | --- |
+| `EVSIGN_KEY` | Secret | 无（必需） | 账户密钥 UUID，传给 `--key` |
+| `EVSIGN_PASSWORD` | Secret | 空 | 签名密码，非空时传给 `-p`，未设置时不传 |
+| `EVSIGN_CERT_ID` | Variable | `0` | 证书编号，传给 `--cert`，`0` 表示自动选择 |
+| `EVSIGN_TIMESTAMP` | Variable | `auto` | 时间戳模式，支持 `auto`、`cloud` 或 `digicert` |
+| `EVSIGN_NETWORK` | Variable | 自动回退 | 网络通道；未设置时先走 `direct`，网络超时回退 `cdn` |
+| `EVSIGN_CLI_URL` | Variable | 脚本中指定的版本地址 | 同一客户端文件的备用下载地址，下载和重定向仅允许 `mc.evsign.cn` 与 `down.evsign.cn` 的 HTTPS 链接 |
 
-在项目中新增以下制品配置，使用对应的 XML：
+机密隔离遵循以下边界：
 
-| 制品配置 slug | 文件 | 内容 |
+- **分步隔离**：`EVSIGN_KEY` 与 `EVSIGN_PASSWORD` 仅注入单独的 `scripts/evsign.mjs sign` 步骤，不与编译、打包或应用内更新私钥共处同一步骤。
+- **日志脱敏**：脚本以无 Shell 模式调用客户端，自动注册 GitHub Actions 掩码并在内存中抹除标准输出与错误输出中的密钥和密码字面量。
+- **外部触发隔离**：由外部拉取请求或评论触发的工作流均不访问任何仓库机密，`scripts/tests/release-workflow.test.mjs` 对全仓工作流执行该检查。
+
+## 签名范围与派生程序
+
+每个目标架构（x64 与 ARM64）在构建打包阶段签署 5 类自有 PE 文件，不重新签署第三方组件。下表列出构建期直接提交签名的文件。
+
+| 文件 | 来源 | 说明 |
 | --- | --- | --- |
-| `windows-helpers` | [helpers.xml](../../signpath/helpers.xml) | 任务管理器启动器、恢复程序 |
-| `windows-application` | [application.xml](../../signpath/application.xml) | 主程序、卸载程序 |
-| `windows-installer` | [installer.xml](../../signpath/installer.xml) | NSIS 安装程序 |
+| `argus-taskmgr-launcher.exe` | `crates/argus-service` | 阶段 1 签名，随后编译嵌入 `argus.exe` |
+| `argus-taskmgr-recover.exe` | `crates/argus-service` | 阶段 1 签名，随后编译嵌入 `argus.exe` |
+| `argus.exe` | `src-gpui` | 阶段 2 签名一次，同时供安装包与免安装版复用 |
+| `uninstall.exe` | NSIS 动态生成 | 阶段 2 以固定文件名签名后回填至安装包 |
+| `Argus_<版本>_<架构>-setup.exe` | NSIS 最终输出 | 阶段 3 签名，完成后再生成应用内更新签名 |
 
-制品配置的要求：
+运行期落盘的其余可执行文件均由上述已签文件按原字节复制或释放，完整保留嵌入式 Authenticode 签名：
 
-- 三项配置的根元素均为 `zip-file`，对应 `actions/upload-artifact` 自动生成的 ZIP。
-- 基金会订阅自动生成签名说明，`authenticode-sign` 不设置 `description` 或 `description-url`。
-- 仅签指定的 Argus 程序，不重新签署 PawnIO 或 NSIS 的第三方组件。
+- **特权服务程序**：`C:\Program Files\Argus Privileged\argus-service.exe` 由已签名的 `argus.exe` 整文件流式复制生成。
+- **管理员专用副本**：`runtime\dev.argus.taskmanager\<账户 SID>\argus-admin.exe` 由已签名的 `argus.exe` 整文件复制生成，并按整文件 SHA-256 与源程序核对一致性。
+- **管理员普通权限引导器**：同目录下的 `argus-launcher.exe` 从 `argus.exe` 内嵌的已签名 `argus-taskmgr-launcher.exe` 原字节写出。
+- **任务管理器替换组件**：启动器、恢复程序与自检临时文件 `argus-taskmgr-probe.exe` 取自阶段 1 已签资产；界面副本 `argus-taskmgr-ui.exe` 整文件复制自 `argus.exe`。
+- **免安装版与安装临时程序**：免安装版 `Argus_<版本>_<架构>.exe` 及安装期释放到 `%TEMP%` 的 `argus-version.exe`、`argus-installer.exe` 均取自同一份已签名的 `argus.exe`，不得二次重签。
+- **第三方组件**：按需下载的 `PawnIO_setup.exe`、内嵌的 PawnIO 模块与 NSIS 标准插件 DLL 保持上游原有状态，不予重签。
 
-启用可信构建验证时，将 GitHub.com 绑定到项目，并将仓库 URL 设为 `https://github.com/Ray-lea/Argus`。组织已有的来源限制和审批规则继续生效。
+## 验证工作流
 
-## 测试工作流
-
-SignPath 测试流程使用组织提供的自签名证书，在隔离的 Windows 运行器中验证签名、打包和安装。各签名阶段使用同一张测试证书，并仅在临时 GitHub 运行器的计算机信任存储中信任该证书。
-
-在 GitHub Actions 中手动运行 **SignPath test signing** 并选择分支。托管的 Windows 运行器从源码构建并提交签名。
-
-测试结果作为 GitHub Actions 制品提供，名称包含 `signpath-test` 和提交编号，内含免安装程序、安装包、SHA-256、公开测试证书及验证结果。
+[`signing.yml`](../../.github/workflows/signing.yml) 供[正式发布](release.md#release)和手动验证共用。发布工作流在标签与代码检查通过后构建两个架构。手动验证在 `main` 上运行 **Code signing verification**，可选择 `all`、`x64` 或 `arm64`。手动验证的制品保留 14 天，包含文件名带提交短编号的免安装程序和安装包、SHA-256 校验值与签名报告。
 
 ### 签名顺序
 
-工作流按以下顺序签名：
+工作流在隔离的 Windows 运行器上按以下顺序构建并签署产物：
 
-1. 构建并签署两个任务管理器辅助程序。
-2. 将已签辅助程序嵌入主程序，构建主程序，并由原生打包脚本生成 NSIS 元数据。
-3. 编译生成卸载程序，连同主程序一起签署。
-4. 使用同一份 NSIS 脚本，将已签主程序和卸载程序装入最终安装包，再签署安装包。
+1. 编译并签署两个任务管理器辅助程序。
+2. 核对辅助程序签名，将其嵌入并编译主程序 `argus.exe`，再生成 NSIS 脚本并第一遍捕获未签名的 `uninstall.exe`。
+3. 批量签署 `argus.exe` 与固定文件名的 `uninstall.exe`。
+4. 核对两者签名，第二遍调用 NSIS 校验卸载器字节未变后回填已签卸载器，生成最终安装包并完成安装包签名。
 
-最终打包直接使用已经生成的 NSIS 脚本，避免再次调用 bundler 改写主程序的包类型标记、破坏现有签名。
+每次签名返回后，`scripts/evsign.mjs` 逐字节比对未签名原件与签名后文件，只允许 PE 校验和、安全目录、8 字节对齐零填充与末尾追加的证书表变化。随后 `scripts/verify-authenticode.ps1` 在未导入额外根证书的系统环境中校验公信链状态为 `Valid`、证书非自签名、含时间戳签名且摘要算法属于 SHA-2。签名报告记录各文件的证书指纹，允许同一批次的证书轮换。
 
-卸载程序回填前，必须与第一阶段生成的原文件逐字节一致。每次签名返回后也校验 PE 内容，只允许签名区域、校验和与对齐填充变化。
+### 安装与特权副本检查
 
-### 安装与卸载检查
+安装包签名通过后，工作流在一次性运行器上执行静默安装，并依次安装特权服务、开启当前账户的管理员运行授权、启用系统任务管理器替换。
 
-工作流静默安装，核对已安装的主程序和卸载程序与已签输入一致，再卸载。
+脚本逐一核对以下 8 个落盘文件的 SHA-256 与对应已签输入一致，且 `Get-AuthenticodeSignature` 状态均为 `Valid`：
 
-测试签名与正式发布共用[卸载检查脚本](../../scripts/uninstall-smoke.mjs)。脚本将卸载程序复制到安装目录之外的临时目录，以 `_?=` 指定安装目录并等待实际卸载进程结束，保留完整的卸载钩子。脚本检查真实退出码、卸载项和已安装的主程序及卸载程序；失败时报告退出码或残留路径。
+- 安装目录中的 `argus.exe` 与 `uninstall.exe`
+- 特权目录中的 `argus-service.exe`
+- 管理员运行目录中的 `argus-admin.exe` 与 `argus-launcher.exe`
+- 任务管理器替换组件 `argus-taskmgr-launcher.exe`、`argus-taskmgr-recover.exe` 与 `argus-taskmgr-ui.exe`
 
-## 正式签名与更新签名
+核对通过后，脚本依次恢复任务管理器、撤销管理员授权、移除服务，并调用 `scripts/uninstall-smoke.mjs` 验证静默卸载。
 
-正式证书签发给 SignPath Foundation，由基金会在复核后提供项目使用。
+## 正式发布与更新签名
 
-> [!IMPORTANT]
-> 不得将测试策略作为正式签名失败时的替代。
+Windows Authenticode 向操作系统标识可执行文件的发布者；Minisign 与 ML-DSA 供已安装的 Argus 客户端校验更新安装包与更新说明。
 
-获准使用正式证书后，才将经过验证的流程接入发布工作流，并使用 `release-signing` 策略。
+客户端应用内更新仅校验 `resources/app.json` 内置的更新公钥与版本号，不绑定 Authenticode 证书的主体名称或指纹。因此云端代码签名证书轮换不会影响存量客户端的自动更新。
 
-Windows Authenticode 标识可执行文件的签名者，Minisign 与 ML-DSA 供 Argus 客户端验证更新包和更新说明。正式流程先完成 Authenticode 签名，再对最终安装包生成更新签名和下载哈希，验签与后量子签名约束见[更新签名密钥](release.md#更新签名密钥)。
-
-### 基金会的要求
-
-按照基金会条款：
-
-- 代码提交与审查、签名审批均由公开策略列出的成员负责。
-- 外部贡献须经审查，每个正式签名请求须人工批准。
-- 相关成员在 GitHub 与 SignPath 均须使用多因素认证。
-
-所有签名目标须设置并约束产品名和产品版本，同次构建的版本保持一致，具体限制在 SignPath 制品配置中维护。
-
-### 隐私策略的告知
-
-隐私策略按实际行为描述默认开启的更新检查、自动代理回退和手动 PawnIO 下载。
-
-基金会对收集用户数据并传往非用户指定系统的功能，还要求在安装期间显示隐私策略并提供关闭选项。正式接入时，须同步处理安装流程中的告知与选项。
-
-## 官方资料
-
-SignPath Foundation 与 SignPath 的相关文档：
-
-- [SignPath Foundation 条款](https://signpath.org/terms)
-- [GitHub Actions 集成](https://docs.signpath.io/trusted-build-systems/github)
-- [制品配置](https://docs.signpath.io/artifact-configuration/)
-- [项目和签名策略](https://docs.signpath.io/projects)
-- [CI 用户与令牌](https://docs.signpath.io/users/#ci-users)
+正式发布在新的运行器上按本次运行、架构与提交编号取回已签名的安装包和免安装程序，再次验证两者的 Authenticode 签名。`argus-update-signer` 随后对最终安装包与更新说明生成 `.sig`，配置后量子密钥时还会生成 `.pqsig`。发布工作流核验更新签名并生成 `SHA256SUMS.txt`。任一签名或验证步骤失败都会中止发布。密钥配置见[更新签名密钥](release.md#更新签名密钥)。

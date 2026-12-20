@@ -266,8 +266,9 @@ pub fn apply(mode: ThemeMode, window: &mut Window, cx: &mut App) {
     theme.colors.table_head_foreground = color("ink-2");
     theme.colors.table_hover = color("hover");
     theme.colors.table_row_border = color("stroke").opacity(0.);
-    // Selected rows: the accent at 15%, with the bar drawn by the row itself.
-    theme.colors.table_active = theme.colors.primary.opacity(0.15);
+    // Selected rows: the accent at 15%, with the mark drawn by the row itself
+    // (`widgets::selection_mark`).
+    theme.colors.table_active = theme.colors.primary.opacity(super::widgets::SELECTED_TINT);
     theme.colors.table_active_border = theme.colors.primary.opacity(0.);
     theme.list.active_highlight = true;
     // The library's danger role colours the caption close button: Windows red, white glyph.
@@ -298,6 +299,21 @@ pub fn apply(mode: ThemeMode, window: &mut Window, cx: &mut App) {
     theme.radius_lg = px(8.);
     theme.tokens = theme.colors.into();
     Theme::sync_base(cx);
+    if backdrop_subpixel_text() {
+        window.set_subpixel_backdrop(Some(color("window-bg").into()));
+    }
+}
+/// Whether text on the Mica window is blended by colour channel, as on an
+/// opaque window. The backdrop is taken to have the theme's window
+/// background, the colour Mica has behind an inactive window and is tinted
+/// from behind an active one. `ARGUS_GPUI_DISABLE_MICA_CLEARTYPE` keeps the
+/// text in grayscale, to compare the two.
+fn backdrop_subpixel_text() -> bool {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ENABLED.get_or_init(|| {
+        crate::platform::supports_backdrop()
+            && std::env::var_os("ARGUS_GPUI_DISABLE_MICA_CLEARTYPE").is_none()
+    })
 }
 pub fn install_surface(cx: &mut App) {
     gpui_kit::base::Root::register_plugin(cx, |_, _| ProductSurface);

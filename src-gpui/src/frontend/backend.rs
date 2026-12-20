@@ -1735,6 +1735,7 @@ impl Desktop {
                     .unwrap_or(10)
                     .max(1)
             };
+            let glide = matches!(key, "home" | "end" | "pageup" | "pagedown");
             if let Some(row) = navigation_row(&self.process.rows, key, selected, page) {
                 let key = row.key.clone();
                 // Keyboard moves select; they never toggle the selection off.
@@ -1746,8 +1747,9 @@ impl Desktop {
                     FrontendAction::Select(key.clone())
                 };
                 self.act(action, window, cx);
-                // As little as shows the row, as the table's own keys scroll.
-                self.bring_into_view(key, ScrollStrategy::Nearest, cx);
+                // As little as shows the row, as the table's own keys scroll;
+                // a page or an end away it glides there.
+                self.bring_into_view(key, ScrollStrategy::Nearest, glide, cx);
             }
             cx.stop_propagation();
             return;
@@ -1901,7 +1903,7 @@ impl Desktop {
             {
                 let key = self.process.rows[index].key.clone();
                 self.act(FrontendAction::Select(key.clone()), window, cx);
-                self.bring_into_view(key, ScrollStrategy::Nearest, cx);
+                self.bring_into_view(key, ScrollStrategy::Nearest, false, cx);
             }
             cx.stop_propagation();
             return;
