@@ -257,6 +257,7 @@ pub fn link(rate: Option<PcieLinkRate>) -> Option<String> {
 pub fn interface(bus: &str) -> String {
     match bus {
         "nvme" => "NVMe".into(),
+        "iscsi" => "iSCSI".into(),
         "sata" => "SATA".into(),
         "ata" => "ATA".into(),
         "usb" => "USB".into(),
@@ -799,6 +800,11 @@ mod tests {
     use super::*;
     use argus_core::hardware::disk_details::{AtaAttribute, NvmeTemperature};
     use serde_json::json;
+
+    #[test]
+    fn iscsi_bus_has_its_interface_name() {
+        assert_eq!(interface("iscsi"), "iSCSI");
+    }
 
     #[test]
     fn a_usb_link_names_the_fastest_only_when_running_slower() {

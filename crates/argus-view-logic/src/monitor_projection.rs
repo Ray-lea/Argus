@@ -35,8 +35,19 @@ pub type Curve = Vec<Vec<f32>>;
 
 // ---- Stable device keys ---------------------------------------------------------
 
+/// Bus component of a persisted disk key. Keep iSCSI under the former
+/// catch-all bus name so existing monitor readings and rail preferences match.
+fn disk_key_bus(bus: &str) -> &str {
+    if bus == "iscsi" { "other" } else { bus }
+}
+
 pub fn disk_key(info: &argus_core::hardware::DiskInfo) -> String {
-    format!("disk:{}|{}|{}", info.bus, info.model, info.size)
+    format!(
+        "disk:{}|{}|{}",
+        disk_key_bus(info.bus),
+        info.model,
+        info.size
+    )
 }
 
 pub fn nic_key(info: &argus_core::hardware::NicInfo) -> String {
@@ -72,7 +83,7 @@ pub fn stable_key(kind: &str, info: &Value) -> String {
     match kind {
         "disk" => format!(
             "disk:{}|{}|{}",
-            field(info, "bus"),
+            disk_key_bus(field(info, "bus")),
             field(info, "model"),
             info["size"].as_u64().unwrap_or(0)
         ),
@@ -1650,7 +1661,8 @@ pub fn tone(metric: Metric) -> TaskbarTone {
 /// power where Windows meters none, the memory modules' temperature, the
 /// motherboard's fans, and the temperature of an Intel processor's graphics. `gap` is why a value they give is missing
 /// (`SensorGap::for_missing`): none while they start, which keeps "—", as
-/// does a missing sample.
+/// does a missing sample. The memory modules' temperature goes by their
+/// own sensors' state (`memory_temperature_gap`).
 pub fn mark_sensor_gaps(
     gauges: &mut [Gauge],
     snapshot: Option<&argus_core::Snapshot>,
@@ -1661,8 +1673,14 @@ pub fn mark_sensor_gaps(
     };
     let missing = argus_core::i18n::text("format.missing");
     let word = argus_core::i18n::text(gap.word());
+    let memory_word = memory_temperature_gap(&snapshot.hardware, gap)
+        .map(|gap| argus_core::i18n::text(gap.word()));
     let gpus = devices(Some(snapshot), "gpu");
     for gauge in gauges {
+        let word = match gauge.reading.metric {
+            Metric::MemoryTemperature => memory_word.as_ref(),
+            _ => Some(&word),
+        };
         let sensed = match gauge.reading.metric {
             Metric::GpuTemperature => match gauge.reading.device.as_deref() {
                 None => main_gpu(&snapshot.hardware),
@@ -1677,10 +1695,42 @@ pub fn mark_sensor_gaps(
         if let [part] = gauge.parts.as_mut_slice()
             && sensed
             && part.text == missing
+            && let Some(word) = word
         {
-            part.text.clone_from(&word);
+            part.text.clone_from(word);
             part.quiet = true;
         }
+    }
+}
+
+/// Why the memory modules' temperature is missing, given why the kernel
+/// sensors' values are (`gap`): once they read, what the memory sensors
+/// said of it. A frame still on its way, or a read that failed this once,
+/// keeps the dash. Taken from the CPU's sensors alone, every such gap read
+/// "unsupported", and the taskbar went back and forth between it and the
+/// temperature.
+fn memory_temperature_gap(
+    hardware: &argus_core::hardware::Hardware,
+    gap: SensorGap,
+) -> Option<SensorGap> {
+    use argus_core::hardware::SensorState;
+    let Some(cpu) = hardware
+        .cpu_sensors
+        .as_ref()
+        .filter(|cpu| gap == SensorGap::Unsupported && cpu.state == SensorState::Ready)
+    else {
+        return Some(gap);
+    };
+    let Some(memory) = hardware.memory_sensors.as_deref() else {
+        // A privileged service from before the memory sensors reads none.
+        return (!cpu.memory_snapshot_available).then_some(SensorGap::Unsupported);
+    };
+    match memory.temperature_state {
+        SensorState::Unsupported => Some(SensorGap::Unsupported),
+        state @ (SensorState::ServiceUnavailable
+        | SensorState::DriverUnavailable
+        | SensorState::ModuleRejected) => Some(SensorGap::Failing(state)),
+        SensorState::Pending | SensorState::NoData | SensorState::Ready => None,
     }
 }
 
@@ -2141,6 +2191,13 @@ mod tests {
         };
         assert_eq!(stable_key("disk", &disk(2)), stable_key("disk", &disk(5)));
         assert_eq!(stable_key("disk", &disk(2)), "disk:usb|Portable SSD|1000");
+        let iscsi = disk_info(2, "iscsi", "SYNOLOGY Storage", 4_398_046_511_104, vec![]);
+        let info = serde_json::to_value(&iscsi).unwrap();
+        assert_eq!(
+            disk_key(&iscsi),
+            "disk:other|SYNOLOGY Storage|4398046511104"
+        );
+        assert_eq!(stable_key("disk", &info), disk_key(&iscsi));
         let nic = |luid: &str, name: &str| json!({"id": luid, "name": name, "description": "Tunnel Adapter"});
         assert_eq!(
             stable_key("network", &nic("1688849860263936", "Tunnel")),
@@ -2967,6 +3024,57 @@ mod tests {
         assert_eq!(latest(&shown[2]), Some(51.));
         assert_eq!(latest(&shown[3]), Some(1430.));
         assert_eq!(latest(&shown[4]), Some(812.));
+    }
+
+    #[test]
+    fn a_missing_memory_temperature_says_what_its_sensors_said() {
+        use argus_core::hardware::SensorState;
+        let readings = plain(&[Metric::MemoryTemperature, Metric::CpuTemperature]);
+        let word = |gap: SensorGap| argus_core::i18n::text(gap.word());
+        let dash = argus_core::i18n::text("format.missing");
+        let shown = |memory: Option<SensorState>, service: bool, gap| {
+            let mut sample = snapshot();
+            let cpu = sample.hardware.cpu_sensors.as_mut().unwrap();
+            cpu.state = SensorState::Ready;
+            cpu.package_celsius = None;
+            cpu.memory_snapshot_available = service;
+            sample.hardware.memory_sensors = memory.map(|state| {
+                Arc::new(MemorySensors {
+                    temperature_state: state,
+                    ..Default::default()
+                })
+            });
+            let mut shown = gauges(Some(&sample), &readings, false);
+            mark_sensor_gaps(&mut shown, Some(&sample), Some(gap));
+            let part = &shown[0].parts[0];
+            // The CPU's temperature still goes by the CPU's sensors.
+            assert_eq!(shown[1].parts[0].text, word(gap));
+            (part.text.clone(), part.quiet)
+        };
+        let unsupported = SensorGap::Unsupported;
+        // No frame yet, or none young enough: a dash, not "unsupported".
+        assert_eq!(shown(None, true, unsupported), (dash.clone(), false));
+        // A read that failed this once, or one still to come.
+        for state in [SensorState::NoData, SensorState::Pending] {
+            assert_eq!(shown(Some(state), true, unsupported), (dash.clone(), false));
+        }
+        // No sensor on these modules, or a service that reads none.
+        assert_eq!(
+            shown(Some(SensorState::Unsupported), true, unsupported),
+            (word(unsupported), true)
+        );
+        assert_eq!(shown(None, false, unsupported), (word(unsupported), true));
+        // The driver standing in the way.
+        let failing = SensorGap::Failing(SensorState::DriverUnavailable);
+        assert_eq!(
+            shown(Some(SensorState::DriverUnavailable), true, unsupported),
+            (word(failing), true)
+        );
+        // Sensors off say so whatever the last frame was.
+        assert_eq!(
+            shown(Some(SensorState::NoData), true, SensorGap::Off),
+            (word(SensorGap::Off), true)
+        );
     }
 
     #[test]

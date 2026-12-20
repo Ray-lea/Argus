@@ -1,0 +1,10 @@
+{
+  "about": "进程页列头上方的合计：网络、网络接收、网络发送三列都显示全部进程的合计，网络接收与网络发送的原始值相加等于网络（三列各自取整，显示的数字相加可能差最后一位）；切换网络速率单位后三列一起改用比特。",
+  "window": [1400, 700],
+  "steps": [
+    { "note": "Bytes: the received and sent totals sit above their labels, beside the combined network total." },
+    {"control":{"page":"processes","view":"list","details":"closed","motion":"off","uiMotion":"off","pointerOutside":true,"preference":{"netUnit":"bytes","processColumns":{"selected":["name","pid","cpu","mem","diskRead","diskWrite","net","netReceived","netSent"],"autoWidth":true,"fullWidth":false}}},"wait":600,"inspect":"columns","label":"bytes","capture":"bytes","expect":{"state.totals.net":"2.8 MB/s","state.totals.netReceived":"2.4 MB/s","state.totals.netSent":"371 KB/s"}},
+    { "note": "Bits: all three network totals follow the unit setting." },
+    {"control":{"preference":{"netUnit":"bits"}},"wait":600,"inspect":"columns","label":"bits","capture":"bits","expect":{"state.totals.net":"23.3 Mbps","state.totals.netReceived":"20.3 Mbps","state.totals.netSent":"3.0 Mbps"}}
+  ]
+}

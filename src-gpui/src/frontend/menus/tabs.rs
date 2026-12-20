@@ -106,7 +106,18 @@ impl Desktop {
                     .px(px(TAB_PADDING))
                     .rounded(px(4.))
                     .text_color(if selected { p.ink } else { p.muted })
-                    .when(focused, |d| d.bg(p.hover))
+                    // The keys on the tab: a focus ring, inside the tab so
+                    // that the menu's edge does not cut it, not the hover fill.
+                    .when(focused, |d| {
+                        d.child(
+                            div()
+                                .absolute()
+                                .inset_0()
+                                .rounded(px(4.))
+                                .border_2()
+                                .border_color(p.ink),
+                        )
+                    })
                     .hover(move |d| d.bg(p.hover))
                     .child(tab.label.clone())
                     .when(selected, |d| {

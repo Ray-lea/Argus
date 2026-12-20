@@ -51,7 +51,7 @@ fn forwarded_primary_taps_reach_the_client_without_a_mouse_move() {
     let after_release = counts.clone();
     gpui_kit::application().run(move |cx| {
         gpui_kit::init(cx);
-        gpui_kit::open_window(
+        let opened = gpui_kit::open_window(
             WindowOptions {
                 show: false,
                 focus: false,
@@ -101,8 +101,12 @@ fn forwarded_primary_taps_reach_the_client_without_a_mouse_move() {
                 });
                 cx.new(|_| Caption(clicks))
             },
-        )
-        .unwrap();
+        );
+        // GPUI opens windows from a task.
+        cx.spawn(async move |_| {
+            opened.await.unwrap();
+        })
+        .detach();
     });
     assert_eq!(hits.get(), [HTCAPTION as isize, HTCLIENT as isize]);
     assert_eq!(counts.get(), [0, 0, 0, 1, 2]);

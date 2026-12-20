@@ -7,8 +7,8 @@ export { downloadOrigin, origin, repo };
 
 export type { Language } from "./languages";
 export { localized } from "./languages";
-export type Policy = "privacy" | "signing" | "security";
-export const policies: Policy[] = ["privacy", "signing", "security"];
+export const policies = ["privacy", "security"] as const;
+export type Policy = (typeof policies)[number];
 interface Download {
   name: string;
   size: number;
@@ -46,7 +46,6 @@ interface Snapshot {
     {
       operatingSystem: string;
       requirements: string;
-      signing: string;
       privacy: string;
       // The README's feature demos that fit a phone's width, with their
       // captions; absent from a site.json written before they were read.
@@ -100,8 +99,8 @@ export interface Edition {
   routes: Record<string, string>;
   nav: { label: string; items: DocLink[] }[];
 }
-// Written by scripts/content.mjs; raise siteFormat there when this shape changes.
-if (data.format !== 7)
+// Keep in sync with siteFormat in scripts/paths.mjs.
+if (data.format !== 8)
   throw Error("content/site.json is from an older version of the website scripts. Restart start-website.bat.");
 const snapshot = data as unknown as Snapshot;
 // The language a page's release notes are in: its own changelog, or the
@@ -136,7 +135,6 @@ export const text = withLanguages({
     install: "下载 Windows 版",
     skip: "跳到正文",
     privacy: "隐私政策",
-    signing: "代码签名策略",
     security: "安全报告",
     contact: "联系维护者",
     questions: "常见问题",
@@ -155,7 +153,6 @@ export const text = withLanguages({
     install: "Download for Windows",
     skip: "Skip to content",
     privacy: "Privacy",
-    signing: "Code signing policy",
     security: "Security",
     contact: "Contact",
     questions: "Questions",

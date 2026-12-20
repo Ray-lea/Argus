@@ -70,21 +70,27 @@ impl Desktop {
                 .reduce(|a, b| a + b)
                 .map(charts::byte_rate)
                 .unwrap_or_else(|| label("format.missing")),
-            "net" => {
-                let bits = self.prefs.get::<String>("netUnit", "bytes".into()) == "bits";
-                let total = processes
-                    .iter()
-                    .map(|p| (p.net_sent + p.net_received) as f64)
-                    .sum::<f64>();
-                if total < 1. {
-                    "0".into()
-                } else {
-                    theme::network(total, bits)
-                }
-            }
+            "net" => self.network_total(processes, |p| p.net_sent + p.net_received),
+            "netReceived" => self.network_total(processes, |p| p.net_received),
+            "netSent" => self.network_total(processes, |p| p.net_sent),
             "threads" => theme::count(f64::from(sys.thread_count)),
             "handles" => theme::count(f64::from(sys.handle_count)),
             _ => String::new(),
+        }
+    }
+
+    /// The traffic of every process in the network unit the user picked.
+    fn network_total(
+        &self,
+        processes: &[argus_core::ProcessRow],
+        traffic: impl Fn(&argus_core::ProcessRow) -> u64,
+    ) -> String {
+        let bits = self.prefs.get::<String>("netUnit", "bytes".into()) == "bits";
+        let total = processes.iter().map(|p| traffic(p) as f64).sum::<f64>();
+        if total < 1. {
+            "0".into()
+        } else {
+            theme::network(total, bits)
         }
     }
 }

@@ -287,10 +287,10 @@ pub(super) struct Usage {
     cpu: VecDeque<f64>,
     mem: VecDeque<f64>,
     /// The app row a process belongs to (`AppKeys`), worked out again when
-    /// processes start or exit or their path, WebView or package details
-    /// arrive or change (`origin`).
+    /// processes start or exit or their path, WebView, package, window or
+    /// core-system status changes (`origin`).
     app: Option<String>,
-    origin: (usize, bool, bool, bool),
+    origin: (usize, bool, bool, bool, bool, bool),
     tick: u64,
     /// A process's session, which it keeps for life.
     session: Option<u32>,
@@ -739,6 +739,8 @@ impl Timeline {
                 p.web_view.is_none(),
                 p.app_id.is_none(),
                 p.package.is_none(),
+                p.in_apps(),
+                p.windows_core,
             );
             if fresh || usage.origin != origin {
                 usage.origin = origin;
@@ -1051,6 +1053,56 @@ mod tests {
                 (3., Some(0.0)),
                 (4., None),
             ]
+        );
+    }
+
+    #[test]
+    fn opening_an_app_window_detaches_a_childs_timeline_from_its_launcher() {
+        let mut timeline = Timeline::new();
+        let launcher = ProcessRow {
+            pid: 10,
+            create_time: ProcessBirthMs(1_000),
+            instance_key: Some(Arc::from("10:1000")),
+            name: Arc::from("launcher.exe"),
+            cpu: 2.0,
+            private_ws: 1_000,
+            ..Default::default()
+        };
+        let mut child = ProcessRow {
+            pid: 20,
+            ppid: 10,
+            create_time: ProcessBirthMs(2_000),
+            instance_key: Some(Arc::from("20:2000")),
+            name: Arc::from("client.exe"),
+            cpu: 5.0,
+            private_ws: 4_000,
+            ..Default::default()
+        };
+        timeline.push(
+            &Snapshot {
+                timestamp: 1_000,
+                processes: vec![launcher.clone(), child.clone()],
+                ..Default::default()
+            },
+            1_000.0,
+        );
+        assert_eq!(
+            timeline.processes["20:2000"].app.as_deref(),
+            Some("g:tree:10:1000")
+        );
+
+        child.app_window = true;
+        timeline.push(
+            &Snapshot {
+                timestamp: 2_000,
+                processes: vec![launcher, child],
+                ..Default::default()
+            },
+            1_000.0,
+        );
+        assert_eq!(
+            timeline.processes["20:2000"].app.as_deref(),
+            Some("g:tree:20:2000")
         );
     }
 }

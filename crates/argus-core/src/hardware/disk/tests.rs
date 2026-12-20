@@ -278,6 +278,12 @@ fn temperature_is_queried_only_on_buses_the_inbox_miniports_serve() {
 }
 
 #[test]
+fn iscsi_bus_type_is_named_and_interned() {
+    assert_eq!(bus_name(9), "iscsi");
+    assert!(crate::serde_intern::DISK_BUSES.contains(&"iscsi"));
+}
+
+#[test]
 fn temperature_is_queried_only_from_microsofts_own_storage_drivers() {
     for (bus, controller, allowed) in [
         ("nvme", Some("stornvme"), true),
