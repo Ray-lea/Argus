@@ -24,7 +24,7 @@ use argus_core::startup::StartupItem;
 use serde_json::{Map, Value, json};
 
 use super::format::{iso, kibps, mib, path, round1};
-use super::protocol::{HistorySort, ProcessSort, Query, Refusal};
+use super::protocol::{HistorySort, ProcessSort, Query, Refusal, SeriesMetrics};
 
 /// What answers are made of. The host gives the instance's own state.
 pub trait Sources {
@@ -126,11 +126,11 @@ pub fn answer(query: &Query, sources: &dyn Sources) -> Result<Value, Refused> {
             }))
         }
         Query::HistorySeries {
-            keys,
+            metrics,
             from,
             to,
             points,
-        } => series(sources, keys, *from, *to, *points),
+        } => series(sources, metrics, *from, *to, *points),
         Query::HistoryEvents { from, to, limit } => events(sources, *from, *to, *limit),
         Query::HistoryProcesses {
             from,
@@ -550,17 +550,44 @@ fn process(sources: &dyn Sources, pid: u32) -> Result<Value, Refused> {
     }))
 }
 
+/// The catalog gives the last recorded label in the requested range. Two
+/// directions for one device are expected, but never combine different IDs.
+fn adapter_keys(channels: &[history::HistoryChannel], name: &str) -> Result<[String; 2], Refused> {
+    let mut ids = channels
+        .iter()
+        .filter(|c| c.group == "network" && c.label == name)
+        .filter_map(|c| c.device.as_deref());
+    let Some(id) = ids.next() else {
+        return Err(invalid(
+            "No adapter with this label was recorded in this range. Check list_history_metrics.",
+        ));
+    };
+    if ids.any(|other| other != id) {
+        return Err(invalid(
+            "Several adapters share this label. Use the keys from list_history_metrics.",
+        ));
+    }
+    let keys = [format!("nic.{id}.receive"), format!("nic.{id}.send")];
+    if keys
+        .iter()
+        .any(|key| !channels.iter().any(|c| &c.key == key))
+    {
+        return Err(unavailable(
+            "Both directions are needed. Use the available key from list_history_metrics.",
+        ));
+    }
+    Ok(keys)
+}
+
 fn series(
     sources: &dyn Sources,
-    keys: &[String],
+    metrics: &SeriesMetrics,
     from: i64,
     to: i64,
     points: usize,
 ) -> Result<Value, Refused> {
     range(from, to)?;
-    if keys.is_empty() || keys.len() > 8 {
-        return Err(invalid("Ask for one to eight metric keys."));
-    }
+    metrics.validate().map_err(invalid)?;
     if !(1..=200).contains(&points) {
         return Err(invalid("`points` is 1 to 200."));
     }
@@ -568,29 +595,39 @@ fn series(
     let widths = &history::SERIES_BUCKETS_MS;
     let index = widths.partition_point(|&ms| ms < wanted as i64);
     let bucket = widths[index.min(widths.len() - 1)];
-    let (series, channels) = with_history(sources, |dir| {
-        (
-            history::series(dir, from, to, bucket, from, keys),
-            history::channels(dir, from, to),
-        )
-    })?;
-    let unknown: Vec<&String> = keys
-        .iter()
-        .filter(|k| !channels.iter().any(|c| &c.key == *k))
-        .collect();
-    if channels.is_empty() {
-        return Err(unavailable("Nothing was recorded in this range."));
-    }
-    if unknown.len() == keys.len() {
-        return Err(invalid(format!(
-            "No such metrics in this range: {}. list_history_metrics names them.",
-            unknown
-                .iter()
-                .map(|k| k.as_str())
-                .collect::<Vec<_>>()
-                .join(", ")
-        )));
-    }
+    let (series, channels, unknown) = with_history(sources, |dir| {
+        let channels = history::channels(dir, from, to);
+        if channels.is_empty() {
+            return Err(unavailable("Nothing was recorded in this range."));
+        }
+        let adapter;
+        let (keys, unknown): (&[String], Vec<_>) = match metrics {
+            SeriesMetrics::Keys(keys) => {
+                let unknown: Vec<_> = keys
+                    .iter()
+                    .filter(|k| !channels.iter().any(|c| &c.key == *k))
+                    .cloned()
+                    .collect();
+                if unknown.len() == keys.len() {
+                    return Err(invalid(format!(
+                        "No such metrics in this range: {}. list_history_metrics names them.",
+                        unknown.join(", ")
+                    )));
+                }
+                (keys, unknown)
+            }
+            SeriesMetrics::Adapter(name) => {
+                adapter = adapter_keys(&channels, name)?;
+                (&adapter, Vec::new())
+            }
+        };
+        let series = history::series(dir, from, to, bucket, from, keys);
+        // Retention can remove the last day between the catalog and series reads.
+        if series.ts.is_empty() {
+            return Err(unavailable("Nothing was recorded in this range."));
+        }
+        Ok((series, channels, unknown))
+    })??;
     let time = Times(sources);
     // The reader can return individual samples or cap its width at six hours.
     // Keep whole source buckets together. The last group includes the endpoint.
@@ -637,6 +674,9 @@ fn series(
         "series": columns,
         "gaps": series.gaps.iter().map(|g| json!({"from": time.at(g.from), "to": time.at(g.to), "reason": g.reason})).collect::<Vec<_>>(),
     });
+    if let SeriesMetrics::Adapter(name) = metrics {
+        out["adapter"] = json!(name);
+    }
     if !unknown.is_empty() {
         out["notRecorded"] = json!(unknown);
     }
