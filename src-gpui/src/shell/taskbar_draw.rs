@@ -815,7 +815,11 @@ impl Painter {
         if width <= 0 || height <= 0 {
             return false;
         }
-        let colors = colors(light);
+        let effective_light = layout
+            .background
+            .filter(|bg| bg.opacity > 0)
+            .map_or(light, |bg| background_rgb(&bg, light).1);
+        let colors = colors(effective_light);
         let len = (width * height) as usize;
         scratch.pixels.clear();
         scratch.pixels.resize(len, [0f32; 4]);
@@ -1727,5 +1731,113 @@ mod tests {
         assert!(img_opaque[idx + 3] >= 195 && img_opaque[idx + 3] <= 220);
         // Outside the card stays on the 1/255 hit-test floor.
         assert_eq!(&img_opaque[0..4], &[0, 0, 0, 1]);
+    }
+
+    #[test]
+    fn background_card_adapts_automatic_foreground_contrast() {
+        let Some(painter) = Painter::new(15, "", 0) else {
+            return;
+        };
+        let groups = vec![Group {
+            cells: vec![Cell {
+                label: "CPU".into(),
+                value: "41%".into(),
+                widest: "100%".into(),
+                ..Cell::default()
+            }],
+            tone: Tone::Plain,
+            ..Group::default()
+        }];
+        let darkest_in_run = |pixels: &[u8], width: i32, run: &Run| {
+            let right = run.x + painter.width(&run.text, run.size, run.value);
+            (run.baseline - run.size..run.baseline + 3)
+                .flat_map(|y| (run.x..right).map(move |x| (x, y)))
+                .map(|(x, y)| {
+                    let i = ((y * width + x) * 4) as usize;
+                    let [b, g, r, a] = [pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]];
+                    if a == 0 {
+                        255u32
+                    } else {
+                        ((u32::from(r) * 30 + u32::from(g) * 59 + u32::from(b) * 11) * 255)
+                            / (u32::from(a) * 100)
+                    }
+                })
+                .min()
+                .unwrap_or(255)
+        };
+        let brightest_in_run = |pixels: &[u8], width: i32, run: &Run| {
+            let right = run.x + painter.width(&run.text, run.size, run.value);
+            (run.baseline - run.size..run.baseline + 3)
+                .flat_map(|y| (run.x..right).map(move |x| (x, y)))
+                .map(|(x, y)| {
+                    let i = ((y * width + x) * 4) as usize;
+                    let [b, g, r, a] = [pixels[i], pixels[i + 1], pixels[i + 2], pixels[i + 3]];
+                    if a == 0 {
+                        0u32
+                    } else {
+                        ((u32::from(r) * 30 + u32::from(g) * 59 + u32::from(b) * 11) * 255)
+                            / (u32::from(a) * 100)
+                    }
+                })
+                .max()
+                .unwrap_or(0)
+        };
+
+        // Dark taskbar + opaque Light card => dark automatic text.
+        let light_card = lay_out(
+            &groups,
+            48,
+            1.,
+            Look {
+                label_color_mode: argus_core::monitors::ColorMode::Monochrome,
+                value_color_mode: argus_core::monitors::ColorMode::Monochrome,
+                background_enabled: true,
+                background_color_mode: argus_core::monitors::TaskbarBackgroundColorMode::Light,
+                background_opacity: 100,
+                ..look(Style::Labels)
+            },
+            &painter,
+            None,
+        );
+        let light_img = painter.paint(&light_card, false, None, 1.).unwrap();
+        assert!(darkest_in_run(&light_img, light_card.width, &light_card.runs[1]) < 80);
+
+        // Light taskbar + opaque Dark card => bright automatic text.
+        let dark_card = lay_out(
+            &groups,
+            48,
+            1.,
+            Look {
+                label_color_mode: argus_core::monitors::ColorMode::Monochrome,
+                value_color_mode: argus_core::monitors::ColorMode::Monochrome,
+                background_enabled: true,
+                background_color_mode: argus_core::monitors::TaskbarBackgroundColorMode::Dark,
+                background_opacity: 100,
+                ..look(Style::Labels)
+            },
+            &painter,
+            None,
+        );
+        let dark_img = painter.paint(&dark_card, true, None, 1.).unwrap();
+        assert!(brightest_in_run(&dark_img, dark_card.width, &dark_card.runs[1]) > 180);
+
+        // Zero-opacity card keeps the taskbar theme's foreground palette.
+        let clear_card = lay_out(
+            &groups,
+            48,
+            1.,
+            Look {
+                label_color_mode: argus_core::monitors::ColorMode::Monochrome,
+                value_color_mode: argus_core::monitors::ColorMode::Monochrome,
+                background_enabled: true,
+                background_color_mode: argus_core::monitors::TaskbarBackgroundColorMode::Light,
+                background_opacity: 0,
+                ..look(Style::Labels)
+            },
+            &painter,
+            None,
+        );
+        let clear_img = painter.paint(&clear_card, false, None, 1.).unwrap();
+        assert!(brightest_in_run(&clear_img, clear_card.width, &clear_card.runs[1]) > 200);
     }
 }

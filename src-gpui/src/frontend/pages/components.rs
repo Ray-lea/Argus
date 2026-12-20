@@ -2004,15 +2004,19 @@ impl Desktop {
                 cx.notify();
             }
         });
+        let bg_opacity_title = label("components.taskbar.background.opacity.title");
         let bg_opacity_control = div()
             .flex()
             .items_center()
             .gap(px(10.))
-            .child(
-                div()
-                    .w(px(140.))
-                    .child(gpui_kit::component::slider::Slider::new(&bg_opacity_slider)),
-            )
+            .child(physical(
+                div().w(px(140.)).child(
+                    gpui_kit::component::slider::Slider::new(&bg_opacity_slider)
+                        .bg(self.nav.palette.accent)
+                        .text_color(self.nav.palette.accent)
+                        .accessibility_label(bg_opacity_title),
+                ),
+            ))
             .child(
                 div()
                     .min_w(px(36.))
