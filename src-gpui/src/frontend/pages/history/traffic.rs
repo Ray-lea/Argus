@@ -28,8 +28,34 @@ impl View {
         };
     }
 
-    fn reset_month(&mut self, from: i64) {
-        if self.asked.is_some_and(|(previous, _)| previous != from) {
+    pub(super) fn accept_month(&mut self, parts: &[TrafficDay]) -> Vec<TrafficDay> {
+        if !self.backfilled {
+            self.estimates.clear();
+        }
+        self.backfilled = !parts.iter().any(|r| r.unavailable);
+        let mut rows = Vec::new();
+        for part in parts {
+            if part.estimated {
+                self.estimates.push(part.clone());
+            } else {
+                rows.push(part.clone());
+            }
+        }
+        TrafficDay::include_history(&mut rows, &self.estimates);
+        if self
+            .selected
+            .is_some_and(|day| !rows.iter().any(|r| r.day == day && !r.unavailable))
+        {
+            self.selected = None;
+            self.apps = None;
+        }
+        rows
+    }
+
+    fn reset_month(&mut self, from: i64, to: i64) {
+        if self.asked.is_some_and(|(previous, _)| previous != from)
+            || self.selected.is_some_and(|day| !(from..=to).contains(&day))
+        {
             self.selected = None;
             self.apps = None;
             self.scroll.set_offset(point(px(0.), px(0.)));
@@ -280,7 +306,7 @@ impl Desktop {
                 return;
             }
         } else {
-            view.reset_month(from);
+            view.reset_month(from, to);
             self.held.forget(&Answer::HistoryTraffic);
         }
         let backfill = !view.backfilled;
@@ -1082,12 +1108,43 @@ mod tests {
             generation: Some(3),
             ..Default::default()
         };
-        view.reset_month(41);
+        view.reset_month(41, 70);
         assert!(view.selected.is_none() && view.apps.is_none());
         view.estimates.push(TrafficDay::default());
         view.backfilled = true;
         view.invalidate();
         assert!(view.asked.is_none() && view.generation.is_none());
         assert!(view.estimates.is_empty() && !view.backfilled);
+    }
+
+    #[test]
+    fn reentry_and_unavailable_days_release_the_previous_app_ranking() {
+        let mut view = View {
+            selected: Some(10),
+            ..Default::default()
+        };
+        view.reset_month(41, 70);
+        assert!(view.selected.is_none());
+        view.selected = Some(42);
+        view.apps = Some(Apps {
+            generation: 7,
+            rows: Heard::NotYet,
+        });
+        let bad = TrafficDay {
+            day: 42,
+            unavailable: true,
+            ..Default::default()
+        };
+        let good = TrafficDay {
+            day: 43,
+            estimated: true,
+            ..Default::default()
+        };
+        let rows = view.accept_month(&[bad, good.clone()]);
+        assert!(!view.backfilled && view.apps.is_none() && view.selected.is_none());
+        assert_eq!(rows.iter().find(|r| !r.unavailable).unwrap().day, 43);
+        view.accept_month(&[good]);
+        assert!(view.backfilled);
+        assert_eq!(view.estimates.len(), 1);
     }
 }

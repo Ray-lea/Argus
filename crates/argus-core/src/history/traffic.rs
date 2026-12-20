@@ -108,6 +108,9 @@ impl TrafficDay {
 pub(super) struct Partition {
     utc: i64,
     rows: Vec<TrafficDay>,
+    // Only deltas collected while the saved baseline was unreadable.
+    #[serde(skip)]
+    needs_base: bool,
 }
 
 impl Partition {
@@ -115,7 +118,12 @@ impl Partition {
         let path = day_path(dir, utc).with_extension("traffic");
         let file = match fs::File::open(&path) {
             Ok(f) => f,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Self { utc, rows: vec![] }),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                return Ok(Self {
+                    utc,
+                    ..Self::default()
+                });
+            }
             Err(e) => return Err(e),
         };
         // Older versions clear .hist but do not know about .traffic. Never
@@ -124,7 +132,12 @@ impl Partition {
         let meta = file.metadata()?;
         let history = match fs::metadata(&hist) {
             Ok(history) => history,
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Self { utc, rows: vec![] }),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                return Ok(Self {
+                    utc,
+                    ..Self::default()
+                });
+            }
             Err(e) => return Err(e),
         };
         if let (Ok(created), Ok(saved)) = (history.created(), meta.modified())
@@ -137,7 +150,10 @@ impl Partition {
                 .as_millis() as i64;
             let idx = index(&hist).ok_or_else(invalid)?;
             if idx.first.is_none_or(|first| first.ts > saved_ms) {
-                return Ok(Self { utc, rows: vec![] });
+                return Ok(Self {
+                    utc,
+                    ..Self::default()
+                });
             }
         }
         if !meta.is_file() || meta.len() > MAX_BYTES {
@@ -155,7 +171,23 @@ impl Partition {
         Ok(part)
     }
 
+    fn checkpoint(part: &mut Arc<Self>, dir: &Path) -> io::Result<()> {
+        if part.needs_base {
+            let mut base = Self::load(dir, part.utc)?;
+            for delta in &part.rows {
+                base.row(delta.day, delta.since_ms.ok_or_else(invalid)?)
+                    .append(delta);
+            }
+            // Subsequent write retries must not add these deltas twice.
+            *part = Arc::new(base);
+        }
+        part.save(dir)
+    }
+
     fn save(&self, dir: &Path) -> io::Result<()> {
+        if self.needs_base {
+            return Err(invalid());
+        }
         let _marker = owned_directory(dir)?;
         let path = day_path(dir, self.utc).with_extension("traffic");
         let tmp = path.with_extension("traffic-tmp");
@@ -211,7 +243,6 @@ pub(super) struct Ledger {
     pub(super) pending: Vec<Arc<Partition>>,
     previous: Option<i64>,
     next_save: i64,
-    next_load: i64,
     dirty: bool,
 }
 
@@ -238,7 +269,6 @@ impl Ledger {
                 }
                 self.pending.push(old);
             }
-            self.next_load = 0;
             self.next_save = 0;
         }
         // A backwards clock adjustment can reopen an unsaved day.
@@ -279,22 +309,22 @@ impl Ledger {
             return;
         }
         if self.part.is_none() {
-            if ts < self.next_load {
-                return;
-            }
+            self.next_save = ts + SAVE_MS;
             match Partition::load(dir, utc) {
                 Ok(part) => {
                     self.part = Some(Arc::new(part));
-                    self.next_save = ts + SAVE_MS;
                 }
                 Err(e) => {
-                    self.next_load = ts + SAVE_MS;
                     crate::diagnostics::file_failure(
                         "traffic read",
                         &day_path(dir, utc).with_extension("traffic"),
                         &e,
                     );
-                    return;
+                    self.part = Some(Arc::new(Partition {
+                        utc,
+                        needs_base: true,
+                        ..Default::default()
+                    }));
                 }
             }
         }
@@ -345,11 +375,12 @@ impl Ledger {
     }
 
     pub(super) fn flush(&mut self, dir: &Path) -> bool {
-        self.pending.retain(|part| part.save(dir).is_err());
+        self.pending
+            .retain_mut(|part| Partition::checkpoint(part, dir).is_err());
         if self.dirty
-            && let Some(part) = &self.part
+            && let Some(part) = &mut self.part
         {
-            match part.save(dir) {
+            match Partition::checkpoint(part, dir) {
                 Ok(()) => self.dirty = false,
                 Err(e) => crate::diagnostics::file_failure(
                     "traffic write",
@@ -379,6 +410,12 @@ pub fn daily_traffic(dir: &Path, from: i64, to: i64) -> io::Result<Vec<TrafficDa
             .chain(&live.pending_traffic)
             .find(|p| p.utc == utc)
         {
+            Some(part) if part.needs_base => {
+                let start = local_ms(utc * DAY_MS).div_euclid(DAY_MS);
+                let end = local_ms((utc + 1) * DAY_MS - 1).div_euclid(DAY_MS);
+                unavailable.extend(start..=end);
+                continue;
+            }
             Some(part) => part.as_ref(),
             None => {
                 let Ok(part) = Partition::load(dir, utc) else {
@@ -757,6 +794,36 @@ mod tests {
         assert!(rows[0].adapters.is_empty() && rows[0].breakdown.is_empty());
         fs::remove_file(hist).unwrap();
         assert!(daily_traffic(&dir, day, day).unwrap().is_empty());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn traffic_read_retry_merges_all_deltas_once() {
+        let dir = temp_dir("traffic-read-retry");
+        let hist = day_path(&dir, 0);
+        fs::File::create(&hist).unwrap();
+        let mut base = Partition::load(&dir, 0).unwrap();
+        base.row(0, 1).record(100, 50, "LAN", "LAN");
+        base.save(&dir).unwrap();
+        let path = hist.with_extension("traffic");
+        let original = fs::read(&path).unwrap();
+        fs::write(&path, b"unreadable").unwrap();
+        let mut ledger = Ledger::default();
+        let cards = [nic("LAN", Some((10, 2)))];
+        for ts in [100, 1100, 2100] {
+            ledger.sample(&dir, ts, ts, &cards, true);
+        }
+        assert!(!ledger.flush(&dir));
+        assert_eq!(fs::read(&path).unwrap(), b"unreadable");
+        fs::write(&path, original).unwrap();
+        ledger.sample(&dir, 3100, 3100, &cards, true);
+        assert!(ledger.current().unwrap().needs_base);
+        ledger.sample(&dir, 31100, 31100, &cards, true);
+        assert!(ledger.flush(&dir));
+        let rows = daily_traffic(&dir, 0, 0).unwrap();
+        assert_eq!((rows[0].received, rows[0].sent), (140, 58));
+        assert_eq!(rows[0].breakdown[0].received, 140);
+        assert_eq!(rows[0].since_ms, Some(1));
         fs::remove_dir_all(dir).unwrap();
     }
 

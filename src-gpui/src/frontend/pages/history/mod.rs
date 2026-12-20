@@ -1639,16 +1639,7 @@ impl Desktop {
                 && view.generation == meta.generation
             {
                 if let Ok(AppReply::HistoryTraffic(parts)) = result {
-                    view.backfilled = true;
-                    let mut rows = Vec::new();
-                    for part in parts {
-                        if part.estimated {
-                            view.estimates.push(part.clone());
-                        } else {
-                            rows.push(part.clone());
-                        }
-                    }
-                    argus_core::history::TrafficDay::include_history(&mut rows, &view.estimates);
+                    let rows = view.accept_month(parts);
                     self.held.history_traffic = Heard::Told(rows);
                 } else {
                     self.held.history_traffic = Heard::Nothing;
